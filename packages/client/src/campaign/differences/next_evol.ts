@@ -27,6 +27,15 @@ function persistentHp(id: string, page: string, price: "token" | "card"): Missio
   };
 }
 
+/** The campaign's player side schemes with the environments on their backs, and the encounter card each one brings. */
+const PICKS = [
+  ...["40190a", "40191a", "40192a", "40193a", "40194a", "40195a"],
+  ...["40190b", "40191b", "40192b", "40193b", "40194b", "40195b"],
+  ...["40198", "40199", "40200", "40201", "40202", "40203"],
+];
+/** Each Marauder as a minion. */
+const MARAUDER_MINIONS = ["40094", "40095", "40096", "40097", "40098", "40099", "40100"];
+
 /** The campaign player side scheme picked at every issue's setup (MC40 p. 7), and what it leaves behind. */
 function pickedScheme(id: string, page: string, issue: 1 | 2 | 3 | 4 | 5, add: readonly DifferenceSentence[] = []) {
   const first = issue === 1;
@@ -57,6 +66,7 @@ function pickedScheme(id: string, page: string, issue: 1 | 2 | 3 | 4 | 5, add: r
       }`,
     },
     page,
+    cards: PICKS,
     add,
   } satisfies MissionDifference;
 }
@@ -94,7 +104,7 @@ export const NEXT_EVOL_DIFFERENCES: MissionDifferences = {
         es: "Siete Merodeadores esperan en orden al azar, con uno en juego cada vez. Poned a 3 debajo de Vencidos para ganar. Cada vez que cae uno y aún no habéis ganado, el siguiente se activa enseguida contra cada jugador, sin heredar daño, cartas de estado ni accesorios.",
       },
       page: "MC40 p. 9",
-      cards: ["40077a", "40081a"],
+      cards: ["40077a", "40081a", "40070a", "40071a", "40072a", "40073a", "40074a", "40075a", "40076a"],
       add: [
         {
           expert: true,
@@ -137,6 +147,7 @@ export const NEXT_EVOL_DIFFERENCES: MissionDifferences = {
         es: "Si ganáis, los Merodeadores que estén debajo de Vencidos no pueden ser el villano del número 2.",
       },
       page: "MC40 pp. 9, 11",
+      cards: ["40081a"],
     },
     {
       id: "siege-no-hope",
@@ -160,7 +171,7 @@ export const NEXT_EVOL_DIFFERENCES: MissionDifferences = {
         es: "Un Merodeador al azar tiene a Hope, y hay que derrotarlo dos veces. Tras la primera vuelve con toda su vida y 6 puntos de vida más por héroe, +1 PLA y +1 ATQ, y los esbirros Merodeadores ganan Guardia. Además, cada jugador recibe otro esbirro Merodeador, y cada Merodeador recibe una carta de estado Duro.",
       },
       page: "MC40 p. 11",
-      cards: ["40103a", "40105a"],
+      cards: ["40103a", "40105a", ...MARAUDER_MINIONS],
       add: [
         {
           expert: true,
@@ -178,7 +189,7 @@ export const NEXT_EVOL_DIFFERENCES: MissionDifferences = {
         es: "Cada jugador empieza enfrentado a un esbirro Merodeador, y esos esbirros tienen Tesón. Mientras tengas enfrentado a un esbirro Merodeador, el villano planea en vez de atacarte, durante toda la partida.",
       },
       page: "MC40 p. 11",
-      cards: ["40103a", "40105a"],
+      cards: ["40103a", "40105a", ...MARAUDER_MINIONS],
     },
     {
       id: "run-carried",
@@ -191,6 +202,7 @@ export const NEXT_EVOL_DIFFERENCES: MissionDifferences = {
         es: "El número 1 os sigue hasta aquí.",
       },
       page: "MC40 p. 11",
+      cards: ["40079", "40081a"],
       add: [
         {
           when: flag("morlocksSaved"),
@@ -246,16 +258,19 @@ export const NEXT_EVOL_DIFFERENCES: MissionDifferences = {
         es: "Se barajan juntos Tom Cassidy el Negro y 1 esbirro Sauce animado por héroe. A cada jugador se le reparte uno boca abajo como carta de Encuentro, y el que queda va al mazo de Encuentros.",
       },
       page: "MC40 p. 14",
-      cards: ["40132"],
+      cards: ["40132", "40133"],
     },
-    pickedScheme("jugg-scheme", "MC40 pp. 7, 14", 3, [
-      {
-        when: flag("environmentsEarned"),
-        campaign: true,
-        en: "The environments you have earned are in play, and Juggernaut starts with 1 more momentum counter for each.",
-        es: "Los entornos que habéis ganado están en juego, y Juggernaut empieza con 1 contador de Inercia más por cada uno.",
-      },
-    ]),
+    {
+      ...pickedScheme("jugg-scheme", "MC40 pp. 7, 14", 3, [
+        {
+          when: flag("environmentsEarned"),
+          campaign: true,
+          en: "The environments you have earned are in play, and Juggernaut starts with 1 more momentum counter for each.",
+          es: "Los entornos que habéis ganado están en juego, y Juggernaut empieza con 1 contador de Inercia más por cada uno.",
+        },
+      ]),
+      cards: [...PICKS, "40118"],
+    },
     persistentHp("jugg-hit-points", "MC40 pp. 7, 14", "card"),
   ],
   "mister-sinister": [
@@ -268,7 +283,7 @@ export const NEXT_EVOL_DIFFERENCES: MissionDifferences = {
         es: "Dos de sus tres experimentos, al azar, son etapas del plan principal. Cada uno le da Vuelo, Superfuerza o Telepatía durante el resto de la partida y baraja más cartas en el mazo de Encuentros. En la última etapa sus ataques van contra Hope en su lugar, pero podéis defenderla. Si esa etapa se llena, perdéis.",
       },
       page: "MC40 p. 16",
-      cards: ["40139a", "40151", "40155", "40159"],
+      cards: ["40139a", "40151", "40155", "40159", "40130"],
     },
     {
       id: "sinister-hope",
@@ -276,7 +291,7 @@ export const NEXT_EVOL_DIFFERENCES: MissionDifferences = {
       title: { en: "Hope is with you", es: "Hope va con vosotros" },
       text: HOPE,
       page: "MC40 pp. 5, 16",
-      cards: ["40130"],
+      cards: ["40130", "40146"],
       add: [hopeDamage("hopeDamage3", 3, TELEPORTED), hopeRecorded(5)],
     },
     {
@@ -288,7 +303,7 @@ export const NEXT_EVOL_DIFFERENCES: MissionDifferences = {
         es: "Teletransportado a otro lugar empieza en juego. Hasta que lo superéis, Mister Siniestro no puede recibir daño, y planea en vez de atacar. Además, su icono de Crisis os impide quitar amenaza del plan principal.",
       },
       page: "MC40 p. 16",
-      cards: ["40146"],
+      cards: ["40136", "40146"],
       add: [
         {
           when: flag("environmentsEarned"),
@@ -310,6 +325,17 @@ export const NEXT_EVOL_DIFFERENCES: MissionDifferences = {
   ],
   stryfe: [
     {
+      id: "stryfe-last-chance",
+      from: "campaign",
+      expertCampaign: true,
+      title: { en: "No retry", es: "Sin reintento" },
+      text: {
+        en: "Expert campaign: if you lose this game, you lose the campaign. You start with the hit points you had left, and may deal yourself a facedown encounter card to heal in full. A player defeated in the last issue has to.",
+        es: "Campaña experta: si perdéis esta partida, perdéis la campaña. Empiezas con los puntos de vida que te quedaban y puedes repartirte una carta de Encuentro boca abajo para curarte del todo. Quien fue derrotado en el número anterior está obligado a hacerlo.",
+      },
+      page: "MC40 pp. 7, 18",
+    },
+    {
       id: "stryfe-hand",
       from: "scenario",
       title: { en: "He reads your hand", es: "Te lee la mano" },
@@ -325,11 +351,11 @@ export const NEXT_EVOL_DIFFERENCES: MissionDifferences = {
       from: "scenario",
       title: { en: "Hope in his grasp", es: "Hope, en sus garras" },
       text: {
-        en: `${HOPE.en} At first she can attack only Stryfe and thwart only Stryfe's Grasp. Once that scheme is cleared, or Stryfe loses a stage that isn't his last, it becomes Living Bomb: he can't be defeated until you clear it, and from then on each player has +2 hand size but every player card costs 1 more.`,
-        es: `${HOPE.es} Al principio solo puede atacar a Dyscordia e intervenir en En las garras de Dyscordia. Cuando ese plan se quede sin amenaza, o Dyscordia pierda una etapa que no sea la última, se convierte en Bomba viviente: no se le puede derrotar hasta que la superéis, y desde entonces cada jugador tiene +2 al tamaño de su mano, pero cada carta de jugador cuesta 1 más.`,
+        en: `${HOPE.en} At first she can attack only Stryfe and thwart only Stryfe's Grasp. Once that scheme is cleared, or Stryfe loses a stage that isn't his last, it becomes Living Bomb. As soon as it does, each player has +2 hand size but every player card costs 1 more, and he can't be defeated until you clear it.`,
+        es: `${HOPE.es} Al principio solo puede atacar a Dyscordia e intervenir en En las garras de Dyscordia. Cuando ese plan se quede sin amenaza, o Dyscordia pierda una etapa que no sea la última, se convierte en Bomba viviente. En ese momento cada jugador pasa a tener +2 al tamaño de su mano, pero cada carta de jugador cuesta 1 más, y no se le puede derrotar hasta que la superéis.`,
       },
       page: "MC40 pp. 5, 18",
-      cards: ["40130", "40168a", "40168b"],
+      cards: ["40130", "40163", "40166a", "40168a", "40168b"],
       add: [
         {
           when: flag("environmentsEarned"),
@@ -358,16 +384,5 @@ export const NEXT_EVOL_DIFFERENCES: MissionDifferences = {
         es: "Los entornos que habéis ganado están en juego.",
       },
     ]),
-    {
-      id: "stryfe-last-chance",
-      from: "campaign",
-      expertCampaign: true,
-      title: { en: "No retry", es: "Sin reintento" },
-      text: {
-        en: "Expert campaign: if you lose this game, you lose the campaign. You start with the hit points you had left, and may deal yourself a facedown encounter card to heal in full. A player defeated in the last issue has to.",
-        es: "Campaña experta: si perdéis esta partida, perdéis la campaña. Empiezas con los puntos de vida que te quedaban y puedes repartirte una carta de Encuentro boca abajo para curarte del todo. Quien fue derrotado en el número anterior está obligado a hacerlo.",
-      },
-      page: "MC40 pp. 7, 18",
-    },
   ],
 };

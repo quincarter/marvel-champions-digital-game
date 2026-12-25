@@ -109,8 +109,8 @@ export const COMIC_ES_MUT_GEN: Readonly<Record<string, string>> = {
     "Cada jugador tiene una mejora de rol en juego, porque Localizar a los prisioneros fue derrotado en el número 3. Sale de la campaña si ganáis, la hayáis usado o no.",
   "Nobody starts with a role upgrade, because Find the Prisoners was not defeated in issue #3.":
     "Nadie empieza con una mejora de rol, porque Localizar a los prisioneros no fue derrotado en el número 3.",
-  "One down. {friend}, how many more did they bring?": "Uno menos. {friend}, ¿a cuántos más han traído?",
-  "One down. How many more did they bring?": "Uno menos. ¿A cuántos más han traído?",
+  "Down you go! {friend}, how many more did they bring?": "¡Al suelo! {friend}, ¿a cuántos más han traído?",
+  "Down you go! How many more did they bring?": "¡Al suelo! ¿A cuántos más han traído?",
   "Each player is dealt an encounter card, and another raider takes over at full hit points.":
     "A cada jugador se le reparte una carta de Encuentro, y otro asaltante toma el relevo con todos sus puntos de vida.",
   "Deep under the school, a room wakes up and asks {you} for a password.":

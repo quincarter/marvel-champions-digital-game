@@ -21,9 +21,9 @@ export const COMIC_ES_NEXT_EVOL: Readonly<Record<string, string>> = {
   "Knock, knock, {you}. We let ourselves in.": "Toc, toc, {you}. Ya hemos entrado.",
   "Each player gets a Morlock ally, or 2 if you play alone. An enemy that attacks you attacks a Morlock you control instead. If no Morlocks are in play, or this stage fills, you lose.":
     "Cada jugador recibe un aliado Morlock, o 2 si juegas en solitario. Un enemigo que te ataque atacará en su lugar a un Morlock que controles. Si no queda ningún Morlock en juego, o si esta etapa se llena, perdéis.",
-  "That's one running. {friend}, eyes front, here comes the next!":
-    "Uno que huye. {friend}, vista al frente, ¡aquí viene el siguiente!",
-  "That's one running. And here comes the next!": "Uno que huye. ¡Y aquí viene el siguiente!",
+  "Look at that one run! {friend}, eyes front, here comes the next!":
+    "¡Mira cómo huye! {friend}, vista al frente, ¡aquí viene el siguiente!",
+  "Look at that one run! And here comes the next!": "¡Mira cómo huye! ¡Y aquí viene el siguiente!",
   "The next Marauder activates against each player at once, with no damage, status cards or attachments carried over. Win, and the ones you routed can't be the villain of issue #2.":
     "El siguiente Merodeador se activa enseguida contra cada jugador, sin heredar daño, cartas de estado ni accesorios. Si ganáis, los que hayáis vencido no pueden ser el villano del número 2.",
   "The tunnels go quiet for a second. {you} will remember that second.":
@@ -87,8 +87,8 @@ export const COMIC_ES_NEXT_EVOL: Readonly<Record<string, string>> = {
     "Adelante, {you}. Me has traído el único espécimen que me faltaba.",
   "While Teleported Away is in play he can't take damage, and he schemes instead of attacking. Each time the main scheme fills, it moves on. If the last stage fills or Hope leaves play, you lose.":
     "Mientras Teletransportado a otro lugar esté en juego, no puede recibir daño, y planea en vez de atacar. Cada vez que el plan principal se llena, avanza. Si se llena la última etapa o Hope deja el juego, perdéis.",
-  "Hope keeps one hand pressed to her side. She tells {you} it's nothing. It isn't.":
-    "Hope se aprieta el costado con una mano. Le dice a {you} que no es nada. Sí lo es.",
+  "Hope hasn't forgotten the last fight. She tells {you} it was nothing. It wasn't.":
+    "Hope no ha olvidado la última pelea. Le dice a {you} que no fue nada. Sí lo fue.",
   "The damage Hope had at the end of issue #3 came back: on her, or as that much threat on Teleported Away, as you chose.":
     "El daño que tenía Hope al final del número 3 ha vuelto: en ella, o como esa misma cantidad de amenaza en Teletransportado a otro lugar, según elegisteis.",
   "Not a scratch on Hope. She has {you} to thank, and she won't admit it.":

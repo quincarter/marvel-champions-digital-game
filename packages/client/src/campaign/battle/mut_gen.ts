@@ -244,8 +244,8 @@ export const MUT_GEN_BATTLE: BattleStory = {
         cardIds: ["32121a", "32121b", "32122a", "32122b", "32123a", "32123b", "32124a", "32124b"],
       },
       voice: "you",
-      text: "One down. {friend}, how many more did they bring?",
-      solo: "One down. How many more did they bring?",
+      text: "Down you go! {friend}, how many more did they bring?",
+      solo: "Down you go! How many more did they bring?",
       note: "Each player is dealt an encounter card, and another raider takes over at full hit points.",
     },
     {

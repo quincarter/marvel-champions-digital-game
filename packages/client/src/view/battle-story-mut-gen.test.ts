@@ -12,6 +12,7 @@ import {
   lines,
   openingWith,
   type LogEntries,
+  reveal,
   setups,
   stageLines,
 } from "./battle-story-test-kit.js";
@@ -28,6 +29,13 @@ describe("Mutant Genesis's battle lines", () => {
     expect(openingWith(game, "sabretooth", {})).toEqual(["sabretooth-opening", "sabretooth-role"]);
     expect(lines("sabretooth", clear(game, "32065a"))).toEqual(["sabretooth-found"]);
     expect(lines("sabretooth", clear(game, "32171a"))).toEqual(["sabretooth-police"]);
+  });
+
+  test("Sabretooth: Medical Emergency cleared and Mystique beaten, once the villain phase has brought them", () => {
+    const emergency = reveal(battles.sabretooth, "32071");
+    expect(lines("sabretooth", clear(emergency.state, "32071"))).toContain("sabretooth-medical");
+    const mystique = reveal(battles.sabretooth, "32080");
+    expect(lines("sabretooth", hurt(mystique.state, "32080", 9))).toContain("sabretooth-mystique");
   });
 
   test("Project Wideawake: Jubilee and Magneto join, and the upgrade line follows the log", () => {

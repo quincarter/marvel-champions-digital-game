@@ -10,12 +10,14 @@ import {
   clear,
   find,
   first,
+  hurt,
   lines,
   number,
   openingWith,
   patch,
   play,
   type LogEntries,
+  reveal,
   setups,
   stageLines,
 } from "./battle-story-test-kit.js";
@@ -37,7 +39,15 @@ describe("NeXt Evolution's battle lines", () => {
     const game = battles["morlock-siege"];
     expect(openingWith(game, "morlock-siege", {})).toEqual(["siege-opening", "siege-opening-scheme"]);
     expect(lines("morlock-siege", clear(game, picked(game)))).toEqual(["siege-scheme"]);
-    expect(lines("morlock-siege", advance(game))).toEqual(["siege-inside"]);
+    const inside = advance(game);
+    expect(lines("morlock-siege", inside)).toEqual(["siege-inside"]);
+    const morlock = first(inside.state).playArea.find((id) => inside.state.instances[id]?.cardId === "40079")!;
+    const lost = play(inside.state, {
+      type: "adjust",
+      playerId: first(inside.state).playerId,
+      adjustment: { kind: "damage", instanceId: morlock, amount: 9 },
+    });
+    expect(lines("morlock-siege", lost)).toEqual(["siege-morlock-lost"]);
     const routed = beatVillain(game);
     expect(routed.state.activeVillainId).not.toBe(game.activeVillainId);
     expect(lines("morlock-siege", routed)).toContain("siege-routed");
@@ -84,6 +94,22 @@ describe("NeXt Evolution's battle lines", () => {
     expect(filled.state.outcome).toBeFalsy();
     expect(lines("juggernaut", filled)).toContain("jugg-unstoppable");
     expect(lines("juggernaut", clear(game, picked(game)))).toEqual(["jugg-scheme"]);
+  });
+
+  test("Juggernaut: Head of Steam, Black Tom and Captive Hope, as the villain phase brings them", () => {
+    const game = battles.juggernaut;
+    expect(lines("juggernaut", reveal(game, "40123"))).toContain("jugg-steam");
+    expect(lines("juggernaut", hurt(reveal(game, "40132").state, "40132", 9))).toContain("jugg-black-tom");
+    expect(lines("juggernaut", clear(reveal(game, "40131").state, "40131"))).toContain("jugg-hope-free");
+  });
+
+  test("the side scheme picked for each later issue has its own line", () => {
+    for (const [node, id] of [
+      ["on-the-run", "run-scheme"],
+      ["mister-sinister", "sinister-scheme"],
+      ["stryfe", "stryfe-scheme"],
+    ] as const)
+      expect(lines(node, clear(battles[node], picked(battles[node])))).toContain(id);
   });
 
   test("Mister Sinister: Hope as she was left, his hiding place found, and each stage after", () => {

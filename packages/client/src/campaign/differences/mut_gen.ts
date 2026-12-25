@@ -14,6 +14,9 @@ const PERSISTENT_HP: DifferenceSentence = {
   es: "Campaña experta: empiezas con los puntos de vida que te quedaban y puedes poner una ficha de aceleración en el plan principal para curarte del todo. Quien fue derrotado en el número anterior está obligado a hacerlo.",
 };
 
+/** Rictor, Boom Boom, Cannonball and Wolfsbane. */
+const CAPTIVE_IDS = ["32089", "32090", "32091", "32092"];
+
 const JUBILEE: DifferenceSentence = {
   when: flag("jubilee"),
   campaign: true,
@@ -47,7 +50,7 @@ const CAPTIVES_LEFT: readonly DifferenceSentence[] = [
 function carried(
   id: string,
   page: string,
-  last: { readonly flag: string; readonly scheme: Bilingual; readonly issue: number },
+  last: { readonly flag: string; readonly scheme: Bilingual & { readonly card: string }; readonly issue: number },
   add: readonly DifferenceSentence[],
 ): MissionDifference {
   return {
@@ -60,6 +63,7 @@ function carried(
       es: "Cada carta de Futuro pasado que entró en un número anterior y no ha salido de la campaña se baraja en el mazo de Encuentros.",
     },
     page,
+    cards: [last.scheme.card, "32088b", ...CAPTIVE_IDS],
     add: [
       {
         when: flag(last.flag),
@@ -79,10 +83,10 @@ function carried(
   };
 }
 
-const POLICE = { en: "Frightened Police", es: "Policías asustados" };
-const ENEMY = { en: "Enemy of My Enemy", es: "El enemigo de mi enemigo" };
-const PRISONERS = { en: "Find the Prisoners", es: "Localizar a los prisioneros" };
-const SURPRISE = { en: "Surprise Attack", es: "Ataque sorpresa" };
+const POLICE = { en: "Frightened Police", es: "Policías asustados", card: "32171a" };
+const ENEMY = { en: "Enemy of My Enemy", es: "El enemigo de mi enemigo", card: "32172a" };
+const PRISONERS = { en: "Find the Prisoners", es: "Localizar a los prisioneros", card: "32173a" };
+const SURPRISE = { en: "Surprise Attack", es: "Ataque sorpresa", card: "32174a" };
 
 /** Issues #1 to #4: the campaign's own side scheme, revealed at setup, and what defeating it brings. */
 function sideScheme(
@@ -120,7 +124,7 @@ export const MUT_GEN_DIFFERENCES: MissionDifferences = {
         es: "Si Robert Kelly deja el juego, perdéis. Recibe 2 de daño en cada fase del villano, o 3 cuando el plan principal tiene 6 de amenaza por héroe, hasta que superéis Busca al Senador. Entonces lo controla el jugador inicial, y los ataques sin defender contra ese jugador le hacen daño a Kelly en su lugar. A partir de ahí también perdéis si se llena el plan principal.",
       },
       page: "MC32 p. 7",
-      cards: ["32063a", "32065a", "32066"],
+      cards: ["32063a", "32065a", "32065b", "32066"],
     },
     {
       id: "sabretooth-roles",
@@ -153,6 +157,7 @@ export const MUT_GEN_DIFFERENCES: MissionDifferences = {
         es: "Una carta de Futuro pasado que esté en el mazo de Encuentros, en su pila de descartes o en juego cuando ganéis vuelve en los números siguientes, hasta que ganéis con ella en la zona de victoria: entonces sale de la campaña.",
       },
       page: "MC32 pp. 5, 7",
+      cards: ["32166", "32167", "32168", "32169", "32170"],
     },
     {
       id: "sabretooth-hit-points",
@@ -187,7 +192,7 @@ export const MUT_GEN_DIFFERENCES: MissionDifferences = {
         es: "Si superáis Mutantes en el centro comercial, el jugador inicial recibe a la aliada Júbilo, salvo que sea una de vuestros héroes, pero también se muestra un esbirro Centinela. Si superas un Protocolos de captura, recibes un aliado Cautivo al azar.",
       },
       page: "MC32 pp. 9, 10",
-      cards: ["32088a", "32088b", "32100"],
+      cards: ["32088a", "32088b", "32100", "32084", ...CAPTIVE_IDS],
       add: [
         {
           campaign: true,
@@ -220,7 +225,7 @@ export const MUT_GEN_DIFFERENCES: MissionDifferences = {
         es: "Cada jugador empieza enfrentado a un esbirro Centinela, y todos los esbirros Centinela tienen Guardia. Cuando el Molde Maestro planea contra ti, no recibe carta de aumento, pero otro esbirro Centinela entra en juego enfrentado a ti.",
       },
       page: "MC32 p. 12",
-      cards: ["32109", "32112a"],
+      cards: ["32109", "32112a", "32084"],
     },
     {
       id: "mold-magneto",
@@ -243,7 +248,7 @@ export const MUT_GEN_DIFFERENCES: MissionDifferences = {
         es: "Cada jugador coloca debajo, boca abajo, un aliado de su mazo. Cuando esté derrotado, después de derrotar a un esbirro Centinela puedes gastar 1 recurso para liberar a uno. Los que sigan retenidos cuando ganéis no pueden usarse durante el resto de la campaña. ",
       },
       NOTHING,
-      ["32173a", "32173b"],
+      ["32173a", "32173b", "32084"],
     ),
     carried("mold-carried", "MC32 p. 12", { flag: "enemyOfMyEnemy", scheme: ENEMY, issue: 2 }, [JUBILEE, CAPTIVES]),
   ],
@@ -253,11 +258,11 @@ export const MUT_GEN_DIFFERENCES: MissionDifferences = {
       from: "scenario",
       title: { en: "Four raiders", es: "Cuatro asaltantes" },
       text: {
-        en: "Avalanche, Blob, Pyro and Toad come one at a time, in random order. Raiders you must defeat to win: {toWin}. Each time one falls and you haven't won yet, each player is dealt an encounter card and the next raider takes over.",
-        es: "Avalancha, Mole, Piros y Sapo vienen de uno en uno, en orden al azar. Asaltantes que hay que derrotar para ganar: {toWin}. Cada vez que cae uno y aún no habéis ganado, a cada jugador se le reparte una carta de Encuentro y el siguiente asaltante toma el relevo.",
+        en: "Avalanche, Blob, Pyro and Toad come one at a time, in random order. Raiders you must defeat to win: {victoryCount}. Each time one falls and you haven't won yet, each player is dealt an encounter card and the next raider takes over.",
+        es: "Avalancha, Mole, Piros y Sapo vienen de uno en uno, en orden al azar. Asaltantes que hay que derrotar para ganar: {victoryCount}. Cada vez que cae uno y aún no habéis ganado, a cada jugador se le reparte una carta de Encuentro y el siguiente asaltante toma el relevo.",
       },
       page: "MC32 p. 15",
-      cards: ["32125a", "32130"],
+      cards: ["32125a", "32130", "32121a", "32122a", "32123a", "32124a"],
     },
     {
       id: "mansion-school",
@@ -289,6 +294,17 @@ export const MUT_GEN_DIFFERENCES: MissionDifferences = {
   ],
   magneto: [
     {
+      id: "magneto-last-chance",
+      from: "campaign",
+      expertCampaign: true,
+      title: { en: "No retry", es: "Sin reintento" },
+      text: {
+        en: "Expert campaign: if you lose this game, you lose the campaign.",
+        es: "Campaña experta: si perdéis esta partida, perdéis la campaña.",
+      },
+      page: "MC32 p. 19",
+    },
+    {
       id: "magneto-limit",
       from: "scenario",
       title: { en: "He can't fall yet", es: "Aún no puede caer" },
@@ -297,7 +313,7 @@ export const MUT_GEN_DIFFERENCES: MissionDifferences = {
         es: "Magneto no puede tener más de 6 de daño por héroe hasta que superéis Misión de abordaje, 12 hasta que superéis Sabotear el Molde Maestro y 18 hasta que superéis Caída de Órbita. Llegan uno tras otro, y tras el último Magneto también pierde Tesón.",
       },
       page: "MC32 p. 18",
-      cards: ["32144a", "32144b", "32145a", "32145b"],
+      cards: ["32138", "32144a", "32144b", "32145a", "32145b"],
     },
     {
       id: "magneto-magnetism",
@@ -319,7 +335,7 @@ export const MUT_GEN_DIFFERENCES: MissionDifferences = {
         es: "La fortaleza de Magneto empieza en juego, y su icono de Crisis os impide quitar amenaza del plan principal. Si la derrotáis, Magneto recibe +1 PLA y +1 ATQ, y una carta de Futuro pasado entra en el mazo de Encuentros.",
       },
       page: "MC32 p. 19",
-      cards: ["32175a", "32175b"],
+      cards: ["32175a", "32175b", "32138"],
     },
     carried("magneto-carried", "MC32 p. 19", { flag: "surpriseAttack", scheme: SURPRISE, issue: 4 }, [
       {
@@ -329,16 +345,5 @@ export const MUT_GEN_DIFFERENCES: MissionDifferences = {
       },
       ...CAPTIVES_LEFT,
     ]),
-    {
-      id: "magneto-last-chance",
-      from: "campaign",
-      expertCampaign: true,
-      title: { en: "No retry", es: "Sin reintento" },
-      text: {
-        en: "Expert campaign: if you lose this game, you lose the campaign.",
-        es: "Campaña experta: si perdéis esta partida, perdéis la campaña.",
-      },
-      page: "MC32 p. 19",
-    },
   ],
 };

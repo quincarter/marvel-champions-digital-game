@@ -122,6 +122,34 @@ export const hurt = (game: GameState, card: string, amount: number) =>
 /** What each battle's setup logged, by node: the deal and the opening choices. */
 export const setups: Record<string, Played> = {};
 
+/** `card` dealt to the first player facedown, and every turn ended, so the villain phase reveals it. */
+export const reveal = (game: GameState, card: string): Played => {
+  const id = find(game, card);
+  const without = (pile: readonly InstanceId[]) => pile.filter((each) => each !== id);
+  let state: GameState = {
+    ...game,
+    encounterDecks: Object.fromEntries(
+      Object.entries(game.encounterDecks).map(([deck, piles]) => [
+        deck,
+        { ...piles, deck: without(piles.deck), discard: without(piles.discard) },
+      ]),
+    ) as GameState["encounterDecks"],
+    players: game.players.map((seat) => ({
+      ...seat,
+      dealtEncounter: [...(seat.playerId === game.firstPlayerId ? [id] : []), ...without(seat.dealtEncounter)],
+    })),
+  };
+  const events: GameEvent[] = [];
+  for (const { playerId } of game.players) {
+    // The first player is in hero form already; the next one is about to be the first player.
+    if (playerId !== game.firstPlayerId) state = play(state, { type: "changeForm", playerId }).state;
+    const ended = play(state, { type: "endTurn", playerId });
+    state = ended.state;
+    events.push(...ended.events);
+  }
+  return { state, events };
+};
+
 /** Every issue's battle, reached by winning the ones before it, its opening choices answered, in hero form. */
 export async function battlesOf<Node extends string>(
   nodes: readonly Node[],

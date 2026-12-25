@@ -11,7 +11,8 @@ import { SCENES } from "../../keys.js";
 import type { CampaignMarketData } from "../routes.js";
 import type { CampaignRouteStart, CampaignScreenView } from "../shared/campaign-screen-host.js";
 import { MarketFlow } from "./flow.js";
-import { afterIssueOf, marketPageModelOf } from "./page-model.js";
+import { greetKeeper } from "./keeper-model.js";
+import { afterIssueOf, marketPageModelOf, viewOf } from "./page-model.js";
 import { newMarketState } from "./state.js";
 
 export function startMarketScreen(
@@ -140,6 +141,9 @@ export function startMarketScreen(
 
   return {
     paint: (page, leases, frame) => {
+      // The keeper greets a new shopper before the page is built, so building it changes nothing.
+      const view = viewOf(state);
+      if (view) greetKeeper(state, view, afterIssueOf(state));
       page.model = marketPageModelOf({
         frame,
         state,
