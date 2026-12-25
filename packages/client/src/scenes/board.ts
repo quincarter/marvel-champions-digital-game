@@ -838,8 +838,7 @@ export class BoardScene extends Phaser.Scene {
     this.#tip?.pollBlocked(this.#tipBlocked());
     this.#museum?.tick(
       deltaMs,
-      // The museum also waits while the log is open.
-      () => this.#storyCovered() || this.#logOpen,
+      () => this.#storyCovered(),
       () => this.#draw(),
     );
     this.#story?.tick(

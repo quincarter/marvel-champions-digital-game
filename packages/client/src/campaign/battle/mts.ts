@@ -38,7 +38,7 @@ export const MTS_BATTLE: BattleStory = {
       on: { kind: "opening" },
       when: { flag: "securityBreachInPool", is: true },
       voice: "you",
-      text: "They learned our defenses on Knowhere, and now they're using it against the Tower.",
+      text: "They learned our defenses on Knowhere, and now they're using them against the Tower.",
       note: "Security Breach is in the encounter deck because Knowhere was breached in issue #1.",
       citation: "MC21 p. 13",
     },
