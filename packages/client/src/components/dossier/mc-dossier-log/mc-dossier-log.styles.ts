@@ -34,7 +34,17 @@ export const McDossierLogStyles = css`
     font-size: 15px;
   }
   .outcome {
+    padding: 2px 6px;
     font-size: var(--mc-small-11);
+    background: var(--mc-fill-red);
+    color: var(--mc-text-paper);
+  }
+  .outcome.heal {
+    background: var(--mc-fill-heal);
+    color: var(--mc-text-paper);
+  }
+  .outcome.red {
+    color: var(--mc-text-paper);
   }
   .entries {
     border-top: 0;

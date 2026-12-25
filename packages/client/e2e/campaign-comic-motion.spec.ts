@@ -93,13 +93,16 @@ test("the Dossier marks the last issue's changes until the tab has been seen", a
   const errors = trackErrors(page);
   await installWave6Helpers(page);
   const runId = await openOn(page, "CampaignDossier", "seedGmw", "afterIssue1");
-  await expect.poll(() => said(page, "CampaignDossier"), { timeout: 30_000 }).toMatch(/new · helps you/i);
+  const marks = page.locator("mc-campaign-mark");
+  const dossier = page.locator("mc-dossier-page");
+  await expect(marks).toHaveCount(2, { timeout: 30_000 });
+  await expect(marks.first()).toHaveText(/new · helps you/i);
   await show(page, "CampaignDossier", { runId });
-  await expect.poll(() => said(page, "CampaignDossier"), { timeout: 30_000 }).toMatch(/groot/i);
-  expect(await said(page, "CampaignDossier")).not.toMatch(/new · /i);
+  await expect(dossier).toContainText(/groot/i, { timeout: 30_000 });
+  await expect(marks).toHaveCount(0);
   // Another tab has not been seen yet.
   await show(page, "CampaignDossier", { runId, tab: "log" });
-  await expect.poll(() => said(page, "CampaignDossier"), { timeout: 30_000 }).toMatch(/new · helps you/i);
+  await expect(marks.first()).toHaveText(/new · helps you/i, { timeout: 30_000 });
   expect(errors).toEqual([]);
 });
 

@@ -26,6 +26,7 @@ colour only makes it quick to find.
 
 - `McCampaignMark.ts`: the class
 - `mc-campaign-mark.ts`: the define file (registers the element once)
+- `mark-template.ts`: `markTemplate(mark)` and `freshOf(mark)`, for a row that may carry one
 - `mc-campaign-mark.styles.ts`: the constructible stylesheet
 - `mc-campaign-mark.types.ts`: the tone and the model a row carries
 - `__tests__/`: the tests

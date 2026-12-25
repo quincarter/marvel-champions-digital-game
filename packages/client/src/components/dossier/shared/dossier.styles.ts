@@ -69,10 +69,11 @@ export const DossierBoxStyles = css`
     line-height: 1.2;
     text-transform: uppercase;
     white-space: nowrap;
-    background: var(--mc-fill-spent);
+    box-shadow: inset 0 0 0 1px var(--mc-fill-ink);
     color: var(--mc-text-ink);
   }
   .badge[data-on] {
+    box-shadow: none;
     background: var(--mc-fill-red);
     color: var(--mc-text-paper);
   }

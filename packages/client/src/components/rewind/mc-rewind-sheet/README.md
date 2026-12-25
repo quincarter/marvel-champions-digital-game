@@ -2,7 +2,7 @@
 
 `<mc-rewind-sheet>`
 
-What a lost issue says and the ways forward: the tag, the headline, the intro, the KEPT / REDO / GONE box, and the buttons.
+What a lost issue says and the ways forward: the tag, the headline, the intro, the KEPT / REDO / GONE box, and the buttons. The tag stamps on and the lines arrive in turn while the page plays its entrance.
 
 ## Properties
 
