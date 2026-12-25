@@ -153,11 +153,14 @@ function missionBeats(node: string, issuePage: string): readonly BattleBeat[] {
   ];
 }
 
-/** How the last issue's mission went, as issues #2 to #5 open (MC45 p. 24). */
+/**
+ * How the last issue's mission went, as the first team goes out on this one in issues #2 to #5 (MC45 p. 24). The battle
+ * opens on the villain and the new mission, which leave no room for it (`OPENING_LINES`).
+ */
 const lastMission = (node: string, won: string, lost: string, lostSolo: string): readonly BattleBeat[] => [
   {
     id: `${node}-last-won`,
-    on: { kind: "opening" },
+    on: { kind: "abilityResolved", abilityId: "45171a.mission-team-action" },
     when: { flag: "missionDefeated", is: true },
     voice: "narrator",
     text: won,
@@ -166,7 +169,7 @@ const lastMission = (node: string, won: string, lost: string, lostSolo: string):
   },
   {
     id: `${node}-last-lost`,
-    on: { kind: "opening" },
+    on: { kind: "abilityResolved", abilityId: "45171a.mission-team-action" },
     when: { flag: "missionDefeated", is: false },
     voice: "you",
     text: lost,

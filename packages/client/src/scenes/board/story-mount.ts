@@ -34,6 +34,7 @@ import {
   readingMs,
   StoryQueue,
   storyRowOf,
+  storyShapeNow,
   storyShapeOf,
   stripHasRoom,
   type Queued,
@@ -45,6 +46,12 @@ const queue = new StoryQueue<ToldBeat & Queued>();
 const banter = new Reactions(banterMemory());
 /** The strip as painted; its tap patch is the reserved row's full height. */
 const STRIP_HEIGHT = 40;
+
+/** Whether the game is a battle that has story lines. */
+function hasStory(config: SessionState["config"] | undefined): boolean {
+  const campaign = config?.campaign;
+  return campaign ? battleStoryFor(campaign.campaignId, campaign.nodeId).length > 0 : false;
+}
 
 /** One game: its save's id, else its live room's, else what it was set up from. */
 function gameKeyOf(state: SessionState): string | null {
@@ -99,7 +106,10 @@ export class BoardStoryMount {
   readonly #scene: BoardScene;
   /** This frame's strip or bubble, or null while nothing is up or something covers the table. */
   #drawn: { readonly line: BattleLine; readonly opened: boolean; readonly bubble: DrawnStoryBubble } | null = null;
-  /** A strip whose bar has no log line at the moment: it waits, unread, rather than become a bubble nobody opened. */
+  /**
+   * A strip whose bar has no log line to stand in at the moment: it waits, unread, for a draw that has one, and holds
+   * no tip back meanwhile.
+   */
   #noBar = false;
   /** The command count banter last heard: it speaks of a new command only, never of a redraw. */
   #bantered: number | null = null;
@@ -117,18 +127,21 @@ export class BoardStoryMount {
     const config = state.config;
     const key = gameKeyOf(state);
     if (!game || !config || key === null) return;
-    const log = storyLogOf(state);
-    queue.observe({
-      game: key,
-      version: state.version,
-      unread: storyUnread(log, game, !!seatContext()?.seatGame),
-      marks: logMarks(log),
-      beats: (from, told) =>
-        beatsTold(log, game, config, from, told).map((beat) => ({
-          ...beat,
-          readingMs: readingMs(wordBeat(beat, game)),
-        })),
-    });
+    // Reading the log costs: only a battle with a story is read.
+    if (hasStory(config)) {
+      const log = storyLogOf(state);
+      queue.observe({
+        game: key,
+        version: state.version,
+        unread: storyUnread(log, game, !!seatContext()?.seatGame),
+        marks: logMarks(log),
+        beats: (from, told) =>
+          beatsTold(log, game, config, from, told).map((beat) => ({
+            ...beat,
+            readingMs: readingMs(wordBeat(beat, game)),
+          })),
+      });
+    }
     if (state.version === this.#bantered) return;
     this.#bantered = state.version;
     // A lesson speaks for itself.
@@ -148,14 +161,12 @@ export class BoardStoryMount {
   /** True while a story line is up or waiting its turn: the tip's spot is taken. Banter never holds a tip back. */
   get wantsSpot(): boolean {
     const state = appSession().store.state;
-    return queue.shown({ game: gameKeyOf(state), over: !!state.game?.outcome }) !== null;
+    return !this.#noBar && queue.shown({ game: gameKeyOf(state), over: !!state.game?.outcome }) !== null;
   }
 
   /** Height the title bar keeps for the strip through a battle that has a story (`storyRowOf`). */
   rowFor(viewport: Rect): number {
-    const campaign = appSession().store.state.config?.campaign;
-    const told = campaign ? battleStoryFor(campaign.campaignId, campaign.nodeId).length > 0 : false;
-    return told ? storyRowOf(viewport) : 0;
+    return hasStory(appSession().store.state.config) ? storyRowOf(viewport) : 0;
   }
 
   draw(table: StoryDraw): void {
@@ -192,7 +203,13 @@ export class BoardStoryMount {
       } else place.keep(screen, state.version, spot);
     }
     // With no log line to stand in (a bar with no room for one), a phone's story line says it in the bubble.
-    const decided = opened ? "bubble" : (place.shapeOn(size) ?? (phone ? (room ? "strip" : "bubble") : null));
+    const decided = opened ? "bubble" : storyShapeNow(place.shapeOn(size), phone, logRect?.width ?? null);
+    if (decided === "wait") {
+      // A remark leaves by itself anyway; a story line waits.
+      if (chat) return banter.dismiss();
+      this.#noBar = true;
+      return;
+    }
 
     let bubble: DrawnStoryBubble | null = null;
     if (decided !== "strip") {
@@ -205,21 +222,21 @@ export class BoardStoryMount {
         keepClear: table.keepClear,
         cards: spot ? [] : cardsNow(),
         spot,
-        // A larger screen's bubble that would lie over a card, wherever it is being put, gives way to the strip.
-        offCards: !phone && !opened && !spot && room,
+        // A larger screen's bubble that would lie over a card, wherever it is being put, gives way to the strip; a
+        // remark never lies over one, with or without a strip to go to.
+        offCards: !phone && !opened && !spot && (room || chat),
         // A remark leaves by itself: it takes no press, and a click goes to what is under it.
         ...(chat ? {} : { onDismiss: () => this.#dismiss() }),
       });
       if (bubble) place.keep(screen, state.version, bubble);
     }
+    if (!bubble && chat && !room) return banter.dismiss();
     const shape = bubble ? "bubble" : "strip";
     // An opened line is a bubble by the player's own press, not a choice made for it.
     if (!opened) place.decide(size, shape);
     if (!bubble) {
-      if (!logRect) {
-        this.#noBar = true;
-        return;
-      }
+      // A strip is only ever chosen with a log line to stand in.
+      if (!logRect) return;
       // A battle with a story has a taller row kept for a phone's strip; anything else stays inside the log's own.
       const height = this.rowFor(viewport) > 0 ? STRIP_HEIGHT : Math.min(STRIP_HEIGHT, logRect.height);
       const top = Math.max(2, logRect.y + logRect.height / 2 - height / 2);
@@ -260,7 +277,8 @@ export class BoardStoryMount {
     const line = lineNow();
     const hidden = !line || covered();
     if (line && !isBanter(line)) queue.tick(deltaMs, hidden || this.#noBar, appSession().settings.reducedMotion);
-    const due = hidden ? null : lineNow();
+    // A waiting strip asks for nothing: the draw that gives its bar back draws it.
+    const due = hidden || this.#noBar ? null : lineNow();
     const drawn = this.#drawn;
     if ((due?.id ?? null) !== (drawn?.line.id ?? null) || (due && drawn && openedNow(due) !== drawn.opened))
       this.#scene.requestGuideRedraw();

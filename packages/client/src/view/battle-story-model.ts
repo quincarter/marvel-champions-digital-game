@@ -15,9 +15,9 @@ import {
   type PlayerId,
 } from "@mc/engine";
 import { battleStoryFor } from "../campaign/battle/index.js";
-import { artLanguageNow, type CardFace } from "../art/art-source.js";
+import { artLanguageNow, printedFaceCodeOf, type CardFace } from "../art/art-source.js";
 import { citationIn } from "../campaign/briefing-text.js";
-import type { BattleBeat, BattleMoment, BattleVoice } from "../campaign/battle/battle-story.js";
+import type { BattleBeat, BattleMoment, BattleVoice, LogCondition } from "../campaign/battle/battle-story.js";
 import { gameDeps } from "../content/game-deps.js";
 import { comicTextIn } from "../campaign/comic-text-es.js";
 import { languageNow, t } from "../i18n/translate.js";
@@ -134,6 +134,25 @@ function stepAfter(log: StoryLog, at: number, game: GameState): GameState["step"
 }
 
 /**
+ * A battle opens with at most this many `opening` lines, the first listed: any more keep a player from the table. A stage
+ * revealed during setup (Mansion Attack's first room, Mister Sinister's first power) still tells its own line after them.
+ */
+const OPENING_LINES = 2;
+
+/** The heroes in the game as entry `at` was applied: one eliminated later still counts, whatever `game` says now. */
+function heroesAt(log: StoryLog, at: number, game: GameState): readonly CardId[] {
+  if (!game.players.some((seat) => seat.eliminated)) return game.players.map((seat) => seat.identity.cardId);
+  const later = new Set(
+    log.entries
+      .slice(at + 1)
+      .flatMap((events) => events.flatMap((event) => (event.type === "playerEliminated" ? [event.playerId] : []))),
+  );
+  return game.players
+    .filter((seat) => !seat.eliminated || later.has(seat.playerId))
+    .map((seat) => seat.identity.cardId);
+}
+
+/**
  * What the log's entries from `from` on set off, in order, leaving out the beats in `told`: each beat once. The opening
  * comes with entry 0. Every beat is cast from `game` as it is now, so an older entry's speaker can have changed since.
  */
@@ -157,21 +176,30 @@ export function beatsTold(
   };
   for (let at = from; at < log.entries.length; at++) {
     if (at === 0) {
-      for (const beat of beats) {
-        if (beat.on.kind === "opening" && !seen.has(beat.id) && holds(beat, game))
-          tell(beat, 0, [], stepAfter(log, 0, game));
-      }
+      const heroes = heroesAt(log, 0, game);
+      const opening = beats.filter((beat) => beat.on.kind === "opening" && holds(beat, game, heroes));
+      for (const beat of opening.slice(0, OPENING_LINES))
+        if (!seen.has(beat.id)) tell(beat, 0, [], stepAfter(log, 0, game));
     }
     const events = log.entries[at]!;
     // The Aftermath speaks once the game is over.
     if (events.length === 0 || events.some((event) => event.type === "gameEnded")) continue;
-    let step: GameState["step"] | null = null;
-    for (const beat of beats) {
-      if (seen.has(beat.id) || (beat.unless && seen.has(beat.unless)) || !holds(beat, game)) continue;
-      if (found.some((other) => other.at === at && beat.notWith?.includes(other.id))) continue;
-      step ??= stepAfter(log, at, game);
-      if (setBy(beat.on, events, game, step)) tell(beat, at, events, step);
-    }
+    const heroes = heroesAt(log, at, game);
+    const step = stepAfter(log, at, game);
+    // As things happened, not as the beats are written; beats set off by one event keep the order written.
+    beats
+      .filter((beat) => !seen.has(beat.id) && holds(beat, game, heroes))
+      .flatMap((beat) => {
+        const event = setBy(beat.on, events, game, step);
+        return event ? [{ beat, index: events.indexOf(event) }] : [];
+      })
+      .sort((one, other) => one.index - other.index)
+      .forEach(({ beat }, _, setOff) => {
+        // Asked as each is told: an earlier one of the same command can be the one it stands aside for.
+        if (beat.unless && seen.has(beat.unless)) return;
+        if (setOff.some((other) => beat.notWith?.includes(other.beat.id))) return;
+        tell(beat, at, events, step);
+      });
   }
   return found;
 }
@@ -199,7 +227,8 @@ function setBy(
   step: GameState["step"],
 ): GameEvent | undefined {
   // Setup deals cards into The Collection too (and in Expert, a card given up after mulligans): a capture is one in play.
-  const counted = on.kind === "playerCardTaken" ? duringPlay(events, step) : events;
+  // A marked Stop the Presses! takes stamina off its supports there (MC60 p. 21): a counter spent is one in play too.
+  const counted = on.kind === "playerCardTaken" || on.kind === "counterRemoved" ? duringPlay(events, step) : events;
   return counted.find((event) => sets(on, event, game, events));
 }
 
@@ -230,13 +259,21 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState, events: reado
         on.cardIds.includes(event.to) &&
         !recordedOn(event.to, game)
       );
-    case "villainReset":
-      return (
-        event.type === "triggerEvent" &&
-        event.phase === "cancelled" &&
-        event.event.kind === "characterDefeated" &&
-        isVillain(game, event.event.instanceId)
+    case "villainReset": {
+      if (event.type !== "triggerEvent" || event.event.kind !== "characterDefeated") return false;
+      const { instanceId } = event.event;
+      if (!isVillain(game, instanceId)) return false;
+      if (event.phase === "cancelled") return true;
+      // From where the defeat began, when it is all in this command: what the reset then does (a lock off) comes after.
+      const later = events.slice(events.indexOf(event) + 1);
+      return later.some(
+        (other) =>
+          other.type === "triggerEvent" &&
+          other.phase === "cancelled" &&
+          other.event.kind === "characterDefeated" &&
+          other.event.instanceId === instanceId,
       );
+    }
     case "villainHeldAtZero":
       return (
         ((event.type === "damageDealt" || event.type === "damagePlaced") && atZero(game, event.targetInstanceId)) ||
@@ -250,6 +287,8 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState, events: reado
         event.event.targetInstanceId === event.event.sourceInstanceId &&
         isVillain(game, event.event.targetInstanceId)
       );
+    case "keptOut":
+      return event.type === "uniqueEntryBlocked" && on.cardIds.includes(event.cardId);
     case "villainReplaced":
       return event.type === "villainReplaced" && event.reason === "advance";
     case "playerCardTaken": {
@@ -258,7 +297,8 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState, events: reado
       return !!game.instances[event.instanceId]?.ownerId && !!card && isPlayerCardType(card);
     }
     case "attached": {
-      if (event.type !== "cardMoved" || event.to.kind !== "attachment" || event.cardId !== on.cardId) return false;
+      if (event.type !== "cardMoved" || event.to.kind !== "attachment" || !isOneOf(on.cardId, event.cardId))
+        return false;
       const host = event.to.hostInstanceId;
       // Still there once the command is over: Ronan's setup puts the Stone on him and then on the first player.
       const later = events.slice(events.indexOf(event) + 1);
@@ -271,8 +311,10 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState, events: reado
       return (
         event.type === "counterRemoved" &&
         event.counterType === on.counter &&
-        game.instances[event.instanceId]?.cardId === on.cardId
+        isOneOf(on.cardId, game.instances[event.instanceId]?.cardId)
       );
+    case "abilityResolved":
+      return event.type === "abilityResolved" && isOneOf(on.abilityId, event.abilityId);
   }
 }
 
@@ -294,11 +336,28 @@ const recordedOn = (face: string, game: GameState): boolean =>
     (value) => value.kind === "cardState" && Object.values(value.cards).some((card) => card.face === face),
   );
 
-/** The log this game was composed with, so a retried or resumed issue remembers the same past. */
-function holds(beat: BattleBeat, game: GameState): boolean {
+const isOneOf = (wanted: string | readonly string[], id: string | undefined): boolean =>
+  id !== undefined && [wanted].flat().includes(id);
+
+/**
+ * The log this game was composed with, so a retried or resumed issue remembers the same past. `heroes` are the ones in
+ * the game when the beat was set off: an eliminated player's identity no longer keeps the ally of that name out.
+ */
+function holds(beat: BattleBeat, game: GameState, heroes: readonly CardId[]): boolean {
+  if (beat.villain !== undefined) {
+    const villain = game.cardPool[game.instances[game.activeVillainId]?.cardId as string];
+    if (villain?.type !== "villain" || !villain.encounterSetIds.some((set) => set === beat.villain)) return false;
+  }
+  const plays = (hero: string) => heroes.some((id) => nameOf(game, id) === hero);
+  if (beat.unlessHero && plays(beat.unlessHero)) return false;
+  if (beat.onlyHero && !plays(beat.onlyHero)) return false;
   const log = game.campaign?.log;
-  return !beat.when || logConditionHolds(beat.when, log?.shared ?? {}, log?.perSeat);
+  return conditionsOf(beat.when).every((when) => logConditionHolds(when, log?.shared ?? {}, log?.perSeat));
 }
+
+/** A gate's conditions as a list: none, the one, or all of them. */
+export const conditionsOf = (when: BattleBeat["when"]): readonly LogCondition[] =>
+  when === undefined ? [] : "flag" in when ? [when] : when;
 
 /**
  * Whether a `when` holds in a campaign log's fields; "What's different in this mission" asks the same way, of the
@@ -306,13 +365,15 @@ function holds(beat: BattleBeat, game: GameState): boolean {
  * (where `perSeat` is given).
  */
 export function logConditionHolds(
-  { flag, is, atLeast = 1, equals }: NonNullable<BattleBeat["when"]>,
+  { flag, is, atLeast = 1, equals }: LogCondition,
   shared: Readonly<Record<string, LogValue>>,
   perSeat: CampaignLogView["perSeat"] = [],
 ): boolean {
   const held = [shared[flag], ...perSeat.map((seat) => seat.fields[flag])];
   return held.reduce((sum, value) => sum + countOf(value, equals), 0) >= atLeast === is;
 }
+
+const nameOf = (game: GameState, id: CardId): string | undefined => game.cardPool[id as string]?.name;
 
 function countOf(value: LogValue | undefined, equals?: string): number {
   switch (value?.kind) {
@@ -348,7 +409,8 @@ function holderOf(
     const host = taken?.type === "cardMoved" && taken.to.kind === "attachment" ? taken.to.hostInstanceId : undefined;
     return game.players.find((seat) => seat.identity.instanceId === host)?.identity.cardId;
   }
-  const value = beat.when ? game.campaign?.log.shared[beat.when.flag] : undefined;
+  const [when] = conditionsOf(beat.when);
+  const value = when ? game.campaign?.log.shared[when.flag] : undefined;
   return value?.kind === "cardRef" && value.cardId ? value.cardId : undefined;
 }
 
@@ -393,7 +455,13 @@ export function wordBeat({ beat, cast }: ToldBeat, game: GameState): BattleLine 
   return {
     id: beat.id,
     voice: beat.voice,
-    speaker: by === undefined ? null : { name: printedName(game, by), cardId: by },
+    speaker:
+      by === undefined
+        ? null
+        : {
+            name: beat.voice === "villain" ? villainName(game, by, cast.villain!.face) : printedName(game, by),
+            cardId: by,
+          },
     ...(beat.voice === "villain" && cast.villain
       ? { instanceId: cast.villain.instanceId, face: cast.villain.face }
       : { face: { kind: "hero" } as const }),
@@ -414,6 +482,15 @@ export function heroWords(game: GameState, id: CardId, words: string): { text: s
 /** The card's printed name in the app language: a hero is named as the hero, whatever form they are in. */
 export function printedName(game: GameState, id: CardId): string {
   return localizedFaceOf(id as string, languageNow())?.n ?? game.cardPool[id as string]?.name ?? "";
+}
+
+/** A villain's name on the side they show: Typhoid Mary and Bloody Mary are one card. */
+export function villainName(game: GameState, id: CardId, face: CardFace): string {
+  const card = game.cardPool[id as string];
+  if (card?.type !== "villain" || face.kind !== "villainStage") return printedName(game, id);
+  const side = card.sides[face.sideIndex]?.name ?? card.name;
+  const local = localizedFaceOf(printedFaceCodeOf(card, face), languageNow())?.n;
+  return local ?? (side === card.name ? printedName(game, id) : side);
 }
 
 /** Whoever's turn it is, else the first player, else anyone still in the game. */

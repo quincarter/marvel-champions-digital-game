@@ -27,22 +27,23 @@ const cardPool = Object.fromEntries(POOL_CARDS.map((card) => [card.id as string,
 export interface Played {
   readonly state: GameState;
   readonly events: readonly GameEvent[];
-  /** The same events by command, as the game's own log holds them: the answer to each choice is a command. */
+}
+
+/** What `play` played, with its events by command too, as the game's own log holds them: each answer is a command. */
+export interface PlayedCommands extends Played {
   readonly commands: readonly (readonly GameEvent[])[];
 }
 
-type Launched = Pick<Played, "state" | "events">;
+/** The option to answer a choice with, or undefined to leave it to `play`. */
+export type Pick = (choice: PendingChoice) => string | undefined;
 
-/**
- * `command`, then every choice answered: with the option `pick` names, else with its fewest picks and any offer refused,
- * or with its most where `eager`.
- */
+/** `command`, then every choice answered: as `pick` says, else with its fewest picks, or with its most where `eager`. */
 export function play(
   game: GameState,
   command: Command | null,
   eager = false,
-  pick: (choice: PendingChoice) => string | undefined = () => undefined,
-): Played {
+  pick: Pick = () => undefined,
+): PlayedCommands {
   const commands: (readonly GameEvent[])[] = [];
   let state = game;
   let next = command;
@@ -55,12 +56,11 @@ export function play(
     }
     const choice = state.pendingChoice;
     if (!choice || state.outcome) return { state, events: commands.flat(), commands };
-    const refusal = eager ? undefined : choice.options.find((option) => option.label.startsWith("Do not "));
     const picked = pick(choice);
-    const fallback = (refusal ? [refusal] : choice.options)
-      .slice(0, eager ? choice.maxSelections : choice.minSelections)
-      .map((option) => option.optionId);
-    const selectedOptionIds = picked === undefined ? fallback : [picked];
+    const selectedOptionIds =
+      picked !== undefined
+        ? [picked]
+        : choice.options.slice(0, eager ? choice.maxSelections : choice.minSelections).map((option) => option.optionId);
     next = { type: "resolveChoice", playerId: choice.playerId, choiceId: choice.choiceId, selectedOptionIds };
   }
   throw new Error("still choosing");
@@ -68,8 +68,10 @@ export function play(
 
 export const first = (game: GameState) => game.players.find((seat) => seat.playerId === game.firstPlayerId)!;
 export const heroForm = (game: GameState) => play(game, { type: "changeForm", playerId: first(game).playerId }).state;
+/** The card in this game: the copy holding threat, when others are still in the encounter deck. */
 export const find = (game: GameState, id: string) => {
-  const found = Object.values(game.instances).find((instance) => (instance.cardId as string) === id);
+  const copies = Object.values(game.instances).filter((instance) => (instance.cardId as string) === id);
+  const found = copies.find((instance) => instance.threat > 0) ?? copies[0];
   if (!found) throw new Error(`no ${id} in this game`);
   return found;
 };
@@ -88,51 +90,101 @@ export const withLog = (
   const perSeat = log.perSeat.map((held) => ({ ...held, fields: { ...held.fields, ...seat } }));
   return { ...game, campaign: { ...game.campaign!, log: { ...log, shared: { ...log.shared, ...shared }, perSeat } } };
 };
+export const flag = (value: boolean): LogValue => ({ kind: "flag", value });
 export const number = (value: number): LogValue => ({ kind: "number", value });
 export const cards = (...ids: string[]): LogValue => ({ kind: "cardList", cardIds: ids.map((id) => cardId(id)) });
 
 /** The scheme down to its last threat, then a real basic thwart by the first player's hero, who is in hero form. */
-export const clear = (game: GameState, id: string, eager = false): Played => {
+export const clear = (game: GameState, id: string): Played => {
   const scheme = find(game, id).instanceId;
   const hero = first(game).identity.instanceId;
-  return play(
-    patch(patch(game, scheme, { threat: 1 }), hero, { exhausted: false, statuses: {} }),
-    {
-      type: "basicThwart",
-      playerId: first(game).playerId,
-      thwarterInstanceId: hero,
-      schemeInstanceId: scheme,
-    },
-    eager,
-  );
+  return play(patch(patch(game, scheme, { threat: 1 }), hero, { exhausted: false, statuses: {} }), {
+    type: "basicThwart",
+    playerId: first(game).playerId,
+    thwarterInstanceId: hero,
+    schemeInstanceId: scheme,
+  });
 };
 /** Threat put on a main scheme by hand, enough to fill it. */
 export const fill = (game: GameState, scheme: InstanceId): Played =>
   play(game, {
     type: "adjust",
     playerId: first(game).playerId,
-    adjustment: { kind: "threat", instanceId: scheme, amount: 40 },
+    adjustment: { kind: "threat", instanceId: scheme, amount: 60 },
   });
-/** The table's own correction, big enough to finish a card: its damage, or its threat taken off. */
-export const finish = (game: GameState, kind: "damage" | "threat", id: InstanceId): Played =>
+/** The villain in play one hit from defeat, then a real attack by the first player's hero. */
+export const beatVillain = (game: GameState): Played => {
+  const hero = first(game).identity.instanceId;
+  const ready = patch(game, hero, { exhausted: false, statuses: {} });
+  return play(patch(ready, game.activeVillainId, { damage: 99, statuses: {} }), {
+    type: "basicAttack",
+    playerId: first(game).playerId,
+    attackerInstanceId: hero,
+    targetInstanceId: game.activeVillainId,
+  });
+};
+/** Damage put on a card by hand. */
+export const hurt = (game: GameState, card: string, amount: number) =>
   play(game, {
     type: "adjust",
     playerId: first(game).playerId,
-    adjustment: { kind, instanceId: id, amount: kind === "damage" ? 40 : -40 },
+    adjustment: { kind: "damage", instanceId: find(game, card).instanceId, amount },
   });
+
+/** `card` dealt to the first player facedown, and every turn ended, so the villain phase reveals it. */
+export const reveal = (game: GameState, card: string): Played => {
+  const id = find(game, card).instanceId;
+  const without = (pile: readonly InstanceId[]) => pile.filter((each) => each !== id);
+  let state: GameState = {
+    ...game,
+    encounterDecks: Object.fromEntries(
+      Object.entries(game.encounterDecks).map(([deck, piles]) => [
+        deck,
+        { ...piles, deck: without(piles.deck), discard: without(piles.discard) },
+      ]),
+    ) as GameState["encounterDecks"],
+    players: game.players.map((seat) => ({
+      ...seat,
+      dealtEncounter: [...(seat.playerId === game.firstPlayerId ? [id] : []), ...without(seat.dealtEncounter)],
+    })),
+  };
+  const events: GameEvent[] = [];
+  for (const { playerId } of game.players) {
+    // The first player is in hero form already; the next one is about to be the first player.
+    if (playerId !== game.firstPlayerId) state = play(state, { type: "changeForm", playerId }).state;
+    const ended = play(state, { type: "endTurn", playerId });
+    state = ended.state;
+    events.push(...ended.events);
+  }
+  return { state, events };
+};
+
+/** Every player ends their turn, and the villain phase runs; choices are answered as `play` answers them. */
+export const endRound = (game: GameState, ...answers: [eager?: boolean, pick?: Pick]) => {
+  let state = game;
+  const commands: (readonly GameEvent[])[] = [];
+  for (const { playerId } of game.players) {
+    const ended = play(state, { type: "endTurn", playerId }, ...answers);
+    state = ended.state;
+    commands.push(...ended.commands);
+  }
+  return { state, events: commands.flat(), commands };
+};
+
 /** An event the engine sends for a card this game may not have out: a scheme or a character defeated. */
 export const defeat = (kind: "schemeDefeated" | "characterDefeated", id: string): GameEvent[] => [
   { type: kind, instanceId: "x", cardId: id } as unknown as GameEvent,
 ];
 
-/** One campaign's battles: `seed` composes the issue after a stop, for real. */
+/** One campaign's battles: `seed` composes the issue after a stop, for real; `pick` answers setup's own choices. */
 export function battlesOf<Stop>(
   campaignId: string,
   seed: (service: CampaignService, stop: Stop) => Promise<CampaignRecord>,
+  pick?: Pick,
 ) {
   const at = (nodeId: string) => ({ scenarioId: nodeId, campaign: { campaignId, nodeId } });
-  /** The issue after `stop`, launched: the game before its opening choices, and what its setup sent. */
-  const launch = async (stop: Stop): Promise<Launched> => {
+  /** The issue after `stop`, launched, with the opening choices answered: its state, and all that setup logged. */
+  const setup = async (stop: Stop): Promise<Played> => {
     const service = new CampaignService({
       storage: new MemoryCampaignStorage(),
       campaignDeps: { pool: cardPool },
@@ -142,21 +194,47 @@ export function battlesOf<Stop>(
     const session = new EngineSessionCore({ storage: new MemoryGameStorage() });
     const started = await session.start(service.launchConfig(composed));
     // The engine's own state: the snapshot is sealed for the table, and an accusation needs the envelope's cards.
-    return { state: { ...session.save().initialState, cardPool }, events: started.snapshot.events };
+    const { state, events } = play({ ...session.save().initialState, cardPool }, null, false, pick);
+    return { state, events: [...started.snapshot.events, ...events] };
   };
+  const lines = (node: string, { state, events }: Played): string[] =>
+    battleLinesFor(events, sealForTable(state), at(node), new Set()).map((line) => line.id);
   return {
-    launch,
-    /** The issue after `stop`, launched, with the opening choices answered. */
-    battle: async (stop: Stop): Promise<GameState> => play((await launch(stop)).state, null).state,
+    at,
+    setup,
+    battle: async (stop: Stop): Promise<GameState> => (await setup(stop)).state,
     opening: (game: GameState, node: string): string[] =>
       battleOpening(sealForTable(game), at(node)).map((line) => line.id),
-    lines: (node: string, { state, events }: Launched): string[] =>
-      battleLinesFor(events, sealForTable(state), at(node), new Set()).map((line) => line.id),
-    /** The beats told command by command, after setup. */
-    during: (node: string, { state, commands }: Pick<Played, "state" | "commands">): string[] =>
-      beatsTold({ entries: [[], ...commands], whole: true }, sealForTable(state), at(node), 1).map((beat) => beat.id),
-    /** Every beat told over a whole game: its setup's events, then each command's. */
-    told: (node: string, entries: readonly (readonly GameEvent[])[], state: GameState): string[] =>
-      beatsTold({ entries, whole: true }, sealForTable(state), at(node)).map((beat) => beat.id),
+    lines,
+    /** The beats told over several commands, the first being setup's (its opening lines left out). */
+    told: (node: string, commands: readonly (readonly GameEvent[])[], state: GameState): string[] =>
+      beatsTold({ entries: commands, whole: true }, sealForTable(state), at(node))
+        .filter(({ beat }) => beat.on.kind !== "opening")
+        .map((beat) => beat.id),
+    /** The lines told as each of the main scheme's stages after the first is revealed, by the name printed on it. */
+    stageLines: (game: GameState, node: string): Record<string, string[]> => {
+      const scheme = game.cardPool[game.instances[game.mainScheme.instanceId]!.cardId as string]!;
+      if (scheme.type !== "main_scheme") throw new Error("no main scheme");
+      return Object.fromEntries(
+        scheme.stages.slice(1).map((stage, index) => {
+          const events = [{ type: "mainSchemeAdvanced", stageIndex: index + 1 } as GameEvent];
+          return [stage.name, lines(node, { state: game, events })];
+        }),
+      );
+    },
   };
+}
+
+/** Every issue's setup, and its battle in hero form, reached by winning the ones before it: `setup` takes the wins. */
+export async function everyIssue<Node extends string>(
+  nodes: readonly Node[],
+  setup: (wins: number) => Promise<Played>,
+): Promise<{ setups: Record<Node, Played>; battles: Record<Node, GameState> }> {
+  const setups = {} as Record<Node, Played>;
+  const battles = {} as Record<Node, GameState>;
+  for (const [wins, node] of nodes.entries()) {
+    setups[node] = await setup(wins);
+    battles[node] = heroForm(setups[node].state);
+  }
+  return { setups, battles };
 }

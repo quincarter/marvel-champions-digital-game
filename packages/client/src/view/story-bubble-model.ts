@@ -25,6 +25,20 @@ export function stripHasRoom(width: number): boolean {
   return width >= STRIP_MIN_WIDTH;
 }
 
+/** Narrower than this even the face and the mark do not fit: a line already shown as a strip waits for the bar. */
+export const STRIP_LEAST_WIDTH = 120;
+
+/**
+ * The shape a line takes on a draw, `bar` being the width of the title bar's log line (null with none). A strip never
+ * becomes a bubble nobody opened: it stays a strip as the bar narrows, and `wait`s once it cannot be read at all. Null
+ * leaves a new line on a larger screen to be a bubble, or a strip where no spot is clear of the cards.
+ */
+export function storyShapeNow(kept: StoryShape | null, phone: boolean, bar: number | null): StoryShape | "wait" | null {
+  if (kept === "strip") return bar !== null && bar >= STRIP_LEAST_WIDTH ? "strip" : "wait";
+  if (kept) return kept;
+  return phone ? (bar !== null && stripHasRoom(bar) ? "strip" : "bubble") : null;
+}
+
 /**
  * By the screen alone, what a line is by default. A phone, either way up, has a one-line strip in the title bar that
  * opens the full bubble on a tap, so nothing on the table is covered unasked. Tablets and desktops have the room for

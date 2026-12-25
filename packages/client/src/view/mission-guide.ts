@@ -14,6 +14,7 @@ import { t, type MessageKey } from "../i18n/translate.js";
 import type { MissionPages } from "../content/mission-pages.js";
 import type { BookBlock, BookPage, BookSection } from "./book-model.js";
 import type { ShownDifference } from "./mission-differences-model.js";
+import type { ToldNote } from "./mission-told-model.js";
 
 /** A scenario's pages, sorted into what they are for. */
 export interface MissionText {
@@ -344,6 +345,8 @@ export interface MissionGuideInput {
   readonly schemes: readonly MissionScheme[];
   /** "What's different in this mission" (#1681), already true for this game: the guide's first section. */
   readonly differences?: readonly ShownDifference[];
+  /** The rule notes a running battle has told (#1681), newest first: the section after it. */
+  readonly told?: readonly ToldNote[];
   /** The card language; English by default. */
   readonly lang?: CardLanguage;
 }
@@ -375,9 +378,16 @@ export function missionGuideOf(input: MissionGuideInput): readonly BookSection[]
     t("differences.title"),
     (input.differences ?? []).flatMap((point): readonly BookBlock[] => [
       { kind: "heading", text: point.title },
-      { kind: "paragraph", text: `${point.text} (${point.page})` },
+      { kind: "paragraph", text: point.page ? `${point.text} (${point.page})` : point.text },
       ...point.items.map((item): BookBlock => ({ kind: "bullet", text: item, depth: 0 })),
     ]),
+  );
+  add(
+    t("told.title"),
+    (input.told ?? []).map((note): BookBlock => ({
+      kind: "paragraph",
+      text: note.citation ? `${note.text} (${note.citation})` : note.text,
+    })),
   );
   add(t("missionGuide.mission"), rules ?? (pages ? [] : (input.story ?? [])));
   const toggles = input.balanced ? (input.toggles ?? []) : [];

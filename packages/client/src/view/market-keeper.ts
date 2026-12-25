@@ -98,7 +98,10 @@ export interface KeeperReactionInput {
   readonly prices: readonly number[];
 }
 
-/** What the keeper says about a card going in the cart, or null: emptying the wallet, then a top shelf card, then the first pick. */
+/**
+ * What the keeper says about a card going in the cart, or null: emptying the wallet, then a top shelf card, then the
+ * first pick.
+ */
 export function keeperReactionOf(input: KeeperReactionInput): KeeperLine | null {
   if (input.left === 0) return { kind: "cleanedOut" };
   const prices = [...input.prices].sort((a, b) => a - b);

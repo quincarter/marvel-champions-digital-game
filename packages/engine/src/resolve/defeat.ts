@@ -3,8 +3,11 @@
 import { type Ctx, emit, moveCard, nextInstanceId, pushFrames, updateInstance, updatePlayer } from "../ctx.js";
 import {
   ACCELERATION_COUNTER,
+  discardTuckedUnder,
   discardWithLeavingHost,
+  eliminationDiscardRedirected,
   inLeavingOrder,
+  type LeavingLoss,
   endGame,
   endWhileInPlayOnNewTitle,
   applyToughness,
@@ -12,6 +15,8 @@ import {
   leavePlayAtOnce,
   leavingCancelled,
   recordVillainLeftPlay,
+  redirectEliminationDiscard,
+  staysInPlayAtOnce,
   villainLeavingSnapshot,
   type VillainLeaving,
   setActiveVillain,
@@ -1278,11 +1283,22 @@ export function eliminatePlayer(ctx: Ctx, playerId: PlayerId): void {
   // (RRG 1.8 "Leaves Play", p. 27), so the players lose as they would by any other route (docs/phase7-wave7.md §3.25
   // item 4). Read before each move, and recorded once the steps are done. When no player remains, the game is lost by
   // that instead (`allPlayersDefeated`, below): this is the last player's cleanup.
-  const lostBy: { readonly source: InstanceId; readonly cause: InstanceId }[] = [];
+  const lostBy: LeavingLoss[] = [];
+  const teamRemains = nextSeat !== undefined && nextSeat.playerId !== playerId;
   const leaves = (id: InstanceId, to: ZoneId): void => {
-    const othersRemain = nextSeat !== undefined && nextSeat.playerId !== playerId;
-    const source = othersRemain ? leavingPlayLoses(ctx.state, ctx.deps, id) : null;
+    // RRG 1.8 "Player Elimination" (p. 34) steps 3-4 place cards from play into discard piles before step 5 removes
+    // them, so a replacement of that discard applies (MC16 FAQ p. 21).
+    if (eliminationDiscardRedirected(ctx, id, to)) {
+      redirectEliminationDiscard(ctx, id, to, lostBy);
+      return;
+    }
+    const source = leavingPlayLoses(ctx.state, ctx.deps, id);
     if (source !== null) lostBy.push({ source, cause: id });
+    // What is attached to it leaves with it, whoever owns it (RRG 1.8 "Attach To", p. 8; step 3, "Place each other card
+    // in its owner's discard pile"; #1700).
+    for (const attachment of inLeavingOrder(ctx.state, mustInstance(ctx.state, id).attachments))
+      discardWithLeavingHost(ctx, attachment, lostBy);
+    discardTuckedUnder(ctx, id);
     moveCard(ctx, id, to, "top");
   };
   const identityId = player.identity.instanceId;
@@ -1290,8 +1306,13 @@ export function eliminatePlayer(ctx: Ctx, playerId: PlayerId): void {
     if (notOwnedPermanent(id)) reattachOrRemove(id);
     else leaves(id, discardZoneFor(ctx.state, id));
   }
-  // Read now, not from `player`: a card the first player controls left this play area with the token, above.
-  for (const id of [...mustPlayer(ctx.state, playerId).playArea]) {
+  // Read now, not from `player`: a card the first player controls left this play area with the token, above. Read again
+  // for each card: one that leaves play can send another out of this play area or back into it (a card released from its
+  // control, a permanent card unattached from its host).
+  const seen = new Set<InstanceId>();
+  const nextInPlayArea = () => mustPlayer(ctx.state, playerId).playArea.find((card) => !seen.has(card));
+  for (let id = nextInPlayArea(); id !== undefined; id = nextInPlayArea()) {
+    seen.add(id);
     if (isMinion(ctx.state, id) && nextSeat) {
       moveCard(ctx, id, { kind: "playArea", playerId: nextSeat.playerId });
       updateInstance(ctx, id, (i) => ({ ...i, engagedWith: nextSeat.playerId }));
@@ -1310,18 +1331,29 @@ export function eliminatePlayer(ctx: Ctx, playerId: PlayerId): void {
   // Marked eliminated before its hand, deck and the rest are emptied into its discard pile, so the emptied deck is not
   // reset (`settlePlayerDecks`): step 5 removes these zones from the game.
   updatePlayer(ctx, playerId, (p) => ({ ...p, eliminated: true }));
+  // Their identity leaves with them (step 5), so each card tucked under it is discarded, to its own owner's pile (RRG 1.8
+  // "Tuck", p. 45): another player's event under Echo goes back to that player.
+  discardTuckedUnder(ctx, identityId);
   // "If a player is eliminated in the middle of an attack, that attack ends" (RRG 1.8 "Player Elimination", p. 34): each
   // attack of theirs underway now is marked to end, at any step (`attackerEliminated`, `eliminated-attack.ts`).
   markAttacksUnderway(ctx, identityId);
   // …and so does any enemy attack underway, whoever it attacks (`markEnemyAttacksUnderway`).
   markEnemyAttacksUnderway(ctx);
+  // A card of theirs in the victory display or a scenario's out-of-play area (The Collection) stays there and still
+  // counts: step 4 names no zone. An engine reading, after the owner's decision of 2026-10-05 for the victory display
+  // (docs/phase7-wave7.md §4.1). One discarded from there later is removed from the game (`moveCardsTo`).
   // Step 4, "each card owned by the eliminated player": the ones in play outside their play area, a player side
   // scheme beside the main scheme or an upgrade on another player's or the villain's card. Each leaves play as any
   // card does, so its threat and tokens are cleared and what is attached to it is discarded.
   for (const id of cardsInPlay(ctx.state)) {
     if (id === identityId || getInstance(ctx.state, id)?.ownerId !== playerId) continue;
+    // It left with the card it was attached to, earlier in this step.
+    if (!cardsInPlay(ctx.state).includes(id)) continue;
     // Not with a host (`withHost` false): an upgrade held by "upgrades cannot be removed from [its host]" stays.
-    leavePlayAtOnce(ctx, id, { kind: "discard", playerId }, "top");
+    const pile: ZoneId = { kind: "discard", playerId };
+    // A replaced discard, as in step 3 (`leaves`), of a card nothing keeps in play.
+    if (!eliminationDiscardRedirected(ctx, id, pile)) leavePlayAtOnce(ctx, id, pile, "top", false, false, lostBy);
+    else if (!staysInPlayAtOnce(ctx, id)) leaves(id, pile);
   }
   // RRG 1.8 "Player Elimination" p. 34: eliminated partway through an ability -> resolve the entire ability; the "attack
   // ends" bullet covers only an attack already underway (cf. Metal Shards ruling, rrg-1-0-to-1-4/48-mutant-genesis.md).
@@ -1370,7 +1402,7 @@ export function eliminatePlayer(ctx: Ctx, playerId: PlayerId): void {
 
   emit(ctx, { type: "playerEliminated", playerId });
 
-  const [lost] = lostBy;
+  const [lost] = teamRemains ? lostBy : [];
   if (lost) {
     const { source, cause } = lost;
     endGame(
