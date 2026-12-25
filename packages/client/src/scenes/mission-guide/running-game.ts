@@ -17,10 +17,12 @@ export function missionGuideNow(): MissionGuideData | null {
   return {
     scenarioId: config.scenarioId,
     campaignId: config.campaign?.campaignId ?? null,
+    players: config.players.length,
+    modes: config.campaign?.modes ?? config.modes ?? (config.difficulty === "expert" ? { expert: true } : {}),
     ...(config.campaign
       ? {
           nodeId: config.campaign.nodeId,
-          modes: config.campaign.modes,
+          log: config.campaign.log.shared,
           toggles: balancedTogglesIn(config.campaign.log, config.campaign.instructions),
         }
       : {}),
