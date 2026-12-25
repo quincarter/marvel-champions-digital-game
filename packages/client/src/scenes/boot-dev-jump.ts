@@ -2013,8 +2013,18 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     const pick = <const T extends string>(stops: readonly [T, ...T[]]): T =>
       stops.find((candidate) => candidate === params.get("stop")) ?? stops[0];
     const service = campaignService();
+    // `&campaign=<mut_gen|next_evol>&wins=<0-4>`: that campaign's next issue after so many wins.
+    const box = params.get("campaign");
+    if (box === "mut_gen" || box === "next_evol") {
+      const run = await (box === "mut_gen"
+        ? fixtures.seedFreshRun(service, box)
+        : fixtures.seedNextEvolRun(service, "fresh"));
+      const composed = await fixtures.seedComposedAfter(service, run, Number(params.get("wins")) || 0);
+      await appSession().store.start(service.launchConfig(composed));
+      return { key: SCENES.board, data: {} };
+    }
     const record =
-      params.get("campaign") === "gmw"
+      box === "gmw"
         ? await fixtures.seedGmwComposed(
             service,
             await fixtures.seedGmwRun(

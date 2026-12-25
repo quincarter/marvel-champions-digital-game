@@ -395,7 +395,7 @@ function roleUpgradeRemove(id: string, citation: string): CampaignInstruction {
 
 const JUBILEE_IN_PLAY: CampaignGameQuery = {
   kind: "atLeast",
-  of: { kind: "cardsInPlay", query: { categories: ["ally"], name: "Jubilee" } },
+  of: { kind: "cardsInPlay", query: { printedId: JUBILEE_ALLY } },
   amount: 1,
 };
 
