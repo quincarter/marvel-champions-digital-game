@@ -17,10 +17,12 @@ export interface KeeperSeat {
   readonly lastBought: string | null;
   /** The cards of this seat's deck and grants. */
   readonly holds: readonly string[];
+  /** This seat's own cards in The Collection, as the log records them; null for a run from before it did. */
+  readonly lost: readonly string[] | null;
 }
 
 export type KeeperLine =
-  /** `hero` is null for a card no one seat, or more than one, holds. */
+  /** `hero` is null for a card the log gives no seat; in a run with no such record, one no seat or several hold. */
   | { readonly kind: "lost"; readonly hero: string | null; readonly cardId: string }
   | { readonly kind: "broke"; readonly hero: string }
   | { readonly kind: "first"; readonly hero: string }
@@ -42,11 +44,15 @@ export interface KeeperGreetingInput {
   readonly lostAtMuseum: readonly string[];
 }
 
-/** The lost card to speak of: the last one only the shopper holds, else the last one a single seat holds, else the last one. */
+/**
+ * The lost card to speak of: the last one the shopper lost, else the last one a seat is known to have lost, else the last one.
+ * The log's own record says who lost what. A run from before it did is guessed from the decks, naming only a single holder.
+ */
 function lostLineOf(lost: readonly string[], ordered: readonly KeeperSeat[]): KeeperLine | null {
+  const recorded = ordered.some((seat) => seat.lost !== null);
   const owned = [...lost].reverse().flatMap((cardId) => {
-    const owners = ordered.filter((seat) => seat.holds.includes(cardId));
-    return owners.length === 1 ? [{ cardId, owner: owners[0]! }] : [];
+    const owners = ordered.filter((seat) => (recorded ? (seat.lost ?? []) : seat.holds).includes(cardId));
+    return owners.length === 1 || (recorded && owners.length > 1) ? [{ cardId, owner: owners[0]! }] : [];
   });
   const found = owned.find(({ owner }) => owner === ordered[0]) ?? owned[0];
   if (found) return { kind: "lost", hero: found.owner.hero, cardId: found.cardId };

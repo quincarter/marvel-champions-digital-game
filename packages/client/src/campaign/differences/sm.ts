@@ -11,6 +11,10 @@ const COMMUNITY_SERVICE: DifferenceSentence = {
   es: "También un plan secundario de Servicios comunitarios al azar, que vale 1 más si lo derrotáis.",
 };
 
+const COMMUNITY_SERVICE_CARDS = ["27176", "27177", "27178", "27179", "27180"];
+/** The Six as issue #5's minions (Sinister Assault). */
+const SIX_AS_MINIONS = ["27158", "27159", "27160", "27161", "27162", "27163"];
+
 /** Every issue's Public Outcry and Smear Campaign, and issues #1 to #4's Community Service (the setup lists). */
 const extraCards = (
   id: string,
@@ -25,7 +29,7 @@ const extraCards = (
     es: "Clamor popular empieza en juego. Derrotar esbirros y planes secundarios puede quitarle contadores de mala fama, y quitar el último vale 1 de reputación si ganáis. Campaña de difamación, que puede devolverle 2, se baraja en el mazo de encuentros.",
   },
   page,
-  cards: ["27174a", "27175", "27176", "27177", "27178", "27179", "27180"],
+  cards: ["27174a", "27175", ...(add.includes(COMMUNITY_SERVICE) ? COMMUNITY_SERVICE_CARDS : [])],
   add,
 });
 
@@ -42,12 +46,13 @@ const venomAlly = (id: string, page: string): MissionDifference => ({
   cards: ["27190", "27181"],
 });
 
-/** What this run's log brings into issues #2 to #5; `cards` is the facedown encounter cards a full heal costs. */
+/** What this run's log brings into issues #2 to #5; `healCost` is the facedown encounter cards a full heal costs. */
 const carried = (
   id: string,
   page: string,
-  cards: 1 | 2 | 3,
+  healCost: 1 | 2 | 3,
   add: readonly DifferenceSentence[] = [],
+  cards: readonly string[] = [],
 ): MissionDifference => ({
   id,
   from: "campaign",
@@ -55,6 +60,7 @@ const carried = (
   title: { en: "Carried in from before", es: "Lo que traéis de antes" },
   text: { en: "Your earlier issues shape this setup.", es: "Los números anteriores marcan esta preparación." },
   page,
+  cards,
   add: [
     {
       when: { flag: "reputation", is: true },
@@ -71,15 +77,15 @@ const carried = (
     {
       expertCampaign: true,
       campaign: true,
-      en: `Expert campaign: you start with the hit points you had left, or at your identity's printed hit points if you take ${cards} facedown encounter ${cards === 1 ? "card" : "cards"}.`,
-      es: `Campaña experta: empiezas con los puntos de vida que te quedaban, o con los impresos en tu identidad si te das ${cards} ${cards === 1 ? "carta" : "cartas"} de encuentro boca abajo.`,
+      en: `Expert campaign: you start with the hit points you had left, or at your identity's printed hit points if you take ${healCost} facedown encounter ${healCost === 1 ? "card" : "cards"}.`,
+      es: `Campaña experta: empiezas con los puntos de vida que te quedaban, o con los impresos en tu identidad si te das ${healCost} ${healCost === 1 ? "carta" : "cartas"} de encuentro boca abajo.`,
     },
     {
       expertCampaign: true,
       seatsAtLeast: 2,
       campaign: true,
-      en: `A player defeated in the last issue rejoins by taking ${cards === 1 ? "that card" : "those cards"}.`,
-      es: `Quien fuera derrotado en el número anterior vuelve dándose ${cards === 1 ? "esa carta" : "esas cartas"}.`,
+      en: `A player defeated in the last issue rejoins by taking ${healCost === 1 ? "that card" : "those cards"}.`,
+      es: `Quien fuera derrotado en el número anterior vuelve dándose ${healCost === 1 ? "esa carta" : "esas cartas"}.`,
     },
     ...add,
   ],
@@ -96,7 +102,7 @@ export const SM_DIFFERENCES: MissionDifferences = {
         es: "Calles de la ciudad empieza en juego con 4 contadores de arena. Cuando un ataque del Hombre de Arena daña a tu identidad, la capacidad Acumulación de arena de Calles de la ciudad añade 1 y luego descarta una carta del mazo de encuentros por cada contador que haya allí. Otras cartas también la activan. Una vez por ronda, cada jugador en forma de héroe puede agotar un personaje para quitar tantos contadores como su ATQ.",
       },
       page: "MC27 p. 9",
-      cards: ["27061", "27064a", "27065"],
+      cards: ["27061", "27064a", "27065", "27066", "27067", "27068", "27070", "27072"],
     },
     {
       id: "sandman-deck",
@@ -156,7 +162,7 @@ export const SM_DIFFERENCES: MissionDifferences = {
         es: "Campanario empieza en juego, en silencio. Cuando un ataque vaya a dañar a Veneno, podéis poner ese daño allí como contadores de campanada. Con 3 por jugador, suena: Veneno sufre 1 de daño adicional cada vez, y los contadores absorben el daño que sus ataques harían a las identidades.",
       },
       page: "MC27 p. 11",
-      cards: ["27076a", "27077a"],
+      cards: ["27073", "27076a", "27077a"],
     },
     extraCards("venom-extras", "MC27 p. 11"),
     carried("venom-carried", "MC27 pp. 6, 11, 22", 1, [
@@ -178,7 +184,7 @@ export const SM_DIFFERENCES: MissionDifferences = {
         es: "Puede haber cartas de encuentro en tu propio mazo. Cuando vayas a robar o descartar una de él, se te da boca abajo y robas una carta.",
       },
       page: "MC27 pp. 13, 15",
-      cards: ["27084", "27087a"],
+      cards: ["27084", "27087a", "27102a"],
       add: [
         {
           expertCampaign: true,
@@ -229,7 +235,7 @@ export const SM_DIFFERENCES: MissionDifferences = {
         es: "Empieza en juego un villano más que jugadores. En cada fase del villano, solo el que tiene el contador de villano activo hace la activación habitual, y su carta indica cuándo pasa al siguiente. Derrotar a un villano quita amenaza de un plan secundario, pero puede volver.",
       },
       page: "MC27 pp. 15, 17",
-      cards: ["27094", "27095", "27096", "27097", "27098", "27099", "27100a"],
+      cards: ["27094", "27095", "27096", "27097", "27098", "27099", "27100a", ...SIX_AS_MINIONS],
       add: [
         {
           campaign: true,
@@ -240,14 +246,20 @@ export const SM_DIFFERENCES: MissionDifferences = {
     },
     venomAlly("six-venom", "MC27 pp. 15, 22"),
     extraCards("six-extras", "MC27 p. 15"),
-    carried("six-carried", "MC27 pp. 6, 15, 22", 2, [
-      {
-        when: { flag: "wakingNightmare", is: true },
-        campaign: true,
-        en: "Light at the End starts with 1 extra threat for each Illusion card left in your decks in issue #3.",
-        es: "La luz al final del túnel empieza con 1 de amenaza adicional por cada carta de Ilusión que quedó en vuestros mazos en el número 3.",
-      },
-    ]),
+    carried(
+      "six-carried",
+      "MC27 pp. 6, 15, 22",
+      2,
+      [
+        {
+          when: { flag: "wakingNightmare", is: true },
+          campaign: true,
+          en: "Light at the End starts with 1 extra threat for each Illusion card left in your decks in issue #3.",
+          es: "La luz al final del túnel empieza con 1 de amenaza adicional por cada carta de Ilusión que quedó en vuestros mazos en el número 3.",
+        },
+      ],
+      ["27102a"],
+    ),
   ],
   "venom-goblin": [
     {
@@ -270,17 +282,23 @@ export const SM_DIFFERENCES: MissionDifferences = {
         es: 'Las cartas de encuentro que dicen "el plan principal" se refieren al que tiene el contador de planeador. Después de que el Duende Veneno se active, pasa al plan principal con menos amenaza y allí añade amenaza, activa su capacidad Especial o ambas cosas. Vuestras cartas pueden elegir cualquiera de los tres.',
       },
       page: "MC27 p. 17",
-      cards: ["27113", "27116b"],
+      cards: ["27113", "27116a", "27116b"],
     },
     extraCards("goblin-extras", "MC27 p. 17", []),
-    carried("goblin-carried", "MC27 pp. 6, 17, 22", 3, [
-      {
-        when: { flag: "lastOnesStanding", is: true },
-        campaign: true,
-        en: "The villains in play when you won issue #4 are minions in the encounter deck.",
-        es: "Los villanos en juego cuando ganasteis el número 4 son esbirros en el mazo de encuentros.",
-      },
-    ]),
+    carried(
+      "goblin-carried",
+      "MC27 pp. 6, 17, 22",
+      3,
+      [
+        {
+          when: { flag: "lastOnesStanding", is: true },
+          campaign: true,
+          en: "The villains in play when you won issue #4 are minions in the encounter deck.",
+          es: "Los villanos en juego cuando ganasteis el número 4 son esbirros en el mazo de encuentros.",
+        },
+      ],
+      SIX_AS_MINIONS,
+    ),
     {
       id: "goblin-last-chance",
       from: "campaign",

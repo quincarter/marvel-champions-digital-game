@@ -15,7 +15,7 @@ const experimentalWeapons = (id: string, page: string): MissionDifference => ({
     es: "Las Armas experimentales que salieron contra Calavera se barajan en este mazo de encuentros.",
   },
   page,
-  cards: ["04072", "04073", "04074", "04075"],
+  cards: ["04058", "04072", "04073", "04074", "04075"],
 });
 
 const HP_KEPT = {
@@ -54,7 +54,7 @@ export const TRORS_DIFFERENCES: MissionDifferences = {
         es: "Cada etapa del plan principal muestra una de las cuatro Armas experimentales, que se vincula a Calavera.",
       },
       page: "MC10 p. 5",
-      cards: ["04061a", "04062a", "04063a", "04072", "04073", "04074", "04075"],
+      cards: ["04058", "04061a", "04072", "04073", "04074", "04075"],
       add: [
         { en: "If you face Crossbones III, he reveals another.", es: "Si os enfrentáis a Calavera III, muestra otra." },
         {
@@ -108,7 +108,7 @@ export const TRORS_DIFFERENCES: MissionDifferences = {
         es: "Un entorno empieza en juego y el Hombre Absorbente gana su rasgo: Hielo, Metal, Piedra o Madera. Un entorno nuevo descarta el anterior. Varias de sus cartas hacen más con el rasgo adecuado.",
       },
       page: "MC10 p. 7",
-      cards: ["04076", "04079a", "04080", "04081", "04082", "04083", "04090"],
+      cards: ["04076", "04079a", "04080", "04081", "04082", "04083", "04086", "04087", "04088", "04089", "04090"],
     },
     {
       id: "absorbing-delay",
@@ -203,7 +203,7 @@ export const TRORS_DIFFERENCES: MissionDifferences = {
         es: "El plan secundario Prisión de Hydra empieza en juego y retiene a un aliado propio del héroe de cada jugador que tenga alguno. Derrotadlo y volverán a las manos de sus propietarios.",
       },
       page: "MC10 p. 12",
-      cards: ["04112a", "04122"],
+      cards: ["04093", "04112a", "04122"],
       add: [
         {
           campaign: true,
@@ -221,7 +221,7 @@ export const TRORS_DIFFERENCES: MissionDifferences = {
         es: "Cada jugador empieza enfrentado a un Biosiervo definitivo. El plan principal recibe un contador de prueba en cada fase del villano, y con 3 un esbirro del mazo de encuentros se enfrenta al jugador inicial.",
       },
       page: "MC10 p. 12",
-      cards: ["04112a", "04113a", "04114"],
+      cards: ["04109", "04112a", "04114"],
     },
     {
       id: "zola-finish",
@@ -232,7 +232,7 @@ export const TRORS_DIFFERENCES: MissionDifferences = {
         es: "Si ganas en forma de héroe y sin Prisión de Hydra en juego, puedes dar la vuelta a tu Mejora básica, si elegiste una, para convertirla en su Mejora superior.",
       },
       page: "MC10 pp. 12, 15",
-      cards: ["04122", "04159b", "04160b", "04161b", "04162b"],
+      cards: ["04122", "04159a", "04160a", "04161a", "04162a"],
       add: [
         {
           expertCampaign: true,
@@ -255,7 +255,7 @@ export const TRORS_DIFFERENCES: MissionDifferences = {
         es: "El plan secundario La Casa Roja empieza en juego, y Cráneo Rojo no puede sufrir daño mientras siga ahí. Un personaje que intervenga en él puede usar su ATQ en vez de su INT.",
       },
       page: "MC10 p. 15",
-      cards: ["04128a", "04139"],
+      cards: ["04125", "04128a", "04139"],
     },
     {
       id: "skull-side-schemes",

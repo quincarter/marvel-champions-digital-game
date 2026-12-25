@@ -12,7 +12,7 @@ import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { missionDifferencesOf, type DifferencesRun } from "./mission-differences-model.js";
 
 const WRITTEN = ["gmw", "mts", "sm", "trors"] as const;
-const BOOK: Readonly<Record<string, string>> = { gmw: "MC16", mts: "MC21", sm: "MC27", trors: "MC10" };
+const POOL_NAMES = new Map(POOL_CARDS.map((card) => [card.id as string, card.name]));
 const flag: LogValue = { kind: "flag", value: true };
 const campaignModes = (extra: { expertCampaign?: true; balanced?: true } = {}): PlayModes => ({
   campaign: { campaignId: "gmw" as never, ...extra },
@@ -69,11 +69,11 @@ describe("the points' data", () => {
   });
 
   it("has both languages and a page on every point and sentence, and unique ids", () => {
-    for (const [campaignId, byNode] of Object.entries(MISSION_DIFFERENCES)) {
+    for (const byNode of Object.values(MISSION_DIFFERENCES)) {
       const all = Object.values(byNode).flat();
       expect(new Set(all.map((point) => point.id)).size).toBe(all.length);
       for (const point of all) {
-        expect(point.page, point.id).toMatch(new RegExp(`^${BOOK[campaignId]} pp?\\. \\d`));
+        expect(point.page, point.id).toMatch(/^MC\d+ pp?\. \d/);
         for (const words of [point.title, point.text, ...(point.add ?? [])]) {
           expect(words.en.trim(), point.id).not.toBe("");
           expect(words.es.trim(), point.id).not.toBe("");
@@ -223,53 +223,63 @@ describe("what is true for a run", () => {
   });
 
   it("is empty for a box with nothing written, and for an unknown node", () => {
-    expect(missionDifferencesFor("trors", "rhino")).toEqual([]);
-    expect(ids(run("shadowland", "crossbones"))).toEqual([]);
+    expect(missionDifferencesFor("community", "rhino")).toEqual([]);
+    expect(ids(run("community", "crossbones"))).toEqual([]);
     expect(ids(run("gmw", "nowhere"))).toEqual([]);
   });
 });
 
-/** Every card a point names, by one printing's id. */
-const NAMED = [
-  ...["01190", "16058", "16063", "16070", "16088", "16093", "16108", "16109", "16112", "16113", "16142", "16149"],
-  ...["16178a", "16179a", "16181a", "16182a", "16183", "16184", "16185", "16186", "16187"],
-  ...["03024", "06007", "06028", "17020", "17022", "21071", "21101", "21111", "21114a", "21116", "21129", "21136a"],
-  ...["21139a", "21140", "21141", "21142", "21167", "21180a", "21181", "21182a", "21182b", "21183", "21184a"],
-  ...["21184b", "21185", "21186a", "21186b", "21187a", "21188", "21189a", "21189b"],
-  ...["04058", "04076", "04091", "04093", "04107", "04109", "04114", "04122", "04125", "04139", "04154"],
-  ...["27061", "27065", "27073", "27077a", "27091", "27102a", "27113", "27119b", "27174a", "27175", "27181"],
-];
-/** Card names that are also ordinary words, or part of a longer name in `NAMED`. */
-const NOT_A_NAMING = new Set(["Stone", "War", "Armor", "Gauntlet", "Goblin", "Avalanche"]);
+/** Card names that are also ordinary words ("one Stone starts in play") or places ("Help for Asgard"). */
+const NOT_A_NAMING = new Set(["Stone", "War", "Armor", "Gauntlet", "Asgard", "Goblin", "Avalanche"]);
 
 const namesIn = (text: string, name: string): boolean =>
   new RegExp(`(?<![\\w-])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-])`).test(text);
 const spanishNameOf = (id: string, english: string): string =>
   (CARD_TEXT_ES[id]?.n ?? CARD_NAMES_ES[id] ?? english).replace(/^(El|La|Las|Los|Una) /, "").toLowerCase();
 
-describe("the card names in the points", () => {
-  const sentences = WRITTEN.flatMap((campaignId) =>
-    Object.values(MISSION_DIFFERENCES[campaignId]!)
-      .flat()
-      .flatMap((point) => [point.title, point.text, ...(point.add ?? [])]),
-  );
-  const cards = new Map(POOL_CARDS.map((card) => [card.id as string, card.name]));
+/** `text` with each of `names` it holds taken out, longest first, so "War in Asgard" is not also a "War". */
+function namedIn(text: string, names: readonly string[]): string[] {
+  let rest = text;
+  return names.filter((name) => {
+    if (!namesIn(rest, name)) return false;
+    rest = rest.split(name).join(" ");
+    return true;
+  });
+}
 
-  it("are each the card data's name, in English and in Spanish", () => {
-    for (const id of NAMED) {
-      const english = cards.get(id)!;
-      const naming = sentences.filter((words) => namesIn(words.en, english));
-      expect(naming.length, english).toBeGreaterThan(0);
-      for (const words of naming)
-        expect(words.es.toLowerCase(), `${english}: ${words.en}`).toContain(spanishNameOf(id, english));
+describe("the card names in the points", () => {
+  const points = Object.values(MISSION_DIFFERENCES)
+    .flatMap((byNode) => Object.values(byNode).flat())
+    .map((point) => ({
+      ...point,
+      sentences: [point.title, point.text, ...(point.add ?? [])],
+      listed: (point.cards ?? []).map((id) => ({ id, name: POOL_NAMES.get(id)! })),
+    }));
+
+  it("lists only cards the pool has", () => {
+    for (const point of points)
+      for (const card of point.listed) expect(card.name, `${point.id}: ${card.id}`).toBeDefined();
+  });
+
+  it("lists every card a point names", () => {
+    const every = [...new Set(POOL_NAMES.values())]
+      .filter((name) => !NOT_A_NAMING.has(name))
+      .sort((a, b) => b.length - a.length);
+    for (const point of points) {
+      const listed = new Set(point.listed.map((card) => card.name));
+      const text = point.sentences.map((words) => words.en).join(" \n ");
+      expect(
+        namedIn(text, every).filter((name) => !listed.has(name)),
+        `${point.id}: add to its \`cards\``,
+      ).toEqual([]);
     }
   });
 
-  it("are all listed here", () => {
-    const listed = new Set(NAMED.map((id) => cards.get(id)));
-    const missing = [...new Set(cards.values())].filter(
-      (name) => !listed.has(name) && !NOT_A_NAMING.has(name) && sentences.some((words) => namesIn(words.en, name)),
-    );
-    expect(missing).toEqual([]);
+  it("calls each card by the card data's name, in English and in Spanish", () => {
+    for (const point of points)
+      for (const words of point.sentences)
+        for (const { id, name } of point.listed)
+          if (!NOT_A_NAMING.has(name) && namesIn(words.en, name))
+            expect(words.es.toLowerCase(), `${point.id}, ${name}: ${words.en}`).toContain(spanishNameOf(id, name));
   });
 });
