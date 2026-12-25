@@ -124,8 +124,9 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState): boolean {
 
 /** The log this game was composed with, so a retried or resumed issue remembers the same past. */
 function holds(beat: BattleBeat, game: GameState): boolean {
-  if (beat.unlessHero && game.players.some((seat) => nameOf(game, seat.identity.cardId) === beat.unlessHero))
-    return false;
+  const plays = (hero: string) => game.players.some((seat) => nameOf(game, seat.identity.cardId) === hero);
+  if (beat.unlessHero && plays(beat.unlessHero)) return false;
+  if (beat.onlyHero && !plays(beat.onlyHero)) return false;
   return !beat.when || logConditionHolds(beat.when, game.campaign?.log.shared ?? {});
 }
 

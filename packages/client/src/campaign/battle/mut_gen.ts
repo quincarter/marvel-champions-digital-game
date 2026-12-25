@@ -12,8 +12,11 @@ import type { BattleBeat, BattleStory } from "./battle-story.js";
 const earned = (next: number): string =>
   `Win, and each player starts issue #${next} with a random role upgrade. The price: a Future Past card just joined the encounter deck.`;
 
-/** The Sentinels from the future: the log keeps every one recorded, those since removed from the campaign included. */
-const FUTURE_NOTE = "The Future Past cards still in your campaign were shuffled into this encounter deck.";
+/** The log keeps every Future Past card recorded, those since removed included, so this holds with none left too. */
+const FUTURE_NOTE = "Any Future Past card still in your campaign was shuffled into this encounter deck.";
+
+const LIMIT_NOTE =
+  "Magneto can't have more than 6 damage per hero until Boarding Party is cleared. Two more side schemes follow, each raising that limit. In an Expert campaign, losing here ends the campaign.";
 
 /** Whether the last issue's side scheme earned each player a role upgrade. Nothing leaves after the last issue. */
 function roleUpgrade(node: string, flag: string, scheme: string, issue: number, citation: string): BattleBeat[] {
@@ -82,6 +85,7 @@ export const MUT_GEN_BATTLE: BattleStory = {
       on: { kind: "opening" },
       voice: "narrator",
       text: "{you} has trained for this. Everyone on this team has a job to do, and tonight it counts.",
+      solo: "{you} has trained for this. There is one job to do tonight, and nobody else to do it.",
       note: "Each player's role upgrade leaves the campaign if you win this issue, used or not. So use it.",
       citation: "MC32 pp. 5, 7",
     },
@@ -151,6 +155,15 @@ export const MUT_GEN_BATTLE: BattleStory = {
       voice: "narrator",
       text: "The Sentinel's arm tears itself off. Magneto lands next to {you} and does not say hello.",
       note: `Magneto joins the first player as an ally. ${earned(3)}`,
+      citation: "MC32 pp. 10, 12",
+    },
+    {
+      id: "wideawake-magneto-here",
+      on: { kind: "defeated", cardIds: ["32172a"] },
+      onlyHero: "Magneto",
+      voice: "narrator",
+      text: "The Sentinel raises an arm. Magneto closes one fist, and the arm is gone.",
+      note: earned(3),
       citation: "MC32 pp. 10, 12",
     },
   ],
@@ -275,17 +288,27 @@ export const MUT_GEN_BATTLE: BattleStory = {
     {
       id: "magneto-opening",
       on: { kind: "opening" },
+      unlessHero: "Magneto",
       voice: "villain",
       text: "We fought side by side, {you}. I had hoped you would remember who the enemy is.",
-      note: "Magneto can't have more than 6 damage per hero until Boarding Party is cleared. Two more side schemes follow, each raising that limit. In an Expert campaign, losing here ends the campaign.",
-      citation: "MC32 p. 19",
+      note: LIMIT_NOTE,
+      citation: "MC32 pp. 18, 19",
+    },
+    {
+      id: "magneto-opening-mirror",
+      on: { kind: "opening" },
+      onlyHero: "Magneto",
+      voice: "villain",
+      text: "So there are two of us under this sky. One still believes they will accept us. I do not.",
+      note: LIMIT_NOTE,
+      citation: "MC32 pp. 18, 19",
     },
     {
       id: "magneto-future",
       on: { kind: "opening" },
       when: { flag: "futurePast", atLeast: 3, is: true },
       voice: "narrator",
-      text: "Something from tomorrow has been following {you} since Washington. It followed the X-Men up here too.",
+      text: "{you} has been fighting tomorrow since Washington. Tonight there is only one way to win it back: up.",
       note: FUTURE_NOTE,
       citation: "MC32 p. 19",
     },

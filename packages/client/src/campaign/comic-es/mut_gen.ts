@@ -8,6 +8,8 @@ export const COMIC_ES_MUT_GEN: Readonly<Record<string, string>> = {
     "Si Robert Kelly deja el juego, perdéis. Recibe 2 de daño en cada fase del villano, o 3 cuando el plan principal tiene 6 de amenaza por héroe. Retirad toda la amenaza de Busca al Senador para evitarlo.",
   "{you} has trained for this. Everyone on this team has a job to do, and tonight it counts.":
     "{you} se ha preparado para esto. En este equipo todos tienen un trabajo que hacer, y esta noche cuenta.",
+  "{you} has trained for this. There is one job to do tonight, and nobody else to do it.":
+    "{you} se ha preparado para esto. Esta noche hay un trabajo que hacer, y nadie más para hacerlo.",
   "Each player's role upgrade leaves the campaign if you win this issue, used or not. So use it.":
     "La mejora de rol de cada jugador sale de la campaña si ganáis este número, la hayáis usado o no. Así que usadla.",
   "You found him for me, {you}. Now try keeping him.": "Me lo has encontrado, {you}. Ahora intenta conservarlo.",
@@ -57,6 +59,10 @@ export const COMIC_ES_MUT_GEN: Readonly<Record<string, string>> = {
     "El brazo del Centinela se arranca solo. Magneto aterriza junto a {you} y no saluda.",
   "Magneto joins the first player as an ally. Win, and each player starts issue #3 with a random role upgrade. The price: a Future Past card just joined the encounter deck.":
     "Magneto se une al jugador inicial como aliado. Si ganáis, cada jugador empieza el número 3 con una mejora de rol al azar. El precio: una carta de Futuro pasado acaba de entrar en el mazo de Encuentros.",
+  "The Sentinel raises an arm. Magneto closes one fist, and the arm is gone.":
+    "El Centinela levanta un brazo. Magneto cierra el puño, y el brazo ya no está.",
+  "Win, and each player starts issue #3 with a random role upgrade. The price: a Future Past card just joined the encounter deck.":
+    "Si ganáis, cada jugador empieza el número 3 con una mejora de rol al azar. El precio: una carta de Futuro pasado acaba de entrar en el mazo de Encuentros.",
   "It's building them faster than we can break them. {friend}, don't let it get a quiet minute.":
     "Los fabrica más rápido de lo que podemos romperlos. {friend}, no le des ni un minuto de calma.",
   "It's building them faster than I can break them. I can't give it a quiet minute.":
@@ -131,12 +137,14 @@ export const COMIC_ES_MUT_GEN: Readonly<Record<string, string>> = {
     "Júbilo no volverá en esta batalla, así que no empezará el número 5 con vosotros.",
   "We fought side by side, {you}. I had hoped you would remember who the enemy is.":
     "Luchamos codo con codo, {you}. Esperaba que recordaras quién es el enemigo.",
+  "So there are two of us under this sky. One still believes they will accept us. I do not.":
+    "Así que somos dos bajo este cielo. Uno aún cree que nos aceptarán. Yo no.",
   "Magneto can't have more than 6 damage per hero until Boarding Party is cleared. Two more side schemes follow, each raising that limit. In an Expert campaign, losing here ends the campaign.":
     "Magneto no puede tener más de 6 de daño por héroe hasta que superéis Misión de abordaje. Después vienen otros dos planes secundarios, y cada uno sube ese límite. En una campaña Experto, perder aquí acaba con la campaña.",
-  "Something from tomorrow has been following {you} since Washington. It followed the X-Men up here too.":
-    "Algo del mañana lleva siguiendo a {you} desde Washington. También ha seguido a la Patrulla-X hasta aquí arriba.",
-  "The Future Past cards still in your campaign were shuffled into this encounter deck.":
-    "Las cartas de Futuro pasado que siguen en vuestra campaña se han barajado en este mazo de Encuentros.",
+  "{you} has been fighting tomorrow since Washington. Tonight there is only one way to win it back: up.":
+    "{you} lleva luchando contra el mañana desde Washington. Esta noche solo hay un camino para recuperarlo: hacia arriba.",
+  "Any Future Past card still in your campaign was shuffled into this encounter deck.":
+    "Las cartas de Futuro pasado que siguieran en vuestra campaña se han barajado en este mazo de Encuentros.",
   "Each player has a role upgrade in play, because Surprise Attack was defeated in issue #4. This is the last issue, so use it here.":
     "Cada jugador tiene una mejora de rol en juego, porque Ataque sorpresa fue derrotado en el número 4. Es el último número, así que usadla aquí.",
   "Nobody starts with a role upgrade, because Surprise Attack was not defeated in issue #4.":

@@ -353,7 +353,7 @@ export const VILLAIN_LINES: Readonly<Record<string, Partial<Record<ReactionKind,
     mainEdge: [["villain", "Brace yourself. Here comes the big one.", "Agárrate. Ahora viene la gorda."]],
   },
   Blockbuster: {
-    villainHalf: [["villain", "You dented me. I dent back.", "Me has abollado. Yo también abollo."]],
+    villainHalf: [["villain", "A dent. I've had bigger dents.", "Una abolladura. Las he tenido mayores."]],
     villainQuarter: [["villain", "I don't fall! Things fall on me!", "¡Yo no caigo! ¡Las cosas me caen encima!"]],
     heroHalf: [["villain", "Break already, {you}!", "¡Rómpete de una vez, {you}!"]],
     mainEdge: [["villain", "Nearly through. Nothing left but rubble.", "Casi estamos. Solo quedarán escombros."]],
@@ -365,7 +365,7 @@ export const VILLAIN_LINES: Readonly<Record<string, Partial<Record<ReactionKind,
     mainEdge: [["villain", "All that treasure, almost in my claws.", "Tanto tesoro, casi en mis garras."]],
   },
   Greycrow: {
-    villainHalf: [["villain", "Good aim. Mine's better.", "Buena puntería. La mía es mejor."]],
+    villainHalf: [["villain", "That stings. Won't spoil my aim.", "Eso escuece. No me estropeará la puntería."]],
     villainQuarter: [
       ["villain", "I've walked away from worse. Always do.", "He salido vivo de cosas peores. Siempre salgo."],
     ],
@@ -373,14 +373,14 @@ export const VILLAIN_LINES: Readonly<Record<string, Partial<Record<ReactionKind,
     mainEdge: [["villain", "Job's about done. Shame about you.", "El trabajo está casi hecho. Una pena lo tuyo."]],
   },
   Harpoon: {
-    villainHalf: [["villain", "You strike like prey that turned around.", "Golpeas como una presa que se revuelve."]],
+    villainHalf: [["villain", "Pain sharpens the hunter.", "El dolor afila al cazador."]],
     villainQuarter: [["villain", "A hunter does not die in a trap!", "¡Un cazador no muere en una trampa!"]],
     heroHalf: [["villain", "You leave a trail, {you}. I follow trails.", "Dejas un rastro, {you}. Yo sigo rastros."]],
     mainEdge: [["villain", "The hunt is nearly over.", "La caza casi ha terminado."]],
   },
   Riptide: {
     villainHalf: [
-      ["villain", "You caught me between spins. Clever.", "Me has pillado entre giro y giro. Qué listeza."],
+      ["villain", "Lost my rhythm. Give me one more spin.", "He perdido el ritmo. Una vuelta más y listo."],
     ],
     villainQuarter: [
       ["villain", "Faster! I only have to spin faster!", "¡Más rápido! ¡Solo tengo que girar más rápido!"],

@@ -48,7 +48,12 @@ describe("Mutant Genesis's battle lines", () => {
       return { ...game, players: [{ ...seat!, identity: { ...seat!.identity, cardId: hero.id } }, ...others] };
     };
     expect(lines("project-wideawake", { ...clear(game, "32088a"), state: heroNamed("Jubilee") })).toEqual([]);
-    expect(lines("project-wideawake", { ...clear(game, "32172a"), state: heroNamed("Magneto") })).toEqual([]);
+    expect(lines("project-wideawake", { ...clear(game, "32172a"), state: heroNamed("Magneto") })).toEqual([
+      "wideawake-magneto-here",
+    ]);
+    const mirror = { ...battles.magneto, players: heroNamed("Magneto").players };
+    expect(openingWith(mirror, "magneto", {})[0]).toBe("magneto-opening-mirror");
+    expect(openingWith(battles.magneto, "magneto", {})[0]).toBe("magneto-opening");
   });
 
   test("Master Mold: who came along, the prisoners, and the second stage", () => {

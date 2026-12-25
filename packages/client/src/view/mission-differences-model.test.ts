@@ -8,7 +8,8 @@ import { MISSION_PAGES } from "../content/mission-pages.js";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { missionDifferencesOf, type DifferencesRun } from "./mission-differences-model.js";
 
-const WRITTEN = ["gmw", "mts"] as const;
+const WRITTEN = ["gmw", "mts", "mut_gen", "next_evol"] as const;
+const BOOKS: Readonly<Record<string, string>> = { gmw: "MC16", mts: "MC21", mut_gen: "MC32", next_evol: "MC40" };
 const flag: LogValue = { kind: "flag", value: true };
 const campaignModes = (extra: { expertCampaign?: true; balanced?: true } = {}): PlayModes => ({
   campaign: { campaignId: "gmw" as never, ...extra },
@@ -37,7 +38,7 @@ const gatesOf = (campaignId: string): DifferenceGate[] =>
     .flatMap((point) => [point, ...(point.add ?? [])]);
 
 describe("the points' data", () => {
-  it("registers every campaign, with points for the two written so far", () => {
+  it("registers every campaign, with points for every issue of those written so far", () => {
     for (const campaignId of Object.keys(MISSION_DIFFERENCES))
       expect(campaignDefinitionOf(campaignId), campaignId).toBeDefined();
     for (const campaignId of WRITTEN) {
@@ -69,7 +70,7 @@ describe("the points' data", () => {
       const all = Object.values(byNode).flat();
       expect(new Set(all.map((point) => point.id)).size).toBe(all.length);
       for (const point of all) {
-        expect(point.page, point.id).toMatch(campaignId === "gmw" ? /^MC16 pp?\. \d/ : /^MC21 pp?\. \d/);
+        expect(point.page, point.id).toMatch(new RegExp(`^${BOOKS[campaignId]} pp?\\. \\d`));
         for (const words of [point.title, point.text, ...(point.add ?? [])]) {
           expect(words.en.trim(), point.id).not.toBe("");
           expect(words.es.trim(), point.id).not.toBe("");
@@ -96,6 +97,18 @@ describe("the points' data", () => {
         avengersTowerDamaged: flag,
         nornStoneInPool: flag,
         odinInPool: flag,
+        frightenedPolice: flag,
+        enemyOfMyEnemy: flag,
+        findThePrisoners: flag,
+        surpriseAttack: flag,
+        jubilee: flag,
+        captives: { kind: "cardList", cardIds: ["a" as never] },
+        heldAllies: { kind: "cardList", cardIds: ["a" as never] },
+        maraudersDefeated: { kind: "cardList", cardIds: ["a" as never] },
+        environmentsEarned: { kind: "cardList", cardIds: ["a" as never] },
+        morlocksSaved: { kind: "number", value: 2 },
+        hopeDamage3: { kind: "number", value: 1 },
+        hopeDamage4: { kind: "number", value: 1 },
       },
     ];
     for (const campaignId of WRITTEN)
@@ -173,6 +186,25 @@ describe("what is true for a run", () => {
     expect(loki({ expert: true })).toContain("to win: 3.");
     expect(loki({ heroic: 1 })).toContain("to win: 4.");
     expect(loki({ skirmish: {} })).toContain("to win: 1.");
+  });
+
+  it("Mutant Genesis says what the last issue's side scheme left, won or not", () => {
+    const wideawake = (shared: Record<string, LogValue>) => textOf(run("mut_gen", "project-wideawake", { shared }));
+    expect(wideawake({ frightenedPolice: flag })).toContain("because Frightened Police was defeated in issue #1");
+    expect(wideawake({})).toContain("because Frightened Police was not defeated in issue #1");
+    const mansion = textOf(run("mut_gen", "mansion-attack", { shared: { jubilee: flag } }));
+    expect(mansion).toContain("Jubilee starts in play");
+    expect(mansion).not.toMatch(/Captive ally|still held/);
+  });
+
+  it("NeXt Evolution brings back Hope's damage and the environments only when there are any", () => {
+    const sinister = (shared: Record<string, LogValue>) => textOf(run("next_evol", "mister-sinister", { shared }));
+    expect(sinister({})).not.toMatch(/comes back|you have earned/);
+    expect(sinister({ hopeDamage3: { kind: "number", value: 2 } })).toContain("as that much threat on Teleported Away");
+    expect(sinister({ environmentsEarned: { kind: "cardList", cardIds: ["a" as never] } })).toContain(
+      "1 more threat per hero",
+    );
+    expect(ids(run("next_evol", "on-the-run"))).not.toContain("run-carried");
   });
 
   it("a scenario played on its own gets no campaign point or sentence", () => {

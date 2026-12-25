@@ -42,6 +42,8 @@ export interface BattleBeat {
   readonly when?: { readonly flag: string; readonly is: boolean; readonly atLeast?: number };
   /** Not told while this hero is playing: their ally cannot come into play, so it did not (RRG v1.8 p. 45, unique). */
   readonly unlessHero?: string;
+  /** Told only while this hero is playing: that battle's own wording where `unlessHero` drops the usual one. */
+  readonly onlyHero?: string;
   readonly voice: BattleVoice;
   /**
    * `{you}` is that hero's name, `{friend}` another hero in the game, and `{first}` the first player's hero. `{holder}`,
