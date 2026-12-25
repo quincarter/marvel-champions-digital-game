@@ -16,8 +16,11 @@ describe.each(Object.entries(CAMPAIGN_MAPS))("the %s map", (campaignId, map) => 
   });
 
   it("remembers only log fields it can put into words", () => {
-    for (const { field, is, option } of map.memories) {
-      const type = definition.logFields.find((candidate) => candidate.id === field)?.type;
+    const typeOf = (id: string) => definition.logFields.find((candidate) => candidate.id === id)?.type;
+    for (const { field, is, option, turnedSince } of map.memories) {
+      const type = typeOf(field);
+      if (turnedSince !== undefined)
+        expect([type?.kind, typeOf(turnedSince)?.kind], field).toEqual(["cardState", "cardState"]);
       if (option !== undefined) {
         expect(type?.kind === "choice" ? type.options : [], field).toContain(option);
         continue;

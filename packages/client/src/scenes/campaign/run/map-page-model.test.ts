@@ -472,6 +472,7 @@ describe("the ground campaigns' maps", () => {
     expect(plateOf(map, "modok")).toContain("Flying Upgrade was still in play, and will be back later");
     expect(plateOf(map, "modok")).not.toContain("turned against you");
     expect(plateOf(map, "thunderbolts")).toContain("Jolt got away");
+    expect(plateOf(map, "thunderbolts")).not.toContain("turned against you");
   }, 120_000);
 
   it("counts the genre sets each of Mojo's episodes used, not all of them so far", async () => {

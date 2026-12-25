@@ -7,6 +7,10 @@ interface Point {
   readonly y: number;
 }
 
+interface Place extends Point {
+  readonly r: number;
+}
+
 /** The Mojo-seum: a packed arena, and the sand in the middle of it. */
 function arena({ left, right, from, floor, x, y, r }: MapFrame, wide: boolean) {
   const k = Math.max(2, wide ? Math.min(r * 1.05, (floor - y - r - 40) / 1.5) : (floor - from) / 2);
@@ -41,11 +45,14 @@ function arena({ left, right, from, floor, x, y, r }: MapFrame, wide: boolean) {
 }
 
 /** The set Spiral left: a saloon, a haunted gate and a spaceship, all front and no back, with a camera still turning. */
-function flats({ left, right, from, floor, x, y, r }: MapFrame, wide: boolean) {
-  // Above her porthole on a wide map, on a scaffold; in the clear half of the strip on a tall one.
+function flats({ left, right, from, floor, x: middle, y, r }: MapFrame, wide: boolean, own: Place, next?: Place) {
+  // Above her porthole on a wide map, on a scaffold; on a tall one beside it, and raised over the next.
   const over = y - r - 14;
   const s = wide ? Math.max(0.1, Math.min((right - left) / 540, (over - 22) / 190)) : (floor - from) / 330;
-  const stage = wide ? over : floor - (floor - from) * 0.3;
+  const stage = wide
+    ? over
+    : Math.min(floor - (floor - from) * 0.3, Math.max(from + 156 * s, next ? next.y - next.r * 0.97 : floor));
+  const x = wide ? middle : Math.max(162 * s, own.x - own.r - 164 * s);
   const half = wide ? 240 * s : 168 * s;
   const at = (cx: number, art: unknown) => svg`<g transform=${`translate(${cx} ${stage}) scale(${s})`}>${art}</g>`;
   const saloon = svg`<path class="wood" d="M-78 0V-128H-62V-150H52V-128H68V0Z"></path>
@@ -124,7 +131,7 @@ const draw: MapSettingArt["draw"] = (layout, places) => {
       index === 0
         ? arena(set, wide)
         : index === 1
-          ? flats(set, wide)
+          ? flats(set, wide, node, nodes[index + 1])
           : screens(
               node,
               node.r,

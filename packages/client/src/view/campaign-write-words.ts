@@ -53,7 +53,7 @@ export function plainWriteRows(
   if (value.kind === "choice" && /^sideSchemeScenario\d+$/.test(field)) {
     return [{ headline: `Scheme: ${value.option}`, detail: "Its encounter card joins the deck." }];
   }
-  // The strike list repeats the pick above (cumulative, so it would also repeat earlier picks).
+  // The strike list repeats the pick above.
   if (field === "sideSchemes" && value.kind === "strikeList") return [];
   if (field === "environmentsEarned" && value.kind === "cardList") {
     return [{ headline: `Earned: ${value.cardIds.map(named).join(", ")}`, detail: "In play every later scenario." }];

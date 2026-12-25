@@ -9,6 +9,7 @@
  *   specs in one victory block, each chaining onto the *previous* write, not onto zero).
  * - `mode: "append"` on a `cardList`/`instructionList` field stores the whole list so far (GMW's `marketCards`,
  *   written once per card a seat buys in the same victory block, each write carrying every earlier purchase too).
+ * - `mode: "strike"` stores every option struck so far (MojoMania's genre sets).
  *
  * Reading every such write as an independent delta and summing/concatenating them double- and triple-counts every
  * write after the first, and also folds in whatever the field already held from an earlier issue — both fields are
@@ -18,7 +19,7 @@
  * - `lastWriteGroupsOf` collapses *every* write kind, across the *whole entry*, to its group's last occurrence
  *   (the Aftermath's own semantic: a field several instructions write in sequence only cares about where it ended
  *   up by the end of the fold, spend and award alike — its own tile never attributes a value to one instruction).
- * - `resolvedWritesOf` collapses cumulative writes (`add` numbers, `append` lists) *per step*, not across the whole
+ * - `resolvedWritesOf` collapses cumulative writes (`add` numbers, `append` and `strike` lists) *per step*, not across the whole
  *   entry: a step's own delta is its last write for that field+seat minus the value the *previous* step in this
  *   entry left it at (or `entry.logBefore` if no earlier step touched it). This is the difference between "the
  *   Market setup spent 4 units, then this scenario's own victory earned 3" (two rows, one per instruction, +then a
@@ -77,7 +78,8 @@ function isCumulative(write: LogWrite): boolean {
 }
 
 /** `current`, delta-adjusted against `before` (a number's difference, or a list's own prefix sliced off — a
- * cumulative write only ever grows a list, never reorders or removes from it, so `before` is always its prefix). */
+ * cumulative write only ever grows a list, never reorders or removes from it, so `before` is its prefix unless the
+ * field was cleared in between). */
 function deltaOf(current: LogValue, before: LogValue | undefined): LogValue {
   if (current.kind === "number") {
     return { kind: "number", value: current.value - (before?.kind === "number" ? before.value : 0) };
@@ -95,7 +97,7 @@ function deltaOf(current: LogValue, before: LogValue | undefined): LogValue {
     };
   }
   if (current.kind === "strikeList") {
-    // Struck options are added in order, unless the list was cleared in between: then all of it is new.
+    // A clear leaves no write, so it only shows when the new list starts differently: then all of it is new.
     const old = before?.kind === "strikeList" ? before.struck : [];
     const grown = old.every((option, index) => current.struck[index] === option);
     return grown ? { ...current, struck: current.struck.slice(old.length) } : current;

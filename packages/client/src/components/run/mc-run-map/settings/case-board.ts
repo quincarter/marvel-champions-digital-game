@@ -88,29 +88,30 @@ const draw: MapSettingArt["draw"] = (layout, places) => {
     { length: many },
     () => `M${Math.round(random() * width)} ${Math.round(random() * height)}l${2 + Math.round(random() * 4)} 2`,
   ).join("");
-  const pinned = framesOf(layout)
+  const slots = framesOf(layout)
     .slice(0, CARDS.length)
-    .map((frame, index) => {
-      const card = CARDS[index]!;
-      const node = nodes[index]!;
-      const slot = slotOf(frame, wide, width);
-      const sealed = places[index]?.look === "sealed";
-      const pin = { x: slot.x, y: slot.y - 92 * slot.scale };
-      return svg`<g transform=${`translate(${slot.x} ${slot.y}) rotate(${card.tilt}) scale(${slot.scale})`}>
+    .map((frame) => slotOf(frame, wide, width));
+  const pinned = slots.map((slot, index) => {
+    const card = CARDS[index]!;
+    const node = nodes[index]!;
+    const sealed = places[index]?.look === "sealed";
+    const pin = { x: slot.x, y: slot.y - 92 * slot.scale };
+    return svg`<g transform=${`translate(${slot.x} ${slot.y}) rotate(${card.tilt}) scale(${slot.scale})`}>
           <path class="shade" d=${box(-132, -96, 150, 116)}></path>
           <g class=${sealed ? "closed" : card.name}>${sealed ? folder : card.art}</g>
         </g>
         ${wide ? svg`<path class="string" d=${`M${pin.x} ${pin.y}L${node.x} ${node.y}`}></path>` : nothing}
         <circle class="pin" cx=${pin.x} cy=${pin.y} r=${Math.max(4, 8 * slot.scale)}></circle>`;
-    });
-  // Notes in the corners the cards leave.
+  });
+  // A note in the gap between a picture and the next card, where there is one.
   const notes = wide
     ? nodes.slice(0, CARDS.length).map((node, index) => {
-        const size = node.r * 0.42;
-        const [x, y] = [
-          Math.min(node.x + node.r * 1.12, width - size * 1.3),
-          node.y + node.r * (index % 2 === 0 ? -1.15 : 0.75),
-        ];
+        const next = slots[index + 1];
+        const from = node.x + node.r;
+        const gap = (next ? next.x - 148 * next.scale : width) - from;
+        const size = Math.min(node.r * 0.42, gap * 0.7);
+        if (size < 12) return nothing;
+        const [x, y] = [from + (gap - size) / 2, node.y - node.r * 0.7];
         return svg`<g transform=${`translate(${x} ${y}) rotate(${index % 2 === 0 ? 7 : -8})`}>
           <g class=${`note t${index % 3}`}><path class="paper" d=${box(0, 0, size, size)}></path>
           <path class="scrawl" d=${[0.3, 0.5, 0.7].map((at) => `M${size * 0.16} ${size * at}H${size * (at === 0.7 ? 0.55 : 0.84)}`).join("")}></path></g></g>`;
