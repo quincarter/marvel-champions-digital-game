@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, clickFocus, findText, pressAt, settle, waitFor } from "./helpers.js";
 import { installWave6Helpers, trackErrors } from "./wave6-helpers-a.js";
-import { answerChoice, declineMulligans, openApp, type Rect } from "./wave6-helpers-b.js";
+import { declineMulligans, openApp, type Rect } from "./wave6-helpers-b.js";
 import { SHOT } from "./x-men-helpers.js";
 
 /**
@@ -58,7 +58,18 @@ async function setup(page: Page): Promise<void> {
     );
     if (work) await store.dispatch(work.example);
   });
-  await answerChoice(page, 0);
+  // The game takes the copy of Hunted itself: every option is one (#1677).
+  await waitFor(
+    () =>
+      page.evaluate(async () => {
+        const { appSession } = (await import("/src/session.ts")) as unknown as {
+          appSession: () => { store: { state: { inFlight: boolean; game: { pendingChoice?: unknown } | null } } };
+        };
+        const { game, inFlight } = appSession().store.state;
+        return game && !game.pendingChoice && !inFlight ? true : null;
+      }),
+    "Undercover Work finished",
+  );
   await settle(page);
   await page.evaluate(async () => {
     const { appSession } = (await import("/src/session.ts")) as unknown as {
