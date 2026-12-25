@@ -24,16 +24,19 @@ import { rewindPageModelOf } from "./page-model.js";
 /** The losses whose tear has played, so coming back here (from the decks, or by Back) does not play one again. */
 const torn = new Set<string>();
 
-/** How long the villain's picture may hold the page back, so the tear is not a blank one. */
+/** How long the villain's picture may hold the page back. Without it there is nobody to tear through, so no tear. */
 const PICTURE_WAIT_MS = 800;
 
-const pictureReady = async (src: string | null): Promise<void> => {
-  if (src === null) return;
+const pictureReady = async (src: string | null): Promise<boolean> => {
+  if (src === null) return false;
   const image = new Image();
   image.src = src;
-  await Promise.race([
-    image.decode().catch(() => undefined),
-    new Promise((resolve) => setTimeout(resolve, PICTURE_WAIT_MS)),
+  return Promise.race([
+    image.decode().then(
+      () => true,
+      () => false,
+    ),
+    new Promise<boolean>((resolve) => setTimeout(() => resolve(false), PICTURE_WAIT_MS)),
   ]);
 };
 
@@ -100,8 +103,8 @@ export function startRewindScreen(
       );
       const loss = `${found.id}:${found.history.length}`;
       const fresh = data.fresh === true && !torn.has(loss);
-      if (fresh) await pictureReady(host.leases.image(villainPicture(data.nodeId)).src);
-      return { record: found, view: rewound, loss: fresh ? loss : null };
+      const tears = fresh && (await pictureReady(host.leases.image(villainPicture(data.nodeId)).src));
+      return { record: found, view: rewound, loss: tears ? loss : null };
     });
     if (outcome.status === "stale") return;
     if (outcome.status === "error") return fail(t("rewind.failed"), true);

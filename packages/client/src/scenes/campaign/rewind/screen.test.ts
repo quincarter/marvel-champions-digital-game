@@ -10,6 +10,8 @@ const h = vi.hoisted(() => ({
   requests: [] as { key: string; data: unknown }[],
   interludes: [] as string[],
   accept: true,
+  villain: "villain.webp" as string | null,
+  decoded: true,
   stops: ["rewind"] as string[],
 }));
 
@@ -23,7 +25,7 @@ vi.mock("../../../session.js", () => ({
     settings: { reducedMotion: false },
   }),
 }));
-vi.mock("../../../ui/campaign-chrome.js", () => ({ villainPicture: () => null }));
+vi.mock("../../../ui/campaign-chrome.js", () => ({ villainPicture: () => h.villain }));
 vi.mock("../../../campaign/story.js", () => ({ issueNumberOf: () => 2 }));
 vi.mock("../../../content/campaign-pool.js", () => ({ campaignCardsById: () => new Map() }));
 vi.mock("../../../view/campaign-rewind-model.js", () => ({
@@ -45,7 +47,18 @@ const { campaignFrameOf } = await import("../../../view/campaign-frame.js");
 const { SCENES } = await import("../../keys.js");
 const { startRewindScreen } = await import("./screen.js");
 
+/** The villain's picture, there at once or not at all. */
+vi.stubGlobal(
+  "Image",
+  class {
+    src = "";
+    decode = () => (h.decoded ? Promise.resolve() : Promise.reject(new Error("no picture")));
+  },
+);
+
 afterEach(() => {
+  h.villain = "villain.webp";
+  h.decoded = true;
   h.records.length = 0;
   h.requests.length = 0;
   h.interludes.length = 0;
@@ -73,7 +86,7 @@ function open(fresh = false) {
     visit,
     sceneUp: () => true,
     element: page,
-    leases: { image: () => ({ src: null }) } as never,
+    leases: { image: () => ({ src: h.villain }) } as never,
     frame: () => campaignFrameOf({ width: 1440, height: 900 }),
     ready: () => true,
     redraw,
@@ -94,8 +107,8 @@ function open(fresh = false) {
     return page.model as unknown as Painted;
   };
   const press = (detail: object): void => void page.dispatchEvent(new CustomEvent(REWIND_EVENT, { detail }));
-  const loaded = async (): Promise<void> => {
-    h.records.shift()!(RECORD);
+  const loaded = async (record: object = RECORD): Promise<void> => {
+    h.records.shift()!(record);
     await flush();
   };
   return { visit, host, view, painted, press, redraw, loaded };
@@ -120,6 +133,24 @@ describe("the Rewind screen", () => {
       tears.push(one.painted().tearing);
     }
     expect(tears).toEqual([false, true, false]);
+  });
+
+  it("skips the tear when there is no villain to come through it", async () => {
+    const another = { ...RECORD, id: "run-2" };
+    h.villain = null;
+    const bare = open(true);
+    await bare.loaded(another);
+    expect(bare.painted().tearing).toBe(false);
+    h.villain = "villain.webp";
+    h.decoded = false;
+    const broken = open(true);
+    await broken.loaded(another);
+    expect(broken.painted().tearing).toBe(false);
+    // Not held against the loss: with the picture there, it tears.
+    h.decoded = true;
+    const mended = open(true);
+    await mended.loaded(another);
+    expect(mended.painted().tearing).toBe(true);
   });
 
   it("says a missing run plainly, and offers Try again after a failed read", async () => {

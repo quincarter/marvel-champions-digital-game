@@ -6,7 +6,7 @@
  * Only the victory instructions count: the same entry also holds what the issue's setup wrote (units spent at the
  * Market), which the player saw happen before the game.
  */
-import type { CampaignDefinition, CampaignLog } from "@mc/engine";
+import type { CampaignDefinition, CampaignInstruction, CampaignLog } from "@mc/engine";
 import type { CampaignMarkTone } from "../components/campaign/mc-campaign-mark/mc-campaign-mark.types.js";
 import { t } from "../i18n/translate.js";
 import { campaignDossierLog, fieldMattersWhen, type DossierLogEntryRow } from "./campaign-dossier-model.js";
@@ -42,6 +42,33 @@ const COUNTED = /^([+−-]?)(\d+)\b(.*)$/s;
 /** The box's sentence for this field says what it recorded, not what comes of it. */
 const NOT_AHEAD: ReadonlySet<string> = new Set(["longshotInPlay"]);
 
+/** Whether what the instruction does, or when it runs, names the field. */
+const reads = (instruction: CampaignInstruction, field: string): boolean =>
+  JSON.stringify([instruction.step, instruction.when ?? null]).includes(`"${field}"`);
+
+/**
+ * The rulebook's sentence behind an instruction. One the box splits in two keeps a note of ours on its first or second half
+ * (`unprinted`): the sentence is then the instruction that reads the field it recorded, else the one it follows.
+ */
+export function printedReasonOf(
+  instructions: readonly CampaignInstruction[],
+  id: string,
+  field: string | null,
+): { readonly text: string; readonly citation: string } | null {
+  const at = instructions.findIndex((instruction) => instruction.id === id);
+  const own = instructions[at];
+  if (!own || !own.unprinted) return own ?? null;
+  const reader = field === null ? undefined : instructions.find((each) => !each.unprinted && reads(each, field));
+  return (
+    reader ??
+    instructions
+      .slice(0, at)
+      .filter((each) => !each.unprinted)
+      .at(-1) ??
+    null
+  );
+}
+
 /**
  * The first later issue whose printed setup reads `field`, in the rulebook's words: "Issue #3: ...". Null when none does. An
  * instruction this run's modes ignore (an expert campaign's) is not one that will run.
@@ -50,13 +77,11 @@ export function laterUseOf(record: CampaignLog, definition: CampaignDefinition, 
   const { nodes } = definition.graph;
   const expert = record.modes.campaign?.expertCampaign === true;
   for (let at = nodes.findIndex((node) => node.id === nodeId) + 1; at < nodes.length; at++) {
-    const reads = nodes[at]!.setup.find(
+    const reader = nodes[at]!.setup.find(
       (instruction) =>
-        !instruction.unprinted &&
-        (expert || !instruction.whenModes?.expertCampaign) &&
-        JSON.stringify([instruction.step, instruction.when ?? null]).includes(`"${field}"`),
+        !instruction.unprinted && (expert || !instruction.whenModes?.expertCampaign) && reads(instruction, field),
     );
-    if (reads) return t("aftermath.recap.later", { number: at + 1, text: reads.text });
+    if (reader) return t("aftermath.recap.later", { number: at + 1, text: reader.text });
   }
   return null;
 }
@@ -99,6 +124,9 @@ export function campaignRecapOf(
     const { source } = entry;
     if (!source || !victory.has(source.instructionId)) return [];
     const field = source.change.kind === "write" ? source.change.field : null;
+    const reason = printedReasonOf(node.victory, source.instructionId, field);
+    // A half-sentence with no printed other half says nothing the player could look up.
+    if (!reason) return [];
     // A line whose detail is its own sentence already says what the change does later; else the field's sentence does.
     const own = entry.detail === source.text || entry.detail === "" ? null : entry.detail;
     return [
@@ -107,8 +135,8 @@ export function campaignRecapOf(
         headline: entry.headline,
         count: countOf(entry.headline),
         tone: logChangeTone(source.change, { cardType: lookups.cardType, poolHelps }),
-        why: source.text,
-        citation: entry.citation,
+        why: reason.text,
+        citation: reason.citation,
         next: own ?? (field ? nextOf(field) : null),
       },
     ];
