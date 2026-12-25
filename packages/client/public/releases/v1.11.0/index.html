@@ -416,8 +416,8 @@
       .cover img {
         display: block;
         width: 100%;
-        height: 142%;
-        margin-top: -4%;
+        height: 150%;
+        transform: translateY(-11%);
         max-width: none;
         object-fit: cover;
       }
@@ -1032,7 +1032,6 @@
             poster="img/market.webp"
             autoplay
             muted
-            loop
             playsinline
             controls
             preload="metadata"
@@ -1040,7 +1039,7 @@
           >
             <source src="img/market.mp4" type="video/mp4" />
           </video>
-          <figcaption>Watch it: a keeper who knows your run</figcaption>
+          <figcaption>Watch it: the keeper greets your heroes by name</figcaption>
         </figure>
         <figure class="a">
           <video
@@ -1112,8 +1111,8 @@
               does, and whether victory points count.
             </li>
             <li>
-              The box's rulebook sits below it, with the <b>Rules Reference's corrections</b>. That text is in English
-              only.
+              The box's rulebook sits below it, with the <b>Rules Reference's corrections</b>. The rulebook text and the
+              campaign's instructions are in English only.
             </li>
             <li>During a battle, it lists the <b>rule notes</b> the battle has told you so far.</li>
             <li>Shadowland's rulebook joins Rulebooks.</li>
@@ -1123,6 +1122,7 @@
           <h3>Setting up</h3>
           <ul class="ck">
             <li><b>Menu</b> on the setup screen pauses, saves and quits, or concedes.</li>
+            <li>The setup screen is in Spanish now too.</li>
             <li>You are no longer asked which of several <b>identical cards</b> to take.</li>
             <li>Hugin &amp; Munin shuffle the encounter deck after their search.</li>
             <li>Inspect lists the <b>cards a card names</b>. Press one to open it, and go back to where you were.</li>
@@ -1133,7 +1133,7 @@
       <!-- ============ AFTERMATH ============ -->
       <div class="band">
         <h2>What happened, and why</h2>
-        <div class="lab">Issues #1680, #1681 · PRs #1690, #1696, #1697</div>
+        <div class="lab">Issues #1680, #1681, #1688 · PRs #1690, #1694, #1696, #1697, #1706</div>
       </div>
       <p class="cap">When the dust settles…</p>
       <div class="shots s2">
@@ -1865,6 +1865,10 @@
             (#1687). Peek at table and replays have the same fix.
           </li>
           <li>The title screen's count of live cards no longer looks one short: it reads 3,967 / 3,967.</li>
+          <li>
+            A replay saved before this release may show a checksum warning if that game asked you to choose between
+            identical cards.
+          </li>
           <li>The contributor docs agree on where to look up rules (#1653).</li>
           <li>This report, in English and Spanish.</li>
         </ul>
@@ -1923,17 +1927,17 @@
         </div>
         <div class="tile">
           <h4>Files changed</h4>
-          <div class="n">1,520</div>
+          <div class="n">1,538</div>
           <p>across the game, the room server, their tests and this report.</p>
         </div>
         <div class="tile">
           <h4>Lines added</h4>
-          <div class="n c-green">93,452</div>
+          <div class="n c-green">93,962</div>
           <p>the new scenes, the account tools, the backups, their tests and this report.</p>
         </div>
         <div class="tile">
           <h4>Lines removed</h4>
-          <div class="n c-red">4,258</div>
+          <div class="n c-red">4,310</div>
           <p>across the same pull requests.</p>
         </div>
       </section>
