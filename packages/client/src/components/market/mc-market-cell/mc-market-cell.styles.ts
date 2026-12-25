@@ -1,6 +1,12 @@
 import { css } from "lit";
 
 export const McMarketCellStyles = css`
+  /* Only the picture turns: the card's press area stays whole while the stall arrives. */
+  @keyframes mc-ware-turn {
+    from {
+      transform: perspective(400px) rotateY(-90deg);
+    }
+  }
   :host {
     --thumb: 56px;
     position: relative;
@@ -63,6 +69,8 @@ export const McMarketCellStyles = css`
   mc-card-art {
     width: 100%;
     height: 100%;
+    animation: var(--mc-ware-turn, none);
+    animation-delay: var(--mc-ware-delay, 0ms);
   }
   .price {
     position: absolute;

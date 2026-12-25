@@ -12,6 +12,8 @@ import type {
   MarketReceiptModel,
   MarketStallModel,
 } from "../../../components/market/market.types.js";
+import { keeperGreetingOf, type KeeperLine } from "../../../view/market-keeper.js";
+import type { MarketKeeperModel } from "../../../components/market/mc-market-keeper/mc-market-keeper.types.js";
 import { storyFor } from "../../../campaign/story.js";
 import { citationIn } from "../../../campaign/briefing-text.js";
 import { campaignCardsById } from "../../../content/campaign-pool.js";
@@ -35,6 +37,9 @@ import type { MarketPageModel, MarketShelfModel } from "../../../views/market/mc
 import { cardPicture, sourcePicture } from "../briefing/pictures.js";
 import { cardOf, layoutOf, marketCatalog } from "./catalog.js";
 import type { MarketState } from "./state.js";
+
+/** MC16 issue 2: the visit after it is the one that follows the Collection taking cards. */
+const MUSEUM_NODE_ID = "infiltrate-the-museum";
 
 /** The seat whose cart this is: the runner's own pending ask names it. */
 export const heroNameOf = (state: MarketState, seatNumber: number): string => {
@@ -136,13 +141,15 @@ function stallOf(
   };
 }
 
-function headerOf(view: MarketView, state: MarketState, layout: MarketLayout): MarketHeaderModel {
+function headerOf(view: MarketView, state: MarketState, layout: MarketLayout, still: boolean): MarketHeaderModel {
   const tiers = marketTiersOf(view.shelf, state.onlyAffordable);
   return {
     wallets: view.wallets.map((wallet) => ({
       name: wallet.heroName,
-      balance: `${wallet.before} → ${wallet.after}U`,
+      before: wallet.before,
+      after: wallet.after,
       active: wallet.active,
+      still,
     })),
     chips: marketCatalog().prices.map((price) => ({
       price,
@@ -207,6 +214,78 @@ function barOf(view: MarketView, state: MarketState, layout: MarketLayout, glyph
   };
 }
 
+/** The greeting's facts, off the run as it stood before this visit: nothing bought today counts as "before". */
+function greetingOf(state: MarketState, view: MarketView): KeeperLine | null {
+  const record = state.record;
+  if (!record) return null;
+  const { number, previousNodeId } = afterIssueOf(state);
+  const lastBoughtOf = (seatNumber: number): string | null => {
+    const bought = record.seats.find((seat) => seat.seatNumber === seatNumber)?.fields.marketCards;
+    return bought?.kind === "cardList" ? ((bought.cardIds.at(-1) as string | undefined) ?? null) : null;
+  };
+  const seats = view.wallets.map((wallet) => ({
+    seatNumber: wallet.seatNumber,
+    hero: wallet.heroName,
+    units: wallet.before,
+    lastBought: lastBoughtOf(wallet.seatNumber),
+  }));
+  const collection = record.shared.collection;
+  const unsold = view.shelf.filter((card) => card.state.kind !== "taken").map((card) => card.price);
+  return keeperGreetingOf({
+    seats,
+    activeSeatNumber: view.activeSeatNumber,
+    firstVisit: number === 1 && seats.every((seat) => seat.lastBought === null),
+    lostAtMuseum: previousNodeId === MUSEUM_NODE_ID && collection?.kind === "cardList" ? collection.cardIds : [],
+    cheapest: unsold.length > 0 ? Math.min(...unsold) : null,
+  });
+}
+
+function keeperTextOf(line: KeeperLine, shopper: string): string {
+  return t(`market.keeper.${line.kind}`, {
+    hero: "hero" in line ? line.hero : shopper,
+    other: "other" in line ? line.other : "",
+    card: "cardId" in line ? cardNameIn(line.cardId, cardOf(line.cardId)?.name ?? line.cardId) : "",
+  });
+}
+
+/** What the stall keeper says now: the word on the cart while it holds, else the shopper's greeting. */
+function keeperOf(
+  state: MarketState,
+  view: MarketView,
+  reducedMotion: boolean,
+  stallArt: string | null,
+): MarketKeeperModel | null {
+  if (!state.record) return null;
+  const story = storyFor(state.record.campaignId as string);
+  const who = story?.stallKeeper;
+  if (!who) return null;
+  const keeper = state.keeper;
+  if (keeper.greeting?.seatNumber !== view.activeSeatNumber)
+    keeper.greeting = { seatNumber: view.activeSeatNumber, line: greetingOf(state, view) };
+  const inCart = new Set(state.cart.map((item) => item.cardId));
+  const reaction = keeper.reaction?.cart.every((cardId) => inCart.has(cardId)) ? keeper.reaction.line : null;
+  const line = reaction ?? keeper.greeting.line;
+  if (!line) return null;
+  return {
+    name: t("market.keeper.name"),
+    face: stallArt
+      ? {
+          src: stallArt,
+          crop: {
+            file: story.marketArt?.name ?? "",
+            width: who.width,
+            height: who.height,
+            rect: who.face,
+            beats: [who.face],
+          },
+        }
+      : null,
+    text: keeperTextOf(line, view.wallets.find((wallet) => wallet.active)?.heroName ?? ""),
+    seq: `${view.activeSeatNumber}:${line.kind}:${"cardId" in line ? line.cardId : ""}`,
+    pop: reaction !== null && !reducedMotion,
+  };
+}
+
 function shelfOf(
   state: MarketState,
   view: MarketView,
@@ -214,9 +293,12 @@ function shelfOf(
   layout: MarketLayout,
   glyph: HintGlyph | null,
   legend: MarketStallModel["legend"],
+  reducedMotion: boolean,
+  stallArt: string | null,
 ): MarketShelfModel {
   return {
-    header: headerOf(view, state, layout),
+    keeper: keeperOf(state, view, reducedMotion, stallArt),
+    header: headerOf(view, state, layout, reducedMotion),
     stall: stallOf(view, state, leases, layout, legend),
     prompt: {
       citation: `${t("market.theMarket")} · ${citationIn(view.citation)}`,
@@ -263,7 +345,17 @@ export function marketPageModelOf(input: MarketPageInput): MarketPageModel {
   const inner = frame.width - frame.gutter * 2 - 64;
   const columns = layout === "phone" ? 1 : layout === "wide" && desktop && inner * 0.53 >= 640 ? 3 : 2;
   const error = state.status === "error";
+  const reducedMotion = appSession().settings.reducedMotion;
+  const stallArt =
+    record && art
+      ? sourcePicture(leases, artboardPicture(record.campaignId as string, art.name), {
+          x: 0.5,
+          y: 0.2,
+          centered: true,
+        })
+      : null;
   return {
+    reducedMotion,
     layout,
     desktop,
     columns,
@@ -282,19 +374,24 @@ export function marketPageModelOf(input: MarketPageInput): MarketPageModel {
             { x: 0.5, y: 0.2 },
           )
         : null,
-    stallArt:
-      record && art
-        ? sourcePicture(leases, artboardPicture(record.campaignId as string, art.name), {
-            x: 0.5,
-            y: 0.2,
-            centered: true,
-          })
-        : null,
+    stallArt,
     stallArtNote: t("market.panelArt"),
     stamp: { label: t("market.won", { number }) },
     status: view && !error ? null : error ? t("market.error") : t("market.composing"),
     retry: error ? t("market.retry") : null,
-    shelf: view && !error ? shelfOf(state, view, leases, layout, glyphs.done, legendOf(state, glyphs)) : null,
+    shelf:
+      view && !error
+        ? shelfOf(
+            state,
+            view,
+            leases,
+            layout,
+            glyphs.done,
+            legendOf(state, glyphs),
+            reducedMotion,
+            stallArt?.src ?? null,
+          )
+        : null,
   };
 }
 

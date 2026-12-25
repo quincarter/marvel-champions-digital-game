@@ -12,6 +12,7 @@ import { McBriefingSpeechBubbleStyles } from "./mc-briefing-speech-bubble.styles
  * @element mc-briefing-speech-bubble
  * @attr text - The line, already translated.
  * @attr speaker - Who says it, already translated; none for narration.
+ * @attr tail - left (default) | down: where the tail points. Down, the bubble takes its host's width.
  */
 export class McBriefingSpeechBubble extends LitElement {
   static override styles = [ThemeStyles, BriefingTextStyles, McBriefingSpeechBubbleStyles];
@@ -19,15 +20,18 @@ export class McBriefingSpeechBubble extends LitElement {
   static override properties: PropertyDeclarations = {
     text: { type: String },
     speaker: { type: String },
+    tail: { type: String, reflect: true },
   };
 
   declare text: string;
   declare speaker: string;
+  declare tail: "left" | "down";
 
   constructor() {
     super();
     this.text = "";
     this.speaker = "";
+    this.tail = "left";
   }
 
   override render() {

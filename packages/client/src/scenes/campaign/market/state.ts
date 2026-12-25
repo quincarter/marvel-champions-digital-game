@@ -6,6 +6,7 @@
 import type { CampaignChoiceAnswer, CampaignPendingChoice } from "@mc/engine";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import type { MarketCartItem, MarketView } from "../../../view/campaign-market-model.js";
+import type { KeeperLine } from "../../../view/market-keeper.js";
 import type { CampaignMarketData } from "../routes.js";
 
 export interface MarketState {
@@ -32,8 +33,17 @@ export interface MarketState {
   notice: string | null;
   /** "loading" until the first compose answers; "error" after a failed load or compose, with Retry. */
   status: "loading" | "ready" | "error";
+  /** What the stall keeper is saying (`page-model.ts` greets, `flow.ts` reacts to the cart). */
+  keeper: KeeperState;
   /** The shelf view for the inputs it was built from, so a resize or a language change does not build it again. */
   view: { readonly key: string; readonly value: MarketView } | null;
+}
+
+export interface KeeperState {
+  /** Chosen once for each shopper, when their shelf is first drawn. */
+  greeting: { readonly seatNumber: number; readonly line: KeeperLine | null } | null;
+  /** The word on the last card put in the cart, shown while every card it was said over is still in there. */
+  reaction: { readonly cart: readonly string[]; readonly line: KeeperLine } | null;
 }
 
 export function newMarketState(data: CampaignMarketData): MarketState {
@@ -51,6 +61,7 @@ export function newMarketState(data: CampaignMarketData): MarketState {
     composed: false,
     notice: null,
     status: "loading",
+    keeper: { greeting: null, reaction: null },
     view: null,
   };
 }

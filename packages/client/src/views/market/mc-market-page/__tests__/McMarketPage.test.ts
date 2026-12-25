@@ -16,6 +16,7 @@ import {
 import type { MarketLayout, MarketEvent } from "../../../../components/market/market.types.js";
 import type { MarketPageModel } from "../mc-market-page.types.js";
 import "../mc-market-page.js";
+import type { McMarketPage } from "../mc-market-page.js";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -36,7 +37,7 @@ const model = (layout: MarketLayout, open = false): MarketPageModel => ({
   stamp: { label: "Issue #2 · Won" },
   status: null,
   retry: null,
-  shelf: { header, stall, prompt, receipt, notes, bar, notice: null, sheet: open ? sheet : null },
+  shelf: { keeper: null, header, stall, prompt, receipt, notes, bar, notice: null, sheet: open ? sheet : null },
 });
 
 const stops = (el: Element): string[] =>
@@ -100,5 +101,39 @@ describe("mc-market-page", () => {
     const seen = events(open);
     findAll(open, "[data-stop='receipt-close']")[0]!.click();
     expect(seen).toEqual([{ type: "receipt", open: false }]);
+  });
+});
+
+describe("mc-market-page's stall keeper", () => {
+  const kept = (layout: MarketLayout, reducedMotion = false): MarketPageModel => {
+    const m = model(layout);
+    const keeper = { face: null, name: "Stall keeper", text: "Good eye. No returns.", seq: "a", pop: false };
+    return { ...m, reducedMotion, shelf: { ...m.shelf!, keeper } };
+  };
+
+  it("stands beside the art on a wide screen, and at the head of a phone's list in place of the small picture", async () => {
+    const wide = await mount("mc-market-page", { model: kept("wide") });
+    expect(wide.shadowRoot!.querySelector(".left mc-market-keeper:not([compact])")).not.toBeNull();
+    expect(wide.shadowRoot!.querySelector(".shelf mc-market-keeper")).toBeNull();
+    const phone = await mount("mc-market-page", { model: kept("phone") });
+    expect(phone.shadowRoot!.querySelector(".shelf > mc-market-keeper[compact]")).not.toBeNull();
+    expect(phone.shadowRoot!.querySelector(".intro .art")).toBeNull();
+  });
+
+  it("plays the arrival once, ended by a press that still does its job", async () => {
+    const el = (await mount("mc-market-page", { model: kept("wide") })) as McMarketPage;
+    expect(el.hasAttribute("entering")).toBe(true);
+    const seen = events(el);
+    findAll(el, "[data-stop='cart:16150']")[0]!.click();
+    expect(el.hasAttribute("entering")).toBe(false);
+    expect(seen).toEqual([{ type: "toggle", cardId: "16150", price: 1 }]);
+    el.model = kept("wide");
+    await el.updateComplete;
+    expect(el.hasAttribute("entering")).toBe(false);
+  });
+
+  it("does not play with reduced motion", async () => {
+    const el = await mount("mc-market-page", { model: kept("wide", true) });
+    expect(el.hasAttribute("entering")).toBe(false);
   });
 });

@@ -11,6 +11,7 @@ import type {
   MarketStallModel,
 } from "../../../components/market/market.types.js";
 import type { HintGlyph } from "@mc/ui";
+import type { MarketKeeperModel } from "../../../components/market/mc-market-keeper/mc-market-keeper.types.js";
 
 export interface MarketTopBarModel {
   readonly backLabel: string;
@@ -23,6 +24,8 @@ export interface MarketTopBarModel {
 
 /** What the shelf shows once the runner has asked its Market question; null while it composes. */
 export interface MarketShelfModel {
+  /** The stall keeper and their line (#1682); null for a box whose stall has none. */
+  readonly keeper: MarketKeeperModel | null;
   readonly header: MarketHeaderModel;
   readonly stall: MarketStallModel;
   readonly prompt: MarketPromptModel;
@@ -40,6 +43,8 @@ export interface MarketPageModel {
   /** A desktop, which gets three columns of cards on a wide stall. */
   readonly desktop: boolean;
   readonly columns: number;
+  /** The app's Reduced motion setting: the arrival does not play. */
+  readonly reducedMotion?: boolean;
   readonly topBar: MarketTopBarModel;
   readonly art: PictureSource | null;
   /** The box's own Market artboard (GMW's Knowhere stall); null for a box with none. */

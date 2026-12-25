@@ -23,12 +23,14 @@ import { campaignService } from "../../../session.js";
 import {
   answerMarketAsk,
   canAddToCart,
+  cartTotalOf,
   isMarketPendingChoice,
   type MarketCartItem,
 } from "../../../view/campaign-market-model.js";
+import { keeperReactionOf } from "../../../view/market-keeper.js";
 import type { CampaignScreenHost } from "../shared/campaign-screen-host.js";
 import { runTransaction, step as step_ } from "../shared/transaction.js";
-import { cardOf, numberField } from "./catalog.js";
+import { cardOf, marketCatalog, numberField } from "./catalog.js";
 import type { MarketState } from "./state.js";
 
 type ComposeResult = Awaited<ReturnType<ReturnType<typeof campaignService>["compose"]>>;
@@ -159,6 +161,14 @@ export class MarketFlow {
       const remaining = numberField(seat?.fields.units) - this.spentThisVisit(seatNumber);
       if (!canAddToCart(price, state.cart, remaining)) return;
       state.cart = [...state.cart, { cardId, price }];
+      const line = keeperReactionOf({
+        added: { cardId, price },
+        cartSize: state.cart.length,
+        left: remaining - cartTotalOf(state.cart),
+        prices: marketCatalog().prices,
+      });
+      // A card that earns no word leaves the last one up.
+      if (line) state.keeper.reaction = { cart: state.cart.map((item) => item.cardId), line };
     }
     this.draw();
   }
