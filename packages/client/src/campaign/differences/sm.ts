@@ -2,6 +2,7 @@
  * Sinister Motives' "What's different in this mission" points (#1681): MC27 pp. 5, 6, 9, 11, 13, 15, 17 and 22, and the
  * scenarios' own cards.
  */
+import { SM_HEAL_CARDS, smAsksAgainAfter } from "../sm-heal-cards.js";
 import type { DifferenceSentence, MissionDifference, MissionDifferences } from "./difference.js";
 
 const COMMUNITY_SERVICE: DifferenceSentence = {
@@ -47,50 +48,54 @@ const venomAlly = (id: string, page: string): MissionDifference => ({
   cards: ["27190", "27181"],
 });
 
-/** What this run's log brings into issues #2 to #5; `healCost` is the facedown encounter cards a full heal costs. */
+/** What this run's log brings into issues #2 to #5; `scenario` prices the full heal (`SM_HEAL_CARDS`). */
 const carried = (
   id: string,
   page: string,
-  healCost: 1 | 2 | 3,
+  scenario: keyof typeof SM_HEAL_CARDS,
   add: readonly DifferenceSentence[] = [],
   cards: readonly string[] = [],
-): MissionDifference => ({
-  id,
-  from: "campaign",
-  onlyWithAdd: true,
-  title: { en: "Carried in from before", es: "Lo que traéis de antes" },
-  text: { en: "Your earlier issues shape this setup.", es: "Los números anteriores marcan esta preparación." },
-  page,
-  cards: [...OSBORN_TECH_CARDS, ...cards],
-  add: [
-    {
-      when: { flag: "reputation", is: true },
-      campaign: true,
-      en: "Every Setup box you have reached on the reputation track applies, good or bad.",
-      es: "Se aplican todas las casillas de Preparación que habéis alcanzado en el registro de reputación, buenas o malas.",
-    },
-    {
-      when: { flag: "osbornTech", is: true },
-      campaign: true,
-      en: "That includes the Osborn Tech in your log, shuffled into the encounter deck.",
-      es: "Eso incluye la Tecnología de Osborn de vuestro registro, que se baraja en el mazo de encuentros.",
-    },
-    {
-      expertCampaign: true,
-      campaign: true,
-      en: `Expert campaign: you start with the hit points you had left, or at your identity's printed hit points if you take ${healCost} facedown encounter ${healCost === 1 ? "card" : "cards"}.`,
-      es: `Campaña experta: empiezas con los puntos de vida que te quedaban, o con los impresos en tu identidad si te das ${healCost} ${healCost === 1 ? "carta" : "cartas"} de encuentro boca abajo.`,
-    },
-    {
-      expertCampaign: true,
-      seatsAtLeast: 2,
-      campaign: true,
-      en: `A player defeated in the last issue may rejoin by taking ${healCost === 1 ? "that card" : "those cards"}, or sit this one out and be asked again at the next.`,
-      es: `Quien fuera derrotado en el número anterior puede volver dándose ${healCost === 1 ? "esa carta" : "esas cartas"}, o no jugar este y decidir de nuevo en el siguiente.`,
-    },
-    ...add,
-  ],
-});
+): MissionDifference => {
+  const healCost = SM_HEAL_CARDS[scenario];
+  const asksAgain = smAsksAgainAfter(scenario);
+  return {
+    id,
+    from: "campaign",
+    onlyWithAdd: true,
+    title: { en: "Carried in from before", es: "Lo que traéis de antes" },
+    text: { en: "Your earlier issues shape this setup.", es: "Los números anteriores marcan esta preparación." },
+    page,
+    cards: [...OSBORN_TECH_CARDS, ...cards],
+    add: [
+      {
+        when: { flag: "reputation", is: true },
+        campaign: true,
+        en: "Every Setup box you have reached on the reputation track applies, good or bad.",
+        es: "Se aplican todas las casillas de Preparación que habéis alcanzado en el registro de reputación, buenas o malas.",
+      },
+      {
+        when: { flag: "osbornTech", is: true },
+        campaign: true,
+        en: "That includes the Osborn Tech in your log, shuffled into the encounter deck.",
+        es: "Eso incluye la Tecnología de Osborn de vuestro registro, que se baraja en el mazo de encuentros.",
+      },
+      {
+        expertCampaign: true,
+        campaign: true,
+        en: `Expert campaign: you start with the hit points you had left, or at your identity's printed hit points if you take ${healCost} facedown encounter ${healCost === 1 ? "card" : "cards"}.`,
+        es: `Campaña experta: empiezas con los puntos de vida que te quedaban, o con los impresos en tu identidad si te das ${healCost} ${healCost === 1 ? "carta" : "cartas"} de encuentro boca abajo.`,
+      },
+      {
+        expertCampaign: true,
+        seatsAtLeast: 2,
+        campaign: true,
+        en: `A player defeated in the last issue may rejoin by taking ${healCost === 1 ? "that card" : "those cards"}, or sit this one out${asksAgain ? " and be asked again at the next" : ""}.`,
+        es: `Quien fuera derrotado en el número anterior puede volver dándose ${healCost === 1 ? "esa carta" : "esas cartas"}, o no jugar este${asksAgain ? " y decidir de nuevo en el siguiente" : ""}.`,
+      },
+      ...add,
+    ],
+  };
+};
 
 export const SM_DIFFERENCES: MissionDifferences = {
   sandman: [
@@ -133,7 +138,7 @@ export const SM_DIFFERENCES: MissionDifferences = {
         en: "You earn your victory points, plus 1 each for no side schemes, no minions, no threat on the main scheme, no defeated heroes, and fewer acceleration tokens than players. The track gives rewards and penalties for the rest of the campaign.",
         es: "Ganáis vuestros puntos de victoria, más 1 por cada una de estas: sin planes secundarios, sin esbirros, sin amenaza en el plan principal, sin héroes derrotados y con menos fichas de aceleración que jugadores. El registro da recompensas y castigos para el resto de la campaña.",
       },
-      page: "MC27 pp. 5, 9, 22",
+      page: "MC27 pp. 5, 6, 9, 22",
       add: [
         {
           expertCampaign: true,
@@ -145,8 +150,8 @@ export const SM_DIFFERENCES: MissionDifferences = {
           expertCampaign: true,
           seatsAtLeast: 2,
           campaign: true,
-          en: "In every issue, a player who is defeated while the team wins gets none of the rewards for each player.",
-          es: "En cada número, quien sea derrotado aunque el equipo gane no recibe ninguna de las recompensas de cada jugador.",
+          en: "In every issue, a player who is defeated while the team wins misses the cards each player is given right after that win.",
+          es: "En cada número, quien sea derrotado aunque el equipo gane se pierde las cartas que recibe cada jugador justo después de esa victoria.",
         },
       ],
     },
@@ -181,7 +186,7 @@ export const SM_DIFFERENCES: MissionDifferences = {
       cards: ["27073", "27076a", "27077a"],
     },
     extraCards("venom-extras", "MC27 p. 11"),
-    carried("venom-carried", "MC27 pp. 6, 11, 22", 1, [
+    carried("venom-carried", "MC27 pp. 6, 11, 22", 2, [
       {
         expertCampaign: true,
         campaign: true,
@@ -228,7 +233,7 @@ export const SM_DIFFERENCES: MissionDifferences = {
     },
     venomAlly("mysterio-venom", "MC27 pp. 13, 22"),
     extraCards("mysterio-extras", "MC27 p. 13"),
-    carried("mysterio-carried", "MC27 pp. 6, 13, 22", 2),
+    carried("mysterio-carried", "MC27 pp. 6, 13, 22", 3),
   ],
   "sinister-six": [
     {
@@ -265,7 +270,7 @@ export const SM_DIFFERENCES: MissionDifferences = {
     carried(
       "six-carried",
       "MC27 pp. 6, 15, 22",
-      2,
+      4,
       [
         {
           when: { flag: "wakingNightmare", is: true },
@@ -304,7 +309,7 @@ export const SM_DIFFERENCES: MissionDifferences = {
     carried(
       "goblin-carried",
       "MC27 pp. 6, 17, 22",
-      3,
+      5,
       [
         {
           when: { flag: "lastOnesStanding", is: true },

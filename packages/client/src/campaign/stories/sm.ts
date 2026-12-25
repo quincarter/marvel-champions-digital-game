@@ -33,7 +33,8 @@
  * reader's continuous camera always fills the reading area with the current panel and pans/zooms panel to panel
  * (including across a page turn) rather than GMW's older dimmed-spotlight-on-a-lit-box look.
  */
-import type { CampaignStory, ComicPage, StorySpeaker, SetupCallCopy } from "../story.js";
+import { SM_HEAL_SCENARIOS, smAsksAgainAfter } from "../sm-heal-cards.js";
+import type { CampaignStory, ComicPage, SetupCallCopy, StorySpeaker } from "../story.js";
 
 const GHOST_SPIDER: StorySpeaker = { kind: "hero", identityId: "27001a", name: "Ghost-Spider" };
 const SPIDER_MAN: StorySpeaker = { kind: "hero", identityId: "27030a", name: "Spider-Man (Miles Morales)" };
@@ -295,19 +296,17 @@ const PAGES: readonly ComicPage[] = [
   },
 ];
 
-/** MC27 pp. 6, 11, 13, 15 and 17. The facedown cards a full heal costs, by scenario number. */
-const HEAL_CARDS: Readonly<Record<number, number>> = { 2: 1, 3: 2, 4: 2, 5: 3 };
 const cardsWord = (count: number): string => `${count} facedown encounter ${count === 1 ? "card" : "cards"}`;
 
 const healCall = (cards: number): SetupCallCopy => ({
   name: "Expert heal",
-  explain: `Expert campaign: take ${cardsWord(cards)} to heal to your printed hit points, or keep the hit points you had left. A hero who rejoined takes the ${cards === 1 ? "card" : "cards"} with no second question.`,
+  explain: `Take ${cardsWord(cards)} to heal to your printed hit points, or keep the hit points you had left. A hero who rejoined takes the ${cards === 1 ? "card" : "cards"} with no second question.`,
 });
 
 /** Sitting out is docs/phase7-wave5.md §4.1 row 75. */
-const rejoinCall = (cards: number): SetupCallCopy => ({
+const rejoinCall = (cards: number, asksAgain: boolean): SetupCallCopy => ({
   name: "Rejoin or sit out",
-  explain: `Rejoining costs ${cardsWord(cards)}, taken at the heal, and heals you to your printed hit points. If you sit out, the scenario is set for the heroes who play, and you are asked again next time.`,
+  explain: `Rejoin: take ${cardsWord(cards)} and heal to your printed hit points. Sit out: the scenario is set without you${asksAgain ? "," : " and"} you miss its victory rewards${asksAgain ? ", and you are asked again next time" : ""}.`,
 });
 
 export const SM_STORY: CampaignStory = {
@@ -318,8 +317,8 @@ export const SM_STORY: CampaignStory = {
   rosterBanner:
     "How this run's reputation track sits carries into every scenario after it — every few marks hand the group some help, and a problem it didn't have last time.",
   setupCalls: Object.fromEntries(
-    Object.entries(HEAL_CARDS).flatMap(([scenario, cards]) => [
-      [`sm.s${scenario}.setup.rejoin`, rejoinCall(cards)],
+    SM_HEAL_SCENARIOS.flatMap(([scenario, cards]) => [
+      [`sm.s${scenario}.setup.rejoin`, rejoinCall(cards, smAsksAgainAfter(scenario))],
       [`sm.s${scenario}.setup.heal`, healCall(cards)],
     ]),
   ),
