@@ -2008,8 +2008,8 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
 
   // `?screen=campaign-battle&stop=<fresh|afterIssue2|afterIssue3|beforeFinale>`: that run of The Mad Titan's Shadow's
   // next issue, composed and started on the table (its story lines, #1681). With `&campaign=gmw`, The Galaxy's Most
-  // Wanted's: `stop=<fresh|afterIssue1|...|afterIssue4>`. `&campaign=mojo` and `&campaign=shadowland` take the
-  // same stops, and `&campaign=fne` takes `&node=<scenario>&villain=<encounter set>`.
+  // Wanted's: `stop=<fresh|afterIssue1|...|afterIssue4>`. `&campaign=mojo` and `&campaign=shadowland` stop at
+  // `<fresh|afterIssue1|afterIssue2>`, and `&campaign=fne` takes `&node=<scenario>&villain=<encounter set>`.
   // `&at=briefing` stops on that issue's Briefing. Dev builds only.
   if (screen === "campaign-battle" && __MC_TEST_HOOKS__) {
     const fixtures = await import("../campaign/dev-fixtures.js");

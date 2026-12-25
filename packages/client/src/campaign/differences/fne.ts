@@ -216,8 +216,8 @@ const stakes = (node: string, scenario: string, page: number): MissionDifference
       {
         expertCampaign: false,
         campaign: true,
-        en: "Losing doesn't add a mark, so you can try again.",
-        es: "Perder no añade una marca, así que puedes volver a intentarlo.",
+        en: "Losing doesn't add a mark, so you may be able to try again.",
+        es: "Perder no añade una marca, así que quizá puedas volver a intentarlo.",
       },
       {
         expertCampaign: true,

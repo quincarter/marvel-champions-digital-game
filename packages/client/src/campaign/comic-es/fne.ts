@@ -67,7 +67,8 @@ export const COMIC_ES_FNE: Readonly<Record<string, string>> = {
     "Las primeras cajas salieron del museo antes de que nadie avisara a {you}.",
   "This scenario is marked in the campaign log, so the main scheme starts with more threat.":
     "Este escenario tiene una marca en el registro de campaña, así que el plan principal empieza con más amenaza.",
-  "Got it. It's heavier than it looks, and it looks heavy.": "Ya la tengo. Pesa más de lo que parece, y parece pesada.",
+  "{holder} has one back. It's heavier than it looks, and it looks heavy.":
+    "{holder} ha recuperado una. Pesa más de lo que parece, y parece pesada.",
   "Impossible Object confuses whoever takes it, Stunning Landscape stuns them, and Replica Shield gives them a tough status card. While you hold Inspiring Pottery, you can't be stunned or confused.":
     "Objeto imposible confunde a quien se lo lleva, Paisaje fascinante lo aturde y Réplica del escudo le da una carta de estado Duro. Mientras tengas Ánfora admirable, no se te puede aturdir ni confundir.",
   "They're pulling away. {friend}, hold on to something!": "Se largan. ¡{friend}, agárrate a algo!",

@@ -451,8 +451,11 @@ export function campaignDossierOverview(
         // page ref) told the player nothing.
         when: [
           // A card list kept as a checklist names each entry (Shadowland's checked-off villains, MC65 p. 20).
-          field.id === "removedVillains" && raw?.kind === "cardList" && raw.cardIds.length > 0
-            ? `Checked off: ${raw.cardIds.map((id) => cardName(id)).join(", ")}.`
+          // Fear No Evil's lost allies and supports too (MC60 p. 9 step 8).
+          (field.id === "removedVillains" || field.id === "removedTitles") &&
+          raw?.kind === "cardList" &&
+          raw.cardIds.length > 0
+            ? `${field.id === "removedVillains" ? "Checked off" : "Lost"}: ${raw.cardIds.map((id) => cardName(id)).join(", ")}.`
             : "",
           presentation && "when" in presentation ? presentation.when : "",
         ]

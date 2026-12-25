@@ -137,7 +137,7 @@ describe("campaignDossierOverview / campaignDossierLog / campaignDossierHero", (
     expect(overview.world.some((row) => row.id === "hydraPrison")).toBe(false);
   });
 
-  it("names the villain a Fear No Evil scenario used", () => {
+  it("names the villain a Fear No Evil scenario used, and the cards lost", () => {
     const definition = campaignDefinitionOf("fne")!;
     const fresh = createCampaignLog(definition, {
       id: "dossier-fne",
@@ -147,10 +147,12 @@ describe("campaignDossierOverview / campaignDossierLog / campaignDossierHero", (
       seed: 1,
     });
     const shared = { ...fresh.shared, "villain.the-getaway": { kind: "choice" as const, option: "purple_man" } };
-    const run = { ...fresh, shared, name: "Fear No Evil", box: "MC60" };
+    const lost = { kind: "cardList" as const, cardIds: ["01002" as never] };
+    const run = { ...fresh, shared: { ...shared, removedTitles: lost }, name: "Fear No Evil", box: "MC60" };
     const { world } = campaignDossierOverview(run, definition, heroNameOf, cardName);
     expect(world.find((row) => row.id === "villain.the-getaway")?.bigValue).toBe("Purple Man");
     expect(world.find((row) => row.id === "villain.art-museum-heist")?.bigValue).toBe("—");
+    expect(world.find((row) => row.id === "removedTitles")?.when).toMatch(/^Lost: Black Cat\. /);
   });
 
   it("log: one finished section for Crossbones, WON · 1st try, and a next-issue preview", () => {

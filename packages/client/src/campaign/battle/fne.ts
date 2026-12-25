@@ -146,8 +146,8 @@ export const FNE_BATTLE: BattleStory = {
     {
       id: "art-piece",
       on: { kind: "attached", cardId: ["60122", "60123", "60124", "60125"], to: "hero" },
-      voice: "you",
-      text: "Got it. It's heavier than it looks, and it looks heavy.",
+      voice: "narrator",
+      text: "{holder} has one back. It's heavier than it looks, and it looks heavy.",
       note: "Impossible Object confuses whoever takes it, Stunning Landscape stuns them, and Replica Shield gives them a tough status card. While you hold Inspiring Pottery, you can't be stunned or confused.",
     },
   ],

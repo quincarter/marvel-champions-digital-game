@@ -36,10 +36,10 @@ export const COMIC_ES_MOJO: Readonly<Record<string, string>> = {
   "Somewhere behind the curtain, a man with very good luck is waiting for his cue.":
     "En algún lugar tras el telón, un hombre con muy buena suerte espera su entrada.",
   "Longshot is shuffled into the encounter deck. If he is in play when you win, one player may reveal him at the start of the next show.":
-    "Longshot se baraja en el mazo de encuentros. Si está en juego cuando ganes, un jugador puede mostrarlo al empezar el siguiente programa.",
+    "Longshot se baraja en el mazo de encuentros. Si está en juego cuando ganes, un jugador puede mostrarlo al empezar la siguiente serie.",
   "They cheer for {you}? No! They cheer for MAGOG!": "¿Aplauden a {you}? ¡No! ¡Aplauden a MAGOG!",
   "Surprise Contender joins in, engaged with the first player, or gets a tough status card if already in play. Defeating it puts 2 ratings counters per player on The Challengers.":
-    "Contendiente sorpresa se suma, enfrentado al jugador inicial, o recibe una carta de Estado Duro si ya está en juego. Derrotarlo pone 2 contadores de Audiencia por jugador en Los aspirantes.",
+    "Contendiente sorpresa se suma, enfrentado al jugador inicial, o recibe una carta de estado Duro si ya está en juego. Derrotarlo pone 2 contadores de Audiencia por jugador en Los aspirantes.",
   "The crowd is on its feet for MaGog. Up in the control room, somebody is counting money.":
     "El público se pone en pie por MaGog. Arriba, en la sala de control, alguien cuenta dinero.",
   "Each player draws 1 card. At 10 ratings counters per player here, you lose. The card you record if you win can now cost 2 at most, not 3.":
