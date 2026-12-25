@@ -43,7 +43,7 @@ Downloads are built to carry on in the background. I haven't tried it on a real 
 Full report: https://champions-digital-game.com/releases/v1.11.0/
 Downloads: https://champions-digital-game.com/#download
 
-Thank you @bluefireF5ran, @GarethMagi, @ZanVanSer and firedudeman750!
+Thank you @bluefireF5ran, @GarethMagi, @ZanVanSer, @zackburnley and firedudeman750!
 
 ---
 
@@ -90,4 +90,4 @@ Las descargas están hechas para seguir en segundo plano. Aún no lo he probado 
 Informe completo: https://champions-digital-game.com/releases/v1.11.0/index.es.html
 Descargas: https://champions-digital-game.com/#download
 
-¡Gracias a @bluefireF5ran, @GarethMagi, @ZanVanSer y firedudeman750!
+¡Gracias a @bluefireF5ran, @GarethMagi, @ZanVanSer, @zackburnley y firedudeman750!
