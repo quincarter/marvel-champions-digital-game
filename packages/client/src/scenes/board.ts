@@ -151,7 +151,7 @@ import { cardHoverFactor, cardSizeFactor, type Settings } from "../settings.js";
 import { onTap, setTapOccluders } from "../ui/tap.js";
 import { TableDrag, clampScroll, fullyInWindow, revealScroll, wheelPixels } from "../view/table-scroll.js";
 import { choiceDock } from "../view/choice-dock.js";
-import { choicePeeking, noteTableLogShut, setPeekTableDock, setTableLogLine } from "../view/choice-peek.js";
+import { choicePeeking, noteTableLogShut, peekBanner, setPeekTableDock, setTableLogLine } from "../view/choice-peek.js";
 import {
   villainDockRects,
   villainPanelOn,
@@ -935,6 +935,7 @@ export class BoardScene extends Phaser.Scene {
       facedown: () => this.#frame.facedownHovers,
       // A card name in the game log (issue #1340).
       cardIds: () => this.#logPanel.hoveredCards(),
+      docked: peekBanner,
       area: (pointer) => this.#hoverArea(isMousePointer(pointer)),
     });
     // When the villain phase closes, the table draws again without it: its review handle (`#drawVillainReviewHandle`)

@@ -58,9 +58,20 @@ export function choicePeekLabel(phone: boolean): string {
 }
 
 let peeking = false;
+let banner: Rect | null = null;
 
 export function setChoicePeeking(next: boolean): void {
   peeking = next;
+  if (!next) banner = null;
+}
+
+/** Where the sheet drew its banner: a scene above the table's, so the table's hover popover keeps clear of it (#1687). */
+export function setPeekBanner(rect: Rect): void {
+  banner = rect;
+}
+
+export function peekBanner(): Rect | null {
+  return banner;
 }
 
 /** True while the decision sheet has stepped aside for its banner. */

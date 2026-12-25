@@ -381,6 +381,32 @@ export function hoverPlacement(
 }
 
 /**
+ * The part of `area` a popover may be drawn in while a decision sheet is docked over it: the largest of the four sides
+ * of the sheet. The sheet is a scene above the one whose cards are hovered, so a popover reaching under it loses its
+ * text (#1687). The whole area when nothing is docked, or when the sheet leaves no side to draw in.
+ */
+export function hoverRoomBeside(area: Rect, sheet: Rect | null): Rect {
+  if (!sheet) return area;
+  const right = area.x + area.width;
+  const bottom = area.y + area.height;
+  const sheetRight = sheet.x + sheet.width;
+  const sheetBottom = sheet.y + sheet.height;
+  if (sheet.x >= right || sheetRight <= area.x || sheet.y >= bottom || sheetBottom <= area.y) return area;
+  const sides: readonly Rect[] = [
+    { ...area, width: sheet.x - area.x },
+    { ...area, x: sheetRight, width: right - sheetRight },
+    { ...area, height: sheet.y - area.y },
+    { ...area, y: sheetBottom, height: bottom - sheetBottom },
+  ];
+  let best: Rect | null = null;
+  for (const side of sides) {
+    if (side.width <= HOVER_MARGIN * 2 || side.height <= HOVER_MARGIN * 2) continue;
+    if (!best || side.width * side.height > best.width * best.height) best = side;
+  }
+  return best ?? area;
+}
+
+/**
  * The CSS `clip-path` that cuts a hover popover's rect out of a DOM text field, so the field stays in place and the
  * card shows over it (a DOM element draws above the canvas). Empty when the popover misses the field. The hole is in
  * percent of the field, so it holds whatever the canvas is scaled to.

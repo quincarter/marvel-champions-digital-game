@@ -71,6 +71,7 @@ import {
   choicePeekButtonRect,
   choicePeekLabel,
   setChoicePeeking,
+  setPeekBanner,
 } from "../view/choice-peek.js";
 import { choiceBarLayout } from "../view/choice-bar.js";
 import { flipPeekEdge, peekMoveLabel } from "../view/peek-banner.js";
@@ -2100,6 +2101,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       seats.length,
       peekTableDock(),
     );
+    setPeekBanner(layout.banner);
     this.add
       .zone(layout.banner.x, layout.banner.y, layout.banner.width, layout.banner.height)
       .setOrigin(0, 0)

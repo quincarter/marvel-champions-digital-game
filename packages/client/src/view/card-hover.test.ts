@@ -16,6 +16,7 @@ import {
   cardRectInRow,
   hoverCardSize,
   hoverPlacement,
+  hoverRoomBeside,
   hoverStateLines,
   hoverWorthShowing,
   keepsHoverThroughDraw,
@@ -99,6 +100,38 @@ describe("hoverArea", () => {
     expect(hoverArea({ ...GATE, overlays: ["VillainPhase"], dockPanel: null })).toBeNull();
     const panel: Rect = { x: 960, y: 44, width: 480, height: 856 };
     expect(hoverArea({ ...GATE, overlays: ["VillainPhase", "InspectOverlay"], dockPanel: panel })).toBeNull();
+  });
+});
+
+describe("hoverRoomBeside", () => {
+  test("the whole area with no sheet docked, or one that does not reach into it", () => {
+    expect(hoverRoomBeside(VIEWPORT, null)).toEqual(VIEWPORT);
+    expect(hoverRoomBeside(VIEWPORT, { x: VIEWPORT.width, y: 0, width: 400, height: 900 })).toEqual(VIEWPORT);
+  });
+
+  test("a card hovered above a sheet docked in the right-hand column opens left of the sheet, clear of it (#1687)", () => {
+    const sheet: Rect = { x: 940, y: 400, width: 480, height: 480 };
+    const room = hoverRoomBeside(VIEWPORT, sheet);
+    expect(room).toEqual({ ...VIEWPORT, width: 940 });
+    const card: Rect = { x: 940, y: 200, width: 480, height: 180 };
+    const size = hoverCardSize(card, 168 / 120, "2.5x", room);
+    for (const x of [950, 1180, 1410]) {
+      const at = hoverPlacement({ x, y: 290 }, size, room);
+      expect(at.x).toBeGreaterThanOrEqual(HOVER_MARGIN);
+      expect(at.x + size.width).toBeLessThanOrEqual(sheet.x - HOVER_MARGIN + 0.001);
+    }
+  });
+
+  test.each<[string, Rect, Rect]>([
+    ["the bottom", { x: 0, y: 600, width: 1440, height: 300 }, { ...VIEWPORT, height: 600 }],
+    ["the left", { x: 0, y: 0, width: 480, height: 900 }, { ...VIEWPORT, x: 480, width: 960 }],
+    ["the top, short of both sides", { x: 360, y: 44, width: 720, height: 56 }, { ...VIEWPORT, y: 100, height: 800 }],
+  ])("a sheet along %s leaves the room on its far side", (_, sheet, room) => {
+    expect(hoverRoomBeside(VIEWPORT, sheet)).toEqual(room);
+  });
+
+  test("a sheet over everything leaves no side: the area stands", () => {
+    expect(hoverRoomBeside(VIEWPORT, VIEWPORT)).toEqual(VIEWPORT);
   });
 });
 

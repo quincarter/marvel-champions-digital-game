@@ -130,6 +130,12 @@ test("peeking on desktop, the table's cards open their hover popover", async ({ 
     10_000,
   );
   expect(shown).toContain(target!.id);
+  // The banner is drawn by the sheet, above the table: the popover opens clear of it (#1687).
+  const popover = await page.evaluate(() =>
+    (window as unknown as { __mcBoardDebug: { hoverRect(): Rect | null } }).__mcBoardDebug.hoverRect(),
+  );
+  const banner = (await peekDebug(page, "bannerRect"))!;
+  expect(popover!.y + popover!.height, "the popover ends above the banner").toBeLessThanOrEqual(banner.y);
   if (SHOT) await page.screenshot({ path: `${SHOT}/choice-peek-hover-desktop.png` });
   expect(errors).toEqual([]);
 });

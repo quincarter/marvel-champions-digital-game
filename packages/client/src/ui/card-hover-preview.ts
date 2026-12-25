@@ -63,6 +63,7 @@ import {
   HOVER_MARGIN,
   villainHoverArea,
   hoverPlacement,
+  hoverRoomBeside,
   hoverStateLines,
   keepsHoverThroughDraw,
   plainHoverSignature,
@@ -114,6 +115,12 @@ export interface HoverPreviewDeps {
    * `hoverArea` for the table, `villainHoverArea` for the villain phase).
    */
   readonly area: (pointer: Phaser.Input.Pointer) => Rect | null;
+  /**
+   * A sheet or banner a scene above this one draws over part of that area (`choiceDock`, `peekBanner`), or null. The
+   * pointer may rest on any card in the area, but the popover, pinned or not, is sized and placed beside the sheet,
+   * never under it (#1687).
+   */
+  readonly docked?: () => Rect | null;
   /**
    * Skip a card already drawn large (`hoverWorthShowing`). Off unless set: the popover is the setting's size or 1.5x
    * the card as drawn, whichever is larger (`hoverCardSize`), so a large card on the table (the hero panel) still gets
@@ -364,8 +371,8 @@ export class HoverPreview {
     this.#minHeight = target.minHeight ?? 0;
     this.#peekAt = target.at ?? null;
     const built = target.plain
-      ? this.#buildPlain(target.id, target.plain.face, target.rect, target.area)
-      : this.#build(target.id, target.rect, target.area, null);
+      ? this.#buildPlain(target.id, target.plain.face, target.rect, this.#room(target.area))
+      : this.#build(target.id, target.rect, this.#room(target.area), null);
     this.#minHeight = 0;
     this.#peekAt = null;
     if (!built) return;
@@ -405,9 +412,8 @@ export class HoverPreview {
   }
 
   #pinnedAt(target: PinnedHover): [number, number] {
-    const at = target.at
-      ? peekPlacement(target.at, this.#size, target.area)
-      : zoomPlacement(target.rect, this.#size, target.area);
+    const room = this.#room(target.area);
+    const at = target.at ? peekPlacement(target.at, this.#size, room) : zoomPlacement(target.rect, this.#size, room);
     return [at.x, at.y];
   }
 
@@ -450,7 +456,7 @@ export class HoverPreview {
       shownKey: this.#shownId,
       candidateKey: candidate,
       shownSignature: this.#shownPlain,
-      signatureNow: plain && source ? this.#plainSignature(source, plain, area) : null,
+      signatureNow: plain && source ? this.#plainSignature(source, plain, this.#room(area)) : null,
     });
     if (keep) this.#place(pointer, area);
     return keep;
@@ -519,6 +525,11 @@ export class HoverPreview {
     // Under a routed page the canvas is hidden: the shell's DOM popover shows the card instead, with no hole (#1149).
     if (!pointer || canvasHidden()) return null;
     return this.deps.area(pointer);
+  }
+
+  /** Where in `area` the popover is sized and placed: clear of a docked sheet. */
+  #room(area: Rect): Rect {
+    return hoverRoomBeside(area, this.deps.docked?.() ?? null);
   }
 
   /** The popover's key for the card the pointer is resting on, or null: outside the area, not over a card, or something else drawn on top. */
@@ -609,7 +620,7 @@ export class HoverPreview {
     // The picture is asked for once the pointer has rested a moment, so a sweep across a row asks for nothing.
     this.#timer = this.scene.time.delayedCall(HOVER_PREFETCH_MS, () => {
       const now = this.#area();
-      if (now) this.#prefetch(id, now);
+      if (now) this.#prefetch(id, this.#room(now));
       this.#timer = this.scene.time.delayedCall(HOVER_DELAY_MS - HOVER_PREFETCH_MS, () => this.#show(id));
     });
   }
@@ -698,7 +709,7 @@ export class HoverPreview {
     if (!instant && this.#stillHeld(id)) return;
     const pile = this.deps.facedown?.().find((entry) => entry.key === id);
     if (pile) {
-      const built = this.#buildFacedown(pile, area);
+      const built = this.#buildFacedown(pile, this.#room(area));
       if (!instant && this.#holdForArt(id, built)) {
         built.container.destroy();
         return;
@@ -719,8 +730,8 @@ export class HoverPreview {
     const built = !rect
       ? null
       : plain
-        ? this.#buildPlain(plain.cardId, plain.face, rect, area, plain.art, plain.card)
-        : this.#build(id as InstanceId, rect, area, this.#candidateHp);
+        ? this.#buildPlain(plain.cardId, plain.face, rect, this.#room(area), plain.art, plain.card)
+        : this.#build(id as InstanceId, rect, this.#room(area), this.#candidateHp);
     if (!built) {
       this.#clear();
       return;
@@ -751,7 +762,7 @@ export class HoverPreview {
   }
 
   #place(pointer: Phaser.Input.Pointer, area: Rect): void {
-    const at = hoverPlacement({ x: pointer.x, y: pointer.y }, this.#size, area);
+    const at = hoverPlacement({ x: pointer.x, y: pointer.y }, this.#size, this.#room(area));
     this.#visual?.setPosition(at.x, at.y);
     this.#coverDom();
   }

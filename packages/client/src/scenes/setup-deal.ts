@@ -85,7 +85,7 @@ import { HandScroll, type RowDrag } from "../view/hand-scroll.js";
 import type { Rect } from "../view/layout.js";
 import { openingHandLayout, openingHandThumb, seatHandGrid } from "../view/opening-hand-layout.js";
 import { setupMetrics } from "../view/setup-metrics.js";
-import { setChoiceDock } from "../view/choice-dock.js";
+import { choiceDock, setChoiceDock } from "../view/choice-dock.js";
 import { cardHoverFactor, cardSizeFactor } from "../settings.js";
 import {
   HoverPreview,
@@ -277,6 +277,10 @@ export class SetupDealScene extends Phaser.Scene {
     // Dev-only e2e hook (never referenced by product code): the focused stop and the route, in order.
     if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcSetupDealDebug?: unknown }).__mcSetupDealDebug = {
+        // The hover popover and the sheet docked beside it (#1687).
+        hoverRects: () => [...hoverCardsOf(this)],
+        hoverRect: () => this.#hover?.shownRect ?? null,
+        dock: () => (this.scene.isActive(SCENES.choice) ? choiceDock() : null),
         focus: () => this.#focus,
         route: () => this.#route,
         selected: () => this.#selected,
@@ -307,6 +311,8 @@ export class SetupDealScene extends Phaser.Scene {
         if (shift === 0) return hoverCardsOf(this);
         return new Map([...hoverCardsOf(this)].map(([id, rect]) => [id, { ...rect, y: rect.y - shift }]));
       },
+      // Another seat's decision publishes the dock but opens no sheet here.
+      docked: () => (this.#drawnHeld ? null : choiceDock()),
       area: (pointer) => {
         const { width, height } = this.scale.gameSize;
         // Desktop and mouse only, and nothing over the scene except the docked choice.
