@@ -75,6 +75,7 @@ export class McRunMap extends LitElement {
   readonly #relay = new FeatureRelay<RunEvent>(this, RUN_FEATURE);
   readonly #entrance = new EntranceController(this, { durationMs: ENTRANCE_MS });
   #observer: ResizeObserver | null = null;
+  #watched: HTMLElement | null = null;
   /** The box and place last brought into view. */
   #shown = { box: "", place: "" };
 
@@ -101,11 +102,13 @@ export class McRunMap extends LitElement {
   override disconnectedCallback(): void {
     this.#observer?.disconnect();
     this.#observer = null;
+    this.#watched = null;
     super.disconnectedCallback();
   }
 
   #measure(): void {
-    const { clientWidth: width, clientHeight: height } = this;
+    // The scroller's own size: a scrollbar down its side takes some of it.
+    const { clientWidth: width, clientHeight: height } = this.scroller ?? this;
     if (width <= 0 || height <= 0) return;
     if (this.box?.width !== width || this.box.height !== height) this.box = { width, height };
   }
@@ -116,12 +119,16 @@ export class McRunMap extends LitElement {
   }
 
   protected override updated(): void {
+    const view = this.scroller;
+    if (view && view !== this.#watched) {
+      this.#watched = view;
+      this.#observer?.observe(view);
+    }
     if (!this.model || !this.box) return;
     this.#entrance.play(this.model.reducedMotion || this.model.returning);
     const key = `${this.box.width}x${this.box.height}`;
     const { places, selected } = this.model;
     const node = this.#layout(this.model).nodes[places.findIndex((place) => place.id === selected)];
-    const view = this.scroller;
     const { box, place } = this.#shown;
     if (!node || !view || (box === key && place === selected)) return;
     this.#shown = { box: key, place: selected };

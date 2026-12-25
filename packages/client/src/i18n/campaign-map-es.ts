@@ -27,7 +27,7 @@ export const CAMPAIGN_MAP_ES: Readonly<Partial<Record<keyof typeof CAMPAIGN_MAP_
   "map.next.marketFirst": "El Mercado está abierto. La tripulación para allí antes de que empiece este número.",
   "map.market.open": "Gasta tus unidades en cartas para tus mazos antes del número {number}.",
   "map.market.later": "Abre cuando ganes el número {number}. Se paga con las unidades que consigas.",
-  "map.market.shut": "Ahora mismo no te llega para nada del puesto. Consigue más unidades y vuelve.",
+  "map.market.shut": "Ahora mismo no te llega para nada del puesto.",
   "map.market.unknown": "No se pudo comprobar el puesto. Si está abierto, el Informe te lleva allí.",
   "map.market.nothing": "En esta visita no compraste nada.",
   "map.market.bought": "Lo que compraste aquí:",

@@ -39,6 +39,9 @@ export interface MapLayout {
 const MIN_WIDE = 820;
 const TALL_STEP = 104;
 
+/** Kept clear under a tall map's last place, whose name can take two lines. */
+const TALL_FOOT = 32;
+
 /** How far off a porthole's rim the crew stands. */
 const PERCH = 12;
 
@@ -72,24 +75,26 @@ export function mapLayoutOf(
   const shape = mapShapeOf(size.width, size.height);
   const wide = shape === "wide";
   const width = wide ? Math.max(size.width, MIN_WIDE) : size.width;
-  const height = wide ? size.height : Math.max(size.height, places.length * TALL_STEP);
+  const height = wide ? size.height : Math.max(size.height, places.length * TALL_STEP + TALL_FOOT);
+  const span = wide ? height : height - TALL_FOOT;
   // Issues are every other place, so one has two steps of the route to itself, its caption included.
-  const radius = wide ? Math.min(width / 14, height * 0.19) : Math.min(width * 0.17, (height / places.length) * 0.58);
-  const point = (spot: MapSpot): MapPoint => ({ x: spot[shape].x * width, y: spot[shape].y * height });
+  const radius = wide ? Math.min(width / 14, height * 0.19) : Math.min(width * 0.17, (span / places.length) * 0.58);
+  const point = (spot: MapSpot): MapPoint => ({ x: spot[shape].x * width, y: spot[shape].y * span });
   const nodes = places.map((place, index): MapNode => {
     const share = place.kind === "market" ? 0.64 : index === here ? 1.12 : 1;
     return { ...point(place.spot), r: Math.round(radius * share) };
   });
   const from = point(start);
   const curve = curveOf([from, ...nodes]);
-  // The crew stands on top of a place, unless the caption of the issue before is there: then beside it.
+  // The crew stands on top of a place, or clear of the caption that is there: beside a Market on a short map, and on an
+  // issue's far shoulder from the Market before it on a tall one.
   const short = isShortMap(size.width, size.height);
   const perch = (node: MapNode, place: MapLayoutPlace): MapPoint => {
     const reach = node.r + (short ? PERCH / 2 : PERCH);
     if (short && place.kind === "market") return { x: node.x + reach, y: node.y + node.r * 0.4 };
     return wide || place.kind === "market"
       ? { x: node.x, y: node.y - reach }
-      : { x: node.x + reach * Math.SQRT1_2, y: node.y - reach * Math.SQRT1_2 };
+      : { x: node.x - reach * Math.SQRT1_2, y: node.y - reach * Math.SQRT1_2 };
   };
   const target = nodes[here];
   let flight = "";

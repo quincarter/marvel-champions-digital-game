@@ -25,7 +25,7 @@ export const CAMPAIGN_MAP_EN = {
   "map.next.marketFirst": "The Market is open. The crew stops there before this issue starts.",
   "map.market.open": "Spend your units on cards for your decks before issue {number}.",
   "map.market.later": "Opens once issue {number} is won. You shop with the units you earn.",
-  "map.market.shut": "Nothing on the shelf is cheap enough right now. Win more units and come back.",
+  "map.market.shut": "Nothing on the shelf is cheap enough right now.",
   "map.market.unknown": "The stall could not be checked just now. If it is open, the Briefing takes you there.",
   "map.market.nothing": "Nothing was bought on this visit.",
   "map.market.bought": "What you bought here:",

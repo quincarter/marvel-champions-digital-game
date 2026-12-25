@@ -17,7 +17,7 @@ export interface MapPlaceModel {
   readonly art:
     | { readonly kind: "page"; readonly src: string; readonly crop: RunPageCrop }
     | { readonly kind: "pixels"; readonly src: string | null };
-  /** The mark on the rim: the issue's number, or null for a market's own sign. */
+  /** The issue's number, shown before its name; null for a market, or an issue still to be chosen. */
   readonly number: number | null;
   readonly name: string;
   /** The state in a word or two, under the name. */

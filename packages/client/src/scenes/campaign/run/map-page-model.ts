@@ -116,6 +116,8 @@ function placeOf(input: Input, story: CampaignStory | undefined, place: MapPlace
   const picture = pictureOf(input, story, place.kind, place.spec.window);
   const name = sealed ? t("map.sealedName") : t(place.spec.name);
   const line = lineOf(place, look);
+  // Its place in the run, which tells one Market from the next for a screen reader.
+  const between = place.kind === "market" ? betweenOf(place) : null;
   const number = place.kind === "issue" ? place.row.number || null : null;
   return {
     id: place.id,
@@ -130,7 +132,7 @@ function placeOf(input: Input, story: CampaignStory | undefined, place: MapPlace
     number,
     name,
     line,
-    label: [number === null ? null : t("map.kicker.issue", { number }), name, line].filter(Boolean).join(", "),
+    label: [number === null ? null : t("map.kicker.issue", { number }), name, between, line].filter(Boolean).join(", "),
   };
 }
 
@@ -210,6 +212,10 @@ function issuePlate(input: Input, place: MapIssuePlace): Plate {
   };
 }
 
+/** "Between issues 2 and 3". */
+const betweenOf = (place: MapMarketPlace): string =>
+  t("map.kicker.market", { before: place.before - 1, number: place.before });
+
 function marketPlate(input: Input, place: MapMarketPlace): Plate {
   const { seats } = input.map;
   const hero = (seatNumber: number): string => heroNameOf(seats, seatNumber);
@@ -233,10 +239,7 @@ function marketPlate(input: Input, place: MapMarketPlace): Plate {
     }
   };
   return {
-    kicker: [
-      t("map.kicker.market", { before: place.before - 1, number: place.before }),
-      lineOf(place, place.state),
-    ].join(" · "),
+    kicker: [betweenOf(place), lineOf(place, place.state)].join(" · "),
     title: t(place.spec.name),
     lines: lines(),
     cards: place.bought.map(({ seatNumber, cardId }) => {

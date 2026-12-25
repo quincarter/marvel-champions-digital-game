@@ -22,8 +22,8 @@ describe("mapLayoutOf", () => {
         expect(node.x - node.r).toBeGreaterThanOrEqual(0);
         expect(node.x + node.r).toBeLessThanOrEqual(layout.width);
         expect(node.y - node.r).toBeGreaterThanOrEqual(0);
-        // A tall map's captions are two lines under the porthole.
-        const caption = layout.shape === "tall" ? 46 : 0;
+        // A tall map's captions are under the porthole: a name of up to two lines, and the state.
+        const caption = layout.shape === "tall" ? 64 : 0;
         expect(node.y + node.r + caption).toBeLessThanOrEqual(layout.height);
         for (const other of layout.nodes.slice(index + 1)) expect(gap(node, other)).toBeGreaterThan(0);
       });
