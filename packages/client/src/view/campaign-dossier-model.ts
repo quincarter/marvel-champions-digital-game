@@ -269,7 +269,7 @@ const WORLD_FIELD_PRESENTATION: Readonly<Record<string, FieldPresentation | { re
   collection: { hidden: true },
   collectionCount: {
     label: "Cards in The Collection",
-    when: "Issue #3: their owners remove the recorded cards from the game.",
+    when: "Issue #3: the players' own cards among them are removed from the game.",
     inForce: true,
   },
   powerStoneControl: {
