@@ -132,23 +132,11 @@ function stepAfter(log: StoryLog, at: number, game: GameState): GameState["step"
 }
 
 /**
- * A battle opens with at most this many `opening` lines, the first listed: any more keep a player from the table. A stage
- * revealed during setup (Mansion Attack's first room, Mister Sinister's first power) still tells its own line after them.
+ * A battle opens with at most this many `opening` lines, the first listed: any more keep a player from the table. A
+ * stage revealed during setup (Mansion Attack's first room, Mister Sinister's first power) still tells its own line
+ * after them.
  */
 const OPENING_LINES = 2;
-
-/** The heroes in the game as entry `at` was applied: one eliminated later still counts, whatever `game` says now. */
-function heroesAt(log: StoryLog, at: number, game: GameState): readonly CardId[] {
-  if (!game.players.some((seat) => seat.eliminated)) return game.players.map((seat) => seat.identity.cardId);
-  const later = new Set(
-    log.entries
-      .slice(at + 1)
-      .flatMap((events) => events.flatMap((event) => (event.type === "playerEliminated" ? [event.playerId] : []))),
-  );
-  return game.players
-    .filter((seat) => !seat.eliminated || later.has(seat.playerId))
-    .map((seat) => seat.identity.cardId);
-}
 
 /**
  * What the log's entries from `from` on set off, in order, leaving out the beats in `told`: each beat once. The opening
@@ -174,19 +162,17 @@ export function beatsTold(
   };
   for (let at = from; at < log.entries.length; at++) {
     if (at === 0) {
-      const heroes = heroesAt(log, 0, game);
-      const opening = beats.filter((beat) => beat.on.kind === "opening" && holds(beat, game, heroes));
+      const opening = beats.filter((beat) => beat.on.kind === "opening" && holds(beat, game));
       for (const beat of opening.slice(0, OPENING_LINES))
         if (!seen.has(beat.id)) tell(beat, 0, [], stepAfter(log, 0, game));
     }
     const events = log.entries[at]!;
     // The Aftermath speaks once the game is over.
     if (events.length === 0 || events.some((event) => event.type === "gameEnded")) continue;
-    const heroes = heroesAt(log, at, game);
     const step = stepAfter(log, at, game);
     // As things happened, not as the beats are written; beats set off by one event keep the order written.
     beats
-      .filter((beat) => !seen.has(beat.id) && holds(beat, game, heroes))
+      .filter((beat) => !seen.has(beat.id) && holds(beat, game))
       .flatMap((beat) => {
         const event = setBy(beat.on, events, game, step);
         return event ? [{ beat, index: events.indexOf(event) }] : [];
@@ -252,7 +238,11 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState, events: reado
         on.cardIds.includes(event.to)
       );
     case "keptOut":
-      return event.type === "uniqueEntryBlocked" && on.cardIds.includes(event.cardId);
+      return (
+        event.type === "uniqueEntryBlocked" &&
+        on.cardIds.includes(event.cardId) &&
+        game.players.some((seat) => seat.identity.instanceId === event.matchedInstanceId)
+      );
     case "villainReplaced":
       return event.type === "villainReplaced" && event.reason === "advance";
     case "playerCardTaken": {
@@ -285,16 +275,15 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState, events: reado
 const isOneOf = (wanted: string | readonly string[], id: string | undefined): boolean =>
   id !== undefined && [wanted].flat().includes(id);
 
-/**
- * The log this game was composed with, so a retried or resumed issue remembers the same past. `heroes` are the ones in
- * the game when the beat was set off: an eliminated player's identity no longer keeps the ally of that name out.
- */
-function holds(beat: BattleBeat, game: GameState, heroes: readonly CardId[]): boolean {
+/** The log this game was composed with, so a retried or resumed issue remembers the same past. */
+function holds(beat: BattleBeat, game: GameState): boolean {
   if (beat.villain !== undefined) {
     const villain = game.cardPool[game.instances[game.activeVillainId]?.cardId as string];
     if (villain?.type !== "villain" || !villain.encounterSetIds.some((set) => set === beat.villain)) return false;
   }
-  const plays = (hero: string) => heroes.some((id) => nameOf(game, id) === hero);
+  // Who the battle started with: a hero eliminated since was still here when it opened.
+  const plays = (hero: string) =>
+    game.players.some((seat) => !seat.sittingOut && nameOf(game, seat.identity.cardId) === hero);
   if (beat.unlessHero && plays(beat.unlessHero)) return false;
   if (beat.onlyHero && !plays(beat.onlyHero)) return false;
   const log = game.campaign?.log;

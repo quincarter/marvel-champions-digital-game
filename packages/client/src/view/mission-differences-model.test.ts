@@ -310,7 +310,10 @@ describe("what is true for a run", () => {
   });
 });
 
-/** Card names that are also ordinary words ("one Stone starts in play"), places ("Help for Asgard") or a trait ("a Sentinel minion"). */
+/**
+ * Card names that are also ordinary words ("one Stone starts in play"), places ("Help for Asgard") or a trait ("a
+ * Sentinel minion").
+ */
 const NOT_A_NAMING = new Set([
   "Stone",
   "War",
