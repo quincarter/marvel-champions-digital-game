@@ -3,7 +3,7 @@
  * against the issue's beats and words them for the heroes in this game. Pure, and never an input to the game.
  */
 import type { CardId } from "@mc/content";
-import type { GameEvent, GameState, PlayerId } from "@mc/engine";
+import type { GameEvent, GameState, LogValue, PlayerId } from "@mc/engine";
 import { battleStoryFor } from "../campaign/battle/index.js";
 import type { BattleBeat, BattleMoment, BattleVoice } from "../campaign/battle/battle-story.js";
 import { comicTextIn } from "../campaign/comic-text-es.js";
@@ -71,24 +71,75 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState): boolean {
       return event.type === "cardFlipped" && event.flipped && game.instances[event.instanceId]?.cardId === on.cardId;
     case "villainReplaced":
       return event.type === "villainReplaced" && event.reason === "advance";
+    case "playerCardTaken": {
+      if (event.type !== "cardMoved" || event.to.kind !== "scenarioArea" || event.to.name !== on.area) return false;
+      const card = game.instances[event.instanceId];
+      const type = game.cardPool[event.cardId as string]?.type;
+      return !!card?.ownerId && (type === "ally" || type === "support" || type === "upgrade");
+    }
+    case "attached": {
+      if (event.type !== "cardMoved" || event.to.kind !== "attachment" || event.cardId !== on.cardId) return false;
+      const host = event.to.hostInstanceId;
+      // Still there once the command is over: Ronan's setup puts the Stone on him and then on the first player.
+      if (game.instances[event.instanceId]?.attachedTo !== host) return false;
+      return on.to === "villain"
+        ? host === game.activeVillainId
+        : game.players.some((seat) => seat.identity.instanceId === host);
+    }
+    case "counterRemoved":
+      return (
+        event.type === "counterRemoved" &&
+        event.counterType === on.counter &&
+        game.instances[event.instanceId]?.cardId === on.cardId
+      );
   }
 }
 
 /** The log this game was composed with, so a retried or resumed issue remembers the same past. */
 function holds(beat: BattleBeat, game: GameState): boolean {
   if (!beat.when) return true;
-  const value = game.campaign?.log.shared[beat.when.flag];
-  return (value?.kind === "flag" && value.value) === beat.when.is;
+  const { flag, is, atLeast = 1 } = beat.when;
+  return countOf(game.campaign?.log.shared[flag]) >= atLeast === is;
+}
+
+function countOf(value: LogValue | undefined): number {
+  switch (value?.kind) {
+    case "flag":
+      return value.value ? 1 : 0;
+    case "number":
+      return value.value;
+    case "cardList":
+      return value.cardIds.length;
+    case "cardRef":
+      return value.cardId ? 1 : 0;
+    default:
+      return 0;
+  }
+}
+
+/** The identity card of the hero a beat's `{holder}` names, or undefined. */
+function holderOf(beat: BattleBeat, game: GameState): CardId | undefined {
+  if (beat.on.kind === "attached") {
+    const { cardId } = beat.on;
+    const hosts = Object.values(game.instances).flatMap((card) => (card.cardId === cardId ? [card.attachedTo] : []));
+    return game.players.find((seat) => hosts.includes(seat.identity.instanceId))?.identity.cardId;
+  }
+  const value = beat.when ? game.campaign?.log.shared[beat.when.flag] : undefined;
+  return value?.kind === "cardRef" && value.cardId ? value.cardId : undefined;
 }
 
 function worded(beat: BattleBeat, game: GameState): BattleLine {
   const you = speakingSeat(game);
   const first = game.players.find((seat) => seat.playerId === game.firstPlayerId) ?? you;
   const friend = game.players.find((seat) => seat.playerId !== you.playerId && !seat.eliminated);
-  const text = comicTextIn(friend || !beat.solo ? beat.text : beat.solo)
-    .replaceAll("{you}", printedName(game, you.identity.cardId))
-    .replaceAll("{first}", printedName(game, first.identity.cardId))
-    .replaceAll("{friend}", friend ? printedName(game, friend.identity.cardId) : "");
+  const holder = printedName(game, holderOf(beat, game) ?? you.identity.cardId);
+  const named = (words: string): string =>
+    comicTextIn(words)
+      .replaceAll("{you}", printedName(game, you.identity.cardId))
+      .replaceAll("{first}", printedName(game, first.identity.cardId))
+      .replaceAll("{friend}", friend ? printedName(game, friend.identity.cardId) : "")
+      .replaceAll("{holder}", holder);
+  const text = named(friend || !beat.solo ? beat.text : beat.solo);
   const by =
     beat.voice === "you"
       ? you.identity.cardId
@@ -100,7 +151,7 @@ function worded(beat: BattleBeat, game: GameState): BattleLine {
     voice: beat.voice,
     speaker: by === undefined ? null : { name: printedName(game, by), cardId: by },
     text,
-    note: beat.note ? comicTextIn(beat.note) : null,
+    note: beat.note ? named(beat.note) : null,
     citation: beat.citation ?? null,
   };
 }

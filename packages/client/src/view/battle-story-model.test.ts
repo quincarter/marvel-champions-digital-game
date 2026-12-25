@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { applyCommand, type Command, type GameEvent, type GameState } from "@mc/engine";
-import { MTS_CAMPAIGN_DEFINITION } from "@mc/cards";
+import { GMW_CAMPAIGN_DEFINITION, MTS_CAMPAIGN_DEFINITION } from "@mc/cards";
 import { BATTLE_STORIES } from "../campaign/battle/index.js";
 import { CampaignService } from "../campaign/campaign-service.js";
 import { seedMtsComposed } from "../campaign/dev-fixtures.js";
@@ -153,7 +153,7 @@ describe("the written lines", () => {
       const beats = Object.values(story).flat();
       expect(new Set(beats.map((beat) => beat.id)).size, box).toBe(beats.length);
       for (const { id, on } of beats) {
-        const cards = on.kind === "defeated" ? on.cardIds : on.kind === "turnedOver" ? [on.cardId] : [];
+        const cards = on.kind === "defeated" ? on.cardIds : "cardId" in on ? [on.cardId] : [];
         for (const card of cards) expect(CARDS_BY_ID.has(card), `${id}: ${card}`).toBe(true);
       }
     }
@@ -166,12 +166,16 @@ describe("the written lines", () => {
     }
   });
 
-  test("read only flags the campaign's log keeps, on nodes it has", () => {
-    const nodes = MTS_CAMPAIGN_DEFINITION.graph.nodes.map((node) => node.id);
-    const flags = MTS_CAMPAIGN_DEFINITION.logFields.map((field) => field.id);
-    for (const [node, beats] of Object.entries(BATTLE_STORIES["mts"]!)) {
-      expect(nodes).toContain(node);
-      for (const beat of beats) if (beat.when) expect(flags, beat.id).toContain(beat.when.flag);
+  test("read only fields the campaign's log keeps, on nodes it has", () => {
+    const definitions = { gmw: GMW_CAMPAIGN_DEFINITION, mts: MTS_CAMPAIGN_DEFINITION };
+    for (const [box, story] of boxes) {
+      const definition = definitions[box as keyof typeof definitions];
+      const nodes = definition.graph.nodes.map((node) => node.id);
+      const fields = definition.logFields.map((field) => field.id);
+      for (const [node, beats] of Object.entries(story)) {
+        expect(nodes, box).toContain(node);
+        for (const beat of beats) if (beat.when) expect(fields, beat.id).toContain(beat.when.flag);
+      }
     }
   });
 });

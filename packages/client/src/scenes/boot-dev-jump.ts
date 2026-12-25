@@ -2006,13 +2006,24 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   }
 
   // `?screen=campaign-battle&stop=<fresh|afterIssue2|afterIssue3|beforeFinale>`: that run of The Mad Titan's Shadow's
-  // next issue, composed and started on the table (its story lines, #1681). Dev builds only.
+  // next issue, composed and started on the table (its story lines, #1681). With `&campaign=gmw`, The Galaxy's Most
+  // Wanted's: `stop=<fresh|afterIssue1|...|afterIssue4>`. Dev builds only.
   if (screen === "campaign-battle" && __MC_TEST_HOOKS__) {
     const fixtures = await import("../campaign/dev-fixtures.js");
-    const stops = ["fresh", "afterIssue2", "afterIssue3", "beforeFinale"] as const;
-    const stop = stops.find((candidate) => candidate === params.get("stop")) ?? "fresh";
-    const record = await fixtures.seedMtsComposed(campaignService(), stop);
-    await appSession().store.start(campaignService().launchConfig(record));
+    const pick = <const T extends string>(stops: readonly [T, ...T[]]): T =>
+      stops.find((candidate) => candidate === params.get("stop")) ?? stops[0];
+    const service = campaignService();
+    const record =
+      params.get("campaign") === "gmw"
+        ? await fixtures.seedGmwComposed(
+            service,
+            await fixtures.seedGmwRun(
+              service,
+              pick(["fresh", "afterIssue1", "afterIssue2", "afterIssue3", "afterIssue4"]),
+            ),
+          )
+        : await fixtures.seedMtsComposed(service, pick(["fresh", "afterIssue2", "afterIssue3", "beforeFinale"]));
+    await appSession().store.start(service.launchConfig(record));
     return { key: SCENES.board, data: {} };
   }
 

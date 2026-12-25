@@ -40,6 +40,12 @@ const HERO_FACE = { x: 0.55, y: 0.3, zoom: 1.4 };
 const VILLAIN_FACE = { x: 0.5, y: 0.3, zoom: 1.4 };
 /** Villain art is rarely posed the same way twice: the head, read off each speaking villain's scan. */
 const VILLAIN_FACES: Readonly<Record<string, typeof VILLAIN_FACE>> = {
+  "16058": { x: 0.52, y: 0.19, zoom: 2.7 },
+  "16070": { x: 0.59, y: 0.21, zoom: 2.5 },
+  "16080a": { x: 0.76, y: 0.22, zoom: 2.6 },
+  "16081a": { x: 0.76, y: 0.22, zoom: 2.6 },
+  "16088": { x: 0.65, y: 0.245, zoom: 3.2 },
+  "16103": { x: 0.565, y: 0.168, zoom: 3.6 },
   "21071": { x: 0.33, y: 0.22, zoom: 2.3 },
   "21092": { x: 0.37, y: 0.24, zoom: 1.8 },
   "21095": { x: 0.5, y: 0.25, zoom: 1.8 },
