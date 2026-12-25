@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { isPhonePage, settle, trackPageErrors, waitFor } from "./helpers.js";
-import { clickStop, hasStop, installWave6Helpers, routeStops, waitForScene } from "./wave6-helpers-a.js";
+import { clickStop, hasStop, installWave6Helpers, waitForScene } from "./wave6-helpers-a.js";
 import { openApp } from "./wave6-helpers-b.js";
 
 /**
@@ -71,23 +71,26 @@ test("the arrow keys walk from place to place and Enter selects one", async ({ p
         ]?.().focus ?? null,
       SCENE,
     );
-  const seen = new Set<string>();
-  for (let step = 0; step < 14; step++) {
-    await page.keyboard.press(step < 2 ? "ArrowUp" : "ArrowLeft");
-    await page.waitForTimeout(80);
-    const key = await focused();
-    if (key) seen.add(key);
+  // Back takes the first press; the places are under it, and right leads along the route.
+  const walk: (string | null)[] = [];
+  for (const key of ["ArrowUp", "ArrowDown", "ArrowRight", "ArrowRight"]) {
+    const from = await focused();
+    await page.keyboard.press(key);
+    walk.push(
+      await waitFor(async () => {
+        const now = await focused();
+        return now !== from ? now : null;
+      }, `${key} moves the focus`),
+    );
   }
-  expect([...seen].filter((key) => key.startsWith("place:")).length).toBeGreaterThan(2);
-  const key = await waitFor(async () => {
-    const now = await focused();
-    if (now?.startsWith("place:")) return now;
-    await page.keyboard.press("ArrowDown");
-    return null;
-  }, "a place is focused");
+  expect(walk).toEqual([
+    "back",
+    "place:brotherhood-of-badoon",
+    "place:infiltrate-the-museum",
+    "place:escape-the-museum",
+  ]);
   await page.keyboard.press("Enter");
-  await expect(page.locator(`mc-run-map [data-stop="${key}"]`)).toHaveAttribute("aria-pressed", "true");
-  expect((await routeStops(page, SCENE))!.stops.map((stop) => stop.key)).toContain("back");
+  await expect(place(page, "escape-the-museum")).toHaveAttribute("aria-pressed", "true");
 });
 
 test("with reduced motion the map is simply there", async ({ page }) => {

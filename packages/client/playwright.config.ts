@@ -124,6 +124,7 @@ export default defineConfig({
       // here unchanged.
       testMatch: [
         "account-import-swipe.spec.ts",
+        "campaign-map.spec.ts",
         "account-move-games-swipe.spec.ts",
         "account-sign-in-methods-swipe.spec.ts",
         "app-sign-in.spec.ts",
