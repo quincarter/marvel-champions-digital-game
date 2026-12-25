@@ -301,13 +301,13 @@ const cardsWord = (count: number): string => `${count} facedown encounter ${coun
 
 const healCall = (cards: number): SetupCallCopy => ({
   name: "Expert heal",
-  explain: `Expert campaign: take ${cardsWord(cards)} to heal your hero to their printed hit points, or decline and keep the hit points you had left. A hero who rejoined this scenario takes the ${cards === 1 ? "card" : "cards"} with no second question.`,
+  explain: `Expert campaign: take ${cardsWord(cards)} to heal to your printed hit points, or keep the hit points you had left. A hero who rejoined takes the ${cards === 1 ? "card" : "cards"} with no second question.`,
 });
 
 /** Sitting out is docs/phase7-wave5.md §4.1 row 75. */
 const rejoinCall = (cards: number): SetupCallCopy => ({
   name: "Rejoin or sit out",
-  explain: `Expert campaign: a hero defeated last scenario chooses before the scenario is set up. Rejoining costs ${cardsWord(cards)}, taken at the heal, and heals to their printed hit points. A hero who sits out is not counted: the scenario is set for the heroes who play, and they are asked again next time.`,
+  explain: `Rejoining costs ${cardsWord(cards)}, taken at the heal, and heals you to your printed hit points. If you sit out, the scenario is set for the heroes who play, and you are asked again next time.`,
 });
 
 export const SM_STORY: CampaignStory = {

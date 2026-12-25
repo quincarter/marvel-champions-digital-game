@@ -38,12 +38,12 @@ const smCards = (count: number): string => `${count} ${count === 1 ? "carta" : "
 const smHeal = (cards: number) =>
   call(
     "Curación (Experto)",
-    `Campaña en modo Experto: recibe ${smCards(cards)} para curar a tu héroe hasta su Vida impresa, o renuncia y conserva la Vida que te quedaba. Un héroe que volvió en este escenario recibe ${cards === 1 ? "la carta" : "las cartas"} sin una segunda pregunta.`,
+    `Campaña en modo Experto: recibe ${smCards(cards)} para curarte hasta tu Vida impresa, o conserva la Vida que te quedaba. Un héroe que volvió recibe ${cards === 1 ? "la carta" : "las cartas"} sin una segunda pregunta.`,
   );
 const smRejoin = (cards: number) =>
   call(
     "Volver o quedarse fuera",
-    `Campaña en modo Experto: un héroe derrotado en el escenario anterior elige antes de prepararlo. Volver cuesta ${smCards(cards)}, que se reciben al curarse, y lo cura hasta su Vida impresa. Un héroe que se queda fuera no cuenta: el escenario se prepara para los héroes que juegan, y se le vuelve a preguntar en el siguiente.`,
+    `Volver cuesta ${smCards(cards)}, que se reciben al curarse, y te cura hasta tu Vida impresa. Si te quedas fuera, el escenario se prepara para los héroes que juegan, y se te vuelve a preguntar en el siguiente.`,
   );
 
 // NeXt Evolution (`stories/next_evol.ts`).
