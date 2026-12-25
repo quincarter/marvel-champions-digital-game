@@ -325,7 +325,7 @@ describe("the ground campaigns' maps", () => {
       const record = await seedNextEvolRun(service, "afterIssue3");
       // A substituted win saves nobody: the log as a table that did would have it (MC40 pp. 9, 14).
       const saved: Readonly<Record<string, LogValue>> = {
-        maraudersDefeated: { kind: "cardList", cardIds: ["40079" as CardId, "40079" as CardId] },
+        maraudersDefeated: { kind: "cardList", cardIds: ["40070a" as CardId, "40070a" as CardId] },
         morlocksSaved: { kind: "number", value: 3 },
         hopeDamage3: { kind: "number", value: 2 },
       };
@@ -342,8 +342,10 @@ describe("the ground campaigns' maps", () => {
     });
     expect(map().stage.setting).toBe("underground");
     expect(plateOf(map, "morlock-siege")).toContain("You saved 3 Morlocks");
-    expect(plateOf(map, "morlock-siege")).toMatch(/You beat [^×]+ here/);
-    expect(plateOf(map, "juggernaut")).toContain("Hope left here with 2 damage");
+    expect(plateOf(map, "morlock-siege")).toContain("You beat Arclight here");
+    expect(plateOf(map, "juggernaut")).toContain(
+      "Hope left here with 2 damage. Next issue it goes on her, or on a scheme as threat",
+    );
     expect(plateOf(map, "on-the-run")).toContain("nothing to carry on");
     expect(plateOf(map, "mister-sinister")).toContain("The elevator goes down");
     expect(JSON.stringify(map("stryfe").plate)).not.toMatch(/stryfe|portal/i);

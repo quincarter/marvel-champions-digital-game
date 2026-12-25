@@ -16,7 +16,7 @@ export const NEXT_EVOL_MAP: CampaignMap = {
       nodeId: "morlock-siege",
       name: "map.next_evol.tunnels",
       spot: { wide: { x: 0.11, y: 0.7 }, tall: { x: 0.26, y: 0.13 } },
-      window: { file: "02-construction", x: 450, y: 130, size: 340 },
+      window: { file: "01-graymalkin", x: 1280, y: 250, size: 360 },
       glow: "#9be86a",
     },
     {

@@ -5,9 +5,14 @@ import { starsIn, type MapSettingArt } from "./setting.js";
 const box = (left: number, top: number, right: number, base: number): string =>
   `M${left} ${top}H${right}V${base}H${left}Z`;
 
+/** The roof and the floor of a room round a place: under the turf and inside the stage when the ground is cut open. */
+const roomOf = ({ y, r, floor }: MapFrame, wide: boolean, surface: number): readonly [number, number] =>
+  wide ? [Math.max(y - r * 1.12, surface + r * 0.16), Math.min(y + r * 1.75, floor - 6)] : [y - r * 1.38, y + r * 1.75];
+
 /** The Morlocks' tunnels: a brick vault with its lamps, its water and whoever is watching from the dark. */
-function tunnels({ left, right, x, y, r }: MapFrame, wide: boolean, surface: number) {
-  const [roof, floor] = [y - r * (wide ? 1.12 : 1.4), y + r * 1.75];
+function tunnels(frame: MapFrame, wide: boolean, surface: number) {
+  const { left, right, x, r } = frame;
+  const [roof, floor] = roomOf(frame, wide, surface);
   const end = right - r * 0.5;
   const mouth = (floor - roof) * 0.3;
   const vault = `M${left - 20} ${roof}H${end - mouth}Q${end} ${roof} ${end} ${roof + mouth}V${floor}H${left - 20}Z`;
@@ -87,9 +92,10 @@ function home({ from, x, y, r }: MapFrame, surface: number) {
 }
 
 /** Sinister's laboratory under the home, its tanks, and the lift that goes down to it. */
-function lab({ left, right, x, y, r }: MapFrame, wide: boolean, surface: number) {
+function lab(frame: MapFrame, wide: boolean, surface: number) {
+  const { left, right, x, r } = frame;
   const room = { left: wide ? left : 10, right: wide ? right - r * 0.55 : right - 10 };
-  const [roof, floor] = [y - r * (wide ? 1.12 : 1.36), y + r * 1.72];
+  const [roof, floor] = roomOf(frame, wide, surface);
   const shaft = room.left + r * 0.42;
   // Tanks along the wall, clear of the lift and of the porthole.
   const from = wide ? shaft + r * 0.6 : x - r * 1.9;

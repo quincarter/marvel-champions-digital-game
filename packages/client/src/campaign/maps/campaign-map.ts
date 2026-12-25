@@ -17,7 +17,10 @@ export interface MapSpot {
   readonly tall: MapPoint;
 }
 
-/** The part of a comic page (a square, in the page's pixels) a place's porthole looks at. */
+/**
+ * The part of a comic page (a square, in the page's pixels) a place's porthole looks at. It is clear as soon as its issue is
+ * next, so it may show where that issue is and who is in it, never how it ends.
+ */
 export interface MapWindow {
   /** `ComicPage.file`, or the Market's artboard name. */
   readonly file: string;

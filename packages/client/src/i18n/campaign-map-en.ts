@@ -175,8 +175,10 @@ export const CAMPAIGN_MAP_EN = {
   "map.next_evol.memory.marauders_other": "You beat {cards} here.",
   "map.next_evol.memory.morlocks_one": "You saved {count} Morlock, who helps you in the next issue.",
   "map.next_evol.memory.morlocks_other": "You saved {count} Morlocks, who help you in the next issue.",
-  "map.next_evol.memory.hope_one": "Hope left here with {count} damage, and it follows her.",
-  "map.next_evol.memory.hope_other": "Hope left here with {count} damage, and it follows her.",
+  "map.next_evol.memory.hope_one":
+    "Hope left here with {count} damage. Next issue it goes on her, or on a scheme as threat.",
+  "map.next_evol.memory.hope_other":
+    "Hope left here with {count} damage. Next issue it goes on her, or on a scheme as threat.",
   "map.next_evol.memory.earned_one": "You earned {cards} for the issues ahead.",
   "map.next_evol.memory.earned_other": "You earned {cards} for the issues ahead.",
   "map.aoa.sealed": "Lost in Time",
