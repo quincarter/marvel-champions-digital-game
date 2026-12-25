@@ -13,7 +13,7 @@ import type {
 
 export * from "../campaign/test-support.js";
 
-export const wallet: MarketWalletModel = { name: "Groot", balance: "6 → 4U", active: true };
+export const wallet: MarketWalletModel = { name: "Groot", before: 6, after: 4, active: true };
 
 export const chip = { price: 2, label: "2U", stop: "price:2", enabled: true, active: false };
 
@@ -31,7 +31,7 @@ export const cell: MarketCellModel = {
 };
 
 export const header: MarketHeaderModel = {
-  wallets: [wallet, { name: "Rocket Raccoon", balance: "3 → 3U", active: false }],
+  wallets: [wallet, { name: "Rocket Raccoon", before: 3, after: 3, active: false }],
   chips: [chip, { ...chip, price: 3, label: "3U", stop: "price:3", enabled: false }],
   afford: { label: "Only what I can afford", checked: false },
   lead: "On the shelf",

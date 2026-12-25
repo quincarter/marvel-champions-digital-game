@@ -18,7 +18,13 @@ import { campaignCardsById } from "../../../content/campaign-pool.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { t } from "../../../i18n/translate.js";
 import { appSession, campaignService } from "../../../session.js";
-import { artboardPicture, campaignCoverPicture, villainPicture } from "../../../ui/campaign-chrome.js";
+import {
+  artboardPicture,
+  campaignCoverPicture,
+  campaignPagePicture,
+  villainPicture,
+} from "../../../ui/campaign-chrome.js";
+import { campaignAccentOf } from "../../../view/campaign-accent.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
 import {
   aftermathColumns,
@@ -39,7 +45,8 @@ import { comicReaderViewOf } from "../../../view/comic-reader-model.js";
 import type { AftermathPageModel } from "../../../views/aftermath/mc-aftermath-page/mc-aftermath-page.types.js";
 import { cardPicture, sourcePicture } from "../briefing/pictures.js";
 import { roomBarOf, type AftermathRoomView } from "./room-model.js";
-import type { AftermathState } from "./state.js";
+import { recapModelOf } from "./recap.js";
+import { comicUp, opensLogAfterComic, type AftermathState } from "./state.js";
 
 const ASPECT_KEY = {
   aggression: "aftermath.aspect.aggression",
@@ -68,9 +75,9 @@ function nextLabelOf(state: AftermathState): string {
   const record = state.record;
   if (!record) return "";
   if (leaveSummaryDestination(record.status) === "finale") return t("aftermath.toFinale");
-  const nodeIds = campaignService()
-    .definitionFor(record)
-    .graph.nodes.map((node) => node.id);
+  const definition = campaignService().definitionFor(record);
+  if (state.nodeId && nextIssueRaisesMarket(definition, state.nodeId)) return t("aftermath.toMarket");
+  const nodeIds = definition.graph.nodes.map((node) => node.id);
   const at = state.nodeId ? nodeIds.indexOf(state.nodeId) : -1;
   return t("aftermath.nextIssue", { number: at + 2 });
 }
@@ -91,26 +98,32 @@ function columnsOf(
     return {
       seat: column.seatNumber,
       name: column.heroName,
+      ...((aspect) => (aspect ? { aspect } : {}))(
+        state.record?.seats.find((seat) => seat.seatNumber === column.seatNumber)?.deck?.aspects[0],
+      ),
       heading: column.heading,
       waiting,
-      options: column.rows.map((row) => {
-        const cardId = row.option.cardId as string;
-        const effect =
-          column.showCost && row.option.cost !== undefined
-            ? t("aftermath.cost", { cost: row.option.cost, effect: row.option.effect })
-            : row.option.effect;
-        return {
-          seat: column.seatNumber,
-          cardId,
-          stop: `pick:${column.seatNumber}:${cardId}`,
-          picture: cardPicture(leases, cardId, t("inspect.noScan")),
-          name: row.option.name,
-          effect,
-          yours: row.selected ? t("aftermath.yours") : null,
-          taken: row.takenByHeroName !== null ? t("aftermath.with", { hero: row.takenByHeroName }) : null,
-          pickable: !confirmed && row.takenByHeroName === null,
-        };
-      }),
+      // Once it is all logged only what each hero took is left to see.
+      options: column.rows
+        .filter((row) => state.phase !== "summary" || row.selected)
+        .map((row) => {
+          const cardId = row.option.cardId as string;
+          const effect =
+            column.showCost && row.option.cost !== undefined
+              ? t("aftermath.cost", { cost: row.option.cost, effect: row.option.effect })
+              : row.option.effect;
+          return {
+            seat: column.seatNumber,
+            cardId,
+            stop: `pick:${column.seatNumber}:${cardId}`,
+            picture: cardPicture(leases, cardId, t("inspect.noScan")),
+            name: row.option.name,
+            effect,
+            yours: row.selected ? t("aftermath.yours") : null,
+            taken: row.takenByHeroName !== null ? t("aftermath.with", { hero: row.takenByHeroName }) : null,
+            pickable: !confirmed && row.takenByHeroName === null,
+          };
+        }),
       decline:
         shownDecline && !waiting
           ? {
@@ -201,8 +214,19 @@ function storyOf(state: AftermathState, leases: PictureLeases, phone: boolean): 
   const art = story.aftermathArt;
   let picture: AftermathStoryModel["picture"] = null;
   let note = "";
-  if (art?.kind === "note") note = art.text;
-  else if (art?.kind === "artboard") {
+  if (art?.kind === "note") {
+    note = art.text;
+    // A page-based box has no such panel of its own: the scene is on the comic's last page.
+    const last = state.comicSteps.at(-1);
+    if (last) {
+      const { panel } = last.beat;
+      picture = sourcePicture(leases, campaignPagePicture(record.campaignId as string, last.page.file), {
+        x: (panel.x + panel.w / 2) / last.page.width,
+        y: (panel.y + panel.h / 2) / last.page.height,
+        centered: true,
+      });
+    }
+  } else if (art?.kind === "artboard") {
     picture = sourcePicture(leases, artboardPicture(record.campaignId as string, art.name), {
       x: art.focusX ?? 0.5,
       y: art.focusY ?? 0.4,
@@ -300,8 +324,8 @@ function comicOf(state: AftermathState, leases: PictureLeases, glyph: HintGlyph 
     back: view.isFirst ? null : { label: t("aftermath.back") },
     next: {
       label: view.isLast
-        ? nextIssueRaisesMarket(definition, nodeId)
-          ? t("aftermath.toMarket")
+        ? opensLogAfterComic(state)
+          ? t("aftermath.recap.open")
           : nextLabelOf(state)
         : t("aftermath.next"),
       glyph,
@@ -338,7 +362,22 @@ export function aftermathPageModelOf(input: AftermathPageInput): AftermathPageMo
           },
         )
       : null;
-  const base = { phone, art, stamp: null, story: null, content: null, bar: null, comic: null, room: null };
+  const motion = {
+    reducedMotion: appSession().settings.reducedMotion,
+    ...(record ? { accent: campaignAccentOf(record.campaignId as string) } : {}),
+  };
+  const base = {
+    phone,
+    art,
+    stamp: null,
+    story: null,
+    content: null,
+    recap: null,
+    bar: null,
+    comic: null,
+    room: null,
+    ...motion,
+  };
   if (state.phase === "loading") return { ...base, status: t("aftermath.logging"), retry: null };
   if (state.phase === "error" || !record || !state.nodeId) {
     return {
@@ -347,17 +386,19 @@ export function aftermathPageModelOf(input: AftermathPageInput): AftermathPageMo
       retry: { label: t("aftermath.retry"), back: t("aftermath.backOut") },
     };
   }
-  const comic = state.phase === "summary" ? comicOf(state, leases, glyph) : null;
+  const comic = comicUp(state) ? comicOf(state, leases, glyph) : null;
   if (comic) return { ...base, status: null, retry: null, comic };
   const nodeIds = campaignService()
     .definitionFor(record)
     .graph.nodes.map((node) => node.id);
   const number = issueNumberOf(nodeIds, state.nodeId);
   const group = state.group;
+  const recap = state.phase === "summary" ? recapModelOf(state.recap) : null;
   const stamp = {
     won: t("aftermath.won", { number }),
     logged:
-      state.phase === "summary"
+      // The recap says all of it, one by one.
+      state.phase === "summary" && !recap
         ? aftermathStamp(record, state.nodeId, (id) => issueNumberOf(nodeIds, id)).loggedTag
         : null,
   };
@@ -368,10 +409,11 @@ export function aftermathPageModelOf(input: AftermathPageInput): AftermathPageMo
     stamp,
     story: storyOf(state, leases, phone),
     content: group
-      ? group.collectionPick
+      ? group.collectionPick && state.phase !== "summary"
         ? { kind: "picker", picker: pickerOf(state, group, leases, phone), seat: group.currentSeatNumber }
         : { kind: "columns", columns: columnsOf(state, group, leases, room) }
-      : { kind: "nothing", text: t("aftermath.nothing") },
+      : { kind: "nothing", text: recap ? null : t("aftermath.nothing") },
+    recap,
     bar: ((bar) => (bar ? roomBarOf(bar, room, state.busy) : null))(barOf(state, phone, glyph)),
     room: state.phase === "group" ? (room?.model ?? null) : null,
   };

@@ -31,15 +31,7 @@ import { gameDeps, gameCardsById } from "../content/game-deps.js";
 import { attackBarTagsOf } from "../view/attack-bar-tag.js";
 import type { AbilityId } from "@mc/content";
 import type { CardId } from "@mc/content";
-import {
-  cardOf,
-  type GameEvent,
-  type GameState,
-  type InstanceId,
-  type PendingChoice,
-  type PlayerId,
-  type ZoneId,
-} from "@mc/engine";
+import { cardOf, type GameEvent, type GameState, type InstanceId, type PlayerId, type ZoneId } from "@mc/engine";
 import type { VillainPhaseLaunchData, VillainPhaseOverlay } from "./villain-phase.js";
 import { NO_REFILL, trackRefill, type EndOfTurnDraws, type RefillTracker } from "../view/villain-end-of-turn.js";
 import { cardArt, type CardArt } from "../art/card-art.js";
@@ -119,6 +111,7 @@ import {
   stepFocus,
   turnKeyOf,
   turnStartFocus,
+  focusAfterStory,
   type FocusTarget,
 } from "../view/focus.js";
 import {
@@ -213,13 +206,9 @@ import { dealtCaption, dealtReasonsOf } from "../view/dealt-pile.js";
 import { drawChrome, drawPhoneTabs } from "./board/chrome.js";
 import { liveStatus, onLiveStatus } from "../platform/live-watch.js";
 import { onPasswordWait, setPasswordWait, watchPasswordWait } from "../platform/room-password.js";
-import {
-  SoleTargetAnswerer,
-  soleMandatoryTargetOf,
-  soleTargetAnswerHeld,
-  type SoleTargetOutcome,
-} from "../view/sole-target-answer.js";
-import { attackTargetNoteOf } from "../view/choice-tile-notes.js";
+import type { SoleTargetOutcome } from "../view/sole-target-answer.js";
+import { TableAnswerer } from "../view/table-answer.js";
+import { PAUSE_SHEETS } from "./scene-order.js";
 import { watchBadgeOf, watchToastOf, type WatchShareOutcome } from "../view/live-watch-ui.js";
 import { livePillKey, livePillOf } from "../view/live-pill.js";
 import { deliverReplayLink } from "../replay/replay-share.js";
@@ -252,6 +241,17 @@ import { BoardController, type SourceChoiceView } from "./board/controller.js";
 import type { GuideGate } from "./board/guide-gate.js";
 import { BoardGuideMount } from "./board/guide-mount.js";
 import { BoardTipMount } from "./board/tip-mount.js";
+import { setPeekBarGrowth } from "../view/peek-banner.js";
+import { BoardMuseumMount, museumGallery } from "./board/museum-mount.js";
+import { COLLECTION_AREA } from "../view/table-changes.js";
+import { BoardStoryMount } from "./board/story-mount.js";
+import {
+  CARD_WEIGHT,
+  storyTakesEscape,
+  tellsStory,
+  visiblePicture,
+  type Weighted,
+} from "../view/story-bubble-model.js";
 import type { GuideStripContent } from "../ui/guide-strip.js";
 import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
 import type { LessonObservation } from "../view/lesson-model.js";
@@ -392,6 +392,7 @@ const TABLE_OVERLAYS: readonly string[] = [
   SCENES.evidence,
   SCENES.pause,
   SCENES.rules,
+  SCENES.missionGuide,
   SCENES.settings,
   SCENES.roundDebrief,
   SCENES.campaignBeat,
@@ -456,12 +457,10 @@ export class BoardScene extends Phaser.Scene {
     { readonly log: LogState; readonly cardHistory: CardHistoryLog; readonly refill: RefillTracker }
   >();
   #choiceOpen = false;
-  /** Whether the open choice leaves out an enemy it can name a cause for (`#explainsLeftOut`), by choice and version. */
-  #leftOutNote: { readonly key: string; readonly explains: boolean } | null = null;
   /** Sole-target picks sent, answered or refused, so a redraw or a refusal's republish never sends one twice. */
-  #soleTarget = new SoleTargetAnswerer(() => {
+  #soleTarget = new TableAnswerer(() => {
     if (!this.#leaving && this.sys.isActive()) this.#syncChoiceOverlay(appSession().store.state);
-  });
+  }, talkedAnswer);
   /** The hold layer LT / RT has the pad in (`view/pad-layers.ts`), its ability page, and the sheet drawn for it. */
   #padLayer: PadLayer | null = null;
   #layerPage = 0;
@@ -548,6 +547,12 @@ export class BoardScene extends Phaser.Scene {
    * for *every* game with a perspective player, not only a guided tutorial run: an opportunistic tip at the Full
    * guide level is "the main use" in an ordinary game (`scenes/board/tip-mount.ts`'s own header). */
   #tip: BoardTipMount | null = null;
+  /** The battle's story bubble (#1681), in the tip's spot and ahead of it. */
+  #story: BoardStoryMount | null = null;
+  /** The Collector's museum (#1682): the alarm light and a case opening. */
+  #museum: BoardMuseumMount | null = null;
+  /** The last stop the focus ring stood on that was not the story line, to go back to when the line goes. */
+  #focusBeforeStory: FocusTarget | null = null;
   #hover: HoverPreview | null = null;
   /** True while Inspect is held past the tap: the focused card shows enlarged (`#setZoom`). */
   #zoomOn = false;
@@ -577,6 +582,8 @@ export class BoardScene extends Phaser.Scene {
     teamUpKeys: () =>
       [...this.#frame.focusRects.keys()].filter((key) => key.startsWith("teamUp:")).map((key) => key.slice(7)),
     barStops: () => ({ count: this.#frame.barStops.length, cancel: this.#frame.focusRects.has("cancel") }),
+    hasStoryStop: () => this.#frame.focusRects.has(focusKey({ kind: "story" })),
+    pressStory: () => this.#story?.press(),
     hasMusicStop: () => this.#frame.focusRects.has(focusKey({ kind: "music" })),
     openMusic: () => (this.scene.manager.getScene(SCENES.musicButton) as MusicButtonScene | null)?.togglePlayer(),
     hasWatchStop: () => this.#frame.focusRects.has(focusKey({ kind: "watch" })),
@@ -829,6 +836,18 @@ export class BoardScene extends Phaser.Scene {
     // Same reasoning again, for a tip held back while an overlay/lesson-step was covering it — see
     // `BoardTipMount.pollBlocked`'s own doc comment.
     this.#tip?.pollBlocked(this.#tipBlocked());
+    this.#museum?.tick(
+      deltaMs,
+      () => this.#storyCovered(),
+      () => this.#draw(),
+    );
+    this.#story?.tick(
+      deltaMs,
+      // The battle's first line waits for the alarm.
+      () => this.#storyCovered() || (this.#museum?.sounding ?? false),
+      () => (this.#tip?.displayed ?? null) !== null,
+      () => this.#villainReplay !== null || this.scene.isActive(SCENES.villainPhase),
+    );
   }
 
   create(): void {
@@ -839,6 +858,7 @@ export class BoardScene extends Phaser.Scene {
       this.#visit.abort();
       setPeekTableDock(null);
       setTableLogLine(null);
+      setPeekBarGrowth(0);
       this.#decisionLogCue = false;
       forgetCameoPlans();
     });
@@ -924,6 +944,9 @@ export class BoardScene extends Phaser.Scene {
     // Fresh scheduler state for a fresh game (guided mode G10e part 2) — "Run it back"/"Continue" reuse this same
     // scene instance, and the opening-turn hold/one-per-turn cap must reset the same way `#guide` does above.
     this.#tip = new BoardTipMount(this);
+    // A replay tells no story: the lines are for the game being played.
+    this.#story = tellsStory(this.#replay) ? new BoardStoryMount(this) : null;
+    this.#museum = new BoardMuseumMount(this, this.#replay !== null);
     // A fresh game starts with its form cards folded.
     this.#formFanOpen = false;
     this.#formFanT = 0;
@@ -934,7 +957,14 @@ export class BoardScene extends Phaser.Scene {
       sizeRects: () => this.#frame.hoverSizeRects,
       facedown: () => this.#frame.facedownHovers,
       // A card name in the game log (issue #1340).
-      cardIds: () => this.#logPanel.hoveredCards(),
+      // And the card coming back out of the Collector's museum (#1682).
+      cardIds: () =>
+        new Map([
+          ...this.#logPanel.hoveredCards(),
+          ...(this.#museum?.hoverCards() ?? []),
+          // The speaker's portrait on a story line (#1681).
+          ...(this.#story?.hoverCards() ?? []),
+        ]),
       area: (pointer) => this.#hoverArea(isMousePointer(pointer)),
     });
     // When the villain phase closes, the table draws again without it: its review handle (`#drawVillainReviewHandle`)
@@ -1207,17 +1237,12 @@ export class BoardScene extends Phaser.Scene {
        * already up and never relaunch it.
        */
       for (const overlay of [
+        ...PAUSE_SHEETS,
         SCENES.choice,
-        SCENES.inspect,
         SCENES.pileView,
         SCENES.deckLeft,
         SCENES.schemeFan,
         SCENES.villainPhase,
-        SCENES.pause,
-        SCENES.seatMove,
-        SCENES.manualAdjust,
-        SCENES.rules,
-        SCENES.settings,
         SCENES.campaignBeat,
         SCENES.roundDebrief,
         SCENES.teamUpSplash,
@@ -1237,6 +1262,8 @@ export class BoardScene extends Phaser.Scene {
       this.#guide?.destroy();
       this.#guide = null;
       this.#tip = null;
+      this.#story = null;
+      this.#museum = null;
     });
     fadeScreenIn(this);
     if (this.#replay) this.scene.launch(SCENES.replayTransport);
@@ -1388,6 +1415,8 @@ export class BoardScene extends Phaser.Scene {
         guideHighlightAlpha: () => this.#guide?.debugHighlightAlpha() ?? null,
         tipDisplayed: () => this.#tip?.displayed?.id ?? null,
         tipRects: () => this.#tip?.debugRects() ?? null,
+        story: () => this.#story?.debug() ?? null,
+        museum: () => this.#museum?.debug() ?? null,
         activeTab: () => this.#activeTab,
         // The first player token: where it is and who holds it; `passFirstPlayerToken` draws it for another seat.
         firstPlayerToken: () => this.#firstPlayerToken.debugState(),
@@ -1739,6 +1768,9 @@ export class BoardScene extends Phaser.Scene {
     // open this frame, so `#tipBlocked()` already sees this command's own overlay, not last frame's. Gated on
     // `fresh` the same way `#guide?.noteRoundEvents` is just above — a plain redraw must not re-run the scheduler
     // against the same `lastEvents` a second time (it would auto-hide a tip the instant it was shown).
+    // Before the tip, which waits while the story has something to say.
+    this.#story?.observe(state, previousGame);
+    if (fresh) this.#museum?.observe(state, previousGame);
     if (fresh && !replay) {
       const observation: LessonObservation = {
         game: state.game,
@@ -1758,7 +1790,48 @@ export class BoardScene extends Phaser.Scene {
       this.#choiceOpen ||
       this.scene.isActive(SCENES.villainPhase) ||
       this.#overlayUp() ||
-      (this.#guide?.hasCurrentStep() ?? false)
+      (this.#guide?.hasCurrentStep() ?? false) ||
+      (this.#story?.wantsSpot ?? false)
+    );
+  }
+
+  /** What the story bubble (#1681) should stand clear of: cards in play most of all, then the other controls. */
+  #storyCardRects(): Weighted[] {
+    const game = appSession().store.state.game;
+    // A pile's top card has a hit rect too: a deck or a discard is not a card in play.
+    const piled = new Set(
+      [...Object.values(game?.encounterDecks ?? {}), ...(game?.players ?? [])].flatMap((pile) => [
+        ...pile.deck,
+        ...pile.discard,
+      ]),
+    );
+    // A panel or a row is a tap target too and mostly bare ground: where one holds a card's picture, the picture is the
+    // card (`visiblePicture`).
+    const card = (rect: Rect): boolean => rect.height > rect.width;
+    return [
+      ...[...this.#frame.hitRects].flatMap(([id, rect]) => {
+        const picture = visiblePicture(rect, this.#frame.hoverSizeRects.get(id));
+        return piled.has(id) || !picture ? [] : [{ rect: picture, weight: CARD_WEIGHT }];
+      }),
+      ...[...this.#frame.focusRects.values()].flatMap((rect) =>
+        card(rect) || rect.height <= 60 ? [{ rect, weight: 1 }] : [],
+      ),
+    ];
+  }
+
+  /** A story line waits (#1681) while anything covers the table or the player is picking targets or paying. */
+  #storyCovered(): boolean {
+    return (
+      !this.#tableInSight() ||
+      this.scene.isActive(SCENES.villainPhase) ||
+      this.#villainReplay !== null ||
+      this.#pendingCampaignBeat !== null ||
+      // A docked log stands beside the table; only a tabbed layout's takes its place.
+      (this.#logOpen && (this.#layout?.tabbed ?? false)) ||
+      this.#controller.selection.kind !== "idle" ||
+      !!appSession().store.state.game?.pendingChoice ||
+      this.#motion.bandShowing() ||
+      this.#motion.banner() !== null
     );
   }
 
@@ -2348,43 +2421,21 @@ export class BoardScene extends Phaser.Scene {
     observeTablePhase();
     const choice = state.game?.pendingChoice;
     if (!choice || localChoice() !== null) return "manual";
-    if (this.#guide?.hasCurrentStep() || this.guidedRunActive() || soleTargetAnswerHeld(state.gameId)) return "manual";
+    if (this.#guide?.hasCurrentStep() || this.guidedRunActive()) return "manual";
     const seatGame = activeSeat() !== null;
-    const local = !this.#held(state) && !heldElsewhere(this.#room, choice.playerId, seatGame);
-    // An attack whose other enemies can't be attacked (Face the Past, guard) is asked on the sheet, which says why, so
-    // the player sees the villain was left out rather than the game picking a minion for them (issue #1236).
-    if (
-      local &&
-      state.game &&
-      soleMandatoryTargetOf(choice, local) !== null &&
-      this.#explainsLeftOut(state.game, choice)
-    )
-      return "manual";
     // The owner's call (2026-12-02, #1135): picked even right after the play, where Back out would show; Undo still
     // takes it back where Undo is on, and the engine's log names the pick.
-    return this.#soleTarget.sync(
-      choice,
-      state.version,
+    return this.#soleTarget.answer(
+      state,
       {
         leaving: this.#leaving,
         replay: this.#replay !== null,
         villainPhaseOpen: this.#villainPhaseOpen,
-        local,
-        // The Merc with the Mouth: a seat that talked in the room's chat this player phase did talk (Q50). A line from
-        // this device counts for every seat it plays (`local` for any of them), never for another device's (#1320, A).
-        knownAnswer: talkedAnswer(choice, local),
+        local: !this.#held(state) && !heldElsewhere(this.#room, choice.playerId, seatGame),
       },
+      gameDeps(),
       appSession().store,
     );
-  }
-
-  /** `attackTargetNoteOf` has a line for this choice, worked out once per choice and table version. */
-  #explainsLeftOut(game: GameState, choice: PendingChoice): boolean {
-    const key = `${choice.choiceId}@${appSession().store.state.version}`;
-    if (this.#leftOutNote?.key !== key) {
-      this.#leftOutNote = { key, explains: attackTargetNoteOf(game, choice, gameDeps()) !== null };
-    }
-    return this.#leftOutNote.explains;
   }
 
   #setDebugPad(pad: BoardPad | null): void {
@@ -2518,8 +2569,11 @@ export class BoardScene extends Phaser.Scene {
     this.#turnRowShown = Boolean(roomView.turn || competitiveTurn);
     this.#chatShown = roomView.chatOn;
     this.#chromeExtra = chromeExtra;
+    // Kept out of `#chromeExtra`, which is the rows under the bar: this one is the bar itself grown.
+    const storyRow = this.#story?.rowFor(viewport) ?? 0;
+    setPeekBarGrowth(storyRow);
     const layoutOptions: LayoutOptions = {
-      ...(chromeExtra > 0 ? { chromeExtra } : {}),
+      ...(chromeExtra + storyRow > 0 ? { chromeExtra: chromeExtra + storyRow } : {}),
       playerCount: model.team.length + 1,
       neutralArea: model.scenarioPlayAreas.some((area) => area.neutral),
       // The open log takes the tab area; the tab under it comes back when it shuts.
@@ -2600,6 +2654,7 @@ export class BoardScene extends Phaser.Scene {
 
     // The table felt, and nothing else.
     paintDotGrid(this, { x: 0, y: 0, width, height }, "ink", dotGrid.onInk);
+    this.#museum?.drawLight(viewport, this.#drawnGame);
 
     const { zones } = layout;
     const drawTopBand = (): void => {
@@ -2684,6 +2739,7 @@ export class BoardScene extends Phaser.Scene {
               watchToast: this.#watchToast,
               onWatchRect: (rect: Rect) => this.#frame.focusRects.set(focusKey({ kind: "watch" }), rect),
             }),
+        ...(storyRow > 0 ? { storyRow } : {}),
         onMenu: () => this.#openPause(),
         ...(this.#hasEvidence() ? { onEvidence: () => this.#openEvidence() } : {}),
         buttons: this.#frame.buttons,
@@ -2845,6 +2901,28 @@ export class BoardScene extends Phaser.Scene {
       { x: layout.tableWindow.x, y: 0, width: layout.tableWindow.width, height },
       { ...changeView, visible: visible && banner === null },
     );
+    this.#museum?.drawOver({
+      slot: this.#logTickerRect,
+      viewport,
+      pile: this.#frame.focusRects.get(focusKey({ kind: "scenarioArea", name: COLLECTION_AREA })) ?? null,
+      // Every card, pile and control drawn, the hand, the bars and a warning on screen.
+      taken: () =>
+        [
+          ...this.#frame.hitRects.values(),
+          ...this.#frame.focusRects.values(),
+          ...this.#frame.pileRects.values(),
+          zones.chrome,
+          zones.actionBar,
+          zones.tabs,
+          zones.hand,
+          // The other heroes' column, heading and all (a phone keeps it on its own tab).
+          layout.tabbed ? null : zones.team,
+          this.#logTickerRect,
+          this.#motion.lossCallouts.panel,
+        ].flatMap((rect) => (rect ? [rect] : [])),
+      visible: visible && banner === null && !revealUp,
+      redraw: () => this.#draw(),
+    });
     // Held back while an overlay covers the table, so it isn't spent unseen.
     this.#motion.drawBanners({ x: 0, y: 0, width, height }, announces, () => this.#draw(), revealUp, moving);
     // Last of all, so the guide's spotlight/tag/panel sit above everything else this draw put on the table
@@ -2854,7 +2932,39 @@ export class BoardScene extends Phaser.Scene {
     // callout (when one happens to be up, though `#tipBlocked()` normally keeps a tip from arming at all then)
     // never sits under it.
     this.#tip?.draw(viewport, layout.tabbed, zones.actionBar, this.#tipBlocked());
+    this.#story?.draw({
+      viewport,
+      tabbed: layout.tabbed,
+      tab: layout.activeTab,
+      handRect: zones.hand!,
+      playAreaRect: zones.playArea,
+      logRect: this.#logTickerRect,
+      // The bars, the tabs, and a warning or a returning card just drawn: each may come with a line.
+      keepClear: [
+        zones.chrome,
+        zones.actionBar,
+        zones.tabs,
+        this.#motion.lossCallouts.panel,
+        this.#museum?.returnGround,
+        this.#logRect,
+      ].flatMap((zone) => (zone ? [zone] : [])),
+      cards: () => this.#storyCardRects(),
+      covered: () => this.#storyCovered() || (this.#museum?.sounding ?? false),
+    });
     this.#syncGuideFocusRegion();
+    const storyStop = this.#story?.focusRect();
+    if (storyStop) {
+      this.#frame.focusRects.set(focusKey({ kind: "story" }), storyStop);
+      if (this.#focus?.kind === "story") this.#drawFocusRing();
+    } else if (this.#focus?.kind === "story") {
+      // The line has gone: back to where the keyboard or pad was before it.
+      this.#focus = focusAfterStory(
+        this.#focusBeforeStory,
+        this.#model?.hand.map((card) => card.instanceId) ?? [],
+        this.#controller.focusOrder(),
+      );
+      this.#drawFocusRing();
+    }
     this.#drawVillainReviewHandle(layout, viewport);
     this.#hover?.onDraw();
   }
@@ -3211,6 +3321,9 @@ export class BoardScene extends Phaser.Scene {
           this.toggleLog();
           break;
         }
+        // A story line closes on Escape, ahead of the tip waiting behind it. A mode, a press still waiting for its
+        // targets and a look at a teammate are backed out of first.
+        if (this.#storyTakesEscape() && this.#story?.handleEscape()) break;
         // A visible tip toast dismisses on Escape, like its own "Got it" (guided mode G10e).
         if (this.#tip?.handleEscape()) break;
         // Escape/B backs out of a mode first, same as everywhere else in this
@@ -4481,13 +4594,22 @@ export class BoardScene extends Phaser.Scene {
     this.#hints.refresh();
   }
 
+  #storyTakesEscape(): boolean {
+    return storyTakesEscape({
+      idle: this.#controller.selection.kind === "idle",
+      queuedPress: this.#controller.hasQueuedPress(),
+      peeking: appSession().store.state.peekSeat !== null,
+    });
+  }
+
   /** What Esc / B does right now (`view/escape-meaning.ts`): back out of something, or open Pause. */
   #escapeMeaning(): "back" | "pause" {
     return escapeMeaning({
       guideGateOpen: this.#controller.hasGuideGate(),
       guideStepActive: this.#guide?.escapeActs() ?? false,
       logFocused: this.#logOpen,
-      tipShown: this.#tip?.escapeActs() ?? false,
+      tipShown:
+        (this.#storyTakesEscape() && (this.#story?.escapeActs() ?? false)) || (this.#tip?.escapeActs() ?? false),
       selectionIdle: this.#controller.selection.kind === "idle" && !this.#controller.hasQueuedPress(),
       seatPeek: appSession().store.state.peekSeat !== null,
     });
@@ -4539,6 +4661,9 @@ export class BoardScene extends Phaser.Scene {
     }
     const focus = this.#focus;
     if (!focus) return null;
+    if (focus.kind !== "story") this.#focusBeforeStory = focus;
+    // The story line is drawn after this pass: the ring is drawn again once it has its place.
+    if (focus.kind === "story" && !this.#frame.focusRects.has(focusKey(focus))) return null;
     // Focus that has fallen off the route (the card was played) is dropped
     // rather than drawn somewhere stale.
     if (!this.#controller.focusOrder().some((target) => sameTarget(target, focus))) {
@@ -4551,6 +4676,8 @@ export class BoardScene extends Phaser.Scene {
     this.#focusRing = new McSelectionRing(this, undefined, true);
     // Static, not pulsing: the ring says "here you are", not "act now".
     this.#focusRing.show(rect, "static", true);
+    // The story line is drawn above the table, so its ring goes above it.
+    if (focus.kind === "story") this.#focusRing.graphics.setDepth(1002);
     // On a hand card the ring runs along the card's top edge, where its tag hangs: the ring goes under the tags, over
     // the cards, so the tag stays readable (#1126). It is then also under what the board draws after the hand (the
     // tabbed strip's scroll fade, the piles), as the card itself is.
@@ -4671,7 +4798,15 @@ export class BoardScene extends Phaser.Scene {
     if (!game || this.scene.isActive(SCENES.pileView)) return;
     const pile = scenarioAreaPile(game, name);
     if (pile.ids.length === 0) return;
-    this.scene.launch(SCENES.pileView, { from: SCENES.board, ...pile, game } satisfies PileViewData);
+    // In the Collector's museum the pile is a gallery (#1682), with the count against the number that loses.
+    const limit = this.#model?.scenarioAreas.find((area) => area.name === name)?.limit ?? null;
+    const museum = museumGallery(game, name, pile.ids, limit);
+    this.scene.launch(SCENES.pileView, {
+      from: SCENES.board,
+      ...pile,
+      game,
+      ...(museum ? { museum } : {}),
+    } satisfies PileViewData);
   }
 
   #openSchemeFan(schemes: readonly SchemePanel[], onPick: (id: InstanceId) => void): void {

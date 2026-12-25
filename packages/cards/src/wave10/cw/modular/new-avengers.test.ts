@@ -223,7 +223,12 @@ describe("Falcon (56150) Boost: you are confused; if you were already confused, 
     const { state, events } = villainPhase(start, FALCON, GLIDE);
     expect(attacksBy(state, events, SPIDER_WOMAN)).toMatchObject([{ baseAtk: 2, boostIcons: 0, damageDealt: 2 }]);
     expect(types(events, "statusGiven").filter((e) => e.instanceId === hero(state))).toEqual([
-      { type: "statusGiven", instanceId: hero(state), status: "confused" },
+      {
+        type: "statusGiven",
+        instanceId: hero(state),
+        status: "confused",
+        sourceInstanceId: flippedBoosts(events)[0]!.instanceId,
+      },
     ]);
     expect(status(state, hero(state), "confused")).toBe(1);
     expect(inst(state, hero(state)).damage).toBe(2);
@@ -265,7 +270,12 @@ describe("Hercules (56151) Boost: you are stunned; if you were already stunned, 
     const { state, events } = villainPhase(start, HERCULES, GLIDE);
     expect(attacksBy(state, events, SPIDER_WOMAN)).toMatchObject([{ baseAtk: 2, boostIcons: 0, damageDealt: 2 }]);
     expect(types(events, "statusGiven").filter((e) => e.instanceId === hero(state))).toEqual([
-      { type: "statusGiven", instanceId: hero(state), status: "stunned" },
+      {
+        type: "statusGiven",
+        instanceId: hero(state),
+        status: "stunned",
+        sourceInstanceId: flippedBoosts(events)[0]!.instanceId,
+      },
     ]);
     expect(status(state, hero(state), "stunned")).toBe(1);
   });
@@ -320,7 +330,12 @@ describe("Goliath (56152) Boost: give the enemy leader a tough status card; if t
     const { state, events } = villainPhase(start, GOLIATH, GLIDE);
     expect(attacksBy(state, events, SPIDER_WOMAN)).toMatchObject([{ baseAtk: 2, boostIcons: 0, damageDealt: 2 }]);
     expect(types(events, "statusGiven").filter((e) => e.instanceId === leaderOf(state))).toEqual([
-      { type: "statusGiven", instanceId: leaderOf(state), status: "tough" },
+      {
+        type: "statusGiven",
+        instanceId: leaderOf(state),
+        status: "tough",
+        sourceInstanceId: flippedBoosts(events)[0]!.instanceId,
+      },
     ]);
     expect(status(state, leaderOf(state), "tough")).toBe(1);
   });

@@ -217,13 +217,14 @@ const REMAINING_VILLAINS: CampaignChoiceSource = {
 function drawVillain(node: string): CampaignInstruction {
   return between(
     `mc65.${node}.compose.villain`,
-    "Choose 1 random villain from the Dark Protege set, not counting a villain checked off in the campaign log (a checked-off villain is removed from the campaign).",
+    "Choose 1 random villain from the Dark Protégé set, not counting a villain checked off in the campaign log (a checked-off villain is removed from the campaign).",
     PAGE.rules,
     [
       { kind: "random", slot: "villain", from: REMAINING_VILLAINS, perAttempt: true },
       { kind: "composeVillain", villain: choiceOf("villain") },
       { kind: "setField", field: "villain", value: choiceOf("villain") },
     ],
+    { unprinted: true },
   );
 }
 
@@ -285,6 +286,7 @@ const corruptionComposition = (node: string, citation: string): readonly Campaig
       { kind: "composeEncounterSets", sets: [constant(SHADOWLAND_BLACK_FLOWER_REST)], into: "deck" },
       { kind: "setAsideCards", cards: [constant(CREEPING_CORRUPTION)], copies: constant(CREEPING_CORRUPTION_COPIES) },
     ],
+    { unprinted: true },
   ),
 ];
 
@@ -360,6 +362,7 @@ function recordCandidates(id: string, citation: string): CampaignInstruction {
   return {
     id,
     text: "Note each player's supports and upgrades in play within the cost limit, so the card to record can be chosen.",
+    unprinted: true,
     citation,
     step: {
       kind: "record",
@@ -498,7 +501,7 @@ const nodeOne: CampaignNode = {
   victory: [
     between(
       "mc65.s1.victory.villain",
-      "In the campaign log, check off the name of the villain from the Dark Protege special encounter set used in this scenario. Remove that villain from the campaign.",
+      "In the campaign log, check off the name of the villain from the Dark Protégé special encounter set used in this scenario. Remove that villain from the campaign.",
       VICTORY_PAGE[SHADOWS_IN_THE_NIGHT]!,
       [{ kind: "appendToList", field: "removedVillains", value: field("villain") }],
     ),
@@ -507,7 +510,7 @@ const nodeOne: CampaignNode = {
     recordCard(
       "mc65.s1.victory.card",
       "MC65 p. 10",
-      'Each player may choose one support or upgrade they control with a cost of 2 or less and record it in the campaign log. (Each player will be able to start the next scenario with their chosen card in play at the cost of additional corruption counters on their Creeping Corruption.) Players cannot choose cards without a cost (cards with a cost of "-").',
+      'Each player may choose one support or upgrade they control with a cost of 2 or less and record it in the campaign log. (Each player will be able to start the next scenario with their chosen card in play at the cost of additional corruption counters on their Creeping Corruption.) Players cannot choose cards without a cost (meaning cards with a cost of "-").',
     ),
     hpRecord("mc65.s1.victory.hp", "MC65 p. 10"),
   ],
@@ -574,7 +577,7 @@ const nodeTwo: CampaignNode = {
     recordCard(
       "mc65.s2.victory.card",
       VICTORY_PAGE[SHADOW_LABYRINTH]!,
-      'Each player may choose one support or upgrade they control with a cost of 2 or less and record it in the campaign log. Players cannot choose cards without a cost (cards with a cost of "-").',
+      'Each player may choose one support or upgrade they control with a cost of 2 or less and record it in the campaign log. (Each player will be able to start the next scenario with their chosen card in play at the cost of additional corruption counters on their Creeping Corruption.) Players cannot choose cards without a cost (meaning cards with a cost of "-").',
     ),
     hpRecord("mc65.s2.victory.hp", VICTORY_PAGE[SHADOW_LABYRINTH]!),
   ],
@@ -587,9 +590,10 @@ const nodeThree: CampaignNode = {
   composition: [
     between(
       "mc65.s3.compose.minions",
-      "Find the four minions from the Dark Protege set (Archpriestess, Gorgon, Lady Bullseye, and White Tiger).",
+      "Find the four minions from the Dark Protégé set (Archpriestess, Gorgon, Lady Bullseye, and White Tiger).",
       SETUP_PAGE[HEART_OF_SHADOW]!,
       [{ kind: "setAsideCards", cards: MINION_CARDS.map(constant) }],
+      { unprinted: true },
     ),
   ],
   setup: [
@@ -605,7 +609,7 @@ const nodeThree: CampaignNode = {
     ),
     inGame(
       "mc65.s3.setup.minions",
-      "Find the four minions from the Dark Protege set (Archpriestess, Gorgon, Lady Bullseye, and White Tiger). Deal one minion at random to each player as a facedown encounter card, then shuffle any remaining minions into the encounter deck.",
+      "Find the four minions from the Dark Protégé set (Archpriestess, Gorgon, Lady Bullseye, and White Tiger). Deal one minion at random to each player as a facedown encounter card, then shuffle any remaining minions into the encounter deck.",
       SETUP_PAGE[HEART_OF_SHADOW]!,
       [
         forEachPlayer(
@@ -666,14 +670,14 @@ const logFields: readonly LogFieldDef[] = [
   },
   {
     id: "removedVillains",
-    label: "Dark Protege removed from the Campaign",
+    label: "Dark Protégé removed from the Campaign",
     scope: "shared",
     type: { kind: "cardList" },
     citation: PAGE.log,
   },
   {
     id: "villain",
-    label: "Dark Protege villain of this scenario (working)",
+    label: "Dark Protégé villain of this scenario (working)",
     scope: "shared",
     type: { kind: "cardRef" },
     working: true,
@@ -701,14 +705,12 @@ export const SHADOWLAND_CAMPAIGN_DEFINITION: CampaignDefinition = {
   campaignId: SHADOWLAND_CAMPAIGN.id,
   version: "1",
   logFields,
-  // MC65 p. 6: "If a player is defeated during a scenario and teammates go on to win, the defeated player does not take
-  // part in that scenario's victory steps, but can rejoin for the next scenario by dealing themselves one facedown
-  // encounter card during setup." A seat that sat out has its earlier hit point record cleared so it must pay to
-  // rejoin.
+  // MC65 p. 6 (the `elimination` text below): a seat that sat out has its earlier hit point record cleared, so it must
+  // take the facedown card to rejoin.
   everyNodeVictory: [defeatedSeatRecordsZero("mc65.victory.defeated-hp", PAGE.expert)],
   elimination: {
     id: "mc65.elimination",
-    text: "If a player is defeated during a scenario and teammates go on to win, the defeated player does not take part in that scenario's victory steps, but can rejoin for the next scenario by dealing themselves one facedown encounter card during setup to restore their identity to its starting hit point value.",
+    text: "If a player is defeated during a scenario their teammates go on to win, the defeated player does not participate in any of the victory steps for that scenario. However, they can rejoin their teammates for the next scenario by dealing themself one facedown encounter card during setup to restore their identity to its starting hit point value.",
     citation: PAGE.expert,
     whenModes: EXPERT_CAMPAIGN,
   },

@@ -115,7 +115,7 @@ describe("the Issue screen", () => {
     press({ type: "back" });
     press({ type: "back" });
     await flush();
-    expect(h.requests).toEqual([{ key: SCENES.campaignRun, data: { runId: "run-1" } }]);
+    expect(h.requests).toEqual([{ key: SCENES.campaignRun, data: { runId: "run-1", place: "n2" } }]);
     expect(host.signal.aborted).toBe(true);
   });
 

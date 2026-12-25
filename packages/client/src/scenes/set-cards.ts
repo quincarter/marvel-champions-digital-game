@@ -9,6 +9,7 @@
  */
 
 import { SET_CARDS_ACTION_EVENT } from "./set-cards-events.js";
+import { t } from "../i18n/translate.js";
 import Phaser from "phaser";
 import type { CardId } from "@mc/content";
 import { currentCardsById, currentEncounterSets } from "../content/pool.js";
@@ -267,7 +268,13 @@ export class SetCardsOverlay extends Phaser.Scene {
     this.#text(L.header.x + 16, L.header.y + 36, subtitleText, typeRole.body, textWidth, undefined, 0.7);
     const close = (): void => this.#close();
     this.#buttons.push(
-      new McButton(this, { kind: "secondary", label: "Close", type: typeRole.rowTitle, rect: L.close, onClick: close }),
+      new McButton(this, {
+        kind: "secondary",
+        label: t("common.close"),
+        type: typeRole.rowTitle,
+        rect: L.close,
+        onClick: close,
+      }),
     );
     this.#stops.set("set-cards:close", { rect: L.close, activate: close });
 

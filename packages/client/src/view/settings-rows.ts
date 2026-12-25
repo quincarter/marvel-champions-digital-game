@@ -97,6 +97,7 @@ export type SettingsRowId =
   | "dark-mode"
   | "not-offered-notices"
   | "loss-callouts"
+  | "battle-banter"
   | "sound"
   | "music-shuffle"
   | "confirm-end-turn"
@@ -183,6 +184,12 @@ export function settingsRowInfoOf(settings: Settings, powerSaving = false): read
       title: t("settings.notOffered.title"),
       detail: t("settings.notOffered.detail"),
       on: settings.notOfferedNotices,
+    },
+    {
+      id: "battle-banter",
+      title: t("settings.battleBanter.title"),
+      detail: t("settings.battleBanter.detail"),
+      on: settings.battleBanter,
     },
     {
       id: "loss-callouts",
@@ -526,6 +533,8 @@ export function nextSettingsAfterToggle(settings: Settings, id: SettingsRowId, d
       return { ...settings, showPreconDecks: !settings.showPreconDecks };
     case "not-offered-notices":
       return { ...settings, notOfferedNotices: !settings.notOfferedNotices };
+    case "battle-banter":
+      return { ...settings, battleBanter: !settings.battleBanter };
     case "loss-callouts":
       return { ...settings, lossCallouts: !settings.lossCallouts };
     case "same-name-conflict":

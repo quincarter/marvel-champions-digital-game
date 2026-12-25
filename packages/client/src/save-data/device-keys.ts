@@ -5,8 +5,8 @@
  * `stored-keys.test.ts` lists every entry and database with its verdict, and fails on one that has none.
  *
  * Synced on purpose: `mc-unlocks`, `mc-unlocked-everything`, `mc-guide`, `mc-deck-feats`, `mc-achievements-seen`,
- * `mc-rank-seen`, `mc-unlock-splash-seen`, `mc-retained-progress:*` (what games removed from history earned) and `mc-deck-freeze-optin:*`
- * (progress, preferences about the player, and a campaign's choices).
+ * `mc-rank-seen`, `mc-unlock-splash-seen`, `mc-dossier-seen`, `mc-retained-progress:*` (what games removed from history
+ * earned) and `mc-deck-freeze-optin:*` (progress, preferences about the player, and a campaign's choices).
  */
 
 import { isDeviceSettingEntry } from "./synced-settings.js";
@@ -17,6 +17,8 @@ import { isDeviceSettingEntry } from "./synced-settings.js";
  */
 const DEVICE_LOCAL_KEYS: ReadonlySet<string> = new Set([
   "mc-canvas-fallback-seen",
+  // What battle banter has already said in this device's games (`platform/banter-memory.ts`).
+  "mc-banter-memory",
   "mc-update-dismissed",
   "mc-seats-recommended-collapsed",
   // The installed app's first-launch media flow (#1486): which media this install has, chosen and downloaded.

@@ -73,4 +73,23 @@ describe("mc-inspect-rules", () => {
     expect(el.shadowRoot!.querySelector("mc-inspect-sections")).toBeNull();
     expect(el.shadowRoot!.querySelector("mc-inspect-actions")).not.toBeNull();
   });
+
+  it("puts Back to the card left behind in the title's place, ahead of Close, and says back", async () => {
+    const el = await panel(input({ back: { label: "Back to Cloak", glyph: null } }));
+    const root = el.shadowRoot!;
+    expect(root.querySelector(".title")).toBeNull();
+    const stops = [...root.querySelectorAll("[data-stop]")].map((n) => n.getAttribute("data-stop"));
+    expect(stops).toEqual(["back", "close", "side"]);
+    const seen: InspectEventDetail[] = [];
+    el.addEventListener("mc-inspect-page", (e) => seen.push(e.detail));
+    const back = root.querySelector('[data-stop="back"]')!;
+    expect((back as HTMLElement & { label: string }).label).toBe("Back to Cloak");
+    back.dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true }));
+    expect(seen).toEqual([{ type: "back" }]);
+  });
+
+  it("keeps Back on a compact panel", async () => {
+    const el = await panel(input({ compact: true, back: { label: "Back to Cloak", glyph: null } }));
+    expect(el.shadowRoot!.querySelector('[data-stop="back"]')).not.toBeNull();
+  });
 });

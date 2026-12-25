@@ -9,6 +9,7 @@
  * Escape, B and Close all close it.
  */
 import Phaser from "phaser";
+import { t } from "../i18n/translate.js";
 import type { GameState, InstanceId } from "@mc/engine";
 import { cardOf } from "@mc/engine";
 import { artFor } from "../art/art-source.js";
@@ -19,6 +20,7 @@ import { ink, signal, surface, typeRole } from "../tokens.js";
 import { GlyphHints } from "../ui/glyph-hints.js";
 import { HoverPreview, isMousePointer, resetHoverCards } from "../ui/card-hover-preview.js";
 import { destroyChildren } from "../ui/destroy-children.js";
+import { drawExhibitCase, drawPlaque } from "../ui/exhibit-case.js";
 import { bindHoldTarget } from "../ui/hold-target.js";
 import { addPressShield } from "../ui/press-shield.js";
 import { onTap } from "../ui/tap.js";
@@ -29,9 +31,11 @@ import { McButton, fitText } from "../ui/widgets.js";
 import { faceOf } from "../view/board-model.js";
 import { villainHoverArea } from "../view/card-hover.js";
 import { formFactorFor, type Rect } from "../view/layout.js";
+import { POOL_GRID_GAP } from "../view/deck-pool-grid.js";
 import { ListScroll } from "../view/list-scroll.js";
+import type { ExhibitGallery } from "../view/museum-model.js";
 import { pileCellView } from "../view/pile-cell.js";
-import { pileCell, pileTitle, pileViewLayout, type PileViewLayout } from "../view/pile-view-layout.js";
+import { PILE_PAD, pileCell, pileTitle, pileViewLayout, type PileViewLayout } from "../view/pile-view-layout.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
 import { fillCardShape, paintCardPanel } from "../ui/card-frame.js";
@@ -47,8 +51,49 @@ export interface PileViewData {
   readonly tags?: Readonly<Record<string, string>>;
   /** A plain mark over a card's picture, by card, with no highlight: whose a card in a scenario area is. */
   readonly labels?: Readonly<Record<string, string>>;
+  /** The Collection in the Collector's museum (#1682): each card in its case with its label, under the count. */
+  readonly museum?: ExhibitGallery;
   /** The game the pile was read from, when that is not the live one (a villain phase still replaying). */
   readonly game?: GameState;
+}
+
+const MUSEUM_WALL = 0x2b1720;
+/** A gallery label's height, and the count line's above the list. */
+const GALLERY_PLAQUE = 68;
+const COUNT_HEIGHT = 20;
+const CASE_INSET = 8;
+
+/** The pile view's layout with room for the count line and the taller labels. */
+function galleryLayout(layout: PileViewLayout, count: number): PileViewLayout {
+  const { list, geometry } = layout;
+  const captionHeight = GALLERY_PLAQUE + 8;
+  const height = list.height - COUNT_HEIGHT;
+  // A short screen (a phone held sideways) draws smaller cases, so a whole one still fits the list's window.
+  const fit = Math.min(1, (height - captionHeight) / geometry.artHeight);
+  const cellWidth = geometry.cellWidth * fit;
+  const columns = fit < 1 ? Math.floor((list.width + POOL_GRID_GAP) / (cellWidth + POOL_GRID_GAP)) : geometry.columns;
+  const artHeight = geometry.artHeight * fit;
+  return {
+    ...layout,
+    list: { ...list, y: list.y + COUNT_HEIGHT, height },
+    geometry: {
+      columns,
+      cellWidth,
+      artHeight,
+      captionHeight,
+      cellHeight: artHeight + captionHeight,
+      rows: Math.max(1, Math.ceil(count / columns)),
+    },
+  };
+}
+
+function insetArt(art: Rect): Rect {
+  return {
+    x: art.x + CASE_INSET,
+    y: art.y + CASE_INSET,
+    width: art.width - 2 * CASE_INSET,
+    height: art.height - CASE_INSET - 6,
+  };
 }
 
 export class PileViewOverlay extends Phaser.Scene {
@@ -203,7 +248,9 @@ export class PileViewOverlay extends Phaser.Scene {
     this.#hints.reset();
     const { width, height } = this.scale.gameSize;
     const { ids, name } = this.#data;
-    const layout = pileViewLayout(width, height, ids.length, cardSizeFactor(appSession().settings.cardSize));
+    const museum = this.#data.museum;
+    const plain = pileViewLayout(width, height, ids.length, cardSizeFactor(appSession().settings.cardSize));
+    const layout = museum ? galleryLayout(plain, ids.length) : plain;
     this.#layout = layout;
     const { panel, bar, close, title, list: listRect, geometry } = layout;
 
@@ -228,13 +275,26 @@ export class PileViewOverlay extends Phaser.Scene {
       .setOrigin(0, 0.5)
       .setLetterSpacing(2);
     fitText(heading, title.width, 12);
+    if (museum) {
+      // The museum's wall behind the cases, and the count in plain words above it.
+      ground
+        .fillStyle(MUSEUM_WALL, 1)
+        .fillRect(listRect.x - 4, listRect.y - 4, listRect.width + 8, listRect.height + 8);
+      const count = this.add
+        .text(panel.x + panel.width / 2, bar.y + bar.height + COUNT_HEIGHT / 2 + 4, museum.countLine, {
+          ...textStyle(typeRole.rowTitle, surface.ink.hex),
+          align: "center",
+        })
+        .setOrigin(0.5);
+      fitText(count, panel.width - 2 * PILE_PAD, typeRole.rowTitle.size);
+    }
 
     const stops = new Map<string, FocusStop>();
     const order: string[] = [];
     this.#buttons.push(
       new McButton(this, {
         kind: "secondary",
-        label: "Close",
+        label: t("common.close"),
         type: { ...typeRole.label, size: 13 },
         rect: close,
         onClick: () => this.#close(),
@@ -291,12 +351,16 @@ export class PileViewOverlay extends Phaser.Scene {
     const inRow = Math.min(geometry.columns, this.#data.ids.length - first);
     for (let column = 0; column < inRow; column++) {
       const id = this.#data.ids[first + column]!;
-      const { art, caption } = pileCell(geometry, rowRect, column);
+      const cellRects = pileCell(geometry, rowRect, column);
+      const museum = this.#data.museum;
+      // A case stands a little inside its cell, so its frame and plinth are never cut off by the list's window.
+      const art = museum ? insetArt(cellRects.art) : cellRects.art;
+      const { caption } = cellRects;
       const record = game ? cardOf(game, id) : null;
       const cell = game ? pileCellView(game, id) : null;
       const g = this.add.graphics();
       const frame: Rect = { x: art.x - 2, y: art.y - 2, width: art.width + 4, height: art.height + caption.height };
-      paintCardPanel(g, frame, "rest");
+      if (!museum) paintCardPanel(g, frame, "rest");
       fillCardShape(g.fillStyle(surface.parchment.hex, 1), art);
       objects.push(g);
       const shown =
@@ -304,15 +368,26 @@ export class PileViewOverlay extends Phaser.Scene {
           ? drawArt(this, cardArt(this).request(this, artFor(record, faceOf(game, id))), art)
           : null;
       if (shown) objects.push(shown);
+      const exhibit = museum?.labels[id as string];
+      if (exhibit) {
+        const plaque = {
+          x: caption.x,
+          y: caption.y + 2,
+          width: caption.width,
+          height: GALLERY_PLAQUE,
+        };
+        objects.push(drawExhibitCase(this, art, 0), drawPlaque(this, plaque, exhibit, 0));
+      }
       const name = this.add
-        .text(caption.x + caption.width / 2, caption.y + 4, cell?.name ?? "", {
+        .text(caption.x + caption.width / 2, caption.y + 4, exhibit ? "" : (cell?.name ?? ""), {
           ...textStyle(typeRole.label, surface.ink.hex, ink.body),
           align: "center",
         })
         .setOrigin(0.5, 0)
         .setWordWrapWidth(caption.width - 8, true);
       objects.push(name);
-      const tag = this.#data.tags?.[id as string];
+      // The gallery's labels say whose each card is, so the newest card's tag is only that.
+      const tag = this.#data.tags?.[id as string] && (museum ? t("pile.area.newest") : this.#data.tags[id as string]);
       if (tag) {
         // A green edge and the words, so the mark is never color alone.
         const edge = this.add.graphics();
@@ -325,7 +400,8 @@ export class PileViewOverlay extends Phaser.Scene {
         fitText(mark, art.width - 4, typeRole.label.size);
         objects.push(mark);
       }
-      const label = this.#data.labels?.[id as string];
+      // In the gallery the label under the case already says whose it is.
+      const label = exhibit ? undefined : this.#data.labels?.[id as string];
       if (label) {
         const mark = this.add
           .text(art.x + art.width / 2, art.y + art.height - 2, label, textStyle(typeRole.label, surface.paper.hex))

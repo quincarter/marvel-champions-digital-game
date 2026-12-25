@@ -139,6 +139,7 @@ export function settingsSectionsOf(input: {
         "confirm-end-turn",
         "not-offered-notices",
         "loss-callouts",
+        "battle-banter",
         "same-name-conflict",
         "damage-cost-first",
         "deck-signature",

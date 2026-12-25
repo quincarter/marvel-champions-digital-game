@@ -18,7 +18,6 @@ import {
   atEndOfAttack,
   attachCard,
   boost,
-  cards,
   chooseCards,
   chooseOne,
   chosen,
@@ -202,9 +201,8 @@ export const TOWER_DEFENSE = defineAbilities({
 
   // The Armies of Thanos 2A — When Revealed: put Avengers Tower into play (stronghold side, its default face), put
   // Focused Defense into play attached to this stage, each player searches for A copy of Black Order Besieger and
-  // puts it into play engaged with them, then shuffle. `selectCards` binds every matching instance (Black Order
-  // Besieger prints 4 copies); `chooseCards` (not `chooseTarget`, which only searches cards already in play) narrows
-  // that to the one copy the search actually finds — the cards are identical, so which one is picked doesn't matter.
+  // puts it into play engaged with them, then shuffle. Black Order Besieger prints 4 identical copies, so the search is
+  // a `chooseCards` of one of them, which the engine marks `sameCopies` and the client answers without asking (#1677).
   "21099a.when-revealed": whenRevealed(
     selectCards("tower", encounterSetAside({ name: "Avengers Tower" })),
     putIntoPlay(chosen("tower"), firstPlayer),
@@ -212,8 +210,11 @@ export const TOWER_DEFENSE = defineAbilities({
     attachCard(chosen("focused"), self),
     forEachPlayer(
       eachPlayer,
-      selectCards("besiegers", encounterCards(["deck"], { name: "Black Order Besieger" })),
-      chooseCards("besieger", cards(chosen("besiegers")), { min: 1, max: 1, chooser: thatPlayer }),
+      chooseCards("besieger", encounterCards(["deck"], { name: "Black Order Besieger" }), {
+        min: 1,
+        max: 1,
+        chooser: thatPlayer,
+      }),
       putIntoPlay(chosen("besieger"), thatPlayer),
     ),
     shuffleEncounterDeck(),

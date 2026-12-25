@@ -8,6 +8,9 @@ export const BRIEFING_FEATURE = defineFeature<BriefingDetail>(BRIEFING_EVENT, {
   open: {},
   retry: {},
   watch: {},
+  "mission-guide": {
+    section: ["string", "undefined"],
+  },
   "edit-decks": {
     seat: ["number", "undefined"],
   },

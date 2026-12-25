@@ -72,7 +72,7 @@ export function targetOf(
     case "dossier":
       return { key: SCENES.campaignDossier, data: { runId } };
     case "market":
-      // A box with a Market trades the Issues button for THE MARKET; Issues is still the Dossier's own Issues tab.
+      // A campaign with a Market and no map trades the Issues button for THE MARKET; Issues is still the Dossier's own Issues tab.
       return marketOpenNow
         ? { key: SCENES.campaignMarket, data: { runId, answers: [] } }
         : { key: SCENES.campaignBriefing, data: { runId } };

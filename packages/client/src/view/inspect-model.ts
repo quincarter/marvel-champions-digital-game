@@ -200,6 +200,8 @@ export function campaignNoticeFor(rulesText: string): CampaignNotice | null {
 
 export interface InspectModel {
   readonly instanceId: InstanceId;
+  /** A main scheme stage a blind game has not reached: nothing printed on it may be read (`maskedStageInspect`). */
+  readonly masked?: true;
   readonly name: string;
   /** "Event · Attack · Justice" — type, first traits, aspect. */
   readonly typeLine: string;

@@ -26,7 +26,7 @@ export function floatingThemeSlot(screen: { readonly width: number }): Rect {
 }
 
 /** Overlays that are a whole page of their own, with their own top bar: the toggle floats on them as on a screen. */
-const PAGE_OVERLAYS: ReadonlySet<string> = new Set(["RulesOverlay", "SetCardsOverlay"]);
+const PAGE_OVERLAYS: ReadonlySet<string> = new Set(["RulesOverlay", "MissionGuideOverlay", "SetCardsOverlay"]);
 
 /**
  * Whether the toggle floats over `key`, the topmost running screen or overlay. Every other overlay is a popup over its

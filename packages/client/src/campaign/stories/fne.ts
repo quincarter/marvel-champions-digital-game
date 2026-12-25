@@ -21,6 +21,7 @@
  * **Cast:** Daredevil (`60001a`) and Echo (`60037a`) ship in this box, so their lines are written for them; every
  * other hero shows the narrator `fallback` instead.
  */
+import { wordsOfId } from "../id-words.js";
 import type {
   CampaignStory,
   ComicBeatRef,
@@ -331,9 +332,7 @@ const NODE_TITLES: Readonly<Record<string, string>> = {
 };
 
 /** "typhoid_mary" -> "Typhoid Mary"; a scenario id reads as its printed title. */
-const nameOf = (id: string): string =>
-  NODE_TITLES[id] ??
-  id.replace(/[-_]+/g, " ").replace(/(^|\s)([a-z])/g, (_m, lead: string, c: string) => lead + c.toUpperCase());
+const nameOf = (id: string): string => NODE_TITLES[id] ?? wordsOfId(id);
 
 /** `issue(...)` with its comic (`COMICS`), which the opener plays before the Briefing. */
 const withComic = (...args: Parameters<typeof issue>): IssueStory => ({ ...issue(...args), ...COMICS[args[0]] });
@@ -390,7 +389,7 @@ const handledWords: HandledWords = (fact) => {
 const NEXT_SCENARIO_CALL: SetupCallCopy = {
   name: "Choose the next scenario",
   explain:
-    "Pick which of the open scenarios to play next. The open ones are the five underling scenarios you have not beaten yet; each one's villain is chosen right after you pick. The Kingpin comes only after all five are done.",
+    "Pick which of the open scenarios to play next. The open ones are the underling scenarios that are neither completed nor failed; each one's villain is chosen right after you pick. Kingpin comes only once all five are completed or failed.",
 };
 
 export const FNE_STORY: CampaignStory = {

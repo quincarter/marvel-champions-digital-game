@@ -17,7 +17,6 @@ export const McDossierTrackStyles = css`
   }
   .bar-marks {
     font-size: var(--mc-small-11);
-    color: var(--mc-text-cost);
   }
   .rows {
     border-top: 0;

@@ -207,3 +207,15 @@ describe("composePause", () => {
     });
   });
 });
+
+describe("composePause with the Mission guide (#1678)", () => {
+  it("adds it under the rules reference, on screen and in the route, only for a game with a scenario", () => {
+    const off = composePause(context());
+    expect(off.model.menu.map((item) => item.id)).not.toContain("mission-guide");
+    expect(off.order).not.toContain("mission-guide");
+    const on = composePause(context({ missionGuide: true }));
+    const ids = on.model.menu.map((item) => item.id);
+    expect(ids.indexOf("mission-guide")).toBe(ids.indexOf("rules-reference") + 1);
+    expect(on.order.indexOf("mission-guide")).toBe(on.order.indexOf("rules-reference") + 1);
+  });
+});

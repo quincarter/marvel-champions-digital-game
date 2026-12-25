@@ -11,6 +11,19 @@ export interface LinkedChips {
   readonly broughtBy: readonly { readonly cardId: string; readonly name: string }[];
 }
 
+/** A card the shown text names (issue #1679), by id and shown name. */
+export interface NamedChip {
+  readonly cardId: string;
+  readonly name: string;
+  readonly face?: "flipSide";
+  /** A villain's side by its place in `sides`, when the name is that side's (Green Goblin). */
+  readonly side?: number;
+  /** A villain in play: the side and stage pressing the chip opens, which its hover shows too. */
+  readonly shows?: { readonly sideIndex: number; readonly stageIndex: number };
+  /** A villain in play: the side it shows on the table, which a link to it opens. */
+  readonly stands?: number;
+}
+
 /** What the choice buttons say, when the sheet was opened from an open decision. */
 export interface InspectChoice {
   readonly optionId: string;
@@ -23,6 +36,8 @@ export interface InspectContext {
   readonly model: InspectModel;
   readonly instanceId: InstanceId | null;
   readonly choice: InspectChoice | undefined;
+  /** The card Back returns to (#1679), by shown name (null: it has none now); absent or null with no way back. */
+  readonly back?: { readonly name: string | null } | null;
   /** Why the card can be read but not chosen. */
   readonly note: string | undefined;
   readonly sideToggle: WordedSideToggle | null;
@@ -36,6 +51,8 @@ export interface InspectContext {
   readonly about?: CardPlaySection | null;
   /** Linked cards of this card (#1135): what it brings into play and, for a linked card, who brings it. */
   readonly linked?: LinkedChips | null;
+  /** The cards the text a player can read on this sheet names (#1679). */
+  readonly named?: readonly NamedChip[];
   /** Guided mode's "How this works" note shows at Full and Hints, never at Off. */
   readonly howItWorksOn: boolean;
   readonly largeCardText: boolean;
@@ -45,6 +62,8 @@ export interface InspectContext {
   readonly siblingIndex: number;
   /** The last step (#1498): which way it went (0 for the card the sheet opened on) and how many steps there have been. */
   readonly stepped: { readonly direction: -1 | 0 | 1; readonly turn: number };
+  /** Counts the cards shown, by a step, a chip or Back: each is read from its top (#1679). */
+  readonly shown: number;
   /** The last input was a touch: the hints name the swipe, not the arrow keys. */
   readonly touchWording: boolean;
   readonly reducedMotion: boolean;
@@ -56,6 +75,7 @@ export interface InspectContext {
 /** The glyphs hung on Inspect's controls, each null while none shows (a mouse, a touch screen, a layout they do not fit). */
 export interface InspectGlyphs {
   readonly close: ControlGlyph | null;
+  readonly back?: ControlGlyph | null;
   readonly side: ControlGlyph | null;
   readonly hint: ControlGlyph | null;
 }

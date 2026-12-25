@@ -485,6 +485,36 @@ describe("the Aftermath screen", () => {
     expect(two.activated).toEqual(["commit"]);
   });
 
+  it("the comic's last beat turns to what was logged before the next issue, never when there is nothing or the campaign is won", async () => {
+    const read = (over: object) => {
+      const opened = open();
+      Object.assign(opened.state, {
+        phase: "summary",
+        record: { id: "run-1", status: "active", seats: [] },
+        comicSteps: [{}],
+        recap: [{ key: "a" }],
+        ...over,
+      });
+      opened.say({ type: "next" });
+      return opened;
+    };
+    const one = read({});
+    await flush();
+    expect(h.requests).toEqual([]);
+    expect(one.view.focus().primary?.()).toBe("next-issue");
+    one.say({ type: "next" });
+    await flush();
+    expect(h.requests.map((request) => request.key)).toEqual([SCENES.campaignOpener]);
+    read({ recap: [] });
+    read({ record: { id: "run-1", status: "won", seats: [] } });
+    await flush();
+    expect(h.requests.map((request) => request.key)).toEqual([
+      SCENES.campaignOpener,
+      SCENES.campaignOpener,
+      SCENES.campaignFinale,
+    ]);
+  });
+
   it("LB and RB step the picker's aspect chips", () => {
     const { view, state, activated } = open();
     state.group = { collectionPick: true, catalog: [] };

@@ -4,6 +4,7 @@ import { INSPECT_EVENT, type InspectEventDetail } from "./inspect-events.types.j
 
 /** The feature event name and the payload each of its types carries (the compiler checks it against InspectEventDetail). */
 export const INSPECT_FEATURE = defineFeature<InspectEventDetail>(INSPECT_EVENT, {
+  back: {},
   close: {},
   dismiss: {},
   side: {},
@@ -22,6 +23,8 @@ export const INSPECT_FEATURE = defineFeature<InspectEventDetail>(INSPECT_EVENT, 
   },
   cardId: {
     id: ["string"],
+    face: oneOfAt<InspectEventDetail, "cardId", "face">()(["flipSide"], true),
+    side: ["number", "undefined"],
   },
   rules: {
     query: ["string"],

@@ -132,6 +132,13 @@ describe("mc-inspect-sections icons (#1518)", () => {
     expect(labels).toEqual(["keywords", "icons on this card"]);
   });
 
+  it("names each stop once when a card shows two icons of a kind, the first unchanged (#1679)", async () => {
+    const [first] = icons.entries;
+    const el = await sections({ ...base, icons: { ...icons, entries: [first!, first!] } });
+    const stops = [...el.shadowRoot!.querySelectorAll(".icon-name")].map((chip) => chip.getAttribute("data-stop"));
+    expect(stops).toEqual([`chip:keyword:${first!.glossaryId}`, `chip:keyword:${first!.glossaryId}:2`]);
+  });
+
   it("draws nothing when icons is null", async () => {
     const el = await sections({ ...base, icons: null });
     expect(el.shadowRoot!.querySelector(".icons")).toBeNull();

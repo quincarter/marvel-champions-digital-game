@@ -31,7 +31,7 @@ export const McSectionHeadingStyles = [
     .rule {
       flex: 1 1 10px;
       height: 3px;
-      background: currentColor;
+      background: var(--mc-heading-rule, currentColor);
       min-width: 10px;
     }
     .right {

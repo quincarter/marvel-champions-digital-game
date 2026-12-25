@@ -5,9 +5,9 @@
 > **Source Document:** `mc65_rulebook-web.pdf` (Hall of Heroes insert, 20 printed pages, 11 PDF pages)  
 > **Included Heroes:** None (scenario pack: three scenarios, one special encounter set, three modular sets)  
 > **How this file was made:** the PDF is photographs of the printed booklet with **no text layer**, so
-> `scripts/scrape_campaign_markdown.py` cannot extract it. This is a hand transcription from the rendered pages, read
-> once; the page numbers below are the booklet's printed pages. Pages 8 to 9 and 12 to 13 are photographed at an angle
-> and the small print is the least certain text. Re-check a line against the PDF before building to it.
+> `scripts/scrape_campaign_markdown.py` cannot extract it. This is a hand transcription from the page photos. Pages 4
+> to 17 are word for word as printed (the expansion symbol before a collector number is written as "collector" or
+> left out); the other pages are summaries.
 
 ## Scenarios in this Expansion
 - **Scenario #1: Shadows in the Night**
@@ -56,61 +56,99 @@ collector number.
   activation.
 
 ## Page 4: Modular Sets, Special Encounter Set, Campaign Mode
-- **Modular sets.** Three: **Black Flower, Deadly Contraptions, Ninja Swarm.** Each can be used in any scenario.
-- **Special encounter set.** **Dark Protégé** has 16 cards in total: six villain cards and 10 other encounter cards
-  linked to those villains. Its cards cannot be used outside the Shadowland Scenario Pack.
-- **Campaign mode.** The three scenarios can be played individually or sequentially as a campaign. To complete the
-  campaign the players must win all three scenarios in order. Each player uses their chosen identity for the entire
-  campaign but may change aspects and alter the deck between scenarios (RRG deck customization).
+### Modular Sets
+
+The Shadowland Scenario Pack contains three modular encounter sets: **Black Flower, Deadly Contraptions,** and **Ninja
+Swarm.** Each can be used in any scenario to add variety and unpredictability.
+
+### Special Encounter Set
+
+The last encounter set, **Dark Protégé**, contains 16 cards in total: six villain cards and 10 other encounter cards
+linked to those villains. Cards from the Dark Protégé special encounter set cannot be used outside of the Shadowland
+Scenario Pack.
+
+### Campaign Mode
+
+In addition to being played individually as standalone adventures, the three scenarios included in the Shadowland
+Scenario Pack can be played sequentially as a campaign! To complete the campaign, the players must win all three
+scenarios in order.
+
+To begin a campaign, the players choose their heroes. Each player must use their chosen identity for the entire
+campaign, but they are free to change aspects and alter the contents of their deck following the deck customization
+rules in the Marvel Champions Rules Reference between scenarios.
 
 ## Page 5: Campaign Mode (continued)
-- Set up each scenario as normal, then follow that scenario's Campaign Instructions in the order listed. When the game
-  ends, if the players won follow the victory instructions in order; if they lost they may reset the scenario and try
-  again with no penalty.
-- **Prohibited cards.** Cards from the **Black Flower** modular set are required by some Campaign Instructions, so it
-  cannot be included as a modular set in any scenario while playing the campaign.
-- **Campaign log** (back cover, p. 20): records each scenario's results. During a campaign certain villains from the
-  Dark Protégé set are checked off in the log; a checked-off villain is removed from the campaign and cannot be used in
-  later scenarios.
+To play a scenario in campaign mode, set up the scenario as per the normal rules of the game. Then, follow that
+scenario's setup instructions in the order in which they are listed in the Campaign Instructions in this rulebook.
+
+When the game ends, if the players won, follow that scenario's victory instructions in the order in which they are
+listed in the Campaign Instructions. If the players lost, they may reset the scenario and try again with no penalty.
+
+### Prohibited Cards
+
+While playing the Shadowland campaign, cards from the **Black Flower** modular encounter set are required by some
+Campaign Instructions, so it cannot be included as a modular set in any scenario.
+
+### Campaign Log
+
+The campaign log found on the back cover of this rulebook tracks the progress of the entire campaign. At the end of each
+scenario, the players record their results by entering information in the campaign log as instructed.
+
+During a campaign, certain villains from the Dark Protégé set will be checked off in the campaign log. Once a villain is
+checked off, it is removed from the campaign and cannot be used in later scenarios.
 
 ## Page 6: Expert Campaign
-Some Setup and Victory instructions are preceded by **Expert Campaign Only**; ignore them unless playing an expert
-campaign.
-- **Persistent Damage.** In the expert campaign each player records remaining hit points in the campaign log after they
-  win a game; this is each player's starting hit points for the next scenario. If the remaining value is greater than
-  the base hit points, record the base value instead.
-- The setup of each scenario offers each player the chance to restore their identity to its starting hit point value by
-  dealing themselves one facedown encounter card.
-- If a player is defeated during a scenario and teammates go on to win, the defeated player does not take part in that
-  scenario's victory steps, but can rejoin for the next scenario by dealing themselves one facedown encounter card during
-  setup to restore their identity to its starting hit point value.
+Players who want a more challenging campaign experience can play using the expert campaign rules.
+
+- Some Setup and Victory instructions are preceded by **Expert Campaign Only**. Ignore these instructions unless you are
+  playing an expert campaign.
+
+### Persistent Damage
+
+While playing the expert campaign, each player must record their remaining hit points in the campaign log after they win
+a game. This determines each player's starting hit points for the next scenario. If a player's remaining hit point value
+is greater than their base hit point value, record their base hit points in the campaign log instead.
+
+The setup instructions for each scenario offer each player the opportunity to restore their identity to its starting hit
+point value by dealing themself one facedown encounter card.
+
+If a player is defeated during a scenario their teammates go on to win, the defeated player does not participate in any
+of the victory steps for that scenario. However, they can rejoin their teammates for the next scenario by dealing
+themself one facedown encounter card during setup to restore their identity to its starting hit point value.
 
 ## Page 7: Scenario #1 Shadows in the Night (story)
-A ninja clan, the Hand, builds Shadowland in Hell's Kitchen. A moonlit silhouette stands atop the tenshu, shouts
-commands, and countless ninjas surround the fortress; the figure leaps to the streets below and attacks.
+Seemingly overnight, a ninja clan called the Hand builds the sinister fortress, Shadowland, at the heart of Hell's
+Kitchen. Citizens live in fear as the Hand imposes brutal martial law on the surrounding neighborhood to enact its
+warped sense of justice. This fear soon escalates into mass panic and widespread fighting in the streets.
+
+As you arrive at Shadowland, you spot a moonlit silhouette standing atop the tenshu. The figure shouts commands to the
+Hand, and countless ninjas quickly surround the fortress in a barricade of blades. Then, with uncanny agility, the
+figure leaps onto the streets below and attacks.
 
 ## Page 8: Scenario #1 New Rules
 ### Villain and Hero Positions
+
 During setup, two double-sided environments are put into play (each named "The Streets Below" on one side and "Atop the
 Tenshu" on the other). One of the environments represents the villain's position outside of Shadowland and has the
-**VILLAIN POSITION** trait; the other represents the hero's position and has the **HERO POSITION** trait.
+**VILLAIN POSITION** trait, while the other represents the hero's position and has the **HERO POSITION** trait.
 
-Some card abilities reference the faceup card with the VILLAIN POSITION trait, which is the villain's position. For
-example, the text "If the villain's position is Atop the Tenshu..." indicates the environment with that trait must have
-its Atop the Tenshu side faceup for that ability's condition to be met. If a card ability instructs players to "change
-the villain's position," flip the card with the VILLAIN POSITION trait to its other side.
+Some card abilities reference the villain's position, which is the faceup card with the **VILLAIN POSITION** trait. For
+example, the text "If the villain's position is Atop the Tenshu..." indicates that the environment card with that trait
+must have its Atop the Tenshu side faceup for that ability's condition to be met. If a card ability instructs players to
+"change the villain's position," flip the card with the **VILLAIN POSITION** trait to its other side.
 
 ### Same and Different Positions
-The Streets Below / Atop the Tenshu environment with the VILLAIN POSITION trait has two abilities: one says "If both
+
+The Streets Below / Atop the Tenshu environment with the **VILLAIN POSITION** trait has two abilities: one says "If both
 positions are the same..." while the other says "If the positions are different...". Both positions are the same if the
-VILLAIN POSITION environment and the HERO POSITION environment share a faceup title, such as if each card's Atop the
-Tenshu side is faceup. The positions are different if the two environments do not share a title.
+**VILLAIN POSITION** environment and the **HERO POSITION** environment share a faceup title, such as if each card's Atop
+the Tenshu side is faceup. The positions are different if the two environments do not share a title.
 
 ## Page 9: Scenario #1 Campaign Instructions
 **Setup**
-- Each player records their identity in the campaign log. Players cannot switch identities during a campaign. If
-  Daredevil's name or Elektra's name is recorded for this campaign, check off the villain with that name in the campaign
-  log, then remove that villain from the campaign.
+- Each player records their identity in the campaign log found on the back cover of this rulebook. Players cannot switch
+  identities during a campaign. If Daredevil's name or Elektra's name is recorded for this campaign, check off the
+  villain with that name in the campaign log, then remove that villain from the campaign.
 - Put 1 **Creeping Corruption** upgrade (collector 72A) from the Black Flower modular set into play under each player's
   control, Setup keyword side faceup. Set any remaining Creeping Corruption upgrades aside. Shuffle each other card from
   that set into the encounter deck.
@@ -124,47 +162,59 @@ Tenshu side is faceup. The positions are different if the two environments do no
 ## Page 10: Scenario #1 Victory (continued)
 - Each player may choose one support or upgrade they control with a cost of 2 or less and record it in the campaign log.
   (Each player will be able to start the next scenario with their chosen card in play at the cost of additional
-  corruption counters on their Creeping Corruption.) Players cannot choose cards without a cost (cards with a cost of
+  corruption counters on their Creeping Corruption.) Players cannot choose cards without a cost (meaning cards with a cost of
   "-").
 - **Expert Campaign Only:** Record each identity's remaining hit points in the campaign log.
 
 ## Page 11: Scenario #2 Shadow Labyrinth (story)
-The compound is a maze of shifting corridors and dead ends, with tripwires, poison darts and deadly contraptions. A
-mysterious figure strikes from the shadows and fades from sight; the walls lurch in sudden shifts, leaving no time to
-think.
+You enter Shadowland, a vast maze of shifting corridors and dead ends. The compound itself is the next enemy you must
+overcome, designed to disorient and punish intruders with tripwires, poison darts, and an assortment of deadly
+contraptions.
+
+Within the labyrinth, you are sometimes confronted by another mysterious figure who strikes from the shadows like a
+whisper in the dark, only to fade from sight whenever you gain the upper hand. The walls around you lurch in sudden
+shifts, leaving no time to think as you delve deeper and deeper into the dark heart of Shadowland.
 
 ## Page 12: Scenario #2 New Rules: The Trap Deck
 The Deadly Contraptions modular set includes seven **TRAP!** treachery cards. During setup, in addition to creating the
-encounter deck, find each TRAP! treachery from the encounter deck and shuffle them together with the Deadly Contraptions
-set and the one TRAP! attachment, **Whisper in the Dark**, from the Shadow Labyrinth set. Together, this forms the 8-card
-trap deck. Additionally, if players customize this scenario by using other modular sets that have cards with the TRAP!
-trait, include each of those cards in the trap deck as well.
+encounter deck, find each **TRAP!** treachery from the encounter deck and shuffle them together with the Deadly
+Contraptions set and the one **TRAP!** attachment, **Whisper in the Dark**, from the Shadow Labyrinth set. Together,
+this forms the 8-card trap deck. Additionally, if players customize this scenario by using other modular sets that have
+cards with the **TRAP!** trait, include each those cards in the trap deck as well.
 
-- When a player is instructed to reveal a card from the trap deck, that player reveals the top card of that deck and
-  resolves the card as normal.
-- Whenever a card with the TRAP! trait would be discarded, place that card into a special discard pile known as the trap
-  discard pile (next to the trap deck).
-- Once the trap deck is empty, shuffle the cards in the trap discard pile together to form a new trap deck. This is not
-  considered resetting the encounter deck (including for the purpose of card abilities), and does not place an
-  acceleration token on the main scheme.
+When a player is instructed to reveal a card from the trap deck, that player reveals the top card of that deck and
+resolves the card as normal.
+
+Whenever a card with the **TRAP!** trait would be discarded, place that card into a special discard pile known as the
+trap discard pile (next to the trap deck).
+
+Once the trap deck is empty, shuffle the cards in the trap discard pile together to form a new trap deck. This is not
+considered resetting the encounter deck (including for the purpose of card abilities), and does not place an
+acceleration token on the main scheme.
 
 ## Page 13: Scenario #2 New Rules (continued)
-- Certain card abilities may shuffle cards from the encounter deck into the trap deck. Whenever a card without the TRAP!
-  trait is discarded, place that card in the encounter discard pile, even if it was previously drawn from the trap deck.
-- Because cards from the encounter deck and the trap deck share the same card back, it is advised to keep the two decks
-  (and their discard piles) in clearly separated sections of the game area.
+Certain card abilities may shuffle cards from the encounter deck into the trap deck. Whenever a card without the
+**TRAP!** trait is discarded, place that card in the encounter discard pile, even if it was previously drawn from the
+trap deck.
+
+Because cards from the encounter deck and from the trap deck share the same card back, it is advised to keep the two
+decks (and their respective discard piles) in clearly separated sections of the game area from one another.
 
 ### Infinite Hit Points
-In this scenario the Shifting Corridors villain has infinite hit points (infinity symbol). A character with infinite hit
-points cannot be defeated by taking damage. However, damage may still be dealt to that character through attacks and card
+
+In this scenario, the Shifting Corridors villain has infinite hit points (∞). A character with infinite hit points
+cannot be defeated by taking damage. However, damage may still be dealt to that character through attacks and card
 abilities.
 
 ### Passage Counters
-During setup, a number of passage counters are placed on the Shifting Corridors villain. Various card abilities remove
-passage counters from Shifting Corridors, and if no passage counters remain, the players lose the game. Because
-Shifting Corridors has infinite hit points, its hit points do not need to be tracked; players are encouraged to use the
-villain's hit point dial to track either the number of passage counters remaining on Shifting Corridors or the amount of
-threat on the Into the Labyrinth main scheme.
+
+During setup, a number of passage counters are placed on the Shifting Corridors villain. Throughout the game, various
+card abilities will remove passage counters from Shifting Corridors, and if no passage counters remain, the players lose
+the game.
+
+Because Shifting Corridors has infinite hit points, its hit points do not need to be tracked for this scenario. As such,
+players are encouraged to use the villain's hit point dial to either track the number of passage counters remaining on
+Shifting Corridors or track the amount of threat on the Into the Labyrinth main scheme.
 
 ## Page 14: Scenario #2 Campaign Instructions: Setup
 - Put 1 Creeping Corruption upgrade (72A) from the Black Flower modular set into play under each player's control, Setup
@@ -177,19 +227,25 @@ threat on the Into the Labyrinth main scheme.
 - Place an additional 3 [per_hero] threat on the main scheme.
 - **Expert Campaign Only:** Set each player's hit points to their remaining hit point value recorded in the campaign log
   for the previous scenario.
-- **Expert Campaign Only:** Each player may deal themselves one facedown encounter card to heal their identity to its
+- **Expert Campaign Only:** Each player may deal themself one facedown encounter card to heal their identity to its
   full hit point value.
 
 ## Page 15: Scenario #2 Victory
 - Each player records if their Creeping Corruption upgrade has the OVERPOWERING trait in the campaign log.
-- Each player may choose one support or upgrade they control with a cost of 2 or less and record it in the campaign log
-  (same wording as scenario #1; cards without a cost cannot be chosen).
+- Each player may choose one support or upgrade they control with a cost of 2 or less and record it in the campaign log.
+  (Each player will be able to start the next scenario with their chosen card in play at the cost of additional
+  corruption counters on their Creeping Corruption.) Players cannot choose cards without a cost (meaning cards with a
+  cost of "-").
 - **Expert Campaign Only:** Record each identity's remaining hit points in the campaign log.
 
 ## Page 16: Scenario #3 Heart of Shadow (story)
-In the final chamber the Hand's leader and master of evil magic, Krahllak, casts a ritual that will spread through New
-York City like the roots of a black flower. He redirects it onto you; an overpowering sense of creeping corruption gnaws at
-your resolve, threatening to turn you into one of Krahllak's dark protégés.
+In the final chamber, you find the Hand's leader and master of evil magic, Krahllak. There, he is casting a ritual that
+will spread throughout New York City like the roots of a black flower, corrupting anyone caught in its grasp.
+
+You leap to attack, but Krahllak redirects the ritual onto you, twisting your mind with a dark invitation to surrender
+to your baser instincts. An overpowering sense of creeping corruption gnaws at your resolve, the pull of power
+threatening to twist you into one of Krahllak's dark protégés. Can you defeat Krahllak and topple Shadowland before it's
+too late, or will Krahllak's dark shroud swallow the city in a veil of nightmares?
 
 ## Page 17: Scenario #3 Campaign Instructions
 **Setup**
@@ -203,15 +259,11 @@ your resolve, threatening to turn you into one of Krahllak's dark protégés.
   deck.
 - **Expert Campaign Only:** Set each player's hit points to their remaining hit point value recorded in the campaign log
   for the previous scenario.
-- **Expert Campaign Only:** Each player may deal themselves one facedown encounter card to heal their identity to its
+- **Expert Campaign Only:** Each player may deal themself one facedown encounter card to heal their identity to its
   full hit point value.
 
 **Victory**
 - The players win the campaign!
-
-Transcriber's note: this page does not print a Creeping Corruption setup step the way pages 9 and 14 do, so scenario #3's
-Creeping Corruption upgrade is presumably carried from the previous scenario (the page counts corruption "on their
-Creeping Corruption upgrade"). Read p. 17 against the PDF before building.
 
 ## Page 18: Frequently Asked Questions
 - **Q.** An effect on The Streets Below reads "Place 3 threat on the main scheme and stun your identity." Can I resolve

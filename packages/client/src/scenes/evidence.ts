@@ -8,6 +8,7 @@
  * hidden pile's cards are never in reach of this file: only their count is. Every card on it opens Inspect.
  */
 import Phaser from "phaser";
+import { t } from "../i18n/translate.js";
 import { AOS_EVIDENCE_COMBINATIONS } from "@mc/content";
 import type { CardId } from "@mc/content";
 import { CARDS_BY_ID } from "../content/pool.js";
@@ -212,7 +213,7 @@ export class EvidenceOverlay extends Phaser.Scene {
     this.#buttons.push(
       new McButton(this, {
         kind: "secondary",
-        label: "Close",
+        label: t("common.close"),
         type: { ...typeRole.label, size: 13 },
         rect: closeRect,
         onClick: () => this.scene.stop(),

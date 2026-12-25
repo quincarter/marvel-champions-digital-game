@@ -5,6 +5,7 @@
 import type { CampaignDefinition } from "@mc/engine";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import type { DossierHero, DossierLog, DossierOverview } from "../../../view/campaign-dossier-model.js";
+import type { DossierFresh } from "../../../view/campaign-dossier-fresh.js";
 import type { RunIssueRow } from "../../../view/campaign-run-model.js";
 import type { CampaignDossierData, DossierTab } from "../routes.js";
 
@@ -30,6 +31,10 @@ export interface LoadedDossier {
   /** A stored online copy (read-only): who hosted it and the seat this device held; null for a run. */
   readonly copy: { readonly hostName: string | null; readonly seatNumber: number | null } | null;
   readonly definition: CampaignDefinition;
+  /** What the last won issue changed; null for a run with no win. */
+  readonly fresh: DossierFresh | null;
+  /** The tabs that had not shown those changes when this visit began: their marks stay up for the whole visit. */
+  readonly unseen: ReadonlySet<DossierTab>;
   /** Each seat's Heroes sheet, built the first time the seat is looked at and kept for the visit. */
   readonly heroes: Map<number, DossierHero | null>;
 }

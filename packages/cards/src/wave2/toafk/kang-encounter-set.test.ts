@@ -94,6 +94,59 @@ describe("Kang / Temporal encounter set (kang-encounter-set.ts)", () => {
     expect(obligation?.tucked).toContain(allyId);
   });
 
+  // RRG 1.8 "Tuck" (p. 45): "When a card leaves play, each card tucked under it is discarded."
+  it("Time-Travel Hijinks (11021): its player is eliminated, and another player's upgrade under it goes to that player's discard pile", () => {
+    const base = startWave2Game(
+      wave2Scenario("kang", {
+        players: [{ starterDeckId: "hawkeye-leadership" }, { starterDeckId: "spider-woman-aggression-justice" }],
+        seed: 2026,
+      }),
+    );
+    // P2's upgrade under P1's control: the only card P1 controls, so the one Time-Travel Hijinks takes.
+    const upgrade = [...playerOf(base, P2).deck, ...playerOf(base, P2).hand].find(
+      (id) => cardOf(base, id)?.type === "upgrade",
+    )!;
+    const deckId = Object.keys(base.encounterDecks)[0]!;
+    // Kang's boost card for each player, then P1's encounter card.
+    const hijinks = base.encounterDecks[deckId]!.deck[2]!;
+    let state: GameState = {
+      ...base,
+      players: base.players.map((p) => ({
+        ...p,
+        deck: p.deck.filter((id) => id !== upgrade),
+        hand: p.hand.filter((id) => id !== upgrade),
+        playArea: p.playerId === P1 ? [...p.playArea, upgrade] : p.playArea,
+      })),
+    };
+    state = patchInstance(patchInstance(state, upgrade, { controllerId: P1, faceup: true }), hijinks, {
+      cardId: "11021" as never,
+    });
+    state = settle(runWave2(state, endTurn(P1), endTurn(P2)), firstLegal, undefined, WAVE2_DEPS);
+    expect(playerOf(state, P1).playArea).toContain(hijinks);
+    expect(inst(state, hijinks).tucked).toEqual([upgrade]);
+
+    // P1 has no hit points left when P2's attack is swept.
+    let spent = patchInstance(runWave2(state, toHero(P2)), identityOf(state, P1), { damage: 99 });
+    // Kang gained a tough status card in the villain phase, which would stop the damage and so the sweep.
+    spent = patchInstance(spent, spent.villains[0]!.instanceId, {
+      statuses: { stunned: 0, confused: 0, tough: 0 },
+    });
+    const after = settle(
+      runWave2(spent, {
+        type: "basicAttack",
+        playerId: P2,
+        attackerInstanceId: identityOf(spent, P2),
+        targetInstanceId: spent.villains[0]!.instanceId,
+      }),
+      firstLegal,
+      undefined,
+      WAVE2_DEPS,
+    );
+    expect(playerOf(after, P1).eliminated).toBe(true);
+    expect(playerOf(after, P2).discard).toContain(upgrade);
+    expect(inst(after, hijinks).tucked).toEqual([]);
+  });
+
   // RRG 1.8 "'Then'" (p. 44): with no ally/upgrade/support in play, the required `chooseTarget` finds nothing, so
   // "then place it facedown under this card" doesn't attempt to resolve either.
   it("Time-Travel Hijinks (11021): with nothing to discard, nothing is tucked", () => {

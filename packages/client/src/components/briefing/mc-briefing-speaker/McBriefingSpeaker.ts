@@ -1,5 +1,6 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { ThemeStyles } from "@mc/ui";
+import { EntranceStyles } from "../../campaign/shared/entrance.styles.js";
 import "../mc-briefing-speech-bubble/mc-briefing-speech-bubble.js";
 import { McBriefingSpeakerStyles } from "./mc-briefing-speaker.styles.js";
 import type { SpeakerModel } from "./mc-briefing-speaker.types.js";
@@ -14,7 +15,7 @@ import type { SpeakerModel } from "./mc-briefing-speaker.types.js";
  * @attr phone - The phone size: a 64px portrait instead of 84px.
  */
 export class McBriefingSpeaker extends LitElement {
-  static override styles = [ThemeStyles, McBriefingSpeakerStyles];
+  static override styles = [ThemeStyles, EntranceStyles, McBriefingSpeakerStyles];
 
   static override properties: PropertyDeclarations = {
     model: { attribute: false },

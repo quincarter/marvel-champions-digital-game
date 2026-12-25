@@ -2,9 +2,13 @@ import { html, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import "../mc-market-cell/mc-market-cell.js";
 import { MarketElement } from "../shared/MarketElement.js";
+import { EntranceStyles } from "../../campaign/shared/entrance.styles.js";
 import { MarketTextStyles } from "../shared/market.styles.js";
 import type { MarketLayout, MarketStallModel } from "../market.types.js";
 import { McMarketStallStyles } from "./mc-market-stall.styles.js";
+
+/** The most cards the arrival turns over. */
+const ARRIVING_MAX = 6;
 
 /**
  * # Market stall
@@ -18,7 +22,7 @@ import { McMarketStallStyles } from "./mc-market-stall.styles.js";
  * @attr columns - How many columns of cards.
  */
 export class McMarketStall extends MarketElement {
-  static override styles = [MarketTextStyles, McMarketStallStyles];
+  static override styles = [MarketTextStyles, EntranceStyles, McMarketStallStyles];
 
   static override properties: PropertyDeclarations = {
     model: { attribute: false },
@@ -66,6 +70,14 @@ export class McMarketStall extends MarketElement {
     const m = this.model;
     if (!m) return nothing;
     this.style.setProperty("--columns", String(this.columns));
+    // The arrival turns over only the cards in the first view: two rows of them.
+    const first = new Set(
+      m.tiers
+        .flatMap((tier) => tier.cards)
+        .slice(0, Math.min(ARRIVING_MAX, this.columns * 2))
+        .map((card) => card.cardId),
+    );
+    let arriving = 0;
     return html`${
         m.tiers.length === 0
           ? html`<p class="body empty">${m.empty ?? ""}</p>`
@@ -84,6 +96,7 @@ export class McMarketStall extends MarketElement {
                       (card) => card.cardId,
                       (card) =>
                         html`<mc-market-cell
+                          class=${first.has(card.cardId) ? `arrive a${arriving++}` : ""}
                           layout=${this.layout}
                           .legend=${card.stop === this.focusedStop ? m.legend : null}
                           .model=${card}

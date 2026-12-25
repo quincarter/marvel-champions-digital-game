@@ -7,7 +7,8 @@
  *
  * Only the decision a card forces on the local player qualifies. Anything with a way out (`minSelections` 0: a "may" or
  * "up to"), a pick of several, a search (`chooseCards`), a payment, an order or a damage split is a real decision and is
- * asked as before.
+ * asked as before. The one search answered here is the one that finds only copies of one card, or the last copy of the
+ * card it names (`sameCopyAnswerOf`).
  */
 import type { PendingChoice } from "@mc/engine";
 
@@ -53,6 +54,17 @@ export function soleMandatoryTargetOf(choice: PendingChoice, local: boolean): st
   if (choice.minSelections !== 1 || choice.maxSelections !== 1 || choice.ordered) return null;
   if (choice.options.length !== 1) return null;
   return choice.options[0]!.optionId;
+}
+
+/**
+ * The option id to answer a search with when all it can find is copies of one card in one deck (`sameCopies`: The
+ * Armies of Thanos' "a copy of Black Order Besieger"), else null. Which copy is taken changes nothing, so nobody is
+ * asked, whoever's rule makes the search and whatever is open over the table (issue #1677).
+ */
+export function sameCopyAnswerOf(choice: PendingChoice, local: boolean): string | null {
+  if (!local || choice.prompt.kind !== "chooseCards" || choice.prompt.sameCopies !== true) return null;
+  if (choice.minSelections !== 1 || choice.maxSelections !== 1) return null;
+  return choice.options[0]?.optionId ?? null;
 }
 
 /**
@@ -127,7 +139,10 @@ export function decideSoleTargetAnswer(choice: PendingChoice, situation: SoleTar
   if (situation.remembered) return { kind: "manual" };
   const only = soleMandatoryTargetOf(choice, situation.local);
   // A known answer is not a pick the walkthrough shows: it is sent with the villain phase open too.
-  const known = only === null && situation.local ? (situation.knownAnswer ?? null) : null;
+  const known =
+    only === null && situation.local
+      ? (sameCopyAnswerOf(choice, situation.local) ?? situation.knownAnswer ?? null)
+      : null;
   const answer = only ?? known;
   if (answer === null) return { kind: "manual" };
   if (only !== null && situation.villainPhaseOpen) return { kind: "manual" };

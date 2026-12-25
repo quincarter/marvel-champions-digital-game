@@ -23,12 +23,15 @@ import { campaignService } from "../../../session.js";
 import {
   answerMarketAsk,
   canAddToCart,
+  cartTotalOf,
   isMarketPendingChoice,
   type MarketCartItem,
 } from "../../../view/campaign-market-model.js";
+import { keeperReactionOf } from "../../../view/market-keeper.js";
+import { holdKeeper } from "./keeper-model.js";
 import type { CampaignScreenHost } from "../shared/campaign-screen-host.js";
 import { runTransaction, step as step_ } from "../shared/transaction.js";
-import { cardOf, numberField } from "./catalog.js";
+import { cardOf, marketCatalog, numberField } from "./catalog.js";
 import type { MarketState } from "./state.js";
 
 type ComposeResult = Awaited<ReturnType<ReturnType<typeof campaignService>["compose"]>>;
@@ -159,6 +162,14 @@ export class MarketFlow {
       const remaining = numberField(seat?.fields.units) - this.spentThisVisit(seatNumber);
       if (!canAddToCart(price, state.cart, remaining)) return;
       state.cart = [...state.cart, { cardId, price }];
+      const line = keeperReactionOf({
+        added: { cardId, price },
+        cartSize: state.cart.length,
+        left: remaining - cartTotalOf(state.cart),
+        prices: marketCatalog().prices,
+      });
+      // A card that earns no word leaves the last one up.
+      if (line) state.keeper.reaction = { cart: state.cart.map((item) => item.cardId), line };
     }
     this.draw();
   }
@@ -185,10 +196,17 @@ export class MarketFlow {
     if (state.busy || state.receiptOpen) return;
     const seatNumber = state.pending?.seatNumber ?? null;
     state.notice = null;
-    for (;;) {
-      const pending = state.pending;
-      if (!pending || pending.seatNumber !== seatNumber || !isMarketPendingChoice(pending, cardOf)) break;
-      if (!(await this.#askOnce(pending))) return;
+    holdKeeper(state);
+    state.checkingOut = true;
+    try {
+      for (;;) {
+        const pending = state.pending;
+        if (!pending || pending.seatNumber !== seatNumber || !isMarketPendingChoice(pending, cardOf)) break;
+        if (!(await this.#askOnce(pending))) return;
+      }
+    } finally {
+      state.checkingOut = false;
+      state.keeper.held = null;
     }
     this.syncSeat();
     this.draw();
@@ -231,6 +249,8 @@ export class MarketFlow {
       visit: () => this.host.alive(),
     });
     state.busy = false;
+    // Over, for a checkout that failed: its last draw is of a shelf in use again.
+    if (result.status !== "committed") state.checkingOut = false;
     if (result.status === "refused") {
       // The hand-over was refused: the ask is put back as it was found, with a word for the player.
       state.answers = before.answers;

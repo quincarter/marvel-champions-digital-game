@@ -17,6 +17,11 @@
 | `model` | property  | `PoolModel`.        |
 | `phone` | attribute | The stacked groups. |
 
+## Entrance
+
+The rows (or the finale groups) are a `mc-enter-rows` list: they arrive one after another when a page sets `--mc-enter-row`
+(`components/campaign/shared/README.md`).
+
 ## Events
 
 - none

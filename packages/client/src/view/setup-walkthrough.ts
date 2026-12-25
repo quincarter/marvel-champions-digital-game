@@ -36,6 +36,7 @@
  */
 
 import type { AnyCard } from "@mc/content";
+import { languageNow, t, tPlural } from "../i18n/translate.js";
 import {
   activeVillain,
   cardOf,
@@ -44,17 +45,21 @@ import {
   type EngineDeps,
   type GameEvent,
   type GameState,
+  type GameStep,
   type InstanceId,
   type PlayerId,
 } from "@mc/engine";
 import type { ArtSource } from "../art/art-source.js";
+import { aspectName } from "./aspect-stamp.js";
+import { blindRevealOf, eventsForBlindLog, type BlindConfig } from "./civil-war-blind.js";
 import { characterPanel, deckAspect, handCardView, schemePanel, type HandCardView } from "./board-model.js";
 import { foeWord } from "./foe-words.js";
+import { cardDisplayName } from "./hero-names.js";
 import { hpNumber } from "./hp-format.js";
 import { inspectModel } from "./inspect-model.js";
 import { appendEvents, emptyLog, plainLogLine, type LogLine, type LogState } from "./log-lines.js";
 import { shownLines } from "./log-words.js";
-import { playerName } from "./names.js";
+import { cardName, playerName } from "./names.js";
 export { creationEventsOf } from "./creation-events.js";
 
 export type SetupStepState = "done" | "current" | "pending";
@@ -73,7 +78,7 @@ export interface SetupSeatStatus {
   /** "Aggression · obligation Ritual Combat shuffled in", or "" when neither is known. */
   readonly subtitle: string;
   readonly state: SetupSeatState;
-  /** "Deciding", "Kept 6 · ready", "Mulliganed 2 · redrawing", "Still deciding". */
+  /** "Deciding", "Kept 6 · ready", "Mulliganed 2 · redrawing", "Still deciding", "Waiting for a hand" (nothing dealt). */
   readonly statusLabel: string;
   readonly handSize: number;
   /** Cards actually discarded so far, once resolved; null while still deciding or waiting. */
@@ -98,6 +103,8 @@ export interface SetupRevealedCard {
 export interface SetupWalkthroughView {
   readonly stepLabel: string;
   readonly checklist: readonly SetupChecklistItem[];
+  /** Whether the opening hands are dealt (RRG 1.8 Appendix II step 14). Before that no seat has kept anything. */
+  readonly handsDealt: boolean;
   readonly villainName: string;
   readonly mainSchemeName: string;
   readonly startingThreat: number;
@@ -220,6 +227,8 @@ export interface SetupWalkthroughUpdate {
   readonly commandTrail: readonly { readonly events: readonly GameEvent[] }[];
   /** The game's creation events, as the store keeps them (`creationEventsOf`); null when it never saw them. */
   readonly creationEvents: readonly GameEvent[] | null;
+  /** The game's config: a blind game's log never names its hidden stage 2 (Pause and a bug report read this log). */
+  readonly config?: BlindConfig | null;
 }
 
 /** The setup screen's running state: the accumulator it draws, and what it needs to build that again from scratch. */
@@ -272,8 +281,11 @@ export function trackSetupWalkthrough(
     seen.creationEvents === update.creationEvents
   )
     return tracker;
+  const blind = blindRevealOf(update.config, state);
+  const fold = (log: SetupWalkthroughLog, events: readonly GameEvent[]): SetupWalkthroughLog =>
+    advanceSetupWalkthroughLog(log, eventsForBlindLog(events, blind), state, perspectiveId, deps);
   const rebuild = (events: readonly GameEvent[]): SetupWalkthroughLog => {
-    const built = advanceSetupWalkthroughLog(emptySetupWalkthroughLog(), events, state, perspectiveId, deps);
+    const built = fold(emptySetupWalkthroughLog(), events);
     // A history without the game's creation keeps the seed already seen.
     return built.seed === null ? { ...built, seed: tracker.log.seed } : built;
   };
@@ -299,9 +311,7 @@ export function trackSetupWalkthrough(
   if (complete) return { log: rebuild([...(base ?? []), ...trailEvents]), base, seen: update };
 
   const fresh = seen === null || seen.version !== update.version || seen.lastEvents !== update.lastEvents;
-  const folded = fresh
-    ? advanceSetupWalkthroughLog(tracker.log, update.lastEvents, state, perspectiveId, deps)
-    : tracker.log;
+  const folded = fresh ? fold(tracker.log, update.lastEvents) : tracker.log;
   return {
     log: withTrailMulligans(folded, update.commandTrail, update.version, update.lastEvents),
     base,
@@ -309,42 +319,107 @@ export function trackSetupWalkthrough(
   };
 }
 
-/** The setup steps this screen tracks, in the order `GameStep`'s own "setup" kinds run. */
-const SETUP_STEP_ORDER = ["drawStartingHands", "mulligan", "playerSetupAbilities"] as const;
+/** How far setup has got, as this screen tells it (its checklist's chips and whether hands are dealt). */
+export type SetupProgress = "beforeScenario" | "resolvingSetup" | "mulligan" | "playerSetup" | "done";
 
 /**
- * True while the scenario has not been set up yet: a campaign instruction that runs before it (an expert campaign's
- * "rejoin or sit out", `beforeScenarioSetup`) is asking, over a table with no threat, no setup cards and no hands.
+ * A step kind with no place here is a type error, never a chip that silently reads as done (issue #1677). An older build
+ * in a newer host's room can still meet one: `fallback` keeps its screen up.
  */
-const beforeScenarioSetup = (state: GameState): boolean =>
-  state.step.phase === "setup" && state.step.kind === "scenarioSetup";
+const unmapped = <T>(_step: never, fallback: T): T => fallback;
 
-function stateFor(state: GameState, stepKind: (typeof SETUP_STEP_ORDER)[number]): SetupStepState {
-  if (beforeScenarioSetup(state)) return "pending";
-  if (state.step.phase !== "setup") return "done";
-  const current = SETUP_STEP_ORDER.indexOf(state.step.kind as (typeof SETUP_STEP_ORDER)[number]);
-  const target = SETUP_STEP_ORDER.indexOf(stepKind);
-  if (current < 0) return "done";
-  if (current > target) return "done";
-  if (current === target) return "current";
-  return "pending";
+/**
+ * Where a `GameStep` stands. A campaign window pushes its instructions after moving the step on, so a choice one of them
+ * asks reads as the step that follows the window; a `scenarioSetup` step is therefore a campaign asking before the
+ * scenario is set up ("rejoin or sit out"), over a table with no threat, no setup cards and no hands.
+ */
+export function setupProgressOf(step: GameStep): SetupProgress {
+  if (step.phase !== "setup") return "done";
+  switch (step.kind) {
+    case "campaignWindow":
+      switch (step.window) {
+        case "beforeScenarioSetup":
+          return "beforeScenario";
+        case "afterScenarioSetup":
+        case "beforeStartingHands":
+        case "beforePlayerSetup":
+          return "resolvingSetup";
+        case "afterMulligans":
+          return "playerSetup";
+        default:
+          return unmapped(step.window, "resolvingSetup");
+      }
+    case "scenarioSetup":
+      return "beforeScenario";
+    case "villainSetupAbilities":
+    case "scenarioSetupInstructions":
+    case "teamScenarioSetup":
+    // The step a standalone game sits on while the scenario's own setup abilities are still resolving.
+    case "drawStartingHands":
+      return "resolvingSetup";
+    case "mulligan":
+      return "mulligan";
+    case "playerSetupAbilities":
+      return "playerSetup";
+    default:
+      return unmapped(step, "resolvingSetup");
+  }
+}
+
+/** Opening hands are dealt once setup is past the draw. */
+const handsDealtAt = (progress: SetupProgress): boolean =>
+  progress === "mulligan" || progress === "playerSetup" || progress === "done";
+
+const CHIP_ORDER: readonly SetupProgress[] = ["beforeScenario", "resolvingSetup", "mulligan", "playerSetup", "done"];
+
+function stateFor(progress: SetupProgress, chip: "resolvingSetup" | "mulligan" | "playerSetup"): SetupStepState {
+  const at = CHIP_ORDER.indexOf(progress);
+  const target = CHIP_ORDER.indexOf(chip);
+  return at > target ? "done" : at === target ? "current" : "pending";
+}
+
+function foeOf(state: GameState, lower: boolean): string {
+  return foeWord(cardOf(state, activeVillain(state).instanceId), { lower, lang: languageNow() });
 }
 
 function checklistOf(state: GameState, deps: EngineDeps, revealedCount: number): readonly SetupChecklistItem[] {
+  const progress = setupProgressOf(state.step);
   const scheme = schemePanel(state, state.mainScheme.instanceId, deps, true);
-  const foe = foeWord(cardOf(state, activeVillain(state).instanceId));
+  const placedLabel = t("setupScreen.checklist.placed", { foe: foeOf(state, false) });
+  // Before the scenario is set up nothing is placed yet: the chips say so instead of reading as done.
+  const before = progress === "beforeScenario";
   return [
-    // Before the scenario is set up nothing is placed yet: the chips say so instead of reading as done.
-    beforeScenarioSetup(state)
-      ? { key: "placed", label: `${foe} & main scheme placed`, state: "current" as const }
-      : { key: "placed", label: `${foe} & main scheme placed`, state: "done" as const },
-    beforeScenarioSetup(state)
-      ? { key: "threat", label: "Starting threat", state: "pending" as const }
-      : { key: "threat", label: `${scheme.threat} starting threat`, state: "done" as const },
-    { key: "revealed", label: `Setup cards revealed — ${revealedCount}`, state: stateFor(state, "drawStartingHands") },
-    { key: "mulligan", label: "Opening hands — mulligan", state: stateFor(state, "mulligan") },
-    { key: "firstPlayer", label: "First player token", state: stateFor(state, "playerSetupAbilities") },
+    { key: "placed", label: placedLabel, state: before ? "current" : "done" },
+    before
+      ? { key: "threat", label: t("setupScreen.checklist.threat"), state: "pending" }
+      : { key: "threat", label: t("setupScreen.checklist.threatCount", { count: scheme.threat }), state: "done" },
+    {
+      key: "revealed",
+      label: t("setupScreen.checklist.revealed", { count: revealedCount }),
+      state: stateFor(progress, "resolvingSetup"),
+    },
+    { key: "mulligan", label: t("setupScreen.checklist.mulligan"), state: stateFor(progress, "mulligan") },
+    { key: "firstPlayer", label: t("setupScreen.checklist.firstPlayer"), state: stateFor(progress, "playerSetup") },
   ];
+}
+
+/** The header's words for the step in progress, sentence-style (the chips' own labels are upper-cased). */
+function captionOf(state: GameState, key: SetupChecklistItem["key"] | null): string {
+  switch (key) {
+    case "placed":
+    case "threat":
+      return t("setupScreen.caption.placed", { foe: foeOf(state, true) });
+    case "revealed":
+      return t("setupScreen.caption.resolving");
+    case "mulligan":
+      return t("setupScreen.caption.mulligan");
+    case "firstPlayer":
+      return t("setupScreen.caption.firstPlayer");
+    case null:
+      return t("setupScreen.caption.done");
+    default:
+      return unmapped(key, t("setupScreen.caption.resolving"));
+  }
 }
 
 /** RRG 1.8 Appendix II step 4: each hero's own obligation card, shuffled into the encounter deck. Read straight off the printed identity, the same field S3's `view/encounter-preview.ts` reads (no engine re-derivation). */
@@ -358,7 +433,7 @@ function obligationNoteOf(
   const identity = cardOf(state, player.identity.instanceId);
   if (!identity || identity.type !== "hero_identity") return null;
   const obligation = cardsById.get(identity.obligationCardId as string);
-  return obligation ? `obligation ${obligation.name} shuffled in` : null;
+  return obligation ? t("setupScreen.seat.obligation", { name: cardDisplayName(obligation) }) : null;
 }
 
 function seatStatusOf(
@@ -376,28 +451,28 @@ function seatStatusOf(
   const isCurrent = state.pendingChoice?.prompt.kind === "mulligan" && state.pendingChoice.playerId === playerId;
   const mulliganed = accumulator.mulliganedCounts[playerId] ?? 0;
 
+  // Nothing dealt yet: no seat has kept or mulliganed anything (issue #1677).
+  const dealt = handsDealtAt(setupProgressOf(step));
   const seatState: SetupSeatState = isCurrent
     ? "deciding"
-    : stillDeciding
+    : stillDeciding || !dealt
       ? "waiting"
       : mulliganed > 0
         ? "mulliganed"
         : "kept";
   const handSize = player?.hand.length ?? 0;
-  const statusLabel: string =
-    seatState === "deciding"
-      ? "Deciding"
+  const statusLabel: string = !dealt
+    ? t("setupScreen.seat.noHand")
+    : seatState === "deciding"
+      ? t("setupScreen.seat.deciding")
       : seatState === "waiting"
-        ? "Still deciding"
+        ? t("setupScreen.seat.stillDeciding")
         : seatState === "mulliganed"
-          ? `Mulliganed ${mulliganed} · redrawing`
-          : `Kept ${handSize} · ready`;
+          ? t("setupScreen.seat.mulliganed", { count: mulliganed })
+          : t("setupScreen.seat.kept", { count: handSize });
 
   const aspect = deckAspect(state, playerId);
-  const subtitle = [
-    aspect ? aspect.charAt(0).toUpperCase() + aspect.slice(1) : null,
-    obligationNoteOf(state, playerId, cardsById),
-  ]
+  const subtitle = [aspect ? aspectName(aspect, languageNow()) : null, obligationNoteOf(state, playerId, cardsById)]
     .filter((part): part is string => part !== null)
     .join(" · ");
 
@@ -437,46 +512,39 @@ export function staticSetupLines(
   const villainPanel = characterPanel(state, villain.instanceId, deps);
   const deckSize = state.encounterDecks[villain.encounterDeckId]?.deck.length ?? 0;
   const scheme = schemePanel(state, state.mainScheme.instanceId, deps, true);
-  const mainSchemeName = cardOf(state, state.mainScheme.instanceId)?.name ?? "the main scheme";
+  const mainSchemeName = cardName(state, state.mainScheme.instanceId);
   const obligationCount = playerOrder(state).filter(
     (player) => obligationNoteOf(state, player.playerId, cardsById) !== null,
   ).length;
   const handSizes = playerOrder(state).map((player) => getPlayer(state, player.playerId)?.hand.length ?? 0);
+  const progress = setupProgressOf(state.step);
+
+  const lines = (texts: readonly string[]): readonly LogLine[] =>
+    texts.map((text, index) => ({
+      id: `setup-fact-${index}`,
+      ref: t("setupScreen.fact.ref"),
+      round: 0,
+      text,
+      tags: [],
+      voice: "scenario" as const,
+    }));
 
   // Before the scenario is set up there is nothing to report but the seed: the villain, schemes and hands come next.
-  if (beforeScenarioSetup(state)) {
-    return [
-      {
-        id: "setup-fact-0",
-        ref: "Setup",
-        round: 0,
-        text:
-          seed !== null
-            ? `Seed ${seed} · waiting on a decision before the table is set up`
-            : "Waiting on a decision before the table is set up",
-        tags: [],
-        voice: "scenario" as const,
-      },
-    ];
+  if (progress === "beforeScenario") {
+    return lines([seed !== null ? t("setupScreen.fact.seedWaiting", { seed }) : t("setupScreen.fact.waiting")]);
   }
-  const texts = [
-    seed !== null ? `Seed ${seed} · encounter deck shuffled (${deckSize})` : null,
-    `${villainPanel.name} placed at stage ${villain.stageIndex + 1}${villainPanel.hp ? ` — ${hpNumber(villainPanel.hp.max)} HP` : ""}`,
-    `${mainSchemeName} — ${scheme.threat} starting threat`,
-    obligationCount > 0
-      ? `${obligationCount} obligation${obligationCount === 1 ? "" : "s"} shuffled into the encounter deck`
-      : null,
-    `Opening hands dealt: ${handSizes.join(" / ")}`,
-  ].filter((text): text is string => text !== null);
-
-  return texts.map((text, index) => ({
-    id: `setup-fact-${index}`,
-    ref: "Setup",
-    round: 0,
-    text,
-    tags: [],
-    voice: "scenario" as const,
-  }));
+  const at = { name: villainPanel.name, stage: villain.stageIndex + 1 };
+  return lines(
+    [
+      seed !== null ? t("setupScreen.fact.seed", { seed, count: deckSize }) : null,
+      villainPanel.hp
+        ? t("setupScreen.fact.villainHp", { ...at, hp: hpNumber(villainPanel.hp.max) })
+        : t("setupScreen.fact.villain", at),
+      t("setupScreen.fact.scheme", { name: mainSchemeName, threat: scheme.threat }),
+      obligationCount > 0 ? tPlural("setupScreen.fact.obligations", obligationCount) : null,
+      handsDealtAt(progress) ? t("setupScreen.fact.hands", { sizes: handSizes.join(" / ") }) : null,
+    ].filter((text): text is string => text !== null),
+  );
 }
 
 function revealedCardOf(
@@ -508,11 +576,14 @@ export function setupWalkthroughViewOf(
   const current = currentIndex >= 0 ? checklist[currentIndex] : null;
   // "Step 5 of 6 · opening hands — mulligan": the header's inline caption (fidelity pass, 2026-09-18, D06) —
   // the current step's own checklist label, lowercased, or a wrap-up note once every step is done.
-  const stepLabel = `Step ${Math.min(stepIndex + 1, checklist.length)} of ${checklist.length} · ${current ? current.label.toLowerCase() : "handing off to the board"}`;
+  const stepLabel = t("setupScreen.stepCaption", {
+    step: Math.min(stepIndex + 1, checklist.length),
+    total: checklist.length,
+    doing: captionOf(state, current?.key ?? null),
+  });
 
-  const foeCard = cardOf(state, activeVillain(state).instanceId);
-  const villainName = foeCard?.name ?? `the ${foeWord(foeCard, { lower: true })}`;
-  const mainSchemeName = cardOf(state, state.mainScheme.instanceId)?.name ?? "the main scheme";
+  const villainName = cardName(state, activeVillain(state).instanceId);
+  const mainSchemeName = cardName(state, state.mainScheme.instanceId);
   const startingThreat = schemePanel(state, state.mainScheme.instanceId, deps, true).threat;
 
   const seats = playerOrder(state).map((player) =>
@@ -523,6 +594,7 @@ export function setupWalkthroughViewOf(
   return {
     stepLabel,
     checklist,
+    handsDealt: handsDealtAt(setupProgressOf(state.step)),
     villainName,
     mainSchemeName,
     startingThreat,

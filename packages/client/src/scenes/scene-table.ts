@@ -67,6 +67,7 @@ export const SCENE_LOADERS: Readonly<Record<string, () => Promise<SceneClass>>> 
   [SCENES.gameOver]: () => import("./game-over.js").then((m) => m.GameOverScene),
   [SCENES.pause]: () => import("./pause.js").then((m) => m.PauseOverlay),
   [SCENES.rules]: () => import("./rules.js").then((m) => m.RulesOverlay),
+  [SCENES.missionGuide]: () => import("./mission-guide.js").then((m) => m.MissionGuideOverlay),
   [SCENES.settings]: () => import("./settings.js").then((m) => m.SettingsOverlay),
   [SCENES.unlocks]: () => import("./unlocks.js").then((m) => m.UnlocksOverlay),
   [SCENES.unlockConfirm]: () => import("./unlock-confirm.js").then((m) => m.UnlockConfirmOverlay),

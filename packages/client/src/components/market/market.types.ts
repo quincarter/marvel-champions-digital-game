@@ -33,9 +33,12 @@ export type MarketLayout = "phone" | "phoneLandscape" | "tabletPortrait" | "wide
 
 export interface MarketWalletModel {
   readonly name: string;
-  /** "6 → 4U". */
-  readonly balance: string;
+  /** Units when the visit began, and once everything bought and in the cart is paid for ("6 → 4U"). */
+  readonly before: number;
+  readonly after: number;
   readonly active: boolean;
+  /** Less motion is asked for: a new balance shows at once instead of counting. */
+  readonly still?: boolean;
 }
 
 export interface MarketChipModel {

@@ -305,6 +305,24 @@ describe("campaignRunModel on a choice graph (Fear No Evil)", () => {
     expect(model.issueNumber).toBe(6);
   });
 
+  it("the Kingpin opens after a case has Failed too, and a run that ended with him says how", () => {
+    const settled = Object.fromEntries(
+      FNE.graph.nodes.filter((node) => node.id !== "kingpin").map((node) => [node.id, "completed"]),
+    );
+    const resolved = { ...settled, "the-raft-breakout": "failed" };
+    const at = (over: Record<string, unknown>) =>
+      campaignRunModel(
+        run({ position: { nextNodeId: null, resolved, progress: {} }, ...over }),
+        FNE,
+        storyFor("fne"),
+        cardName,
+      ).issues.at(-1);
+    expect(at({})).toMatchObject({ nodeId: "kingpin", status: "open", number: 6 });
+    const history = (outcome: string) => [{ nodeId: "kingpin", outcome, steps: [] }];
+    expect(at({ status: "won", history: history("won") })).toMatchObject({ status: "finished", won: true });
+    expect(at({ status: "lost", history: history("lost") })).toMatchObject({ status: "finished", won: false });
+  });
+
   it("a lost campaign seals what was left", () => {
     const model = campaignRunModel(run({ status: "lost" }), FNE, storyFor("fne"), cardName);
     expect(model.finished).toBe(true);
