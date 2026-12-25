@@ -59,6 +59,8 @@ export interface MissionGuideData {
   readonly villain?: string;
   /** The campaign instructions the game was composed with, by id. */
   readonly instructions?: readonly string[];
+  /** Opened over a running battle, so what it has told is listed. */
+  readonly overBattle?: true;
   /** Opens on this section instead of the contents. */
   readonly section?: "differences";
 }

@@ -1,10 +1,9 @@
 import { describe, expect, test } from "vitest";
-import type { Adjustment, GameEvent, GameState, LogValue } from "@mc/engine";
+import type { Adjustment, GameEvent, GameState } from "@mc/engine";
 import { seedMojoComposed, type MojoRunStop } from "../campaign/dev-fixtures.js";
-import { battlesOf, clear, defeat, find, first, heroForm, play, withLog } from "./battle-story-testing.js";
+import { battlesOf, clear, defeat, find, first, flag, heroForm, play, withLog } from "./battle-story-testing.js";
 
 const { battle, opening, lines } = battlesOf<MojoRunStop>("mojo", seedMojoComposed);
-const flag = (value: boolean): LogValue => ({ kind: "flag", value });
 const adjust = (game: GameState, adjustment: Adjustment) =>
   play(game, { type: "adjust", playerId: first(game).playerId, adjustment });
 /** Ratings counters put on The Champion or The Challengers by hand, enough for the crowd to turn. */
@@ -58,8 +57,10 @@ describe("MojoMania's battle lines", () => {
   test("Mojo: the cameras, the wheel and the staff", async () => {
     const game = await battle("afterIssue2");
     const at = (value: boolean) => opening(withLog(game, { longshotInPlay: flag(value) }), "mojo");
-    expect(at(true)).toEqual(["mojo-opening", "mojo-opening-cameras", "mojo-opening-longshot"]);
-    expect(at(false)).toEqual(["mojo-opening", "mojo-opening-cameras", "mojo-opening-no-longshot"]);
+    expect(at(true)).toEqual(["mojo-opening", "mojo-opening-longshot"]);
+    expect(at(false)).toEqual(["mojo-opening", "mojo-opening-no-longshot"]);
+    const hero = heroForm(game);
+    expect(lines("mojo", play(hero, { type: "endTurn", playerId: first(hero).playerId }))).toContain("mojo-cameras");
     const wheel = [{ type: "cardFlipped", instanceId: find(game, "39026a").instanceId, flipped: true } as GameEvent];
     expect(lines("mojo", { state: game, events: wheel })).toEqual(["mojo-wheel"]);
     expect(lines("mojo", { state: game, events: attachedToVillain(game, "39027") })).toEqual(["mojo-domo"]);

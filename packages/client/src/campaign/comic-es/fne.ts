@@ -136,10 +136,6 @@ export const COMIC_ES_FNE: Readonly<Record<string, string>> = {
     "Me has costado tiempo y dinero, {you}. Siéntate. Hablemos de lo que me debes.",
   "Kingpin can't be dealt damage yet. Defeat minions to put counters on Public Support. When a villain phase begins with 2 per player plus 2 there, he has to face you himself.":
     "Todavía no se puede infligir daño a Kingpin. Derrota Esbirros para poner contadores en Apoyo ciudadano. Cuando una fase del villano empiece con 2 por jugador más 2, tendrá que enfrentarse a ti en persona.",
-  "He has done his homework. Somebody steps out of the elevator who has been waiting for {you}.":
-    "Ha hecho los deberes. Del ascensor sale alguien que estaba esperando a {you}.",
-  "Each player starts by revealing their own nemesis minion, or an Underling if that character is already in play.":
-    "Cada jugador empieza mostrando su propio Esbirro Archienemigo, o un Esbirro Secuaz si ese personaje ya está en juego.",
   "This morning's Daily Bugle is open on his desk. He has read it twice.":
     "El Daily Bugle de esta mañana está abierto sobre su mesa. Lo ha leído dos veces.",
   "You won Stop the Presses!, so each player starts with a Daily Bugle support in play.":

@@ -133,10 +133,13 @@ export const MOJO_BATTLE: BattleStory = {
       citation: "Insert pp. 16, 17",
     },
     {
-      id: "mojo-opening-cameras",
-      on: { kind: "opening" },
+      id: "mojo-cameras",
+      on: {
+        kind: "abilityResolved",
+        abilityId: ["39022.mojo-forced-response", "39023.mojo-forced-response", "39024.mojo-forced-response"],
+      },
       voice: "narrator",
-      text: "Every camera in the studio swings toward {you}. In here, fame has a weight.",
+      text: "Every camera in the studio swings toward the heroes. In here, fame has a weight.",
       note: "After each of your turns in hero form, Mojo can put threat on your hero. When a character flips or leaves play, all its threat moves to the main scheme.",
       citation: "Insert p. 16",
     },

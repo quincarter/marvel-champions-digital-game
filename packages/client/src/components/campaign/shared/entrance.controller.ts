@@ -106,6 +106,8 @@ export class EntranceController implements ReactiveController {
   readonly #input = (event: Event): void => {
     switch (event.type) {
       case "pointerdown":
+        // Another button opens a menu, which can take its release.
+        if ((event as PointerEvent).button > 0) break;
         return this.#hold(event);
       // A release with no press heard here ends a press made on the page before.
       case "pointerup":

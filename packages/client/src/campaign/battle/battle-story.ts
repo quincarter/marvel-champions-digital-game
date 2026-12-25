@@ -18,6 +18,8 @@ export type BattleMoment =
   | { readonly kind: "turnedOver"; readonly cardId: string }
   /** A scheme became this other card, its far side (Light at the End, a Manhattan main scheme once it fills). */
   | { readonly kind: "becameCard"; readonly cardIds: readonly string[] }
+  /** This card was to enter play and could not: a card with its unique name is there already (RRG v1.8 pp. 45-46). */
+  | { readonly kind: "keptOut"; readonly cardIds: readonly string[] }
   /** Another version of the villain took its place (the next Loki). */
   | { readonly kind: "villainReplaced" }
   /** A player card went into this scenario area (The Collection), once setup was over. */
@@ -25,7 +27,9 @@ export type BattleMoment =
   /** This card, or one of these, became attached to a hero or to the villain (the Power Stone changing hands). */
   | { readonly kind: "attached"; readonly cardId: string | readonly string[]; readonly to: "hero" | "villain" }
   /** An ability took this kind of counter off this card, or off one of these. */
-  | { readonly kind: "counterRemoved"; readonly cardId: string | readonly string[]; readonly counter: string };
+  | { readonly kind: "counterRemoved"; readonly cardId: string | readonly string[]; readonly counter: string }
+  /** This ability of a card, or one of these, resolved: one that does something else instead of the usual thing. */
+  | { readonly kind: "abilityResolved"; readonly abilityId: string | readonly string[] };
 
 /**
  * Who says it. `you` is a hero the player picked: whoever's turn it is, else the first player. So `you` lines are
@@ -51,6 +55,10 @@ export interface BattleBeat {
   readonly when?: LogCondition | readonly LogCondition[];
   /** Only against this villain, by its encounter set: any of Fear No Evil's scenarios can have any of its underlings. */
   readonly villain?: string;
+  /** Not told while this hero is playing: their ally cannot come into play, so it did not (RRG v1.8 p. 45, unique). */
+  readonly unlessHero?: string;
+  /** Told only while this hero is playing: that battle's own wording where `unlessHero` drops the usual one. */
+  readonly onlyHero?: string;
   readonly voice: BattleVoice;
   /**
    * `{you}` is that hero's name, `{friend}` another hero in the game, and `{first}` the first player's hero. `{holder}`,

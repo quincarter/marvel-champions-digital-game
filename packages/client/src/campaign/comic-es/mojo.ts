@@ -79,8 +79,8 @@ export const COMIC_ES_MOJO: Readonly<Record<string, string>> = {
     "¡Qué alegría teneros en el final de temporada! {you}, procura perder con tu lado bueno hacia la cámara.",
   "The main scheme starts with 10 threat per player, plus the cost of any recorded cards put into play. At 25 per player, you lose.":
     "El plan principal empieza con 10 de amenaza por jugador, más el coste de las cartas anotadas que se hayan puesto en juego. Con 25 por jugador, pierdes.",
-  "Every camera in the studio swings toward {you}. In here, fame has a weight.":
-    "Todas las cámaras del estudio se giran hacia {you}. Aquí dentro, la fama pesa.",
+  "Every camera in the studio swings toward the heroes. In here, fame has a weight.":
+    "Todas las cámaras del estudio se giran hacia los héroes. Aquí dentro, la fama pesa.",
   "After each of your turns in hero form, Mojo can put threat on your hero. When a character flips or leaves play, all its threat moves to the main scheme.":
     "Después de cada turno tuyo en forma de héroe, Mojo puede poner amenaza sobre tu héroe. Cuando un personaje se da la vuelta o abandona el juego, toda su amenaza pasa al plan principal.",
   "Longshot has fought his way out of this studio before. Tonight he came back on purpose.":

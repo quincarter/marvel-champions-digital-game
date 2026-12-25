@@ -1,10 +1,9 @@
 import { describe, expect, test } from "vitest";
-import type { Adjustment, GameState, LogValue } from "@mc/engine";
+import type { Adjustment, GameState } from "@mc/engine";
 import { seedShadowlandComposed, type ShadowlandRunStop } from "../campaign/dev-fixtures.js";
-import { battlesOf, clear, defeat, fill, find, first, heroForm, play, withLog } from "./battle-story-testing.js";
+import { battlesOf, clear, defeat, fill, find, first, flag, heroForm, play, withLog } from "./battle-story-testing.js";
 
 const { battle, opening, lines } = battlesOf<ShadowlandRunStop>("shadowland", seedShadowlandComposed);
-const flag = (value: boolean): LogValue => ({ kind: "flag", value });
 const adjust = (game: GameState, adjustment: Adjustment) =>
   play(game, { type: "adjust", playerId: first(game).playerId, adjustment });
 /** Five corruption counters put on a Creeping Corruption by hand: the card turns itself over. */
@@ -63,8 +62,8 @@ describe("Shadowland's battle lines", () => {
     const node = "heart-of-shadow";
     const game = await battle("afterIssue2");
     const at = (overpowering2: boolean) => opening(withLog(game, {}, { overpowering2: flag(overpowering2) }), node);
-    expect(at(true)).toEqual(["heart-opening", "heart-opening-marked", "heart-opening-proteges"]);
-    expect(at(false)).toEqual(["heart-opening", "heart-opening-clear", "heart-opening-proteges"]);
+    expect(at(true)).toEqual(["heart-opening", "heart-opening-marked"]);
+    expect(at(false)).toEqual(["heart-opening", "heart-opening-clear"]);
     expect(lines(node, hit(game, 40))).toContain("heart-beast");
     for (const id of ["65020", "65021", "65022", "65023"])
       expect(lines(node, { state: game, events: defeat("characterDefeated", id) }), id).toEqual(["heart-protege"]);

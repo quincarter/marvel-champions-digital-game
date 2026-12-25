@@ -73,10 +73,6 @@ export const COMIC_ES_SHADOWLAND: Readonly<Record<string, string>> = {
     "La flor negra salió del laberinto sin nadie en su poder. No se lo ha perdonado a nadie.",
   "You start with 1 corruption counter for each earlier mission you won with Creeping Corruption OVERPOWERING. The last mission adds none.":
     "Empiezas con 1 contador de corrupción por cada misión anterior que ganaste con Creeping Corruption en OVERPOWERING. La última misión no añade ninguno.",
-  "Four more shadows step away from the wall. The flower got to them first.":
-    "Cuatro sombras más se apartan de la pared. La flor llegó antes a ellas.",
-  "Each player is dealt one of four Dark Protégé minions as a facedown encounter card. Any left over are in the encounter deck.":
-    "Cada jugador recibe uno de los cuatro Esbirros Dark Protégé como carta de encuentro boca abajo. Los que sobren están en el mazo de encuentros.",
   "The black goes out of those eyes. For a moment, somebody else looks back at {you}.":
     "La negrura abandona esos ojos. Por un momento, es otra persona quien mira a {you}.",
   "You broke the vessel, {you}. The Beast never needed one.":

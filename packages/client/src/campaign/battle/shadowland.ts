@@ -147,14 +147,6 @@ export const SHADOWLAND_BATTLE: BattleStory = {
       citation: "MC65 p. 17",
     },
     {
-      id: "heart-opening-proteges",
-      on: { kind: "opening" },
-      voice: "narrator",
-      text: "Four more shadows step away from the wall. The flower got to them first.",
-      note: "Each player is dealt one of four Dark Protégé minions as a facedown encounter card. Any left over are in the encounter deck.",
-      citation: "MC65 p. 17",
-    },
-    {
       id: "heart-protege",
       on: { kind: "defeated", cardIds: ["65020", "65021", "65022", "65023"] },
       voice: "narrator",

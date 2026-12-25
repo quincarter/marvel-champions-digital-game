@@ -3,6 +3,7 @@ import { packScenarioRecords } from "@mc/mod-sdk/game";
 import { gameScenarios } from "../../content/game-deps.js";
 import { appSession } from "../../session.js";
 import { balancedTogglesIn } from "../../view/mission-guide.js";
+import { toldBattleOf, type ToldBattle } from "../../view/mission-told-model.js";
 import { missionStageIdsOf, type MissionGuideData } from "./page-model.js";
 
 /** The running game's scenario and campaign; null without a scenario. */
@@ -22,6 +23,7 @@ export function missionGuideNow(): MissionGuideData | null {
     scenarioId: config.scenarioId,
     campaignId: config.campaign?.campaignId ?? null,
     players: config.players.length,
+    overBattle: true,
     modes: config.campaign?.modes ?? config.modes ?? (config.difficulty === "expert" ? { expert: true } : {}),
     ...(config.campaign
       ? {
@@ -36,3 +38,6 @@ export function missionGuideNow(): MissionGuideData | null {
     ...(mainSchemeStageIds ? { mainSchemeStageIds } : {}),
   };
 }
+
+/** What the running battle has told so far; read once, when the guide opens. */
+export const toldBattleNow = (): ToldBattle | null => toldBattleOf(appSession().store.state);

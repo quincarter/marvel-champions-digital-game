@@ -46,6 +46,7 @@ export type DesignRunStop =
   | "afterIssue2"
   | "lostIssue3"
   | "afterIssue3"
+  | "afterIssue4"
   | "finished";
 
 /** MC10's TECH (p. 5) and "Basic" Condition (p. 7) upgrades, by what the design's heroes took. */
@@ -331,6 +332,8 @@ export async function seedDesignRun(
   if (stop === "lostIssue3") return playIssue(service, record, "loss");
   record = await playIssue(service, record, "win");
   if (stop === "afterIssue3") return record;
+  record = await playIssue(service, record, "win");
+  if (stop === "afterIssue4") return record;
   while (record.status === "active") record = await playIssue(service, record, "win");
   return record;
 }
@@ -1312,4 +1315,24 @@ export async function seedFneComposed(service: CampaignService, stop: FneBattleS
     ? { ...record, shared: { ...record.shared, [`villain.${stop.node}`]: { kind: "choice", option: stop.villain } } }
     : record;
   return settleWith((answers) => service.compose(listed, answers), answerFor(stop.node, stop.villain));
+}
+
+/** The Rise of Red Skull's next issue after `stop`, composed for real (`service.compose`). */
+export async function seedTrorsComposed(
+  service: CampaignService,
+  stop: DesignRunStop = "afterIssue2",
+): Promise<CampaignRecord> {
+  const record = await seedDesignRun(service, stop);
+  return settle((answers) => service.compose(record, answers));
+}
+
+/** `record` with its next `wins` issues won and the one after composed: where any later battle starts from. */
+export async function seedComposedAfter(
+  service: CampaignService,
+  record: CampaignRecord,
+  wins: number,
+): Promise<CampaignRecord> {
+  let run = record;
+  for (let won = 0; won < wins; won++) run = await playIssue(service, run, "win");
+  return settle((answers) => service.compose(run, answers));
 }

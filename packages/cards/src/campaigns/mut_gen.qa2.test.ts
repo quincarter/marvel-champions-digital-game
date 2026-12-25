@@ -12,7 +12,7 @@
  *   that cannot change (p. 7).
  */
 import { describe, expect, it } from "vitest";
-import { MUT_GEN_STARTER_DECKS, type PlayModes } from "@mc/content";
+import { MUT_GEN_STARTER_DECKS, type CardId, type PlayModes } from "@mc/content";
 import {
   activeVillain,
   applyCampaignResult,
@@ -684,6 +684,16 @@ describe("Victory records read off a real game, not supplied", () => {
       value: true,
     });
     expect(recordOf(campaignResultOf(DEF, composed, winOf(inGame), [], WAVE6_DEPS), "jubilee")).toEqual({
+      kind: "flag",
+      value: false,
+    });
+    // Wolverine's own Jubilee ally (35003) is not the campaign's (88B).
+    const [campaigns] = inPlayOf(game, "32088b");
+    const wolverines = {
+      ...game,
+      instances: { ...game.instances, [campaigns!]: { ...game.instances[campaigns!]!, cardId: "35003" as CardId } },
+    };
+    expect(recordOf(campaignResultOf(DEF, composed, winOf(wolverines), [], WAVE6_DEPS), "jubilee")).toEqual({
       kind: "flag",
       value: false,
     });

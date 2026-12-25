@@ -2,7 +2,8 @@
  * Fear No Evil's battle lines (#1681). Each note restates a card or a campaign instruction (MC60 pp. 5, 8, 9 and
  * 13-24), in words that hold in standard and expert and at every player count. The fields are the campaign log's own
  * (`campaigns/fne.ts`). The scenarios are played in any order, each against any of the five underlings, so no line
- * numbers an issue or names a villain unless it is gated on one (`BattleBeat.villain`).
+ * numbers an issue or names a villain unless it is gated on one (`BattleBeat.villain`). A battle opens with two lines at
+ * most, so each scenario lists its own first, then what earlier games left behind, then the underling's entrance.
  */
 import type { BattleBeat, BattleStory } from "./battle-story.js";
 
@@ -286,14 +287,8 @@ export const FNE_BATTLE: BattleStory = {
       note: "Kingpin can't be dealt damage yet. Defeat minions to put counters on Public Support. When a villain phase begins with 2 per player plus 2 there, he has to face you himself.",
       citation: "MC60 p. 23",
     },
-    {
-      id: "kingpin-opening-nemesis",
-      on: { kind: "opening" },
-      voice: "narrator",
-      text: "He has done his homework. Somebody steps out of the elevator who has been waiting for {you}.",
-      note: "Each player starts by revealing their own nemesis minion, or an Underling if that character is already in play.",
-      citation: "MC60 p. 23",
-    },
+    // The last game of the campaign: there is no later one for her to miss.
+    maryHelps("kingpin", ""),
     {
       id: "kingpin-opening-press",
       on: { kind: "opening" },
@@ -312,8 +307,6 @@ export const FNE_BATTLE: BattleStory = {
       note: "Stop the Presses! failed, so each player is dealt 1 facedown encounter card at the start (2 in expert mode).",
       citation: "MC60 p. 9",
     },
-    // The last game of the campaign: there is no later one for her to miss.
-    maryHelps("kingpin", ""),
     {
       id: "kingpin-endgame",
       on: { kind: "villainSide", side: "B" },

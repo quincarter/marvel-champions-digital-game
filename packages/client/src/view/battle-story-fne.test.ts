@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { Adjustment, GameEvent, GameState, LogValue } from "@mc/engine";
+import type { Adjustment, GameEvent, GameState } from "@mc/engine";
 import { battleOpening } from "./battle-story-model.js";
 import { seedFneComposed, type FneBattleStop } from "../campaign/dev-fixtures.js";
 import {
@@ -8,39 +8,20 @@ import {
   defeat,
   find,
   first,
+  flag,
   heroForm,
   number,
   patch,
   play,
+  reveal,
   withLog,
-  type Played,
 } from "./battle-story-testing.js";
 
 const { battle, opening, lines } = battlesOf<FneBattleStop>("fne", seedFneComposed);
-const flag = (value: boolean): LogValue => ({ kind: "flag", value });
 const adjust = (game: GameState, adjustment: Adjustment) =>
   play(game, { type: "adjust", playerId: first(game).playerId, adjustment });
 const hit = (game: GameState, amount: number) =>
   adjust(game, { kind: "damage", instanceId: game.activeVillainId, amount });
-
-/** `id` revealed from the encounter deck, by both players ending their turn with it near the top. */
-function reveal(game: GameState, id: string): Played {
-  const card = find(game, id).instanceId;
-  const [deckId, piles] = Object.entries(game.encounterDecks).find(([, held]) => held.deck.includes(card))!;
-  const rest = piles.deck.filter((other) => other !== card);
-  // The first cards go to the villain's boosts, so it is tried a little deeper each time until somebody is dealt it.
-  for (let depth = 0; depth < 8; depth++) {
-    const deck = [...rest.slice(0, depth), card, ...rest.slice(depth)];
-    const stacked = { ...game, encounterDecks: { ...game.encounterDecks, [deckId]: { ...piles, deck } } };
-    const turn = play(stacked, { type: "endTurn", playerId: first(stacked).playerId });
-    const second = game.players.find((seat) => seat.playerId !== game.firstPlayerId)!;
-    const round = play(turn.state, { type: "endTurn", playerId: second.playerId });
-    if (round.state.instances[card]?.attachedTo === game.activeVillainId)
-      // `play` runs the whole villain phase as one command, up to a loss; at the table its choices split it.
-      return { state: round.state, events: round.events.filter((event) => event.type !== "gameEnded") };
-  }
-  throw new Error(`${id} never reached the villain`);
-}
 
 /** Each Art piece's own Hero Action, which takes it from the villain. */
 const TAKE: Readonly<Record<string, string>> = {
@@ -68,8 +49,8 @@ describe("Fear No Evil's battle lines", () => {
 
   test("Art Museum Heist: late to the scene, with Mary's help, and a piece taken back", async () => {
     const node = "art-museum-heist";
-    const game = await battle({ node, villain: "typhoid_mary" });
-    expect(opening(withLog(game, { checks: number(1) }), node)).toEqual(["art-opening", "art-late", "art-mary"]);
+    const game = withLog(await battle({ node, villain: "typhoid_mary" }), { checks: number(0) });
+    expect(opening(withLog(game, { checks: number(1) }), node)).toEqual(["art-opening", "art-late"]);
     const trusted = withLog(game, { trustEstablished: flag(true) });
     expect(opening(trusted, node)).toContain("art-mary-ally");
     expect(opening(withLog(trusted, { maryDefeated: flag(true) }), node)).not.toContain("art-mary-ally");
@@ -140,7 +121,10 @@ describe("Fear No Evil's battle lines", () => {
   test("Protection Racket and The Raft Breakout open on their own scenario", async () => {
     const racket = await battle({ node: "protection-racket", villain: "hammerhead" });
     expect(opening(racket, "protection-racket")).toEqual(["racket-opening", "racket-hammerhead"]);
-    expect(lines("protection-racket", reveal(racket, "60089"))).toContain("racket-hammerhead-gun");
+    const gun = reveal(heroForm(racket), "60089");
+    // `play` runs the whole villain phase as one command, up to a loss; at the table its choices split it.
+    const events = gun.events.filter((event) => event.type !== "gameEnded");
+    expect(lines("protection-racket", { state: gun.state, events })).toContain("racket-hammerhead-gun");
     for (const [id, line] of [
       ["60139", "racket-owner"],
       ["60140", "racket-man-bull"],
@@ -160,7 +144,6 @@ describe("Fear No Evil's battle lines", () => {
     const game = await battle({ node });
     expect(opening(withLog(game, { "completed.stop-the-presses": flag(true) }), node)).toEqual([
       "kingpin-opening",
-      "kingpin-opening-nemesis",
       "kingpin-opening-press",
     ]);
     expect(opening(withLog(game, { "completed.stop-the-presses": flag(false) }), node)).toContain(
