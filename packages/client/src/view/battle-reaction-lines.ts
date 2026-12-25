@@ -389,9 +389,7 @@ export const VILLAIN_LINES: Readonly<Record<string, Partial<Record<ReactionKind,
     mainEdge: [["villain", "Round and round, and down you go.", "Vueltas y más vueltas, y al suelo."]],
   },
   Vertigo: {
-    villainHalf: [
-      ["villain", "How did you stand up straight long enough?", "¿Cómo has logrado mantener el equilibrio?"],
-    ],
+    villainHalf: [["villain", "How are you still keeping your balance?", "¿Cómo has logrado mantener el equilibrio?"]],
     villainQuarter: [
       ["villain", "No... the world spins for you, not for me!", "No... ¡el mundo da vueltas para ti, no para mí!"],
     ],

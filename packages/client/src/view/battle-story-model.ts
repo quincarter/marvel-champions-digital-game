@@ -130,7 +130,10 @@ function stepAfter(log: StoryLog, at: number, game: GameState): GameState["step"
   return game.step;
 }
 
-/** A battle opens with at most this many lines, the first listed: any more keep a player from the table. */
+/**
+ * A battle opens with at most this many `opening` lines, the first listed: any more keep a player from the table. A stage
+ * revealed during setup (Mansion Attack's first room, Mister Sinister's first power) still tells its own line after them.
+ */
 const OPENING_LINES = 2;
 
 /** The heroes in the game as entry `at` was applied: one eliminated later still counts, whatever `game` says now. */
