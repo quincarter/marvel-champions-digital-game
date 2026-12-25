@@ -144,13 +144,12 @@ export const MUT_GEN_BATTLE: BattleStory = {
       on: { kind: "becameCard", cardIds: ["32088b"] },
       voice: "narrator",
       text: "Fireworks go off in the food court. A kid in a yellow coat waves at {you}.",
-      note: "Jubilee joins the first player, and a Sentinel minion was revealed too. If she is still in play when you win, she starts issue #3 with you.",
+      note: "Jubilee joins the first player, and a Sentinel minion was revealed too. If she is still in play when you win, she starts issue #3 with you, unless she is one of your heroes.",
       citation: "MC32 pp. 10, 12",
     },
     {
       id: "wideawake-jubilee-here",
       on: { kind: "keptOut", cardIds: ["32088b"] },
-      onlyHero: "Jubilee",
       voice: "narrator",
       text: "Fireworks go off in the food court. Jubilee swears she has only been here once this week.",
       note: "The Jubilee ally doesn't join, because she is already one of your heroes. A Sentinel minion was revealed.",
@@ -168,7 +167,6 @@ export const MUT_GEN_BATTLE: BattleStory = {
     {
       id: "wideawake-magneto-here",
       on: { kind: "keptOut", cardIds: ["32172b"] },
-      onlyHero: "Magneto",
       voice: "narrator",
       text: "The Sentinel raises an arm. Magneto closes one fist, and the arm is gone.",
       note: `The Magneto ally doesn't join, because he is already one of your heroes. ${earned(3)}`,

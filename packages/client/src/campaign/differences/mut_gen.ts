@@ -199,8 +199,8 @@ export const MUT_GEN_DIFFERENCES: MissionDifferences = {
       add: [
         {
           campaign: true,
-          en: "If the Jubilee ally is in play when you win, she starts issue #3 with you. Every Captive ally that entered play is recorded for the later issues.",
-          es: "Si la aliada Júbilo está en juego cuando ganéis, empieza el número 3 con vosotros. Cada aliado Cautivo que haya entrado en juego se anota para los números siguientes.",
+          en: "If the Jubilee ally is in play when you win, she starts issue #3 with you, unless she is one of your heroes. Every Captive ally that entered play is recorded for the later issues.",
+          es: "Si la aliada Júbilo está en juego cuando ganéis, empieza el número 3 con vosotros, salvo que sea una de vuestros héroes. Cada aliado Cautivo que haya entrado en juego se anota para los números siguientes.",
         },
       ],
     },

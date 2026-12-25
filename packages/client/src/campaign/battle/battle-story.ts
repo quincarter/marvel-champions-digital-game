@@ -18,7 +18,7 @@ export type BattleMoment =
   | { readonly kind: "turnedOver"; readonly cardId: string }
   /** A scheme became this other card, its far side (Light at the End, a Manhattan main scheme once it fills). */
   | { readonly kind: "becameCard"; readonly cardIds: readonly string[] }
-  /** This card was to enter play and could not: a card with its unique name is there already (RRG v1.8 pp. 45-46). */
+  /** This card was to enter play and could not, because it is one of the heroes (RRG v1.8 pp. 45-46, unique). */
   | { readonly kind: "keptOut"; readonly cardIds: readonly string[] }
   /** Another version of the villain took its place (the next Loki). */
   | { readonly kind: "villainReplaced" }
@@ -46,9 +46,9 @@ export interface BattleBeat {
    * issue ended. A set flag or card counts 1, a number itself, a list its length; a field kept per hero is added up.
    */
   readonly when?: { readonly flag: string; readonly is: boolean; readonly atLeast?: number };
-  /** Not told while this hero is playing: their ally cannot come into play, so it did not (RRG v1.8 p. 45, unique). */
+  /** An opening not told when the battle started with this hero: their ally could not enter play (RRG v1.8 p. 45). */
   readonly unlessHero?: string;
-  /** Told only while this hero is playing: that battle's own wording where `unlessHero` drops the usual one. */
+  /** Told only when it started with this hero: that battle's own wording where `unlessHero` drops the usual one. */
   readonly onlyHero?: string;
   readonly voice: BattleVoice;
   /**

@@ -2009,13 +2009,13 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   // `?screen=campaign-battle&stop=<fresh|afterIssue2|afterIssue3|beforeFinale>`: that run of The Mad Titan's Shadow's
   // next issue, composed and started on the table (its story lines, #1681). With `&campaign=gmw`, The Galaxy's Most
   // Wanted's: `stop=<fresh|afterIssue1|...|afterIssue4>`. `&campaign=sm` and `&campaign=trors` take
-  // the same stops. Dev builds only.
+  // the same stops. `&campaign=mut_gen` and `&campaign=next_evol` take `&wins=<0-4>`, the issues won before it.
+  // `&view=briefing` shows that issue's Briefing instead. Dev builds only.
   if (screen === "campaign-battle" && __MC_TEST_HOOKS__) {
     const fixtures = await import("../campaign/dev-fixtures.js");
     const pick = <const T extends string>(stops: readonly [T, ...T[]]): T =>
       stops.find((candidate) => candidate === params.get("stop")) ?? stops[0];
     const service = campaignService();
-    // `&stop=`: how far the run is; for Mutant Genesis and NeXt Evolution, `&wins=<0-4>` (`&view=briefing`: its Briefing).
     const issues = ["fresh", "afterIssue1", "afterIssue2", "afterIssue3", "afterIssue4"] as const;
     const wins = Math.min(Number(params.get("wins")) || 0, 4);
     const seeds: Readonly<Record<string, () => Promise<CampaignRecord>>> = {
