@@ -123,9 +123,11 @@ describe("§3.7 a numeric tough status capacity", () => {
     expect(statusCapacity(game.state, game.colossus, "tough", deps)).toBe(2);
     const { state, events } = play(game.state, ...times(TOUGHEN.id, 3));
     expect(statuses(state, game.colossus)).toEqual({ stunned: 0, confused: 0, tough: 2 });
+    const played = events.flatMap((e) => (e.type === "cardPlayed" ? [e.instanceId] : []));
+    expect(played).toHaveLength(3);
     expect(events.filter((e) => e.type === "statusGiven")).toEqual([
-      { type: "statusGiven", instanceId: game.colossus, status: "tough", sourceInstanceId: expect.any(String) },
-      { type: "statusGiven", instanceId: game.colossus, status: "tough", sourceInstanceId: expect.any(String) },
+      { type: "statusGiven", instanceId: game.colossus, status: "tough", sourceInstanceId: played[0] },
+      { type: "statusGiven", instanceId: game.colossus, status: "tough", sourceInstanceId: played[1] },
     ]);
   });
 
