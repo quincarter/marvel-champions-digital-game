@@ -81,7 +81,11 @@ function fakeScene() {
     tweens: { add: vi.fn() },
     add: { container: object, graphics: object },
   };
-  return { scene: scene as unknown as Phaser.Scene, shutdown: () => events.emit("shutdown") };
+  return {
+    scene: scene as unknown as Phaser.Scene,
+    shutdown: () => events.emit("shutdown"),
+    update: () => events.emit("update"),
+  };
 }
 
 const shown = (scene: Phaser.Scene): HoverPreview => {
@@ -113,5 +117,26 @@ describe("the card popover over the chrome buttons (#1487)", () => {
     expect(chromeCovers()).toHaveLength(1);
     shutdown();
     expect(chromeCovers()).toEqual([]);
+  });
+});
+
+describe("the card popover and a sheet docked over its scene (#1687)", () => {
+  it("is built again clear of a banner that moves while it is up", () => {
+    const { scene, update } = fakeScene();
+    const top = { x: 0, y: 48, width: 360, height: 56 };
+    let banner = { x: 0, y: 724, width: 360, height: 56 };
+    const hover = new HoverPreview(scene, { area: () => null, docked: () => banner });
+    hover.pin(() => ({
+      id: "01092" as InstanceId,
+      rect: { x: 120, y: 90, width: 96, height: 134 },
+      area: { x: 0, y: 0, width: 360, height: 788 },
+      plain: {},
+    }));
+    const drawn = () => chromeCovers()[0]!;
+    expect(drawn().y, "beside the banner at the foot, it may use the top").toBeLessThan(top.y + top.height);
+    banner = top;
+    update();
+    expect(drawn().y).toBeGreaterThanOrEqual(top.y + top.height);
+    hover.destroy();
   });
 });

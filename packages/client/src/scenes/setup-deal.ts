@@ -86,6 +86,7 @@ import type { Rect } from "../view/layout.js";
 import { openingHandLayout, openingHandThumb, seatHandGrid } from "../view/opening-hand-layout.js";
 import { setupMetrics } from "../view/setup-metrics.js";
 import { choiceDock, setChoiceDock } from "../view/choice-dock.js";
+import { choicePeeking, peekBanner } from "../view/choice-peek.js";
 import { cardHoverFactor, cardSizeFactor } from "../settings.js";
 import {
   HoverPreview,
@@ -280,7 +281,7 @@ export class SetupDealScene extends Phaser.Scene {
         // The hover popover and the sheet docked beside it (#1687).
         hoverRects: () => [...hoverCardsOf(this)],
         hoverRect: () => this.#hover?.shownRect ?? null,
-        dock: () => (this.scene.isActive(SCENES.choice) ? choiceDock() : null),
+        dock: choiceDock,
         focus: () => this.#focus,
         route: () => this.#route,
         selected: () => this.#selected,
@@ -311,18 +312,17 @@ export class SetupDealScene extends Phaser.Scene {
         if (shift === 0) return hoverCardsOf(this);
         return new Map([...hoverCardsOf(this)].map(([id, rect]) => [id, { ...rect, y: rect.y - shift }]));
       },
-      // Another seat's decision publishes the dock but opens no sheet here.
-      docked: () => (this.#drawnHeld ? null : choiceDock()),
+      docked: () => choiceDock() ?? peekBanner(),
       area: (pointer) => {
         const { width, height } = this.scale.gameSize;
-        // Desktop and mouse only, and nothing over the scene except the docked choice.
+        // Desktop and mouse only, and nothing over the scene except a choice docked beside it or tucked into its banner.
         const overlays = Object.values(SCENES).filter(
           (key) =>
             key !== SCENES.setupDeal &&
             key !== SCENES.board &&
             key !== SCENES.music &&
             !CHROME_SCENES.has(key) &&
-            key !== SCENES.choice &&
+            !(key === SCENES.choice && (choiceDock() !== null || choicePeeking())) &&
             this.scene.isActive(key),
         );
         return villainHoverArea({
@@ -551,7 +551,9 @@ export class SetupDealScene extends Phaser.Scene {
 
     // A decision beside the setup, not over it: the sheet docks in the right-hand column where there is room.
     const hasDecision = choice !== null && choice.prompt.kind !== "mulligan";
-    const dock = hasDecision ? setupDecisionDock(layout, height - pad, setupMetrics(width, height).gap) : null;
+    // Another seat's decision opens no sheet here, so it has no dock.
+    const dock =
+      hasDecision && !this.#drawnHeld ? setupDecisionDock(layout, height - pad, setupMetrics(width, height).gap) : null;
     if (setChoiceDock(dock) && this.#choiceOpen) {
       (this.scene.get(SCENES.choice) as unknown as { refresh?: () => void }).refresh?.();
     }

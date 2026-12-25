@@ -70,7 +70,6 @@ import {
   defendHeaderControls,
   choicePeekButtonRect,
   choicePeekLabel,
-  setChoicePeeking,
   setPeekBanner,
 } from "../view/choice-peek.js";
 import { choiceBarLayout } from "../view/choice-bar.js";
@@ -528,7 +527,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     // A relaunch starts uncovered and shown, whatever the last run left (`update` hides a covered sheet).
     this.#wasCovered = false;
     this.#peekingAt = null;
-    setChoicePeeking(false);
+    setPeekBanner(null);
     setSceneBannerOnly(SCENES.choice, false);
     this.sys.setVisible(true);
     const { store } = appSession();
@@ -643,7 +642,7 @@ export class ChoiceOverlay extends Phaser.Scene {
         }),
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      setChoicePeeking(false);
+      setPeekBanner(null);
       setSceneBannerOnly(SCENES.choice, false);
       this.#boardScene()?.setDecisionLogCue(false);
       offTableDock();
@@ -1171,7 +1170,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#padPeek = () => phase()?.padPeek();
       this.#padExpand = () => phase()?.padExpand();
     }
-    setChoicePeeking(peekingNow);
+    if (!peekingNow) setPeekBanner(null);
     this.#bannerOnly = peekingNow;
     if (canPeek && !host?.peek) this.#logPeekKey = key;
     if (peekingNow) {

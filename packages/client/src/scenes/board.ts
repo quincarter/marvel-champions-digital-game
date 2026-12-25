@@ -935,7 +935,8 @@ export class BoardScene extends Phaser.Scene {
       facedown: () => this.#frame.facedownHovers,
       // A card name in the game log (issue #1340).
       cardIds: () => this.#logPanel.hoveredCards(),
-      docked: peekBanner,
+      // The replay's bar covers the action bar the way a peeking decision's banner does.
+      docked: () => (this.#replay ? this.replayBarRect() : null) ?? peekBanner(),
       area: (pointer) => this.#hoverArea(isMousePointer(pointer)),
     });
     // When the villain phase closes, the table draws again without it: its review handle (`#drawVillainReviewHandle`)

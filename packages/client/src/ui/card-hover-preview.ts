@@ -66,6 +66,7 @@ import {
   hoverRoomBeside,
   hoverStateLines,
   keepsHoverThroughDraw,
+  rectContains,
   plainHoverSignature,
   type Size,
 } from "../view/card-hover.js";
@@ -116,7 +117,7 @@ export interface HoverPreviewDeps {
    */
   readonly area: (pointer: Phaser.Input.Pointer) => Rect | null;
   /**
-   * A sheet or banner a scene above this one draws over part of that area (`choiceDock`, `peekBanner`), or null. The
+   * A sheet or banner a scene above this one draws over part of that area (`choiceDock`, `peekBanner`, a replay's bar), or null. The
    * pointer may rest on any card in the area, but the popover, pinned or not, is sized and placed beside the sheet,
    * never under it (#1687).
    */
@@ -128,6 +129,9 @@ export interface HoverPreviewDeps {
    */
   readonly skipLarge?: boolean;
 }
+
+const sameRect = (a: Rect | null, b: Rect | null): boolean =>
+  a === b || (!!a && !!b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height);
 
 /** True when the pointer is a mouse (or pen): a touch has long-press Inspect instead. */
 export const isMousePointer = (pointer: Phaser.Input.Pointer): boolean =>
@@ -233,6 +237,8 @@ export class HoverPreview {
   #fadedKey: string | null = null;
   #visual: Phaser.GameObjects.Container | null = null;
   #size: Size = { width: 0, height: 0 };
+  /** The docked sheet the shown popover was sized beside (`#room`), if any. */
+  #besideSheet: Rect | null = null;
   /** The pinned target's `minHeight` while its popover is being built. */
   #minHeight = 0;
   /** The finger a long-press Peek is sized around (`peekCardSize`) while its popover is being built, else null. */
@@ -289,12 +295,16 @@ export class HoverPreview {
       }
       const resourced = why === "all" && this.#visual !== null;
       if (!resourced && (key === null || !scene.textures.exists(key))) return;
-      this.#waitingKey = null;
-      const pointer = this.#pointer;
-      this.#clear();
-      if (this.#pinned) this.#showPinned(true);
-      else if (pointer) this.#update(pointer, true);
+      this.#rebuild();
     });
+  }
+
+  /** Builds the shown popover again where it belongs now, with no fade. */
+  #rebuild(): void {
+    const pointer = this.#pointer;
+    this.#clear();
+    if (this.#pinned) this.#showPinned(true);
+    else if (pointer) this.#update(pointer, true);
   }
 
   /**
@@ -380,6 +390,7 @@ export class HoverPreview {
     this.#waitingKey = built.waitingFor;
     this.#scanned = built.scanned;
     this.#visual = built.container;
+    this.#besideSheet = this.deps.docked?.() ?? null;
     this.#size = built.size;
     built.container.setPosition(...this.#pinnedAt(target));
     this.#coverDom();
@@ -511,8 +522,15 @@ export class HoverPreview {
     this.#clear();
   }
 
-  /** An overlay opening over a popover that is already up (a choice sheet, Pause) takes it down at once. */
+  /**
+   * An overlay opening over a popover that is already up (a choice sheet, Pause) takes it down at once. A docked sheet or
+   * banner that moved (MOVE pressed by key or pad, which redraws only the sheet's scene) has it built again beside it.
+   */
   #onUpdate(): void {
+    if (this.#visual && !sameRect(this.#besideSheet, this.deps.docked?.() ?? null)) {
+      this.#rebuild();
+      return;
+    }
     if (this.#pinned) return;
     if (this.#shownId === null && this.#pendingId === null) return;
     if (this.#area() !== null) return;
@@ -524,6 +542,9 @@ export class HoverPreview {
     const pointer = this.#pointer;
     // Under a routed page the canvas is hidden: the shell's DOM popover shows the card instead, with no hole (#1149).
     if (!pointer || canvasHidden()) return null;
+    // On the sheet itself: its scene takes the pointer, so this one hears no move off the card.
+    const sheet = this.deps.docked?.() ?? null;
+    if (sheet && rectContains(sheet, pointer.x, pointer.y)) return null;
     return this.deps.area(pointer);
   }
 
@@ -719,6 +740,7 @@ export class HoverPreview {
       this.#waitingKey = built.waitingFor;
       this.#scanned = built.scanned;
       this.#visual = built.container;
+      this.#besideSheet = this.deps.docked?.() ?? null;
       this.#size = built.size;
       this.#place(pointer, area);
       this.#fadeIn(built.container, instant);
@@ -746,6 +768,7 @@ export class HoverPreview {
     this.#waitingKey = built.waitingFor;
     this.#scanned = built.scanned;
     this.#visual = built.container;
+    this.#besideSheet = this.deps.docked?.() ?? null;
     this.#size = built.size;
     this.#place(pointer, area);
     this.#fadeIn(built.container, instant);

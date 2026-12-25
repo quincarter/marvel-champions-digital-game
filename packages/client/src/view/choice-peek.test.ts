@@ -21,7 +21,6 @@ import {
   bannerStepBackToLog,
   peekTableDock,
   peekViewportClearOf,
-  setChoicePeeking,
   setPeekTableDock,
   setTableLogLine,
   tableLogLine,
@@ -77,14 +76,12 @@ describe("the sheet's own PEEK AT TABLE and COLLAPSE", () => {
   });
 
   it("says when a sheet is peeking, for the table's hover popover", () => {
-    setChoicePeeking(true);
-    expect(choicePeeking()).toBe(true);
     const banner = { x: 360, y: 836, width: 720, height: 56 };
     setPeekBanner(banner);
+    expect(choicePeeking()).toBe(true);
     expect(peekBanner()).toEqual(banner);
-    setChoicePeeking(false);
+    setPeekBanner(null);
     expect(choicePeeking()).toBe(false);
-    expect(peekBanner(), "the banner goes with the peek").toBeNull();
   });
 });
 
