@@ -46,12 +46,15 @@ const CAPTIVES_LEFT: readonly DifferenceSentence[] = [
   },
 ];
 
+const FUTURE_PAST = ["32166", "32167", "32168", "32169", "32170"];
+
 /** What the log puts into issues #2 to #5 (their setup lists): Future Past cards, role upgrades, allies, hit points. */
 function carried(
   id: string,
   page: string,
   last: { readonly flag: string; readonly scheme: Bilingual & { readonly card: string }; readonly issue: number },
   add: readonly DifferenceSentence[],
+  allies: readonly string[] = ["32088b", ...CAPTIVE_IDS],
 ): MissionDifference {
   return {
     id,
@@ -63,7 +66,7 @@ function carried(
       es: "Cada carta de Futuro pasado que entró en un número anterior y no ha salido de la campaña se baraja en el mazo de Encuentros.",
     },
     page,
-    cards: [last.scheme.card, "32088b", ...CAPTIVE_IDS],
+    cards: [last.scheme.card, ...FUTURE_PAST, ...allies],
     add: [
       {
         when: flag(last.flag),
@@ -157,7 +160,7 @@ export const MUT_GEN_DIFFERENCES: MissionDifferences = {
         es: "Una carta de Futuro pasado que esté en el mazo de Encuentros, en su pila de descartes o en juego cuando ganéis vuelve en los números siguientes, hasta que ganéis con ella en la zona de victoria: entonces sale de la campaña.",
       },
       page: "MC32 pp. 5, 7",
-      cards: ["32166", "32167", "32168", "32169", "32170"],
+      cards: FUTURE_PAST,
     },
     {
       id: "sabretooth-hit-points",
@@ -192,7 +195,7 @@ export const MUT_GEN_DIFFERENCES: MissionDifferences = {
         es: "Si superáis Mutantes en el centro comercial, el jugador inicial recibe a la aliada Júbilo, salvo que sea una de vuestros héroes, pero también se muestra un esbirro Centinela. Si superas un Protocolos de captura, recibes un aliado Cautivo al azar.",
       },
       page: "MC32 pp. 9, 10",
-      cards: ["32088a", "32088b", "32100", "32084", ...CAPTIVE_IDS],
+      cards: ["32088a", "32088b", "32100", ...CAPTIVE_IDS],
       add: [
         {
           campaign: true,
@@ -213,7 +216,7 @@ export const MUT_GEN_DIFFERENCES: MissionDifferences = {
       },
       ["32172a", "32172b"],
     ),
-    carried("wideawake-carried", "MC32 p. 10", { flag: "frightenedPolice", scheme: POLICE, issue: 1 }, []),
+    carried("wideawake-carried", "MC32 p. 10", { flag: "frightenedPolice", scheme: POLICE, issue: 1 }, [], []),
   ],
   "master-mold": [
     {
@@ -225,7 +228,7 @@ export const MUT_GEN_DIFFERENCES: MissionDifferences = {
         es: "Cada jugador empieza enfrentado a un esbirro Centinela, y todos los esbirros Centinela tienen Guardia. Cuando el Molde Maestro planea contra ti, no recibe carta de aumento, pero otro esbirro Centinela entra en juego enfrentado a ti.",
       },
       page: "MC32 p. 12",
-      cards: ["32109", "32112a", "32084"],
+      cards: ["32109", "32112a"],
     },
     {
       id: "mold-magneto",
@@ -248,7 +251,7 @@ export const MUT_GEN_DIFFERENCES: MissionDifferences = {
         es: "Cada jugador coloca debajo, boca abajo, un aliado de su mazo. Cuando esté derrotado, después de derrotar a un esbirro Centinela puedes gastar 1 recurso para liberar a uno. Los que sigan retenidos cuando ganéis no pueden usarse durante el resto de la campaña. ",
       },
       NOTHING,
-      ["32173a", "32173b", "32084"],
+      ["32173a", "32173b"],
     ),
     carried("mold-carried", "MC32 p. 12", { flag: "enemyOfMyEnemy", scheme: ENEMY, issue: 2 }, [JUBILEE, CAPTIVES]),
   ],

@@ -77,6 +77,9 @@ describe("Mutant Genesis's battle lines", () => {
     const mirror = { ...battles.magneto, players: heroNamed("Magneto").players };
     expect(openingWith(mirror, "magneto", {})[0]).toBe("magneto-opening-mirror");
     expect(openingWith(battles.magneto, "magneto", {})[0]).toBe("magneto-opening");
+    const fallen = { ...battles.magneto, players: gone.players };
+    const reread = beatsTold({ entries: [[], lost], whole: true }, fallen, at(fallen, "magneto"));
+    expect(reread[0]?.id).toBe("magneto-opening-mirror");
   });
 
   test("Master Mold: who came along, the prisoners, and the second stage", () => {

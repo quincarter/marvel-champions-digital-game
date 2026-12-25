@@ -250,8 +250,18 @@ describe("what is true for a run", () => {
   });
 });
 
-/** Card names that are also ordinary words ("one Stone starts in play") or places ("Help for Asgard"). */
-const NOT_A_NAMING = new Set(["Stone", "War", "Armor", "Gauntlet", "Asgard", "Strength", "Zero", "Sabotage"]);
+/** Card names that are also ordinary words ("one Stone starts in play"), places ("Help for Asgard") or a trait ("a Sentinel minion"). */
+const NOT_A_NAMING = new Set([
+  "Stone",
+  "War",
+  "Armor",
+  "Gauntlet",
+  "Asgard",
+  "Strength",
+  "Zero",
+  "Sabotage",
+  "Sentinel",
+]);
 
 const namesIn = (text: string, name: string): boolean =>
   new RegExp(`(?<![\\w-])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-])`).test(text);
