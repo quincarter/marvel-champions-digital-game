@@ -198,24 +198,33 @@ export function resolvedWritesOf(
 }
 
 /**
- * Says whose each granted card is, asked once per grant in the order they were made. The grant names its seat; one in a
- * history written before it did is read off the `cardRef` writes that name the card: two heroes who took the same card (MC27 p. 22's Aspect Advantage) are told
- * apart by their order. Null for a card no seat's write names.
+ * Says whose each granted card is, asked once per grant in the order they were made. The grant names its seat; those of a
+ * history written before it did are read off the `cardRef` writes that name the card. Heroes who took the same card
+ * (MC27 p. 22's Aspect Advantage, as many copies as allowed) were given theirs one after another, so the copies are split
+ * between them when they split evenly. Null when nothing says whose it is.
  */
 export function grantSeatReader(
   entry: Pick<CampaignHistoryEntry, "steps">,
 ): (grant: CampaignStepGrant) => number | null {
-  const seatsOfCard = new Map<string, number[]>();
-  for (const { value, seatNumber } of entry.steps.flatMap((step) => (step.skipped ? [] : step.writes))) {
-    if (value.kind !== "cardRef" || seatNumber === null) continue;
-    const seats = seatsOfCard.get(value.cardId as string) ?? [];
-    if (!seats.includes(seatNumber)) seatsOfCard.set(value.cardId as string, [...seats, seatNumber]);
-  }
+  const steps = entry.steps.filter((step) => !step.skipped);
+  const seatsOf = (cardId: string): readonly number[] => [
+    ...new Set(
+      steps
+        .flatMap((step) => step.writes)
+        .flatMap(({ value, seatNumber }) =>
+          value.kind === "cardRef" && (value.cardId as string) === cardId && seatNumber !== null ? [seatNumber] : [],
+        ),
+    ),
+  ];
+  const asked = new Map<string, number>();
   return (grant) => {
     if (grant.seatNumber !== undefined) return grant.seatNumber;
-    const [first, ...rest] = seatsOfCard.get(grant.cardId as string) ?? [];
-    if (rest.length > 0) seatsOfCard.set(grant.cardId as string, rest);
-    return first ?? null;
+    const cardId = grant.cardId as string;
+    const at = asked.get(cardId) ?? 0;
+    asked.set(cardId, at + 1);
+    const seats = seatsOf(cardId);
+    const copies = steps.flatMap((step) => step.grants).filter((each) => each.cardId === grant.cardId).length;
+    return copies % seats.length === 0 ? (seats[Math.floor((at * seats.length) / copies)] ?? null) : null;
   };
 }
 

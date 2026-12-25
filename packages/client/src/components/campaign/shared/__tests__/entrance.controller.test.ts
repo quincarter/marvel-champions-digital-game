@@ -13,7 +13,13 @@ customElements.define("test-entrance-host", Host);
 let pads: unknown[] = [];
 let frames: (() => void)[] = [];
 const frame = (): void => frames.splice(0).forEach((run) => run());
-const pad = (down: boolean, axis = 0) => ({ index: 0, connected: true, buttons: [{ pressed: down }], axes: [axis] });
+const pad = (down: boolean, axis = 0) => ({
+  index: 0,
+  connected: true,
+  mapping: "standard",
+  buttons: [{ pressed: down }],
+  axes: [axis],
+});
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -50,6 +56,17 @@ describe("EntranceController", () => {
     host.entrance.play(false);
     expect(entering(host)).toBe(false);
     expect(done).toHaveBeenCalledTimes(1);
+  });
+
+  it("a pad the game cannot read neither ends it nor holds the keys", () => {
+    const host = mount();
+    host.entrance.play(false);
+    pads = [{ ...pad(true, -1), mapping: "" }];
+    frame();
+    expect(entering(host)).toBe(true);
+    window.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter" }));
+    window.dispatchEvent(new KeyboardEvent("keyup", { code: "Enter" }));
+    expect(host.entrance.holdsPress).toBe(false);
   });
 
   it("keeps hold of the key or pad press that ended it until it is let go", () => {

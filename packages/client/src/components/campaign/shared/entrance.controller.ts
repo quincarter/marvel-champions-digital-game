@@ -1,4 +1,5 @@
 import type { ReactiveController, ReactiveControllerHost } from "lit";
+import { padLayoutUsableHere, rightStickReadable } from "../../../view/pad-mapping.js";
 
 /** Present on the host while its entrance plays. */
 export const ENTERING_ATTRIBUTE = "entering";
@@ -42,11 +43,13 @@ export const prefersLessMotion = (setting: boolean): boolean =>
 function padHeld(): Set<string> {
   const held = new Set<string>();
   for (const pad of globalThis.navigator?.getGamepads?.() ?? []) {
-    if (!pad?.connected) continue;
+    // The game reads no other pad either; one's trigger can rest at an end of its axis, as if always pressed.
+    if (!pad?.connected || !padLayoutUsableHere(pad.mapping)) continue;
     pad.buttons.forEach((button, index) => {
       if (button.pressed) held.add(`${pad.index}:b${index}`);
     });
     pad.axes.forEach((value, index) => {
+      if (index > 1 && !rightStickReadable(pad.mapping)) return;
       if (Math.abs(value) > STICK) held.add(`${pad.index}:a${index}${value > 0 ? "+" : "-"}`);
     });
   }

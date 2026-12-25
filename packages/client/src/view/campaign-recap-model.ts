@@ -84,6 +84,13 @@ export function printedReasonOf(
   return { text: `${before.text.replace(/\.$/, "")} ${own.text}`, citation: own.citation };
 }
 
+/** Whether the campaign has another issue after this one. */
+function issuesAhead(record: CampaignLog, { graph }: CampaignDefinition, nodeId: string): boolean {
+  return graph.kind === "choice"
+    ? graph.nodes.some((node) => node.id !== nodeId && !record.position.resolved[node.id])
+    : graph.nodes.findIndex((node) => node.id === nodeId) + 1 < graph.nodes.length;
+}
+
 /**
  * The first later issue whose printed setup (its own, or every issue's) reads `field`, and that instruction in the rulebook's words. Null when none does.
  * One the log itself has switched on (MC27 p. 22's reputation nodes) runs in every issue still to come, which it says first.
@@ -99,10 +106,9 @@ export function laterUseOf(
   const { nodes } = definition.graph;
   // A box whose players pick their next scenario has no issue number to give, only the scenarios still to play.
   const free = definition.graph.kind === "choice";
-  const ahead = free
-    ? nodes.some((node) => node.id !== nodeId && !record.position.resolved[node.id])
-    : nodes.findIndex((node) => node.id === nodeId) + 1 < nodes.length;
-  const queued = ahead && queuedInstructionsOf(record, definition).find((instruction) => reads(instruction, field));
+  const queued =
+    issuesAhead(record, definition, nodeId) &&
+    queuedInstructionsOf(record, definition).find((instruction) => reads(instruction, field));
   if (queued) return { issue: "every", text: queued.text };
   const expert = record.modes.campaign?.expertCampaign === true;
   for (let at = free ? 0 : nodes.findIndex((node) => node.id === nodeId) + 1; at < nodes.length; at++) {
@@ -155,7 +161,9 @@ export function campaignRecapOf(
       : issue === "every"
         ? t("aftermath.recap.every", { text })
         : t("aftermath.recap.later", { number: issue, text });
+  const ahead = issuesAhead(record, definition, nodeId);
   const nextOf = (field: string): string | null => {
+    if (!ahead) return null;
     const later = laterUseOf(record, definition, nodeId, field);
     const destination = slots.get(field)?.destination;
     // The issue it comes back in is not always the next one.
@@ -173,35 +181,36 @@ export function campaignRecapOf(
 
   const winning = record.history.find((entry) => entry.nodeId === nodeId && entry.outcome === "won");
   const crossed = winning ? crossedNodesOf(definition, winning) : [];
-  const last = definition.graph.nodes.at(-1)?.id === nodeId;
+  /** The field a line is about; a granted card's is the first that names it. */
+  const fieldOf = ({ instructionId, change }: NonNullable<DossierLogEntryRow["source"]>): string | undefined =>
+    change.kind === "write"
+      ? change.field
+      : winning?.steps
+          .find((each) => each.instructionId === instructionId)
+          ?.writes.find(({ value }) => value.kind === "cardRef" && value.cardId === change.cardId)?.field;
+  const said = new Set((section?.entries ?? []).flatMap(({ source }) => (source && fieldOf(source)) ?? []));
   /** The nodes that gave this change: a card of theirs was not logged for the reputation total itself. */
-  const nodesBehind = ({
-    instructionId,
-    change,
-  }: NonNullable<DossierLogEntryRow["source"]>): readonly CrossedNode[] => {
-    const step = winning?.steps.find((each) => each.instructionId === instructionId);
-    const field =
-      change.kind === "write"
-        ? change.field
-        : step?.writes.find(({ value }) => value.kind === "cardRef" && value.cardId === change.cardId)?.field;
+  const nodesBehind = (source: NonNullable<DossierLogEntryRow["source"]>): readonly CrossedNode[] => {
+    const { instructionId } = source;
+    const field = fieldOf(source);
     return crossed.filter((each) => each.instructionId === instructionId && field && each.fields.has(field));
   };
   /** What the nodes crossed by the total this row logs add to every later issue, but for what a card's own row says. */
   const unlockedBy = (row: RecapRow, instructionId: string, field: string): RecapRow[] =>
-    last
+    !ahead
       ? []
       : crossed
           .filter((node) => node.track === field && node.instructionId === instructionId)
           .flatMap((node) =>
             node.unlocks
-              .filter((unlock) => ![...node.fields].some((each) => reads(unlock, each)))
+              .filter((unlock) => ![...node.fields].some((each) => said.has(each) && reads(unlock, each)))
               .map((unlock) => ({
                 key: `${row.key}:${unlock.id}`,
                 headline: t("aftermath.recap.node", { number: node.threshold }),
                 count: null,
                 tone: unlockTone(unlock.id),
-                why: row.why,
-                citation: row.citation,
+                why: t("aftermath.recap.nodeWhy", { number: node.threshold }),
+                citation: unlock.citation,
                 next: t("aftermath.recap.every", { text: unlock.text }),
               })),
           );
@@ -236,5 +245,13 @@ export function campaignRecapOf(
     };
     return field ? [row, ...unlockedBy(row, source.instructionId, field)] : [row];
   };
-  return (section?.entries ?? []).flatMap(rowOf);
+  // As many copies as a deck may hold (MC27 p. 22) are one line, not one each.
+  const rows: { row: RecapRow; copies: number }[] = [];
+  for (const row of (section?.entries ?? []).flatMap(rowOf)) {
+    const before = rows.at(-1);
+    if (before && before.row.headline === row.headline && before.row.next === row.next && before.row.why === row.why)
+      before.copies += 1;
+    else rows.push({ row, copies: 1 });
+  }
+  return rows.map(({ row, copies }) => (copies === 1 ? row : { ...row, headline: `${row.headline} ×${copies}` }));
 }

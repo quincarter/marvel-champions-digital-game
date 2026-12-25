@@ -1001,7 +1001,15 @@ export function campaignDossierLog(
         if (value.kind === "cardRef" && (value.cardId as string) === "") continue;
         // Who plays which hero is on every other line.
         if (field === "identity") continue;
-        if (value.kind === "cardRef" && step.grants.some((grant) => grant.cardId === value.cardId)) continue;
+        // Only the first field that names it: a second one is another fact (MC27 p. 22: the card a player just took for
+        // Aspect Advantage can be their Planning Ahead card too).
+        if (value.kind === "cardRef" && step.grants.some((grant) => grant.cardId === value.cardId)) {
+          const naming = step.writes.find(
+            (write) =>
+              write.seatNumber === seatNumber && write.value.kind === "cardRef" && write.value.cardId === value.cardId,
+          );
+          if (naming?.field === field) continue;
+        }
         if (value.kind === "flag" && !value.value) continue;
         if (value.kind === "cardList" && value.cardIds.length === 0) continue;
         // A number write that stayed at (or fell back to) zero is a non-event, the same as an unset flag above.

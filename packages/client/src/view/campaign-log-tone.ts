@@ -47,6 +47,8 @@ const FIELD_TONE: Readonly<Record<string, CampaignMarkTone>> = {
   wakingNightmare: "harm",
   // Shuffled into every later encounter deck (MC27 p. 22)
   osbornTech: "harm",
+  // Found and put in hand at every later setup
+  planningAhead: "help",
   // Each comes back in issue #5's encounter deck
   lastOnesStanding: "harm",
   // MojoMania and Shadowland

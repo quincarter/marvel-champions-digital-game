@@ -102,6 +102,56 @@ describe("campaignRecapOf", () => {
     expect(four.find((row) => row.next?.includes("Osborn Tech"))?.why).toBe("Your reputation reached 13.");
   });
 
+  it("promises nothing after the last issue", async () => {
+    const rows = recap(await seedSmRun(service, "finished"), "venom-goblin");
+    expect(rows.find((row) => row.headline.endsWith("reputation"))?.next).toBeNull();
+    expect(rows.some((row) => row.headline.startsWith("Reputation "))).toBe(false);
+  });
+
+  it("keeps the Planning Ahead line when it is the card just taken for Aspect Advantage", async () => {
+    const run = structuredClone(await seedSmRun(service, "afterIssue3"));
+    const step = run.history.find((each) => each.nodeId === "mysterio")!.steps.find((each) => each.grants.length > 0)!;
+    const taken = step.writes.filter((write) => write.field === "aspectAdvantage");
+    expect(taken).toHaveLength(2);
+    const ids = ["sm.rep.node17.reward", "sm.rep.node17.penalty"];
+    const queue = {
+      field: "reputationSetups",
+      seatNumber: null,
+      mode: "append",
+      value: { kind: "instructionList", ids },
+    };
+    Object.assign(step, {
+      writes: [...step.writes, ...taken.map((write) => ({ ...write, field: "planningAhead" })), queue],
+    });
+    Object.assign(run.shared, { reputationSetups: queue.value });
+    const planned = recap(run, "mysterio").filter((row) => row.headline.startsWith("planning ahead"));
+    expect(planned).toHaveLength(2);
+    expect(planned[0]).toMatchObject({ tone: "help", why: "Your reputation reached 17." });
+    expect(planned[0]!.next).toMatch(/^Every later issue: .*Planning Ahead/);
+  });
+
+  it("splits the copies an older save names no hero for, and says so once for each hero", async () => {
+    const copies = async (perSeat: readonly number[]) => {
+      const run = structuredClone(await seedSmRun(service, "afterIssue3"));
+      const step = run.history
+        .find((each) => each.nodeId === "mysterio")!
+        .steps.find((each) => each.grants.length > 0)!;
+      Object.assign(step, {
+        grants: step.grants.flatMap(({ seatNumber: _seat, ...grant }, at) =>
+          Array.from({ length: perSeat[at]! }, () => grant),
+        ),
+      });
+      return recap(run, "mysterio")
+        .filter((row) => row.headline.includes(" added"))
+        .map((row) => [row.headline, row.next]);
+    };
+    expect(await copies([3, 3])).toEqual([
+      ["Brawn added ×3", expect.stringContaining("Ghost-Spider")],
+      ["Brawn added ×3", expect.stringContaining("Spider-Man")],
+    ]);
+    expect(await copies([3, 2])).toEqual([["Brawn added ×5", expect.stringMatching(/^Added to the deck/)]]);
+  });
+
   it("has a side for every instruction a reputation node can switch on", () => {
     const { conditionalInstructions } = service.definitionFor({ ...gmw, campaignId: "sm" as never });
     const printed = Object.values(conditionalInstructions ?? {}).filter((each) => !each.unprinted);
