@@ -156,7 +156,7 @@ test("the arrow keys walk from place to place and Enter selects one", async ({ p
   await waitFor(async () => ((await focused()) === "place:nebula" ? true : null), "the focus is on the crew's place");
 });
 
-for (const campaign of ["gmw", "trors", "sm", "mts", "mut_gen"]) {
+for (const campaign of ["gmw", "trors", "sm", "mts", "mut_gen", "next_evol", "aoa"]) {
   test(`with reduced motion ${campaign}'s map is simply there`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await installWave6Helpers(page);
@@ -186,6 +186,14 @@ for (const { campaign, setting, first, next, says } of [
     next: "mansion-attack",
     says: "Rictor",
   },
+  {
+    campaign: "next_evol",
+    setting: "underground",
+    first: "on-the-run",
+    next: "mister-sinister",
+    says: "for the rest of the campaign",
+  },
+  { campaign: "aoa", setting: "broken-time", first: "four-horsemen", next: "dark-beast", says: "lost mutants" },
 ]) {
   test(`${campaign}'s map is drawn over its own ground, and remembers its own story`, async ({ page }) => {
     const errors = trackPageErrors(page);

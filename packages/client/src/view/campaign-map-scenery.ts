@@ -50,7 +50,7 @@ export function groundsOf(layout: Pick<MapLayout, "shape" | "width" | "height" |
 }
 
 /** A mountain ridge from side to side, and the snow on its peaks. `reach` is how much of the ground's height it takes. */
-export function ridgeOf(ground: MapGround, reach: number, peaks: number, random: Random) {
+export function ridgeOf(ground: Omit<MapGround, "node">, reach: number, peaks: number, random: Random) {
   const tall = (ground.base - ground.top) * reach;
   const wide = (ground.right - ground.left) / peaks;
   let body = `M${n(ground.left)} ${n(ground.foot)}V${n(ground.base - tall * 0.3)}`;
@@ -166,5 +166,32 @@ export function panelsOf(layout: Pick<MapLayout, "shape" | "width" | "height" | 
       unit: (middle[1] - middle[0]) / 3.6,
       node,
     };
+  });
+}
+
+/** Where one place's picture goes: round its porthole on a wide map, in the clear half of its strip on a tall one. */
+export interface MapFrame {
+  readonly left: number;
+  readonly right: number;
+  /** The top and the foot of the place's own part of the stage. */
+  readonly from: number;
+  readonly floor: number;
+  /** The middle of the picture and its measure: the porthole's own on a wide map. */
+  readonly x: number;
+  readonly y: number;
+  readonly r: number;
+}
+
+/** A frame a place, so a setting draws each place once for both shapes of map. */
+export function framesOf(layout: Pick<MapLayout, "shape" | "width" | "height" | "nodes">): readonly MapFrame[] {
+  const { shape, width, height } = layout;
+  const grounds = groundsOf(layout);
+  return grounds.map(({ left, right, base, node }, index): MapFrame => {
+    if (shape === "wide") return { left, right, from: 0, floor: height, x: node.x, y: node.y, r: node.r };
+    const from = grounds[index - 1]?.base ?? 0;
+    // Between two others only the middle of the strip is clear of their portholes.
+    const between = index > 0 && index < grounds.length - 1;
+    const x = between ? width * (node.x > width / 2 ? 0.46 : 0.54) : width - node.x;
+    return { left, right, from, floor: base, x, y: (from + base) / 2, r: (base - from) * 0.27 };
   });
 }

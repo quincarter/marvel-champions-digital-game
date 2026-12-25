@@ -27,6 +27,6 @@ A campaign as a map: every issue a porthole onto its own page, the Market a plac
 
 ## Adding a campaign's map
 
-1. The map in `campaign/maps/<id>.ts`, added to `campaign/maps/index.ts`: a place for every issue in play order, and what each one remembers from its Victory instructions.
+1. The map in `campaign/maps/<id>.ts`, added to `campaign/maps/index.ts`: a place for every issue in play order, and what each one remembers from its Victory instructions, or from its setup (`from: "setup"`).
 2. Its words at the end of `i18n/campaign-map-en.ts` and `campaign-map-es.ts`.
 3. A new ground, if none fits: a `MapSetting` name, and a `MapSettingArt` in `settings/<name>.ts` added to `settings/index.ts`. Its scenery rules start with `.<name>`. It must not show what a sealed place's words keep back.

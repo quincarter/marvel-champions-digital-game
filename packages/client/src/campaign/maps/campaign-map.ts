@@ -17,7 +17,10 @@ export interface MapSpot {
   readonly tall: MapPoint;
 }
 
-/** The part of a comic page (a square, in the page's pixels) a place's porthole looks at. */
+/**
+ * The part of a comic page (a square, in the page's pixels) a place's porthole looks at. It is clear as soon as its issue is
+ * next, so it may show where that issue is and who is in it, never how it ends.
+ */
 export interface MapWindow {
   /** `ComicPage.file`, or the Market's artboard name. */
   readonly file: string;
@@ -30,10 +33,14 @@ export interface MapWindow {
 export interface MapMemorySpec {
   /** The log field, read from what the issue's Victory instructions wrote. */
   readonly field: string;
+  /** Read from what the won issue's setup wrote instead: something it adds to every issue after it, so the last says nothing. */
+  readonly from?: "setup";
   /** For a yes-or-no field: the answer it is about. */
   readonly is?: boolean;
   /** With `is`: only when the log held this answer before the issue, for something lost rather than never had. */
   readonly was?: boolean;
+  /** For a field with fixed answers: the one it is about. */
+  readonly option?: string;
   /** For a card list: each card once, however often it was recorded. */
   readonly distinct?: boolean;
   /** What it says, by how much was written; `{count}` and `{cards}` (the names) are filled in. */
@@ -66,7 +73,14 @@ export interface MapMarketSpec extends MapPlaceBase {
 export type MapPlaceSpec = MapIssueSpec | MapMarketSpec;
 
 /** What the map is drawn over (`components/run/mc-run-map/settings/`): each campaign's own ground, route and way to travel. */
-export type MapSetting = "space" | "hydra-america" | "new-york" | "five-worlds" | "mutant-america";
+export type MapSetting =
+  | "space"
+  | "hydra-america"
+  | "new-york"
+  | "five-worlds"
+  | "mutant-america"
+  | "underground"
+  | "broken-time";
 
 /** The words a map says its own way. */
 export interface MapWords {

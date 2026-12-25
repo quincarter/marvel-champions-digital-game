@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MTS_MAP } from "../campaign/maps/mts.js";
 import { SM_MAP } from "../campaign/maps/sm.js";
 import { mapLayoutOf } from "./campaign-map-layout.js";
-import { groundsOf, panelsOf, randomOf, ridgeOf, skylineOf } from "./campaign-map-scenery.js";
+import { framesOf, groundsOf, panelsOf, randomOf, ridgeOf, skylineOf } from "./campaign-map-scenery.js";
 
 describe.each([
   [1440, 772],
@@ -19,6 +19,17 @@ describe.each([
       if (layout.shape === "wide") expect(ground.left).toBeLessThan(before.right);
       // On a tall map each strip is filled down behind the ones after it.
       else expect([before.foot, ground.top > before.top]).toEqual([layout.height, true]);
+    });
+  });
+
+  it("puts each place's picture where the portholes leave it to be seen", () => {
+    framesOf(layout).forEach((frame, index) => {
+      const node = layout.nodes[index]!;
+      expect(frame.floor).toBeGreaterThan(frame.from);
+      if (layout.shape === "wide") return expect([frame.x, frame.y, frame.r]).toEqual([node.x, node.y, node.r]);
+      // One strip under another, its picture's middle outside every porthole.
+      expect(frame.from).toBe(framesOf(layout)[index - 1]?.floor ?? 0);
+      for (const { x, y, r } of layout.nodes) expect(Math.hypot(frame.x - x, frame.y - y)).toBeGreaterThan(r);
     });
   });
 

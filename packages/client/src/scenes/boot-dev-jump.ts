@@ -1996,7 +1996,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.campaignMarket, data: { runId: record.id } };
   }
 
-  // `?screen=campaign-map[&campaign=<gmw|trors|sm|mts|mut_gen>][&stop=<fresh|afterIssue1|...|finished>]`: that run on its map
+  // `?screen=campaign-map[&campaign=<gmw|trors|sm|mts|mut_gen|next_evol|aoa>][&stop=<fresh|afterIssue1|...|finished>]`: that run on its map
   // (issue #1688). Dev builds only.
   if (screen === "campaign-map" && __MC_TEST_HOOKS__) {
     const fixtures = await import("../campaign/dev-fixtures.js");
@@ -2035,6 +2035,16 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
         fixtures.seedMutGenRun(
           service,
           at("fresh", "afterIssue1", "afterIssue2", "afterIssue3", "afterIssue4", "finished"),
+        ),
+      next_evol: () =>
+        fixtures.seedNextEvolRun(
+          service,
+          at("fresh", "lostIssue1", "afterIssue1", "afterIssue2", "afterIssue3", "afterIssue4", "finished"),
+        ),
+      aoa: () =>
+        fixtures.seedAoaRun(
+          service,
+          at("fresh", "lostIssue1", "afterIssue1", "afterIssue2", "afterIssue3", "afterIssue4", "finished"),
         ),
     };
     const campaign = params.get("campaign") ?? "gmw";

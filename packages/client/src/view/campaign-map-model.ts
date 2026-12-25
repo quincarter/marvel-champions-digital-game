@@ -84,30 +84,41 @@ function cardsOf(value: LogValue): readonly string[] {
   return value.kind === "cardRef" && value.cardId !== "" ? [value.cardId] : [];
 }
 
-/** The writes of `steps` a won issue's Victory instructions made. */
-function victoryWritesOf(definition: CampaignDefinition, entry: CampaignHistoryEntry): readonly LogWriteGroup[] {
+/** What a won issue wrote in the log: by its setup, and by its Victory instructions. */
+function writesOf(
+  definition: CampaignDefinition,
+  entry: CampaignHistoryEntry,
+): { readonly setup: readonly LogWriteGroup[]; readonly victory: readonly LogWriteGroup[] } {
   const node = definition.graph.nodes.find((candidate) => candidate.id === entry.nodeId);
   const victory = new Set(
     [...(node?.victory ?? []), ...(definition.everyNodeVictory ?? [])].map((instruction) => instruction.id),
   );
-  return resolvedWritesOf(entry).filter((write) => victory.has(write.step.instructionId));
+  const writes = resolvedWritesOf(entry);
+  return {
+    setup: writes.filter((write) => !victory.has(write.step.instructionId)),
+    victory: writes.filter((write) => victory.has(write.step.instructionId)),
+  };
 }
 
 function memoriesOf(
   specs: readonly MapMemorySpec[],
   won: CampaignHistoryEntry | undefined,
-  writes: readonly LogWriteGroup[],
+  { setup, victory }: ReturnType<typeof writesOf>,
 ): readonly MapMemory[] {
   const wasOf = (field: string): boolean => {
     const before = won?.logBefore.shared[field];
     return before?.kind === "flag" && before.value;
   };
   return specs.flatMap((spec): readonly MapMemory[] => {
-    const mine = writes.filter((write) => write.field === spec.field);
+    const mine = (spec.from === "setup" ? setup : victory).filter((write) => write.field === spec.field);
     if (spec.is !== undefined) {
       const last = mine.at(-1)?.value;
       if (spec.was !== undefined && wasOf(spec.field) !== spec.was) return [];
       return last?.kind === "flag" && last.value === spec.is ? [{ spec, count: 1, cardIds: [] }] : [];
+    }
+    if (spec.option !== undefined) {
+      const last = mine.at(-1)?.value;
+      return last?.kind === "choice" && last.option === spec.option ? [{ spec, count: 1, cardIds: [] }] : [];
     }
     const recorded = mine.flatMap((write) => cardsOf(write.value));
     const cardIds = spec.distinct ? [...new Set(recorded)] : recorded;
@@ -186,7 +197,8 @@ export function campaignMapModelOf(
     if (spec.kind === "market") return [marketOf(spec, row)];
     const games = log.history.filter((entry) => entry.nodeId === spec.nodeId);
     const won = games.find((entry) => entry.outcome === "won");
-    const writes = won ? victoryWritesOf(definition, won) : [];
+    const writes = won ? writesOf(definition, won) : { setup: [], victory: [] };
+    const last = row.number === run.issues.length;
     return [
       {
         kind: "issue",
@@ -194,8 +206,12 @@ export function campaignMapModelOf(
         id: mapPlaceIdOf(spec),
         row,
         losses: games.filter((entry) => entry.outcome !== "won").length,
-        earned: earnedOf(log.seats, wallet, writes),
-        memories: memoriesOf(map.memories, won, writes),
+        earned: earnedOf(log.seats, wallet, writes.victory),
+        memories: memoriesOf(
+          map.memories.filter((memory) => !(last && memory.from === "setup")),
+          won,
+          writes,
+        ),
       },
     ];
   });
