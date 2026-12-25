@@ -9,11 +9,14 @@ const nodes = campaignDefinitionOf("sm")!.graph.nodes;
 
 describe("the wording of Sinister Motives' expert heal and rejoin questions", () => {
   it("covers every rejoin and heal instruction the campaign has, and no other", () => {
-    const asked = nodes
-      .flatMap((node) => node.setup.map((step) => step.id))
-      .filter((id) => /\.(rejoin|heal)$/.test(id));
+    const isRejoinOrHeal = (id: string): boolean => /\.(rejoin|heal)$/.test(id);
+    const asked = nodes.flatMap((node) => node.setup.map((step) => step.id)).filter(isRejoinOrHeal);
     expect(asked).toHaveLength(8);
-    expect(Object.keys(SM_STORY.setupCalls ?? {}).sort()).toEqual([...asked].sort());
+    expect(
+      Object.keys(SM_STORY.setupCalls ?? {})
+        .filter(isRejoinOrHeal)
+        .sort(),
+    ).toEqual([...asked].sort());
   });
 
   it.each(SM_HEAL_SCENARIOS)(

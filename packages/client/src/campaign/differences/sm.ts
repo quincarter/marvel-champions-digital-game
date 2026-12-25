@@ -58,6 +58,8 @@ const carried = (
 ): MissionDifference => {
   const healCost = SM_HEAL_CARDS[scenario];
   const asksAgain = smAsksAgainAfter(scenario);
+  // Rejoining starts at scenario 2, so only from 3 on can a player have sat the last one out.
+  const couldHaveSatOut = scenario > 2;
   return {
     id,
     from: "campaign",
@@ -89,8 +91,8 @@ const carried = (
         expertCampaign: true,
         seatsAtLeast: 2,
         campaign: true,
-        en: `A player defeated in the last issue may rejoin by taking ${healCost === 1 ? "that card" : "those cards"}, or sit this one out${asksAgain ? " and be asked again at the next" : ""}.`,
-        es: `Quien fuera derrotado en el número anterior puede volver dándose ${healCost === 1 ? "esa carta" : "esas cartas"}, o no jugar este${asksAgain ? " y decidir de nuevo en el siguiente" : ""}.`,
+        en: `A player who was defeated in${couldHaveSatOut ? ", or sat out," : ""} the last issue may rejoin by taking ${healCost === 1 ? "that card" : "those cards"}, or sit this one out${asksAgain ? " and be asked again at the next" : ""}.`,
+        es: `Quien fuera derrotado en el número anterior${couldHaveSatOut ? ", o no lo jugara," : ""} puede volver dándose ${healCost === 1 ? "esa carta" : "esas cartas"}, o no jugar este${asksAgain ? " y decidir de nuevo en el siguiente" : ""}.`,
       },
       ...add,
     ],
