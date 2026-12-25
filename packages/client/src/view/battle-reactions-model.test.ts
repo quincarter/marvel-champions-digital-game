@@ -1,8 +1,10 @@
 import { describe, expect, test } from "vitest";
 import {
+  applyCommand,
   maxHitPoints,
   mainSchemeValue,
   stepOneThreatOf,
+  type Command,
   type GameEvent,
   type GameState,
   type InstanceId,
@@ -20,6 +22,9 @@ import {
   Reactions,
   REACTION_GRACE_MS,
   REACTIONS_A_GAME,
+  stillHolds,
+  type BanterMemory,
+  type BanterRecord,
   turnSlotOf,
   type ReactionMoment,
 } from "./battle-reactions-model.js";
@@ -166,7 +171,10 @@ const status = (to: InstanceId, from?: InstanceId): GameEvent => ({
 
 describe("statuses and attachments", () => {
   const moments = (after: GameState, event: GameEvent) => momentsOf(GAME, after, [event], POOL_DEPS);
-  const faceup = patch(GAME, source, { faceup: true });
+  const stunned = { stunned: 1, confused: 0, tough: 0 };
+  const faceup = patch(patch(patch(GAME, source, { faceup: true }), HERO, { statuses: stunned }), VILLAIN, {
+    statuses: stunned,
+  });
 
   test("a status names the card that gave it", () => {
     expect(moments(faceup, status(HERO, source))[0]).toMatchObject({ kind: "heroStunned", card: "Armored Rhino Suit" });
@@ -177,7 +185,7 @@ describe("statuses and attachments", () => {
     for (const event of [status(HERO), status(HERO, "nothing" as InstanceId), status(HERO, HERO)]) {
       expect(moments(faceup, event)[0]?.card).toBeUndefined();
     }
-    expect(moments(patch(GAME, source, { faceup: false }), status(HERO, source))[0]?.card).toBeUndefined();
+    expect(moments(patch(faceup, source, { faceup: false }), status(HERO, source))[0]?.card).toBeUndefined();
   });
 
   test("a status a rule keeps handing back is not news", () => {
@@ -232,7 +240,8 @@ describe("caps and order", () => {
     const reactions = new Reactions();
     let said = 0;
     for (let i = 1; i <= 20; i++) {
-      command(reactions, i, round(GAME, i * 2), round(GAME, i * 2), [status(VILLAIN)]);
+      const held = patch(GAME, VILLAIN, { statuses: { stunned: 1, confused: 0, tough: 0 } });
+      command(reactions, i, round(GAME, i * 2), round(held, i * 2), [status(VILLAIN)]);
       if (show(reactions)) said++;
       reactions.dismiss();
     }
@@ -254,11 +263,10 @@ describe("caps and order", () => {
     expect(show(reactions)).not.toBeNull();
   });
 
-  test("it leaves by itself, opened or not, and at once when something else comes", () => {
+  test("it leaves by itself, and at once when something else comes", () => {
     const reactions = new Reactions();
     command(reactions, 1, GAME, hurt);
     const line = show(reactions)!;
-    reactions.open();
     for (let t = 0; t <= reactionReadingMs(line); t += 100) reactions.tick(100, clear);
     expect(reactions.lineFor("g")).toBeNull();
     expect(reactionReadingMs(line)).toBeGreaterThanOrEqual(3000);
@@ -344,5 +352,238 @@ describe("lines", () => {
         }
       });
     }
+  });
+});
+
+/** A game dealt and past its setup choices, and a way to play real commands in it. */
+async function playing(scenarioId: string, starterDeckId: string, seed: number) {
+  const session = new SessionStore(new LocalEngineHost());
+  await session.start({ scenarioId, difficulty: "standard", players: [{ starterDeckId }], seed });
+  const settle = async () => {
+    for (let i = 0; i < 40 && session.state.legal?.actions.kind === "choice"; i++) {
+      const { choice } = session.state.legal.actions;
+      await session.resolveChoice(choice.options.slice(0, choice.minSelections).map((o) => o.optionId));
+    }
+  };
+  await settle();
+  const legal = () => (session.state.legal?.actions.kind === "turn" ? session.state.legal.actions.legal : []);
+  const send = async (command: Command) => {
+    await session.dispatch(command);
+    expect(session.state.error).toBeNull();
+  };
+  const game = () => session.state.game! as GameState;
+  const me = () => game().players[0]!;
+  const flip = async () => {
+    await send(legal().find((a) => a.action.kind === "changeForm")!.example);
+    await settle();
+  };
+  return { session, settle, legal, send, game, me, flip };
+}
+
+describe("real commands", () => {
+  test("a player's own upgrade on the villain is not the villain's to boast of", async () => {
+    const table = await playing("rhino", "core-spider-man-justice", 5);
+    await table.flip();
+    await table.send({
+      type: "adjust",
+      playerId: table.me().playerId,
+      adjustment: { kind: "draw", playerId: table.me().playerId, count: 25 },
+    });
+    const web = Object.values(table.game().instances).find((i) => i.cardId === "01009" && i.ownerId)!;
+    const play = table.legal().find((a) => a.action.kind === "playCard" && a.action.instanceId === web.instanceId)!;
+    const before = table.game();
+    await table.send(play.example);
+    const after = table.game();
+    expect(after.instances[web.instanceId]?.attachedTo).toBe(after.activeVillainId);
+    expect(momentsOf(before, after, table.session.state.lastEvents, POOL_DEPS)).toEqual([]);
+  });
+
+  test("Manual adjust is never remarked on", async () => {
+    const table = await playing("rhino", "core-she-hulk-aggression", 5);
+    const before = table.game();
+    await table.send({
+      type: "adjust",
+      playerId: table.me().playerId,
+      adjustment: { kind: "damage", instanceId: before.activeVillainId, amount: 12 },
+    });
+    expect(momentsOf(before, table.game(), table.session.state.lastEvents, POOL_DEPS)).toEqual([]);
+  });
+
+  /** Loki on `left` hit points, War in Asgard one thwart from defeat: defeating it swaps him. */
+  async function lokiAboutToSwap(damage: number) {
+    const table = await playing("loki", "core-she-hulk-aggression", 3);
+    await table.flip();
+    const state = table.game();
+    const war = Object.values(state.instances).find((i) => i.cardId === "21167")!.instanceId;
+    const set = patch(patch(state, war, { threat: 1 }), state.activeVillainId, { damage });
+    const hero = table.me().identity.instanceId;
+    const result = applyCommand(
+      set,
+      {
+        type: "basicThwart",
+        playerId: table.me().playerId,
+        thwarterInstanceId: hero,
+        schemeInstanceId: war,
+      },
+      POOL_DEPS,
+    );
+    if (!result.ok) throw new Error(JSON.stringify(result.error));
+    let after = result.state;
+    const events = [...result.events];
+    for (let i = 0; i < 20 && after.pendingChoice; i++) {
+      const { playerId, choiceId, options, minSelections } = after.pendingChoice;
+      const next = applyCommand(
+        after,
+        {
+          type: "resolveChoice",
+          playerId,
+          choiceId,
+          selectedOptionIds: options.slice(0, minSelections).map((o) => o.optionId),
+        },
+        POOL_DEPS,
+      );
+      if (!next.ok) throw new Error(JSON.stringify(next.error));
+      after = next.state;
+      events.push(...next.events);
+    }
+    expect(events.some((e) => e.type === "villainReplaced" && e.reason === "swap")).toBe(true);
+    return { before: set, after, events };
+  }
+
+  test("a swap is not a hit, and what was said of one Loki is said of the next", async () => {
+    const hurtLoki = (swap: { before: GameState }) => swap.before.activeVillainId;
+    const swap = await lokiAboutToSwap(14);
+    const id = hurtLoki(swap);
+    // 6 hit points of 20 before and after: under half already, so the swap crosses nothing.
+    expect(maxHitPoints(swap.before, id, POOL_DEPS)! - swap.before.instances[id]!.damage).toBe(6);
+    expect(momentsOf(swap.before, swap.after, swap.events, POOL_DEPS).map((m) => m.kind)).not.toContain("villainHalf");
+
+    const reactions = new Reactions();
+    const whole = patch(swap.before, id, { damage: 0 });
+    command(reactions, 1, whole, swap.before);
+    expect(show(reactions)?.id).toContain("villainHalf");
+    command(reactions, 2, swap.before, swap.after, swap.events);
+    expect(reactions.lineFor("g"), "that Loki is gone").toBeNull();
+    const healed = round(patch(swap.after, id, { damage: 0 }), 8);
+    command(reactions, 3, round(swap.after, 8), healed);
+    command(reactions, 4, healed, round(swap.after, 8));
+    expect(reactions.busy, "under half was already said").toBe(false);
+  });
+});
+
+describe("a line that stops being true", () => {
+  const status = { stunned: 1, confused: 0, tough: 0 };
+  const stunnedNow = patch(GAME, VILLAIN, { statuses: status });
+  const given: GameEvent = { type: "statusGiven", instanceId: VILLAIN, status: "stunned" };
+  const cases: Array<[string, GameState, GameState, GameEvent[], GameState]> = [
+    ["a healed villain", GAME, left(GAME, VILLAIN, 0.4), [], GAME],
+    [
+      "a new stage",
+      GAME,
+      left(GAME, VILLAIN, 0.1),
+      [],
+      { ...GAME, villains: GAME.villains.map((v) => ({ ...v, stageIndex: v.stageIndex + 1 })) },
+    ],
+    ["a status spent", GAME, stunnedNow, [given], GAME],
+  ];
+  for (const [name, before, after, events, later] of cases) {
+    for (const shown of [false, true]) {
+      test(`${name}, ${shown ? "shown" : "waiting"}`, () => {
+        const reactions = new Reactions();
+        command(reactions, 1, before, after, events);
+        expect(reactions.busy).toBe(true);
+        if (shown) show(reactions);
+        command(reactions, 2, after, later);
+        expect(reactions.busy).toBe(false);
+      });
+    }
+  }
+
+  test("a status gone within the command is never said", () => {
+    expect(momentsOf(GAME, GAME, [given], POOL_DEPS)).toEqual([]);
+  });
+
+  test("an attachment taken off", () => {
+    const on = patch(GAME, source, { attachedTo: VILLAIN, faceup: true });
+    const moment: ReactionMoment = { kind: "villainAttached", subject: VILLAIN, attachment: source, card: "x" };
+    expect(stillHolds(on, moment, POOL_DEPS)).toBe(true);
+    expect(stillHolds(GAME, moment, POOL_DEPS)).toBe(false);
+  });
+});
+
+describe("schemes", () => {
+  const side = Object.values(GAME.instances).find((i) => GAME.cardPool[i.cardId as string]?.type === "side_scheme")!;
+  const mine: GameState = {
+    ...patch(GAME, side.instanceId, { threat: 6 }),
+    cardPool: {
+      ...GAME.cardPool,
+      [side.cardId]: { ...GAME.cardPool[side.cardId as string]!, type: "player_side_scheme" } as never,
+    },
+  };
+  const off = (amount: number): GameEvent => ({
+    type: "threatRemoved",
+    schemeInstanceId: side.instanceId,
+    amount,
+    sourceInstanceId: HERO,
+  });
+
+  test("a player side scheme is neither cleared nor thwarted", () => {
+    const cleared: GameEvent = { type: "schemeDefeated", instanceId: side.instanceId, cardId: side.cardId };
+    expect(kinds(mine, patch(mine, side.instanceId, { threat: 0 }), [off(6), cleared])).toEqual([]);
+    expect(kinds(mine, patch(mine, side.instanceId, { threat: 1 }), [off(5)])).toEqual([]);
+  });
+
+  test("a big share taken off and put back is no thwart", () => {
+    const held = patch(GAME, side.instanceId, { threat: 6 });
+    expect(kinds(held, held, [off(5)])).toEqual([]);
+  });
+
+  test("the edge is reached by step one growing, never by step one placing nothing", () => {
+    const at = threat(target - step - 1);
+    const faster: GameState = {
+      ...at,
+      mainScheme: { ...at.mainScheme, accelerationTokens: at.mainScheme.accelerationTokens + 1 },
+    };
+    expect(kinds(at, faster)).toEqual(["mainEdge"]);
+  });
+});
+
+test("a reload keeps the once-only thresholds and the count", () => {
+  const stored = new Map<string, BanterRecord>();
+  const memory: BanterMemory = {
+    load: (game) => stored.get(game) ?? null,
+    save: (game, record) => void stored.set(game, structuredClone(record)),
+  };
+  const first = new Reactions(memory);
+  const see = (into: Reactions, version: number, before: GameState | null, after: GameState) =>
+    into.observe({ game: "g", keep: true, version, seed: "5", before, after, events: [], deps: POOL_DEPS });
+  see(first, 1, GAME, left(GAME, VILLAIN, 0.4));
+  show(first);
+  const again = new Reactions(memory);
+  see(again, 1, null, round(GAME, 4));
+  see(again, 2, round(GAME, 4), round(left(GAME, VILLAIN, 0.4), 4));
+  expect(again.busy).toBe(false);
+});
+
+test("a line at the end of the player phase follows the last hero's turn", () => {
+  const second: GameState = { ...GAME, step: { ...GAME.step, activePlayerId: GAME.players[1]!.playerId } as never };
+  const closing: GameState = { ...GAME, step: { phase: "player", kind: "endPhaseReady" } };
+  expect(turnSlotOf(closing, [])).toBe(turnSlotOf(second, []));
+});
+
+test("a Spanish villain spoken to by name drops the article", () => {
+  const id = GAME.instances[VILLAIN]!.cardId as string;
+  const named: GameState = {
+    ...GAME,
+    cardPool: { ...GAME.cardPool, [id]: { ...GAME.cardPool[id]!, name: "El Coleccionista" } },
+  };
+  inLanguage("es", () => {
+    const said: string[] = [];
+    for (let i = 0; i < 8; i++) {
+      const line = reactionLine(named, { kind: "mainSaved" }, "5", said)!;
+      said.push(line.lineId);
+      if (line.lineId === "Not today, {villain}.") expect(line.text).toBe("Hoy no, Coleccionista.");
+    }
+    expect(said).toContain("Not today, {villain}.");
   });
 });

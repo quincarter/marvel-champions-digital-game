@@ -198,7 +198,8 @@ export interface StoryStripInput {
   /** The strip as painted, and the taller patch that takes its tap. */
   readonly rect: Rect;
   readonly hitRect: Rect;
-  readonly onOpen: () => void;
+  /** Absent for a line that leaves by itself: no mark, no press, and the whole text in up to two lines. */
+  readonly onOpen?: () => void;
 }
 
 /**
@@ -225,35 +226,52 @@ export function drawStoryStrip(scene: Phaser.Scene, input: StoryStripInput): Dra
     x = face.x + face.width + 8;
   }
   const ink = narrator ? surface.inkOnHue.hex : surface.ink.hex;
-  const mark = scene.add
-    .text(rect.x + rect.width - 10, middle, "▾", textStyle(typeRole.emphasis, ink))
-    .setFontSize(18)
-    .setOrigin(1, 0.5);
-  objects.push(mark);
+  const opens = input.onOpen;
+  const mark = opens
+    ? scene.add
+        .text(rect.x + rect.width - 10, middle, "▾", textStyle(typeRole.emphasis, ink))
+        .setFontSize(18)
+        .setOrigin(1, 0.5)
+    : null;
+  if (mark) objects.push(mark);
+  const right = mark ? mark.x - mark.width - 8 : rect.x + rect.width - 8;
+  let name: Phaser.GameObjects.Text | null = null;
+  const start = x;
   if (line.speaker) {
-    const name = scene.add
+    name = scene.add
       .text(x, middle, line.speaker.name.toUpperCase(), textStyle(typeRole.label, accent.heroRed.hex))
       .setOrigin(0, 0.5);
     clipLine(name, rect.width * 0.4);
     objects.push(name);
     x += name.width + 8;
   }
-  const words = scene.add
-    .text(x, middle, line.text, textStyle({ ...typeRole.emphasis, size: 13 }, ink))
-    .setOrigin(0, 0.5);
-  clipLine(words, mark.x - mark.width - 8 - x);
+  // A line that opens says the rest there; one that does not says all of it here, Groot's meaning with it.
+  const said = !opens && line.meaning ? `${line.text} (${line.meaning})` : line.text;
+  const words = scene.add.text(x, middle, said, textStyle({ ...typeRole.emphasis, size: 13 }, ink)).setOrigin(0, 0.5);
   objects.push(words);
+  if (opens) clipLine(words, right - x);
+  else if (words.width > right - x) {
+    // The face says who: the name gives its room to the words.
+    name?.setVisible(false);
+    words
+      .setX(start)
+      .setFontSize(11)
+      .setWordWrapWidth(right - start, true)
+      .setMaxLines(2);
+  }
 
   // Pops from the face, or the caption's left end.
   const pivot = { x: rect.x + 20, y: middle };
   const inner = scene.add.container(-pivot.x, -pivot.y, objects);
   const popping = scene.add.container(pivot.x, pivot.y, [inner]).setDepth(DEPTH);
-  const zone = scene.add
-    .zone(input.hitRect.x, input.hitRect.y, input.hitRect.width, input.hitRect.height)
-    .setOrigin(0, 0)
-    .setDepth(DEPTH + 1)
-    .setInteractive({ useHandCursor: true });
-  onTap(zone, input.onOpen, `story-strip:${line.id}`);
+  if (opens) {
+    const zone = scene.add
+      .zone(input.hitRect.x, input.hitRect.y, input.hitRect.width, input.hitRect.height)
+      .setOrigin(0, 0)
+      .setDepth(DEPTH + 1)
+      .setInteractive({ useHandCursor: true });
+    onTap(zone, opens, `story-strip:${line.id}`);
+  }
 
   return {
     pop: (elapsed) => {
@@ -262,7 +280,7 @@ export function drawStoryStrip(scene: Phaser.Scene, input: StoryStripInput): Dra
     },
     bounds: input.hitRect,
     width: rect.width,
-    rects: [input.hitRect],
+    rects: opens ? [input.hitRect] : [],
     strip: true,
   };
 }

@@ -17,6 +17,8 @@ import { isDeviceSettingEntry } from "./synced-settings.js";
  */
 const DEVICE_LOCAL_KEYS: ReadonlySet<string> = new Set([
   "mc-canvas-fallback-seen",
+  // What battle banter has already said in this device's games (`platform/banter-memory.ts`).
+  "mc-banter-memory",
   "mc-update-dismissed",
   "mc-seats-recommended-collapsed",
   // The installed app's first-launch media flow (#1486): which media this install has, chosen and downloaded.

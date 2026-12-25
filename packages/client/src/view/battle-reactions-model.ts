@@ -10,7 +10,9 @@
  *  - a side scheme is cleared; at least 3 threat, and half of what a scheme held, comes off at once;
  *  - the main scheme comes within one step of completing, meaning what the next villain phase's step one would place is
  *    enough to complete it; or a thwart brings it back from there;
- *  - the villain or a hero is stunned, confused or made tough, or gets a card attached to them.
+ *  - the villain or a hero is stunned, confused or made tough, or gets an encounter card attached to them.
+ *
+ * Nothing done by Manual adjust is remarked on, and a line that stops being true before or while it shows is dropped.
  */
 import {
   mainSchemeStateOf,
@@ -26,6 +28,7 @@ import {
 import { languageNow } from "../i18n/translate.js";
 import { SHARED_LINES, VILLAIN_LINES, type ReactionKind, type ReactionLine } from "./battle-reaction-lines.js";
 import { heroWords, printedName, type BattleLine } from "./battle-story-model.js";
+import type { Rect } from "./layout.js";
 
 /** Most important first: when one command sets off several, the first that may be said wins. */
 const PRIORITY: readonly ReactionKind[] = [
@@ -66,6 +69,15 @@ export interface ReactionMoment {
   readonly scheme?: string | undefined;
   /** A threshold crossed: these are told once a game. */
   readonly marks?: readonly string[];
+  /** The villain's card and stage a hit was taken on (`villainForm`): its line is about that one alone. */
+  readonly form?: string;
+  /** What must still be so for the line to be true (`stillHolds`). */
+  readonly status?: "stunned" | "confused" | "tough";
+  readonly attachment?: InstanceId;
+  readonly schemeId?: InstanceId;
+  /** A thwarted scheme's threat before the command: back up to it, and the thwart is no longer news. */
+  readonly held?: number;
+  readonly stage?: number;
 }
 
 const seatOf = (game: GameState, id: InstanceId) => game.players.find((seat) => seat.identity.instanceId === id);
@@ -86,44 +98,80 @@ function share(game: GameState, id: InstanceId, deps: EngineDeps): number | null
   return (max - card.damage) / max;
 }
 
-function hitMoments(before: GameState, after: GameState, deps: EngineDeps): ReactionMoment[] {
+/** One villain card on one stage, as a threshold is counted. */
+const villainForm = (id: InstanceId, cardId: string, stageIndex: number): string => `${id}:${cardId}:${stageIndex}`;
+
+function formNow(game: GameState, id: InstanceId): string | undefined {
+  const villain = game.villains.find((other) => other.instanceId === id);
+  return villain && villainForm(id, villain.cardId, villain.stageIndex);
+}
+
+/** Hit points left; null with no finite maximum. */
+function left(game: GameState, id: InstanceId, deps: EngineDeps): number | null {
+  const max = maxHitPoints(game, id, deps);
+  const card = game.instances[id];
+  return !card || max === undefined || !Number.isFinite(max) ? null : max - card.damage;
+}
+
+function hitMoments(
+  before: GameState,
+  after: GameState,
+  events: readonly GameEvent[],
+  deps: EngineDeps,
+): ReactionMoment[] {
   const found: ReactionMoment[] = [];
-  const hit = (side: "hero" | "villain", id: InstanceId, form: string, fresh: boolean): void => {
-    const now = after.instances[id];
-    const was = before.instances[id];
-    if (!now || !(now.damage > (fresh ? 0 : (was?.damage ?? 0)))) return;
+  const hit = (side: "hero" | "villain", id: InstanceId, form: string, from: number | null): void => {
     const to = share(after, id, deps);
-    // A new villain stage starts from full, whatever the one before it had taken.
-    const from = fresh ? 1 : share(before, id, deps);
     if (to === null || from === null || to <= 0) return;
     const half = `half:${form}`;
+    const about = side === "villain" ? { subject: id, form } : { subject: id };
     if (to < 0.25 && from >= 0.25) {
-      found.push({ kind: `${side}Quarter`, subject: id, marks: [`quarter:${form}`, half] });
+      found.push({ kind: `${side}Quarter`, ...about, marks: [`quarter:${form}`, half] });
     } else if (to < 0.5 && from >= 0.5) {
-      found.push({ kind: `${side}Half`, subject: id, marks: [half] });
+      found.push({ kind: `${side}Half`, ...about, marks: [half] });
     }
   };
+  const damaged = (id: InstanceId): boolean => (after.instances[id]?.damage ?? 0) > (before.instances[id]?.damage ?? 0);
   for (const seat of after.players) {
-    if (!seat.eliminated) hit("hero", seat.identity.instanceId, seat.identity.instanceId, false);
+    const id = seat.identity.instanceId;
+    if (!seat.eliminated && damaged(id)) hit("hero", id, id, share(before, id, deps));
   }
   for (const villain of after.villains) {
     if (villain.defeated) continue;
-    const was = before.villains.find((other) => other.instanceId === villain.instanceId);
-    const fresh = !was || was.stageIndex !== villain.stageIndex || was.cardId !== villain.cardId;
-    hit("villain", villain.instanceId, `${villain.instanceId}:${villain.cardId}:${villain.stageIndex}`, fresh);
+    const id = villain.instanceId;
+    const was = before.villains.find((other) => other.instanceId === id);
+    const replaced = (reason: "swap" | "advance"): boolean =>
+      events.some((event) => event.type === "villainReplaced" && event.instanceId === id && event.reason === reason);
+    // A new stage, or the next villain in the defeated one's place, starts from full, whatever the last one had taken.
+    const fresh = !was || was.stageIndex !== villain.stageIndex || replaced("advance");
+    // A swap keeps the dial: damage is rewritten to fit the other card, so only the hit points left say it was hit.
+    const struck = fresh
+      ? (after.instances[id]?.damage ?? 0) > 0
+      : replaced("swap")
+        ? (left(after, id, deps) ?? 0) < (left(before, id, deps) ?? 0)
+        : damaged(id);
+    if (!struck) continue;
+    hit("villain", id, villainForm(id, villain.cardId, villain.stageIndex), fresh ? 1 : share(before, id, deps));
   }
   return found;
 }
 
-/** Whether the next villain phase's own step one would be enough to complete this main scheme. */
+/**
+ * Whether the next villain phase's own step one would be enough to complete this main scheme. Never when it would
+ * place nothing.
+ */
 function atEdge(game: GameState, id: InstanceId, deps: EngineDeps): boolean {
   const scheme = mainSchemeStateOf(game, id);
   const card = game.instances[id];
   if (!scheme || !card) return false;
   const target = mainSchemeValue(game, "targetThreat", deps, scheme);
-  const left = target - card.threat;
-  return target > 0 && left > 0 && left <= Math.max(1, stepOneThreatOf(game, deps, id)?.total ?? 0);
+  const toGo = target - card.threat;
+  return target > 0 && toGo > 0 && toGo <= (stepOneThreatOf(game, deps, id)?.total ?? 0);
 }
+
+/** A player's own side scheme is their side of the story, not the villain's plan. */
+const isPlayerScheme = (game: GameState, id: InstanceId): boolean =>
+  game.cardPool[game.instances[id]?.cardId as string]?.type === "player_side_scheme";
 
 function thwartMoments(
   before: GameState,
@@ -139,24 +187,27 @@ function thwartMoments(
       removed.set(event.schemeInstanceId, (removed.get(event.schemeInstanceId) ?? 0) + event.amount);
     } else if (event.type === "schemeDefeated" && !mainSchemeStateOf(before, event.instanceId)) {
       cleared.add(event.instanceId);
-      found.push({ kind: "sideCleared", scheme: event.cardId });
+      if (!isPlayerScheme(before, event.instanceId)) found.push({ kind: "sideCleared", scheme: event.cardId });
     }
   }
   for (const [id, amount] of removed) {
     const held = before.instances[id]?.threat ?? 0;
-    if (!cleared.has(id) && amount >= BIG_THWART && amount * 2 >= held) {
-      found.push({ kind: "bigThwart", scheme: after.instances[id]?.cardId });
+    const card = after.instances[id];
+    if (cleared.has(id) || isPlayerScheme(before, id) || !card || card.threat >= held) continue;
+    if (amount >= BIG_THWART && amount * 2 >= held) {
+      found.push({ kind: "bigThwart", scheme: card.cardId, schemeId: id, held });
     }
   }
+  // Every main scheme, its threat moved or not: an acceleration icon coming into play brings the edge to it.
   for (const id of schemesInPlay(after)) {
     const scheme = mainSchemeStateOf(after, id);
-    if (!scheme || after.instances[id]?.threat === before.instances[id]?.threat) continue;
     // Moving on to another stage is its own event on the table, not a line.
-    if (mainSchemeStateOf(before, id)?.stageIndex !== scheme.stageIndex) continue;
+    if (!scheme || mainSchemeStateOf(before, id)?.stageIndex !== scheme.stageIndex) continue;
     const was = atEdge(before, id, deps);
     const is = atEdge(after, id, deps);
-    if (is && !was) found.push({ kind: "mainEdge" });
-    else if (was && !is && removed.has(id)) found.push({ kind: "mainSaved" });
+    const about = { schemeId: id, stage: scheme.stageIndex };
+    if (is && !was) found.push({ kind: "mainEdge", ...about });
+    else if (was && !is && removed.has(id)) found.push({ kind: "mainSaved", ...about });
   }
   return found;
 }
@@ -171,10 +222,13 @@ function cardMoments(after: GameState, events: readonly GameEvent[]): ReactionMo
       if (event.reason === "constant") continue;
       const hero = seatOf(after, event.instanceId);
       if (!hero && !isVillainOf(after, event.instanceId)) continue;
+      // Spent or removed within the same command: nothing to talk about.
+      if (!after.instances[event.instanceId]?.statuses[event.status]) continue;
       const source = event.sourceInstanceId === event.instanceId ? undefined : event.sourceInstanceId;
       found.push({
         kind: `${hero ? "hero" : "villain"}${STATUS_KIND[event.status]}`,
         subject: event.instanceId,
+        status: event.status,
         card: seenName(after, source),
       });
     } else if (event.type === "cardMoved" && event.to.kind === "attachment") {
@@ -182,13 +236,46 @@ function cardMoments(after: GameState, events: readonly GameEvent[]): ReactionMo
       const hero = seatOf(after, host);
       if (!hero && !isVillainOf(after, host)) continue;
       const attached = after.instances[event.instanceId];
-      // Still there once the command is over; a player's own upgrade on their hero is no news to anyone.
-      if (!attached || attached.attachedTo !== host || (hero && attached.ownerId !== null)) continue;
+      // Encounter cards alone, and still there once the command is over: a player's card is their own doing.
+      if (!attached || attached.attachedTo !== host || attached.ownerId !== null) continue;
       const card = seenName(after, event.instanceId);
-      if (card) found.push({ kind: `${hero ? "hero" : "villain"}Attached`, subject: host, card });
+      const kind = `${hero ? "hero" : "villain"}Attached` as const;
+      if (card) found.push({ kind, subject: host, attachment: event.instanceId, card });
     }
   }
   return found;
+}
+
+/** Whether what a waiting or shown line is about is still so in `game`. */
+export function stillHolds(game: GameState, moment: ReactionMoment, deps: EngineDeps): boolean {
+  if (game.outcome) return false;
+  const { subject, schemeId } = moment;
+  if (subject !== undefined) {
+    if (seatOf(game, subject)?.eliminated) return false;
+    if (game.villains.some((villain) => villain.instanceId === subject && villain.defeated)) return false;
+  }
+  if (moment.form !== undefined && formNow(game, subject!) !== moment.form) return false;
+  switch (moment.kind) {
+    case "heroHalf":
+    case "villainHalf":
+      return (share(game, subject!, deps) ?? 1) < 0.5;
+    case "heroQuarter":
+    case "villainQuarter":
+      return (share(game, subject!, deps) ?? 1) < 0.25;
+    case "mainEdge":
+    case "mainSaved":
+      return (
+        mainSchemeStateOf(game, schemeId!)?.stageIndex === moment.stage &&
+        atEdge(game, schemeId!, deps) === (moment.kind === "mainEdge")
+      );
+    case "bigThwart":
+      return (game.instances[schemeId!]?.threat ?? 0) < moment.held!;
+    case "sideCleared":
+      return true;
+    default:
+      if (moment.status) return !!game.instances[subject!]?.statuses[moment.status];
+      return game.instances[moment.attachment!]?.attachedTo === subject;
+  }
 }
 
 /** Everything in one command worth a remark, most important first. */
@@ -198,15 +285,16 @@ export function momentsOf(
   events: readonly GameEvent[],
   deps: EngineDeps,
 ): ReactionMoment[] {
-  // Setup is the battle opening; the end is the Game Over screen's.
+  // Setup is the battle opening; the end is the Game Over screen's; a Manual adjust is the player's own bookkeeping.
   if (after.outcome || before.step.phase === "setup") return [];
+  if (events.some((event) => event.type === "manualAdjustment")) return [];
   const standing = ({ subject }: ReactionMoment): boolean => {
     if (subject === undefined) return true;
     if (seatOf(after, subject)?.eliminated) return false;
     return !after.villains.some((villain) => villain.instanceId === subject && villain.defeated);
   };
   return [
-    ...hitMoments(before, after, deps),
+    ...hitMoments(before, after, events, deps),
     ...thwartMoments(before, after, events, deps),
     ...cardMoments(after, events),
   ]
@@ -216,7 +304,8 @@ export function momentsOf(
 
 /**
  * The turn a command belongs to, counted so that two turns running are one apart: each hero's turn, then the villain
- * phase, round after round. A command that runs on into the villain phase is the villain phase's.
+ * phase, round after round. A command that runs on into the villain phase is the villain phase's, and the player
+ * phase's closing steps are still the last hero's turn.
  */
 export function turnSlotOf(before: GameState, events: readonly GameEvent[]): number {
   const seats = before.players.length;
@@ -225,7 +314,13 @@ export function turnSlotOf(before: GameState, events: readonly GameEvent[]): num
     events.some((event) => event.type === "stepChanged" && event.to.phase === "villain");
   const index = (id: string): number => before.players.findIndex((seat) => seat.playerId === id);
   const active = "activePlayerId" in before.step ? before.step.activePlayerId : before.firstPlayerId;
-  const turn = villain ? seats : (index(active) - index(before.firstPlayerId) + seats) % seats;
+  const orderOf = (id: string): number => (index(id) - index(before.firstPlayerId) + seats) % seats;
+  const closing = before.step.phase === "player" && (before.step.kind !== "turn" || before.step.ended === true);
+  const turn = villain
+    ? seats
+    : closing
+      ? Math.max(0, ...before.players.filter((seat) => !seat.eliminated).map((seat) => orderOf(seat.playerId)))
+      : orderOf(active);
   return before.round * (seats + 1) + turn;
 }
 
@@ -297,10 +392,11 @@ export function reactionLine(
 
   const speaking = who === "friend" ? friend! : hero;
   const by = who === "villain" ? villainCard : speaking.identity.cardId;
-  const words = TOKENS.reduce(
-    (text, token) => text.replaceAll(`{${token}}`, valueOf(who, token) ?? ""),
-    spanish ? es : en,
-  );
+  // Spoken to by name, a Spanish name drops its article ("Hoy no, Coleccionista").
+  const template = spanish
+    ? es.replace(/, \{villain\}(?=[.?!,])/g, `, ${printedName(game, villainCard).replace(/^(El|La) /, "")}`)
+    : en;
+  const words = TOKENS.reduce((text, token) => text.replaceAll(`{${token}}`, valueOf(who, token) ?? ""), template);
   return {
     id: `reaction:${moment.kind}:${en}`,
     lineId: en,
@@ -320,6 +416,8 @@ export function reactionReadingMs(line: Pick<BattleLine, "text" | "meaning">): n
 /** One new command's news. */
 export interface ReactionCommand {
   readonly game: string;
+  /** Whether `game` names a saved or live game, whose record is worth keeping over a reload. */
+  readonly keep?: boolean;
   readonly version: number;
   readonly seed: string;
   /** The state before the command, or null when this is the first one seen (a new or resumed game, a re-entry). */
@@ -337,58 +435,122 @@ interface Said {
 
 interface Due {
   readonly line: BattleLine & { readonly lineId: string };
-  readonly kind: ReactionKind;
+  readonly moment: ReactionMoment;
   readonly slot: number;
   readonly version: number;
 }
 
+/** Where a shown line stands, as `StoryQueue.spot` keeps the story's. */
+export interface ReactionSpot {
+  readonly bounds: Rect;
+  readonly width: number;
+}
+
+/** What a game has already had said: kept so a reload neither repeats a threshold nor starts the count over. */
+export interface BanterRecord {
+  readonly marks: readonly (readonly [mark: string, version: number])[];
+  readonly said: readonly Said[];
+}
+
+export interface BanterMemory {
+  readonly load: (game: string) => BanterRecord | null;
+  readonly save: (game: string, record: BanterRecord) => void;
+}
+
 /** The line that may be up, the one waiting for a clear table, and what has been said this game. Never a queue. */
 export class Reactions {
+  readonly #memory: BanterMemory | null;
   #game: string | null = null;
+  #keep = false;
   #version = 0;
   #marks = new Map<string, number>();
   #said: Said[] = [];
   #waiting: (Due & { waited: number }) | null = null;
   #shown: Due | null = null;
   #elapsed = 0;
-  #opened = false;
+  #spot: (ReactionSpot & { readonly screen: string }) | null = null;
+
+  constructor(memory: BanterMemory | null = null) {
+    this.#memory = memory;
+  }
 
   observe(seen: ReactionCommand): void {
     if (seen.game !== this.#game) {
       this.#game = seen.game;
-      this.#marks = new Map();
-      this.#said = [];
+      this.#keep = seen.keep ?? false;
+      const record = this.#keep ? this.#memory?.load(seen.game) : null;
+      this.#marks = new Map(record?.marks);
+      this.#said = [...(record?.said ?? [])];
       this.clear();
+      this.#forgetAfter(seen.version);
     } else if (seen.version <= this.#version) {
       if (seen.version === this.#version) return;
       // Undone: what those commands set off never happened.
-      for (const [mark, at] of this.#marks) if (at > seen.version) this.#marks.delete(mark);
-      this.#said = this.#said.filter((said) => said.version <= seen.version);
+      this.#forgetAfter(seen.version);
       this.clear();
       this.#version = seen.version;
+      this.#save();
       return;
     }
     this.#version = seen.version;
-    const { before, after, events } = seen;
+    const { before, after, events, deps } = seen;
     // Two teams share one table and not one side: who would cheer for whom is not this screen's to say.
     if (!before || after.teams) return;
-    const moments = momentsOf(before, after, events, seen.deps).filter(
+    if (this.#waiting && !this.#true(after, this.#waiting, deps)) this.#waiting = null;
+    if (this.#shown && !this.#true(after, this.#shown, deps)) this.dismiss();
+    const marked = this.#carryMarks(before, after, events, seen.version);
+    const moments = momentsOf(before, after, events, deps).filter(
       (moment) => !(moment.marks && this.#marks.has(moment.marks[0]!)),
     );
     for (const moment of moments) for (const mark of moment.marks ?? []) this.#marks.set(mark, seen.version);
+    if (marked || moments.some((moment) => moment.marks)) this.#save();
     if (this.#said.length >= REACTIONS_A_GAME) return;
     const slot = turnSlotOf(before, events);
     const last = this.#said.at(-1)?.slot;
     for (const moment of moments) {
       const urgent = moment.kind === "heroQuarter" || moment.kind === "villainQuarter";
       if (last !== undefined && (slot === last || (slot === last + 1 && !urgent))) continue;
-      if (this.#waiting && PRIORITY.indexOf(this.#waiting.kind) <= PRIORITY.indexOf(moment.kind)) return;
+      const waiting = this.#waiting?.moment.kind;
+      if (waiting && PRIORITY.indexOf(waiting) <= PRIORITY.indexOf(moment.kind)) return;
       const said = this.#said.map((entry) => entry.lineId);
       const line = reactionLine(after, moment, seen.seed, said);
       if (!line) continue;
-      this.#waiting = { line, kind: moment.kind, slot, version: seen.version, waited: 0 };
+      this.#waiting = { line, moment, slot, version: seen.version, waited: 0 };
       return;
     }
+  }
+
+  #true(game: GameState, due: Due, deps: EngineDeps): boolean {
+    const speaker = game.players.find((seat) => seat.identity.cardId === due.line.speaker?.cardId);
+    return !speaker?.eliminated && stillHolds(game, due.moment, deps);
+  }
+
+  /** A swap is the same villain on another card: what was said of the one is said of the other. */
+  #carryMarks(before: GameState, after: GameState, events: readonly GameEvent[], version: number): boolean {
+    let carried = false;
+    for (const event of events) {
+      if (event.type !== "villainReplaced" || event.reason !== "swap") continue;
+      const stageOf = (game: GameState): number =>
+        game.villains.find((villain) => villain.instanceId === event.instanceId)?.stageIndex ?? 0;
+      for (const threshold of ["half", "quarter"]) {
+        const from = `${threshold}:${villainForm(event.instanceId, event.fromCardId, stageOf(before))}`;
+        const to = `${threshold}:${villainForm(event.instanceId, event.toCardId, stageOf(after))}`;
+        if (!this.#marks.has(from) || this.#marks.has(to)) continue;
+        this.#marks.set(to, version);
+        carried = true;
+      }
+    }
+    return carried;
+  }
+
+  #forgetAfter(version: number): void {
+    for (const [mark, at] of this.#marks) if (at > version) this.#marks.delete(mark);
+    this.#said = this.#said.filter((said) => said.version <= version);
+  }
+
+  #save(): void {
+    if (this.#keep && this.#game !== null)
+      this.#memory?.save(this.#game, { marks: [...this.#marks], said: this.#said });
   }
 
   /** True while there is anything to do on a frame. */
@@ -405,15 +567,13 @@ export class Reactions {
     return this.#elapsed;
   }
 
-  get opened(): boolean {
-    return this.#opened;
+  /** Where the line up now was put on this `screen`; gone with the line. */
+  spot(screen: string): ReactionSpot | null {
+    return this.#spot?.screen === screen ? this.#spot : null;
   }
 
-  /** A strip pressed: the whole line, for a reading time of its own. It still leaves by itself. */
-  open(): void {
-    if (!this.#shown) return;
-    this.#opened = true;
-    this.#elapsed = 0;
+  keep(screen: string, spot: ReactionSpot): void {
+    this.#spot = { screen, bounds: spot.bounds, width: spot.width };
   }
 
   /**
@@ -426,10 +586,10 @@ export class Reactions {
       if (!table.taken) {
         const { waited: _, ...due } = this.#waiting;
         this.#waiting = null;
+        this.dismiss();
         this.#shown = due;
-        this.#elapsed = 0;
-        this.#opened = false;
         this.#said.push({ slot: due.slot, version: due.version, lineId: due.line.lineId });
+        this.#save();
       } else if (!table.later) {
         this.#waiting.waited += step;
         if (this.#waiting.waited >= REACTION_GRACE_MS) this.#waiting = null;
@@ -444,7 +604,7 @@ export class Reactions {
 
   dismiss(): void {
     this.#shown = null;
-    this.#opened = false;
+    this.#spot = null;
     this.#elapsed = 0;
   }
 

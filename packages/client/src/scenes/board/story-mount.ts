@@ -7,6 +7,7 @@
  * lives in a queue outside the scene, so leaving the Board and coming back neither repeats a line nor drops one.
  */
 import { battleStoryFor } from "../../campaign/battle/index.js";
+import { banterMemory } from "../../platform/banter-memory.js";
 import { appSession } from "../../session.js";
 import type { GameState } from "@mc/engine";
 import { gameDeps } from "../../content/game-deps.js";
@@ -17,21 +18,12 @@ import { battleLinesFor, battleOpening, type BattleLine } from "../../view/battl
 import { Reactions } from "../../view/battle-reactions-model.js";
 import { faceOf } from "../../view/board-model.js";
 import type { Rect } from "../../view/layout.js";
-import {
-  StoryQueue,
-  storyRowOf,
-  storyShapeOf,
-  stripHasRoom,
-  type StorySpot,
-  type Weighted,
-} from "../../view/story-bubble-model.js";
+import { StoryQueue, storyRowOf, storyShapeOf, stripHasRoom, type Weighted } from "../../view/story-bubble-model.js";
 import { resumedGame } from "../../view/team-up-model.js";
 import type { BoardScene } from "../board.js";
 
 const queue = new StoryQueue();
-const banter = new Reactions();
-/** Where the banter line up now stands, as `StoryQueue.spot` keeps the story's. */
-let banterSpot: (StorySpot & { readonly line: string; readonly screen: string }) | null = null;
+const banter = new Reactions(banterMemory());
 /** The strip as painted; its tap patch is the reserved row's full height. */
 const STRIP_HEIGHT = 40;
 
@@ -39,7 +31,7 @@ const STRIP_HEIGHT = 40;
  * The e2e suite's switch (`playwright.config.ts`), apart from the setting: a spec that writes its own `mc-settings`
  * must still meet no bubble where it presses. Test builds only.
  */
-const quietForTests = (): boolean => __MC_TEST_HOOKS__ && window.localStorage.getItem("mc-e2e-no-banter") === "1";
+const quietForTests = (): boolean => __MC_TEST_HOOKS__ && window.localStorage.getItem("__mcNoBanter") === "1";
 
 /** One game: its save's id, else its live room's, else what it was set up from. */
 function gameKeyOf(state: SessionState): string | null {
@@ -55,7 +47,8 @@ function lineNow(): BattleLine | null {
 }
 
 const isBanter = (line: BattleLine): boolean => line.id.startsWith("reaction:");
-const openedNow = (line: BattleLine): boolean => (isBanter(line) ? banter.opened : queue.opened);
+/** Banter is never opened: its strip takes no press. */
+const openedNow = (line: BattleLine): boolean => !isBanter(line) && queue.opened;
 
 /** What the board tells the mount on a draw. The two getters are only asked when there is a line to place. */
 export interface StoryDraw {
@@ -98,6 +91,7 @@ export class BoardStoryMount {
     if (!appSession().settings.battleBanter || appSession().guidedRun || quietForTests()) return;
     banter.observe({
       game: key,
+      keep: state.gameId !== null || state.liveGid !== null,
       version: state.version,
       seed: String(config.seed),
       before,
@@ -111,6 +105,11 @@ export class BoardStoryMount {
   get wantsSpot(): boolean {
     const state = appSession().store.state;
     return queue.shown({ game: gameKeyOf(state), over: !!state.game?.outcome }) !== null;
+  }
+
+  /** True while the line up is banter, which stands last in the focus order. */
+  get banterUp(): boolean {
+    return this.#drawn !== null && isBanter(this.#drawn.line);
   }
 
   /** Height the title bar keeps for the strip through a battle that has a story (`storyRowOf`). */
@@ -136,19 +135,24 @@ export class BoardStoryMount {
       speakerFace: villain ? faceOf(game, villain) : ({ kind: "hero" } as const),
     };
     let bubble: DrawnStoryBubble;
-    // With no log line to stand in (a bar with no room for one), the bubble says it.
-    if (storyShapeOf(viewport) === "strip" && !opened && logRect && stripHasRoom(logRect.width)) {
+    const phone = storyShapeOf(viewport) === "strip";
+    const room = !!logRect && stripHasRoom(logRect.width);
+    // A phone never gets banter as a bubble it did not ask for: with no line to stand in, the remark goes unsaid.
+    if (chat && phone && !room) return banter.dismiss();
+    // With no log line to stand in (a bar with no room for one), a story line's bubble says it.
+    if (phone && !opened && logRect && room) {
       // A battle with a story has a taller row kept for the strip; any other game's strip stays inside the log's own.
       const roomy = this.rowFor(viewport) > 0;
       const height = roomy ? STRIP_HEIGHT : Math.min(STRIP_HEIGHT, logRect.height);
       const top = Math.max(2, logRect.y + logRect.height / 2 - height / 2);
       const rect = { x: logRect.x, y: top, width: logRect.width, height };
-      const hitRect = roomy ? { ...rect, y: top - (hit.target - height) / 2, height: hit.target } : rect;
-      bubble = drawStoryStrip(this.#scene, { ...speaker, rect, hitRect, onOpen: () => this.press() });
+      const hitRect = { ...rect, y: top - (hit.target - height) / 2, height: hit.target };
+      // Banter leaves by itself, so its strip takes no press and the log under it still does.
+      const onOpen = chat ? {} : { onOpen: () => this.press() };
+      bubble = drawStoryStrip(this.#scene, { ...speaker, rect, hitRect, ...onOpen });
     } else {
       const screen = `${viewport.width}x${viewport.height}:${table.tab ?? ""}`;
-      const kept = banterSpot?.line === line.id && banterSpot.screen === screen ? banterSpot : null;
-      const spot = chat ? kept : queue.spot(screen);
+      const spot = chat ? banter.spot(screen) : queue.spot(screen);
       bubble = drawStoryBubble(this.#scene, {
         ...speaker,
         viewport,
@@ -160,7 +164,7 @@ export class BoardStoryMount {
         spot,
         onDismiss: () => this.#dismiss(),
       });
-      if (chat) banterSpot = { line: line.id, screen, bounds: bubble.bounds, width: bubble.width };
+      if (chat) banter.keep(screen, bubble);
       else queue.keep(screen, bubble);
     }
     this.#drawn = { line, opened, bubble };
@@ -197,10 +201,9 @@ export class BoardStoryMount {
 
   /** A tap, Enter or A on it: a strip opens, an open bubble closes. */
   press(): void {
-    if (!this.#drawn) return;
+    if (!this.#drawn || this.#drawn.bubble.rects.length === 0) return;
     if (!this.#drawn.bubble.strip) return this.#dismiss();
-    if (isBanter(this.#drawn.line)) banter.open();
-    else queue.open();
+    queue.open();
     this.#scene.requestGuideRedraw();
   }
 

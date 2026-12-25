@@ -576,6 +576,7 @@ export class BoardScene extends Phaser.Scene {
     pressStory: () => this.#story?.press(),
     hasMusicStop: () => this.#frame.focusRects.has(focusKey({ kind: "music" })),
     openMusic: () => (this.scene.manager.getScene(SCENES.musicButton) as MusicButtonScene | null)?.togglePlayer(),
+    storyStopLast: () => this.#story?.banterUp ?? false,
     hasWatchStop: () => this.#frame.focusRects.has(focusKey({ kind: "watch" })),
     hasPlayAreaSortStop: () => this.#frame.focusRects.has(focusKey({ kind: "playAreaSort" })),
     hasHandSortStop: () => this.#frame.focusRects.has(focusKey({ kind: "handSort" })),
