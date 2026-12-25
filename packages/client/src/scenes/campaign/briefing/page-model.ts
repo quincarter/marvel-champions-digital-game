@@ -3,6 +3,7 @@
  * render this and decide nothing; legality (what a deck setup refuses, what a call offers) is the engine answer, read from the
  * campaign service and the pending choice.
  */
+import type { DifferencesModel } from "../../../components/briefing/mc-briefing-differences/mc-briefing-differences.types.js";
 import type { DecksModel } from "../../../components/briefing/mc-briefing-decks/mc-briefing-decks.types.js";
 import type { HandledModel } from "../../../components/briefing/mc-briefing-handled/mc-briefing-handled.types.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
@@ -10,6 +11,8 @@ import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { t } from "../../../i18n/translate.js";
 import { DECK_NOTE_EXEMPT, type BriefingView } from "../../../view/campaign-briefing-model.js";
 import { currentNodeIdOf } from "../../../view/campaign-issue-pick.js";
+import { balancedTogglesIn } from "../../../view/mission-guide.js";
+import { missionDifferencesOf } from "../../../view/mission-differences-model.js";
 import { issueScenarioIdOf } from "../../mission-guide/page-model.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
 import type { WaitingPanel } from "../../../view/campaign-modular-call-model.js";
@@ -22,6 +25,27 @@ import type { BriefingHints } from "./hints.js";
 import { NO_SECTIONS, poolModelOf, sectionsModelOf } from "./sections/sections-model.js";
 import { speakerModelOf } from "./speaker-model.js";
 import { briefingViewFor } from "./view-of.js";
+
+/** "What's different in this mission" (#1681) for the issue on the Briefing; null when nothing is written for it. */
+function differencesOf(state: BriefingState, record: CampaignRecord, phone: boolean): DifferencesModel | null {
+  if (!state.definition) return null;
+  const nodeId = currentNodeIdOf(record);
+  const scenarioId = issueScenarioIdOf(state.definition, nodeId);
+  if (nodeId === null || scenarioId === null) return null;
+  const points = missionDifferencesOf({
+    campaignId: record.campaignId as string,
+    nodeId,
+    scenarioId,
+    inCampaign: true,
+    shared: record.shared,
+    modes: { ...record.modes, ...record.issueModes },
+    seats: record.seats.length,
+    toggles: balancedTogglesIn(record),
+  });
+  if (points.length === 0) return null;
+  // Headlines only where space is short: a phone, or while a question waits under it.
+  return { key: nodeId, points, startOpen: !phone && !state.pending, guide: true };
+}
 
 const countOf = (row: BriefingView["decks"][number]): string =>
   row.pinnedCount > 0 ? t("briefing.decks.pinned", { size: row.deckSize, pinned: row.pinnedCount }) : `${row.deckSize}`;
@@ -114,6 +138,7 @@ export function pageModelOf(input: PageModelInput): BriefingPageModel | null {
     art: artOf(record, leases),
     plan,
     speaker: plan.seatCall ? null : speakerModelOf(state, leases),
+    differences: plan.seatCall ? null : differencesOf(state, record, phone),
     pool: plan.hasPool && view?.pool ? poolModelOf(view.pool, leases) : null,
     handled,
     decks,

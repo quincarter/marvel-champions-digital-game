@@ -124,9 +124,15 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState): boolean {
 
 /** The log this game was composed with, so a retried or resumed issue remembers the same past. */
 function holds(beat: BattleBeat, game: GameState): boolean {
-  if (!beat.when) return true;
-  const { flag, is, atLeast = 1 } = beat.when;
-  return countOf(game.campaign?.log.shared[flag]) >= atLeast === is;
+  return !beat.when || logConditionHolds(beat.when, game.campaign?.log.shared ?? {});
+}
+
+/** Whether a `when` holds in a campaign log's shared fields; "What's different in this mission" asks the same way. */
+export function logConditionHolds(
+  { flag, is, atLeast = 1 }: NonNullable<BattleBeat["when"]>,
+  shared: Readonly<Record<string, LogValue>>,
+): boolean {
+  return countOf(shared[flag]) >= atLeast === is;
 }
 
 function countOf(value: LogValue | undefined): number {
