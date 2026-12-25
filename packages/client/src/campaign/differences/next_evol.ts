@@ -16,12 +16,12 @@ function persistentHp(id: string, page: string, price: "token" | "card"): Missio
     text:
       price === "token"
         ? {
-            en: "Expert campaign: you start with the hit points you had left, and may place an acceleration token on the main scheme to heal in full.",
-            es: "Campaña experta: empiezas con los puntos de vida que te quedaban y puedes poner una ficha de aceleración en el plan principal para curarte del todo.",
+            en: "Expert campaign: you start with the hit points you had left, and may place an acceleration token on the main scheme to heal in full. A player defeated in the last issue has to.",
+            es: "Campaña experta: empiezas con los puntos de vida que te quedaban y puedes poner una ficha de aceleración en el plan principal para curarte del todo. Quien fue derrotado en el número anterior está obligado a hacerlo.",
           }
         : {
-            en: "Expert campaign: you start with the hit points you had left, and may deal yourself a facedown encounter card to heal in full.",
-            es: "Campaña experta: empiezas con los puntos de vida que te quedaban y puedes repartirte una carta de Encuentro boca abajo para curarte del todo.",
+            en: "Expert campaign: you start with the hit points you had left, and may deal yourself a facedown encounter card to heal in full. A player defeated in the last issue has to.",
+            es: "Campaña experta: empiezas con los puntos de vida que te quedaban y puedes repartirte una carta de Encuentro boca abajo para curarte del todo. Quien fue derrotado en el número anterior está obligado a hacerlo.",
           },
     page,
   };
@@ -90,8 +90,8 @@ export const NEXT_EVOL_DIFFERENCES: MissionDifferences = {
       from: "scenario",
       title: { en: "One Marauder after another", es: "Un Merodeador tras otro" },
       text: {
-        en: "Seven Marauders wait in random order, one in play at a time. Put 3 of them under Routed to win. Each time one falls, the next activates against each player at once, with no damage, status cards or attachments carried over.",
-        es: "Siete Merodeadores esperan en orden al azar, con uno en juego cada vez. Poned a 3 debajo de Vencidos para ganar. Cada vez que cae uno, el siguiente se activa enseguida contra cada jugador, sin heredar daño, cartas de estado ni accesorios.",
+        en: "Seven Marauders wait in random order, one in play at a time. Put 3 of them under Routed to win. Each time one falls and you haven't won yet, the next activates against each player at once, with no damage, status cards or attachments carried over.",
+        es: "Siete Merodeadores esperan en orden al azar, con uno en juego cada vez. Poned a 3 debajo de Vencidos para ganar. Cada vez que cae uno y aún no habéis ganado, el siguiente se activa enseguida contra cada jugador, sin heredar daño, cartas de estado ni accesorios.",
       },
       page: "MC40 p. 9",
       cards: ["40077a", "40081a"],
@@ -109,7 +109,7 @@ export const NEXT_EVOL_DIFFERENCES: MissionDifferences = {
       title: { en: "Save the Morlocks", es: "Salvad a los Morlocks" },
       text: {
         en: "By the third villain phase the Marauders get in, and each player gets a Morlock ally, or 2 if you play alone. An enemy that attacks you attacks a Morlock you control instead. If no Morlocks are left in play, or that stage fills, you lose.",
-        es: "Como tarde en la tercera fase del villano, los Merodeadores entran y cada jugador recibe un aliado Morlock, o 2 si jugáis en solitario. Un enemigo que te ataque atacará en su lugar a un Morlock que controles. Si no queda ningún Morlock en juego, o si esa etapa se llena, perdéis.",
+        es: "Como tarde en la tercera fase del villano, los Merodeadores entran y cada jugador recibe un aliado Morlock, o 2 si juegas en solitario. Un enemigo que te ataque atacará en su lugar a un Morlock que controles. Si no queda ningún Morlock en juego, o si esa etapa se llena, perdéis.",
       },
       page: "MC40 p. 9",
       cards: ["40077a", "40079"],
@@ -118,6 +118,12 @@ export const NEXT_EVOL_DIFFERENCES: MissionDifferences = {
           campaign: true,
           en: "For each Morlock in play when you win, a player searches their deck for a card as issue #2 starts.",
           es: "Por cada Morlock que esté en juego cuando ganéis, un jugador busca una carta en su mazo al empezar el número 2.",
+        },
+        {
+          expertCampaign: true,
+          campaign: true,
+          en: "Expert campaign: the hit points you have left when you win carry into issue #2 too.",
+          es: "Campaña experta: los puntos de vida que os queden al ganar también pasan al número 2.",
         },
       ],
     },
@@ -150,8 +156,8 @@ export const NEXT_EVOL_DIFFERENCES: MissionDifferences = {
       from: "scenario",
       title: { en: "Beat the same villain twice", es: "Derrotad dos veces al mismo villano" },
       text: {
-        en: "One random Marauder has Hope, and you must defeat them twice. After the first time they are back at full, with 6 more hit points per hero, +1 SCH and +1 ATK, and Marauder minions gain guard.",
-        es: "Un Merodeador al azar tiene a Hope, y hay que derrotarlo dos veces. Tras la primera vuelve con toda su vida y 6 puntos de vida más por héroe, +1 PLA y +1 ATQ, y los esbirros Merodeadores ganan Guardia.",
+        en: "One random Marauder has Hope, and you must defeat them twice. After the first time they are back at full, with 6 more hit points per hero, +1 SCH and +1 ATK, and Marauder minions gain guard. Each player also gets another Marauder minion, and every Marauder gets a tough status card.",
+        es: "Un Merodeador al azar tiene a Hope, y hay que derrotarlo dos veces. Tras la primera vuelve con toda su vida y 6 puntos de vida más por héroe, +1 PLA y +1 ATQ, y los esbirros Merodeadores ganan Guardia. Además, cada jugador recibe otro esbirro Merodeador, y cada Merodeador recibe una carta de estado Duro.",
       },
       page: "MC40 p. 11",
       cards: ["40103a", "40105a"],
@@ -168,8 +174,8 @@ export const NEXT_EVOL_DIFFERENCES: MissionDifferences = {
       from: "scenario",
       title: { en: "Marauders on every side", es: "Merodeadores por todas partes" },
       text: {
-        en: "Each player starts with a Marauder minion engaged with them, and those minions have steady. While one is engaged with you, until you defeat the villain the first time, the villain schemes instead of attacking you.",
-        es: "Cada jugador empieza enfrentado a un esbirro Merodeador, y esos esbirros tienen Tesón. Mientras tengas enfrentado a uno, y hasta que derrotéis al villano la primera vez, el villano planea en vez de atacarte.",
+        en: "Each player starts with a Marauder minion engaged with them, and those minions have steady. While a Marauder minion is engaged with you, the villain schemes instead of attacking you, all game long.",
+        es: "Cada jugador empieza enfrentado a un esbirro Merodeador, y esos esbirros tienen Tesón. Mientras tengas enfrentado a un esbirro Merodeador, el villano planea en vez de atacarte, durante toda la partida.",
       },
       page: "MC40 p. 11",
       cards: ["40103a", "40105a"],
@@ -215,8 +221,8 @@ export const NEXT_EVOL_DIFFERENCES: MissionDifferences = {
       from: "scenario",
       title: { en: "Stop his momentum", es: "Frenad su Inercia" },
       text: {
-        en: "Juggernaut gets +1 ATK for each momentum counter on him. A hero can spend 3 resources of the same type on his Helmet to remove them all. When the main scheme would fill, it empties instead: he gets another counter and attacks each player, even in alter-ego form.",
-        es: "Juggernaut tiene +1 ATQ por cada contador de Inercia que lleve. Un héroe puede gastar 3 recursos del mismo tipo en su Casco para retirarlos todos. Cuando el plan principal vaya a llenarse, en su lugar se vacía: Juggernaut recibe otro contador y ataca a cada jugador, incluso en forma de alter ego.",
+        en: "Juggernaut gets +1 ATK for each momentum counter on him. While his Helmet is on, a hero can spend 3 resources of the same type to knock it off and remove them all. When the main scheme would fill, it empties instead: he gets another counter and attacks each player, even in alter-ego form.",
+        es: "Juggernaut tiene +1 ATQ por cada contador de Inercia que lleve. Mientras lleve puesto el Casco, un héroe puede gastar 3 recursos del mismo tipo para quitárselo y retirarlos todos. Cuando el plan principal vaya a llenarse, en su lugar se vacía: Juggernaut recibe otro contador y ataca a cada jugador, incluso en forma de alter ego.",
       },
       page: "MC40 p. 14",
       cards: ["40118", "40121a", "40122a"],
@@ -277,8 +283,8 @@ export const NEXT_EVOL_DIFFERENCES: MissionDifferences = {
       from: "campaign",
       title: { en: "First you have to find him", es: "Primero hay que encontrarlo" },
       text: {
-        en: "Teleported Away starts in play. Until you clear it, Mister Sinister can't take damage, and he schemes instead of attacking.",
-        es: "Teletransportado a otro lugar empieza en juego. Hasta que lo superéis, Mister Siniestro no puede recibir daño, y planea en vez de atacar.",
+        en: "Teleported Away starts in play. Until you clear it, Mister Sinister can't take damage, and he schemes instead of attacking. Its crisis icon also keeps you from removing threat from the main scheme.",
+        es: "Teletransportado a otro lugar empieza en juego. Hasta que lo superéis, Mister Siniestro no puede recibir daño, y planea en vez de atacar. Además, su icono de Crisis os impide quitar amenaza del plan principal.",
       },
       page: "MC40 p. 16",
       cards: ["40146"],
@@ -307,8 +313,8 @@ export const NEXT_EVOL_DIFFERENCES: MissionDifferences = {
       from: "scenario",
       title: { en: "He reads your hand", es: "Te lee la mano" },
       text: {
-        en: "Count the cards of the most common type in your hand. Stryfe gets that much ATK when he attacks you, and in the first stage you add that much threat to the main scheme each villain phase, after you may discard 1 card.",
-        es: "Cuenta las cartas del tipo más común en tu mano. Dyscordia recibe ese mismo ATQ cuando te ataca, y en la primera etapa añades esa misma amenaza al plan principal en cada fase del villano, tras poder descartar 1 carta.",
+        en: "Count the cards of the most common type in your hand. Stryfe gets that much extra ATK when he attacks you, and in the first stage you add that much threat to the main scheme each villain phase, after you may discard 1 card.",
+        es: "Cuenta las cartas del tipo más común en tu mano. Dyscordia recibe esa cantidad de ATQ adicional cuando te ataca, y en la primera etapa añades esa misma amenaza al plan principal en cada fase del villano, tras poder descartar 1 carta.",
       },
       page: "MC40 p. 18",
       cards: ["40163", "40166a"],
@@ -318,8 +324,8 @@ export const NEXT_EVOL_DIFFERENCES: MissionDifferences = {
       from: "scenario",
       title: { en: "Hope in his grasp", es: "Hope, en sus garras" },
       text: {
-        en: `${HOPE.en} At first she can attack only Stryfe and thwart only Stryfe's Grasp. Once that scheme is cleared or Stryfe is defeated, it becomes Living Bomb, and he can't be defeated until you clear it.`,
-        es: `${HOPE.es} Al principio solo puede atacar a Dyscordia e intervenir en En las garras de Dyscordia. Cuando ese plan se quede sin amenaza o Dyscordia sea derrotado, se convierte en Bomba viviente, y no se le puede derrotar hasta que la superéis.`,
+        en: `${HOPE.en} At first she can attack only Stryfe and thwart only Stryfe's Grasp. Once that scheme is cleared, or Stryfe loses a stage that isn't his last, it becomes Living Bomb: he can't be defeated until you clear it, and from then on each player has +2 hand size but every player card costs 1 more.`,
+        es: `${HOPE.es} Al principio solo puede atacar a Dyscordia e intervenir en En las garras de Dyscordia. Cuando ese plan se quede sin amenaza, o Dyscordia pierda una etapa que no sea la última, se convierte en Bomba viviente: no se le puede derrotar hasta que la superéis, y desde entonces cada jugador tiene +2 al tamaño de su mano, pero cada carta de jugador cuesta 1 más.`,
       },
       page: "MC40 pp. 5, 18",
       cards: ["40130", "40168a", "40168b"],
@@ -357,8 +363,8 @@ export const NEXT_EVOL_DIFFERENCES: MissionDifferences = {
       expertCampaign: true,
       title: { en: "No retry", es: "Sin reintento" },
       text: {
-        en: "Expert campaign: if you lose this game, you lose the campaign. You start with the hit points you had left, and may deal yourself a facedown encounter card to heal in full.",
-        es: "Campaña experta: si perdéis esta partida, perdéis la campaña. Empiezas con los puntos de vida que te quedaban y puedes repartirte una carta de Encuentro boca abajo para curarte del todo.",
+        en: "Expert campaign: if you lose this game, you lose the campaign. You start with the hit points you had left, and may deal yourself a facedown encounter card to heal in full. A player defeated in the last issue has to.",
+        es: "Campaña experta: si perdéis esta partida, perdéis la campaña. Empiezas con los puntos de vida que te quedaban y puedes repartirte una carta de Encuentro boca abajo para curarte del todo. Quien fue derrotado en el número anterior está obligado a hacerlo.",
       },
       page: "MC40 pp. 7, 18",
     },

@@ -16,7 +16,7 @@ export const COMIC_ES_NEXT_EVOL: Readonly<Record<string, string>> = {
     "Su entorno ya está en juego. Si ganáis, es vuestro en todos los números siguientes. Los Merodeadores también se adaptan: cada enemigo en juego empieza el número 2 con una carta de estado Duro.",
   "Knock, knock, {you}. We let ourselves in.": "Toc, toc, {you}. Ya hemos entrado.",
   "Each player gets a Morlock ally, or 2 if you play alone. An enemy that attacks you attacks a Morlock you control instead. If no Morlocks are in play, or this stage fills, you lose.":
-    "Cada jugador recibe un aliado Morlock, o 2 si jugáis en solitario. Un enemigo que te ataque atacará en su lugar a un Morlock que controles. Si no queda ningún Morlock en juego, o si esta etapa se llena, perdéis.",
+    "Cada jugador recibe un aliado Morlock, o 2 si juegas en solitario. Un enemigo que te ataque atacará en su lugar a un Morlock que controles. Si no queda ningún Morlock en juego, o si esta etapa se llena, perdéis.",
   "That's one running. {friend}, eyes front, here comes the next!":
     "Uno que huye. {friend}, vista al frente, ¡aquí viene el siguiente!",
   "That's one running. And here comes the next!": "Uno que huye. ¡Y aquí viene el siguiente!",
@@ -124,7 +124,7 @@ export const COMIC_ES_NEXT_EVOL: Readonly<Record<string, string>> = {
   "The light pouring out of Hope is too bright to look at. {you} looks anyway.":
     "La luz que brota de Hope ciega a cualquiera. {you} la mira igualmente.",
   "Stryfe can't be defeated until Living Bomb is cleared, and he can't be stunned or confused. Each player has +2 hand size, but every player card costs 1 more. If this stage fills, you lose, and in an Expert campaign that ends the campaign.":
-    "Dyscordia no puede ser derrotado hasta que superéis Bomba viviente, y no se le puede aturdir ni confundir. Cada jugador tiene +2 al tamaño de mano, pero cada carta de jugador cuesta 1 más. Si esta etapa se llena, perdéis, y en una campaña Experto eso acaba con la campaña.",
+    "Dyscordia no puede ser derrotado hasta que superéis Bomba viviente, y no se le puede aturdir ni confundir. Cada jugador tiene +2 al tamaño de mano, pero cada carta de jugador cuesta 1 más. Si esta etapa se llena, perdéis, y en una campaña experta eso acaba con la campaña.",
   "She's got it under control! {friend}, now it's his turn!": "¡Lo tiene bajo control! {friend}, ¡ahora le toca a él!",
   "She's got it under control! Now it's his turn!": "¡Lo tiene bajo control! ¡Ahora le toca a él!",
   "Living Bomb is gone, so Stryfe can be defeated.":

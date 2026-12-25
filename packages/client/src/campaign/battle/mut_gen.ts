@@ -13,7 +13,8 @@ const earned = (next: number): string =>
   `Win, and each player starts issue #${next} with a random role upgrade. The price: a Future Past card just joined the encounter deck.`;
 
 /** The log keeps every Future Past card recorded, those since removed included, so this holds with none left too. */
-const FUTURE_NOTE = "Any Future Past card still in your campaign was shuffled into this encounter deck.";
+const FUTURE_NOTE =
+  "Each Future Past card that joined an earlier issue and hasn't left the campaign was shuffled into this encounter deck.";
 
 const LIMIT_NOTE =
   "Magneto can't have more than 6 damage per hero until Boarding Party is cleared. Two more side schemes follow, each raising that limit. In an Expert campaign, losing here ends the campaign.";
@@ -163,7 +164,7 @@ export const MUT_GEN_BATTLE: BattleStory = {
       onlyHero: "Magneto",
       voice: "narrator",
       text: "The Sentinel raises an arm. Magneto closes one fist, and the arm is gone.",
-      note: earned(3),
+      note: `The Magneto ally doesn't join, because he is already one of your heroes. ${earned(3)}`,
       citation: "MC32 pp. 10, 12",
     },
   ],
@@ -308,7 +309,7 @@ export const MUT_GEN_BATTLE: BattleStory = {
       on: { kind: "opening" },
       when: { flag: "futurePast", atLeast: 3, is: true },
       voice: "narrator",
-      text: "{you} has been fighting tomorrow since Washington. Tonight there is only one way to win it back: up.",
+      text: "{you} has been fighting tomorrow for issues on end. Tonight there is only one way to win it back: up.",
       note: FUTURE_NOTE,
       citation: "MC32 p. 19",
     },

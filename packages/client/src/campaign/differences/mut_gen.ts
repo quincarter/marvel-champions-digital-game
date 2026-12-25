@@ -10,8 +10,8 @@ const flag = (name: string, is = true) => ({ flag: name, is });
 const PERSISTENT_HP: DifferenceSentence = {
   expertCampaign: true,
   campaign: true,
-  en: "Expert campaign: you start with the hit points you had left, and may place an acceleration token on the main scheme to heal in full.",
-  es: "Campaña experta: empiezas con los puntos de vida que te quedaban y puedes poner una ficha de aceleración en el plan principal para curarte del todo.",
+  en: "Expert campaign: you start with the hit points you had left, and may place an acceleration token on the main scheme to heal in full. A player defeated in the last issue has to.",
+  es: "Campaña experta: empiezas con los puntos de vida que te quedaban y puedes poner una ficha de aceleración en el plan principal para curarte del todo. Quien fue derrotado en el número anterior está obligado a hacerlo.",
 };
 
 const JUBILEE: DifferenceSentence = {
@@ -28,6 +28,21 @@ const CAPTIVES: DifferenceSentence = {
   es: "Podéis barajar cada aliado Cautivo anotado en el número 2 en el mazo de un jugador.",
 };
 
+/** The ones held in issue #3 are out for good (MC32 p. 12), so issues #4 and #5 say so. */
+const CAPTIVES_LEFT: readonly DifferenceSentence[] = [
+  {
+    ...CAPTIVES,
+    en: "You may shuffle each Captive ally recorded in issue #2, except any still held when you won issue #3, into a player's deck.",
+    es: "Podéis barajar en el mazo de un jugador cada aliado Cautivo anotado en el número 2, salvo los que seguían retenidos cuando ganasteis el número 3.",
+  },
+  {
+    when: flag("heldAllies"),
+    campaign: true,
+    en: "The allies still held when you won issue #3 can't be used.",
+    es: "Los aliados que seguían retenidos cuando ganasteis el número 3 no pueden usarse.",
+  },
+];
+
 /** What the log puts into issues #2 to #5 (their setup lists): Future Past cards, role upgrades, allies, hit points. */
 function carried(
   id: string,
@@ -40,8 +55,8 @@ function carried(
     from: "campaign",
     title: { en: "What you bring with you", es: "Lo que traéis con vosotros" },
     text: {
-      en: "Any Future Past card still in your campaign is shuffled into the encounter deck.",
-      es: "Las cartas de Futuro pasado que sigan en vuestra campaña se barajan en el mazo de Encuentros.",
+      en: "Each Future Past card that joined an earlier issue and hasn't left the campaign is shuffled into the encounter deck.",
+      es: "Cada carta de Futuro pasado que entró en un número anterior y no ha salido de la campaña se baraja en el mazo de Encuentros.",
     },
     page,
     add: [
@@ -133,8 +148,19 @@ export const MUT_GEN_DIFFERENCES: MissionDifferences = {
       from: "campaign",
       title: { en: "The future keeps coming", es: "El futuro no se rinde" },
       text: {
-        en: "A Future Past card in the encounter deck, in its discard pile or in play when you win comes back in every later issue. One in the victory display leaves the campaign.",
-        es: "Una carta de Futuro pasado que esté en el mazo de Encuentros, en su pila de descartes o en juego cuando ganéis vuelve en todos los números siguientes. Si está en la zona de victoria, sale de la campaña.",
+        en: "A Future Past card in the encounter deck, in its discard pile or in play when you win comes back in the next issues, until you win with it in the victory display: then it leaves the campaign.",
+        es: "Una carta de Futuro pasado que esté en el mazo de Encuentros, en su pila de descartes o en juego cuando ganéis vuelve en los números siguientes, hasta que ganéis con ella en la zona de victoria: entonces sale de la campaña.",
+      },
+      page: "MC32 pp. 5, 7",
+    },
+    {
+      id: "sabretooth-hit-points",
+      from: "campaign",
+      expertCampaign: true,
+      title: { en: "Your wounds stay", es: "Las heridas se quedan" },
+      text: {
+        en: "Expert campaign: the hit points you have left when you win carry into the next issue.",
+        es: "Campaña experta: los puntos de vida que os queden al ganar pasan al número siguiente.",
       },
       page: "MC32 pp. 5, 7",
     },
@@ -227,7 +253,7 @@ export const MUT_GEN_DIFFERENCES: MissionDifferences = {
       title: { en: "Four raiders", es: "Cuatro asaltantes" },
       text: {
         en: "Avalanche, Blob, Pyro and Toad come one at a time, in random order. Defeat 2 to win on Standard, 3 on Expert, 1 on Skirmish or 4 on Heroic. Each time one falls and you haven't won yet, each player is dealt an encounter card and the next raider takes over.",
-        es: "Avalancha, Mole, Piros y Sapo vienen de uno en uno, en orden al azar. Para ganar, derrotad a 2 en Normal, 3 en Experto, 1 en Escaramuza o 4 en Heroico. Cada vez que cae uno y aún no habéis ganado, a cada jugador se le reparte una carta de Encuentro y el siguiente asaltante toma el relevo.",
+        es: "Avalancha, Mole, Piros y Sapo vienen de uno en uno, en orden al azar. Para ganar, derrotad a 2 en Estándar, 3 en Experto, 1 en Escaramuza o 4 en Heroico. Cada vez que cae uno y aún no habéis ganado, a cada jugador se le reparte una carta de Encuentro y el siguiente asaltante toma el relevo.",
       },
       page: "MC32 p. 15",
       cards: ["32125a", "32130"],
@@ -257,13 +283,7 @@ export const MUT_GEN_DIFFERENCES: MissionDifferences = {
     ),
     carried("mansion-carried", "MC32 pp. 12, 16", { flag: "findThePrisoners", scheme: PRISONERS, issue: 3 }, [
       JUBILEE,
-      CAPTIVES,
-      {
-        when: flag("heldAllies"),
-        campaign: true,
-        en: "The allies still held when you won issue #3 can't be used.",
-        es: "Los aliados que seguían retenidos cuando ganasteis el número 3 no pueden usarse.",
-      },
+      ...CAPTIVES_LEFT,
     ]),
   ],
   magneto: [
@@ -306,7 +326,7 @@ export const MUT_GEN_DIFFERENCES: MissionDifferences = {
         en: "Jubilee starts in play under the first player's control.",
         es: "Júbilo empieza en juego bajo el control del jugador inicial.",
       },
-      CAPTIVES,
+      ...CAPTIVES_LEFT,
     ]),
     {
       id: "magneto-last-chance",

@@ -61,8 +61,8 @@ export const COMIC_ES_MUT_GEN: Readonly<Record<string, string>> = {
     "Magneto se une al jugador inicial como aliado. Si ganáis, cada jugador empieza el número 3 con una mejora de rol al azar. El precio: una carta de Futuro pasado acaba de entrar en el mazo de Encuentros.",
   "The Sentinel raises an arm. Magneto closes one fist, and the arm is gone.":
     "El Centinela levanta un brazo. Magneto cierra el puño, y el brazo ya no está.",
-  "Win, and each player starts issue #3 with a random role upgrade. The price: a Future Past card just joined the encounter deck.":
-    "Si ganáis, cada jugador empieza el número 3 con una mejora de rol al azar. El precio: una carta de Futuro pasado acaba de entrar en el mazo de Encuentros.",
+  "The Magneto ally doesn't join, because he is already one of your heroes. Win, and each player starts issue #3 with a random role upgrade. The price: a Future Past card just joined the encounter deck.":
+    "El aliado Magneto no se une, porque ya es uno de vuestros héroes. Si ganáis, cada jugador empieza el número 3 con una mejora de rol al azar. El precio: una carta de Futuro pasado acaba de entrar en el mazo de Encuentros.",
   "It's building them faster than we can break them. {friend}, don't let it get a quiet minute.":
     "Los fabrica más rápido de lo que podemos romperlos. {friend}, no le des ni un minuto de calma.",
   "It's building them faster than I can break them. I can't give it a quiet minute.":
@@ -96,7 +96,7 @@ export const COMIC_ES_MUT_GEN: Readonly<Record<string, string>> = {
   "There are students in there! {friend}, take the east wing!": "¡Hay alumnos ahí dentro! {friend}, ¡ve al ala este!",
   "There are students in there! Everyone get behind me!": "¡Hay alumnos ahí dentro! ¡Todos detrás de mí!",
   "Four raiders, one at a time, in random order. Defeat 2 to win on Standard, 3 on Expert, 1 on Skirmish or 4 on Heroic. If two parts of the school fall (their main schemes fill), you lose.":
-    "Cuatro asaltantes, de uno en uno y en orden al azar. Para ganar, derrotad a 2 en Normal, 3 en Experto, 1 en Escaramuza o 4 en Heroico. Si caen dos partes del instituto (se llenan sus planes principales), perdéis.",
+    "Cuatro asaltantes, de uno en uno y en orden al azar. Para ganar, derrotad a 2 en Estándar, 3 en Experto, 1 en Escaramuza o 4 en Heroico. Si caen dos partes del instituto (se llenan sus planes principales), perdéis.",
   "There are empty chairs at breakfast. {you} knows every name.":
     "Hay sillas vacías en el desayuno. {you} se sabe todos los nombres.",
   "The allies still held when you won issue #3 can't be used for the rest of the campaign.":
@@ -140,11 +140,11 @@ export const COMIC_ES_MUT_GEN: Readonly<Record<string, string>> = {
   "So there are two of us under this sky. One still believes they will accept us. I do not.":
     "Así que somos dos bajo este cielo. Uno aún cree que nos aceptarán. Yo no.",
   "Magneto can't have more than 6 damage per hero until Boarding Party is cleared. Two more side schemes follow, each raising that limit. In an Expert campaign, losing here ends the campaign.":
-    "Magneto no puede tener más de 6 de daño por héroe hasta que superéis Misión de abordaje. Después vienen otros dos planes secundarios, y cada uno sube ese límite. En una campaña Experto, perder aquí acaba con la campaña.",
-  "{you} has been fighting tomorrow since Washington. Tonight there is only one way to win it back: up.":
-    "{you} lleva luchando contra el mañana desde Washington. Esta noche solo hay un camino para recuperarlo: hacia arriba.",
-  "Any Future Past card still in your campaign was shuffled into this encounter deck.":
-    "Las cartas de Futuro pasado que siguieran en vuestra campaña se han barajado en este mazo de Encuentros.",
+    "Magneto no puede tener más de 6 de daño por héroe hasta que superéis Misión de abordaje. Después vienen otros dos planes secundarios, y cada uno sube ese límite. En una campaña experta, perder aquí acaba con la campaña.",
+  "{you} has been fighting tomorrow for issues on end. Tonight there is only one way to win it back: up.":
+    "{you} lleva varios números luchando contra el mañana. Esta noche solo hay un camino para recuperarlo: hacia arriba.",
+  "Each Future Past card that joined an earlier issue and hasn't left the campaign was shuffled into this encounter deck.":
+    "Cada carta de Futuro pasado que entró en un número anterior y no ha salido de la campaña se ha barajado en este mazo de Encuentros.",
   "Each player has a role upgrade in play, because Surprise Attack was defeated in issue #4. This is the last issue, so use it here.":
     "Cada jugador tiene una mejora de rol en juego, porque Ataque sorpresa fue derrotado en el número 4. Es el último número, así que usadla aquí.",
   "Nobody starts with a role upgrade, because Surprise Attack was not defeated in issue #4.":
@@ -174,5 +174,5 @@ export const COMIC_ES_MUT_GEN: Readonly<Record<string, string>> = {
   "Look at the Earth, {you}. By morning it will have one ruler, and no more hatred.":
     "Mira la Tierra, {you}. Al amanecer tendrá un solo soberano, y ya no habrá odio.",
   "Last stage: if it fills, you lose, and in an Expert campaign that ends the campaign. It starts with 2 magnet counters.":
-    "Última etapa: si se llena, perdéis, y en una campaña Experto eso acaba con la campaña. Empieza con 2 contadores de Magnetismo.",
+    "Última etapa: si se llena, perdéis, y en una campaña experta eso acaba con la campaña. Empieza con 2 contadores de Magnetismo.",
 };
