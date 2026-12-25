@@ -101,6 +101,17 @@ describe("mc-run-map", () => {
     }
   });
 
+  it.each([2, 3, 10])("draws a map only %i px high without drawing forever", async (height) => {
+    const places = Array.from({ length: 5 }, (_, at) => place({ id: `p${at}`, spot: spot(0.1 + at * 0.2) }));
+    for (const setting of Object.keys(MAP_SETTINGS) as MapSetting[]) {
+      const box = { width: 1280, height };
+      const el = await mount("mc-run-map", { model: { ...model, setting, places, here: 0, selected: "p0" }, box });
+      const scenery = find(el, `.scenery.${setting}`)!;
+      expect(scenery.querySelectorAll("*").length, setting).toBeLessThan(2000);
+      if (setting === "on-air") expect(scenery.innerHTML).not.toMatch(/ (r|rx|ry)="-/);
+    }
+  });
+
   // What gives a place away, by the setting, its place in play order and the class it is drawn with.
   it.each<[MapSetting, number, string]>([
     ["underground", 1, "crane"],
@@ -111,6 +122,12 @@ describe("mc-run-map", () => {
     ["broken-time", 2, "citadel"],
     ["broken-time", 3, "clock"],
     ["broken-time", 4, "pyramid"],
+    ["case-board", 1, "embassy"],
+    ["case-board", 2, "blueprint"],
+    ["case-board", 3, "airport"],
+    ["case-board", 4, "board"],
+    ["on-air", 1, "flats"],
+    ["on-air", 2, "screens"],
     ["hydra-america", 2, "banner"],
     ["hydra-america", 3, "prison"],
     ["hydra-america", 4, "house"],

@@ -204,6 +204,32 @@ describe("resolvedWritesOf", () => {
   });
 });
 
+describe("a strike list", () => {
+  const strike = (...struck: string[]): LogWrite => ({
+    field: "sets",
+    seatNumber: null,
+    mode: "strike",
+    value: { kind: "strikeList", struck },
+  });
+  const entryOf = (before: readonly string[], write: LogWrite): Entry => ({
+    logBefore: { ...logBeforeOf(), shared: { sets: { kind: "strikeList", struck: before } } },
+    steps: [stepOf([write])],
+  });
+
+  test("reads as what this entry struck, not every option struck so far", () => {
+    const entry = entryOf(["western"], strike("western", "horror", "crime"));
+    for (const read of [resolvedWritesOf, lastWriteGroupsOf])
+      expect(read(entry)[0]!.value).toEqual({ kind: "strikeList", struck: ["horror", "crime"] });
+  });
+
+  test("is all new when the list was cleared before it was struck again", () => {
+    expect(resolvedWritesOf(entryOf(["western"], strike("horror")))[0]!.value).toEqual({
+      kind: "strikeList",
+      struck: ["horror"],
+    });
+  });
+});
+
 describe("lastWriteGroupsOf", () => {
   test("collapses every mode to the group's last write, delta-adjusting only `add`", () => {
     const entry: Entry = {

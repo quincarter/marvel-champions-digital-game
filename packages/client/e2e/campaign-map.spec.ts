@@ -156,7 +156,7 @@ test("the arrow keys walk from place to place and Enter selects one", async ({ p
   await waitFor(async () => ((await focused()) === "place:nebula" ? true : null), "the focus is on the crew's place");
 });
 
-for (const campaign of ["gmw", "trors", "sm", "mts", "mut_gen", "next_evol", "aoa"]) {
+for (const campaign of ["gmw", "trors", "sm", "mts", "mut_gen", "next_evol", "aoa", "aos", "mojo"]) {
   test(`with reduced motion ${campaign}'s map is simply there`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await installWave6Helpers(page);
@@ -169,7 +169,7 @@ for (const campaign of ["gmw", "trors", "sm", "mts", "mut_gen", "next_evol", "ao
   });
 }
 
-for (const { campaign, setting, first, next, says } of [
+for (const { campaign, setting, first, next, says, stop = "afterIssue3", places = 5 } of [
   {
     campaign: "trors",
     setting: "hydra-america",
@@ -194,13 +194,23 @@ for (const { campaign, setting, first, next, says } of [
     says: "for the rest of the campaign",
   },
   { campaign: "aoa", setting: "broken-time", first: "four-horsemen", next: "dark-beast", says: "lost mutants" },
+  { campaign: "aos", setting: "case-board", first: "black-widow", next: "thunderbolts", says: "keeps 5 secrets" },
+  {
+    campaign: "mojo",
+    setting: "on-air",
+    first: "magog",
+    next: "mojo",
+    says: "checked off 1 genre set",
+    stop: "afterIssue2",
+    places: 3,
+  },
 ]) {
   test(`${campaign}'s map is drawn over its own ground, and remembers its own story`, async ({ page }) => {
     const errors = trackPageErrors(page);
     await installWave6Helpers(page);
-    await openApp(page, `screen=campaign-map&campaign=${campaign}&stop=afterIssue3`, { landing: SCENE });
+    await openApp(page, `screen=campaign-map&campaign=${campaign}&stop=${stop}`, { landing: SCENE });
     await expect(page.locator(`mc-run-map[setting="${setting}"]`)).toBeVisible();
-    await expect(page.locator("mc-run-map [data-stop^='place:']")).toHaveCount(5);
+    await expect(page.locator("mc-run-map [data-stop^='place:']")).toHaveCount(places);
     await expect(page.locator("mc-run-map[entering]")).toHaveCount(0);
     await expect(place(page, next)).toHaveAttribute("aria-pressed", "true");
     await place(page, first).click();

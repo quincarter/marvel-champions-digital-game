@@ -80,7 +80,8 @@ function isCumulative(write: LogWrite): boolean {
 }
 
 /** `current`, delta-adjusted against `before` (a number's difference, or a list's own prefix sliced off — a
- * cumulative write only ever grows a list, never reorders or removes from it, so `before` is always its prefix). */
+ * cumulative write only ever grows a list, never reorders or removes from it, so `before` is its prefix unless the
+ * field was cleared in between). */
 function deltaOf(current: LogValue, before: LogValue | undefined): LogValue {
   if (current.kind === "number") {
     return { kind: "number", value: current.value - (before?.kind === "number" ? before.value : 0) };
@@ -98,8 +99,10 @@ function deltaOf(current: LogValue, before: LogValue | undefined): LogValue {
     };
   }
   if (current.kind === "strikeList") {
-    const struck = before?.kind === "strikeList" ? before.struck : [];
-    return { ...current, struck: current.struck.filter((option) => !struck.includes(option)) };
+    // A clear leaves no write, so it only shows when the new list starts differently: then all of it is new.
+    const old = before?.kind === "strikeList" ? before.struck : [];
+    const grown = old.every((option, index) => current.struck[index] === option);
+    return grown ? { ...current, struck: current.struck.slice(old.length) } : current;
   }
   return current;
 }

@@ -41,6 +41,8 @@ export interface MapMemorySpec {
   readonly was?: boolean;
   /** For a field with fixed answers: the one it is about. */
   readonly option?: string;
+  /** For recorded card states: only the cards turned to their other face since this field was recorded. */
+  readonly turnedSince?: string;
   /** For a card list: each card once, however often it was recorded. */
   readonly distinct?: boolean;
   /** What it says, by how much was written; `{count}` and `{cards}` (the names) are filled in. */
@@ -80,7 +82,9 @@ export type MapSetting =
   | "five-worlds"
   | "mutant-america"
   | "underground"
-  | "broken-time";
+  | "broken-time"
+  | "case-board"
+  | "on-air";
 
 /** The words a map says its own way. */
 export interface MapWords {

@@ -2,7 +2,7 @@
  * Age of Apocalypse's map (#1688): a time that went wrong, and the way out of it. The places are the ones its scenarios and
  * comic pages are set in (MC45 pp. 7-21): the burning institute, the X-Men's headquarters, Apocalypse's citadel, the time
  * machine Dark Beast built, and Cairo on the day it all began. Nothing is visited between scenarios; a victory records how the
- * mission ended, which the rest of the campaign carries (MC45 p. 24), and an Overseer beaten for good.
+ * mission ended, which the rest of the campaign carries (MC45 p. 24), and whether an Overseer was beaten.
  */
 import type { CampaignMap } from "./campaign-map.js";
 
