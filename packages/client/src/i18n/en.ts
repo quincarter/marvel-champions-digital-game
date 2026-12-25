@@ -5734,7 +5734,7 @@ export const en = {
   // The Collector's museum (#1682).
   "museum.exhibit": "Exhibit No. {n}",
   "museum.onLoan": "On loan from {hero}",
-  "museum.encounter": "Found in the encounter deck",
+  "museum.encounter": "An encounter card",
   "museum.count_one": "{count} card on display",
   "museum.count_other": "{count} cards on display",
   "museum.countLimit": "{count} of {limit} cards on display. At {limit}, the players lose.",

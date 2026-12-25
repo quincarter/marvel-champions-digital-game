@@ -5,6 +5,7 @@
  */
 import { getInstance, type GameEvent, type GameState, type InstanceId } from "@mc/engine";
 import { t, tPlural } from "../i18n/translate.js";
+import type { Rect } from "./layout.js";
 import { playerName } from "./names.js";
 import { pileCellView } from "./pile-cell.js";
 import { COLLECTION_AREA } from "./table-changes.js";
@@ -36,57 +37,65 @@ export function exhibitReturns(events: readonly GameEvent[]): InstanceId[] {
   );
 }
 
+/** The parts of the session state the game's event log is read from. */
+export interface LogSource {
+  readonly version: number;
+  readonly creationEvents: readonly GameEvent[] | null;
+  readonly commandTrail: readonly { readonly events: readonly GameEvent[] }[];
+  readonly lastEvents: readonly GameEvent[];
+  readonly resumedHistory: readonly GameEvent[];
+}
+
 /**
- * The museum's accession book: each card that goes on display takes the next number, and keeps it when others leave.
- * A card that comes back is a new accession. An undo strikes out what it takes back; a resumed game is read again from
- * its history, so the numbers are the same as before.
+ * Every event of the game being played, from its creation: what the store keeps, which Undo (`rewindTo`) already cuts
+ * back. The store takes a new command into the trail just after publishing it, so until then its events are the last
+ * ones. A replay keeps no trail (`replayLogAfter`).
  */
-export class ExhibitLedger {
-  #game: string | null = null;
-  #version = 0;
-  #history: readonly GameEvent[] | null = null;
-  #entries: { readonly instanceId: InstanceId; readonly version: number }[] = [];
+export function liveLog(source: LogSource): readonly GameEvent[] {
+  const { version, commandTrail, lastEvents, resumedHistory } = source;
+  // Short by more than the command just published: only a whole history can stand for it.
+  if (commandTrail.length < version - 1 && resumedHistory.length > 0) return resumedHistory;
+  const creation = source.creationEvents ?? (version === 0 ? lastEvents : []);
+  const commands = commandTrail.slice(0, version).flatMap((entry) => entry.events);
+  return [...creation, ...commands, ...(commandTrail.length < version ? lastEvents : [])];
+}
 
-  observe(update: {
-    readonly game: string;
-    readonly version: number;
-    readonly events: readonly GameEvent[];
-    readonly history: readonly GameEvent[];
-    /** The cards in The Collection now. One no event told of (a staged state) takes the next number. */
-    readonly shown: readonly InstanceId[];
-  }): void {
-    const { game, version, events, history, shown } = update;
-    if (game !== this.#game) {
-      this.#game = game;
-      this.#version = 0;
-      this.#history = null;
-      this.#entries = [];
-    }
-    const add = (ids: readonly InstanceId[]): void => {
-      for (const instanceId of ids) this.#entries.push({ instanceId, version });
-    };
-    if (history.length > 0 && history !== this.#history) {
-      this.#history = history;
-      this.#entries = [];
-      add(exhibitArrivals(history));
-    } else if (version < this.#version) {
-      this.#entries = this.#entries.filter((entry) => entry.version <= version);
-    } else if (version > this.#version) add(exhibitArrivals(events));
-    this.#version = version;
-    add(shown.filter((id) => this.numberOf(id) === null));
-  }
+/** A replay's log up to the table on screen: a seek brings it whole, a step adds its own events. */
+export interface ReplayLog {
+  readonly version: number;
+  readonly events: readonly GameEvent[];
+}
 
-  numberOf(instanceId: InstanceId): number | null {
-    const index = this.#entries.map((entry) => entry.instanceId).lastIndexOf(instanceId);
-    return index < 0 ? null : index + 1;
-  }
+export function replayLogAfter(
+  kept: ReplayLog | null,
+  update: Pick<LogSource, "version" | "lastEvents" | "resumedHistory">,
+): ReplayLog {
+  const { version, lastEvents, resumedHistory } = update;
+  if (resumedHistory.length > 0) return { version, events: resumedHistory };
+  if (kept?.version === version) return kept;
+  return { version, events: [...(kept?.events ?? []), ...lastEvents] };
+}
+
+/**
+ * Each card's exhibit number: its place in the order cards went on display, so it keeps it when others leave. A card
+ * that comes back is a new accession. Cards on display that no event tells of (a staged state) were there first; the area lists the newest first.
+ */
+export function exhibitNumbers(
+  log: readonly GameEvent[],
+  shown: readonly InstanceId[],
+): (instanceId: InstanceId) => number | null {
+  const arrivals = exhibitArrivals(log);
+  const told = new Set(arrivals);
+  const book = [...shown.filter((id) => !told.has(id)).reverse(), ...arrivals];
+  const last = new Map(book.map((id, index) => [id, index + 1]));
+  return (instanceId) => last.get(instanceId) ?? null;
 }
 
 export interface ExhibitLabel {
   /** "Exhibit No. 7"; null for a card the book has no number for. */
   readonly number: string | null;
   readonly name: string;
-  /** "On loan from Groot" or "Found in the encounter deck"; null for a facedown card, which names nothing. */
+  /** "On loan from Groot" or "An encounter card"; null for a facedown card, which names nothing. */
   readonly loan: string | null;
   /** Whose card it is, for the mark drawn beside the words. */
   readonly source: "player" | "encounter" | "facedown";
@@ -151,4 +160,46 @@ export function alarmOpening(
     return { sweep: rise, alpha: peak * rise };
   }
   return { sweep: 1, alpha: peak + (level - peak) * ((elapsed - ALARM_RISE_MS) / ALARM_SETTLE_MS) };
+}
+
+/** A footprint the returning card may take: its whole picture, label and lifted case. */
+export interface Footprint {
+  readonly width: number;
+  readonly height: number;
+}
+
+const SPOT_STEP = 8;
+
+/**
+ * Where a returning card stands: the first of `sizes` (best first) with a spot in `viewport` that covers none of the
+ * `taken` rects, at the spot nearest `anchor` (The Collection's pile). Null when no size fits anywhere.
+ */
+export function returnSpot<Size extends Footprint>(input: {
+  readonly viewport: Rect;
+  readonly anchor: Rect;
+  readonly sizes: readonly Size[];
+  readonly taken: readonly Rect[];
+}): { readonly rect: Rect; readonly size: Size } | null {
+  const { viewport, anchor, sizes, taken } = input;
+  const middle = { x: anchor.x + anchor.width / 2, y: anchor.y + anchor.height / 2 };
+  for (const size of sizes) {
+    const { width, height } = size;
+    let best: Rect | null = null;
+    let near = Infinity;
+    for (let y = viewport.y; y + height <= viewport.y + viewport.height; y += SPOT_STEP) {
+      for (let x = viewport.x; x + width <= viewport.x + viewport.width; x += SPOT_STEP) {
+        const distance = Math.hypot(x + width / 2 - middle.x, y + height / 2 - middle.y);
+        if (distance >= near) continue;
+        const covers = taken.some(
+          (other) =>
+            x < other.x + other.width && other.x < x + width && y < other.y + other.height && other.y < y + height,
+        );
+        if (covers) continue;
+        near = distance;
+        best = { x, y, width, height };
+      }
+    }
+    if (best) return { rect: best, size };
+  }
+  return null;
 }

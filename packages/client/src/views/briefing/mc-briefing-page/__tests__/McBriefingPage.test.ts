@@ -233,6 +233,15 @@ describe("mc-briefing-page entrance (#1680)", () => {
     expect(entering(el)).toBe(false);
   });
 
+  it("is not played again by a new page for the same run and issue", async () => {
+    const model = { ...base, openingKey: "run-1:issue-2" };
+    expect(entering(await mount("mc-briefing-page", { model }))).toBe(true);
+    document.body.replaceChildren();
+    expect(entering(await mount("mc-briefing-page", { model }))).toBe(false);
+    const next = { ...base, openingKey: "run-1:issue-3" };
+    expect(entering(await mount("mc-briefing-page", { model: next }))).toBe(true);
+  });
+
   it("a press ends it and the press still lands, then the stops are read again", async () => {
     const el = await mount("mc-briefing-page", { model: base });
     const seen = briefingEvents(el);

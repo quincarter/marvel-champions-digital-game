@@ -18,6 +18,7 @@ import { drawExhibitCase, drawPlaque, PLAQUE_HEIGHT } from "../../ui/exhibit-cas
 import { fillCardShape } from "../../ui/card-frame.js";
 import { textStyle } from "../../ui/theme.js";
 import { fitText } from "../../ui/widgets.js";
+import { hoverSlotOf, type HoverCardIdRect } from "../../view/card-hover.js";
 import { faceOf } from "../../view/board-model.js";
 import type { Rect } from "../../view/layout.js";
 import {
@@ -25,35 +26,56 @@ import {
   alarmOpening,
   exhibitCountLine,
   exhibitLabel,
-  ExhibitLedger,
+  exhibitNumbers,
   exhibitReturns,
   hasAlarm,
   inMuseum,
+  liveLog,
   museumLight,
+  replayLogAfter,
+  returnSpot,
   type ExhibitGallery,
   type ExhibitLabel,
   type MuseumLight,
+  type ReplayLog,
 } from "../../view/museum-model.js";
 import { COLLECTION_AREA } from "../../view/table-changes.js";
 import { resumedGame } from "../../view/team-up-model.js";
 
-/** How long a case stands open over a card that has left the museum. */
-const RETURN_MS = 900;
+/** How long a returning card stands with its case opening; long enough for its hover popover to come up. */
+const RETURN_MS = 1400;
+/** How far the case lifts off the card, as a share of the card's height. */
+const LIFT = 0.3;
+/** The room around a returning card for its case's frame. */
+const FRAME = 8;
 const CARD_ASPECT = 0.716;
 const TEXTURE = 256;
 /** How far into the screen the light reaches, as a share of each side. */
 const REACH = 0.17;
 
-const ledger = new ExhibitLedger();
+/**
+ * A replay's log as far as the table on screen, or null in a game being played (whose log the store keeps). Kept here
+ * so a Board that restarts goes on from it; a seek and a reopened replay bring the whole log again.
+ */
+let replayLog: (ReplayLog & { readonly game: string }) | null = null;
 /** The games whose alarm has opened: once each, however often the Board is left and come back to. */
 const sounded = new Set<string>();
 
 const gameKeyOf = (state: SessionState): string | null =>
   state.config ? (state.gameId ?? state.liveGid ?? `${state.config.scenarioId}:${state.config.seed}`) : null;
 
+/** The exhibit numbers for the cards now on display (`shown`), read from the game's log. */
+function numbersFor(shown: readonly InstanceId[]): (id: InstanceId) => number | null {
+  return exhibitNumbers(replayLog?.events ?? liveLog(appSession().store.state), shown);
+}
+
+const shownIn = (game: GameState): readonly InstanceId[] => game.scenarioAreas?.[COLLECTION_AREA] ?? [];
+
 /** A card's museum label in the game on the table, or null outside the museum. */
 export function museumExhibit(game: GameState, id: InstanceId): ExhibitLabel | null {
-  return inMuseum(appSession().store.state.config?.scenarioId) ? exhibitLabel(game, id, ledger.numberOf(id)) : null;
+  return inMuseum(appSession().store.state.config?.scenarioId)
+    ? exhibitLabel(game, id, numbersFor(shownIn(game))(id))
+    : null;
 }
 
 /** The Collection's gallery for the pile view, or null for any other area or game. */
@@ -64,7 +86,9 @@ export function museumGallery(
   limit: number | null,
 ): ExhibitGallery | null {
   if (areaName !== COLLECTION_AREA || !inMuseum(appSession().store.state.config?.scenarioId)) return null;
-  const labels = Object.fromEntries(ids.map((id) => [id, exhibitLabel(game, id, ledger.numberOf(id))]));
+  // The area's own order, not the gallery's (newest first).
+  const numberOf = numbersFor(shownIn(game));
+  const labels = Object.fromEntries(ids.map((id) => [id, exhibitLabel(game, id, numberOf(id))]));
   return { labels, countLine: exhibitCountLine(ids.length, limit) };
 }
 
@@ -94,6 +118,37 @@ function lightTexture(scene: Phaser.Scene, tone: MuseumLight["tone"]): string {
   return key;
 }
 
+const LABEL_WIDTH = 170;
+
+/** The ground a returning card `card` wide takes, with its label under it, beside it (short ground) or left off. */
+function returnSize(card: number, label: "under" | "beside" | "none") {
+  const picture = Math.ceil((card / CARD_ASPECT) * (1 + LIFT));
+  const width =
+    label === "beside" ? card + 8 + LABEL_WIDTH : label === "under" ? Math.max(card + 24, LABEL_WIDTH) : card;
+  const height = label === "under" ? picture + 10 + PLAQUE_HEIGHT : picture;
+  return { width: width + 2 * FRAME, height: height + 2 * FRAME, card, label };
+}
+
+/** Best first: a big card over its label, then side by side where the ground is short, and the card alone last. */
+const RETURN_SIZES = [
+  ...[120, 96].map((card) => returnSize(card, "under")),
+  ...[96, 76, 60].map((card) => returnSize(card, "beside")),
+  ...[76, 60].map((card) => returnSize(card, "under")),
+  returnSize(44, "beside"),
+  ...[60, 44].map((card) => returnSize(card, "none")),
+];
+
+/** What drawing the returning card needs from the Board. */
+interface ReturnView {
+  readonly viewport: Rect;
+  /** The Collection's pile as drawn, null when it is not. */
+  readonly pile: Rect | null;
+  /** Every card and control on the table, and the bars. */
+  readonly taken: () => readonly Rect[];
+  readonly visible: boolean;
+  readonly redraw: () => void;
+}
+
 interface Returned {
   readonly instanceId: InstanceId;
   readonly label: ExhibitLabel;
@@ -110,10 +165,13 @@ export class BoardMuseumMount {
   #alarm: number | null = null;
   #light: { readonly image: Phaser.GameObjects.Image; readonly level: number; readonly viewport: Rect } | null = null;
   #lettering: Phaser.GameObjects.Container | null = null;
+  /** The returning card as drawn this time: its ground to keep clear, and its picture for the hover popover. */
+  #returned: { readonly ground: Rect; readonly hover: ReadonlyMap<string, HoverCardIdRect> } | null = null;
 
   constructor(scene: Phaser.Scene, replay: boolean) {
     this.#scene = scene;
     this.#replay = replay;
+    if (!replay) replayLog = null;
   }
 
   /** Call for each new state, with the state before it (null on the first this Board sees). */
@@ -122,23 +180,19 @@ export class BoardMuseumMount {
     const key = gameKeyOf(state);
     if (!game || !config || key === null || !inMuseum(config.scenarioId)) return;
     const back = state.version < this.#version;
-    ledger.observe({
-      game: key,
-      version: state.version,
-      events: state.lastEvents,
-      history: state.resumedHistory,
-      shown: game.scenarioAreas?.[COLLECTION_AREA] ?? [],
-    });
+    if (this.#replay) replayLog = { game: key, ...replayLogAfter(replayLog?.game === key ? replayLog : null, state) };
     this.#version = state.version;
     if (back || state.resumedHistory.length > 0) this.#returns = [];
-    else if (before)
+    else if (before) {
+      const numberOf = numbersFor(shownIn(before));
       for (const instanceId of exhibitReturns(state.lastEvents))
         this.#returns.push({
           instanceId,
-          label: exhibitLabel(before, instanceId, ledger.numberOf(instanceId)),
+          label: exhibitLabel(before, instanceId, numberOf(instanceId)),
           facedown: before.instances[instanceId]?.faceup === false,
           startedAt: null,
         });
+    }
     // A new game only: not a replay, a resumed save, a watcher joining mid-game or an undo back to the start.
     const fresh = !this.#replay && state.resumedHistory.length === 0 && !resumedGame(state) && game.round <= 1;
     if (!hasAlarm(config.scenarioId) || sounded.has(key)) return;
@@ -152,9 +206,14 @@ export class BoardMuseumMount {
   }
 
   /** Headless click-through hook only. */
-  debug(): { readonly light: { readonly key: string; readonly alpha: number } | null; readonly sounding: boolean } {
+  debug(): {
+    readonly light: { readonly key: string; readonly alpha: number } | null;
+    readonly sounding: boolean;
+    readonly returning: Rect | null;
+  } {
     const image = this.#light?.image;
-    return { light: image ? { key: image.texture.key, alpha: image.alpha } : null, sounding: this.sounding };
+    const light = image ? { key: image.texture.key, alpha: image.alpha } : null;
+    return { light, sounding: this.sounding, returning: this.returnGround };
   }
 
   /** The light, drawn first of all on the table so that everything else is over it. */
@@ -169,9 +228,25 @@ export class BoardMuseumMount {
     this.#applyOpening();
   }
 
-  /** Call every frame; does nothing once the opening is over. */
+  /** Where the returning card stands, for what is placed after it (the story line). */
+  get returnGround(): Rect | null {
+    return this.#returned?.ground ?? null;
+  }
+
+  /** The returning card's picture, for the board's hover popover. Empty for a facedown card. */
+  hoverCards(): ReadonlyMap<string, HoverCardIdRect> {
+    return this.#returned?.hover ?? new Map();
+  }
+
+  /** Call every frame; does nothing once the opening is over. Reduced motion switched on ends the opening. */
   tick(deltaMs: number, covered: () => boolean, redraw: () => void): void {
-    if (this.#alarm === null || covered()) return;
+    if (this.#alarm === null) return;
+    if (appSession().settings.reducedMotion) {
+      this.#alarm = null;
+      redraw();
+      return;
+    }
+    if (covered()) return;
     // The first frame in sight draws the lettering.
     const first = this.#alarm === 0;
     this.#alarm += Math.max(1, deltaMs);
@@ -198,14 +273,9 @@ export class BoardMuseumMount {
 
   /**
    * Over the table: the alarm's lettering while it opens, in the title bar's log line (`slot`), and the case opening
-   * on a card that has just left the museum.
+   * on a card that has just left the museum, on ground no card or control stands on (`taken`).
    */
-  drawOver(view: {
-    readonly slot: Rect | null;
-    readonly tableWindow: Rect;
-    readonly visible: boolean;
-    readonly redraw: () => void;
-  }): void {
+  drawOver(view: ReturnView & { readonly slot: Rect | null }): void {
     this.#drawLettering(view.slot);
     this.#drawReturn(view);
   }
@@ -231,7 +301,8 @@ export class BoardMuseumMount {
     this.#applyOpening();
   }
 
-  #drawReturn(view: { readonly tableWindow: Rect; readonly visible: boolean; readonly redraw: () => void }): void {
+  #drawReturn(view: ReturnView): void {
+    this.#returned = null;
     const scene = this.#scene;
     const now = scene.time.now;
     this.#returns = this.#returns.filter((entry) => entry.startedAt === null || now - entry.startedAt < RETURN_MS);
@@ -240,20 +311,30 @@ export class BoardMuseumMount {
     if (!entry || !game || !view.visible) return;
     if (entry.startedAt === null) {
       entry.startedAt = now;
+      // Drawn again when it goes, so its hover popover goes with it.
       scene.time.delayedCall(RETURN_MS + 20, view.redraw);
     }
+    const spot = returnSpot({
+      viewport: view.viewport,
+      // Beside the pile; where the pile is not drawn (a phone's other tab), under the title bar.
+      anchor: view.pile ?? { x: view.viewport.x + view.viewport.width / 2, y: view.viewport.y, width: 0, height: 0 },
+      sizes: RETURN_SIZES,
+      taken: view.taken(),
+    });
+    // No bare ground at all: the pile's count says it left.
+    if (!spot) return;
     const elapsed = now - entry.startedAt;
-    const { tableWindow } = view;
-    const width = Math.round(Math.max(96, Math.min(150, Math.min(tableWindow.width, tableWindow.height) * 0.3)));
+    const { card: width, label } = spot.size;
     const height = Math.round(width / CARD_ASPECT);
     const rect: Rect = {
-      x: Math.round(tableWindow.x + (tableWindow.width - width) / 2),
-      y: Math.round(tableWindow.y + Math.max(8, (tableWindow.height - height) / 2 - PLAQUE_HEIGHT)),
+      x: Math.round(spot.rect.x + (label === "beside" ? FRAME : (spot.rect.width - width) / 2)),
+      y: Math.round(spot.rect.y + FRAME + height * LIFT),
       width,
       height,
     };
     const card = cardOf(game, entry.instanceId);
-    const source = entry.facedown || !card ? CARD_BACKS.player : artFor(card, faceOf(game, entry.instanceId));
+    const face = faceOf(game, entry.instanceId);
+    const source = entry.facedown || !card ? CARD_BACKS.player : artFor(card, face);
     const image = drawArt(scene, cardArt(scene).request(scene, source), rect, { fit: "cover" });
     const parts: Phaser.GameObjects.GameObject[] = [];
     if (image) parts.push(image.setDepth(996));
@@ -263,24 +344,27 @@ export class BoardMuseumMount {
       parts.push(blank);
     }
     const glass = drawExhibitCase(scene, rect, 997);
-    const plaqueWidth = Math.max(width + 24, 190);
-    const plaque = drawPlaque(
-      scene,
-      { x: rect.x + (width - plaqueWidth) / 2, y: rect.y + height + 10, width: plaqueWidth, height: PLAQUE_HEIGHT },
-      entry.label,
-      997,
-    );
+    const under = { x: spot.rect.x + FRAME, y: rect.y + height + 10, width: spot.rect.width - 2 * FRAME };
+    const beside = { x: rect.x + width + 8, y: rect.y + (height - PLAQUE_HEIGHT) / 2, width: LABEL_WIDTH };
+    const plaque =
+      label === "none"
+        ? null
+        : drawPlaque(scene, { ...(label === "under" ? under : beside), height: PLAQUE_HEIGHT }, entry.label, 997);
+    const cardId = game.instances[entry.instanceId]?.cardId;
+    const hover = new Map<string, HoverCardIdRect>();
+    if (!entry.facedown && cardId) hover.set(hoverSlotOf(cardId, "museum-return"), { ...rect, cardId, face });
+    this.#returned = { ground: spot.rect, hover };
     // The case opens: the glass lifts off the card and goes, and the label with it. Still, it stands open.
     const open = (at: number): void => {
       if (!glass.active) return;
       const part = Math.min(1, at / RETURN_MS);
-      const lifted = Math.min(1, part / 0.6);
-      glass.setPosition(0, -height * 0.45 * (1 - (1 - lifted) ** 2)).setAlpha(1 - Math.max(0, part - 0.4) / 0.6);
-      const fade = 1 - Math.max(0, part - 0.75) / 0.25;
-      plaque.setAlpha(fade);
+      const lifted = Math.min(1, part / 0.5);
+      glass.setPosition(0, -height * LIFT * (1 - (1 - lifted) ** 2)).setAlpha(1 - Math.max(0, part - 0.4) / 0.5);
+      const fade = 1 - Math.max(0, part - 0.8) / 0.2;
+      plaque?.setAlpha(fade);
       for (const each of parts) (each as Phaser.GameObjects.Image).setAlpha(fade);
     };
-    if (appSession().settings.reducedMotion) glass.setPosition(0, -height * 0.45);
+    if (appSession().settings.reducedMotion) glass.setPosition(0, -height * LIFT);
     else {
       open(elapsed);
       scene.tweens.addCounter({

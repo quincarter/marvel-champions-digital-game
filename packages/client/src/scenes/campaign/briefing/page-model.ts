@@ -135,6 +135,7 @@ export function pageModelOf(input: PageModelInput): BriefingPageModel | null {
   return {
     phone,
     reducedMotion: input.reducedMotion ?? false,
+    ...(state.definition ? { openingKey: `${record.id}:${currentNodeIdOf(record)}` } : {}),
     topBar: {
       ...topBarOf(state, record, frame, hints.glyph("back")),
       ...(state.definition && issueScenarioIdOf(state.definition, currentNodeIdOf(record)) !== null
