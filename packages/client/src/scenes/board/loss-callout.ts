@@ -15,7 +15,9 @@ import {
   type InstanceId,
   type LossCountdown,
 } from "@mc/engine";
-import { artFor, defaultFaceFor } from "../../art/art-source.js";
+import { artFor, artLanguageNow, defaultFaceFor } from "../../art/art-source.js";
+import { localizedNameOf } from "../../view/card-names.js";
+import { shownNameOf } from "../../view/pile-cell.js";
 import { cardArt, drawArt } from "../../art/card-art.js";
 import { gameDeps } from "../../content/game-deps.js";
 import { t } from "../../i18n/translate.js";
@@ -206,8 +208,8 @@ export class LossCalloutStrip {
     const moved = callout.moved.find((card) => card.instanceId === id);
     if (moved && !moved.seen && !faceVisible(game, id)) return t("lossCallout.facedownCard");
     // A seen card is named by the id its own move carried while it was face up, not by what the table now shows.
-    if (moved?.seen) return game.cardPool[moved.cardId]?.name ?? cardOf(game, id)?.name ?? "?";
-    return cardOf(game, id)?.name ?? "?";
+    if (moved?.seen) return localizedNameOf(moved.cardId, artLanguageNow()) ?? game.cardPool[moved.cardId]?.name ?? "?";
+    return shownNameOf(game, id) || "?";
   }
 
   /** The oldest callout, or a check back shortly while the table is covered. */

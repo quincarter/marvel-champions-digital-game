@@ -5829,7 +5829,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   // El museo del Coleccionista (#1682).
   "museum.exhibit": "Pieza n.º {n}",
   "museum.onLoan": "Cedida por {hero}",
-  "museum.encounter": "Hallada en el mazo de Encuentros",
+  "museum.encounter": "Una carta de Encuentros",
   "museum.count_one": "{count} carta expuesta",
   "museum.count_other": "{count} cartas expuestas",
   "museum.countLimit": "{count} de {limit} cartas expuestas. Con {limit}, los jugadores pierden.",

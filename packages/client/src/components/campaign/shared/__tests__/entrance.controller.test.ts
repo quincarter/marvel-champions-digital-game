@@ -52,7 +52,7 @@ describe("EntranceController", () => {
     expect(done).toHaveBeenCalledTimes(1);
   });
 
-  for (const type of ["pointerdown", "keydown", "wheel", "click"]) {
+  for (const type of ["keydown", "wheel", "click"]) {
     it(`a ${type} ends it at once and still reaches its target`, () => {
       const host = mount();
       const button = document.createElement("button");
@@ -67,6 +67,86 @@ describe("EntranceController", () => {
       expect(done).toHaveBeenCalledTimes(1);
     });
   }
+
+  const send = (target: EventTarget, type: string, extra: object = {}): void => {
+    const event = new Event(type, { bubbles: true, composed: true });
+    for (const [name, value] of Object.entries(extra)) Object.defineProperty(event, name, { value });
+    target.dispatchEvent(event);
+  };
+
+  it("a key held from the page before, repeating, does not end it", () => {
+    const host = mount();
+    host.entrance.play(false);
+    send(window, "keydown", { repeat: true });
+    expect(entering(host)).toBe(true);
+    send(window, "keydown", { repeat: false });
+    expect(entering(host)).toBe(false);
+  });
+
+  it("a scroll begun before it opened does not end it; the next one does", () => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(10_000);
+    const host = mount();
+    send(window, "wheel", { timeStamp: 9_950 });
+    host.entrance.play(false);
+    for (const timeStamp of [10_016, 10_150, 10_300]) send(window, "wheel", { timeStamp });
+    expect(entering(host)).toBe(true);
+    send(window, "wheel", { timeStamp: 10_900 });
+    expect(entering(host)).toBe(false);
+    now.mockRestore();
+  });
+
+  it("a pointer press holds the pressed control still until after the release", () => {
+    const host = mount();
+    const wrapper = document.createElement("div");
+    const button = document.createElement("button");
+    wrapper.append(button);
+    host.renderRoot.append(wrapper);
+    const pause = vi.fn();
+    wrapper.getAnimations = () => [{ pause } as unknown as Animation];
+    host.entrance.play(false);
+    send(button, "pointerdown");
+    expect(pause).toHaveBeenCalledTimes(1);
+    // Held past the entrance's own length: still nothing moves.
+    vi.advanceTimersByTime(3000);
+    expect(entering(host)).toBe(true);
+    send(button, "pointerup");
+    // The release itself is delivered with the control where it was pressed.
+    expect(entering(host)).toBe(true);
+    vi.advanceTimersByTime(100);
+    expect(entering(host)).toBe(false);
+    expect(done).toHaveBeenCalledTimes(1);
+  });
+
+  it("the press's click ends it at once; a press taken over by a scroll does too", () => {
+    for (const end of ["click", "pointercancel"]) {
+      const host = mount();
+      host.entrance.play(false);
+      send(window, "pointerdown");
+      send(window, end);
+      expect(entering(host), end).toBe(false);
+    }
+  });
+
+  it("a release with no press of its own does not end it", () => {
+    const host = mount();
+    host.entrance.play(false);
+    send(window, "pointerup");
+    vi.advanceTimersByTime(500);
+    expect(entering(host)).toBe(true);
+  });
+
+  it("a key plays once a session, whichever element asks", () => {
+    const first = mount();
+    first.entrance.play(false, "run:issue-1");
+    expect(entering(first)).toBe(true);
+    first.remove();
+    const again = mount();
+    again.entrance.play(false, "run:issue-1");
+    expect(entering(again)).toBe(false);
+    const next = mount();
+    next.entrance.play(false, "run:issue-2");
+    expect(entering(next)).toBe(true);
+  });
 
   it("a new controller press ends it; one already held when it started does not", () => {
     pads = [pad(true)];

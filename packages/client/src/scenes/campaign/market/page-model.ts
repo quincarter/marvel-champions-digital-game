@@ -280,6 +280,7 @@ export function marketPageModelOf(input: MarketPageInput): MarketPageModel {
       : null;
   return {
     reducedMotion,
+    ...(record ? { openingKey: `${record.id}:${number}` } : {}),
     layout,
     desktop,
     columns,
