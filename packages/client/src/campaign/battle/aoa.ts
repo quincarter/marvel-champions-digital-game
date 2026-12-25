@@ -154,8 +154,9 @@ function missionBeats(node: string, issuePage: string): readonly BattleBeat[] {
 }
 
 /**
- * How the last issue's mission went, as the first team goes out on this one in issues #2 to #5 (MC45 p. 24). The battle
- * opens on the villain and the new mission, which leave no room for it (`OPENING_LINES`).
+ * How the last issue's mission went, told in issues #2 to #5 the first time Mission Team is used, whether for an attempt
+ * or a cheaper ally (MC45 p. 24). The battle opens on the villain and the new mission, which leave no room for it
+ * (`OPENING_LINES`).
  */
 const lastMission = (node: string, won: string, lost: string, lostSolo: string): readonly BattleBeat[] => [
   {

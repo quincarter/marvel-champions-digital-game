@@ -68,7 +68,7 @@ export const SHADOWLAND_DIFFERENCES: MissionDifferences = {
         {
           expert: true,
           en: "Expert: the villain gets +1 SCH and 3 more hit points per player.",
-          es: "Experto: el villano recibe +1 PLN y 3 puntos de vida más por jugador.",
+          es: "Experto: el villano recibe +1 PLA y 3 puntos de vida más por jugador.",
         },
       ],
     },
