@@ -60,6 +60,22 @@ export const McMarketKeeperStyles = css`
     margin: 0 6px 6px 0;
   }
   /* The man's head is 58% of the way across the picture below. */
+  /*
+   * A phone's row keeps room for two lines, or for the greeting where that runs longer (an unseen copy of it holds the
+   * place), so a new line never moves the shelf under a finger.
+   */
+  :host([compact]) .says {
+    display: grid;
+    align-content: start;
+    justify-items: start;
+    min-height: calc(var(--bubble-size) * 2.8 + 16px);
+  }
+  :host([compact]) .says > * {
+    grid-area: 1 / 1;
+  }
+  .sizer {
+    visibility: hidden;
+  }
   :host([at-picture]) {
     --bubble-tail-at: 58%;
   }

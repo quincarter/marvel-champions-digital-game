@@ -1,33 +1,54 @@
 import { describe, expect, it } from "vitest";
-import { keeperGreetingOf, keeperReactionOf, type KeeperGreetingInput, type KeeperSeat } from "./market-keeper.js";
+import {
+  FLUSH_UNITS,
+  keeperGreetingOf,
+  keeperReactionOf,
+  type KeeperGreetingInput,
+  type KeeperSeat,
+} from "./market-keeper.js";
 
-const groot: KeeperSeat = { seatNumber: 1, hero: "Groot", units: 4, lastBought: null };
-const rocket: KeeperSeat = { seatNumber: 2, hero: "Rocket Raccoon", units: 3, lastBought: null };
-
-const input: KeeperGreetingInput = {
-  seats: [groot, rocket],
-  activeSeatNumber: 1,
-  firstVisit: false,
-  lostAtMuseum: [],
-  cheapest: 1,
+const groot: KeeperSeat = { seatNumber: 1, hero: "Groot", unitsBefore: 4, units: 4, lastBought: null, holds: ["a"] };
+const rocket: KeeperSeat = {
+  seatNumber: 2,
+  hero: "Rocket Raccoon",
+  unitsBefore: 3,
+  units: 3,
+  lastBought: null,
+  holds: ["b"],
 };
 
+const input: KeeperGreetingInput = { seats: [groot, rocket], activeSeatNumber: 1, firstVisit: false, lostAtMuseum: [] };
+const empty = { unitsBefore: 0, units: 0 };
+
 describe("keeperGreetingOf", () => {
-  it("speaks of the card the museum took before anything else", () => {
-    const line = keeperGreetingOf({
-      ...input,
-      firstVisit: true,
-      lostAtMuseum: ["a", "b"],
-      seats: [{ ...groot, units: 0 }],
+  it("speaks of the card the museum took before anything else, with its one owner", () => {
+    const seats = [{ ...groot, ...empty }, rocket];
+    const line = keeperGreetingOf({ ...input, seats, firstVisit: true, lostAtMuseum: ["b", "a"] });
+    expect(line).toEqual({ kind: "lost", hero: "Groot", cardId: "a" });
+    expect(keeperGreetingOf({ ...input, lostAtMuseum: ["b"] })).toEqual({
+      kind: "lost",
+      hero: "Rocket Raccoon",
+      cardId: "b",
     });
-    expect(line).toEqual({ kind: "lost", hero: "Groot", cardId: "b" });
+    expect(keeperGreetingOf({ ...input, lostAtMuseum: ["z"] })).toEqual({ kind: "lost", hero: null, cardId: "z" });
+    const both = [groot, { ...rocket, holds: ["a"] }];
+    expect(keeperGreetingOf({ ...input, seats: both, lostAtMuseum: ["a"] })).toEqual({
+      kind: "lost",
+      hero: null,
+      cardId: "a",
+    });
   });
 
-  it("then of whoever can afford nothing, though another seat is shopping", () => {
-    expect(keeperGreetingOf({ ...input, firstVisit: true, seats: [groot, { ...rocket, units: 0 }] })).toEqual({
+  it("then of whoever came with nothing, though another seat is shopping", () => {
+    expect(keeperGreetingOf({ ...input, firstVisit: true, seats: [groot, { ...rocket, ...empty }] })).toEqual({
       kind: "broke",
       hero: "Rocket Raccoon",
     });
+  });
+
+  it("never calls a hero broke for having spent their units, or for carrying too little", () => {
+    for (const units of [0, 1])
+      expect(keeperGreetingOf({ ...input, seats: [{ ...groot, units }] })).toEqual({ kind: "back", hero: "Groot" });
   });
 
   it("greets the first visit by the shopping hero's name", () => {
@@ -48,23 +69,16 @@ describe("keeperGreetingOf", () => {
       hero: "Rocket Raccoon",
       cardId: "b",
     });
-    expect(keeperGreetingOf({ ...input, seats: [groot, { ...rocket, lastBought: "b" }] })).toEqual({
-      kind: "bought",
-      hero: "Rocket Raccoon",
-      cardId: "b",
-    });
   });
 
-  it("names two heroes when both have money, and welcomes a lone one back", () => {
+  it("calls two heroes flush only at three units each", () => {
     expect(keeperGreetingOf(input)).toEqual({ kind: "several", hero: "Groot", other: "Rocket Raccoon" });
-    expect(keeperGreetingOf({ ...input, seats: [groot] })).toEqual({ kind: "back", hero: "Groot" });
-  });
-
-  it("calls nobody broke at a sold-out stall, and says nothing with nobody there", () => {
-    expect(keeperGreetingOf({ ...input, cheapest: null, seats: [{ ...groot, units: 0 }] })).toEqual({
-      kind: "back",
-      hero: "Groot",
-    });
+    for (const seats of [
+      [groot, { ...rocket, units: FLUSH_UNITS - 1 }],
+      [{ ...groot, units: FLUSH_UNITS - 1 }, rocket],
+      [groot],
+    ])
+      expect(keeperGreetingOf({ ...input, seats })).toEqual({ kind: "back", hero: "Groot" });
     expect(keeperGreetingOf({ ...input, seats: [] })).toBeNull();
   });
 });

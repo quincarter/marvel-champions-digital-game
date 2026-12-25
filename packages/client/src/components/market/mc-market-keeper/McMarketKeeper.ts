@@ -60,8 +60,14 @@ export class McMarketKeeper extends LitElement {
     const m = this.model;
     if (!m) return nothing;
     const face = m.face ? html`<mc-page-crop .src=${m.face.src} .crop=${m.face.crop}></mc-page-crop>` : FACE;
-    return html`${this.atPicture ? nothing : html`<div class="face" role="img" aria-label=${m.name}>${face}</div>`}
+    // The portrait names the speaker only where the bubble does not.
+    const portrait = this.compact
+      ? html`<div class="face" role="img" aria-label=${m.name}>${face}</div>`
+      : html`<div class="face" aria-hidden="true">${face}</div>`;
+    const sizer = this.compact && m.greeting && m.greeting !== m.text ? m.greeting : null;
+    return html`${this.atPicture ? nothing : portrait}
       <div class="says" aria-live="polite">
+        ${sizer ? html`<mc-briefing-speech-bubble class="sizer" .text=${sizer}></mc-briefing-speech-bubble>` : nothing}
         ${keyed(
           m.seq,
           html`<mc-briefing-speech-bubble

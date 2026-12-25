@@ -41,9 +41,14 @@ describe("mc-market-wallet", () => {
     tick(1200);
     await el.updateComplete;
     expect(wordsOf(el)).toContain("6 → 2U");
+    const balance = el.shadowRoot!.querySelector(".balance")!;
+    expect(balance.getAttribute("aria-hidden")).toBe("true");
+    expect(el.shadowRoot!.querySelector(".final")!.textContent).toBe("6 → 0U");
     tick(1500);
     await el.updateComplete;
     expect(wordsOf(el)).toContain("6 → 0U");
+    expect(el.shadowRoot!.querySelector(".final")).toBeNull();
+    expect(el.shadowRoot!.querySelector(".balance")!.hasAttribute("aria-hidden")).toBe(false);
   });
 
   it("jumps straight there with less motion", async () => {

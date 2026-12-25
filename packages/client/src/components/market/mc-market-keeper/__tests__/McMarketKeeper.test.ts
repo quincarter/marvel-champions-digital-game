@@ -9,7 +9,8 @@ const model = { face: null, name: "Stall keeper", text: "Good eye. No returns.",
 
 afterEach(() => document.body.replaceChildren());
 
-const bubbleOf = (el: Element) => el.shadowRoot!.querySelector<McBriefingSpeechBubble>("mc-briefing-speech-bubble")!;
+const bubbleOf = (el: Element) =>
+  el.shadowRoot!.querySelector<McBriefingSpeechBubble>("mc-briefing-speech-bubble:not(.sizer)")!;
 
 describe("mc-market-keeper", () => {
   it("speaks its line in the story's bubble, announced politely", async () => {
@@ -24,6 +25,14 @@ describe("mc-market-keeper", () => {
     const el = await mount("mc-market-keeper", { model, compact: true });
     expect(bubbleOf(el).speaker).toBe("");
     expect(el.shadowRoot!.querySelector(".face")!.getAttribute("aria-label")).toBe("Stall keeper");
+    const tablet = await mount("mc-market-keeper", { model });
+    expect(tablet.shadowRoot!.querySelector(".face")!.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("on a phone holds the greeting's room, unseen, under another line", async () => {
+    const el = await mount("mc-market-keeper", { model: { ...model, greeting: "A long greeting." }, compact: true });
+    expect(el.shadowRoot!.querySelector<McBriefingSpeechBubble>(".sizer")!.text).toBe("A long greeting.");
+    expect(bubbleOf(el).text).toBe("Good eye. No returns.");
   });
 
   it("shows the face from the stall's picture, or draws one without it", async () => {

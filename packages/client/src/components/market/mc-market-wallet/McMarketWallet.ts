@@ -77,7 +77,11 @@ export class McMarketWallet extends LitElement {
   override render() {
     const m = this.model;
     if (!m) return nothing;
-    return html`<span class="row-title name">${m.name.toLocaleUpperCase()}</span>
-      <span class="display balance">${`${m.before} → ${this.shown}U`}</span>`;
+    return html`<span class="row-title name">${m.name.toLocaleUpperCase()}</span> ${
+        this.shown === m.after
+          ? html`<span class="display balance">${`${m.before} → ${m.after}U`}</span>`
+          : html`<span class="display balance" aria-hidden="true">${`${m.before} → ${this.shown}U`}</span
+              ><span class="final">${`${m.before} → ${m.after}U`}</span>`
+      }`;
   }
 }

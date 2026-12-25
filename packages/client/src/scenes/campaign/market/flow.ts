@@ -195,10 +195,15 @@ export class MarketFlow {
     if (state.busy || state.receiptOpen) return;
     const seatNumber = state.pending?.seatNumber ?? null;
     state.notice = null;
-    for (;;) {
-      const pending = state.pending;
-      if (!pending || pending.seatNumber !== seatNumber || !isMarketPendingChoice(pending, cardOf)) break;
-      if (!(await this.#askOnce(pending))) return;
+    state.checkingOut = true;
+    try {
+      for (;;) {
+        const pending = state.pending;
+        if (!pending || pending.seatNumber !== seatNumber || !isMarketPendingChoice(pending, cardOf)) break;
+        if (!(await this.#askOnce(pending))) return;
+      }
+    } finally {
+      state.checkingOut = false;
     }
     this.syncSeat();
     this.draw();

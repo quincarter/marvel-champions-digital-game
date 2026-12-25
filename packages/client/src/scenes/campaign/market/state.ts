@@ -4,6 +4,7 @@
  * bounces between Briefing and this screen.
  */
 import type { CampaignChoiceAnswer, CampaignPendingChoice } from "@mc/engine";
+import type { MarketKeeperModel } from "../../../components/market/mc-market-keeper/mc-market-keeper.types.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import type { MarketCartItem, MarketView } from "../../../view/campaign-market-model.js";
 import type { KeeperLine } from "../../../view/market-keeper.js";
@@ -17,6 +18,8 @@ export interface MarketState {
   pending: CampaignPendingChoice | null;
   /** A compose (the runner working out the next ask) or a checkout is under way: Done and Back wait. */
   busy: boolean;
+  /** Done is working through the cart, ask by ask (`busy` drops between two asks). */
+  checkingOut: boolean;
   /** The active seat's own basket this visit ("A whole cart, one seat at a time", `../market.ts`). */
   cart: MarketCartItem[];
   /** Which seat `cart` belongs to, so a new active seat always starts from an empty basket. */
@@ -39,11 +42,16 @@ export interface MarketState {
   view: { readonly key: string; readonly value: MarketView } | null;
 }
 
+/** Runs whose keeper has already welcomed a new face, for as long as the game is open. */
+export const greetedRuns = new Set<string>();
+
 export interface KeeperState {
   /** Chosen once for each shopper, when their shelf is first drawn. */
   greeting: { readonly seatNumber: number; readonly line: KeeperLine | null } | null;
   /** The word on the last card put in the cart, shown while every card it was said over is still in there. */
   reaction: { readonly cart: readonly string[]; readonly line: KeeperLine } | null;
+  /** What was last said, kept up while Done works. */
+  shown: MarketKeeperModel | null;
 }
 
 export function newMarketState(data: CampaignMarketData): MarketState {
@@ -54,6 +62,7 @@ export function newMarketState(data: CampaignMarketData): MarketState {
     answers: data.answers ? [...data.answers] : [],
     pending: null,
     busy: false,
+    checkingOut: false,
     cart: [],
     cartSeatNumber: null,
     onlyAffordable: false,
@@ -61,7 +70,7 @@ export function newMarketState(data: CampaignMarketData): MarketState {
     composed: false,
     notice: null,
     status: "loading",
-    keeper: { greeting: null, reaction: null },
+    keeper: { greeting: null, reaction: null, shown: null },
     view: null,
   };
 }

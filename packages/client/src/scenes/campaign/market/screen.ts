@@ -153,8 +153,8 @@ export function startMarketScreen(
         },
       });
     },
-    // Behind the receipt sheet nothing but its Close can be reached.
     renderedEvent: "mc-market-rendered",
+    // Behind the receipt sheet nothing but its Close can be reached.
     arrange: (keys) => (state.receiptOpen ? keys.filter((key) => key === "receipt-close") : keys),
     hoverBlocked: () => state.receiptOpen,
     focus: () => ({

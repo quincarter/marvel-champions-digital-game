@@ -95,6 +95,33 @@ describe("Market checkout", () => {
   });
 });
 
+describe("the stall keeper's cart word", () => {
+  it("is set by a card that earns one, stands for one that does not, and is left behind with its card", () => {
+    const { state, flow } = setup();
+    state.cart = [];
+    flow.toggleCart("10001", 1);
+    expect(state.keeper.reaction).toEqual({ cart: ["10001"], line: { kind: "firstPick" } });
+    flow.toggleCart("20001", 2);
+    expect(state.keeper.reaction?.line).toEqual({ kind: "firstPick" });
+    flow.toggleCart("60001", 6);
+    expect(state.keeper.reaction).toEqual({ cart: ["10001", "20001", "60001"], line: { kind: "cleanedOut" } });
+    flow.toggleCart("10001", 1);
+    expect(state.cart.map((item) => item.cardId)).toEqual(["20001", "60001"]);
+  });
+
+  it("is marked as checking out for the whole of Done, between asks too", async () => {
+    const { state, flow } = setup();
+    const seen: boolean[] = [];
+    compose.mockImplementation(async () => {
+      seen.push(state.checkingOut);
+      return seen.length === 1 ? { kind: "choice", choice: ask(2) } : { kind: "done" };
+    });
+    await flow.checkout();
+    expect(seen).toEqual([true, true]);
+    expect(state.checkingOut).toBe(false);
+  });
+});
+
 describe("Market carts", () => {
   it("never carries one seat's unconsumed cart into the next seat's turn", async () => {
     const { state, flow } = setup();

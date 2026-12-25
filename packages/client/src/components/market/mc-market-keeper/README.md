@@ -17,6 +17,8 @@ Who runs the Market's stall (#1682): an unnamed trader of our own, whose face is
 
 None.
 
+On a phone (`compact`) the row keeps room for two lines, or for the greeting where that is longer.
+
 ## Motion
 
 The page's entrance drives `--mc-bubble-pop` and `--mc-enter-portrait`. Under `prefers-reduced-motion` nothing moves.
