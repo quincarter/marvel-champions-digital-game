@@ -391,7 +391,8 @@ describe("the written lines", () => {
       for (const beats of Object.values(story)) {
         const ids = beats.map((beat) => beat.id);
         beats.forEach(({ id, unless, notWith }, at) => {
-          for (const other of [unless, notWith]) if (other) expect(ids.slice(0, at), id).toContain(other);
+          for (const other of [...(unless ? [unless] : []), ...(notWith ?? [])])
+            expect(ids.slice(0, at), id).toContain(other);
         });
       }
     }

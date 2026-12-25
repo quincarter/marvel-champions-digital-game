@@ -168,7 +168,7 @@ export function beatsTold(
     let step: GameState["step"] | null = null;
     for (const beat of beats) {
       if (seen.has(beat.id) || (beat.unless && seen.has(beat.unless)) || !holds(beat, game)) continue;
-      if (beat.notWith && found.some((other) => other.id === beat.notWith && other.at === at)) continue;
+      if (found.some((other) => other.at === at && beat.notWith?.includes(other.id))) continue;
       step ??= stepAfter(log, at, game);
       if (setBy(beat.on, events, game, step)) tell(beat, at, events, step);
     }

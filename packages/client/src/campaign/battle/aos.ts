@@ -277,7 +277,7 @@ export const AOS_BATTLE: BattleStory = {
       id: "zemo-board",
       on: { kind: "becameCard", cardIds: BOARD_ATTACHMENTS },
       // The mole turns as the accusation is settled, and Zemo's own line says so.
-      notWith: "zemo-accusation",
+      notWith: ["zemo-accusation"],
       voice: "narrator",
       text: "One of the three at the top has picked a side, and it is not {you}'s.",
       note: "That Board Member is attached to Zemo now and never turns back. If all three turn, you lose at once.",

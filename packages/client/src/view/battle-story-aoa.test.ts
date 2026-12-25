@@ -78,6 +78,9 @@ describe("Age of Apocalypse's battle lines", () => {
     const overseer = Object.values(game.instances).find((each) => /^45(179|18[0-3])a$/.test(each.cardId as string))!;
     const cleared = finish(game, "damage", overseer.instanceId);
     expect(lines("unus", cleared)).toEqual(["unus-overseer"]);
+    // One last attempt that beats the Overseer and still fails says only that the mission is lost.
+    const both = { state: last.state, events: [...cleared.events, ...last.events] };
+    expect(lines("unus", both)).toEqual([`unus-${row.id}-lost`]);
     const won = finish(cleared.state, "threat", mission.instanceId);
     expect(lines("unus", won)).toEqual([`unus-${row.id}-won`]);
     // An ability that answers an ally leaving play (Web of Life and Destiny) splits the defeat from the turning over.

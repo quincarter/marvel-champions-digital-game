@@ -1,6 +1,6 @@
 /**
- * Age of Apocalypse's battle lines (#1681). Each note restates a card or a campaign instruction (MC45 pp. 5, 6, 8, 12,
- * 14, 16, 19, 20 and 24), in words that hold in standard and expert and at every player count. The fields are the
+ * Age of Apocalypse's battle lines (#1681). Each note restates a card or a campaign instruction (MC45 pp. 5, 6, 8, 11,
+ * 12, 14, 16, 19, 20 and 24), in words that hold in standard and expert and at every player count. The fields are the
  * campaign log's own (`@mc/cards`' `campaigns/aoa.ts`).
  */
 import type { BattleBeat, BattleStory } from "./battle-story.js";
@@ -124,15 +124,6 @@ function missionBeats(node: string, issuePage: string): readonly BattleBeat[] {
       ...opening,
       citation: `MC45 pp. 5, 6, ${issuePage}, 24`,
     })),
-    {
-      id: `${node}-overseer`,
-      on: { kind: "defeated", cardIds: OVERSEERS },
-      voice: "you",
-      text: "Their Overseer is down! {friend}, tell the team the way is clear.",
-      solo: "Their Overseer is down! Tell the team the way is clear.",
-      note: "A mission can't be defeated while a minion is there. With this one gone, clearing its threat is enough, unless another minion has joined. Win, and this Overseer won't be drawn again.",
-      citation: "MC45 pp. 5, 6",
-    },
     ...MISSIONS.flatMap(({ id, front, back, won, lost }): BattleBeat[] => [
       {
         id: `${node}-${id}-won`,
@@ -148,6 +139,17 @@ function missionBeats(node: string, issuePage: string): readonly BattleBeat[] {
         citation: "MC45 p. 24",
       },
     ]),
+    {
+      id: `${node}-overseer`,
+      on: { kind: "defeated", cardIds: OVERSEERS },
+      // The attempt that beat it can settle the mission too, which says it all.
+      notWith: MISSIONS.flatMap(({ id }) => [`${node}-${id}-won`, `${node}-${id}-lost`]),
+      voice: "you",
+      text: "Their Overseer is down! {friend}, tell the team the way is clear.",
+      solo: "Their Overseer is down! Tell the team the way is clear.",
+      note: "A mission can't be defeated while a minion is there. With this one gone, clearing its threat is enough, unless another minion has joined. Win, and this Overseer won't be drawn again.",
+      citation: "MC45 pp. 5, 6",
+    },
   ];
 }
 
@@ -322,15 +324,6 @@ export const AOA_BATTLE: BattleStory = {
       citation: "MC45 pp. 5, 6, 20",
     },
     {
-      id: "nur-overseer",
-      on: { kind: "defeated", cardIds: OVERSEERS },
-      voice: "you",
-      text: "One guard fewer on the Professor. {friend}, go!",
-      solo: "One guard fewer on the Professor. Now for the cure.",
-      note: "The Overseer is gone. Protect the Professor can't be defeated while a minion is there, so unless another has joined, clearing its threat is enough.",
-      citation: "MC45 pp. 5, 6, 20",
-    },
-    {
       id: "nur-professor-won",
       on: { kind: "defeated", cardIds: ["45170a"] },
       voice: "you",
@@ -338,6 +331,16 @@ export const AOA_BATTLE: BattleStory = {
       solo: "I have the cure! Now to finish this.",
       note: "Protect the Professor is defeated, and each player searches their deck and discard pile for an ally. Beat Apocalypse now and you win the campaign.",
       citation: "MC45 p. 20",
+    },
+    {
+      id: "nur-overseer",
+      on: { kind: "defeated", cardIds: OVERSEERS },
+      notWith: ["nur-professor-won"],
+      voice: "you",
+      text: "One guard fewer on the Professor. {friend}, go!",
+      solo: "One guard fewer on the Professor. Now for the cure.",
+      note: "The Overseer is gone. Protect the Professor can't be defeated while a minion is there, so unless another has joined, clearing its threat is enough.",
+      citation: "MC45 pp. 5, 6, 20",
     },
     {
       id: "nur-cyberpath",

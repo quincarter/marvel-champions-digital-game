@@ -13,7 +13,7 @@ const PERSISTENT_HP: DifferenceSentence = {
   es: "Campaña experta: empiezas con los puntos de vida que te quedaban y puedes poner 3 de amenaza en la misión para curarte del todo.",
 };
 
-/** The five missions, Mission Team, and the cards their rewards and prices are paid in. */
+/** The four missions drawn in issues #1 to #4, Mission Team, and the cards their rewards and prices are paid in. */
 const MISSION_CARDS = ["45166a", "45167a", "45168a", "45169a", "45171a"];
 const REWARD_CARDS = ["45172", "45173", "45174", "45175", "45176", "45177", "45178"];
 
@@ -23,8 +23,8 @@ const mission = (node: string, issuePage: string): MissionDifference => ({
   from: "campaign",
   title: { en: "Your allies have a mission", es: "Tus aliados tienen una misión" },
   text: {
-    en: "A mission you haven't had yet is drawn, with an Overseer guarding it. Only allies you play there can work on it: Mission Team sends them, 4 attempts at most. Defeat it for a reward; fail, or win without it, and the campaign pays.",
-    es: "Se elige al azar una misión que aún no te haya tocado, vigilada por un Capataz. Solo pueden trabajar en ella los aliados que juegues allí: los envía Equipo para la misión, con 4 intentos como mucho. Si la derrotas, hay recompensa; si fracasa, o ganas sin ella, la campaña lo paga.",
+    en: "A mission is drawn from those no issue you've won has used, with an Overseer guarding it. Only allies you play there can work on it: Mission Team sends them, 4 attempts at most. Defeat it for a reward; fail, or win without it, and the campaign pays.",
+    es: "Se elige al azar una misión que no haya salido en ningún número que hayas ganado, vigilada por un Capataz. Solo pueden trabajar en ella los aliados que juegues allí: los envía Equipo para la misión, con 4 intentos como mucho. Si la derrotas, hay recompensa; si fracasa, o ganas sin ella, la campaña lo paga.",
   },
   page: `MC45 pp. 5, 6, ${issuePage}, 24`,
   cards: MISSION_CARDS,
