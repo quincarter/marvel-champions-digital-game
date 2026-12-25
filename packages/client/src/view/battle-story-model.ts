@@ -83,9 +83,11 @@ function holds(beat: BattleBeat, game: GameState): boolean {
 
 function worded(beat: BattleBeat, game: GameState): BattleLine {
   const you = speakingSeat(game);
+  const first = game.players.find((seat) => seat.playerId === game.firstPlayerId) ?? you;
   const friend = game.players.find((seat) => seat.playerId !== you.playerId && !seat.eliminated);
   const text = comicTextIn(friend || !beat.solo ? beat.text : beat.solo)
     .replaceAll("{you}", printedName(game, you.identity.cardId))
+    .replaceAll("{first}", printedName(game, first.identity.cardId))
     .replaceAll("{friend}", friend ? printedName(game, friend.identity.cardId) : "");
   const by =
     beat.voice === "you"

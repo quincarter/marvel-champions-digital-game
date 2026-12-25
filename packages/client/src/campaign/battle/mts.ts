@@ -19,7 +19,7 @@ export const MTS_BATTLE: BattleStory = {
       id: "maw-cosmo",
       on: { kind: "defeated", cardIds: ["21180a"] },
       voice: "narrator",
-      text: "The landing pad is clear. A very good dog falls in beside {you}.",
+      text: "The landing pad is clear. A very good dog falls in beside {first}.",
       note: "Win this issue and Cosmo is with you again in issue #3, against Thanos.",
       citation: "MC21 pp. 7, 17",
     },

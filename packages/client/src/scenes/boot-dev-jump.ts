@@ -2005,6 +2005,17 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.campaignBriefing, data: { runId: record.id } };
   }
 
+  // `?screen=campaign-battle&stop=<fresh|afterIssue2|afterIssue3|beforeFinale>`: that run of The Mad Titan's Shadow's
+  // next issue, composed and started on the table (its story lines, #1681). Dev builds only.
+  if (screen === "campaign-battle" && __MC_TEST_HOOKS__) {
+    const fixtures = await import("../campaign/dev-fixtures.js");
+    const stops = ["fresh", "afterIssue2", "afterIssue3", "beforeFinale"] as const;
+    const stop = stops.find((candidate) => candidate === params.get("stop")) ?? "fresh";
+    const record = await fixtures.seedMtsComposed(campaignService(), stop);
+    await appSession().store.start(campaignService().launchConfig(record));
+    return { key: SCENES.board, data: {} };
+  }
+
   // `?screen=campaign-gmw-balanced-ronan`: a Balanced Galaxy's Most Wanted run at Ronan's Briefing, on its free Milano
   // Mods pick (issue #609). `&won=1` plays the run to its win instead, for the Trophy Room. Dev builds only.
   if (screen === "campaign-gmw-balanced-ronan" && __MC_TEST_HOOKS__) {

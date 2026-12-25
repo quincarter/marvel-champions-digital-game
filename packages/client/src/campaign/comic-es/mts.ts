@@ -39,8 +39,8 @@ export const COMIC_ES_MTS: Readonly<Record<string, string>> = {
     "Cosmo está acorralado en la plataforma de aterrizaje. No pienso dejarlo allí.",
   "Defeat Secure the Landing Pad and Cosmo joins you.":
     "Derrota Asegurar la plataforma de aterrizaje y Cosmo se unirá a vosotros.",
-  "The landing pad is clear. A very good dog falls in beside {you}.":
-    "La plataforma está despejada. Un perro muy bueno se pone al lado de {you}.",
+  "The landing pad is clear. A very good dog falls in beside {first}.":
+    "La plataforma está despejada. Un perro muy bueno se pone al lado de {first}.",
   "Win this issue and Cosmo is with you again in issue #3, against Thanos.":
     "Ganad este número y Cosmo volverá a estar con vosotros en el número 3, contra Thanos.",
   "Your walls were a courtesy, {you}. The vault is next.":

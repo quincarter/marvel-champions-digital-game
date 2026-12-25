@@ -240,6 +240,7 @@ import { BoardController, type SourceChoiceView } from "./board/controller.js";
 import type { GuideGate } from "./board/guide-gate.js";
 import { BoardGuideMount } from "./board/guide-mount.js";
 import { BoardTipMount } from "./board/tip-mount.js";
+import { BoardStoryMount } from "./board/story-mount.js";
 import type { GuideStripContent } from "../ui/guide-strip.js";
 import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
 import type { LessonObservation } from "../view/lesson-model.js";
@@ -535,6 +536,8 @@ export class BoardScene extends Phaser.Scene {
    * for *every* game with a perspective player, not only a guided tutorial run: an opportunistic tip at the Full
    * guide level is "the main use" in an ordinary game (`scenes/board/tip-mount.ts`'s own header). */
   #tip: BoardTipMount | null = null;
+  /** The battle's story bubble (#1681), in the tip's spot and ahead of it. */
+  #story: BoardStoryMount | null = null;
   #hover: HoverPreview | null = null;
   /** True while Inspect is held past the tap: the focused card shows enlarged (`#setZoom`). */
   #zoomOn = false;
@@ -816,6 +819,7 @@ export class BoardScene extends Phaser.Scene {
     // Same reasoning again, for a tip held back while an overlay/lesson-step was covering it — see
     // `BoardTipMount.pollBlocked`'s own doc comment.
     this.#tip?.pollBlocked(this.#tipBlocked());
+    this.#story?.tick(deltaMs, this.#storyCovered());
   }
 
   create(): void {
@@ -911,6 +915,7 @@ export class BoardScene extends Phaser.Scene {
     // Fresh scheduler state for a fresh game (guided mode G10e part 2) — "Run it back"/"Continue" reuse this same
     // scene instance, and the opening-turn hold/one-per-turn cap must reset the same way `#guide` does above.
     this.#tip = new BoardTipMount(this);
+    this.#story = new BoardStoryMount(this);
     // A fresh game starts with its form cards folded.
     this.#formFanOpen = false;
     this.#formFanT = 0;
@@ -1219,6 +1224,7 @@ export class BoardScene extends Phaser.Scene {
       this.#guide?.destroy();
       this.#guide = null;
       this.#tip = null;
+      this.#story = null;
     });
     fadeScreenIn(this);
     if (this.#replay) this.scene.launch(SCENES.replayTransport);
@@ -1370,6 +1376,7 @@ export class BoardScene extends Phaser.Scene {
         guideHighlightAlpha: () => this.#guide?.debugHighlightAlpha() ?? null,
         tipDisplayed: () => this.#tip?.displayed?.id ?? null,
         tipRects: () => this.#tip?.debugRects() ?? null,
+        story: () => this.#story?.debug() ?? null,
         activeTab: () => this.#activeTab,
         // The first player token: where it is and who holds it; `passFirstPlayerToken` draws it for another seat.
         firstPlayerToken: () => this.#firstPlayerToken.debugState(),
@@ -1721,6 +1728,8 @@ export class BoardScene extends Phaser.Scene {
     // open this frame, so `#tipBlocked()` already sees this command's own overlay, not last frame's. Gated on
     // `fresh` the same way `#guide?.noteRoundEvents` is just above — a plain redraw must not re-run the scheduler
     // against the same `lastEvents` a second time (it would auto-hide a tip the instant it was shown).
+    // Before the tip, which waits while the story has something to say.
+    if (fresh && !replay) this.#story?.observe(state);
     if (fresh && !replay) {
       const observation: LessonObservation = {
         game: state.game,
@@ -1740,7 +1749,41 @@ export class BoardScene extends Phaser.Scene {
       this.#choiceOpen ||
       this.scene.isActive(SCENES.villainPhase) ||
       this.#overlayUp() ||
-      (this.#guide?.hasCurrentStep() ?? false)
+      (this.#guide?.hasCurrentStep() ?? false) ||
+      (this.#story?.wantsSpot ?? false)
+    );
+  }
+
+  /** What the story bubble (#1681) should stand clear of: cards in play most of all, then the other controls. */
+  #storyCardRects(): Rect[] {
+    const game = appSession().store.state.game;
+    // A pile's top card has a hit rect too: a deck or a discard is not a card in play.
+    const piled = new Set(
+      [...Object.values(game?.encounterDecks ?? {}), ...(game?.players ?? [])].flatMap((pile) => [
+        ...pile.deck,
+        ...pile.discard,
+      ]),
+    );
+    // Only what stands like a card counts as one: a hero's or a villain's whole panel is a tap target too, and mostly
+    // bare ground, so its picture and numbers (counted as drawn) are what matter there.
+    const card = (rect: Rect): boolean => rect.height > rect.width;
+    const inPlay = [...this.#frame.hitRects].flatMap(([id, rect]) => (piled.has(id) || !card(rect) ? [] : [rect]));
+    const controls = [...this.#frame.focusRects.values()].filter((rect) => card(rect) || rect.height <= 60);
+    return [...inPlay, ...inPlay, ...inPlay, ...inPlay, ...controls];
+  }
+
+  /** A story line waits (#1681) while anything covers the table or the player is picking targets or paying. */
+  #storyCovered(): boolean {
+    return (
+      !this.#tableInSight() ||
+      this.scene.isActive(SCENES.villainPhase) ||
+      this.#villainReplay !== null ||
+      this.#pendingCampaignBeat !== null ||
+      this.#logOpen ||
+      this.#controller.selection.kind !== "idle" ||
+      !!appSession().store.state.game?.pendingChoice ||
+      this.#motion.bandShowing() ||
+      this.#motion.banner() !== null
     );
   }
 
@@ -2814,6 +2857,16 @@ export class BoardScene extends Phaser.Scene {
     // callout (when one happens to be up, though `#tipBlocked()` normally keeps a tip from arming at all then)
     // never sits under it.
     this.#tip?.draw(viewport, layout.tabbed, zones.actionBar, this.#tipBlocked());
+    this.#story?.draw(
+      viewport,
+      layout.tabbed,
+      zones.hand!,
+      zones.playArea,
+      // The bars and the tabs, then the cards and controls on the table.
+      [zones.chrome, zones.actionBar, zones.tabs].flatMap((zone) => (zone ? [zone] : [])),
+      this.#storyCardRects(),
+      this.#storyCovered(),
+    );
     this.#syncGuideFocusRegion();
     this.#drawVillainReviewHandle(layout, viewport);
     this.#hover?.onDraw();
@@ -3171,6 +3224,8 @@ export class BoardScene extends Phaser.Scene {
           this.toggleLog();
           break;
         }
+        // A story line closes on Escape, ahead of the tip waiting behind it.
+        if (this.#story?.handleEscape()) break;
         // A visible tip toast dismisses on Escape, like its own "Got it" (guided mode G10e).
         if (this.#tip?.handleEscape()) break;
         // Escape/B backs out of a mode first, same as everywhere else in this
@@ -4447,7 +4502,7 @@ export class BoardScene extends Phaser.Scene {
       guideGateOpen: this.#controller.hasGuideGate(),
       guideStepActive: this.#guide?.escapeActs() ?? false,
       logFocused: this.#logOpen,
-      tipShown: this.#tip?.escapeActs() ?? false,
+      tipShown: (this.#story?.escapeActs() ?? false) || (this.#tip?.escapeActs() ?? false),
       selectionIdle: this.#controller.selection.kind === "idle" && !this.#controller.hasQueuedPress(),
       seatPeek: appSession().store.state.peekSeat !== null,
     });

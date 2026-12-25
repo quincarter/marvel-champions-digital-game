@@ -32,7 +32,7 @@ export interface BattleBeat {
   /** Only when this campaign log flag is set (or, with `is: false`, is not): how an earlier issue ended. */
   readonly when?: { readonly flag: string; readonly is: boolean };
   readonly voice: BattleVoice;
-  /** `{you}` is that hero's name, and `{friend}` another hero in the game. */
+  /** `{you}` is that hero's name, `{friend}` another hero in the game, and `{first}` the first player's hero. */
   readonly text: string;
   /** The line when there is no other hero for `{friend}`. Required when `text` names one. */
   readonly solo?: string;

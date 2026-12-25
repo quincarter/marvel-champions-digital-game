@@ -80,6 +80,9 @@ describe("the battle's story lines", () => {
     const [line] = battleLinesFor(events, game, at("ebony-maw"), NONE);
     expect(line).toMatchObject({ id: "maw-cosmo", voice: "narrator", speaker: null });
     expect(line?.text).toContain("beside Spectrum");
+    // Cosmo goes to the first player, whoever's turn it is.
+    const passed = { ...game, firstPlayerId: game.players[1]!.playerId };
+    expect(battleLinesFor(events, passed, at("ebony-maw"), NONE)[0]?.text).toContain("beside Adam Warlock");
     expect(battleLinesFor(events, game, at("ebony-maw"), new Set(["maw-cosmo"]))).toEqual([]);
     expect(battleLinesFor([defeated("21181")], game, at("ebony-maw"), NONE)).toEqual([]);
     expect(battleLinesFor(events, game, { scenarioId: "ebony-maw", campaign: null }, NONE)).toEqual([]);
