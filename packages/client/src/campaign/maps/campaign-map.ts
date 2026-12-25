@@ -55,7 +55,22 @@ export interface MapMarketSpec extends MapPlaceBase {
 
 export type MapPlaceSpec = MapIssueSpec | MapMarketSpec;
 
+/** What the map is drawn over (`components/run/mc-run-map/settings/`): each campaign's own ground, route and way to travel. */
+export type MapSetting = "space" | "hydra-america" | "new-york";
+
+/** The words a map says its own way. */
+export interface MapWords {
+  /** A place not reached yet. */
+  readonly sealed: MessageKey;
+  /** At the issue that is next. */
+  readonly next: MessageKey;
+  /** The button back to where the run is. */
+  readonly back: MessageKey;
+}
+
 export interface CampaignMap {
+  readonly setting: MapSetting;
+  readonly words: MapWords;
   /** Where the crew flies in from. */
   readonly start: MapSpot;
   /** In the order the run reaches them. */

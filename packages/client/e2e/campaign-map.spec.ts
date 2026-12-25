@@ -164,3 +164,30 @@ test("with reduced motion the map is simply there", async ({ page }) => {
     .evaluate((element) => element.shadowRoot!.getAnimations().filter((one) => one.playState === "running").length);
   expect(moving).toBe(0);
 });
+
+for (const { campaign, setting, first, next, says } of [
+  {
+    campaign: "trors",
+    setting: "hydra-america",
+    first: "crossbones",
+    next: "zola",
+    says: "S.H.I.E.L.D. let you keep",
+  },
+  { campaign: "sm", setting: "new-york", first: "sandman", next: "sinister-six", says: "reputation" },
+]) {
+  test(`${campaign}'s map is drawn over its own ground, and remembers its own story`, async ({ page }) => {
+    const errors = trackPageErrors(page);
+    await installWave6Helpers(page);
+    await openApp(page, `screen=campaign-map&campaign=${campaign}&stop=afterIssue3`, { landing: SCENE });
+    await expect(page.locator(`mc-run-map[setting="${setting}"]`)).toBeVisible();
+    await expect(page.locator("mc-run-map [data-stop^='place:']")).toHaveCount(5);
+    await expect(page.locator("mc-run-map[entering]")).toHaveCount(0);
+    await expect(place(page, next)).toHaveAttribute("aria-pressed", "true");
+    await place(page, first).click();
+    await expect(plate(page)).toContainText(says);
+    await clickStop(page, "crew", SCENE);
+    await clickStop(page, "briefing", SCENE);
+    await waitForScene(page, "CampaignIssue");
+    expect(errors).toEqual([]);
+  });
+}

@@ -87,7 +87,9 @@ function cardsOf(value: LogValue): readonly string[] {
 /** The writes of `steps` a won issue's Victory instructions made. */
 function victoryWritesOf(definition: CampaignDefinition, entry: CampaignHistoryEntry): readonly LogWriteGroup[] {
   const node = definition.graph.nodes.find((candidate) => candidate.id === entry.nodeId);
-  const victory = new Set(node?.victory.map((instruction) => instruction.id));
+  const victory = new Set(
+    [...(node?.victory ?? []), ...(definition.everyNodeVictory ?? [])].map((instruction) => instruction.id),
+  );
   return resolvedWritesOf(entry).filter((write) => victory.has(write.step.instructionId));
 }
 

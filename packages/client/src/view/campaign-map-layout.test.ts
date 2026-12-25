@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GMW_MAP } from "../campaign/maps/gmw.js";
+import { CAMPAIGN_MAPS } from "../campaign/maps/index.js";
 import { crewWidthOf, mapLayoutOf, type MapNode } from "./campaign-map-layout.js";
 
 const SIZES = [
@@ -17,8 +18,9 @@ const gap = (a: MapNode, b: MapNode): number => Math.hypot(a.x - b.x, a.y - b.y)
 
 describe("mapLayoutOf", () => {
   it.each(SIZES)("keeps every place on the stage and apart from the others at %ix%i", (width, height) => {
-    for (const here of GMW_MAP.places.keys()) {
-      const layout = mapLayoutOf({ width, height }, GMW_MAP.start, GMW_MAP.places, here, 4);
+    const all = Object.values(CAMPAIGN_MAPS).flatMap((map) => [...map.places.keys()].map((here) => ({ map, here })));
+    for (const { map, here } of all) {
+      const layout = mapLayoutOf({ width, height }, map.start, map.places, here, 4);
       // Four heroes, where their flight ends.
       const crew = Number(layout.flight.split(" ").at(-2));
       const wide = crewWidthOf(4, layout.face);

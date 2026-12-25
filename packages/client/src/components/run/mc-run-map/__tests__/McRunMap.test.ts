@@ -23,6 +23,7 @@ const place = (over: Partial<MapPlaceModel>): MapPlaceModel => ({
 });
 const model: RunMapModel = {
   label: "Campaign map",
+  setting: "space",
   start: spot(-0.05),
   places: [
     place({}),

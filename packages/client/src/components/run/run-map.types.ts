@@ -1,5 +1,5 @@
 import type { HintGlyph, PictureSource } from "@mc/ui";
-import type { MapSpot } from "../../campaign/maps/campaign-map.js";
+import type { MapSetting, MapSpot } from "../../campaign/maps/campaign-map.js";
 import type { RunPageCrop } from "../../view/campaign-run-model.js";
 
 /** How a place on the campaign map stands, each with its own mark and word as well as its own look. */
@@ -33,6 +33,7 @@ export interface MapCrewFace {
 
 export interface RunMapModel {
   readonly label: string;
+  readonly setting: MapSetting;
   readonly start: MapSpot;
   readonly places: readonly MapPlaceModel[];
   /** The index of the place the crew is at. */

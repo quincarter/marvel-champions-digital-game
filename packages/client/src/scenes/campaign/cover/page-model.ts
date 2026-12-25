@@ -41,7 +41,12 @@ export function actionsModelOf(model: CoverModel, cta: HintGlyph | null): CoverA
           dossier: { label: t("cover.dossier"), subtitle: model.dossierSubtitle, enabled: model.canOpenDossier },
           // A campaign with a map goes there: the Market is a place on it.
           other: campaignMapOf(model.campaignId)
-            ? { stop: "issues", label: t("map.cover"), subtitle: wallets ?? null, enabled: model.canOpenRun }
+            ? {
+                stop: "issues",
+                label: t("map.cover"),
+                subtitle: wallets ?? t("cover.issues.reread", { count: model.totalIssues }),
+                enabled: model.canOpenRun,
+              }
             : model.market
               ? { stop: "market", label: t("cover.market"), subtitle: wallets ?? null, enabled: model.canOpenDossier }
               : {

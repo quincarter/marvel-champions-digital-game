@@ -1995,7 +1995,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.campaignMarket, data: { runId: record.id } };
   }
 
-  // `?screen=campaign-map[&stop=<fresh|afterIssue1|...|finished>]`: that run of The Galaxy's Most Wanted on its map
+  // `?screen=campaign-map[&campaign=<gmw|trors|sm>][&stop=<fresh|afterIssue1|...|finished>]`: that run on its map
   // (issue #1688). Dev builds only.
   if (screen === "campaign-map" && __MC_TEST_HOOKS__) {
     const fixtures = await import("../campaign/dev-fixtures.js");
@@ -2010,7 +2010,15 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
       "finished",
     ] as const;
     const stop = stops.find((candidate) => candidate === params.get("stop")) ?? "afterIssue1";
-    const record = await fixtures.seedGmwRun(campaignService(), stop);
+    const other = (["fresh", "afterIssue1", "afterIssue2", "afterIssue3", "finished"] as const).find(
+      (candidate) => candidate === stop,
+    );
+    const record =
+      params.get("campaign") === "trors"
+        ? await fixtures.seedDesignRun(campaignService(), stop === "lostIssue3" ? stop : other)
+        : params.get("campaign") === "sm"
+          ? await fixtures.seedSmRun(campaignService(), stop === "afterIssue4" ? stop : other)
+          : await fixtures.seedGmwRun(campaignService(), stop);
     return { key: SCENES.campaignRun, data: { runId: record.id } };
   }
 
