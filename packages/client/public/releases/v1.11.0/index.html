@@ -421,6 +421,113 @@
         max-width: none;
         object-fit: cover;
       }
+      /* The campaign maps, side by side. Each animation loads when its map comes into view, and stays still for reduced motion. */
+      .reel-wrap {
+        position: relative;
+      }
+      .reel {
+        display: flex;
+        gap: 20px;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scroll-snap-type: x mandatory;
+        scrollbar-color: var(--gold) var(--line);
+        padding-bottom: 14px;
+        counter-reset: map;
+        scroll-marker-group: after;
+      }
+      .reel:focus-visible {
+        outline: 3px solid var(--gold);
+        outline-offset: 4px;
+      }
+      .reel figure {
+        flex: 0 0 90%;
+        min-width: 0;
+        margin: 0;
+        scroll-snap-align: center;
+        counter-increment: map;
+      }
+      @supports selector(::scroll-marker) {
+        .reel-wrap {
+          padding-bottom: 52px;
+          margin-bottom: 28px;
+        }
+        .reel {
+          scrollbar-width: none;
+        }
+        .reel::scroll-marker-group {
+          position: absolute;
+          inset: auto 0 0;
+          display: flex;
+          justify-content: center;
+          gap: 4px;
+        }
+        .reel figure::scroll-marker {
+          content: counter(map);
+          box-sizing: border-box;
+          flex: 0 0 26px;
+          height: 32px;
+          display: grid;
+          place-items: center;
+          background: var(--bg2);
+          color: var(--fg);
+          border: 2px solid var(--line);
+          font: 700 13px/1 var(--b);
+          text-decoration: none;
+          cursor: pointer;
+        }
+        .reel figure::scroll-marker:target-current {
+          background: var(--gold);
+          color: var(--gold-ink);
+          border-color: #000;
+        }
+        .reel figure::scroll-marker:focus-visible {
+          outline: 3px solid var(--fg);
+        }
+      }
+      @media (min-width: 700px) {
+        .reel figure {
+          flex-basis: 84%;
+        }
+        .reel figure::scroll-marker {
+          flex-basis: 38px;
+          height: 36px;
+        }
+        .reel::scroll-button(*) {
+          position: absolute;
+          z-index: 1;
+          bottom: 0;
+          box-sizing: border-box;
+          width: 64px;
+          height: 36px;
+          background: var(--red);
+          color: var(--red-fg);
+          border: 2px solid #000;
+          font: 700 18px/1 var(--b);
+          cursor: pointer;
+        }
+        .reel::scroll-button(left) {
+          content: "◀";
+          left: 0;
+        }
+        .reel::scroll-button(right) {
+          content: "▶";
+          right: 0;
+        }
+        .reel::scroll-button(*):disabled {
+          opacity: 0.35;
+          cursor: default;
+        }
+        .reel::scroll-button(*):focus-visible {
+          outline: 3px solid var(--gold);
+          outline-offset: 2px;
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .reel {
+          scroll-behavior: smooth;
+        }
+      }
       .cap {
         width: fit-content;
         max-width: 100%;
@@ -754,11 +861,11 @@
         </div>
       </header>
       <div class="cover" aria-hidden="true">
-        <div class=""><img src="img/map-sm.webp" width="800" height="500" alt="" /></div>
-        <div class="opt"><img src="img/map-aoa.webp" width="800" height="500" alt="" /></div>
-        <div class="wide"><img src="img/campaign-map.webp" width="1120" height="700" alt="" /></div>
-        <div class="opt"><img src="img/map-mutants.webp" width="800" height="500" alt="" /></div>
-        <div class=""><img src="img/map-shadowland.webp" width="800" height="500" alt="" /></div>
+        <div class=""><img src="img/map-sm.webp" width="960" height="600" alt="" /></div>
+        <div class="opt"><img src="img/map-aoa.webp" width="960" height="600" alt="" /></div>
+        <div class="wide"><img src="img/map-gmw.webp" width="960" height="600" alt="" /></div>
+        <div class="opt"><img src="img/map-mutants.webp" width="960" height="600" alt="" /></div>
+        <div class=""><img src="img/map-shadowland.webp" width="960" height="600" alt="" /></div>
       </div>
       <p class="cap on-cover">Previously, in your campaign…</p>
       <section class="intro">
@@ -799,127 +906,198 @@
       <p class="cap">Our story begins on a map…</p>
       <p class="lead">
         <b>A campaign was a row of issues. Now it is a place.</b> Your own heroes cross the map, one stop at a time.
+        Here are all eleven, drawing themselves.
       </p>
-      <div class="shots">
-        <figure class="a">
-          <video
-            width="1120"
-            height="700"
-            poster="img/campaign-map.webp"
-            autoplay
-            muted
-            loop
-            playsinline
-            controls
-            preload="metadata"
-            aria-label="The Galaxy's Most Wanted's map: the route draws itself from Badoon Ambush to Nebula's Ship, with the Knowhere Market between issues and the last place still hidden"
-          >
-            <source src="img/campaign-map.mp4" type="video/mp4" />
-          </video>
-          <figcaption>Watch it: flying across The Galaxy's Most Wanted</figcaption>
-        </figure>
-      </div>
-      <div class="shots s2">
-        <figure class="a">
-          <img
-            src="img/map-trors.webp"
-            width="800"
-            height="500"
-            loading="lazy"
-            alt="The Rise of Red Skull's map: snowy mountains, a city under searchlights and Ellis Island"
-          />
-          <figcaption>The Rise of Red Skull: Hydra's trail out of the snow</figcaption>
-        </figure>
-        <figure class="a">
-          <img
-            src="img/map-sm.webp"
-            width="800"
-            height="500"
-            loading="lazy"
-            alt="Sinister Motives' map: a purple New York at night under a full moon"
-          />
-          <figcaption>Sinister Motives: one night over New York</figcaption>
-        </figure>
-        <figure class="a">
-          <img
-            src="img/map-mts.webp"
-            width="800"
-            height="500"
-            loading="lazy"
-            alt="The Mad Titan's Shadow's map: slanted comic panels for Knowhere, Avengers Tower, Sanctuary and Hel, with one still dark"
-          />
-          <figcaption>The Mad Titan's Shadow: a comic page, one panel for each world</figcaption>
-        </figure>
-        <figure class="a">
-          <img
-            src="img/map-mutants.webp"
-            width="800"
-            height="500"
-            loading="lazy"
-            alt="Mutant Genesis' map: the Capitol, Sentinels over the streets, their factory and the X-Mansion"
-          />
-          <figcaption>Mutant Genesis: the road past the Sentinels</figcaption>
-        </figure>
-        <figure class="a">
-          <img
-            src="img/map-next.webp"
-            width="800"
-            height="500"
-            loading="lazy"
-            alt="NeXt Evolution's map: the ground cut open, from the Morlock tunnels to a hidden lab with green tanks"
-          />
-          <figcaption>NeXt Evolution: the ground cut open</figcaption>
-        </figure>
-        <figure class="a">
-          <img
-            src="img/map-aoa.webp"
-            width="800"
-            height="500"
-            loading="lazy"
-            alt="Age of Apocalypse's map: the burning Xavier Institute, a citadel and a blue time portal"
-          />
-          <figcaption>Age of Apocalypse: the timeline that went wrong</figcaption>
-        </figure>
-        <figure class="a">
-          <img
-            src="img/map-aos.webp"
-            width="800"
-            height="500"
-            loading="lazy"
-            alt="Agents of S.H.I.E.L.D.'s map: a corkboard with photos, a subway map and a blueprint joined by red string"
-          />
-          <figcaption>Agents of S.H.I.E.L.D.: the evidence board</figcaption>
-        </figure>
-        <figure class="a">
-          <img
-            src="img/map-mojo.webp"
-            width="800"
-            height="500"
-            loading="lazy"
-            alt="MojoMania's map: an arena, an empty film set and a red curtain still closed"
-          />
-          <figcaption>MojoMania: three sets under one lighting rig</figcaption>
-        </figure>
-        <figure class="a">
-          <img
-            src="img/map-shadowland.webp"
-            width="800"
-            height="500"
-            loading="lazy"
-            alt="Shadowland's map: ninjas on a tower under the moon, a maze and a barred red gate"
-          />
-          <figcaption>Shadowland: the Hand's fortress</figcaption>
-        </figure>
-        <figure class="a">
-          <img
-            src="img/map-fne.webp"
-            width="800"
-            height="500"
-            loading="lazy"
-            alt="Fear No Evil's map: Hell's Kitchen with some streets lit in gold and the Kingpin's side in purple"
-          />
-          <figcaption>Fear No Evil: the city as Daredevil hears it</figcaption>
-        </figure>
+      <div class="reel-wrap">
+        <div class="reel" role="region" tabindex="0" aria-label="The eleven campaign maps">
+          <figure class="a">
+            <picture
+              ><source
+                type="image/avif"
+                media="(prefers-reduced-motion: no-preference)"
+                srcset="img/map-gmw.avif"
+                width="960"
+                height="600" />
+              <img
+                src="img/map-gmw.webp"
+                width="960"
+                height="600"
+                loading="lazy"
+                alt="The Galaxy's Most Wanted's map: the route draws itself from Badoon Ambush to Nebula's Ship, with the Knowhere Market between issues and the last place still hidden"
+            /></picture>
+            <figcaption>The Galaxy's Most Wanted: a flight across the stars</figcaption>
+          </figure>
+          <figure class="a">
+            <picture
+              ><source
+                type="image/avif"
+                media="(prefers-reduced-motion: no-preference)"
+                srcset="img/map-trors.avif"
+                width="960"
+                height="600" />
+              <img
+                src="img/map-trors.webp"
+                width="960"
+                height="600"
+                loading="lazy"
+                alt="The Rise of Red Skull's map: snowy mountains, a city under searchlights and Ellis Island"
+            /></picture>
+            <figcaption>The Rise of Red Skull: Hydra's trail out of the snow</figcaption>
+          </figure>
+          <figure class="a">
+            <picture
+              ><source
+                type="image/avif"
+                media="(prefers-reduced-motion: no-preference)"
+                srcset="img/map-sm.avif"
+                width="960"
+                height="600" />
+              <img
+                src="img/map-sm.webp"
+                width="960"
+                height="600"
+                loading="lazy"
+                alt="Sinister Motives' map: a purple New York at night under a full moon"
+            /></picture>
+            <figcaption>Sinister Motives: one night over New York</figcaption>
+          </figure>
+          <figure class="a">
+            <picture
+              ><source
+                type="image/avif"
+                media="(prefers-reduced-motion: no-preference)"
+                srcset="img/map-mts.avif"
+                width="960"
+                height="600" />
+              <img
+                src="img/map-mts.webp"
+                width="960"
+                height="600"
+                loading="lazy"
+                alt="The Mad Titan's Shadow's map: slanted comic panels for Knowhere, Avengers Tower, Sanctuary and Hel, with one still dark"
+            /></picture>
+            <figcaption>The Mad Titan's Shadow: a comic page, one panel for each world</figcaption>
+          </figure>
+          <figure class="a">
+            <picture
+              ><source
+                type="image/avif"
+                media="(prefers-reduced-motion: no-preference)"
+                srcset="img/map-mutants.avif"
+                width="960"
+                height="600" />
+              <img
+                src="img/map-mutants.webp"
+                width="960"
+                height="600"
+                loading="lazy"
+                alt="Mutant Genesis' map: the Capitol, Sentinels over the streets, their factory and the X-Mansion"
+            /></picture>
+            <figcaption>Mutant Genesis: the road past the Sentinels</figcaption>
+          </figure>
+          <figure class="a">
+            <picture
+              ><source
+                type="image/avif"
+                media="(prefers-reduced-motion: no-preference)"
+                srcset="img/map-next.avif"
+                width="960"
+                height="600" />
+              <img
+                src="img/map-next.webp"
+                width="960"
+                height="600"
+                loading="lazy"
+                alt="NeXt Evolution's map: the ground cut open, from the Morlock tunnels to a hidden lab with green tanks"
+            /></picture>
+            <figcaption>NeXt Evolution: the ground cut open</figcaption>
+          </figure>
+          <figure class="a">
+            <picture
+              ><source
+                type="image/avif"
+                media="(prefers-reduced-motion: no-preference)"
+                srcset="img/map-aoa.avif"
+                width="960"
+                height="600" />
+              <img
+                src="img/map-aoa.webp"
+                width="960"
+                height="600"
+                loading="lazy"
+                alt="Age of Apocalypse's map: the burning Xavier Institute, a citadel and a blue time portal"
+            /></picture>
+            <figcaption>Age of Apocalypse: the timeline that went wrong</figcaption>
+          </figure>
+          <figure class="a">
+            <picture
+              ><source
+                type="image/avif"
+                media="(prefers-reduced-motion: no-preference)"
+                srcset="img/map-aos.avif"
+                width="960"
+                height="600" />
+              <img
+                src="img/map-aos.webp"
+                width="960"
+                height="600"
+                loading="lazy"
+                alt="Agents of S.H.I.E.L.D.'s map: a corkboard with photos, a subway map and a blueprint joined by red string"
+            /></picture>
+            <figcaption>Agents of S.H.I.E.L.D.: the evidence board</figcaption>
+          </figure>
+          <figure class="a">
+            <picture
+              ><source
+                type="image/avif"
+                media="(prefers-reduced-motion: no-preference)"
+                srcset="img/map-mojo.avif"
+                width="960"
+                height="600" />
+              <img
+                src="img/map-mojo.webp"
+                width="960"
+                height="600"
+                loading="lazy"
+                alt="MojoMania's map: an arena, an empty film set and a red curtain still closed"
+            /></picture>
+            <figcaption>MojoMania: three sets under one lighting rig</figcaption>
+          </figure>
+          <figure class="a">
+            <picture
+              ><source
+                type="image/avif"
+                media="(prefers-reduced-motion: no-preference)"
+                srcset="img/map-shadowland.avif"
+                width="960"
+                height="600" />
+              <img
+                src="img/map-shadowland.webp"
+                width="960"
+                height="600"
+                loading="lazy"
+                alt="Shadowland's map: ninjas on a tower under the moon, a maze and a barred red gate"
+            /></picture>
+            <figcaption>Shadowland: the Hand's fortress</figcaption>
+          </figure>
+          <figure class="a">
+            <picture
+              ><source
+                type="image/avif"
+                media="(prefers-reduced-motion: no-preference)"
+                srcset="img/map-fne.avif"
+                width="960"
+                height="600" />
+              <img
+                src="img/map-fne.webp"
+                width="960"
+                height="600"
+                loading="lazy"
+                alt="Fear No Evil's map: Hell's Kitchen with some streets lit in gold and the Kingpin's side in purple"
+            /></picture>
+            <figcaption>Fear No Evil: the city as Daredevil hears it</figcaption>
+          </figure>
+        </div>
       </div>
       <div class="cards cards3">
         <div class="paper">
@@ -1864,6 +2042,7 @@
             Resting the mouse on a card while you set up shows <b>the whole card</b> beside the decision, not part of it
             (#1687). Peek at table and replays have the same fix.
           </li>
+          <li>The splash shown when a villain changes stage is in the game's language, Spanish included.</li>
           <li>The title screen's count of live cards no longer looks one short: it reads 3,967 / 3,967.</li>
           <li>
             A replay saved before this release may show a checksum warning if that game asked you to choose between

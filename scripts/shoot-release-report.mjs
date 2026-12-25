@@ -152,9 +152,17 @@ async function cutSections(out) {
       video.controls = false;
       video.load();
     }
+    // An animated picture shows its still, and a carousel shows every slide.
+    for (const source of document.querySelectorAll("picture source")) source.remove();
   });
   // Those links lead back to the history, and the images are for GitHub.
-  await page.addStyleTag({ content: "[data-history-link]{display:none !important}" });
+  await page.addStyleTag({
+    content: `[data-history-link]{display:none !important}
+      .reel{flex-wrap:wrap;gap:24px !important;scroll-marker-group:none !important}
+      .reel figure{flex:0 0 calc(50% - 12px) !important}
+      .reel figure:first-child{flex-basis:100% !important}
+      .reel::scroll-button(*){content:none !important}`,
+  });
   const sections = await page.evaluate((pad) => {
     const groups = [{ title: "the numbers", elements: [] }];
     for (const element of document.querySelector(".wrap").children) {
