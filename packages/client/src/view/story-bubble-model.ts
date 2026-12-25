@@ -8,12 +8,6 @@ import { CHROME_HEIGHT, CHROME_TICKER_ROW, formFactorFor, type Rect } from "./la
 
 export type StoryShape = "strip" | "bubble";
 
-/**
- * How a phone shows a line: a one-line strip in the title bar that opens the full bubble on a tap, so nothing on the
- * table is covered unasked. The owner has not chosen yet: `"bubble"` here puts the full bubble back.
- */
-export const PHONE_STORY_SHAPE: StoryShape = "strip";
-
 /** A replay tells no story: the lines belong to the game being played. */
 export function tellsStory(replay: object | null): boolean {
   return replay === null;
@@ -31,10 +25,14 @@ export function stripHasRoom(width: number): boolean {
   return width >= STRIP_MIN_WIDTH;
 }
 
-/** By the screen alone, so a line never changes shape because the table did. Tablets and desktops have the room. */
-export function storyShapeOf(viewport: Rect, phone: StoryShape = PHONE_STORY_SHAPE): StoryShape {
+/**
+ * By the screen alone, what a line is by default. A phone, either way up, has a one-line strip in the title bar that
+ * opens the full bubble on a tap, so nothing on the table is covered unasked. Tablets and desktops have the room for
+ * the bubble, unless it would lie over a card (`scenes/board/story-mount.ts`).
+ */
+export function storyShapeOf(viewport: Rect): StoryShape {
   const form = formFactorFor(viewport.width, viewport.height);
-  return form === "phone" || form === "phoneLandscape" ? phone : "bubble";
+  return form === "phone" || form === "phoneLandscape" ? "strip" : "bubble";
 }
 
 /**
@@ -42,8 +40,8 @@ export function storyShapeOf(viewport: Rect, phone: StoryShape = PHONE_STORY_SHA
  * else: an upright phone's log row grows to it, a phone held sideways its one bar. Reserved throughout, so the table
  * never shifts under a finger when a line comes or goes.
  */
-export function storyRowOf(viewport: Rect, phone: StoryShape = PHONE_STORY_SHAPE): number {
-  if (storyShapeOf(viewport, phone) !== "strip") return 0;
+export function storyRowOf(viewport: Rect): number {
+  if (storyShapeOf(viewport) !== "strip") return 0;
   const sideways = formFactorFor(viewport.width, viewport.height) === "phoneLandscape";
   return hit.target - (sideways ? CHROME_HEIGHT.phoneLandscape : CHROME_TICKER_ROW);
 }
@@ -80,27 +78,72 @@ export function popAt(elapsed: number): { readonly scale: number; readonly alpha
   return { scale: a + (b - a) * (k * k * (3 - 2 * k)), alpha: Math.min(1, t / 0.55) };
 }
 
-/** What one store state says about the story. The line getters are only called when their lines can be due. */
-export interface StoryObservation {
+/** A line waiting its turn. */
+export interface Queued {
+  readonly id: string;
+  /** The command count that set it off, so an undo can take it back. */
+  readonly at: number;
+  /** How long it takes to read, worked out from its words when it was queued. */
+  readonly readingMs: number;
+}
+
+/** What one store state says about the story. */
+export interface StoryObservation<T extends Queued> {
   /** One game: its save's id, or what stands in for one. */
   readonly game: string;
   readonly version: number;
-  /** A game that has only just been dealt: not resumed, not already past its first round. */
-  readonly isNew: boolean;
-  readonly opening: () => readonly BattleLine[];
-  readonly lines: (told: ReadonlySet<string>) => readonly BattleLine[];
+  /** Nothing has been played past setup (`storyUnread`): what the battle has said so far is still to be read. */
+  readonly unread: boolean;
+  /** One fingerprint for each entry of the log (`logMarks`), or null with no command trail to tell them by. */
+  readonly marks: readonly number[] | null;
+  /** What the commands from `from` on set off, leaving out `told`; 0 is setup, with the opening. */
+  readonly beats: (from: number, told: ReadonlySet<string>) => readonly T[];
 }
 
-interface Entry {
-  readonly line: BattleLine;
-  /** The command count that set it off, so an undo can take it back. */
-  readonly at: number;
-}
-
-/** Where a line's bubble stands, and how wide it was laid out. */
+/** Where a line's bubble stands, how wide it was laid out, and what of it is painted. */
 export interface StorySpot {
   readonly bounds: Rect;
   readonly width: number;
+  readonly parts: readonly Rect[];
+}
+
+/** A spot, and the command count it was last checked against the cards. */
+export type KeptSpot = StorySpot & { readonly version: number };
+
+/**
+ * How the line that is up is shown, decided once: strip or bubble for each screen size, and where its bubble stands on
+ * each screen (size and tab). A line being read does not wander, and the screen is searched once.
+ */
+export class LinePlace {
+  #shapes = new Map<string, StoryShape>();
+  #spot: (KeptSpot & { readonly screen: string }) | null = null;
+
+  shapeOn(size: string): StoryShape | null {
+    return this.#shapes.get(size) ?? null;
+  }
+
+  decide(size: string, shape: StoryShape): void {
+    this.#shapes.set(size, shape);
+  }
+
+  spotOn(screen: string): KeptSpot | null {
+    return this.#spot?.screen === screen ? this.#spot : null;
+  }
+
+  keep(screen: string, version: number, { bounds, width, parts }: StorySpot): void {
+    this.#spot = { screen, version, bounds, width, parts };
+  }
+
+  /** A card lies under the spot now: the line is placed, and its shape chosen, again. */
+  forget(size: string): void {
+    this.#shapes.delete(size);
+    this.#spot = null;
+  }
+
+  reset(): void {
+    this.#shapes.clear();
+    this.#spot = null;
+  }
 }
 
 /** The game on the table now: its key, and whether it is over. */
@@ -113,45 +156,71 @@ export interface StoryTable {
  * The lines waiting to be told in the game on the table, first in first out. It outlives the Board scene (a player
  * who leaves and comes back keeps what was not read, and hears nothing twice).
  */
-export class StoryQueue {
+export class StoryQueue<T extends Queued = Queued> {
   #game: string | null = null;
   #version = 0;
-  #queue: Entry[] = [];
+  #marks: readonly number[] | null = null;
+  #queue: T[] = [];
   #told = new Map<string, number>();
   #elapsed = 0;
   #covered = false;
   #opened = false;
-  #spot: (StorySpot & { readonly screen: string }) | null = null;
+  readonly place = new LinePlace();
 
-  observe(seen: StoryObservation): void {
+  /**
+   * On first sight of a game, what its past already told is marked as told (and queued only if it is unread). After
+   * that only the new commands are read, and a catch-up of several says its newest line alone. A log that was taken
+   * back or replaced is read whole again, and what is told and queued is made to agree with it.
+   */
+  observe(seen: StoryObservation<T>): void {
     const first = seen.game !== this.#game;
+    const was = this.#version;
+    const marks = first ? null : this.#marks;
+    this.#version = seen.version;
+    this.#marks = seen.marks;
     if (first) {
       this.#game = seen.game;
       this.#queue = [];
       this.#told = new Map();
       this.#restart();
-    } else if (seen.version < this.#version) {
-      // Undone: what those commands set off never happened, and may be told again.
-      const head = this.#queue[0];
+      const past = seen.beats(0, new Set());
+      for (const entry of past) this.#told.set(entry.id, entry.at);
+      if (seen.unread) this.#queue.push(...past);
+      return;
+    }
+    // A log that only grew keeps every entry it had.
+    const replaced = marks?.some((mark, at) => at < (seen.marks?.length ?? 0) && seen.marks![at] !== mark);
+    if (seen.version < was || replaced) return this.#reconcile(seen, marks);
+    if (seen.version === was) return;
+    const found = seen.beats(was + 1, new Set(this.#told.keys()));
+    for (const entry of found) this.#told.set(entry.id, entry.at);
+    this.#queue.push(...(seen.version - was > 1 ? found.slice(-1) : found));
+  }
+
+  /** What the cut branch set off never happened; what the new one set off and was not heard is said, the newest only. */
+  #reconcile(seen: StoryObservation<T>, marks: readonly number[] | null): void {
+    const head = this.#queue[0];
+    if (seen.marks) {
+      const log = seen.beats(0, new Set());
+      const unheard = log.filter((entry) => !this.#told.has(entry.id));
+      this.#told = new Map(log.map((entry) => [entry.id, entry.at]));
+      this.#queue = this.#queue.flatMap((queued) => {
+        const now = log.find((entry) => entry.id === queued.id);
+        if (!now) return [];
+        // Set off by the same command as before: it keeps the cast it was queued with.
+        return [now.at === queued.at && marks?.[now.at] === seen.marks?.[now.at] ? queued : now];
+      });
+      this.#queue.push(...unheard.slice(-1));
+    } else {
+      // With no trail (a watched game) the past cannot be read back: only what came after this point is taken back.
       for (const [id, at] of this.#told) if (at > seen.version) this.#told.delete(id);
       this.#queue = this.#queue.filter((entry) => entry.at <= seen.version);
-      if (this.#queue[0] !== head) this.#restart();
     }
-    this.#version = seen.version;
-    if (first && seen.isNew) this.#add(seen.opening(), seen.version);
-    this.#add(seen.lines(new Set(this.#told.keys())), seen.version);
+    if (this.#queue[0]?.id !== head?.id) this.#restart();
   }
 
-  #add(lines: readonly BattleLine[], at: number): void {
-    for (const line of lines) {
-      if (this.#told.has(line.id)) continue;
-      this.#told.set(line.id, at);
-      this.#queue.push({ line, at });
-    }
-  }
-
-  get current(): BattleLine | null {
-    return this.#queue[0]?.line ?? null;
+  get current(): T | null {
+    return this.#queue[0] ?? null;
   }
 
   /** How long the current line has been in sight: the pop's clock, so a redraw never replays it. */
@@ -163,7 +232,7 @@ export class StoryQueue {
    * The line that may be shown on `table`: none for another game's (a replay, one left behind), and none once the game
    * is over, which drops what was still waiting.
    */
-  shown(table: StoryTable): BattleLine | null {
+  shown(table: StoryTable): T | null {
     if (table.game !== this.#game) return null;
     if (table.over && this.#queue.length > 0) {
       this.#queue = [];
@@ -184,18 +253,6 @@ export class StoryQueue {
   }
 
   /**
-   * Where the current line was put on this `screen` (its size and tab). It stands there for as long as it is up, so a
-   * line being read does not wander and the screen is searched once.
-   */
-  spot(screen: string): StorySpot | null {
-    return this.#spot?.screen === screen ? this.#spot : null;
-  }
-
-  keep(screen: string, spot: StorySpot): void {
-    this.#spot = { screen, bounds: spot.bounds, width: spot.width };
-  }
-
-  /**
    * One frame. Time counts only while the line is in sight; with `stays` (reduced motion) it waits for the player
    * however long that is.
    */
@@ -204,14 +261,14 @@ export class StoryQueue {
     if (!line) return;
     if (covered) {
       if (!this.#covered && this.#elapsed > POP_MS) {
-        this.#elapsed = Math.max(POP_MS, Math.min(this.#elapsed, readingMs(line) - RETURN_MS));
+        this.#elapsed = Math.max(POP_MS, Math.min(this.#elapsed, line.readingMs - RETURN_MS));
       }
       this.#covered = true;
       return;
     }
     this.#covered = false;
     this.#elapsed += Math.min(deltaMs, MAX_STEP_MS);
-    if (!stays && !this.#opened && this.#elapsed >= readingMs(line)) this.dismiss();
+    if (!stays && !this.#opened && this.#elapsed >= line.readingMs) this.dismiss();
   }
 
   dismiss(): void {
@@ -223,7 +280,7 @@ export class StoryQueue {
     this.#elapsed = 0;
     this.#covered = false;
     this.#opened = false;
-    this.#spot = null;
+    this.place.reset();
   }
 }
 
@@ -275,6 +332,29 @@ export interface Weighted {
 const overlap = (a: Rect, b: Rect): number =>
   Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) *
   Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+
+/** The weight the board gives a card among what the bubble should stand clear of; the other controls weigh less. */
+export const CARD_WEIGHT = 4;
+
+/** Whether any painted part lies over a card. */
+export function coversCard(parts: readonly Rect[], obstacles: readonly Weighted[]): boolean {
+  const cards = obstacles.filter((other) => other.weight >= CARD_WEIGHT);
+  return parts.some((part) => coveredBy(part, cards) > SAME * CARD_WEIGHT);
+}
+
+/**
+ * What of a card can be seen, from the rect that takes its tap (`hit`) and where its picture is drawn (`drawn`): the
+ * part of the picture inside the tap rect, else (a card behind a stack, whose popover is sized as the front one) the tap
+ * rect itself. With no picture of its own, only a rect that stands like a card is one.
+ */
+export function visiblePicture(hit: Rect, drawn: Rect | undefined): Rect | null {
+  if (!drawn) return hit.height > hit.width ? hit : null;
+  const x = Math.max(hit.x, drawn.x);
+  const y = Math.max(hit.y, drawn.y);
+  const width = Math.min(hit.x + hit.width, drawn.x + drawn.width) - x;
+  const height = Math.min(hit.y + hit.height, drawn.y + drawn.height) - y;
+  return width > 0 && height > 0 ? { x, y, width, height } : hit;
+}
 
 export function coveredBy(rect: Rect, obstacles: readonly Weighted[]): number {
   let total = 0;

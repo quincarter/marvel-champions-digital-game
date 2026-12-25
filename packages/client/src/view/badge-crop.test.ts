@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { coverFit } from "../art/pictures.js";
-import { DEFAULT_BADGE_FOCUS, badgeCropRect, portraitCropRect } from "./badge-crop.js";
+import { CARDS_BY_ID } from "../content/pool.js";
+import { DEFAULT_BADGE_FOCUS, badgeCropRect, portraitCropRect, villainArtCodes } from "./badge-crop.js";
 
 describe("badgeCropRect", () => {
   test("the default is the largest centered square", () => {
@@ -105,4 +106,11 @@ describe("portraitCropRect", () => {
       }
     }
   });
+});
+
+test("a villain's picture is filed under the stage on show, then under the card", () => {
+  const taskmaster = CARDS_BY_ID.get("04093")!;
+  const codes = (stageIndex: number) => villainArtCodes(taskmaster, { kind: "villainStage", sideIndex: 0, stageIndex });
+  expect([0, 1, 2].map(codes)).toEqual([["04093"], ["04094", "04093"], ["04095", "04093"]]);
+  expect(villainArtCodes(taskmaster, { kind: "villainStage", sideIndex: 0, stageIndex: 9 })).toEqual(["04093"]);
 });

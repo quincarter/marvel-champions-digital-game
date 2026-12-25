@@ -108,7 +108,7 @@ export const MTS_BATTLE: BattleStory = {
       on: { kind: "defeated", cardIds: ["21184a"] },
       voice: "you",
       text: "I'm in Sanctuary's computer. And now it knows I'm in.",
-      note: "Defeat Defensive Protocols before two player phases end, counting this one. If you don't, each player gets a System Shock in hand now, and another in their deck in issues #4 and #5.",
+      note: "Defensive Protocols gets a counter each time the player phase ends. Defeat it before it gets a second one. If you don't, each player gets a System Shock in hand now, and another in their deck in issues #4 and #5.",
       citation: "MC21 pp. 17, 21, 25",
     },
     {
