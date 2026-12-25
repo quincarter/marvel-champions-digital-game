@@ -38,6 +38,8 @@ export interface RunMapInput {
   readonly seats: CampaignLog["seats"];
   /** The place chosen, or null for where the crew is. */
   readonly selected: string | null;
+  /** Back from a place's own page rather than newly here. */
+  readonly returning: boolean;
   readonly reducedMotion: boolean;
 }
 
@@ -56,8 +58,15 @@ function heroNameOf(seats: CampaignLog["seats"], seatNumber: number): string {
 
 function lookOf(place: MapPlace): MapPlaceLook {
   if (place.kind === "market") return place.state;
-  if (place.row.status === "finished") return place.row.won ? "won" : "lost";
-  return place.row.status === "current" ? "next" : "sealed";
+  switch (place.row.status) {
+    case "finished":
+      return place.row.won ? "won" : "lost";
+    case "current":
+    case "open":
+      return "next";
+    case "sealed":
+      return "sealed";
+  }
 }
 
 function lineOf(place: MapPlace, look: MapPlaceLook): string {
@@ -69,7 +78,7 @@ function lineOf(place: MapPlace, look: MapPlaceLook): string {
     case "lost":
       return t("map.state.lost");
     case "next":
-      return t("map.state.next");
+      return place.kind === "issue" && place.row.status === "open" ? t("map.state.choice") : t("map.state.next");
     case "sealed":
       return t("map.state.sealed");
     case "open":
@@ -178,10 +187,10 @@ function issuePlate(input: Input, place: MapIssuePlace): Plate {
       ],
     };
   }
-  if (row.status === "current") {
+  if (row.status === "current" || row.status === "open") {
     const stop = map.places[map.here];
     return {
-      kicker: [issue, villainIn(row.villain ?? ""), t("map.state.next")].join(" · "),
+      kicker: [issue, villainIn(row.villain ?? ""), lineOf(place, "next")].join(" · "),
       title,
       lines: [
         ...(place.losses > 0 ? [tPlural("map.tries", place.losses)] : []),
@@ -261,7 +270,7 @@ function plateOf(input: Input, place: MapPlace): RunPlateModel {
 }
 
 export function runMapPageOf(input: Input): { readonly stage: RunMapModel; readonly plate: RunPlateModel } {
-  const { model, seats, selected, start, reducedMotion } = input.map;
+  const { model, seats, selected, start, returning, reducedMotion } = input.map;
   const story = storyFor(input.campaignId);
   const chosen = model.places.find((place) => place.id === selected) ?? model.places[model.here]!;
   return {
@@ -276,6 +285,7 @@ export function runMapPageOf(input: Input): { readonly stage: RunMapModel; reado
         name: heroNameOf(seats, seat.seatNumber),
         picture: heroFace(input.leases, seat.identityCardId, seat.identityPrinting),
       })),
+      returning,
       reducedMotion,
     },
     plate: plateOf(input, chosen),

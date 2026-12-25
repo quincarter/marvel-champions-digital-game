@@ -75,7 +75,7 @@ export class McRunMap extends LitElement {
   readonly #relay = new FeatureRelay<RunEvent>(this, RUN_FEATURE);
   readonly #entrance = new EntranceController(this, { durationMs: ENTRANCE_MS });
   #observer: ResizeObserver | null = null;
-  /** The box the crew was last scrolled to the middle of, so choosing a place never moves the map. */
+  /** The box the crew (or the place come back to) was last scrolled to the middle of, so choosing a place never moves the map. */
   #centred = "";
 
   constructor() {
@@ -117,9 +117,11 @@ export class McRunMap extends LitElement {
 
   protected override updated(): void {
     if (!this.model || !this.box) return;
-    this.#entrance.play(this.model.reducedMotion);
+    this.#entrance.play(this.model.reducedMotion || this.model.returning);
     const key = `${this.box.width}x${this.box.height}`;
-    const node = this.#layout(this.model).nodes[this.model.here];
+    const { places, here, selected, returning } = this.model;
+    const at = returning ? places.findIndex((place) => place.id === selected) : here;
+    const node = this.#layout(this.model).nodes[at];
     if (this.#centred === key || !node || !this.scroller) return;
     this.#centred = key;
     this.scroller.scrollLeft = node.x - this.box.width / 2;

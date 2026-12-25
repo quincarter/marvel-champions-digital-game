@@ -185,7 +185,7 @@ export const McRunPlateStyles = css`
       min-width: 0;
     }
     :host([phone]) .actions > * {
-      flex: 0 1 178px;
+      flex: 0 1 200px;
       --mc-button-size: 15px;
     }
     :host([phone]) .hero {

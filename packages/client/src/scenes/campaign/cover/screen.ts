@@ -13,19 +13,17 @@ import { campaignService } from "../../../session.js";
 import { requestScreenAsync } from "../../../ui/transitions.js";
 import { coverModelOf, type CoverModel } from "../../../view/campaign-cover-model.js";
 import { walletFieldsOf } from "../../../view/campaign-dossier-model.js";
-import { isMarketPendingChoice } from "../../../view/campaign-market-model.js";
 import { wonStandardOf } from "../../../view/campaign-saga-model.js";
 import { cardDisplayName } from "../../../view/hero-names.js";
 import "../../../views/cover/mc-cover-page/mc-cover-page.js";
 import { SCENES } from "../../keys.js";
 import type { CampaignCoverData } from "../routes.js";
 import type { CampaignRouteStart, CampaignScreenView } from "../shared/campaign-screen-host.js";
+import { marketOpenOf } from "../shared/market-open.js";
 import { routeUnfoldedGame } from "../unfolded-game-route.js";
 import { targetOf, type CoverTarget } from "./actions.js";
 import { coverLoadStateOf } from "./load-state.js";
 import { coverPageModelOf } from "./page-model.js";
-
-const cardOf = (id: string) => campaignCardsById().get(id);
 
 const identityNameOf = (id: string): string => {
   const card = campaignCardsById().get(id);
@@ -86,9 +84,7 @@ export function startCoverScreen(
       if (record && definition && walletFieldsOf(definition)) {
         // Whether the runner's very next question is Market-shaped, read without writing the run.
         try {
-          const nextNodeId = record.attempt?.nodeId ?? record.position.nextNodeId;
-          const choice = nextNodeId ? await campaignService().previewNextChoice(record) : null;
-          marketOpen = choice !== null && isMarketPendingChoice(choice, cardOf);
+          marketOpen = await marketOpenOf(record);
         } catch {
           marketOpen = false;
         }

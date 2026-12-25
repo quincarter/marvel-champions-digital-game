@@ -197,7 +197,11 @@ describe("the Run screen", () => {
     await flush();
     expect(h.requests.at(-1)).toEqual({
       key: SCENES.campaignOpener,
-      data: { runId: "run-1", nodeId: "n1", returnTo: { key: SCENES.campaignRun, data: { runId: "run-1" } } },
+      data: {
+        runId: "run-1",
+        nodeId: "n1",
+        returnTo: { key: SCENES.campaignRun, data: { runId: "run-1", place: "n1" } },
+      },
     });
     const three = open();
     three.press({ type: "briefing" });

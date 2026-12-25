@@ -50,6 +50,7 @@ const model: RunMapModel = {
   hereLabel: "You are here",
   selected: "badoon",
   crew: [{ name: "Groot", picture: null }],
+  returning: false,
   reducedMotion: false,
 };
 
@@ -70,8 +71,18 @@ describe("mc-run-map", () => {
     expect(wordsOf(el)).toContain("1. Badoon Ambush");
   });
 
+  it("flies the crew in on arriving, and not again on the way back from a place", async () => {
+    const box = { width: 1000, height: 600 };
+    expect((await mount("mc-run-map", { model, box })).hasAttribute("entering")).toBe(true);
+    const back = await mount("mc-run-map", { model: { ...model, returning: true }, box });
+    expect(back.hasAttribute("entering")).toBe(false);
+  });
+
   it("holds still when less motion is asked for", async () => {
-    const el = await mount("mc-run-map", { model: { ...model, reducedMotion: true } });
+    const el = await mount("mc-run-map", {
+      model: { ...model, reducedMotion: true },
+      box: { width: 1000, height: 600 },
+    });
     expect([el.hasAttribute("still"), el.hasAttribute("entering")]).toEqual([true, false]);
   });
 });

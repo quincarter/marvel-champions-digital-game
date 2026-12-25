@@ -40,6 +40,8 @@ export interface RunMapModel {
   readonly hereLabel: string;
   readonly selected: string;
   readonly crew: readonly MapCrewFace[];
+  /** Back from a place's own page: that place is in view and nothing flies in again. */
+  readonly returning: boolean;
   readonly reducedMotion: boolean;
 }
 

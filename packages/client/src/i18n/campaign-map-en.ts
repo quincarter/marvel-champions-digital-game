@@ -1,11 +1,13 @@
 /** The English text of the campaign map (#1688), kept in its own file and spread into `en.ts`. */
 export const CAMPAIGN_MAP_EN = {
   "map.label": "Campaign map",
+  "map.cover": "The Map ▸",
   "map.sealedName": "Uncharted",
   "map.state.won": "Won",
   "map.state.wonOnTry": "Won on try {number}",
   "map.state.lost": "Lost",
   "map.state.next": "Up next",
+  "map.state.choice": "Can be next",
   "map.state.sealed": "Sealed",
   "map.state.marketOpen": "Open now",
   "map.state.marketPassed": "Visited",

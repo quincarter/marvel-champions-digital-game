@@ -111,6 +111,8 @@ export interface CampaignRewindData {
 /** C07. Every issue of the run. */
 export interface CampaignRunData {
   readonly runId: string;
+  /** On a campaign's map, the place the player left it from: selected, in view, and with no entrance played again. */
+  readonly place?: string;
 }
 
 /** C07b. One finished issue: its attempts and what it wrote to the log. */

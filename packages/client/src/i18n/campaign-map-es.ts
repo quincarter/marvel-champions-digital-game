@@ -3,11 +3,13 @@ import type { CAMPAIGN_MAP_EN } from "./campaign-map-en.js";
 /** The Spanish text of the campaign map (`campaign-map-en.ts`). */
 export const CAMPAIGN_MAP_ES: Readonly<Partial<Record<keyof typeof CAMPAIGN_MAP_EN, string>>> = {
   "map.label": "Mapa de la campaña",
+  "map.cover": "El Mapa ▸",
   "map.sealedName": "Sin explorar",
   "map.state.won": "Ganado",
   "map.state.wonOnTry": "Ganado al intento {number}",
   "map.state.lost": "Perdido",
   "map.state.next": "El siguiente",
+  "map.state.choice": "Puede ser el siguiente",
   "map.state.sealed": "Sellado",
   "map.state.marketOpen": "Abierto",
   "map.state.marketPassed": "Visitado",

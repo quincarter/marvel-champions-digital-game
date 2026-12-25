@@ -13,13 +13,12 @@ import { t } from "../../../i18n/translate.js";
 import { appSession, campaignService } from "../../../session.js";
 import { requestScreenAsync } from "../../../ui/transitions.js";
 import { campaignMapModelOf } from "../../../view/campaign-map-model.js";
-import { isMarketPendingChoice } from "../../../view/campaign-market-model.js";
 import { campaignRunModel, type CampaignRunModel } from "../../../view/campaign-run-model.js";
 import "../../../views/run/mc-run-page/mc-run-page.js";
 import { SCENES } from "../../keys.js";
-import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import type { CampaignRunData } from "../routes.js";
 import type { CampaignRouteStart, CampaignScreenView } from "../shared/campaign-screen-host.js";
+import { marketOpenOf } from "../shared/market-open.js";
 import { LOADING, type StatusState } from "../status/status-state.js";
 import { routeUnfoldedGame } from "../unfolded-game-route.js";
 import { loadRun } from "./load.js";
@@ -31,13 +30,6 @@ const cardName = (id: string): string => campaignCardsById().get(id)?.name ?? id
 /** The page's main button, whichever of these is up. */
 const PRIMARY = ["market", "briefing", "finale", "crew", "retry"];
 
-/** Whether the runner's very next question is the Market's: read without writing the run, as the Cover's own button does. */
-async function marketOpenOf(record: CampaignRecord): Promise<boolean> {
-  if (record.attempt || !record.position.nextNodeId) return false;
-  const choice = await campaignService().previewNextChoice(record);
-  return choice !== null && isMarketPendingChoice(choice, (id) => campaignCardsById().get(id));
-}
-
 export function startRunScreen(
   start: CampaignRouteStart<"mc-run-page", CampaignRunData>,
 ): CampaignScreenView<"mc-run-page"> {
@@ -46,7 +38,7 @@ export function startRunScreen(
   let model: CampaignRunModel | null = null;
   let map: Pick<RunMapInput, "model" | "start" | "seats"> | null = null;
   /** The place on the map the player chose; null for where the crew is. */
-  let selected: string | null = null;
+  let selected: string | null = data.place ?? null;
   let campaignId = "";
   let status: StatusState | null = LOADING;
 
@@ -118,10 +110,9 @@ export function startRunScreen(
     if (chart) {
       // A preview that failed is said as such on the map; the Briefing still asks the Market's questions.
       const marketOpen = market?.status === "ok" ? market.value : null;
-      const { start } = chart;
       map = {
         model: campaignMapModelOf(chart, model, record, service.definitionFor(record), marketOpen),
-        start,
+        start: chart.start,
         seats: record.seats,
       };
     }
@@ -138,11 +129,13 @@ export function startRunScreen(
         return go(SCENES.campaignOpener, {
           runId: data.runId,
           nodeId: detail.nodeId,
-          returnTo: { key: SCENES.campaignRun, data: { runId: data.runId } },
+          returnTo: { key: SCENES.campaignRun, data: { runId: data.runId, place: detail.nodeId } },
         });
       case "place":
         selected = detail.placeId;
-        return host.draw();
+        host.draw();
+        // The plate's own "Back to the crew" goes with the plate it was on: the focus follows to the place.
+        return void host.after(() => host.route.focusKey(`place:${detail.placeId}`));
       case "inspect":
         return screen.launch(SCENES.inspect, {
           card: { cardId: detail.cardId as CardId, face: { kind: "front" } },
@@ -172,7 +165,12 @@ export function startRunScreen(
         leases,
         campaignId,
         model,
-        map: map && { ...map, selected, reducedMotion: appSession().settings.reducedMotion },
+        map: map && {
+          ...map,
+          selected,
+          returning: data.place !== undefined,
+          reducedMotion: appSession().settings.reducedMotion,
+        },
         status,
         glyphs: { back: hints.glyph("back"), cta: hints.glyph("confirm") },
         pixels,

@@ -48,6 +48,21 @@ test("a press on a place says what it remembers, and the way back leads to the c
   expect(errors).toEqual([]);
 });
 
+test("the Cover leads to the map, and an issue read again comes back to its place", async ({ page }) => {
+  await openMap(page, "afterIssue3");
+  await clickStop(page, "back", SCENE);
+  await waitForScene(page, "CampaignCover");
+  await clickStop(page, "issues", "CampaignCover");
+  await waitForScene(page, SCENE);
+  await place(page, "infiltrate-the-museum").click();
+  await clickStop(page, "issue:infiltrate-the-museum", SCENE);
+  await waitForScene(page, "CampaignIssue");
+  await clickStop(page, "back", "CampaignIssue");
+  await waitForScene(page, SCENE);
+  await expect(place(page, "infiltrate-the-museum")).toHaveAttribute("aria-pressed", "true");
+  await expect(place(page, "infiltrate-the-museum")).toBeInViewport();
+});
+
 test("the Market on the map is the Market's own page", async ({ page }) => {
   await openMap(page, "afterIssue1");
   await clickStop(page, "market", SCENE);
@@ -102,6 +117,15 @@ test("the arrow keys walk from place to place and Enter selects one", async ({ p
   ]);
   await page.keyboard.press("Enter");
   await expect(place(page, "escape-the-museum")).toHaveAttribute("aria-pressed", "true");
+
+  // The way back goes from the plate once it is pressed, and the focus is on the crew's place.
+  for (const key of ["ArrowDown", "ArrowDown", "ArrowRight", "ArrowRight"]) {
+    await page.keyboard.press(key);
+    await page.waitForTimeout(150);
+  }
+  expect(await focused()).toBe("crew");
+  await page.keyboard.press("Enter");
+  await waitFor(async () => ((await focused()) === "place:nebula" ? true : null), "the focus is on the crew's place");
 });
 
 test("with reduced motion the map is simply there", async ({ page }) => {

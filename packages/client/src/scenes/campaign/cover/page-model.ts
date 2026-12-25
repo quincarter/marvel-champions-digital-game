@@ -5,6 +5,7 @@
 import type { HintGlyph } from "@mc/ui";
 import type { CoverActionsModel, CoverPageModel } from "../../../components/cover/cover.types.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
+import { campaignMapOf } from "../../../campaign/maps/index.js";
 import { t } from "../../../i18n/translate.js";
 import { campaignCoverPicture, villainPicture } from "../../../ui/campaign-chrome.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
@@ -38,14 +39,17 @@ export function actionsModelOf(model: CoverModel, cta: HintGlyph | null): CoverA
     second: model.hasRun
       ? {
           dossier: { label: t("cover.dossier"), subtitle: model.dossierSubtitle, enabled: model.canOpenDossier },
-          other: model.market
-            ? { stop: "market", label: t("cover.market"), subtitle: wallets ?? null, enabled: model.canOpenDossier }
-            : {
-                stop: "issues",
-                label: t("cover.issues"),
-                subtitle: t("cover.issues.reread", { count: model.totalIssues }),
-                enabled: model.canOpenRun,
-              },
+          // A campaign with a map goes there: the Market is a place on it.
+          other: campaignMapOf(model.campaignId)
+            ? { stop: "issues", label: t("map.cover"), subtitle: wallets ?? null, enabled: model.canOpenRun }
+            : model.market
+              ? { stop: "market", label: t("cover.market"), subtitle: wallets ?? null, enabled: model.canOpenDossier }
+              : {
+                  stop: "issues",
+                  label: t("cover.issues"),
+                  subtitle: t("cover.issues.reread", { count: model.totalIssues }),
+                  enabled: model.canOpenRun,
+                },
         }
       : null,
     expert: {
