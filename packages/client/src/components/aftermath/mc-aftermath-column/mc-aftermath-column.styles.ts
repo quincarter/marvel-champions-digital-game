@@ -12,6 +12,10 @@ export const McAftermathColumnStyles = css`
     min-width: 0;
     overflow-wrap: anywhere;
   }
+  .name[data-aspect] {
+    padding-top: 6px;
+    border-top: 4px solid var(--aspect, transparent);
+  }
   .heading {
     margin-bottom: 4px;
     font-size: var(--mc-small-11);

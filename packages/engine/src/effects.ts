@@ -1806,8 +1806,8 @@ function reportLeavingTo(ctx: Ctx, id: InstanceId, report: ResultsDestination): 
  * `discardFromPlay` for a card leaving play *with* another card and because of it (an attachment as its host leaves, a
  * villain removed or flipped): no "when this leaves play" window of its own before it moves (`leavePlayAtOnce`).
  */
-export function discardAtOnce(ctx: Ctx, id: InstanceId): void {
-  leavePlayAtOnce(ctx, id, discardZoneFor(ctx.state, id), "top", true, true);
+export function discardAtOnce(ctx: Ctx, id: InstanceId, losses?: LeavingLoss[]): void {
+  leavePlayAtOnce(ctx, id, discardZoneFor(ctx.state, id), "top", true, true, losses);
 }
 
 /**
@@ -1828,8 +1828,9 @@ export function discardAtOnce(ctx: Ctx, id: InstanceId): void {
  *   `leavePlayAtOnce`.
  *   The host leaving is a game rule with no source card, so Permanent's own-set exception (§4.1 Q46) never applies
  *   here.
+ * `losses`: see `LeavingLoss`.
  */
-export function discardWithLeavingHost(ctx: Ctx, id: InstanceId): void {
+export function discardWithLeavingHost(ctx: Ctx, id: InstanceId, losses?: LeavingLoss[]): void {
   if (leavingCancelled(ctx.state, id)) unattachInPlay(ctx, id);
   // A player's card that is no permanent but whose own text keeps it in play when its host is defeated or leaves
   // (`AbilityDefinition.staysWhenHostLeaves`): Juston Seyfert, a support that attaches itself to a side scheme ("After
@@ -1841,10 +1842,10 @@ export function discardWithLeavingHost(ctx: Ctx, id: InstanceId): void {
     staysForOwnText(ctx.state, ctx.deps, id, getInstance(ctx.state, id)?.attachedTo ?? null)
   )
     unattachInPlay(ctx, id);
-  else if (!staysInPlayWithoutHost(ctx, id)) discardAtOnce(ctx, id);
+  else if (!staysInPlayWithoutHost(ctx, id)) discardAtOnce(ctx, id, losses);
   else if (rehostPermanentAttachment(ctx, id, getInstance(ctx.state, id)?.attachedTo ?? null, true)) return;
   else if (removedWithoutHost(ctx.state, ctx.deps, id))
-    leaveNow(ctx, id, { kind: "removedFromGame" }, "top", false, true);
+    leaveNow(ctx, id, { kind: "removedFromGame" }, "top", false, true, undefined, undefined, losses);
   else unattachInPlay(ctx, id);
 }
 
@@ -2650,25 +2651,75 @@ export function leavePlayAtOnce(
   position: "top" | "bottom" = "top",
   discarded = false,
   withHost = false,
+  losses?: LeavingLoss[],
 ): void {
+  if (staysInPlayAtOnce(ctx, id, discarded, withHost)) return;
+  leaveNow(ctx, id, requested, position, discarded, true, undefined, undefined, losses);
+}
+
+/**
+ * "If X leaves play, the players lose the game" (`leavingPlayLoses`): the card whose rule says so, and the card that
+ * left. A caller that passes a list of these to a move is told of each loss there instead of the game ending in the
+ * middle of its steps, and ends the game itself (`eliminatePlayer`). It covers what leaves with the card as well.
+ */
+export interface LeavingLoss {
+  readonly source: InstanceId;
+  readonly cause: InstanceId;
+}
+
+/** Whether something keeps this card in play against `leavePlayAtOnce` (logged as blocked when a rule does). */
+export function staysInPlayAtOnce(ctx: Ctx, id: InstanceId, discarded = false, withHost = false): boolean {
   // Leaving with its host is the game's rule, with no source card.
   if (permanentStopsLeaving(ctx.state, ctx.deps, id, undefined)) {
     emit(ctx, { type: "leavePlayBlocked", instanceId: id, reason: "permanent" });
-    return;
+    return true;
   }
   // Its own leaving was cancelled (§4.1 Q53): it stays where it is, and a caller whose host leaves play unattaches it.
-  if (leavingCancelled(ctx.state, id)) return;
+  if (leavingCancelled(ctx.state, id)) return true;
   if (cannotLeavePlay(ctx.state, ctx.deps, id, undefined, discarded, withHost)) {
     emit(ctx, { type: "leavePlayBlocked", instanceId: id, reason: "cannotLeavePlay" });
-    return;
+    return true;
   }
-  leaveNow(ctx, id, requested, position, discarded, true);
+  return false;
+}
+
+/**
+ * Whether a rule sends this card in play somewhere else when a player's elimination would place it in the discard pile
+ * `requested` (`discardFromPlayDestination`). Not a card going out of the game, a double-sided one included, nor a
+ * facedown attachment, which is out of play (RRG 1.8 "In Play and Out of Play", p. 23).
+ */
+export const eliminationDiscardRedirected = (ctx: Ctx, id: InstanceId, requested: ZoneId): boolean =>
+  requested.kind !== "removedFromGame" &&
+  !isFacedownAttachment(ctx.state, id) &&
+  leaveDestinationKind(ctx.state, ctx.deps, id, requested.kind, true) === "scenarioArea";
+
+/**
+ * Moves a card for which `eliminationDiscardRedirected` holds: it leaves play as any redirected discard does. Permanent
+ * and "cannot leave play" are the caller's to ask about, as the elimination steps differ on them.
+ */
+export function redirectEliminationDiscard(ctx: Ctx, id: InstanceId, requested: ZoneId, losses: LeavingLoss[]): void {
+  leaveNow(ctx, id, requested, "top", true, true, undefined, undefined, losses);
+}
+
+/**
+ * RRG 1.8 "Tuck" (p. 45): "When a card leaves play, each card tucked under it is discarded." "Tucked cards are not in
+ * play", so they go to their own discard piles whatever replaces a discard from play (`discardFromPlayDestination`).
+ */
+export function discardTuckedUnder(ctx: Ctx, hostId: InstanceId): void {
+  for (const tuckedId of [...mustInstance(ctx.state, hostId).tucked]) {
+    // Faceup first: a discard into an emptied deck's discard pile can reset that deck at once (`settlePlayerDecks`).
+    updateInstance(ctx, tuckedId, (i) => ({ ...i, faceup: true }));
+    moveCard(ctx, tuckedId, discardZoneFor(ctx.state, tuckedId), "top");
+    // The game's discard, whatever made the host leave (`TuckedDiscardCause` "rule"; docs/phase7-wave9.md §3.40).
+    recordTuckedDiscard(ctx, tuckedId, hostId);
+  }
 }
 
 /**
  * The move itself: the card leaves play now. `withHost`: it leaves because its host does (`leavePlayAtOnce`, the
  * attachment loop below), so a `withHost` leaving of its own on the stack is where the move is recorded (§4.1 Q32).
  * `by`: whose card effect moves it (`leaveCauseSide`), for a leaving announced after the move; `discardedBy` likewise.
+ * `losses`: see `LeavingLoss`.
  */
 function leaveNow(
   ctx: Ctx,
@@ -2679,13 +2730,14 @@ function leaveNow(
   withHost = false,
   by?: LeaveCauseSide,
   discardedBy?: PlayerId,
+  losses?: LeavingLoss[],
 ): void {
   // An attachment an interrupt sent to the bottom of its owner's separate deck as its host leaves
   // (docs/phase7-wave11.md §3.3): the host's move puts it there instead, not as a discard.
   const toDeck = withHost ? separateDeckWithHost(ctx.state, id) : undefined;
   if (toDeck !== undefined && !(requested.kind === "separateDeck" && requested.name === toDeck.name)) {
     const deck = { kind: "separateDeck", playerId: toDeck.playerId, name: toDeck.name } as const;
-    leaveNow(ctx, id, deck, "bottom", false, true, by);
+    leaveNow(ctx, id, deck, "bottom", false, true, by, undefined, losses);
     landedInSeparateDeck(ctx, id, toDeck);
     return;
   }
@@ -2749,16 +2801,10 @@ function leaveNow(
   // (`syncTreatedAs`).
   const foe = instance.treatedAs !== undefined && instance.treatedAs !== null && isHostOnlyCard(ctx.state, id);
   if (foe) (ctx.leavingHosts ??= []).push(id);
-  for (const attachment of inLeavingOrder(ctx.state, instance.attachments)) discardWithLeavingHost(ctx, attachment);
+  for (const attachment of inLeavingOrder(ctx.state, instance.attachments))
+    discardWithLeavingHost(ctx, attachment, losses);
   if (foe) ctx.leavingHosts?.pop();
-  // RRG "Tuck": when a card leaves play, each card tucked under it is discarded.
-  for (const tuckedId of [...instance.tucked]) {
-    // Faceup first: a discard into an emptied deck's discard pile can reset that deck at once (`settlePlayerDecks`).
-    updateInstance(ctx, tuckedId, (i) => ({ ...i, faceup: true }));
-    moveCard(ctx, tuckedId, discardZoneFor(ctx.state, tuckedId), "top");
-    // The game's discard, whatever made the host leave (`TuckedDiscardCause` "rule"; docs/phase7-wave9.md §3.40).
-    recordTuckedDiscard(ctx, tuckedId, id);
-  }
+  discardTuckedUnder(ctx, id);
   // Boost cards still on an enemy that leaves play mid-activation go with it (RRG 1.8 "Boost": they are discarded).
   for (const boostId of [...instance.boostCards]) moveCard(ctx, boostId, discardZoneFor(ctx.state, boostId), "top");
   const dealtTo = to.kind === "dealtEncounter" ? encounterCardDealtEvent(to.playerId, id, "ability") : undefined;
@@ -2824,7 +2870,8 @@ function leaveNow(
     });
   // The outcome names the card whose text lost it, and the card that left when that is another card (Robert Kelly
   // under Stalked by Sabretooth; Odin's own rule names only Odin).
-  if (losesBy !== null) {
+  if (losesBy !== null && losses) losses.push({ source: losesBy, cause: id });
+  else if (losesBy !== null) {
     endGame(
       ctx,
       {

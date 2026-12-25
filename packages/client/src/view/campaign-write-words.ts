@@ -34,8 +34,19 @@ export function plainWriteRows(
     // One row per recorded card: "Gambit recorded Gambit's Guild Armor".
     return value.cardIds.map((id) => ({
       headline: `${hero} recorded ${cardName(id)}`,
-      detail: "Can be put into play from any deck next issue.",
+      detail: "Can be put into play next issue, at a price.",
     }));
+  }
+  if (/^secrets\d+$/.test(field) && value.kind === "cardState") {
+    const counts = Object.entries(value.cards).map(
+      ([id, state]) => `${cardName(id as CardId)} ${state.counters.secret ?? 0}`,
+    );
+    return [
+      {
+        headline: `Secrets: ${counts.join(", ")}`,
+        detail: "Each member starts the next scenario with these counters.",
+      },
+    ];
   }
   if (field === "modularSets" && value.kind === "strikeList") {
     return [

@@ -1,7 +1,8 @@
 /**
  * The Dossier Overview's model: every panel the box has, from the overview view model (`view/campaign-dossier-model.ts`, which owns
  * every number, note and citation) as the strings the elements show. The chrome (headings, state words, captions) is translated here;
- * the authored story text (a row's note, a pool card's destination) stays as the box wrote it.
+ * the authored story text (a pool card's destination) stays as the box wrote it, and a world row's note is
+ * shown in Spanish as the log is (`view/campaign-recap-es.ts`).
  */
 import type { PictureSource } from "@mc/ui";
 import type {
@@ -24,10 +25,12 @@ import type {
   DossierOverview,
   DossierReputationTrack,
 } from "../../../view/campaign-dossier-model.js";
+import { recapWords } from "../../../view/campaign-recap-es.js";
 import type { MissionTable, MissionState } from "../../../view/campaign-mission-model.js";
 import type { SideSchemeTable, SideSchemeTableRow } from "../../../view/campaign-side-scheme-model.js";
 import type { CampaignPoolOverview } from "../../../view/campaign-pool-model.js";
 import type { HiddenEvidenceEnvelope } from "../../../view/campaign-hidden-evidence-model.js";
+import type { DossierMarks } from "./marks.js";
 import { cardPicture, heroFace } from "../briefing/pictures.js";
 
 /**
@@ -52,7 +55,7 @@ function hiddenOf(envelope: HiddenEvidenceEnvelope): DossierHiddenModel {
   };
 }
 
-function walletsOf(overview: DossierOverview): DossierWalletsModel | null {
+function walletsOf(overview: DossierOverview, marks: DossierMarks): DossierWalletsModel | null {
   if (!overview.wallets) return null;
   return {
     heading: t("dossier.wallets"),
@@ -60,11 +63,12 @@ function walletsOf(overview: DossierOverview): DossierWalletsModel | null {
       title: t("dossier.walletTitle", { hero: wallet.heroName.toLocaleUpperCase(), number: wallet.seatNumber }),
       balance: wallet.balanceLabel,
       cards: wallet.cardNames,
+      mark: marks.wallet(wallet.seatNumber),
     })),
   };
 }
 
-function poolOf(pool: CampaignPoolOverview, leases: PictureLeases): DossierPoolModel {
+function poolOf(pool: CampaignPoolOverview, leases: PictureLeases, marks: DossierMarks): DossierPoolModel {
   const empty = pool.filledSlots === 0;
   return {
     heading: t("dossier.pool"),
@@ -82,6 +86,8 @@ function poolOf(pool: CampaignPoolOverview, leases: PictureLeases): DossierPoolM
       destination: card.destination,
       source: card.source,
       helps: card.helps,
+      // The badge beside it already says which side the card is on.
+      mark: marks.isNew([card.fieldId], card.helps ? "help" : "harm"),
       badge: card.helps ? t("dossier.pool.side").toLocaleUpperCase() : t("dossier.pool.against").toLocaleUpperCase(),
     })),
     slots: empty ? pool.emptySlots.map((slot) => ({ name: slot.name, note: slot.note ?? "" })) : [],
@@ -99,11 +105,12 @@ function stillOf(pool: CampaignPoolOverview | null): DossierStillModel | null {
   };
 }
 
-function ladderOf(ladder: DossierBountyLadder): DossierTrackModel {
+function ladderOf(ladder: DossierBountyLadder, marks: DossierMarks): DossierTrackModel {
   return {
     heading: t("dossier.ladder"),
     title: ladder.title,
     marks: ladder.marksLabel,
+    mark: marks.isNew([ladder.fieldId]),
     rows: ladder.rungs.map((rung) => ({
       mark: String(rung.tier),
       name: rung.name,
@@ -117,11 +124,12 @@ function ladderOf(ladder: DossierBountyLadder): DossierTrackModel {
   };
 }
 
-function reputationOf(track: DossierReputationTrack): DossierTrackModel {
+function reputationOf(track: DossierReputationTrack, marks: DossierMarks): DossierTrackModel {
   return {
     heading: t("dossier.track", { label: track.label.toLocaleLowerCase() }),
     title: track.label,
     marks: track.valueLabel,
+    mark: marks.isNew([track.fieldId]),
     rows: track.nodes.map((node) => ({
       mark: String(node.node),
       name: "",
@@ -143,7 +151,7 @@ const MISSION_MARK: Readonly<Record<MissionState | "overseer-defeated", { mark: 
   "overseer-defeated": { mark: "✓", tone: "heal" },
 };
 
-function missionsOf(table: MissionTable): DossierTableModel {
+function missionsOf(table: MissionTable, marks: DossierMarks): DossierTableModel {
   const row = (
     name: string,
     state: MissionState | "overseer-defeated",
@@ -160,6 +168,7 @@ function missionsOf(table: MissionTable): DossierTableModel {
   });
   return {
     heading: table.label,
+    mark: marks.isNew(table.fieldIds),
     rows: table.missions.map((mission) => row(mission.name, mission.state, mission.stateWord, mission.detail, false)),
     second: {
       heading: table.overseersLabel,
@@ -195,9 +204,10 @@ function schemeState(row: SideSchemeTableRow): { state: string; tone: DossierTon
   }
 }
 
-function sideSchemesOf(table: SideSchemeTable): DossierTableModel {
+function sideSchemesOf(table: SideSchemeTable, marks: DossierMarks): DossierTableModel {
   return {
     heading: table.label,
+    mark: marks.isNew(table.fieldIds),
     rows: table.rows.map((row) => ({
       name: row.name,
       ...schemeState(row),
@@ -218,19 +228,29 @@ function sideSchemesOf(table: SideSchemeTable): DossierTableModel {
   };
 }
 
-function worldOf(overview: DossierOverview): DossierWorldModel | null {
+function worldOf(overview: DossierOverview, marks: DossierMarks): DossierWorldModel | null {
   if (overview.world.length === 0) return null;
   return {
     heading: t("dossier.world"),
-    rows: overview.world.map((row) => ({ big: row.bigValue, label: row.label, when: row.when })),
+    rows: overview.world.map((row) => ({
+      big: row.bigValue,
+      label: recapWords(row.label),
+      when: recapWords(row.when),
+      mark: marks.field(row.id),
+    })),
     note: t("dossier.world.note"),
   };
 }
 
 /** Which of the left column's panels the box has: wallets or a pool where MC10 shows its seat cards (no room, and no printed column, for both). */
-export function overviewModelOf(overview: DossierOverview, leases: PictureLeases): DossierOverviewModel {
-  const wallets = walletsOf(overview);
-  const pool = !wallets && overview.pool ? poolOf(overview.pool, leases) : null;
+export function overviewModelOf(
+  overview: DossierOverview,
+  leases: PictureLeases,
+  marks: DossierMarks,
+  aspectOf: (seatNumber: number) => string | undefined,
+): DossierOverviewModel {
+  const wallets = walletsOf(overview, marks);
+  const pool = !wallets && overview.pool ? poolOf(overview.pool, leases, marks) : null;
   const seatsShown = !wallets && !pool;
   return {
     hidden: overview.hiddenEvidence ? hiddenOf(overview.hiddenEvidence) : null,
@@ -241,20 +261,22 @@ export function overviewModelOf(overview: DossierOverview, leases: PictureLeases
           picture: heroFace(leases, seat.identityCardId, seat.identityPrinting),
           name: seat.heroName,
           plate: t("dossier.seatLocked", { number: seat.seatNumber }),
+          ...((aspect) => (aspect ? { aspect } : {}))(aspectOf(seat.seatNumber)),
           rows: seat.rows.map((row) => ({
             label: row.label,
             value: row.empty ? (row.note ?? "—") : row.value,
             empty: row.empty,
+            mark: marks.field(row.id, seat.seatNumber),
           })),
         }))
       : [],
     wallets,
     pool,
-    ladder: overview.bountyLadder ? ladderOf(overview.bountyLadder) : null,
-    reputation: overview.reputationTrack ? reputationOf(overview.reputationTrack) : null,
-    sideSchemes: overview.sideSchemes ? sideSchemesOf(overview.sideSchemes) : null,
-    missions: overview.missions ? missionsOf(overview.missions) : null,
+    ladder: overview.bountyLadder ? ladderOf(overview.bountyLadder, marks) : null,
+    reputation: overview.reputationTrack ? reputationOf(overview.reputationTrack, marks) : null,
+    sideSchemes: overview.sideSchemes ? sideSchemesOf(overview.sideSchemes, marks) : null,
+    missions: overview.missions ? missionsOf(overview.missions, marks) : null,
     still: stillOf(overview.pool),
-    world: worldOf(overview),
+    world: worldOf(overview, marks),
   };
 }

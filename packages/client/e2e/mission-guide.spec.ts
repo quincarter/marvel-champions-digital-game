@@ -98,3 +98,49 @@ test("on a phone, a swipe over the guide's text that lifts over NEXT turns no pa
   await expect(counter).not.toHaveText(before!);
   expect(errors).toEqual([]);
 });
+
+test("Pause during a campaign battle lists the rule notes told so far", async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const phone = info.project.name === "phone";
+  const errors = trackPageErrors(page);
+  await page.goto("/?screen=campaign-battle&stop=fresh");
+  await page.waitForFunction(() => !!(window as unknown as { __mcBoardDebug?: unknown }).__mcBoardDebug, undefined, {
+    timeout: 60_000,
+  });
+  // The setup's own choices, with their fewest picks, until the first turn: the battle has said nothing before it.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async () => {
+          const { appSession } = (await import("/src/session.ts")) as typeof import("../src/session.js");
+          const { store } = appSession();
+          const actions = store.state.legal?.actions;
+          if (actions?.kind === "choice") {
+            const { options, minSelections } = actions.choice;
+            await store.resolveChoice(options.slice(0, minSelections).map((option) => option.optionId));
+          }
+          return store.state.legal?.actions.kind;
+        }),
+      { timeout: 60_000 },
+    )
+    .toBe("turn");
+  // Escape closes what is up (a line, a splash), then opens Pause.
+  await expect
+    .poll(
+      async () => {
+        if (await pause(page).isVisible()) return true;
+        await page.keyboard.press("Escape");
+        return false;
+      },
+      { timeout: 60_000, intervals: [1000] },
+    )
+    .toBe(true);
+  if (phone) await pause(page).locator('[data-stop="quick-toggle"]').click();
+  await pause(page)
+    .locator(`[data-stop="${phone ? "quick:missionGuide" : "mission-guide"}"]`)
+    .click();
+  await expect(guide(page)).toBeVisible({ timeout: 20_000 });
+  await guide(page).getByText("Told in this battle").first().click();
+  await expect(guide(page).getByText("Defeat Secure the Landing Pad and Cosmo joins you.").first()).toBeVisible();
+  expect(errors).toEqual([]);
+});

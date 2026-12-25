@@ -133,8 +133,19 @@ export type CardMoveWhy =
   | { readonly kind: "playerEliminated" }
   /** An effect put it into play faceup (`EffectSpec putIntoPlay`), so a log may name it whatever happens to it later. */
   | { readonly kind: "putIntoPlay" }
-  /** An ability removed a card that was not in play from the game, or put it in a scenario area (The Collection). */
-  | { readonly kind: "takenByEffect"; readonly sourceInstanceId: InstanceId };
+  /**
+   * An ability removed a card that was not in play from the game, or put it in a scenario area (The Collection).
+   * `ownerEliminated`: the ability moved it elsewhere, and it left the game only because its owner already had
+   * (`moveCardsTo`), so a campaign does not count it as a card removed from the game (`cardsRemovedFromGame`).
+   */
+  | { readonly kind: "takenByEffect"; readonly sourceInstanceId: InstanceId; readonly ownerEliminated?: true };
+
+/**
+ * Whether a card went where it did only because its owner was eliminated. The rest of that player's cards left the game
+ * with them unrecorded (RRG 1.8 "Player Elimination", p. 34, step 5), so a campaign's record of removed cards skips it.
+ */
+export const leftWithOwner = (why: CardMoveWhy | undefined): boolean =>
+  why?.kind === "playerEliminated" || (why?.kind === "takenByEffect" && why.ownerEliminated === true);
 
 export type GameEvent =
   | {

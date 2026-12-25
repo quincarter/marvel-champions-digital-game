@@ -2,18 +2,20 @@
 
 `<mc-aftermath-page>`
 
-The whole Aftermath screen as one element that only composes (`components/aftermath/`): the fold status, the story panel beside every hero's column (or the collection picker) over the ink bar, and the comic summary of a page-based box.
+The whole Aftermath screen as one element that only composes (`components/aftermath/`): the fold status, the story panel beside every hero's column (or the collection picker) over the ink bar, the comic summary of a page-based box, and the recap of what went in the log.
 
 ## Properties
 
-| Name    | What it is                                           |
-| ------- | ---------------------------------------------------- |
-| `model` | `AftermathPageModel` (`mc-aftermath-page.types.ts`). |
-| `phone` | Reflected from the model.                            |
+| Name       | What it is                                                 |
+| ---------- | ---------------------------------------------------------- |
+| `model`    | `AftermathPageModel` (`mc-aftermath-page.types.ts`).       |
+| `phone`    | Reflected from the model.                                  |
+| `entering` | Set while an entrance plays: `question`, `log` or `comic`. |
 
 ## Events
 
 - `mc-aftermath`: an `AftermathEvent`, from any part.
+- `mc-aftermath-rendered`: the controls sit where they will stay (once an entrance is over).
 
 ## Files
 

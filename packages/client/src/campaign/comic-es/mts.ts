@@ -47,7 +47,7 @@ export const COMIC_ES_MTS: Readonly<Record<string, string>> = {
     "Vuestros muros eran una cortesía, {you}. La cámara es lo siguiente.",
   "Win from here and Security Breach still follows you into issues #2 and #3.":
     "Aunque ganéis, Violación de seguridad os seguirá a los números 2 y 3.",
-  "They learned our defenses on Knowhere, and now they're using it against the Tower.":
+  "They learned our defenses on Knowhere, and now they're using them against the Tower.":
     "Aprendieron nuestras defensas en Sapiencial, y ahora las usan contra la Torre.",
   "Security Breach is in the encounter deck because Knowhere was breached in issue #1.":
     "Violación de seguridad está en el mazo de encuentros porque entraron en Sapiencial en el número 1.",

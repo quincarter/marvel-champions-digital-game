@@ -46,6 +46,7 @@ export type DesignRunStop =
   | "afterIssue2"
   | "lostIssue3"
   | "afterIssue3"
+  | "afterIssue4"
   | "finished";
 
 /** MC10's TECH (p. 5) and "Basic" Condition (p. 7) upgrades, by what the design's heroes took. */
@@ -334,6 +335,8 @@ export async function seedDesignRun(
   if (stop === "lostIssue3") return playIssue(service, record, "loss");
   record = await playIssue(service, record, "win");
   if (stop === "afterIssue3") return record;
+  record = await playIssue(service, record, "win");
+  if (stop === "afterIssue4") return record;
   while (record.status === "active") record = await playIssue(service, record, "win");
   return record;
 }
@@ -987,6 +990,16 @@ export async function seedAoaRun(
   return stop === "finished" ? playIssueWith(service, record, "win", autoAnswer, eliminate, events) : record;
 }
 
+/** `stop`'s next issue, composed for its battle (`?screen=campaign-battle&campaign=aoa`). */
+export async function seedAoaComposed(
+  service: CampaignService,
+  stop: AoaRunStop = "fresh",
+  options: { readonly missionsDefeated?: boolean } = {},
+): Promise<CampaignRecord> {
+  const record = await seedAoaRun(service, stop, options);
+  return settle((answers) => service.compose(record, answers));
+}
+
 /** `stop`'s own next issue, composed and won but not folded: the live Aftermath's fixture (`seedWon` in `main.ts`). */
 export async function seedAoaWonGame(service: CampaignService, stop: AoaRunStop = "fresh"): Promise<WonGame> {
   const record = await seedAoaRun(service, stop);
@@ -1099,6 +1112,16 @@ export async function seedAosRun(
   }
   if (stop === "lostIssue5") return playIssue(service, record, "loss");
   return playIssueWith(service, record, "win", autoAnswer);
+}
+
+/** `stop`'s next issue, composed for its battle (`?screen=campaign-battle&campaign=aos`). */
+export async function seedAosComposed(
+  service: CampaignService,
+  stop: AosRunStop = "fresh",
+  options: { readonly flipped?: boolean } = {},
+): Promise<CampaignRecord> {
+  const record = await seedAosRun(service, stop, options);
+  return settle((answers) => service.compose(record, answers));
 }
 
 /** `stop`'s own next issue, composed and won but not folded: the live Aftermath's fixture. */
@@ -1254,4 +1277,85 @@ export async function seedOnlineCopy(
     stamp: { branch: options.id, rev: source.revision || 1, writeId: source.writeId || "dev", ancestry: [] },
   });
   return record;
+}
+
+/** MojoMania's next issue after `stop`, composed for real (`service.compose`). */
+export async function seedMojoComposed(service: CampaignService, stop: MojoRunStop = "fresh"): Promise<CampaignRecord> {
+  const record = await seedMojoRun(service, stop);
+  return settleWith((answers) => service.compose(record, answers), mojoAutoAnswer);
+}
+
+export type ShadowlandRunStop = "fresh" | "afterIssue1" | "afterIssue2";
+
+/** Shadowland's next issue after `stop`, composed for real. */
+export async function seedShadowlandComposed(
+  service: CampaignService,
+  stop: ShadowlandRunStop = "fresh",
+): Promise<CampaignRecord> {
+  let record = await seedShadowlandRun(service, stop === "fresh" ? "fresh" : "afterIssue1");
+  if (stop === "afterIssue2")
+    record = await playIssueWith(service, record, "win", mojoAutoAnswer, (state) => withMojoCardsInPlay(state, false));
+  return settleWith((answers) => service.compose(record, answers), mojoAutoAnswer);
+}
+
+/** Fear No Evil has no order of its own: the scenario to play, and the underling it uses. */
+export interface FneBattleStop {
+  readonly node: string;
+  readonly villain?: string;
+}
+
+/**
+ * Fear No Evil's `node` composed for real against `villain`: as the first game, or for Kingpin once every scenario still
+ * open has been won in turn (the others have failed meanwhile).
+ */
+export async function seedFneComposed(service: CampaignService, stop: FneBattleStop): Promise<CampaignRecord> {
+  const answerFor =
+    (node: string, villain?: string) =>
+    (choice: CampaignPendingChoice): CampaignChoiceAnswer => {
+      const wanted = choice.options.filter((option) => option === node || option === villain);
+      return wanted.length > 0
+        ? {
+            instructionId: choice.instructionId,
+            slot: choice.slot,
+            seatNumber: choice.seatNumber,
+            picked: wanted.slice(0, 1),
+          }
+        : autoAnswer(choice);
+    };
+  let record = await seedFneFresh(service);
+  if (stop.node === "kingpin") {
+    // Five scenarios come before him, so he is the sixth game at the latest.
+    for (let game = 0; game < 6; game++) {
+      // The marks drawn as a game composes can fail the last open scenario, which leaves only Kingpin to play.
+      const next = await settle((answers) => service.compose(record, answers));
+      if (next.attempt?.nodeId === stop.node) return next;
+      record = await playIssue(service, record, "win");
+    }
+    throw new Error("Kingpin never came up");
+  }
+  // A villain already listed beside a scenario is the one it uses (MC60 p. 9 step 5a), whatever the list says next.
+  const listed: CampaignRecord = stop.villain
+    ? { ...record, shared: { ...record.shared, [`villain.${stop.node}`]: { kind: "choice", option: stop.villain } } }
+    : record;
+  return settleWith((answers) => service.compose(listed, answers), answerFor(stop.node, stop.villain));
+}
+
+/** The Rise of Red Skull's next issue after `stop`, composed for real (`service.compose`). */
+export async function seedTrorsComposed(
+  service: CampaignService,
+  stop: DesignRunStop = "afterIssue2",
+): Promise<CampaignRecord> {
+  const record = await seedDesignRun(service, stop);
+  return settle((answers) => service.compose(record, answers));
+}
+
+/** `record` with its next `wins` issues won and the one after composed: where any later battle starts from. */
+export async function seedComposedAfter(
+  service: CampaignService,
+  record: CampaignRecord,
+  wins: number,
+): Promise<CampaignRecord> {
+  let run = record;
+  for (let won = 0; won < wins; won++) run = await playIssue(service, run, "win");
+  return settle((answers) => service.compose(run, answers));
 }

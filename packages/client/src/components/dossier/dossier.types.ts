@@ -1,4 +1,5 @@
 import type { HintGlyph, PictureSource } from "@mc/ui";
+import type { CampaignMarkModel } from "../campaign/mc-campaign-mark/mc-campaign-mark.types.js";
 
 /**
  * What every Dossier element says to the scene: one `mc-dossier` event whose `detail` is a `DossierEvent`. A feature's own
@@ -34,12 +35,17 @@ declare global {
 /** The tone a state word wears: the word carries the meaning, the tone only echoes it. */
 export type DossierTone = "ink" | "heal" | "red" | "cost";
 
+/** A part of the Dossier the last won issue changed carries a mark until its tab has been seen (#1680). */
+interface Marked {
+  readonly mark?: CampaignMarkModel | null;
+}
+
 export interface DossierRuleModel {
   readonly heading: string;
 }
 
 /** One line of a seat card: a label over its value, dim when empty. */
-export interface DossierSeatRowModel {
+export interface DossierSeatRowModel extends Marked {
   readonly label: string;
   readonly value: string;
   readonly empty: boolean;
@@ -52,12 +58,14 @@ export interface DossierSeatCardModel {
   readonly identityPrinting?: string;
   readonly picture: PictureSource | null;
   readonly name: string;
+  /** The deck's aspect, for the plate's stripe; none without one. */
+  readonly aspect?: string;
   /** "SEAT #1 · LOCKED". */
   readonly plate: string;
   readonly rows: readonly DossierSeatRowModel[];
 }
 
-export interface DossierWalletModel {
+export interface DossierWalletModel extends Marked {
   /** "GROOT · SEAT #1". */
   readonly title: string;
   readonly balance: string;
@@ -77,7 +85,7 @@ export interface DossierHiddenModel {
   readonly citation: string;
 }
 
-export interface DossierPoolRowModel {
+export interface DossierPoolRowModel extends Marked {
   readonly fieldId: string;
   readonly cardId: string;
   readonly picture: PictureSource | null;
@@ -127,7 +135,7 @@ export interface DossierTrackRowModel {
   readonly on: boolean;
 }
 
-export interface DossierTrackModel {
+export interface DossierTrackModel extends Marked {
   readonly heading: string;
   readonly title: string;
   readonly marks: string;
@@ -146,7 +154,7 @@ export interface DossierTableRowModel {
   readonly detail: string;
 }
 
-export interface DossierTableModel {
+export interface DossierTableModel extends Marked {
   readonly heading: string;
   readonly rows: readonly DossierTableRowModel[];
   /** A second list under the first (the Overseers beneath the missions); null for none. */
@@ -158,7 +166,7 @@ export interface DossierTableModel {
   } | null;
 }
 
-export interface DossierWorldRowModel {
+export interface DossierWorldRowModel extends Marked {
   readonly big: string;
   readonly label: string;
   readonly when: string;
@@ -184,7 +192,7 @@ export interface DossierOverviewModel {
   readonly world: DossierWorldModel | null;
 }
 
-export interface DossierLogEntryModel {
+export interface DossierLogEntryModel extends Marked {
   readonly key: string;
   readonly headline: string;
   readonly detail: string;
@@ -240,6 +248,8 @@ export interface DossierHeroCardModel {
   readonly name: string;
   readonly text: string;
   readonly improves: string | null;
+  /** What the last issue gave, until it has been seen. */
+  readonly mark?: CampaignMarkModel | null;
 }
 
 export interface DossierHeroStatModel {
@@ -270,7 +280,7 @@ export interface DossierHeroesModel {
   readonly hero: DossierHeroModel | null;
 }
 
-export interface DossierIssueRowModel {
+export interface DossierIssueRowModel extends Marked {
   readonly nodeId: string;
   readonly stop: string;
   readonly status: "finished" | "current" | "sealed" | "open";

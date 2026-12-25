@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { freshOf, markTemplate } from "../../campaign/mc-campaign-mark/mark-template.js";
 import { DossierBoxStyles, DossierTextStyles } from "../shared/dossier.styles.js";
 import type { DossierWorldModel } from "../dossier.types.js";
 import { McDossierWorldStyles } from "./mc-dossier-world.styles.js";
@@ -29,12 +30,13 @@ export class McDossierWorld extends LitElement {
     const m = this.model;
     if (!m) return nothing;
     return html`<mc-section-heading label=${m.heading}></mc-section-heading>
-      <div class="box">
+      <div class="box mc-enter-rows">
         ${m.rows.map(
           (row) =>
-            html`<div class="row">
+            html`<div class="row" data-fresh=${freshOf(row.mark)}>
               <span class="display big">${row.big}</span>
               <div class="text">
+                ${markTemplate(row.mark)}
                 <span class="emph">${row.label}</span>
                 ${row.when ? html`<span class="body when">${row.when}</span>` : nothing}
               </div>

@@ -28,7 +28,7 @@ import type {
   LogWriteSpec,
 } from "../campaign.js";
 import { EngineInvariantError } from "../errors.js";
-import type { GameEvent } from "../events.js";
+import { leftWithOwner, type GameEvent } from "../events.js";
 import type { InstanceId, PlayerId } from "../ids.js";
 import { cardsInPlay, matchesQuery, offSchemeAccelerationTokens, type EffectContext } from "../select.js";
 import {
@@ -107,7 +107,9 @@ const takenIntoHand = (events: readonly GameEvent[]): ReadonlyMap<InstanceId, Pl
 /** MC60 p. 13: "each unique ally and support that was removed from the game". Read off the zone transitions. */
 const removedFromGame = (events: readonly GameEvent[]): readonly InstanceId[] =>
   events.flatMap((event) =>
-    event.type === "cardMoved" && event.to.kind === "removedFromGame" ? [event.instanceId] : [],
+    event.type === "cardMoved" && event.to.kind === "removedFromGame" && !leftWithOwner(event.why)
+      ? [event.instanceId]
+      : [],
   );
 
 /** Every scheme and character defeated, with the card it was at the moment of defeat (`cardsDefeated`). */
