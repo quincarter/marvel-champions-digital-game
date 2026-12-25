@@ -47,6 +47,7 @@ import {
   repeatTimes,
   response,
   rule,
+  shuffleEncounterDeck,
   spend,
   sum,
   takeIntoHand,
@@ -239,10 +240,13 @@ export const FALCON_ASPECT_BASIC: AbilityRegistry = defineAbilities({
 
   "53017.hugin-and-munin-response": response(
     after.entersPlay("self"),
-    // The search and the minion are the printed cost: not offered with every character you control ready (#1461).
-    { costEffects: 2 },
+    // The search (with its shuffle) and the minion are the printed cost: not offered with every character you control
+    // ready (#1461).
+    { costEffects: 3 },
     chooseCards("found", encounterCards(["deck"], query("minion"), 10), { min: 1, max: 1 }),
     putIntoPlay(chosen("found")),
+    // RRG 1.8 "Search" (p. 39): searching any portion of a deck shuffles the entire deck afterwards, printed or not.
+    shuffleEncounterDeck(),
     repeatTimes(
       sum(boostIconsOn(chosen("found")), { kind: "starIcons", cards: chosen("found") }),
       // Only an exhausted character is a valid target for a ready (`canBeReadied`; RRG 1.8 "Target", pp. 42-43), so Hugin

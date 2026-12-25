@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "vitest";
-import { choiceDock, choiceDockOptions, setChoiceDock } from "./choice-dock.js";
+import { choiceDock, choiceDockOptions, rectsAround, setChoiceDock } from "./choice-dock.js";
 
 const rect = { x: 10, y: 20, width: 300, height: 400 };
 
@@ -28,5 +28,22 @@ describe("setChoiceDock", () => {
     setChoiceDock(null, { onPhone: true });
     expect(choiceDock()).toBeNull();
     expect(choiceDockOptions()).toEqual({});
+  });
+});
+
+describe("rectsAround: what the sheet covers when the screen keeps a control clear (#1677)", () => {
+  test("the parts cover the area but for the hole, with no overlap", () => {
+    const area = { x: 0, y: 0, width: 100, height: 100 };
+    const hole = { x: 60, y: 10, width: 30, height: 20 };
+    const parts = rectsAround(area, hole);
+    expect(parts.reduce((sum, part) => sum + part.width * part.height, 0)).toBe(100 * 100 - 30 * 20);
+    for (const part of parts) {
+      const apart =
+        part.x + part.width <= hole.x ||
+        part.x >= hole.x + hole.width ||
+        part.y + part.height <= hole.y ||
+        part.y >= hole.y + hole.height;
+      expect(apart).toBe(true);
+    }
   });
 });

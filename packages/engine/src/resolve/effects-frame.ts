@@ -127,6 +127,7 @@ import {
   getInstance,
   getPlayer,
   heroFacesOf,
+  isFixedOrderDeck,
   locateCard,
   mustCardOf,
   mustInstance,
@@ -275,6 +276,7 @@ import {
   canDealDamageTo,
   divisionCanRemoveThreat,
   isRequiredChoice,
+  isDeckSearch,
   isOptionalSearch,
   isRequiredSearch,
   optionEffectsAfterCost,
@@ -3224,6 +3226,36 @@ function looksOnlyThroughOwnHand(
   );
 }
 
+/**
+ * `chooseCards.sameCopies`: the cards are all copies of one card and all in the same deck, one that is shuffled after a
+ * search (a `fixedOrder` deck never is, so which copy leaves it matters).
+ */
+function allCopiesInOneDeck(state: GameState, ids: readonly InstanceId[]): boolean {
+  const [first, ...rest] = ids;
+  if (first === undefined) return false;
+  const zone = locateCard(state, first);
+  if (!zone || !DECK_ZONES.has(zone.kind) || isFixedOrderDeck(state, zone)) return false;
+  const cardId = getInstance(state, first)?.cardId;
+  return rest.every((id) => getInstance(state, id)?.cardId === cardId && zoneKey(state, id) === JSON.stringify(zone));
+}
+
+/**
+ * Whether a required deck search leaves nothing to choose. The last copy left counts only where the search names its card
+ * ("a copy of Black Order Besieger", the fourth player's), in the deck or in the discard pile it also searches: any other
+ * search that finds one card is still shown. Several copies in a discard pile are asked about: that pile keeps its order.
+ */
+function findsOnlyCopies(
+  state: GameState,
+  effect: Extract<EffectSpec, { kind: "chooseCards" }>,
+  candidates: readonly InstanceId[],
+): boolean {
+  if (effect.min < 1 || !isDeckSearch(effect)) return false;
+  if (candidates.length === 1) return "filter" in effect.from && effect.from.filter?.name !== undefined;
+  return allCopiesInOneDeck(state, candidates);
+}
+
+const DECK_ZONES: ReadonlySet<ZoneId["kind"]> = new Set(["deck", "encounterDeck", "separateDeck", "scenarioDeck"]);
+
 function executeChooseCards(
   ctx: Ctx,
   frame: Frame<"effects">,
@@ -3310,6 +3342,7 @@ function executeChooseCards(
       ...(!effect.hiddenHands && looksOnlyThroughOwnHand(ctx.state, effect.from, chooser, context)
         ? { ownHand: true as const }
         : {}),
+      ...(findsOnlyCopies(ctx.state, effect, candidates) ? { sameCopies: true as const } : {}),
       ...(effect.note !== undefined ? { note: effect.note } : {}),
     },
     // "Different cards" by name: the offered ids are one per name, so any selection is legal.
@@ -3339,7 +3372,11 @@ function executeFindWithChoice(
   if (frame.answer === null && candidates.length > 1 && chooser) {
     requestChoice(ctx, {
       playerId: chooser,
-      prompt: { kind: "chooseCards", slot: effect.bind ?? FIND_CHOICE_SLOT },
+      prompt: {
+        kind: "chooseCards",
+        slot: effect.bind ?? FIND_CHOICE_SLOT,
+        ...(allCopiesInOneDeck(ctx.state, candidates) ? { sameCopies: true as const } : {}),
+      },
       options: cardOptions(ctx, candidates).map((option, i) => {
         const zone = locateCard(ctx.state, candidates[i]!);
         return zone ? { ...option, zone } : option;

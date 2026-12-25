@@ -39,6 +39,7 @@ import { onRoomState, roomState } from "../platform/room.js";
 import { readyCheckView } from "../view/ready-check-model.js";
 import { FocusRoute } from "./focus-route.js";
 import { SCENES } from "./keys.js";
+import { COVERING_SCENES } from "./scene-order.js";
 import { OverlayMotion } from "../ui/transitions.js";
 import { t } from "../i18n/translate.js";
 import { liveStatus, onLiveStatus } from "../platform/live-watch.js";
@@ -68,24 +69,6 @@ import {
 import { blindSheetOf, statusLineOf, wideStatusLineOf } from "./pause/pause-status.js";
 
 type Page = MountedElement<HTMLElementTagNameMap["mc-pause-page"]>;
-
-/** The pages that open over Pause and own the input while they are up (and the Board's own warnings). */
-const COVERING_SCENES = [
-  SCENES.rules,
-  SCENES.settings,
-  SCENES.playerStats,
-  SCENES.manualAdjust,
-  // The "This game won't count" warning before a Jump to a moment past a reveal opens over the Board (#791).
-  SCENES.endTurnConfirm,
-  SCENES.controls,
-  SCENES.unlocks,
-  SCENES.saveData,
-  SCENES.inspect,
-  // Move to another device (#886): the claim code sheet over Pause.
-  SCENES.seatMove,
-  SCENES.roomServer,
-  SCENES.roomText,
-];
 
 export class PauseOverlay extends Phaser.Scene {
   readonly #render = new SceneRender(() => sceneOpen(this));
@@ -337,7 +320,7 @@ export class PauseOverlay extends Phaser.Scene {
       manualAdjustOn: manualAdjustOn(),
       adjustLabel: actions.quickHost.adjustLabel(),
       quitLabel: seatGame() ? t("ask.leave") : t("pause.saveQuit"),
-      concedeSentence: concedeSentenceOf(),
+      concedeSentence: actions.concedeRefusal ?? concedeSentenceOf(),
       confirmingConcede: actions.confirmingConcede,
       logExpanded: actions.logExpanded,
       quickExpanded: actions.quickExpanded,

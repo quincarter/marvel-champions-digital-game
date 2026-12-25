@@ -652,6 +652,8 @@ export interface SetupWalkthroughFocusInput {
    * generic `ChoiceOverlay` owns focus for that one).
    */
   readonly optionIds: readonly string[];
+  /** Whether this device's mulligan is on screen; without one only MENU is a stop. */
+  readonly mulligan: boolean;
 }
 
 /**
@@ -663,7 +665,9 @@ export interface SetupWalkthroughFocusInput {
  * including none"), so "Keep all" is always legal and always its own stop.
  */
 export function setupWalkthroughFocusOrder(input: SetupWalkthroughFocusInput): readonly string[] {
-  return [...input.optionIds.map((id) => `option:${id}`), "confirm", "decline"];
+  // MENU last, so the first press of a stick or arrow still lands on the hand.
+  if (!input.mulligan) return ["menu"];
+  return [...input.optionIds.map((id) => `option:${id}`), "confirm", "decline", "menu"];
 }
 
 /**

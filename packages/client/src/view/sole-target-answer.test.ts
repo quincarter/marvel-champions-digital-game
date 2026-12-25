@@ -3,6 +3,7 @@ import type { ChoiceId, ChoicePrompt, FrameId, InstanceId, PendingChoice, Player
 import {
   SoleTargetMemory,
   decideSoleTargetAnswer,
+  sameCopyAnswerOf,
   soleMandatoryTargetOf,
   type SoleTargetSituation,
 } from "./sole-target-answer.js";
@@ -150,5 +151,33 @@ describe("decideSoleTargetAnswer", () => {
     const two = choiceOf({ options: [option("a"), option("b")] });
     expect(decideSoleTargetAnswer(two, { ...idle, busy: true })).toEqual({ kind: "manual" });
     expect(decide({ local: false, busy: true })).toEqual({ kind: "manual" });
+  });
+});
+
+describe("a search that finds only copies of one card (#1677)", () => {
+  const copies = (overrides: Partial<PendingChoice> = {}, sameCopies = true) =>
+    choiceOf({
+      prompt: { kind: "chooseCards", slot: "besieger", ...(sameCopies ? { sameCopies: true as const } : {}) },
+      options: [option("a"), option("b"), option("c")],
+      ...overrides,
+    });
+  const situation: SoleTargetSituation = {
+    leaving: false,
+    replay: false,
+    villainPhaseOpen: true,
+    busy: false,
+    local: true,
+    remembered: false,
+  };
+
+  test("is answered with the first copy, also while the villain phase is on show", () => {
+    expect(decideSoleTargetAnswer(copies(), situation)).toEqual({ kind: "answer", optionId: "a" });
+  });
+
+  test("is asked when the cards differ, when another seat searches, or when more or fewer than one may be taken", () => {
+    expect(sameCopyAnswerOf(copies({}, false), true)).toBeNull();
+    expect(sameCopyAnswerOf(copies(), false)).toBeNull();
+    expect(sameCopyAnswerOf(copies({ minSelections: 0 }), true)).toBeNull();
+    expect(sameCopyAnswerOf(copies({ maxSelections: 2 }), true)).toBeNull();
   });
 });

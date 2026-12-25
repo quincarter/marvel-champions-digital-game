@@ -6,6 +6,8 @@ import type { ArtSource, CardFace } from "../../art/art-source.js";
 export interface InspectData {
   /** A card in play or in hand. Omitted before a game exists. */
   readonly instanceId?: InstanceId;
+  /** Opens `instanceId` on its other side: the side a decision quotes, when it is not the one in play (issue #1677). */
+  readonly otherSide?: true;
   /**
    * A card with no game behind it: the Title screen's pickers. The face is explicit because a villain's picture and text
    * live on its stage and a hero's on its hero side.
