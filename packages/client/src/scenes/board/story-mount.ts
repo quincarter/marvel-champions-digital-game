@@ -14,7 +14,7 @@ import { drawStoryBubble, drawStoryStrip, type DrawnStoryBubble } from "../../ui
 import { battleLinesFor, battleOpening, type BattleLine } from "../../view/battle-story-model.js";
 import { faceOf } from "../../view/board-model.js";
 import type { Rect } from "../../view/layout.js";
-import { StoryQueue, storyRowOf, storyShapeOf, type Weighted } from "../../view/story-bubble-model.js";
+import { StoryQueue, storyRowOf, storyShapeOf, stripHasRoom, type Weighted } from "../../view/story-bubble-model.js";
 import { resumedGame } from "../../view/team-up-model.js";
 import type { BoardScene } from "../board.js";
 
@@ -100,7 +100,7 @@ export class BoardStoryMount {
     };
     let bubble: DrawnStoryBubble;
     // With no log line to stand in (a bar with no room for one), the bubble says it.
-    if (storyShapeOf(viewport) === "strip" && !queue.opened && logRect) {
+    if (storyShapeOf(viewport) === "strip" && !queue.opened && logRect && stripHasRoom(logRect.width)) {
       const top = Math.max(2, logRect.y + logRect.height / 2 - STRIP_HEIGHT / 2);
       const rect = { x: logRect.x, y: top, width: logRect.width, height: STRIP_HEIGHT };
       const hitRect = { ...rect, y: top - (hit.target - STRIP_HEIGHT) / 2, height: hit.target };

@@ -14,6 +14,23 @@ export type StoryShape = "strip" | "bubble";
  */
 export const PHONE_STORY_SHAPE: StoryShape = "strip";
 
+/** A replay tells no story: the lines belong to the game being played. */
+export function tellsStory(replay: object | null): boolean {
+  return replay === null;
+}
+
+/** Escape and B back out of a mode, a press still waiting for its targets and a teammate peek before a story line. */
+export function storyTakesEscape(table: { idle: boolean; queuedPress: boolean; peeking: boolean }): boolean {
+  return table.idle && !table.queuedPress && !table.peeking;
+}
+
+/** Narrower than this a strip has no room for words beside the name and the mark: the bubble says the line. */
+export const STRIP_MIN_WIDTH = 220;
+
+export function stripHasRoom(width: number): boolean {
+  return width >= STRIP_MIN_WIDTH;
+}
+
 /** By the screen alone, so a line never changes shape because the table did. Tablets and desktops have the room. */
 export function storyShapeOf(viewport: Rect, phone: StoryShape = PHONE_STORY_SHAPE): StoryShape {
   const form = formFactorFor(viewport.width, viewport.height);

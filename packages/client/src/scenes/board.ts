@@ -111,6 +111,7 @@ import {
   stepFocus,
   turnKeyOf,
   turnStartFocus,
+  focusAfterStory,
   type FocusTarget,
 } from "../view/focus.js";
 import {
@@ -240,8 +241,9 @@ import { BoardController, type SourceChoiceView } from "./board/controller.js";
 import type { GuideGate } from "./board/guide-gate.js";
 import { BoardGuideMount } from "./board/guide-mount.js";
 import { BoardTipMount } from "./board/tip-mount.js";
+import { setPeekBarGrowth } from "../view/peek-banner.js";
 import { BoardStoryMount } from "./board/story-mount.js";
-import type { Weighted } from "../view/story-bubble-model.js";
+import { storyTakesEscape, tellsStory, type Weighted } from "../view/story-bubble-model.js";
 import type { GuideStripContent } from "../ui/guide-strip.js";
 import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
 import type { LessonObservation } from "../view/lesson-model.js";
@@ -539,6 +541,8 @@ export class BoardScene extends Phaser.Scene {
   #tip: BoardTipMount | null = null;
   /** The battle's story bubble (#1681), in the tip's spot and ahead of it. */
   #story: BoardStoryMount | null = null;
+  /** The last stop the focus ring stood on that was not the story line, to go back to when the line goes. */
+  #focusBeforeStory: FocusTarget | null = null;
   #hover: HoverPreview | null = null;
   /** True while Inspect is held past the tap: the focused card shows enlarged (`#setZoom`). */
   #zoomOn = false;
@@ -833,6 +837,7 @@ export class BoardScene extends Phaser.Scene {
       this.#visit.abort();
       setPeekTableDock(null);
       setTableLogLine(null);
+      setPeekBarGrowth(0);
       this.#decisionLogCue = false;
       forgetCameoPlans();
     });
@@ -919,7 +924,7 @@ export class BoardScene extends Phaser.Scene {
     // scene instance, and the opening-turn hold/one-per-turn cap must reset the same way `#guide` does above.
     this.#tip = new BoardTipMount(this);
     // A replay tells no story: the lines are for the game being played.
-    this.#story = this.#replay ? null : new BoardStoryMount(this);
+    this.#story = tellsStory(this.#replay) ? new BoardStoryMount(this) : null;
     // A fresh game starts with its form cards folded.
     this.#formFanOpen = false;
     this.#formFanT = 0;
@@ -2530,6 +2535,7 @@ export class BoardScene extends Phaser.Scene {
     this.#chromeExtra = chromeExtra;
     // Kept out of `#chromeExtra`, which is the rows under the bar: this one is the bar itself grown.
     const storyRow = this.#story?.rowFor(viewport) ?? 0;
+    setPeekBarGrowth(storyRow);
     const layoutOptions: LayoutOptions = {
       ...(chromeExtra + storyRow > 0 ? { chromeExtra: chromeExtra + storyRow } : {}),
       playerCount: model.team.length + 1,
@@ -2884,7 +2890,15 @@ export class BoardScene extends Phaser.Scene {
     if (storyStop) {
       this.#frame.focusRects.set(focusKey({ kind: "story" }), storyStop);
       if (this.#focus?.kind === "story") this.#drawFocusRing();
-    } else if (this.#focus?.kind === "story") this.#focus = null;
+    } else if (this.#focus?.kind === "story") {
+      // The line has gone: back to where the keyboard or pad was before it.
+      this.#focus = focusAfterStory(
+        this.#focusBeforeStory,
+        this.#model?.hand.map((card) => card.instanceId) ?? [],
+        this.#controller.focusOrder(),
+      );
+      this.#drawFocusRing();
+    }
     this.#drawVillainReviewHandle(layout, viewport);
     this.#hover?.onDraw();
   }
@@ -3243,13 +3257,7 @@ export class BoardScene extends Phaser.Scene {
         }
         // A story line closes on Escape, ahead of the tip waiting behind it. A mode, a press still waiting for its
         // targets and a look at a teammate are backed out of first.
-        if (
-          this.#controller.selection.kind === "idle" &&
-          !this.#controller.hasQueuedPress() &&
-          appSession().store.state.peekSeat === null &&
-          this.#story?.handleEscape()
-        )
-          break;
+        if (this.#storyTakesEscape() && this.#story?.handleEscape()) break;
         // A visible tip toast dismisses on Escape, like its own "Got it" (guided mode G10e).
         if (this.#tip?.handleEscape()) break;
         // Escape/B backs out of a mode first, same as everywhere else in this
@@ -4520,13 +4528,22 @@ export class BoardScene extends Phaser.Scene {
     this.#hints.refresh();
   }
 
+  #storyTakesEscape(): boolean {
+    return storyTakesEscape({
+      idle: this.#controller.selection.kind === "idle",
+      queuedPress: this.#controller.hasQueuedPress(),
+      peeking: appSession().store.state.peekSeat !== null,
+    });
+  }
+
   /** What Esc / B does right now (`view/escape-meaning.ts`): back out of something, or open Pause. */
   #escapeMeaning(): "back" | "pause" {
     return escapeMeaning({
       guideGateOpen: this.#controller.hasGuideGate(),
       guideStepActive: this.#guide?.escapeActs() ?? false,
       logFocused: this.#logOpen,
-      tipShown: (this.#story?.escapeActs() ?? false) || (this.#tip?.escapeActs() ?? false),
+      tipShown:
+        (this.#storyTakesEscape() && (this.#story?.escapeActs() ?? false)) || (this.#tip?.escapeActs() ?? false),
       selectionIdle: this.#controller.selection.kind === "idle" && !this.#controller.hasQueuedPress(),
       seatPeek: appSession().store.state.peekSeat !== null,
     });
@@ -4578,6 +4595,7 @@ export class BoardScene extends Phaser.Scene {
     }
     const focus = this.#focus;
     if (!focus) return null;
+    if (focus.kind !== "story") this.#focusBeforeStory = focus;
     // The story line is drawn after this pass: the ring is drawn again once it has its place.
     if (focus.kind === "story" && !this.#frame.focusRects.has(focusKey(focus))) return null;
     // Focus that has fallen off the route (the card was played) is dropped

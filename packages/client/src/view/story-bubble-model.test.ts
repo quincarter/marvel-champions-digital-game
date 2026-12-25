@@ -10,6 +10,9 @@ import {
   StoryQueue,
   storyRowOf,
   storyShapeOf,
+  storyTakesEscape,
+  stripHasRoom,
+  tellsStory,
   type StoryObservation,
   type Weighted,
 } from "./story-bubble-model.js";
@@ -152,6 +155,24 @@ describe("the strip and the opened line", () => {
 });
 
 describe("what may be shown", () => {
+  test("no story over a replay", () => {
+    expect(tellsStory(null)).toBe(true);
+    expect(tellsStory({ position: 0 })).toBe(false);
+  });
+
+  test("Escape backs out of a queued press or a teammate peek before the story", () => {
+    const table = { idle: true, queuedPress: false, peeking: false };
+    expect(storyTakesEscape(table)).toBe(true);
+    expect(storyTakesEscape({ ...table, idle: false })).toBe(false);
+    expect(storyTakesEscape({ ...table, queuedPress: true })).toBe(false);
+    expect(storyTakesEscape({ ...table, peeking: true })).toBe(false);
+  });
+
+  test("a bar too narrow for a strip's words has the bubble instead", () => {
+    expect(stripHasRoom(271)).toBe(true);
+    expect(stripHasRoom(219)).toBe(false);
+  });
+
   test("nothing over another game, such as a replay", () => {
     const queue = new StoryQueue();
     queue.observe(seen());

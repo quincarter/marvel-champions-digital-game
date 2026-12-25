@@ -170,6 +170,15 @@ export function focusOrder(mode: FocusMode, marks: Highlights | null): readonly 
   ];
 }
 
+/** Where focus goes when the story line it was on leaves: back to the stop before it, else as a turn starts. */
+export function focusAfterStory(
+  before: FocusTarget | null,
+  hand: readonly InstanceId[],
+  order: readonly FocusTarget[],
+): FocusTarget | null {
+  return before && order.some((target) => sameTarget(target, before)) ? before : turnStartFocus(hand, order);
+}
+
 /**
  * Where focus lands when a player's turn begins (or the board first shows it): the first card in their hand, far left,
  * else the route's first stop, else nothing.
