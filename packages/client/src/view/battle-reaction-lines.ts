@@ -933,7 +933,6 @@ export const VILLAIN_LINES: Readonly<Record<string, Partial<Record<ReactionKind,
         "A la izquierda. ¿O era a la derecha, {you}? A la izquierda, pues.",
       ],
     ],
-    mainEdge: [["villain", "Every door you pass forgets you.", "Cada puerta que cruzas te olvida."]],
   },
   Krahllak: {
     villainHalf: [

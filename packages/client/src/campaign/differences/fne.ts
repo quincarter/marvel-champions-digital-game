@@ -295,8 +295,8 @@ export const FNE_DIFFERENCES: MissionDifferences = {
       "getaway",
       "MC60 p. 19",
       {
-        en: "This scenario is marked in the log, so Jackknifed Tanker Truck is revealed at the start. While it is in play, the villain can't be dealt damage, so hitting them doesn't slow the chase either.",
-        es: "Este escenario tiene una marca en el registro, así que se muestra Camión cisterna atravesado al empezar. Mientras esté en juego, no se puede infligir daño al villano, así que atacarlo tampoco frena la persecución.",
+        en: "This scenario is marked in the log, so Jackknifed Tanker Truck is revealed at the start. While it is in play, the villain can't be dealt damage, and its crisis icon keeps you from removing threat from the main scheme. Clear it first.",
+        es: "Este escenario tiene una marca en el registro, así que se muestra Camión cisterna atravesado al empezar. Mientras esté en juego, no se puede infligir daño al villano, y su icono de Crisis te impide quitar amenaza del plan principal. Supéralo primero.",
       },
       [
         {
