@@ -11,7 +11,7 @@
     <meta property="og:title" content="Marvel Champions: Digital Edition v1.11.0" />
     <meta
       property="og:description"
-      content="Maximum Effort: every campaign with its own map and a story in the battle, Tic-Tac-Toe on a real grid, Rock, Paper, Scissors as a versus scene, and a table that is easier to read."
+      content="The Story So Far: every campaign is a comic with its own map, your heroes and the villains talk during the battles, and Tic-Tac-Toe and Rock, Paper, Scissors play like the real games."
     />
     <meta property="og:image" content="https://champions-digital-game.com/releases/v1.11.0/img/og.jpg" />
     <style>
@@ -385,6 +385,74 @@
         max-width: 860px;
         margin-inline: auto;
       }
+      /* The Story So Far: a cover of slanted comic panels, halftone on the bands and a narrator's caption over each one. */
+      .cover {
+        display: flex;
+        gap: 0;
+        height: clamp(170px, 27vw, 320px);
+        margin: 28px 0 0;
+        filter: drop-shadow(8px 8px 0 var(--red));
+      }
+      .cover div {
+        flex: 1 1 0;
+        min-width: 0;
+        margin-inline: -1.6%;
+        overflow: hidden;
+        background: #000;
+        clip-path: polygon(16% 0, 100% 0, 84% 100%, 0 100%);
+      }
+      .cover div:first-child {
+        margin-left: 0;
+        clip-path: polygon(0 0, 100% 0, 84% 100%, 0 100%);
+      }
+      .cover div:last-child {
+        margin-right: 0;
+        clip-path: polygon(16% 0, 100% 0, 100% 100%, 0 100%);
+      }
+      .cover .wide {
+        flex-grow: 1.5;
+        clip-path: polygon(11% 0, 100% 0, 89% 100%, 0 100%);
+      }
+      .cover img {
+        display: block;
+        width: 100%;
+        height: 142%;
+        margin-top: -4%;
+        max-width: none;
+        object-fit: cover;
+      }
+      .cap {
+        width: fit-content;
+        max-width: 100%;
+        margin: 0 0 22px;
+        padding: 9px 16px;
+        background: #ffe49a;
+        color: #15110e;
+        border: 2px solid #000;
+        box-shadow: 5px 5px 0 var(--shadow);
+        font: italic 700 17px/1.4 var(--b);
+      }
+      .cap.on-cover {
+        position: relative;
+        margin: -26px 0 0 18px;
+      }
+      .cap.end {
+        margin: 32px 0 0 auto;
+      }
+      .band {
+        background-image:
+          linear-gradient(90deg, var(--red) 38%, transparent), radial-gradient(#0004 2px, transparent 2.4px);
+        background-size:
+          auto,
+          10px 10px;
+      }
+      .band.gold {
+        background-image:
+          linear-gradient(90deg, var(--gold) 38%, transparent), radial-gradient(#0002 2px, transparent 2.4px);
+        background-size:
+          auto,
+          10px 10px;
+      }
       .tracks {
         list-style: none;
         padding: 0;
@@ -640,6 +708,9 @@
         .stats .tile .n {
           font-size: 36px;
         }
+        .cover .opt {
+          display: none;
+        }
         .thanks {
           padding: 32px 22px;
         }
@@ -668,9 +739,8 @@
         <div>
           <div class="kick">Marvel Champions: Digital Edition · Release report</div>
           <h1>
-            Maximum Effort<span class="g sub"
-              >Every campaign on its own map, a story that answers back in the battle, and 'Pool's party games played
-              for real</span
+            The Story So Far<span class="g sub"
+              >Every campaign is a comic with your heroes in it, and the battles remember what you did</span
             >
           </h1>
         </div>
@@ -683,10 +753,18 @@
           >
         </div>
       </header>
+      <div class="cover" aria-hidden="true">
+        <div class=""><img src="img/map-sm.webp" width="800" height="500" alt="" /></div>
+        <div class="opt"><img src="img/map-aoa.webp" width="800" height="500" alt="" /></div>
+        <div class="wide"><img src="img/campaign-map.webp" width="1120" height="700" alt="" /></div>
+        <div class="opt"><img src="img/map-mutants.webp" width="800" height="500" alt="" /></div>
+        <div class=""><img src="img/map-shadowland.webp" width="800" height="500" alt="" /></div>
+      </div>
+      <p class="cap on-cover">Previously, in your campaign…</p>
       <section class="intro">
         <div class="pill">
           <div class="star">★</div>
-          <div><small>Achievement unlocked</small><span>Fourth Wall, Broken</span></div>
+          <div><small>Achievement unlocked</small><span>Cover to Cover</span></div>
         </div>
         <p>
           <b>Your campaign is a comic now, and your heroes are in it.</b> All eleven campaigns have their own map, and
@@ -697,9 +775,9 @@
       </section>
       <section class="grid" aria-label="This release in numbers">
         <div class="tile big">
-          <h4>From one set of play notes</h4>
-          <div class="n">41</div>
-          <p>changes started with <b>#1655</b>, the notes @bluefireF5ran took over nine games.</p>
+          <h4>Campaign maps</h4>
+          <div class="n">11</div>
+          <p>one for every campaign, each drawn for its own story.</p>
         </div>
         <div class="tile">
           <h4>Changes</h4>
@@ -707,9 +785,9 @@
           <p>changes in one release.</p>
         </div>
         <div class="tile">
-          <h4>Campaign maps</h4>
-          <div class="n">11</div>
-          <p>one for every campaign, each drawn for its own story.</p>
+          <h4>From play notes</h4>
+          <div class="n">41</div>
+          <p>changes started with <b>#1655</b>, the notes @bluefireF5ran took over nine games.</p>
         </div>
       </section>
 
@@ -718,6 +796,7 @@
         <h2>Eleven maps to cross</h2>
         <div class="lab">Issue #1688 · PRs #1695, #1698, #1701, #1704, #1705, #1706</div>
       </div>
+      <p class="cap">Our story begins on a map…</p>
       <p class="lead">
         <b>A campaign was a row of issues. Now it is a place.</b> Your own heroes cross the map, one stop at a time.
       </p>
@@ -870,6 +949,7 @@
         <h2>They talk back</h2>
         <div class="lab">Issue #1681 · PRs #1690, #1692, #1693, #1694, #1702, #1703</div>
       </div>
+      <p class="cap">Meanwhile, in the middle of a battle…</p>
       <p class="lead">
         <b>The story no longer waits for the battle to end.</b> Your heroes, the villain and a narrator speak at the
         turning points, in all eleven campaigns.
@@ -943,6 +1023,7 @@
         <h2>A market, a museum, an alarm</h2>
         <div class="lab">Issues #1682, #1691 · PR #1692</div>
       </div>
+      <p class="cap">Between issues, somewhere in Knowhere…</p>
       <div class="shots s2">
         <figure class="a">
           <video
@@ -999,6 +1080,7 @@
         <h2>Know the mission</h2>
         <div class="lab">Issues #1677, #1678, #1679 · PRs #1683, #1684, #1685</div>
       </div>
+      <p class="cap">Before the next battle…</p>
       <div class="shots s2">
         <figure class="a">
           <img
@@ -1053,6 +1135,7 @@
         <h2>What happened, and why</h2>
         <div class="lab">Issues #1680, #1681 · PRs #1690, #1696, #1697</div>
       </div>
+      <p class="cap">When the dust settles…</p>
       <div class="shots s2">
         <figure class="a">
           <video
@@ -1124,6 +1207,7 @@
         <h2>Break the fourth wall</h2>
         <div class="lab">Issue #1655 · PRs #1662, #1671</div>
       </div>
+      <p class="cap">Meanwhile, on the other side of the fourth wall…</p>
       <p class="lead">
         <b>Some 'Pool cards are real games, and here they felt like any other menu.</b> Now you play them.
       </p>
@@ -1272,6 +1356,7 @@
         <h2>Eyes on the table</h2>
         <div class="lab">Issue #1655 · PR #1660</div>
       </div>
+      <p class="cap">Back at the table…</p>
       <div class="shots">
         <figure class="a">
           <img
@@ -1338,6 +1423,7 @@
         <h2>Read before you press</h2>
         <div class="lab">Issue #1655 · PRs #1656, #1661, #1668, #1669</div>
       </div>
+      <p class="cap">One hasty press later…</p>
       <div class="shots s2">
         <figure class="a">
           <img
@@ -1438,6 +1524,7 @@
         <h2>By the book</h2>
         <div class="lab">Issue #1655 · PRs #1654, #1658</div>
       </div>
+      <p class="cap">The rulebook, as ever, has the last word…</p>
       <div class="shots s-replay">
         <figure class="a">
           <img
@@ -1500,6 +1587,7 @@
         <h2>Plan the cameo</h2>
         <div class="lab">Issue #1655 · PRs #1659, #1663</div>
       </div>
+      <p class="cap">Elsewhere, in the deck builder…</p>
       <div class="shots s2">
         <figure class="a">
           <img
@@ -1583,6 +1671,7 @@
         <h2>Your account, your call</h2>
         <div class="lab">Issue #1159 · PRs #1641, #1642, #1645</div>
       </div>
+      <p class="cap">Far from the battle, on the Account page…</p>
       <div class="shots s3">
         <figure class="a">
           <img
@@ -1655,6 +1744,7 @@
           Issues #1454, #1621, #1651, #1665, #1666, #1670 · PRs #1635, #1643, #1646, #1652, #1667, #1668, #1673, #1675
         </div>
       </div>
+      <p class="cap">At another table, many miles away…</p>
       <div class="shots s2">
         <figure class="a">
           <img
@@ -1754,6 +1844,7 @@
         <h2>Also in v1.11.0</h2>
         <div class="lab">And there is still more</div>
       </div>
+      <p class="cap">And in the back pages…</p>
       <div class="box">
         <ul class="ck">
           <li>A tap in the instant a panel redraws is no longer lost.</li>
@@ -1846,6 +1937,7 @@
           <p>across the same pull requests.</p>
         </div>
       </section>
+      <p class="cap end">To be continued…</p>
       <div class="credits">
         The soundtrack is AI-generated with Gemini. The sound effects are royalty-free sounds from assorted websites.
         Controller art: Xbox One controller by Akshay Kumar (ArtStation), PlayStation controller by Uttam Das

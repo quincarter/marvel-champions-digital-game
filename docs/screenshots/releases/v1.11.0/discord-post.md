@@ -1,6 +1,6 @@
 @everyone
 
-# v1.11.0: Maximum Effort
+# v1.11.0: The Story So Far
 
 ## 🗺️ Every campaign, on its own map
 
@@ -47,7 +47,7 @@ Thank you @bluefireF5ran, @GarethMagi, @ZanVanSer, @zackburnley and firedudeman7
 
 ---
 
-# v1.11.0: Máximo esfuerzo
+# v1.11.0: La historia hasta ahora
 
 ## 🗺️ Cada campaña, en su propio mapa
 
