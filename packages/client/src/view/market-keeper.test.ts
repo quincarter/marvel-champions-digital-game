@@ -7,7 +7,15 @@ import {
   type KeeperSeat,
 } from "./market-keeper.js";
 
-const groot: KeeperSeat = { seatNumber: 1, hero: "Groot", unitsBefore: 4, units: 4, lastBought: null, holds: ["a"] };
+const groot: KeeperSeat = {
+  seatNumber: 1,
+  hero: "Groot",
+  unitsBefore: 4,
+  units: 4,
+  lastBought: null,
+  holds: ["a"],
+  lost: null,
+};
 const rocket: KeeperSeat = {
   seatNumber: 2,
   hero: "Rocket Raccoon",
@@ -15,6 +23,7 @@ const rocket: KeeperSeat = {
   units: 3,
   lastBought: null,
   holds: ["b"],
+  lost: null,
 };
 
 const input: KeeperGreetingInput = { seats: [groot, rocket], activeSeatNumber: 1, firstVisit: false, lostAtMuseum: [] };

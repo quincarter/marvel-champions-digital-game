@@ -7,7 +7,6 @@
  * A point says only what a card, a campaign instruction or a rulebook page says, in words that hold at every player
  * count, and never promises how a game will go. Keep each scenario to 5 shown points at most.
  */
-import type { GmwBalancedToggleId } from "@mc/cards";
 import type { BattleBeat } from "../battle/battle-story.js";
 
 export interface Bilingual {
@@ -28,9 +27,9 @@ export interface DifferenceGate {
   readonly expertCampaign?: boolean;
   /** The Balanced house rule. */
   readonly balanced?: boolean;
-  /** One of Balanced's optional toggles is on, or (`withoutToggle`) is not. */
-  readonly toggle?: GmwBalancedToggleId;
-  readonly withoutToggle?: GmwBalancedToggleId;
+  /** One of the house rule's optional toggles, by its campaign's own id, is on, or (`withoutToggle`) is not. */
+  readonly toggle?: string;
+  readonly withoutToggle?: string;
   readonly seatsAtLeast?: number;
 }
 
@@ -47,13 +46,17 @@ export interface MissionDifference extends DifferenceGate {
   readonly from: "scenario" | "campaign";
   readonly title: Bilingual;
   /**
-   * The point's own words. `{lokis}` is the scenario's victory condition for the modes played
+   * The point's own words. `{victoryCount}` is the count the scenario asks to win for the modes played
    * (`Scenario.victoryCondition`).
    */
   readonly text: Bilingual;
   /** The rulebook page, as "MC16 p. 8". */
   readonly page: string;
-  /** The cards the point restates, for whoever checks it. */
+  /**
+   * Every card the point speaks of or takes a fact from, in any of its sentences, named or not. Each one's text and numbers
+   * are fingerprinted in `fingerprints/<campaignId>.json`, so a changed card fails `fingerprints.test.ts`, which says how
+   * to refresh the file once the point has been read again.
+   */
   readonly cards?: readonly string[];
   /** Sentences after `text`, each only where it is true. */
   readonly add?: readonly DifferenceSentence[];

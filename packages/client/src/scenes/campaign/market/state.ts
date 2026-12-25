@@ -4,7 +4,6 @@
  * bounces between Briefing and this screen.
  */
 import type { CampaignChoiceAnswer, CampaignPendingChoice } from "@mc/engine";
-import type { MarketKeeperModel } from "../../../components/market/mc-market-keeper/mc-market-keeper.types.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import type { MarketCartItem, MarketView } from "../../../view/campaign-market-model.js";
 import type { KeeperLine } from "../../../view/market-keeper.js";
@@ -50,8 +49,14 @@ export interface KeeperState {
   greeting: { readonly seatNumber: number; readonly line: KeeperLine | null } | null;
   /** The word on the last card put in the cart, shown while every card it was said over is still in there. */
   reaction: { readonly cart: readonly string[]; readonly line: KeeperLine } | null;
-  /** What was last said, kept up while Done works. */
-  shown: MarketKeeperModel | null;
+  /** What was being said when Done was pressed, kept up while it works. */
+  held: KeeperSpoken | null;
+}
+
+export interface KeeperSpoken {
+  readonly seatNumber: number;
+  readonly greeting: KeeperLine | null;
+  readonly reaction: KeeperLine | null;
 }
 
 export function newMarketState(data: CampaignMarketData): MarketState {
@@ -70,7 +75,7 @@ export function newMarketState(data: CampaignMarketData): MarketState {
     composed: false,
     notice: null,
     status: "loading",
-    keeper: { greeting: null, reaction: null, shown: null },
+    keeper: { greeting: null, reaction: null, held: null },
     view: null,
   };
 }
