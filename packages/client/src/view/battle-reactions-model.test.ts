@@ -545,6 +545,12 @@ describe("schemes", () => {
       mainScheme: { ...at.mainScheme, accelerationTokens: at.mainScheme.accelerationTokens + 1 },
     };
     expect(kinds(at, faster)).toEqual(["mainEdge"]);
+    // One threat short, and a step one that places nothing.
+    const still = (state: GameState): GameState => ({
+      ...state,
+      mainScheme: { ...state.mainScheme, accelerationTokens: -step },
+    });
+    expect(kinds(still(threat(target - 2)), still(threat(target - 1)))).toEqual([]);
   });
 });
 
