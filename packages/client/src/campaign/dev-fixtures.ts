@@ -1223,18 +1223,19 @@ export async function seedFneFresh(service: CampaignService): Promise<CampaignRe
  */
 export async function seedShadowlandRun(
   service: CampaignService,
-  stop: "fresh" | "afterIssue1" = "afterIssue1",
+  stop: "fresh" | "afterIssue1" | "afterIssue2" | "finished" = "afterIssue1",
   options: { readonly expertCampaign?: boolean } = {},
 ): Promise<CampaignRecord> {
-  const record = await service.start({
+  let record = await service.start({
     campaignId: "shadowland",
     seats: [smDeck("daredevil"), smDeck("echo")],
     expertCampaign: options.expertCampaign ?? false,
     poolVersion: POOL_VERSION,
     seed: 6565,
   });
-  if (stop === "fresh") return record;
-  return playIssueWith(service, record, "win", mojoAutoAnswer, (state) => withMojoCardsInPlay(state, false));
+  for (let played = ["fresh", "afterIssue1", "afterIssue2", "finished"].indexOf(stop); played > 0; played--)
+    record = await playIssueWith(service, record, "win", mojoAutoAnswer, (state) => withMojoCardsInPlay(state, false));
+  return record;
 }
 
 /**
@@ -1294,4 +1295,39 @@ export async function seedMutGenRun(service: CampaignService, stop: MutGenRunSto
     );
   }
   return record;
+}
+
+export type FneRunStop =
+  | "fresh"
+  | "afterIssue1"
+  | "afterIssue2"
+  | "afterIssue3"
+  | "lostIssue3"
+  | "beforeFinale"
+  | "finished";
+
+/**
+ * Fear No Evil for its map (#1688): the first open case is chosen every time, so the marks before each game fall as the log's
+ * own draws have them, and some case may Fail without a game. The Kingpin is the last issue whichever way that goes.
+ */
+export async function seedFneRun(service: CampaignService, stop: FneRunStop): Promise<CampaignRecord> {
+  let record = await seedFneFresh(service);
+  const wins = {
+    fresh: 0,
+    afterIssue1: 1,
+    afterIssue2: 2,
+    lostIssue3: 2,
+    afterIssue3: 3,
+    beforeFinale: 5,
+    finished: 5,
+  }[stop];
+  for (let won = 0; won < wins; won++) {
+    // The draw before a game can settle the last open case, which makes that game the Kingpin's.
+    const composed = await settle((answers) => service.compose(record, answers));
+    if (composed.attempt?.nodeId === "kingpin")
+      return stop === "finished" ? playIssue(service, composed, "win") : composed;
+    record = await playIssue(service, record, "win");
+  }
+  if (stop === "lostIssue3") return playIssue(service, record, "loss");
+  return stop === "finished" ? playIssue(service, record, "win") : record;
 }

@@ -3,7 +3,17 @@ import type { MapSetting, MapSpot } from "../../campaign/maps/campaign-map.js";
 import type { RunPageCrop } from "../../view/campaign-run-model.js";
 
 /** How a place on the campaign map stands, each with its own mark and word as well as its own look. */
-export type MapPlaceLook = "won" | "lost" | "next" | "sealed" | "open" | "passed" | "later" | "shut" | "unknown";
+export type MapPlaceLook =
+  | "won"
+  | "lost"
+  | "next"
+  | "sealed"
+  | "open"
+  | "passed"
+  | "later"
+  | "shut"
+  | "unknown"
+  | "failed";
 
 export interface MapPlaceModel {
   /** What a press says (`{ type: "place", placeId }`). */
@@ -38,7 +48,9 @@ export interface RunMapModel {
   readonly setting: MapSetting;
   readonly start: MapSpot;
   readonly places: readonly MapPlaceModel[];
-  /** The index of the place the crew is at. */
+  /** The players choose the order, so no route is drawn past the crew. */
+  readonly anyOrder?: boolean;
+  /** The index of the place the crew is at: -1 while they stand where they start. */
   readonly here: number;
   readonly hereLabel: string;
   readonly selected: string;

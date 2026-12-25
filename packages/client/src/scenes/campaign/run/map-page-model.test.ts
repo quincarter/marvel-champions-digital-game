@@ -5,6 +5,8 @@ import type { LogValue, LogWrite } from "@mc/engine";
 import { CampaignService } from "../../../campaign/campaign-service.js";
 import {
   seedDesignRun,
+  seedFneRun,
+  seedShadowlandRun,
   seedMtsRun,
   seedAoaRun,
   seedAosRun,
@@ -86,6 +88,8 @@ async function mapOf(seed: (service: CampaignService) => Promise<CampaignRecord>
 
 const looks = (map: Map) => map().stage.places.map((place) => place.look);
 const stops = (map: Map, selected?: string) => map(selected).plate.actions.map((action) => action.stop);
+
+const plateOf = (map: Map, id: string) => map(id).plate.lines.join(" ");
 
 describe("the campaign map's page", () => {
   const at = {} as Record<
@@ -193,8 +197,6 @@ describe("the campaign map's page", () => {
 });
 
 describe("the ground campaigns' maps", () => {
-  const plateOf = (map: Map, id: string) => map(id).plate.lines.join(" ");
-
   it("says what Hydra's America took and gave at each place", async () => {
     const map = await mapOf((service) => seedDesignRun(service, "afterIssue3"));
     expect(map().stage.setting).toBe("hydra-america");
@@ -482,5 +484,99 @@ describe("the ground campaigns' maps", () => {
     expect(plateOf(map, "spiral")).toContain("checked off 3 genre sets here");
     expect(plateOf(map, "spiral")).toContain("Longshot was still in play, and can join you again");
     expect(plateOf(map, "spiral")).toContain("can come back into play");
+  }, 120_000);
+
+  it("remembers whose Creeping Corruption was overpowering at each place, and no name behind the last gate", async () => {
+    // Issue 1: one hero's. Issue 2: nobody's.
+    const answers = (node: string, field: string, said: readonly boolean[]) => (record: CampaignRecord) => ({
+      ...record,
+      history: record.history.map((entry) =>
+        entry.nodeId !== node
+          ? entry
+          : {
+              ...entry,
+              steps: entry.steps.map((step) =>
+                !step.instructionId.endsWith(".victory.overpowering")
+                  ? step
+                  : {
+                      ...step,
+                      writes: said.map((value, seat) => ({
+                        field,
+                        seatNumber: seat + 1,
+                        mode: "set" as const,
+                        value: { kind: "flag" as const, value },
+                      })),
+                    },
+              ),
+            },
+      ),
+    });
+    const map = await mapOf(async (service) => {
+      const record = await seedShadowlandRun(service, "afterIssue2");
+      const first = answers("shadows-in-the-night", "overpowering1", [true, false])(record);
+      const changed = answers("shadow-labyrinth", "overpowering2", [false, false])(first) as CampaignRecord;
+      await service.storage.put(changed);
+      return changed;
+    });
+    expect(map().stage.setting).toBe("hand-fortress");
+    expect(plateOf(map, "shadows-in-the-night")).toMatch(/overpowered/);
+    expect(plateOf(map, "shadow-labyrinth")).not.toMatch(/overpowered/);
+    const early = await mapOf((service) => seedShadowlandRun(service, "afterIssue1"));
+    expect(JSON.stringify(early("heart-of-shadow").plate)).not.toMatch(/heart|snakeroot|chamber/i);
+  }, 120_000);
+});
+
+describe("Fear No Evil's map, where the players choose the order", () => {
+  const lookOf = (map: Map, id: string) => map().stage.places.find((place) => place.id === id)?.look;
+  const ids = (map: Map) => map().stage.places.map((place) => place.id);
+
+  it("stands the team at its start with five cases to choose from, and the way to choose", async () => {
+    const map = await mapOf((service) => seedFneRun(service, "fresh"));
+    expect(map().stage).toMatchObject({ setting: "radar-city", anyOrder: true, here: -1 });
+    expect(looks(map)).toEqual(["next", "next", "next", "next", "next", "sealed"]);
+    expect(stops(map)).toEqual(["briefing"]);
+    // Nothing played there yet, so no villain and no pages to read again.
+    expect(JSON.stringify(map("protection-racket").plate)).not.toMatch(/#0|issue 0|Read again/i);
+    expect(plateOf(map, "kingpin")).toContain("until all five cases are settled");
+    expect(JSON.stringify([map("kingpin").plate.title, map("kingpin").plate.lines])).not.toMatch(/kingpin|fisk/i);
+  }, 120_000);
+
+  it("follows the order they went in, with the marks against the cases still open", async () => {
+    const map = await mapOf((service) => seedFneRun(service, "afterIssue3"));
+    expect(ids(map).slice(0, 3)).toEqual(["art-museum-heist", "the-getaway", "protection-racket"]);
+    expect(ids(map).at(-1)).toBe("kingpin");
+    expect(map().stage.here).toBe(2);
+    expect(looks(map)).toEqual(["won", "won", "won", "next", "next", "sealed"]);
+    expect(JSON.stringify(map("protection-racket").plate)).toMatch(/Electro.*Choose a case/);
+    expect(plateOf(map, "protection-racket")).toContain("may search for a support");
+    expect(plateOf(map, "the-raft-breakout")).toContain("2 marks against it. At 3 it fails");
+  }, 120_000);
+
+  it("says a case failed without a game and what that costs, and opens the Kingpin all the same", async () => {
+    const map = await mapOf((service) => seedFneRun(service, "beforeFinale"));
+    expect(["the-raft-breakout", "stop-the-presses", "kingpin"].map((id) => lookOf(map, id))).toEqual([
+      "failed",
+      "failed",
+      "next",
+    ]);
+    expect(plateOf(map, "the-raft-breakout")).toContain("escaped prisoners join every encounter deck");
+    // No game was played there: nothing happened to look back at.
+    expect(stops(map, "the-raft-breakout")).toEqual(["crew"]);
+    expect(plateOf(map, "kingpin")).toContain("Only Wilson Fisk is left");
+    const won = await mapOf((service) => seedFneRun(service, "finished"));
+    expect(lookOf(won, "kingpin")).toBe("won");
+  }, 120_000);
+
+  it("drops what a win brought once the Kingpin has turned that case to Failed", async () => {
+    const map = await mapOf(async (service) => {
+      const record = await seedFneRun(service, "afterIssue3");
+      const resolved = { ...record.position.resolved, "art-museum-heist": "failed" as const };
+      const changed = { ...record, position: { ...record.position, resolved } };
+      await service.storage.put(changed);
+      return changed;
+    });
+    expect(plateOf(map, "art-museum-heist")).toContain("stunned or confused");
+    expect(plateOf(map, "art-museum-heist")).not.toContain("tough");
+    expect(plateOf(map, "the-getaway")).toContain("may search for an upgrade");
   }, 120_000);
 });

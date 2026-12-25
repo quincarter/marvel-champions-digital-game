@@ -372,12 +372,15 @@ export function campaignRunModel(
     : definition.graph.nodes.map((node) => node.id);
   const ended = record.status !== "active";
   const finaleId = finaleIdOf(definition);
+  // Completed or Failed, either way it is settled (MC60 p. 9 step 4).
   const finaleReady = definition.graph.nodes.every(
-    (node) => node.id === finaleId || record.position.resolved[node.id] === "completed",
+    (node) => node.id === finaleId || record.position.resolved[node.id] !== undefined,
   );
   const heroLabel = heroLabelOf(record.seats, cardName);
   const unlisted = unlistedFieldIds(definition);
   const lostAt = choice ? null : lostAtNodeIdOf(record, nodeIds);
+  // A `choice` graph ends at its finale, won or lost, by an instruction that marks nothing (MC60 p. 23).
+  const endedAt = choice && record.history.some((entry) => entry.nodeId === finaleId) && ended ? finaleId : null;
   const nodes = nodeIds.map((id) => definition.graph.nodes.find((node) => node.id === id)!);
   const issues: RunIssueRow[] = nodes.map((node) => {
     const resolved = record.position.resolved[node.id];
@@ -385,7 +388,7 @@ export function campaignRunModel(
     const reachable = !choice || (!ended && (node.id !== finaleId || finaleReady));
     const status: RunIssueStatus = isCurrent
       ? "current"
-      : resolved || node.id === lostAt
+      : resolved || node.id === lostAt || node.id === endedAt
         ? "finished"
         : reachable && choice
           ? "open"
@@ -403,10 +406,10 @@ export function campaignRunModel(
         villain: issueStory?.villain ?? node.label,
         title,
         status,
-        won: resolved === "completed",
+        won: resolved === "completed" || (node.id === endedAt && record.status === "won"),
         // The game itself may have been won (MC45 p. 20); the campaign is what was lost.
         resultLine:
-          node.id === lostAt
+          node.id === lostAt || (node.id === endedAt && record.status === "lost")
             ? "Campaign lost"
             : resultLineFor(
                 node.id,
