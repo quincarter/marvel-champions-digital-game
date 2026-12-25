@@ -34,7 +34,7 @@ export class McAftermathColumn extends AftermathElement {
   override render() {
     const m = this.model;
     if (!m) return nothing;
-    return html`<h3 class="display name">${m.name.toLocaleUpperCase()}</h3>
+    return html`<h3 class="display name" data-aspect=${m.aspect ?? nothing}>${m.name.toLocaleUpperCase()}</h3>
       <span class="label heading">${m.heading}</span>
       <div class="rows">
         ${

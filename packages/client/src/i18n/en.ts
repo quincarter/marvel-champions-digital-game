@@ -6436,4 +6436,9 @@ export const en = {
   "campaign.mark.helps": "Helps you",
   "campaign.mark.harms": "Against you",
   "campaign.mark.logged": "Logged",
+  "aftermath.recap.heading": "What went in the log",
+  "aftermath.recap.why": "Why:",
+  "aftermath.recap.next": "What next:",
+  "aftermath.recap.later": "Issue #{number}: {text}",
+  "aftermath.recap.open": "What went in the log ▸",
 } as const;

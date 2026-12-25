@@ -22,6 +22,7 @@ export const McAftermathBarStyles = css`
     min-width: 240px;
     height: 52px;
     --mc-button-size: 16px;
+    animation: var(--mc-enter-cta, none);
   }
   :host([phone]) {
     padding: 0 12px;

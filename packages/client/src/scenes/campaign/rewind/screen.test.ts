@@ -18,8 +18,12 @@ vi.mock("../../../session.js", () => ({
     load: () => new Promise((resolve) => h.records.push(resolve)),
     definitionFor: () => ({ graph: { nodes: [{ id: "n1" }, { id: "n2" }] } }),
   }),
-  appSession: () => ({ music: { playInterlude: (id: string) => h.interludes.push(id) } }),
+  appSession: () => ({
+    music: { playInterlude: (id: string) => h.interludes.push(id) },
+    settings: { reducedMotion: false },
+  }),
 }));
+vi.mock("../../../ui/campaign-chrome.js", () => ({ villainPicture: () => null }));
 vi.mock("../../../campaign/story.js", () => ({ issueNumberOf: () => 2 }));
 vi.mock("../../../content/campaign-pool.js", () => ({ campaignCardsById: () => new Map() }));
 vi.mock("../../../view/campaign-rewind-model.js", () => ({
@@ -56,11 +60,12 @@ const flush = async (): Promise<void> => {
 interface Painted {
   status: { kind: string; retry?: boolean } | null;
   view: { replaySeed: number } | null;
+  tearing: boolean;
 }
 
-const RECORD = { id: "run-1", campaignId: "trors", seats: [{ seatNumber: 3 }] };
+const RECORD = { id: "run-1", campaignId: "trors", seats: [{ seatNumber: 3 }], history: [] as unknown[] };
 
-function open() {
+function open(fresh = false) {
   const visit = new RouteVisit();
   const page = document.createElement("div") as unknown as HTMLElementTagNameMap["mc-rewind-page"];
   const redraw = vi.fn();
@@ -68,7 +73,7 @@ function open() {
     visit,
     sceneUp: () => true,
     element: page,
-    leases: {} as never,
+    leases: { image: () => ({ src: null }) } as never,
     frame: () => campaignFrameOf({ width: 1440, height: 900 }),
     ready: () => true,
     redraw,
@@ -79,7 +84,7 @@ function open() {
   });
   const view = startRewindScreen({
     scene: {} as never,
-    data: { runId: "run-1", nodeId: "n2" },
+    data: { runId: "run-1", nodeId: "n2", ...(fresh ? { fresh } : {}) },
     host,
     screen: {} as never,
     hints: { glyph: () => null } as never,
@@ -105,6 +110,16 @@ describe("the Rewind screen", () => {
     expect(painted().status).toBeNull();
     expect(painted().view).toEqual({ replaySeed: 77 });
     expect(h.interludes).toEqual(["trors"]);
+  });
+
+  it("tears once for a loss just now, never for the same loss again or for a visit from the run", async () => {
+    const tears: boolean[] = [];
+    for (const fresh of [false, true, true]) {
+      const one = open(fresh);
+      await one.loaded();
+      tears.push(one.painted().tearing);
+    }
+    expect(tears).toEqual([false, true, false]);
   });
 
   it("says a missing run plainly, and offers Try again after a failed read", async () => {

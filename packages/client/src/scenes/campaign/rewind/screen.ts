@@ -11,6 +11,7 @@ import { campaignCardsById } from "../../../content/campaign-pool.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { t } from "../../../i18n/translate.js";
 import { appSession, campaignService } from "../../../session.js";
+import { villainPicture } from "../../../ui/campaign-chrome.js";
 import { requestScreenAsync } from "../../../ui/transitions.js";
 import { rewindViewOf, type RewindView } from "../../../view/campaign-rewind-model.js";
 import "../../../views/rewind/mc-rewind-page/mc-rewind-page.js";
@@ -20,6 +21,22 @@ import type { CampaignRouteStart, CampaignScreenView } from "../shared/campaign-
 import { LOADING, type StatusState } from "../status/status-state.js";
 import { rewindPageModelOf } from "./page-model.js";
 
+/** The losses whose tear has played, so coming back here (from the decks, or by Back) does not play one again. */
+const torn = new Set<string>();
+
+/** How long the villain's picture may hold the page back, so the tear is not a blank one. */
+const PICTURE_WAIT_MS = 800;
+
+const pictureReady = async (src: string | null): Promise<void> => {
+  if (src === null) return;
+  const image = new Image();
+  image.src = src;
+  await Promise.race([
+    image.decode().catch(() => undefined),
+    new Promise((resolve) => setTimeout(resolve, PICTURE_WAIT_MS)),
+  ]);
+};
+
 export function startRewindScreen(
   start: CampaignRouteStart<"mc-rewind-page", CampaignRewindData>,
 ): CampaignScreenView<"mc-rewind-page"> {
@@ -27,6 +44,7 @@ export function startRewindScreen(
   let record: CampaignRecord | null = null;
   let view: RewindView | null = null;
   let status: StatusState | null = LOADING;
+  let tearing = false;
 
   const saga = (): void => {
     void host.navigate(() => requestScreenAsync(scene, SCENES.campaignSaga));
@@ -80,7 +98,10 @@ export function startRewindScreen(
         campaignCardsById(),
         definition,
       );
-      return { record: found, view: rewound };
+      const loss = `${found.id}:${found.history.length}`;
+      const fresh = data.fresh === true && !torn.has(loss);
+      if (fresh) await pictureReady(host.leases.image(villainPicture(data.nodeId)).src);
+      return { record: found, view: rewound, loss: fresh ? loss : null };
     });
     if (outcome.status === "stale") return;
     if (outcome.status === "error") return fail(t("rewind.failed"), true);
@@ -88,6 +109,10 @@ export function startRewindScreen(
     appSession().music?.playInterlude(outcome.value.record.campaignId as string);
     record = outcome.value.record;
     view = outcome.value.view;
+    if (outcome.value.loss !== null) {
+      torn.add(outcome.value.loss);
+      tearing = true;
+    }
     status = null;
     host.draw();
   };
@@ -122,9 +147,12 @@ export function startRewindScreen(
         record,
         view,
         status,
+        tearing,
+        reducedMotion: appSession().settings.reducedMotion,
         glyphs: { primary: hints.glyph("confirm") },
       });
     },
+    renderedEvent: "mc-rewind-rendered",
     focus: () => ({
       // B shelves the run (back to the saga, nothing lost); Start and A with nothing focused rewind.
       onCancel: saga,

@@ -8,6 +8,7 @@
  */
 import type { CampaignDefinition, CampaignLog } from "@mc/engine";
 import type { CampaignMarkTone } from "../components/campaign/mc-campaign-mark/mc-campaign-mark.types.js";
+import { t } from "../i18n/translate.js";
 import { campaignDossierLog, fieldMattersWhen, type DossierLogEntryRow } from "./campaign-dossier-model.js";
 import type { CardNameOf } from "./campaign-log-model.js";
 import { logChangeTone } from "./campaign-log-tone.js";
@@ -38,6 +39,28 @@ export interface RecapLookups {
 
 const COUNTED = /^([+−-]?)(\d+)\b(.*)$/s;
 
+/** The box's sentence for this field says what it recorded, not what comes of it. */
+const NOT_AHEAD: ReadonlySet<string> = new Set(["longshotInPlay"]);
+
+/**
+ * The first later issue whose printed setup reads `field`, in the rulebook's words: "Issue #3: ...". Null when none does. An
+ * instruction this run's modes ignore (an expert campaign's) is not one that will run.
+ */
+export function laterUseOf(record: CampaignLog, definition: CampaignDefinition, nodeId: string, field: string) {
+  const { nodes } = definition.graph;
+  const expert = record.modes.campaign?.expertCampaign === true;
+  for (let at = nodes.findIndex((node) => node.id === nodeId) + 1; at < nodes.length; at++) {
+    const reads = nodes[at]!.setup.find(
+      (instruction) =>
+        !instruction.unprinted &&
+        (expert || !instruction.whenModes?.expertCampaign) &&
+        JSON.stringify([instruction.step, instruction.when ?? null]).includes(`"${field}"`),
+    );
+    if (reads) return t("aftermath.recap.later", { number: at + 1, text: reads.text });
+  }
+  return null;
+}
+
 /** "+3 units → Groot" as its sign, its number and the rest; null for a headline that opens with a word or spends. */
 export function countOf(headline: string): RecapRow["count"] {
   const match = COUNTED.exec(headline);
@@ -67,6 +90,11 @@ export function campaignRecapOf(
   const slots = new Map((pool?.cards ?? []).map((card) => [card.fieldId, card] as const));
   const poolHelps = (fieldId: string): boolean | undefined => slots.get(fieldId)?.helps;
 
+  const nextOf = (field: string): string | null =>
+    slots.get(field)?.destination ??
+    (NOT_AHEAD.has(field) ? null : fieldMattersWhen(field)) ??
+    laterUseOf(record, definition, nodeId, field);
+
   const rowOf = (entry: DossierLogEntryRow): RecapRow[] => {
     const { source } = entry;
     if (!source || !victory.has(source.instructionId)) return [];
@@ -81,7 +109,7 @@ export function campaignRecapOf(
         tone: logChangeTone(source.change, { cardType: lookups.cardType, poolHelps }),
         why: source.text,
         citation: entry.citation,
-        next: own ?? (field ? (slots.get(field)?.destination ?? fieldMattersWhen(field)) : null),
+        next: own ?? (field ? nextOf(field) : null),
       },
     ];
   };

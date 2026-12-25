@@ -2,11 +2,14 @@ import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "@mc/ui";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
+import { EntranceController } from "../../../components/campaign/shared/entrance.controller.js";
+import { EntranceStyles } from "../../../components/campaign/shared/entrance.styles.js";
 import "../../../components/aftermath/mc-aftermath-bar/mc-aftermath-bar.js";
 import "../../../components/campaign/mc-campaign-status/mc-campaign-status.js";
 import "../../../components/aftermath/mc-aftermath-column/mc-aftermath-column.js";
 import "../../../components/aftermath/mc-aftermath-comic/mc-aftermath-comic.js";
 import "../../../components/aftermath/mc-aftermath-picker/mc-aftermath-picker.js";
+import "../../../components/aftermath/mc-aftermath-recap/mc-aftermath-recap.js";
 import "../../../components/aftermath/mc-aftermath-room/mc-aftermath-room.js";
 import "../../../components/aftermath/mc-aftermath-story/mc-aftermath-story.js";
 import { AFTERMATH_FEATURE } from "../../../components/aftermath/aftermath.feature.js";
@@ -20,17 +23,20 @@ import type { AftermathPageModel } from "./mc-aftermath-page.types.js";
  * # Campaign Aftermath (page)
  * The whole screen as one element that only composes, on the ink ground: while the fold runs a line saying so; while a victory
  * question is open the issue's story panel (the villain and its closing line) beside every hero's column (or, for the collection
- * pick, the picker) over the ink action bar; once everything is logged the same layout as a summary with the forward button; and, for
+ * pick, the picker) over the ink action bar; once everything is logged the same layout as a summary, with what went in the log and why
+ * under the picks and the forward button; and, for
  * a page-based box, the guided comic read. A phone scrolls the story and the columns as one under the stamp. The routed screen
  * (`mc-aftermath-route`) sets `model` and listens for `mc-aftermath`.
  *
  * @element mc-aftermath-page
  * @prop model - `AftermathPageModel`.
  * @attr phone - Set from the model.
+ * @attr entering - While a phase arrives (`question`, `log` or `comic`), set by the entrance.
  * @fires mc-aftermath - `AftermathEvent`, from any part.
+ * @fires mc-aftermath-rendered - The page is in its final place after an entrance.
  */
 export class McAftermathPage extends LitElement {
-  static override styles = [ThemeStyles, McAftermathPageStyles];
+  static override styles = [ThemeStyles, EntranceStyles, McAftermathPageStyles];
 
   static override properties: PropertyDeclarations = {
     model: { attribute: false },
@@ -43,6 +49,11 @@ export class McAftermathPage extends LitElement {
   /** The guided comic read is up: the page is clear, its stage carries the comic picture the screen puts there. */
   declare comic: boolean;
   readonly #relay = new FeatureRelay<AftermathEvent>(this, AFTERMATH_FEATURE);
+
+  readonly #entrance = new EntranceController(this, {
+    durationMs: 1200,
+    onDone: () => this.dispatchEvent(new Event("mc-aftermath-rendered")),
+  });
 
   constructor() {
     super();
@@ -68,17 +79,28 @@ export class McAftermathPage extends LitElement {
 
   protected override willUpdate(): void {
     this.phone = this.model?.phone ?? false;
-    this.comic = this.model?.comic != null;
+    const m = this.model;
+    this.comic = m?.comic != null;
+    if (!m) return;
+    this.style.setProperty("--mc-heading-rule", m.accent ?? "");
+    // Before the render, so the first frame already starts from the beginning.
+    const still = m.reducedMotion ?? false;
+    if (m.comic) this.#entrance.play(still, { name: "comic" });
+    else if (m.content) {
+      if (m.bar?.action === "next") this.#entrance.play(still, { name: "log", durationMs: 2100 });
+      else this.#entrance.play(still, { name: "question" });
+    }
   }
 
   #content(m: AftermathPageModel) {
     const content = m.content;
     if (!content) return nothing;
-    if (content.kind === "nothing") return html`<p class="nothing">${content.text}</p>`;
+    if (content.kind === "nothing")
+      return content.text === null ? nothing : html`<p class="nothing">${content.text}</p>`;
     if (content.kind === "picker") {
       return html`<mc-aftermath-picker .seat=${content.seat} .model=${content.picker}></mc-aftermath-picker>`;
     }
-    return html`<div class="columns">
+    return html`<div class="columns mc-enter-rows">
       ${repeat(
         content.columns,
         (column) => column.seat,
@@ -127,6 +149,7 @@ export class McAftermathPage extends LitElement {
             ${m.story ? html`<mc-aftermath-story class="inline-story" .model=${m.story}></mc-aftermath-story>` : nothing}
             <div class="content">
               ${m.room ? html`<mc-aftermath-room .model=${m.room}></mc-aftermath-room>` : nothing}${this.#content(m)}
+              ${m.recap ? html`<mc-aftermath-recap .model=${m.recap}></mc-aftermath-recap>` : nothing}
             </div>
           </div>
           ${m.bar ? html`<mc-aftermath-bar ?phone=${m.phone} .model=${m.bar}></mc-aftermath-bar>` : nothing}

@@ -19,6 +19,8 @@ export const McCountUpStyles = css`
     display: inline-block;
     counter-reset: mc-count var(--mc-count-now);
     animation: var(--mc-count-up, none);
+    /* In a staggered list the count starts with its own row (entrance.styles.ts). */
+    animation-delay: calc(var(--mc-enter-row-delay, 0ms) + var(--mc-enter-step, 0) * var(--mc-enter-step-ms, 0ms));
   }
   .real {
     opacity: var(--mc-count-hide, 1);

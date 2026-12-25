@@ -6564,4 +6564,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "campaign.mark.helps": "De tu lado",
   "campaign.mark.harms": "En tu contra",
   "campaign.mark.logged": "Anotado",
+  "aftermath.recap.heading": "Lo que quedó en el registro",
+  "aftermath.recap.why": "Por qué:",
+  "aftermath.recap.next": "Después:",
+  "aftermath.recap.later": "Número {number}: {text}",
+  "aftermath.recap.open": "Lo que quedó en el registro ▸",
 };

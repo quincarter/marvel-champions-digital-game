@@ -106,6 +106,8 @@ export interface CampaignRewindData {
   readonly runId: string;
   /** The issue that was lost. */
   readonly nodeId: string;
+  /** It was lost just now: the villain tears through the page, once. */
+  readonly fresh?: true;
 }
 
 /** C07. Every issue of the run. */

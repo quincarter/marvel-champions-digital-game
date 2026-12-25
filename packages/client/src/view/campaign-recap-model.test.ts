@@ -7,7 +7,8 @@ import type { CampaignRecord } from "../engine/campaign-storage.js";
 import { MemoryCampaignStorage } from "../engine/campaign-storage.js";
 import { dossierFreshOf, freshFieldKey } from "./campaign-dossier-fresh.js";
 import { campaignDossierLog } from "./campaign-dossier-model.js";
-import { campaignRecapOf, countOf, type RecapRow } from "./campaign-recap-model.js";
+import { logChangeTone } from "./campaign-log-tone.js";
+import { campaignRecapOf, countOf, laterUseOf, type RecapRow } from "./campaign-recap-model.js";
 
 const byId = new Map(POOL_CARDS.map((card) => [card.id as string, card]));
 const nameOf = (id: string): string => byId.get(id)?.name ?? id;
@@ -31,11 +32,20 @@ describe("campaignRecapOf", () => {
   });
 
   it("gives each logged line its printed reason, page and what it changes later", () => {
-    const collection = recap(gmw, "infiltrate-the-museum").find((row) => row.next !== null)!;
+    const collection = recap(gmw, "infiltrate-the-museum").find((row) => row.tone === "harm")!;
     expect(collection.tone).toBe("harm");
     expect(collection.why).toContain("The Collection");
     expect(collection.citation).toBe("MC16 p. 10");
     expect(collection.next).toContain("Issue #3");
+  });
+
+  it("falls back on the first later setup that reads the field, and says nothing past the last issue", () => {
+    const units = recap(gmw, "infiltrate-the-museum").find((row) => row.headline.includes("unit"))!;
+    expect(units.next).toMatch(/^Issue #3: .*Market/);
+    const definition = service.definitionFor(gmw);
+    expect(laterUseOf(gmw, definition, "ronan-the-accuser", "units")).toBeNull();
+    // An expert campaign's own instruction is never promised to a standard run.
+    expect(laterUseOf(gmw, definition, "brotherhood-of-badoon", "remainingHp")).toBeNull();
   });
 
   it("lists what the victory recorded, never what the Market took before the game", () => {
@@ -67,6 +77,21 @@ describe("countOf", () => {
     expect(countOf("+3 units → Groot")).toEqual({ sign: "+", value: 3, rest: " units → Groot" });
     expect(countOf("−2 units → Groot")).toBeNull();
     expect(countOf("+ Vine Shield")).toBeNull();
+  });
+});
+
+describe("logChangeTone", () => {
+  const toneOf = (field: string, value: number) =>
+    logChangeTone(
+      { kind: "write", field, seatNumber: 1, value: { kind: "number", value } },
+      { cardType: () => undefined, poolHelps: () => undefined },
+    );
+
+  it("turns a total that went down the other way round, but never calls spending units a loss", () => {
+    expect(toneOf("units", 3)).toBe("help");
+    expect(toneOf("units", -3)).toBe("plain");
+    expect(toneOf("evasionCounters", -1)).toBe("harm");
+    expect(toneOf("delayCounters", -1)).toBe("help");
   });
 });
 

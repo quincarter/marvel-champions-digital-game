@@ -8,7 +8,12 @@ import type { RewindPageModel, RewindPanelModel } from "../../../components/rewi
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { t } from "../../../i18n/translate.js";
-import { campaignPagePicture, villainPicture, type CampaignFrame } from "../../../ui/campaign-chrome.js";
+import {
+  campaignCoverPicture,
+  campaignPagePicture,
+  villainPicture,
+  type CampaignFrame,
+} from "../../../ui/campaign-chrome.js";
 import {
   rewindActionLabelOf,
   rewindHeadlineOf,
@@ -50,6 +55,9 @@ export interface RewindPageInput {
   readonly record: CampaignRecord | null;
   readonly view: RewindView | null;
   readonly status: StatusState | null;
+  /** The issue was lost just now: the villain tears through. */
+  readonly tearing: boolean;
+  readonly reducedMotion: boolean;
   readonly glyphs: { readonly primary: HintGlyph | null };
 }
 
@@ -92,7 +100,14 @@ export function rewindPageModelOf(input: RewindPageInput): RewindPageModel {
           h: panel.rect.h,
         }
       : null;
+  // The page it comes through: the last one read, else the box's cover (whatever the faded art setting says: this is not behind words).
+  const printed = panel ? campaignPagePicture(campaignId, panel.file) : campaignCoverPicture(campaignId);
+  const moment = {
+    tear: input.tearing && portrait ? { villain: portrait, page: sourcePicture(input.leases, printed) } : null,
+    reducedMotion: input.reducedMotion,
+  };
   const photo = {
+    inColour: moment.tear !== null,
     picture: portrait,
     panel: panelModel,
     taunt: story?.rewindTaunt ?? "",
@@ -108,6 +123,7 @@ export function rewindPageModelOf(input: RewindPageInput): RewindPageModel {
       phone: frame.phone,
       art,
       status: null,
+      ...moment,
       photo,
       sheet: {
         tag: t("rewind.tag.lost"),
@@ -144,6 +160,7 @@ export function rewindPageModelOf(input: RewindPageInput): RewindPageModel {
     phone: frame.phone,
     art,
     status: null,
+    ...moment,
     photo,
     sheet: {
       tag: t("rewind.tag.notThat"),

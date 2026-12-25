@@ -54,6 +54,11 @@ export const McAftermathComicStyles = css`
     align-items: flex-start;
     gap: 8px;
   }
+  /* The tags land one after another: the first says the issue is won, the rest what went in the log. */
+  .tags.mc-enter-rows > * {
+    animation: var(--mc-enter-mark, none);
+    animation-delay: calc(var(--mc-enter-row-delay, 0ms) + var(--mc-enter-step, 0) * var(--mc-enter-step-ms, 0ms));
+  }
   .tags mc-stamp[data-each] {
     --stamp-outline: var(--mc-fill-heal);
   }

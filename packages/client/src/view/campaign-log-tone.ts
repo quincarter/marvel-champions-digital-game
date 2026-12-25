@@ -57,6 +57,9 @@ const FIELD_TONE: Readonly<Record<string, CampaignMarkTone>> = {
   survivingThunderbolts: "harm",
 };
 
+/** Fields the players pay with: a total that went down was spent on something, not lost. */
+const SPENT: ReadonlySet<string> = new Set(["units"]);
+
 export interface LogToneLookups {
   /** A card's printed type, by its id. */
   readonly cardType: (cardId: string) => string | undefined;
@@ -78,7 +81,8 @@ export function logChangeTone(change: LogChange, lookups: LogToneLookups): Campa
   const mission = value.kind === "choice" ? missionResultWordsOf(field, value.option) : null;
   if (mission) return mission.result === "defeated" ? "help" : "harm";
   const tone = FIELD_TONE[field] ?? "plain";
-  // A total that went down is the other way round: units spent, counters taken off.
+  // A total that went down is the other way round (counters taken off), unless the players spent it.
   if (tone === "plain" || value.kind !== "number" || value.value >= 0) return tone;
+  if (SPENT.has(field)) return "plain";
   return tone === "help" ? "harm" : "help";
 }

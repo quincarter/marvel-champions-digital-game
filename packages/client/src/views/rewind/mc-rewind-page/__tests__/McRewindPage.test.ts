@@ -56,4 +56,21 @@ describe("mc-rewind-page", () => {
     const el = await mount("mc-rewind-page", { model: { ...model, phone: true } });
     expect(el.hasAttribute("phone")).toBe(true);
   });
+
+  it("tears once right after a loss and arrives plainly on any other visit; Reduced motion shows it at once", async () => {
+    const tear = { villain: { src: "villain.webp" }, page: null };
+    const lost = await mount<HTMLElementTagNameMap["mc-rewind-page"]>("mc-rewind-page", { model: { ...model, tear } });
+    expect(lost.getAttribute("entering")).toBe("tear");
+    expect(findAll(lost, "mc-rewind-tear")).toHaveLength(1);
+    window.dispatchEvent(new Event("pointerdown"));
+    expect(lost.hasAttribute("entering")).toBe(false);
+    lost.model = { ...model, tear };
+    await lost.updateComplete;
+    expect(lost.hasAttribute("entering")).toBe(false);
+    const again = await mount("mc-rewind-page", { model });
+    expect(again.getAttribute("entering")).toBe("back");
+    expect(findAll(again, "mc-rewind-tear")).toHaveLength(0);
+    const still = await mount("mc-rewind-page", { model: { ...model, tear, reducedMotion: true } });
+    expect(still.hasAttribute("entering")).toBe(false);
+  });
 });
