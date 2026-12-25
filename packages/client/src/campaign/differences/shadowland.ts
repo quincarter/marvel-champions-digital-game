@@ -15,7 +15,12 @@ const CARRIED_HP: DifferenceSentence = {
 };
 
 /** What a win writes in the log (MC65 pp. 9, 10 and 15). */
-function record(id: string, page: string, lead: { readonly en: string; readonly es: string }): MissionDifference {
+function record(
+  id: string,
+  page: string,
+  lead: { readonly en: string; readonly es: string },
+  cards: readonly string[] = [],
+): MissionDifference {
   return {
     id,
     from: "campaign",
@@ -25,7 +30,7 @@ function record(id: string, page: string, lead: { readonly en: string; readonly 
       es: `${lead.es}El registro marca a cada jugador cuya Creeping Corruption esté en OVERPOWERING. Además, cada jugador puede anotar un Apoyo o una Mejora que controle y cueste 2 o menos, para empezar más adelante con esa carta en juego a cambio de 1 contador de corrupción.`,
     },
     page,
-    cards: ["65072a"],
+    cards: ["65072a", ...cards],
     add: [
       {
         expertCampaign: true,
@@ -88,10 +93,15 @@ export const SHADOWLAND_DIFFERENCES: MissionDifferences = {
       page: "MC65 p. 9",
       cards: ["65072a"],
     },
-    record("night-log", "MC65 pp. 9, 10", {
-      en: "If you win, the villain you beat is out of the rest of the campaign. ",
-      es: "Si ganas, el villano al que venciste queda fuera del resto de la campaña. ",
-    }),
+    record(
+      "night-log",
+      "MC65 pp. 9, 10",
+      {
+        en: "If a player is Daredevil or Elektra, the villain of that name is never drawn. If you win, the villain you beat won't be drawn again either, though some of them return later as minions. ",
+        es: "Si alguien juega con Daredevil o Elektra, el villano de ese nombre nunca sale. Si ganas, el villano al que venciste tampoco volverá a salir, aunque algunos regresan más tarde como Esbirros. ",
+      },
+      ["65013a", "65014a"],
+    ),
   ],
   "shadow-labyrinth": [
     {

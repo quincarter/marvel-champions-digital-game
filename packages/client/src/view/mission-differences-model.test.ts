@@ -176,11 +176,15 @@ describe("what is true for a run", () => {
     expect(fresh).not.toMatch(/completed:|failed:|your REC/);
     for (const node of ["art-museum-heist", "kingpin"]) {
       const later = textOf(run("fne", node, { instructions }));
-      expect(later).toContain("The Getaway, completed: each player may find an upgrade");
+      expect(later).toContain("The Getaway, completed: each player may add an upgrade");
       expect(later).toContain("Protection Racket, failed: each player starts by discarding 1 card");
       expect(later).not.toMatch(/The Raft Breakout, |Stop the Presses!, /);
       expect(textOf(run("fne", node, { instructions: ["mc60.setup.heal"] }))).toContain("equal to your REC");
     }
+    // The random marks come in every campaign; only what losing does differs.
+    const expert = textOf(run("fne", "art-museum-heist", { modes: campaignModes({ expertCampaign: true }) }));
+    for (const text of [fresh, expert]) expect(text).toContain("two of those left get a mark at random");
+    expect(expert).toContain("losing adds a mark here too");
     expect(textOf(run("fne", "art-museum-heist", { instructions, inCampaign: false }))).not.toContain("completed:");
   });
 

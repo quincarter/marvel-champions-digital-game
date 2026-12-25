@@ -125,8 +125,8 @@ const OUTCOMES: Readonly<
   "the-getaway": {
     name: { en: "The Getaway", es: "La huida" },
     completed: {
-      en: "each player may find an upgrade to start with (in expert mode, whoever does discards 1 card)",
-      es: "cada jugador puede buscar una Mejora para empezar (en modo experto, quien lo haga descarta 1 carta)",
+      en: "each player may add an upgrade from their deck or discard pile to their starting hand (in expert mode, whoever does then discards 1 card)",
+      es: "cada jugador puede añadir a su mano inicial una Mejora de su mazo o su pila de descartes (en modo experto, quien lo haga descarta después 1 carta)",
     },
     failed: {
       en: "each player starts by finding an attachment in the encounter deck and revealing it (in expert mode, attachments can't be discarded in the first round)",
@@ -136,8 +136,8 @@ const OUTCOMES: Readonly<
   "protection-racket": {
     name: { en: "Protection Racket", es: "Red de extorsión" },
     completed: {
-      en: "each player may find a support to start with (in expert mode, whoever does discards 1 card)",
-      es: "cada jugador puede buscar un Apoyo para empezar (en modo experto, quien lo haga descarta 1 carta)",
+      en: "each player may add a support from their deck or discard pile to their starting hand (in expert mode, whoever does then discards 1 card)",
+      es: "cada jugador puede añadir a su mano inicial un Apoyo de su mazo o su pila de descartes (en modo experto, quien lo haga descarta después 1 carta)",
     },
     failed: {
       en: "each player starts by discarding 1 card from their hand (2 in expert mode)",
@@ -147,8 +147,8 @@ const OUTCOMES: Readonly<
   "the-raft-breakout": {
     name: { en: "The Raft Breakout", es: "Fuga de La Balsa" },
     completed: {
-      en: "each player may find an ally to start with (in expert mode, whoever does discards 1 card)",
-      es: "cada jugador puede buscar un Aliado para empezar (en modo experto, quien lo haga descarta 1 carta)",
+      en: "each player may add an ally from their deck or discard pile to their starting hand (in expert mode, whoever does then discards 1 card)",
+      es: "cada jugador puede añadir a su mano inicial un Aliado de su mazo o su pila de descartes (en modo experto, quien lo haga descarta después 1 carta)",
     },
     failed: {
       en: "the Raft's six prisoners join the encounter deck (in expert mode, each player is dealt one of them facedown first)",
@@ -209,10 +209,15 @@ const stakes = (node: string, scenario: string, page: number): MissionDifference
     list: true,
     add: [
       {
+        campaign: true,
+        en: "Before you choose each scenario, two of those left get a mark at random. If only one is left, it gets both.",
+        es: "Antes de elegir cada escenario se marcan al azar dos de los que queden. Si solo queda uno, recibe las dos marcas.",
+      },
+      {
         expertCampaign: false,
         campaign: true,
-        en: "Losing doesn't add a mark, but before you choose each scenario, two of those left get one at random. If only one is left, it gets both.",
-        es: "Perder no añade una marca, pero antes de elegir cada escenario se marcan al azar dos de los que queden. Si solo queda uno, recibe las dos.",
+        en: "Losing doesn't add a mark, so you can try again.",
+        es: "Perder no añade una marca, así que puedes volver a intentarlo.",
       },
       {
         expertCampaign: true,
@@ -268,8 +273,8 @@ export const FNE_DIFFERENCES: MissionDifferences = {
       from: "scenario",
       title: { en: "Catch them first", es: "Primero, alcánzalos" },
       text: {
-        en: "While the villain is Out Front, damage to them removes that much threat from the main scheme instead. Remove it all to pull Alongside: the villain takes 2 damage per player, and you can hurt them. If any threat is there when the round ends, they pull out front again.",
-        es: "Mientras el villano vaya Por delante, el daño que reciba quita en su lugar esa misma cantidad de amenaza del plan principal. Quítala toda para ponerte A un lado: el villano sufre 2 de daño por jugador y ya puedes herirlo. Si queda amenaza allí al terminar la ronda, vuelve a adelantarse.",
+        en: "While the villain is Out Front, damage to them removes that much threat from the main scheme instead. Remove it all to pull Alongside: each player takes 1 indirect damage, the villain takes 2 damage per player, and you can hurt them. If any threat is there when the round ends, they pull out front again.",
+        es: "Mientras el villano vaya Por delante, el daño que reciba quita en su lugar esa misma cantidad de amenaza del plan principal. Quítala toda para ponerte A un lado: cada jugador sufre 1 de daño indirecto, el villano sufre 2 de daño por jugador y ya puedes herirlo. Si queda amenaza allí al terminar la ronda, vuelve a adelantarse.",
       },
       page: "MC60 p. 19",
       cards: ["60128a", "60129a"],

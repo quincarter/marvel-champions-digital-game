@@ -43,7 +43,7 @@ export const SHADOWLAND_BATTLE: BattleStory = {
       on: { kind: "villainSide", side: "B" },
       voice: "villain",
       text: "That was the lesson, {you}. This is the exam.",
-      note: "This is the villain's last side: defeat it and you win. The villain you beat is then out of the rest of the campaign.",
+      note: "This is the villain's last side: defeat it and you win. The villain you beat won't be drawn again, though some of them return later as minions.",
       citation: "MC65 p. 9",
     },
     {

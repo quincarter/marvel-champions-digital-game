@@ -23,8 +23,8 @@ export const COMIC_ES_SHADOWLAND: Readonly<Record<string, string>> = {
     "Creeping Corruption te da cartas a cambio de contadores de corrupción, uno cada vez. Con 5 se da la vuelta a su cara OVERPOWERING. Con otros 5 en ella, quedas fuera de combate.",
   "Great view from up here. Shame about the neighbors.": "Qué buenas vistas desde aquí. Lástima de vecinos.",
   "That was the lesson, {you}. This is the exam.": "Esa era la lección, {you}. Este es el examen.",
-  "This is the villain's last side: defeat it and you win. The villain you beat is then out of the rest of the campaign.":
-    "Esta es la última cara del villano: derrótala y ganas. El villano al que venzas queda fuera del resto de la campaña.",
+  "This is the villain's last side: defeat it and you win. The villain you beat won't be drawn again, though some of them return later as minions.":
+    "Esta es la última cara del villano: derrótala y ganas. El villano al que venzas no volverá a salir, aunque algunos regresan más tarde como Esbirros.",
   "Every door in the fortress slams at once. The Hand would like {you} to stay outside.":
     "Todas las puertas de la fortaleza se cierran de golpe. La Mano prefiere que {you} se quede fuera.",
   "If this stage fills, you lose.": "Si se completa esta etapa, pierdes.",

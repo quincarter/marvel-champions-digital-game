@@ -174,7 +174,7 @@ export const FNE_BATTLE: BattleStory = {
       on: { kind: "turnedOver", cardId: "60129a" },
       voice: "you",
       text: "Window to window. Pull over!",
-      note: "Now you can damage the villain. If there is threat on the main scheme when the round ends, they pull out front again.",
+      note: "Each player takes 1 indirect damage, the villain takes 2 per player, and now you can damage them. If there is threat on the main scheme when the round ends, they pull out front again.",
       citation: "MC60 p. 19",
     },
     {

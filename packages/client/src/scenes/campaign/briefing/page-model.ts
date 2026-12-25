@@ -10,7 +10,6 @@ import type { PictureLeases } from "../../../dom/picture-leases.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { t } from "../../../i18n/translate.js";
 import { DECK_NOTE_EXEMPT, type BriefingView } from "../../../view/campaign-briefing-model.js";
-import { missionDifferencesOf } from "../../../view/mission-differences-model.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
 import type { WaitingPanel } from "../../../view/campaign-modular-call-model.js";
 import type { BriefingPageModel } from "../../../views/briefing/mc-briefing-page/mc-briefing-page.types.js";
@@ -21,7 +20,7 @@ import { briefingTextIn, waitingNoteIn } from "./copy.js";
 import type { BriefingHints } from "./hints.js";
 import { NO_SECTIONS, poolModelOf, sectionsModelOf } from "./sections/sections-model.js";
 import { currentNodeIdOf } from "../../../view/campaign-issue-pick.js";
-import { issueScenarioIdOf } from "../../mission-guide/page-model.js";
+import { issueScenarioIdOf, missionDifferencesIn } from "../../mission-guide/page-model.js";
 import { issueGuideDataOf } from "./guide-data.js";
 import { speakerModelOf } from "./speaker-model.js";
 import { briefingViewFor } from "./view-of.js";
@@ -33,22 +32,10 @@ function differencesOf(state: BriefingState, record: CampaignRecord, phone: bool
   if (!state.pending && !record.attempt && !state.composeFailed) return null;
   const issue = issueGuideDataOf(state.definition, record);
   if (!issue) return null;
-  const { nodeId, scenarioId, log = {}, modes = {}, players = 1, toggles = [], instructions = [], villain } = issue;
-  const points = missionDifferencesOf({
-    campaignId: record.campaignId as string,
-    nodeId,
-    scenarioId,
-    inCampaign: true,
-    shared: log,
-    modes,
-    seats: players,
-    toggles,
-    villain,
-    instructions,
-  });
+  const points = missionDifferencesIn(issue);
   if (points.length === 0) return null;
   // Headlines only where space is short: a phone, or while a question waits under it.
-  return { key: `${record.id}:${nodeId}`, points, startOpen: !phone && !state.pending, guide: true };
+  return { key: `${record.id}:${issue.nodeId}`, points, startOpen: !phone && !state.pending, guide: true };
 }
 
 const countOf = (row: BriefingView["decks"][number]): string =>

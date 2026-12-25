@@ -79,8 +79,8 @@ export const COMIC_ES_FNE: Readonly<Record<string, string>> = {
   "This scenario is marked in the campaign log, so Jackknifed Tanker Truck is revealed at the start. While it is in play, the villain can't be dealt damage, so hitting them doesn't slow the chase either.":
     "Este escenario tiene una marca en el registro de campaña, así que se muestra Camión cisterna atravesado al empezar. Mientras esté en juego, no se puede infligir daño al villano, así que atacarlo tampoco frena la persecución.",
   "Window to window. Pull over!": "Ventanilla con ventanilla. ¡Para el coche!",
-  "Now you can damage the villain. If there is threat on the main scheme when the round ends, they pull out front again.":
-    "Ahora puedes infligir daño al villano. Si hay amenaza en el plan principal al terminar la ronda, vuelve a adelantarse.",
+  "Each player takes 1 indirect damage, the villain takes 2 per player, and now you can damage them. If there is threat on the main scheme when the round ends, they pull out front again.":
+    "Cada jugador sufre 1 de daño indirecto, el villano sufre 2 por jugador y ahora puedes infligirle daño. Si hay amenaza en el plan principal al terminar la ronda, vuelve a adelantarse.",
   "The tanker rolls aside. In the getaway car, somebody checks the mirror and floors it.":
     "El camión cisterna se aparta. En el coche de la huida, alguien mira por el retrovisor y pisa a fondo.",
   "Jackknifed Tanker Truck no longer protects the villain from damage.":
