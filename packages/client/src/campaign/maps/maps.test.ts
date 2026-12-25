@@ -1,0 +1,29 @@
+/** Every campaign's map (#1688) against the campaign it maps: what it names exists, and what the map assumes of it holds. */
+import { describe, expect, it } from "vitest";
+import { campaignDefinitionIn } from "../pack-campaigns.js";
+import { CAMPAIGN_MAPS } from "./index.js";
+
+/** The log fields a place can put into words (`view/campaign-map-model.ts`). */
+const SAYABLE = ["number", "cardList", "cardRef"];
+
+describe.each(Object.entries(CAMPAIGN_MAPS))("the %s map", (campaignId, map) => {
+  const definition = campaignDefinitionIn(campaignId)!;
+
+  it("has a place for every issue, in the order they are played", () => {
+    const issues = map.places.flatMap((place) => (place.kind === "issue" ? [place.nodeId] : []));
+    expect(issues).toEqual(definition.graph.nodes.map((node) => node.id));
+  });
+
+  it("remembers only log fields it can put into words", () => {
+    for (const { field } of map.memories)
+      expect(SAYABLE, field).toContain(definition.logFields.find((candidate) => candidate.id === field)?.type.kind);
+  });
+
+  it("stops at the Market only before an issue whose setup asks it first, so any other question means it is over", () => {
+    for (const place of map.places) {
+      if (place.kind !== "market") continue;
+      const node = definition.graph.nodes.find((candidate) => candidate.id === place.before);
+      expect(node?.setup[0]?.id, place.before).toMatch(/\.setup\.market$/);
+    }
+  });
+});

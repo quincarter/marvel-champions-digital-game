@@ -1,0 +1,64 @@
+/**
+ * A campaign's map (#1688): each issue is a place the crew flies to, and what the rulebook lets them do between issues is a
+ * place on the way. Data only, one file per campaign; a campaign with no map keeps the Run's plain columns. A map shows and
+ * opens what the run already allows and holds no rule.
+ */
+import type { MessageKey, PluralBase } from "../../i18n/translate.js";
+
+/** A spot on the map, as shares (0 to 1) of its width and height. */
+export interface MapPoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** Where something is on the wide map and on the tall one (a phone, a tablet held upright). */
+export interface MapSpot {
+  readonly wide: MapPoint;
+  readonly tall: MapPoint;
+}
+
+/** The part of a comic page (a square, in the page's pixels) a place's porthole looks at. */
+export interface MapWindow {
+  /** `ComicPage.file`, or the Market's artboard name. */
+  readonly file: string;
+  readonly x: number;
+  readonly y: number;
+  readonly size: number;
+}
+
+/** Something a won issue left in the log that its place remembers. */
+export interface MapMemorySpec {
+  /** The log field, read from what the issue's Victory instructions wrote. */
+  readonly field: string;
+  /** What it says, by how much was written; `{count}` and `{cards}` (the names) are filled in. */
+  readonly say: PluralBase;
+}
+
+interface MapPlaceBase {
+  readonly name: MessageKey;
+  readonly spot: MapSpot;
+  readonly window: MapWindow;
+  /** The place's own light, once the crew has reached it. */
+  readonly glow: string;
+}
+
+export interface MapIssueSpec extends MapPlaceBase {
+  readonly kind: "issue";
+  readonly nodeId: string;
+}
+
+export interface MapMarketSpec extends MapPlaceBase {
+  readonly kind: "market";
+  /** The issue this visit comes before: its setup is where the rulebook lets the players shop. */
+  readonly before: string;
+}
+
+export type MapPlaceSpec = MapIssueSpec | MapMarketSpec;
+
+export interface CampaignMap {
+  /** Where the crew flies in from. */
+  readonly start: MapSpot;
+  /** In the order the run reaches them. */
+  readonly places: readonly MapPlaceSpec[];
+  readonly memories: readonly MapMemorySpec[];
+}

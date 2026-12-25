@@ -14,6 +14,7 @@
  */
 import type { en } from "./en.js";
 import { ENDINGS_ES } from "./campaign-endings-es.js";
+import { CAMPAIGN_MAP_ES } from "./campaign-map-es.js";
 import { LOG_LINES_ES } from "./log-lines-es.js";
 
 export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
@@ -6589,4 +6590,5 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "aftermath.recap.node": "Reputación {number} alcanzada",
   "aftermath.recap.nodeWhy": "Vuestra reputación llegó a {number}.",
   "aftermath.recap.open": "Lo que quedó en el registro ▸",
+  ...CAMPAIGN_MAP_ES,
 };

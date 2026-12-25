@@ -1,0 +1,297 @@
+/**
+ * The campaign map's page model (#1688): the map model (`view/campaign-map-model.ts`) in words and pictures, and the plate
+ * for the place selected. The elements render this and decide nothing.
+ */
+import type { CampaignLog } from "@mc/engine";
+import { campaignCardsById } from "../../../content/campaign-pool.js";
+import { issueTitleIn, villainIn } from "../../../campaign/campaign-text.js";
+import type { MapWindow } from "../../../campaign/maps/campaign-map.js";
+import { storyFor, type CampaignStory } from "../../../campaign/story.js";
+import type {
+  MapActionModel,
+  MapPlaceLook,
+  MapPlaceModel,
+  RunMapModel,
+  RunPlateModel,
+} from "../../../components/run/run-map.types.js";
+import { t, tPlural } from "../../../i18n/translate.js";
+import { artboardPicture, campaignPagePicture } from "../../../ui/campaign-chrome.js";
+import type {
+  CampaignMapModel,
+  MapIssuePlace,
+  MapMarketPlace,
+  MapPlace,
+  MapSeatUnits,
+} from "../../../view/campaign-map-model.js";
+import type { CampaignRunModel, RunPageCrop } from "../../../view/campaign-run-model.js";
+import { cardDisplayName } from "../../../view/hero-names.js";
+import { cardNameIn } from "../../../view/market-card-text.js";
+import { cardPicture, heroFace, sourcePicture } from "../briefing/pictures.js";
+import type { RunPageInput } from "./page-model.js";
+
+/** How many pixels across a sealed place is baked: its colours come through, nobody's face does. */
+const SEALED_CELLS = 7;
+
+export interface RunMapInput {
+  readonly model: CampaignMapModel;
+  readonly start: RunMapModel["start"];
+  readonly seats: CampaignLog["seats"];
+  /** The place chosen, or null for where the crew is. */
+  readonly selected: string | null;
+  /** Back from a place's own page rather than newly here. */
+  readonly returning: boolean;
+  readonly reducedMotion: boolean;
+}
+
+type Input = RunPageInput & { readonly map: RunMapInput; readonly model: CampaignRunModel };
+
+const nameOfCard = (cardId: string): string => {
+  const card = campaignCardsById().get(cardId);
+  return cardNameIn(cardId, card ? cardDisplayName(card) : cardId);
+};
+
+function heroNameOf(seats: CampaignLog["seats"], seatNumber: number): string {
+  const seat = seats.find((candidate) => candidate.seatNumber === seatNumber);
+  const card = seat ? campaignCardsById().get(seat.identityCardId) : undefined;
+  return card ? cardDisplayName(card) : t("market.seatFallback", { number: seatNumber });
+}
+
+function lookOf(place: MapPlace): MapPlaceLook {
+  if (place.kind === "market") return place.state;
+  switch (place.row.status) {
+    case "finished":
+      return place.row.won ? "won" : "lost";
+    case "current":
+    case "open":
+      return "next";
+    case "sealed":
+      return "sealed";
+  }
+}
+
+function lineOf(place: MapPlace, look: MapPlaceLook): string {
+  switch (look) {
+    case "won":
+      return place.kind === "issue" && place.losses > 0
+        ? t("map.state.wonOnTry", { number: place.losses + 1 })
+        : t("map.state.won");
+    case "lost":
+      return t("map.state.lost");
+    case "next":
+      return place.kind === "issue" && place.row.status === "open" ? t("map.state.choice") : t("map.state.next");
+    case "sealed":
+      return t("map.state.sealed");
+    case "open":
+      return t("map.state.marketOpen");
+    case "passed":
+      return place.kind === "market" && place.bought.length === 0
+        ? t("map.state.marketMissed")
+        : t("map.state.marketPassed");
+    case "later":
+      return t("map.state.marketLater");
+    case "shut":
+      return t("map.state.marketShut");
+    case "unknown":
+      return t("map.state.marketUnknown");
+  }
+}
+
+/** The page or stall picture `window` looks into, and its size in its own pixels. */
+function pictureOf(input: Input, story: CampaignStory | undefined, kind: MapPlace["kind"], window: MapWindow) {
+  const stall = kind === "market";
+  const size = stall ? story?.stallKeeper : story?.pages?.find((page) => page.file === window.file);
+  const source = stall
+    ? artboardPicture(input.campaignId, window.file)
+    : campaignPagePicture(input.campaignId, window.file);
+  const src = sourcePicture(input.leases, source)?.src;
+  if (!size || !src) return null;
+  const rect = { x: window.x, y: window.y, w: window.size, h: window.size };
+  const crop: RunPageCrop = { file: window.file, width: size.width, height: size.height, rect, beats: [rect] };
+  return { src, crop };
+}
+
+function placeOf(input: Input, story: CampaignStory | undefined, place: MapPlace): MapPlaceModel {
+  const look = lookOf(place);
+  const sealed = look === "sealed";
+  const picture = pictureOf(input, story, place.kind, place.spec.window);
+  const name = sealed ? t("map.sealedName") : t(place.spec.name);
+  const line = lineOf(place, look);
+  // Its place in the run, which tells one Market from the next for a screen reader.
+  const between = place.kind === "market" ? betweenOf(place) : null;
+  const number = place.kind === "issue" ? place.row.number || null : null;
+  return {
+    id: place.id,
+    kind: place.kind,
+    look,
+    spot: place.spec.spot,
+    glow: place.spec.glow,
+    art:
+      sealed || !picture
+        ? { kind: "pixels", src: picture ? input.pixels(picture.src, picture.crop.rect, SEALED_CELLS) : null }
+        : { kind: "page", ...picture },
+    number,
+    name,
+    line,
+    label: [number === null ? null : t("map.kicker.issue", { number }), name, between, line].filter(Boolean).join(", "),
+  };
+}
+
+/** "+3 units for each hero", or one line a hero where they differ. */
+function earnedLines(seats: CampaignLog["seats"], earned: readonly MapSeatUnits[]): readonly string[] {
+  const first = earned[0];
+  if (!first) return [];
+  if (earned.length > 1 && earned.length === seats.length && earned.every((seat) => seat.units === first.units))
+    return [tPlural("map.earned", first.units)];
+  return earned.map(({ seatNumber, units }) => tPlural("map.earnedBy", units, { hero: heroNameOf(seats, seatNumber) }));
+}
+
+type Plate = Pick<RunPlateModel, "kicker" | "title" | "lines" | "cards"> & {
+  readonly actions: readonly Omit<MapActionModel, "glyph">[];
+};
+
+const act = (type: "market" | "briefing" | "finale", label: string): Plate["actions"][number] => ({
+  type,
+  target: "",
+  stop: type,
+  label,
+  primary: true,
+});
+
+function issuePlate(input: Input, place: MapIssuePlace): Plate {
+  const { row } = place;
+  const { seats, model: map } = input.map;
+  // An issue still to be chosen has no number and no villain to name yet.
+  const issue = row.number ? t("map.kicker.issue", { number: row.number }) : "";
+  const title = issueTitleIn(input.campaignId, row.nodeId, row.title);
+  if (row.status === "finished") {
+    return {
+      kicker: [issue, villainIn(row.villain ?? ""), lineOf(place, lookOf(place))].filter(Boolean).join(" · "),
+      title,
+      lines: [
+        ...earnedLines(seats, place.earned),
+        ...place.memories.map(({ spec, count, cardIds }) =>
+          tPlural(spec.say, count, { cards: cardIds.map(nameOfCard).join(", ") }),
+        ),
+      ],
+      cards: [],
+      actions: [
+        ...(row.pageCrop
+          ? [
+              {
+                type: "read" as const,
+                target: row.nodeId,
+                stop: `read:${row.nodeId}`,
+                label: t("map.act.read"),
+                primary: false,
+              },
+            ]
+          : []),
+        { type: "open", target: row.nodeId, stop: `issue:${row.nodeId}`, label: t("map.act.open"), primary: false },
+      ],
+    };
+  }
+  if (row.status === "current" || row.status === "open") {
+    const stop = map.places[map.here];
+    return {
+      kicker: [issue, villainIn(row.villain ?? ""), lineOf(place, "next")].filter(Boolean).join(" · "),
+      title,
+      lines: [
+        ...(place.losses > 0 ? [tPlural("map.tries", place.losses)] : []),
+        stop?.kind === "market" ? t("map.next.marketFirst") : t("map.next.fresh"),
+      ],
+      cards: [],
+      actions: [act("briefing", row.pageCrop ? t("run.cta.read", { number: row.number }) : t("run.cta.briefing"))],
+    };
+  }
+  return {
+    kicker: `${issue} · ${t("map.state.sealed")}`,
+    title: t("map.sealedName"),
+    lines: [t("map.sealed.body")],
+    cards: [],
+    actions: [],
+  };
+}
+
+/** "Between issues 2 and 3". */
+const betweenOf = (place: MapMarketPlace): string =>
+  t("map.kicker.market", { before: place.before - 1, number: place.before });
+
+function marketPlate(input: Input, place: MapMarketPlace): Plate {
+  const { seats } = input.map;
+  const hero = (seatNumber: number): string => heroNameOf(seats, seatNumber);
+  const lines = (): readonly string[] => {
+    switch (place.state) {
+      case "open":
+        return [
+          t("map.market.open", { number: place.before }),
+          place.wallets
+            .map(({ seatNumber, units }) => tPlural("map.units", units, { hero: hero(seatNumber) }))
+            .join(" · "),
+        ];
+      case "passed":
+        return [place.bought.length > 0 ? t("map.market.bought") : t("map.market.nothing")];
+      case "later":
+        return [t("map.market.later", { number: place.before - 1 })];
+      case "shut":
+        return [t("map.market.shut")];
+      case "unknown":
+        return [t("map.market.unknown")];
+    }
+  };
+  return {
+    kicker: [betweenOf(place), lineOf(place, place.state)].join(" · "),
+    title: t(place.spec.name),
+    lines: lines(),
+    cards: place.bought.map(({ seatNumber, cardId }) => {
+      const name = nameOfCard(cardId);
+      return { cardId, name, hero: hero(seatNumber), picture: cardPicture(input.leases, cardId, name) };
+    }),
+    actions: place.state === "open" ? [act("market", t("map.act.market"))] : [],
+  };
+}
+
+function plateOf(input: Input, place: MapPlace): RunPlateModel {
+  const { model: run } = input;
+  const { model: map } = input.map;
+  const plate = place.kind === "issue" ? issuePlate(input, place) : marketPlate(input, place);
+  const crew = map.places[map.here];
+  const ended = run.won || run.lost || run.finished;
+  const actions: Plate["actions"] = [
+    ...plate.actions,
+    // A won run's way on is its Finale, from every place; a run under way always offers the way back to the crew.
+    ...(run.won ? [act("finale", t("run.finale"))] : []),
+    ...(!ended && plate.actions.every((action) => !action.primary) && crew && crew.id !== place.id
+      ? [{ type: "place" as const, target: crew.id, stop: "crew", label: t("map.act.here"), primary: true }]
+      : []),
+  ];
+  const over = run.won ? [t("run.won")] : run.lost || run.finished ? [t("run.over")] : [];
+  return {
+    ...plate,
+    glow: place.spec.glow,
+    lines: crew?.id === place.id ? [...over, ...plate.lines] : plate.lines,
+    actions: actions.map((action) => ({ ...action, glyph: action.primary ? input.glyphs.cta : null })),
+  };
+}
+
+export function runMapPageOf(input: Input): { readonly stage: RunMapModel; readonly plate: RunPlateModel } {
+  const { model, seats, selected, start, returning, reducedMotion } = input.map;
+  const story = storyFor(input.campaignId);
+  const chosen = model.places.find((place) => place.id === selected) ?? model.places[model.here]!;
+  return {
+    stage: {
+      label: t("map.label"),
+      start,
+      places: model.places.map((place) => placeOf(input, story, place)),
+      here: model.here,
+      hereLabel: t("map.here"),
+      selected: chosen.id,
+      crew: seats.map((seat) => ({
+        name: heroNameOf(seats, seat.seatNumber),
+        picture: heroFace(input.leases, seat.identityCardId, seat.identityPrinting),
+      })),
+      returning,
+      reducedMotion,
+    },
+    plate: plateOf(input, chosen),
+  };
+}
