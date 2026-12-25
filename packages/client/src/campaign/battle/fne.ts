@@ -165,7 +165,7 @@ export const FNE_BATTLE: BattleStory = {
     late(
       "getaway",
       "They had a head start on {you}, and they left a tanker across the road to keep it.",
-      "This scenario is marked in the campaign log, so Jackknifed Tanker Truck is revealed at the start. While it is in play, the villain can't be dealt damage, so hitting them doesn't slow the chase either.",
+      "This scenario is marked in the campaign log, so Jackknifed Tanker Truck is revealed at the start. While it is in play, the villain can't be dealt damage, and its crisis icon keeps you from removing threat from the main scheme. Clear it first.",
       "MC60 p. 19",
     ),
     maryHelps("getaway"),
