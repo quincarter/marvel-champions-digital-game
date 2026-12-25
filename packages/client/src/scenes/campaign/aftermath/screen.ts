@@ -36,7 +36,7 @@ import { AftermathFlow } from "./flow.js";
 import { ComicStage } from "./comic-stage.js";
 import { aftermathPageModelOf } from "./page-model.js";
 import { aftermathRoomViewOf, type AftermathRoomView } from "./room-model.js";
-import { newAftermathState, type AftermathState } from "./state.js";
+import { comicUp, newAftermathState, opensLogAfterComic, type AftermathState } from "./state.js";
 
 export function startAftermathScreen(
   start: CampaignRouteStart<"mc-aftermath-page", CampaignAftermathData>,
@@ -52,7 +52,7 @@ export function startAftermathScreen(
   /** The comic page's art as the leases of the draw in flight hold it, handed to the stage once the page has settled. */
   let comicPicture: { readonly src: string | null; readonly retry?: string } | null = null;
 
-  const comic = (): boolean => state.phase === "summary" && state.comicSteps.length > 0;
+  const comic = (): boolean => comicUp(state);
   const press = (key: string | null): void => {
     if (key !== null) host.stops.get(key)?.activate();
   };
@@ -218,6 +218,13 @@ export function startAftermathScreen(
     return flow.confirmSeat();
   };
 
+  /** Off the comic, however the player asks: what the issue logged first, when there is any, then on. */
+  const leaveComic = (): void => {
+    if (!comic() || !opensLogAfterComic(state)) return leaveToNext();
+    state.comicRead = true;
+    host.draw();
+  };
+
   /** "On to issue #N ▸" (or the finale, past the last issue). */
   const leaveToNext = (): void => {
     const record = state.record;
@@ -291,7 +298,8 @@ export function startAftermathScreen(
       case "next":
         // A tap while the camera is still settling skips ahead first, as the Phaser reader always did.
         if (comic() && stage.isSettling()) return stage.skipAhead();
-        return leaveToNext();
+        // The last beat turns to what the issue logged first; the button there goes on.
+        return leaveComic();
       case "comic":
         if (stage.isSettling()) return stage.skipAhead();
         state.comicCurrent =
@@ -332,14 +340,15 @@ export function startAftermathScreen(
       // Once the page has settled, the reader draws into its stage.
       void host.after(paintComic);
     },
+    renderedEvent: "mc-aftermath-rendered",
     hoverBlocked: () => typing,
     focus: () => ({
       blocked: () => screen.isActive(SCENES.inspect) || typing || state.busy,
       // The guided read is skippable (B, Start and View leave it for the next stop); a question still open is not. Elsewhere B just
       // drops focus, as it did before (a question still open cannot be backed out of).
-      onCancel: () => (comic() ? leaveToNext() : host.route.focusKey(null)),
-      onView: () => (comic() ? leaveToNext() : undefined),
-      onPause: () => (comic() ? leaveToNext() : press(primaryKey())),
+      onCancel: () => (comic() ? leaveComic() : host.route.focusKey(null)),
+      onView: () => (comic() ? leaveComic() : undefined),
+      onPause: () => (comic() ? leaveComic() : press(primaryKey())),
       primary: () => primaryKey(),
       // The collection picker: LB / RB step the aspect chips; the stick and the page keys scroll.
       onTab: (direction) => stepAspect(direction),

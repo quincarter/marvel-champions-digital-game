@@ -389,7 +389,7 @@ const handledWords: HandledWords = (fact) => {
 const NEXT_SCENARIO_CALL: SetupCallCopy = {
   name: "Choose the next scenario",
   explain:
-    "Pick which of the open scenarios to play next. The open ones are the five underling scenarios you have not beaten yet; each one's villain is chosen right after you pick. The Kingpin comes only after all five are done.",
+    "Pick which of the open scenarios to play next. The open ones are the underling scenarios that are neither completed nor failed; each one's villain is chosen right after you pick. Kingpin comes only once all five are completed or failed.",
 };
 
 export const FNE_STORY: CampaignStory = {

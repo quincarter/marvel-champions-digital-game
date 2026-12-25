@@ -29,21 +29,8 @@ export const McAftermathStoryStyles = css`
     align-self: flex-start;
     max-width: min(420px, calc(100% - 32px));
     margin: -64px 16px 16px;
-    padding: 10px 14px;
-    background: var(--mc-fill-card);
-    color: var(--mc-text-ink);
-    border: 2px solid var(--mc-line-ink);
-    box-shadow: 4px 4px 0 var(--mc-fill-red);
-  }
-  .speaker {
-    margin-bottom: 4px;
-    opacity: 0.6;
-    color: var(--mc-text-ink);
-  }
-  .line {
-    margin: 0;
-    font-weight: 700;
-    font-size: 14px;
-    line-height: 1.35;
+    --bubble-tail-at: 40px;
+    --bubble-size: 14px;
+    --bubble-pad: 10px 14px;
   }
 `;

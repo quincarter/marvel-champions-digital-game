@@ -16,6 +16,7 @@ import { storyFor } from "../../campaign/story.js";
 import type { PackCampaignRef } from "../../engine/campaign-storage.js";
 import type { BookSpec } from "../../content/books.js";
 import { MISSION_PAGES } from "../../content/mission-pages.js";
+import { differencesBoxOf } from "../../campaign/differences/index.js";
 import type { SessionConfig } from "../../engine/host.js";
 import { loadedPacks } from "../../packs/pack-registry.js";
 import type { PackRuntime } from "../../packs/pack-runtime.js";
@@ -54,6 +55,12 @@ export interface MissionGuideData {
   readonly log?: Readonly<Record<string, LogValue>>;
   /** How many players the game is for. */
   readonly players?: number;
+  /** The villain picked for the scenario, by its encounter set. */
+  readonly villain?: string;
+  /** The campaign instructions the game was composed with, by id. */
+  readonly instructions?: readonly string[];
+  /** Opened over a running battle, so what it has told is listed. */
+  readonly overBattle?: true;
   /** Opens on this section instead of the contents. */
   readonly section?: "differences";
 }
@@ -63,8 +70,8 @@ export interface MissionGuideData {
  * or a community campaign playing the scenario) gets only the points that come from the scenario's own cards.
  */
 export function missionDifferencesIn(data: MissionGuideData): readonly ShownDifference[] {
-  const { scenarioId, campaignId, nodeId, log, modes, players, toggles } = data;
-  const box = MISSION_PAGES.get(scenarioId)?.campaignId;
+  const { scenarioId, campaignId, nodeId, log, modes, players, toggles, villain, instructions } = data;
+  const box = MISSION_PAGES.get(scenarioId)?.campaignId ?? differencesBoxOf(scenarioId);
   if (!box) return [];
   const definition = campaignDefinitionOf(box);
   const inCampaign = campaignId === box;
@@ -78,6 +85,8 @@ export function missionDifferencesIn(data: MissionGuideData): readonly ShownDiff
     ...(log ? { shared: log } : {}),
     ...(modes ? { modes } : {}),
     ...(players ? { seats: players } : {}),
+    ...(villain ? { villain } : {}),
+    ...(instructions ? { instructions } : {}),
     ...(toggles ? { toggles } : {}),
   });
 }

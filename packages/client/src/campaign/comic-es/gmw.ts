@@ -157,8 +157,7 @@ export const COMIC_ES_GMW: Readonly<Record<string, string>> = {
   "Mine, {you}. As it was always going to be.": "Mía, {you}. Como siempre iba a ser.",
   "Ronan gets no extra boost card while he holds it, but at stage 2 no threat can be removed from the main scheme. A hero dealing him 3 or more damage in one attack takes it back, unless Superior Tactics is in play.":
     "Ronan no recibe carta de aumento adicional mientras la tenga, pero en la etapa 2 no se puede quitar amenaza del plan principal. Un héroe que le inflija 3 o más de daño en un solo ataque la recupera, salvo que Superioridad táctica esté en juego.",
-  "Enough. I will take what is mine from your wreckage, {you}.":
-    "Basta. Recogeré lo que es mío de entre tus restos, {you}.",
+  "Enough. This ends over your wreckage, {you}.": "Basta. Esto termina sobre tus restos, {you}.",
   "While Ronan holds the Power Stone, no threat can be removed from this scheme. If it fills you lose, and in an Expert campaign that ends the run.":
     "Mientras Ronan tenga la Gema del Poder, no se puede quitar amenaza de este plan. Si se llena, perdéis, y en una campaña Experto ahí acaba la campaña.",
   "His fleet is falling back! {friend}, it's just him now.": "¡Su flota se retira! {friend}, ya solo queda él.",

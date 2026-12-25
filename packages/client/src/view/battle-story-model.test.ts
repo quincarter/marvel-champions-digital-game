@@ -16,6 +16,7 @@ import {
   battleLinesFor,
   battleOpening,
   beatsTold,
+  conditionsOf,
   logMarks,
   storyLogOf,
   storyUnread,
@@ -380,10 +381,41 @@ describe("the written lines", () => {
       const beats = Object.values(story).flat();
       expect(new Set(beats.map((beat) => beat.id)).size, box).toBe(beats.length);
       for (const { id, on } of beats) {
-        const cards = on.kind === "defeated" ? on.cardIds : "cardId" in on ? [on.cardId] : [];
+        const cards = "cardIds" in on ? on.cardIds : "cardId" in on ? [on.cardId].flat() : [];
         for (const card of cards) expect(CARDS_BY_ID.has(card), `${id}: ${card}`).toBe(true);
       }
     }
+  });
+
+  test("a line that stands aside for another names one earlier in its battle", () => {
+    for (const [, story] of boxes) {
+      for (const beats of Object.values(story)) {
+        const ids = beats.map((beat) => beat.id);
+        beats.forEach(({ id, unless, notWith }, at) => {
+          for (const other of [...(unless ? [unless] : []), ...(notWith ?? [])])
+            expect(ids.slice(0, at), id).toContain(other);
+        });
+      }
+    }
+  });
+
+  test("no game can hear more than 7 of Fear No Evil's, MojoMania's or Shadowland's", () => {
+    for (const box of ["fne", "mojo", "shadowland"])
+      for (const [node, beats] of Object.entries(battleStoryOf(box))) {
+        const villains = new Set(beats.flatMap((beat) => beat.villain ?? []));
+        const facts = [...new Set(beats.flatMap((beat) => conditionsOf(beat.when)).map((when) => when.flag))];
+        for (const villain of villains.size > 0 ? villains : [undefined])
+          // Every way the log can stand: each field it is asked about, held or not.
+          for (let past = 0; past < 2 ** facts.length; past++) {
+            const held = (flag: string): boolean => (past & (1 << facts.indexOf(flag))) !== 0;
+            const heard = beats.filter(
+              (beat) =>
+                (beat.villain === undefined || beat.villain === villain) &&
+                conditionsOf(beat.when).every(({ flag, is }) => held(flag) === is),
+            );
+            expect(heard.length, `${node}: ${heard.map((beat) => beat.id).join()}`).toBeLessThanOrEqual(7);
+          }
+      }
   });
 
   test("a line naming a friend has one for a hero alone", () => {
@@ -400,7 +432,8 @@ describe("the written lines", () => {
       const fields = definition.logFields.map((field) => field.id);
       for (const [node, beats] of Object.entries(story)) {
         expect(nodes, box).toContain(node);
-        for (const beat of beats) if (beat.when) expect(fields, beat.id).toContain(beat.when.flag);
+        for (const beat of beats)
+          for (const when of conditionsOf(beat.when)) expect(fields, beat.id).toContain(when.flag);
       }
     }
   });

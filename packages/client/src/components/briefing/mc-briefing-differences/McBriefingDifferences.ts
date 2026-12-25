@@ -75,7 +75,7 @@ export class McBriefingDifferences extends BriefingElement {
           (point) =>
             html`<li>
               <h3>${point.title}</h3>
-              ${open ? html`<p>${point.text} <span class="page">${point.page}</span></p>` : nothing}
+              ${open ? html`<p>${point.text}${point.page ? html` <span class="page">${point.page}</span>` : nothing}</p>` : nothing}
               ${
                 open && point.items.length > 0
                   ? html`<ul class="items">

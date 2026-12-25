@@ -21,7 +21,7 @@ import {
 } from "./campaign-run-model.js";
 import { issueVillainNameOf } from "./campaign-issue-pick.js";
 import { plainWriteRows } from "./campaign-write-words.js";
-import { resolvedWritesOf, unlistedFieldIds } from "./campaign-log-deltas.js";
+import { grantSeatReader, resolvedWritesOf, unlistedFieldIds } from "./campaign-log-deltas.js";
 
 /** A field's short word if one is known, else the printed sheet label, lowercased so it reads mid-sentence. */
 /**
@@ -106,15 +106,7 @@ function writeRowsOf(
   unlisted: ReadonlySet<string>,
 ): readonly IssueWriteRow[] {
   const rows: IssueWriteRow[] = [];
-  // A `cardRef` write's seat, keyed by the card it names — a grant for that same card (below) reads the hero it
-  // belongs to off this map rather than guessing from array position, which a declined `optional` choice (fewer
-  // grants than seats) would otherwise misalign.
-  const seatOfCard = new Map<string, number>();
-  for (const write of entry.steps.flatMap((step) => (step.skipped ? [] : step.writes))) {
-    if (write.value.kind === "cardRef" && write.seatNumber !== null) {
-      seatOfCard.set(write.value.cardId as string, write.seatNumber);
-    }
-  }
+  const seatOfGrant = grantSeatReader(entry);
   // `resolvedWritesOf`: an `add`-mode number write only appears here at its group's *last* (delta-adjusted)
   // occurrence — every other write kind/mode still appears once per write, exactly as printed today.
   for (const group of resolvedWritesOf(entry, (fieldId) => !unlisted.has(fieldId))) {
@@ -167,7 +159,8 @@ function writeRowsOf(
     );
     step.grants.forEach((grant, grantIndex) => {
       if (namedByListWrite.has(grant.cardId)) return;
-      const hero = grantHeroName(seatOfCard, grant.cardId as string, heroNameOfSeat);
+      const seat = seatOfGrant(grant);
+      const hero = seat === null ? null : heroNameOfSeat(seat);
       const base = cardName(grant.cardId);
       const forRest = grant.permanence === "campaign" ? t("issue.forCampaign") : t("issue.forGame");
       rows.push({
@@ -189,15 +182,6 @@ function writeRowsOf(
     });
   });
   return rows;
-}
-
-function grantHeroName(
-  seatOfCard: ReadonlyMap<string, number>,
-  cardId: string,
-  heroNameOfSeat: HeroNameOfSeat,
-): string | null {
-  const seatNumber = seatOfCard.get(cardId);
-  return seatNumber === undefined ? null : heroNameOfSeat(seatNumber);
 }
 
 /** Every seat's own printed name, resolved through the same `cardName` the rest of the row already uses. */

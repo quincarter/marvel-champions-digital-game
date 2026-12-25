@@ -11,7 +11,7 @@ describe("mc-aftermath-story", () => {
     const el = await mount("mc-aftermath-story", { model: story });
     const words = wordsOf(el);
     expect(words).toContain("Panel art: Crossbones");
-    expect(words).toContain("Nick Fury");
+    expect(words).toContain("NICK FURY");
     expect(words).toContain("Good work, team.");
   });
 });

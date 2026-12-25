@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
+import type { VillainCard } from "@mc/content";
 import {
   applyCommand,
   maxHitPoints,
@@ -10,7 +11,9 @@ import {
   type InstanceId,
 } from "@mc/engine";
 import { setArtLanguage } from "../art/art-source.js";
-import { POOL_DEPS } from "../content/pool.js";
+import { CAMPAIGNS } from "@mc/cards";
+import { battleStoryOf } from "../campaign/battle/index.js";
+import { POOL_CARDS, POOL_DEPS, POOL_SCENARIOS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { en } from "../i18n/en.js";
 import { inLanguage } from "../i18n/translate.js";
@@ -379,6 +382,21 @@ describe("lines", () => {
     expect(heard).toBeGreaterThan(0);
   });
 
+  test("every villain of a campaign with battle lines has words of their own", () => {
+    for (const box of ["fne", "gmw", "mojo", "mts", "shadowland"]) {
+      const sets = CAMPAIGNS[box]!.graph.nodes.flatMap(({ id, scenario }) => {
+        const played = scenario.kind === "fixed" ? scenario.scenarioId : undefined;
+        const own = POOL_SCENARIOS.find((each) => each.id === played)?.encounterSetIds ?? [];
+        return [...own, ...(battleStoryOf(box)[id] ?? []).flatMap((beat) => beat.villain ?? [])] as string[];
+      });
+      const villains = POOL_CARDS.filter(
+        (card) => card.type === "villain" && card.encounterSetIds.some((set) => sets.includes(set)),
+      );
+      expect(villains.length, box).toBeGreaterThan(0);
+      for (const { name } of villains) expect(VILLAIN_LINES[name], `${box}: ${name}`).toBeDefined();
+    }
+  });
+
   test("no token left in any line, in either language", () => {
     const all: Array<[ReactionKind, readonly ReactionLine[]]> = [
       ...Object.entries(SHARED_LINES),
@@ -634,10 +652,10 @@ test("a line at the end of the player phase follows the last hero's turn", () =>
 
 test("a Spanish villain spoken to by name drops the article", () => {
   const id = GAME.instances[VILLAIN]!.cardId as string;
-  const named: GameState = {
-    ...GAME,
-    cardPool: { ...GAME.cardPool, [id]: { ...GAME.cardPool[id]!, name: "El Coleccionista" } },
-  };
+  const name = "El Coleccionista";
+  const card = GAME.cardPool[id]! as VillainCard;
+  const renamed: VillainCard = { ...card, name, sides: [{ ...card.sides[0], name }] };
+  const named: GameState = { ...GAME, cardPool: { ...GAME.cardPool, [id]: renamed } };
   inLanguage("es", () => {
     const said: string[] = [];
     for (let i = 0; i < 8; i++) {

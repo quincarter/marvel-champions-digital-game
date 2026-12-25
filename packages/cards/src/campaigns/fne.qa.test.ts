@@ -565,6 +565,22 @@ describe("an ally removed from the game at Victory leaves the deck by title (MC6
     expect(removedTitles(one.after)).toEqual([DAREDEVIL_ALLY]);
   });
 
+  it("a card that left only because its owner was eliminated is not recorded, like the rest of that player's cards", () => {
+    const gone = runGame(newLog(7, STANDARD, both), {
+      events: (played) => [
+        {
+          type: "cardMoved",
+          instanceId: all(played, DAREDEVIL_ALLY)[0]!,
+          cardId: cardId(DAREDEVIL_ALLY),
+          from: { kind: "victoryDisplay" },
+          to: { kind: "removedFromGame" },
+          why: { kind: "takenByEffect", sourceInstanceId: played.mainScheme.instanceId, ownerEliminated: true },
+        } as never,
+      ],
+    });
+    expect(removedTitles(gone.after)).toEqual([]);
+  });
+
   it("the next game's deck surgery removes every card of that title from both decks, and none is in that game", () => {
     expect(two.composed.removedFromCampaign.some((face) => face.cardId === cardId(DAREDEVIL_ALLY))).toBe(true);
     // Every card titled Daredevil leaves, including Elektra's Daredevil ally (63005): her pack is not ready, so the
