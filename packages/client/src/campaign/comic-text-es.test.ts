@@ -14,7 +14,7 @@ import {
 /** Every base box. A box whose comic is the rulebook's own lettered pages has no text of ours and no entry. */
 const BOXES = ["trors", "gmw", "mts", "sm", "mut_gen", "mojo", "next_evol", "aoa", "aos", "fne", "shadowland"];
 
-/** Every caption, line, narration fallback and sound effect a box's comic reader, issue opener or stage splash can show. */
+/** Every caption, line, narration fallback and sound effect a box's comic reader, opener or stage splash can show. */
 function beatTextOf(campaignId: string): Set<string> {
   const story = storyFor(campaignId)!;
   const found = new Set<string>();

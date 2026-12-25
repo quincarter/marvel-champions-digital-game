@@ -186,7 +186,7 @@ export const COMIC_ES_MUT_GEN: Readonly<Record<string, string>> = {
   "Master Mold is the factory, the plan and the army, all at once.":
     "El Molde Maestro es la fábrica, el plan y el ejército, todo a la vez.",
   "This is a home, not a battlefield. They did not ask, and neither did the Brotherhood.":
-    "Esto es un hogar, no un campo de batalla. Nadie pidió permiso, y la Hermandad tampoco.",
+    "Esto es un hogar, no un campo de batalla. No pidieron permiso, y la Hermandad tampoco.",
   "Magneto stops holding back. Metal bends for him, and so do the walls.":
     "Magneto deja de contenerse. El metal se dobla ante él, y las paredes también.",
 };

@@ -37,15 +37,20 @@ export function campaignBeatFor(
   const story = issueStoryFor(campaign.campaignId, campaign.nodeId);
   const line = story?.stageLines[stage];
   if (!line) return null;
-  // The card's name in the app language; a villain the card text table lacks takes the name the campaign bills it by.
   const villain = cardOf(game, flip.instanceId);
-  const villainName = villainIn(villain ? cardNameIn(villain.id as string, villain.name) : (story?.villain ?? ""));
   return {
     campaignId: campaign.campaignId,
     nodeId: campaign.nodeId,
     stage,
     round: game.round,
-    villainName,
+    ...(villain ? { villainCardId: villain.id as string } : {}),
+    villainName: villain?.name ?? story?.villain ?? "",
     scenarioId: config.scenarioId,
   };
+}
+
+/** The villain's name in the app language: its card's, or (with no card text loaded) the campaign's billing. */
+export function beatVillainName(beat: Pick<CampaignBeatData, "villainCardId" | "villainName">): string {
+  const { villainCardId, villainName } = beat;
+  return villainIn(villainCardId ? cardNameIn(villainCardId, villainName) : villainName);
 }
