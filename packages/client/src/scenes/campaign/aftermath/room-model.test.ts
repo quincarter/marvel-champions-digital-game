@@ -93,6 +93,16 @@ describe("aftermathRoomViewOf", () => {
     expect(view.bar.reason).toBe("Waiting for Player 2.");
   });
 
+  it("never waits for a guest whose hero sits out the victory steps", () => {
+    const view = aftermathRoomViewOf(
+      input(state([seat(1), seat(2, { status: "done" }), seat(3)]), {
+        pending: { chooser: "eachSeat", seatNumber: 1, instructionId: "i", slot: "s", sittingOut: [2] },
+      }),
+    );
+    expect(view.model?.seats.map((s) => s.seat)).toEqual([1, 3]);
+    expect(view.waiting).toEqual({ 3: "Waiting for Player 3" });
+  });
+
   it("offers Answer for and Hand to on an away hero with a question open, and the list when it is open", () => {
     const between = state([seat(1), seat(2, { status: "away" })]);
     const closed = aftermathRoomViewOf(input(between)).model!.seats[1]!;

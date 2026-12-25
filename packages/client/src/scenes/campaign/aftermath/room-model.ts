@@ -23,7 +23,10 @@ export interface AftermathRoomInput {
   /** The room's host participant (this device). */
   readonly hostId: string | null;
   /** The question the fold is blocked on, or null (the summary). */
-  readonly pending: Pick<CampaignPendingChoice, "chooser" | "seatNumber" | "instructionId" | "slot"> | null;
+  readonly pending: Pick<
+    CampaignPendingChoice,
+    "chooser" | "seatNumber" | "instructionId" | "slot" | "sittingOut"
+  > | null;
   /** The key of `pending` (`campaignChoiceKey`). */
   readonly pendingKey: string | null;
   readonly heroNameOf: (seatNumber: number) => string;
@@ -145,7 +148,9 @@ export function aftermathRoomViewOf(input: AftermathRoomInput): AftermathRoomVie
     number === null ? undefined : between.seats.find((seat) => seat.seatNumber === number);
 
   const waiting: Record<number, string> = {};
-  const seats: AftermathRoomSeatModel[] = between.seats.map((seat) => {
+  // A hero defeated in a won expert scenario is never asked, so the strip leaves them out as the columns do.
+  const askable = between.seats.filter((seat) => !(askingSeats && pending?.sittingOut?.includes(seat.seatNumber)));
+  const seats: AftermathRoomSeatModel[] = askable.map((seat) => {
     const tone = tones.get(seat.seatNumber) ?? "waiting";
     const hero = input.heroNameOf(seat.seatNumber);
     const open = between.prompts.some((prompt) => prompt.seatNumber === seat.seatNumber && prompt.picked === null);

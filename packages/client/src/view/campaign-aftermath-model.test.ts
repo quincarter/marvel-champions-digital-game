@@ -290,6 +290,32 @@ describe("MC27 node 1's dealt-per-seat S.H.I.E.L.D. Tech choice (sm.reputation.m
     expect(seat2ColumnAfter.rows.every((row) => row.takenByHeroName === null)).toBe(true);
   }, 30_000);
 
+  test("a hero defeated in a won expert scenario gets no column, and the others commit without them", async () => {
+    const svc = service();
+    const { record, won } = await seedSmWonGame(svc);
+    const expert = {
+      ...record,
+      attempt: {
+        ...record.attempt!,
+        modes: { campaign: { campaignId: record.campaignId, expertCampaign: true as const } },
+      },
+    };
+    const state = {
+      ...won,
+      players: won.players.map((player, i) => (i === 1 ? { ...player, eliminated: true } : player)),
+    };
+    const seats = record.seats.map((seat) => ({ seatNumber: seat.seatNumber, heroName: `Seat ${seat.seatNumber}` }));
+    const optionOf = (cardId: CardId) => aftermathOptionOf(cardId, CARDS_BY_ID);
+
+    const first = await svc.foldState(expert, state, [], []);
+    if (first.kind !== "pending") throw new Error("expected the shieldTech choice");
+    expect(first.choice.slot).toBe("shieldTech");
+    let group = startAftermathGroup(first.choice, seats, optionOf);
+    expect(aftermathColumns(group, (n) => `Seat ${n}`).map((column) => column.seatNumber)).toEqual([1]);
+    group = decideForSeat(group, 1, { kind: "picked", cardId: first.choice.options[0]! as CardId });
+    expect(readyToCommit(group)).toBe(true);
+  }, 30_000);
+
   test("decideForSeat refuses a card seat 2 was never dealt", async () => {
     const svc = service();
     const { record, won } = await seedSmWonGame(svc);
