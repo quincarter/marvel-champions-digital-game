@@ -141,6 +141,7 @@ export const TRORS_BATTLE: BattleStory = {
       on: { kind: "opening" },
       voice: "you",
       text: "Look at those tanks. He's growing them faster than we can knock them down.",
+      solo: "Look at those tanks. He's growing them faster than I can knock them down.",
       note: "The main scheme gets a test counter every villain phase. At 3, a minion from the encounter deck engages the first player.",
     },
     {

@@ -386,7 +386,7 @@ export const VILLAIN_LINES: Readonly<Record<string, Partial<Record<ReactionKind,
     heroHalf: [
       ["villain", "Did that hurt, {you}? Are you sure it was real?", "¿Te ha dolido, {you}? ¿Seguro que era real?"],
     ],
-    mainEdge: [["villain", "And now, the grand finale!", "Y ahora, ¡el gran final!"]],
+    mainEdge: [["villain", "Hush! We are coming to my favorite part.", "¡Silencio! Se acerca mi parte favorita."]],
   },
   "Doctor Octopus": {
     villainHalf: [["villain", "A calculated loss. I have arms to spare.", "Una pérdida calculada. Me sobran brazos."]],

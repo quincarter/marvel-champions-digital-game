@@ -138,6 +138,10 @@ export const COMIC_ES_SM: Readonly<Record<string, string>> = {
   "Barricade's down! Now for that light.": "¡Barrera derribada! Ahora, a por esa luz.",
   "Brute Force Barricade no longer blocks the other side schemes. It has Victory 1, so it is worth 1 reputation if you win.":
     "Barrera de fuerza bruta ya no bloquea los demás planes secundarios. Tiene Victoria 1, así que vale 1 de reputación si ganáis.",
+  "Six killers in the room, and {you} still found time for the people caught in the middle.":
+    "Seis asesinos en la sala, y {you} aún ha sacado tiempo para la gente atrapada en medio.",
+  "Worth 1 reputation if you win. Issue #5 draws no more of these.":
+    "Vale 1 de reputación si ganáis. En el número 5 ya no sale ninguno más.",
   "That's daylight! {friend}, don't look back. Run!": "¡Es la luz del día! {friend}, no mires atrás. ¡Corre!",
   "That's daylight! Don't look back. Just run!": "¡Es la luz del día! Sin mirar atrás. ¡A correr!",
   "Light at the End has turned over with new threat on it. Remove the last of it from this side and you escape and win.":

@@ -94,7 +94,7 @@ const number = (value: number) => ({ kind: "number", value }) as const;
 const cards = (...ids: string[]) => ({ kind: "cardList", cardIds: ids.map((id) => cardId(id)) }) as const;
 
 describe("The Rise of Red Skull's battle lines", () => {
-  test("Crossbones: the opening, the Gem, and a real thwart of Crossbones' Assault", async () => {
+  test("Crossbones: the opening, both later stages of the main scheme, and his two side schemes", async () => {
     const game = heroForm(await battle("fresh"));
     expect(opening(game, "crossbones")).toEqual(["crossbones-opening"]);
     const second = advance(game, "04061a");

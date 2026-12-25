@@ -68,7 +68,7 @@ export const COMIC_ES_TRORS: Readonly<Record<string, string>> = {
   "The patrol breaks. The ones who don't run come straight for the heroes.":
     "La patrulla se rompe. Los que no huyen van directos a por los héroes.",
   "Clearing Hydra Patrol makes each player search the encounter deck and discard pile for a Hydra minion, which engages them.":
-    "Al derrotar Patrulla de Hydra, cada jugador busca en el mazo de encuentros y en su pila de descartes un esbirro Hydra, que se enfrenta a él.",
+    "Al derrotar Patrulla de Hydra, cada jugador busca en el mazo y la pila de descartes de encuentros un esbirro Hydra, que se enfrenta a él.",
   "He can't be everything at once anymore. Now he's only what he's standing on.":
     "Ya no puede serlo todo a la vez. Ahora solo es lo que pisa.",
   "Without Super Absorbing Power, his Ice, Metal, Stone or Wood trait comes only from the environment in play.":
@@ -100,6 +100,8 @@ export const COMIC_ES_TRORS: Readonly<Record<string, string>> = {
     "Tus amigos están muy cómodos, {you}. Todavía no he empezado con ellos.",
   "Hydra Prison holds a hero ally from each player who has one. Clear it and they return to their owners' hands. Win while it is still in play and those allies are out of your decks for the rest of the campaign.":
     "Prisión de Hydra retiene a un aliado propio del héroe de cada jugador que tenga alguno. Derrotadla y volverán a las manos de sus propietarios. Si ganáis con ella aún en juego, esos aliados quedan fuera de vuestros mazos el resto de la campaña.",
+  "Look at those tanks. He's growing them faster than I can knock them down.":
+    "Mira esos tanques. Los cultiva más rápido de lo que puedo tumbarlos.",
   "Look at those tanks. He's growing them faster than we can knock them down.":
     "Mira esos tanques. Los cultiva más rápido de lo que podemos tumbarlos.",
   "The main scheme gets a test counter every villain phase. At 3, a minion from the encounter deck engages the first player.":

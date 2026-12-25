@@ -5,13 +5,15 @@
  */
 import type { BattleBeat, BattleStory } from "./battle-story.js";
 
-/** Any of the five Community Service side schemes cleared, in the issues that record it (MC27 pp. 9, 11, 13, 22). */
-const service = (node: string, text: string, citation: string): BattleBeat => ({
+/** Any of the five Community Service side schemes cleared, in the issues that draw one (MC27 pp. 9, 11, 13, 15, 22). */
+const service = (node: string, text: string, citation: string, last = false): BattleBeat => ({
   id: `${node}-service`,
   on: { kind: "defeated", cardIds: ["27176", "27177", "27178", "27179", "27180"] },
   voice: "narrator",
   text,
-  note: "Worth 1 reputation if you win. It is also recorded, so no later issue draws it again.",
+  note: last
+    ? "Worth 1 reputation if you win. Issue #5 draws no more of these."
+    : "Worth 1 reputation if you win. It is also recorded, so no later issue draws it again.",
   citation,
 });
 
@@ -188,6 +190,12 @@ export const SM_BATTLE: BattleStory = {
       note: "Brute Force Barricade no longer blocks the other side schemes. It has Victory 1, so it is worth 1 reputation if you win.",
       citation: "MC27 p. 22",
     },
+    service(
+      "six",
+      "Six killers in the room, and {you} still found time for the people caught in the middle.",
+      "MC27 pp. 15, 22",
+      true,
+    ),
     {
       id: "six-chase",
       on: { kind: "becameCard", cardIds: ["27102b"] },
