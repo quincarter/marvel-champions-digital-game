@@ -149,8 +149,8 @@ export const AOS_DIFFERENCES: MissionDifferences = {
       add: [
         {
           expert: true,
-          en: "Expert: it starts with 2 threat per hero.",
-          es: "Experto: empieza con 2 de amenaza por héroe.",
+          en: "Expert: it starts with 2 threat per hero, and gains 2 more per hero when stage 3 begins.",
+          es: "Experto: empieza con 2 de amenaza por héroe y gana otros 2 por héroe al empezar la etapa 3.",
         },
         {
           when: { flag: "minionsAndSideSchemes", is: true },
@@ -266,8 +266,8 @@ export const AOS_DIFFERENCES: MissionDifferences = {
       from: "scenario",
       title: { en: "Accuse, then fight", es: "Acusa y luego lucha" },
       text: {
-        en: "When you are ready, name the means, motive, opportunity and mole. A wrong answer doesn't lose the game by itself, but it puts secrets on the Board, and you lose if all three turn. Then Zemo is unmasked with full hit points and a sword: defeat him to win.",
-        es: "Cuando lo tengas claro, di el medio, el motivo, la oportunidad y el topo. Fallar no te hace perder por sí solo, pero pone secretos en la junta, y pierdes si los tres se unen a él. Después Zemo queda desenmascarado, con toda su vida y una espada: derrótalo para ganar.",
+        en: "When you are ready, name the means, motive, opportunity and mole. A wrong answer doesn't lose the game by itself, but it puts secrets on the Board, and you lose if all three turn. Then Zemo is unmasked with full hit points and a sword, and the main scheme gains 1 threat per hero for each secret on a Board Member who has turned. Defeat him to win.",
+        es: "Cuando lo tengas claro, di el medio, el motivo, la oportunidad y el topo. Fallar no te hace perder por sí solo, pero pone secretos en la junta, y pierdes si los tres se unen a él. Después Zemo queda desenmascarado, con toda su vida y una espada, y el plan principal gana 1 de amenaza por héroe por cada secreto en los miembros de la junta que se hayan unido a él. Derrótalo para ganar.",
       },
       page: "MC50 p. 19",
       cards: ["50165a", "50166a", "50167a", "50170"],

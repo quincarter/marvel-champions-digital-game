@@ -13,8 +13,10 @@ import {
   reveal,
   withLog,
   fill,
+  heroForm,
   first,
   patch,
+  play,
 } from "./battle-story-testing.js";
 import { beatsTold } from "./battle-story-model.js";
 
@@ -79,6 +81,17 @@ describe("Mutant Genesis's battle lines", () => {
     // The hero is on the table under that name, so the engine keeps the ally out.
     expect(lines("project-wideawake", clear(heroNamed("Jubilee"), "32088a"))).toEqual(["wideawake-jubilee-here"]);
     expect(lines("project-wideawake", clear(heroNamed("Magneto"), "32172a"))).toEqual(["wideawake-magneto-here"]);
+    // Eliminated before the scheme falls, that hero keeps nobody out and the ally comes.
+    const without = (name: string): GameState => {
+      const full = heroNamed(name);
+      const { playerId, identity } = first(full);
+      const adjustment = { kind: "damage", instanceId: identity.instanceId, amount: 99 } as const;
+      const { state } = play(full, { type: "adjust", playerId, adjustment });
+      expect(state.players.find((seat) => seat.playerId === playerId)?.eliminated).toBe(true);
+      return heroForm(state);
+    };
+    expect(lines("project-wideawake", clear(without("Jubilee"), "32088a"))).toEqual(["wideawake-jubilee"]);
+    expect(lines("project-wideawake", clear(without("Magneto"), "32172a"))).toEqual(["wideawake-magneto"]);
     const mirror = { ...battles.magneto, players: heroNamed("Magneto").players };
     expect(openingWith(mirror, "magneto", {})[0]).toBe("magneto-opening-mirror");
     expect(openingWith(battles.magneto, "magneto", {})[0]).toBe("magneto-opening");
