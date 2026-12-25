@@ -36,7 +36,7 @@ export function startRunScreen(
   const { scene, data, host, screen, hints } = start;
   host.own(() => screen.stopOwn(SCENES.inspect));
   let model: CampaignRunModel | null = null;
-  let map: Pick<RunMapInput, "model" | "start" | "seats"> | null = null;
+  let map: Pick<RunMapInput, "model" | "chart" | "seats"> | null = null;
   /** The place on the map the player chose; null for where the crew is. */
   let selected: string | null = data.place ?? null;
   let campaignId = "";
@@ -112,7 +112,7 @@ export function startRunScreen(
       const marketOpen = market?.status === "ok" ? market.value : null;
       map = {
         model: campaignMapModelOf(chart, model, record, service.definitionFor(record), marketOpen),
-        start: chart.start,
+        chart,
         seats: record.seats,
       };
     }

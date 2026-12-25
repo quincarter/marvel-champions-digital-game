@@ -5,7 +5,7 @@
 import type { CampaignLog } from "@mc/engine";
 import { campaignCardsById } from "../../../content/campaign-pool.js";
 import { issueTitleIn, villainIn } from "../../../campaign/campaign-text.js";
-import type { MapWindow } from "../../../campaign/maps/campaign-map.js";
+import type { CampaignMap, MapWindow } from "../../../campaign/maps/campaign-map.js";
 import { storyFor, type CampaignStory } from "../../../campaign/story.js";
 import type {
   MapActionModel,
@@ -34,7 +34,7 @@ const SEALED_CELLS = 7;
 
 export interface RunMapInput {
   readonly model: CampaignMapModel;
-  readonly start: RunMapModel["start"];
+  readonly chart: Pick<CampaignMap, "setting" | "start" | "words">;
   readonly seats: CampaignLog["seats"];
   /** The place chosen, or null for where the crew is. */
   readonly selected: string | null;
@@ -49,6 +49,13 @@ const nameOfCard = (cardId: string): string => {
   const card = campaignCardsById().get(cardId);
   return cardNameIn(cardId, card ? cardDisplayName(card) : cardId);
 };
+
+/** The cards' names; one that several heroes took is said once, with how many. */
+function namesOf(cardIds: readonly string[]): string {
+  const counts = new Map<string, number>();
+  for (const name of cardIds.map(nameOfCard)) counts.set(name, (counts.get(name) ?? 0) + 1);
+  return [...counts].map(([name, count]) => (count > 1 ? `${name} ×${count}` : name)).join(", ");
+}
 
 function heroNameOf(seats: CampaignLog["seats"], seatNumber: number): string {
   const seat = seats.find((candidate) => candidate.seatNumber === seatNumber);
@@ -114,7 +121,7 @@ function placeOf(input: Input, story: CampaignStory | undefined, place: MapPlace
   const look = lookOf(place);
   const sealed = look === "sealed";
   const picture = pictureOf(input, story, place.kind, place.spec.window);
-  const name = sealed ? t("map.sealedName") : t(place.spec.name);
+  const name = sealed ? t(input.map.chart.words.sealed) : t(place.spec.name);
   const line = lineOf(place, look);
   // Its place in the run, which tells one Market from the next for a screen reader.
   const between = place.kind === "market" ? betweenOf(place) : null;
@@ -124,6 +131,7 @@ function placeOf(input: Input, story: CampaignStory | undefined, place: MapPlace
     kind: place.kind,
     look,
     spot: place.spec.spot,
+    afoot: place.kind === "issue" && place.spec.afoot === true,
     glow: place.spec.glow,
     art:
       sealed || !picture
@@ -169,9 +177,7 @@ function issuePlate(input: Input, place: MapIssuePlace): Plate {
       title,
       lines: [
         ...earnedLines(seats, place.earned),
-        ...place.memories.map(({ spec, count, cardIds }) =>
-          tPlural(spec.say, count, { cards: cardIds.map(nameOfCard).join(", ") }),
-        ),
+        ...place.memories.map(({ spec, count, cardIds }) => tPlural(spec.say, count, { cards: namesOf(cardIds) })),
       ],
       cards: [],
       actions: [
@@ -197,7 +203,7 @@ function issuePlate(input: Input, place: MapIssuePlace): Plate {
       title,
       lines: [
         ...(place.losses > 0 ? [tPlural("map.tries", place.losses)] : []),
-        stop?.kind === "market" ? t("map.next.marketFirst") : t("map.next.fresh"),
+        stop?.kind === "market" ? t("map.next.marketFirst") : t(place.spec.next ?? input.map.chart.words.next),
       ],
       cards: [],
       actions: [act("briefing", row.pageCrop ? t("run.cta.read", { number: row.number }) : t("run.cta.briefing"))],
@@ -205,7 +211,7 @@ function issuePlate(input: Input, place: MapIssuePlace): Plate {
   }
   return {
     kicker: `${issue} · ${t("map.state.sealed")}`,
-    title: t("map.sealedName"),
+    title: t(input.map.chart.words.sealed),
     lines: [t("map.sealed.body")],
     cards: [],
     actions: [],
@@ -261,26 +267,29 @@ function plateOf(input: Input, place: MapPlace): RunPlateModel {
     // A won run's way on is its Finale, from every place; a run under way always offers the way back to the crew.
     ...(run.won ? [act("finale", t("run.finale"))] : []),
     ...(!ended && plate.actions.every((action) => !action.primary) && crew && crew.id !== place.id
-      ? [{ type: "place" as const, target: crew.id, stop: "crew", label: t("map.act.here"), primary: true }]
+      ? [{ type: "place" as const, target: crew.id, stop: "crew", label: t(input.map.chart.words.back), primary: true }]
       : []),
   ];
+  const won = place.kind === "issue" && place.row.status === "finished" && place.row.won;
   const over = run.won ? [t("run.won")] : run.lost || run.finished ? [t("run.over")] : [];
+  const lines = crew?.id === place.id ? [...over, ...plate.lines] : plate.lines;
   return {
     ...plate,
     glow: place.spec.glow,
-    lines: crew?.id === place.id ? [...over, ...plate.lines] : plate.lines,
+    lines: lines.length > 0 || !won ? lines : [t("map.memory.none")],
     actions: actions.map((action) => ({ ...action, glyph: action.primary ? input.glyphs.cta : null })),
   };
 }
 
 export function runMapPageOf(input: Input): { readonly stage: RunMapModel; readonly plate: RunPlateModel } {
-  const { model, seats, selected, start, returning, reducedMotion } = input.map;
+  const { model, seats, selected, chart, returning, reducedMotion } = input.map;
   const story = storyFor(input.campaignId);
   const chosen = model.places.find((place) => place.id === selected) ?? model.places[model.here]!;
   return {
     stage: {
       label: t("map.label"),
-      start,
+      setting: chart.setting,
+      start: chart.start,
       places: model.places.map((place) => placeOf(input, story, place)),
       here: model.here,
       hereLabel: t("map.here"),

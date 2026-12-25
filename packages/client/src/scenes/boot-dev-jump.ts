@@ -1996,22 +1996,42 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.campaignMarket, data: { runId: record.id } };
   }
 
-  // `?screen=campaign-map[&stop=<fresh|afterIssue1|...|finished>]`: that run of The Galaxy's Most Wanted on its map
+  // `?screen=campaign-map[&campaign=<gmw|trors|sm>][&stop=<fresh|afterIssue1|...|finished>]`: that run on its map
   // (issue #1688). Dev builds only.
   if (screen === "campaign-map" && __MC_TEST_HOOKS__) {
     const fixtures = await import("../campaign/dev-fixtures.js");
-    const stops = [
-      "fresh",
-      "afterIssue1",
-      "afterIssue2",
-      "lostIssue3",
-      "expertLostIssue5",
-      "afterIssue3",
-      "afterIssue4",
-      "finished",
-    ] as const;
-    const stop = stops.find((candidate) => candidate === params.get("stop")) ?? "afterIssue1";
-    const record = await fixtures.seedGmwRun(campaignService(), stop);
+    // Each campaign's fixtures stop where they do: one it does not have is a mistake in the address, said as one.
+    const at = <Stop extends string>(...stops: readonly Stop[]): Stop => {
+      const asked = params.get("stop") ?? "afterIssue1";
+      const stop = stops.find((candidate) => candidate === asked);
+      if (!stop) throw new Error(`campaign-map: no stop "${asked}"; try ${stops.join(", ")}`);
+      return stop;
+    };
+    const service = campaignService();
+    const seeds: Readonly<Record<string, () => Promise<{ readonly id: string }>>> = {
+      gmw: () =>
+        fixtures.seedGmwRun(
+          service,
+          at(
+            ...(["fresh", "afterIssue1", "afterIssue2", "lostIssue3", "expertLostIssue5"] as const),
+            ...(["afterIssue3", "afterIssue4", "finished"] as const),
+          ),
+        ),
+      trors: () =>
+        fixtures.seedDesignRun(
+          service,
+          at("fresh", "afterIssue1", "afterIssue2", "lostIssue3", "afterIssue3", "finished"),
+        ),
+      sm: () =>
+        fixtures.seedSmRun(
+          service,
+          at("fresh", "afterIssue1", "afterIssue2", "afterIssue3", "afterIssue4", "finished"),
+        ),
+    };
+    const campaign = params.get("campaign") ?? "gmw";
+    const seed = seeds[campaign];
+    if (!seed) throw new Error(`campaign-map: no campaign "${campaign}"`);
+    const record = await seed();
     return { key: SCENES.campaignRun, data: { runId: record.id } };
   }
 

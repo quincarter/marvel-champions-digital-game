@@ -30,6 +30,8 @@ export interface MapWindow {
 export interface MapMemorySpec {
   /** The log field, read from what the issue's Victory instructions wrote. */
   readonly field: string;
+  /** For a yes-or-no field: the answer it is about. */
+  readonly is?: boolean;
   /** What it says, by how much was written; `{count}` and `{cards}` (the names) are filled in. */
   readonly say: PluralBase;
 }
@@ -45,6 +47,10 @@ interface MapPlaceBase {
 export interface MapIssueSpec extends MapPlaceBase {
   readonly kind: "issue";
   readonly nodeId: string;
+  /** At this issue, in place of the map's own `next` words. */
+  readonly next?: MessageKey;
+  /** The crew gets here without what it flies in on the rest of the map: no flame behind them. */
+  readonly afoot?: boolean;
 }
 
 export interface MapMarketSpec extends MapPlaceBase {
@@ -55,7 +61,22 @@ export interface MapMarketSpec extends MapPlaceBase {
 
 export type MapPlaceSpec = MapIssueSpec | MapMarketSpec;
 
+/** What the map is drawn over (`components/run/mc-run-map/settings/`): each campaign's own ground, route and way to travel. */
+export type MapSetting = "space" | "hydra-america" | "new-york";
+
+/** The words a map says its own way. */
+export interface MapWords {
+  /** A place not reached yet. */
+  readonly sealed: MessageKey;
+  /** At the issue that is next. */
+  readonly next: MessageKey;
+  /** The button back to where the run is. */
+  readonly back: MessageKey;
+}
+
 export interface CampaignMap {
+  readonly setting: MapSetting;
+  readonly words: MapWords;
   /** Where the crew flies in from. */
   readonly start: MapSpot;
   /** In the order the run reaches them. */

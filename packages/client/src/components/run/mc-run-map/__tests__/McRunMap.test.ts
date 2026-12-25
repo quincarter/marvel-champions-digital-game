@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { find, mount, press, stopsOf, wordsOf } from "../../test-support.js";
 import type { MapPlaceModel, RunMapModel } from "../../run-map.types.js";
 import type { RunEvent } from "../../run.types.js";
+import type { MapSetting } from "../../../../campaign/maps/campaign-map.js";
+import { MAP_SETTINGS } from "../settings/index.js";
 import "../mc-run-map.js";
 
 afterEach(() => document.body.replaceChildren());
@@ -23,6 +25,7 @@ const place = (over: Partial<MapPlaceModel>): MapPlaceModel => ({
 });
 const model: RunMapModel = {
   label: "Campaign map",
+  setting: "space",
   start: spot(-0.05),
   places: [
     place({}),
@@ -69,6 +72,19 @@ describe("mc-run-map", () => {
     expect(find(el, "[data-stop='place:market']")!.getAttribute("aria-label")).toBe("Market, Open. You are here");
     expect(find(el, "[data-stop='place:badoon']")!.getAttribute("aria-pressed")).toBe("true");
     expect(wordsOf(el)).toContain("1. Badoon Ambush");
+  });
+
+  it("draws every setting with sound shapes, and keeps back what a sealed place hides", async () => {
+    const places = ["won", "won", "sealed", "sealed", "sealed"].map((look, index) =>
+      place({ id: `p${index}`, look: look as MapPlaceModel["look"], spot: spot(0.1 + index * 0.2) }),
+    );
+    for (const setting of Object.keys(MAP_SETTINGS) as MapSetting[]) {
+      const el = await mount("mc-run-map", { model: { ...model, setting, places, here: 1, selected: "p1" } });
+      const scenery = find(el, `.scenery.${setting}`)!;
+      expect(scenery.querySelectorAll("path, circle").length, setting).toBeGreaterThan(5);
+      expect(scenery.innerHTML, setting).not.toMatch(/NaN|undefined|Infinity/);
+      expect(scenery.querySelector(".house, .stone, .banner, .prison"), setting).toBeNull();
+    }
   });
 
   it("flies the crew in on arriving, and not again on the way back from a place", async () => {

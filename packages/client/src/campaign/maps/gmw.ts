@@ -15,6 +15,8 @@ const market = (before: string, wide: MapPoint, tall: MapPoint): MapMarketSpec =
 });
 
 export const GMW_MAP: CampaignMap = {
+  setting: "space",
+  words: { sealed: "map.sealedName", next: "map.next.fresh", back: "map.act.here" },
   start: { wide: { x: -0.06, y: 0.62 }, tall: { x: 1.1, y: 0.02 } },
   places: [
     {

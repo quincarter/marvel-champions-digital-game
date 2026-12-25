@@ -1,7 +1,9 @@
-import { html, LitElement, nothing, svg, type PropertyDeclarations } from "lit";
+import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
+import { guard } from "lit/directives/guard.js";
 import { styleMap } from "lit/directives/style-map.js";
 import { ThemeStyles } from "@mc/ui";
+import type { MapSetting } from "../../../campaign/maps/campaign-map.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import { isShortMap, mapLayoutOf, type MapLayout, type MapNode } from "../../../view/campaign-map-layout.js";
 import "../../campaign/mc-page-crop/mc-page-crop.js";
@@ -10,6 +12,7 @@ import { RUN_FEATURE } from "../run.feature.js";
 import type { MapPlaceLook, MapPlaceModel, RunMapModel } from "../run-map.types.js";
 import type { RunEvent } from "../run.types.js";
 import { McRunMapStyles } from "./mc-run-map.styles.js";
+import { MAP_SETTINGS, MapSettingStyles } from "./settings/index.js";
 
 /** The size the map is laid out at until it has been measured. */
 const UNMEASURED = { width: 1024, height: 600 } as const;
@@ -17,14 +20,6 @@ const UNMEASURED = { width: 1024, height: 600 } as const;
 /** When the route has drawn itself to the crew, and when their hop there is over. */
 const ROUTE_MS = 1100;
 const ENTRANCE_MS = 2050;
-
-/** Fixed stars, as shares of the stage and a radius, from a small repeatable sequence: the same sky on every visit. */
-const STARS: readonly { readonly x: number; readonly y: number; readonly r: number }[] = (() => {
-  let seed = 1688;
-  const next = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  return Array.from({ length: 150 }, () => ({ x: next(), y: next(), r: 0.5 + next() ** 4 * 1.8 }));
-})();
-const STAR_GROUPS = ["a", "b", "c"] as const;
 
 const MARKS: Readonly<Record<MapPlaceLook, string>> = {
   won: "M4 12l5 6L20 6",
@@ -56,22 +51,25 @@ const lit = (look: MapPlaceLook): boolean => look !== "sealed" && look !== "late
  * @prop model - `RunMapModel`.
  * @attr short - Set while the box is short: the places show their names alone.
  * @attr still - Set from the model: nothing moves.
+ * @attr setting - Set from the model: what the map is drawn over (`settings/`).
  * @fires mc-run - `RunEvent` `place`.
  */
 export class McRunMap extends LitElement {
-  static override styles = [ThemeStyles, McRunMapStyles];
+  static override styles = [ThemeStyles, McRunMapStyles, ...MapSettingStyles];
 
   static override properties: PropertyDeclarations = {
     model: { attribute: false },
     box: { state: true },
     short: { type: Boolean, reflect: true },
     still: { type: Boolean, reflect: true },
+    setting: { reflect: true },
   };
 
   declare model: RunMapModel | null;
   declare box: { readonly width: number; readonly height: number } | null;
   declare short: boolean;
   declare still: boolean;
+  declare setting: MapSetting | null;
   readonly #relay = new FeatureRelay<RunEvent>(this, RUN_FEATURE);
   readonly #entrance = new EntranceController(this, { durationMs: ENTRANCE_MS });
   #observer: ResizeObserver | null = null;
@@ -85,6 +83,7 @@ export class McRunMap extends LitElement {
     this.box = null;
     this.short = false;
     this.still = false;
+    this.setting = null;
   }
 
   /** What the stick and the page keys scroll. */
@@ -116,6 +115,7 @@ export class McRunMap extends LitElement {
   protected override willUpdate(): void {
     this.short = this.box !== null && isShortMap(this.box.width, this.box.height);
     this.still = this.model?.reducedMotion ?? false;
+    this.setting = this.model?.setting ?? null;
   }
 
   protected override updated(): void {
@@ -154,19 +154,11 @@ export class McRunMap extends LitElement {
         ></div>`;
       })}
       <svg class="sky" viewBox=${`0 0 ${width} ${height}`} aria-hidden="true">
-        ${STAR_GROUPS.map(
-          (group, turn) =>
-            svg`<g class=${`stars ${group}`}>${STARS.filter((_, index) => index % 3 === turn).map(
-              (star) => svg`<circle cx=${star.x * width} cy=${star.y * height} r=${star.r}></circle>`,
-            )}</g>`,
-        )}
-        ${m.places.map((place, index) => {
-          const node = nodes[index]!;
-          return place.kind === "issue"
-            ? svg`<circle class="ring" cx=${node.x} cy=${node.y} r=${node.r * 1.55}></circle>
-                <circle class="ring" cx=${node.x} cy=${node.y} r=${node.r * 2.1}></circle>`
-            : nothing;
-        })}
+        <g class=${`scenery ${m.setting}`}>
+          ${guard([m.setting, width, height, m.here, m.places.map((place) => place.look).join()], () =>
+            MAP_SETTINGS[m.setting].draw(layout, m.places),
+          )}
+        </g>
         <path class="route ahead" d=${layout.ahead}></path>
         <path class="route trail" pathLength="1" d=${layout.flown}></path>
         <path class="route flown" pathLength="1" d=${layout.flown}></path>
@@ -232,7 +224,7 @@ export class McRunMap extends LitElement {
 
   #crew(m: RunMapModel, layout: MapLayout) {
     return html`<div
-      class=${layout.beside ? "crew beside" : "crew"}
+      class=${`crew${layout.beside ? " beside" : ""}${m.places[m.here]?.afoot ? " afoot" : ""}`}
       style=${styleMap({ "offset-path": `path("${layout.flight}")`, "--face": `${layout.face}px` })}
       aria-hidden="true"
     >
@@ -257,7 +249,7 @@ export class McRunMap extends LitElement {
     const layout = this.#layout(m);
     return html`<div class="scroll">
       <div
-        class="stage"
+        class=${`stage ${layout.shape}`}
         role="group"
         aria-label=${m.label}
         style=${styleMap({ width: `${layout.width}px`, height: `${layout.height}px` })}

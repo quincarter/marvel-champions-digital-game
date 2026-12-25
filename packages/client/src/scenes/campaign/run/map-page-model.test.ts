@@ -2,8 +2,14 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { AnyCard } from "@mc/content";
 import { CampaignService } from "../../../campaign/campaign-service.js";
-import { seedGmwComposed, seedGmwRun, type GmwRunStop } from "../../../campaign/dev-fixtures.js";
-import { GMW_MAP } from "../../../campaign/maps/gmw.js";
+import {
+  seedDesignRun,
+  seedGmwComposed,
+  seedGmwRun,
+  seedSmRun,
+  type GmwRunStop,
+} from "../../../campaign/dev-fixtures.js";
+import { campaignMapOf } from "../../../campaign/maps/index.js";
 import { storyFor } from "../../../campaign/story.js";
 import { campaignCardsById } from "../../../content/campaign-pool.js";
 import { POOL_CARDS, POOL_DEPS } from "../../../content/pool.js";
@@ -28,18 +34,24 @@ type Map = (selected?: string) => ReturnType<typeof runMapPageOf>;
 
 type Change = (record: CampaignRecord, service: CampaignService) => CampaignRecord | Promise<CampaignRecord>;
 
-async function mapAt(stop: GmwRunStop, change: Change = (record) => record): Promise<Map> {
+const mapAt = (stop: GmwRunStop, change: Change = (record) => record): Promise<Map> =>
+  mapOf(async (service) => change(await seedGmwRun(service, stop), service));
+
+/** The map of the run `seed` plays, whichever campaign it is. */
+async function mapOf(seed: (service: CampaignService) => Promise<CampaignRecord>): Promise<Map> {
   const service = new CampaignService({
     storage: new MemoryCampaignStorage(),
     campaignDeps: { pool: cardPool },
     engineDeps: POOL_DEPS,
   });
-  const record = await change(await seedGmwRun(service, stop), service);
+  const record = await seed(service);
+  const { campaignId } = record;
+  const chart = campaignMapOf(campaignId)!;
   const definition = service.definitionFor(record);
   const choice = record.position.nextNodeId && !record.attempt ? await service.previewNextChoice(record) : null;
-  const run = campaignRunModel(record, definition, storyFor("gmw"), (id) => cardOf(id)?.name ?? id);
+  const run = campaignRunModel(record, definition, storyFor(campaignId), (id) => cardOf(id)?.name ?? id);
   const model = campaignMapModelOf(
-    GMW_MAP,
+    chart,
     run,
     record,
     definition,
@@ -49,11 +61,11 @@ async function mapAt(stop: GmwRunStop, change: Change = (record) => record): Pro
     runMapPageOf({
       frame: campaignFrameOf({ width: 1440, height: 900 }),
       leases: { image: (source: unknown) => ({ src: source === null ? null : "blob:x" }) } as never,
-      campaignId: "gmw",
+      campaignId,
       model: run,
       map: {
         model,
-        start: GMW_MAP.start,
+        chart,
         seats: record.seats,
         selected: selected ?? null,
         returning: false,
@@ -171,4 +183,73 @@ describe("the campaign map's page", () => {
     expect(stage.places[stage.here]!.id).toBe("ronan-the-accuser");
     for (const place of stage.places) expect(stops(at.finished, place.id)).toContain("finale");
   });
+});
+
+describe("the ground campaigns' maps", () => {
+  const plateOf = (map: Map, id: string) => map(id).plate.lines.join(" ");
+
+  it("says what Hydra's America took and gave at each place", async () => {
+    const map = await mapOf((service) => seedDesignRun(service, "afterIssue3"));
+    expect(map().stage.setting).toBe("hydra-america");
+    expect(looks(map)).toEqual(["won", "won", "won", "next", "sealed"]);
+    expect(plateOf(map, "crossbones")).toContain("S.H.I.E.L.D. let you keep");
+    expect(plateOf(map, "absorbing-man")).toContain("The field surgeon made your scars count");
+    const sealed = map("red-skull");
+    expect(sealed.plate.title).toBe("Classified");
+    expect(JSON.stringify([sealed.plate, sealed.stage.places[4]!.label])).not.toMatch(/skull|red house/i);
+  }, 60_000);
+
+  it("counts the trust New York gained at each place, not the track so far", async () => {
+    let before = 0;
+    let gained: readonly number[] = [];
+    const map = await mapOf(async (service) => {
+      const record = await seedSmRun(service, "afterIssue3");
+      gained = record.history.map((entry) => {
+        const now = entry.steps
+          .flatMap((step) => step.writes)
+          .filter((write) => write.field === "reputation")
+          .map((write) => (write.value.kind === "number" ? write.value.value : 0))
+          .at(-1)!;
+        const gain = now - before;
+        before = now;
+        return gain;
+      });
+      return record;
+    });
+    expect(map().stage.setting).toBe("new-york");
+    expect(gained).toHaveLength(3);
+    ["sandman", "venom", "mysterio"].forEach((id, index) =>
+      expect(plateOf(map, id)).toContain(`+${gained[index]} reputation`),
+    );
+    expect(plateOf(map, "sandman")).toContain("Osborn noticed you too");
+  }, 60_000);
+
+  it("remembers a prison that fell, says a card two heroes took once, and stops naming the Quinjet once it is down", async () => {
+    const zola = async (stands: boolean) => {
+      const map = await mapOf(async (service) => {
+        const record = await seedDesignRun(service, "finished");
+        const history = record.history.map((entry) => ({
+          ...entry,
+          steps: entry.steps.map((step) => ({
+            ...step,
+            writes: step.writes.map((write) =>
+              write.field === "hydraPrison" ? { ...write, value: { kind: "flag" as const, value: stands } } : write,
+            ),
+          })),
+        }));
+        return { ...record, history };
+      });
+      return plateOf(map, "zola");
+    };
+    const finished = await mapOf((service) => seedDesignRun(service, "finished"));
+    expect(finished("taskmaster").plate.lines).toEqual(["Won, with nothing to carry on from here."]);
+    expect(finished().plate.lines).toHaveLength(1);
+    expect(finished().stage.places.map((place) => place.afoot)).toEqual([false, false, true, true, true]);
+    expect(await zola(false)).toContain("Hydra's prison fell");
+    expect(await zola(true)).toContain("Hydra's prison was still standing");
+    expect(plateOf(await mapOf((service) => seedDesignRun(service, "fresh")), "crossbones")).toContain("Quinjet");
+    expect(plateOf(await mapOf((service) => seedDesignRun(service, "afterIssue3")), "zola")).not.toContain("Quinjet");
+    const city = await mapOf((service) => seedSmRun(service, "afterIssue4"));
+    expect(plateOf(city, "mysterio")).toContain("choice of cards: Brawn ×2.");
+  }, 60_000);
 });

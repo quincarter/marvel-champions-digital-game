@@ -1,5 +1,5 @@
 import type { HintGlyph, PictureSource } from "@mc/ui";
-import type { MapSpot } from "../../campaign/maps/campaign-map.js";
+import type { MapSetting, MapSpot } from "../../campaign/maps/campaign-map.js";
 import type { RunPageCrop } from "../../view/campaign-run-model.js";
 
 /** How a place on the campaign map stands, each with its own mark and word as well as its own look. */
@@ -11,6 +11,8 @@ export interface MapPlaceModel {
   readonly kind: "issue" | "market";
   readonly look: MapPlaceLook;
   readonly spot: MapSpot;
+  /** The crew came here without what they fly in elsewhere. */
+  readonly afoot?: boolean;
   /** The place's own light (a CSS colour). */
   readonly glow: string;
   /** What the porthole looks into; a sealed place has only its few big pixels, or nothing while they bake. */
@@ -33,6 +35,7 @@ export interface MapCrewFace {
 
 export interface RunMapModel {
   readonly label: string;
+  readonly setting: MapSetting;
   readonly start: MapSpot;
   readonly places: readonly MapPlaceModel[];
   /** The index of the place the crew is at. */

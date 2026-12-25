@@ -40,6 +40,8 @@ export interface MapLayout {
 /** A wide map is never narrower, nor a tall one's place nearer the next, than these: below them it scrolls. */
 const MIN_WIDE = 820;
 const TALL_STEP = 104;
+/** The same with no Market between issues: every place is then a full one, over the caption of the one two before it. */
+const TALL_ISSUE_STEP = 118;
 
 /** Kept clear under a tall map's last place, whose name can take two lines. */
 const TALL_FOOT = 32;
@@ -85,7 +87,8 @@ export function mapLayoutOf(
   const shape = mapShapeOf(size.width, size.height);
   const wide = shape === "wide";
   const width = wide ? Math.max(size.width, MIN_WIDE) : size.width;
-  const height = wide ? size.height : Math.max(size.height, places.length * TALL_STEP + TALL_FOOT);
+  const step = places.some((place) => place.kind === "market") ? TALL_STEP : TALL_ISSUE_STEP;
+  const height = wide ? size.height : Math.max(size.height, places.length * step + TALL_FOOT);
   const span = wide ? height : height - TALL_FOOT;
   // Issues are every other place, so one has two steps of the route to itself, its caption included.
   const radius = wide ? Math.min(width / 14, height * 0.19) : Math.min(width * 0.17, (span / places.length) * 0.58);
@@ -97,24 +100,27 @@ export function mapLayoutOf(
   const from = point(start);
   const curve = curveOf([from, ...nodes]);
   // The crew stands on top of a place, or clear of the caption that is there: beside a Market on a short map, and on an
-  // issue's far shoulder from the Market before it on a tall one.
+  // issue's far shoulder from the place before it on a tall one.
   const face = Math.min(44, Math.max(28, (nodes[here]?.r ?? 0) * 0.52));
   const short = isShortMap(size.width, size.height);
-  const perch = (node: MapNode, place: MapLayoutPlace): MapPoint => {
+  const edge = crewWidthOf(heroes, face) / 2 + EDGE;
+  const clamp = (x: number): number => Math.min(width - edge, Math.max(edge, x));
+  /** Which way is away from the place before, whose caption is just above. */
+  const side = (index: number): number => (nodes[index]!.x > (nodes[index - 1]?.x ?? width) ? 1 : -1);
+  const perch = (index: number): MapPoint => {
+    const node = nodes[index]!;
+    const place = places[index]!;
     const reach = node.r + (short ? PERCH / 2 : PERCH);
     if (short && place.kind === "market") return { x: node.x + reach, y: node.y + node.r * 0.4 };
     return wide || place.kind === "market"
       ? { x: node.x, y: node.y - reach }
-      : {
-          x: Math.max(node.x - reach * Math.SQRT1_2, crewWidthOf(heroes, face) / 2 + EDGE),
-          y: node.y - reach * Math.SQRT1_2,
-        };
+      : { x: clamp(node.x + side(index) * reach * Math.SQRT1_2), y: node.y - reach * Math.SQRT1_2 };
   };
   const target = nodes[here];
   let flight = "";
   if (target) {
-    const a = here === 0 ? from : perch(nodes[here - 1]!, places[here - 1]!);
-    const b = perch(target, places[here]!);
+    const a = here === 0 ? from : perch(here - 1);
+    const b = perch(here);
     const lift = Math.min(a.y, b.y) - radius * 0.5;
     flight = `M${at(a)} C${at({ x: a.x + (b.x - a.x) * 0.25, y: lift })} ${at({ x: a.x + (b.x - a.x) * 0.8, y: lift })} ${at(b)}`;
   }
