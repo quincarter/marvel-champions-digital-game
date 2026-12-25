@@ -65,8 +65,8 @@ export const BRIEFING_LINE_ES: Readonly<Record<string, BriefingLineEs>> = {
 
   // The Mad Titan's Shadow: Adam Warlock and Spectrum.
   "mts/ebony-maw": {
-    text: "Knowhere está sitiado, y busque lo que busque Fauces Negras, nosotros llegamos antes.",
-    fallback: "Knowhere está sitiado. Quien lo controle cuando esto acabe mantiene a raya la reserva de campaña.",
+    text: "Sapiencial está sitiado, y busque lo que busque Fauces Negras, nosotros llegamos antes.",
+    fallback: "Sapiencial está sitiado. Quien lo controle cuando esto acabe mantiene a raya la reserva de campaña.",
   },
   "mts/tower-defense": {
     text: "Dos villanos, dos planes, una torre. O nos separamos o lo perdemos todo.",

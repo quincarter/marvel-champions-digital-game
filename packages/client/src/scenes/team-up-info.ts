@@ -17,7 +17,7 @@ import { VariableListScroll } from "../view/variable-list-scroll.js";
 import { destroyChildren } from "../ui/destroy-children.js";
 import type { Rect } from "../view/layout.js";
 import type { TeamUpDetail } from "../view/team-up-model.js";
-import { bakedBadge } from "./board/team-up-badge.js";
+import { bakedBadge } from "../art/baked-badge.js";
 import { GlyphHints } from "../ui/glyph-hints.js";
 import { onTap } from "../ui/tap.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
