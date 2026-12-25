@@ -1,6 +1,6 @@
 /**
  * The Galaxy's Most Wanted's battle lines (#1681, #1682). Each note restates a card or a campaign instruction (MC16
- * pp. 8, 10, 12, 14 and 18), in words that hold in standard and expert, at every player count and under the Balanced
+ * pp. 8, 10, 12, 14, 15 and 18), in words that hold in standard and expert, at every player count and under the Balanced
  * house rule (`@mc/cards`' `campaigns/gmw-balanced.ts`). The fields are the campaign log's own (`campaigns/gmw.ts`).
  */
 import type { BattleBeat, BattleStory } from "./battle-story.js";
@@ -74,7 +74,7 @@ export const GMW_BATTLE: BattleStory = {
       voice: "you",
       text: "{friend}, check your pockets. He already has something of ours behind glass.",
       solo: "He already has something of mine behind glass. I want it back.",
-      note: "Each player's top card starts in The Collection. At 5 cards per hero there, you lose. The Grand Collection's Hero Action gets one back.",
+      note: "Each player's top card starts in The Collection. At 5 cards per hero there, you lose. The Grand Collection's Hero Action costs exhausting your hero or 2 resources, and sends one card to its owner's discard pile.",
     },
     {
       id: "museum-bounty",
@@ -89,8 +89,8 @@ export const GMW_BATTLE: BattleStory = {
       id: "museum-taken",
       on: { kind: "playerCardTaken", area: "The Collection" },
       voice: "villain",
-      text: "Exquisite. Do not fret, {you}. I take very good care of my things.",
-      note: "Allies, supports and upgrades still in The Collection when you win will be gone for issue #3.",
+      text: "Exquisite. Do not fret, {holder}. I take very good care of my things.",
+      note: "Your cards still in The Collection when you win will be gone for issue #3.",
       citation: "MC16 pp. 10, 12",
     },
     ...headhunter("museum", "MC16 pp. 10, 12"),
@@ -104,6 +104,7 @@ export const GMW_BATTLE: BattleStory = {
     },
   ],
   "escape-the-museum": [
+    ...headhunter("escape", "MC16 pp. 12, 14"),
     {
       id: "escape-opening-taken",
       on: { kind: "opening" },
@@ -137,7 +138,7 @@ export const GMW_BATTLE: BattleStory = {
       on: { kind: "villainSide", side: "B" },
       voice: "narrator",
       text: "The Collector folds. For a moment, the hallway belongs to {you}.",
-      note: "Knocking him down removed 3 threat per hero from the main scheme. He can't be defeated now, and he is back up when the round ends.",
+      note: "Knocking him down removed up to 3 threat per hero from the main scheme. He can't be defeated now, and he is back up when the round ends.",
     },
     {
       id: "escape-milano",
@@ -145,7 +146,7 @@ export const GMW_BATTLE: BattleStory = {
       voice: "you",
       text: "There's our ride! {friend}, get to the Milano!",
       solo: "There's my ride! Get to the Milano!",
-      note: "This is progress: clearing a stage moves you on. The Milano is in play, and the Collector now hits and schemes harder.",
+      note: "This is progress: clearing a stage moves you on. The Milano is in play. While he is standing, the Collector hits and schemes harder at each stage.",
     },
     {
       id: "escape-roof",
@@ -189,14 +190,14 @@ export const GMW_BATTLE: BattleStory = {
       on: { kind: "opening" },
       voice: "villain",
       text: "Keep up if you can, {you}.",
-      note: "The more evasion counters on Nebula's Ship, the faster her scheme grows. Exhaust the Milano and spend up to 2 resources to remove them.",
+      note: "The more evasion counters on Nebula's Ship, the faster her scheme grows. The first player can exhaust the Milano and spend up to 2 resources to remove 1 counter for each.",
     },
     {
       id: "nebula-stone",
       on: { kind: "attached", cardId: "16149", to: "hero" },
       voice: "narrator",
       text: "The Power Stone jumps to {holder}. Every bounty hunter in the galaxy just felt it.",
-      note: "If {holder} still holds it when you win, issue #5 deals them You Stand Accused! One attack of 3 or more damage takes the Stone away.",
+      note: "If {holder} still holds it when you win, issue #5 deals them You Stand Accused! If Nebula deals them 3 or more damage in one attack, she takes the Stone back.",
       citation: "MC16 pp. 15, 18",
     },
     {
@@ -262,7 +263,7 @@ export const GMW_BATTLE: BattleStory = {
       on: { kind: "attached", cardId: "16149", to: "villain" },
       voice: "villain",
       text: "Mine, {you}. As it was always going to be.",
-      note: "The Stone makes Ronan stronger. One attack of 3 or more damage on him takes it back, unless Superior Tactics is in play.",
+      note: "Ronan gets no extra boost card while he holds it, but at stage 2 no threat can be removed from the main scheme. A hero dealing him 3 or more damage in one attack takes it back, unless Superior Tactics is in play.",
     },
     {
       id: "ronan-take",

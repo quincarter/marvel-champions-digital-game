@@ -3,7 +3,7 @@
  * against the issue's beats and words them for the heroes in this game. Pure, and never an input to the game.
  */
 import type { CardId } from "@mc/content";
-import type { GameEvent, GameState, LogValue, PlayerId } from "@mc/engine";
+import { isPlayerCardType, type GameEvent, type GameState, type LogValue, type PlayerId } from "@mc/engine";
 import { battleStoryFor } from "../campaign/battle/index.js";
 import type { BattleBeat, BattleMoment, BattleVoice } from "../campaign/battle/battle-story.js";
 import { comicTextIn } from "../campaign/comic-text-es.js";
@@ -26,7 +26,7 @@ const MOST_AT_ONCE = 2;
 
 /** The lines the battle opens with. The caller asks once, at the start of a new game. */
 export function battleOpening(game: GameState, config: CampaignBeatConfig | null): BattleLine[] {
-  return linesOf(game, config, new Set(), ({ on }) => on.kind === "opening");
+  return linesOf(game, config, new Set(), ({ on }) => on.kind === "opening", []);
 }
 
 /** The lines `events` (one command's) set off, leaving out those in `told`. */
@@ -38,7 +38,23 @@ export function battleLinesFor(
 ): BattleLine[] {
   // The Aftermath speaks once the game is over.
   if (events.some((event) => event.type === "gameEnded")) return [];
-  return linesOf(game, config, told, ({ on }) => events.some((event) => sets(on, event, game)));
+  return linesOf(game, config, told, (beat) => setBy(beat.on, events, game) !== undefined, events);
+}
+
+/** The event of one command that sets `on` off, if any. */
+function setBy(on: BattleMoment, events: readonly GameEvent[], game: GameState): GameEvent | undefined {
+  // Setup deals cards into The Collection too (and in Expert, a card given up after mulligans): a capture is one in play.
+  const counted = on.kind === "playerCardTaken" ? duringPlay(events, game) : events;
+  return counted.find((event) => sets(on, event, game));
+}
+
+/** `events` from the end of setup on; none of them while setup is still going. */
+function duringPlay(events: readonly GameEvent[], game: GameState): readonly GameEvent[] {
+  const end = events.findIndex(
+    (event) => event.type === "stepChanged" && event.from.phase === "setup" && event.to.phase !== "setup",
+  );
+  if (end >= 0) return events.slice(end + 1);
+  return game.step.phase === "setup" ? [] : events;
 }
 
 function linesOf(
@@ -46,13 +62,14 @@ function linesOf(
   config: CampaignBeatConfig | null,
   told: ReadonlySet<string>,
   due: (beat: BattleBeat) => boolean,
+  events: readonly GameEvent[],
 ): BattleLine[] {
   const campaign = config?.campaign;
   if (!campaign) return [];
   return battleStoryFor(campaign.campaignId, campaign.nodeId)
     .filter((beat) => !told.has(beat.id) && due(beat) && holds(beat, game))
     .slice(0, MOST_AT_ONCE)
-    .map((beat) => worded(beat, game));
+    .map((beat) => worded(beat, game, events));
 }
 
 function sets(on: BattleMoment, event: GameEvent, game: GameState): boolean {
@@ -73,9 +90,8 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState): boolean {
       return event.type === "villainReplaced" && event.reason === "advance";
     case "playerCardTaken": {
       if (event.type !== "cardMoved" || event.to.kind !== "scenarioArea" || event.to.name !== on.area) return false;
-      const card = game.instances[event.instanceId];
-      const type = game.cardPool[event.cardId as string]?.type;
-      return !!card?.ownerId && (type === "ally" || type === "support" || type === "upgrade");
+      const card = game.cardPool[event.cardId as string];
+      return !!game.instances[event.instanceId]?.ownerId && !!card && isPlayerCardType(card);
     }
     case "attached": {
       if (event.type !== "cardMoved" || event.to.kind !== "attachment" || event.cardId !== on.cardId) return false;
@@ -118,7 +134,12 @@ function countOf(value: LogValue | undefined): number {
 }
 
 /** The identity card of the hero a beat's `{holder}` names, or undefined. */
-function holderOf(beat: BattleBeat, game: GameState): CardId | undefined {
+function holderOf(beat: BattleBeat, game: GameState, events: readonly GameEvent[]): CardId | undefined {
+  if (beat.on.kind === "playerCardTaken") {
+    const taken = setBy(beat.on, events, game);
+    const owner = taken?.type === "cardMoved" ? game.instances[taken.instanceId]?.ownerId : undefined;
+    return game.players.find((seat) => seat.playerId === owner)?.identity.cardId;
+  }
   if (beat.on.kind === "attached") {
     const { cardId } = beat.on;
     const hosts = Object.values(game.instances).flatMap((card) => (card.cardId === cardId ? [card.attachedTo] : []));
@@ -128,11 +149,11 @@ function holderOf(beat: BattleBeat, game: GameState): CardId | undefined {
   return value?.kind === "cardRef" && value.cardId ? value.cardId : undefined;
 }
 
-function worded(beat: BattleBeat, game: GameState): BattleLine {
+function worded(beat: BattleBeat, game: GameState, events: readonly GameEvent[]): BattleLine {
   const you = speakingSeat(game);
   const first = game.players.find((seat) => seat.playerId === game.firstPlayerId) ?? you;
   const friend = game.players.find((seat) => seat.playerId !== you.playerId && !seat.eliminated);
-  const holder = printedName(game, holderOf(beat, game) ?? you.identity.cardId);
+  const holder = printedName(game, holderOf(beat, game, events) ?? you.identity.cardId);
   const named = (words: string): string =>
     comicTextIn(words)
       .replaceAll("{you}", printedName(game, you.identity.cardId))

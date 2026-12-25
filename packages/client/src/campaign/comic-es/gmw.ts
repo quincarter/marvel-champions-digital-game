@@ -70,16 +70,16 @@ export const COMIC_ES_GMW: Readonly<Record<string, string>> = {
     "{friend}, revisa tus bolsillos. Ya tiene algo nuestro en una vitrina.",
   "He already has something of mine behind glass. I want it back.":
     "Ya tiene algo mío en una vitrina. Lo quiero de vuelta.",
-  "Each player's top card starts in The Collection. At 5 cards per hero there, you lose. The Grand Collection's Hero Action gets one back.":
-    "La primera carta del mazo de cada jugador empieza en la Colección. Con 5 cartas por héroe allí, perdéis. La acción de Héroe de La gran colección recupera una.",
+  "Each player's top card starts in The Collection. At 5 cards per hero there, you lose. The Grand Collection's Hero Action costs exhausting your hero or 2 resources, and sends one card to its owner's discard pile.":
+    "La primera carta del mazo de cada jugador empieza en la Colección. Con 5 cartas por héroe allí, perdéis. La acción de Héroe de La gran colección cuesta agotar a tu héroe o 2 recursos, y manda una carta a la pila de descartes de su propietario.",
   "Word of what {you} did to that headhunter got here first. The hunt is on.":
     "La noticia de lo que {you} le hizo a aquel cazador ha llegado antes. Empieza la cacería.",
   "On the Hunt is in the encounter deck because Badoon Headhunter was defeated in issue #1.":
     "De cacería está en el mazo de encuentros porque derrotasteis al Cazador de cabezas badoon en el número 1.",
-  "Exquisite. Do not fret, {you}. I take very good care of my things.":
-    "Exquisito. No te inquietes, {you}. Cuido muy bien de mis cosas.",
-  "Allies, supports and upgrades still in The Collection when you win will be gone for issue #3.":
-    "Los Aliados, Apoyos y Mejoras que sigan en la Colección cuando ganéis no estarán en el número 3.",
+  "Exquisite. Do not fret, {holder}. I take very good care of my things.":
+    "Exquisito. No te inquietes, {holder}. Cuido muy bien de mis cosas.",
+  "Your cards still in The Collection when you win will be gone for issue #3.":
+    "Tus cartas que sigan en la Colección cuando ganéis no estarán en el número 3.",
   "You broke my gallery, {you}. I shall restock it from your belongings.":
     "Has destrozado mi galería, {you}. La repondré con tus pertenencias.",
   "Clearing Gallery of Splendor puts another card from each player into The Collection. Its Victory 1 counts toward your units, up to 3 from victory cards.":
@@ -100,13 +100,13 @@ export const COMIC_ES_GMW: Readonly<Record<string, string>> = {
   "You win by removing the last threat from the main scheme through all three of its stages. Let a stage fill and you lose.":
     "Ganáis quitando la última amenaza del plan principal en sus tres etapas. Si una etapa se llena, perdéis.",
   "The Collector folds. For a moment, the hallway belongs to {you}.":
-    "El Coleccionista se dobla. Por un momento, el pasillo es de {you}.",
-  "Knocking him down removed 3 threat per hero from the main scheme. He can't be defeated now, and he is back up when the round ends.":
-    "Tumbarlo ha quitado 3 de amenaza por héroe del plan principal. Ahora no puede ser derrotado, y se levanta cuando acabe la ronda.",
+    "El Coleccionista se derrumba. Por un momento, el pasillo es de {you}.",
+  "Knocking him down removed up to 3 threat per hero from the main scheme. He can't be defeated now, and he is back up when the round ends.":
+    "Tumbarlo ha quitado hasta 3 de amenaza por héroe del plan principal. Ahora no puede ser derrotado, y se levanta cuando acabe la ronda.",
   "There's our ride! {friend}, get to the Milano!": "¡Ahí está nuestro transporte! ¡{friend}, a la Milano!",
   "There's my ride! Get to the Milano!": "¡Ahí está mi transporte! ¡A la Milano!",
-  "This is progress: clearing a stage moves you on. The Milano is in play, and the Collector now hits and schemes harder.":
-    "Esto es avanzar: al despejar una etapa pasáis a la siguiente. La Milano está en juego, y el Coleccionista ahora ataca y trama con más fuerza.",
+  "This is progress: clearing a stage moves you on. The Milano is in play. While he is standing, the Collector hits and schemes harder at each stage.":
+    "Esto es avanzar: al despejar una etapa pasáis a la siguiente. La Milano está en juego. Mientras siga en pie, el Coleccionista ataca y trama con más fuerza en cada etapa.",
   "Daylight ahead. Behind {you}, every ship the museum owns is waking up.":
     "Se ve la salida. Detrás de {you}, todas las naves del museo están despertando.",
   "Last stage: remove all its threat to win. The first player can exhaust the Milano to remove 3. Ship Command cards join the encounter deck.":
@@ -127,12 +127,12 @@ export const COMIC_ES_GMW: Readonly<Record<string, string>> = {
   "No Galactic Artifacts were recorded in issue #3, so none are shuffled in.":
     "No se anotó ningún artefacto galáctico en el número 3, así que no se baraja ninguno.",
   "Keep up if you can, {you}.": "Sígueme si puedes, {you}.",
-  "The more evasion counters on Nebula's Ship, the faster her scheme grows. Exhaust the Milano and spend up to 2 resources to remove them.":
-    "Cuantos más contadores de Evasión tenga la Nave de Nébula, más rápido crece su plan. Agotad la Milano y gastad hasta 2 recursos para quitarlos.",
+  "The more evasion counters on Nebula's Ship, the faster her scheme grows. The first player can exhaust the Milano and spend up to 2 resources to remove 1 counter for each.":
+    "Cuantos más contadores de Evasión tenga la Nave de Nébula, más rápido crece su plan. El jugador inicial puede agotar la Milano y gastar hasta 2 recursos para quitar 1 contador por cada uno.",
   "The Power Stone jumps to {holder}. Every bounty hunter in the galaxy just felt it.":
     "La Gema del Poder salta a {holder}. Todos los cazarrecompensas de la galaxia acaban de notarlo.",
-  "If {holder} still holds it when you win, issue #5 deals them You Stand Accused! One attack of 3 or more damage takes the Stone away.":
-    "Si {holder} aún la tiene cuando ganéis, en el número 5 recibirá ¡Se os acusa! Un solo ataque de 3 o más de daño le quita la Gema.",
+  "If {holder} still holds it when you win, issue #5 deals them You Stand Accused! If Nebula deals them 3 or more damage in one attack, she takes the Stone back.":
+    "Si {holder} aún tiene la Gema cuando ganéis, en el número 5 recibirá ¡Se os acusa! Si Nébula le inflige 3 o más de daño en un solo ataque, recupera la Gema.",
   "Got a bead on her! {friend}, keep that engine hot.": "¡La tengo a tiro! {friend}, no dejes que se enfríe el motor.",
   "Got a bead on her! Keep that engine hot.": "¡La tengo a tiro! Que no se enfríe el motor.",
   "Win with 1 or fewer evasion counters for 1 more unit each. But under 3, every counter fewer puts more threat on Pincer Maneuver in issue #5.":
@@ -144,8 +144,8 @@ export const COMIC_ES_GMW: Readonly<Record<string, string>> = {
   "You have something that belongs to me, {first}.": "Tienes algo que me pertenece, {first}.",
   "The Power Stone starts with the first player, and Ronan gets an extra boost card against whoever holds it. Nobody starts with You Stand Accused!":
     "La Gema del Poder empieza con el jugador inicial, y Ronan recibe una carta de aumento adicional contra quien la tenga. Nadie empieza con ¡Se os acusa!",
-  "Kree on both sides! {friend}, they saw us coming.": "¡Krees por los dos lados! {friend}, nos han visto venir.",
-  "Kree on both sides! They saw me coming.": "¡Krees por los dos lados! Me han visto venir.",
+  "Kree on both sides! {friend}, they saw us coming.": "¡Kree por los dos lados! {friend}, nos han visto venir.",
+  "Kree on both sides! They saw me coming.": "¡Kree por los dos lados! Me han visto venir.",
   "Pincer Maneuver gets extra threat for each player: 3 minus the evasion counters left on Nebula's Ship at the end of issue #4.":
     "Maniobra de pinza recibe amenaza extra por cada jugador: 3 menos los contadores de Evasión que quedaron en la Nave de Nébula al acabar el número 4.",
   "All of Nebula's weaving covered our tracks too. {friend}, that pincer is thinner than he hoped.":
@@ -155,8 +155,8 @@ export const COMIC_ES_GMW: Readonly<Record<string, string>> = {
   "Pincer Maneuver gets no extra threat: 3 or more evasion counters were recorded in issue #4.":
     "Maniobra de pinza no recibe amenaza extra: se anotaron 3 o más contadores de Evasión en el número 4.",
   "Mine, {you}. As it was always going to be.": "Mía, {you}. Como siempre iba a ser.",
-  "The Stone makes Ronan stronger. One attack of 3 or more damage on him takes it back, unless Superior Tactics is in play.":
-    "La Gema hace más fuerte a Ronan. Un solo ataque de 3 o más de daño contra él la recupera, salvo que Superioridad táctica esté en juego.",
+  "Ronan gets no extra boost card while he holds it, but at stage 2 no threat can be removed from the main scheme. A hero dealing him 3 or more damage in one attack takes it back, unless Superior Tactics is in play.":
+    "Ronan no recibe carta de aumento adicional mientras la tenga, pero en la etapa 2 no se puede quitar amenaza del plan principal. Un héroe que le inflija 3 o más de daño en un solo ataque la recupera, salvo que Superioridad táctica esté en juego.",
   "Enough. I will take what is mine from your wreckage, {you}.":
     "Basta. Recogeré lo que es mío de entre tus restos, {you}.",
   "While Ronan holds the Power Stone, no threat can be removed from this scheme. If it fills you lose, and in an Expert campaign that ends the run.":

@@ -18,7 +18,7 @@ export type BattleMoment =
   | { readonly kind: "turnedOver"; readonly cardId: string }
   /** Another version of the villain took its place (the next Loki). */
   | { readonly kind: "villainReplaced" }
-  /** A player's ally, support or upgrade went into this scenario area (The Collection). */
+  /** A player card went into this scenario area (The Collection), once setup was over. */
   | { readonly kind: "playerCardTaken"; readonly area: string }
   /** This card became attached to a hero or to the villain (the Power Stone changing hands). */
   | { readonly kind: "attached"; readonly cardId: string; readonly to: "hero" | "villain" }
@@ -43,7 +43,8 @@ export interface BattleBeat {
   readonly voice: BattleVoice;
   /**
    * `{you}` is that hero's name, `{friend}` another hero in the game, and `{first}` the first player's hero. `{holder}`,
-   * in `text` or `note`, is the hero holding the card an `attached` beat names, else the hero `when`'s field names.
+   * in `text` or `note`, is the owner of the card a `playerCardTaken` beat saw go, the hero holding the card an
+   * `attached` beat names, else the hero `when`'s field names.
    */
   readonly text: string;
   /** The line when there is no other hero for `{friend}`. Required when `text` names one. */

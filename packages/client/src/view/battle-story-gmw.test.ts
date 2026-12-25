@@ -14,8 +14,8 @@ const cardPool = Object.fromEntries(POOL_CARDS.map((card) => [card.id as string,
 const at = (nodeId: string) => ({ scenarioId: nodeId, campaign: { campaignId: "gmw", nodeId } });
 type LogEntries = NonNullable<GameState["campaign"]>["log"]["shared"];
 
-/** The issue after `stop`, launched: Groot and Rocket, the opening choices answered. */
-async function battle(stop: GmwRunStop): Promise<GameState> {
+/** The issue after `stop`, launched: Groot and Rocket, with what setup had logged so far. */
+async function launch(stop: GmwRunStop): Promise<{ state: GameState; events: readonly GameEvent[] }> {
   const service = new CampaignService({
     storage: new MemoryCampaignStorage(),
     campaignDeps: { pool: cardPool },
@@ -25,8 +25,11 @@ async function battle(stop: GmwRunStop): Promise<GameState> {
   const started = await new EngineSessionCore({ storage: new MemoryGameStorage() }).start(
     service.launchConfig(composed),
   );
-  return play({ ...started.snapshot.state, cardPool } as GameState, null).state;
+  return { state: { ...started.snapshot.state, cardPool } as GameState, events: started.snapshot.events };
 }
+
+/** The same, the opening choices answered. */
+const battle = async (stop: GmwRunStop) => play((await launch(stop)).state, null).state;
 
 /** `command`, then every choice answered with its fewest picks. */
 function play(game: GameState, command: Command | null): { state: GameState; events: GameEvent[] } {
@@ -80,6 +83,13 @@ const attack = (game: GameState, attacker: InstanceId, target: InstanceId) =>
     attackerInstanceId: attacker,
     targetInstanceId: target,
   });
+/** The main scheme filled by hand, so its next stage is revealed. */
+const advance = (game: GameState, scheme: string) =>
+  play(game, {
+    type: "adjust",
+    playerId: first(game).playerId,
+    adjustment: { kind: "threat", instanceId: find(game, scheme).instanceId, amount: 30 },
+  });
 const number = (value: number) => ({ kind: "number", value }) as const;
 const cards = (...ids: string[]) => ({ kind: "cardList", cardIds: ids.map((id) => cardId(id)) }) as const;
 
@@ -111,6 +121,19 @@ describe("The Galaxy's Most Wanted's battle lines", () => {
     expect(opening(game, "infiltrate-the-museum")).toEqual(["museum-opening"]);
   }, 60_000);
 
+  test("Museum: what setup puts in The Collection, Expert's card from hand included, is not the first capture", async () => {
+    for (const stop of ["afterIssue1", "expertAfterIssue1"] as const) {
+      const started = await launch(stop);
+      const answered = play(started.state, null);
+      const taken = [...started.events, ...answered.events].filter(
+        (event) => event.type === "cardMoved" && event.to.kind === "scenarioArea",
+      );
+      expect(taken.length, stop).toBe(stop === "afterIssue1" ? 2 : 4);
+      expect(lines("infiltrate-the-museum", { state: started.state, events: [...started.events] }), stop).toEqual([]);
+      expect(lines("infiltrate-the-museum", answered), stop).not.toContain("museum-taken");
+    }
+  }, 60_000);
+
   test("Museum: an ally that really falls goes to The Collection and the Collector remarks on it", async () => {
     const game = heroForm(await battle("afterIssue1"));
     const seat = first(game);
@@ -131,6 +154,11 @@ describe("The Galaxy's Most Wanted's battle lines", () => {
     const fallen = attack(inPlay, ally, inPlay.activeVillainId);
     expect(fallen.state.scenarioAreas?.["The Collection"]).toContain(ally);
     expect(lines("infiltrate-the-museum", fallen)).toEqual(["museum-taken"]);
+    // The card's owner is named, whoever's turn it is.
+    const rocket = game.players[1]!;
+    const theirs = patch(fallen.state, ally, { ownerId: rocket.playerId });
+    const [line] = battleLinesFor(fallen.events, theirs, at("infiltrate-the-museum"), NONE);
+    expect(line?.text).toContain("Do not fret, Rocket Raccoon.");
     const gallery = find(game, "16179a");
     const cleared = thwart(patch(game, gallery.instanceId, { threat: 1 }), gallery.instanceId);
     expect(lines("infiltrate-the-museum", cleared)).toContain("museum-gallery");
@@ -170,6 +198,8 @@ describe("The Galaxy's Most Wanted's battle lines", () => {
 
     const artifact = [{ type: "schemeDefeated", instanceId: "x", cardId: "16129" } as unknown as GameEvent];
     expect(lines("escape-the-museum", { state: game, events: artifact })).toEqual(["escape-artifact"]);
+    const down = [{ type: "characterDefeated", instanceId: "x", cardId: "16183" } as unknown as GameEvent];
+    expect(lines("escape-the-museum", { state: game, events: down })).toEqual(["escape-headhunter"]);
   }, 90_000);
 
   test("Nebula: artifacts or not, the thrusters, and the Power Stone jumping to a hero", async () => {
@@ -217,6 +247,10 @@ describe("The Galaxy's Most Wanted's battle lines", () => {
     expect(line).toMatchObject({ id: "nebula-stone" });
     expect(line?.text).toContain("jumps to Groot.");
     expect(line?.note).toContain("If Groot still holds it");
+
+    expect(lines("nebula", advance(game, "16091a"))).toEqual(["nebula-warp"]);
+    const down = [{ type: "characterDefeated", instanceId: "x", cardId: "16183" } as unknown as GameEvent];
+    expect(lines("nebula", { state: game, events: down })).toEqual(["nebula-headhunter"]);
   }, 90_000);
 
   test("Ronan: who held the Stone, what the evasion counters did, and the Stone changing hands", async () => {
@@ -240,8 +274,10 @@ describe("The Galaxy's Most Wanted's battle lines", () => {
     } as GameEvent;
     // Setup puts the Stone on Ronan and at once on the first player: a move it did not stay on says nothing.
     expect(lines("ronan-the-accuser", { state: composed, events: [moved] })).toEqual([]);
-    const taken = patch(composed, stone.instanceId, { attachedTo: composed.activeVillainId });
-    expect(lines("ronan-the-accuser", { state: taken, events: [moved] })).toEqual(["ronan-stone"]);
+    // Stage 2's When Revealed really takes it.
+    const second = advance(composed, "16106a");
+    expect(second.state.instances[stone.instanceId]!.attachedTo).toBe(second.state.activeVillainId);
+    expect(lines("ronan-the-accuser", second)).toEqual(["ronan-stone", "ronan-take"]);
     const fleet = [{ type: "schemeDefeated", instanceId: "x", cardId: "16182a" } as unknown as GameEvent];
     expect(lines("ronan-the-accuser", { state: composed, events: fleet })).toEqual(["ronan-supremacy"]);
   }, 90_000);
