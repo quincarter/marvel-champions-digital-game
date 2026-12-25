@@ -11,6 +11,7 @@ import {
   StoryQueue,
   storyRowOf,
   storyShapeOf,
+  storyShapeNow,
   storyTakesEscape,
   visiblePicture,
   type Queued,
@@ -287,5 +288,21 @@ describe("where the bubble stands", () => {
     const cards = { x: 0, y: 0, width: 800, height: 300 };
     const rect = place([at(cards), at(hand, HARD)]);
     expect(rect.y + rect.height).toBeLessThanOrEqual(hand.y);
+  });
+});
+
+describe("strip or bubble", () => {
+  test("a strip stays one as its bar narrows, and waits once it cannot be read", () => {
+    expect(storyShapeNow("strip", true, 180)).toBe("strip");
+    expect(storyShapeNow("strip", true, 119)).toBe("wait");
+    expect(storyShapeNow("strip", false, null)).toBe("wait");
+  });
+
+  test("a new line takes the strip on a phone with room, else the bubble", () => {
+    expect(storyShapeNow(null, true, 240)).toBe("strip");
+    expect(storyShapeNow(null, true, 180)).toBe("bubble");
+    expect(storyShapeNow(null, true, null)).toBe("bubble");
+    expect(storyShapeNow(null, false, 240)).toBeNull();
+    expect(storyShapeNow("bubble", true, null)).toBe("bubble");
   });
 });
