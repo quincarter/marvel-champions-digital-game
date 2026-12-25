@@ -102,8 +102,8 @@ describe("exhibit numbers", () => {
     expect(numbers(update(log, 1, [], [into("a")]).events, ["a"], "a")).toEqual([1]);
   });
 
-  it("put a card no event told of first", () => {
-    expect(numbers([into("b")], ["z", "b"], "z", "b")).toEqual([1, 2]);
+  it("put cards no event told of first, the oldest as No. 1", () => {
+    expect(numbers([into("b")], ["y", "z", "b"], "y", "z", "b")).toEqual([1, 2, 3]);
   });
 
   it("tell a card that came back out", () => {

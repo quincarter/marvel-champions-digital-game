@@ -21,7 +21,8 @@ export interface PileCellView {
  * A faceup card's name in the card language, English where there is none. A card turned to another face keeps that
  * face's name: the name table holds the front's.
  */
-export function shownNameOf(state: GameState, id: InstanceId, cardId = getInstance(state, id)?.cardId): string {
+export function shownNameOf(state: GameState, id: InstanceId): string {
+  const cardId = getInstance(state, id)?.cardId;
   const printed = (cardId ? state.cardPool[cardId] : undefined) ?? cardOf(state, id);
   const current = currentName(state, id) ?? printed?.name ?? "";
   if (!cardId || (printed && current !== printed.name)) return current;
