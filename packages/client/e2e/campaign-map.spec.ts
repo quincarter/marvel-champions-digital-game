@@ -187,7 +187,7 @@ for (const { campaign, setting, first, next, says } of [
     await expect(plate(page)).toContainText(says);
     await clickStop(page, "crew", SCENE);
     await clickStop(page, "briefing", SCENE);
-    await waitForScene(page, "CampaignIssue");
+    await waitForScene(page, "CampaignBriefing");
     expect(errors).toEqual([]);
   });
 }
