@@ -11,11 +11,15 @@
 ```ts
 readonly #entrance = new EntranceController(this, { durationMs: 1600, onDone: () => this.#reread() });
 // in willUpdate, once there is something to show:
-this.#entrance.play(model.reducedMotion);
+this.#entrance.play(model.reducedMotion, `briefing:${model.openingKey}`);
 ```
 
-- The page's host carries `entering` while it plays. It never replays on the same element.
-- A pointer press, key, wheel, click or controller press ends it at once and still does its own job.
+- The page's host carries `entering` while it plays. It never replays on the same element, nor, given a key, again in
+  the session for that key (memory only).
+- A key, wheel, click or controller press ends it at once and still does its own job. A repeating held key and a scroll
+  begun before the page opened are ignored.
+- A pointer press pauses the animations on the pressed element and its ancestors, and ends the entrance after the
+  release, so the control never moves from under the finger.
 - Nothing plays under `prefers-reduced-motion: reduce` or when `play(true)` is called (the app's own setting).
 - The page's styles, under `:host([entering])`, set the animations. A section is animated from the page's own sheet; a
   list inside another shadow root takes the class `mc-enter-rows` and follows the inherited `--mc-enter-row`,

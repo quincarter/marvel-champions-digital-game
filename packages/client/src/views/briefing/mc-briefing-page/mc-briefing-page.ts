@@ -42,7 +42,7 @@ import type { BriefingPageModel } from "./mc-briefing-page.types.js";
  * @element mc-briefing-page
  * @prop model - `BriefingPageModel`.
  * @attr phone - Set from the model: the phone arrangement.
- * @attr entering - While the entrance plays, once, the first time the page has a run to show (#1680).
+ * @attr entering - While the entrance plays, once a session for each run and issue (#1680).
  * @fires mc-briefing - `BriefingDetail`, from any section.
  * @fires mc-briefing-rendered - Also when the entrance ends: the parts are in place, so the stops' rects are read again.
  */
@@ -83,7 +83,10 @@ export class McBriefingPage extends BriefingElement {
   protected override willUpdate(): void {
     this.phone = this.model?.phone ?? false;
     // Before the render, so the first frame already starts from the beginning.
-    if (this.model && !this.model.fault) this.#entrance.play(this.model.reducedMotion ?? false);
+    if (this.model && !this.model.fault) {
+      const { openingKey, reducedMotion } = this.model;
+      this.#entrance.play(reducedMotion ?? false, openingKey && `briefing:${openingKey}`);
+    }
   }
 
   protected override updated(changed: PropertyValues): void {

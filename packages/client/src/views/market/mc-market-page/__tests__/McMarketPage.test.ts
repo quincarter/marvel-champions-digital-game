@@ -132,6 +132,13 @@ describe("mc-market-page's stall keeper", () => {
     expect(el.hasAttribute("entering")).toBe(false);
   });
 
+  it("is not played again by a new page for the same visit", async () => {
+    const model = { ...kept("wide"), openingKey: "run-1:2" };
+    expect((await mount("mc-market-page", { model })).hasAttribute("entering")).toBe(true);
+    document.body.replaceChildren();
+    expect((await mount("mc-market-page", { model })).hasAttribute("entering")).toBe(false);
+  });
+
   it("does not play with reduced motion", async () => {
     const el = await mount("mc-market-page", { model: kept("wide", true) });
     expect(el.hasAttribute("entering")).toBe(false);
