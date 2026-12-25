@@ -1086,7 +1086,12 @@ export function campaignDossierLog(
           text: step.text,
           change: { kind, cardId },
         });
+        // A two-sided card is struck by both its sides, and is one card gone.
+        const gone = new Set<string>();
         step.removedFromCampaign.forEach((card, removedIndex) => {
+          const printed = (card.cardId as string).replace(/[a-z]$/, "");
+          if (gone.has(printed)) return;
+          gone.add(printed);
           entries.push({
             key: `${node.id}:removed:${stepIndex}:${removedIndex}`,
             headline: `${cardName(card.cardId)} removed from the campaign`,

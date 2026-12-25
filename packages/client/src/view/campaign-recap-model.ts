@@ -215,16 +215,9 @@ export function campaignRecapOf(
               })),
           );
 
-  /** The cards already said to be gone, by the instruction: a two-sided one is struck by both its sides. */
-  const gone = new Set<string>();
   const rowOf = (entry: DossierLogEntryRow): RecapRow[] => {
     const { source } = entry;
     if (!source) return [];
-    if (source.change.kind === "removed") {
-      const card = `${source.instructionId}:${(source.change.cardId as string).replace(/[a-z]$/, "")}`;
-      if (gone.has(card)) return [];
-      gone.add(card);
-    }
     if (source.change.kind === "grant" && listed.has(source.change.cardId)) return [];
     const field = source.change.kind === "write" ? source.change.field : null;
     if (field && BOOKKEEPING.has(field)) return [];

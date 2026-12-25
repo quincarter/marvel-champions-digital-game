@@ -28,7 +28,6 @@ const FIELD_TONE: Readonly<Record<string, CampaignMarkTone>> = {
   experimental: "harm",
   delayCounters: "harm",
   imprisonedAllies: "harm",
-  engagedWithEnemy: "harm",
   // Galaxy's Most Wanted
   units: "help",
   evasionCounters: "help",
@@ -36,7 +35,8 @@ const FIELD_TONE: Readonly<Record<string, CampaignMarkTone>> = {
   collection: "harm",
   collectionCount: "harm",
   powerStoneControl: "harm",
-  collectionOwned: "harm",
+  // Each comes back in Nebula's encounter deck, and brings her something (MC16 p. 14)
+  galacticArtifacts: "harm",
   // The Mad Titan's Shadow: damage, and half a deck, at a later setup
   avengersTowerDamaged: "harm",
   infinityStones1BCompleted: "harm",

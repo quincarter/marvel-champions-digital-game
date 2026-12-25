@@ -242,7 +242,8 @@ describe("the side each field counts on", () => {
   /** Read by a later setup, and good or bad only by what else is in play. */
   const NEITHER = new Set([
     "remainingHp",
-    "galacticArtifacts",
+    // Only the Expert Campaign reads it (MC10 p. 15).
+    "engagedWithEnemy",
     "communityService",
     "modularSets",
     "missions",
