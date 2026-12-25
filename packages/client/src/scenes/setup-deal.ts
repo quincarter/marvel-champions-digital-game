@@ -87,7 +87,8 @@ import { HandScroll, type RowDrag } from "../view/hand-scroll.js";
 import type { Rect } from "../view/layout.js";
 import { openingHandLayout, openingHandThumb, seatHandGrid } from "../view/opening-hand-layout.js";
 import { setupMetrics } from "../view/setup-metrics.js";
-import { setChoiceDock, setSheetBase } from "../view/choice-dock.js";
+import { choiceDock, setChoiceDock, setSheetBase } from "../view/choice-dock.js";
+import { choicePeeking, peekBanner } from "../view/choice-peek.js";
 import { PAUSE_SHEETS, ROOM_SHEETS } from "./scene-order.js";
 import { cardHoverFactor, cardSizeFactor } from "../settings.js";
 import {
@@ -296,6 +297,10 @@ export class SetupDealScene extends Phaser.Scene {
     // Dev-only e2e hook (never referenced by product code): the focused stop and the route, in order.
     if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcSetupDealDebug?: unknown }).__mcSetupDealDebug = {
+        // The hover popover and the sheet docked beside it (#1687).
+        hoverRects: () => [...hoverCardsOf(this)],
+        hoverRect: () => this.#hover?.shownRect ?? null,
+        dock: choiceDock,
         focus: () => this.#focus,
         route: () => this.#route,
         selected: () => this.#selected,
@@ -326,16 +331,18 @@ export class SetupDealScene extends Phaser.Scene {
         if (shift === 0) return hoverCardsOf(this);
         return new Map([...hoverCardsOf(this)].map(([id, rect]) => [id, { ...rect, y: rect.y - shift }]));
       },
+      covers: () => [choiceDock(), peekBanner()],
       area: (pointer) => {
         const { width, height } = this.scale.gameSize;
-        // Desktop and mouse only, and nothing over the scene except the docked choice.
+        // Desktop and mouse only, and nothing over the scene except a choice docked beside it or tucked into its
+        // banner.
         const overlays = Object.values(SCENES).filter(
           (key) =>
             key !== SCENES.setupDeal &&
             key !== SCENES.board &&
             key !== SCENES.music &&
             !CHROME_SCENES.has(key) &&
-            key !== SCENES.choice &&
+            !(key === SCENES.choice && (choiceDock() !== null || choicePeeking())) &&
             this.scene.isActive(key),
         );
         return villainHoverArea({
@@ -676,14 +683,16 @@ export class SetupDealScene extends Phaser.Scene {
     const choice = appSession().store.state.game?.pendingChoice ?? null;
     // A decision beside the setup, not over it: the sheet docks in the right-hand column where there is room.
     const hasDecision = choice !== null && choice.prompt.kind !== "mulligan" && !this.#answering;
-    const dock = hasDecision ? setupDecisionDock(layout, height - pad, setupMetrics(width, height).gap) : null;
+    // Another seat's decision opens no sheet here, so it has no dock.
+    const heldDecision = choice !== null && this.#heldChoice(choice);
+    const dock =
+      hasDecision && !heldDecision ? setupDecisionDock(layout, height - pad, setupMetrics(width, height).gap) : null;
     // The sheet says which card asks and quotes it, docked or not (#1677).
     if (setChoiceDock(dock, { sourceStrip: true }) && this.#choiceOpen) {
       (this.scene.get(SCENES.choice) as unknown as { refresh?: () => void }).refresh?.();
     }
 
     // A sheet over the whole screen (no room to dock) would cut through the title: only the bar and its buttons stay.
-    const heldDecision = choice !== null && this.#heldChoice(choice);
     this.#drawHeader(
       layout,
       view,
@@ -694,7 +703,7 @@ export class SetupDealScene extends Phaser.Scene {
     // A mulligan for another seat's hero is theirs: no controls here, and the screen says who it waits for (#881).
     const waitingFor = choice ? this.#waitingWords(choice) : null;
     this.#waitingLine = waitingFor;
-    this.#drawnHeld = choice !== null && this.#heldChoice(choice);
+    this.#drawnHeld = heldDecision;
     const mulliganChoice = choice && choice.prompt.kind === "mulligan" && waitingFor === null ? choice : null;
     this.#route = setupWalkthroughFocusOrder({
       optionIds: mulliganChoice ? cardChoiceDisplayOrder(mulliganChoice.options, this.#selected) : [],

@@ -34,18 +34,24 @@ test("hovering the source card in a decision sheet opens the card hover popover"
   await startGame(page, { scenarioId: "rhino", decks: ["tigra-aggression"], seed: 5607 });
   await declineMulligans(page);
   await settle(page);
+  // Every option is a copy of Hunted, so the game answers this search itself (#1677): held off here, for the sheet.
   await page.evaluate(async () => {
+    const { holdSoleTargetAnswer } = (await import("/src/view/sole-target-answer.ts")) as unknown as {
+      holdSoleTargetAnswer: (gameId: string | null) => void;
+    };
     const { appSession } = (await import("/src/session.ts")) as unknown as {
       appSession: () => {
         store: {
           dispatch: (c: unknown) => Promise<void>;
           state: {
+            gameId: string | null;
             legal?: { actions: { legal?: { action: { kind: string; abilityId?: string }; example: unknown }[] } };
           };
         };
       };
     };
     const { store } = appSession();
+    holdSoleTargetAnswer(store.state.gameId);
     const work = store.state.legal?.actions.legal?.find(
       (e) => e.action.kind === "useAbility" && e.action.abilityId?.includes("undercover-work"),
     );

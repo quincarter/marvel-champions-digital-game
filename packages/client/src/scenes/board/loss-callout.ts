@@ -48,6 +48,7 @@ import {
 } from "../../view/loss-callout.js";
 import { peekTopClear } from "../../view/peek-banner.js";
 import { fillCardShape, strokeCardShape } from "../../ui/card-frame.js";
+import { replayCovers } from "../../view/replay-cover.js";
 import { closeExhibit, drawExhibitCase, drawExhibitRows, exhibitRowsHeight } from "../../ui/exhibit-case.js";
 import { COLLECTION_AREA } from "../../view/table-changes.js";
 import { museumExhibit } from "./museum-mount.js";
@@ -416,6 +417,7 @@ export class LossCalloutStrip {
       hits: () => this.#hits,
       cardIds: () => this.#plain,
       area: (pointer) => screenHoverArea(scene, pointer),
+      covers: replayCovers,
     });
     this.#hover.onDraw();
   }

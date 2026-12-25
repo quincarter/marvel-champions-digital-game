@@ -70,7 +70,7 @@ import {
   defendHeaderControls,
   choicePeekButtonRect,
   choicePeekLabel,
-  setChoicePeeking,
+  setPeekBanner,
 } from "../view/choice-peek.js";
 import { choiceBarLayout } from "../view/choice-bar.js";
 import { flipPeekEdge, peekMoveLabel } from "../view/peek-banner.js";
@@ -532,7 +532,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     // A relaunch starts uncovered and shown, whatever the last run left (`update` hides a covered sheet).
     this.#wasCovered = false;
     this.#peekingAt = null;
-    setChoicePeeking(false);
+    setPeekBanner(null);
     setSceneBannerOnly(SCENES.choice, false);
     this.sys.setVisible(true);
     const { store } = appSession();
@@ -648,7 +648,7 @@ export class ChoiceOverlay extends Phaser.Scene {
         }),
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      setChoicePeeking(false);
+      setPeekBanner(null);
       setSceneBannerOnly(SCENES.choice, false);
       this.#boardScene()?.setDecisionLogCue(false);
       offTableDock();
@@ -1120,6 +1120,9 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#guideRailUp = guideRailWidth > 0;
     this.#drawnBackOut = null;
 
+    // Gone until this draw shows it again (`#drawPeekBanner`), whichever sheet the new decision gets.
+    setPeekBanner(null);
+
     // W6 (docs/phase4-screen-gaps.md): a dedicated presentation for the defend prompt, over the same PendingChoice
     // and answered with the same `resolveChoice` command the bare list below sends — see `#drawDefendChoice`'s own
     // doc comment for why this branches before `asCards` rather than becoming a fifth `ChoiceRef` case there. It
@@ -1180,7 +1183,6 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#padPeek = () => phase()?.padPeek();
       this.#padExpand = () => phase()?.padExpand();
     }
-    setChoicePeeking(peekingNow);
     this.#bannerOnly = peekingNow;
     if (canPeek && !host?.peek) this.#logPeekKey = key;
     if (peekingNow) {
@@ -2126,6 +2128,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       seats.length,
       peekTableDock(),
     );
+    setPeekBanner(layout.banner);
     this.add
       .zone(layout.banner.x, layout.banner.y, layout.banner.width, layout.banner.height)
       .setOrigin(0, 0)
