@@ -225,7 +225,7 @@ export class McRunMap extends LitElement {
 
   #crew(m: RunMapModel, layout: MapLayout) {
     return html`<div
-      class=${`crew${layout.beside ? " beside" : ""}${m.places[m.here]?.afoot ? " afoot" : ""}`}
+      class=${`crew${layout.beside ? " beside" : ""}${(m.places[m.here] ?? m.places[0])?.afoot ? " afoot" : ""}`}
       style=${styleMap({ "offset-path": `path("${layout.flight}")`, "--face": `${layout.face}px` })}
       aria-hidden="true"
     >

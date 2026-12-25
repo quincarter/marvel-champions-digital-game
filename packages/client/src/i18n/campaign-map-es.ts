@@ -261,24 +261,33 @@ export const CAMPAIGN_MAP_ES: Readonly<Partial<Record<keyof typeof CAMPAIGN_MAP_
   "map.shadowland.streets": "Al pie del tenshu",
   "map.shadowland.labyrinth": "El laberinto",
   "map.shadowland.heart": "La última cámara",
+  "map.shadowland.memory.namesake_one": "{cards} está en tu equipo, así que el villano de ese nombre queda fuera.",
+  "map.shadowland.memory.namesake_other":
+    "{cards} están en tu equipo, así que los villanos de esos nombres quedan fuera.",
   "map.shadowland.memory.villain_one": "{cards} queda fuera de la campaña.",
   "map.shadowland.memory.villain_other": "{cards} quedan fuera de la campaña.",
   "map.shadowland.memory.overpowered_one":
     "La corrupción se apoderó de un héroe, y será más fuerte en los próximos números.",
   "map.shadowland.memory.overpowered_other":
     "La corrupción se apoderó de {count} héroes, y será más fuerte en los próximos números.",
-  "map.shadowland.memory.recorded_one": "{cards} puede volver a entrar en juego.",
-  "map.shadowland.memory.recorded_other": "{cards} pueden volver a entrar en juego.",
+  "map.shadowland.memory.recorded_one": "{cards} puede volver a entrar en juego, a cambio de 1 contador de corrupción.",
+  "map.shadowland.memory.recorded_other":
+    "{cards} pueden volver a entrar en juego, a cambio de 1 contador de corrupción cada una.",
   "map.state.failed": "Fracasado",
   "map.state.marks": "Puede ser el próximo · {count} de {of} marcas",
-  "map.failed": "Este caso se perdió para siempre.",
+  "map.failed.turned": "Ganaste aquí, pero una derrota posterior lo deshizo.",
+  "map.failed.marks": "Este caso se perdió para siempre.",
   "map.lostHere_one": "Has perdido aquí una vez.",
   "map.lostHere_other": "Has perdido aquí {count} veces.",
   "map.marks_one": "Tiene 1 marca en contra. Con {of} fracasa, y te perjudica el resto de la campaña.",
   "map.marks_other": "Tiene {count} marcas en contra. Con {of} fracasa, y te perjudica el resto de la campaña.",
-  "map.next.choice": "La sesión informativa marca los casos que empeoran. Después eliges entre los que sigan abiertos.",
+  "map.state.waits": "En espera",
+  "map.next.waits": "El equipo ha elegido otro caso. Este espera hasta que termine.",
+  "map.next.last":
+    "El Informe marca dos veces el último caso abierto. Si fracasa, aquí no hay partida y sigue el último número.",
+  "map.next.any": "El Informe marca los casos que empeoran. Después eliges entre los que sigan abiertos.",
   "map.fne.sealed": "El hombre de arriba",
-  "map.fne.sealedBody": "Espera hasta que los cinco casos estén resueltos, ganados o perdidos.",
+  "map.fne.sealedBody": "Espera hasta que los cinco casos estén resueltos, ganados o fracasados.",
   "map.fne.next": "Alguien te necesita. Lee el número y prepárate para jugar.",
   "map.fne.nextKingpin": "Solo queda Wilson Fisk. Sube y acaba con esto.",
   "map.fne.raft": "La Balsa",
@@ -287,32 +296,35 @@ export const CAMPAIGN_MAP_ES: Readonly<Partial<Record<keyof typeof CAMPAIGN_MAP_
   "map.fne.bar": "El bar del barrio",
   "map.fne.streets": "La carretera del parque",
   "map.fne.tower": "La sede de Fisk",
-  "map.fne.failed.raft": "Sus fugitivos se unen a cada mazo de Encuentros desde ahora.",
+  "map.fne.failed.raft":
+    "Sus fugitivos se unen a cada mazo de Encuentros desde ahora (y van a por cada jugador al momento en modo Experto).",
   "map.fne.failed.museum":
     "En cada preparación desde ahora, cada jugador queda aturdido o confundido (las dos cosas en modo Experto).",
   "map.fne.failed.presses":
     "En cada preparación desde ahora, cada jugador recibe 1 carta de Encuentro boca abajo (2 en modo Experto).",
   "map.fne.failed.racket": "En cada preparación desde ahora, cada jugador descarta una carta (2 en modo Experto).",
-  "map.fne.failed.getaway": "En cada preparación desde ahora, cada jugador da un Accesorio al enemigo.",
+  "map.fne.failed.getaway":
+    "En cada preparación desde ahora, cada jugador da un Accesorio al enemigo (que no puede descartarse en la primera ronda en modo Experto).",
   "map.fne.memory.museum_one": "En cada preparación desde ahora, cada jugador recibe una carta de Estado Duro.",
   "map.fne.memory.museum_other": "En cada preparación desde ahora, cada jugador recibe una carta de Estado Duro.",
-  "map.fne.memory.getaway_one": "En cada preparación desde ahora, cada jugador puede buscar una Mejora.",
-  "map.fne.memory.getaway_other": "En cada preparación desde ahora, cada jugador puede buscar una Mejora.",
-  "map.fne.memory.racket_one": "En cada preparación desde ahora, cada jugador puede buscar un Apoyo.",
-  "map.fne.memory.racket_other": "En cada preparación desde ahora, cada jugador puede buscar un Apoyo.",
-  "map.fne.memory.raft_one": "En cada preparación desde ahora, cada jugador puede buscar un Aliado.",
-  "map.fne.memory.raft_other": "En cada preparación desde ahora, cada jugador puede buscar un Aliado.",
+  "map.fne.memory.getaway_one":
+    "En cada preparación desde ahora, cada jugador puede buscar una Mejora (y luego descarta una carta en modo Experto).",
+  "map.fne.memory.getaway_other":
+    "En cada preparación desde ahora, cada jugador puede buscar una Mejora (y luego descarta una carta en modo Experto).",
+  "map.fne.memory.racket_one":
+    "En cada preparación desde ahora, cada jugador puede buscar un Apoyo (y luego descarta una carta en modo Experto).",
+  "map.fne.memory.racket_other":
+    "En cada preparación desde ahora, cada jugador puede buscar un Apoyo (y luego descarta una carta en modo Experto).",
+  "map.fne.memory.raft_one":
+    "En cada preparación desde ahora, cada jugador puede buscar un Aliado (y luego descarta una carta en modo Experto).",
+  "map.fne.memory.raft_other":
+    "En cada preparación desde ahora, cada jugador puede buscar un Aliado (y luego descarta una carta en modo Experto).",
   "map.fne.memory.presses_one": "En cada preparación desde ahora, cada jugador pone en juego un Apoyo Daily Bugle.",
   "map.fne.memory.presses_other": "En cada preparación desde ahora, cada jugador pone en juego un Apoyo Daily Bugle.",
-  "map.fne.memory.trust_one": "Te ganaste la confianza de María Tifoidea, y puede unirse a ti.",
-  "map.fne.memory.trust_other": "Te ganaste la confianza de María Tifoidea, y puede unirse a ti.",
+  "map.fne.memory.trust_one": "Te ganaste la confianza de María Tifoidea. Puede ayudarte hasta que sea derrotada.",
+  "map.fne.memory.trust_other": "Te ganaste la confianza de María Tifoidea. Puede ayudarte hasta que sea derrotada.",
   "map.fne.memory.mary_one": "María Tifoidea fue derrotada, y no volverá a unirse a ti.",
   "map.fne.memory.mary_other": "María Tifoidea fue derrotada, y no volverá a unirse a ti.",
   "map.fne.memory.removed_one": "{cards} queda fuera de la campaña.",
   "map.fne.memory.removed_other": "{cards} quedan fuera de la campaña.",
-  "map.fne.villain.bullseye": "Bullseye",
-  "map.fne.villain.electro": "Electro",
-  "map.fne.villain.hammerhead": "Cabeza de Martillo",
-  "map.fne.villain.purpleMan": "Hombre Púrpura",
-  "map.fne.villain.typhoidMary": "María Tifoidea",
 };

@@ -317,7 +317,7 @@ describe("campaignRunModel on a choice graph (Fear No Evil)", () => {
         storyFor("fne"),
         cardName,
       ).issues.at(-1);
-    expect(at({})).toMatchObject({ nodeId: "kingpin", status: "open" });
+    expect(at({})).toMatchObject({ nodeId: "kingpin", status: "open", number: 6 });
     const history = (outcome: string) => [{ nodeId: "kingpin", outcome, steps: [] }];
     expect(at({ status: "won", history: history("won") })).toMatchObject({ status: "finished", won: true });
     expect(at({ status: "lost", history: history("lost") })).toMatchObject({ status: "finished", won: false });

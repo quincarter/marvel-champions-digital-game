@@ -112,9 +112,4 @@ export interface CampaignMap {
   /** In the order the run reaches them. */
   readonly places: readonly MapPlaceSpec[];
   readonly memories: readonly MapMemorySpec[];
-  /** Where each issue's villain is only settled on the way: the log field that names them (by issue), and their names. */
-  readonly villains?: {
-    readonly field: (nodeId: string) => string;
-    readonly names: Readonly<Record<string, MessageKey>>;
-  };
 }

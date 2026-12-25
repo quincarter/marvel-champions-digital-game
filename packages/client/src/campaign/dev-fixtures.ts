@@ -1203,11 +1203,14 @@ export async function seedHiddenEvidenceFixture(service: CampaignService, reveal
 }
 
 /** Fear No Evil with Daredevil and Echo, nothing composed: the Briefing opens on the first-playthrough question. */
-export async function seedFneFresh(service: CampaignService): Promise<CampaignRecord> {
+export async function seedFneFresh(
+  service: CampaignService,
+  options: { readonly expertCampaign?: boolean } = {},
+): Promise<CampaignRecord> {
   return service.start({
     campaignId: "fne",
     seats: [smDeck("daredevil"), smDeck("echo")],
-    expertCampaign: false,
+    expertCampaign: options.expertCampaign ?? false,
     poolVersion: POOL_VERSION,
     seed: 2026,
   });
@@ -1303,31 +1306,47 @@ export type FneRunStop =
   | "afterIssue2"
   | "afterIssue3"
   | "lostIssue3"
+  | "kingpinOpen"
   | "beforeFinale"
+  | "lostToKingpin"
   | "finished";
 
+/** The next case a seeded Fear No Evil run takes: the first open one, or the last. */
+const fneAnswer =
+  (last: boolean) =>
+  (choice: CampaignPendingChoice): CampaignChoiceAnswer =>
+    last && choice.slot === "node" ? { ...autoAnswer(choice), picked: choice.options.slice(-1) } : autoAnswer(choice);
+
 /**
- * Fear No Evil for its map (#1688): the first open case is chosen every time, so the marks before each game fall as the log's
- * own draws have them, and some case may Fail without a game. The Kingpin is the last issue whichever way that goes.
+ * Fear No Evil for its map (#1688): the first open case is chosen every time (`takeLast`: the last one, so the order
+ * played is not the box's), so the marks before each game fall as the log's own draws have them, and some case may Fail
+ * without a game. `kingpinOpen` stops once every case is settled with nothing composed (taking the last), `beforeFinale` with his game
+ * composed, and `lostToKingpin` after an Expert loss to him has turned a case.
  */
-export async function seedFneRun(service: CampaignService, stop: FneRunStop): Promise<CampaignRecord> {
-  let record = await seedFneFresh(service);
-  const wins = {
-    fresh: 0,
-    afterIssue1: 1,
-    afterIssue2: 2,
-    lostIssue3: 2,
-    afterIssue3: 3,
-    beforeFinale: 5,
-    finished: 5,
-  }[stop];
+export async function seedFneRun(
+  service: CampaignService,
+  stop: FneRunStop,
+  options: { readonly takeLast?: boolean; readonly expertCampaign?: boolean } = {},
+): Promise<CampaignRecord> {
+  const answerFor = fneAnswer(options.takeLast ?? stop === "kingpinOpen");
+  let record = await seedFneFresh(service, { expertCampaign: options.expertCampaign ?? stop === "lostToKingpin" });
+  const wins = { fresh: 0, afterIssue1: 1, afterIssue2: 2, lostIssue3: 2, afterIssue3: 3 }[stop as string] ?? 5;
   for (let won = 0; won < wins; won++) {
+    if (stop === "kingpinOpen" && Object.keys(record.position.resolved).length === 5) return record;
     // The draw before a game can settle the last open case, which makes that game the Kingpin's.
-    const composed = await settle((answers) => service.compose(record, answers));
-    if (composed.attempt?.nodeId === "kingpin")
-      return stop === "finished" ? playIssue(service, composed, "win") : composed;
-    record = await playIssue(service, record, "win");
+    const composed = await settleWith((answers) => service.compose(record, answers), answerFor);
+    if (composed.attempt?.nodeId === "kingpin") break;
+    record = await playIssueWith(service, record, "win", answerFor);
   }
-  if (stop === "lostIssue3") return playIssue(service, record, "loss");
-  return stop === "finished" ? playIssue(service, record, "win") : record;
+  switch (stop) {
+    case "lostIssue3":
+    case "lostToKingpin":
+      return playIssueWith(service, record, "loss", answerFor);
+    case "finished":
+      return playIssueWith(service, record, "win", answerFor);
+    case "beforeFinale":
+      return settleWith((answers) => service.compose(record, answers), answerFor);
+    default:
+      return record;
+  }
 }

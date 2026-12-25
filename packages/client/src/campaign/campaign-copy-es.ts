@@ -136,6 +136,9 @@ export const ISSUE_COPY_ES: Readonly<Record<string, IssueCopyEs>> = {
 
 /** An issue's billed villain by its English name: the official Spanish card or set name, else not listed (English stands). */
 export const VILLAIN_ES: Readonly<Record<string, string>> = {
+  Hammerhead: "Cabeza de Martillo",
+  "Purple Man": "Hombre Púrpura",
+  "Typhoid Mary": "María Tifoidea",
   Rhino: "Rino",
   Crossbones: "Calavera",
   "Absorbing Man": "Hombre Absorbente",

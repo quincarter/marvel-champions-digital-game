@@ -2048,7 +2048,17 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
       fne: () =>
         fixtures.seedFneRun(
           service,
-          at("fresh", "afterIssue1", "afterIssue2", "lostIssue3", "afterIssue3", "beforeFinale", "finished"),
+          at(
+            "fresh",
+            "afterIssue1",
+            "afterIssue2",
+            "lostIssue3",
+            "afterIssue3",
+            "kingpinOpen",
+            "beforeFinale",
+            "lostToKingpin",
+            "finished",
+          ),
         ),
       shadowland: () => fixtures.seedShadowlandRun(service, at("fresh", "afterIssue1", "afterIssue2", "finished")),
       aos: () =>

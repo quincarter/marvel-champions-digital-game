@@ -41,6 +41,7 @@ export const SHADOWLAND_MAP: CampaignMap = {
     },
   ],
   memories: [
+    { field: "removedVillains", from: "setup", say: "map.shadowland.memory.namesake" },
     { field: "removedVillains", say: "map.shadowland.memory.villain" },
     { field: "overpowering1", is: true, say: "map.shadowland.memory.overpowered" },
     { field: "overpowering2", is: true, say: "map.shadowland.memory.overpowered" },

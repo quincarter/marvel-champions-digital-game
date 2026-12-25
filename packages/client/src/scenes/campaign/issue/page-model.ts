@@ -82,12 +82,12 @@ export function issuePageModelOf(input: IssuePageInput): IssuePageModel {
     },
     switcher: {
       prev: {
-        label: model.prevNodeId ? t("issue.prev", { number: model.number - 1 }) : "◂",
+        label: model.prevNumber !== null ? t("issue.prev", { number: model.prevNumber }) : "◂",
         name: t("issue.prevLabel"),
         enabled: model.prevNodeId !== null,
       },
       next: {
-        label: model.nextFinishedNodeId ? t("issue.next", { number: model.number + 1 }) : "▸",
+        label: model.nextNumber !== null ? t("issue.next", { number: model.nextNumber }) : "▸",
         name: t("issue.nextLabel"),
         enabled: model.nextFinishedNodeId !== null,
       },

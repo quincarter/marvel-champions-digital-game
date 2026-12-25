@@ -162,6 +162,10 @@ describe("mc-run-map", () => {
     expect(find(free, ".route.ahead")).toBeNull();
     expect(find(free, ".crew")).not.toBeNull();
     expect(find(free, ".place.here")).toBeNull();
+    // On foot from the first step: no ship, so no flame.
+    const onFoot = places.map((one) => ({ ...one, afoot: true }));
+    const walking = await mount("mc-run-map", { model: { ...chosen, places: onFoot, anyOrder: true, here: -1 } });
+    expect(find(walking, ".crew.afoot")).not.toBeNull();
   });
 
   it("lights a case's streets once it is won, and burns them once it has failed", async () => {

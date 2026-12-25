@@ -69,14 +69,15 @@ function lookOf(place: MapPlace): MapPlaceLook {
     case "finished":
       return place.failed ? "failed" : place.row.won ? "won" : "lost";
     case "current":
-    case "open":
       return "next";
+    case "open":
+      return place.pick === "waits" ? "later" : "next";
     case "sealed":
       return "sealed";
   }
 }
 
-function lineOf(place: MapPlace, look: MapPlaceLook, choosing = false): string {
+function lineOf(place: MapPlace, look: MapPlaceLook): string {
   switch (look) {
     case "won":
       return place.kind === "issue" && place.losses > 0
@@ -87,7 +88,7 @@ function lineOf(place: MapPlace, look: MapPlaceLook, choosing = false): string {
     case "failed":
       return t("map.state.failed");
     case "next":
-      if (place.kind === "issue" && place.row.status === "open" && choosing)
+      if (place.kind === "issue" && place.pick)
         return place.marks ? t("map.state.marks", place.marks) : t("map.state.choice");
       return t("map.state.next");
     case "sealed":
@@ -99,7 +100,7 @@ function lineOf(place: MapPlace, look: MapPlaceLook, choosing = false): string {
         ? t("map.state.marketMissed")
         : t("map.state.marketPassed");
     case "later":
-      return t("map.state.marketLater");
+      return place.kind === "issue" ? t("map.state.waits") : t("map.state.marketLater");
     case "shut":
       return t("map.state.marketShut");
     case "unknown":
@@ -126,10 +127,10 @@ function placeOf(input: Input, story: CampaignStory | undefined, place: MapPlace
   const sealed = look === "sealed";
   const picture = pictureOf(input, story, place.kind, place.spec.window);
   const name = sealed ? t(input.map.chart.words.sealed) : t(place.spec.name);
-  const line = lineOf(place, look, input.map.model.choosing);
+  const line = lineOf(place, look);
   // Its place in the run, which tells one Market from the next for a screen reader.
   const between = place.kind === "market" ? betweenOf(place) : null;
-  const number = place.kind === "issue" ? place.row.number || null : null;
+  const number = place.kind === "issue" && !unvisited(place) ? place.row.number || null : null;
   return {
     id: place.id,
     kind: place.kind,
@@ -169,19 +170,23 @@ const act = (type: "market" | "briefing" | "finale", label: string): Plate["acti
   primary: true,
 });
 
+/** Failed without a game: no turn on the route, no villain, nothing to look back at. */
+const unvisited = (place: MapIssuePlace): boolean => place.failed !== null && !place.played;
+
 function issuePlate(input: Input, place: MapIssuePlace): Plate {
   const { row } = place;
   const { seats, model: map } = input.map;
   // An issue still to be chosen has no number and, unless it was played before, no villain to name yet.
-  const issue = row.number ? t("map.kicker.issue", { number: row.number }) : "";
+  const issue = row.number && !unvisited(place) ? t("map.kicker.issue", { number: row.number }) : "";
   const title = issueTitleIn(input.campaignId, row.nodeId, row.title);
-  const villain = place.villain ? t(place.villain) : place.failed ? "" : villainIn(row.villain ?? "");
+  // A case that failed without a game was never anyone's.
+  const villain = unvisited(place) ? "" : villainIn(row.villain ?? "");
   if (row.status === "finished") {
     return {
       kicker: [issue, villain, lineOf(place, lookOf(place))].filter(Boolean).join(" · "),
       title,
       lines: [
-        ...(place.failed && place.spec.failed ? [t("map.failed"), t(place.spec.failed)] : []),
+        ...(place.failed && place.spec.failed ? [t(`map.failed.${place.failed}`), t(place.spec.failed)] : []),
         ...earnedLines(seats, place.earned),
         ...place.memories.map(({ spec, count, cardIds }) => tPlural(spec.say, count, { cards: namesOf(cardIds) })),
       ],
@@ -214,23 +219,28 @@ function issuePlate(input: Input, place: MapIssuePlace): Plate {
   }
   if (row.status === "current" || row.status === "open") {
     const stop = map.places[map.here];
-    const choice = row.status === "open" && map.choosing;
     return {
-      kicker: [issue, villain, lineOf(place, "next", map.choosing)].filter(Boolean).join(" · "),
+      kicker: [issue, villain, lineOf(place, lookOf(place))].filter(Boolean).join(" · "),
       title,
       lines: [
         ...(place.losses > 0 ? [tPlural(map.anyOrder ? "map.lostHere" : "map.tries", place.losses)] : []),
-        ...(choice && place.marks ? [tPlural("map.marks", place.marks.count, { of: place.marks.of })] : []),
+        ...(place.pick && place.marks ? [tPlural("map.marks", place.marks.count, { of: place.marks.of })] : []),
         stop?.kind === "market"
           ? t("map.next.marketFirst")
-          : choice
-            ? t("map.next.choice")
+          : place.pick
+            ? t(`map.next.${place.pick}`)
             : t(place.spec.next ?? input.map.chart.words.next),
       ],
       cards: [],
-      actions: [
-        act("briefing", row.pageCrop && row.number ? t("run.cta.read", { number: row.number }) : t("run.cta.briefing")),
-      ],
+      actions:
+        place.pick === "waits"
+          ? []
+          : [
+              act(
+                "briefing",
+                row.pageCrop && row.number ? t("run.cta.read", { number: row.number }) : t("run.cta.briefing"),
+              ),
+            ],
     };
   }
   return {
@@ -288,9 +298,9 @@ function plateOf(input: Input, place: MapPlace): RunPlateModel {
   const ended = run.won || run.lost || run.finished;
   const actions: Plate["actions"] = [
     ...plate.actions,
-    // Between two choices the crew is at the place they last played: their way on is the Briefing, which marks two
+    // Between two choices the crew is at the place they last played, or nowhere yet: their way on is the Briefing, which marks two
     // more cases before anyone chooses, and may leave nothing to choose.
-    ...(!ended && crew?.id === place.id && map.anyOrder && plate.actions.every((action) => !action.primary)
+    ...(!ended && (!crew || crew.id === place.id) && map.anyOrder && plate.actions.every((action) => !action.primary)
       ? [act("briefing", t("run.cta.briefing"))]
       : []),
     // A won run's way on is its Finale, from every place; a run under way always offers the way back to the crew.

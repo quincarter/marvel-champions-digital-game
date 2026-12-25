@@ -93,14 +93,4 @@ export const FNE_MAP: CampaignMap = {
     { field: "maryDefeated", is: true, was: false, say: "map.fne.memory.mary" },
     { field: "removedTitles", say: "map.fne.memory.removed" },
   ],
-  villains: {
-    field: (nodeId) => `villain.${nodeId}`,
-    names: {
-      bullseye: "map.fne.villain.bullseye",
-      electro: "map.fne.villain.electro",
-      hammerhead: "map.fne.villain.hammerhead",
-      purple_man: "map.fne.villain.purpleMan",
-      typhoid_mary: "map.fne.villain.typhoidMary",
-    },
-  },
 };

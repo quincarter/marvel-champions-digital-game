@@ -14,7 +14,6 @@ import type {
 import { walletFieldsOf, type WalletFields } from "./campaign-dossier-model.js";
 import { resolvedWritesOf, type LogWriteGroup } from "./campaign-log-deltas.js";
 import type { CampaignRunModel, RunIssueRow } from "./campaign-run-model.js";
-import type { MessageKey } from "../i18n/translate.js";
 
 export type MapMarketState =
   /** The runner is asking the Market's questions now. */
@@ -44,12 +43,18 @@ export interface MapIssuePlace {
   readonly spec: MapIssueSpec;
   readonly id: string;
   readonly row: RunIssueRow;
-  /** Settled against the players without (or after) a win here: only where they choose the order. */
-  readonly failed: boolean;
+  /**
+   * Failed, only where they choose the order: by its marks without a win here, or "turned" from a win by a later loss
+   * (Fear No Evil's Kingpin in Expert, MC60 p. 23).
+   */
+  readonly failed: "marks" | "turned" | null;
+  /**
+   * Still to be chosen: one of several, the last one left, or one that waits because the team is on another case. Null
+   * once it is chosen or settled, and wherever the order is printed.
+   */
+  readonly pick: "any" | "last" | "waits" | null;
   /** Marks against it, and how many make it fail; null where nothing is marked. */
   readonly marks: { readonly count: number; readonly of: number } | null;
-  /** Its villain, where the run settles who that is. */
-  readonly villain: MessageKey | null;
   /** A game was played here. */
   readonly played: boolean;
   /** Times this issue was lost: before it was won, or so far. */
@@ -80,14 +85,12 @@ export interface CampaignMapModel {
   readonly here: number;
   /** The players choose the order. */
   readonly anyOrder: boolean;
-  /** They have more than one place to choose from now. */
-  readonly choosing: boolean;
 }
 
 export const mapPlaceIdOf = (spec: MapPlaceSpec): string =>
   spec.kind === "issue" ? spec.nodeId : `market-${spec.before}`;
 
-type MapLog = Pick<CampaignLog, "seats" | "history" | "status" | "attempt" | "position" | "shared">;
+type MapLog = Pick<CampaignLog, "seats" | "history" | "status" | "attempt" | "position">;
 
 /** How much a write was: a number, the options it struck, or the counters on the cards whose state it recorded. */
 function amountOf(value: LogValue): number {
@@ -235,6 +238,9 @@ export function campaignMapModelOf(
     const at = played.indexOf(id);
     return at >= 0 ? at : played.length + run.issues.findIndex((issue) => issue.nodeId === id);
   };
+  // The finale is never chosen: it is simply next.
+  const pickable = run.issues.filter((issue) => issue.status === "open" && issue.number === 0).length;
+  const pick = log.attempt ? "waits" : pickable > 1 ? "any" : "last";
   const specs = anyOrder ? [...map.places].sort((a, b) => turn(a) - turn(b)) : map.places;
   const places = specs.flatMap((spec): readonly MapPlace[] => {
     const row = rowOf(spec.kind === "issue" ? spec.nodeId : spec.before);
@@ -244,9 +250,8 @@ export function campaignMapModelOf(
     const won = games.find((entry) => entry.outcome === "won");
     const writes = won ? writesOf(definition, won) : { setup: [], victory: [] };
     const last = row.number === run.issues.length;
-    const failed = anyOrder && log.position.resolved[spec.nodeId] === "failed";
+    const failed = !anyOrder || log.position.resolved[spec.nodeId] !== "failed" ? null : won ? "turned" : "marks";
     const marked = log.position.progress[spec.nodeId] ?? 0;
-    const villain = map.villains && log.shared[map.villains.field(spec.nodeId)];
     return [
       {
         kind: "issue",
@@ -254,8 +259,8 @@ export function campaignMapModelOf(
         id: mapPlaceIdOf(spec),
         row,
         failed,
+        pick: row.status === "open" && row.number === 0 ? pick : null,
         marks: marksToFail !== undefined && marked > 0 ? { count: marked, of: marksToFail } : null,
-        villain: villain?.kind === "choice" ? (map.villains!.names[villain.option] ?? null) : null,
         played: games.length > 0,
         losses: games.filter((entry) => entry.outcome !== "won").length,
         earned: earnedOf(log.seats, wallet, writes.victory),
@@ -269,9 +274,8 @@ export function campaignMapModelOf(
     ];
   });
 
-  const choosing = places.filter((place) => place.kind === "issue" && place.row.status === "open").length > 1;
   // The last place played is where the crew still is until they have chosen the next.
-  if (anyOrder) return { places, here: played.length - 1, anyOrder, choosing };
+  if (anyOrder) return { places, here: played.length - 1, anyOrder };
 
   const open = places.findIndex((place) => place.kind === "market" && place.state === "open");
   const current = places.findIndex((place) => place.kind === "issue" && place.row.status === "current");
@@ -280,5 +284,5 @@ export function campaignMapModelOf(
     (found, place, index) => (place.kind === "issue" && place.row.status === "finished" ? index : found),
     -1,
   );
-  return { places, here: open >= 0 ? open : Math.max(current >= 0 ? current : last, 0), anyOrder, choosing };
+  return { places, here: open >= 0 ? open : Math.max(current >= 0 ? current : last, 0), anyOrder };
 }

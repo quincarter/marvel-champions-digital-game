@@ -11,7 +11,15 @@ import { t } from "../i18n/translate.js";
 import type { CampaignDefinition, CampaignHistoryEntry, CampaignLog } from "@mc/engine";
 import { issueNumberOf, issueStoryFor, type CampaignStory } from "../campaign/story.js";
 import { renderLogValue, type CardNameOf } from "./campaign-log-model.js";
-import { FIELD_SHORT_LABEL, deltaWords, fieldIdWords, pluralizeFieldWord } from "./campaign-run-model.js";
+import {
+  FIELD_SHORT_LABEL,
+  deltaWords,
+  fieldIdWords,
+  issueOrderOf,
+  pluralizeFieldWord,
+  settledAs,
+} from "./campaign-run-model.js";
+import { issueVillainNameOf } from "./campaign-issue-pick.js";
 import { plainWriteRows } from "./campaign-write-words.js";
 import { resolvedWritesOf, unlistedFieldIds } from "./campaign-log-deltas.js";
 
@@ -70,6 +78,9 @@ export interface CampaignIssueModel {
   /** The previous/next finished issue's node id, for the "◂ #1 · #3 ▸" switcher. Null at either end. */
   readonly prevNodeId: string | null;
   readonly nextFinishedNodeId: string | null;
+  /** Those two issues' own numbers: a case that failed without a game leaves a gap. */
+  readonly prevNumber: number | null;
+  readonly nextNumber: number | null;
 }
 
 function attemptDetail(entry: CampaignHistoryEntry): string {
@@ -197,9 +208,12 @@ function heroNameOfSeatFrom(record: CampaignLog, cardName: CardNameOf): HeroName
   };
 }
 
-/** The finished node ids, in the definition's own printed order — the switcher and the "prev/next" walk it. */
+/** The finished node ids a game was played at, in the order the run numbers them — the switcher and the "prev/next" walk it. */
 function finishedNodeIds(record: CampaignLog, definition: CampaignDefinition): readonly string[] {
-  return definition.graph.nodes.map((node) => node.id).filter((id) => record.position.resolved[id] !== undefined);
+  const played = new Set(record.history.map((entry) => entry.nodeId as string));
+  return issueOrderOf(record, definition, null).filter(
+    (id) => settledAs(record, definition, id) !== undefined && played.has(id),
+  );
 }
 
 export function campaignIssueModel(
@@ -211,7 +225,6 @@ export function campaignIssueModel(
 ): CampaignIssueModel | null {
   const node = definition.graph.nodes.find((candidate) => candidate.id === nodeId);
   if (!node) return null;
-  const resolved = record.position.resolved[nodeId];
   const issueStory = issueStoryFor(definition.campaignId as string, nodeId);
   const attemptEntries = record.history.filter((entry) => entry.nodeId === nodeId);
   const attempts: IssueAttemptRow[] = attemptEntries.map((entry, index) => {
@@ -227,15 +240,16 @@ export function campaignIssueModel(
   const winning = attemptEntries.find((entry) => entry.outcome === "won") ?? null;
   const finished = finishedNodeIds(record, definition);
   const at = finished.indexOf(nodeId);
-  const nodeIds = definition.graph.nodes.map((n) => n.id);
+  const nodeIds = issueOrderOf(record, definition, null);
   return {
     nodeId,
     number: issueNumberOf(nodeIds, nodeId),
     totalIssues: nodeIds.length,
-    villain: issueStory?.villain ?? node.label,
+    villain: issueVillainNameOf(record, nodeId) ?? issueStory?.villain ?? node.label,
     title: issueStory?.title ?? node.label,
-    won: resolved === "completed",
-    recap: issueStory?.recap ?? "",
+    won: settledAs(record, definition, nodeId) === "completed",
+    // It tells the win.
+    recap: winning ? (issueStory?.recap ?? "") : "",
     attempts,
     writes: winning
       ? writeRowsOf(
@@ -247,6 +261,8 @@ export function campaignIssueModel(
         )
       : [],
     prevNodeId: at > 0 ? (finished[at - 1] ?? null) : null,
+    prevNumber: at > 0 ? issueNumberOf(nodeIds, finished[at - 1]!) : null,
+    nextNumber: at >= 0 && at < finished.length - 1 ? issueNumberOf(nodeIds, finished[at + 1]!) : null,
     nextFinishedNodeId: at >= 0 && at < finished.length - 1 ? (finished[at + 1] ?? null) : null,
   };
 }
