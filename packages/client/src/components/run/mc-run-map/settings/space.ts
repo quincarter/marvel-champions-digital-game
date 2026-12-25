@@ -1,5 +1,5 @@
-import { nothing, svg } from "lit";
-import type { MapScenery } from "./setting.js";
+import { css, nothing, svg } from "lit";
+import type { MapSettingArt } from "./setting.js";
 
 /** Fixed stars, as shares of the stage and a radius, from a small repeatable sequence: the same sky on every visit. */
 const STARS: readonly { readonly x: number; readonly y: number; readonly r: number }[] = (() => {
@@ -10,7 +10,7 @@ const STARS: readonly { readonly x: number; readonly y: number; readonly r: numb
 const STAR_GROUPS = ["a", "b", "c"] as const;
 
 /** Deep space: stars that twinkle in turn, and the rings of a chart round every issue. */
-export const space: MapScenery = ({ width, height, nodes }, places) =>
+const draw: MapSettingArt["draw"] = ({ width, height, nodes }, places) =>
   svg`${STAR_GROUPS.map(
     (group, turn) =>
       svg`<g class=${`stars ${group}`}>${STARS.filter((_, index) => index % 3 === turn).map(
@@ -23,3 +23,34 @@ export const space: MapScenery = ({ width, height, nodes }, places) =>
           <circle class="ring" cx=${node.x} cy=${node.y} r=${node.r * 2.1}></circle>`
       : nothing;
   })}`;
+
+const styles = css`
+  :host([setting="space"]) .stage {
+    background:
+      radial-gradient(120% 90% at 20% 0%, #1c1440 0%, transparent 60%),
+      radial-gradient(110% 100% at 90% 100%, #06283a 0%, transparent 62%), var(--space);
+  }
+  .space .stars {
+    fill: var(--starlight);
+    animation: space-twinkle 6s ease-in-out var(--twinkle-from, 0s) infinite;
+  }
+  .space .stars.b {
+    --twinkle-from: -2.4s;
+  }
+  .space .stars.c {
+    --twinkle-from: -4.1s;
+  }
+  .space .ring {
+    fill: none;
+    stroke: var(--starlight);
+    stroke-width: 1;
+    opacity: 0.1;
+  }
+  @keyframes space-twinkle {
+    50% {
+      opacity: 0.35;
+    }
+  }
+`;
+
+export const space: MapSettingArt = { draw, styles };

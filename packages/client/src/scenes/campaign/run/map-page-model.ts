@@ -50,6 +50,13 @@ const nameOfCard = (cardId: string): string => {
   return cardNameIn(cardId, card ? cardDisplayName(card) : cardId);
 };
 
+/** The cards' names; one that several heroes took is said once, with how many. */
+function namesOf(cardIds: readonly string[]): string {
+  const counts = new Map<string, number>();
+  for (const name of cardIds.map(nameOfCard)) counts.set(name, (counts.get(name) ?? 0) + 1);
+  return [...counts].map(([name, count]) => (count > 1 ? `${name} ×${count}` : name)).join(", ");
+}
+
 function heroNameOf(seats: CampaignLog["seats"], seatNumber: number): string {
   const seat = seats.find((candidate) => candidate.seatNumber === seatNumber);
   const card = seat ? campaignCardsById().get(seat.identityCardId) : undefined;
@@ -169,9 +176,7 @@ function issuePlate(input: Input, place: MapIssuePlace): Plate {
       title,
       lines: [
         ...earnedLines(seats, place.earned),
-        ...place.memories.map(({ spec, count, cardIds }) =>
-          tPlural(spec.say, count, { cards: cardIds.map(nameOfCard).join(", ") }),
-        ),
+        ...place.memories.map(({ spec, count, cardIds }) => tPlural(spec.say, count, { cards: namesOf(cardIds) })),
       ],
       cards: [],
       actions: [
@@ -197,7 +202,7 @@ function issuePlate(input: Input, place: MapIssuePlace): Plate {
       title,
       lines: [
         ...(place.losses > 0 ? [tPlural("map.tries", place.losses)] : []),
-        stop?.kind === "market" ? t("map.next.marketFirst") : t(input.map.chart.words.next),
+        stop?.kind === "market" ? t("map.next.marketFirst") : t(place.spec.next ?? input.map.chart.words.next),
       ],
       cards: [],
       actions: [act("briefing", row.pageCrop ? t("run.cta.read", { number: row.number }) : t("run.cta.briefing"))],

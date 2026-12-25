@@ -6,6 +6,7 @@
  */
 import type { CampaignMap } from "./campaign-map.js";
 
+// The Quinjet is shot down before Taskmaster's issue (MC10 p. 10), so from there on the words do not mention it.
 export const TRORS_MAP: CampaignMap = {
   setting: "hydra-america",
   words: { sealed: "map.trors.sealed", next: "map.trors.next", back: "map.act.team" },
@@ -30,6 +31,7 @@ export const TRORS_MAP: CampaignMap = {
     {
       kind: "issue",
       nodeId: "taskmaster",
+      next: "map.trors.nextOnFoot",
       name: "map.trors.city",
       spot: { wide: { x: 0.5, y: 0.33 }, tall: { x: 0.26, y: 0.472 } },
       window: { file: "04-hydra-tower", x: 1210, y: 1090, size: 450 },
@@ -38,6 +40,7 @@ export const TRORS_MAP: CampaignMap = {
     {
       kind: "issue",
       nodeId: "zola",
+      next: "map.trors.nextOnFoot",
       name: "map.trors.island",
       spot: { wide: { x: 0.7, y: 0.6 }, tall: { x: 0.74, y: 0.643 } },
       window: { file: "05-taskmaster", x: 1240, y: 490, size: 420 },
@@ -46,6 +49,7 @@ export const TRORS_MAP: CampaignMap = {
     {
       kind: "issue",
       nodeId: "red-skull",
+      next: "map.trors.nextOnFoot",
       name: "map.trors.fortress",
       spot: { wide: { x: 0.89, y: 0.34 }, tall: { x: 0.26, y: 0.814 } },
       window: { file: "07-red-skull", x: 650, y: 1230, size: 470 },
@@ -58,6 +62,8 @@ export const TRORS_MAP: CampaignMap = {
     { field: "delayCounters", say: "map.trors.memory.delay" },
     { field: "basicUpgrade", say: "map.trors.memory.condition" },
     { field: "rescuedAllies", say: "map.trors.memory.rescued" },
+    { field: "hydraPrison", is: true, say: "map.trors.memory.prisonStands" },
+    { field: "hydraPrison", is: false, say: "map.trors.memory.prison" },
     { field: "imprisonedAllies", say: "map.trors.memory.imprisoned" },
   ],
 };

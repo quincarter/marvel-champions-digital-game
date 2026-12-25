@@ -196,7 +196,7 @@ describe("the ground campaigns' maps", () => {
     expect(plateOf(map, "absorbing-man")).toContain("The field surgeon made your scars count");
     const sealed = map("red-skull");
     expect(sealed.plate.title).toBe("Classified");
-    expect(JSON.stringify([sealed.plate, sealed.stage.places[4]!.label])).not.toMatch(/skull"|red house/i);
+    expect(JSON.stringify([sealed.plate, sealed.stage.places[4]!.label])).not.toMatch(/skull|red house/i);
   }, 60_000);
 
   it("counts the trust New York gained at each place, not the track so far", async () => {
@@ -222,5 +222,30 @@ describe("the ground campaigns' maps", () => {
       expect(plateOf(map, id)).toContain(`+${gained[index]} reputation`),
     );
     expect(plateOf(map, "sandman")).toContain("Osborn noticed you too");
+  }, 60_000);
+
+  it("remembers a prison that fell, says a card two heroes took once, and stops naming the Quinjet once it is down", async () => {
+    const zola = async (stands: boolean) => {
+      const map = await mapOf(async (service) => {
+        const record = await seedDesignRun(service, "finished");
+        const history = record.history.map((entry) => ({
+          ...entry,
+          steps: entry.steps.map((step) => ({
+            ...step,
+            writes: step.writes.map((write) =>
+              write.field === "hydraPrison" ? { ...write, value: { kind: "flag" as const, value: stands } } : write,
+            ),
+          })),
+        }));
+        return { ...record, history };
+      });
+      return plateOf(map, "zola");
+    };
+    expect(await zola(false)).toContain("Hydra's prison fell");
+    expect(await zola(true)).toContain("Hydra's prison was still standing");
+    expect(plateOf(await mapOf((service) => seedDesignRun(service, "fresh")), "crossbones")).toContain("Quinjet");
+    expect(plateOf(await mapOf((service) => seedDesignRun(service, "afterIssue3")), "zola")).not.toContain("Quinjet");
+    const city = await mapOf((service) => seedSmRun(service, "afterIssue4"));
+    expect(plateOf(city, "mysterio")).toContain("in the team's decks: Brawn ×2.");
   }, 60_000);
 });

@@ -11,8 +11,7 @@ import { RUN_FEATURE } from "../run.feature.js";
 import type { MapPlaceLook, MapPlaceModel, RunMapModel } from "../run-map.types.js";
 import type { RunEvent } from "../run.types.js";
 import { McRunMapStyles } from "./mc-run-map.styles.js";
-import { SCENERY } from "./settings/index.js";
-import { MapSettingStyles } from "./settings/settings.styles.js";
+import { MAP_SETTINGS, MapSettingStyles } from "./settings/index.js";
 
 /** The size the map is laid out at until it has been measured. */
 const UNMEASURED = { width: 1024, height: 600 } as const;
@@ -154,7 +153,7 @@ export class McRunMap extends LitElement {
         ></div>`;
       })}
       <svg class="sky" viewBox=${`0 0 ${width} ${height}`} aria-hidden="true">
-        ${SCENERY[m.setting](layout, m.places)}
+        <g class=${`scenery ${m.setting}`}>${MAP_SETTINGS[m.setting].draw(layout, m.places)}</g>
         <path class="route ahead" d=${layout.ahead}></path>
         <path class="route trail" pathLength="1" d=${layout.flown}></path>
         <path class="route flown" pathLength="1" d=${layout.flown}></path>

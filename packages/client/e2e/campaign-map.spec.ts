@@ -156,14 +156,18 @@ test("the arrow keys walk from place to place and Enter selects one", async ({ p
   await waitFor(async () => ((await focused()) === "place:nebula" ? true : null), "the focus is on the crew's place");
 });
 
-test("with reduced motion the map is simply there", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await openMap(page, "afterIssue2");
-  const moving = await page
-    .locator("mc-run-map")
-    .evaluate((element) => element.shadowRoot!.getAnimations().filter((one) => one.playState === "running").length);
-  expect(moving).toBe(0);
-});
+for (const campaign of ["gmw", "trors", "sm"]) {
+  test(`with reduced motion ${campaign}'s map is simply there`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await installWave6Helpers(page);
+    await openApp(page, `screen=campaign-map&campaign=${campaign}&stop=afterIssue2`, { landing: SCENE });
+    await expect(page.locator("mc-run-map .crew")).toBeVisible();
+    const moving = await page
+      .locator("mc-run-map")
+      .evaluate((element) => element.shadowRoot!.getAnimations().filter((one) => one.playState === "running").length);
+    expect(moving).toBe(0);
+  });
+}
 
 for (const { campaign, setting, first, next, says } of [
   {

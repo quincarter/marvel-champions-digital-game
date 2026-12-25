@@ -1,7 +1,8 @@
 import { css } from "lit";
 
 /**
- * The map: deep space, each place's light once the crew has been there, the route, the portholes and the crew. Space stays
+ * The map: each place's light once the crew has been there, the route, the portholes and the crew. What is under them is
+ * the setting's (`settings/`). The stage stays
  * dark in both colour schemes, so its inks are the fixed ones. Only transform, opacity, the route's dash and the crew's
  * offset move.
  */
@@ -10,6 +11,8 @@ export const McRunMapStyles = css`
     --space: #07060f;
     --starlight: #f4efe3;
     --gold: #ffd36a;
+    /* The route flown and the crew's rims; a setting may have its own. Gold stays for the focus. */
+    --route: var(--gold);
     --flame: #ff8a2b;
     --ink: #14110e;
     display: block;
@@ -31,9 +34,7 @@ export const McRunMapStyles = css`
   .stage {
     position: relative;
     overflow: hidden;
-    background:
-      radial-gradient(120% 90% at 20% 0%, #1c1440 0%, transparent 60%),
-      radial-gradient(110% 100% at 90% 100%, #06283a 0%, transparent 62%), var(--space);
+    background: var(--space);
   }
   .glow {
     position: absolute;
@@ -61,21 +62,6 @@ export const McRunMapStyles = css`
     height: 100%;
     pointer-events: none;
   }
-  .stars {
-    fill: var(--starlight);
-  }
-  .stars.b {
-    --twinkle-from: -2.4s;
-  }
-  .stars.c {
-    --twinkle-from: -4.1s;
-  }
-  .ring {
-    fill: none;
-    stroke: var(--starlight);
-    stroke-width: 1;
-    opacity: 0.1;
-  }
   .route {
     fill: none;
     stroke-linecap: round;
@@ -92,7 +78,7 @@ export const McRunMapStyles = css`
     opacity: 0.28;
   }
   .flown {
-    stroke: var(--gold);
+    stroke: var(--route);
     stroke-width: 4;
   }
 
@@ -299,7 +285,7 @@ export const McRunMapStyles = css`
     width: var(--face);
     height: var(--face);
     box-sizing: border-box;
-    border: 3px solid var(--gold);
+    border: 3px solid var(--route);
     border-radius: 50%;
     overflow: hidden;
     background: var(--ink);
@@ -325,11 +311,6 @@ export const McRunMapStyles = css`
     transform-origin: right center;
   }
 
-  @keyframes map-twinkle {
-    50% {
-      opacity: 0.35;
-    }
-  }
   @keyframes map-orbit {
     to {
       transform: rotate(1turn);
@@ -384,9 +365,6 @@ export const McRunMapStyles = css`
       offset-distance: 0%;
     }
   }
-  :host(:not([still])) .stars {
-    animation: map-twinkle 6s ease-in-out var(--twinkle-from, 0s) infinite;
-  }
   :host(:not([still])) .orbit {
     animation: map-orbit 30s linear infinite;
   }
@@ -422,7 +400,6 @@ export const McRunMapStyles = css`
     animation: map-fly 850ms cubic-bezier(0.4, 0, 0.2, 1) 1100ms both;
   }
   @media (prefers-reduced-motion: reduce) {
-    :host .stars,
     :host .orbit,
     :host .ship,
     :host .flame,

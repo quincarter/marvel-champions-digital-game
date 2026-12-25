@@ -96,6 +96,10 @@ function victoryWritesOf(definition: CampaignDefinition, entry: CampaignHistoryE
 function memoriesOf(specs: readonly MapMemorySpec[], writes: readonly LogWriteGroup[]): readonly MapMemory[] {
   return specs.flatMap((spec): readonly MapMemory[] => {
     const mine = writes.filter((write) => write.field === spec.field);
+    if (spec.is !== undefined) {
+      const last = mine.at(-1)?.value;
+      return last?.kind === "flag" && last.value === spec.is ? [{ spec, count: 1, cardIds: [] }] : [];
+    }
     const cardIds = mine.flatMap((write) => cardsOf(write.value));
     const count = cardIds.length > 0 ? cardIds.length : mine.reduce((sum, write) => sum + amountOf(write.value), 0);
     return count > 0 ? [{ spec, count, cardIds }] : [];

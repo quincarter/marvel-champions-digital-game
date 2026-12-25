@@ -1,6 +1,7 @@
 /** Every campaign's map (#1688) against the campaign it maps: what it names exists, and what the map assumes of it holds. */
 import { describe, expect, it } from "vitest";
 import { campaignDefinitionIn } from "../pack-campaigns.js";
+import { storyFor } from "../story.js";
 import { CAMPAIGN_MAPS } from "./index.js";
 
 /** The log fields a place can put into words (`view/campaign-map-model.ts`). */
@@ -15,8 +16,23 @@ describe.each(Object.entries(CAMPAIGN_MAPS))("the %s map", (campaignId, map) => 
   });
 
   it("remembers only log fields it can put into words", () => {
-    for (const { field } of map.memories)
-      expect(SAYABLE, field).toContain(definition.logFields.find((candidate) => candidate.id === field)?.type.kind);
+    for (const { field, is } of map.memories) {
+      const kind = definition.logFields.find((candidate) => candidate.id === field)?.type.kind;
+      expect(is === undefined ? SAYABLE : ["flag"], field).toContain(kind);
+    }
+  });
+
+  it("looks through every porthole at a part of one of its story's pages", () => {
+    const pages = storyFor(campaignId)?.pages ?? [];
+    for (const place of map.places) {
+      if (place.kind !== "issue") continue;
+      const { file, x, y, size } = place.window;
+      const page = pages.find((candidate) => candidate.file === file);
+      expect(page, file).toBeDefined();
+      expect(Math.min(x, y), file).toBeGreaterThanOrEqual(0);
+      expect(x + size, file).toBeLessThanOrEqual(page!.width);
+      expect(y + size, file).toBeLessThanOrEqual(page!.height);
+    }
   });
 
   it("stops at the Market only before an issue whose setup asks it first, so any other question means it is over", () => {

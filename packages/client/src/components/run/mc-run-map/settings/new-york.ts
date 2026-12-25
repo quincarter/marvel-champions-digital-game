@@ -1,6 +1,6 @@
-import { svg } from "lit";
+import { css, svg } from "lit";
 import { groundsOf, randomOf, skylineOf, type MapGround } from "../../../../view/campaign-map-scenery.js";
-import type { MapScenery } from "./setting.js";
+import type { MapSettingArt } from "./setting.js";
 
 /** A water tower on a roof. */
 const tank = (x: number, y: number, size: number): string =>
@@ -24,7 +24,7 @@ function blocks(ground: MapGround, seed: number) {
 }
 
 /** One night over New York: a halftone sky, a big moon, and roof behind roof with the windows going on and off. */
-export const newYork: MapScenery = (layout) => {
+const draw: MapSettingArt["draw"] = (layout) => {
   const { width, height, shape } = layout;
   const wide = shape === "wide";
   const moon = wide ? { x: width * 0.5, y: height * 0.24, r: height * 0.2 } : { x: width * 0.74, y: 74, r: 54 };
@@ -38,8 +38,86 @@ export const newYork: MapScenery = (layout) => {
       </linearGradient>
       <mask id="low"><rect width=${width} height=${height} fill="url(#fade)"></rect></mask>
     </defs>
+    <rect class="dots" width=${width} height=${height} fill="url(#dots)" mask="url(#low)"></rect>
     <circle class="moonlight" cx=${moon.x} cy=${moon.y} r=${moon.r * 1.7}></circle>
     <circle class="moon" cx=${moon.x} cy=${moon.y} r=${moon.r}></circle>
-    <rect class="dots" width=${width} height=${height} fill="url(#dots)" mask="url(#low)"></rect>
     ${groundsOf(layout).map((ground, index) => blocks(ground, 21 + index * 4))}`;
 };
+
+const styles = css`
+  :host([setting="new-york"]) {
+    --space: #100a24;
+    --route: #ffffff;
+    --flame: #7fe3ff;
+  }
+  :host([setting="new-york"]) .stage {
+    background: linear-gradient(180deg, #17104a 0%, #4a1d7c 38%, #c2356d 72%, #ff8a4c 100%);
+  }
+  :host([setting="new-york"]) .stage.tall {
+    background: linear-gradient(180deg, #17104a 0%, #4a1d7c 40%, #8f2a75 100%);
+  }
+  .new-york .moon {
+    fill: #fff1c9;
+  }
+  .new-york .moonlight {
+    fill: #fff1c9;
+    opacity: 0.16;
+  }
+  .new-york .dots {
+    opacity: 0.4;
+  }
+  .new-york pattern circle {
+    fill: #ff5f8f;
+  }
+  .new-york .far {
+    fill: #43267a;
+  }
+  .new-york .middle {
+    fill: #2a1a5c;
+  }
+  .new-york .near {
+    fill: #150d33;
+  }
+  :host([setting="new-york"]) .trail {
+    stroke-width: 7;
+  }
+  :host([setting="new-york"]) .flown {
+    stroke-width: 3;
+  }
+  /* The line they swing on, up out of sight, in place of an engine. */
+  :host([setting="new-york"]) .flame {
+    position: absolute;
+    left: 50%;
+    bottom: 60%;
+    z-index: -1;
+    width: 3px;
+    height: calc(var(--face) * 2.4);
+    margin: 0;
+    background: linear-gradient(0deg, #ffffff 40%, transparent);
+    clip-path: none;
+  }
+  /* On a tall map a caption is just above them. */
+  :host([setting="new-york"]) .tall .flame {
+    height: calc(var(--face) * 1.1);
+  }
+  :host([setting="new-york"]) .ship {
+    position: relative;
+    transform-origin: 50% calc(var(--face) * -2.2);
+  }
+  :host([setting="new-york"]:not([still])) .ship {
+    animation: new-york-swing 3s ease-in-out infinite alternate;
+  }
+  :host([setting="new-york"]:not([still])) .flame {
+    animation: none;
+  }
+  @keyframes new-york-swing {
+    from {
+      transform: rotate(-5deg);
+    }
+    to {
+      transform: rotate(5deg);
+    }
+  }
+`;
+
+export const newYork: MapSettingArt = { draw, styles };

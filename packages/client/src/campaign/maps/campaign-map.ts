@@ -30,6 +30,8 @@ export interface MapWindow {
 export interface MapMemorySpec {
   /** The log field, read from what the issue's Victory instructions wrote. */
   readonly field: string;
+  /** For a yes-or-no field: the answer it is about. */
+  readonly is?: boolean;
   /** What it says, by how much was written; `{count}` and `{cards}` (the names) are filled in. */
   readonly say: PluralBase;
 }
@@ -45,6 +47,8 @@ interface MapPlaceBase {
 export interface MapIssueSpec extends MapPlaceBase {
   readonly kind: "issue";
   readonly nodeId: string;
+  /** At this issue, in place of the map's own `next` words. */
+  readonly next?: MessageKey;
 }
 
 export interface MapMarketSpec extends MapPlaceBase {
