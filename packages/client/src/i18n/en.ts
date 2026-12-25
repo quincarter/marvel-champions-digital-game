@@ -3490,6 +3490,10 @@ export const en = {
   "settings.notOffered.title": "Explain abilities not offered",
   "settings.notOffered.detail":
     "The first time a card's interrupt or response can't be used (no target, or a cost you can't pay), say why. The log always says it.",
+  "settings.battleBanter.title": "Battle banter",
+  "settings.battleBanter.detail":
+    "The villain and your heroes swap remarks as a fight turns. Campaign story lines stay either way.",
+  "story.groot": "I am Groot.",
   "settings.lossCallouts.title": "Warn about cards going toward a loss",
   "settings.lossCallouts.detail":
     "When a card goes under a scheme or into a pile that loses the game once it fills (Operation Zero Tolerance, The Collection), show the card, why it went, and how many cards are left.",

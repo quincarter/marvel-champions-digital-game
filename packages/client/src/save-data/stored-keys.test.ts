@@ -55,6 +55,7 @@ const ENTRIES: Readonly<Record<string, "synced" | "device" | "fields">> = {
   // This machine or install.
   "mc-break-time-start": "device",
   "mc-canvas-fallback-seen": "device",
+  "mc-banter-memory": "device",
   "mc-device-room-secret": "device",
   "mc-media-setup": "device",
   "mc-installed-mods-noted": "device",
