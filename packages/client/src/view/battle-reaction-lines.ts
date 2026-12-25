@@ -278,6 +278,192 @@ export const VILLAIN_LINES: Readonly<Record<string, Partial<Record<ReactionKind,
     ],
     mainEdge: [["villain", "Judgment is about to fall.", "El juicio está a punto de caer."]],
   },
+  // The Rise of Red Skull.
+  Crossbones: {
+    villainHalf: [["villain", "Good. A little pain keeps me sharp.", "Bien. Un poco de dolor me mantiene alerta."]],
+    villainQuarter: [
+      ["villain", "I've been left for dead by better than you.", "Gente mejor que tú ya me dio por muerto."],
+    ],
+    heroHalf: [
+      ["villain", "Don't fold yet, {you}. I'm enjoying this.", "No te rindas aún, {you}. Me lo estoy pasando bien."],
+    ],
+    mainEdge: [["villain", "Move it! Hydra pays on delivery.", "¡Moveos! Hydra paga a la entrega."]],
+  },
+  "Absorbing Man": {
+    villainHalf: [
+      ["villain", "A dent? In me? Know how rare that is?", "¿Una abolladura? ¿A mí? ¿Sabes lo raro que es eso?"],
+    ],
+    villainQuarter: [
+      [
+        "villain",
+        "Come on, Creel, get up. You've been a mountain before.",
+        "Vamos, Creel, arriba. Has sido una montaña.",
+      ],
+    ],
+    heroHalf: [
+      [
+        "villain",
+        "You're soft, {you}. I'm whatever I want to be.",
+        "Qué poco aguante, {you}. Yo soy lo que quiera ser.",
+      ],
+    ],
+    mainEdge: [
+      ["villain", "Wear yourself out. All I gotta do is stand here.", "Tú cánsate. A mí me basta con quedarme aquí."],
+    ],
+  },
+  Taskmaster: {
+    villainHalf: [
+      ["villain", "Interesting. I'm learning a lot from this.", "Interesante. Estoy aprendiendo mucho de esto."],
+    ],
+    villainQuarter: [
+      ["villain", "I memorized every move you have! How?", "¡Me sé de memoria todos tus movimientos! ¿Cómo?"],
+    ],
+    heroHalf: [
+      [
+        "villain",
+        "You drop your guard on the left, {you}. Everybody does.",
+        "Bajas la guardia por la izquierda, {you}. Como todo el mundo.",
+      ],
+    ],
+    mainEdge: [
+      ["villain", "Class is nearly over, and you're failing.", "La clase está a punto de acabar, y vas a suspender."],
+    ],
+  },
+  Zola: {
+    villainHalf: [
+      ["villain", "Fascinating. I must write down how that felt.", "Fascinante. Tengo que anotar lo que se siente."],
+    ],
+    villainQuarter: [
+      ["villain", "This chassis is replaceable. My mind is not!", "Este chasis se puede reemplazar. ¡Mi mente no!"],
+    ],
+    heroHalf: [["villain", "Do try to stay in one piece, {you}.", "Procura seguir de una pieza, {you}."]],
+    mainEdge: [["villain", "The experiment is going beautifully.", "El experimento va de maravilla."]],
+  },
+  "Red Skull": {
+    villainHalf: [["villain", "Someone will pay dearly for this insult.", "Alguien pagará muy cara esta afrenta."]],
+    villainQuarter: [
+      ["villain", "Cut off a head, and two more take its place!", "¡Corta una cabeza y otras dos ocuparán su lugar!"],
+    ],
+    heroHalf: [
+      ["villain", "Weakness, {you}. The world has no use for it.", "Debilidad, {you}. Al mundo no le sirve de nada."],
+    ],
+    mainEdge: [
+      ["villain", "The world is about to learn to kneel.", "El mundo está a punto de aprender a arrodillarse."],
+    ],
+  },
+  // Sinister Motives.
+  Sandman: {
+    villainHalf: [["villain", "Sand don't bruise, pal.", "A la arena no le salen moratones."]],
+    villainQuarter: [["villain", "Can't... hold my shape...", "No puedo... mantener la forma..."]],
+    heroHalf: [
+      [
+        "villain",
+        "Sand gets everywhere, {you}. Even in your lungs.",
+        "La arena se mete en todas partes, {you}. Hasta en los pulmones.",
+      ],
+    ],
+    mainEdge: [["villain", "Tide's coming in, and I'm the beach.", "Sube la marea, y yo soy la playa."]],
+  },
+  Venom: {
+    villainHalf: [["villain", "We felt that. We will remember it.", "Lo hemos notado. Lo recordaremos."]],
+    villainQuarter: [["villain", "We are not finished! We are never finished!", "¡No hemos acabado! ¡Nunca acabamos!"]],
+    heroHalf: [["villain", "You smell like fear, {you}. Delicious.", "Hueles a miedo, {you}. Delicioso."]],
+    mainEdge: [["villain", "This city belongs to us. Say it.", "Esta ciudad es nuestra. Dilo."]],
+  },
+  Mysterio: {
+    villainHalf: [
+      ["villain", "Marvelous! The audience loves a struggle.", "¡Magnífico! Al público le encanta un poco de lucha."],
+    ],
+    villainQuarter: [
+      ["villain", "Cut! Cut! This is not in the script!", "¡Corten! ¡Corten! ¡Esto no está en el guion!"],
+    ],
+    heroHalf: [
+      ["villain", "Did that hurt, {you}? Are you sure it was real?", "¿Te ha dolido, {you}? ¿Seguro que era real?"],
+    ],
+    mainEdge: [["villain", "Hush! We are coming to my favorite part.", "¡Silencio! Se acerca mi parte favorita."]],
+  },
+  "Doctor Octopus": {
+    villainHalf: [["villain", "A calculated loss. I have arms to spare.", "Una pérdida calculada. Me sobran brazos."]],
+    villainQuarter: [
+      ["villain", "Impossible! My intellect is superior to yours!", "¡Imposible! ¡Mi intelecto es superior al tuyo!"],
+    ],
+    heroHalf: [["villain", "Predictable, {you}. Painfully so.", "Previsible, {you}. Dolorosamente previsible."]],
+    mainEdge: [["villain", "Every variable is falling into place.", "Cada variable va encajando en su sitio."]],
+  },
+  Electro: {
+    villainHalf: [["villain", "Ow! Fine. Turning up the voltage.", "¡Ay! Vale. Subo el voltaje."]],
+    villainQuarter: [["villain", "I'm shorting out... no, no, no!", "Me estoy cortocircuitando... ¡no, no, no!"]],
+    heroHalf: [["villain", "Shocked, {you}? You should be.", "¿Te ha dado calambre, {you}? Era la idea."]],
+    mainEdge: [
+      ["villain", "Feel that hum? We're almost at full power.", "¿Notas ese zumbido? Estamos casi a plena potencia."],
+    ],
+  },
+  Hobgoblin: {
+    villainHalf: [
+      ["villain", "Watch the cape! Do you know what this costs?", "¡Cuidado con la capa! ¿Sabes lo que cuesta?"],
+    ],
+    villainQuarter: [["villain", "This job isn't worth dying for. Almost.", "Este trabajo no vale una vida. Casi."]],
+    heroHalf: [["villain", "Trick or treat, {you}!", "¡Truco o trato, {you}!"]],
+    mainEdge: [["villain", "Payday's coming. I can smell it.", "Se acerca el día de cobro. Ya lo huelo."]],
+  },
+  "Kraven the Hunter": {
+    villainHalf: [["villain", "At last, prey with teeth.", "Por fin, una presa con dientes."]],
+    villainQuarter: [
+      ["villain", "A wounded lion is the most dangerous kind.", "No hay león más peligroso que el herido."],
+    ],
+    heroHalf: [["villain", "You are leaving a trail, {you}.", "Estás dejando un rastro, {you}."]],
+    mainEdge: [["villain", "The trap is about to close.", "La trampa está a punto de cerrarse."]],
+  },
+  Scorpion: {
+    villainHalf: [
+      [
+        "villain",
+        "A scratch on the suit?! Somebody's paying for that!",
+        "¿Un rasguño en el traje? ¡Alguien me lo va a pagar!",
+      ],
+    ],
+    villainQuarter: [["villain", "Stay back! This tail still stings!", "¡Atrás! ¡Esta cola todavía pica!"]],
+    heroHalf: [["villain", "Feeling the sting yet, {you}?", "¿Ya notas el aguijón, {you}?"]],
+    mainEdge: [["villain", "Nowhere left to crawl. This is happening.", "No queda dónde esconderse. Esto va a pasar."]],
+  },
+  Vulture: {
+    villainHalf: [["villain", "Show some respect for your elders!", "¡Un respeto a tus mayores!"]],
+    villainQuarter: [
+      [
+        "villain",
+        "My wings! Do you know how long these took to build?",
+        "¡Mis alas! ¿Sabes cuánto me costó construirlas?",
+      ],
+    ],
+    heroHalf: [["villain", "I can circle all night, {you}.", "Puedo dar vueltas toda la noche, {you}."]],
+    mainEdge: [
+      [
+        "villain",
+        "I only have to wait. Vultures are good at that.",
+        "Solo tengo que esperar. A los buitres se nos da bien.",
+      ],
+    ],
+  },
+  "Venom Goblin": {
+    villainHalf: [["villain", "Ha! It tickles us!", "¡Ja! ¡Nos hace cosquillas!"]],
+    villainQuarter: [
+      ["villain", "Osborns do not lose! We do not lose!", "¡Los Osborn no pierden! ¡Nosotros no perdemos!"],
+    ],
+    heroHalf: [
+      [
+        "villain",
+        "Hold still, {you}. There is room for you in here.",
+        "No te muevas, {you}. Aquí dentro hay sitio para ti.",
+      ],
+    ],
+    mainEdge: [
+      [
+        "villain",
+        "Can you hear the city? It is starting to sound like us.",
+        "¿Oyes la ciudad? Empieza a sonar como nosotros.",
+      ],
+    ],
+  },
   // Mutant Genesis
   Sabretooth: {
     villainHalf: [["villain", "Now that's more like it. I was gettin' bored.", "Esto ya es otra cosa. Me aburría."]],

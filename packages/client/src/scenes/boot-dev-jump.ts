@@ -14,6 +14,7 @@ import { corePlayerForSeat } from "../view/deck-seat.js";
 import { tableRulesOf } from "../settings.js";
 import { addSeat, initialSetupDraft, toSessionConfig } from "../view/setup-draft.js";
 import type { SessionConfig } from "../engine/host.js";
+import type { CampaignRecord } from "../engine/campaign-storage.js";
 import { rollSeed } from "../view/seed.js";
 import { appSession, campaignService, registerDevCampaignDefinition } from "../session.js";
 import type { SessionStore } from "../store/session-store.js";
@@ -2007,33 +2008,27 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
 
   // `?screen=campaign-battle&stop=<fresh|afterIssue2|afterIssue3|beforeFinale>`: that run of The Mad Titan's Shadow's
   // next issue, composed and started on the table (its story lines, #1681). With `&campaign=gmw`, The Galaxy's Most
-  // Wanted's: `stop=<fresh|afterIssue1|...|afterIssue4>`. Dev builds only.
+  // Wanted's: `stop=<fresh|afterIssue1|...|afterIssue4>`. `&campaign=sm` and `&campaign=trors` take
+  // the same stops. Dev builds only.
   if (screen === "campaign-battle" && __MC_TEST_HOOKS__) {
     const fixtures = await import("../campaign/dev-fixtures.js");
     const pick = <const T extends string>(stops: readonly [T, ...T[]]): T =>
       stops.find((candidate) => candidate === params.get("stop")) ?? stops[0];
     const service = campaignService();
-    // `&campaign=<mut_gen|next_evol>&wins=<0-4>`: that campaign's next issue after so many wins (`&view=briefing`: its Briefing).
-    const box = params.get("campaign");
-    if (box === "mut_gen" || box === "next_evol") {
-      const run = await (box === "mut_gen"
-        ? fixtures.seedFreshRun(service, box)
-        : fixtures.seedNextEvolRun(service, "fresh"));
-      const composed = await fixtures.seedComposedAfter(service, run, Math.min(Number(params.get("wins")) || 0, 4));
-      if (params.get("view") === "briefing") return { key: SCENES.campaignBriefing, data: { runId: composed.id } };
-      await appSession().store.start(service.launchConfig(composed));
-      return { key: SCENES.board, data: {} };
-    }
-    const record =
-      box === "gmw"
-        ? await fixtures.seedGmwComposed(
-            service,
-            await fixtures.seedGmwRun(
-              service,
-              pick(["fresh", "afterIssue1", "afterIssue2", "afterIssue3", "afterIssue4"]),
-            ),
-          )
-        : await fixtures.seedMtsComposed(service, pick(["fresh", "afterIssue2", "afterIssue3", "beforeFinale"]));
+    // `&stop=`: how far the run is; for Mutant Genesis and NeXt Evolution, `&wins=<0-4>` (`&view=briefing`: its Briefing).
+    const issues = ["fresh", "afterIssue1", "afterIssue2", "afterIssue3", "afterIssue4"] as const;
+    const wins = Math.min(Number(params.get("wins")) || 0, 4);
+    const seeds: Readonly<Record<string, () => Promise<CampaignRecord>>> = {
+      mts: () => fixtures.seedMtsComposed(service, pick(["fresh", "afterIssue2", "afterIssue3", "beforeFinale"])),
+      gmw: async () => fixtures.seedGmwComposed(service, await fixtures.seedGmwRun(service, pick(issues))),
+      trors: () => fixtures.seedTrorsComposed(service, pick(issues)),
+      sm: () => fixtures.seedSmComposed(service, pick(issues)),
+      mut_gen: async () => fixtures.seedComposedAfter(service, await fixtures.seedFreshRun(service, "mut_gen"), wins),
+      next_evol: async () =>
+        fixtures.seedComposedAfter(service, await fixtures.seedNextEvolRun(service, "fresh"), wins),
+    };
+    const record = await (seeds[params.get("campaign") ?? "mts"] ?? seeds["mts"]!)();
+    if (params.get("view") === "briefing") return { key: SCENES.campaignBriefing, data: { runId: record.id } };
     await appSession().store.start(service.launchConfig(record));
     return { key: SCENES.board, data: {} };
   }

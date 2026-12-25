@@ -54,6 +54,8 @@ export interface MissionGuideData {
   readonly log?: Readonly<Record<string, LogValue>>;
   /** How many players the game is for. */
   readonly players?: number;
+  /** Opened over a running battle, so what it has told is listed. */
+  readonly overBattle?: true;
   /** Opens on this section instead of the contents. */
   readonly section?: "differences";
 }

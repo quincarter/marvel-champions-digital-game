@@ -141,8 +141,7 @@ export const MUT_GEN_BATTLE: BattleStory = {
     },
     {
       id: "wideawake-jubilee",
-      on: { kind: "defeated", cardIds: ["32088a"] },
-      unlessHero: "Jubilee",
+      on: { kind: "becameCard", cardIds: ["32088b"] },
       voice: "narrator",
       text: "Fireworks go off in the food court. A kid in a yellow coat waves at {you}.",
       note: "Jubilee joins the first player, and a Sentinel minion was revealed too. If she is still in play when you win, she starts issue #3 with you.",
@@ -150,7 +149,7 @@ export const MUT_GEN_BATTLE: BattleStory = {
     },
     {
       id: "wideawake-jubilee-here",
-      on: { kind: "defeated", cardIds: ["32088a"] },
+      on: { kind: "keptOut", cardIds: ["32088b"] },
       onlyHero: "Jubilee",
       voice: "narrator",
       text: "Fireworks go off in the food court. Jubilee swears she has only been here once this week.",
@@ -160,8 +159,7 @@ export const MUT_GEN_BATTLE: BattleStory = {
     jubileeDown("wideawake", 3, "MC32 pp. 10, 12"),
     {
       id: "wideawake-magneto",
-      on: { kind: "defeated", cardIds: ["32172a"] },
-      unlessHero: "Magneto",
+      on: { kind: "becameCard", cardIds: ["32172b"] },
       voice: "narrator",
       text: "The Sentinel's arm tears itself off. Magneto lands next to {you} and does not say hello.",
       note: `Magneto joins the first player as an ally. ${earned(3)}`,
@@ -169,7 +167,7 @@ export const MUT_GEN_BATTLE: BattleStory = {
     },
     {
       id: "wideawake-magneto-here",
-      on: { kind: "defeated", cardIds: ["32172a"] },
+      on: { kind: "keptOut", cardIds: ["32172b"] },
       onlyHero: "Magneto",
       voice: "narrator",
       text: "The Sentinel raises an arm. Magneto closes one fist, and the arm is gone.",

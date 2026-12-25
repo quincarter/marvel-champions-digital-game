@@ -21,6 +21,7 @@ import {
   popAt,
   SAME,
   storySizesOf,
+  stripHasRoom,
   type StoryBubbleSizes,
   type StorySpot,
   type Weighted,
@@ -247,7 +248,8 @@ export function drawStoryStrip(scene: Phaser.Scene, input: StoryStripInput): Dra
   const right = mark ? mark.x - mark.width - 8 : rect.x + rect.width - 8;
   let name: Phaser.GameObjects.Text | null = null;
   const start = x;
-  if (line.speaker) {
+  // On a strip too narrow for words beside them, the face says who.
+  if (line.speaker && stripHasRoom(rect.width)) {
     name = scene.add
       .text(x, middle, line.speaker.name.toUpperCase(), textStyle(typeRole.label, accent.heroRed.hex))
       .setOrigin(0, 0.5);

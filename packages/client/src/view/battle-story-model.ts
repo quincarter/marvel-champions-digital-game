@@ -6,6 +6,7 @@
 import type { CardId } from "@mc/content";
 import {
   isPlayerCardType,
+  type CampaignLogView,
   type GameEvent,
   type GameState,
   type InstanceId,
@@ -181,13 +182,17 @@ export function beatsTold(
     const events = log.entries[at]!;
     // The Aftermath speaks once the game is over.
     if (events.length === 0 || events.some((event) => event.type === "gameEnded")) continue;
-    let step: GameState["step"] | null = null;
     const heroes = heroesAt(log, at, game);
-    for (const beat of beats) {
-      if (seen.has(beat.id) || !holds(beat, game, heroes)) continue;
-      step ??= stepAfter(log, at, game);
-      if (setBy(beat.on, events, game, step)) tell(beat, at, events, step);
-    }
+    const step = stepAfter(log, at, game);
+    // As things happened, not as the beats are written; beats set off by one event keep the order written.
+    beats
+      .filter((beat) => !seen.has(beat.id) && holds(beat, game, heroes))
+      .flatMap((beat) => {
+        const event = setBy(beat.on, events, game, step);
+        return event ? [{ beat, index: events.indexOf(event) }] : [];
+      })
+      .sort((one, other) => one.index - other.index)
+      .forEach(({ beat }) => tell(beat, at, events, step));
   }
   return found;
 }
@@ -240,6 +245,13 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState, events: reado
       return event.type === "villainFlipped" && event.to === on.side;
     case "turnedOver":
       return event.type === "cardFlipped" && event.flipped && game.instances[event.instanceId]?.cardId === on.cardId;
+    case "becameCard":
+      return (
+        (event.type === "cardFlippedToOtherFace" || event.type === "mainSchemeFlippedToOtherFace") &&
+        on.cardIds.includes(event.to)
+      );
+    case "keptOut":
+      return event.type === "uniqueEntryBlocked" && on.cardIds.includes(event.cardId);
     case "villainReplaced":
       return event.type === "villainReplaced" && event.reason === "advance";
     case "playerCardTaken": {
@@ -276,15 +288,22 @@ function holds(beat: BattleBeat, game: GameState, heroes: readonly CardId[]): bo
   const plays = (hero: string) => heroes.some((id) => nameOf(game, id) === hero);
   if (beat.unlessHero && plays(beat.unlessHero)) return false;
   if (beat.onlyHero && !plays(beat.onlyHero)) return false;
-  return !beat.when || logConditionHolds(beat.when, game.campaign?.log.shared ?? {});
+  const log = game.campaign?.log;
+  return !beat.when || logConditionHolds(beat.when, log?.shared ?? {}, log?.perSeat);
 }
 
-/** Whether a `when` holds in a campaign log's shared fields; "What's different in this mission" asks the same way. */
+/**
+ * Whether a `when` holds in a campaign log's fields; "What's different in this mission" asks the same way, of the
+ * shared fields alone. What a field holds is the table's own, or for one kept per hero, all the heroes' together
+ * (where `perSeat` is given).
+ */
 export function logConditionHolds(
   { flag, is, atLeast = 1 }: NonNullable<BattleBeat["when"]>,
   shared: Readonly<Record<string, LogValue>>,
+  perSeat: CampaignLogView["perSeat"] = [],
 ): boolean {
-  return countOf(shared[flag]) >= atLeast === is;
+  const held = [shared[flag], ...perSeat.map((seat) => seat.fields[flag])];
+  return held.reduce((sum, value) => sum + countOf(value), 0) >= atLeast === is;
 }
 
 const nameOf = (game: GameState, id: CardId): string | undefined => game.cardPool[id as string]?.name;

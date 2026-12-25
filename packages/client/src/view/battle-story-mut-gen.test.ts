@@ -1,28 +1,42 @@
-import type { GameState } from "@mc/engine";
+import type { GameState, LogValue } from "@mc/engine";
 import { beforeAll, describe, expect, test } from "vitest";
-import { seedFreshRun } from "../campaign/dev-fixtures.js";
+import { seedComposedAfter, seedFreshRun } from "../campaign/dev-fixtures.js";
 import {
-  advance,
-  at,
   battlesOf,
   beatVillain,
   cards,
   clear,
+  everyIssue,
   flag,
   hurt,
-  lines,
-  openingWith,
-  type LogEntries,
+  type Played,
   reveal,
-  setups,
-  stageLines,
-} from "./battle-story-test-kit.js";
+  withLog,
+  fill,
+  first,
+  patch,
+} from "./battle-story-testing.js";
 import { beatsTold } from "./battle-story-model.js";
 
 const NODES = ["sabretooth", "project-wideawake", "master-mold", "mansion-attack", "magneto"] as const;
+const {
+  at,
+  lines,
+  opening: opens,
+  setup,
+  stageLines,
+} = battlesOf("mut_gen", async (service, wins: number) =>
+  seedComposedAfter(service, await seedFreshRun(service, "mut_gen"), wins),
+);
+type LogEntries = Readonly<Record<string, LogValue>>;
+const openingWith = (game: GameState, node: string, shared: LogEntries) => opens(withLog(game, shared), node);
+/** The main scheme filled by hand, so its next stage is revealed. */
+const advance = (game: GameState) => fill(game, game.mainScheme.instanceId);
+
+let setups: Record<(typeof NODES)[number], Played>;
 let battles: Record<(typeof NODES)[number], GameState>;
 beforeAll(async () => {
-  battles = await battlesOf(NODES, (service) => seedFreshRun(service, "mut_gen"));
+  ({ setups, battles } = await everyIssue(NODES, setup));
 }, 120_000);
 
 describe("Mutant Genesis's battle lines", () => {
@@ -56,29 +70,24 @@ describe("Mutant Genesis's battle lines", () => {
     const game = battles["project-wideawake"];
     const heroNamed = (name: string) => {
       const hero = Object.values(game.cardPool).find((card) => card.type === "hero_identity" && card.name === name)!;
-      const [seat, ...others] = game.players;
-      return { ...game, players: [{ ...seat!, identity: { ...seat!.identity, cardId: hero.id } }, ...others] };
+      const { identity, playerId } = first(game);
+      const players = game.players.map((seat) =>
+        seat.playerId === playerId ? { ...seat, identity: { ...identity, cardId: hero.id } } : seat,
+      );
+      return patch({ ...game, players }, identity.instanceId, { cardId: hero.id });
     };
-    expect(lines("project-wideawake", { ...clear(game, "32088a"), state: heroNamed("Jubilee") })).toEqual([
-      "wideawake-jubilee-here",
-    ]);
-    expect(lines("project-wideawake", { ...clear(game, "32172a"), state: heroNamed("Magneto") })).toEqual([
-      "wideawake-magneto-here",
-    ]);
-    // Eliminated, that hero is out of play and the ally comes.
-    const out = heroNamed("Magneto");
-    const gone = { ...out, players: out.players.map((seat, index) => (index ? seat : { ...seat, eliminated: true })) };
-    expect(lines("project-wideawake", { ...clear(game, "32172a"), state: gone })).toEqual(["wideawake-magneto"]);
-    // Eliminated only later, they were here when the line was told: reading the log again must not find the other one.
-    const { events } = clear(game, "32172a");
-    const lost = [{ type: "playerEliminated", playerId: gone.players[0]!.playerId } as const];
-    const again = beatsTold({ entries: [[], events, lost], whole: true }, gone, at(gone, "project-wideawake"), 1);
-    expect(again.map((beat) => beat.id)).toEqual(["wideawake-magneto-here"]);
+    // The hero is on the table under that name, so the engine keeps the ally out.
+    expect(lines("project-wideawake", clear(heroNamed("Jubilee"), "32088a"))).toEqual(["wideawake-jubilee-here"]);
+    expect(lines("project-wideawake", clear(heroNamed("Magneto"), "32172a"))).toEqual(["wideawake-magneto-here"]);
     const mirror = { ...battles.magneto, players: heroNamed("Magneto").players };
     expect(openingWith(mirror, "magneto", {})[0]).toBe("magneto-opening-mirror");
     expect(openingWith(battles.magneto, "magneto", {})[0]).toBe("magneto-opening");
-    const fallen = { ...battles.magneto, players: gone.players };
-    const reread = beatsTold({ entries: [[], lost], whole: true }, fallen, at(fallen, "magneto"));
+    // Eliminated only later, he was here when it opened: reading the log again must not find the other line.
+    const { playerId } = first(mirror);
+    const lost = [{ type: "playerEliminated", playerId } as const];
+    const players = mirror.players.map((seat) => (seat.playerId === playerId ? { ...seat, eliminated: true } : seat));
+    const fallen = { ...mirror, players };
+    const reread = beatsTold({ entries: [[], lost], whole: true }, fallen, at("magneto"));
     expect(reread[0]?.id).toBe("magneto-opening-mirror");
   });
 
@@ -106,7 +115,7 @@ describe("Mutant Genesis's battle lines", () => {
     };
     // The order is shuffled, so each room's own line is asked for by name; setup reveals the first room.
     expect(stageLines(game, "mansion-attack")).toEqual(rooms);
-    const [dealt, ...others] = lines("mansion-attack", setups["mansion-attack"]!);
+    const [dealt, ...others] = lines("mansion-attack", setups["mansion-attack"]);
     expect(others).toEqual([]);
     const [room, ...more] = lines("mansion-attack", advance(game));
     expect(more).toEqual([]);

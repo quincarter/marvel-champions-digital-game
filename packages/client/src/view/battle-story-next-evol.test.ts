@@ -1,31 +1,43 @@
 import { abilityId, cardId } from "@mc/content";
-import type { GameState } from "@mc/engine";
+import type { GameState, LogValue } from "@mc/engine";
 import { beforeAll, describe, expect, test } from "vitest";
-import { seedNextEvolRun } from "../campaign/dev-fixtures.js";
+import { seedComposedAfter, seedNextEvolRun } from "../campaign/dev-fixtures.js";
 import {
-  advance,
   battlesOf,
   beatVillain,
   cards,
   clear,
+  everyIssue,
   find,
   first,
   hurt,
-  lines,
   number,
-  openingWith,
   patch,
   play,
-  type LogEntries,
+  type Played,
   reveal,
-  setups,
-  stageLines,
-} from "./battle-story-test-kit.js";
+  withLog,
+  fill,
+} from "./battle-story-testing.js";
 
 const NODES = ["morlock-siege", "on-the-run", "juggernaut", "mister-sinister", "stryfe"] as const;
+const {
+  lines,
+  opening: opens,
+  setup,
+  stageLines,
+} = battlesOf("next_evol", async (service, wins: number) =>
+  seedComposedAfter(service, await seedNextEvolRun(service, "fresh"), wins),
+);
+type LogEntries = Readonly<Record<string, LogValue>>;
+const openingWith = (game: GameState, node: string, shared: LogEntries) => opens(withLog(game, shared), node);
+/** The main scheme filled by hand, so its next stage is revealed. */
+const advance = (game: GameState) => fill(game, game.mainScheme.instanceId);
+
+let setups: Record<(typeof NODES)[number], Played>;
 let battles: Record<(typeof NODES)[number], GameState>;
 beforeAll(async () => {
-  battles = await battlesOf(NODES, (service) => seedNextEvolRun(service, "fresh"));
+  ({ setups, battles } = await everyIssue(NODES, setup));
 }, 120_000);
 
 /** The campaign side scheme this battle was composed with, whichever it is. */
@@ -76,7 +88,7 @@ describe("NeXt Evolution's battle lines", () => {
     const opening = (earned: LogEntries[string]) => openingWith(game, "juggernaut", { environmentsEarned: earned })[1];
     expect(opening(cards("40190b"))).toBe("jugg-environments");
     expect(opening(cards())).toBe("jugg-no-environments");
-    const helmet = find(game, "40122a");
+    const helmet = find(game, "40122a").instanceId;
     const seat = first(game);
     // Three cards in hand that each pay with one physical resource (Web-Shooter).
     const hand = seat.hand.slice(0, 3);
@@ -126,7 +138,7 @@ describe("NeXt Evolution's battle lines", () => {
     };
     // Which two come, and in what order, is random; setup reveals the first.
     expect(stageLines(game, "mister-sinister")).toEqual({ ...powers, "Sinister Ends": ["sinister-ends"] });
-    const [dealt, ...others] = lines("mister-sinister", setups["mister-sinister"]!);
+    const [dealt, ...others] = lines("mister-sinister", setups["mister-sinister"]);
     expect(others).toEqual([]);
     const [power, ...more] = lines("mister-sinister", second);
     expect(more).toEqual([]);
