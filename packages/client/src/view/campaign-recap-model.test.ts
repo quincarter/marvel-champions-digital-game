@@ -96,7 +96,7 @@ describe("campaignRecapOf", () => {
     const one = recap(run, "sandman");
     const osborn = one.find((row) => row.headline.startsWith("+ "))!;
     expect(osborn).toMatchObject({ tone: "harm", why: "Your reputation reached 1." });
-    expect(osborn.next).toMatch(/^Every later issue: .*Osborn Tech/);
+    expect(osborn.next).toBe("Shuffled into every later encounter deck.");
     // Its own row says it, so the node does not again.
     expect(one.some((row) => row.headline === "Reputation 1 reached")).toBe(false);
     expect(one[0]!.why).toMatch(/^Using the "Conditions" section, .* … then mark that number of nodes/);
@@ -106,7 +106,9 @@ describe("campaignRecapOf", () => {
     expect(four.filter((row) => row.headline.startsWith("Reputation ")).map((row) => row.headline)).toEqual([
       "Reputation 13 reached",
     ]);
-    expect(four.find((row) => row.next?.includes("Osborn Tech"))?.why).toBe("Your reputation reached 13.");
+    expect(four.find((row) => row.next === "Shuffled into every later encounter deck.")?.why).toBe(
+      "Your reputation reached 13.",
+    );
   });
 
   it("promises nothing after the last issue", async () => {

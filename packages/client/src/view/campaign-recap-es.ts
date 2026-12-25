@@ -23,12 +23,12 @@ const SENTENCES: Readonly<Record<string, string>> = {
   "Defeated: role upgrades start #5.": "Derrotado: las Mejoras de rol empiezan el número 5.",
   "Joins later encounter decks.": "Se une a los mazos de encuentros siguientes.",
   "Recorded; shuffled into later encounter decks.": "Anotadas; se barajan en los mazos de encuentros siguientes.",
-  "Recorded: starts in play each later issue.": "Anotada: empieza en juego en cada número siguiente.",
+  "In play at a win: starts the next issue with you.": "En juego al ganar: empieza el próximo número con vosotros.",
   "Recorded: each may be shuffled into a deck later.": "Anotados: cada uno puede barajarse en un mazo más adelante.",
   "Held under Find the Prisoners or Rescue Captives; out for good.":
     "Retenidos bajo Find the Prisoners o Rescue Captives; fuera para siempre.",
-  "Rises after every scenario; each node it crosses adds a reward or a penalty to every scenario after.":
-    "Sube después de cada escenario; cada casilla que supera añade una recompensa o una penalización a los escenarios siguientes.",
+  "Can rise with each win. Some of the nodes it crosses bring a reward and a penalty.":
+    "Puede subir con cada victoria. Algunas de las casillas que supera traen una recompensa y una penalización.",
   "Not picked again while others remain.": "No se vuelve a elegir mientras queden otros.",
   "Its encounter card joins the deck.": "Su carta de encuentro se une al mazo.",
   "In play every later scenario.": "En juego en todos los escenarios siguientes.",
@@ -39,7 +39,8 @@ const SENTENCES: Readonly<Record<string, string>> = {
   "Each player takes a different role.": "Cada jugador toma un rol distinto.",
   "Removed from the campaign; never drawn again.": "Retirado de la campaña; no vuelve a salir.",
   "Threat placed on Alert Level in scenario #2.": "Amenaza que se pone en Alert Level en el escenario 2.",
-  "Locks taken off the Holding Cell in scenario #3.": "Cierres que se quitan de la Holding Cell en el escenario 3.",
+  "Each takes 1 lock per hero off the first Holding Cell in scenario #3.":
+    "Cada uno quita 1 cierre por héroe de la primera Holding Cell en el escenario 3.",
   "Come back into play in scenario #5.": "Vuelven a entrar en juego en el escenario 5.",
   "Shuffled into scenario #5's encounter deck.": "Se barajan en el mazo de encuentros del escenario 5.",
   "Each card has a Setup in every later scenario.":
@@ -59,11 +60,11 @@ const SENTENCES: Readonly<Record<string, string>> = {
   "One copy shuffled into each deck.": "Se baraja una copia en cada mazo.",
   "In play, on his King side.": "En juego, por su cara de Rey.",
   "Shuffled into the encounter deck.": "Se baraja en el mazo de encuentros.",
-  "Issue #3: their owners remove the recorded cards from the game.":
-    "Número 3: sus propietarios retiran del juego las cartas anotadas.",
+  "Issue #3: the players' own cards among them are removed from the game.":
+    "Número 3: las cartas de los jugadores que haya entre ellas se retiran del juego.",
   "Was in play when the last issue ended.": "Estaba en juego al terminar el último número.",
   "in every encounter deck": "en todos los mazos de encuentros",
-  "starting threat, next issue": "Amenaza inicial, próximo número",
+  "starting threat, issue #5": "Amenaza inicial, número 5",
   "nodes crossed so far": "casillas superadas hasta ahora",
   "Log restored to issue start; nothing kept from that game.":
     "El registro vuelve al inicio del número; no se conserva nada de esa partida.",
@@ -72,7 +73,19 @@ const SENTENCES: Readonly<Record<string, string>> = {
   "removed from the campaign": "fuera de la campaña",
   "no penalty": "sin penalización",
   "no penalty, any difficulty": "sin penalización, en cualquier dificultad",
-  "free on Standard": "gratis en Estándar",
+  "free, except issue #5 in an Expert campaign": "gratis, salvo el número 5 en una campaña Experta",
+  "no penalty before issue #5": "sin penalización antes del número 5",
+  "Shuffled into every later encounter deck.": "Se baraja en todos los mazos de encuentros siguientes.",
+  "Recorded side schemes are not drawn again.": "Los Planes secundarios anotados no vuelven a salir.",
+  "Issue #4: added to Light at the End's threat.": "Número 4: se suma a la Amenaza de Light at the End.",
+  "Issue #5: each joins the encounter deck as a minion.":
+    "Número 5: cada uno se une al mazo de encuentros como Esbirro.",
+  "Each villain is picked for one scenario only.": "Cada Villano se elige para un solo escenario.",
+  "Removed from a game you won: out for the rest of the campaign.":
+    "Retirados de una partida ganada: fuera durante el resto de la campaña.",
+  "Earned: Typhoid Mary starts each later game as an ally, until she is defeated.":
+    "Ganada: Typhoid Mary empieza cada partida siguiente como Aliada, hasta que sea derrotada.",
+  "Defeated: Typhoid Mary doesn't come back as an ally.": "Derrotada: Typhoid Mary no vuelve como Aliada.",
   LOST: "PERDIDO",
   // The names of the Dossier's running totals.
   Weapons: "Armas",
@@ -95,6 +108,10 @@ const SENTENCES: Readonly<Record<string, string>> = {
   "Adaptoid environments": "Entornos Adaptoid",
   "Surviving Thunderbolts": "Thunderbolts supervivientes",
   "Evidence gained": "Pruebas conseguidas",
+  "Villains already used": "Villanos ya usados",
+  "Allies and supports lost": "Aliados y Apoyos perdidos",
+  "Mary's trust": "La confianza de Mary",
+  "Mary defeated": "Mary derrotada",
   Struck: "Tachadas",
   Rewinds: "Rebobinados",
 };
@@ -189,6 +206,7 @@ const TEMPLATES: readonly (readonly [RegExp, (...parts: string[]) => string])[] 
   [/^Struck: (.+) (?:list of villains|mission side schemes)$/, (what) => `Tachado: ${what}`],
   [/^(\S+) villain: (.+)$/, (who, where) => `Villano ${who}: ${where}`],
   [/^Checked off: (.+)\. ([^.]+\.)$/, (what, then) => `Tachado: ${what}. ${recapWordsEs(then)}`],
+  [/^Lost: (.+)\. ([^.]+\.)$/, (what, then) => `Perdidos: ${what}. ${recapWordsEs(then)}`],
   [/^Checked off: (.+)$/, (what) => `Tachado: ${what}`],
   [/^Recorded: (.+)$/, (what) => `Anotado: ${what}`],
   [/^Earned: (.+)$/, (what) => `Ganado: ${what}`],
