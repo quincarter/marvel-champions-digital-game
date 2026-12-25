@@ -135,7 +135,7 @@ function holds(beat: BattleBeat, game: GameState): boolean {
 }
 
 /**
- * Whether a `when` holds in a campaign log's fields; "What's different in this mission" asks the same way. What a field
+ * Whether a `when` holds in a campaign log's fields; "What's different in this mission" asks the same way, of the shared fields alone. What a field
  * holds is the table's own, or for one kept per hero, all the heroes' together (where `perSeat` is given).
  */
 export function logConditionHolds(

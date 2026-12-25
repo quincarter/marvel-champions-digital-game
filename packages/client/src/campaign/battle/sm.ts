@@ -198,7 +198,7 @@ export const SM_BATTLE: BattleStory = {
       on: { kind: "defeated", cardIds: ["27094", "27095", "27096", "27097", "27098", "27099"] },
       voice: "you",
       text: "One down. Don't turn your back on him.",
-      note: "Defeating a villain removes threat from a side scheme. They are set aside and can come back. Each villain in play when you win returns as a minion in issue #5's encounter deck.",
+      note: "Defeating a villain removes threat from a side scheme. They are set aside and can come back. Each villain in play when you win is shuffled into issue #5's encounter deck as a minion.",
       citation: "MC27 pp. 15, 17",
     },
     {

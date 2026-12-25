@@ -32,7 +32,15 @@ const persistentHp = (id: string, page: string, add: readonly DifferenceSentence
   text: HP_KEPT,
   page,
   cards: ["04163", "04164", "04165", "04166"],
-  add,
+  add: [
+    {
+      seatsAtLeast: 2,
+      campaign: true,
+      en: "A player defeated in the last issue starts at their printed hit points, with a random obligation added to their deck.",
+      es: "Quien fuera derrotado en el número anterior empieza con sus puntos de vida impresos y con una obligación al azar añadida a su mazo.",
+    },
+    ...add,
+  ],
 });
 
 export const TRORS_DIFFERENCES: MissionDifferences = {
@@ -64,7 +72,7 @@ export const TRORS_DIFFERENCES: MissionDifferences = {
         en: "While Crossbones has a Weapon attached, his attacks discard tough status cards from the target before dealing damage.",
         es: 'Mientras Calavera tenga un Arma vinculada, sus ataques descartan las cartas de estado "Duro" del objetivo antes de infligir el daño.',
       },
-      page: "MC10 p. 5",
+      page: "MC10 p. 2",
       cards: ["04058"],
     },
     {
@@ -110,8 +118,8 @@ export const TRORS_DIFFERENCES: MissionDifferences = {
         en: "The main scheme gets a delay counter every villain phase. With 5 or more, his environments and Avalanche! hit harder.",
         es: "El plan principal recibe un contador de demora en cada fase del villano. Con 5 o más, sus entornos y ¡Avalancha! golpean más fuerte.",
       },
-      page: "MC10 p. 7",
-      cards: ["04079a", "04080", "04091"],
+      page: "MC10 pp. 7, 15",
+      cards: ["04079a", "04080", "04081", "04082", "04083", "04091"],
       add: [
         {
           expertCampaign: false,
@@ -199,8 +207,8 @@ export const TRORS_DIFFERENCES: MissionDifferences = {
       add: [
         {
           campaign: true,
-          en: "Allies rescued from Taskmaster are not taken. Win with it still in play, and those allies are out of your decks for the rest of the campaign.",
-          es: "Los aliados rescatados del Supervisor no cuentan. Si ganáis con él aún en juego, esos aliados quedan fuera de vuestros mazos el resto de la campaña.",
+          en: "Win with it still in play, and the allies it holds are out of your decks for the rest of the campaign. It never takes allies rescued from Taskmaster.",
+          es: "Si ganáis con él aún en juego, los aliados que retenga quedan fuera de vuestros mazos el resto de la campaña. Nunca retiene a los rescatados del Supervisor.",
         },
       ],
     },
@@ -220,10 +228,10 @@ export const TRORS_DIFFERENCES: MissionDifferences = {
       from: "campaign",
       title: { en: "How you win matters", es: "Importa cómo ganéis" },
       text: {
-        en: "Win in hero form with Hydra Prison gone, and you may turn your Basic upgrade to its Improved side.",
-        es: "Si ganas en forma de héroe y sin Prisión de Hydra en juego, puedes dar la vuelta a tu mejora básica a su cara superior.",
+        en: "Win in hero form with Hydra Prison gone, and you may turn your Basic upgrade, if you took one, to its Improved side.",
+        es: "Si ganas en forma de héroe y sin Prisión de Hydra en juego, puedes dar la vuelta a tu Mejora básica, si elegiste una, para convertirla en su Mejora superior.",
       },
-      page: "MC10 p. 12",
+      page: "MC10 pp. 12, 15",
       cards: ["04122", "04159b", "04160b", "04161b", "04162b"],
       add: [
         {

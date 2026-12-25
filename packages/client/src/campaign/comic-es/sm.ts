@@ -132,7 +132,7 @@ export const COMIC_ES_SM: Readonly<Record<string, string>> = {
   "You win by escaping, not by beating the villains: clear Light at the End, then clear its other side. Each villain phase only the villain with the active counter takes the usual activation, though some encounter cards make another one act. Their card says when the counter moves on.":
     "Ganáis escapando, no derrotando a los villanos: quitad toda la amenaza de La luz al final del túnel y luego la de su otra cara. En cada fase del villano, solo el que tiene el contador de villano activo hace la activación habitual, aunque algunas cartas de encuentro hacen actuar a otro. Su carta indica cuándo pasa el contador al siguiente.",
   "One down. Don't turn your back on him.": "Uno menos. Pero no le deis la espalda.",
-  "Defeating a villain removes threat from a side scheme. They are set aside and can come back. Each villain in play when you win returns as a minion in issue #5's encounter deck.":
+  "Defeating a villain removes threat from a side scheme. They are set aside and can come back. Each villain in play when you win is shuffled into issue #5's encounter deck as a minion.":
     "Derrotar a un villano quita amenaza de un plan secundario. Se aparta y puede volver. Cada villano que esté en juego cuando ganéis vuelve como esbirro en el mazo de encuentros del número 5.",
   "Barricade's down! {friend}, go, go, go!": "¡Barrera derribada! {friend}, ¡corre, corre, corre!",
   "Barricade's down! Now for that light.": "¡Barrera derribada! Ahora, a por esa luz.",

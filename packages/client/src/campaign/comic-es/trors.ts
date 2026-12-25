@@ -98,8 +98,8 @@ export const COMIC_ES_TRORS: Readonly<Record<string, string>> = {
     "Campamento de instrucción del Supervisor ya no da una carta de estado Duro a cada esbirro nuevo.",
   "Your friends are quite comfortable, {you}. I have not started on them yet.":
     "Tus amigos están muy cómodos, {you}. Todavía no he empezado con ellos.",
-  "Hydra Prison holds one ally from each hero's own cards, if they have one. Allies rescued from Taskmaster are not taken. Clear it and they return to their owners' hands. Win while it is still in play and those allies are out of your decks for the rest of the campaign.":
-    "Prisión de Hydra retiene a un aliado propio del héroe de cada jugador que tenga alguno. Los aliados rescatados del Supervisor no cuentan. Derrotadla y volverán a las manos de sus propietarios. Si ganáis con ella aún en juego, esos aliados quedan fuera de vuestros mazos el resto de la campaña.",
+  "Hydra Prison holds one ally from each hero's own cards, if they have one, but none rescued from Taskmaster. Clear it and the allies it holds return to their owners' hands. Win while it is still in play and they are out of your decks for the rest of the campaign.":
+    "Prisión de Hydra retiene a un aliado propio del héroe de cada jugador que tenga alguno, pero a ninguno de los rescatados del Supervisor. Derrotadla y los aliados que retiene volverán a las manos de sus propietarios. Si ganáis con ella aún en juego, quedarán fuera de vuestros mazos el resto de la campaña.",
   "Look at those tanks. He's growing them faster than I can knock them down.":
     "Mira esos tanques. Los cultiva más rápido de lo que puedo tumbarlos.",
   "Look at those tanks. He's growing them faster than we can knock them down.":

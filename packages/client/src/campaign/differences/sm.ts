@@ -25,7 +25,7 @@ const extraCards = (
     es: "Clamor popular empieza en juego. Derrotar esbirros y planes secundarios puede quitarle contadores de mala fama, y quitar el último vale 1 de reputación si ganáis. Campaña de difamación, que puede devolverle 2, se baraja en el mazo de encuentros.",
   },
   page,
-  cards: ["27174a", "27175"],
+  cards: ["27174a", "27175", "27176", "27177", "27178", "27179", "27180"],
   add,
 });
 
@@ -68,13 +68,13 @@ const carried = (
       en: "That includes the Osborn Tech in your log, shuffled into the encounter deck.",
       es: "Eso incluye la Tecnología de Osborn de vuestro registro, que se baraja en el mazo de encuentros.",
     },
-    ...add,
     {
       expertCampaign: true,
       campaign: true,
-      en: `Expert campaign: you start with the hit points you had left, or at full if you take ${cards} facedown encounter ${cards === 1 ? "card" : "cards"}.`,
-      es: `Campaña experta: empiezas con los puntos de vida que te quedaban, o con todos si te das ${cards} ${cards === 1 ? "carta" : "cartas"} de encuentro boca abajo.`,
+      en: `Expert campaign: you start with the hit points you had left, or at your identity's printed hit points if you take ${cards} facedown encounter ${cards === 1 ? "card" : "cards"}.`,
+      es: `Campaña experta: empiezas con los puntos de vida que te quedaban, o con los impresos en tu identidad si te das ${cards} ${cards === 1 ? "carta" : "cartas"} de encuentro boca abajo.`,
     },
+    ...add,
   ],
 });
 
@@ -85,8 +85,8 @@ export const SM_DIFFERENCES: MissionDifferences = {
       from: "scenario",
       title: { en: "Sand in the streets", es: "Arena en las calles" },
       text: {
-        en: "City Streets starts in play with 4 sand counters. Sandman's Surging Sands adds 1, then discards a card from the encounter deck for each counter there. Once per round, each player in hero form can exhaust a character to remove counters equal to its ATK.",
-        es: "Calles de la ciudad empieza en juego con 4 contadores de arena. La Acumulación de arena del Hombre de Arena añade 1 y luego descarta una carta del mazo de encuentros por cada contador que haya allí. Una vez por ronda, cada jugador en forma de héroe puede agotar un personaje para quitar tantos contadores como su ATQ.",
+        en: "City Streets starts in play with 4 sand counters. When Sandman's attack damages your identity, its Surging Sands ability adds 1, then discards a card from the encounter deck for each counter there. Other cards set it off too. Once per round, each player in hero form can exhaust a character to remove counters equal to its ATK.",
+        es: "Calles de la ciudad empieza en juego con 4 contadores de arena. Cuando un ataque del Hombre de Arena daña a tu identidad, su capacidad Acumulación de arena añade 1 y luego descarta una carta del mazo de encuentros por cada contador que haya allí. Otras cartas también la activan. Una vez por ronda, cada jugador en forma de héroe puede agotar un personaje para quitar tantos contadores como su ATQ.",
       },
       page: "MC27 p. 9",
       cards: ["27061", "27064a", "27065"],
@@ -157,8 +157,8 @@ export const SM_DIFFERENCES: MissionDifferences = {
       {
         expertCampaign: true,
         campaign: true,
-        en: "Expert campaign: each identity also starts with 1 facedown boost card on it.",
-        es: "Campaña experta: además, cada identidad empieza con 1 carta de aumento boca abajo.",
+        en: "Each identity also starts with 1 facedown boost card on it.",
+        es: "Además, cada identidad empieza con 1 carta de aumento boca abajo.",
       },
     ]),
   ],
@@ -171,14 +171,14 @@ export const SM_DIFFERENCES: MissionDifferences = {
         en: "Encounter cards can end up in your own deck. When you would draw or discard one from it, it is dealt to you facedown and you draw a card.",
         es: "Puede haber cartas de encuentro en tu propio mazo. Cuando vayas a robar o descartar una de él, se te da boca abajo y robas una carta.",
       },
-      page: "MC27 p. 13",
+      page: "MC27 pp. 13, 15",
       cards: ["27084", "27087a"],
       add: [
         {
           expertCampaign: true,
           campaign: true,
-          en: "Expert campaign: each player starts with 2 of them shuffled in.",
-          es: "Campaña experta: cada jugador empieza con 2 barajadas en su mazo.",
+          en: "Expert campaign: setup shuffles 2 encounter cards into each player's deck.",
+          es: "Campaña experta: en la preparación se barajan 2 cartas de encuentro en el mazo de cada jugador.",
         },
         {
           campaign: true,
@@ -198,7 +198,7 @@ export const SM_DIFFERENCES: MissionDifferences = {
       page: "MC27 p. 13",
       cards: ["27087a", "27091"],
     },
-    venomAlly("mysterio-venom", "MC27 p. 13"),
+    venomAlly("mysterio-venom", "MC27 pp. 13, 22"),
     extraCards("mysterio-extras", "MC27 p. 13"),
     carried("mysterio-carried", "MC27 pp. 6, 13, 22", 2),
   ],
@@ -222,17 +222,17 @@ export const SM_DIFFERENCES: MissionDifferences = {
         en: "One more villain than players starts in play. Each villain phase only the one with the active counter takes the usual activation, and their card says when it moves on. Defeating a villain removes threat from a side scheme, but they can come back.",
         es: "Empieza en juego un villano más que jugadores. En cada fase del villano, solo el que tiene el contador de villano activo hace la activación habitual, y su carta indica cuándo pasa al siguiente. Derrotar a un villano quita amenaza de un plan secundario, pero puede volver.",
       },
-      page: "MC27 p. 15",
-      cards: ["27094", "27100a"],
+      page: "MC27 pp. 15, 17",
+      cards: ["27094", "27095", "27096", "27097", "27098", "27099", "27100a"],
       add: [
         {
           campaign: true,
-          en: "Each villain in play when you win returns as a minion in issue #5.",
-          es: "Cada villano en juego cuando ganéis volverá como esbirro en el número 5.",
+          en: "Each villain in play when you win is shuffled into issue #5's encounter deck as a minion.",
+          es: "Cada villano en juego cuando ganéis se baraja como esbirro en el mazo de encuentros del número 5.",
         },
       ],
     },
-    venomAlly("six-venom", "MC27 p. 15"),
+    venomAlly("six-venom", "MC27 pp. 15, 22"),
     extraCards("six-extras", "MC27 p. 15"),
     carried("six-carried", "MC27 pp. 6, 15, 22", 2, [
       {
@@ -260,8 +260,8 @@ export const SM_DIFFERENCES: MissionDifferences = {
       from: "scenario",
       title: { en: "Follow the glider", es: "Seguid el planeador" },
       text: {
-        en: 'Encounter cards that say "the main scheme" mean the one with the glider counter. After Venom Goblin activates, it moves to the main scheme with the least threat. Your own cards can choose any of the three.',
-        es: 'Las cartas de encuentro que dicen "el plan principal" se refieren al que tiene el contador de planeador. Después de que el Duende Veneno se active, pasa al plan principal con menos amenaza. Vuestras cartas pueden elegir cualquiera de los tres.',
+        en: 'Encounter cards that say "the main scheme" mean the one with the glider counter. After Venom Goblin activates, it moves to the main scheme with the least threat and adds threat there, sets off its Special ability, or both. Your own cards can choose any of the three.',
+        es: 'Las cartas de encuentro que dicen "el plan principal" se refieren al que tiene el contador de planeador. Después de que el Duende Veneno se active, pasa al plan principal con menos amenaza y allí añade amenaza, activa su capacidad Especial o ambas cosas. Vuestras cartas pueden elegir cualquiera de los tres.',
       },
       page: "MC27 p. 17",
       cards: ["27113", "27116b"],
