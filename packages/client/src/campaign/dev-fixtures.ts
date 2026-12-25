@@ -1320,8 +1320,8 @@ const fneAnswer =
 /**
  * Fear No Evil for its map (#1688): the first open case is chosen every time (`takeLast`: the last one, so the order
  * played is not the box's), so the marks before each game fall as the log's own draws have them, and some case may Fail
- * without a game. `kingpinOpen` stops once every case is settled with nothing composed (taking the last), `beforeFinale` with his game
- * composed, and `lostToKingpin` after an Expert loss to him has turned a case.
+ * without a game. `kingpinOpen` stops once every case is settled with nothing composed (taking the last),
+ * `beforeFinale` with his game composed, and `lostToKingpin` after an Expert loss to him has turned a case.
  */
 export async function seedFneRun(
   service: CampaignService,

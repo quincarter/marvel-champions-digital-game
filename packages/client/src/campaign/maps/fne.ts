@@ -1,8 +1,8 @@
 /**
- * Fear No Evil's map (#1688): Hell's Kitchen as Daredevil hears it. Its five cases can be played in any order and each stands
- * where its scenario does; the Kingpin's tower comes last. Before every game two open cases get a mark, and one with three has
- * Failed without a game (MC60 p. 9 steps 1 to 4). A Completed case helps at every setup from then on and a Failed one hurts:
- * the two sides of its environment card (60205 to 60209).
+ * Fear No Evil's map (#1688): Hell's Kitchen as Daredevil hears it. Its five cases can be played in any order and each
+ * stands where its scenario does; the Kingpin's tower comes last. Before every game two open cases get a mark, and one
+ * with three has Failed without a game (MC60 p. 9 steps 1 to 4). A Completed case helps at every setup from then on and
+ * a Failed one hurts: the two sides of its environment card (60205 to 60209).
  */
 import type { CampaignMap, MapMemorySpec } from "./campaign-map.js";
 

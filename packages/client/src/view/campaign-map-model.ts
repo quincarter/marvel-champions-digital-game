@@ -230,13 +230,19 @@ export function campaignMapModelOf(
   const { graph } = definition;
   const anyOrder = graph.kind === "choice";
   const marksToFail = graph.kind === "choice" ? graph.progressToFail : undefined;
-  // Each place once, where the crew last left it.
+  // The route takes the settled cases in the order they are numbered, then those lost and still open, and ends at the
+  // one in hand.
   const visited = [...new Set(log.history.map((entry) => entry.nodeId as string).reverse())].reverse();
-  const played = log.attempt ? [...visited.filter((id) => id !== log.attempt!.nodeId), log.attempt.nodeId] : visited;
+  const settled = Object.keys(log.position.resolved).filter((id) => visited.includes(id));
+  const at = log.attempt?.nodeId ?? visited.at(-1);
+  const played = [...settled, ...visited.filter((id) => !settled.includes(id))].filter(
+    (id) => id !== log.attempt?.nodeId,
+  );
+  if (log.attempt) played.push(log.attempt.nodeId);
   const turn = (spec: MapPlaceSpec): number => {
     const id = spec.kind === "issue" ? spec.nodeId : spec.before;
-    const at = played.indexOf(id);
-    return at >= 0 ? at : played.length + run.issues.findIndex((issue) => issue.nodeId === id);
+    const taken = played.indexOf(id);
+    return taken >= 0 ? taken : played.length + run.issues.findIndex((issue) => issue.nodeId === id);
   };
   // The finale is never chosen: it is simply next.
   const pickable = run.issues.filter((issue) => issue.status === "open" && issue.number === 0).length;
@@ -275,7 +281,7 @@ export function campaignMapModelOf(
   });
 
   // The last place played is where the crew still is until they have chosen the next.
-  if (anyOrder) return { places, here: played.length - 1, anyOrder };
+  if (anyOrder) return { places, here: places.findIndex((place) => place.id === at), anyOrder };
 
   const open = places.findIndex((place) => place.kind === "market" && place.state === "open");
   const current = places.findIndex((place) => place.kind === "issue" && place.row.status === "current");

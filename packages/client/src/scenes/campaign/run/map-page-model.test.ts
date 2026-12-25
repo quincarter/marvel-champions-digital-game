@@ -629,6 +629,25 @@ describe("Fear No Evil's map, where the players choose the order", () => {
     expect(map("kingpin").plate.kicker).toContain("Issue 6");
   }, 120_000);
 
+  it("passes its numbers in order, where a case lost early failed later", async () => {
+    const map = await mapOf(async (service) => {
+      const record = await seedFneRun(service, "lostIssue3");
+      // Lost the racket first of all; it failed on its marks between the two wins.
+      const [museum, getaway, racket] = record.history;
+      const { "art-museum-heist": first, "the-getaway": last } = record.position.resolved;
+      const resolved = { "art-museum-heist": first!, "protection-racket": "failed" as const, "the-getaway": last! };
+      const changed = { ...record, history: [racket!, museum!, getaway!], position: { ...record.position, resolved } };
+      await service.storage.put(changed);
+      return changed;
+    });
+    expect(
+      map()
+        .stage.places.slice(0, 3)
+        .map((place) => place.number),
+    ).toEqual([1, 2, 3]);
+    expect(map().stage.places[map().stage.here]?.id).toBe("the-getaway");
+  }, 120_000);
+
   it("says a case was won before the Kingpin turned it, and drops what that win brought", async () => {
     const map = await mapOf((service) => seedFneRun(service, "lostToKingpin"));
     const turned = map().stage.places.filter((place) => plateOf(map, place.id).includes("You won here"));

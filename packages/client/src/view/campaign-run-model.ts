@@ -134,7 +134,10 @@ export interface RunPageCrop {
 
 export interface RunIssueRow {
   readonly nodeId: string;
-  /** 1-based. A `choice` graph numbers cases as they are settled, one that failed without a game included, so an `open` issue (not yet played) has no number, 0, unless it is the finale. */
+  /**
+   * 1-based. A `choice` graph numbers cases as they are settled, one that failed without a game included, so an `open`
+   * issue (not yet played) has no number, 0, unless it is the finale.
+   */
   readonly number: number;
   /** The villain's name: the log's own where the run settles it, else as billed. Null while sealed or not known yet. */
   readonly villain: string | null;

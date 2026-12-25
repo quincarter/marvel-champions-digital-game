@@ -37,8 +37,8 @@ interface Row {
 }
 
 /**
- * Fear No Evil (#1688): Hell's Kitchen at night as Daredevil hears it, rooftops picked out in red by the rings of sound that
- * spread from wherever the team is. A case that is Completed lights its streets again; one that has Failed burns.
+ * Fear No Evil (#1688): Hell's Kitchen at night as Daredevil hears it, rooftops picked out in red by the rings of sound
+ * that spread from wherever the team is. A case that is Completed lights its streets again; one that has Failed burns.
  */
 const draw: MapSettingArt["draw"] = (layout, places) => {
   const { width, height, nodes, home } = layout;

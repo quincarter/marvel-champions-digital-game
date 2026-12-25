@@ -147,8 +147,9 @@ function gate({ left, right, from, floor }: MapFrame) {
 }
 
 /**
- * Shadowland (#1688): the Hand's fortress from the street to its heart, in three pages' worth of ink: the tenshu under the
- * moon, the labyrinth from above, and the black flower whose roots run under all of it. What is not reached is a barred gate.
+ * Shadowland (#1688): the Hand's fortress from the street to its heart, in three pages' worth of ink: the tenshu under
+ * the moon, the labyrinth from above, and the black flower whose roots run under all of it. What is not reached is a
+ * barred gate.
  */
 const draw: MapSettingArt["draw"] = (layout, places) => {
   const { width, height, nodes } = layout;

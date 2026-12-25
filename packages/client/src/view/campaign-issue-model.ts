@@ -208,7 +208,10 @@ function heroNameOfSeatFrom(record: CampaignLog, cardName: CardNameOf): HeroName
   };
 }
 
-/** The finished node ids a game was played at, in the order the run numbers them — the switcher and the "prev/next" walk it. */
+/**
+ * The finished node ids a game was played at, in the order the run numbers them — the switcher and the "prev/next"
+ * walk it.
+ */
 function finishedNodeIds(record: CampaignLog, definition: CampaignDefinition): readonly string[] {
   const played = new Set(record.history.map((entry) => entry.nodeId as string));
   return issueOrderOf(record, definition, null).filter(

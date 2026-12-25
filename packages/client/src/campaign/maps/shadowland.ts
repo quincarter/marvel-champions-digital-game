@@ -1,8 +1,8 @@
 /**
- * Shadowland's map (#1688): the way into the Hand's fortress. The places are the ones its three scenarios are played in: the
- * streets under the tenshu, the labyrinth inside, and the chamber where the ritual is cast (MC65 pp. 7, 11 and 16). Nothing is
- * visited between scenarios; a victory checks off the first villain, records who the corruption overpowered and a card for
- * each player (pp. 9, 10 and 15).
+ * Shadowland's map (#1688): the way into the Hand's fortress. The places are the ones its three scenarios are played
+ * in: the streets under the tenshu, the labyrinth inside, and the chamber where the ritual is cast (MC65 pp. 7, 11 and
+ * 16). Nothing is visited between scenarios; a victory checks off the first villain, records who the corruption
+ * overpowered and a card for each player (pp. 9, 10 and 15).
  */
 import type { CampaignMap } from "./campaign-map.js";
 
