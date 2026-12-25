@@ -21,6 +21,8 @@ import { COMIC_ES_MOJO } from "./comic-es/mojo.js";
 import { COMIC_ES_FNE } from "./comic-es/fne.js";
 import { COMIC_ES_SHADOWLAND } from "./comic-es/shadowland.js";
 import { COMIC_ES_TRORS } from "./comic-es/trors.js";
+import { COMIC_ES_MUT_GEN } from "./comic-es/mut_gen.js";
+import { COMIC_ES_NEXT_EVOL } from "./comic-es/next_evol.js";
 import type { StorySpeaker } from "./story.js";
 
 /** Every box's module by `Campaign.id`, for the coverage test and the lookup. */
@@ -32,6 +34,8 @@ export const COMIC_TEXT_ES_BY_BOX: Readonly<Record<string, Readonly<Record<strin
   sm: COMIC_ES_SM,
   mts: COMIC_ES_MTS,
   gmw: COMIC_ES_GMW,
+  mut_gen: COMIC_ES_MUT_GEN,
+  next_evol: COMIC_ES_NEXT_EVOL,
 };
 
 const COMIC_TEXT_ES: ReadonlyMap<string, string> = new Map(

@@ -464,4 +464,152 @@ export const VILLAIN_LINES: Readonly<Record<string, Partial<Record<ReactionKind,
       ],
     ],
   },
+  // Mutant Genesis
+  Sabretooth: {
+    villainHalf: [["villain", "Now that's more like it. I was gettin' bored.", "Esto ya es otra cosa. Me aburría."]],
+    villainQuarter: [["villain", "You think a little blood slows me down?", "¿Crees que un poco de sangre me frena?"]],
+    heroHalf: [["villain", "I can smell it on you, {you}. That's fear.", "Lo huelo en ti, {you}. Eso es miedo."]],
+    mainEdge: [["villain", "Run if you want. I like it when they run.", "Corre si quieres. Me gusta que corran."]],
+  },
+  Sentinel: {
+    villainHalf: [
+      ["villain", "STRUCTURAL DAMAGE DETECTED. PURSUIT CONTINUES.", "DAÑO ESTRUCTURAL. LA PERSECUCIÓN CONTINÚA."],
+    ],
+    villainQuarter: [["villain", "SYSTEMS FAILING. OBJECTIVE UNCHANGED.", "FALLO DE SISTEMAS. OBJETIVO SIN CAMBIOS."]],
+    heroHalf: [
+      ["villain", "TARGET WEAKENED: {you}. ADVISE SURRENDER.", "OBJETIVO DEBILITADO: {you}. SE ACONSEJA RENDICIÓN."],
+    ],
+    mainEdge: [["villain", "OPERATION NEARING COMPLETION.", "OPERACIÓN A PUNTO DE COMPLETARSE."]],
+  },
+  "Master Mold": {
+    villainHalf: [["villain", "THIS UNIT CAN BE REPAIRED. YOU CANNOT.", "ESTA UNIDAD SE PUEDE REPARAR. TÚ NO."]],
+    villainQuarter: [["villain", "ERROR. THE CREATOR CANNOT BE UNMADE.", "ERROR. EL CREADOR NO PUEDE SER DESTRUIDO."]],
+    heroHalf: [["villain", "ORGANIC FAILURE IMMINENT: {you}.", "FALLO ORGÁNICO INMINENTE: {you}."]],
+    mainEdge: [["villain", "PRODUCTION TARGET WITHIN REACH.", "OBJETIVO DE PRODUCCIÓN AL ALCANCE."]],
+  },
+  Avalanche: {
+    villainHalf: [
+      ["villain", "Feel the ground move? That's my temper.", "¿Notas cómo se mueve el suelo? Es mi mal genio."],
+    ],
+    villainQuarter: [["villain", "If I go down, the roof comes with me!", "¡Si caigo yo, el techo cae conmigo!"]],
+    heroHalf: [["villain", "Shaky on your feet, {you}?", "¿Te tiemblan las piernas, {you}?"]],
+    mainEdge: [["villain", "One more tremor and it all comes down.", "Un temblor más y todo se viene abajo."]],
+  },
+  Blob: {
+    villainHalf: [["villain", "Hey! That almost tickled!", "¡Eh! ¡Eso casi me ha hecho cosquillas!"]],
+    villainQuarter: [["villain", "Nobody moves the Blob! Nobody!", "¡Nadie mueve a la Mole! ¡Nadie!"]],
+    heroHalf: [
+      ["villain", "Aw, is {you} gettin' tired? I could eat.", "Ay, ¿se cansa {you}? Pues a mí me ha entrado hambre."],
+    ],
+    mainEdge: [["villain", "We're winnin', and I ain't even budged!", "¡Vamos ganando, y ni me he movido!"]],
+  },
+  Pyro: {
+    villainHalf: [["villain", "Careful, mate. Poke a fire and it spits.", "Cuidado. Si hurgas en el fuego, escupe."]],
+    villainQuarter: [
+      ["villain", "I'm not out yet! There's always a spark!", "¡Aún no me he apagado! ¡Siempre queda una chispa!"],
+    ],
+    heroHalf: [["villain", "Feeling the heat, {you}?", "¿Notas el calor, {you}?"]],
+    mainEdge: [["villain", "What a blaze this is going to make.", "Menuda hoguera va a salir de aquí."]],
+  },
+  Toad: {
+    villainHalf: [["villain", "Ow! That's going to leave a mark!", "¡Ay! ¡Eso va a dejar marca!"]],
+    villainQuarter: [
+      ["villain", "Don't you dare laugh at me! Nobody laughs!", "¡Ni se te ocurra reírte de mí! ¡Que nadie se ría!"],
+    ],
+    heroHalf: [["villain", "Not so high and mighty now, are you, {you}?", "Ya no te das tantos aires, ¿eh, {you}?"]],
+    mainEdge: [["villain", "Ha! Who's the loser now?", "¡Ja! ¿Quién va a perder ahora?"]],
+  },
+  Magneto: {
+    villainHalf: [["villain", "I have survived far worse than you.", "He sobrevivido a cosas mucho peores que tú."]],
+    villainQuarter: [
+      ["villain", "I will not bend. Metal bends. I do not.", "No me doblego. El metal se dobla. Yo no."],
+    ],
+    heroHalf: [
+      ["villain", "Stand down, {you}. I take no joy in this.", "Desiste, {you}. Esto no me produce ningún placer."],
+    ],
+    mainEdge: [
+      ["villain", "The world is about to learn its place.", "El mundo está a punto de aprender cuál es su sitio."],
+    ],
+  },
+  // NeXt Evolution
+  Arclight: {
+    villainHalf: [["villain", "Finally, somebody worth hitting.", "Por fin alguien a quien vale la pena pegar."]],
+    villainQuarter: [["villain", "I'm still on my feet. That's your problem.", "Sigo en pie. Ese es tu problema."]],
+    heroHalf: [["villain", "Hear your bones hum, {you}?", "¿Oyes cómo te zumban los huesos, {you}?"]],
+    mainEdge: [["villain", "Brace yourself. Here comes the big one.", "Agárrate. Ahora viene la gorda."]],
+  },
+  Blockbuster: {
+    villainHalf: [["villain", "A dent. I've had bigger dents.", "Una abolladura. Las he tenido mayores."]],
+    villainQuarter: [["villain", "I don't fall! Things fall on me!", "¡Yo no caigo! ¡Las cosas me caen encima!"]],
+    heroHalf: [["villain", "Break already, {you}!", "¡Rómpete de una vez, {you}!"]],
+    mainEdge: [["villain", "Nearly through. Nothing left but rubble.", "Casi estamos. Solo quedarán escombros."]],
+  },
+  Chimera: {
+    villainHalf: [["villain", "My dragons have teeth, sweetheart. Look.", "Mis dragones tienen dientes, cielo. Mira."]],
+    villainQuarter: [["villain", "Wound me and the beasts get angry!", "¡Hiéreme y las bestias se enfadan!"]],
+    heroHalf: [["villain", "The dragon smells weakness, {you}.", "El dragón huele la debilidad, {you}."]],
+    mainEdge: [["villain", "All that treasure, almost in my claws.", "Tanto tesoro, casi en mis garras."]],
+  },
+  Greycrow: {
+    villainHalf: [["villain", "That stings. Won't spoil my aim.", "Eso escuece. No me estropeará la puntería."]],
+    villainQuarter: [
+      ["villain", "I've walked away from worse. Always do.", "He salido vivo de cosas peores. Siempre salgo."],
+    ],
+    heroHalf: [["villain", "Nothing personal, {you}. It's a job.", "No es nada personal, {you}. Es trabajo."]],
+    mainEdge: [["villain", "Job's about done. Shame about you.", "El trabajo está casi hecho. Una pena lo tuyo."]],
+  },
+  Harpoon: {
+    villainHalf: [["villain", "Pain sharpens the hunter.", "El dolor afila al cazador."]],
+    villainQuarter: [["villain", "A hunter does not die in a trap!", "¡Un cazador no muere en una trampa!"]],
+    heroHalf: [["villain", "You leave a trail, {you}. I follow trails.", "Dejas un rastro, {you}. Yo sigo rastros."]],
+    mainEdge: [["villain", "The hunt is nearly over.", "La caza casi ha terminado."]],
+  },
+  Riptide: {
+    villainHalf: [
+      ["villain", "Lost my rhythm. Give me one more spin.", "He perdido el ritmo. Una vuelta más y listo."],
+    ],
+    villainQuarter: [
+      ["villain", "Faster! I only have to spin faster!", "¡Más rápido! ¡Solo tengo que girar más rápido!"],
+    ],
+    heroHalf: [["villain", "Dizzy, {you}? I never am.", "¿Te mareas, {you}? Yo nunca."]],
+    mainEdge: [["villain", "Round and round, and down you go.", "Vueltas y más vueltas, y al suelo."]],
+  },
+  Vertigo: {
+    villainHalf: [["villain", "How are you still keeping your balance?", "¿Cómo has logrado mantener el equilibrio?"]],
+    villainQuarter: [
+      ["villain", "No... the world spins for you, not for me!", "No... ¡el mundo da vueltas para ti, no para mí!"],
+    ],
+    heroHalf: [["villain", "Do lie down, {you}. The floor is lovely.", "Túmbate, {you}. El suelo es una maravilla."]],
+    mainEdge: [["villain", "Everything is tilting my way.", "Todo se inclina a mi favor."]],
+  },
+  Juggernaut: {
+    villainHalf: [["villain", "There goes the paint! Now I'm movin'!", "¡Adiós a la pintura! ¡Ahora sí que arranco!"]],
+    villainQuarter: [
+      ["villain", "Can't stop! Won't stop! I'm the Juggernaut!", "¡No puedo parar! ¡No voy a parar! ¡Soy Juggernaut!"],
+    ],
+    heroHalf: [["villain", "You're a speed bump, {you}!", "¡Eres un bache en mi camino, {you}!"]],
+    mainEdge: [["villain", "Here I come, and there goes the wall!", "¡Allá voy, y adiós a la pared!"]],
+  },
+  "Mister Sinister": {
+    villainHalf: [
+      ["villain", "Fascinating. Do bleed on the slide, please.", "Fascinante. Si sangras, que sea en el portaobjetos."],
+    ],
+    villainQuarter: [["villain", "This body is a draft. I have others.", "Este cuerpo es un borrador. Tengo más."]],
+    heroHalf: [
+      [
+        "villain",
+        "Such fragile genes, {you}. I could fix that.",
+        "Qué genes tan frágiles, {you}. Yo podría arreglarlo.",
+      ],
+    ],
+    mainEdge: [["villain", "The experiment is all but complete.", "El experimento está prácticamente terminado."]],
+  },
+  Stryfe: {
+    villainHalf: [["villain", "A mark on this armor? Unthinkable.", "¿Una marca en esta armadura? Inconcebible."]],
+    villainQuarter: [
+      ["villain", "I am the Chaos-Bringer! I do not lose!", "¡Soy el Portador del Caos! ¡Yo no pierdo!"],
+    ],
+    heroHalf: [["villain", "Your mind is cracking, {you}. I can hear it.", "Tu mente se resquebraja, {you}. Lo oigo."]],
+    mainEdge: [["villain", "The future is mine, and it starts here.", "El futuro es mío, y empieza aquí."]],
+  },
 };

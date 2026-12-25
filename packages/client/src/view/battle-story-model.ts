@@ -132,6 +132,13 @@ function stepAfter(log: StoryLog, at: number, game: GameState): GameState["step"
 }
 
 /**
+ * A battle opens with at most this many `opening` lines, the first listed: any more keep a player from the table. A
+ * stage revealed during setup (Mansion Attack's first room, Mister Sinister's first power) still tells its own line
+ * after them.
+ */
+const OPENING_LINES = 2;
+
+/**
  * What the log's entries from `from` on set off, in order, leaving out the beats in `told`: each beat once. The opening
  * comes with entry 0. Every beat is cast from `game` as it is now, so an older entry's speaker can have changed since.
  */
@@ -155,10 +162,9 @@ export function beatsTold(
   };
   for (let at = from; at < log.entries.length; at++) {
     if (at === 0) {
-      for (const beat of beats) {
-        if (beat.on.kind === "opening" && !seen.has(beat.id) && holds(beat, game))
-          tell(beat, 0, [], stepAfter(log, 0, game));
-      }
+      const opening = beats.filter((beat) => beat.on.kind === "opening" && holds(beat, game));
+      for (const beat of opening.slice(0, OPENING_LINES))
+        if (!seen.has(beat.id)) tell(beat, 0, [], stepAfter(log, 0, game));
     }
     const events = log.entries[at]!;
     // The Aftermath speaks once the game is over.
@@ -230,6 +236,12 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState, events: reado
         (event.type === "cardFlippedToOtherFace" || event.type === "mainSchemeFlippedToOtherFace") &&
         on.cardIds.includes(event.to)
       );
+    case "keptOut":
+      return (
+        event.type === "uniqueEntryBlocked" &&
+        on.cardIds.includes(event.cardId) &&
+        game.players.some((seat) => seat.identity.instanceId === event.matchedInstanceId)
+      );
     case "villainReplaced":
       return event.type === "villainReplaced" && event.reason === "advance";
     case "playerCardTaken": {
@@ -253,11 +265,18 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState, events: reado
         event.counterType === on.counter &&
         game.instances[event.instanceId]?.cardId === on.cardId
       );
+    case "abilityResolved":
+      return event.type === "abilityResolved" && event.abilityId === on.abilityId;
   }
 }
 
 /** The log this game was composed with, so a retried or resumed issue remembers the same past. */
 function holds(beat: BattleBeat, game: GameState): boolean {
+  // Who the battle started with: a hero eliminated since was still here when it opened.
+  const plays = (hero: string) =>
+    game.players.some((seat) => !seat.sittingOut && nameOf(game, seat.identity.cardId) === hero);
+  if (beat.unlessHero && plays(beat.unlessHero)) return false;
+  if (beat.onlyHero && !plays(beat.onlyHero)) return false;
   const log = game.campaign?.log;
   return !beat.when || logConditionHolds(beat.when, log?.shared ?? {}, log?.perSeat);
 }
@@ -275,6 +294,8 @@ export function logConditionHolds(
   const held = [shared[flag], ...perSeat.map((seat) => seat.fields[flag])];
   return held.reduce((sum, value) => sum + countOf(value), 0) >= atLeast === is;
 }
+
+const nameOf = (game: GameState, id: CardId): string | undefined => game.cardPool[id as string]?.name;
 
 function countOf(value: LogValue | undefined): number {
   switch (value?.kind) {

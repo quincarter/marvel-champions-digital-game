@@ -49,7 +49,7 @@ export const CAMPAIGN_COPY_ES: Readonly<Record<string, CampaignCopyEs>> = {
   next_evol: {
     tagline: "Una historia en cinco números",
     blurb:
-      "Los Merodeadores han venido a por Hope Summers, y X-Force tiene que llegar antes que ellos. Desde los túneles de los Morlock hasta un portal temporal, cada plan secundario que eliges deja un entorno para el siguiente combate.",
+      "Los Merodeadores han venido a por Hope Summers, y X-Force tiene que llegar antes que ellos. Desde los túneles de los Morlocks hasta un portal temporal, cada plan secundario que derrotas deja un entorno para los combates que vienen.",
   },
   aoa: {
     tagline: "Una historia en cinco números",

@@ -1264,3 +1264,14 @@ export async function seedTrorsComposed(
   const record = await seedDesignRun(service, stop);
   return settle((answers) => service.compose(record, answers));
 }
+
+/** `record` with its next `wins` issues won and the one after composed: where any later battle starts from. */
+export async function seedComposedAfter(
+  service: CampaignService,
+  record: CampaignRecord,
+  wins: number,
+): Promise<CampaignRecord> {
+  let run = record;
+  for (let won = 0; won < wins; won++) run = await playIssue(service, run, "win");
+  return settle((answers) => service.compose(run, answers));
+}

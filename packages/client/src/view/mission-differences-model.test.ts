@@ -11,7 +11,7 @@ import { POOL_CARDS } from "../content/pool-cards.js";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { missionDifferencesOf, type DifferencesRun } from "./mission-differences-model.js";
 
-const WRITTEN = ["gmw", "mts", "sm", "trors"] as const;
+const WRITTEN = ["gmw", "mts", "mut_gen", "next_evol", "sm", "trors"] as const;
 const POOL_NAMES = new Map(POOL_CARDS.map((card) => [card.id as string, card.name]));
 const flag: LogValue = { kind: "flag", value: true };
 const campaignModes = (extra: { expertCampaign?: true; balanced?: true } = {}): PlayModes => ({
@@ -41,7 +41,7 @@ const gatesOf = (campaignId: string): DifferenceGate[] =>
     .flatMap((point) => [point, ...(point.add ?? [])]);
 
 describe("the points' data", () => {
-  it("registers every campaign, with points for those written so far", () => {
+  it("registers every campaign, with points for every issue of those written so far", () => {
     for (const campaignId of Object.keys(MISSION_DIFFERENCES))
       expect(campaignDefinitionOf(campaignId), campaignId).toBeDefined();
     for (const campaignId of WRITTEN) {
@@ -106,6 +106,18 @@ describe("the points' data", () => {
         osbornTech: { kind: "cardList", cardIds: ["a" as never] },
         wakingNightmare: { kind: "number", value: 1 },
         lastOnesStanding: { kind: "cardList", cardIds: ["a" as never] },
+        frightenedPolice: flag,
+        enemyOfMyEnemy: flag,
+        findThePrisoners: flag,
+        surpriseAttack: flag,
+        jubilee: flag,
+        captives: { kind: "cardList", cardIds: ["a" as never] },
+        heldAllies: { kind: "cardList", cardIds: ["a" as never] },
+        maraudersDefeated: { kind: "cardList", cardIds: ["a" as never] },
+        environmentsEarned: { kind: "cardList", cardIds: ["a" as never] },
+        morlocksSaved: { kind: "number", value: 2 },
+        hopeDamage3: { kind: "number", value: 1 },
+        hopeDamage4: { kind: "number", value: 1 },
       },
     ];
     for (const campaignId of WRITTEN)
@@ -166,8 +178,9 @@ describe("what is true for a run", () => {
 
   it("says the run's end first where losing ends it", () => {
     const modes = campaignModes({ expertCampaign: true });
-    expect(ids(run("gmw", "ronan-the-accuser", { modes }))[0]).toBe("ronan-last-chance");
-    expect(ids(run("mts", "loki", { modes }))[0]).toBe("loki-last-chance");
+    const last = { gmw: "ronan-the-accuser", mts: "loki", mut_gen: "magneto", next_evol: "stryfe" };
+    for (const [campaignId, nodeId] of Object.entries(last))
+      expect(ids(run(campaignId, nodeId, { modes }))[0], campaignId).toMatch(/-last-chance$/);
   });
 
   it("Balanced changes what is said, and its toggles only with it", () => {
@@ -202,6 +215,33 @@ describe("what is true for a run", () => {
     expect(loki({ expert: true })).toContain("to win: 3.");
     expect(loki({ heroic: 1 })).toContain("to win: 4.");
     expect(loki({ skirmish: {} })).toContain("to win: 1.");
+    const mansion = (modes: PlayModes) => textOf(run("mut_gen", "mansion-attack", { modes }));
+    expect(mansion({})).toContain("to win: 2.");
+    expect(mansion({ expert: true })).toContain("to win: 3.");
+  });
+
+  it("Mutant Genesis says what the last issue's side scheme left, won or not", () => {
+    const wideawake = (shared: Record<string, LogValue>) => textOf(run("mut_gen", "project-wideawake", { shared }));
+    expect(wideawake({ frightenedPolice: flag })).toContain("because Frightened Police was defeated in issue #1");
+    expect(wideawake({})).toContain("because Frightened Police was not defeated in issue #1");
+    const mansion = textOf(run("mut_gen", "mansion-attack", { shared: { jubilee: flag } }));
+    expect(mansion).toContain("Jubilee starts in play");
+    expect(mansion).not.toMatch(/Captive ally|still held/);
+  });
+
+  it("NeXt Evolution brings back Hope's damage and the environments only when there are any", () => {
+    const sinister = (shared: Record<string, LogValue>) => textOf(run("next_evol", "mister-sinister", { shared }));
+    expect(sinister({})).not.toMatch(/comes back|you have earned/);
+    expect(sinister({ hopeDamage3: { kind: "number", value: 2 } })).toContain("as that much threat on Teleported Away");
+    expect(sinister({ environmentsEarned: { kind: "cardList", cardIds: ["a" as never] } })).toContain(
+      "1 more threat per hero",
+    );
+    expect(ids(run("next_evol", "on-the-run"))).not.toContain("run-carried");
+  });
+
+  it("NeXt Evolution's side scheme point stays true on a retry, which keeps the pick (MC40 p. 7)", () => {
+    for (const nodeId of Object.keys(MISSION_DIFFERENCES["next_evol"]!))
+      expect(textOf(run("next_evol", nodeId))).toContain("a retry keeps the same one");
   });
 
   it("a scenario played on its own gets no campaign point or sentence", () => {
@@ -229,13 +269,28 @@ describe("what is true for a run", () => {
   });
 });
 
-/** Card names that are also ordinary words ("one Stone starts in play") or places ("Help for Asgard"). */
-const NOT_A_NAMING = new Set(["Stone", "War", "Armor", "Gauntlet", "Asgard", "Goblin", "Avalanche"]);
+/**
+ * Card names that are also ordinary words ("one Stone starts in play"), places ("Help for Asgard") or a trait ("a
+ * Sentinel minion").
+ */
+const NOT_A_NAMING = new Set([
+  "Stone",
+  "War",
+  "Armor",
+  "Gauntlet",
+  "Asgard",
+  "Strength",
+  "Zero",
+  "Sabotage",
+  "Sentinel",
+  "Goblin",
+  "Avalanche",
+]);
 
 const namesIn = (text: string, name: string): boolean =>
   new RegExp(`(?<![\\w-])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-])`).test(text);
 const spanishNameOf = (id: string, english: string): string =>
-  (CARD_TEXT_ES[id]?.n ?? CARD_NAMES_ES[id] ?? english).replace(/^(El|La|Las|Los|Una) /, "").toLowerCase();
+  (CARD_TEXT_ES[id]?.n ?? CARD_NAMES_ES[id] ?? english).replace(/^(El|La|Las|Los|Una) | [AB]$/g, "").toLowerCase();
 
 /** `text` with each of `names` it holds taken out, longest first, so "War in Asgard" is not also a "War". */
 function namedIn(text: string, names: readonly string[]): string[] {

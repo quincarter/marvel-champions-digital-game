@@ -167,7 +167,7 @@ export const BRIEFING_NOTES_ES: Readonly<Record<string, readonly BriefingNoteEs[
     ),
     row(
       "Se reparte a Tom Cassidy el Negro",
-      "Se reparten boca abajo a cada jugador una o dos cartas de su conjunto. Una carta va al mazo de Encuentros.",
+      "Se baraja con sus Sauces animados y se reparte una carta boca abajo a cada jugador. Otra va al mazo de Encuentros.",
     ),
     row("Se anota el daño de Hope", "Lo herida que esté Hope cuando ganes pasa al siguiente número."),
   ],

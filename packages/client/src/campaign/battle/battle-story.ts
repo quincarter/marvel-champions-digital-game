@@ -18,6 +18,8 @@ export type BattleMoment =
   | { readonly kind: "turnedOver"; readonly cardId: string }
   /** A scheme became this other card, its far side (Light at the End, a Manhattan main scheme once it fills). */
   | { readonly kind: "becameCard"; readonly cardIds: readonly string[] }
+  /** This card was to enter play and could not, because it is one of the heroes (RRG v1.8 pp. 45-46, unique). */
+  | { readonly kind: "keptOut"; readonly cardIds: readonly string[] }
   /** Another version of the villain took its place (the next Loki). */
   | { readonly kind: "villainReplaced" }
   /** A player card went into this scenario area (The Collection), once setup was over. */
@@ -25,7 +27,9 @@ export type BattleMoment =
   /** This card became attached to a hero or to the villain (the Power Stone changing hands). */
   | { readonly kind: "attached"; readonly cardId: string; readonly to: "hero" | "villain" }
   /** An ability took this kind of counter off this card. */
-  | { readonly kind: "counterRemoved"; readonly cardId: string; readonly counter: string };
+  | { readonly kind: "counterRemoved"; readonly cardId: string; readonly counter: string }
+  /** This ability of a card resolved: one that does something else instead of the usual thing. */
+  | { readonly kind: "abilityResolved"; readonly abilityId: string };
 
 /**
  * Who says it. `you` is a hero the player picked: whoever's turn it is, else the first player. So `you` lines are
@@ -42,6 +46,10 @@ export interface BattleBeat {
    * issue ended. A set flag or card counts 1, a number itself, a list its length; a field kept per hero is added up.
    */
   readonly when?: { readonly flag: string; readonly is: boolean; readonly atLeast?: number };
+  /** An opening not told when the battle started with this hero: their ally could not enter play (RRG v1.8 p. 45). */
+  readonly unlessHero?: string;
+  /** Told only when it started with this hero: that battle's own wording where `unlessHero` drops the usual one. */
+  readonly onlyHero?: string;
   readonly voice: BattleVoice;
   /**
    * `{you}` is that hero's name, `{friend}` another hero in the game, and `{first}` the first player's hero. `{holder}`,
