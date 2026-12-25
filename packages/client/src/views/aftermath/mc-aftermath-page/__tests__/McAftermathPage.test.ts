@@ -8,6 +8,7 @@ import {
   findAll,
   mount,
   picker,
+  recap,
   story,
   wordsOf,
 } from "../../../../components/aftermath/test-support.js";
@@ -25,6 +26,7 @@ const base: AftermathPageModel = {
   stamp: { won: "Issue #1 · Won", logged: null },
   story,
   content: { kind: "columns", columns: [column, { ...column, seat: 2, name: "Rocket", options: [], decline: null }] },
+  recap: null,
   bar,
   comic: null,
   room: null,
@@ -124,5 +126,27 @@ describe("mc-aftermath-page", () => {
     const leave = events(last);
     findAll(last, "[data-stop='next']")[0]!.click();
     expect(leave).toEqual([{ type: "next" }]);
+  });
+
+  it("arrives once for the question and once for the log, any press ends it, and Reduced motion skips it", async () => {
+    const summary: AftermathPageModel = {
+      ...base,
+      recap,
+      content: { kind: "nothing", text: null },
+      bar: { ...bar, stop: "next-issue", action: "next" },
+    };
+    const el = await mount<HTMLElementTagNameMap["mc-aftermath-page"]>("mc-aftermath-page", { model: base });
+    expect(el.getAttribute("entering")).toBe("question");
+    window.dispatchEvent(new Event("keydown"));
+    expect(el.hasAttribute("entering")).toBe(false);
+    el.model = { ...base };
+    await el.updateComplete;
+    expect(el.hasAttribute("entering")).toBe(false);
+    el.model = summary;
+    await el.updateComplete;
+    expect(el.getAttribute("entering")).toBe("log");
+    expect(wordsOf(el)).toContain("WHAT WENT IN THE LOG");
+    const still = await mount("mc-aftermath-page", { model: { ...summary, reducedMotion: true } });
+    expect(still.hasAttribute("entering")).toBe(false);
   });
 });

@@ -269,7 +269,7 @@ export const GMW_BATTLE: BattleStory = {
       id: "ronan-take",
       on: { kind: "mainSchemeStage", stage: 2 },
       voice: "villain",
-      text: "Enough. I will take what is mine from your wreckage, {you}.",
+      text: "Enough. This ends over your wreckage, {you}.",
       note: "While Ronan holds the Power Stone, no threat can be removed from this scheme. If it fills you lose, and in an Expert campaign that ends the run.",
       citation: "MC16 p. 18",
     },

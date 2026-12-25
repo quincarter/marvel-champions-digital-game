@@ -27,6 +27,9 @@ export const McDossierHeroSideStyles = css`
     font-size: var(--mc-small-10);
     opacity: 0.65;
   }
+  mc-campaign-mark {
+    align-self: flex-start;
+  }
   .tag {
     position: absolute;
     top: 4px;

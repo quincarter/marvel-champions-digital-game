@@ -26,5 +26,9 @@ export const MISSION_DIFFERENCES: Readonly<Record<string, MissionDifferences>> =
   trors: TRORS_DIFFERENCES,
 };
 
+/** The box whose points cover this scenario, for a box with no rulebook pages of its own (MojoMania). */
+export const differencesBoxOf = (scenarioId: string): string | undefined =>
+  Object.keys(MISSION_DIFFERENCES).find((campaignId) => Object.hasOwn(MISSION_DIFFERENCES[campaignId]!, scenarioId));
+
 export const missionDifferencesFor = (campaignId: string, nodeId: string): readonly MissionDifference[] =>
   MISSION_DIFFERENCES[campaignId]?.[nodeId] ?? [];

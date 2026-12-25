@@ -41,7 +41,7 @@ describe("GMW's Log tab: 'In force now' is box-driven, not MC10's fields", () =>
     expect(labels).not.toContain("Weapons");
     expect(labels).not.toContain("Delay");
     const rewinds = log.inForce.find((row) => row.label === "Rewinds")!;
-    expect(rewinds.note).not.toBe("free on Standard");
+    expect(rewinds.note).not.toBe("free, except issue #5 in an Expert campaign");
   });
 
   it("MC10 keeps its own Weapons/Delay/Rewinds wording exactly as before", () => {
@@ -63,7 +63,9 @@ describe("GMW's Log tab: 'In force now' is box-driven, not MC10's fields", () =>
     const log = campaignDossierLog(fresh, TRORS_CAMPAIGN_DEFINITION, cardName, heroNameOf);
     const labels = log.inForce.map((row) => row.label);
     expect(labels).toEqual(["Weapons", "Delay", "Struck", "Rewinds"]);
-    expect(log.inForce.find((row) => row.label === "Rewinds")?.note).toBe("free on Standard");
+    expect(log.inForce.find((row) => row.label === "Rewinds")?.note).toBe(
+      "free, except issue #5 in an Expert campaign",
+    );
   });
 });
 

@@ -24,6 +24,9 @@ export const McRewindPhotoStyles = css`
     inset: 0;
     filter: grayscale(1);
   }
+  .fill.colour {
+    filter: none;
+  }
   .panel {
     position: absolute;
     max-width: none;

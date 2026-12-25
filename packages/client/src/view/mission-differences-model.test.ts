@@ -11,7 +11,19 @@ import { POOL_CARDS } from "../content/pool-cards.js";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { missionDifferencesOf, type DifferencesRun } from "./mission-differences-model.js";
 
-const WRITTEN = ["gmw", "mts"] as const;
+const WRITTEN = [
+  "aoa",
+  "aos",
+  "fne",
+  "gmw",
+  "mojo",
+  "mts",
+  "mut_gen",
+  "next_evol",
+  "shadowland",
+  "sm",
+  "trors",
+] as const;
 const POOL_NAMES = new Map(POOL_CARDS.map((card) => [card.id as string, card.name]));
 const flag: LogValue = { kind: "flag", value: true };
 const campaignModes = (extra: { expertCampaign?: true; balanced?: true } = {}): PlayModes => ({
@@ -41,7 +53,7 @@ const gatesOf = (campaignId: string): DifferenceGate[] =>
     .flatMap((point) => [point, ...(point.add ?? [])]);
 
 describe("the points' data", () => {
-  it("registers every campaign, with points for the two written so far", () => {
+  it("registers every campaign, with points for every issue of those written so far", () => {
     for (const campaignId of Object.keys(MISSION_DIFFERENCES))
       expect(campaignDefinitionOf(campaignId), campaignId).toBeDefined();
     for (const campaignId of WRITTEN) {
@@ -55,7 +67,8 @@ describe("the points' data", () => {
       const nodes = campaignDefinitionOf(campaignId)!.graph.nodes.map((node) => node.id);
       for (const nodeId of Object.keys(byNode)) {
         expect(nodes, campaignId).toContain(nodeId);
-        expect(MISSION_PAGES.get(nodeId)?.campaignId).toBe(campaignId);
+        // MojoMania's insert is not in the app, so its scenarios have no pages to open.
+        if (campaignId !== "mojo") expect(MISSION_PAGES.get(nodeId)?.campaignId).toBe(campaignId);
       }
     }
   });
@@ -68,12 +81,22 @@ describe("the points' data", () => {
     }
   });
 
+  it("names only instructions the campaign gives in that scenario or another", () => {
+    for (const campaignId of Object.keys(MISSION_DIFFERENCES)) {
+      const known = JSON.stringify(campaignDefinitionOf(campaignId));
+      for (const { instruction } of gatesOf(campaignId))
+        if (instruction) expect(known, instruction).toContain(`"id":"${instruction}"`);
+    }
+  });
+
   it("has both languages and a page on every point and sentence, and unique ids", () => {
     for (const byNode of Object.values(MISSION_DIFFERENCES)) {
       const all = Object.values(byNode).flat();
       expect(new Set(all.map((point) => point.id)).size).toBe(all.length);
       for (const point of all) {
-        expect(point.page, point.id).toMatch(/^MC\d+ pp?\. \d/);
+        // A page, or the cards that say it.
+        if (point.page !== undefined) expect(point.page, point.id).toMatch(/^(MC\d+|Insert) pp?\. \d/);
+        else expect(point.cards?.length, point.id).toBeGreaterThan(0);
         for (const words of [point.title, point.text, ...(point.add ?? [])]) {
           expect(words.en.trim(), point.id).not.toBe("");
           expect(words.es.trim(), point.id).not.toBe("");
@@ -100,6 +123,34 @@ describe("the points' data", () => {
         avengersTowerDamaged: flag,
         nornStoneInPool: flag,
         odinInPool: flag,
+        resultLiberate: { kind: "choice", option: "defeated" },
+        resultEvacuate: { kind: "choice", option: "notDefeated" },
+        minionsAndSideSchemes: { kind: "number", value: 2 },
+        rescuedCaptives: { kind: "number", value: 2 },
+        adaptoidEnvironments: { kind: "cardList", cardIds: ["a" as never] },
+        survivingThunderbolts: { kind: "cardList", cardIds: ["a" as never] },
+        evidence: { kind: "cardList", cardIds: ["a" as never] },
+        longshotInPlay: flag,
+        trustEstablished: flag,
+        checks: { kind: "number", value: 2 },
+        experimental: { kind: "cardList", cardIds: ["a" as never] },
+        delayCounters: { kind: "number", value: 4 },
+        reputation: { kind: "number", value: 5 },
+        osbornTech: { kind: "cardList", cardIds: ["a" as never] },
+        wakingNightmare: { kind: "number", value: 1 },
+        lastOnesStanding: { kind: "cardList", cardIds: ["a" as never] },
+        frightenedPolice: flag,
+        enemyOfMyEnemy: flag,
+        findThePrisoners: flag,
+        surpriseAttack: flag,
+        jubilee: flag,
+        captives: { kind: "cardList", cardIds: ["a" as never] },
+        heldAllies: { kind: "cardList", cardIds: ["a" as never] },
+        maraudersDefeated: { kind: "cardList", cardIds: ["a" as never] },
+        environmentsEarned: { kind: "cardList", cardIds: ["a" as never] },
+        morlocksSaved: { kind: "number", value: 2 },
+        hopeDamage3: { kind: "number", value: 1 },
+        hopeDamage4: { kind: "number", value: 1 },
       },
     ];
     for (const campaignId of WRITTEN)
@@ -109,9 +160,14 @@ describe("the points' data", () => {
             campaignModes(),
             { ...campaignModes({ expertCampaign: true, balanced: true }), expert: true as const },
           ]) {
-            const shown = ids(run(campaignId, nodeId, { shared, modes, seats: 4 }));
-            expect(shown.length, `${campaignId} ${nodeId}`).toBeGreaterThanOrEqual(2);
-            expect(shown.length, `${campaignId} ${nodeId}: ${shown.join()}`).toBeLessThanOrEqual(5);
+            // Fear No Evil's five scenarios each have one of five villains, and a point for each.
+            const points = MISSION_DIFFERENCES[campaignId]![nodeId]!;
+            const villains = new Set(points.flatMap((point) => point.villain ?? []));
+            for (const villain of villains.size > 0 ? villains : [undefined]) {
+              const shown = ids(run(campaignId, nodeId, { shared, modes, seats: 4, villain }));
+              expect(shown.length, `${campaignId} ${nodeId}`).toBeGreaterThanOrEqual(2);
+              expect(shown.length, `${campaignId} ${nodeId}: ${shown.join()}`).toBeLessThanOrEqual(5);
+            }
           }
   });
 });
@@ -142,10 +198,41 @@ describe("what is true for a run", () => {
     expect(thanos).not.toContain("Black Swan");
   });
 
+  it("each mission's own result says what it left, won or lost", () => {
+    const result = (option: string): LogValue => ({ kind: "choice", option });
+    const shared = { resultSabotage: result("notDefeated"), resultFind: result("defeated") };
+    const text = textOf(run("aoa", "apocalypse", { shared }));
+    expect(text).toContain("North American Sea Wall is in the encounter deck");
+    expect(text).toContain("Destiny, Blink, Morph or X-Man");
+    expect(text).not.toMatch(/extra support|Desperate Measures|Panicked Refugees/);
+    expect(ids(run("aoa", "four-horsemen"))).not.toContain("horsemen-carried");
+  });
+
   it("Pincer Maneuver's extra threat follows the counters recorded", () => {
     const counters = (value: number) => ({ evasionCounters: { kind: "number" as const, value } });
     expect(textOf(run("gmw", "ronan-the-accuser", { shared: counters(2) }))).toContain("extra threat, because");
     expect(textOf(run("gmw", "ronan-the-accuser", { shared: counters(3) }))).not.toContain("extra threat, because");
+  });
+
+  it("Fear No Evil says what each settled scenario does to this game, and only those", () => {
+    const instructions = [
+      "mc60.setup.environment.the-getaway.completed",
+      "mc60.setup.environment.protection-racket.failed",
+    ];
+    const fresh = textOf(run("fne", "art-museum-heist"));
+    expect(fresh).not.toMatch(/completed:|failed:|your REC/);
+    for (const node of ["art-museum-heist", "kingpin"]) {
+      const later = textOf(run("fne", node, { instructions }));
+      expect(later).toContain("The Getaway, completed: each player may add an upgrade");
+      expect(later).toContain("Protection Racket, failed: each player starts by discarding 1 card");
+      expect(later).not.toMatch(/The Raft Breakout, |Stop the Presses!, /);
+      expect(textOf(run("fne", node, { instructions: ["mc60.setup.heal"] }))).toContain("equal to your REC");
+    }
+    // The random marks come in every campaign; only what losing does differs.
+    const expert = textOf(run("fne", "art-museum-heist", { modes: campaignModes({ expertCampaign: true }) }));
+    for (const text of [fresh, expert]) expect(text).toContain("two of those left get a mark at random");
+    expect(expert).toContain("losing adds a mark here too");
+    expect(textOf(run("fne", "art-museum-heist", { instructions, inCampaign: false }))).not.toContain("completed:");
   });
 
   it("Expert and the Expert campaign each add only their own", () => {
@@ -160,8 +247,9 @@ describe("what is true for a run", () => {
 
   it("says the run's end first where losing ends it", () => {
     const modes = campaignModes({ expertCampaign: true });
-    expect(ids(run("gmw", "ronan-the-accuser", { modes }))[0]).toBe("ronan-last-chance");
-    expect(ids(run("mts", "loki", { modes }))[0]).toBe("loki-last-chance");
+    const last = { gmw: "ronan-the-accuser", mts: "loki", mut_gen: "magneto", next_evol: "stryfe", aos: "baron-zemo" };
+    for (const [campaignId, nodeId] of Object.entries(last))
+      expect(ids(run(campaignId, nodeId, { modes }))[0], campaignId).toMatch(/-last-chance$/);
   });
 
   it("Balanced changes what is said, and its toggles only with it", () => {
@@ -177,12 +265,52 @@ describe("what is true for a run", () => {
     expect(textOf(ronan)).not.toContain("You may also start Kree Supremacy");
   });
 
+  it("Red Skull's delay threat follows the counters recorded and the campaign's difficulty", () => {
+    const skull = (value: number, extra: { expertCampaign?: true } = {}) =>
+      textOf(
+        run("trors", "red-skull", {
+          shared: { delayCounters: { kind: "number", value } },
+          modes: campaignModes(extra),
+        }),
+      );
+    expect(skull(0)).not.toContain("delay counters");
+    expect(skull(2)).toContain("before you start: 1 for each counter.");
+    expect(skull(2, { expertCampaign: true })).toContain("before you start: 1 per player for each counter.");
+  });
+
   it("Loki's victory condition follows the modes played", () => {
     const loki = (modes: PlayModes) => textOf(run("mts", "loki", { modes }));
     expect(loki({})).toContain("to win: 2.");
     expect(loki({ expert: true })).toContain("to win: 3.");
     expect(loki({ heroic: 1 })).toContain("to win: 4.");
     expect(loki({ skirmish: {} })).toContain("to win: 1.");
+    const mansion = (modes: PlayModes) => textOf(run("mut_gen", "mansion-attack", { modes }));
+    expect(mansion({})).toContain("to win: 2.");
+    expect(mansion({ expert: true })).toContain("to win: 3.");
+  });
+
+  it("Mutant Genesis says what the last issue's side scheme left, won or not", () => {
+    const wideawake = (shared: Record<string, LogValue>) => textOf(run("mut_gen", "project-wideawake", { shared }));
+    expect(wideawake({ frightenedPolice: flag })).toContain("because Frightened Police was defeated in issue #1");
+    expect(wideawake({})).toContain("because Frightened Police was not defeated in issue #1");
+    const mansion = textOf(run("mut_gen", "mansion-attack", { shared: { jubilee: flag } }));
+    expect(mansion).toContain("Jubilee starts in play");
+    expect(mansion).not.toMatch(/Captive ally|still held/);
+  });
+
+  it("NeXt Evolution brings back Hope's damage and the environments only when there are any", () => {
+    const sinister = (shared: Record<string, LogValue>) => textOf(run("next_evol", "mister-sinister", { shared }));
+    expect(sinister({})).not.toMatch(/comes back|you have earned/);
+    expect(sinister({ hopeDamage3: { kind: "number", value: 2 } })).toContain("as that much threat on Teleported Away");
+    expect(sinister({ environmentsEarned: { kind: "cardList", cardIds: ["a" as never] } })).toContain(
+      "1 more threat per hero",
+    );
+    expect(ids(run("next_evol", "on-the-run"))).not.toContain("run-carried");
+  });
+
+  it("NeXt Evolution's side scheme point stays true on a retry, which keeps the pick (MC40 p. 7)", () => {
+    for (const nodeId of Object.keys(MISSION_DIFFERENCES["next_evol"]!))
+      expect(textOf(run("next_evol", nodeId))).toContain("a retry keeps the same one");
   });
 
   it("a scenario played on its own gets no campaign point or sentence", () => {
@@ -201,6 +329,7 @@ describe("what is true for a run", () => {
   it("words the points in Spanish", () => {
     useSpanish();
     expect(missionDifferencesOf(run("gmw", "brotherhood-of-badoon"))[0]!.title).toBe("La Nave badoon responde");
+    expect(missionDifferencesOf(run("mojo", "magog"))[0]!.page).toBe("Inserto pág. 7");
   });
 
   it("is empty for a box with nothing written, and for an unknown node", () => {
@@ -210,13 +339,30 @@ describe("what is true for a run", () => {
   });
 });
 
-/** Card names that are also ordinary words ("one Stone starts in play") or places ("Help for Asgard"). */
-const NOT_A_NAMING = new Set(["Stone", "War", "Armor", "Gauntlet", "Asgard"]);
+/** Card names that are also ordinary words ("one Stone starts in play"), places ("Help for Asgard") a trait ("a Sentinel minion") or a person ("Save the Professor"). */
+const NOT_A_NAMING = new Set([
+  "Stone",
+  "War",
+  "Armor",
+  "Gauntlet",
+  "Asgard",
+  "Strength",
+  "Zero",
+  "Sabotage",
+  "Sentinel",
+  "Goblin",
+  "Avalanche",
+  "Professor",
+]);
 
 const namesIn = (text: string, name: string): boolean =>
   new RegExp(`(?<![\\w-])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-])`).test(text);
+/** Without its article, or the side the Spanish data names in brackets ("Ruleta de géneros (Girando)"). */
 const spanishNameOf = (id: string, english: string): string =>
-  (CARD_TEXT_ES[id]?.n ?? CARD_NAMES_ES[id] ?? english).replace(/^(El|La|Las|Los|Una) /, "").toLowerCase();
+  (CARD_TEXT_ES[id]?.n ?? CARD_NAMES_ES[id] ?? english)
+    .replace(/^(El|La|Las|Los|Una) /, "")
+    .replace(/ \([^)]*\)$| [AB]$/, "")
+    .toLowerCase();
 
 /** `text` with each of `names` it holds taken out, longest first, so "War in Asgard" is not also a "War". */
 function namedIn(text: string, names: readonly string[]): string[] {

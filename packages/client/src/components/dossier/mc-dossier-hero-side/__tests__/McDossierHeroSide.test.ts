@@ -15,4 +15,14 @@ describe("mc-dossier-hero-side", () => {
     expect(words).toContain("Damage dealt");
     expect(words).toContain("12");
   });
+
+  it("marks the card the last issue brought", async () => {
+    const [card] = hero.cards;
+    const cards = [card!, { ...card!, name: "Brawn", mark: { label: "NEW · HELPS YOU", tone: "help" as const } }];
+    const el = await mount("mc-dossier-hero-side", { model: { ...hero, cards } });
+    const [old, fresh] = [...el.shadowRoot!.querySelectorAll<HTMLElement>(".card")];
+    expect(old!.dataset["fresh"]).toBeUndefined();
+    expect(fresh!.dataset["fresh"]).toBe("help");
+    expect(fresh!.querySelector("mc-campaign-mark")?.label).toBe("NEW · HELPS YOU");
+  });
 });
