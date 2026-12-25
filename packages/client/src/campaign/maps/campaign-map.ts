@@ -34,6 +34,8 @@ export interface MapMemorySpec {
   readonly is?: boolean;
   /** With `is`: only when the log held this answer before the issue, for something lost rather than never had. */
   readonly was?: boolean;
+  /** For a card list: each card once, however often it was recorded. */
+  readonly distinct?: boolean;
   /** What it says, by how much was written; `{count}` and `{cards}` (the names) are filled in. */
   readonly say: PluralBase;
 }

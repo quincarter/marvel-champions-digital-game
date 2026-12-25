@@ -302,4 +302,18 @@ describe("the ground campaigns' maps", () => {
     expect(plateOf(map, "master-mold")).toContain("You lost Jubilee here");
     expect(plateOf(map, "mansion-attack")).not.toContain("Jubilee");
   }, 60_000);
+
+  it("names a captive once, in a run that recorded him twice too", async () => {
+    const map = await mapOf(async (service) => {
+      const record = await seedMutGenRun(service, "afterIssue2");
+      const twice = JSON.parse(
+        JSON.stringify(record, (key, value) =>
+          key === "cardIds" && Array.isArray(value) && value.length === 1 ? [value[0], value[0]] : value,
+        ),
+      ) as typeof record;
+      await service.storage.put(twice);
+      return twice;
+    });
+    expect(plateOf(map, "project-wideawake")).toContain("You got Rictor away");
+  }, 60_000);
 });

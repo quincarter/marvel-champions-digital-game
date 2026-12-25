@@ -30,7 +30,8 @@ function sentinel(x: number, base: number, u: number, side: number) {
   const pad = (way: number) =>
     `M${x + way * 0.62 * u} ${chin + 0.1 * u}Q${x + way * 1.35 * u} ${chin + 0.02 * u} ${x + way * 1.34 * u} ${chin + 0.82 * u}L${x + way * 0.74 * u} ${chin + 0.72 * u}Z`;
   const arm = (way: number) =>
-    `M${x + way * 0.86 * u} ${chin + 0.7 * u}H${x + way * 1.24 * u}L${x + way * 1.32 * u} ${chin + 1.8 * u}V${base}H${x + way * 0.88 * u}V${chin + 1.8 * u}Z`;
+    `M${x + way * 0.86 * u} ${chin + 0.7 * u}H${x + way * 1.24 * u}L${x + way * 1.32 * u} ${chin + 1.75 * u}H${x + way * 0.88 * u}Z` +
+    `M${x + way * 0.84 * u} ${chin + 1.75 * u}H${x + way * 1.36 * u}V${chin + 2.05 * u}Q${x + way * 1.3 * u} ${chin + 2.3 * u} ${x + way * 1.08 * u} ${chin + 2.28 * u}Q${x + way * 0.86 * u} ${chin + 2.26 * u} ${x + way * 0.84 * u} ${chin + 2.05 * u}Z`;
   const eye = (from: number) => `M${x + from * u} ${chin - 0.36 * u}h${0.15 * u}v${0.08 * u}h${-0.15 * u}Z`;
   return svg`<path class="sentinel limb" d=${arm(-1) + arm(1)}></path>
     <path class="sentinel trunk" d=${`M${x - 0.8 * u} ${chin + 0.12 * u}H${x + 0.8 * u}L${x + 0.5 * u} ${chin + 1.55 * u}L${x + 0.66 * u} ${base}H${x - 0.66 * u}L${x - 0.5 * u} ${chin + 1.55 * u}Z`}></path>
@@ -126,7 +127,8 @@ function orbit(ground: MapGround, wide: boolean, reached: boolean) {
     ? nothing
     : svg`<rect class="void" x=${left} y=${over} width=${right - left} height=${foot - over}></rect>`;
   if (!reached) return svg`${sky}${stars}`;
-  const u = wide ? Math.min((base - node.y - node.r - 66) / 3.4, (right - left) / 3.6) : (base - top) / 4;
+  const room = wide ? Math.min((base - node.y - node.r - 66) / 3.4, (right - left) / 3.6) : (base - top) / 4;
+  const u = Math.max(8, room);
   const x = wide ? node.x : (left + right) / 2;
   const y = wide ? base - 1.9 * u : base - 1.6 * u;
   const globe = (right - left) * (wide ? 1.5 : 1.1);

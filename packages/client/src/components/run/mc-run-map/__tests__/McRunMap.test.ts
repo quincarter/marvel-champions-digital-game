@@ -86,11 +86,27 @@ describe("mc-run-map", () => {
     }
   });
 
+  it.each([
+    [800, 136],
+    [1440, 692],
+    [375, 398],
+  ])("draws every reached place right way up at %ix%i", async (width, height) => {
+    const places = Array.from({ length: 5 }, (_, at) =>
+      place({ id: `p${at}`, look: "won", spot: spot(0.1 + at * 0.2) }),
+    );
+    for (const setting of Object.keys(MAP_SETTINGS) as MapSetting[]) {
+      const box = { width, height };
+      const el = await mount("mc-run-map", { model: { ...model, setting, places, here: 0, selected: "p0" }, box });
+      expect(find(el, `.scenery.${setting}`)!.innerHTML, setting).not.toMatch(/ (r|rx|ry|width|height)="-/);
+    }
+  });
+
   // What gives a place away, by the setting, its place in play order and the class it is drawn with.
   it.each<[MapSetting, number, string]>([
     ["hydra-america", 2, "banner"],
     ["hydra-america", 3, "prison"],
     ["hydra-america", 4, "house"],
+    ["hydra-america", 4, "stone"],
     ["five-worlds", 1, "glass"],
     ["five-worlds", 2, "hull"],
     ["five-worlds", 3, "horns"],

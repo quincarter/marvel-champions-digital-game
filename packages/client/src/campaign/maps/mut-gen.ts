@@ -61,7 +61,7 @@ export const MUT_GEN_MAP: CampaignMap = {
     { field: "surpriseAttack", is: true, say: "map.mut_gen.memory.surprise" },
     { field: "jubilee", is: true, say: "map.mut_gen.memory.jubilee" },
     { field: "jubilee", was: true, is: false, say: "map.mut_gen.memory.jubileeLost" },
-    { field: "captives", say: "map.mut_gen.memory.captives" },
+    { field: "captives", distinct: true, say: "map.mut_gen.memory.captives" },
     { field: "heldAllies", say: "map.mut_gen.memory.held" },
     { field: "futurePastVictoryDisplay", say: "map.mut_gen.memory.futureBeaten" },
     { field: "futurePast", say: "map.mut_gen.memory.future" },

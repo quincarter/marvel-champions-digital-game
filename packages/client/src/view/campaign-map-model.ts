@@ -109,7 +109,8 @@ function memoriesOf(
       if (spec.was !== undefined && wasOf(spec.field) !== spec.was) return [];
       return last?.kind === "flag" && last.value === spec.is ? [{ spec, count: 1, cardIds: [] }] : [];
     }
-    const cardIds = mine.flatMap((write) => cardsOf(write.value));
+    const recorded = mine.flatMap((write) => cardsOf(write.value));
+    const cardIds = spec.distinct ? [...new Set(recorded)] : recorded;
     const count = cardIds.length > 0 ? cardIds.length : mine.reduce((sum, write) => sum + amountOf(write.value), 0);
     return count > 0 ? [{ spec, count, cardIds }] : [];
   });
