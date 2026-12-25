@@ -15,6 +15,8 @@ const COMMUNITY_SERVICE_CARDS = ["27176", "27177", "27178", "27179", "27180"];
 /** The Six as issue #5's minions (Sinister Assault). */
 const SIX_AS_MINIONS = ["27158", "27159", "27160", "27161", "27162", "27163"];
 
+const OSBORN_TECH_CARDS = ["27147", "27148", "27149", "27150", "27151", "27152"];
+
 /** Every issue's Public Outcry and Smear Campaign, and issues #1 to #4's Community Service (the setup lists). */
 const extraCards = (
   id: string,
@@ -60,7 +62,7 @@ const carried = (
   title: { en: "Carried in from before", es: "Lo que traéis de antes" },
   text: { en: "Your earlier issues shape this setup.", es: "Los números anteriores marcan esta preparación." },
   page,
-  cards,
+  cards: [...OSBORN_TECH_CARDS, ...cards],
   add: [
     {
       when: { flag: "reputation", is: true },

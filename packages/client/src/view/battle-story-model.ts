@@ -163,12 +163,16 @@ export function beatsTold(
     const events = log.entries[at]!;
     // The Aftermath speaks once the game is over.
     if (events.length === 0 || events.some((event) => event.type === "gameEnded")) continue;
-    let step: GameState["step"] | null = null;
-    for (const beat of beats) {
-      if (seen.has(beat.id) || !holds(beat, game)) continue;
-      step ??= stepAfter(log, at, game);
-      if (setBy(beat.on, events, game, step)) tell(beat, at, events, step);
-    }
+    const step = stepAfter(log, at, game);
+    // As things happened, not as the beats are written; beats set off by one event keep the order written.
+    beats
+      .filter((beat) => !seen.has(beat.id) && holds(beat, game))
+      .flatMap((beat) => {
+        const event = setBy(beat.on, events, game, step);
+        return event ? [{ beat, index: events.indexOf(event) }] : [];
+      })
+      .sort((one, other) => one.index - other.index)
+      .forEach(({ beat }) => tell(beat, at, events, step));
   }
   return found;
 }
