@@ -10,7 +10,7 @@ import { artFor, type CardFace } from "../art/art-source.js";
 import { cardArt } from "../art/card-art.js";
 import { bakedBadge } from "../scenes/board/team-up-badge.js";
 import { accent, border, signal, surface, typeRole } from "../tokens.js";
-import { badgeCropRect } from "../view/badge-crop.js";
+import { badgeCropRect, villainArtCodes } from "../view/badge-crop.js";
 import type { BattleLine } from "../view/battle-story-model.js";
 import type { Rect } from "../view/layout.js";
 import {
@@ -88,6 +88,12 @@ const VILLAIN_FACES: Readonly<Record<string, typeof VILLAIN_FACE>> = {
   "27114": { x: 0.63, y: 0.32, zoom: 3 },
   "27115": { x: 0.64, y: 0.32, zoom: 3 },
 };
+
+/** Where the head is on the stage being shown, else on the card's first, else where most are. */
+function villainFace(card: AnyCard, face: CardFace): typeof VILLAIN_FACE {
+  const code = villainArtCodes(card, face).find((candidate) => candidate in VILLAIN_FACES);
+  return code === undefined ? VILLAIN_FACE : VILLAIN_FACES[code]!;
+}
 
 export interface StoryBubbleInput {
   readonly line: BattleLine;
@@ -417,7 +423,7 @@ function drawPortrait(
   const key = card ? cardArt(scene).request(scene, artFor(card, input.speakerFace)) : null;
   if (key && scene.textures.exists(key)) {
     const source = scene.textures.get(key).getSourceImage() as { width: number; height: number };
-    const square = badgeCropRect(source, hero ? HERO_FACE : (VILLAIN_FACES[card!.id as string] ?? VILLAIN_FACE));
+    const square = badgeCropRect(source, hero ? HERO_FACE : villainFace(card!, input.speakerFace));
     const baked = bakedBadge(scene, key, source, 192, true, square);
     const image = scene.add.image(rect.x, rect.y, baked).setOrigin(0, 0).setDisplaySize(rect.width, rect.height);
     objects.push(image.setDepth(DEPTH));

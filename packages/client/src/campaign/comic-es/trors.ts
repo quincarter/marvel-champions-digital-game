@@ -137,8 +137,8 @@ export const COMIC_ES_TRORS: Readonly<Record<string, string>> = {
     "Ha pintado la Casa Blanca de rojo y se ha escondido dentro. {friend}, abajo esos muros.",
   "He painted the White House red and hid inside it. Then the walls come down first.":
     "Ha pintado la Casa Blanca de rojo y se ha escondido dentro. Pues primero caerán los muros.",
-  "Red Skull can't take damage while The Red House is in play. A character thwarting it may use ATK instead of THW.":
-    "Cráneo Rojo no puede sufrir daño mientras La Casa Roja esté en juego. Un personaje que intervenga en ella puede usar su ATQ en vez de su INT.",
+  "Red Skull can't take damage while The Red House is in play. A character thwarting it may use ATK instead of THW. Every villain phase adds a side scheme from a deck of its own, and Red Skull gets +1 ATK for each one in play.":
+    "Cráneo Rojo no puede sufrir daño mientras La Casa Roja esté en juego. Un personaje que intervenga en ella puede usar su ATQ en vez de su INT. Cada fase del villano añade un plan secundario de un mazo propio, y Cráneo Rojo recibe +1 ATQ por cada uno en juego.",
   "The Red House falls. Through the dust, for the first time, the Skull has to look {you} in the eye.":
     "La Casa Roja cae. Entre el polvo, por primera vez, Cráneo Rojo tiene que mirar a {you} a los ojos.",
   "Red Skull can take damage now. The Red House goes to the side scheme discard pile, and could return if the side scheme deck runs out.":
@@ -156,4 +156,10 @@ export const COMIC_ES_TRORS: Readonly<Record<string, string>> = {
     "Una ciudad fue el ensayo, {you}. Ahora la Gema se queda con el mundo.",
   "If this stage fills, you lose. On Expert, losing this issue ends the campaign.":
     "Si esta etapa se completa, perdéis. En Experto, perder este número termina la campaña.",
+  "The Skull sent me the toys from your mountain, {you}. Suit up. I need something to test them on.":
+    "Cráneo Rojo me ha mandado los juguetes de tu montaña, {you}. Ponte el traje. Necesito probarlos con alguien.",
+  "Each time a player changes to hero form, they discard the top card of the encounter deck and take damage equal to its boost icons. The Experimental Weapons from issue #1 are in that deck.":
+    "Cada vez que un jugador cambia a la forma de héroe, descarta la primera carta del mazo de encuentros y sufre tanto daño como iconos de Aumento tenga. Las Armas Experimentales del número 1 están en ese mazo.",
+  "Taskmaster let his guests walk out with you, {you}. My glass is thicker than his doors.":
+    "Supervisor dejó que sus invitados se marcharan contigo, {you}. Mi cristal es más grueso que sus puertas.",
 };

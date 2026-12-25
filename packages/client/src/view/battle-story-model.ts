@@ -131,7 +131,17 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState): boolean {
 function holds(beat: BattleBeat, game: GameState): boolean {
   if (!beat.when) return true;
   const { flag, is, atLeast = 1 } = beat.when;
-  return countOf(game.campaign?.log.shared[flag]) >= atLeast === is;
+  return loggedCount(game, flag) >= atLeast === is;
+}
+
+/** What a log field holds: the table's own, or for one kept per hero, all the heroes' together. */
+function loggedCount(game: GameState, field: string): number {
+  const log = game.campaign?.log;
+  if (!log) return 0;
+  return [log.shared[field], ...log.perSeat.map((seat) => seat.fields[field])].reduce(
+    (sum, value) => sum + countOf(value),
+    0,
+  );
 }
 
 function countOf(value: LogValue | undefined): number {

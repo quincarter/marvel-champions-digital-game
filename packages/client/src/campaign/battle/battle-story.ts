@@ -39,7 +39,7 @@ export interface BattleBeat {
   readonly on: BattleMoment;
   /**
    * Only when this campaign log field holds at least `atLeast` (default 1), or with `is: false` does not: how an earlier
-   * issue ended. A set flag or card counts 1, a number itself, a list its length.
+   * issue ended. A set flag or card counts 1, a number itself, a list its length; a field kept per hero is added up.
    */
   readonly when?: { readonly flag: string; readonly is: boolean; readonly atLeast?: number };
   readonly voice: BattleVoice;

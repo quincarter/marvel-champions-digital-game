@@ -1,8 +1,8 @@
 /**
  * The Rise of Red Skull's battle lines (#1681). Each note restates a card or a campaign instruction (MC10 pp. 5, 7, 10,
  * 12 and 15), in words that hold in standard and expert and at every player count. The fields are the campaign log's own
- * (`@mc/cards`' `campaigns/trors.ts`); what one hero carries (a TECH upgrade, a rescued ally) is not in the shared log,
- * so no line depends on it.
+ * (`@mc/cards`' `campaigns/trors.ts`); a rescued ally is kept per hero, so a line may ask whether
+ * anybody has one.
  */
 import type { BattleStory } from "./battle-story.js";
 
@@ -89,8 +89,18 @@ export const TRORS_BATTLE: BattleStory = {
   ],
   taskmaster: [
     {
+      id: "taskmaster-opening-weapons",
+      on: { kind: "opening" },
+      when: { flag: "experimental", is: true },
+      voice: "villain",
+      text: "The Skull sent me the toys from your mountain, {you}. Suit up. I need something to test them on.",
+      note: "Each time a player changes to hero form, they discard the top card of the encounter deck and take damage equal to its boost icons. The Experimental Weapons from issue #1 are in that deck.",
+      citation: "MC10 pp. 5, 10",
+    },
+    {
       id: "taskmaster-opening",
       on: { kind: "opening" },
+      when: { flag: "experimental", is: false },
       voice: "villain",
       text: "I've studied your tapes, {you}. Go on, suit up. Show me something new.",
       note: "Each time a player changes to hero form, they discard the top card of the encounter deck and take damage equal to its boost icons.",
@@ -129,8 +139,18 @@ export const TRORS_BATTLE: BattleStory = {
   ],
   zola: [
     {
+      id: "zola-opening-rescued",
+      on: { kind: "opening" },
+      when: { flag: "rescuedAllies", is: true },
+      voice: "villain",
+      text: "Taskmaster let his guests walk out with you, {you}. My glass is thicker than his doors.",
+      note: "Hydra Prison holds a hero ally from each player who has one. Clear it and they return to their owners' hands. Win while it is still in play and those allies are out of your decks for the rest of the campaign.",
+      citation: "MC10 p. 12",
+    },
+    {
       id: "zola-opening",
       on: { kind: "opening" },
+      when: { flag: "rescuedAllies", is: false },
       voice: "villain",
       text: "Your friends are quite comfortable, {you}. I have not started on them yet.",
       note: "Hydra Prison holds a hero ally from each player who has one. Clear it and they return to their owners' hands. Win while it is still in play and those allies are out of your decks for the rest of the campaign.",
@@ -202,7 +222,7 @@ export const TRORS_BATTLE: BattleStory = {
       voice: "you",
       text: "He painted the White House red and hid inside it. {friend}, bring down the walls.",
       solo: "He painted the White House red and hid inside it. Then the walls come down first.",
-      note: "Red Skull can't take damage while The Red House is in play. A character thwarting it may use ATK instead of THW.",
+      note: "Red Skull can't take damage while The Red House is in play. A character thwarting it may use ATK instead of THW. Every villain phase adds a side scheme from a deck of its own, and Red Skull gets +1 ATK for each one in play.",
     },
     {
       id: "skull-house",

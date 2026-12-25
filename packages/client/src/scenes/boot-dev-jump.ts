@@ -14,6 +14,7 @@ import { corePlayerForSeat } from "../view/deck-seat.js";
 import { tableRulesOf } from "../settings.js";
 import { addSeat, initialSetupDraft, toSessionConfig } from "../view/setup-draft.js";
 import type { SessionConfig } from "../engine/host.js";
+import type { CampaignRecord } from "../engine/campaign-storage.js";
 import { rollSeed } from "../view/seed.js";
 import { appSession, campaignService, registerDevCampaignDefinition } from "../session.js";
 import type { SessionStore } from "../store/session-store.js";
@@ -2015,15 +2016,13 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
       stops.find((candidate) => candidate === params.get("stop")) ?? stops[0];
     const service = campaignService();
     const issues = ["fresh", "afterIssue1", "afterIssue2", "afterIssue3", "afterIssue4"] as const;
-    const campaign = params.get("campaign");
-    const record =
-      campaign === "gmw"
-        ? await fixtures.seedGmwComposed(service, await fixtures.seedGmwRun(service, pick(issues)))
-        : campaign === "sm"
-          ? await fixtures.seedSmComposed(service, pick(issues))
-          : campaign === "trors"
-            ? await fixtures.seedTrorsComposed(service, pick(issues))
-            : await fixtures.seedMtsComposed(service, pick(["fresh", "afterIssue2", "afterIssue3", "beforeFinale"]));
+    const seeds: Readonly<Record<string, () => Promise<CampaignRecord>>> = {
+      mts: () => fixtures.seedMtsComposed(service, pick(["fresh", "afterIssue2", "afterIssue3", "beforeFinale"])),
+      gmw: async () => fixtures.seedGmwComposed(service, await fixtures.seedGmwRun(service, pick(issues))),
+      trors: () => fixtures.seedTrorsComposed(service, pick(issues)),
+      sm: () => fixtures.seedSmComposed(service, pick(issues)),
+    };
+    const record = await (seeds[params.get("campaign") ?? "mts"] ?? seeds["mts"]!)();
     await appSession().store.start(service.launchConfig(record));
     return { key: SCENES.board, data: {} };
   }

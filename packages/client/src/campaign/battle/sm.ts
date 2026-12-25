@@ -65,8 +65,18 @@ export const SM_BATTLE: BattleStory = {
   ],
   venom: [
     {
+      id: "venom-opening-tech",
+      on: { kind: "opening" },
+      when: { flag: "osbornTech", is: true },
+      voice: "villain",
+      text: "Osborn's toys are all over this place, {you}. We remember who built the cages.",
+      note: "The reputation track has put Osborn Tech in the encounter deck. Each attack by you or your allies that damages Venom puts a facedown boost card on your identity, or two for the first attack each turn against Venom III. When he activates against you, he takes them all.",
+      citation: "MC27 pp. 11, 22",
+    },
+    {
       id: "venom-opening",
       on: { kind: "opening" },
+      when: { flag: "osbornTech", is: false },
       voice: "villain",
       text: "No more tanks, {you}. No more cages. We are not going back.",
       note: "Each attack by you or your allies that damages Venom puts a facedown boost card on your identity, or two for the first attack each turn against Venom III. When he activates against you, he takes them all.",
@@ -106,8 +116,18 @@ export const SM_BATTLE: BattleStory = {
   ],
   mysterio: [
     {
+      id: "mysterio-opening-famous",
+      on: { kind: "opening" },
+      when: { flag: "reputation", is: true, atLeast: 5 },
+      voice: "villain",
+      text: "The whole city is talking about you, {you}. And you brought that lovely reputation to my theater!",
+      note: "Every Setup box you have reached on the reputation track, good or bad, applies again in each later battle. Encounter cards can end up in your own deck. When you would draw or discard one from it, it is dealt to you facedown and you draw a card.",
+      citation: "MC27 pp. 5, 13, 22",
+    },
+    {
       id: "mysterio-opening",
       on: { kind: "opening" },
+      when: { flag: "reputation", is: false, atLeast: 5 },
       voice: "villain",
       text: "Look around, {you}. Can you tell which parts are real? I can't wait to find out.",
       note: "Encounter cards can end up in your own deck. When you would draw or discard one from it, it is dealt to you facedown and you draw a card.",
@@ -153,7 +173,7 @@ export const SM_BATTLE: BattleStory = {
       when: { flag: "wakingNightmare", is: true },
       voice: "narrator",
       text: "Beck is gone, but the edges of the room still shimmer. {you} can't shake all of it off.",
-      note: "Light at the End starts with 1 extra threat for each Illusion card left in your decks in issue #3.",
+      note: "Light at the End starts with 1 extra threat for each Illusion card left in your decks in issue #3. Venom starts in play as {first}'s ally again.",
       citation: "MC27 pp. 13, 15",
     },
     {
@@ -162,7 +182,7 @@ export const SM_BATTLE: BattleStory = {
       when: { flag: "wakingNightmare", is: false },
       voice: "you",
       text: "No more of Beck's tricks in my head. Whatever's in this silo is real.",
-      note: "No Illusion cards were left in your decks in issue #3, so they add no threat to Light at the End.",
+      note: "No Illusion cards were left in your decks in issue #3, so they add no threat to Light at the End. Venom starts in play as {first}'s ally again.",
       citation: "MC27 pp. 13, 15",
     },
     {
@@ -171,14 +191,14 @@ export const SM_BATTLE: BattleStory = {
       voice: "you",
       text: "Six of them, one way out. {friend}, get to that light!",
       solo: "Six of them, one way out. I have to get to that light!",
-      note: "You win by escaping, not by beating the villains: clear Light at the End, then clear its other side. Defeating a villain removes threat from a side scheme.",
+      note: "You win by escaping, not by beating the villains: clear Light at the End, then clear its other side. Only the villain with the active counter activates, and their card says when it moves on.",
     },
     {
       id: "six-down",
       on: { kind: "defeated", cardIds: ["27094", "27095", "27096", "27097", "27098", "27099"] },
       voice: "you",
       text: "One down. Don't turn your back on him.",
-      note: "A defeated villain is set aside and can come back. Each villain in play when you win returns as a minion in issue #5's encounter deck.",
+      note: "Defeating a villain removes threat from a side scheme. They are set aside and can come back. Each villain in play when you win returns as a minion in issue #5's encounter deck.",
       citation: "MC27 pp. 15, 17",
     },
     {
@@ -202,7 +222,7 @@ export const SM_BATTLE: BattleStory = {
       voice: "you",
       text: "That's daylight! {friend}, don't look back. Run!",
       solo: "That's daylight! Don't look back. Just run!",
-      note: "Light at the End has turned over with new threat on it. Remove the last of it from this side and you escape and win.",
+      note: "Turning Light at the End over brings in another villain, if one is set aside, and puts new threat on it. Remove the last of it from this side and you escape and win.",
     },
     {
       id: "six-beatdown",

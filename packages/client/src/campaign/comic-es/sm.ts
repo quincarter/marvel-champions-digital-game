@@ -119,21 +119,21 @@ export const COMIC_ES_SM: Readonly<Record<string, string>> = {
     "En las nubes tiene Victoria 1, así que vale 1 de reputación si ganáis.",
   "Beck is gone, but the edges of the room still shimmer. {you} can't shake all of it off.":
     "Beck ya no está, pero los bordes de la sala aún tiemblan. {you} no consigue quitárselo todo de encima.",
-  "Light at the End starts with 1 extra threat for each Illusion card left in your decks in issue #3.":
-    "La luz al final del túnel empieza con 1 de amenaza adicional por cada carta Ilusión que quedó en vuestros mazos en el número 3.",
+  "Light at the End starts with 1 extra threat for each Illusion card left in your decks in issue #3. Venom starts in play as {first}'s ally again.":
+    "La luz al final del túnel empieza con 1 de amenaza adicional por cada carta Ilusión que quedó en vuestros mazos en el número 3. Veneno vuelve a empezar en juego como aliado de {first}.",
   "No more of Beck's tricks in my head. Whatever's in this silo is real.":
     "Ya no quedan trucos de Beck en mi cabeza. Lo que haya en este silo es real.",
-  "No Illusion cards were left in your decks in issue #3, so they add no threat to Light at the End.":
-    "No quedaron cartas Ilusión en vuestros mazos en el número 3, así que no añaden amenaza a La luz al final del túnel.",
+  "No Illusion cards were left in your decks in issue #3, so they add no threat to Light at the End. Venom starts in play as {first}'s ally again.":
+    "No quedaron cartas Ilusión en vuestros mazos en el número 3, así que no añaden amenaza a La luz al final del túnel. Veneno vuelve a empezar en juego como aliado de {first}.",
   "Six of them, one way out. {friend}, get to that light!":
     "Ellos son seis, y hay una sola salida. {friend}, ¡ve hacia esa luz!",
   "Six of them, one way out. I have to get to that light!":
     "Ellos son seis, y hay una sola salida. ¡Tengo que llegar a esa luz!",
-  "You win by escaping, not by beating the villains: clear Light at the End, then clear its other side. Defeating a villain removes threat from a side scheme.":
-    "Ganáis escapando, no derrotando a los villanos: quitad toda la amenaza de La luz al final del túnel y luego la de su otra cara. Derrotar a un villano quita amenaza de un plan secundario.",
+  "You win by escaping, not by beating the villains: clear Light at the End, then clear its other side. Only the villain with the active counter activates, and their card says when it moves on.":
+    "Ganáis escapando, no derrotando a los villanos: quitad toda la amenaza de La luz al final del túnel y luego la de su otra cara. Solo se activa el villano que tiene el contador de activo, y su carta indica cuándo pasa al siguiente.",
   "One down. Don't turn your back on him.": "Uno menos. Pero no le deis la espalda.",
-  "A defeated villain is set aside and can come back. Each villain in play when you win returns as a minion in issue #5's encounter deck.":
-    "Un villano derrotado se aparta y puede volver. Cada villano que esté en juego cuando ganéis vuelve como esbirro en el mazo de encuentros del número 5.",
+  "Defeating a villain removes threat from a side scheme. They are set aside and can come back. Each villain in play when you win returns as a minion in issue #5's encounter deck.":
+    "Derrotar a un villano quita amenaza de un plan secundario. Se aparta y puede volver. Cada villano que esté en juego cuando ganéis vuelve como esbirro en el mazo de encuentros del número 5.",
   "Barricade's down! {friend}, go, go, go!": "¡Barrera derribada! {friend}, ¡corre, corre, corre!",
   "Barricade's down! Now for that light.": "¡Barrera derribada! Ahora, a por esa luz.",
   "Brute Force Barricade no longer blocks the other side schemes. It has Victory 1, so it is worth 1 reputation if you win.":
@@ -144,8 +144,8 @@ export const COMIC_ES_SM: Readonly<Record<string, string>> = {
     "Vale 1 de reputación si ganáis. En el número 5 ya no sale ninguno más.",
   "That's daylight! {friend}, don't look back. Run!": "¡Es la luz del día! {friend}, no mires atrás. ¡Corre!",
   "That's daylight! Don't look back. Just run!": "¡Es la luz del día! Sin mirar atrás. ¡A correr!",
-  "Light at the End has turned over with new threat on it. Remove the last of it from this side and you escape and win.":
-    "La luz al final del túnel se ha dado la vuelta con amenaza nueva. Quitad toda la de esta cara y lograréis escapar y ganar.",
+  "Turning Light at the End over brings in another villain, if one is set aside, and puts new threat on it. Remove the last of it from this side and you escape and win.":
+    "Al darle la vuelta a La luz al final del túnel entra otro villano, si queda alguno apartado, y se le pone amenaza nueva. Quitad toda la de esta cara y lograréis escapar y ganar.",
   "Nowhere left to run, {you}. And we brought company.": "Ya no hay adónde huir, {you}. Y hemos traído compañía.",
   "If this stage fills, you lose.": "Si esta etapa se completa, perdéis.",
   "Not all of the Six stayed under Oscorp. Tonight they remember exactly who left them there: {you}.":
@@ -176,4 +176,12 @@ export const COMIC_ES_SM: Readonly<Record<string, string>> = {
   "We left you standing in that silo. Not this time.": "En aquel silo te dejamos en pie. Esta vez no.",
   "That was one of the villains in play when you won issue #4.":
     "Era uno de los villanos que estaban en juego cuando ganasteis el número 4.",
+  "Osborn's toys are all over this place, {you}. We remember who built the cages.":
+    "Los juguetes de Osborn están por todas partes, {you}. Recordamos quién construyó las jaulas.",
+  "The reputation track has put Osborn Tech in the encounter deck. Each attack by you or your allies that damages Venom puts a facedown boost card on your identity, or two for the first attack each turn against Venom III. When he activates against you, he takes them all.":
+    "El registro de reputación ha metido Tecnología de Osborn en el mazo de encuentros. Cada ataque tuyo o de tus aliados que dañe a Veneno pone una carta de Aumento boca abajo sobre tu identidad, o dos con el primer ataque de cada turno contra Veneno III. Cuando se active contra ti, se las lleva todas.",
+  "The whole city is talking about you, {you}. And you brought that lovely reputation to my theater!":
+    "Toda la ciudad habla de ti, {you}. ¡Y has traído esa preciosa reputación a mi teatro!",
+  "Every Setup box you have reached on the reputation track, good or bad, applies again in each later battle. Encounter cards can end up in your own deck. When you would draw or discard one from it, it is dealt to you facedown and you draw a card.":
+    "Cada casilla de Preparación que habéis alcanzado en el registro de reputación, buena o mala, vuelve a aplicarse en cada batalla posterior. En tu mazo pueden acabar cartas de encuentro. Cuando vayas a robar o descartar una de él, se te reparte boca abajo y robas una carta.",
 };
