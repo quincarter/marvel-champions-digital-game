@@ -63,18 +63,15 @@ export const BRIEFING_NOTES_ES: Readonly<Record<string, readonly BriefingNoteEs[
     ),
     row(
       "El registro sigue moviéndose",
-      "Se gane o se pierda, esta noche añade sus propias marcas antes de la Preparación del siguiente número.",
+      "Si ganáis, esta noche añade sus propias marcas antes de la Preparación del siguiente número.",
     ),
   ],
   "sm/venom-goblin": [
     row(
       "El registro de reputación se cierra aquí",
-      "Cada marca que hizo el grupo en toda la partida se gasta por fin, para bien o para mal.",
+      "Cada efecto de Preparación que añadieron las marcas del grupo se aplica una última vez, para bien o para mal.",
     ),
-    row(
-      "Puntuación final opcional",
-      "El registro puede anotar hasta dónde llegó la reputación, cuando este número se decida en un sentido u otro.",
-    ),
+    row("Puntuación final opcional", "Si ganáis, el registro puede anotar hasta dónde llegó la reputación."),
   ],
 
   "mojo/magog": [

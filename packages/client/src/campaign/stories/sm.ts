@@ -299,9 +299,9 @@ export const SM_STORY: CampaignStory = {
   campaignId: "sm",
   tagline: "A story in five issues",
   blurb:
-    "Every villain Spider-Man ever ducked comes looking for their turn at once, and every scenario the team wins or loses moves a mark down the reputation track — a debt or a favor riding into whatever's next.",
+    "Every villain Spider-Man ever ducked comes looking for their turn at once, and every scenario the team wins moves it down the reputation track, where each mark brings a favor and a debt into whatever's next.",
   rosterBanner:
-    "How this run's reputation track sits carries into every scenario after it — a mark can hand the group a head start, or a problem it didn't have last time.",
+    "How this run's reputation track sits carries into every scenario after it — each mark hands the group some help, and a problem it didn't have last time.",
   castIdentityIds: ["27001a", "27030a"],
   pages: PAGES,
   issues: [
@@ -336,7 +336,7 @@ export const SM_STORY: CampaignStory = {
         { page: "02-p2-sandman", beatIndex: 3 },
       ],
       stageLines: { 2: "Sandman doesn't hold a shape long enough to hit twice the same way." },
-      stageNotes: { 2: "Reforms out of most attacks — go for a big hit while he's still solid." },
+      stageNotes: { 2: "If his attack damages your hero, Surging Sands resolves." },
       briefing: {
         speaker: SPIDER_MAN,
         text: "First name on the list is Flint Marko, and he's already rearranged three blocks.",
@@ -400,7 +400,7 @@ export const SM_STORY: CampaignStory = {
         {
           status: "later",
           title: "The track keeps moving",
-          detail: "Win or lose, tonight adds its own marks before the next issue's Setup runs.",
+          detail: "Win, and tonight adds its own marks before the next issue's Setup runs.",
         },
       ],
       briefing: {
@@ -451,7 +451,7 @@ export const SM_STORY: CampaignStory = {
       stageLines: {
         2: "Mysterio never actually throws a punch. Everything you're fighting is somebody else's face on him.",
       },
-      stageNotes: { 2: "Look past the illusion for the domes — they're the real target." },
+      stageNotes: { 2: "An Illusion card he uses as a boost goes to the bottom of your deck." },
       briefing: {
         speaker: SPIDER_MAN,
         text: "Beck doesn't fight fair, and half of what we're about to see won't even be real. Watch for the seams.",
@@ -459,7 +459,7 @@ export const SM_STORY: CampaignStory = {
       },
       aftermath: {
         speaker: GHOST_SPIDER,
-        text: "The domes are down. Whatever Beck actually wanted, we'll find out the hard way, same as always.",
+        text: "The mirrors are down. Whatever Beck actually wanted, we'll find out the hard way, same as always.",
       },
       aftermathArt: { kind: "note", text: "Panel art: a shattered illusion dome, smoke still rising off it" },
       rewindTaunt: "Beck doesn't need a second take. He's got a hundred of them queued up.",
@@ -468,7 +468,7 @@ export const SM_STORY: CampaignStory = {
       nodeId: "sinister-six",
       title: "Six of a Kind",
       villain: "The Sinister Six",
-      blurb: "Every villain the team's already beaten shows up again, all at once, all with the same grudge.",
+      blurb: "Six villains, one silo and one grudge. They don't all come at once, and they don't stay down.",
       recap: "Six villains walked in. However many walked out, the count in the log is what matters now.",
       teaser: "They found a way to share the grudge. That's new. That's bad.",
       opener: [
@@ -497,14 +497,14 @@ export const SM_STORY: CampaignStory = {
       stageLines: { 2: "Six villains means six ways for this to get worse at once." },
       briefing: {
         speaker: GHOST_SPIDER,
-        text: "They're not taking turns tonight. Every name on the list shows up together, or none of us go home.",
-        fallback: "Every villain on the list shows up together tonight, or none of the team goes home.",
+        text: "Six names on the list, and more of them keep coming out of the dark. We don't have to beat them all. We have to get out.",
+        fallback: "Six names on the list, and nobody has to beat them all. The team just has to get out.",
       },
       aftermath: {
         speaker: SPIDER_MAN,
         text: "Whoever's left standing after that walks straight into whatever's coming next. Log it.",
       },
-      aftermathArt: { kind: "note", text: "Panel art: the wreckage, six villains' worth, none of them still standing" },
+      aftermathArt: { kind: "note", text: "Panel art: the wreckage, six villains' worth" },
       rewindTaunt: "Six villains and only one of them needs to still be free to try this again.",
     },
     {
@@ -544,13 +544,13 @@ export const SM_STORY: CampaignStory = {
         {
           status: "done",
           title: "The reputation track closes out here",
-          detail: "Every mark the group made across the whole run is finally spent, for better or worse.",
+          detail: "Every Setup effect the group's marks added applies one last time, for better or worse.",
           citation: "MC27 p. 22",
         },
         {
           status: "later",
           title: "Optional final score",
-          detail: "The log can record how far the track got, once this one's decided either way.",
+          detail: "Win, and the log can record how far the track got.",
         },
       ],
       briefing: {

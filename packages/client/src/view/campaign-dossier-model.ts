@@ -252,7 +252,7 @@ const WORLD_FIELD_PRESENTATION: Readonly<Record<string, FieldPresentation | { re
   delayCounters: {
     label: "Delay counters",
     when: "Issue #5: added to Red Skull's starting threat.",
-    inForce: { label: "Delay", note: "starting threat, next issue" },
+    inForce: { label: "Delay", note: "starting threat, issue #5" },
   },
   imprisonedAllies: { label: "Lost allies", when: "Decided in #4." },
   hydraPrison: { hidden: true },
@@ -313,9 +313,13 @@ const WORLD_FIELD_PRESENTATION: Readonly<Record<string, FieldPresentation | { re
   // the generic fallback.
   reputation: {
     label: "Reputation",
-    when: "Rises after every scenario; each node it crosses adds a reward or a penalty to every scenario after.",
+    when: "Rises with every win. Each node it crosses brings a reward and a penalty.",
     inForce: { label: "Reputation", note: "nodes crossed so far" },
   },
+  osbornTech: { label: "Osborn Tech", when: "Shuffled into every later encounter deck." },
+  communityService: { label: "Community Service", when: "Recorded side schemes are not drawn again." },
+  wakingNightmare: { label: "Waking Nightmare", when: "Issue #4: added to Light at the End's threat." },
+  lastOnesStanding: { label: "Last Ones Standing", when: "Issue #5: each joins the encounter deck as a minion." },
   // Not printed as its own log column: `sm.reputation.mark`'s own scratch pad, the ids of the conditional Setup
   // instructions a crossed node has queued up (`sm.rep.node5.reward`, etc.). A player reads what those instructions
   // do at the next scenario's own Briefing/Setup, never this raw id list.
@@ -374,7 +378,7 @@ const printingOf = (record: CampaignLog, seatNumber: number): { readonly identit
  * entry here falls back to the generic printed rule rather than guessing a box-specific phrasing.
  */
 const REWIND_NOTE_BY_CAMPAIGN: Readonly<Record<string, string>> = {
-  trors: "free on Standard",
+  trors: "free, except issue #5 on Expert",
   gmw: "no penalty, any difficulty",
 };
 

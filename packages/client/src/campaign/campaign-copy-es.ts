@@ -34,7 +34,7 @@ export const CAMPAIGN_COPY_ES: Readonly<Record<string, CampaignCopyEs>> = {
   sm: {
     tagline: "Una historia en cinco números",
     blurb:
-      "Todos los villanos a los que Spider-Man ha esquivado vienen a buscar su turno a la vez, y cada escenario que el equipo gana o pierde mueve una marca en el registro de reputación: una deuda o un favor que viaja al siguiente.",
+      "Todos los villanos a los que Spider-Man ha esquivado vienen a buscar su turno a la vez, y cada escenario que el equipo gana lo hace avanzar en el registro de reputación, donde cada marca trae un favor y una deuda para el siguiente.",
   },
   mut_gen: {
     tagline: "Una historia en cinco números",
@@ -194,7 +194,7 @@ export const ROSTER_COPY_ES: Readonly<Record<string, { readonly banner: string; 
   },
   sm: {
     banner:
-      "Cómo quede el registro de reputación de esta partida pasa a todos los escenarios siguientes: una marca puede dar al grupo ventaja inicial, o un problema que antes no tenía.",
+      "Cómo quede el registro de reputación de esta partida pasa a todos los escenarios siguientes: cada marca da al grupo algo de ayuda, y un problema que antes no tenía.",
   },
   mut_gen: {
     banner:
