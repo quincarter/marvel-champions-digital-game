@@ -13,7 +13,7 @@ Every issue of the campaign in printed order: a row of columns wide, a scrolling
 
 ## Events
 
-- `mc-run`: a `RunEvent` (`open`, `read`, `place`, `market`, `briefing`, `finale`, `back`, `retry`).
+- `mc-run`: a `RunEvent` (`open`, `read`, `place`, `inspect`, `market`, `briefing`, `finale`, `back`, `retry`).
 
 ## Files
 

@@ -40,7 +40,14 @@ const TALL_STEP = 104;
 /** How far off a porthole's rim the crew stands. */
 const PERCH = 12;
 
+/** Half the crew's width, for where they stand beside a place rather than on it. */
+const BESIDE = 24;
+
 export const mapShapeOf = (width: number, height: number): MapShape => (width > height * 1.1 ? "wide" : "tall");
+
+/** A wide map with little height (a phone on its side): its places say only their names. */
+export const isShortMap = (width: number, height: number): boolean =>
+  height < 330 && mapShapeOf(width, height) === "wide";
 
 const n = (value: number): string => String(Math.round(value * 10) / 10);
 const at = (point: MapPoint): string => `${n(point.x)} ${n(point.y)}`;
@@ -76,9 +83,11 @@ export function mapLayoutOf(
   });
   const from = point(start);
   const curve = curveOf([from, ...nodes]);
-  // The crew stands on top of a place, or on a tall map's issue at its upper right: the caption of the issue before is right above it.
+  // The crew stands on top of a place, unless the caption of the issue before is there: then beside it.
+  const short = isShortMap(size.width, size.height);
   const perch = (node: MapNode, place: MapLayoutPlace): MapPoint => {
-    const reach = node.r + PERCH;
+    const reach = node.r + (short ? PERCH / 2 : PERCH);
+    if (short && place.kind === "market") return { x: node.x + reach + BESIDE, y: node.y + node.r * 0.4 };
     return wide || place.kind === "market"
       ? { x: node.x, y: node.y - reach }
       : { x: node.x + reach * Math.SQRT1_2, y: node.y - reach * Math.SQRT1_2 };

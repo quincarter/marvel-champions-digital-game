@@ -19,7 +19,8 @@ export const McRunPlateStyles = css`
   }
   .words {
     flex: 1 1 0;
-    min-width: 0;
+    /* The cards scroll and the buttons narrow before the words give way. */
+    min-width: 200px;
     max-height: 100%;
     overflow-y: auto;
     padding: 10px 0;
@@ -62,6 +63,16 @@ export const McRunPlateStyles = css`
     flex: none;
     width: 74px;
     text-align: center;
+  }
+  .cards button {
+    all: unset;
+    display: block;
+    width: 100%;
+    cursor: pointer;
+  }
+  .cards button:focus-visible {
+    outline: 3px solid #ffd36a;
+    outline-offset: -3px;
   }
   .cards mc-picture-tile {
     display: block;
@@ -109,14 +120,28 @@ export const McRunPlateStyles = css`
     height: 188px;
   }
   :host([phone]) .plate {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
+    /* The words with the cards beside them, over the buttons. */
+    display: grid;
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 8px 12px;
     padding: 0 14px 12px;
     border-left-width: 6px;
   }
   :host([phone]) .words {
+    grid-column: 1;
+    min-width: 0;
     padding: 10px 0 0;
+  }
+  :host([phone]) .words:not(:has(+ .cards)) {
+    grid-column: 1 / -1;
+  }
+  :host([phone]) .cards {
+    max-width: 176px;
+    padding-top: 10px;
+  }
+  :host([phone]) .actions {
+    grid-column: 1 / -1;
   }
   :host([phone]) .title {
     font-size: 22px;
@@ -143,16 +168,24 @@ export const McRunPlateStyles = css`
       height: 96px;
     }
     :host([phone]) .plate {
-      flex-direction: row;
+      display: flex;
       align-items: center;
       padding: 0 14px;
     }
     :host([phone]) .words {
+      min-width: 200px;
       padding: 6px 0;
     }
+    :host([phone]) .cards {
+      max-width: none;
+      padding-top: 0;
+    }
+    :host([phone]) .actions {
+      flex: 0 1 auto;
+      min-width: 0;
+    }
     :host([phone]) .actions > * {
-      flex: none;
-      width: 178px;
+      flex: 0 1 178px;
       --mc-button-size: 15px;
     }
     :host([phone]) .hero {

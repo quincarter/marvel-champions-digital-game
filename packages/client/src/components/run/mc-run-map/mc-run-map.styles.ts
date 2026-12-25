@@ -65,10 +65,10 @@ export const McRunMapStyles = css`
     fill: var(--starlight);
   }
   .stars.b {
-    animation-delay: -2.4s;
+    --twinkle-from: -2.4s;
   }
   .stars.c {
-    animation-delay: -4.1s;
+    --twinkle-from: -4.1s;
   }
   .ring {
     fill: none;
@@ -382,7 +382,7 @@ export const McRunMapStyles = css`
     }
   }
   :host(:not([still])) .stars {
-    animation: map-twinkle 6s ease-in-out infinite;
+    animation: map-twinkle 6s ease-in-out var(--twinkle-from, 0s) infinite;
   }
   :host(:not([still])) .orbit {
     animation: map-orbit 30s linear infinite;

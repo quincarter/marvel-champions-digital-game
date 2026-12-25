@@ -13,6 +13,9 @@ export const RUN_FEATURE = defineFeature<RunEvent>(RUN_EVENT, {
   place: {
     placeId: ["string"],
   },
+  inspect: {
+    cardId: ["string"],
+  },
   back: {},
   retry: {},
   market: {},

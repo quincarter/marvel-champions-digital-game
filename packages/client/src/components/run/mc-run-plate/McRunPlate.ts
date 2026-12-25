@@ -22,7 +22,7 @@ const eventOf = (action: MapActionModel): RunEvent => {
 /**
  * # Run plate
  * The caption under the campaign map (#1688): the selected place's issue and state, its title, what it remembers of the
- * run (or what waits there), the cards bought there, and what can be done. Its height is fixed, so choosing another place
+ * run (or what waits there), the cards bought there (a press reads one), and what can be done. Its height is fixed, so choosing another place
  * never moves the map; longer words scroll inside it.
  *
  * @element mc-run-plate
@@ -41,6 +41,12 @@ export class McRunPlate extends LitElement {
   declare model: RunPlateModel | null;
   declare phone: boolean;
   readonly #relay = new FeatureRelay<RunEvent>(this, RUN_FEATURE);
+
+  /** The words, when there are more of them than fit. */
+  get scroller(): HTMLElement | null {
+    const words = this.renderRoot.querySelector<HTMLElement>(".words");
+    return words && words.scrollHeight > words.clientHeight ? words : null;
+  }
 
   constructor() {
     super();
@@ -63,15 +69,23 @@ export class McRunPlate extends LitElement {
               ${m.cards.map(
                 (card) =>
                   html`<li>
-                    <mc-picture-tile
-                      role="img"
+                    <button
+                      type="button"
+                      data-stop=${`card:${card.cardId}`}
                       aria-label=${`${card.hero}: ${card.name}`}
-                      .picture=${card.picture}
-                      .frame=${0}
-                      fit="contain"
-                      card-id=${card.cardId}
-                    ></mc-picture-tile>
-                    <span class="hero">${card.hero}</span>
+                      @click=${(event: Event) => {
+                        event.stopPropagation();
+                        this.#relay.say({ type: "inspect", cardId: card.cardId });
+                      }}
+                    >
+                      <mc-picture-tile
+                        .picture=${card.picture}
+                        .frame=${0}
+                        fit="contain"
+                        card-id=${card.cardId}
+                      ></mc-picture-tile>
+                      <span class="hero">${card.hero}</span>
+                    </button>
                   </li>`,
               )}
             </ul>`

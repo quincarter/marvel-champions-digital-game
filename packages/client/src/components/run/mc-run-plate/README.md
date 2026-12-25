@@ -13,7 +13,7 @@ The caption under the campaign map: the selected place's state and title, what i
 
 ## Events
 
-- `mc-run`: `market`, `briefing`, `finale`, `read`, `open`, `place`.
+- `mc-run`: `market`, `briefing`, `finale`, `read`, `open`, `place`, `inspect`.
 
 ## Files
 

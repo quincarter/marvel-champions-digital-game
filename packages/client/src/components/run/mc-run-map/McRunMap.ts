@@ -3,7 +3,7 @@ import { repeat } from "lit/directives/repeat.js";
 import { styleMap } from "lit/directives/style-map.js";
 import { ThemeStyles } from "@mc/ui";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
-import { mapLayoutOf, type MapLayout, type MapNode } from "../../../view/campaign-map-layout.js";
+import { isShortMap, mapLayoutOf, type MapLayout, type MapNode } from "../../../view/campaign-map-layout.js";
 import "../../campaign/mc-page-crop/mc-page-crop.js";
 import { EntranceController } from "../../campaign/shared/entrance.controller.js";
 import { RUN_FEATURE } from "../run.feature.js";
@@ -17,9 +17,6 @@ const UNMEASURED = { width: 1024, height: 600 } as const;
 /** When the route has drawn itself to the crew, and when their hop there is over. */
 const ROUTE_MS = 1100;
 const ENTRANCE_MS = 2050;
-
-/** Shorter than this, a wide map keeps the names and leaves the states to the plate. */
-const SHORT = 330;
 
 /** Fixed stars, as shares of the stage and a radius, from a small repeatable sequence: the same sky on every visit. */
 const STARS: readonly { readonly x: number; readonly y: number; readonly r: number }[] = (() => {
@@ -114,7 +111,7 @@ export class McRunMap extends LitElement {
   }
 
   protected override willUpdate(): void {
-    this.short = this.box !== null && this.box.height < SHORT && this.box.width > this.box.height;
+    this.short = this.box !== null && isShortMap(this.box.width, this.box.height);
     this.still = this.model?.reducedMotion ?? false;
   }
 

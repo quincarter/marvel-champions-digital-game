@@ -107,7 +107,7 @@ function open(stops: string[] = ["briefing"]) {
     scene: {} as never,
     data: { runId: "run-1" },
     host,
-    screen: {} as never,
+    screen: { stopOwn: () => undefined, isActive: () => false } as never,
     hints: { glyph: () => null } as never,
   });
   const painted = (): Painted => {
@@ -115,7 +115,7 @@ function open(stops: string[] = ["briefing"]) {
     return page.model as unknown as Painted;
   };
   const press = (detail: object): void => void page.dispatchEvent(new CustomEvent(RUN_EVENT, { detail }));
-  return { visit, host, view, painted, press, redraw };
+  return { visit, host, view, page, painted, press, redraw };
 }
 
 describe("the Run screen", () => {
@@ -263,6 +263,23 @@ describe("the Run screen", () => {
       await flush();
       await flush();
       expect(painted().map?.model.marketOpen).toBe(false);
+    });
+
+    it("scrolls a sideways map along it, whichever way the stick leans, and a list only down", () => {
+      const { page, view } = open();
+      const moved: unknown[] = [];
+      const scroller = (over: object) => {
+        page.scrollerFor = () =>
+          ({ clientWidth: 768, clientHeight: 382, scrollBy: (by: unknown) => moved.push(by), ...over }) as never;
+      };
+      const { onScroll, onPage } = view.focus();
+      // A classic scrollbar under a sideways map leaves 10px to scroll down.
+      scroller({ scrollWidth: 820, scrollHeight: 392 });
+      onScroll!(9, -0.3, 16);
+      onPage!(1);
+      scroller({ scrollWidth: 768, scrollHeight: 900 });
+      onScroll!(9, -0.3, 16);
+      expect(moved).toEqual([{ left: 9 }, { left: 400 }, { top: -0.3 }]);
     });
 
     it("selects a place, and goes to the Market's own page", async () => {

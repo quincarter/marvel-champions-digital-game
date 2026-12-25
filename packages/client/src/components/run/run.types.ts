@@ -6,13 +6,14 @@ import type { RunMapModel, RunPlateModel } from "./run-map.types.js";
  * What the Run page says to the scene: one `mc-run` event whose `detail` is a `RunEvent` (the feature's own events share one name,
  * `packages/ui/ARCHITECTURE.md`; it is in `GUARDED_EVENTS`, `dom/dom-region.ts`). `open` opens a finished issue's detail, `read` opens it in
  * the comic reader (a page-based box), `briefing` is the bar's big button, `finale` the won run's, `back` leaves for the Cover, `retry` tries a
- * failed load again. On a campaign's map, `place` selects a place and `market` goes shopping.
+ * failed load again. On a campaign's map, `place` selects a place, `inspect` reads a card bought on the way and `market` goes shopping.
  */
 export const RUN_EVENT = "mc-run";
 
 export type RunEvent =
   | { readonly type: "open" | "read"; readonly nodeId: string }
   | { readonly type: "place"; readonly placeId: string }
+  | { readonly type: "inspect"; readonly cardId: string }
   | { readonly type: "market" | "briefing" | "finale" | "back" | "retry" };
 
 declare global {

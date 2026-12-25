@@ -28,7 +28,7 @@ describe("mc-run-plate", () => {
   it("says the place and what it left, and each button raises its own event", async () => {
     const el = await mount("mc-run-plate", { model });
     expect(wordsOf(el)).toContain("+3 units for each hero");
-    expect(stopsOf(el)).toEqual(["read:n1", "issue:n1", "crew"]);
+    expect(stopsOf(el)).toEqual(["card:16150", "read:n1", "issue:n1", "crew"]);
     const seen: RunEvent[] = [];
     el.addEventListener("mc-run", (event) => seen.push((event as CustomEvent<RunEvent>).detail));
     for (const button of findAll(el, "mc-hint-button")) button.dispatchEvent(new CustomEvent("mc-press"));
@@ -39,9 +39,14 @@ describe("mc-run-plate", () => {
     ]);
   });
 
-  it("gives a bought card its id, so the pointer zooms it", async () => {
+  it("lets a bought card be read: the pointer zooms it, and a press asks for its sheet", async () => {
     const el = await mount("mc-run-plate", { model });
-    const tile = find(el, "mc-picture-tile")!;
-    expect([tile.getAttribute("card-id"), tile.getAttribute("aria-label")]).toEqual(["16150", "Groot: Hydro-Bomb"]);
+    const card = find(el, "[data-stop='card:16150']")!;
+    expect(card.getAttribute("aria-label")).toBe("Groot: Hydro-Bomb");
+    expect(find(el, "mc-picture-tile")!.getAttribute("card-id")).toBe("16150");
+    const seen: RunEvent[] = [];
+    el.addEventListener("mc-run", (event) => seen.push((event as CustomEvent<RunEvent>).detail));
+    card.click();
+    expect(seen).toEqual([{ type: "inspect", cardId: "16150" }]);
   });
 });

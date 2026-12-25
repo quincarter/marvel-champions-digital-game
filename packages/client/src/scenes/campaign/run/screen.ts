@@ -3,6 +3,7 @@
  * pages' bakes, the page's `mc-run` presses, the focus rules and the navigation. The routed page (`mc-run-route`) draws what `paint` sets;
  * the scene is only its identity. Nothing here computes campaign state.
  */
+import type { CardId } from "@mc/content";
 import { campaignCardsById } from "../../../content/campaign-pool.js";
 import { campaignMapOf } from "../../../campaign/maps/index.js";
 import { storyFor } from "../../../campaign/story.js";
@@ -40,7 +41,8 @@ async function marketOpenOf(record: CampaignRecord): Promise<boolean> {
 export function startRunScreen(
   start: CampaignRouteStart<"mc-run-page", CampaignRunData>,
 ): CampaignScreenView<"mc-run-page"> {
-  const { scene, data, host, hints } = start;
+  const { scene, data, host, screen, hints } = start;
+  host.own(() => screen.stopOwn(SCENES.inspect));
   let model: CampaignRunModel | null = null;
   let map: Pick<RunMapInput, "model" | "start" | "seats"> | null = null;
   /** The place on the map the player chose; null for where the crew is. */
@@ -57,12 +59,13 @@ export function startRunScreen(
     if (!campaignId) go(SCENES.campaignSaga, {});
     else go(SCENES.campaignCover, { campaignId, runId: data.runId });
   };
-  /** Down the page, or along a map that only runs sideways. */
-  const scrollBy = (by: number): void => {
-    const scroller = host.alive ? host.element.scroller : null;
+  /** Down the page, or along a map that runs sideways, where a push either way counts. */
+  const scrollBy = (dx: number, dy: number): void => {
+    const scroller = host.alive ? host.element.scrollerFor(host.focusedElement()) : null;
     if (!scroller) return;
-    const sideways = scroller.scrollHeight <= scroller.clientHeight;
-    scroller.scrollBy(sideways ? { left: by } : { top: by });
+    // The longer way: a sideways scrollbar alone leaves a few pixels to scroll down.
+    const sideways = scroller.scrollWidth - scroller.clientWidth > scroller.scrollHeight - scroller.clientHeight;
+    scroller.scrollBy(sideways ? { left: Math.abs(dx) > Math.abs(dy) ? dx : dy } : { top: dy });
   };
 
   /** The sealed page as a few big pixels, if it is baked; else null, with the bake asked for and the page drawn again once it is ready. */
@@ -140,6 +143,10 @@ export function startRunScreen(
       case "place":
         selected = detail.placeId;
         return host.draw();
+      case "inspect":
+        return screen.launch(SCENES.inspect, {
+          card: { cardId: detail.cardId as CardId, face: { kind: "front" } },
+        });
       case "market":
         return go(SCENES.campaignMarket, { runId: data.runId, answers: [] });
       case "briefing":
@@ -173,11 +180,12 @@ export function startRunScreen(
     },
     focus: () => ({
       onCancel: back,
+      blocked: () => screen.isActive(SCENES.inspect),
       // Start and A with nothing focused: the page's one main button (the Market, Briefing, Read issue, Finale).
       primary: () => PRIMARY.find((key) => host.stops.has(key)) ?? "status-back",
       // The phone's issue list scrolls under the right stick and Page Up / Down.
-      onScroll: (dx, dy) => scrollBy(dy || dx),
-      onPage: (direction) => scrollBy(direction * 400),
+      onScroll: scrollBy,
+      onPage: (direction) => scrollBy(0, direction * 400),
     }),
   };
 }

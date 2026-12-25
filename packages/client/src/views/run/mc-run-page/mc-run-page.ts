@@ -43,8 +43,10 @@ export class McRunPage extends LitElement {
     this.phone = false;
   }
 
-  /** The scroller the stick and the page keys move: the map, or the phone's list. */
-  get scroller(): HTMLElement | null {
+  /** What the stick and the page keys move: the plate's words while the focus is on the plate, else the map, or the phone's list. */
+  scrollerFor(focused: Element | null): HTMLElement | null {
+    const plate = this.renderRoot.querySelector("mc-run-plate");
+    if (focused && plate?.renderRoot.contains(focused) && plate.scroller) return plate.scroller;
     return this.renderRoot.querySelector("mc-run-map")?.scroller ?? this.renderRoot.querySelector<HTMLElement>(".list");
   }
 

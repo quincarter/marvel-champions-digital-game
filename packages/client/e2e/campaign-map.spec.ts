@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { isPhonePage, settle, trackPageErrors, waitFor } from "./helpers.js";
+import { isPhonePage, isSceneUp, settle, trackPageErrors, waitFor } from "./helpers.js";
 import { clickStop, hasStop, installWave6Helpers, waitForScene } from "./wave6-helpers-a.js";
 import { openApp } from "./wave6-helpers-b.js";
 
@@ -29,7 +29,18 @@ test("a press on a place says what it remembers, and the way back leads to the c
   await place(page, "infiltrate-the-museum").click();
   await expect(plate(page)).toContainText("The Collector kept 2 of your cards");
   await place(page, "market-escape-the-museum").click();
-  await expect(plate(page).locator("mc-picture-tile")).toHaveCount(2);
+  const cards = plate(page).locator("[data-stop^='card:']");
+  await expect(cards).toHaveCount(2);
+  // The words keep their room beside the cards.
+  const words = await plate(page)
+    .locator(".words")
+    .evaluate((element) => [element.scrollHeight - element.clientHeight, element.clientWidth] as const);
+  expect(words[0]).toBeLessThanOrEqual(0);
+  expect(words[1]).toBeGreaterThan(130);
+  await cards.first().click();
+  await waitForScene(page, "InspectOverlay");
+  await page.keyboard.press("Escape");
+  await waitFor(async () => !(await isSceneUp(page, "InspectOverlay")), "the card's sheet closes");
 
   await clickStop(page, "crew", SCENE);
   await expect(place(page, "nebula")).toHaveAttribute("aria-pressed", "true");
