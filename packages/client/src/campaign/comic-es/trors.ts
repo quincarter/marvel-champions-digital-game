@@ -41,7 +41,7 @@ export const COMIC_ES_TRORS: Readonly<Record<string, string>> = {
   "He's after the lab's prototypes. Nobody walks out of here with one.":
     "Viene a por los prototipos del laboratorio. Nadie sale de aquí con uno.",
   "Each stage of the main scheme reveals one of four Experimental Weapons. If you win, every one that came out is recorded and goes into the encounter deck of every later issue.":
-    "Cada etapa del plan principal muestra una de las cuatro Armas Experimentales. Si ganáis, todas las que hayan salido se anotan y entran en el mazo de encuentros de cada número posterior.",
+    "Cada etapa del plan principal muestra una de las cuatro Armas experimentales. Si ganáis, todas las que hayan salido se anotan y entran en el mazo de encuentros de cada número posterior.",
   "Forget the guns, boys. I found what the Skull really wants.":
     "Olvidad las armas, chicos. He encontrado lo que Cráneo Rojo quiere de verdad.",
   "One more Experimental Weapon comes out with this stage.": "Con esta etapa sale otra Arma Experimental.",
@@ -55,14 +55,14 @@ export const COMIC_ES_TRORS: Readonly<Record<string, string>> = {
     "El último grupo del laboratorio corre hacia las escaleras. Alguien se detiene lo justo para darle las gracias a {you}.",
   "You want the lady with the Gem, {you}? The Skull pays me to be in the way.":
     "¿Buscas a la señora de la Gema, {you}? Cráneo Rojo me paga por estorbar.",
-  "The main scheme gets a delay counter every villain phase. The number on it when you win becomes threat on Red Skull's main scheme in issue #5: that much, or that much per player on Expert.":
-    "El plan principal recibe un contador de demora en cada fase del villano. Los que tenga cuando ganéis serán amenaza en el plan principal de Cráneo Rojo en el número 5: esa cantidad, o esa cantidad por jugador en Experto.",
+  "The main scheme gets a delay counter every villain phase. The number on it when you win becomes threat on Red Skull's main scheme in issue #5: that much, or that much per player in an Expert campaign.":
+    "El plan principal recibe un contador de demora en cada fase del villano. Los que tenga cuando ganéis serán amenaza en el plan principal de Cráneo Rojo en el número 5: esa cantidad, o esa cantidad por jugador en una campaña Experto.",
   "He's not the only thing they left on this road. Those are our mountain's prototypes. {friend}, stay sharp.":
     "No es lo único que han dejado en esta carretera. Esos son los prototipos de la montaña. {friend}, ojo avizor.",
   "He's not the only thing they left on this road. Those are our mountain's prototypes.":
     "No es lo único que han dejado en esta carretera. Esos son los prototipos de la montaña.",
   "The Experimental Weapons that came out in issue #1 are in the encounter deck, here and in every later issue.":
-    "Las Armas Experimentales que salieron en el número 1 están en el mazo de encuentros, aquí y en cada número posterior.",
+    "Las Armas experimentales que salieron en el número 1 están en el mazo de encuentros, aquí y en cada número posterior.",
   "The patrol breaks. The ones who don't run come straight for {you}.":
     "La patrulla se rompe. Los que no huyen van directos a por {you}.",
   "The patrol breaks. The ones who don't run come straight for the heroes.":
@@ -112,8 +112,8 @@ export const COMIC_ES_TRORS: Readonly<Record<string, string>> = {
     "La prisión ya no está, y los aliados que retenía han vuelto a la mano de sus propietarios. Si ganas en forma de héroe y elegiste una Mejora básica tras el número 2, puedes girarla a su cara de Mejora superior.",
   "The first batch was only practice, {you}. Meet the finished work.":
     "La primera tanda era solo práctica, {you}. Te presento la obra terminada.",
-  "If this stage fills, you lose. On Expert, a player still engaged with an enemy when you win is dealt an encounter card at the start of issue #5.":
-    "Si esta etapa se completa, perdéis. En Experto, quien siga enfrentado a un enemigo cuando ganéis recibe una carta de encuentro al empezar el número 5.",
+  "If this stage fills, you lose. In an Expert campaign, a player still engaged with an enemy when you win is dealt an encounter card at the start of issue #5.":
+    "Si esta etapa se completa, perdéis. En una campaña Experto, quien siga enfrentado a un enemigo cuando ganéis recibe una carta de encuentro al empezar el número 5.",
   "They didn't volunteer for this. {friend}, get them out before he sends something after us.":
     "No se presentaron voluntarios para esto. {friend}, sácalos antes de que mande algo a por nosotros.",
   "They didn't volunteer for this. I'm getting them out before he sends something after me.":
@@ -125,8 +125,8 @@ export const COMIC_ES_TRORS: Readonly<Record<string, string>> = {
     "Los experimentos de Zola ya no vincula Tecnología descartada a cada esbirro nuevo.",
   "Creel bought me time in the snow, {you}. I have wasted none of it.":
     "Creel me consiguió tiempo en la nieve, {you}. No he desperdiciado nada.",
-  "The main scheme starts with 1 threat for each delay counter recorded in issue #2, or 1 per player for each on Expert.":
-    "El plan principal empieza con 1 de amenaza por cada contador de demora anotado en el número 2, o 1 por jugador por cada uno en Experto.",
+  "The main scheme starts with 1 threat for each delay counter recorded in issue #2, or 1 per player for each in an Expert campaign.":
+    "El plan principal empieza con 1 de amenaza por cada contador de demora anotado en el número 2, o 1 por jugador por cada uno en una campaña Experto.",
   "Creel never slowed me down. The Skull isn't ready for me.":
     "Creel no llegó a frenarme. Cráneo Rojo no me espera tan pronto.",
   "Creel never slowed us down. The Skull isn't ready for us.":
@@ -154,12 +154,12 @@ export const COMIC_ES_TRORS: Readonly<Record<string, string>> = {
   "The Sleeper is removed from the game.": "El Durmiente se retira del juego.",
   "One city was a rehearsal, {you}. Now the Gem takes the world.":
     "Una ciudad fue el ensayo, {you}. Ahora la Gema se queda con el mundo.",
-  "If this stage fills, you lose. On Expert, losing this issue ends the campaign.":
-    "Si esta etapa se completa, perdéis. En Experto, perder este número termina la campaña.",
+  "If this stage fills, you lose. In an Expert campaign, losing this issue ends it.":
+    "Si esta etapa se completa, perdéis. En una campaña Experto, perder este número la termina.",
   "The Skull sent me the toys from your mountain, {you}. Suit up. I need something to test them on.":
     "Cráneo Rojo me ha mandado los juguetes de tu montaña, {you}. Ponte el traje. Necesito probarlos con alguien.",
   "Each time a player changes to hero form, they discard the top card of the encounter deck and take damage equal to its boost icons. The Experimental Weapons from issue #1 are in that deck.":
-    "Cada vez que un jugador cambia a la forma de héroe, descarta la primera carta del mazo de encuentros y sufre tanto daño como iconos de Aumento tenga. Las Armas Experimentales del número 1 están en ese mazo.",
+    "Cada vez que un jugador cambia a la forma de héroe, descarta la primera carta del mazo de encuentros y sufre tanto daño como iconos de Aumento tenga. Las Armas experimentales del número 1 están en ese mazo.",
   "Taskmaster let his guests walk out with you, {you}. I have others, and my glass is thicker than his doors.":
     "El Supervisor dejó que sus invitados se marcharan contigo, {you}. Yo tengo otros, y mi cristal es más grueso que sus puertas.",
 };

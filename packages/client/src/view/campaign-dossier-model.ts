@@ -378,7 +378,7 @@ const printingOf = (record: CampaignLog, seatNumber: number): { readonly identit
  * entry here falls back to the generic printed rule rather than guessing a box-specific phrasing.
  */
 const REWIND_NOTE_BY_CAMPAIGN: Readonly<Record<string, string>> = {
-  trors: "free, except issue #5 on Expert",
+  trors: "free, except issue #5 in an Expert campaign",
   gmw: "no penalty, any difficulty",
 };
 

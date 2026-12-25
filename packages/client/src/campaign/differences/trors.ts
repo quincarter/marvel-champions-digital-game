@@ -56,7 +56,7 @@ export const TRORS_DIFFERENCES: MissionDifferences = {
       page: "MC10 p. 5",
       cards: ["04061a", "04062a", "04063a", "04072", "04073", "04074", "04075"],
       add: [
-        { expert: true, en: "Crossbones III reveals another.", es: "Calavera III muestra otra." },
+        { en: "If you face Crossbones III, he reveals another.", es: "Si os enfrentáis a Calavera III, muestra otra." },
         {
           campaign: true,
           en: "Win, and every one that came out goes into the encounter deck of every later issue.",
@@ -156,7 +156,7 @@ export const TRORS_DIFFERENCES: MissionDifferences = {
       title: { en: "Hero form has a price", es: "La forma de héroe tiene un precio" },
       text: {
         en: "After you change to hero form, discard the top card of the encounter deck and take damage equal to its boost icons. Every villain phase, each player in hero form also takes 1 damage or puts 1 threat on the main scheme.",
-        es: "Después de cambiar a forma de héroe, descarta la primera carta del mazo de encuentros y sufre tanto daño como sus iconos de aumento. En cada fase del villano, cada jugador en forma de héroe sufre además 1 de daño o pone 1 de amenaza en el plan principal.",
+        es: "Después de cambiar a forma de héroe, descarta la primera carta del mazo de encuentros y sufre tanto daño como sus iconos de Aumento. En cada fase del villano, cada jugador en forma de héroe sufre además 1 de daño o pone 1 de amenaza en el plan principal.",
       },
       page: "MC10 p. 10",
       cards: ["04093", "04096a"],

@@ -160,8 +160,8 @@ export const COMIC_ES_SM: Readonly<Record<string, string>> = {
     "No había ningún villano en juego cuando ganasteis el número 4, así que no se añadió ninguno al mazo de encuentros.",
   "Look down, {you}. By morning, the whole city will be wearing us.":
     "Mira abajo, {you}. Por la mañana, toda la ciudad nos llevará puestos.",
-  "Three main schemes are in play, and the villain works on the one with the glider counter. A filled scheme becomes a symbiote environment. With two in play, you lose. On Expert, that ends the campaign.":
-    "Hay tres planes principales en juego, y el villano actúa sobre el que tiene el contador de planeador. Un plan completado se convierte en un entorno simbionte. Con dos en juego, perdéis. En Experto, eso termina la campaña.",
+  "Three main schemes are in play, and the villain works on the one with the glider counter. A filled scheme becomes a symbiote environment. With two in play, you lose. In an Expert campaign, that ends it.":
+    "Hay tres planes principales en juego, y el villano actúa sobre el que tiene el contador de planeador. Un plan completado se convierte en un entorno simbionte. Con dos en juego, perdéis. En una campaña Experto, eso la termina.",
   "Block by block, the lights go out. What covers the windows is black, wet and moving, and {you} can hear it breathe.":
     "Manzana a manzana, se apagan las luces. Lo que cubre las ventanas es negro, húmedo y se mueve, y {you} lo oye respirar.",
   "That main scheme filled and is now a symbiote environment. With two in play, you lose.":

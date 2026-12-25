@@ -257,7 +257,7 @@ export const SM_BATTLE: BattleStory = {
       on: { kind: "opening" },
       voice: "villain",
       text: "Look down, {you}. By morning, the whole city will be wearing us.",
-      note: "Three main schemes are in play, and the villain works on the one with the glider counter. A filled scheme becomes a symbiote environment. With two in play, you lose. On Expert, that ends the campaign.",
+      note: "Three main schemes are in play, and the villain works on the one with the glider counter. A filled scheme becomes a symbiote environment. With two in play, you lose. In an Expert campaign, that ends it.",
       citation: "MC27 p. 17",
     },
     {

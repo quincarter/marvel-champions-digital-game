@@ -51,7 +51,7 @@ export const TRORS_BATTLE: BattleStory = {
       on: { kind: "opening" },
       voice: "villain",
       text: "You want the lady with the Gem, {you}? The Skull pays me to be in the way.",
-      note: "The main scheme gets a delay counter every villain phase. The number on it when you win becomes threat on Red Skull's main scheme in issue #5: that much, or that much per player on Expert.",
+      note: "The main scheme gets a delay counter every villain phase. The number on it when you win becomes threat on Red Skull's main scheme in issue #5: that much, or that much per player in an Expert campaign.",
       citation: "MC10 pp. 7, 15",
     },
     {
@@ -177,7 +177,7 @@ export const TRORS_BATTLE: BattleStory = {
       on: { kind: "mainSchemeStage", stage: 2 },
       voice: "villain",
       text: "The first batch was only practice, {you}. Meet the finished work.",
-      note: "If this stage fills, you lose. On Expert, a player still engaged with an enemy when you win is dealt an encounter card at the start of issue #5.",
+      note: "If this stage fills, you lose. In an Expert campaign, a player still engaged with an enemy when you win is dealt an encounter card at the start of issue #5.",
       citation: "MC10 pp. 12, 15",
     },
     {
@@ -203,7 +203,7 @@ export const TRORS_BATTLE: BattleStory = {
       when: { flag: "delayCounters", is: true },
       voice: "villain",
       text: "Creel bought me time in the snow, {you}. I have wasted none of it.",
-      note: "The main scheme starts with 1 threat for each delay counter recorded in issue #2, or 1 per player for each on Expert.",
+      note: "The main scheme starts with 1 threat for each delay counter recorded in issue #2, or 1 per player for each in an Expert campaign.",
       citation: "MC10 pp. 7, 15",
     },
     {
@@ -261,7 +261,7 @@ export const TRORS_BATTLE: BattleStory = {
       on: { kind: "mainSchemeStage", stage: 2 },
       voice: "villain",
       text: "One city was a rehearsal, {you}. Now the Gem takes the world.",
-      note: "If this stage fills, you lose. On Expert, losing this issue ends the campaign.",
+      note: "If this stage fills, you lose. In an Expert campaign, losing this issue ends it.",
       citation: "MC10 p. 15",
     },
   ],

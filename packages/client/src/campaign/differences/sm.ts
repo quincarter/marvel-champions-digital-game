@@ -129,15 +129,14 @@ export const SM_DIFFERENCES: MissionDifferences = {
       title: { en: "Every hit makes him angrier", es: "Cada golpe lo enfurece más" },
       text: {
         en: "Each attack by you or your allies that damages Venom puts a facedown boost card on your identity. When he activates against you, he takes them all.",
-        es: "Cada ataque tuyo o de tus aliados que dañe a Veneno pone una carta de aumento boca abajo en tu identidad. Cuando se activa contra ti, se las lleva todas.",
+        es: "Cada ataque tuyo o de tus aliados que dañe a Veneno pone una carta de Aumento boca abajo en tu identidad. Cuando se activa contra ti, se las lleva todas.",
       },
       page: "MC27 p. 11",
       cards: ["27073", "27076a"],
       add: [
         {
-          expert: true,
-          en: "Venom III puts 2 for the first attack each turn.",
-          es: "Veneno III pone 2 por el primer ataque de cada turno.",
+          en: "Against Venom III it is 2 for the first attack each turn.",
+          es: "Contra Veneno III son 2 por el primer ataque de cada turno.",
         },
       ],
     },
@@ -158,7 +157,7 @@ export const SM_DIFFERENCES: MissionDifferences = {
         expertCampaign: true,
         campaign: true,
         en: "Each identity also starts with 1 facedown boost card on it.",
-        es: "Además, cada identidad empieza con 1 carta de aumento boca abajo.",
+        es: "Además, cada identidad empieza con 1 carta de Aumento boca abajo.",
       },
     ]),
   ],
