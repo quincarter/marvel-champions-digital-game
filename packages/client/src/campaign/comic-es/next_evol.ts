@@ -119,8 +119,8 @@ export const COMIC_ES_NEXT_EVOL: Readonly<Record<string, string>> = {
     "Su entorno ya está en juego. Si ganáis, es vuestro en el número 5, donde En las garras de Dyscordia recibe 1 más de amenaza por héroe por cada entorno que tengáis.",
   "I can hear every plan in your head, {you}. They are all very loud.":
     "Oigo todos los planes que tienes en la cabeza, {you}. Hacen muchísimo ruido.",
-  "Count the cards of the most common type in your hand. Stryfe gets that much ATK against you, and each villain phase you add that much threat, after you may discard 1 card. If the scheme fills or Hope leaves play, you lose.":
-    "Cuenta las cartas del tipo más común en tu mano. Dyscordia tiene ese mismo ATQ contra ti, y en cada fase del villano añades esa misma amenaza, tras poder descartar 1 carta. Si el plan se llena o Hope deja el juego, perdéis.",
+  "Count the cards of the most common type in your hand. Stryfe gets that much extra ATK against you, and each villain phase you add that much threat, after you may discard 1 card. If the scheme fills or Hope leaves play, you lose.":
+    "Cuenta las cartas del tipo más común en tu mano. Dyscordia recibe esa cantidad de ATQ adicional contra ti, y en cada fase del villano añades esa misma amenaza, tras poder descartar 1 carta. Si el plan se llena o Hope deja el juego, perdéis.",
   "The damage Hope had at the end of issue #4 came back: on her, or as that much threat on Stryfe's Grasp, as you chose.":
     "El daño que tenía Hope al final del número 4 ha vuelto: en ella, o como esa misma cantidad de amenaza en En las garras de Dyscordia, según elegisteis.",
   "Hope had no damage at the end of issue #4, so she starts unhurt and Stryfe's Grasp gets no extra threat for it.":

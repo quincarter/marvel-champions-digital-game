@@ -136,7 +136,7 @@ export const MUT_GEN_BATTLE: BattleStory = {
       voice: "you",
       text: "Cell's open! Can you fight? {friend}, we've got company, the good kind.",
       solo: "Cell's open! Can you fight? Good, because I could use the company.",
-      note: "A random Captive ally joined the player who cleared this scheme. Win, and every Captive who entered play is recorded: from issue #3 on, you may shuffle each of them into a player's deck.",
+      note: "A random Captive ally joined the player who cleared this scheme, unless their namesake was already in play. Win, and every Captive who entered play is recorded: from issue #3 on, you may shuffle each of them into a player's deck.",
       citation: "MC32 pp. 10, 12",
     },
     {
@@ -348,7 +348,7 @@ export const MUT_GEN_BATTLE: BattleStory = {
       id: "magneto-factory",
       on: { kind: "mainSchemeStage", stage: 2 },
       voice: "villain",
-      text: "The machines built to destroy us will serve us, {you}. Listen. They are waking.",
+      text: "They built machines to destroy us, {you}. Out of metal. Consider how foolish that was.",
       note: "The scheme starts with 1 magnet counter. At 3, a Magnetic card is revealed and the counters come off. Each attack Magneto makes against a player adds 1.",
     },
     {

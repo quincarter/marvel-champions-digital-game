@@ -326,7 +326,7 @@ export const VILLAIN_LINES: Readonly<Record<string, Partial<Record<ReactionKind,
     mainEdge: [["villain", "What a blaze this is going to make.", "Menuda hoguera va a salir de aquí."]],
   },
   Toad: {
-    villainHalf: [["villain", "Ow! Pick on someone uglier!", "¡Ay! ¡Métete con alguien más feo!"]],
+    villainHalf: [["villain", "Ow! That's going to leave a mark!", "¡Ay! ¡Eso va a dejar marca!"]],
     villainQuarter: [
       ["villain", "Don't you dare laugh at me! Nobody laughs!", "¡Ni se te ocurra reírte de mí! ¡Que nadie se ría!"],
     ],
@@ -399,9 +399,7 @@ export const VILLAIN_LINES: Readonly<Record<string, Partial<Record<ReactionKind,
     mainEdge: [["villain", "Everything is tilting my way.", "Todo se inclina a mi favor."]],
   },
   Juggernaut: {
-    villainHalf: [
-      ["villain", "You scratched the paint! Now I'm movin'!", "¡Me has rayado la pintura! ¡Ahora sí que arranco!"],
-    ],
+    villainHalf: [["villain", "There goes the paint! Now I'm movin'!", "¡Adiós a la pintura! ¡Ahora sí que arranco!"]],
     villainQuarter: [
       ["villain", "Can't stop! Won't stop! I'm the Juggernaut!", "¡No puedo parar! ¡No voy a parar! ¡Soy Juggernaut!"],
     ],
@@ -423,7 +421,7 @@ export const VILLAIN_LINES: Readonly<Record<string, Partial<Record<ReactionKind,
     mainEdge: [["villain", "The experiment is all but complete.", "El experimento está prácticamente terminado."]],
   },
   Stryfe: {
-    villainHalf: [["villain", "You dare mark this armor? Kneel!", "¿Osas marcar esta armadura? ¡De rodillas!"]],
+    villainHalf: [["villain", "A mark on this armor? Unthinkable.", "¿Una marca en esta armadura? Inconcebible."]],
     villainQuarter: [
       ["villain", "I am the Chaos-Bringer! I do not lose!", "¡Soy el Portador del Caos! ¡Yo no pierdo!"],
     ],

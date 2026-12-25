@@ -54,6 +54,7 @@ function carried(
     id,
     from: "campaign",
     title: { en: "What you bring with you", es: "Lo que traéis con vosotros" },
+    list: true,
     text: {
       en: "Each Future Past card that joined an earlier issue and hasn't left the campaign is shuffled into the encounter deck.",
       es: "Cada carta de Futuro pasado que entró en un número anterior y no ha salido de la campaña se baraja en el mazo de Encuentros.",

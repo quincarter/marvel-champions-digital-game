@@ -185,6 +185,7 @@ export const NEXT_EVOL_DIFFERENCES: MissionDifferences = {
       from: "campaign",
       title: { en: "What issue #1 left you", es: "Lo que os dejó el número 1" },
       onlyWithAdd: true,
+      list: true,
       text: {
         en: "Issue #1 follows you here.",
         es: "El número 1 os sigue hasta aquí.",

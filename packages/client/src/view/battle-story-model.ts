@@ -126,7 +126,9 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState): boolean {
 
 /** The log this game was composed with, so a retried or resumed issue remembers the same past. */
 function holds(beat: BattleBeat, game: GameState): boolean {
-  const plays = (hero: string) => game.players.some((seat) => nameOf(game, seat.identity.cardId) === hero);
+  // An eliminated player's identity has left play, so it no longer keeps the ally of that name out.
+  const plays = (hero: string) =>
+    game.players.some((seat) => !seat.eliminated && nameOf(game, seat.identity.cardId) === hero);
   if (beat.unlessHero && plays(beat.unlessHero)) return false;
   if (beat.onlyHero && !plays(beat.onlyHero)) return false;
   return !beat.when || logConditionHolds(beat.when, game.campaign?.log.shared ?? {});

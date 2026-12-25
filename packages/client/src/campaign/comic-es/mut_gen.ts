@@ -45,8 +45,8 @@ export const COMIC_ES_MUT_GEN: Readonly<Record<string, string>> = {
     "¡Celda abierta! ¿Puedes luchar? {friend}, tenemos compañía, y de la buena.",
   "Cell's open! Can you fight? Good, because I could use the company.":
     "¡Celda abierta! ¿Puedes luchar? Bien, porque me vendría bien la compañía.",
-  "A random Captive ally joined the player who cleared this scheme. Win, and every Captive who entered play is recorded: from issue #3 on, you may shuffle each of them into a player's deck.":
-    "Un aliado Cautivo al azar se ha unido al jugador que superó este plan. Si ganáis, se anota cada Cautivo que haya entrado en juego: desde el número 3, podéis barajar cada uno en el mazo de un jugador.",
+  "A random Captive ally joined the player who cleared this scheme, unless their namesake was already in play. Win, and every Captive who entered play is recorded: from issue #3 on, you may shuffle each of them into a player's deck.":
+    "Un aliado Cautivo al azar se ha unido al jugador que superó este plan, salvo que ya hubiera en juego alguien con su mismo nombre. Si ganáis, se anota cada Cautivo que haya entrado en juego: desde el número 3, podéis barajar cada uno en el mazo de un jugador.",
   "Fireworks go off in the food court. A kid in a yellow coat waves at {you}.":
     "Estallan fuegos artificiales entre los restaurantes. Una chica de abrigo amarillo saluda a {you}.",
   "Jubilee joins the first player, and a Sentinel minion was revealed too. If she is still in play when you win, she starts issue #3 with you.":
@@ -167,8 +167,8 @@ export const COMIC_ES_MUT_GEN: Readonly<Record<string, string>> = {
     "¿Derribas mis muros, {you}? Entonces ya no necesito sostenerlos.",
   "With Magneto's Fortress gone its crisis icon no longer protects the main scheme. But Magneto gets +1 SCH and +1 ATK, and a Future Past card was shuffled into the encounter deck.":
     "Sin La fortaleza de Magneto, su icono de Crisis ya no protege el plan principal. Pero Magneto recibe +1 PLA y +1 ATQ, y se ha barajado una carta de Futuro pasado en el mazo de Encuentros.",
-  "The machines built to destroy us will serve us, {you}. Listen. They are waking.":
-    "Las máquinas creadas para destruirnos nos servirán, {you}. Escucha. Están despertando.",
+  "They built machines to destroy us, {you}. Out of metal. Consider how foolish that was.":
+    "Construyeron máquinas para destruirnos, {you}. De metal. Piensa en lo necio que fue eso.",
   "The scheme starts with 1 magnet counter. At 3, a Magnetic card is revealed and the counters come off. Each attack Magneto makes against a player adds 1.":
     "El plan empieza con 1 contador de Magnetismo. Con 3, se muestra una carta Magnética y se retiran los contadores. Cada ataque de Magneto contra un jugador añade 1.",
   "Look at the Earth, {you}. By morning it will have one ruler, and no more hatred.":

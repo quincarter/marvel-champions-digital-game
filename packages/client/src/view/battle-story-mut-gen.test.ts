@@ -53,6 +53,10 @@ describe("Mutant Genesis's battle lines", () => {
     expect(lines("project-wideawake", { ...clear(game, "32172a"), state: heroNamed("Magneto") })).toEqual([
       "wideawake-magneto-here",
     ]);
+    // Eliminated, that hero is out of play and the ally comes.
+    const out = heroNamed("Magneto");
+    const gone = { ...out, players: out.players.map((seat, index) => (index ? seat : { ...seat, eliminated: true })) };
+    expect(lines("project-wideawake", { ...clear(game, "32172a"), state: gone })).toEqual(["wideawake-magneto"]);
     const mirror = { ...battles.magneto, players: heroNamed("Magneto").players };
     expect(openingWith(mirror, "magneto", {})[0]).toBe("magneto-opening-mirror");
     expect(openingWith(battles.magneto, "magneto", {})[0]).toBe("magneto-opening");

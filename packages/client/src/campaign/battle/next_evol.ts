@@ -295,7 +295,7 @@ export const NEXT_EVOL_BATTLE: BattleStory = {
       on: { kind: "opening" },
       voice: "villain",
       text: "I can hear every plan in your head, {you}. They are all very loud.",
-      note: "Count the cards of the most common type in your hand. Stryfe gets that much ATK against you, and each villain phase you add that much threat, after you may discard 1 card. If the scheme fills or Hope leaves play, you lose.",
+      note: "Count the cards of the most common type in your hand. Stryfe gets that much extra ATK against you, and each villain phase you add that much threat, after you may discard 1 card. If the scheme fills or Hope leaves play, you lose.",
       citation: "MC40 p. 18",
     },
     ...hopeHurt("stryfe", "hopeDamage4", 4, "Stryfe's Grasp", "MC40 p. 18"),

@@ -2019,7 +2019,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
       const run = await (box === "mut_gen"
         ? fixtures.seedFreshRun(service, box)
         : fixtures.seedNextEvolRun(service, "fresh"));
-      const composed = await fixtures.seedComposedAfter(service, run, Number(params.get("wins")) || 0);
+      const composed = await fixtures.seedComposedAfter(service, run, Math.min(Number(params.get("wins")) || 0, 4));
       if (params.get("view") === "briefing") return { key: SCENES.campaignBriefing, data: { runId: composed.id } };
       await appSession().store.start(service.launchConfig(composed));
       return { key: SCENES.board, data: {} };
