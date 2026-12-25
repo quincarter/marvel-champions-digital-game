@@ -639,6 +639,7 @@ export const CARD_NAMES_ES: Readonly<Record<string, string>> = {
   "21062": "Contragolpe",
   "21063": "Chaleco blindado",
   "21064": "Preservación",
+  "21116": "Santuario",
   "21180a": "Asegurar la plataforma de aterrizaje",
   "21181": "Violación de seguridad",
   "21182a": "Salvar el local de shawarmas",

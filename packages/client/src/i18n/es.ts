@@ -4816,6 +4816,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "briefing.hidden.sealed_other": "{label} · sellado · {count} cartas",
   "briefing.handled": "Resuelto automáticamente",
   "briefing.handled.none": "Nada automático en este número.",
+  "briefing.handled.onOpen": "La preparación de la campaña se hace sola al abrir el número.",
   "briefing.decks": "Mazos",
   "briefing.decks.pinned": "{size} + {pinned} fijadas",
   "briefing.edit": "Editar mazos",
@@ -5825,6 +5826,14 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   // The place's own name, for one card or several (Guía de referencia, "Retirar del juego").
   "tableChange.removed": "Retirada del juego",
   "tableChange.collection": "En La Colección",
+  // El museo del Coleccionista (#1682).
+  "museum.exhibit": "Pieza n.º {n}",
+  "museum.onLoan": "Cedida por {hero}",
+  "museum.encounter": "Hallada en el mazo de Encuentros",
+  "museum.count_one": "{count} carta expuesta",
+  "museum.count_other": "{count} cartas expuestas",
+  "museum.countLimit": "{count} de {limit} cartas expuestas. Con {limit}, los jugadores pierden.",
+  "museum.alarm": "ALARMA",
   "mill.discarded": "Descartadas",
   "mill.toHand": "A la mano",
   "mill.none": "ninguna",

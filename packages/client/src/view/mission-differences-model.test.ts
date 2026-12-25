@@ -4,7 +4,10 @@ import type { LogValue } from "@mc/engine";
 import { afterEach, describe, expect, it } from "vitest";
 import { MISSION_DIFFERENCES, missionDifferencesFor } from "../campaign/differences/index.js";
 import type { DifferenceGate } from "../campaign/differences/difference.js";
+import { CARD_NAMES_ES } from "../content/card-names-es.js";
+import { CARD_TEXT_ES } from "../content/card-text-es.js";
 import { MISSION_PAGES } from "../content/mission-pages.js";
+import { POOL_CARDS } from "../content/pool-cards.js";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { missionDifferencesOf, type DifferencesRun } from "./mission-differences-model.js";
 
@@ -28,7 +31,7 @@ const run = (campaignId: string, nodeId: string, over: Partial<DifferencesRun> =
 const ids = (input: DifferencesRun): string[] => missionDifferencesOf(input).map((point) => point.id);
 const textOf = (input: DifferencesRun): string =>
   missionDifferencesOf(input)
-    .map((point) => point.text)
+    .flatMap((point) => [point.text, ...point.items])
     .join(" ");
 
 /** Every gate of a point: its own and each of its sentences'. */
@@ -167,6 +170,12 @@ describe("what is true for a run", () => {
     expect(ids(run("gmw", "ronan-the-accuser"))).not.toContain("ronan-last-chance");
   });
 
+  it("says the run's end first where losing ends it", () => {
+    const modes = campaignModes({ expertCampaign: true });
+    expect(ids(run("gmw", "ronan-the-accuser", { modes }))[0]).toBe("ronan-last-chance");
+    expect(ids(run("mts", "loki", { modes }))[0]).toBe("loki-last-chance");
+  });
+
   it("Balanced changes what is said, and its toggles only with it", () => {
     const modes = campaignModes({ balanced: true });
     const museum = run("gmw", "infiltrate-the-museum", { modes, toggles: ["expertGallery"], seats: 3 });
@@ -219,7 +228,9 @@ describe("what is true for a run", () => {
           run(campaignId, nodeId, { inCampaign: false, shared: { cosmoInPool: flag }, modes: { expert: true } }),
         );
         for (const point of shown) expect(points.find((each) => each.id === point.id)?.from).toBe("scenario");
-        expect(shown.map((point) => point.text).join(" ")).not.toMatch(/issue #|campaign|Balanced|your log/i);
+        expect(shown.flatMap((point) => [point.text, ...point.items]).join(" ")).not.toMatch(
+          /issue #|campaign|Balanced|your log/i,
+        );
       }
   });
 
@@ -232,5 +243,48 @@ describe("what is true for a run", () => {
     expect(missionDifferencesFor("trors", "rhino")).toEqual([]);
     expect(ids(run("trors", "crossbones"))).toEqual([]);
     expect(ids(run("gmw", "nowhere"))).toEqual([]);
+  });
+});
+
+/** Every card a point names, by one printing's id. */
+const NAMED = [
+  ...["01190", "16058", "16063", "16070", "16088", "16093", "16108", "16109", "16112", "16113", "16142", "16149"],
+  ...["16178a", "16179a", "16181a", "16182a", "16183", "16184", "16185", "16186", "16187"],
+  ...["03024", "06007", "06028", "17020", "17022", "21071", "21101", "21111", "21114a", "21116", "21129", "21136a"],
+  ...["21139a", "21140", "21141", "21142", "21167", "21180a", "21181", "21182a", "21182b", "21183", "21184a"],
+  ...["21184b", "21185", "21186a", "21186b", "21187a", "21188", "21189a", "21189b"],
+];
+/** Card names that are also ordinary words, or part of a longer name in `NAMED`. */
+const NOT_A_NAMING = new Set(["Stone", "War", "Armor", "Gauntlet"]);
+
+const namesIn = (text: string, name: string): boolean =>
+  new RegExp(`(?<![\\w-])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-])`).test(text);
+const spanishNameOf = (id: string, english: string): string =>
+  (CARD_TEXT_ES[id]?.n ?? CARD_NAMES_ES[id] ?? english).replace(/^(El|La|Las|Los|Una) /, "").toLowerCase();
+
+describe("the card names in the points", () => {
+  const sentences = WRITTEN.flatMap((campaignId) =>
+    Object.values(MISSION_DIFFERENCES[campaignId]!)
+      .flat()
+      .flatMap((point) => [point.title, point.text, ...(point.add ?? [])]),
+  );
+  const cards = new Map(POOL_CARDS.map((card) => [card.id as string, card.name]));
+
+  it("are each the card data's name, in English and in Spanish", () => {
+    for (const id of NAMED) {
+      const english = cards.get(id)!;
+      const naming = sentences.filter((words) => namesIn(words.en, english));
+      expect(naming.length, english).toBeGreaterThan(0);
+      for (const words of naming)
+        expect(words.es.toLowerCase(), `${english}: ${words.en}`).toContain(spanishNameOf(id, english));
+    }
+  });
+
+  it("are all listed here", () => {
+    const listed = new Set(NAMED.map((id) => cards.get(id)));
+    const missing = [...new Set(cards.values())].filter(
+      (name) => !listed.has(name) && !NOT_A_NAMING.has(name) && sentences.some((words) => namesIn(words.en, name)),
+    );
+    expect(missing).toEqual([]);
   });
 });
