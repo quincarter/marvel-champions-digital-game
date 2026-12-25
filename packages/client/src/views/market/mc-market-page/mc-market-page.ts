@@ -27,12 +27,14 @@ import type { MarketPageModel } from "./mc-market-page.types.js";
 
 /**
  * # Campaign Market (page)
- * The whole screen as one element that only composes: the faded box art, the ink top bar, then by layout either art | wallets, chips
- * and the stall | This visit (wide), or the pinned wallets and chips over the one scrolling stall (a phone, an upright tablet), and the
- * ink bar with the cart and Done. A box with a stall keeper (#1682) has them greet the player: beside the art on a wide screen or
- * an upright tablet, a compact row at the head of the list on a phone. The first time the shelf is there the arrival plays once
- * (the keeper's bubble, then the first cards turn over); any press ends it. The tier at the top of the list lights its price chip (the page's own view state); a chip, the
- * shoulder buttons and the page keys scroll the stall through `jumpTo`, `stepTier` and `scroller`. The receipt is a modal sheet.
+ * The whole screen as one element that only composes: the faded box art, the ink top bar, then by layout either art |
+ * wallets, chips and the stall | This visit (wide), or the pinned wallets and chips over the one scrolling stall (a
+ * phone, an upright tablet), and the ink bar with the cart and Done. A box with a stall keeper (#1682) has them greet
+ * the player: beside the art on a wide screen or an upright tablet, a compact row at the head of the list on a phone.
+ * The first time the shelf is there the arrival plays once (the keeper's bubble, then the first cards turn over); any
+ * press ends it. The tier at the top of the list lights its price chip (the page's own view state); a chip, the
+ * shoulder buttons and the page keys scroll the stall through `jumpTo`, `stepTier` and `scroller`. The receipt is a
+ * modal sheet.
  *
  * @element mc-market-page
  * @prop model - `MarketPageModel`.

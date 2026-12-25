@@ -612,7 +612,8 @@ export function moveCardsTo(
     // Engine reading, by analogy: RRG 1.8 "Ownership and Control" (p. 31) says when a change of control ends as a card
     // leaves play that it goes to "its owner's equivalent out-of-play area (hand, deck, or discard pile, or removed from
     // the game if that player is no longer in the game)". No line covers any other move to the areas of a player who is
-    // gone; step 5 of "Player Elimination" (p. 34) removed those areas. Not a card in one of that player's own areas, which an ability of theirs still resolving may be moving between them (#816).
+    // gone; step 5 of "Player Elimination" (p. 34) removed those areas. Not a card in one of that player's own areas,
+    // which an ability of theirs still resolving may be moving between them (#816).
     const ownerGone =
       into === undefined &&
       (to.kind === "hand" || to.kind === "deck" || to.kind === "discard") &&
