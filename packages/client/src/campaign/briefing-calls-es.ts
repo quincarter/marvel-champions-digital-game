@@ -135,7 +135,7 @@ export const SETUP_CALL_COPY_ES: Readonly<Record<string, SetupCallCopy>> = {
 
   "campaign.nextNode": call(
     "Elige el siguiente escenario",
-    "Elige cuál de los escenarios abiertos jugáis a continuación. Los abiertos son los cinco escenarios de subordinados que aún no habéis superado; el villano de cada uno se elige justo después. Kingpin solo llega cuando los cinco están hechos.",
+    "Elige cuál de los escenarios abiertos jugáis a continuación. Los abiertos son los escenarios de subordinados que no están completados ni fracasados; el villano de cada uno se elige justo después. Kingpin solo llega cuando los cinco están completados o fracasados.",
   ),
   "mc60.choice.playthrough": call(
     "¿Primera vez?",

@@ -1,14 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activeScenes, installPageHelpers, settle, trackPageErrors, waitFor } from "./helpers.js";
+import { activeScenes, installPageHelpers, pressAt, settle, trackPageErrors, waitFor } from "./helpers.js";
 
 /**
  * Battle banter (#1681): in a one-off game the real attack that takes the villain under half their hit points draws one
- * remark, which leaves by itself and takes no press on a phone; with the setting off the same game draws nothing. The
- * suite turns banter off for every spec, so this one lifts that switch and writes its own settings.
+ * remark, which leaves by itself and takes no press; with the setting off the same game draws nothing. The suite's
+ * settings have banter off, so this one writes its own.
  */
 
-type Story = { id: string; shape: "strip" | "bubble"; rects: unknown[] };
-type Debug = { story(): Story | null };
+type Rect = { x: number; y: number; width: number; height: number };
+type Story = { id: string; shape: "strip" | "bubble"; rects: Rect[]; parts: Rect[] };
+type Debug = { story(): Story | null; logOpen(): boolean };
 
 const story = (page: Page): Promise<Story | null> =>
   page.evaluate(() => (window as unknown as { __mcBoardDebug?: Debug }).__mcBoardDebug?.story() ?? null);
@@ -39,7 +40,6 @@ async function clearTable(page: Page): Promise<void> {
 async function upToTheAttack(page: Page, banter: boolean): Promise<() => Promise<void>> {
   await installPageHelpers(page);
   await page.addInitScript((battleBanter) => {
-    window.localStorage.removeItem("__mcNoBanter");
     // A tip goes before a remark, and the villain phases here would raise some.
     window.localStorage.setItem("mc-guide", JSON.stringify({ version: 1, level: "off", chooserSeen: true }));
     window.localStorage.setItem(
@@ -85,8 +85,21 @@ test("a villain taken under half draws a remark that leaves by itself", async ({
   expect(shown.id).toContain("reaction:villainHalf");
   const phone = info.project.name === "phone";
   expect(shown.shape).toBe(phone ? "strip" : "bubble");
-  // The strip takes no press: the log under it keeps its own.
-  if (phone) expect(shown.rects).toEqual([]);
+  // A remark takes no press, strip or bubble.
+  expect(shown.rects).toEqual([]);
+  // A press through it reaches what is under: a strip stands on the log line, which opens the log.
+  if (shown.shape === "strip") {
+    const under = shown.parts[0]!;
+    const x = under.x + under.width / 2;
+    const y = under.y + under.height / 2;
+    if (phone) await page.touchscreen.tap(x, y);
+    else await pressAt(page, x, y);
+    await waitFor(
+      () => page.evaluate(() => (window as unknown as { __mcBoardDebug?: Debug }).__mcBoardDebug?.logOpen() || null),
+      "the log under the remark opens",
+    );
+    await page.keyboard.press("Escape");
+  }
   await waitFor(async () => (await story(page)) === null, "it leaves by itself", 20_000);
   expect(errors).toEqual([]);
 });

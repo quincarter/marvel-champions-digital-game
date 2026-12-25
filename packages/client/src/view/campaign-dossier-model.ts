@@ -21,6 +21,7 @@ import type {
   LogValue,
   Predicate,
 } from "@mc/engine";
+import { villainIn } from "../campaign/campaign-text.js";
 import { issueNumberOf, issueStoryFor, type CampaignStory } from "../campaign/story.js";
 import {
   campaignDossierPool,
@@ -254,7 +255,7 @@ const WORLD_FIELD_PRESENTATION: Readonly<Record<string, FieldPresentation | { re
   delayCounters: {
     label: "Delay counters",
     when: "Issue #5: added to Red Skull's starting threat.",
-    inForce: { label: "Delay", note: "starting threat, next issue" },
+    inForce: { label: "Delay", note: "starting threat, issue #5" },
   },
   imprisonedAllies: { label: "Lost allies", when: "Decided in #4." },
   hydraPrison: { hidden: true },
@@ -271,7 +272,7 @@ const WORLD_FIELD_PRESENTATION: Readonly<Record<string, FieldPresentation | { re
   collection: { hidden: true },
   collectionCount: {
     label: "Cards in The Collection",
-    when: "Issue #3: their owners remove the recorded cards from the game.",
+    when: "Issue #3: the players' own cards among them are removed from the game.",
     inForce: true,
   },
   powerStoneControl: {
@@ -306,7 +307,7 @@ const WORLD_FIELD_PRESENTATION: Readonly<Record<string, FieldPresentation | { re
   // Cards in the victory display only wait for the removal that follows (the Log shows each removal).
   futurePastVictoryDisplay: { hidden: true },
   futurePast: { label: "Future Past cards", when: "Recorded; shuffled into later encounter decks." },
-  jubilee: { label: "Jubilee", when: "Recorded: starts in play each later issue." },
+  jubilee: { label: "Jubilee", when: "In play at a win: starts the next issue with you." },
   captives: { label: "Captives", when: "Recorded: each may be shuffled into a deck later." },
   heldAllies: { label: "Allies struck", when: "Held under Find the Prisoners or Rescue Captives; out for good." },
   // MC27 p. 5/p. 22: the reputation track itself — every scenario's own victory bullet adds to it, and it drives a
@@ -315,9 +316,13 @@ const WORLD_FIELD_PRESENTATION: Readonly<Record<string, FieldPresentation | { re
   // the generic fallback.
   reputation: {
     label: "Reputation",
-    when: "Rises after every scenario; each node it crosses adds a reward or a penalty to every scenario after.",
+    when: "Can rise with each win. Some of the nodes it crosses bring a reward and a penalty.",
     inForce: { label: "Reputation", note: "nodes crossed so far" },
   },
+  osbornTech: { label: "Osborn Tech", when: "Shuffled into every later encounter deck." },
+  communityService: { label: "Community Service", when: "Recorded side schemes are not drawn again." },
+  wakingNightmare: { label: "Waking Nightmare", when: "Issue #4: added to Light at the End's threat." },
+  lastOnesStanding: { label: "Last Ones Standing", when: "Issue #5: each joins the encounter deck as a minion." },
   // Not printed as its own log column: `sm.reputation.mark`'s own scratch pad, the ids of the conditional Setup
   // instructions a crossed node has queued up (`sm.rep.node5.reward`, etc.). A player reads what those instructions
   // do at the next scenario's own Briefing/Setup, never this raw id list.
@@ -325,6 +330,17 @@ const WORLD_FIELD_PRESENTATION: Readonly<Record<string, FieldPresentation | { re
   // MojoMania (insert p. 9): the genre sets already played, and Longshot's carry-over.
   modularSets: { label: "Genre sets checked off", when: "Not picked again while others remain." },
   longshotInPlay: { label: "Longshot", when: "Was in play when the last issue ended." },
+  // Fear No Evil (MC60 pp. 9, 28). Which villain each scenario used and what came of it reads off the labels.
+  unrecordedVillains: { label: "Villains already used", when: "Each villain is picked for one scenario only." },
+  removedTitles: {
+    label: "Allies and supports lost",
+    when: "Removed from a game you won: out for the rest of the campaign.",
+  },
+  trustEstablished: {
+    label: "Mary's trust",
+    when: "Earned: Typhoid Mary starts each later game as an ally, until she is defeated.",
+  },
+  maryDefeated: { label: "Mary defeated", when: "Defeated: Typhoid Mary doesn't come back as an ally." },
   // NeXt Evolution (MC40 p. 24): the six-row scheme table and its tallies are their own panel (`sideSchemes`), so the
   // fields that panel reads are not repeated as world rows.
   sideSchemes: { hidden: true },
@@ -350,7 +366,10 @@ const WORLD_FIELD_PRESENTATION: Readonly<Record<string, FieldPresentation | { re
   // The names are appended by `campaignDossierOverview` (a checklist of what has been revealed and removed).
   removedVillains: { label: "Dark Protégé removed", when: "Removed from the campaign; never drawn again." },
   minionsAndSideSchemes: { label: "Alert Level start", when: "Threat placed on Alert Level in scenario #2." },
-  rescuedCaptives: { label: "Rescued Captives", when: "Locks taken off the Holding Cell in scenario #3." },
+  rescuedCaptives: {
+    label: "Rescued Captives",
+    when: "Each takes 1 lock per hero off the first Holding Cell in scenario #3.",
+  },
   adaptoidEnvironments: { label: "Adaptoid environments", when: "Come back into play in scenario #5." },
   survivingThunderbolts: { label: "Surviving Thunderbolts", when: "Shuffled into scenario #5's encounter deck." },
   evidence: { label: "Evidence gained", when: "Each card has a Setup in every later scenario." },
@@ -382,8 +401,10 @@ const printingOf = (record: CampaignLog, seatNumber: number): { readonly identit
  * entry here falls back to the generic printed rule rather than guessing a box-specific phrasing.
  */
 const REWIND_NOTE_BY_CAMPAIGN: Readonly<Record<string, string>> = {
-  trors: "free on Standard",
+  trors: "free, except issue #5 in an Expert campaign",
   gmw: "no penalty, any difficulty",
+  // MC50 p. 19: a loss there deals the evidence again, or ends an expert campaign.
+  aos: "no penalty before issue #5",
 };
 
 export function campaignDossierOverview(
@@ -436,7 +457,10 @@ export function campaignDossierOverview(
     .map((field) => {
       const presentation = WORLD_FIELD_PRESENTATION[field.id];
       const raw = record.shared[field.id];
-      const bigValue = bigValueOf(raw, heroNameOf, cardName);
+      const bigValue =
+        field.id.startsWith("villain.") && raw?.kind === "choice"
+          ? villainIn(raw.option.split("_").map(idWords).join(" "))
+          : bigValueOf(raw, heroNameOf, cardName);
       return {
         id: field.id,
         bigValue,
@@ -445,8 +469,11 @@ export function campaignDossierOverview(
         // page ref) told the player nothing.
         when: [
           // A card list kept as a checklist names each entry (Shadowland's checked-off villains, MC65 p. 20).
-          field.id === "removedVillains" && raw?.kind === "cardList" && raw.cardIds.length > 0
-            ? `Checked off: ${raw.cardIds.map((id) => cardName(id)).join(", ")}.`
+          // Fear No Evil's lost allies and supports too (MC60 p. 9 step 8).
+          (field.id === "removedVillains" || field.id === "removedTitles") &&
+          raw?.kind === "cardList" &&
+          raw.cardIds.length > 0
+            ? `${field.id === "removedVillains" ? "Checked off" : "Lost"}: ${raw.cardIds.map((id) => cardName(id)).join(", ")}.`
             : "",
           presentation && "when" in presentation ? presentation.when : "",
         ]

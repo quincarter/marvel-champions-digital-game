@@ -221,7 +221,8 @@ export const AOA_STORY: CampaignStory = {
       teaser: "Apocalypse's best are on the way. Hold the line.",
       opener: [],
       comicBeats: beats("03-horsemen", 4),
-      stageLines: { 2: "The Horsemen ride together, and each of them has a reason to be here." },
+      // Each Horseman is one stage (45081a to 45084b), so no stage ever arrives.
+      stageLines: {},
       briefing: {
         speaker: MAGIK,
         text: "Magneto says this world is Apocalypse's. His Horsemen say the same, loudly.",
@@ -247,7 +248,11 @@ export const AOA_STORY: CampaignStory = {
       teaser: "The strong survive and the weak perish. Prove which you are.",
       opener: [],
       comicBeats: beats("04-citadel", 4),
-      stageLines: { 2: "Apocalypse stops testing them and starts to finish it." },
+      // He starts on II, or III in expert, and only the main scheme filling moves him on (45103a, MC45 p. 14).
+      stageLines: {
+        3: "Apocalypse stops testing them and starts to finish it.",
+        4: "Nothing is held back now. The whole citadel shakes when he moves.",
+      },
       briefing: {
         speaker: BISHOP,
         text: "He is expecting us. Good. It means he is not looking anywhere else.",

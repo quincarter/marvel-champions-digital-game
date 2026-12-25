@@ -245,7 +245,13 @@ import { setPeekBarGrowth } from "../view/peek-banner.js";
 import { BoardMuseumMount, museumGallery } from "./board/museum-mount.js";
 import { COLLECTION_AREA } from "../view/table-changes.js";
 import { BoardStoryMount } from "./board/story-mount.js";
-import { storyTakesEscape, tellsStory, type Weighted } from "../view/story-bubble-model.js";
+import {
+  CARD_WEIGHT,
+  storyTakesEscape,
+  tellsStory,
+  visiblePicture,
+  type Weighted,
+} from "../view/story-bubble-model.js";
 import type { GuideStripContent } from "../ui/guide-strip.js";
 import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
 import type { LessonObservation } from "../view/lesson-model.js";
@@ -580,7 +586,6 @@ export class BoardScene extends Phaser.Scene {
     pressStory: () => this.#story?.press(),
     hasMusicStop: () => this.#frame.focusRects.has(focusKey({ kind: "music" })),
     openMusic: () => (this.scene.manager.getScene(SCENES.musicButton) as MusicButtonScene | null)?.togglePlayer(),
-    storyStopLast: () => this.#story?.banterUp ?? false,
     hasWatchStop: () => this.#frame.focusRects.has(focusKey({ kind: "watch" })),
     hasPlayAreaSortStop: () => this.#frame.focusRects.has(focusKey({ kind: "playAreaSort" })),
     hasHandSortStop: () => this.#frame.focusRects.has(focusKey({ kind: "handSort" })),
@@ -953,7 +958,13 @@ export class BoardScene extends Phaser.Scene {
       facedown: () => this.#frame.facedownHovers,
       // A card name in the game log (issue #1340).
       // And the card coming back out of the Collector's museum (#1682).
-      cardIds: () => new Map([...this.#logPanel.hoveredCards(), ...(this.#museum?.hoverCards() ?? [])]),
+      cardIds: () =>
+        new Map([
+          ...this.#logPanel.hoveredCards(),
+          ...(this.#museum?.hoverCards() ?? []),
+          // The speaker's portrait on a story line (#1681).
+          ...(this.#story?.hoverCards() ?? []),
+        ]),
       area: (pointer) => this.#hoverArea(isMousePointer(pointer)),
     });
     // When the villain phase closes, the table draws again without it: its review handle (`#drawVillainReviewHandle`)
@@ -1758,7 +1769,7 @@ export class BoardScene extends Phaser.Scene {
     // `fresh` the same way `#guide?.noteRoundEvents` is just above — a plain redraw must not re-run the scheduler
     // against the same `lastEvents` a second time (it would auto-hide a tip the instant it was shown).
     // Before the tip, which waits while the story has something to say.
-    if (fresh) this.#story?.observe(state, previousGame);
+    this.#story?.observe(state, previousGame);
     if (fresh) this.#museum?.observe(state, previousGame);
     if (fresh && !replay) {
       const observation: LessonObservation = {
@@ -1794,11 +1805,14 @@ export class BoardScene extends Phaser.Scene {
         ...pile.discard,
       ]),
     );
-    // Only what stands like a card counts as one: a hero's or a villain's whole panel is a tap target too, and mostly
-    // bare ground, so its picture and numbers (counted as drawn) are what matter there.
+    // A panel or a row is a tap target too and mostly bare ground: where one holds a card's picture, the picture is the
+    // card (`visiblePicture`).
     const card = (rect: Rect): boolean => rect.height > rect.width;
     return [
-      ...[...this.#frame.hitRects].flatMap(([id, rect]) => (piled.has(id) || !card(rect) ? [] : [{ rect, weight: 4 }])),
+      ...[...this.#frame.hitRects].flatMap(([id, rect]) => {
+        const picture = visiblePicture(rect, this.#frame.hoverSizeRects.get(id));
+        return piled.has(id) || !picture ? [] : [{ rect: picture, weight: CARD_WEIGHT }];
+      }),
       ...[...this.#frame.focusRects.values()].flatMap((rect) =>
         card(rect) || rect.height <= 60 ? [{ rect, weight: 1 }] : [],
       ),
@@ -1812,7 +1826,8 @@ export class BoardScene extends Phaser.Scene {
       this.scene.isActive(SCENES.villainPhase) ||
       this.#villainReplay !== null ||
       this.#pendingCampaignBeat !== null ||
-      this.#logOpen ||
+      // A docked log stands beside the table; only a tabbed layout's takes its place.
+      (this.#logOpen && (this.#layout?.tabbed ?? false)) ||
       this.#controller.selection.kind !== "idle" ||
       !!appSession().store.state.game?.pendingChoice ||
       this.#motion.bandShowing() ||
@@ -2931,6 +2946,7 @@ export class BoardScene extends Phaser.Scene {
         zones.tabs,
         this.#motion.lossCallouts.panel,
         this.#museum?.returnGround,
+        this.#logRect,
       ].flatMap((zone) => (zone ? [zone] : [])),
       cards: () => this.#storyCardRects(),
       covered: () => this.#storyCovered() || (this.#museum?.sounding ?? false),

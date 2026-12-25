@@ -181,8 +181,9 @@ export const TRORS_STORY: CampaignStory = {
       nodeId: "crossbones",
       title: "Blitz on the Mountain",
       villain: "Crossbones",
-      blurb: "Hydra hits a S.H.I.E.L.D. weapons lab under the Adirondacks. Whatever walks out with him stays in play.",
-      recap: "Crossbones walked out with the Gem. The prototypes stayed behind.",
+      blurb:
+        "Hydra hits a S.H.I.E.L.D. weapons lab under the Adirondacks. Every prototype he digs out follows you for the rest of the run.",
+      recap: "Crossbones was captured. Madame Hydra got away with the Gem.",
       teaser: "Knock knock. Hydra's here for the toys.",
       opener: [
         {
@@ -223,7 +224,7 @@ export const TRORS_STORY: CampaignStory = {
       },
       aftermath: {
         speaker: { kind: "npc", name: "S.H.I.E.L.D. quartermaster" },
-        text: "Crossbones got the Gem, not the prototypes. They're yours — one each. Don't make me regret it.",
+        text: "Hydra got the Gem, not everything we built. Take something — one each. Don't make me regret it.",
       },
       aftermathArt: { kind: "artboard", name: "pegasus-wrecked", text: "Panel art: wrecked P.E.G.A.S.U.S. lab" },
       rewindTaunt: "You came all this way to lose in a basement?",
@@ -272,8 +273,8 @@ export const TRORS_STORY: CampaignStory = {
       stageLines: { 2: "Stone, steel, snow — pick one. I already did." },
       briefing: {
         speaker: SPIDER_WOMAN,
-        text: "He's a wall. We don't have to break him, we have to get past him.",
-        fallback: "He's a wall. Nobody has to break him — just get past him.",
+        text: "He's a wall. The longer he takes to break, the further away she gets.",
+        fallback: "He's a wall. The longer he stands, the further away she gets.",
       },
       aftermath: {
         speaker: { kind: "npc", name: "S.H.I.E.L.D. field surgeon" },
@@ -287,7 +288,7 @@ export const TRORS_STORY: CampaignStory = {
       title: "Welcome to Hydra City",
       villain: "Taskmaster",
       blurb: "New York wakes up under a Hydra flag. Rescue the heroes he's locked up and they'll join your deck.",
-      recap: "Hydra City fell back to New York. The heroes he caged walked out with you.",
+      recap: "Taskmaster fell. Any hero you freed walked out with you.",
       teaser: "I've watched every fight you've ever had.",
       opener: [
         {
@@ -340,8 +341,8 @@ export const TRORS_STORY: CampaignStory = {
         fallback: "Quinjet's down, the city's flipped, and Taskmaster's hunting. Here's what the team walks in with.",
       },
       aftermath: {
-        speaker: { kind: "npc", name: "A freed hero" },
-        text: "You got us out. We're with you until this is over.",
+        speaker: { kind: "npc", name: "S.H.I.E.L.D. quartermaster" },
+        text: "Taskmaster's done. Anyone you pulled out of those cells is with you until this is over.",
       },
       aftermathArt: {
         kind: "artboard",
@@ -396,7 +397,7 @@ export const TRORS_STORY: CampaignStory = {
       },
       aftermath: {
         speaker: { kind: "npc", name: "S.H.I.E.L.D. field surgeon" },
-        text: "You beat his machines in hero form. That mark of yours can take more now — if you want it.",
+        text: "His machines are scrap. Now hold still and let me look at that mark of yours.",
       },
       aftermathArt: { kind: "artboard", name: "zola-lab", text: "Panel art: Zola's broken chassis", focusY: 0.65 },
       rewindTaunt: "An imperfect experiment. We simply run it again.",
@@ -405,7 +406,7 @@ export const TRORS_STORY: CampaignStory = {
       nodeId: "red-skull",
       title: "Hail Nothing",
       villain: "Red Skull",
-      blurb: "The Skull himself, the Gem in his hand and every delay you bought now counting against him.",
+      blurb: "The Skull himself, the Gem in his hand and every delay Creel bought him now counting against you.",
       recap: "Hydra fell. The Reality Gem put the world back.",
       teaser: "Kneel, and I may let you watch.",
       opener: [

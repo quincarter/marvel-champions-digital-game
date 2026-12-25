@@ -175,6 +175,13 @@ describe("EntranceController", () => {
     }
   });
 
+  it("another button ends it at once: its menu can take the release", () => {
+    const host = mount();
+    host.entrance.play(false);
+    send(window, "pointerdown", { button: 2 });
+    expect(entering(host)).toBe(false);
+  });
+
   it("a release with no press of its own does not end it", () => {
     const host = mount();
     host.entrance.play(false);

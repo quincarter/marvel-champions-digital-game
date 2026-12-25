@@ -61,8 +61,6 @@ export default defineConfig({
         {
           origin: `http://localhost:${PORT}`,
           localStorage: [
-            // Battle banter (#1681) off for every spec, those that write `mc-settings` themselves included.
-            { name: "__mcNoBanter", value: "1" },
             {
               name: "mc-settings",
               value: JSON.stringify({

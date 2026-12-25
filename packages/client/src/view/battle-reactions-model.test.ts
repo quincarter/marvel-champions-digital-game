@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
+import type { VillainCard } from "@mc/content";
 import {
   applyCommand,
   maxHitPoints,
@@ -9,7 +10,10 @@ import {
   type GameState,
   type InstanceId,
 } from "@mc/engine";
-import { POOL_DEPS } from "../content/pool.js";
+import { setArtLanguage } from "../art/art-source.js";
+import { CAMPAIGNS } from "@mc/cards";
+import { battleStoryOf } from "../campaign/battle/index.js";
+import { POOL_CARDS, POOL_DEPS, POOL_SCENARIOS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { en } from "../i18n/en.js";
 import { inLanguage } from "../i18n/translate.js";
@@ -70,6 +74,30 @@ const show = (reactions: Reactions) => {
 };
 /** A game at `round`, so two commands are turns apart. */
 const round = (game: GameState, n: number): GameState => ({ ...game, round: n });
+
+test("a line already up is worded again when the language changes", () => {
+  const reactions = new Reactions();
+  command(reactions, 1, GAME, left(GAME, VILLAIN, 0.4));
+  const english = show(reactions)!;
+  vi.stubGlobal("__CARD_LANGS__", "en,es");
+  setArtLanguage("es");
+  const spanish = reactions.lineFor("g")!;
+  setArtLanguage("en");
+  vi.unstubAllGlobals();
+  expect(spanish.id).toBe(english.id);
+  expect(spanish.text).not.toBe(english.text);
+});
+
+/** `game` with two more seats, each a copy of the second under another hero's identity card. */
+function fourSeats(game: GameState): GameState {
+  const [first, second] = game.players as [GameState["players"][number], GameState["players"][number]];
+  const extra = ["01001a", "01010a"].map((id, index) => ({
+    ...second,
+    playerId: `p${index + 3}` as typeof second.playerId,
+    identity: { ...second.identity, cardId: id as typeof second.identity.cardId },
+  }));
+  return { ...game, players: [first, second, ...extra] };
+}
 
 describe("hit points", () => {
   for (const [who, id] of [
@@ -186,6 +214,18 @@ describe("statuses and attachments", () => {
       expect(moments(faceup, event)[0]?.card).toBeUndefined();
     }
     expect(moments(patch(faceup, source, { faceup: false }), status(HERO, source))[0]?.card).toBeUndefined();
+  });
+
+  test("a villain's or a hero's own ability names no card", () => {
+    const shown = patch(patch(patch(faceup, VILLAIN, { faceup: true }), HERO, { faceup: true }), FRIEND, {
+      faceup: true,
+    });
+    for (const by of [VILLAIN, FRIEND]) {
+      const [moment] = moments(shown, status(HERO, by));
+      expect(moment?.kind).toBe("heroStunned");
+      expect(moment?.card).toBeUndefined();
+    }
+    expect(moments(shown, status(VILLAIN, HERO))[0]?.card).toBeUndefined();
   });
 
   test("a status a rule keeps handing back is not news", () => {
@@ -308,6 +348,24 @@ describe("lines", () => {
     expect(said[pool]).toBe(said[0]);
   });
 
+  test("at four seats the friend is any of the others, the same one for the same game", () => {
+    const seats = fourSeats(GAME);
+    const moment: ReactionMoment = { kind: "heroHalf", subject: HERO };
+    const friends = new Set<string>();
+    for (let seed = 0; seed < 60; seed++) {
+      const said: string[] = [];
+      for (let i = 0; i < 6; i++) {
+        const line = reactionLine(seats, moment, `${seed}`, said)!;
+        expect(reactionLine(seats, moment, `${seed}`, [...said])).toEqual(line);
+        said.push(line.lineId);
+        const entry = SHARED_LINES.heroHalf.find(([, english]) => english === line.lineId);
+        if (entry?.[0] === "friend") friends.add(line.speaker!.cardId as string);
+      }
+    }
+    const others = seats.players.slice(1).map((seat) => seat.identity.cardId as string);
+    expect([...friends].sort()).toEqual([...others].sort());
+  });
+
   test("Groot only says the one thing, with what he means underneath", () => {
     const id = GAME.instances[HERO]!.cardId as string;
     const groot = { ...GAME, cardPool: { ...GAME.cardPool, [id]: { ...GAME.cardPool[id]!, name: "Groot" } } };
@@ -322,6 +380,21 @@ describe("lines", () => {
       expect(line.meaning?.length).toBeGreaterThan(0);
     }
     expect(heard).toBeGreaterThan(0);
+  });
+
+  test("every villain of a campaign with battle lines has words of their own", () => {
+    for (const box of ["fne", "gmw", "mojo", "mts", "shadowland"]) {
+      const sets = CAMPAIGNS[box]!.graph.nodes.flatMap(({ id, scenario }) => {
+        const played = scenario.kind === "fixed" ? scenario.scenarioId : undefined;
+        const own = POOL_SCENARIOS.find((each) => each.id === played)?.encounterSetIds ?? [];
+        return [...own, ...(battleStoryOf(box)[id] ?? []).flatMap((beat) => beat.villain ?? [])] as string[];
+      });
+      const villains = POOL_CARDS.filter(
+        (card) => card.type === "villain" && card.encounterSetIds.some((set) => sets.includes(set)),
+      );
+      expect(villains.length, box).toBeGreaterThan(0);
+      for (const { name } of villains) expect(VILLAIN_LINES[name], `${box}: ${name}`).toBeDefined();
+    }
   });
 
   test("no token left in any line, in either language", () => {
@@ -579,10 +652,10 @@ test("a line at the end of the player phase follows the last hero's turn", () =>
 
 test("a Spanish villain spoken to by name drops the article", () => {
   const id = GAME.instances[VILLAIN]!.cardId as string;
-  const named: GameState = {
-    ...GAME,
-    cardPool: { ...GAME.cardPool, [id]: { ...GAME.cardPool[id]!, name: "El Coleccionista" } },
-  };
+  const name = "El Coleccionista";
+  const card = GAME.cardPool[id]! as VillainCard;
+  const renamed: VillainCard = { ...card, name, sides: [{ ...card.sides[0], name }] };
+  const named: GameState = { ...GAME, cardPool: { ...GAME.cardPool, [id]: renamed } };
   inLanguage("es", () => {
     const said: string[] = [];
     for (let i = 0; i < 8; i++) {

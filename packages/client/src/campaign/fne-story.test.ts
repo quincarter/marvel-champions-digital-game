@@ -139,6 +139,6 @@ describe("the Fear No Evil plain-words calls", () => {
     const pick = setupCallCopyFor("campaign.nextNode");
     expect(pick?.explain).toMatch(/open/);
     expect(pick?.explain).toMatch(/villain is chosen/);
-    expect(pick?.explain).toMatch(/Kingpin comes only after all five/);
+    expect(pick?.explain).toMatch(/completed or failed/);
   });
 });
