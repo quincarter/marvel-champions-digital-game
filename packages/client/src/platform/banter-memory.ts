@@ -11,10 +11,30 @@ const GAMES_KEPT = 8;
 
 type Kept = [game: string, record: BanterRecord][];
 
+const isArrayOf = (value: unknown, is: (entry: never) => boolean): boolean =>
+  Array.isArray(value) && value.every((entry) => typeof entry === "object" && entry !== null && is(entry as never));
+
+/** What storage holds may be anything (another version's, or hand-edited): only a whole record is used. */
+const isKept = (entry: unknown): boolean => {
+  if (!Array.isArray(entry) || typeof entry[0] !== "string") return false;
+  const record = entry[1] as Partial<BanterRecord> | null | undefined;
+  return (
+    isArrayOf(
+      record?.marks,
+      (mark: readonly unknown[]) => typeof mark[0] === "string" && typeof mark[1] === "number",
+    ) &&
+    isArrayOf(
+      record?.said,
+      (said: { slot?: unknown; version?: unknown; lineId?: unknown }) =>
+        typeof said.slot === "number" && typeof said.version === "number" && typeof said.lineId === "string",
+    )
+  );
+};
+
 function read(): Kept {
   try {
     const kept: unknown = JSON.parse(globalThis.localStorage?.getItem(BANTER_MEMORY_KEY) ?? "[]");
-    return Array.isArray(kept) ? (kept as Kept) : [];
+    return Array.isArray(kept) ? (kept.filter(isKept) as Kept) : [];
   } catch {
     return [];
   }
