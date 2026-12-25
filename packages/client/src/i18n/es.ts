@@ -4816,6 +4816,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "briefing.hidden.sealed_other": "{label} · sellado · {count} cartas",
   "briefing.handled": "Resuelto automáticamente",
   "briefing.handled.none": "Nada automático en este número.",
+  "briefing.handled.onOpen": "La preparación de la campaña se hace sola al abrir el número.",
   "briefing.decks": "Mazos",
   "briefing.decks.pinned": "{size} + {pinned} fijadas",
   "briefing.edit": "Editar mazos",

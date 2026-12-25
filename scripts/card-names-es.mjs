@@ -34,6 +34,10 @@ const walk = (dir) => {
 walk(DATA);
 
 const [es, en] = await Promise.all([fetchCards("es.marvelcdb.com"), fetchCards("marvelcdb.com")]);
+// Spanish names MarvelCDB's Spanish site leaves in English; the game's Spanish text uses these.
+const UNTRANSLATED = { 21116: "Santuario" };
+for (const [code, name] of Object.entries(UNTRANSLATED)) es.set(code, name);
+
 const names = [...es]
   .filter(
     ([code, name]) =>

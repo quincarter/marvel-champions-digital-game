@@ -35,7 +35,7 @@ export class McBriefingHandled extends LitElement {
         m.waiting !== null
           ? html`<p class="note">${m.waiting}</p>`
           : m.rows.length === 0
-            ? html`<p class="none">${t("briefing.handled.none")}</p>`
+            ? html`<p class="none">${m.none ?? t("briefing.handled.none")}</p>`
             : html`<div class="list mc-enter-rows">
                 ${m.rows.map((row) => html`<mc-briefing-handled-row .row=${row}></mc-briefing-handled-row>`)}
               </div>`

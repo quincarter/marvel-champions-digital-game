@@ -2,7 +2,7 @@ import type { ShownDifference } from "../../../view/mission-differences-model.js
 
 /** "What's different in this mission" (#1681) as the Briefing shows it. */
 export interface DifferencesModel {
-  /** Which issue this is: a new one starts from `startOpen` again. */
+  /** Which run and issue this is: open or closed is remembered for each. */
   readonly key: string;
   /** Already true for this run, and worded. */
   readonly points: readonly ShownDifference[];

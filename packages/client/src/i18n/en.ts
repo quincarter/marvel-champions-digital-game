@@ -4727,6 +4727,7 @@ export const en = {
   "briefing.hidden.sealed_other": "{label} · sealed · {count} cards",
   "briefing.handled": "Handled for you",
   "briefing.handled.none": "Nothing automatic this issue.",
+  "briefing.handled.onOpen": "The campaign's setup is done for you when the issue opens.",
   "briefing.decks": "Decks",
   "briefing.decks.pinned": "{size} + {pinned} pinned",
   "briefing.edit": "Edit decks",

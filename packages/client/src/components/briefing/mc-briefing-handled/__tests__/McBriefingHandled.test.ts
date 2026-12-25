@@ -17,6 +17,11 @@ describe("mc-briefing-handled", () => {
   it("says nothing is automatic when there are no rows, and the waiting line while a call is open", async () => {
     const none = await mount("mc-briefing-handled", { model: { rows: [], waiting: null } });
     expect(wordsOf(none)).toContain("Nothing automatic this issue.");
+    const onOpen = await mount("mc-briefing-handled", {
+      model: { rows: [], waiting: null, none: "Setup is done when the issue opens." },
+    });
+    expect(wordsOf(onOpen)).toContain("Setup is done when the issue opens.");
+    expect(wordsOf(onOpen)).not.toContain("Nothing automatic");
     const waiting = await mount("mc-briefing-handled", {
       model: { rows: [row("x")], waiting: "Answer the call first." },
     });
