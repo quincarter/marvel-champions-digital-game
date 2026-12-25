@@ -19,3 +19,5 @@ The scene mounts it with `mountElement`, builds `model` from its state (`scenes/
 
 `scroller` and `scrollers` give the scrolling parts the stick and the page keys move; `takeFromInspect(optionId)` forwards a card
 chosen in the Inspect sheet ("Take this card") to role-building.
+
+With `model.topBar.guideLabel` set, the top bar's right end holds the Mission guide button (stop `mission-guide`, #1678). On a phone that button moves `topBar.right` to a line under the bar.

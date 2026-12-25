@@ -73,6 +73,7 @@ export const SCENE_ORDER: readonly string[] = [
   SCENES.gameOver,
   SCENES.pause,
   SCENES.rules,
+  SCENES.missionGuide,
   SCENES.settings,
   SCENES.controls,
   // Above Settings and Pause: Your stats opens over either as an overlay (and as a screen of its own elsewhere).
@@ -185,6 +186,7 @@ const BOARD_SHEETS = [
   SCENES.gameOver,
   SCENES.pause,
   SCENES.rules,
+  SCENES.missionGuide,
   SCENES.settings,
   SCENES.unlocks,
   SCENES.unlockConfirm,
@@ -208,6 +210,7 @@ const BOARD_SHEETS = [
 /** The pages that open over Pause and own the input while they are up (and the Board's own warnings). */
 export const COVERING_SCENES = [
   SCENES.rules,
+  SCENES.missionGuide,
   SCENES.settings,
   SCENES.playerStats,
   SCENES.manualAdjust,
@@ -242,6 +245,7 @@ export const PAUSE_SHEETS = [
   SCENES.manualAdjust,
   SCENES.playerStats,
   SCENES.rules,
+  SCENES.missionGuide,
   SCENES.settings,
   SCENES.pause,
 ];
@@ -266,6 +270,7 @@ export const COMPANIONS: Readonly<Record<string, readonly string[]>> = {
   [SCENES.pause]: [
     SCENES.settings,
     SCENES.rules,
+    SCENES.missionGuide,
     SCENES.unlocks,
     SCENES.saveData,
     SCENES.syncData,
@@ -285,7 +290,7 @@ export const COMPANIONS: Readonly<Record<string, readonly string[]>> = {
   [SCENES.saveData]: [SCENES.syncData],
   [SCENES.roomServer]: [SCENES.syncData],
   [SCENES.syncSetupPrompt]: [SCENES.syncData],
-  [SCENES.setupDeal]: [SCENES.choice, SCENES.inspect, SCENES.pause],
+  [SCENES.setupDeal]: [SCENES.choice, SCENES.inspect, SCENES.pause, SCENES.missionGuide],
   [SCENES.setup]: [SCENES.setCards, SCENES.inspect, SCENES.nameConflict],
   [SCENES.seats]: [SCENES.setCards, SCENES.inspect, SCENES.nameConflict],
   [SCENES.deckBuilder]: [SCENES.searchHelp, SCENES.poolPick, SCENES.cameoPick],

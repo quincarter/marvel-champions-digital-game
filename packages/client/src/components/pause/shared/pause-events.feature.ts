@@ -13,6 +13,7 @@ export const PAUSE_FEATURE = defineFeature<PauseEventDetail>(PAUSE_EVENT, {
       "full-game-log",
       "room",
       "rules-reference",
+      "mission-guide",
       "save-quit",
       "music",
       "report",

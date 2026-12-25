@@ -175,7 +175,7 @@ describe("the Briefing screen", () => {
     listeners.get("mc-choice-toggle")?.("opt-1" as never);
     expect(taken).toEqual(["opt-1"]);
     visit.end();
-    expect(stopped).toEqual([SCENES.inspect]);
+    expect(stopped).toEqual([SCENES.missionGuide, SCENES.inspect]);
     expect(listeners.has("mc-choice-toggle")).toBe(false);
   });
 

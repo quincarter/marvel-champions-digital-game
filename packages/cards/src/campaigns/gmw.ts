@@ -172,6 +172,7 @@ function composition(prefix: string, citation: string, extraSets: readonly strin
   return {
     id: `${prefix}.composition.sets`,
     text: "(Not printed: makes this scenario's Campaign Challenge side scheme and Badoon Headhunter cards available to its own setup instructions below.)",
+    unprinted: true,
     citation,
     step: {
       kind: "betweenGames",
@@ -358,6 +359,7 @@ function healSetup(prefix: string, citation: string): readonly CampaignInstructi
     {
       id: `${prefix}.setup.heal-effect`,
       text: "(The heal half of the same sentence: each player who paid the unit begins this scenario at their full hit point value.)",
+      unprinted: true,
       citation,
       whenModes: { expertCampaign: true },
       step: {

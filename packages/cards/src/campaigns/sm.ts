@@ -169,6 +169,7 @@ function composeCampaignSets(prefix: string, citation: string): CampaignInstruct
   return {
     id: `${prefix}.composition.sets`,
     text: "(Not printed: makes this box's campaign-specific and reputation-track cards available to this scenario's own setup instructions.)",
+    unprinted: true,
     citation,
     step: {
       kind: "betweenGames",
@@ -218,6 +219,7 @@ function bringIntoGame(
   return {
     id,
     text: `(Not printed: sets ${name} aside for this scenario, to be put into play by the setup instruction that names it.)`,
+    unprinted: true,
     citation,
     step: {
       kind: "betweenGames",

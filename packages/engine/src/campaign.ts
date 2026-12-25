@@ -267,6 +267,8 @@ export interface CampaignInstruction {
   readonly id: string;
   /** The printed sentence, verbatim: shown in the between-games step list and in the log's history. */
   readonly text: string;
+  /** Not one of the rulebook's instructions: a step the box needs in between, which a page of its rules leaves out. */
+  readonly unprinted?: true;
   readonly citation: string;
   /**
    * `{ expertCampaign: true }` is the printed "**Expert Campaign Only**" prefix (MC10 p. 3: "Players should ignore

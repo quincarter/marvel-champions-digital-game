@@ -33,6 +33,16 @@ describe("the rulebooks", () => {
     }
   });
 
+  it("prints the Rules Reference's errata to the campaign rulebooks (RRG v1.8 pp. 66-67)", async () => {
+    const corrected = async (id: string): Promise<readonly string[]> =>
+      (await loadBook(BOOKS.find((book) => book.id === id)!)).flatMap((section) =>
+        section.blocks.map((block) => block.text).filter((text) => text.includes("(RRG v1.8 errata.)")),
+      );
+    expect((await corrected("book:mc16"))[0]).toMatch(/^Expert Campaign Only: When setup ends, in player order/);
+    expect((await corrected("book:mc21"))[0]).toContain("When a minion schemes");
+    expect((await corrected("book:mc27"))[0]).toMatch(/^During the Resolve Mulligans step/);
+  });
+
   it("has a page picture for every all-art page of a campaign rulebook (#446)", async () => {
     for (const book of BOOKS.filter((b) => b.id.startsWith("book:mc"))) {
       expect(book.pageArtId, book.id).toBeDefined();

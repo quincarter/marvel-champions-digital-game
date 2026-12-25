@@ -380,6 +380,7 @@ const TABLE_OVERLAYS: readonly string[] = [
   SCENES.evidence,
   SCENES.pause,
   SCENES.rules,
+  SCENES.missionGuide,
   SCENES.settings,
   SCENES.roundDebrief,
   SCENES.campaignBeat,

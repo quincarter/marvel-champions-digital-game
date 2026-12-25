@@ -215,7 +215,7 @@ async function swipe(page: Page, from: { x: number; y: number }, to: { x: number
   await cdp.detach();
 }
 
-test("on a phone, a swipe that lifts over MENU does not press it (issue #227)", async ({ page }, info) => {
+test("on a phone, a swipe that lifts over MENU or GUIDE presses neither (issue #227)", async ({ page }, info) => {
   test.skip(info.project.name !== "phone", "a finger's lift");
   test.setTimeout(180_000);
   const errors = trackPageErrors(page);
@@ -226,12 +226,15 @@ test("on a phone, a swipe that lifts over MENU does not press it (issue #227)", 
     await settle(page);
     const scenes = await activeScenes(page);
     expect(scenes, what).not.toContain("PauseOverlay");
+    expect(scenes, what).not.toContain("MissionGuideOverlay");
   };
   const swipeOnto = async (fromY: number, what: string): Promise<void> => {
-    const rect = await menuRect(page);
-    const to = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
-    await swipe(page, { x: to.x - 60, y: fromY }, to);
-    await nothingFired(`${what}, lifted over MENU`);
+    for (const key of ["menu", "guide"]) {
+      const rect = new Map((await debug<[string, Rect][]>(page, "rects"))!).get(key)!;
+      const to = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+      await swipe(page, { x: to.x - 60, y: fromY }, to);
+      await nothingFired(`${what}, lifted over ${key}`);
+    }
   };
   // Over the sheet's options.
   await swipeOnto(view.height * 0.45, "a swipe from the sheet's options");

@@ -42,6 +42,7 @@
 import { hit } from "../tokens.js";
 import { CARD_ASPECT, formFactorFor, type FormFactor, type Rect } from "./layout.js";
 import { setupColumnWidth, setupMetrics } from "./setup-metrics.js";
+import { floatingThemeSlot, themeHitRect } from "./theme-button.js";
 
 export const HEADER_HEIGHT = 92;
 /** Where `titleRow` starts inside the header bar — the padding that keeps Bangers' ascenders off the viewport edge. */
@@ -73,7 +74,12 @@ const SECTION_HEADER_ROOM = 30;
 export function setupHeaderButton(width: number, height: number, index: number): { rect: Rect; hit: Rect } {
   const formFactor = formFactorFor(width, height);
   const { pad } = setupMetrics(width, height);
-  const buttonWidth = formFactor === "phone" ? 72 : 88;
+  let buttonWidth = 88;
+  if (formFactor === "phone") {
+    // On a small phone two buttons share what is right of the dark mode tab's press area.
+    const tab = themeHitRect(floatingThemeSlot({ width }));
+    buttonWidth = Math.min(72, Math.floor((width - pad - HEADER_BUTTON_GAP - (tab.x + tab.width)) / 2));
+  }
   const x = width - pad - buttonWidth - index * (buttonWidth + HEADER_BUTTON_GAP);
   const top = formFactor === "phoneLandscape" ? 8 : 6;
   return {

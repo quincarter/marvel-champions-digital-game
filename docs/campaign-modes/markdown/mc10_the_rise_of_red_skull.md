@@ -607,6 +607,10 @@ _Remove Red Skull (I) and add Red Skull (III) for expert mode._
 
 _The Hydra Assault and Hydra Patrol sets can be removed from this scenario and/or added to other scenarios when using the scenario customization rules._ 
 
+### SIDE SCHEME DECK 
+
+The **Setup** instructions on The Rise of Red Skull 1A instructs the players to create the side-scheme deck. To do this, search the encounter deck for each side scheme and shuffle them together into their own deck. This is the side-scheme deck. Set it next to the main-scheme deck. 
+
 The side-scheme deck has its own discard pile. When a side-scheme is defeated or otherwise discarded, place it in the side-scheme discard pile. If the side-scheme deck is ever empty, shuffle the side-scheme discard pile into the side-scheme deck. There is no penalty for doing this. 
 
 ### **CAMPAIGN INSTRUCTIONS** 
@@ -626,10 +630,6 @@ The side-scheme deck has its own discard pile. When a side-scheme is defeated or
 - **» Expert Campaign Only** : Each player who was recorded as being engaged with an enemy deals themselves an encounter card. 
 
 - **» Expert Campaign Only** : If the players lose this game, Red Skull conquers the world and the players lose the campaign. 
-
-### SIDE SCHEME DECK 
-
-The **Setup** instructions on The Rise of Red Skull 1A instructs the players to create the side-scheme deck. To do this, search the encounter deck for each side scheme and shuffle them together into their own deck. This is the side-scheme deck. Set it next to the main-scheme deck. 
 
 ### VICTORY: 
 

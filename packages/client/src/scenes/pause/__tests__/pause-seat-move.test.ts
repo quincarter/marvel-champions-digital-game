@@ -34,6 +34,7 @@ describe("Pause's Move to another device", () => {
         watchLinkShown: () => false,
         logExpanded: () => false,
         seatMoveLabel: () => label,
+        missionGuide: () => null,
         openSeatMove: () => (opened += 1),
       }) as unknown as QuickHost;
     expect(quickEntriesOf(host(null), null).some((row) => row.id === "seat-move")).toBe(false);

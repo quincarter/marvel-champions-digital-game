@@ -342,6 +342,7 @@ const selectMissionCards = (): readonly EffectSpec[] => [
 const MISSION_AREA: CampaignInstruction = {
   id: "mc45.setup.mission-area",
   text: "Put the selected [MISSION] side scheme and the selected [OVERSEER] minion into play in the mission area, and Mission Team into play under the first player's control.",
+  unprinted: true,
   citation: AREA_PAGE,
   step: {
     kind: "inGame",
@@ -397,19 +398,25 @@ const SETUP_CELLS: readonly CampaignInstruction[] = [
   cardsFor("mc45.setup.liberate", LIBERATE.setup, missionIs(LIBERATE.name), [
     setAside(DESPERATE_MEASURES, constant(DESPERATE_MEASURES_COPIES)),
   ]),
-  cardsFor(
-    "mc45.setup.evacuate.cards",
-    "Set a copy of Panicked Refugees aside for each player, to be shuffled in by the next instruction.",
-    missionIs(EVACUATE.name),
-    [PANICKED_REFUGEES_FOR_EACH],
-  ),
+  {
+    ...cardsFor(
+      "mc45.setup.evacuate.cards",
+      "Set a copy of Panicked Refugees aside for each player, to be shuffled in by the next instruction.",
+      missionIs(EVACUATE.name),
+      [PANICKED_REFUGEES_FOR_EACH],
+    ),
+    unprinted: true,
+  },
   inGame("mc45.setup.evacuate", EVACUATE.setup, missionIs(EVACUATE.name), shufflePanickedRefugees()),
-  cardsFor(
-    "mc45.setup.sabotage.cards",
-    "Set the North American Sea Wall side scheme aside, to be shuffled in by the next instruction.",
-    missionIs(SABOTAGE.name),
-    [setAside(NORTH_AMERICAN_SEA_WALL)],
-  ),
+  {
+    ...cardsFor(
+      "mc45.setup.sabotage.cards",
+      "Set the North American Sea Wall side scheme aside, to be shuffled in by the next instruction.",
+      missionIs(SABOTAGE.name),
+      [setAside(NORTH_AMERICAN_SEA_WALL)],
+    ),
+    unprinted: true,
+  },
   inGame("mc45.setup.sabotage", SABOTAGE.setup, missionIs(SABOTAGE.name), shuffleSeaWall()),
   cardsFor(
     "mc45.setup.find",
@@ -458,24 +465,30 @@ const CARRIED_ROWS: readonly CampaignInstruction[] = [
       ],
     },
   ]),
-  cardsFor(
-    "mc45.setup.carried.panicked-refugees.cards",
-    "Set a copy of Panicked Refugees aside for each player, to be shuffled in by the next instruction.",
-    resultIs(EVACUATE, AOA_NOT_DEFEATED),
-    [PANICKED_REFUGEES_FOR_EACH],
-  ),
+  {
+    ...cardsFor(
+      "mc45.setup.carried.panicked-refugees.cards",
+      "Set a copy of Panicked Refugees aside for each player, to be shuffled in by the next instruction.",
+      resultIs(EVACUATE, AOA_NOT_DEFEATED),
+      [PANICKED_REFUGEES_FOR_EACH],
+    ),
+    unprinted: true,
+  },
   inGame(
     "mc45.setup.carried.panicked-refugees",
     EVACUATE.notDefeated,
     resultIs(EVACUATE, AOA_NOT_DEFEATED),
     shufflePanickedRefugees(),
   ),
-  cardsFor(
-    "mc45.setup.carried.sea-wall.cards",
-    "Set the North American Sea Wall side scheme aside, to be shuffled in by the next instruction.",
-    resultIs(SABOTAGE, AOA_NOT_DEFEATED),
-    [setAside(NORTH_AMERICAN_SEA_WALL)],
-  ),
+  {
+    ...cardsFor(
+      "mc45.setup.carried.sea-wall.cards",
+      "Set the North American Sea Wall side scheme aside, to be shuffled in by the next instruction.",
+      resultIs(SABOTAGE, AOA_NOT_DEFEATED),
+      [setAside(NORTH_AMERICAN_SEA_WALL)],
+    ),
+    unprinted: true,
+  },
   inGame("mc45.setup.carried.sea-wall", SABOTAGE.notDefeated, resultIs(SABOTAGE, AOA_NOT_DEFEATED), shuffleSeaWall()),
 ];
 
@@ -532,6 +545,7 @@ const expertSetup = (n: number, page: string): readonly CampaignInstruction[] =>
 const PRELATE_OF_THE_OVERSEER: CampaignInstruction = {
   id: "mc45.s3.setup.prelate",
   text: "The [PRELATE] minions (179-183) are found on the reverse sides of the [OVERSEER] minions: remove the Prelate on the reverse of this game's Overseer from the game.",
+  unprinted: true,
   citation: "MC45 p. 14",
   step: {
     kind: "inGame",
@@ -625,6 +639,7 @@ const missionDefeatedRecord = (
 ): CampaignInstruction => ({
   id,
   text: `Record whether the ${name} [MISSION] side scheme was defeated, for the instructions that follow.`,
+  unprinted: true,
   citation,
   ...(when ? { when } : {}),
   step: {
@@ -646,6 +661,7 @@ function victory(n: number, page: string): readonly CampaignInstruction[] {
     {
       id: `${prefix}.overseer-record`,
       text: "Record whether the [OVERSEER] minion was defeated, for the instructions that follow.",
+      unprinted: true,
       citation: page,
       step: {
         kind: "record",
