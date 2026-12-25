@@ -1109,8 +1109,12 @@ export async function seedAosRun(
 }
 
 /** `stop`'s next issue, composed for its battle (`?screen=campaign-battle&campaign=aos`). */
-export async function seedAosComposed(service: CampaignService, stop: AosRunStop = "fresh"): Promise<CampaignRecord> {
-  const record = await seedAosRun(service, stop);
+export async function seedAosComposed(
+  service: CampaignService,
+  stop: AosRunStop = "fresh",
+  options: { readonly flipped?: boolean } = {},
+): Promise<CampaignRecord> {
+  const record = await seedAosRun(service, stop, options);
   return settle((answers) => service.compose(record, answers));
 }
 

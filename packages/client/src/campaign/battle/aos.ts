@@ -11,7 +11,7 @@ const boardTurns = (node: string): BattleBeat => ({
   on: { kind: "becameCard", cardIds: ["50181b", "50182b", "50183b"] },
   voice: "narrator",
   text: "One of the three at the top has picked a side, and it is not {you}'s.",
-  note: "That Board Member is attached to the villain now and never turns back, in this issue or any after it. If all three turn, you lose at once.",
+  note: "That Board Member is attached to the villain now and never turns back for the rest of the campaign. If all three turn, you lose at once.",
   citation: "MC50 p. 6",
 });
 
@@ -31,7 +31,7 @@ export const AOS_BATTLE: BattleStory = {
       on: { kind: "opening" },
       voice: "villain",
       text: "You followed the phone, {you}. I left it on for you.",
-      note: "Each attack on Black Widow first takes 1 threat off the main scheme. Then the top encounter card is discarded, and if it has a Preparation, that goes off before your attack.",
+      note: "Each attack on Black Widow first takes 1 threat off the main scheme. Then the top encounter card is discarded, and if it has a Preparation, that goes off before your attack. With no threat to remove, nothing happens.",
       citation: "MC50 p. 9",
     },
     {
@@ -52,7 +52,7 @@ export const AOS_BATTLE: BattleStory = {
       when: { flag: "minionsAndSideSchemes", is: true },
       voice: "narrator",
       text: "Somebody got away from the tunnel and made a call. The embassy is expecting {you}.",
-      note: "Alert Level starts with 1 threat for each minion and side scheme still in play when you won issue #1.",
+      note: "At the start, Alert Level gains 1 threat for each minion and side scheme still in play when you won issue #1.",
       citation: "MC50 p. 11",
     },
     {
@@ -93,7 +93,7 @@ export const AOS_BATTLE: BattleStory = {
       on: { kind: "mainSchemeStage", stage: 3 },
       voice: "villain",
       text: "You take my guests and do not say goodbye, {you}?",
-      note: "Last stage: remove all its threat to win. Every enemy attack hits a Rescued Captive instead, and if none are left in play, you lose.",
+      note: "Last stage: remove all its threat to win. Every enemy attack targets a Rescued Captive instead, and if none are left in play, you lose.",
       citation: "MC50 p. 11",
     },
     boardTurns("batroc"),
@@ -197,7 +197,7 @@ export const AOS_BATTLE: BattleStory = {
       when: { flag: "survivingThunderbolts", is: true },
       voice: "narrator",
       text: "Not every Thunderbolt was caught. Zemo still has friends in the building.",
-      note: "The Thunderbolts recorded in issue #4 are in the encounter deck, with their encounter sets.",
+      note: "The Thunderbolts recorded in issue #4 are in the encounter deck, with their encounter sets (Jolt comes without hers).",
       citation: "MC50 p. 19",
     },
     {

@@ -3,8 +3,8 @@ export const COMIC_ES_AOS: Readonly<Record<string, string>> = {
   // A Board Member turns, in any issue.
   "One of the three at the top has picked a side, and it is not {you}'s.":
     "Una de las tres personas al mando ha elegido bando, y no es el de {you}.",
-  "That Board Member is attached to the villain now and never turns back, in this issue or any after it. If all three turn, you lose at once.":
-    "Ese Miembro de la junta queda vinculado al villano y ya no vuelve atrás, ni en este número ni en los siguientes. Si cambian los tres, pierdes al momento.",
+  "That Board Member is attached to the villain now and never turns back for the rest of the campaign. If all three turn, you lose at once.":
+    "Ese Miembro de la junta queda vinculado al villano y ya no vuelve atrás en lo que queda de campaña. Si cambian los tres, pierdes al momento.",
   // Issue #1, Black Widow.
   "Sarah Garza is gone, and three board members say they know nothing. {friend}, one of them is lying.":
     "Sarah Garza ha desaparecido, y los tres miembros de la junta dicen no saber nada. {friend}, alguien miente.",
@@ -13,8 +13,8 @@ export const COMIC_ES_AOS: Readonly<Record<string, string>> = {
   "Take every secret counter off a Board Member and win, and you gain 1 evidence card. At 4 secrets, or 3 in expert mode, a member turns against you for good.":
     "Quítale todos los contadores de Secreto a un Miembro de la junta y gana, y consigues 1 carta de prueba. Con 4 secretos, o 3 en modo Experto, un miembro se vuelve contra ti para siempre.",
   "You followed the phone, {you}. I left it on for you.": "Has seguido el teléfono, {you}. Lo dejé encendido para ti.",
-  "Each attack on Black Widow first takes 1 threat off the main scheme. Then the top encounter card is discarded, and if it has a Preparation, that goes off before your attack.":
-    "Cada ataque contra la Viuda Negra quita primero 1 de amenaza del plan principal. Luego se descarta la primera carta de encuentro y, si tiene Planificación, se resuelve antes que tu ataque.",
+  "Each attack on Black Widow first takes 1 threat off the main scheme. Then the top encounter card is discarded, and if it has a Preparation, that goes off before your attack. With no threat to remove, nothing happens.":
+    "Cada ataque contra la Viuda Negra quita primero 1 de amenaza del plan principal. Luego se descarta la primera carta de encuentro y, si tiene Planificación, se resuelve antes que tu ataque. Si no hay amenaza que quitar, no pasa nada.",
   "One less thing for A.I.M. to report. {friend}, keep them quiet.":
     "Algo menos de lo que I.M.A. pueda informar. {friend}, que no se oiga nada.",
   "One less thing for A.I.M. to report. Better keep it that way.":
@@ -24,8 +24,8 @@ export const COMIC_ES_AOS: Readonly<Record<string, string>> = {
   // Issue #2, Batroc.
   "Somebody got away from the tunnel and made a call. The embassy is expecting {you}.":
     "Alguien escapó del túnel e hizo una llamada. En la embajada esperan a {you}.",
-  "Alert Level starts with 1 threat for each minion and side scheme still in play when you won issue #1.":
-    "Nivel de alerta empieza con 1 de amenaza por cada esbirro y plan secundario que seguía en juego cuando ganaste el número 1.",
+  "At the start, Alert Level gains 1 threat for each minion and side scheme still in play when you won issue #1.":
+    "Al empezar, Nivel de alerta gana 1 de amenaza por cada esbirro y plan secundario que seguía en juego cuando ganaste el número 1.",
   "Nobody left the tunnel to raise the alarm. The embassy guards are talking about lunch.":
     "Nadie salió del túnel para dar la alarma. Los guardias de la embajada hablan de qué van a comer.",
   "No minion or side scheme was in play when you won issue #1, so none adds threat to Alert Level.":
@@ -42,7 +42,7 @@ export const COMIC_ES_AOS: Readonly<Record<string, string>> = {
   "Alert Level is High: Batroc has +1 SCH and +1 ATK, and if 4 threat per hero builds up here, you lose. In hero form, spend any 1 resource to remove 1.":
     "Nivel de alerta está en Alto: Batroc tiene +1 PLA y +1 ATQ, y si aquí se acumulan 4 de amenaza por héroe, pierdes. En forma de héroe, gasta 1 recurso cualquiera para quitar 1.",
   "You take my guests and do not say goodbye, {you}?": "¿Te llevas a mis invitados sin despedirte, {you}?",
-  "Last stage: remove all its threat to win. Every enemy attack hits a Rescued Captive instead, and if none are left in play, you lose.":
+  "Last stage: remove all its threat to win. Every enemy attack targets a Rescued Captive instead, and if none are left in play, you lose.":
     "Última etapa: quítale toda la amenaza para ganar. Todos los ataques enemigos van contra un Prisionero liberado, y si no queda ninguno en juego, pierdes.",
   // Issue #3, M.O.D.O.K.
   "The people from the embassy drew us a map. {friend}, the cells are this way.":
@@ -58,7 +58,7 @@ export const COMIC_ES_AOS: Readonly<Record<string, string>> = {
   "The lock gives. The prisoner looks at {you}, then at the guards, and starts to smile.":
     "La cerradura cede. La persona de dentro mira a {you}, luego a los guardias, y empieza a sonreír.",
   "The freed Inhuman fights on your side. If they leave play, they go back to the Holding Cells, and you have to free them again.":
-    "El Inhumano liberado lucha de tu lado. Si sale del juego, vuelve a las Celdas de detención y tendrás que liberarlo otra vez.",
+    "Quien sale de la celda lucha de tu lado. Si abandona el juego, vuelve a las Celdas de detención y hay que liberar esa carta otra vez.",
   "Sarah Garza? S.H.I.E.L.D. sent us. {friend}, she's coming with us.":
     "¿Sarah Garza? Nos envía S.H.I.E.L.D. {friend}, ella viene con el equipo.",
   "Sarah Garza? S.H.I.E.L.D. sent me. Stay close.": "¿Sarah Garza? Me envía S.H.I.E.L.D. No te alejes.",
@@ -96,8 +96,8 @@ export const COMIC_ES_AOS: Readonly<Record<string, string>> = {
   // Issue #5, Baron Zemo.
   "Not every Thunderbolt was caught. Zemo still has friends in the building.":
     "No atraparon a todos los Thunderbolts. A Zemo todavía le quedan amigos en el edificio.",
-  "The Thunderbolts recorded in issue #4 are in the encounter deck, with their encounter sets.":
-    "Los Thunderbolts anotados en el número 4 están en el mazo de encuentros, con sus conjuntos de encuentros.",
+  "The Thunderbolts recorded in issue #4 are in the encounter deck, with their encounter sets (Jolt comes without hers).":
+    "Los Thunderbolts anotados en el número 4 están en el mazo de encuentros, con sus conjuntos de encuentros (Jolt, sin el suyo).",
   "The Thunderbolts are finished. Zemo has only the Board left to hide behind.":
     "Los Thunderbolts están acabados. A Zemo solo le queda esconderse detrás de la junta.",
   "No Thunderbolts were recorded in issue #4, so none are shuffled into the encounter deck.":

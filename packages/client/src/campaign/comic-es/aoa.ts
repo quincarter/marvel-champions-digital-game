@@ -60,7 +60,7 @@ export const COMIC_ES_AOA: Readonly<Record<string, string>> = {
   "Their Overseer is down! {friend}, tell the team the way is clear.":
     "¡El Capataz ha caído! {friend}, avisa al equipo de que hay vía libre.",
   "Their Overseer is down! Tell the team the way is clear.":
-    "¡El Capataz ha caído! Avisad al equipo de que hay vía libre.",
+    "¡El Capataz ha caído! Hay que avisar al equipo de que hay vía libre.",
   "A mission can't be defeated while a minion is there. With this one gone, clearing its threat is enough, unless another minion has joined. Win, and this Overseer won't be drawn again.":
     "Una misión no puede ser derrotada mientras haya un esbirro en ella. Sin este, basta con quitarle toda la amenaza, salvo que haya llegado otro esbirro. Si ganas, este Capataz no volverá a salir.",
   // How the last mission went.
@@ -74,6 +74,23 @@ export const COMIC_ES_AOA: Readonly<Record<string, string>> = {
     "No dejo de pensar en la última misión. Esta tiene que salir bien.",
   "The last issue's mission was not defeated. What that cost you stays for the rest of the run.":
     "La misión del número anterior no fue derrotada. Lo que te costó dura el resto de la campaña.",
+  "Word of the last mission travels faster than {you} does. The Resistance is starting to believe.":
+    "La noticia de la última misión viaja más rápido que {you}. La Resistencia empieza a creer.",
+  "We left the last mission unfinished. {friend}, not this time.":
+    "La última misión quedó a medias. {friend}, esta vez no.",
+  "I left the last mission unfinished. Not this time.": "La última misión quedó a medias. Esta vez no.",
+  "The last mission is done, and somebody has painted {you}'s name on a wall.":
+    "La última misión está cumplida, y alguien ha pintado el nombre de {you} en una pared.",
+  "The last mission still keeps me awake. {friend}, let's get this one right.":
+    "La última misión todavía me quita el sueño. {friend}, hagamos bien esta.",
+  "The last mission still keeps me awake. This one has to go right.":
+    "La última misión todavía me quita el sueño. Esta tiene que salir como es debido.",
+  "The last mission came home. In a world that is coming apart, a few people sleep soundly because of {you}.":
+    "La última misión salió bien. En un mundo que se deshace, unas pocas personas duermen tranquilas gracias a {you}.",
+  "We never finished the last mission. {friend}, this is the one that counts.":
+    "No llegamos a cumplir la última misión. {friend}, esta es la que cuenta.",
+  "I never finished the last mission. This is the one that counts.":
+    "No llegué a cumplir la última misión. Esta es la que cuenta.",
   // Issue #1, Unus.
   "They call me Untouchable, {you}. Do come closer and find out why.":
     "Me llaman el Intocable, {you}. Acércate y descubre por qué.",
@@ -85,21 +102,21 @@ export const COMIC_ES_AOA: Readonly<Record<string, string>> = {
     "Derrotar Huestes interminables pone 3 de amenaza en Acervo genético.",
   // Issue #2, the Four Horsemen.
   "Look well, {you}. Nobody sees all four of us twice.": "Míranos bien, {you}. Nadie nos ve a los cuatro dos veces.",
-  "Only the Horseman with the active counter activates, then it passes to the next. None of the four can be defeated while another still has hit points, so all four have to go down together.":
-    "Solo se activa el Jinete que tiene el contador de villano activo, que luego pasa al siguiente. Ninguno puede ser derrotado mientras a otro le queden puntos de vida, así que los cuatro tienen que caer juntos.",
+  "In the villain phase only the Horseman with the active counter activates, then it passes to the next, though some encounter cards activate the others. None of the four can be defeated while another still has hit points, so all four have to go down together.":
+    "En la fase del villano solo se activa el Jinete que tiene el contador de villano activo, que luego pasa al siguiente, aunque algunas cartas de encuentro activan a los demás. Ninguno puede ser derrotado mientras a otro le queden puntos de vida, así que los cuatro tienen que caer juntos.",
   "The scheme falls apart, and the Horseman behind it takes something in return.":
     "El plan se viene abajo, y el Jinete que lo tramaba se cobra algo a cambio.",
   "Each Horseman's side scheme costs whoever defeats it: an upgrade or support, 10 cards off their deck, their identity's text until the next villain phase, or 1 damage to each of their characters.":
     "El plan secundario de cada Jinete le cuesta algo a quien lo derrota: una mejora o un apoyo, 10 cartas de su mazo, el texto de su identidad hasta la siguiente fase del villano, o 1 de daño a cada uno de sus personajes.",
-  "Hooves ring out over the ruins, and a Horseman who should be finished climbs back up.":
-    "Resuenan cascos sobre las ruinas, y un Jinete que debería estar acabado vuelve a montar.",
+  "Hooves ring out over the ruins, and a Horseman swings up into a golden saddle.":
+    "Resuenan cascos sobre las ruinas, y un Jinete monta en una silla dorada.",
   "The Horseman with Golden Horse counts as having at least 1 hit point, so the others can't be defeated. To discard it, attack that Horseman, then take their Forced Response as if they had attacked you.":
     "El Jinete con Caballo dorado cuenta como si tuviera al menos 1 punto de vida, así que los demás no pueden ser derrotados. Para descartarlo, ataca a ese Jinete y sufre su Respuesta obligada como si te hubiera atacado.",
   // Issue #3, Apocalypse.
   "I have buried every hero who stood where you are standing, {you}.":
     "He enterrado a cuantos héroes pisaron el suelo que pisas, {you}.",
-  "For now, bringing Apocalypse to 0 hit points only heals him and removes threat from the main scheme. First clear his three side schemes in turn. None of them loses threat while a Prelate is in play.":
-    "Por ahora, dejar a Apocalipsis a 0 puntos de vida solo lo cura y quita amenaza del plan principal. Primero derrota sus tres planes secundarios, uno tras otro. Ninguno pierde amenaza mientras haya un Prelado en juego.",
+  "For now, at 0 hit points Apocalypse isn't defeated: he loses his attachments, heals in full, and threat comes off the main scheme. First clear his three side schemes in turn. None of them loses threat while a Prelate is in play.":
+    "Por ahora, con 0 puntos de vida Apocalipsis no es derrotado: pierde sus accesorios, se cura del todo y se quita amenaza del plan principal. Primero derrota sus tres planes secundarios, uno tras otro. Ninguno pierde amenaza mientras haya un Prelado en juego.",
   "That was his city. {friend}, next is his front door.": "Esa era su ciudad. {friend}, ahora toca su puerta.",
   "That was his city. Next is his front door.": "Esa era su ciudad. Ahora toca su puerta.",
   "The Towering Citadel is next, then The Tyrant's Throne. The first player reveals another Prelate, and every other player is dealt an encounter card.":

@@ -18,7 +18,7 @@ import {
   type Played,
 } from "./battle-story-testing.js";
 
-const { battle, opening, lines } = battlesOf<AoaRunStop>("aoa", seedAoaComposed);
+const { battle, opening, lines, told } = battlesOf<AoaRunStop>("aoa", seedAoaComposed);
 const flag = (value: boolean): LogValue => ({ kind: "flag", value });
 const choice = (option: string): LogValue => ({ kind: "choice", option });
 
@@ -78,7 +78,38 @@ describe("Age of Apocalypse's battle lines", () => {
     const overseer = Object.values(game.instances).find((each) => /^45(179|18[0-3])a$/.test(each.cardId as string))!;
     const cleared = finish(game, "damage", overseer.instanceId);
     expect(lines("unus", cleared)).toEqual(["unus-overseer"]);
-    expect(lines("unus", finish(cleared.state, "threat", mission.instanceId))).toEqual([`unus-${row.id}-won`]);
+    const won = finish(cleared.state, "threat", mission.instanceId);
+    expect(lines("unus", won)).toEqual([`unus-${row.id}-won`]);
+    // An ability that answers an ally leaving play (Web of Life and Destiny) splits the defeat from the turning over.
+    const turned = won.events.findIndex((event) => event.type === "cardFlippedToOtherFace");
+    expect(turned).toBeGreaterThan(0);
+    const split = [[], won.events.slice(0, turned), won.events.slice(turned)];
+    const ids = told("unus", split, won.state);
+    expect(ids).toContain(`unus-${row.id}-won`);
+    expect(ids).not.toContain(`unus-${row.id}-lost`);
+  }, 60_000);
+
+  test("Golden Horse finds its rider", async () => {
+    const game = await battle("afterIssue1");
+    const horse = find(game, "45090").instanceId;
+    // Dealt to the first player, to be revealed this villain phase.
+    let state: GameState = {
+      ...game,
+      players: game.players.map((seat, at) => (at === 0 ? { ...seat, dealtEncounter: [horse] } : seat)),
+      encounterDecks: Object.fromEntries(
+        Object.entries(game.encounterDecks).map(([id, each]) => [
+          id,
+          { ...each, deck: each.deck.filter((card) => card !== horse) },
+        ]),
+      ),
+    };
+    const events: GameEvent[] = [];
+    for (const { playerId } of game.players) {
+      const ended = play(state, { type: "endTurn", playerId });
+      state = ended.state;
+      events.push(...ended.events);
+    }
+    expect(lines("four-horsemen", { state, events })).toContain("horsemen-horse");
   }, 60_000);
 
   test("Apocalypse's side schemes fall in turn, and the last one leaves him mortal", async () => {

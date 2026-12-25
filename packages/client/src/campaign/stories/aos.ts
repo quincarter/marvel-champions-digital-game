@@ -155,7 +155,7 @@ const EVIDENCE_SETUPS = (page: string) =>
   note(
     "done",
     "Evidence setups",
-    "After mulligans, each evidence card you hold offers each hero its Setup: a secret counter for a collection search, or 1 threat for a deck search.",
+    "After mulligans, each evidence card you hold makes each hero two offers: a secret counter for a collection search, and 1 threat for a deck search.",
     page,
   );
 const EXPERT = (page: string) =>
@@ -169,7 +169,7 @@ const RECORDED = (page: string, extra: string) =>
   note(
     "later",
     "Recorded at the end",
-    `The Board Members' secrets and faces go in the log. ${extra}A Board Member with no secrets left earns an evidence card.`,
+    `The Board Members' secrets and faces go in the log. ${extra}If at least one Board Member who hasn't turned has no secrets left, you gain one evidence card.`,
     page,
   );
 
@@ -247,7 +247,7 @@ export const AOS_STORY: CampaignStory = {
         note(
           "done",
           "Alert Level",
-          "It starts with threat equal to the minions and side schemes recorded after scenario 1.",
+          "It gains threat equal to the minions and side schemes recorded after scenario 1.",
           "MC50 p. 11",
         ),
         EVIDENCE_SETUPS("MC50 p. 11"),

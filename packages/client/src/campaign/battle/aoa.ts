@@ -122,7 +122,7 @@ function missionBeats(node: string, issuePage: string): readonly BattleBeat[] {
       on: { kind: "opening" },
       when: { flag: "currentMission", is: true, equals: name },
       ...opening,
-      citation: `MC45 pp. 5, 6, ${issuePage}`,
+      citation: `MC45 pp. 5, 6, ${issuePage}, 24`,
     })),
     {
       id: `${node}-overseer`,
@@ -151,13 +151,13 @@ function missionBeats(node: string, issuePage: string): readonly BattleBeat[] {
 }
 
 /** How the last issue's mission went, as issues #2 to #5 open (MC45 p. 24). */
-const lastMission = (node: string): readonly BattleBeat[] => [
+const lastMission = (node: string, won: string, lost: string, lostSolo: string): readonly BattleBeat[] => [
   {
     id: `${node}-last-won`,
     on: { kind: "opening" },
     when: { flag: "missionDefeated", is: true },
     voice: "narrator",
-    text: "Somewhere, people are breathing easier because {you} came through on the last mission.",
+    text: won,
     note: "The last issue's mission was defeated. What it won you stays for the rest of the run.",
     citation: "MC45 p. 24",
   },
@@ -166,8 +166,8 @@ const lastMission = (node: string): readonly BattleBeat[] => [
     on: { kind: "opening" },
     when: { flag: "missionDefeated", is: false },
     voice: "you",
-    text: "I keep thinking about the last mission. {friend}, this one we bring home.",
-    solo: "I keep thinking about the last mission. This one comes home.",
+    text: lost,
+    solo: lostSolo,
     note: "The last issue's mission was not defeated. What that cost you stays for the rest of the run.",
     citation: "MC45 p. 24",
   },
@@ -193,13 +193,18 @@ export const AOA_BATTLE: BattleStory = {
     },
   ],
   "four-horsemen": [
-    ...lastMission("horsemen"),
+    ...lastMission(
+      "horsemen",
+      "Somewhere, people are breathing easier because {you} came through on the last mission.",
+      "I keep thinking about the last mission. {friend}, this one we bring home.",
+      "I keep thinking about the last mission. This one comes home.",
+    ),
     {
       id: "horsemen-opening",
       on: { kind: "opening" },
       voice: "villain",
       text: "Look well, {you}. Nobody sees all four of us twice.",
-      note: "Only the Horseman with the active counter activates, then it passes to the next. None of the four can be defeated while another still has hit points, so all four have to go down together.",
+      note: "In the villain phase only the Horseman with the active counter activates, then it passes to the next, though some encounter cards activate the others. None of the four can be defeated while another still has hit points, so all four have to go down together.",
       citation: "MC45 p. 11",
     },
     ...missionBeats("horsemen", "12"),
@@ -214,18 +219,23 @@ export const AOA_BATTLE: BattleStory = {
       id: "horsemen-horse",
       on: { kind: "attached", cardId: "45090", to: "villain" },
       voice: "narrator",
-      text: "Hooves ring out over the ruins, and a Horseman who should be finished climbs back up.",
+      text: "Hooves ring out over the ruins, and a Horseman swings up into a golden saddle.",
       note: "The Horseman with Golden Horse counts as having at least 1 hit point, so the others can't be defeated. To discard it, attack that Horseman, then take their Forced Response as if they had attacked you.",
     },
   ],
   apocalypse: [
-    ...lastMission("apocalypse"),
+    ...lastMission(
+      "apocalypse",
+      "Word of the last mission travels faster than {you} does. The Resistance is starting to believe.",
+      "We left the last mission unfinished. {friend}, not this time.",
+      "I left the last mission unfinished. Not this time.",
+    ),
     {
       id: "apocalypse-opening",
       on: { kind: "opening" },
       voice: "villain",
       text: "I have buried every hero who stood where you are standing, {you}.",
-      note: "For now, bringing Apocalypse to 0 hit points only heals him and removes threat from the main scheme. First clear his three side schemes in turn. None of them loses threat while a Prelate is in play.",
+      note: "For now, at 0 hit points Apocalypse isn't defeated: he loses his attachments, heals in full, and threat comes off the main scheme. First clear his three side schemes in turn. None of them loses threat while a Prelate is in play.",
       citation: "MC45 p. 14",
     },
     ...missionBeats("apocalypse", "14"),
@@ -247,7 +257,12 @@ export const AOA_BATTLE: BattleStory = {
     },
   ],
   "dark-beast": [
-    ...lastMission("beast"),
+    ...lastMission(
+      "beast",
+      "The last mission is done, and somebody has painted {you}'s name on a wall.",
+      "The last mission still keeps me awake. {friend}, let's get this one right.",
+      "The last mission still keeps me awake. This one has to go right.",
+    ),
     {
       id: "beast-opening",
       on: { kind: "opening" },
@@ -266,7 +281,12 @@ export const AOA_BATTLE: BattleStory = {
     },
   ],
   "en-sabah-nur": [
-    ...lastMission("nur"),
+    ...lastMission(
+      "nur",
+      "The last mission came home. In a world that is coming apart, a few people sleep soundly because of {you}.",
+      "We never finished the last mission. {friend}, this is the one that counts.",
+      "I never finished the last mission. This is the one that counts.",
+    ),
     {
       id: "nur-opening",
       on: { kind: "opening" },
@@ -282,7 +302,7 @@ export const AOA_BATTLE: BattleStory = {
       text: "The Professor is running out of time. {friend}, that cure comes home with us.",
       solo: "The Professor is running out of time. That cure comes home with me.",
       note: "Protect the Professor decides the campaign. If all 4 attempts run out, you lose this game. If you beat Apocalypse without defeating the mission first, you lose the campaign.",
-      citation: "MC45 p. 20",
+      citation: "MC45 pp. 5, 6, 20",
     },
     {
       id: "nur-professor-won",

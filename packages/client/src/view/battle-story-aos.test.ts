@@ -16,7 +16,9 @@ import {
   withLog,
 } from "./battle-story-testing.js";
 
-const { battle, opening, lines } = battlesOf<AosRunStop>("aos", seedAosComposed);
+const { battle, opening, lines, told } = battlesOf<AosRunStop>("aos", seedAosComposed);
+/** The same run with the Chief Tactical Officer recorded as turned in issue #3. */
+const betrayed = battlesOf<AosRunStop>("aos", (service, stop) => seedAosComposed(service, stop, { flipped: true }));
 const main = (game: GameState) => game.mainScheme!.instanceId;
 /** `amount` counters put on a card by hand, or taken off. */
 const count = (game: GameState, id: string, counterType: string, amount: number) =>
@@ -72,13 +74,27 @@ describe("Agents of S.H.I.E.L.D.'s battle lines", () => {
     expect(lines("black-widow", count(game, "50182a", "secret", 4))).toEqual(["widow-board"]);
   }, 60_000);
 
+  test("a Board Member who turned in an earlier issue is no news, and the next one is", async () => {
+    const { state, events } = await betrayed.launch("afterIssue3");
+    expect(events.some((event) => event.type === "cardFlippedToOtherFace")).toBe(true);
+    const game = play(state, null);
+    expect(told("thunderbolts", [events, game.events], game.state)).not.toContain("bolts-board");
+    const next = count(game.state, "50182a", "secret", 4);
+    expect(told("thunderbolts", [events, game.events, next.events], next.state)).toContain("bolts-board");
+  }, 60_000);
+
   test("the embassy: the alarm, then the way in and the way out", async () => {
     const game = await battle("afterIssue1");
     const alarm = patch(game, find(game, "50090a").instanceId, { threat: 4 * game.players.length });
     expect(lines("batroc", play(alarm, { type: "changeForm", playerId: first(game).playerId }))).toEqual([
       "batroc-alert",
     ]);
-    expect(lines("batroc", clear(heroForm(game), "50087a"))).toEqual(["batroc-locate"]);
+    const inside = clear(heroForm(game), "50087a");
+    expect(lines("batroc", inside)).toEqual(["batroc-locate"]);
+    // Stage 2's first option moves on; the other, "Do not advance", looks for one more captive.
+    const out = clear(inside.state, "50087a", true);
+    // Stage 3 also turns Alert Level High.
+    expect(lines("batroc", out)).toEqual(["batroc-alert", "batroc-extract"]);
   }, 60_000);
 
   test("a Holding Cell opens on whoever is inside", async () => {

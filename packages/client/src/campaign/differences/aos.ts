@@ -33,8 +33,8 @@ const board = (node: string, page: string): MissionDifference => ({
     {
       when: { flag: "evidence", is: true },
       campaign: true,
-      en: "After mulligans, each evidence card you hold offers every player a card, for a secret or 1 threat.",
-      es: "Tras cambiar las manos iniciales, cada carta de prueba que tienes ofrece una carta a cada jugador, a cambio de un secreto o de 1 de amenaza.",
+      en: "After mulligans, each evidence card you hold makes every player two offers: a secret for a card from the collection, and 1 threat for a card from their deck.",
+      es: "Tras cambiar las manos iniciales, cada carta de prueba que tienes hace dos ofertas a cada jugador: un secreto por una carta de la colección y 1 de amenaza por una carta de su mazo.",
     },
     PERSISTENT_HP,
   ],
@@ -58,8 +58,8 @@ export const AOS_DIFFERENCES: MissionDifferences = {
       from: "scenario",
       title: { en: "A minion each from the start", es: "Un esbirro por jugador desde el inicio" },
       text: {
-        en: "Each player starts engaged with a minion from the encounter deck. The main scheme gains threat each round by her stage number: the higher her stage, the faster it fills.",
-        es: "Cada jugador empieza enfrentado a un esbirro del mazo de Encuentros. El plan principal gana amenaza cada ronda según el número de etapa de la villana: cuanto más alta, más rápido se llena.",
+        en: "Each player starts engaged with a minion from the encounter deck. Each round the main scheme gains threat equal to her stage number per hero: the higher her stage, the faster it fills.",
+        es: "Cada jugador empieza enfrentado a un esbirro del mazo de Encuentros. Cada ronda, el plan principal gana tanta amenaza por héroe como el número de etapa de la villana: cuanto más alta, más rápido se llena.",
       },
       page: "MC50 p. 9",
       cards: ["50067a"],
@@ -123,7 +123,7 @@ export const AOS_DIFFERENCES: MissionDifferences = {
       from: "scenario",
       title: { en: "Free them, then get them out", es: "Libéralos y sácalos de ahí" },
       text: {
-        en: "Each time you clear stage 2, a Rescued Captive joins you and you choose: go back for another, or move on. In stage 3 every enemy attack hits a Rescued Captive. With none in play there, you lose.",
+        en: "Each time you clear stage 2, a Rescued Captive joins you and you choose: go back for another, or move on. In stage 3 every enemy attack targets a Rescued Captive. With none in play there, you lose.",
         es: "Cada vez que dejas la etapa 2 sin amenaza se te une un Prisionero liberado y eliges: volver a por otro o seguir adelante. En la etapa 3 todos los ataques enemigos van contra un Prisionero liberado. Si allí no queda ninguno en juego, pierdes.",
       },
       page: "MC50 p. 11",
@@ -141,8 +141,8 @@ export const AOS_DIFFERENCES: MissionDifferences = {
       from: "scenario",
       title: { en: "Keep it quiet", es: "No hagas ruido" },
       text: {
-        en: "Alert Level gains threat after each Batroc attack, and when a character is defeated except by consequential damage. At 4 threat per hero it turns High. There, 4 per hero again and you lose.",
-        es: "Nivel de alerta gana amenaza después de cada ataque de Batroc y cuando un personaje es derrotado, salvo por daño derivado. Con 4 de amenaza por héroe pasa a Alto. Ahí, si vuelve a llegar a 4 por héroe, pierdes.",
+        en: "Alert Level gains threat after each Batroc attack, and when a character is defeated except by consequential damage. At 4 threat per hero, or when stage 3 begins, it turns High. There, 4 per hero again and you lose.",
+        es: "Nivel de alerta gana amenaza después de cada ataque de Batroc y cuando un personaje es derrotado, salvo por daño derivado. Con 4 de amenaza por héroe, o al empezar la etapa 3, pasa a Alto. Ahí, si vuelve a llegar a 4 por héroe, pierdes.",
       },
       page: "MC50 p. 11",
       cards: ["50086a", "50090a"],
@@ -150,8 +150,8 @@ export const AOS_DIFFERENCES: MissionDifferences = {
         {
           when: { flag: "minionsAndSideSchemes", is: true },
           campaign: true,
-          en: "It starts with 1 threat for each minion and side scheme left in play in issue #1.",
-          es: "Empieza con 1 de amenaza por cada esbirro y plan secundario que quedó en juego en el número 1.",
+          en: "At the start, it gains 1 threat for each minion and side scheme left in play in issue #1.",
+          es: "Al empezar, gana 1 de amenaza por cada esbirro y plan secundario que quedó en juego en el número 1.",
         },
       ],
     },
@@ -182,8 +182,8 @@ export const AOS_DIFFERENCES: MissionDifferences = {
       from: "scenario",
       title: { en: "The Adaptoids keep improving", es: "Los Adaptoides no dejan de mejorar" },
       text: {
-        en: "Four upgrades can make every Adaptoid stronger. One starts in play, and another comes out each time the main scheme fills. If it fills with none left to add, you lose.",
-        es: "Hay cuatro mejoras que hacen más fuerte a cada Adaptoide. Una empieza en juego y sale otra cada vez que se llena el plan principal. Si se llena y no queda ninguna, pierdes.",
+        en: "Four upgrades can make every Adaptoid stronger. One starts in play, and another comes out each time the main scheme fills. When the last one comes out, you lose.",
+        es: "Hay cuatro mejoras que hacen más fuerte a cada Adaptoide. Una empieza en juego y sale otra cada vez que se llena el plan principal. Cuando sale la última, pierdes.",
       },
       page: "MC50 p. 13",
       cards: ["50104a", "50109", "50110", "50111", "50112", "50113"],
@@ -289,7 +289,7 @@ export const AOS_DIFFERENCES: MissionDifferences = {
         es: "Los Miembros de la junta conservan sus secretos o su bando. Los cuatro esbirros Adaptoide están en el mazo de Encuentros.",
       },
       page: "MC50 p. 19",
-      cards: ["50113"],
+      cards: ["50113", "50133"],
       add: [
         {
           when: { flag: "adaptoidEnvironments", is: true },
@@ -300,8 +300,8 @@ export const AOS_DIFFERENCES: MissionDifferences = {
         {
           when: { flag: "survivingThunderbolts", is: true },
           campaign: true,
-          en: "Thunderbolt minions recorded in issue #4 are in the encounter deck, with their sets.",
-          es: "Los esbirros Thunderbolt anotados en el número 4 están en el mazo de Encuentros, con sus conjuntos.",
+          en: "Thunderbolt minions recorded in issue #4 are in the encounter deck, with their sets (Jolt comes without hers).",
+          es: "Los esbirros Thunderbolt anotados en el número 4 están en el mazo de Encuentros, con sus conjuntos (Jolt, sin el suyo).",
         },
         {
           when: { flag: "evidence", is: true },

@@ -280,9 +280,7 @@ export const VILLAIN_LINES: Readonly<Record<string, Partial<Record<ReactionKind,
   },
   // Age of Apocalypse.
   Unus: {
-    villainHalf: [
-      ["villain", "You found the one gap. You will not find another.", "Has encontrado el único hueco. No habrá otro."],
-    ],
+    villainHalf: [["villain", "A scratch. There will not be another.", "Un rasguño. No habrá otro."]],
     villainQuarter: [["villain", "Nobody touches me. Nobody!", "A mí nadie me toca. ¡Nadie!"]],
     heroHalf: [
       ["villain", "Tired, {you}? I could stand here all day.", "¿Te cansas, {you}? Yo podría seguir aquí todo el día."],
@@ -396,9 +394,7 @@ export const VILLAIN_LINES: Readonly<Record<string, Partial<Record<ReactionKind,
         "¿Sin aliento, {you}? ¡Si yo ni he calentado!",
       ],
     ],
-    mainEdge: [
-      ["villain", "Alas, mon ami, the clock is on my side.", "Lo siento, mon ami, el reloj está de mi parte."],
-    ],
+    mainEdge: [["villain", "Alas, {you}, the clock is on my side.", "Hélas, {you}, el reloj está de mi parte."]],
   },
   "M.O.D.O.K.": {
     villainHalf: [
@@ -417,13 +413,7 @@ export const VILLAIN_LINES: Readonly<Record<string, Partial<Record<ReactionKind,
     mainEdge: [["villain", "All variables converge. I win.", "Todas las variables convergen. Gano yo."]],
   },
   "Citizen V": {
-    villainHalf: [
-      [
-        "villain",
-        "A fair hit. The crowd will still cheer for me.",
-        "Buen golpe. El público me seguirá aclamando a mí.",
-      ],
-    ],
+    villainHalf: [["villain", "The crowd will still cheer for me.", "El público me seguirá aclamando a mí."]],
     villainQuarter: [["villain", "You are making a terrible mistake about me!", "¡Te equivocas por completo conmigo!"]],
     heroHalf: [["villain", "Surrender, {you}, and I will speak well of you.", "Ríndete, {you}, y hablaré bien de ti."]],
     mainEdge: [

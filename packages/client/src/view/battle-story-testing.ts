@@ -18,7 +18,7 @@ import { POOL_CARDS, POOL_DEPS } from "../content/pool.js";
 import { MemoryCampaignStorage } from "../engine/campaign-storage.js";
 import { MemoryGameStorage } from "../engine/game-storage.js";
 import { EngineSessionCore } from "../engine/session-core.js";
-import { battleLinesFor, battleOpening } from "./battle-story-model.js";
+import { battleLinesFor, battleOpening, beatsTold } from "./battle-story-model.js";
 
 const cardPool = Object.fromEntries(POOL_CARDS.map((card) => [card.id as string, card]));
 
@@ -76,15 +76,19 @@ export const number = (value: number): LogValue => ({ kind: "number", value });
 export const cards = (...ids: string[]): LogValue => ({ kind: "cardList", cardIds: ids.map((id) => cardId(id)) });
 
 /** The scheme down to its last threat, then a real basic thwart by the first player's hero, who is in hero form. */
-export const clear = (game: GameState, id: string): Played => {
+export const clear = (game: GameState, id: string, eager = false): Played => {
   const scheme = find(game, id).instanceId;
   const hero = first(game).identity.instanceId;
-  return play(patch(patch(game, scheme, { threat: 1 }), hero, { exhausted: false, statuses: {} }), {
-    type: "basicThwart",
-    playerId: first(game).playerId,
-    thwarterInstanceId: hero,
-    schemeInstanceId: scheme,
-  });
+  return play(
+    patch(patch(game, scheme, { threat: 1 }), hero, { exhausted: false, statuses: {} }),
+    {
+      type: "basicThwart",
+      playerId: first(game).playerId,
+      thwarterInstanceId: hero,
+      schemeInstanceId: scheme,
+    },
+    eager,
+  );
 };
 /** Threat put on a main scheme by hand, enough to fill it. */
 export const fill = (game: GameState, scheme: InstanceId): Played =>
@@ -111,22 +115,28 @@ export function battlesOf<Stop>(
   seed: (service: CampaignService, stop: Stop) => Promise<CampaignRecord>,
 ) {
   const at = (nodeId: string) => ({ scenarioId: nodeId, campaign: { campaignId, nodeId } });
+  /** The issue after `stop`, launched: the game before its opening choices, and what its setup sent. */
+  const launch = async (stop: Stop): Promise<Played> => {
+    const service = new CampaignService({
+      storage: new MemoryCampaignStorage(),
+      campaignDeps: { pool: cardPool },
+      engineDeps: POOL_DEPS,
+    });
+    const composed = await seed(service, stop);
+    const started = await new EngineSessionCore({ storage: new MemoryGameStorage() }).start(
+      service.launchConfig(composed),
+    );
+    return { state: { ...started.snapshot.state, cardPool } as GameState, events: started.snapshot.events };
+  };
   return {
+    launch,
     /** The issue after `stop`, launched, with the opening choices answered. */
-    battle: async (stop: Stop): Promise<GameState> => {
-      const service = new CampaignService({
-        storage: new MemoryCampaignStorage(),
-        campaignDeps: { pool: cardPool },
-        engineDeps: POOL_DEPS,
-      });
-      const composed = await seed(service, stop);
-      const started = await new EngineSessionCore({ storage: new MemoryGameStorage() }).start(
-        service.launchConfig(composed),
-      );
-      return play({ ...started.snapshot.state, cardPool } as GameState, null).state;
-    },
+    battle: async (stop: Stop): Promise<GameState> => play((await launch(stop)).state, null).state,
     opening: (game: GameState, node: string): string[] => battleOpening(game, at(node)).map((line) => line.id),
     lines: (node: string, { state, events }: Played): string[] =>
       battleLinesFor(events, state, at(node), new Set()).map((line) => line.id),
+    /** Every beat told over a whole game: its setup's events, then each command's. */
+    told: (node: string, entries: readonly (readonly GameEvent[])[], state: GameState): string[] =>
+      beatsTold({ entries, whole: true }, state, at(node)).map((beat) => beat.id),
   };
 }

@@ -1,5 +1,5 @@
 /**
- * Age of Apocalypse's "What's different in this mission" points (#1681): MC45 pp. 5, 6, 8, 10 to 12, 14, 16, 19, 20 and
+ * Age of Apocalypse's "What's different in this mission" points (#1681): MC45 pp. 5, 6, 8, 11, 12, 14, 16, 19, 20 and
  * 24 and the scenarios' own cards; the log fields are `@mc/cards`' `campaigns/aoa.ts`. The mission drawn is not known on
  * the Briefing (setup draws it), so no point reads `currentMission`.
  */
@@ -23,8 +23,8 @@ const mission = (node: string, issuePage: string): MissionDifference => ({
   from: "campaign",
   title: { en: "Your allies have a mission", es: "Tus aliados tienen una misión" },
   text: {
-    en: "One of four missions is drawn, with an Overseer guarding it. Only allies you play there can work on it: Mission Team sends them, 4 attempts at most. Defeat it for a reward; fail, or win without it, and the campaign pays.",
-    es: "Se elige al azar una de cuatro misiones, vigilada por un Capataz. Solo pueden trabajar en ella los aliados que juegues allí: los envía Equipo para la misión, con 4 intentos como mucho. Si la derrotas, hay recompensa; si fracasa, o ganas sin ella, la campaña lo paga.",
+    en: "A mission you haven't had yet is drawn, with an Overseer guarding it. Only allies you play there can work on it: Mission Team sends them, 4 attempts at most. Defeat it for a reward; fail, or win without it, and the campaign pays.",
+    es: "Se elige al azar una misión que aún no te haya tocado, vigilada por un Capataz. Solo pueden trabajar en ella los aliados que juegues allí: los envía Equipo para la misión, con 4 intentos como mucho. Si la derrotas, hay recompensa; si fracasa, o ganas sin ella, la campaña lo paga.",
   },
   page: `MC45 pp. 5, 6, ${issuePage}, 24`,
   cards: MISSION_CARDS,
@@ -147,10 +147,10 @@ export const AOA_DIFFERENCES: MissionDifferences = {
       from: "scenario",
       title: { en: "Four villains, one at a time", es: "Cuatro villanos, de uno en uno" },
       text: {
-        en: "Only the Horseman with the active counter activates, then it moves to the next. None can be defeated while another has hit points left, so bring all four to 0. Each still standing makes you pay after attacking you.",
-        es: "Solo se activa el Jinete que tiene el contador activo, que luego pasa al siguiente. Ninguno puede ser derrotado mientras a otro le queden puntos de vida, así que deja a los cuatro a 0. Los que sigan en pie te hacen pagar algo después de atacarte.",
+        en: "In the villain phase only the Horseman with the active counter activates, then it moves to the next. Some encounter cards activate the others. None can be defeated while another has hit points left, so bring all four to 0. Each still standing makes you pay after attacking you.",
+        es: "En la fase del villano solo se activa el Jinete que tiene el contador activo, que luego pasa al siguiente. Algunas cartas de encuentro activan a los demás. Ninguno puede ser derrotado mientras a otro le queden puntos de vida, así que deja a los cuatro a 0. Los que sigan en pie te hacen pagar algo después de atacarte.",
       },
-      page: "MC45 pp. 10, 11",
+      page: "MC45 p. 11",
       cards: ["45081a", "45082a", "45083a", "45084a", "45085a"],
     },
     {
@@ -161,7 +161,7 @@ export const AOA_DIFFERENCES: MissionDifferences = {
         en: "Each player starts by revealing one of the Horsemen's four side schemes. Whoever defeats one suffers that Horseman's effect.",
         es: "Cada jugador empieza mostrando uno de los cuatro planes secundarios de los Jinetes. Quien derrota uno sufre el efecto de ese Jinete.",
       },
-      page: "MC45 pp. 10, 11",
+      page: "MC45 p. 11",
       cards: ["45085a", "45086", "45087", "45088", "45089"],
     },
     mission("horsemen", "12"),
