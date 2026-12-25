@@ -2,17 +2,25 @@
 
 # v1.11.0: Maximum Effort
 
+## 🗺️ Every campaign, on its own map
+
+All eleven campaigns have a map to cross. Your heroes and the villains talk during the battles, and remember what you did. The Knowhere Market has a keeper, and the Collector has a museum.
+
+## 🧭 Know the mission
+
+The new Mission guide has each scenario's story, setup and special rules. The Aftermath says why each result was logged.
+
 ## 🎮 Break the fourth wall
 
-'Pool's Tic-Tac-Toe is now played on its own 3×3 grid, and Rock, Paper, Scissors puts your card face to face with the top of your deck. The report has videos of both.
+'Pool's Tic-Tac-Toe is played on its own 3×3 grid, and Rock, Paper, Scissors puts your card face to face with the top of your deck.
 
 ## 👀 Eyes on the table
 
-Most attachments are small cards you can hover. You see the card a pirate takes from you, and prompts warn you when stopping damage would cost you the ability.
+Most attachments are small cards you can hover, and prompts warn you when stopping damage would cost you the ability.
 
 ## 📖 By the book
 
-Track by Scent and ten more cards still pay off when a scheme advances. Heavy Cannon hits once, and the Power Stone stays with heroes and villains.
+Track by Scent and ten more cards still pay off when a scheme advances, and Sinister Motives' expert campaign follows its rulebook.
 
 ## 🃏 Plan the cameo
 
@@ -35,23 +43,31 @@ Downloads are built to carry on in the background. I haven't tried it on a real 
 Full report: https://champions-digital-game.com/releases/v1.11.0/
 Downloads: https://champions-digital-game.com/#download
 
-Thank you @bluefireF5ran for the play notes behind most of this release, @GarethMagi and firedudeman750!
+Thank you @bluefireF5ran, @GarethMagi, @ZanVanSer and firedudeman750!
 
 ---
 
 # v1.11.0: Máximo esfuerzo
 
+## 🗺️ Cada campaña, en su propio mapa
+
+Las once campañas tienen un mapa que cruzar. Tus héroes y los villanos hablan durante los combates, y recuerdan lo que hiciste. El Mercado de Sapiencial tiene tendero, y el Coleccionista, un museo.
+
+## 🧭 Conoce la misión
+
+La nueva Guía de la misión trae la historia, la preparación y las reglas especiales de cada escenario. Los resultados dicen por qué se anotó cada cosa.
+
 ## 🎮 Rompe la cuarta pared
 
-Tic-Tac-Toe, de 'Pool, ahora se juega en su propia cuadrícula de 3×3, y Rock, Paper, Scissors enfrenta tu carta a la primera de tu mazo. El informe tiene videos de los dos.
+Tic-Tac-Toe, de 'Pool, se juega en su propia cuadrícula de 3×3, y Rock, Paper, Scissors enfrenta tu carta a la primera de tu mazo.
 
 ## 👀 Los ojos en la mesa
 
-Casi todos los accesorios son cartas pequeñas que puedes ampliar. Ves la carta que te quita un pirata, y las preguntas avisan cuando evitar un daño te costaría la capacidad.
+Casi todos los accesorios son cartas pequeñas que puedes ampliar, y las preguntas avisan cuando evitar un daño te costaría la capacidad.
 
 ## 📖 Según el reglamento
 
-Track by Scent y diez cartas más cumplen aunque el plan avance. Heavy Cannon golpea una vez, y Power Stone se queda con héroes y villanos.
+Track by Scent y diez cartas más cumplen aunque el plan avance, y la campaña experta de Sinister Motives sigue su reglamento.
 
 ## 🃏 Planea el cameo
 
@@ -74,4 +90,4 @@ Las descargas están hechas para seguir en segundo plano. Aún no lo he probado 
 Informe completo: https://champions-digital-game.com/releases/v1.11.0/index.es.html
 Descargas: https://champions-digital-game.com/#download
 
-¡Gracias a @bluefireF5ran por las notas de partida que están detrás de casi toda esta versión, a @GarethMagi y a firedudeman750!
+¡Gracias a @bluefireF5ran, @GarethMagi, @ZanVanSer y firedudeman750!

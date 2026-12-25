@@ -6,12 +6,12 @@
     <title>v1.11.0 · Marvel Champions: Digital Edition</title>
     <meta
       name="description"
-      content="What's new in v1.11.0 of the fan-made Marvel Champions digital game: Tic-Tac-Toe and Rock, Paper, Scissors played as real games, a table and prompts that are easier to read, Spanish card search, new tools on the Account page and backups for your own room server."
+      content="What's new in v1.11.0 of the fan-made Marvel Champions digital game: a map and a story for every campaign, Tic-Tac-Toe and Rock, Paper, Scissors played as real games, a table and prompts that are easier to read, Spanish card search, new tools on the Account page and backups for your own room server."
     />
     <meta property="og:title" content="Marvel Champions: Digital Edition v1.11.0" />
     <meta
       property="og:description"
-      content="Maximum Effort: Tic-Tac-Toe on a real grid, Rock, Paper, Scissors as a versus scene, and a table that is easier to read."
+      content="Maximum Effort: every campaign with its own map and a story in the battle, Tic-Tac-Toe on a real grid, Rock, Paper, Scissors as a versus scene, and a table that is easier to read."
     />
     <meta property="og:image" content="https://champions-digital-game.com/releases/v1.11.0/img/og.jpg" />
     <style>
@@ -669,8 +669,8 @@
           <div class="kick">Marvel Champions: Digital Edition · Release report</div>
           <h1>
             Maximum Effort<span class="g sub"
-              >Tic-Tac-Toe on a real grid, Rock, Paper, Scissors face to face, and a table that tells you what is going
-              on</span
+              >Every campaign on its own map, a story that answers back in the battle, and 'Pool's party games played
+              for real</span
             >
           </h1>
         </div>
@@ -689,9 +689,10 @@
           <div><small>Achievement unlocked</small><span>Fourth Wall, Broken</span></div>
         </div>
         <p>
-          <b>One player sent notes from nine games. Most of this release answers them.</b> Deadpool's party games now
-          play like the real thing, the table shows what moved and what you lost, and prompts say what they are about to
-          cost you. Your account page can move saves around, and your own room server can back itself up.
+          <b>Your campaign is a comic now, and your heroes are in it.</b> All eleven campaigns have their own map, and
+          your heroes and the villains talk during the battles, about what you did in earlier issues. One player's notes
+          from nine games shaped much of the rest: Deadpool's party games play like the real thing, and the table and
+          its prompts say what is going on.
         </p>
       </section>
       <section class="grid" aria-label="This release in numbers">
@@ -706,14 +707,419 @@
           <p>changes in one release.</p>
         </div>
         <div class="tile">
-          <h4>Kinds of three in a line</h4>
-          <div class="n">3</div>
-          <p>rows, columns and diagonals, all drawn on the card's own grid.</p>
+          <h4>Campaign maps</h4>
+          <div class="n">11</div>
+          <p>one for every campaign, each drawn for its own story.</p>
         </div>
       </section>
 
-      <!-- ============ FOURTH WALL ============ -->
+      <!-- ============ MAPS ============ -->
       <div class="band">
+        <h2>Eleven maps to cross</h2>
+        <div class="lab">Issue #1688 · PRs #1695, #1698, #1701, #1704, #1705, #1706</div>
+      </div>
+      <p class="lead">
+        <b>A campaign was a row of issues. Now it is a place.</b> Your own heroes cross the map, one stop at a time.
+      </p>
+      <div class="shots">
+        <figure class="a">
+          <video
+            width="1120"
+            height="700"
+            poster="img/campaign-map.webp"
+            autoplay
+            muted
+            loop
+            playsinline
+            controls
+            preload="metadata"
+            aria-label="The Galaxy's Most Wanted's map: the route draws itself from Badoon Ambush to Nebula's Ship, with the Knowhere Market between issues and the last place still hidden"
+          >
+            <source src="img/campaign-map.mp4" type="video/mp4" />
+          </video>
+          <figcaption>Watch it: flying across The Galaxy's Most Wanted</figcaption>
+        </figure>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/map-trors.webp"
+            width="800"
+            height="500"
+            loading="lazy"
+            alt="The Rise of Red Skull's map: snowy mountains, a city under searchlights and Ellis Island"
+          />
+          <figcaption>The Rise of Red Skull: Hydra's trail out of the snow</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/map-sm.webp"
+            width="800"
+            height="500"
+            loading="lazy"
+            alt="Sinister Motives' map: a purple New York at night under a full moon"
+          />
+          <figcaption>Sinister Motives: one night over New York</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/map-mts.webp"
+            width="800"
+            height="500"
+            loading="lazy"
+            alt="The Mad Titan's Shadow's map: slanted comic panels for Knowhere, Avengers Tower, Sanctuary and Hel, with one still dark"
+          />
+          <figcaption>The Mad Titan's Shadow: a comic page, one panel for each world</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/map-mutants.webp"
+            width="800"
+            height="500"
+            loading="lazy"
+            alt="Mutant Genesis' map: the Capitol, Sentinels over the streets, their factory and the X-Mansion"
+          />
+          <figcaption>Mutant Genesis: the road past the Sentinels</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/map-next.webp"
+            width="800"
+            height="500"
+            loading="lazy"
+            alt="NeXt Evolution's map: the ground cut open, from the Morlock tunnels to a hidden lab with green tanks"
+          />
+          <figcaption>NeXt Evolution: the ground cut open</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/map-aoa.webp"
+            width="800"
+            height="500"
+            loading="lazy"
+            alt="Age of Apocalypse's map: the burning Xavier Institute, a citadel and a blue time portal"
+          />
+          <figcaption>Age of Apocalypse: the timeline that went wrong</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/map-aos.webp"
+            width="800"
+            height="500"
+            loading="lazy"
+            alt="Agents of S.H.I.E.L.D.'s map: a corkboard with photos, a subway map and a blueprint joined by red string"
+          />
+          <figcaption>Agents of S.H.I.E.L.D.: the evidence board</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/map-mojo.webp"
+            width="800"
+            height="500"
+            loading="lazy"
+            alt="MojoMania's map: an arena, an empty film set and a red curtain still closed"
+          />
+          <figcaption>MojoMania: three sets under one lighting rig</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/map-shadowland.webp"
+            width="800"
+            height="500"
+            loading="lazy"
+            alt="Shadowland's map: ninjas on a tower under the moon, a maze and a barred red gate"
+          />
+          <figcaption>Shadowland: the Hand's fortress</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/map-fne.webp"
+            width="800"
+            height="500"
+            loading="lazy"
+            alt="Fear No Evil's map: Hell's Kitchen with some streets lit in gold and the Kingpin's side in purple"
+          />
+          <figcaption>Fear No Evil: the city as Daredevil hears it</figcaption>
+        </figure>
+      </div>
+      <div class="cards cards3">
+        <div class="paper">
+          <div class="eb">Places</div>
+          <h3>They remember</h3>
+          <p>Choose a place to see what it left you with: <b>cards won, cards lost</b> and what you did there.</p>
+        </div>
+        <div class="paper">
+          <div class="eb">What is ahead</div>
+          <h3>No spoilers</h3>
+          <p>
+            A place you have not reached is <b>a few big pixels</b>, and its scenery stays hidden until you get there.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">Fear No Evil</div>
+          <h3>Your order</h3>
+          <p>
+            The map follows the order <b>you</b> take its cases in. Win one and its streets light up. Fail one and they
+            burn.
+          </p>
+        </div>
+      </div>
+
+      <!-- ============ STORY ============ -->
+      <div class="band gold">
+        <h2>They talk back</h2>
+        <div class="lab">Issue #1681 · PRs #1690, #1692, #1693, #1694, #1702, #1703</div>
+      </div>
+      <p class="lead">
+        <b>The story no longer waits for the battle to end.</b> Your heroes, the villain and a narrator speak at the
+        turning points, in all eleven campaigns.
+      </p>
+      <div class="shots s2">
+        <figure class="a">
+          <video
+            width="1120"
+            height="700"
+            poster="img/battle-line.webp"
+            autoplay
+            muted
+            loop
+            playsinline
+            controls
+            preload="metadata"
+            aria-label="The Mad Titan's Shadow: in the battle, Spectrum asks Adam Warlock for cover, and a note says what defeating Secure the Landing Pad does, with its rulebook page"
+          >
+            <source src="img/battle-line.mp4" type="video/mp4" />
+          </video>
+          <figcaption>Watch it: a line, and what it means for your run</figcaption>
+        </figure>
+        <figure class="a">
+          <video
+            width="1120"
+            height="700"
+            poster="img/banter.webp"
+            autoplay
+            muted
+            loop
+            playsinline
+            controls
+            preload="metadata"
+            aria-label="A one-off game against Rhino: She-Hulk taunts him as the fight turns"
+          >
+            <source src="img/banter.mp4" type="video/mp4" />
+          </video>
+          <figcaption>Watch it: banter, in any game</figcaption>
+        </figure>
+      </div>
+      <div class="cols">
+        <div class="box" style="max-width: none">
+          <h3>Lines that know your run</h3>
+          <ul class="ck">
+            <li>
+              What the lines say depends on <b>your campaign log</b>: who joined you, who you lost and who got away.
+            </li>
+            <li>A note under a line says what it changes, with its <b>rulebook page</b>.</li>
+            <li>On a phone a line is one row in the log's place, and opens on a tap.</li>
+            <li>The lines never decide anything. They wait for your choices and close on a tap or Escape.</li>
+          </ul>
+        </div>
+        <div class="box" style="max-width: none">
+          <h3>What's different in this mission</h3>
+          <ul class="ck">
+            <li>
+              Every campaign mission lists the rules that differ from a normal game, <b>before you play</b> and in the
+              Mission guide.
+            </li>
+            <li>The list follows your difficulty and what your log says.</li>
+            <li>
+              <b>Battle banter</b> also speaks up in one-off games when a fight turns. Turn it off in Settings ▸ Game.
+            </li>
+            <li>English and Spanish, and it works offline.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- ============ KNOWHERE ============ -->
+      <div class="band">
+        <h2>A market, a museum, an alarm</h2>
+        <div class="lab">Issues #1682, #1691 · PR #1692</div>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <video
+            width="1120"
+            height="700"
+            poster="img/market.webp"
+            autoplay
+            muted
+            loop
+            playsinline
+            controls
+            preload="metadata"
+            aria-label="The Knowhere Market: the keeper greets Groot by name from a stall full of goods"
+          >
+            <source src="img/market.mp4" type="video/mp4" />
+          </video>
+          <figcaption>Watch it: a keeper who knows your run</figcaption>
+        </figure>
+        <figure class="a">
+          <video
+            width="1120"
+            height="700"
+            poster="img/museum.webp"
+            autoplay
+            muted
+            loop
+            playsinline
+            controls
+            preload="metadata"
+            aria-label="Starhawk goes behind glass in The Collection as Exhibit No. 3, on loan from Groot, and the Collector promises to take good care of it"
+          >
+            <source src="img/museum.mp4" type="video/mp4" />
+          </video>
+          <figcaption>Watch it: the Collector takes a card</figcaption>
+        </figure>
+      </div>
+      <div class="box" style="max-width: none">
+        <h3>The Galaxy's Most Wanted</h3>
+        <ul class="ck">
+          <li>The <b>keeper</b> greets each hero, and remembers what you bought and what the Collector took.</li>
+          <li>
+            A captured card goes behind glass with a label, and <b>The Collection</b> opens as a gallery. Escape the
+            Museum starts with an alarm.
+          </li>
+          <li>
+            Events and resources left in The Collection are now recorded and removed for <b>Escape the Museum</b>, and
+            they count for the bonus unit.
+          </li>
+        </ul>
+      </div>
+
+      <!-- ============ GUIDE ============ -->
+      <div class="band gold">
+        <h2>Know the mission</h2>
+        <div class="lab">Issues #1677, #1678, #1679 · PRs #1683, #1684, #1685</div>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/mission-guide.webp"
+            width="1200"
+            height="900"
+            loading="lazy"
+            alt="The Mission guide for Tower Defense: This mission, with its story, decks and two main schemes, and the rulebook's sections in a list"
+          />
+          <figcaption>The Mission guide, from the Briefing, setup or Pause</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/setup-decision.webp"
+            width="1196"
+            height="897"
+            loading="lazy"
+            alt="A decision during setup: Black Order Besieger, with its picture and text beside the two choices, and Guide and Menu buttons"
+          />
+          <figcaption>Setup says which card is asking</figcaption>
+        </figure>
+      </div>
+      <div class="cols">
+        <div class="box" style="max-width: none">
+          <h3>Mission guide</h3>
+          <ul class="ck">
+            <li>
+              Every campaign scenario has its <b>story, special rules and setup</b> in one place, what a win or a loss
+              does, and whether victory points count.
+            </li>
+            <li>
+              The box's rulebook sits below it, with the <b>Rules Reference's corrections</b>. That text is in English
+              only.
+            </li>
+            <li>Shadowland's rulebook joins Rulebooks.</li>
+          </ul>
+        </div>
+        <div class="box" style="max-width: none">
+          <h3>Setting up</h3>
+          <ul class="ck">
+            <li><b>Menu</b> on the setup screen pauses, saves and quits, or concedes.</li>
+            <li>You are no longer asked which of several <b>identical cards</b> to take.</li>
+            <li>Hugin &amp; Munin shuffle the encounter deck after their search.</li>
+            <li>Inspect lists the <b>cards a card names</b>. Press one to open it, and go back to where you were.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- ============ AFTERMATH ============ -->
+      <div class="band">
+        <h2>What happened, and why</h2>
+        <div class="lab">Issues #1680, #1681 · PRs #1690, #1696, #1697</div>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <video
+            width="1120"
+            height="700"
+            poster="img/rewind-tear.webp"
+            autoplay
+            muted
+            loop
+            playsinline
+            controls
+            preload="metadata"
+            aria-label="After a lost issue, Taskmaster tears through a black and white page, and then Rewind arrives"
+          >
+            <source src="img/rewind-tear.mp4" type="video/mp4" />
+          </video>
+          <figcaption>Watch it: lose an issue, and the villain tears through the page</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/aftermath.webp"
+            width="1120"
+            height="700"
+            loading="lazy"
+            alt="The Aftermath: each line that went in the log, with why it was recorded and what it changes next"
+          />
+          <figcaption>The Aftermath says why each result was logged</figcaption>
+        </figure>
+      </div>
+      <div class="cols">
+        <div class="box" style="max-width: none">
+          <h3>Between issues</h3>
+          <ul class="ck">
+            <li>
+              The <b>Aftermath</b> gives the rulebook's words and page for each logged line, what it changes, and
+              whether it helps you.
+            </li>
+            <li>The <b>Dossier</b> marks what the last issue changed until you have seen it.</li>
+            <li>Sinister Motives says what each <b>reputation</b> step gave you.</li>
+            <li>
+              The Briefing, the Aftermath and the Dossier arrive piece by piece. Any press skips it, and
+              <b>Reduced motion</b> turns it off.
+            </li>
+          </ul>
+        </div>
+        <div class="box" style="max-width: none">
+          <h3>Campaign rules put right</h3>
+          <ul class="ck">
+            <li>
+              <b>Sinister Motives, expert:</b> Sandman's setup places its 2 extra sand counters and resolves Surging
+              Sands.
+            </li>
+            <li>
+              <b>Sinister Motives, expert:</b> a player defeated in a game the team won skips the victory steps, then
+              rejoins or sits the next one out.
+            </li>
+            <li>
+              "Now We're Angry!" loses <b>1 rage counter</b> for each attack that damages Venom, instead of being
+              discarded by 3 damage.
+            </li>
+            <li><b>Mutant Genesis</b> records only the campaign's own Jubilee, not Wolverine's ally.</li>
+            <li><b>Fear No Evil</b> opens the Kingpin once every case is settled, failed ones included.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- ============ FOURTH WALL ============ -->
+      <div class="band gold">
         <h2>Break the fourth wall</h2>
         <div class="lab">Issue #1655 · PRs #1662, #1671</div>
       </div>
@@ -861,7 +1267,7 @@
       </div>
 
       <!-- ============ TABLE ============ -->
-      <div class="band gold">
+      <div class="band">
         <h2>Eyes on the table</h2>
         <div class="lab">Issue #1655 · PR #1660</div>
       </div>
@@ -927,7 +1333,7 @@
       </div>
 
       <!-- ============ PROMPTS ============ -->
-      <div class="band">
+      <div class="band gold">
         <h2>Read before you press</h2>
         <div class="lab">Issue #1655 · PRs #1656, #1661, #1668, #1669</div>
       </div>
@@ -1027,7 +1433,7 @@
       </div>
 
       <!-- ============ RULES ============ -->
-      <div class="band gold">
+      <div class="band">
         <h2>By the book</h2>
         <div class="lab">Issue #1655 · PRs #1654, #1658</div>
       </div>
@@ -1089,7 +1495,7 @@
       </div>
 
       <!-- ============ DECKS ============ -->
-      <div class="band">
+      <div class="band gold">
         <h2>Plan the cameo</h2>
         <div class="lab">Issue #1655 · PRs #1659, #1663</div>
       </div>
@@ -1172,7 +1578,7 @@
       </div>
 
       <!-- ============ ACCOUNT ============ -->
-      <div class="band gold">
+      <div class="band">
         <h2>Your account, your call</h2>
         <div class="lab">Issue #1159 · PRs #1641, #1642, #1645</div>
       </div>
@@ -1242,7 +1648,7 @@
       </div>
 
       <!-- ============ ONLINE ============ -->
-      <div class="band">
+      <div class="band gold">
         <h2>Tables, rooms and pockets</h2>
         <div class="lab">
           Issues #1454, #1621, #1651, #1665, #1666, #1670 · PRs #1635, #1643, #1646, #1652, #1667, #1668, #1673, #1675
@@ -1343,7 +1749,7 @@
       </div>
 
       <!-- ============ ALSO ============ -->
-      <div class="band gold">
+      <div class="band">
         <h2>Also in v1.11.0</h2>
         <div class="lab">And there is still more</div>
       </div>
@@ -1375,13 +1781,23 @@
           <div class="person wide">
             <h3>@bluefireF5ran</h3>
             <p>
-              Wrote the play notes behind most of this release, <b>#1655</b>, with replays of all nine games, and found
+              Wrote the play notes behind 41 of these changes, <b>#1655</b>, with replays of all nine games, and found
               three things to fix in the contributor docs, <b>#1653</b>.
             </p>
           </div>
           <div class="person wide">
             <h3>@GarethMagi</h3>
-            <p>Reported the room that could not leave Epic, <b>#1651</b>, on Discord.</p>
+            <p>
+              Reported the room that could not leave Epic, <b>#1651</b>, and suggested the Mission guide, <b>#1678</b>,
+              and opening the cards a card names, <b>#1679</b>.
+            </p>
+          </div>
+          <div class="person wide">
+            <h3>@ZanVanSer</h3>
+            <p>
+              Suggested the campaign maps, <b>#1688</b>, and the Mission guide, <b>#1678</b>, and reported the setup
+              screen that would not say what it was asking, <b>#1677</b>.
+            </p>
           </div>
           <div class="person wide">
             <h3>firedudeman750</h3>
