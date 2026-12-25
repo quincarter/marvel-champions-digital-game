@@ -33,7 +33,7 @@
  * reader's continuous camera always fills the reading area with the current panel and pans/zooms panel to panel
  * (including across a page turn) rather than GMW's older dimmed-spotlight-on-a-lit-box look.
  */
-import type { CampaignStory, ComicPage, StorySpeaker } from "../story.js";
+import type { CampaignStory, ComicPage, StorySpeaker, SetupCallCopy } from "../story.js";
 
 const GHOST_SPIDER: StorySpeaker = { kind: "hero", identityId: "27001a", name: "Ghost-Spider" };
 const SPIDER_MAN: StorySpeaker = { kind: "hero", identityId: "27030a", name: "Spider-Man (Miles Morales)" };
@@ -295,6 +295,21 @@ const PAGES: readonly ComicPage[] = [
   },
 ];
 
+/** MC27 pp. 6, 11, 13, 15 and 17. The facedown cards a full heal costs, by scenario number. */
+const HEAL_CARDS: Readonly<Record<number, number>> = { 2: 1, 3: 2, 4: 2, 5: 3 };
+const cardsWord = (count: number): string => `${count} facedown encounter ${count === 1 ? "card" : "cards"}`;
+
+const healCall = (cards: number): SetupCallCopy => ({
+  name: "Expert heal",
+  explain: `Expert campaign: take ${cardsWord(cards)} to heal your hero to their printed hit points, or decline and keep the hit points you had left. A hero who rejoined this scenario takes the ${cards === 1 ? "card" : "cards"} with no second question.`,
+});
+
+/** Sitting out is docs/phase7-wave5.md §4.1 row 75. */
+const rejoinCall = (cards: number): SetupCallCopy => ({
+  name: "Rejoin or sit out",
+  explain: `Expert campaign: a hero defeated last scenario chooses before the scenario is set up. Rejoining costs ${cardsWord(cards)}, taken at the heal, and heals to their printed hit points. A hero who sits out is not counted: the scenario is set for the heroes who play, and they are asked again next time.`,
+});
+
 export const SM_STORY: CampaignStory = {
   campaignId: "sm",
   tagline: "A story in five issues",
@@ -302,6 +317,12 @@ export const SM_STORY: CampaignStory = {
     "Every villain Spider-Man ever ducked comes looking for their turn at once, and every scenario the team wins moves it down the reputation track, where every few marks bring a favor and a debt into whatever's next.",
   rosterBanner:
     "How this run's reputation track sits carries into every scenario after it — every few marks hand the group some help, and a problem it didn't have last time.",
+  setupCalls: Object.fromEntries(
+    Object.entries(HEAL_CARDS).flatMap(([scenario, cards]) => [
+      [`sm.s${scenario}.setup.rejoin`, rejoinCall(cards)],
+      [`sm.s${scenario}.setup.heal`, healCall(cards)],
+    ]),
+  ),
   castIdentityIds: ["27001a", "27030a"],
   pages: PAGES,
   issues: [

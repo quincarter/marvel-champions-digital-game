@@ -27,6 +27,25 @@ const MOJO_HEAL = call(
   "Campaña en modo Experto: recibe una carta de Encuentro boca abajo para curar a tu héroe hasta su Vida máxima.",
 );
 
+// Sinister Motives (`stories/sm.ts`): the facedown cards a full heal costs in scenarios 2 to 5.
+const SM_HEAL_CARDS: readonly (readonly [number, number])[] = [
+  [2, 1],
+  [3, 2],
+  [4, 2],
+  [5, 3],
+];
+const smCards = (count: number): string => `${count} ${count === 1 ? "carta" : "cartas"} de Encuentro boca abajo`;
+const smHeal = (cards: number) =>
+  call(
+    "Curación (Experto)",
+    `Campaña en modo Experto: recibe ${smCards(cards)} para curar a tu héroe hasta su Vida impresa, o renuncia y conserva la Vida que te quedaba. Un héroe que volvió en este escenario recibe ${cards === 1 ? "la carta" : "las cartas"} sin una segunda pregunta.`,
+  );
+const smRejoin = (cards: number) =>
+  call(
+    "Volver o quedarse fuera",
+    `Campaña en modo Experto: un héroe derrotado en el escenario anterior elige antes de prepararlo. Volver cuesta ${smCards(cards)}, que se reciben al curarse, y lo cura hasta su Vida impresa. Un héroe que se queda fuera no cuenta: el escenario se prepara para los héroes que juegan, y se le vuelve a preguntar en el siguiente.`,
+  );
+
 // NeXt Evolution (`stories/next_evol.ts`).
 const MC40_HEAL = call(
   "Curación (Experto)",
@@ -88,6 +107,13 @@ export const SETUP_CALL_COPY_ES: Readonly<Record<string, SetupCallCopy>> = {
     "Puedes coger cada carta que anotaste del mazo de cualquier jugador y ponerla en juego. El plan principal recibe tanta Amenaza como el coste total de las cartas que cojas, así que es un trato: ventaja inicial para ti, más presión en la mesa.",
   ),
   ...each(["mojo.s2.setup.heal", "mojo.s3.setup.heal"], MOJO_HEAL),
+
+  ...Object.fromEntries(
+    SM_HEAL_CARDS.flatMap(([scenario, cards]) => [
+      [`sm.s${scenario}.setup.rejoin`, smRejoin(cards)],
+      [`sm.s${scenario}.setup.heal`, smHeal(cards)],
+    ]),
+  ),
 
   "mc40.s2.setup.morlocks-saved": call(
     "Ayuda Morlock",

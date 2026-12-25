@@ -1,7 +1,6 @@
 /**
  * Sinister Motives' "What's different in this mission" points (#1681): MC27 pp. 5, 6, 9, 11, 13, 15, 17 and 22, and the
- * scenarios' own cards. Sandman's Expert Campaign setup (two more sand counters, MC27 p. 9) is not in the game yet, so no
- * point promises it.
+ * scenarios' own cards.
  */
 import type { DifferenceSentence, MissionDifference, MissionDifferences } from "./difference.js";
 
@@ -86,8 +85,8 @@ const carried = (
       expertCampaign: true,
       seatsAtLeast: 2,
       campaign: true,
-      en: `A player defeated in the last issue rejoins by taking ${healCost === 1 ? "that card" : "those cards"}.`,
-      es: `Quien fuera derrotado en el número anterior vuelve dándose ${healCost === 1 ? "esa carta" : "esas cartas"}.`,
+      en: `A player defeated in the last issue may rejoin by taking ${healCost === 1 ? "that card" : "those cards"}, or sit this one out and be asked again at the next.`,
+      es: `Quien fuera derrotado en el número anterior puede volver dándose ${healCost === 1 ? "esa carta" : "esas cartas"}, o no jugar este y decidir de nuevo en el siguiente.`,
     },
     ...add,
   ],
@@ -105,6 +104,14 @@ export const SM_DIFFERENCES: MissionDifferences = {
       },
       page: "MC27 p. 9",
       cards: ["27061", "27064a", "27065", "27066", "27067", "27068", "27070", "27072"],
+      add: [
+        {
+          expertCampaign: true,
+          campaign: true,
+          en: "Expert campaign: setup adds 2 more sand counters, then resolves Surging Sands once.",
+          es: "Campaña experta: la preparación añade 2 contadores de arena más y luego resuelve Acumulación de arena una vez.",
+        },
+      ],
     },
     {
       id: "sandman-deck",
@@ -133,6 +140,13 @@ export const SM_DIFFERENCES: MissionDifferences = {
           campaign: true,
           en: "Expert campaign: the hit points you have left carry into issue #2.",
           es: "Campaña experta: los puntos de vida que os queden pasan al número 2.",
+        },
+        {
+          expertCampaign: true,
+          seatsAtLeast: 2,
+          campaign: true,
+          en: "In every issue, a player who is defeated while the team wins gets none of the rewards for each player.",
+          es: "En cada número, quien sea derrotado aunque el equipo gane no recibe ninguna de las recompensas de cada jugador.",
         },
       ],
     },
