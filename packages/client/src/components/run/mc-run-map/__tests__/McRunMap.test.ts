@@ -128,6 +128,8 @@ describe("mc-run-map", () => {
     ["case-board", 4, "board"],
     ["on-air", 1, "flats"],
     ["on-air", 2, "screens"],
+    ["hand-fortress", 1, "maze"],
+    ["hand-fortress", 2, "bloom"],
     ["hydra-america", 2, "banner"],
     ["hydra-america", 3, "prison"],
     ["hydra-america", 4, "house"],
@@ -149,6 +151,34 @@ describe("mc-run-map", () => {
       return find(el, `.scenery .${name}`) !== null;
     };
     expect([await drawn(index), await drawn(index + 1)]).toEqual([false, true]);
+  });
+
+  it("draws no route ahead, and stands the crew at the start, while they choose the order", async () => {
+    const places = [0, 1, 2].map((at) => place({ id: `p${at}`, look: "next", spot: spot(0.2 + at * 0.3) }));
+    const chosen = { ...model, places, here: 0, selected: "p0" };
+    const el = await mount("mc-run-map", { model: chosen });
+    expect(find(el, ".route.ahead")).not.toBeNull();
+    const free = await mount("mc-run-map", { model: { ...chosen, anyOrder: true, here: -1 } });
+    expect(find(free, ".route.ahead")).toBeNull();
+    expect(find(free, ".crew")).not.toBeNull();
+    expect(find(free, ".place.here")).toBeNull();
+    // On foot from the first step: no ship, so no flame.
+    const onFoot = places.map((one) => ({ ...one, afoot: true }));
+    const walking = await mount("mc-run-map", { model: { ...chosen, places: onFoot, anyOrder: true, here: -1 } });
+    expect(find(walking, ".crew.afoot")).not.toBeNull();
+  });
+
+  it("lights a case's streets once it is won, and burns them once it has failed", async () => {
+    const drawn = async (look: MapPlaceModel["look"]) => {
+      const places = [place({ id: "protection-racket", look, spot: spot(0.5) })];
+      const el = await mount("mc-run-map", {
+        model: { ...model, setting: "radar-city", places, here: 0, selected: "protection-racket" },
+      });
+      return [find(el, ".scenery .safe") !== null, find(el, ".scenery .fire") !== null];
+    };
+    expect(await drawn("next")).toEqual([false, false]);
+    expect(await drawn("won")).toEqual([true, false]);
+    expect(await drawn("failed")).toEqual([false, true]);
   });
 
   it("flies the crew in on arriving, and not again on the way back from a place", async () => {

@@ -35,7 +35,7 @@ export interface MapMemorySpec {
   readonly field: string;
   /** Read from what the won issue's setup wrote instead: something it adds to every issue after it, so the last says nothing. */
   readonly from?: "setup";
-  /** For a yes-or-no field: the answer it is about. */
+  /** For a yes-or-no field: the answer it is about. One each player has is counted by player. */
   readonly is?: boolean;
   /** With `is`: only when the log held this answer before the issue, for something lost rather than never had. */
   readonly was?: boolean;
@@ -43,6 +43,8 @@ export interface MapMemorySpec {
   readonly option?: string;
   /** For recorded card states: only the cards turned to their other face since this field was recorded. */
   readonly turnedSince?: string;
+  /** Where the players choose the order: over once this issue has turned to Failed. */
+  readonly ends?: "failed";
   /** For a card list: each card once, however often it was recorded. */
   readonly distinct?: boolean;
   /** What it says, by how much was written; `{count}` and `{cards}` (the names) are filled in. */
@@ -62,6 +64,8 @@ export interface MapIssueSpec extends MapPlaceBase {
   readonly nodeId: string;
   /** At this issue, in place of the map's own `next` words. */
   readonly next?: MessageKey;
+  /** Where the players choose the order: what it costs them once it has failed. */
+  readonly failed?: MessageKey;
   /** The crew gets here without what it flies in on the rest of the map: no flame behind them. */
   readonly afoot?: boolean;
 }
@@ -84,7 +88,9 @@ export type MapSetting =
   | "underground"
   | "broken-time"
   | "case-board"
-  | "on-air";
+  | "on-air"
+  | "hand-fortress"
+  | "radar-city";
 
 /** The words a map says its own way. */
 export interface MapWords {
@@ -92,6 +98,8 @@ export interface MapWords {
   readonly sealed: MessageKey;
   /** At the issue that is next. */
   readonly next: MessageKey;
+  /** At a sealed place, in place of "win the issues before this one". */
+  readonly sealedBody?: MessageKey;
   /** The button back to where the run is. */
   readonly back: MessageKey;
 }

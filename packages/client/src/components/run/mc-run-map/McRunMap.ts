@@ -1,4 +1,4 @@
-import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { html, LitElement, nothing, svg, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { guard } from "lit/directives/guard.js";
 import { styleMap } from "lit/directives/style-map.js";
@@ -25,6 +25,7 @@ const MARKS: Readonly<Record<MapPlaceLook, string>> = {
   won: "M4 12l5 6L20 6",
   passed: "M4 12l5 6L20 6",
   lost: "M5 5l14 14M19 5L5 19",
+  failed: "M5 5l14 14M19 5L5 19",
   next: "M12 4v10M12 19.5v.5",
   sealed: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
   later: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
@@ -159,7 +160,7 @@ export class McRunMap extends LitElement {
             MAP_SETTINGS[m.setting].draw(layout, m.places),
           )}
         </g>
-        <path class="route ahead" d=${layout.ahead}></path>
+        ${m.anyOrder ? nothing : svg`<path class="route ahead" d=${layout.ahead}></path>`}
         <path class="route trail" pathLength="1" d=${layout.flown}></path>
         <path class="route flown" pathLength="1" d=${layout.flown}></path>
       </svg>`;
@@ -224,7 +225,7 @@ export class McRunMap extends LitElement {
 
   #crew(m: RunMapModel, layout: MapLayout) {
     return html`<div
-      class=${`crew${layout.beside ? " beside" : ""}${m.places[m.here]?.afoot ? " afoot" : ""}`}
+      class=${`crew${layout.beside ? " beside" : ""}${(m.places[m.here] ?? m.places[0])?.afoot ? " afoot" : ""}`}
       style=${styleMap({ "offset-path": `path("${layout.flight}")`, "--face": `${layout.face}px` })}
       aria-hidden="true"
     >

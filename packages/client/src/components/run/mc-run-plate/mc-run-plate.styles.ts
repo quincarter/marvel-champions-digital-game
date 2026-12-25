@@ -155,6 +155,11 @@ export const McRunPlateStyles = css`
     min-width: 0;
     height: 50px;
   }
+  /* Three in a row: the way on gets the room a long word needs ("Preparación"). */
+  :host([phone]) .side + .side + .main {
+    flex-grow: 1.5;
+    --mc-button-size: 16px;
+  }
   :host([phone]) .cards li,
   :host([phone]) .cards mc-picture-tile {
     width: 50px;
@@ -187,6 +192,9 @@ export const McRunPlateStyles = css`
     :host([phone]) .actions > * {
       flex: 0 1 200px;
       --mc-button-size: 15px;
+    }
+    :host([phone]) .side + .side + .main {
+      flex: 0 0 170px;
     }
     :host([phone]) .hero {
       display: none;

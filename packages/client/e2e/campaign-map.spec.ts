@@ -156,7 +156,19 @@ test("the arrow keys walk from place to place and Enter selects one", async ({ p
   await waitFor(async () => ((await focused()) === "place:nebula" ? true : null), "the focus is on the crew's place");
 });
 
-for (const campaign of ["gmw", "trors", "sm", "mts", "mut_gen", "next_evol", "aoa", "aos", "mojo"]) {
+for (const campaign of [
+  "gmw",
+  "trors",
+  "sm",
+  "mts",
+  "mut_gen",
+  "next_evol",
+  "aoa",
+  "aos",
+  "mojo",
+  "fne",
+  "shadowland",
+]) {
   test(`with reduced motion ${campaign}'s map is simply there`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await installWave6Helpers(page);
@@ -203,6 +215,25 @@ for (const { campaign, setting, first, next, says, stop = "afterIssue3", places 
     says: "checked off 1 genre set",
     stop: "afterIssue2",
     places: 3,
+  },
+  {
+    campaign: "shadowland",
+    setting: "hand-fortress",
+    first: "shadows-in-the-night",
+    next: "heart-of-shadow",
+    says: "out of the campaign",
+    stop: "afterIssue2",
+    places: 3,
+  },
+  {
+    campaign: "fne",
+    setting: "radar-city",
+    first: "art-museum-heist",
+    // They stand where they last won until they choose.
+    next: "the-getaway",
+    says: "tough status card",
+    stop: "afterIssue2",
+    places: 6,
   },
 ]) {
   test(`${campaign}'s map is drawn over its own ground, and remembers its own story`, async ({ page }) => {

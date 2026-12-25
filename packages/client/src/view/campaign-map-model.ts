@@ -43,6 +43,20 @@ export interface MapIssuePlace {
   readonly spec: MapIssueSpec;
   readonly id: string;
   readonly row: RunIssueRow;
+  /**
+   * Failed, only where they choose the order: by its marks without a win here, or "turned" from a win by a later loss
+   * (Fear No Evil's Kingpin in Expert, MC60 p. 23).
+   */
+  readonly failed: "marks" | "turned" | null;
+  /**
+   * Still to be chosen: one of several, the last one left, or one that waits because the team is on another case. Null
+   * once it is chosen or settled, and wherever the order is printed.
+   */
+  readonly pick: "any" | "last" | "waits" | null;
+  /** Marks against it, and how many make it fail; null where nothing is marked. */
+  readonly marks: { readonly count: number; readonly of: number } | null;
+  /** A game was played here. */
+  readonly played: boolean;
   /** Times this issue was lost: before it was won, or so far. */
   readonly losses: number;
   /** Units its win paid each seat. */
@@ -65,16 +79,18 @@ export interface MapMarketPlace {
 export type MapPlace = MapIssuePlace | MapMarketPlace;
 
 export interface CampaignMapModel {
-  /** In the map's own order. */
+  /** In the map's own order; where the players choose it, in the order they went, then the rest. */
   readonly places: readonly MapPlace[];
-  /** The place the crew is at. */
+  /** The place the crew is at: -1 where they have chosen none yet. */
   readonly here: number;
+  /** The players choose the order. */
+  readonly anyOrder: boolean;
 }
 
 export const mapPlaceIdOf = (spec: MapPlaceSpec): string =>
   spec.kind === "issue" ? spec.nodeId : `market-${spec.before}`;
 
-type MapLog = Pick<CampaignLog, "seats" | "history" | "status" | "attempt">;
+type MapLog = Pick<CampaignLog, "seats" | "history" | "status" | "attempt" | "position">;
 
 /** How much a write was: a number, the options it struck, or the counters on the cards whose state it recorded. */
 function amountOf(value: LogValue): number {
@@ -125,9 +141,11 @@ function memoriesOf(
   return specs.flatMap((spec): readonly MapMemory[] => {
     const mine = (spec.from === "setup" ? setup : victory).filter((write) => write.field === spec.field);
     if (spec.is !== undefined) {
-      const last = mine.at(-1)?.value;
       if (spec.was !== undefined && wasOf(spec.field) !== spec.was) return [];
-      return last?.kind === "flag" && last.value === spec.is ? [{ spec, count: 1, cardIds: [] }] : [];
+      // Each player's own last answer, or the one they share.
+      const answers = new Map(mine.map((write) => [write.seatNumber, write.value]));
+      const count = [...answers.values()].filter((value) => value.kind === "flag" && value.value === spec.is).length;
+      return count > 0 ? [{ spec, count, cardIds: [] }] : [];
     }
     if (spec.option !== undefined) {
       const last = mine.at(-1)?.value;
@@ -209,7 +227,28 @@ export function campaignMapModelOf(
     };
   };
 
-  const places = map.places.flatMap((spec): readonly MapPlace[] => {
+  const { graph } = definition;
+  const anyOrder = graph.kind === "choice";
+  const marksToFail = graph.kind === "choice" ? graph.progressToFail : undefined;
+  // The route takes the settled cases in the order they are numbered, then those lost and still open, and ends at the
+  // one in hand.
+  const visited = [...new Set(log.history.map((entry) => entry.nodeId as string).reverse())].reverse();
+  const settled = Object.keys(log.position.resolved).filter((id) => visited.includes(id));
+  const at = log.attempt?.nodeId ?? visited.at(-1);
+  const played = [...settled, ...visited.filter((id) => !settled.includes(id))].filter(
+    (id) => id !== log.attempt?.nodeId,
+  );
+  if (log.attempt) played.push(log.attempt.nodeId);
+  const turn = (spec: MapPlaceSpec): number => {
+    const id = spec.kind === "issue" ? spec.nodeId : spec.before;
+    const taken = played.indexOf(id);
+    return taken >= 0 ? taken : played.length + run.issues.findIndex((issue) => issue.nodeId === id);
+  };
+  // The finale is never chosen: it is simply next.
+  const pickable = run.issues.filter((issue) => issue.status === "open" && issue.number === 0).length;
+  const pick = log.attempt ? "waits" : pickable > 1 ? "any" : "last";
+  const specs = anyOrder ? [...map.places].sort((a, b) => turn(a) - turn(b)) : map.places;
+  const places = specs.flatMap((spec): readonly MapPlace[] => {
     const row = rowOf(spec.kind === "issue" ? spec.nodeId : spec.before);
     if (!row) return [];
     if (spec.kind === "market") return [marketOf(spec, row)];
@@ -217,22 +256,32 @@ export function campaignMapModelOf(
     const won = games.find((entry) => entry.outcome === "won");
     const writes = won ? writesOf(definition, won) : { setup: [], victory: [] };
     const last = row.number === run.issues.length;
+    const failed = !anyOrder || log.position.resolved[spec.nodeId] !== "failed" ? null : won ? "turned" : "marks";
+    const marked = log.position.progress[spec.nodeId] ?? 0;
     return [
       {
         kind: "issue",
         spec,
         id: mapPlaceIdOf(spec),
         row,
+        failed,
+        pick: row.status === "open" && row.number === 0 ? pick : null,
+        marks: marksToFail !== undefined && marked > 0 ? { count: marked, of: marksToFail } : null,
+        played: games.length > 0,
         losses: games.filter((entry) => entry.outcome !== "won").length,
         earned: earnedOf(log.seats, wallet, writes.victory),
+        // What a win brought is gone once its case has turned to Failed.
         memories: memoriesOf(
-          map.memories.filter((memory) => !(last && memory.from === "setup")),
+          map.memories.filter((memory) => !(last && memory.from === "setup") && !(failed && memory.ends === "failed")),
           won,
           writes,
         ),
       },
     ];
   });
+
+  // The last place played is where the crew still is until they have chosen the next.
+  if (anyOrder) return { places, here: places.findIndex((place) => place.id === at), anyOrder };
 
   const open = places.findIndex((place) => place.kind === "market" && place.state === "open");
   const current = places.findIndex((place) => place.kind === "issue" && place.row.status === "current");
@@ -241,5 +290,5 @@ export function campaignMapModelOf(
     (found, place, index) => (place.kind === "issue" && place.row.status === "finished" ? index : found),
     -1,
   );
-  return { places, here: open >= 0 ? open : Math.max(current >= 0 ? current : last, 0) };
+  return { places, here: open >= 0 ? open : Math.max(current >= 0 ? current : last, 0), anyOrder };
 }

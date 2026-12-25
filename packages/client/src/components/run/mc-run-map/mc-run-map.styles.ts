@@ -146,7 +146,8 @@ export const McRunMapStyles = css`
   .unknown .lens > * {
     filter: grayscale(1) brightness(0.5);
   }
-  .lost .lens > * {
+  .lost .lens > *,
+  .failed .lens > * {
     filter: grayscale(1) contrast(1.1);
   }
   .place:hover .port,

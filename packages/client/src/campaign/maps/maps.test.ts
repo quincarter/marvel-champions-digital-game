@@ -12,7 +12,10 @@ describe.each(Object.entries(CAMPAIGN_MAPS))("the %s map", (campaignId, map) => 
 
   it("has a place for every issue, in the order they are played", () => {
     const issues = map.places.flatMap((place) => (place.kind === "issue" ? [place.nodeId] : []));
-    expect(issues).toEqual(definition.graph.nodes.map((node) => node.id));
+    const nodes = definition.graph.nodes.map((node) => node.id as string);
+    // Where the players choose the order, the map only has to hold them all.
+    if (definition.graph.kind === "choice") expect([...issues].sort()).toEqual([...nodes].sort());
+    else expect(issues).toEqual(nodes);
   });
 
   it("remembers only log fields it can put into words", () => {

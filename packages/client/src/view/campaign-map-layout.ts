@@ -26,6 +26,8 @@ export interface MapLayout {
   readonly width: number;
   readonly height: number;
   readonly nodes: readonly MapNode[];
+  /** The middle of the place the crew is at, or where they start from. */
+  readonly home: MapPoint;
   /** The route already flown, up to `here`, and the rest of it, as SVG path data. */
   readonly flown: string;
   readonly ahead: string;
@@ -118,6 +120,8 @@ export function mapLayoutOf(
   };
   const target = nodes[here];
   let flight = "";
+  // Not on their way anywhere yet: they stand where they start from.
+  if (!target && places.length > 0) flight = `M${at(from)} L${at({ x: from.x + 0.1, y: from.y })}`;
   if (target) {
     const a = here === 0 ? from : perch(here - 1);
     const b = perch(here);
@@ -129,6 +133,7 @@ export function mapLayoutOf(
     width,
     height,
     nodes,
+    home: nodes[here] ?? from,
     flown: [`M${at(from)}`, ...curve.slice(0, here + 1)].join(" "),
     ahead: target && here < nodes.length - 1 ? [`M${at(target)}`, ...curve.slice(here + 1)].join(" ") : "",
     flight,
