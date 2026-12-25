@@ -83,7 +83,7 @@ describe("Age of Apocalypse's battle lines", () => {
       expect(own).toHaveLength(2);
       expect(own[0]).toBe(`${prefix}-opening`);
       expect(own[1]).toMatch(/-(liberate|evacuate|sabotage|find|professor)$/);
-      // How the last one went is told as the first team goes out on this one.
+      // How the last one went is told the first time Mission Team is used.
       const sent = attempt(heroForm(game));
       expect(lines(node, sent)[0]).toBe(`${prefix}-last-won`);
       const lost = { ...sent, state: withLog(sent.state, { missionDefeated: flag(false) }) };
