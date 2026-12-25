@@ -61,10 +61,13 @@ export default defineConfig({
         {
           origin: `http://localhost:${PORT}`,
           localStorage: [
+            // Battle banter (#1681) off for every spec, those that write `mc-settings` themselves included.
+            { name: "mc-e2e-no-banter", value: "1" },
             {
               name: "mc-settings",
               value: JSON.stringify({
                 version: 1,
+                battleBanter: false,
                 villainAutoAdvance: "on",
                 flipEncounterCards: false,
                 holdEncounterCards: false,
@@ -249,6 +252,7 @@ export default defineConfig({
         "discard-stale-pick.spec.ts",
         "villain-review-handle.spec.ts",
         "battle-story.spec.ts",
+        "battle-banter.spec.ts",
         "live-host.spec.ts",
         "live-watch.spec.ts",
         "live-setup.spec.ts",

@@ -58,8 +58,8 @@ const RETURN_MS = 3000;
 /** A frame after a hidden tab must not count as minutes of reading. */
 const MAX_STEP_MS = 100;
 
-export function readingMs(line: Pick<BattleLine, "text" | "note">): number {
-  const characters = line.text.length + (line.note?.length ?? 0);
+export function readingMs(line: Pick<BattleLine, "text" | "note" | "meaning">): number {
+  const characters = line.text.length + (line.meaning?.length ?? 0) + (line.note?.length ?? 0);
   return Math.min(MAX_READING_MS, Math.max(MIN_READING_MS, 2500 + characters * 45));
 }
 

@@ -115,7 +115,7 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
     // Everything that pops, laid out from (0, 0), the portrait's own top left corner.
     const words = narrator
       ? captionBox(scene, line.text, { ...sizes, bubbleWidth })
-      : speechBubble(scene, left, 0, bubbleWidth, line.text, {
+      : speechBubble(scene, left, 0, bubbleWidth, line.meaning ? `${line.text}\n(${line.meaning})` : line.text, {
           speaker: line.speaker!.name,
           size: sizes.textSize,
           pointAt: { x: sizes.portrait, y: sizes.portrait / 2 },

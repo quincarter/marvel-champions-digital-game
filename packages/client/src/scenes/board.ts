@@ -826,7 +826,12 @@ export class BoardScene extends Phaser.Scene {
     // Same reasoning again, for a tip held back while an overlay/lesson-step was covering it — see
     // `BoardTipMount.pollBlocked`'s own doc comment.
     this.#tip?.pollBlocked(this.#tipBlocked());
-    this.#story?.tick(deltaMs, () => this.#storyCovered());
+    this.#story?.tick(
+      deltaMs,
+      () => this.#storyCovered(),
+      () => (this.#tip?.displayed ?? null) !== null,
+      () => this.#villainReplay !== null || this.scene.isActive(SCENES.villainPhase),
+    );
   }
 
   create(): void {
@@ -1738,7 +1743,7 @@ export class BoardScene extends Phaser.Scene {
     // `fresh` the same way `#guide?.noteRoundEvents` is just above — a plain redraw must not re-run the scheduler
     // against the same `lastEvents` a second time (it would auto-hide a tip the instant it was shown).
     // Before the tip, which waits while the story has something to say.
-    if (fresh) this.#story?.observe(state);
+    if (fresh) this.#story?.observe(state, previousGame);
     if (fresh && !replay) {
       const observation: LessonObservation = {
         game: state.game,
