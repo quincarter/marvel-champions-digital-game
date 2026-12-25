@@ -165,9 +165,9 @@ export function beatsTold(
     if (events.length === 0 || events.some((event) => event.type === "gameEnded")) continue;
     let step: GameState["step"] | null = null;
     for (const beat of beats) {
-      if (seen.has(beat.id) || !holds(beat, game)) continue;
+      if (seen.has(beat.id) || (beat.unless && seen.has(beat.unless)) || !holds(beat, game)) continue;
       step ??= stepAfter(log, at, game);
-      if (setBy(beat.on, events, game, step, log.entries.slice(0, at))) tell(beat, at, events, step);
+      if (setBy(beat.on, events, game, step)) tell(beat, at, events, step);
     }
   }
   return found;
@@ -194,12 +194,10 @@ function setBy(
   events: readonly GameEvent[],
   game: GameState,
   step: GameState["step"],
-  before: StoryLog["entries"] = [],
 ): GameEvent | undefined {
   // Setup deals cards into The Collection too (and in Expert, a card given up after mulligans): a capture is one in play.
-  // Setup also brings a Board Member who turned in an earlier issue back on their far side.
-  const counted = on.kind === "playerCardTaken" || on.kind === "becameCard" ? duringPlay(events, step) : events;
-  return counted.find((event) => sets(on, event, game, events, before));
+  const counted = on.kind === "playerCardTaken" ? duringPlay(events, step) : events;
+  return counted.find((event) => sets(on, event, game, events));
 }
 
 /** `events` from the end of setup on; none of them while setup is still going (`step` is where they left the game). */
@@ -209,13 +207,7 @@ function duringPlay(events: readonly GameEvent[], step: GameState["step"]): read
   return step.phase === "setup" ? [] : events;
 }
 
-function sets(
-  on: BattleMoment,
-  event: GameEvent,
-  game: GameState,
-  events: readonly GameEvent[],
-  before: StoryLog["entries"],
-): boolean {
+function sets(on: BattleMoment, event: GameEvent, game: GameState, events: readonly GameEvent[]): boolean {
   switch (on.kind) {
     case "opening":
       return false;
@@ -233,13 +225,7 @@ function sets(
       return (
         (event.type === "cardFlippedToOtherFace" || event.type === "mainSchemeFlippedToOtherFace") &&
         on.cardIds.includes(event.to) &&
-        // A choice between a mission's defeat and its turning over puts the two in different commands.
-        !(
-          on.undefeated &&
-          [...before, events].some((entry) =>
-            entry.some((other) => other.type === "schemeDefeated" && other.instanceId === event.instanceId),
-          )
-        )
+        !recordedOn(event.to, game)
       );
     case "villainReplaced":
       return event.type === "villainReplaced" && event.reason === "advance";
@@ -266,6 +252,12 @@ function sets(
       );
   }
 }
+
+/** Whether the campaign log this game was composed with had recorded a card on this side. */
+const recordedOn = (face: string, game: GameState): boolean =>
+  Object.values(game.campaign?.log.shared ?? {}).some(
+    (value) => value.kind === "cardState" && Object.values(value.cards).some((card) => card.face === face),
+  );
 
 /** The log this game was composed with, so a retried or resumed issue remembers the same past. */
 function holds(beat: BattleBeat, game: GameState): boolean {

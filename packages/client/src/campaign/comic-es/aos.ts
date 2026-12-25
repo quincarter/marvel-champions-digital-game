@@ -59,9 +59,9 @@ export const COMIC_ES_AOS: Readonly<Record<string, string>> = {
     "La cerradura cede. La persona de dentro mira a {you}, luego a los guardias, y empieza a sonreír.",
   "The freed Inhuman fights on your side. If they leave play, they go back to the Holding Cells, and you have to free them again.":
     "Quien sale de la celda lucha de tu lado. Si abandona el juego, vuelve a las Celdas de detención y hay que liberar esa carta otra vez.",
-  "Sarah Garza? S.H.I.E.L.D. sent us. {friend}, she's coming with us.":
-    "¿Sarah Garza? Nos envía S.H.I.E.L.D. {friend}, ella viene con el equipo.",
-  "Sarah Garza? S.H.I.E.L.D. sent me. Stay close.": "¿Sarah Garza? Me envía S.H.I.E.L.D. No te alejes.",
+  "Sarah Garza? We came to get you out. {friend}, she's with us.":
+    "¿Sarah Garza? Hemos venido a sacarte de aquí. {friend}, ella viene con el equipo.",
+  "Sarah Garza? I came to get you out. Stay close.": "¿Sarah Garza? He venido a sacarte de aquí. No te alejes.",
   "Sarah Garza is an ally now: her attacks have overkill and are ranged. If she leaves play, she goes back to the Holding Cells, and you have to free her again.":
     "Sarah Garza ahora es una aliada: sus ataques tienen Brutalidad y A distancia. Si sale del juego, vuelve a las Celdas de detención y tendrás que liberarla otra vez.",
   "A prototype, {you}. The next one has learned from it.": "Un prototipo, {you}. El siguiente ya ha aprendido de él.",

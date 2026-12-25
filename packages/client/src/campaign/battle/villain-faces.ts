@@ -30,9 +30,13 @@ const VILLAIN_FACES: Readonly<Record<string, BadgeFocus>> = {
   "21164": { x: 0.34, y: 0.37, zoom: 2.7 },
   "45059": { x: 0.49, y: 0.25, zoom: 2.6 },
   "45081a": { x: 0.86, y: 0.165, zoom: 3.6 },
+  "45081b": { x: 0.86, y: 0.165, zoom: 3.6 },
   "45082a": { x: 0.5, y: 0.175, zoom: 4.4 },
+  "45082b": { x: 0.5, y: 0.175, zoom: 4.4 },
   "45083a": { x: 0.73, y: 0.18, zoom: 4.6 },
+  "45083b": { x: 0.73, y: 0.18, zoom: 4.6 },
   "45084a": { x: 0.72, y: 0.185, zoom: 3.2 },
+  "45084b": { x: 0.72, y: 0.185, zoom: 3.2 },
   "45101a": { x: 0.63, y: 0.175, zoom: 3.4 },
   "45118": { x: 0.62, y: 0.24, zoom: 2.5 },
   "45184a": { x: 0.32, y: 0.26, zoom: 3.8 },
@@ -47,6 +51,7 @@ const VILLAIN_FACES: Readonly<Record<string, BadgeFocus>> = {
   "50103a": { x: 0.58, y: 0.27, zoom: 1.8 },
   "50129a": { x: 0.7, y: 0.18, zoom: 3.3 },
   "50165a": { x: 0.57, y: 0.195, zoom: 3.3 },
+  "50166a": { x: 0.57, y: 0.195, zoom: 3.3 },
 };
 
 export function villainFaceOf(card: AnyCard, face: CardFace): BadgeFocus {

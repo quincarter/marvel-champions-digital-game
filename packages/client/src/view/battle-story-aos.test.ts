@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { cardId } from "@mc/content";
 import type { GameEvent, GameState } from "@mc/engine";
 import { seedAosComposed, type AosRunStop } from "../campaign/dev-fixtures.js";
 import {
@@ -79,6 +80,11 @@ describe("Agents of S.H.I.E.L.D.'s battle lines", () => {
     expect(events.some((event) => event.type === "cardFlippedToOtherFace")).toBe(true);
     const game = play(state, null);
     expect(told("thunderbolts", [events, game.events], game.state)).not.toContain("bolts-board");
+    // Another member turning before setup ends (an evidence card's secret, after mulligans) is news.
+    const turnedNow = events.map((event) =>
+      event.type === "cardFlippedToOtherFace" ? { ...event, to: cardId("50182b") } : event,
+    );
+    expect(told("thunderbolts", [turnedNow], state)).toContain("bolts-board");
     const next = count(game.state, "50182a", "secret", 4);
     expect(told("thunderbolts", [events, game.events, next.events], next.state)).toContain("bolts-board");
   }, 60_000);

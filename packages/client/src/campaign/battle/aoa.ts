@@ -142,7 +142,8 @@ function missionBeats(node: string, issuePage: string): readonly BattleBeat[] {
       },
       {
         id: `${node}-${id}-lost`,
-        on: { kind: "becameCard", cardIds: [back], undefeated: true },
+        on: { kind: "becameCard", cardIds: [back] },
+        unless: `${node}-${id}-won`,
         ...lost,
         citation: "MC45 p. 24",
       },
@@ -301,7 +302,16 @@ export const AOA_BATTLE: BattleStory = {
       voice: "you",
       text: "The Professor is running out of time. {friend}, that cure comes home with us.",
       solo: "The Professor is running out of time. That cure comes home with me.",
-      note: "Protect the Professor decides the campaign. If all 4 attempts run out, you lose this game. If you beat Apocalypse without defeating the mission first, you lose the campaign.",
+      note: "Protect the Professor decides the campaign, and an Overseer guards it: beat that minion first. If all 4 attempts run out, you lose this game. If you beat Apocalypse without defeating the mission first, you lose the campaign.",
+      citation: "MC45 pp. 5, 6, 20",
+    },
+    {
+      id: "nur-overseer",
+      on: { kind: "defeated", cardIds: OVERSEERS },
+      voice: "you",
+      text: "One guard fewer on the Professor. {friend}, go!",
+      solo: "One guard fewer on the Professor. Now for the cure.",
+      note: "The Overseer is gone. Protect the Professor can't be defeated while a minion is there, so unless another has joined, clearing its threat is enough.",
       citation: "MC45 pp. 5, 6, 20",
     },
     {

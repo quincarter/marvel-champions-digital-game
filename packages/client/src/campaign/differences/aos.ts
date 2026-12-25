@@ -145,8 +145,13 @@ export const AOS_DIFFERENCES: MissionDifferences = {
         es: "Nivel de alerta gana amenaza después de cada ataque de Batroc y cuando un personaje es derrotado, salvo por daño derivado. Con 4 de amenaza por héroe, o al empezar la etapa 3, pasa a Alto. Ahí, si vuelve a llegar a 4 por héroe, pierdes.",
       },
       page: "MC50 p. 11",
-      cards: ["50086a", "50090a"],
+      cards: ["50086a", "50087a", "50090a"],
       add: [
+        {
+          expert: true,
+          en: "Expert: it starts with 2 threat per hero.",
+          es: "Experto: empieza con 2 de amenaza por héroe.",
+        },
         {
           when: { flag: "minionsAndSideSchemes", is: true },
           campaign: true,

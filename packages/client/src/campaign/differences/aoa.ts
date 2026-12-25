@@ -151,7 +151,7 @@ export const AOA_DIFFERENCES: MissionDifferences = {
         es: "En la fase del villano solo se activa el Jinete que tiene el contador activo, que luego pasa al siguiente. Algunas cartas de encuentro activan a los demás. Ninguno puede ser derrotado mientras a otro le queden puntos de vida, así que deja a los cuatro a 0. Los que sigan en pie te hacen pagar algo después de atacarte.",
       },
       page: "MC45 p. 11",
-      cards: ["45081a", "45082a", "45083a", "45084a", "45085a"],
+      cards: ["45081a", "45081b", "45082a", "45082b", "45083a", "45083b", "45084a", "45084b", "45085a"],
     },
     {
       id: "horsemen-schemes",
@@ -178,7 +178,7 @@ export const AOA_DIFFERENCES: MissionDifferences = {
         es: "Con 0 puntos de vida Apocalipsis se cura del todo y el plan principal pierde algo de amenaza. Derrota El corazón del imperio, su otra cara y El trono del tirano, en ese orden. Solo entonces puedes derrotarlo y ganar.",
       },
       page: "MC45 p. 14",
-      cards: ["45101a", "45103a", "45104a", "45105a"],
+      cards: ["45101a", "45103a", "45104a", "45104b", "45105a", "45105b"],
     },
     {
       id: "apocalypse-prelates",
@@ -189,7 +189,7 @@ export const AOA_DIFFERENCES: MissionDifferences = {
         es: "El jugador inicial empieza mostrando un Prelado al azar. Mientras haya un Prelado en juego, esos tres planes no pierden amenaza. Al derrotar cada plan sale otro.",
       },
       page: "MC45 p. 14",
-      cards: ["45103a", "45104a", "45105a"],
+      cards: ["45103a", "45104a", "45104b", "45105a"],
       add: [
         {
           campaign: true,
@@ -235,11 +235,11 @@ export const AOA_DIFFERENCES: MissionDifferences = {
       from: "campaign",
       title: { en: "Save the Professor or lose it all", es: "Salva al Profesor o piérdelo todo" },
       text: {
-        en: "Protect the Professor is the mission. Fail its 4 attempts and you lose this game. Beat Apocalypse without defeating it and you lose the campaign. Professor X can't enter play in this issue.",
-        es: "La misión es Proteger al Profesor. Si fallan sus 4 intentos, pierdes esta partida. Si vences a Apocalipsis sin haberla derrotado, pierdes la campaña. El Profesor X no puede entrar en juego en este número.",
+        en: "Protect the Professor is the mission, with an Overseer guarding it. Fail its 4 attempts and you lose this game. Beat Apocalypse without defeating it and you lose the campaign. Professor X can't enter play in this issue.",
+        es: "La misión es Proteger al Profesor, vigilada por un Capataz. Si fallan sus 4 intentos, pierdes esta partida. Si vences a Apocalipsis sin haberla derrotado, pierdes la campaña. El Profesor X no puede entrar en juego en este número.",
       },
       page: "MC45 pp. 5, 6, 20, 24",
-      cards: ["32019", "37017", "45170a", "45171a", "45184a"],
+      cards: ["32019", "37017", "45170a", "45170b", "45171a", "45184a"],
     },
     {
       id: "nur-forms",

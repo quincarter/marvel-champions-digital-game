@@ -17,11 +17,10 @@ export type BattleMoment =
   /** A card printed on both sides turned over to its back (Avengers Tower to its Damaged side). */
   | { readonly kind: "turnedOver"; readonly cardId: string }
   /**
-   * A card became this other one, its far side, once setup was over (Light at the End, a Manhattan main scheme once it
-   * fills, a Board Member who turns).
-   * `undefeated`: and it was not defeated first (a mission out of attempts).
+   * A card became this other one, its far side (Light at the End, a Manhattan main scheme once it fills). Not one the
+   * campaign log recorded on that side, which setup only puts back (a Board Member who turned in an earlier issue).
    */
-  | { readonly kind: "becameCard"; readonly cardIds: readonly string[]; readonly undefeated?: true }
+  | { readonly kind: "becameCard"; readonly cardIds: readonly string[] }
   /** Another version of the villain took its place (the next Loki). */
   | { readonly kind: "villainReplaced" }
   /** A player card went into this scenario area (The Collection), once setup was over. */
@@ -52,6 +51,8 @@ export interface BattleBeat {
     readonly atLeast?: number;
     readonly equals?: string;
   };
+  /** Not once this beat has been told: a mission turns over after its last attempt, but also after its defeat. */
+  readonly unless?: string;
   readonly voice: BattleVoice;
   /**
    * `{you}` is that hero's name, `{friend}` another hero in the game, and `{first}` the first player's hero. `{holder}`,

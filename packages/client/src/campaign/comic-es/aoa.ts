@@ -142,8 +142,12 @@ export const COMIC_ES_AOA: Readonly<Record<string, string>> = {
     "Al Profesor se le acaba el tiempo. {friend}, esa cura se viene a casa.",
   "The Professor is running out of time. That cure comes home with me.":
     "Al Profesor se le acaba el tiempo. Esa cura se viene a casa.",
-  "Protect the Professor decides the campaign. If all 4 attempts run out, you lose this game. If you beat Apocalypse without defeating the mission first, you lose the campaign.":
-    "Proteger al Profesor decide la campaña. Si se agotan los 4 intentos, pierdes esta partida. Si vences a Apocalipsis sin haber derrotado antes la misión, pierdes la campaña.",
+  "Protect the Professor decides the campaign, and an Overseer guards it: beat that minion first. If all 4 attempts run out, you lose this game. If you beat Apocalypse without defeating the mission first, you lose the campaign.":
+    "Proteger al Profesor decide la campaña, y la vigila un Capataz: derrota primero a ese esbirro. Si se agotan los 4 intentos, pierdes esta partida. Si vences a Apocalipsis sin haber derrotado antes la misión, pierdes la campaña.",
+  "One guard fewer on the Professor. {friend}, go!": "Un guardián menos junto al Profesor. ¡{friend}, adelante!",
+  "One guard fewer on the Professor. Now for the cure.": "Un guardián menos junto al Profesor. Ahora, a por la cura.",
+  "The Overseer is gone. Protect the Professor can't be defeated while a minion is there, so unless another has joined, clearing its threat is enough.":
+    "El Capataz ya no está. Proteger al Profesor no puede ser derrotado mientras haya un esbirro allí, así que, si no ha llegado otro, basta con quitarle toda la amenaza.",
   "We have the cure! {friend}, now we finish this.": "¡Tenemos la cura! {friend}, ahora a terminar con esto.",
   "I have the cure! Now to finish this.": "¡Tengo la cura! Ahora a terminar con esto.",
   "Protect the Professor is defeated, and each player searches their deck and discard pile for an ally. Beat Apocalypse now and you win the campaign.":
