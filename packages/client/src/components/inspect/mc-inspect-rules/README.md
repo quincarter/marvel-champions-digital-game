@@ -13,8 +13,9 @@ The ink "Rules & state" panel beside the card in Inspect: title and Esc / Close,
 
 ## Events
 
-`mc-inspect-page` `{ type: "close" | "side" }`; sections and actions raise the rest.
+`mc-inspect-page` `{ type: "back" | "close" | "side" }`; sections and actions raise the rest.
 
 ## Slots
 
-None. Focus stops: `close`, `side`, and those of its children.
+None. With `input.back` ("Back to <card>", after a chip led to another card; #1679) its button takes the title's place,
+and stays on a compact panel. Focus stops: `back`, `close`, `side`, and those of its children.
