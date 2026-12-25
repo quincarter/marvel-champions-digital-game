@@ -190,7 +190,7 @@ export const COMIC_ES_SM: Readonly<Record<string, string>> = {
   "Mysterio never actually throws a punch. Everything you're fighting is somebody else's face on him.":
     "Mysterio nunca llega a dar un puñetazo. Todo aquello contra lo que luchas es él con la cara de otro.",
   "An Illusion card he uses as a boost goes to the bottom of your deck.":
-    "Una carta de Ilusión que use como Aumento va a la parte inferior de tu mazo.",
+    "Una carta Ilusión que use como Aumento va a la parte inferior de tu mazo.",
   "Six villains means six ways for this to get worse at once.":
     "Seis villanos son seis formas de que esto empeore a la vez.",
   "There's no more Osborn under the mask to reason with. Just the two of them, agreeing.":

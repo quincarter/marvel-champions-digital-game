@@ -51,8 +51,8 @@ const NOTE_BUBBLE_GAP = 48;
 const GLYPH_ASPECT = 2.6;
 /** The narrowest the note's words get on wide: with less room, the note starts left of the picture. */
 const NOTE_MIN_WRAP = 240;
-/** Room kept under the bubble and the note at the bottom of the screen. */
-const BOTTOM_MARGIN = 12;
+/** Room kept between the bubble or the note and the edge of the screen. */
+const SCREEN_MARGIN = 12;
 
 const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII"] as const;
 const roman = (n: number): string => ROMAN[n] ?? String(n);
@@ -273,7 +273,9 @@ export class CampaignBeatOverlay extends Phaser.Scene {
     // The speech bubble: tucked into the splash's lower-right corner on wide, larger than the panels' own dialogue
     // (the tile's own bigger type here), a full-width strip just under it on phone.
     const bubbleWidth = phone ? width - 24 : Math.min(440, width - 48);
-    const bubbleX = phone ? 12 : splashRect.x + splashRect.width - bubbleWidth * 0.62;
+    const bubbleX = phone
+      ? 12
+      : Math.min(splashRect.x + splashRect.width - bubbleWidth * 0.62, width - bubbleWidth - SCREEN_MARGIN);
     const bubbleY = phone ? splashRect.y + splashRect.height + 12 : splashRect.y + splashRect.height - 20;
     let bubbleBottom = bubbleY;
     let bubbleObjects: readonly Phaser.GameObjects.GameObject[] = [];
@@ -301,13 +303,15 @@ export class CampaignBeatOverlay extends Phaser.Scene {
       .text(0, 0, noteText.toUpperCase(), textStyle({ ...typeRole.label, size: 12 }, surface.paper.hex))
       .setOrigin(0, 0)
       .setWordWrapWidth(noteWrap);
+    // Phaser leaves the letter spacing on spaces out of its wrap, so a full line can come out wider than asked.
+    if (noteLabel.width > noteWrap) noteLabel.setWordWrapWidth(noteWrap * 2 - noteLabel.width);
     const noteBg = this.add
       .rectangle(0, 0, phone ? width : noteLabel.width + 16, noteLabel.height + 8, surface.ink.hex)
       .setOrigin(0, 0);
     // A short window has no room under the picture for all of it: the bubble and the note move up over the picture.
     const noteTop = phone ? bubbleBottom + 10 : splashRect.y + splashRect.height + 8;
     const glyphRow = phone ? NOTE_GLYPH_GAP + glyphHeight : 0;
-    const lift = Math.max(0, Math.max(bubbleBottom, noteTop + noteBg.height + glyphRow) + BOTTOM_MARGIN - height);
+    const lift = Math.max(0, Math.max(bubbleBottom, noteTop + noteBg.height + glyphRow) + SCREEN_MARGIN - height);
     for (const object of bubbleObjects) (object as Phaser.GameObjects.Graphics | Phaser.GameObjects.Text).y -= lift;
     const noteY = noteTop - lift;
     noteBg.setPosition(noteX, noteY);

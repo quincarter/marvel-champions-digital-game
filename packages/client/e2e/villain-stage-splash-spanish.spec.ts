@@ -102,42 +102,53 @@ test("the villain stage splash reads in Spanish, and only a tap dismisses it", a
   });
   expect(await splashText(page)).toContain("VIÑETA DE LA PÁGINA 1 · TOCA EN CUALQUIER PARTE");
 
-  // Nothing covers anything else or leaves the screen, with the longest note (Mysterio's rule reminder) and the
-  // keyboard's hint up: at this size, on a narrow tablet, in a short laptop window and on a phone held sideways.
+  // Nothing covers anything else or leaves the screen, with the longest note (Mysterio's) and a story line that fills
+  // the bubble (Crossbones's), and the keyboard's hint up: at this size, on a narrow tablet, in a short laptop window
+  // and on a phone held sideways.
   await page.evaluate((key) => (window as any).__mcGame.scene.stop(key), SPLASH);
   const sizes = [
     { width, height },
     { width: 768, height: 1024 },
     { width: 1366, height: 650 },
+    { width: 852, height: 393 },
     { width: 860, height: 360 },
   ];
+  const beats = [
+    { campaignId: "sm", nodeId: "mysterio", villainName: "Mysterio", line: "Mysterio nunca" },
+    { campaignId: "trors", nodeId: "crossbones", villainName: "Crossbones", line: "Se acabó" },
+  ];
+  /** From the story line's words to the outside of its bubble's shadow. */
+  const BUBBLE_EDGE = 21;
   for (const size of info.project.name === "phone" ? sizes.slice(0, 1) : sizes) {
     await page.setViewportSize(size);
     await settle(page);
-    await openSplash(page, {
-      campaignId: "sm",
-      nodeId: "mysterio",
-      stage: 2,
-      round: 4,
-      villainName: "Mysterio",
-      scenarioId: "mysterio",
-    });
-    await page.keyboard.press("Shift");
-    await page.waitForTimeout(600);
-    const at = `${size.width}x${size.height}`;
-    const drawn = (await visibleTexts(page)).filter((text) => text.scene === SPLASH);
-    expect(
-      drawn.map((text) => text.text),
-      `the key hint is up at ${at}`,
-    ).toContain("Space");
-    for (const [index, a] of drawn.entries()) {
-      expect(a.y + a.h / 2, `"${a.text}" is on screen at ${at}`).toBeLessThanOrEqual(size.height);
-      for (const b of drawn.slice(index + 1)) {
-        const apart = Math.abs(a.x - b.x) >= (a.w + b.w) / 2 || Math.abs(a.y - b.y) >= (a.h + b.h) / 2;
-        expect(apart, `"${a.text}" and "${b.text}" overlap at ${at}`).toBe(true);
+    for (const { line, ...beat } of beats) {
+      await openSplash(page, { ...beat, stage: 2, round: 4, scenarioId: beat.nodeId });
+      await page.keyboard.press("Shift");
+      await page.waitForTimeout(600);
+      const at = `${beat.nodeId}, ${size.width}x${size.height}`;
+      const drawn = (await visibleTexts(page)).filter((text) => text.scene === SPLASH);
+      expect(
+        drawn.map((text) => text.text),
+        `the key hint is up: ${at}`,
+      ).toContain("Space");
+      expect(
+        drawn.some((text) => text.text.startsWith(line)),
+        `the story line is up: ${at}`,
+      ).toBe(true);
+      for (const [index, a] of drawn.entries()) {
+        const edge = a.text.startsWith(line) ? BUBBLE_EDGE : 0;
+        expect(a.x - a.w / 2, `"${a.text}" clears the left edge: ${at}`).toBeGreaterThanOrEqual(0);
+        expect(a.x + a.w / 2 + edge, `"${a.text}" clears the right edge: ${at}`).toBeLessThanOrEqual(size.width);
+        expect(a.y - a.h / 2, `"${a.text}" clears the top edge: ${at}`).toBeGreaterThanOrEqual(0);
+        expect(a.y + a.h / 2, `"${a.text}" clears the bottom edge: ${at}`).toBeLessThanOrEqual(size.height);
+        for (const b of drawn.slice(index + 1)) {
+          const apart = Math.abs(a.x - b.x) >= (a.w + b.w) / 2 || Math.abs(a.y - b.y) >= (a.h + b.h) / 2;
+          expect(apart, `"${a.text}" and "${b.text}" overlap: ${at}`).toBe(true);
+        }
       }
+      await page.evaluate((key) => (window as any).__mcGame.scene.stop(key), SPLASH);
     }
-    await page.evaluate((key) => (window as any).__mcGame.scene.stop(key), SPLASH);
   }
   expect(errors).toEqual([]);
 });

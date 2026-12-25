@@ -61,6 +61,10 @@ describe("campaignBeatFor", () => {
     test("without the card text table, it takes the name the campaign bills it by", () => {
       expect(beatVillainName({ villainCardId: "04008", villainName: "Crossbones" })).toBe("Calavera");
       expect(beatVillainName({ villainCardId: "65001", villainName: "Krahllak" })).toBe("Krahllak");
+      // Cards whose name differs from the billing ("The Collector", "Project Wideawake").
+      expect(beatVillainName({ villainCardId: "16070", villainName: "Collector" })).toBe("El Coleccionista");
+      expect(beatVillainName({ villainCardId: "21092", villainName: "Proxima Midnight" })).toBe("Medianoche Próxima");
+      expect(beatVillainName({ villainCardId: "32084", villainName: "Sentinel" })).toBe("Centinela");
     });
   });
 });
