@@ -525,7 +525,12 @@ describe("Expert Campaign: a player defeated in a won scenario (MC27 p. 6)", () 
 
   it("rejoins at the next Setup by dealing themself the facedown card, at printed hit points", () => {
     const { log } = sandmanWonWithoutSeatTwo(EXPERT);
-    const state = started(log, "venom", picking(REJOIN));
+    // Rejoining is the promise to pay (MC27 p. 6), so the heal must not then offer them "Decline": this picker would take it.
+    const rejoinThenDecline: Picker = (game) =>
+      picking(game.pendingChoice?.options.some((o) => o.label.startsWith(REJOIN)) ? REJOIN : "Decline")(game);
+    const state = started(log, "venom", rejoinThenDecline);
+    // Seat 1, who is asked, did decline.
+    expect(state.players[0]!.dealtEncounter.length).toBe(0);
     const seatTwo = state.players[1]!;
     expect(seatTwo.eliminated).toBe(false);
     expect(inst(state, seatTwo.identity.instanceId).damage).toBe(0);
