@@ -258,9 +258,11 @@ function settleEmptySeats(group: AftermathChoiceGroup): AftermathChoiceGroup {
 /** A fresh group from the first real pending choice seen for a printed victory choice. */
 export function startAftermathGroup(
   pending: CampaignPendingChoice,
-  seats: readonly AftermathSeat[],
+  allSeats: readonly AftermathSeat[],
   optionOf: (cardId: CardId) => AftermathOption,
 ): AftermathChoiceGroup {
+  // A hero defeated in a won expert scenario takes no part in its Victory steps and is never asked: no column for them.
+  const seats = allSeats.filter((seat) => !pending.sittingOut?.includes(seat.seatNumber));
   const catalog = pending.options.map((id) => optionOf(id as CardId));
   const decisions: Record<number, AftermathSeatDecision> = {};
   for (const seat of seats) decisions[seat.seatNumber] = { kind: "undecided" };
