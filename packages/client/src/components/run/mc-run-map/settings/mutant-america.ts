@@ -87,10 +87,12 @@ function factory(ground: MapGround, wide: boolean, reached: boolean) {
 function mansion(ground: MapGround, wide: boolean, reached: boolean) {
   const { left, right, base, top, foot, node } = ground;
   const lawn = base - (base - top) * 0.2;
-  const hill = `M${left} ${foot}V${lawn + 14}Q${(left + right) / 2} ${lawn - 22} ${right} ${lawn + 14}V${foot}Z`;
+  // On a wide map nothing stands past the hill, so it runs out into the dark.
+  const [edge, end] = wide ? [right - (right - left) * 0.14, foot] : [right, lawn + 14];
+  const hill = `M${left} ${foot}V${lawn + 14}Q${(left + edge) / 2} ${lawn - 22} ${edge} ${lawn + 14}Q${(edge + right) / 2} ${lawn + 20} ${right} ${end}V${foot}Z`;
   const random = randomOf(17);
   const trees = Array.from({ length: 9 }, (_, index) => {
-    const at = left + ((right - left) * (index + 0.5)) / 9;
+    const at = left + ((edge - left) * (index + 0.5)) / 9;
     const r = (wide ? 26 : 16) * (0.7 + random() * 0.6);
     return svg`<circle class="tree" cx=${at} cy=${lawn - r * 0.5} r=${r}></circle>`;
   });

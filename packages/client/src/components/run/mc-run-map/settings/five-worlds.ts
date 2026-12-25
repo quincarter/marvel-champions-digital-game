@@ -132,6 +132,10 @@ const styles = css`
     --route: #ffd94d;
     --flame: #ffb53c;
   }
+  /* Printed panels are flat ink: a light over them only muddies the colours, and each world has its own already. */
+  :host([setting="five-worlds"]) .glow {
+    display: none;
+  }
   .five-worlds .gutter {
     fill: none;
     stroke: #f5efe2;
