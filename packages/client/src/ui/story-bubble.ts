@@ -13,11 +13,21 @@ import { accent, border, signal, surface, typeRole } from "../tokens.js";
 import { badgeCropRect } from "../view/badge-crop.js";
 import type { BattleLine } from "../view/battle-story-model.js";
 import type { Rect } from "../view/layout.js";
-import { placeStory, popAt, SAME, storySizesOf, type StoryBubbleSizes } from "../view/story-bubble-model.js";
+import {
+  HARD,
+  placeStory,
+  popAt,
+  SAME,
+  storySizesOf,
+  type StoryBubbleSizes,
+  type StorySpot,
+  type Weighted,
+} from "../view/story-bubble-model.js";
 import { tipToastRectOf } from "../view/tip-toast-model.js";
 import { speechBubble } from "./campaign-chrome.js";
 import { onTap } from "./tap.js";
 import { textStyle } from "./theme.js";
+import { clipLine } from "./widgets.js";
 
 /** Above the table's cards, under the hover popover and the phase band. */
 const DEPTH = 1000;
@@ -52,28 +62,37 @@ export interface StoryBubbleInput {
   readonly playAreaRect: Rect | null;
   /** The hand, the bars and the controls: the bubble stands anywhere else first. */
   readonly keepClear: readonly Rect[];
-  /** What a player acts on, listed once per extra weight: covering it costs more than a deck or a label. */
-  readonly cards: readonly Rect[];
-  /** Where this line already stands, or null for a new one or a new screen size. */
-  readonly held: Rect | null;
+  /** What a player acts on: covering it costs more than a deck or a label. */
+  readonly cards: readonly Weighted[];
+  /** Where this line already stands, or null for a new line, screen size or tab. */
+  readonly spot: StorySpot | null;
   readonly onDismiss: () => void;
 }
 
 export interface DrawnStoryBubble {
   /** Sets the pop to `elapsed` ms after the line appeared. */
   readonly pop: (elapsed: number) => void;
-  /** The whole of it, on screen, to hand back as `held` on the next draw. */
+  /** The whole of it, on screen, and the width its words were laid out at: hand them back as the next `spot`. */
   readonly bounds: Rect;
+  readonly width: number;
   /** The patches that take a tap, on screen. */
   readonly rects: readonly Rect[];
+  /** A phone's one-line strip, which a press opens rather than closes. */
+  readonly strip?: true;
 }
 
 export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): DrawnStoryBubble {
   const { line } = input;
   const narrator = line.speaker === null;
   const sizes = storySizesOf(input.viewport, input.tabbed, narrator);
-  // Read before anything of the bubble's own is added to the table.
-  const drawn = inkOnTable(scene, input.viewport);
+  // Read before anything of the bubble's own is added to the table, and only to place a line that has no spot yet.
+  const obstacles: Weighted[] = input.spot
+    ? []
+    : [
+        ...[input.handRect, ...input.keepClear].map((rect) => ({ rect, weight: HARD })),
+        ...inkOnTable(scene, input.viewport),
+        ...input.cards,
+      ];
   const left = narrator ? 0 : sizes.portrait + sizes.gap;
 
   const preferred = (size: { readonly width: number; readonly height: number }): Rect =>
@@ -85,7 +104,7 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
       ...size,
     });
 
-  /** The words at one width, built and given the clearest spot there is for them. */
+  /** The words at one width, built and, for a line with no spot yet, given the clearest one there is for them. */
   const lay = (bubbleWidth: number) => {
     // Everything that pops, laid out from (0, 0), the portrait's own top left corner.
     const words = narrator
@@ -115,24 +134,19 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
     // Held off the table until one is chosen.
     for (const object of objects) scene.children.remove(object);
     const size = { width: left + body.width + SHADOW, height: Math.max(sizes.portrait, body.height) + SHADOW };
+    if (input.spot) {
+      const rect = { x: input.spot.bounds.x, y: input.spot.bounds.y, ...size };
+      return { words, objects, body, bubbleWidth, rect, cost: 0 };
+    }
     // What is painted, from the box's top left corner, shadow included: the portrait, then the words.
     const parts: Rect[] = [{ x: left, y: 0, width: body.width + SHADOW, height: body.height + SHADOW }];
     if (!narrator) parts.push({ x: 0, y: 0, width: left, height: sizes.portrait + SHADOW });
-    const held = input.held?.width === size.width && input.held.height === size.height ? input.held : null;
-    const placed = placeStory({
-      viewport: input.viewport,
-      ...size,
-      parts,
-      preferred: preferred(size),
-      held,
-      hard: [input.handRect, ...input.keepClear],
-      soft: [...drawn, ...input.cards],
-    });
-    return { words, objects, body, held: held !== null, ...placed };
+    const placed = placeStory({ viewport: input.viewport, ...size, parts, preferred: preferred(size), obstacles });
+    return { words, objects, body, bubbleWidth, ...placed };
   };
 
-  let laid = lay(sizes.bubbleWidth);
-  if (laid.cost > SAME && !laid.held && sizes.wideWidth > sizes.bubbleWidth) {
+  let laid = lay(input.spot?.width ?? sizes.bubbleWidth);
+  if (laid.cost > SAME && sizes.wideWidth > sizes.bubbleWidth) {
     const wide = lay(sizes.wideWidth);
     const [kept, dropped] = wide.cost < laid.cost - SAME ? [wide, laid] : [laid, wide];
     for (const object of dropped.objects) object.destroy();
@@ -166,7 +180,84 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
       popping.setScale(scale).setAlpha(alpha);
     },
     bounds: at,
+    width: laid.bubbleWidth,
     rects,
+  };
+}
+
+export interface StoryStripInput {
+  readonly line: BattleLine;
+  readonly speakerCard: AnyCard | undefined;
+  readonly speakerFace: CardFace;
+  /** The strip as painted, and the taller patch that takes its tap. */
+  readonly rect: Rect;
+  readonly hitRect: Rect;
+  readonly onOpen: () => void;
+}
+
+/**
+ * A phone's one line of a story line: the face, the name, how it starts, and a mark that it opens. It stands in the
+ * log's place in the title bar, over no card and no control.
+ */
+export function drawStoryStrip(scene: Phaser.Scene, input: StoryStripInput): DrawnStoryBubble {
+  const { line, rect } = input;
+  const narrator = line.speaker === null;
+  const middle = rect.y + rect.height / 2;
+  const box = scene.add.graphics();
+  box.fillStyle(narrator ? signal.caution.hex : surface.card.hex, 1);
+  box.fillRect(rect.x, rect.y, rect.width, rect.height);
+  box.lineStyle(2, surface.ink.hex, 1).strokeRect(rect.x + 1, rect.y + 1, rect.width - 2, rect.height - 2);
+  // The title bar is ink: a paper keyline sets the strip off it.
+  box.lineStyle(1, surface.paper.hex, 1).strokeRect(rect.x, rect.y, rect.width, rect.height);
+  const objects: Phaser.GameObjects.GameObject[] = [box];
+
+  let x = rect.x + 8;
+  if (!narrator) {
+    const side = Math.min(32, rect.height - 6);
+    const face = { x: rect.x + 4, y: middle - side / 2, width: side, height: side };
+    objects.push(...drawPortrait(scene, input, face));
+    x = face.x + face.width + 8;
+  }
+  const ink = narrator ? surface.inkOnHue.hex : surface.ink.hex;
+  const mark = scene.add
+    .text(rect.x + rect.width - 10, middle, "▾", textStyle(typeRole.emphasis, ink))
+    .setFontSize(18)
+    .setOrigin(1, 0.5);
+  objects.push(mark);
+  if (line.speaker) {
+    const name = scene.add
+      .text(x, middle, line.speaker.name.toUpperCase(), textStyle(typeRole.label, accent.heroRed.hex))
+      .setOrigin(0, 0.5);
+    clipLine(name, rect.width * 0.4);
+    objects.push(name);
+    x += name.width + 8;
+  }
+  const words = scene.add
+    .text(x, middle, line.text, textStyle({ ...typeRole.emphasis, size: 13 }, ink))
+    .setOrigin(0, 0.5);
+  clipLine(words, mark.x - mark.width - 8 - x);
+  objects.push(words);
+
+  // Pops from the face, or the caption's left end.
+  const pivot = { x: rect.x + 20, y: middle };
+  const inner = scene.add.container(-pivot.x, -pivot.y, objects);
+  const popping = scene.add.container(pivot.x, pivot.y, [inner]).setDepth(DEPTH);
+  const zone = scene.add
+    .zone(input.hitRect.x, input.hitRect.y, input.hitRect.width, input.hitRect.height)
+    .setOrigin(0, 0)
+    .setDepth(DEPTH + 1)
+    .setInteractive({ useHandCursor: true });
+  onTap(zone, input.onOpen, `story-strip:${line.id}`);
+
+  return {
+    pop: (elapsed) => {
+      const { scale, alpha } = popAt(elapsed);
+      popping.setScale(scale).setAlpha(alpha);
+    },
+    bounds: input.hitRect,
+    width: rect.width,
+    rects: [input.hitRect],
+    strip: true,
   };
 }
 
@@ -174,8 +265,8 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
  * Where the table has something to see: every picture, line of text and tap zone drawn so far. Panels and grounds are
  * plain graphics and do not count, nor does anything as large as a backdrop or a whole scrolling region.
  */
-function inkOnTable(scene: Phaser.Scene, viewport: Rect): Rect[] {
-  const found: Rect[] = [];
+function inkOnTable(scene: Phaser.Scene, viewport: Rect): Weighted[] {
+  const found: Weighted[] = [];
   const most = viewport.width * viewport.height * 0.15;
   const visit = (object: Phaser.GameObjects.GameObject): void => {
     const shown = object as Phaser.GameObjects.GameObject & { visible?: boolean; alpha?: number };
@@ -187,10 +278,10 @@ function inkOnTable(scene: Phaser.Scene, viewport: Rect): Rect[] {
     if (object.type !== "Text" && object.type !== "Image" && object.type !== "Zone") return;
     const { x, y, width, height } = (object as Phaser.GameObjects.Image).getBounds();
     if (width * height <= 0 || width * height >= most) return;
-    if (object.type !== "Text") return void found.push({ x, y, width, height });
+    if (object.type !== "Text") return void found.push({ rect: { x, y, width, height }, weight: 1 });
     // A number or a name covered costs more than a corner of a picture, and its badge or bar reaches past the letters.
     const rect = { x: x - PLATE, y: y - PLATE, width: width + PLATE * 2, height: height + PLATE * 2 };
-    for (let i = 0; i < 4; i++) found.push(rect);
+    found.push({ rect, weight: 4 });
   };
   for (const object of scene.children.list) visit(object);
   return found;
@@ -251,7 +342,11 @@ function noteStrip(
  * hero side for a hero), which frames a face far closer than a full-length picture would. With no scan yet, or none at
  * all, their initial stands in.
  */
-function drawPortrait(scene: Phaser.Scene, input: StoryBubbleInput, rect: Rect): void {
+function drawPortrait(
+  scene: Phaser.Scene,
+  input: Pick<StoryBubbleInput, "line" | "speakerCard" | "speakerFace">,
+  rect: Rect,
+): Phaser.GameObjects.GameObject[] {
   const radius = rect.width / 2;
   const cx = rect.x + radius;
   const cy = rect.y + radius;
@@ -259,6 +354,7 @@ function drawPortrait(scene: Phaser.Scene, input: StoryBubbleInput, rect: Rect):
   ground.fillStyle(surface.ink.hex, 1).fillCircle(cx + 3, cy + 3, radius);
   ground.fillStyle(surface.paper.hex, 1).fillCircle(cx, cy, radius);
 
+  const objects: Phaser.GameObjects.GameObject[] = [ground];
   const card = input.speakerCard;
   const hero = input.line.voice === "you";
   const key = card ? cardArt(scene).request(scene, artFor(card, input.speakerFace)) : null;
@@ -266,14 +362,16 @@ function drawPortrait(scene: Phaser.Scene, input: StoryBubbleInput, rect: Rect):
     const source = scene.textures.get(key).getSourceImage() as { width: number; height: number };
     const square = badgeCropRect(source, hero ? HERO_FACE : (VILLAIN_FACES[card!.id as string] ?? VILLAIN_FACE));
     const baked = bakedBadge(scene, key, source, 192, true, square);
-    scene.add.image(rect.x, rect.y, baked).setOrigin(0, 0).setDisplaySize(rect.width, rect.height).setDepth(DEPTH);
+    const image = scene.add.image(rect.x, rect.y, baked).setOrigin(0, 0).setDisplaySize(rect.width, rect.height);
+    objects.push(image.setDepth(DEPTH));
   } else {
-    scene.add
+    const initial = scene.add
       .text(cx, cy, (input.line.speaker?.name ?? "").slice(0, 1), textStyle(typeRole.barTitle, surface.ink.hex))
-      .setOrigin(0.5)
-      .setDepth(DEPTH);
+      .setOrigin(0.5);
+    objects.push(initial.setDepth(DEPTH));
   }
   const ring = scene.add.graphics().setDepth(DEPTH);
   ring.lineStyle(border.object, surface.ink.hex, 1).strokeCircle(cx, cy, radius);
   ring.lineStyle(2, hero ? accent.heroRed.hex : signal.caution.hex, 1).strokeCircle(cx, cy, radius - 3);
+  return [...objects, ring];
 }

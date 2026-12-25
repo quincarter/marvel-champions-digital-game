@@ -52,7 +52,9 @@ export type FocusTarget =
   /** The top bar's watch eye (#876): Enter copies or shares the watch link. Just before the dark mode button. */
   | { readonly kind: "watch" }
   /** The top bar's music note: Enter opens the music player. The last stop on the idle route. */
-  | { readonly kind: "music" };
+  | { readonly kind: "music" }
+  /** A battle's story line (#1681): Enter opens a phone's strip, or closes the open bubble. Before the hand. */
+  | { readonly kind: "story" };
 
 /** What the board is currently asking for, which changes what is worth focusing. */
 export type FocusMode =
@@ -62,6 +64,8 @@ export type FocusMode =
       readonly teamUps?: readonly string[];
       /** How many buttons the room prompt draws under the top bar (#881): the first stops on the route. */
       readonly prompts?: number;
+      /** True while a story line is drawn: a stop before the hand, so one step back from its first card reaches it. */
+      readonly story?: true;
       /** True while the top bar's music note is drawn: the route's last stop. */
       readonly music?: true;
       /** True while the top bar's dark mode button is drawn: the stop before the note. */
@@ -150,6 +154,7 @@ export function focusOrder(mode: FocusMode, marks: Highlights | null): readonly 
   const prompts: FocusTarget[] = Array.from({ length: mode.prompts ?? 0 }, (_, index) => ({ kind: "prompt", index }));
   return [
     ...prompts,
+    ...(mode.story ? [{ kind: "story" as const }] : []),
     ...cards,
     ...(mode.handSort ? [{ kind: "handSort" as const }] : []),
     ...(mode.discard ? [{ kind: "discard" as const }] : []),

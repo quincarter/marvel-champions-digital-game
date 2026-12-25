@@ -71,6 +71,8 @@ export interface ChromePodStrip {
 }
 
 export interface ChromeOptions {
+  /** Height added to the bar for a story battle's strip (`view/story-bubble-model.ts#storyRowOf`). */
+  readonly storyRow?: number;
   /** Epic games (#882): Loki, Worlds Collide, the tables and the clock, as the bar's last rows. */
   readonly podStrip?: ChromePodStrip | null;
   /** Room games with chat on (#881): the turn row's Chat control, with a count of lines not yet read. */
@@ -170,8 +172,10 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
       options.buttons,
     );
   }
+  // A story battle's taller log row on an upright phone (`storyRowOf`); a sideways one's single bar just grows.
   const ownRow = whole.height >= CHROME_HEIGHT.phone && whole.width < 768;
-  const rect: Rect = ownRow ? { ...whole, height: whole.height - CHROME_TICKER_ROW } : whole;
+  const tickerRow = CHROME_TICKER_ROW + (ownRow ? (options.storyRow ?? 0) : 0);
+  const rect: Rect = ownRow ? { ...whole, height: whole.height - tickerRow } : whole;
 
   const wide = rect.width >= 640;
   const menuWidth = wide ? 76 : 40;
@@ -336,7 +340,7 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
   drawLogTicker(
     scene,
     ownRow
-      ? { x: whole.x + 6, y: rect.y + rect.height, width: whole.width - 12, height: CHROME_TICKER_ROW - 4 }
+      ? { x: whole.x + 6, y: rect.y + rect.height, width: whole.width - 12, height: tickerRow - 4 }
       : { x: tickerX, y: chip.y, width: rightEdge - tickerX, height: chip.height },
     options,
   );

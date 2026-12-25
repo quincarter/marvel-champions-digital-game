@@ -3,7 +3,33 @@
  * stays, the pop it makes and the sizes it draws at. Never an input to the game.
  */
 import type { BattleLine } from "./battle-story-model.js";
-import type { Rect } from "./layout.js";
+import { hit } from "../tokens.js";
+import { CHROME_HEIGHT, CHROME_TICKER_ROW, formFactorFor, type Rect } from "./layout.js";
+
+export type StoryShape = "strip" | "bubble";
+
+/**
+ * How a phone shows a line: a one-line strip in the title bar that opens the full bubble on a tap, so nothing on the
+ * table is covered unasked. The owner has not chosen yet: `"bubble"` here puts the full bubble back.
+ */
+export const PHONE_STORY_SHAPE: StoryShape = "strip";
+
+/** By the screen alone, so a line never changes shape because the table did. Tablets and desktops have the room. */
+export function storyShapeOf(viewport: Rect, phone: StoryShape = PHONE_STORY_SHAPE): StoryShape {
+  const form = formFactorFor(viewport.width, viewport.height);
+  return form === "phone" || form === "phoneLandscape" ? phone : "bubble";
+}
+
+/**
+ * Height the title bar gains, for a whole battle that has a story, so the strip is a full-size target over nothing
+ * else: an upright phone's log row grows to it, a phone held sideways its one bar. Reserved throughout, so the table
+ * never shifts under a finger when a line comes or goes.
+ */
+export function storyRowOf(viewport: Rect, phone: StoryShape = PHONE_STORY_SHAPE): number {
+  if (storyShapeOf(viewport, phone) !== "strip") return 0;
+  const sideways = formFactorFor(viewport.width, viewport.height) === "phoneLandscape";
+  return hit.target - (sideways ? CHROME_HEIGHT.phoneLandscape : CHROME_TICKER_ROW);
+}
 
 /** The Briefing bubble's own pop (`mc-briefing-speech-bubble.styles.ts`). */
 export const POP_MS = 380;
@@ -54,6 +80,18 @@ interface Entry {
   readonly at: number;
 }
 
+/** Where a line's bubble stands, and how wide it was laid out. */
+export interface StorySpot {
+  readonly bounds: Rect;
+  readonly width: number;
+}
+
+/** The game on the table now: its key, and whether it is over. */
+export interface StoryTable {
+  readonly game: string | null;
+  readonly over: boolean;
+}
+
 /**
  * The lines waiting to be told in the game on the table, first in first out. It outlives the Board scene (a player
  * who leaves and comes back keeps what was not read, and hears nothing twice).
@@ -65,6 +103,8 @@ export class StoryQueue {
   #told = new Map<string, number>();
   #elapsed = 0;
   #covered = false;
+  #opened = false;
+  #spot: (StorySpot & { readonly screen: string }) | null = null;
 
   observe(seen: StoryObservation): void {
     const first = seen.game !== this.#game;
@@ -103,6 +143,42 @@ export class StoryQueue {
   }
 
   /**
+   * The line that may be shown on `table`: none for another game's (a replay, one left behind), and none once the game
+   * is over, which drops what was still waiting.
+   */
+  shown(table: StoryTable): BattleLine | null {
+    if (table.game !== this.#game) return null;
+    if (table.over && this.#queue.length > 0) {
+      this.#queue = [];
+      this.#restart();
+    }
+    return this.current;
+  }
+
+  /** True once the player has asked for the line in full: it then stays until they close it. */
+  get opened(): boolean {
+    return this.#opened;
+  }
+
+  open(): void {
+    if (!this.current || this.#opened) return;
+    this.#restart();
+    this.#opened = true;
+  }
+
+  /**
+   * Where the current line was put on this `screen` (its size and tab). It stands there for as long as it is up, so a
+   * line being read does not wander and the screen is searched once.
+   */
+  spot(screen: string): StorySpot | null {
+    return this.#spot?.screen === screen ? this.#spot : null;
+  }
+
+  keep(screen: string, spot: StorySpot): void {
+    this.#spot = { screen, bounds: spot.bounds, width: spot.width };
+  }
+
+  /**
    * One frame. Time counts only while the line is in sight; with `stays` (reduced motion) it waits for the player
    * however long that is.
    */
@@ -118,7 +194,7 @@ export class StoryQueue {
     }
     this.#covered = false;
     this.#elapsed += Math.min(deltaMs, MAX_STEP_MS);
-    if (!stays && this.#elapsed >= readingMs(line)) this.dismiss();
+    if (!stays && !this.#opened && this.#elapsed >= readingMs(line)) this.dismiss();
   }
 
   dismiss(): void {
@@ -129,6 +205,8 @@ export class StoryQueue {
   #restart(): void {
     this.#elapsed = 0;
     this.#covered = false;
+    this.#opened = false;
+    this.#spot = null;
   }
 }
 
@@ -163,13 +241,70 @@ export function storySizesOf(viewport: Rect, tabbed: boolean, narrator: boolean)
   };
 }
 
-/** The margin the bubble keeps from the screen's edges, and the step the search for a clear spot moves by. */
+/** The margin the bubble keeps from the screen's edges, and the grid the search for a clear spot works on. */
 const EDGE = 8;
 const STEP = 8;
 /** Overlaps this close (px²) count as equal: a hairline over a border must not send the bubble across the table. */
 export const SAME = 64;
 /** A control, the hand or the bar covered counts this many times over a card or a line of text. */
-const HARD = 20;
+export const HARD = 20;
+
+/** Something on the table, and how much covering it costs for each px². */
+export interface Weighted {
+  readonly rect: Rect;
+  readonly weight: number;
+}
+
+const overlap = (a: Rect, b: Rect): number =>
+  Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) *
+  Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+
+export function coveredBy(rect: Rect, obstacles: readonly Weighted[]): number {
+  let total = 0;
+  for (const other of obstacles) total += overlap(rect, other.rect) * other.weight;
+  return total;
+}
+
+/**
+ * The table's cost on an 8 px grid, summed so that any rectangle's is read in four lookups: the search then costs the
+ * same however many things are drawn. A rectangle is rounded out to whole cells.
+ */
+function fieldOf(viewport: Rect, obstacles: readonly Weighted[]): (rect: Rect) => number {
+  const columns = Math.ceil(viewport.width / STEP);
+  const rows = Math.ceil(viewport.height / STEP);
+  const stride = columns + 1;
+  const sums = new Float64Array(stride * (rows + 1));
+  const column = (x: number): number => Math.min(columns, Math.max(0, x / STEP));
+  const row = (y: number): number => Math.min(rows, Math.max(0, y / STEP));
+  for (const { rect, weight } of obstacles) {
+    const left = column(rect.x - viewport.x);
+    const right = column(rect.x + rect.width - viewport.x);
+    const top = row(rect.y - viewport.y);
+    const bottom = row(rect.y + rect.height - viewport.y);
+    const price = weight * STEP * STEP;
+    for (let y = Math.floor(top); y < bottom; y++) {
+      const high = Math.min(bottom, y + 1) - Math.max(top, y);
+      for (let x = Math.floor(left); x < right; x++) {
+        sums[(y + 1) * stride + x + 1]! += price * high * (Math.min(right, x + 1) - Math.max(left, x));
+      }
+    }
+  }
+  for (let y = 1; y <= rows; y++) {
+    let across = 0;
+    for (let x = 1; x <= columns; x++) {
+      const at = y * stride + x;
+      across += sums[at]!;
+      sums[at] = sums[at - stride]! + across;
+    }
+  }
+  return (rect) => {
+    const left = Math.floor(column(rect.x - viewport.x));
+    const right = Math.ceil(column(rect.x + rect.width - viewport.x));
+    const top = Math.floor(row(rect.y - viewport.y)) * stride;
+    const bottom = Math.ceil(row(rect.y + rect.height - viewport.y)) * stride;
+    return sums[bottom + right]! - sums[bottom + left]! - sums[top + right]! + sums[top + left]!;
+  };
+}
 
 export interface PlaceInput {
   readonly viewport: Rect;
@@ -182,49 +317,34 @@ export interface PlaceInput {
   readonly parts: readonly Rect[];
   /** The tip's own spot (`tipToastRectOf`): taken whenever it covers nothing. */
   readonly preferred: Rect;
-  /** Where this line already stands, kept unless somewhere else is clearer: a line being read does not wander. */
-  readonly held: Rect | null;
-  /** Never to be covered while anywhere else will do: the hand, the bars, controls. */
-  readonly hard: readonly Rect[];
-  /** What else is drawn on the table: cards, pictures, words. */
-  readonly soft: readonly Rect[];
+  /** The hand, the bars, cards, pictures, words: each with its price. */
+  readonly obstacles: readonly Weighted[];
 }
 
-const overlap = (a: Rect, b: Rect): number =>
-  Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) *
-  Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
-
-export function coveredBy(rect: Rect, hard: readonly Rect[], soft: readonly Rect[]): number {
-  let total = 0;
-  for (const other of hard) total += overlap(rect, other) * HARD;
-  for (const other of soft) total += overlap(rect, other);
-  return total;
-}
-
-/** The spot that covers least: the held one, else the tip's, else the clearest one nearest the tip's. */
+/** The spot that covers least: the tip's when it is clear, else the clearest one nearest the tip's. */
 export function placeStory(input: PlaceInput): { readonly rect: Rect; readonly cost: number } {
-  const { viewport, width, height, preferred, held, hard, soft } = input;
-  const distance = (rect: Rect): number => Math.hypot(rect.x - preferred.x, rect.y - preferred.y);
-  const costAt = (at: Rect): number =>
-    input.parts.reduce((sum, part) => sum + coveredBy({ ...part, x: at.x + part.x, y: at.y + part.y }, hard, soft), 0);
-  let best = held ?? preferred;
-  let cost = costAt(best);
-  let far = held ? -1 : 0;
-  if (cost <= SAME) return { rect: best, cost };
-  const consider = (rect: Rect): void => {
-    const next = costAt(rect);
-    const d = distance(rect);
-    if (next < cost - SAME || (next <= cost + SAME && d < far)) {
-      best = rect;
-      cost = next;
-      far = d;
-    }
-  };
-  if (held) consider(preferred);
+  const { viewport, width, height, preferred, obstacles, parts } = input;
+  const total = (at: Rect, of: (rect: Rect) => number): number =>
+    parts.reduce((sum, part) => sum + of({ ...part, x: at.x + part.x, y: at.y + part.y }), 0);
+  const exact = total(preferred, (rect) => coveredBy(rect, obstacles));
+  if (exact <= SAME) return { rect: preferred, cost: exact };
+  const field = fieldOf(viewport, obstacles);
+  let best = preferred;
+  let cost = total(preferred, field);
+  let far = 0;
   const maxX = viewport.x + viewport.width - EDGE - width;
   const maxY = viewport.y + viewport.height - EDGE - height;
   for (let y = viewport.y + EDGE; y <= maxY; y += STEP) {
-    for (let x = viewport.x + EDGE; x <= maxX; x += STEP) consider({ x, y, width, height });
+    for (let x = viewport.x + EDGE; x <= maxX; x += STEP) {
+      const rect = { x, y, width, height };
+      const next = total(rect, field);
+      const distance = Math.hypot(x - preferred.x, y - preferred.y);
+      if (next < cost - SAME || (next <= cost + SAME && distance < far)) {
+        best = rect;
+        cost = next;
+        far = distance;
+      }
+    }
   }
   return { rect: best, cost };
 }

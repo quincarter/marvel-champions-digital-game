@@ -1,6 +1,18 @@
 import { describe, expect, test, vi } from "vitest";
 import type { BattleLine } from "./battle-story-model.js";
-import { coveredBy, placeStory, readingMs, StoryQueue, type StoryObservation } from "./story-bubble-model.js";
+import { hit } from "../tokens.js";
+import { CHROME_HEIGHT, CHROME_TICKER_ROW, type Rect } from "./layout.js";
+import {
+  coveredBy,
+  HARD,
+  placeStory,
+  readingMs,
+  StoryQueue,
+  storyRowOf,
+  storyShapeOf,
+  type StoryObservation,
+  type Weighted,
+} from "./story-bubble-model.js";
 
 const line = (id: string): BattleLine => ({
   id,
@@ -99,32 +111,93 @@ describe("the story lines' turn", () => {
   });
 });
 
+describe("the strip and the opened line", () => {
+  const phones = [
+    [375, 667],
+    [412, 924],
+    [860, 360],
+  ] as const;
+  const larger = [
+    [768, 1024],
+    [1024, 768],
+    [1280, 800],
+  ] as const;
+  const screen = (width: number, height: number) => ({ x: 0, y: 0, width, height });
+
+  test("a strip on a phone either way up, the bubble on anything larger", () => {
+    for (const [width, height] of phones) expect(storyShapeOf(screen(width, height))).toBe("strip");
+    for (const [width, height] of larger) expect(storyShapeOf(screen(width, height))).toBe("bubble");
+    for (const [width, height] of phones) expect(storyShapeOf(screen(width, height), "bubble")).toBe("bubble");
+  });
+
+  test("the title bar grows to a full-size target on a phone only", () => {
+    expect(storyRowOf(screen(375, 667)) + CHROME_TICKER_ROW).toBe(hit.target);
+    expect(storyRowOf(screen(860, 360)) + CHROME_HEIGHT.phoneLandscape).toBe(hit.target);
+    expect(storyRowOf(screen(1280, 800))).toBe(0);
+    expect(storyRowOf(screen(375, 667), "bubble")).toBe(0);
+  });
+
+  test("an opened line has no timer, and closing it moves on to the next", () => {
+    const queue = new StoryQueue();
+    queue.observe(seen({ due: ["scheme"] }));
+    read(queue, 2000);
+    queue.open();
+    read(queue, 60_000);
+    expect(queue.current?.id).toBe("opening");
+    expect(queue.opened).toBe(true);
+    queue.dismiss();
+    expect(queue.current?.id).toBe("scheme");
+    expect(queue.opened).toBe(false);
+  });
+});
+
+describe("what may be shown", () => {
+  test("nothing over another game, such as a replay", () => {
+    const queue = new StoryQueue();
+    queue.observe(seen());
+    expect(queue.shown({ game: "a-replay", over: false })).toBeNull();
+    expect(queue.shown({ game: null, over: false })).toBeNull();
+    expect(queue.shown({ game: "one", over: false })?.id).toBe("opening");
+  });
+
+  test("nothing once the game is over, and what was waiting is dropped", () => {
+    const queue = new StoryQueue();
+    queue.observe(seen({ due: ["scheme"] }));
+    expect(queue.shown({ game: "one", over: true })).toBeNull();
+    expect(queue.current).toBeNull();
+  });
+
+  test("a line keeps its spot and width until the line, the screen or the tab changes", () => {
+    const queue = new StoryQueue();
+    queue.observe(seen({ due: ["scheme"] }));
+    const spot = { bounds: { x: 4, y: 8, width: 460, height: 90 }, width: 420 };
+    queue.keep("375x667:me", spot);
+    expect(queue.spot("375x667:me")).toMatchObject(spot);
+    expect(queue.spot("667x375:me")).toBeNull();
+    expect(queue.spot("375x667:villain")).toBeNull();
+    queue.dismiss();
+    expect(queue.spot("375x667:me")).toBeNull();
+  });
+});
+
 describe("where the bubble stands", () => {
   const viewport = { x: 0, y: 0, width: 800, height: 600 };
   const size = { width: 200, height: 100 };
-  const preferred = { x: 584, y: 388, ...size };
-  const place = (soft: readonly (typeof preferred)[], hard: readonly (typeof preferred)[] = []) =>
-    placeStory({
-      viewport,
-      ...size,
-      parts: [{ x: 0, y: 0, ...size }],
-      preferred,
-      held: null,
-      hard,
-      soft,
-    }).rect;
+  const preferred = { x: 584, y: 488, ...size };
+  const at = (rect: Rect, weight = 1): Weighted => ({ rect, weight });
+  const place = (obstacles: readonly Weighted[]) =>
+    placeStory({ viewport, ...size, parts: [{ x: 0, y: 0, ...size }], preferred, obstacles }).rect;
 
   test("the tip's spot while it is clear, else clear of the cards there", () => {
     expect(place([])).toEqual(preferred);
-    const card = { x: 600, y: 380, width: 100, height: 140 };
-    const moved = place([card]);
-    expect(coveredBy(moved, [], [card])).toBe(0);
+    const card = { x: 600, y: 480, width: 100, height: 140 };
+    expect(coveredBy(place([at(card)]), [at(card)])).toBe(0);
   });
 
   test("with nowhere clear, it covers a card before the hand", () => {
     const hand = { x: 0, y: 300, width: 800, height: 300 };
     const cards = { x: 0, y: 0, width: 800, height: 300 };
-    const rect = place([cards], [hand]);
+    const rect = place([at(cards), at(hand, HARD)]);
     expect(rect.y + rect.height).toBeLessThanOrEqual(hand.y);
   });
 });
