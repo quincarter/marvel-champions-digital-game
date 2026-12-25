@@ -1,7 +1,7 @@
 /**
- * Mutant Genesis's battle lines (#1681). Each note restates a card or a campaign instruction (MC32 pp. 5, 7, 10, 12, 15,
- * 16 and 19), in words that hold in every difficulty and at every player count. The fields are the campaign log's own
- * (`@mc/cards`' `campaigns/mut_gen.ts`).
+ * Mutant Genesis's battle lines (#1681). Each note restates a card or a campaign instruction (MC32 pp. 5, 7, 10, 12,
+ * 15, 16 and 19), in words that hold in every difficulty and at every player count. The fields are the campaign log's
+ * own (`@mc/cards`' `campaigns/mut_gen.ts`).
  *
  * At most two lines open a battle (`view/battle-story-model.ts`), so each list puts the mission's own rule first and
  * then what the past brought, the most telling first.

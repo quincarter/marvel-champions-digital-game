@@ -20,8 +20,8 @@ const CAPTIVE_IDS = ["32089", "32090", "32091", "32092"];
 const JUBILEE: DifferenceSentence = {
   when: flag("jubilee"),
   campaign: true,
-  en: "Jubilee starts in play under the first player's control. If she is not in play when you win, you lose her.",
-  es: "Júbilo empieza en juego bajo el control del jugador inicial. Si no está en juego cuando ganéis, la perdéis.",
+  en: "Jubilee starts in play under the first player's control, unless she is one of your heroes. If she is not in play when you win, you lose her.",
+  es: "Júbilo empieza en juego bajo el control del jugador inicial, salvo que sea una de vuestros héroes. Si no está en juego cuando ganéis, la perdéis.",
 };
 
 const CAPTIVES: DifferenceSentence = {
@@ -191,8 +191,8 @@ export const MUT_GEN_DIFFERENCES: MissionDifferences = {
       from: "scenario",
       title: { en: "Allies to rescue", es: "Aliados por rescatar" },
       text: {
-        en: "Clear Mutants at the Mall and the first player gets the Jubilee ally, unless she is one of your heroes, but a Sentinel minion is revealed too. Clear an Abduction Protocols and you get a random Captive ally.",
-        es: "Si superáis Mutantes en el centro comercial, el jugador inicial recibe a la aliada Júbilo, salvo que sea una de vuestros héroes, pero también se muestra un esbirro Centinela. Si superas un Protocolos de captura, recibes un aliado Cautivo al azar.",
+        en: "Clear Mutants at the Mall and the first player gets the Jubilee ally, unless she is one of your heroes, but a Sentinel minion is revealed too. Clear an Abduction Protocols and you get a random Captive ally, unless a card with their name is already in play.",
+        es: "Si superáis Mutantes en el centro comercial, el jugador inicial recibe a la aliada Júbilo, salvo que sea una de vuestros héroes, pero también se muestra un esbirro Centinela. Si superas un Protocolos de captura, recibes un aliado Cautivo al azar, salvo que ya haya en juego una carta con su mismo nombre.",
       },
       page: "MC32 pp. 9, 10",
       cards: ["32088a", "32088b", "32100", ...CAPTIVE_IDS],
@@ -224,7 +224,7 @@ export const MUT_GEN_DIFFERENCES: MissionDifferences = {
       from: "scenario",
       title: { en: "It builds its own guards", es: "Fabrica a sus guardias" },
       text: {
-        en: "Each player starts with a Sentinel minion engaged with them, and every Sentinel minion has guard. When Master Mold schemes against you, he gets no boost card, but another Sentinel minion enters play engaged with you.",
+        en: "Each player starts with a Sentinel minion engaged with them, and every Sentinel minion has guard. When Master Mold schemes against you, it gets no boost card, but another Sentinel minion enters play engaged with you.",
         es: "Cada jugador empieza enfrentado a un esbirro Centinela, y todos los esbirros Centinela tienen Guardia. Cuando el Molde Maestro planea contra ti, no recibe carta de aumento, pero otro esbirro Centinela entra en juego enfrentado a ti.",
       },
       page: "MC32 p. 12",
@@ -343,8 +343,8 @@ export const MUT_GEN_DIFFERENCES: MissionDifferences = {
     carried("magneto-carried", "MC32 p. 19", { flag: "surpriseAttack", scheme: SURPRISE, issue: 4 }, [
       {
         ...JUBILEE,
-        en: "Jubilee starts in play under the first player's control.",
-        es: "Júbilo empieza en juego bajo el control del jugador inicial.",
+        en: "Jubilee starts in play under the first player's control, unless she is one of your heroes.",
+        es: "Júbilo empieza en juego bajo el control del jugador inicial, salvo que sea una de vuestros héroes.",
       },
       ...CAPTIVES_LEFT,
     ]),
