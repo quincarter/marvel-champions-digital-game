@@ -103,6 +103,14 @@ describe("mc-run-map", () => {
 
   // What gives a place away, by the setting, its place in play order and the class it is drawn with.
   it.each<[MapSetting, number, string]>([
+    ["underground", 1, "crane"],
+    ["underground", 2, "home"],
+    ["underground", 3, "tank"],
+    ["underground", 4, "rift"],
+    ["broken-time", 1, "hideout"],
+    ["broken-time", 2, "citadel"],
+    ["broken-time", 3, "clock"],
+    ["broken-time", 4, "pyramid"],
     ["hydra-america", 2, "banner"],
     ["hydra-america", 3, "prison"],
     ["hydra-america", 4, "house"],

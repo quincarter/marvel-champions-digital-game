@@ -1,11 +1,14 @@
 /** The campaign map of real runs of The Galaxy's Most Wanted (#1688): each place's state, what it remembers and its plate. */
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import type { AnyCard } from "@mc/content";
+import type { AnyCard, CardId } from "@mc/content";
+import type { LogValue } from "@mc/engine";
 import { CampaignService } from "../../../campaign/campaign-service.js";
 import {
   seedDesignRun,
   seedMtsRun,
+  seedAoaRun,
   seedMutGenRun,
+  seedNextEvolRun,
   seedGmwComposed,
   seedGmwRun,
   seedSmRun,
@@ -316,4 +319,56 @@ describe("the ground campaigns' maps", () => {
     });
     expect(plateOf(map, "project-wideawake")).toContain("You got Rictor away");
   }, 60_000);
+
+  it("counts what X-Force carries out of the ground, and says nothing of a scheme it lost", async () => {
+    const map = await mapOf(async (service) => {
+      const record = await seedNextEvolRun(service, "afterIssue3");
+      // A substituted win saves nobody: the log as a table that did would have it (MC40 pp. 9, 14).
+      const saved: Readonly<Record<string, LogValue>> = {
+        maraudersDefeated: { kind: "cardList", cardIds: ["40079" as CardId, "40079" as CardId] },
+        morlocksSaved: { kind: "number", value: 3 },
+        hopeDamage3: { kind: "number", value: 2 },
+      };
+      const history = record.history.map((entry) => ({
+        ...entry,
+        steps: entry.steps.map((step) => ({
+          ...step,
+          writes: step.writes.map((write) => ({ ...write, value: saved[write.field] ?? write.value })),
+        })),
+      }));
+      const changed = { ...record, history };
+      await service.storage.put(changed);
+      return changed;
+    });
+    expect(map().stage.setting).toBe("underground");
+    expect(plateOf(map, "morlock-siege")).toContain("You saved 3 Morlocks");
+    expect(plateOf(map, "morlock-siege")).toMatch(/You beat [^×]+ here/);
+    expect(plateOf(map, "juggernaut")).toContain("Hope left here with 2 damage");
+    expect(plateOf(map, "on-the-run")).toContain("nothing to carry on");
+    expect(plateOf(map, "mister-sinister")).toContain("The elevator goes down");
+    expect(JSON.stringify(map("stryfe").plate)).not.toMatch(/stryfe|portal/i);
+  }, 60_000);
+
+  it("says how each mission ended in the wrong timeline", async () => {
+    const nodes = ["unus", "four-horsemen", "apocalypse", "dark-beast"];
+    const said = async (missionsDefeated: boolean) => {
+      const map = await mapOf((service) => seedAoaRun(service, "afterIssue4", { missionsDefeated }));
+      expect(map().stage.setting).toBe("broken-time");
+      expect(plateOf(map, "en-sabah-nur")).toContain("The machine is open");
+      return nodes.map((node) => plateOf(map, node)).join("\n");
+    };
+    const won = await said(true);
+    for (const line of [
+      "liberated the Seattle Core",
+      "got the survivors out",
+      "sabotaged the Sea Wall",
+      "found the lost mutants",
+    ])
+      expect(won).toContain(line);
+    const lost = await said(false);
+    for (const line of ["was not liberated", "still running", "still stands", "never found"])
+      expect(lost).toContain(line);
+    const early = await mapOf((service) => seedAoaRun(service, "afterIssue3"));
+    expect(JSON.stringify(early("en-sabah-nur").plate)).not.toMatch(/sabah|cairo|pyramid/i);
+  }, 120_000);
 });
