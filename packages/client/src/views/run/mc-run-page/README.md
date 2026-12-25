@@ -2,7 +2,7 @@
 
 `<mc-run-page>`
 
-Every issue of the campaign in printed order: a row of columns wide, a scrolling list on a phone, and the ink bar with the note and the one big button (`components/run/`).
+Every issue of the campaign in printed order: a row of columns wide, a scrolling list on a phone, and the ink bar with the note and the one big button (`components/run/`). A campaign with a map (`campaign/maps/`) shows `mc-run-map` and `mc-run-plate` instead.
 
 ## Properties
 
@@ -13,7 +13,7 @@ Every issue of the campaign in printed order: a row of columns wide, a scrolling
 
 ## Events
 
-- `mc-run`: a `RunEvent` (`open`, `read`, `briefing`, `finale`, `back`, `retry`).
+- `mc-run`: a `RunEvent` (`open`, `read`, `place`, `market`, `briefing`, `finale`, `back`, `retry`).
 
 ## Files
 

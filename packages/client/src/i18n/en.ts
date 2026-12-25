@@ -1,4 +1,5 @@
 import { ENDINGS_EN } from "./campaign-endings-en.js";
+import { CAMPAIGN_MAP_EN } from "./campaign-map-en.js";
 import { LOG_LINES_EN } from "./log-lines-en.js";
 
 /**
@@ -6425,4 +6426,5 @@ export const en = {
   "cameoPlan.tile": "Suggested: your plan",
   "cameoPlan.group": "Cameo plan · not in the deck",
   "cameoPlan.showcase": "Cameo plan",
+  ...CAMPAIGN_MAP_EN,
 } as const;

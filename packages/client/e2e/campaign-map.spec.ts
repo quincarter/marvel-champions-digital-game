@@ -1,0 +1,100 @@
+import { expect, test, type Page } from "@playwright/test";
+import { isPhonePage, settle, trackPageErrors, waitFor } from "./helpers.js";
+import { clickStop, hasStop, installWave6Helpers, routeStops, waitForScene } from "./wave6-helpers-a.js";
+import { openApp } from "./wave6-helpers-b.js";
+
+/**
+ * The campaign map (#1688), on The Galaxy's Most Wanted: a place is selected by a press and says what it knows, the Market on the way is
+ * the Market's own page, a phone swipe over a place only scrolls, and a controller walks the places.
+ */
+
+const SCENE = "CampaignRun";
+
+const openMap = async (page: Page, stop: string): Promise<void> => {
+  await installWave6Helpers(page);
+  await openApp(page, `screen=campaign-map&stop=${stop}`, { landing: SCENE });
+  await expect(page.locator("mc-run-map [data-stop^='place:']")).toHaveCount(9);
+  await expect(page.locator("mc-run-map[entering]")).toHaveCount(0);
+};
+const place = (page: Page, id: string) => page.locator(`mc-run-map [data-stop="place:${id}"]`);
+const plate = (page: Page) => page.locator("mc-run-plate");
+const scrollTop = (page: Page): Promise<number> =>
+  page.locator("mc-run-map .scroll").evaluate((element) => element.scrollTop);
+
+test("a press on a place says what it remembers, and the way back leads to the crew", async ({ page }) => {
+  const errors = trackPageErrors(page);
+  await openMap(page, "afterIssue3");
+  await expect(place(page, "nebula")).toHaveAttribute("aria-pressed", "true");
+
+  await place(page, "infiltrate-the-museum").click();
+  await expect(plate(page)).toContainText("The Collector kept 2 of your cards");
+  await place(page, "market-escape-the-museum").click();
+  await expect(plate(page).locator("mc-picture-tile")).toHaveCount(2);
+
+  await clickStop(page, "crew", SCENE);
+  await expect(place(page, "nebula")).toHaveAttribute("aria-pressed", "true");
+  expect(await hasStop(page, "briefing", SCENE)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test("the Market on the map is the Market's own page", async ({ page }) => {
+  await openMap(page, "afterIssue1");
+  await clickStop(page, "market", SCENE);
+  await waitForScene(page, "CampaignMarket");
+});
+
+test("a phone swipe that lifts over a place scrolls and selects nothing", async ({ page }) => {
+  test.skip(!isPhonePage(page), "a finger's swipe");
+  await openMap(page, "afterIssue1");
+  const before = await scrollTop(page);
+  const target = (await place(page, "infiltrate-the-museum").boundingBox())!;
+  const x = target.x + target.width / 2;
+  const y = target.y + 60;
+  const cdp = await page.context().newCDPSession(page);
+  const at = (dy: number) => ({ touchPoints: [{ x, y: y - dy, id: 1 }] });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", ...at(0) });
+  for (let dy = 15; dy <= 120; dy += 15) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", ...at(dy) });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await settle(page);
+  expect(await scrollTop(page)).toBeGreaterThan(before);
+  await expect(place(page, "market-infiltrate-the-museum")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("the arrow keys walk from place to place and Enter selects one", async ({ page }) => {
+  test.skip(isPhonePage(page), "a keyboard");
+  await openMap(page, "afterIssue3");
+  const focused = () =>
+    page.evaluate(
+      (scene) =>
+        (window as unknown as { __mcFocusState?: Record<string, () => { focus: string | null }> }).__mcFocusState?.[
+          scene
+        ]?.().focus ?? null,
+      SCENE,
+    );
+  const seen = new Set<string>();
+  for (let step = 0; step < 14; step++) {
+    await page.keyboard.press(step < 2 ? "ArrowUp" : "ArrowLeft");
+    await page.waitForTimeout(80);
+    const key = await focused();
+    if (key) seen.add(key);
+  }
+  expect([...seen].filter((key) => key.startsWith("place:")).length).toBeGreaterThan(2);
+  const key = await waitFor(async () => {
+    const now = await focused();
+    if (now?.startsWith("place:")) return now;
+    await page.keyboard.press("ArrowDown");
+    return null;
+  }, "a place is focused");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(`mc-run-map [data-stop="${key}"]`)).toHaveAttribute("aria-pressed", "true");
+  expect((await routeStops(page, SCENE))!.stops.map((stop) => stop.key)).toContain("back");
+});
+
+test("with reduced motion the map is simply there", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openMap(page, "afterIssue2");
+  const moving = await page
+    .locator("mc-run-map")
+    .evaluate((element) => element.shadowRoot!.getAnimations().filter((one) => one.playState === "running").length);
+  expect(moving).toBe(0);
+});

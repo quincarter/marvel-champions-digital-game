@@ -10,8 +10,12 @@ export const RUN_FEATURE = defineFeature<RunEvent>(RUN_EVENT, {
   read: {
     nodeId: ["string"],
   },
+  place: {
+    placeId: ["string"],
+  },
   back: {},
   retry: {},
+  market: {},
   briefing: {},
   finale: {},
 });

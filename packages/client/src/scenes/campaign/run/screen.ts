@@ -4,29 +4,47 @@
  * the scene is only its identity. Nothing here computes campaign state.
  */
 import { campaignCardsById } from "../../../content/campaign-pool.js";
+import { campaignMapOf } from "../../../campaign/maps/index.js";
 import { storyFor } from "../../../campaign/story.js";
 import { RUN_EVENT, type RunEvent } from "../../../components/run/run.types.js";
 import { pixelatedCrop, pixelatedCropNow } from "../../../dom/pixelated-crop.js";
 import { t } from "../../../i18n/translate.js";
 import { appSession, campaignService } from "../../../session.js";
 import { requestScreenAsync } from "../../../ui/transitions.js";
+import { campaignMapModelOf } from "../../../view/campaign-map-model.js";
+import { isMarketPendingChoice } from "../../../view/campaign-market-model.js";
 import { campaignRunModel, type CampaignRunModel } from "../../../view/campaign-run-model.js";
 import "../../../views/run/mc-run-page/mc-run-page.js";
 import { SCENES } from "../../keys.js";
+import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import type { CampaignRunData } from "../routes.js";
 import type { CampaignRouteStart, CampaignScreenView } from "../shared/campaign-screen-host.js";
 import { LOADING, type StatusState } from "../status/status-state.js";
 import { routeUnfoldedGame } from "../unfolded-game-route.js";
 import { loadRun } from "./load.js";
-import { runPageModelOf, SEALED_PIXEL_CELLS } from "./page-model.js";
+import type { RunMapInput } from "./map-page-model.js";
+import { runPageModelOf } from "./page-model.js";
 
 const cardName = (id: string): string => campaignCardsById().get(id)?.name ?? id;
+
+/** The page's main button, whichever of these is up. */
+const PRIMARY = ["market", "briefing", "finale", "crew", "retry"];
+
+/** Whether the runner's very next question is the Market's: read without writing the run, as the Cover's own button does. */
+async function marketOpenOf(record: CampaignRecord): Promise<boolean> {
+  if (record.attempt || !record.position.nextNodeId) return false;
+  const choice = await campaignService().previewNextChoice(record);
+  return choice !== null && isMarketPendingChoice(choice, (id) => campaignCardsById().get(id));
+}
 
 export function startRunScreen(
   start: CampaignRouteStart<"mc-run-page", CampaignRunData>,
 ): CampaignScreenView<"mc-run-page"> {
   const { scene, data, host, hints } = start;
   let model: CampaignRunModel | null = null;
+  let map: Pick<RunMapInput, "model" | "start" | "seats"> | null = null;
+  /** The place on the map the player chose; null for where the crew is. */
+  let selected: string | null = null;
   let campaignId = "";
   let status: StatusState | null = LOADING;
 
@@ -44,8 +62,8 @@ export function startRunScreen(
   };
 
   /** The sealed page as a few big pixels, if it is baked; else null, with the bake asked for and the page drawn again once it is ready. */
-  const pixels = (src: string, crop: { x: number; y: number; w: number; h: number }): string | null => {
-    const pixelate = { crop, cells: SEALED_PIXEL_CELLS };
+  const pixels = (src: string, crop: { x: number; y: number; w: number; h: number }, cells: number): string | null => {
+    const pixelate = { crop, cells };
     const ready = pixelatedCropNow(src, pixelate);
     if (ready !== undefined) return ready;
     void pixelatedCrop(src, pixelate).then(() => {
@@ -57,6 +75,7 @@ export function startRunScreen(
   const load = async (): Promise<void> => {
     const fail = (message: string, retry: boolean): void => {
       model = null;
+      map = null;
       status = { kind: "error", message, retry };
       host.draw();
     };
@@ -82,9 +101,23 @@ export function startRunScreen(
     // A finished game was recovered but Aftermath refused the hand-over: an error with Try again (which asks the hand-over again for the same
     // game) and Back; the finished mission is never offered.
     if (outcome.value === "refused") return fail(t("run.finishedGame"), true);
+    const { record } = outcome.value;
+    const chart = campaignMapOf(outcome.value.campaignId);
+    const market = chart ? await host.load("market", () => marketOpenOf(record)) : null;
+    if (market?.status === "stale") return;
     appSession().music?.playInterlude(outcome.value.campaignId);
     campaignId = outcome.value.campaignId;
     model = outcome.value.model;
+    if (chart) {
+      // A preview that failed leaves the Market closed on the map; the Briefing still asks it.
+      const marketOpen = market?.status === "ok" && market.value;
+      const { start } = chart;
+      map = {
+        model: campaignMapModelOf(chart, model, record, service.definitionFor(record), marketOpen),
+        start,
+        seats: record.seats,
+      };
+    }
     status = null;
     host.draw();
   };
@@ -100,6 +133,11 @@ export function startRunScreen(
           nodeId: detail.nodeId,
           returnTo: { key: SCENES.campaignRun, data: { runId: data.runId } },
         });
+      case "place":
+        selected = detail.placeId;
+        return host.draw();
+      case "market":
+        return go(SCENES.campaignMarket, { runId: data.runId, answers: [] });
       case "briefing":
         return go(SCENES.campaignBriefing, { runId: data.runId });
       case "finale":
@@ -123,6 +161,7 @@ export function startRunScreen(
         leases,
         campaignId,
         model,
+        map: map && { ...map, selected, reducedMotion: appSession().settings.reducedMotion },
         status,
         glyphs: { back: hints.glyph("back"), cta: hints.glyph("confirm") },
         pixels,
@@ -130,15 +169,8 @@ export function startRunScreen(
     },
     focus: () => ({
       onCancel: back,
-      // Start and A with nothing focused: the bar's one button (Briefing, Read issue, Finale).
-      primary: () =>
-        host.stops.has("briefing")
-          ? "briefing"
-          : host.stops.has("finale")
-            ? "finale"
-            : host.stops.has("retry")
-              ? "retry"
-              : "status-back",
+      // Start and A with nothing focused: the page's one main button (the Market, Briefing, Read issue, Finale).
+      primary: () => PRIMARY.find((key) => host.stops.has(key)) ?? "status-back",
       // The phone's issue list scrolls under the right stick and Page Up / Down.
       onScroll: (_dx, dy) => scrollBy(dy),
       onPage: (direction) => scrollBy(direction * 400),

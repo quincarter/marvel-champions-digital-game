@@ -1,0 +1,190 @@
+/**
+ * What the campaign map (#1688) knows of a run: the state of each place, where the crew is, and what each place remembers.
+ * Pure, over the Run's own model and the log. Nothing here decides what may be played or when the Market opens: `marketOpen`
+ * is the campaign runner's answer (its very next question is the Market's).
+ */
+import type { CampaignAttempt, CampaignDefinition, CampaignHistoryEntry, CampaignLog, LogValue } from "@mc/engine";
+import type {
+  CampaignMap,
+  MapIssueSpec,
+  MapMarketSpec,
+  MapMemorySpec,
+  MapPlaceSpec,
+} from "../campaign/maps/campaign-map.js";
+import { walletFieldsOf, type WalletFields } from "./campaign-dossier-model.js";
+import { resolvedWritesOf, type LogWriteGroup } from "./campaign-log-deltas.js";
+import type { CampaignRunModel, RunIssueRow } from "./campaign-run-model.js";
+
+export type MapMarketState =
+  /** The runner is asking the Market's questions now. */
+  | "open"
+  /** This visit is over: the issue after it is composed or played. */
+  | "passed"
+  /** The issue before it is not won yet. */
+  | "later"
+  /** The crew is here, and the runner has nothing to ask (no units to spend). */
+  | "shut";
+
+export interface MapSeatUnits {
+  readonly seatNumber: number;
+  readonly units: number;
+}
+
+export interface MapMemory {
+  readonly spec: MapMemorySpec;
+  readonly count: number;
+  readonly cardIds: readonly string[];
+}
+
+export interface MapIssuePlace {
+  readonly kind: "issue";
+  readonly spec: MapIssueSpec;
+  readonly id: string;
+  readonly row: RunIssueRow;
+  /** Times this issue was lost: before it was won, or so far. */
+  readonly losses: number;
+  /** Units its win paid each seat. */
+  readonly earned: readonly MapSeatUnits[];
+  readonly memories: readonly MapMemory[];
+}
+
+export interface MapMarketPlace {
+  readonly kind: "market";
+  readonly spec: MapMarketSpec;
+  readonly id: string;
+  readonly state: MapMarketState;
+  /** The number of the issue it comes before. */
+  readonly before: number;
+  readonly bought: readonly { readonly seatNumber: number; readonly cardId: string }[];
+  /** What each seat has to spend; only while it is open. */
+  readonly wallets: readonly MapSeatUnits[];
+}
+
+export type MapPlace = MapIssuePlace | MapMarketPlace;
+
+export interface CampaignMapModel {
+  /** In the map's own order. */
+  readonly places: readonly MapPlace[];
+  /** The place the crew is at. */
+  readonly here: number;
+}
+
+export const mapPlaceIdOf = (spec: MapPlaceSpec): string =>
+  spec.kind === "issue" ? spec.nodeId : `market-${spec.before}`;
+
+type MapLog = Pick<CampaignLog, "seats" | "history" | "status" | "attempt">;
+
+const amountOf = (value: LogValue): number => (value.kind === "number" ? value.value : 0);
+
+function cardsOf(value: LogValue): readonly string[] {
+  if (value.kind === "cardList") return value.cardIds;
+  return value.kind === "cardRef" ? [value.cardId] : [];
+}
+
+/** The writes of `steps` a won issue's Victory instructions made. */
+function victoryWritesOf(definition: CampaignDefinition, entry: CampaignHistoryEntry): readonly LogWriteGroup[] {
+  const node = definition.graph.nodes.find((candidate) => candidate.id === entry.nodeId);
+  const victory = new Set(node?.victory.map((instruction) => instruction.id));
+  return resolvedWritesOf(entry).filter((write) => victory.has(write.step.instructionId));
+}
+
+function memoriesOf(specs: readonly MapMemorySpec[], writes: readonly LogWriteGroup[]): readonly MapMemory[] {
+  return specs.flatMap((spec): readonly MapMemory[] => {
+    const mine = writes.filter((write) => write.field === spec.field);
+    const cardIds = mine.flatMap((write) => cardsOf(write.value));
+    const count = cardIds.length > 0 ? cardIds.length : mine.reduce((sum, write) => sum + amountOf(write.value), 0);
+    return count > 0 ? [{ spec, count, cardIds }] : [];
+  });
+}
+
+function earnedOf(
+  seats: CampaignLog["seats"],
+  wallet: WalletFields | null,
+  writes: readonly LogWriteGroup[],
+): readonly MapSeatUnits[] {
+  if (!wallet) return [];
+  return seats
+    .map(({ seatNumber }) => ({
+      seatNumber,
+      units: writes
+        .filter((write) => write.field === wallet.currencyField && write.seatNumber === seatNumber)
+        .reduce((sum, write) => sum + amountOf(write.value), 0),
+    }))
+    .filter((seat) => seat.units > 0);
+}
+
+/** What was bought on the visit before `nodeId`: read from the attempt in hand, else from the issue's last game. */
+function boughtOf(log: MapLog, nodeId: string, wallet: WalletFields | null): MapMarketPlace["bought"] {
+  const trip: CampaignAttempt | CampaignHistoryEntry | undefined =
+    log.attempt?.nodeId === nodeId ? log.attempt : [...log.history].reverse().find((entry) => entry.nodeId === nodeId);
+  if (!wallet || !trip) return [];
+  return resolvedWritesOf(trip, (field) => field === wallet.cardListField).flatMap((write) =>
+    write.seatNumber === null ? [] : cardsOf(write.value).map((cardId) => ({ seatNumber: write.seatNumber!, cardId })),
+  );
+}
+
+export function campaignMapModelOf(
+  map: CampaignMap,
+  run: CampaignRunModel,
+  log: MapLog,
+  definition: CampaignDefinition,
+  marketOpen: boolean,
+): CampaignMapModel {
+  const wallet = walletFieldsOf(definition);
+  const rowOf = (nodeId: string): RunIssueRow | undefined => run.issues.find((issue) => issue.nodeId === nodeId);
+
+  const marketOf = (spec: MapMarketSpec, row: RunIssueRow): MapMarketPlace => {
+    const reached = row.status === "current" || row.status === "finished";
+    const state: MapMarketState = !reached
+      ? "later"
+      : row.status === "finished" || log.attempt?.nodeId === spec.before
+        ? "passed"
+        : marketOpen
+          ? "open"
+          : "shut";
+    return {
+      kind: "market",
+      spec,
+      id: mapPlaceIdOf(spec),
+      state,
+      before: row.number,
+      bought: state === "passed" ? boughtOf(log, spec.before, wallet) : [],
+      wallets:
+        state === "open" && wallet
+          ? log.seats.map((seat) => ({
+              seatNumber: seat.seatNumber,
+              units: amountOf(seat.fields[wallet.currencyField] ?? { kind: "number", value: 0 }),
+            }))
+          : [],
+    };
+  };
+
+  const places = map.places.flatMap((spec): readonly MapPlace[] => {
+    const row = rowOf(spec.kind === "issue" ? spec.nodeId : spec.before);
+    if (!row) return [];
+    if (spec.kind === "market") return [marketOf(spec, row)];
+    const games = log.history.filter((entry) => entry.nodeId === spec.nodeId);
+    const won = games.find((entry) => entry.outcome === "won");
+    const writes = won ? victoryWritesOf(definition, won) : [];
+    return [
+      {
+        kind: "issue",
+        spec,
+        id: mapPlaceIdOf(spec),
+        row,
+        losses: games.filter((entry) => entry.outcome !== "won").length,
+        earned: earnedOf(log.seats, wallet, writes),
+        memories: memoriesOf(map.memories, writes),
+      },
+    ];
+  });
+
+  const open = places.findIndex((place) => place.kind === "market" && place.state === "open");
+  const current = places.findIndex((place) => place.kind === "issue" && place.row.status === "current");
+  // A run that has ended stays where its last game was.
+  const last = places.reduce(
+    (found, place, index) => (place.kind === "issue" && place.row.status === "finished" ? index : found),
+    -1,
+  );
+  return { places, here: open >= 0 ? open : Math.max(current >= 0 ? current : last, 0) };
+}

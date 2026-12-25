@@ -16,6 +16,7 @@ import { campaignPagePicture, villainPicture, type CampaignFrame } from "../../.
 import type { CampaignRunModel, RunIssueRow } from "../../../view/campaign-run-model.js";
 import { sourcePicture } from "../briefing/pictures.js";
 import { pageArtOf } from "../shared/page-art.js";
+import { runMapPageOf, type RunMapInput } from "./map-page-model.js";
 import type { StatusState } from "../status/status-state.js";
 
 /** How many pixels across a sealed issue's page is baked: few enough that no panel line or figure reads through. */
@@ -27,10 +28,12 @@ export interface RunPageInput {
   readonly leases: PictureLeases;
   readonly campaignId: string;
   readonly model: CampaignRunModel | null;
+  /** The campaign's map, for one that has it. */
+  readonly map: RunMapInput | null;
   readonly status: StatusState | null;
   readonly glyphs: { readonly back: HintGlyph | null; readonly cta: HintGlyph | null };
-  /** The pixelated bake of `crop` of the page at `src` if it is ready; else null, and the bake has been asked to make it. */
-  readonly pixels: (src: string, crop: { x: number; y: number; w: number; h: number }) => string | null;
+  /** The bake of `crop` of the page at `src`, `cells` big pixels across, if it is ready; else null, and it has been asked for. */
+  readonly pixels: (src: string, crop: { x: number; y: number; w: number; h: number }, cells: number) => string | null;
 }
 
 function kickerOf(issue: RunIssueRow): string {
@@ -48,7 +51,12 @@ function artOf(input: RunPageInput, issue: RunIssueRow): RunArtModel {
     const crop = issue.pageCrop;
     const src = sourcePicture(input.leases, campaignPagePicture(input.campaignId, crop.file))?.src ?? "";
     // A sealed page is only ever drawn as its few big pixels (never the page itself, even while they bake), so nothing legible shows through.
-    return { kind: "page", src, crop, pixelSrc: sealed && src ? input.pixels(src, crop.rect) : null };
+    return {
+      kind: "page",
+      src,
+      crop,
+      pixelSrc: sealed && src ? input.pixels(src, crop.rect, SEALED_PIXEL_CELLS) : null,
+    };
   }
   if (sealed) return { kind: "mark" };
   return {
@@ -103,10 +111,22 @@ export function runPageModelOf(input: RunPageInput): RunPageModel {
         retryLabel: state.kind === "error" && state.retry ? t("campaignStatus.retry") : null,
       },
       issues: [],
+      map: null,
       note: null,
       action: null,
     };
   }
+  if (input.map)
+    return {
+      phone: frame.phone,
+      art: null,
+      bar,
+      status: null,
+      issues: [],
+      map: runMapPageOf({ ...input, model, map: input.map }),
+      note: null,
+      action: null,
+    };
   // A page-based box's current issue reads its own comic page first: the note and the button say so; the button still lands on Briefing.
   const current = model.issues.find((issue) => issue.status === "current");
   const note = current?.pageCrop ? t("run.note.pages") : t("run.note.plain");
@@ -128,6 +148,7 @@ export function runPageModelOf(input: RunPageInput): RunPageModel {
     bar,
     status: null,
     issues: model.issues.map((issue) => cardOf(input, issue)),
+    map: null,
     note: model.finished || model.lost ? null : note,
     action,
   };

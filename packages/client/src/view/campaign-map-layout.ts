@@ -1,0 +1,103 @@
+/**
+ * Where the campaign map (#1688) puts everything at a size: the stage, each place's centre and radius, the route through
+ * them and the crew's flight to where they are. Pure, in CSS pixels.
+ *
+ * A box wider than it is tall gets the wide map, left to right; any other the tall one, top to bottom. A box too small for
+ * every place to be read gets a larger stage, which scrolls.
+ */
+import type { MapPoint, MapSpot } from "../campaign/maps/campaign-map.js";
+
+export type MapShape = "wide" | "tall";
+
+export interface MapLayoutPlace {
+  readonly kind: "issue" | "market";
+  readonly spot: MapSpot;
+}
+
+export interface MapNode {
+  readonly x: number;
+  readonly y: number;
+  /** The porthole's radius. */
+  readonly r: number;
+}
+
+export interface MapLayout {
+  readonly shape: MapShape;
+  readonly width: number;
+  readonly height: number;
+  readonly nodes: readonly MapNode[];
+  /** The route already flown, up to `here`, and the rest of it, as SVG path data. */
+  readonly flown: string;
+  readonly ahead: string;
+  /** The crew's hop from the place before to `here`, both ends on the rim of a porthole. */
+  readonly flight: string;
+}
+
+/** A wide map is never narrower, nor a tall one's place nearer the next, than these: below them it scrolls. */
+const MIN_WIDE = 820;
+const TALL_STEP = 104;
+
+/** How far off a porthole's rim the crew stands. */
+const PERCH = 12;
+
+export const mapShapeOf = (width: number, height: number): MapShape => (width > height * 1.1 ? "wide" : "tall");
+
+const n = (value: number): string => String(Math.round(value * 10) / 10);
+const at = (point: MapPoint): string => `${n(point.x)} ${n(point.y)}`;
+
+/** One smooth curve through `points` (Catmull-Rom), as the Bezier segment that arrives at each point after the first. */
+function curveOf(points: readonly MapPoint[]): readonly string[] {
+  return points.slice(1).map((to, index) => {
+    const from = points[index]!;
+    const before = points[index - 1] ?? from;
+    const after = points[index + 2] ?? to;
+    const out = { x: from.x + (to.x - before.x) / 6, y: from.y + (to.y - before.y) / 6 };
+    const into = { x: to.x - (after.x - from.x) / 6, y: to.y - (after.y - from.y) / 6 };
+    return `C${at(out)} ${at(into)} ${at(to)}`;
+  });
+}
+
+export function mapLayoutOf(
+  size: { readonly width: number; readonly height: number },
+  start: MapSpot,
+  places: readonly MapLayoutPlace[],
+  here: number,
+): MapLayout {
+  const shape = mapShapeOf(size.width, size.height);
+  const wide = shape === "wide";
+  const width = wide ? Math.max(size.width, MIN_WIDE) : size.width;
+  const height = wide ? size.height : Math.max(size.height, places.length * TALL_STEP);
+  // Issues are every other place, so one has two steps of the route to itself, its caption included.
+  const radius = wide ? Math.min(width / 14, height * 0.19) : Math.min(width * 0.17, (height / places.length) * 0.58);
+  const point = (spot: MapSpot): MapPoint => ({ x: spot[shape].x * width, y: spot[shape].y * height });
+  const nodes = places.map((place, index): MapNode => {
+    const share = place.kind === "market" ? 0.64 : index === here ? 1.12 : 1;
+    return { ...point(place.spot), r: Math.round(radius * share) };
+  });
+  const from = point(start);
+  const curve = curveOf([from, ...nodes]);
+  // The crew stands on top of a place, or on a tall map's issue at its upper right: the caption of the issue before is right above it.
+  const perch = (node: MapNode, place: MapLayoutPlace): MapPoint => {
+    const reach = node.r + PERCH;
+    return wide || place.kind === "market"
+      ? { x: node.x, y: node.y - reach }
+      : { x: node.x + reach * Math.SQRT1_2, y: node.y - reach * Math.SQRT1_2 };
+  };
+  const target = nodes[here];
+  let flight = "";
+  if (target) {
+    const a = here === 0 ? from : perch(nodes[here - 1]!, places[here - 1]!);
+    const b = perch(target, places[here]!);
+    const lift = Math.min(a.y, b.y) - radius * 0.5;
+    flight = `M${at(a)} C${at({ x: a.x + (b.x - a.x) * 0.25, y: lift })} ${at({ x: a.x + (b.x - a.x) * 0.8, y: lift })} ${at(b)}`;
+  }
+  return {
+    shape,
+    width,
+    height,
+    nodes,
+    flown: [`M${at(from)}`, ...curve.slice(0, here + 1)].join(" "),
+    ahead: target && here < nodes.length - 1 ? [`M${at(target)}`, ...curve.slice(here + 1)].join(" ") : "",
+    flight,
+  };
+}

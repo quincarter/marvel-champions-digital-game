@@ -1,17 +1,19 @@
 import type { HintGlyph, PictureSource } from "@mc/ui";
 import type { RunPageCrop } from "../../view/campaign-run-model.js";
+import type { RunMapModel, RunPlateModel } from "./run-map.types.js";
 
 /**
  * What the Run page says to the scene: one `mc-run` event whose `detail` is a `RunEvent` (the feature's own events share one name,
  * `packages/ui/ARCHITECTURE.md`; it is in `GUARDED_EVENTS`, `dom/dom-region.ts`). `open` opens a finished issue's detail, `read` opens it in
  * the comic reader (a page-based box), `briefing` is the bar's big button, `finale` the won run's, `back` leaves for the Cover, `retry` tries a
- * failed load again.
+ * failed load again. On a campaign's map, `place` selects a place and `market` goes shopping.
  */
 export const RUN_EVENT = "mc-run";
 
 export type RunEvent =
   | { readonly type: "open" | "read"; readonly nodeId: string }
-  | { readonly type: "briefing" | "finale" | "back" | "retry" };
+  | { readonly type: "place"; readonly placeId: string }
+  | { readonly type: "market" | "briefing" | "finale" | "back" | "retry" };
 
 declare global {
   interface FeatureEvents {
@@ -67,6 +69,8 @@ export interface RunPageModel {
   };
   readonly status: { readonly message: string; readonly busy: boolean; readonly retryLabel: string | null } | null;
   readonly issues: readonly RunIssueCardModel[];
+  /** The campaign's map and the plate under it, which stand in for the issue cards, the note and the action; null for a campaign with no map. */
+  readonly map: { readonly stage: RunMapModel; readonly plate: RunPlateModel } | null;
   /** The note under the list (a phone) or beside the button (wider); null for none. */
   readonly note: string | null;
   readonly action: RunActionModel | null;

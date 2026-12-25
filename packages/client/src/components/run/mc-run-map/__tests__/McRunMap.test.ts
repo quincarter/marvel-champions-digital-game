@@ -1,0 +1,77 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from "vitest";
+import { find, mount, press, stopsOf, wordsOf } from "../../test-support.js";
+import type { MapPlaceModel, RunMapModel } from "../../run-map.types.js";
+import type { RunEvent } from "../../run.types.js";
+import "../mc-run-map.js";
+
+afterEach(() => document.body.replaceChildren());
+
+const spot = (x: number) => ({ wide: { x, y: 0.4 }, tall: { x: 0.3, y: x } });
+const place = (over: Partial<MapPlaceModel>): MapPlaceModel => ({
+  id: "badoon",
+  kind: "issue",
+  look: "won",
+  spot: spot(0.2),
+  glow: "#ff8a2b",
+  art: { kind: "pixels", src: null },
+  number: 1,
+  name: "Badoon Ambush",
+  line: "Won",
+  label: "Issue 1, Badoon Ambush, Won",
+  ...over,
+});
+const model: RunMapModel = {
+  label: "Campaign map",
+  start: spot(-0.05),
+  places: [
+    place({}),
+    place({
+      id: "market",
+      kind: "market",
+      look: "open",
+      spot: spot(0.5),
+      number: null,
+      name: "Market",
+      line: "Open",
+      label: "Market, Open",
+    }),
+    place({
+      id: "nebula",
+      look: "sealed",
+      spot: spot(0.8),
+      number: 2,
+      name: "Uncharted",
+      line: "Sealed",
+      label: "Issue 2, Uncharted",
+    }),
+  ],
+  here: 1,
+  hereLabel: "You are here",
+  selected: "badoon",
+  crew: [{ name: "Groot", picture: null }],
+  reducedMotion: false,
+};
+
+describe("mc-run-map", () => {
+  it("makes every place a stop, a sealed one too, and a press selects it", async () => {
+    const el = await mount("mc-run-map", { model });
+    expect(stopsOf(el)).toEqual(["place:badoon", "place:market", "place:nebula"]);
+    const seen: RunEvent[] = [];
+    el.addEventListener("mc-run", (event) => seen.push((event as CustomEvent<RunEvent>).detail));
+    press(find(el, "[data-stop='place:nebula']")!);
+    expect(seen).toEqual([{ type: "place", placeId: "nebula" }]);
+  });
+
+  it("says where the crew is and which place is chosen, in words as well as by looks", async () => {
+    const el = await mount("mc-run-map", { model });
+    expect(find(el, "[data-stop='place:market']")!.getAttribute("aria-label")).toBe("Market, Open. You are here");
+    expect(find(el, "[data-stop='place:badoon']")!.getAttribute("aria-pressed")).toBe("true");
+    expect(wordsOf(el)).toContain("1. Badoon Ambush");
+  });
+
+  it("holds still when less motion is asked for", async () => {
+    const el = await mount("mc-run-map", { model: { ...model, reducedMotion: true } });
+    expect([el.hasAttribute("still"), el.hasAttribute("entering")]).toEqual([true, false]);
+  });
+});

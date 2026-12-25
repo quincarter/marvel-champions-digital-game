@@ -1995,6 +1995,24 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.campaignMarket, data: { runId: record.id } };
   }
 
+  // `?screen=campaign-map[&stop=<fresh|afterIssue1|...|finished>]`: that run of The Galaxy's Most Wanted on its map
+  // (issue #1688). Dev builds only.
+  if (screen === "campaign-map" && __MC_TEST_HOOKS__) {
+    const fixtures = await import("../campaign/dev-fixtures.js");
+    const stops = [
+      "fresh",
+      "afterIssue1",
+      "afterIssue2",
+      "lostIssue3",
+      "afterIssue3",
+      "afterIssue4",
+      "finished",
+    ] as const;
+    const stop = stops.find((candidate) => candidate === params.get("stop")) ?? "afterIssue1";
+    const record = await fixtures.seedGmwRun(campaignService(), stop);
+    return { key: SCENES.campaignRun, data: { runId: record.id } };
+  }
+
   // `?screen=campaign-briefing&campaign=<id>`: a fresh run of any campaign, signed with two precons, at its first
   // Briefing. Dev builds only.
   if (screen === "campaign-briefing" && __MC_TEST_HOOKS__) {

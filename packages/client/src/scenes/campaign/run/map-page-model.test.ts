@@ -1,0 +1,132 @@
+/** The campaign map of real runs of The Galaxy's Most Wanted (#1688): each place's state, what it remembers and its plate. */
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import type { AnyCard } from "@mc/content";
+import { CampaignService } from "../../../campaign/campaign-service.js";
+import { seedGmwRun, type GmwRunStop } from "../../../campaign/dev-fixtures.js";
+import { GMW_MAP } from "../../../campaign/maps/gmw.js";
+import { storyFor } from "../../../campaign/story.js";
+import { campaignCardsById } from "../../../content/campaign-pool.js";
+import { POOL_CARDS, POOL_DEPS } from "../../../content/pool.js";
+import { MemoryCampaignStorage } from "../../../engine/campaign-storage.js";
+import { campaignFrameOf } from "../../../view/campaign-frame.js";
+import { campaignMapModelOf } from "../../../view/campaign-map-model.js";
+import { isMarketPendingChoice } from "../../../view/campaign-market-model.js";
+import { campaignRunModel } from "../../../view/campaign-run-model.js";
+
+// The picture lookups live with canvas helpers, which need a browser.
+vi.mock("../../../ui/campaign-chrome.js", () => ({
+  artboardPicture: (campaign: string, name: string) => ({ key: `${campaign}/${name}` }),
+  campaignPagePicture: (campaign: string, name: string) => ({ key: `${campaign}/${name}` }),
+}));
+
+const { runMapPageOf } = await import("./map-page-model.js");
+
+const cardPool = Object.fromEntries(POOL_CARDS.map((card) => [card.id as string, card]));
+const cardOf = (id: string): AnyCard | undefined => campaignCardsById().get(id);
+
+type Map = (selected?: string) => ReturnType<typeof runMapPageOf>;
+
+async function mapAt(stop: GmwRunStop): Promise<Map> {
+  const service = new CampaignService({
+    storage: new MemoryCampaignStorage(),
+    campaignDeps: { pool: cardPool },
+    engineDeps: POOL_DEPS,
+  });
+  const record = await seedGmwRun(service, stop);
+  const definition = service.definitionFor(record);
+  const choice = record.position.nextNodeId ? await service.previewNextChoice(record) : null;
+  const run = campaignRunModel(record, definition, storyFor("gmw"), (id) => cardOf(id)?.name ?? id);
+  const model = campaignMapModelOf(
+    GMW_MAP,
+    run,
+    record,
+    definition,
+    choice !== null && isMarketPendingChoice(choice, cardOf),
+  );
+  return (selected) =>
+    runMapPageOf({
+      frame: campaignFrameOf({ width: 1440, height: 900 }),
+      leases: { image: (source: unknown) => ({ src: source === null ? null : "blob:x" }) } as never,
+      campaignId: "gmw",
+      model: run,
+      map: { model, start: GMW_MAP.start, seats: record.seats, selected: selected ?? null, reducedMotion: false },
+      status: null,
+      glyphs: { back: null, cta: null },
+      pixels: () => "blob:pixels",
+    });
+}
+
+const looks = (map: Map) => map().stage.places.map((place) => place.look);
+const stops = (map: Map, selected?: string) => map(selected).plate.actions.map((action) => action.stop);
+
+describe("the campaign map's page", () => {
+  const at = {} as Record<
+    "afterIssue1" | "afterIssue3" | "afterIssue2HeadhuntersDown" | "lostIssue3" | "finished",
+    Map
+  >;
+  beforeAll(async () => {
+    for (const stop of ["afterIssue1", "afterIssue3", "afterIssue2HeadhuntersDown", "lostIssue3", "finished"] as const)
+      at[stop] = await mapAt(stop);
+  }, 60_000);
+
+  it("stands the crew at the open Market, with what they can spend and the way in", () => {
+    const { stage, plate } = at.afterIssue1();
+    expect(looks(at.afterIssue1)).toEqual([
+      ...["won", "open", "next"],
+      ...["later", "sealed", "later", "sealed", "later", "sealed"],
+    ]);
+    expect(stage.places[stage.here]!.id).toBe("market-infiltrate-the-museum");
+    expect(stage.crew.map((hero) => hero.name)).toEqual(["Groot", "Rocket Raccoon"]);
+    expect(plate.lines.join(" ")).toContain("Groot: 3 units · Rocket Raccoon: 3 units");
+    expect(stops(at.afterIssue1)).toEqual(["market"]);
+  });
+
+  it("names nothing about a sealed place: no villain, no title, only its big pixels", () => {
+    const { stage, plate } = at.afterIssue1("ronan-the-accuser");
+    const sealed = stage.places.find((place) => place.id === "ronan-the-accuser")!;
+    expect(sealed.art).toEqual({ kind: "pixels", src: "blob:pixels" });
+    expect(`${sealed.label} ${plate.kicker} ${plate.title} ${plate.lines.join(" ")}`).not.toMatch(/ronan/i);
+    expect(stops(at.afterIssue1, "ronan-the-accuser")).toEqual(["crew"]);
+  });
+
+  it("shows the cards each hero bought on that visit, and only those", () => {
+    const names = (selected: string) => at.afterIssue3(selected).plate.cards.map((card) => [card.hero, card.cardId]);
+    expect(names("market-infiltrate-the-museum")).toEqual([
+      ["Groot", "16150"],
+      ["Groot", "16151"],
+      ["Groot", "16152"],
+      ["Rocket Raccoon", "16153"],
+      ["Rocket Raccoon", "16154"],
+    ]);
+    expect(names("market-escape-the-museum")).toEqual([
+      ["Groot", "16155"],
+      ["Rocket Raccoon", "16156"],
+    ]);
+  });
+
+  it("puts the crew at the issue when nothing on the shelf is cheap enough", () => {
+    const { stage } = at.afterIssue3();
+    expect(looks(at.afterIssue3).slice(4, 7)).toEqual(["won", "shut", "next"]);
+    expect(stage.places[stage.here]!.id).toBe("nebula");
+    expect(stops(at.afterIssue3)).toEqual(["briefing"]);
+  });
+
+  it("remembers what an issue left behind", () => {
+    const lines = at.afterIssue2HeadhuntersDown("infiltrate-the-museum").plate.lines.join(" ");
+    expect(lines).toContain("units for each hero");
+    expect(lines).toContain("The Collector kept 2 of your cards");
+    expect(lines).toContain("headhunter");
+    expect(at.afterIssue3("infiltrate-the-museum").plate.lines.join(" ")).not.toContain("headhunter");
+  });
+
+  it("says a lost issue was lost, and still offers it", () => {
+    expect(at.lostIssue3("escape-the-museum").plate.lines[0]).toContain("lost here once");
+    expect(stops(at.lostIssue3, "escape-the-museum")).toContain("briefing");
+  });
+
+  it("leads a won run to its Finale from every place", () => {
+    const { stage } = at.finished();
+    expect(stage.places[stage.here]!.id).toBe("ronan-the-accuser");
+    for (const place of stage.places) expect(stops(at.finished, place.id)).toContain("finale");
+  });
+});
