@@ -37,6 +37,7 @@ import { cardId, SM_STARTER_DECKS, type PlayModes } from "@mc/content";
 import {
   applyCampaignResult,
   campaignChoiceKey,
+  campaignResultOf,
   createCampaignLog,
   createGame,
   replay,
@@ -52,7 +53,15 @@ import {
   type GameSetupConfig,
   type GameState,
 } from "@mc/engine";
-import { firstLegal, identityOf, P1, settle as settleGame } from "../testing/harness.js";
+import {
+  firstLegal,
+  identityOf,
+  inst,
+  instancesOf,
+  P1,
+  settle as settleGame,
+  type Picker,
+} from "../testing/harness.js";
 import { playToOutcome } from "../testing/driver.js";
 import { WAVE5_CARDS, WAVE5_DEPS, wave5Scenario } from "../wave5/index.js";
 import { cardsOfComposedSets } from "./composed-sets.js";
@@ -456,6 +465,119 @@ describe("Expert Campaign (MC27 pp. 6/11/13/15/17): persistent hit points, the o
     const settled = settleGame(state, firstLegal, (s) => s.step.phase === "player", WAVE5_DEPS);
     expect(settled.instances[identity]?.damage).toBe(0);
     expect(settled.players[0]?.dealtEncounter.length).toBe(1);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// MC27 p. 6 "Elimination and Victory": a player defeated in a scenario their teammates win
+// ---------------------------------------------------------------------------------------------------------------
+
+describe("Expert Campaign: a player defeated in a won scenario (MC27 p. 6)", () => {
+  const REJOIN = "Rejoin and heal to printed HP";
+  const SIT_OUT = "Sit this scenario out";
+
+  /** Takes the option whose label starts with `label` when it is offered; the first legal answer otherwise. */
+  const picking =
+    (label: string): Picker =>
+    (state) => {
+      const option = state.pendingChoice?.options.find((o) => o.label.startsWith(label));
+      return option ? [option.optionId] : firstLegal(state);
+    };
+  const started = (log: CampaignLog, nodeId: NodeId, pick: Picker): GameState =>
+    settleGame(realGameAt(log, nodeId).state, pick, (s) => s.step.phase === "player", WAVE5_DEPS);
+
+  /** Sandman won after seat 2 was defeated, read from the finished game by the engine (`campaignResultOf`). */
+  function sandmanWonWithoutSeatTwo(modes: PlayModes): {
+    readonly result: CampaignGameResult;
+    readonly log: CampaignLog;
+  } {
+    const fresh = createCampaignLog(SM_CAMPAIGN_DEFINITION, {
+      id: "sm-defeated-seat",
+      seats: SEATS,
+      modes,
+      poolVersion: "qa-test",
+      seed: 9003,
+    });
+    const { composed, state } = realGameAt(fresh, "sandman");
+    const settled = settleGame(state, firstLegal, (s) => s.step.phase === "player", WAVE5_DEPS);
+    const won: GameState = {
+      ...settled,
+      outcome: { result: "win", reason: "qa" } as never,
+      players: settled.players.map((player, index) => ({ ...player, eliminated: index === 1 })),
+    };
+    const result = campaignResultOf(SM_CAMPAIGN_DEFINITION, composed, won, [], WAVE5_DEPS);
+    const log = settleGreedy((answers) =>
+      applyCampaignResult(SM_CAMPAIGN_DEFINITION, composed, result, { at: 1 }, DEPS, answers),
+    );
+    return { result, log };
+  }
+
+  it("takes no part in the Victory steps: no hit points recorded and no S.H.I.E.L.D. Tech from node 1", () => {
+    const { result, log } = sandmanWonWithoutSeatTwo(EXPERT);
+    expect(result.sittingOut).toEqual([2]);
+    // The group still marks its nodes, so node 1's reward resolves, for seat 1 alone.
+    expect(log.shared.reputation?.kind === "number" ? log.shared.reputation.value : 0).toBeGreaterThanOrEqual(1);
+    expect(log.seats[0]?.fields.shieldTech?.kind).toBe("cardRef");
+    expect(log.seats[1]?.fields.shieldTech).toBeUndefined();
+    expect(log.seats[1]?.grants).toEqual([]);
+    expect(log.seats[1]?.fields.remainingHp).toEqual({ kind: "number", value: 0 });
+  });
+
+  it("rejoins at the next Setup by dealing themself the facedown card, at printed hit points", () => {
+    const { log } = sandmanWonWithoutSeatTwo(EXPERT);
+    const state = started(log, "venom", picking(REJOIN));
+    const seatTwo = state.players[1]!;
+    expect(seatTwo.eliminated).toBe(false);
+    expect(inst(state, seatTwo.identity.instanceId).damage).toBe(0);
+    expect(seatTwo.dealtEncounter.length).toBe(1);
+  });
+
+  it("may decline, and then sits that scenario out", () => {
+    const { log } = sandmanWonWithoutSeatTwo(EXPERT);
+    const state = started(log, "venom", picking(SIT_OUT));
+    expect(state.players.map((player) => player.eliminated)).toEqual([false, true]);
+    expect(state.outcome).toBeNull();
+  });
+
+  it("in a standard campaign the defeated player still takes part, and is not asked to rejoin", () => {
+    const { result, log } = sandmanWonWithoutSeatTwo(STANDARD);
+    expect(result.sittingOut).toBeUndefined();
+    expect(log.seats[1]?.fields.shieldTech?.kind).toBe("cardRef");
+    const state = started(log, "venom", picking(SIT_OUT));
+    expect(state.players.map((player) => player.eliminated)).toEqual([false, false]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Sandman's "Expert Campaign Only: Place 2 additional sand counters on the City Streets environment. Resolve its
+// 'Surging Sands' ability" (MC27 p. 9)
+// ---------------------------------------------------------------------------------------------------------------
+
+describe("Sandman's setup: \"Expert Campaign Only: Place 2 additional sand counters … Resolve its 'Surging Sands' ability\" (MC27 p. 9)", () => {
+  /** City Streets' sand counters and the encounter discard pile once Sandman's setup is over (villain stage I). */
+  function afterSetup(modes: PlayModes): { readonly sand: number; readonly discarded: number } {
+    const log = createCampaignLog(SM_CAMPAIGN_DEFINITION, {
+      id: "sm-sand-counters",
+      seats: SEATS,
+      modes,
+      poolVersion: "qa-test",
+      seed: 9002,
+    });
+    const { state } = realGameAt(log, "sandman");
+    const settled = settleGame(state, firstLegal, (s) => s.step.phase === "player", WAVE5_DEPS);
+    const [streets] = instancesOf(settled, "27065");
+    return {
+      sand: inst(settled, streets!).counters["sand"] ?? 0,
+      discarded: settled.encounterDeckOrder.flatMap((id) => settled.encounterDecks[id]?.discard ?? []).length,
+    };
+  }
+
+  it("in an expert campaign: the scenario's 4 counters, 2 more, then Surging Sands adds 1 and discards 7 cards", () => {
+    expect(afterSetup(EXPERT)).toEqual({ sand: 7, discarded: 7 });
+  });
+
+  it("in a standard campaign: only the scenario's own 4 counters, and nothing is discarded", () => {
+    expect(afterSetup(STANDARD)).toEqual({ sand: 4, discarded: 0 });
   });
 });
 

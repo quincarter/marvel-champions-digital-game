@@ -223,6 +223,15 @@ describe("CampaignGameQuery.defeatedIdentities and playersInScenario (MC27 p. 22
       players: state.players.map((player, index) => (index === 1 ? { ...player, eliminated: true } : player)),
     }));
     expect(one).toEqual({ defeated: number(1), players: number(2) });
+    // Sat out during setup (`sitOutScenario`): eliminated, but never one of the scenario's players.
+    const satOut = recorded(queries, (state) => ({
+      ...state,
+      startingPlayerCount: 1,
+      players: state.players.map((player, index) =>
+        index === 1 ? { ...player, eliminated: true, sittingOut: true as const } : player,
+      ),
+    }));
+    expect(satOut).toEqual({ defeated: number(0), players: number(1) });
   });
 });
 

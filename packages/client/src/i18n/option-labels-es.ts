@@ -786,6 +786,9 @@ export const OPTION_LABELS_ES: Readonly<Record<string, string>> = {
   "Heal REC · +1 facedown card": "Cúrate tanto como tu REC · +1 carta boca abajo",
   "Rejoin and heal REC · +1 facedown card": "Vuelve y cúrate tanto como tu REC · +1 carta boca abajo",
   "Rejoin and heal to full · +1 facedown card": "Vuelve y cúrate por completo · +1 carta boca abajo",
+  "Rejoin and heal to printed HP · +1 facedown card": "Vuelve y cúrate hasta tu Vida impresa · +1 carta boca abajo",
+  "Rejoin and heal to printed HP · +2 facedown cards": "Vuelve y cúrate hasta tu Vida impresa · +2 cartas boca abajo",
+  "Rejoin and heal to printed HP · +3 facedown cards": "Vuelve y cúrate hasta tu Vida impresa · +3 cartas boca abajo",
 };
 
 /**
