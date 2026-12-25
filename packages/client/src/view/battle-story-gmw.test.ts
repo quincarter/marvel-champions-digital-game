@@ -161,7 +161,7 @@ describe("The Galaxy's Most Wanted's battle lines", () => {
     expect(line?.text).toContain("Do not fret, Rocket Raccoon.");
     const gallery = find(game, "16179a");
     const cleared = thwart(patch(game, gallery.instanceId, { threat: 1 }), gallery.instanceId);
-    expect(lines("infiltrate-the-museum", cleared)).toContain("museum-gallery");
+    expect(lines("infiltrate-the-museum", cleared)).toEqual(["museum-gallery", "museum-taken"]);
   }, 60_000);
 
   test("Escape: the opening remembers The Collection; the Collector folds and both stages clear for real", async () => {
@@ -274,10 +274,10 @@ describe("The Galaxy's Most Wanted's battle lines", () => {
     );
     expect(stoneMoves.length).toBeGreaterThan(1);
     expect(lines("ronan-the-accuser", { state: answered.state, events: setup })).not.toContain("ronan-stone");
-    // Stage 2's When Revealed really takes it.
+    // The stage turns, then its When Revealed really takes it: his lines come in that order.
     const second = advance(composed, "16106a");
     expect(second.state.instances[stone.instanceId]!.attachedTo).toBe(second.state.activeVillainId);
-    expect(lines("ronan-the-accuser", second)).toEqual(["ronan-stone", "ronan-take"]);
+    expect(lines("ronan-the-accuser", second)).toEqual(["ronan-take", "ronan-stone"]);
     const fleet = [{ type: "schemeDefeated", instanceId: "x", cardId: "16182a" } as unknown as GameEvent];
     expect(lines("ronan-the-accuser", { state: composed, events: fleet })).toEqual(["ronan-supremacy"]);
   }, 90_000);

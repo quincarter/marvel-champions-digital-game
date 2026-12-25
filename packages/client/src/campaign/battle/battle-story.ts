@@ -16,6 +16,8 @@ export type BattleMoment =
   | { readonly kind: "villainSide"; readonly side: string }
   /** A card printed on both sides turned over to its back (Avengers Tower to its Damaged side). */
   | { readonly kind: "turnedOver"; readonly cardId: string }
+  /** A scheme became this other card, its far side (Light at the End, a Manhattan main scheme once it fills). */
+  | { readonly kind: "becameCard"; readonly cardIds: readonly string[] }
   /** Another version of the villain took its place (the next Loki). */
   | { readonly kind: "villainReplaced" }
   /** A player card went into this scenario area (The Collection), once setup was over. */
@@ -37,7 +39,7 @@ export interface BattleBeat {
   readonly on: BattleMoment;
   /**
    * Only when this campaign log field holds at least `atLeast` (default 1), or with `is: false` does not: how an earlier
-   * issue ended. A set flag or card counts 1, a number itself, a list its length.
+   * issue ended. A set flag or card counts 1, a number itself, a list its length; a field kept per hero is added up.
    */
   readonly when?: { readonly flag: string; readonly is: boolean; readonly atLeast?: number };
   readonly voice: BattleVoice;

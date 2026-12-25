@@ -11,7 +11,7 @@ import { POOL_CARDS } from "../content/pool-cards.js";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { missionDifferencesOf, type DifferencesRun } from "./mission-differences-model.js";
 
-const WRITTEN = ["gmw", "mts"] as const;
+const WRITTEN = ["gmw", "mts", "sm", "trors"] as const;
 const POOL_NAMES = new Map(POOL_CARDS.map((card) => [card.id as string, card.name]));
 const flag: LogValue = { kind: "flag", value: true };
 const campaignModes = (extra: { expertCampaign?: true; balanced?: true } = {}): PlayModes => ({
@@ -41,7 +41,7 @@ const gatesOf = (campaignId: string): DifferenceGate[] =>
     .flatMap((point) => [point, ...(point.add ?? [])]);
 
 describe("the points' data", () => {
-  it("registers every campaign, with points for the two written so far", () => {
+  it("registers every campaign, with points for those written so far", () => {
     for (const campaignId of Object.keys(MISSION_DIFFERENCES))
       expect(campaignDefinitionOf(campaignId), campaignId).toBeDefined();
     for (const campaignId of WRITTEN) {
@@ -100,6 +100,12 @@ describe("the points' data", () => {
         avengersTowerDamaged: flag,
         nornStoneInPool: flag,
         odinInPool: flag,
+        experimental: { kind: "cardList", cardIds: ["a" as never] },
+        delayCounters: { kind: "number", value: 4 },
+        reputation: { kind: "number", value: 5 },
+        osbornTech: { kind: "cardList", cardIds: ["a" as never] },
+        wakingNightmare: { kind: "number", value: 1 },
+        lastOnesStanding: { kind: "cardList", cardIds: ["a" as never] },
       },
     ];
     for (const campaignId of WRITTEN)
@@ -177,6 +183,19 @@ describe("what is true for a run", () => {
     expect(textOf(ronan)).not.toContain("You may also start Kree Supremacy");
   });
 
+  it("Red Skull's delay threat follows the counters recorded and the campaign's difficulty", () => {
+    const skull = (value: number, extra: { expertCampaign?: true } = {}) =>
+      textOf(
+        run("trors", "red-skull", {
+          shared: { delayCounters: { kind: "number", value } },
+          modes: campaignModes(extra),
+        }),
+      );
+    expect(skull(0)).not.toContain("delay counters");
+    expect(skull(2)).toContain("before you start: 1 for each counter.");
+    expect(skull(2, { expertCampaign: true })).toContain("before you start: 1 per player for each counter.");
+  });
+
   it("Loki's victory condition follows the modes played", () => {
     const loki = (modes: PlayModes) => textOf(run("mts", "loki", { modes }));
     expect(loki({})).toContain("to win: 2.");
@@ -211,7 +230,7 @@ describe("what is true for a run", () => {
 });
 
 /** Card names that are also ordinary words ("one Stone starts in play") or places ("Help for Asgard"). */
-const NOT_A_NAMING = new Set(["Stone", "War", "Armor", "Gauntlet", "Asgard"]);
+const NOT_A_NAMING = new Set(["Stone", "War", "Armor", "Gauntlet", "Asgard", "Goblin", "Avalanche"]);
 
 const namesIn = (text: string, name: string): boolean =>
   new RegExp(`(?<![\\w-])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-])`).test(text);

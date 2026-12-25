@@ -380,7 +380,7 @@ describe("the written lines", () => {
       const beats = Object.values(story).flat();
       expect(new Set(beats.map((beat) => beat.id)).size, box).toBe(beats.length);
       for (const { id, on } of beats) {
-        const cards = on.kind === "defeated" ? on.cardIds : "cardId" in on ? [on.cardId] : [];
+        const cards = "cardIds" in on ? on.cardIds : "cardId" in on ? [on.cardId] : [];
         for (const card of cards) expect(CARDS_BY_ID.has(card), `${id}: ${card}`).toBe(true);
       }
     }
