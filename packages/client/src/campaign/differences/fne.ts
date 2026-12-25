@@ -104,47 +104,135 @@ const late = (
   add,
 });
 
-/** What the scenario's own environment does in every later game, on its Completed and its Failed side. */
-const stakes = (
-  node: string,
-  page: number,
-  cards: readonly string[],
-  won: Bilingual,
-  failed: Bilingual,
-): MissionDifference => ({
-  id: `${node}-stakes`,
-  from: "campaign",
-  title: { en: "What this one is worth", es: "Lo que está en juego" },
-  text: {
-    en: `Win, and in every later game ${won.en}. If this scenario gets 3 marks in the log it fails: you can't play it any more, and in every later game ${failed.en}.`,
-    es: `Si ganas, en cada partida posterior ${won.es}. Si este escenario llega a 3 marcas en el registro, fracasa: ya no podrás jugarlo y en cada partida posterior ${failed.es}.`,
+/**
+ * What each scenario leaves for every later game, by how it ended: its campaign environment's two sides (60205-60209,
+ * MC60 p. 9 step 12).
+ */
+const OUTCOMES: Readonly<
+  Record<string, { readonly name: Bilingual; readonly completed: Bilingual; readonly failed: Bilingual }>
+> = {
+  "art-museum-heist": {
+    name: { en: "Art Museum Heist", es: "Robo al Museo de Arte" },
+    completed: {
+      en: "each hero starts with a tough status card",
+      es: "cada héroe empieza con una carta de estado Duro",
+    },
+    failed: {
+      en: "each player starts stunned or confused (both in expert mode)",
+      es: "cada jugador empieza bajo los efectos de Aturdir o de Confundir (de ambos en modo experto)",
+    },
   },
-  page: `MC60 pp. 8, 9, ${page}`,
-  cards: [...cards, "60210a"],
-  add: [
+  "the-getaway": {
+    name: { en: "The Getaway", es: "La huida" },
+    completed: {
+      en: "each player may find an upgrade to start with (in expert mode, whoever does discards 1 card)",
+      es: "cada jugador puede buscar una Mejora para empezar (en modo experto, quien lo haga descarta 1 carta)",
+    },
+    failed: {
+      en: "each player starts by finding an attachment in the encounter deck and revealing it (in expert mode, attachments can't be discarded in the first round)",
+      es: "cada jugador empieza buscando un Accesorio en el mazo de encuentros y mostrándolo (en modo experto, no se pueden descartar Accesorios en la primera ronda)",
+    },
+  },
+  "protection-racket": {
+    name: { en: "Protection Racket", es: "Red de extorsión" },
+    completed: {
+      en: "each player may find a support to start with (in expert mode, whoever does discards 1 card)",
+      es: "cada jugador puede buscar un Apoyo para empezar (en modo experto, quien lo haga descarta 1 carta)",
+    },
+    failed: {
+      en: "each player starts by discarding 1 card from their hand (2 in expert mode)",
+      es: "cada jugador empieza descartando 1 carta de su mano (2 en modo experto)",
+    },
+  },
+  "the-raft-breakout": {
+    name: { en: "The Raft Breakout", es: "Fuga de La Balsa" },
+    completed: {
+      en: "each player may find an ally to start with (in expert mode, whoever does discards 1 card)",
+      es: "cada jugador puede buscar un Aliado para empezar (en modo experto, quien lo haga descarta 1 carta)",
+    },
+    failed: {
+      en: "the Raft's six prisoners join the encounter deck (in expert mode, each player is dealt one of them facedown first)",
+      es: "los seis prisioneros de La Balsa se unen al mazo de encuentros (en modo experto, antes se reparte uno boca abajo a cada jugador)",
+    },
+  },
+  "stop-the-presses": {
+    name: { en: "Stop the Presses!", es: "¡Paren las rotativas!" },
+    completed: {
+      en: "each player starts with a Daily Bugle support in play",
+      es: "cada jugador empieza con un Apoyo del Daily Bugle en juego",
+    },
+    failed: {
+      en: "each player starts with 1 facedown encounter card (2 in expert mode)",
+      es: "cada jugador empieza con 1 carta de encuentro boca abajo (2 en modo experto)",
+    },
+  },
+};
+const OUTCOME_CARDS = ["60152", "60205a", "60206a", "60207a", "60208a", "60209a", "60210a"];
+
+/** What the scenarios already settled do to this game, and what the group itself brings to it. */
+const carried: readonly DifferenceSentence[] = [
+  ...Object.entries(OUTCOMES).flatMap(([node, { name, completed, failed }]): DifferenceSentence[] => [
     {
-      expertCampaign: false,
+      instruction: `mc60.setup.environment.${node}.completed`,
       campaign: true,
-      en: "Losing doesn't add a mark, but before you choose each scenario, two of those left get one at random. If only one is left, it gets both.",
-      es: "Perder no añade una marca, pero antes de elegir cada escenario se marcan al azar dos de los que queden. Si solo queda uno, recibe las dos.",
+      en: `${name.en}, completed: ${completed.en}.`,
+      es: `${name.es}, completado: ${completed.es}.`,
     },
     {
-      expertCampaign: true,
+      instruction: `mc60.setup.environment.${node}.failed`,
       campaign: true,
-      en: "Expert campaign: losing adds a mark here too, and your hit points carry over, win or lose.",
-      es: "Campaña experta: perder también añade una marca aquí, y conservas tus puntos de vida, ganes o pierdas.",
+      en: `${name.en}, failed: ${failed.en}.`,
+      es: `${name.es}, fracasado: ${failed.es}.`,
     },
-    {
-      when: [
-        { flag: "trustEstablished", is: true },
-        { flag: "maryDefeated", is: false },
-      ],
-      campaign: true,
-      en: "Typhoid Mary starts in play as your ally. If she is in the victory display when you win, she won't come back.",
-      es: "María Tifoidea empieza en juego como Aliada tuya. Si está en la zona de victoria cuando ganes, no volverá.",
+  ]),
+  {
+    instruction: "mc60.setup.heal",
+    campaign: true,
+    en: "Expert campaign: you start with the hit points you had left, and may take a facedown encounter card to heal damage equal to your REC.",
+    es: "Campaña experta: empiezas con los puntos de vida que te quedaban y puedes quedarte una carta de encuentro boca abajo para curarte tanto daño como tu REC.",
+  },
+];
+
+/** What winning or failing this scenario is worth, then what the earlier ones do here. */
+const stakes = (node: string, scenario: string, page: number): MissionDifference => {
+  const { completed, failed } = OUTCOMES[scenario]!;
+  return {
+    id: `${node}-stakes`,
+    from: "campaign",
+    title: { en: "What carries over", es: "Lo que se arrastra" },
+    text: {
+      en: `Win, and in every later game ${completed.en}. If this scenario gets 3 marks in the log it fails: you can't play it any more, and in every later game ${failed.en}.`,
+      es: `Si ganas, en cada partida posterior ${completed.es}. Si este escenario llega a 3 marcas en el registro, fracasa: ya no podrás jugarlo y en cada partida posterior ${failed.es}.`,
     },
-  ],
-});
+    page: `MC60 pp. 8, 9, ${page}`,
+    cards: OUTCOME_CARDS,
+    list: true,
+    add: [
+      {
+        expertCampaign: false,
+        campaign: true,
+        en: "Losing doesn't add a mark, but before you choose each scenario, two of those left get one at random. If only one is left, it gets both.",
+        es: "Perder no añade una marca, pero antes de elegir cada escenario se marcan al azar dos de los que queden. Si solo queda uno, recibe las dos.",
+      },
+      {
+        expertCampaign: true,
+        campaign: true,
+        en: "Expert campaign: losing adds a mark here too, and your hit points carry over, win or lose.",
+        es: "Campaña experta: perder también añade una marca aquí, y conservas tus puntos de vida, ganes o pierdas.",
+      },
+      ...carried,
+      {
+        when: [
+          { flag: "trustEstablished", is: true },
+          { flag: "maryDefeated", is: false },
+        ],
+        campaign: true,
+        en: "Typhoid Mary starts in play as your ally. If she is in the victory display when you win, she won't come back.",
+        es: "María Tifoidea empieza en juego como Aliada tuya. Si está en la zona de victoria cuando ganes, no volverá.",
+      },
+    ],
+  };
+};
 
 export const FNE_DIFFERENCES: MissionDifferences = {
   "art-museum-heist": [
@@ -172,16 +260,7 @@ export const FNE_DIFFERENCES: MissionDifferences = {
         { expert: true, campaign: true, en: "2 per player in expert mode.", es: "2 por jugador en modo experto." },
       ],
     ),
-    stakes(
-      "art",
-      17,
-      ["60205a"],
-      { en: "each hero starts with a tough status card", es: "cada héroe empieza con una carta de estado Duro" },
-      {
-        en: "each player starts stunned or confused (both in expert mode)",
-        es: "cada jugador empieza bajo los efectos de Aturdir o de Confundir (de ambos en modo experto)",
-      },
-    ),
+    stakes("art", "art-museum-heist", 17),
   ],
   "the-getaway": [
     {
@@ -224,16 +303,7 @@ export const FNE_DIFFERENCES: MissionDifferences = {
       ],
       ["60131"],
     ),
-    stakes(
-      "getaway",
-      19,
-      ["60206a"],
-      { en: "each player may find an upgrade to start with", es: "cada jugador puede buscar una Mejora para empezar" },
-      {
-        en: "each player starts by finding an attachment in the encounter deck and revealing it",
-        es: "cada jugador empieza buscando un Accesorio en el mazo de encuentros y mostrándolo",
-      },
-    ),
+    stakes("getaway", "the-getaway", 19),
   ],
   "protection-racket": [
     {
@@ -267,13 +337,7 @@ export const FNE_DIFFERENCES: MissionDifferences = {
         { expert: true, campaign: true, en: "2 each in expert mode.", es: "2 cada uno en modo experto." },
       ],
     ),
-    stakes(
-      "racket",
-      13,
-      ["60207a"],
-      { en: "each player may find a support to start with", es: "cada jugador puede buscar un Apoyo para empezar" },
-      { en: "each player starts by discarding from their hand", es: "cada jugador empieza descartando de su mano" },
-    ),
+    stakes("racket", "protection-racket", 13),
   ],
   "the-raft-breakout": [
     {
@@ -314,16 +378,7 @@ export const FNE_DIFFERENCES: MissionDifferences = {
         },
       ],
     ),
-    stakes(
-      "raft",
-      15,
-      ["60208a"],
-      { en: "each player may find an ally to start with", es: "cada jugador puede buscar un Aliado para empezar" },
-      {
-        en: "the Raft's six prisoners join the encounter deck",
-        es: "los seis prisioneros de La Balsa se unen al mazo de encuentros",
-      },
-    ),
+    stakes("raft", "the-raft-breakout", 15),
   ],
   "stop-the-presses": [
     {
@@ -363,19 +418,7 @@ export const FNE_DIFFERENCES: MissionDifferences = {
       [],
       ["60152"],
     ),
-    stakes(
-      "presses",
-      21,
-      ["60209a", "60152"],
-      {
-        en: "each player starts with a Daily Bugle support in play",
-        es: "cada jugador empieza con un Apoyo del Daily Bugle en juego",
-      },
-      {
-        en: "each player starts with 1 facedown encounter card (2 in expert mode)",
-        es: "cada jugador empieza con 1 carta de encuentro boca abajo (2 en modo experto)",
-      },
-    ),
+    stakes("presses", "stop-the-presses", 21),
   ],
   kingpin: [
     {
@@ -412,12 +455,14 @@ export const FNE_DIFFERENCES: MissionDifferences = {
       from: "campaign",
       title: { en: "Everything you did comes back", es: "Todo lo que hiciste vuelve" },
       text: {
-        en: "All five earlier scenarios count here: each one you completed gives you its bonus, and each one that failed gives its penalty. But with 3 or more completed, each minion in play starts with a tough status card, and with 4 or more, James Wesley starts in play.",
-        es: "Aquí cuentan los cinco escenarios anteriores: cada uno que completaste te da su ventaja y cada uno que fracasó, su castigo. Pero con 3 o más completados, cada Esbirro en juego empieza con una carta de estado Duro, y con 4 o más, James Wesley empieza en juego.",
+        en: "All five earlier scenarios count here, each as it ended. With 3 or more completed, each minion in play starts with a tough status card, and with 4 or more, James Wesley starts in play.",
+        es: "Aquí cuentan los cinco escenarios anteriores, cada uno según terminó. Con 3 o más completados, cada Esbirro en juego empieza con una carta de estado Duro, y con 4 o más, James Wesley empieza en juego.",
       },
       page: "MC60 pp. 9, 23",
-      cards: ["60165", "60205a", "60206a", "60207a", "60208a", "60209a", "60210a"],
+      cards: ["60165", ...OUTCOME_CARDS],
+      list: true,
       add: [
+        ...carried,
         {
           when: [
             { flag: "trustEstablished", is: true },

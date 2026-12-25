@@ -278,7 +278,15 @@ export const VILLAIN_LINES: Readonly<Record<string, Partial<Record<ReactionKind,
     ],
     mainEdge: [["villain", "Judgment is about to fall.", "El juicio está a punto de caer."]],
   },
-  // Fear No Evil. Electro's words are with Sinister Motives', where she and he share a card name.
+  // Fear No Evil. Electro's words serve Sinister Motives' Electro too: the two share a card name.
+  Electro: {
+    villainHalf: [["villain", "Ow! Fine. Turning up the voltage.", "¡Ay! Vale. Subo el voltaje."]],
+    villainQuarter: [["villain", "I'm shorting out... no, no, no!", "Me estoy cortocircuitando... ¡no, no, no!"]],
+    heroHalf: [["villain", "Shocked, {you}? You should be.", "¿Te ha dado calambre, {you}? Era la idea."]],
+    mainEdge: [
+      ["villain", "Feel that hum? We're almost at full power.", "¿Notas ese zumbido? Estamos casi a plena potencia."],
+    ],
+  },
   Hammerhead: {
     villainHalf: [
       [

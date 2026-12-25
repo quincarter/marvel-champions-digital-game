@@ -1297,13 +1297,16 @@ export async function seedFneComposed(service: CampaignService, stop: FneBattleS
         : autoAnswer(choice);
     };
   let record = await seedFneFresh(service);
-  if (stop.node === "kingpin")
-    for (;;) {
+  if (stop.node === "kingpin") {
+    // Five scenarios come before him, so he is the sixth game at the latest.
+    for (let game = 0; game < 6; game++) {
       // The marks drawn as a game composes can fail the last open scenario, which leaves only Kingpin to play.
       const next = await settle((answers) => service.compose(record, answers));
       if (next.attempt?.nodeId === stop.node) return next;
       record = await playIssue(service, record, "win");
     }
+    throw new Error("Kingpin never came up");
+  }
   // A villain already listed beside a scenario is the one it uses (MC60 p. 9 step 5a), whatever the list says next.
   const listed: CampaignRecord = stop.villain
     ? { ...record, shared: { ...record.shared, [`villain.${stop.node}`]: { kind: "choice", option: stop.villain } } }

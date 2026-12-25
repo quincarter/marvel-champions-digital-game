@@ -152,6 +152,11 @@ describe("what's different, on the Briefing", () => {
     });
     const shown = points({ ...heist, definition: campaignDefinitionOf("fne")! }).map((point) => point.id);
     expect(shown).toEqual(["art-pieces", "art-electro", "art-stakes"]);
+    // What an earlier scenario left, as the composed game carries it.
+    const instructions = [{ instructionId: "mc60.setup.environment.the-getaway.failed" }];
+    const later = { ...heist, record: { ...heist.record, attempt: { nodeId: node, input: { instructions } } } };
+    const carried = points({ ...later, definition: campaignDefinitionOf("fne")! } as unknown as typeof heist).at(-1)!;
+    expect(carried.items.join(" ")).toContain("The Getaway, failed:");
   });
 
   it("starts open on a wide screen, closed on a phone or under a question", () => {

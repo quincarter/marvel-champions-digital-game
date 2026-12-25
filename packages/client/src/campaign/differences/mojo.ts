@@ -57,7 +57,7 @@ export const MOJO_DIFFERENCES: MissionDifferences = {
         en: "You win when The Challengers has 10 ratings counters per player, and lose when The Champion does. When the main scheme would fill, it empties instead and The Champion gains 2 per player.",
         es: "Ganas cuando Los aspirantes tiene 10 contadores de Audiencia por jugador, y pierdes cuando los tiene El campeón. Cuando el plan principal vaya a completarse, en vez de eso se vacía y El campeón recibe 2 por jugador.",
       },
-      page: "MC39 p. 7",
+      page: "Insert p. 7",
       cards: ["39001a", "39001b", "39002a", "39003a", "39004a"],
       add: [
         {
@@ -80,7 +80,7 @@ export const MOJO_DIFFERENCES: MissionDifferences = {
         en: "Defeating MaGog doesn't win. His hit points reset instead, and each player is dealt a facedown encounter card.",
         es: "Derrotar a MaGog no te da la victoria. En vez de eso se restablece su vida y cada jugador recibe una carta de encuentro boca abajo.",
       },
-      page: "MC39 p. 7",
+      page: "Insert p. 7",
       cards: ["39001a", "39001b", "39004a"],
       add: [
         {
@@ -103,7 +103,7 @@ export const MOJO_DIFFERENCES: MissionDifferences = {
         en: "Longshot is shuffled into the encounter deck. If he is in play when you win, one player may reveal him at the start of issue #2.",
         es: "Longshot se baraja en el mazo de encuentros. Si está en juego cuando ganes, un jugador puede mostrarlo al empezar el número 2.",
       },
-      page: "MC39 pp. 9, 13",
+      page: "Insert pp. 9, 13",
       cards: ["39071"],
     },
     {
@@ -114,7 +114,7 @@ export const MOJO_DIFFERENCES: MissionDifferences = {
         en: "If you win, this issue's genre set is checked off, so you can't pick it in issue #2. Each player may record a support or upgrade they control costing 2 or less (3 or less while The Champion is on its Booing Crowd side), to start with it in play later.",
         es: "Si ganas, se marca el conjunto de género de este número, así que no podrás elegirlo en el número 2. Cada jugador puede anotar un Apoyo o una Mejora que controle y cueste 2 o menos (3 o menos mientras El campeón tenga boca arriba su cara Abucheos), para empezar más adelante con esa carta en juego.",
       },
-      page: "MC39 p. 9",
+      page: "Insert p. 9",
       cards: ["39003a"],
       add: [KEPT_HP],
     },
@@ -128,7 +128,7 @@ export const MOJO_DIFFERENCES: MissionDifferences = {
         en: "While Spiral is on her Escaped side, she can't take damage, no threat can be removed from the main scheme, and she schemes instead of attacking. If the main scheme fills, you lose.",
         es: "Mientras Espiral tenga boca arriba su cara Fugada, no puede sufrir daño, no puede quitarse amenaza del plan principal y ejecuta el Plan en vez de atacar. Si se completa el plan principal, pierdes.",
       },
-      page: "MC39 p. 11",
+      page: "Insert p. 11",
       cards: ["39012a", "39015a"],
     },
     {
@@ -139,7 +139,7 @@ export const MOJO_DIFFERENCES: MissionDifferences = {
         en: "Each time The Search for Spiral is cleared, the top card of the show deck is revealed: a new show, or Cornered!, which flips Spiral so you can hurt her. In hero form you can take 2 damage to remove 3 threat from The Search for Spiral. Enough teleport counters on Spiral and she escapes again.",
         es: "Cada vez que se despeja La búsqueda de Espiral, se muestra la primera carta del mazo de Series: una serie nueva o ¡Acorralada!, que da la vuelta a Espiral para que puedas herirla. En forma de héroe puedes sufrir 2 de daño para quitar 3 de amenaza de La búsqueda de Espiral. Con suficientes contadores de Teleportarse sobre Espiral, vuelve a fugarse.",
       },
-      page: "MC39 p. 11",
+      page: "Insert p. 11",
       cards: ["39012a", "39016", "39017"],
     },
     {
@@ -150,9 +150,9 @@ export const MOJO_DIFFERENCES: MissionDifferences = {
         en: "You pick three genre sets that aren't checked off in the campaign log. If you win, those are checked off too.",
         es: "Eliges tres conjuntos de género que no estén marcados en el registro de campaña. Si ganas, también se marcan.",
       },
-      page: "MC39 pp. 13, 14",
+      page: "Insert pp. 13, 14",
     },
-    carried("spiral-carried", "MC39 p. 13", { en: "the card they recorded", es: "la carta que anotó" }),
+    carried("spiral-carried", "Insert p. 13", { en: "the card they recorded", es: "la carta que anotó" }),
     {
       id: "spiral-log",
       from: "campaign",
@@ -161,7 +161,7 @@ export const MOJO_DIFFERENCES: MissionDifferences = {
         en: "Win, and the log keeps whether Longshot is in play. Each player may also record another support or upgrade they control costing 2 or less, or 3 or less if the main scheme has under 10 threat per player.",
         es: "Si ganas, el registro guarda si Longshot está en juego. Además, cada jugador puede anotar otro Apoyo u otra Mejora que controle y cueste 2 o menos, o 3 o menos si el plan principal tiene menos de 10 de amenaza por jugador.",
       },
-      page: "MC39 p. 14",
+      page: "Insert p. 14",
       cards: ["39071"],
       add: [KEPT_HP],
     },
@@ -175,7 +175,7 @@ export const MOJO_DIFFERENCES: MissionDifferences = {
         en: "The main scheme starts with 10 threat per player, and you lose at 25 per player. After each of your turns in hero form, Mojo discards cards from the encounter deck and puts 1 threat on your hero for each one that isn't from his own set. When a character flips or leaves play, its threat moves to the main scheme.",
         es: "El plan principal empieza con 10 de amenaza por jugador, y pierdes con 25 por jugador. Después de cada turno tuyo en forma de héroe, Mojo descarta cartas del mazo de encuentros y pone 1 de amenaza sobre tu héroe por cada una que no sea de su propio conjunto. Cuando un personaje se da la vuelta o abandona el juego, su amenaza pasa al plan principal.",
       },
-      page: "MC39 p. 16",
+      page: "Insert p. 16",
       cards: ["39022", "39025a"],
     },
     {
@@ -186,7 +186,7 @@ export const MOJO_DIFFERENCES: MissionDifferences = {
         en: "One genre set starts in play, and one more per player is set aside. Each time the encounter deck resets, the Wheel of Genres brings one in and the first player is dealt 2 more facedown encounter cards. If the deck resets with none left, you lose.",
         es: "Un conjunto de género empieza en juego y se aparta uno más por jugador. Cada vez que se restablece el mazo de encuentros, la Ruleta de géneros trae uno y el jugador inicial recibe 2 cartas de encuentro boca abajo más. Si el mazo se restablece y no queda ninguno, pierdes.",
       },
-      page: "MC39 p. 16",
+      page: "Insert p. 16",
       cards: ["39025a", "39026a"],
     },
     {
@@ -197,8 +197,8 @@ export const MOJO_DIFFERENCES: MissionDifferences = {
         en: "You pick the genre sets that aren't checked off in the campaign log. Only when those run out may you pick checked-off ones.",
         es: "Eliges los conjuntos de género que no estén marcados en el registro de campaña. Solo cuando se acaben puedes elegir los marcados.",
       },
-      page: "MC39 p. 17",
+      page: "Insert p. 17",
     },
-    carried("mojo-carried", "MC39 p. 17", { en: "each card they recorded", es: "cada carta que anotó" }),
+    carried("mojo-carried", "Insert p. 17", { en: "each card they recorded", es: "cada carta que anotó" }),
   ],
 };

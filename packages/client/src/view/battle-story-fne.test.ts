@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { Adjustment, GameEvent, GameState, LogValue } from "@mc/engine";
+import { battleOpening } from "./battle-story-model.js";
 import { seedFneComposed, type FneBattleStop } from "../campaign/dev-fixtures.js";
 import {
   battlesOf,
@@ -72,6 +73,15 @@ describe("Fear No Evil's battle lines", () => {
     const trusted = withLog(game, { trustEstablished: flag(true) });
     expect(opening(trusted, node)).toContain("art-mary-ally");
     expect(opening(withLog(trusted, { maryDefeated: flag(true) }), node)).not.toContain("art-mary-ally");
+    // The setup picks her side at random: she speaks under the name on it, not the card's.
+    for (const [side, name] of [
+      ["A", "Bloody Mary"],
+      ["B", "Typhoid Mary"],
+    ] as const) {
+      const turned = { ...game, villains: game.villains.map((villain) => ({ ...villain, side })) } as GameState;
+      const line = battleOpening(turned, { scenarioId: node, campaign: { campaignId: "fne", nodeId: node } }).at(-1);
+      expect(line?.speaker?.name).toBe(name);
+    }
     expect(lines(node, clear(heroForm(game), "60113a"))).toContain("art-mary-trust");
     // The piece the villain started with, taken by exhausting the hero.
     const ready = heroForm(game);
@@ -86,13 +96,10 @@ describe("Fear No Evil's battle lines", () => {
       payment: [],
       costSelection: { branch: 1 },
     });
-    const piece = { "60122": "object", "60123": "pottery", "60124": "shield", "60125": "landscape" }[
-      held.cardId as string
-    ];
-    expect(lines(node, taken)).toContain(`art-${piece}`);
+    expect(lines(node, taken)).toContain("art-piece");
   }, 60_000);
 
-  test("The Getaway: catching up, the tanker and the escort", async () => {
+  test("The Getaway: catching up, and the tanker", async () => {
     const node = "the-getaway";
     const game = await battle({ node, villain: "bullseye" });
     expect(opening(game, node)).toEqual(["getaway-opening", "getaway-bullseye"]);
@@ -104,10 +111,9 @@ describe("Fear No Evil's battle lines", () => {
     const struck = clear(patch(armored, spine.instanceId, { damage: 5 }), "60128a");
     expect(lines(node, struck)).toContain("getaway-bullseye-spine");
     expect(lines(node, { state: game, events: defeat("schemeDefeated", "60131") })).toEqual(["getaway-tanker"]);
-    expect(lines(node, { state: game, events: defeat("characterDefeated", "60130") })).toEqual(["getaway-escort"]);
   }, 60_000);
 
-  test("Stop the Presses!: the reporters at work", async () => {
+  test("Stop the Presses!: any reporter losing stamina, once play has begun", async () => {
     const node = "stop-the-presses";
     const game = await battle({ node, villain: "electro" });
     expect(opening(game, node)).toEqual(["presses-opening", "presses-electro"]);
@@ -120,8 +126,10 @@ describe("Fear No Evil's battle lines", () => {
     const reporters = Object.values(game.instances).filter((card) => /^6015[3-6]$/.test(card.cardId as string));
     expect(reporters.length).toBeGreaterThan(0);
     for (const { cardId } of reporters)
-      expect(lines(node, { state: game, events: spent(cardId as string) }), cardId as string).toHaveLength(1);
-    // The stamina a mark costs them is taken in setup, and no reporter has worked for it.
+      expect(lines(node, { state: game, events: spent(cardId as string) }), cardId as string).toEqual([
+        "presses-stamina",
+      ]);
+    // The stamina a mark costs them is taken in setup, before the battle has begun.
     const setup = [
       ...spent(reporters[0]!.cardId as string),
       { type: "stepChanged", from: { phase: "setup" }, to: { phase: "player" } } as unknown as GameEvent,
@@ -166,7 +174,6 @@ describe("Fear No Evil's battle lines", () => {
     // A loss in the same villain phase is dropped, as in `reveal`.
     const events = round.events.filter((event) => event.type !== "gameEnded");
     expect(lines(node, { state: round.state, events })).toContain("kingpin-endgame");
-    expect(lines(node, { state: game, events: defeat("characterDefeated", "60172") })).toEqual(["kingpin-underling"]);
     expect(lines(node, reveal(game, "60165"))).toContain("kingpin-wesley");
     expect(lines(node, reveal(game, "60168"))).toContain("kingpin-vanessa");
   }, 60_000);

@@ -32,6 +32,8 @@ export interface DifferencesRun {
   readonly seats?: number;
   /** The villain picked, by its encounter set (`SessionConfig.villainSetId`); absent where there is no pick. */
   readonly villain?: string | undefined;
+  /** The campaign instructions this game was composed with, by id. */
+  readonly instructions?: readonly string[];
   /** The house rule's toggles that are on, by id. */
   readonly toggles?: readonly string[];
 }
@@ -50,7 +52,8 @@ function holds(gate: DifferenceGate, run: DifferencesRun): boolean {
     (gate.toggle === undefined || toggles.includes(gate.toggle)) &&
     (gate.withoutToggle === undefined || !toggles.includes(gate.withoutToggle)) &&
     (gate.seatsAtLeast === undefined || (run.seats ?? 1) >= gate.seatsAtLeast) &&
-    (gate.villain === undefined || gate.villain === run.villain)
+    (gate.villain === undefined || gate.villain === run.villain) &&
+    (gate.instruction === undefined || (run.inCampaign && !!run.instructions?.includes(gate.instruction)))
   );
 }
 

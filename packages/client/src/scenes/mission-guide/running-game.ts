@@ -23,6 +23,7 @@ export function missionGuideNow(): MissionGuideData | null {
       ? {
           nodeId: config.campaign.nodeId,
           log: config.campaign.log.shared,
+          instructions: config.campaign.instructions.map((each) => each.instructionId),
           toggles: balancedTogglesIn(config.campaign.log, config.campaign.instructions),
         }
       : {}),

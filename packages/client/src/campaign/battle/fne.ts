@@ -124,22 +124,6 @@ const maryHelps = (
   citation: "MC60 p. 9",
 });
 
-/** The Art pieces changing hands: each does something to whoever holds it. */
-const art = (id: string, cardId: string, text: string, note: string): BattleBeat => ({
-  id: `art-${id}`,
-  on: { kind: "attached", cardId, to: "hero" },
-  voice: "you",
-  text,
-  note,
-});
-
-const stamina = (id: string, cardId: string, text: string): BattleBeat => ({
-  id: `presses-${id}`,
-  on: { kind: "counterRemoved", cardId, counter: "stamina" },
-  voice: "narrator",
-  text,
-});
-
 export const FNE_BATTLE: BattleStory = {
   "art-museum-heist": [
     {
@@ -159,30 +143,13 @@ export const FNE_BATTLE: BattleStory = {
     ),
     maryHelps("art"),
     ...underlings("art"),
-    art(
-      "object",
-      "60122",
-      "I've got it. I just can't work out which way up it goes.",
-      "Impossible Object confuses whoever it is attached to.",
-    ),
-    art(
-      "pottery",
-      "60123",
-      "Got the pottery. Nobody sneeze.",
-      "While you hold Inspiring Pottery, you can't be stunned or confused.",
-    ),
-    art(
-      "shield",
-      "60124",
-      "It's only a replica. It's a very good replica.",
-      "Replica Shield gives a tough status card to whoever it is attached to.",
-    ),
-    art(
-      "landscape",
-      "60125",
-      "Oh, that's lovely. Give me a second.",
-      "Stunning Landscape stuns whoever it is attached to.",
-    ),
+    {
+      id: "art-piece",
+      on: { kind: "attached", cardId: ["60122", "60123", "60124", "60125"], to: "hero" },
+      voice: "you",
+      text: "Got it. It's heavier than it looks, and it looks heavy.",
+      note: "Impossible Object confuses whoever takes it, Stunning Landscape stuns them, and Replica Shield gives them a tough status card. While you hold Inspiring Pottery, you can't be stunned or confused.",
+    },
   ],
   "the-getaway": [
     {
@@ -216,12 +183,6 @@ export const FNE_BATTLE: BattleStory = {
       voice: "narrator",
       text: "The tanker rolls aside. In the getaway car, somebody checks the mirror and floors it.",
       note: "Jackknifed Tanker Truck no longer protects the villain from damage.",
-    },
-    {
-      id: "getaway-escort",
-      on: { kind: "defeated", cardIds: ["60130"] },
-      voice: "you",
-      text: "One less car in the convoy. I hope they paid for the insurance.",
     },
   ],
   "protection-racket": [
@@ -299,10 +260,15 @@ export const FNE_BATTLE: BattleStory = {
     ),
     maryHelps("presses"),
     ...underlings("presses"),
-    stamina("urich", "60153", "Ben Urich underlines a name twice and asks for more coffee."),
-    stamina("brant", "60154", "Betty Brant hangs up on the third threat today and dials the next number."),
-    stamina("jameson", "60155", "J. Jonah Jameson shouts at the villain, at the printer and at {you}, in that order."),
-    stamina("robertson", "60156", "Robbie Robertson hasn't slept, but the front page is starting to look right."),
+    {
+      // An undefended attack takes stamina too, so the line holds whether the reporter was working or under fire.
+      id: "presses-stamina",
+      on: { kind: "counterRemoved", cardId: ["60153", "60154", "60155", "60156"], counter: "stamina" },
+      voice: "narrator",
+      text: "The coffee ran out an hour ago. Nobody at the Bugle has looked up.",
+      note: "A Daily Bugle support that runs out of stamina leaves play, and then you lose. In alter-ego form, exhaust one to put 1 back.",
+      citation: "MC60 p. 21",
+    },
     {
       id: "presses-interview",
       on: { kind: "defeated", cardIds: ["60157"] },
@@ -369,14 +335,6 @@ export const FNE_BATTLE: BattleStory = {
       voice: "villain",
       text: "You may insult me all you like, {you}. You will not raise your voice to her.",
       note: "In hero form, discard an Attack event from your hand to make her leave. Kingpin then attacks you, or schemes if he isn't facing you himself yet.",
-    },
-    {
-      // Not Black Cat (60169): with enough threat on her she is an ally, and her defeat is no win.
-      id: "kingpin-underling",
-      on: { kind: "defeated", cardIds: ["60170", "60171", "60172"] },
-      voice: "you",
-      text: "One less name on the payroll.",
-      note: "Every minion defeated puts 1 support counter on Public Support.",
     },
   ],
 };

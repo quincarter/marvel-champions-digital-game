@@ -22,10 +22,10 @@ export type BattleMoment =
   | { readonly kind: "villainReplaced" }
   /** A player card went into this scenario area (The Collection), once setup was over. */
   | { readonly kind: "playerCardTaken"; readonly area: string }
-  /** This card became attached to a hero or to the villain (the Power Stone changing hands). */
-  | { readonly kind: "attached"; readonly cardId: string; readonly to: "hero" | "villain" }
-  /** An ability took this kind of counter off this card. */
-  | { readonly kind: "counterRemoved"; readonly cardId: string; readonly counter: string };
+  /** This card, or one of these, became attached to a hero or to the villain (the Power Stone changing hands). */
+  | { readonly kind: "attached"; readonly cardId: string | readonly string[]; readonly to: "hero" | "villain" }
+  /** An ability took this kind of counter off this card, or off one of these. */
+  | { readonly kind: "counterRemoved"; readonly cardId: string | readonly string[]; readonly counter: string };
 
 /**
  * Who says it. `you` is a hero the player picked: whoever's turn it is, else the first player. So `you` lines are

@@ -67,17 +67,9 @@ export const COMIC_ES_FNE: Readonly<Record<string, string>> = {
     "Las primeras cajas salieron del museo antes de que nadie avisara a {you}.",
   "This scenario is marked in the campaign log, so the main scheme starts with more threat.":
     "Este escenario tiene una marca en el registro de campaña, así que el plan principal empieza con más amenaza.",
-  "I've got it. I just can't work out which way up it goes.":
-    "Ya lo tengo. Lo que no sé es cuál es la parte de arriba.",
-  "Impossible Object confuses whoever it is attached to.": "Objeto imposible confunde a quien lo tenga vinculado.",
-  "Got the pottery. Nobody sneeze.": "Tengo el ánfora. Que nadie estornude.",
-  "While you hold Inspiring Pottery, you can't be stunned or confused.":
-    "Mientras tengas Ánfora admirable, no se te puede aturdir ni confundir.",
-  "It's only a replica. It's a very good replica.": "Es solo una réplica. Una réplica muy buena.",
-  "Replica Shield gives a tough status card to whoever it is attached to.":
-    "Réplica del escudo da una carta de estado Duro a quien la tenga vinculada.",
-  "Oh, that's lovely. Give me a second.": "Oh, qué preciosidad. Un segundo.",
-  "Stunning Landscape stuns whoever it is attached to.": "Paisaje fascinante aturde a quien lo tenga vinculado.",
+  "Got it. It's heavier than it looks, and it looks heavy.": "Ya la tengo. Pesa más de lo que parece, y parece pesada.",
+  "Impossible Object confuses whoever takes it, Stunning Landscape stuns them, and Replica Shield gives them a tough status card. While you hold Inspiring Pottery, you can't be stunned or confused.":
+    "Objeto imposible confunde a quien se lo lleva, Paisaje fascinante lo aturde y Réplica del escudo le da una carta de estado Duro. Mientras tengas Ánfora admirable, no se te puede aturdir ni confundir.",
   "They're pulling away. {friend}, hold on to something!": "Se largan. ¡{friend}, agárrate a algo!",
   "They're pulling away. I hope this thing goes faster.": "Se largan. Espero que este trasto corra más.",
   "While the villain is Out Front, damage to them removes threat from the main scheme instead. Remove all of it to pull up alongside.":
@@ -93,8 +85,6 @@ export const COMIC_ES_FNE: Readonly<Record<string, string>> = {
     "El camión cisterna se aparta. En el coche de la huida, alguien mira por el retrovisor y pisa a fondo.",
   "Jackknifed Tanker Truck no longer protects the villain from damage.":
     "Camión cisterna atravesado ya no protege del daño al villano.",
-  "One less car in the convoy. I hope they paid for the insurance.":
-    "Un coche menos en el convoy. Espero que pagaran el seguro.",
   "Every shop on this block pays to be left alone. Not today. {friend}, take the one next door.":
     "Cada tienda de esta manzana paga para que la dejen en paz. Hoy no. {friend}, encárgate de la de al lado.",
   "Every shop on this block pays to be left alone. Not today.":
@@ -135,14 +125,10 @@ export const COMIC_ES_FNE: Readonly<Record<string, string>> = {
     "La redacción llevaba días luchando sin ayuda cuando {you} entró por la puerta.",
   "This scenario is marked in the campaign log, so the Daily Bugle supports start with fewer stamina counters.":
     "Este escenario tiene una marca en el registro de campaña, así que los Apoyos del Daily Bugle empiezan con menos contadores de Aguante.",
-  "Ben Urich underlines a name twice and asks for more coffee.":
-    "Ben Urich subraya un nombre dos veces y pide más café.",
-  "Betty Brant hangs up on the third threat today and dials the next number.":
-    "Betty Brant cuelga a la tercera amenaza de hoy y marca el siguiente número.",
-  "J. Jonah Jameson shouts at the villain, at the printer and at {you}, in that order.":
-    "J. Jonah Jameson le grita al villano, a la imprenta y a {you}, en ese orden.",
-  "Robbie Robertson hasn't slept, but the front page is starting to look right.":
-    "Robbie Robertson no ha dormido, pero la portada empieza a tener buena pinta.",
+  "The coffee ran out an hour ago. Nobody at the Bugle has looked up.":
+    "El café se acabó hace una hora. En el Bugle nadie ha levantado la vista.",
+  "A Daily Bugle support that runs out of stamina leaves play, and then you lose. In alter-ego form, exhaust one to put 1 back.":
+    "Un Apoyo del Daily Bugle que se queda sin Aguante abandona el juego, y entonces pierdes. En forma de alter ego, agota uno para devolverle 1.",
   "Interview's over. No further questions.": "Se acabó la entrevista. No hay más preguntas.",
   "Daily Bugle supports can ready again.": "Los Apoyos del Daily Bugle pueden volver a prepararse.",
   "You have cost me time and money, {you}. Sit. Let us discuss what you owe.":
@@ -173,7 +159,4 @@ export const COMIC_ES_FNE: Readonly<Record<string, string>> = {
     "Insúltame a mí cuanto quieras, {you}. A ella no le levantarás la voz.",
   "In hero form, discard an Attack event from your hand to make her leave. Kingpin then attacks you, or schemes if he isn't facing you himself yet.":
     "En forma de héroe, descarta un Evento de ataque de tu mano para que se marche. Después, Kingpin te ataca, o ejecuta el Plan si aún no se enfrenta a ti en persona.",
-  "One less name on the payroll.": "Un nombre menos en la nómina.",
-  "Every minion defeated puts 1 support counter on Public Support.":
-    "Cada Esbirro derrotado pone 1 contador de Apoyo en Apoyo ciudadano.",
 };

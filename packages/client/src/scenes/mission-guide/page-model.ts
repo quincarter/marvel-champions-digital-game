@@ -57,6 +57,8 @@ export interface MissionGuideData {
   readonly players?: number;
   /** The villain picked for the scenario, by its encounter set. */
   readonly villain?: string;
+  /** The campaign instructions the game was composed with, by id. */
+  readonly instructions?: readonly string[];
   /** Opens on this section instead of the contents. */
   readonly section?: "differences";
 }
@@ -66,7 +68,7 @@ export interface MissionGuideData {
  * or a community campaign playing the scenario) gets only the points that come from the scenario's own cards.
  */
 export function missionDifferencesIn(data: MissionGuideData): readonly ShownDifference[] {
-  const { scenarioId, campaignId, nodeId, log, modes, players, toggles, villain } = data;
+  const { scenarioId, campaignId, nodeId, log, modes, players, toggles, villain, instructions } = data;
   const box = MISSION_PAGES.get(scenarioId)?.campaignId ?? differencesBoxOf(scenarioId);
   if (!box) return [];
   const definition = campaignDefinitionOf(box);
@@ -82,6 +84,7 @@ export function missionDifferencesIn(data: MissionGuideData): readonly ShownDiff
     ...(modes ? { modes } : {}),
     ...(players ? { seats: players } : {}),
     ...(villain ? { villain } : {}),
+    ...(instructions ? { instructions } : {}),
     ...(toggles ? { toggles } : {}),
   });
 }

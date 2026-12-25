@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MISSION_DIFFERENCES } from "../../campaign/differences/index.js";
 import { missionGuideOf } from "../../view/mission-guide.js";
 import { missionDifferencesIn, missionSectionsOf } from "./page-model.js";
 
@@ -42,6 +43,16 @@ describe("what's different, in the Mission guide", () => {
     })!;
     expect(sections[0]!.blocks[0]!.kind).toBe("heading");
     expect(sections[1]!.blocks[0]!.kind).toBe("quote");
+  });
+
+  it("names a page only where a point has one, in every scenario with points", () => {
+    for (const [campaignId, byNode] of Object.entries(MISSION_DIFFERENCES))
+      for (const scenarioId of Object.keys(byNode)) {
+        const differences = missionDifferencesIn({ scenarioId, campaignId, nodeId: scenarioId, modes: {}, log: {} });
+        const guide = missionGuideOf({ scenarioId, pages: null, book: null, campaign: null, schemes: [], differences });
+        expect(guide[0]?.blocks.length, scenarioId).toBeGreaterThan(0);
+        expect(JSON.stringify(guide), scenarioId).not.toContain("undefined");
+      }
   });
 
   it("adds no section for a scenario with nothing written", () => {

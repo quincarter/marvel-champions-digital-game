@@ -69,13 +69,21 @@ describe("the points' data", () => {
     }
   });
 
+  it("names only instructions the campaign gives in that scenario or another", () => {
+    for (const campaignId of Object.keys(MISSION_DIFFERENCES)) {
+      const known = JSON.stringify(campaignDefinitionOf(campaignId));
+      for (const { instruction } of gatesOf(campaignId))
+        if (instruction) expect(known, instruction).toContain(`"id":"${instruction}"`);
+    }
+  });
+
   it("has both languages and a page on every point and sentence, and unique ids", () => {
     for (const byNode of Object.values(MISSION_DIFFERENCES)) {
       const all = Object.values(byNode).flat();
       expect(new Set(all.map((point) => point.id)).size).toBe(all.length);
       for (const point of all) {
         // A page, or the cards that say it.
-        if (point.page !== undefined) expect(point.page, point.id).toMatch(/^MC\d+ pp?\. \d/);
+        if (point.page !== undefined) expect(point.page, point.id).toMatch(/^(MC\d+|Insert) pp?\. \d/);
         else expect(point.cards?.length, point.id).toBeGreaterThan(0);
         for (const words of [point.title, point.text, ...(point.add ?? [])]) {
           expect(words.en.trim(), point.id).not.toBe("");
@@ -157,6 +165,23 @@ describe("what is true for a run", () => {
     const counters = (value: number) => ({ evasionCounters: { kind: "number" as const, value } });
     expect(textOf(run("gmw", "ronan-the-accuser", { shared: counters(2) }))).toContain("extra threat, because");
     expect(textOf(run("gmw", "ronan-the-accuser", { shared: counters(3) }))).not.toContain("extra threat, because");
+  });
+
+  it("Fear No Evil says what each settled scenario does to this game, and only those", () => {
+    const instructions = [
+      "mc60.setup.environment.the-getaway.completed",
+      "mc60.setup.environment.protection-racket.failed",
+    ];
+    const fresh = textOf(run("fne", "art-museum-heist"));
+    expect(fresh).not.toMatch(/completed:|failed:|your REC/);
+    for (const node of ["art-museum-heist", "kingpin"]) {
+      const later = textOf(run("fne", node, { instructions }));
+      expect(later).toContain("The Getaway, completed: each player may find an upgrade");
+      expect(later).toContain("Protection Racket, failed: each player starts by discarding 1 card");
+      expect(later).not.toMatch(/The Raft Breakout, |Stop the Presses!, /);
+      expect(textOf(run("fne", node, { instructions: ["mc60.setup.heal"] }))).toContain("equal to your REC");
+    }
+    expect(textOf(run("fne", "art-museum-heist", { instructions, inCampaign: false }))).not.toContain("completed:");
   });
 
   it("Expert and the Expert campaign each add only their own", () => {

@@ -33,6 +33,11 @@ export interface DifferenceGate {
   readonly seatsAtLeast?: number;
   /** The villain picked for a scenario that lets one be picked, by its encounter set (`BattleBeat.villain`). */
   readonly villain?: string;
+  /**
+   * One of the campaign's in-game instructions is part of this game, by its id: what an earlier scenario left for this
+   * one, where the log's own fields don't say so.
+   */
+  readonly instruction?: string;
 }
 
 /** A sentence added to a point when its own gate holds. */

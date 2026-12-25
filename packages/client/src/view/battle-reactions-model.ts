@@ -28,7 +28,7 @@ import {
 import { languageNow } from "../i18n/translate.js";
 import { faceOf } from "./board-model.js";
 import { SHARED_LINES, VILLAIN_LINES, type ReactionKind, type ReactionLine } from "./battle-reaction-lines.js";
-import { heroWords, printedName, wordingLanguage, type BattleLine } from "./battle-story-model.js";
+import { heroWords, printedName, villainName, wordingLanguage, type BattleLine } from "./battle-story-model.js";
 import { hashOf, seededPick } from "./seeded-pick.js";
 import { LinePlace } from "./story-bubble-model.js";
 
@@ -370,6 +370,7 @@ export function reactionLine(
     moment.subject !== undefined && isVillainOf(game, moment.subject) ? moment.subject : game.activeVillainId;
   const villainCard = game.instances[villainId]?.cardId;
   if (!villainCard) return null;
+  const villainFace = faceOf(game, villainId);
 
   const shared = SHARED_LINES[moment.kind];
   const own = VILLAIN_LINES[game.cardPool[villainCard as string]?.name ?? ""]?.[moment.kind];
@@ -386,7 +387,7 @@ export function reactionLine(
         return friend && other ? printedName(game, other.identity.cardId) : undefined;
       }
       case "villain":
-        return printedName(game, villainCard);
+        return villainName(game, villainCard, villainFace);
       case "card":
         return moment.cardId ? printedName(game, moment.cardId as typeof villainCard) : moment.card;
       case "scheme":
@@ -409,15 +410,21 @@ export function reactionLine(
   const by = who === "villain" ? villainCard : speaking.identity.cardId;
   // Spoken to by name, a Spanish name drops its article ("Hoy no, Coleccionista").
   const template = spanish
-    ? es.replace(/, \{villain\}(?=[.?!,])/g, `, ${printedName(game, villainCard).replace(/^(El|La) /, "")}`)
+    ? es.replace(
+        /, \{villain\}(?=[.?!,])/g,
+        `, ${villainName(game, villainCard, villainFace).replace(/^(El|La) /, "")}`,
+      )
     : en;
   const words = TOKENS.reduce((text, token) => text.replaceAll(`{${token}}`, valueOf(who, token) ?? ""), template);
   return {
     id: `reaction:${moment.kind}:${en}`,
     lineId: en,
     voice: who === "villain" ? "villain" : "you",
-    speaker: { name: printedName(game, by), cardId: by },
-    face: who === "villain" ? faceOf(game, villainId) : { kind: "hero" },
+    speaker: {
+      name: who === "villain" ? villainName(game, by, villainFace) : printedName(game, by),
+      cardId: by,
+    },
+    face: who === "villain" ? villainFace : { kind: "hero" },
     ...(who === "villain" ? { instanceId: villainId, text: words } : heroWords(game, by, words)),
     note: null,
     citation: null,

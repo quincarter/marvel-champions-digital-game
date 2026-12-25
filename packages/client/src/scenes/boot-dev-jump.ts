@@ -2023,14 +2023,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
       mojo: () => fixtures.seedMojoComposed(service, pick(["fresh", "afterIssue1", "afterIssue2"])),
       shadowland: () => fixtures.seedShadowlandComposed(service, pick(["fresh", "afterIssue1", "afterIssue2"])),
       fne: () => {
-        const underlings = [
-          "art-museum-heist",
-          "the-getaway",
-          "protection-racket",
-          "the-raft-breakout",
-          "stop-the-presses",
-        ];
-        const node = params.get("node") ?? underlings[0]!;
+        const node = params.get("node") ?? "art-museum-heist";
         return fixtures.seedFneComposed(service, {
           node,
           ...(node === "kingpin" ? {} : { villain: params.get("villain") ?? "hammerhead" }),

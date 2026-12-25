@@ -44,6 +44,7 @@ function differencesOf(state: BriefingState, record: CampaignRecord, phone: bool
     seats: record.seats.length,
     toggles: balancedTogglesIn(record),
     villain: issueVillainOf(record, nodeId) ?? undefined,
+    instructions: (record.attempt?.input.instructions ?? []).map((each) => each.instructionId),
   });
   if (points.length === 0) return null;
   // Headlines only where space is short: a phone, or while a question waits under it.

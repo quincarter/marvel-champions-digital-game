@@ -14,7 +14,7 @@ import {
   type PlayerId,
 } from "@mc/engine";
 import { battleStoryFor } from "../campaign/battle/index.js";
-import { artLanguageNow, type CardFace } from "../art/art-source.js";
+import { artLanguageNow, printedFaceCodeOf, type CardFace } from "../art/art-source.js";
 import { citationIn } from "../campaign/briefing-text.js";
 import type { BattleBeat, BattleMoment, BattleVoice, LogCondition } from "../campaign/battle/battle-story.js";
 import { comicTextIn } from "../campaign/comic-text-es.js";
@@ -235,7 +235,8 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState, events: reado
       return !!game.instances[event.instanceId]?.ownerId && !!card && isPlayerCardType(card);
     }
     case "attached": {
-      if (event.type !== "cardMoved" || event.to.kind !== "attachment" || event.cardId !== on.cardId) return false;
+      if (event.type !== "cardMoved" || event.to.kind !== "attachment" || !isOneOf(on.cardId, event.cardId))
+        return false;
       const host = event.to.hostInstanceId;
       // Still there once the command is over: Ronan's setup puts the Stone on him and then on the first player.
       const later = events.slice(events.indexOf(event) + 1);
@@ -248,10 +249,13 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState, events: reado
       return (
         event.type === "counterRemoved" &&
         event.counterType === on.counter &&
-        game.instances[event.instanceId]?.cardId === on.cardId
+        isOneOf(on.cardId, game.instances[event.instanceId]?.cardId)
       );
   }
 }
+
+const isOneOf = (wanted: string | readonly string[], id: string | undefined): boolean =>
+  id !== undefined && [wanted].flat().includes(id);
 
 /** The log this game was composed with, so a retried or resumed issue remembers the same past. */
 function holds(beat: BattleBeat, game: GameState): boolean {
@@ -359,7 +363,13 @@ export function wordBeat({ beat, cast }: ToldBeat, game: GameState): BattleLine 
   return {
     id: beat.id,
     voice: beat.voice,
-    speaker: by === undefined ? null : { name: printedName(game, by), cardId: by },
+    speaker:
+      by === undefined
+        ? null
+        : {
+            name: beat.voice === "villain" ? villainName(game, by, cast.villain!.face) : printedName(game, by),
+            cardId: by,
+          },
     ...(beat.voice === "villain" && cast.villain
       ? { instanceId: cast.villain.instanceId, face: cast.villain.face }
       : { face: { kind: "hero" } as const }),
@@ -380,6 +390,15 @@ export function heroWords(game: GameState, id: CardId, words: string): { text: s
 /** The card's printed name in the app language: a hero is named as the hero, whatever form they are in. */
 export function printedName(game: GameState, id: CardId): string {
   return localizedFaceOf(id as string, languageNow())?.n ?? game.cardPool[id as string]?.name ?? "";
+}
+
+/** A villain's name on the side they show: Typhoid Mary and Bloody Mary are one card. */
+export function villainName(game: GameState, id: CardId, face: CardFace): string {
+  const card = game.cardPool[id as string];
+  if (card?.type !== "villain" || face.kind !== "villainStage") return printedName(game, id);
+  const side = card.sides[face.sideIndex]?.name ?? card.name;
+  const local = localizedFaceOf(printedFaceCodeOf(card, face), languageNow())?.n;
+  return local ?? (side === card.name ? printedName(game, id) : side);
 }
 
 /** Whoever's turn it is, else the first player, else anyone still in the game. */
