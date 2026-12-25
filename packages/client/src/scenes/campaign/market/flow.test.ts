@@ -36,8 +36,8 @@ const ask = (tier: number, seatNumber = 1): CampaignPendingChoice =>
   }) as unknown as CampaignPendingChoice;
 
 /** A host that runs each load once, as the real one does for the latest request. */
-function hostFlow(state: MarketState, left: string[]): MarketFlow {
-  return new MarketFlow(state, () => undefined, {
+function hostFlow(state: MarketState, left: string[], draw: () => void = () => undefined): MarketFlow {
+  return new MarketFlow(state, draw, {
     load: async (_key, run) => {
       try {
         return { status: "ok", value: await run(new AbortController().signal) };
@@ -92,6 +92,42 @@ describe("Market checkout", () => {
     expect(state.answers.map((a: CampaignChoiceAnswer) => a.slot)).toEqual(["market-1-1", "market-2-1"]);
     expect(state.answers.flatMap((a: CampaignChoiceAnswer) => a.picked)).toEqual(["10001", "20001"]);
     expect(state.notice).toBeNull();
+  });
+});
+
+describe("the stall keeper's cart word", () => {
+  it("is set by a card that earns one, stands for one that does not, and is left behind with its card", () => {
+    const { state, flow } = setup();
+    state.cart = [];
+    flow.toggleCart("10001", 1);
+    expect(state.keeper.reaction).toEqual({ cart: ["10001"], line: { kind: "firstPick" } });
+    flow.toggleCart("20001", 2);
+    expect(state.keeper.reaction?.line).toEqual({ kind: "firstPick" });
+    flow.toggleCart("60001", 6);
+    expect(state.keeper.reaction).toEqual({ cart: ["10001", "20001", "60001"], line: { kind: "cleanedOut" } });
+    flow.toggleCart("10001", 1);
+    expect(state.cart.map((item) => item.cardId)).toEqual(["20001", "60001"]);
+  });
+
+  it("is marked as checking out for the whole of Done, between asks too", async () => {
+    const { state, flow } = setup();
+    const seen: boolean[] = [];
+    compose.mockImplementation(async () => {
+      seen.push(state.checkingOut);
+      return seen.length === 1 ? { kind: "choice", choice: ask(2) } : { kind: "done" };
+    });
+    await flow.checkout();
+    expect(seen).toEqual([true, true]);
+    expect(state.checkingOut).toBe(false);
+  });
+
+  it("is over by the last draw of a Done that failed, so the shelf in use again has its own line", async () => {
+    const { state } = setup();
+    const drawn: boolean[] = [];
+    const flow = hostFlow(state, [], () => void drawn.push(state.checkingOut));
+    compose.mockRejectedValueOnce(new Error("storage"));
+    await flow.checkout();
+    expect(drawn.at(-1)).toBe(false);
   });
 });
 

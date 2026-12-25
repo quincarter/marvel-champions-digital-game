@@ -34,10 +34,22 @@ export function plainWriteRows(
     // One row per recorded card: "Gambit recorded Gambit's Guild Armor".
     return value.cardIds.map((id) => ({
       headline: `${hero} recorded ${cardName(id)}`,
-      detail: "Can be put into play from any deck next issue.",
+      detail: "Can be put into play next issue, at a price.",
     }));
   }
+  if (/^secrets\d+$/.test(field) && value.kind === "cardState") {
+    const counts = Object.entries(value.cards).map(
+      ([id, state]) => `${cardName(id as CardId)} ${state.counters.secret ?? 0}`,
+    );
+    return [
+      {
+        headline: `Secrets: ${counts.join(", ")}`,
+        detail: "Each member starts the next scenario with these counters.",
+      },
+    ];
+  }
   if (field === "modularSets" && value.kind === "strikeList") {
+    if (value.struck.length === 0) return [];
     return [
       {
         headline: `Checked off: ${value.struck.map(setWords).join(", ")}`,
@@ -52,7 +64,7 @@ export function plainWriteRows(
   if (value.kind === "choice" && /^sideSchemeScenario\d+$/.test(field)) {
     return [{ headline: `Scheme: ${value.option}`, detail: "Its encounter card joins the deck." }];
   }
-  // The strike list repeats the pick above (cumulative, so it would also repeat earlier picks).
+  // The strike list repeats the pick above.
   if (field === "sideSchemes" && value.kind === "strikeList") return [];
   if (field === "environmentsEarned" && value.kind === "cardList") {
     return [{ headline: `Earned: ${value.cardIds.map(named).join(", ")}`, detail: "In play every later scenario." }];

@@ -113,6 +113,8 @@ export const SCENES = {
   pause: "PauseOverlay",
   /** Launched over Pause (`scenes/rules.ts`); docs/phase4-screen-gaps.md §3 "W4". */
   rules: "RulesOverlay",
+  /** What the box's insert says about the current scenario (issue #1678). */
+  missionGuide: "MissionGuideOverlay",
   /**
    * Reachable from Pause and, once Title's rewrite (W2) adds a button for it, from
    * Title too (`scenes/settings.ts`'s own doc comment is that button's entry point).

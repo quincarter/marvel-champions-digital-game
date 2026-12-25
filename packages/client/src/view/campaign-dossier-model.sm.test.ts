@@ -37,7 +37,7 @@ describe("MC27's Overview reputation-track wiring", () => {
     const row = overview.world.find((r) => r.id === "reputation");
     expect(row).toBeDefined();
     expect(row!.label).toBe("Reputation");
-    expect(row!.when).toMatch(/every scenario after/);
+    expect(row!.when).toMatch(/a reward and a penalty/);
   });
 
   it("never shows the reputation track's own scratch instruction-id list", () => {

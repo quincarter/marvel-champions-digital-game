@@ -176,6 +176,7 @@ const COVERING_SCENES: readonly string[] = [
   SCENES.villainPhase,
   SCENES.reportIssue,
   SCENES.playerStats,
+  SCENES.missionGuide,
 ];
 
 /**

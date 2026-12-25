@@ -19,6 +19,10 @@ describe("the decision popup's button glyphs", () => {
     expect(confirmGlyphIds("pad", "option:x", "confirm", "confirm", true)).toEqual(["confirm"]);
     expect(confirmGlyphIds("keyboard", "option:x", "confirm", "confirm", true)).toBeNull();
   });
+  it("Confirm shows no Start glyph over the table being set up, where Start opens Pause", () => {
+    expect(confirmGlyphIds("pad", "option:x", "confirm", "confirm", true, true)).toBeNull();
+    expect(confirmGlyphIds("pad", null, "confirm", "confirm", true, true)).toEqual(["activate"]);
+  });
   it("Confirm shows nothing while greyed or while the reveal cover is up", () => {
     expect(confirmGlyphIds("pad", null, "confirm", "confirm", false)).toBeNull();
     expect(confirmGlyphIds("pad", null, "confirm", null, true)).toBeNull();

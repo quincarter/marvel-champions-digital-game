@@ -193,3 +193,27 @@ describe("mc-inspect-sheet", () => {
     expect(el.shadowRoot!.querySelector(".swipe")).toBeNull();
   });
 });
+
+describe("mc-inspect-sheet after a chip (#1679)", () => {
+  const back = { label: "Back to Cloak", glyph: null };
+
+  it("has Back over the scrolling body, in the grab handle's place, and says back", async () => {
+    const el = await sheet(input({ back }));
+    const root = el.shadowRoot!;
+    expect(root.querySelector(".handle")).toBeNull();
+    const button = root.querySelector('[data-stop="back"]')!;
+    expect(button.closest(".body")).toBeNull();
+    const seen: InspectEventDetail[] = [];
+    el.addEventListener("mc-inspect-page", (e) => seen.push(e.detail));
+    button.dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true }));
+    expect(seen).toEqual([{ type: "back" }]);
+  });
+
+  it("keeps the stepper under it and drops the swipe line for height", async () => {
+    const el = await sheet(input({ back, stepper }));
+    const root = el.shadowRoot!;
+    expect(root.querySelector('[data-stop="back"]')).not.toBeNull();
+    expect(root.querySelector("mc-stepper")).not.toBeNull();
+    expect(root.querySelector(".swipe")).toBeNull();
+  });
+});

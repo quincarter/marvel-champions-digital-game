@@ -1,6 +1,12 @@
 import { describe, expect, test } from "vitest";
+import { floatingThemeSlot, themeHitRect } from "./theme-button.js";
 import { rectsOverlap } from "./layout.js";
-import { setupWalkthroughLayout, setupWalkthroughLayoutRects } from "./setup-walkthrough-layout.js";
+import {
+  setupHeaderButton,
+  setupTitleUnderSheet,
+  setupWalkthroughLayout,
+  setupWalkthroughLayoutRects,
+} from "./setup-walkthrough-layout.js";
 
 const SIZES: readonly { readonly width: number; readonly height: number }[] = [
   { width: 390, height: 844 },
@@ -394,5 +400,40 @@ describe("the opening hand grows into the free space (desktop and tablet portrai
         }
       }
     }
+  });
+});
+
+describe("setupHeaderButton (#1677): MENU, and room beside it for a second button", () => {
+  const sizes = [
+    [320, 568],
+    [360, 740],
+    [375, 667],
+    [412, 924],
+    [768, 1024],
+    [1024, 768],
+    [860, 360],
+    [1440, 900],
+  ] as const;
+
+  test.each(sizes)("%ix%i: both slots are on screen, apart, clear of the dark mode tab, with a 44px press", (w, h) => {
+    const tab = floatingThemeSlot({ width: w });
+    const [menu, second] = [setupHeaderButton(w, h, 0), setupHeaderButton(w, h, 1)];
+    expect(menu.hit.height).toBeGreaterThanOrEqual(44);
+    expect(menu.rect.x + menu.rect.width).toBeLessThanOrEqual(w);
+    expect(second.rect.x + second.rect.width).toBeLessThan(menu.rect.x);
+    expect(second.rect.x).toBeGreaterThan(tab.x + tab.width);
+    const tabPress = themeHitRect(tab);
+    expect(second.hit.x).toBeGreaterThanOrEqual(tabPress.x + tabPress.width);
+  });
+});
+
+describe("setupTitleUnderSheet (#1677): the title gives way only to this device's own undocked sheet", () => {
+  test.each([
+    [{ decision: true, held: false, docked: false }, true],
+    [{ decision: true, held: false, docked: true }, false],
+    [{ decision: true, held: true, docked: false }, false],
+    [{ decision: false, held: false, docked: false }, false],
+  ])("%o -> %s", (input, hidden) => {
+    expect(setupTitleUnderSheet(input)).toBe(hidden);
   });
 });

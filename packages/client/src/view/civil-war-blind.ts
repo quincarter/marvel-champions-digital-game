@@ -34,7 +34,7 @@ export interface BlindReveal {
   readonly revealedSetIds: ReadonlySet<string>;
 }
 
-type BlindConfig = Pick<SessionConfig, "blind" | "modularSetIds" | "mainSchemeStageIds">;
+export type BlindConfig = Pick<SessionConfig, "blind" | "modularSetIds" | "mainSchemeStageIds">;
 
 export function stage2ReachedIn(game: GameState): boolean {
   const scheme = game.mainScheme;
@@ -109,6 +109,7 @@ export function maskSetRows<T extends { readonly setId: string; readonly setName
 export function maskedStageInspect(model: InspectModel): InspectModel {
   return {
     ...model,
+    masked: true,
     name: hiddenStageName(),
     rulesText: hiddenStageText(),
     printedText: null,

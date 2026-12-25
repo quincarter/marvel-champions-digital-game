@@ -137,8 +137,8 @@ export function directionOf(intent: GamepadIntent): FocusDirection | null {
 }
 
 /**
- * The route step a direction falls back to on a surface with no on-screen layout to move through (Inspect's ◂ ▸
- * card stepper): Right and Down are "next", Left and Up are "previous". Every other intent is returned as it is.
+ * The route step a direction falls back to on a surface with no on-screen layout to move through: Right and Down are
+ * "next", Left and Up are "previous". Every other intent is returned as it is.
  */
 export function linearIntent(intent: GamepadIntent): GamepadIntent {
   if (intent === "right" || intent === "down") return "next";

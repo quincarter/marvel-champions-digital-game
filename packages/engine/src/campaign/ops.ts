@@ -20,6 +20,7 @@ import type {
   CampaignChoiceSource,
   CampaignDefinition,
   CampaignGrant,
+  CampaignStepGrant,
   GrantDeckSize,
   CampaignHistoryEntry,
   CampaignInstruction,
@@ -208,7 +209,7 @@ export interface CampaignRun {
   writes: LogWrite[];
   choices: CampaignChoiceRecord[];
   removed: CampaignCardFace[];
-  grants: CampaignGrant[];
+  grants: CampaignStepGrant[];
   /** The seat `seat: "self"` means right now; null outside a `forEachSeat` and outside a per-seat expansion. */
   seatScope: number | null;
 }
@@ -893,7 +894,7 @@ function grantCard(
       grants: [...seat.grants, grant],
     };
   });
-  run.grants.push(grant);
+  run.grants.push({ ...grant, seatNumber });
 }
 
 /** The copies `grantCard`'s `copies: "maximum"` adds to this seat's deck: `copiesUpToLimit` over its current list. */

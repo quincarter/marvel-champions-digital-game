@@ -94,6 +94,14 @@ const HARDEN_REVEALED = stubAbility(
   "harden.when-revealed",
   def({ trigger: { kind: "whenRevealed" }, effects: [give(villain, "tough")] }),
 );
+// A treachery at the player: "When Revealed: You are confused."
+const DAZE_REVEALED = stubAbility(
+  "daze.when-revealed",
+  def({
+    trigger: { kind: "whenRevealed" },
+    effects: [give({ kind: "identityOf", player: { kind: "controller" } }, "confused")],
+  }),
+);
 // The watcher's filters: by status, by "you placed it", by character, and what the listener sees on the character.
 const countOnPlaced = (status: StatusName): EffectSpec => ({
   kind: "addCounters",
@@ -148,6 +156,7 @@ const BRUTE = stubMinion({
 });
 const QUEEN = stubMinion({ id: "queen", atk: 0, sch: 0, hp: 4, boostIcons: 0, abilities: [QUEEN_CONSTANT.ref] });
 const HARDEN = stubTreachery({ id: "harden", boostIcons: 0, abilities: [HARDEN_REVEALED.ref] });
+const DAZE = stubTreachery({ id: "daze", boostIcons: 0, abilities: [DAZE_REVEALED.ref] });
 const BLANK = stubTreachery({ id: "blank", boostIcons: 0 });
 
 const event = (id: string, effects: readonly EffectSpec[]) => {
@@ -169,6 +178,7 @@ const deps: EngineDeps = depsOf(
   MINION_RESPONSE,
   QUEEN_CONSTANT,
   HARDEN_REVEALED,
+  DAZE_REVEALED,
   ...WATCHES,
   ...EVENTS.map((e) => e.ability),
 );
@@ -177,8 +187,8 @@ function start(villainCard = SINISTER, options: { readonly watcher?: boolean } =
   const state = gameAtFirstTurn({
     deps,
     villain: villainCard,
-    cards: [WATCHER, BRUTE, QUEEN, HARDEN, BLANK, ...EVENTS.map((e) => e.card)],
-    encounter: [BRUTE.id, QUEEN.id, HARDEN.id, ...copiesOf(BLANK.id, 30)],
+    cards: [WATCHER, BRUTE, QUEEN, HARDEN, DAZE, BLANK, ...EVENTS.map((e) => e.card)],
+    encounter: [BRUTE.id, QUEEN.id, HARDEN.id, DAZE.id, ...copiesOf(BLANK.id, 30)],
     deck: [WATCHER.id, ...EVENTS.flatMap((e) => copiesOf(e.card.id, 3))],
   });
   const seated = options.watcher ? playerCardIntoPlay(state, WATCHER.id).state : state;
@@ -209,6 +219,7 @@ function play(state: GameState, card: string, pick: Pick = defaultPick) {
   });
 }
 
+const givenEvents = (events: readonly GameEvent[]) => events.filter((e) => e.type === "statusGiven");
 const placedEvents = (events: readonly GameEvent[]): readonly TriggerEvent[] =>
   events.flatMap((e) =>
     e.type === "triggerEvent" && e.phase === "resolved" && e.event.kind === "statusPlaced" ? [e.event] : [],
@@ -266,6 +277,23 @@ describe("§3.27 statusPlaced", () => {
         playerId: P1,
       },
     ]);
+    expect(givenEvents(result.events)).toEqual([
+      { type: "statusGiven", instanceId: villainId(result.state), status: "stunned", sourceInstanceId: given.id },
+    ]);
+  });
+
+  it("a treachery that confuses you is named on the logged event", () => {
+    // The villain's attack turns over one boost card (a blank) first; the encounter card dealt to p1 is the treachery.
+    const state = onTopOfEncounterDeck(onTopOfEncounterDeck(start(), DAZE.id), BLANK.id);
+    const result = run(state, defaultPick, { type: "endTurn", playerId: P1 });
+    const daze = Object.keys(result.state.instances).find(
+      (id) => mustInstance(result.state, id as InstanceId).cardId === DAZE.id,
+    );
+    expect(daze).toBeDefined();
+    expect(givenEvents(result.events)).toEqual([
+      { type: "statusGiven", instanceId: heroId(result.state), status: "confused", sourceInstanceId: daze },
+    ]);
+    expectReplays(result);
   });
 
   it("a villain that already has that status card gets no second one: nothing placed, no event (RRG p. 41)", () => {
@@ -334,6 +362,10 @@ describe("§3.27 statusPlaced", () => {
     expect(statuses(result.state, brute).tough).toBe(1);
     expect(placedEvents(result.events)).toEqual([
       { kind: "statusPlaced", instanceId: brute, status: "tough", sourceInstanceId: brute, playerId: null },
+    ]);
+    // Toughness is the minion's own keyword, so the logged event names the minion too.
+    expect(givenEvents(result.events)).toEqual([
+      { type: "statusGiven", instanceId: brute, status: "tough", sourceInstanceId: brute },
     ]);
     expect(mustInstance(result.state, brute).counters.placed).toBe(1);
     expectReplays(result);

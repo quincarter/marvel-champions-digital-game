@@ -10,6 +10,7 @@
 import "@mc/ui";
 import "../../../views/briefing/mc-briefing-page/mc-briefing-page.js";
 import { BRIEFING_EVENT, type BriefingDetail } from "../../../components/briefing/briefing.types.js";
+import { appSession } from "../../../session.js";
 import { liveWatchDefault } from "../../../platform/live-watch.js";
 import { requestScreenAsync } from "../../../ui/transitions.js";
 import type { CardId } from "@mc/content";
@@ -17,6 +18,7 @@ import { SCENES } from "../../keys.js";
 import type { CampaignBriefingData } from "../routes.js";
 import type { CampaignRouteStart, CampaignScreenView } from "../shared/campaign-screen-host.js";
 import { FORWARD_STOPS, briefingBusy, newBriefingState } from "./context.js";
+import { issueGuideDataOf } from "./guide-data.js";
 import { BriefingFlow } from "./flow.js";
 import { pageModelOf } from "./page-model.js";
 
@@ -39,6 +41,14 @@ export function startBriefingScreen(
     });
   };
 
+  /** The box's insert for this issue's scenario (#1678), over the page; not while the shared store is busy. */
+  const openGuide = (section?: string): void => {
+    const record = state.record;
+    const issue = record ? issueGuideDataOf(state.definition, record) : null;
+    if (!issue || briefingBusy(state)) return;
+    screen.launch(SCENES.missionGuide, { ...issue, ...(section === "differences" ? { section } : {}) });
+  };
+
   /** What the page said (a tap, or the focus route click on a stop). */
   const heard = (detail: BriefingDetail): void => {
     // Opening: a second tap must not act.
@@ -46,6 +56,8 @@ export function startBriefingScreen(
     switch (detail.type) {
       case "back":
         return back();
+      case "mission-guide":
+        return openGuide(detail.section);
       case "open":
         return void flow.openIssue();
       case "retry":
@@ -87,6 +99,7 @@ export function startBriefingScreen(
   host.own(() => events.off("mc-choice-toggle", onInspectTake));
   // Inspect is this visit's overlay: it goes with the page.
   host.own(() => screen.stopOwn(SCENES.inspect));
+  host.own(() => screen.stopOwn(SCENES.missionGuide));
   host.element.addEventListener(BRIEFING_EVENT, (event) => heard(event.detail));
   void flow.load();
 
@@ -98,6 +111,7 @@ export function startBriefingScreen(
         state,
         leases,
         hints,
+        reducedMotion: appSession().settings.reducedMotion,
         deckProblems: (record) => flow.deckProblems(record),
       });
     },
@@ -117,7 +131,7 @@ export function startBriefingScreen(
         } else back();
       },
       // No B or press while a game is being created, a deck attempt discarded or a mode saved: the shared store is busy.
-      blocked: () => screen.isActive(SCENES.inspect) || briefingBusy(state),
+      blocked: () => screen.isActive(SCENES.inspect) || screen.isActive(SCENES.missionGuide) || briefingBusy(state),
       onPage: (direction) => scrollBy(direction * 400),
       onScroll: (_dx, dy) => scrollBy(dy),
       onHomeEnd: (edge) => {

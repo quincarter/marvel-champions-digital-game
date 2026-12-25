@@ -108,6 +108,8 @@ export interface OverseerTableRow {
 }
 
 export interface MissionTable {
+  /** The log fields its rows read. */
+  readonly fieldIds: readonly string[];
   readonly label: string;
   readonly citation: string;
   readonly missions: readonly MissionTableRow[];
@@ -179,6 +181,7 @@ export function missionTableOf(
     };
   });
   return {
+    fieldIds: AOA_MISSIONS.map((row) => row.resultField),
     label: "Missions",
     citation: "MC45 p. 24",
     missions,

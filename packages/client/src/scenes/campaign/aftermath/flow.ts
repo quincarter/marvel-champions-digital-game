@@ -45,6 +45,7 @@ import { resolveComicBeats } from "../../../view/comic-reader-model.js";
 import { cardDisplayName } from "../../../view/hero-names.js";
 import { SCENES } from "../../keys.js";
 import type { CampaignScreenHost } from "../shared/campaign-screen-host.js";
+import { aftermathRecapOf } from "./recap.js";
 import type { AftermathState } from "./state.js";
 
 const heroNameOfCard = (id: string): string | undefined => {
@@ -279,7 +280,7 @@ export class AftermathFlow {
           // The fold is committed: adopt the completed record, and only the hand-over can be retried.
           const nodeId = (loaded.record.history.at(-1)?.nodeId as string | undefined) ?? state.nodeId;
           state.record = loaded.record;
-          return void (await this.#exit(SCENES.campaignRewind, { runId: loaded.record.id, nodeId }));
+          return void (await this.#exit(SCENES.campaignRewind, { runId: loaded.record.id, nodeId, fresh: true }));
         }
         await this.advance();
       },
@@ -364,12 +365,14 @@ export class AftermathFlow {
     if (destination === "finale") return this.#exit(SCENES.campaignFinale, { runId: record.id });
     if (destination === "campaignLost" && nodeId) {
       // A win that still loses the campaign (MC45 p. 20): the Rewind screen's campaign-lost variant, no retry offered.
-      return this.#exit(SCENES.campaignRewind, { runId: record.id, nodeId });
+      return this.#exit(SCENES.campaignRewind, { runId: record.id, nodeId, fresh: true });
     }
     // `group` is left as-is on purpose: by the time a commit loop reaches "done", every seat in it is already confirmed, which is
     // exactly what the summary shows (each hero's pick stays on screen). A win with no pending choice leaves it null.
     state.comicSteps = comicSteps;
     state.comicCurrent = 0;
+    state.comicRead = false;
+    state.recap = nodeId ? aftermathRecapOf(record, nodeId) : [];
     state.phase = "summary";
     this.#setView("edit", null);
     this.draw();

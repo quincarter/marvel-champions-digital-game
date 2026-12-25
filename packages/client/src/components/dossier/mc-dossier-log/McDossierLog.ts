@@ -1,5 +1,6 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
+import { freshOf, markTemplate } from "../../campaign/mc-campaign-mark/mark-template.js";
 import { DossierBoxStyles, DossierTextStyles } from "../shared/dossier.styles.js";
 import type { DossierLogModel } from "../dossier.types.js";
 import { McDossierLogStyles } from "./mc-dossier-log.styles.js";
@@ -44,12 +45,13 @@ export class McDossierLog extends LitElement {
                 <span class="display bar-title">${section.headline.toLocaleUpperCase()}</span>
                 <span class="label outcome ${section.won ? "heal" : "red"}">${section.outcome}</span>
               </div>
-              <div class="box entries">
+              <div class="box entries mc-enter-rows">
                 ${repeat(
                   section.entries,
                   (entry) => entry.key,
                   (entry) =>
-                    html`<div class="entry">
+                    html`<div class="entry" data-fresh=${freshOf(entry.mark)}>
+                      ${markTemplate(entry.mark)}
                       <span class="dot" aria-hidden="true"></span>
                       <span class="emph headline">${entry.headline}</span>
                       <span class="body detail">${entry.detail}</span>
@@ -70,7 +72,7 @@ export class McDossierLog extends LitElement {
       </div>
       <div class="right">
         <mc-section-heading label=${m.inForce.heading}></mc-section-heading>
-        <div class="box force">
+        <div class="box force mc-enter-rows">
           ${m.inForce.rows.map(
             (row) =>
               html`<div class="force-row">

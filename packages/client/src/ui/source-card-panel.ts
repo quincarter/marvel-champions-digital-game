@@ -16,23 +16,24 @@ import { cardArt, drawArt } from "../art/card-art.js";
 import type { ChoiceSourcePanel } from "../view/choice-source-panel.js";
 import { instructionHeaderName } from "../view/choice-source.js";
 import { setupCallCopyFor } from "../campaign/story.js";
-import type { SourcePanelPlacement } from "../view/choice-source-panel-layout.js";
+import { sourceStripPlacement, type SourcePanelPlacement } from "../view/choice-source-panel-layout.js";
 import { RULES_TEXT_TABLE_LINES, ink, surface, typeRole, type TypeSpec } from "../tokens.js";
-import { noteHoverCard } from "./card-hover-preview.js";
+import { noteHoverCard, noteHoverCardId } from "./card-hover-preview.js";
 import { bindHoldTarget } from "./hold-target.js";
 import { t } from "../i18n/translate.js";
 import { textStyle } from "./theme.js";
 import { fitText, label, paintPanel } from "./widgets.js";
 import { fillCardShape } from "./card-frame.js";
 
+/** Returns whether the rules text is shown whole. */
 export function drawSourceCardPanel(
   scene: Phaser.Scene,
   placement: SourcePanelPlacement,
   panel: ChoiceSourcePanel,
   onInspect?: () => void,
-): void {
+): boolean {
   const outer = placement.mode === "rail" ? placement.rail : placement.strip;
-  if (outer.width <= 0 || outer.height <= 0) return;
+  if (outer.width <= 0 || outer.height <= 0) return false;
 
   const g = scene.add.graphics();
   paintPanel(g, outer, "card", "rest");
@@ -72,12 +73,14 @@ export function drawSourceCardPanel(
         .setOrigin(0, 0)
         .setInteractive({ useHandCursor: true });
       bindHoldTarget(scene, artZone, { key: `source-art:${panel.instanceId}`, onTap: onInspect, onInspect });
-      noteHoverCard(scene, panel.instanceId, art);
+      // The popover shows the side the panel quotes, as the tap does.
+      if (panel.otherSide) noteHoverCardId(scene, panel.otherSide.cardId, art, false, panel.otherSide.face);
+      else noteHoverCard(scene, panel.instanceId, art);
     }
   }
 
   const { x: textX, y: textY, width: textWidth, height: textHeight } = placement.text;
-  if (textWidth <= 0 || textHeight <= 0) return;
+  if (textWidth <= 0 || textHeight <= 0) return false;
 
   // The compact strip has no height to spare for the caption: the name and rules text matter more there.
   let cursorY = textY;
@@ -122,13 +125,13 @@ export function drawSourceCardPanel(
   }
 
   const rulesBottom = textY + textHeight;
-  if (cursorY >= rulesBottom) return;
+  if (cursorY >= rulesBottom) return false;
 
   const lineHeight = typeRole.body.size * typeRole.body.lineHeight;
   const room = Math.max(0, Math.floor((rulesBottom - cursorY) / lineHeight));
   // The compact strip keeps the design's table cap as its floor; the rail has the sheet's whole height.
   const lines = placement.mode === "strip" ? Math.max(RULES_TEXT_TABLE_LINES, room) : room;
-  if (lines <= 0) return;
+  if (lines <= 0) return false;
   const color = placement.mode === "strip" ? ink.secondary : undefined;
   const rules = scene.add
     .text(textX, cursorY, panel.rulesText, textStyle(typeRole.body, surface.ink.hex, color))
@@ -136,7 +139,8 @@ export function drawSourceCardPanel(
     .setWordWrapWidth(textWidth);
   // Never clipped without a way to read the rest: when the text outgrows its room, the last line becomes a pointer
   // at the card (tapping or holding the art opens Inspect).
-  if (rules.getWrappedText(panel.rulesText).length > lines) {
+  const whole = rules.getWrappedText(panel.rulesText).length <= lines;
+  if (!whole) {
     const shown = Math.max(1, lines - 1);
     rules.setMaxLines(shown);
     if (onInspect) {
@@ -144,13 +148,54 @@ export function drawSourceCardPanel(
         scene,
         textX,
         cursorY + shown * lineHeight + 2,
-        "Tap the card to read it all",
+        t("choice.sourcePanel.tapToReadAll"),
         typeRole.label,
         surface.ink.hex,
         ink.label,
       );
     }
   }
+  return whole;
+}
+
+/**
+ * The strip height a card's source panel needs to show its whole rules text, between `minHeight` and `maxHeight`: the
+ * setup screen's decisions quote the card that asks in full (issue #1677). Past `maxHeight` the panel's own "Tap the
+ * card to read it all" line stands.
+ */
+export function cardStripHeight(
+  scene: Phaser.Scene,
+  panel: ChoiceSourcePanel,
+  stripWidth: number,
+  minHeight: number,
+  maxHeight: number,
+): number {
+  // The name and ability lines are one line each at any strip height.
+  const oneLine = (spec: TypeSpec): number => {
+    const probe = scene.add.text(0, 0, "Ag", textStyle(spec, surface.ink.hex));
+    const measured = probe.height;
+    probe.destroy();
+    return measured;
+  };
+  const name = oneLine({ ...typeRole.rowTitle, size: 13 }) + 3;
+  const ability = panel.abilityLine ? oneLine(typeRole.emphasis) + 4 : 0;
+  const probe = scene.add.text(0, 0, "", textStyle(typeRole.body, surface.ink.hex));
+  let fits = Math.max(minHeight, maxHeight);
+  for (let height = minHeight; height < maxHeight; height += 8) {
+    // A taller strip has a wider thumbnail, so the text wraps in a narrower column: measured at each height.
+    const { text } = sourceStripPlacement({ x: 0, y: 0, width: stripWidth, height });
+    // Counted in the panel's own line height, which is what `drawSourceCardPanel` divides its room by.
+    const lines =
+      probe.setWordWrapWidth(text.width).getWrappedText(panel.rulesText).length *
+      typeRole.body.size *
+      typeRole.body.lineHeight;
+    if (name + ability + lines <= text.height) {
+      fits = height;
+      break;
+    }
+  }
+  probe.destroy();
+  return fits;
 }
 
 const INSTRUCTION_PAD_RAIL = 12;

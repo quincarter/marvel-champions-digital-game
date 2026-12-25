@@ -51,7 +51,8 @@ export class SettingsDoors {
         if (this.#scene.scene.isActive(overlay) || this.#scene.scene.isSleeping(overlay))
           this.#scene.scene.stop(overlay);
       }
-      if (this.#scene.scene.isActive(SCENES.board)) this.#scene.scene.stop(SCENES.board);
+      for (const table of [SCENES.board, SCENES.setupDeal])
+        if (this.#scene.scene.isActive(table)) this.#scene.scene.stop(table);
       this.#scene.scene.start(SCENES.howToPlay, {});
     });
   }

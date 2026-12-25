@@ -2,6 +2,7 @@ import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "@mc/ui";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
+import { EntranceStyles } from "../../campaign/shared/entrance.styles.js";
 import { REWIND_FEATURE } from "../rewind.feature.js";
 import type { RewindEvent, RewindSheetModel } from "../rewind.types.js";
 import { McRewindSheetStyles } from "./mc-rewind-sheet.styles.js";
@@ -18,7 +19,7 @@ import { McRewindSheetStyles } from "./mc-rewind-sheet.styles.js";
  * @fires mc-rewind - `RewindEvent`.
  */
 export class McRewindSheet extends LitElement {
-  static override styles = [ThemeStyles, McRewindSheetStyles];
+  static override styles = [ThemeStyles, EntranceStyles, McRewindSheetStyles];
 
   static override properties: PropertyDeclarations = {
     model: { attribute: false },
@@ -47,7 +48,7 @@ export class McRewindSheet extends LitElement {
       <p class="body">${m.body}</p>
       ${
         m.rows.length > 0
-          ? html`<ul class="box">
+          ? html`<ul class="box mc-enter-rows">
               ${repeat(
                 m.rows,
                 (row) => row.key,

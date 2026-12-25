@@ -364,6 +364,15 @@ export interface CampaignStory {
   readonly issues: readonly IssueStory[];
   /** Set only for a box told as comic pages (`art/README.md`); its issues' `comicBeats` index into this. */
   readonly pages?: readonly ComicPage[];
+  /**
+   * The box's Market has its stall keeper, who speaks to the run (#1682): the size of `marketArt`'s picture and where the
+   * keeper's face is in it, in its own pixels.
+   */
+  readonly stallKeeper?: {
+    readonly width: number;
+    readonly height: number;
+    readonly face: { readonly x: number; readonly y: number; readonly w: number; readonly h: number };
+  };
   /** The Market screen's panel art (a box with a Market): an artboard of the stall. */
   readonly marketArt?: Extract<PanelArt, { readonly kind: "artboard" }>;
   /**

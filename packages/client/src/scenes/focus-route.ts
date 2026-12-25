@@ -176,6 +176,12 @@ export interface FocusRouteOptions {
    */
   readonly reachAcross?: boolean | (() => boolean);
   /**
+   * While true, Up and Down walk the stops in route order, as Tab does, rather than by where they are drawn: for a
+   * screen whose Left and Right do something else (`onSideways`), where stops side by side in a row could not otherwise
+   * all be reached with a pad.
+   */
+  readonly walkInOrder?: () => boolean;
+  /**
    * Y / the Inspect key, ahead of the focused stop's own `inspect`. Return true when the screen took it (Y shows or
    * hides the filters on Scenario select and Take your seats while a pad is in use). `source` is "key" for the keyboard.
    */
@@ -246,6 +252,7 @@ export class FocusRoute {
   readonly #onInspect: ((source?: "key") => boolean) | undefined;
   readonly #onSideways: ((step: 1 | -1) => boolean) | undefined;
   readonly #reachAcross: () => boolean;
+  readonly #walkInOrder: (() => boolean) | undefined;
   readonly #topRow: boolean;
   /** The ring is hidden after the mouse takes over, until the next pad or keyboard input. */
   #ringHidden = false;
@@ -289,6 +296,7 @@ export class FocusRoute {
     this.#onToggle = options.onToggle;
     this.#onInspect = options.onInspect;
     this.#onSideways = options.onSideways;
+    this.#walkInOrder = options.walkInOrder;
     const reachAcross = options.reachAcross ?? false;
     this.#reachAcross = typeof reachAcross === "function" ? reachAcross : () => reachAcross;
     this.#topRow = options.topRow ?? false;
@@ -629,6 +637,10 @@ export class FocusRoute {
         }
         if (this.#focus !== null && this.#stopOf(this.#focus)?.steer?.(intent)) {
           this.#drawRing();
+          break;
+        }
+        if ((intent === "up" || intent === "down") && this.#walkInOrder?.()) {
+          this.#moveTo(stepKey(this.#order, this.#focus, intent === "down" ? 1 : -1));
           break;
         }
         // The top bar's buttons sit in a corner, off to the side of most screens' controls: from one of them an arrow

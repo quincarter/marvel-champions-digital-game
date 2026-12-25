@@ -176,6 +176,7 @@ function obligationSetup(prefix: string, citation: string): readonly CampaignIns
     {
       id: `${prefix}.obligation-heal`,
       text: "(The heal half of the same sentence: each player who added an obligation begins this scenario at their full hit point value.)",
+      unprinted: true,
       citation,
       whenModes: { expertCampaign: true },
       step: {
@@ -208,6 +209,7 @@ function experimentalSetup(prefix: string, citation: string): readonly CampaignI
     {
       id: `${prefix}.experimental-gather`,
       text: "(The gathering half of the next bullet: set aside each EXPERIMENTAL attachment recorded in the campaign log.)",
+      unprinted: true,
       citation,
       step: {
         kind: "betweenGames",
@@ -593,6 +595,7 @@ export const TRORS_CAMPAIGN_DEFINITION: CampaignDefinition = {
           {
             id: "mc10.s3.victory.rescued-grant",
             text: "(The deck-addition half of the same sentence: each rescued ally recorded above is added to that player's deck for the rest of the campaign.)",
+            unprinted: true,
             citation: "MC10 p. 10",
             step: {
               kind: "betweenGames",
@@ -663,6 +666,7 @@ export const TRORS_CAMPAIGN_DEFINITION: CampaignDefinition = {
           {
             id: "mc10.s4.victory.hero-form",
             text: "(The reading half of the next bullet: each player records whether they were in hero form when the game ended.)",
+            unprinted: true,
             citation: "MC10 p. 12",
             // "Each player **in hero form**" is a fact about the finished game, so it is recorded like MC10's own
             // "each player engaged with an enemy records …" above. A player defeated during the scenario has no

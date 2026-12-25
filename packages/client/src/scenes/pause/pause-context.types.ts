@@ -37,6 +37,8 @@ export interface PauseContext {
   readonly seatGame: boolean;
   readonly roomChat: boolean;
   readonly manualAdjustOn: boolean;
+  /** The game has a scenario, so the Mission guide (#1678) is offered. */
+  readonly missionGuide?: boolean;
   readonly adjustLabel: string;
   readonly quitLabel: string;
   readonly concedeSentence: string;

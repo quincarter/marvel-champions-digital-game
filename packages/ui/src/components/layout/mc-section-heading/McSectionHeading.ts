@@ -12,6 +12,7 @@ import { McSectionHeadingStyles } from "./mc-section-heading.styles.js";
  * @attr right - The label at the right end (capitals), or none.
  * @attr onink - Draws in paper on an ink ground.
  * @attr stacked - The right label drops under the heading.
+ * @cssprop --mc-heading-rule - The rule's colour; the words' own when unset.
  * @slot - A control at the row's end.
  */
 export class McSectionHeading extends LitElement {

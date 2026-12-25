@@ -1,5 +1,6 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
+import { freshOf, markTemplate } from "../../campaign/mc-campaign-mark/mark-template.js";
 import { DossierTextStyles } from "../shared/dossier.styles.js";
 import type { DossierPoolModel } from "../dossier.types.js";
 import { McDossierPoolStyles } from "./mc-dossier-pool.styles.js";
@@ -37,7 +38,7 @@ export class McDossierPool extends LitElement {
           ${m.counts.map((count) => html`<span class="count" data-tone=${count.tone}>${count.text}</span>`)}
         </div>
       </div>
-      <div class="list">
+      <div class="list mc-enter-rows">
         ${
           m.rows.length === 0
             ? m.slots.map(
@@ -51,7 +52,7 @@ export class McDossierPool extends LitElement {
                 m.rows,
                 (row) => row.fieldId,
                 (row) =>
-                  html`<div class="row" data-helps=${row.helps ? "yes" : "no"}>
+                  html`<div class="row" data-helps=${row.helps ? "yes" : "no"} data-fresh=${freshOf(row.mark)}>
                     <mc-card-art
                       hover-only
                       card-id=${row.cardId}
@@ -60,6 +61,7 @@ export class McDossierPool extends LitElement {
                       .frame=${1}
                     ></mc-card-art>
                     <div class="text">
+                      ${markTemplate(row.mark)}
                       <span class="display name">${row.name.toLocaleUpperCase()}</span>
                       <span class="body dest">${row.destination}</span>
                       <span class="note source">${row.source}</span>

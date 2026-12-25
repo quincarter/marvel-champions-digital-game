@@ -195,7 +195,8 @@ export const SHADOWLAND_STORY: CampaignStory = {
       caption: "Inside, the corridors shift without warning. Something strikes from the dark and is gone.",
       stageLines: { 2: "The walls lurch and the path closes behind you." },
       briefing: "There is no map: the walls shift, the traps are everywhere and someone is watching from the dark.",
-      aftermath: "The labyrinth is behind you. Another protégé is gone, and the heart of the fortress is ahead.",
+      aftermath:
+        "The labyrinth is behind you, and its last guardian has slipped back into the dark. The heart of the fortress is ahead.",
       rewindTaunt: "The maze rearranges itself and begins again.",
     }),
     issue({

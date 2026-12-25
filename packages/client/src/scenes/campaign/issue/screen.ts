@@ -28,7 +28,7 @@ export function startIssueScreen(
   let status: StatusState | null = LOADING;
 
   const back = (): void => {
-    void host.navigate(() => requestScreenAsync(scene, SCENES.campaignRun, { runId: data.runId }));
+    void host.navigate(() => requestScreenAsync(scene, SCENES.campaignRun, { runId: data.runId, place: data.nodeId }));
   };
   const openNode = (nodeId: string): void => {
     void host.navigate(() => requestScreenAsync(scene, SCENES.campaignIssue, { runId: data.runId, nodeId }));

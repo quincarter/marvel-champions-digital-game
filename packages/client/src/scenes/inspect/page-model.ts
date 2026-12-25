@@ -5,6 +5,7 @@
 import type { PictureSource } from "@mc/ui";
 import { t } from "../../i18n/translate.js";
 import type {
+  InspectGlyphedLabel,
   InspectPageInput,
   InspectRulesInput,
   InspectStepperInput,
@@ -65,9 +66,21 @@ export function hintOf(ctx: InspectContext): InspectPageInput["hint"] {
       ? t(ctx.touchWording ? "inspect.hint.stepperSwipe" : "inspect.hint.stepper")
       : "";
   // A controller closes with B: the glyph stands where "click anywhere" was, after the card stepper's words.
-  if (ctx.padWording && ctx.glyphs.hint)
-    return { lead: stepper.trimEnd(), close: t("inspect.hint.toClose"), glyph: ctx.glyphs.hint };
+  if (ctx.padWording && ctx.glyphs.hint) {
+    const close = t(ctx.back ? "inspect.hint.toBack" : "inspect.hint.toClose");
+    return { lead: stepper.trimEnd(), close, glyph: ctx.glyphs.hint };
+  }
   return { lead: `${stepper}${t("inspect.hint.dismiss")}`, close: "", glyph: null };
+}
+
+/** "Back to Cloak", where a chip led away from another card (#1679). */
+export function backOf(ctx: InspectContext): InspectGlyphedLabel | null {
+  if (!ctx.back) return null;
+  const { name } = ctx.back;
+  return {
+    label: name === null ? t("inspect.back") : t("inspect.backTo", { card: name }),
+    glyph: ctx.glyphs.back ?? null,
+  };
 }
 
 function rulesOf(ctx: InspectContext, built: BuiltActions): InspectRulesInput {
@@ -80,8 +93,10 @@ function rulesOf(ctx: InspectContext, built: BuiltActions): InspectRulesInput {
   return {
     compact,
     title: t("inspect.rulesTitle"),
-    // A controller closes with B, so the button says "Close" and wears the B glyph instead of "Esc".
-    closeLabel: ctx.padWording ? t("inspect.close") : t("inspect.esc"),
+    back: backOf(ctx),
+    // A controller closes with B, so the button says "Close" and wears the B glyph instead of "Esc"; with a way back,
+    // Esc and B go back, so it only says Close.
+    closeLabel: ctx.padWording || ctx.back ? t("inspect.close") : t("inspect.esc"),
     closeGlyph: ctx.glyphs.close,
     side: ctx.sideToggle ? { label: ctx.sideToggle.label, glyph: ctx.glyphs.side } : null,
     sections: { ...sections, empty },
@@ -108,6 +123,7 @@ export function buildPage(ctx: InspectContext, ops: InspectOps, options: PageOpt
           card,
           stacked: options.stacked,
           expanded: options.expanded,
+          back: backOf(ctx),
           header: sheetHeader(ctx),
           sections: sheetSections(ctx),
           actions: built.input,
@@ -120,6 +136,7 @@ export function buildPage(ctx: InspectContext, ops: InspectOps, options: PageOpt
         },
         hint: hintOf(ctx),
         stripHeight: options.stripHeight,
+        shown: ctx.shown,
         stepper,
       },
       runs: built.runs,
@@ -139,6 +156,7 @@ export function buildPage(ctx: InspectContext, ops: InspectOps, options: PageOpt
       sheet: null,
       hint: hintOf(ctx),
       stripHeight: options.stripHeight,
+      shown: ctx.shown,
       stepper,
     },
     runs: built.runs,

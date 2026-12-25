@@ -901,7 +901,11 @@ export function isRequiredSearch(effect: EffectSpec): boolean {
  * unless the effect says it is a search (`chooseCards.search`: "searches the top X cards of their deck for a card").
  */
 export function isOptionalSearch(effect: EffectSpec): boolean {
-  if (effect.kind !== "chooseCards" || effect.min !== 0) return false;
+  return effect.kind === "chooseCards" && effect.min === 0 && isDeckSearch(effect);
+}
+
+/** Whether a `chooseCards` searches a deck, alone or among other zones, rather than looking at its top cards. */
+export function isDeckSearch(effect: Extract<EffectSpec, { kind: "chooseCards" }>): boolean {
   if (effect.search !== true && looksAtTopCards(effect.from)) return false;
   return readsDeck(effect.from) || listsDeckZone(effect.from);
 }

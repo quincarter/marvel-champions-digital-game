@@ -29,7 +29,7 @@ const BOARD_BACK = row(
 );
 const EVIDENCE_SETUPS = row(
   "Preparación de las pruebas",
-  "Después de renovar las manos iniciales, cada prueba que tengáis ofrece a cada héroe su Preparación: un contador de Secreto para buscar en tu colección, o 1 de Amenaza para buscar en tu mazo.",
+  "Después de renovar las manos iniciales, cada prueba que tengáis hace dos ofertas a cada héroe: un contador de Secreto para buscar en tu colección, y 1 de Amenaza para buscar en tu mazo.",
 );
 const EXPERT = row(
   "Campaña en modo Experto",
@@ -38,7 +38,7 @@ const EXPERT = row(
 const RECORDED = (extra: string) =>
   row(
     "Se anota al final",
-    `Los secretos y la cara de cada Miembro de la junta van al registro. ${extra}Un Miembro de la junta sin secretos da una prueba.`,
+    `Los secretos y la cara de cada Miembro de la junta van al registro. ${extra}Si queda al menos un Miembro de la junta sin secretos que no haya cambiado de bando, conseguís una prueba.`,
   );
 
 export const BRIEFING_NOTES_ES: Readonly<Record<string, readonly BriefingNoteEs[]>> = {
@@ -63,18 +63,15 @@ export const BRIEFING_NOTES_ES: Readonly<Record<string, readonly BriefingNoteEs[
     ),
     row(
       "El registro sigue moviéndose",
-      "Se gane o se pierda, esta noche añade sus propias marcas antes de la Preparación del siguiente número.",
+      "Si ganáis, esta noche añade sus propias marcas antes de la Preparación del siguiente número.",
     ),
   ],
   "sm/venom-goblin": [
     row(
       "El registro de reputación se cierra aquí",
-      "Cada marca que hizo el grupo en toda la partida se gasta por fin, para bien o para mal.",
+      "Cada efecto de Preparación que añadieron las marcas del grupo se aplica una última vez, para bien o para mal.",
     ),
-    row(
-      "Puntuación final opcional",
-      "El registro puede anotar hasta dónde llegó la reputación, cuando este número se decida en un sentido u otro.",
-    ),
+    row("Puntuación final opcional", "Si ganáis, el registro puede anotar hasta dónde llegó la reputación."),
   ],
 
   "mojo/magog": [
@@ -170,7 +167,7 @@ export const BRIEFING_NOTES_ES: Readonly<Record<string, readonly BriefingNoteEs[
     ),
     row(
       "Se reparte a Tom Cassidy el Negro",
-      "Se reparten boca abajo a cada jugador una o dos cartas de su conjunto. Una carta va al mazo de Encuentros.",
+      "Se baraja con sus Sauces animados y se reparte una carta boca abajo a cada jugador. Otra va al mazo de Encuentros.",
     ),
     row("Se anota el daño de Hope", "Lo herida que esté Hope cuando ganes pasa al siguiente número."),
   ],
@@ -213,10 +210,7 @@ export const BRIEFING_NOTES_ES: Readonly<Record<string, readonly BriefingNoteEs[
   ],
   "aos/batroc": [
     BOARD_BACK,
-    row(
-      "Nivel de alerta",
-      "Empieza con tanta Amenaza como Esbirros y planes secundarios se anotaron tras el escenario 1.",
-    ),
+    row("Nivel de alerta", "Gana tanta Amenaza como Esbirros y planes secundarios se anotaron tras el escenario 1."),
     EVIDENCE_SETUPS,
     EXPERT,
     RECORDED("También se anotan los Prisioneros liberados en juego. "),

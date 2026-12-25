@@ -6,14 +6,17 @@ The villain's taunt after a lost issue and the ways forward: the torn photo, and
 
 ## Properties
 
-| Name    | What it is                                               |
-| ------- | -------------------------------------------------------- |
-| `model` | `RewindPageModel` (`components/rewind/rewind.types.ts`). |
-| `phone` | Reflected from the model: stacked, tighter gutters.      |
+| Name       | What it is                                                                |
+| ---------- | ------------------------------------------------------------------------- |
+| `model`    | `RewindPageModel` (`components/rewind/rewind.types.ts`).                  |
+| `phone`    | Reflected from the model: stacked, tighter gutters.                       |
+| `lost`     | Reflected: the page behind the villain is black and white.                |
+| `entering` | Set while an entrance plays: `tear` right after a loss, `back` otherwise. |
 
 ## Events
 
 - `mc-rewind`: a `RewindEvent` (`rewind`, `same-hands`, `edit-decks`, `saga`, `back`, `retry`).
+- `mc-rewind-rendered`: the controls sit where they will stay (once an entrance is over).
 
 ## Files
 

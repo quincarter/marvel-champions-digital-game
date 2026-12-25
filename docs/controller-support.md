@@ -103,7 +103,8 @@ Positional names (Xbox letters; PlayStation and Switch glyphs are drawn at the s
 | LB / RB (hold) + face  |                                                                                                          | Team rail, by seat order (A B X Y): LB + face View, RB + face Act (#1079)                |
 
 Start as forward, on every screen: a forward button is only pressed while it is ready, so a greyed Pay or a pick that
-can't be confirmed yet leaves Start to open Pause. The glyph beside each forward button shows Start.
+can't be confirmed yet leaves Start to open Pause. The glyph beside each forward button shows Start. The one exception is
+the setup screen ("Setting up the table"): MENU is on it all the time, so Start opens Pause there, over a decision too.
 
 Keyboard on the board (one-handed, by physical key; the Keyboard hand setting mirrors it onto IJKL): **WASD** move,
 **Space** select, **Q** back, **E** inspect, **Z X C V** Attack / Thwart / Recover / Change form, **1-4** abilities,

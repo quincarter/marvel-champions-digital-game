@@ -159,6 +159,27 @@ describe("wave 11 fne/echo/identity", () => {
       expect(discardCodes(declined.state)).toContain(ARMY_OF_ONE);
     });
 
+    it("Echo is eliminated: another player's event under her goes to that player's discard pile (RRG 1.8 pp. 34, 45)", () => {
+      let s = withForm(withForm(newGame(1, true), { heroForm: 0 }), { heroForm: 0 }, P2);
+      s = drive(s, endTurn(P1)).state;
+      expect(s.step).toMatchObject({ phase: "player", activePlayerId: P2 });
+      const [event, ...paid] = playerOf(s, P2).hand.slice(0, 3);
+      s = patchInstance(s, event!, { cardId: cardId(HAYMAKER) });
+      for (const id of paid) s = patchInstance(s, id, { cardId: cardId(ENERGY) });
+      const tucked = drive(s, play(P2, event!, paid)).state;
+      expect(inst(tucked, identityOf(tucked)).tucked).toEqual([event]);
+      // Echo has no hit points left when the other player's attack is swept.
+      const run = drive(patchInstance(tucked, identityOf(tucked), { damage: 99 }), {
+        type: "basicAttack",
+        playerId: P2,
+        attackerInstanceId: identityOf(tucked, P2),
+        targetInstanceId: tucked.villains[0]!.instanceId,
+      });
+      expect(playerOf(run.state, P1).eliminated).toBe(true);
+      expect(playerOf(run.state, P2).discard).toContain(event);
+      expect(inst(run.state, identityOf(run.state)).tucked).toEqual([]);
+    });
+
     it("does not answer an identity-specific event (Study the Tape)", () => {
       const staged = handOf(heroGame(), STUDY_THE_TAPE);
       const run = drive(staged.state, play(P1, staged.ids[0]!));

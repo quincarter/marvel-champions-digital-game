@@ -251,6 +251,7 @@ function setChosenSchemeAside(scenarioNumber: number, prefix: string, citation: 
   return {
     id: `${prefix}.scheme-set-aside`,
     text: "Set the chosen player side scheme aside, with what its environment hands out, to be put into play by the next instruction.",
+    unprinted: true,
     citation,
     step: {
       kind: "betweenGames",
@@ -290,6 +291,7 @@ function recordEncounterCard(scenarioNumber: number, prefix: string, citation: s
   return {
     id: `${prefix}.encounter-card-record`,
     text: "Take the encounter card listed in the campaign log in the same row as the chosen player side scheme: add it to the cards recorded for the encounter deck, and set every recorded encounter card aside.",
+    unprinted: true,
     citation,
     step: {
       kind: "betweenGames",
@@ -343,6 +345,7 @@ function earnedEnvironments(prefix: string, citation: string, text: string): rea
     {
       id: `${prefix}.environments-set-aside`,
       text: "Set each earned campaign environment aside, to be put into play by the next instruction.",
+      unprinted: true,
       citation,
       step: {
         kind: "betweenGames",
@@ -548,6 +551,7 @@ const environmentAndTough: readonly CampaignInstruction[] = [
   {
     id: "mc40.s2.setup.environment-set-aside",
     text: "Set the earned campaign environment aside, to be put into play by the next instruction.",
+    unprinted: true,
     citation: "MC40 p. 11",
     step: {
       kind: "betweenGames",
