@@ -189,7 +189,7 @@ export const CAMPAIGN_MAP_ES: Readonly<Partial<Record<keyof typeof CAMPAIGN_MAP_
   "map.aoa.nextMachine": "El camino a casa está bajo la ciudadela. Lee el número y prepárate para jugar.",
   "map.aoa.nextCairo": "La máquina está abierta. Lee el número y prepárate para jugar.",
   "map.aoa.institute": "Instituto Xavier",
-  "map.aoa.hideout": "La base de los X-Men",
+  "map.aoa.hideout": "Base de la Patrulla-X",
   "map.aoa.citadel": "La ciudadela",
   "map.aoa.machine": "El portal temporal",
   "map.aoa.cairo": "El Cairo",

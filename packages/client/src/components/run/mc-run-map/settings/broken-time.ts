@@ -105,7 +105,7 @@ function cairo({ left, right, from, floor, x, y, r }: MapFrame, wide: boolean) {
     <circle class="sun" cx=${x + r * 0.55} cy=${y - r * 0.55} r=${r * (wide ? 1.25 : 0.5)}></circle>
     </g>
     ${pyramid(1.15, 0.5)}${pyramid(0, 1)}
-    <path class="dune" d=${`M${start} ${floor}V${sand + 4}Q${(start + right) / 2} ${sand - height * 0.05} ${right} ${sand + 6}V${floor}Z`}></path>`;
+    <path class="dune" d=${`M${start} ${floor}V${sand + 4}Q${(start + right) / 2} ${sand - height * 0.05} ${right} ${sand - 2}V${floor}Z`}></path>`;
 }
 
 /**

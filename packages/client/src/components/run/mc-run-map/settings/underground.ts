@@ -171,7 +171,7 @@ const draw: MapSettingArt["draw"] = (layout, places) => {
     svg`<path class="night" d=${box(0, frame.from, width, frame.floor)}></path>${starsIn({ left: 0, right: width, top: frame.from, base: frame.floor }, seed, 18)}`;
   return svg`${earth(deep.from, deep.floor)}${tunnels(deep, wide, deep.from)}
     ${night(site, 41)}${reached(1) ? yard(site, site.floor) : nothing}
-    ${night(orphans, 42)}${reached(2) ? home(orphans, orphans.floor) : nothing}
+    ${night(orphans, 42)}<path class="turf" d=${`M0 ${site.floor}H${width}`}></path>${reached(2) ? home(orphans, orphans.floor) : nothing}
     ${earth(cellar.from, cellar.floor)}${reached(3) ? lab(cellar, wide, cellar.from) : nothing}
     ${night(future, 43)}${reached(4) ? rift(future, wide) : nothing}`;
 };
