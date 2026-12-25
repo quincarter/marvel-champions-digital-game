@@ -1,6 +1,6 @@
 import { css, nothing, svg } from "lit";
 import { groundsOf, randomOf, ridgeOf, skylineOf, type MapGround } from "../../../../view/campaign-map-scenery.js";
-import type { MapSettingArt } from "./setting.js";
+import { starsIn, type MapSettingArt } from "./setting.js";
 
 /** The size of a building on a place's ground: what fits between its caption and the foot, and across it. */
 const unitOf = ({ left, right, base, top, node }: MapGround, wide: boolean): number =>
@@ -120,12 +120,8 @@ function mansion(ground: MapGround, wide: boolean, reached: boolean) {
 /** Orbit: stars, and once the team is up there the Earth below Magneto's rock. */
 function orbit(ground: MapGround, wide: boolean, reached: boolean) {
   const { left, right, base, top, foot, node } = ground;
-  const random = randomOf(23);
   const [from, over] = [wide ? left + (right - left) * 0.2 : left, wide ? 0 : top + (base - top) * 0.12];
-  const stars = Array.from({ length: 46 }, (_, index) => {
-    const [x, y] = [from + random() * (right - from), over + random() * (base - over)];
-    return svg`<circle class=${`star t${index % 3}`} cx=${x} cy=${y} r=${0.7 + random() * 1.4}></circle>`;
-  });
+  const stars = starsIn({ left: from, right, top: over, base }, 23, 46);
   const sky = wide
     ? nothing
     : svg`<rect class="void" x=${left} y=${over} width=${right - left} height=${foot - over}></rect>`;
@@ -276,16 +272,6 @@ const styles = css`
   .mutant-america .void {
     fill: #070918;
   }
-  .mutant-america .star {
-    fill: #fff6df;
-    animation: mutant-twinkle 4s ease-in-out var(--from, 0s) infinite;
-  }
-  .mutant-america .t1 {
-    --from: 0.9s;
-  }
-  .mutant-america .t2 {
-    --from: 1.8s;
-  }
   .mutant-america .air {
     fill: #7fd8ff;
     opacity: 0.45;
@@ -320,11 +306,6 @@ const styles = css`
   @keyframes mutant-scan {
     to {
       transform: rotate(-16deg);
-    }
-  }
-  @keyframes mutant-twinkle {
-    50% {
-      opacity: 0.3;
     }
   }
 `;

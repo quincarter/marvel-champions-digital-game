@@ -30,6 +30,7 @@ export const MUT_GEN_MAP: CampaignMap = {
     {
       kind: "issue",
       nodeId: "master-mold",
+      next: "map.mut_gen.nextMagneto",
       name: "map.mut_gen.factory",
       spot: { wide: { x: 0.5, y: 0.33 }, tall: { x: 0.26, y: 0.472 } },
       window: { file: "04-gyrich", x: 1440, y: 570, size: 290 },
@@ -59,8 +60,10 @@ export const MUT_GEN_MAP: CampaignMap = {
     { field: "findThePrisoners", is: true, say: "map.mut_gen.memory.prisoners" },
     { field: "surpriseAttack", is: true, say: "map.mut_gen.memory.surprise" },
     { field: "jubilee", is: true, say: "map.mut_gen.memory.jubilee" },
+    { field: "jubilee", was: true, is: false, say: "map.mut_gen.memory.jubileeLost" },
     { field: "captives", say: "map.mut_gen.memory.captives" },
     { field: "heldAllies", say: "map.mut_gen.memory.held" },
+    { field: "futurePastVictoryDisplay", say: "map.mut_gen.memory.futureBeaten" },
     { field: "futurePast", say: "map.mut_gen.memory.future" },
   ],
 };

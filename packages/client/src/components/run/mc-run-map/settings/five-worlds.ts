@@ -1,18 +1,10 @@
 import { css, svg, type SVGTemplateResult } from "lit";
 import { panelsOf, randomOf, skylineOf, type MapPanel } from "../../../../view/campaign-map-scenery.js";
-import type { MapSettingArt } from "./setting.js";
+import { starsIn, type MapSettingArt } from "./setting.js";
 
 /** The six Infinity Stones: Space, Mind, Reality, Power, Time, Soul. */
 const STONES = ["#4d8dff", "#ffe14d", "#ff4d4d", "#b06bff", "#4fe08a", "#ff9a3c"];
 const RAINBOW = ["#ff5f6d", "#ff9a3c", "#ffe14d", "#5be08a", "#4d8dff", "#b06bff"];
-
-function stars({ left, right, top, base }: MapPanel, seed: number, many: number) {
-  const random = randomOf(seed);
-  return Array.from({ length: many }, (_, index) => {
-    const [x, y] = [left + random() * (right - left), top + random() * (base - top)];
-    return svg`<circle class=${`star t${index % 3}`} cx=${x} cy=${y} r=${0.7 + random() * 1.5}></circle>`;
-  });
-}
 
 /** Knowhere: the severed head of a Celestial, with a town lit up inside it. */
 function knowhere(panel: MapPanel) {
@@ -24,7 +16,7 @@ function knowhere(panel: MapPanel) {
     const [across, down] = [random() * 2 - 1, random()];
     return `M${x + across * u * (1.1 - down * 0.45)} ${y - u * 0.95 + down * u * 2.3}h3v3h-3Z`;
   });
-  return svg`${stars(panel, 3, 40)}
+  return svg`${starsIn(panel, 3, 40)}
     <path class="skull" d=${`M${x - 1.35 * u} ${y}C${x - 1.5 * u} ${y - 2.1 * u} ${x + 1.5 * u} ${y - 2.1 * u} ${x + 1.35 * u} ${y}L${x + 0.95 * u} ${y + 0.75 * u}L${x + 0.72 * u} ${y + 1.6 * u}H${x - 0.72 * u}L${x - 0.95 * u} ${y + 0.75 * u}Z`}></path>
     <path class="crown" d=${`M${x - 0.16 * u} ${y - 0.1 * u}L${x - 0.3 * u} ${y - 1.5 * u}Q${x} ${y - 1.66 * u} ${x + 0.3 * u} ${y - 1.5 * u}L${x + 0.16 * u} ${y - 0.1 * u}Z`}></path>
     <path class="eye" d=${eye(-1) + eye(1)}></path>
@@ -52,7 +44,7 @@ function tower({ left, right, base, x, y, unit: u, node }: MapPanel) {
 function sanctuary(panel: MapPanel) {
   const { x, y, unit: u } = panel;
   const keel = y + 0.5 * u;
-  return svg`${stars(panel, 9, 44)}
+  return svg`${starsIn(panel, 9, 44)}
     ${STONES.map((colour, index) => {
       const turn = Math.PI * (0.86 - (index * 0.72) / 5);
       const size = 0.15 * u;
@@ -173,16 +165,6 @@ const styles = css`
   .five-worlds .w4 .sky {
     fill: #d98524;
   }
-  .five-worlds .star {
-    fill: #fff6df;
-    animation: worlds-twinkle 4s ease-in-out var(--from, 0s) infinite;
-  }
-  .five-worlds .t1 {
-    --from: 0.9s;
-  }
-  .five-worlds .t2 {
-    --from: 1.8s;
-  }
   .five-worlds .skull {
     fill: #8a6bc9;
     stroke: #150c33;
@@ -229,12 +211,12 @@ const styles = css`
   }
   .five-worlds .engine {
     fill: #ffb53c;
-    animation: worlds-twinkle 1.6s ease-in-out infinite;
+    animation: map-twinkle 1.6s ease-in-out infinite;
   }
   .five-worlds .gem {
     stroke: #f2fbff;
     stroke-width: 1.5;
-    animation: worlds-twinkle 2.8s ease-in-out var(--from, 0s) infinite;
+    animation: map-twinkle 2.8s ease-in-out var(--from, 0s) infinite;
   }
   .five-worlds .hel-light {
     fill: #4fe08a;
@@ -285,11 +267,6 @@ const styles = css`
   .five-worlds .door,
   .five-worlds .rock {
     fill: #6b3508;
-  }
-  @keyframes worlds-twinkle {
-    50% {
-      opacity: 0.35;
-    }
   }
   @keyframes worlds-breathe {
     50% {

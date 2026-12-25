@@ -260,7 +260,7 @@ describe("the ground campaigns' maps", () => {
     expect(map().stage.setting).toBe("five-worlds");
     expect(looks(map)).toEqual(["won", "won", "won", "won", "next"]);
     expect(plateOf(map, "ebony-maw")).toContain("Cosmo joined you");
-    expect(plateOf(map, "tower-defense")).toMatch(/saved the shawarma place.*Black Swan got away/);
+    expect(plateOf(map, "tower-defense")).toMatch(/saved the shawarma place.*Nobody stopped Black Swan/);
     expect(plateOf(map, "thanos")).toContain("System Shock");
     expect(plateOf(map, "hela")).toMatch(/Norn Stones.*Odin has his armor back/);
     const early = await mapOf((service) => seedMtsRun(service, "afterIssue2"));
@@ -275,9 +275,31 @@ describe("the ground campaigns' maps", () => {
     expect(plateOf(map, "master-mold")).toContain("You found the prisoners");
     expect(plateOf(map, "mansion-attack")).toContain("You broke the surprise attack");
     expect(plateOf(map, "magneto")).toContain("The Blackbird is ready for orbit");
+    expect(plateOf(map, "master-mold")).not.toContain("Jubilee");
     const early = await mapOf((service) => seedMutGenRun(service, "afterIssue2"));
+    expect(plateOf(early, "master-mold")).toContain("Magneto knows the way");
     expect(JSON.stringify([early("mansion-attack").plate, early("magneto").plate])).not.toMatch(
       /mansion|magneto|asteroid/i,
     );
+  }, 60_000);
+
+  it("says Jubilee was lost where she was lost, and only if she had joined", async () => {
+    // Her side of the log, as it stood before each of the two issues that can drop her (MC32 pp. 12, 16).
+    const withJubilee = (before: Readonly<Record<string, boolean>>) =>
+      mapOf(async (service) => {
+        const record = await seedMutGenRun(service, "afterIssue4");
+        const history = record.history.map((entry) => {
+          const value = before[entry.nodeId];
+          if (value === undefined) return entry;
+          const shared = { ...entry.logBefore.shared, jubilee: { kind: "flag" as const, value } };
+          return { ...entry, logBefore: { ...entry.logBefore, shared } };
+        });
+        const changed = { ...record, history };
+        await service.storage.put(changed);
+        return changed;
+      });
+    const map = await withJubilee({ "master-mold": true, "mansion-attack": false });
+    expect(plateOf(map, "master-mold")).toContain("You lost Jubilee here");
+    expect(plateOf(map, "mansion-attack")).not.toContain("Jubilee");
   }, 60_000);
 });

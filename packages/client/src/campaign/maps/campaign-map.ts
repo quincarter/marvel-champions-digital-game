@@ -32,6 +32,8 @@ export interface MapMemorySpec {
   readonly field: string;
   /** For a yes-or-no field: the answer it is about. */
   readonly is?: boolean;
+  /** With `is`: only when the log held this answer before the issue, for something lost rather than never had. */
+  readonly was?: boolean;
   /** What it says, by how much was written; `{count}` and `{cards}` (the names) are filled in. */
   readonly say: PluralBase;
 }

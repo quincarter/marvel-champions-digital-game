@@ -93,11 +93,20 @@ function victoryWritesOf(definition: CampaignDefinition, entry: CampaignHistoryE
   return resolvedWritesOf(entry).filter((write) => victory.has(write.step.instructionId));
 }
 
-function memoriesOf(specs: readonly MapMemorySpec[], writes: readonly LogWriteGroup[]): readonly MapMemory[] {
+function memoriesOf(
+  specs: readonly MapMemorySpec[],
+  won: CampaignHistoryEntry | undefined,
+  writes: readonly LogWriteGroup[],
+): readonly MapMemory[] {
+  const wasOf = (field: string): boolean => {
+    const before = won?.logBefore.shared[field];
+    return before?.kind === "flag" && before.value;
+  };
   return specs.flatMap((spec): readonly MapMemory[] => {
     const mine = writes.filter((write) => write.field === spec.field);
     if (spec.is !== undefined) {
       const last = mine.at(-1)?.value;
+      if (spec.was !== undefined && wasOf(spec.field) !== spec.was) return [];
       return last?.kind === "flag" && last.value === spec.is ? [{ spec, count: 1, cardIds: [] }] : [];
     }
     const cardIds = mine.flatMap((write) => cardsOf(write.value));
@@ -185,7 +194,7 @@ export function campaignMapModelOf(
         row,
         losses: games.filter((entry) => entry.outcome !== "won").length,
         earned: earnedOf(log.seats, wallet, writes),
-        memories: memoriesOf(map.memories, writes),
+        memories: memoriesOf(map.memories, won, writes),
       },
     ];
   });
