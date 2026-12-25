@@ -522,7 +522,9 @@ export class Reactions {
 
   #true(game: GameState, due: Due, deps: EngineDeps): boolean {
     const speaker = game.players.find((seat) => seat.identity.cardId === due.line.speaker?.cardId);
-    return !speaker?.eliminated && stillHolds(game, due.moment, deps);
+    // Several villains: the one talking may be defeated while the hero it talks about stands.
+    const gone = game.villains.some((villain) => villain.instanceId === due.line.instanceId && villain.defeated);
+    return !speaker?.eliminated && !gone && stillHolds(game, due.moment, deps);
   }
 
   /** A swap is the same villain on another card: what was said of the one is said of the other. */
