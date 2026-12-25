@@ -106,9 +106,11 @@ Rules for the page:
 - **Videos:** H.264 `.mp4` under `img/`, muted, with `controls`, a `poster` frame of the same size and an `aria-label`.
   A desktop clip can `autoplay` and `loop`; a phone clip gets `preload="none"` and no autoplay. The landing stage shows
   the poster, so pick a frame that tells the story. A report with videos may reach about 4 MB.
-- **Many short animations:** v1.11.0's carousel (`.reel`) shows eleven without a script. Each slide is a `<picture>` with an
-  animated `.avif` behind `prefers-reduced-motion: no-preference` and a lazy `.webp` still of the same size, so a slide loads
-  when it comes into view. The section images show every slide, as stills.
+- **Many short animations:** v1.11.0's carousel (`.reel`) shows eleven without a script: muted `.mp4` clips with
+  `autoplay loading="lazy" preload="none"`, a `.webp` poster, and a `media` query on the source so reduced motion keeps the
+  poster. Check one in Playwright's WebKit too, since the iPhone, Mac and Linux apps use it: it has no scroll markers, and
+  the Windows build shows no AVIF and stops any looping video after one pass, even on a bare page, so start each clip on
+  its finished picture. The section images show every slide.
 - Don't leave a test build's numbers unexplained: if a shot shows a made-up version, say so in its caption.
 - **No new `html` or `body` rules beyond the ones already there,** and use `max-width` and `min-width` media queries,
   which the history page turns into container queries.

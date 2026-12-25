@@ -145,19 +145,23 @@ async function shootSizes(out) {
 async function cutSections(out) {
   const { page } = await openPage(reportOf("en"), SECTION_WIDTH, 980, 2);
   await settle(page);
-  // A video shows its poster, a frame picked for it, instead of wherever playback happens to be.
-  await page.evaluate(() => {
+  // A video becomes its poster, a frame picked for it: Chromium doesn't draw every poster of a page full of videos.
+  await page.evaluate(async () => {
     for (const video of document.querySelectorAll("video[poster]")) {
-      video.autoplay = false;
-      video.controls = false;
-      video.load();
+      const { display, objectFit, border, borderRadius, background, boxShadow } = getComputedStyle(video);
+      const image = Object.assign(new Image(+video.getAttribute("width"), +video.getAttribute("height")), {
+        src: video.poster,
+        className: video.className,
+      });
+      Object.assign(image.style, { display, objectFit, border, borderRadius, background, boxShadow });
+      Object.assign(image.style, { width: "100%", height: "auto" });
+      await image.decode();
+      video.replaceWith(image);
     }
-    // An animated picture shows its still, and a carousel shows every slide.
-    for (const source of document.querySelectorAll("picture source")) source.remove();
   });
   // Those links lead back to the history, and the images are for GitHub.
   await page.addStyleTag({
-    content: `[data-history-link]{display:none !important}
+    content: `[data-history-link],.reel-nav{display:none !important}
       .reel{flex-wrap:wrap;gap:24px !important;scroll-marker-group:none !important}
       .reel figure{flex:0 0 calc(50% - 12px) !important}
       .reel figure:first-child{flex-basis:100% !important}

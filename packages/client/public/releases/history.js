@@ -269,8 +269,8 @@
     page.querySelectorAll("[data-history-link]").forEach((link) => link.remove());
     for (const el of page.querySelectorAll("[src]")) el.src = new URL(el.getAttribute("src"), url).href;
     for (const el of page.querySelectorAll("[poster]")) el.poster = new URL(el.getAttribute("poster"), url).href;
-    for (const el of page.querySelectorAll("[srcset]")) el.srcset = new URL(el.getAttribute("srcset"), url).href;
-    for (const el of page.querySelectorAll("[href]")) el.href = new URL(el.getAttribute("href"), url).href;
+    for (const el of page.querySelectorAll('[href]:not([href^="#"])'))
+      el.href = new URL(el.getAttribute("href"), url).href;
     const report = {
       css: reportStyles([...page.querySelectorAll("style")].map((s) => s.textContent).join("\n")),
       html: page.body.innerHTML,
@@ -438,6 +438,15 @@
         draw(`${stripHtml(entry, index)}<div id="report"></div>${notesHtml(release)}${pagerHtml(index)}`);
         reportRoot = main.querySelector("#report").attachShadow({ mode: "open" });
         reportRoot.innerHTML = `<style>${report.css}</style>${report.html}`;
+        // A link inside the report scrolls to its target: the address bar's # names the release.
+        reportRoot.addEventListener("click", (event) => {
+          const link = event.target.closest('a[href^="#"]');
+          if (!link) return;
+          event.preventDefault();
+          reportRoot
+            .getElementById(link.getAttribute("href").slice(1))
+            ?.scrollIntoView({ block: "nearest", inline: "center" });
+        });
       } else {
         const release = await loadNotes(entry.version);
         if (id !== routeId) return;
