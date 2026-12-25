@@ -13,6 +13,7 @@ import { BRIEFING_EVENT, type BriefingDetail } from "../../../components/briefin
 import { currentNodeIdOf } from "../../../view/campaign-issue-pick.js";
 import { balancedTogglesIn } from "../../../view/mission-guide.js";
 import { issueScenarioIdOf } from "../../mission-guide/page-model.js";
+import { appSession } from "../../../session.js";
 import { liveWatchDefault } from "../../../platform/live-watch.js";
 import { requestScreenAsync } from "../../../ui/transitions.js";
 import type { CardId } from "@mc/content";
@@ -122,6 +123,7 @@ export function startBriefingScreen(
         state,
         leases,
         hints,
+        reducedMotion: appSession().settings.reducedMotion,
         deckProblems: (record) => flow.deckProblems(record),
       });
     },

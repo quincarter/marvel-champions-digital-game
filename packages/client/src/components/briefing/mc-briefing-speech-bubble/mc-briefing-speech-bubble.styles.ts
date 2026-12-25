@@ -1,6 +1,23 @@
 import { css } from "lit";
 
+/** `--mc-bubble-pop` (an `animation` naming `mc-bubble-pop`) pops the bubble from its tail; unset, it just stands. */
 export const McBriefingSpeechBubbleStyles = css`
+  @keyframes mc-bubble-pop {
+    0% {
+      opacity: 0;
+      transform: scale(0.4);
+    }
+    55% {
+      opacity: 1;
+      transform: scale(1.05);
+    }
+    78% {
+      transform: scale(0.98);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
   :host {
     display: block;
     min-width: 0;
@@ -17,6 +34,9 @@ export const McBriefingSpeechBubbleStyles = css`
     border: 3px solid var(--mc-line-ink);
     border-radius: 16px;
     box-shadow: 5px 5px 0 var(--mc-fill-ink);
+    /* The tail's middle, where it leaves the portrait. */
+    transform-origin: -12px 22px;
+    animation: var(--mc-bubble-pop, none);
   }
   .bubble::before,
   .bubble::after {
