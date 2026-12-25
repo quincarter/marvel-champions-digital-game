@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { applyCommand, type Command, type GameEvent, type GameState } from "@mc/engine";
-import { GMW_CAMPAIGN_DEFINITION, MTS_CAMPAIGN_DEFINITION } from "@mc/cards";
+import { CAMPAIGNS } from "@mc/cards";
 import { BATTLE_STORIES } from "../campaign/battle/index.js";
 import { CampaignService } from "../campaign/campaign-service.js";
 import { seedMtsComposed } from "../campaign/dev-fixtures.js";
@@ -167,9 +167,8 @@ describe("the written lines", () => {
   });
 
   test("read only fields the campaign's log keeps, on nodes it has", () => {
-    const definitions = { gmw: GMW_CAMPAIGN_DEFINITION, mts: MTS_CAMPAIGN_DEFINITION };
     for (const [box, story] of boxes) {
-      const definition = definitions[box as keyof typeof definitions];
+      const definition = CAMPAIGNS[box]!;
       const nodes = definition.graph.nodes.map((node) => node.id);
       const fields = definition.logFields.map((field) => field.id);
       for (const [node, beats] of Object.entries(story)) {
