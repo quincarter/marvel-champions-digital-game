@@ -1,0 +1,132 @@
+/** What the battle-story tests share: a campaign's battles reached for real, and real commands played in them. */
+import { applyCommand, type Command, type GameEvent, type GameState, type InstanceId } from "@mc/engine";
+import { cardId } from "@mc/content";
+import { CampaignService } from "../campaign/campaign-service.js";
+import { BATTLE_STORIES } from "../campaign/battle/index.js";
+import { seedComposedAfter } from "../campaign/dev-fixtures.js";
+import { POOL_CARDS, POOL_DEPS } from "../content/pool.js";
+import { MemoryCampaignStorage, type CampaignRecord } from "../engine/campaign-storage.js";
+import { MemoryGameStorage } from "../engine/game-storage.js";
+import { EngineSessionCore } from "../engine/session-core.js";
+import { battleLinesFor, battleOpening } from "./battle-story-model.js";
+
+/** Where an issue's battle is played: the box that has lines for it. */
+const at = (nodeId: string) => ({
+  scenarioId: nodeId,
+  campaign: { campaignId: Object.keys(BATTLE_STORIES).find((box) => BATTLE_STORIES[box]?.[nodeId])!, nodeId },
+});
+const NONE: ReadonlySet<string> = new Set();
+const cardPool = Object.fromEntries(POOL_CARDS.map((card) => [card.id as string, card]));
+export type LogEntries = NonNullable<GameState["campaign"]>["log"]["shared"];
+export interface Played {
+  readonly state: GameState;
+  readonly events: readonly GameEvent[];
+}
+
+/** `command`, then every choice answered with its fewest picks. */
+export function play(game: GameState, command: Command | null): Played {
+  const events: GameEvent[] = [];
+  let state = game;
+  let next = command;
+  for (let step = 0; step < 80; step++) {
+    if (next) {
+      const result = applyCommand(state, next, POOL_DEPS);
+      if (!result.ok) throw new Error(JSON.stringify(result.error));
+      state = result.state;
+      events.push(...result.events);
+    }
+    const choice = state.pendingChoice;
+    if (!choice || state.outcome) return { state, events };
+    const selectedOptionIds = choice.options.slice(0, choice.minSelections).map((option) => option.optionId);
+    next = { type: "resolveChoice", playerId: choice.playerId, choiceId: choice.choiceId, selectedOptionIds };
+  }
+  throw new Error("still choosing");
+}
+
+export const first = (game: GameState) => game.players.find((seat) => seat.playerId === game.firstPlayerId)!;
+export const patch = (game: GameState, id: InstanceId, change: object): GameState => ({
+  ...game,
+  instances: { ...game.instances, [id]: { ...game.instances[id]!, ...change } },
+});
+/** `card`'s copy in this game: the one holding threat, when other copies are still in the encounter deck. */
+export const find = (game: GameState, card: string) => {
+  const copies = Object.values(game.instances).filter((instance) => (instance.cardId as string) === card);
+  const found = copies.find((instance) => instance.threat > 0) ?? copies[0];
+  if (!found) throw new Error(`${card} is not in this game`);
+  return found.instanceId;
+};
+export const withLog = (game: GameState, shared: LogEntries): GameState => ({
+  ...game,
+  campaign: {
+    ...game.campaign!,
+    log: { ...game.campaign!.log, shared: { ...game.campaign!.log.shared, ...shared } },
+  },
+});
+export const lines = (node: string, played: Played) =>
+  battleLinesFor(played.events, played.state, at(node), NONE).map((line) => line.id);
+export const openingWith = (game: GameState, node: string, shared: LogEntries) =>
+  battleOpening(withLog(game, shared), at(node)).map((line) => line.id);
+
+/** `scheme` one threat from cleared, then a real thwart by the first player's hero. */
+export const clear = (game: GameState, scheme: string): Played => {
+  const id = find(game, scheme);
+  const hero = first(game).identity.instanceId;
+  return play(patch(patch(game, id, { threat: 1 }), hero, { exhausted: false, statuses: NO_STATUSES }), {
+    type: "basicThwart",
+    playerId: first(game).playerId,
+    thwarterInstanceId: hero,
+    schemeInstanceId: id,
+  });
+};
+/** The main scheme filled by hand, so its next stage is revealed. */
+export const advance = (game: GameState) =>
+  play(game, {
+    type: "adjust",
+    playerId: first(game).playerId,
+    adjustment: { kind: "threat", instanceId: game.mainScheme.instanceId, amount: 60 },
+  });
+/** The villain in play one hit from defeat, then a real attack by the first player's hero. */
+export const beatVillain = (game: GameState): Played => {
+  const hero = first(game).identity.instanceId;
+  const ready = patch(game, hero, { exhausted: false, statuses: NO_STATUSES });
+  return play(patch(ready, game.activeVillainId, { damage: 99, statuses: NO_STATUSES }), {
+    type: "basicAttack",
+    playerId: first(game).playerId,
+    attackerInstanceId: hero,
+    targetInstanceId: game.activeVillainId,
+  });
+};
+const NO_STATUSES = { stunned: 0, confused: 0, tough: 0 };
+export const cards = (...ids: string[]) => ({ kind: "cardList", cardIds: ids.map((id) => cardId(id)) }) as const;
+
+export const flag = (value: boolean) => ({ kind: "flag", value }) as const;
+export const number = (value: number) => ({ kind: "number", value }) as const;
+/** Damage put on a card by hand. */
+export const hurt = (game: GameState, card: string, amount: number) =>
+  play(game, {
+    type: "adjust",
+    playerId: first(game).playerId,
+    adjustment: { kind: "damage", instanceId: find(game, card), amount },
+  });
+
+/** Every issue's battle, reached by winning the ones before it, its opening choices answered, in hero form. */
+export async function battlesOf<Node extends string>(
+  nodes: readonly Node[],
+  seed: (service: CampaignService) => Promise<CampaignRecord>,
+): Promise<Record<Node, GameState>> {
+  const battles = {} as Record<Node, GameState>;
+  for (const [wins, node] of nodes.entries()) {
+    const service = new CampaignService({
+      storage: new MemoryCampaignStorage(),
+      campaignDeps: { pool: cardPool },
+      engineDeps: POOL_DEPS,
+    });
+    const composed = await seedComposedAfter(service, await seed(service), wins);
+    const started = await new EngineSessionCore({ storage: new MemoryGameStorage() }).start(
+      service.launchConfig(composed),
+    );
+    const game = play({ ...started.snapshot.state, cardPool } as GameState, null).state;
+    battles[node] = play(game, { type: "changeForm", playerId: first(game).playerId }).state;
+  }
+  return battles;
+}

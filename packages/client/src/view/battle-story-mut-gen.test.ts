@@ -1,0 +1,97 @@
+import type { GameState } from "@mc/engine";
+import { beforeAll, describe, expect, test } from "vitest";
+import { seedFreshRun } from "../campaign/dev-fixtures.js";
+import {
+  advance,
+  battlesOf,
+  beatVillain,
+  cards,
+  clear,
+  flag,
+  hurt,
+  lines,
+  openingWith,
+  type LogEntries,
+} from "./battle-story-test-kit.js";
+
+const NODES = ["sabretooth", "project-wideawake", "master-mold", "mansion-attack", "magneto"] as const;
+let battles: Record<(typeof NODES)[number], GameState>;
+beforeAll(async () => {
+  battles = await battlesOf(NODES, (service) => seedFreshRun(service, "mut_gen"));
+}, 120_000);
+
+describe("Mutant Genesis's battle lines", () => {
+  test("Sabretooth: the senator found, the police won over", () => {
+    const game = battles.sabretooth;
+    expect(openingWith(game, "sabretooth", {})).toEqual(["sabretooth-opening", "sabretooth-role"]);
+    expect(lines("sabretooth", clear(game, "32065a"))).toEqual(["sabretooth-found"]);
+    expect(lines("sabretooth", clear(game, "32171a"))).toEqual(["sabretooth-police"]);
+  });
+
+  test("Project Wideawake: Jubilee and Magneto join, and the upgrade line follows the log", () => {
+    const game = battles["project-wideawake"];
+    const opening = (earned: boolean) => openingWith(game, "project-wideawake", { frightenedPolice: flag(earned) });
+    expect(opening(true)).toEqual(["wideawake-opening", "wideawake-upgrade"]);
+    expect(opening(false)).toEqual(["wideawake-opening", "wideawake-no-upgrade"]);
+    const joined = clear(game, "32088a");
+    expect(lines("project-wideawake", joined)).toEqual(["wideawake-jubilee"]);
+    expect(lines("project-wideawake", hurt(joined.state, "32088b", 3))).toContain("wideawake-jubilee-down");
+    expect(lines("project-wideawake", clear(game, "32172a"))).toEqual(["wideawake-magneto"]);
+    expect(lines("project-wideawake", clear(game, "32100"))).toEqual(["wideawake-captive"]);
+  });
+
+  test("an ally who is one of the heroes is never said to have joined", () => {
+    const game = battles["project-wideawake"];
+    const heroNamed = (name: string) => {
+      const hero = Object.values(game.cardPool).find((card) => card.type === "hero_identity" && card.name === name)!;
+      const [seat, ...others] = game.players;
+      return { ...game, players: [{ ...seat!, identity: { ...seat!.identity, cardId: hero.id } }, ...others] };
+    };
+    expect(lines("project-wideawake", { ...clear(game, "32088a"), state: heroNamed("Jubilee") })).toEqual([]);
+    expect(lines("project-wideawake", { ...clear(game, "32172a"), state: heroNamed("Magneto") })).toEqual([]);
+  });
+
+  test("Master Mold: who came along, the prisoners, and the second stage", () => {
+    const game = battles["master-mold"];
+    const opening = (shared: LogEntries) => openingWith(game, "master-mold", shared)[1];
+    expect(opening({ jubilee: flag(true), captives: cards("32105") })).toBe("mold-jubilee");
+    expect(opening({ jubilee: flag(false), captives: cards("32105") })).toBe("mold-captives");
+    expect(opening({ jubilee: flag(false), captives: cards(), enemyOfMyEnemy: flag(true) })).toBe("mold-upgrade");
+    expect(lines("master-mold", clear(game, "32173a"))).toEqual(["mold-prisoners"]);
+    expect(lines("master-mold", advance(game))).toEqual(["mold-agenda"]);
+  });
+
+  test("Mansion Attack: each room as it comes, the next raider, and nothing once the last one falls", () => {
+    const game = battles["mansion-attack"];
+    const opening = (shared: LogEntries) => openingWith(game, "mansion-attack", shared)[1];
+    expect(opening({ heldAllies: cards("32012"), jubilee: flag(true) })).toBe("mansion-lost");
+    expect(opening({ heldAllies: cards(), jubilee: flag(true) })).toBe("mansion-jubilee");
+    expect(lines("mansion-attack", clear(game, "32174a"))).toEqual(["mansion-defenses"]);
+    const rooms = ["mansion-atrium", "mansion-cafeteria", "mansion-court", "mansion-courtyard"];
+    const [room, ...more] = lines("mansion-attack", advance(game));
+    expect(rooms).toContain(room);
+    expect(more).toEqual([]);
+    const next = beatVillain(game);
+    expect(next.state.activeVillainId).not.toBe(game.activeVillainId);
+    expect(lines("mansion-attack", next)).toEqual(["mansion-next"]);
+    const won = beatVillain(next.state);
+    expect(won.state.outcome?.result).toBe("win");
+    expect(lines("mansion-attack", won)).toEqual([]);
+  });
+
+  test("Magneto: the three side schemes in turn, his fortress, and both later stages", () => {
+    const game = battles.magneto;
+    const opening = (shared: LogEntries) => openingWith(game, "magneto", shared)[1];
+    expect(opening({ futurePast: cards("32150", "32151", "32152"), jubilee: flag(true) })).toBe("magneto-future");
+    expect(opening({ futurePast: cards("32150"), jubilee: flag(true) })).toBe("magneto-jubilee");
+    const boarded = clear(game, "32144a");
+    expect(lines("magneto", boarded)).toEqual(["magneto-boarded"]);
+    const sabotaged = clear(boarded.state, "32144b");
+    expect(lines("magneto", sabotaged)).toEqual(["magneto-sabotaged"]);
+    expect(lines("magneto", clear(sabotaged.state, "32145a"))).toEqual(["magneto-strain"]);
+    expect(lines("magneto", clear(game, "32175a"))).toEqual(["magneto-fortress"]);
+    const factory = advance(game);
+    expect(lines("magneto", factory)).toEqual(["magneto-factory"]);
+    expect(lines("magneto", advance(factory.state))).toEqual(["magneto-rule"]);
+  });
+});

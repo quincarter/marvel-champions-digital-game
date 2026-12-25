@@ -124,10 +124,14 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState): boolean {
 
 /** The log this game was composed with, so a retried or resumed issue remembers the same past. */
 function holds(beat: BattleBeat, game: GameState): boolean {
+  if (beat.unlessHero && game.players.some((seat) => nameOf(game, seat.identity.cardId) === beat.unlessHero))
+    return false;
   if (!beat.when) return true;
   const { flag, is, atLeast = 1 } = beat.when;
   return countOf(game.campaign?.log.shared[flag]) >= atLeast === is;
 }
+
+const nameOf = (game: GameState, id: CardId): string | undefined => game.cardPool[id as string]?.name;
 
 function countOf(value: LogValue | undefined): number {
   switch (value?.kind) {

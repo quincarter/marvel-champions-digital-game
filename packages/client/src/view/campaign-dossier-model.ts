@@ -304,7 +304,7 @@ const WORLD_FIELD_PRESENTATION: Readonly<Record<string, FieldPresentation | { re
   // Cards in the victory display only wait for the removal that follows (the Log shows each removal).
   futurePastVictoryDisplay: { hidden: true },
   futurePast: { label: "Future Past cards", when: "Recorded; shuffled into later encounter decks." },
-  jubilee: { label: "Jubilee", when: "Recorded: starts in play each later issue." },
+  jubilee: { label: "Jubilee", when: "In play at a win: starts the next issue with you." },
   captives: { label: "Captives", when: "Recorded: each may be shuffled into a deck later." },
   heldAllies: { label: "Allies struck", when: "Held under Find the Prisoners or Rescue Captives; out for good." },
   // MC27 p. 5/p. 22: the reputation track itself — every scenario's own victory bullet adds to it, and it drives a

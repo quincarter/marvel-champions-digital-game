@@ -1,0 +1,106 @@
+import { abilityId, cardId } from "@mc/content";
+import type { GameState } from "@mc/engine";
+import { beforeAll, describe, expect, test } from "vitest";
+import { seedNextEvolRun } from "../campaign/dev-fixtures.js";
+import {
+  advance,
+  battlesOf,
+  beatVillain,
+  cards,
+  clear,
+  find,
+  first,
+  lines,
+  number,
+  openingWith,
+  patch,
+  play,
+  type LogEntries,
+} from "./battle-story-test-kit.js";
+
+const NODES = ["morlock-siege", "on-the-run", "juggernaut", "mister-sinister", "stryfe"] as const;
+let battles: Record<(typeof NODES)[number], GameState>;
+beforeAll(async () => {
+  battles = await battlesOf(NODES, (service) => seedNextEvolRun(service, "fresh"));
+}, 120_000);
+
+/** The campaign side scheme this battle was composed with, whichever it is. */
+const picked = (game: GameState) => {
+  const schemes = ["40190a", "40191a", "40192a", "40193a", "40194a", "40195a"];
+  return schemes.find((id) => Object.values(game.instances).some((instance) => instance.cardId === id))!;
+};
+
+describe("NeXt Evolution's battle lines", () => {
+  test("Morlock Siege: the scheme cleared, the doors broken, and a Marauder routed", () => {
+    const game = battles["morlock-siege"];
+    expect(openingWith(game, "morlock-siege", {})).toEqual(["siege-opening", "siege-opening-scheme"]);
+    expect(lines("morlock-siege", clear(game, picked(game)))).toEqual(["siege-scheme"]);
+    expect(lines("morlock-siege", advance(game))).toEqual(["siege-inside"]);
+    const routed = beatVillain(game);
+    expect(routed.state.activeVillainId).not.toBe(game.activeVillainId);
+    expect(lines("morlock-siege", routed)).toContain("siege-routed");
+  });
+
+  test("On the Run: the Morlocks repay a debt, and the villain beaten once is not beaten", () => {
+    const game = battles["on-the-run"];
+    const opening = (saved: number, earned: LogEntries[string]) =>
+      openingWith(game, "on-the-run", { morlocksSaved: number(saved), environmentsEarned: earned })[1];
+    expect(opening(2, cards("40190b"))).toBe("run-morlocks");
+    expect(opening(0, cards("40190b"))).toBe("run-environments");
+    expect(opening(0, cards())).toBe("run-alone");
+    // A Marauder minion may have guard: gone first.
+    const engaged = Object.values(game.instances).filter((minion) => minion.engagedWith === game.firstPlayerId);
+    const alone = engaged.reduce((state, { instanceId }) => {
+      const adjustment = { kind: "discardFromPlay", instanceId } as const;
+      return play(state, { type: "adjust", playerId: first(game).playerId, adjustment }).state;
+    }, game);
+    const back = beatVillain(alone);
+    expect(back.state.outcome).toBeFalsy();
+    expect(lines("on-the-run", back)).toEqual(["run-desperate"]);
+  });
+
+  test("Juggernaut: his helmet comes off by the real Hero Action, once", () => {
+    const game = battles.juggernaut;
+    const opening = (earned: LogEntries[string]) => openingWith(game, "juggernaut", { environmentsEarned: earned })[1];
+    expect(opening(cards("40190b"))).toBe("jugg-environments");
+    expect(opening(cards())).toBe("jugg-no-environments");
+    const helmet = find(game, "40122a");
+    const seat = first(game);
+    // Three cards in hand that each pay with one physical resource (Web-Shooter).
+    const hand = seat.hand.slice(0, 3);
+    const ready = hand.reduce((state, id) => patch(state, id, { cardId: cardId("01008") }), game);
+    const off = play(ready, {
+      type: "useAbility",
+      playerId: seat.playerId,
+      cardInstanceId: helmet,
+      abilityId: abilityId("40122a.juggernauts-helmet-action"),
+      payment: hand.map((fromHand) => ({ fromHand })),
+    });
+    expect(off.state.instances[helmet]?.flipped).toBe(true);
+    expect(lines("juggernaut", off)).toEqual(["jugg-helmet"]);
+    expect(lines("juggernaut", clear(game, picked(game)))).toEqual(["jugg-scheme"]);
+  });
+
+  test("Mister Sinister: Hope as she was left, his hiding place found, and each stage after", () => {
+    const game = battles["mister-sinister"];
+    const opening = (damage: number) => openingWith(game, "mister-sinister", { hopeDamage3: number(damage) })[1];
+    expect(opening(1)).toBe("sinister-hope-hurt");
+    expect(opening(0)).toBe("sinister-hope-well");
+    expect(lines("mister-sinister", clear(game, "40146"))).toEqual(["sinister-found"]);
+    const second = advance(game);
+    const [power, ...more] = lines("mister-sinister", second);
+    expect(["sinister-flight", "sinister-strength", "sinister-telepathy"]).toContain(power);
+    expect(more).toEqual([]);
+    expect(lines("mister-sinister", advance(second.state))).toEqual(["sinister-ends"]);
+  });
+
+  test("Stryfe: Hope becomes a living bomb, then takes hold of it", () => {
+    const game = battles.stryfe;
+    const opening = (damage: number) => openingWith(game, "stryfe", { hopeDamage4: number(damage) })[1];
+    expect(opening(2)).toBe("stryfe-hope-hurt");
+    expect(opening(0)).toBe("stryfe-hope-well");
+    const bomb = beatVillain(game);
+    expect(lines("stryfe", bomb)).toEqual(["stryfe-bomb"]);
+    expect(lines("stryfe", clear(bomb.state, "40168b"))).toEqual(["stryfe-calm"]);
+  });
+});
