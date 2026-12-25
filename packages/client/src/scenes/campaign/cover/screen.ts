@@ -5,6 +5,7 @@
  */
 import "@mc/ui";
 import { COVER_EVENT, type CoverEvent } from "../../../components/cover/cover.types.js";
+import { campaignMapOf } from "../../../campaign/maps/index.js";
 import { campaignDefinitionIn, campaignRecordOf } from "../../../campaign/pack-campaigns.js";
 import { campaignCardsById } from "../../../content/campaign-pool.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
@@ -81,8 +82,8 @@ export function startCoverScreen(
       }
       let marketOpen = false;
       const definition = campaignDefinitionIn(campaignId, record ?? undefined);
-      if (record && definition && walletFieldsOf(definition)) {
-        // Whether the runner's very next question is Market-shaped, read without writing the run.
+      if (record && definition && walletFieldsOf(definition) && !campaignMapOf(campaignId)) {
+        // Only the Cover's own Market button asks; a campaign with a map leaves it to the map.
         try {
           marketOpen = await marketOpenOf(record);
         } catch {

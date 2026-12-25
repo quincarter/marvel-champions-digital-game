@@ -46,7 +46,7 @@ vi.mock("../../../campaign/story.js", () => ({ storyFor: () => ({}) }));
 vi.mock("../../../content/campaign-pool.js", () => ({ campaignCardsById: () => new Map() }));
 vi.mock("../../../view/campaign-run-model.js", () => ({ campaignRunModel: () => ({ issues: [] }) }));
 vi.mock("../../../views/run/mc-run-page/mc-run-page.js", () => ({}));
-vi.mock("./page-model.js", () => ({ runPageModelOf: (input: unknown) => input, SEALED_PIXEL_CELLS: 24 }));
+vi.mock("./page-model.js", () => ({ runPageModelOf: (input: unknown) => input }));
 vi.mock("../../../dom/pixelated-crop.js", () => ({
   pixelatedCrop: async () => null,
   pixelatedCropNow: () => undefined,

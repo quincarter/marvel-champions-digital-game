@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { GMW_MAP } from "../campaign/maps/gmw.js";
-import { mapLayoutOf, type MapNode } from "./campaign-map-layout.js";
+import { crewWidthOf, mapLayoutOf, type MapNode } from "./campaign-map-layout.js";
 
 const SIZES = [
+  [360, 398],
   [375, 398],
   [412, 655],
   [820, 948],
@@ -17,7 +18,12 @@ const gap = (a: MapNode, b: MapNode): number => Math.hypot(a.x - b.x, a.y - b.y)
 describe("mapLayoutOf", () => {
   it.each(SIZES)("keeps every place on the stage and apart from the others at %ix%i", (width, height) => {
     for (const here of GMW_MAP.places.keys()) {
-      const layout = mapLayoutOf({ width, height }, GMW_MAP.start, GMW_MAP.places, here);
+      const layout = mapLayoutOf({ width, height }, GMW_MAP.start, GMW_MAP.places, here, 4);
+      // Four heroes, where their flight ends.
+      const crew = Number(layout.flight.split(" ").at(-2));
+      const wide = crewWidthOf(4, layout.face);
+      expect(layout.beside ? crew : crew - wide / 2).toBeGreaterThanOrEqual(0);
+      expect(layout.beside ? crew + wide : crew + wide / 2).toBeLessThanOrEqual(layout.width);
       layout.nodes.forEach((node, index) => {
         expect(node.x - node.r).toBeGreaterThanOrEqual(0);
         expect(node.x + node.r).toBeLessThanOrEqual(layout.width);
@@ -31,7 +37,7 @@ describe("mapLayoutOf", () => {
   });
 
   it("flies the route as far as the crew, and leaves the rest ahead", () => {
-    const at = (here: number) => mapLayoutOf({ width: 1440, height: 772 }, GMW_MAP.start, GMW_MAP.places, here);
+    const at = (here: number) => mapLayoutOf({ width: 1440, height: 772 }, GMW_MAP.start, GMW_MAP.places, here, 4);
     const legs = (path: string): number => path.split("C").length - 1;
     expect([legs(at(0).flown), legs(at(0).ahead)]).toEqual([1, 8]);
     expect([legs(at(3).flown), legs(at(3).ahead)]).toEqual([4, 5]);

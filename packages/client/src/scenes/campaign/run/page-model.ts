@@ -20,7 +20,7 @@ import { runMapPageOf, type RunMapInput } from "./map-page-model.js";
 import type { StatusState } from "../status/status-state.js";
 
 /** How many pixels across a sealed issue's page is baked: few enough that no panel line or figure reads through. */
-export const SEALED_PIXEL_CELLS = 24;
+const SEALED_PIXEL_CELLS = 24;
 
 export interface RunPageInput {
   /** The page's size, as the campaign screens lay themselves out. */

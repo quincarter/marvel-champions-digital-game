@@ -141,7 +141,7 @@ export class McRunMap extends LitElement {
   }
 
   #layout(m: RunMapModel): MapLayout {
-    return mapLayoutOf(this.box ?? UNMEASURED, m.start, m.places, m.here);
+    return mapLayoutOf(this.box ?? UNMEASURED, m.start, m.places, m.here, m.crew.length);
   }
 
   #sky(m: RunMapModel, layout: MapLayout) {
@@ -231,10 +231,9 @@ export class McRunMap extends LitElement {
   }
 
   #crew(m: RunMapModel, layout: MapLayout) {
-    const face = Math.min(44, Math.max(28, layout.nodes[m.here]!.r * 0.52));
     return html`<div
       class=${layout.beside ? "crew beside" : "crew"}
-      style=${styleMap({ "offset-path": `path("${layout.flight}")`, "--face": `${face}px` })}
+      style=${styleMap({ "offset-path": `path("${layout.flight}")`, "--face": `${layout.face}px` })}
       aria-hidden="true"
     >
       <span class="ship"

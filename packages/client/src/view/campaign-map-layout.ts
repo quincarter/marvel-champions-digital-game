@@ -33,6 +33,8 @@ export interface MapLayout {
   readonly flight: string;
   /** The crew stands to the right of `here`, so the flight ends at their left edge rather than their middle. */
   readonly beside: boolean;
+  /** The size of one of the crew's faces. */
+  readonly face: number;
 }
 
 /** A wide map is never narrower, nor a tall one's place nearer the next, than these: below them it scrolls. */
@@ -44,6 +46,12 @@ const TALL_FOOT = 32;
 
 /** How far off a porthole's rim the crew stands. */
 const PERCH = 12;
+
+/** How near the side of the stage they come. */
+const EDGE = 4;
+
+/** The crew's width in faces: the flame, the first face, and what each one after it adds (`mc-run-map.styles.ts`). */
+export const crewWidthOf = (heroes: number, face: number): number => (0.86 + 0.72 * heroes) * face;
 
 export const mapShapeOf = (width: number, height: number): MapShape => (width > height * 1.1 ? "wide" : "tall");
 
@@ -71,6 +79,8 @@ export function mapLayoutOf(
   start: MapSpot,
   places: readonly MapLayoutPlace[],
   here: number,
+  /** How many heroes the crew is. */
+  heroes: number,
 ): MapLayout {
   const shape = mapShapeOf(size.width, size.height);
   const wide = shape === "wide";
@@ -88,13 +98,17 @@ export function mapLayoutOf(
   const curve = curveOf([from, ...nodes]);
   // The crew stands on top of a place, or clear of the caption that is there: beside a Market on a short map, and on an
   // issue's far shoulder from the Market before it on a tall one.
+  const face = Math.min(44, Math.max(28, (nodes[here]?.r ?? 0) * 0.52));
   const short = isShortMap(size.width, size.height);
   const perch = (node: MapNode, place: MapLayoutPlace): MapPoint => {
     const reach = node.r + (short ? PERCH / 2 : PERCH);
     if (short && place.kind === "market") return { x: node.x + reach, y: node.y + node.r * 0.4 };
     return wide || place.kind === "market"
       ? { x: node.x, y: node.y - reach }
-      : { x: node.x - reach * Math.SQRT1_2, y: node.y - reach * Math.SQRT1_2 };
+      : {
+          x: Math.max(node.x - reach * Math.SQRT1_2, crewWidthOf(heroes, face) / 2 + EDGE),
+          y: node.y - reach * Math.SQRT1_2,
+        };
   };
   const target = nodes[here];
   let flight = "";
@@ -113,5 +127,6 @@ export function mapLayoutOf(
     ahead: target && here < nodes.length - 1 ? [`M${at(target)}`, ...curve.slice(here + 1)].join(" ") : "",
     flight,
     beside: short && places[here]?.kind === "market",
+    face,
   };
 }
