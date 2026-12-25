@@ -312,7 +312,7 @@ export class SetupDealScene extends Phaser.Scene {
         if (shift === 0) return hoverCardsOf(this);
         return new Map([...hoverCardsOf(this)].map(([id, rect]) => [id, { ...rect, y: rect.y - shift }]));
       },
-      docked: () => choiceDock() ?? peekBanner(),
+      covers: () => [choiceDock(), peekBanner()],
       area: (pointer) => {
         const { width, height } = this.scale.gameSize;
         // Desktop and mouse only, and nothing over the scene except a choice docked beside it or tucked into its banner.

@@ -125,7 +125,7 @@ describe("the card popover and a sheet docked over its scene (#1687)", () => {
     const { scene, update } = fakeScene();
     const top = { x: 0, y: 48, width: 360, height: 56 };
     let banner = { x: 0, y: 724, width: 360, height: 56 };
-    const hover = new HoverPreview(scene, { area: () => null, docked: () => banner });
+    const hover = new HoverPreview(scene, { area: () => null, covers: () => [null, banner] });
     hover.pin(() => ({
       id: "01092" as InstanceId,
       rect: { x: 120, y: 90, width: 96, height: 134 },

@@ -104,8 +104,7 @@ describe("hoverArea", () => {
 });
 
 describe("hoverRoomBeside", () => {
-  test("the whole area with no sheet docked, or one that does not reach into it", () => {
-    expect(hoverRoomBeside(VIEWPORT, null)).toEqual(VIEWPORT);
+  test("the whole area beside a sheet that does not reach into it", () => {
     expect(hoverRoomBeside(VIEWPORT, { x: VIEWPORT.width, y: 0, width: 400, height: 900 })).toEqual(VIEWPORT);
   });
 

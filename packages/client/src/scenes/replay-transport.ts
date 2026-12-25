@@ -35,6 +35,7 @@ import { onLanguageChange } from "../language-change.js";
 import { t } from "../i18n/translate.js";
 import { accent, surface, typeRole } from "../tokens.js";
 import { destroyChildren } from "../ui/destroy-children.js";
+import { setReplayCover } from "../view/replay-cover.js";
 import { GlyphHints, type CustomSpecs } from "../ui/glyph-hints.js";
 import { onTap, tapId } from "../ui/tap.js";
 import { fitTight, McButton, paintPanel } from "../ui/widgets.js";
@@ -366,6 +367,7 @@ export class ReplayTransportOverlay extends Phaser.Scene {
     this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.#endDrag, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#alive = false;
+      setReplayCover(null);
       unPosition();
       unLive();
       unLocked();
@@ -858,6 +860,7 @@ export class ReplayTransportOverlay extends Phaser.Scene {
     board?.setReplayBarTop(onTop);
     const bar = board?.replayBarRect(onTop) ?? null;
     this.#drawnKey = this.#placementKey(board);
+    setReplayCover(bar);
     if (!host || !state || !bar) return;
     const { info } = state;
     if (replayInspecting()) {
@@ -893,7 +896,10 @@ export class ReplayTransportOverlay extends Phaser.Scene {
     // Nothing under the bar is tapped through its ink, its gaps or its banner.
     this.#swallow(whole);
 
-    this.#drawBanner(layout, info, onTop);
+    const strip = this.#drawBanner(layout, info, onTop);
+    const top = Math.min(whole.y, strip?.y ?? whole.y);
+    const bottom = Math.max(whole.y + whole.height, strip ? strip.y + strip.height : 0);
+    setReplayCover({ ...whole, y: top, height: bottom - top });
     this.#drawSeek(layout, state);
 
     const shown = this.#drag?.position ?? state.position;
@@ -1106,7 +1112,7 @@ export class ReplayTransportOverlay extends Phaser.Scene {
     this.add.zone(rect.x, rect.y, rect.width, rect.height).setOrigin(0, 0).setInteractive();
   }
 
-  #drawBanner(layout: TransportLayout, info: ReplayPositionState["info"], onTop: boolean): void {
+  #drawBanner(layout: TransportLayout, info: ReplayPositionState["info"], onTop: boolean): Rect | null {
     const banner = bannerOf(info);
     const message = this.#flash
       ? this.#flash
@@ -1122,7 +1128,7 @@ export class ReplayTransportOverlay extends Phaser.Scene {
             { n: banner.n },
           )
         : seatNoteFor(this.#host);
-    if (!message) return;
+    if (!message) return null;
     const rect = layout.banner;
     // Two lines on a narrow screen, so the strip is as tall as it needs to be, growing upward from the bar.
     const wide = rect.width >= 640;
@@ -1141,6 +1147,7 @@ export class ReplayTransportOverlay extends Phaser.Scene {
     this.children.moveTo(g, this.children.getIndex(label));
     label.setY(strip.y + strip.height / 2);
     this.#swallow(strip);
+    return strip;
   }
 
   #drawSeek(layout: TransportLayout, state: ReplayPositionState): void {

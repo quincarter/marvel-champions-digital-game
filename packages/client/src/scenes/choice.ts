@@ -1110,6 +1110,9 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#guideRailUp = guideRailWidth > 0;
     this.#drawnBackOut = null;
 
+    // Gone until this draw shows it again (`#drawPeekBanner`), whichever sheet the new decision gets.
+    setPeekBanner(null);
+
     // W6 (docs/phase4-screen-gaps.md): a dedicated presentation for the defend prompt, over the same PendingChoice
     // and answered with the same `resolveChoice` command the bare list below sends — see `#drawDefendChoice`'s own
     // doc comment for why this branches before `asCards` rather than becoming a fifth `ChoiceRef` case there. It
@@ -1170,7 +1173,6 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#padPeek = () => phase()?.padPeek();
       this.#padExpand = () => phase()?.padExpand();
     }
-    if (!peekingNow) setPeekBanner(null);
     this.#bannerOnly = peekingNow;
     if (canPeek && !host?.peek) this.#logPeekKey = key;
     if (peekingNow) {

@@ -70,6 +70,7 @@ test.describe("a window too short to dock the decision", () => {
 
   test("peeking at the setup, Hydra Prison's popover opens clear of the banner", async ({ page }) => {
     test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
     await openApp(page, ZOLA, { landing: "SetupDeal" });
     const peek = await waitFor(() => peekDebug(page, "peekRect"), "PEEK AT TABLE", 60_000);
     expect(await debug<Rect>(page, "dock")).toBeNull();
@@ -89,12 +90,15 @@ test.describe("a window too short to dock the decision", () => {
     await restOn(page, cards[0]![1]);
     const popover = await waitFor(() => debug<Rect>(page, "hoverRect"), "Hydra Prison's popover");
     expect(clearOf(popover, banner), `popover ${JSON.stringify(popover)}, banner ${JSON.stringify(banner)}`).toBe(true);
+    expect(errors).toEqual([]);
   });
 });
 
-test("watching a replay, a hand card's popover opens clear of the replay bar", async ({ page }) => {
+// `other=1`: a replay from another release, whose notice strip the transport draws on top of its bar.
+test("watching a replay, a hand card's popover opens clear of the replay bar and its notice", async ({ page }) => {
   test.setTimeout(150_000);
-  await openApp(page, "screen=replay&commands=12", { landing: "Board" });
+  const errors = trackPageErrors(page);
+  await openApp(page, "screen=replay&commands=12&other=1", { landing: "Board" });
   const table = await waitFor(
     () =>
       page.evaluate(async () => {
@@ -115,6 +119,7 @@ test("watching a replay, a hand card's popover opens clear of the replay bar", a
     60_000,
   );
   await settle(page);
+  // Near the card's top: a hand card's foot can be under the bar.
   await restOn(page, { ...table.card, height: 60 });
   const popover = await waitFor(
     () =>
@@ -123,5 +128,7 @@ test("watching a replay, a hand card's popover opens clear of the replay bar", a
       ),
     "the hand card's popover",
   );
-  expect(popover.y + popover.height).toBeLessThanOrEqual(table.bar.y);
+  // The strip is 22 px, just above the bar.
+  expect(popover.y + popover.height).toBeLessThanOrEqual(table.bar.y - 22);
+  expect(errors).toEqual([]);
 });

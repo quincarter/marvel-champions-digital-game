@@ -383,10 +383,9 @@ export function hoverPlacement(
 /**
  * The part of `area` a popover may be drawn in while a decision sheet is docked over it: the largest of the four sides
  * of the sheet. The sheet is a scene above the one whose cards are hovered, so a popover reaching under it loses its
- * text (#1687). The whole area when nothing is docked, or when the sheet leaves no side to draw in.
+ * text (#1687). The whole area when the sheet does not reach into it, or leaves no side to draw in.
  */
-export function hoverRoomBeside(area: Rect, sheet: Rect | null): Rect {
-  if (!sheet) return area;
+export function hoverRoomBeside(area: Rect, sheet: Rect): Rect {
   const right = area.x + area.width;
   const bottom = area.y + area.height;
   const sheetRight = sheet.x + sheet.width;

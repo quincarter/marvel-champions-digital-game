@@ -117,11 +117,11 @@ export interface HoverPreviewDeps {
    */
   readonly area: (pointer: Phaser.Input.Pointer) => Rect | null;
   /**
-   * A sheet or banner a scene above this one draws over part of that area (`choiceDock`, `peekBanner`, a replay's bar), or null. The
-   * pointer may rest on any card in the area, but the popover, pinned or not, is sized and placed beside the sheet,
-   * never under it (#1687).
+   * What scenes above this one draw over part of that area: a docked sheet (`choiceDock`), a peeking one's banner
+   * (`peekBanner`), a replay's bar (`replayCover`). The pointer may rest on any card in the area, but the popover,
+   * pinned or not, is sized and placed clear of them, never under them (#1687).
    */
-  readonly docked?: () => Rect | null;
+  readonly covers?: () => readonly (Rect | null)[];
   /**
    * Skip a card already drawn large (`hoverWorthShowing`). Off unless set: the popover is the setting's size or 1.5x
    * the card as drawn, whichever is larger (`hoverCardSize`), so a large card on the table (the hero panel) still gets
@@ -130,8 +130,12 @@ export interface HoverPreviewDeps {
   readonly skipLarge?: boolean;
 }
 
-const sameRect = (a: Rect | null, b: Rect | null): boolean =>
-  a === b || (!!a && !!b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height);
+const sameRects = (a: readonly Rect[], b: readonly Rect[]): boolean =>
+  a.length === b.length &&
+  a.every((rect, i) => {
+    const other = b[i]!;
+    return rect.x === other.x && rect.y === other.y && rect.width === other.width && rect.height === other.height;
+  });
 
 /** True when the pointer is a mouse (or pen): a touch has long-press Inspect instead. */
 export const isMousePointer = (pointer: Phaser.Input.Pointer): boolean =>
@@ -237,8 +241,8 @@ export class HoverPreview {
   #fadedKey: string | null = null;
   #visual: Phaser.GameObjects.Container | null = null;
   #size: Size = { width: 0, height: 0 };
-  /** The docked sheet the shown popover was sized beside (`#room`), if any. */
-  #besideSheet: Rect | null = null;
+  /** The covers the shown popover was sized beside (`#room`). */
+  #besideCovers: readonly Rect[] = [];
   /** The pinned target's `minHeight` while its popover is being built. */
   #minHeight = 0;
   /** The finger a long-press Peek is sized around (`peekCardSize`) while its popover is being built, else null. */
@@ -387,11 +391,7 @@ export class HoverPreview {
     this.#peekAt = null;
     if (!built) return;
     this.#shownId = target.id;
-    this.#waitingKey = built.waitingFor;
-    this.#scanned = built.scanned;
-    this.#visual = built.container;
-    this.#besideSheet = this.deps.docked?.() ?? null;
-    this.#size = built.size;
+    this.#adopt(built);
     built.container.setPosition(...this.#pinnedAt(target));
     this.#coverDom();
     if (instant || appSession().settings.reducedMotion) return;
@@ -527,7 +527,7 @@ export class HoverPreview {
    * banner that moved (MOVE pressed by key or pad, which redraws only the sheet's scene) has it built again beside it.
    */
   #onUpdate(): void {
-    if (this.#visual && !sameRect(this.#besideSheet, this.deps.docked?.() ?? null)) {
+    if (this.#visual && !sameRects(this.#besideCovers, this.#covers())) {
       this.#rebuild();
       return;
     }
@@ -542,15 +542,32 @@ export class HoverPreview {
     const pointer = this.#pointer;
     // Under a routed page the canvas is hidden: the shell's DOM popover shows the card instead, with no hole (#1149).
     if (!pointer || canvasHidden()) return null;
-    // On the sheet itself: its scene takes the pointer, so this one hears no move off the card.
-    const sheet = this.deps.docked?.() ?? null;
-    if (sheet && rectContains(sheet, pointer.x, pointer.y)) return null;
+    // On a cover itself: its scene takes the pointer, so this one hears no move off the card.
+    if (this.#covers().some((cover) => rectContains(cover, pointer.x, pointer.y))) return null;
     return this.deps.area(pointer);
   }
 
-  /** Where in `area` the popover is sized and placed: clear of a docked sheet. */
+  #covers(): readonly Rect[] {
+    return (this.deps.covers?.() ?? []).filter((rect) => rect !== null);
+  }
+
+  /** Takes a built popover as the one shown. */
+  #adopt(built: {
+    readonly container: Phaser.GameObjects.Container;
+    readonly size: Size;
+    readonly waitingFor: string | null;
+    readonly scanned: boolean;
+  }): void {
+    this.#waitingKey = built.waitingFor;
+    this.#scanned = built.scanned;
+    this.#visual = built.container;
+    this.#size = built.size;
+    this.#besideCovers = this.#covers();
+  }
+
+  /** Where in `area` the popover is sized and placed: clear of everything drawn over it. */
   #room(area: Rect): Rect {
-    return hoverRoomBeside(area, this.deps.docked?.() ?? null);
+    return this.#covers().reduce(hoverRoomBeside, area);
   }
 
   /** The popover's key for the card the pointer is resting on, or null: outside the area, not over a card, or something else drawn on top. */
@@ -737,11 +754,7 @@ export class HoverPreview {
       }
       this.#pendingId = null;
       this.#shownId = id;
-      this.#waitingKey = built.waitingFor;
-      this.#scanned = built.scanned;
-      this.#visual = built.container;
-      this.#besideSheet = this.deps.docked?.() ?? null;
-      this.#size = built.size;
+      this.#adopt(built);
       this.#place(pointer, area);
       this.#fadeIn(built.container, instant);
       return;
@@ -765,11 +778,7 @@ export class HoverPreview {
     this.#pendingId = null;
     this.#shownId = id;
     this.#shownPlain = "signature" in built ? (built.signature as string) : null;
-    this.#waitingKey = built.waitingFor;
-    this.#scanned = built.scanned;
-    this.#visual = built.container;
-    this.#besideSheet = this.deps.docked?.() ?? null;
-    this.#size = built.size;
+    this.#adopt(built);
     this.#place(pointer, area);
     this.#fadeIn(built.container, instant);
   }
