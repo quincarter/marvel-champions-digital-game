@@ -8,9 +8,9 @@ import { McAftermathRecapStyles } from "./mc-aftermath-recap.styles.js";
 
 /**
  * # Aftermath recap
- * What the issue wrote in the campaign log (#1681): a box per rulebook instruction, holding each thing it logged with a mark for
- * which way it counts and what it changes later, then why it was recorded and the page that says so. While the page arrives the
- * boxes come in one at a time, their marks stamp on and a number counts up.
+ * What the issue wrote in the campaign log (#1681): a box per rulebook instruction, holding each thing it logged with a
+ * mark for which way it counts and what it changes later, then why it was recorded and the page that says so. While the
+ * page arrives the boxes come in one at a time, their marks stamp on and a number counts up.
  *
  * @element mc-aftermath-recap
  * @prop model - `AftermathRecapModel`.

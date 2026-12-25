@@ -1,7 +1,7 @@
 /**
  * The Aftermath's "what went in the log" (#1681): one row per thing the fold just wrote, with why it was recorded (the
- * instruction as the rulebook prints it) and what it changes later. Read back from the finished history entry through the
- * Dossier's own log model, so both screens name a change with the same words; nothing here decides anything.
+ * instruction as the rulebook prints it) and what it changes later. Read back from the finished history entry through
+ * the Dossier's own log model, so both screens name a change with the same words; nothing here decides anything.
  *
  * Only the victory instructions count: the same entry also holds what the issue's setup wrote (units spent at the
  * Market), which the player saw happen before the game.
@@ -64,9 +64,9 @@ const reads = (instruction: CampaignInstruction, field: string): boolean =>
   JSON.stringify([instruction.step, instruction.when ?? null]).includes(`"${field}"`);
 
 /**
- * The rulebook's sentence behind an instruction. A second half the box splits off keeps a note of ours (`unprinted`): its
- * sentence is the printed one it follows. One printed as the end of a sentence ("… then mark that number of nodes") is
- * quoted with its beginning.
+ * The rulebook's sentence behind an instruction. A second half the box splits off keeps a note of ours (`unprinted`):
+ * its sentence is the printed one it follows. One printed as the end of a sentence ("… then mark that number of nodes")
+ * is quoted with its beginning.
  */
 export function printedReasonOf(
   instructions: readonly CampaignInstruction[],
@@ -92,10 +92,10 @@ function issuesAhead(record: CampaignLog, { graph }: CampaignDefinition, nodeId:
 }
 
 /**
- * The first later issue whose printed setup (its own, or every issue's) reads `field`, and that instruction in the rulebook's words. Null when none does.
- * One the log itself has switched on (MC27 p. 22's reputation nodes) runs in every issue still to come, which it says first.
- * An instruction this run's modes ignore (an expert campaign's) is not one that will run, and the one that asks a defeated
- * player whether to rejoin is about them, not about the value.
+ * The first later issue whose printed setup (its own, or every issue's) reads `field`, and that instruction in the
+ * rulebook's words. Null when none does. One the log itself has switched on (MC27 p. 22's reputation nodes) runs in
+ * every issue still to come, which it says first. An instruction this run's modes ignore (an expert campaign's) is not
+ * one that will run, and the one that asks a defeated player whether to rejoin is about them, not about the value.
  */
 export function laterUseOf(
   record: CampaignLog,

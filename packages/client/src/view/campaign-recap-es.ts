@@ -1,9 +1,9 @@
 /**
- * The game's own words in the Aftermath's recap and the Dossier's log, in Spanish (#1680): the log's headlines and the short sentences that say what
- * a line does later, which the log models write in English (`campaign-dossier-model.ts`, `campaign-write-words.ts`,
- * `campaign-mission-model.ts`, the boxes' pool copy). The client swaps them at display time and falls back to the English.
- * The rulebook's own sentences are quoted as printed, so they are not here. `campaign-recap-es.test.ts` checks every line of
- * a played run of each box has its Spanish.
+ * The game's own words in the Aftermath's recap and the Dossier's log, in Spanish (#1680): the log's headlines and the
+ * short sentences that say what a line does later, which the log models write in English (`campaign-dossier-model.ts`,
+ * `campaign-write-words.ts`, `campaign-mission-model.ts`, the boxes' pool copy). The client swaps them at display time
+ * and falls back to the English. The rulebook's own sentences are quoted as printed, so they are not here.
+ * `campaign-recap-es.test.ts` checks every line of a played run of each box has its Spanish.
  */
 import { languageNow } from "../i18n/translate.js";
 
@@ -186,10 +186,11 @@ const TEMPLATES: readonly (readonly [RegExp, (...parts: string[]) => string])[] 
   [/^(.+) removed from the campaign$/, (what) => `${what}: fuera de la campaña`],
   [/^(.+) added to campaign pool$/, (what) => `${what}: a la reserva de la campaña`],
   [/^(.+) added$/, (what) => `${what}: carta añadida`],
-  [/^(.+) recorded (.+)$/, (who, what) => `${who} anotó ${what}`],
+  [/^(.+) recorded (.+[^.])$/, (who, what) => `${who} anotó ${what}`],
   [/^(.+) took the (.+) role\.$/, (who, what) => `${who} tomó el rol ${what}.`],
   [/^Struck: (.+) (?:list of villains|mission side schemes)$/, (what) => `Tachado: ${what}`],
   [/^(\S+) villain: (.+)$/, (who, where) => `Villano ${who}: ${where}`],
+  [/^Checked off: (.+)\. ([^.]+\.)$/, (what, then) => `Tachado: ${what}. ${recapWordsEs(then)}`],
   [/^Checked off: (.+)$/, (what) => `Tachado: ${what}`],
   [/^Recorded: (.+)$/, (what) => `Anotado: ${what}`],
   [/^Earned: (.+)$/, (what) => `Ganado: ${what}`],

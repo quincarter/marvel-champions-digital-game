@@ -88,6 +88,9 @@ describe("EntranceController", () => {
     expect(other.entrance.holdsPress).toBe(true);
     pads = [pad(false)];
     expect(other.entrance.holdsPress).toBe(false);
+    // The same button again is a press of its own.
+    pads = [pad(true)];
+    expect(other.entrance.holdsPress).toBe(false);
   });
 
   for (const type of ["keydown", "wheel", "click"]) {

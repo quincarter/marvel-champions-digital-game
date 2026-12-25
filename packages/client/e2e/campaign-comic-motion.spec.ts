@@ -9,9 +9,9 @@ import {
 } from "./wave6-helpers-a.js";
 
 /**
- * Issue #1680 and #1681: a won issue's Aftermath says what went in the log, why and what it changes, after the comic of a
- * page-based box too; the Dossier marks what the last issue changed until that tab has been seen; and right after a loss the
- * villain tears through the page into Rewind, once. The runs are the `__mcCampaign` QA fixtures.
+ * Issue #1680 and #1681: a won issue's Aftermath says what went in the log, why and what it changes, after the comic of
+ * a page-based box too; the Dossier marks what the last issue changed until that tab has been seen; and right after a
+ * loss the villain tears through the page into Rewind, once. The runs are the `__mcCampaign` QA fixtures.
  */
 
 type Seeded = { readonly id?: string; readonly runId?: string };
@@ -124,8 +124,8 @@ test("with Reduced motion a loss shows Rewind at once", async ({ page }) => {
 });
 
 /**
- * Keeps every entrance open, so a press lands on it however slow the machine is. Animations stop once `freeze` is called (the
- * app's own opening waits for some) and run again after `freeze(false)`.
+ * Keeps every entrance open, so a press lands on it however slow the machine is. Animations stop once `freeze` is
+ * called (the app's own opening waits for some) and run again after `freeze(false)`.
  */
 async function holdEntrances(page: Page): Promise<(stopped?: boolean) => Promise<unknown>> {
   await page.addInitScript(() => void ((globalThis as { __mcHoldEntrances?: boolean }).__mcHoldEntrances = true));

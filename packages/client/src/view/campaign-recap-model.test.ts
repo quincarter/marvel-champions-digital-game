@@ -1,4 +1,7 @@
-/** What the Aftermath lists as logged, against real finished runs: which lines, why, what next, and which way each counts. */
+/**
+ * What the Aftermath lists as logged, against real finished runs: which lines, why, what next, and which way each
+ * counts.
+ */
 import { beforeAll, describe, expect, it } from "vitest";
 import { POOL_CARDS, POOL_DEPS } from "../content/pool.js";
 import { CampaignService } from "../campaign/campaign-service.js";
@@ -249,6 +252,14 @@ describe("dossierFreshOf", () => {
     expect(freshOf(run)!.fields.has(freshFieldKey("headhunterDefeated"))).toBe(false);
     Object.assign(write, { value: { kind: "number", value: 3 } });
     expect(freshOf(run)!.fields.get(freshFieldKey("headhunterDefeated"))).toBe("harm");
+  });
+
+  it("does not mark the Power Stone when nobody holds it", async () => {
+    const run = structuredClone(await seedGmwRun(service, "afterIssue1"));
+    const last = run.history.at(-1)!;
+    const write = { field: "powerStoneControl", seatNumber: null, mode: "set", value: { kind: "cardRef", cardId: "" } };
+    Object.assign(last, { steps: [{ ...last.steps.at(-1)!, skipped: false, grants: [], writes: [write] }] });
+    expect(freshOf(run)!.fields.has(freshFieldKey("powerStoneControl"))).toBe(false);
   });
 
   it("marks nothing before the first win, and still the last win's after a loss put the log back", async () => {

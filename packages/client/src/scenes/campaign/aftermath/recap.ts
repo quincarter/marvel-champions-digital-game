@@ -1,6 +1,6 @@
 /**
- * What the fold just wrote, as the Aftermath lists it (#1681): read from the committed record by `view/campaign-recap-model.ts`,
- * then grouped so an instruction that logged several things says its reason once.
+ * What the fold just wrote, as the Aftermath lists it (#1681): read from the committed record by
+ * `view/campaign-recap-model.ts`, then grouped so an instruction that logged several things says its reason once.
  */
 import type { AftermathRecapGroupModel, AftermathRecapModel } from "../../../components/aftermath/aftermath.types.js";
 import type { CampaignMarkTone } from "../../../components/campaign/mc-campaign-mark/mc-campaign-mark.types.js";

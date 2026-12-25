@@ -57,4 +57,5 @@ const isNothing = (value: CampaignLog["shared"][string]): boolean =>
   (value.kind === "number" && value.value === 0) ||
   (value.kind === "flag" && !value.value) ||
   (value.kind === "cardList" && value.cardIds.length === 0) ||
+  (value.kind === "cardRef" && (value.cardId as string) === "") ||
   (value.kind === "strikeList" && value.struck.length === 0);

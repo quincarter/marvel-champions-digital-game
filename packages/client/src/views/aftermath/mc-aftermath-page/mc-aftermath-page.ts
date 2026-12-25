@@ -23,10 +23,10 @@ import type { AftermathPageModel } from "./mc-aftermath-page.types.js";
  * # Campaign Aftermath (page)
  * The whole screen as one element that only composes, on the ink ground: while the fold runs a line saying so; while a victory
  * question is open the issue's story panel (the villain and its closing line) beside every hero's column (or, for the collection
- * pick, the picker) over the ink action bar; once everything is logged the same layout as a summary, with what went in the log and why
- * under the picks and the forward button; and, for
- * a page-based box, the guided comic read. A phone scrolls the story and the columns as one under the stamp. The routed screen
- * (`mc-aftermath-route`) sets `model` and listens for `mc-aftermath`.
+ * pick, the picker) over the ink action bar; once everything is logged the same layout as a summary, with what went in
+ * the log and why under the picks and the forward button; and, for a page-based box, the guided comic read. A phone
+ * scrolls the story and the columns as one under the stamp. The routed screen (`mc-aftermath-route`) sets `model` and
+ * listens for `mc-aftermath`.
  *
  * @element mc-aftermath-page
  * @prop model - `AftermathPageModel`.

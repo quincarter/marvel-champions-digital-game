@@ -9,6 +9,7 @@
  *   specs in one victory block, each chaining onto the *previous* write, not onto zero).
  * - `mode: "append"` on a `cardList`/`instructionList` field stores the whole list so far (GMW's `marketCards`,
  *   written once per card a seat buys in the same victory block, each write carrying every earlier purchase too).
+ * - any write of a `strikeList` stores every strike so far.
  *
  * Reading every such write as an independent delta and summing/concatenating them double- and triple-counts every
  * write after the first, and also folds in whatever the field already held from an earlier issue — both fields are
@@ -18,8 +19,8 @@
  * - `lastWriteGroupsOf` collapses *every* write kind, across the *whole entry*, to its group's last occurrence
  *   (the Aftermath's own semantic: a field several instructions write in sequence only cares about where it ended
  *   up by the end of the fold, spend and award alike — its own tile never attributes a value to one instruction).
- * - `resolvedWritesOf` collapses cumulative writes (`add` numbers, `append` lists) *per step*, not across the whole
- *   entry: a step's own delta is its last write for that field+seat minus the value the *previous* step in this
+ * - `resolvedWritesOf` collapses cumulative writes (`add` numbers, `append` lists, strike lists) *per step*, not across
+ *   the whole entry: a step's own delta is its last write for that field+seat minus the value the *previous* step in this
  *   entry left it at (or `entry.logBefore` if no earlier step touched it). This is the difference between "the
  *   Market setup spent 4 units, then this scenario's own victory earned 3" (two rows, one per instruction, +then a
  *   grant of a hero's own cards) and pinning the whole issue's *net* to whichever instruction happened to run last
@@ -198,10 +199,10 @@ export function resolvedWritesOf(
 }
 
 /**
- * Says whose each granted card is, asked once per grant in the order they were made. The grant names its seat; those of a
- * history written before it did are read off the `cardRef` writes that name the card. Heroes who took the same card
- * (MC27 p. 22's Aspect Advantage, as many copies as allowed) were given theirs one after another, so the copies are split
- * between them when they split evenly. Null when nothing says whose it is.
+ * Says whose each granted card is, asked once per grant in the order they were made. The grant names its seat; those of
+ * a history written before it did are read off the `cardRef` writes that name the card. Heroes who took the same card
+ * (MC27 p. 22's Aspect Advantage, as many copies as allowed) were given theirs one after another, so the copies are
+ * split between them when they split evenly. Null when nothing says whose it is.
  */
 export function grantSeatReader(
   entry: Pick<CampaignHistoryEntry, "steps">,

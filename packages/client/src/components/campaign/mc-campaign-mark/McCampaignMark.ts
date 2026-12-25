@@ -4,8 +4,8 @@ import type { CampaignMarkTone } from "./mc-campaign-mark.types.js";
 
 /**
  * # Campaign mark
- * A small word in a coloured box beside a row of the campaign log: "NEW", "HELPS YOU", "AGAINST YOU". The word says it; the
- * colour (green, red or yellow) only makes it quick to find.
+ * A small word in a coloured box beside a row of the campaign log: "NEW", "HELPS YOU", "AGAINST YOU". The word says it;
+ * the colour (green, red or yellow) only makes it quick to find.
  *
  * @element mc-campaign-mark
  * @attr label - The word, already translated.

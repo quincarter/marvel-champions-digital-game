@@ -1,6 +1,6 @@
 /**
- * Each campaign's own colour, on its headings' rules (#1680): one of the theme's fills, so it holds in light and dark. Only
- * ever a line beside the words, which stay in ink, so nothing depends on telling two of them apart.
+ * Each campaign's own colour, on its headings' rules (#1680): one of the theme's fills, so it holds in light and dark.
+ * Only ever a line beside the words, which stay in ink, so nothing depends on telling two of them apart.
  */
 const ACCENT: Readonly<Record<string, string>> = {
   trors: "--mc-fill-red",

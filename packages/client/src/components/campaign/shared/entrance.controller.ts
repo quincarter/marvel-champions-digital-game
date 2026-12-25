@@ -63,7 +63,10 @@ export interface EntranceOptions {
   readonly onDone?: () => void;
 }
 
-/** One of several entrances a page has, for a page whose phases each arrive on their own (the Aftermath's question, then its log). */
+/**
+ * One of several entrances a page has, for a page whose phases each arrive on their own (the Aftermath's question, then
+ * its log).
+ */
 export interface EntranceScene {
   /** Its name: the value of `entering` while it plays, for the page's styles. */
   readonly name: string;
@@ -73,11 +76,12 @@ export interface EntranceScene {
 
 /**
  * Holds `entering` on a page for one entrance (#1680). `play` runs it once per element, or once per named scene of a
- * page with several (a later draw or model change never replays one; a new scene ends the one still playing) and, given a key, once a session for that key (a page left and opened again is a new element). A key,
- * wheel or controller press ends it at once; a held key repeating and a scroll begun before it opened are not presses.
- * A pointer press holds what is under it still and ends it after the release, so the control does not move from under
- * the finger. With less motion asked for, by the system or by the app setting passed in, it never starts. The page's
- * styles do the moving (`entrance.styles.ts`).
+ * page with several (a later draw or model change never replays one; a new scene ends the one still playing) and, given
+ * a key, once a session for that key (a page left and opened again is a new element). A key, wheel or controller press
+ * ends it at once; a held key repeating and a scroll begun before it opened are not presses. A pointer press holds what
+ * is under it still and ends it after the release, so the control does not move from under the finger. With less motion
+ * asked for, by the system or by the app setting passed in, it never starts. The page's styles do the moving
+ * (`entrance.styles.ts`).
  */
 export class EntranceController implements ReactiveController {
   readonly #host: ReactiveControllerHost & HTMLElement;
@@ -98,7 +102,8 @@ export class EntranceController implements ReactiveController {
 
   /**
    * The entrance is playing, or the key or pad press that ended it is still down. For a page whose entrance covers its
-   * controls: its screen holds the focus route while this is true, so that press does not also reach one of them unseen.
+   * controls: its screen holds the focus route while this is true, so that press does not also reach one of them
+   * unseen.
    */
   get holdsPress(): boolean {
     return this.#timer !== null || this.#pressDown();
@@ -124,7 +129,9 @@ export class EntranceController implements ReactiveController {
       const now = padHeld();
       const pressed = [...now].filter((button) => !before.has(button));
       if (pressed.length > 0) {
-        this.#pressDown = () => pressed.some((button) => padHeld().has(button));
+        // Once let go it stays let go: the same button pressed again is a new press.
+        let down = true;
+        this.#pressDown = () => (down &&= pressed.some((button) => padHeld().has(button)));
         return this.#finish();
       }
       before = now;
@@ -152,8 +159,8 @@ export class EntranceController implements ReactiveController {
         if ((event as KeyboardEvent).repeat) return;
         this.#holdKey((event as KeyboardEvent).code);
         break;
-      // Heard without its press, it belongs to the tap that opened this page (a phone sends it after the page has changed);
-      // a click from a key or a reader has no `detail`.
+      // Heard without its press, it belongs to the tap that opened this page (a phone sends it after the page has
+      // changed); a click from a key or a reader has no `detail`.
       case "click":
         if (!this.#pressed && (event as MouseEvent).detail > 0) return;
         break;

@@ -25,7 +25,10 @@ import { printedPagePicture, rewindPageModelOf } from "./page-model.js";
 /** The losses whose tear has played, so coming back here (from the decks, or by Back) does not play one again. */
 const torn = new Set<string>();
 
-/** How long the tear's two pictures may hold the page back: the villain and the page torn. Without both there is no tear. */
+/**
+ * How long the tear's two pictures may hold the page back: the villain and the page torn. Without both there is no
+ * tear.
+ */
 const PICTURE_WAIT_MS = 1200;
 
 const pictureReady = async (src: string | null): Promise<boolean> => {

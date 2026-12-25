@@ -16,7 +16,7 @@ The villain's taunt after a lost issue and the ways forward: the torn photo, and
 ## Events
 
 - `mc-rewind`: a `RewindEvent` (`rewind`, `same-hands`, `edit-decks`, `saga`, `back`, `retry`).
-- `mc-rewind-rendered`: the controls sit where they will stay (after a render, and once an entrance is over).
+- `mc-rewind-rendered`: the controls sit where they will stay (once an entrance is over).
 
 ## Files
 

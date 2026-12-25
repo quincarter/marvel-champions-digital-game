@@ -18,8 +18,8 @@ function registerCount(): void {
 
 /**
  * # Count-up number
- * A number that counts up from nothing while the page around it arrives (#1680), then stands. The number itself is always
- * the text, so a reader, a search or a copy gets the final value at any moment; the count is drawn over it.
+ * A number that counts up from nothing while the page around it arrives (#1680), then stands. The number itself is
+ * always the text, so a reader, a search or a copy gets the final value at any moment; the count is drawn over it.
  *
  * @element mc-count-up
  * @attr value - The number it ends on (a whole number).

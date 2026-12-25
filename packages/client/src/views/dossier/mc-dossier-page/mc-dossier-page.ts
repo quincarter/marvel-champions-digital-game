@@ -27,7 +27,7 @@ import type { DossierPageModel } from "./mc-dossier-page.types.js";
  * @element mc-dossier-page
  * @prop model - `DossierPageModel`.
  * @attr phone - Set from the model: tighter gutters and one column.
- * @attr entering - While the entrance plays, once, the first time the page has a run to show (#1680).
+ * @attr entering - While the entrance plays, once a session for a run and how many attempts it holds (#1680).
  * @attr turned - next | prev, from the first change of tab: which way the new tab wipes in. Never set with less motion.
  * @fires mc-dossier - `DossierEvent`, from any part.
  * @fires mc-dossier-rendered - When the entrance ends: the parts are in place, so the stops' rects are read again.

@@ -1,4 +1,6 @@
-/** How the Aftermath groups what was logged: a reason once per instruction, a consequence once per run of the same one. */
+/**
+ * How the Aftermath groups what was logged: a reason once per instruction, a consequence once per run of the same one.
+ */
 import { describe, expect, it } from "vitest";
 import type { RecapRow } from "../../../view/campaign-recap-model.js";
 import { recapModelOf } from "./recap.js";

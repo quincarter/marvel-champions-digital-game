@@ -1,6 +1,6 @@
 /**
- * The marks of one tab: which of its rows the last won issue changed, in a word and a tone, while the tab has not been seen
- * since (`LoadedDossier.unseen`). Every lookup answers null once it has.
+ * The marks of one tab: which of its rows the last won issue changed, in a word and a tone, while the tab has not been
+ * seen since (`LoadedDossier.unseen`). Every lookup answers null once it has.
  */
 import type {
   CampaignMarkModel,

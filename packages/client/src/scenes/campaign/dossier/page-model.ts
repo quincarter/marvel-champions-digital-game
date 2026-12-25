@@ -42,7 +42,8 @@ function logOf(log: DossierLog, marks: DossierMarks): DossierLogModel {
       entries: section.entries.map((entry) => ({
         key: entry.key,
         headline: recapWords(entry.headline),
-        detail: recapWords(entry.detail),
+        // A line with no words of its own quotes the rulebook, which stays as printed.
+        detail: entry.detail === entry.source?.text ? entry.detail : recapWords(entry.detail),
         citation: entry.citation,
         mark: marks.entry(entry.key),
       })),

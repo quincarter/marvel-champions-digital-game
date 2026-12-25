@@ -65,7 +65,8 @@ export class McRewindPage extends LitElement {
     const m = this.model;
     this.phone = m?.phone ?? false;
     this.lost = m?.tear != null;
-    // Before the render, so the first frame already starts from the beginning; one entrance for the visit, whichever it is.
+    // Before the render, so the first frame already starts from the beginning; one entrance for the visit, whichever it
+    // is.
     if (m?.sheet)
       this.#entrance.play(
         m.reducedMotion ?? false,

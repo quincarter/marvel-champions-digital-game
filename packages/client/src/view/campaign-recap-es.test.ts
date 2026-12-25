@@ -111,6 +111,11 @@ describe("the recap of every box", () => {
       logFields.map((field) => fieldMattersWhen(field.id)),
     );
     expect(notes.filter((note) => note !== null && recapWordsEs(note) === note)).toEqual([]);
+    expect(recapWordsEs("Checked off: Daredevil, Elektra. Removed from the campaign; never drawn again.")).toBe(
+      "Tachado: Daredevil, Elektra. Retirado de la campaña; no vuelve a salir.",
+    );
+    const printed = "Between scenarios, players can spend the units recorded in their campaign log.";
+    expect(recapWordsEs(printed)).toBe(printed);
     expect(recapWordsEs("+1 headhunter defeated?")).toBe("+1 Cazarrecompensas derrotado");
   });
 

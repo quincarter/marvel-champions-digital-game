@@ -54,8 +54,8 @@ const panelOf = (campaignId: string, nodeId: string): LastPanelCrop | null => {
 };
 
 /**
- * The page the villain comes through: the last one read, else the box's cover (whatever the faded art setting says: this is
- * not behind words).
+ * The page the villain comes through: the last one read, else the box's cover (whatever the faded art setting says:
+ * this is not behind words).
  */
 export const printedPagePicture = (
   campaignId: string,

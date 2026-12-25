@@ -15,7 +15,7 @@ The whole Aftermath screen as one element that only composes (`components/afterm
 ## Events
 
 - `mc-aftermath`: an `AftermathEvent`, from any part.
-- `mc-aftermath-rendered`: the controls sit where they will stay (after a render, and once an entrance is over).
+- `mc-aftermath-rendered`: the controls sit where they will stay (once an entrance is over).
 
 ## Files
 

@@ -9,7 +9,9 @@ const TEETH = 13;
 const TOOTH = 2.2;
 const EDGE = 1.4;
 
-/** The tear from the top of the page to its foot, a little to the left as it falls, pushed `by` percent to the right. */
+/**
+ * The tear from the top of the page to its foot, a little to the left as it falls, pushed `by` percent to the right.
+ */
 const line = (by: number): string[] =>
   Array.from({ length: TEETH + 1 }, (_, i) => {
     const x = 57 - (14 * i) / TEETH + (i % 2 === 0 ? TOOTH : -TOOTH) + by;
@@ -23,9 +25,10 @@ const RIGHT = { paper: right(0), print: right(EDGE) };
 
 /**
  * # Rewind tear
- * A lost issue ends (#1680): the comic page, printed in black and white, splits down the middle and the villain comes through it
- * in full colour, then all of it clears to the Rewind page. Only drawn while the page's entrance plays; it says nothing the page
- * does not, so it is hidden from a reader. It covers the page's buttons, so it takes the press that ends it.
+ * A lost issue ends (#1680): the comic page, printed in black and white, splits down the middle and the villain comes
+ * through it in full colour, then all of it clears to the Rewind page. Only drawn while the page's entrance plays; it
+ * says nothing the page does not, so it is hidden from a reader. It covers the page's buttons, so it takes the press
+ * that ends it.
  *
  * @element mc-rewind-tear
  * @prop model - `RewindTearModel`.

@@ -27,7 +27,9 @@ export interface AftermathPageModel {
   readonly stamp: AftermathStampModel | null;
   readonly story: AftermathStoryModel | null;
   readonly content: AftermathContentModel | null;
-  /** What the issue logged, why and what it changes, once everything is decided; null before that and when nothing was. */
+  /**
+   * What the issue logged, why and what it changes, once everything is decided; null before that and when nothing was.
+   */
   readonly recap: AftermathRecapModel | null;
   readonly bar: AftermathBarModel | null;
   /** The online host's seat strip over the columns; null offline and when every hero is the host's own. */

@@ -1269,7 +1269,10 @@ export interface CampaignGrant {
   readonly grantedAtNodeId: string;
 }
 
-/** A grant as the step that made it remembers it: with the seat it went to, which `CampaignSeat.grants` says by its place. */
+/**
+ * A grant as the step that made it remembers it: with the seat it went to, which `CampaignSeat.grants` says by its
+ * place.
+ */
 export interface CampaignStepGrant extends CampaignGrant {
   /** By `CampaignSeat.seatNumber`. Absent in a history written before the field: whose it was is not recorded. */
   readonly seatNumber?: number;

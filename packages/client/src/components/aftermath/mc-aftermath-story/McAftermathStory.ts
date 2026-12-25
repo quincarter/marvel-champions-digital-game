@@ -6,8 +6,9 @@ import { McAftermathStoryStyles } from "./mc-aftermath-story.styles.js";
 
 /**
  * # Aftermath story panel
- * The issue's villain (or its own artboard) full-bleed, with the issue's closing line in a speech bubble at the foot: the campaign
- * pages' own, its tail up at the picture, popping from it while the page arrives. With no picture the art says what it would show.
+ * The issue's villain (or its own artboard) full-bleed, with the issue's closing line in a speech bubble at the foot:
+ * the campaign pages' own, its tail up at the picture, popping from it while the page arrives. With no picture the art
+ * says what it would show.
  *
  * @element mc-aftermath-story
  * @prop model - `AftermathStoryModel`.

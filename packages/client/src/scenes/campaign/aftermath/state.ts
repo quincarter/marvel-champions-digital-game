@@ -37,7 +37,9 @@ export interface AftermathState {
   /** Set only once the fold reaches "summary" for a page-based box's issue that names `aftermathBeats`; empty keeps the plain summary. */
   comicSteps: readonly ResolvedComicBeat[];
   comicCurrent: number;
-  /** The comic is read and what the issue logged is up: only when there is something to list and an issue to go on to. */
+  /**
+   * The comic is read and what the issue logged is up: only when there is something to list and an issue to go on to.
+   */
   comicRead: boolean;
   /** What the committed fold logged, why, and what it changes (#1681). */
   recap: readonly RecapRow[];

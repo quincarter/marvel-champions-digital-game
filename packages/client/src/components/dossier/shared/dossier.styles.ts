@@ -4,8 +4,9 @@ import { EntranceStyles } from "../../campaign/shared/entrance.styles.js";
 
 /**
  * The type every Dossier element shares, from the panel layer's design tokens: the small tracked capitals line, the body face,
- * the emphasis line and Bangers. A size that grows on desktop is a `--mc-small-*` custom property. The campaign entrance comes with
- * it: a list in `.mc-enter-rows` arrives in turn, and `--mc-enter-mark` is the `animation` of the marks.
+ * the emphasis line and Bangers. A size that grows on desktop is a `--mc-small-*` custom property. The campaign
+ * entrance comes with it: a list in `.mc-enter-rows` arrives in turn, and `--mc-enter-mark` is the `animation` of the
+ * marks.
  */
 export const DossierTextStyles = [
   CampaignTextStyles,

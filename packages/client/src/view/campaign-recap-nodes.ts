@@ -1,7 +1,7 @@
 /**
- * The nodes of a box's reputation track that one win crossed (MC27 pp. 5, 22), for the Aftermath: what each gave and the
- * setup instructions it adds to every later issue. Read off the definition and the finished history entry; nothing here
- * decides whether a node was crossed.
+ * The nodes of a box's reputation track that one win crossed (MC27 pp. 5, 22), for the Aftermath: what each gave and
+ * the setup instructions it adds to every later issue. Read off the definition and the finished history entry; nothing
+ * here decides whether a node was crossed.
  */
 import type {
   CampaignDefinition,

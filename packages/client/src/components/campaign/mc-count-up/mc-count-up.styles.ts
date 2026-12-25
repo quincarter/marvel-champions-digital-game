@@ -1,8 +1,9 @@
 import { css } from "lit";
 
 /**
- * `--mc-count-up` (an `animation` naming `mc-count-up`) runs the count and `--mc-count-hide: 0` hides the number under it;
- * unset, only the number shows. Both are inherited, so a page sets them on itself while it arrives and drops them at once.
+ * `--mc-count-up` (an `animation` naming `mc-count-up`) runs the count and `--mc-count-hide: 0` hides the number under
+ * it; unset, only the number shows. Both are inherited, so a page sets them on itself while it arrives and drops them
+ * at once.
  */
 export const McCountUpStyles = css`
   @keyframes mc-count-up {
