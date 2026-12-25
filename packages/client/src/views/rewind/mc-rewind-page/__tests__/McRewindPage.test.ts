@@ -62,8 +62,11 @@ describe("mc-rewind-page", () => {
     const lost = await mount<HTMLElementTagNameMap["mc-rewind-page"]>("mc-rewind-page", { model: { ...model, tear } });
     expect(lost.getAttribute("entering")).toBe("tear");
     expect(findAll(lost, "mc-rewind-tear")).toHaveLength(1);
+    expect(lost.covered).toBe(true);
     window.dispatchEvent(new Event("pointerdown"));
+    window.dispatchEvent(new Event("click"));
     expect(lost.hasAttribute("entering")).toBe(false);
+    expect(lost.covered).toBe(false);
     lost.model = { ...model, tear };
     await lost.updateComplete;
     expect(lost.hasAttribute("entering")).toBe(false);

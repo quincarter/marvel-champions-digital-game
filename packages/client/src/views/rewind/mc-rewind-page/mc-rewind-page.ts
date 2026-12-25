@@ -67,7 +67,11 @@ export class McRewindPage extends LitElement {
     this.lost = m?.tear != null;
     // Before the render, so the first frame already starts from the beginning; one entrance for the visit, whichever it is.
     if (m?.sheet)
-      this.#entrance.play(m.reducedMotion ?? false, m.tear ? { name: "tear", durationMs: 2100 } : { name: "back" });
+      this.#entrance.play(
+        m.reducedMotion ?? false,
+        undefined,
+        m.tear ? { name: "tear", durationMs: 2100 } : { name: "back" },
+      );
   }
 
   #say(type: RewindEvent["type"]) {

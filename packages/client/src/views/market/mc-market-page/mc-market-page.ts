@@ -160,7 +160,10 @@ export class McMarketPage extends LitElement {
   protected override willUpdate(changed: PropertyValues): void {
     if (!changed.has("model")) return;
     // Before the render, so the first frame already starts from the beginning. Only a stall with a keeper is arrived at.
-    if (this.model?.shelf?.keeper) this.#entrance.play(this.model.reducedMotion ?? false);
+    if (this.model?.shelf?.keeper) {
+      const { openingKey, reducedMotion } = this.model;
+      this.#entrance.play(reducedMotion ?? false, openingKey && `market:${openingKey}`);
+    }
     this.layout = this.model?.layout ?? "wide";
     this.desktop = this.model?.desktop ?? false;
     const prices = this.model?.shelf?.header.chips.filter((chip) => chip.enabled).map((chip) => chip.price) ?? [];

@@ -173,6 +173,7 @@ export function dossierPageModelOf(input: DossierPageInput): DossierPageModel {
   return {
     phone: frame.phone,
     reducedMotion: appSession().settings.reducedMotion,
+    ...(loaded ? { openingKey: `${loaded.record.id}:${loaded.record.history.length}` } : {}),
     accent: loaded ? campaignAccentOf(loaded.campaignId) : null,
     stacked: frame.phone || frame.width < STACKED_HEROES_BELOW,
     topBar: {

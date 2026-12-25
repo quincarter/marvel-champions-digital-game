@@ -188,6 +188,7 @@ describe("mc-dossier-page", () => {
       await el.updateComplete;
       expect(el.hasAttribute("entering")).toBe(true);
       window.dispatchEvent(new Event("pointerdown"));
+      window.dispatchEvent(new Event("click"));
       expect(el.hasAttribute("entering")).toBe(false);
       el.model = model(log1);
       await el.updateComplete;

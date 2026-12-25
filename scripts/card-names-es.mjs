@@ -34,14 +34,23 @@ const walk = (dir) => {
 walk(DATA);
 
 const [es, en] = await Promise.all([fetchCards("es.marvelcdb.com"), fetchCards("marvelcdb.com")]);
-// Spanish names MarvelCDB's Spanish site leaves in English; the game's Spanish text uses these.
-const UNTRANSLATED = { 21116: "Santuario" };
+// Spanish names the list leaves in English or out; these are the ones in the game's Spanish card text.
+const UNTRANSLATED = {
+  16126: "Varita vandariana de energía",
+  16127: "Huevo del monarca hujahdariano",
+  16128: "Tetera mágica",
+  16129: "Piedra filosofal",
+  16130: "Bola de cristal",
+  16131: "Armadura de combate kree",
+  21116: "Santuario",
+};
 for (const [code, name] of Object.entries(UNTRANSLATED)) es.set(code, name);
 
 const names = [...es]
   .filter(
     ([code, name]) =>
-      poolIds.has(code) && en.has(code) && name.trim().toLowerCase() !== en.get(code).trim().toLowerCase(),
+      poolIds.has(code) &&
+      (code in UNTRANSLATED || (en.has(code) && name.trim().toLowerCase() !== en.get(code).trim().toLowerCase())),
   )
   .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 

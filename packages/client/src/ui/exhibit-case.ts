@@ -67,6 +67,20 @@ function drawMark(g: Phaser.GameObjects.Graphics, source: ExhibitLabel["source"]
   } else g.lineStyle(1.5, surface.inkOnHue.hex, 1).strokeRect(x - 4, y - 4, 8, 8);
 }
 
+/** A label whose lines stand taller than it (a long hero's name on a narrow case) shrinks them to fit. */
+function fitHeight(lines: readonly Phaser.GameObjects.Text[], rect: Rect): void {
+  const room = rect.height - 4;
+  const total = lines.reduce((sum, text) => sum + text.height, 0);
+  if (total <= room) return;
+  const scale = room / total;
+  let y = rect.y + 2;
+  for (const text of lines) {
+    const height = text.height * scale;
+    text.setScale(scale * Math.min(1, text.scaleX)).setY(y + height / 2);
+    y += height;
+  }
+}
+
 /**
  * The museum label in `rect`, in its own container: the exhibit number, the card's name and whose it is. `oneLine`
  * puts them side by side, where a row of several cards shares one label each.
@@ -86,13 +100,17 @@ export function drawPlaque(
   const room = rect.width - 8;
   // A tall label (the gallery's, under one card) wraps whose it is rather than shrinking it past reading.
   const wraps = rect.height > PLAQUE_HEIGHT;
+  const marked: Phaser.GameObjects.Text[] = [];
   const line = (words: string, y: number, spec: typeof typeRole.label | typeof typeRole.rowTitle): void => {
     const text = scene.add.text(center, y, words, textStyle(spec, surface.inkOnHue.hex)).setOrigin(0.5);
     if (wraps && words === label.loan) text.setAlign("center").setWordWrapWidth(room - 20);
     else fitText(text, room - 20, spec.size);
     parts.push(text);
-    if (words === label.loan || (oneLine && label.loan !== null))
-      drawMark(g, label.source, Math.max(rect.x + 8, center - text.width / 2 - 9), y);
+    if (words === label.loan || (oneLine && label.loan !== null)) marked.push(text);
+  };
+  const mark = (): void => {
+    for (const text of marked)
+      drawMark(g, label.source, Math.max(rect.x + 8, center - text.displayWidth / 2 - 9), text.y);
   };
   if (oneLine) {
     line([label.number, label.name, label.loan].filter(Boolean).join(" · "), rect.y + rect.height / 2, typeRole.label);
@@ -108,7 +126,9 @@ export function drawPlaque(
         words === label.name ? typeRole.rowTitle : typeRole.label,
       ),
     );
+    if (wraps) fitHeight(parts.slice(1) as Phaser.GameObjects.Text[], rect);
   }
+  mark();
   return scene.add.container(0, 0, parts).setDepth(depth);
 }
 

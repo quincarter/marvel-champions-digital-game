@@ -3,8 +3,30 @@ import type { ReactiveController, ReactiveControllerHost } from "lit";
 /** Present on the host while its entrance plays. */
 export const ENTERING_ATTRIBUTE = "entering";
 
-/** Input that ends the entrance at once. Heard on the way down and never consumed, so it still does its own job. */
-const INTERRUPTS = ["pointerdown", "keydown", "wheel", "click"] as const;
+/** Input that ends the entrance. Heard on the way down and never consumed, so it still does its own job. */
+const INTERRUPTS = ["pointerdown", "pointerup", "pointercancel", "keydown", "wheel", "click"] as const;
+
+/** How long after a release the entrance waits for its click: a touch sends it after the release, hit-testing again. */
+const RELEASE_MS = 100;
+
+/** Wheel events closer together than this are one scroll (a trackpad's momentum, a spun wheel). */
+const WHEEL_GAP_MS = 200;
+
+// When the scroll now under way began. Listened for from boot (the routes import the pages), so a scroll that started on
+// the page before is known.
+let scrollBegan = -Infinity;
+let lastWheel = -Infinity;
+globalThis.window?.addEventListener(
+  "wheel",
+  ({ timeStamp }) => {
+    if (timeStamp - lastWheel > WHEEL_GAP_MS) scrollBegan = timeStamp;
+    lastWheel = timeStamp;
+  },
+  { capture: true, passive: true },
+);
+
+/** The openings that have had their entrance this session, by the key `play` was given. Memory only. */
+const opened = new Set<string>();
 
 /** The longest a timer can run, for an e2e spec that holds an entrance open (`__mcHoldEntrances`). */
 const FOREVER_MS = 2 ** 31 - 1;
@@ -47,19 +69,23 @@ export interface EntranceScene {
 }
 
 /**
- * Holds `entering` on a page for one entrance (#1680). `play` runs it once per element, or once per named scene of a page
- * with several (a later draw or model change never replays one; a new scene ends the one still playing); a press, key,
- * wheel or controller press ends it at once. With less motion asked for, by the system or by the app setting passed in, it
- * never starts. The page's styles do the moving (`entrance.styles.ts`).
+ * Holds `entering` on a page for one entrance (#1680). `play` runs it once per element, or once per named scene of a
+ * page with several (a later draw or model change never replays one; a new scene ends the one still playing) and, given a key, once a session for that key (a page left and opened again is a new element). A key,
+ * wheel or controller press ends it at once; a held key repeating and a scroll begun before it opened are not presses.
+ * A pointer press holds what is under it still and ends it after the release, so the control does not move from under
+ * the finger. With less motion asked for, by the system or by the app setting passed in, it never starts. The page's
+ * styles do the moving (`entrance.styles.ts`).
  */
 export class EntranceController implements ReactiveController {
   readonly #host: ReactiveControllerHost & HTMLElement;
   readonly #options: EntranceOptions;
   readonly #played = new Set<string>();
-  /** Whether the key or pad press that ended the entrance is still down. */
-  #pressDown: () => boolean = () => false;
   #timer: ReturnType<typeof setTimeout> | null = null;
   #frame: number | null = null;
+  #openedAt = 0;
+  #pressed = false;
+  /** Whether the key or pad press that ended the entrance is still down. */
+  #pressDown: () => boolean = () => false;
 
   constructor(host: ReactiveControllerHost & HTMLElement, options: EntranceOptions) {
     this.#host = host;
@@ -75,22 +101,27 @@ export class EntranceController implements ReactiveController {
     return this.#timer !== null || this.#pressDown();
   }
 
-  play(reducedMotion: boolean, scene: EntranceScene = { name: "" }): void {
+  play(reducedMotion: boolean, key?: string, scene: EntranceScene = { name: "" }): void {
     if (this.#played.has(scene.name)) return;
     this.#played.add(scene.name);
+    if (key !== undefined) {
+      if (opened.has(key)) return;
+      opened.add(key);
+    }
     if (prefersLessMotion(reducedMotion)) return;
     this.#stop();
     this.#host.setAttribute(ENTERING_ATTRIBUTE, scene.name);
-    for (const type of INTERRUPTS) window.addEventListener(type, this.#interrupt, { capture: true, passive: true });
+    this.#openedAt = performance.now();
+    for (const type of INTERRUPTS) window.addEventListener(type, this.#input, { capture: true, passive: true });
     const held = __MC_TEST_HOOKS__ && (globalThis as { __mcHoldEntrances?: boolean }).__mcHoldEntrances === true;
     this.#timer = setTimeout(this.#finish, held ? FOREVER_MS : (scene.durationMs ?? this.#options.durationMs));
     // A controller sends no event: its presses are read each frame. One already down (the press that came here) is not.
     let before = padHeld();
     const read = (): void => {
       const now = padHeld();
-      const pressed = [...now].filter((key) => !before.has(key));
+      const pressed = [...now].filter((button) => !before.has(button));
       if (pressed.length > 0) {
-        this.#pressDown = () => pressed.some((key) => padHeld().has(key));
+        this.#pressDown = () => pressed.some((button) => padHeld().has(button));
         return this.#finish();
       }
       before = now;
@@ -103,19 +134,40 @@ export class EntranceController implements ReactiveController {
     this.#stop();
   }
 
-  readonly #finish = (): void => {
-    if (this.#stop()) this.#options.onDone?.();
-  };
-
-  /**
-   * A pointer's click follows its own `pointerdown`, which ends the entrance itself. One heard without it belongs to the tap
-   * that opened this page (a phone sends it after the page has changed); a click from a key or a reader has no `detail`.
-   */
-  readonly #interrupt = (event: Event): void => {
-    if (event.type === "click" && (event as MouseEvent).detail > 0) return;
-    if (event.type === "keydown") this.#holdKey((event as KeyboardEvent).code);
+  readonly #input = (event: Event): void => {
+    switch (event.type) {
+      case "pointerdown":
+        return this.#hold(event);
+      // A release with no press heard here ends a press made on the page before.
+      case "pointerup":
+        if (this.#pressed) this.#timer = setTimeout(this.#finish, RELEASE_MS);
+        return;
+      case "pointercancel":
+        if (this.#pressed) this.#finish();
+        return;
+      case "keydown":
+        if ((event as KeyboardEvent).repeat) return;
+        this.#holdKey((event as KeyboardEvent).code);
+        break;
+      // Heard without its press, it belongs to the tap that opened this page (a phone sends it after the page has changed);
+      // a click from a key or a reader has no `detail`.
+      case "click":
+        if (!this.#pressed && (event as MouseEvent).detail > 0) return;
+        break;
+      case "wheel":
+        if (scrollBegan < this.#openedAt) return;
+        break;
+    }
     this.#finish();
   };
+
+  /** Pauses whatever moves the pressed control (itself and its ancestors, through shadow roots) until the release. */
+  #hold(event: Event): void {
+    this.#pressed = true;
+    clearTimeout(this.#timer!);
+    for (const node of event.composedPath())
+      if (node instanceof Element) for (const animation of node.getAnimations?.() ?? []) animation.pause();
+  }
 
   #holdKey(code: string): void {
     let down = true;
@@ -131,6 +183,10 @@ export class EntranceController implements ReactiveController {
     window.addEventListener("blur", up);
   }
 
+  readonly #finish = (): void => {
+    if (this.#stop()) this.#options.onDone?.();
+  };
+
   /** Ends the entrance; false when none was playing. */
   #stop(): boolean {
     if (this.#timer === null) return false;
@@ -138,7 +194,8 @@ export class EntranceController implements ReactiveController {
     this.#timer = null;
     if (this.#frame !== null) cancelAnimationFrame(this.#frame);
     this.#frame = null;
-    for (const type of INTERRUPTS) window.removeEventListener(type, this.#interrupt, { capture: true });
+    this.#pressed = false;
+    for (const type of INTERRUPTS) window.removeEventListener(type, this.#input, { capture: true });
     this.#host.removeAttribute(ENTERING_ATTRIBUTE);
     return true;
   }

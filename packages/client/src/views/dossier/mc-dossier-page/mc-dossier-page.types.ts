@@ -12,6 +12,8 @@ export interface DossierPageModel {
   readonly phone: boolean;
   /** Settings > Reduced motion: the page stands from the first frame. */
   readonly reducedMotion?: boolean;
+  /** The run and how many attempts it holds: its entrance plays once a session. Without it, once per page element. */
+  readonly openingKey?: string;
   /** The campaign's own colour, for the headings' rules; null before the run is read. */
   readonly accent?: string | null;
   /** The Heroes tab is one column (a phone or an upright tablet). */

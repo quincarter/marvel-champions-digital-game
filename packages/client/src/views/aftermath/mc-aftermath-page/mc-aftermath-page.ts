@@ -85,10 +85,10 @@ export class McAftermathPage extends LitElement {
     this.style.setProperty("--mc-heading-rule", m.accent ?? "");
     // Before the render, so the first frame already starts from the beginning.
     const still = m.reducedMotion ?? false;
-    if (m.comic) this.#entrance.play(still, { name: "comic" });
+    if (m.comic) this.#entrance.play(still, undefined, { name: "comic" });
     else if (m.content) {
-      if (m.bar?.action === "next") this.#entrance.play(still, { name: "log", durationMs: 2100 });
-      else this.#entrance.play(still, { name: "question" });
+      if (m.bar?.action === "next") this.#entrance.play(still, undefined, { name: "log", durationMs: 2100 });
+      else this.#entrance.play(still, undefined, { name: "question" });
     }
   }
 

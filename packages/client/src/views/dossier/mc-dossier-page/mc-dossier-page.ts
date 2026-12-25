@@ -72,7 +72,7 @@ export class McDossierPage extends LitElement {
     this.style.setProperty("--mc-heading-rule", m.accent ?? "");
     this.#turn(m, (changed.get("model") as DossierPageModel | null | undefined)?.body?.tab);
     // Before the render, so the first frame already starts from the beginning.
-    this.#entrance.play(m.reducedMotion ?? false);
+    this.#entrance.play(m.reducedMotion ?? false, m.openingKey && `dossier:${m.openingKey}`);
   }
 
   /** Another tab than the last draw's: its body wipes in from the side it stands on. */
