@@ -80,7 +80,9 @@ export type MapSetting =
   | "five-worlds"
   | "mutant-america"
   | "underground"
-  | "broken-time";
+  | "broken-time"
+  | "case-board"
+  | "on-air";
 
 /** The words a map says its own way. */
 export interface MapWords {

@@ -1,6 +1,8 @@
 import { AOA_MAP } from "./aoa.js";
+import { AOS_MAP } from "./aos.js";
 import type { CampaignMap } from "./campaign-map.js";
 import { GMW_MAP } from "./gmw.js";
+import { MOJO_MAP } from "./mojo.js";
 import { MTS_MAP } from "./mts.js";
 import { MUT_GEN_MAP } from "./mut-gen.js";
 import { NEXT_EVOL_MAP } from "./next-evol.js";
@@ -15,6 +17,8 @@ export const CAMPAIGN_MAPS: Readonly<Record<string, CampaignMap>> = {
   mut_gen: MUT_GEN_MAP,
   next_evol: NEXT_EVOL_MAP,
   aoa: AOA_MAP,
+  aos: AOS_MAP,
+  mojo: MOJO_MAP,
 };
 
 /** The campaign's map, or null for one that has none yet. */

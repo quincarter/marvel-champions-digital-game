@@ -7,6 +7,8 @@ import {
   seedDesignRun,
   seedMtsRun,
   seedAoaRun,
+  seedAosRun,
+  seedMojoRun,
   seedMutGenRun,
   seedNextEvolRun,
   seedGmwComposed,
@@ -416,5 +418,27 @@ describe("the ground campaigns' maps", () => {
       expect(lost).toContain(line);
     const early = await mapOf((service) => seedAoaRun(service, "afterIssue3"));
     expect(JSON.stringify(early("en-sabah-nur").plate)).not.toMatch(/sabah|cairo|pyramid/i);
+  }, 120_000);
+
+  it("keeps the case against the Board: evidence gained, secrets kept, and who got away", async () => {
+    const map = await mapOf((service) => seedAosRun(service, "afterIssue4"));
+    expect(map().stage.setting).toBe("case-board");
+    // The seeded board: 0, 3 and 2 secrets after issue 1, so one member is clean; 2, 1 and 3 after issue 4, so none is.
+    expect(plateOf(map, "black-widow")).toContain("You gained an evidence card");
+    expect(plateOf(map, "black-widow")).toContain("keeps 5 secrets");
+    expect(plateOf(map, "thunderbolts")).toContain("keeps 6 secrets");
+    expect(plateOf(map, "thunderbolts")).not.toContain("evidence");
+    // The Board is only a sealed folder until the crew is sent before it.
+    const early = await mapOf((service) => seedAosRun(service, "afterIssue3"));
+    expect(JSON.stringify(early("baron-zemo").plate)).not.toMatch(/zemo|accus|board/i);
+  }, 120_000);
+
+  it("counts the genre sets each of Mojo's episodes used, not all of them so far", async () => {
+    const map = await mapOf((service) => seedMojoRun(service, "finished"));
+    expect(map().stage.setting).toBe("on-air");
+    expect(plateOf(map, "magog")).toContain("1 genre set is");
+    expect(plateOf(map, "spiral")).toContain("3 genre sets are");
+    expect(plateOf(map, "spiral")).toContain("Longshot was still in play");
+    expect(plateOf(map, "spiral")).toContain("recorded for later issues");
   }, 120_000);
 });

@@ -5,7 +5,7 @@ import { storyFor } from "../story.js";
 import { CAMPAIGN_MAPS } from "./index.js";
 
 /** The log fields a place can put into words (`view/campaign-map-model.ts`). */
-const SAYABLE = ["number", "cardList", "cardRef"];
+const SAYABLE = ["number", "cardList", "cardRef", "cardState", "strikeList"];
 
 describe.each(Object.entries(CAMPAIGN_MAPS))("the %s map", (campaignId, map) => {
   const definition = campaignDefinitionIn(campaignId)!;
