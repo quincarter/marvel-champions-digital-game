@@ -406,7 +406,7 @@ export const TRORS_STORY: CampaignStory = {
       nodeId: "red-skull",
       title: "Hail Nothing",
       villain: "Red Skull",
-      blurb: "The Skull himself, the Gem in his hand and every delay you bought now counting against him.",
+      blurb: "The Skull himself, the Gem in his hand and every delay Creel bought him now counting against you.",
       recap: "Hydra fell. The Reality Gem put the world back.",
       teaser: "Kneel, and I may let you watch.",
       opener: [

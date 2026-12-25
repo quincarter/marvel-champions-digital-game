@@ -76,8 +76,8 @@ export const COMIC_ES_SM: Readonly<Record<string, string>> = {
   "Rhino too? Did somebody send out invitations?": "¿También Rino? ¿Es que alguien ha mandado invitaciones?",
   "No more tanks, {you}. No more cages. We are not going back.":
     "Se acabaron los tanques, {you}. Se acabaron las jaulas. No vamos a volver.",
-  "Each attack by you or your allies that damages Venom puts a facedown boost card on your identity. When he activates against you, he takes them all.":
-    "Cada ataque tuyo o de tus aliados que dañe a Veneno pone una carta de Potenciación boca abajo sobre tu identidad. Cuando se active contra ti, se las lleva todas.",
+  "Each attack by you or your allies that damages Venom puts a facedown boost card on your identity, or two for the first attack each turn against Venom III. When he activates against you, he takes them all.":
+    "Cada ataque tuyo o de tus aliados que dañe a Veneno pone una carta de Aumento boca abajo sobre tu identidad, o dos con el primer ataque de cada turno contra Veneno III. Cuando se active contra ti, se las lleva todas.",
   "He hates loud noises, and there's a bell tower right there. {friend}, let's make some noise!":
     "Odia el ruido, y ahí mismo hay un campanario. {friend}, ¡vamos a armar jaleo!",
   "He hates loud noises, and there's a bell tower right there. Time to make some noise!":
@@ -104,8 +104,8 @@ export const COMIC_ES_SM: Readonly<Record<string, string>> = {
     "En tu mazo pueden acabar cartas de encuentro. Cuando vayas a robar o descartar una de él, se te reparte boca abajo y robas una carta.",
   "Something huge drops down beside {first}. For once, Venom is snarling at somebody else.":
     "Algo enorme cae junto a {first}. Por una vez, Veneno le gruñe a otro.",
-  "Venom starts in play as {first}'s ally. If a villain defeats him through Snitches Get Stitches, it costs you 1 reputation.":
-    "Veneno empieza en juego como aliado de {first}. Si un villano lo derrota por No hay traición sin castigo, os cuesta 1 de reputación.",
+  "Venom starts in play as {first}'s ally. If a villain defeats him through Snitches Get Stitches, it takes 1 off the reputation you earn for winning, never below 0.":
+    "Veneno empieza en juego como aliado de {first}. Si un villano lo derrota por No hay traición sin castigo, resta 1 a la reputación que ganéis por la victoria, nunca por debajo de 0.",
   "Glass and smoke. That's all it ever was.": "Cristal y humo. Nunca fue nada más.",
   "Defeat a Shifting Apparition with more damage than it needed, and an encounter card is shuffled into your deck.":
     "Si derrotas a una Aparición omnipresente con más daño del necesario, se baraja una carta de encuentro en tu mazo.",
@@ -138,12 +138,18 @@ export const COMIC_ES_SM: Readonly<Record<string, string>> = {
   "Barricade's down! Now for that light.": "¡Barrera derribada! Ahora, a por esa luz.",
   "Brute Force Barricade no longer blocks the other side schemes. It has Victory 1, so it is worth 1 reputation if you win.":
     "Barrera de fuerza bruta ya no bloquea los demás planes secundarios. Tiene Victoria 1, así que vale 1 de reputación si ganáis.",
+  "That's daylight! {friend}, don't look back. Run!": "¡Es la luz del día! {friend}, no mires atrás. ¡Corre!",
+  "That's daylight! Don't look back. Just run!": "¡Es la luz del día! Sin mirar atrás. ¡A correr!",
+  "Light at the End has turned over with new threat on it. Remove the last of it from this side and you escape and win.":
+    "La luz al final del túnel se ha dado la vuelta con amenaza nueva. Quitad toda la de esta cara y lograréis escapar y ganar.",
   "Nowhere left to run, {you}. And we brought company.": "Ya no hay adónde huir, {you}. Y hemos traído compañía.",
   "If this stage fills, you lose.": "Si esta etapa se completa, perdéis.",
   "Not all of the Six stayed under Oscorp. Tonight they remember exactly who left them there: {you}.":
     "No todos los Seis se quedaron bajo Oscorp. Esta noche recuerdan muy bien quién los dejó allí: {you}.",
-  "Each villain in play when you won issue #4 is in the encounter deck as a minion.":
-    "Cada villano que estaba en juego cuando ganasteis el número 4 está en el mazo de encuentros como esbirro.",
+  "Each villain in play when you won issue #4 was shuffled into the encounter deck as a minion.":
+    "Cada villano que estaba en juego cuando ganasteis el número 4 se barajó en el mazo de encuentros como esbirro.",
+  "Nobody followed me out of Oscorp. It's just me and Osborn now.":
+    "Nadie me siguió al salir de Oscorp. Ahora solo quedamos Osborn y yo.",
   "Nobody followed us out of Oscorp. It's just us and Osborn now.":
     "Nadie nos siguió al salir de Oscorp. Ahora solo quedamos nosotros y Osborn.",
   "No villain was in play when you won issue #4, so none of them was added to the encounter deck.":
@@ -152,13 +158,18 @@ export const COMIC_ES_SM: Readonly<Record<string, string>> = {
     "Mira abajo, {you}. Por la mañana, toda la ciudad nos llevará puestos.",
   "Three main schemes are in play, and the villain works on the one with the glider counter. A filled scheme becomes a symbiote environment. With two in play, you lose. On Expert, that ends the campaign.":
     "Hay tres planes principales en juego, y el villano actúa sobre el que tiene el contador de planeador. Un plan completado se convierte en un entorno simbionte. Con dos en juego, perdéis. En Experto, eso termina la campaña.",
+  "Block by block, the lights go out. What covers the windows is black, wet and moving, and {you} can hear it breathe.":
+    "Manzana a manzana, se apagan las luces. Lo que cubre las ventanas es negro, húmedo y se mueve, y {you} lo oye respirar.",
+  "That main scheme filled and is now a symbiote environment. With two in play, you lose.":
+    "Ese plan principal se ha completado y ahora es un entorno simbionte. Con dos en juego, perdéis.",
   "Ride's over, Osborn. {friend}, keep him away from the rooftops.":
     "Se acabó el paseo, Osborn. {friend}, que no se acerque a los tejados.",
   "Ride's over, Osborn. Stay off my rooftops.": "Se acabó el paseo, Osborn. Fuera de mis tejados.",
-  "That thing was breathing. Tell me it's stopped breathing.": "Esa cosa respiraba. Dime que ya no respira.",
+  "That thing was breathing. Please let it be done breathing.": "Esa cosa respiraba. Por favor, que no respire más.",
   "Festering Mass counted as a symbiote environment while no other was in play.":
     "Masa infecciosa contaba como entorno simbionte mientras no hubiera otro en juego.",
-  "We did this already, back in that silo. It went the same way.": "Esto ya lo hicimos, en aquel silo. Y acabó igual.",
+  "I left you standing in that silo. Not this time.": "En aquel silo te dejé en pie. Esta vez no.",
+  "We left you standing in that silo. Not this time.": "En aquel silo te dejamos en pie. Esta vez no.",
   "That was one of the villains in play when you won issue #4.":
     "Era uno de los villanos que estaban en juego cuando ganasteis el número 4.",
 };

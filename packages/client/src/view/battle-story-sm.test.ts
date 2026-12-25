@@ -71,6 +71,28 @@ const advance = (game: GameState, scheme: string) =>
     playerId: first(game).playerId,
     adjustment: { kind: "threat", instanceId: find(game, scheme).instanceId, amount: 30 },
   });
+/**
+ * The first player's hero, changed for real, takes a side scheme's last threat with a basic thwart. The minions in
+ * play are taken out of the way first: one of them (Life-Size Decoy) forbids thwarting side schemes.
+ */
+const clear = (game: GameState, id: string) => {
+  const hero = play(game, { type: "changeForm", playerId: first(game).playerId }).state;
+  const scheme = find(hero, id).instanceId;
+  const ready = {
+    ...hero,
+    players: hero.players.map((seat) => ({
+      ...seat,
+      playArea: seat.playArea.filter((card) => !hero.instances[card]!.engagedWith),
+    })),
+    instances: { ...hero.instances, [scheme]: { ...hero.instances[scheme]!, threat: 1 } },
+  };
+  return play(ready, {
+    type: "basicThwart",
+    playerId: first(ready).playerId,
+    thwarterInstanceId: first(ready).identity.instanceId,
+    schemeInstanceId: scheme,
+  });
+};
 const defeat = (kind: "schemeDefeated" | "characterDefeated", id: string) => [
   { type: kind, instanceId: "x", cardId: id } as unknown as GameEvent,
 ];
@@ -128,6 +150,7 @@ describe("Sinister Motives' battle lines", () => {
     const barricade = lines(node, { state: game, events: defeat("schemeDefeated", "27107") });
     expect(barricade).toEqual(["six-barricade"]);
     expect(lines(node, advance(game, "27100a"))).toContain("six-beatdown");
+    expect(lines(node, clear(game, "27102a"))).toContain("six-chase");
   }, 60_000);
 
   test("Venom Goblin: who is still standing from issue #4", async () => {
@@ -141,5 +164,11 @@ describe("Sinister Motives' battle lines", () => {
     expect(lines(node, { state: standing, events: again })).toEqual(["goblin-old-friend"]);
     expect(lines(node, { state: clearRun, events: again })).toEqual([]);
     expect(lines(node, { state: game, events: defeat("schemeDefeated", "27124") })).toEqual(["goblin-mass"]);
+    const infested = play(game, {
+      type: "adjust",
+      playerId: first(game).playerId,
+      adjustment: { kind: "threat", instanceId: game.mainScheme.instanceId, amount: 40 },
+    });
+    expect(lines(node, infested)).toEqual(["goblin-infested"]);
   }, 60_000);
 });

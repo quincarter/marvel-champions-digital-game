@@ -67,7 +67,7 @@ export const SM_BATTLE: BattleStory = {
       on: { kind: "opening" },
       voice: "villain",
       text: "No more tanks, {you}. No more cages. We are not going back.",
-      note: "Each attack by you or your allies that damages Venom puts a facedown boost card on your identity. When he activates against you, he takes them all.",
+      note: "Each attack by you or your allies that damages Venom puts a facedown boost card on your identity, or two for the first attack each turn against Venom III. When he activates against you, he takes them all.",
       citation: "MC27 p. 11",
     },
     {
@@ -116,7 +116,7 @@ export const SM_BATTLE: BattleStory = {
       on: { kind: "opening" },
       voice: "narrator",
       text: "Something huge drops down beside {first}. For once, Venom is snarling at somebody else.",
-      note: "Venom starts in play as {first}'s ally. If a villain defeats him through Snitches Get Stitches, it costs you 1 reputation.",
+      note: "Venom starts in play as {first}'s ally. If a villain defeats him through Snitches Get Stitches, it takes 1 off the reputation you earn for winning, never below 0.",
       citation: "MC27 pp. 13, 22",
     },
     {
@@ -189,6 +189,14 @@ export const SM_BATTLE: BattleStory = {
       citation: "MC27 p. 22",
     },
     {
+      id: "six-chase",
+      on: { kind: "becameCard", cardIds: ["27102b"] },
+      voice: "you",
+      text: "That's daylight! {friend}, don't look back. Run!",
+      solo: "That's daylight! Don't look back. Just run!",
+      note: "Light at the End has turned over with new threat on it. Remove the last of it from this side and you escape and win.",
+    },
+    {
       id: "six-beatdown",
       on: { kind: "mainSchemeStage", stage: 2 },
       voice: "villain",
@@ -203,7 +211,7 @@ export const SM_BATTLE: BattleStory = {
       when: { flag: "lastOnesStanding", is: true },
       voice: "narrator",
       text: "Not all of the Six stayed under Oscorp. Tonight they remember exactly who left them there: {you}.",
-      note: "Each villain in play when you won issue #4 is in the encounter deck as a minion.",
+      note: "Each villain in play when you won issue #4 was shuffled into the encounter deck as a minion.",
       citation: "MC27 pp. 15, 17",
     },
     {
@@ -212,6 +220,7 @@ export const SM_BATTLE: BattleStory = {
       when: { flag: "lastOnesStanding", is: false },
       voice: "you",
       text: "Nobody followed us out of Oscorp. It's just us and Osborn now.",
+      solo: "Nobody followed me out of Oscorp. It's just me and Osborn now.",
       note: "No villain was in play when you won issue #4, so none of them was added to the encounter deck.",
       citation: "MC27 pp. 15, 17",
     },
@@ -221,6 +230,14 @@ export const SM_BATTLE: BattleStory = {
       voice: "villain",
       text: "Look down, {you}. By morning, the whole city will be wearing us.",
       note: "Three main schemes are in play, and the villain works on the one with the glider counter. A filled scheme becomes a symbiote environment. With two in play, you lose. On Expert, that ends the campaign.",
+      citation: "MC27 p. 17",
+    },
+    {
+      id: "goblin-infested",
+      on: { kind: "becameCard", cardIds: ["27117b", "27118b", "27119b"] },
+      voice: "narrator",
+      text: "Block by block, the lights go out. What covers the windows is black, wet and moving, and {you} can hear it breathe.",
+      note: "That main scheme filled and is now a symbiote environment. With two in play, you lose.",
       citation: "MC27 p. 17",
     },
     {
@@ -234,7 +251,7 @@ export const SM_BATTLE: BattleStory = {
       id: "goblin-mass",
       on: { kind: "defeated", cardIds: ["27124"] },
       voice: "you",
-      text: "That thing was breathing. Tell me it's stopped breathing.",
+      text: "That thing was breathing. Please let it be done breathing.",
       note: "Festering Mass counted as a symbiote environment while no other was in play.",
     },
     {
@@ -242,7 +259,8 @@ export const SM_BATTLE: BattleStory = {
       on: { kind: "defeated", cardIds: ["27158", "27159", "27160", "27161", "27162", "27163"] },
       when: { flag: "lastOnesStanding", is: true },
       voice: "you",
-      text: "We did this already, back in that silo. It went the same way.",
+      text: "We left you standing in that silo. Not this time.",
+      solo: "I left you standing in that silo. Not this time.",
       note: "That was one of the villains in play when you won issue #4.",
       citation: "MC27 pp. 15, 17",
     },

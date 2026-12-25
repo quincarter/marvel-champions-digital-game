@@ -97,6 +97,11 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState): boolean {
       return event.type === "villainFlipped" && event.to === on.side;
     case "turnedOver":
       return event.type === "cardFlipped" && event.flipped && game.instances[event.instanceId]?.cardId === on.cardId;
+    case "becameCard":
+      return (
+        (event.type === "cardFlippedToOtherFace" || event.type === "mainSchemeFlippedToOtherFace") &&
+        on.cardIds.includes(event.to)
+      );
     case "villainReplaced":
       return event.type === "villainReplaced" && event.reason === "advance";
     case "playerCardTaken": {

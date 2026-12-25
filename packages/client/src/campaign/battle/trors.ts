@@ -69,7 +69,8 @@ export const TRORS_BATTLE: BattleStory = {
       on: { kind: "defeated", cardIds: ["04154"] },
       voice: "narrator",
       text: "The patrol breaks. The ones who don't run come straight for the heroes.",
-      note: "Clearing Hydra Patrol puts a Hydra minion from the encounter deck or its discard pile in front of each player.",
+      solo: "The patrol breaks. The ones who don't run come straight for {you}.",
+      note: "Clearing Hydra Patrol makes each player search the encounter deck and discard pile for a Hydra minion, which engages them.",
     },
     {
       id: "creel-power",
@@ -116,7 +117,7 @@ export const TRORS_BATTLE: BattleStory = {
       on: { kind: "defeated", cardIds: ["04154"] },
       voice: "villain",
       text: "One patrol down, {you}. I trained a hundred more.",
-      note: "Clearing Hydra Patrol puts a Hydra minion from the encounter deck or its discard pile in front of each player.",
+      note: "Clearing Hydra Patrol makes each player search the encounter deck and discard pile for a Hydra minion, which engages them.",
     },
     {
       id: "taskmaster-camp",
@@ -132,7 +133,7 @@ export const TRORS_BATTLE: BattleStory = {
       on: { kind: "opening" },
       voice: "villain",
       text: "Your friends are quite comfortable, {you}. I have not started on them yet.",
-      note: "Hydra Prison holds one of each player's own hero allies. Clear it and they return to their owners' hands. Win while it is still in play and those allies are out of your decks for the rest of the campaign.",
+      note: "Hydra Prison holds a hero ally from each player who has one. Clear it and they return to their owners' hands. Win while it is still in play and those allies are out of your decks for the rest of the campaign.",
       citation: "MC10 p. 12",
     },
     {
@@ -146,8 +147,8 @@ export const TRORS_BATTLE: BattleStory = {
       id: "zola-prison",
       on: { kind: "defeated", cardIds: ["04122"] },
       voice: "narrator",
-      text: "The glass gives way. Coughing, shaking, alive, they climb out one by one and look for {you}.",
-      note: "The prison is gone and its allies are back in hand. Win in hero form and you may turn your Basic upgrade from issue #2 to its Improved side.",
+      text: "The glass gives way. Coughing, shaking, alive, the prisoners climb out and look for {you}.",
+      note: "The prison is gone, and any ally it held is back in its owner's hand. Win in hero form and, if you took a Basic upgrade after issue #2, you may turn it to its Improved side.",
       citation: "MC10 p. 12",
     },
     {
@@ -170,7 +171,7 @@ export const TRORS_BATTLE: BattleStory = {
       id: "zola-experiments",
       on: { kind: "defeated", cardIds: ["04124"] },
       voice: "you",
-      text: "Pulled the plug on his workshop. Whatever he sends next comes as it is.",
+      text: "Pulled the plug on his workshop. Let him build by hand.",
       note: "Zola's Experiments no longer attaches discarded Tech to each new minion.",
     },
   ],
@@ -190,6 +191,7 @@ export const TRORS_BATTLE: BattleStory = {
       when: { flag: "delayCounters", is: false },
       voice: "you",
       text: "Creel never slowed us down. The Skull isn't ready for us.",
+      solo: "Creel never slowed me down. The Skull isn't ready for me.",
       note: "No delay counters were recorded in issue #2, so they add no threat to the main scheme.",
       citation: "MC10 pp. 7, 15",
     },
@@ -215,6 +217,7 @@ export const TRORS_BATTLE: BattleStory = {
       when: { flag: "imprisonedAllies", is: true },
       voice: "you",
       text: "We left people behind on Zola's island. Not this time. Everybody out!",
+      solo: "I left people behind on Zola's island. Not this time. Everybody out!",
       note: "Whoever cleared Prison Camps puts an ally from their deck or discard pile into play.",
     },
     {
@@ -222,7 +225,7 @@ export const TRORS_BATTLE: BattleStory = {
       on: { kind: "defeated", cardIds: ["04141"] },
       when: { flag: "imprisonedAllies", is: false },
       voice: "you",
-      text: "Same as Zola's island. Open every door, and nobody stays behind.",
+      text: "Open every door. Nobody stays behind.",
       note: "Whoever cleared Prison Camps puts an ally from their deck or discard pile into play.",
     },
     {

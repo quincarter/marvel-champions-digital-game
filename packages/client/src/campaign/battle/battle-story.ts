@@ -16,6 +16,8 @@ export type BattleMoment =
   | { readonly kind: "villainSide"; readonly side: string }
   /** A card printed on both sides turned over to its back (Avengers Tower to its Damaged side). */
   | { readonly kind: "turnedOver"; readonly cardId: string }
+  /** A scheme became this other card, its far side (Light at the End, a Manhattan main scheme once it fills). */
+  | { readonly kind: "becameCard"; readonly cardIds: readonly string[] }
   /** Another version of the villain took its place (the next Loki). */
   | { readonly kind: "villainReplaced" }
   /** A player card went into this scenario area (The Collection), once setup was over. */

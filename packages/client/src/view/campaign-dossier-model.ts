@@ -313,7 +313,7 @@ const WORLD_FIELD_PRESENTATION: Readonly<Record<string, FieldPresentation | { re
   // the generic fallback.
   reputation: {
     label: "Reputation",
-    when: "Rises with every win. Each node it crosses brings a reward and a penalty.",
+    when: "Can rise with each win. Some of the nodes it crosses bring a reward and a penalty.",
     inForce: { label: "Reputation", note: "nodes crossed so far" },
   },
   osbornTech: { label: "Osborn Tech", when: "Shuffled into every later encounter deck." },

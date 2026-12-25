@@ -299,9 +299,9 @@ export const SM_STORY: CampaignStory = {
   campaignId: "sm",
   tagline: "A story in five issues",
   blurb:
-    "Every villain Spider-Man ever ducked comes looking for their turn at once, and every scenario the team wins moves it down the reputation track, where each mark brings a favor and a debt into whatever's next.",
+    "Every villain Spider-Man ever ducked comes looking for their turn at once, and every scenario the team wins moves it down the reputation track, where every few marks bring a favor and a debt into whatever's next.",
   rosterBanner:
-    "How this run's reputation track sits carries into every scenario after it — each mark hands the group some help, and a problem it didn't have last time.",
+    "How this run's reputation track sits carries into every scenario after it — every few marks hand the group some help, and a problem it didn't have last time.",
   castIdentityIds: ["27001a", "27030a"],
   pages: PAGES,
   issues: [
@@ -362,7 +362,7 @@ export const SM_STORY: CampaignStory = {
       title: "Something in the Tank",
       villain: "Venom",
       blurb: "Oscorp's sub-basement is holding something in a tube marked Do Not Open. It's already open.",
-      recap: "Venom's loose in the city now, not the lab. That's not the improvement it sounds like.",
+      recap: "Venom went down swinging, and he isn't staying down. Somebody in this city worries him more than you do.",
       teaser: "There's a man in a tank two floors down who really shouldn't be. Let's go look anyway.",
       opener: [
         {

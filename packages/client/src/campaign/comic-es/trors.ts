@@ -63,10 +63,12 @@ export const COMIC_ES_TRORS: Readonly<Record<string, string>> = {
     "No es lo único que han dejado en esta carretera. Esos son los prototipos de la montaña.",
   "The Experimental Weapons that came out in issue #1 are in the encounter deck, here and in every later issue.":
     "Las Armas Experimentales que salieron en el número 1 están en el mazo de encuentros, aquí y en cada número posterior.",
+  "The patrol breaks. The ones who don't run come straight for {you}.":
+    "La patrulla se rompe. Los que no huyen van directos a por {you}.",
   "The patrol breaks. The ones who don't run come straight for the heroes.":
     "La patrulla se rompe. Los que no huyen van directos a por los héroes.",
-  "Clearing Hydra Patrol puts a Hydra minion from the encounter deck or its discard pile in front of each player.":
-    "Al derrotar Patrulla de Hydra, cada jugador queda enfrentado a un esbirro Hydra del mazo de encuentros o de su pila de descartes.",
+  "Clearing Hydra Patrol makes each player search the encounter deck and discard pile for a Hydra minion, which engages them.":
+    "Al derrotar Patrulla de Hydra, cada jugador busca en el mazo de encuentros y en su pila de descartes un esbirro Hydra, que se enfrenta a él.",
   "He can't be everything at once anymore. Now he's only what he's standing on.":
     "Ya no puede serlo todo a la vez. Ahora solo es lo que pisa.",
   "Without Super Absorbing Power, his Ice, Metal, Stone or Wood trait comes only from the environment in play.":
@@ -78,7 +80,7 @@ export const COMIC_ES_TRORS: Readonly<Record<string, string>> = {
   "I've studied your tapes, {you}. Go on, suit up. Show me something new.":
     "He estudiado tus grabaciones, {you}. Venga, ponte el traje. Enséñame algo nuevo.",
   "Each time a player changes to hero form, they discard the top card of the encounter deck and take damage equal to its boost icons.":
-    "Cada vez que un jugador cambia a la forma de héroe, descarta la primera carta del mazo de encuentros y sufre tanto daño como iconos de Potenciación tenga.",
+    "Cada vez que un jugador cambia a la forma de héroe, descarta la primera carta del mazo de encuentros y sufre tanto daño como iconos de Aumento tenga.",
   "He has four heroes locked up in this city. {friend}, we're not leaving without them.":
     "Tiene a cuatro héroes encerrados en esta ciudad. {friend}, no nos vamos sin ellos.",
   "He has four heroes locked up in this city. I'm not leaving without them.":
@@ -96,16 +98,16 @@ export const COMIC_ES_TRORS: Readonly<Record<string, string>> = {
     "Campamento de instrucción del Supervisor ya no da una carta de estado Duro a cada esbirro nuevo.",
   "Your friends are quite comfortable, {you}. I have not started on them yet.":
     "Tus amigos están muy cómodos, {you}. Todavía no he empezado con ellos.",
-  "Hydra Prison holds one of each player's own hero allies. Clear it and they return to their owners' hands. Win while it is still in play and those allies are out of your decks for the rest of the campaign.":
-    "Prisión de Hydra retiene a un aliado propio del héroe de cada jugador. Derrotadla y volverán a las manos de sus propietarios. Si ganáis con ella aún en juego, esos aliados quedan fuera de vuestros mazos el resto de la campaña.",
+  "Hydra Prison holds a hero ally from each player who has one. Clear it and they return to their owners' hands. Win while it is still in play and those allies are out of your decks for the rest of the campaign.":
+    "Prisión de Hydra retiene a un aliado propio del héroe de cada jugador que tenga alguno. Derrotadla y volverán a las manos de sus propietarios. Si ganáis con ella aún en juego, esos aliados quedan fuera de vuestros mazos el resto de la campaña.",
   "Look at those tanks. He's growing them faster than we can knock them down.":
     "Mira esos tanques. Los cultiva más rápido de lo que podemos tumbarlos.",
   "The main scheme gets a test counter every villain phase. At 3, a minion from the encounter deck engages the first player.":
     "El plan principal recibe un contador de prueba en cada fase del villano. Con 3, un esbirro del mazo de encuentros se enfrenta al jugador inicial.",
-  "The glass gives way. Coughing, shaking, alive, they climb out one by one and look for {you}.":
-    "El cristal cede. Tosiendo, temblando, con vida, salen de uno en uno y buscan a {you}.",
-  "The prison is gone and its allies are back in hand. Win in hero form and you may turn your Basic upgrade from issue #2 to its Improved side.":
-    "La prisión ya no está y sus aliados han vuelto a la mano. Si ganas en forma de héroe, puedes girar tu Mejora básica del número 2 a su cara de Mejora superior.",
+  "The glass gives way. Coughing, shaking, alive, the prisoners climb out and look for {you}.":
+    "El cristal cede. Tosiendo, temblando, con vida, los prisioneros salen y buscan a {you}.",
+  "The prison is gone, and any ally it held is back in its owner's hand. Win in hero form and, if you took a Basic upgrade after issue #2, you may turn it to its Improved side.":
+    "La prisión ya no está, y los aliados que retenía han vuelto a la mano de sus propietarios. Si ganas en forma de héroe y elegiste una Mejora básica tras el número 2, puedes girarla a su cara de Mejora superior.",
   "The first batch was only practice, {you}. Meet the finished work.":
     "La primera tanda era solo práctica, {you}. Te presento la obra terminada.",
   "If this stage fills, you lose. On Expert, a player still engaged with an enemy when you win is dealt an encounter card at the start of issue #5.":
@@ -116,14 +118,15 @@ export const COMIC_ES_TRORS: Readonly<Record<string, string>> = {
     "No se presentaron voluntarios para esto. Los sacaré antes de que mande algo a por mí.",
   "Clearing Test Subjects makes the first player reveal a minion from the encounter deck.":
     "Al derrotar Sujetos de prueba, el jugador inicial muestra un esbirro del mazo de encuentros.",
-  "Pulled the plug on his workshop. Whatever he sends next comes as it is.":
-    "Taller desenchufado. Lo próximo que mande vendrá tal cual.",
+  "Pulled the plug on his workshop. Let him build by hand.": "Taller desenchufado. Que construya a mano.",
   "Zola's Experiments no longer attaches discarded Tech to each new minion.":
     "Los experimentos de Zola ya no vincula Tecnología descartada a cada esbirro nuevo.",
   "Creel bought me time in the snow, {you}. I have wasted none of it.":
     "Creel me consiguió tiempo en la nieve, {you}. No he desperdiciado nada.",
   "The main scheme starts with 1 threat for each delay counter recorded in issue #2, or 1 per player for each on Expert.":
     "El plan principal empieza con 1 de amenaza por cada contador de demora anotado en el número 2, o 1 por jugador por cada uno en Experto.",
+  "Creel never slowed me down. The Skull isn't ready for me.":
+    "Creel no llegó a frenarme. Cráneo Rojo no me espera tan pronto.",
   "Creel never slowed us down. The Skull isn't ready for us.":
     "Creel no llegó a frenarnos. Cráneo Rojo no nos espera tan pronto.",
   "No delay counters were recorded in issue #2, so they add no threat to the main scheme.":
@@ -138,10 +141,11 @@ export const COMIC_ES_TRORS: Readonly<Record<string, string>> = {
     "La Casa Roja cae. Entre el polvo, por primera vez, Cráneo Rojo tiene que mirar a {you} a los ojos.",
   "Red Skull can take damage now. The Red House goes to the side scheme discard pile, and could return if the side scheme deck runs out.":
     "Cráneo Rojo ya puede sufrir daño. La Casa Roja va a la pila de descartes de planes secundarios, y podría volver si se agota el mazo de planes secundarios.",
+  "I left people behind on Zola's island. Not this time. Everybody out!":
+    "Dejé a gente atrás en la isla de Zola. Esta vez no. ¡Todo el mundo fuera!",
   "We left people behind on Zola's island. Not this time. Everybody out!":
     "Dejamos a gente atrás en la isla de Zola. Esta vez no. ¡Todo el mundo fuera!",
-  "Same as Zola's island. Open every door, and nobody stays behind.":
-    "Como en la isla de Zola. Abrid todas las puertas y que no se quede nadie atrás.",
+  "Open every door. Nobody stays behind.": "Hay que abrir todas las puertas. Que no se quede nadie atrás.",
   "Whoever cleared Prison Camps puts an ally from their deck or discard pile into play.":
     "Quien haya derrotado Campos de concentración pone en juego un aliado de su mazo o de su pila de descartes.",
   "Go back to sleep.": "Vuelve a dormir.",
