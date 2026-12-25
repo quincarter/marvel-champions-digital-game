@@ -266,8 +266,8 @@ export const AOS_DIFFERENCES: MissionDifferences = {
       from: "scenario",
       title: { en: "Accuse, then fight", es: "Acusa y luego lucha" },
       text: {
-        en: "When you are ready, name the means, motive, opportunity and mole. Wrong answers put secrets on the Board, but don't lose the game. Then Zemo is unmasked with full hit points and a sword: defeat him to win.",
-        es: "Cuando lo tengas claro, di el medio, el motivo, la oportunidad y el topo. Los fallos ponen secretos en la junta, pero no te hacen perder. Después Zemo queda desenmascarado, con toda su vida y una espada: derrótalo para ganar.",
+        en: "When you are ready, name the means, motive, opportunity and mole. A wrong answer doesn't lose the game by itself, but it puts secrets on the Board, and you lose if all three turn. Then Zemo is unmasked with full hit points and a sword: defeat him to win.",
+        es: "Cuando lo tengas claro, di el medio, el motivo, la oportunidad y el topo. Fallar no te hace perder por sí solo, pero pone secretos en la junta, y pierdes si los tres se unen a él. Después Zemo queda desenmascarado, con toda su vida y una espada: derrótalo para ganar.",
       },
       page: "MC50 p. 19",
       cards: ["50165a", "50166a", "50167a", "50170"],

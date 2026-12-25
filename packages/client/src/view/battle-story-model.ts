@@ -168,6 +168,7 @@ export function beatsTold(
     let step: GameState["step"] | null = null;
     for (const beat of beats) {
       if (seen.has(beat.id) || (beat.unless && seen.has(beat.unless)) || !holds(beat, game)) continue;
+      if (beat.notWith && found.some((other) => other.id === beat.notWith && other.at === at)) continue;
       step ??= stepAfter(log, at, game);
       if (setBy(beat.on, events, game, step)) tell(beat, at, events, step);
     }
@@ -278,7 +279,10 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState, events: reado
 const isVillain = (game: GameState, id: InstanceId): boolean =>
   game.villains.some((villain) => villain.instanceId === id);
 
-/** A villain still in play with as much damage as it has hit points. */
+/**
+ * A villain still in play with as much damage as it has hit points now. The log does not say what a hit left it with, so
+ * after a reload an older hit on a villain healed since is not known, and its beat can come once more.
+ */
 function atZero(game: GameState, id: InstanceId): boolean {
   const max = isVillain(game, id) ? maxHitPoints(game, id, gameDeps()) : undefined;
   return max !== undefined && game.instances[id]!.damage >= max;

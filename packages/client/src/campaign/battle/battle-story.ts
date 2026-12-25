@@ -62,6 +62,8 @@ export interface BattleBeat {
    * after its last attempt, but also after its defeat.
    */
   readonly unless?: string;
+  /** Not for what the command that set this earlier beat off did; a later one still tells it. */
+  readonly notWith?: string;
   readonly voice: BattleVoice;
   /**
    * `{you}` is that hero's name, `{friend}` another hero in the game, and `{first}` the first player's hero. `{holder}`,

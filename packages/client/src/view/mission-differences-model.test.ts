@@ -228,7 +228,7 @@ describe("what is true for a run", () => {
   });
 });
 
-/** Card names that are also ordinary words ("one Stone starts in play") places ("Help for Asgard") or people ("Save the Professor"). */
+/** Card names that are also ordinary words ("one Stone starts in play"), places ("Help for Asgard") or people ("Save the Professor"). */
 const NOT_A_NAMING = new Set(["Stone", "War", "Armor", "Gauntlet", "Asgard", "Professor"]);
 
 const namesIn = (text: string, name: string): boolean =>

@@ -174,8 +174,8 @@ export const AOA_DIFFERENCES: MissionDifferences = {
       from: "scenario",
       title: { en: "Three schemes keep him alive", es: "Tres planes lo mantienen vivo" },
       text: {
-        en: "At 0 hit points Apocalypse heals in full and the main scheme loses some threat. Defeat Heart of the Empire, its other side and The Tyrant's Throne, in that order. Only then can you defeat him and win.",
-        es: "Con 0 puntos de vida Apocalipsis se cura del todo y el plan principal pierde algo de amenaza. Derrota El corazón del imperio, su otra cara y El trono del tirano, en ese orden. Solo entonces puedes derrotarlo y ganar.",
+        en: "At 0 hit points Apocalypse heals in full and the main scheme loses some threat. Defeat Heart of the Empire, its other side and The Tyrant's Throne, in that order. Only then can you defeat him and win. If the main scheme fills, it empties and he moves up a stage; at stage IV, you lose.",
+        es: "Con 0 puntos de vida Apocalipsis se cura del todo y el plan principal pierde algo de amenaza. Derrota El corazón del imperio, su otra cara y El trono del tirano, en ese orden. Solo entonces puedes derrotarlo y ganar. Si el plan principal se llena, se vacía y él pasa a su siguiente etapa; en la etapa IV, pierdes.",
       },
       page: "MC45 p. 14",
       cards: ["45101a", "45103a", "45104a", "45104b", "45105a", "45105b"],

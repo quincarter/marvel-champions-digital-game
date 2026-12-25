@@ -380,8 +380,19 @@ describe("the written lines", () => {
       const beats = Object.values(story).flat();
       expect(new Set(beats.map((beat) => beat.id)).size, box).toBe(beats.length);
       for (const { id, on } of beats) {
-        const cards = on.kind === "defeated" ? on.cardIds : "cardId" in on ? [on.cardId] : [];
+        const cards = "cardIds" in on ? on.cardIds : "cardId" in on ? [on.cardId] : [];
         for (const card of cards) expect(CARDS_BY_ID.has(card), `${id}: ${card}`).toBe(true);
+      }
+    }
+  });
+
+  test("a line that stands aside for another names one earlier in its battle", () => {
+    for (const [, story] of boxes) {
+      for (const beats of Object.values(story)) {
+        const ids = beats.map((beat) => beat.id);
+        beats.forEach(({ id, unless, notWith }, at) => {
+          for (const other of [unless, notWith]) if (other) expect(ids.slice(0, at), id).toContain(other);
+        });
       }
     }
   });

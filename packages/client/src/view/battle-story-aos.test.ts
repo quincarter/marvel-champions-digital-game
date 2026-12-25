@@ -172,7 +172,9 @@ describe("Agents of S.H.I.E.L.D.'s battle lines", () => {
     // The member accused by mistake takes 5 secrets and turns first, which is news of its own.
     expect(during("baron-zemo", wrong)).toEqual(["zemo-board", "zemo-accusation", "zemo-unmasked"]);
 
-    // A member who turns before any accusation is news.
+    // A member who turns before any accusation is news, and so is one who turns after it.
+    const later = { ...right, commands: [...right.commands.slice(0, -1), turned] };
+    expect(during("baron-zemo", later)).toEqual(["zemo-accusation", "zemo-unmasked", "zemo-board"]);
     expect(lines("baron-zemo", { state: game, events: turned })).toEqual(["zemo-board"]);
   }, 60_000);
 });
