@@ -64,5 +64,7 @@ export const NEXT_EVOL_MAP: CampaignMap = {
     { field: "hopeDamage3", say: "map.next_evol.memory.hope" },
     { field: "hopeDamage4", say: "map.next_evol.memory.hope" },
     { field: "environmentsEarned", say: "map.next_evol.memory.earned" },
+    // Won with its scheme defeated or not, the scheme's encounter card stays in (MC40 p. 7).
+    { field: "encounterCards", from: "setup", say: "map.next_evol.memory.encounter" },
   ],
 };

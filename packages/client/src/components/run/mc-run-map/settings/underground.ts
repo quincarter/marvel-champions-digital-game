@@ -1,9 +1,6 @@
 import { css, nothing, svg } from "lit";
 import { framesOf, randomOf, type MapFrame } from "../../../../view/campaign-map-scenery.js";
-import { starsIn, type MapSettingArt } from "./setting.js";
-
-const box = (left: number, top: number, right: number, base: number): string =>
-  `M${left} ${top}H${right}V${base}H${left}Z`;
+import { boxPath as box, starsIn, type MapSettingArt } from "./setting.js";
 
 /** The roof and the floor of a room round a place: under the turf and inside the stage when the ground is cut open. */
 const roomOf = ({ y, r, floor }: MapFrame, wide: boolean, surface: number): readonly [number, number] =>

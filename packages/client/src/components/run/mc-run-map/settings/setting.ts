@@ -14,6 +14,10 @@ export interface MapSettingArt {
   readonly styles: CSSResult;
 }
 
+/** A rectangle as path data, from its four edges. */
+export const boxPath = (left: number, top: number, right: number, base: number): string =>
+  `M${left} ${top}H${right}V${base}H${left}Z`;
+
 interface SkyBox {
   readonly left: number;
   readonly right: number;

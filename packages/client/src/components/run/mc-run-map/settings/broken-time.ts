@@ -1,9 +1,6 @@
 import { css, nothing, svg } from "lit";
-import { framesOf, randomOf, ridgeOf, type MapFrame, type MapGround } from "../../../../view/campaign-map-scenery.js";
-import { starsIn, type MapSettingArt } from "./setting.js";
-
-const box = (left: number, top: number, right: number, base: number): string =>
-  `M${left} ${top}H${right}V${base}H${left}Z`;
+import { framesOf, randomOf, ridgeOf, type MapFrame } from "../../../../view/campaign-map-scenery.js";
+import { boxPath as box, starsIn, type MapSettingArt } from "./setting.js";
 
 /** Xavier's school in the wrong year: burned out, still burning, its founder's grave in front. */
 function institute({ from, floor, x, y, r }: MapFrame, wide: boolean) {
@@ -130,7 +127,7 @@ const draw: MapSettingArt["draw"] = (layout, places) => {
     seed: number,
   ) =>
     ridgeOf(
-      { left: frame.left, right: frame.right, base: frame.floor, top: frame.from, foot: frame.floor } as MapGround,
+      { left: frame.left, right: frame.right, base: frame.floor, top: frame.from, foot: frame.floor },
       reach,
       peaks,
       randomOf(seed),

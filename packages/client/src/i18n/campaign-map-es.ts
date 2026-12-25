@@ -199,8 +199,9 @@ export const CAMPAIGN_MAP_ES: Readonly<Partial<Record<keyof typeof CAMPAIGN_MAP_
   "map.aoa.memory.liberateFailed_other": "El Núcleo de Seattle no fue liberado. Medidas desesperadas ya no está.",
   "map.aoa.memory.evacuate_one": "Pusiste a salvo a los supervivientes. Cada jugador pudo añadir una mejora.",
   "map.aoa.memory.evacuate_other": "Pusiste a salvo a los supervivientes. Cada jugador pudo añadir una mejora.",
-  "map.aoa.memory.evacuateFailed_one": "Los supervivientes siguen huyendo. Los refugiados se quedan en cada mazo.",
-  "map.aoa.memory.evacuateFailed_other": "Los supervivientes siguen huyendo. Los refugiados se quedan en cada mazo.",
+  "map.aoa.memory.evacuateFailed_one": "Los supervivientes siguen huyendo. Refugiados Asustados se queda en cada mazo.",
+  "map.aoa.memory.evacuateFailed_other":
+    "Los supervivientes siguen huyendo. Refugiados Asustados se queda en cada mazo.",
   "map.aoa.memory.sabotage_one": "Saboteaste la Muralla Marina. Cada jugador pudo añadir un apoyo.",
   "map.aoa.memory.sabotage_other": "Saboteaste la Muralla Marina. Cada jugador pudo añadir un apoyo.",
   "map.aoa.memory.sabotageFailed_one": "La Muralla Marina sigue en pie. Desde aquí entra en cada mazo de Encuentros.",
@@ -209,6 +210,8 @@ export const CAMPAIGN_MAP_ES: Readonly<Partial<Record<keyof typeof CAMPAIGN_MAP_
   "map.aoa.memory.find_other": "Encontraste a los mutantes desaparecidos. Cada jugador pudo añadir uno como aliado.",
   "map.aoa.memory.findFailed_one": "Nadie encontró a los mutantes desaparecidos. No volverán en toda la campaña.",
   "map.aoa.memory.findFailed_other": "Nadie encontró a los mutantes desaparecidos. No volverán en toda la campaña.",
-  "map.aoa.memory.overseer_one": "Derrotaste a un Capataz, que no volverá.",
-  "map.aoa.memory.overseer_other": "Derrotaste a un Capataz, que no volverá.",
+  "map.aoa.memory.overseer_one": "Derrotaste a un Capataz, que no vigilará más misiones.",
+  "map.aoa.memory.overseer_other": "Derrotaste a un Capataz, que no vigilará más misiones.",
+  "map.next_evol.memory.encounter_one": "{cards} se queda en el mazo de Encuentros toda la campaña.",
+  "map.next_evol.memory.encounter_other": "{cards} se queda en el mazo de Encuentros toda la campaña.",
 };

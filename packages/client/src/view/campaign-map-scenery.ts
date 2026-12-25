@@ -50,7 +50,7 @@ export function groundsOf(layout: Pick<MapLayout, "shape" | "width" | "height" |
 }
 
 /** A mountain ridge from side to side, and the snow on its peaks. `reach` is how much of the ground's height it takes. */
-export function ridgeOf(ground: MapGround, reach: number, peaks: number, random: Random) {
+export function ridgeOf(ground: Omit<MapGround, "node">, reach: number, peaks: number, random: Random) {
   const tall = (ground.base - ground.top) * reach;
   const wide = (ground.right - ground.left) / peaks;
   let body = `M${n(ground.left)} ${n(ground.foot)}V${n(ground.base - tall * 0.3)}`;

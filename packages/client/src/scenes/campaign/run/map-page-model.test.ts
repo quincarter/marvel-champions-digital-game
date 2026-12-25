@@ -1,7 +1,7 @@
 /** The campaign map of real runs of The Galaxy's Most Wanted (#1688): each place's state, what it remembers and its plate. */
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { AnyCard, CardId } from "@mc/content";
-import type { LogValue } from "@mc/engine";
+import type { LogValue, LogWrite } from "@mc/engine";
 import { CampaignService } from "../../../campaign/campaign-service.js";
 import {
   seedDesignRun,
@@ -329,11 +329,31 @@ describe("the ground campaigns' maps", () => {
         morlocksSaved: { kind: "number", value: 3 },
         hopeDamage3: { kind: "number", value: 2 },
       };
-      const history = record.history.map((entry) => ({
+      // The environments earned so far, as the log adds them up.
+      const earned: Readonly<Record<string, readonly string[]>> = {
+        "morlock-siege": ["40191b"],
+        "on-the-run": ["40191b"],
+        juggernaut: ["40191b", "40192b"],
+      };
+      const valueOf = (nodeId: string, write: LogWrite): LogValue =>
+        write.field === "environmentsEarned"
+          ? { kind: "cardList", cardIds: earned[nodeId] as readonly CardId[] }
+          : (saved[write.field] ?? write.value);
+      const history = record.history.map((entry, index) => ({
         ...entry,
+        logBefore: {
+          ...entry.logBefore,
+          shared: {
+            ...entry.logBefore.shared,
+            environmentsEarned: {
+              kind: "cardList" as const,
+              cardIds: (earned[record.history[index - 1]?.nodeId ?? ""] ?? []) as readonly CardId[],
+            },
+          },
+        },
         steps: entry.steps.map((step) => ({
           ...step,
-          writes: step.writes.map((write) => ({ ...write, value: saved[write.field] ?? write.value })),
+          writes: step.writes.map((write) => ({ ...write, value: valueOf(entry.nodeId, write) })),
         })),
       }));
       const changed = { ...record, history };
@@ -346,9 +366,33 @@ describe("the ground campaigns' maps", () => {
     expect(plateOf(map, "juggernaut")).toContain(
       "Hope left here with 2 damage. Next issue it goes on her, or on a scheme as threat",
     );
-    expect(plateOf(map, "on-the-run")).toContain("nothing to carry on");
+    expect(plateOf(map, "on-the-run")).toMatch(
+      /^(?!.*nothing to carry on).*is in the encounter deck for the rest of the campaign/,
+    );
+    expect(plateOf(map, "morlock-siege")).toContain("You earned Safehouse Established");
+    expect(plateOf(map, "on-the-run")).not.toContain("You earned");
+    expect(plateOf(map, "juggernaut")).toContain("You earned Geared Up for");
+    // The last issue has none after it for its card to stay in.
+    const won = await mapOf((service) => seedNextEvolRun(service, "finished"));
+    expect(plateOf(won, "mister-sinister")).toContain("is in the encounter deck for the rest");
+    expect(plateOf(won, "stryfe")).not.toContain("encounter deck");
     expect(plateOf(map, "mister-sinister")).toContain("The elevator goes down");
     expect(JSON.stringify(map("stryfe").plate)).not.toMatch(/stryfe|portal/i);
+  }, 60_000);
+
+  it("says an Overseer beaten guards no more missions, not that they are gone", async () => {
+    const map = await mapOf(async (service) => {
+      const record = await seedAoaRun(service, "afterIssue1");
+      const changed = JSON.parse(
+        JSON.stringify(record, (_key, value) =>
+          value?.field === "overseerDefeated" ? { ...value, value: { kind: "flag", value: true } } : value,
+        ),
+      ) as typeof record;
+      await service.storage.put(changed);
+      return changed;
+    });
+    // The Prelate of the same name can still turn up in scenario 3 (FFG ruling, April 30, 2026).
+    expect(plateOf(map, "unus")).toContain("You beat an Overseer, who will guard no more missions.");
   }, 60_000);
 
   it("says how each mission ended in the wrong timeline", async () => {

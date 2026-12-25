@@ -33,6 +33,8 @@ export interface MapWindow {
 export interface MapMemorySpec {
   /** The log field, read from what the issue's Victory instructions wrote. */
   readonly field: string;
+  /** Read from what the won issue's setup wrote instead: something it adds to every issue after it, so the last says nothing. */
+  readonly from?: "setup";
   /** For a yes-or-no field: the answer it is about. */
   readonly is?: boolean;
   /** With `is`: only when the log held this answer before the issue, for something lost rather than never had. */

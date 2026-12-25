@@ -191,7 +191,7 @@ for (const { campaign, setting, first, next, says } of [
     setting: "underground",
     first: "on-the-run",
     next: "mister-sinister",
-    says: "nothing to carry on",
+    says: "for the rest of the campaign",
   },
   { campaign: "aoa", setting: "broken-time", first: "four-horsemen", next: "dark-beast", says: "lost mutants" },
 ]) {

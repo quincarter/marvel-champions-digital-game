@@ -207,6 +207,8 @@ export const CAMPAIGN_MAP_EN = {
   "map.aoa.memory.find_other": "You found the lost mutants. Each player could add one as an ally.",
   "map.aoa.memory.findFailed_one": "The lost mutants were never found. They are gone from the campaign.",
   "map.aoa.memory.findFailed_other": "The lost mutants were never found. They are gone from the campaign.",
-  "map.aoa.memory.overseer_one": "You beat an Overseer, who will not be back.",
-  "map.aoa.memory.overseer_other": "You beat an Overseer, who will not be back.",
+  "map.aoa.memory.overseer_one": "You beat an Overseer, who will guard no more missions.",
+  "map.aoa.memory.overseer_other": "You beat an Overseer, who will guard no more missions.",
+  "map.next_evol.memory.encounter_one": "{cards} is in the encounter deck for the rest of the campaign.",
+  "map.next_evol.memory.encounter_other": "{cards} is in the encounter deck for the rest of the campaign.",
 } as const;
