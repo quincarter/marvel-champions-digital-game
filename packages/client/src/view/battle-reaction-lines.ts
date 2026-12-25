@@ -278,4 +278,233 @@ export const VILLAIN_LINES: Readonly<Record<string, Partial<Record<ReactionKind,
     ],
     mainEdge: [["villain", "Judgment is about to fall.", "El juicio está a punto de caer."]],
   },
+  // Fear No Evil. Electro's words are with Sinister Motives', where she and he share a card name.
+  Hammerhead: {
+    villainHalf: [
+      [
+        "villain",
+        "That was a knock at the door, {you}. I go through doors.",
+        "Eso ha sido llamar a la puerta, {you}. Yo las atravieso.",
+      ],
+    ],
+    villainQuarter: [["villain", "So my ears are ringin'. So what?", "Me zumban los oídos. ¿Y qué?"]],
+    heroHalf: [
+      ["villain", "Go on, sit down a minute. Nobody'll laugh.", "Anda, siéntate un rato. Nadie se va a reír."],
+    ],
+    mainEdge: [["villain", "The boss is gonna love this.", "Al jefe le va a encantar esto."]],
+  },
+  Bullseye: {
+    villainHalf: [
+      ["villain", "Ha! Finally, something worth aiming at.", "¡Ja! Por fin algo a lo que merece la pena apuntar."],
+    ],
+    villainQuarter: [["villain", "I don't miss. I don't miss!", "Yo no fallo. ¡Yo no fallo!"]],
+    heroHalf: [["villain", "Hold that pose, {you}. It's perfect.", "No cambies de postura, {you}. Es perfecta."]],
+    mainEdge: [
+      ["villain", "Almost lined up. Nobody breathe.", "Ya casi lo tengo en el punto de mira. Que nadie respire."],
+    ],
+  },
+  "Purple Man": {
+    villainHalf: [["villain", "Stop that. Did you hear me? I said stop.", "Para. ¿Me has oído? He dicho que pares."]],
+    villainQuarter: [
+      [
+        "villain",
+        "Why aren't you listening? Everyone listens!",
+        "¿Por qué no me haces caso? ¡Todo el mundo me hace caso!",
+      ],
+    ],
+    heroHalf: [["villain", "You look tired, {you}. Lie down. Go on.", "Se te ve con sueño, {you}. Túmbate. Vamos."]],
+    mainEdge: [
+      [
+        "villain",
+        "Such a well-behaved city. All it needed was a kind word.",
+        "Qué ciudad tan obediente. Solo hacía falta una palabra amable.",
+      ],
+    ],
+  },
+  "Bloody Mary": {
+    villainHalf: [["villain", "That one was for her. This one's all mine.", "Ese era para ella. Este es todo mío."]],
+    villainQuarter: [
+      [
+        "villain",
+        "It's getting crowded in here. Somebody has to leave.",
+        "Aquí dentro ya somos demasiadas. Alguien tiene que irse.",
+      ],
+    ],
+    heroHalf: [
+      ["villain", "Poor {you}. One of us almost feels bad.", "Pobre {you}. A una de nosotras casi le da pena."],
+    ],
+    mainEdge: [["villain", "Shh. We're nearly there. All of us.", "Chis. Ya casi estamos. Todas."]],
+  },
+  Kingpin: {
+    villainHalf: [["villain", "This was a very expensive suit.", "Este traje era carísimo."]],
+    villainQuarter: [
+      ["villain", "I have crawled out of worse gutters than this!", "¡He salido de cloacas peores que esta!"],
+    ],
+    heroHalf: [
+      [
+        "villain",
+        "Do you know how much a grave costs in this city, {you}? I set the price.",
+        "¿Sabes cuánto cuesta una tumba en esta ciudad, {you}? El precio lo pongo yo.",
+      ],
+    ],
+    mainEdge: [
+      [
+        "villain",
+        "Patience. Everything in this city is mine in the end.",
+        "Paciencia. En esta ciudad, al final, todo es mío.",
+      ],
+    ],
+  },
+  // Shadowland.
+  Archpriestess: {
+    villainHalf: [["villain", "Pain is only another prayer.", "El dolor no es más que otra plegaria."]],
+    villainQuarter: [["villain", "The Beast will not let me fall!", "¡La Bestia no me dejará caer!"]],
+    heroHalf: [["villain", "Kneel, {you}. It hurts less from there.", "Arrodíllate, {you}. Desde ahí duele menos."]],
+    mainEdge: [["villain", "The last verse. Listen closely.", "El último verso. Escucha bien."]],
+  },
+  Daredevil: {
+    villainHalf: [
+      [
+        "villain",
+        "Your heartbeat changed. You thought that would stop me.",
+        "Te ha cambiado el pulso. Creías que eso me detendría.",
+      ],
+    ],
+    villainQuarter: [["villain", "I'm not done with this city!", "¡No he acabado con esta ciudad!"]],
+    heroHalf: [
+      [
+        "villain",
+        "You're favoring your left side, {you}. I can hear it.",
+        "Proteges el lado izquierdo, {you}. Lo oigo.",
+      ],
+    ],
+    mainEdge: [
+      [
+        "villain",
+        "Hell's Kitchen will be quiet soon. I made sure of it.",
+        "La Cocina del Infierno pronto quedará en silencio. Me he asegurado.",
+      ],
+    ],
+  },
+  Elektra: {
+    villainHalf: [["villain", "Better. I was starting to get bored.", "Mejor. Empezaba a aburrirme."]],
+    villainQuarter: [["villain", "I have died before. It didn't take.", "Ya me he muerto otras veces. No cuajó."]],
+    heroHalf: [
+      [
+        "villain",
+        "Your guard is slow, {you}. Your teacher should be ashamed.",
+        "Tu guardia es lenta, {you}. Qué vergüenza para quien te enseñó.",
+      ],
+    ],
+    mainEdge: [
+      ["villain", "It is nearly finished. You won't even hear the end.", "Ya casi está. El final ni lo oirás."],
+    ],
+  },
+  Gorgon: {
+    villainHalf: [["villain", "Look at me, {you}. Do not turn away now.", "Mírame, {you}. No apartes la vista ahora."]],
+    villainQuarter: [["villain", "No! I am more than any of you!", "¡No! ¡Soy más de lo que nadie será jamás!"]],
+    heroHalf: [
+      ["villain", "You keep looking away, {you}. Sensible.", "Sigues apartando la mirada, {you}. Muy sensato."],
+    ],
+    mainEdge: [
+      [
+        "villain",
+        "Hold still. Stone has all the time in the world.",
+        "No te muevas. La piedra tiene todo el tiempo del mundo.",
+      ],
+    ],
+  },
+  "Lady Bullseye": {
+    villainHalf: [["villain", "Lucky. I don't believe in luck.", "Qué suerte. Yo no creo en la suerte."]],
+    villainQuarter: [
+      ["villain", "I will not be beaten by an amateur!", "¡No voy a perder contra alguien que está empezando!"],
+    ],
+    heroHalf: [
+      ["villain", "Every scar is a lesson, {you}. Take notes.", "Cada cicatriz es una lección, {you}. Toma nota."],
+    ],
+    mainEdge: [["villain", "Everything is where I want it. Including you.", "Todo está donde yo quiero. Tú también."]],
+  },
+  "White Tiger": {
+    villainHalf: [["villain", "That only made the tiger angry.", "Con eso solo has enfadado al tigre."]],
+    villainQuarter: [["villain", "The amulets won't let me stop!", "¡Los amuletos no me dejan parar!"]],
+    heroHalf: [
+      [
+        "villain",
+        "Stay down, {you}. Please. I can't hold it back.",
+        "No te levantes, {you}. Por favor. No puedo contenerlo.",
+      ],
+    ],
+    mainEdge: [["villain", "Do you hear it purring? It knows.", "¿Lo oyes ronronear? Lo sabe."]],
+  },
+  "Shifting Corridors": {
+    heroHalf: [
+      [
+        "villain",
+        "Left. Or was it right, {you}? Left, then.",
+        "A la izquierda. ¿O era a la derecha, {you}? A la izquierda, pues.",
+      ],
+    ],
+    mainEdge: [["villain", "Every door you pass forgets you.", "Cada puerta que cruzas te olvida."]],
+  },
+  Krahllak: {
+    villainHalf: [
+      [
+        "villain",
+        "A shadow can be cut. The dark is still here.",
+        "Una sombra se puede cortar. La oscuridad sigue aquí.",
+      ],
+    ],
+    villainQuarter: [
+      [
+        "villain",
+        "I was old when your gods were afraid of the night!",
+        "¡Yo ya era viejo cuando tus dioses temían a la noche!",
+      ],
+    ],
+    heroHalf: [["villain", "Something in you is opening, {you}. Let it.", "Algo se abre dentro de ti, {you}. Déjalo."]],
+    mainEdge: [["villain", "Can you smell it? The flower is in bloom.", "¿Lo hueles? La flor se ha abierto."]],
+  },
+  // MojoMania.
+  MaGog: {
+    villainHalf: [["villain", "MaGog hurt? MaGog LIKE hurt!", "¿MaGog herido? ¡A MaGog le GUSTA!"]],
+    villainQuarter: [
+      ["villain", "Crowd go quiet. MaGog not like quiet!", "Público callado. ¡A MaGog no gustar silencio!"],
+    ],
+    heroHalf: [["villain", "Little {you} wobble! Funny!", "¡{you} se tambalea! ¡Gracioso!"]],
+    mainEdge: [["villain", "Crowd scream for MaGog! LOUDER!", "¡Público gritar por MaGog! ¡MÁS FUERTE!"]],
+  },
+  Spiral: {
+    villainHalf: [
+      ["villain", "Careful. I still have five good arms.", "Cuidado. Todavía me quedan cinco brazos buenos."],
+    ],
+    villainQuarter: [
+      ["villain", "The dance does not end until I say it does!", "¡El baile no acaba hasta que yo lo diga!"],
+    ],
+    heroHalf: [["villain", "You missed a step, {you}. I never do.", "Has perdido el paso, {you}. Yo, nunca."]],
+    mainEdge: [["villain", "Three, two, one. And we turn.", "Tres, dos, uno. Y giramos."]],
+  },
+  Mojo: {
+    villainHalf: [["villain", "Ow! Tell me we got that on camera.", "¡Ay! Decidme que eso lo hemos grabado."]],
+    villainQuarter: [
+      [
+        "villain",
+        "Cut the feed! Cut the feed! Nobody sees me like this!",
+        "¡Cortad la emisión! ¡Cortadla! ¡Que nadie me vea así!",
+      ],
+    ],
+    heroHalf: [
+      [
+        "villain",
+        "Oh, suffer a little more to the left, {you}. Gorgeous.",
+        "Oh, sufre un poquito más a la izquierda, {you}. Divino.",
+      ],
+    ],
+    mainEdge: [
+      [
+        "villain",
+        "The ratings! Look at the ratings! Don't you dare change the channel!",
+        "¡La audiencia! ¡Mirad qué audiencia! ¡Ni se te ocurra cambiar de canal!",
+      ],
+    ],
+  },
 };

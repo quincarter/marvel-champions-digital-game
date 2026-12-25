@@ -8,7 +8,7 @@ import type { Bilingual, DifferenceGate, MissionDifference } from "../campaign/d
 import { missionDifferencesFor } from "../campaign/differences/index.js";
 import { POOL_SCENARIOS } from "../content/pool.js";
 import { languageNow } from "../i18n/translate.js";
-import { logConditionHolds } from "./battle-story-model.js";
+import { conditionsOf, logConditionHolds } from "./battle-story-model.js";
 
 export interface ShownDifference {
   readonly id: string;
@@ -16,7 +16,8 @@ export interface ShownDifference {
   readonly text: string;
   /** The sentences shown as a list under `text`; empty for most points. */
   readonly items: readonly string[];
-  readonly page: string;
+  /** Absent where only the cards say it. */
+  readonly page?: string;
 }
 
 export interface DifferencesRun {
@@ -29,6 +30,8 @@ export interface DifferencesRun {
   readonly shared?: Readonly<Record<string, LogValue>>;
   readonly modes?: PlayModes;
   readonly seats?: number;
+  /** The villain picked, by its encounter set (`SessionConfig.villainSetId`); absent where there is no pick. */
+  readonly villain?: string | undefined;
   /** The house rule's toggles that are on, by id. */
   readonly toggles?: readonly string[];
 }
@@ -37,7 +40,7 @@ function holds(gate: DifferenceGate, run: DifferencesRun): boolean {
   const campaign = run.inCampaign ? run.modes?.campaign : undefined;
   const toggles = campaign?.balanced ? (run.toggles ?? []) : [];
   const is = (wanted: boolean | undefined, now: boolean): boolean => wanted === undefined || wanted === now;
-  const conditions = gate.when === undefined ? [] : [gate.when].flat();
+  const conditions = conditionsOf(gate.when);
   return (
     (conditions.length === 0 ||
       (run.inCampaign && conditions.every((when) => logConditionHolds(when, run.shared ?? {})))) &&
@@ -46,7 +49,8 @@ function holds(gate: DifferenceGate, run: DifferencesRun): boolean {
     is(gate.balanced, campaign?.balanced === true) &&
     (gate.toggle === undefined || toggles.includes(gate.toggle)) &&
     (gate.withoutToggle === undefined || !toggles.includes(gate.withoutToggle)) &&
-    (gate.seatsAtLeast === undefined || (run.seats ?? 1) >= gate.seatsAtLeast)
+    (gate.seatsAtLeast === undefined || (run.seats ?? 1) >= gate.seatsAtLeast) &&
+    (gate.villain === undefined || gate.villain === run.villain)
   );
 }
 
@@ -70,7 +74,7 @@ function shown(point: MissionDifference, run: DifferencesRun): ShownDifference |
     title: point.title[lang],
     text: (point.list ? [point.text] : [point.text, ...added]).map(words).join(" "),
     items: point.list ? added.map(words) : [],
-    page: point.page,
+    ...(point.page === undefined ? {} : { page: point.page }),
   };
 }
 

@@ -1252,3 +1252,61 @@ export async function seedOnlineCopy(
   });
   return record;
 }
+
+/** MojoMania's next issue after `stop`, composed for real (`service.compose`). */
+export async function seedMojoComposed(service: CampaignService, stop: MojoRunStop = "fresh"): Promise<CampaignRecord> {
+  const record = await seedMojoRun(service, stop);
+  return settleWith((answers) => service.compose(record, answers), mojoAutoAnswer);
+}
+
+export type ShadowlandRunStop = "fresh" | "afterIssue1" | "afterIssue2";
+
+/** Shadowland's next issue after `stop`, composed for real. */
+export async function seedShadowlandComposed(
+  service: CampaignService,
+  stop: ShadowlandRunStop = "fresh",
+): Promise<CampaignRecord> {
+  let record = await seedShadowlandRun(service, stop === "fresh" ? "fresh" : "afterIssue1");
+  if (stop === "afterIssue2")
+    record = await playIssueWith(service, record, "win", mojoAutoAnswer, (state) => withMojoCardsInPlay(state, false));
+  return settleWith((answers) => service.compose(record, answers), mojoAutoAnswer);
+}
+
+/** Fear No Evil has no order of its own: the scenario to play, and the underling it uses. */
+export interface FneBattleStop {
+  readonly node: string;
+  readonly villain?: string;
+}
+
+/**
+ * Fear No Evil's `node` composed for real against `villain`: as the first game, or for Kingpin once every scenario still
+ * open has been won in turn (the others have failed meanwhile).
+ */
+export async function seedFneComposed(service: CampaignService, stop: FneBattleStop): Promise<CampaignRecord> {
+  const answerFor =
+    (node: string, villain?: string) =>
+    (choice: CampaignPendingChoice): CampaignChoiceAnswer => {
+      const wanted = choice.options.filter((option) => option === node || option === villain);
+      return wanted.length > 0
+        ? {
+            instructionId: choice.instructionId,
+            slot: choice.slot,
+            seatNumber: choice.seatNumber,
+            picked: wanted.slice(0, 1),
+          }
+        : autoAnswer(choice);
+    };
+  let record = await seedFneFresh(service);
+  if (stop.node === "kingpin")
+    for (;;) {
+      // The marks drawn as a game composes can fail the last open scenario, which leaves only Kingpin to play.
+      const next = await settle((answers) => service.compose(record, answers));
+      if (next.attempt?.nodeId === stop.node) return next;
+      record = await playIssue(service, record, "win");
+    }
+  // A villain already listed beside a scenario is the one it uses (MC60 p. 9 step 5a), whatever the list says next.
+  const listed: CampaignRecord = stop.villain
+    ? { ...record, shared: { ...record.shared, [`villain.${stop.node}`]: { kind: "choice", option: stop.villain } } }
+    : record;
+  return settleWith((answers) => service.compose(listed, answers), answerFor(stop.node, stop.villain));
+}

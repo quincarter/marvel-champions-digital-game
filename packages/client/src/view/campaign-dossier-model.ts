@@ -323,6 +323,17 @@ const WORLD_FIELD_PRESENTATION: Readonly<Record<string, FieldPresentation | { re
   // MojoMania (insert p. 9): the genre sets already played, and Longshot's carry-over.
   modularSets: { label: "Genre sets checked off", when: "Not picked again while others remain." },
   longshotInPlay: { label: "Longshot", when: "Was in play when the last issue ended." },
+  // Fear No Evil (MC60 pp. 9, 28). Which villain each scenario used and what came of it reads off the labels.
+  unrecordedVillains: { label: "Villains already used", when: "Each villain is picked for one scenario only." },
+  removedTitles: {
+    label: "Allies and supports lost",
+    when: "Removed from a game you won: out for the rest of the campaign.",
+  },
+  trustEstablished: {
+    label: "Mary's trust",
+    when: "Earned: Typhoid Mary starts each later game as an ally, until she is defeated.",
+  },
+  maryDefeated: { label: "Mary defeated", when: "Defeated: Typhoid Mary doesn't come back as an ally." },
   // NeXt Evolution (MC40 p. 24): the six-row scheme table and its tallies are their own panel (`sideSchemes`), so the
   // fields that panel reads are not repeated as world rows.
   sideSchemes: { hidden: true },

@@ -16,6 +16,7 @@ import { storyFor } from "../../campaign/story.js";
 import type { PackCampaignRef } from "../../engine/campaign-storage.js";
 import type { BookSpec } from "../../content/books.js";
 import { MISSION_PAGES } from "../../content/mission-pages.js";
+import { differencesBoxOf } from "../../campaign/differences/index.js";
 import type { SessionConfig } from "../../engine/host.js";
 import { loadedPacks } from "../../packs/pack-registry.js";
 import type { PackRuntime } from "../../packs/pack-runtime.js";
@@ -54,6 +55,8 @@ export interface MissionGuideData {
   readonly log?: Readonly<Record<string, LogValue>>;
   /** How many players the game is for. */
   readonly players?: number;
+  /** The villain picked for the scenario, by its encounter set. */
+  readonly villain?: string;
   /** Opens on this section instead of the contents. */
   readonly section?: "differences";
 }
@@ -63,8 +66,8 @@ export interface MissionGuideData {
  * or a community campaign playing the scenario) gets only the points that come from the scenario's own cards.
  */
 export function missionDifferencesIn(data: MissionGuideData): readonly ShownDifference[] {
-  const { scenarioId, campaignId, nodeId, log, modes, players, toggles } = data;
-  const box = MISSION_PAGES.get(scenarioId)?.campaignId;
+  const { scenarioId, campaignId, nodeId, log, modes, players, toggles, villain } = data;
+  const box = MISSION_PAGES.get(scenarioId)?.campaignId ?? differencesBoxOf(scenarioId);
   if (!box) return [];
   const definition = campaignDefinitionOf(box);
   const inCampaign = campaignId === box;
@@ -78,6 +81,7 @@ export function missionDifferencesIn(data: MissionGuideData): readonly ShownDiff
     ...(log ? { shared: log } : {}),
     ...(modes ? { modes } : {}),
     ...(players ? { seats: players } : {}),
+    ...(villain ? { villain } : {}),
     ...(toggles ? { toggles } : {}),
   });
 }

@@ -141,6 +141,19 @@ describe("what's different, on the Briefing", () => {
     expect(toggled).toContain("no starting threat");
   });
 
+  it("tells how the villain picked for the scenario fights, and no other", () => {
+    const node = "art-museum-heist";
+    const heist = ronan({
+      campaignId: "fne",
+      shared: { [`villain.${node}`]: { kind: "choice", option: "electro" } },
+      position: { nextNodeId: node },
+      attempt: { nodeId: node, input: { instructions: [{ instructionId: "setup" }] } },
+      modes: { campaign: { campaignId: "fne" } },
+    });
+    const shown = points({ ...heist, definition: campaignDefinitionOf("fne")! }).map((point) => point.id);
+    expect(shown).toEqual(["art-pieces", "art-electro", "art-stakes"]);
+  });
+
   it("starts open on a wide screen, closed on a phone or under a question", () => {
     expect(modelOf(ronan()).differences).toMatchObject({ key: "run-1:ronan-the-accuser", startOpen: true });
     expect(modelOf(ronan({}, true)).differences!.startOpen).toBe(false);

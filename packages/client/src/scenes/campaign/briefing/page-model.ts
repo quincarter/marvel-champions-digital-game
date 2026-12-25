@@ -10,7 +10,7 @@ import type { PictureLeases } from "../../../dom/picture-leases.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { t } from "../../../i18n/translate.js";
 import { DECK_NOTE_EXEMPT, type BriefingView } from "../../../view/campaign-briefing-model.js";
-import { currentNodeIdOf } from "../../../view/campaign-issue-pick.js";
+import { currentNodeIdOf, issueVillainOf } from "../../../view/campaign-issue-pick.js";
 import { balancedTogglesIn } from "../../../view/mission-guide.js";
 import { missionDifferencesOf } from "../../../view/mission-differences-model.js";
 import { issueScenarioIdOf } from "../../mission-guide/page-model.js";
@@ -43,6 +43,7 @@ function differencesOf(state: BriefingState, record: CampaignRecord, phone: bool
     modes: { ...record.modes, ...record.issueModes },
     seats: record.seats.length,
     toggles: balancedTogglesIn(record),
+    villain: issueVillainOf(record, nodeId) ?? undefined,
   });
   if (points.length === 0) return null;
   // Headlines only where space is short: a phone, or while a question waits under it.

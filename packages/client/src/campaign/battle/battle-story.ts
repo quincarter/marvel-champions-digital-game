@@ -16,6 +16,8 @@ export type BattleMoment =
   | { readonly kind: "villainSide"; readonly side: string }
   /** A card printed on both sides turned over to its back (Avengers Tower to its Damaged side). */
   | { readonly kind: "turnedOver"; readonly cardId: string }
+  /** A scheme became this other card, its far side (Light at the End, a Manhattan main scheme once it fills). */
+  | { readonly kind: "becameCard"; readonly cardIds: readonly string[] }
   /** Another version of the villain took its place (the next Loki). */
   | { readonly kind: "villainReplaced" }
   /** A player card went into this scenario area (The Collection), once setup was over. */
@@ -31,15 +33,24 @@ export type BattleMoment =
  */
 export type BattleVoice = "you" | "villain" | "narrator";
 
+/** What a campaign log field must hold: at least `atLeast` (default 1), or with `is: false` less than that. */
+export interface LogCondition {
+  readonly flag: string;
+  readonly is: boolean;
+  readonly atLeast?: number;
+}
+
 export interface BattleBeat {
   /** Unique in its box; each beat shows once a game. */
   readonly id: string;
   readonly on: BattleMoment;
   /**
-   * Only when this campaign log field holds at least `atLeast` (default 1), or with `is: false` does not: how an earlier
-   * issue ended. A set flag or card counts 1, a number itself, a list its length.
+   * Only when the campaign log holds this, or every one of a list: how an earlier issue ended. A set flag or card counts
+   * 1, a number itself, a list its length; a field kept per hero is added up.
    */
-  readonly when?: { readonly flag: string; readonly is: boolean; readonly atLeast?: number };
+  readonly when?: LogCondition | readonly LogCondition[];
+  /** Only against this villain, by its encounter set: any of Fear No Evil's scenarios can have any of its underlings. */
+  readonly villain?: string;
   readonly voice: BattleVoice;
   /**
    * `{you}` is that hero's name, `{friend}` another hero in the game, and `{first}` the first player's hero. `{holder}`,

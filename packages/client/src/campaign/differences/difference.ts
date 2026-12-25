@@ -20,7 +20,7 @@ export interface DifferenceGate {
    * The campaign log, as a battle beat reads it (`BattleBeat.when`); a list holds only when each of them does. Never true
    * in a one-off game, which has no log.
    */
-  readonly when?: NonNullable<BattleBeat["when"]> | readonly NonNullable<BattleBeat["when"]>[];
+  readonly when?: BattleBeat["when"];
   /** Expert mode: the villain's own (`PlayModes.expert`). */
   readonly expert?: boolean;
   /** The Expert Campaign modifier (`CampaignModeRef.expertCampaign`), independent of `expert`. */
@@ -31,6 +31,8 @@ export interface DifferenceGate {
   readonly toggle?: string;
   readonly withoutToggle?: string;
   readonly seatsAtLeast?: number;
+  /** The villain picked for a scenario that lets one be picked, by its encounter set (`BattleBeat.villain`). */
+  readonly villain?: string;
 }
 
 /** A sentence added to a point when its own gate holds. */
@@ -50,8 +52,8 @@ export interface MissionDifference extends DifferenceGate {
    * (`Scenario.victoryCondition`).
    */
   readonly text: Bilingual;
-  /** The rulebook page, as "MC16 p. 8". */
-  readonly page: string;
+  /** The rulebook page, as "MC16 p. 8". Left out where only the point's cards say it, and no page does. */
+  readonly page?: string;
   /**
    * Every card the point speaks of or takes a fact from, in any of its sentences, named or not. Each one's text and numbers
    * are fingerprinted in `fingerprints/<campaignId>.json`, so a changed card fails `fingerprints.test.ts`, which says how

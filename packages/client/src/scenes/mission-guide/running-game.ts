@@ -26,6 +26,7 @@ export function missionGuideNow(): MissionGuideData | null {
           toggles: balancedTogglesIn(config.campaign.log, config.campaign.instructions),
         }
       : {}),
+    ...(config.villainSetId ? { villain: config.villainSetId } : {}),
     ...(config.packs ? { packs: config.packs } : {}),
     ...(mainSchemeStageIds ? { mainSchemeStageIds } : {}),
   };

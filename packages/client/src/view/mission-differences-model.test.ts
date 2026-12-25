@@ -11,7 +11,7 @@ import { POOL_CARDS } from "../content/pool-cards.js";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { missionDifferencesOf, type DifferencesRun } from "./mission-differences-model.js";
 
-const WRITTEN = ["gmw", "mts"] as const;
+const WRITTEN = ["fne", "gmw", "mojo", "mts", "shadowland"] as const;
 const POOL_NAMES = new Map(POOL_CARDS.map((card) => [card.id as string, card.name]));
 const flag: LogValue = { kind: "flag", value: true };
 const campaignModes = (extra: { expertCampaign?: true; balanced?: true } = {}): PlayModes => ({
@@ -41,7 +41,7 @@ const gatesOf = (campaignId: string): DifferenceGate[] =>
     .flatMap((point) => [point, ...(point.add ?? [])]);
 
 describe("the points' data", () => {
-  it("registers every campaign, with points for the two written so far", () => {
+  it("registers every campaign, with points for the ones written so far", () => {
     for (const campaignId of Object.keys(MISSION_DIFFERENCES))
       expect(campaignDefinitionOf(campaignId), campaignId).toBeDefined();
     for (const campaignId of WRITTEN) {
@@ -55,7 +55,8 @@ describe("the points' data", () => {
       const nodes = campaignDefinitionOf(campaignId)!.graph.nodes.map((node) => node.id);
       for (const nodeId of Object.keys(byNode)) {
         expect(nodes, campaignId).toContain(nodeId);
-        expect(MISSION_PAGES.get(nodeId)?.campaignId).toBe(campaignId);
+        // MojoMania's insert is not in the app, so its scenarios have no pages to open.
+        if (campaignId !== "mojo") expect(MISSION_PAGES.get(nodeId)?.campaignId).toBe(campaignId);
       }
     }
   });
@@ -73,7 +74,9 @@ describe("the points' data", () => {
       const all = Object.values(byNode).flat();
       expect(new Set(all.map((point) => point.id)).size).toBe(all.length);
       for (const point of all) {
-        expect(point.page, point.id).toMatch(/^MC\d+ pp?\. \d/);
+        // A page, or the cards that say it.
+        if (point.page !== undefined) expect(point.page, point.id).toMatch(/^MC\d+ pp?\. \d/);
+        else expect(point.cards?.length, point.id).toBeGreaterThan(0);
         for (const words of [point.title, point.text, ...(point.add ?? [])]) {
           expect(words.en.trim(), point.id).not.toBe("");
           expect(words.es.trim(), point.id).not.toBe("");
@@ -100,6 +103,9 @@ describe("the points' data", () => {
         avengersTowerDamaged: flag,
         nornStoneInPool: flag,
         odinInPool: flag,
+        longshotInPlay: flag,
+        trustEstablished: flag,
+        checks: { kind: "number", value: 2 },
       },
     ];
     for (const campaignId of WRITTEN)
@@ -109,9 +115,14 @@ describe("the points' data", () => {
             campaignModes(),
             { ...campaignModes({ expertCampaign: true, balanced: true }), expert: true as const },
           ]) {
-            const shown = ids(run(campaignId, nodeId, { shared, modes, seats: 4 }));
-            expect(shown.length, `${campaignId} ${nodeId}`).toBeGreaterThanOrEqual(2);
-            expect(shown.length, `${campaignId} ${nodeId}: ${shown.join()}`).toBeLessThanOrEqual(5);
+            // Fear No Evil's five scenarios each have one of five villains, and a point for each.
+            const points = MISSION_DIFFERENCES[campaignId]![nodeId]!;
+            const villains = new Set(points.flatMap((point) => point.villain ?? []));
+            for (const villain of villains.size > 0 ? villains : [undefined]) {
+              const shown = ids(run(campaignId, nodeId, { shared, modes, seats: 4, villain }));
+              expect(shown.length, `${campaignId} ${nodeId}`).toBeGreaterThanOrEqual(2);
+              expect(shown.length, `${campaignId} ${nodeId}: ${shown.join()}`).toBeLessThanOrEqual(5);
+            }
           }
   });
 });
@@ -215,8 +226,12 @@ const NOT_A_NAMING = new Set(["Stone", "War", "Armor", "Gauntlet", "Asgard"]);
 
 const namesIn = (text: string, name: string): boolean =>
   new RegExp(`(?<![\\w-])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-])`).test(text);
+/** Without its article, or the side the Spanish data names in brackets ("Ruleta de géneros (Girando)"). */
 const spanishNameOf = (id: string, english: string): string =>
-  (CARD_TEXT_ES[id]?.n ?? CARD_NAMES_ES[id] ?? english).replace(/^(El|La|Las|Los|Una) /, "").toLowerCase();
+  (CARD_TEXT_ES[id]?.n ?? CARD_NAMES_ES[id] ?? english)
+    .replace(/^(El|La|Las|Los|Una) /, "")
+    .replace(/ \([^)]*\)$/, "")
+    .toLowerCase();
 
 /** `text` with each of `names` it holds taken out, longest first, so "War in Asgard" is not also a "War". */
 function namedIn(text: string, names: readonly string[]): string[] {

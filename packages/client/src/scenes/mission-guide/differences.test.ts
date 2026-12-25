@@ -14,6 +14,11 @@ describe("what's different, in the Mission guide", () => {
     expect(missionDifferencesIn({ ...campaign, campaignId: "community" }).map((point) => point.id)).toEqual(oneOff);
   });
 
+  it("finds MojoMania's points, a box with no rulebook pages in the app", () => {
+    const points = missionDifferencesIn({ scenarioId: "magog", campaignId: null }).map((point) => point.id);
+    expect(points).toEqual(["magog-ratings", "magog-gets-up"]);
+  });
+
   it("is the guide's first section, a heading and its page per point, above the rulebook note", () => {
     const differences = missionDifferencesIn(campaign);
     const guide = missionGuideOf({

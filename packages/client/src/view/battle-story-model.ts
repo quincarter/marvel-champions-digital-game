@@ -6,6 +6,7 @@
 import type { CardId } from "@mc/content";
 import {
   isPlayerCardType,
+  type CampaignLogView,
   type GameEvent,
   type GameState,
   type InstanceId,
@@ -15,7 +16,7 @@ import {
 import { battleStoryFor } from "../campaign/battle/index.js";
 import { artLanguageNow, type CardFace } from "../art/art-source.js";
 import { citationIn } from "../campaign/briefing-text.js";
-import type { BattleBeat, BattleMoment, BattleVoice } from "../campaign/battle/battle-story.js";
+import type { BattleBeat, BattleMoment, BattleVoice, LogCondition } from "../campaign/battle/battle-story.js";
 import { comicTextIn } from "../campaign/comic-text-es.js";
 import { languageNow, t } from "../i18n/translate.js";
 import { faceOf } from "./board-model.js";
@@ -195,7 +196,8 @@ function setBy(
   step: GameState["step"],
 ): GameEvent | undefined {
   // Setup deals cards into The Collection too (and in Expert, a card given up after mulligans): a capture is one in play.
-  const counted = on.kind === "playerCardTaken" ? duringPlay(events, step) : events;
+  // A marked Stop the Presses! takes stamina off its supports there (MC60 p. 21): a counter spent is one in play too.
+  const counted = on.kind === "playerCardTaken" || on.kind === "counterRemoved" ? duringPlay(events, step) : events;
   return counted.find((event) => sets(on, event, game, events));
 }
 
@@ -220,6 +222,11 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState, events: reado
       return event.type === "villainFlipped" && event.to === on.side;
     case "turnedOver":
       return event.type === "cardFlipped" && event.flipped && game.instances[event.instanceId]?.cardId === on.cardId;
+    case "becameCard":
+      return (
+        (event.type === "cardFlippedToOtherFace" || event.type === "mainSchemeFlippedToOtherFace") &&
+        on.cardIds.includes(event.to)
+      );
     case "villainReplaced":
       return event.type === "villainReplaced" && event.reason === "advance";
     case "playerCardTaken": {
@@ -248,15 +255,30 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState, events: reado
 
 /** The log this game was composed with, so a retried or resumed issue remembers the same past. */
 function holds(beat: BattleBeat, game: GameState): boolean {
-  return !beat.when || logConditionHolds(beat.when, game.campaign?.log.shared ?? {});
+  if (beat.villain !== undefined) {
+    const villain = game.cardPool[game.instances[game.activeVillainId]?.cardId as string];
+    if (villain?.type !== "villain" || !villain.encounterSetIds.some((set) => set === beat.villain)) return false;
+  }
+  const log = game.campaign?.log;
+  return conditionsOf(beat.when).every((when) => logConditionHolds(when, log?.shared ?? {}, log?.perSeat));
 }
 
-/** Whether a `when` holds in a campaign log's shared fields; "What's different in this mission" asks the same way. */
+/** A gate's conditions as a list: none, the one, or all of them. */
+export const conditionsOf = (when: BattleBeat["when"]): readonly LogCondition[] =>
+  when === undefined ? [] : "flag" in when ? [when] : when;
+
+/**
+ * Whether a `when` holds in a campaign log's fields; "What's different in this mission" asks the same way, of the
+ * shared fields alone. What a field holds is the table's own, or for one kept per hero, all the heroes' together
+ * (where `perSeat` is given).
+ */
 export function logConditionHolds(
-  { flag, is, atLeast = 1 }: NonNullable<BattleBeat["when"]>,
+  { flag, is, atLeast = 1 }: LogCondition,
   shared: Readonly<Record<string, LogValue>>,
+  perSeat: CampaignLogView["perSeat"] = [],
 ): boolean {
-  return countOf(shared[flag]) >= atLeast === is;
+  const held = [shared[flag], ...perSeat.map((seat) => seat.fields[flag])];
+  return held.reduce((sum, value) => sum + countOf(value), 0) >= atLeast === is;
 }
 
 function countOf(value: LogValue | undefined): number {
@@ -291,7 +313,8 @@ function holderOf(
     const host = taken?.type === "cardMoved" && taken.to.kind === "attachment" ? taken.to.hostInstanceId : undefined;
     return game.players.find((seat) => seat.identity.instanceId === host)?.identity.cardId;
   }
-  const value = beat.when ? game.campaign?.log.shared[beat.when.flag] : undefined;
+  const [when] = conditionsOf(beat.when);
+  const value = when ? game.campaign?.log.shared[when.flag] : undefined;
   return value?.kind === "cardRef" && value.cardId ? value.cardId : undefined;
 }
 
