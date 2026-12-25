@@ -3,11 +3,18 @@
  * against the issue's beats and words them for the heroes in this game. Pure, and never an input to the game.
  */
 import type { CardId } from "@mc/content";
-import { isPlayerCardType, type GameEvent, type GameState, type LogValue, type PlayerId } from "@mc/engine";
+import {
+  isPlayerCardType,
+  type GameEvent,
+  type GameState,
+  type InstanceId,
+  type LogValue,
+  type PlayerId,
+} from "@mc/engine";
 import { battleStoryFor } from "../campaign/battle/index.js";
 import type { BattleBeat, BattleMoment, BattleVoice } from "../campaign/battle/battle-story.js";
 import { comicTextIn } from "../campaign/comic-text-es.js";
-import { languageNow } from "../i18n/translate.js";
+import { languageNow, t } from "../i18n/translate.js";
 import { localizedFaceOf } from "./card-text.js";
 import type { CampaignBeatConfig } from "./campaign-beat-model.js";
 
@@ -17,6 +24,10 @@ export interface BattleLine {
   /** Who is speaking, for the bubble's name and portrait: a hero's identity card, the villain's card, or null. */
   readonly speaker: { readonly name: string; readonly cardId: CardId } | null;
   readonly text: string;
+  /** Under a line its speaker cannot say in words: what Groot means by it. */
+  readonly meaning?: string;
+  /** The villain speaking, where the game has more than one. */
+  readonly instanceId?: InstanceId;
   readonly note: string | null;
   readonly citation: string | null;
 }
@@ -171,14 +182,19 @@ function worded(beat: BattleBeat, game: GameState, events: readonly GameEvent[])
     id: beat.id,
     voice: beat.voice,
     speaker: by === undefined ? null : { name: printedName(game, by), cardId: by },
-    text,
+    ...(beat.voice === "you" ? heroWords(game, you.identity.cardId, text) : { text }),
     note: beat.note ? named(beat.note) : null,
     citation: beat.citation ?? null,
   };
 }
 
+/** What a hero's bubble says for `words`: Groot only ever says the one thing, and the words are what he means. */
+export function heroWords(game: GameState, id: CardId, words: string): { text: string; meaning?: string } {
+  return game.cardPool[id as string]?.name === "Groot" ? { text: t("story.groot"), meaning: words } : { text: words };
+}
+
 /** The card's printed name in the app language: a hero is named as the hero, whatever form they are in. */
-function printedName(game: GameState, id: CardId): string {
+export function printedName(game: GameState, id: CardId): string {
   return localizedFaceOf(id as string, languageNow())?.n ?? game.cardPool[id as string]?.name ?? "";
 }
 
