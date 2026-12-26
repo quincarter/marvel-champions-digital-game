@@ -41,7 +41,8 @@ marvel-champions-digital-game/
 The client is two layers in one page, both views of the engine's state, never an authority over it:
 
 - **Phaser 4 + rexUI** draws the table (the Board scene, the deal and the scenario intro), the decision sheet, the
-  villain phase and every animated card surface. Overlays over the table, such as Pause and Inspect, are Lit elements
+  villain phase and every animated card surface. The campaign's guided comic pages (scenario intro and story pages,
+  `scenes/guided-comic.ts`) are Phaser on purpose, as they share one reader and animate a picture. Overlays over the table, such as Pause and Inspect, are Lit elements
   drawn over the canvas. Their card pictures are images in the page, never canvas drawings seen through a hole, so they
   still show when the overlay opens over a routed page, whose canvas is hidden.
 - **Lit** draws the text-heavy screens: Title, Settings, the decks and the deck builder, the setup flow, rooms and the

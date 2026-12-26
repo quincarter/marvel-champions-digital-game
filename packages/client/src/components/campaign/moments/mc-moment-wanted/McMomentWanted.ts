@@ -62,7 +62,12 @@ export class McMomentWanted extends McMomentElement<WantedMomentModel> {
       <div class="faces" data-count=${m.heroes.length}>
         ${m.heroes.map((hero) =>
           hero.face
-            ? html`<mc-picture-tile class="face" .picture=${hero.face} .frame=${0}></mc-picture-tile>`
+            ? html`<mc-picture-tile
+                class="face"
+                card-id=${hero.cardId}
+                .picture=${hero.face}
+                .frame=${0}
+              ></mc-picture-tile>`
             : html`<span class="face initial">${hero.name.charAt(0)}</span>`,
         )}
       </div>

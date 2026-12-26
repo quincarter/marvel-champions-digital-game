@@ -2,6 +2,8 @@ import { describe, expect, test } from "vitest";
 import type { CampaignId } from "@mc/content";
 import { campaignDefinitionOf } from "@mc/cards";
 import { parseCampaignArt, campaignStoryArtFor } from "../art/campaign-art.js";
+import { campaignCardsById } from "../content/campaign-pool.js";
+import { loadCardText } from "./card-text.js";
 import { comicTextIn } from "../campaign/comic-text-es.js";
 import { STORY_PAGES } from "../campaign/story-pages/index.js";
 import type { StoryPage } from "../campaign/story-pages/types.js";
@@ -10,6 +12,7 @@ import {
   FRAMED_MAX_SCALE,
   storyAnchor,
   storyBleed,
+  storyCast,
   storyFrame,
   storyPagesAt,
   storyPicturesOf,
@@ -115,6 +118,19 @@ describe("a page's pictures", () => {
     expect(catalog.unrecognized).toEqual([]);
   });
 
+  test("heroes are named short, in the player's language", async () => {
+    // Only what the session loads at boot: no name table.
+    await loadCardText("es");
+    const cardOf = (id: string) => campaignCardsById().get(id);
+    // Peter Parker's card is "Spider-Man (Peter Parker)" elsewhere: a caption says the hero's name only.
+    expect(storyCast(["01001a"], undefined, "en", cardOf).you).toBe("Spider-Man");
+    expect(storyCast(["01010a", "01001a"], "01010a", "es", cardOf)).toEqual({
+      you: "Capitana Marvel",
+      holder: "Capitana Marvel",
+      together: true,
+    });
+  });
+
   test("heroes are named in the words", () => {
     const [picture] = storyPicturesOf(alarm, "run", () => true);
     expect(storyWords(picture!, { you: "Hulk" }, "es").caption).toContain("Hulk");
@@ -161,11 +177,19 @@ describe("layout", () => {
     expect(-y).toBeCloseTo(0.1 * 3000 * scale);
   });
 
-  test("a cut top is never shown, however little room the screen leaves", () => {
+  test("nothing outside the clean part is shown, however little room the screen leaves", () => {
     const source = { width: 1000, height: 1500 };
-    const { y, scale } = storyBleed({ width: 375, height: 667 }, source, whole, 1, 0.2);
-    expect(-y).toBeGreaterThanOrEqual(0.2 * source.height * scale - 0.01);
-    expect(y + source.height * scale).toBeGreaterThanOrEqual(667 - 0.01);
+    const clean = { x0: 0, y0: 0.2, x1: 0.6, y1: 0.9 };
+    for (const screen of [
+      { width: 375, height: 667 },
+      { width: 1440, height: 900 },
+    ]) {
+      const { x, y, scale } = storyBleed(screen, source, whole, 1.04, clean);
+      expect(-x / scale).toBeGreaterThanOrEqual(clean.x0 * source.width - 0.01);
+      expect((screen.width - x) / scale).toBeLessThanOrEqual(clean.x1 * source.width + 0.01);
+      expect(-y / scale).toBeGreaterThanOrEqual(clean.y0 * source.height - 0.01);
+      expect((screen.height - y) / scale).toBeLessThanOrEqual(clean.y1 * source.height + 0.01);
+    }
   });
 
   test("a solo run reads the solo caption", () => {

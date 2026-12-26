@@ -45,6 +45,7 @@ import { removalStagingFieldIds } from "../../../view/campaign-log-deltas.js";
 import { comicReaderViewOf } from "../../../view/comic-reader-model.js";
 import type { AftermathPageModel } from "../../../views/aftermath/mc-aftermath-page/mc-aftermath-page.types.js";
 import { cardPicture, sourcePicture } from "../briefing/pictures.js";
+import { comicSpeakerIn, comicTextIn } from "../../../campaign/comic-text-es.js";
 import { runMomentOf } from "../moment-model.js";
 import { roomBarOf, type AftermathRoomView } from "./room-model.js";
 import { recapModelOf } from "./recap.js";
@@ -215,9 +216,7 @@ function storyOf(state: AftermathState, leases: PictureLeases, phone: boolean): 
   if (!story) return null;
   const art = story.aftermathArt;
   let picture: AftermathStoryModel["picture"] = null;
-  let note = "";
   if (art?.kind === "note") {
-    note = art.text;
     // A page-based box has no such panel of its own: the scene is on the comic's last page.
     const last = state.comicSteps.at(-1);
     if (last) {
@@ -234,16 +233,21 @@ function storyOf(state: AftermathState, leases: PictureLeases, phone: boolean): 
       y: art.focusY ?? 0.4,
       centered: true,
     });
-    note = art.text;
-  } else {
-    picture = sourcePicture(leases, villainPicture(nodeId), { x: 0.5, y: 0.25, centered: true });
-    note = t("aftermath.panelArt", { villain: villainIn(story.villain ?? "") });
   }
+  // A panel with no picture of its own shows the villain's.
+  picture ??= sourcePicture(leases, villainPicture(nodeId), { x: 0.5, y: 0.25, centered: true });
   if (phone && !art && !story.villain) return null;
+  const line = story.aftermath;
   return {
     picture,
-    note,
-    bubble: story.aftermath ? { speaker: speakerNameOf(story.aftermath), text: story.aftermath.text } : null,
+    // Stands for the picture where there is none: the villain's name, never the story's own note on the art.
+    note: villainIn(story.villain ?? ""),
+    bubble: line
+      ? {
+          speaker: speakerNameOf({ speaker: comicSpeakerIn(line.speaker) }),
+          text: comicTextIn(line.text),
+        }
+      : null,
   };
 }
 

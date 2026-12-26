@@ -23,7 +23,7 @@ const model: WantedMomentModel = {
   notes: ["A note. (MC32 p. 12)"],
   posters: [poster("1", "large", "torn"), poster("2", "taken", "stamp"), poster("3", "taken", null)],
   heroesLabel: "Your team",
-  heroes: [{ name: "Colossus", face: null }],
+  heroes: [{ name: "Colossus", cardId: "32001a", face: { src: null } }],
 };
 
 describe("mc-moment-wanted", () => {
@@ -42,6 +42,7 @@ describe("mc-moment-wanted", () => {
     ]);
     // The card hover popover reads each picture's card.
     expect([...root.querySelectorAll(".card")].map((c) => c.getAttribute("card-id"))).toEqual(["1", "2", "3"]);
+    expect(root.querySelector(".face")!.getAttribute("card-id")).toBe("32001a");
     // Only a freed mutant keeps the torn sheet's scrap.
     expect(root.querySelectorAll(".scrap")).toHaveLength(1);
     expect(root.querySelector('[data-id="1"] .scrap')).not.toBeNull();

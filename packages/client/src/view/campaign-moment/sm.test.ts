@@ -20,7 +20,7 @@ const moment = (record: CampaignRecord, nodeId: string) =>
     record,
     definition: service.definitionFor(record),
     nodeId,
-    heroes: [{ seatNumber: 1, name: "Ghost-Spider", face: null }],
+    heroes: [{ seatNumber: 1, cardId: "27001a", name: "Ghost-Spider", face: null }],
     reducedMotion: false,
     cardName: (id) => id,
   }) as WebMomentModel | null;
@@ -35,10 +35,12 @@ describe("the Sinister Motives moment", () => {
   let first: CampaignRecord;
   let second: CampaignRecord;
   let whole: CampaignRecord;
+  let lastLeft: CampaignRecord;
   beforeAll(async () => {
     first = await seedSmRun(service, "afterIssue1");
     second = await seedSmRun(service, "afterIssue2");
     whole = await seedSmRun(service, "finished");
+    lastLeft = await seedSmRun(service, "afterIssue4");
   });
 
   it("starts the first mission from nothing and lights the node it crossed", () => {
@@ -67,6 +69,12 @@ describe("the Sinister Motives moment", () => {
     const m = moment(whole, "venom-goblin")!;
     expect(m.crossed.map((node) => node.at)).toEqual([17]);
     expect(m.note).toBe("The campaign is over, so nothing more comes of these.");
+  });
+
+  it("promises no reward before the last issue, whose reputation only scores (MC27 p. 17)", () => {
+    const node = service.definitionFor(lastLeft).graph.nodes[3]!.id;
+    const m = moment(lastLeft, node)!;
+    expect(m.note).toBe("Reputation from the last issue only counts toward your final score.");
   });
 
   it("is told only for an issue that was won", () => {

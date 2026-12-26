@@ -4,7 +4,7 @@ import { useEnglish, useSpanish } from "../../i18n/test-language.js";
 import { battlesOf, find, heroForm, reveal } from "../battle-story-testing.js";
 import { loadCardText } from "../card-text.js";
 import { shownClock } from "./step.js";
-import { onMojoTv, showOnAir, showStarted, television, TITLE_MS, titleCardText } from "./title-card.js";
+import { onMojoTv, showOnAir, showStarted, television, TITLE_MS, heroName, titleCardText } from "./title-card.js";
 
 const { battle } = battlesOf<MojoRunStop>("mojo", seedMojoComposed);
 
@@ -59,4 +59,15 @@ describe("tonight's title card", () => {
     for (let at = 0; at <= TITLE_MS; at += 10) expect(television(at, false).alpha).toBeGreaterThan(0.5);
     expect(television(0, true)).toEqual({ height: 1, alpha: 1 });
   });
+
+  it("names a hero as the player's language prints it, for the flower's labels too", async () => {
+    const game = await battle("afterIssue1");
+    await loadCardText("es");
+    const names = () => game.players.map((seat) => heroName(game, seat.playerId));
+    useEnglish();
+    expect(names()).toEqual(["Gambit", "Rogue"]);
+    useSpanish();
+    expect(names()).toEqual(["Gambito", "Pícara"]);
+    useEnglish();
+  }, 60_000);
 });

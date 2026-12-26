@@ -9,6 +9,8 @@ import { smMomentOf } from "./sm.js";
 
 export interface MomentHero {
   readonly seatNumber: number;
+  /** The identity card, so its picture opens the card hover popover. */
+  readonly cardId: string;
   readonly name: string;
   readonly face: PictureSource | null;
 }

@@ -5529,7 +5529,6 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "aftermath.backOut": "Volver a la campaña",
   "aftermath.won": "Número {number} · Ganado",
   "aftermath.after": "Tras el número {number}",
-  "aftermath.panelArt": "Viñeta: {villain}",
   "aftermath.yours": "Tuya",
   "aftermath.with": "Con {hero}",
   "aftermath.cost": "Coste {cost} · {effect}",
@@ -6623,6 +6622,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "moment.web.next_one": "Falta {count} de reputación para la siguiente recompensa, en el {number}.",
   "moment.web.next_other": "Faltan {count} de reputación para la siguiente recompensa, en el {number}.",
   "moment.web.over": "La campaña ha terminado, así que esto ya no trae nada más.",
+  "moment.web.finalScore": "La reputación del último número solo cuenta para tu puntuación final.",
   "moment.web.why":
     "Puntos de victoria, más uno por cada condición: ningún Plan secundario, ningún Esbirro, ninguna Amenaza en el plan principal, ninguna identidad derrotada y menos de una ficha de aceleración por héroe. (MC27 p. 22)",
   "moment.web.node1.help":
@@ -6652,7 +6652,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "moment.front.masthead": "Daily Bugle",
   "moment.front.edition": "Partida {number} de tu campaña",
   "moment.front.flash": "¡Extra!",
-  "moment.front.headline.won": "¡{villain}, derrotado!",
+  "moment.front.headline.won": "¡Cae {villain}!",
   "moment.front.headline.trust": "¡{villain}, de tu lado!",
   "moment.front.headline.stopped": "¡{villain}, detenida!",
   "moment.front.headline.kingpin": "¡Cae Kingpin!",
@@ -6683,9 +6683,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "Los cinco casos están completados o fracasados: ahora toca el enfrentamiento final con Kingpin. (MC60 p. 8)",
   // Agents of S.H.I.E.L.D.'s signature moment (#1682): the Board convenes.
   "moment.board.heading": "La Junta se reúne",
-  "moment.board.summary.held_one": "A.I.M. aún guarda {count} secreto sobre la Junta.",
-  "moment.board.summary.held_other": "A.I.M. aún guarda {count} secretos sobre la Junta.",
-  "moment.board.summary.clean": "Han salido todos los secretos. A.I.M. no tiene nada contra la Junta.",
+  "moment.board.summary.held_one": "I.M.A. aún guarda {count} secreto sobre la Junta.",
+  "moment.board.summary.held_other": "I.M.A. aún guarda {count} secretos sobre la Junta.",
+  "moment.board.summary.clean": "Han salido todos los secretos. I.M.A. no tiene nada contra la Junta.",
   "moment.board.summary.turned_one": "{count} miembro de la Junta se ha vuelto contra ti.",
   "moment.board.summary.turned_other": "{count} miembros de la Junta se han vuelto contra ti.",
   "moment.board.secrets_one": "{count} secreto",
@@ -6708,8 +6708,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "moment.shards.shard": "{mission}: {state}.",
   "moment.shards.picture":
     "Un cristal partido en un fragmento por misión, dorado si se ganó y oscuro si se perdió. {shards}",
-  "moment.shards.overseer.beaten": "{name} fue derrotado y queda tachado del registro.",
-  "moment.shards.overseer.escaped": "{name} no fue derrotado.",
+  "moment.shards.overseer.beaten": "{name} cayó y queda tachado del registro.",
+  "moment.shards.overseer.escaped": "{name} sigue en pie.",
   "moment.shards.overseer.earlier": "También tachados del registro: {names}.",
   "moment.shards.next.liberate":
     "Durante el resto de la campaña, cada jugador puede barajar 1 copia de {card} en su mazo al empezar cada partida. Esa carta no cuenta para el tamaño mínimo del mazo. (MC45 p. 24)",

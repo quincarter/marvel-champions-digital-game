@@ -12,7 +12,7 @@ const wall = (log: CampaignLog, team: readonly string[] = ["Colossus"]): WantedM
   briefingMomentOf({
     record: log,
     nodeId: log.position.nextNodeId as string,
-    heroes: team.map((hero) => ({ name: hero, identity: hero, face: null })),
+    heroes: team.map((hero) => ({ name: hero, cardId: hero, identity: hero, face: null })),
     reducedMotion: false,
     cardName: (id) => names.get(id) ?? id,
     cardPicture: () => ({ src: null }),

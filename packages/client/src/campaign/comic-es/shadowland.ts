@@ -91,4 +91,11 @@ export const COMIC_ES_SHADOWLAND: Readonly<Record<string, string>> = {
     "La Mano se ha construido una fortaleza al otro lado de la calle, {you}. Alguien dentro espera visita.",
   "A whole army waits under that moon, {you}. Go in quietly, if you still can.":
     "Todo un ejército aguarda bajo esa luna, {you}. Entra sin hacer ruido, si aún puedes.",
+  // The Aftermath's closing lines.
+  "One protégé is defeated and will not return to this campaign. The corruption stays.":
+    "Uno de los discípulos ha sido derrotado y no volverá en esta campaña. La corrupción permanece.",
+  "The labyrinth is behind you, and its last guardian has slipped back into the dark. The heart of the fortress is ahead.":
+    "El laberinto queda atrás, y su último guardián ha vuelto a perderse en la oscuridad. Delante está el corazón de la fortaleza.",
+  "The ritual is ended and the corruption loosens its grip. Shadowland is finished.":
+    "El ritual ha terminado y la corrupción afloja su presa. Shadowland está acabada.",
 };

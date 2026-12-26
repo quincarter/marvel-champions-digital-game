@@ -122,7 +122,7 @@ describe("mc-finale-page: the last win's moment (#1682)", () => {
     crossed: [],
     note: null,
     why: "Why.",
-    hero: { name: "Ghost-Spider", face: null },
+    hero: { cardId: "27001a", name: "Ghost-Spider", face: null },
   } as const;
   const run = { title: "Your run", facts: [], points: null, earned: null, nearest: null, note: null };
   const order = (el: Element): string[] =>
@@ -183,7 +183,7 @@ describe("mc-finale-page: the last win's moment (#1682)", () => {
       flash: "Extra!",
       headline: "Kingpin falls!",
       deck: "Down.",
-      hero: { name: "Daredevil", face: null },
+      hero: { cardId: "60001a", name: "Daredevil", face: null },
       photoLabel: "A picture.",
       caption: "Daredevil",
       storiesTitle: "Also in this run",

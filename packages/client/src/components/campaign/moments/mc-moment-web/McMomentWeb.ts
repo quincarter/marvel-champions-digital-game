@@ -138,7 +138,7 @@ export class McMomentWeb extends McMomentElement<WebMomentModel> {
         <span class="hero">
           ${
             m.hero.face
-              ? html`<mc-picture-tile .picture=${m.hero.face} .frame=${0}></mc-picture-tile>`
+              ? html`<mc-picture-tile card-id=${m.hero.cardId} .picture=${m.hero.face} .frame=${0}></mc-picture-tile>`
               : html`<span class="initial">${m.hero.name.charAt(0)}</span>`
           }
         </span>

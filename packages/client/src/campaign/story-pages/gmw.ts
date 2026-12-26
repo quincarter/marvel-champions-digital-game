@@ -1,4 +1,4 @@
-import { WHOLE, band, column, portrait } from "./focus.js";
+import { WHOLE, band, column, everywhere, portrait } from "./focus.js";
 import type { StoryPage } from "./types.js";
 
 export const GMW_STORY_PAGES: readonly StoryPage[] = [
@@ -56,11 +56,14 @@ export const GMW_STORY_PAGES: readonly StoryPage[] = [
       {
         name: "knowhere-c",
         focus: { tall: column(0.3, 0.75), wide: WHOLE },
+        // Small captions at the left edge and the bottom right; a tall screen leaves both off its sides.
+        clean: { tall: WHOLE, wide: band(0.29, 0.885) },
         caption: "Knowhere, {you}: a mining town in a dead giant's head. Don't ask where the stock comes from.",
       },
       {
         name: "knowhere-a",
         focus: { tall: band(0.08, 1), wide: band(0.28, 0.75) },
+        clean: everywhere(band(0.075, 1)),
         caption: "The Market is open. Count your units twice, {you}.",
       },
     ],

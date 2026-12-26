@@ -43,6 +43,7 @@ import { resumedGame } from "../../../view/team-up-model.js";
 import { bareSpot, type Spot } from "../../../view/scenery/bare-spot.js";
 import { focusKey } from "../selection.js";
 import { gameKeyOf } from "../story-mount.js";
+import { tableOf } from "./standing-ground.js";
 import { EDGE_GLOW_SIZE, edgeGlow } from "./edge-glow.js";
 import type { SceneryOverView, TableScenery } from "./table-scenery.js";
 
@@ -293,13 +294,15 @@ export class BoardMuseumMount implements TableScenery {
       scene.time.delayedCall(RETURN_MS + 20, view.redraw);
     }
     const pile = view.focusRects.get(focusKey({ kind: "scenarioArea", name: COLLECTION_AREA })) ?? null;
-    const at = JSON.stringify([view.viewport, pile]);
+    const table = tableOf(scene, view);
+    const at = JSON.stringify([table.viewport, pile]);
     if (entry.spot?.at !== at) {
       // Beside the pile; where the pile is not drawn (a phone's other tab), under the title bar.
       const anchor = pile
         ? { x: pile.x + pile.width / 2, y: pile.y + pile.height / 2 }
         : { x: view.viewport.x + view.viewport.width / 2, y: view.viewport.y };
-      const found = bareSpot({ viewport: view.viewport, taken: view.taken(), panels: [] }, RETURN_SIZES, anchor);
+      const taken = [...view.taken(), ...table.docked];
+      const found = bareSpot({ viewport: table.viewport, taken, panels: [] }, RETURN_SIZES, anchor);
       entry.spot = { at, found };
     }
     const spot = entry.spot.found;

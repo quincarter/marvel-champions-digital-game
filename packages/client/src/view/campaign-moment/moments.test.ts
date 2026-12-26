@@ -28,8 +28,8 @@ const service = new CampaignService({
   engineDeps: POOL_DEPS,
 });
 const HEROES = [
-  { seatNumber: 1, name: "Daredevil", face: null },
-  { seatNumber: 2, name: "Echo", face: null },
+  { seatNumber: 1, cardId: "60001a", name: "Daredevil", face: null },
+  { seatNumber: 2, cardId: "60037a", name: "Echo", face: null },
 ];
 const moment = <T>(record: CampaignRecord, nodeId: string, heroes = HEROES): T | null =>
   campaignMomentOf({

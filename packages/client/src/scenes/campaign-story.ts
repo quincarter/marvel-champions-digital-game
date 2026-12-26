@@ -22,19 +22,19 @@ import { textStyle } from "../ui/theme.js";
 import { setThemeSlot } from "../ui/theme-slot.js";
 import { goToScreen } from "../ui/transitions.js";
 import { fitText, label } from "../ui/widgets.js";
-import { cardDisplayName } from "../view/hero-names.js";
 import type { Rect } from "../view/layout.js";
 import { themeTabSlot } from "../view/theme-button.js";
 import {
   BLEED_MAX_SCALE,
   storyAnchor,
   storyBleed,
+  storyCast,
   storyChrome,
   storyFrame,
   storyPanelOf,
   storyPicturesOf,
+  storyWithin,
   storyWords,
-  type StoryCast,
   type StoryChrome,
   type StoryWords,
 } from "../view/story-page-model.js";
@@ -71,6 +71,8 @@ export class CampaignStoryScene extends GuidedComicScene {
   #left = false;
   /** One callback for every redraw, so a load is waited on once. */
   readonly #arrived = (): void => this.redraw();
+  /** A picture fetched ahead of its beat needs no redraw; the beat asks again when it comes up. */
+  readonly #ahead = (): void => {};
   /** Puts the drawn picture where the tween has it. */
   #settle: (() => void) | null = null;
 
@@ -126,10 +128,12 @@ export class CampaignStoryScene extends GuidedComicScene {
     const failed = this.#beats.filter((beat) => beat.art.key === key);
     if (this.#left || failed.length === 0) return;
     for (const beat of failed) this.#asked.add(beat.pageId);
+    const up = this.#beats[this.current]!;
     const before = this.#beats.slice(0, this.current).filter((beat) => beat.art.key === key).length;
     this.#beats = this.#beats.filter((beat) => beat.art.key !== key);
     this.current = Math.max(0, Math.min(this.current - before, this.#beats.length - 1));
-    this.#shown = -1;
+    // The picture on screen keeps its drift when it is a later or earlier one that failed.
+    this.#shown = this.#beats[this.current] === up && this.#shown >= 0 ? this.current : -1;
     if (this.#beats.length === 0) this.leave();
     else this.redraw();
   }
@@ -172,16 +176,6 @@ export class CampaignStoryScene extends GuidedComicScene {
       holdStoryPages(this.#data.seed, missed);
     }
     goToScreen(this, this.#data.returnTo.key, this.#data.returnTo.data);
-  }
-
-  #cast(): StoryCast {
-    const name = (id: string | undefined): string | undefined => {
-      const card = id === undefined ? undefined : campaignCardsById().get(id);
-      return card ? cardDisplayName(card) : undefined;
-    };
-    const [you] = this.#data.heroIds;
-    const holder = name(this.#data.holderId);
-    return { you: name(you) ?? "", together: this.#data.heroIds.length > 1, ...(holder ? { holder } : {}) };
   }
 
   /** The picture over the whole screen, the header and buttons on it, and the lettering at its anchors. */
@@ -254,24 +248,30 @@ export class CampaignStoryScene extends GuidedComicScene {
     }
     if (!key) return;
     this.#drawn.add(pageId);
+    // The next beat's picture loads while this one is read.
+    const next = this.#beats[this.current + 1];
+    if (next) {
+      this.#keys.add(next.art.key);
+      ensurePictureLoaded(this, next.art, this.#ahead);
+    }
 
     const { width, height } = this.scale.gameSize;
     const screen = { width, height };
     const source = this.textures.get(key).getSourceImage() as { width: number; height: number };
     const crop = chrome.tall ? picture.focus.tall : picture.focus.wide;
-    const framed =
-      picture.framed === true || storyBleed(screen, source, crop, 1, picture.cutTop).scale > BLEED_MAX_SCALE;
+    const clean = chrome.tall ? picture.clean?.tall : picture.clean?.wide;
+    const framed = picture.framed === true || storyBleed(screen, source, crop, 1, clean).scale > BLEED_MAX_SCALE;
     const image = this.add.image(0, 0, key).setOrigin(0, 0);
     const faded: (Phaser.GameObjects.Image | Phaser.GameObjects.Rectangle)[] = [image];
     const place = (zoom: number): void => {
-      const at = storyBleed(screen, source, crop, zoom, picture.cutTop);
+      const at = storyBleed(screen, source, crop, zoom, clean);
       image.setScale(at.scale).setPosition(at.x, at.y);
     };
     place(1);
 
     if (framed) {
       this.add.rectangle(0, 0, width, height, surface.ink.hex, BACKDROP_SHADE).setOrigin(0, 0);
-      const panel = storyPanelOf(crop, source);
+      const panel = storyPanelOf(storyWithin(crop, clean), source);
       // A comic panel: a paper gutter around the picture.
       const matte = 6;
       const frame = storyFrame(
@@ -329,7 +329,13 @@ export class CampaignStoryScene extends GuidedComicScene {
   }
 
   #letter(chrome: StoryChrome, picture: StoryPicture): void {
-    const words: StoryWords = storyWords(picture, this.#cast(), artLanguageNow());
+    const lang = artLanguageNow();
+    const cardOf = (id: string) => campaignCardsById().get(id);
+    const words: StoryWords = storyWords(
+      picture,
+      storyCast(this.#data.heroIds, this.#data.holderId, lang, cardOf),
+      lang,
+    );
     const { width, height } = this.scale.gameSize;
     const pad = width < 600 ? 12 : 16;
     const safe: Rect = {

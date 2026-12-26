@@ -5,6 +5,8 @@
 import type Phaser from "phaser";
 import type { Ground } from "../../../view/scenery/bare-spot.js";
 import type { Rect } from "../../../view/layout.js";
+import { tableBox } from "../../../view/scenery/table-ground.js";
+import type { BoardScene } from "../../board.js";
 import { LASTING, PASSING_DEPTH } from "../passing.js";
 import type { SceneryOverView } from "./table-scenery.js";
 
@@ -39,13 +41,26 @@ const covers = (rect: Rect, over: Rect): boolean =>
   rect.x + rect.width >= over.x + over.width &&
   rect.y + rect.height >= over.y + over.height;
 
+/**
+ * The table's own ground at this moment, and what of the docked villain phase lies over it. The dock keeps its place on
+ * the Board until its closing slide is over, so both hold through the slide.
+ */
+export function tableOf(scene: Phaser.Scene, view: SceneryOverView): { viewport: Rect; docked: Rect[] } {
+  const dock = (scene as Partial<Pick<BoardScene, "villainDockRects">>).villainDockRects?.();
+  return {
+    viewport: tableBox(view.viewport, view.ground().panels),
+    docked: [dock?.panel, dock?.peekArea].flatMap((rect) => (rect ? [rect] : [])),
+  };
+}
+
 /** Null while something lies over the whole table. */
 export function standingGround(scene: Phaser.Scene, view: SceneryOverView): Ground | null {
   const extra = view.ground();
-  if (extra.reserved.some((rect) => covers(rect, view.viewport))) return null;
+  const table = tableOf(scene, view);
+  if (extra.reserved.some((rect) => covers(rect, table.viewport))) return null;
   return {
-    viewport: view.viewport,
-    taken: [...view.taken(), ...drawnRects(scene, view.viewport), ...extra.reserved],
+    viewport: table.viewport,
+    taken: [...view.taken(), ...drawnRects(scene, view.viewport), ...extra.reserved, ...table.docked],
     panels: extra.panels,
   };
 }

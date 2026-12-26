@@ -5433,7 +5433,6 @@ export const en = {
   "aftermath.backOut": "Back to the run",
   "aftermath.won": "Issue #{number} · Won",
   "aftermath.after": "After issue #{number}",
-  "aftermath.panelArt": "Panel art: {villain}",
   "aftermath.yours": "Yours",
   "aftermath.with": "With {hero}",
   "aftermath.cost": "Cost {cost} · {effect}",
@@ -6494,6 +6493,7 @@ export const en = {
   "moment.web.next_one": "{count} more reputation reaches the next reward, at {number}.",
   "moment.web.next_other": "{count} more reputation reaches the next reward, at {number}.",
   "moment.web.over": "The campaign is over, so nothing more comes of these.",
+  "moment.web.finalScore": "Reputation from the last issue only counts toward your final score.",
   "moment.web.why":
     "Victory points, plus one each for: no side schemes, no minions, no threat on the main scheme, no defeated identities, and fewer than one acceleration token per hero. (MC27 p. 22)",
   "moment.web.node1.help": "Each hero picks a S.H.I.E.L.D. Tech upgrade to keep for the rest of the campaign.",

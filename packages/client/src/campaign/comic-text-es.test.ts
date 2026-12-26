@@ -30,6 +30,8 @@ function beatTextOf(campaignId: string): Set<string> {
   for (const page of story.pages ?? []) page.beats.forEach(panel);
   for (const issue of story.issues) {
     issue.opener.forEach(panel);
+    // The Aftermath's closing line, under the villain's picture.
+    for (const text of [issue.aftermath?.text, issue.aftermath?.fallback]) if (text) found.add(text);
     for (const text of [...Object.values(issue.stageLines), ...Object.values(issue.stageNotes ?? {})]) found.add(text);
   }
   for (const beat of Object.values(battleStoryOf(campaignId)).flat())

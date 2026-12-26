@@ -82,6 +82,17 @@ describe("bare ground for a scenery", () => {
     expect(keeper.held).toBe(false);
   });
 
+  it("asks for no further draw while a sheet is over the table, and keeps its place", () => {
+    const keeper = new SpotKeeper<typeof size>();
+    const ground = { viewport, taken: [{ x: 0, y: 0, width: 400, height: 100 }], panels: [] };
+    const home = keeper.find(ground, [size], top)!.rect;
+    keeper.find(ground, [size], top, { scrollY: 0, sliding: true });
+    expect(keeper.held).toBe(true);
+    expect(keeper.find(null, [size], top)).toBeNull();
+    expect(keeper.held).toBe(false);
+    expect(keeper.find({ ...ground, taken: [] }, [size], top)!.rect.y).toBeLessThanOrEqual(home.y);
+  });
+
   it("forgets its place when the phone tab changes, sheet or no sheet", () => {
     const keeper = new SpotKeeper<typeof size>();
     const low = { viewport, taken: [{ x: 0, y: 0, width: 400, height: 100 }], panels: [] };

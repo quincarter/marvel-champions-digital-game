@@ -97,6 +97,6 @@ export function mutGenMomentOf(input: BriefingMomentInput): BriefingMomentModel 
     notes,
     posters,
     heroesLabel: t("moment.wanted.heroes"),
-    heroes: heroes.map(({ name, face }) => ({ name, face })),
+    heroes: heroes.map(({ name, cardId, face }) => ({ name, cardId, face })),
   };
 }

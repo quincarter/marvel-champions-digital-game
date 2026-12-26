@@ -72,13 +72,17 @@ export function smMomentOf(input: MomentInput): CampaignMomentModel | null {
   });
 
   const next = thresholds.find((threshold) => threshold > after);
+  // The last issue's reputation is marked once the campaign is won (MC27 p. 17): no later game is left to give a reward.
+  const lastLeft = definition.graph.nodes.at(-2)?.id === input.nodeId;
   const note = over
     ? crossed.length > 0
       ? t("moment.web.over")
       : null
-    : next === undefined
-      ? null
-      : tPlural("moment.web.next", next - after, { number: formatCount(next) });
+    : lastLeft
+      ? t("moment.web.finalScore")
+      : next === undefined
+        ? null
+        : tPlural("moment.web.next", next - after, { number: formatCount(next) });
 
   const summary = summaryOf(before, after, first);
   return {

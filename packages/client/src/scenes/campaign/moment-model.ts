@@ -16,6 +16,7 @@ export function runMomentOf(record: CampaignRecord, nodeId: string, leases: Pict
       .sort((a, b) => a.seatNumber - b.seatNumber)
       .map((seat) => ({
         seatNumber: seat.seatNumber,
+        cardId: seat.identityCardId,
         name: heroNameOf(seat.identityCardId),
         face: heroFace(leases, seat.identityCardId, seat.identityPrinting),
       })),

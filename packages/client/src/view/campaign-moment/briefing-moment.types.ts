@@ -38,13 +38,13 @@ export interface WantedMomentModel extends BriefingMomentBase {
   readonly kind: "wanted";
   readonly posters: readonly WantedPoster[];
   readonly heroesLabel: string;
-  readonly heroes: readonly { readonly name: string; readonly face: PictureSource | null }[];
+  /** `cardId` is the identity card, for the hover popover. */
+  readonly heroes: readonly { readonly name: string; readonly cardId: string; readonly face: PictureSource | null }[];
 }
 
 /** NeXt Evolution: Hope's photograph (MC40 pp. 9-18). */
 export interface PhotographMomentModel extends BriefingMomentBase {
   readonly kind: "photograph";
-  readonly name: string;
   /** Hope's card, for the hover popover. */
   readonly cardId: string;
   readonly picture: PictureSource;

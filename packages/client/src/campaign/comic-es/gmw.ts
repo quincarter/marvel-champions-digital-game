@@ -193,4 +193,13 @@ export const COMIC_ES_GMW: Readonly<Record<string, string>> = {
     "El mercado está abierto. Cuenta tus unidades dos veces, {you}.",
   "The Power Stone has left Nebula's hands, {holder}, and it is yours to carry now. Someone will want it back.":
     "La Gema del Poder ya no está en manos de Nébula, {holder}: ahora la llevas tú. Alguien querrá recuperarla.",
+  // The Aftermath's closing lines.
+  "Whatever they wanted this bad is worth cash somewhere. Pool it — we're keeping the lights on.":
+    "Algo que querían con tantas ganas vale dinero en alguna parte. Todo al bote: así seguimos tirando.",
+  "Everything that fit in a bag is coming with us. Split it — the Collection's ours now.":
+    "Todo lo que quepa en una bolsa se viene con nosotros. A repartir: ahora la Colección es nuestra.",
+  "We're clear. Barely. Spend what you grabbed before the next debt collector shows up.":
+    "Estamos fuera. Por los pelos. Gastad lo que habéis pillado antes de que aparezca el siguiente cobrador.",
+  "She's not talking. Not yet. Pool what you found on her ship — we'll need it for what's next.":
+    "No habla. Todavía no. Juntad lo que encontrasteis en su nave: lo necesitaremos para lo que viene.",
 };

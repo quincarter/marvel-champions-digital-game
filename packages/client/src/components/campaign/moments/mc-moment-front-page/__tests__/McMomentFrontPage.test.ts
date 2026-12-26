@@ -17,7 +17,7 @@ const model: FrontPageMomentModel = {
   flash: "Extra!",
   headline: "Bullseye beaten!",
   deck: "Daredevil closes the case: The Getaway.",
-  hero: { name: "Daredevil", face: null },
+  hero: { cardId: "60001a", name: "Daredevil", face: null },
   photoLabel: "A newsprint picture of Daredevil.",
   caption: "Daredevil, lead hero of your run",
   storiesTitle: "Also in this run",
@@ -50,6 +50,14 @@ describe("mc-moment-front-page", () => {
   it("prints no side column for a first case", async () => {
     const el = await mount({ key: "front-first", stories: [] });
     expect(el.renderRoot.querySelector(".stories")).toBeNull();
+  });
+
+  it("names the hero's card on the picture, so it opens the card hover popover", async () => {
+    const el = await mount({
+      key: "front-hover",
+      hero: { cardId: "60001a", name: "Daredevil", face: { src: "a.jpg" } },
+    });
+    expect(el.renderRoot.querySelector("mc-picture-tile")!.getAttribute("card-id")).toBe("60001a");
   });
 
   it("has nothing to focus, and plays its entrance once unless less motion is asked for", async () => {

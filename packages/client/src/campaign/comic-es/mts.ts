@@ -129,4 +129,11 @@ export const COMIC_ES_MTS: Readonly<Record<string, string>> = {
   "That smile says he thinks it is already over, {you}. Show him otherwise.":
     "Esa sonrisa dice que cree que ya ha terminado, {you}. Demuéstrale que no.",
   "Come closer. I want you to see it happen.": "Acércate. Quiero que veas cómo ocurre.",
+  // The Aftermath's closing lines.
+  "Whatever we carry out of here rides with us the rest of the way. Let's make it count.":
+    "Lo que nos llevemos de aquí nos acompañará el resto del camino. Que valga la pena.",
+  "He'll be back for the rest. Pool everything that's still standing — we'll need it.":
+    "Volverá a por lo demás. Juntad todo lo que siga en pie: lo vamos a necesitar.",
+  "Whatever we're carrying to Asgard, it travels with us now. Loki's waiting.":
+    "Lo que llevemos a Asgard ya viaja con nosotros. Loki está esperando.",
 };

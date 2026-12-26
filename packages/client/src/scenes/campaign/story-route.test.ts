@@ -84,6 +84,17 @@ describe("marketTargetOf", () => {
     expect(marketTargetOf(record, data)).toEqual({ key: SCENES.campaignMarket, data });
   });
 
+  test("the Stone's page comes at the first stop after Nebula, the Market's included", () => {
+    const record = {
+      ...run("gmw", "ronan-the-accuser"),
+      history: [{ nodeId: "nebula", outcome: "won" }],
+      shared: { powerStoneControl: { kind: "cardRef", cardId: "01001a" } },
+    } as unknown as CampaignRecord;
+    expect(marketTargetOf(record, data).data).toMatchObject({ pageIds: ["stone"], holderId: "01001a" });
+    rememberStoryPagesSeen(record.id as string, ["stone"]);
+    expect(storyTargetOf(record, briefing("ronan-the-accuser"), back)).toBeNull();
+  });
+
   test("straight to the Market with no page for the issue, or no run", () => {
     expect(marketTargetOf(run("gmw", "nebula"), data).key).toBe(SCENES.campaignMarket);
     expect(marketTargetOf(null, data).key).toBe(SCENES.campaignMarket);

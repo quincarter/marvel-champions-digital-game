@@ -184,4 +184,13 @@ export const COMIC_ES_AOA: Readonly<Record<string, string>> = {
   "No more sending others, {you}. This time he walks out himself.":
     "Se acabó enviar a otros, {you}. Esta vez sale él en persona.",
   "Show me you are worth keeping.": "Demuéstrame que merece la pena conservarte.",
+  // The Aftermath's closing lines.
+  "Hold on to me. I know a place where they cannot follow.":
+    "Agarraos a mí. Conozco un sitio adonde no podrán seguirnos.",
+  "They are down. Apocalypse will have heard by now.": "Han caído. Apocalipsis ya se habrá enterado.",
+  "He fell, and his army did not notice. Something else is running this.":
+    "Cayó, y su ejército ni se enteró. Hay algo más dirigiendo esto.",
+  "The portal is open. Whatever is on the other side, we are going.":
+    "El portal está abierto. Haya lo que haya al otro lado, vamos.",
+  "He is safe. Take us home.": "Está a salvo. Llévanos a casa.",
 };

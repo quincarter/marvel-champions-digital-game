@@ -140,4 +140,19 @@ export const COMIC_ES_AOS: Readonly<Record<string, string>> = {
     "Alguien ha estado reclutando, {you}. Un hangar lleno, y nadie de los presentes está de tu lado.",
   "Zemo has a plan, friends to carry it out and a grudge to share with you, {you}.":
     "Zemo tiene un plan, amigos para llevarlo a cabo y un rencor que compartir contigo, {you}.",
+  // The Aftermath's closing lines.
+  "She will not talk. The people she worked with will.": "Ella no hablará. La gente con la que trabajaba, sí.",
+  "The Widow will not talk, but the people she worked with will.":
+    "La Viuda no hablará, pero la gente con la que trabajaba sí.",
+  "The embassy talks. It says the Inhumans went underwater.":
+    "La embajada habla. Dice que los Inhumanos se fueron bajo el agua.",
+  "The embassy talks. The Inhumans were taken somewhere underwater.":
+    "La embajada habla. Se llevaron a los Inhumanos a algún lugar bajo el agua.",
+  "Garza is safe. Now we find out who sold her out.": "Garza está a salvo. Ahora vamos a descubrir quién la vendió.",
+  "Garza is safe. Now the heroes find out who sold her out.":
+    "Garza está a salvo. Ahora los héroes descubrirán quién la vendió.",
+  "He was masked the whole time. Now we know his name.": "Llevó máscara todo el tiempo. Ahora sabemos su nombre.",
+  "He was masked the whole time. Now the heroes know his name.":
+    "Llevó máscara todo el tiempo. Ahora los héroes saben su nombre.",
+  "It is over. It will not feel like it for a while.": "Se acabó. Tardaremos en sentirlo así.",
 };

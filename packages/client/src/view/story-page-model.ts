@@ -2,12 +2,16 @@
  * Which story pages (#1682) are due, which of their pictures a run shows, what they say and where they sit on screen.
  * Pure over `campaign/story-pages/` and a run's record.
  */
+import type { AnyCard } from "@mc/content";
 import type { CardLanguage } from "../art/card-language.js";
+import { WHOLE } from "../campaign/story-pages/focus.js";
 import { comicTextIn } from "../campaign/comic-text-es.js";
 import type { StoryAnchor, StoryCrop, StoryPage, StoryPicture } from "../campaign/story-pages/types.js";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
 import { logConditionHolds } from "./battle-story-model.js";
 import type { Rect } from "./layout.js";
+import { localizedNameOf } from "./card-names.js";
+import { localizedFaceOf } from "./card-text.js";
 import { seededPick } from "./seeded-pick.js";
 
 /** Where the campaign is: the Market opening, a briefing ready to read, or a game just over. */
@@ -25,8 +29,8 @@ export function storyPagesAt(pages: readonly StoryPage[], stop: StoryStop, recor
   }
   const of = (kind: "market" | "before") =>
     pages.filter(({ moment }) => moment.kind === kind && moment.scenarioId === stop.nodeId);
-  if (stop.kind === "market") return of("market");
   // A page that waits on the log: only straight after its scenario, not on a later visit or after another game.
+  // Due at whichever stop comes first after the win: the Market's before the Briefing's.
   const waited = pages.filter(({ moment }) => {
     if (moment.kind !== "after" || !moment.when) return false;
     const last = record.history.at(-1);
@@ -40,7 +44,7 @@ export function storyPagesAt(pages: readonly StoryPage[], stop: StoryStop, recor
       )
     );
   });
-  return [...waited, ...of("before")];
+  return [...waited, ...of(stop.kind === "market" ? "market" : "before")];
 }
 
 /** The pictures of a page this run reads, leaving out the ones there is no file for. */
@@ -63,6 +67,27 @@ export function storyHolderOf(page: StoryPage, record: Pick<CampaignRecord, "sha
   const flag = page.moment.kind === "after" ? page.moment.when?.flag : undefined;
   const value = flag === undefined ? undefined : record.shared[flag];
   return value?.kind === "cardRef" && value.cardId ? (value.cardId as string) : null;
+}
+
+/** A seat's hero as a caption names them, in the player's language: "Spider-Man", never "Spider-Man (Peter Parker)". */
+export function storyHeroName(card: AnyCard | undefined, lang: CardLanguage): string | undefined {
+  if (!card) return undefined;
+  const english = card.type === "hero_identity" ? card.hero.faceName : card.name;
+  if (lang === "en") return english;
+  // The face table is the one the session loads at boot; the name table only arrives once something searches.
+  return localizedNameOf(card.id as string, lang) ?? localizedFaceOf(card.id as string, lang)?.n ?? english;
+}
+
+export function storyCast(
+  heroIds: readonly string[],
+  holderId: string | undefined,
+  lang: CardLanguage,
+  cardOf: (id: string) => AnyCard | undefined,
+): StoryCast {
+  const name = (id: string | undefined): string | undefined =>
+    id === undefined ? undefined : storyHeroName(cardOf(id), lang);
+  const holder = name(holderId);
+  return { you: name(heroIds[0]) ?? "", together: heroIds.length > 1, ...(holder ? { holder } : {}) };
 }
 
 /** Hero names already in the player's language. */
@@ -142,23 +167,44 @@ export interface BleedPlacement {
 /**
  * A picture covering the whole screen, centred on the middle of `crop` as far as it can be without showing anything
  * outside the picture. A band too tall for the screen shows from its top, where the faces are. `zoom` above 1 is the
- * slow drift; `cutTop` of the picture's height is never shown, zooming in if that takes it.
+ * slow drift; nothing outside `clean` is ever shown, zooming in if that takes it.
  */
-export function storyBleed(screen: Size, source: Size, crop: StoryCrop, zoom = 1, cutTop = 0): BleedPlacement {
-  const scale = Math.max(screen.width / source.width, screen.height / (source.height * (1 - cutTop))) * zoom;
-  const place = (room: number, size: number, middle: number): number =>
-    Math.min(0, Math.max(room - size * scale, room / 2 - middle * size * scale));
+export function storyBleed(
+  screen: Size,
+  source: Size,
+  crop: StoryCrop,
+  zoom = 1,
+  clean: StoryCrop = WHOLE,
+): BleedPlacement {
+  const scale =
+    Math.max(
+      screen.width / (source.width * (clean.x1 - clean.x0)),
+      screen.height / (source.height * (clean.y1 - clean.y0)),
+    ) * zoom;
+  const place = (room: number, size: number, middle: number, from: number, to: number): number =>
+    Math.min(-from * size * scale, Math.max(room - to * size * scale, room / 2 - middle * size * scale));
   const tall = crop.y1 - crop.y0;
   const cut = tall < 1 && tall * source.height * scale > screen.height;
-  const y = place(
-    screen.height,
-    source.height,
-    cut ? crop.y0 + screen.height / (2 * source.height * scale) : (crop.y0 + crop.y1) / 2,
-  );
   return {
     scale,
-    x: place(screen.width, source.width, (crop.x0 + crop.x1) / 2),
-    y: Math.min(y, -cutTop * source.height * scale || 0),
+    x: place(screen.width, source.width, (crop.x0 + crop.x1) / 2, clean.x0, clean.x1),
+    y: place(
+      screen.height,
+      source.height,
+      cut ? crop.y0 + screen.height / (2 * source.height * scale) : (crop.y0 + crop.y1) / 2,
+      clean.y0,
+      clean.y1,
+    ),
+  };
+}
+
+/** A framed picture's part: the crop, less what may not show. */
+export function storyWithin(crop: StoryCrop, clean: StoryCrop = WHOLE): StoryCrop {
+  return {
+    x0: Math.max(crop.x0, clean.x0),
+    y0: Math.max(crop.y0, clean.y0),
+    x1: Math.min(crop.x1, clean.x1),
+    y1: Math.min(crop.y1, clean.y1),
   };
 }
 

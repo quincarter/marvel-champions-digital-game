@@ -14,6 +14,13 @@ interface MomentBase {
   readonly reducedMotion: boolean;
 }
 
+/** The hero a moment pictures. */
+export interface MomentPictureHero {
+  readonly cardId: string;
+  readonly name: string;
+  readonly face: PictureSource | null;
+}
+
 export interface WebMomentEffect {
   readonly mark: CampaignMarkModel;
   readonly text: string;
@@ -45,7 +52,7 @@ export interface WebMomentModel extends MomentBase {
   readonly note: string | null;
   /** How the number was counted, and the page that says so. */
   readonly why: string;
-  readonly hero: { readonly name: string; readonly face: PictureSource | null };
+  readonly hero: MomentPictureHero;
 }
 
 /** One earlier case of the run, as a side story. */
@@ -65,7 +72,7 @@ export interface FrontPageMomentModel extends MomentBase {
   readonly flash: string;
   readonly headline: string;
   readonly deck: string;
-  readonly hero: { readonly name: string; readonly face: PictureSource | null };
+  readonly hero: MomentPictureHero;
   readonly photoLabel: string;
   readonly caption: string;
   readonly storiesTitle: string;

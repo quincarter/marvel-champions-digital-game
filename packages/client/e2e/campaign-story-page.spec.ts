@@ -81,3 +81,35 @@ test("with a store that will not write, a read page still does not send the play
   expect(await activeScenes(page)).not.toContain("CampaignStory");
   expect(errors).toEqual([]);
 });
+
+test("on a phone, a swipe across the picture leaves it and a tap turns it", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone", "a touch screen");
+  test.setTimeout(90_000);
+  const errors = trackErrors(page);
+  await openApp(page, "screen=campaign-briefing&campaign=shadowland", { landing: "CampaignStory" });
+  await atBeat(page, 0);
+  await settle(page);
+
+  // A real touch sequence: the lift at the end of a swipe is what must not turn the page (#227).
+  const size = page.viewportSize()!;
+  const y = size.height / 2;
+  await drag(page, { x: size.width * 0.8, y }, { x: size.width * 0.2, y });
+  await page.waitForTimeout(800);
+  expect(await beat(page)).toBe(0);
+
+  await drag(page, { x: size.width / 2, y }, { x: size.width / 2, y });
+  await atBeat(page, 1);
+  expect(errors).toEqual([]);
+});
+
+async function drag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  const steps = 6;
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...from, id: 1 }] });
+  for (let i = 1; i <= steps; i++) {
+    const at = { x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps };
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ ...at, id: 1 }] });
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+}

@@ -11,7 +11,6 @@ import { appSession } from "../../../session.js";
 import { accent, surface, typeRole } from "../../../tokens.js";
 import { textStyle } from "../../../ui/theme.js";
 import type { Rect } from "../../../view/layout.js";
-import { playerName } from "../../../view/names.js";
 import {
   blackFlowerView,
   bloomChange,
@@ -19,6 +18,7 @@ import {
   type Bloom,
   type BloomChange,
 } from "../../../view/scenery/black-flower.js";
+import { heroName } from "../../../view/scenery/title-card.js";
 import { focusKey } from "../selection.js";
 import { LastingMark } from "./lasting-mark.js";
 import { liveVersionOf } from "./live-version.js";
@@ -207,8 +207,7 @@ export class BoardBlackFlowerMount extends LastingMark<PlayerId, Bloom, BloomCha
     const anchor = card
       ? { x: card.x + card.width / 2, y: card.y + card.height / 2 }
       : { x: view.viewport.x + view.viewport.width / 2, y: view.viewport.y };
-    const nameWidth =
-      blooms.length > 1 ? Math.max(...blooms.map((b) => this.#widthOf(playerName(game, b.playerId)))) : 0;
+    const nameWidth = blooms.length > 1 ? Math.max(...blooms.map((b) => this.#widthOf(heroName(game, b.playerId)))) : 0;
     const spot = this.place(view, sizesFor(blooms.length, nameWidth), anchor);
     // No bare ground: the card's own counter says it.
     if (!spot) return this.moves.keep(() => false);
@@ -307,7 +306,7 @@ export class BoardBlackFlowerMount extends LastingMark<PlayerId, Bloom, BloomCha
       .text(
         middle,
         top + LABEL + NAME / 2,
-        playerName(game, bloom.playerId),
+        heroName(game, bloom.playerId),
         textStyle(typeRole.label, surface.paper.hex),
       )
       .setOrigin(0.5);

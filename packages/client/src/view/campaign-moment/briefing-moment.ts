@@ -12,6 +12,7 @@ export interface BriefingMomentInput {
   /** The run's heroes, in seat order. */
   readonly heroes: readonly {
     readonly name: string;
+    readonly cardId: string;
     /** The identity's printed English name, to tell a hero from a card of the same character. */
     readonly identity: string;
     readonly face: PictureSource | null;

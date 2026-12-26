@@ -32,6 +32,9 @@ vi.mock("../briefing/pictures.js", () => ({
 const { aftermathPageModelOf } = await import("./page-model.js");
 const { campaignFrameOf } = await import("../../../view/campaign-frame.js");
 const { campaignRecapOf } = await import("../../../view/campaign-recap-model.js");
+const { issueStoryFor } = await import("../../../campaign/story.js");
+const { comicTextIn } = await import("../../../campaign/comic-text-es.js");
+const { useTextLanguage } = await import("../../../art/art-source.js");
 
 const BOXES: readonly [string, () => Promise<CampaignRecord>][] = [
   ["web", () => seedSmRun(service, "afterIssue2")],
@@ -71,5 +74,44 @@ describe("aftermathPageModelOf: the campaign moment (#1682)", () => {
     expect(told.length).toBeGreaterThan(0);
     expect(model.recap?.groups.length ?? 0).toBeLessThanOrEqual(recap.length - told.length);
     for (const row of told) expect(JSON.stringify(model.recap)).not.toContain(row.headline);
+  });
+});
+
+describe("aftermathPageModelOf: the closing line under the villain", () => {
+  it("speaks the card language, and never prints the story's note on the art", async () => {
+    const record = await seedFneRun(service, "afterIssue1");
+    const nodeId = record.history.at(-1)!.nodeId as string;
+    const issue = issueStoryFor("fne", nodeId)!;
+    const model = () =>
+      aftermathPageModelOf({
+        frame: campaignFrameOf({ width: 375, height: 667 }),
+        leases: {} as never,
+        glyph: null,
+        state: {
+          record,
+          nodeId,
+          phase: "summary",
+          group: null,
+          recap: [],
+          comicSteps: [],
+          comicRead: true,
+          comicCurrent: 0,
+          busy: false,
+        } as never,
+      });
+    useTextLanguage("es");
+    try {
+      expect(model().story!.bubble!.text).toBe(comicTextIn(issue.aftermath!.text, "es"));
+      expect(model().story!.bubble!.text).not.toBe(issue.aftermath!.text);
+    } finally {
+      useTextLanguage("en");
+    }
+    const art = issue.aftermathArt;
+    Object.assign(issue, { aftermathArt: { kind: "note", text: "Panel art: a production note" } });
+    try {
+      expect(JSON.stringify(model().story)).not.toContain("Panel art");
+    } finally {
+      Object.assign(issue, { aftermathArt: art });
+    }
   });
 });

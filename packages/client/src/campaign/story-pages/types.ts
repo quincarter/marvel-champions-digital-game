@@ -41,8 +41,8 @@ export interface StoryPicture {
   readonly focus: StoryFocus;
   /** The caption's anchor; bottom left unless said. */
   readonly at?: StoryAnchors;
-  /** The share of the picture's height never shown, from the top: a printed balloon the title would lie on. */
-  readonly cutTop?: number;
+  /** The part that may show: outside it is printed lettering a screen's edge would cut, or the title would lie on. */
+  readonly clean?: StoryFocus;
   /** `{you}` is the first seat's hero, `{holder}` the hero the `when` field names. */
   readonly caption: string;
   /** The caption for a run of one hero, where `caption` speaks to several. */

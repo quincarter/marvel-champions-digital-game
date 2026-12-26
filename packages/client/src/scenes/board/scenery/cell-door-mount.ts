@@ -35,6 +35,7 @@ import { heroName } from "../../../view/scenery/title-card.js";
 import { handVisibleHere } from "../../hand-privacy-here.js";
 import { SCENES } from "../../keys.js";
 import { focusKey } from "../selection.js";
+import { tableOf } from "./standing-ground.js";
 import type { SceneryOverView, TableScenery } from "./table-scenery.js";
 
 const CARD_ASPECT = 0.716;
@@ -86,9 +87,9 @@ interface Door extends FreedAlly {
 }
 
 /** On the table where there is bare ground, else small in the log line. */
-function spotFor(view: SceneryOverView, stood: Rect, taken: readonly Rect[]): Spot | null {
+function spotFor(view: SceneryOverView, table: Rect, stood: Rect, taken: readonly Rect[]): Spot | null {
   const anchor = { x: stood.x + stood.width / 2, y: stood.y + stood.height / 2 };
-  const found = bareSpot({ viewport: view.viewport, taken, panels: [] }, SIZES, anchor);
+  const found = bareSpot({ viewport: table, taken, panels: [] }, SIZES, anchor);
   if (found) return { rect: found.rect, inSlot: false, size: { ...found.size, frame: FRAME, lineWidth: LINE_WIDTH } };
   const { slot } = view;
   if (!slot) return null;
@@ -219,12 +220,13 @@ export class BoardCellDoorMount implements TableScenery {
       height: 0,
     };
     // The docked log or mission card stands beside the table and is no card of `taken`'s.
-    const taken = [...view.taken(), ...view.ground().reserved];
-    const at = JSON.stringify([view.viewport, view.slot]);
+    const table = tableOf(this.#scene, view);
+    const taken = [...view.taken(), ...view.ground().reserved, ...table.docked];
+    const at = JSON.stringify([table.viewport, view.slot]);
     const kept = door.spot?.at === at ? door.spot.found : null;
     // Looked for again only once something has come to stand where it was. The log line is its own ground.
     if (!kept || (!kept.inSlot && taken.some((rect) => overlaps(kept.rect, rect))))
-      door.spot = { at, found: spotFor(view, stood, taken) };
+      door.spot = { at, found: spotFor(view, table.viewport, stood, taken) };
     const spot = door.spot!.found;
     // Neither: the hand says it, and the next door has its turn.
     if (spot) this.#drawDoor(game, door, spot);

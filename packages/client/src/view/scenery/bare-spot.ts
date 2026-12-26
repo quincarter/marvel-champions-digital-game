@@ -230,7 +230,12 @@ export class SpotKeeper<Size extends SpotSize> {
       this.#key = null;
       this.#scrollY = motion.scrollY;
     }
-    if (!ground) return null;
+    if (!ground) {
+      // Nothing is drawn, so nothing is held and no draw is owed; `#last` still remembers the place.
+      this.#key = null;
+      this.#found = null;
+      return null;
+    }
     const moving = motion.sliding || motion.scrollY !== this.#scrollY;
     this.#scrollY = motion.scrollY;
     const key = [

@@ -27,6 +27,7 @@ import { resumedGame } from "../../../view/team-up-model.js";
 import { SCENES } from "../../keys.js";
 import { gameKeyOf } from "../story-mount.js";
 import { edgeGlow } from "./edge-glow.js";
+import { tableOf } from "./standing-ground.js";
 import type { SceneryOverView, TableScenery } from "./table-scenery.js";
 
 const GENRE_COLOR: Readonly<Record<Genre, Token>> = {
@@ -197,13 +198,10 @@ export class BoardTitleCardMount implements TableScenery {
       fitText(made, fit, size);
       return made;
     };
-    // A wide line sets the three side by side, a narrow one stacks them, and a short one drops the kicker.
+    // A wide line sets the three side by side. A narrow one has room for two: the show over its stars.
     const wide = width >= WIDE;
-    const tall = height >= 44;
-    const titleSize = wide
-      ? Math.round(height * 0.66)
-      : Math.min(24, Math.max(15, Math.round(height * (tall ? 0.44 : 0.52))));
-    const small = wide ? 11 : height >= 38 ? 9 : 8;
+    const titleSize = wide ? Math.round(height * 0.66) : Math.min(24, Math.max(15, Math.round(height * 0.5)));
+    const small = wide ? 11 : height >= 38 ? 10 : 8;
     const side = room * 0.29;
     const title = word(text.title, titleSize, typeRole.barTitle, wide ? room - 2 * side - 16 : room);
     // The show's name stands off the screen on its genre's colour.
@@ -217,9 +215,10 @@ export class BoardTitleCardMount implements TableScenery {
       const kicker = word(text.kicker.replace(" · ", "\n"), small, typeRole.label, side).setAlign("center");
       parts.push(kicker.setX(-at));
     } else {
-      if (tall) parts.unshift(word(text.kicker, small, typeRole.label, room));
-      const total = parts.reduce((sum, part) => sum + part.height, 0);
-      let top = -Math.min(total, height) / 2;
+      // Both whole inside the frame: the show's name gives up size before anything is clipped.
+      const most = height - 8 - starring.height;
+      if (title.height > most) title.setFontSize(Math.floor((titleSize * most) / title.height));
+      let top = -(title.height + starring.height) / 2;
       for (const part of parts) {
         part.setY(top + part.height / 2);
         top += part.height;
@@ -240,8 +239,9 @@ export class BoardTitleCardMount implements TableScenery {
       return { x: slot.x, y, width: slot.width, height: slot.height + grow };
     }
     const anchor = { x: viewport.x + viewport.width / 2, y: viewport.y };
-    const taken = [...view.taken(), ...view.ground().reserved];
-    return bareSpot({ viewport, taken, panels: [] }, CARD_SIZES, anchor)?.rect ?? null;
+    const table = tableOf(this.#scene, view);
+    const taken = [...view.taken(), ...view.ground().reserved, ...table.docked];
+    return bareSpot({ viewport: table.viewport, taken, panels: [] }, CARD_SIZES, anchor)?.rect ?? null;
   }
 
   #play(): void {

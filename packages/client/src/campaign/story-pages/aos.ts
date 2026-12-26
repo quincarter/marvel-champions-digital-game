@@ -14,7 +14,8 @@ export const AOS_STORY_PAGES: readonly StoryPage[] = [
       },
       {
         name: "zemo-a",
-        focus: { tall: band(0.02, 1), wide: band(0.035, 0.55) },
+        // Its balloon is at the very top: shown whole, and on a phone clear of the title and Skip.
+        focus: { tall: column(0.21, 1), wide: band(0, 0.55) },
         caption: "Zemo has a plan, friends to carry it out and a grudge to share with you, {you}.",
       },
     ],

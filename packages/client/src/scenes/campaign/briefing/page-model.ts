@@ -71,6 +71,7 @@ function momentOf(
     nodeId: currentNodeIdOf(record) ?? "",
     heroes: record.seats.map((seat) => ({
       name: heroNameOf(seat.identityCardId),
+      cardId: seat.identityCardId,
       identity: identityNameOf(seat.identityCardId),
       face: heroFace(leases, seat.identityCardId, seat.identityPrinting),
     })),

@@ -114,6 +114,8 @@ export const McMomentWebStyles = css`
     background: var(--mc-line-paper);
   }
   .hero {
+    /* Over the swinger, which takes no pointer: the picture opens the card hover popover. */
+    pointer-events: auto;
     position: absolute;
     top: 7px;
     left: -23px;

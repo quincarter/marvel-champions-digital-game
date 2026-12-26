@@ -4,7 +4,6 @@
  * case the history shows won may since have been turned to Failed (Expert, lost to Kingpin, MC60 p. 23), so a win is
  * claimed only from where the case stands now.
  */
-import type { CampaignRecord } from "../../engine/campaign-storage.js";
 import { issueTitleIn, villainIn } from "../../campaign/campaign-text.js";
 import { t, tPlural } from "../../i18n/translate.js";
 import { idWords } from "../campaign-option-labels.js";
@@ -15,7 +14,7 @@ import type { MomentInput } from "./moment.js";
 
 const FINALE = "kingpin";
 
-type Log = MomentInput["record"] & Partial<Pick<CampaignRecord, "id">>;
+type Log = MomentInput["record"];
 const MARY = "typhoid_mary";
 
 function villainOf(record: Log, node: string): string | null {

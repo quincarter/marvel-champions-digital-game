@@ -200,4 +200,15 @@ export const COMIC_ES_SM: Readonly<Record<string, string>> = {
     "Todos a la vez, {you}. Alguien ha estado haciendo amigos.",
   "They close in from every side. Falling is allowed, {you}. Staying down is not.":
     "Te rodean por todas partes. Caerse está permitido, {you}. Quedarse en el suelo, no.",
+  // The Aftermath's closing lines.
+  "One down. Reputation's already moving — let's see what it costs us before this is over.":
+    "Uno menos. La reputación ya se mueve: veremos cuánto nos cuesta antes de que esto acabe.",
+  "Eddie's still in there somewhere. Doesn't make it less dangerous. Keep the reputation log honest.":
+    "Eddie sigue ahí dentro, en alguna parte. Eso no lo hace menos peligroso. Lleva bien el registro de reputación.",
+  "The mirrors are down. Whatever Beck actually wanted, we'll find out the hard way, same as always.":
+    "Los espejos han caído. Lo que Beck quisiera de verdad lo descubriremos por las malas, como siempre.",
+  "Whoever's left standing after that walks straight into whatever's coming next. Log it.":
+    "Quien siga en pie después de esto va derecho a lo que venga. Anótalo.",
+  "Contained. Not fixed. There's a difference, and S.H.I.E.L.D. gets to worry about it now.":
+    "Contenido. No arreglado. No es lo mismo, y ahora le toca preocuparse a S.H.I.E.L.D.",
 };

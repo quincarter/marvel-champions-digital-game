@@ -1,7 +1,8 @@
 # mc-moment-photograph
 
 NeXt Evolution's signature moment on the campaign Briefing (#1682): Hope's worn photograph, a scratch for each damage the
-log records for her, and the Morlocks saved written under it.
+log records for her, and the Morlocks saved written under it. It drops onto the wall, is taped down, then the scratches
+and tally marks draw, within 1.8 s.
 
 ```html
 <mc-moment-photograph .model="${photographMomentModel}"></mc-moment-photograph>

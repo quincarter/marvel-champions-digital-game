@@ -28,7 +28,7 @@ const model: WebMomentModel = {
   })),
   note: "4 more reputation reaches the next reward, at 13.",
   why: "Victory points.",
-  hero: { name: "Ghost-Spider", face: null },
+  hero: { cardId: "27001a", name: "Ghost-Spider", face: null },
 };
 
 afterEach(() => document.body.replaceChildren());

@@ -1,4 +1,4 @@
-import { portrait } from "./focus.js";
+import { band, everywhere, portrait } from "./focus.js";
 import type { StoryPage } from "./types.js";
 
 export const FNE_STORY_PAGES: readonly StoryPage[] = [
@@ -9,7 +9,8 @@ export const FNE_STORY_PAGES: readonly StoryPage[] = [
     pictures: [
       {
         name: "kingpin-a",
-        focus: portrait(0.09, 0.65),
+        focus: portrait(0.08, 0.65),
+        clean: everywhere(band(0.068, 1)),
         caption: "Every road in this city leads to his door, {you}. Look how big he thinks he is.",
       },
       {

@@ -20,20 +20,20 @@ export const McMomentShardsStyles = css`
     height: 100%;
     overflow: visible;
   }
-  .body {
+  .slab {
     fill: var(--mc-fill-spent);
     stroke: color-mix(in srgb, var(--mc-line-paper) 60%, transparent);
     stroke-width: 1.5;
   }
-  .shard[data-state="won"] .body {
+  .shard[data-state="won"] .slab {
     fill: var(--mc-fill-caution);
     stroke: var(--mc-line-paper);
   }
-  .shard[data-state="unplayed"] .body {
+  .shard[data-state="unplayed"] .slab {
     fill: none;
     stroke-dasharray: 5 4;
   }
-  .shard[data-newest] .body {
+  .shard[data-newest] .slab {
     stroke: var(--mc-line-paper);
     stroke-width: 3;
   }
@@ -101,7 +101,7 @@ export const McMomentShardsStyles = css`
   }
   /* Wide: a large crystal on the left, its shards named at the right. */
   @container (min-width: 480px) {
-    .body {
+    .layout {
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       align-items: center;
@@ -143,7 +143,7 @@ export const McMomentShardsStyles = css`
   :host([entering]) .shard {
     animation: mc-shard-gather 600ms calc(var(--i, 0) * 120ms) ease-out both;
   }
-  :host([entering]) .shard[data-newest] .body {
+  :host([entering]) .shard[data-newest] .slab {
     animation: mc-shard-light 600ms 1200ms ease-in both;
   }
   :host([entering]) .shard[data-newest] .facet,

@@ -194,4 +194,15 @@ export const COMIC_ES_MUT_GEN: Readonly<Record<string, string>> = {
     "Así acaba todo si ganan los Centinelas, {you}: una ciudad en llamas y casi nadie que les haga frente.",
   "That future is reaching back for this one. Don't let it get a grip, {you}.":
     "Ese futuro quiere atrapar este presente. No dejes que lo agarre, {you}.",
+  // The Aftermath's closing lines.
+  "He is safe. That he is angry at us is a thing for another day.":
+    "Está a salvo. Que esté enfadado con nosotros es asunto para otro día.",
+  "That was only the first wave. Whoever built them built a lot of them.":
+    "Eso solo ha sido la primera oleada. Quien los construyó construyó muchos.",
+  "Gyrich runs. Magneto takes the machine. We have won, and we have lost something too.":
+    "Gyrich huye. Magneto se lleva la máquina. Hemos ganado, y también hemos perdido algo.",
+  "Everyone is okay. We have prisoners and a very long to-do list.":
+    "Todos están bien. Tenemos prisioneros y una lista de tareas muy larga.",
+  "We got out. Barely. Home has never looked better.":
+    "Hemos salido. Por los pelos. Nunca me alegré tanto de volver a casa.",
 };

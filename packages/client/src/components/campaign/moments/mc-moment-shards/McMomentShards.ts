@@ -48,7 +48,7 @@ export class McMomentShards extends McMomentElement<ShardsMomentModel> {
     const shape = shardShape(index, count);
     return svg`<g class="shard" data-state=${shard.state} ?data-newest=${shard.newest}
       style=${styleMap({ "--i": String(index), "--from": `${(index - (count - 1) / 2) * 22}px` })}>
-      <path class="body" d=${shape.body}></path>
+      <path class="slab" d=${shape.body}></path>
       ${shard.state === "unplayed" ? nothing : svg`<path class="facet" d=${shape.facet}></path>`}
       ${
         shard.state === "lost"
@@ -65,7 +65,7 @@ export class McMomentShards extends McMomentElement<ShardsMomentModel> {
     return html`<section class="frame" aria-labelledby="heading">
       <h2 id="heading">${m.heading.toLocaleUpperCase()}</h2>
       <p class="summary">${m.summary}</p>
-      <div class="body">
+      <div class="layout">
         <div class="stage" role="img" aria-label=${m.pictureLabel}>
           <svg viewBox="-6 0 212 164" aria-hidden="true">
             ${m.shards.map((shard, index) => this.#shard(shard, index, m.shards.length))}

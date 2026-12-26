@@ -80,12 +80,12 @@ export const McMomentPhotographStyles = css`
     overflow: hidden;
     background: var(--mc-fill-spent);
   }
-  /* A card scan is 622 by 900; this shows the square of its art, faded to an old print. */
+  /* A card scan is 622 by 900; this shows the middle of its art, short of the printed numbers, faded to an old print. */
   .card {
     position: absolute;
-    width: 143%;
+    width: 170%;
     aspect-ratio: 622 / 900;
-    left: -36%;
+    left: -42%;
     top: -22%;
     filter: sepia(0.55) contrast(0.92) brightness(0.95);
   }
@@ -194,6 +194,37 @@ export const McMomentPhotographStyles = css`
     }
   }
 
+  /* The print falls onto its place and swings once about the tape. */
+  @keyframes mc-photo-drop {
+    from {
+      opacity: 0;
+      translate: 0 -46px;
+      rotate: -13deg;
+      scale: 1.12;
+    }
+    40% {
+      opacity: 1;
+      translate: 0 0;
+      rotate: 4deg;
+      scale: 1;
+    }
+    65% {
+      rotate: -5deg;
+    }
+    85% {
+      rotate: -0.5deg;
+    }
+  }
+  @keyframes mc-photo-tape {
+    from {
+      opacity: 0;
+      scale: 1.8;
+    }
+    70% {
+      opacity: 1;
+      scale: 0.92;
+    }
+  }
   /* Drawn end to end: the dash is the whole path (pathLength 1). */
   @keyframes mc-photo-scratch {
     from {
@@ -204,12 +235,25 @@ export const McMomentPhotographStyles = css`
       opacity: 1;
     }
   }
+  @keyframes mc-photo-tally {
+    from {
+      scale: 1 0;
+    }
+  }
+  :host([entering]) .photo {
+    transform-origin: 50% 0;
+    animation: mc-photo-drop 700ms ease-out both;
+  }
+  :host([entering]) .photo::before {
+    animation: mc-photo-tape 220ms 520ms ease-in both;
+  }
   :host([entering]) .scratch[data-fresh] {
     stroke-dasharray: 1 1;
     stroke-dashoffset: 0;
-    animation: mc-photo-scratch 260ms calc(600ms + var(--i, 0) * 240ms) ease-in both;
+    animation: mc-photo-scratch 220ms calc(760ms + var(--i, 0) * var(--step, 0ms)) ease-in both;
   }
   :host([entering]) .tally {
-    animation: mc-enter 200ms 200ms ease-out both;
+    transform-origin: 50% 0;
+    animation: mc-photo-tally 160ms calc(1150ms + var(--i, 0) * 130ms) ease-out both;
   }
 `;

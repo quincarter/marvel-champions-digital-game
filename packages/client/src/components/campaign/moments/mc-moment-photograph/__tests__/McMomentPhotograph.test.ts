@@ -9,13 +9,12 @@ const model: PhotographMomentModel = {
   key: "photo-test",
   reducedMotion: true,
   heading: "Hope Summers's photograph",
-  summary: "Damage in the log: 2.",
+  summary: "Damage in the log: 4.",
   pictureLabel: "The photograph in words.",
   notes: ["A note."],
-  name: "Hope Summers",
   cardId: "40130",
   picture: { src: null },
-  scratches: { total: 2, old: 1 },
+  scratches: { total: 4, old: 2 },
   morlocks: { count: 2, text: "2 Morlocks saved" },
 };
 
@@ -31,8 +30,9 @@ describe("mc-moment-photograph", () => {
   it("scratches once per damage, marks only the new ones, and writes the Morlocks under it", async () => {
     const element = await mount(model);
     const root = element.shadowRoot!;
-    expect(root.querySelectorAll(".scratch")).toHaveLength(2);
-    expect(root.querySelectorAll(".scratch[data-fresh]")).toHaveLength(1);
+    expect(root.querySelectorAll(".scratch")).toHaveLength(4);
+    expect(root.querySelectorAll(".scratch[data-fresh]")).toHaveLength(2);
+    expect(new Set([...root.querySelectorAll(".scratch")].map((path) => path.getAttribute("d"))).size).toBe(4);
     expect(root.querySelector(".caption")!.textContent).toBe("2 Morlocks saved");
     expect(root.querySelectorAll(".tally")).toHaveLength(2);
     // The card hover popover reads the picture's card.

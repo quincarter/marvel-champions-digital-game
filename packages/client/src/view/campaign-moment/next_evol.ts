@@ -65,7 +65,6 @@ export function nextEvolMomentOf(input: BriefingMomentInput): BriefingMomentMode
     summary,
     pictureLabel: t("moment.hope.picture", { name: hope, count: formatCount(total), morlocks }),
     notes,
-    name: hope,
     cardId: HOPE,
     picture: input.cardPicture(HOPE),
     scratches: { total, old },

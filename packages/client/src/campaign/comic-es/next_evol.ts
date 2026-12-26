@@ -152,4 +152,25 @@ export const COMIC_ES_NEXT_EVOL: Readonly<Record<string, string>> = {
   // Story pages (#1682).
   "Hope grew up in ruins like these, {you}. Somebody always wants her. Stand in the way.":
     "Hope creció entre ruinas como estas, {you}. Siempre hay alguien que quiere atraparla. Ponte en medio.",
+  // The Aftermath's closing lines.
+  "They ran. Marauders do not run unless they got what they came for.":
+    "Han huido. Los Merodeadores no huyen si no han conseguido lo que venían a buscar.",
+  "The Marauders ran. They do not do that unless they got what they came for.":
+    "Los Merodeadores huyeron. No hacen eso si no han conseguido lo que venían a buscar.",
+  "Harpoon talked. An orphanage in Omaha. Hope wants to come, and I cannot talk her out of it.":
+    "Arpón ha hablado. Un orfanato en Omaha. Hope quiere venir y no consigo quitárselo de la cabeza.",
+  "The captured Marauder talked. There is an orphanage in Omaha, and Hope insists on coming.":
+    "El Merodeador capturado habló. Hay un orfanato en Omaha, y Hope insiste en ir.",
+  "He is down, and Hope walks beside me. Keep close, and do not trust a hidden door.":
+    "Ha caído, y Hope camina a mi lado. No os separéis, y no os fiéis de ninguna puerta oculta.",
+  "The Juggernaut is down. Hope stays close, and the team heads in.":
+    "Juggernaut ha caído. Hope no se separa, y el equipo entra.",
+  "He opened a portal and ran. Then Hope went in after him, which was not in the plan.":
+    "Abrió un portal y huyó. Luego Hope entró tras él, y eso no estaba en el plan.",
+  "Sinister escaped through a portal, and Hope followed him. That was not in the plan.":
+    "Siniestro escapó por un portal, y Hope lo siguió. Eso no estaba en el plan.",
+  "Stryfe is down. Set the teleporter for the school. We are taking Hope home.":
+    "Dyscordia ha caído. Ajusta el teletransportador a la escuela. Nos llevamos a Hope a casa.",
+  "Stryfe is down. The teleporter is set for the school, and the team takes Hope home.":
+    "Dyscordia ha caído. El teletransportador apunta a la escuela, y el equipo lleva a Hope a casa.",
 };
