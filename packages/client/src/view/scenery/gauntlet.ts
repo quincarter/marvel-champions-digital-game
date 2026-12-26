@@ -4,7 +4,11 @@
  * sockets go dark again. It reads the game and never feeds back into it. Pure; `scenes/board/scenery/gauntlet-mount.ts`
  * draws it.
  */
+import { cardId } from "@mc/content";
 import { cardsInPlay, type GameState } from "@mc/engine";
+import type { CardLanguage } from "../../art/card-language.js";
+import { localizedNameOf } from "../card-names.js";
+import { localizedFaceOf } from "../card-text.js";
 
 export const GAUNTLET_CARD = "21129";
 
@@ -59,3 +63,14 @@ export function gauntletView(game: GameState): GauntletView | null {
 
 export const litStones = (view: GauntletView | null): string[] =>
   view?.sockets.flatMap((socket) => (socket.lit ? [socket.cardId] : [])) ?? [];
+
+/** Each Stone's printed name in the card language `lang`, by card id. */
+export function stoneNames(game: GameState, lang: CardLanguage): ReadonlyMap<string, string> {
+  return new Map(
+    STONES.map(({ cardId: code }) => {
+      // The name table holds the names the deck builder needs; the text table has every printed face's.
+      const local = localizedNameOf(cardId(code), lang) ?? localizedFaceOf(code, lang)?.n;
+      return [code, local ?? game.cardPool[cardId(code)]?.name ?? ""];
+    }),
+  );
+}

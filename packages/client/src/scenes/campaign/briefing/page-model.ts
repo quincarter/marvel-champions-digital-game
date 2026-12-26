@@ -11,7 +11,6 @@ import type { HandledModel } from "../../../components/briefing/mc-briefing-hand
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { t } from "../../../i18n/translate.js";
-import { artLanguageNow } from "../../../art/art-source.js";
 import { campaignAccentOf } from "../../../view/campaign-accent.js";
 import { briefingMomentOf } from "../../../view/campaign-moment/briefing-moment.js";
 import type { BriefingMomentModel } from "../../../view/campaign-moment/briefing-moment.types.js";
@@ -28,10 +27,9 @@ import { NO_SECTIONS, poolModelOf, sectionsModelOf } from "./sections/sections-m
 import { currentNodeIdOf } from "../../../view/campaign-issue-pick.js";
 import { issueScenarioIdOf, missionDifferencesIn } from "../../mission-guide/page-model.js";
 import { issueGuideDataOf } from "./guide-data.js";
-import { cardNameOf as cardLanguageNameOf, heroNameOf } from "./names.js";
+import { cardNameOf, heroNameOf } from "./names.js";
 import { cardPicture, heroFace } from "./pictures.js";
 import { speakerModelOf } from "./speaker-model.js";
-import { localizedFaceOf } from "../../../view/card-text.js";
 import { briefingViewFor } from "./view-of.js";
 
 /** "What's different in this mission" (#1681) for the issue on the Briefing; null when nothing is written for it. */
@@ -46,9 +44,6 @@ function differencesOf(state: BriefingState, record: CampaignRecord, phone: bool
   // Headlines only where space is short: a phone, or while a question waits under it.
   return { key: `${record.id}:${issue.nodeId}`, points, startOpen: !phone && !state.pending, guide: true };
 }
-
-/** A card's printed name in the card language: the loaded card text has names the search's name table leaves out. */
-const printedNameOf = (id: string): string => localizedFaceOf(id, artLanguageNow())?.n ?? cardLanguageNameOf(id);
 
 /** A seat's hero by the printed English name of its hero face. */
 const identityNameOf = (id: CardId): string => {
@@ -76,8 +71,8 @@ function momentOf(
       face: heroFace(leases, seat.identityCardId, seat.identityPrinting),
     })),
     reducedMotion,
-    cardName: printedNameOf,
-    cardPicture: (id) => cardPicture(leases, id, printedNameOf(id)),
+    cardName: cardNameOf,
+    cardPicture: (id) => cardPicture(leases, id, cardNameOf(id)),
   });
   return moment && { ...moment, held };
 }

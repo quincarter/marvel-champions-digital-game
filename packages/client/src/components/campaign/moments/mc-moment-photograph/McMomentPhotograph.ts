@@ -32,8 +32,8 @@ const tallies = (count: number) => Array.from({ length: count }, (_, index) => i
 /**
  * # Campaign moment: Hope's photograph
  * NeXt Evolution (#1682): a worn photograph with one scratch for each damage the log records for her, and the Morlocks
- * saved written under it. The print drops onto the wall, is taped down, and scratches new since the last mission draw themselves in. The heading, the sentence and the
- * picture's label say it all without the picture. A press, a key or less motion shows the end at once.
+ * saved written under it. The print drops onto the wall, is taped down, and scratches new since the last mission draw
+ * themselves in. The heading, the sentence and the picture's label say it all without the picture. A press, a key or less motion shows the end at once.
  *
  * @element mc-moment-photograph
  * @prop model - `PhotographMomentModel`.

@@ -53,11 +53,18 @@ export function tableOf(scene: Phaser.Scene, view: SceneryOverView): { viewport:
   };
 }
 
+/**
+ * True while something lies over the whole table (a targeting or search sheet): the table is out of sight, so nothing
+ * moves or gives up its turn on that account.
+ */
+export const underSheet = (view: SceneryOverView, table: Rect): boolean =>
+  view.ground().reserved.some((rect) => covers(rect, table));
+
 /** Null while something lies over the whole table. */
 export function standingGround(scene: Phaser.Scene, view: SceneryOverView): Ground | null {
   const extra = view.ground();
   const table = tableOf(scene, view);
-  if (extra.reserved.some((rect) => covers(rect, table.viewport))) return null;
+  if (underSheet(view, table.viewport)) return null;
   return {
     viewport: table.viewport,
     taken: [...view.taken(), ...drawnRects(scene, view.viewport), ...extra.reserved, ...table.docked],

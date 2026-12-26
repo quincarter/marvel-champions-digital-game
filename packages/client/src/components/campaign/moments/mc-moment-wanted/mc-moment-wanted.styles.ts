@@ -250,12 +250,6 @@ export const McMomentWantedStyles = css`
       transform: translate(45%, -20%) rotate(24deg);
     }
   }
-  @keyframes mc-wanted-show {
-    from,
-    to {
-      opacity: 1;
-    }
-  }
   /* The posters that have news take turns, left to right. */
   :host([entering]) .poster[data-news="stamp"] .stamp {
     animation: mc-enter-stamp 320ms calc(350ms + var(--i, 0) * var(--step, 0ms)) ease-in both;

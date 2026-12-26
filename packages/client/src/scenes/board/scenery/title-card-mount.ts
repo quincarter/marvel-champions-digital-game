@@ -27,7 +27,7 @@ import { resumedGame } from "../../../view/team-up-model.js";
 import { SCENES } from "../../keys.js";
 import { gameKeyOf } from "../story-mount.js";
 import { edgeGlow } from "./edge-glow.js";
-import { tableOf } from "./standing-ground.js";
+import { tableOf, underSheet } from "./standing-ground.js";
 import type { SceneryOverView, TableScenery } from "./table-scenery.js";
 
 const GENRE_COLOR: Readonly<Record<Genre, Token>> = {
@@ -169,6 +169,8 @@ export class BoardTitleCardMount implements TableScenery {
     const card = this.#card;
     const game = appSession().store.state.game;
     if (!card || card.elapsed === 0 || !game || !view.visible) return;
+    // With no log line the card stands on the table, which a sheet hides: it waits there.
+    if (!view.slot && underSheet(view, tableOf(this.#scene, view).viewport)) return;
     const rect = this.#place(view);
     // Nowhere to stand: the card is over, so that nothing waits for it.
     if (!rect) {

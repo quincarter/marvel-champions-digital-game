@@ -1,8 +1,10 @@
 import type { GameState, InstanceId } from "@mc/engine";
 import { describe, expect, it } from "vitest";
 import { seedMtsComposed, type MtsRunStop } from "../../campaign/dev-fixtures.js";
+import { loadCardText } from "../card-text.js";
+import { loadCardNames } from "../card-names.js";
 import { battlesOf, endRound, find, heroForm, patch } from "../battle-story-testing.js";
-import { GAUNTLET_CARD, gauntletView, hasGauntletSet, litStones, STONES } from "./gauntlet.js";
+import { GAUNTLET_CARD, gauntletView, hasGauntletSet, litStones, STONES, stoneNames } from "./gauntlet.js";
 
 const { battle } = battlesOf<MtsRunStop>("mts", seedMtsComposed);
 
@@ -63,4 +65,28 @@ describe("the Gauntlet's lights", () => {
     expect(hasGauntletSet("rhino", ["infinity_gauntlet"])).toBe(true);
     expect(hasGauntletSet("hela", ["frost_giants"])).toBe(false);
   });
+});
+
+describe("the Stones' names", () => {
+  it("are the printed ones in each card language", async () => {
+    const game = await battle("fresh");
+    await Promise.all([loadCardText("es"), loadCardNames("es")]);
+    const names = (lang: "en" | "es") => STONES.map((stone) => stoneNames(game, lang).get(stone.cardId));
+    expect(names("es")).toEqual([
+      "Gema de la Mente",
+      "Gema del Poder",
+      "Gema de la Realidad",
+      "Gema del Alma",
+      "Gema del Espacio",
+      "Gema del Tiempo",
+    ]);
+    expect(names("en")).toEqual([
+      "Mind Stone",
+      "Power Stone",
+      "Reality Stone",
+      "Soul Stone",
+      "Space Stone",
+      "Time Stone",
+    ]);
+  }, 60_000);
 });

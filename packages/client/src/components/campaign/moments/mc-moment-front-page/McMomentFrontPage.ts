@@ -9,8 +9,8 @@ import { McMomentFrontPageStyles } from "./mc-moment-front-page.styles.js";
 /**
  * # Campaign moment: the front page
  * Fear No Evil's case just closed (#1682) as the Daily Bugle prints it: masthead, headline, the run's first hero still
- * standing in newsprint and the earlier cases as side stories. The paper spins in, the headline slams, the picture develops. A
- * press, a key or less motion shows the printed page at once.
+ * standing in newsprint and the earlier cases as side stories. The paper spins in, the headline slams, the picture
+ * develops. A press, a key or less motion shows the printed page at once.
  *
  * @element mc-moment-front-page
  * @prop model - `FrontPageMomentModel`.

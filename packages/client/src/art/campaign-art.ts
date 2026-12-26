@@ -43,7 +43,10 @@ export interface CampaignArtCatalog {
   readonly rulebookPages: ReadonlyMap<string, Picture>;
   /** A full-page story-moment picture (#1682), by `<campaignId>/<name>`. No variant convention. */
   readonly stories: ReadonlyMap<string, Picture>;
-  /** Files under `art/campaigns/` outside an `artboards/`/`pages/`/`rulebook/`/`story/` folder that aren't a campaign's `cover.*`. */
+  /**
+   * Files under `art/campaigns/` outside an `artboards/`/`pages/`/`rulebook/`/`story/` folder that aren't a campaign's
+   * `cover.*`.
+   */
   readonly unrecognized: readonly string[];
 }
 

@@ -80,13 +80,14 @@ export const McMomentPhotographStyles = css`
     overflow: hidden;
     background: var(--mc-fill-spent);
   }
-  /* A card scan is 622 by 900; this shows the middle of its art, short of the printed numbers, faded to an old print. */
+  /* A card scan is 622 by 900; this shows the middle of its art, clear of the printed numbers and of
+     the name banner the Spanish scan carries across its top, faded to an old print. */
   .card {
     position: absolute;
-    width: 170%;
+    width: 190%;
     aspect-ratio: 622 / 900;
-    left: -42%;
-    top: -22%;
+    left: -53%;
+    top: -36%;
     filter: sepia(0.55) contrast(0.92) brightness(0.95);
   }
   /* The corners worn brown. */

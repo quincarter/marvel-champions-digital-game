@@ -4,16 +4,19 @@
  * is one picture per state, drawn once; nothing here runs between redraws but a Stone's one flare as it arrives.
  */
 import type Phaser from "phaser";
-import { cardId } from "@mc/content";
-import type { GameState } from "@mc/engine";
 import { artLanguageNow } from "../../../art/art-source.js";
 import { drawnDensity } from "../../../platform/screen-settings.js";
 import { appSession } from "../../../session.js";
 import { signal, surface, typeRole } from "../../../tokens.js";
 import { textStyle } from "../../../ui/theme.js";
-import { localizedNameOf } from "../../../view/card-names.js";
 import type { Rect } from "../../../view/layout.js";
-import { gauntletView, litStones, STONES, type GauntletView, type StoneShape } from "../../../view/scenery/gauntlet.js";
+import {
+  gauntletView,
+  litStones,
+  stoneNames,
+  type GauntletView,
+  type StoneShape,
+} from "../../../view/scenery/gauntlet.js";
 import { LastingMark } from "./lasting-mark.js";
 import { liveVersionOf } from "./live-version.js";
 import type { SceneryOverView } from "./table-scenery.js";
@@ -197,16 +200,6 @@ function flareTexture(scene: Phaser.Scene, color: number): string {
   return key;
 }
 
-/** Each Stone's printed name in the card language. */
-function namesOf(game: GameState): ReadonlyMap<string, string> {
-  return new Map(
-    STONES.map(({ cardId: code }) => {
-      const id = cardId(code);
-      return [code, localizedNameOf(id, artLanguageNow()) ?? game.cardPool[id]?.name ?? ""];
-    }),
-  );
-}
-
 /** A Stone's name as it stands under its socket, wrapped to the cell. */
 function nameText(scene: Phaser.Scene, name: string, at: Size): Phaser.GameObjects.Text {
   return scene.add
@@ -245,7 +238,7 @@ export class BoardGauntletMount extends LastingMark<string, true, true, Size> {
     const lit = new Map(litStones(row).map((id) => [id, true as const]));
     this.moves.drawn(lit, liveVersionOf(game), appSession().settings.reducedMotion);
     if (!game || !row) return;
-    const names = namesOf(game);
+    const names = stoneNames(game, artLanguageNow());
     const top = { x: view.viewport.x + view.viewport.width / 2, y: view.viewport.y };
     const spot = this.place(view, this.#sizes(names), top);
     // No bare ground: the Stones' own cards are the only sign.

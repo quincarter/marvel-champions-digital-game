@@ -41,6 +41,11 @@ describe("sceneriesFor", () => {
     expect(made({ scenarioId: "loki", campaign: { campaignId: "mts" } })).toEqual([BoardGauntletMount]);
   });
 
+  it("gives a game that added the Gauntlet's set as an extra one the sockets too", () => {
+    expect(made({ scenarioId: "rhino", houseModularSetIds: ["infinity_gauntlet"] })).toEqual([BoardGauntletMount]);
+    expect(made({ scenarioId: "rhino", modularSetIds: ["bomb_scare"], houseModularSetIds: [] })).toEqual([]);
+  });
+
   it("gives Shadowland's campaign the black flower, and its scenarios alone none", () => {
     expect(made({ scenarioId: "heart-of-shadow", campaign: { campaignId: "shadowland" } })).toEqual([
       BoardBlackFlowerMount,

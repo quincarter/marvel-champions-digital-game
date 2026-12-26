@@ -142,7 +142,7 @@ describe("the Fear No Evil front page", () => {
     }
   });
 
-  it("counts the players who played, the one defeated in the game too, not one who sat it out (MC60 p. 23)", () => {
+  it("says the team for any run of two or more, whoever is pictured (MC60 p. 23)", () => {
     const node = lastWon(one);
     const zeroFor = (seatNumber: number) => ({
       instructionId: "mc60.victory.defeated-hp",
@@ -175,7 +175,7 @@ describe("the Fear No Evil front page", () => {
         },
       ],
     };
-    expect(moment<FrontPageMomentModel>(satOut, node)!.deck).toMatch(/^Echo closes the case: /);
+    expect(moment<FrontPageMomentModel>(satOut, node)!.deck).toContain("Echo and the team close the case");
   });
 
   it("pictures a hero who came back from 0 hit points and won, whatever the log still reads", () => {

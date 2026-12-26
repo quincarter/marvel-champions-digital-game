@@ -8,7 +8,7 @@ import { issueTitleIn, villainIn } from "../../campaign/campaign-text.js";
 import { t, tPlural } from "../../i18n/translate.js";
 import { idWords } from "../campaign-option-labels.js";
 import { formatCount } from "../number-format.js";
-import { satOutSeats, standingHero, winningEntryOf } from "./history.js";
+import { standingHero, winningEntryOf } from "./history.js";
 import type { CampaignMomentModel, FrontPageStory } from "./moment.types.js";
 import type { MomentInput } from "./moment.js";
 
@@ -100,14 +100,9 @@ export function fneMomentOf(input: MomentInput): CampaignMomentModel | null {
     : !isMary(record, nodeId)
       ? t("moment.front.headline.won", values)
       : t(earnedTrust(record, nodeId) ? "moment.front.headline.trust" : "moment.front.headline.stopped", values);
-  // The players win, the defeated one too (MC60 p. 23); only a seat that came into this game at 0 hit points and took
-  // no part in its Victory steps sat it out.
-  const out = satOutSeats(won.entry);
-  const played = heroes.filter((each) => {
-    const before = won.entry.logBefore.seats.find((seat) => seat.seatNumber === each.seatNumber)?.fields.remainingHp;
-    return !(out.has(each.seatNumber) && before?.kind === "number" && before.value === 0);
-  });
-  const team = played.length || 1;
+  // The players win, the defeated one too (MC60 p. 23). The log cannot tell a seat that sat a game out from one that
+  // rejoined at 0 and was defeated again, so any run of two or more is "the team"; the picture shows a standing hero.
+  const team = heroes.length;
   const deck = [
     tPlural(finale ? "moment.front.deck.kingpin" : "moment.front.deck.won", team, values),
     ...(lostBefore > 0 ? [tPlural("moment.front.retries", lostBefore)] : []),

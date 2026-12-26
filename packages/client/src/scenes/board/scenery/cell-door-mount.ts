@@ -35,7 +35,7 @@ import { heroName } from "../../../view/scenery/title-card.js";
 import { handVisibleHere } from "../../hand-privacy-here.js";
 import { SCENES } from "../../keys.js";
 import { focusKey } from "../selection.js";
-import { tableOf } from "./standing-ground.js";
+import { tableOf, underSheet } from "./standing-ground.js";
 import type { SceneryOverView, TableScenery } from "./table-scenery.js";
 
 const CARD_ASPECT = 0.716;
@@ -221,6 +221,7 @@ export class BoardCellDoorMount implements TableScenery {
     };
     // The docked log or mission card stands beside the table and is no card of `taken`'s.
     const table = tableOf(this.#scene, view);
+    if (underSheet(view, table.viewport)) return;
     const taken = [...view.taken(), ...view.ground().reserved, ...table.docked];
     const at = JSON.stringify([table.viewport, view.slot]);
     const kept = door.spot?.at === at ? door.spot.found : null;

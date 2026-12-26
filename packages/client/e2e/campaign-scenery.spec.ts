@@ -26,7 +26,10 @@ const withStore = <T>(page: Page, body: string): Promise<T> =>
     return await new Function("app", `return (async () => {const store = app.store; ${source}})()`)(appSession());
   }, body) as Promise<T>;
 
-/** Answers every open question with its first legal options. The store refuses an answer while the last one still resolves. */
+/**
+ * Answers every open question with its first legal options. The store refuses an answer while the last one still
+ * resolves.
+ */
 const ANSWER_ALL = `for (const end = Date.now() + 30000; Date.now() < end; ) {
     const legal = store.state.legal?.actions;
     if (store.state.game && legal && !store.state.inFlight) {

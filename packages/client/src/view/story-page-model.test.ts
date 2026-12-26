@@ -54,8 +54,8 @@ describe("story pages' data", () => {
 
   test("every crop lies inside its picture", () => {
     for (const { page } of all) {
-      for (const { name, focus } of page.pictures) {
-        for (const crop of [focus.tall, focus.wide]) {
+      for (const { name, focus, clean } of page.pictures) {
+        for (const crop of [focus.tall, focus.wide, ...(clean ? [clean.tall, clean.wide] : [])]) {
           expect(crop.x0 >= 0 && crop.x0 < crop.x1 && crop.x1 <= 1, name).toBe(true);
           expect(crop.y0 >= 0 && crop.y0 < crop.y1 && crop.y1 <= 1, name).toBe(true);
         }

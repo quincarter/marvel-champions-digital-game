@@ -17,6 +17,8 @@ export interface SceneryGame {
   /** Set in a campaign battle, for a scenery that one-off games of the same scenario do not get. */
   readonly campaign?: { readonly campaignId?: string } | null;
   readonly modularSetIds?: readonly string[];
+  /** Sets added under "Allow extra modular sets" (#761), beside the scenario's own. */
+  readonly houseModularSetIds?: readonly string[];
 }
 
 interface Entry {
@@ -34,7 +36,8 @@ const SCENERIES: readonly Entry[] = [
   // The Gauntlet's six sockets: wherever its set is in the game.
   {
     name: "gauntlet",
-    applies: ({ scenarioId, modularSetIds }) => hasGauntletSet(scenarioId, modularSetIds),
+    applies: ({ scenarioId, modularSetIds, houseModularSetIds }) =>
+      hasGauntletSet(scenarioId, [...(modularSetIds ?? []), ...(houseModularSetIds ?? [])]),
     create: (scene, replay) => new BoardGauntletMount(scene, replay),
   },
   // Shadowland's black flower: its campaign only.

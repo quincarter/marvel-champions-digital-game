@@ -7,13 +7,17 @@ import { campaignCardsById } from "../../../content/campaign-pool.js";
 import { CARDS_BY_ID, POOL_ENCOUNTER_SETS } from "../../../content/pool.js";
 import { artLanguageNow } from "../../../art/art-source.js";
 import { localizedNameOf } from "../../../view/card-names.js";
+import { localizedFaceOf } from "../../../view/card-text.js";
 import { heroFaceDisplayName, qualifiedHeroName } from "../../../view/hero-names.js";
 
-/** A card's name in the player's language (its Spanish name when it has one), else the printed English one. */
+/**
+ * A card's name in the player's language, else the printed English one. The loaded card text comes first: it has names the
+ * search's name table leaves out (the Board Members, the missions), and the campaign pages may run without that table.
+ */
 export const cardNameOf = (id: string): string => {
   const english = campaignCardsById().get(id)?.name ?? id;
   const lang = artLanguageNow();
-  return lang === "en" ? english : (localizedNameOf(id, lang) ?? english);
+  return lang === "en" ? english : (localizedFaceOf(id, lang)?.n ?? localizedNameOf(id, lang) ?? english);
 };
 
 /** A seat's hero as the table names it ("Colossus"; "Spider-Man (Peter Parker)" where a name is shared), in the player's language. */
