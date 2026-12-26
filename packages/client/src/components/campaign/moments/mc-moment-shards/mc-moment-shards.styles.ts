@@ -119,11 +119,11 @@ export const McMomentShardsStyles = css`
     }
   }
 
-  /* The shards fly together, then this scenario's one comes alight. */
   /* The Overseer lines follow the missions, not ahead of them. */
   :host([entering]) .words > p {
     animation: mc-enter 240ms 1700ms ease-out both;
   }
+  /* The shards fly together, then this scenario's one comes alight. */
   @keyframes mc-shard-gather {
     from {
       opacity: 0;

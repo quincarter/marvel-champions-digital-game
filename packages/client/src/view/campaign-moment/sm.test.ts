@@ -74,7 +74,9 @@ describe("the Sinister Motives moment", () => {
   it("promises no reward before the last issue, whose reputation only scores (MC27 p. 17)", () => {
     const node = service.definitionFor(lastLeft).graph.nodes[3]!.id;
     const m = moment(lastLeft, node)!;
-    expect(m.note).toBe("Reputation from the last issue only counts toward your final score.");
+    expect(m.note).toBe(
+      "The next issue is the final one: the reputation you earn there only counts toward your final score.",
+    );
   });
 
   it("is told only for an issue that was won", () => {

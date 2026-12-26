@@ -1,6 +1,6 @@
 import { css } from "lit";
 
-/** A dark boardroom in the campaign's blue, one lamp. The SVG slices to the stage, the chairs staying in the middle. */
+/** A dark boardroom in the campaign's blue, one lamp. The SVG fits whole inside the stage, centered. */
 export const McMomentBoardStyles = css`
   .frame {
     background: color-mix(in srgb, var(--mc-fill-cost) 16%, var(--mc-fill-void));

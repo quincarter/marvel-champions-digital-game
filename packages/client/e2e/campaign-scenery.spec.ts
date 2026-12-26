@@ -237,3 +237,59 @@ for (const { name, campaign, stop } of [
     expect(errors).toEqual([]);
   });
 }
+
+/**
+ * The Reality Stone set on the table as one more command would leave it: no command puts a named Stone into play, and
+ * what is under test is the burst, not how Thanos brings the Stone out.
+ */
+const A_STONE_ARRIVES = `const game = store.state.game;
+  const stone = Object.values(game.instances).find((i) => i.cardId === "21132");
+  store.state.game = { ...game,
+    instances: { ...game.instances, [stone.instanceId]: { ...stone, faceup: true } },
+    villainArea: [...game.villainArea.filter((id) => id !== stone.instanceId), stone.instanceId] };
+  store.state.version += 1;
+  store.state.lastEvents = [];
+  store.republish();`;
+
+type Gauntlet = { rect: Rect | null; flaring: string[]; playing: string[] };
+
+test.describe("with motion", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  test("an arriving Stone's burst plays on the row with nothing over it", async ({ page }, info) => {
+    test.setTimeout(240_000);
+    const phone = info.project.name === "phone";
+    const errors = trackPageErrors(page);
+    await openBattle(page, "mts", "afterIssue2");
+    const gauntlet = async (): Promise<Gauntlet | null> =>
+      (await hook<{ gauntlet: Gauntlet }>(page, "__mcBoardDebug", "scenery"))?.gauntlet ?? null;
+    await waitFor(
+      async () => {
+        await clearTheTable(page);
+        return (await gauntlet()) ? true : null;
+      },
+      "the table",
+      30_000,
+    );
+    await settle(page, { quietMs: 800, maxMs: 8000 });
+    // A phone's Me tab may have no room for the row; its Team tab has.
+    if (phone) await openTab(page, "team");
+    await withStore(page, A_STONE_ARRIVES);
+    // A story bubble over the row holds the burst back until it has gone.
+    const playing = await waitFor(
+      async () => {
+        const state = await gauntlet();
+        return state?.rect && state.playing.length > 0 ? state : null;
+      },
+      "the burst",
+      60_000,
+    );
+    await page.screenshot({ path: info.outputPath("gauntlet-flare.png") });
+    expect(playing.playing).toEqual(["21132"]);
+    const story = await hook<{ rects: Rect[]; parts: Rect[] } | null>(page, "__mcBoardDebug", "story");
+    for (const rect of [...(story?.rects ?? []), ...(story?.parts ?? [])])
+      expect(overlaps(playing.rect!, rect), "the story line").toBe(false);
+    await waitFor(async () => ((await gauntlet())!.flaring.length === 0 ? true : null), "the burst ends", 15_000);
+    expect(errors).toEqual([]);
+  });
+});

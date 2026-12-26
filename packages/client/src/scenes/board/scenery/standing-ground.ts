@@ -35,6 +35,30 @@ export function drawnRects(scene: Phaser.Scene, viewport: Rect): Rect[] {
   return found;
 }
 
+/**
+ * True while something passing stands over `rect`: a story bubble, the removed-cards strip, a callout, a card in
+ * flight. The felt-wide washes are the Board's `covered` to tell.
+ */
+export function passingOver(scene: Phaser.Scene, rect: Rect, viewport: Rect): boolean {
+  const over = (objects: readonly Phaser.GameObjects.GameObject[]): boolean =>
+    objects.some((object) => {
+      const each = object as Phaser.GameObjects.Image & { list?: Phaser.GameObjects.GameObject[] };
+      if (!each.visible || each.alpha === 0) return false;
+      if (each.list) return over(each.list);
+      // A Graphics has no bounds; what it backs is written or takes a press, and those have.
+      if (!each.getBounds) return false;
+      const { x, y, width, height } = each.getBounds();
+      if (width * height >= viewport.width * viewport.height * 0.4) return false;
+      return x < rect.x + rect.width && rect.x < x + width && y < rect.y + rect.height && rect.y < y + height;
+    });
+  return over(
+    scene.children.list.filter((object) => {
+      const each = object as Phaser.GameObjects.Image;
+      return each.depth >= PASSING_DEPTH && !each.getData?.(LASTING);
+    }),
+  );
+}
+
 const covers = (rect: Rect, over: Rect): boolean =>
   rect.x <= over.x &&
   rect.y <= over.y &&

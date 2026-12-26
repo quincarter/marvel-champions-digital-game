@@ -68,6 +68,8 @@ function tintTexture(scene: Phaser.Scene, genre: Genre): string {
 
 interface Card {
   readonly show: Show;
+  /** The game it premieres in, noted as it starts: a card left queued comes up on the next visit. */
+  readonly key: string;
   /** How long it has been in sight. */
   elapsed: number;
 }
@@ -95,8 +97,8 @@ export class BoardTitleCardMount implements TableScenery {
       // A new game whose setup put a show on the air; not a replay, a resumed save or a watcher joining mid-game.
       const show = showOnAir(game);
       const fresh = !this.#replay && state.resumedHistory.length === 0 && !resumedGame(state) && game.round <= 1;
-      if (show && fresh && !premiered.has(key)) this.#card = { show, elapsed: 0 };
-      if (show) premiered.add(key);
+      if (show && fresh && !premiered.has(key)) this.#card = { show, key, elapsed: 0 };
+      else if (show) premiered.add(key);
       return;
     }
     if (!forward) {
@@ -105,8 +107,7 @@ export class BoardTitleCardMount implements TableScenery {
     }
     const show = showStarted(before, game);
     if (!show) return;
-    premiered.add(key);
-    this.#card = { show, elapsed: 0 };
+    this.#card = { show, key, elapsed: 0 };
   }
 
   /** The story line waits: on a phone it stands in the same log line. */
@@ -156,6 +157,7 @@ export class BoardTitleCardMount implements TableScenery {
     });
     if (next === card.elapsed) return;
     card.elapsed = next;
+    premiered.add(card.key);
     if (next >= (appSession().settings.reducedMotion ? STILL_TITLE_MS : TITLE_MS)) {
       this.#card = null;
       this.#drawn = null;

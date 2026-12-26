@@ -5,7 +5,8 @@ import type { PictureLeases } from "../../dom/picture-leases.js";
 import { MemoryCampaignStorage, type CampaignRecord } from "../../engine/campaign-storage.js";
 import { CampaignService } from "../../campaign/campaign-service.js";
 import { AOA_MISSIONS } from "@mc/cards";
-import { seedAoaRun, seedAosRun } from "../../campaign/dev-fixtures.js";
+import type { CardId } from "@mc/content";
+import { seedAoaRun, seedAosRun, seedFneRun } from "../../campaign/dev-fixtures.js";
 import { POOL_CARDS, POOL_DEPS } from "../../content/pool.js";
 import { useEnglish, useSpanish } from "../../i18n/test-language.js";
 import { loadCardText, localizedFaceOf } from "../../view/card-text.js";
@@ -54,5 +55,26 @@ describe("the run's moment in Spanish", () => {
     const shown = m.shards.map((shard) => shard.name);
     expect(shown.length).toBeGreaterThan(0);
     expect(shown.filter((name) => !names.includes(name))).toEqual([]);
+  }, 120_000);
+});
+
+describe("the hero on the front page", () => {
+  const caption = (record: CampaignRecord) => {
+    const m = momentOf(record)!;
+    return m.kind === "front-page" ? m.caption : m.kind;
+  };
+
+  it("is Spider-Man, and the full name only beside another Spider-Man", async () => {
+    const run = await seedFneRun(service, "afterIssue2");
+    const [first, second] = run.seats;
+    const team = (a: string, b: string) => ({
+      ...run,
+      seats: [
+        { ...first!, identityCardId: a as CardId },
+        { ...second!, identityCardId: b as CardId },
+      ],
+    });
+    expect(caption(team("01001a", "01010a"))).toBe("Spider-Man, on the case");
+    expect(caption(team("01001a", "27030a"))).toBe("Spider-Man (Peter Parker), on the case");
   }, 120_000);
 });

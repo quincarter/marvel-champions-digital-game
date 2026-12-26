@@ -227,6 +227,7 @@ export class BoardGauntletMount extends LastingMark<string, true, true, Size> {
       lit: litStones(this.#drawn),
       all: this.#drawn?.all ?? false,
       flaring: this.moves.keys,
+      playing: this.moves.keys.filter((id) => this.moves.get(id)!.startedAt !== null),
     };
   }
 
@@ -241,8 +242,8 @@ export class BoardGauntletMount extends LastingMark<string, true, true, Size> {
     const names = stoneNames(game, artLanguageNow());
     const top = { x: view.viewport.x + view.viewport.width / 2, y: view.viewport.y };
     const spot = this.place(view, this.#sizes(names), top);
-    // No bare ground: the Stones' own cards are the only sign.
-    if (!spot) return this.moves.keep(() => false);
+    // No bare ground: the Stones' own cards are the only sign, and an arrival's burst waits for some.
+    if (!spot) return;
     this.#drawn = row;
     this.#draw(names, row, spot.rect, spot.size);
   }

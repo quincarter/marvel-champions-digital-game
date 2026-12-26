@@ -6622,7 +6622,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "moment.web.next_one": "Falta {count} de reputación para la siguiente recompensa, en el {number}.",
   "moment.web.next_other": "Faltan {count} de reputación para la siguiente recompensa, en el {number}.",
   "moment.web.over": "La campaña ha terminado, así que esto ya no trae nada más.",
-  "moment.web.finalScore": "La reputación del último número solo cuenta para tu puntuación final.",
+  "moment.web.finalScore":
+    "El próximo número es el final: la reputación que ganes en él solo cuenta para tu puntuación final.",
   "moment.web.why":
     "Puntos de victoria, más uno por cada condición: ningún Plan secundario, ningún Esbirro, ninguna Amenaza en el plan principal, ninguna identidad derrotada y menos de una ficha de aceleración por héroe. (MC27 p. 22)",
   "moment.web.node1.help":
@@ -6763,8 +6764,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "campaign.carry.hope": "Hope Summers: {count} de Daño",
   "campaign.carry.hope.detail": "Colócalo en ella, o como Amenaza.",
   "campaign.carry.blackTom": "Reparto de Black Tom",
-  "campaign.carry.blackTom.detail": "Tom o un Willow, bocabajo, uno a cada jugador.",
-  "campaign.carry.facedown": "Cartas de Encuentro bocabajo",
+  "campaign.carry.blackTom.detail": "Tom o un Willow, boca abajo, uno a cada jugador.",
+  "campaign.carry.facedown": "Cartas de Encuentro boca abajo",
   "campaign.carry.facedown.detail": "Se reparte una a cada jugador.",
   "aftermath.column.takesOne": "Toma una",
   "aftermath.column.chooseOrStay": "Elige una, o quédate como estás.",

@@ -4,23 +4,42 @@ import { installWave6Helpers, trackErrors, waitForScene } from "./wave6-helpers-
 
 /**
  * The campaigns' signature moments on the Lit campaign pages (#1682), with the suite's reduced motion: the Briefing's
- * wanted wall (Mutant Genesis) and photograph (NeXt Evolution) and the Aftermath's moment (Agents of S.H.I.E.L.D.) stand
- * inside the visible page, cover no control, and are still.
+ * wanted wall (Mutant Genesis) and photograph (NeXt Evolution), the Aftermath's four (Agents of S.H.I.E.L.D., Sinister
+ * Motives, Fear No Evil, Age of Apocalypse) and a finished run's on the Finale stand inside the page, cover no control,
+ * and are still.
  */
 
-type Seed = "seedMutGenWall" | "seedNextEvolScarred" | "seedAosWon";
+/** A hook on `__mcCampaign`, or `finishedFne`: Fear No Evil played to its end. */
+type Seed =
+  | "seedMutGenWall"
+  | "seedNextEvolScarred"
+  | "seedAosWon"
+  | "seedSmWon"
+  | "seedFneWon"
+  | "seedAoaWon"
+  | "finishedFne";
+type Scene = "CampaignBriefing" | "CampaignAftermath" | "CampaignFinale";
 
-async function openCampaignPage(page: Page, seed: Seed, scene: "CampaignBriefing" | "CampaignAftermath") {
+async function openCampaignPage(page: Page, seed: Seed, scene: Scene) {
   const errors = trackErrors(page);
   // Turns the between-mission story pages off too.
   await installWave6Helpers(page);
   await page.goto("/?unlock=all");
   await waitForScene(page, "Title");
   const runId = await page.evaluate(async (which) => {
-    const fixtures = (window as unknown as { __mcCampaign: Record<string, (stop?: string) => Promise<unknown>> })
+    const hooks = (window as unknown as { __mcCampaign: Record<string, (stop?: string) => Promise<unknown>> })
       .__mcCampaign;
-    const stop = { seedMutGenWall: undefined, seedNextEvolScarred: undefined, seedAosWon: "afterIssue2" }[which];
-    const run = (await fixtures[which]!(stop)) as { id?: string; runId?: string };
+    if (which === "finishedFne") {
+      const fixtures = (await import("/src/campaign/dev-fixtures.ts")) as {
+        seedFinishedRun(service: unknown, campaignId: string): Promise<{ id: string }>;
+      };
+      return (await fixtures.seedFinishedRun((hooks as unknown as { service: unknown }).service, "fne")).id;
+    }
+    // Each other hook's own default is a fresh run's first issue, won.
+    const run = (await hooks[which]!(which === "seedAosWon" ? "afterIssue2" : undefined)) as {
+      id?: string;
+      runId?: string;
+    };
     return (run.runId ?? run.id)!;
   }, seed);
   await page.evaluate(
@@ -37,19 +56,26 @@ async function openCampaignPage(page: Page, seed: Seed, scene: "CampaignBriefing
 }
 
 /**
- * A won issue opens on its comic read: its own Next button, beat by beat, until the log (and its moment) is up. Never a
- * key: one pressed as the comic closes would move the log on.
+ * A won issue opens on its comic read, and some ask each hero a question before the log: the comic's own Next button,
+ * then each column's first choice and the bar's button, until the log (and its moment) is up. Never a key: one pressed
+ * as the comic closes would move the log on.
  */
-async function pastTheComic(page: Page, tag: string): Promise<void> {
+async function toTheLog(page: Page, tag: string): Promise<void> {
+  // Gone between the look and the press is the step having happened.
+  const press = async (selector: string): Promise<void> => {
+    const target = page.locator(selector).first();
+    if (await target.isVisible()) await target.click({ timeout: 1000 }).catch(() => {});
+  };
   await expect
     .poll(
       async () => {
-        const next = page.locator('mc-aftermath-comic [data-stop="next"]');
-        // Gone between the look and the press: the comic has closed, which is the point.
-        if (await next.isVisible()) await next.click({ timeout: 1000 }).catch(() => {});
+        await press('mc-aftermath-comic [data-stop="next"]');
+        if (await page.locator(tag).isVisible()) return true;
+        for (const seat of [1, 2]) await press(`[data-stop^="pick:${seat}:"], [data-stop="decline:${seat}"]`);
+        await press('mc-aftermath-bar [data-stop="commit"]');
         return page.locator(tag).isVisible();
       },
-      { timeout: 90_000, intervals: [700] },
+      { timeout: 120_000, intervals: [700] },
     )
     .toBe(true);
 }
@@ -84,17 +110,35 @@ const coveredControls = (page: Page, moment: string): Promise<string[]> =>
     return covered;
   }, moment);
 
-async function expectStandingClear(page: Page, tag: string): Promise<void> {
+/**
+ * `scrolls`: the page is one that scrolls to its moment (a phone's Aftermath and Finale), and a moment taller than the view
+ * is read by scrolling; elsewhere all of it shows as the page opens.
+ */
+async function expectStandingClear(page: Page, tag: string, scrolls: boolean): Promise<void> {
   const moment = page.locator(tag);
   await expect(moment).toBeVisible({ timeout: 60_000 });
   await settle(page, { quietMs: 400, maxMs: 3000 });
-  const box = (await moment.boundingBox())!;
   const view = page.viewportSize()!;
+  let box = (await moment.boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(view.width);
-  expect(box.y).toBeGreaterThanOrEqual(0);
-  expect(box.y + box.height).toBeLessThanOrEqual(view.height);
   expect(await coveredControls(page, tag)).toEqual([]);
+  if (scrolls) {
+    // The wheel, as a player would: a box that cannot be scrolled stays where it is.
+    await page.mouse.move(view.width / 2, view.height / 2);
+    for (let turn = 0; turn < 20 && box.y + box.height > view.height; turn++) {
+      await page.mouse.wheel(0, Math.min(200, box.y + box.height - view.height + 8));
+      await settle(page, { quietMs: 200, maxMs: 1200 });
+      box = (await moment.boundingBox())!;
+    }
+    // Its foot is on screen; its head too, unless it is taller than the view.
+    expect(box.y + box.height).toBeLessThanOrEqual(view.height);
+    if (box.height <= view.height) expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(await coveredControls(page, tag)).toEqual([]);
+  } else {
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(view.height);
+  }
   // Less motion: the finished picture at once, with nothing still moving.
   await expect(moment).not.toHaveAttribute("entering");
   expect(
@@ -108,12 +152,16 @@ for (const { name, seed, scene, tag } of [
   { name: "the Briefing's wanted wall", seed: "seedMutGenWall", scene: "CampaignBriefing", tag: "mc-moment-wanted" },
   { name: "Hope's photograph", seed: "seedNextEvolScarred", scene: "CampaignBriefing", tag: "mc-moment-photograph" },
   { name: "the Aftermath's Executive Board", seed: "seedAosWon", scene: "CampaignAftermath", tag: "mc-moment-board" },
+  { name: "the Aftermath's web", seed: "seedSmWon", scene: "CampaignAftermath", tag: "mc-moment-web" },
+  { name: "the Aftermath's front page", seed: "seedFneWon", scene: "CampaignAftermath", tag: "mc-moment-front-page" },
+  { name: "the Aftermath's shards", seed: "seedAoaWon", scene: "CampaignAftermath", tag: "mc-moment-shards" },
+  { name: "the Finale's front page", seed: "finishedFne", scene: "CampaignFinale", tag: "mc-moment-front-page" },
 ] as const) {
   test(`${name} stands in the page, covers no control and is still`, async ({ page }, info) => {
     test.setTimeout(240_000);
     const errors = await openCampaignPage(page, seed, scene);
-    if (scene === "CampaignAftermath") await pastTheComic(page, tag);
-    await expectStandingClear(page, tag);
+    if (scene === "CampaignAftermath") await toTheLog(page, tag);
+    await expectStandingClear(page, tag, info.project.name === "phone" && scene !== "CampaignBriefing");
     await page.screenshot({ path: info.outputPath(`${tag}.png`) });
     if (tag === "mc-moment-photograph") await expect(page.locator(`${tag} .scratch`)).toHaveCount(1);
     expect(errors).toEqual([]);

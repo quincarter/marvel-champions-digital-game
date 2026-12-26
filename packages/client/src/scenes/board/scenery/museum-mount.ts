@@ -43,7 +43,7 @@ import { resumedGame } from "../../../view/team-up-model.js";
 import { bareSpot, type Spot } from "../../../view/scenery/bare-spot.js";
 import { focusKey } from "../selection.js";
 import { gameKeyOf } from "../story-mount.js";
-import { tableOf } from "./standing-ground.js";
+import { tableOf, underSheet } from "./standing-ground.js";
 import { EDGE_GLOW_SIZE, edgeGlow } from "./edge-glow.js";
 import type { SceneryOverView, TableScenery } from "./table-scenery.js";
 
@@ -106,6 +106,9 @@ function lightTexture(scene: Phaser.Scene, tone: MuseumLight["tone"]): string {
 }
 
 const LABEL_WIDTH = 170;
+
+const overlaps = (a: Rect, b: Rect): boolean =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 /** The ground a returning card `card` wide takes, with its label under it, beside it (short ground) or left off. */
 function returnSize(card: number, label: "under" | "beside" | "none") {
@@ -288,24 +291,31 @@ export class BoardMuseumMount implements TableScenery {
     const entry = this.#returns[0];
     const game = appSession().store.state.game;
     if (!entry || !game || !view.visible) return;
+    const pile = view.focusRects.get(focusKey({ kind: "scenarioArea", name: COLLECTION_AREA })) ?? null;
+    const table = tableOf(scene, view);
+    // Under a targeting or search sheet the card waits, and is shown from the start once the table is back.
+    if (underSheet(view, table.viewport)) {
+      entry.startedAt = null;
+      return;
+    }
+    const taken = [...view.taken(), ...view.ground().reserved, ...table.docked];
+    const at = JSON.stringify([table.viewport, pile]);
+    const kept = entry.spot?.at === at ? entry.spot.found : null;
+    // Looked for again once something has come to stand where it was.
+    if (!entry.spot || entry.spot.at !== at || (kept && taken.some((rect) => overlaps(kept.rect, rect)))) {
+      // Beside the pile; where the pile is not drawn (a phone's other tab), under the title bar.
+      const anchor = pile
+        ? { x: pile.x + pile.width / 2, y: pile.y + pile.height / 2 }
+        : { x: view.viewport.x + view.viewport.width / 2, y: view.viewport.y };
+      const found = bareSpot({ viewport: table.viewport, taken, panels: [] }, RETURN_SIZES, anchor);
+      entry.spot = { at, found };
+    }
+    const spot = entry.spot!.found;
     if (entry.startedAt === null) {
       entry.startedAt = now;
       // Drawn again when it goes, so its hover popover goes with it.
       scene.time.delayedCall(RETURN_MS + 20, view.redraw);
     }
-    const pile = view.focusRects.get(focusKey({ kind: "scenarioArea", name: COLLECTION_AREA })) ?? null;
-    const table = tableOf(scene, view);
-    const at = JSON.stringify([table.viewport, pile]);
-    if (entry.spot?.at !== at) {
-      // Beside the pile; where the pile is not drawn (a phone's other tab), under the title bar.
-      const anchor = pile
-        ? { x: pile.x + pile.width / 2, y: pile.y + pile.height / 2 }
-        : { x: view.viewport.x + view.viewport.width / 2, y: view.viewport.y };
-      const taken = [...view.taken(), ...table.docked];
-      const found = bareSpot({ viewport: table.viewport, taken, panels: [] }, RETURN_SIZES, anchor);
-      entry.spot = { at, found };
-    }
-    const spot = entry.spot.found;
     // No bare ground at all: the pile's count says it left.
     if (!spot) return;
     const elapsed = now - entry.startedAt;

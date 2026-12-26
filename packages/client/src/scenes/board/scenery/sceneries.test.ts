@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Rect } from "../../../view/layout.js";
 import { LASTING } from "../passing.js";
 import { Sceneries } from "./sceneries.js";
-import { drawnRects } from "./standing-ground.js";
+import { drawnRects, passingOver } from "./standing-ground.js";
 import type { SceneryOverView, TableScenery } from "./table-scenery.js";
 
 const viewport: Rect = { x: 0, y: 0, width: 800, height: 600 };
@@ -89,5 +89,13 @@ describe("the writing and pictures a mark keeps off", () => {
     const token = object(200, 900, { [LASTING]: true });
     const band = { ...object(300, 1150), type: "Container", list: [object(300, 0)] };
     expect(drawnRects(scene(standing, ghost, token, band), viewport)).toEqual([rect(0), rect(200)]);
+  });
+
+  it("sees a bubble or a strip standing over a mark, and nothing that stands there to stay", () => {
+    const mark = rect(100);
+    const bubble = { ...object(0, 1000), type: "Container", list: [object(105, 0)] };
+    expect(passingOver(scene(bubble), mark, viewport)).toBe(true);
+    expect(passingOver(scene(object(100, 0), object(100, 900, { [LASTING]: true })), mark, viewport)).toBe(false);
+    expect(passingOver(scene(object(300, 1000)), mark, viewport)).toBe(false);
   });
 });

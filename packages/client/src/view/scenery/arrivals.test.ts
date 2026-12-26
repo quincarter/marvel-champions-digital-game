@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Arrivals } from "./arrivals.js";
+import { Arrivals, CLEAR_MS } from "./arrivals.js";
 
 const lit = (...ids: string[]) => new Map(ids.map((id) => [id, true] as const));
 const update = (version: number, resumedHistory: unknown[] = []) => ({ version, resumedHistory });
@@ -22,14 +22,45 @@ const arrive = (moves: ReturnType<typeof tracker>, version: number, history: unk
 };
 
 describe("what a scenery animates", () => {
-  it("animates an arrival from one command on, once the table is in sight", () => {
+  it("animates an arrival from one command on, once its ground has stood clear a while", () => {
     const moves = onScreen();
     expect(arrive(moves, 5)).toEqual(["a"]);
-    expect(moves.start(10, () => true)).toBe(false);
+    const clear = () => true;
+    expect(moves.step(10, CLEAR_MS - 1, clear)).toBe(false);
+    expect(moves.step(20, CLEAR_MS, () => false)).toBe(false);
+    expect(moves.step(30, CLEAR_MS - 1, clear)).toBe(false);
     expect(moves.get("a")?.startedAt).toBeNull();
-    expect(moves.start(20, () => false)).toBe(true);
-    expect(moves.get("a")?.startedAt).toBe(20);
-    expect(moves.start(30, () => false)).toBe(false);
+    expect(moves.step(40, 1, clear)).toBe(true);
+    expect(moves.get("a")?.startedAt).toBe(40);
+    expect(moves.step(50, 16, clear)).toBe(false);
+  });
+
+  it("plays it over when something covers it before it is done", () => {
+    const moves = onScreen();
+    arrive(moves, 5);
+    moves.step(0, CLEAR_MS, () => true);
+    expect(moves.step(100, 16, () => false)).toBe(true);
+    expect(moves.get("a")?.startedAt).toBeNull();
+    expect(moves.step(900, CLEAR_MS, () => true)).toBe(true);
+    expect(moves.get("a")?.startedAt).toBe(900);
+  });
+
+  it("keeps waiting through draws that leave it out, and starts only what is drawn", () => {
+    const moves = onScreen();
+    arrive(moves, 5);
+    expect(
+      moves.step(
+        0,
+        CLEAR_MS,
+        () => true,
+        () => false,
+      ),
+    ).toBe(false);
+    expect(moves.keys).toEqual(["a"]);
+    moves.observe(update(6), false);
+    moves.drawn(lit("a"), 6, false);
+    expect(moves.step(10, 16, () => true)).toBe(true);
+    expect(moves.get("a")?.startedAt).toBe(10);
   });
 
   it("animates nothing after an undo, a catch-up, a resume or in a replay", () => {

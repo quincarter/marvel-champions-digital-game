@@ -7,9 +7,12 @@ import { oneCommandOn } from "./step.js";
 
 export interface Moving<Change> {
   readonly change: Change;
-  /** Null until the table is in sight. */
+  /** Null while it waits to be seen. */
   startedAt: number | null;
 }
+
+/** How long what it plays on must stand clear before a move starts: a bubble or a strip comes a beat after the table. */
+export const CLEAR_MS = 400;
 
 export class Arrivals<Key, Value, Change> {
   readonly #change: (before: Value | undefined, now: Value) => Change | null;
@@ -18,6 +21,8 @@ export class Arrivals<Key, Value, Change> {
   /** As last drawn; null where the next draw takes the table as it stands. */
   #shown: ReadonlyMap<Key, Value> | null = null;
   #version = -1;
+  /** How long it has stood clear. */
+  #clearFor = 0;
 
   constructor(change: (before: Value | undefined, now: Value) => Change | null, replay: boolean) {
     this.#change = change;
@@ -49,13 +54,36 @@ export class Arrivals<Key, Value, Change> {
     this.#shown = items;
   }
 
-  /** Starts whatever waits, once the table is in sight; true when something did, and a redraw is due. */
-  start(now: number, covered: () => boolean): boolean {
-    if (this.#moving.size === 0) return false;
-    const waiting = [...this.#moving.values()].filter((move) => move.startedAt === null);
-    if (waiting.length === 0 || covered()) return false;
-    for (const move of waiting) move.startedAt = now;
-    return true;
+  /**
+   * Each frame. A move starts once what it plays on has been `clear` for `CLEAR_MS`, and is played over again from the
+   * start when something comes to cover it before it is done. `drawn` says which keys the last draw showed: the others
+   * wait. True when a redraw is due.
+   */
+  step(now: number, deltaMs: number, clear: () => boolean, drawn: (key: Key) => boolean = () => true): boolean {
+    if (this.#moving.size === 0 || !clear()) {
+      this.#clearFor = 0;
+      return this.#hold(() => true);
+    }
+    const held = this.#hold((key) => !drawn(key));
+    this.#clearFor += deltaMs;
+    if (this.#clearFor < CLEAR_MS) return held;
+    let started = false;
+    for (const [key, move] of this.#moving)
+      if (move.startedAt === null && drawn(key)) {
+        move.startedAt = now;
+        started = true;
+      }
+    return held || started;
+  }
+
+  #hold(wanted: (key: Key) => boolean): boolean {
+    let held = false;
+    for (const [key, move] of this.#moving)
+      if (move.startedAt !== null && wanted(key)) {
+        move.startedAt = null;
+        held = true;
+      }
+    return held;
   }
 
   get(key: Key): Moving<Change> | null {
@@ -70,7 +98,7 @@ export class Arrivals<Key, Value, Change> {
     this.#moving.delete(key);
   }
 
-  /** Forgets every move `wanted` refuses: what left the table, or is not drawn. */
+  /** Forgets every move of what `wanted` refuses: what left the table. A move merely not drawn waits. */
   keep(wanted: (key: Key) => boolean): void {
     for (const key of this.#moving.keys()) if (!wanted(key)) this.#moving.delete(key);
   }

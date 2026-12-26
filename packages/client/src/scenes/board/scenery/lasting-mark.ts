@@ -8,7 +8,7 @@ import type { SessionState } from "../../../store/session-store.js";
 import type { Rect } from "../../../view/layout.js";
 import { Arrivals } from "../../../view/scenery/arrivals.js";
 import { SpotKeeper, type Spot, type SpotSize } from "../../../view/scenery/bare-spot.js";
-import { standingGround } from "./standing-ground.js";
+import { passingOver, standingGround } from "./standing-ground.js";
 import type { SceneryOverView, TableScenery } from "./table-scenery.js";
 
 /** How long without a draw before a scrolled or sliding table is taken to be at rest. */
@@ -23,6 +23,7 @@ export abstract class LastingMark<Key, Value, Change, Size extends SpotSize> imp
   readonly #place = new SpotKeeper<Size>();
   readonly #textures = new Set<string>();
   protected rect: Rect | null = null;
+  #viewport: Rect | null = null;
   /** Time since a draw that only held the mark's place through motion; null when it wants no other draw. */
   #unrested: number | null = null;
 
@@ -36,13 +37,15 @@ export abstract class LastingMark<Key, Value, Change, Size extends SpotSize> imp
   }
 
   /**
-   * A move starts once the table is in sight, and a scroll that has ended gets one draw to settle the mark's place:
-   * nothing else draws then. Nothing to do the rest of the time.
+   * A move plays only on the mark drawn in plain sight (`Arrivals.step`), and a scroll that has ended gets one draw to
+   * settle the mark's place: nothing else draws then. Nothing to do the rest of the time.
    */
   tick(deltaMs: number, covered: () => boolean, redraw: () => void): void {
-    const started = this.moves.start(this.scene.time.now, covered);
+    const clear = (): boolean =>
+      this.rect !== null && !covered() && !passingOver(this.scene, this.rect, this.#viewport!);
+    const moved = this.moves.step(this.scene.time.now, deltaMs, clear, (key) => this.shows(key));
     if (this.#unrested !== null) this.#unrested += deltaMs;
-    if (started || (this.#unrested ?? 0) >= REST_MS) {
+    if (moved || (this.#unrested ?? 0) >= REST_MS) {
       this.#unrested = null;
       redraw();
     }
@@ -53,6 +56,11 @@ export abstract class LastingMark<Key, Value, Change, Size extends SpotSize> imp
   }
 
   abstract drawOver(view: SceneryOverView): void;
+
+  /** Whether the last draw showed this key's part of the mark. */
+  protected shows(_key: Key): boolean {
+    return true;
+  }
 
   /** The story bubble may stand over it: only the earlier-scenery rule keeps off it. */
   get keepClear(): Rect | null {
@@ -75,6 +83,7 @@ export abstract class LastingMark<Key, Value, Change, Size extends SpotSize> imp
     const { scrollY, sliding, tab } = view.ground();
     const spot = this.#place.find(standingGround(this.scene, view), sizes, anchor, { scrollY, sliding, tab });
     this.rect = spot?.rect ?? null;
+    this.#viewport = view.viewport;
     this.#unrested = this.#place.held ? 0 : null;
     return spot;
   }

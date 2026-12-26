@@ -171,6 +171,10 @@ export class BoardBlackFlowerMount extends LastingMark<PlayerId, Bloom, BloomCha
     super(scene, replay, bloomChange);
   }
 
+  protected override shows(playerId: PlayerId): boolean {
+    return this.#drawn?.blooms.some((bloom) => bloom.playerId === playerId) ?? false;
+  }
+
   /** Headless click-through hook only. */
   debug(): {
     readonly rect: Rect | null;
@@ -209,12 +213,11 @@ export class BoardBlackFlowerMount extends LastingMark<PlayerId, Bloom, BloomCha
       : { x: view.viewport.x + view.viewport.width / 2, y: view.viewport.y };
     const nameWidth = blooms.length > 1 ? Math.max(...blooms.map((b) => this.#widthOf(heroName(game, b.playerId)))) : 0;
     const spot = this.place(view, sizesFor(blooms.length, nameWidth), anchor);
-    // No bare ground: the card's own counter says it.
-    if (!spot) return this.moves.keep(() => false);
+    // No bare ground: the card's own counter says it, and the petals wait to be seen moving.
+    if (!spot) return;
     const { flower, seat, named, one } = spot.size;
     const shown = one ? [mine] : blooms;
     this.#drawn = { blooms: shown, flower };
-    this.moves.keep((id) => shown.some((bloom) => bloom.playerId === id));
     shown.forEach((bloom, index) => {
       const x = spot.rect.x + index * (seat + GAP);
       this.#draw(game, bloom, { x, y: spot.rect.y, width: seat, height: spot.rect.height }, flower, named);

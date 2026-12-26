@@ -130,11 +130,13 @@ export class CampaignStoryScene extends GuidedComicScene {
     for (const beat of failed) this.#asked.add(beat.pageId);
     const up = this.#beats[this.current]!;
     const before = this.#beats.slice(0, this.current).filter((beat) => beat.art.key === key).length;
+    // The page on screen failed and nothing follows it: the story is over, not back on the page before.
+    const over = up.art.key === key && this.#beats.slice(this.current).every((beat) => beat.art.key === key);
     this.#beats = this.#beats.filter((beat) => beat.art.key !== key);
     this.current = Math.max(0, Math.min(this.current - before, this.#beats.length - 1));
     // The picture on screen keeps its drift when it is a later or earlier one that failed.
     this.#shown = this.#beats[this.current] === up && this.#shown >= 0 ? this.current : -1;
-    if (this.#beats.length === 0) this.leave();
+    if (over || this.#beats.length === 0) this.leave();
     else this.redraw();
   }
 
