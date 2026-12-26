@@ -243,10 +243,6 @@ test("Mitigated Threat offers the scheme with an icon first", async ({ page }) =
 
 test("The Collection opens as a pile, the card added last first, each marked with whose it is", async ({ page }) => {
   test.setTimeout(180_000);
-  // The mission card stands over the pile until it is put away.
-  await page.addInitScript(() =>
-    localStorage.setItem("mc-settings", JSON.stringify({ version: 1, missionCard: false })),
-  );
   const errors = await openSheet(page, "museum");
   await page.evaluate(async () => {
     const { appSession } = (await import("/src/session.ts")) as unknown as {

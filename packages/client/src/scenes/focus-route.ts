@@ -187,11 +187,6 @@ export interface FocusRouteOptions {
    */
   readonly onInspect?: (source?: "key") => boolean;
   /**
-   * `onInspect` acts on the whole screen, never on the focused stop: the first press after the mouse hid the ring runs it
-   * too, rather than only bringing the ring back.
-   */
-  readonly inspectsWholeScreen?: boolean;
-  /**
    * Left or right, ahead of moving between stops. Return true when the screen took it (the Villain phase's log steps
    * the marked card name, issue #1340).
    */
@@ -255,7 +250,6 @@ export class FocusRoute {
   readonly #onTab: ((direction: 1 | -1) => void) | undefined;
   readonly #onToggle: (() => void) | undefined;
   readonly #onInspect: ((source?: "key") => boolean) | undefined;
-  readonly #inspectsWholeScreen: boolean;
   readonly #onSideways: ((step: 1 | -1) => boolean) | undefined;
   readonly #reachAcross: () => boolean;
   readonly #walkInOrder: (() => boolean) | undefined;
@@ -301,7 +295,6 @@ export class FocusRoute {
     this.#onTab = options.onTab;
     this.#onToggle = options.onToggle;
     this.#onInspect = options.onInspect;
-    this.#inspectsWholeScreen = options.inspectsWholeScreen ?? false;
     this.#onSideways = options.onSideways;
     this.#walkInOrder = options.walkInOrder;
     const reachAcross = options.reachAcross ?? false;
@@ -615,13 +608,17 @@ export class FocusRoute {
         intent === "left" ||
         intent === "right" ||
         intent === "next" ||
-        intent === "previous" ||
-        (intent === "inspect" && !this.#inspectsWholeScreen);
+        intent === "previous";
       this.#ringHidden = false;
       this.#drawRing();
       // With a stop focused the press only brings the ring back; A never presses what the player cannot see, nor the
       // screen's primary (Start covers "forward"). With nothing focused (a screen that just redrew its stops, so there
-      // was no ring to hide) a direction moves as usual and A acts as the primary.
+      // was no ring to hide) a direction moves as usual and A acts as the primary. The screen's own Inspect (a sheet's
+      // side toggle, Settings' search) is not aimed at a stop, so it runs at this press too; the stop's own waits.
+      if (this.#focus !== null && intent === "inspect") {
+        this.#onInspect?.(source);
+        return;
+      }
       if (this.#focus !== null && (intent === "activate" || reveals)) return;
     }
     switch (intent) {

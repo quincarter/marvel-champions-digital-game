@@ -2,7 +2,7 @@
 /**
  * Issue #1679: the keyboard reaches the sheet's chips and still presses its buttons. The real route and key binding.
  */
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 vi.mock("phaser", () => {
   class Scene {}
@@ -15,7 +15,7 @@ vi.mock("../../services/overlays.js", () => ({ overlays: {} }));
 
 const { FocusRoute } = await import("../focus-route.js");
 const { inspectRouteOptions, inspectStopOrder } = await import("./route.js");
-const { installInputDeviceTracking } = await import("../../platform/input-device.js");
+const { installInputDeviceTracking, resetInputDeviceForTests } = await import("../../platform/input-device.js");
 
 const pressed: string[] = [];
 const host = { list: 0, primary: "play" as string | null, stepped: [] as number[], sides: 0, cancelled: 0 };
@@ -84,6 +84,8 @@ beforeEach(() => {
   pressed.length = 0;
   Object.assign(host, { list: 0, primary: "play", stepped: [], sides: 0 });
 });
+
+afterEach(() => resetInputDeviceForTests());
 
 // Document order: the panel's Close comes first, then the chips, then the buttons.
 const KEYS = ["close", "side", "chip:cardId:40197", "chip:keyword:retaliate", "play", "pay"];

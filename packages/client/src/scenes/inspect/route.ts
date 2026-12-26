@@ -32,8 +32,6 @@ export function inspectRouteOptions(host: InspectRouteHost): FocusRouteOptions {
       host.step(step);
       return true;
     },
-    // The side toggle, whatever is focused.
-    inspectsWholeScreen: true,
     onInspect: () => {
       host.stepSide();
       return true;

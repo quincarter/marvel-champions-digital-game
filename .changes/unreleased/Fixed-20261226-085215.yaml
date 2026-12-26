@@ -1,3 +1,3 @@
 kind: Fixed
-body: 'Inspect: E (or the controller''s Inspect button) turns a card over at the first press after you used the mouse'
+body: 'After using the mouse, the first press of E or the controller''s Inspect button turns the card over on the Inspect sheet, and the controller''s opens the search in Settings'
 time: 2026-12-26T08:52:15.0061561-05:00
