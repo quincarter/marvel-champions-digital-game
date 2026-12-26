@@ -22,7 +22,7 @@ import {
 import type { EngineDeps, GameState, InstanceId, PlayerId } from "@mc/engine";
 import { schemePanel, seatRow } from "./board-model.js";
 import type { CardFace } from "../art/art-source.js";
-import { t, tPlural } from "../i18n/translate.js";
+import { tPlural } from "../i18n/translate.js";
 import { activationHeadline, activationHiddenFace } from "./villain-breakdown.js";
 import { cardName, shortSeatName } from "./names.js";
 import { dealtReasonWords } from "./dealt-pile.js";
@@ -276,8 +276,8 @@ function otherSchemeTiles(
 }
 
 /**
- * The allies whose hit points the phase changed, or who left play in it: one is named, more fold into a single tile of
- * their hit points together. Without it the tiles said only the hero was hurt by a card
+ * The allies whose hit points the phase changed share one tile, and those who left play in it another, so a narrow tile
+ * never has to say both. One ally is named; more are counted, their hit points together. Without them the tiles said only the hero was hurt by a card
  * that hits every character (Concussive Blast, #1712).
  */
 function allyTiles(before: GameState | null, after: GameState, deps: EngineDeps, tile: TileFactory): RecapChange[] {
@@ -296,30 +296,26 @@ function allyTiles(before: GameState | null, after: GameState, deps: EngineDeps,
       };
     })
     .filter((ally) => !ally.stayed || ally.from !== ally.to);
-  const [first] = changed;
-  if (!first) return [];
-  if (changed.length === 1) {
-    return [
+  const hurt = changed.filter((ally) => ally.stayed);
+  const gone = changed.filter((ally) => !ally.stayed);
+  const labelOf = (allies: typeof changed): string =>
+    allies.length === 1 ? cardName(before, allies[0]!.id).toUpperCase() : tPlural("villainRecap.allies", allies.length);
+  const tiles: RecapChange[] = [];
+  if (hurt.length > 0) {
+    tiles.push(
       tile({
         kind: "allyHp",
-        label: cardName(before, first.id).toUpperCase(),
-        from: first.from,
-        to: first.to,
-        max: first.stayed ? (maxHitPoints(after, first.id, deps) ?? null) : null,
-        text: first.stayed ? null : t("villainRecap.leftPlay"),
+        label: labelOf(hurt),
+        from: hurt.reduce((sum, ally) => sum + ally.from, 0),
+        to: hurt.reduce((sum, ally) => sum + ally.to, 0),
+        max: hurt.length === 1 ? (maxHitPoints(after, hurt[0]!.id, deps) ?? null) : null,
       }),
-    ];
+    );
   }
-  const gone = changed.filter((ally) => !ally.stayed).length;
-  return [
-    tile({
-      kind: "allyHp",
-      label: tPlural("villainRecap.allies", changed.length),
-      from: changed.reduce((sum, ally) => sum + ally.from, 0),
-      to: changed.reduce((sum, ally) => sum + ally.to, 0),
-      note: gone > 0 ? tPlural("villainRecap.alliesGone", gone) : null,
-    }),
-  ];
+  if (gone.length > 0) {
+    tiles.push(tile({ kind: "allyHp", label: labelOf(gone), text: tPlural("villainRecap.leftPlay", gone.length) }));
+  }
+  return tiles;
 }
 
 function changesOf(
@@ -443,6 +439,16 @@ function threatEntries(
   ];
 }
 
+/** The beats' words, with cards discarded from the encounter deck counted: a boost card can discard seven (Sandman). */
+function effectLines(beats: readonly RecapBeat[]): string[] {
+  const discards = beats.filter((beat) => beat.eventType === "cardDiscardedFromEncounterDeck");
+  if (discards.length < 2) return beats.map((beat) => beat.text);
+  return beats.flatMap((beat) => {
+    if (beat.eventType !== "cardDiscardedFromEncounterDeck") return [beat.text];
+    return beat === discards[0] ? [tPlural("villainRecap.encounterDiscards", discards.length)] : [];
+  });
+}
+
 /** One villain or minion acting, from the beats of its activation: who it hit or schemed against, and the sum. */
 function activationEntryOf(
   activation: ActivationBeat,
@@ -486,9 +492,9 @@ function activationEntryOf(
     boostInstanceIds: activation.boosts.map((boost) => boost.instanceId),
     // None is a response or part of the sum, so without this they show nowhere: retaliate (#444), what a boost card's
     // own ability did, and an ally leaving play (#1712).
-    effects: members
-      .filter((beat) => beat.retaliate || beat.allyGone || (beat.boostEffect && !isResponse(beat)))
-      .map((beat) => beat.text),
+    effects: effectLines(
+      members.filter((beat) => beat.retaliate || beat.allyGone || (beat.boostEffect && !isResponse(beat))),
+    ),
     responses: members.filter(isResponse).map(respond),
   };
 }
@@ -552,8 +558,9 @@ function splitRows(
       continue;
     }
     // Retaliate answers the attack, so it stays on the attack's row even past a beat that would close it (#444); an ally
-    // the attack defeated is its doing too (#1712).
-    if (aftermath && open && (beat.retaliate || beat.allyGone || (beat.eventType && AFTERMATH.has(beat.eventType)))) {
+    // the attack defeated is its doing too, and so is a boost ability that waits for the damage (Sonic Boom, #1712).
+    const ofAttack = beat.retaliate || beat.allyGone || beat.boostEffect;
+    if (aftermath && open && (ofAttack || (beat.eventType && AFTERMATH.has(beat.eventType)))) {
       open.beats.push(beat);
       continue;
     }

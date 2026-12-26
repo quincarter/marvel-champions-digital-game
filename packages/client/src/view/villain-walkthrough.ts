@@ -242,7 +242,7 @@ export interface WalkthroughBeat {
   readonly retaliate?: true;
   /**
    * The beat narrates what a boost card's own "Boost" ability did, where the event names the card behind it: damage
-   * (Concussive Blast's 1 to each character you control), threat, a status, healing, an exhaust, a hand discard. It is
+   * (Concussive Blast's 1 to each character you control), threat, a status, healing, an exhaust, a discard. It is
    * no part of the activation's sum, so the recap lists it on the activation's row (#1712).
    */
   readonly boostEffect?: true;
@@ -271,6 +271,8 @@ const sourceOfEvent = (event: GameEvent): InstanceId | null => {
   if (event.type === "cardDiscardedFromHand") {
     return event.why && "sourceInstanceId" in event.why ? event.why.sourceInstanceId : null;
   }
+  if (event.type === "cardDiscardedFromEncounterDeck") return event.by;
+  if (event.type === "activationCancelled") return event.byInstanceId;
   return "sourceInstanceId" in event ? (event.sourceInstanceId ?? null) : null;
 };
 

@@ -5738,11 +5738,12 @@ export const en = {
   "lossCallout.loseAt": "lose at {count}",
   "lossCallout.facedownCard": "A facedown card",
   // The villain-phase recap's "What changed" tiles for allies (issue #1712).
-  "villainRecap.leftPlay": "LEFT PLAY",
   "villainRecap.allies_one": "{count} ALLY",
   "villainRecap.allies_other": "{count} ALLIES",
-  "villainRecap.alliesGone_one": "{count} LEFT PLAY",
-  "villainRecap.alliesGone_other": "{count} LEFT PLAY",
+  "villainRecap.leftPlay_one": "LEFT PLAY",
+  "villainRecap.leftPlay_other": "LEFT PLAY",
+  "villainRecap.encounterDiscards_one": "{count} card was discarded from the encounter deck.",
+  "villainRecap.encounterDiscards_other": "{count} cards were discarded from the encounter deck.",
   "tableChange.removed": "Removed from the game",
   "tableChange.collection": "Put into The Collection",
   // The Collector's museum (#1682).

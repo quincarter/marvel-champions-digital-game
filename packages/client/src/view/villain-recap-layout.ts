@@ -23,6 +23,8 @@ const PAD_WIDE = 24;
 const GAP = 20;
 /** The shortest a tablet rail's tile gets: a label over figures, clear of each other (`drawTile`'s tight spacing). */
 const RAIL_TILE_MIN = 44;
+/** The least a phone's steps are left under the tiles: a step's bar and the start of its first row. */
+const PHONE_STEPS_MIN = 56;
 const COLUMN_WEIGHTS = [1, 1.8, 1, 1.6, 0.95];
 
 /** The margin the ordinary layout keeps around its panel: a docked tab panel is inflated by it, to fill the dock's own. */
@@ -40,6 +42,11 @@ export interface VillainRecapLayout {
   readonly tilesLabel: Rect;
   /** One rect per "what changed" tile, in order. */
   readonly tiles: readonly Rect[];
+  /**
+   * The tiles scroll with the steps, at the head of the first region: a small phone's docked recap with three rows of
+   * them would leave the steps no room at all.
+   */
+  readonly tilesScroll?: true;
   /** The scrolling viewports the five steps are drawn into. */
   readonly regions: readonly Rect[];
   /** Which region each of the five steps belongs to. */
@@ -95,21 +102,26 @@ export function villainRecapLayout(bounds: Rect, formFactor: FormFactor, tileCou
     const cols = Math.max(1, Math.min(3, tileCount));
     const rows = Math.ceil(tileCount / cols);
     const tileGap = 8;
-    const tileHeight = 52;
+    const footerTop = bottom - ctaHeight - 8 - hit.target;
+    const roomUnder = (height: number): number => footerTop - 10 - (y + rows * (height + tileGap) - tileGap + 10);
+    // Squeezed out, the steps take the whole room and the tiles scroll with them, short enough for a step to peek in.
+    const tilesScroll = rows > 0 && roomUnder(52) < PHONE_STEPS_MIN;
+    const tileHeight = tilesScroll ? 44 : 52;
+    const top = y;
     const tileWidth = (contentWidth - tileGap * (cols - 1)) / cols;
     const tiles = Array.from({ length: tileCount }, (_, i): Rect => {
       return {
         x: contentX + (i % cols) * (tileWidth + tileGap),
-        y: y + Math.floor(i / cols) * (tileHeight + tileGap),
+        y: top + Math.floor(i / cols) * (tileHeight + tileGap),
         width: tileWidth,
         height: tileHeight,
       };
     });
-    y += rows > 0 ? rows * tileHeight + (rows - 1) * tileGap + 10 : 0;
+    if (!tilesScroll) y += rows > 0 ? rows * tileHeight + (rows - 1) * tileGap + 10 : 0;
     const cta: Rect = { x: contentX, y: bottom - ctaHeight, width: contentWidth, height: ctaHeight };
     const fullLog: Rect = {
       x: right - fullLogWidth,
-      y: cta.y - 8 - hit.target,
+      y: footerTop,
       width: fullLogWidth,
       height: hit.target,
     };
@@ -123,6 +135,7 @@ export function villainRecapLayout(bounds: Rect, formFactor: FormFactor, tileCou
       fullLog,
       tilesLabel: zero(contentX, y),
       tiles,
+      ...(tilesScroll ? { tilesScroll } : {}),
       regions: [region],
       stepRegion: [0, 0, 0, 0, 0],
       toggle,

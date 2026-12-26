@@ -180,7 +180,8 @@ describe("villainRecapOf: a boost card that hurts allies (#1712)", () => {
   }
   const attackRow = (recap: VillainRecap) =>
     recap.columns[1]!.entries.find((entry) => entry.headline === "Rhino attacks you")!;
-  const allyTile = (recap: VillainRecap) => recap.changes.find((change) => change.kind === "allyHp");
+  const allyTiles = (recap: VillainRecap) => recap.changes.filter((change) => change.kind === "allyHp");
+  const allyTile = (recap: VillainRecap) => allyTiles(recap)[0];
 
   test("the attack's row says who the boost card hurt, and a tile holds the allies' hit points", () => {
     const recap = recapFrom(table);
@@ -194,7 +195,7 @@ describe("villainRecapOf: a boost card that hurts allies (#1712)", () => {
     expect(allyTile(recap)).toMatchObject({ label: "2 ALLIES", from: 6, to: 4, note: null, text: null });
   });
 
-  test("an ally it defeats is named on the row and counted on the tile", () => {
+  test("an ally it defeats is named on the row, and has a tile apart from the one it hurt", () => {
     const recap = recapFrom(patch(table, TIGRA, { damage: 2 }));
     expect(attackRow(recap).effects).toEqual([
       "Iron Man took 1 damage from Concussive Blast.",
@@ -202,7 +203,10 @@ describe("villainRecapOf: a boost card that hurts allies (#1712)", () => {
       "Mockingbird took 1 damage from Concussive Blast.",
       "Tigra was defeated.",
     ]);
-    expect(allyTile(recap)).toMatchObject({ label: "2 ALLIES", from: 4, to: 2, note: "1 LEFT PLAY" });
+    expect(allyTiles(recap)).toMatchObject([
+      { label: "MOCKINGBIRD", from: 3, to: 2, max: 3, text: null },
+      { label: "TIGRA", text: "LEFT PLAY" },
+    ]);
   });
 
   test("an ally defeated by an attack a revealed card started is on that attack's row, not the card's", () => {
@@ -256,7 +260,10 @@ describe("villainRecapOf: a boost card that hurts allies (#1712)", () => {
     const hurt = { ...held.instances[hydra]!, damage: maxHp - 1 };
     const recap = recapFrom({ ...held, instances: { ...held.instances, [hydra]: hurt } });
     expect(attackRow(recap).effects).toContain(`${table.cardPool[hurt.cardId]!.name} was defeated.`);
-    expect(allyTile(recap)).toMatchObject({ label: "3 ALLIES", note: "1 LEFT PLAY" });
+    expect(allyTiles(recap)).toMatchObject([
+      { label: "2 ALLIES", text: null },
+      { label: "HYDRA MERCENARY", text: "LEFT PLAY" },
+    ]);
   });
 
   test("a lone ally is named, with their own hit points or that they left play", () => {
@@ -277,7 +284,24 @@ describe("villainRecapOf: a boost card that hurts allies (#1712)", () => {
         treatedAs: { ...after.instances[idOf(after, TIGRA)]!.treatedAs, kind: "minion" } as never,
       }),
     );
-    expect(allyTile(recap)!.note).toBeNull();
+    expect(allyTiles(recap)).toMatchObject([{ label: "2 ALLIES", text: null }]);
+  });
+
+  test("a boost ability that waits for a revealed card's attack to deal damage is on that attack's row", () => {
+    const [, dealt, boost] = Object.values(table.encounterDecks)[0]!.deck as InstanceId[];
+    const recap = recapFrom({
+      ...table,
+      instances: {
+        ...table.instances,
+        [dealt!]: { ...table.instances[dealt!]!, cardId: "01187" as never },
+        // Sonic Boom: "Boost: If this activation deals damage to you, exhaust your hero."
+        [boost!]: { ...table.instances[boost!]!, cardId: "01123" as never },
+      },
+    });
+    const [card, attack] = recap.columns[3]!.entries;
+    expect(card!.headline).toBe("Assault");
+    expect(card!.effects).not.toContain("Sonic Boom exhausts Iron Man.");
+    expect(attack!.effects).toEqual(["Sonic Boom exhausts Iron Man."]);
   });
 });
 
@@ -313,5 +337,41 @@ describe("appendWalkthrough: what a boost card did (#1712)", () => {
       POOL_DEPS,
     );
     expect(walkthrough.steps[1]!.beats.map((beat) => beat.boostEffect)).toEqual([true, undefined]);
+  }, 60_000);
+
+  test("cards it discards from the encounter deck are one line on the row, with their count", async () => {
+    const store = new SessionStore(new LocalEngineHost());
+    await playConcussiveBlastGame(store);
+    const game = store.state.game!;
+    const player = game.players[0]!;
+    const [deckId, pile] = Object.entries(game.encounterDecks)[0]!;
+    const [boost, ...rest] = pile.deck;
+    const walkthrough = appendWalkthrough(
+      {
+        ...emptyWalkthrough(1),
+        activeStep: 2,
+        activation: {
+          kind: "attack",
+          enemyInstanceId: game.activeVillainId!,
+          attackedPlayerId: player.playerId,
+          boosts: [{ instanceId: boost!, boostIcons: 0, cancelled: null }],
+          defender: null,
+          resolved: null,
+        },
+      },
+      rest.slice(0, 7).map((instanceId) => ({
+        type: "cardDiscardedFromEncounterDeck" as const,
+        deckId: deckId as never,
+        instanceId,
+        by: boost!,
+        how: "effect" as const,
+        at: "discard" as const,
+      })),
+      game,
+      player.playerId,
+      POOL_DEPS,
+    );
+    const recap = villainRecapOf(walkthrough, game, game, player.playerId, POOL_DEPS);
+    expect(recap.columns[1]!.entries[0]!.effects).toEqual(["7 cards were discarded from the encounter deck."]);
   }, 60_000);
 });

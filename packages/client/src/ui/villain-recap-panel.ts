@@ -166,13 +166,19 @@ export function drawVillainRecapPanel(scene: Phaser.Scene, args: RecapPanelArgs)
       ink.label,
     );
   }
-  recap.changes.forEach((change, i) => drawTile(scene, layout.tiles[i]!, change, phone));
+  const drawTiles = (): void => recap.changes.forEach((change, i) => drawTile(scene, layout.tiles[i]!, change, phone));
+  if (!layout.tilesScroll) drawTiles();
 
   // Steps.
   layout.regions.forEach((region, regionIndex) => {
     const from = scene.children.list.length;
     const hoverMark = hoverCardMark(scene);
     let y = region.y;
+    if (layout.tilesScroll && regionIndex === 0) {
+      drawTiles();
+      const last = layout.tiles.at(-1)!;
+      y = last.y + last.height + 10;
+    }
     const scroll = args.scrolls[regionIndex]!;
     recap.columns.forEach((column, stepIndex) => {
       if (layout.stepRegion[stepIndex] !== regionIndex) return;
@@ -232,7 +238,7 @@ function drawTile(scene: Phaser.Scene, rect: Rect, change: RecapChange, phone: b
   const g = scene.add.graphics();
   g.lineStyle(border.control, accentColor, 1);
   g.strokeRect(rect.x, rect.y, rect.width, rect.height);
-  const padX = phone || rect.width < 130 ? 8 : 14;
+  const padX = phone || rect.width < 140 ? 8 : 14;
   // Many tiles down the tablet's rail are short: the phone's spacing, or the figures run into the label.
   const tight = phone || rect.height < 52;
   const labelText = label(

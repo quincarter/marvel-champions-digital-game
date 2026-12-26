@@ -52,13 +52,6 @@ describe("tileTailVariants", () => {
     expect(tileTailVariants(change({ note: "NO DAMAGE" }), true)).toEqual(["/12", ""]);
   });
 
-  test("an ally who left play is said on a phone too, where it fits", () => {
-    expect(tileTailVariants(change({ kind: "allyHp", max: null, note: "1 LEFT PLAY" }), true)).toEqual([
-      "1 LEFT PLAY",
-      "",
-    ]);
-  });
-
   test("a tile with no ceiling still offers its note, then nothing", () => {
     expect(tileTailVariants(change({ kind: "encounterDeck", max: null, note: "6 DISCARDED" }), false)).toEqual([
       "6 DISCARDED",

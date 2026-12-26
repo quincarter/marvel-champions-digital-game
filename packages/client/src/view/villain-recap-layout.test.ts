@@ -5,6 +5,7 @@ import {
   RECAP_ENTRY_PAD,
   recapNamePlacement,
   villainDockedRecapLayout,
+  recapMarginFor,
   villainRecapLayout,
   type VillainRecapLayout,
 } from "./villain-recap-layout.js";
@@ -156,5 +157,28 @@ describe("the tablet rail with many tiles (four heroes, more schemes, allies)", 
         });
       });
     }
+  }
+});
+
+describe("a phone's docked recap with many tiles (three heroes and hurt allies)", () => {
+  // The docked tab at 375x667: 373px of panel between the top bar and the hand, inflated by the layout's own margin.
+  const margin = recapMarginFor("phone");
+  const docked = { x: -margin, y: 64 - margin, width: 375 + margin * 2, height: 373 + margin * 2 };
+  for (const tileCount of [5, 6]) {
+    test(`${tileCount} tiles stay put over the steps`, () => {
+      const layout = villainRecapLayout(docked, "phone", tileCount);
+      expect(layout.tilesScroll).toBeUndefined();
+      expect(layout.regions[0]!.height).toBeGreaterThanOrEqual(56);
+    });
+  }
+  for (const tileCount of [7, 9, 12]) {
+    test(`${tileCount} tiles scroll with the steps instead of squeezing them out`, () => {
+      const layout = villainRecapLayout(docked, "phone", tileCount);
+      const region = layout.regions[0]!;
+      expect(layout.tilesScroll).toBe(true);
+      expect(layout.tiles[0]!.y).toBe(region.y);
+      expect(region.height).toBeGreaterThanOrEqual(150);
+      expect(region.y + region.height).toBeLessThanOrEqual(layout.toggle.y);
+    });
   }
 });

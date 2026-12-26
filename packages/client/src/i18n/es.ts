@@ -5833,11 +5833,12 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "lossCallout.loseAt": "se pierde con {count}",
   "lossCallout.facedownCard": "Una carta boca abajo",
   // The villain-phase recap's "What changed" tiles for allies (issue #1712).
-  "villainRecap.leftPlay": "SALIÓ DEL JUEGO",
   "villainRecap.allies_one": "{count} ALIADO",
   "villainRecap.allies_other": "{count} ALIADOS",
-  "villainRecap.alliesGone_one": "{count} SALIÓ DEL JUEGO",
-  "villainRecap.alliesGone_other": "{count} SALIERON DEL JUEGO",
+  "villainRecap.leftPlay_one": "SALIÓ DEL JUEGO",
+  "villainRecap.leftPlay_other": "SALIERON DEL JUEGO",
+  "villainRecap.encounterDiscards_one": "Se descartó {count} carta del mazo de Encuentros.",
+  "villainRecap.encounterDiscards_other": "Se descartaron {count} cartas del mazo de Encuentros.",
   // The place's own name, for one card or several (Guía de referencia, "Retirar del juego").
   "tableChange.removed": "Retirada del juego",
   "tableChange.collection": "En La Colección",
