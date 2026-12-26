@@ -7,6 +7,7 @@
  * explicit size, and rasterized once into a texture every scene shares. Until that texture exists the token is a
  * plain red disc with "1st", so nothing waits on the file.
  */
+import { LASTING } from "../scenes/board/passing.js";
 import Phaser from "phaser";
 import { accent, surface, typeRole } from "../tokens.js";
 import { textStyle } from "./theme.js";
@@ -87,6 +88,9 @@ export class FirstPlayerTokenView {
       );
     }
     this.body = scene.add.container(at.x, at.y, parts);
+    // Drawn high, but it stays on the table: a lasting mark keeps off it.
+    this.shadow.setData(LASTING, true);
+    this.body.setData(LASTING, true);
     this.place({ x: at.x, y: at.y, lift: 0, scaleX: 1, scaleY: 1, angle: 0 });
   }
 

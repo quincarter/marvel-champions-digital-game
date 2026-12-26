@@ -245,8 +245,9 @@ import { BoardGuideMount } from "./board/guide-mount.js";
 import { BoardTipMount } from "./board/tip-mount.js";
 import { setPeekBarGrowth } from "../view/peek-banner.js";
 import { museumGallery } from "./board/scenery/museum-mount.js";
-import { sceneryFor } from "./board/scenery/scenery-for.js";
-import type { TableScenery } from "./board/scenery/table-scenery.js";
+import { LASTING } from "./board/passing.js";
+import { sceneriesFor } from "./board/scenery/scenery-for.js";
+import type { Sceneries } from "./board/scenery/sceneries.js";
 import { missionGuideNow } from "./mission-guide/running-game.js";
 import type { MissionGuideData } from "./mission-guide/page-model.js";
 import { BoardMissionCard } from "./board/mission-card-mount.js";
@@ -558,7 +559,7 @@ export class BoardScene extends Phaser.Scene {
   /** What the mission does differently, as a campaign battle opens (#1681); null on a replay. */
   #missionCard: BoardMissionCard | null = null;
   /** This game's table scenery (#1682), picked from its first state; null when it has none. */
-  #scenery: TableScenery | null = null;
+  #scenery: Sceneries | null = null;
   /** The last stop the focus ring stood on that was not the story line, to go back to when the line goes. */
   #focusBeforeStory: FocusTarget | null = null;
   #hover: HoverPreview | null = null;
@@ -852,7 +853,7 @@ export class BoardScene extends Phaser.Scene {
     // Same reasoning again, for a tip held back while an overlay/lesson-step was covering it — see
     // `BoardTipMount.pollBlocked`'s own doc comment.
     this.#tip?.pollBlocked(this.#tipBlocked());
-    this.#scenery?.tick?.(
+    this.#scenery?.tick(
       deltaMs,
       () => this.#tableBusy(),
       () => this.#draw(),
@@ -979,6 +980,7 @@ export class BoardScene extends Phaser.Scene {
           onOpen: () => this.#shutLog(),
           seats: (game) => this.#seatsHere(game),
         });
+    this.#scenery?.destroy();
     this.#scenery = null;
     // A fresh game starts with its form cards folded.
     this.#formFanOpen = false;
@@ -994,7 +996,7 @@ export class BoardScene extends Phaser.Scene {
       cardIds: () =>
         new Map([
           ...this.#logPanel.hoveredCards(),
-          ...(this.#scenery?.hoverCards?.() ?? []),
+          ...(this.#scenery?.hoverCards() ?? []),
           // The speaker's portrait on a story line (#1681).
           ...(this.#story?.hoverCards() ?? []),
         ]),
@@ -1298,6 +1300,7 @@ export class BoardScene extends Phaser.Scene {
       this.#tip = null;
       this.#story = null;
       this.#missionCard = null;
+      this.#scenery?.destroy();
       this.#scenery = null;
     });
     fadeScreenIn(this);
@@ -1453,7 +1456,7 @@ export class BoardScene extends Phaser.Scene {
         tipDisplayed: () => this.#tip?.displayed?.id ?? null,
         tipRects: () => this.#tip?.debugRects() ?? null,
         story: () => this.#story?.debug() ?? null,
-        scenery: () => this.#scenery?.debug?.() ?? null,
+        scenery: () => this.#scenery?.debug() ?? null,
         activeTab: () => this.#activeTab,
         // The first player token: where it is and who holds it; `passFirstPlayerToken` draws it for another seat.
         firstPlayerToken: () => this.#firstPlayerToken.debugState(),
@@ -1557,7 +1560,7 @@ export class BoardScene extends Phaser.Scene {
 
   #onState(state: SessionState): void {
     if (!state.game || state.perspectiveId === null) return;
-    this.#scenery ??= sceneryFor(this, state.config, this.#replay !== null);
+    this.#scenery ??= sceneriesFor(this, state.config, this.#replay !== null);
     // The table's sounds (`view/sound-effects.ts`): a card played, then its attack or thwart, then the end-of-turn
     // refill. Read off the command trail, which the store appends a beat after the command's state lands, so a back out
     // or a resumed game's past plays nothing.
@@ -1809,7 +1812,7 @@ export class BoardScene extends Phaser.Scene {
     // against the same `lastEvents` a second time (it would auto-hide a tip the instant it was shown).
     // Before the tip, which waits while the story has something to say.
     this.#story?.observe(state, previousGame);
-    if (fresh) this.#scenery?.observe?.(state, previousGame);
+    if (fresh) this.#scenery?.observe(state, previousGame);
     // Not for an undo, nor for coming back to the Board.
     if (forward && previousGame) this.#missionCard?.played(previousVersion, this.#layout?.tabbed ?? false);
     if (fresh && !replay) {
@@ -2729,7 +2732,7 @@ export class BoardScene extends Phaser.Scene {
 
     // The table felt, and nothing else.
     paintDotGrid(this, { x: 0, y: 0, width, height }, "ink", dotGrid.onInk);
-    this.#scenery?.drawUnder?.(viewport, this.#drawnGame);
+    this.#scenery?.drawUnder(viewport, this.#drawnGame);
 
     const { zones } = layout;
     const drawTopBand = (): void => {
@@ -2985,7 +2988,7 @@ export class BoardScene extends Phaser.Scene {
       { x: layout.tableWindow.x, y: 0, width: layout.tableWindow.width, height },
       { ...changeView, visible: visible && banner === null },
     );
-    this.#scenery?.drawOver?.({
+    this.#scenery?.drawOver({
       slot: this.#logTickerRect,
       viewport,
       focusRects: this.#frame.focusRects,
@@ -3006,6 +3009,19 @@ export class BoardScene extends Phaser.Scene {
         ].flatMap((rect) => (rect ? [rect] : [])),
       visible: visible && banner === null && !revealUp,
       redraw: () => this.#draw(),
+      seat: this.#model?.perspectiveId ?? null,
+      ground: () => ({
+        panels: Object.values(zones).flatMap((zone) => (zone ? [zone] : [])),
+        // Rows that scroll under a mark without a redraw, the side panel, and a sheet over the whole table.
+        reserved: [
+          ...this.#frame.innerScroll,
+          ...this.#scrollingRows(zones.playArea),
+          this.#sidePanelRect,
+          sheetUp || searchedPick ? viewport : null,
+        ].flatMap((rect) => (rect ? [rect] : [])),
+        scrollY: layout.scrollY,
+        sliding: this.#dockTween !== null,
+      }),
     });
     // Held back while an overlay covers the table, so it isn't spent unseen.
     this.#motion.drawBanners({ x: 0, y: 0, width, height }, announces, () => this.#draw(), revealUp, moving);
@@ -3029,7 +3045,7 @@ export class BoardScene extends Phaser.Scene {
         zones.actionBar,
         zones.tabs,
         this.#motion.lossCallouts.panel,
-        this.#scenery?.keepClear,
+        ...(this.#scenery?.keepClear ?? []),
         this.#sidePanelRect,
       ].flatMap((zone) => (zone ? [zone] : [])),
       cards: () => this.#storyCardRects(),
@@ -3052,6 +3068,16 @@ export class BoardScene extends Phaser.Scene {
     }
     this.#drawVillainReviewHandle(layout, viewport);
     this.#hover?.onDraw();
+  }
+
+  /** The clip rects of the play area and environment rows that can scroll: a card may slide anywhere in them. */
+  #scrollingRows(playArea: Rect | null): (Rect | null)[] {
+    const environments = this.#environmentScroll.row;
+    const strip = environments.canScroll ? environments.area : null;
+    return [
+      this.#playAreaScroll.row.canScroll ? playArea : null,
+      strip && { ...strip, x: strip.x - 3, width: strip.width + 6 },
+    ];
   }
 
   /**
@@ -5226,7 +5252,7 @@ export class BoardScene extends Phaser.Scene {
     // Beside the docked log, not under it: the handle keeps to the table's own right edge.
     const docked = this.#sidePanelRect && !layout.tabbed ? { ...viewport, width: this.#sidePanelRect.x } : viewport;
     const rect = reviewHandleRect(docked, top, bottom);
-    const g = this.add.graphics().setDepth(HANDLE_DEPTH);
+    const g = this.add.graphics().setDepth(HANDLE_DEPTH).setData(LASTING, true);
     g.fillStyle(surface.ink.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
     g.lineStyle(2, accent.heroRed.hex, 1).strokeRect(rect.x + 1, rect.y + 1, rect.width, rect.height - 2);
     const handleLabel = this.add
@@ -5238,7 +5264,8 @@ export class BoardScene extends Phaser.Scene {
       )
       .setOrigin(0.5)
       .setAngle(-90)
-      .setDepth(HANDLE_DEPTH);
+      .setDepth(HANDLE_DEPTH)
+      .setData(LASTING, true);
     // Turned on its side, its length runs along the handle's height.
     fitText(handleLabel, rect.height - 16, 13);
     const zone = this.add

@@ -2,7 +2,7 @@
  * A campaign's signature moment on the table (#1682), as the Board sees it. A scenery only reads the game: nothing is
  * dispatched and nothing in it takes a press. Every member is optional; `scenery-for.ts` picks a game's scenery.
  */
-import type { GameState } from "@mc/engine";
+import type { GameState, PlayerId } from "@mc/engine";
 import type { SessionState } from "../../../store/session-store.js";
 import type { HoverCardIdRect } from "../../../view/card-hover.js";
 import type { Rect } from "../../../view/layout.js";
@@ -19,6 +19,16 @@ export interface SceneryOverView {
   /** False while the table is covered or something else is announcing itself over it. */
   readonly visible: boolean;
   readonly redraw: () => void;
+  /** The seat whose table is drawn. */
+  readonly seat?: PlayerId | null;
+  /** For a scenery that stands on the table: its panels, the ground spoken for beyond `taken`, and how it moves. */
+  readonly ground?: () => {
+    readonly panels: readonly Rect[];
+    readonly reserved: readonly Rect[];
+    /** How far the table has scrolled, and whether a dock is sliding. */
+    readonly scrollY: number;
+    readonly sliding: boolean;
+  };
 }
 
 export interface TableScenery {
@@ -38,4 +48,6 @@ export interface TableScenery {
   hoverCards?(): ReadonlyMap<string, HoverCardIdRect>;
   /** Headless click-through hook only. */
   debug?(): unknown;
+  /** The Board drops this scenery: frees the pictures it made. */
+  destroy?(): void;
 }
