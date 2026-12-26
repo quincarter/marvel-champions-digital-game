@@ -229,14 +229,14 @@ describe("the Settings media row", () => {
     expect(media.parts.find((p) => p.id === "music")?.download?.disabled).toBe(false);
     expect(media.parts.find((p) => p.id === "music")?.waitWifi).toBeNull();
     item.press!["media:music:download"]!();
-    expect(calls.start[0]).toEqual(["en", new Set(["music"]), { wifiOnly: true }]);
+    expect(calls.start[0]).toEqual(["en", new Set(["music"]), { wifiOnly: true, asked: true }]);
     expect(item.press!["media:music:wifi"]).toBeUndefined();
   });
 
   it("sends Download on mobile data as the player's choice to use it", () => {
     const { item, calls } = rowOf({ metered: true });
     item.press!["media:music:download"]!();
-    expect(calls.start[0]).toEqual(["en", new Set(["music"]), { wifiOnly: false }]);
+    expect(calls.start[0]).toEqual(["en", new Set(["music"]), { wifiOnly: false, asked: true }]);
   });
 
   it("records a part downloaded or removed in Settings in the setup record", async () => {
@@ -312,7 +312,7 @@ describe("the Settings media row", () => {
     expect(media.notice).toContain("mobile data");
     expect(media.parts.find((p) => p.id === "music")?.waitWifi?.disabled).toBe(false);
     item.press!["media:music:wifi"]!();
-    expect(calls.start[0]).toEqual(["en", new Set(["music"]), { wifiOnly: true }]);
+    expect(calls.start[0]).toEqual(["en", new Set(["music"]), { wifiOnly: true, asked: true }]);
   });
 
   it("offers Run first launch again only from Title, and a press rewinds the record and opens the flow", () => {

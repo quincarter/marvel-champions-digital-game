@@ -100,6 +100,19 @@ interface StartOptions {
   readonly keep?: ReadonlySet<string>;
   /** From the file the player chose, not the network. */
   readonly fromFile?: boolean;
+  /**
+   * The player asked for it: `stopped` says when a pack of it fails, whichever run it then ends up in. Not passed by a
+   * repair, whose end Settings tells where it was pressed.
+   */
+  readonly asked?: boolean;
+}
+
+/** A pack the player asked for that did not come in. */
+interface StoppedPack {
+  readonly pack: MediaPackRequest;
+  /** What it was for: for another card language the same pack can be another part, which nobody asked for. */
+  readonly part: MediaPart | null;
+  readonly wifiOnly: boolean;
 }
 
 export class MediaDownloadStore {
@@ -114,7 +127,7 @@ export class MediaDownloadStore {
   #lastSample: { at: number; bytes: number } | null = null;
   #listening = false;
   /** A start is reading the state and planning (before the plan is set, `running` cannot see it): a second one waits out. */
-  #starting = false;
+  readonly #starting = state(false);
   /** A cancel that came while a start was still setting up (the shell not running yet): the start honours it. */
   #cancelPending = false;
   /** Cancels so far: a start that a cancel came during (while it waited out a removal or its own run's end) honours it. */
@@ -131,6 +144,14 @@ export class MediaDownloadStore {
   readonly #removing = state(false);
   readonly #removeFailed = state(false);
   readonly #checking = state(false);
+  readonly #deciding = state(true);
+  #decisions = 0;
+  readonly #stopped = state<readonly StoppedPack[]>([]);
+  /**
+   * The packs the player asked for, by name, and what for, until they are in, cancelled, removed or let go. By pack, not by run: one
+   * can wait for Wi-Fi, join another start, queue behind it or go on under another card language.
+   */
+  readonly #askedFor = new Map<string, MediaPart | null>();
   readonly #repaired = state<Exclude<MediaRepairResult, "done"> | null>(null);
   /** The packs the last repair found damaged. */
   #damaged: ReadonlySet<string> = new Set();
@@ -197,6 +218,13 @@ export class MediaDownloadStore {
   readonly removeFailed = computed(() => this.#removeFailed.get());
   /** A repair is reading the installed files: nothing can be downloaded or removed meanwhile. */
   readonly checking = computed(() => this.#checking.get());
+  /** A start is working out what to download: the plan is empty meanwhile, so neither `running` nor a wait shows it. */
+  readonly starting = computed(() => this.#starting.get());
+  /**
+   * The app is working out what to download by itself, at launch and after a card-language change (`mount-media-setup.ts`):
+   * until it has, nothing running says little.
+   */
+  readonly deciding = computed(() => this.#deciding.get());
   /** How the last repair went, until the next download or removal; one still at work stays through its own runs. */
   readonly repaired = computed<MediaRepairResult | null>(() => {
     const result = this.#repaired.get();
@@ -217,6 +245,94 @@ export class MediaDownloadStore {
 
   /** Names of the packs installed at any version (an older one counts: the game still uses its files). */
   readonly presentNames = computed(() => new Set((this.#state.get()?.installed ?? []).map((p) => p.name)));
+
+  /** What the player asked for that failed, for a player in `lang`, until it is started again, removed or let go. */
+  stopped(lang: CardLanguage): MediaPackRequest[] {
+    const needless = this.#needless(lang);
+    return this.#stopped
+      .get()
+      .filter((s) => partOf(s.pack, lang) === s.part && !needless.has(s.pack.name))
+      .map((s) => s.pack);
+  }
+
+  /** The player let what stopped go. */
+  forgetStopped(): void {
+    for (const { pack } of this.#stopped.get()) this.#askedFor.delete(pack.name);
+    this.#stopped.set([]);
+  }
+
+  /** Downloads what stopped, over Wi-Fi only if any of it was. Not without room, as the disk stands now. */
+  async retryStopped(lang: CardLanguage): Promise<void> {
+    await this.refresh();
+    // A second press waited here too, while the first one's start was made.
+    if (this.running.get() || this.#starting.get()) return;
+    const packs = this.stopped(lang);
+    if (packs.length === 0) return;
+    const now = this.#state.get();
+    const bytes = packs.reduce((sum, p) => sum + p.size, 0);
+    if (now && now.freeBytes !== null && roomShort(bytes, now.freeBytes, partialBytes(packs, now))) return;
+    const again = this.#stopped.get().filter((s) => packs.includes(s.pack));
+    const parts = new Set(again.map((s) => s.part).filter((part) => part !== null));
+    // Only what the banner told of, where their parts hold more (or these packs are of no part for this language).
+    const whole = this.#wanted(lang, parts, {});
+    const same = whole.length === packs.length && whole.every((p) => packs.includes(p));
+    await this.start(lang, parts, {
+      wifiOnly: again.some((s) => s.wifiOnly),
+      asked: true,
+      ...(same ? {} : { only: new Set(packs.map((p) => p.name)) }),
+    });
+  }
+
+  /**
+   * The run is over and what is installed was read again (or it never began): keeps what did not come in of what the
+   * player asked for. Of a run that partly failed that includes what stopped for Wi-Fi, which nothing resumes then.
+   */
+  #noteStopped(): void {
+    for (const name of this.installedNames.get()) this.#askedFor.delete(name);
+    if (this.waitingForWifi.get()) return;
+    const lang = this.#lang.get();
+    const wifiOnly = this.runWifiOnly;
+    const failed = new Set(
+      this.summary
+        .get()
+        .failed.filter((f) => f.error !== CANCELLED && this.#askedFor.has(f.name))
+        .map((f) => f.name),
+    );
+    if (failed.size === 0) return;
+    const ended = this.#plan.get().flatMap((pack) => {
+      const part = partOf(pack, lang);
+      return failed.has(pack.name) && part === this.#askedFor.get(pack.name) ? [{ pack, part, wifiOnly }] : [];
+    });
+    this.#stopped.set([...this.#stopped.get().filter((s) => !failed.has(s.pack.name)), ...ended]);
+  }
+
+  #forgetAsked(): void {
+    this.#askedFor.clear();
+    this.#stopped.set([]);
+  }
+
+  /** The player removed these packs: the rest of their parts is not wanted either. */
+  #dropAsked(names: readonly string[]): void {
+    const lang = this.#lang.get();
+    const parts = new Set(this.#packs.filter((p) => names.includes(p.name)).map((p) => partOf(p, lang)));
+    const gone = (p: MediaPackRequest): boolean => {
+      const part = partOf(p, lang);
+      return names.includes(p.name) || (part !== null && parts.has(part));
+    };
+    for (const p of this.#packs) if (gone(p)) this.#askedFor.delete(p.name);
+    if (this.#stopped.get().some((s) => gone(s.pack)))
+      this.#stopped.set(this.#stopped.get().filter((s) => !gone(s.pack)));
+  }
+
+  /** The app starts to work that out. Answers what says it has; only the latest one's end counts. */
+  startDeciding(): () => void {
+    this.#decisions += 1;
+    const mine = this.#decisions;
+    this.#deciding.set(true);
+    return () => {
+      if (mine === this.#decisions) this.#deciding.set(false);
+    };
+  }
 
   /** Reads what is installed, the free space and the connection. */
   async refresh(): Promise<void> {
@@ -242,6 +358,9 @@ export class MediaDownloadStore {
   ): Promise<MediaStartResult> {
     const bridge = this.#bridge;
     if (!bridge) return "nothing";
+    // The flow's choice of parts replaces every earlier one: what they left off is not told as stopped either.
+    if (options.replace) this.#forgetAsked();
+    if (options.asked) for (const p of this.#wanted(lang, parts, options)) this.#askedFor.set(p.name, partOf(p, lang));
     if (this.repaired.get() !== "repairing") this.#repaired.set(null);
     // What the player asks for next replaces what the last file did; a waiting part that goes on by itself (`skip`) does not.
     if (options.fromFile) this.#file.set("adding");
@@ -259,7 +378,7 @@ export class MediaDownloadStore {
     // A download already under way (a Retry pressed while another pack still runs, or the app reopened while Android's
     // download carried on): follow it, never re-plan over it, since the shell refuses a second install.
     // The player's file is read in a run of its own: it never follows a download, nor waits behind one unseen.
-    if (options.fromFile && (this.running.get() || this.#starting)) {
+    if (options.fromFile && (this.running.get() || this.#starting.get())) {
       this.#file.set("busy");
       return "queued";
     }
@@ -274,7 +393,7 @@ export class MediaDownloadStore {
       }
       return "started";
     }
-    if (this.#starting) {
+    if (this.#starting.get()) {
       this.#queued.push({ lang, parts, options });
       return "queued";
     }
@@ -317,18 +436,23 @@ export class MediaDownloadStore {
         const waiting = new Set([...this.#parts].filter((part) => !parts.has(part)));
         this.#stopWifiWatch();
         if (waiting.size > 0)
-          this.#queued.push({ lang, parts: waiting, options: { wifiOnly: true, skip }, waited: true });
+          this.#queued.push({
+            lang,
+            parts: waiting,
+            options: { wifiOnly: true, skip },
+            waited: true,
+          });
       }
     }
     // A cancel made while this start waited above stops it as one made during its setup does.
     this.#cancelPending = this.#cancels !== cancelsAtEntry;
     this.#cancelsAtStart = cancelsAtEntry;
-    this.#starting = true;
+    this.#starting.set(true);
     let planned: number;
     try {
       planned = await this.#begin(bridge, lang, parts, options);
     } finally {
-      this.#starting = false;
+      this.#starting.set(false);
     }
     // Ended already (all in, cancelled, refused by the shell): no finish will come to say so.
     if (!this.running.get()) this.#fileEnds();
@@ -395,6 +519,8 @@ export class MediaDownloadStore {
     const carried = [options, ...this.#queued.map((q) => q.options)];
     if (!carried.some((o) => [...this.#damaged].some((name) => o.only?.has(name)))) this.#endRepair();
     const plan = this.#wanted(lang, parts, options);
+    if (this.#stopped.get().some((s) => plan.includes(s.pack)))
+      this.#stopped.set(this.#stopped.get().filter((s) => !plan.includes(s.pack)));
     // A fresh start forgets what was removed while waiting; the resume (which passes `skip`) keeps it.
     if (!options.skip) this.#dropped.clear();
     // A check from before a page reload: it carries no download to follow, so this one starts once it is over.
@@ -448,6 +574,7 @@ export class MediaDownloadStore {
       );
       this.#progress.set(failed);
       this.#error.set(String(error));
+      this.#noteStopped();
       this.#dropHeld();
     }
     return plan.length;
@@ -485,6 +612,20 @@ export class MediaDownloadStore {
   }
 
   /**
+   * Downloads what waits for Wi-Fi now, on mobile data if that is still the connection: the player chose not to wait. Not
+   * with no network at all, where the start would only fail and end the wait. Without the packs they removed meanwhile, as
+   * when the Wi-Fi comes back.
+   */
+  async stopWaiting(): Promise<void> {
+    // The connection as it is now: the last look can be half a minute old.
+    await this.refresh();
+    if (!this.waitingForWifi.get() || !browserOnline()) return;
+    const wifiOnly = this.#state.get()?.metered !== true && this.#wifiOnly;
+    const skip = new Set(this.#dropped);
+    await this.start(this.#lang.get(), this.#parts, { wifiOnly, skip, asked: true, ...this.#limit() });
+  }
+
+  /**
    * True when the download stopped only because the connection is metered and the player chose to wait for Wi-Fi.
    * `#watchWifi` starts it again by itself once the connection is not metered.
    */
@@ -509,12 +650,17 @@ export class MediaDownloadStore {
     return s.finished && s.failed.length > 0 && s.failed.every((f) => f.error === CANCELLED);
   });
 
-  async cancel(): Promise<void> {
+  /** `goesOn`: not the player's Cancel, but the app stopping a run to start its packs again under another card language. */
+  async cancel({ goesOn = false }: { readonly goesOn?: boolean } = {}): Promise<void> {
     // A cancelled run's end must not start what was waiting behind it; parts that were waiting for Wi-Fi before it began
     // still go, Wi-Fi only, once it ends.
     this.#queued = this.#queued.filter((q) => q.waited);
+    const still = new Set(this.#queued.flatMap((q) => this.#wanted(q.lang, q.parts, q.options).map((p) => p.name)));
+    // What stopped before is still told, and still theirs.
+    for (const { pack } of this.#stopped.get()) still.add(pack.name);
+    for (const name of this.#askedFor.keys()) if (!goesOn && !still.has(name)) this.#askedFor.delete(name);
     this.#cancels += 1;
-    if (this.#starting) this.#cancelPending = true;
+    if (this.#starting.get()) this.#cancelPending = true;
     else if (this.waitingForWifi.get()) {
       // Nothing runs, so no finish comes to say it: the wait ends here.
       this.#stopWifiWatch();
@@ -600,6 +746,7 @@ export class MediaDownloadStore {
     });
     const bridge = this.#bridge;
     const removed = await this.#runRemoval(names.map((name) => ({ name, run: () => bridge.remove(name) })));
+    if (removed) this.#dropAsked(names);
     // The shell holds transfers for the removed part too: an install of what still waits keeps only its own. With no network
     // that install would fail and end the wait, so they all go, and the watch asks again.
     if (waited && this.#state.get()?.resumes && this.waitingForWifi.get()) {
@@ -616,7 +763,7 @@ export class MediaDownloadStore {
    * start queued behind it, and no run of named packs (a file, a repair), which only this page knows of.
    */
   get outlivesGame(): boolean {
-    return this.#state.get()?.stays === true && !this.#starting && !this.#only && this.#queued.length === 0;
+    return this.#state.get()?.stays === true && !this.#starting.get() && !this.#only && this.#queued.length === 0;
   }
 
   /** The shell can delete everything at once (`removeAll`). */
@@ -632,7 +779,7 @@ export class MediaDownloadStore {
   async removeAll(): Promise<"removed" | "partly" | "refused"> {
     const bridge = this.#bridge;
     if (!bridge?.clear) return "refused";
-    if (this.running.get() || this.#starting || this.#removal) {
+    if (this.running.get() || this.#starting.get() || this.#removal) {
       this.#removeFailed.set(true);
       return "refused";
     }
@@ -648,7 +795,9 @@ export class MediaDownloadStore {
         throw error;
       }
     };
-    if (await this.#runRemoval([{ name: "all", run }])) return "removed";
+    const removed = await this.#runRemoval([{ name: "all", run }]);
+    if (removed || partly) this.#forgetAsked();
+    if (removed) return "removed";
     return partly ? "partly" : "refused";
   }
 
@@ -696,7 +845,7 @@ export class MediaDownloadStore {
     if (!bridge) return "failed";
     this.#repaired.set(null);
     this.#file.set(null);
-    if (this.running.get() || this.#starting || this.#removal) return this.#repairEnds("failed");
+    if (this.running.get() || this.#starting.get() || this.#removal) return this.#repairEnds("failed");
     this.#checking.set(true);
     this.#removeFailed.set(false);
     const check = (async (): Promise<boolean> => {
@@ -756,7 +905,7 @@ export class MediaDownloadStore {
     onDone: (parts: ReadonlySet<MediaPart>) => void,
   ): Promise<void> {
     const bridge = this.#bridge;
-    const busy = (): boolean => this.running.get() || this.#starting || this.#removal !== null;
+    const busy = (): boolean => this.running.get() || this.#starting.get() || this.#removal !== null;
     if (!bridge || this.#picking || busy()) return;
     const ends = (result: MediaFileResult): void => this.#file.set(result);
     this.#picking = true;
@@ -881,7 +1030,7 @@ export class MediaDownloadStore {
 
   /** The run that held a start back has ended: that start goes now. */
   #runQueued(): void {
-    if (this.#queued.length === 0 || this.running.get() || this.#starting) return;
+    if (this.#queued.length === 0 || this.running.get() || this.#starting.get()) return;
     const queued = this.#queued.shift()!;
     void this.start(queued.lang, queued.parts, queued.options);
   }
@@ -923,6 +1072,7 @@ export class MediaDownloadStore {
         this.#settle();
         // Cancelled while some of it had stopped for Wi-Fi already: those do not go on waiting.
         if (this.#cancels !== this.#cancelsAtStart) this.#cancelWaiting();
+        this.#noteStopped();
         this.#fileEnds();
         this.#watchWifi();
         // Some waited for Wi-Fi and others failed: that is a failure with a Retry, not a wait. A start queued behind this

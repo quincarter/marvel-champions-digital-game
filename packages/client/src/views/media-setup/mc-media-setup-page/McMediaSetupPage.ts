@@ -34,8 +34,11 @@ import {
   currentLabelOf,
   defaultParts,
   endMediaRestart,
+  markPartsAsked,
   markPlayNow,
   markSetupFinished,
+  forgetWaitKnown,
+  markWaitKnown,
   markWhySeen,
   missingCardPacks,
   minutesLeft,
@@ -269,10 +272,18 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     if (!store) return;
     this.step = "splash";
     this.#wifiOnly = detail.wifiOnly;
+    markPartsAsked(offeredParts(this.lang));
+    // They chose to wait for Wi-Fi: the Title need not say that it waits.
+    const due = duePacks(store.packs, this.lang, this.picked, store.installedNames.get());
+    if (detail.wifiOnly && store.mediaState.get()?.metered) markWaitKnown(due);
+    else forgetWaitKnown(due);
     this.#noteChoice();
     // Everything asked for was installed already: nothing to wait for. A start queued behind another one (the music
     // player's or Settings' Download still starting) has an empty plan too, but nothing of the player's is in yet.
-    if ((await store.start(this.lang, this.picked, { wifiOnly: detail.wifiOnly, replace: true })) === "nothing")
+    if (
+      (await store.start(this.lang, this.picked, { wifiOnly: detail.wifiOnly, replace: true, asked: true })) ===
+      "nothing"
+    )
       this.#exit("done");
   }
 
@@ -287,9 +298,12 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
 
   /** Waiting for Wi-Fi, the player chose mobile data: the same parts, no Wi-Fi-only stop. */
   #mobileNow(): void {
+    const store = this.store;
+    if (!store) return;
     this.#wifiOnly = false;
+    forgetWaitKnown(duePacks(store.packs, this.lang, this.picked, store.installedNames.get()));
     this.#noteChoice();
-    void this.store?.start(this.lang, this.picked, { wifiOnly: false });
+    void store.start(this.lang, this.picked, { wifiOnly: false, asked: true });
   }
 
   #retry(): void {

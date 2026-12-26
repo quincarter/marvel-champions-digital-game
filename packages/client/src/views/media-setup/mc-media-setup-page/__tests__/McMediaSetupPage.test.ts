@@ -181,6 +181,25 @@ describe("mc-media-setup-page", () => {
     expect(installs[0]!.wifiOnly).toBe(true);
   });
 
+  it("tells the Title of a wait the player chose, until they choose mobile data (#1721)", async () => {
+    localStorage.removeItem(MEDIA_SETUP_KEY);
+    const { page, emit, store } = setup({ metered: true });
+    await store.refresh();
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    inside(page, "[data-stop=wifi]").click();
+    await settle(page);
+    expect(readMediaSetup().waitKnown).toEqual(["aa", "dd"]);
+    emit({ name: "card-art-core", phase: "failed", received: 0, total: 450e6, error: "metered" });
+    emit({ name: "music-title", phase: "failed", received: 0, total: 696e6, error: "metered" });
+    await settle(page);
+    inside(page, "[data-stop=mobile]").click();
+    expect(readMediaSetup().waitKnown).toEqual([]);
+    localStorage.removeItem(MEDIA_SETUP_KEY);
+  });
+
   it("leaves on Not now", async () => {
     const { page, exits, installs } = setup();
     document.body.append(page);
@@ -653,6 +672,8 @@ describe("mc-media-setup-page", () => {
     const record = await choose({ stays: true });
     expect(record.playNow).toBe(true);
     expect(record.parts).toContain("cards");
+    // Every part the step showed, so the Title does not offer one the player left off (#1721).
+    expect(record.asked).toEqual(["cards", "art", "music"]);
     localStorage.removeItem(MEDIA_SETUP_KEY);
   });
 });

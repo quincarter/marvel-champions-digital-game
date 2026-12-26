@@ -244,19 +244,24 @@ function watchLanguage(store: MediaDownloadStore): void {
     if (!record.finished && !record.playNow) return;
     dropPendingCatchUp?.();
     dropPendingCatchUp = null;
+    const decided = store.startDeciding();
     void (async () => {
       store.cancelWait();
       let carried: { parts: ReadonlySet<MediaPart>; wifiOnly: boolean } | undefined;
       if (store.running.get()) {
         carried = { parts: new Set(store.runParts), wifiOnly: store.runWifiOnly };
-        await store.cancel();
+        await store.cancel({ goesOn: true });
       }
       // The old language's run ends first (the store follows it otherwise, and the new cards would end "interrupted").
       dropPendingCatchUp = whenIdle(store, () => {
         dropPendingCatchUp = null;
-        if (lang === last) void catchUpMedia(store, carried).catch(() => undefined);
+        // A newer change has its own catch-up, which says when it is done.
+        if (lang !== last) return;
+        void catchUpMedia(store, carried)
+          .catch(() => undefined)
+          .finally(decided);
       });
-    })().catch(() => undefined);
+    })().catch(decided);
   };
   const stopLanguage = onLanguageChange(onChange);
   const stopRestart = onMediaRestartEnd((end) => {
@@ -298,7 +303,15 @@ export async function mountMediaSetup(
     watchLanguage(store);
     stopFinishWatch ??= finishWhenCardsIn(store);
   }
-  if (!(await mediaSetupDueOrCaughtUp(store))) return false;
+  const decided = store.startDeciding();
+  let due: boolean;
+  try {
+    due = await mediaSetupDueOrCaughtUp(store);
+  } finally {
+    // Whatever came of it, the Title may offer media from here on (`view/media-offer.ts`).
+    decided();
+  }
+  if (!due) return false;
   return offerAtTitle(store, current, router);
 }
 

@@ -26,6 +26,7 @@ function storeOf(over: {
     presentNames: value(new Set(over.installed ?? ["card-art-core"])),
     running: value(over.running ?? false),
     removing: value(false),
+    waitingForWifi: value(false),
     plan: value(over.running ? [PACKS[1]] : []),
     summary: value({ fraction: 0.9, failed: over.failed ?? [] }),
     parts: value(over.music ? [{ part: "music", bytes: 4_000_000, packs: 1, packsDone: 0, ...over.music }] : []),
@@ -51,7 +52,7 @@ describe("the Music player's download offer", () => {
     expect(offer.download?.disabled).toBeUndefined();
     expect(offer.wifi).toBeNull();
     startMusicDownload(store, "en", false);
-    expect(start).toHaveBeenCalledWith("en", new Set(["music"]), { wifiOnly: true });
+    expect(start).toHaveBeenCalledWith("en", new Set(["music"]), { wifiOnly: true, asked: true });
   });
 
   it("asks on mobile data: Download uses it, Wait for Wi-Fi does not", () => {
@@ -61,8 +62,8 @@ describe("the Music player's download offer", () => {
     startMusicDownload(store, "en", false);
     startMusicDownload(store, "en", true);
     expect(start.mock.calls).toEqual([
-      ["en", new Set(["music"]), { wifiOnly: false }],
-      ["en", new Set(["music"]), { wifiOnly: true }],
+      ["en", new Set(["music"]), { wifiOnly: false, asked: true }],
+      ["en", new Set(["music"]), { wifiOnly: true, asked: true }],
     ]);
   });
 
@@ -119,6 +120,9 @@ describe("the Music player's download offer", () => {
     expect(pressMusicDownload(store, "en", "download")).toBe(true);
     expect(pressMusicDownload(store, "en", "download-wifi")).toBe(true);
     expect(pressMusicDownload(store, "en", "pause")).toBe(false);
-    expect(start.mock.calls.map((call) => (call as unknown[])[2])).toEqual([{ wifiOnly: false }, { wifiOnly: true }]);
+    expect(start.mock.calls.map((call) => (call as unknown[])[2])).toEqual([
+      { wifiOnly: false, asked: true },
+      { wifiOnly: true, asked: true },
+    ]);
   });
 });

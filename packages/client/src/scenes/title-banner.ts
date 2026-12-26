@@ -1,12 +1,13 @@
 /**
  * The Title's caution banner as data: the update on offer (native apps, `platform/update-check.ts`) and the notices that
- * share its slot. Saves that cannot be read come first, then a downloaded update waiting on a restart, the old-save
- * notice (web) and the update on offer. A build only ever has one at a time. The wording is `TitleBannerInput`; what
- * each button does is in `actions`, keyed by the button's focus stop.
+ * share its slot. One shows at a time, in this order: saves that cannot be read, a downloaded update waiting on a restart,
+ * the old-save notice (web), the update on offer, the media the installed app could download (`view/media-offer.ts`). The
+ * wording is `TitleBannerInput`; what each button does is in `actions`, keyed by the button's focus stop.
  */
 import { asHost, type ScreenHost } from "../services/screen-host.js";
 import type Phaser from "phaser";
 import type { TitleBannerButton, TitleBannerInput } from "../components/title/mc-title-banner/mc-title-banner.types.js";
+import { artLanguageNow } from "../art/art-source.js";
 import { t } from "../i18n/translate.js";
 import { OLD_SAVE_OPEN_ID, OLD_SAVE_PAGE_URL, dismissOldSaveNotice } from "../platform/old-save-notice.js";
 import { dismissUpdate } from "../platform/update-dismissal.js";
@@ -18,7 +19,9 @@ import { openExternal } from "../platform/platform.js";
 import { quitForSteamUpdate, type SteamInstall } from "../platform/steam-install.js";
 import type { SelfUpdate } from "../platform/self-update.js";
 import type { AvailableUpdate } from "../platform/update-check.js";
+import { mediaStoreNow } from "../shared/stores/media-store-loader.js";
 import { UPDATE_DISMISS_ID, UPDATE_RESTART_ID, updateActions } from "../view/app-version.js";
+import { MEDIA_OFFER_KEYS, pressMediaOffer, type MediaOffer } from "../view/media-offer.js";
 
 /** The saves-stuck banner's Reload button (#871). */
 export const SAVES_RELOAD_ID = "saves-reload";
@@ -35,6 +38,8 @@ export interface TitleBannerState {
   readonly selfUpdate: SelfUpdate | null;
   /** The last update was downloaded and the game quit for it, but it did not install. */
   readonly updateFailed: boolean;
+  /** Media to download, or waiting for Wi-Fi. */
+  readonly media: MediaOffer | null;
 }
 
 export interface TitleBannerHandlers {
@@ -43,6 +48,7 @@ export interface TitleBannerHandlers {
   readonly closeOldSave: () => void;
   readonly closeUpdate: (update: AvailableUpdate) => void;
   readonly openUpdate: (update: AvailableUpdate, installer: boolean) => void;
+  readonly pressMedia: (key: string) => void;
 }
 
 export interface TitleBanner {
@@ -133,7 +139,16 @@ export function titleBannerOf(state: TitleBannerState, on: TitleBannerHandlers):
       on.closeOldSave,
     );
   }
-  if (!update) return null;
+  if (!update) {
+    const { media } = state;
+    if (!media) return null;
+    return banner(
+      media.heading,
+      media.detail,
+      media.buttons.map((b) => ({ ...b, activate: () => on.pressMedia(b.key) })),
+      () => on.pressMedia(MEDIA_OFFER_KEYS.close),
+    );
+  }
   // The game's own updater checks the download against the release's checksum, so it needs one.
   const selfUpdate = state.selfUpdate !== null && update.downloadDigest !== null;
   const actions = updateActions(update, state.steam?.canUpdate === true, selfUpdate);
@@ -191,28 +206,39 @@ export function titleBannerFor(
       steam: feeds.steam,
       selfUpdate: feeds.selfUpdate,
       updateFailed: feeds.updateFailed,
+      media: feeds.media,
     },
     {
       closeSavesStuck: () => {
         feeds.savesStuck = false;
+        feeds.holdMedia();
         redraw();
       },
       closeReady: (version) => {
         feeds.readyDismissed = version;
         feeds.readyVersion = null;
+        feeds.holdMedia();
         redraw();
       },
       closeOldSave: () => {
         dismissOldSaveNotice();
         feeds.oldSave = false;
+        feeds.holdMedia();
         redraw();
       },
       closeUpdate: (update) => {
         dismissUpdate(update.version);
         feeds.update = null;
+        feeds.holdMedia();
         redraw();
       },
       openUpdate: (update, installer) => openSteamUpdate(scene, feeds, update, installer),
+      pressMedia: (key) => {
+        pressMediaOffer(mediaStoreNow(), artLanguageNow(), key);
+        if (key === MEDIA_OFFER_KEYS.close) feeds.holdMedia();
+        else feeds.checkMedia();
+        redraw();
+      },
     },
   );
 }

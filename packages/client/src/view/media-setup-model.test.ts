@@ -48,6 +48,8 @@ describe("media setup record", () => {
       playNow: false,
       wifiOnly: false,
       removed: [],
+      asked: [],
+      waitKnown: [],
     });
     // The language pick writes settings; a relaunch must not turn the player into an updater.
     s.setItem("mc-settings", "{}");
@@ -59,6 +61,8 @@ describe("media setup record", () => {
       playNow: false,
       wifiOnly: false,
       removed: [],
+      asked: [],
+      waitKnown: [],
     });
   });
 
@@ -73,6 +77,8 @@ describe("media setup record", () => {
       playNow: false,
       wifiOnly: false,
       removed: [],
+      asked: [],
+      waitKnown: [],
     });
     markWhySeen(s);
     expect(JSON.parse(s.getItem(MEDIA_SETUP_KEY)!)).toMatchObject({
@@ -147,6 +153,8 @@ describe("a finished setup", () => {
       playNow: false,
       wifiOnly: false,
       removed: [],
+      asked: [],
+      waitKnown: [],
     });
   });
 
@@ -261,6 +269,13 @@ describe("restartMediaSetup", () => {
   });
 });
 
+it("counts a record from before the question was kept as asked only once its player is past the flow (#1721)", () => {
+  const asked = (record: object) => readMediaSetup(storage({ [MEDIA_SETUP_KEY]: JSON.stringify(record) })).asked;
+  expect(asked({ finished: true })).toEqual(["cards", "keepEnglish", "music"]);
+  expect(asked({ playNow: true })).toEqual(["cards", "keepEnglish", "music"]);
+  expect(asked({ finished: false })).toEqual([]);
+});
+
 describe("a rerun that does not finish", () => {
   const FINISHED = {
     updating: false,
@@ -270,6 +285,8 @@ describe("a rerun that does not finish", () => {
     playNow: false,
     wifiOnly: false,
     removed: [],
+    asked: [],
+    waitKnown: [],
   };
 
   it("goes back to the finished record, parts and all", () => {

@@ -8,7 +8,9 @@
  * it left changes nothing), and `start` takes the way to register a teardown. Timers are browser timers, not Phaser clock events,
  * so the Title can rest and the loop can sleep on it (`router/loop-rest.ts`).
  */
+import { artLanguageNow } from "../../art/art-source.js";
 import type { SaveMeta } from "../../engine/game-storage.js";
+import { onLanguageChange } from "../../language-change.js";
 import { fetchListedRooms } from "../../platform/live-servers.js";
 import { oldSaveNoticeWanted } from "../../platform/old-save-notice.js";
 import { detectPlatform } from "../../platform/platform.js";
@@ -19,11 +21,15 @@ import { checkForUpdate, latestReleaseVersion, type AvailableUpdate } from "../.
 import { dismissedUpdateVersion, isUpdateDismissed } from "../../platform/update-dismissal.js";
 import { appSession } from "../../session.js";
 import { shouldShowGamesList } from "../../view/games-list-model.js";
+import { mediaOffer, type MediaOffer } from "../../view/media-offer.js";
 import { RELEASE_NOTICE_FOLLOW_LATEST, RELEASE_NOTICE_VERSION, noticeVersionOf } from "../../view/release-notice.js";
-import { state } from "./signals.js";
+import { loadMediaStore, mediaStoreNow } from "./media-store-loader.js";
+import { state, watch } from "./signals.js";
 
 /** How long the saves read may take before the Title says it has not loaded (#871). A slow phone reads well inside it. */
 const SAVES_STUCK_MS = 8000;
+/** How long the media banner waits to hear whether an update is on offer. */
+const UPDATE_ANSWER_MS = 5000;
 /** How often the Title asks whether a background update download has finished (`checkReady`). */
 const READY_CHECK_MS = 2000;
 
@@ -41,6 +47,8 @@ export class TitleStore {
   readonly #readyVersion = state<string | null>(null);
   readonly #readyDismissed = state<string | null>(null);
   readonly #updateFailed = state(false);
+  #mediaHeld = false;
+  readonly #media = state<MediaOffer | null>(null);
   readonly #noticeVersion = state(RELEASE_NOTICE_VERSION);
   readonly #liveCount = state<number | null>(null);
   #liveAsked = false;
@@ -143,6 +151,13 @@ export class TitleStore {
   set updateFailed(value: boolean) {
     this.#updateFailed.set(value);
   }
+  /** Media to download, or waiting for Wi-Fi (installed app), as `checkMedia` last found it. */
+  get media(): MediaOffer | null {
+    return this.#media.get();
+  }
+  set media(value: MediaOffer | null) {
+    this.#media.set(value);
+  }
   /** The release the news bar names: the pinned one until GitHub names the latest. */
   get noticeVersion(): string {
     return this.#noticeVersion.get();
@@ -174,6 +189,7 @@ export class TitleStore {
       this.readyVersion,
       this.readyDismissed,
       this.updateFailed,
+      this.media,
       this.noticeVersion,
       this.liveCount,
     ];
@@ -188,6 +204,8 @@ export class TitleStore {
     this.removeError = null;
     this.savesStuck = false;
     this.readyDismissed = null;
+    this.#mediaHeld = false;
+    this.media = null;
     this.oldSave = oldSaveNoticeWanted(detectPlatform());
   }
 
@@ -220,6 +238,8 @@ export class TitleStore {
     if (read !== TitleStore.#savesRead || !this.#live()) return;
     this.continuable = latest;
     this.games = games;
+    // Nor may the media banner slip under a finger on its way to Reload.
+    if (this.savesStuck && !failed) this.holdMedia();
     this.savesStuck = failed;
     // A game asked about that has since gone (synced away, removed on another screen): drop the question.
     if (this.removing !== null && !games.some((save) => save.id === this.removing)) this.removing = null;
@@ -253,6 +273,22 @@ export class TitleStore {
       if (version === this.readyVersion || !this.#live()) return;
       this.readyVersion = version;
     });
+  }
+
+  /** Reads the media offer again. It changes only with what it says, so a download's progress does not redraw the Title. */
+  checkMedia(): void {
+    const news = mediaOffer(mediaStoreNow(), artLanguageNow());
+    const next = this.#mediaHeld && news?.kind !== "failed" ? null : news;
+    if (JSON.stringify(next) !== JSON.stringify(this.media)) this.media = next;
+  }
+
+  /**
+   * No media banner for the rest of this visit, except for a download that stops: the player closed a banner, and another
+   * one in its place would take the second press of a double press as its own answer.
+   */
+  holdMedia(): void {
+    this.#mediaHeld = true;
+    this.media = null;
   }
 
   /** One fetch of the live rooms when the Online panel is first drawn, never polled; every failure is an empty answer. */
@@ -295,16 +331,28 @@ export class TitleStore {
       if (!failed || !this.#live()) return;
       this.updateFailed = true;
     });
+    const updateAsked = checkForUpdate();
+    void updateAsked.then((update) => {
+      // A banner the player closed for this very release stays closed; a newer release brings it back.
+      if (!update || !this.#live() || isUpdateDismissed(update.version, dismissedUpdateVersion())) return;
+      this.update = update;
+    });
+    void loadMediaStore().then(async (store) => {
+      if (!store) return;
+      // An update on offer goes before the media. It must not take the banner from under a press meant for the media,
+      // so the media waits for that answer, but not for long: with a poor connection there may be none.
+      await Promise.race([updateAsked, new Promise((resolve) => globalThis.setTimeout(resolve, UPDATE_ANSWER_MS))]);
+      if (!this.#live()) return;
+      const check = (): void => this.checkMedia();
+      onEnd(watch(() => mediaOffer(store, artLanguageNow()), check));
+      onEnd(onLanguageChange(check));
+      check();
+    });
     // The news bar names the latest release once GitHub has answered.
     if (RELEASE_NOTICE_FOLLOW_LATEST) {
       void latestReleaseVersion().then((latest) => {
         this.noticeVersion = noticeVersionOf(latest);
       });
     }
-    void checkForUpdate().then((update) => {
-      // A banner the player closed for this very release stays closed; a newer release brings it back.
-      if (!update || !this.#live() || isUpdateDismissed(update.version, dismissedUpdateVersion())) return;
-      this.update = update;
-    });
   }
 }
