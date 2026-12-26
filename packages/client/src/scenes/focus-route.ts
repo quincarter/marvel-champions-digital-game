@@ -599,7 +599,7 @@ export class FocusRoute {
   }
 
   #onIntent(intent: GamepadIntent, source?: "key"): void {
-    // The mouse hid the ring: the first move, press or inspect only brings it back, on the stop it was on. A press
+    // The mouse hid the ring: the first move or press only brings it back, on the stop it was on. A press
     // with the ring hidden acts as nothing focused (the primary), never on a stop the player cannot see.
     if (this.#ringHidden) {
       const reveals =
@@ -608,13 +608,17 @@ export class FocusRoute {
         intent === "left" ||
         intent === "right" ||
         intent === "next" ||
-        intent === "previous" ||
-        intent === "inspect";
+        intent === "previous";
       this.#ringHidden = false;
       this.#drawRing();
       // With a stop focused the press only brings the ring back; A never presses what the player cannot see, nor the
       // screen's primary (Start covers "forward"). With nothing focused (a screen that just redrew its stops, so there
-      // was no ring to hide) a direction moves as usual and A acts as the primary.
+      // was no ring to hide) a direction moves as usual and A acts as the primary. The screen's own Inspect (a sheet's
+      // side toggle, Settings' search) is not aimed at a stop, so it runs at this press too; the stop's own waits.
+      if (this.#focus !== null && intent === "inspect") {
+        this.#onInspect?.(source);
+        return;
+      }
       if (this.#focus !== null && (intent === "activate" || reveals)) return;
     }
     switch (intent) {

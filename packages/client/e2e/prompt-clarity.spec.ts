@@ -265,7 +265,9 @@ test("The Collection opens as a pile, the card added last first, each marked wit
   // The first press may only put away Groot and Rocket's team-up picture. On a phone the pile is on the Threat tab.
   const press = async (label: string): Promise<void> => {
     await settle(page, { quietMs: 600, maxMs: 6000 });
-    const at = (await findText(page, label, "Board")).at(-1);
+    // The pile's own label, not a rule note under the heroes' talk that names The Collection too.
+    const found = await findText(page, label, "Board");
+    const at = found.filter((match) => match.text.trim() === label).at(-1) ?? found.at(-1);
     if (at) await page.mouse.click(at.x + at.w / 2, at.y + at.h / 2);
   };
   await waitFor(async () => {
