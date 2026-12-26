@@ -151,6 +151,7 @@ describe("villainRecapOf: a boost card that hurts allies (#1712)", () => {
     edit: (after: GameState) => GameState = (after) => after,
     /** Who defends the attack the revealed card starts. */
     defender?: InstanceId,
+    editWalkthrough: (walkthrough: Walkthrough) => Walkthrough = (walkthrough) => walkthrough,
   ): VillainRecap {
     const viewer = before.players[0]!.playerId;
     let game = before;
@@ -176,7 +177,7 @@ describe("villainRecapOf: a boost card that hurts allies (#1712)", () => {
       };
     }
     expect(walkthrough.complete).toBe(true);
-    return villainRecapOf(walkthrough, before, edit(game), viewer, POOL_DEPS);
+    return villainRecapOf(editWalkthrough(walkthrough), before, edit(game), viewer, POOL_DEPS);
   }
   const attackRow = (recap: VillainRecap) =>
     recap.columns[1]!.entries.find((entry) => entry.headline === "Rhino attacks you")!;
@@ -285,6 +286,64 @@ describe("villainRecapOf: a boost card that hurts allies (#1712)", () => {
       }),
     );
     expect(allyTiles(recap)).toMatchObject([{ label: "2 ALLIES", text: null }]);
+  });
+
+  test("a card played before the attack's damage lands leaves the defeat on the attack's row", () => {
+    const dealt = Object.values(table.encounterDecks)[0]!.deck[1]!;
+    const hurt = patch(table, TIGRA, { damage: 1 });
+    const recap = recapFrom(
+      { ...hurt, instances: { ...hurt.instances, [dealt]: { ...hurt.instances[dealt]!, cardId: "01187" as never } } },
+      undefined,
+      idOf(table, TIGRA),
+      (walkthrough) => ({
+        ...walkthrough,
+        steps: walkthrough.steps.map((step) => ({
+          ...step,
+          beats: step.beats.flatMap((beat) =>
+            step.number === 4 && beat.eventType === "attackResolved"
+              ? [
+                  beat,
+                  { ...beat, id: "played", eventType: "cardPlayed" as const, text: "You play a prevention event." },
+                ]
+              : [beat],
+          ),
+        })),
+      }),
+    );
+    const [card, attack] = recap.columns[3]!.entries;
+    expect(card!.effects).not.toContain("Tigra was defeated.");
+    expect(attack!.effects).toEqual(["Tigra was defeated."]);
+  });
+
+  /** With Radioactive Man engaged: "After [he] activates against you, deal 1 damage to each character you control." */
+  const withRadioactiveMan = (): GameState => {
+    const [deckId, pile] = Object.entries(table.encounterDecks)[0]!;
+    const minion = pile.deck.at(-1)!;
+    const player = table.players[0]!;
+    return {
+      ...table,
+      encounterDecks: { ...table.encounterDecks, [deckId]: { ...pile, deck: pile.deck.slice(0, -1) } },
+      players: [{ ...player, playArea: [...player.playArea, minion] }],
+      instances: {
+        ...table.instances,
+        [minion]: {
+          ...table.instances[minion]!,
+          cardId: "21027" as never,
+          faceup: true,
+          engagedWith: player.playerId,
+        },
+      },
+    };
+  };
+
+  test("a minion's own ability that hurts every character is spelled out, and its attack's own hit is not", () => {
+    const recap = recapFrom(withRadioactiveMan());
+    const row = recap.columns[1]!.entries.find((entry) => entry.headline.startsWith("Radioactive Man"))!;
+    expect(row.effects).toEqual([
+      "Iron Man took 1 damage from Radioactive Man.",
+      "Tigra took 1 damage from Radioactive Man.",
+      "Mockingbird took 1 damage from Radioactive Man.",
+    ]);
   });
 
   test("a boost ability that waits for a revealed card's attack to deal damage is on that attack's row", () => {

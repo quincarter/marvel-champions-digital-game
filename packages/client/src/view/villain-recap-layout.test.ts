@@ -74,13 +74,14 @@ describe("villainRecapLayout", () => {
 
 describe("villainDockedRecapLayout", () => {
   const PANELS: readonly { name: string; kind: "rail" | "band"; panel: Rect }[] = [
+    { name: "rail 676 (1280x720)", kind: "rail", panel: { x: 596, y: 64, width: 676, height: 600 } },
     { name: "rail 600", kind: "rail", panel: { x: 680, y: 64, width: 600, height: 736 } },
     { name: "rail 760", kind: "rail", panel: { x: 680, y: 64, width: 760, height: 836 } },
     { name: "rail 1100", kind: "rail", panel: { x: 1460, y: 64, width: 1100, height: 1376 } },
     { name: "band tall 1024x768", kind: "band", panel: { x: 8, y: 64, width: 1008, height: 470 } },
   ];
   for (const { name, kind, panel } of PANELS) {
-    for (const tileCount of [3, 4, 5]) {
+    for (const tileCount of [3, 4, 5, 6, 9, 11]) {
       describe(`${name}, ${tileCount} tiles`, () => {
         const layout = villainDockedRecapLayout(panel, kind, tileCount);
         const inside = (r: Rect): boolean =>
@@ -106,6 +107,11 @@ describe("villainDockedRecapLayout", () => {
               expect(rectsOverlap(live[i]!, live[j]!), `rect ${i} overlaps rect ${j}`).toBe(false);
             }
           }
+        });
+
+        test("every tile keeps the width of a name and its figures", () => {
+          for (const tile of layout.tiles) expect(tile.width).toBeGreaterThanOrEqual(110);
+          for (const region of layout.regions) expect(region.height).toBeGreaterThanOrEqual(70);
         });
 
         test("steps 1, 3 and 5 stack left and step 2 sits right of them; step 4 is across the bottom (rail) or last (band)", () => {
@@ -164,14 +170,14 @@ describe("a phone's docked recap with many tiles (three heroes and hurt allies)"
   // The docked tab at 375x667: 373px of panel between the top bar and the hand, inflated by the layout's own margin.
   const margin = recapMarginFor("phone");
   const docked = { x: -margin, y: 64 - margin, width: 375 + margin * 2, height: 373 + margin * 2 };
-  for (const tileCount of [5, 6]) {
+  for (const tileCount of [2, 3]) {
     test(`${tileCount} tiles stay put over the steps`, () => {
       const layout = villainRecapLayout(docked, "phone", tileCount);
       expect(layout.tilesScroll).toBeUndefined();
-      expect(layout.regions[0]!.height).toBeGreaterThanOrEqual(56);
+      expect(layout.regions[0]!.height).toBeGreaterThanOrEqual(110);
     });
   }
-  for (const tileCount of [7, 9, 12]) {
+  for (const tileCount of [4, 5, 7, 9, 12]) {
     test(`${tileCount} tiles scroll with the steps instead of squeezing them out`, () => {
       const layout = villainRecapLayout(docked, "phone", tileCount);
       const region = layout.regions[0]!;

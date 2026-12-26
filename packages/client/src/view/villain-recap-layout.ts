@@ -23,8 +23,10 @@ const PAD_WIDE = 24;
 const GAP = 20;
 /** The shortest a tablet rail's tile gets: a label over figures, clear of each other (`drawTile`'s tight spacing). */
 const RAIL_TILE_MIN = 44;
-/** The least a phone's steps are left under the tiles: a step's bar and the start of its first row. */
-const PHONE_STEPS_MIN = 56;
+/** The least a phone's steps are left under the tiles: a step's bar and one whole row. */
+const PHONE_STEPS_MIN = 110;
+/** The narrowest a docked recap's tile gets before the tiles take another row: a short name, or its figures at full size. */
+const DOCKED_TILE_MIN = 110;
 const COLUMN_WEIGHTS = [1, 1.8, 1, 1.6, 0.95];
 
 /** The margin the ordinary layout keeps around its panel: a docked tab panel is inflated by it, to fill the dock's own. */
@@ -237,7 +239,7 @@ export function villainRecapLayout(bounds: Rect, formFactor: FormFactor, tileCou
 /**
  * The recap docked beside the table (B2 desktop, TB2 tablet landscape): "the step-by-step strip". The panel is the
  * dock's, which flexes with the window (about 440 to 1100 wide on desktop), so nothing here assumes a width. Header
- * (title, subtitle, FULL LOG and EXPAND at the right), the "what changed" tiles in one row, then
+ * (title, subtitle, FULL LOG and EXPAND at the right), the "what changed" tiles (in more rows once narrow), then
  * steps 1, 3 and 5 stacked compact in a left column with step 2's activations in a right column, step 4's reveals
  * across the bottom, and the footer: the auto-advance toggle and START PLAYER PHASE.
  *
@@ -262,10 +264,18 @@ export function villainDockedRecapLayout(panel: Rect, kind: "rail" | "band", til
 
   const tilesTop = top + 70;
   const tileGap = band ? 10 : 12;
-  const tileHeight = band ? 52 : 64;
-  const tileWidth = tileCount === 0 ? 0 : (width - tileGap * (tileCount - 1)) / tileCount;
+  const fitting = Math.max(1, Math.floor((width + tileGap) / (DOCKED_TILE_MIN + tileGap)));
+  const tileRows = Math.ceil(tileCount / fitting);
+  const tileCols = tileRows === 0 ? 1 : Math.ceil(tileCount / tileRows);
+  const tileHeight = band || tileRows > 1 ? 52 : 64;
+  const tileWidth = (width - tileGap * (tileCols - 1)) / tileCols;
   const tiles = Array.from({ length: tileCount }, (_, i): Rect => {
-    return { x: x + i * (tileWidth + tileGap), y: tilesTop, width: tileWidth, height: tileHeight };
+    return {
+      x: x + (i % tileCols) * (tileWidth + tileGap),
+      y: tilesTop + Math.floor(i / tileCols) * (tileHeight + 8),
+      width: tileWidth,
+      height: tileHeight,
+    };
   });
 
   const ctaHeight = hit.primary;
@@ -280,7 +290,7 @@ export function villainDockedRecapLayout(panel: Rect, kind: "rail" | "band", til
     height: ctaHeight,
   };
 
-  const areaTop = tilesTop + (tileCount > 0 ? tileHeight + 12 : 0);
+  const areaTop = tilesTop + (tileCount > 0 ? tileRows * (tileHeight + 8) + 4 : 0);
   const areaHeight = Math.max(0, cta.y - 12 - areaTop);
   if (band) {
     // TB2: steps 1, 3 and 5 stacked on the left, step 2 in the middle, step 4 on the right, each the area's full height.

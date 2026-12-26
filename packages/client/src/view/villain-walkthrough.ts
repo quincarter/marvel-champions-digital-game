@@ -251,6 +251,10 @@ export interface WalkthroughBeat {
    * activation it happened in (#1712). Absent for a facedown card, a minion whatever is under it.
    */
   readonly leftPlay?: { readonly instanceId: InstanceId; readonly cardId: CardId };
+  /** The character this beat saw damaged and by what, so the recap can tell an attack's own hit from other damage. */
+  readonly hurt?: { readonly targetInstanceId: InstanceId; readonly sourceInstanceId: InstanceId | null };
+  /** The character this beat saw take none of some damage (a tough status card, "cannot be dealt damage"). */
+  readonly unhurt?: InstanceId;
   /** The boost card this beat turned faceup (`boostCardFlipped`), so the reveal can stop on one with a Boost ability (#1342). */
   readonly boostInstanceId?: InstanceId;
   /** The seat the event is attributable to (its `playerId` / `controllerId`), or null when none is. */
@@ -286,6 +290,20 @@ const isBoostEffect = (event: GameEvent, activation: ActivationBeat): boolean =>
 const leftPlayOf = (event: GameEvent): WalkthroughBeat["leftPlay"] =>
   (event.type === "characterDefeated" || event.type === "cardDiscardedFromPlay") && !event.facedownAs
     ? { instanceId: event.instanceId, cardId: event.cardId }
+    : undefined;
+
+/** The character an event damaged (`WalkthroughBeat.hurt`). */
+const hurtOf = (event: GameEvent): WalkthroughBeat["hurt"] =>
+  event.type === "damageDealt" || event.type === "damagePlaced"
+    ? { targetInstanceId: event.targetInstanceId, sourceInstanceId: event.sourceInstanceId }
+    : undefined;
+
+/** The character an event says took none of its damage (`WalkthroughBeat.unhurt`); a partial prevention is not one. */
+const unhurtOf = (event: GameEvent): InstanceId | undefined =>
+  event.type === "damageNotDealt" ||
+  (event.type === "damagePrevented" &&
+    (event.nothingTaken || ["tough", "cancelled", "cannotTakeDamage"].includes(event.reason)))
+    ? event.targetInstanceId
     : undefined;
 
 export type StepStatus = "done" | "active" | "pending";
@@ -506,6 +524,8 @@ export function appendWalkthrough(
     if (!inPhase()) return;
     const revealing = activeIndex === VILLAIN_STEPS.indexOf("revealEncounterCards") ? revealed.at(-1) : undefined;
     const leftPlay = event && leftPlayOf(event);
+    const hurt = event && hurtOf(event);
+    const unhurt = event && unhurtOf(event);
     beats[activeIndex]!.push({
       id: `beat-${nextBeatId++}`,
       text,
@@ -517,6 +537,8 @@ export function appendWalkthrough(
       ...(event?.type === "damageDealt" && event.retaliate ? { retaliate: true as const } : {}),
       ...(event && activation && isBoostEffect(event, activation) ? { boostEffect: true as const } : {}),
       ...(leftPlay ? { leftPlay } : {}),
+      ...(hurt ? { hurt } : {}),
+      ...(unhurt ? { unhurt } : {}),
       ...(event?.type === "boostCardFlipped" ? { boostInstanceId: event.instanceId } : {}),
       ...(event?.type === "encounterCardRevealed" && event.inPlay ? { inPlay: true as const } : {}),
       ...(event?.type === "activeVillainChanged"

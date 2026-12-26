@@ -253,22 +253,25 @@ function drawTile(scene: Phaser.Scene, rect: Rect, change: RecapChange, phone: b
   // A narrow tile cuts the name only as a last resort, and never its "· YOU" tag (`fitTileLabel`). A tall tile first
   // lets the label take a second line, with its letters closed up: "THE MASTER OF / TIME" reads where "THE MASTE…" does not.
   const labelRoom = rect.width - padX * 2;
-  labelText.setText(
-    fitTileLabel(change.label, (candidate) => {
-      labelText.setText(candidate);
-      return labelText.width <= labelRoom;
-    }),
-  );
+  const fitLabel = (): void => {
+    labelText.setText(
+      fitTileLabel(change.label, (candidate) => {
+        labelText.setText(candidate);
+        return labelText.width <= labelRoom;
+      }),
+    );
+  };
+  fitLabel();
+  // Closing the letters up keeps "IRON MAN · YOU" whole on a tile a little too narrow for it.
+  if (labelText.text.includes("…") && rect.height < 70) {
+    labelText.setLetterSpacing(0);
+    fitLabel();
+  }
   if (labelText.text.includes("…") && !phone && rect.height >= 70) {
     labelText.setLetterSpacing(0).setWordWrapWidth(labelRoom).setText(change.label);
     if (labelText.getWrappedText().length > 2) {
       labelText.setLetterSpacing(typeRole.label.letterSpacing ?? 0).setWordWrapWidth(0);
-      labelText.setText(
-        fitTileLabel(change.label, (candidate) => {
-          labelText.setText(candidate);
-          return labelText.width <= labelRoom;
-        }),
-      );
+      fitLabel();
     }
   }
   const size = tight ? 18 : rect.height >= 70 ? 26 : 20;

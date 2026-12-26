@@ -120,12 +120,15 @@ const RESPONSE_EVENTS: ReadonlySet<string> = new Set([
 const isResponse = (beat: WalkthroughBeat): boolean =>
   beat.eventType !== undefined && RESPONSE_EVENTS.has(beat.eventType);
 
-/** A beat as the recap reads it: `allyGone` marks an ally's defeat or its leaving play another way (#1712). */
-type RecapBeat = WalkthroughBeat & { readonly allyGone?: true };
+/**
+ * A beat as the recap reads it: `allyGone` marks an ally's defeat or its leaving play another way, `friendlyHurt`
+ * damage to an identity or an ally (#1712).
+ */
+type RecapBeat = WalkthroughBeat & { readonly allyGone?: true; readonly friendlyHurt?: true };
 
 /**
  * A step's beats for the recap. Those that only narrate the screen's own stop ("Auto-advance paused…") are left out, as
- * nothing happened in them. An ally is told by what the card was as the phase began (`allyTiles` reads it the same way),
+ * nothing happened in them. An ally is told by what the card was as the phase began (as `allyTiles` does),
  * so a minion controlled as an ally counts; one that came into play since goes by its printed type. Its defeat is
  * followed by the log's "left play" for the same card, which the recap does not repeat.
  */
@@ -135,9 +138,12 @@ function recapBeats(beats: readonly WalkthroughBeat[], before: GameState | null,
     before && inPlayBefore.has(instanceId)
       ? categoriesOf(before, instanceId).includes("ally")
       : getCard(after, cardId)?.type === "ally";
+  const isFriendly = (id: InstanceId): boolean =>
+    categoriesOf(before && inPlayBefore.has(id) ? before : after, id).some((c) => c === "identity" || c === "ally");
   const defeated = new Set<InstanceId>();
   return beats.flatMap((beat): RecapBeat[] => {
     if (beat.pause) return [];
+    if (beat.hurt && isFriendly(beat.hurt.targetInstanceId)) return [{ ...beat, friendlyHurt: true }];
     if (!beat.leftPlay || !isAlly(beat.leftPlay)) return [beat];
     const { instanceId } = beat.leftPlay;
     if (beat.eventType === "characterDefeated") defeated.add(instanceId);
@@ -277,8 +283,8 @@ function otherSchemeTiles(
 
 /**
  * The allies whose hit points the phase changed share one tile, and those who left play in it another, so a narrow tile
- * never has to say both. One ally is named; more are counted, their hit points together. Without them the tiles said only the hero was hurt by a card
- * that hits every character (Concussive Blast, #1712).
+ * never has to say both. One ally is named; more are counted, their hit points together. Without them the tiles said
+ * only the hero was hurt by a card that hits every character (Concussive Blast, #1712).
  */
 function allyTiles(before: GameState | null, after: GameState, deps: EngineDeps, tile: TileFactory): RecapChange[] {
   if (!before) return [];
@@ -449,6 +455,34 @@ function effectLines(beats: readonly RecapBeat[]): string[] {
   });
 }
 
+/** The beat is the resolved attack's own hit on its target, or that hit coming to nothing (a tough status card). */
+const isOwnHit = (beat: RecapBeat, activation: ActivationBeat): boolean =>
+  activation.kind === "attack" &&
+  activation.resolved !== null &&
+  (beat.unhurt === activation.resolved.targetInstanceId ||
+    (beat.hurt?.targetInstanceId === activation.resolved.targetInstanceId &&
+      beat.hurt.sourceInstanceId === activation.enemyInstanceId));
+
+/** The attack dealt damage that none of these beats has seen land yet. */
+const hitPending = ({ activation, beats }: ActivationGroup): boolean =>
+  activation.kind === "attack" &&
+  (activation.resolved?.damageDealt ?? 0) > 0 &&
+  !beats.some((beat) => beat.activation?.resolved && isOwnHit(beat, activation));
+
+/**
+ * The beats an activation's row spells out, being neither a response nor part of its sum, so without this they show
+ * nowhere: retaliate (#444), what a boost card's own ability did, an ally leaving play, and every hit on a player's
+ * characters but the attack's own (Radioactive Man's 1 damage to each, #1712).
+ */
+function effectBeats(activation: ActivationBeat, members: readonly RecapBeat[]): RecapBeat[] {
+  const dealt = activation.kind === "attack" && (activation.resolved?.damageDealt ?? 0) > 0;
+  const own = dealt ? members.find((beat) => beat.activation?.resolved && isOwnHit(beat, activation)) : undefined;
+  return members.filter(
+    (beat) =>
+      beat !== own && (beat.retaliate || beat.allyGone || beat.friendlyHurt || (beat.boostEffect && !isResponse(beat))),
+  );
+}
+
 /** One villain or minion acting, from the beats of its activation: who it hit or schemed against, and the sum. */
 function activationEntryOf(
   activation: ActivationBeat,
@@ -490,11 +524,7 @@ function activationEntryOf(
     seat: target === viewer ? "YOU" : shortSeatName(after, target, viewer),
     seatIsViewer: target === viewer,
     boostInstanceIds: activation.boosts.map((boost) => boost.instanceId),
-    // None is a response or part of the sum, so without this they show nowhere: retaliate (#444), what a boost card's
-    // own ability did, and an ally leaving play (#1712).
-    effects: effectLines(
-      members.filter((beat) => beat.retaliate || beat.allyGone || (beat.boostEffect && !isResponse(beat))),
-    ),
+    effects: effectLines(effectBeats(activation, members)),
     responses: members.filter(isResponse).map(respond),
   };
 }
@@ -559,8 +589,13 @@ function splitRows(
     }
     // Retaliate answers the attack, so it stays on the attack's row even past a beat that would close it (#444); an ally
     // the attack defeated is its doing too, and so is a boost ability that waits for the damage (Sonic Boom, #1712).
+    // A card played before the damage lands answers the attack as well, and does not end its row.
     const ofAttack = beat.retaliate || beat.allyGone || beat.boostEffect;
-    if (aftermath && open && (ofAttack || (beat.eventType && AFTERMATH.has(beat.eventType)))) {
+    if (
+      aftermath &&
+      open &&
+      (ofAttack || (isResponse(beat) && hitPending(open)) || (beat.eventType && AFTERMATH.has(beat.eventType)))
+    ) {
       open.beats.push(beat);
       continue;
     }
