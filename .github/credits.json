@@ -59,7 +59,12 @@
       "Andr.maks asked for #1549 on Discord.",
       "justincasen1 asked for #1553 on Discord."
     ],
-    "v1.10.0": ["@GarethMagi reported #1608 on Discord.", "@ZanVanSer tested the first-launch download on a Mac."]
+    "v1.10.0": ["@GarethMagi reported #1608 on Discord.", "@ZanVanSer tested the first-launch download on a Mac."],
+    "v1.11.0": [
+      "@GarethMagi reported #1651 and asked for #1678 and #1679 on Discord.",
+      "@ZanVanSer reported #1677 and asked for #1678 and #1688 on Discord.",
+      "firedudeman750 reported the title screen's card count on Discord."
+    ]
   },
   "exclude": []
 }

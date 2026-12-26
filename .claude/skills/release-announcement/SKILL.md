@@ -103,6 +103,14 @@ Rules for the page:
   them with `curl` into a scratch folder and convert them with Pillow, which is on the rig: 1280 wide for a desktop
   shot, a phone shot left at its size, quality about 72 to 78. `img/og.jpg` is 1200x630, a crop of the top story's best
   screenshot. Keep each `<img>`'s `width` and `height` the file's real size.
+- **Videos:** H.264 `.mp4` under `img/`, muted, with `controls`, a `poster` frame of the same size and an `aria-label`.
+  A desktop clip can `autoplay` and `loop`; a phone clip gets `preload="none"` and no autoplay. The landing stage shows
+  the poster, so pick a frame that tells the story. A report with videos may reach about 4 MB.
+- **Many short animations:** v1.11.0's carousel (`.reel`) shows eleven without a script: muted `.mp4` clips with
+  `autoplay loading="lazy" preload="none"`, a `.webp` poster, and a `media` query on the source so reduced motion keeps the
+  poster. Check one in Playwright's WebKit too, since the iPhone, Mac and Linux apps use it: it has no scroll markers, and
+  the Windows build shows no AVIF and stops any looping video after one pass, even on a bare page, so start each clip on
+  its finished picture. The section images show every slide.
 - Don't leave a test build's numbers unexplained: if a shot shows a made-up version, say so in its caption.
 - **No new `html` or `body` rules beyond the ones already there,** and use `max-width` and `min-width` media queries,
   which the history page turns into container queries.
@@ -157,12 +165,20 @@ or post to Discord yourself.
   release PR's notes from `## [<version>]` through **Special thanks**. Quin puts it on top of the release once it's
   published (`gh release edit <version> --notes-file …`). The release workflow writes the draft's notes, so edit a
   draft only if Quin asks.
-- `discord-post.md`: one message for Discord #announcements, English first, then the same in Spanish, under 4,000
-  characters in all (Discord's limit with Nitro; count with `wc -m`). No image links: the report link unfurls with
-  `og.jpg`. A headline, a few short bullets of what players get, the report links in both languages, the downloads
-  link to the website's download section (`https://champions-digital-game.com/#download`, easier to navigate than
-  the GitHub release page; Quin, 2026-11-18) and a thank-you naming
-  the reporters and contributors. Plain words, no em dashes.
+- `discord-post.md`: one message for Discord #announcements, both languages in one file, under 4,000 characters in all
+  (Discord's limit with Nitro; count characters, not bytes). The format (Quin, 2026-12-22), as in v1.10.0's and
+  v1.11.0's:
+  - `@everyone` on the first line, then `# <version>: <headline>`.
+  - Each item under its own `## <emoji> <Heading>`, with one short plain paragraph below it. No bullets and no bold
+    openers.
+  - Last, `## 🔗 Links` with the report link and the downloads link to the website's download section
+    (`https://champions-digital-game.com/#download`, easier to navigate than the GitHub release page; Quin,
+    2026-11-18), then a thank-you naming the reporters and contributors.
+  - A `---` line, then the same sections in Spanish from `# <version>: <headline>` on, without a second `@everyone`,
+    linking the Spanish report.
+
+  No image links: the report link unfurls with `og.jpg`. Plain words, no em dashes.
+
 - **Say only what's live.** A feature that needs setup outside the repo (a Cloudflare bucket, a domain, a secret, an
   npm token) is described by what it does, with no address or date promised, until the setup is confirmed. Check with
   `curl` (a domain answering, a Worker route returning its own error rather than a DNS failure) and say in the PR what
@@ -172,8 +188,8 @@ or post to Discord yourself.
 
 - `RELEASE_NOTICE_VERSION` in `packages/client/src/view/release-notice.ts`, which `view/release-notice.test.ts` checks
   has a report.
-- The `/shadowland-info.html` redirect in `netlify.toml`, which older builds' title bar opens. It lives wherever the
-  game itself is served; if the game has moved off Netlify, update the redirect in its new host's config too.
+- The `/shadowland-info.html` redirect, which older builds' title bar opens, in both of the game's hosts' configs:
+  `netlify.toml` and `packages/client/cloudflare/game/_redirects`.
 - A changie fragment: `changie new -k Added -b "The <version> release report has its own page on the site, at /releases/<version>/"`.
 
 ## 7. Check and ship

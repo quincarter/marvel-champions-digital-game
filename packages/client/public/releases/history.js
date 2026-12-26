@@ -251,7 +251,7 @@
   function reportStyles(css) {
     return `
       :host { display: block; container: report / inline-size; }
-      a:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+      a:focus-visible, video:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
       ${css
         .replace(/@font-face\s*\{[^}]*\}/g, "")
         .replace(/(^|\})\s*html\s*\{[^}]*\}/g, "$1")
@@ -268,7 +268,9 @@
     const page = new DOMParser().parseFromString(await fetchOk(url, (r) => r.text()), "text/html");
     page.querySelectorAll("[data-history-link]").forEach((link) => link.remove());
     for (const el of page.querySelectorAll("[src]")) el.src = new URL(el.getAttribute("src"), url).href;
-    for (const el of page.querySelectorAll("[href]")) el.href = new URL(el.getAttribute("href"), url).href;
+    for (const el of page.querySelectorAll("[poster]")) el.poster = new URL(el.getAttribute("poster"), url).href;
+    for (const el of page.querySelectorAll('[href]:not([href^="#"])'))
+      el.href = new URL(el.getAttribute("href"), url).href;
     const report = {
       css: reportStyles([...page.querySelectorAll("style")].map((s) => s.textContent).join("\n")),
       html: page.body.innerHTML,
@@ -436,6 +438,15 @@
         draw(`${stripHtml(entry, index)}<div id="report"></div>${notesHtml(release)}${pagerHtml(index)}`);
         reportRoot = main.querySelector("#report").attachShadow({ mode: "open" });
         reportRoot.innerHTML = `<style>${report.css}</style>${report.html}`;
+        // A link inside the report scrolls to its target: the address bar's # names the release.
+        reportRoot.addEventListener("click", (event) => {
+          const link = event.target.closest('a[href^="#"]');
+          if (!link) return;
+          event.preventDefault();
+          reportRoot
+            .getElementById(link.getAttribute("href").slice(1))
+            ?.scrollIntoView({ block: "nearest", inline: "center" });
+        });
       } else {
         const release = await loadNotes(entry.version);
         if (id !== routeId) return;
@@ -561,7 +572,7 @@
     const bar = siteBar ? [...siteBar.querySelectorAll("a[href], button")] : [];
     const toggle = [...languageGroup.querySelectorAll("button")];
     const strip = [...main.querySelectorAll(".strip a")];
-    const inReport = reportRoot ? [...reportRoot.querySelectorAll("a[href]")] : [];
+    const inReport = reportRoot ? [...reportRoot.querySelectorAll("a[href], video[controls]")] : [];
     const below = [...main.querySelectorAll(".state a, .notes a[href], .notes summary, .page a[href], .pager a")];
     return [...new Set([...bar, ...toggle, ...strip, ...inReport, ...below])].filter(visible);
   }
@@ -606,7 +617,11 @@
 
   function confirm() {
     const active = focusedEl();
-    if (active && active !== document.body && active !== main) active.click();
+    // A click on a video does nothing: its controls are out of a controller's reach.
+    if (active instanceof HTMLVideoElement) {
+      if (active.paused) active.play().catch(() => {});
+      else active.pause();
+    } else if (active && active !== document.body && active !== main) active.click();
     else intoRail();
   }
 

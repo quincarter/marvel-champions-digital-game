@@ -28,11 +28,11 @@ const rows = async (page: Page): Promise<RowBox[]> =>
 
 /** Every drawn row's hero name is on screen, in the roster's panel. */
 const expectRowsReadable = async (page: Page, when: string): Promise<void> => {
-  const panel = (await hook<Rect>(page, "__mcRosterPickerDebug", "panel"))!;
+  const list = (await hook<Rect>(page, "__mcRosterPickerDebug", "list"))!;
   const shown = (await visibleTexts(page)).filter((t) => t.scene === "CampaignRoster").map((t) => t.text.toUpperCase());
   for (const row of await rows(page)) {
     // A row scrolled out of the list's view is not on screen, so its words are not either.
-    if (row.rect.y < panel.y || row.rect.y + row.rect.height > panel.y + panel.height) continue;
+    if (row.rect.y < list.y || row.rect.y + row.rect.height > list.y + list.height) continue;
     expect(
       shown.some((text) => text.includes(row.name.toUpperCase())),
       `${row.name}'s name is drawn ${when}`,
@@ -75,14 +75,14 @@ test("issue #272: a picker row keeps its words after a finger or the mouse leave
   await waitFor(async () => ((await rows(page)).length >= 2 ? true : null), "the deck picker draws its rows");
   await expectRowsReadable(page, "when the picker opens");
 
-  const panel = (await hook<Rect>(page, "__mcRosterPickerDebug", "panel"))!;
+  const list = (await hook<Rect>(page, "__mcRosterPickerDebug", "list"))!;
   const inside = (): Promise<RowBox> =>
     waitFor(async () => {
       const found = (await rows(page)).find(
-        (row) => row.rect.y >= panel.y && row.rect.y + row.rect.height <= panel.y + panel.height,
+        (row) => row.rect.y >= list.y && row.rect.y + row.rect.height <= list.y + list.height,
       );
       return found ?? null;
-    }, "a row inside the panel");
+    }, "a row inside the list");
   const target = await inside();
   const at = { x: target.rect.x + target.rect.width / 2, y: target.rect.y + target.rect.height / 2 };
   if (phone) {
