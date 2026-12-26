@@ -1,6 +1,6 @@
 # mc-moment-board
 
-Agents of S.H.I.E.L.D.'s signature moment (#1682): the Executive Board round a table, a lamp that burns lower as
+Agents of S.H.I.E.L.D.'s signature moment on the Aftermath and the Finale (#1682): the Executive Board round a table, a lamp that burns lower as
 secrets mount, a flipped member's chair turned away (MC50 pp. 6, 9). It never reads or says who the mole is.
 
 ```html

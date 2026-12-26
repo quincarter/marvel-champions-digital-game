@@ -49,6 +49,7 @@ vi.mock("../start-route.js", () => ({
   campaignStartTarget: (id: string, expert: boolean) => ({ key: "CampaignBriefing", data: { id, expert } }),
 }));
 vi.mock("../../../views/finale/mc-finale-page/mc-finale-page.js", () => ({}));
+vi.mock("../moment-model.js", () => ({ runMomentOf: () => null }));
 vi.mock("./page-model.js", () => ({ finalePageModelOf: (input: unknown) => input }));
 vi.mock("../../../ui/transitions.js", () => ({
   requestScreenAsync: async (_scene: unknown, key: string, data: unknown) => {

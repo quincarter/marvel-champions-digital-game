@@ -2,44 +2,16 @@ import { css } from "lit";
 
 /** A dark boardroom in the campaign's blue, one lamp. The SVG slices to the stage, the chairs staying in the middle. */
 export const McMomentBoardStyles = css`
-  :host {
-    display: block;
-    min-width: 0;
-    font-family: var(--mc-font-body);
-    color: var(--mc-text-paper);
-  }
-  section {
-    margin: 0 5px 5px 0;
-    border: 3px solid var(--mc-line-paper);
+  .frame {
     background: color-mix(in srgb, var(--mc-fill-cost) 16%, var(--mc-fill-void));
-    box-shadow: 5px 5px 0 var(--mc-line-void);
-    overflow: hidden;
   }
-  h2,
-  h3,
-  p {
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
-  h2,
   h3 {
     font-family: var(--mc-font-display);
     font-weight: 400;
     letter-spacing: 1px;
   }
-  h2 {
-    padding: 8px 12px 0;
-    font-size: 26px;
-    color: var(--mc-text-caution);
-  }
-  .summary {
-    padding: 0 12px 6px;
-    font-weight: 800;
-    font-size: 15px;
-    line-height: 1.3;
-  }
   .stage {
-    height: clamp(150px, 42vw, 240px);
+    height: clamp(150px, 56cqw, 240px);
     border-block: 2px solid var(--mc-line-void);
   }
   svg {
@@ -134,28 +106,29 @@ export const McMomentBoardStyles = css`
     font-size: 12px;
     font-weight: 800;
   }
-  .note {
-    padding: 8px 12px 10px;
-    border-top: 1px solid color-mix(in srgb, var(--mc-line-paper) 25%, transparent);
-    font-size: 12px;
-    line-height: 1.4;
-  }
-  @media (max-height: 500px) {
+  /* A phone held sideways: the heading and its sentence share a line, so the counts clear the action bar. */
+  @container mc-screen (max-height: 500px) {
+    .frame {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+    }
+    .frame > * {
+      width: 100%;
+    }
+    .frame > h2,
+    .frame > .summary {
+      width: auto;
+    }
     .stage {
-      height: 116px;
+      height: 104px;
     }
   }
 
-  /* The lamp flickers on, the chairs arrive, the files land. */
+  /* The lamp warms up, the chairs arrive, the files land. */
   @keyframes mc-board-lamp {
-    0%,
-    25%,
-    45% {
+    from {
       opacity: 0;
-    }
-    15%,
-    35% {
-      opacity: 0.3;
     }
   }
   @keyframes mc-board-chair {

@@ -16,6 +16,7 @@ import type { CampaignFinaleData, CampaignUnlocksData } from "../routes.js";
 import type { CampaignRouteStart, CampaignScreenView } from "../shared/campaign-screen-host.js";
 import { campaignStartTarget } from "../start-route.js";
 import { LOADING, type StatusState } from "../status/status-state.js";
+import { runMomentOf } from "../moment-model.js";
 import { finalePageModelOf } from "./page-model.js";
 import { refreshUnlocks, runProgress, unlocks } from "../../../progression/progression.js";
 import type { RunProgress } from "../../../progression/run-progress.js";
@@ -178,6 +179,7 @@ export function startFinaleScreen(
         glyphs: { primary: hints.glyph("confirm") },
         splash,
         runProgress: runAdded,
+        moment: record && !status ? runMomentOf(record, lastNodeId, leases) : null,
       });
     },
     focus: () => ({

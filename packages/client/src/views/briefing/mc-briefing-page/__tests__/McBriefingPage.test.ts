@@ -48,6 +48,31 @@ const base = {
 };
 
 describe("mc-briefing-page", () => {
+  it("puts the campaign's moment above the speaker, and leaves it out under a seat call", async () => {
+    const moment = {
+      kind: "photograph",
+      key: "page-order",
+      reducedMotion: true,
+      heading: "Hope's photograph",
+      summary: "",
+      pictureLabel: "",
+      notes: [],
+      name: "Hope Summers",
+      cardId: "40130",
+      picture: { src: null },
+      scratches: { total: 0, old: 0 },
+      morlocks: { count: 0, text: "" },
+    };
+    const el = await mount("mc-briefing-page", { model: { ...base, moment } });
+    const story = [...find(el, ".story")!.children].map((child) => child.localName);
+    expect(story.slice(0, 2)).toEqual(["mc-moment-photograph", "mc-briefing-speaker"]);
+    document.body.replaceChildren();
+    const seat = await mount("mc-briefing-page", {
+      model: { ...base, moment, plan: { ...base.plan, seatCall: true } },
+    });
+    expect(find(seat, "mc-moment-photograph")).toBeNull();
+  });
+
   it("composes the wide layout: the story and Handled for you on the left, the decks and the easier start on the right", async () => {
     const el = await mount("mc-briefing-page", { model: base });
     const stops = stopsOf(el);

@@ -18,6 +18,7 @@ import "../../../components/briefing/mc-briefing-speaker/mc-briefing-speaker.js"
 import "../../../components/briefing/mc-briefing-watch-strip/mc-briefing-watch-strip.js";
 import "../../../components/campaign/mc-campaign-page/mc-campaign-page.js";
 import "../../../components/campaign/mc-campaign-status/mc-campaign-status.js";
+import { briefingMomentTemplate } from "../../../components/campaign/moments/briefing-moment-template.js";
 import { EntranceController } from "../../../components/campaign/shared/entrance.controller.js";
 import { EntranceStyles } from "../../../components/campaign/shared/entrance.styles.js";
 import { ModalController } from "../../../dom/modal-controller.js";
@@ -181,7 +182,8 @@ export class McBriefingPage extends BriefingElement {
       ${
         plan.seatCall
           ? nothing
-          : html`${m.speaker ? html`<mc-briefing-speaker ?phone=${m.phone} .model=${m.speaker}></mc-briefing-speaker>` : nothing}
+          : html`${briefingMomentTemplate(m.moment)}
+            ${m.speaker ? html`<mc-briefing-speaker ?phone=${m.phone} .model=${m.speaker}></mc-briefing-speaker>` : nothing}
             ${m.differences ? html`<mc-briefing-differences .model=${m.differences}></mc-briefing-differences>` : nothing}
             ${
               plan.hasPool && m.pool

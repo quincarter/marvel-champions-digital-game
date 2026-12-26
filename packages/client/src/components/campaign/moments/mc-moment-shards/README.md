@@ -1,6 +1,6 @@
 # mc-moment-shards
 
-Age of Apocalypse's signature moment (#1682): a crystal of one shard a mission of the log sheet, gold where won, dark
+Age of Apocalypse's signature moment on the Aftermath and the Finale (#1682): a crystal of one shard a mission of the log sheet, gold where won, dark
 where lost, this scenario's one lighting, with the Overseers named (MC45 pp. 5, 8, 24).
 
 ```html

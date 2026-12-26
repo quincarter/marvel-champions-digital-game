@@ -14,10 +14,11 @@ import type { MomentInput } from "./moment.js";
  * The cells whose effect lasts into every later game (MC45 p. 24). The others remove or give cards at once, which the
  * recap under the moment lists by name.
  */
-const LASTING: Readonly<Record<string, MessageKey>> = {
-  "liberate.won": "moment.shards.next.liberate",
-  "evacuate.lost": "moment.shards.next.evacuate",
-  "sabotage.lost": "moment.shards.next.sabotage",
+const LASTING: Readonly<Record<string, { readonly key: MessageKey; readonly card: string }>> = {
+  // Desperate Measures, Panicked Refugees, North American Sea Wall.
+  "liberate.won": { key: "moment.shards.next.liberate", card: "45176" },
+  "evacuate.lost": { key: "moment.shards.next.evacuate", card: "45178" },
+  "sabotage.lost": { key: "moment.shards.next.sabotage", card: "45177" },
 };
 
 const resultOf = (shared: CampaignLog["shared"], field: string): "won" | "lost" | null => {
@@ -47,6 +48,8 @@ export function aoaMomentOf(input: MomentInput): CampaignMomentModel | null {
   const newest = AOA_MISSIONS.find(
     (row) => resultOf(record.shared, row.resultField) && !resultOf(won.entry.logBefore.shared, row.resultField),
   );
+  // Scenario #5 plays Protect the Professor, which no row of the sheet records (MC45 p. 20).
+  if (!newest) return null;
 
   // The order the missions were played; those still to come keep the sheet's order after them.
   const playedAt = (field: string): number => {
@@ -70,12 +73,10 @@ export function aoaMomentOf(input: MomentInput): CampaignMomentModel | null {
       };
     });
 
-  const result = newest ? resultOf(record.shared, newest.resultField)! : null;
-  const summary = newest
-    ? t(`moment.shards.summary.${result!}`, { mission: input.cardName(newest.cardId as string) })
-    : t("moment.shards.summary.none");
+  const result = resultOf(record.shared, newest.resultField)!;
+  const summary = t(`moment.shards.summary.${result}`, { mission: input.cardName(newest.cardId as string) });
 
-  const lasting = newest ? LASTING[`${newest.id}.${result}`] : undefined;
+  const lasting = LASTING[`${newest.id}.${result}`];
 
   const beaten = struckOverseers(record.shared);
   const drawn = drawnOverseer(won.entry);
@@ -89,7 +90,7 @@ export function aoaMomentOf(input: MomentInput): CampaignMomentModel | null {
   return {
     kind: "shards",
     key: `moment:${record.id}:${won.at}`,
-    covers: newest?.resultField ?? "missions",
+    covers: newest.resultField,
     reducedMotion: input.reducedMotion,
     heading: t("moment.shards.heading"),
     summary,
@@ -102,6 +103,6 @@ export function aoaMomentOf(input: MomentInput): CampaignMomentModel | null {
     overseer,
     earlierOverseers:
       others.length > 0 ? t("moment.shards.overseer.earlier", { names: others.map(overseerName).join(", ") }) : null,
-    note: record.status === "active" && lasting ? t(lasting) : null,
+    note: record.status === "active" && lasting ? t(lasting.key, { card: input.cardName(lasting.card) }) : null,
   };
 }

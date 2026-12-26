@@ -59,6 +59,7 @@ export function aosMomentOf(input: MomentInput): CampaignMomentModel | null {
         ? t("moment.board.summary.clean")
         : tPlural("moment.board.summary.held", total);
   const flip = AOS_BOARD_MEMBER_LOG.flipAtSecrets;
+  const flipsAt = won.entry.modes.expert ? flip.expert : flip.standard;
 
   return {
     kind: "board",
@@ -78,7 +79,7 @@ export function aosMomentOf(input: MomentInput): CampaignMomentModel | null {
         .join(" "),
     }),
     // The lamp is full with nothing held and low once every chair is at the flip.
-    light: Math.max(0, 1 - total / (flip.standard * members.length)),
+    light: Math.max(0, 1 - total / (flipsAt * members.length)),
     members,
     note:
       record.status !== "active"

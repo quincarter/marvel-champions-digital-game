@@ -1,6 +1,6 @@
 /** The front page, the Board and the shards against real runs' logs: only what each log says. */
 import { beforeAll, describe, expect, it } from "vitest";
-import { AOA_MISSIONS } from "@mc/cards";
+import { AOA_MISSIONS, AOA_OVERSEERS } from "@mc/cards";
 import { POOL_CARDS, POOL_DEPS } from "../../content/pool.js";
 import { CampaignService } from "../../campaign/campaign-service.js";
 import { seedAoaRun, seedAosRun, seedFneRun } from "../../campaign/dev-fixtures.js";
@@ -16,12 +16,16 @@ const service = new CampaignService({
   campaignDeps: { pool: Object.fromEntries(byId) },
   engineDeps: POOL_DEPS,
 });
-const moment = <T>(record: CampaignRecord, nodeId: string): T | null =>
+const HEROES = [
+  { seatNumber: 1, name: "Daredevil", face: null },
+  { seatNumber: 2, name: "Echo", face: null },
+];
+const moment = <T>(record: CampaignRecord, nodeId: string, heroes = HEROES): T | null =>
   campaignMomentOf({
     record,
     definition: service.definitionFor(record),
     nodeId,
-    hero: { name: "Daredevil", face: null },
+    heroes,
     reducedMotion: false,
     cardName,
   }) as T | null;
@@ -33,6 +37,26 @@ const covered = (record: CampaignRecord, field: string) =>
     heroName: (id) => id,
     cardType: (id) => byId.get(id)?.type,
   }).filter((row) => row.field === field);
+
+const withVillain = (record: CampaignRecord, node: string, option: string): CampaignRecord => ({
+  ...record,
+  shared: { ...record.shared, [`villain.${node}`]: { kind: "choice", option } },
+});
+/** `record` with its won game of `node` having checked "Trust Established?", or not. */
+const withTrust = (record: CampaignRecord, node: string, trust: boolean): CampaignRecord => ({
+  ...record,
+  history: record.history.map((entry) =>
+    entry.nodeId === node
+      ? {
+          ...entry,
+          steps: [
+            ...entry.steps,
+            ...(trust ? [{ ...entry.steps[0]!, writes: [{ field: "trustEstablished" } as never], choices: [] }] : []),
+          ],
+        }
+      : entry,
+  ),
+});
 
 describe("the Fear No Evil front page", () => {
   let one: CampaignRecord;
@@ -55,7 +79,8 @@ describe("the Fear No Evil front page", () => {
     expect(m.covers).toBe(`completed.${node}`);
     expect(covered(one, m.covers)).toHaveLength(1);
     expect(m.note).toContain("(MC60 p. 8)");
-    for (const story of m.stories) expect(story.mark.label).not.toBe("Solved");
+    // Nothing else has been played after one game.
+    expect(m.stories).toEqual([]);
   });
 
   it("tells the earlier cases as the log has them, solved only where they stand solved", () => {
@@ -64,11 +89,75 @@ describe("the Fear No Evil front page", () => {
     expect(m.stories.filter((story) => story.mark.label === "Solved")).toHaveLength(solved - 1);
   });
 
-  it("says a game lost as lost", () => {
-    const node = lost.history.at(-1)!.nodeId as string;
-    const m = moment<FrontPageMomentModel>(lost, node)!;
-    expect(m.headline).toMatch(/gets away$/);
-    expect(m.flash).toBe("Late edition");
+  it("has no page for a scenario that was not won", () => {
+    expect(moment(lost, lost.history.at(-1)!.nodeId as string)).toBeNull();
+  });
+
+  it("says won over or stopped, never beaten, of Typhoid Mary (MC60 p. 5)", () => {
+    const node = lastWon(one);
+    const mary = withVillain(one, node, "typhoid_mary");
+    for (const [trust, headline] of [
+      [false, "Typhoid Mary stopped!"],
+      [true, "Typhoid Mary won over!"],
+    ] as const) {
+      const m = moment<FrontPageMomentModel>(withTrust(mary, node, trust), node)!;
+      expect(m.headline).toBe(headline);
+    }
+  });
+
+  it("says the same of her in a later page's side column", () => {
+    const node = three.history[0]!.nodeId as string;
+    const mary = withVillain(three, node, "typhoid_mary");
+    const title = service.definitionFor(three).graph.nodes.find((each) => each.id === node)!.label;
+    for (const [trust, text] of [
+      [false, "Typhoid Mary was stopped."],
+      [true, "Typhoid Mary came to trust you."],
+    ] as const) {
+      const m = moment<FrontPageMomentModel>(withTrust(mary, node, trust), lastWon(three))!;
+      expect(m.stories.find((story) => story.title === title)!.text).toBe(text);
+    }
+  });
+
+  it("counts the lost games it took", () => {
+    const node = lastWon(one);
+    const entry = one.history[0]!;
+    const retried: CampaignRecord = { ...one, history: [{ ...entry, outcome: "lost" }, entry] };
+    expect(moment<FrontPageMomentModel>(retried, node)!.deck).toContain("It took a lost game first.");
+  });
+
+  it("leaves a case lost and unsettled open, named or not", () => {
+    const node = lastWon(one);
+    const other = service.definitionFor(one).graph.nodes.find((each) => each.id !== node && each.id !== "kingpin")!;
+    const open: CampaignRecord = {
+      ...one,
+      history: [{ ...one.history[0]!, nodeId: other.id, outcome: "lost" }, ...one.history],
+    };
+    for (const [record, text] of [
+      [withVillain(open, other.id, "bullseye"), "Lost to Bullseye. The case is still open."],
+      [withVillain(open, other.id, ""), "Beaten there. The case is still open."],
+    ] as const) {
+      const story = moment<FrontPageMomentModel>(record, node)!.stories[0]!;
+      expect([story.mark.label, story.text]).toEqual(["Open", text]);
+    }
+  });
+
+  it("names a hero still standing, and one alone on their own", () => {
+    const node = lastWon(one);
+    const satOut: CampaignRecord = {
+      ...one,
+      seats: one.seats.map((seat, index) =>
+        index === 0 ? { ...seat, fields: { ...seat.fields, remainingHp: { kind: "number", value: 0 } } } : seat,
+      ),
+    };
+    expect(moment<FrontPageMomentModel>(satOut, node)!.hero.name).toBe("Echo");
+    const alone = moment<FrontPageMomentModel>({ ...one, seats: one.seats.slice(0, 1) }, node, HEROES.slice(0, 1))!;
+    expect(alone.deck).toMatch(/^Daredevil closes the case: /);
+  });
+
+  it("still prints a page from a log with nothing in it", () => {
+    const m = moment<FrontPageMomentModel>({ ...one, shared: {} }, lastWon(one))!;
+    expect(m.headline).toMatch(/beaten!$/);
+    expect(m.headline).not.toContain("undefined");
   });
 
   it("claims no win for a case a loss turned back to Failed", () => {
@@ -101,6 +190,24 @@ describe("the Board convenes", () => {
     expect(m.covers).toBe("secrets1");
     expect(covered(one, m.covers).length).toBeGreaterThan(0);
     expect(m.note).toContain("(MC50 p. 6)");
+  });
+
+  it("lowers the lamp by the flip the game was played at, three secrets a member in expert", () => {
+    const expert: CampaignRecord = {
+      ...one,
+      history: one.history.map((entry) => ({ ...entry, modes: { ...entry.modes, expert: true } })),
+    };
+    expect(moment<BoardMomentModel>(one, "black-widow")!.light).toBeCloseTo(1 - 5 / 12);
+    expect(moment<BoardMomentModel>(expert, "black-widow")!.light).toBeCloseTo(1 - 5 / 9);
+  });
+
+  it("says nothing changed when the log before this mission is missing", () => {
+    const old: CampaignRecord = {
+      ...flipped,
+      history: flipped.history.map((entry) => ({ ...entry, logBefore: { ...entry.logBefore, shared: {} } })),
+    };
+    expect(moment<BoardMomentModel>(old, "modok")!.members.map((member) => member.change)).toEqual([null, null, null]);
+    expect(moment({ ...flipped, shared: {} }, "modok")).toBeNull();
   });
 
   it("turns a flipped member's chair", () => {
@@ -145,6 +252,35 @@ describe("the M'Kraan shards", () => {
     const m = moment<ShardsMomentModel>(lostMission, "unus")!;
     expect(m.shards[0]).toMatchObject({ state: "lost", newest: true, stateText: "Lost" });
     expect(m.pictureLabel).toContain("Lost.");
-    expect(m.note === null || m.note.includes("(MC45 p. 24)")).toBe(true);
+    expect(m.note).toBe(
+      "For the rest of the campaign, each player must shuffle a copy of Panicked Refugees into their deck at the start " +
+        "of each game. (MC45 p. 24)",
+    );
+  });
+
+  it("tells a defeated Overseer from an escaped one, and names those defeated before", () => {
+    const escaped = moment<ShardsMomentModel>(won, lastWon(won))!;
+    const name = /^(.+) was not defeated/.exec(escaped.overseer!)![1]!;
+    expect(escaped.earlierOverseers).toBeNull();
+    const [other] = AOA_OVERSEERS.filter((each) => cardName(each.cardId as string) !== name);
+    const drawn = AOA_OVERSEERS.find((each) => cardName(each.cardId as string) === name)!;
+    const struck: CampaignRecord = {
+      ...won,
+      shared: { ...won.shared, overseers: { kind: "strikeList", struck: [other!.name, drawn.name] } },
+    };
+    const m = moment<ShardsMomentModel>(struck, lastWon(won))!;
+    expect(m.overseer).toMatch(new RegExp(`^${name}.*defeated`));
+    expect(m.overseer).not.toContain("was not defeated");
+    expect(m.earlierOverseers).toContain(cardName(other!.cardId as string));
+    expect(m.earlierOverseers).not.toContain(name);
+  });
+
+  it("says nothing of a game that settled no mission", () => {
+    const node = lastWon(won);
+    const none: CampaignRecord = {
+      ...won,
+      shared: won.history.at(-1)!.logBefore.shared,
+    };
+    expect(moment(none, node)).toBeNull();
   });
 });

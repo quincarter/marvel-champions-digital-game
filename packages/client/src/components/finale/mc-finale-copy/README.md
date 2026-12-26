@@ -21,3 +21,6 @@ The finale's words and buttons: the caption, the headline, the stat boxes, the b
 - `mc-finale-copy.ts`: the define file (registers the element once)
 - `mc-finale-copy.styles.ts`: the constructible stylesheet
 - `__tests__/`: the tests
+
+The `compact` attribute puts the headline on one line where it fits and tightens the boxes, for a column the campaign
+moment shares (#1682).

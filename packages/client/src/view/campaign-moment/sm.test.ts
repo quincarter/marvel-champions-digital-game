@@ -20,7 +20,7 @@ const moment = (record: CampaignRecord, nodeId: string) =>
     record,
     definition: service.definitionFor(record),
     nodeId,
-    hero: { name: "Ghost-Spider", face: null },
+    heroes: [{ seatNumber: 1, name: "Ghost-Spider", face: null }],
     reducedMotion: false,
     cardName: (id) => id,
   }) as WebMomentModel | null;

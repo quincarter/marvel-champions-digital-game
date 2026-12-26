@@ -7,13 +7,19 @@ import { aosMomentOf } from "./aos.js";
 import { fneMomentOf } from "./fne.js";
 import { smMomentOf } from "./sm.js";
 
+export interface MomentHero {
+  readonly seatNumber: number;
+  readonly name: string;
+  readonly face: PictureSource | null;
+}
+
 export interface MomentInput {
   readonly record: CampaignLog & { readonly id: string };
   readonly definition: CampaignDefinition;
-  /** The issue just won. */
+  /** The scenario just won. */
   readonly nodeId: string;
-  /** The run's first hero. */
-  readonly hero: { readonly name: string; readonly face: PictureSource | null };
+  /** The run's heroes, in seat order. */
+  readonly heroes: readonly MomentHero[];
   readonly reducedMotion: boolean;
   /** A card's name in the player's card language. */
   readonly cardName: (cardId: string) => string;

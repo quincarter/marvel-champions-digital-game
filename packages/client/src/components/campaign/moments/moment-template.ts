@@ -6,13 +6,17 @@ import "./mc-moment-shards/mc-moment-shards.js";
 import "./mc-moment-web/mc-moment-web.js";
 import type { CampaignMomentModel } from "../../../view/campaign-moment/moment.types.js";
 
-export function momentTemplate(moment: CampaignMomentModel | null | undefined) {
+export function momentTemplate(
+  moment: CampaignMomentModel | null | undefined,
+  /** A moment that shares a column that must not scroll; only the front page has a smaller form. */
+  options: { readonly compact?: boolean } = {},
+) {
   if (!moment) return nothing;
   switch (moment.kind) {
     case "web":
       return html`<mc-moment-web .model=${moment}></mc-moment-web>`;
     case "front-page":
-      return html`<mc-moment-front-page .model=${moment}></mc-moment-front-page>`;
+      return html`<mc-moment-front-page ?compact=${options.compact ?? false} .model=${moment}></mc-moment-front-page>`;
     case "board":
       return html`<mc-moment-board .model=${moment}></mc-moment-board>`;
     case "shards":

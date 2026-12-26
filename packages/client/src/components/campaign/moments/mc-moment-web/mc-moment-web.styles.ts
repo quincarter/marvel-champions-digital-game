@@ -5,37 +5,8 @@ import { css } from "lit";
  * fits any width with no sideways scroll; only transform and opacity move.
  */
 export const McMomentWebStyles = css`
-  :host {
-    display: block;
-    min-width: 0;
-    font-family: var(--mc-font-body);
-    color: var(--mc-text-paper);
-  }
-  section {
-    border: 3px solid var(--mc-line-paper);
+  .frame {
     background: color-mix(in srgb, var(--mc-fill-cost) 22%, var(--mc-fill-ink));
-    box-shadow: 5px 5px 0 var(--mc-line-void);
-    margin: 0 5px 5px 0;
-    overflow: hidden;
-  }
-  h2 {
-    margin: 0;
-    padding: 8px 12px 0;
-    font-family: var(--mc-font-display);
-    font-weight: 400;
-    font-size: 26px;
-    letter-spacing: 1px;
-    color: var(--mc-text-caution);
-  }
-  p {
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
-  .summary {
-    padding: 0 12px 6px;
-    font-weight: 800;
-    font-size: 15px;
-    line-height: 1.3;
   }
   .stage {
     position: relative;
@@ -82,7 +53,7 @@ export const McMomentWebStyles = css`
     height: 5px;
     margin: -2.5px 0 0 -2.5px;
     border-radius: 50%;
-    background: color-mix(in srgb, var(--mc-fill-paper) 45%, var(--mc-fill-ink));
+    background: color-mix(in srgb, var(--mc-line-paper) 45%, var(--mc-fill-ink));
   }
   .node[data-marked] {
     background: var(--mc-text-paper);

@@ -104,3 +104,64 @@ describe("mc-finale-page", () => {
     expect(el.scroller).toBe(body);
   });
 });
+
+describe("mc-finale-page: the last win's moment (#1682)", () => {
+  const moment = {
+    kind: "shards",
+    key: "finale-moment",
+    covers: "missions",
+    reducedMotion: true,
+    heading: "The crystal",
+    summary: "Mission won.",
+    pictureLabel: "A crystal.",
+    shards: [],
+    overseer: null,
+    earlierOverseers: null,
+    note: null,
+  } as const;
+  const run = { title: "Your run", facts: [], points: null, earned: null, nearest: null, note: null };
+  const order = (el: Element): string[] =>
+    [...el.shadowRoot!.querySelectorAll(".column mc-finale-copy, .column mc-finale-run, .column mc-moment-shards")].map(
+      (node) => node.localName,
+    );
+  const compact = (el: Element): boolean => el.shadowRoot!.querySelector("mc-finale-copy")!.hasAttribute("compact");
+
+  it("stands above the run panel and the copy beside the grid, the copy compact", async () => {
+    const wide = await mount("mc-finale-page", { model: { ...model, run, moment } });
+    expect(order(wide)).toEqual(["mc-moment-shards", "mc-finale-run", "mc-finale-copy"]);
+    expect(compact(wide)).toBe(true);
+    const copy = wide.shadowRoot!.querySelector("mc-finale-copy")!;
+    expect(copy.shadowRoot!.querySelector("h1")!.textContent).toBe(model.copy!.headline);
+  });
+
+  it("comes before the headline on a phone, which keeps its full size", async () => {
+    const phone = await mount("mc-finale-page", { model: { ...model, phone: true, run, moment } });
+    expect(order(phone)).toEqual(["mc-moment-shards", "mc-finale-copy", "mc-finale-run"]);
+    expect(compact(phone)).toBe(false);
+  });
+
+  it("asks the front page for its compact form on a wide screen only", async () => {
+    const front = {
+      kind: "front-page",
+      key: "finale-front",
+      covers: "completed.kingpin",
+      reducedMotion: true,
+      heading: "The front page",
+      masthead: "Daily Bugle",
+      edition: "Game 6",
+      flash: "Extra!",
+      headline: "Kingpin falls!",
+      deck: "Down.",
+      hero: { name: "Daredevil", face: null },
+      photoLabel: "A picture.",
+      caption: "Daredevil",
+      storiesTitle: "Also in this run",
+      stories: [],
+      note: null,
+    } as const;
+    for (const phone of [false, true]) {
+      const el = await mount("mc-finale-page", { model: { ...model, phone, moment: front } });
+      expect(el.shadowRoot!.querySelector("mc-moment-front-page")!.hasAttribute("compact")).toBe(!phone);
+    }
+  });
+});

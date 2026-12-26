@@ -1,4 +1,5 @@
 import type { HintGlyph, PictureSource } from "@mc/ui";
+import type { BriefingMomentModel } from "../../../view/campaign-moment/briefing-moment.types.js";
 import type { MissionBriefing } from "../../../view/campaign-mission-model.js";
 import type { IssueModeRow } from "../../../view/campaign-modes-model.js";
 import type { ActionBarModel } from "../../../components/briefing/mc-briefing-action-bar/mc-briefing-action-bar.types.js";
@@ -71,6 +72,8 @@ export interface BriefingPageModel {
   readonly topBar: BriefingTopBarModel;
   readonly art: BriefingArtModel;
   readonly plan: BriefingPlan;
+  /** The campaign's signature moment, first in the story column (#1682); null or absent shows nothing. */
+  readonly moment?: BriefingMomentModel | null;
   /** The speaker; null with no briefing line (or under a per-seat call that takes the column top). */
   readonly speaker: SpeakerModel | null;
   /** "What's different in this mission" (#1681); null or absent shows nothing. */

@@ -2,6 +2,7 @@ import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "@mc/ui";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
+import { watchScreen, type ScreenWatch } from "../../../dom/screen-watch.js";
 import { EntranceController } from "../../../components/campaign/shared/entrance.controller.js";
 import { EntranceStyles } from "../../../components/campaign/shared/entrance.styles.js";
 import "../../../components/aftermath/mc-aftermath-bar/mc-aftermath-bar.js";
@@ -61,6 +62,24 @@ export class McAftermathPage extends LitElement {
     this.model = null;
     this.phone = false;
     this.comic = false;
+  }
+
+  /** A screen as short as a phone held sideways. */
+  #short: ScreenWatch | null = null;
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    this.#short = watchScreen(
+      this,
+      (screen) => screen.height <= 500,
+      () => this.requestUpdate(),
+    );
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.#short?.stop();
+    this.#short = null;
   }
 
   /** The open collection picker, or null. */
@@ -140,19 +159,25 @@ export class McAftermathPage extends LitElement {
           }}
         ></mc-campaign-status>`;
     }
+    // Held sideways, a phone's story panel would fill the screen and the moment would play unseen under it (#1682).
+    const storyLast = m.phone && m.moment != null && this.#short?.matches === true;
+    const inline = m.story
+      ? html`<mc-aftermath-story class="inline-story" .model=${m.story}></mc-aftermath-story>`
+      : nothing;
     return html`${art}
       <div class="main">
         <aside class="story">
           ${m.story ? html`<mc-aftermath-story .model=${m.story}></mc-aftermath-story>` : nothing}
         </aside>
         <div class="right">
-          <div class="scroll ${m.moment ? "with-moment" : ""}">
-            ${m.story ? html`<mc-aftermath-story class="inline-story" .model=${m.story}></mc-aftermath-story>` : nothing}
+          <div class="scroll">
+            ${storyLast ? nothing : inline}
             <div class="content">
               ${m.room ? html`<mc-aftermath-room .model=${m.room}></mc-aftermath-room>` : nothing}
               ${momentTemplate(m.moment)}${this.#content(m)}
               ${m.recap ? html`<mc-aftermath-recap .model=${m.recap}></mc-aftermath-recap>` : nothing}
             </div>
+            ${storyLast ? inline : nothing}
           </div>
           ${m.bar ? html`<mc-aftermath-bar ?phone=${m.phone} .model=${m.bar}></mc-aftermath-bar>` : nothing}
         </div>

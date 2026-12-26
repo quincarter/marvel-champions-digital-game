@@ -8,6 +8,7 @@ import { t, tPlural, type MessageKey } from "../../i18n/translate.js";
 import { reputationNodesOf } from "../campaign-dossier-model.js";
 import { crossedNodesOf } from "../campaign-recap-nodes.js";
 import { formatCount } from "../number-format.js";
+import { winningEntryOf } from "./history.js";
 import type { CampaignMomentModel, WebMomentNode } from "./moment.types.js";
 import type { MomentInput } from "./moment.js";
 
@@ -35,11 +36,12 @@ function summaryOf(before: number, after: number, first: boolean): string {
 }
 
 export function smMomentOf(input: MomentInput): CampaignMomentModel | null {
-  const { record, definition, nodeId, hero } = input;
-  const at = record.history.map((entry) => entry.nodeId === nodeId && entry.outcome === "won").lastIndexOf(true);
-  const winning = record.history[at];
+  const { record, definition, heroes } = input;
+  const won = winningEntryOf(input);
   const nodes = reputationNodesOf(definition);
-  if (!winning || nodes.length === 0) return null;
+  const hero = heroes[0];
+  if (!won || !hero || nodes.length === 0) return null;
+  const { at, entry: winning } = won;
   const field = nodes[0]!.field;
   const before = valueOf(winning.logBefore.shared, field);
   const after = valueOf(record.shared, field);
@@ -48,6 +50,12 @@ export function smMomentOf(input: MomentInput): CampaignMomentModel | null {
   const max = Math.max(...thresholds, before, after);
   const over = record.status !== "active";
 
+  // The cards nodes 21 and 25 name: Helicarrier and Symbiote Suit.
+  const cards = (threshold: number): { card: string } | undefined => {
+    const id = threshold === 21 ? "01092" : threshold === 25 ? "27191" : null;
+    return id ? { card: input.cardName(id) } : undefined;
+  };
+
   const crossed: WebMomentNode[] = crossedNodesOf(definition, winning).map(({ threshold }) => {
     const effects = EFFECTS[threshold];
     return {
@@ -55,7 +63,7 @@ export function smMomentOf(input: MomentInput): CampaignMomentModel | null {
       title: t("moment.web.node", { number: formatCount(threshold) }),
       effects: effects
         ? [
-            { mark: { label: t("campaign.mark.helps"), tone: "help" }, text: t(effects.help) },
+            { mark: { label: t("campaign.mark.helps"), tone: "help" }, text: t(effects.help, cards(threshold)) },
             { mark: { label: t("campaign.mark.harms"), tone: "harm" }, text: t(effects.harm) },
           ]
         : [],

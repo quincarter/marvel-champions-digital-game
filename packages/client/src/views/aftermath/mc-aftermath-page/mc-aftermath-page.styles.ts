@@ -152,17 +152,4 @@ export const McAftermathPageStyles = css`
     grid-template-columns: minmax(0, 1fr);
     gap: 22px;
   }
-  /* A phone held sideways (#1682): the story panel would fill the screen and the moment would play unseen under it. */
-  @media (max-height: 500px) {
-    :host([phone]) .scroll.with-moment {
-      display: flex;
-      flex-direction: column;
-    }
-    :host([phone]) .scroll.with-moment > * {
-      flex-shrink: 0;
-    }
-    :host([phone]) .with-moment .inline-story {
-      order: 1;
-    }
-  }
 `;

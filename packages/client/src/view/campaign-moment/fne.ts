@@ -9,12 +9,14 @@ import { issueTitleIn, villainIn } from "../../campaign/campaign-text.js";
 import { t, tPlural } from "../../i18n/translate.js";
 import { idWords } from "../campaign-option-labels.js";
 import { formatCount } from "../number-format.js";
+import { winningEntryOf } from "./history.js";
 import type { CampaignMomentModel, FrontPageStory } from "./moment.types.js";
 import type { MomentInput } from "./moment.js";
 
 const FINALE = "kingpin";
 
 type Log = MomentInput["record"] & Partial<Pick<CampaignRecord, "id">>;
+const MARY = "typhoid_mary";
 
 function villainOf(record: Log, node: string): string | null {
   if (node === FINALE) return villainIn("Kingpin");
@@ -24,6 +26,29 @@ function villainOf(record: Log, node: string): string | null {
     : null;
 }
 
+/**
+ * Whether a won game of `node` checked "Trust Established?" (MC60 p. 13): Typhoid Mary's scenario is won with three
+ * tokens on Disturbed Psyche, by trust or by damage (p. 5), so she is not always "beaten".
+ */
+const earnedTrust = (record: Log, node: string): boolean =>
+  record.history.some(
+    (entry) =>
+      entry.nodeId === node &&
+      entry.outcome === "won" &&
+      entry.steps.some((step) => step.writes.some((write) => write.field === "trustEstablished")),
+  );
+
+const isMary = (record: Log, node: string): boolean => {
+  const value = record.shared[`villain.${node}`];
+  return value?.kind === "choice" && value.option === MARY;
+};
+
+function solvedText(record: Log, node: string, villain: string | null): string {
+  if (!villain) return t("moment.front.story.solvedPlain");
+  if (!isMary(record, node)) return t("moment.front.story.solved", { villain });
+  return t(earnedTrust(record, node) ? "moment.front.story.trust" : "moment.front.story.stopped", { villain });
+}
+
 function storyOf(input: MomentInput, node: string, title: string): FrontPageStory | null {
   const { record } = input;
   const resolved = record.position.resolved[node];
@@ -31,17 +56,17 @@ function storyOf(input: MomentInput, node: string, title: string): FrontPageStor
   const won = games.some((entry) => entry.outcome === "won");
   const lost = games.some((entry) => entry.outcome !== "won");
   const villain = villainOf(record, node);
-  const values = { case: title, villain: villain ?? "" };
   if (resolved === "completed")
     return {
       mark: { label: t("moment.front.mark.solved"), tone: "help" },
       title,
-      text: villain ? t("moment.front.story.solved", values) : t("moment.front.story.solvedPlain"),
+      text: solvedText(record, node, villain),
     };
   if (resolved === "failed")
     return {
       mark: { label: t("moment.front.mark.failed"), tone: "harm" },
       title,
+      // Won once, then turned to Failed by a loss to Kingpin in an expert campaign (MC60 p. 23).
       text: won
         ? t("moment.front.story.reopened")
         : lost
@@ -52,36 +77,41 @@ function storyOf(input: MomentInput, node: string, title: string): FrontPageStor
   return {
     mark: { label: t("moment.front.mark.open"), tone: "plain" },
     title,
-    text: villain ? t("moment.front.story.open", values) : t("moment.front.story.openPlain"),
+    text: villain ? t("moment.front.story.open", { villain }) : t("moment.front.story.openPlain"),
   };
 }
 
 export function fneMomentOf(input: MomentInput): CampaignMomentModel | null {
-  const { record, definition, nodeId, hero } = input;
-  const at = record.history.map((entry) => entry.nodeId).lastIndexOf(nodeId);
-  const latest = record.history[at];
-  if (!latest) return null;
+  const { record, definition, nodeId, heroes } = input;
+  const won = winningEntryOf(input);
+  // A hero with no hit points recorded after this game sat it out or was defeated in it (expert campaign only): the
+  // page names those still standing.
+  const standing = heroes.filter((each) => {
+    const hp = record.seats.find((seat) => seat.seatNumber === each.seatNumber)?.fields.remainingHp;
+    return !(hp?.kind === "number" && hp.value === 0);
+  });
+  const hero = standing[0] ?? heroes[0];
+  if (!won || !hero) return null;
   const titleOf = (node: string): string =>
     issueTitleIn("fne", node, definition.graph.nodes.find((each) => each.id === node)?.label ?? node);
   const title = titleOf(nodeId);
-  const won = latest.outcome === "won";
   const villain = villainOf(record, nodeId) ?? title;
   const values = { case: title, villain, hero: hero.name };
   const finale = nodeId === FINALE;
-  const lostBefore = record.history.slice(0, at).filter((e) => e.nodeId === nodeId && e.outcome !== "won").length;
+  const lostBefore = record.history
+    .slice(0, won.at)
+    .filter((entry) => entry.nodeId === nodeId && entry.outcome !== "won").length;
 
-  const headline = !won
-    ? t("moment.front.headline.lost", values)
-    : finale
-      ? t("moment.front.headline.kingpin")
-      : t("moment.front.headline.won", values);
-  const team = record.seats.length;
-  const deck = !won
-    ? t("moment.front.deck.lost", values)
-    : [
-        tPlural(finale ? "moment.front.deck.kingpin" : "moment.front.deck.won", team, values),
-        ...(lostBefore > 0 ? [tPlural("moment.front.retries", lostBefore)] : []),
-      ].join(" ");
+  const headline = finale
+    ? t("moment.front.headline.kingpin")
+    : !isMary(record, nodeId)
+      ? t("moment.front.headline.won", values)
+      : t(earnedTrust(record, nodeId) ? "moment.front.headline.trust" : "moment.front.headline.stopped", values);
+  const team = standing.length || 1;
+  const deck = [
+    tPlural(finale ? "moment.front.deck.kingpin" : "moment.front.deck.won", team, values),
+    ...(lostBefore > 0 ? [tPlural("moment.front.retries", lostBefore)] : []),
+  ].join(" ");
 
   /** The other cases, the latest played first; one that Failed unplayed comes last. */
   const playedAt = (node: string): number => record.history.map((entry) => entry.nodeId).lastIndexOf(node);
@@ -104,13 +134,13 @@ export function fneMomentOf(input: MomentInput): CampaignMomentModel | null {
 
   return {
     kind: "front-page",
-    key: `moment:${record.id}:${at}`,
+    key: `moment:${record.id}:${won.at}`,
     covers: `completed.${nodeId}`,
     reducedMotion: input.reducedMotion,
     heading: t("moment.front.heading"),
     masthead: t("moment.front.masthead"),
     edition: t("moment.front.edition", { number: formatCount(record.history.length) }),
-    flash: won ? t("moment.front.flash.won") : t("moment.front.flash.lost"),
+    flash: t("moment.front.flash"),
     headline,
     deck,
     hero,

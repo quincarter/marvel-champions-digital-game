@@ -1,3 +1,4 @@
+import type { CampaignMomentModel } from "../../view/campaign-moment/moment.types.js";
 import type { HintGlyph, PictureSource } from "@mc/ui";
 import type { RunPageCrop } from "../../view/campaign-run-model.js";
 import type { FinaleRunModel } from "../../view/finale-run-stats-model.js";
@@ -90,4 +91,6 @@ export interface FinalePageModel {
    * the progress worker has measured them.
    */
   readonly run: FinaleRunModel | null;
+  /** The box's signature moment of the last win (#1682), above the run panel; null for a box with none there. */
+  readonly moment?: CampaignMomentModel | null;
 }

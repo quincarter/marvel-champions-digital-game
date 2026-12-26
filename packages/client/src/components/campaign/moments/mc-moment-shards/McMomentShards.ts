@@ -1,6 +1,8 @@
-import { html, LitElement, nothing, svg, type PropertyDeclarations } from "lit";
-import { EntranceController } from "../../shared/entrance.controller.js";
+import { html, nothing, svg } from "lit";
+import { styleMap } from "lit/directives/style-map.js";
 import { EntranceStyles } from "../../shared/entrance.styles.js";
+import { McMomentElement } from "../moment-element.js";
+import { MomentStyles } from "../moment.styles.js";
 import type { ShardMomentShard, ShardsMomentModel } from "../../../../view/campaign-moment/moment.types.js";
 import { McMomentShardsStyles } from "./mc-moment-shards.styles.js";
 
@@ -39,35 +41,18 @@ export function shardShape(index: number, count: number): { readonly body: strin
  * @prop model - `ShardsMomentModel`.
  * @attr entering - While the shards gather, set by the entrance.
  */
-export class McMomentShards extends LitElement {
-  static override styles = [EntranceStyles, McMomentShardsStyles];
-
-  static override properties: PropertyDeclarations = {
-    model: { attribute: false },
-  };
-
-  declare model: ShardsMomentModel | null;
-
-  readonly #entrance = new EntranceController(this, { durationMs: 2400 });
-
-  constructor() {
-    super();
-    this.model = null;
-  }
-
-  protected override willUpdate(): void {
-    if (this.model) this.#entrance.play(this.model.reducedMotion, this.model.key);
-  }
+export class McMomentShards extends McMomentElement<ShardsMomentModel> {
+  static override styles = [EntranceStyles, MomentStyles, McMomentShardsStyles];
 
   #shard(shard: ShardMomentShard, index: number, count: number) {
     const shape = shardShape(index, count);
     return svg`<g class="shard" data-state=${shard.state} ?data-newest=${shard.newest}
-      style="--i:${index};--from:${(index - (count - 1) / 2) * 22}px">
+      style=${styleMap({ "--i": String(index), "--from": `${(index - (count - 1) / 2) * 22}px` })}>
       <path class="body" d=${shape.body}></path>
       ${shard.state === "unplayed" ? nothing : svg`<path class="facet" d=${shape.facet}></path>`}
       ${
         shard.state === "lost"
-          ? svg`<path class="crack" d="M${(WIDTH * (index + 0.3)) / count} 56l12 18l-10 12l14 22"></path>`
+          ? svg`<path class="crack" d="M${(WIDTH * (index + 0.42)) / count} 93l9 7l-8 7l7 9"></path>`
           : nothing
       }
       <text x=${(WIDTH * (index + 0.5)) / count} y="88">${index + 1}</text>
@@ -77,25 +62,29 @@ export class McMomentShards extends LitElement {
   override render() {
     const m = this.model;
     if (!m) return nothing;
-    return html`<section aria-labelledby="heading">
+    return html`<section class="frame" aria-labelledby="heading">
       <h2 id="heading">${m.heading.toLocaleUpperCase()}</h2>
       <p class="summary">${m.summary}</p>
-      <div class="stage" role="img" aria-label=${m.pictureLabel}>
-        <svg viewBox="-6 0 212 164" aria-hidden="true">
-          ${m.shards.map((shard, index) => this.#shard(shard, index, m.shards.length))}
-        </svg>
+      <div class="body">
+        <div class="stage" role="img" aria-label=${m.pictureLabel}>
+          <svg viewBox="-6 0 212 164" aria-hidden="true">
+            ${m.shards.map((shard, index) => this.#shard(shard, index, m.shards.length))}
+          </svg>
+        </div>
+        <div class="words">
+          <ol class="missions mc-enter-rows">
+            ${m.shards.map(
+              (shard) =>
+                html`<li data-state=${shard.state} ?data-newest=${shard.newest}>
+                  <span class="name">${shard.name}</span> <span class="state">${shard.stateText}</span>
+                </li>`,
+            )}
+          </ol>
+          ${m.overseer ? html`<p class="overseer">${m.overseer}</p>` : nothing}
+          ${m.earlierOverseers ? html`<p class="overseer">${m.earlierOverseers}</p>` : nothing}
+        </div>
       </div>
-      <ol class="missions mc-enter-rows">
-        ${m.shards.map(
-          (shard) =>
-            html`<li data-state=${shard.state} ?data-newest=${shard.newest}>
-              <span class="name">${shard.name}</span> <span class="state">${shard.stateText}</span>
-            </li>`,
-        )}
-      </ol>
-      ${m.overseer ? html`<p class="overseer">${m.overseer}</p>` : nothing}
-      ${m.earlierOverseers ? html`<p class="overseer">${m.earlierOverseers}</p>` : nothing}
-      ${m.note ? html`<p class="note">${m.note}</p>` : nothing}
+      ${m.note ? html`<p class="note foot">${m.note}</p>` : nothing}
     </section>`;
   }
 }

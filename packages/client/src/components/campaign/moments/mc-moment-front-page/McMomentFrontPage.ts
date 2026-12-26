@@ -1,7 +1,8 @@
-import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { html, nothing } from "lit";
 import { markTemplate } from "../../mc-campaign-mark/mark-template.js";
-import { EntranceController } from "../../shared/entrance.controller.js";
 import { EntranceStyles } from "../../shared/entrance.styles.js";
+import { McMomentElement } from "../moment-element.js";
+import { MomentStyles } from "../moment.styles.js";
 import type { FrontPageMomentModel, FrontPageStory } from "../../../../view/campaign-moment/moment.types.js";
 import { McMomentFrontPageStyles } from "./mc-moment-front-page.styles.js";
 
@@ -13,32 +14,19 @@ import { McMomentFrontPageStyles } from "./mc-moment-front-page.styles.js";
  *
  * @element mc-moment-front-page
  * @prop model - `FrontPageMomentModel`.
+ * @attr compact - A small front page for a column that shares the screen (the Finale): a small masthead and picture, the
+ *   earlier cases as their names and stamps, their sentences kept for a screen reader.
  * @attr entering - While the page prints, set by the entrance.
  */
-export class McMomentFrontPage extends LitElement {
-  static override styles = [EntranceStyles, McMomentFrontPageStyles];
+export class McMomentFrontPage extends McMomentElement<FrontPageMomentModel> {
+  static override styles = [EntranceStyles, MomentStyles, McMomentFrontPageStyles];
 
-  static override properties: PropertyDeclarations = {
-    model: { attribute: false },
-  };
-
-  declare model: FrontPageMomentModel | null;
-
-  readonly #entrance = new EntranceController(this, { durationMs: 2200 });
-
-  constructor() {
-    super();
-    this.model = null;
-  }
-
-  protected override willUpdate(): void {
-    if (this.model) this.#entrance.play(this.model.reducedMotion, this.model.key);
-  }
+  static override entranceMs = 2200;
 
   #story(story: FrontPageStory) {
     return html`<li>
       <h4>${story.title}</h4>
-      <p>${markTemplate(story.mark)} <span>${story.text}</span></p>
+      <p>${markTemplate(story.mark)} <span class="text">${story.text}</span></p>
     </li>`;
   }
 
@@ -53,7 +41,7 @@ export class McMomentFrontPage extends LitElement {
           <p class="edition">${m.edition}</p>
         </header>
         <h3 class="headline">${m.headline}</h3>
-        <div class="lead">
+        <div class="body" ?data-bare=${m.stories.length === 0}>
           <figure>
             <div class="photo" role="img" aria-label=${m.photoLabel}>
               ${
@@ -65,18 +53,18 @@ export class McMomentFrontPage extends LitElement {
             <figcaption>${m.caption}</figcaption>
           </figure>
           <p class="deck">${m.deck}</p>
+          ${
+            m.stories.length > 0
+              ? html`<div class="stories">
+                  <p class="stories-title">${m.storiesTitle}</p>
+                  <ul class="mc-enter-rows">
+                    ${m.stories.map((story) => this.#story(story))}
+                  </ul>
+                </div>`
+              : nothing
+          }
+          ${m.note ? html`<p class="note">${m.note}</p>` : nothing}
         </div>
-        ${
-          m.stories.length > 0
-            ? html`<div class="stories">
-                <p class="stories-title">${m.storiesTitle}</p>
-                <ul class="mc-enter-rows">
-                  ${m.stories.map((story) => this.#story(story))}
-                </ul>
-              </div>`
-            : nothing
-        }
-        ${m.note ? html`<p class="note">${m.note}</p>` : nothing}
       </article>
     </section>`;
   }

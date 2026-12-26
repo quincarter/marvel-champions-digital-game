@@ -1,7 +1,8 @@
-import { html, LitElement, nothing, svg, type PropertyDeclarations } from "lit";
+import { html, nothing, svg } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
-import { EntranceController } from "../../shared/entrance.controller.js";
 import { EntranceStyles } from "../../shared/entrance.styles.js";
+import { McMomentElement } from "../moment-element.js";
+import { MomentStyles } from "../moment.styles.js";
 import type { BoardMomentMember, BoardMomentModel } from "../../../../view/campaign-moment/moment.types.js";
 import { McMomentBoardStyles } from "./mc-moment-board.styles.js";
 
@@ -31,25 +32,8 @@ const turnedChair = svg`<path class="away" d="M-28 46V-18Q0-34 28-18V46Z"></path
  * @prop model - `BoardMomentModel`.
  * @attr entering - While the meeting opens, set by the entrance.
  */
-export class McMomentBoard extends LitElement {
-  static override styles = [EntranceStyles, McMomentBoardStyles];
-
-  static override properties: PropertyDeclarations = {
-    model: { attribute: false },
-  };
-
-  declare model: BoardMomentModel | null;
-
-  readonly #entrance = new EntranceController(this, { durationMs: 2400 });
-
-  constructor() {
-    super();
-    this.model = null;
-  }
-
-  protected override willUpdate(): void {
-    if (this.model) this.#entrance.play(this.model.reducedMotion, this.model.key);
-  }
+export class McMomentBoard extends McMomentElement<BoardMomentModel> {
+  static override styles = [EntranceStyles, MomentStyles, McMomentBoardStyles];
 
   #picture(m: BoardMomentModel) {
     return html`<div
@@ -65,7 +49,7 @@ export class McMomentBoard extends LitElement {
         <ellipse class="bulb" cx="160" cy="29" rx="9" ry="3"></ellipse>
         ${m.members.map((member, index) => {
           const seat = SEATS[index % SEATS.length]!;
-          return svg`<g transform="translate(${seat.x} ${seat.y})"><g class="chair" style="--i:${index}"
+          return svg`<g transform="translate(${seat.x} ${seat.y})"><g class="chair" style=${styleMap({ "--i": String(index) })}
             ?data-turned=${member.turned}>${member.turned ? turnedChair : sitter}</g></g>`;
         })}
         <ellipse class="table" cx="160" cy="138" rx="148" ry="32"></ellipse>
@@ -77,7 +61,7 @@ export class McMomentBoard extends LitElement {
               _,
               at,
             ) => svg`<g transform="translate(${seat.x - member.secrets * 8 + at * 16} ${index === 1 ? 118 : 126})">
-              <path class="file" style="--i:${at + index * 2}" d="M0 0H6L8 3H14V18H0Z"></path></g>`,
+              <path class="file" style=${styleMap({ "--i": String(at + index * 2) })} d="M0 0H6L8 3H14V18H0Z"></path></g>`,
           );
         })}
       </svg>
@@ -96,14 +80,14 @@ export class McMomentBoard extends LitElement {
   override render() {
     const m = this.model;
     if (!m) return nothing;
-    return html`<section aria-labelledby="heading">
+    return html`<section class="frame" aria-labelledby="heading">
       <h2 id="heading">${m.heading.toLocaleUpperCase()}</h2>
       <p class="summary">${m.summary}</p>
       ${this.#picture(m)}
       <ul class="members mc-enter-rows">
         ${m.members.map((member) => this.#member(member))}
       </ul>
-      ${m.note ? html`<p class="note">${m.note}</p>` : nothing}
+      ${m.note ? html`<p class="note foot">${m.note}</p>` : nothing}
     </section>`;
   }
 }

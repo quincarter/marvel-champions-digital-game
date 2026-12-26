@@ -29,3 +29,7 @@ With `model.topBar.guideLabel` set, the top bar's right end holds the Mission gu
 
 **What's different (#1681):** `model.differences` draws `mc-briefing-differences` in the story column, under the speaker;
 null (nothing written for the issue) draws nothing.
+
+**Campaign moment (#1682):** `model.moment` draws `mc-moment-wanted` (Mutant Genesis) or `mc-moment-photograph` (NeXt
+Evolution) first in the story column (`components/campaign/moments/briefing-moment-template.ts`); null or absent shows
+nothing. It waits until the issue has composed or asked its question, and a seat's own call hides it with the speaker.

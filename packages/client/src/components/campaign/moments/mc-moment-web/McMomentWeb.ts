@@ -1,8 +1,9 @@
-import { html, LitElement, nothing, svg, type PropertyDeclarations } from "lit";
+import { html, nothing, svg } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
 import { markTemplate } from "../../mc-campaign-mark/mark-template.js";
-import { EntranceController } from "../../shared/entrance.controller.js";
 import { EntranceStyles } from "../../shared/entrance.styles.js";
+import { McMomentElement } from "../moment-element.js";
+import { MomentStyles } from "../moment.styles.js";
 import type { WebMomentModel, WebMomentNode } from "../../../../view/campaign-moment/moment.types.js";
 import { McMomentWebStyles } from "./mc-moment-web.styles.js";
 
@@ -82,25 +83,8 @@ const THREADS = [
  * @prop model - `WebMomentModel`.
  * @attr entering - While the swing plays, set by the entrance.
  */
-export class McMomentWeb extends LitElement {
-  static override styles = [EntranceStyles, McMomentWebStyles];
-
-  static override properties: PropertyDeclarations = {
-    model: { attribute: false },
-  };
-
-  declare model: WebMomentModel | null;
-
-  readonly #entrance = new EntranceController(this, { durationMs: 2400 });
-
-  constructor() {
-    super();
-    this.model = null;
-  }
-
-  protected override willUpdate(): void {
-    if (this.model) this.#entrance.play(this.model.reducedMotion, this.model.key);
-  }
+export class McMomentWeb extends McMomentElement<WebMomentModel> {
+  static override styles = [EntranceStyles, MomentStyles, McMomentWebStyles];
 
   #picture(m: WebMomentModel) {
     const from = webPoint(m.before, m.max);
@@ -174,7 +158,7 @@ export class McMomentWeb extends LitElement {
   override render() {
     const m = this.model;
     if (!m) return nothing;
-    return html`<section aria-labelledby="heading">
+    return html`<section class="frame" aria-labelledby="heading">
       <h2 id="heading">${m.heading.toLocaleUpperCase()}</h2>
       <p class="summary">${m.summary}</p>
       ${this.#picture(m)}

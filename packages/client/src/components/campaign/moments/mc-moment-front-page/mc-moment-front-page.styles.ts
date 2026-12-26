@@ -6,10 +6,6 @@ import { css } from "lit";
  */
 export const McMomentFrontPageStyles = css`
   :host {
-    display: block;
-    min-width: 0;
-    container-type: inline-size;
-    font-family: var(--mc-font-body);
     color: var(--mc-fill-ink);
   }
   section {
@@ -77,12 +73,20 @@ export const McMomentFrontPageStyles = css`
     text-align: center;
     color: var(--mc-fill-red-deep);
   }
-  .lead {
+  /* Narrow: the picture beside the deck, the other cases and the rules line across the page under them. */
+  .body {
     display: grid;
     grid-template-columns: minmax(96px, 36%) minmax(0, 1fr);
-    gap: 10px;
+    grid-template-areas:
+      "photo deck"
+      "stories stories"
+      "note note";
+    column-gap: 10px;
     align-items: start;
     padding-top: 8px;
+  }
+  figure {
+    grid-area: photo;
   }
   .photo {
     position: relative;
@@ -118,11 +122,13 @@ export const McMomentFrontPageStyles = css`
     font-style: italic;
   }
   .deck {
+    grid-area: deck;
     font-weight: 800;
     font-size: clamp(15px, 4.4cqi, 22px);
     line-height: 1.3;
   }
   .stories {
+    grid-area: stories;
     margin-top: 10px;
     border-top: 4px double var(--mc-fill-ink);
   }
@@ -153,13 +159,134 @@ export const McMomentFrontPageStyles = css`
     line-height: 1.4;
   }
   .note {
+    grid-area: note;
     padding-top: 8px;
     font-size: 12px;
     line-height: 1.4;
     font-weight: 800;
   }
+  /* Wide: the picture is a column as tall as everything printed beside it. */
+  @container (min-width: 480px) {
+    .body {
+      grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
+      grid-template-rows: auto auto 1fr;
+      grid-template-areas:
+        "photo deck"
+        "photo stories"
+        "photo note";
+      column-gap: 14px;
+      align-items: stretch;
+    }
+    figure {
+      display: flex;
+      flex-direction: column;
+    }
+    .photo {
+      flex: 1;
+      aspect-ratio: auto;
+      min-height: 230px;
+    }
+    /* The picture takes the column's height without adding its own to it. */
+    .photo mc-picture-tile {
+      position: absolute;
+      inset: 0;
+    }
+    .note {
+      align-self: end;
+    }
+    ul {
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    }
+    /* A first case has nothing else to print: the deck is set large beside the picture. */
+    .body[data-bare] {
+      grid-template-rows: 1fr auto;
+      grid-template-areas:
+        "photo deck"
+        "photo note";
+    }
+    .body[data-bare] .deck {
+      align-self: center;
+      font-size: clamp(22px, 5cqi, 36px);
+    }
+  }
+  /* Compact: the whole page in about half the height, whatever its width. */
+  :host([compact]) .paper {
+    padding: 6px 10px 8px;
+  }
+  :host([compact]) h2 {
+    padding-top: 0;
+    font-size: clamp(24px, 8cqi, 38px);
+  }
+  :host([compact]) .flash {
+    font-size: 13px;
+    padding: 0 6px;
+  }
+  :host([compact]) .edition {
+    padding: 1px 0;
+    font-size: 10px;
+  }
+  :host([compact]) .headline {
+    padding: 4px 0;
+    font-size: clamp(22px, 7.5cqi, 34px);
+  }
+  :host([compact]) .body {
+    grid-template-columns: 92px minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas:
+      "photo deck"
+      "stories stories"
+      "note note";
+    column-gap: 10px;
+    align-items: start;
+    padding-top: 6px;
+  }
+  :host([compact]) figure {
+    display: block;
+  }
+  :host([compact]) .photo {
+    aspect-ratio: 1;
+    min-height: 0;
+  }
+  :host([compact]) .deck {
+    align-self: center;
+    font-size: clamp(14px, 4cqi, 18px);
+  }
+  :host([compact]) .stories {
+    margin-top: 6px;
+  }
+  :host([compact]) .stories-title {
+    font-size: 14px;
+  }
+  :host([compact]) ul {
+    grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+    gap: 0 8px;
+  }
+  :host([compact]) li {
+    padding: 3px 0;
+  }
+  :host([compact]) h4 {
+    font-size: 14px;
+  }
+  :host([compact]) li p {
+    padding-top: 1px;
+  }
+  /* The stamp says it; the sentence stays for a screen reader. */
+  :host([compact]) li .text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  :host([compact]) li {
+    position: relative;
+  }
+  :host([compact]) .note {
+    padding-top: 6px;
+  }
   /* The story is under the masthead on a short screen, so the headline is what shows first. */
-  @media (max-height: 500px) {
+  @container mc-screen (max-height: 500px) {
     h2 {
       padding-top: 0;
       font-size: 28px;
@@ -171,11 +298,11 @@ export const McMomentFrontPageStyles = css`
       padding: 4px 0;
       font-size: 30px;
     }
-    .lead {
-      grid-template-columns: 110px minmax(0, 1fr);
+    .body {
+      grid-template-columns: 130px minmax(0, 1fr);
     }
     .photo {
-      max-width: 110px;
+      min-height: 110px;
     }
   }
 

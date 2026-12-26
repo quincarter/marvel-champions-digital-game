@@ -2,37 +2,8 @@ import { css } from "lit";
 
 /** A crystal on a violet-black ground; gold is won, dark is lost, an outline is not played. */
 export const McMomentShardsStyles = css`
-  :host {
-    display: block;
-    min-width: 0;
-    font-family: var(--mc-font-body);
-    color: var(--mc-text-paper);
-  }
-  section {
-    margin: 0 5px 5px 0;
-    border: 3px solid var(--mc-line-paper);
+  .frame {
     background: color-mix(in srgb, var(--mc-fill-confused) 24%, var(--mc-fill-void));
-    box-shadow: 5px 5px 0 var(--mc-line-void);
-    overflow: hidden;
-  }
-  h2,
-  p {
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
-  h2 {
-    padding: 8px 12px 0;
-    font-family: var(--mc-font-display);
-    font-weight: 400;
-    font-size: 26px;
-    letter-spacing: 1px;
-    color: var(--mc-text-caution);
-  }
-  .summary {
-    padding: 0 12px 6px;
-    font-weight: 800;
-    font-size: 15px;
-    line-height: 1.3;
   }
   .stage {
     display: flex;
@@ -70,7 +41,7 @@ export const McMomentShardsStyles = css`
     filter: drop-shadow(0 0 6px var(--mc-fill-caution));
   }
   .facet {
-    fill: color-mix(in srgb, var(--mc-fill-paper) 45%, transparent);
+    fill: color-mix(in srgb, var(--mc-line-paper) 45%, transparent);
   }
   .shard[data-state="lost"] .facet {
     fill: color-mix(in srgb, var(--mc-fill-confused) 35%, transparent);
@@ -128,19 +99,31 @@ export const McMomentShardsStyles = css`
     font-size: 13px;
     font-weight: 800;
   }
-  .note {
-    padding: 8px 12px 10px;
-    border-top: 1px solid color-mix(in srgb, var(--mc-line-paper) 25%, transparent);
-    font-size: 12px;
-    line-height: 1.4;
-  }
-  @media (max-height: 500px) {
+  /* Wide: a large crystal on the left, its shards named at the right. */
+  @container (min-width: 480px) {
+    .body {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      align-items: center;
+    }
     .stage {
-      height: 124px;
+      height: 290px;
+    }
+    .words {
+      padding-top: 6px;
+    }
+  }
+  @container mc-screen (max-height: 500px) {
+    .stage {
+      height: 150px;
     }
   }
 
-  /* The shards fly together, then this scenario's one flashes alight. */
+  /* The shards fly together, then this scenario's one comes alight. */
+  /* The Overseer lines follow the missions, not ahead of them. */
+  :host([entering]) .words > p {
+    animation: mc-enter 240ms 1700ms ease-out both;
+  }
   @keyframes mc-shard-gather {
     from {
       opacity: 0;
@@ -148,23 +131,24 @@ export const McMomentShardsStyles = css`
     }
   }
   @keyframes mc-shard-light {
-    0% {
-      opacity: 0.15;
+    from {
+      fill: var(--mc-fill-spent);
     }
-    40% {
-      opacity: 1;
-    }
-    60% {
-      opacity: 0.4;
+  }
+  @keyframes mc-shard-glint {
+    from {
+      opacity: 0;
     }
   }
   :host([entering]) .shard {
     animation: mc-shard-gather 600ms calc(var(--i, 0) * 120ms) ease-out both;
   }
-  :host([entering]) .shard[data-newest] {
-    animation:
-      mc-shard-gather 600ms calc(var(--i, 0) * 120ms) ease-out backwards,
-      mc-shard-light 700ms 1200ms ease-in-out both;
+  :host([entering]) .shard[data-newest] .body {
+    animation: mc-shard-light 600ms 1200ms ease-in both;
+  }
+  :host([entering]) .shard[data-newest] .facet,
+  :host([entering]) .shard[data-newest] .crack {
+    animation: mc-shard-glint 500ms 1500ms ease-out both;
   }
   :host([entering]) {
     --mc-enter-row: mc-enter 220ms ease-out both;

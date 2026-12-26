@@ -64,6 +64,33 @@ export const McFinalePageStyles = css`
     order: 0;
     overflow: visible;
   }
+  /*
+   * The moment (#1682) and the run panel above the buttons: the moment stands whole and the run panel scrolls in the room
+   * left. The two scroll together only where even that does not fit.
+   */
+  .tale {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .tale > * {
+    flex: none;
+  }
+  .tale > .run {
+    flex: 1 1 0;
+    min-height: 64px;
+    order: 0;
+  }
+  /* A short wide screen (a tablet held sideways): a narrower margin leaves the moment its height. */
+  @container mc-screen (min-height: 501px) and (max-height: 800px) {
+    :host(:not([phone])) .body.with-moment {
+      padding-block: 16px;
+    }
+  }
   :host([spread]) .body {
     display: flex;
     flex-direction: column;
@@ -87,6 +114,11 @@ export const McFinalePageStyles = css`
   .spread mc-page-crop {
     position: absolute;
     inset: 0;
+  }
+  /* A phone scrolls, so the moment under the buttons must not squeeze the page spread to nothing. */
+  :host([phone]) .with-moment .spread {
+    flex: none;
+    height: 42cqh;
   }
   .bubble {
     position: absolute;
