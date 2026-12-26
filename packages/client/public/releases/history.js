@@ -441,7 +441,7 @@
         // A link inside the report scrolls to its target: the address bar's # names the release.
         reportRoot.addEventListener("click", (event) => {
           const link = event.target.closest('a[href^="#"]');
-          if (!link) return;
+          if (!link || event.ctrlKey || event.metaKey || event.shiftKey) return;
           event.preventDefault();
           reportRoot
             .getElementById(link.getAttribute("href").slice(1))
@@ -572,7 +572,7 @@
     const bar = siteBar ? [...siteBar.querySelectorAll("a[href], button")] : [];
     const toggle = [...languageGroup.querySelectorAll("button")];
     const strip = [...main.querySelectorAll(".strip a")];
-    const inReport = reportRoot ? [...reportRoot.querySelectorAll("a[href], video[controls]")] : [];
+    const inReport = reportRoot ? [...reportRoot.querySelectorAll("a[href], video[controls], .reel")] : [];
     const below = [...main.querySelectorAll(".state a, .notes a[href], .notes summary, .page a[href], .pager a")];
     return [...new Set([...bar, ...toggle, ...strip, ...inReport, ...below])].filter(visible);
   }
@@ -609,6 +609,18 @@
     (here ?? stops[0])?.focus();
   }
 
+  /** With a report's carousel focused, brings its next or previous slide in. False when there is none that way. */
+  function slideBy(delta) {
+    const reel = focusedEl();
+    if (!reel?.matches?.(".reel")) return false;
+    const middle = (el) => el.getBoundingClientRect().left + el.getBoundingClientRect().width / 2;
+    const slides = [...reel.children];
+    const off = slides.map((slide) => Math.abs(middle(slide) - middle(reel)));
+    const next = slides[off.indexOf(Math.min(...off)) + delta];
+    next?.scrollIntoView({ block: "nearest", inline: "center" });
+    return !!next;
+  }
+
   function goBy(delta) {
     const at = current === OLDER ? RECENT - (delta > 0 ? 1 : 0) : manifest.findIndex((e) => e.version === current);
     const entry = manifest[at + delta];
@@ -638,9 +650,12 @@
     else if (button === Y && narrow.matches) setSheet(true);
     else if (button === UP) step(-1);
     else if (button === DOWN) step(1);
-    else if (button === RIGHT) intoMain();
-    else if (button === LEFT) intoRail();
-    else if (button === LB) goBy(-1);
+    else if (button === RIGHT) {
+      if (!focusedEl()?.matches?.(".reel")) intoMain();
+      else slideBy(1);
+    } else if (button === LEFT) {
+      if (!slideBy(-1)) intoRail();
+    } else if (button === LB) goBy(-1);
     else if (button === RB) goBy(1);
   }
 

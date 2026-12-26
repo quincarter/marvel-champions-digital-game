@@ -36,7 +36,7 @@ All eleven campaigns have their own map to cross (#1688), and your heroes and th
 
 ![Thank you to @bluefireF5ran, @GarethMagi, @ZanVanSer, @zackburnley and firedudeman750](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/f5f691021eff366226546406b6f626bf84ddd3d1/docs/screenshots/releases/v1.11.0/v1-11-0-release-15-thank-you.jpg)
 
-![Code shipped since v1.10.0: 46 pull requests, 1,556 files, 94,843 lines added and 4,342 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/f5f691021eff366226546406b6f626bf84ddd3d1/docs/screenshots/releases/v1.11.0/v1-11-0-release-16-code-shipped.jpg)
+![Code shipped since v1.10.0: 46 pull requests, 1,556 files, 94,900 lines added and 4,345 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/f5f691021eff366226546406b6f626bf84ddd3d1/docs/screenshots/releases/v1.11.0/v1-11-0-release-16-code-shipped.jpg)
 
 ---
 
@@ -184,6 +184,11 @@ All eleven campaigns have their own map to cross (#1688), and your heroes and th
 ### Docs
 
 - The contributor and agent instructions now agree on where to look up rules, which FFG rulings count as newer than Rules Reference v1.8, and cleaning commit messages when a commit skips the hooks (reported by @bluefireF5ran). Every pull request now also gets a deep review of its correctness, design and tests, with the findings as inline comments.
+
+### Special thanks
+
+- @bluefireF5ran reported #1653 and #1655.
 - @GarethMagi reported #1651 and asked for #1678 and #1679 on Discord.
+- @zackburnley reported #1687.
 - @ZanVanSer reported #1677 and asked for #1678 and #1688 on Discord.
 - firedudeman750 reported the title screen's card count on Discord.

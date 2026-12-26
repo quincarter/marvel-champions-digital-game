@@ -36,4 +36,4 @@ All eleven campaigns have their own map to cross (#1688), and your heroes and th
 
 ![Thank you to @bluefireF5ran, @GarethMagi, @ZanVanSer, @zackburnley and firedudeman750](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/f5f691021eff366226546406b6f626bf84ddd3d1/docs/screenshots/releases/v1.11.0/v1-11-0-release-15-thank-you.jpg)
 
-![Code shipped since v1.10.0: 46 pull requests, 1,556 files, 94,843 lines added and 4,342 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/f5f691021eff366226546406b6f626bf84ddd3d1/docs/screenshots/releases/v1.11.0/v1-11-0-release-16-code-shipped.jpg)
+![Code shipped since v1.10.0: 46 pull requests, 1,556 files, 94,900 lines added and 4,345 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/f5f691021eff366226546406b6f626bf84ddd3d1/docs/screenshots/releases/v1.11.0/v1-11-0-release-16-code-shipped.jpg)
