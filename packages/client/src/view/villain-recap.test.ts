@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import type { GameState, PlayerId } from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
+import { playConcussiveBlastGame } from "../store/dev-concussive-blast-game.js";
 import { SessionStore } from "../store/session-store.js";
 import { villainRecapOf, type VillainRecap } from "./villain-recap.js";
 import { appendWalkthrough, emptyWalkthrough, type Walkthrough } from "./villain-walkthrough.js";
@@ -123,5 +124,75 @@ describe("villainRecapOf: retaliate (#444)", () => {
     const attack = recap.columns[1]!.entries.find((entry) => entry.headline === "Rhino attacks you")!;
     expect(attack.effects).toEqual(["Retaliate: Rhino took 1 damage from Black Panther (T'Challa)."]);
     expect(played.after.instances[played.after.activeVillainId!]!.damage).toBe(1);
+  }, 60_000);
+});
+
+describe("villainRecapOf: a boost card that hurts allies (#1712)", () => {
+  /** Rhino attacks with Concussive Blast as his boost card, Tigra and Mockingbird in play; `edit` stages the table first. */
+  async function playBlast(edit: (game: GameState) => GameState = (game) => game) {
+    const store = new SessionStore(new LocalEngineHost());
+    await playConcussiveBlastGame(store);
+    const before = store.state.game!;
+    const viewer = before.players[0]!.playerId;
+    let walkthrough = emptyWalkthrough(1);
+    await store.dispatch({ type: "endTurn", playerId: viewer });
+    for (let i = 0; i < 40; i++) {
+      walkthrough = appendWalkthrough(walkthrough, store.state.lastEvents, store.state.game!, viewer, POOL_DEPS);
+      const actions = store.state.legal?.actions;
+      if (walkthrough.complete || actions?.kind !== "choice") break;
+      const { options, minSelections } = actions.choice;
+      await store.resolveChoice(options.slice(0, minSelections).map((o) => o.optionId));
+    }
+    expect(walkthrough.complete).toBe(true);
+    return villainRecapOf(walkthrough, before, edit(store.state.game!), viewer, POOL_DEPS);
+  }
+
+  test("the attack's row says who the boost card hurt, and a tile holds the allies' hit points", async () => {
+    const recap = await playBlast();
+    const attack = recap.columns[1]!.entries.find((entry) => entry.headline === "Rhino attacks you")!;
+    // Not the attack's own damage, which its sum already says.
+    expect(attack.effects).toEqual([
+      "Iron Man took 1 damage from Concussive Blast.",
+      "Tigra took 1 damage from Concussive Blast.",
+      "Mockingbird took 1 damage from Concussive Blast.",
+    ]);
+    expect(recap.changes.map((c) => c.kind)).toEqual(["threat", "hp", "allyHp", "encounterDeck", "firstPlayer"]);
+    expect(recap.changes[2]).toMatchObject({ label: "2 ALLIES", from: 6, to: 4, note: null, text: null });
+  }, 60_000);
+
+  /** The game after, with `code` gone from the play area to its owner's discard pile. */
+  const without =
+    (...codes: string[]) =>
+    (game: GameState): GameState => {
+      const player = game.players[0]!;
+      const gone = player.playArea.filter((id) => codes.includes(game.instances[id]!.cardId as string));
+      return {
+        ...game,
+        players: [
+          {
+            ...player,
+            playArea: player.playArea.filter((id) => !gone.includes(id)),
+            discard: [...player.discard, ...gone],
+          },
+        ],
+      };
+    };
+
+  test("an ally who left play is counted on the tile", async () => {
+    const recap = await playBlast(without("01051"));
+    expect(recap.changes[2]).toMatchObject({ label: "2 ALLIES", from: 6, to: 2, note: "1 LEFT PLAY" });
+  }, 60_000);
+
+  test("a lone ally is named, with their own hit points or that they left play", async () => {
+    const heal =
+      (code: string) =>
+      (game: GameState): GameState => {
+        const id = game.players[0]!.playArea.find((card) => (game.instances[card]!.cardId as string) === code)!;
+        return { ...game, instances: { ...game.instances, [id]: { ...game.instances[id]!, damage: 0 } } };
+      };
+    const hurt = await playBlast(heal("01083"));
+    expect(hurt.changes[2]).toMatchObject({ kind: "allyHp", label: "TIGRA", from: 3, to: 2, max: 3, text: null });
+    const gone = await playBlast((game) => without("01051")(heal("01083")(game)));
+    expect(gone.changes[2]).toMatchObject({ kind: "allyHp", label: "TIGRA", text: "LEFT PLAY" });
   }, 60_000);
 });

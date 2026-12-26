@@ -5810,6 +5810,12 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "lossCallout.victoryMany": "{count} cartas fueron a la zona de victoria",
   "lossCallout.inPlayOne": "{card} entró en juego",
   "lossCallout.inPlayMany": "{count} cartas entraron en juego",
+  // The villain-phase recap's "What changed" tiles for allies (issue #1712).
+  "villainRecap.leftPlay": "SALIÓ DEL JUEGO",
+  "villainRecap.allies_one": "{count} ALIADO",
+  "villainRecap.allies_other": "{count} ALIADOS",
+  "villainRecap.alliesGone_one": "{count} SALIÓ DEL JUEGO",
+  "villainRecap.alliesGone_other": "{count} SALIERON DEL JUEGO",
   "lossCallout.leftPlayOne": "{card} salió del juego",
   "lossCallout.leftPlayMany": "{count} cartas salieron del juego",
   "lossCallout.countersOnOne": "1 contador colocado en {host}",

@@ -5715,6 +5715,12 @@ export const en = {
   "lossCallout.victoryMany": "{count} cards went to the victory display",
   "lossCallout.inPlayOne": "{card} came into play",
   "lossCallout.inPlayMany": "{count} cards came into play",
+  // The villain-phase recap's "What changed" tiles for allies (issue #1712).
+  "villainRecap.leftPlay": "LEFT PLAY",
+  "villainRecap.allies_one": "{count} ALLY",
+  "villainRecap.allies_other": "{count} ALLIES",
+  "villainRecap.alliesGone_one": "{count} LEFT PLAY",
+  "villainRecap.alliesGone_other": "{count} LEFT PLAY",
   "lossCallout.leftPlayOne": "{card} left play",
   "lossCallout.leftPlayMany": "{count} cards left play",
   "lossCallout.countersOnOne": "1 counter placed on {host}",

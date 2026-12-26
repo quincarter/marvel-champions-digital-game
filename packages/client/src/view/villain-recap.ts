@@ -7,10 +7,22 @@
  * (`mainSchemeCalloutOf`, `seatRow`), read from the state before and after the phase. Nothing is computed that the
  * engine does not already say, and no card text is invented.
  */
-import { cardOf, getCard, getInstance, getPlayer, mainSchemeStateOf, schemesInPlay } from "@mc/engine";
+import {
+  cardOf,
+  cardsInPlay,
+  categoriesOf,
+  getCard,
+  getInstance,
+  getPlayer,
+  mainSchemeStateOf,
+  maxHitPoints,
+  remainingHitPoints,
+  schemesInPlay,
+} from "@mc/engine";
 import type { EngineDeps, GameState, InstanceId, PlayerId } from "@mc/engine";
 import { schemePanel, seatRow } from "./board-model.js";
 import type { CardFace } from "../art/art-source.js";
+import { t, tPlural } from "../i18n/translate.js";
 import { activationHeadline, activationHiddenFace } from "./villain-breakdown.js";
 import { cardName, shortSeatName } from "./names.js";
 import { dealtReasonWords } from "./dealt-pile.js";
@@ -26,8 +38,8 @@ import type {
 
 /** One "WHAT CHANGED" tile. */
 export interface RecapChange {
-  readonly kind: "threat" | "hp" | "encounterDeck" | "firstPlayer";
-  /** "THE BREAK-IN!", "SPIDER-MAN · YOU", "ENCOUNTER DECK", "FIRST PLAYER". */
+  readonly kind: "threat" | "hp" | "allyHp" | "encounterDeck" | "firstPlayer";
+  /** "THE BREAK-IN!", "SPIDER-MAN · YOU", "TIGRA", "2 ALLIES", "ENCOUNTER DECK", "FIRST PLAYER". */
   readonly label: string;
   /** Before / after the phase; null on the first-player tile, which is a word rather than a number. */
   readonly from: number | null;
@@ -36,7 +48,7 @@ export interface RecapChange {
   readonly max: number | null;
   /** The small note after the numbers: "NO DAMAGE", "1 DISCARDED", "NOW YOU"; null when there is none. */
   readonly note: string | null;
-  /** The word shown instead of numbers (first-player tile only): "NOW YOU" or the hero's name. */
+  /** The word shown instead of numbers: "NOW YOU" or the hero's name (first player), "LEFT PLAY" (an ally gone). */
   readonly text: string | null;
   readonly highlight: boolean;
   /** The seat a tile is about (an HP tile). */
@@ -238,6 +250,54 @@ function otherSchemeTiles(
   ];
 }
 
+const isAlly = (state: GameState, id: InstanceId): boolean => categoriesOf(state, id).includes("ally");
+
+/**
+ * The allies whose hit points the phase changed, or who left play in it: one is named, more fold into a single tile of
+ * their hit points together (the rows below name each). Without it the tiles said only the hero was hurt by a card
+ * that hits every character (Concussive Blast, #1712).
+ */
+function allyTiles(before: GameState | null, after: GameState, deps: EngineDeps, tile: TileFactory): RecapChange[] {
+  if (!before) return [];
+  const stillInPlay = new Set(cardsInPlay(after).filter((id) => isAlly(after, id)));
+  const changed = cardsInPlay(before)
+    .filter((id) => isAlly(before, id))
+    .map((id) => {
+      const stayed = stillInPlay.has(id);
+      return {
+        id,
+        stayed,
+        from: remainingHitPoints(before, id, deps) ?? 0,
+        to: stayed ? (remainingHitPoints(after, id, deps) ?? 0) : 0,
+      };
+    })
+    .filter((ally) => !ally.stayed || ally.from !== ally.to);
+  const [first] = changed;
+  if (!first) return [];
+  if (changed.length === 1) {
+    return [
+      tile({
+        kind: "allyHp",
+        label: cardName(before, first.id).toUpperCase(),
+        from: first.from,
+        to: first.to,
+        max: first.stayed ? (maxHitPoints(after, first.id, deps) ?? null) : null,
+        text: first.stayed ? null : t("villainRecap.leftPlay"),
+      }),
+    ];
+  }
+  const gone = changed.filter((ally) => !ally.stayed).length;
+  return [
+    tile({
+      kind: "allyHp",
+      label: tPlural("villainRecap.allies", changed.length),
+      from: changed.reduce((sum, ally) => sum + ally.from, 0),
+      to: changed.reduce((sum, ally) => sum + ally.to, 0),
+      note: gone > 0 ? tPlural("villainRecap.alliesGone", gone) : null,
+    }),
+  ];
+}
+
 function changesOf(
   before: GameState | null,
   after: GameState,
@@ -290,6 +350,8 @@ function changesOf(
       }),
     );
   }
+
+  changes.push(...allyTiles(before, after, deps, tile));
 
   const deckId = after.encounterDeckOrder[0];
   const deckNow = deckId === undefined ? undefined : after.encounterDecks[deckId];
@@ -398,8 +460,11 @@ function activationEntryOf(
     seat: target === viewer ? "YOU" : shortSeatName(after, target, viewer),
     seatIsViewer: target === viewer,
     boostInstanceIds: activation.boosts.map((boost) => boost.instanceId),
-    // Retaliate is no one's response and the villain's hit points have no tile: without this it shows nowhere (#444).
-    effects: members.filter((beat) => beat.retaliate).map((beat) => beat.text),
+    // Neither is a response nor part of the sum, so without this they show nowhere: retaliate (#444), and what a boost
+    // card's own ability did (#1712).
+    effects: members
+      .filter((beat) => beat.retaliate || (beat.boostEffect && !isResponse(beat)))
+      .map((beat) => beat.text),
     responses: members.filter(isResponse).map(respond),
   };
 }

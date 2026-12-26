@@ -240,6 +240,11 @@ export interface WalkthroughBeat {
   readonly activeChange?: ActiveVillainChange;
   /** The beat narrates retaliate damage dealt back to an attacker, which the recap lists on the attack's row. */
   readonly retaliate?: true;
+  /**
+   * The beat narrates what a boost card's own "Boost" ability did (Concussive Blast's 1 damage to each character you
+   * control). It is no part of the activation's sum, so the recap lists it on the activation's row (#1712).
+   */
+  readonly boostEffect?: true;
   /** The boost card this beat turned faceup (`boostCardFlipped`), so the reveal can stop on one with a Boost ability (#1342). */
   readonly boostInstanceId?: InstanceId;
   /** The seat the event is attributable to (its `playerId` / `controllerId`), or null when none is. */
@@ -254,6 +259,10 @@ const seatOfEvent = (event: GameEvent): PlayerId | null => {
   if ("controllerId" in event && typeof event.controllerId === "string") return event.controllerId;
   return null;
 };
+
+/** The event is the doing of one of the activation's boost cards: its "Boost" ability's damage, threat or status. */
+const isBoostEffect = (event: GameEvent, activation: ActivationBeat): boolean =>
+  "sourceInstanceId" in event && activation.boosts.some((boost) => boost.instanceId === event.sourceInstanceId);
 
 export type StepStatus = "done" | "active" | "pending";
 
@@ -481,6 +490,7 @@ export function appendWalkthrough(
       ...(event ? { eventType: event.type, seatId: seatOfEvent(event) } : {}),
       ...(startsActivation ? { startsActivation: true as const } : {}),
       ...(event?.type === "damageDealt" && event.retaliate ? { retaliate: true as const } : {}),
+      ...(event && activation && isBoostEffect(event, activation) ? { boostEffect: true as const } : {}),
       ...(event?.type === "boostCardFlipped" ? { boostInstanceId: event.instanceId } : {}),
       ...(event?.type === "encounterCardRevealed" && event.inPlay ? { inPlay: true as const } : {}),
       ...(event?.type === "activeVillainChanged"
