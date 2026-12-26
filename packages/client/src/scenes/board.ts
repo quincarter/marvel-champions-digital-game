@@ -246,6 +246,7 @@ import { BoardTipMount } from "./board/tip-mount.js";
 import { setPeekBarGrowth } from "../view/peek-banner.js";
 import { BoardMuseumMount, museumGallery } from "./board/museum-mount.js";
 import { COLLECTION_AREA } from "../view/table-changes.js";
+import { playedHere } from "../view/mission-card-model.js";
 import { missionGuideNow } from "./mission-guide/running-game.js";
 import type { MissionGuideData } from "./mission-guide/page-model.js";
 import { BoardMissionCard } from "./board/mission-card-mount.js";
@@ -1816,8 +1817,7 @@ export class BoardScene extends Phaser.Scene {
       this.#tip?.onObservation(observation, this.#tipBlocked(), appSession().guidedRun);
     }
     // Where the card has the tab area, the first command from here puts the table back; another device's does not.
-    const by = state.commandTrail.at(-1)?.playerId;
-    if (fresh && by && this.#layout?.tabbed && state.game && this.#seatsHere(state.game).includes(by))
+    if (fresh && this.#layout?.tabbed && state.game && playedHere(state, this.#seatsHere(state.game)))
       this.#missionCard?.close(false);
     this.#draw();
   }
@@ -2921,6 +2921,7 @@ export class BoardScene extends Phaser.Scene {
     // Both take the whole table, and a DOM panel would lie over them (the sheet's Cancel, its last tiles).
     if (sheetUp || searchedPick) {
       this.#logPanel.hide();
+      this.#logFocused = false;
       this.#missionCard?.hide();
     }
     this.#drawTargetRings();
@@ -3004,7 +3005,7 @@ export class BoardScene extends Phaser.Scene {
     // The opportunistic-tip toast (guided mode G10e part 2) — after the guide's own lesson surface, so a step's
     // callout (when one happens to be up, though `#tipBlocked()` normally keeps a tip from arming at all then)
     // never sits under it.
-    this.#tip?.draw(viewport, layout.tabbed, zones.actionBar, this.#tipBlocked());
+    this.#tip?.draw(viewport, layout.tabbed, zones, this.#tipBlocked());
     this.#story?.draw({
       viewport,
       tabbed: layout.tabbed,
@@ -3396,8 +3397,8 @@ export class BoardScene extends Phaser.Scene {
           this.toggleLog();
           break;
         }
-        // The mission card and a story line close on Escape, ahead of the tip waiting behind it. A mode, a press still waiting for its
-        // targets and a look at a teammate are backed out of first.
+        // The mission card and a story line close on Escape, ahead of the tip waiting behind it. A mode, a press still
+        // waiting for its targets and a look at a teammate are backed out of first.
         if (this.#storyTakesEscape() && (this.#missionCard?.close() || this.#story?.handleEscape())) break;
         // A visible tip toast dismisses on Escape, like its own "Got it" (guided mode G10e).
         if (this.#tip?.handleEscape()) break;

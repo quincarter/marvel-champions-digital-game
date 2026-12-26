@@ -32,13 +32,14 @@ const { BoardMissionCard } = await import("./mission-card-mount.js");
 
 const takeOpening = vi.fn(() => null);
 const redraw = vi.fn();
+const openGuide = vi.fn();
 const yes = (): boolean => true;
 const mounted = () =>
   new BoardMissionCard({ events: { once: () => {} } } as never, {
     story: () => ({ takeOpening }) as never,
     redraw,
     hoverRect: () => null,
-    openGuide: () => {},
+    openGuide,
   });
 
 let games = 0;
@@ -105,6 +106,18 @@ describe("the board's mission card", () => {
       Object.assign(mocks, { settings: before.settings, points: before.points, guidedRun: null, unread: true });
     }
     expect(redraw).not.toHaveBeenCalled();
+  });
+
+  test("its Mission guide button leaves it open, and its close button closes it", () => {
+    const card = mounted();
+    card.press("guide");
+    expect(openGuide, "nothing is up to press").not.toHaveBeenCalled();
+    card.tryOpen(yes);
+    card.press("guide");
+    expect(openGuide).toHaveBeenCalledTimes(1);
+    expect(card.open).toBe(true);
+    card.press("close");
+    expect(card.open).toBe(false);
   });
 
   test("goes with the game's end", () => {
