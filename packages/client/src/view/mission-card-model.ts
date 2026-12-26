@@ -2,21 +2,24 @@
  * What the mission card says as a campaign battle opens (#1681): the mission's points, and the battle's first
  * story line. Pure; `scenes/board/mission-card-mount.ts` mounts it.
  */
-import type { PlayerId } from "@mc/engine";
+import type { GameEvent, PlayerId } from "@mc/engine";
 import type { MissionCardModel } from "../components/mission-card/mc-mission-card/mc-mission-card.types.js";
 import { t } from "../i18n/translate.js";
 import type { BattleLine } from "./battle-story-model.js";
 import type { ShownDifference } from "./mission-differences-model.js";
 
 export interface MissionCardInput {
+  /** The scenario's. */
+  readonly id: string;
   readonly mission: string;
   readonly points: readonly ShownDifference[];
   readonly line: BattleLine | null;
   readonly closeGlyph: MissionCardModel["closeGlyph"];
 }
 
-export function missionCardModelOf({ mission, points, line, closeGlyph }: MissionCardInput): MissionCardModel {
+export function missionCardModelOf({ id, mission, points, line, closeGlyph }: MissionCardInput): MissionCardModel {
   return {
+    id,
     mission,
     heading: t("differences.title"),
     story: line && {
@@ -46,3 +49,14 @@ export const playedHere = (
   const last = state.commandTrail.at(-1);
   return state.commandTrail.length < state.version || (last !== undefined && seatsHere.includes(last.playerId));
 };
+
+/** Whether one of this device's players has played a command since the setup ended (their mulligans are part of it). */
+export function playedSinceSetup(
+  trail: readonly { readonly playerId: PlayerId; readonly events: readonly GameEvent[] }[],
+  seatsHere: readonly PlayerId[],
+): boolean {
+  const end = trail.findIndex(({ events }) =>
+    events.some((event) => event.type === "stepChanged" && event.from.phase === "setup" && event.to.phase !== "setup"),
+  );
+  return end >= 0 && trail.slice(end + 1).some(({ playerId }) => seatsHere.includes(playerId));
+}

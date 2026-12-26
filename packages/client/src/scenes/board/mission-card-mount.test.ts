@@ -42,6 +42,7 @@ const mounted = () =>
     hoverRect: () => null,
     openGuide,
     onOpen,
+    seats: () => [],
   });
 
 let games = 0;
@@ -52,6 +53,7 @@ beforeEach(() => {
   Object.assign(mocks.state, {
     gameId: `game-${++games}`,
     version: 3,
+    commandTrail: [],
     config: { campaign: { campaignId: "mts", nodeId: "ebony-maw" } },
     game: { step: { phase: "player" }, outcome: null },
   });

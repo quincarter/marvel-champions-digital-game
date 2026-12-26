@@ -8,6 +8,7 @@
  * has the same points from then on. Whether it is open is kept outside the scene, so leaving the Board and coming back
  * neither closes it nor opens it again.
  */
+import type { GameState, PlayerId } from "@mc/engine";
 import type Phaser from "phaser";
 import "../../components/mission-card/mc-mission-card/mc-mission-card.js";
 import type { MissionCardModel } from "../../components/mission-card/mc-mission-card/mc-mission-card.types.js";
@@ -23,7 +24,7 @@ import { addPressShield } from "../../ui/press-shield.js";
 import { paintPanel } from "../../ui/widgets.js";
 import type { MissionCardButton } from "../../view/focus.js";
 import type { Rect } from "../../view/layout.js";
-import { missionCardModelOf } from "../../view/mission-card-model.js";
+import { missionCardModelOf, playedSinceSetup } from "../../view/mission-card-model.js";
 import type { FocusRing } from "../focus-route.js";
 import { missionDifferencesIn, missionTitleOf, type MissionGuideData } from "../mission-guide/page-model.js";
 import { missionGuideNow, runningScenario } from "../mission-guide/running-game.js";
@@ -55,6 +56,8 @@ export interface MissionCardHost {
   readonly openGuide: (guide: MissionGuideData) => void;
   /** Just before it is drawn for the first time. */
   readonly onOpen: () => void;
+  /** The players this device holds. */
+  readonly seats: (game: GameState) => readonly PlayerId[];
 }
 
 export class BoardMissionCard {
@@ -95,7 +98,11 @@ export class BoardMissionCard {
     const game = gameKeyOf(state);
     if (game === null || owed.get(game) === false || guidedRun || !state.config?.campaign || !state.game) return false;
     const setup = state.game.step.phase === "setup";
-    if (!owed.has(game)) owed.set(game, setup || BoardStoryMount.unread(state));
+    if (!owed.has(game)) {
+      // A guest's story is told again on a reload in round 1; the card is not, once they have played.
+      const played = playedSinceSetup(state.commandTrail, this.#host.seats(state.game));
+      owed.set(game, setup || (!played && BoardStoryMount.unread(state)));
+    }
     if (setup) return settings.missionCard;
     if (owed.get(game) && settings.missionCard && !state.game.outcome) {
       const guide = missionGuideNow();
@@ -206,6 +213,7 @@ export class BoardMissionCard {
     const guide = missionGuideNow();
     if (!guide || !card) return null;
     return missionCardModelOf({
+      id: guide.scenarioId,
       mission: missionTitleOf(runningScenario(), artLanguageNow()),
       points: missionDifferencesIn(guide),
       line: card.line?.() ?? null,

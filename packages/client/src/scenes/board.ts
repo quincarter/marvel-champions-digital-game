@@ -977,6 +977,7 @@ export class BoardScene extends Phaser.Scene {
           openGuide: (guide) => this.#openMissionGuide({ ...guide, section: "differences" }),
           // A log opened while the battle was still opening stood in its place.
           onOpen: () => this.#shutLog(),
+          seats: (game) => this.#seatsHere(game),
         });
     this.#museum = new BoardMuseumMount(this, this.#replay !== null);
     // A fresh game starts with its form cards folded.
@@ -1808,8 +1809,8 @@ export class BoardScene extends Phaser.Scene {
     this.#story?.observe(state, previousGame);
     if (fresh) this.#museum?.observe(state, previousGame);
     // Where the card has the tab area, the first command from here puts the table back; another device's does not, nor
-    // does coming back to the Board.
-    const arrived = fresh && previousGame !== null && state.game !== null;
+    // does an undo or coming back to the Board.
+    const arrived = forward && previousGame !== null && state.game !== null;
     if (arrived && this.#layout?.tabbed && playedHere(state, this.#seatsHere(state.game)))
       this.#missionCard?.close(false);
     if (fresh && !replay) {
@@ -2468,6 +2469,8 @@ export class BoardScene extends Phaser.Scene {
     const open = (state.game?.pendingChoice != null && !this.#held(state)) || localChoice() !== null;
     if (open && !this.#choiceOpen) {
       this.#choiceOpen = true;
+      // A decision another player's command raised looks at the table, whose tab the mission card may still have.
+      if (this.#layout?.tabbed) this.#missionCard?.close();
       this.scene.launch(SCENES.choice);
     } else if (!open && this.#choiceOpen) {
       this.#choiceOpen = false;

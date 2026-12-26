@@ -53,9 +53,8 @@ export class McMissionCard extends LitElement {
   }
 
   protected override willUpdate(): void {
-    const mission = this.model?.mission;
-    if (mission !== undefined)
-      this.#entrance.play(this.reducedMotion, `mission-card:${mission}`, { name: mission || "mission" });
+    const id = this.model?.id;
+    if (id !== undefined) this.#entrance.play(this.reducedMotion, `mission-card:${id}`, { name: id || "mission" });
   }
 
   #press(type: MissionCardDetail["type"]) {
@@ -75,7 +74,7 @@ export class McMissionCard extends LitElement {
     if (!model) return nothing;
     // Keyed by the mission: a new one starts at the top, with new nodes to bring in.
     return keyed(
-      model.mission,
+      model.id,
       html`<section class="frame" aria-labelledby="heading">
         <header>
           <p class="mission">${model.mission}</p>

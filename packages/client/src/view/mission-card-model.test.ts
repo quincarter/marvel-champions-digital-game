@@ -1,6 +1,6 @@
-import type { PlayerId } from "@mc/engine";
+import type { GameEvent, PlayerId } from "@mc/engine";
 import { describe, expect, test } from "vitest";
-import { playedHere } from "./mission-card-model.js";
+import { playedHere, playedSinceSetup } from "./mission-card-model.js";
 
 const [me, guest] = ["p1", "p2"] as PlayerId[];
 const after = (version: number, ...by: PlayerId[]) => ({ version, commandTrail: by.map((playerId) => ({ playerId })) });
@@ -20,4 +20,13 @@ describe("playedHere", () => {
   test("nothing has been played yet", () => {
     expect(playedHere(after(0), [me!])).toBe(false);
   });
+});
+
+test("playedSinceSetup: a guest's own moves count, their mulligan and the host's moves do not", () => {
+  const begins = { type: "stepChanged", from: { phase: "setup" }, to: { phase: "player" } } as unknown as GameEvent;
+  const entry = (playerId: PlayerId, ...events: GameEvent[]) => ({ playerId, events });
+  const started = [entry(me!), entry(guest!, begins)];
+  expect(playedSinceSetup([entry(guest!)], [guest!])).toBe(false);
+  expect(playedSinceSetup([...started, entry(me!)], [guest!])).toBe(false);
+  expect(playedSinceSetup([...started, entry(me!), entry(guest!)], [guest!])).toBe(true);
 });

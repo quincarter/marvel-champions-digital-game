@@ -22,7 +22,9 @@ export interface MissionCardStory {
 
 /** Everything the card says, already translated. */
 export interface MissionCardModel {
-  /** The scenario's name; a new one replays the entrance. */
+  /** The mission itself, whatever language its name is in: a new one replays the entrance. */
+  readonly id: string;
+  /** The scenario's name. */
   readonly mission: string;
   readonly heading: string;
   readonly story: MissionCardStory | null;
