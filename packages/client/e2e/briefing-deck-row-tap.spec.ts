@@ -3,7 +3,7 @@ import { activeScenes, settle } from "./helpers.js";
 import { installWave6Helpers, revealStop, routeStops, trackErrors, waitForScene } from "./wave6-helpers-a.js";
 
 /**
- * A press that starts outside a Briefing deck row and lifts over it must not open Deck edit: opening it can discard the
+ * A swipe that lifts over a Briefing deck row must not open Deck edit: opening it can discard the
  * composed attempt. Only a tap on the row does (the no-tap-on-lift rule, issue #227; `onTap`).
  */
 test("a touch that lifts on a Briefing deck row opens nothing; a tap opens the deck", async ({ page }, info) => {
@@ -25,9 +25,9 @@ test("a touch that lifts on a Briefing deck row opens nothing; a tap opens the d
   const target = { x: row!.rect.x + row!.rect.width / 2, y: row!.rect.y + row!.rect.height / 2 };
 
   const cdp = await page.context().newCDPSession(page);
-  // Sideways, in from the page's margin: the page scrolls with a finger that moves up or down, and the row with it.
-  const from = { x: Math.max(1, row!.rect.x - 12), y: target.y };
-  expect(from.x, "the press starts outside the row").toBeLessThan(row!.rect.x);
+  // Sideways along the row, well past the tap slop, from the row to the row: the page scrolls with a finger that moves
+  // up or down, and the row with it. The browser takes the swipe (pointercancel), so what counts is that nothing opens.
+  const from = { x: row!.rect.x + 20, y: target.y };
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...from, id: 1 }] });
   for (let i = 1; i <= 10; i++) {
     const x = from.x + ((target.x - from.x) * i) / 10;

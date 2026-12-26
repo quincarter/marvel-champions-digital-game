@@ -275,16 +275,16 @@ test("The Collection opens as a pile, the card added last first, each marked wit
     await settle(page, { quietMs: 600, maxMs: 6000 });
     return opened();
   }, "The Collection's pile");
-  const [cannon] = await findText(page, "Particle Cannon");
-  const [shield] = await findText(page, "Vine Shield");
+  const [cannon] = await findText(page, "Particle Cannon", "PileViewOverlay");
+  const [shield] = await findText(page, "Vine Shield", "PileViewOverlay");
   expect(cannon!.x).toBeLessThan(shield!.x);
   // The mark is on the first case, and each plaque names its card's owner.
   const between = shield!.x;
-  const added = await findText(page, "Added last");
+  const added = await findText(page, "Added last", "PileViewOverlay");
   expect(added).toHaveLength(1);
   expect(added[0]!.x).toBeLessThan(between);
-  const [rockets] = await findText(page, "On loan from Rocket");
-  const [groots] = await findText(page, "On loan from Groot");
+  const [rockets] = await findText(page, "On loan from Rocket", "PileViewOverlay");
+  const [groots] = await findText(page, "On loan from Groot", "PileViewOverlay");
   expect(rockets!.x).toBeLessThan(between);
   expect(groots!.x).toBeGreaterThan(rockets!.x + rockets!.w / 2);
 

@@ -441,7 +441,7 @@
         // A link inside the report scrolls to its target: the address bar's # names the release.
         reportRoot.addEventListener("click", (event) => {
           const link = event.target.closest('a[href^="#"]');
-          if (!link || event.ctrlKey || event.metaKey || event.shiftKey) return;
+          if (!link) return;
           event.preventDefault();
           reportRoot
             .getElementById(link.getAttribute("href").slice(1))
@@ -617,7 +617,8 @@
     const slides = [...reel.children];
     const off = slides.map((slide) => Math.abs(middle(slide) - middle(reel)));
     const next = slides[off.indexOf(Math.min(...off)) + delta];
-    next?.scrollIntoView({ block: "nearest", inline: "center" });
+    // At once: a second quick press has to count from the slide the first one brought in.
+    next?.scrollIntoView({ block: "nearest", inline: "center", behavior: "instant" });
     return !!next;
   }
 

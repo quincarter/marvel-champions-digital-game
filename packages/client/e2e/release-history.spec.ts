@@ -424,17 +424,16 @@ test("a controller moves a report's carousel one slide at a time", async ({ page
   await press(page, RIGHT);
   for (let stops = 0; stops < 30 && !(await onReel()); stops++) await press(page, DOWN);
   expect(await onReel(), "Down reaches the carousel").toBe(true);
+  // Quick presses each count: nothing waits between them.
   await press(page, RIGHT);
-  await expect.poll(slide).toBe(1);
   await press(page, RIGHT);
   await expect.poll(slide).toBe(2);
   await press(page, LEFT);
-  await expect.poll(slide).toBe(1);
   await press(page, LEFT);
   await expect.poll(slide).toBe(0);
   // Left of the first slide is the list, as everywhere else on the page.
   await press(page, LEFT);
-  expect(await onReel()).toBe(false);
+  await expect(page.locator('.list a[aria-current="page"]')).toBeFocused();
 });
 
 test("the phone bar's arrow goes nowhere at the oldest release", async ({ page }, info) => {
