@@ -9,6 +9,7 @@ import { STORY_PAGES } from "../campaign/story-pages/index.js";
 import type { StoryPage } from "../campaign/story-pages/types.js";
 import { rememberStoryPagesSeen, storyPagesSeen } from "../platform/story-pages-seen.js";
 import {
+  storyAfterFailure,
   FRAMED_MAX_SCALE,
   storyAnchor,
   storyBleed,
@@ -230,4 +231,29 @@ test("a store that will not write still keeps the page read", () => {
   };
   rememberStoryPagesSeen("run-full", ["museum"], storage);
   expect([...storyPagesSeen("run-full", storage)]).toEqual(["museum"]);
+});
+
+describe("a picture that will not load", () => {
+  const [a, b] = [{ key: "a" }, { key: "b" }];
+  const after = (beats: readonly { key: string }[], current: number, key: string) =>
+    storyAfterFailure(beats, current, (beat) => beat.key === key);
+
+  test("ends the story when the page on screen fails and nothing follows it", () => {
+    expect(after([a, b], 1, "b")).toEqual({ beats: [a], current: 0, over: true });
+  });
+
+  test("leaves the reader on their page when another fails, later or earlier", () => {
+    expect(after([a, b], 0, "b")).toEqual({ beats: [a], current: 0, over: false });
+    const earlier = after([a, b], 1, "a");
+    expect(earlier).toEqual({ beats: [b], current: 0, over: false });
+    expect(earlier.beats[earlier.current]).toBe(b);
+  });
+
+  test("goes on to the next page when the one on screen fails", () => {
+    expect(after([a, b], 0, "a")).toEqual({ beats: [b], current: 0, over: false });
+  });
+
+  test("ends the story when its only page fails", () => {
+    expect(after([a], 0, "a")).toEqual({ beats: [], current: 0, over: true });
+  });
 });

@@ -29,10 +29,8 @@ const drawn = (): unknown => {
   const object: unknown = new Proxy({}, { get: () => () => object });
   return object;
 };
-const scene = {
-  add: { graphics: drawn, text: drawn },
-  time: { now: 100, delayedCall: () => {} },
-} as unknown as Phaser.Scene;
+const time = { now: 100, delayedCall: () => {} };
+const scene = { add: { graphics: drawn, text: drawn }, time } as unknown as Phaser.Scene;
 
 const viewport: Rect = { x: 0, y: 0, width: 1440, height: 900 };
 const view = (reserved: readonly Rect[], taken: readonly Rect[] = []): SceneryOverView => ({
@@ -88,6 +86,8 @@ describe("a card returning from The Collection", () => {
     expect(home).not.toBeNull();
     mount.drawOver(view([viewport]));
     expect(mount.keepClear).toBeNull();
+    // Longer than the card's whole way home: it is still to be seen only because the sheet held it.
+    time.now += 2000;
     mount.drawOver(view([]));
     expect(mount.keepClear).toEqual(home);
     mount.drawOver(view([home]));

@@ -59,8 +59,23 @@ describe("what a scenery animates", () => {
     expect(moves.keys).toEqual(["a"]);
     moves.observe(update(6), false);
     moves.drawn(lit("a"), 6, false);
-    expect(moves.step(10, 16, () => true)).toBe(true);
-    expect(moves.get("a")?.startedAt).toBe(10);
+    // Time it was left out does not count towards its own.
+    expect(moves.step(10, CLEAR_MS - 1, () => true)).toBe(false);
+    expect(moves.step(20, 1, () => true)).toBe(true);
+    expect(moves.get("a")?.startedAt).toBe(20);
+  });
+
+  it("gives a later arrival its own while, without touching one already playing", () => {
+    const moves = onScreen();
+    arrive(moves, 5);
+    moves.step(0, CLEAR_MS, () => true);
+    moves.observe(update(6), false);
+    moves.drawn(lit("a", "b"), 6, false);
+    expect(moves.step(100, CLEAR_MS - 1, () => true)).toBe(false);
+    expect(moves.get("b")?.startedAt).toBeNull();
+    expect(moves.step(200, 1, () => true)).toBe(true);
+    expect(moves.get("b")?.startedAt).toBe(200);
+    expect(moves.get("a")?.startedAt).toBe(0);
   });
 
   it("animates nothing after an undo, a catch-up, a resume or in a replay", () => {

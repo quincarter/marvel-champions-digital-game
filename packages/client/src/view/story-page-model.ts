@@ -227,3 +227,21 @@ export function storyAnchor(anchor: StoryAnchor, safe: Rect, size: Size): { read
         : safe.x + (safe.width - size.width) / 2;
   return { x, y: edge === "top" ? safe.y : safe.y + safe.height - size.height };
 }
+
+/**
+ * Where a story stands once some of its beats' picture would not load: the beats left, the one to show, and whether it
+ * is over (the page on screen failed with nothing after it, so never back to the page before).
+ */
+export function storyAfterFailure<Beat>(
+  beats: readonly Beat[],
+  current: number,
+  failed: (beat: Beat) => boolean,
+): { readonly beats: Beat[]; readonly current: number; readonly over: boolean } {
+  const left = beats.filter((beat) => !failed(beat));
+  const before = beats.slice(0, current).filter(failed).length;
+  return {
+    beats: left,
+    current: Math.max(0, Math.min(current - before, left.length - 1)),
+    over: beats.slice(current).every(failed),
+  };
+}
