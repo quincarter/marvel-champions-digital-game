@@ -2,6 +2,7 @@ import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "@mc/ui";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
+import { watchScreen, type ScreenWatch } from "../../../dom/screen-watch.js";
 import { EntranceController } from "../../../components/campaign/shared/entrance.controller.js";
 import { EntranceStyles } from "../../../components/campaign/shared/entrance.styles.js";
 import "../../../components/aftermath/mc-aftermath-bar/mc-aftermath-bar.js";
@@ -12,6 +13,7 @@ import "../../../components/aftermath/mc-aftermath-picker/mc-aftermath-picker.js
 import "../../../components/aftermath/mc-aftermath-recap/mc-aftermath-recap.js";
 import "../../../components/aftermath/mc-aftermath-room/mc-aftermath-room.js";
 import "../../../components/aftermath/mc-aftermath-story/mc-aftermath-story.js";
+import { momentTemplate } from "../../../components/campaign/moments/moment-template.js";
 import { AFTERMATH_FEATURE } from "../../../components/aftermath/aftermath.feature.js";
 import type { AftermathEvent } from "../../../components/aftermath/aftermath.types.js";
 import type { McAftermathComic } from "../../../components/aftermath/mc-aftermath-comic/McAftermathComic.js";
@@ -24,7 +26,8 @@ import type { AftermathPageModel } from "./mc-aftermath-page.types.js";
  * The whole screen as one element that only composes, on the ink ground: while the fold runs a line saying so; while a victory
  * question is open the issue's story panel (the villain and its closing line) beside every hero's column (or, for the collection
  * pick, the picker) over the ink action bar; once everything is logged the same layout as a summary, with what went in
- * the log and why under the picks and the forward button; and, for a page-based box, the guided comic read. A phone
+ * the log and why under the picks and the forward button, with the campaign's signature moment (#1682, where it has
+ * one) above them; and, for a page-based box, the guided comic read. A phone
  * scrolls the story and the columns as one under the stamp. The routed screen (`mc-aftermath-route`) sets `model` and
  * listens for `mc-aftermath`.
  *
@@ -60,6 +63,24 @@ export class McAftermathPage extends LitElement {
     this.model = null;
     this.phone = false;
     this.comic = false;
+  }
+
+  /** A screen as short as a phone held sideways. */
+  #short: ScreenWatch | null = null;
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    this.#short = watchScreen(
+      this,
+      (screen) => screen.height <= 500,
+      () => this.requestUpdate(),
+    );
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.#short?.stop();
+    this.#short = null;
   }
 
   /** The open collection picker, or null. */
@@ -139,6 +160,11 @@ export class McAftermathPage extends LitElement {
           }}
         ></mc-campaign-status>`;
     }
+    // Held sideways, a phone's story panel would fill the screen and the moment would play unseen under it (#1682).
+    const storyLast = m.phone && m.moment != null && this.#short?.matches === true;
+    const inline = m.story
+      ? html`<mc-aftermath-story class="inline-story" .model=${m.story}></mc-aftermath-story>`
+      : nothing;
     return html`${art}
       <div class="main">
         <aside class="story">
@@ -146,11 +172,13 @@ export class McAftermathPage extends LitElement {
         </aside>
         <div class="right">
           <div class="scroll">
-            ${m.story ? html`<mc-aftermath-story class="inline-story" .model=${m.story}></mc-aftermath-story>` : nothing}
+            ${storyLast ? nothing : inline}
             <div class="content">
-              ${m.room ? html`<mc-aftermath-room .model=${m.room}></mc-aftermath-room>` : nothing}${this.#content(m)}
+              ${m.room ? html`<mc-aftermath-room .model=${m.room}></mc-aftermath-room>` : nothing}
+              ${momentTemplate(m.moment)}${this.#content(m)}
               ${m.recap ? html`<mc-aftermath-recap .model=${m.recap}></mc-aftermath-recap>` : nothing}
             </div>
+            ${storyLast ? inline : nothing}
           </div>
           ${m.bar ? html`<mc-aftermath-bar ?phone=${m.phone} .model=${m.bar}></mc-aftermath-bar>` : nothing}
         </div>

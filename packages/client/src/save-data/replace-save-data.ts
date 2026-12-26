@@ -22,6 +22,7 @@ import { GUIDE_PREFS_VERSION } from "../guide/guide-prefs.js";
 import { ACHIEVEMENTS_SEEN_KEY } from "../platform/achievements-seen.js";
 import { isNativeShell } from "../platform/platform.js";
 import { DOSSIER_SEEN_KEY } from "../platform/dossier-seen.js";
+import { STORY_PAGES_SEEN_KEY } from "../platform/story-pages-seen.js";
 import { RANK_SEEN_KEY } from "../platform/rank-seen.js";
 import { UNLOCK_SPLASH_SEEN_KEY } from "../platform/unlock-splash-seen.js";
 import { WATCH_HISTORY_KEY } from "../platform/watch-history.js";
@@ -103,6 +104,7 @@ const PROGRESS_KEYS: ReadonlySet<string> = new Set([
   RANK_SEEN_KEY,
   UNLOCK_SPLASH_SEEN_KEY,
   DOSSIER_SEEN_KEY,
+  STORY_PAGES_SEEN_KEY,
   WATCH_HISTORY_KEY,
 ]);
 

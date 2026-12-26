@@ -11,6 +11,7 @@ import { appSession } from "../../session.js";
 import { t } from "../../i18n/translate.js";
 import { goToScreen, requestScreenAsync } from "../../ui/transitions.js";
 import { SCENES } from "../keys.js";
+import { aftermathTargetOf } from "./story-route.js";
 
 /**
  * What routing an unfolded game came to. The three are different and a caller must treat them differently:
@@ -50,7 +51,8 @@ export async function routeUnfoldedGame(
   // the caller shows its recoverable error, whose Try again resumes the finished game again, and never deals the issue anew.
   if (!opened) return { kind: "refused", gameId: game.id, error: t("room.startResult.anotherGameOpened") };
   if (store.state.status === "failed" || !store.state.game?.outcome) return { kind: "none" };
-  const go = (): Promise<boolean> => requestScreenAsync(scene, SCENES.campaignAftermath, { runId: record.id });
+  const target = aftermathTargetOf(record, record.attempt.nodeId, store.state.game.outcome.result);
+  const go = (): Promise<boolean> => requestScreenAsync(scene, target.key, target.data);
   const accepted = guard ? await guard.navigate(go) : await go();
   if (accepted || !alive()) return { kind: "routed" };
   return { kind: "refused", gameId: game.id, error: t("campaign.unfolded.aftermathRefused") };

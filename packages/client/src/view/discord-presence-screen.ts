@@ -27,6 +27,7 @@ const CAMPAIGN_SCREENS: ReadonlySet<string> = new Set([
   SCENES.campaignBalanced,
   SCENES.campaignRoster,
   SCENES.campaignOpener,
+  SCENES.campaignStory,
   SCENES.campaignBriefing,
   SCENES.campaignMarket,
   SCENES.campaignAftermath,

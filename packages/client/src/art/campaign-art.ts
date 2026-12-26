@@ -3,6 +3,7 @@
  *
  *   art/campaigns/<campaignId>/artboards/<name>.<ext>
  *   art/campaigns/<campaignId>/cover.<ext>
+ *   art/campaigns/<campaignId>/story/<name>.<ext>
  *
  * A story file names a panel's picture by `<name>` (`{ kind: "artboard", name: "mountain-facility", … }` in
  * `campaign/stories/*.ts`), so dropping a file in with that name is all it takes to replace the panel's
@@ -40,7 +41,12 @@ export interface CampaignArtCatalog {
    * convention, same as `pages`/`covers`.
    */
   readonly rulebookPages: ReadonlyMap<string, Picture>;
-  /** Files under `art/campaigns/` outside an `artboards/`/`pages/`/`rulebook/` folder that aren't a campaign's `cover.*`. */
+  /** A full-page story-moment picture (#1682), by `<campaignId>/<name>`. No variant convention. */
+  readonly stories: ReadonlyMap<string, Picture>;
+  /**
+   * Files under `art/campaigns/` outside an `artboards/`/`pages/`/`rulebook/`/`story/` folder that aren't a campaign's
+   * `cover.*`.
+   */
   readonly unrecognized: readonly string[];
 }
 
@@ -52,6 +58,7 @@ export function parseCampaignArt(files: Readonly<Record<string, string>>): Campa
   const covers = new Map<string, Picture>();
   const pages = new Map<string, Picture>();
   const rulebookPages = new Map<string, Picture>();
+  const stories = new Map<string, Picture>();
   const unrecognized: string[] = [];
   for (const fullPath of Object.keys(files).sort()) {
     const underArt = fullPath.slice(fullPath.indexOf("art/campaigns/") + "art/".length);
@@ -77,6 +84,11 @@ export function parseCampaignArt(files: Readonly<Record<string, string>>): Campa
       if (!rulebookPages.has(slot)) rulebookPages.set(slot, { key: `scene-art:${underArt}`, url: files[fullPath]! });
       continue;
     }
+    if (parts.length === 4 && parts[0] === "campaigns" && parts[2] === "story" && stem !== "") {
+      const slot = `${parts[1]}/${stem}`;
+      if (!stories.has(slot)) stories.set(slot, { key: `scene-art:${underArt}`, url: files[fullPath]! });
+      continue;
+    }
     if (parts[0] !== "campaigns" || parts.length !== 4 || parts[2] !== "artboards" || stem === "") {
       unrecognized.push(underArt);
       continue;
@@ -86,7 +98,7 @@ export function parseCampaignArt(files: Readonly<Record<string, string>>): Campa
     entry.push({ key: `scene-art:${underArt}`, url: files[fullPath]! });
     artboards.set(slot, entry);
   }
-  return { artboards, covers, pages, rulebookPages, unrecognized };
+  return { artboards, covers, pages, rulebookPages, stories, unrecognized };
 }
 
 /** A campaign's artboard by name, or null when there is none yet — the panel then shows its placeholder note. */
@@ -111,6 +123,11 @@ export function campaignPageFor(catalog: CampaignArtCatalog, campaignId: string,
   return shownPicture(catalog.pages.get(slot) ?? catalog.artboards.get(slot)?.[0] ?? null);
 }
 
+/** A story-moment picture by name, or null when there is no file (or an installed app has not downloaded it). */
+export function campaignStoryArtFor(catalog: CampaignArtCatalog, campaignId: string, name: string): Picture | null {
+  return shownPicture(catalog.stories.get(`${campaignId}/${name}`) ?? null);
+}
+
 /** `page_NNN`, zero-padded to match the file `extract-artboards` writes (`page_8` on disk is always `page_008`). */
 const rulebookSlot = (campaignId: string, page: number): string =>
   `${campaignId}/page_${String(page).padStart(3, "0")}`;
@@ -131,6 +148,7 @@ const files = import.meta.glob(
     "../../../../art/campaigns/*/artboards/*.{png,jpg,jpeg,webp,avif}",
     "../../../../art/campaigns/*/pages/*.{png,jpg,jpeg,webp,avif}",
     "../../../../art/campaigns/*/rulebook/*.{png,jpg,jpeg,webp,avif}",
+    "../../../../art/campaigns/*/story/*.{png,jpg,jpeg,webp,avif}",
   ],
   {
     eager: true,

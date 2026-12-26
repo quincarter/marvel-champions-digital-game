@@ -32,6 +32,21 @@ export const McFinaleCopyStyles = css`
   :host([phone]) h1 {
     font-size: 44px;
   }
+  :host([compact]) {
+    gap: 12px;
+  }
+  :host([compact]) h1 {
+    font-size: 40px;
+    line-height: 1;
+    white-space: normal;
+  }
+  :host([compact]) .stats li {
+    min-height: 0;
+    padding: 4px 10px;
+  }
+  :host([compact]) .value {
+    font-size: 20px;
+  }
   .stats {
     display: flex;
     gap: 10px;
@@ -67,6 +82,10 @@ export const McFinaleCopyStyles = css`
     height: 54px;
     margin-bottom: -10px;
     --mc-button-size: 17px;
+  }
+  /* The tighter gap has no room to pull the outline buttons up into. */
+  :host([compact]) .primary {
+    margin-bottom: -4px;
   }
   .more {
     display: flex;

@@ -156,4 +156,37 @@ export const COMIC_ES_FNE: Readonly<Record<string, string>> = {
     "Insúltame a mí cuanto quieras, {you}. A ella no le levantarás la voz.",
   "In hero form, discard an Attack event from your hand to make her leave. Kingpin then attacks you, or schemes if he isn't facing you himself yet.":
     "En forma de héroe, descarta un Evento de ataque de tu mano para que se marche. Después, Kingpin te ataca, o ejecuta el Plan si aún no se enfrenta a ti en persona.",
+  // Story pages (#1682).
+  "Every road in this city leads to his door, {you}. Look how big he thinks he is.":
+    "Todos los caminos de esta ciudad llevan a su puerta, {you}. Mira lo grande que se cree.",
+  "No more go-betweens, {you}. Just him, you and whoever is still standing.":
+    "Se acabaron los intermediarios, {you}. Solo él, tú y quien quede en pie.",
+  "This city answers to me. So will you.": "Esta ciudad responde ante mí. Y tú también lo harás.",
+  "Kingpin has fallen, {you}. The city can breathe tonight.":
+    "Kingpin ha caído, {you}. Esta noche la ciudad puede respirar.",
+  // The Aftermath's closing lines.
+  "That was one of his. There are more, and they all answer to the same man.":
+    "Ese era uno de los suyos. Hay más, y todos responden ante el mismo hombre.",
+  "That was one of the Kingpin's. There are more, and they all answer to him.":
+    "Ese era uno de los de Kingpin. Hay más, y todos responden ante él.",
+  "Another one down. Every name we get is one step closer to the top.":
+    "Otro menos. Cada nombre que conseguimos nos acerca un paso a la cima.",
+  "Another underling is down. Every name brings the team a step closer to the top.":
+    "Ha caído otro esbirro. Cada nombre acerca al equipo un paso más a la cima.",
+  "They will remember this. So will the man who sent his crew here.":
+    "Se acordarán de esto. Y también el hombre que mandó aquí a su banda.",
+  "The neighborhood will remember this. So will the man who sent the crew.":
+    "El barrio se acordará de esto. Y también el hombre que mandó a la banda.",
+  "Whoever planned this wanted a distraction. It worked, but only for a night.":
+    "Quien planeó esto buscaba una distracción. Funcionó, pero solo una noche.",
+  "Whoever planned the breakout wanted a distraction. It worked, but only for a night.":
+    "Quien planeó la fuga buscaba una distracción. Funcionó, pero solo una noche.",
+  "Print it. Let the whole city read what he has been hiding.":
+    "Imprímelo. Que toda la ciudad lea lo que ha estado ocultando.",
+  "The story is printed, and the whole city can read what the Kingpin has been hiding.":
+    "La noticia está impresa, y toda la ciudad puede leer lo que Kingpin ocultaba.",
+  "It is over. Now we make sure the next one never gets this far.":
+    "Se acabó. Ahora, a asegurarnos de que el siguiente no llegue tan lejos.",
+  "It is over. Now the team makes sure the next one never gets this far.":
+    "Se acabó. Ahora el equipo se asegurará de que el siguiente no llegue tan lejos.",
 };

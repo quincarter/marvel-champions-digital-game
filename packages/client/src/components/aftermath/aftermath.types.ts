@@ -115,7 +115,7 @@ export interface AftermathBubbleModel {
 
 export interface AftermathStoryModel {
   readonly picture: PictureSource | null;
-  /** The art's note while there is no picture ("Panel art: ..."). */
+  /** What stands where there is no picture: the villain's name. */
   readonly note: string;
   readonly bubble: AftermathBubbleModel | null;
 }

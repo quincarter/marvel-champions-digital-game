@@ -3,6 +3,8 @@
  * render this and decide nothing; legality (what a deck setup refuses, what a call offers) is the engine answer, read from the
  * campaign service and the pending choice.
  */
+import type { CardId } from "@mc/content";
+import { campaignCardsById } from "../../../content/campaign-pool.js";
 import type { DifferencesModel } from "../../../components/briefing/mc-briefing-differences/mc-briefing-differences.types.js";
 import type { DecksModel } from "../../../components/briefing/mc-briefing-decks/mc-briefing-decks.types.js";
 import type { HandledModel } from "../../../components/briefing/mc-briefing-handled/mc-briefing-handled.types.js";
@@ -10,6 +12,8 @@ import type { PictureLeases } from "../../../dom/picture-leases.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { t } from "../../../i18n/translate.js";
 import { campaignAccentOf } from "../../../view/campaign-accent.js";
+import { briefingMomentOf } from "../../../view/campaign-moment/briefing-moment.js";
+import type { BriefingMomentModel } from "../../../view/campaign-moment/briefing-moment.types.js";
 import { DECK_NOTE_EXEMPT, type BriefingView } from "../../../view/campaign-briefing-model.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
 import type { WaitingPanel } from "../../../view/campaign-modular-call-model.js";
@@ -23,6 +27,8 @@ import { NO_SECTIONS, poolModelOf, sectionsModelOf } from "./sections/sections-m
 import { currentNodeIdOf } from "../../../view/campaign-issue-pick.js";
 import { issueScenarioIdOf, missionDifferencesIn } from "../../mission-guide/page-model.js";
 import { issueGuideDataOf } from "./guide-data.js";
+import { cardNameOf, heroNameOf } from "./names.js";
+import { cardPicture, heroFace } from "./pictures.js";
 import { speakerModelOf } from "./speaker-model.js";
 import { briefingViewFor } from "./view-of.js";
 
@@ -37,6 +43,38 @@ function differencesOf(state: BriefingState, record: CampaignRecord, phone: bool
   if (points.length === 0) return null;
   // Headlines only where space is short: a phone, or while a question waits under it.
   return { key: `${record.id}:${issue.nodeId}`, points, startOpen: !phone && !state.pending, guide: true };
+}
+
+/** A seat's hero by the printed English name of its hero face. */
+const identityNameOf = (id: CardId): string => {
+  const card = campaignCardsById().get(id);
+  return card?.type === "hero_identity" ? card.hero.faceName : (card?.name ?? id);
+};
+
+/** The campaign's signature moment (#1682): what the log says before this mission. */
+function momentOf(
+  state: BriefingState,
+  record: CampaignRecord,
+  leases: PictureLeases,
+  reducedMotion: boolean,
+): BriefingMomentModel | null {
+  // Its facts are the log's, so it stands from the first draw and through composing; only its entrance waits.
+  if (!state.definition) return null;
+  const held = !state.pending && !record.attempt && !state.composeFailed;
+  const moment = briefingMomentOf({
+    record,
+    nodeId: currentNodeIdOf(record) ?? "",
+    heroes: record.seats.map((seat) => ({
+      name: heroNameOf(seat.identityCardId),
+      cardId: seat.identityCardId,
+      identity: identityNameOf(seat.identityCardId),
+      face: heroFace(leases, seat.identityCardId, seat.identityPrinting),
+    })),
+    reducedMotion,
+    cardName: cardNameOf,
+    cardPicture: (id) => cardPicture(leases, id, cardNameOf(id)),
+  });
+  return moment && { ...moment, held };
 }
 
 const countOf = (row: BriefingView["decks"][number]): string =>
@@ -135,6 +173,7 @@ export function pageModelOf(input: PageModelInput): BriefingPageModel | null {
     },
     art: artOf(record, leases),
     plan,
+    moment: plan.seatCall ? null : momentOf(state, record, leases, input.reducedMotion ?? false),
     speaker: plan.seatCall ? null : speakerModelOf(state, leases),
     differences: plan.seatCall ? null : differencesOf(state, record, phone),
     pool: plan.hasPool && view?.pool ? poolModelOf(view.pool, leases) : null,

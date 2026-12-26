@@ -64,6 +64,25 @@ export interface CampaignOpenerData {
 }
 
 /**
+ * Story pages (#1682), one after another, then on to `returnTo`. `seed` is the run's id (which alternative it shows, and
+ * what is remembered as read).
+ */
+export interface CampaignStoryData {
+  readonly campaignId: string;
+  readonly pageIds: readonly string[];
+  readonly seed: string;
+  /** The seats' identity cards, first seat first. */
+  readonly heroIds: readonly string[];
+  /** The identity the log field a page waits on names. */
+  readonly holderId?: string;
+  readonly returnTo: CampaignReturn;
+  /** A dev jump: nothing is remembered as read. */
+  readonly preview?: true;
+  /** A dev jump: read only this picture, whichever the run would pick. */
+  readonly only?: string;
+}
+
+/**
  * C08. Composes the next issue (answering its setup choices), shows decks, and starts the game. `answers`
  * carries over a bounce back from the Market screen (`market.ts`'s own doc comment): the questions already
  * answered before a Market-shaped pending choice sent the flow there, so composing resumes rather than restarts.

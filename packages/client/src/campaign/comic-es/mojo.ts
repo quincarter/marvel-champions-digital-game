@@ -111,4 +111,22 @@ export const COMIC_ES_MOJO: Readonly<Record<string, string>> = {
     "Mojo deja de hacer de presentador. Para él nunca fue un programa. Era una correa, y la llevas puesta.",
   "The set is coming down around the heroes and Mojo is still smiling. The cameras are still on.":
     "El plató se derrumba alrededor de los héroes y Mojo sigue sonriendo. Las cámaras siguen grabando.",
+  // Story pages (#1682).
+  "Look up, {you}. Your new producer likes a big entrance, and you are in his next number.":
+    "Mira arriba, {you}. A tu nuevo productor le gustan las grandes entradas, y sales en su próximo número.",
+  "Somebody else holds the remote, {you}. Smash the set before he picks your next part.":
+    "El mando lo tiene otro, {you}. Rompe el televisor antes de que elija tu próximo papel.",
+  // The Aftermath's closing lines.
+  "Mon ami, I think we just got renewed. That is not the good news it sounds like.":
+    "Mon ami, creo que nos acaban de renovar. No es tan buena noticia como parece.",
+  "The crowd is on its feet, and that is not the good news it sounds like. The show has been renewed.":
+    "El público está en pie, y no es tan buena noticia como parece. Han renovado el programa.",
+  "She got away from us twice and cornered herself once. I will take it.":
+    "Se nos escapó dos veces y se acorraló sola una. Me vale.",
+  "Spiral slipped away twice and cornered herself once. That counts as a win for this episode.":
+    "Espiral escapó dos veces y se acorraló sola una. En este episodio, eso cuenta como victoria.",
+  "We got the last word, and that is more than anyone gets on television. Let us go home.":
+    "Hemos tenido la última palabra, y eso es más de lo que nadie consigue en televisión. Vámonos a casa.",
+  "The heroes got the last word, which is more than anyone gets on television.":
+    "Los héroes tuvieron la última palabra, que es más de lo que nadie consigue en televisión.",
 };

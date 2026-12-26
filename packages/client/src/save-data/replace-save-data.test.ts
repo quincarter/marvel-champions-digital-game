@@ -175,6 +175,7 @@ async function seed(local: FakeLocal) {
   local.values.set("ls:mc-unlocks", unlocks(["minehero"], { freePicks: true }));
   local.values.set("ls:mc-achievements-seen", '["a"]');
   local.values.set("ls:mc-dossier-seen", '{"fc":{"log":5}}');
+  local.values.set("ls:mc-story-pages-seen", '{"fc":["stone"]}');
   local.values.set("ls:mc-retained-progress:mine", '{"id":"mine"}');
   local.values.set("ls:mc-setting:darkMode", "true");
   local.values.set("ls:mc-installed-mod:mymod", '{"id":"mymod"}');

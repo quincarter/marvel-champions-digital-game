@@ -125,6 +125,7 @@ export default defineConfig({
       testMatch: [
         "account-import-swipe.spec.ts",
         "campaign-map.spec.ts",
+        "campaign-story-page.spec.ts",
         "account-move-games-swipe.spec.ts",
         "account-sign-in-methods-swipe.spec.ts",
         "app-sign-in.spec.ts",
@@ -137,6 +138,8 @@ export default defineConfig({
         "fourth-wall-cards.spec.ts",
         "loss-callout.spec.ts",
         "collector-museum.spec.ts",
+        "campaign-scenery.spec.ts",
+        "campaign-moments.spec.ts",
         "room-chat-context-menu.spec.ts",
         "room-ready-check.spec.ts",
         "room-lobby-footer-fit.spec.ts",

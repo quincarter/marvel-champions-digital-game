@@ -5,6 +5,7 @@ import {
   ensurePictureLoaded,
   isPictureSettled,
   onPictureLoadFailed,
+  releasePicture,
   PICTURE_BATCH_MS,
   type Picture,
 } from "./pictures.js";
@@ -41,6 +42,9 @@ class FakeScene {
 class FakeTextures {
   readonly shared = new Set<string>();
   readonly added: string[] = [];
+  remove(key: string): void {
+    this.shared.delete(key);
+  }
   exists(key: string): boolean {
     return this.shared.has(key);
   }
@@ -337,5 +341,42 @@ describe("ensureBakedPictureLoaded reuses a copy already in (#713)", () => {
         () => undefined,
       ),
     ).toBeNull();
+  });
+});
+
+describe("releasePicture", () => {
+  /** A scene that knows the others on its manager, each with the objects it draws. */
+  function table(textures: FakeTextures, ...drawn: string[][]): FakeScene[] {
+    const scenes = drawn.map(() => new FakeScene(textures));
+    scenes.forEach((scene, i) =>
+      Object.assign(scene, {
+        game: { scene: { scenes } },
+        children: { list: drawn[i]!.map((key) => ({ texture: { key } })) },
+      }),
+    );
+    return scenes;
+  }
+
+  test("a load that lands after the only scene let it go adds nothing", async () => {
+    const textures = new FakeTextures();
+    const [a] = table(textures, []);
+    let ready = 0;
+    ensurePictureLoaded(a!.asScene, PIC, () => ready++);
+    releasePicture(a!.asScene, PIC.key);
+    FakeImage.all[0]!.onload?.();
+    await settled();
+    expect(textures.added).toEqual([]);
+    expect(ready).toBe(0);
+  });
+
+  test("a loaded texture goes, unless another scene draws it", () => {
+    const textures = new FakeTextures();
+    const [a, b] = table(textures, [PIC.key], [PIC.key]);
+    textures.shared.add(PIC.key);
+    releasePicture(a!.asScene, PIC.key);
+    expect(textures.exists(PIC.key)).toBe(true);
+    Object.assign(b!, { children: { list: [] } });
+    releasePicture(a!.asScene, PIC.key);
+    expect(textures.exists(PIC.key)).toBe(false);
   });
 });

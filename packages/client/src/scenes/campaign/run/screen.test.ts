@@ -235,7 +235,14 @@ describe("the Run screen", () => {
   });
 
   describe("on a campaign's map", () => {
-    const run = { campaignId: "gmw", attempt: null, position: { nextNodeId: "nebula" }, seats: [] };
+    const run = {
+      history: [],
+      shared: {},
+      campaignId: "gmw",
+      attempt: null,
+      position: { nextNodeId: "nebula" },
+      seats: [],
+    };
     const openMap = async () => {
       const opened = open(["market", "briefing"]);
       h.records.shift()!(run);

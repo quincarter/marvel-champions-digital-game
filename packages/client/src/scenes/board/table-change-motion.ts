@@ -17,7 +17,7 @@ import { t } from "../../i18n/translate.js";
 import { appSession } from "../../session.js";
 import { accent, signal, surface, typeRole } from "../../tokens.js";
 import { closeExhibit, drawExhibitCase, drawExhibitRows, exhibitRowsHeight } from "../../ui/exhibit-case.js";
-import { museumExhibit } from "./museum-mount.js";
+import { museumExhibit } from "./scenery/museum-mount.js";
 import { fillCardShape, strokeCardShape } from "../../ui/card-frame.js";
 import { HoverPreview, screenHoverArea } from "../../ui/card-hover-preview.js";
 import { onTap } from "../../ui/tap.js";

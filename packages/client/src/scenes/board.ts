@@ -244,8 +244,9 @@ import type { GuideGate } from "./board/guide-gate.js";
 import { BoardGuideMount } from "./board/guide-mount.js";
 import { BoardTipMount } from "./board/tip-mount.js";
 import { setPeekBarGrowth } from "../view/peek-banner.js";
-import { BoardMuseumMount, museumGallery } from "./board/museum-mount.js";
-import { COLLECTION_AREA } from "../view/table-changes.js";
+import { museumGallery } from "./board/scenery/museum-mount.js";
+import { sceneriesFor } from "./board/scenery/scenery-for.js";
+import type { Sceneries } from "./board/scenery/sceneries.js";
 import { missionGuideNow } from "./mission-guide/running-game.js";
 import type { MissionGuideData } from "./mission-guide/page-model.js";
 import { BoardMissionCard } from "./board/mission-card-mount.js";
@@ -556,8 +557,8 @@ export class BoardScene extends Phaser.Scene {
   #story: BoardStoryMount | null = null;
   /** What the mission does differently, as a campaign battle opens (#1681); null on a replay. */
   #missionCard: BoardMissionCard | null = null;
-  /** The Collector's museum (#1682): the alarm light and a case opening. */
-  #museum: BoardMuseumMount | null = null;
+  /** This game's table scenery (#1682), picked from its first state; null when it has none. */
+  #scenery: Sceneries | null = null;
   /** The last stop the focus ring stood on that was not the story line, to go back to when the line goes. */
   #focusBeforeStory: FocusTarget | null = null;
   #hover: HoverPreview | null = null;
@@ -836,7 +837,7 @@ export class BoardScene extends Phaser.Scene {
     this.#environmentScroll.row.tick(deltaMs);
     // Before those below: one just launched is only up from the next frame, and the card waits for a waiting splash.
     this.#missionCard?.tryOpen(
-      () => !this.#tableCovered() && this.#pendingSplashes.length === 0 && !(this.#museum?.sounding ?? false),
+      () => !this.#tableCovered() && this.#pendingSplashes.length === 0 && !(this.#scenery?.opening ?? false),
     );
     // Checked every frame, not only on a store update: the villain-phase walkthrough and the pending-choice
     // overlay each close themselves (Skip, Continue, an answered decision) without dispatching a command, so a
@@ -851,7 +852,7 @@ export class BoardScene extends Phaser.Scene {
     // Same reasoning again, for a tip held back while an overlay/lesson-step was covering it — see
     // `BoardTipMount.pollBlocked`'s own doc comment.
     this.#tip?.pollBlocked(this.#tipBlocked());
-    this.#museum?.tick(
+    this.#scenery?.tick(
       deltaMs,
       () => this.#tableBusy(),
       () => this.#draw(),
@@ -859,7 +860,7 @@ export class BoardScene extends Phaser.Scene {
     this.#story?.tick(
       deltaMs,
       // The battle's first line waits for the alarm.
-      () => this.#storyCovered() || (this.#museum?.sounding ?? false),
+      () => this.#storyCovered() || (this.#scenery?.opening ?? false),
       () => (this.#tip?.displayed ?? null) !== null,
       () => this.#villainReplay !== null || this.scene.isActive(SCENES.villainPhase),
     );
@@ -978,7 +979,8 @@ export class BoardScene extends Phaser.Scene {
           onOpen: () => this.#shutLog(),
           seats: (game) => this.#seatsHere(game),
         });
-    this.#museum = new BoardMuseumMount(this, this.#replay !== null);
+    this.#scenery?.destroy();
+    this.#scenery = null;
     // A fresh game starts with its form cards folded.
     this.#formFanOpen = false;
     this.#formFanT = 0;
@@ -989,11 +991,11 @@ export class BoardScene extends Phaser.Scene {
       sizeRects: () => this.#frame.hoverSizeRects,
       facedown: () => this.#frame.facedownHovers,
       // A card name in the game log (issue #1340).
-      // And the card coming back out of the Collector's museum (#1682).
+      // And a card the table's scenery drew, like one coming back out of the Collector's museum (#1682).
       cardIds: () =>
         new Map([
           ...this.#logPanel.hoveredCards(),
-          ...(this.#museum?.hoverCards() ?? []),
+          ...(this.#scenery?.hoverCards() ?? []),
           // The speaker's portrait on a story line (#1681).
           ...(this.#story?.hoverCards() ?? []),
         ]),
@@ -1297,7 +1299,8 @@ export class BoardScene extends Phaser.Scene {
       this.#tip = null;
       this.#story = null;
       this.#missionCard = null;
-      this.#museum = null;
+      this.#scenery?.destroy();
+      this.#scenery = null;
     });
     fadeScreenIn(this);
     if (this.#replay) this.scene.launch(SCENES.replayTransport);
@@ -1452,7 +1455,7 @@ export class BoardScene extends Phaser.Scene {
         tipDisplayed: () => this.#tip?.displayed?.id ?? null,
         tipRects: () => this.#tip?.debugRects() ?? null,
         story: () => this.#story?.debug() ?? null,
-        museum: () => this.#museum?.debug() ?? null,
+        scenery: () => this.#scenery?.debug() ?? null,
         activeTab: () => this.#activeTab,
         // The first player token: where it is and who holds it; `passFirstPlayerToken` draws it for another seat.
         firstPlayerToken: () => this.#firstPlayerToken.debugState(),
@@ -1556,6 +1559,7 @@ export class BoardScene extends Phaser.Scene {
 
   #onState(state: SessionState): void {
     if (!state.game || state.perspectiveId === null) return;
+    this.#scenery ??= sceneriesFor(this, state.config, this.#replay !== null);
     // The table's sounds (`view/sound-effects.ts`): a card played, then its attack or thwart, then the end-of-turn
     // refill. Read off the command trail, which the store appends a beat after the command's state lands, so a back out
     // or a resumed game's past plays nothing.
@@ -1807,7 +1811,7 @@ export class BoardScene extends Phaser.Scene {
     // against the same `lastEvents` a second time (it would auto-hide a tip the instant it was shown).
     // Before the tip, which waits while the story has something to say.
     this.#story?.observe(state, previousGame);
-    if (fresh) this.#museum?.observe(state, previousGame);
+    if (fresh) this.#scenery?.observe(state, previousGame);
     // Not for an undo, nor for coming back to the Board.
     if (forward && previousGame) this.#missionCard?.played(previousVersion, this.#layout?.tabbed ?? false);
     if (fresh && !replay) {
@@ -2727,7 +2731,7 @@ export class BoardScene extends Phaser.Scene {
 
     // The table felt, and nothing else.
     paintDotGrid(this, { x: 0, y: 0, width, height }, "ink", dotGrid.onInk);
-    this.#museum?.drawLight(viewport, this.#drawnGame);
+    this.#scenery?.drawUnder(viewport, this.#drawnGame);
 
     const { zones } = layout;
     const drawTopBand = (): void => {
@@ -2983,10 +2987,12 @@ export class BoardScene extends Phaser.Scene {
       { x: layout.tableWindow.x, y: 0, width: layout.tableWindow.width, height },
       { ...changeView, visible: visible && banner === null },
     );
-    this.#museum?.drawOver({
+    // Worked out before the sceneries stand: the handle is drawn after them, on ground they must leave to it.
+    const reviewHandle = this.#reviewHandleRect(layout, viewport);
+    this.#scenery?.drawOver({
       slot: this.#logTickerRect,
       viewport,
-      pile: this.#frame.focusRects.get(focusKey({ kind: "scenarioArea", name: COLLECTION_AREA })) ?? null,
+      focusRects: this.#frame.focusRects,
       // Every card, pile and control drawn, the hand, the bars and a warning on screen.
       taken: () =>
         [
@@ -3004,6 +3010,21 @@ export class BoardScene extends Phaser.Scene {
         ].flatMap((rect) => (rect ? [rect] : [])),
       visible: visible && banner === null && !revealUp,
       redraw: () => this.#draw(),
+      seat: this.#model?.perspectiveId ?? null,
+      ground: () => ({
+        panels: Object.values(zones).flatMap((zone) => (zone ? [zone] : [])),
+        // Rows that scroll under a mark without a redraw, the side panel, and a sheet over the whole table.
+        reserved: [
+          ...this.#frame.innerScroll,
+          ...this.#scrollingRows(zones.playArea),
+          this.#sidePanelRect,
+          reviewHandle,
+          sheetUp || searchedPick ? viewport : null,
+        ].flatMap((rect) => (rect ? [rect] : [])),
+        scrollY: layout.scrollY,
+        sliding: this.#dockTween !== null,
+        tab: layout.tabbed ? this.#activeTab : null,
+      }),
     });
     // Held back while an overlay covers the table, so it isn't spent unseen.
     this.#motion.drawBanners({ x: 0, y: 0, width, height }, announces, () => this.#draw(), revealUp, moving);
@@ -3027,11 +3048,11 @@ export class BoardScene extends Phaser.Scene {
         zones.actionBar,
         zones.tabs,
         this.#motion.lossCallouts.panel,
-        this.#museum?.returnGround,
+        ...(this.#scenery?.passingRects ?? []),
         this.#sidePanelRect,
       ].flatMap((zone) => (zone ? [zone] : [])),
       cards: () => this.#storyCardRects(),
-      covered: () => this.#storyCovered() || (this.#museum?.sounding ?? false),
+      covered: () => this.#storyCovered() || (this.#scenery?.opening ?? false),
     });
     this.#syncGuideFocusRegion();
     const storyStop = this.#story?.focusRect();
@@ -3048,8 +3069,18 @@ export class BoardScene extends Phaser.Scene {
         );
       this.#drawFocusRing();
     }
-    this.#drawVillainReviewHandle(layout, viewport);
+    if (reviewHandle) this.#drawVillainReviewHandle(reviewHandle);
     this.#hover?.onDraw();
+  }
+
+  /** The clip rects of the play area and environment rows that can scroll: a card may slide anywhere in them. */
+  #scrollingRows(playArea: Rect | null): (Rect | null)[] {
+    const environments = this.#environmentScroll.row;
+    const strip = environments.canScroll ? environments.area : null;
+    return [
+      this.#playAreaScroll.row.canScroll ? playArea : null,
+      strip && { ...strip, x: strip.x - 3, width: strip.width + 6 },
+    ];
   }
 
   /**
@@ -5214,16 +5245,19 @@ export class BoardScene extends Phaser.Scene {
    * handle on the table's right edge reopens its recap for review (`view/villain-review.ts`). Hidden while any
    * decision or the villain phase itself is up.
    */
-  #drawVillainReviewHandle(layout: BoardLayout, viewport: Rect): void {
-    if (!this.#reviewHandleShown()) return;
-    const review = appSession().villainReview;
+  #reviewHandleRect(layout: BoardLayout, viewport: Rect): Rect | null {
+    if (!this.#reviewHandleShown()) return null;
     // Level with the play area in view, else the table window: never over the pinned chrome or hand (#1375).
     const band = reviewHandleBand(layout.zones.playArea, layout.tableWindow);
-    if (!band) return;
+    if (!band) return null;
     const { top, bottom } = band;
     // Beside the docked log, not under it: the handle keeps to the table's own right edge.
     const docked = this.#sidePanelRect && !layout.tabbed ? { ...viewport, width: this.#sidePanelRect.x } : viewport;
-    const rect = reviewHandleRect(docked, top, bottom);
+    return reviewHandleRect(docked, top, bottom);
+  }
+
+  #drawVillainReviewHandle(rect: Rect): void {
+    const review = appSession().villainReview;
     const g = this.add.graphics().setDepth(HANDLE_DEPTH);
     g.fillStyle(surface.ink.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
     g.lineStyle(2, accent.heroRed.hex, 1).strokeRect(rect.x + 1, rect.y + 1, rect.width, rect.height - 2);

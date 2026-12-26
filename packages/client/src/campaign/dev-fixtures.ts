@@ -912,6 +912,48 @@ export async function seedNextEvolRun(
   return record;
 }
 
+/** The Morlock allies, and Hope Summers as her ally. */
+const MORLOCK_TRAIT = "MORLOCK";
+const HOPE_ALLY_ID = cardId("40130");
+
+/** Stands in for "a Morlock ally was still in play": a real Morlock from the setup, moved to the first player's area. */
+function withMorlockSaved(state: GameState): GameState {
+  const morlock = Object.values(state.instances).find((instance) => {
+    const card = cardOf(instance.cardId);
+    return card?.type === "ally" && (card.traits as readonly string[]).includes(MORLOCK_TRAIT);
+  });
+  const first = state.players[0];
+  if (!morlock || !first) throw new Error("no Morlock ally in Morlock Siege's setup");
+  const id = morlock.instanceId;
+  const moved = { ...morlock, controllerId: first.playerId, ownerId: first.playerId, faceup: true };
+  return {
+    ...state,
+    instances: { ...state.instances, [id]: moved },
+    players: state.players.map((player, index) =>
+      index === 0 ? { ...player, playArea: [...player.playArea, id] } : player,
+    ),
+  };
+}
+
+/** Stands in for "Hope Summers ended the game with 1 damage": the real ally her Setup keyword put into play. */
+function withHopeHurt(state: GameState): GameState {
+  const hope = Object.values(state.instances).find((instance) => instance.cardId === HOPE_ALLY_ID);
+  if (!hope) throw new Error("Hope Summers is not in Juggernaut's setup");
+  return { ...state, instances: { ...state.instances, [hope.instanceId]: { ...hope, damage: 1 } } };
+}
+
+/**
+ * Issues #1-#3 won with a Morlock saved and 1 damage recorded on Hope, issue #4 composed: the Briefing's photograph
+ * (#1682) with a tally and a scratch.
+ */
+export async function seedNextEvolScarredRun(service: CampaignService): Promise<CampaignRecord> {
+  let record = await seedNextEvolRun(service, "fresh");
+  record = await playIssueWith(service, record, "win", autoAnswer, withMorlockSaved);
+  record = await playIssue(service, record, "win");
+  record = await playIssueWith(service, record, "win", autoAnswer, withHopeHurt);
+  return settleWith((answers) => service.compose(record, answers), autoAnswer);
+}
+
 /** `stop`'s own next issue, composed and won but not folded: the live Aftermath's fixture. "afterIssue4" is the last. */
 export async function seedNextEvolWonGame(
   service: CampaignService,
@@ -1225,6 +1267,12 @@ export async function seedHiddenEvidenceFixture(service: CampaignService, reveal
   return record;
 }
 
+/** `stop`'s own next case, composed and won but not folded: the live Aftermath's fixture. */
+export async function seedFneWonGame(service: CampaignService, stop: FneRunStop = "fresh"): Promise<WonGame> {
+  const record = await seedFneRun(service, stop);
+  return composeAndFabricateWin(service, record, fneAnswer(false));
+}
+
 /** Fear No Evil with Daredevil and Echo, nothing composed: the Briefing opens on the first-playthrough question. */
 export async function seedFneFresh(
   service: CampaignService,
@@ -1453,4 +1501,13 @@ export async function seedFneRun(
     default:
       return record;
   }
+}
+
+/**
+ * Two missions of `seedMutGenRun` won and issue #3 composed with every optional offer declined: the Briefing's wanted
+ * wall (#1682) with no role question in front of it.
+ */
+export async function seedMutGenWallRun(service: CampaignService): Promise<CampaignRecord> {
+  const record = await seedMutGenRun(service, "afterIssue2");
+  return settleWith((answers) => service.compose(record, answers), autoAnswer);
 }

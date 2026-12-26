@@ -64,6 +64,33 @@ export const McFinalePageStyles = css`
     order: 0;
     overflow: visible;
   }
+  /* The moment (#1682) and the run panel above the buttons, in the column's one scroller. */
+  .tale {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .tale[data-more] {
+    -webkit-mask-image: linear-gradient(to bottom, var(--mc-fill-ink) calc(100% - 36px), transparent);
+    mask-image: linear-gradient(to bottom, var(--mc-fill-ink) calc(100% - 36px), transparent);
+  }
+  .tale > * {
+    flex: none;
+  }
+  .tale > .run {
+    order: 0;
+    overflow: visible;
+  }
+  /* A short wide screen (a tablet held sideways): a narrower margin leaves the moment its height. */
+  @container mc-screen (min-height: 501px) and (max-height: 800px) {
+    :host(:not([phone])) .body.with-moment {
+      padding-block: 16px;
+    }
+  }
   :host([spread]) .body {
     display: flex;
     flex-direction: column;
@@ -87,6 +114,18 @@ export const McFinalePageStyles = css`
   .spread mc-page-crop {
     position: absolute;
     inset: 0;
+  }
+  /* A phone scrolls, so the moment must not squeeze the page spread to nothing. */
+  :host([phone]) .with-moment .spread {
+    flex: none;
+    height: 42cqh;
+  }
+  /* A phone held sideways: the moment leads the page, or its entrance would play below the fold. */
+  :host([phone]) .body > .lead {
+    flex: none;
+  }
+  :host([spread]) .lead {
+    padding: 16px 24px;
   }
   .bubble {
     position: absolute;

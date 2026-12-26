@@ -5,8 +5,9 @@
  * `stored-keys.test.ts` lists every entry and database with its verdict, and fails on one that has none.
  *
  * Synced on purpose: `mc-unlocks`, `mc-unlocked-everything`, `mc-guide`, `mc-deck-feats`, `mc-achievements-seen`,
- * `mc-rank-seen`, `mc-unlock-splash-seen`, `mc-dossier-seen`, `mc-retained-progress:*` (what games removed from history
- * earned) and `mc-deck-freeze-optin:*` (progress, preferences about the player, and a campaign's choices).
+ * `mc-rank-seen`, `mc-unlock-splash-seen`, `mc-dossier-seen`, `mc-story-pages-seen`, `mc-retained-progress:*`
+ * (what games removed from history earned) and `mc-deck-freeze-optin:*` (progress, preferences about the player, and a
+ * campaign's choices).
  */
 
 import { isDeviceSettingEntry } from "./synced-settings.js";
