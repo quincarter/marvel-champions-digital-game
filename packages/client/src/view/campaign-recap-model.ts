@@ -34,6 +34,8 @@ export interface RecapRow {
   readonly next: string | null;
   /** The reputation-track field this row is about (its total, or a node it crossed); absent on every other row. */
   readonly track?: string;
+  /** The log field this row writes; absent on a grant and a node's unlock. */
+  readonly field?: string;
 }
 
 export interface RecapLookups {
@@ -252,6 +254,7 @@ export function campaignRecapOf(
       citation: reason.citation,
       next: own !== null ? recapWords(own) : field ? nextOf(field) : null,
       ...(field && trackFields.has(field) ? { track: field } : {}),
+      ...(field ? { field } : {}),
     };
     return field ? [row, ...unlockedBy(row, source.instructionId, field)] : [row];
   };

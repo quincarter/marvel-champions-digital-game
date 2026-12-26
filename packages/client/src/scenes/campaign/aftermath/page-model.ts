@@ -45,7 +45,7 @@ import {
 import { removalStagingFieldIds } from "../../../view/campaign-log-deltas.js";
 import { comicReaderViewOf } from "../../../view/comic-reader-model.js";
 import type { AftermathPageModel } from "../../../views/aftermath/mc-aftermath-page/mc-aftermath-page.types.js";
-import { heroNameOf as heroNameByCard } from "../briefing/names.js";
+import { cardNameOf, heroNameOf as heroNameByCard } from "../briefing/names.js";
 import { cardPicture, heroFace, sourcePicture } from "../briefing/pictures.js";
 import { roomBarOf, type AftermathRoomView } from "./room-model.js";
 import { recapModelOf } from "./recap.js";
@@ -351,6 +351,7 @@ function momentOf(state: AftermathState, leases: PictureLeases): CampaignMomentM
       face: heroFace(leases, lead.identityCardId, lead.identityPrinting),
     },
     reducedMotion: appSession().settings.reducedMotion,
+    cardName: cardNameOf,
   });
 }
 
@@ -416,7 +417,9 @@ export function aftermathPageModelOf(input: AftermathPageInput): AftermathPageMo
   const group = state.group;
   const moment = momentOf(state, leases);
   // What the moment tells in full is not listed again under it.
-  const rows = moment ? state.recap.filter((row) => row.track !== moment.covers) : state.recap;
+  const rows = moment
+    ? state.recap.filter((row) => row.track !== moment.covers && row.field !== moment.covers)
+    : state.recap;
   const recap = state.phase === "summary" ? recapModelOf(rows) : null;
   const logged = recap !== null || moment !== null;
   const stamp = {

@@ -616,6 +616,8 @@ if (__MC_TEST_HOOKS__) {
         seedWon(() => fixtures.seedAosWonGame(session.campaignService(), stop)),
       seedNextEvolWon: (stop?: Parameters<typeof fixtures.seedNextEvolWonGame>[1]) =>
         seedWon(() => fixtures.seedNextEvolWonGame(session.campaignService(), stop)),
+      seedFneWon: (stop?: Parameters<typeof fixtures.seedFneWonGame>[1]) =>
+        seedWon(() => fixtures.seedFneWonGame(session.campaignService(), stop)),
       seedAoaWon: (stop?: Parameters<typeof fixtures.seedAoaWonGame>[1]) =>
         seedWon(() => fixtures.seedAoaWonGame(session.campaignService(), stop)),
     };

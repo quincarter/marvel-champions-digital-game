@@ -48,4 +48,75 @@ export interface WebMomentModel extends MomentBase {
   readonly hero: { readonly name: string; readonly face: PictureSource | null };
 }
 
-export type CampaignMomentModel = WebMomentModel;
+/** One earlier case of the run, as a side story. */
+export interface FrontPageStory {
+  readonly mark: CampaignMarkModel;
+  readonly title: string;
+  readonly text: string;
+}
+
+/** Fear No Evil: the Daily Bugle's front page on the case just closed (MC60 pp. 8, 28). */
+export interface FrontPageMomentModel extends MomentBase {
+  readonly kind: "front-page";
+  /** The section's name, for a screen reader. */
+  readonly heading: string;
+  readonly masthead: string;
+  readonly edition: string;
+  readonly flash: string;
+  readonly headline: string;
+  readonly deck: string;
+  readonly hero: { readonly name: string; readonly face: PictureSource | null };
+  readonly photoLabel: string;
+  readonly caption: string;
+  readonly storiesTitle: string;
+  readonly stories: readonly FrontPageStory[];
+  /** What comes next in the rules, with its page; null when nothing does. */
+  readonly note: string | null;
+}
+
+export interface BoardMomentMember {
+  readonly id: string;
+  readonly name: string;
+  readonly secrets: number;
+  /** Flipped to its attachment side. */
+  readonly turned: boolean;
+  readonly secretsText: string;
+  /** What this scenario changed, or null. */
+  readonly change: string | null;
+  readonly turnedText: string | null;
+}
+
+/** Agents of S.H.I.E.L.D.: the Executive Board as the log records it (MC50 pp. 6, 9). Says nothing of the mole. */
+export interface BoardMomentModel extends MomentBase {
+  readonly kind: "board";
+  readonly heading: string;
+  readonly summary: string;
+  readonly pictureLabel: string;
+  /** How bright the lamp burns, 0 to 1. */
+  readonly light: number;
+  readonly members: readonly BoardMomentMember[];
+  readonly note: string | null;
+}
+
+export interface ShardMomentShard {
+  readonly id: string;
+  readonly name: string;
+  readonly state: "won" | "lost" | "unplayed";
+  readonly stateText: string;
+  /** This scenario's mission: it lights now. */
+  readonly newest: boolean;
+}
+
+/** Age of Apocalypse: a crystal of one shard a mission of the log sheet (MC45 pp. 5, 24). */
+export interface ShardsMomentModel extends MomentBase {
+  readonly kind: "shards";
+  readonly heading: string;
+  readonly summary: string;
+  readonly pictureLabel: string;
+  readonly shards: readonly ShardMomentShard[];
+  readonly overseer: string | null;
+  readonly earlierOverseers: string | null;
+  readonly note: string | null;
+}
+
+export type CampaignMomentModel = WebMomentModel | FrontPageMomentModel | BoardMomentModel | ShardsMomentModel;

@@ -7,6 +7,7 @@ import { seedSmRun } from "../../campaign/dev-fixtures.js";
 import { MemoryCampaignStorage, type CampaignRecord } from "../../engine/campaign-storage.js";
 import { campaignRecapOf } from "../campaign-recap-model.js";
 import { campaignMomentOf } from "./moment.js";
+import type { WebMomentModel } from "./moment.types.js";
 
 const byId = new Map(POOL_CARDS.map((card) => [card.id as string, card]));
 const service = new CampaignService({
@@ -21,7 +22,8 @@ const moment = (record: CampaignRecord, nodeId: string) =>
     nodeId,
     hero: { name: "Ghost-Spider", face: null },
     reducedMotion: false,
-  });
+    cardName: (id) => id,
+  }) as WebMomentModel | null;
 
 /** `record` with its reputation at `value`: what a log that did not climb would read. */
 const scoredAt = (record: CampaignRecord, value: number): CampaignRecord => ({

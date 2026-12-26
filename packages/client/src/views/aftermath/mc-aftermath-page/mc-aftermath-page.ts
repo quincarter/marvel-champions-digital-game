@@ -146,7 +146,7 @@ export class McAftermathPage extends LitElement {
           ${m.story ? html`<mc-aftermath-story .model=${m.story}></mc-aftermath-story>` : nothing}
         </aside>
         <div class="right">
-          <div class="scroll">
+          <div class="scroll ${m.moment ? "with-moment" : ""}">
             ${m.story ? html`<mc-aftermath-story class="inline-story" .model=${m.story}></mc-aftermath-story>` : nothing}
             <div class="content">
               ${m.room ? html`<mc-aftermath-room .model=${m.room}></mc-aftermath-room>` : nothing}
