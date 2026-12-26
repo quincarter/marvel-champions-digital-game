@@ -21,6 +21,8 @@ export interface MediaShell {
    * Wi-Fi only, so the launch's own catch-up is taken for that one, and what the player then presses goes through.
    */
   metered: boolean;
+  /** Installs fail, as with no network. */
+  fails: boolean;
   /** The packs each install was asked for. */
   installs: string[][];
   /** Whether each install read the chosen file. */
@@ -54,6 +56,7 @@ export async function installMediaShell(page: Page, installed: readonly string[]
         checkMs: 50,
         stepMs: 20,
         metered: false,
+        fails: false,
         installs: [],
         fromFile: [],
         calls: [],
@@ -84,6 +87,10 @@ export async function installMediaShell(page: Page, installed: readonly string[]
           for (let step = 0; step < 4 && !cancelled; step += 1) {
             say("download", (pack.size * step) / 4);
             await pause(shell.stepMs);
+          }
+          if (shell.fails) {
+            say("failed", 0, "offline");
+            continue;
           }
           if (cancelled) {
             say("failed", 0, "cancelled");

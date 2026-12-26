@@ -70,6 +70,19 @@ describe("TitleStore", () => {
     stop();
   });
 
+  it("shows no media for the rest of a visit in which a banner was closed (#1721)", () => {
+    const feeds = new TitleStore(() => true);
+    offer.now = { heading: "a" };
+    feeds.checkMedia();
+    feeds.holdMedia();
+    feeds.checkMedia();
+    expect(feeds.media).toBeNull();
+    feeds.reset();
+    feeds.checkMedia();
+    expect(feeds.media).toEqual({ heading: "a" });
+    offer.now = null;
+  });
+
   it("redraws a watcher when an answer lands, once for several facts", async () => {
     const feeds = new TitleStore(() => true);
     const redraw = vi.fn();

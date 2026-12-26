@@ -37,6 +37,7 @@ import {
   markPartsAsked,
   markPlayNow,
   markSetupFinished,
+  forgetWaitKnown,
   markWaitKnown,
   markWhySeen,
   missingCardPacks,
@@ -293,9 +294,12 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
 
   /** Waiting for Wi-Fi, the player chose mobile data: the same parts, no Wi-Fi-only stop. */
   #mobileNow(): void {
+    const store = this.store;
+    if (!store) return;
     this.#wifiOnly = false;
+    forgetWaitKnown(duePacks(store.packs, this.lang, this.picked, store.installedNames.get()));
     this.#noteChoice();
-    void this.store?.start(this.lang, this.picked, { wifiOnly: false });
+    void store.start(this.lang, this.picked, { wifiOnly: false });
   }
 
   #retry(): void {

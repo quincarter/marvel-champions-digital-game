@@ -31,9 +31,9 @@ export interface MediaSetupRecord {
   /** Parts the player removed in Settings since: the catch-up leaves them alone even where some pack is still there. */
   readonly removed: readonly MediaPart[];
   /**
-   * Parts the player was asked about: the parts step showed them, or they closed the Title's offer (`media-offer.ts`). A
-   * part in none of `parts`, `removed` and this one is offered there. A record from before this was kept counts as asked about
-   * all but the art (`ASKED_BEFORE`).
+   * Parts the player was asked about: they started a download from the parts step, which shows them all, or closed the
+   * Title's offer (`media-offer.ts`). Not now on the flow answers nothing. A part in none of `parts`, `removed` and this
+   * one is offered there. A record from before this was kept counts as asked about all but the art (`ASKED_BEFORE`).
    */
   readonly asked: readonly MediaPart[];
   /** The checksums of packs whose wait for Wi-Fi the player knows of, so the Title does not say it again. */
@@ -359,6 +359,21 @@ export function markWaitKnown(
   } catch {
     // A full or blocked store: the Title may say it once more.
   }
+}
+
+/** The player asked for these packs without waiting: should they wait for Wi-Fi after all, the Title says so. */
+export function forgetWaitKnown(
+  packs: readonly Pick<MediaPackRequest, "sha256">[],
+  storage: Storage | null = browserStorage(),
+): void {
+  const started = new Set(packs.map((p) => p.sha256.toLowerCase()));
+  const { waitKnown } = readMediaSetup(storage);
+  const kept = waitKnown.filter((sha256) => !started.has(sha256));
+  if (kept.length < waitKnown.length)
+    markWaitKnown(
+      kept.map((sha256) => ({ sha256 })),
+      storage,
+    );
 }
 
 /**

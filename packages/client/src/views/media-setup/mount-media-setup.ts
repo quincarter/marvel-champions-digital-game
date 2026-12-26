@@ -298,7 +298,14 @@ export async function mountMediaSetup(
     watchLanguage(store);
     stopFinishWatch ??= finishWhenCardsIn(store);
   }
-  if (!(await mediaSetupDueOrCaughtUp(store))) return false;
+  let due: boolean;
+  try {
+    due = await mediaSetupDueOrCaughtUp(store);
+  } finally {
+    // Whatever came of it, the Title may offer media from here on (`view/media-offer.ts`).
+    store.noteLaunchChecked();
+  }
+  if (!due) return false;
   return offerAtTitle(store, current, router);
 }
 

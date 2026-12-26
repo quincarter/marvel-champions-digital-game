@@ -1,7 +1,7 @@
 # mc-title-banner
 
 The caution banner of the Title: an update on offer, an update waiting for a restart, saves that did not load, the old save page, media to
-download or waiting for Wi-Fi.
+download, waiting for Wi-Fi or stopped.
 
 | Property | Meaning                                                            |
 | -------- | ------------------------------------------------------------------ |

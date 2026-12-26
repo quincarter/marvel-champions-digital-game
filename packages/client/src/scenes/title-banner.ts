@@ -211,27 +211,32 @@ export function titleBannerFor(
     {
       closeSavesStuck: () => {
         feeds.savesStuck = false;
+        feeds.holdMedia();
         redraw();
       },
       closeReady: (version) => {
         feeds.readyDismissed = version;
         feeds.readyVersion = null;
+        feeds.holdMedia();
         redraw();
       },
       closeOldSave: () => {
         dismissOldSaveNotice();
         feeds.oldSave = false;
+        feeds.holdMedia();
         redraw();
       },
       closeUpdate: (update) => {
         dismissUpdate(update.version);
         feeds.update = null;
+        feeds.holdMedia();
         redraw();
       },
       openUpdate: (update, installer) => openSteamUpdate(scene, feeds, update, installer),
       pressMedia: (key) => {
         pressMediaOffer(mediaStoreNow(), artLanguageNow(), key);
-        feeds.checkMedia();
+        if (key === MEDIA_OFFER_KEYS.close) feeds.holdMedia();
+        else feeds.checkMedia();
         redraw();
       },
     },

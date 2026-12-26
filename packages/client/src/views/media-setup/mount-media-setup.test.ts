@@ -40,6 +40,7 @@ const fake = {
   runWifiOnly: true,
   cancelled: 0,
   waitCancelled: 0,
+  launchChecked: 0,
   slowCancel: false,
   queueLikeReal: false,
   queued: [] as unknown[],
@@ -52,6 +53,7 @@ const store = {
   },
   packs: fake.packs,
   refresh: async () => {},
+  noteLaunchChecked: () => void (fake.launchChecked = fake.started.length + 1),
   removing: { get: () => fake.removing },
   mediaState: { get: () => (stateTick.get(), fake.state) },
   installedNames: { get: () => new Set(fake.installed.filter((p) => p.sha256 === "aa").map((p) => p.name)) },
@@ -108,6 +110,7 @@ beforeEach(() => {
     running: false,
     cancelled: 0,
     waitCancelled: 0,
+    launchChecked: 0,
     slowCancel: false,
     state: { installed: [] },
   });
@@ -131,6 +134,19 @@ describe("when the media flow is due", () => {
     expect(await mountMediaSetup(() => scene, router(SCENES.title) as never)).toBe(false);
     expect(localStorage.getItem(MEDIA_SETUP_KEY)).toBeNull();
     expect(goToScreen).not.toHaveBeenCalled();
+  });
+
+  it("lets the Title offer media only once the launch's own download has started, or could not (#1721)", async () => {
+    markSetupFinished(new Set(["cards"]));
+    await mountMediaSetup(() => scene, router(SCENES.title) as never);
+    expect(fake.started).toHaveLength(1);
+    expect(fake.launchChecked).toBe(2);
+    resetMediaSetupForTests();
+    fake.launchChecked = 0;
+    const start = vi.spyOn(store, "start").mockRejectedValueOnce(new Error("no shell"));
+    await expect(mountMediaSetup(() => scene, router(SCENES.title) as never)).rejects.toThrow("no shell");
+    start.mockRestore();
+    expect(fake.launchChecked).toBeGreaterThan(0);
   });
 
   it("routes to the flow from Title, once", async () => {

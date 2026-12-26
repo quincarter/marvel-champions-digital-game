@@ -53,8 +53,13 @@ test("closing the offer is remembered at the next launch", async ({ page }) => {
   await expect(button(page, "media-download")).toBeVisible();
   await button(page, "update-dismiss").click();
   await expect(banner(page)).toHaveCount(0);
+  // The answer itself: at the next launch the banner could still be on its way when nothing is found.
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("mc-media-setup")!).asked as string[]))
+    .toContain("art");
   await relaunch(page);
   await expect.poll(async () => (await mediaShell(page)).calls).toContain("media_packs_state");
+  await page.waitForTimeout(500);
   await expect(banner(page)).toHaveCount(0);
   expect((await mediaShell(page)).installs).toEqual([]);
 });
@@ -63,6 +68,17 @@ test("on mobile data Title says an update's art waits for Wi-Fi, and downloads i
   await openTitle(page, ["card-art", "music", "art-heroes"], { parts: ["cards", "art", "music"] }, true);
   await expect(banner(page)).toContainText("WAITING FOR WI-FI");
   await button(page, "media-now").click();
+  await expect.poll(async () => Object.keys((await mediaShell(page)).installed)).toContain("art-campaigns");
+  await expect(banner(page)).toHaveCount(0);
+});
+
+test("a download that stops says so on Title, and Try again finishes it", async ({ page }) => {
+  await openTitle(page, ["card-art", "music"], {});
+  await steerMediaShell(page, { fails: true });
+  await button(page, "media-download").click();
+  await expect(banner(page)).toContainText("DOWNLOAD STOPPED");
+  await steerMediaShell(page, { fails: false });
+  await button(page, "media-retry").click();
   await expect.poll(async () => Object.keys((await mediaShell(page)).installed)).toContain("art-campaigns");
   await expect(banner(page)).toHaveCount(0);
 });

@@ -45,6 +45,7 @@ export class TitleStore {
   readonly #readyVersion = state<string | null>(null);
   readonly #readyDismissed = state<string | null>(null);
   readonly #updateFailed = state(false);
+  #mediaHeld = false;
   readonly #media = state<MediaOffer | null>(null);
   readonly #noticeVersion = state(RELEASE_NOTICE_VERSION);
   readonly #liveCount = state<number | null>(null);
@@ -201,6 +202,7 @@ export class TitleStore {
     this.removeError = null;
     this.savesStuck = false;
     this.readyDismissed = null;
+    this.#mediaHeld = false;
     this.media = null;
     this.oldSave = oldSaveNoticeWanted(detectPlatform());
   }
@@ -271,8 +273,18 @@ export class TitleStore {
 
   /** Reads the media offer again. It changes only with what it says, so a download's progress does not redraw the Title. */
   checkMedia(): void {
+    if (this.#mediaHeld) return;
     const next = mediaOffer(mediaStoreNow(), artLanguageNow());
     if (JSON.stringify(next) !== JSON.stringify(this.media)) this.media = next;
+  }
+
+  /**
+   * No media banner for the rest of this visit: the player closed a banner, and another one in its place would take the
+   * second press of a double press as its own answer.
+   */
+  holdMedia(): void {
+    this.#mediaHeld = true;
+    this.media = null;
   }
 
   /** One fetch of the live rooms when the Online panel is first drawn, never polled; every failure is an empty answer. */
