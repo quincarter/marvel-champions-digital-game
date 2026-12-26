@@ -63,6 +63,8 @@ export interface MissionGuideData {
   readonly overBattle?: true;
   /** Opens on this section instead of the contents. */
   readonly section?: "differences";
+  /** The battle line whose rule note opened it, by its id: the note stands over that section. */
+  readonly note?: string;
 }
 
 /**

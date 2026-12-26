@@ -117,10 +117,10 @@ export class BoardStoryMount {
   /** The command count banter last heard: it speaks of a new command only, never of a redraw. */
   #bantered: number | null = null;
 
-  /** Opens the Mission guide on the mission's points, or null where there is none to open. */
-  readonly #guide: () => (() => void) | null;
+  /** Opens the Mission guide on a line's rule note, by the line's id; null where there is no guide to open. */
+  readonly #guide: (line: string) => (() => void) | null;
 
-  constructor(scene: BoardScene, guide: () => (() => void) | null) {
+  constructor(scene: BoardScene, guide: (line: string) => (() => void) | null) {
     this.#scene = scene;
     this.#guide = guide;
   }
@@ -202,7 +202,7 @@ export class BoardStoryMount {
     if (!line || !game || table.covered()) return;
     const { viewport, logRect } = table;
     const chat = isBanter(line);
-    const guide = line.note && !chat ? this.#guide() : null;
+    const guide = line.note && !chat ? this.#guide(line.id) : null;
     const opened = openedNow(line);
     const speaker = {
       line,
@@ -322,7 +322,8 @@ export class BoardStoryMount {
   }
 
   openGuide(): void {
-    if (this.guideRect()) this.#guide()?.();
+    const drawn = this.#drawn;
+    if (drawn?.bubble.guide) this.#guide(drawn.line.id)?.();
   }
 
   /** A tap, Enter or A on it: a strip opens, an open bubble closes. */

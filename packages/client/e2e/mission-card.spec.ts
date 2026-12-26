@@ -138,6 +138,16 @@ test("the card tells the mission's rules clear of every card, opens the guide, a
   }, "the guide closes");
   expect(await card(page), "the card is as it was").not.toBeNull();
 
+  // Leaving the battle and coming back to it is no command.
+  await page.evaluate(() => {
+    const game = (
+      window as unknown as { __mcGame: { scene: { getScene(key: string): { scene: { restart(): void } } } } }
+    ).__mcGame;
+    game.scene.getScene("Board").scene.restart();
+  });
+  await settle(page);
+  await waitFor(() => card(page), "the card is still up on coming back");
+
   // To hero form. In a phone's tab area the first command puts the table back; beside the table the card stays.
   await play(page);
   await settle(page);
@@ -173,6 +183,8 @@ test("a rule note opens the guide on the mission's rules in full", async ({ page
   const guide = await waitFor(async () => (await story(page))?.guide ?? null, "the rule note");
   await press(guide);
   await expect(reader(page)).toBeVisible();
+  // The note itself, then the mission's points.
+  await expect(reader(page)).toContainText("Defeat Secure the Landing Pad and Cosmo joins you.");
   await expect(reader(page)).toContainText("Cosmo needs a hand");
   await expect(reader(page)).toContainText("Defeat it and Cosmo joins the first player");
   expect(errors).toEqual([]);

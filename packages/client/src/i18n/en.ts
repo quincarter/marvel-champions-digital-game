@@ -3509,7 +3509,6 @@ export const en = {
   "settings.missionCard.detail":
     "A campaign battle starts with a panel on what's different in the mission. The Mission guide in Pause has it either way.",
   "missionCard.close": "To battle",
-  "story.guide": "In the guide",
   "story.groot": "I am Groot.",
   "settings.lossCallouts.title": "Warn about cards going toward a loss",
   "settings.lossCallouts.detail":

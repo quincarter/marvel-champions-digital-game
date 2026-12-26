@@ -77,6 +77,15 @@ describe("the board's mission card", () => {
     expect(card.close()).toBe(false);
   });
 
+  test("a command played before the table is clear does not cost the player the card", () => {
+    const card = mounted();
+    expect(card.pending).toBe(true);
+    mocks.unread = false;
+    card.tryOpen(() => false);
+    card.tryOpen(yes);
+    expect(card.open).toBe(true);
+  });
+
   test("holds the story's next line until it is closed or a command is played", () => {
     const card = mounted();
     card.tryOpen(yes);

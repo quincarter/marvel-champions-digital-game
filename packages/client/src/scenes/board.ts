@@ -966,9 +966,9 @@ export class BoardScene extends Phaser.Scene {
     this.#tip = new BoardTipMount(this);
     // A replay tells no story: the lines are for the game being played.
     this.#story = tellsStory(this.#replay)
-      ? new BoardStoryMount(this, () => {
+      ? new BoardStoryMount(this, (note) => {
           const guide = missionGuideNow();
-          return guide && (() => this.#openMissionGuide({ ...guide, section: "differences" }));
+          return guide && (() => this.#openMissionGuide({ ...guide, section: "differences", note }));
         })
       : null;
     this.#missionCard = this.#replay
@@ -1808,6 +1808,11 @@ export class BoardScene extends Phaser.Scene {
     // Before the tip, which waits while the story has something to say.
     this.#story?.observe(state, previousGame);
     if (fresh) this.#museum?.observe(state, previousGame);
+    // Where the card has the tab area, the first command from here puts the table back; another device's does not, nor
+    // does coming back to the Board.
+    const arrived = fresh && previousGame !== null && state.game !== null;
+    if (arrived && this.#layout?.tabbed && playedHere(state, this.#seatsHere(state.game)))
+      this.#missionCard?.close(false);
     if (fresh && !replay) {
       const observation: LessonObservation = {
         game: state.game,
@@ -1816,9 +1821,6 @@ export class BoardScene extends Phaser.Scene {
       };
       this.#tip?.onObservation(observation, this.#tipBlocked(), appSession().guidedRun);
     }
-    // Where the card has the tab area, the first command from here puts the table back; another device's does not.
-    if (fresh && this.#layout?.tabbed && state.game && playedHere(state, this.#seatsHere(state.game)))
-      this.#missionCard?.close(false);
     this.#draw();
   }
 
@@ -1843,7 +1845,9 @@ export class BoardScene extends Phaser.Scene {
       this.#overlayUp() ||
       (this.#guide?.hasCurrentStep() ?? false) ||
       (this.#story?.wantsSpot ?? false) ||
-      (this.#missionCard?.holdsStory ?? false)
+      (this.#missionCard?.holdsStory ?? false) ||
+      // On a tabbed layout an open panel takes the tab area, the tip's place with it.
+      (this.#sidePanelOpen() && (this.#layout?.tabbed ?? false))
     );
   }
 
@@ -2898,7 +2902,7 @@ export class BoardScene extends Phaser.Scene {
       this.#frame.innerScroll.push(logRect);
     } else this.#logPanel.hide();
     if (sideRect && !logRect && this.#missionCard) {
-      this.#missionCard.draw(sideRect);
+      this.#missionCard.draw(sideRect, glyphsFitLayout(layout.tabbed));
       this.#frame.innerScroll.push(sideRect);
       for (const [button, rect] of this.#missionCard.stops())
         this.#frame.focusRects.set(focusKey({ kind: "missionCard", button }), rect);
@@ -2918,12 +2922,8 @@ export class BoardScene extends Phaser.Scene {
     const sheetUp = this.#drawTargetingPanel(ctx, { x: 0, y: 0, width, height }, barBottom);
     const searchedPick = this.#controller.searchedPick();
     if (searchedPick) drawSearchedPickSheet(ctx, { x: 0, y: 0, width, height }, searchedPick, barBottom);
-    // Both take the whole table, and a DOM panel would lie over them (the sheet's Cancel, its last tiles).
-    if (sheetUp || searchedPick) {
-      this.#logPanel.hide();
-      this.#logFocused = false;
-      this.#missionCard?.hide();
-    }
+    // Both take the whole table, and the card, which opened by itself, would lie over the sheet's Cancel.
+    if (sheetUp || searchedPick) this.#missionCard?.hide();
     this.#drawTargetRings();
     this.#drawFocusRing();
     // The token draws above the table's panels, so it would sit on top of a sheet over the table: it waits under one.
@@ -3590,10 +3590,12 @@ export class BoardScene extends Phaser.Scene {
   #scrollFocused(dx: number, dy: number): void {
     const members = this.#zoneMembers();
     if (!members) return;
+    const cardHasStick =
+      (this.#missionCard?.shown ?? false) && (!!this.#layout?.tabbed || this.#focus?.kind === "missionCard");
     const rowShown = !this.#layout?.tabbed || (this.#activeTab === "me" && !this.#sidePanelOpen());
     switch (
       scrollTargetOf(
-        this.#sidePanelOpen(),
+        this.#logOpen || cardHasStick,
         this.#focus,
         members,
         { hand: this.#hand.canScroll, playArea: this.#playAreaScroll.row.canScroll },

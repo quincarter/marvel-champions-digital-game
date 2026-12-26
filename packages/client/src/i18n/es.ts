@@ -3565,7 +3565,6 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.missionCard.detail":
     "Una batalla de campaña empieza con un panel que explica qué cambia en la misión. La Guía de la misión, en Pausa, lo cuenta siempre.",
   "missionCard.close": "A la batalla",
-  "story.guide": "En la guía",
   "story.groot": "Yo soy Groot.",
   "settings.lossCallouts.title": "Avisar de cartas que acercan la derrota",
   "settings.lossCallouts.detail":

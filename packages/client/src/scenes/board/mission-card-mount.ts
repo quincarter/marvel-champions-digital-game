@@ -40,9 +40,13 @@ interface OpenCard {
   readonly line: OpeningLine | null;
 }
 
-/** The card that is up, for the game it belongs to, and the games that have had theirs. */
+/** The card that is up, for the game it belongs to. */
 let card: OpenCard | null = null;
-const seen = new Set<string>();
+/**
+ * Whether each game this app has shown is still owed its card. Settled on the first sight of the game, as the story
+ * queue does: a command played while the round's band is still crossing does not cost the player the card.
+ */
+const owed = new Map<string, boolean>();
 
 export interface MissionCardHost {
   readonly story: () => BoardStoryMount | null;
@@ -88,13 +92,15 @@ export class BoardMissionCard {
     const { store, settings, guidedRun } = appSession();
     const { state } = store;
     const game = gameKeyOf(state);
-    if (game === null || seen.has(game) || guidedRun || !state.config?.campaign || !state.game) return false;
-    if (state.game.step.phase === "setup") return settings.missionCard;
-    if (settings.missionCard && !state.game.outcome && BoardStoryMount.unread(state)) {
+    if (game === null || owed.get(game) === false || guidedRun || !state.config?.campaign || !state.game) return false;
+    const setup = state.game.step.phase === "setup";
+    if (!owed.has(game)) owed.set(game, setup || BoardStoryMount.unread(state));
+    if (setup) return settings.missionCard;
+    if (owed.get(game) && settings.missionCard && !state.game.outcome) {
       const guide = missionGuideNow();
       if (guide && missionDifferencesIn(guide).length > 0) return true;
     }
-    seen.add(game);
+    owed.set(game, false);
     return false;
   }
 
@@ -104,7 +110,7 @@ export class BoardMissionCard {
     const { state } = appSession().store;
     if (state.game?.step.phase === "setup" || !clear()) return;
     const game = gameKeyOf(state)!;
-    seen.add(game);
+    owed.set(game, false);
     card = { game, version: state.version, line: this.#host.story()?.takeOpening() ?? null };
     this.#host.redraw();
   }
@@ -117,7 +123,8 @@ export class BoardMissionCard {
     return true;
   }
 
-  draw(rect: Rect): void {
+  /** `glyphs`: whether this layout has room for button hints. */
+  draw(rect: Rect, hints: boolean): void {
     this.#drawing = true;
     const ground = this.#scene.add.graphics();
     paintPanel(ground, rect, "rail", "rest");
@@ -128,7 +135,7 @@ export class BoardMissionCard {
     this.#shown = true;
     const glyphs = this.#glyphs!;
     glyphs.reset();
-    const closeGlyph = glyphs.glyph("close", ["cancel"], "paper", BUTTON_HEIGHT) ?? null;
+    const closeGlyph = (hints && glyphs.glyph("close", ["cancel"], "paper", BUTTON_HEIGHT)) || null;
     glyphs.settled();
     const model = this.#model(closeGlyph);
     const key = JSON.stringify(model);
@@ -147,6 +154,11 @@ export class BoardMissionCard {
     this.#glyphs?.reset();
     this.#ring?.hide();
     this.#region?.setHidden(true);
+  }
+
+  /** Whether it is drawn: a sheet over the whole table takes its place. */
+  get shown(): boolean {
+    return this.#shown;
   }
 
   /** The buttons on screen and where they are, in game coordinates. */

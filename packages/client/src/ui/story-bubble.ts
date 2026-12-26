@@ -133,7 +133,7 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
     let body: Rect = words.rect;
     let noteRect: Rect | null = null;
     if (line.note) {
-      const link = input.onGuide ? t("story.guide") : null;
+      const link = input.onGuide ? t("differences.guide") : null;
       const note = noteStrip(scene, words.rect, line.note, line.citation, link, { ...sizes, bubbleWidth });
       objects.push(...note.objects);
       noteRect = note.rect;
