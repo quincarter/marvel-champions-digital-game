@@ -37,6 +37,7 @@ const mounted = () =>
   new BoardMissionCard({ events: { once: () => {} } } as never, {
     story: () => ({ takeOpening }) as never,
     redraw,
+    hoverRect: () => null,
     openGuide: () => {},
   });
 

@@ -62,7 +62,7 @@ export interface MissionGuideData {
   /** Opened over a running battle, so what it has told is listed. */
   readonly overBattle?: true;
   /** Opens on this section instead of the contents. */
-  readonly section?: "differences" | "told";
+  readonly section?: "differences";
 }
 
 /**

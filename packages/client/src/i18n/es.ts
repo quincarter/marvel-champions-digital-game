@@ -3563,7 +3563,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "El villano y tus héroes se lanzan frases según cambia el combate. La historia de la campaña se ve igual.",
   "settings.missionCard.title": "Reglas de la misión al empezar",
   "settings.missionCard.detail":
-    "Una batalla de campaña empieza con una carta que explica qué cambia en la misión. La Guía de la misión, en Pausa, lo cuenta siempre.",
+    "Una batalla de campaña empieza con un panel que explica qué cambia en la misión. La Guía de la misión, en Pausa, lo cuenta siempre.",
   "missionCard.close": "A la batalla",
   "story.guide": "En la guía",
   "story.groot": "Yo soy Groot.",

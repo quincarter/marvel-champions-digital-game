@@ -14,10 +14,9 @@ type in a tall column; under 260px of height the header is one line, and from 56
 
 `scroller` is the scrolling part (the pad's right stick).
 
-**Events:** `mc-mission-card` `{ type: "more" | "guide" | "close" }` (bubbles, composed). The element keeps no state of
-its own: on `more` the owner passes a model with `open` flipped and the matching `labels.more`.
+**Events:** `mc-mission-card` `{ type: "guide" | "close" }` (bubbles, composed). The element keeps no state of its own.
 
-**Focus stops:** `more` (only when a point has more to say than its lead), `guide`, `close`. No slots or parts.
+**Focus stops:** `guide`, `close`. No slots or parts.
 
 **Entrance:** once a session for each `mission` (`campaign/shared/entrance.controller.ts`), under 1.2 s; none under
 reduced motion; any press ends it.

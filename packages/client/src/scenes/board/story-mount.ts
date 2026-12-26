@@ -117,7 +117,7 @@ export class BoardStoryMount {
   /** The command count banter last heard: it speaks of a new command only, never of a redraw. */
   #bantered: number | null = null;
 
-  /** Opens the Mission guide on what the battle has told, or null where there is none to open. */
+  /** Opens the Mission guide on the mission's points, or null where there is none to open. */
   readonly #guide: () => (() => void) | null;
 
   constructor(scene: BoardScene, guide: () => (() => void) | null) {

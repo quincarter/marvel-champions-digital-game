@@ -31,15 +31,13 @@ import { missionGuideNow, runningScenario } from "../mission-guide/running-game.
 import { gameKeyOf, BoardStoryMount, type OpeningLine } from "./story-mount.js";
 
 const BUTTON_HEIGHT = 44;
-const BUTTONS: readonly MissionCardButton[] = ["more", "guide", "close"];
+const BUTTONS: readonly MissionCardButton[] = ["guide", "close"];
 
 interface OpenCard {
   readonly game: string;
   /** The command count it opened at: the story's next line waits for the first command, or for the card to close. */
   readonly version: number;
   readonly line: OpeningLine | null;
-  /** The points in full; null until the first draw has seen whether they fit without scrolling. */
-  expanded: boolean | null;
 }
 
 /** The card that is up, for the game it belongs to, and the games that have had theirs. */
@@ -49,6 +47,8 @@ const seen = new Set<string>();
 export interface MissionCardHost {
   readonly story: () => BoardStoryMount | null;
   readonly redraw: () => void;
+  /** The card hover popover's box while one is up. */
+  readonly hoverRect: () => Rect | null;
   readonly openGuide: (guide: MissionGuideData) => void;
 }
 
@@ -60,6 +60,7 @@ export class BoardMissionCard {
   #ring: FocusRing | null = null;
   #offLanguage: (() => void) | null = null;
   #shown = false;
+  #drawing = false;
   #modelKey = "";
 
   constructor(scene: Phaser.Scene, host: MissionCardHost) {
@@ -104,7 +105,7 @@ export class BoardMissionCard {
     if (state.game?.step.phase === "setup" || !clear()) return;
     const game = gameKeyOf(state)!;
     seen.add(game);
-    card = { game, version: state.version, line: this.#host.story()?.takeOpening() ?? null, expanded: null };
+    card = { game, version: state.version, line: this.#host.story()?.takeOpening() ?? null };
     this.#host.redraw();
   }
 
@@ -117,6 +118,7 @@ export class BoardMissionCard {
   }
 
   draw(rect: Rect): void {
+    this.#drawing = true;
     const ground = this.#scene.add.graphics();
     paintPanel(ground, rect, "rail", "rest");
     addPressShield(this.#scene, rect);
@@ -128,13 +130,16 @@ export class BoardMissionCard {
     glyphs.reset();
     const closeGlyph = glyphs.glyph("close", ["cancel"], "paper", BUTTON_HEIGHT) ?? null;
     glyphs.settled();
-    this.#show(region.element, closeGlyph);
-    const scroller = region.element.scroller;
-    // No height while something keeps the panel off screen: asked again on the next draw.
-    if (card && card.expanded === null && scroller && scroller.clientHeight > 0) {
-      card.expanded = scroller.scrollHeight <= scroller.clientHeight;
-      if (!card.expanded) this.#show(region.element, closeGlyph);
+    const model = this.#model(closeGlyph);
+    const key = JSON.stringify(model);
+    if (key !== this.#modelKey) {
+      this.#modelKey = key;
+      region.element.reducedMotion = appSession().settings.reducedMotion;
+      region.element.model = model;
     }
+    region.element.setAttribute("aria-label", t("differences.title"));
+    renderNow(region.element);
+    this.#drawing = false;
   }
 
   hide(): void {
@@ -160,12 +165,9 @@ export class BoardMissionCard {
   press(button: MissionCardButton): void {
     if (!this.open) return;
     if (button === "close") this.close();
-    else if (button === "guide") {
+    else {
       const guide = missionGuideNow();
       if (guide) this.#host.openGuide(guide);
-    } else {
-      card!.expanded = !card!.expanded;
-      this.#host.redraw();
     }
   }
 
@@ -181,17 +183,6 @@ export class BoardMissionCard {
     this.#region?.element.scroller?.scrollBy({ top: dy });
   }
 
-  #show(element: HTMLElementTagNameMap["mc-mission-card"], closeGlyph: MissionCardModel["closeGlyph"]): void {
-    const model = this.#model(closeGlyph);
-    const key = JSON.stringify(model);
-    if (key !== this.#modelKey) {
-      this.#modelKey = key;
-      element.reducedMotion = appSession().settings.reducedMotion;
-      element.model = model;
-    }
-    renderNow(element);
-  }
-
   #model(closeGlyph: MissionCardModel["closeGlyph"]): MissionCardModel | null {
     const guide = missionGuideNow();
     if (!guide || !card) return null;
@@ -199,17 +190,24 @@ export class BoardMissionCard {
       mission: missionTitleOf(runningScenario(), artLanguageNow()),
       points: missionDifferencesIn(guide),
       line: card.line?.() ?? null,
-      open: card.expanded ?? true,
       closeGlyph,
     });
   }
 
   #mount(rect: Rect): DomRegion<HTMLElementTagNameMap["mc-mission-card"]> {
     const { region, element } = mountElement(this.#scene, "mc-mission-card", rect);
-    element.setAttribute("aria-label", t("differences.title"));
     element.addEventListener("mc-mission-card", (event) => this.press(event.detail.type));
     // The table under the mouse still hears it (the hover popover closes as the mouse leaves a card).
     region.forwardMouseMoves();
+    // A Phaser popover cannot be drawn over the panel: its box is cut out of it, as the log's is.
+    region.setHoles(() => {
+      const hover = this.#host.hoverRect();
+      return hover ? [hover] : [];
+    });
+    // A draw while something covered the Board found no buttons to stop on.
+    region.onShown = () => {
+      if (!this.#drawing) this.#host.redraw();
+    };
     this.#glyphs = new ControlGlyphs(this.#scene, () => this.#host.redraw());
     this.#offLanguage = onLanguageChange(() => this.#host.redraw());
     return region;

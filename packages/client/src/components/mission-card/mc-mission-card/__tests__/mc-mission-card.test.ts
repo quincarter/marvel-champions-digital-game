@@ -10,7 +10,6 @@ afterEach(() => document.body.replaceChildren());
 const point = {
   id: "a",
   title: "Catch her ship",
-  lead: "A second clock.",
   text: "It counts up.",
   items: ["One card."],
 };
@@ -19,8 +18,7 @@ const model = (over: Partial<MissionCardModel> = {}): MissionCardModel => ({
   heading: "What's different in this mission",
   story: { speaker: "Nebula", text: "Catch me.", meaning: "her ship counts up", note: null, citation: null },
   points: [{ ...point, page: "MC16 p. 14" }],
-  open: false,
-  labels: { more: "Tell me more", guide: "Mission guide", close: "Play" },
+  labels: { guide: "Mission guide", close: "Play" },
   closeGlyph: null,
   ...over,
 });
@@ -36,28 +34,14 @@ describe("mc-mission-card", () => {
     expect(el.hasAttribute("entering")).toBe(false);
   });
 
-  it("closed, shows each point's title and lead only", async () => {
-    const words = wordsOf(await show({ mission: "closed" }));
-    expect(words).toContain("Catch her ship");
-    expect(words).toContain("A second clock.");
-    expect(words).not.toContain("It counts up.");
-    expect(words).not.toContain("One card.");
-    expect(words).not.toContain("MC16 p. 14");
-  });
-
-  it("open, shows the text, the items as a list and the page instead of the lead", async () => {
-    const el = await show({ mission: "open", open: true });
+  it("shows each point in full: its text, its items as a list and its page", async () => {
+    const el = await show({ mission: "full" });
     const words = wordsOf(el);
+    expect(words).toContain("Catch her ship");
     expect(words).toContain("It counts up.");
     expect(words).toContain("MC16 p. 14");
-    expect(words).not.toContain("A second clock.");
     expect(findAll(el, "ul.items li").map((li) => li.textContent)).toEqual(["One card."]);
-  });
-
-  it("has three stops, and no `more` when no point says more than its lead", async () => {
-    expect(stopsOf(await show({ mission: "stops" }))).toEqual(["more", "guide", "close"]);
-    const flat = { ...point, text: point.lead, items: [] };
-    expect(stopsOf(await show({ mission: "flat", points: [flat] }))).toEqual(["guide", "close"]);
+    expect(stopsOf(el)).toEqual(["guide", "close"]);
   });
 
   it("raises each press as its own event, which leaves the element", async () => {
@@ -65,9 +49,9 @@ describe("mc-mission-card", () => {
     const heard: string[] = [];
     const listen = (event: HTMLElementEventMap["mc-mission-card"]) => heard.push(event.detail.type);
     document.body.addEventListener("mc-mission-card", listen);
-    for (const stop of ["more", "guide", "close"]) find(el, `[data-stop="${stop}"]`)!.click();
+    for (const stop of ["guide", "close"]) find(el, `[data-stop="${stop}"]`)!.click();
     document.body.removeEventListener("mc-mission-card", listen);
-    expect(heard).toEqual(["more", "guide", "close"]);
+    expect(heard).toEqual(["guide", "close"]);
   });
 
   it("gives a named speaker the speech bubble and the narrator the caption box", async () => {
@@ -83,12 +67,12 @@ describe("mc-mission-card", () => {
     expect(wordsOf(told)).toContain("Count up. MC16 p. 9");
   });
 
-  it("enters for a new mission only, never when `open` or another field changes", async () => {
+  it("enters for a new mission only, never when another field changes", async () => {
     const el = await show({ mission: "first" });
     expect(el.hasAttribute("entering")).toBe(true);
     interrupt();
     expect(el.hasAttribute("entering")).toBe(false);
-    el.model = model({ mission: "first", open: true, heading: "Otra" });
+    el.model = model({ mission: "first", heading: "Otra" });
     await el.updateComplete;
     expect(el.hasAttribute("entering")).toBe(false);
     el.model = model({ mission: "second" });

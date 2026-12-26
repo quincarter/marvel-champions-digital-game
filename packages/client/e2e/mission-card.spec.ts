@@ -1,10 +1,18 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activeScenes, installPageHelpers, rectsOverlap, settle, trackPageErrors, waitFor } from "./helpers.js";
+import {
+  activeScenes,
+  clickText,
+  installPageHelpers,
+  rectsOverlap,
+  settle,
+  trackPageErrors,
+  waitFor,
+} from "./helpers.js";
 
 /**
  * The mission card (#1681): as a campaign battle opens it tells the mission's rules under the battle's first line, beside
  * the table or in a phone's tab area, never over a card. It opens the Mission guide and comes back as it was, closes for
- * the rest of the game, and a rule note under a later story line opens the guide on what the battle has told.
+ * the rest of the game, and a rule note under a later story line opens the guide on the mission's rules in full.
  * `?screen=campaign-battle&stop=fresh` is Ebony Maw at the start of The Mad Titan's Shadow.
  */
 
@@ -100,7 +108,7 @@ test("the card tells the mission's rules clear of every card, opens the guide, a
   expect(cards.filter((rect) => rectsOverlap(rect, up.rect))).toEqual([]);
 
   if (phone) {
-    // Short on a phone, in full on a press. A swipe that lifts on a button presses nothing.
+    // A swipe that lifts on a button presses nothing.
     const close = up.stops.find(([key]) => key === "close")![1];
     const x = close.x + close.width / 2;
     const y = close.y + close.height / 2;
@@ -115,8 +123,6 @@ test("the card tells the mission's rules clear of every card, opens the guide, a
     await cdp.detach();
     await settle(page);
     expect(await card(page)).not.toBeNull();
-    await expect(element(page)).not.toContainText("a Spell that loses its last one goes off");
-    await element(page).getByRole("button", { name: "Read more" }).tap();
   }
   await expect(element(page)).toContainText("a Spell that loses its last one goes off");
 
@@ -132,15 +138,25 @@ test("the card tells the mission's rules clear of every card, opens the guide, a
   }, "the guide closes");
   expect(await card(page), "the card is as it was").not.toBeNull();
 
-  await page.keyboard.press("Escape");
-  await waitFor(async () => (await card(page)) === null, "Escape closes the card");
+  // To hero form. In a phone's tab area the first command puts the table back; beside the table the card stays.
   await play(page);
+  await settle(page);
+  if (phone) expect(await card(page)).toBeNull();
+  else {
+    // The "Choose a target" sheet takes the whole table, its Cancel included.
+    await clickText(page, "THWART");
+    await expect(element(page)).toBeHidden();
+    await page.keyboard.press("Escape");
+    await expect(element(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await waitFor(async () => (await card(page)) === null, "Escape closes the card");
+  }
   await settle(page);
   expect(await card(page), "it does not come back").toBeNull();
   expect(errors).toEqual([]);
 });
 
-test("a rule note opens the guide on what the battle has told", async ({ page }, info) => {
+test("a rule note opens the guide on the mission's rules in full", async ({ page }, info) => {
   test.setTimeout(180_000);
   const phone = info.project.name === "phone";
   const errors = trackPageErrors(page);
@@ -157,7 +173,7 @@ test("a rule note opens the guide on what the battle has told", async ({ page },
   const guide = await waitFor(async () => (await story(page))?.guide ?? null, "the rule note");
   await press(guide);
   await expect(reader(page)).toBeVisible();
-  await expect(reader(page)).toContainText("Told in this battle");
-  await expect(reader(page)).toContainText("Defeat Secure the Landing Pad and Cosmo joins you");
+  await expect(reader(page)).toContainText("Cosmo needs a hand");
+  await expect(reader(page)).toContainText("Defeat it and Cosmo joins the first player");
   expect(errors).toEqual([]);
 });

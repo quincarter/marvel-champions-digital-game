@@ -15,8 +15,6 @@ export interface ShownDifference {
   readonly id: string;
   readonly title: string;
   readonly text: string;
-  /** The point in short: its first sentence, or all of it where that sentence only leads into the rest. */
-  readonly lead: string;
   /** The sentences shown as a list under `text`; empty for most points. */
   readonly items: readonly string[];
   /** Absent where only the cards say it. */
@@ -68,10 +66,6 @@ function victoryCountOf(run: DifferencesRun): string {
   return String(counts?.[key] ?? "");
 }
 
-/** A stop ends the sentence where a capital follows it, but not one that belongs to a name (Dr. Doom, Mr. Sinister). */
-const FIRST_SENTENCE = /^.*?(?<!\b(?:Dr|Mr|Mrs|Ms|Sr|Sra|St|vs|p|n\.º))[.!?:](?=\s+[\p{Lu}¡¿]|$)/su;
-const firstSentenceOf = (text: string): string => FIRST_SENTENCE.exec(text)?.[0] ?? text;
-
 function shown(point: MissionDifference, run: DifferencesRun): ShownDifference | null {
   if (point.from === "campaign" && !run.inCampaign) return null;
   if (!holds(point, run)) return null;
@@ -79,15 +73,11 @@ function shown(point: MissionDifference, run: DifferencesRun): ShownDifference |
   if (point.onlyWithAdd && added.length === 0) return null;
   const lang = languageNow() === "es" ? "es" : "en";
   const words = (each: Bilingual): string => each[lang].replaceAll("{victoryCount}", victoryCountOf(run));
-  const text = (point.list ? [point.text] : [point.text, ...added]).map(words).join(" ");
-  const items = point.list ? added.map(words) : [];
-  const first = firstSentenceOf(text);
   return {
     id: point.id,
     title: point.title[lang],
-    text,
-    lead: point.onlyWithAdd || first.endsWith(":") ? [text, ...items].join(" ") : first,
-    items,
+    text: (point.list ? [point.text] : [point.text, ...added]).map(words).join(" "),
+    items: point.list ? added.map(words) : [],
     ...(point.page === undefined ? {} : { page: citationIn(point.page, lang) }),
   };
 }

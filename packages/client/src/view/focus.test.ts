@@ -288,11 +288,11 @@ describe("a decision's bar on the route", () => {
 
   test("the mission card's buttons come first, then the story line and its rule note", () => {
     const route = focusOrder(
-      { kind: "idle", hand: [id("a")], story: true, storyGuide: true, missionCard: ["more", "close"] },
+      { kind: "idle", hand: [id("a")], story: true, storyGuide: true, missionCard: ["guide", "close"] },
       marksWith([]),
     );
     expect(route.slice(0, 5)).toEqual([
-      { kind: "missionCard", button: "more" },
+      { kind: "missionCard", button: "guide" },
       { kind: "missionCard", button: "close" },
       { kind: "story" },
       { kind: "storyGuide" },

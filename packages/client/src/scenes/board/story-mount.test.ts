@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   state: {} as Record<string, unknown>,
   settings: { battleBanter: true, reducedMotion: false },
   stories: 1,
+  on: "opening",
   logMarks: vi.fn(() => [0]),
   strip: vi.fn(() => ({ rects: [], parts: [], strip: true, pop: () => {} })),
   bubble: vi.fn((): unknown => null),
@@ -20,7 +21,7 @@ vi.mock("../../view/battle-story-model.js", () => ({
   storyLogOf: () => ({}),
   storyUnread: () => true,
   logMarks: mocks.logMarks,
-  beatsTold: () => [{ id: "opening", at: 0, beat: { on: { kind: "opening" } } }],
+  beatsTold: () => [{ id: "opening", at: 0, beat: { on: { kind: mocks.on } } }],
   wordBeat: () => ({ id: "opening", speaker: null, text: "A line.", note: null, meaning: null }),
   wordingLanguage: () => "en",
 }));
@@ -78,6 +79,21 @@ describe("the board's story mount", () => {
     expect(mocks.strip).toHaveBeenCalledTimes(2);
     expect(mocks.bubble).not.toHaveBeenCalled();
     expect(mount.wantsSpot).toBe(true);
+  });
+
+  test("the mission card takes an opening line once, and never a later beat", () => {
+    const { mount } = mounted();
+    mount.observe(mocks.state as never, null);
+    expect(mount.takeOpening()?.()?.text).toBe("A line.");
+    expect(mount.wantsSpot, "the bubble has nothing left to say").toBe(false);
+    expect(mount.takeOpening()).toBeNull();
+
+    mocks.on = "sideSchemeDefeated";
+    const later = mounted().mount;
+    later.observe(mocks.state as never, null);
+    expect(later.takeOpening()).toBeNull();
+    expect(later.wantsSpot).toBe(true);
+    mocks.on = "opening";
   });
 
   test("a battle with no story never has its log read", () => {

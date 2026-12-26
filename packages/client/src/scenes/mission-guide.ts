@@ -92,11 +92,8 @@ export class MissionGuideOverlay extends OverlayScene<"mc-reader-page"> {
     this.#loading = this.#box !== null;
     this.#failed = false;
     this.#sections = null;
-    // "Told in this battle" stands right after the mission's points, where there are any.
-    const told = data.section === "told" && this.#told !== null;
-    this.#current = told && missionDifferencesIn(data).length > 0 ? 1 : 0;
-    // Kept open by its title when the rulebook's pages join the list.
-    this.#chosen = told;
+    this.#current = 0;
+    this.#chosen = false;
     this.#query = "";
     this.#pane = data.section ? "text" : "toc";
     this.#searchFocused = false;

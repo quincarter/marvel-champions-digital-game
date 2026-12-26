@@ -1,10 +1,9 @@
 import type { ControlGlyph } from "@mc/ui";
 
-/** One thing this mission does differently: its headline and short line, and the rest for the open view. */
+/** One thing this mission does differently: its headline, and what it says in full. */
 export interface MissionCardPoint {
   readonly id: string;
   readonly title: string;
-  readonly lead: string;
   readonly text: string;
   readonly items: readonly string[];
   /** The rulebook page it restates. */
@@ -28,16 +27,13 @@ export interface MissionCardModel {
   readonly heading: string;
   readonly story: MissionCardStory | null;
   readonly points: readonly MissionCardPoint[];
-  /** False: each point shows its title and lead. True: its title, text, items and page. */
-  readonly open: boolean;
-  /** `more` is already the right word for `open`. */
-  readonly labels: { readonly more: string; readonly guide: string; readonly close: string };
+  readonly labels: { readonly guide: string; readonly close: string };
   /** The key or pad glyph hung on the close button, as `mc-game-log`'s. */
   readonly closeGlyph: ControlGlyph | null;
 }
 
 export interface MissionCardDetail {
-  readonly type: "more" | "guide" | "close";
+  readonly type: "guide" | "close";
 }
 
 declare global {

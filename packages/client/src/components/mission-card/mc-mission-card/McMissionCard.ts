@@ -15,22 +15,18 @@ import type {
 /** The last point's delay (440 + 6 x 80) plus its 240ms, and a little. */
 const ENTRANCE_MS = 1180;
 
-/** Whether the open view of a point says anything its lead does not. */
-const hasMore = (point: MissionCardPoint): boolean =>
-  point.items.length > 0 || !!point.page || (point.text !== "" && point.text !== point.lead);
-
 /**
  * # Mission card
  * What this mission does that a normal game does not (#1681), shown as a campaign battle opens: the mission's name and a
- * heading, one line of story (a speech bubble, or the narrator's yellow caption box), a short point for each difference,
+ * heading, one line of story (a speech bubble, or the narrator's yellow caption box), a point for each difference in full,
  * and a footer that never scrolls. It fills the box its host gives it (`height: 100%`) and lays itself out by that box.
  *
- * The entrance plays once a session for each mission; opening the points or any other change never replays it.
+ * The entrance plays once a session for each mission; no other change replays it.
  *
  * @element mc-mission-card
  * @prop model - `MissionCardModel`; null draws nothing.
  * @prop reducedMotion - The app's own reduced-motion setting (the system's is read too): no entrance.
- * @fires mc-mission-card - `{ type: "more" | "guide" | "close" }`.
+ * @fires mc-mission-card - `{ type: "guide" | "close" }`.
  */
 export class McMissionCard extends LitElement {
   static override styles = [ThemeStyles, EntranceStyles, McMissionCardStyles];
@@ -71,7 +67,6 @@ export class McMissionCard extends LitElement {
     };
   }
 
-  readonly #more = this.#press("more");
   readonly #guide = this.#press("guide");
   readonly #close = this.#press("close");
 
@@ -89,7 +84,7 @@ export class McMissionCard extends LitElement {
         <div class="scroller">
           ${model.story ? this.#story(model.story) : nothing}
           <ul class="points mc-enter-rows">
-            ${model.points.map((point) => this.#point(point, model.open))}
+            ${model.points.map((point) => this.#point(point))}
           </ul>
         </div>
         ${this.#footer(model)}
@@ -119,20 +114,16 @@ export class McMissionCard extends LitElement {
     </div>`;
   }
 
-  #point(point: MissionCardPoint, open: boolean) {
+  #point(point: MissionCardPoint) {
     return html`<li data-point=${point.id}>
       <h3>${point.title}</h3>
+      <p>${point.text}${point.page ? html` <span class="page">${point.page}</span>` : nothing}</p>
       ${
-        open
-          ? html`<p>${point.text}${point.page ? html` <span class="page">${point.page}</span>` : nothing}</p>
-              ${
-                point.items.length > 0
-                  ? html`<ul class="items">
-                      ${point.items.map((item) => html`<li>${item}</li>`)}
-                    </ul>`
-                  : nothing
-              }`
-          : html`<p>${point.lead}</p>`
+        point.items.length > 0
+          ? html`<ul class="items">
+              ${point.items.map((item) => html`<li>${item}</li>`)}
+            </ul>`
+          : nothing
       }
     </li>`;
   }
@@ -140,18 +131,6 @@ export class McMissionCard extends LitElement {
   #footer(model: MissionCardModel) {
     const glyph = model.closeGlyph;
     return html`<footer>
-      ${
-        model.points.some(hasMore)
-          ? html`<mc-button
-              class="more"
-              wrap
-              data-stop="more"
-              .expanded=${model.open}
-              .label=${model.labels.more}
-              @mc-press=${this.#more}
-            ></mc-button>`
-          : nothing
-      }
       <mc-button class="guide" wrap data-stop="guide" .label=${model.labels.guide} @mc-press=${this.#guide}></mc-button>
       <div class="close-wrap">
         <mc-button

@@ -12,15 +12,8 @@ afterEach(() => {
 const model = {
   key: "nebula",
   points: [
-    { id: "a", title: "Catch her ship", lead: "It counts up.", text: "It counts up.", items: [], page: "MC16 p. 14" },
-    {
-      id: "b",
-      title: "The Stone",
-      lead: "It moves.",
-      text: "It moves.",
-      items: ["One card.", "Another card."],
-      page: "MC16 p. 14",
-    },
+    { id: "a", title: "Catch her ship", text: "It counts up.", items: [], page: "MC16 p. 14" },
+    { id: "b", title: "The Stone", text: "It moves.", items: ["One card.", "Another card."], page: "MC16 p. 14" },
   ],
   startOpen: false,
   guide: true,

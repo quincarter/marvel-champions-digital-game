@@ -967,7 +967,7 @@ export class BoardScene extends Phaser.Scene {
     this.#story = tellsStory(this.#replay)
       ? new BoardStoryMount(this, () => {
           const guide = missionGuideNow();
-          return guide && (() => this.#openMissionGuide({ ...guide, section: "told" }));
+          return guide && (() => this.#openMissionGuide({ ...guide, section: "differences" }));
         })
       : null;
     this.#missionCard = this.#replay
@@ -975,6 +975,7 @@ export class BoardScene extends Phaser.Scene {
       : new BoardMissionCard(this, {
           story: () => this.#story,
           redraw: () => this.#draw(),
+          hoverRect: () => this.#hover?.shownRect ?? null,
           openGuide: (guide) => this.#openMissionGuide({ ...guide, section: "differences" }),
         });
     this.#museum = new BoardMuseumMount(this, this.#replay !== null);
@@ -1814,8 +1815,10 @@ export class BoardScene extends Phaser.Scene {
       };
       this.#tip?.onObservation(observation, this.#tipBlocked(), appSession().guidedRun);
     }
-    // Where the card has the tab area, the first thing the player does puts the table back.
-    if (fresh && this.#layout?.tabbed) this.#missionCard?.close(false);
+    // Where the card has the tab area, the first command from here puts the table back; another device's does not.
+    const by = state.commandTrail.at(-1)?.playerId;
+    if (fresh && by && this.#layout?.tabbed && state.game && this.#seatsHere(state.game).includes(by))
+      this.#missionCard?.close(false);
     this.#draw();
   }
 
@@ -1840,7 +1843,7 @@ export class BoardScene extends Phaser.Scene {
       this.#overlayUp() ||
       (this.#guide?.hasCurrentStep() ?? false) ||
       (this.#story?.wantsSpot ?? false) ||
-      (this.#missionCard?.open ?? false)
+      (this.#missionCard?.holdsStory ?? false)
     );
   }
 
@@ -2627,6 +2630,9 @@ export class BoardScene extends Phaser.Scene {
     // Kept out of `#chromeExtra`, which is the rows under the bar: this one is the bar itself grown.
     const storyRow = this.#story?.rowFor(viewport) ?? 0;
     setPeekBarGrowth(storyRow);
+    // A card being paid for or a target being picked needs the tab the mission card stands in.
+    if (isTabbed(formFactorFor(width, height)) && this.#controller.selection.kind !== "idle")
+      this.#missionCard?.close(false);
     const layoutOptions: LayoutOptions = {
       ...(chromeExtra + storyRow > 0 ? { chromeExtra: chromeExtra + storyRow } : {}),
       playerCount: model.team.length + 1,
@@ -2912,6 +2918,11 @@ export class BoardScene extends Phaser.Scene {
     const sheetUp = this.#drawTargetingPanel(ctx, { x: 0, y: 0, width, height }, barBottom);
     const searchedPick = this.#controller.searchedPick();
     if (searchedPick) drawSearchedPickSheet(ctx, { x: 0, y: 0, width, height }, searchedPick, barBottom);
+    // Both take the whole table, and a DOM panel would lie over them (the sheet's Cancel, its last tiles).
+    if (sheetUp || searchedPick) {
+      this.#logPanel.hide();
+      this.#missionCard?.hide();
+    }
     this.#drawTargetRings();
     this.#drawFocusRing();
     // The token draws above the table's panels, so it would sit on top of a sheet over the table: it waits under one.
@@ -3385,10 +3396,9 @@ export class BoardScene extends Phaser.Scene {
           this.toggleLog();
           break;
         }
-        if (this.#controller.selection.kind === "idle" && this.#missionCard?.close()) break;
-        // A story line closes on Escape, ahead of the tip waiting behind it. A mode, a press still waiting for its
+        // The mission card and a story line close on Escape, ahead of the tip waiting behind it. A mode, a press still waiting for its
         // targets and a look at a teammate are backed out of first.
-        if (this.#storyTakesEscape() && this.#story?.handleEscape()) break;
+        if (this.#storyTakesEscape() && (this.#missionCard?.close() || this.#story?.handleEscape())) break;
         // A visible tip toast dismisses on Escape, like its own "Got it" (guided mode G10e).
         if (this.#tip?.handleEscape()) break;
         // Escape/B backs out of a mode first, same as everywhere else in this
@@ -3579,14 +3589,10 @@ export class BoardScene extends Phaser.Scene {
   #scrollFocused(dx: number, dy: number): void {
     const members = this.#zoneMembers();
     if (!members) return;
-    if (this.#focus?.kind === "missionCard") {
-      this.#missionCard?.onPadScroll(dy);
-      return;
-    }
     const rowShown = !this.#layout?.tabbed || (this.#activeTab === "me" && !this.#sidePanelOpen());
     switch (
       scrollTargetOf(
-        this.#logOpen,
+        this.#sidePanelOpen(),
         this.#focus,
         members,
         { hand: this.#hand.canScroll, playArea: this.#playAreaScroll.row.canScroll },
@@ -3594,7 +3600,8 @@ export class BoardScene extends Phaser.Scene {
       )
     ) {
       case "log":
-        this.#logPanel.onPadScroll(dy);
+        if (this.#logOpen) this.#logPanel.onPadScroll(dy);
+        else this.#missionCard?.onPadScroll(dy);
         break;
       case "hand":
         this.#hand.padScroll(rowScrollOf(dx, dy));
@@ -4677,9 +4684,10 @@ export class BoardScene extends Phaser.Scene {
     return escapeMeaning({
       guideGateOpen: this.#controller.hasGuideGate(),
       guideStepActive: this.#guide?.escapeActs() ?? false,
-      logFocused: this.#sidePanelOpen(),
+      logFocused: this.#logOpen,
       tipShown:
-        (this.#storyTakesEscape() && (this.#story?.escapeActs() ?? false)) || (this.#tip?.escapeActs() ?? false),
+        (this.#storyTakesEscape() && (this.#missionCard?.open || this.#story?.escapeActs() || false)) ||
+        (this.#tip?.escapeActs() ?? false),
       selectionIdle: this.#controller.selection.kind === "idle" && !this.#controller.hasQueuedPress(),
       seatPeek: appSession().store.state.peekSeat !== null,
     });

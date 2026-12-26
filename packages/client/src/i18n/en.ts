@@ -3507,7 +3507,7 @@ export const en = {
     "The villain and your heroes swap remarks as a fight turns. Campaign story lines stay either way.",
   "settings.missionCard.title": "Mission rules as a battle opens",
   "settings.missionCard.detail":
-    "A campaign battle starts with a card on what's different in the mission. The Mission guide in Pause has it either way.",
+    "A campaign battle starts with a panel on what's different in the mission. The Mission guide in Pause has it either way.",
   "missionCard.close": "To battle",
   "story.guide": "In the guide",
   "story.groot": "I am Groot.",
