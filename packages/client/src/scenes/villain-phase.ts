@@ -2987,6 +2987,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         panelRect: () => panel,
         presentation: () => this.#presentation,
         expandRect: () => layout.hide,
+        toggleRect: () => layout.toggle,
       };
     }
     this.#motion.enter(this, { scrim: [], panels: [] });

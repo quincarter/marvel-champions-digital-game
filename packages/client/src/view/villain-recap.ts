@@ -7,10 +7,23 @@
  * (`mainSchemeCalloutOf`, `seatRow`), read from the state before and after the phase. Nothing is computed that the
  * engine does not already say, and no card text is invented.
  */
-import { cardOf, getCard, getInstance, getPlayer, mainSchemeStateOf, schemesInPlay } from "@mc/engine";
+import {
+  cardOf,
+  cardsInPlay,
+  categoriesOf,
+  getCard,
+  isCaptiveAlly,
+  getInstance,
+  getPlayer,
+  mainSchemeStateOf,
+  maxHitPoints,
+  remainingHitPoints,
+  schemesInPlay,
+} from "@mc/engine";
 import type { EngineDeps, GameState, InstanceId, PlayerId } from "@mc/engine";
 import { schemePanel, seatRow } from "./board-model.js";
 import type { CardFace } from "../art/art-source.js";
+import { tPlural } from "../i18n/translate.js";
 import { activationHeadline, activationHiddenFace } from "./villain-breakdown.js";
 import { cardName, shortSeatName } from "./names.js";
 import { dealtReasonWords } from "./dealt-pile.js";
@@ -26,8 +39,8 @@ import type {
 
 /** One "WHAT CHANGED" tile. */
 export interface RecapChange {
-  readonly kind: "threat" | "hp" | "encounterDeck" | "firstPlayer";
-  /** "THE BREAK-IN!", "SPIDER-MAN · YOU", "ENCOUNTER DECK", "FIRST PLAYER". */
+  readonly kind: "threat" | "hp" | "allyHp" | "encounterDeck" | "firstPlayer";
+  /** "THE BREAK-IN!", "SPIDER-MAN · YOU", "TIGRA", "2 ALLIES", "ENCOUNTER DECK", "FIRST PLAYER". */
   readonly label: string;
   /** Before / after the phase; null on the first-player tile, which is a word rather than a number. */
   readonly from: number | null;
@@ -36,7 +49,7 @@ export interface RecapChange {
   readonly max: number | null;
   /** The small note after the numbers: "NO DAMAGE", "1 DISCARDED", "NOW YOU"; null when there is none. */
   readonly note: string | null;
-  /** The word shown instead of numbers (first-player tile only): "NOW YOU" or the hero's name. */
+  /** The word shown instead of numbers: "NOW YOU" or the hero's name (first player), "LEFT PLAY" (an ally gone). */
   readonly text: string | null;
   readonly highlight: boolean;
   /** The seat a tile is about (an HP tile). */
@@ -108,6 +121,32 @@ const RESPONSE_EVENTS: ReadonlySet<string> = new Set([
 const isResponse = (beat: WalkthroughBeat): boolean =>
   beat.eventType !== undefined && RESPONSE_EVENTS.has(beat.eventType);
 
+/** A beat as the recap reads it: `allyGone` marks an ally's defeat or its leaving play another way (#1712). */
+type RecapBeat = WalkthroughBeat & { readonly allyGone?: true };
+
+/**
+ * A step's beats for the recap. Those that only narrate the screen's own stop ("Auto-advance paused…") are left out, as
+ * nothing happened in them. An ally is told by what the card was as the phase began (as `allyTiles` does),
+ * so a minion controlled as an ally counts; one that came into play since goes by its printed type. Its defeat is
+ * followed by the log's "left play" for the same card, which the recap does not repeat.
+ */
+function recapBeats(beats: readonly WalkthroughBeat[], before: GameState | null, after: GameState): RecapBeat[] {
+  const inPlayBefore = new Set(before ? cardsInPlay(before) : []);
+  const isAlly = ({ instanceId, cardId }: NonNullable<WalkthroughBeat["leftPlay"]>): boolean =>
+    before && inPlayBefore.has(instanceId)
+      ? categoriesOf(before, instanceId).includes("ally")
+      : getCard(after, cardId)?.type === "ally";
+  const defeated = new Set<InstanceId>();
+  return beats.flatMap((beat): RecapBeat[] => {
+    if (beat.pause) return [];
+    if (!beat.leftPlay || !isAlly(beat.leftPlay)) return [beat];
+    const { instanceId } = beat.leftPlay;
+    if (beat.eventType === "characterDefeated") defeated.add(instanceId);
+    else if (defeated.delete(instanceId)) return [];
+    return [{ ...beat, allyGone: true }];
+  });
+}
+
 export function villainRecapOf(
   full: Walkthrough,
   before: GameState | null,
@@ -115,10 +154,9 @@ export function villainRecapOf(
   viewer: PlayerId | null,
   deps: EngineDeps,
 ): VillainRecap {
-  // "Auto-advance paused…" beats narrate the screen's own stop, not anything that happened: the recap leaves them out.
   const walkthrough: Walkthrough = {
     ...full,
-    steps: full.steps.map((step) => ({ ...step, beats: step.beats.filter((beat) => !beat.pause) })),
+    steps: full.steps.map((step) => ({ ...step, beats: recapBeats(step.beats, before, after) })),
   };
   const seatLabel = (playerId: PlayerId | null | undefined): string | null =>
     playerId == null ? null : playerId === viewer ? "YOU" : shortSeatName(after, playerId, viewer);
@@ -238,6 +276,57 @@ function otherSchemeTiles(
   ];
 }
 
+/**
+ * The allies whose hit points the phase changed share one tile, and those who left play in it another, so a narrow tile
+ * never has to say both. One ally is named; more are counted, their hit points together. Without them the tiles said
+ * only the hero was hurt by a card that hits every character (Concussive Blast, #1712).
+ */
+function allyTiles(before: GameState | null, after: GameState, deps: EngineDeps, tile: TileFactory): RecapChange[] {
+  if (!before) return [];
+  // In play as anything: an ally made a minion (Baron Zemo's Deceived) has not left play.
+  const stillInPlay = new Set(cardsInPlay(after));
+  const changed = cardsInPlay(before)
+    .filter((id) => categoriesOf(before, id).includes("ally"))
+    .map((id) => {
+      const stayed = stillInPlay.has(id);
+      return {
+        id,
+        stayed,
+        from: remainingHitPoints(before, id, deps) ?? 0,
+        to: stayed ? (remainingHitPoints(after, id, deps) ?? 0) : 0,
+      };
+    })
+    .filter((ally) => !ally.stayed || ally.from !== ally.to);
+  const labelOf = (allies: typeof changed): string =>
+    allies.length === 1 ? cardName(before, allies[0]!.id).toUpperCase() : tPlural("villainRecap.allies", allies.length);
+  const tilesOf = (allies: typeof changed): RecapChange[] => {
+    const hurt = allies.filter((ally) => ally.stayed);
+    const gone = allies.filter((ally) => !ally.stayed);
+    const tiles: RecapChange[] = [];
+    const sum = (hp: "from" | "to"): number => hurt.reduce((total, ally) => total + ally[hp], 0);
+    // One ally's healing can hide another's damage in the sum ("6 → 6"), so then each has a tile.
+    if (hurt.length > 1 && sum("from") === sum("to")) tiles.push(...hurt.flatMap((ally) => tilesOf([ally])));
+    else if (hurt.length > 0) {
+      tiles.push(
+        tile({
+          kind: "allyHp",
+          label: labelOf(hurt),
+          from: sum("from"),
+          to: sum("to"),
+          max: hurt.length === 1 ? (maxHitPoints(after, hurt[0]!.id, deps) ?? null) : null,
+        }),
+      );
+    }
+    if (gone.length > 0) {
+      tiles.push(tile({ kind: "allyHp", label: labelOf(gone), text: tPlural("villainRecap.leftPlay", gone.length) }));
+    }
+    return tiles;
+  };
+  // An ally no player controls (Robert Kelly on Find the Senator) is not one of theirs, so it keeps a tile of its own.
+  const captives = changed.filter((ally) => isCaptiveAlly(before, ally.id));
+  return [...captives.flatMap((ally) => tilesOf([ally])), ...tilesOf(changed.filter((a) => !captives.includes(a)))];
+}
+
 function changesOf(
   before: GameState | null,
   after: GameState,
@@ -291,6 +380,8 @@ function changesOf(
     );
   }
 
+  changes.push(...allyTiles(before, after, deps, tile));
+
   const deckId = after.encounterDeckOrder[0];
   const deckNow = deckId === undefined ? undefined : after.encounterDecks[deckId];
   if (deckId !== undefined && deckNow) {
@@ -333,7 +424,7 @@ function activeVillainEntry(change: ActiveVillainChange, after: GameState): Reca
 }
 
 function threatEntries(
-  beats: readonly WalkthroughBeat[],
+  beats: readonly RecapBeat[],
   after: GameState,
   respond: (beat: WalkthroughBeat) => RecapResponse,
 ): RecapEntry[] {
@@ -357,10 +448,28 @@ function threatEntries(
   ];
 }
 
+/** The beats' words, with cards discarded from the encounter deck counted: a boost card can discard seven (Sandman). */
+function effectLines(beats: readonly RecapBeat[]): string[] {
+  const discards = beats.filter((beat) => beat.eventType === "cardDiscardedFromEncounterDeck");
+  if (discards.length < 2) return beats.map((beat) => beat.text);
+  return beats.flatMap((beat) => {
+    if (beat.eventType !== "cardDiscardedFromEncounterDeck") return [beat.text];
+    return beat === discards[0] ? [tPlural("villainRecap.encounterDiscards", discards.length)] : [];
+  });
+}
+
+/**
+ * The beats an activation's row spells out, being neither a response nor part of its sum, so without this they show
+ * nowhere: retaliate (#444), what a boost card's own ability did, an ally leaving play, and every hit on a player's
+ * characters but the attack's own (Radioactive Man's 1 damage to each, #1712).
+ */
+const isEffectBeat = (beat: RecapBeat): boolean =>
+  !!(beat.retaliate || beat.allyGone || beat.friendlyHurt || (beat.boostEffect && !isResponse(beat)));
+
 /** One villain or minion acting, from the beats of its activation: who it hit or schemed against, and the sum. */
 function activationEntryOf(
   activation: ActivationBeat,
-  members: readonly WalkthroughBeat[],
+  members: readonly RecapBeat[],
   after: GameState,
   viewer: PlayerId | null,
   respond: (beat: WalkthroughBeat) => RecapResponse,
@@ -398,15 +507,14 @@ function activationEntryOf(
     seat: target === viewer ? "YOU" : shortSeatName(after, target, viewer),
     seatIsViewer: target === viewer,
     boostInstanceIds: activation.boosts.map((boost) => boost.instanceId),
-    // Retaliate is no one's response and the villain's hit points have no tile: without this it shows nowhere (#444).
-    effects: members.filter((beat) => beat.retaliate).map((beat) => beat.text),
+    effects: effectLines(members.filter(isEffectBeat)),
     responses: members.filter(isResponse).map(respond),
   };
 }
 
 interface ActivationGroup {
   activation: ActivationBeat;
-  beats: WalkthroughBeat[];
+  beats: RecapBeat[];
 }
 type RowItem = ActivationGroup | { readonly move: ActiveVillainChange };
 
@@ -447,10 +555,10 @@ const AFTERMATH: ReadonlySet<string> = new Set([
  * threat that sum placed, so the card's remaining text stays the card's.
  */
 function splitRows(
-  beats: readonly WalkthroughBeat[],
+  beats: readonly RecapBeat[],
   inReveal: boolean,
-): { readonly own: readonly WalkthroughBeat[]; readonly rows: readonly RowItem[] } {
-  const own: WalkthroughBeat[] = [];
+): { readonly own: readonly RecapBeat[]; readonly rows: readonly RowItem[] } {
+  const own: RecapBeat[] = [];
   const rows: RowItem[] = [];
   let open: ActivationGroup | null = null;
   let aftermath = false;
@@ -462,8 +570,12 @@ function splitRows(
       aftermath = false;
       continue;
     }
-    // Retaliate answers the attack, so it stays on the attack's row even past a beat that would close it (#444).
-    if (aftermath && open && (beat.retaliate || (beat.eventType && AFTERMATH.has(beat.eventType)))) {
+    // Retaliate answers the attack, so it stays on the attack's row even past a beat that would close it (#444); an ally
+    // the attack defeated is its doing too, and so is a boost ability that waits for the damage (Sonic Boom, #1712).
+    // Until the damage lands everything answers the attack: a card played to prevent it, and the cost it was paid with.
+    const landing = beat.activation?.kind === "attack" && beat.activation.landing;
+    const ofAttack = beat.retaliate || beat.allyGone || beat.boostEffect;
+    if (aftermath && open && (ofAttack || landing || (beat.eventType && AFTERMATH.has(beat.eventType)))) {
       open.beats.push(beat);
       continue;
     }
@@ -495,7 +607,7 @@ function splitRows(
 }
 
 function activationEntries(
-  beats: readonly WalkthroughBeat[],
+  beats: readonly RecapBeat[],
   after: GameState,
   viewer: PlayerId | null,
   respond: (beat: WalkthroughBeat) => RecapResponse,
@@ -574,7 +686,7 @@ function dealtBeforeEntry(
  */
 function revealEntries(
   walkthrough: Walkthrough,
-  beats: readonly WalkthroughBeat[],
+  beats: readonly RecapBeat[],
   after: GameState,
   viewer: PlayerId | null,
   seatLabel: (id: PlayerId) => string | null,

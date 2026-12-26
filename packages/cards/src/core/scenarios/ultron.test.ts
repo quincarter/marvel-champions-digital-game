@@ -10,6 +10,7 @@ import {
   inst,
   mainThreat,
   P1,
+  P2,
   patchInstance,
   playerOf,
   run,
@@ -177,6 +178,62 @@ describe("Ultron (III) and overkill (FFG ruling December 4, 2026 - Ruling 3)", (
     const { ready, after, drone, villain } = overkillTheLastDrone(withOverkill(false));
     expect(playerOf(after, P1).playArea).not.toContain(drone);
     expect(inst(after, villain).damage).toBeGreaterThan(inst(ready, villain).damage);
+  });
+});
+
+describe("Concussive Blast (01154)", () => {
+  const ALLIES = ["01050", "01051"];
+  /** Hulk and Tigra moved from the deck or hand into play, Iron Man in hero form. */
+  const withAllies = () => {
+    const start = run(vsUltron(), toHero());
+    const player = playerOf(start, P1);
+    const ids = ALLIES.map(
+      (code) => [...player.deck, ...player.hand].find((id) => inst(start, id).cardId === code) as InstanceId,
+    );
+    const moved: GameState = {
+      ...start,
+      players: start.players.map((p) => ({
+        ...p,
+        deck: p.deck.filter((id) => !ids.includes(id)),
+        hand: p.hand.filter((id) => !ids.includes(id)),
+        playArea: [...p.playArea, ...ids],
+      })),
+    };
+    return { ids, state: ids.reduce((s, id) => patchInstance(s, id, { faceup: true, controllerId: P1 }), moved) };
+  };
+
+  it.each([
+    ["its Boost ability: 1 damage to each character you control", ["01154", "01186"]],
+    ["its When Revealed: 1 damage to each friendly character", ["01186", "01154"]],
+  ])("%s, the hero and every ally (#1712)", (_name, stack) => {
+    const { ids, state } = withAllies();
+    const { events } = driveEvents(CORE_DEPS, stackEncounterDeck(state, ...stack), endTurn());
+    const hurt = events.flatMap((event: GameEvent) =>
+      event.type === "damageDealt" &&
+      event.sourceInstanceId !== null &&
+      inst(state, event.sourceInstanceId).cardId === "01154"
+        ? [[event.targetInstanceId, event.amount]]
+        : [],
+    );
+    expect(hurt).toEqual([identityOf(state), ...ids].map((id) => [id, 1]));
+  });
+
+  it("its Boost ability hurts only the attacked player's characters, not another player's", () => {
+    const players = [{ starterDeckId: "core-iron-man-aggression" }, { starterDeckId: "core-spider-man-justice" }];
+    const start = startCoreGame(coreScenario("ultron", { players, seed: 8 }));
+    // Only the first player is in hero form, so Ultron's one attack is on them; his boost card is on top.
+    const { events } = driveEvents(
+      CORE_DEPS,
+      stackEncounterDeck(run(start, toHero()), "01154"),
+      endTurn(),
+      endTurn(P2),
+    );
+    const flips = events.findIndex(
+      (e) => e.type === "boostCardFlipped" && inst(start, e.instanceId).cardId === "01154",
+    );
+    const resolved = events.findIndex((e, i) => i > flips && e.type === "attackResolved");
+    const hurt = events.slice(flips, resolved).flatMap((e) => (e.type === "damageDealt" ? [e.targetInstanceId] : []));
+    expect(hurt).toEqual([identityOf(start, P1)]);
   });
 });
 
