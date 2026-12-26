@@ -168,6 +168,11 @@ describe("TitleStore", () => {
     arrive({ latest: null, games: [], failed: false });
     await read;
     expect(feeds.savesStuck).toBe(false);
+    // The media offer does not slip under a press meant for Reload (#1721).
+    offer.now = { kind: "new" };
+    feeds.checkMedia();
+    expect(feeds.media).toBeNull();
+    offer.now = null;
   });
 
   it("asks twice about a remove never: busy blocks a second tap, and the question closes on success", async () => {

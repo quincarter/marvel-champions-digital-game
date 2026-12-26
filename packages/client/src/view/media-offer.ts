@@ -83,7 +83,9 @@ type MediaNews =
 
 /**
  * What there is to tell, which the words and the presses both go by. Null on the web, in a build that carries its media,
- * while the app decides what to download by itself (at launch, after a card-language change), while anything is under way, or with no news.
+ * while the app decides what to download by itself (at launch, after a card-language change), while anything is under
+ * way, or with no news. A download the game began itself and that only partly stopped for Wi-Fi is none: the next launch
+ * tries it again.
  */
 function mediaNews(store: MediaDownloadStore | null, lang: CardLanguage): MediaNews | null {
   if (!store?.available || mediaBundled() || store.deciding.get()) return null;
@@ -101,11 +103,16 @@ function mediaNews(store: MediaDownloadStore | null, lang: CardLanguage): MediaN
   // Only on mobile data: with no network "Download now" could not work (iOS calls that a wait for Wi-Fi too).
   const untold = state.metered && waiting.some((p) => !record.waitKnown.includes(p.sha256.toLowerCase()));
   if (untold && !noRoom(waiting)) return { kind: "waiting", packs: waiting };
-  const parts = unaskedParts(store.packs, lang, store.presentNames.get(), record);
-  if (parts.size === 0) return null;
-  const due = duePacks(store.packs, lang, parts, store.installedNames.get());
-  // No button could start it: Settings says why, and the offer comes once there is room.
-  return noRoom(due) ? null : { kind: "new", packs: due, parts };
+  // Only the parts there is room for: no button could start the others, which are offered once there is.
+  const parts = new Set<MediaPart>();
+  let packs: readonly MediaPackRequest[] = [];
+  for (const part of unaskedParts(store.packs, lang, store.presentNames.get(), record)) {
+    const more = duePacks(store.packs, lang, new Set([...parts, part]), store.installedNames.get());
+    if (noRoom(more)) continue;
+    parts.add(part);
+    packs = more;
+  }
+  return parts.size === 0 ? null : { kind: "new", packs, parts };
 }
 
 /** What the banner says, or null with nothing to tell. */

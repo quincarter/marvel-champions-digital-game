@@ -188,6 +188,7 @@ describe("a download started from the banner (#1721)", () => {
     let progress: (p: MediaProgress) => void = () => {};
     let finished: () => void = () => {};
     const installs: { names: string[]; wifiOnly?: boolean | undefined }[] = [];
+    const shell = { refuses: false };
     const bridge: NativeMediaBridge = {
       state: async () => {
         await new Promise((resolve) => setTimeout(resolve, 5));
@@ -203,7 +204,9 @@ describe("a download started from the banner (#1721)", () => {
       install: async (packs, options) =>
         void installs.push({ names: packs.map((p) => p.name), wifiOnly: options?.wifiOnly }),
       cancel: async () => {},
-      remove: async () => {},
+      remove: async () => {
+        if (shell.refuses) throw new Error("in use");
+      },
       // The shells say `finished` at the end of these too.
       check: async () => (finished(), []),
       clear: async () => finished(),
@@ -228,7 +231,7 @@ describe("a download started from the banner (#1721)", () => {
       finished();
       await settle();
     };
-    return { bridge, store, installs, fail, report, done, finish, settle };
+    return { shell, bridge, store, installs, fail, report, done, finish, settle };
   }
 
   it("never shows another offer in its place while it starts, for a second press to accept", async () => {
@@ -500,5 +503,32 @@ describe("a download started from the banner (#1721)", () => {
     Object.assign(space, { freeBytes: 1e12 });
     pressMediaOffer(store, "en", MEDIA_OFFER_KEYS.retry);
     await vi.waitFor(() => expect(installs).toHaveLength(2));
+  });
+
+  it("stays through a removal that fails and another download's Cancel, also into a new language", async () => {
+    const { shell, store, fail } = real({}, [CARDS]);
+    await store.start("en", new Set(["art"]), { asked: true });
+    await fail(ART, "offline");
+    shell.refuses = true;
+    expect(await store.remove(["art-campaigns"])).toBe(false);
+    expect(store.stopped("en")).toEqual([ART]);
+    void store.start("en", new Set(["music"]), { asked: true });
+    await vi.waitFor(() => expect(store.running.get()).toBe(true));
+    await store.cancel();
+    await fail(MUSIC, "cancelled");
+    expect(store.stopped("en")).toEqual([ART]);
+    void store.start("es", new Set(["cards", "art"]), { wifiOnly: true });
+    await vi.waitFor(() => expect(store.running.get()).toBe(true));
+    await fail(ART, "offline");
+    expect(store.stopped("es")).toEqual([ART]);
+  });
+
+  it("offers the part that fits when both do not", async () => {
+    const { store } = real({ freeBytes: 100_000_000 }, [CARDS]);
+    await store.refresh();
+    store.startDeciding()();
+    localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: ["cards"], asked: [] }));
+    pressMediaOffer(store, "en", MEDIA_OFFER_KEYS.close);
+    expect(readMediaSetup().asked).toEqual(["music"]);
   });
 });

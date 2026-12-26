@@ -238,6 +238,8 @@ export class TitleStore {
     if (read !== TitleStore.#savesRead || !this.#live()) return;
     this.continuable = latest;
     this.games = games;
+    // Nor may the media banner slip under a finger on its way to Reload.
+    if (this.savesStuck && !failed) this.holdMedia();
     this.savesStuck = failed;
     // A game asked about that has since gone (synced away, removed on another screen): drop the question.
     if (this.removing !== null && !games.some((save) => save.id === this.removing)) this.removing = null;

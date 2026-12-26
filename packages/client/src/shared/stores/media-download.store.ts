@@ -100,7 +100,10 @@ interface StartOptions {
   readonly keep?: ReadonlySet<string>;
   /** From the file the player chose, not the network. */
   readonly fromFile?: boolean;
-  /** The player asked for it: `stopped` says when a pack of it fails, whichever run it then ends up in. */
+  /**
+   * The player asked for it: `stopped` says when a pack of it fails, whichever run it then ends up in. Not passed by a
+   * repair, whose end Settings tells where it was pressed.
+   */
   readonly asked?: boolean;
 }
 
@@ -653,6 +656,8 @@ export class MediaDownloadStore {
     // still go, Wi-Fi only, once it ends.
     this.#queued = this.#queued.filter((q) => q.waited);
     const still = new Set(this.#queued.flatMap((q) => this.#wanted(q.lang, q.parts, q.options).map((p) => p.name)));
+    // What stopped before is still told, and still theirs.
+    for (const { pack } of this.#stopped.get()) still.add(pack.name);
     for (const name of this.#askedFor.keys()) if (!goesOn && !still.has(name)) this.#askedFor.delete(name);
     this.#cancels += 1;
     if (this.#starting.get()) this.#cancelPending = true;
@@ -702,7 +707,6 @@ export class MediaDownloadStore {
    */
   async remove(names: readonly string[]): Promise<boolean> {
     if (!this.#bridge) return false;
-    this.#dropAsked(names);
     // A removed pack is not resumed when Wi-Fi returns.
     const waited = this.waitingForWifi.get();
     if (waited) {
@@ -742,6 +746,7 @@ export class MediaDownloadStore {
     });
     const bridge = this.#bridge;
     const removed = await this.#runRemoval(names.map((name) => ({ name, run: () => bridge.remove(name) })));
+    if (removed) this.#dropAsked(names);
     // The shell holds transfers for the removed part too: an install of what still waits keeps only its own. With no network
     // that install would fail and end the wait, so they all go, and the watch asks again.
     if (waited && this.#state.get()?.resumes && this.waitingForWifi.get()) {
@@ -780,7 +785,6 @@ export class MediaDownloadStore {
     }
     this.#queued = [];
     this.cancelWait();
-    this.#forgetAsked();
     // From the shell's own answer (`clear_root`), not from what is listed after: that look can fail too.
     let partly = false;
     const run = async () => {
@@ -791,7 +795,9 @@ export class MediaDownloadStore {
         throw error;
       }
     };
-    if (await this.#runRemoval([{ name: "all", run }])) return "removed";
+    const removed = await this.#runRemoval([{ name: "all", run }]);
+    if (removed || partly) this.#forgetAsked();
+    if (removed) return "removed";
     return partly ? "partly" : "refused";
   }
 
