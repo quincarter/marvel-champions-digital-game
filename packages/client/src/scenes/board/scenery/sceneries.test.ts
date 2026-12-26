@@ -25,10 +25,50 @@ describe("a table's sceneries", () => {
     ]);
     all.drawOver({ taken: () => [rect(0)] } as unknown as SceneryOverView);
     expect(seen).toEqual([[rect(0)], [rect(0), rect(20)]]);
-    expect(all.keepClear).toEqual([rect(20), rect(40)]);
+    expect(all.passingRects).toEqual([rect(20), rect(40)]);
     expect(all.opening).toBe(true);
     expect([...all.hoverCards().keys()]).toEqual(["card-20", "card-40"]);
     expect(all.debug()).toEqual({ first: 20, second: 40 });
+  });
+});
+
+describe("what the story line keeps off", () => {
+  it("is what passes over the table, not a mark that stays on it", () => {
+    const all = new Sceneries([
+      { name: "mark", scenery: { lasting: true, keepClear: rect(0) } },
+      { name: "door", scenery: { keepClear: rect(20) } },
+    ]);
+    expect(all.passingRects).toEqual([rect(20)]);
+  });
+});
+
+describe("a moment a band was drawn over", () => {
+  it("gets one redraw once the table is free again, and only then", () => {
+    let stalled = false;
+    let redraws = 0;
+    const all = new Sceneries([
+      {
+        name: "door",
+        scenery: {
+          get stalled() {
+            return stalled;
+          },
+        },
+      },
+    ]);
+    const frame = (busy: boolean): number => {
+      all.tick(
+        16,
+        () => busy,
+        () => redraws++,
+      );
+      return redraws;
+    };
+    expect([frame(false), frame(true)]).toEqual([0, 0]);
+    stalled = true;
+    expect([frame(true), frame(false), frame(false)]).toEqual([0, 1, 1]);
+    stalled = false;
+    expect([frame(true), frame(false)]).toEqual([1, 1]);
   });
 });
 

@@ -11,7 +11,7 @@ import { accent, signal, statHue, status, surface, typeRole, type Token, type Ty
 import { textStyle } from "../../../ui/theme.js";
 import { fitText } from "../../../ui/widgets.js";
 import type { Rect } from "../../../view/layout.js";
-import { returnSpot } from "../../../view/museum-model.js";
+import { bareSpot } from "../../../view/scenery/bare-spot.js";
 import { oneCommandOn, shownClock } from "../../../view/scenery/step.js";
 import {
   showOnAir,
@@ -25,6 +25,8 @@ import {
 } from "../../../view/scenery/title-card.js";
 import { resumedGame } from "../../../view/team-up-model.js";
 import { SCENES } from "../../keys.js";
+import { gameKeyOf } from "../story-mount.js";
+import { edgeGlow } from "./edge-glow.js";
 import type { SceneryOverView, TableScenery } from "./table-scenery.js";
 
 const GENRE_COLOR: Readonly<Record<Genre, Token>> = {
@@ -36,7 +38,6 @@ const GENRE_COLOR: Readonly<Record<Genre, Token>> = {
   western: status.tough,
 };
 
-const TEXTURE = 256;
 /** How far into the screen the tint reaches, as a share of each side, and how strong it is at the very edge. */
 const REACH = 0.14;
 const TINT = 0.45;
@@ -57,30 +58,11 @@ const ROW_GROW = 4;
 /** Games whose opening show has had its card: once each, however often the Board is left and come back to. */
 const premiered = new Set<string>();
 
-/** The tint's picture: clear in the middle, deepening to the genre's colour at the edges. Made once, then reused. */
+/** The tint's picture, to the genre's colour at the edges. */
 function tintTexture(scene: Phaser.Scene, genre: Genre): string {
-  const key = `mojo-tint-${genre}`;
-  if (scene.textures.exists(key)) return key;
-  const texture = scene.textures.createCanvas(key, TEXTURE, TEXTURE)!;
-  const context = texture.context;
   const { hex } = GENRE_COLOR[genre];
   const rgb = `${(hex >> 16) & 255}, ${(hex >> 8) & 255}, ${hex & 255}`;
-  const depth = TEXTURE * REACH;
-  for (const [x, y, width, height, x0, y0, x1, y1] of [
-    [0, 0, TEXTURE, depth, 0, 0, 0, depth],
-    [0, TEXTURE - depth, TEXTURE, depth, 0, TEXTURE, 0, TEXTURE - depth],
-    [0, 0, depth, TEXTURE, 0, 0, depth, 0],
-    [TEXTURE - depth, 0, depth, TEXTURE, TEXTURE, 0, TEXTURE - depth, 0],
-  ] as const) {
-    const gradient = context.createLinearGradient(x0, y0, x1, y1);
-    gradient.addColorStop(0, `rgba(${rgb}, 1)`);
-    gradient.addColorStop(0.45, `rgba(${rgb}, 0.4)`);
-    gradient.addColorStop(1, `rgba(${rgb}, 0)`);
-    context.fillStyle = gradient;
-    context.fillRect(x, y, width, height);
-  }
-  texture.refresh();
-  return key;
+  return edgeGlow(scene, `mojo-tint-${genre}`, rgb, REACH, 0.4);
 }
 
 interface Card {
@@ -107,7 +89,7 @@ export class BoardTitleCardMount implements TableScenery {
     if (!game || !config) return;
     const forward = oneCommandOn(this.#version, state);
     this.#version = state.version;
-    const key = state.gameId ?? state.liveGid ?? `${config.scenarioId}:${config.seed}`;
+    const key = gameKeyOf(state)!;
     if (!before) {
       // A new game whose setup put a show on the air; not a replay, a resumed save or a watcher joining mid-game.
       const show = showOnAir(game);
@@ -129,6 +111,11 @@ export class BoardTitleCardMount implements TableScenery {
   /** The story line waits: on a phone it stands in the same log line. */
   get opening(): boolean {
     return this.#card !== null;
+  }
+
+  /** A card a band was drawn over. */
+  get stalled(): boolean {
+    return this.#card !== null && this.#card.elapsed > 0 && this.#drawn === null;
   }
 
   get keepClear(): Rect | null {
@@ -252,9 +239,9 @@ export class BoardTitleCardMount implements TableScenery {
       const y = Math.max(viewport.y + 2, slot.y - grow / 2);
       return { x: slot.x, y, width: slot.width, height: slot.height + grow };
     }
-    const anchor = { x: viewport.x + viewport.width / 2, y: viewport.y, width: 0, height: 0 };
-    const taken = [...view.taken(), ...(view.ground?.().reserved ?? [])];
-    return returnSpot({ viewport, anchor, sizes: CARD_SIZES, taken })?.rect ?? null;
+    const anchor = { x: viewport.x + viewport.width / 2, y: viewport.y };
+    const taken = [...view.taken(), ...view.ground().reserved];
+    return bareSpot({ viewport, taken, panels: [] }, CARD_SIZES, anchor)?.rect ?? null;
   }
 
   #play(): void {

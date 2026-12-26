@@ -38,7 +38,9 @@ function defeaterOf(
 }
 
 /** The allies that were beneath a cell scheme in `before` and are in a player's hand in `after`, oldest first. */
-export function freedAllies(before: GameState, after: GameState, events: readonly GameEvent[]): FreedAlly[] {
+export function freedAllies(before: GameState, after: GameState, log: () => readonly GameEvent[]): FreedAlly[] {
+  // Read once, and only where a scheme's defeat has to be traced: every command asks.
+  let events: readonly GameEvent[] | null = null;
   return Object.values(before.instances).flatMap((scheme) => {
     if (!CELL_SCHEMES.includes(scheme.cardId) || scheme.tucked.length === 0) return [];
     const schemeId = scheme.instanceId;
@@ -47,7 +49,8 @@ export function freedAllies(before: GameState, after: GameState, events: readonl
       if (held.includes(instanceId)) return [];
       const zone = locateCard(after, instanceId);
       if (zone?.kind !== "hand") return [];
-      const freedBy = scheme.cardId === CAPTURED ? zone.playerId : defeaterOf(before, after, schemeId, events);
+      const freedBy =
+        scheme.cardId === CAPTURED ? zone.playerId : defeaterOf(before, after, schemeId, (events ??= log()));
       return [{ instanceId, schemeId, handOf: zone.playerId, freedBy }];
     });
   });

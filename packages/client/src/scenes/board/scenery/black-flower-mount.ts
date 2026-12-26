@@ -8,13 +8,10 @@ import type Phaser from "phaser";
 import type { GameState, PlayerId } from "@mc/engine";
 import { drawnDensity } from "../../../platform/screen-settings.js";
 import { appSession } from "../../../session.js";
-import type { SessionState } from "../../../store/session-store.js";
 import { accent, surface, typeRole } from "../../../tokens.js";
 import { textStyle } from "../../../ui/theme.js";
 import type { Rect } from "../../../view/layout.js";
 import { playerName } from "../../../view/names.js";
-import { Arrivals } from "../../../view/scenery/arrivals.js";
-import { SpotKeeper } from "../../../view/scenery/bare-spot.js";
 import {
   blackFlowerView,
   bloomChange,
@@ -23,9 +20,9 @@ import {
   type BloomChange,
 } from "../../../view/scenery/black-flower.js";
 import { focusKey } from "../selection.js";
+import { LastingMark } from "./lasting-mark.js";
 import { liveVersionOf } from "./live-version.js";
-import { standingGround } from "./standing-ground.js";
-import type { SceneryOverView, TableScenery } from "./table-scenery.js";
+import type { SceneryOverView } from "./table-scenery.js";
 
 const MOVE_MS = 900;
 const GAP = 4;
@@ -166,43 +163,12 @@ function petalTexture(scene: Phaser.Scene, flower: number, bloomed: boolean): st
   return key;
 }
 
-export class BoardBlackFlowerMount implements TableScenery {
-  readonly #scene: Phaser.Scene;
-  #game: GameState | null = null;
-  /** The petals and blooms that have just moved, by player. */
-  readonly #moves: Arrivals<PlayerId, Bloom, BloomChange>;
-  readonly #place = new SpotKeeper<Size>();
-  /** The pictures this mount made, freed with it. */
-  readonly #textures = new Set<string>();
+export class BoardBlackFlowerMount extends LastingMark<PlayerId, Bloom, BloomChange, Size> {
   readonly #widths = new Map<string, number>();
-  #drawn: { readonly rect: Rect; readonly blooms: readonly Bloom[]; readonly flower: number } | null = null;
+  #drawn: { readonly blooms: readonly Bloom[]; readonly flower: number } | null = null;
 
   constructor(scene: Phaser.Scene, replay: boolean) {
-    this.#scene = scene;
-    this.#moves = new Arrivals(bloomChange, replay);
-  }
-
-  observe(state: SessionState, before: GameState | null): void {
-    this.#moves.observe(state, before === null);
-  }
-
-  /** Petals start moving once the table is in sight; nothing to do the rest of the time. */
-  tick(_deltaMs: number, covered: () => boolean, redraw: () => void): void {
-    if (this.#moves.start(this.#scene.time.now, covered)) redraw();
-  }
-
-  drawUnder(_viewport: Rect, game: GameState | null): void {
-    this.#game = game;
-  }
-
-  /** The story line stands clear of the flower. */
-  get keepClear(): Rect | null {
-    return this.#drawn?.rect ?? null;
-  }
-
-  destroy(): void {
-    for (const key of this.#textures) if (this.#scene.textures.exists(key)) this.#scene.textures.remove(key);
-    this.#textures.clear();
+    super(scene, replay, bloomChange);
   }
 
   /** Headless click-through hook only. */
@@ -213,20 +179,21 @@ export class BoardBlackFlowerMount implements TableScenery {
     readonly moving: readonly PlayerId[];
   } {
     return {
-      rect: this.#drawn?.rect ?? null,
+      rect: this.rect,
       flower: this.#drawn?.flower ?? null,
       blooms: this.#drawn?.blooms ?? [],
-      moving: this.#moves.keys,
+      moving: this.moves.keys,
     };
   }
 
   drawOver(view: SceneryOverView): void {
-    const game = this.#game;
+    const game = this.game;
     const blooms = game ? blackFlowerView(game) : [];
     this.#drawn = null;
+    this.rect = null;
     const version = liveVersionOf(game);
     const byPlayer = new Map(blooms.map((bloom) => [bloom.playerId, bloom]));
-    this.#moves.drawn(byPlayer, version, appSession().settings.reducedMotion);
+    this.moves.drawn(byPlayer, version, appSession().settings.reducedMotion);
     if (!game || blooms.length === 0) return;
     const mine = blooms.find((bloom) => bloom.playerId === view.seat) ?? blooms[0]!;
     const card =
@@ -242,17 +209,13 @@ export class BoardBlackFlowerMount implements TableScenery {
       : { x: view.viewport.x + view.viewport.width / 2, y: view.viewport.y };
     const nameWidth =
       blooms.length > 1 ? Math.max(...blooms.map((b) => this.#widthOf(playerName(game, b.playerId)))) : 0;
-    const moved = view.ground?.();
-    const spot = this.#place.find(standingGround(this.#scene, view), sizesFor(blooms.length, nameWidth), anchor, {
-      scrollY: moved?.scrollY ?? 0,
-      sliding: moved?.sliding ?? false,
-    });
+    const spot = this.place(view, sizesFor(blooms.length, nameWidth), anchor);
     // No bare ground: the card's own counter says it.
-    if (!spot) return this.#moves.keep(() => false);
+    if (!spot) return this.moves.keep(() => false);
     const { flower, seat, named, one } = spot.size;
     const shown = one ? [mine] : blooms;
-    this.#drawn = { rect: spot.rect, blooms: shown, flower };
-    this.#moves.keep((id) => shown.some((bloom) => bloom.playerId === id));
+    this.#drawn = { blooms: shown, flower };
+    this.moves.keep((id) => shown.some((bloom) => bloom.playerId === id));
     shown.forEach((bloom, index) => {
       const x = spot.rect.x + index * (seat + GAP);
       this.#draw(game, bloom, { x, y: spot.rect.y, width: seat, height: spot.rect.height }, flower, named);
@@ -263,7 +226,7 @@ export class BoardBlackFlowerMount implements TableScenery {
   #widthOf(name: string): number {
     let width = this.#widths.get(name);
     if (width === undefined) {
-      const text = this.#scene.add.text(0, 0, name, textStyle(typeRole.label, surface.paper.hex));
+      const text = this.scene.add.text(0, 0, name, textStyle(typeRole.label, surface.paper.hex));
       width = Math.ceil(text.width);
       text.destroy();
       this.#widths.set(name, width);
@@ -271,21 +234,16 @@ export class BoardBlackFlowerMount implements TableScenery {
     return width;
   }
 
-  #made(key: string): string {
-    this.#textures.add(key);
-    return key;
-  }
-
   #draw(game: GameState, bloom: Bloom, rect: Rect, flower: number, named: boolean): void {
-    const scene = this.#scene;
+    const scene = this.scene;
     const centre = { x: rect.x + rect.width / 2, y: rect.y + flower / 2 };
     const seeds = bloom.bloomed ? Math.min(PETALS, bloom.counters) : 0;
 
-    let move = this.#moves.get(bloom.playerId);
+    let move = this.moves.get(bloom.playerId);
     // A move still waiting for the table to be in sight stands at its start.
     let elapsed = move ? scene.time.now - (move.startedAt ?? scene.time.now) : null;
     if (elapsed !== null && elapsed >= MOVE_MS) {
-      this.#moves.done(bloom.playerId);
+      this.moves.done(bloom.playerId);
       move = null;
       elapsed = null;
     }
@@ -294,14 +252,14 @@ export class BoardBlackFlowerMount implements TableScenery {
     const moved = running && !running.bloomed ? running.petals : 0;
     const staying = moved > 0 ? bloom.open - moved : bloom.open;
     const picture = scene.add
-      .image(centre.x, centre.y, this.#made(flowerTexture(scene, flower, staying, bloom.bloomed, seeds)))
+      .image(centre.x, centre.y, this.made(flowerTexture(scene, flower, staying, bloom.bloomed, seeds)))
       .setDisplaySize(flower, flower);
     const petals: Phaser.GameObjects.Image[] = [];
     for (let index = 0; index < Math.abs(moved); index++) {
       const petal = moved > 0 ? staying + index : bloom.open + index;
       petals.push(
         scene.add
-          .image(centre.x, centre.y, this.#made(petalTexture(scene, flower, bloom.bloomed)))
+          .image(centre.x, centre.y, this.made(petalTexture(scene, flower, bloom.bloomed)))
           .setDisplaySize(flower, flower)
           .setRotation(angleOf(petal)),
       );
@@ -318,7 +276,7 @@ export class BoardBlackFlowerMount implements TableScenery {
         const size = moved > 0 ? 0.15 + 0.85 * eased : 1 - 0.85 * eased;
         petal.setScale(full * size).setAlpha(moved > 0 ? 1 : 1 - eased);
       }
-      if (part >= 1) this.#moves.done(bloom.playerId);
+      if (part >= 1) this.moves.done(bloom.playerId);
     };
     step(elapsed);
     if (move!.startedAt === null) return;
@@ -333,7 +291,7 @@ export class BoardBlackFlowerMount implements TableScenery {
 
   /** The count on the card's present face, and the hero's name where the game has several. */
   #label(game: GameState, bloom: Bloom, rect: Rect, flower: number, named: boolean): void {
-    const scene = this.#scene;
+    const scene = this.scene;
     const middle = rect.x + rect.width / 2;
     const top = rect.y + flower;
     const plate = scene.add.graphics();

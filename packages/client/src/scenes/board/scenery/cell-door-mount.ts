@@ -18,8 +18,9 @@ import { fitText } from "../../../ui/widgets.js";
 import { faceOf } from "../../../view/board-model.js";
 import { hoverSlotOf, type HoverCardIdRect } from "../../../view/card-hover.js";
 import type { Rect } from "../../../view/layout.js";
-import { liveLog, returnSpot } from "../../../view/museum-model.js";
+import { liveLog } from "../../../view/museum-model.js";
 import { cardName } from "../../../view/names-shown.js";
+import { bareSpot } from "../../../view/scenery/bare-spot.js";
 import {
   CELL_SCHEMES,
   DOOR_MS,
@@ -86,7 +87,8 @@ interface Door extends FreedAlly {
 
 /** On the table where there is bare ground, else small in the log line. */
 function spotFor(view: SceneryOverView, stood: Rect, taken: readonly Rect[]): Spot | null {
-  const found = returnSpot({ viewport: view.viewport, anchor: stood, sizes: SIZES, taken });
+  const anchor = { x: stood.x + stood.width / 2, y: stood.y + stood.height / 2 };
+  const found = bareSpot({ viewport: view.viewport, taken, panels: [] }, SIZES, anchor);
   if (found) return { rect: found.rect, inSlot: false, size: { ...found.size, frame: FRAME, lineWidth: LINE_WIDTH } };
   const { slot } = view;
   if (!slot) return null;
@@ -158,12 +160,17 @@ export class BoardCellDoorMount implements TableScenery {
       this.#doors = [];
       return;
     }
-    for (const freed of freedAllies(before, game, liveLog(state))) this.#doors.push({ ...freed, elapsed: 0 });
+    for (const freed of freedAllies(before, game, () => liveLog(state))) this.#doors.push({ ...freed, elapsed: 0 });
   }
 
   /** While a door stands in the log line, where a phone's story line goes too. */
   get opening(): boolean {
     return this.#drawn?.inSlot ?? false;
+  }
+
+  /** A door a band was drawn over. */
+  get stalled(): boolean {
+    return (this.#doors[0]?.elapsed ?? 0) > 0 && this.#drawn === null;
   }
 
   get keepClear(): Rect | null {
@@ -212,7 +219,7 @@ export class BoardCellDoorMount implements TableScenery {
       height: 0,
     };
     // The docked log or mission card stands beside the table and is no card of `taken`'s.
-    const taken = [...view.taken(), ...(view.ground?.().reserved ?? [])];
+    const taken = [...view.taken(), ...view.ground().reserved];
     const at = JSON.stringify([view.viewport, view.slot]);
     const kept = door.spot?.at === at ? door.spot.found : null;
     // Looked for again only once something has come to stand where it was. The log line is its own ground.

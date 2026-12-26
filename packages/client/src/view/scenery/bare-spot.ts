@@ -188,6 +188,8 @@ export interface Motion {
   readonly scrollY: number;
   /** True while a dock or panel is sliding. */
   readonly sliding: boolean;
+  /** The phone tab showing, null where the table has no tabs. */
+  readonly tab?: string | null;
 }
 
 const STILL: Motion = { scrollY: 0, sliding: false };
@@ -198,13 +200,21 @@ const numbers = (rects: readonly Rect[]): string =>
 /**
  * One mark's place from redraw to redraw. It stands at the best spot for its anchor, keeps it where nothing better
  * has appeared, goes back once what displaced it has gone, rides a table scroll with the ground it stands on, and
- * costs only a comparison when the ground is as it was.
+ * costs only a comparison when the ground is as it was. Another phone tab is another table: it starts over there.
  */
 export class SpotKeeper<Size extends SpotSize> {
-  #last: Spot<Size> | null = null;
+  /** Where it last stood, and how far the table had scrolled then. */
+  #last: { readonly spot: Spot<Size>; readonly scrollY: number } | null = null;
   #key: string | null = null;
   #found: Spot<Size> | null = null;
+  /** The last redraw's scroll and tab. */
   #scrollY = 0;
+  #tab: string | null = null;
+
+  /** True where the last answer only rode along with a moving table: it wants one more draw once the table rests. */
+  get held(): boolean {
+    return this.#found !== null && this.#key === null;
+  }
 
   /** `ground` is null while something lies over the whole table: nothing is drawn, and the place is remembered. */
   find(
@@ -213,41 +223,52 @@ export class SpotKeeper<Size extends SpotSize> {
     anchor: { readonly x: number; readonly y: number },
     motion: Motion = STILL,
   ): Spot<Size> | null {
+    const tab = motion.tab ?? null;
+    if (tab !== this.#tab) {
+      this.#tab = tab;
+      this.#last = null;
+      this.#key = null;
+      this.#scrollY = motion.scrollY;
+    }
     if (!ground) return null;
+    const moving = motion.sliding || motion.scrollY !== this.#scrollY;
+    this.#scrollY = motion.scrollY;
     const key = [
       numbers([ground.viewport]),
       numbers(ground.taken),
       numbers(ground.panels),
       numbers(sizes.map((size) => ({ x: 0, y: 0, ...size }))),
       `${anchor.x | 0},${anchor.y | 0}`,
-      motion.sliding,
+      motion.scrollY,
     ].join("|");
-    const scrolled = motion.scrollY - this.#scrollY;
-    this.#scrollY = motion.scrollY;
-    if (key === this.#key) return this.#found;
-    this.#key = key;
-    this.#found = this.#search(ground, sizes, anchor, scrolled, motion.sliding);
-    if (this.#found) this.#last = this.#found;
-    return this.#found;
+    if (!moving && key === this.#key) return this.#found;
+    const { spot, held } = this.#search(ground, sizes, anchor, motion.scrollY, moving);
+    // A spot only held while the table moved is looked at afresh once it rests, however alike the ground.
+    this.#key = held ? null : key;
+    this.#found = spot;
+    if (spot) this.#last = { spot, scrollY: motion.scrollY };
+    return spot;
   }
 
   #search(
     ground: Ground,
     sizes: readonly Size[],
     anchor: { readonly x: number; readonly y: number },
-    scrolled: number,
-    sliding: boolean,
-  ): Spot<Size> | null {
+    scrollY: number,
+    moving: boolean,
+  ): { readonly spot: Spot<Size> | null; readonly held: boolean } {
+    const fresh = () => ({ spot: bareSpot(ground, sizes, anchor), held: false });
     const last = this.#last;
-    const at = last
-      ? sizes.findIndex((size) => size.width === last.size.width && size.height === last.size.height)
-      : -1;
-    if (!last || at < 0) return bareSpot(ground, sizes, anchor);
-    const held: Spot<Size> = { rect: { ...last.rect, y: last.rect.y - scrolled }, size: sizes[at]! };
-    if (!isBare(ground, held.rect)) return bareSpot(ground, sizes, anchor);
-    if (scrolled !== 0 || sliding) return held;
+    if (!last) return fresh();
+    const { rect, size } = last.spot;
+    const at = sizes.findIndex((each) => each.width === size.width && each.height === size.height);
+    if (at < 0) return fresh();
+    const held: Spot<Size> = { rect: { ...rect, y: rect.y - (scrollY - last.scrollY) }, size: sizes[at]! };
+    if (!isBare(ground, held.rect)) return fresh();
+    if (moving) return { spot: held, held: true };
     // Only a larger size, or the same nearer the anchor, is worth leaving for.
     const reach = reachOf(held.rect, anchor) - SETTLED;
-    return bareSpot(ground, sizes.slice(0, at + 1), anchor, (index) => (index < at ? Infinity : reach)) ?? held;
+    const better = bareSpot(ground, sizes.slice(0, at + 1), anchor, (index) => (index < at ? Infinity : reach));
+    return { spot: better ?? held, held: false };
   }
 }

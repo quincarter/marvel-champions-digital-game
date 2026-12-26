@@ -41,11 +41,11 @@ const covers = (rect: Rect, over: Rect): boolean =>
 
 /** Null while something lies over the whole table. */
 export function standingGround(scene: Phaser.Scene, view: SceneryOverView): Ground | null {
-  const extra = view.ground?.();
-  if (extra?.reserved.some((rect) => covers(rect, view.viewport))) return null;
+  const extra = view.ground();
+  if (extra.reserved.some((rect) => covers(rect, view.viewport))) return null;
   return {
     viewport: view.viewport,
-    taken: [...view.taken(), ...drawnRects(scene, view.viewport), ...(extra?.reserved ?? [])],
-    panels: extra?.panels ?? [],
+    taken: [...view.taken(), ...drawnRects(scene, view.viewport), ...extra.reserved],
+    panels: extra.panels,
   };
 }

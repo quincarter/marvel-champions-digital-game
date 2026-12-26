@@ -245,7 +245,6 @@ import { BoardGuideMount } from "./board/guide-mount.js";
 import { BoardTipMount } from "./board/tip-mount.js";
 import { setPeekBarGrowth } from "../view/peek-banner.js";
 import { museumGallery } from "./board/scenery/museum-mount.js";
-import { LASTING } from "./board/passing.js";
 import { sceneriesFor } from "./board/scenery/scenery-for.js";
 import type { Sceneries } from "./board/scenery/sceneries.js";
 import { missionGuideNow } from "./mission-guide/running-game.js";
@@ -2988,6 +2987,8 @@ export class BoardScene extends Phaser.Scene {
       { x: layout.tableWindow.x, y: 0, width: layout.tableWindow.width, height },
       { ...changeView, visible: visible && banner === null },
     );
+    // Worked out before the sceneries stand: the handle is drawn after them, on ground they must leave to it.
+    const reviewHandle = this.#reviewHandleRect(layout, viewport);
     this.#scenery?.drawOver({
       slot: this.#logTickerRect,
       viewport,
@@ -3017,10 +3018,12 @@ export class BoardScene extends Phaser.Scene {
           ...this.#frame.innerScroll,
           ...this.#scrollingRows(zones.playArea),
           this.#sidePanelRect,
+          reviewHandle,
           sheetUp || searchedPick ? viewport : null,
         ].flatMap((rect) => (rect ? [rect] : [])),
         scrollY: layout.scrollY,
         sliding: this.#dockTween !== null,
+        tab: layout.tabbed ? this.#activeTab : null,
       }),
     });
     // Held back while an overlay covers the table, so it isn't spent unseen.
@@ -3045,7 +3048,7 @@ export class BoardScene extends Phaser.Scene {
         zones.actionBar,
         zones.tabs,
         this.#motion.lossCallouts.panel,
-        ...(this.#scenery?.keepClear ?? []),
+        ...(this.#scenery?.passingRects ?? []),
         this.#sidePanelRect,
       ].flatMap((zone) => (zone ? [zone] : [])),
       cards: () => this.#storyCardRects(),
@@ -3066,7 +3069,7 @@ export class BoardScene extends Phaser.Scene {
         );
       this.#drawFocusRing();
     }
-    this.#drawVillainReviewHandle(layout, viewport);
+    if (reviewHandle) this.#drawVillainReviewHandle(reviewHandle);
     this.#hover?.onDraw();
   }
 
@@ -5242,17 +5245,20 @@ export class BoardScene extends Phaser.Scene {
    * handle on the table's right edge reopens its recap for review (`view/villain-review.ts`). Hidden while any
    * decision or the villain phase itself is up.
    */
-  #drawVillainReviewHandle(layout: BoardLayout, viewport: Rect): void {
-    if (!this.#reviewHandleShown()) return;
-    const review = appSession().villainReview;
+  #reviewHandleRect(layout: BoardLayout, viewport: Rect): Rect | null {
+    if (!this.#reviewHandleShown()) return null;
     // Level with the play area in view, else the table window: never over the pinned chrome or hand (#1375).
     const band = reviewHandleBand(layout.zones.playArea, layout.tableWindow);
-    if (!band) return;
+    if (!band) return null;
     const { top, bottom } = band;
     // Beside the docked log, not under it: the handle keeps to the table's own right edge.
     const docked = this.#sidePanelRect && !layout.tabbed ? { ...viewport, width: this.#sidePanelRect.x } : viewport;
-    const rect = reviewHandleRect(docked, top, bottom);
-    const g = this.add.graphics().setDepth(HANDLE_DEPTH).setData(LASTING, true);
+    return reviewHandleRect(docked, top, bottom);
+  }
+
+  #drawVillainReviewHandle(rect: Rect): void {
+    const review = appSession().villainReview;
+    const g = this.add.graphics().setDepth(HANDLE_DEPTH);
     g.fillStyle(surface.ink.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
     g.lineStyle(2, accent.heroRed.hex, 1).strokeRect(rect.x + 1, rect.y + 1, rect.width, rect.height - 2);
     const handleLabel = this.add
@@ -5264,8 +5270,7 @@ export class BoardScene extends Phaser.Scene {
       )
       .setOrigin(0.5)
       .setAngle(-90)
-      .setDepth(HANDLE_DEPTH)
-      .setData(LASTING, true);
+      .setDepth(HANDLE_DEPTH);
     // Turned on its side, its length runs along the handle's height.
     fitText(handleLabel, rect.height - 16, 13);
     const zone = this.add

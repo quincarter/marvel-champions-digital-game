@@ -13,25 +13,25 @@ describe("the cell door", () => {
     expect(scheme.tucked).toHaveLength(1);
     const { state, events } = clear(before, "04107");
     const { playerId } = first(before);
-    expect(freedAllies(before, state, events)).toEqual([
+    expect(freedAllies(before, state, () => events)).toEqual([
       { instanceId: scheme.tucked[0], schemeId: scheme.instanceId, handOf: playerId, freedBy: playerId },
     ]);
     // The same table again frees nobody, and nor does the capture itself.
-    expect(freedAllies(state, state, events)).toEqual([]);
-    expect(freedAllies(state, before, events)).toEqual([]);
+    expect(freedAllies(state, state, () => events)).toEqual([]);
+    expect(freedAllies(state, before, () => events)).toEqual([]);
   }, 60_000);
 
   it("opens one for each of Hydra Prison's allies: to its owner's hand, freed by whoever cleared the prison", async () => {
     const before = heroForm(await battle("afterIssue3"));
     const prison = find(before, "04122");
     const { state, events } = clear(before, "04122");
-    const freed = freedAllies(before, state, events);
+    const freed = freedAllies(before, state, () => events);
     expect(freed.map((each) => each.instanceId)).toEqual(prison.tucked);
     expect(freed.map((each) => each.handOf)).toEqual(prison.tucked.map((id) => before.instances[id]!.ownerId));
     expect(new Set(freed.map((each) => each.handOf)).size).toBe(2);
     expect(freed.map((each) => each.freedBy)).toEqual([first(before).playerId, first(before).playerId]);
     // With nothing to say who did it, the door names nobody rather than the ally's owner.
-    expect(freedAllies(before, state, []).map((each) => each.freedBy)).toEqual([null, null]);
+    expect(freedAllies(before, state, () => []).map((each) => each.freedBy)).toEqual([null, null]);
   }, 60_000);
 
   it("opens none for a captive discarded with its scheme", async () => {
@@ -43,7 +43,7 @@ describe("the cell door", () => {
       adjustment: { kind: "discardFromPlay", instanceId: scheme.instanceId },
     });
     expect(state.villainArea).not.toContain(scheme.instanceId);
-    expect(freedAllies(before, state, events)).toEqual([]);
+    expect(freedAllies(before, state, () => events)).toEqual([]);
   }, 60_000);
 
   it("names nobody for a prison cleared by hand, whatever was thwarted before", async () => {
@@ -57,7 +57,7 @@ describe("the cell door", () => {
       });
     const { state, events } = adjust(-prison.threat);
     const earlier = clear(before, "04122").events.filter((event) => event.type === "threatRemoved");
-    expect(freedAllies(before, state, [...earlier, ...events]).map((each) => each.freedBy)).toEqual([null, null]);
+    expect(freedAllies(before, state, () => [...earlier, ...events]).map((each) => each.freedBy)).toEqual([null, null]);
   }, 60_000);
 
   it("shows a freed ally's card only to a device that sees the hand it went to", () => {

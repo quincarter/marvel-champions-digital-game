@@ -20,14 +20,16 @@ export interface SceneryOverView {
   readonly visible: boolean;
   readonly redraw: () => void;
   /** The seat whose table is drawn. */
-  readonly seat?: PlayerId | null;
+  readonly seat: PlayerId | null;
   /** For a scenery that stands on the table: its panels, the ground spoken for beyond `taken`, and how it moves. */
-  readonly ground?: () => {
+  readonly ground: () => {
     readonly panels: readonly Rect[];
     readonly reserved: readonly Rect[];
     /** How far the table has scrolled, and whether a dock is sliding. */
     readonly scrollY: number;
     readonly sliding: boolean;
+    /** The phone tab showing, null where the table has no tabs. */
+    readonly tab: string | null;
   };
 }
 
@@ -42,8 +44,12 @@ export interface TableScenery {
   drawUnder?(viewport: Rect, game: GameState | null): void;
   /** Drawn over the table. */
   drawOver?(view: SceneryOverView): void;
-  /** Ground taken by what was last drawn over the table, for the story line to keep clear. */
+  /** Ground taken by what was last drawn over the table: taken for the sceneries drawn after it. */
   readonly keepClear?: Rect | null;
+  /** True for a mark that stays on the table: the story line need not keep clear of it, as it does a passing moment. */
+  readonly lasting?: boolean;
+  /** True while a moment that has started is not drawn, so its clock stands until the table draws again. */
+  readonly stalled?: boolean;
   /** Card pictures it drew, for the Board's hover popover. */
   hoverCards?(): ReadonlyMap<string, HoverCardIdRect>;
   /** Headless click-through hook only. */

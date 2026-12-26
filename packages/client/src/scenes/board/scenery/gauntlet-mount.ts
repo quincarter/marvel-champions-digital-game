@@ -9,17 +9,14 @@ import type { GameState } from "@mc/engine";
 import { artLanguageNow } from "../../../art/art-source.js";
 import { drawnDensity } from "../../../platform/screen-settings.js";
 import { appSession } from "../../../session.js";
-import type { SessionState } from "../../../store/session-store.js";
 import { signal, surface, typeRole } from "../../../tokens.js";
 import { textStyle } from "../../../ui/theme.js";
 import { localizedNameOf } from "../../../view/card-names.js";
 import type { Rect } from "../../../view/layout.js";
-import { Arrivals } from "../../../view/scenery/arrivals.js";
-import { SpotKeeper } from "../../../view/scenery/bare-spot.js";
 import { gauntletView, litStones, STONES, type GauntletView, type StoneShape } from "../../../view/scenery/gauntlet.js";
+import { LastingMark } from "./lasting-mark.js";
 import { liveVersionOf } from "./live-version.js";
-import { standingGround } from "./standing-ground.js";
-import type { SceneryOverView, TableScenery } from "./table-scenery.js";
+import type { SceneryOverView } from "./table-scenery.js";
 
 const FLARE_MS = 1100;
 /** Room around the plate for the glow of a full row. */
@@ -221,80 +218,39 @@ function nameText(scene: Phaser.Scene, name: string, at: Size): Phaser.GameObjec
     .setWordWrapWidth(at.cell - 4);
 }
 
-export class BoardGauntletMount implements TableScenery {
-  readonly #scene: Phaser.Scene;
-  /** The table the Board is drawing: during the villain phase's walkthrough it is behind the store's. */
-  #game: GameState | null = null;
-  /** Stones that arrived and have not finished flaring. */
-  readonly #flares: Arrivals<string, true, true>;
-  readonly #place = new SpotKeeper<Size>();
-  /** The pictures this mount made, freed with it. */
-  readonly #textures = new Set<string>();
-  #drawn: { readonly rect: Rect; readonly view: GauntletView } | null = null;
+export class BoardGauntletMount extends LastingMark<string, true, true, Size> {
+  #drawn: GauntletView | null = null;
   /** The sizes worked out for the names last read. */
   #sized: { readonly key: string; readonly sizes: readonly Size[] } | null = null;
 
   constructor(scene: Phaser.Scene, replay: boolean) {
-    this.#scene = scene;
-    this.#flares = new Arrivals((before) => (before === undefined ? true : null), replay);
-  }
-
-  observe(state: SessionState, before: GameState | null): void {
-    this.#flares.observe(state, before === null);
-  }
-
-  /** A burst starts once the table is in sight; nothing to do the rest of the time. */
-  tick(_deltaMs: number, covered: () => boolean, redraw: () => void): void {
-    if (this.#flares.start(this.#scene.time.now, covered)) redraw();
-  }
-
-  drawUnder(_viewport: Rect, game: GameState | null): void {
-    this.#game = game;
-  }
-
-  /** The story line stands clear of the row. */
-  get keepClear(): Rect | null {
-    return this.#drawn?.rect ?? null;
-  }
-
-  destroy(): void {
-    for (const key of this.#textures) if (this.#scene.textures.exists(key)) this.#scene.textures.remove(key);
-    this.#textures.clear();
+    super(scene, replay, (before) => (before === undefined ? true : null));
   }
 
   /** Headless click-through hook only. */
-  debug(): {
-    readonly rect: Rect | null;
-    readonly lit: readonly string[];
-    readonly all: boolean;
-    readonly flaring: readonly string[];
-  } {
+  debug(): unknown {
     return {
-      rect: this.#drawn?.rect ?? null,
-      lit: litStones(this.#drawn?.view ?? null),
-      all: this.#drawn?.view.all ?? false,
-      flaring: this.#flares.keys,
+      rect: this.rect,
+      lit: litStones(this.#drawn),
+      all: this.#drawn?.all ?? false,
+      flaring: this.moves.keys,
     };
   }
 
   drawOver(view: SceneryOverView): void {
-    const game = this.#game;
+    const game = this.game;
     const row = game ? gauntletView(game) : null;
     this.#drawn = null;
-    const version = liveVersionOf(game);
+    this.rect = null;
     const lit = new Map(litStones(row).map((id) => [id, true as const]));
-    this.#flares.drawn(lit, version, appSession().settings.reducedMotion);
+    this.moves.drawn(lit, liveVersionOf(game), appSession().settings.reducedMotion);
     if (!game || !row) return;
     const names = namesOf(game);
     const top = { x: view.viewport.x + view.viewport.width / 2, y: view.viewport.y };
-    const moved = view.ground?.();
-    const spot = this.#place.find(standingGround(this.#scene, view), this.#sizes(names), top, {
-      scrollY: moved?.scrollY ?? 0,
-      sliding: moved?.sliding ?? false,
-    });
+    const spot = this.place(view, this.#sizes(names), top);
     // No bare ground: the Stones' own cards are the only sign.
-    if (!spot) return this.#flares.keep(() => false);
-    this.#drawn = { rect: spot.rect, view: row };
+    if (!spot) return this.moves.keep(() => false);
+    this.#drawn = row;
     this.#draw(names, row, spot.rect, spot.size);
   }
 
@@ -306,7 +262,7 @@ export class BoardGauntletMount implements TableScenery {
       const fits = (at: Size): boolean =>
         at.nameRoom === 0 ||
         [...names.values()].every((name) => {
-          const text = nameText(this.#scene, name, at);
+          const text = nameText(this.scene, name, at);
           const whole = text.width <= at.cell - 4 && text.height <= at.nameRoom;
           text.destroy();
           return whole;
@@ -317,9 +273,9 @@ export class BoardGauntletMount implements TableScenery {
   }
 
   #draw(names: ReadonlyMap<string, string>, row: GauntletView, rect: Rect, at: Size): void {
-    const scene = this.#scene;
+    const scene = this.scene;
     scene.add
-      .image(rect.x, rect.y, this.#made(rowTexture(scene, row, at)))
+      .image(rect.x, rect.y, this.made(rowTexture(scene, row, at)))
       .setOrigin(0, 0)
       .setDisplaySize(at.width, at.height);
     row.sockets.forEach((socket, index) => {
@@ -332,19 +288,14 @@ export class BoardGauntletMount implements TableScenery {
     });
   }
 
-  #made(key: string): string {
-    this.#textures.add(key);
-    return key;
-  }
-
   /** The one burst of light as a Stone arrives, kept inside the row's own ground. */
   #flare(id: string, color: number, x: number, y: number, at: Size): void {
-    const startedAt = this.#flares.get(id)?.startedAt ?? null;
+    const startedAt = this.moves.get(id)?.startedAt ?? null;
     if (startedAt === null) return;
-    const scene = this.#scene;
+    const scene = this.scene;
     const elapsed = scene.time.now - startedAt;
-    if (elapsed >= FLARE_MS) return this.#flares.done(id);
-    const burst = scene.add.image(x, y, this.#made(flareTexture(scene, color)));
+    if (elapsed >= FLARE_MS) return this.moves.done(id);
+    const burst = scene.add.image(x, y, this.made(flareTexture(scene, color)));
     const widest = 2 * (at.radius + PAD + 3);
     const step = (time: number): void => {
       if (!burst.active) return;
@@ -354,7 +305,7 @@ export class BoardGauntletMount implements TableScenery {
         .setDisplaySize(size, size)
         .setRotation(0.5 * part)
         .setAlpha(1 - part ** 3);
-      if (part >= 1) this.#flares.done(id);
+      if (part >= 1) this.moves.done(id);
     };
     step(elapsed);
     scene.tweens.addCounter({

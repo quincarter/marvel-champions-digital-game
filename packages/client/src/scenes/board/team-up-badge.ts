@@ -8,7 +8,6 @@
  *
  * Drawn fresh with every board redraw like everything else on the table; which label is open lives on the scene.
  */
-import { LASTING } from "./passing.js";
 import type Phaser from "phaser";
 import { ensurePictureLoaded, type Picture } from "../../art/pictures.js";
 import { accent, signal, surface, typeRole } from "../../tokens.js";
@@ -141,14 +140,12 @@ export function drawTeamUpRing(scene: Phaser.Scene, slot: BadgeSlot, badge: Team
     .text(0, 0, ringLabel(badge), textStyle(typeRole.label, surface.paper.hex))
     .setPadding(8, 5, 8, 5)
     .setName(`teamUpRingLabel:${slot.key}`)
-    .setDepth(LABEL_DEPTH + 1)
-    .setData(LASTING, true);
+    .setDepth(LABEL_DEPTH + 1);
   const rect = badgeLabelRect(slot, { width: text.width, height: text.height }, viewport);
   text.setPosition(rect.x, rect.y);
   const plate = scene.add
     .graphics()
     .setDepth(LABEL_DEPTH)
-    .setData(LASTING, true)
     .fillStyle(surface.ink.hex, 1)
     .fillRect(rect.x, rect.y, rect.width, rect.height)
     .lineStyle(2, surface.paper.hex, 1)

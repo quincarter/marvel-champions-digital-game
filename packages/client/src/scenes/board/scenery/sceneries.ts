@@ -15,6 +15,8 @@ export interface NamedScenery {
 
 export class Sceneries {
   readonly #all: readonly NamedScenery[];
+  /** Whether the table was busy at the last frame. */
+  #busy = false;
 
   constructor(all: readonly NamedScenery[]) {
     this.#all = all;
@@ -29,6 +31,10 @@ export class Sceneries {
   }
 
   tick(deltaMs: number, covered: () => boolean, redraw: () => void): void {
+    // A moment the table was drawn over waits for a draw, and nothing draws as a phase band ends.
+    const busy = covered();
+    if (this.#busy && !busy && this.#all.some(({ scenery }) => scenery.stalled)) redraw();
+    this.#busy = busy;
     for (const { scenery } of this.#all) scenery.tick?.(deltaMs, covered, redraw);
   }
 
@@ -49,8 +55,9 @@ export class Sceneries {
     }
   }
 
-  get keepClear(): readonly Rect[] {
-    return this.#all.flatMap(({ scenery }) => (scenery.keepClear ? [scenery.keepClear] : []));
+  /** What the story line keeps clear of: the passing moments, never a mark that stays. */
+  get passingRects(): readonly Rect[] {
+    return this.#all.flatMap(({ scenery }) => (!scenery.lasting && scenery.keepClear ? [scenery.keepClear] : []));
   }
 
   hoverCards(): ReadonlyMap<string, HoverCardIdRect> {

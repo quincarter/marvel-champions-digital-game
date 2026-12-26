@@ -89,7 +89,6 @@ export class FirstPlayerTokenView {
     }
     this.body = scene.add.container(at.x, at.y, parts);
     // Drawn high, but it stays on the table: a lasting mark keeps off it.
-    this.shadow.setData(LASTING, true);
     this.body.setData(LASTING, true);
     this.place({ x: at.x, y: at.y, lift: 0, scaleX: 1, scaleY: 1, angle: 0 });
   }

@@ -33,7 +33,6 @@ import {
   liveLog,
   museumLight,
   replayLogAfter,
-  returnSpot,
   type ExhibitGallery,
   type ExhibitLabel,
   type MuseumLight,
@@ -41,7 +40,10 @@ import {
 } from "../../../view/museum-model.js";
 import { COLLECTION_AREA } from "../../../view/table-changes.js";
 import { resumedGame } from "../../../view/team-up-model.js";
+import { bareSpot, type Spot } from "../../../view/scenery/bare-spot.js";
 import { focusKey } from "../selection.js";
+import { gameKeyOf } from "../story-mount.js";
+import { EDGE_GLOW_SIZE, edgeGlow } from "./edge-glow.js";
 import type { SceneryOverView, TableScenery } from "./table-scenery.js";
 
 /** How long a returning card stands with its case opening; long enough for its hover popover to come up. */
@@ -51,7 +53,6 @@ const LIFT = 0.3;
 /** The room around a returning card for its case's frame. */
 const FRAME = 8;
 const CARD_ASPECT = 0.716;
-const TEXTURE = 256;
 /** How far into the screen the light reaches, as a share of each side. */
 const REACH = 0.17;
 
@@ -62,9 +63,6 @@ const REACH = 0.17;
 let replayLog: (ReplayLog & { readonly game: string }) | null = null;
 /** The games whose alarm has opened: once each, however often the Board is left and come back to. */
 const sounded = new Set<string>();
-
-const gameKeyOf = (state: SessionState): string | null =>
-  state.config ? (state.gameId ?? state.liveGid ?? `${state.config.scenarioId}:${state.config.seed}`) : null;
 
 /** The exhibit numbers for the cards now on display (`shown`), read from the game's log. */
 function numbersFor(shown: readonly InstanceId[]): (id: InstanceId) => number | null {
@@ -100,30 +98,10 @@ export function museumGallery(
   return { labels, countLine: exhibitCountLine(ids.length, limit) };
 }
 
-/** The light's picture: clear in the middle, deepening to `color` at the edges. Made once, then reused. */
+/** The light's picture, to the tone's colour at the edges. */
 function lightTexture(scene: Phaser.Scene, tone: MuseumLight["tone"]): string {
-  const key = `museum-light-${tone}`;
-  if (scene.textures.exists(key)) return key;
-  const texture = scene.textures.createCanvas(key, TEXTURE, TEXTURE)!;
-  const context = texture.context;
   const color = tone === "alarm" ? "215, 20, 35" : "255, 236, 190";
-  const depth = TEXTURE * REACH;
-  // One gradient down each edge; where two meet, the corner is a little deeper.
-  for (const [x, y, width, height, x0, y0, x1, y1] of [
-    [0, 0, TEXTURE, depth, 0, 0, 0, depth],
-    [0, TEXTURE - depth, TEXTURE, depth, 0, TEXTURE, 0, TEXTURE - depth],
-    [0, 0, depth, TEXTURE, 0, 0, depth, 0],
-    [TEXTURE - depth, 0, depth, TEXTURE, TEXTURE, 0, TEXTURE - depth, 0],
-  ] as const) {
-    const gradient = context.createLinearGradient(x0, y0, x1, y1);
-    gradient.addColorStop(0, `rgba(${color}, 1)`);
-    gradient.addColorStop(0.45, `rgba(${color}, 0.45)`);
-    gradient.addColorStop(1, `rgba(${color}, 0)`);
-    context.fillStyle = gradient;
-    context.fillRect(x, y, width, height);
-  }
-  texture.refresh();
-  return key;
+  return edgeGlow(scene, `museum-light-${tone}`, color, REACH, 0.45);
 }
 
 const LABEL_WIDTH = 170;
@@ -152,7 +130,7 @@ interface Returned {
   readonly facedown: boolean;
   startedAt: number | null;
   /** Where it stands, kept while the screen and the pile stay as they were. */
-  spot?: { readonly at: string; readonly found: ReturnType<typeof returnSpot<(typeof RETURN_SIZES)[number]>> };
+  spot?: { readonly at: string; readonly found: Spot<(typeof RETURN_SIZES)[number]> | null };
 }
 
 export class BoardMuseumMount implements TableScenery {
@@ -182,7 +160,8 @@ export class BoardMuseumMount implements TableScenery {
     if (this.#replay) replayLog = { game: key, ...replayLogAfter(replayLog?.game === key ? replayLog : null, state) };
     this.#version = state.version;
     if (back || state.resumedHistory.length > 0) this.#returns = [];
-    else if (before) {
+    else if (before && exhibitReturns(state.lastEvents).length > 0) {
+      // The log is read only when a card has come back: numbering it reads all of it.
       const numberOf = numbersFor(shownIn(before));
       for (const instanceId of exhibitReturns(state.lastEvents))
         this.#returns.push({
@@ -264,7 +243,7 @@ export class BoardMuseumMount implements TableScenery {
     const { image } = light;
     image.setAlpha(alpha);
     if (sweep >= 1) image.setCrop();
-    else image.setCrop(0, 0, TEXTURE * sweep, TEXTURE);
+    else image.setCrop(0, 0, EDGE_GLOW_SIZE * sweep, EDGE_GLOW_SIZE);
     // The lettering comes up with the light and leaves as it settles.
     const left = ALARM_OPENING_MS - elapsed;
     this.#lettering?.setAlpha(Math.min(1, elapsed / 500, left / 600));
@@ -316,13 +295,11 @@ export class BoardMuseumMount implements TableScenery {
     const pile = view.focusRects.get(focusKey({ kind: "scenarioArea", name: COLLECTION_AREA })) ?? null;
     const at = JSON.stringify([view.viewport, pile]);
     if (entry.spot?.at !== at) {
-      const found = returnSpot({
-        viewport: view.viewport,
-        // Beside the pile; where the pile is not drawn (a phone's other tab), under the title bar.
-        anchor: pile ?? { x: view.viewport.x + view.viewport.width / 2, y: view.viewport.y, width: 0, height: 0 },
-        sizes: RETURN_SIZES,
-        taken: view.taken(),
-      });
+      // Beside the pile; where the pile is not drawn (a phone's other tab), under the title bar.
+      const anchor = pile
+        ? { x: pile.x + pile.width / 2, y: pile.y + pile.height / 2 }
+        : { x: view.viewport.x + view.viewport.width / 2, y: view.viewport.y };
+      const found = bareSpot({ viewport: view.viewport, taken: view.taken(), panels: [] }, RETURN_SIZES, anchor);
       entry.spot = { at, found };
     }
     const spot = entry.spot.found;
