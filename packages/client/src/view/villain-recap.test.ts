@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from "vitest";
-import { applyCommand, type Command, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
+import { applyCommand, maxHitPoints, type Command, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { playConcussiveBlastGame } from "../store/dev-concussive-blast-game.js";
@@ -146,7 +146,12 @@ describe("villainRecapOf: a boost card that hurts allies (#1712)", () => {
   };
 
   /** Rhino's whole villain phase from `before`, Concussive Blast his boost card and no one defending. */
-  function recapFrom(before: GameState, edit: (after: GameState) => GameState = (after) => after): VillainRecap {
+  function recapFrom(
+    before: GameState,
+    edit: (after: GameState) => GameState = (after) => after,
+    /** Who defends the attack the revealed card starts. */
+    defender?: InstanceId,
+  ): VillainRecap {
     const viewer = before.players[0]!.playerId;
     let game = before;
     let walkthrough = emptyWalkthrough(1);
@@ -158,11 +163,16 @@ describe("villainRecapOf: a boost card that hurts allies (#1712)", () => {
       walkthrough = appendWalkthrough(walkthrough, result.events, game, viewer, POOL_DEPS);
       const choice = game.pendingChoice;
       if (walkthrough.complete || !choice) break;
+      const defends =
+        walkthrough.activeStep === 4 && choice.prompt.kind === "declareDefender"
+          ? choice.options.filter((option) => option.optionId.includes(defender ?? "none"))
+          : [];
+      const picked = defends.length > 0 ? defends : choice.options.slice(0, choice.minSelections);
       command = {
         type: "resolveChoice",
         playerId: choice.playerId,
         choiceId: choice.choiceId,
-        selectedOptionIds: choice.options.slice(0, choice.minSelections).map((option) => option.optionId),
+        selectedOptionIds: picked.map((option) => option.optionId),
       };
     }
     expect(walkthrough.complete).toBe(true);
@@ -186,8 +196,67 @@ describe("villainRecapOf: a boost card that hurts allies (#1712)", () => {
 
   test("an ally it defeats is named on the row and counted on the tile", () => {
     const recap = recapFrom(patch(table, TIGRA, { damage: 2 }));
-    expect(attackRow(recap).effects).toContain("Tigra was defeated.");
+    expect(attackRow(recap).effects).toEqual([
+      "Iron Man took 1 damage from Concussive Blast.",
+      "Tigra took 1 damage from Concussive Blast.",
+      "Mockingbird took 1 damage from Concussive Blast.",
+      "Tigra was defeated.",
+    ]);
     expect(allyTile(recap)).toMatchObject({ label: "2 ALLIES", from: 4, to: 2, note: "1 LEFT PLAY" });
+  });
+
+  test("an ally defeated by an attack a revealed card started is on that attack's row, not the card's", () => {
+    // The card dealt in step 3, second on the deck behind the boost card, becomes Assault: "The villain attacks you."
+    const dealt = Object.values(table.encounterDecks)[0]!.deck[1]!;
+    const withAssault: GameState = {
+      ...patch(table, TIGRA, { damage: 1 }),
+      instances: {
+        ...patch(table, TIGRA, { damage: 1 }).instances,
+        [dealt]: { ...table.instances[dealt]!, cardId: "01187" as never },
+      },
+    };
+    const recap = recapFrom(withAssault, undefined, idOf(table, TIGRA));
+    const [card, attack] = recap.columns[3]!.entries;
+    expect(card!.headline).toBe("Assault");
+    expect(card!.effects).not.toContain("Tigra was defeated.");
+    expect(attack!.kind).toBe("activation");
+    expect(attack!.effects).toEqual(["Tigra was defeated."]);
+  });
+
+  test("a minion controlled as an ally counts as one on the row and the tile", () => {
+    const hydra = Object.values(table.encounterDecks)[0]!.deck.find(
+      (id) => table.cardPool[table.instances[id]!.cardId]!.type === "minion",
+    )!;
+    const [deckId, pile] = Object.entries(table.encounterDecks)[0]!;
+    const player = table.players[0]!;
+    const maxHp = 3;
+    const held: GameState = {
+      ...table,
+      encounterDecks: { ...table.encounterDecks, [deckId]: { ...pile, deck: pile.deck.filter((id) => id !== hydra) } },
+      players: [{ ...player, playArea: [...player.playArea, hydra] }],
+      instances: {
+        ...table.instances,
+        [hydra]: {
+          ...table.instances[hydra]!,
+          faceup: true,
+          controllerId: player.playerId,
+          treatedAs: {
+            kind: "ally",
+            traits: [],
+            thwFromSch: true,
+            consequential: 1,
+            source: player.identity.instanceId,
+            controller: player.playerId,
+            engagedBefore: null,
+          },
+        },
+      },
+    };
+    expect(maxHitPoints(held, hydra, POOL_DEPS)).toBe(maxHp);
+    const hurt = { ...held.instances[hydra]!, damage: maxHp - 1 };
+    const recap = recapFrom({ ...held, instances: { ...held.instances, [hydra]: hurt } });
+    expect(attackRow(recap).effects).toContain(`${table.cardPool[hurt.cardId]!.name} was defeated.`);
+    expect(allyTile(recap)).toMatchObject({ label: "3 ALLIES", note: "1 LEFT PLAY" });
   });
 
   test("a lone ally is named, with their own hit points or that they left play", () => {
@@ -233,10 +302,10 @@ describe("appendWalkthrough: what a boost card did (#1712)", () => {
           kind: "attack",
           enemyInstanceId: game.activeVillainId!,
           attackedPlayerId: player.playerId,
-          boosts: [{ instanceId: boost, icons: 0 }],
+          boosts: [{ instanceId: boost, boostIcons: 0, cancelled: null }],
           defender: null,
           resolved: null,
-        } as never,
+        },
       },
       [discardBy(boost), discardBy(other)],
       game,

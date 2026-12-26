@@ -33,12 +33,13 @@ export function fitTileLabel(text: string, fits: (candidate: string) => boolean)
 
 /**
  * What follows a tile's figures, widest first: "/12 THREAT · NO DAMAGE", "/12 THREAT", "/12", nothing. The panel draws
- * the first that sits beside the figures at full size. The note is only said where there is room ahead of the phone's.
+ * the first that sits beside the figures at full size. A phone leaves notes out, save an ally tile's
+ * ("1 LEFT PLAY"): nothing else on the tile tells an ally gone from one hurt.
  */
 export function tileTailVariants(change: RecapChange, phone: boolean): readonly string[] {
   const max = change.max !== null ? `/${change.max}` : "";
   const word = change.kind === "threat" && change.max !== null && !phone ? `${max} THREAT` : max;
-  const note = change.note && !phone ? change.note : "";
+  const note = change.note && (!phone || change.kind === "allyHp") ? change.note : "";
   const variants = [[word, note].filter(Boolean).join(" · "), word, max, ""];
   return variants.filter((variant, index) => variants.indexOf(variant) === index);
 }

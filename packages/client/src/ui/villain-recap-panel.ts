@@ -29,6 +29,7 @@ import { hoverCardMark, noteHoverCard, scrollHoverCards } from "./card-hover-pre
 import { drawSeatAvatar } from "./seat-avatar.js";
 import { bindHoldTarget } from "./hold-target.js";
 import { McScrollRegion } from "./scroll-region.js";
+import { onTap } from "./tap.js";
 import { textStyle } from "./theme.js";
 import type { RailHint } from "./villain-rail-panel.js";
 import { McButton, fitText, label } from "./widgets.js";
@@ -609,5 +610,6 @@ function drawToggle(
     .zone(rect.x, rect.y, rect.width, rect.height)
     .setOrigin(0, 0)
     .setInteractive({ useHandCursor: true });
-  zone.on("pointerup", onToggle);
+  // The steps scroll right above it: a swipe that lifts here is not a press (#227).
+  onTap(zone, onToggle);
 }

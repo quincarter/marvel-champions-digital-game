@@ -10,6 +10,7 @@ import {
   inst,
   mainThreat,
   P1,
+  P2,
   patchInstance,
   playerOf,
   run,
@@ -215,6 +216,24 @@ describe("Concussive Blast (01154)", () => {
         : [],
     );
     expect(hurt).toEqual([identityOf(state), ...ids].map((id) => [id, 1]));
+  });
+
+  it("its Boost ability hurts only the attacked player's characters, not another player's", () => {
+    const players = [{ starterDeckId: "core-iron-man-aggression" }, { starterDeckId: "core-spider-man-justice" }];
+    const start = startCoreGame(coreScenario("ultron", { players, seed: 8 }));
+    // Only the first player is in hero form, so Ultron's one attack is on them; his boost card is on top.
+    const { events } = driveEvents(
+      CORE_DEPS,
+      stackEncounterDeck(run(start, toHero()), "01154"),
+      endTurn(),
+      endTurn(P2),
+    );
+    const flips = events.findIndex(
+      (e) => e.type === "boostCardFlipped" && inst(start, e.instanceId).cardId === "01154",
+    );
+    const resolved = events.findIndex((e, i) => i > flips && e.type === "attackResolved");
+    const hurt = events.slice(flips, resolved).flatMap((e) => (e.type === "damageDealt" ? [e.targetInstanceId] : []));
+    expect(hurt).toEqual([identityOf(start, P1)]);
   });
 });
 

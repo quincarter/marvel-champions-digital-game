@@ -120,6 +120,32 @@ const RESPONSE_EVENTS: ReadonlySet<string> = new Set([
 const isResponse = (beat: WalkthroughBeat): boolean =>
   beat.eventType !== undefined && RESPONSE_EVENTS.has(beat.eventType);
 
+/** A beat as the recap reads it: `allyGone` marks an ally's defeat or its leaving play another way (#1712). */
+type RecapBeat = WalkthroughBeat & { readonly allyGone?: true };
+
+/**
+ * A step's beats for the recap. Those that only narrate the screen's own stop ("Auto-advance paused…") are left out, as
+ * nothing happened in them. An ally is told by what the card was as the phase began (`allyTiles` reads it the same way),
+ * so a minion controlled as an ally counts; one that came into play since goes by its printed type. Its defeat is
+ * followed by the log's "left play" for the same card, which the recap does not repeat.
+ */
+function recapBeats(beats: readonly WalkthroughBeat[], before: GameState | null, after: GameState): RecapBeat[] {
+  const inPlayBefore = new Set(before ? cardsInPlay(before) : []);
+  const isAlly = ({ instanceId, cardId }: NonNullable<WalkthroughBeat["leftPlay"]>): boolean =>
+    before && inPlayBefore.has(instanceId)
+      ? categoriesOf(before, instanceId).includes("ally")
+      : getCard(after, cardId)?.type === "ally";
+  const defeated = new Set<InstanceId>();
+  return beats.flatMap((beat): RecapBeat[] => {
+    if (beat.pause) return [];
+    if (!beat.leftPlay || !isAlly(beat.leftPlay)) return [beat];
+    const { instanceId } = beat.leftPlay;
+    if (beat.eventType === "characterDefeated") defeated.add(instanceId);
+    else if (defeated.delete(instanceId)) return [];
+    return [{ ...beat, allyGone: true }];
+  });
+}
+
 export function villainRecapOf(
   full: Walkthrough,
   before: GameState | null,
@@ -127,10 +153,9 @@ export function villainRecapOf(
   viewer: PlayerId | null,
   deps: EngineDeps,
 ): VillainRecap {
-  // "Auto-advance paused…" beats narrate the screen's own stop, not anything that happened: the recap leaves them out.
   const walkthrough: Walkthrough = {
     ...full,
-    steps: full.steps.map((step) => ({ ...step, beats: step.beats.filter((beat) => !beat.pause) })),
+    steps: full.steps.map((step) => ({ ...step, beats: recapBeats(step.beats, before, after) })),
   };
   const seatLabel = (playerId: PlayerId | null | undefined): string | null =>
     playerId == null ? null : playerId === viewer ? "YOU" : shortSeatName(after, playerId, viewer);
@@ -394,7 +419,7 @@ function activeVillainEntry(change: ActiveVillainChange, after: GameState): Reca
 }
 
 function threatEntries(
-  beats: readonly WalkthroughBeat[],
+  beats: readonly RecapBeat[],
   after: GameState,
   respond: (beat: WalkthroughBeat) => RecapResponse,
 ): RecapEntry[] {
@@ -421,7 +446,7 @@ function threatEntries(
 /** One villain or minion acting, from the beats of its activation: who it hit or schemed against, and the sum. */
 function activationEntryOf(
   activation: ActivationBeat,
-  members: readonly WalkthroughBeat[],
+  members: readonly RecapBeat[],
   after: GameState,
   viewer: PlayerId | null,
   respond: (beat: WalkthroughBeat) => RecapResponse,
@@ -460,9 +485,9 @@ function activationEntryOf(
     seatIsViewer: target === viewer,
     boostInstanceIds: activation.boosts.map((boost) => boost.instanceId),
     // None is a response or part of the sum, so without this they show nowhere: retaliate (#444), what a boost card's
-    // own ability did, and an ally's defeat (#1712).
+    // own ability did, and an ally leaving play (#1712).
     effects: members
-      .filter((beat) => beat.retaliate || beat.allyDefeated || (beat.boostEffect && !isResponse(beat)))
+      .filter((beat) => beat.retaliate || beat.allyGone || (beat.boostEffect && !isResponse(beat)))
       .map((beat) => beat.text),
     responses: members.filter(isResponse).map(respond),
   };
@@ -470,7 +495,7 @@ function activationEntryOf(
 
 interface ActivationGroup {
   activation: ActivationBeat;
-  beats: WalkthroughBeat[];
+  beats: RecapBeat[];
 }
 type RowItem = ActivationGroup | { readonly move: ActiveVillainChange };
 
@@ -511,10 +536,10 @@ const AFTERMATH: ReadonlySet<string> = new Set([
  * threat that sum placed, so the card's remaining text stays the card's.
  */
 function splitRows(
-  beats: readonly WalkthroughBeat[],
+  beats: readonly RecapBeat[],
   inReveal: boolean,
-): { readonly own: readonly WalkthroughBeat[]; readonly rows: readonly RowItem[] } {
-  const own: WalkthroughBeat[] = [];
+): { readonly own: readonly RecapBeat[]; readonly rows: readonly RowItem[] } {
+  const own: RecapBeat[] = [];
   const rows: RowItem[] = [];
   let open: ActivationGroup | null = null;
   let aftermath = false;
@@ -526,8 +551,9 @@ function splitRows(
       aftermath = false;
       continue;
     }
-    // Retaliate answers the attack, so it stays on the attack's row even past a beat that would close it (#444).
-    if (aftermath && open && (beat.retaliate || (beat.eventType && AFTERMATH.has(beat.eventType)))) {
+    // Retaliate answers the attack, so it stays on the attack's row even past a beat that would close it (#444); an ally
+    // the attack defeated is its doing too (#1712).
+    if (aftermath && open && (beat.retaliate || beat.allyGone || (beat.eventType && AFTERMATH.has(beat.eventType)))) {
       open.beats.push(beat);
       continue;
     }
@@ -559,7 +585,7 @@ function splitRows(
 }
 
 function activationEntries(
-  beats: readonly WalkthroughBeat[],
+  beats: readonly RecapBeat[],
   after: GameState,
   viewer: PlayerId | null,
   respond: (beat: WalkthroughBeat) => RecapResponse,
@@ -638,7 +664,7 @@ function dealtBeforeEntry(
  */
 function revealEntries(
   walkthrough: Walkthrough,
-  beats: readonly WalkthroughBeat[],
+  beats: readonly RecapBeat[],
   after: GameState,
   viewer: PlayerId | null,
   seatLabel: (id: PlayerId) => string | null,

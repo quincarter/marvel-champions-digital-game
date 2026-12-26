@@ -21,6 +21,8 @@ const MARGIN_WIDE = 28;
 const PAD_PHONE = 12;
 const PAD_WIDE = 24;
 const GAP = 20;
+/** The shortest a tablet rail's tile gets: a label over figures, clear of each other (`drawTile`'s tight spacing). */
+const RAIL_TILE_MIN = 44;
 const COLUMN_WEIGHTS = [1, 1.8, 1, 1.6, 0.95];
 
 /** The margin the ordinary layout keeps around its panel: a docked tab panel is inflated by it, to fill the dock's own. */
@@ -139,10 +141,18 @@ export function villainRecapLayout(bounds: Rect, formFactor: FormFactor, tileCou
     const tilesTop = y + tilesLabel.height + 4;
     const tilesRoom = toggle.y - 12 - tilesTop;
     const tileGap = 8;
-    const tileHeight =
-      tileCount === 0 ? 0 : Math.max(36, Math.min(62, (tilesRoom - tileGap * (tileCount - 1)) / tileCount));
+    const heightFor = (rows: number): number => (tilesRoom - tileGap * (rows - 1)) / rows;
+    // Two tiles side by side once a single column would squeeze the figures into the label.
+    const cols = tileCount > 0 && heightFor(tileCount) < RAIL_TILE_MIN ? 2 : 1;
+    const tileHeight = tileCount === 0 ? 0 : Math.min(62, heightFor(Math.ceil(tileCount / cols)));
+    const tileWidth = (railWidth - tileGap * (cols - 1)) / cols;
     const tiles = Array.from({ length: tileCount }, (_, i): Rect => {
-      return { x: railX, y: tilesTop + i * (tileHeight + tileGap), width: railWidth, height: tileHeight };
+      return {
+        x: railX + (i % cols) * (tileWidth + tileGap),
+        y: tilesTop + Math.floor(i / cols) * (tileHeight + tileGap),
+        width: tileWidth,
+        height: tileHeight,
+      };
     });
     const regionHeight = Math.max(0, bottom - y);
     const regions: Rect[] =

@@ -141,3 +141,20 @@ describe("recapNamePlacement", () => {
     expect(RECAP_ENTRY_PAD).toBeGreaterThanOrEqual(12);
   });
 });
+
+describe("the tablet rail with many tiles (four heroes, more schemes, allies)", () => {
+  for (const height of [700, 768]) {
+    for (const tileCount of [6, 8, 9, 10]) {
+      test(`${tileCount} tiles at 1024x${height} keep room for a label over figures, above the toggle`, () => {
+        const layout = villainRecapLayout({ x: 0, y: 0, width: 1024, height }, "tabletLandscape", tileCount);
+        for (const tile of layout.tiles) {
+          expect(tile.height).toBeGreaterThanOrEqual(44);
+          expect(tile.y + tile.height).toBeLessThanOrEqual(layout.toggle.y);
+        }
+        layout.tiles.forEach((tile, i) => {
+          for (const other of layout.tiles.slice(i + 1)) expect(rectsOverlap(tile, other)).toBe(false);
+        });
+      });
+    }
+  }
+});

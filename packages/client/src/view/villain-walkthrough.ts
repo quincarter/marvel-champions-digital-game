@@ -24,7 +24,6 @@ import {
   ENEMY_TEAM_CHOICE_INSTRUCTION,
   ENEMY_TEAM_CHOICE_RULE,
   faceVisible,
-  getCard,
 } from "@mc/engine";
 import type {
   FacedownRole,
@@ -247,8 +246,11 @@ export interface WalkthroughBeat {
    * no part of the activation's sum, so the recap lists it on the activation's row (#1712).
    */
   readonly boostEffect?: true;
-  /** The beat narrates an ally's defeat, which the recap lists on the row of the activation it happened in (#1712). */
-  readonly allyDefeated?: true;
+  /**
+   * The card this beat saw leave play (defeated, or discarded), so the recap can list an ally's on the row of the
+   * activation it happened in (#1712). Absent for a facedown card, a minion whatever is under it.
+   */
+  readonly leftPlay?: { readonly instanceId: InstanceId; readonly cardId: CardId };
   /** The boost card this beat turned faceup (`boostCardFlipped`), so the reveal can stop on one with a Boost ability (#1342). */
   readonly boostInstanceId?: InstanceId;
   /** The seat the event is attributable to (its `playerId` / `controllerId`), or null when none is. */
@@ -278,9 +280,11 @@ const isBoostEffect = (event: GameEvent, activation: ActivationBeat): boolean =>
   return source !== null && activation.boosts.some((boost) => boost.instanceId === source);
 };
 
-/** An ally's defeat. A facedown Drone is a minion whatever card is under it. */
-const isAllyDefeat = (event: GameEvent, state: GameState): boolean =>
-  event.type === "characterDefeated" && !event.facedownAs && getCard(state, event.cardId)?.type === "ally";
+/** The faceup card an event says left play (`WalkthroughBeat.leftPlay`). */
+const leftPlayOf = (event: GameEvent): WalkthroughBeat["leftPlay"] =>
+  (event.type === "characterDefeated" || event.type === "cardDiscardedFromPlay") && !event.facedownAs
+    ? { instanceId: event.instanceId, cardId: event.cardId }
+    : undefined;
 
 export type StepStatus = "done" | "active" | "pending";
 
@@ -499,6 +503,7 @@ export function appendWalkthrough(
   const push = (text: string, pause: Pause | null, event?: GameEvent, cards: readonly LogCardMention[] = []): void => {
     if (!inPhase()) return;
     const revealing = activeIndex === VILLAIN_STEPS.indexOf("revealEncounterCards") ? revealed.at(-1) : undefined;
+    const leftPlay = event && leftPlayOf(event);
     beats[activeIndex]!.push({
       id: `beat-${nextBeatId++}`,
       text,
@@ -509,7 +514,7 @@ export function appendWalkthrough(
       ...(startsActivation ? { startsActivation: true as const } : {}),
       ...(event?.type === "damageDealt" && event.retaliate ? { retaliate: true as const } : {}),
       ...(event && activation && isBoostEffect(event, activation) ? { boostEffect: true as const } : {}),
-      ...(event && isAllyDefeat(event, state) ? { allyDefeated: true as const } : {}),
+      ...(leftPlay ? { leftPlay } : {}),
       ...(event?.type === "boostCardFlipped" ? { boostInstanceId: event.instanceId } : {}),
       ...(event?.type === "encounterCardRevealed" && event.inPlay ? { inPlay: true as const } : {}),
       ...(event?.type === "activeVillainChanged"
