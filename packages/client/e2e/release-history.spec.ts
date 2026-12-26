@@ -404,6 +404,38 @@ test("a controller plays and pauses a report's video", async ({ page }, info) =>
   expect(await isPaused()).toBe(true);
 });
 
+test("a controller moves a report's carousel one slide at a time", async ({ page }, info) => {
+  test.skip(info.project.name === "phone", "the same stops as desktop, in one column");
+  await installPad(page, "Xbox 360 Controller (XInput STANDARD GAMEPAD)");
+  // The history lists v1.11.0 only once it is out, so its real report stands in for an older one's.
+  await page.route("**/releases/v0.40.0/index.html*", async (route) =>
+    route.fulfill({ response: await route.fetch({ url: new URL("/releases/v1.11.0/index.html", page.url()).href }) }),
+  );
+  await page.goto(`${PAGE}#v0.40.0`);
+  const reel = page.locator("#report .reel");
+  await expect(reel).toBeVisible();
+  const slide = () =>
+    reel.evaluate((el) => {
+      const middle = (e: Element) => e.getBoundingClientRect().left + e.getBoundingClientRect().width / 2;
+      const off = [...el.children].map((child) => Math.abs(middle(child) - middle(el)));
+      return off.indexOf(Math.min(...off));
+    });
+  const onReel = () => reel.evaluate((el) => (el.getRootNode() as ShadowRoot).activeElement === el);
+  await press(page, RIGHT);
+  for (let stops = 0; stops < 30 && !(await onReel()); stops++) await press(page, DOWN);
+  expect(await onReel(), "Down reaches the carousel").toBe(true);
+  // Quick presses each count: nothing waits between them.
+  await press(page, RIGHT);
+  await press(page, RIGHT);
+  await expect.poll(slide).toBe(2);
+  await press(page, LEFT);
+  await press(page, LEFT);
+  await expect.poll(slide).toBe(0);
+  // Left of the first slide is the list, as everywhere else on the page.
+  await press(page, LEFT);
+  await expect(page.locator('.list a[aria-current="page"]')).toBeFocused();
+});
+
 test("the phone bar's arrow goes nowhere at the oldest release", async ({ page }, info) => {
   test.skip(info.project.name !== "phone", "the phone's bar");
   await page.goto(`${PAGE}#v0.1.1`);
