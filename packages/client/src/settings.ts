@@ -176,6 +176,11 @@ export interface Settings {
    * game. Campaign story lines are not part of it. Defaults on.
    */
   readonly battleBanter: boolean;
+  /**
+   * Issue #1681: a campaign battle opens with a card saying what the mission does that a normal game does not
+   * (`scenes/board/mission-card-mount.ts`). Pause's Mission guide has the same points either way. Defaults on.
+   */
+  readonly missionCard: boolean;
   /** Tap your deck for the cards left in it, with counts and never in order (`scenes/deck-left.ts`). Defaults on: you built it. */
   readonly deckCountsHero: boolean;
   /** The same for the encounter deck. Defaults off: it can name cards of a scenario you have not met yet. */
@@ -675,6 +680,7 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     notOfferedNotices: true,
     lossCallouts: true,
     battleBanter: true,
+    missionCard: true,
     deckCountsHero: true,
     deckCountsEncounter: false,
     deckBoostAverage: false,

@@ -27,6 +27,7 @@ import {
   type BattleLine,
   type ToldBeat,
 } from "../../view/battle-story-model.js";
+import type { ToldBattle } from "../../view/mission-told-model.js";
 import { Reactions } from "../../view/battle-reactions-model.js";
 import type { Rect } from "../../view/layout.js";
 import {
@@ -54,7 +55,7 @@ function hasStory(config: SessionState["config"] | undefined): boolean {
 }
 
 /** One game: its save's id, else its live room's, else what it was set up from. */
-function gameKeyOf(state: SessionState): string | null {
+export function gameKeyOf(state: SessionState): string | null {
   const config = state.config;
   return config ? (state.gameId ?? state.liveGid ?? `${config.scenarioId}:${config.seed}`) : null;
 }
@@ -71,11 +72,16 @@ function wordsOf(told: ToldBeat, game: GameState): BattleLine {
   return line;
 }
 
-/** The story line due for the game in the store now, or null. */
-function storyNow(): BattleLine | null {
+/** The story beat due for the game in the store now, or null. */
+function toldNow(): ToldBeat | null {
   const state = appSession().store.state;
-  const told = queue.shown({ game: gameKeyOf(state), over: !!state.game?.outcome });
-  return told && state.game ? wordsOf(told, state.game) : null;
+  return queue.shown({ game: gameKeyOf(state), over: !!state.game?.outcome });
+}
+
+function storyNow(): BattleLine | null {
+  const { game } = appSession().store.state;
+  const told = toldNow();
+  return told && game ? wordsOf(told, game) : null;
 }
 
 /** The line for the game in the store now, or null: a story beat, else banter. */
@@ -102,6 +108,9 @@ export interface StoryDraw {
   readonly covered: () => boolean;
 }
 
+/** A battle's opening line taken off the bubble's hands, worded in the language of the moment it is asked in. */
+export type OpeningLine = () => BattleLine | null;
+
 export class BoardStoryMount {
   readonly #scene: BoardScene;
   /** This frame's strip or bubble, or null while nothing is up or something covers the table. */
@@ -114,8 +123,28 @@ export class BoardStoryMount {
   /** The command count banter last heard: it speaks of a new command only, never of a redraw. */
   #bantered: number | null = null;
 
-  constructor(scene: BoardScene) {
+  /** Opens the Mission guide on a line's rule note; null where there is no guide to open. */
+  readonly #guide: (note: ToldBattle) => (() => void) | null;
+
+  constructor(scene: BoardScene, guide: (note: ToldBattle) => (() => void) | null) {
     this.#scene = scene;
+    this.#guide = guide;
+  }
+
+  /** Whether the store's game is a fresh one: what the battle opens with is still to be read (`storyUnread`). */
+  static unread(state: SessionState): boolean {
+    return !!state.game && storyUnread(storyLogOf(state), state.game, !!seatContext()?.seatGame);
+  }
+
+  /** The mission card tells the battle's first line itself: it leaves the queue. Null when no opening line is next. */
+  takeOpening(): OpeningLine | null {
+    const told = toldNow();
+    if (told?.beat.on.kind !== "opening") return null;
+    queue.dismiss();
+    return () => {
+      const game = appSession().store.state.game;
+      return game ? wordsOf(told, game) : null;
+    };
   }
 
   /**
@@ -160,8 +189,7 @@ export class BoardStoryMount {
 
   /** True while a story line is up or waiting its turn: the tip's spot is taken. Banter never holds a tip back. */
   get wantsSpot(): boolean {
-    const state = appSession().store.state;
-    return !this.#noBar && queue.shown({ game: gameKeyOf(state), over: !!state.game?.outcome }) !== null;
+    return !this.#noBar && toldNow() !== null;
   }
 
   /** Height the title bar keeps for the strip through a battle that has a story (`storyRowOf`). */
@@ -178,6 +206,7 @@ export class BoardStoryMount {
     if (!line || !game || table.covered()) return;
     const { viewport, logRect } = table;
     const chat = isBanter(line);
+    const guide = line.note && !chat ? this.#guideNow() : null;
     const opened = openedNow(line);
     const speaker = {
       line,
@@ -227,6 +256,7 @@ export class BoardStoryMount {
         offCards: !phone && !opened && !spot && (room || chat),
         // A remark leaves by itself: it takes no press, and a click goes to what is under it.
         ...(chat ? {} : { onDismiss: () => this.#dismiss() }),
+        ...(guide ? { onGuide: guide } : {}),
       });
       if (bubble) place.keep(screen, state.version, bubble);
     }
@@ -290,6 +320,22 @@ export class BoardStoryMount {
     return this.#drawn?.bubble.rects[0] ?? null;
   }
 
+  /** The rule note's patch, a stop of its own after the line's; null with no note on screen that opens the guide. */
+  guideRect(): Rect | null {
+    return this.#drawn?.bubble.guide ?? null;
+  }
+
+  openGuide(): void {
+    if (this.guideRect()) this.#guideNow()?.();
+  }
+
+  /** The story line up now, handed on as it was told: what it was told of may have changed since. */
+  #guideNow(): (() => void) | null {
+    const { game } = appSession().store.state;
+    const told = toldNow();
+    return game && told ? this.#guide({ game, beats: [told] }) : null;
+  }
+
   /** A tap, Enter or A on it: a strip opens, an open bubble closes. */
   press(): void {
     if (!this.#drawn || this.#drawn.bubble.rects.length === 0) return;
@@ -317,12 +363,13 @@ export class BoardStoryMount {
     readonly opened: boolean;
     readonly rects: readonly Rect[];
     readonly parts: readonly Rect[];
+    readonly guide: Rect | null;
   } | null {
     const drawn = this.#drawn;
     if (!drawn) return null;
     const shape = drawn.bubble.strip ? "strip" : "bubble";
     const { rects, parts } = drawn.bubble;
-    return { id: drawn.line.id, shape, opened: drawn.opened, rects, parts };
+    return { id: drawn.line.id, shape, opened: drawn.opened, rects, parts, guide: this.guideRect() };
   }
 
   #popElapsed(): number {

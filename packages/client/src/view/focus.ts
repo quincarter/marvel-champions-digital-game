@@ -54,7 +54,17 @@ export type FocusTarget =
   /** The top bar's music note: Enter opens the music player. The last stop on the idle route. */
   | { readonly kind: "music" }
   /** A battle's story line (#1681): Enter opens a phone's strip, or closes the open bubble. Before the hand. */
-  | { readonly kind: "story" };
+  | { readonly kind: "story" }
+  /** The rule note under an open story bubble (#1681): Enter opens the Mission guide on it. Just after the line's stop. */
+  | { readonly kind: "storyGuide" }
+  /** A button of the mission card (#1681), in the order it draws them. The first stops while it is open. */
+  | { readonly kind: "missionCard"; readonly button: MissionCardButton };
+
+/** A stop that comes and goes with a story line or the mission card: when it leaves, focus returns to where it was. */
+export const isPassingStop = (target: FocusTarget): boolean =>
+  target.kind === "story" || target.kind === "storyGuide" || target.kind === "missionCard";
+
+export type MissionCardButton = "guide" | "close";
 
 /** What the board is currently asking for, which changes what is worth focusing. */
 export type FocusMode =
@@ -66,6 +76,10 @@ export type FocusMode =
       readonly prompts?: number;
       /** True while a story line is drawn: a stop before the hand, so one step back from its first card reaches it. */
       readonly story?: true;
+      /** True while that line's rule note is drawn, which opens the Mission guide. */
+      readonly storyGuide?: true;
+      /** The buttons of the mission card while it is open: the route's first stops after a room's prompt. */
+      readonly missionCard?: readonly MissionCardButton[];
       /** True while the top bar's music note is drawn: the route's last stop. */
       readonly music?: true;
       /** True while the top bar's dark mode button is drawn: the stop before the note. */
@@ -154,7 +168,9 @@ export function focusOrder(mode: FocusMode, marks: Highlights | null): readonly 
   const prompts: FocusTarget[] = Array.from({ length: mode.prompts ?? 0 }, (_, index) => ({ kind: "prompt", index }));
   return [
     ...prompts,
+    ...(mode.missionCard ?? []).map((button) => ({ kind: "missionCard" as const, button })),
     ...(mode.story ? [{ kind: "story" as const }] : []),
+    ...(mode.storyGuide ? [{ kind: "storyGuide" as const }] : []),
     ...cards,
     ...(mode.handSort ? [{ kind: "handSort" as const }] : []),
     ...(mode.discard ? [{ kind: "discard" as const }] : []),
@@ -237,6 +253,7 @@ export function sameTarget(a: FocusTarget | null, b: FocusTarget | null): boolea
   if (a.kind === "teamUp" && b.kind === "teamUp") return a.pairKey === b.pairKey;
   if (a.kind === "bar" && b.kind === "bar") return a.index === b.index;
   if (a.kind === "prompt" && b.kind === "prompt") return a.index === b.index;
+  if (a.kind === "missionCard" && b.kind === "missionCard") return a.button === b.button;
   return a.kind === b.kind;
 }
 

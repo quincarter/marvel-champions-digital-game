@@ -32,7 +32,7 @@ import type { EngineDeps } from "@mc/engine";
 import { gameDeps } from "../../content/game-deps.js";
 import { markTipSeen, withLevel } from "../../guide/guide-prefs.js";
 import { guidePrefs, setGuidePrefs } from "../../guide/guide-store.js";
-import { boardLayout, type Rect } from "../../view/layout.js";
+import type { BoardLayout, Rect } from "../../view/layout.js";
 import type { LessonObservation } from "../../view/lesson-model.js";
 import type { Tip } from "../../view/guide-tips.js";
 import { advance, initialTipScheduleState, type TipScheduleState } from "../../view/tip-schedule.js";
@@ -114,19 +114,11 @@ export class BoardTipMount {
    * it without discarding `#displayed`, so it reappears the moment the block lifts (`pollBlocked` below), the same
    * way `BoardGuideMount`'s own spotlight waits for `guideBannerClear()`.
    *
-   * `_actionBarRect` is unused: `McTipToast` now places itself off the hand and play area
-   * (`view/tip-toast-model.ts`, fixed post-merge — the first placement sat over the action bar and hand on both
-   * desktop and phone), which this method derives itself via a fresh `boardLayout()` call rather than threading
-   * every zone rect the board's own draw loop already computed through this call's own parameter list. `playerCount`
-   * doesn't affect either zone's `y` in `view/layout.ts`'s own layout functions (only their `x`/`width`, which this
-   * placement never depends on for a bottom-right/above-hand anchor), so a synthetic `{ playerCount: 1 }` gets the
-   * real board's own `handRect`/`playAreaRect` for this frame's `viewport` without the board needing to hand them
-   * over — kept as a parameter anyway so the call site (`scenes/board.ts`) doesn't need to change shape.
+   * Placed off the board's own hand and play area this frame, so it stays clear of an open log or the mission card.
    */
-  draw(viewport: Rect, tabbed: boolean, _actionBarRect: Rect | null, blocked: boolean): void {
+  draw(viewport: Rect, tabbed: boolean, zones: BoardLayout["zones"], blocked: boolean): void {
     this.#lastToast = null;
     if (!this.#displayed || blocked) return;
-    const layout = boardLayout(viewport, { playerCount: 1 });
     const content: McTipToastContent = {
       title: this.#displayed.title,
       body: this.#displayed.body,
@@ -140,7 +132,7 @@ export class BoardTipMount {
       onClose: () => this.#act(() => this.dismiss()),
       onTurnOff: () => this.#act(() => this.turnOff()),
     });
-    toast.update(content, viewport, tabbed, layout.zones.hand!, layout.zones.playArea);
+    toast.update(content, viewport, tabbed, zones.hand!, zones.playArea);
     this.#lastToast = toast;
     if (this.#regionActive) this.#applyRegionFocus();
   }

@@ -62,6 +62,7 @@ describe("regionTakesEvents", () => {
       "mc-learn",
       "mc-room-dialog",
       "mc-room-chat",
+      "mc-mission-card",
       "mc-credits",
       "mc-account",
       "mc-unlocks",

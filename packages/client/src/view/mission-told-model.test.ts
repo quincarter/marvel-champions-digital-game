@@ -96,6 +96,19 @@ describe("what the battle has told", () => {
     expect(spanish).toEqual(["Veneno es el Aliado del jugador inicial.", "Dáselo al jugador inicial."]);
   }, 60_000);
 
+  test("the note the guide was opened from stands over the mission's points, which do not all repeat it", async () => {
+    const pressed = notes(held(await battle(), [clearPad]))[0]!;
+    expect(pressed.text).toContain("Win this issue and Cosmo is with you again");
+    const bare = { pages: null, book: null, campaign: null, scenarioId: "ebony-maw", schemes: [] };
+    const points = [{ id: "a", title: "Spells count down", text: "They do.", items: [] }];
+    const [section] = missionGuideOf({ ...bare, differences: points, pressed });
+    expect(section!.blocks.map((block) => "text" in block && block.text)).toEqual([
+      `${pressed.text} (${pressed.citation})`,
+      "Spells count down",
+      "They do.",
+    ]);
+  }, 60_000);
+
   test("is worded in the language now, and is the guide's section after what's different", async () => {
     const told = toldBattleOf(held(await battle(), [clearPad]))!;
     const english = toldNotesOf(told);

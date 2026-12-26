@@ -345,6 +345,8 @@ export interface MissionGuideInput {
   readonly schemes: readonly MissionScheme[];
   /** "What's different in this mission" (#1681), already true for this game: the guide's first section. */
   readonly differences?: readonly ShownDifference[];
+  /** The rule note the guide was opened from (#1681): it stands over those points, which do not all repeat it. */
+  readonly pressed?: ToldNote | null;
   /** The rule notes a running battle has told (#1681), newest first: the section after it. */
   readonly told?: readonly ToldNote[];
   /** The card language; English by default. */
@@ -374,20 +376,18 @@ export function missionGuideOf(input: MissionGuideInput): readonly BookSection[]
     if (blocks.length > 0) sections.push({ title, blocks });
   };
   const rules = text && (own ? text.rules : withoutCampaignQuestions(text.rules));
-  add(
-    t("differences.title"),
-    (input.differences ?? []).flatMap((point): readonly BookBlock[] => [
+  const cited = (note: ToldNote): string => (note.citation ? `${note.text} (${note.citation})` : note.text);
+  add(t("differences.title"), [
+    ...(input.pressed ? [{ kind: "quote" as const, text: cited(input.pressed) }] : []),
+    ...(input.differences ?? []).flatMap((point): readonly BookBlock[] => [
       { kind: "heading", text: point.title },
       { kind: "paragraph", text: point.page ? `${point.text} (${point.page})` : point.text },
       ...point.items.map((item): BookBlock => ({ kind: "bullet", text: item, depth: 0 })),
     ]),
-  );
+  ]);
   add(
     t("told.title"),
-    (input.told ?? []).map((note): BookBlock => ({
-      kind: "paragraph",
-      text: note.citation ? `${note.text} (${note.citation})` : note.text,
-    })),
+    (input.told ?? []).map((note): BookBlock => ({ kind: "paragraph", text: cited(note) })),
   );
   add(t("missionGuide.mission"), rules ?? (pages ? [] : (input.story ?? [])));
   const toggles = input.balanced ? (input.toggles ?? []) : [];

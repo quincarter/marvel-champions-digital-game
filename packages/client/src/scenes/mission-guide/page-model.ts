@@ -27,6 +27,7 @@ import { blindRevealOf } from "../../view/civil-war-blind.js";
 import { localizedFaceTextOf } from "../../view/localized-face.js";
 import { missionDifferencesOf, type ShownDifference } from "../../view/mission-differences-model.js";
 import { missionNodeOf, type MissionScheme } from "../../view/mission-guide.js";
+import type { ToldBattle } from "../../view/mission-told-model.js";
 import type { ReaderPageModel } from "../../views/reader/mc-reader-page/mc-reader-page.types.js";
 import { readerPageModelOf, type ReaderModelInput } from "../extras-reader/page-model.js";
 
@@ -63,6 +64,8 @@ export interface MissionGuideData {
   readonly overBattle?: true;
   /** Opens on this section instead of the contents. */
   readonly section?: "differences";
+  /** The battle line whose rule note opened it: the note stands over that section. */
+  readonly note?: ToldBattle;
 }
 
 /**
