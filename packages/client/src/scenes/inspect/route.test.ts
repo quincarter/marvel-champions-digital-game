@@ -15,6 +15,7 @@ vi.mock("../../services/overlays.js", () => ({ overlays: {} }));
 
 const { FocusRoute } = await import("../focus-route.js");
 const { inspectRouteOptions, inspectStopOrder } = await import("./route.js");
+const { installInputDeviceTracking } = await import("../../platform/input-device.js");
 
 const pressed: string[] = [];
 const host = { list: 0, primary: "play" as string | null, stepped: [] as number[], sides: 0, cancelled: 0 };
@@ -156,5 +157,22 @@ describe("Inspect's focus route", () => {
     expect(route.focused).toBe("close");
     press("Enter");
     expect(pressed).toEqual(["close"]);
+  });
+
+  test("the Inspect key turns the card over at the first press after the mouse hid the ring; Enter still does not", async () => {
+    installInputDeviceTracking();
+    const { route, press } = sheet(KEYS);
+    route.focusKey("side");
+    window.dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse", clientX: 40, clientY: 40 }));
+    // The route hears of the mouse a turn later.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    press("KeyE", "e");
+    expect(host.sides).toBe(1);
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "e", code: "KeyE" }));
+    window.dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse", clientX: 80, clientY: 80 }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    press("Enter");
+    expect(pressed).toEqual([]);
   });
 });

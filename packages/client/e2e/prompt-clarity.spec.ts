@@ -243,6 +243,10 @@ test("Mitigated Threat offers the scheme with an icon first", async ({ page }) =
 
 test("The Collection opens as a pile, the card added last first, each marked with whose it is", async ({ page }) => {
   test.setTimeout(180_000);
+  // The mission card stands over the pile until it is put away.
+  await page.addInitScript(() =>
+    localStorage.setItem("mc-settings", JSON.stringify({ version: 1, missionCard: false })),
+  );
   const errors = await openSheet(page, "museum");
   await page.evaluate(async () => {
     const { appSession } = (await import("/src/session.ts")) as unknown as {
@@ -265,7 +269,9 @@ test("The Collection opens as a pile, the card added last first, each marked wit
   // The first press may only put away Groot and Rocket's team-up picture. On a phone the pile is on the Threat tab.
   const press = async (label: string): Promise<void> => {
     await settle(page, { quietMs: 600, maxMs: 6000 });
-    const at = (await findText(page, label, "Board")).at(-1);
+    // The pile's own label, not a rule note under the heroes' talk that names The Collection too.
+    const found = await findText(page, label, "Board");
+    const at = found.filter((match) => match.text.trim() === label).at(-1) ?? found.at(-1);
     if (at) await page.mouse.click(at.x + at.w / 2, at.y + at.h / 2);
   };
   await waitFor(async () => {
