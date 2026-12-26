@@ -25,6 +25,8 @@ import {
   villainPicture,
 } from "../../../ui/campaign-chrome.js";
 import { campaignAccentOf } from "../../../view/campaign-accent.js";
+import { campaignMomentOf } from "../../../view/campaign-moment/moment.js";
+import type { CampaignMomentModel } from "../../../view/campaign-moment/moment.types.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
 import {
   aftermathColumns,
@@ -43,7 +45,8 @@ import {
 import { removalStagingFieldIds } from "../../../view/campaign-log-deltas.js";
 import { comicReaderViewOf } from "../../../view/comic-reader-model.js";
 import type { AftermathPageModel } from "../../../views/aftermath/mc-aftermath-page/mc-aftermath-page.types.js";
-import { cardPicture, sourcePicture } from "../briefing/pictures.js";
+import { heroNameOf as heroNameByCard } from "../briefing/names.js";
+import { cardPicture, heroFace, sourcePicture } from "../briefing/pictures.js";
 import { roomBarOf, type AftermathRoomView } from "./room-model.js";
 import { recapModelOf } from "./recap.js";
 import { comicUp, opensLogAfterComic, type AftermathState } from "./state.js";
@@ -333,6 +336,24 @@ function comicOf(state: AftermathState, leases: PictureLeases, glyph: HintGlyph 
   };
 }
 
+/** The box's signature moment, told by the run's first hero, once the issue is logged (#1682). */
+function momentOf(state: AftermathState, leases: PictureLeases): CampaignMomentModel | null {
+  const { record, nodeId } = state;
+  if (state.phase !== "summary" || !record || !nodeId) return null;
+  const lead = record.seats.find((seat) => seat.seatNumber === 1) ?? record.seats[0];
+  if (!lead) return null;
+  return campaignMomentOf({
+    record,
+    nodeId,
+    definition: campaignService().definitionFor(record),
+    hero: {
+      name: heroNameByCard(lead.identityCardId),
+      face: heroFace(leases, lead.identityCardId, lead.identityPrinting),
+    },
+    reducedMotion: appSession().settings.reducedMotion,
+  });
+}
+
 export interface AftermathPageInput {
   /** The page's size as the campaign screens lay themselves out (`host.frame`, or the route's own at `paint`). */
   readonly frame: CampaignFrame;
@@ -393,12 +414,16 @@ export function aftermathPageModelOf(input: AftermathPageInput): AftermathPageMo
     .graph.nodes.map((node) => node.id);
   const number = issueNumberOf(nodeIds, state.nodeId);
   const group = state.group;
-  const recap = state.phase === "summary" ? recapModelOf(state.recap) : null;
+  const moment = momentOf(state, leases);
+  // What the moment tells in full is not listed again under it.
+  const rows = moment ? state.recap.filter((row) => row.track !== moment.covers) : state.recap;
+  const recap = state.phase === "summary" ? recapModelOf(rows) : null;
+  const logged = recap !== null || moment !== null;
   const stamp = {
     won: t("aftermath.won", { number }),
     logged:
       // The recap says all of it, one by one.
-      state.phase === "summary" && !recap
+      state.phase === "summary" && !logged
         ? aftermathStamp(record, state.nodeId, (id) => issueNumberOf(nodeIds, id)).loggedTag
         : null,
   };
@@ -412,8 +437,9 @@ export function aftermathPageModelOf(input: AftermathPageInput): AftermathPageMo
       ? group.collectionPick && state.phase !== "summary"
         ? { kind: "picker", picker: pickerOf(state, group, leases, phone), seat: group.currentSeatNumber }
         : { kind: "columns", columns: columnsOf(state, group, leases, room) }
-      : { kind: "nothing", text: recap ? null : t("aftermath.nothing") },
+      : { kind: "nothing", text: logged ? null : t("aftermath.nothing") },
     recap,
+    ...(moment ? { moment } : {}),
     bar: ((bar) => (bar ? roomBarOf(bar, room, state.busy) : null))(barOf(state, phone, glyph)),
     room: state.phase === "group" ? (room?.model ?? null) : null,
   };

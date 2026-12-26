@@ -9,7 +9,12 @@
 import type { CampaignDefinition, CampaignInstruction, CampaignLog } from "@mc/engine";
 import type { CampaignMarkTone } from "../components/campaign/mc-campaign-mark/mc-campaign-mark.types.js";
 import { t } from "../i18n/translate.js";
-import { campaignDossierLog, fieldMattersWhen, type DossierLogEntryRow } from "./campaign-dossier-model.js";
+import {
+  campaignDossierLog,
+  fieldMattersWhen,
+  reputationNodesOf,
+  type DossierLogEntryRow,
+} from "./campaign-dossier-model.js";
 import type { CardNameOf } from "./campaign-log-model.js";
 import { logChangeTone } from "./campaign-log-tone.js";
 import { crossedNodesOf, queuedInstructionsOf, unlockTone, type CrossedNode } from "./campaign-recap-nodes.js";
@@ -27,6 +32,8 @@ export interface RecapRow {
   readonly citation: string;
   /** When it matters later, in a sentence; null when the box says nothing of it. */
   readonly next: string | null;
+  /** The reputation-track field this row is about (its total, or a node it crossed); absent on every other row. */
+  readonly track?: string;
 }
 
 export interface RecapLookups {
@@ -152,6 +159,7 @@ export function campaignRecapOf(
     lookups.poolCopy,
     lookups.firstPlayerName,
   );
+  const trackFields = new Set(reputationNodesOf(definition).map((each) => each.field));
   const slots = new Map((pool?.cards ?? []).map((card) => [card.fieldId, card] as const));
   const poolHelps = (fieldId: string): boolean | undefined => slots.get(fieldId)?.helps;
 
@@ -206,6 +214,7 @@ export function campaignRecapOf(
               .filter((unlock) => ![...node.fields].some((each) => said.has(each) && reads(unlock, each)))
               .map((unlock) => ({
                 key: `${row.key}:${unlock.id}`,
+                track: node.track,
                 headline: t("aftermath.recap.node", { number: node.threshold }),
                 count: null,
                 tone: unlockTone(unlock.id),
@@ -242,6 +251,7 @@ export function campaignRecapOf(
           : reason.text,
       citation: reason.citation,
       next: own !== null ? recapWords(own) : field ? nextOf(field) : null,
+      ...(field && trackFields.has(field) ? { track: field } : {}),
     };
     return field ? [row, ...unlockedBy(row, source.instructionId, field)] : [row];
   };

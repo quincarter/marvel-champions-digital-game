@@ -952,6 +952,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "scenario.villainRandom": "{villain} · aleatorio",
   "scenario.choiceOf": "A elegir entre {count} Villanos · {line}",
   "scenario.oneShot": "PARTIDA ÚNICA",
+  "story.page.kicker": "INTERLUDIO",
+  "story.page.continue": "CONTINUAR ▸",
   "scenario.skip": "SALTAR ▸▸",
   "scenario.backCaps": "◂ ATRÁS",
   "scenario.introNext": "SIGUIENTE ▸",
@@ -5847,6 +5849,16 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "museum.count_other": "{count} cartas expuestas",
   "museum.countLimit": "{count} de {limit} cartas expuestas. Con {limit}, los jugadores pierden.",
   "museum.alarm": "ALARMA",
+  "cellDoor.freed": "En libertad",
+  "cellDoor.freedBy": "Libre gracias a {hero}",
+  "titleCard.tonight": "Esta noche en MojoTV",
+  "titleCard.starring": "Con {heroes}",
+  "titleCard.genre.crime": "Policíaca",
+  "titleCard.genre.fantasy": "Fantasía",
+  "titleCard.genre.horror": "Terror",
+  "titleCard.genre.sciFi": "Ciencia ficción",
+  "titleCard.genre.sitcom": "Comedia",
+  "titleCard.genre.western": "Del Oeste",
   "mill.discarded": "Descartadas",
   "mill.toHand": "A la mano",
   "mill.none": "ninguna",
@@ -6598,5 +6610,44 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "aftermath.recap.node": "Reputación {number} alcanzada",
   "aftermath.recap.nodeWhy": "Vuestra reputación llegó a {number}.",
   "aftermath.recap.open": "Lo que quedó en el registro ▸",
+  // The Aftermath's signature moment for Sinister Motives (#1682): the reputation track as a web over the city.
+  "moment.web.heading": "La red de la ciudad",
+  "moment.web.first": "Tu primera misión deja tu reputación en {after}.",
+  "moment.web.firstNone": "Primera misión superada. Aún no tienes reputación.",
+  "moment.web.rose": "Tu reputación ha subido de {before} a {after}.",
+  "moment.web.fell": "Tu reputación ha bajado de {before} a {after}.",
+  "moment.web.held": "Tu reputación se mantiene en {after}.",
+  "moment.web.picture":
+    "Una telaraña sobre la ciudad: {hero} se balancea de la reputación {before} a la {after}, en un contador de {max}.",
+  "moment.web.node": "Reputación {number}",
+  "moment.web.next_one": "Falta {count} de reputación para la siguiente recompensa, en el {number}.",
+  "moment.web.next_other": "Faltan {count} de reputación para la siguiente recompensa, en el {number}.",
+  "moment.web.over": "La campaña ha terminado, así que esto ya no trae nada más.",
+  "moment.web.why":
+    "Puntos de victoria, más uno por cada condición: ningún Plan secundario, ningún Esbirro, ninguna Amenaza en el plan principal, ninguna identidad derrotada y menos de una ficha de aceleración por héroe. (MC27 p. 22)",
+  "moment.web.node1.help":
+    "Cada héroe elige una Mejora de Tecnología de S.H.I.E.L.D. y se la queda el resto de la campaña.",
+  "moment.web.node1.harm":
+    "Se saca al azar un Accesorio de Tecnología Osborn. Los sacados se barajan en el mazo de Encuentros en cada número posterior.",
+  "moment.web.node5.help": "En cada número posterior, cada jugador puede renovar la mano 1 vez más.",
+  "moment.web.node5.harm": "Cada número posterior empieza con 1 de Amenaza por héroe en el plan principal.",
+  "moment.web.node9.help":
+    "Ventaja de aspecto: cada héroe elige una carta de cualquier aspecto y añade a su mazo todas las copias permitidas, el resto de la campaña.",
+  "moment.web.node9.harm":
+    "En cada número posterior, cada jugador busca un Esbirro y empieza enfrentado a él, o recibe una carta de Encuentro boca abajo.",
+  "moment.web.node13.help":
+    "En cada número posterior, tu Mejora de Tecnología de S.H.I.E.L.D. se voltea a su lado mejorado en la preparación.",
+  "moment.web.node13.harm": "Otro Accesorio de Tecnología Osborn al azar se une a los ya sacados.",
+  "moment.web.node17.help":
+    "Planificación: cada héroe anota una carta de su mazo y empieza cada número posterior con una copia en la mano.",
+  "moment.web.node17.harm":
+    "En cada número posterior, se revela en la preparación un Plan secundario de ese escenario con 1 de Amenaza adicional por héroe.",
+  "moment.web.node21.help":
+    "En cada número posterior, cada jugador puede poner en juego un Helicarrier en la preparación.",
+  "moment.web.node21.harm": "Otro Accesorio de Tecnología Osborn al azar se une a los ya sacados.",
+  "moment.web.node25.help":
+    "En cada número posterior, cada jugador puede poner en juego un Symbiote Suit en la preparación.",
+  "moment.web.node25.harm":
+    "En cada número posterior, cada jugador recibe en la preparación una carta de Encuentro boca abajo.",
   ...CAMPAIGN_MAP_ES,
 };

@@ -2,7 +2,7 @@
 
 `<mc-aftermath-page>`
 
-The whole Aftermath screen as one element that only composes (`components/aftermath/`): the fold status, the story panel beside every hero's column (or the collection picker) over the ink bar, the comic summary of a page-based box, and the recap of what went in the log.
+The whole Aftermath screen as one element that only composes (`components/aftermath/`): the fold status, the story panel beside every hero's column (or the collection picker) over the ink bar, the comic summary of a page-based box, and the recap of what went in the log. A campaign with a signature moment (`model.moment`, `components/campaign/moments/`) shows it above them.
 
 ## Properties
 

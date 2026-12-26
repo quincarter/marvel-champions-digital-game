@@ -9,6 +9,7 @@ import type {
   AftermathStampModel,
   AftermathStoryModel,
 } from "../../../components/aftermath/aftermath.types.js";
+import type { CampaignMomentModel } from "../../../view/campaign-moment/moment.types.js";
 
 export type AftermathContentModel =
   | { readonly kind: "columns"; readonly columns: readonly AftermathColumnModel[] }
@@ -31,6 +32,8 @@ export interface AftermathPageModel {
    * What the issue logged, why and what it changes, once everything is decided; null before that and when nothing was.
    */
   readonly recap: AftermathRecapModel | null;
+  /** The campaign's signature moment once the issue is logged (#1682); absent for a campaign with none. */
+  readonly moment?: CampaignMomentModel | null;
   readonly bar: AftermathBarModel | null;
   /** The online host's seat strip over the columns; null offline and when every hero is the host's own. */
   readonly room: AftermathRoomModel | null;
