@@ -274,12 +274,12 @@
       "name": "art-campaigns",
       "group": "art",
       "dir": "art/campaigns",
-      "tag": "art-campaigns-9bb2f748b64c",
+      "tag": "art-campaigns-4a86bb840fbd",
       "file": "art-campaigns.zip",
-      "size": 145339818,
-      "sha256": "9bb2f748b64c22d805f9fc1465c2b045ccef8ee0035521c97f7789795cb56a90",
-      "contents": "63ffd6aa06d9bfa08cab470a1369f53352774932a1b8746ef071e9c80f77474e",
-      "files": 238
+      "size": 170937188,
+      "sha256": "4a86bb840fbd55adcb61fc8069a27d340ef0cbcb4a46df86056a8e183e728305",
+      "contents": "b6f80537302560a9855a2aa99050ba9ea0e2ddf88c3c42641b25115dcd22416f",
+      "files": 265
     },
     {
       "name": "art-extras",
