@@ -244,7 +244,7 @@ function watchLanguage(store: MediaDownloadStore): void {
     if (!record.finished && !record.playNow) return;
     dropPendingCatchUp?.();
     dropPendingCatchUp = null;
-    store.setDeciding(true);
+    const decided = store.startDeciding();
     void (async () => {
       store.cancelWait();
       let carried: { parts: ReadonlySet<MediaPart>; wifiOnly: boolean } | undefined;
@@ -259,9 +259,9 @@ function watchLanguage(store: MediaDownloadStore): void {
         if (lang !== last) return;
         void catchUpMedia(store, carried)
           .catch(() => undefined)
-          .finally(() => store.setDeciding(false));
+          .finally(decided);
       });
-    })().catch(() => store.setDeciding(false));
+    })().catch(decided);
   };
   const stopLanguage = onLanguageChange(onChange);
   const stopRestart = onMediaRestartEnd((end) => {
@@ -303,12 +303,13 @@ export async function mountMediaSetup(
     watchLanguage(store);
     stopFinishWatch ??= finishWhenCardsIn(store);
   }
+  const decided = store.startDeciding();
   let due: boolean;
   try {
     due = await mediaSetupDueOrCaughtUp(store);
   } finally {
     // Whatever came of it, the Title may offer media from here on (`view/media-offer.ts`).
-    store.setDeciding(false);
+    decided();
   }
   if (!due) return false;
   return offerAtTitle(store, current, router);

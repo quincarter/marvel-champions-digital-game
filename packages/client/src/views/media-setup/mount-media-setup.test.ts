@@ -54,7 +54,7 @@ const store = {
   },
   packs: fake.packs,
   refresh: async () => {},
-  setDeciding: (on: boolean) => void (fake.decided = on ? 0 : fake.started.length + 1),
+  startDeciding: () => ((fake.decided = 0), () => void (fake.decided = fake.started.length + 1)),
   removing: { get: () => fake.removing },
   mediaState: { get: () => (stateTick.get(), fake.state) },
   installedNames: { get: () => new Set(fake.installed.filter((p) => p.sha256 === "aa").map((p) => p.name)) },

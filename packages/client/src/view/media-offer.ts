@@ -181,7 +181,9 @@ export function pressMediaOffer(store: MediaDownloadStore | null, lang: CardLang
     else if (news.kind === "waiting") markWaitKnown(news.packs);
     else markPartsAsked(news.parts);
   } else if (news.kind === "failed") {
-    if (key === MEDIA_OFFER_KEYS.retry) void store.retryStopped(lang);
+    if (key !== MEDIA_OFFER_KEYS.retry) return;
+    forgetWaitKnown(news.packs);
+    void store.retryStopped(lang);
   } else if (news.kind === "waiting") {
     if (key !== MEDIA_OFFER_KEYS.now) return;
     forgetWaitKnown(news.packs);

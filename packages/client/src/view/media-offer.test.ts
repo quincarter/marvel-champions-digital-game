@@ -235,7 +235,7 @@ describe("a download started from the banner (#1721)", () => {
     const { store, installs, fail } = real({ metered: true }, [MUSIC]);
     await store.start("en", new Set(["cards"]), { wifiOnly: true });
     await fail(CARDS, "metered");
-    store.setDeciding(false);
+    store.startDeciding()();
     expect(keys(store)).toEqual([MEDIA_OFFER_KEYS.now]);
     pressMediaOffer(store, "en", MEDIA_OFFER_KEYS.now);
     const seen = new Set<string>();
@@ -253,7 +253,7 @@ describe("a download started from the banner (#1721)", () => {
   it("says when it stopped, tries again, and stays closed", async () => {
     const { store, installs, fail } = real();
     await store.refresh();
-    store.setDeciding(false);
+    store.startDeciding()();
     pressMediaOffer(store, "en", MEDIA_OFFER_KEYS.download);
     await vi.waitFor(() => expect(installs).toHaveLength(1));
     await fail(ART, "offline");
@@ -270,7 +270,7 @@ describe("a download started from the banner (#1721)", () => {
     record();
     const shell = real(over);
     await shell.store.refresh();
-    shell.store.setDeciding(false);
+    shell.store.startDeciding()();
     pressMediaOffer(shell.store, "en", MEDIA_OFFER_KEYS.download);
     await vi.waitFor(() => expect(shell.installs).toHaveLength(1));
     return shell;
@@ -437,7 +437,7 @@ describe("a download started from the banner (#1721)", () => {
     const { store, installs, fail } = real({ metered: true }, [MUSIC]);
     await store.start("en", new Set(["cards"]), { wifiOnly: true });
     await fail(CARDS, "metered");
-    store.setDeciding(false);
+    store.startDeciding()();
     pressMediaOffer(store, "en", MEDIA_OFFER_KEYS.download);
     await vi.waitFor(() => expect(installs).toHaveLength(2));
     await fail(ART, "offline");
@@ -450,7 +450,7 @@ describe("a download started from the banner (#1721)", () => {
     const over: Partial<MediaState> = { metered: true };
     const { store, installs, fail } = real(over);
     await store.refresh();
-    store.setDeciding(false);
+    store.startDeciding()();
     pressMediaOffer(store, "en", MEDIA_OFFER_KEYS.wifi);
     await vi.waitFor(() => expect(installs).toHaveLength(1));
     await fail(ART, "metered");
@@ -459,12 +459,29 @@ describe("a download started from the banner (#1721)", () => {
     await vi.waitFor(() => expect(installs).toHaveLength(2));
     await fail(ART, "offline");
     expect(keys(store)).toEqual([MEDIA_OFFER_KEYS.retry]);
+    // Tried again on mobile data it waits once more, which this press did not choose: the Title says so.
+    Object.assign(over, { metered: true });
+    pressMediaOffer(store, "en", MEDIA_OFFER_KEYS.retry);
+    await vi.waitFor(() => expect(installs).toHaveLength(3));
+    await fail(ART, "metered");
+    expect(keys(store)).toEqual([MEDIA_OFFER_KEYS.now]);
+  });
+
+  it("offers nothing until the latest of two decisions on what to download is made", async () => {
+    const { store } = real();
+    await store.refresh();
+    const launch = store.startDeciding();
+    const language = store.startDeciding();
+    launch();
+    expect(mediaOffer(store, "en")).toBeNull();
+    language();
+    expect(keys(store)).toEqual([MEDIA_OFFER_KEYS.download]);
   });
 
   it("says nothing of a download the player did not ask for", async () => {
     const { store, fail } = real();
     await store.refresh();
-    store.setDeciding(false);
+    store.startDeciding()();
     record({ parts: ["cards", "art", "music"] });
     await store.start("en", new Set(["art"]), { wifiOnly: true });
     await fail(ART, "offline");

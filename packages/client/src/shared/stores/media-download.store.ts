@@ -142,6 +142,7 @@ export class MediaDownloadStore {
   readonly #removeFailed = state(false);
   readonly #checking = state(false);
   readonly #deciding = state(true);
+  #decisions = 0;
   readonly #stopped = state<readonly StoppedPack[]>([]);
   /**
    * The packs the player asked for, by name, and what for, until they are in, cancelled, removed or let go. By pack, not by run: one
@@ -320,8 +321,14 @@ export class MediaDownloadStore {
       this.#stopped.set(this.#stopped.get().filter((s) => !gone(s.pack)));
   }
 
-  setDeciding(on: boolean): void {
-    this.#deciding.set(on);
+  /** The app starts to work that out. Answers what says it has; only the latest one's end counts. */
+  startDeciding(): () => void {
+    this.#decisions += 1;
+    const mine = this.#decisions;
+    this.#deciding.set(true);
+    return () => {
+      if (mine === this.#decisions) this.#deciding.set(false);
+    };
   }
 
   /** Reads what is installed, the free space and the connection. */
