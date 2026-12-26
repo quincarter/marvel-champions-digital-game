@@ -89,8 +89,9 @@ export function hasOlderData(storage: Pick<Storage, "length" | "key">): boolean 
   return false;
 }
 
-const askedOf = (saved: unknown): readonly MediaPart[] =>
-  Array.isArray(saved) ? PARTS.filter((p) => saved.includes(p)) : ASKED_BEFORE;
+/** `past` the flow, a record that does not say what was asked was asked all but the art; before that, nothing yet. */
+const askedOf = (saved: unknown, past: boolean): readonly MediaPart[] =>
+  Array.isArray(saved) ? PARTS.filter((p) => saved.includes(p)) : past ? ASKED_BEFORE : [];
 
 /**
  * The flow's record. The first read decides `updating` from what is saved before the player has touched anything (the
@@ -121,7 +122,7 @@ export function readMediaSetup(storage: Storage | null = browserStorage()): Medi
                 parts: Array.isArray(before.parts) ? before.parts.filter((p) => PARTS.includes(p)) : [],
                 playNow: before.playNow === true,
                 wifiOnly: before.wifiOnly === true,
-                asked: askedOf(before.asked),
+                asked: askedOf(before.asked, true),
               },
             }
           : {}),
@@ -132,7 +133,7 @@ export function readMediaSetup(storage: Storage | null = browserStorage()): Medi
         playNow: parsed.playNow === true,
         wifiOnly: parsed.wifiOnly === true,
         removed: Array.isArray(parsed.removed) ? parsed.removed.filter((p) => PARTS.includes(p)) : [],
-        asked: askedOf(parsed.asked),
+        asked: askedOf(parsed.asked, parsed.finished === true || parsed.playNow === true),
         waitKnown: Array.isArray(parsed.waitKnown) ? parsed.waitKnown.filter((sha) => typeof sha === "string") : [],
       };
     }

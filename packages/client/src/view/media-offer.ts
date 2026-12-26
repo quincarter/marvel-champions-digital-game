@@ -37,6 +37,7 @@ export const MEDIA_OFFER_KEYS = {
 } as const;
 
 export interface MediaOffer {
+  readonly kind: MediaNews["kind"];
   readonly heading: string;
   readonly detail: string;
   readonly buttons: readonly {
@@ -82,10 +83,10 @@ type MediaNews =
 
 /**
  * What there is to tell, which the words and the presses both go by. Null on the web, in a build that carries its media,
- * before the launch has decided what it downloads by itself, while anything is under way, or with no news.
+ * while the app decides what to download by itself (at launch, after a card-language change), while anything is under way, or with no news.
  */
 function mediaNews(store: MediaDownloadStore | null, lang: CardLanguage): MediaNews | null {
-  if (!store?.available || mediaBundled() || !store.launchChecked.get()) return null;
+  if (!store?.available || mediaBundled() || store.deciding.get()) return null;
   const state = store.mediaState.get();
   if (state === null || state.running || store.starting.get() || store.running.get()) return null;
   if (store.removing.get() || store.checking.get()) return null;
@@ -111,11 +112,16 @@ function mediaNews(store: MediaDownloadStore | null, lang: CardLanguage): MediaN
 export function mediaOffer(store: MediaDownloadStore | null, lang: CardLanguage): MediaOffer | null {
   const news = mediaNews(store, lang);
   if (!store || !news) return null;
+  const { kind } = news;
   const state = store.mediaState.get();
+  // Never "0 MB": a small pack, or one that only has to be unpacked.
   const left = (): string =>
-    t("title.mediaLeft", { size: bytesLabel(bytesOf(news.packs) - partialBytes(news.packs, state), lang) });
+    t("title.mediaLeft", {
+      size: bytesLabel(Math.max(1e6, bytesOf(news.packs) - partialBytes(news.packs, state)), lang),
+    });
   if (news.kind === "failed")
     return {
+      kind,
       heading: t("title.mediaFailed"),
       detail: news.noRoom ? t("media.settings.noRoom") : left(),
       // Without room too: the press looks at the disk again, and the player may have made some since.
@@ -123,6 +129,7 @@ export function mediaOffer(store: MediaDownloadStore | null, lang: CardLanguage)
     };
   if (news.kind === "waiting")
     return {
+      kind,
       heading: t("title.mediaWaiting"),
       detail: left(),
       buttons: [{ key: MEDIA_OFFER_KEYS.now, label: t("title.mediaNow"), kind: "primary" }],
@@ -130,6 +137,7 @@ export function mediaOffer(store: MediaDownloadStore | null, lang: CardLanguage)
   const { parts } = news;
   const detail = parts.size > 1 ? "title.mediaNewBoth" : parts.has("art") ? "title.mediaNewArt" : "title.mediaNewMusic";
   return {
+    kind,
     heading: t("title.mediaNew"),
     // The size here, not on the button: beside Wait for Wi-Fi a phone has no room for it there.
     detail: `${t(detail)} · ${bytesLabel(bytesOf(news.packs), lang)}`,

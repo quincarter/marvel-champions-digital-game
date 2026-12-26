@@ -40,7 +40,8 @@ const fake = {
   runWifiOnly: true,
   cancelled: 0,
   waitCancelled: 0,
-  launchChecked: 0,
+  decided: 0,
+  goesOn: false,
   slowCancel: false,
   queueLikeReal: false,
   queued: [] as unknown[],
@@ -53,7 +54,7 @@ const store = {
   },
   packs: fake.packs,
   refresh: async () => {},
-  noteLaunchChecked: () => void (fake.launchChecked = fake.started.length + 1),
+  setDeciding: (on: boolean) => void (fake.decided = on ? 0 : fake.started.length + 1),
   removing: { get: () => fake.removing },
   mediaState: { get: () => (stateTick.get(), fake.state) },
   installedNames: { get: () => new Set(fake.installed.filter((p) => p.sha256 === "aa").map((p) => p.name)) },
@@ -71,8 +72,9 @@ const store = {
     fake.started.push(args);
     if (fake.queueLikeReal) fake.running = true;
   },
-  cancel: async () => {
+  cancel: async (how?: { goesOn?: boolean }) => {
     fake.cancelled += 1;
+    fake.goesOn = how?.goesOn === true;
     if (!fake.slowCancel) fake.running = false;
   },
   cancelWait: () => void (fake.waitCancelled += 1),
@@ -110,7 +112,7 @@ beforeEach(() => {
     running: false,
     cancelled: 0,
     waitCancelled: 0,
-    launchChecked: 0,
+    decided: 0,
     slowCancel: false,
     state: { installed: [] },
   });
@@ -140,13 +142,13 @@ describe("when the media flow is due", () => {
     markSetupFinished(new Set(["cards"]));
     await mountMediaSetup(() => scene, router(SCENES.title) as never);
     expect(fake.started).toHaveLength(1);
-    expect(fake.launchChecked).toBe(2);
+    expect(fake.decided).toBe(2);
     resetMediaSetupForTests();
-    fake.launchChecked = 0;
+    fake.decided = 0;
     const start = vi.spyOn(store, "start").mockRejectedValueOnce(new Error("no shell"));
     await expect(mountMediaSetup(() => scene, router(SCENES.title) as never)).rejects.toThrow("no shell");
     start.mockRestore();
-    expect(fake.launchChecked).toBeGreaterThan(0);
+    expect(fake.decided).toBeGreaterThan(0);
   });
 
   it("routes to the flow from Title, once", async () => {
@@ -253,8 +255,12 @@ describe("when the media flow is due", () => {
     fake.running = true;
     artLanguage = "es";
     announceLanguageChange();
+    // The Title offers nothing until the new language's downloads are under way (#1721).
+    expect(fake.decided).toBe(0);
     await vi.waitFor(() => expect(fake.started).toHaveLength(1));
+    await vi.waitFor(() => expect(fake.decided).toBe(2));
     expect(fake.cancelled).toBe(1);
+    expect(fake.goesOn).toBe(true);
     expect(fake.waitCancelled).toBe(1);
     expect(fake.started[0]).toMatchObject({ 0: "es", 2: { wifiOnly: true } });
     fake.packs.pop();

@@ -110,6 +110,11 @@ describe("TitleStore", () => {
     feeds.holdMedia();
     feeds.checkMedia();
     expect(feeds.media).toBeNull();
+    // A download that stops later in the visit is news.
+    offer.now = { kind: "failed" };
+    feeds.checkMedia();
+    expect(feeds.media).toEqual({ kind: "failed" });
+    offer.now = { heading: "a" };
     feeds.reset();
     feeds.checkMedia();
     expect(feeds.media).toEqual({ heading: "a" });

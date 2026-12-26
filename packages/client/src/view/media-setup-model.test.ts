@@ -269,6 +269,13 @@ describe("restartMediaSetup", () => {
   });
 });
 
+it("counts a record from before the question was kept as asked only once its player is past the flow (#1721)", () => {
+  const asked = (record: object) => readMediaSetup(storage({ [MEDIA_SETUP_KEY]: JSON.stringify(record) })).asked;
+  expect(asked({ finished: true })).toEqual(["cards", "keepEnglish", "music"]);
+  expect(asked({ playNow: true })).toEqual(["cards", "keepEnglish", "music"]);
+  expect(asked({ finished: false })).toEqual([]);
+});
+
 describe("a rerun that does not finish", () => {
   const FINISHED = {
     updating: false,

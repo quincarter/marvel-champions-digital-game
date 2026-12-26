@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { MediaProgress, MediaState } from "../platform/native-media.js";
+import type { MediaProgress, MediaState, NativeMediaBridge } from "../platform/native-media.js";
 import { MediaDownloadStore } from "../shared/stores/media-download.store.js";
 import { watch } from "../shared/stores/signals.js";
 import { MEDIA_OFFER_KEYS, mediaOffer, pressMediaOffer, startPartsDownload } from "./media-offer.js";
@@ -26,7 +26,7 @@ function storeOf(
     metered?: boolean;
     free?: number | null;
     waiting?: (typeof PACKS)[number][];
-    launchChecked?: boolean;
+    deciding?: boolean;
   } = {},
 ) {
   const value = <T>(v: T) => ({ get: () => v });
@@ -40,7 +40,7 @@ function storeOf(
     presentNames: value(new Set(over.present ?? installed)),
     running: value(over.running ?? false),
     starting: value(false),
-    launchChecked: value(over.launchChecked ?? true),
+    deciding: value(over.deciding ?? false),
     stopped: () => [],
     removing: value(false),
     checking: value(false),
@@ -112,7 +112,7 @@ describe("a part that came to the game after the player's first launch (#1721)",
     expect(mediaOffer(storeOf({ running: true }).store, "en")).toBeNull();
     expect(mediaOffer(storeOf({ free: 1000 }).store, "en")).toBeNull();
     // The launch may be about to download something by itself.
-    expect(mediaOffer(storeOf({ launchChecked: false }).store, "en")).toBeNull();
+    expect(mediaOffer(storeOf({ deciding: true }).store, "en")).toBeNull();
     record({ finished: false });
     expect(mediaOffer(storeOf().store, "en")).toBeNull();
     expect(mediaOffer(null, "en")).toBeNull();
@@ -188,33 +188,31 @@ describe("a download started from the banner (#1721)", () => {
     let progress: (p: MediaProgress) => void = () => {};
     let finished: () => void = () => {};
     const installs: { names: string[]; wifiOnly?: boolean | undefined }[] = [];
-    const store = new MediaDownloadStore(
-      {
-        state: async () => {
-          await new Promise((resolve) => setTimeout(resolve, 5));
-          return {
-            root: "/m",
-            installed: installed.map(({ name, sha256, dir }) => ({ name, sha256, dir, bytes: 1, files: [] })),
-            running: false,
-            freeBytes: 1e12,
-            metered: false,
-            ...over,
-          };
-        },
-        install: async (packs, options) =>
-          void installs.push({ names: packs.map((p) => p.name), wifiOnly: options?.wifiOnly }),
-        cancel: async () => {},
-        remove: async () => {},
-        // The shells say `finished` at the end of these too.
-        check: async () => (finished(), []),
-        clear: async () => finished(),
-        pick: async () => null,
-        urlBase: () => "/",
-        onProgress: async (l) => ((progress = l), () => {}),
-        onFinished: async (l) => ((finished = l), () => {}),
+    const bridge: NativeMediaBridge = {
+      state: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        return {
+          root: "/m",
+          installed: installed.map(({ name, sha256, dir }) => ({ name, sha256, dir, bytes: 1, files: [] })),
+          running: false,
+          freeBytes: 1e12,
+          metered: false,
+          ...over,
+        };
       },
-      PACKS,
-    );
+      install: async (packs, options) =>
+        void installs.push({ names: packs.map((p) => p.name), wifiOnly: options?.wifiOnly }),
+      cancel: async () => {},
+      remove: async () => {},
+      // The shells say `finished` at the end of these too.
+      check: async () => (finished(), []),
+      clear: async () => finished(),
+      pick: async () => null,
+      urlBase: () => "/",
+      onProgress: async (l) => ((progress = l), () => {}),
+      onFinished: async (l) => ((finished = l), () => {}),
+    };
+    const store = new MediaDownloadStore(bridge, PACKS);
     const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
     /** The pack comes in, which the shell says a moment before it says that its run is over. */
     const done = (pack: (typeof PACKS)[number]): void => {
@@ -230,14 +228,14 @@ describe("a download started from the banner (#1721)", () => {
       finished();
       await settle();
     };
-    return { store, installs, fail, report, done, finish, settle };
+    return { bridge, store, installs, fail, report, done, finish, settle };
   }
 
   it("never shows another offer in its place while it starts, for a second press to accept", async () => {
     const { store, installs, fail } = real({ metered: true }, [MUSIC]);
     await store.start("en", new Set(["cards"]), { wifiOnly: true });
     await fail(CARDS, "metered");
-    store.noteLaunchChecked();
+    store.setDeciding(false);
     expect(keys(store)).toEqual([MEDIA_OFFER_KEYS.now]);
     pressMediaOffer(store, "en", MEDIA_OFFER_KEYS.now);
     const seen = new Set<string>();
@@ -255,7 +253,7 @@ describe("a download started from the banner (#1721)", () => {
   it("says when it stopped, tries again, and stays closed", async () => {
     const { store, installs, fail } = real();
     await store.refresh();
-    store.noteLaunchChecked();
+    store.setDeciding(false);
     pressMediaOffer(store, "en", MEDIA_OFFER_KEYS.download);
     await vi.waitFor(() => expect(installs).toHaveLength(1));
     await fail(ART, "offline");
@@ -272,7 +270,7 @@ describe("a download started from the banner (#1721)", () => {
     record();
     const shell = real(over);
     await shell.store.refresh();
-    shell.store.noteLaunchChecked();
+    shell.store.setDeciding(false);
     pressMediaOffer(shell.store, "en", MEDIA_OFFER_KEYS.download);
     await vi.waitFor(() => expect(shell.installs).toHaveLength(1));
     return shell;
@@ -338,6 +336,56 @@ describe("a download started from the banner (#1721)", () => {
     expect(cards.store.stopped("es")).toEqual([]);
   });
 
+  it("is still told when a language change stops it to start it again", async () => {
+    const { store, installs, fail } = await pressed();
+    // As the language watch does.
+    await store.cancel({ goesOn: true });
+    await fail(ART, "cancelled");
+    expect(store.stopped("es")).toEqual([]);
+    await store.start("es", new Set(["cards", "art"]), { wifiOnly: true });
+    expect(installs).toHaveLength(2);
+    await fail(ART, "offline");
+    expect(store.stopped("es")).toEqual([ART]);
+  });
+
+  it("keeps to Wi-Fi after a file that could not be read, and forgets a part a first-launch rerun leaves off", async () => {
+    const { store, installs, fail } = await pressed();
+    await fail(ART, "offline");
+    await store.start("en", new Set(["art"]), { only: new Set(["art-campaigns"]), fromFile: true });
+    await fail(ART, "damaged");
+    await store.retryStopped("en");
+    expect(installs.at(-1)).toEqual({ names: ["art-campaigns"], wifiOnly: true });
+    await fail(ART, "offline");
+    expect(store.stopped("en")).toEqual([ART]);
+    await store.start("en", new Set(["cards"]), { replace: true, asked: true });
+    expect(store.stopped("en")).toEqual([]);
+  });
+
+  it("tries again only what it told of, not the rest of the part", async () => {
+    const { store, installs, fail } = real({}, [MUSIC]);
+    await store.start("en", new Set(["cards", "art"]), { only: new Set(["art-campaigns"]), asked: true });
+    await fail(ART, "offline");
+    await store.start("en", new Set(["cards"]));
+    await fail(CARDS, "offline");
+    await store.retryStopped("en");
+    expect(installs.at(-1)!.names).toEqual(["art-campaigns"]);
+  });
+
+  it("is over once the English set covers the Spanish cards' own English ones", async () => {
+    const installed = [MUSIC];
+    const { bridge, fail } = real({}, installed);
+    const spanish = { ...CARDS, name: "card-art-es", dir: "assets/card-art-locales/es/bundles", sha256: "e1" };
+    const fill = { ...CARDS, name: "card-art-es-fill", dir: "assets/card-art-locales/es/fill", sha256: "e2" };
+    const store = new MediaDownloadStore(bridge, [...PACKS, spanish, fill]);
+    installed.push(spanish);
+    await store.start("es", new Set(["cards"]), { asked: true });
+    await fail(fill, "offline");
+    expect(store.stopped("es")).toEqual([fill]);
+    installed.push(CARDS);
+    await store.refresh();
+    expect(store.stopped("es")).toEqual([]);
+  });
+
   it("is told of each of two downloads, and forgotten only for the part removed", async () => {
     const { store, installs, fail } = real({}, [CARDS]);
     await store.start("en", new Set(["art"]), { wifiOnly: true, asked: true });
@@ -389,7 +437,7 @@ describe("a download started from the banner (#1721)", () => {
     const { store, installs, fail } = real({ metered: true }, [MUSIC]);
     await store.start("en", new Set(["cards"]), { wifiOnly: true });
     await fail(CARDS, "metered");
-    store.noteLaunchChecked();
+    store.setDeciding(false);
     pressMediaOffer(store, "en", MEDIA_OFFER_KEYS.download);
     await vi.waitFor(() => expect(installs).toHaveLength(2));
     await fail(ART, "offline");
@@ -402,7 +450,7 @@ describe("a download started from the banner (#1721)", () => {
     const over: Partial<MediaState> = { metered: true };
     const { store, installs, fail } = real(over);
     await store.refresh();
-    store.noteLaunchChecked();
+    store.setDeciding(false);
     pressMediaOffer(store, "en", MEDIA_OFFER_KEYS.wifi);
     await vi.waitFor(() => expect(installs).toHaveLength(1));
     await fail(ART, "metered");
@@ -416,7 +464,7 @@ describe("a download started from the banner (#1721)", () => {
   it("says nothing of a download the player did not ask for", async () => {
     const { store, fail } = real();
     await store.refresh();
-    store.noteLaunchChecked();
+    store.setDeciding(false);
     record({ parts: ["cards", "art", "music"] });
     await store.start("en", new Set(["art"]), { wifiOnly: true });
     await fail(ART, "offline");

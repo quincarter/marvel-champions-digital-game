@@ -5,6 +5,7 @@ import type { TitleStore } from "../shared/stores/title.store.js";
 import { titleBannerFor, titleBannerOf, type TitleBannerHandlers, type TitleBannerState } from "./title-banner.js";
 
 const media = {
+  kind: "new" as const,
   heading: "MORE TO DOWNLOAD",
   detail: "Art",
   buttons: [{ key: "media-download", label: "Download", kind: "primary" as const }],
