@@ -1,14 +1,16 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import type { GameEvent, GameState, InstanceId } from "@mc/engine";
-import { campaignBeatFor } from "./campaign-beat-model.js";
+import { useEnglish, useSpanish } from "../i18n/test-language.js";
+import { beatVillainName, campaignBeatFor } from "./campaign-beat-model.js";
+import { loadCardText, resetCardTextForTest } from "./card-text.js";
 
-const CROSSBONES_ID = "04008" as InstanceId;
+const CROSSBONES_ID = "04058" as InstanceId;
 
 function stateWith(round: number): GameState {
   return {
     round,
-    instances: { [CROSSBONES_ID]: { cardId: "04008" } },
-    cardPool: { "04008": { name: "Crossbones" } },
+    instances: { [CROSSBONES_ID]: { cardId: "04058" } },
+    cardPool: { "04058": { id: "04058", name: "Crossbones" } },
   } as unknown as GameState;
 }
 
@@ -39,8 +41,30 @@ describe("campaignBeatFor", () => {
       nodeId: "crossbones",
       stage: 2,
       round: 4,
+      villainCardId: "04058",
       villainName: "Crossbones",
       scenarioId: "crossbones",
+    });
+  });
+
+  describe("in Spanish", () => {
+    beforeEach(useSpanish);
+    afterEach(() => {
+      useEnglish();
+      resetCardTextForTest();
+    });
+    test("the villain takes the name its Spanish card prints", async () => {
+      await loadCardText("es", async () => ({ "04058": { n: "Nombre impreso" } }));
+      expect(beatVillainName({ villainCardId: "04058", villainName: "Crossbones" })).toBe("Nombre impreso");
+    });
+
+    test("without the card text table, it takes the name the campaign bills it by", () => {
+      expect(beatVillainName({ villainCardId: "04058", villainName: "Crossbones" })).toBe("Calavera");
+      expect(beatVillainName({ villainCardId: "65057", villainName: "Krahllak" })).toBe("Krahllak");
+      // Cards whose name differs from the billing ("The Collector", "Project Wideawake").
+      expect(beatVillainName({ villainCardId: "16070", villainName: "Collector" })).toBe("El Coleccionista");
+      expect(beatVillainName({ villainCardId: "21092", villainName: "Proxima Midnight" })).toBe("Medianoche Próxima");
+      expect(beatVillainName({ villainCardId: "32084", villainName: "Sentinel" })).toBe("Centinela");
     });
   });
 });

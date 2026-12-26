@@ -8,6 +8,9 @@
  * `scenes/villain-phase.ts`'s own "REDUCED MOTION" section documents).
  */
 import Phaser from "phaser";
+import { comicTextIn } from "../../campaign/comic-text-es.js";
+import { t } from "../../i18n/translate.js";
+import { onTap } from "../../ui/tap.js";
 import { issueStoryFor, storyFor, type ComicBeatRef, type ComicPage } from "../../campaign/story.js";
 import {
   campaignFrame,
@@ -17,6 +20,9 @@ import {
   villainPicture,
 } from "../../ui/campaign-chrome.js";
 import { ensurePictureLoaded } from "../../art/pictures.js";
+import { onLanguageChange } from "../../language-change.js";
+import { beatVillainName } from "../../view/campaign-beat-model.js";
+import { scaledGlyphHeight } from "../../view/glyph-placement.js";
 import { coverCropFavoringBeats } from "../../view/comic-crop.js";
 import { accent, dotGrid, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
@@ -33,6 +39,20 @@ import type { CampaignBeatData } from "./routes.js";
 
 /** How long the splash stays up before dismissing itself, at normal motion. */
 const AUTO_CLOSE_DELAY_MS = 4000;
+
+/** The key or pad glyph by the note: one line of the note tall, however many lines the note wraps to. */
+const NOTE_GLYPH_HEIGHT = 20;
+/** On phone, the space between the note and the hint under it. */
+const NOTE_GLYPH_GAP = 6;
+
+/** Room beside the glyph between the note's words and the speech bubble on wide: paddings and the bubble's border. */
+const NOTE_BUBBLE_GAP = 48;
+/** The widest glyph ("Space") for its height. */
+const GLYPH_ASPECT = 2.6;
+/** The narrowest the note's words get on wide: with less room, the note starts left of the picture. */
+const NOTE_MIN_WRAP = 240;
+/** Room kept between the bubble or the note and the edge of the screen. */
+const SCREEN_MARGIN = 12;
 
 const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII"] as const;
 const roman = (n: number): string => ROMAN[n] ?? String(n);
@@ -118,6 +138,11 @@ export class CampaignBeatOverlay extends Phaser.Scene {
     });
     this.scale.on("resize", this.#draw, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.scale.off("resize", this.#draw, this));
+    // The Spanish card text can arrive while the splash is up, and the villain's name comes from it.
+    this.events.once(
+      Phaser.Scenes.Events.SHUTDOWN,
+      onLanguageChange(() => this.#draw()),
+    );
     this.#draw();
     if (!appSession().settings.reducedMotion) {
       this.#closeTimer = this.time.delayedCall(AUTO_CLOSE_DELAY_MS, () => this.#close());
@@ -134,8 +159,8 @@ export class CampaignBeatOverlay extends Phaser.Scene {
     destroyChildren(this);
     const { width, height, topBar, phone } = campaignFrame(this);
     const story = issueStoryFor(this.#data.campaignId, this.#data.nodeId);
-    const line = story?.stageLines[this.#data.stage] ?? "";
-    const note = story?.stageNotes?.[this.#data.stage];
+    const line = comicTextIn(story?.stageLines[this.#data.stage] ?? "");
+    const note = comicTextIn(story?.stageNotes?.[this.#data.stage] ?? "");
     // A page-based box (GMW) points the flip at one panel of its own issue instead of the scenario's plain
     // villain portrait — detected from the story's own data (`stagePanels`/`pages`), never `campaignId`, so a
     // box with no pages (MC10) is untouched and a later page-based box picks this up for free.
@@ -172,7 +197,7 @@ export class CampaignBeatOverlay extends Phaser.Scene {
       .text(
         0,
         topBar / 2,
-        `ROUND ${this.#data.round}`,
+        t("stageSplash.round", { round: this.#data.round }),
         textStyle({ ...typeRole.barTitle, size: 15 }, surface.paper.hex),
       )
       .setOrigin(0, 0.5);
@@ -186,7 +211,7 @@ export class CampaignBeatOverlay extends Phaser.Scene {
       .text(
         titleX,
         topBar / 2,
-        `${this.#data.villainName.toUpperCase()} ${roman(this.#data.stage)}`,
+        `${beatVillainName(this.#data).toUpperCase()} ${roman(this.#data.stage)}`,
         textStyle({ ...typeRole.barTitle, size: 20 }, surface.paper.hex),
       )
       .setOrigin(0, 0.5);
@@ -230,7 +255,7 @@ export class CampaignBeatOverlay extends Phaser.Scene {
     const border = this.add.graphics();
     border.lineStyle(4, surface.ink.hex, 1).strokeRect(local.x, local.y, local.width, local.height);
 
-    const tagText = `STAGE ${roman(this.#data.stage)}`;
+    const tagText = t("stageSplash.stage", { stage: roman(this.#data.stage) });
     const tag = this.add.text(0, 0, tagText, textStyle({ ...typeRole.barTitle, size: 14 }, surface.paper.hex));
     const tagRect: Rect = {
       x: local.x + (phone ? 8 : 0),
@@ -248,41 +273,56 @@ export class CampaignBeatOverlay extends Phaser.Scene {
     // The speech bubble: tucked into the splash's lower-right corner on wide, larger than the panels' own dialogue
     // (the tile's own bigger type here), a full-width strip just under it on phone.
     const bubbleWidth = phone ? width - 24 : Math.min(440, width - 48);
-    const bubbleX = phone ? 12 : splashRect.x + splashRect.width - bubbleWidth * 0.62;
+    const bubbleX = phone
+      ? 12
+      : Math.min(splashRect.x + splashRect.width - bubbleWidth * 0.62, width - bubbleWidth - SCREEN_MARGIN);
     const bubbleY = phone ? splashRect.y + splashRect.height + 12 : splashRect.y + splashRect.height - 20;
     let bubbleBottom = bubbleY;
+    let bubbleObjects: readonly Phaser.GameObjects.GameObject[] = [];
     if (line) {
-      const { rect: bubbleRect } = speechBubble(this, bubbleX, bubbleY, bubbleWidth, line, {
+      const { rect: bubbleRect, objects } = speechBubble(this, bubbleX, bubbleY, bubbleWidth, line, {
         tail: "none",
         size: phone ? 15 : 19,
       });
       bubbleBottom = bubbleRect.y + bubbleRect.height;
+      bubbleObjects = objects;
     }
 
     // The small ink note: "PANEL FROM PAGE N" for a page-based panel (crediting where it's lifted from, the way
     // The Run's own bookmark line does), otherwise a rule reminder — either way plus "TAP ANYWHERE". Under the
     // splash on wide, under the bubble on phone.
-    const noteLead = panelCrop ? `PANEL FROM PAGE ${panelCrop.pageNumber}` : note;
-    const noteText = noteLead ? `${noteLead} · TAP ANYWHERE` : "TAP ANYWHERE";
-    const noteY = phone ? bubbleBottom + 10 : splashRect.y + splashRect.height + 8;
-    const noteX = phone ? 0 : splashRect.x;
+    const noteLead = panelCrop ? t("stageSplash.fromPage", { page: panelCrop.pageNumber }) : note;
+    const noteText = noteLead ? `${noteLead} · ${t("stageSplash.tap")}` : t("stageSplash.tap");
+    // On wide the note shares its row with the speech bubble, so it wraps before the bubble (and the glyph between
+    // them) rather than running over the story line.
+    const glyphHeight = scaledGlyphHeight(NOTE_GLYPH_HEIGHT, appSession().settings.glyphSize);
+    const gap = NOTE_BUBBLE_GAP + glyphHeight * GLYPH_ASPECT;
+    const noteX = phone ? 0 : Math.max(frameGutter, Math.min(splashRect.x, bubbleX - gap - NOTE_MIN_WRAP));
+    const noteWrap = phone || !line ? width - 24 : bubbleX - noteX - gap;
     const noteLabel = this.add
       .text(0, 0, noteText.toUpperCase(), textStyle({ ...typeRole.label, size: 12 }, surface.paper.hex))
       .setOrigin(0, 0)
-      .setWordWrapWidth(width - 24);
+      .setWordWrapWidth(noteWrap, true);
     const noteBg = this.add
       .rectangle(0, 0, phone ? width : noteLabel.width + 16, noteLabel.height + 8, surface.ink.hex)
       .setOrigin(0, 0);
+    // A short window has no room under the picture for all of it: the bubble and the note move up over the picture.
+    const noteTop = phone ? bubbleBottom + 10 : splashRect.y + splashRect.height + 8;
+    const glyphRow = phone ? NOTE_GLYPH_GAP + glyphHeight : 0;
+    const lift = Math.max(0, Math.max(bubbleBottom, noteTop + noteBg.height + glyphRow) + SCREEN_MARGIN - height);
+    for (const object of bubbleObjects) (object as Phaser.GameObjects.Graphics | Phaser.GameObjects.Text).y -= lift;
+    const noteY = noteTop - lift;
     noteBg.setPosition(noteX, noteY);
     noteLabel.setPosition(noteX + (phone ? 12 : 8), noteY + 4);
     this.children.bringToTop(noteLabel);
-    // A / Enter, beside the note, for a pad or keyboard (it dismisses like the tap the note names).
+    // A / Enter, beside the note, for a pad or keyboard (it dismisses like the tap the note names). On phone, where the
+    // note runs the full width, it goes under the note's right end.
     this.#hints?.custom(
       (_set, snapshot) => specsForShortcuts(["activate"], snapshot),
-      Math.max(16, noteBg.height - 4),
-      ({ width: glyphWidth }) => ({
+      NOTE_GLYPH_HEIGHT,
+      ({ width: glyphWidth, height: drawnHeight }) => ({
         x: phone ? width - 12 - glyphWidth : noteX + noteBg.width + 8,
-        y: noteY + noteBg.height / 2,
+        y: phone ? noteY + noteBg.height + NOTE_GLYPH_GAP + drawnHeight / 2 : noteY + noteBg.height / 2,
       }),
       { ground: "paper" },
     );
@@ -291,7 +331,7 @@ export class CampaignBeatOverlay extends Phaser.Scene {
     // nothing else interactive on this screen to protect it from, but the convention matches every other full-bleed
     // tap-to-dismiss surface in the app).
     const tapZone = this.add.zone(0, 0, width, height).setOrigin(0, 0).setInteractive();
-    tapZone.on("pointerup", () => this.#close());
+    onTap(tapZone, () => this.#close());
     this.children.sendToBack(tapZone);
 
     this.#motion.enter(this, { panels: this.children.list.slice(panelsFrom) });

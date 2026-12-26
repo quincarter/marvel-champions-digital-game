@@ -117,4 +117,12 @@ export const COMIC_ES_MTS: Readonly<Record<string, string>> = {
     "Los mejores de Asgard estaban encerrados bajo el trono. Ya no. ¡En pie, amigos!",
   "Each player frees an ally. Jormungand attaches to Loki and gives him more hit points.":
     "Cada jugador libera a un aliado. Jormungand se vincula a Loki y le da más puntos de vida.",
+  // The villain's stage splash (`stageLines` and `stageNotes`, `scenes/campaign/beat.ts`).
+  "Ebony Maw does not repeat himself. He simply takes what's owed.":
+    "Fauces Negras no se repite. Se limita a cobrar lo que se le debe.",
+  "Proxima Midnight's spear finds every gap in a defense.":
+    "La lanza de Medianoche Próxima encuentra cada hueco de una defensa.",
+  "Thanos needs no lieutenants for this. Only Stones.": "Thanos no necesita lugartenientes para esto. Solo Gemas.",
+  "Hela does not bargain. She collects.": "Hela no regatea. Cobra.",
+  "Loki wears the Gauntlet like it was always his.": "Loki lleva el Guantelete como si siempre hubiera sido suyo.",
 };

@@ -81,4 +81,9 @@ export const COMIC_ES_SHADOWLAND: Readonly<Record<string, string>> = {
     "Ahora, en cada fase del villano, cada jugador añade 1 contador de corrupción o pone 3 de amenaza en el plan principal. Si se completa esta etapa, pierdes.",
   "At 5 corruption counters on this side, you are defeated.":
     "Con 5 contadores de corrupción en esta cara, quedas fuera de combate.",
+  // The villain's stage splash (`stageLines` and `stageNotes`, `scenes/campaign/beat.ts`).
+  "The Hand's protégé leaps down from the tower to meet you in the streets.":
+    "La figura que comanda a los ninjas de la Mano salta desde la torre para enfrentarse a ti en las calles.",
+  "The walls lurch and the path closes behind you.": "Las paredes dan una sacudida y el camino se cierra a tu espalda.",
+  "The ritual turns on you, and the corruption surges.": "El ritual se vuelve contra ti, y la corrupción se desborda.",
 };

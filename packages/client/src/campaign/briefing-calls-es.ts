@@ -8,6 +8,7 @@
  * (Cabeza de Martillo, Hombre Púrpura, María Tifoidea; Bullseye, Electro and Kingpin keep their names), its scenarios
  * the issue titles in `campaign-copy-es.ts`.
  */
+import { SM_HEAL_SCENARIOS, smAsksAgainAfter } from "./sm-heal-cards.js";
 import type { HandledWords, SetupCallCopy } from "./story.js";
 import { wordsOfId } from "./id-words.js";
 import { ISSUE_COPY_ES, VILLAIN_ES } from "./campaign-copy-es.js";
@@ -26,6 +27,19 @@ const MOJO_HEAL = call(
   "Curación (Experto)",
   "Campaña en modo Experto: recibe una carta de Encuentro boca abajo para curar a tu héroe hasta su Vida máxima.",
 );
+
+// Sinister Motives (`stories/sm.ts`).
+const smCards = (count: number): string => `${count} ${count === 1 ? "carta" : "cartas"} de Encuentro boca abajo`;
+const smHeal = (cards: number) =>
+  call(
+    "Curación (Experto)",
+    `Recibe ${smCards(cards)} para curarte hasta tu Vida impresa, o conserva la Vida que te quedaba. Un héroe que volvió recibe ${cards === 1 ? "la carta" : "las cartas"} sin una segunda pregunta.`,
+  );
+const smRejoin = (cards: number, asksAgain: boolean) =>
+  call(
+    "Volver o quedarse fuera",
+    `Volver: recibe ${smCards(cards)} y cúrate hasta tu Vida impresa. Quedarte fuera: el escenario se prepara sin ti${asksAgain ? "," : " y"} te pierdes sus recompensas de victoria${asksAgain ? ", y se te vuelve a preguntar en el siguiente" : ""}.`,
+  );
 
 // NeXt Evolution (`stories/next_evol.ts`).
 const MC40_HEAL = call(
@@ -88,6 +102,13 @@ export const SETUP_CALL_COPY_ES: Readonly<Record<string, SetupCallCopy>> = {
     "Puedes coger cada carta que anotaste del mazo de cualquier jugador y ponerla en juego. El plan principal recibe tanta Amenaza como el coste total de las cartas que cojas, así que es un trato: ventaja inicial para ti, más presión en la mesa.",
   ),
   ...each(["mojo.s2.setup.heal", "mojo.s3.setup.heal"], MOJO_HEAL),
+
+  ...Object.fromEntries(
+    SM_HEAL_SCENARIOS.flatMap(([scenario, cards]) => [
+      [`sm.s${scenario}.setup.rejoin`, smRejoin(cards, smAsksAgainAfter(scenario))],
+      [`sm.s${scenario}.setup.heal`, smHeal(cards)],
+    ]),
+  ),
 
   "mc40.s2.setup.morlocks-saved": call(
     "Ayuda Morlock",

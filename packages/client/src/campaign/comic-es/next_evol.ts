@@ -137,4 +137,16 @@ export const COMIC_ES_NEXT_EVOL: Readonly<Record<string, string>> = {
   "That's the last ace I've got. I'd better make it count.": "Es el último as que me queda. Más vale aprovecharlo.",
   "Its environment is in play now. This is the last issue, so use it here.":
     "Su entorno ya está en juego. Es el último número, así que usadlo aquí.",
+  // The villain's stage splash (`stageLines` and `stageNotes`, `scenes/campaign/beat.ts`).
+  "Juggernaut stops being surprised. Now he just keeps coming, and he is gaining speed.":
+    "A Juggernaut se le ha pasado la sorpresa. Ahora solo avanza, y cada vez más rápido.",
+  "Nothing slows him down anymore. Hit him hard, and soon.": "Ya nada lo frena. Golpéalo fuerte, y pronto.",
+  "Sinister drops the host act. Every experiment in this lab is now his weapon.":
+    "Siniestro deja de hacer de anfitrión. Cada experimento de este laboratorio es ahora un arma suya.",
+  "He has what he came for, or close. Do not give him the rest.":
+    "Ya tiene lo que vino a buscar, o casi. No le des el resto.",
+  "Stryfe stops toying with you. His telepathy is heavy, and Hope is feeling every pound of it.":
+    "Dyscordia deja de jugar contigo. Su telepatía pesa, y Hope nota cada kilo.",
+  "Hope's power is slipping its leash. End this before it ends everything.":
+    "El poder de Hope se está descontrolando. Acaba con esto antes de que acabe con todo.",
 };

@@ -33,7 +33,8 @@
  * reader's continuous camera always fills the reading area with the current panel and pans/zooms panel to panel
  * (including across a page turn) rather than GMW's older dimmed-spotlight-on-a-lit-box look.
  */
-import type { CampaignStory, ComicPage, StorySpeaker } from "../story.js";
+import { SM_HEAL_SCENARIOS, smAsksAgainAfter } from "../sm-heal-cards.js";
+import type { CampaignStory, ComicPage, SetupCallCopy, StorySpeaker } from "../story.js";
 
 const GHOST_SPIDER: StorySpeaker = { kind: "hero", identityId: "27001a", name: "Ghost-Spider" };
 const SPIDER_MAN: StorySpeaker = { kind: "hero", identityId: "27030a", name: "Spider-Man (Miles Morales)" };
@@ -295,6 +296,19 @@ const PAGES: readonly ComicPage[] = [
   },
 ];
 
+const cardsWord = (count: number): string => `${count} facedown encounter ${count === 1 ? "card" : "cards"}`;
+
+const healCall = (cards: number): SetupCallCopy => ({
+  name: "Expert heal",
+  explain: `Take ${cardsWord(cards)} to heal to your printed hit points, or keep the hit points you had left. A hero who rejoined takes the ${cards === 1 ? "card" : "cards"} with no second question.`,
+});
+
+/** Sitting out is docs/phase7-wave5.md §4.1 row 75. */
+const rejoinCall = (cards: number, asksAgain: boolean): SetupCallCopy => ({
+  name: "Rejoin or sit out",
+  explain: `Rejoin: take ${cardsWord(cards)} and heal to your printed hit points. Sit out: the scenario is set without you${asksAgain ? "," : " and"} you miss its victory rewards${asksAgain ? ", and you are asked again next time" : ""}.`,
+});
+
 export const SM_STORY: CampaignStory = {
   campaignId: "sm",
   tagline: "A story in five issues",
@@ -302,6 +316,12 @@ export const SM_STORY: CampaignStory = {
     "Every villain Spider-Man ever ducked comes looking for their turn at once, and every scenario the team wins moves it down the reputation track, where every few marks bring a favor and a debt into whatever's next.",
   rosterBanner:
     "How this run's reputation track sits carries into every scenario after it — every few marks hand the group some help, and a problem it didn't have last time.",
+  setupCalls: Object.fromEntries(
+    SM_HEAL_SCENARIOS.flatMap(([scenario, cards]) => [
+      [`sm.s${scenario}.setup.rejoin`, rejoinCall(cards, smAsksAgainAfter(scenario))],
+      [`sm.s${scenario}.setup.heal`, healCall(cards)],
+    ]),
+  ),
   castIdentityIds: ["27001a", "27030a"],
   pages: PAGES,
   issues: [
