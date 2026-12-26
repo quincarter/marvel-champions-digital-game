@@ -18,10 +18,15 @@ const { inspectRouteOptions, inspectStopOrder } = await import("./route.js");
 const { installInputDeviceTracking, resetInputDeviceForTests } = await import("../../platform/input-device.js");
 
 const pressed: string[] = [];
+const inspected: string[] = [];
 const host = { list: 0, primary: "play" as string | null, stepped: [] as number[], sides: 0, cancelled: 0 };
 
 /** A sheet with these stops (document order), and a way to press keys at it. */
-function sheet(keys: readonly string[], rects?: readonly { x: number; y: number; width: number; height: number }[]) {
+function sheet(
+  keys: readonly string[],
+  rects?: readonly { x: number; y: number; width: number; height: number }[],
+  overrides: Partial<ReturnType<typeof inspectRouteOptions>> = {},
+) {
   const listeners = new Map<string, ((event: unknown) => void)[]>();
   const events = { on: () => undefined, once: () => undefined, off: () => undefined };
   const scene = {
@@ -53,6 +58,7 @@ function sheet(keys: readonly string[], rects?: readonly { x: number; y: number;
       stepSide: () => (host.sides += 1),
       cancel: () => (host.cancelled += 1),
     }),
+    ...overrides,
     ring: () => ({ show: () => undefined, hide: () => undefined, destroy: () => undefined }) as never,
   });
   route.set(
@@ -60,7 +66,11 @@ function sheet(keys: readonly string[], rects?: readonly { x: number; y: number;
     new Map(
       keys.map((key, i) => [
         key,
-        { rect: rects?.[i] ?? { x: 0, y: i * 40, width: 80, height: 30 }, activate: () => pressed.push(key) },
+        {
+          rect: rects?.[i] ?? { x: 0, y: i * 40, width: 80, height: 30 },
+          activate: () => pressed.push(key),
+          inspect: () => inspected.push(key),
+        },
       ]),
     ),
   );
@@ -82,6 +92,7 @@ function sheet(keys: readonly string[], rects?: readonly { x: number; y: number;
 
 beforeEach(() => {
   pressed.length = 0;
+  inspected.length = 0;
   Object.assign(host, { list: 0, primary: "play", stepped: [], sides: 0 });
 });
 
@@ -176,5 +187,19 @@ describe("Inspect's focus route", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     press("Enter");
     expect(pressed).toEqual([]);
+  });
+
+  test("a focused card the player cannot see is not inspected: the first press only brings the ring back", async () => {
+    installInputDeviceTracking();
+    const onInspect = vi.fn(() => false);
+    const { route, press } = sheet(KEYS, undefined, { onInspect });
+    route.focusKey("play");
+    window.dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse", clientX: 120, clientY: 120 }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    press("KeyE", "e");
+    expect(onInspect).toHaveBeenCalledTimes(1);
+    expect(inspected).toEqual([]);
+    press("KeyE", "e");
+    expect(inspected).toEqual(["play"]);
   });
 });

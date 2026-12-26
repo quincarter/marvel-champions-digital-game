@@ -599,7 +599,7 @@ export class FocusRoute {
   }
 
   #onIntent(intent: GamepadIntent, source?: "key"): void {
-    // The mouse hid the ring: the first move, press or inspect only brings it back, on the stop it was on. A press
+    // The mouse hid the ring: the first move or press only brings it back, on the stop it was on. A press
     // with the ring hidden acts as nothing focused (the primary), never on a stop the player cannot see.
     if (this.#ringHidden) {
       const reveals =
