@@ -164,4 +164,12 @@ export const COMIC_ES_GMW: Readonly<Record<string, string>> = {
   "His fleet is falling back! It's just him now.": "¡Su flota se retira! Ya solo queda él.",
   "Kree Supremacy no longer deals an extra encounter card each villain phase.":
     "Supremacía kree ya no reparte una carta de encuentro adicional en cada fase del villano.",
+  // The villain's stage splash (`stageLines` and `stageNotes`, `scenes/campaign/beat.ts`).
+  "Terrestrial invasion. You cannot stop what is already landed.":
+    "Invasión extraterrestre. No podéis detener lo que ya ha aterrizado.",
+  "Alert every hall. Nothing leaves my collection.": "Alertad a todas las salas. Nada sale de mi colección.",
+  "The roof is not an exit. It is a dead end with a view.":
+    "El tejado no es una salida. Es un callejón sin salida con vistas.",
+  "You cannot catch what is already gone.": "No podéis atrapar lo que ya se ha ido.",
+  "Justice is not negotiated. It is delivered.": "La justicia no se negocia. Se imparte.",
 };

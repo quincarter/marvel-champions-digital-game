@@ -133,4 +133,6 @@ export const COMIC_ES_AOS: Readonly<Record<string, string>> = {
     "Se acabaron las máscaras, {you}. Vas a desear que me hubiera dejado la mía.",
   "Now he can be beaten: defeat Zemo and you win. The mole has joined him, he has his sword, and if this stage fills, you lose.":
     "Ahora sí puede caer: derrota a Zemo y ganas. El topo se ha unido a él, tiene su espada, y si esta etapa se llena, pierdes.",
+  // The villain's stage splash (`stageLines` and `stageNotes`, `scenes/campaign/beat.ts`).
+  "Black Widow has stopped holding anything back.": "Viuda Negra ha dejado de contenerse.",
 };

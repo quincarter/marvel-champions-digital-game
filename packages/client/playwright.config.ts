@@ -169,6 +169,7 @@ export default defineConfig({
         "miles-morales-alter-ego-shuffle.spec.ts",
         "holdon.spec.ts",
         "villain-encounter-spotlight.spec.ts",
+        "villain-stage-splash-spanish.spec.ts",
         "campaign-deck-edit-parity.spec.ts",
         "grand-collection-hero-form.spec.ts",
         "campaign-load-deck.spec.ts",

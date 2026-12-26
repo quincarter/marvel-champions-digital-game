@@ -162,4 +162,13 @@ export const COMIC_ES_TRORS: Readonly<Record<string, string>> = {
     "Cada vez que un jugador cambia a la forma de héroe, descarta la primera carta del mazo de encuentros y sufre tanto daño como iconos de Aumento tenga. Las Armas experimentales del número 1 están en ese mazo.",
   "Taskmaster let his guests walk out with you, {you}. I have others, and my glass is thicker than his doors.":
     "El Supervisor dejó que sus invitados se marcharan contigo, {you}. Yo tengo otros, y mi cristal es más grueso que sus puertas.",
+  // The villain's stage splash (`stageLines` and `stageNotes`, `scenes/campaign/beat.ts`).
+  "Warm-up's over. Now I stop playing nice.": "Se acabó el calentamiento. Ahora dejo de ser amable.",
+  "Hail Hydra. Say it with me.": "Hail Hydra. Dilo conmigo.",
+  "Piercing while armed": "Penetrante mientras esté armado",
+  "Stone, steel, snow — pick one. I already did.": "Piedra, acero, nieve: elige uno. Yo ya lo he hecho.",
+  "Predictable. Every last one of you.": "Previsibles. Todos y cada uno de vosotros.",
+  "A new body. The old one had become sentimental.": "Un cuerpo nuevo. El viejo se había vuelto sentimental.",
+  "Hydra cannot be cut down. Only pruned.": "A Hydra no se la puede talar. Solo podar.",
+  "Behold the new world!": "¡Contemplad el nuevo mundo!",
 };
