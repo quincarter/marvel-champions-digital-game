@@ -11,6 +11,8 @@ const button = (page: Page, key: string) => banner(page).locator(`[data-stop="${
 /** A player past the first launch, whose record says `record`; `shell` steers the simulated downloader from the start. */
 async function openTitle(page: Page, installed: string[], record: object, metered = false): Promise<void> {
   await installMediaShell(page, installed);
+  // No update on offer, whatever GitHub's latest release is: its banner goes before the media's.
+  await page.route("https://api.github.com/**", (route) => route.abort());
   await page.addInitScript(
     ([kept, onMobileData]) => {
       (window as unknown as { __mediaShell: { metered: boolean } }).__mediaShell.metered = onMobileData;

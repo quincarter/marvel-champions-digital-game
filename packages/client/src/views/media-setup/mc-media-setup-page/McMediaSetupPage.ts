@@ -274,8 +274,9 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     this.#wifiOnly = detail.wifiOnly;
     markPartsAsked(offeredParts(this.lang));
     // They chose to wait for Wi-Fi: the Title need not say that it waits.
-    if (detail.wifiOnly && store.mediaState.get()?.metered)
-      markWaitKnown(duePacks(store.packs, this.lang, this.picked, store.installedNames.get()));
+    const due = duePacks(store.packs, this.lang, this.picked, store.installedNames.get());
+    if (detail.wifiOnly && store.mediaState.get()?.metered) markWaitKnown(due);
+    else forgetWaitKnown(due);
     this.#noteChoice();
     // Everything asked for was installed already: nothing to wait for. A start queued behind another one (the music
     // player's or Settings' Download still starting) has an empty plan too, but nothing of the player's is in yet.

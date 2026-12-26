@@ -137,11 +137,11 @@ export function mediaRow(
       const wanted = part.part;
       // Download on mobile data is the player's choice to use it; on Wi-Fi it stays Wi-Fi only, so a resume on mobile data waits.
       press[`media:${id}:download`] = () => {
-        void startPartsDownload(store, lang, new Set([wanted]), false);
+        startPartsDownload(store, lang, new Set([wanted]), false);
       };
       if (metered) {
         press[`media:${id}:wifi`] = () => {
-          void startPartsDownload(store, lang, new Set([wanted]), true);
+          startPartsDownload(store, lang, new Set([wanted]), true);
         };
       }
     }

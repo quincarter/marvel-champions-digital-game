@@ -107,7 +107,9 @@ describe("media download store", () => {
     await store.start("en", new Set(["art", "music"]), { wifiOnly: true, only });
     for (const name of only) emit({ name, phase: "failed", received: 0, total: 8, error: "metered" });
     // No network at all: a start would only fail and end the wait.
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     await store.stopWaiting();
+    online.mockRestore();
     expect(installs).toHaveLength(1);
     expect(store.waitingForWifi.get()).toBe(true);
     metered = true;
@@ -118,24 +120,22 @@ describe("media download store", () => {
   });
 
   it("goes on waiting when the connection was lost since the last look (#1721)", async () => {
-    const { bridge, installs, emit } = fakeBridge();
+    const { bridge, installs, options, emit } = fakeBridge();
     const state = bridge.state;
     let metered = true;
     bridge.state = async () => ({ ...(await state()), metered });
     const store = new MediaDownloadStore(bridge, PACKS);
     await store.start("en", new Set(["cards"]), { wifiOnly: true });
     emit({ name: "card-art-core", phase: "failed", received: 0, total: 30, error: "metered" });
-    // iOS says it as not metered, Android's browser as offline.
-    metered = false;
-    await store.stopWaiting();
-    metered = true;
     const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     await store.stopWaiting();
     expect(installs).toHaveLength(1);
     expect(store.waitingForWifi.get()).toBe(true);
     online.mockRestore();
+    // Back on Wi-Fi: it starts at once, still Wi-Fi only.
+    metered = false;
     await store.stopWaiting();
-    expect(installs).toHaveLength(2);
+    expect(options).toMatchObject([{ wifiOnly: true }, { wifiOnly: true }]);
   });
 
   it("settles a planned pack the shell's run never reported, so it ends and can be retried", async () => {

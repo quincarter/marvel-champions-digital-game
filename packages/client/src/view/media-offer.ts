@@ -5,7 +5,7 @@
  *   offered until they download it or close the banner. A part they turned down or removed is not offered again.
  * - `waiting`: a download that waits for Wi-Fi (an update's changed pictures, on mobile data), with the way to start it
  *   now. Closing it is remembered for those packs, so the next change is told again.
- * - `failed`: a download they started from the banner did not finish, with Try again, until they close it or it is in.
+ * - `failed`: a download they asked for did not finish, with Try again, until they close it or start it again.
  *
  * Words and choices only; the store does the work (`shared/stores/media-download.store.ts`).
  */
@@ -14,7 +14,6 @@ import { t } from "../i18n/translate.js";
 import { mediaBundled } from "../platform/media-bundled.js";
 import type { MediaPackRequest } from "../platform/native-media.js";
 import type { MediaDownloadStore } from "../shared/stores/media-download.store.js";
-import { state as signal, watch } from "../shared/stores/signals.js";
 import { duePacks, partOf, type MediaPart } from "./media-download-model.js";
 import { partialBytes, roomShort } from "./media-settings-model.js";
 import {
@@ -76,56 +75,6 @@ function waitingPacks(store: MediaDownloadStore): MediaPackRequest[] {
   return store.plan.get().filter((p) => !installed.has(p.name));
 }
 
-/** What the player asked for from the banner, until it is in, cancelled or the banner is closed: it tells how that ends. */
-interface Asked {
-  readonly packs: readonly MediaPackRequest[];
-  /** Try again keeps their choice: it does not take to mobile data what they started on Wi-Fi. */
-  readonly wifiOnly: boolean;
-}
-
-const asked = signal<Asked | null>(null);
-let stopAsked: (() => void) | null = null;
-
-function forgetAsked(): void {
-  stopAsked?.();
-  stopAsked = null;
-  asked.set(null);
-}
-
-/** Tests only: forget what the banner was asked for. */
-export const resetMediaOfferForTests = forgetAsked;
-
-/** Keeps what the player asked for once its start has been made: before that, nothing running would read as a failure. */
-function followAsked(store: MediaDownloadStore, start: Promise<unknown>, next: Asked): void {
-  forgetAsked();
-  const follow = (): void => {
-    forgetAsked();
-    asked.set(next);
-    const over = (): boolean => {
-      const installed = store.installedNames.get();
-      return store.cancelled.get() || next.packs.every((p) => installed.has(p.name));
-    };
-    const check = (): void => {
-      if (over()) forgetAsked();
-    };
-    stopAsked = watch(over, check);
-    check();
-  };
-  void start.then(follow, follow);
-}
-
-/** The packs asked for from the banner that did not come in, though nothing is under way: not those waiting for Wi-Fi. */
-function failedPacks(store: MediaDownloadStore, lang: CardLanguage, record: MediaSetupRecord): MediaPackRequest[] {
-  const installed = store.installedNames.get();
-  const waiting = new Set(waitingPacks(store).map((p) => p.name));
-  // "Remove all" forgets the choices, `finished` with them.
-  if (!record.finished && !record.playNow) return [];
-  return (asked.get()?.packs ?? []).filter((p) => {
-    const part = partOf(p, lang);
-    return part !== null && !record.removed.includes(part) && !installed.has(p.name) && !waiting.has(p.name);
-  });
-}
-
 type MediaNews =
   | { readonly kind: "waiting"; readonly packs: readonly MediaPackRequest[] }
   | { readonly kind: "failed"; readonly packs: readonly MediaPackRequest[]; readonly noRoom: boolean }
@@ -143,8 +92,9 @@ function mediaNews(store: MediaDownloadStore | null, lang: CardLanguage): MediaN
   const noRoom = (packs: readonly MediaPackRequest[]): boolean =>
     state.freeBytes !== null && roomShort(bytesOf(packs), state.freeBytes, partialBytes(packs, state));
   const record = readMediaSetup();
-  const failed = failedPacks(store, lang, record);
-  if (failed.length > 0) return { kind: "failed", packs: failed, noRoom: noRoom(failed) };
+  const stopped = store.stopped.get();
+  // For another card language it is over: the catch-up fetches what the new one needs.
+  if (stopped?.lang === lang) return { kind: "failed", packs: stopped.packs, noRoom: noRoom(stopped.packs) };
   const waiting = waitingPacks(store);
   // Only on mobile data: with no network "Download now" could not work (iOS calls that a wait for Wi-Fi too).
   const untold = state.metered && waiting.some((p) => !record.waitKnown.includes(p.sha256.toLowerCase()));
@@ -167,7 +117,8 @@ export function mediaOffer(store: MediaDownloadStore | null, lang: CardLanguage)
     return {
       heading: t("title.mediaFailed"),
       detail: news.noRoom ? t("media.settings.noRoom") : left(),
-      buttons: news.noRoom ? [] : [{ key: MEDIA_OFFER_KEYS.retry, label: t("media.splash.retry"), kind: "primary" }],
+      // Without room too: the press looks at the disk again, and the player may have made some since.
+      buttons: [{ key: MEDIA_OFFER_KEYS.retry, label: t("media.splash.retry"), kind: "primary" }],
     };
   if (news.kind === "waiting")
     return {
@@ -199,16 +150,17 @@ export function startPartsDownload(
   lang: CardLanguage,
   parts: ReadonlySet<MediaPart>,
   waitForWifi: boolean,
-): Promise<unknown> {
+): void {
   for (const part of parts) markPartChoice(part, true);
   const due = duePacks(store.packs, lang, parts, store.installedNames.get());
   if (waitForWifi) {
     markWaitForWifi();
-    // They chose to wait: the Title need not tell them so. The parts join what already waits, if anything does.
-    markWaitKnown([...waitingPacks(store), ...due]);
+    // They chose to wait: the Title need not tell them so. What else waits is still told, if it was not yet.
+    const { waitKnown } = readMediaSetup();
+    markWaitKnown([...store.packs.filter((p) => waitKnown.includes(p.sha256.toLowerCase())), ...due]);
   } else forgetWaitKnown(due);
   const wifiOnly = waitForWifi || store.mediaState.get()?.metered !== true;
-  return store.start(lang, parts, { wifiOnly });
+  void store.start(lang, parts, { wifiOnly, asked: true });
 }
 
 /** Answers a press on the banner (`MEDIA_OFFER_KEYS`). */
@@ -216,21 +168,16 @@ export function pressMediaOffer(store: MediaDownloadStore | null, lang: CardLang
   const news = mediaNews(store, lang);
   if (!store || !news) return;
   if (key === MEDIA_OFFER_KEYS.close) {
-    if (news.kind === "failed") forgetAsked();
+    if (news.kind === "failed") store.forgetStopped();
     else if (news.kind === "waiting") markWaitKnown(news.packs);
     else markPartsAsked(news.parts);
   } else if (news.kind === "failed") {
-    const wifiOnly = asked.get()?.wifiOnly ?? true;
-    if (key !== MEDIA_OFFER_KEYS.retry) return;
-    const parts = new Set(news.packs.map((p) => partOf(p, lang)).filter((part) => part !== null));
-    followAsked(store, store.start(lang, parts, { wifiOnly }), { packs: news.packs, wifiOnly });
+    if (key === MEDIA_OFFER_KEYS.retry) void store.retryStopped();
   } else if (news.kind === "waiting") {
     if (key !== MEDIA_OFFER_KEYS.now) return;
     forgetWaitKnown(news.packs);
-    followAsked(store, store.stopWaiting(), { packs: news.packs, wifiOnly: false });
+    void store.stopWaiting();
   } else if (key === MEDIA_OFFER_KEYS.download || key === MEDIA_OFFER_KEYS.wifi) {
-    const waitForWifi = key === MEDIA_OFFER_KEYS.wifi;
-    const wifiOnly = waitForWifi || store.mediaState.get()?.metered !== true;
-    followAsked(store, startPartsDownload(store, lang, news.parts, waitForWifi), { packs: news.packs, wifiOnly });
+    startPartsDownload(store, lang, news.parts, key === MEDIA_OFFER_KEYS.wifi);
   }
 }

@@ -29,7 +29,7 @@ vi.mock("../../platform/steam-install.js", () => ({
   steamInstall: async () => null,
 }));
 vi.mock("../../platform/update-check.js", () => ({
-  checkForUpdate: async () => null,
+  checkForUpdate: () => updateAnswer.now,
   latestReleaseVersion: async () => null,
 }));
 vi.mock("../../platform/update-dismissal.js", () => ({
@@ -37,6 +37,12 @@ vi.mock("../../platform/update-dismissal.js", () => ({
   isUpdateDismissed: () => false,
 }));
 
+const updateAnswer = vi.hoisted(() => ({ now: Promise.resolve(null) as Promise<unknown> }));
+const mediaStore = vi.hoisted(() => ({ now: null as object | null }));
+vi.mock("./media-store-loader.js", () => ({
+  mediaStoreNow: () => mediaStore.now,
+  loadMediaStore: async () => mediaStore.now,
+}));
 const offer = vi.hoisted(() => ({ now: null as object | null }));
 vi.mock("../../view/media-offer.js", () => ({ mediaOffer: () => offer.now && { ...offer.now } }));
 
@@ -68,6 +74,33 @@ describe("TitleStore", () => {
     expect(feeds.media).toBeNull();
     expect(redraw).toHaveBeenCalledTimes(2);
     stop();
+  });
+
+  it("offers media once the update check has answered, or is slow to, so no update takes its place (#1721)", async () => {
+    vi.useFakeTimers();
+    offer.now = { heading: "a" };
+    mediaStore.now = {};
+    const settle = () => vi.advanceTimersByTimeAsync(0);
+    const update = { version: "10.0.0" };
+    let answer: (value: unknown) => void = () => {};
+    updateAnswer.now = new Promise((resolve) => (answer = resolve));
+    const feeds = new TitleStore(() => true);
+    feeds.start(() => {});
+    await settle();
+    expect(feeds.media).toBeNull();
+    answer(update);
+    await settle();
+    expect(feeds.media).toEqual({ heading: "a" });
+    expect(feeds.update).toBe(update);
+
+    updateAnswer.now = new Promise(() => {});
+    const slow = new TitleStore(() => true);
+    slow.start(() => {});
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(slow.media).toEqual({ heading: "a" });
+    updateAnswer.now = Promise.resolve(null);
+    mediaStore.now = null;
+    offer.now = null;
   });
 
   it("shows no media for the rest of a visit in which a banner was closed (#1721)", () => {

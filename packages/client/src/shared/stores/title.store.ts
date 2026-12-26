@@ -28,6 +28,8 @@ import { state, watch } from "./signals.js";
 
 /** How long the saves read may take before the Title says it has not loaded (#871). A slow phone reads well inside it. */
 const SAVES_STUCK_MS = 8000;
+/** How long the media banner waits to hear whether an update is on offer. */
+const UPDATE_ANSWER_MS = 5000;
 /** How often the Title asks whether a background update download has finished (`checkReady`). */
 const READY_CHECK_MS = 2000;
 
@@ -327,8 +329,18 @@ export class TitleStore {
       if (!failed || !this.#live()) return;
       this.updateFailed = true;
     });
-    void loadMediaStore().then((store) => {
-      if (!store || !this.#live()) return;
+    const updateAsked = checkForUpdate();
+    void updateAsked.then((update) => {
+      // A banner the player closed for this very release stays closed; a newer release brings it back.
+      if (!update || !this.#live() || isUpdateDismissed(update.version, dismissedUpdateVersion())) return;
+      this.update = update;
+    });
+    void loadMediaStore().then(async (store) => {
+      if (!store) return;
+      // An update on offer goes before the media. It must not take the banner from under a press meant for the media,
+      // so the media waits for that answer, but not for long: with a poor connection there may be none.
+      await Promise.race([updateAsked, new Promise((resolve) => globalThis.setTimeout(resolve, UPDATE_ANSWER_MS))]);
+      if (!this.#live()) return;
       const check = (): void => this.checkMedia();
       onEnd(watch(() => mediaOffer(store, artLanguageNow()), check));
       onEnd(onLanguageChange(check));
@@ -340,10 +352,5 @@ export class TitleStore {
         this.noticeVersion = noticeVersionOf(latest);
       });
     }
-    void checkForUpdate().then((update) => {
-      // A banner the player closed for this very release stays closed; a newer release brings it back.
-      if (!update || !this.#live() || isUpdateDismissed(update.version, dismissedUpdateVersion())) return;
-      this.update = update;
-    });
   }
 }

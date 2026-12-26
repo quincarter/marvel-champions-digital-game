@@ -88,7 +88,7 @@ export function musicDownloadOffer(
 
 /** Starts the music download: `wifiOnly` for Wait for Wi-Fi, else on mobile data only when that is the connection now. */
 export function startMusicDownload(store: MediaDownloadStore, lang: CardLanguage, waitForWifi: boolean): void {
-  void startPartsDownload(store, lang, new Set(["music"]), waitForWifi);
+  startPartsDownload(store, lang, new Set(["music"]), waitForWifi);
 }
 
 /** The music player's two download keys: `download` (Download, on mobile data too) and `download-wifi` (Wait for Wi-Fi). */

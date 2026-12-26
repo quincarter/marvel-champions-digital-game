@@ -2,17 +2,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MediaProgress, MediaState } from "../platform/native-media.js";
 import { MediaDownloadStore } from "../shared/stores/media-download.store.js";
-import {
-  MEDIA_OFFER_KEYS,
-  mediaOffer,
-  pressMediaOffer,
-  resetMediaOfferForTests,
-  startPartsDownload,
-} from "./media-offer.js";
+import { watch } from "../shared/stores/signals.js";
+import { MEDIA_OFFER_KEYS, mediaOffer, pressMediaOffer, startPartsDownload } from "./media-offer.js";
 import {
   endMediaRestart,
-  forgetMediaChoices,
-  markPartChoice,
   markPartsAsked,
   MEDIA_SETUP_KEY,
   readMediaSetup,
@@ -48,10 +41,9 @@ function storeOf(
     running: value(over.running ?? false),
     starting: value(false),
     launchChecked: value(over.launchChecked ?? true),
-    summary: value({ failed: [] }),
+    stopped: value(null),
     removing: value(false),
     checking: value(false),
-    cancelled: value(false),
     waitingForWifi: value(over.waiting !== undefined),
     plan: value(over.waiting ?? []),
     mediaState: value({ metered: over.metered ?? false, freeBytes: over.free === undefined ? 1e12 : over.free }),
@@ -72,7 +64,6 @@ const keys = (store: MediaDownloadStore) => mediaOffer(store, "en")?.buttons.map
 
 beforeEach(() => {
   localStorage.clear();
-  resetMediaOfferForTests();
   record();
 });
 
@@ -83,7 +74,7 @@ describe("a part that came to the game after the player's first launch (#1721)",
     expect(offer.detail).toBe("Hero, scenario and comic art · 251 MB");
     expect(offer.buttons).toEqual([{ key: MEDIA_OFFER_KEYS.download, label: "Download", kind: "primary" }]);
     pressMediaOffer(store, "en", MEDIA_OFFER_KEYS.download);
-    expect(start).toHaveBeenCalledWith("en", new Set(["art"]), { wifiOnly: true });
+    expect(start).toHaveBeenCalledWith("en", new Set(["art"]), { wifiOnly: true, asked: true });
     expect(readMediaSetup().parts).toContain("art");
   });
 
@@ -98,7 +89,7 @@ describe("a part that came to the game after the player's first launch (#1721)",
     record({ parts: ["cards"] });
     const { store, start } = storeOf({ installed: ["card-art-core"] });
     pressMediaOffer(store, "en", MEDIA_OFFER_KEYS.download);
-    expect(start).toHaveBeenCalledWith("en", new Set(["art"]), { wifiOnly: true });
+    expect(start).toHaveBeenCalledWith("en", new Set(["art"]), { wifiOnly: true, asked: true });
   });
 
   it("is still offered after a rerun of the first launch that asked for it but never finished", () => {
@@ -131,11 +122,11 @@ describe("a part that came to the game after the player's first launch (#1721)",
     const { store, start } = storeOf({ metered: true });
     expect(keys(store)).toEqual([MEDIA_OFFER_KEYS.download, MEDIA_OFFER_KEYS.wifi]);
     pressMediaOffer(store, "en", MEDIA_OFFER_KEYS.wifi);
-    expect(start).toHaveBeenCalledWith("en", new Set(["art"]), { wifiOnly: true });
+    expect(start).toHaveBeenCalledWith("en", new Set(["art"]), { wifiOnly: true, asked: true });
     expect(mediaOffer(storeOf({ metered: true, waiting: [ART] }).store, "en")).toBeNull();
     record();
     pressMediaOffer(store, "en", MEDIA_OFFER_KEYS.download);
-    expect(start).toHaveBeenLastCalledWith("en", new Set(["art"]), { wifiOnly: false });
+    expect(start).toHaveBeenLastCalledWith("en", new Set(["art"]), { wifiOnly: false, asked: true });
   });
 });
 
@@ -169,6 +160,13 @@ describe("an update's changed media that waits for Wi-Fi (#1721)", () => {
     record({ parts: ["cards", "art", "music"], waitKnown: ["b1", "other"] });
     startPartsDownload(storeOf({ metered: true }).store, "en", new Set(["art"]), false);
     expect(readMediaSetup().waitKnown).toEqual(["other"]);
+    expect(keys(storeOf(waiting).store)).toEqual([MEDIA_OFFER_KEYS.now]);
+  });
+
+  it("is still told after the player chose to wait for something else", () => {
+    record({ parts: ["cards", "art"], waitKnown: ["a"] });
+    startPartsDownload(storeOf({ metered: true, waiting: [ART] }).store, "en", new Set(["music"]), true);
+    expect(readMediaSetup().waitKnown).toEqual(["a"]);
     expect(keys(storeOf(waiting).store)).toEqual([MEDIA_OFFER_KEYS.now]);
   });
 
@@ -215,13 +213,20 @@ describe("a download started from the banner (#1721)", () => {
       },
       PACKS,
     );
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+    /** The pack comes in, which the shell says a moment before it says that its run is over. */
+    const done = (pack: (typeof PACKS)[number]): void => {
+      installed.push(pack);
+      progress({ name: pack.name, phase: "done", received: pack.size, total: pack.size });
+    };
+    const finish = (): void => finished();
     /** The pack fails and the shell's run ends; answers once the store has settled that. */
     const fail = async (pack: (typeof PACKS)[number], error: string): Promise<void> => {
       progress({ name: pack.name, phase: "failed", received: 0, total: pack.size, error });
       finished();
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await settle();
     };
-    return { store, installs, fail };
+    return { store, installs, fail, done, finish, settle };
   }
 
   it("never shows another offer in its place while it starts, for a second press to accept", async () => {
@@ -258,19 +263,56 @@ describe("a download started from the banner (#1721)", () => {
     expect(mediaOffer(store, "en")).toBeNull();
   });
 
-  it("forgets a stopped download once the player removes that part, or everything", async () => {
-    const { store, installs, fail } = real();
-    await store.refresh();
-    store.noteLaunchChecked();
-    pressMediaOffer(store, "en", MEDIA_OFFER_KEYS.download);
-    await vi.waitFor(() => expect(installs).toHaveLength(1));
-    await fail(ART, "offline");
-    expect(keys(store)).toEqual([MEDIA_OFFER_KEYS.retry]);
-    markPartChoice("art", false);
+  /** The banner's art download, up to the shell taking it. */
+  async function pressed(over: Partial<MediaState> = {}) {
+    record();
+    const shell = real(over);
+    await shell.store.refresh();
+    shell.store.noteLaunchChecked();
+    pressMediaOffer(shell.store, "en", MEDIA_OFFER_KEYS.download);
+    await vi.waitFor(() => expect(shell.installs).toHaveLength(1));
+    return shell;
+  }
+
+  it("never reads as stopped while a download that came in is still being wound up", async () => {
+    const { store, done, finish, settle } = await pressed();
+    done(ART);
     expect(mediaOffer(store, "en")).toBeNull();
-    markPartChoice("art", true);
-    expect(keys(store)).toEqual([MEDIA_OFFER_KEYS.retry]);
-    forgetMediaChoices();
+    finish();
+    const told: unknown[] = [];
+    const stop = watch(
+      () => mediaOffer(store, "en"),
+      () => void told.push(mediaOffer(store, "en")),
+    );
+    await settle();
+    stop();
+    expect(told.filter(Boolean)).toEqual([]);
+  });
+
+  it("forgets a stopped download once the player removes something of that part, or cancels it", async () => {
+    const stopped = await pressed();
+    await stopped.fail(ART, "offline");
+    expect(keys(stopped.store)).toEqual([MEDIA_OFFER_KEYS.retry]);
+    await stopped.store.remove(["music-title"]);
+    expect(keys(stopped.store)).toEqual([MEDIA_OFFER_KEYS.retry]);
+    await stopped.store.remove(["art-campaigns"]);
+    expect(mediaOffer(stopped.store, "en")).toBeNull();
+    const cancelled = await pressed();
+    await cancelled.store.cancel();
+    await cancelled.fail(ART, "offline");
+    expect(mediaOffer(cancelled.store, "en")).toBeNull();
+  });
+
+  it("does not carry to another card language, whose own packs the catch-up fetches", async () => {
+    const { store, fail } = await pressed();
+    await fail(ART, "offline");
+    expect(mediaOffer(store, "es")).toBeNull();
+  });
+
+  it("does not read as stopped when a language change drops its wait for Wi-Fi", async () => {
+    const { store, fail } = await pressed();
+    await fail(ART, "metered");
+    store.cancelWait();
     expect(mediaOffer(store, "en")).toBeNull();
   });
 
@@ -288,41 +330,42 @@ describe("a download started from the banner (#1721)", () => {
     expect(keys(store)).toEqual([MEDIA_OFFER_KEYS.retry]);
   });
 
-  it("says nothing of a later repair of what it did bring in", async () => {
-    const installed = [CARDS, MUSIC];
-    const { store, installs, fail } = real({}, installed);
+  it("says so of a wait that ended in a failure once the Wi-Fi was back", async () => {
+    const over: Partial<MediaState> = { metered: true };
+    const { store, installs, fail } = real(over);
     await store.refresh();
     store.noteLaunchChecked();
-    pressMediaOffer(store, "en", MEDIA_OFFER_KEYS.download);
+    pressMediaOffer(store, "en", MEDIA_OFFER_KEYS.wifi);
     await vi.waitFor(() => expect(installs).toHaveLength(1));
-    installed.push(ART);
-    // The run ends with the pack on disk; then a check finds it damaged.
+    await fail(ART, "metered");
+    Object.assign(over, { metered: false });
+    window.dispatchEvent(new Event("online"));
+    await vi.waitFor(() => expect(installs).toHaveLength(2));
     await fail(ART, "offline");
-    installed.pop();
-    await store.refresh();
-    expect(mediaOffer(store, "en")).toBeNull();
+    expect(keys(store)).toEqual([MEDIA_OFFER_KEYS.retry]);
   });
 
-  it("offers no Try again without room, and says nothing of a download the player did not ask for here", async () => {
-    const { store, installs, fail } = real();
+  it("says nothing of a download the player did not ask for", async () => {
+    const { store, fail } = real();
     await store.refresh();
     store.noteLaunchChecked();
     record({ parts: ["cards", "art", "music"] });
     await store.start("en", new Set(["art"]), { wifiOnly: true });
     await fail(ART, "offline");
     expect(mediaOffer(store, "en")).toBeNull();
+  });
 
-    record();
+  it("says when there is no room, and Try again starts only once there is", async () => {
     const space: Partial<MediaState> = {};
-    const full = real(space);
-    await full.store.refresh();
-    full.store.noteLaunchChecked();
-    pressMediaOffer(full.store, "en", MEDIA_OFFER_KEYS.download);
-    await vi.waitFor(() => expect(full.installs).toHaveLength(1));
+    const { store, installs, fail, settle } = await pressed(space);
     Object.assign(space, { freeBytes: 1000 });
-    await full.store.refresh();
-    await full.fail(ART, "no space left");
-    expect(mediaOffer(full.store, "en")).toMatchObject({ detail: "Not enough free space for this.", buttons: [] });
+    await fail(ART, "no space left");
+    expect(mediaOffer(store, "en")!.detail).toBe("Not enough free space for this.");
+    pressMediaOffer(store, "en", MEDIA_OFFER_KEYS.retry);
+    await settle();
     expect(installs).toHaveLength(1);
+    Object.assign(space, { freeBytes: 1e12 });
+    pressMediaOffer(store, "en", MEDIA_OFFER_KEYS.retry);
+    await vi.waitFor(() => expect(installs).toHaveLength(2));
   });
 });
