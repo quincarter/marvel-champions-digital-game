@@ -92,9 +92,10 @@ function mediaNews(store: MediaDownloadStore | null, lang: CardLanguage): MediaN
   const noRoom = (packs: readonly MediaPackRequest[]): boolean =>
     state.freeBytes !== null && roomShort(bytesOf(packs), state.freeBytes, partialBytes(packs, state));
   const record = readMediaSetup();
-  const stopped = store.stopped.get();
-  // For another card language it is over: the catch-up fetches what the new one needs.
-  if (stopped?.lang === lang) return { kind: "failed", packs: stopped.packs, noRoom: noRoom(stopped.packs) };
+  const stopped = store.stopped(lang);
+  // Not after Not now on the first launch, which asks again at the next one.
+  if (stopped.length > 0 && (record.finished || record.playNow))
+    return { kind: "failed", packs: stopped, noRoom: noRoom(stopped) };
   const waiting = waitingPacks(store);
   // Only on mobile data: with no network "Download now" could not work (iOS calls that a wait for Wi-Fi too).
   const untold = state.metered && waiting.some((p) => !record.waitKnown.includes(p.sha256.toLowerCase()));
@@ -172,7 +173,7 @@ export function pressMediaOffer(store: MediaDownloadStore | null, lang: CardLang
     else if (news.kind === "waiting") markWaitKnown(news.packs);
     else markPartsAsked(news.parts);
   } else if (news.kind === "failed") {
-    if (key === MEDIA_OFFER_KEYS.retry) void store.retryStopped();
+    if (key === MEDIA_OFFER_KEYS.retry) void store.retryStopped(lang);
   } else if (news.kind === "waiting") {
     if (key !== MEDIA_OFFER_KEYS.now) return;
     forgetWaitKnown(news.packs);

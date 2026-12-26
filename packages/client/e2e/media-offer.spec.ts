@@ -8,7 +8,7 @@ import { openApp } from "./wave6-helpers-b.js";
 const banner = (page: Page) => page.locator("mc-title-banner");
 const button = (page: Page, key: string) => banner(page).locator(`[data-stop="${key}"]`);
 
-/** A player past the first launch, whose record says `record`; `shell` steers the simulated downloader from the start. */
+/** A player past the first launch, whose record says `record`; `metered` starts it on mobile data. */
 async function openTitle(page: Page, installed: string[], record: object, metered = false): Promise<void> {
   await installMediaShell(page, installed);
   // No update on offer, whatever GitHub's latest release is: its banner goes before the media's.

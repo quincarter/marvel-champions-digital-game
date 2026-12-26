@@ -280,7 +280,10 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     this.#noteChoice();
     // Everything asked for was installed already: nothing to wait for. A start queued behind another one (the music
     // player's or Settings' Download still starting) has an empty plan too, but nothing of the player's is in yet.
-    if ((await store.start(this.lang, this.picked, { wifiOnly: detail.wifiOnly, replace: true })) === "nothing")
+    if (
+      (await store.start(this.lang, this.picked, { wifiOnly: detail.wifiOnly, replace: true, asked: true })) ===
+      "nothing"
+    )
       this.#exit("done");
   }
 
@@ -300,7 +303,7 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     this.#wifiOnly = false;
     forgetWaitKnown(duePacks(store.packs, this.lang, this.picked, store.installedNames.get()));
     this.#noteChoice();
-    void store.start(this.lang, this.picked, { wifiOnly: false });
+    void store.start(this.lang, this.picked, { wifiOnly: false, asked: true });
   }
 
   #retry(): void {

@@ -41,7 +41,7 @@ function storeOf(
     running: value(over.running ?? false),
     starting: value(false),
     launchChecked: value(over.launchChecked ?? true),
-    stopped: value(null),
+    stopped: () => [],
     removing: value(false),
     checking: value(false),
     waitingForWifi: value(over.waiting !== undefined),
@@ -205,7 +205,9 @@ describe("a download started from the banner (#1721)", () => {
           void installs.push({ names: packs.map((p) => p.name), wifiOnly: options?.wifiOnly }),
         cancel: async () => {},
         remove: async () => {},
-        check: async () => [],
+        // The shells say `finished` at the end of these too.
+        check: async () => (finished(), []),
+        clear: async () => finished(),
         pick: async () => null,
         urlBase: () => "/",
         onProgress: async (l) => ((progress = l), () => {}),
@@ -220,13 +222,15 @@ describe("a download started from the banner (#1721)", () => {
       progress({ name: pack.name, phase: "done", received: pack.size, total: pack.size });
     };
     const finish = (): void => finished();
+    const report = (pack: (typeof PACKS)[number], error: string): void =>
+      progress({ name: pack.name, phase: "failed", received: 0, total: pack.size, error });
     /** The pack fails and the shell's run ends; answers once the store has settled that. */
     const fail = async (pack: (typeof PACKS)[number], error: string): Promise<void> => {
-      progress({ name: pack.name, phase: "failed", received: 0, total: pack.size, error });
+      report(pack, error);
       finished();
       await settle();
     };
-    return { store, installs, fail, done, finish, settle };
+    return { store, installs, fail, report, done, finish, settle };
   }
 
   it("never shows another offer in its place while it starts, for a second press to accept", async () => {
@@ -303,10 +307,74 @@ describe("a download started from the banner (#1721)", () => {
     expect(mediaOffer(cancelled.store, "en")).toBeNull();
   });
 
-  it("does not carry to another card language, whose own packs the catch-up fetches", async () => {
+  it("stays gone once closed or once everything is removed, whatever else the shell finishes", async () => {
+    const closed = await pressed();
+    await closed.fail(ART, "offline");
+    pressMediaOffer(closed.store, "en", MEDIA_OFFER_KEYS.close);
+    await closed.store.repair("en");
+    await closed.settle();
+    expect(closed.store.stopped("en")).toEqual([]);
+    const wiped = await pressed();
+    await wiped.fail(ART, "offline");
+    expect(await wiped.store.removeAll()).toBe("removed");
+    await wiped.settle();
+    expect(wiped.store.stopped("en")).toEqual([]);
+  });
+
+  it("is still told after a language change whose own download of it fails too, but never for the old cards", async () => {
     const { store, fail } = await pressed();
     await fail(ART, "offline");
-    expect(mediaOffer(store, "es")).toBeNull();
+    expect(keys(store)).toEqual([MEDIA_OFFER_KEYS.retry]);
+    // As the catch-up for the new language does.
+    void store.start("es", new Set(["cards", "art"]), { wifiOnly: true });
+    await vi.waitFor(() => expect(store.running.get()).toBe(true));
+    await fail(ART, "offline");
+    expect(store.stopped("es")).toEqual([ART]);
+
+    const cards = real({}, [MUSIC, ART]);
+    await cards.store.start("en", new Set(["cards"]), { asked: true });
+    await cards.fail(CARDS, "offline");
+    expect(cards.store.stopped("en")).toEqual([CARDS]);
+    expect(cards.store.stopped("es")).toEqual([]);
+  });
+
+  it("is told of each of two downloads, and forgotten only for the part removed", async () => {
+    const { store, installs, fail } = real({}, [CARDS]);
+    await store.start("en", new Set(["art"]), { wifiOnly: true, asked: true });
+    await store.start("en", new Set(["music"]), { wifiOnly: true, asked: true });
+    await fail(ART, "offline");
+    await vi.waitFor(() => expect(installs.at(-1)!.names).toEqual(["music-title"]));
+    await fail(MUSIC, "offline");
+    expect(store.stopped("en")).toEqual([ART, MUSIC]);
+    await store.remove(["music-title"]);
+    expect(store.stopped("en")).toEqual([ART]);
+  });
+
+  it("is told although a repair or a catch-up joined its wait for Wi-Fi", async () => {
+    const { store, installs, fail } = real({ metered: true }, [MUSIC]);
+    await store.start("en", new Set(["art"]), { wifiOnly: true, asked: true });
+    await fail(ART, "metered");
+    await store.start("en", new Set(["cards"]), { wifiOnly: true });
+    expect(installs.at(-1)!.names).toEqual(["card-art-core", "art-campaigns"]);
+    await fail(CARDS, "offline");
+    // The art never reported: it did not come in either. The cards were the game's own idea.
+    expect(store.stopped("en")).toEqual([ART]);
+  });
+
+  it("tries again what stopped for Wi-Fi beside a failure, once for a double press", async () => {
+    const over: Partial<MediaState> = {};
+    const { store, installs, fail, report } = real(over, [CARDS]);
+    await store.start("en", new Set(["art", "music"]), { wifiOnly: true, asked: true });
+    report(ART, "offline");
+    await fail(MUSIC, "metered");
+    expect(store.stopped("en")).toEqual([ART, MUSIC]);
+    void store.retryStopped("en");
+    void store.retryStopped("en");
+    await vi.waitFor(() => expect(installs).toHaveLength(2));
+    expect(installs[1]).toEqual(installs[0]);
+    report(ART, "offline");
+    await fail(MUSIC, "offline");
+    expect(installs).toHaveLength(2);
   });
 
   it("does not read as stopped when a language change drops its wait for Wi-Fi", async () => {
