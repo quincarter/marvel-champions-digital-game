@@ -5,5 +5,5 @@
   <rect x="0.5" y="0.5" width="194" height="47" rx="9.5" fill="none" stroke="#ffffff" stroke-opacity="0.18"/>
   <g transform="translate(26 24)"><rect x="-10" y="-8.5" width="20" height="17" rx="2.5" fill="none" stroke="#fff" stroke-width="2"/><path d="M-6 -3.5 L-2.5 0 L-6 3.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M0 4 H5.5" stroke="#fff" stroke-width="2" stroke-linecap="round"/></g>
   <text x="48" y="21" fill="#ffffff" font-family="'Segoe UI',-apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif" font-size="15" font-weight="700">Linux (AppImage)</text>
-  <text x="48" y="37" fill="#ffffff" fill-opacity="0.8" font-family="'Segoe UI',-apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif" font-size="11.5">v1.10.0 · English · Español</text>
+  <text x="48" y="37" fill="#ffffff" fill-opacity="0.8" font-family="'Segoe UI',-apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif" font-size="11.5">v1.11.0 · English · Español</text>
 </svg>
