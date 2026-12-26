@@ -164,7 +164,7 @@ async function cutSections(out) {
     content: `[data-history-link],.reel-nav{display:none !important}
       .reel{flex-wrap:wrap;gap:24px !important;scroll-marker-group:none !important}
       .reel figure{flex:0 0 calc(50% - 12px) !important}
-      .reel figure:first-child{flex-basis:100% !important}
+      .reel figure:first-child:nth-last-child(odd){flex-basis:100% !important}
       .reel::scroll-button(*){content:none !important}`,
   });
   const sections = await page.evaluate((pad) => {
