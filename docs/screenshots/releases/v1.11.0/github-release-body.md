@@ -6,39 +6,39 @@ All eleven campaigns have their own map to cross (#1688), and your heroes and th
 
 **[Lee el informe completo en español ↗](https://champions-digital-game.com/releases/v1.11.0/index.es.html)**
 
-![The Story So Far: a cover of campaign maps, 11 campaign maps, 145 changes, and 41 of them from one set of play notes](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/fa5a9a2c68095d63e427cf82c31cf39e07edc8d1/docs/screenshots/releases/v1.11.0/v1-11-0-release-01-the-numbers.jpg)
+![The Story So Far: a cover of campaign maps, 11 campaign maps, 145 changes, and 41 of them from one set of play notes](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/2abb968884c529ffc7aac26ebe781cbac2847f76/docs/screenshots/releases/v1.11.0/v1-11-0-release-01-the-numbers.jpg)
 
-![Eleven maps to cross: The Galaxy's Most Wanted's map and one for each of the other ten campaigns](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/fa5a9a2c68095d63e427cf82c31cf39e07edc8d1/docs/screenshots/releases/v1.11.0/v1-11-0-release-02-eleven-maps-to-cross.jpg)
+![Eleven maps to cross: The Galaxy's Most Wanted's map and one for each of the other ten campaigns](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/2abb968884c529ffc7aac26ebe781cbac2847f76/docs/screenshots/releases/v1.11.0/v1-11-0-release-02-eleven-maps-to-cross.jpg)
 
-![They talk back: a story line during a battle, banter in a one-off game, and the mission card that opens a battle](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/fa5a9a2c68095d63e427cf82c31cf39e07edc8d1/docs/screenshots/releases/v1.11.0/v1-11-0-release-03-they-talk-back.jpg)
+![They talk back: a story line during a battle, banter in a one-off game, and the mission card that opens a battle](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/2abb968884c529ffc7aac26ebe781cbac2847f76/docs/screenshots/releases/v1.11.0/v1-11-0-release-03-they-talk-back.jpg)
 
-![A market, a museum, an alarm: the Knowhere Market's keeper and the Collector's museum](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/fa5a9a2c68095d63e427cf82c31cf39e07edc8d1/docs/screenshots/releases/v1.11.0/v1-11-0-release-04-a-market-a-museum-an-alarm.jpg)
+![A market, a museum, an alarm: the Knowhere Market's keeper and the Collector's museum](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/2abb968884c529ffc7aac26ebe781cbac2847f76/docs/screenshots/releases/v1.11.0/v1-11-0-release-04-a-market-a-museum-an-alarm.jpg)
 
-![Splash pages: full-page pictures between missions, and a signature moment for each campaign](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/fa5a9a2c68095d63e427cf82c31cf39e07edc8d1/docs/screenshots/releases/v1.11.0/v1-11-0-release-05-splash-pages.jpg)
+![Splash pages: full-page pictures between missions, and a signature moment for each campaign](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/2abb968884c529ffc7aac26ebe781cbac2847f76/docs/screenshots/releases/v1.11.0/v1-11-0-release-05-splash-pages.jpg)
 
-![Know the mission: the Mission guide, and a setup screen that says which card is asking](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/fa5a9a2c68095d63e427cf82c31cf39e07edc8d1/docs/screenshots/releases/v1.11.0/v1-11-0-release-06-know-the-mission.jpg)
+![Know the mission: the Mission guide, and a setup screen that says which card is asking](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/2abb968884c529ffc7aac26ebe781cbac2847f76/docs/screenshots/releases/v1.11.0/v1-11-0-release-06-know-the-mission.jpg)
 
-![What happened, and why: the villain tearing through the page, the Aftermath and campaign rules put right](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/fa5a9a2c68095d63e427cf82c31cf39e07edc8d1/docs/screenshots/releases/v1.11.0/v1-11-0-release-07-what-happened-and-why.jpg)
+![What happened, and why: the villain tearing through the page, the Aftermath and campaign rules put right](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/2abb968884c529ffc7aac26ebe781cbac2847f76/docs/screenshots/releases/v1.11.0/v1-11-0-release-07-what-happened-and-why.jpg)
 
-![Break the fourth wall: Rock, Paper, Scissors as a versus scene, Tic-Tac-Toe on its 3×3 grid, and Blackout](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/fa5a9a2c68095d63e427cf82c31cf39e07edc8d1/docs/screenshots/releases/v1.11.0/v1-11-0-release-08-break-the-fourth-wall.jpg)
+![Break the fourth wall: Rock, Paper, Scissors as a versus scene, Tic-Tac-Toe on its 3×3 grid, and Blackout](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/2abb968884c529ffc7aac26ebe781cbac2847f76/docs/screenshots/releases/v1.11.0/v1-11-0-release-08-break-the-fourth-wall.jpg)
 
-![Eyes on the table: attachments as small cards, the card a pirate removes, and the Power Stone on its way to a new holder](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/fa5a9a2c68095d63e427cf82c31cf39e07edc8d1/docs/screenshots/releases/v1.11.0/v1-11-0-release-09-eyes-on-the-table.jpg)
+![Eyes on the table: attachments as small cards, the card a pirate removes, and the Power Stone on its way to a new holder](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/2abb968884c529ffc7aac26ebe781cbac2847f76/docs/screenshots/releases/v1.11.0/v1-11-0-release-09-eyes-on-the-table.jpg)
 
-![Read before you press: a warning when damage is a cost, amounts on target picks, the game log, and the card that won the game](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/fa5a9a2c68095d63e427cf82c31cf39e07edc8d1/docs/screenshots/releases/v1.11.0/v1-11-0-release-10-read-before-you-press.jpg)
+![Read before you press: a warning when damage is a cost, amounts on target picks, the game log, and the card that won the game](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/2abb968884c529ffc7aac26ebe781cbac2847f76/docs/screenshots/releases/v1.11.0/v1-11-0-release-10-read-before-you-press.jpg)
 
-![By the book: a notice when no option is left, and the rules fixes](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/fa5a9a2c68095d63e427cf82c31cf39e07edc8d1/docs/screenshots/releases/v1.11.0/v1-11-0-release-11-by-the-book.jpg)
+![By the book: a notice when no option is left, and the rules fixes](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/2abb968884c529ffc7aac26ebe781cbac2847f76/docs/screenshots/releases/v1.11.0/v1-11-0-release-11-by-the-book.jpg)
 
-![Plan the cameo: picking Cameo's ally, the Showcase, Spanish card search and your stats](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/fa5a9a2c68095d63e427cf82c31cf39e07edc8d1/docs/screenshots/releases/v1.11.0/v1-11-0-release-12-plan-the-cameo.jpg)
+![Plan the cameo: picking Cameo's ally, the Showcase, Spanish card search and your stats](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/2abb968884c529ffc7aac26ebe781cbac2847f76/docs/screenshots/releases/v1.11.0/v1-11-0-release-12-plan-the-cameo.jpg)
 
-![Your account, your call: importing a save file, ways to sign in and moving games to another account](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/fa5a9a2c68095d63e427cf82c31cf39e07edc8d1/docs/screenshots/releases/v1.11.0/v1-11-0-release-13-your-account-your-call.jpg)
+![Your account, your call: importing a save file, ways to sign in and moving games to another account](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/2abb968884c529ffc7aac26ebe781cbac2847f76/docs/screenshots/releases/v1.11.0/v1-11-0-release-13-your-account-your-call.jpg)
 
-![Tables, rooms and pockets: an Epic room's second table, room server backups and downloads in the background](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/fa5a9a2c68095d63e427cf82c31cf39e07edc8d1/docs/screenshots/releases/v1.11.0/v1-11-0-release-14-tables-rooms-and-pockets.jpg)
+![Tables, rooms and pockets: an Epic room's second table, room server backups and downloads in the background](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/2abb968884c529ffc7aac26ebe781cbac2847f76/docs/screenshots/releases/v1.11.0/v1-11-0-release-14-tables-rooms-and-pockets.jpg)
 
-![Also in v1.11.0: smaller fixes to setup, hovering cards, the deck builder and eliminated players](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/fa5a9a2c68095d63e427cf82c31cf39e07edc8d1/docs/screenshots/releases/v1.11.0/v1-11-0-release-15-also-in-v1-11-0.jpg)
+![Also in v1.11.0: smaller fixes to setup, hovering cards, the deck builder and eliminated players](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/2abb968884c529ffc7aac26ebe781cbac2847f76/docs/screenshots/releases/v1.11.0/v1-11-0-release-15-also-in-v1-11-0.jpg)
 
-![Thank you to @bluefireF5ran, @GarethMagi, @ZanVanSer, @zackburnley, @telemak0 and firedudeman750](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/fa5a9a2c68095d63e427cf82c31cf39e07edc8d1/docs/screenshots/releases/v1.11.0/v1-11-0-release-16-thank-you.jpg)
+![Thank you to @bluefireF5ran, @GarethMagi, @ZanVanSer, @zackburnley, @telemak0 and firedudeman750](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/2abb968884c529ffc7aac26ebe781cbac2847f76/docs/screenshots/releases/v1.11.0/v1-11-0-release-16-thank-you.jpg)
 
-![Code shipped since v1.10.0: 52 pull requests, 1,765 files, 110,313 lines added and 4,782 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/fa5a9a2c68095d63e427cf82c31cf39e07edc8d1/docs/screenshots/releases/v1.11.0/v1-11-0-release-17-code-shipped.jpg)
+![Code shipped since v1.10.0: 52 pull requests, 1,765 files, 110,313 lines added and 4,782 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/2abb968884c529ffc7aac26ebe781cbac2847f76/docs/screenshots/releases/v1.11.0/v1-11-0-release-17-code-shipped.jpg)
 
 ---
 
