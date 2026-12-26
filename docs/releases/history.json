@@ -1,4 +1,8 @@
 {
+  "v1.11.1": {
+    "title": "Art nobody offered you",
+    "summary": "If your app never asked you about the hero, scenario and comic art, the Title screen now offers it, with its size. It also says when an update's new pictures are waiting for Wi-Fi, and lets you download them right then. And the first press of E or the controller's Inspect button after using the mouse now turns the card over on the Inspect sheet."
+  },
   "v0.43.1": {
     "title": "Wiccan and Slingshot fixes",
     "summary": "Wiccan stops asking for an enemy with no boost to count, Slingshot uses her Action from your hand, and phones, tablets and the campaign deck builder get fixes."
