@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'Reloading the page in the middle of an online game no longer saves it with the wrong role or mode: Epic, Competitive and campaign games keep theirs in Past Games and stats (#1670)'
-time: 2026-12-24T07:26:17.0595119-05:00

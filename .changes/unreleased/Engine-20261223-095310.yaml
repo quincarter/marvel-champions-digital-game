@@ -1,3 +1,0 @@
-kind: Engine
-body: A removal of threat can read its amount for each scheme (removeThreat perTarget), as damage already could for each target; an ability can ask whether its card can heal a character (canHeal); and a removal reports that it took the last threat under both names, removedLastThreat and lastThreatRemoved; and a choice with no option left is logged as noOptionAvailable (#1655)
-time: 2026-12-23T09:53:10.2796347-05:00

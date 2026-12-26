@@ -1,3 +1,0 @@
-kind: Fixed
-body: When a player is eliminated, teammates' cards on or under that player's cards go back to their owners' discard piles (#1700)
-time: 2026-12-25T06:35:40.2293719-05:00

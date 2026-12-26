@@ -1,3 +1,0 @@
-kind: Fixed
-body: Tic-Tac-Toe and Blackout can no longer be used without a resource that fits an empty space, and ask for that resource before the character or scheme (#1655, thanks @bluefireF5ran)
-time: 2026-12-23T09:53:05.2439777-05:00

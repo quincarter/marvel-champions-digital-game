@@ -1,3 +1,0 @@
-kind: Engine
-body: A player's card removed from the game is open to every player, and the log's record of the move names the card whose ability removed it (#1655)
-time: 2026-12-23T16:33:29.452562-05:00

@@ -1,3 +1,0 @@
-kind: Docs
-body: The contributor and agent instructions now agree on where to look up rules, which FFG rulings count as newer than Rules Reference v1.8, and cleaning commit messages when a commit skips the hooks (reported by @bluefireF5ran). Every pull request now also gets a deep review of its correctness, design and tests, with the findings as inline comments.
-time: 2026-12-23T10:15:00.0000000-05:00
