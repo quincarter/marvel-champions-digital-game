@@ -62,7 +62,12 @@ export async function answerBriefing(page: Page): Promise<void> {
       (options.length > 0 ? options[Math.min(repeats, options.length - 1)] : undefined) ??
       first("rb-chip:") ??
       keys.find((k) => k === "call-decline");
-    if (!pick) throw new Error(`the Briefing asks something with no answerable control: ${sig}`);
+    if (!pick) {
+      // While the issue composes the page offers neither a question nor Open: only a page that stays so is a fault.
+      if (repeats > 6) throw new Error(`the Briefing asks something with no answerable control: ${sig}`);
+      await settle(page);
+      continue;
+    }
     await clickStop(page, pick, "CampaignBriefing");
     await settle(page);
   }

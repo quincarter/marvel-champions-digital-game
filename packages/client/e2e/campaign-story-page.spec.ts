@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activeScenes, openApp, settle, waitFor } from "./helpers.js";
+import { activeScenes, settle, waitFor } from "./helpers.js";
 import { clickStop, trackErrors, waitForScene } from "./wave6-helpers-a.js";
+import { openApp } from "./wave6-helpers-b.js";
 
 /**
  * Story pages (#1682): Shadowland's full-page picture stands before issue #1. Next turns it, Continue lands on the

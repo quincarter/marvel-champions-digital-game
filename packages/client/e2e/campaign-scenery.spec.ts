@@ -26,8 +26,16 @@ const withStore = <T>(page: Page, body: string): Promise<T> =>
     return await new Function("app", `return (async () => {const store = app.store; ${source}})()`)(appSession());
   }, body) as Promise<T>;
 
-const ANSWER_ALL = `for (let i = 0; i < 20; i++) { const l = store.state.legal?.actions; if (l?.kind !== "choice") break;
-  await store.resolveChoice(l.choice.options.slice(0, l.choice.minSelections).map((o) => o.optionId)); }`;
+/** Answers every open question with its first legal options. The store refuses an answer while the last one still resolves. */
+const ANSWER_ALL = `for (const end = Date.now() + 30000; Date.now() < end; ) {
+    const legal = store.state.legal?.actions;
+    if (store.state.game && legal && !store.state.inFlight) {
+      if (legal.kind !== "choice") break;
+      const { options, minSelections } = legal.choice;
+      if (await store.resolveChoice(options.slice(0, minSelections).map((o) => o.optionId))) continue;
+    }
+    await new Promise((done) => setTimeout(done, 50));
+  }`;
 
 async function openBattle(page: Page, campaign: string, stop: string): Promise<void> {
   await installWave6Helpers(page);
@@ -49,6 +57,7 @@ const CLEAR_THE_PRISON = `const game = () => store.state.game;
   const seat = () => game().players.find((p) => p.playerId === game().firstPlayerId);
   const { playerId } = seat();
   await store.dispatch({ type: "changeForm", playerId });
+  if (seat().identity.form !== "hero") throw new Error("the change of form was refused");
   const prison = Object.values(game().instances).find((i) => i.cardId === "04122" && i.tucked.length > 0);
   await store.dispatch({ type: "adjust", playerId,
     adjustment: { kind: "threat", instanceId: prison.instanceId, amount: 1 - prison.threat } });
