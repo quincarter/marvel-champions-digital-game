@@ -1,7 +1,7 @@
 # mc-moment-front-page
 
 Fear No Evil's signature moment on the campaign Aftermath and Finale (#1682): the Daily Bugle's front page, with a headline on the
-case just closed, the run's lead hero in newsprint and the run's other cases as side stories (MC60 pp. 8, 28).
+case just closed, the run's first hero still standing in newsprint and the run's other cases as side stories (MC60 pp. 8, 28).
 
 ```html
 <mc-moment-front-page .model="${frontPageMomentModel}"></mc-moment-front-page>

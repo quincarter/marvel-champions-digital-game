@@ -9,7 +9,7 @@ import { issueTitleIn, villainIn } from "../../campaign/campaign-text.js";
 import { t, tPlural } from "../../i18n/translate.js";
 import { idWords } from "../campaign-option-labels.js";
 import { formatCount } from "../number-format.js";
-import { winningEntryOf } from "./history.js";
+import { satOutSeats, standingHero, winningEntryOf } from "./history.js";
 import type { CampaignMomentModel, FrontPageStory } from "./moment.types.js";
 import type { MomentInput } from "./moment.js";
 
@@ -84,13 +84,7 @@ function storyOf(input: MomentInput, node: string, title: string): FrontPageStor
 export function fneMomentOf(input: MomentInput): CampaignMomentModel | null {
   const { record, definition, nodeId, heroes } = input;
   const won = winningEntryOf(input);
-  // A hero with no hit points recorded after this game sat it out or was defeated in it (expert campaign only): the
-  // page names those still standing.
-  const standing = heroes.filter((each) => {
-    const hp = record.seats.find((seat) => seat.seatNumber === each.seatNumber)?.fields.remainingHp;
-    return !(hp?.kind === "number" && hp.value === 0);
-  });
-  const hero = standing[0] ?? heroes[0];
+  const hero = won ? standingHero(heroes, won.entry) : undefined;
   if (!won || !hero) return null;
   const titleOf = (node: string): string =>
     issueTitleIn("fne", node, definition.graph.nodes.find((each) => each.id === node)?.label ?? node);
@@ -107,7 +101,14 @@ export function fneMomentOf(input: MomentInput): CampaignMomentModel | null {
     : !isMary(record, nodeId)
       ? t("moment.front.headline.won", values)
       : t(earnedTrust(record, nodeId) ? "moment.front.headline.trust" : "moment.front.headline.stopped", values);
-  const team = standing.length || 1;
+  // The players win, the defeated one too (MC60 p. 23); only a seat that came into this game at 0 hit points and took
+  // no part in its Victory steps sat it out.
+  const out = satOutSeats(won.entry);
+  const played = heroes.filter((each) => {
+    const before = won.entry.logBefore.seats.find((seat) => seat.seatNumber === each.seatNumber)?.fields.remainingHp;
+    return !(out.has(each.seatNumber) && before?.kind === "number" && before.value === 0);
+  });
+  const team = played.length || 1;
   const deck = [
     tPlural(finale ? "moment.front.deck.kingpin" : "moment.front.deck.won", team, values),
     ...(lostBefore > 0 ? [tPlural("moment.front.retries", lostBefore)] : []),

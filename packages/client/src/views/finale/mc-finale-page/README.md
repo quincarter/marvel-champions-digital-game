@@ -23,6 +23,6 @@ The campaign's last page: the comic grid beside the copy, or a page spread over 
 - `__tests__/`: the tests
 
 A campaign with a signature moment of its last win (`model.moment`, `components/campaign/moments/`, #1682) shows it
-above the run panel. On a wide screen the moment is compact, the run panel scrolls in the room left and the headline
-stands on one line above the buttons (a page spread takes the grid's place beside them). A phone, which scrolls, shows
-the moment after the comic, before the headline.
+above the run panel. On a wide screen the moment is compact, it and the run panel share one scroller (with a bottom fade
+while there is more) and the headline stands on one line above the buttons (a page spread takes the grid's place beside them). A phone, which scrolls, shows
+the moment after the comic, before the headline; held sideways, before the comic.

@@ -8,7 +8,7 @@ import { t, tPlural, type MessageKey } from "../../i18n/translate.js";
 import { reputationNodesOf } from "../campaign-dossier-model.js";
 import { crossedNodesOf } from "../campaign-recap-nodes.js";
 import { formatCount } from "../number-format.js";
-import { winningEntryOf } from "./history.js";
+import { standingHero, winningEntryOf } from "./history.js";
 import type { CampaignMomentModel, WebMomentNode } from "./moment.types.js";
 import type { MomentInput } from "./moment.js";
 
@@ -39,9 +39,10 @@ export function smMomentOf(input: MomentInput): CampaignMomentModel | null {
   const { record, definition, heroes } = input;
   const won = winningEntryOf(input);
   const nodes = reputationNodesOf(definition);
-  const hero = heroes[0];
-  if (!won || !hero || nodes.length === 0) return null;
+  if (!won || nodes.length === 0) return null;
   const { at, entry: winning } = won;
+  const hero = standingHero(heroes, winning);
+  if (!hero) return null;
   const field = nodes[0]!.field;
   const before = valueOf(winning.logBefore.shared, field);
   const after = valueOf(record.shared, field);

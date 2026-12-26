@@ -17,6 +17,7 @@ const h = vi.hoisted(() => ({
   wonTrors: true,
   wonExpert: false,
   runAsked: [] as unknown[],
+  momentAsked: [] as unknown[][],
 }));
 
 vi.mock("../../../session.js", () => ({
@@ -49,7 +50,12 @@ vi.mock("../start-route.js", () => ({
   campaignStartTarget: (id: string, expert: boolean) => ({ key: "CampaignBriefing", data: { id, expert } }),
 }));
 vi.mock("../../../views/finale/mc-finale-page/mc-finale-page.js", () => ({}));
-vi.mock("../moment-model.js", () => ({ runMomentOf: () => null }));
+vi.mock("../moment-model.js", () => ({
+  runMomentOf: (record: unknown, nodeId: string) => {
+    h.momentAsked.push([record, nodeId]);
+    return { kind: "moment-of", nodeId };
+  },
+}));
 vi.mock("./page-model.js", () => ({ finalePageModelOf: (input: unknown) => input }));
 vi.mock("../../../ui/transitions.js", () => ({
   requestScreenAsync: async (_scene: unknown, key: string, data: unknown) => {
@@ -77,6 +83,7 @@ afterEach(() => {
   h.wonTrors = true;
   h.wonExpert = false;
   h.runAsked.length = 0;
+  h.momentAsked.length = 0;
 });
 
 const flush = async (): Promise<void> => {
@@ -96,6 +103,7 @@ interface Painted {
   status: { kind: string; retry?: boolean } | null;
   record: unknown;
   runProgress: unknown;
+  moment: unknown;
 }
 
 function open(stops: readonly string[] = ["primary"]) {
@@ -152,6 +160,21 @@ describe("the Finale screen", () => {
     await flush();
     expect(h.runAsked).toEqual([{ id: "run-1", gameIds: ["g1"], finishedAt: 200 }]);
     expect(painted().runProgress).toEqual({ points: 60, earned: [], nearest: [], playedMs: 60_000 });
+  });
+
+  it("asks for the last scenario's moment and hands it to the page, only once a run is up (#1682)", async () => {
+    const one = open();
+    expect(one.painted().moment).toBeNull();
+    expect(h.momentAsked).toEqual([]);
+    await one.loaded();
+    expect(one.painted().moment).toEqual({ kind: "moment-of", nodeId: "n9" });
+    expect(h.momentAsked).toEqual([[RECORD, "n9"]]);
+    h.momentAsked.length = 0;
+    const two = open();
+    h.records.shift()!(Promise.reject(new Error("storage")));
+    await flush();
+    expect(two.painted().moment).toBeNull();
+    expect(h.momentAsked).toEqual([]);
   });
 
   it("says a missing run plainly, and offers Try again after a failed read", async () => {

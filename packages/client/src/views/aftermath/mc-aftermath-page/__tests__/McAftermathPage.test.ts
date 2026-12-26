@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import "@mc/ui";
 import {
   bar,
@@ -12,6 +12,7 @@ import {
   story,
   wordsOf,
 } from "../../../../components/aftermath/test-support.js";
+import { fakeScreen } from "../../../../dom/screen-watch.test-support.js";
 import type { AftermathEvent } from "../../../../components/aftermath/aftermath.types.js";
 import type { AftermathPageModel } from "../mc-aftermath-page.types.js";
 import "../mc-aftermath-page.js";
@@ -148,5 +149,44 @@ describe("mc-aftermath-page", () => {
     expect(wordsOf(el)).toContain("WHAT WENT IN THE LOG");
     const still = await mount("mc-aftermath-page", { model: { ...summary, reducedMotion: true } });
     expect(still.hasAttribute("entering")).toBe(false);
+  });
+});
+
+describe("mc-aftermath-page: where a phone's story stands beside a moment (#1682)", () => {
+  const moment = {
+    kind: "shards",
+    key: "story-order",
+    covers: "missions",
+    reducedMotion: true,
+    heading: "The crystal",
+    summary: "Mission won.",
+    pictureLabel: "A crystal.",
+    shards: [],
+    overseer: null,
+    earlierOverseers: null,
+    note: null,
+  } as const;
+  /** The story inside the scroller, and what the moment and the columns stand in, as they come. */
+  const order = async (height: number, withMoment: boolean): Promise<string[]> => {
+    const screen = fakeScreen(860, height);
+    const el = document.createElement("mc-aftermath-page");
+    el.model = { ...base, phone: true, ...(withMoment ? { moment } : {}) };
+    screen.host.append(el);
+    await el.updateComplete;
+    return [...el.scroller!.children].map((node) => node.className);
+  };
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("is last on a short phone with a moment, so the moment is seen as it plays", async () => {
+    expect(await order(360, true)).toEqual(["content", "inline-story"]);
+  });
+
+  it("stays first on a short phone without one", async () => {
+    expect(await order(360, false)).toEqual(["inline-story", "content"]);
+  });
+
+  it("stays first on a tall phone with one", async () => {
+    expect(await order(844, true)).toEqual(["inline-story", "content"]);
   });
 });

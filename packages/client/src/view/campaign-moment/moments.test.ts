@@ -1,9 +1,20 @@
 /** The front page, the Board and the shards against real runs' logs: only what each log says. */
 import { beforeAll, describe, expect, it } from "vitest";
 import { AOA_MISSIONS, AOA_OVERSEERS } from "@mc/cards";
+import { cardId } from "@mc/content";
+import type { CampaignChoiceAnswer, GameState, InstanceId } from "@mc/engine";
+import { MemoryGameStorage } from "../../engine/game-storage.js";
+import { EngineSessionCore } from "../../engine/session-core.js";
 import { POOL_CARDS, POOL_DEPS } from "../../content/pool.js";
 import { CampaignService } from "../../campaign/campaign-service.js";
-import { seedAoaRun, seedAosRun, seedFneRun } from "../../campaign/dev-fixtures.js";
+import {
+  seedAoaRun,
+  seedAosRun,
+  seedFinishedRun,
+  seedFneFresh,
+  seedFneRun,
+  seedGmwRun,
+} from "../../campaign/dev-fixtures.js";
 import { MemoryCampaignStorage, type CampaignRecord } from "../../engine/campaign-storage.js";
 import { campaignRecapOf } from "../campaign-recap-model.js";
 import { campaignMomentOf } from "./moment.js";
@@ -57,6 +68,19 @@ const withTrust = (record: CampaignRecord, node: string, trust: boolean): Campai
       : entry,
   ),
 });
+
+/** `record`'s next game composed on the case `node`; every other question takes its first options. */
+const composeCase = async (record: CampaignRecord, node: string): Promise<CampaignRecord> => {
+  const answers: CampaignChoiceAnswer[] = [];
+  for (let guard = 0; guard < 24; guard++) {
+    const result = await service.compose(record, answers);
+    if (result.kind === "done") return result.record;
+    const { instructionId, slot, seatNumber, options, optional, count } = result.choice;
+    const picked = slot === "node" ? [node] : optional ? [] : options.slice(0, count);
+    answers.push({ instructionId, slot, seatNumber, picked });
+  }
+  throw new Error("too many questions");
+};
 
 describe("the Fear No Evil front page", () => {
   let one: CampaignRecord;
@@ -118,6 +142,74 @@ describe("the Fear No Evil front page", () => {
     }
   });
 
+  it("counts the players who played, the one defeated in the game too, not one who sat it out (MC60 p. 23)", () => {
+    const node = lastWon(one);
+    const zeroFor = (seatNumber: number) => ({
+      instructionId: "mc60.victory.defeated-hp",
+      text: "",
+      citation: "",
+      kind: "betweenGames" as const,
+      writes: [
+        { field: "remainingHp", seatNumber, mode: "set" as const, value: { kind: "number" as const, value: 0 } },
+      ],
+      choices: [],
+      removedFromCampaign: [],
+      grants: [],
+    });
+    const entry = one.history[0]!;
+    const defeated: CampaignRecord = { ...one, history: [{ ...entry, steps: [...entry.steps, zeroFor(1)] }] };
+    const page = moment<FrontPageMomentModel>(defeated, node)!;
+    expect(page.hero.name).toBe("Echo");
+    expect(page.deck).toContain("and the team close the case");
+    const satOut: CampaignRecord = {
+      ...defeated,
+      history: [
+        {
+          ...defeated.history[0]!,
+          logBefore: {
+            ...entry.logBefore,
+            seats: entry.logBefore.seats.map((seat) =>
+              seat.seatNumber === 1 ? { ...seat, fields: { remainingHp: { kind: "number", value: 0 } } } : seat,
+            ),
+          },
+        },
+      ],
+    };
+    expect(moment<FrontPageMomentModel>(satOut, node)!.deck).toMatch(/^Echo closes the case: /);
+  });
+
+  it("pictures a hero who came back from 0 hit points and won, whatever the log still reads", () => {
+    const node = lastWon(one);
+    const stale: CampaignRecord = {
+      ...one,
+      seats: one.seats.map((seat) => ({ ...seat, fields: { remainingHp: { kind: "number", value: 0 } } })),
+    };
+    expect(moment<FrontPageMomentModel>(stale, node)!.hero.name).toBe("Daredevil");
+  });
+
+  it("reads Trust Established as a real won game writes it", async () => {
+    const composed = await composeCase(await seedFneFresh(service), "protection-racket");
+    const core = new EngineSessionCore({ storage: new MemoryGameStorage() });
+    const started = await core.start(service.launchConfig(composed));
+    const state: GameState = { ...started.snapshot.state, cardPool: started.cardPool };
+    const template = Object.values(state.instances)[0]!;
+    const psyche = { ...template, instanceId: "test-psyche" as InstanceId, cardId: cardId("60112"), threat: 2 };
+    const folded = await service.foldState(
+      composed,
+      {
+        ...state,
+        instances: { ...state.instances, [psyche.instanceId]: { ...psyche, faceup: true, attachedTo: null } },
+        villainArea: [...state.villainArea, psyche.instanceId],
+        outcome: { result: "win", reason: "villainDefeated" },
+      },
+      [],
+      [],
+    );
+    expect(folded.kind).toBe("done");
+    const record = withVillain((folded as { record: CampaignRecord }).record, "protection-racket", "typhoid_mary");
+    expect(moment<FrontPageMomentModel>(record, "protection-racket")!.headline).toBe("Typhoid Mary won over!");
+  });
+
   it("counts the lost games it took", () => {
     const node = lastWon(one);
     const entry = one.history[0]!;
@@ -141,16 +233,12 @@ describe("the Fear No Evil front page", () => {
     }
   });
 
-  it("names a hero still standing, and one alone on their own", () => {
-    const node = lastWon(one);
-    const satOut: CampaignRecord = {
-      ...one,
-      seats: one.seats.map((seat, index) =>
-        index === 0 ? { ...seat, fields: { ...seat.fields, remainingHp: { kind: "number", value: 0 } } } : seat,
-      ),
-    };
-    expect(moment<FrontPageMomentModel>(satOut, node)!.hero.name).toBe("Echo");
-    const alone = moment<FrontPageMomentModel>({ ...one, seats: one.seats.slice(0, 1) }, node, HEROES.slice(0, 1))!;
+  it("tells one hero alone on their own", () => {
+    const alone = moment<FrontPageMomentModel>(
+      { ...one, seats: one.seats.slice(0, 1) },
+      lastWon(one),
+      HEROES.slice(0, 1),
+    )!;
     expect(alone.deck).toMatch(/^Daredevil closes the case: /);
   });
 
@@ -283,4 +371,44 @@ describe("the M'Kraan shards", () => {
     };
     expect(moment(none, node)).toBeNull();
   });
+});
+
+describe("the moment on a finished campaign's last page", () => {
+  it("is the Kingpin's front page after Fear No Evil's last win", async () => {
+    const record = await seedFinishedRun(service, "fne");
+    expect(lastWon(record)).toBe("kingpin");
+    const m = moment<FrontPageMomentModel>(record, "kingpin")!;
+    expect(m.headline).toBe("Kingpin falls!");
+    expect(m.deck).toMatch(/and the team take him down and win the campaign\./);
+    expect(m.note).toBeNull();
+  }, 120_000);
+
+  it.each([
+    ["trors", null],
+    ["gmw", null],
+    ["mts", null],
+    ["sm", "web"],
+    ["mut_gen", null],
+    ["next_evol", null],
+    ["aoa", null],
+    ["aos", null],
+    ["mojo", null],
+    ["fne", "front-page"],
+    ["shadowland", null],
+  ] as const)(
+    "%s shows %s",
+    async (campaignId, kind) => {
+      // Two boxes end only through their own seeds: the Market asks too much, and Apocalypse needs its missions.
+      const record =
+        campaignId === "gmw"
+          ? await seedGmwRun(service, "finished")
+          : campaignId === "aoa"
+            ? await seedAoaRun(service, "finished")
+            : await seedFinishedRun(service, campaignId);
+      expect(record.status).toBe("won");
+      const m = moment<{ kind: string }>(record, lastWon(record));
+      expect(m?.kind ?? null).toBe(kind);
+    },
+    120_000,
+  );
 });
