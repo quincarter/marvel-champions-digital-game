@@ -21,6 +21,7 @@ import {
   activeAbilityRefs,
   boostIconsFor,
   cardOf,
+  categoriesOf,
   ENEMY_TEAM_CHOICE_INSTRUCTION,
   ENEMY_TEAM_CHOICE_RULE,
   faceVisible,
@@ -38,6 +39,7 @@ import type {
   InstanceId,
   PendingChoice,
   PlayerId,
+  TriggerEvent,
 } from "@mc/engine";
 import { facedownUntilLater } from "./facedown-history.js";
 import { cardMentionsOf, type LogCardMention } from "./log-card-mentions.js";
@@ -190,6 +192,8 @@ export type ActivationBeat =
         readonly labeled?: true;
       } | null;
       readonly resolved: AttackBreakdown | null;
+      /** The attack has resolved and its damage is still on its way: every beat until it lands answers the attack. */
+      readonly landing?: true;
     }
   | {
       readonly kind: "scheme";
@@ -240,6 +244,22 @@ export interface WalkthroughBeat {
   readonly activeChange?: ActiveVillainChange;
   /** The beat narrates retaliate damage dealt back to an attacker, which the recap lists on the attack's row. */
   readonly retaliate?: true;
+  /**
+   * The beat narrates what a boost card's own "Boost" ability did, where the event names the card behind it: damage
+   * (Concussive Blast's 1 to each character you control), threat, a status, healing, an exhaust, a discard. It is
+   * no part of the activation's sum, so the recap lists it on the activation's row (#1712).
+   */
+  readonly boostEffect?: true;
+  /**
+   * The card this beat saw leave play (defeated, or discarded), so the recap can list an ally's on the row of the
+   * activation it happened in (#1712). Absent for a facedown card, a minion whatever is under it.
+   */
+  readonly leftPlay?: { readonly instanceId: InstanceId; readonly cardId: CardId };
+  /**
+   * The beat narrates damage to an identity or an ally that is not the activation's own hit, which its sum already says
+   * (Radioactive Man's 1 damage to each character, an overkill spill, each share of a divided attack; #1712).
+   */
+  readonly friendlyHurt?: true;
   /** The boost card this beat turned faceup (`boostCardFlipped`), so the reveal can stop on one with a Boost ability (#1342). */
   readonly boostInstanceId?: InstanceId;
   /** The seat the event is attributable to (its `playerId` / `controllerId`), or null when none is. */
@@ -254,6 +274,79 @@ const seatOfEvent = (event: GameEvent): PlayerId | null => {
   if ("controllerId" in event && typeof event.controllerId === "string") return event.controllerId;
   return null;
 };
+
+/** The card an event names as the one behind it, if it names one. */
+const sourceOfEvent = (event: GameEvent): InstanceId | null => {
+  if (event.type === "cardDiscardedFromHand") {
+    return event.why && "sourceInstanceId" in event.why ? event.why.sourceInstanceId : null;
+  }
+  if (event.type === "cardDiscardedFromEncounterDeck") return event.by;
+  if (event.type === "activationCancelled") return event.byInstanceId;
+  return "sourceInstanceId" in event ? (event.sourceInstanceId ?? null) : null;
+};
+
+/** The event is the doing of one of the activation's boost cards (`WalkthroughBeat.boostEffect`). */
+const isBoostEffect = (event: GameEvent, activation: ActivationBeat): boolean => {
+  const source = sourceOfEvent(event);
+  return source !== null && activation.boosts.some((boost) => boost.instanceId === source);
+};
+
+/** The faceup card an event says left play (`WalkthroughBeat.leftPlay`). */
+const leftPlayOf = (event: GameEvent): WalkthroughBeat["leftPlay"] =>
+  (event.type === "characterDefeated" || event.type === "cardDiscardedFromPlay") && !event.facedownAs
+    ? { instanceId: event.instanceId, cardId: event.cardId }
+    : undefined;
+
+type DamageTrigger = Extract<TriggerEvent, { kind: "dealDamage" }>;
+
+/** The damage event is `enemyId`'s own attack's (not a spill, nor sent to a character the attack is not against). */
+const isAttackDamage = (event: DamageTrigger, enemyId: InstanceId): boolean =>
+  event.fromAttack && event.sourceInstanceId === enemyId && !!event.parentFrameId && event.notAttacked !== true;
+
+/**
+ * Whether the damage logged at `at` hurt one of the players' characters beyond `activation`'s own hit
+ * (`WalkthroughBeat.friendlyHurt`). The engine says which it is on the `triggerEvent` it logs as that damage resolves,
+ * with what the target was as it took it (a facedown Drone is no ally).
+ */
+function isFriendlyHurt(
+  events: readonly GameEvent[],
+  at: number,
+  state: GameState,
+  activation: ActivationBeat | null,
+): boolean {
+  const event = events[at];
+  if (event?.type !== "damageDealt" && event?.type !== "damagePlaced") return false;
+  const target = event.targetInstanceId;
+  let divided = false;
+  let damage: DamageTrigger | undefined;
+  for (let i = at + 1; event.type === "damageDealt" && i < events.length && !damage; i++) {
+    const later = events[i]!;
+    if (later.type === "damageGroupResolved" && later.frameId === event.frameId) divided = later.members.length > 1;
+    if (later.type === "triggerEvent" && later.phase === "resolved" && later.event.kind === "dealDamage") {
+      if (later.event.targetInstanceId === target) damage = later.event;
+    }
+  }
+  const was = damage?.targetAsDamaged?.was;
+  const categories = was?.categories ?? (facedownUntilLater(events, at, target) ? [] : categoriesOf(state, target));
+  if (!categories.some((category) => category === "identity" || category === "ally")) return false;
+  const own =
+    activation?.kind === "attack" &&
+    activation.resolved?.targetInstanceId === target &&
+    !divided &&
+    // Not logged yet when a choice interrupts the damage as it lands: the attack is then still waiting for this hit.
+    (damage
+      ? isAttackDamage(damage, activation.enemyInstanceId) && !damage.indirect
+      : activation.landing === true && event.sourceInstanceId === activation.enemyInstanceId);
+  return !own;
+}
+
+/** The engine is done with the damage of `enemyId`'s attack: it landed, came to nothing, or the attack is over. */
+const settlesAttack = (event: GameEvent, enemyId: InstanceId): boolean =>
+  event.type === "triggerEvent" &&
+  event.phase !== "initiated" &&
+  (event.event.kind === "dealDamage"
+    ? isAttackDamage(event.event, enemyId)
+    : event.event.kind === "enemyAttack" && event.event.enemyInstanceId === enemyId);
 
 export type StepStatus = "done" | "active" | "pending";
 
@@ -469,9 +562,16 @@ export function appendWalkthrough(
     else tables.push({ atBeat, game });
   };
 
-  const push = (text: string, pause: Pause | null, event?: GameEvent, cards: readonly LogCardMention[] = []): void => {
+  const push = (
+    text: string,
+    pause: Pause | null,
+    event?: GameEvent,
+    cards: readonly LogCardMention[] = [],
+    friendlyHurt = false,
+  ): void => {
     if (!inPhase()) return;
     const revealing = activeIndex === VILLAIN_STEPS.indexOf("revealEncounterCards") ? revealed.at(-1) : undefined;
+    const leftPlay = event && leftPlayOf(event);
     beats[activeIndex]!.push({
       id: `beat-${nextBeatId++}`,
       text,
@@ -481,6 +581,9 @@ export function appendWalkthrough(
       ...(event ? { eventType: event.type, seatId: seatOfEvent(event) } : {}),
       ...(startsActivation ? { startsActivation: true as const } : {}),
       ...(event?.type === "damageDealt" && event.retaliate ? { retaliate: true as const } : {}),
+      ...(event && activation && isBoostEffect(event, activation) ? { boostEffect: true as const } : {}),
+      ...(leftPlay ? { leftPlay } : {}),
+      ...(friendlyHurt ? { friendlyHurt: true as const } : {}),
       ...(event?.type === "boostCardFlipped" ? { boostInstanceId: event.instanceId } : {}),
       ...(event?.type === "encounterCardRevealed" && event.inPlay ? { inPlay: true as const } : {}),
       ...(event?.type === "activeVillainChanged"
@@ -712,8 +815,9 @@ export function appendWalkthrough(
           defenseReduction: event.defenseReduction,
           damageDealt: event.damageDealt,
         };
+        const landing = event.damageDealt > 0 ? { landing: true as const } : {};
         if (activation?.kind === "attack" && ongoing(event.enemyInstanceId)) {
-          activation = { ...activation, resolved };
+          activation = { ...activation, resolved, ...landing };
         } else {
           // An effect's attack (no `enemyActivated`): the seat is whoever's identity it hit, else the revealing seat.
           const hit = state.players.find((seat) => seat.identity.instanceId === event.targetInstanceId);
@@ -725,6 +829,7 @@ export function appendWalkthrough(
             boosts: carried,
             defender: null,
             resolved,
+            ...landing,
           };
           if (carried.length === 0) startsActivation = true;
         }
@@ -761,6 +866,11 @@ export function appendWalkthrough(
       if (role) activation = { ...activation, enemyFacedownAs: role };
     }
 
+    if (activation?.kind === "attack" && activation.landing && settlesAttack(event, activation.enemyInstanceId)) {
+      const { landing: _landing, ...landed } = activation;
+      activation = landed;
+    }
+
     // Everything else reuses the log's wording, so the walkthrough and the log
     // never describe the same beat two different ways.
     const described = logLine(event, state, viewer, deps, false, undefined, {
@@ -770,7 +880,8 @@ export function appendWalkthrough(
     });
     if (described) {
       const text = beatTextWithStatus(described);
-      push(text, null, event, inPhase() ? cardMentionsOf(text, state, events, at) : []);
+      const cards = inPhase() ? cardMentionsOf(text, state, events, at) : [];
+      push(text, null, event, cards, isFriendlyHurt(events, at, state, activation));
       startsActivation = false;
     }
   }

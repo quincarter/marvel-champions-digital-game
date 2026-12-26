@@ -29,6 +29,7 @@ import { hoverCardMark, noteHoverCard, scrollHoverCards } from "./card-hover-pre
 import { drawSeatAvatar } from "./seat-avatar.js";
 import { bindHoldTarget } from "./hold-target.js";
 import { McScrollRegion } from "./scroll-region.js";
+import { onTap } from "./tap.js";
 import { textStyle } from "./theme.js";
 import type { RailHint } from "./villain-rail-panel.js";
 import { McButton, fitText, label } from "./widgets.js";
@@ -85,7 +86,7 @@ const sentence = (text: string): string => text.charAt(0).toUpperCase() + text.s
 
 export function drawVillainRecapPanel(scene: Phaser.Scene, args: RecapPanelArgs): RecapPanelResult {
   const { formFactor, recap } = args;
-  const phone = formFactor === "phone";
+  const phone = formFactor === "phone" || formFactor === "phoneLandscape";
   const dockedKind = args.docked?.kind;
   const layout =
     dockedKind === "rail" || dockedKind === "band"
@@ -165,13 +166,19 @@ export function drawVillainRecapPanel(scene: Phaser.Scene, args: RecapPanelArgs)
       ink.label,
     );
   }
-  recap.changes.forEach((change, i) => drawTile(scene, layout.tiles[i]!, change, phone));
+  const drawTiles = (): void => recap.changes.forEach((change, i) => drawTile(scene, layout.tiles[i]!, change, phone));
+  if (!layout.tilesScroll) drawTiles();
 
   // Steps.
   layout.regions.forEach((region, regionIndex) => {
     const from = scene.children.list.length;
     const hoverMark = hoverCardMark(scene);
     let y = region.y;
+    if (layout.tilesScroll && regionIndex === 0) {
+      drawTiles();
+      const last = layout.tiles.at(-1)!;
+      y = last.y + last.height + 10;
+    }
     const scroll = args.scrolls[regionIndex]!;
     recap.columns.forEach((column, stepIndex) => {
       if (layout.stepRegion[stepIndex] !== regionIndex) return;
@@ -231,11 +238,13 @@ function drawTile(scene: Phaser.Scene, rect: Rect, change: RecapChange, phone: b
   const g = scene.add.graphics();
   g.lineStyle(border.control, accentColor, 1);
   g.strokeRect(rect.x, rect.y, rect.width, rect.height);
-  const padX = phone || rect.width < 130 ? 8 : 14;
+  const padX = phone || rect.width < 140 ? 8 : 14;
+  // Many tiles down the tablet's rail are short: the phone's spacing, or the figures run into the label.
+  const tight = phone || rect.height < 52;
   const labelText = label(
     scene,
     rect.x + padX,
-    rect.y + (phone ? 6 : 10),
+    rect.y + (tight ? 6 : 10),
     change.label,
     typeRole.label,
     accentColor,
@@ -244,26 +253,29 @@ function drawTile(scene: Phaser.Scene, rect: Rect, change: RecapChange, phone: b
   // A narrow tile cuts the name only as a last resort, and never its "· YOU" tag (`fitTileLabel`). A tall tile first
   // lets the label take a second line, with its letters closed up: "THE MASTER OF / TIME" reads where "THE MASTE…" does not.
   const labelRoom = rect.width - padX * 2;
-  labelText.setText(
-    fitTileLabel(change.label, (candidate) => {
-      labelText.setText(candidate);
-      return labelText.width <= labelRoom;
-    }),
-  );
+  const fitLabel = (): void => {
+    labelText.setText(
+      fitTileLabel(change.label, (candidate) => {
+        labelText.setText(candidate);
+        return labelText.width <= labelRoom;
+      }),
+    );
+  };
+  fitLabel();
+  // Closing the letters up keeps "IRON MAN · YOU" whole on a tile a little too narrow for it.
+  if (labelText.text.includes("…") && rect.height < 70) {
+    labelText.setLetterSpacing(0);
+    fitLabel();
+  }
   if (labelText.text.includes("…") && !phone && rect.height >= 70) {
     labelText.setLetterSpacing(0).setWordWrapWidth(labelRoom).setText(change.label);
     if (labelText.getWrappedText().length > 2) {
       labelText.setLetterSpacing(typeRole.label.letterSpacing ?? 0).setWordWrapWidth(0);
-      labelText.setText(
-        fitTileLabel(change.label, (candidate) => {
-          labelText.setText(candidate);
-          return labelText.width <= labelRoom;
-        }),
-      );
+      fitLabel();
     }
   }
-  const size = phone ? 18 : rect.height >= 70 ? 26 : 20;
-  const numberY = rect.y + rect.height - size - (phone ? 6 : 10);
+  const size = tight ? 18 : rect.height >= 70 ? 26 : 20;
+  const numberY = rect.y + rect.height - size - (tight ? 6 : 10);
   const bigSpec = { ...typeRole.barTitle, size };
   const small = { ...typeRole.statSmall, size: Math.round(size * 0.65) };
   if (change.text !== null) {
@@ -275,7 +287,9 @@ function drawTile(scene: Phaser.Scene, rect: Rect, change: RecapChange, phone: b
   }
   const unchanged = change.from === change.to;
   const main =
-    unchanged && change.kind !== "threat" ? `${change.to ?? "–"}` : `${change.from ?? "–"} → ${change.to ?? "–"}`;
+    unchanged && change.kind !== "threat" && change.kind !== "allyHp"
+      ? `${change.to ?? "–"}`
+      : `${change.from ?? "–"} → ${change.to ?? "–"}`;
   const bigText = scene.add.text(rect.x + padX, numberY, main, textStyle(bigSpec, surface.paper.hex)).setOrigin(0, 0);
   const room = rect.width - padX * 2;
   // The figures keep their size: the words after them give way first ("/12 THREAT" to "/12" to nothing), and only
@@ -605,5 +619,6 @@ function drawToggle(
     .zone(rect.x, rect.y, rect.width, rect.height)
     .setOrigin(0, 0)
     .setInteractive({ useHandCursor: true });
-  zone.on("pointerup", onToggle);
+  // The steps scroll right above it: a swipe that lifts here is not a press (#227).
+  onTap(zone, onToggle);
 }

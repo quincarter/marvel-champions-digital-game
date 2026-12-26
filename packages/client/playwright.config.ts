@@ -131,6 +131,7 @@ export default defineConfig({
         "app-sign-in.spec.ts",
         "attack-targets-loading.spec.ts",
         "killer-instinct-boost-card.spec.ts",
+        "villain-recap-ally-damage.spec.ts",
         "amplify-withheld-log.spec.ts",
         "spdr-recover-undo-1441.spec.ts",
         "attachment-hover.spec.ts",

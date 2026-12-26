@@ -1891,6 +1891,15 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `?screen=concussive-blast`: a real Rhino game on its first turn, whose next boost card, Concussive Blast, hurts
+  // Iron Man, Tigra and Mockingbird, for the allies' damage in the villain-phase recap (#1712).
+  if (screen === "concussive-blast") {
+    const { store } = appSession();
+    const { playConcussiveBlastGame } = await import("../store/dev-concussive-blast-game.js");
+    if (!gameRunning(store)) await playConcussiveBlastGame(store);
+    return { key: SCENES.board, data: {} };
+  }
+
   // `?screen=alliance`: a real two-seat hot-seat game on War Machine's own turn with Cosmic Alliance (an alliance
   // card) in hand and Star-Lord's hand free to help pay — the per-helper approval bar (wave 4 Q10,
   // `scenes/board/controller.ts`'s `confirmingAllianceHelp`) is one play and one pick of a Star-Lord card away.
