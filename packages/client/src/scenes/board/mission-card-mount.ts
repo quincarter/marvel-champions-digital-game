@@ -17,7 +17,6 @@ import { type DomRegion, renderNow } from "../../dom/dom-region.js";
 import { domFocusRing } from "../../dom/dom-ring.js";
 import { mountElement } from "../../dom/element-region.js";
 import { collectStops } from "../../dom/element-stops.js";
-import { t } from "../../i18n/translate.js";
 import { onLanguageChange } from "../../language-change.js";
 import { appSession } from "../../session.js";
 import { addPressShield } from "../../ui/press-shield.js";
@@ -54,6 +53,8 @@ export interface MissionCardHost {
   /** The card hover popover's box while one is up. */
   readonly hoverRect: () => Rect | null;
   readonly openGuide: (guide: MissionGuideData) => void;
+  /** Just before it is drawn for the first time. */
+  readonly onOpen: () => void;
 }
 
 export class BoardMissionCard {
@@ -112,6 +113,7 @@ export class BoardMissionCard {
     const game = gameKeyOf(state)!;
     owed.set(game, false);
     card = { game, version: state.version, line: this.#host.story()?.takeOpening() ?? null };
+    this.#host.onOpen();
     this.#host.redraw();
   }
 
@@ -144,7 +146,6 @@ export class BoardMissionCard {
       region.element.reducedMotion = appSession().settings.reducedMotion;
       region.element.model = model;
     }
-    region.element.setAttribute("aria-label", t("differences.title"));
     renderNow(region.element);
     this.#drawing = false;
   }
@@ -193,6 +194,12 @@ export class BoardMissionCard {
   /** The right stick while it is open. */
   onPadScroll(dy: number): void {
     this.#region?.element.scroller?.scrollBy({ top: dy });
+  }
+
+  /** Page Up and Page Down: most of what is in view, so a line or two carries over. */
+  page(step: 1 | -1): void {
+    const scroller = this.#region?.element.scroller;
+    scroller?.scrollBy({ top: step * scroller.clientHeight * 0.85 });
   }
 
   #model(closeGlyph: MissionCardModel["closeGlyph"]): MissionCardModel | null {

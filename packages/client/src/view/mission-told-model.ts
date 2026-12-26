@@ -71,24 +71,15 @@ function noteOf({ beat, cast }: ToldBeat, game: GameState): string {
   return text.replace(/\b(de|a) el (?=jugador inicial)/g, (_, word: string) => (word === "de" ? "del " : "al "));
 }
 
-const shown = (told: ToldBeat, game: GameState): ToldNote => ({
-  text: noteOf(told, game),
-  citation: told.beat.citation ? citationIn(told.beat.citation, artLanguageNow()) : null,
-});
-
-/** The note of one line told, by the line's id; null where it is not among them. */
-export function toldNoteOf({ game, beats }: ToldBattle, id: string): ToldNote | null {
-  const told = beats.find((each) => each.id === id && each.beat.note);
-  return told ? shown(told, game) : null;
-}
-
 /** The notes of what was told, in the current language, newest first, each sentence once. */
 export function toldNotesOf({ game, beats }: ToldBattle): readonly ToldNote[] {
   const notes = new Map<string, ToldNote>();
   for (const told of [...beats].reverse()) {
     if (!told.beat.note) continue;
-    const note = shown(told, game);
-    if (!notes.has(note.text)) notes.set(note.text, note);
+    const text = noteOf(told, game);
+    if (notes.has(text)) continue;
+    const citation = told.beat.citation ? citationIn(told.beat.citation, artLanguageNow()) : null;
+    notes.set(text, { text, citation });
   }
   return [...notes.values()];
 }

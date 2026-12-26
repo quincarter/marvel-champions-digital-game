@@ -511,8 +511,8 @@ export class BoardScene extends Phaser.Scene {
   #decisionLogCue = false;
   /** The game log is open: docked beside the table, or in the tab area on a tabbed layout (`view/log-dock.ts`). */
   #logOpen = false;
-  /** Where the table was scrolled when the log opened: the tab area's log clamps it away. */
-  #scrollBeforeLog = 0;
+  /** Where the table was scrolled when the log or the mission card took the tab area, which clamps it away; else null. */
+  #scrollUnderPanel: number | null = null;
   /** Where the open log or the mission card was drawn last, or null while neither is up. */
   #sidePanelRect: Rect | null = null;
   /** Where the title bar's log line was drawn last, for the e2e specs. */
@@ -837,11 +837,7 @@ export class BoardScene extends Phaser.Scene {
     this.#environmentScroll.row.tick(deltaMs);
     // Before those below: one just launched is only up from the next frame, and the card waits for a waiting splash.
     this.#missionCard?.tryOpen(
-      () =>
-        !this.#tableBusy() &&
-        !this.#logOpen &&
-        this.#pendingSplashes.length === 0 &&
-        !(this.#museum?.sounding ?? false),
+      () => !this.#tableCovered() && this.#pendingSplashes.length === 0 && !(this.#museum?.sounding ?? false),
     );
     // Checked every frame, not only on a store update: the villain-phase walkthrough and the pending-choice
     // overlay each close themselves (Skip, Continue, an answered decision) without dispatching a command, so a
@@ -932,6 +928,7 @@ export class BoardScene extends Phaser.Scene {
     appSession().villainReview = null;
     this.#logPanel.reset();
     this.#tableScroll = 0;
+    this.#scrollUnderPanel = null;
     this.#scrollDirty = false;
     this.#revealedTargets = null;
     this.#version = -1;
@@ -978,6 +975,8 @@ export class BoardScene extends Phaser.Scene {
           redraw: () => this.#draw(),
           hoverRect: () => this.#hover?.shownRect ?? null,
           openGuide: (guide) => this.#openMissionGuide({ ...guide, section: "differences" }),
+          // A log opened while the battle was still opening stood in its place.
+          onOpen: () => this.#shutLog(),
         });
     this.#museum = new BoardMuseumMount(this, this.#replay !== null);
     // A fresh game starts with its form cards folded.
@@ -1176,7 +1175,7 @@ export class BoardScene extends Phaser.Scene {
         // The opened achievements list owns B (it collapses on it): the same press must not also reach the table. The
         // toast scene itself runs all the time (boot.ts), so it is the open list that counts, not the scene.
         (this.scene.get(SCENES.achievementToast) as AchievementToastScene | null)?.listOpen === true,
-      onIntent: (intent) => this.#actOnIntent(intent),
+      onIntent: (intent, source) => this.#actOnIntent(intent, source),
       onScroll: (dx, dy) => this.#scrollFocused(dx, dy),
       // A replay has no actions or abilities to use: its triggers raise no layer.
       onLayer: (layer) => this.#setPadLayer(this.#replay ? null : layer),
@@ -1883,13 +1882,17 @@ export class BoardScene extends Phaser.Scene {
 
   /** While anything covers the table or the player is picking targets or paying, nothing new is said (#1681). */
   #tableBusy(): boolean {
+    // A docked log stands beside the table; only a tabbed layout's takes its place.
+    return this.#tableCovered() || (this.#sidePanelOpen() && (this.#layout?.tabbed ?? false));
+  }
+
+  /** The same without the log and the mission card, which stand in one place. */
+  #tableCovered(): boolean {
     return (
       !this.#tableInSight() ||
       this.scene.isActive(SCENES.villainPhase) ||
       this.#villainReplay !== null ||
       this.#pendingCampaignBeat !== null ||
-      // A docked log stands beside the table; only a tabbed layout's takes its place.
-      (this.#sidePanelOpen() && (this.#layout?.tabbed ?? false)) ||
       this.#controller.selection.kind !== "idle" ||
       !!appSession().store.state.game?.pendingChoice ||
       this.#motion.bandShowing() ||
@@ -2658,6 +2661,11 @@ export class BoardScene extends Phaser.Scene {
     };
     this.#layoutOptions = layoutOptions;
     const atRest = boardLayout(viewport, layoutOptions);
+    if (atRest.tabbed && this.#sidePanelOpen()) this.#scrollUnderPanel ??= this.#tableScroll;
+    else if (this.#scrollUnderPanel !== null) {
+      this.#tableScroll = this.#scrollUnderPanel;
+      this.#scrollUnderPanel = null;
+    }
     const layout = scrollLayout(atRest, this.#tableScroll);
     this.#tableScroll = layout.scrollY;
     const scrolling = layout.maxScroll > 0;
@@ -3118,7 +3126,10 @@ export class BoardScene extends Phaser.Scene {
         const shutting = this.#logOpen;
         this.#shutLog();
         this.#missionCard?.close(false);
-        if (tab !== this.#activeTab) this.#tableScroll = 0;
+        if (tab !== this.#activeTab) {
+          this.#tableScroll = 0;
+          this.#scrollUnderPanel = null;
+        }
         this.#activeTab = tab;
         // Looking at a tab is what clears its badge.
         this.#tabBadges.delete(tab);
@@ -3277,8 +3288,8 @@ export class BoardScene extends Phaser.Scene {
     if (this.#model) this.#openPile(t("board.pile.discardPile"), this.#model.myDiscard);
   }
 
-  /** What one `GamepadIntent` does, shared by the keyboard and gamepad bindings. */
-  #actOnIntent(intent: GamepadIntent): void {
+  /** What one `GamepadIntent` does, shared by the keyboard and gamepad bindings; `source` as in `IntentBinding`. */
+  #actOnIntent(intent: GamepadIntent, source?: "key"): void {
     // A seat take still waiting on the host (#1079 review): Back cancels it (and does nothing else), and any other press
     // that acts on the table drops it, so the seat never switches under a menu or a pick begun meanwhile. The table's
     // own keys, the hold layers and a direct pick drop it where they are handled.
@@ -3367,11 +3378,14 @@ export class BoardScene extends Phaser.Scene {
         }
         break;
       case "pageNext":
-        this.#jumpZone(1);
+      case "pagePrevious": {
+        const step = intent === "pageNext" ? 1 : -1;
+        // The page keys read the mission card while the focus is on it; a pad has its right stick.
+        if (source === "key" && this.#focus?.kind === "missionCard" && this.#missionCard?.shown)
+          this.#missionCard.page(step);
+        else this.#jumpZone(step);
         break;
-      case "pagePrevious":
-        this.#jumpZone(-1);
-        break;
+      }
       case "toggleGuide":
         this.#toggleGuideFocus();
         break;
@@ -3501,7 +3515,6 @@ export class BoardScene extends Phaser.Scene {
     else {
       this.#logOpen = true;
       this.#logFocused = focus;
-      this.#scrollBeforeLog = this.#tableScroll;
     }
     this.#draw();
     // After the draw: a decision that stepped aside for this log may come back over the table (issue #1514).
@@ -3557,7 +3570,6 @@ export class BoardScene extends Phaser.Scene {
 
   /** The tab under the log is back (a tab press), or the villain phase has the screen. */
   #shutLog(): void {
-    if (this.#logOpen) this.#tableScroll = this.#scrollBeforeLog;
     this.#logOpen = false;
     this.#logFocused = false;
   }

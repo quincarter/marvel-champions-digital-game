@@ -41,7 +41,7 @@ import {
   type MissionGuideData,
 } from "./mission-guide/page-model.js";
 import { toldBattleNow } from "./mission-guide/running-game.js";
-import { toldNoteOf, toldNotesOf, type ToldBattle } from "../view/mission-told-model.js";
+import { toldNotesOf, type ToldBattle } from "../view/mission-told-model.js";
 import { OverlayScene } from "./overlay/overlay-scene.js";
 import { SCENES } from "./keys.js";
 
@@ -209,7 +209,7 @@ export class MissionGuideOverlay extends OverlayScene<"mc-reader-page"> {
     const scenario = scenarioOf(scenarioId, packs);
     const differences = missionDifferencesIn(this.#data);
     const told = this.#told ? toldNotesOf(this.#told) : [];
-    const pressed = this.#told && this.#data.note ? toldNoteOf(this.#told, this.#data.note) : null;
+    const pressed = this.#data.note ? (toldNotesOf(this.#data.note)[0] ?? null) : null;
     const guide = missionGuideOf({
       differences,
       pressed,

@@ -95,6 +95,12 @@ test("the card tells the mission's rules clear of every card, opens the guide, a
   const errors = trackPageErrors(page);
   await openBattle(page, true);
 
+  // A log opened while the battle is still opening gives it the place.
+  await page.evaluate(() => {
+    const game = (window as unknown as { __mcGame: { scene: { getScene(key: string): { toggleLog(): void } } } })
+      .__mcGame;
+    game.scene.getScene("Board").toggleLog();
+  });
   const up = await waitFor(() => card(page), "the mission card", 60_000);
   await expect(element(page)).toContainText("What's different in this mission");
   // The battle's first line is on the card, so no bubble says it as well.

@@ -27,6 +27,7 @@ import {
   type BattleLine,
   type ToldBeat,
 } from "../../view/battle-story-model.js";
+import type { ToldBattle } from "../../view/mission-told-model.js";
 import { Reactions } from "../../view/battle-reactions-model.js";
 import type { Rect } from "../../view/layout.js";
 import {
@@ -71,11 +72,16 @@ function wordsOf(told: ToldBeat, game: GameState): BattleLine {
   return line;
 }
 
-/** The story line due for the game in the store now, or null. */
-function storyNow(): BattleLine | null {
+/** The story beat due for the game in the store now, or null. */
+function toldNow(): ToldBeat | null {
   const state = appSession().store.state;
-  const told = queue.shown({ game: gameKeyOf(state), over: !!state.game?.outcome });
-  return told && state.game ? wordsOf(told, state.game) : null;
+  return queue.shown({ game: gameKeyOf(state), over: !!state.game?.outcome });
+}
+
+function storyNow(): BattleLine | null {
+  const { game } = appSession().store.state;
+  const told = toldNow();
+  return told && game ? wordsOf(told, game) : null;
 }
 
 /** The line for the game in the store now, or null: a story beat, else banter. */
@@ -117,10 +123,10 @@ export class BoardStoryMount {
   /** The command count banter last heard: it speaks of a new command only, never of a redraw. */
   #bantered: number | null = null;
 
-  /** Opens the Mission guide on a line's rule note, by the line's id; null where there is no guide to open. */
-  readonly #guide: (line: string) => (() => void) | null;
+  /** Opens the Mission guide on a line's rule note; null where there is no guide to open. */
+  readonly #guide: (note: ToldBattle) => (() => void) | null;
 
-  constructor(scene: BoardScene, guide: (line: string) => (() => void) | null) {
+  constructor(scene: BoardScene, guide: (note: ToldBattle) => (() => void) | null) {
     this.#scene = scene;
     this.#guide = guide;
   }
@@ -132,8 +138,7 @@ export class BoardStoryMount {
 
   /** The mission card tells the battle's first line itself: it leaves the queue. Null when no opening line is next. */
   takeOpening(): OpeningLine | null {
-    const state = appSession().store.state;
-    const told = queue.shown({ game: gameKeyOf(state), over: !!state.game?.outcome });
+    const told = toldNow();
     if (told?.beat.on.kind !== "opening") return null;
     queue.dismiss();
     return () => {
@@ -184,8 +189,7 @@ export class BoardStoryMount {
 
   /** True while a story line is up or waiting its turn: the tip's spot is taken. Banter never holds a tip back. */
   get wantsSpot(): boolean {
-    const state = appSession().store.state;
-    return !this.#noBar && queue.shown({ game: gameKeyOf(state), over: !!state.game?.outcome }) !== null;
+    return !this.#noBar && toldNow() !== null;
   }
 
   /** Height the title bar keeps for the strip through a battle that has a story (`storyRowOf`). */
@@ -202,7 +206,7 @@ export class BoardStoryMount {
     if (!line || !game || table.covered()) return;
     const { viewport, logRect } = table;
     const chat = isBanter(line);
-    const guide = line.note && !chat ? this.#guide(line.id) : null;
+    const guide = line.note && !chat ? this.#guideNow() : null;
     const opened = openedNow(line);
     const speaker = {
       line,
@@ -322,8 +326,14 @@ export class BoardStoryMount {
   }
 
   openGuide(): void {
-    const drawn = this.#drawn;
-    if (drawn?.bubble.guide) this.#guide(drawn.line.id)?.();
+    if (this.guideRect()) this.#guideNow()?.();
+  }
+
+  /** The story line up now, handed on as it was told: what it was told of may have changed since. */
+  #guideNow(): (() => void) | null {
+    const { game } = appSession().store.state;
+    const told = toldNow();
+    return game && told ? this.#guide({ game, beats: [told] }) : null;
   }
 
   /** A tap, Enter or A on it: a strip opens, an open bubble closes. */

@@ -33,6 +33,7 @@ const { BoardMissionCard } = await import("./mission-card-mount.js");
 const takeOpening = vi.fn(() => null);
 const redraw = vi.fn();
 const openGuide = vi.fn();
+const onOpen = vi.fn();
 const yes = (): boolean => true;
 const mounted = () =>
   new BoardMissionCard({ events: { once: () => {} } } as never, {
@@ -40,6 +41,7 @@ const mounted = () =>
     redraw,
     hoverRect: () => null,
     openGuide,
+    onOpen,
   });
 
 let games = 0;
@@ -68,6 +70,7 @@ describe("the board's mission card", () => {
     card.tryOpen(yes);
     expect(card.open).toBe(true);
     expect(takeOpening).toHaveBeenCalledTimes(1);
+    expect(onOpen).toHaveBeenCalledTimes(1);
     expect(card.pending).toBe(false);
     expect(card.close()).toBe(true);
     card.tryOpen(yes);

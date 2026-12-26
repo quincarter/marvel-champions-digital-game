@@ -7,7 +7,7 @@ import { MemoryCampaignStorage } from "../engine/campaign-storage.js";
 import { MemoryGameStorage } from "../engine/game-storage.js";
 import { EngineSessionCore } from "../engine/session-core.js";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
-import { toldBattleOf, toldNoteOf, toldNotesOf, type ToldSource } from "./mission-told-model.js";
+import { toldBattleOf, toldNotesOf, type ToldSource } from "./mission-told-model.js";
 import { missionGuideOf } from "./mission-guide.js";
 
 const cardPool = Object.fromEntries(POOL_CARDS.map((card) => [card.id as string, card]));
@@ -97,10 +97,8 @@ describe("what the battle has told", () => {
   }, 60_000);
 
   test("the note the guide was opened from stands over the mission's points, which do not all repeat it", async () => {
-    const told = toldBattleOf(held(await battle(), [clearPad]))!;
-    const pressed = toldNoteOf(told, "maw-cosmo")!;
+    const pressed = notes(held(await battle(), [clearPad]))[0]!;
     expect(pressed.text).toContain("Win this issue and Cosmo is with you again");
-    expect(toldNoteOf(told, "maw-breach"), "not told yet").toBeNull();
     const bare = { pages: null, book: null, campaign: null, scenarioId: "ebony-maw", schemes: [] };
     const points = [{ id: "a", title: "Spells count down", text: "They do.", items: [] }];
     const [section] = missionGuideOf({ ...bare, differences: points, pressed });
