@@ -4,11 +4,11 @@
 
 ## 🗺️ Every campaign, on its own map
 
-All eleven campaigns have a map to cross: Campaign > your campaign > Continue > The Map (new campaign: sign the roster first). Your heroes and the villains talk during the battles, and remember what you did. The Knowhere Market has a keeper, and the Collector has a museum.
+All eleven campaigns have a map to cross: Campaign > your campaign > Continue > The Map (new campaign: sign the roster first). Your heroes and the villains talk during the battles, and remember what you did. Full-page pictures open between missions (not online), and each campaign has its own signature moment.
 
 ## 🧭 Know the mission
 
-The new Mission guide has each scenario's story, setup and special rules. The Aftermath says why each result was logged.
+Battles open with what's different in this mission, and the Mission guide has the rest. The Aftermath says why each result was logged.
 
 ## 🎮 Break the fourth wall
 
@@ -43,7 +43,7 @@ Downloads are built to carry on in the background. I haven't tried it on a real 
 Full report: https://champions-digital-game.com/releases/v1.11.0/
 Downloads: https://champions-digital-game.com/#download
 
-Thank you @bluefireF5ran, @GarethMagi, @ZanVanSer, @zackburnley and firedudeman750!
+Thank you @bluefireF5ran, @GarethMagi, @ZanVanSer, @zackburnley, @telemak0 and firedudeman750!
 
 ---
 
@@ -51,11 +51,11 @@ Thank you @bluefireF5ran, @GarethMagi, @ZanVanSer, @zackburnley and firedudeman7
 
 ## 🗺️ Cada campaña, en su propio mapa
 
-Las once campañas tienen un mapa que cruzar: Campaña > tu campaña > Continuar > El Mapa (si es nueva, firma antes la plantilla). Tus héroes y los villanos hablan durante los combates, y recuerdan lo que hiciste. El Mercado de Sapiencial tiene tendero, y el Coleccionista, un museo.
+Las once campañas tienen un mapa que cruzar: Campaña > tu campaña > Continuar > El Mapa (si es nueva, firma antes la plantilla). Tus héroes y los villanos hablan durante los combates, y recuerdan lo que hiciste. Entre misiones se abren ilustraciones a página completa (salvo en línea), y cada campaña tiene su momento propio.
 
 ## 🧭 Conoce la misión
 
-La nueva Guía de la misión trae la historia, la preparación y las reglas especiales de cada escenario. Los resultados dicen por qué se anotó cada cosa.
+Cada combate empieza con lo que cambia en esa misión, y la Guía de la misión cuenta el resto. Los resultados dicen por qué se anotó cada cosa.
 
 ## 🎮 Rompe la cuarta pared
 
@@ -90,4 +90,4 @@ Las descargas están hechas para seguir en segundo plano. Aún no lo he probado 
 Informe completo: https://champions-digital-game.com/releases/v1.11.0/index.es.html
 Descargas: https://champions-digital-game.com/#download
 
-¡Gracias a @bluefireF5ran, @GarethMagi, @ZanVanSer, @zackburnley y firedudeman750!
+¡Gracias a @bluefireF5ran, @GarethMagi, @ZanVanSer, @zackburnley, @telemak0 y firedudeman750!

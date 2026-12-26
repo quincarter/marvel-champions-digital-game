@@ -412,7 +412,8 @@ test("a controller moves a report's carousel one slide at a time", async ({ page
     route.fulfill({ response: await route.fetch({ url: new URL("/releases/v1.11.0/index.html", page.url()).href }) }),
   );
   await page.goto(`${PAGE}#v0.40.0`);
-  const reel = page.locator("#report .reel");
+  // The first of the report's two: the maps.
+  const reel = page.locator("#report .reel").first();
   await expect(reel).toBeVisible();
   const slide = () =>
     reel.evaluate((el) => {
