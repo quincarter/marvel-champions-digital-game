@@ -4,7 +4,7 @@
 
 ## 🗺️ Every campaign, on its own map
 
-All eleven campaigns have a map to cross: Campaign > your campaign > Continue > The Map (new campaign: sign the roster first). Your heroes and the villains talk during the battles, and remember what you did. Full-page pictures open between missions, and each campaign has its own signature moment.
+All eleven campaigns have a map to cross: Campaign > your campaign > Continue > The Map (new campaign: sign the roster first). Your heroes and the villains talk during the battles, and remember what you did. Full-page pictures open between missions (not online), and each campaign has its own signature moment.
 
 ## 🧭 Know the mission
 
@@ -51,7 +51,7 @@ Thank you @bluefireF5ran, @GarethMagi, @ZanVanSer, @zackburnley, @telemak0 and f
 
 ## 🗺️ Cada campaña, en su propio mapa
 
-Las once campañas tienen un mapa que cruzar: Campaña > tu campaña > Continuar > El Mapa (si es nueva, firma antes la plantilla). Tus héroes y los villanos hablan durante los combates, y recuerdan lo que hiciste. Entre misiones se abren ilustraciones a página completa, y cada campaña tiene su momento propio.
+Las once campañas tienen un mapa que cruzar: Campaña > tu campaña > Continuar > El Mapa (si es nueva, firma antes la plantilla). Tus héroes y los villanos hablan durante los combates, y recuerdan lo que hiciste. Entre misiones se abren ilustraciones a página completa (salvo en línea), y cada campaña tiene su momento propio.
 
 ## 🧭 Conoce la misión
 

@@ -105,8 +105,8 @@ Rules for the page:
   screenshot. Keep each `<img>`'s `width` and `height` the file's real size.
 - **Videos:** H.264 `.mp4` under `img/`, muted, with `controls`, a `poster` frame of the same size and an `aria-label`.
   A desktop clip can `autoplay` and `loop`; a phone clip gets `preload="none"` and no autoplay. The landing stage shows
-  the poster, so pick a frame that tells the story. A report with videos may reach about 4 MB (v1.11.0's eleven map clips
-  took it to 8).
+  the poster, so pick a frame that tells the story. A report with videos may reach about 4 MB (v1.11.0's two
+  carousels, 21 clips, took it to 11).
 - **Many short animations:** v1.11.0's carousel (`.reel`) shows eleven without a script: muted `.mp4` clips with
   `autoplay loading="lazy" preload="none"`, a `.webp` poster, and a `media` query on the source so reduced motion keeps the
   poster. Check one in Playwright's WebKit too, since the iPhone, Mac and Linux apps use it: it has no scroll markers, and
