@@ -4,8 +4,10 @@
  * campaign game, only once per flip, only when the story has a line" contract is Vitest-tested without a scene.
  */
 import { cardOf, type GameEvent, type GameState } from "@mc/engine";
+import { villainIn } from "../campaign/campaign-text.js";
 import { issueStoryFor } from "../campaign/story.js";
 import type { CampaignBeatData } from "../scenes/campaign/routes.js";
+import { cardNameIn } from "./market-card-text.js";
 
 /** The slice of `store.state.config` this needs — narrower than the full `SessionConfig` so it's easy to fake in a test. */
 export interface CampaignBeatConfig {
@@ -35,13 +37,20 @@ export function campaignBeatFor(
   const story = issueStoryFor(campaign.campaignId, campaign.nodeId);
   const line = story?.stageLines[stage];
   if (!line) return null;
-  const villainName = cardOf(game, flip.instanceId)?.name ?? story?.villain ?? "";
+  const villain = cardOf(game, flip.instanceId);
   return {
     campaignId: campaign.campaignId,
     nodeId: campaign.nodeId,
     stage,
     round: game.round,
-    villainName,
+    ...(villain ? { villainCardId: villain.id as string } : {}),
+    villainName: villain?.name ?? story?.villain ?? "",
     scenarioId: config.scenarioId,
   };
+}
+
+/** The villain's name in the app language: its card's, or (with no card text loaded) the campaign's billing. */
+export function beatVillainName(beat: Pick<CampaignBeatData, "villainCardId" | "villainName">): string {
+  const { villainCardId, villainName } = beat;
+  return villainIn(villainCardId ? cardNameIn(villainCardId, villainName) : villainName);
 }

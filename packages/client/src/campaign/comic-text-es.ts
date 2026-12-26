@@ -1,7 +1,8 @@
 /**
  * The Spanish lettering of the campaign boxes' own comic beats (`stories/*.ts`: the captions, speech lines, narration
- * fallbacks and sound effects the comic reader and the issue opener draw), looked up by the English text itself. A box
- * told over the rulebook's own lettered pages has no lettering of ours and so no entry here.
+ * fallbacks and sound effects the comic reader and the issue opener draw, and the villain's stage splash), looked up
+ * by the English text itself. A box told over the rulebook's own lettered pages has no lettering of ours and so no
+ * entry here.
  *
  * Keyed by the English string rather than by position so editing or reordering beats can never pair a line with the
  * wrong translation; `comic-text-es.test.ts` fails when a beat's string has no Spanish (an edit) or an entry matches no

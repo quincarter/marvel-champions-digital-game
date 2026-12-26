@@ -170,4 +170,14 @@ export const COMIC_ES_AOA: Readonly<Record<string, string>> = {
     "La pirámide despierta bajo los pies de {you}, piedra a piedra.",
   "The first player reveals a Superpower card. This is the last stage: if it fills, you lose.":
     "El jugador inicial muestra una carta de Superpoder. Es la última etapa: si se llena, pierdes.",
+  // The villain's stage splash (`stageLines` and `stageNotes`, `scenes/campaign/beat.ts`).
+  "Unus has never been touched, and he does not mean to start now.":
+    "A Unus nunca lo han tocado, y no piensa dejar que empiecen ahora.",
+  "Apocalypse stops testing them and starts to finish it.":
+    "Apocalipsis deja de ponerlos a prueba y se dispone a acabar con esto.",
+  "Nothing is held back now. The whole citadel shakes when he moves.":
+    "Ya no se guarda nada. Toda la ciudadela tiembla cuando se mueve.",
+  "Dark Beast stops pretending to help.": "Bestia Oscura deja de fingir que ayuda.",
+  "The man in the pyramid has been waiting for this a very long time.":
+    "El hombre de la pirámide lleva muchísimo tiempo esperando esto.",
 };

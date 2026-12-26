@@ -102,4 +102,13 @@ export const COMIC_ES_MOJO: Readonly<Record<string, string>> = {
   "Take off the fake mustache, Mojo. Nobody was fooled.": "Quítate el bigote falso, Mojo. No ha colado.",
   "Undercover Mojo no longer takes the damage meant for Mojo.":
     "Mojo de incógnito ya no absorbe el daño dirigido a Mojo.",
+  // The villain's stage splash (`stageLines` and `stageNotes`, `scenes/campaign/beat.ts`).
+  "Spiral stops running and starts performing. The audience, for once, is the one in the line of fire.":
+    "Espiral deja de huir y empieza a actuar. Por una vez, es el público quien está en la línea de fuego.",
+  "Spiral has had enough of scripts. From here, every scene is hers.":
+    "Espiral está harta de guiones. A partir de aquí, todas las escenas son suyas.",
+  "Mojo drops the host act. It was never a show to him. It was a leash, and you are on it.":
+    "Mojo deja de hacer de presentador. Para él nunca fue un programa. Era una correa, y la llevas puesta.",
+  "The set is coming down around the heroes and Mojo is still smiling. The cameras are still on.":
+    "El plató se derrumba alrededor de los héroes y Mojo sigue sonriendo. Las cámaras siguen grabando.",
 };
