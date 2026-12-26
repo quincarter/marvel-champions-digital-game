@@ -1,3 +1,4 @@
+import type { PlayerId } from "@mc/engine";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -6,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   guidedRun: null as object | null,
   points: [{ id: "a" }] as object[],
   unread: true,
+  seats: ["me"] as string[],
 }));
 
 vi.mock("../../session.js", () => ({
@@ -42,7 +44,7 @@ const mounted = () =>
     hoverRect: () => null,
     openGuide,
     onOpen,
-    seats: () => [],
+    seats: () => mocks.seats as PlayerId[],
   });
 
 let games = 0;
@@ -91,13 +93,47 @@ describe("the board's mission card", () => {
     expect(card.open).toBe(true);
   });
 
+  const begins = { type: "stepChanged", from: { phase: "setup" }, to: { phase: "player" } };
+  const trail = (...by: string[]) => by.map((playerId, index) => ({ playerId, events: index === 1 ? [begins] : [] }));
+
+  test("in a tab area it goes with a move made here, not with another device's; beside the table it stays", () => {
+    const play = (by: string, tabbed: boolean): boolean => {
+      mocks.state.gameId = `tab-${by}-${tabbed}`;
+      Object.assign(mocks.state, { version: 2, commandTrail: trail("host", "me") });
+      const card = mounted();
+      card.tryOpen(yes);
+      expect(card.open).toBe(true);
+      Object.assign(mocks.state, { version: 3, commandTrail: trail("host", "me", by) });
+      card.played(2, tabbed);
+      return card.open;
+    };
+    expect(play("host", true)).toBe(true);
+    expect(play("me", true)).toBe(false);
+    expect(play("me", false)).toBe(true);
+  });
+
+  test("a guest who reloads in round 1 gets it only if they have not played", () => {
+    const opens = (...by: string[]): boolean => {
+      mocks.state.gameId = `reload-${by.length}-${by.at(-1)}`;
+      Object.assign(mocks.state, { version: by.length, commandTrail: trail(...by) });
+      const card = mounted();
+      card.tryOpen(yes);
+      return card.open;
+    };
+    expect(opens("host", "me", "host")).toBe(true);
+    expect(opens("host", "me", "host", "me")).toBe(false);
+  });
+
   test("holds the story's next line until it is closed or a command is played", () => {
     const card = mounted();
     card.tryOpen(yes);
     expect(card.holdsStory).toBe(true);
     mocks.state.version = 4;
+    card.played(3, false);
     expect(card.open).toBe(true);
     expect(card.holdsStory).toBe(false);
+    mocks.state.version = 3;
+    expect(card.holdsStory, "an undo does not take the line back").toBe(false);
   });
 
   test("stays away, and holds nothing back, where it has nothing to do", () => {

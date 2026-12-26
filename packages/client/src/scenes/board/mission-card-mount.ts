@@ -24,7 +24,7 @@ import { addPressShield } from "../../ui/press-shield.js";
 import { paintPanel } from "../../ui/widgets.js";
 import type { MissionCardButton } from "../../view/focus.js";
 import type { Rect } from "../../view/layout.js";
-import { missionCardModelOf, playedSinceSetup } from "../../view/mission-card-model.js";
+import { missionCardModelOf, playedHere, playedSinceSetup } from "../../view/mission-card-model.js";
 import type { FocusRing } from "../focus-route.js";
 import { missionDifferencesIn, missionTitleOf, type MissionGuideData } from "../mission-guide/page-model.js";
 import { missionGuideNow, runningScenario } from "../mission-guide/running-game.js";
@@ -37,6 +37,8 @@ interface OpenCard {
   readonly game: string;
   /** The command count it opened at: the story's next line waits for the first command, or for the card to close. */
   readonly version: number;
+  /** A command has been played since, and stays played for this when it is undone. */
+  released: boolean;
   readonly line: OpeningLine | null;
 }
 
@@ -85,7 +87,7 @@ export class BoardMissionCard {
 
   /** Whether the next story line waits: nothing has been played since the card came up. */
   get holdsStory(): boolean {
-    return this.open && card!.version === appSession().store.state.version;
+    return this.open && !card!.released && card!.version === appSession().store.state.version;
   }
 
   /**
@@ -119,9 +121,20 @@ export class BoardMissionCard {
     if (state.game?.step.phase === "setup" || !clear()) return;
     const game = gameKeyOf(state)!;
     owed.set(game, false);
-    card = { game, version: state.version, line: this.#host.story()?.takeOpening() ?? null };
+    card = { game, version: state.version, released: false, line: this.#host.story()?.takeOpening() ?? null };
     this.#host.onOpen();
     this.#host.redraw();
+  }
+
+  /**
+   * Commands played on from version `from`: the story's next line may come. Where the card has the tab area, one played
+   * here puts the table back; another device's does not.
+   */
+  played(from: number, tabbed: boolean): void {
+    const { state } = appSession().store;
+    if (!this.open || !state.game) return;
+    card!.released = true;
+    if (tabbed && playedHere(state, from, this.#host.seats(state.game))) card = null;
   }
 
   /** Closes it for this game; false when it was not open. */

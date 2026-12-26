@@ -246,7 +246,6 @@ import { BoardTipMount } from "./board/tip-mount.js";
 import { setPeekBarGrowth } from "../view/peek-banner.js";
 import { BoardMuseumMount, museumGallery } from "./board/museum-mount.js";
 import { COLLECTION_AREA } from "../view/table-changes.js";
-import { playedHere } from "../view/mission-card-model.js";
 import { missionGuideNow } from "./mission-guide/running-game.js";
 import type { MissionGuideData } from "./mission-guide/page-model.js";
 import { BoardMissionCard } from "./board/mission-card-mount.js";
@@ -1580,7 +1579,8 @@ export class BoardScene extends Phaser.Scene {
     if (!replay) this.#syncGuide(state);
 
     // Fold this command's events onto the log before the state replaces it.
-    const fresh = state.version !== this.#version;
+    const previousVersion = this.#version;
+    const fresh = state.version !== previousVersion;
     /** A new command played forward (not an undo, a seek or a redraw): its boost card flips may be spotlit (#1404). */
     const forward = fresh && state.version > this.#version;
     // Undo rewinds the engine's choice ids: an answer to a choice asked after the version it went back to is gone.
@@ -1808,11 +1808,8 @@ export class BoardScene extends Phaser.Scene {
     // Before the tip, which waits while the story has something to say.
     this.#story?.observe(state, previousGame);
     if (fresh) this.#museum?.observe(state, previousGame);
-    // Where the card has the tab area, the first command from here puts the table back; another device's does not, nor
-    // does an undo or coming back to the Board.
-    const arrived = forward && previousGame !== null && state.game !== null;
-    if (arrived && this.#layout?.tabbed && playedHere(state, this.#seatsHere(state.game)))
-      this.#missionCard?.close(false);
+    // Not for an undo, nor for coming back to the Board.
+    if (forward && previousGame) this.#missionCard?.played(previousVersion, this.#layout?.tabbed ?? false);
     if (fresh && !replay) {
       const observation: LessonObservation = {
         game: state.game,

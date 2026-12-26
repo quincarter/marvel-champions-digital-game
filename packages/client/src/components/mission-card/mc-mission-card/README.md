@@ -18,5 +18,5 @@ type in a tall column; under 260px of height the header is one line, and from 56
 
 **Focus stops:** `guide`, `close`. No slots or parts.
 
-**Entrance:** once a session for each `mission` (`campaign/shared/entrance.controller.ts`), under 1.2 s; none under
+**Entrance:** once a session for each `id` (`campaign/shared/entrance.controller.ts`), under 1.2 s; none under
 reduced motion; any press ends it.

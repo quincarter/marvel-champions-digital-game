@@ -8,17 +8,18 @@ const after = (version: number, ...by: PlayerId[]) => ({ version, commandTrail: 
 describe("playedHere", () => {
   // The store adds one's own command to the trail only after its state has gone out, another device's before.
   test("this device's own command, whoever played the one before it", () => {
-    expect(playedHere(after(2, guest!), [me!])).toBe(true);
-    expect(playedHere(after(2, me!), [me!])).toBe(true);
+    expect(playedHere(after(2, guest!), 1, [me!])).toBe(true);
+    expect(playedHere(after(2, me!), 1, [me!])).toBe(true);
   });
 
   test("not another device's, whoever played the one before it", () => {
-    expect(playedHere(after(2, me!, guest!), [me!])).toBe(false);
-    expect(playedHere(after(2, guest!, guest!), [me!])).toBe(false);
+    expect(playedHere(after(2, me!, guest!), 1, [me!])).toBe(false);
+    expect(playedHere(after(2, guest!, guest!), 1, [me!])).toBe(false);
   });
 
-  test("nothing has been played yet", () => {
-    expect(playedHere(after(0), [me!])).toBe(false);
+  test("one of several that arrive together, whoever played last", () => {
+    expect(playedHere(after(3, guest!, me!, guest!), 1, [me!])).toBe(true);
+    expect(playedHere(after(3, me!, guest!, guest!), 1, [me!])).toBe(false);
   });
 });
 

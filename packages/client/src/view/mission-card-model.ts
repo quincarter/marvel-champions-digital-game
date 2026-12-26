@@ -39,16 +39,16 @@ export function missionCardModelOf({ id, mission, points, line, closeGlyph }: Mi
 }
 
 /**
- * Whether the command that brought this state was played on this device. The store adds one's own command to the trail
+ * Whether one of the commands since version `from` was played on this device. The store adds one's own command to the trail
  * only after the state it brings has gone out, and another device's before: a trail that lags is this device's.
  */
 export const playedHere = (
   state: { readonly version: number; readonly commandTrail: readonly { readonly playerId: PlayerId }[] },
+  from: number,
   seatsHere: readonly PlayerId[],
-): boolean => {
-  const last = state.commandTrail.at(-1);
-  return state.commandTrail.length < state.version || (last !== undefined && seatsHere.includes(last.playerId));
-};
+): boolean =>
+  state.commandTrail.length < state.version ||
+  state.commandTrail.slice(from).some(({ playerId }) => seatsHere.includes(playerId));
 
 /** Whether one of this device's players has played a command since the setup ended (their mulligans are part of it). */
 export function playedSinceSetup(
