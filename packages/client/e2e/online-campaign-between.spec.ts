@@ -101,7 +101,11 @@ async function answerBriefing(page: Page): Promise<void> {
       (options.length > 0 ? options[Math.min(repeats, options.length - 1)] : undefined) ??
       first("rb-chip:") ??
       keys.find((k) => k === "call-decline");
-    if (!pick) throw new Error(`the Briefing asks something with no answerable control: ${sig}`);
+    // Open takes a moment to come on once the Briefing has nothing left to ask; `repeats` ends a Briefing that never does.
+    if (!pick) {
+      await settle(page);
+      continue;
+    }
     await clickStop(page, pick, "CampaignBriefing");
     await settle(page);
   }
