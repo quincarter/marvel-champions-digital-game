@@ -1,7 +1,7 @@
 /**
  * The Collector's museum on the table (#1682): which games have it, each card's exhibit number and label, the count in
  * plain words, and how strong the alarm light is. Flavor only: it reads the game and never feeds back into it. Pure;
- * `scenes/board/museum-mount.ts` and `ui/exhibit-case.ts` draw it.
+ * `scenes/board/scenery/museum-mount.ts` and `ui/exhibit-case.ts` draw it.
  */
 import { getInstance, type GameEvent, type GameState, type InstanceId } from "@mc/engine";
 import { t, tPlural } from "../i18n/translate.js";

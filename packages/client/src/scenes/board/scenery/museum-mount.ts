@@ -8,19 +8,19 @@
  */
 import type Phaser from "phaser";
 import { cardOf, mainSchemeStageCount, type GameState, type InstanceId } from "@mc/engine";
-import { artFor, CARD_BACKS } from "../../art/art-source.js";
-import { cardArt, drawArt } from "../../art/card-art.js";
-import { t } from "../../i18n/translate.js";
-import { appSession } from "../../session.js";
-import type { SessionState } from "../../store/session-store.js";
-import { accent, surface, typeRole } from "../../tokens.js";
-import { drawExhibitCase, drawPlaque, PLAQUE_HEIGHT } from "../../ui/exhibit-case.js";
-import { fillCardShape } from "../../ui/card-frame.js";
-import { textStyle } from "../../ui/theme.js";
-import { fitText } from "../../ui/widgets.js";
-import { hoverSlotOf, type HoverCardIdRect } from "../../view/card-hover.js";
-import { faceOf } from "../../view/board-model.js";
-import type { Rect } from "../../view/layout.js";
+import { artFor, CARD_BACKS } from "../../../art/art-source.js";
+import { cardArt, drawArt } from "../../../art/card-art.js";
+import { t } from "../../../i18n/translate.js";
+import { appSession } from "../../../session.js";
+import type { SessionState } from "../../../store/session-store.js";
+import { accent, surface, typeRole } from "../../../tokens.js";
+import { drawExhibitCase, drawPlaque, PLAQUE_HEIGHT } from "../../../ui/exhibit-case.js";
+import { fillCardShape } from "../../../ui/card-frame.js";
+import { textStyle } from "../../../ui/theme.js";
+import { fitText } from "../../../ui/widgets.js";
+import { hoverSlotOf, type HoverCardIdRect } from "../../../view/card-hover.js";
+import { faceOf } from "../../../view/board-model.js";
+import type { Rect } from "../../../view/layout.js";
 import {
   ALARM_OPENING_MS,
   alarmOpening,
@@ -38,9 +38,11 @@ import {
   type ExhibitLabel,
   type MuseumLight,
   type ReplayLog,
-} from "../../view/museum-model.js";
-import { COLLECTION_AREA } from "../../view/table-changes.js";
-import { resumedGame } from "../../view/team-up-model.js";
+} from "../../../view/museum-model.js";
+import { COLLECTION_AREA } from "../../../view/table-changes.js";
+import { resumedGame } from "../../../view/team-up-model.js";
+import { focusKey } from "../selection.js";
+import type { SceneryOverView, TableScenery } from "./table-scenery.js";
 
 /** How long a returning card stands with its case opening; long enough for its hover popover to come up. */
 const RETURN_MS = 1400;
@@ -144,17 +146,6 @@ const RETURN_SIZES = [
   ...[60, 44].map((card) => returnSize(card, "none")),
 ];
 
-/** What drawing the returning card needs from the Board. */
-interface ReturnView {
-  readonly viewport: Rect;
-  /** The Collection's pile as drawn, null when it is not. */
-  readonly pile: Rect | null;
-  /** Every card and control on the table, and the bars. */
-  readonly taken: () => readonly Rect[];
-  readonly visible: boolean;
-  readonly redraw: () => void;
-}
-
 interface Returned {
   readonly instanceId: InstanceId;
   readonly label: ExhibitLabel;
@@ -164,7 +155,7 @@ interface Returned {
   spot?: { readonly at: string; readonly found: ReturnType<typeof returnSpot<(typeof RETURN_SIZES)[number]>> };
 }
 
-export class BoardMuseumMount {
+export class BoardMuseumMount implements TableScenery {
   readonly #scene: Phaser.Scene;
   readonly #replay: boolean;
   #returns: Returned[] = [];
@@ -209,7 +200,7 @@ export class BoardMuseumMount {
   }
 
   /** True while the alarm's opening has still to play or is playing: the battle's first line waits for it. */
-  get sounding(): boolean {
+  get opening(): boolean {
     return this.#alarm !== null;
   }
 
@@ -221,11 +212,11 @@ export class BoardMuseumMount {
   } {
     const image = this.#light?.image;
     const light = image ? { key: image.texture.key, alpha: image.alpha } : null;
-    return { light, sounding: this.sounding, returning: this.returnGround };
+    return { light, sounding: this.opening, returning: this.keepClear };
   }
 
   /** The light, drawn first of all on the table so that everything else is over it. */
-  drawLight(viewport: Rect, game: GameState | null): void {
+  drawUnder(viewport: Rect, game: GameState | null): void {
     this.#light = null;
     this.#lettering = null;
     if (!game || !hasAlarm(appSession().store.state.config?.scenarioId)) return;
@@ -237,7 +228,7 @@ export class BoardMuseumMount {
   }
 
   /** Where the returning card stands, for what is placed after it (the story line). */
-  get returnGround(): Rect | null {
+  get keepClear(): Rect | null {
     return this.#returned?.ground ?? null;
   }
 
@@ -281,9 +272,9 @@ export class BoardMuseumMount {
 
   /**
    * Over the table: the alarm's lettering while it opens, in the title bar's log line (`slot`), and the case opening
-   * on a card that has just left the museum, on ground no card or control stands on (`taken`).
+   * on a card that has just left the museum, on ground no card or control stands on (`view.taken`).
    */
-  drawOver(view: ReturnView & { readonly slot: Rect | null }): void {
+  drawOver(view: SceneryOverView): void {
     this.#drawLettering(view.slot);
     this.#drawReturn(view);
   }
@@ -309,7 +300,7 @@ export class BoardMuseumMount {
     this.#applyOpening();
   }
 
-  #drawReturn(view: ReturnView): void {
+  #drawReturn(view: SceneryOverView): void {
     this.#returned = null;
     const scene = this.#scene;
     const now = scene.time.now;
@@ -322,12 +313,13 @@ export class BoardMuseumMount {
       // Drawn again when it goes, so its hover popover goes with it.
       scene.time.delayedCall(RETURN_MS + 20, view.redraw);
     }
-    const at = JSON.stringify([view.viewport, view.pile]);
+    const pile = view.focusRects.get(focusKey({ kind: "scenarioArea", name: COLLECTION_AREA })) ?? null;
+    const at = JSON.stringify([view.viewport, pile]);
     if (entry.spot?.at !== at) {
       const found = returnSpot({
         viewport: view.viewport,
         // Beside the pile; where the pile is not drawn (a phone's other tab), under the title bar.
-        anchor: view.pile ?? { x: view.viewport.x + view.viewport.width / 2, y: view.viewport.y, width: 0, height: 0 },
+        anchor: pile ?? { x: view.viewport.x + view.viewport.width / 2, y: view.viewport.y, width: 0, height: 0 },
         sizes: RETURN_SIZES,
         taken: view.taken(),
       });

@@ -51,7 +51,7 @@ import { fillCardShape, strokeCardShape } from "../../ui/card-frame.js";
 import { replayCovers } from "../../view/replay-cover.js";
 import { closeExhibit, drawExhibitCase, drawExhibitRows, exhibitRowsHeight } from "../../ui/exhibit-case.js";
 import { COLLECTION_AREA } from "../../view/table-changes.js";
-import { museumExhibit } from "./museum-mount.js";
+import { museumExhibit } from "./scenery/museum-mount.js";
 
 /** Below this height (a phone held sideways) the museum labels keep to one line. */
 const SHORT_SCREEN = 500;
