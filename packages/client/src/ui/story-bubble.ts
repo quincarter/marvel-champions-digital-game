@@ -10,7 +10,8 @@ import { artFor, type CardFace } from "../art/art-source.js";
 import { cardArt } from "../art/card-art.js";
 import { bakedBadge } from "../art/baked-badge.js";
 import { villainFaceOf } from "../campaign/battle/villain-faces.js";
-import { accent, border, signal, surface, typeRole } from "../tokens.js";
+import { t } from "../i18n/translate.js";
+import { accent, border, hit, signal, surface, typeRole } from "../tokens.js";
 import { badgeCropRect } from "../view/badge-crop.js";
 import type { BattleLine } from "../view/battle-story-model.js";
 import type { Rect } from "../view/layout.js";
@@ -60,6 +61,8 @@ export interface StoryBubbleInput {
   readonly offCards?: boolean;
   /** Absent for a line that leaves by itself (banter): no close mark and no press, so a click goes under it. */
   readonly onDismiss?: () => void;
+  /** Opens the Mission guide on the line's rule note: the note then says so and takes its own press. */
+  readonly onGuide?: () => void;
 }
 
 export interface DrawnStoryBubble {
@@ -70,6 +73,8 @@ export interface DrawnStoryBubble {
   readonly width: number;
   /** The patches that take a tap, on screen; none for a line that leaves by itself. */
   readonly rects: readonly Rect[];
+  /** The rule note's own patch, which opens the Mission guide; absent with no note or no guide to open. */
+  readonly guide?: Rect;
   /** What is painted, for the check that no card lies under it. */
   readonly parts: readonly Rect[];
   /** A phone's one-line strip, which a press opens rather than closes. */
@@ -126,9 +131,12 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
       objects.push(close);
     }
     let body: Rect = words.rect;
+    let noteRect: Rect | null = null;
     if (line.note) {
-      const note = noteStrip(scene, words.rect, line.note, line.citation, { ...sizes, bubbleWidth });
+      const link = input.onGuide ? t("story.guide") : null;
+      const note = noteStrip(scene, words.rect, line.note, line.citation, link, { ...sizes, bubbleWidth });
       objects.push(...note.objects);
+      noteRect = note.rect;
       body = {
         x: body.x,
         y: body.y,
@@ -141,13 +149,13 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
     const size = { width: left + body.width + SHADOW, height: Math.max(sizes.portrait, body.height) + SHADOW };
     if (input.spot) {
       const rect = { x: input.spot.bounds.x, y: input.spot.bounds.y, ...size };
-      return { words, objects, body, bubbleWidth, rect, cost: 0 };
+      return { words, objects, body, noteRect, bubbleWidth, rect, cost: 0 };
     }
     // What is painted, from the box's top left corner, shadow included: the portrait, then the words.
     const parts: Rect[] = [{ x: left, y: 0, width: body.width + SHADOW, height: body.height + SHADOW }];
     if (!narrator) parts.push({ x: 0, y: 0, width: left, height: sizes.portrait + SHADOW });
     const placed = placeStory({ viewport: input.viewport, ...size, parts, preferred: preferred(size), obstacles });
-    return { words, objects, body, bubbleWidth, ...placed };
+    return { words, objects, body, noteRect, bubbleWidth, ...placed };
   };
 
   let laid = lay(input.spot?.width ?? sizes.bubbleWidth);
@@ -186,6 +194,18 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
       .setInteractive({ useHandCursor: true });
     onTap(zone, onDismiss!, `story:${line.id}`);
   }
+  const { onGuide } = input;
+  const guide =
+    onGuide && laid.noteRect ? { ...laid.noteRect, x: at.x + laid.noteRect.x, y: at.y + laid.noteRect.y } : null;
+  if (guide) {
+    // Over the closing patch: the note's own press wins on the note.
+    const zone = scene.add
+      .zone(guide.x, guide.y, guide.width, guide.height)
+      .setOrigin(0, 0)
+      .setDepth(DEPTH + 2)
+      .setInteractive({ useHandCursor: true });
+    onTap(zone, onGuide!, `story-guide:${line.id}`);
+  }
 
   return {
     pop: (elapsed) => {
@@ -196,6 +216,7 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
     width: laid.bubbleWidth,
     rects,
     parts,
+    ...(guide ? { guide } : {}),
     ...(portrait ? { portrait } : {}),
   };
 }
@@ -350,12 +371,16 @@ function captionBox(
   return { objects: [box, label], rect };
 }
 
-/** What the line means for the game, small and plain on ink, with the rulebook page it restates. */
+/**
+ * What the line means for the game, small and plain on ink, with the rulebook page it restates and, where a press opens
+ * the Mission guide on it, `link` saying so.
+ */
 function noteStrip(
   scene: Phaser.Scene,
   above: Rect,
   note: string,
   citation: string | null,
+  link: string | null,
   sizes: StoryBubbleSizes,
 ): { readonly objects: Phaser.GameObjects.GameObject[]; readonly rect: Rect } {
   const x = above.x;
@@ -367,12 +392,21 @@ function noteStrip(
   const source = citation
     ? scene.add.text(0, 0, citation, textStyle({ ...typeRole.label, size: 9 }, signal.caution.hex))
     : null;
-  const width = Math.max(above.width, label.width + NOTE_PAD * 2);
-  const height = label.height + NOTE_PAD * 2 + (source ? source.height + 2 : 0);
-  source?.setPosition(x + width - NOTE_PAD - source.width, y + NOTE_PAD + label.height + 2);
+  const opens = link
+    ? scene.add.text(0, 0, `${link} ▸`, textStyle({ ...typeRole.label, size: 11 }, signal.caution.hex))
+    : null;
+  const footWidth = (source?.width ?? 0) + (opens?.width ?? 0) + (source && opens ? 16 : 0);
+  const width = Math.max(above.width, Math.max(label.width, footWidth) + NOTE_PAD * 2);
+  const foot = Math.max(source?.height ?? 0, opens?.height ?? 0);
+  // A note that opens something is a whole target, however short its words.
+  const height = Math.max(label.height + NOTE_PAD * 2 + (foot ? foot + 4 : 0), opens ? hit.target : 0);
+  const base = y + height - NOTE_PAD;
+  opens?.setPosition(x + NOTE_PAD, base - opens.height);
+  source?.setPosition(x + width - NOTE_PAD - source.width, base - source.height);
   box.fillStyle(surface.ink.hex, 1).fillRect(x, y, width, height);
   box.lineStyle(border.detail, surface.paper.hex, 1).strokeRect(x, y, width, height);
-  return { objects: source ? [box, label, source] : [box, label], rect: { x, y, width, height } };
+  const objects = [box, label, ...(source ? [source] : []), ...(opens ? [opens] : [])];
+  return { objects, rect: { x, y, width, height } };
 }
 
 /**

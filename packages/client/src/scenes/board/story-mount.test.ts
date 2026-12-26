@@ -20,7 +20,7 @@ vi.mock("../../view/battle-story-model.js", () => ({
   storyLogOf: () => ({}),
   storyUnread: () => true,
   logMarks: mocks.logMarks,
-  beatsTold: () => [{ id: "opening", at: 0 }],
+  beatsTold: () => [{ id: "opening", at: 0, beat: { on: { kind: "opening" } } }],
   wordBeat: () => ({ id: "opening", speaker: null, text: "A line.", note: null, meaning: null }),
   wordingLanguage: () => "en",
 }));
@@ -44,7 +44,7 @@ const no = (): boolean => false;
 let games = 0;
 function mounted() {
   const redraw = vi.fn();
-  const mount = new BoardStoryMount({ requestGuideRedraw: redraw } as never);
+  const mount = new BoardStoryMount({ requestGuideRedraw: redraw } as never, () => null);
   Object.assign(mocks.state, {
     gameId: `game-${++games}`,
     version: 1,

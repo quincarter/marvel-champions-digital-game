@@ -140,6 +140,7 @@ export function settingsSectionsOf(input: {
         "not-offered-notices",
         "loss-callouts",
         "battle-banter",
+        "mission-card",
         "same-name-conflict",
         "damage-cost-first",
         "deck-signature",

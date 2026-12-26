@@ -110,6 +110,8 @@ export function zoneOfTarget(target: FocusTarget, members: ZoneMembers): BoardZo
     case "prompt":
     case "music":
     case "story":
+    case "storyGuide":
+    case "missionCard":
       return null;
   }
 }

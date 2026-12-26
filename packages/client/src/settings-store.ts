@@ -78,6 +78,7 @@ const BOOLEAN_FIELDS = [
   "notOfferedNotices",
   "lossCallouts",
   "battleBanter",
+  "missionCard",
   "deckCountsHero",
   "deckCountsEncounter",
   "deckBoostAverage",

@@ -66,6 +66,8 @@ export default defineConfig({
               value: JSON.stringify({
                 version: 1,
                 battleBanter: false,
+                // Opens over the log's place at the start of a campaign battle: `mission-card.spec.ts` turns it on.
+                missionCard: false,
                 villainAutoAdvance: "on",
                 flipEncounterCards: false,
                 holdEncounterCards: false,
@@ -255,6 +257,7 @@ export default defineConfig({
         "villain-review-handle.spec.ts",
         "battle-story.spec.ts",
         "battle-banter.spec.ts",
+        "mission-card.spec.ts",
         "live-host.spec.ts",
         "live-watch.spec.ts",
         "live-setup.spec.ts",

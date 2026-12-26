@@ -286,6 +286,21 @@ describe("a decision's bar on the route", () => {
     expect(focusOrder({ kind: "idle", hand: [id("a")] }, marksWith([])).some((t) => t.kind === "story")).toBe(false);
   });
 
+  test("the mission card's buttons come first, then the story line and its rule note", () => {
+    const route = focusOrder(
+      { kind: "idle", hand: [id("a")], story: true, storyGuide: true, missionCard: ["more", "close"] },
+      marksWith([]),
+    );
+    expect(route.slice(0, 5)).toEqual([
+      { kind: "missionCard", button: "more" },
+      { kind: "missionCard", button: "close" },
+      { kind: "story" },
+      { kind: "storyGuide" },
+      { kind: "card", instanceId: id("a") },
+    ]);
+    expect(sameTarget(route[0]!, route[1]!)).toBe(false);
+  });
+
   test("a story line leaving gives focus back, else the start of the hand", () => {
     const end: FocusTarget = { kind: "basic", action: "endTurn" };
     const card: FocusTarget = { kind: "card", instanceId: id("a") };

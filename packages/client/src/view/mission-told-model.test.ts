@@ -109,7 +109,7 @@ describe("what the battle has told", () => {
       book: null,
       campaign: null,
       schemes: [],
-      differences: [{ id: "a", title: "A", text: "B", items: [], page: "MC21 p. 6" }],
+      differences: [{ id: "a", title: "A", lead: "B", text: "B", items: [], page: "MC21 p. 6" }],
       told: english,
     });
     expect(guide.map((section) => section.title)).toEqual(["What's different in this mission", "Told in this battle"]);
