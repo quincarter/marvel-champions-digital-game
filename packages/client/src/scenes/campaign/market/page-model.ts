@@ -34,6 +34,7 @@ import {
 import type { MarketPageModel, MarketShelfModel } from "../../../views/market/mc-market-page/mc-market-page.types.js";
 import { cardPicture, sourcePicture } from "../briefing/pictures.js";
 import { cardOf, layoutOf, marketCatalog } from "./catalog.js";
+import { keeperModelOf } from "./keeper-model.js";
 import type { MarketState } from "./state.js";
 
 /** The seat whose cart this is: the runner's own pending ask names it. */
@@ -136,13 +137,15 @@ function stallOf(
   };
 }
 
-function headerOf(view: MarketView, state: MarketState, layout: MarketLayout): MarketHeaderModel {
+function headerOf(view: MarketView, state: MarketState, layout: MarketLayout, still: boolean): MarketHeaderModel {
   const tiers = marketTiersOf(view.shelf, state.onlyAffordable);
   return {
     wallets: view.wallets.map((wallet) => ({
       name: wallet.heroName,
-      balance: `${wallet.before} → ${wallet.after}U`,
+      before: wallet.before,
+      after: wallet.after,
       active: wallet.active,
+      still,
     })),
     chips: marketCatalog().prices.map((price) => ({
       price,
@@ -214,9 +217,12 @@ function shelfOf(
   layout: MarketLayout,
   glyph: HintGlyph | null,
   legend: MarketStallModel["legend"],
+  reducedMotion: boolean,
+  stallArt: string | null,
 ): MarketShelfModel {
   return {
-    header: headerOf(view, state, layout),
+    keeper: keeperModelOf(state, view, { issue: afterIssueOf(state), reducedMotion, stallArt }),
+    header: headerOf(view, state, layout, reducedMotion),
     stall: stallOf(view, state, leases, layout, legend),
     prompt: {
       citation: `${t("market.theMarket")} · ${citationIn(view.citation)}`,
@@ -263,7 +269,18 @@ export function marketPageModelOf(input: MarketPageInput): MarketPageModel {
   const inner = frame.width - frame.gutter * 2 - 64;
   const columns = layout === "phone" ? 1 : layout === "wide" && desktop && inner * 0.53 >= 640 ? 3 : 2;
   const error = state.status === "error";
+  const reducedMotion = appSession().settings.reducedMotion;
+  const stallArt =
+    record && art
+      ? sourcePicture(leases, artboardPicture(record.campaignId as string, art.name), {
+          x: 0.5,
+          y: 0.2,
+          centered: true,
+        })
+      : null;
   return {
+    reducedMotion,
+    ...(record ? { openingKey: `${record.id}:${number}` } : {}),
     layout,
     desktop,
     columns,
@@ -282,19 +299,24 @@ export function marketPageModelOf(input: MarketPageInput): MarketPageModel {
             { x: 0.5, y: 0.2 },
           )
         : null,
-    stallArt:
-      record && art
-        ? sourcePicture(leases, artboardPicture(record.campaignId as string, art.name), {
-            x: 0.5,
-            y: 0.2,
-            centered: true,
-          })
-        : null,
+    stallArt,
     stallArtNote: t("market.panelArt"),
     stamp: { label: t("market.won", { number }) },
     status: view && !error ? null : error ? t("market.error") : t("market.composing"),
     retry: error ? t("market.retry") : null,
-    shelf: view && !error ? shelfOf(state, view, leases, layout, glyphs.done, legendOf(state, glyphs)) : null,
+    shelf:
+      view && !error
+        ? shelfOf(
+            state,
+            view,
+            leases,
+            layout,
+            glyphs.done,
+            legendOf(state, glyphs),
+            reducedMotion,
+            stallArt?.src ?? null,
+          )
+        : null,
   };
 }
 

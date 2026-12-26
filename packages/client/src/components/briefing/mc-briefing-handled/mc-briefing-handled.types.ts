@@ -7,4 +7,6 @@ import type { HandledRow } from "../../../view/campaign-briefing-model.js";
 export interface HandledModel {
   readonly rows: readonly HandledRow[];
   readonly waiting: string | null;
+  /** The line for an empty list, when setup still has steps of its own; "nothing automatic" without it. */
+  readonly none?: string;
 }

@@ -20,6 +20,7 @@ import type {
   CampaignChoiceSource,
   CampaignDefinition,
   CampaignGrant,
+  CampaignStepGrant,
   GrantDeckSize,
   CampaignHistoryEntry,
   CampaignInstruction,
@@ -106,6 +107,11 @@ export interface CampaignPendingChoice extends CampaignChoiceKey {
    * The trace still records what was drawn (`CampaignChoiceRecord.random`), so the history reads the same way.
    */
   readonly random?: true;
+  /**
+   * The seats sitting out this scenario's Victory steps (`CampaignGameResult.sittingOut`), which this choice will never
+   * ask; absent when every seat takes part. A client leaves them out of what it shows for the choice.
+   */
+  readonly sittingOut?: readonly number[];
 }
 
 /** `CampaignChoiceSource.kind`, less the `excludingTitles` wrapper (`CampaignPendingChoice.source`). */
@@ -208,7 +214,7 @@ export interface CampaignRun {
   writes: LogWrite[];
   choices: CampaignChoiceRecord[];
   removed: CampaignCardFace[];
-  grants: CampaignGrant[];
+  grants: CampaignStepGrant[];
   /** The seat `seat: "self"` means right now; null outside a `forEachSeat` and outside a per-seat expansion. */
   seatScope: number | null;
 }
@@ -229,6 +235,10 @@ const participatingSeats = (run: CampaignRun): readonly number[] =>
 /** The complement of `participatingSeats`: only the seats sitting out (`forEachSeat`'s `scope: "sittingOut"`). */
 const sittingOutSeats = (run: CampaignRun): readonly number[] =>
   seatNumbers(run).filter((seatNumber) => run.sittingOut.includes(seatNumber));
+
+/** `CampaignPendingChoice.sittingOut`: only set when a seat sits out. */
+const pendingSittingOut = (run: CampaignRun): Pick<CampaignPendingChoice, "sittingOut"> =>
+  run.sittingOut.length > 0 ? { sittingOut: run.sittingOut } : {};
 
 /**
  * The seat a `seat: "self" | "each"` on a *value* addresses.
@@ -893,7 +903,7 @@ function grantCard(
       grants: [...seat.grants, grant],
     };
   });
-  run.grants.push(grant);
+  run.grants.push({ ...grant, seatNumber });
 }
 
 /** The copies `grantCard`'s `copies: "maximum"` adds to this seat's deck: `copiesUpToLimit` over its current list. */
@@ -1090,6 +1100,7 @@ function runChoose(
         count,
         optional: op.optional === true,
         ...pendingChoiceShape(op.from, count, op.optional === true, options.length, op.chooser === "eachSeat"),
+        ...pendingSittingOut(run),
       };
       return;
     }
@@ -1144,6 +1155,7 @@ function runRandom(
         ...pendingChoiceShape(op.from, 1, true, 1, run.seatScope !== null),
         exclusive: false,
         random: true,
+        ...pendingSittingOut(run),
       };
       return;
     }

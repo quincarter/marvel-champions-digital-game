@@ -17,6 +17,10 @@ The ink bar at the foot: EDIT DECKS (a phone: DECKS) and the one red OPEN ISSUE 
 | `model` | property  | `ActionBarModel`.                                                                   |
 | `phone` | attribute | Two equal buttons across the bar; the reason and the toggle are on the strip above. |
 
+## Entrance
+
+`--mc-enter-cta` (an `animation`) pulses Open once, only while it can be pressed.
+
 ## Events
 
 - `mc-briefing`: `{ type: "edit-decks" }`, `{ type: "open" }`, `{ type: "watch" }`.

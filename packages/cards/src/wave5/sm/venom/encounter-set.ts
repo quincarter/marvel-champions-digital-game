@@ -9,7 +9,6 @@ import {
   countersOn,
   dealIndirectDamage,
   defineAbilities,
-  discard,
   enemyActivates,
   eventAmount,
   exists,
@@ -112,12 +111,10 @@ export const VENOM_ENCOUNTER_SET = defineAbilities({
   // discards the card the moment its last counter is removed (RRG 1.8 "Uses", p. 46), so there is no window where
   // the card is in play with 0 uses left for a "while it has at least 1 use" condition to matter.
   "27078.now-were-angry-constant": constant(gainsKeyword({ name: "overkill" }, { hostOfSelf: true })),
-  // Forced Response: After Venom takes any amount of damage from an attack, remove 1 rage counter from here. If
-  // that attack dealt 3 or more damage to Venom, discard this card.
+  // Forced Response: After Venom takes any amount of damage from an attack, remove 1 rage counter from here.
   "27078.now-were-angry-forced-response": forcedResponse(
     when.damage("host", { fromAttack: true, taken: true }),
     removeCountersFrom(self, "rage", 1),
-    ifThen(valueAtLeast(eventAmount, 3), discard(self)),
   ),
   // [star] Boost: Reveal this card.
   "27078.boost": boost(revealCard(self, you)),

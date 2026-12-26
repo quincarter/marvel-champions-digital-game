@@ -29,6 +29,7 @@ const model: RunPageModel = {
   bar: { title: "The Rise of Red Skull", right: "Issue 2 of 3", backLabel: "◂ Cover", backGlyph: null },
   status: null,
   issues: [card("a", "finished"), card("b", "current"), card("c", "sealed")],
+  map: null,
   note: "Future villains stay sealed.",
   action: { kind: "briefing", label: "Briefing ▸", glyph: null },
 };

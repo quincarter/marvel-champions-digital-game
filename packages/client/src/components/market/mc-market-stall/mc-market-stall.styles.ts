@@ -39,6 +39,28 @@ export const McMarketStallStyles = css`
   :host([layout="phoneLandscape"]) .cards {
     gap: 12px;
   }
+  /* The arrival (#1682): each of the first cards fades in as its picture turns over, one after another. */
+  mc-market-cell.arrive {
+    --mc-ware-delay: calc(250ms + var(--ware, 0) * 70ms);
+    --mc-ware-turn: var(--mc-enter-ware-turn, none);
+    animation: var(--mc-enter-ware, none);
+    animation-delay: var(--mc-ware-delay);
+  }
+  .a1 {
+    --ware: 1;
+  }
+  .a2 {
+    --ware: 2;
+  }
+  .a3 {
+    --ware: 3;
+  }
+  .a4 {
+    --ware: 4;
+  }
+  .a5 {
+    --ware: 5;
+  }
   .empty {
     margin: 0;
     font-size: 14px;

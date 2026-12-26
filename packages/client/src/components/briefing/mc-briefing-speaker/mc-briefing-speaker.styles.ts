@@ -25,6 +25,7 @@ export const McBriefingSpeakerStyles = css`
     box-sizing: border-box;
     display: grid;
     place-items: center;
+    animation: var(--mc-enter-portrait, none);
   }
   mc-picture-tile {
     position: absolute;

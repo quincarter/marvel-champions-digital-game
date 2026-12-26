@@ -69,6 +69,7 @@ import type {
 } from "@mc/engine";
 import {
   activeAbilityRefs,
+  cardOf,
   EACH_PLAYER_DISCARD_SLOT,
   getInstance,
   locateCard,
@@ -92,6 +93,20 @@ export interface ChoiceSource {
 function onlyActiveAbility(state: GameState, instanceId: InstanceId): AbilityId | null {
   const refs = activeAbilityRefs(state, instanceId);
   return refs.length === 1 ? refs[0]!.id : null;
+}
+
+/** The "1A" / "2A" of a main scheme whose A side prints `abilityId`, else null. */
+function aSideOf(state: GameState, instanceId: InstanceId, abilityId: AbilityId | null | undefined): string | null {
+  const card = cardOf(state, instanceId);
+  if (!abilityId || card?.type !== "main_scheme") return null;
+  const stage = card.stages.find((candidate) => candidate.aSide.abilities.some((ability) => ability.id === abilityId));
+  return stage ? `${stage.stageNumber}A` : null;
+}
+
+/** A source card's name, with the side when it is a main scheme's A side that is asking: "Under Siege (1A)". */
+export function sourceNameOf(state: GameState, source: ChoiceSource, name: string): string {
+  const side = aSideOf(state, source.instanceId, source.abilityId);
+  return side ? `${name} (${side})` : name;
 }
 
 /** `choice`'s own frame on `state.stack`, or null when it names none (a phase-owned choice, e.g. a mulligan) or the frame has already resolved. */
@@ -132,7 +147,14 @@ export function choiceSourceOf(state: GameState, choice: PendingChoice): ChoiceS
       return { instanceId: frame.instanceId, abilityId: frame.abilityId };
     case "effects":
       return frame.selfInstanceId
-        ? { instanceId: frame.selfInstanceId, abilityId: onlyActiveAbility(state, frame.selfInstanceId) }
+        ? {
+            instanceId: frame.selfInstanceId,
+            // A main scheme's A side (1A, 2A) is not among its active abilities: the frame names it, so the sheet
+            // quotes the side that asks rather than the B side (issue #1677).
+            abilityId: aSideOf(state, frame.selfInstanceId, frame.abilityId)
+              ? frame.abilityId!
+              : onlyActiveAbility(state, frame.selfInstanceId),
+          }
         : null;
     case "window": {
       const candidate = frame.paying ?? frame.pending[0] ?? frame.queue[0];
@@ -214,7 +236,7 @@ export function setupOptionQuestionFor(
 ): string | null {
   if (instruction.kind !== "campaign" || prompt.kind !== "chooseOption") return null;
   const first = options[0]?.label ?? "";
-  if (first.startsWith("Rejoin at full") || first.startsWith("Rejoin and heal REC")) return "Rejoin your team?";
+  if (first.startsWith("Rejoin ")) return "Rejoin your team?";
   if (first.startsWith("Heal to full")) return "Heal your identity to full?";
   // Agents of S.H.I.E.L.D.'s expert heal (`healRecForSecret`): healing by REC for a secret counter on a Board Member.
   if (first.startsWith("Heal REC")) return "Heal your identity?";
@@ -630,9 +652,13 @@ export function choiceHeaderText(
   const instruction = source ? null : choiceInstructionOf(state, choice);
   let named: string;
   if (source) {
-    named = source.abilityId
-      ? abilityLabelOf(state, source.instanceId, source.abilityId, deps)
-      : cardName(state, source.instanceId);
+    named = sourceNameOf(
+      state,
+      source,
+      source.abilityId
+        ? abilityLabelOf(state, source.instanceId, source.abilityId, deps)
+        : cardName(state, source.instanceId),
+    );
   } else if (instruction) {
     const question = setupPlayerQuestionFor(instruction, choice.prompt);
     if (question) return question;
@@ -708,9 +734,13 @@ export function choiceHeaderOf(
   const source = choiceSourceOf(state, choice);
   const instruction = source ? null : choiceInstructionOf(state, choice);
   const subtitle = source
-    ? source.abilityId
-      ? abilityLabelOf(state, source.instanceId, source.abilityId, deps)
-      : cardName(state, source.instanceId)
+    ? sourceNameOf(
+        state,
+        source,
+        source.abilityId
+          ? abilityLabelOf(state, source.instanceId, source.abilityId, deps)
+          : cardName(state, source.instanceId),
+      )
     : instruction
       ? instructionHeaderName(instruction)
       : null;

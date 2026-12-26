@@ -17,6 +17,10 @@ Whoever the story briefing line speaks as (a hero, the villain, an NPC, or the f
 | `model` | property  | `SpeakerModel`.                                  |
 | `phone` | attribute | The phone size: a 64px portrait instead of 84px. |
 
+## Entrance
+
+`--mc-enter-portrait` (an `animation`) brings the portrait in; the bubble has its own `--mc-bubble-pop`.
+
 ## Events
 
 - none

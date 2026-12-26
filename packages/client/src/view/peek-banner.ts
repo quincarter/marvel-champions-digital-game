@@ -57,10 +57,17 @@ export function peekMoveLabel(current: PeekEdge): string {
   return current === "bottom" ? t("peek.top") : t("peek.bottom");
 }
 
+let barGrowth = 0;
+
+/** Height the board's title bar has on top of its usual one (a story battle's strip, #1681); 0 in every other game. */
+export function setPeekBarGrowth(px: number): void {
+  barGrowth = px;
+}
+
 /** The top of the free band on a full-screen sheet: under the title bar, and under the tab rail where the board has one. */
 export function peekTopClear(formFactor: FormFactor): number {
   const rail = isTabbed(formFactor) && formFactor !== "phoneLandscape" ? hit.target : 0;
-  return CHROME_HEIGHT[formFactor] + rail + 4;
+  return CHROME_HEIGHT[formFactor] + barGrowth + rail + 4;
 }
 
 /**

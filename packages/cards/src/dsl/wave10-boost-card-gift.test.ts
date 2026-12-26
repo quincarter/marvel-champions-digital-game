@@ -146,7 +146,7 @@ describe("§3.10 Teamwork minions: 'give this card to the enemy leader as a face
     expect(flips[0]!.instanceId).toBe(falcon.id);
     const hero = identityOf(state, P1);
     expect(types(events, "statusGiven").filter((e) => e.instanceId === hero)).toEqual([
-      { type: "statusGiven", instanceId: hero, status: "confused" },
+      { type: "statusGiven", instanceId: hero, status: "confused", sourceInstanceId: falcon.id },
     ]);
     expect(inst(state, hero).statuses.confused).toBe(1);
     // Applied to the activation, he is discarded to the encounter discard pile, faceup.

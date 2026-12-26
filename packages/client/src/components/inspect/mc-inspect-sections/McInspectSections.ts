@@ -5,8 +5,15 @@ import "../mc-inspect-history/mc-inspect-history.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import { type InspectEventDetail } from "../shared/inspect-events.types.js";
 import { INSPECT_FEATURE } from "../shared/inspect-events.feature.js";
-import type { InspectSectionsInput } from "../shared/inspect.types.js";
+import type { InspectIconInput, InspectSectionsInput } from "../shared/inspect.types.js";
 import { McInspectSectionsStyles } from "./mc-inspect-sections.styles.js";
+
+/** An icon's stop: its glossary entry, numbered from the second one on where a card shows two of the same kind. */
+function iconStopOf(entries: readonly InspectIconInput[], at: number): string {
+  const { glossaryId } = entries[at]!;
+  const before = entries.slice(0, at).filter((entry) => entry.glossaryId === glossaryId).length;
+  return before === 0 ? `chip:keyword:${glossaryId}` : `chip:keyword:${glossaryId}:${before + 1}`;
+}
 
 /**
  * # Inspect sections
@@ -52,14 +59,14 @@ export class McInspectSections extends LitElement {
             <h4 class="label">${s.icons.heading}</h4>
             <div class="icons">
               ${s.icons.entries.map(
-                (entry) =>
+                (entry, at, all) =>
                   html`<div class=${entry.applies === null ? "icon" : `icon ${entry.applies ? "counts" : "idle"}`}>
                     <div class="icon-head">
                       <span class="glyph" aria-hidden="true">${entry.glyph}</span>
                       <mc-chip
                         link
                         class="icon-name"
-                        data-stop=${`chip:keyword:${entry.glossaryId}`}
+                        data-stop=${iconStopOf(all, at)}
                         .label=${entry.label}
                         .action=${{ type: "keyword", id: entry.glossaryId }}
                       ></mc-chip>

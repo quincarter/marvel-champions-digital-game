@@ -48,7 +48,7 @@ describe("GMW's World box", () => {
     const row = overview.world.find((r) => r.id === "headhunterDefeated")!;
     expect(row.label).toBe("Headhunter marks");
     expect(row.bigValue).toBe("2");
-    expect(row.when).toMatch(/ladder/i);
+    expect(row.when).toMatch(/one more Headhunter card/);
   });
 
   it("collection and galacticArtifacts stay off the printed World box; collectionCount and Power Stone Control show", () => {

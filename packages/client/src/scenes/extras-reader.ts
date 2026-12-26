@@ -35,7 +35,7 @@ import type { ReaderEventDetail } from "../components/reader/shared/reader-event
 import { onLanguageChange } from "../language-change.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
 import { bindTextFieldEscape } from "./text-field-escape.js";
-import { readerPageModelOf } from "./extras-reader/page-model.js";
+import { readerPageModelOf, readerStopOrderOf } from "./extras-reader/page-model.js";
 import { SCENES } from "./keys.js";
 import type { ExtrasSceneData } from "./extras.js";
 
@@ -252,17 +252,6 @@ export class ExtrasReaderScene extends Phaser.Scene {
       this.#shownSection = shown;
     }
     const stops = new Map<string, FocusStop>(focusStopsOf(element, (target) => region.rectOf(target)));
-    const keys = [...stops.keys()];
-    const pdfs = keys.filter((key) => key.startsWith("pdf:"));
-    const toc = keys.filter((key) => key.startsWith("toc:"));
-    const order = this.#sideBySide()
-      ? ["back", "search", ...toc, ...pdfs, "prev", "next"]
-      : this.#pane === "toc"
-        ? ["back", "search", ...pdfs, ...toc]
-        : ["back", "contents", "prev", "next"];
-    this.#route?.set(
-      order.filter((key) => stops.has(key)),
-      stops,
-    );
+    this.#route?.set([...readerStopOrderOf([...stops.keys()], this.#sideBySide(), this.#pane)], stops);
   }
 }

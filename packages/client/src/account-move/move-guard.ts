@@ -46,6 +46,7 @@ const REWRITTEN_BY_THE_APP: readonly string[] = [
   "mc-achievements-seen",
   "mc-rank-seen",
   "mc-unlock-splash-seen",
+  "mc-dossier-seen",
   "mc-deck-builder-view",
   "mc-deck-list-last",
   "mc-room-deck-view",

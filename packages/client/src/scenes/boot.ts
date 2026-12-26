@@ -37,7 +37,13 @@ import type { ReplayVersusData } from "./replay-versus.js";
 import { appReplayLinkOf, launchAppLink, offersDesktopApp } from "../platform/app-links.js";
 import { SharedReplayLoading } from "../ui/replay-link-loading.js";
 import { sceneLoader } from "./scene-loader.js";
-import { needed } from "./scene-order.js";
+import { idleSlot, needed } from "./scene-order.js";
+import { currentCardsById } from "../content/pool.js";
+import { hoverCardsById, installedNamePool, tableNamePool } from "../content/hover-card.js";
+import { appSession } from "../session.js";
+import { onLoadedPacksChange } from "../packs/pack-registry.js";
+import { startupPacksLoaded } from "../packs/startup-packs.js";
+import { nameIndexClient } from "../view/named-cards-client.js";
 import { bootWaitingOn, settledWithin } from "../ui/startup-watchdog.js";
 import { dismissBootLoader } from "../ui/boot-loader.js";
 import { mountChromeLayer } from "../dom/chrome-layer.js";
@@ -169,6 +175,21 @@ export class BootScene extends Phaser.Scene {
         this.scene.launch(SCENES.achievementToast);
         // Device sync's watcher (`scenes/sync-prompt.ts`): the conflict prompt and "Checking your other devices…".
         this.scene.launch(SCENES.syncPrompt);
+        // Inspect's index of card names (#1679), asked of the pool worker while idle rather than on the first sheet:
+        // once the installed packs are in (the pool it indexes), and again after a pack is added or removed.
+        const warmNames = (): void => idleSlot(() => nameIndexClient().ready(installedNamePool()));
+        void startupPacksLoaded().then(() => {
+          warmNames();
+          onLoadedPacksChange(warmNames);
+          // A game with packs of its own reads another pool: its index is built when it starts, while idle too.
+          let warmed = currentCardsById();
+          appSession().store.subscribe(() => {
+            const cards = hoverCardsById();
+            if (cards === warmed) return;
+            warmed = cards;
+            idleSlot(() => nameIndexClient().ready(tableNamePool()));
+          });
+        });
         if (joinAppLink && replayScreen && !jump) {
           replayScreen.ready();
           return;

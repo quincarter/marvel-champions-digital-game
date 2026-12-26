@@ -29,12 +29,12 @@ export const CAMPAIGN_COPY_ES: Readonly<Record<string, CampaignCopyEs>> = {
   mts: {
     tagline: "Una historia en cinco números",
     blurb:
-      "Thanos quiere todas las Gemas del universo, y la sombra que proyecta llega de Knowhere a Asgard. Cada carta que la reserva de campaña arrastra es una deuda pagada, o una que aún se debe.",
+      "Thanos quiere todas las Gemas del universo, y la sombra que proyecta llega de Sapiencial a Asgard. Cada carta que la reserva de campaña arrastra es una deuda pagada, o una que aún se debe.",
   },
   sm: {
     tagline: "Una historia en cinco números",
     blurb:
-      "Todos los villanos a los que Spider-Man ha esquivado vienen a buscar su turno a la vez, y cada escenario que el equipo gana o pierde mueve una marca en el registro de reputación: una deuda o un favor que viaja al siguiente.",
+      "Todos los villanos a los que Spider-Man ha esquivado vienen a buscar su turno a la vez, y cada escenario que el equipo gana lo hace avanzar en el registro de reputación, donde cada pocas marcas llegan un favor y una deuda para el siguiente.",
   },
   mut_gen: {
     tagline: "Una historia en cinco números",
@@ -49,7 +49,7 @@ export const CAMPAIGN_COPY_ES: Readonly<Record<string, CampaignCopyEs>> = {
   next_evol: {
     tagline: "Una historia en cinco números",
     blurb:
-      "Los Merodeadores han venido a por Hope Summers, y X-Force tiene que llegar antes que ellos. Desde los túneles de los Morlock hasta un portal temporal, cada plan secundario que eliges deja un entorno para el siguiente combate.",
+      "Los Merodeadores han venido a por Hope Summers, y X-Force tiene que llegar antes que ellos. Desde los túneles de los Morlocks hasta un portal temporal, cada plan secundario que derrotas deja un entorno para los combates que vienen.",
   },
   aoa: {
     tagline: "Una historia en cinco números",
@@ -144,9 +144,11 @@ export const VILLAIN_ES: Readonly<Record<string, string>> = {
   "Red Skull": "Cráneo Rojo",
   "Brotherhood of Badoon": "Hermandad de los Badoon",
   "The Collector": "El Coleccionista",
+  Collector: "El Coleccionista",
   Nebula: "Nébula",
   "Ronan the Accuser": "Ronan el Acusador",
   "Ebony Maw": "Fauces Negras",
+  "Proxima Midnight": "Medianoche Próxima",
   "Proxima Midnight & Corvus Glaive": "Medianoche Próxima y Corvus Glaive",
   Thanos: "Thanos",
   Hela: "Hela",
@@ -158,6 +160,7 @@ export const VILLAIN_ES: Readonly<Record<string, string>> = {
   "Venom Goblin": "Duende Veneno",
   Sabretooth: "Dientes de Sable",
   "Project Wideawake": "Proyecto Despertar",
+  Sentinel: "Centinela",
   "Master Mold": "Molde Maestro",
   "The Brotherhood": "La Hermandad de Mutantes",
   Magneto: "Magneto",
@@ -173,6 +176,9 @@ export const VILLAIN_ES: Readonly<Record<string, string>> = {
   "The Four Horsemen": "Los Cuatro Jinetes",
   Apocalypse: "Apocalipsis",
   "Dark Beast": "Bestia Oscura",
+  Hammerhead: "Cabeza de Martillo",
+  "Purple Man": "Hombre Púrpura",
+  "Typhoid Mary": "María Tifoidea",
   "En Sabah Nur": "En Sabah Nur",
   "Black Widow": "Viuda Negra",
   Batroc: "Batroc",
@@ -194,7 +200,7 @@ export const ROSTER_COPY_ES: Readonly<Record<string, { readonly banner: string; 
   },
   sm: {
     banner:
-      "Cómo quede el registro de reputación de esta partida pasa a todos los escenarios siguientes: una marca puede dar al grupo ventaja inicial, o un problema que antes no tenía.",
+      "Cómo quede el registro de reputación de esta partida pasa a todos los escenarios siguientes: cada pocas marcas, el grupo recibe algo de ayuda y un problema que antes no tenía.",
   },
   mut_gen: {
     banner:

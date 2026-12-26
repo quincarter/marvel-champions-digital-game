@@ -106,11 +106,15 @@ export interface CampaignRewindData {
   readonly runId: string;
   /** The issue that was lost. */
   readonly nodeId: string;
+  /** It was lost just now: the villain tears through the page, once. */
+  readonly fresh?: true;
 }
 
 /** C07. Every issue of the run. */
 export interface CampaignRunData {
   readonly runId: string;
+  /** On a campaign's map, the place the player left it from: selected, in view, and with no entrance played again. */
+  readonly place?: string;
 }
 
 /** C07b. One finished issue: its attempts and what it wrote to the log. */
@@ -186,7 +190,8 @@ export interface CampaignBeatData {
   readonly nodeId: string;
   readonly stage: number;
   readonly round: number;
-  /** The villain card's printed name ("Crossbones"), for the top bar. */
+  /** The villain card's id and English name, worded for the top bar when the splash is drawn (`beatVillainName`). */
+  readonly villainCardId?: string;
   readonly villainName: string;
   readonly scenarioId: string;
 }

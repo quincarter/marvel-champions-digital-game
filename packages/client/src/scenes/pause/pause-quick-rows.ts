@@ -7,6 +7,7 @@ import { rulesGlossaryOf } from "../../view/rules-reference.js";
 import { scenarioCardListOf } from "../../view/scenario-card-list.js";
 import type { RulesTab } from "../../view/rules-layout.js";
 import { watchLinkLabelOf } from "../../view/live-watch-ui.js";
+import type { MissionGuideData } from "../mission-guide/page-model.js";
 import type { RulesSceneData } from "../rules.js";
 import { SCENES } from "../keys.js";
 import type { QuickReferenceRow } from "./pause-context.types.js";
@@ -19,6 +20,8 @@ export interface QuickEntry extends Omit<QuickReferenceRow, "enabled"> {
 /** What the rows ask of the Pause scene. */
 export interface QuickHost {
   openRules(data: RulesSceneData): void;
+  /** What the Mission guide opens with (#1678); null when the game has no scenario. */
+  missionGuide(): MissionGuideData | null;
   toggleFullGameLog(): void;
   launchOver(key: string, data: object): void;
   launch(key: string, data?: object): void;
@@ -47,6 +50,7 @@ export interface QuickHost {
 
 /** Other words a player might search Pause's Reference rows by. Searched, never drawn. */
 export const REFERENCE_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
+  missionGuide: ["story", "setup", "special rules", "rulebook", "insert", "victory", "defeat", "scenario"],
   villainPhase: ["villain turn", "steps", "order", "phase"],
   glossary: ["keywords", "terms", "definitions", "status"],
   cardList: ["encounter sets", "cards", "scenario", "modular"],
@@ -66,6 +70,7 @@ export function quickEntriesOf(host: QuickHost, game: SessionState["game"]): rea
   const chat = host.roomChat();
   const showHand = host.showHandLabel();
   const seatMove = host.seatMoveLabel();
+  const guide = host.missionGuide();
   return [
     {
       id: "villainPhase",
@@ -85,6 +90,16 @@ export function quickEntriesOf(host: QuickHost, game: SessionState["game"]): rea
       detail: game ? tPlural("pause.q.cardList.count", cardListSetCount) : t("pause.noGame"),
       open: () => host.openRules({ initialTab: "cardList" satisfies RulesTab }),
     },
+    ...(guide
+      ? [
+          {
+            id: "missionGuide",
+            title: t("missionGuide.title"),
+            detail: t("missionGuide.pauseDetail"),
+            open: () => host.launchOver(SCENES.missionGuide, guide),
+          },
+        ]
+      : []),
     {
       id: "jumpLog",
       title: t("pause.q.log.title"),

@@ -16,9 +16,9 @@ import {
   P1,
   type Picker,
 } from "../../../testing/harness.js";
-import { startWave5Game, runWave5, WAVE5_DEPS } from "../../testing.js";
+import { playFromHand, startWave5Game, runWave5, WAVE5_DEPS } from "../../testing.js";
 import { driveEvents } from "../../../testing/staging.js";
-import { ghostSpiderScenario } from "../ghost-spider/support.js";
+import { ghostSpiderScenario, ghostSpiderScenarioWithExtras } from "../ghost-spider/support.js";
 
 const venomGame = (seed = 1) =>
   startWave5Game(ghostSpiderScenario("venom", { seed, modularSetIds: [encounterSetId("bomb_scare")] }));
@@ -152,6 +152,31 @@ describe('"Now We\'re Angry!" (27078)', () => {
     // Attacking and damaging Venom removes 1 rage counter (Forced Response).
     const damaged = attack(withUses, villain);
     expect(inst(damaged, attached.id).counters["rage"]).toBe(1);
+  });
+
+  // The card prints only "remove 1 rage counter from here", however much the attack dealt: it leaves play when Uses
+  // runs out of counters (RRG 1.8 "Uses", p. 46), not sooner.
+  it("27078.now-were-angry-forced-response: an attack for 3 damage removes 1 rage counter and leaves the card attached", () => {
+    const game = startWave5Game(
+      ghostSpiderScenarioWithExtras("venom", {
+        seed: 1,
+        modularSetIds: [encounterSetId("bomb_scare")],
+        extraCodes: ["01057"], // Combat Training: "Your hero gets +1 ATK." (Ghost-Spider's own ATK is 2.)
+      }),
+    );
+    const trained = playFromHand(asHero(game), "01057", 2).state;
+    const villain = activeVillain(trained).instanceId;
+    const attached = attachToHost(withoutTough(trained, villain), "27078", villain);
+    const withUses = patchInstance(attached.state, attached.id, { counters: { rage: 2 } });
+    const before = inst(withUses, villain).damage;
+
+    const once = attack(withUses, villain);
+    expect(inst(once, villain).damage - before).toBe(3);
+    expect(inst(once, villain).attachments).toContain(attached.id);
+    expect(inst(once, attached.id).counters["rage"]).toBe(1);
+
+    const twice = attack(patchInstance(once, identityOf(once), { exhausted: false }), villain);
+    expect(inst(twice, villain).attachments).not.toContain(attached.id);
   });
 });
 

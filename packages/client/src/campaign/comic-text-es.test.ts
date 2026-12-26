@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { battleStoryOf } from "./battle/index.js";
 import { CARD_NAMES_ES } from "../content/card-names-es.js";
 import { COMIC_TEXT_ES_BY_BOX, HERO_NAMES_ES, comicSpeakerIn, comicTextIn } from "./comic-text-es.js";
 import {
@@ -13,7 +14,7 @@ import {
 /** Every base box. A box whose comic is the rulebook's own lettered pages has no text of ours and no entry. */
 const BOXES = ["trors", "gmw", "mts", "sm", "mut_gen", "mojo", "next_evol", "aoa", "aos", "fne", "shadowland"];
 
-/** Every caption, line, narration fallback and sound effect a box's comic reader or issue opener can show. */
+/** Every caption, line, narration fallback and sound effect a box's comic reader, opener or stage splash can show. */
 function beatTextOf(campaignId: string): Set<string> {
   const story = storyFor(campaignId)!;
   const found = new Set<string>();
@@ -26,7 +27,12 @@ function beatTextOf(campaignId: string): Set<string> {
     }
   };
   for (const page of story.pages ?? []) page.beats.forEach(panel);
-  for (const issue of story.issues) issue.opener.forEach(panel);
+  for (const issue of story.issues) {
+    issue.opener.forEach(panel);
+    for (const text of [...Object.values(issue.stageLines), ...Object.values(issue.stageNotes ?? {})]) found.add(text);
+  }
+  for (const beat of Object.values(battleStoryOf(campaignId)).flat())
+    for (const text of [beat.text, beat.solo, beat.note]) if (text) found.add(text);
   return found;
 }
 

@@ -65,3 +65,40 @@ export function setChoiceSheetHost(next: ChoiceSheetHost | null): boolean {
 export function choiceSheetHost(): ChoiceSheetHost | null {
   return host;
 }
+
+/**
+ * What a screen that is not the table asks of the sheet over it (the setup screen, issue #1677). It publishes this as it
+ * draws and withdraws it when it goes; the sheet reads it, and never asks which screen is underneath.
+ */
+export interface ChoiceSheetBase {
+  /** A control the full-screen sheet leaves uncovered and pressable: MENU, the way out of a pending decision. */
+  readonly keepClear: Rect;
+  /** The strip quotes the asking card in full where there is room: the player has not seen that card on a table yet. */
+  readonly quotesSource: boolean;
+  /** Start is MENU's key and never commits; Escape / B with nothing focused opens Pause too. */
+  readonly opensPause: boolean;
+}
+
+let base: ChoiceSheetBase | null = null;
+
+export function setSheetBase(next: ChoiceSheetBase | null): void {
+  base = next;
+}
+
+export function sheetBase(): ChoiceSheetBase | null {
+  return base;
+}
+
+/** `area` less `hole`, as up to four rects: above, below, left and right of it. */
+export function rectsAround(area: Rect, hole: Rect): readonly Rect[] {
+  const right = area.x + area.width;
+  const bottom = area.y + area.height;
+  const top = Math.max(area.y, hole.y);
+  const low = Math.min(bottom, hole.y + hole.height);
+  return [
+    { x: area.x, y: area.y, width: area.width, height: top - area.y },
+    { x: area.x, y: low, width: area.width, height: bottom - low },
+    { x: area.x, y: top, width: hole.x - area.x, height: low - top },
+    { x: hole.x + hole.width, y: top, width: right - hole.x - hole.width, height: low - top },
+  ].filter((rect) => rect.width > 0 && rect.height > 0);
+}

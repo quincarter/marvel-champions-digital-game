@@ -8,8 +8,10 @@
  * (Cabeza de Martillo, Hombre Púrpura, María Tifoidea; Bullseye, Electro and Kingpin keep their names), its scenarios
  * the issue titles in `campaign-copy-es.ts`.
  */
+import { SM_HEAL_SCENARIOS, smAsksAgainAfter } from "./sm-heal-cards.js";
 import type { HandledWords, SetupCallCopy } from "./story.js";
-import { ISSUE_COPY_ES } from "./campaign-copy-es.js";
+import { wordsOfId } from "./id-words.js";
+import { ISSUE_COPY_ES, VILLAIN_ES } from "./campaign-copy-es.js";
 
 const call = (name: string, explain: string): SetupCallCopy => ({ name, explain });
 
@@ -25,6 +27,19 @@ const MOJO_HEAL = call(
   "Curación (Experto)",
   "Campaña en modo Experto: recibe una carta de Encuentro boca abajo para curar a tu héroe hasta su Vida máxima.",
 );
+
+// Sinister Motives (`stories/sm.ts`).
+const smCards = (count: number): string => `${count} ${count === 1 ? "carta" : "cartas"} de Encuentro boca abajo`;
+const smHeal = (cards: number) =>
+  call(
+    "Curación (Experto)",
+    `Recibe ${smCards(cards)} para curarte hasta tu Vida impresa, o conserva la Vida que te quedaba. Un héroe que volvió recibe ${cards === 1 ? "la carta" : "las cartas"} sin una segunda pregunta.`,
+  );
+const smRejoin = (cards: number, asksAgain: boolean) =>
+  call(
+    "Volver o quedarse fuera",
+    `Volver: recibe ${smCards(cards)} y cúrate hasta tu Vida impresa. Quedarte fuera: el escenario se prepara sin ti${asksAgain ? "," : " y"} te pierdes sus recompensas de victoria${asksAgain ? ", y se te vuelve a preguntar en el siguiente" : ""}.`,
+  );
 
 // NeXt Evolution (`stories/next_evol.ts`).
 const MC40_HEAL = call(
@@ -88,6 +103,13 @@ export const SETUP_CALL_COPY_ES: Readonly<Record<string, SetupCallCopy>> = {
   ),
   ...each(["mojo.s2.setup.heal", "mojo.s3.setup.heal"], MOJO_HEAL),
 
+  ...Object.fromEntries(
+    SM_HEAL_SCENARIOS.flatMap(([scenario, cards]) => [
+      [`sm.s${scenario}.setup.rejoin`, smRejoin(cards, smAsksAgainAfter(scenario))],
+      [`sm.s${scenario}.setup.heal`, smHeal(cards)],
+    ]),
+  ),
+
   "mc40.s2.setup.morlocks-saved": call(
     "Ayuda Morlock",
     "Por cada Morlock que salvasteis, un jugador que elijáis busca una carta en su mazo y la añade a su mano.",
@@ -135,7 +157,7 @@ export const SETUP_CALL_COPY_ES: Readonly<Record<string, SetupCallCopy>> = {
 
   "campaign.nextNode": call(
     "Elige el siguiente escenario",
-    "Elige cuál de los escenarios abiertos jugáis a continuación. Los abiertos son los cinco escenarios de subordinados que aún no habéis superado; el villano de cada uno se elige justo después. Kingpin solo llega cuando los cinco están hechos.",
+    "Elige cuál de los escenarios abiertos jugáis a continuación. Los abiertos son los escenarios de subordinados que no están completados ni fracasados; el villano de cada uno se elige justo después. Kingpin solo llega cuando los cinco están completados o fracasados.",
   ),
   "mc60.choice.playthrough": call(
     "¿Primera vez?",
@@ -147,15 +169,6 @@ export const SETUP_CALL_COPY_ES: Readonly<Record<string, SetupCallCopy>> = {
   ),
 };
 
-/** Fear No Evil's villain sets by their Spanish villain card name. */
-const FNE_VILLAIN_ES: Readonly<Record<string, string>> = {
-  hammerhead: "Cabeza de Martillo",
-  bullseye: "Bullseye",
-  electro: "Electro",
-  purple_man: "Hombre Púrpura",
-  typhoid_mary: "María Tifoidea",
-};
-
 /** The English option labels of the villain method (`@mc/cards`' `FNE_VILLAIN_LISTED` / `FNE_VILLAIN_RANDOM`). */
 const FNE_METHOD_ES: Readonly<Record<string, string>> = {
   "The next villain on the recommended list": "el siguiente villano de la lista recomendada",
@@ -163,8 +176,10 @@ const FNE_METHOD_ES: Readonly<Record<string, string>> = {
 };
 
 /** A villain set or a scenario id in Spanish; an id with neither reads as its own words. */
-const fneNameOf = (id: string): string =>
-  FNE_VILLAIN_ES[id] ?? ISSUE_COPY_ES[`fne/${id}`]?.title ?? id.replace(/[-_]+/g, " ");
+const fneNameOf = (id: string): string => {
+  const words = wordsOfId(id);
+  return VILLAIN_ES[words] ?? ISSUE_COPY_ES[`fne/${id}`]?.title ?? words;
+};
 
 /** `stories/fne.ts`'s `handledWords`, sentence for sentence: "" (left out) and undefined (log wording) match it. */
 const FNE_HANDLED_WORDS_ES: HandledWords = (fact) => {

@@ -46,6 +46,7 @@ export type DesignRunStop =
   | "afterIssue2"
   | "lostIssue3"
   | "afterIssue3"
+  | "afterIssue4"
   | "finished";
 
 /** MC10's TECH (p. 5) and "Basic" Condition (p. 7) upgrades, by what the design's heroes took. */
@@ -126,6 +127,7 @@ export type GmwRunStop =
   | "afterIssue4"
   | "expertAfterIssue1"
   | "lostIssue3"
+  | "expertLostIssue5"
   | "finished";
 
 /**
@@ -250,7 +252,7 @@ export async function seedGmwRun(
   let record = await service.start({
     campaignId: "gmw",
     seats: [deck("groot"), deck("rocket-raccoon")],
-    expertCampaign: options.expertCampaign ?? stop === "expertAfterIssue1",
+    expertCampaign: options.expertCampaign ?? stop.startsWith("expert"),
     ...(options.balanced ? { balanced: { toggles: [] } } : {}),
     poolVersion: POOL_VERSION,
     seed: 1616,
@@ -278,6 +280,8 @@ export async function seedGmwRun(
   if (stop === "afterIssue3") return record;
   record = await playIssueWith(service, record, "win", gmwAutoAnswer);
   if (stop === "afterIssue4") return record;
+  // MC16 p. 18: an Expert campaign ends when Ronan wins.
+  if (stop === "expertLostIssue5") return playIssueWith(service, record, "loss", gmwAutoAnswer);
   while (record.status === "active") record = await playIssueWith(service, record, "win", gmwAutoAnswer);
   return record;
 }
@@ -331,6 +335,8 @@ export async function seedDesignRun(
   if (stop === "lostIssue3") return playIssue(service, record, "loss");
   record = await playIssue(service, record, "win");
   if (stop === "afterIssue3") return record;
+  record = await playIssue(service, record, "win");
+  if (stop === "afterIssue4") return record;
   while (record.status === "active") record = await playIssue(service, record, "win");
   return record;
 }
@@ -436,7 +442,7 @@ export async function seedDesignWonGame(
 // set up for real, never a card no real instance of exists.
 // ---------------------------------------------------------------------------------------------------------------
 
-export type MtsRunStop = "fresh" | "afterIssue2" | "afterIssue3" | "beforeFinale";
+export type MtsRunStop = "fresh" | "afterIssue1" | "afterIssue2" | "afterIssue3" | "beforeFinale";
 
 const cardOf = (id: CardId): AnyCard | undefined => CARDS_BY_ID.get(id as string);
 
@@ -610,6 +616,8 @@ export async function seedMtsRun(service: CampaignService, stop: MtsRunStop = "a
   if (!(record.shared.securityBreachInPool?.kind === "flag" && record.shared.securityBreachInPool.value)) {
     record = await patchPoolFields(service, record, { securityBreachInPool: true });
   }
+  if (stop === "afterIssue1") return record;
+
   record = await playIssueWith(
     service,
     record,
@@ -984,6 +992,16 @@ export async function seedAoaRun(
   return stop === "finished" ? playIssueWith(service, record, "win", autoAnswer, eliminate, events) : record;
 }
 
+/** `stop`'s next issue, composed for its battle (`?screen=campaign-battle&campaign=aoa`). */
+export async function seedAoaComposed(
+  service: CampaignService,
+  stop: AoaRunStop = "fresh",
+  options: { readonly missionsDefeated?: boolean } = {},
+): Promise<CampaignRecord> {
+  const record = await seedAoaRun(service, stop, options);
+  return settle((answers) => service.compose(record, answers));
+}
+
 /** `stop`'s own next issue, composed and won but not folded: the live Aftermath's fixture (`seedWon` in `main.ts`). */
 export async function seedAoaWonGame(service: CampaignService, stop: AoaRunStop = "fresh"): Promise<WonGame> {
   const record = await seedAoaRun(service, stop);
@@ -1098,6 +1116,16 @@ export async function seedAosRun(
   return playIssueWith(service, record, "win", autoAnswer);
 }
 
+/** `stop`'s next issue, composed for its battle (`?screen=campaign-battle&campaign=aos`). */
+export async function seedAosComposed(
+  service: CampaignService,
+  stop: AosRunStop = "fresh",
+  options: { readonly flipped?: boolean } = {},
+): Promise<CampaignRecord> {
+  const record = await seedAosRun(service, stop, options);
+  return settle((answers) => service.compose(record, answers));
+}
+
 /** `stop`'s own next issue, composed and won but not folded: the live Aftermath's fixture. */
 export async function seedAosWonGame(service: CampaignService, stop: AosRunStop = "fresh"): Promise<WonGame> {
   const record = await seedAosRun(service, stop);
@@ -1198,11 +1226,14 @@ export async function seedHiddenEvidenceFixture(service: CampaignService, reveal
 }
 
 /** Fear No Evil with Daredevil and Echo, nothing composed: the Briefing opens on the first-playthrough question. */
-export async function seedFneFresh(service: CampaignService): Promise<CampaignRecord> {
+export async function seedFneFresh(
+  service: CampaignService,
+  options: { readonly expertCampaign?: boolean } = {},
+): Promise<CampaignRecord> {
   return service.start({
     campaignId: "fne",
     seats: [smDeck("daredevil"), smDeck("echo")],
-    expertCampaign: false,
+    expertCampaign: options.expertCampaign ?? false,
     poolVersion: POOL_VERSION,
     seed: 2026,
   });
@@ -1218,18 +1249,19 @@ export async function seedFneFresh(service: CampaignService): Promise<CampaignRe
  */
 export async function seedShadowlandRun(
   service: CampaignService,
-  stop: "fresh" | "afterIssue1" = "afterIssue1",
+  stop: "fresh" | "afterIssue1" | "afterIssue2" | "finished" = "afterIssue1",
   options: { readonly expertCampaign?: boolean } = {},
 ): Promise<CampaignRecord> {
-  const record = await service.start({
+  let record = await service.start({
     campaignId: "shadowland",
     seats: [smDeck("daredevil"), smDeck("echo")],
     expertCampaign: options.expertCampaign ?? false,
     poolVersion: POOL_VERSION,
     seed: 6565,
   });
-  if (stop === "fresh") return record;
-  return playIssueWith(service, record, "win", mojoAutoAnswer, (state) => withMojoCardsInPlay(state, false));
+  for (let played = ["fresh", "afterIssue1", "afterIssue2", "finished"].indexOf(stop); played > 0; played--)
+    record = await playIssueWith(service, record, "win", mojoAutoAnswer, (state) => withMojoCardsInPlay(state, false));
+  return record;
 }
 
 /**
@@ -1251,4 +1283,174 @@ export async function seedOnlineCopy(
     stamp: { branch: options.id, rev: source.revision || 1, writeId: source.writeId || "dev", ancestry: [] },
   });
   return record;
+}
+
+/** MojoMania's next issue after `stop`, composed for real (`service.compose`). */
+export async function seedMojoComposed(service: CampaignService, stop: MojoRunStop = "fresh"): Promise<CampaignRecord> {
+  const record = await seedMojoRun(service, stop);
+  return settleWith((answers) => service.compose(record, answers), mojoAutoAnswer);
+}
+
+export type ShadowlandRunStop = "fresh" | "afterIssue1" | "afterIssue2";
+
+/** Shadowland's next issue after `stop`, composed for real. */
+export async function seedShadowlandComposed(
+  service: CampaignService,
+  stop: ShadowlandRunStop = "fresh",
+): Promise<CampaignRecord> {
+  let record = await seedShadowlandRun(service, stop === "fresh" ? "fresh" : "afterIssue1");
+  if (stop === "afterIssue2")
+    record = await playIssueWith(service, record, "win", mojoAutoAnswer, (state) => withMojoCardsInPlay(state, false));
+  return settleWith((answers) => service.compose(record, answers), mojoAutoAnswer);
+}
+
+/** Fear No Evil has no order of its own: the scenario to play, and the underling it uses. */
+export interface FneBattleStop {
+  readonly node: string;
+  readonly villain?: string;
+}
+
+/**
+ * Fear No Evil's `node` composed for real against `villain`: as the first game, or for Kingpin once every scenario still
+ * open has been won in turn (the others have failed meanwhile).
+ */
+export async function seedFneComposed(service: CampaignService, stop: FneBattleStop): Promise<CampaignRecord> {
+  const answerFor =
+    (node: string, villain?: string) =>
+    (choice: CampaignPendingChoice): CampaignChoiceAnswer => {
+      const wanted = choice.options.filter((option) => option === node || option === villain);
+      return wanted.length > 0
+        ? {
+            instructionId: choice.instructionId,
+            slot: choice.slot,
+            seatNumber: choice.seatNumber,
+            picked: wanted.slice(0, 1),
+          }
+        : autoAnswer(choice);
+    };
+  let record = await seedFneFresh(service);
+  if (stop.node === "kingpin") {
+    // Five scenarios come before him, so he is the sixth game at the latest.
+    for (let game = 0; game < 6; game++) {
+      // The marks drawn as a game composes can fail the last open scenario, which leaves only Kingpin to play.
+      const next = await settle((answers) => service.compose(record, answers));
+      if (next.attempt?.nodeId === stop.node) return next;
+      record = await playIssue(service, record, "win");
+    }
+    throw new Error("Kingpin never came up");
+  }
+  // A villain already listed beside a scenario is the one it uses (MC60 p. 9 step 5a), whatever the list says next.
+  const listed: CampaignRecord = stop.villain
+    ? { ...record, shared: { ...record.shared, [`villain.${stop.node}`]: { kind: "choice", option: stop.villain } } }
+    : record;
+  return settleWith((answers) => service.compose(listed, answers), answerFor(stop.node, stop.villain));
+}
+
+/** The Rise of Red Skull's next issue after `stop`, composed for real (`service.compose`). */
+export async function seedTrorsComposed(
+  service: CampaignService,
+  stop: DesignRunStop = "afterIssue2",
+): Promise<CampaignRecord> {
+  const record = await seedDesignRun(service, stop);
+  return settle((answers) => service.compose(record, answers));
+}
+
+/** `record` with its next `wins` issues won and the one after composed: where any later battle starts from. */
+export async function seedComposedAfter(
+  service: CampaignService,
+  record: CampaignRecord,
+  wins: number,
+): Promise<CampaignRecord> {
+  let run = record;
+  for (let won = 0; won < wins; won++) run = await playIssue(service, run, "win");
+  return settle((answers) => service.compose(run, answers));
+}
+
+/** The Mad Titan's Shadow won, for its map (#1688): `seedMtsRun`'s run with its finale played too. */
+export async function seedMtsFinishedRun(service: CampaignService): Promise<CampaignRecord> {
+  return playIssue(service, await seedMtsRun(service, "beforeFinale"), "win");
+}
+
+export type MutGenRunStop = "fresh" | "afterIssue1" | "afterIssue2" | "afterIssue3" | "afterIssue4" | "finished";
+
+/**
+ * Mutant Genesis for its map (#1688): each win defeated that issue's campaign side scheme (MC32 pp. 7-16), and Rictor was
+ * among the captives of Project Wideawake.
+ */
+export async function seedMutGenRun(service: CampaignService, stop: MutGenRunStop): Promise<CampaignRecord> {
+  const stops: readonly MutGenRunStop[] = [
+    "fresh",
+    "afterIssue1",
+    "afterIssue2",
+    "afterIssue3",
+    "afterIssue4",
+    "finished",
+  ];
+  const schemes = ["Frightened Police", "Enemy of My Enemy", "Find the Prisoners", "Surprise Attack", null];
+  let record = await seedFreshRun(service, "mut_gen");
+  for (const [index, scheme] of schemes.slice(0, stops.indexOf(stop)).entries()) {
+    record = await playIssueWith(
+      service,
+      record,
+      "win",
+      autoAnswer,
+      (state) => state,
+      (state) => [
+        ...(scheme ? schemeDefeatedEventFor(state, scheme) : []),
+        ...(index === 1 ? enteredPlayEventsFor(state, "Rictor") : []),
+      ],
+    );
+  }
+  return record;
+}
+
+export type FneRunStop =
+  | "fresh"
+  | "afterIssue1"
+  | "afterIssue2"
+  | "afterIssue3"
+  | "lostIssue3"
+  | "kingpinOpen"
+  | "beforeFinale"
+  | "lostToKingpin"
+  | "finished";
+
+/** The next case a seeded Fear No Evil run takes: the first open one, or the last. */
+const fneAnswer =
+  (last: boolean) =>
+  (choice: CampaignPendingChoice): CampaignChoiceAnswer =>
+    last && choice.slot === "node" ? { ...autoAnswer(choice), picked: choice.options.slice(-1) } : autoAnswer(choice);
+
+/**
+ * Fear No Evil for its map (#1688): the first open case is chosen every time (`takeLast`: the last one, so the order
+ * played is not the box's), so the marks before each game fall as the log's own draws have them, and some case may Fail
+ * without a game. `kingpinOpen` stops once every case is settled with nothing composed (taking the last),
+ * `beforeFinale` with his game composed, and `lostToKingpin` after an Expert loss to him has turned a case.
+ */
+export async function seedFneRun(
+  service: CampaignService,
+  stop: FneRunStop,
+  options: { readonly takeLast?: boolean; readonly expertCampaign?: boolean } = {},
+): Promise<CampaignRecord> {
+  const answerFor = fneAnswer(options.takeLast ?? stop === "kingpinOpen");
+  let record = await seedFneFresh(service, { expertCampaign: options.expertCampaign ?? stop === "lostToKingpin" });
+  const wins = { fresh: 0, afterIssue1: 1, afterIssue2: 2, lostIssue3: 2, afterIssue3: 3 }[stop as string] ?? 5;
+  for (let won = 0; won < wins; won++) {
+    if (stop === "kingpinOpen" && Object.keys(record.position.resolved).length === 5) return record;
+    // The draw before a game can settle the last open case, which makes that game the Kingpin's.
+    const composed = await settleWith((answers) => service.compose(record, answers), answerFor);
+    if (composed.attempt?.nodeId === "kingpin") break;
+    record = await playIssueWith(service, record, "win", answerFor);
+  }
+  switch (stop) {
+    case "lostIssue3":
+    case "lostToKingpin":
+      return playIssueWith(service, record, "loss", answerFor);
+    case "finished":
+      return playIssueWith(service, record, "win", answerFor);
+    case "beforeFinale":
+      return settleWith((answers) => service.compose(record, answers), answerFor);
+    default:
+      return record;
+  }
 }

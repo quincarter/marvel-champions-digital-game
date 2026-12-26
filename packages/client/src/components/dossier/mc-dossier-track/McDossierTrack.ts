@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { markTemplate } from "../../campaign/mc-campaign-mark/mark-template.js";
 import { DossierBoxStyles, DossierTextStyles } from "../shared/dossier.styles.js";
 import type { DossierTrackModel } from "../dossier.types.js";
 import { McDossierTrackStyles } from "./mc-dossier-track.styles.js";
@@ -32,9 +33,10 @@ export class McDossierTrack extends LitElement {
     return html`<mc-section-heading label=${m.heading}></mc-section-heading>
       <div class="bar">
         <span class="display bar-title">${m.title.toLocaleUpperCase()}</span>
+        ${markTemplate(m.mark)}
         <span class="label bar-marks">${m.marks}</span>
       </div>
-      <div class="box rows">
+      <div class="box rows mc-enter-rows">
         ${m.rows.map(
           (row) =>
             html`<div class="row" ?data-off=${!row.on}>

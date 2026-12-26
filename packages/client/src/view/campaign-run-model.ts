@@ -21,6 +21,7 @@ import {
 import type { CardNameOf } from "./campaign-log-model.js";
 import { resolvedWritesOf, unlistedFieldIds, type LogWriteGroup } from "./campaign-log-deltas.js";
 import { t } from "../i18n/translate.js";
+import { issueVillainNameOf } from "./campaign-issue-pick.js";
 
 /**
  * Short, on-brand words for a log field, matching the design's own examples ("2 prototypes", "3 delay"). Exported
@@ -34,6 +35,9 @@ export const FIELD_SHORT_LABEL: Readonly<Record<string, string>> = {
   basicUpgrade: "condition",
   remainingHp: "HP",
   units: "unit",
+  // The sheet prints these two as questions (Shadowland, MC65 p. 20).
+  overpowering1: "OVERPOWERING in #1",
+  overpowering2: "OVERPOWERING in #2",
 };
 
 /**
@@ -79,7 +83,7 @@ export function deltaWords(field: string, n: number, label: string = pluralField
 
 /** "+3", "-1", "0" — a delta reads as a delta, never as a bare magnitude that could be mistaken for a total. */
 export function signedCount(n: number): string {
-  return n >= 0 ? `+${n}` : `${n}`;
+  return n > 0 ? `+${n}` : `${n}`;
 }
 
 /**
@@ -133,9 +137,12 @@ export interface RunPageCrop {
 
 export interface RunIssueRow {
   readonly nodeId: string;
-  /** 1-based. A `choice` graph numbers by play order, so an `open` issue (not yet played) has no number: 0. */
+  /**
+   * 1-based. A `choice` graph numbers cases as they are settled, one that failed without a game included, so an `open`
+   * issue (not yet played) has no number, 0, unless it is the finale.
+   */
   readonly number: number;
-  /** The villain's billed name — only known for a finished or current issue; null while sealed. */
+  /** The villain's name: the log's own where the run settles it, else as billed. Null while sealed or not known yet. */
   readonly villain: string | null;
   readonly title: string;
   readonly status: RunIssueStatus;
@@ -352,6 +359,33 @@ function choiceOrder(
   ];
 }
 
+/** The run's issues in the order it numbers them: as printed, or as played where the players choose (`choiceOrder`). */
+export function issueOrderOf(
+  record: CampaignLog,
+  definition: CampaignDefinition,
+  currentId: string | null,
+): readonly string[] {
+  return definition.graph.kind === "choice"
+    ? choiceOrder(definition, record.position.resolved, currentId)
+    : definition.graph.nodes.map((node) => node.id);
+}
+
+/**
+ * How `nodeId` was settled. A `choice` graph ends at its finale, won or lost, by an instruction that marks nothing in
+ * `position.resolved` (MC60 p. 23), so an ended run's own result stands in for it.
+ */
+export function settledAs(
+  record: CampaignLog,
+  definition: CampaignDefinition,
+  nodeId: string,
+): "completed" | "failed" | undefined {
+  const { resolved } = record.position;
+  if (resolved[nodeId] !== undefined || record.status === "active" || definition.graph.kind !== "choice")
+    return resolved[nodeId];
+  const ended = nodeId === finaleIdOf(definition) && record.history.some((entry) => entry.nodeId === nodeId);
+  return ended ? (record.status === "won" ? "completed" : "failed") : undefined;
+}
+
 export function campaignRunModel(
   record: CampaignLog & {
     readonly name: string;
@@ -367,20 +401,19 @@ export function campaignRunModel(
   const currentId = record.attempt?.nodeId ?? record.position.nextNodeId;
   // A `choice` graph has no printed order: issues are numbered in the order they are played (settled ones as they
   // were resolved, then the one in hand), and the rest follow, the finale last.
-  const nodeIds = choice
-    ? choiceOrder(definition, record.position.resolved, currentId)
-    : definition.graph.nodes.map((node) => node.id);
+  const nodeIds = issueOrderOf(record, definition, currentId);
   const ended = record.status !== "active";
   const finaleId = finaleIdOf(definition);
+  // Completed or Failed, either way it is settled (MC60 p. 9 step 4).
   const finaleReady = definition.graph.nodes.every(
-    (node) => node.id === finaleId || record.position.resolved[node.id] === "completed",
+    (node) => node.id === finaleId || record.position.resolved[node.id] !== undefined,
   );
   const heroLabel = heroLabelOf(record.seats, cardName);
   const unlisted = unlistedFieldIds(definition);
   const lostAt = choice ? null : lostAtNodeIdOf(record, nodeIds);
   const nodes = nodeIds.map((id) => definition.graph.nodes.find((node) => node.id === id)!);
   const issues: RunIssueRow[] = nodes.map((node) => {
-    const resolved = record.position.resolved[node.id];
+    const resolved = settledAs(record, definition, node.id);
     const isCurrent = node.id === currentId;
     const reachable = !choice || (!ended && (node.id !== finaleId || finaleReady));
     const status: RunIssueStatus = isCurrent
@@ -392,6 +425,8 @@ export function campaignRunModel(
           : "sealed";
     const issueStory = issueStoryFor(definition.campaignId as string, node.id);
     const title = issueStory?.title ?? node.label;
+    // A scenario whose villain the run settles is billed with that one once the log names it.
+    const logged = issueVillainNameOf(record, node.id);
     // A page-based issue's own crop is just art layout — never a spoiler on its own (it's shown pixelated while
     // sealed) — so it's computed for every status alike, unlike `villain`/`title` below which stay hidden on
     // purpose until the issue is at least current.
@@ -400,13 +435,13 @@ export function campaignRunModel(
       return {
         nodeId: node.id,
         number: issueNumberOf(nodeIds, node.id),
-        villain: issueStory?.villain ?? node.label,
+        villain: logged ?? issueStory?.villain ?? node.label,
         title,
         status,
         won: resolved === "completed",
         // The game itself may have been won (MC45 p. 20); the campaign is what was lost.
         resultLine:
-          node.id === lostAt
+          node.id === lostAt || (choice && node.id === finaleId && record.status === "lost")
             ? "Campaign lost"
             : resultLineFor(
                 node.id,
@@ -426,7 +461,7 @@ export function campaignRunModel(
       return {
         nodeId: node.id,
         number: issueNumberOf(nodeIds, node.id),
-        villain: issueStory?.villain ?? node.label,
+        villain: logged ?? issueStory?.villain ?? node.label,
         title,
         status,
         won: null,
@@ -442,8 +477,10 @@ export function campaignRunModel(
     if (status === "open") {
       return {
         nodeId: node.id,
-        number: 0,
-        villain: null,
+        // Only the finale's turn is fixed.
+        number: node.id === finaleId ? nodeIds.length : 0,
+        // Played and lost before: who waits there is known.
+        villain: logged,
         title,
         status,
         won: null,

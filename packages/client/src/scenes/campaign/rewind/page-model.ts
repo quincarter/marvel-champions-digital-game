@@ -8,7 +8,12 @@ import type { RewindPageModel, RewindPanelModel } from "../../../components/rewi
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { t } from "../../../i18n/translate.js";
-import { campaignPagePicture, villainPicture, type CampaignFrame } from "../../../ui/campaign-chrome.js";
+import {
+  campaignCoverPicture,
+  campaignPagePicture,
+  villainPicture,
+  type CampaignFrame,
+} from "../../../ui/campaign-chrome.js";
 import {
   rewindActionLabelOf,
   rewindHeadlineOf,
@@ -43,6 +48,21 @@ export function lastPanelCropFor(
   return { file: page.file, rect: beat.panel, pageNumber: pageIndex + 1 };
 }
 
+const panelOf = (campaignId: string, nodeId: string): LastPanelCrop | null => {
+  const story = issueStoryFor(campaignId, nodeId);
+  return lastPanelCropFor(storyFor(campaignId)?.pages, story?.rewindPanel ? [story.rewindPanel] : story?.comicBeats);
+};
+
+/**
+ * The page the villain comes through: the last one read, else the box's cover (whatever the faded art setting says:
+ * this is not behind words).
+ */
+export const printedPagePicture = (
+  campaignId: string,
+  nodeId: string,
+  panel: LastPanelCrop | null = panelOf(campaignId, nodeId),
+) => (panel ? campaignPagePicture(campaignId, panel.file) : campaignCoverPicture(campaignId));
+
 export interface RewindPageInput {
   readonly frame: CampaignFrame;
   readonly leases: PictureLeases;
@@ -50,6 +70,9 @@ export interface RewindPageInput {
   readonly record: CampaignRecord | null;
   readonly view: RewindView | null;
   readonly status: StatusState | null;
+  /** The issue was lost just now: the villain tears through. */
+  readonly tearing: boolean;
+  readonly reducedMotion: boolean;
   readonly glyphs: { readonly primary: HintGlyph | null };
 }
 
@@ -76,7 +99,7 @@ export function rewindPageModelOf(input: RewindPageInput): RewindPageModel {
   const campaignStory = storyFor(campaignId);
   // A page-based box (GMW) tears its Rewind photo from the issue's own last-read page instead of the scenario's plain villain portrait —
   // detected from the story's own data (`pages`/`comicBeats`), never `campaignId`, so a box with no pages (MC10) is untouched.
-  const panel = lastPanelCropFor(campaignStory?.pages, story?.rewindPanel ? [story.rewindPanel] : story?.comicBeats);
+  const panel = panelOf(campaignId, input.nodeId);
   const portrait = sourcePicture(input.leases, villainPicture(input.nodeId), { x: 0.5, y: 0.2, centered: true });
   // The villain's own picture wins whenever the scenario has one (the owner, 2026-10-31); the last-read panel is only the fallback.
   const panelPicture = !portrait && panel ? campaignPagePicture(campaignId, panel.file) : null;
@@ -92,7 +115,13 @@ export function rewindPageModelOf(input: RewindPageInput): RewindPageModel {
           h: panel.rect.h,
         }
       : null;
+  const page = sourcePicture(input.leases, printedPagePicture(campaignId, input.nodeId, panel));
+  const moment = {
+    tear: input.tearing && portrait && page ? { villain: portrait, page } : null,
+    reducedMotion: input.reducedMotion,
+  };
   const photo = {
+    inColour: moment.tear !== null,
     picture: portrait,
     panel: panelModel,
     taunt: story?.rewindTaunt ?? "",
@@ -108,6 +137,7 @@ export function rewindPageModelOf(input: RewindPageInput): RewindPageModel {
       phone: frame.phone,
       art,
       status: null,
+      ...moment,
       photo,
       sheet: {
         tag: t("rewind.tag.lost"),
@@ -144,6 +174,7 @@ export function rewindPageModelOf(input: RewindPageInput): RewindPageModel {
     phone: frame.phone,
     art,
     status: null,
+    ...moment,
     photo,
     sheet: {
       tag: t("rewind.tag.notThat"),

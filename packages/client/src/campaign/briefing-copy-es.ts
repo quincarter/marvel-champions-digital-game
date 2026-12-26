@@ -24,8 +24,8 @@ export const BRIEFING_LINE_ES: Readonly<Record<string, BriefingLineEs>> = {
     fallback: "Calavera, una montaña llena de prototipos y un reloj en marcha.",
   },
   "trors/absorbing-man": {
-    text: "Es un muro. No hay que romperlo, hay que pasar al otro lado.",
-    fallback: "Es un muro. Nadie tiene que romperlo: basta con pasar al otro lado.",
+    text: "Es un muro. Cuanto más tardemos en romperlo, más lejos estará ella.",
+    fallback: "Es un muro. Cuanto más aguante en pie, más lejos estará ella.",
   },
   "trors/taskmaster": {
     text: "El Quinjet ha caído, la ciudad ha cambiado de bando y Supervisor nos está cazando. Esto es lo que llevamos encima.",
@@ -65,8 +65,8 @@ export const BRIEFING_LINE_ES: Readonly<Record<string, BriefingLineEs>> = {
 
   // The Mad Titan's Shadow: Adam Warlock and Spectrum.
   "mts/ebony-maw": {
-    text: "Knowhere está sitiado, y busque lo que busque Fauces Negras, nosotros llegamos antes.",
-    fallback: "Knowhere está sitiado. Quien lo controle cuando esto acabe mantiene a raya la reserva de campaña.",
+    text: "Sapiencial está sitiado, y busque lo que busque Fauces Negras, nosotros llegamos antes.",
+    fallback: "Sapiencial está sitiado. Quien lo controle cuando esto acabe mantiene a raya la reserva de campaña.",
   },
   "mts/tower-defense": {
     text: "Dos villanos, dos planes, una torre. O nos separamos o lo perdemos todo.",
@@ -99,8 +99,9 @@ export const BRIEFING_LINE_ES: Readonly<Record<string, BriefingLineEs>> = {
     fallback: "Quentin Beck no pelea limpio, y la mitad de lo que se avecina ni siquiera será real.",
   },
   "sm/sinister-six": {
-    text: "Esta noche no van por turnos. Todos los nombres de la lista aparecen a la vez, o ninguno de nosotros vuelve a casa.",
-    fallback: "Todos los villanos de la lista aparecen a la vez esta noche, o nadie del equipo vuelve a casa.",
+    text: "Hay seis nombres en la lista, y siguen saliendo de la oscuridad. No tenemos que vencerlos a todos. Tenemos que salir de aquí.",
+    fallback:
+      "Hay seis nombres en la lista, y nadie tiene que vencerlos a todos. El equipo solo tiene que salir de aquí.",
   },
   "sm/venom-goblin": {
     text: "Aquí es donde todo lo que dejamos correr nos pasa factura por fin. Todo, esta noche.",

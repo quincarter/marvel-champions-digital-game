@@ -1,7 +1,8 @@
 /**
  * The Spanish lettering of the campaign boxes' own comic beats (`stories/*.ts`: the captions, speech lines, narration
- * fallbacks and sound effects the comic reader and the issue opener draw), looked up by the English text itself. A box
- * told over the rulebook's own lettered pages has no lettering of ours and so no entry here.
+ * fallbacks and sound effects the comic reader and the issue opener draw, and the villain's stage splash), looked up
+ * by the English text itself. A box told over the rulebook's own lettered pages has no lettering of ours and so no
+ * entry here.
  *
  * Keyed by the English string rather than by position so editing or reordering beats can never pair a line with the
  * wrong translation; `comic-text-es.test.ts` fails when a beat's string has no Spanish (an edit) or an entry matches no
@@ -20,7 +21,11 @@ import { COMIC_ES_SM } from "./comic-es/sm.js";
 import { COMIC_ES_MOJO } from "./comic-es/mojo.js";
 import { COMIC_ES_FNE } from "./comic-es/fne.js";
 import { COMIC_ES_SHADOWLAND } from "./comic-es/shadowland.js";
+import { COMIC_ES_AOA } from "./comic-es/aoa.js";
+import { COMIC_ES_AOS } from "./comic-es/aos.js";
 import { COMIC_ES_TRORS } from "./comic-es/trors.js";
+import { COMIC_ES_MUT_GEN } from "./comic-es/mut_gen.js";
+import { COMIC_ES_NEXT_EVOL } from "./comic-es/next_evol.js";
 import type { StorySpeaker } from "./story.js";
 
 /** Every box's module by `Campaign.id`, for the coverage test and the lookup. */
@@ -32,6 +37,10 @@ export const COMIC_TEXT_ES_BY_BOX: Readonly<Record<string, Readonly<Record<strin
   sm: COMIC_ES_SM,
   mts: COMIC_ES_MTS,
   gmw: COMIC_ES_GMW,
+  aoa: COMIC_ES_AOA,
+  aos: COMIC_ES_AOS,
+  mut_gen: COMIC_ES_MUT_GEN,
+  next_evol: COMIC_ES_NEXT_EVOL,
 };
 
 const COMIC_TEXT_ES: ReadonlyMap<string, string> = new Map(

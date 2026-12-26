@@ -11,20 +11,42 @@ const h = vi.hoisted(() => ({
   accept: true,
   unfolded: { kind: "none" } as { kind: string },
   played: [] as string[],
+  preview: async (): Promise<unknown> => null,
 }));
 
 vi.mock("../../../session.js", () => ({
   campaignService: () => ({
     load: () => new Promise((resolve) => h.records.push(resolve)),
     definitionFor: () => ({}),
+    previewNextChoice: () => h.preview(),
   }),
-  appSession: () => ({ music: { playInterlude: (id: string) => h.played.push(id) } }),
+  appSession: () => ({
+    settings: { reducedMotion: false },
+    music: { playInterlude: (id: string) => h.played.push(id) },
+  }),
+}));
+vi.mock("../../../campaign/maps/index.js", () => ({
+  campaignMapOf: (id: string) => (id === "gmw" ? { start: "start" } : undefined),
+}));
+vi.mock("../../../view/campaign-map-model.js", () => ({
+  campaignMapModelOf: (
+    _map: unknown,
+    _run: unknown,
+    _log: unknown,
+    _definition: unknown,
+    marketOpen: boolean | null,
+  ) => ({
+    marketOpen,
+  }),
+}));
+vi.mock("../../../view/campaign-market-model.js", () => ({
+  isMarketPendingChoice: (choice: unknown) => choice === "market",
 }));
 vi.mock("../../../campaign/story.js", () => ({ storyFor: () => ({}) }));
 vi.mock("../../../content/campaign-pool.js", () => ({ campaignCardsById: () => new Map() }));
 vi.mock("../../../view/campaign-run-model.js", () => ({ campaignRunModel: () => ({ issues: [] }) }));
 vi.mock("../../../views/run/mc-run-page/mc-run-page.js", () => ({}));
-vi.mock("./page-model.js", () => ({ runPageModelOf: (input: unknown) => input, SEALED_PIXEL_CELLS: 24 }));
+vi.mock("./page-model.js", () => ({ runPageModelOf: (input: unknown) => input }));
 vi.mock("../../../dom/pixelated-crop.js", () => ({
   pixelatedCrop: async () => null,
   pixelatedCropNow: () => undefined,
@@ -50,6 +72,7 @@ afterEach(() => {
   h.accept = true;
   h.unfolded = { kind: "none" };
   h.played.length = 0;
+  h.preview = async () => null;
 });
 
 const flush = async (): Promise<void> => {
@@ -60,6 +83,7 @@ interface Painted {
   status: { kind: string; message?: string; retry?: boolean } | null;
   model: unknown;
   campaignId: string;
+  map: { model: { marketOpen: boolean | null }; selected: string | null } | null;
 }
 
 function open(stops: string[] = ["briefing"]) {
@@ -83,7 +107,7 @@ function open(stops: string[] = ["briefing"]) {
     scene: {} as never,
     data: { runId: "run-1" },
     host,
-    screen: {} as never,
+    screen: { stopOwn: () => undefined, isActive: () => false } as never,
     hints: { glyph: () => null } as never,
   });
   const painted = (): Painted => {
@@ -91,7 +115,7 @@ function open(stops: string[] = ["briefing"]) {
     return page.model as unknown as Painted;
   };
   const press = (detail: object): void => void page.dispatchEvent(new CustomEvent(RUN_EVENT, { detail }));
-  return { visit, host, view, painted, press, redraw };
+  return { visit, host, view, page, painted, press, redraw };
 }
 
 describe("the Run screen", () => {
@@ -173,7 +197,11 @@ describe("the Run screen", () => {
     await flush();
     expect(h.requests.at(-1)).toEqual({
       key: SCENES.campaignOpener,
-      data: { runId: "run-1", nodeId: "n1", returnTo: { key: SCENES.campaignRun, data: { runId: "run-1" } } },
+      data: {
+        runId: "run-1",
+        nodeId: "n1",
+        returnTo: { key: SCENES.campaignRun, data: { runId: "run-1", place: "n1" } },
+      },
     });
     const three = open();
     three.press({ type: "briefing" });
@@ -204,5 +232,67 @@ describe("the Run screen", () => {
     expect(redraw).not.toHaveBeenCalled();
     expect(painted().status).toEqual({ kind: "loading" });
     expect(h.played).toEqual([]);
+  });
+
+  describe("on a campaign's map", () => {
+    const run = { campaignId: "gmw", attempt: null, position: { nextNodeId: "nebula" }, seats: [] };
+    const openMap = async () => {
+      const opened = open(["market", "briefing"]);
+      h.records.shift()!(run);
+      await flush();
+      await flush();
+      return opened;
+    };
+
+    it("opens the Market only when the runner's next question is the Market's", async () => {
+      h.preview = async () => "market";
+      expect((await openMap()).painted().map?.model.marketOpen).toBe(true);
+      h.preview = async () => "another question";
+      expect((await openMap()).painted().map?.model.marketOpen).toBe(false);
+    });
+
+    it("still draws the map when the question cannot be read", async () => {
+      h.preview = async () => {
+        throw new Error("no preview");
+      };
+      const { painted } = await openMap();
+      expect(painted().status).toBeNull();
+      expect(painted().map?.model.marketOpen).toBeNull();
+    });
+
+    it("never asks about an issue already composed: that visit is over", async () => {
+      h.preview = async () => "market";
+      const { painted } = open(["briefing"]);
+      h.records.shift()!({ ...run, attempt: { nodeId: "nebula" } });
+      await flush();
+      await flush();
+      expect(painted().map?.model.marketOpen).toBe(false);
+    });
+
+    it("scrolls a sideways map along it, whichever way the stick leans, and a list only down", () => {
+      const { page, view } = open();
+      const moved: unknown[] = [];
+      const scroller = (over: object) => {
+        page.scrollerFor = () =>
+          ({ clientWidth: 768, clientHeight: 382, scrollBy: (by: unknown) => moved.push(by), ...over }) as never;
+      };
+      const { onScroll, onPage } = view.focus();
+      // A classic scrollbar under a sideways map leaves 10px to scroll down.
+      scroller({ scrollWidth: 820, scrollHeight: 392 });
+      onScroll!(9, -0.3, 16);
+      onPage!(1);
+      scroller({ scrollWidth: 768, scrollHeight: 900 });
+      onScroll!(9, -0.3, 16);
+      expect(moved).toEqual([{ left: 9 }, { left: 400 }, { top: -0.3 }]);
+    });
+
+    it("selects a place, and goes to the Market's own page", async () => {
+      const { painted, press } = await openMap();
+      expect(painted().map?.selected).toBeNull();
+      press({ type: "place", placeId: "nebula" });
+      expect(painted().map?.selected).toBe("nebula");
+      press({ type: "market" });
+      expect(h.requests).toEqual([{ key: SCENES.campaignMarket, data: { runId: "run-1", answers: [] } }]);
+    });
   });
 });

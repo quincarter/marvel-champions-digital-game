@@ -22,10 +22,12 @@ export function confirmGlyphIds(
   confirmKey: string,
   primary: string | null,
   ready: boolean,
+  /** Over the table being set up Start opens Pause instead of committing (issue #1677). */
+  startIsPause = false,
 ): readonly ShortcutId[] | null {
   if (primary === null || !ready) return null;
   if (primaryGlyphShown(focus, confirmKey, ready)) return ["activate"];
-  return set === "pad" ? ["confirm"] : null;
+  return set === "pad" && !startIsPause ? ["confirm"] : null;
 }
 
 /** Decline's glyph: always, wherever it is drawn (the key presses it from anywhere on the sheet). */

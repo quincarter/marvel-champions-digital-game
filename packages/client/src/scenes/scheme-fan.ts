@@ -9,6 +9,7 @@
  * move over Close and the cards; A picks, Y / I inspects.
  */
 import Phaser from "phaser";
+import { t } from "../i18n/translate.js";
 import type { InstanceId } from "@mc/engine";
 import { cardArt, drawArt } from "../art/card-art.js";
 import { appSession } from "../session.js";
@@ -210,7 +211,7 @@ export class SchemeFanOverlay extends Phaser.Scene {
     this.#buttons.push(
       new McButton(this, {
         kind: "secondary",
-        label: "Close",
+        label: t("common.close"),
         type: { ...typeRole.label, size: 13 },
         rect: close,
         onClick: () => this.#close(),

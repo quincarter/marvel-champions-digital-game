@@ -142,6 +142,7 @@ function composeLongshot(prefix: string, citation: string): CampaignInstruction 
   return {
     id: `${prefix}.composition.longshot`,
     text: "Longshot waits to the side for this issue, ready to be revealed or shuffled into the encounter deck.",
+    unprinted: true,
     citation,
     step: {
       kind: "betweenGames",
@@ -247,6 +248,7 @@ function modularSetsFirst(id: string, citation: string): CampaignInstruction {
   return {
     id,
     text: "Choose this issue's genre set from the six. Nothing is checked off yet, so any of them may be chosen.",
+    unprinted: true,
     citation,
     step: { kind: "betweenGames", ops: [...clearWorking, ...pick("set1", UNCHECKED, true)] },
   };
@@ -384,6 +386,7 @@ function recordCandidates(id: string, citation: string, cap: "champion" | "threa
   return {
     id,
     text: "Note each player's supports and upgrades in play within the cost limit, and the main scheme's side or threat, so the card to record can be chosen.",
+    unprinted: true,
     citation,
     step: {
       kind: "record",

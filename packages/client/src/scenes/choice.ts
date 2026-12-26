@@ -53,7 +53,7 @@ import { costDamageWarningOf } from "../view/cost-damage-warning.js";
 import { choiceSheetNoteOf } from "../view/choice-sheet-notes.js";
 import { answeredCardNamesOf } from "../view/trigger-answered-card.js";
 import { triggerCaption, triggerOrdinal } from "../view/trigger-caption.js";
-import { choiceDock, choiceDockOptions, choiceSheetHost } from "../view/choice-dock.js";
+import { choiceDock, choiceDockOptions, choiceSheetHost, rectsAround, sheetBase } from "../view/choice-dock.js";
 import {
   CHOICE_PEEK_STRIP,
   choicePeekBannerLayout,
@@ -70,7 +70,7 @@ import {
   defendHeaderControls,
   choicePeekButtonRect,
   choicePeekLabel,
-  setChoicePeeking,
+  setPeekBanner,
 } from "../view/choice-peek.js";
 import { choiceBarLayout } from "../view/choice-bar.js";
 import { flipPeekEdge, peekMoveLabel } from "../view/peek-banner.js";
@@ -173,7 +173,7 @@ import {
   stuckSheetShouldRecover,
 } from "../view/choice-sheet-sync.js";
 import { keywordOrderTilesOf } from "../view/keyword-order-choice.js";
-import { choiceSourcePanelOf, sourceCardPanelFor } from "../view/choice-source-panel.js";
+import { choiceSourcePanelOf, sourceCardPanelFor, type ChoiceSourcePanel } from "../view/choice-source-panel.js";
 import {
   railReserve,
   SOURCE_STRIP_GAP,
@@ -183,7 +183,12 @@ import {
   sourceStripPlacement,
   stripReserve,
 } from "../view/choice-source-panel-layout.js";
-import { drawInstructionSourcePanel, drawSourceCardPanel, instructionStripHeight } from "../ui/source-card-panel.js";
+import {
+  cardStripHeight,
+  drawInstructionSourcePanel,
+  drawSourceCardPanel,
+  instructionStripHeight,
+} from "../ui/source-card-panel.js";
 import { aosOptionLabelOf, secretTargetNotesOf, wrapOptionLabel } from "../view/board-secret-notes.js";
 import { englishOptionLabelOf, optionLabelOf, playerName, seatIdentityName, shortSeatName } from "../view/names.js";
 import { cardNameResolverOf, localizedShownLabel } from "../view/option-label-text.js";
@@ -251,7 +256,7 @@ import { localChoice, onLocalChoiceChange, type LocalChoice } from "../view/loca
 import { choiceTakebackOf } from "../view/end-turn-takeback.js";
 import { seatNoRewind } from "../view/seat-context.js";
 import { bindGamepad, bindKeyboard } from "./board/input.js";
-import { bindExtraInput, openPauseOverBoard } from "./extra-input.js";
+import { bindExtraInput, openPauseOverTable } from "./extra-input.js";
 import type { VillainPhaseOverlay } from "./villain-phase.js";
 import type { BoardScene } from "./board.js";
 import { setSceneBannerOnly } from "../dom/dom-region.js";
@@ -527,7 +532,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     // A relaunch starts uncovered and shown, whatever the last run left (`update` hides a covered sheet).
     this.#wasCovered = false;
     this.#peekingAt = null;
-    setChoicePeeking(false);
+    setPeekBanner(null);
     setSceneBannerOnly(SCENES.choice, false);
     this.sys.setVisible(true);
     const { store } = appSession();
@@ -581,6 +586,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       blocked: () =>
         this.scene.isActive(SCENES.inspect) ||
         this.scene.isActive(SCENES.pause) ||
+        this.scene.isActive(SCENES.missionGuide) ||
         this.scene.isActive(SCENES.optionNotice) ||
         // Opened from a peek at the table: the pile owns B and A while it is up.
         this.scene.isActive(SCENES.pileView) ||
@@ -642,7 +648,7 @@ export class ChoiceOverlay extends Phaser.Scene {
         }),
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      setChoicePeeking(false);
+      setPeekBanner(null);
       setSceneBannerOnly(SCENES.choice, false);
       this.#boardScene()?.setDecisionLogCue(false);
       offTableDock();
@@ -681,6 +687,8 @@ export class ChoiceOverlay extends Phaser.Scene {
         /** The clipped region the options scroll in, or null when they all fit. */
         optionViewport: () => (this.#covered() ? null : (this.#optionRegion?.rect ?? null)),
         focusKey: () => (this.#focus ? choiceFocusKey(this.#focus) : null),
+        /** The asking card's strip: whose text it quotes and whether all of it shows, or null when none is drawn. */
+        sourceStrip: () => (this.#covered() ? null : this.#sourceStrip),
         hoverRects: () => [...this.#hoverCards()],
         hoverShown: () => this.#hover?.shownKey ?? null,
       };
@@ -812,6 +820,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#focusRing?.destroy();
     this.#focusRing = null;
     this.#focusRects.clear();
+    this.#sourceStrip = null;
     destroyChildren(this);
     this.#fallbackRing = null;
     this.tweens.killAll();
@@ -1083,6 +1092,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#focusRing?.destroy();
     this.#focusRing = null;
     this.#focusRects.clear();
+    this.#sourceStrip = null;
     this.#pickTaps.clear();
     this.#seatKeys.clear();
     this.#viewTables.clear();
@@ -1109,6 +1119,9 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#guideStrip = guideStrip;
     this.#guideRailUp = guideRailWidth > 0;
     this.#drawnBackOut = null;
+
+    // Gone until this draw shows it again (`#drawPeekBanner`), whichever sheet the new decision gets.
+    setPeekBanner(null);
 
     // W6 (docs/phase4-screen-gaps.md): a dedicated presentation for the defend prompt, over the same PendingChoice
     // and answered with the same `resolveChoice` command the bare list below sends — see `#drawDefendChoice`'s own
@@ -1170,7 +1183,6 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#padPeek = () => phase()?.padPeek();
       this.#padExpand = () => phase()?.padExpand();
     }
-    setChoicePeeking(peekingNow);
     this.#bannerOnly = peekingNow;
     if (canPeek && !host?.peek) this.#logPeekKey = key;
     if (peekingNow) {
@@ -1203,14 +1215,25 @@ export class ChoiceOverlay extends Phaser.Scene {
         : null;
     const railWidth = panelMode === "rail" ? railReserve(formFactor) : 0;
     // The strip holds a setup instruction's whole rule, so it grows to the wrapped text (a card's stays the fixed strip).
-    const stripWidthGuess = Math.max(280, Math.min(width - guideRailWidth - 16, asCards ? 1040 : 560));
+    const freeWidth = width - guideRailWidth - (phone ? 16 : 80) - railWidth;
+    const stripWidth = Math.max(280, Math.min(freeWidth, asCards ? 1040 : 560));
+    // Over the setup screen the strip quotes the asking card in full, up to a third of the room (#1677).
+    const quotesSource = sheetBase()?.quotesSource === true;
     const extraHeight =
       panelMode === "strip"
         ? instruction
-          ? instructionStripHeight(this, instruction, stripWidthGuess, stripReserve(formFactor) - 10) + 10
-          : docked
-            ? SOURCE_STRIP_HEIGHT + SOURCE_STRIP_GAP
-            : stripReserve(formFactor)
+          ? instructionStripHeight(this, instruction, stripWidth, stripReserve(formFactor) - 10) + 10
+          : quotesSource && sourcePanel
+            ? cardStripHeight(
+                this,
+                sourcePanel,
+                docked ? docked.width - 16 : stripWidth,
+                SOURCE_STRIP_HEIGHT,
+                Math.round((docked ? docked.height : height) * 0.36),
+              ) + 10
+            : docked
+              ? SOURCE_STRIP_HEIGHT + SOURCE_STRIP_GAP
+              : stripReserve(formFactor)
         : 0;
 
     // The 70%-ink scrim — clear of the guide rail's own reserved width and the bottom guide strip's own height,
@@ -1223,9 +1246,14 @@ export class ChoiceOverlay extends Phaser.Scene {
       // Only the dock itself is modal; the rest of the screen stays visible and is not covered.
       this.add.zone(docked.x, docked.y, docked.width, docked.height).setOrigin(0, 0).setInteractive();
     } else {
-      scrim.fillStyle(surface.ink.hex, 0.7).fillRect(areaX, 0, areaWidth, areaHeight);
-      // Modal: a tap or right-click on no control of this sheet's own must not reach the board card underneath.
-      this.add.zone(areaX, 0, areaWidth, areaHeight).setOrigin(0, 0).setInteractive();
+      const area: Rect = { x: areaX, y: 0, width: areaWidth, height: areaHeight };
+      const hole = sheetBase()?.keepClear;
+      scrim.fillStyle(surface.ink.hex, 0.7);
+      for (const part of hole ? rectsAround(area, hole) : [area]) {
+        scrim.fillRect(part.x, part.y, part.width, part.height);
+        // Modal: a tap or right-click on no control of this sheet's own must not reach the board card underneath.
+        this.add.zone(part.x, part.y, part.width, part.height).setOrigin(0, 0).setInteractive();
+      }
       // Except the title bar's log line, which opens the log as it does on the table. Under the sheet's own controls,
       // drawn after it, wherever the two meet.
       this.#drawLogLineTap();
@@ -1233,9 +1261,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     const panelsFrom = this.children.list.length;
 
     const DOCK_INSET = 8;
-    const sheetWidth = docked
-      ? docked.width - DOCK_INSET * 2
-      : Math.max(280, Math.min(areaWidth - (phone ? 16 : 80) - railWidth, asCards ? 1040 : 560));
+    const sheetWidth = docked ? docked.width - DOCK_INSET * 2 : stripWidth;
     // What the optional interrupt/response window is about, measured now so the sheet grows to hold it.
     const triggerContext = triggerWindowContextOf(
       state.game,
@@ -1258,7 +1284,10 @@ export class ChoiceOverlay extends Phaser.Scene {
     // (`#drawLogLineTap`): a sheet reaching over it hid the line and took its press on the sheet's own title (#1514).
     const line = this.#logPeekKey !== null ? tableLogLine() : null;
     const lineBottom = line ? line.y + line.height + (phone ? 4 : 8) : 0;
-    const topEdge = docked ? 0 : Math.max(margin, this.#chromeBarBottom() + (phone ? 4 : 8), lineBottom);
+    const clear = sheetBase()?.keepClear;
+    const topEdge = docked
+      ? 0
+      : Math.max(margin, this.#chromeBarBottom() + (phone ? 4 : 8), lineBottom, clear ? clear.y + clear.height + 4 : 0);
     const sheetHeight = docked
       ? docked.height - DOCK_INSET * 2
       : Math.min(areaHeight - topEdge - margin - peekStrip, (asCards ? 620 : 560) + extraHeight + contextHeight);
@@ -1284,9 +1313,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       g.lineStyle(3, signal.caution.hex, 1).strokeRect(sheet.x + 1.5, sheet.y + 1.5, sheet.width - 3, sheet.height - 3);
 
     if (panelMode === "rail" && sourcePanel) {
-      drawSourceCardPanel(this, sourceRailPlacement(sheet), sourcePanel, () =>
-        this.scene.launch(SCENES.inspect, { instanceId: sourcePanel.instanceId }),
-      );
+      drawSourceCardPanel(this, sourceRailPlacement(sheet), sourcePanel, () => this.#inspectSource(sourcePanel));
     } else if (panelMode === "rail" && instruction) {
       drawInstructionSourcePanel(this, sourceRailPlacement(sheet), instruction);
     }
@@ -1500,9 +1527,10 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (panelMode === "strip" && (sourcePanel || instruction)) {
       const stripArea: Rect = { x: sheet.x, y: bodyTop, width: sheet.width, height: extraHeight - 10 };
       if (sourcePanel) {
-        drawSourceCardPanel(this, sourceStripPlacement(stripArea), sourcePanel, () =>
-          this.scene.launch(SCENES.inspect, { instanceId: sourcePanel.instanceId }),
+        const whole = drawSourceCardPanel(this, sourceStripPlacement(stripArea), sourcePanel, () =>
+          this.#inspectSource(sourcePanel),
         );
+        this.#sourceStrip = { text: sourcePanel.rulesText, whole };
       } else if (instruction) {
         drawInstructionSourcePanel(this, sourceStripPlacement(stripArea), instruction);
       }
@@ -2100,6 +2128,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       seats.length,
       peekTableDock(),
     );
+    setPeekBanner(layout.banner);
     this.add
       .zone(layout.banner.x, layout.banner.y, layout.banner.width, layout.banner.height)
       .setOrigin(0, 0)
@@ -2416,7 +2445,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     );
     if (sourcePanel && layout.source) {
       drawSourceCardPanel(this, sourceStripPlacement(layout.source), sourcePanel, () =>
-        this.scene.launch(SCENES.inspect, { instanceId: sourcePanel.instanceId }),
+        this.#inspectSource(sourcePanel),
       );
     }
 
@@ -3640,9 +3669,21 @@ export class ChoiceOverlay extends Phaser.Scene {
           choiceFocusKey({ kind: "confirm" }),
           this.#primaryKey(),
           ready,
+          sheetBase()?.opensPause === true,
         ),
     });
   }
+
+  /** The asking card's own sheet, on the side the panel quotes (a main scheme's A side asks while its B side is up). */
+  #inspectSource(panel: ChoiceSourcePanel): void {
+    this.scene.launch(SCENES.inspect, {
+      instanceId: panel.instanceId,
+      ...(panel.otherSide ? { otherSide: true } : {}),
+    });
+  }
+
+  /** The strip drawn last (`__mcChoiceDebug.sourceStrip`). */
+  #sourceStrip: { readonly text: string; readonly whole: boolean } | null = null;
 
   /** One red commit, plus a quiet alternative when declining is legal. */
   #drawCommit(sheet: Rect, commitTop: number, choice: PendingChoice): void {
@@ -4503,6 +4544,11 @@ export class ChoiceOverlay extends Phaser.Scene {
             break;
           }
         }
+        // Over the table being set up, Escape / B with nothing focused opens Pause, as the screen itself does (#1677).
+        if (this.#focus === null && sheetBase()?.opensPause) {
+          openPauseOverTable(this);
+          break;
+        }
         this.#focus = null;
         this.#drawFocusRing();
         break;
@@ -4514,13 +4560,18 @@ export class ChoiceOverlay extends Phaser.Scene {
         }
         break;
       case "pause":
+        // Over the table being set up Start is MENU's key, as its glyph there says (#1677): it never commits.
+        if (sheetBase()?.opensPause) {
+          openPauseOverTable(this);
+          break;
+        }
         // Start is "forward": with the commit ready it presses Confirm from wherever focus is. Pause otherwise.
         if (this.#primaryKey() !== null && this.#canCommit(choice)) {
           this.#focus = { kind: "confirm" };
           this.#activate(choice);
           break;
         }
-        openPauseOverBoard(this);
+        openPauseOverTable(this);
         break;
       case "view":
         // A held View: the log, as on the table (`onViewTap` has the tap).

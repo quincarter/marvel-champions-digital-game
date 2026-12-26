@@ -370,13 +370,18 @@ describe("the expert campaign's rejoin and heal questions (MC45 p. 20; owner dec
   } as const;
   const prompt = { kind: "chooseOption" } as ChoicePrompt;
 
-  test("a defeated seat is asked to rejoin; a living one whether to heal", () => {
-    expect(
-      setupOptionQuestionFor(instruction, prompt, [
-        { label: "Rejoin at full · +3 threat" },
-        { label: "Sit this scenario out" },
-      ]),
-    ).toBe("Rejoin your team?");
+  test.each([
+    "Rejoin at full · +3 threat",
+    "Rejoin and heal REC · +1 secret counter",
+    "Rejoin and heal to full · +1 facedown card", // Shadowland
+    "Rejoin and heal to printed HP · +2 facedown cards", // Sinister Motives
+  ])("a defeated seat is asked to rejoin: %s", (label) => {
+    expect(setupOptionQuestionFor(instruction, prompt, [{ label }, { label: "Sit this scenario out" }])).toBe(
+      "Rejoin your team?",
+    );
+  });
+
+  test("a living seat is asked whether to heal", () => {
     expect(
       setupOptionQuestionFor(instruction, prompt, [{ label: "Heal to full · +3 threat" }, { label: "Decline" }]),
     ).toBe("Heal your identity to full?");

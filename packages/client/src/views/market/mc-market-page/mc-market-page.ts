@@ -8,6 +8,9 @@ import "../../../components/campaign/mc-campaign-page/mc-campaign-page.js";
 import "../../../components/campaign/mc-campaign-status/mc-campaign-status.js";
 import "../../../components/market/mc-market-bar/mc-market-bar.js";
 import "../../../components/market/mc-market-header/mc-market-header.js";
+import "../../../components/market/mc-market-keeper/mc-market-keeper.js";
+import { EntranceController } from "../../../components/campaign/shared/entrance.controller.js";
+import { EntranceStyles } from "../../../components/campaign/shared/entrance.styles.js";
 import "../../../components/market/mc-market-notes/mc-market-notes.js";
 import "../../../components/market/mc-market-prompt/mc-market-prompt.js";
 import "../../../components/market/mc-market-receipt/mc-market-receipt.js";
@@ -24,19 +27,25 @@ import type { MarketPageModel } from "./mc-market-page.types.js";
 
 /**
  * # Campaign Market (page)
- * The whole screen as one element that only composes: the faded box art, the ink top bar, then by layout either art | wallets, chips
- * and the stall | This visit (wide), or the pinned wallets and chips over the one scrolling stall (a phone, an upright tablet), and the
- * ink bar with the cart and Done. The tier at the top of the list lights its price chip (the page's own view state); a chip, the
- * shoulder buttons and the page keys scroll the stall through `jumpTo`, `stepTier` and `scroller`. The receipt is a modal sheet.
+ * The whole screen as one element that only composes: the faded box art, the ink top bar, then by layout either art |
+ * wallets, chips and the stall | This visit (wide), or the pinned wallets and chips over the one scrolling stall (a
+ * phone, an upright tablet), and the ink bar with the cart and Done. A box with a stall keeper (#1682) has them greet
+ * the player: beside the art on a wide screen or an upright tablet, a compact row at the head of the list on a phone.
+ * The first time the shelf is there the arrival plays once (the keeper's bubble, then the first cards turn over); any
+ * press ends it. The tier at the top of the list lights its price chip (the page's own view state); a chip, the
+ * shoulder buttons and the page keys scroll the stall through `jumpTo`, `stepTier` and `scroller`. The receipt is a
+ * modal sheet.
  *
  * @element mc-market-page
  * @prop model - `MarketPageModel`.
  * @attr layout - Set from the model.
  * @attr desktop - Set from the model.
+ * @attr entering - While the arrival plays.
  * @fires mc-market - `MarketEvent`, from any part.
+ * @fires mc-market-rendered - When the arrival ends: the parts are in place, so the stops' rects are read again.
  */
 export class McMarketPage extends LitElement {
-  static override styles = [ThemeStyles, McMarketPageStyles];
+  static override styles = [ThemeStyles, EntranceStyles, McMarketPageStyles];
 
   static override properties: PropertyDeclarations = {
     model: { attribute: false },
@@ -66,6 +75,12 @@ export class McMarketPage extends LitElement {
     dismiss: () => this.#relay.say({ type: "receipt", open: false }),
     returnFocus: () => this.renderRoot.querySelector<McMarketBar>("mc-market-bar")?.receiptButton ?? null,
     focusIn: () => this.renderRoot.querySelector<McMarketSheet>("mc-market-sheet")?.closeButton ?? null,
+  });
+
+  /** The arrival's length: the sixth card's turn (250ms + 5 × 70ms + 280ms) is its last beat. */
+  readonly #entrance = new EntranceController(this, {
+    durationMs: 900,
+    onDone: () => this.dispatchEvent(new CustomEvent("mc-market-rendered")),
   });
 
   constructor() {
@@ -146,6 +161,11 @@ export class McMarketPage extends LitElement {
 
   protected override willUpdate(changed: PropertyValues): void {
     if (!changed.has("model")) return;
+    // Before the render, so the first frame already starts from the beginning. Only a stall with a keeper is arrived at.
+    if (this.model?.shelf?.keeper) {
+      const { openingKey, reducedMotion } = this.model;
+      this.#entrance.play(reducedMotion ?? false, openingKey && `market:${openingKey}`);
+    }
     this.layout = this.model?.layout ?? "wide";
     this.desktop = this.model?.desktop ?? false;
     const prices = this.model?.shelf?.header.chips.filter((chip) => chip.enabled).map((chip) => chip.price) ?? [];
@@ -180,11 +200,21 @@ export class McMarketPage extends LitElement {
         : nothing;
   }
 
+  #keeper(model: MarketPageModel, compact: boolean) {
+    const keeper = model.shelf?.keeper;
+    // On a wide screen the stall's picture stands right under the keeper, so the bubble speaks from the man in it.
+    const atPicture = model.layout === "wide" && keeper?.face != null && model.stallArt != null;
+    return keeper
+      ? html`<mc-market-keeper ?compact=${compact} ?at-picture=${atPicture} .model=${keeper}></mc-market-keeper>`
+      : nothing;
+  }
+
   override render() {
     const m = this.model;
     if (!m) return nothing;
     const bar = m.topBar;
     const shelf = m.shelf;
+    const small = m.layout === "phone" || m.layout === "phoneLandscape";
     const header = shelf
       ? {
           ...shelf.header,
@@ -208,16 +238,21 @@ export class McMarketPage extends LitElement {
       ${
         shelf && header
           ? html`<div class="main">
-                <aside class="left">
+                <aside class="left ${shelf.keeper ? "kept" : ""}">
                   <mc-stamp class="stamp" tone="heal" .label=${m.stamp.label}></mc-stamp>
+                  ${small ? nothing : this.#keeper(m, false)}
                   <div class="art">${this.#art(m, true)}</div>
                   <mc-market-prompt class="prompt" .model=${shelf.prompt}></mc-market-prompt>
                 </aside>
                 <div class="mid">
                   <mc-market-header layout=${m.layout} .model=${header}></mc-market-header>
                   <div class="shelf" @scroll=${this.#onScroll}>
+                    ${small ? this.#keeper(m, true) : nothing}
                     <div class="intro">
-                      <div class="art small">${this.#art(m, false)}</div>
+                      ${
+                        // The keeper stands where a phone's small picture did, so the shelf starts no lower.
+                        shelf.keeper ? nothing : html`<div class="art small">${this.#art(m, false)}</div>`
+                      }
                       <div class="intro-text">
                         <mc-stamp tone="heal" .label=${m.stamp.label}></mc-stamp>
                         <mc-market-prompt intro .model=${shelf.prompt}></mc-market-prompt>

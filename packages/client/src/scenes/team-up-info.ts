@@ -7,6 +7,7 @@
  * reachable by the focus route. Informational only: it sends no command.
  */
 import Phaser from "phaser";
+import { t } from "../i18n/translate.js";
 import { ensurePictureLoaded, type Picture } from "../art/pictures.js";
 import { accent, hit, surface, typeRole } from "../tokens.js";
 import { textStyle } from "../ui/theme.js";
@@ -16,7 +17,7 @@ import { VariableListScroll } from "../view/variable-list-scroll.js";
 import { destroyChildren } from "../ui/destroy-children.js";
 import type { Rect } from "../view/layout.js";
 import type { TeamUpDetail } from "../view/team-up-model.js";
-import { bakedBadge } from "./board/team-up-badge.js";
+import { bakedBadge } from "../art/baked-badge.js";
 import { GlyphHints } from "../ui/glyph-hints.js";
 import { onTap } from "../ui/tap.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
@@ -255,7 +256,7 @@ export class TeamUpInfoOverlay extends Phaser.Scene {
     this.#buttons.push(
       new McButton(this, {
         kind: "secondary",
-        label: "Close",
+        label: t("common.close"),
         type: { ...typeRole.label, size: 13 },
         rect: closeRect,
         onClick: () => this.scene.stop(),

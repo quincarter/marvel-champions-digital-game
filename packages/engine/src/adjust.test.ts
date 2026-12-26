@@ -155,8 +155,17 @@ describe("each adjustment logs manualAdjustment first", () => {
 
   test("status: given and removed one card at a time, within the character's capacity", () => {
     const { state, ally } = table();
-    const { state: stunned } = apply(state, { kind: "status", instanceId: ally, status: "stunned", present: true });
+    const { state: stunned, events } = apply(state, {
+      kind: "status",
+      instanceId: ally,
+      status: "stunned",
+      present: true,
+    });
     expect(stunned.instances[ally]!.statuses.stunned).toBe(1);
+    // No card gave it, so the event names none.
+    expect(events.filter((e) => e.type === "statusGiven")).toStrictEqual([
+      { type: "statusGiven", instanceId: ally, status: "stunned" },
+    ]);
     refused(stunned, { kind: "status", instanceId: ally, status: "stunned", present: true }, "no_valid_target");
     const { state: clear } = apply(stunned, { kind: "status", instanceId: ally, status: "stunned", present: false });
     expect(clear.instances[ally]!.statuses.stunned).toBe(0);

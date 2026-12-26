@@ -375,6 +375,8 @@ export interface SideSchemeTally {
 }
 
 export interface SideSchemeTable {
+  /** The log fields its rows and tallies read. */
+  readonly fieldIds: readonly string[];
   readonly label: string;
   readonly citation: string;
   readonly rows: readonly SideSchemeTableRow[];
@@ -462,7 +464,14 @@ export function sideSchemeTableOf(
     }
   }
   const strikeDef = definition.logFields.find((candidate) => candidate.id === spec.strikeField)!;
-  return { label: strikeDef.label, citation: strikeDef.citation, rows: tableRows, tallies };
+  const pickFields = spec.points.flatMap((point) => (point.pickField ? [point.pickField] : []));
+  return {
+    fieldIds: [...pickFields, ...TALLIES.map((tally) => tally.field)],
+    label: strikeDef.label,
+    citation: strikeDef.citation,
+    rows: tableRows,
+    tallies,
+  };
 }
 
 /** The rows of a definition's side-scheme choice, for a caller labeling a pending prompt's options. Empty for another box. */

@@ -14,13 +14,13 @@ import {
   type CampaignRunnerResult,
   type CampaignSeatSetup,
 } from "@mc/engine";
-import { GMW_CAMPAIGN_DEFINITION, TRORS_CAMPAIGN_DEFINITION } from "@mc/cards";
+import { campaignDefinitionOf, GMW_CAMPAIGN_DEFINITION, TRORS_CAMPAIGN_DEFINITION } from "@mc/cards";
 import { TRORS_STARTER_DECKS } from "@mc/content";
 import { buildScenario, CARDS_BY_ID, POOL_CARDS, POOL_DEPS } from "../content/pool.js";
 import type { SessionConfig } from "../engine/host.js";
 import { storyFor } from "../campaign/story.js";
 import { CampaignService } from "../campaign/campaign-service.js";
-import { seedGmwRun } from "../campaign/dev-fixtures.js";
+import { seedFneRun, seedGmwRun } from "../campaign/dev-fixtures.js";
 import { MemoryCampaignStorage } from "../engine/campaign-storage.js";
 import { campaignLaunchConfig, campaignPostGameFold } from "./campaign-step-model.js";
 import { campaignIssueModel } from "./campaign-issue-model.js";
@@ -211,4 +211,36 @@ describe("campaignIssueModel", () => {
       if (row.kind === "grant") expect(row.detail).not.toBe("Permanent condition.");
     }
   });
+});
+
+const FNE = campaignDefinitionOf("fne")!;
+
+it("Fear No Evil's Kingpin issue says how the run ended, though nothing marks him, and is numbered as played", async () => {
+  const service = new CampaignService({
+    storage: new MemoryCampaignStorage(),
+    campaignDeps: { pool: Object.fromEntries(POOL_CARDS.map((card) => [card.id as string, card])) },
+    engineDeps: POOL_DEPS,
+  });
+  const record = await seedFneRun(service, "finished");
+  const kingpin = campaignIssueModel(record, FNE, storyFor("fne"), "kingpin", cardName);
+  expect(record.position.resolved["kingpin"]).toBeUndefined();
+  expect(kingpin).toMatchObject({ won: true, number: 6 });
+  expect(kingpin!.prevNodeId).not.toBeNull();
+});
+
+it("follows the order Fear No Evil's cases were taken in, with who was met there, past one nobody played", async () => {
+  const service = new CampaignService({
+    storage: new MemoryCampaignStorage(),
+    campaignDeps: { pool: Object.fromEntries(POOL_CARDS.map((card) => [card.id as string, card])) },
+    engineDeps: POOL_DEPS,
+  });
+  // Won: the Bugle, the Raft, the racket and the getaway, in that order. The museum failed between the last two.
+  const record = await seedFneRun(service, "finished", { takeLast: true });
+  const at = (nodeId: string) => campaignIssueModel(record, FNE, storyFor("fne"), nodeId, cardName)!;
+  expect(at("stop-the-presses")).toMatchObject({ number: 1, villain: "Hammerhead", prevNodeId: null });
+  expect(at("protection-racket")).toMatchObject({ number: 3, nextFinishedNodeId: "the-getaway", nextNumber: 5 });
+  expect(at("the-getaway")).toMatchObject({ prevNodeId: "protection-racket", prevNumber: 3 });
+  // The story tells the win, which nobody had here.
+  expect(at("art-museum-heist")).toMatchObject({ won: false, recap: "", attempts: [] });
+  expect(at("art-museum-heist")).toMatchObject({ prevNodeId: "protection-racket", nextFinishedNodeId: "the-getaway" });
 });

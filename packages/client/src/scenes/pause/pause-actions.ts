@@ -13,6 +13,7 @@ import type { CoHostsSent } from "../../view/host-handover-model.js";
 import { roomPasswordDialog } from "../room-password.js";
 import type { SeatMoveSheetData } from "../../view/seat-move-model.js";
 import { appSession } from "../../session.js";
+import { concedeGame } from "./concede-game.js";
 import type { McPausePage } from "../../views/pause/mc-pause-page/McPausePage.js";
 import type { PauseEventDetail, PauseMenuId } from "../../components/pause/shared/pause-events.types.js";
 import { concedeRouteOf } from "../../view/competitive-concede.js";
@@ -21,9 +22,11 @@ import type { PauseSearchSession } from "../../view/pause-search.js";
 import type { RulesEntry } from "../../view/rules-reference.js";
 import { nextGuidePrefsAfterRow, nextSettingsAfterCardSize, type GuideRowInfo } from "../../view/settings-rows.js";
 import type { ManualAdjustData } from "../manual-adjust.js";
+import { missionGuideNow } from "../mission-guide/running-game.js";
 import type { PlayerStatsData } from "../player-stats.js";
 import type { RulesSceneData } from "../rules.js";
 import { SCENES } from "../keys.js";
+import { PAUSE_SHEETS, ROOM_SHEETS } from "../scene-order.js";
 import { askToConfirm } from "../end-turn-confirm.js";
 import { leaveSeatForWatch } from "../seat-drop.js";
 import type { OverlayMotion } from "../../ui/transitions.js";
@@ -55,14 +58,10 @@ export interface PauseSceneApi {
 
 /** The overlays Save & quit and Play the tutorial close before they leave the game. */
 const LEAVE_OVERLAYS = [
-  SCENES.rules,
-  SCENES.settings,
-  SCENES.playerStats,
-  SCENES.manualAdjust,
-  SCENES.controls,
   SCENES.choice,
-  SCENES.inspect,
   SCENES.villainPhase,
+  ...PAUSE_SHEETS.filter((key) => key !== SCENES.pause),
+  ...ROOM_SHEETS,
 ];
 
 export class PauseActions {
@@ -79,6 +78,9 @@ export class PauseActions {
   /** Phone: the rows under the Reference toggle are open. */
   quickExpanded = false;
   confirmingConcede = false;
+  /** Why the last Concede did not go through, in the confirm's place for its question until it is answered again. */
+  concedeRefusal: string | null = null;
+  #conceding = false;
   /** "Link copied" shows on the watch link item for a moment after a copy (#876). */
   linkCopied = false;
   /** The results read from their top on the next draw (a new query, the Reference toggled). */
@@ -108,6 +110,7 @@ export class PauseActions {
   /** What the Reference rows and search results ask of Pause. */
   readonly quickHost: QuickHost = {
     openRules: (data) => this.#openRules(data),
+    missionGuide: () => missionGuideNow(),
     toggleFullGameLog: () => this.toggleFullGameLog(),
     launchOver: (key, data) => this.#launchOver(key, data),
     launch: (key, data) => this.#scenes.launch(key, data),
@@ -192,6 +195,11 @@ export class PauseActions {
         return this.toggleRoom();
       case "rules-reference":
         return this.#openRules({ initialTab: "glossary" });
+      case "mission-guide": {
+        const data = missionGuideNow();
+        if (data) this.#launchOver(SCENES.missionGuide, data);
+        return;
+      }
       case "settings":
         return this.#launchOver(SCENES.settings, {});
       case "stats":
@@ -241,6 +249,7 @@ export class PauseActions {
       return;
     }
     this.confirmingConcede = value;
+    this.concedeRefusal = null;
     this.#api.draw();
   }
 
@@ -303,6 +312,11 @@ export class PauseActions {
     return this.#scenes.isActive(SCENES.board) ? (this.#scenes.get(SCENES.board) as BoardScene) : null;
   }
 
+  /** The setup screen, when this sheet is over it rather than over the Board (issue #1677). */
+  #setupScene(): Phaser.Scene | null {
+    return this.#scenes.isActive(SCENES.setupDeal) ? this.#scenes.get(SCENES.setupDeal) : null;
+  }
+
   guidedRunActive(): boolean {
     return this.#boardScene()?.guidedRunActive() ?? false;
   }
@@ -348,7 +362,8 @@ export class PauseActions {
     this.#api.motion.exit(this.#api.scene, () => {
       for (const overlay of withAdjust ? LEAVE_OVERLAYS : LEAVE_OVERLAYS.filter((key) => key !== SCENES.manualAdjust))
         if (this.#scenes.isActive(overlay) || this.#scenes.isSleeping(overlay)) this.#scenes.stop(overlay);
-      if (this.#scenes.isActive(SCENES.board)) this.#scenes.stop(SCENES.board);
+      // Pause also opens over the table being set up (issue #1677).
+      for (const table of [SCENES.board, SCENES.setupDeal]) if (this.#scenes.isActive(table)) this.#scenes.stop(table);
       next();
     });
   }
@@ -356,19 +371,24 @@ export class PauseActions {
   async #onConcedeConfirmed(): Promise<void> {
     if (seatGame()) {
       // A guest's Concede leaves the seat and drops to the watch view; the game goes on (#881).
-      const board = this.#boardScene();
+      const table = this.#boardScene() ?? this.#setupScene();
       this.setConfirmingConcede(false);
       this.resume();
-      if (board) void leaveSeatForWatch(board);
+      if (table) void leaveSeatForWatch(table);
       return;
     }
-    const { store } = appSession();
-    const playerId = store.state.perspectiveId;
-    const conceded = playerId ? await store.dispatch({ type: "concede", playerId }) : false;
-    this.setConfirmingConcede(false);
-    // The engine's refusal (already over, no seat) is in `store.state.error`, which the Board shows; the overlay stays
-    // open so the player sees it.
-    if (conceded) this.resume();
+    // A second press while the first is out would be refused for the first's sake.
+    if (this.#conceding) return;
+    this.#conceding = true;
+    const refusal = await concedeGame(appSession().store).finally(() => (this.#conceding = false));
+    if (refusal === null) {
+      this.setConfirmingConcede(false);
+      this.resume();
+      return;
+    }
+    // Said on the confirm itself: the setup screen under Pause has no line for it, and the Board's is behind the sheet.
+    this.concedeRefusal = refusal;
+    if (this.#api.scene.sys.isActive()) this.#api.draw();
   }
 
   /** Copies the live room's watch link; the item says "Link copied" for a moment after (#876). */

@@ -73,6 +73,7 @@ export const SCENE_ORDER: readonly string[] = [
   SCENES.gameOver,
   SCENES.pause,
   SCENES.rules,
+  SCENES.missionGuide,
   SCENES.settings,
   SCENES.controls,
   // Above Settings and Pause: Your stats opens over either as an overlay (and as a screen of its own elsewhere).
@@ -185,6 +186,7 @@ const BOARD_SHEETS = [
   SCENES.gameOver,
   SCENES.pause,
   SCENES.rules,
+  SCENES.missionGuide,
   SCENES.settings,
   SCENES.unlocks,
   SCENES.unlockConfirm,
@@ -205,6 +207,58 @@ const BOARD_SHEETS = [
   SCENES.schemeFan,
 ];
 
+/** The pages that open over Pause and own the input while they are up (and the Board's own warnings). */
+export const COVERING_SCENES = [
+  SCENES.rules,
+  SCENES.missionGuide,
+  SCENES.settings,
+  SCENES.playerStats,
+  SCENES.manualAdjust,
+  // The "This game won't count" warning before a Jump to a moment past a reveal opens over the Board (#791).
+  SCENES.endTurnConfirm,
+  SCENES.controls,
+  SCENES.unlocks,
+  SCENES.saveData,
+  SCENES.inspect,
+  // Move to another device (#886): the claim code sheet over Pause.
+  SCENES.seatMove,
+  SCENES.roomServer,
+  SCENES.roomText,
+];
+
+/**
+ * What a player can have open over a game's table: Pause, its sheets and theirs. They run in parallel with the table, so
+ * the table stops them when it closes (`scenes/board.ts`, `scenes/setup-deal.ts`), as does leaving a game from Pause.
+ * A sheet comes before the one that opened it, which hears it close.
+ */
+export const PAUSE_SHEETS = [
+  SCENES.endTurnConfirm,
+  SCENES.inspect,
+  SCENES.controls,
+  SCENES.unlockConfirm,
+  SCENES.unlocks,
+  SCENES.syncData,
+  SCENES.saveData,
+  SCENES.onlineName,
+  SCENES.steamUpdate,
+  SCENES.seatMove,
+  SCENES.manualAdjust,
+  SCENES.playerStats,
+  SCENES.rules,
+  SCENES.missionGuide,
+  SCENES.settings,
+  SCENES.pause,
+];
+
+/** The room's own sheets over a table. A Board that ends or restarts leaves them be: the room, and its chat, go on. */
+export const ROOM_SHEETS = [
+  SCENES.roomChat,
+  SCENES.roomServer,
+  SCENES.roomText,
+  SCENES.roomAsk,
+  SCENES.competitiveConcede,
+];
+
 /**
  * Scenes that must be registered before a screen starts, because the screen (or a sheet it opens) reads them with
  * `scene.get(key)` straight after launching them (`settings.ts` waits on the Unlocks sheet's shutdown, the Board on the
@@ -216,6 +270,7 @@ export const COMPANIONS: Readonly<Record<string, readonly string[]>> = {
   [SCENES.pause]: [
     SCENES.settings,
     SCENES.rules,
+    SCENES.missionGuide,
     SCENES.unlocks,
     SCENES.saveData,
     SCENES.syncData,
@@ -235,7 +290,7 @@ export const COMPANIONS: Readonly<Record<string, readonly string[]>> = {
   [SCENES.saveData]: [SCENES.syncData],
   [SCENES.roomServer]: [SCENES.syncData],
   [SCENES.syncSetupPrompt]: [SCENES.syncData],
-  [SCENES.setupDeal]: [SCENES.choice, SCENES.inspect],
+  [SCENES.setupDeal]: [SCENES.choice, SCENES.inspect, SCENES.pause, SCENES.missionGuide],
   [SCENES.setup]: [SCENES.setCards, SCENES.inspect, SCENES.nameConflict],
   [SCENES.seats]: [SCENES.setCards, SCENES.inspect, SCENES.nameConflict],
   [SCENES.deckBuilder]: [SCENES.searchHelp, SCENES.poolPick, SCENES.cameoPick],

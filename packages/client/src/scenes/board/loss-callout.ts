@@ -15,7 +15,9 @@ import {
   type InstanceId,
   type LossCountdown,
 } from "@mc/engine";
-import { artFor, defaultFaceFor } from "../../art/art-source.js";
+import { artFor, artLanguageNow, defaultFaceFor } from "../../art/art-source.js";
+import { localizedNameOf } from "../../view/card-names.js";
+import { shownNameOf } from "../../view/pile-cell.js";
 import { cardArt, drawArt } from "../../art/card-art.js";
 import { gameDeps } from "../../content/game-deps.js";
 import { t } from "../../i18n/translate.js";
@@ -46,6 +48,13 @@ import {
 } from "../../view/loss-callout.js";
 import { peekTopClear } from "../../view/peek-banner.js";
 import { fillCardShape, strokeCardShape } from "../../ui/card-frame.js";
+import { replayCovers } from "../../view/replay-cover.js";
+import { closeExhibit, drawExhibitCase, drawExhibitRows, exhibitRowsHeight } from "../../ui/exhibit-case.js";
+import { COLLECTION_AREA } from "../../view/table-changes.js";
+import { museumExhibit } from "./museum-mount.js";
+
+/** Below this height (a phone held sideways) the museum labels keep to one line. */
+const SHORT_SCREEN = 500;
 
 /** The danger red the callout warns in, one or two cards from the loss. */
 const DANGER = accent.heroRed.hex;
@@ -95,6 +104,8 @@ export class LossCalloutStrip {
   #poll: Phaser.Time.TimerEvent | null = null;
   #hover: HoverPreview | null = null;
   #hits: HoverCardHit[] = [];
+  /** Where the callout stands in this draw, for what is placed over the table after it; null with none up. */
+  panel: Rect | null = null;
   /** Seen cards now lying facedown, hovered by the card id their move named (`lossCalloutHovers`). */
   #plain: ReadonlyMap<string, HoverCardIdRect> = new Map();
   /** Every callout queued, for the e2e: a callout is on screen for a moment, a record is not. */
@@ -122,6 +133,7 @@ export class LossCalloutStrip {
    * showing starts its hold again once it is back, so it is not spent under the mill.
    */
   yieldSlot(): void {
+    this.panel = null;
     this.#hits = [];
     this.#plain = new Map();
     this.#hover?.destroy();
@@ -197,14 +209,15 @@ export class LossCalloutStrip {
     const moved = callout.moved.find((card) => card.instanceId === id);
     if (moved && !moved.seen && !faceVisible(game, id)) return t("lossCallout.facedownCard");
     // A seen card is named by the id its own move carried while it was face up, not by what the table now shows.
-    if (moved?.seen) return game.cardPool[moved.cardId]?.name ?? cardOf(game, id)?.name ?? "?";
-    return cardOf(game, id)?.name ?? "?";
+    if (moved?.seen) return localizedNameOf(moved.cardId, artLanguageNow()) ?? game.cardPool[moved.cardId]?.name ?? "?";
+    return shownNameOf(game, id) || "?";
   }
 
   /** The oldest callout, or a check back shortly while the table is covered. */
   draw(area: Rect, visible: boolean, redraw: () => void): void {
     const scene = this.#scene;
     const now = scene.time.now;
+    this.panel = null;
     // Turned off in Settings: what waits goes too, and nothing shows (#1346 review).
     if (!appSession().settings.lossCallouts) this.#queue = [];
     this.#queue = this.#queue.filter(
@@ -265,7 +278,20 @@ export class LossCalloutStrip {
     };
     const tone = callout.near ? DANGER : signal.caution.hex;
 
-    const { panel } = layout;
+    // In the Collector's museum a card put into The Collection goes on display (#1682): a case closes over its picture
+    // and its label drops in under the strip's own lines, which say what they always did.
+    const labels =
+      callout.pile.kind === "scenarioArea" && callout.pile.name === COLLECTION_AREA
+        ? callout.moved.flatMap((card) => museumExhibit(game, card.instanceId) ?? [])
+        : [];
+    const short = scene.scale.gameSize.height < SHORT_SCREEN;
+    const panel: Rect =
+      labels.length > 0
+        ? { ...layout.panel, height: layout.panel.height + exhibitRowsHeight(labels.length, short) + 8 }
+        : layout.panel;
+    const still = appSession().settings.reducedMotion;
+    const elapsed = now - entry.shownAt;
+    this.panel = panel;
     const g = scene.add.graphics().setDepth(1000);
     g.fillStyle(surface.ink.hex, 0.95).fillRect(panel.x, panel.y, panel.width, panel.height);
     g.lineStyle(callout.near ? 4 : 2, tone, 1).strokeRect(panel.x, panel.y, panel.width, panel.height);
@@ -326,10 +352,25 @@ export class LossCalloutStrip {
         onInspect: openInspect,
       });
     };
+    const plaques =
+      labels.length > 0
+        ? drawExhibitRows(
+            scene,
+            { x: panel.x + 6, y: layout.panel.y + layout.panel.height, width: panel.width - 12 },
+            labels,
+            1002,
+            short,
+          )
+        : [];
     callout.moved.forEach((card, index) => {
       const rect = layout.moved[index];
-      if (rect) drawCard(card.instanceId, rect, surface.paper.hex, card);
+      if (!rect) return;
+      drawCard(card.instanceId, rect, surface.paper.hex, card);
+      if (labels.length === 0) return;
+      const glass = drawExhibitCase(scene, rect, 1003);
+      closeExhibit(scene, glass, null, rect.height * 0.4, elapsed, still);
     });
+    for (const plaque of plaques) closeExhibit(scene, plaque, null, 8, elapsed - 300, still);
     if (layout.more) {
       const text = scene.add
         .text(layout.more.x + layout.more.width / 2, layout.more.y + layout.more.height / 2, `+${layout.moreCount}`, {
@@ -376,6 +417,7 @@ export class LossCalloutStrip {
       hits: () => this.#hits,
       cardIds: () => this.#plain,
       area: (pointer) => screenHoverArea(scene, pointer),
+      covers: replayCovers,
     });
     this.#hover.onDraw();
   }

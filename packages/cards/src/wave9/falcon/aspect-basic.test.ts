@@ -547,13 +547,14 @@ describe("53017.hugin-and-munin-response: search the top 10 of the encounter dec
     expect(playerOf(missed.state, P1).playArea).not.toContain(eleventh.minion);
     expect(deckOf(missed.state).deck).toContain(eleventh.minion);
   });
-  it("no minion in the top 10: nothing is put into play, nothing readied, the deck is unchanged and Hugin & Munin stay in play", () => {
+  it("no minion in the top 10: nothing is put into play, nothing readied, the deck is shuffled and Hugin & Munin stay in play", () => {
     const s = aspectHero();
     const top = stacked(s, fillerIn(s, 10));
     const base = tired(top, identityOf(top));
     const before = deckOf(base).deck;
     const out = playedHugin(base, { take: [ID] });
-    expect(deckOf(out.state).deck).toEqual(before);
+    expect(deckOf(out.state).deck).not.toEqual(before);
+    expect([...deckOf(out.state).deck].sort()).toEqual([...before].sort());
     expect(inst(out.state, identityOf(out.state)).exhausted).toBe(true);
     expect(playerOf(out.state, P1).playArea).toContain(out.id);
   });
@@ -577,11 +578,12 @@ describe("53017.hugin-and-munin-response: search the top 10 of the encounter dec
     expect(deckOf(out.state).deck).toContain(g.minion);
     expect(deckOf(out.state).deck).toHaveLength(deckOf(base).deck.length - 1);
   });
-  it("the other cards keep their order: the search does not shuffle the encounter deck", () => {
+  it("the encounter deck is shuffled after the search (RRG 1.8 Search, p. 39)", () => {
     const g = withMinionAt(MERCENARY, 3);
     const before = deckOf(g.state).deck.filter((i) => i !== g.minion);
     const out = playedHugin(tired(g.state, identityOf(g.state)), { take: [ID] });
-    expect(deckOf(out.state).deck).toEqual(before);
+    expect(deckOf(out.state).deck).not.toEqual(before);
+    expect([...deckOf(out.state).deck].sort()).toEqual([...before].sort());
   });
   it("declined, no minion enters play", () => {
     const g = withMinionAt(MERCENARY, 1);

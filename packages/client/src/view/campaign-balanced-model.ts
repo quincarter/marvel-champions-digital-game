@@ -99,21 +99,26 @@ export interface BalancedScreen {
   readonly cta: string;
 }
 
-/** What Rebalance changes, by scenario: the words are `balanced.change.*`. */
-const changes = (): readonly BalancedChangeGroup[] => [
-  {
-    heading: t("balanced.museum"),
-    lines: [t("balanced.change.museum1"), t("balanced.change.museum2")],
+/** What Rebalance always changes, by scenario, in the order played: the prompt and the Mission guide both read it. */
+export const BALANCED_CHANGES: Readonly<
+  Record<string, { readonly heading: MessageKey; readonly lines: readonly MessageKey[] }>
+> = {
+  "infiltrate-the-museum": { heading: "balanced.museum", lines: ["balanced.change.museum1"] },
+  nebula: { heading: "balanced.nebula", lines: ["balanced.change.nebula1", "balanced.change.nebula2"] },
+  "ronan-the-accuser": {
+    heading: "balanced.ronan",
+    lines: ["balanced.change.ronan1", "balanced.change.ronan2", "balanced.change.ronan3"],
   },
-  {
-    heading: t("balanced.nebula"),
-    lines: [t("balanced.change.nebula1"), t("balanced.change.nebula2")],
-  },
-  {
-    heading: t("balanced.ronan"),
-    lines: [t("balanced.change.ronan1"), t("balanced.change.ronan2"), t("balanced.change.ronan3")],
-  },
-];
+};
+
+/** The same for the prompt, where the Museum also points at the toggles under it. */
+const changes = (): readonly BalancedChangeGroup[] =>
+  Object.values(BALANCED_CHANGES).map(({ heading, lines }) => ({
+    heading: t(heading),
+    lines: [...lines, ...(heading === "balanced.museum" ? (["balanced.change.museum2"] as const) : [])].map((key) =>
+      t(key),
+    ),
+  }));
 
 /** The hard scenarios as printed, for the pane beside Play as normal. */
 const hardSpots = (): readonly BalancedChangeGroup[] => [

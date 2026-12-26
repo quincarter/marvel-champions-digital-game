@@ -14,9 +14,13 @@ const h = vi.hoisted(() => ({
   inspect: false,
   missing: [] as { id: string; version: string }[],
   canHost: true,
+  /** What `dossierFreshOf` answers: the last win's changes. */
+  fresh: null as { attempts: number } | null,
 }));
 
 const RECORD = {
+  id: "run-1",
+  history: [],
   campaignId: "trors",
   name: "Run",
   box: "Box",
@@ -42,6 +46,7 @@ vi.mock("../../../view/campaign-dossier-model.js", () => ({
   campaignDossierOverview: () => ({ seats: [] }),
   campaignDossierLog: () => ({ sections: [] }),
 }));
+vi.mock("../../../view/campaign-dossier-fresh.js", () => ({ dossierFreshOf: () => h.fresh }));
 vi.mock("../../../view/campaign-list-model.js", () => ({ campaignRecordCanHost: () => h.canHost }));
 vi.mock("../../../view/campaign-run-model.js", () => ({
   campaignRunModel: () => ({ issueNumber: 2, totalIssues: 5, issues: [] }),
@@ -75,6 +80,8 @@ afterEach(() => {
   h.inspect = false;
   h.missing = [];
   h.canHost = true;
+  h.fresh = null;
+  localStorage.clear();
 });
 
 const flush = async (): Promise<void> => {
@@ -136,6 +143,25 @@ describe("the Dossier screen", () => {
     await loaded();
     expect(redraw).toHaveBeenCalled();
     expect(painted().state.loaded?.campaignId).toBe("trors");
+  });
+
+  it("marks the last win's changes on each tab until that tab has been open once", async () => {
+    h.fresh = { attempts: 2 };
+    const unseen = (painted: () => Painted) =>
+      [...(painted().state.loaded as unknown as { unseen: Set<string> }).unseen].sort();
+    const one = open();
+    await one.loaded();
+    expect(unseen(one.painted)).toEqual(["heroes", "issues", "log", "overview"]);
+    one.press({ type: "tab", tab: "log" });
+    // Seen now, but still marked for the rest of this visit.
+    expect(unseen(one.painted)).toEqual(["heroes", "issues", "log", "overview"]);
+    const two = open();
+    await two.loaded();
+    expect(unseen(two.painted)).toEqual(["heroes", "issues"]);
+    h.fresh = { attempts: 3 };
+    const three = open();
+    await three.loaded();
+    expect(unseen(three.painted)).toEqual(["heroes", "issues", "log", "overview"]);
   });
 
   it("opens on the tab and seat it was given, and falls back to the first seat when that one is not in the run", async () => {
