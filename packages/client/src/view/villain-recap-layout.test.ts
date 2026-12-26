@@ -14,6 +14,7 @@ const VIEWPORTS = [
   { name: "phone 390x844", width: 390, height: 844 },
   { name: "tablet portrait 768x1024", width: 768, height: 1024 },
   { name: "tablet landscape 1024x768", width: 1024, height: 768 },
+  { name: "desktop 1280x720", width: 1280, height: 720 },
   { name: "desktop 1440x900", width: 1440, height: 900 },
 ];
 
@@ -25,7 +26,7 @@ describe("villainRecapLayout", () => {
   for (const { name, width, height } of VIEWPORTS) {
     const formFactor: FormFactor = formFactorFor(width, height);
     const bounds: Rect = { x: 0, y: 0, width, height };
-    for (const tileCount of [3, 5, 8]) {
+    for (const tileCount of [3, 5, 8, 11]) {
       describe(`${name}, ${tileCount} tiles`, () => {
         const layout = villainRecapLayout(bounds, formFactor, tileCount);
 
@@ -185,6 +186,17 @@ describe("a phone's docked recap with many tiles (three heroes and hurt allies)"
       expect(layout.tiles[0]!.y).toBe(region.y);
       expect(region.height).toBeGreaterThanOrEqual(150);
       expect(region.y + region.height).toBeLessThanOrEqual(layout.toggle.y);
+    });
+  }
+});
+
+describe("a phone held sideways (860x360)", () => {
+  for (const tileCount of [4, 6, 9, 11]) {
+    test(`${tileCount} tiles keep their width and leave the steps room to scroll`, () => {
+      const layout = villainRecapLayout({ x: 0, y: 0, width: 860, height: 360 }, formFactorFor(860, 360), tileCount);
+      for (const tile of layout.tiles) expect(tile.width).toBeGreaterThanOrEqual(110);
+      expect(layout.regions[0]!.height).toBeGreaterThanOrEqual(110);
+      expect(layout.regions[0]!.y + layout.regions[0]!.height).toBeLessThanOrEqual(layout.toggle.y);
     });
   }
 });

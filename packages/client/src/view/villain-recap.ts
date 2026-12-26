@@ -12,6 +12,7 @@ import {
   cardsInPlay,
   categoriesOf,
   getCard,
+  isCaptiveAlly,
   getInstance,
   getPlayer,
   mainSchemeStateOf,
@@ -120,11 +121,8 @@ const RESPONSE_EVENTS: ReadonlySet<string> = new Set([
 const isResponse = (beat: WalkthroughBeat): boolean =>
   beat.eventType !== undefined && RESPONSE_EVENTS.has(beat.eventType);
 
-/**
- * A beat as the recap reads it: `allyGone` marks an ally's defeat or its leaving play another way, `friendlyHurt`
- * damage to an identity or an ally (#1712).
- */
-type RecapBeat = WalkthroughBeat & { readonly allyGone?: true; readonly friendlyHurt?: true };
+/** A beat as the recap reads it: `allyGone` marks an ally's defeat or its leaving play another way (#1712). */
+type RecapBeat = WalkthroughBeat & { readonly allyGone?: true };
 
 /**
  * A step's beats for the recap. Those that only narrate the screen's own stop ("Auto-advance paused…") are left out, as
@@ -138,12 +136,9 @@ function recapBeats(beats: readonly WalkthroughBeat[], before: GameState | null,
     before && inPlayBefore.has(instanceId)
       ? categoriesOf(before, instanceId).includes("ally")
       : getCard(after, cardId)?.type === "ally";
-  const isFriendly = (id: InstanceId): boolean =>
-    categoriesOf(before && inPlayBefore.has(id) ? before : after, id).some((c) => c === "identity" || c === "ally");
   const defeated = new Set<InstanceId>();
   return beats.flatMap((beat): RecapBeat[] => {
     if (beat.pause) return [];
-    if (beat.hurt && isFriendly(beat.hurt.targetInstanceId)) return [{ ...beat, friendlyHurt: true }];
     if (!beat.leftPlay || !isAlly(beat.leftPlay)) return [beat];
     const { instanceId } = beat.leftPlay;
     if (beat.eventType === "characterDefeated") defeated.add(instanceId);
@@ -302,26 +297,31 @@ function allyTiles(before: GameState | null, after: GameState, deps: EngineDeps,
       };
     })
     .filter((ally) => !ally.stayed || ally.from !== ally.to);
-  const hurt = changed.filter((ally) => ally.stayed);
-  const gone = changed.filter((ally) => !ally.stayed);
   const labelOf = (allies: typeof changed): string =>
     allies.length === 1 ? cardName(before, allies[0]!.id).toUpperCase() : tPlural("villainRecap.allies", allies.length);
-  const tiles: RecapChange[] = [];
-  if (hurt.length > 0) {
-    tiles.push(
-      tile({
-        kind: "allyHp",
-        label: labelOf(hurt),
-        from: hurt.reduce((sum, ally) => sum + ally.from, 0),
-        to: hurt.reduce((sum, ally) => sum + ally.to, 0),
-        max: hurt.length === 1 ? (maxHitPoints(after, hurt[0]!.id, deps) ?? null) : null,
-      }),
-    );
-  }
-  if (gone.length > 0) {
-    tiles.push(tile({ kind: "allyHp", label: labelOf(gone), text: tPlural("villainRecap.leftPlay", gone.length) }));
-  }
-  return tiles;
+  const tilesOf = (allies: typeof changed): RecapChange[] => {
+    const hurt = allies.filter((ally) => ally.stayed);
+    const gone = allies.filter((ally) => !ally.stayed);
+    const tiles: RecapChange[] = [];
+    if (hurt.length > 0) {
+      tiles.push(
+        tile({
+          kind: "allyHp",
+          label: labelOf(hurt),
+          from: hurt.reduce((sum, ally) => sum + ally.from, 0),
+          to: hurt.reduce((sum, ally) => sum + ally.to, 0),
+          max: hurt.length === 1 ? (maxHitPoints(after, hurt[0]!.id, deps) ?? null) : null,
+        }),
+      );
+    }
+    if (gone.length > 0) {
+      tiles.push(tile({ kind: "allyHp", label: labelOf(gone), text: tPlural("villainRecap.leftPlay", gone.length) }));
+    }
+    return tiles;
+  };
+  // An ally no player controls (Robert Kelly on Find the Senator) is not one of theirs, so it keeps a tile of its own.
+  const captives = changed.filter((ally) => isCaptiveAlly(before, ally.id));
+  return [...captives.flatMap((ally) => tilesOf([ally])), ...tilesOf(changed.filter((a) => !captives.includes(a)))];
 }
 
 function changesOf(
@@ -455,33 +455,13 @@ function effectLines(beats: readonly RecapBeat[]): string[] {
   });
 }
 
-/** The beat is the resolved attack's own hit on its target, or that hit coming to nothing (a tough status card). */
-const isOwnHit = (beat: RecapBeat, activation: ActivationBeat): boolean =>
-  activation.kind === "attack" &&
-  activation.resolved !== null &&
-  (beat.unhurt === activation.resolved.targetInstanceId ||
-    (beat.hurt?.targetInstanceId === activation.resolved.targetInstanceId &&
-      beat.hurt.sourceInstanceId === activation.enemyInstanceId));
-
-/** The attack dealt damage that none of these beats has seen land yet. */
-const hitPending = ({ activation, beats }: ActivationGroup): boolean =>
-  activation.kind === "attack" &&
-  (activation.resolved?.damageDealt ?? 0) > 0 &&
-  !beats.some((beat) => beat.activation?.resolved && isOwnHit(beat, activation));
-
 /**
  * The beats an activation's row spells out, being neither a response nor part of its sum, so without this they show
  * nowhere: retaliate (#444), what a boost card's own ability did, an ally leaving play, and every hit on a player's
  * characters but the attack's own (Radioactive Man's 1 damage to each, #1712).
  */
-function effectBeats(activation: ActivationBeat, members: readonly RecapBeat[]): RecapBeat[] {
-  const dealt = activation.kind === "attack" && (activation.resolved?.damageDealt ?? 0) > 0;
-  const own = dealt ? members.find((beat) => beat.activation?.resolved && isOwnHit(beat, activation)) : undefined;
-  return members.filter(
-    (beat) =>
-      beat !== own && (beat.retaliate || beat.allyGone || beat.friendlyHurt || (beat.boostEffect && !isResponse(beat))),
-  );
-}
+const isEffectBeat = (beat: RecapBeat): boolean =>
+  !!(beat.retaliate || beat.allyGone || beat.friendlyHurt || (beat.boostEffect && !isResponse(beat)));
 
 /** One villain or minion acting, from the beats of its activation: who it hit or schemed against, and the sum. */
 function activationEntryOf(
@@ -524,7 +504,7 @@ function activationEntryOf(
     seat: target === viewer ? "YOU" : shortSeatName(after, target, viewer),
     seatIsViewer: target === viewer,
     boostInstanceIds: activation.boosts.map((boost) => boost.instanceId),
-    effects: effectLines(effectBeats(activation, members)),
+    effects: effectLines(members.filter(isEffectBeat)),
     responses: members.filter(isResponse).map(respond),
   };
 }
@@ -589,13 +569,10 @@ function splitRows(
     }
     // Retaliate answers the attack, so it stays on the attack's row even past a beat that would close it (#444); an ally
     // the attack defeated is its doing too, and so is a boost ability that waits for the damage (Sonic Boom, #1712).
-    // A card played before the damage lands answers the attack as well, and does not end its row.
+    // Until the damage lands everything answers the attack: a card played to prevent it, and the cost it was paid with.
+    const landing = beat.activation?.kind === "attack" && beat.activation.landing;
     const ofAttack = beat.retaliate || beat.allyGone || beat.boostEffect;
-    if (
-      aftermath &&
-      open &&
-      (ofAttack || (isResponse(beat) && hitPending(open)) || (beat.eventType && AFTERMATH.has(beat.eventType)))
-    ) {
+    if (aftermath && open && (ofAttack || landing || (beat.eventType && AFTERMATH.has(beat.eventType)))) {
       open.beats.push(beat);
       continue;
     }

@@ -151,7 +151,8 @@ describe("villainRecapOf: a boost card that hurts allies (#1712)", () => {
     edit: (after: GameState) => GameState = (after) => after,
     /** Who defends the attack the revealed card starts. */
     defender?: InstanceId,
-    editWalkthrough: (walkthrough: Walkthrough) => Walkthrough = (walkthrough) => walkthrough,
+    /** When to play Backflip, offered as an interrupt. */
+    backflipWhen: (walkthrough: Walkthrough) => boolean = () => false,
   ): VillainRecap {
     const viewer = before.players[0]!.playerId;
     let game = before;
@@ -168,6 +169,8 @@ describe("villainRecapOf: a boost card that hurts allies (#1712)", () => {
         walkthrough.activeStep === 4 && choice.prompt.kind === "declareDefender"
           ? choice.options.filter((option) => option.optionId.includes(defender ?? "none"))
           : [];
+      const backflip = choice.options.filter(({ optionId }) => optionId.includes(`:${BACKFLIP}.`));
+      if (backflipWhen(walkthrough)) defends.push(...backflip);
       const picked = defends.length > 0 ? defends : choice.options.slice(0, choice.minSelections);
       command = {
         type: "resolveChoice",
@@ -177,7 +180,7 @@ describe("villainRecapOf: a boost card that hurts allies (#1712)", () => {
       };
     }
     expect(walkthrough.complete).toBe(true);
-    return villainRecapOf(editWalkthrough(walkthrough), before, edit(game), viewer, POOL_DEPS);
+    return villainRecapOf(walkthrough, before, edit(game), viewer, POOL_DEPS);
   }
   const attackRow = (recap: VillainRecap) =>
     recap.columns[1]!.entries.find((entry) => entry.headline === "Rhino attacks you")!;
@@ -288,35 +291,36 @@ describe("villainRecapOf: a boost card that hurts allies (#1712)", () => {
     expect(allyTiles(recap)).toMatchObject([{ label: "2 ALLIES", text: null }]);
   });
 
-  test("a card played before the attack's damage lands leaves the defeat on the attack's row", () => {
+  const BACKFLIP = "01003";
+  /** The deck's top card in hand as Backflip: "When you would take any amount of damage from an attack, prevent [it]." */
+  const withBackflip = (game: GameState): GameState => {
+    const player = game.players[0]!;
+    const [top, ...deck] = player.deck;
+    return {
+      ...game,
+      players: [{ ...player, deck, hand: [...player.hand, top!] }],
+      instances: { ...game.instances, [top!]: { ...game.instances[top!]!, cardId: BACKFLIP as never } },
+    };
+  };
+
+  test("a card played before a revealed card's attack lands answers the attack, not the card", () => {
     const dealt = Object.values(table.encounterDecks)[0]!.deck[1]!;
-    const hurt = patch(table, TIGRA, { damage: 1 });
+    const assault = { ...table.instances, [dealt]: { ...table.instances[dealt]!, cardId: "01187" as never } };
     const recap = recapFrom(
-      { ...hurt, instances: { ...hurt.instances, [dealt]: { ...hurt.instances[dealt]!, cardId: "01187" as never } } },
+      withBackflip({ ...table, instances: assault }),
       undefined,
-      idOf(table, TIGRA),
-      (walkthrough) => ({
-        ...walkthrough,
-        steps: walkthrough.steps.map((step) => ({
-          ...step,
-          beats: step.beats.flatMap((beat) =>
-            step.number === 4 && beat.eventType === "attackResolved"
-              ? [
-                  beat,
-                  { ...beat, id: "played", eventType: "cardPlayed" as const, text: "You play a prevention event." },
-                ]
-              : [beat],
-          ),
-        })),
-      }),
+      undefined,
+      (w) => w.activeStep === 4,
     );
     const [card, attack] = recap.columns[3]!.entries;
-    expect(card!.effects).not.toContain("Tigra was defeated.");
-    expect(attack!.effects).toEqual(["Tigra was defeated."]);
+    expect(card!.headline).toBe("Assault");
+    const said = (entry: typeof card) => entry!.responses.map((response) => response.text).join(" ");
+    expect(said(card)).not.toContain("Backflip");
+    expect(said(attack)).toContain("Backflip");
   });
 
   /** With Radioactive Man engaged: "After [he] activates against you, deal 1 damage to each character you control." */
-  const withRadioactiveMan = (): GameState => {
+  const withRadioactiveMan = (cardId = "21027"): GameState => {
     const [deckId, pile] = Object.entries(table.encounterDecks)[0]!;
     const minion = pile.deck.at(-1)!;
     const player = table.players[0]!;
@@ -328,7 +332,7 @@ describe("villainRecapOf: a boost card that hurts allies (#1712)", () => {
         ...table.instances,
         [minion]: {
           ...table.instances[minion]!,
-          cardId: "21027" as never,
+          cardId: cardId as never,
           faceup: true,
           engagedWith: player.playerId,
         },
@@ -339,6 +343,42 @@ describe("villainRecapOf: a boost card that hurts allies (#1712)", () => {
   test("a minion's own ability that hurts every character is spelled out, and its attack's own hit is not", () => {
     const recap = recapFrom(withRadioactiveMan());
     const row = recap.columns[1]!.entries.find((entry) => entry.headline.startsWith("Radioactive Man"))!;
+    expect(row.effects).toEqual([
+      "Iron Man took 1 damage from Radioactive Man.",
+      "Tigra took 1 damage from Radioactive Man.",
+      "Mockingbird took 1 damage from Radioactive Man.",
+    ]);
+  });
+
+  test("an attack dealt as indirect damage says who took each share, the attacked hero included", () => {
+    const recap = recapFrom(withRadioactiveMan("16137"));
+    const row = recap.columns[1]!.entries.find((entry) => entry.headline.startsWith("Starshark"))!;
+    expect(row.effects.filter((line) => line.startsWith("Iron Man took"))).toHaveLength(1);
+  });
+
+  test("an ally no player controls keeps a tile of its own", () => {
+    const tigra = idOf(table, TIGRA);
+    const host = table.activeVillainId!;
+    const player = table.players[0]!;
+    const loose = patch(table, TIGRA, { controllerId: null, attachedTo: host });
+    const captive: GameState = {
+      ...loose,
+      players: [{ ...player, playArea: player.playArea.filter((id) => id !== tigra) }],
+      instances: { ...loose.instances, [host]: { ...loose.instances[host]!, attachments: [tigra] } },
+    };
+    const recap = recapFrom(captive, (after) => ({
+      ...after,
+      instances: { ...after.instances, [tigra]: { ...after.instances[tigra]!, damage: 1 } },
+    }));
+    expect(allyTiles(recap).map((tile) => tile.label)).toEqual(["TIGRA", "MOCKINGBIRD"]);
+  });
+
+  test("when the attack's own hit is prevented, the hero's line from that ability stays", () => {
+    const before = withBackflip(withRadioactiveMan());
+    const backflipWhen = (w: Walkthrough) => w.activation?.enemyInstanceId !== before.activeVillainId;
+    const recap = recapFrom(before, undefined, undefined, backflipWhen);
+    const row = recap.columns[1]!.entries.find((entry) => entry.headline.startsWith("Radioactive Man"))!;
+    expect(row.responses.map((response) => response.text).join(" ")).toContain("Backflip");
     expect(row.effects).toEqual([
       "Iron Man took 1 damage from Radioactive Man.",
       "Tigra took 1 damage from Radioactive Man.",

@@ -86,7 +86,7 @@ const sentence = (text: string): string => text.charAt(0).toUpperCase() + text.s
 
 export function drawVillainRecapPanel(scene: Phaser.Scene, args: RecapPanelArgs): RecapPanelResult {
   const { formFactor, recap } = args;
-  const phone = formFactor === "phone";
+  const phone = formFactor === "phone" || formFactor === "phoneLandscape";
   const dockedKind = args.docked?.kind;
   const layout =
     dockedKind === "rail" || dockedKind === "band"

@@ -25,12 +25,30 @@ const GAP = 20;
 const RAIL_TILE_MIN = 44;
 /** The least a phone's steps are left under the tiles: a step's bar and one whole row. */
 const PHONE_STEPS_MIN = 110;
-/** The narrowest a docked recap's tile gets before the tiles take another row: a short name, or its figures at full size. */
-const DOCKED_TILE_MIN = 110;
+/** The narrowest a tile in a row gets before the tiles take another: a short name, or its figures at full size. */
+const TILE_MIN = 110;
 const COLUMN_WEIGHTS = [1, 1.8, 1, 1.6, 0.95];
 
 /** The margin the ordinary layout keeps around its panel: a docked tab panel is inflated by it, to fill the dock's own. */
 export const recapMarginFor = (formFactor: FormFactor): number => (formFactor === "phone" ? MARGIN_PHONE : MARGIN_WIDE);
+
+/** `count` tiles across `width`, in as many rows as keep each at least `TILE_MIN` wide, and where they end. */
+function tileGrid(x: number, top: number, width: number, count: number, gap: number, height: number) {
+  const fitting = Math.max(1, Math.floor((width + gap) / (TILE_MIN + gap)));
+  const rows = Math.ceil(count / fitting);
+  const cols = rows === 0 ? 1 : Math.ceil(count / rows);
+  const tileHeight = rows > 1 ? 52 : height;
+  const tileWidth = (width - gap * (cols - 1)) / cols;
+  const tiles = Array.from({ length: count }, (_, i): Rect => {
+    return {
+      x: x + (i % cols) * (tileWidth + gap),
+      y: top + Math.floor(i / cols) * (tileHeight + 8),
+      width: tileWidth,
+      height: tileHeight,
+    };
+  });
+  return { tiles, bottom: rows === 0 ? top : top + rows * (tileHeight + 8) - 8 };
+}
 
 export interface VillainRecapLayout {
   readonly panel: Rect;
@@ -68,7 +86,8 @@ export interface VillainRecapLayout {
 const zero = (x: number, y: number): Rect => ({ x, y, width: 0, height: 0 });
 
 export function villainRecapLayout(bounds: Rect, formFactor: FormFactor, tileCount: number): VillainRecapLayout {
-  const phone = formFactor === "phone";
+  // Held sideways a phone is too short for five columns under a row of tiles: the phone's one column scrolls instead.
+  const phone = formFactor === "phone" || formFactor === "phoneLandscape";
   const tablet = formFactor === "tabletLandscape" || formFactor === "tabletPortrait";
   const margin = phone ? MARGIN_PHONE : MARGIN_WIDE;
   const pad = phone ? PAD_PHONE : PAD_WIDE;
@@ -101,7 +120,8 @@ export function villainRecapLayout(bounds: Rect, formFactor: FormFactor, tileCou
   const ctaHeight = hit.primary;
 
   if (phone) {
-    const cols = Math.max(1, Math.min(3, tileCount));
+    const most = formFactor === "phone" ? 3 : Math.floor((contentWidth + 8) / (TILE_MIN + 8));
+    const cols = Math.max(1, Math.min(most, tileCount));
     const rows = Math.ceil(tileCount / cols);
     const tileGap = 8;
     const footerTop = bottom - ctaHeight - 8 - hit.target;
@@ -194,13 +214,8 @@ export function villainRecapLayout(bounds: Rect, formFactor: FormFactor, tileCou
   }
 
   // Desktop.
-  const tileGap = GAP;
-  const tileHeight = 76;
-  const tileWidth = tileCount === 0 ? 0 : (contentWidth - tileGap * (tileCount - 1)) / tileCount;
-  const tiles = Array.from({ length: tileCount }, (_, i): Rect => {
-    return { x: contentX + i * (tileWidth + tileGap), y, width: tileWidth, height: tileHeight };
-  });
-  y += tileHeight + 14;
+  const { tiles, bottom: tilesBottom } = tileGrid(contentX, y, contentWidth, tileCount, GAP, 76);
+  y = tilesBottom + 14;
   const cta: Rect = { x: right - 300, y: bottom - ctaHeight, width: 300, height: ctaHeight };
   const fullLog: Rect = { x: cta.x - 12 - fullLogWidth, y: cta.y, width: fullLogWidth, height: ctaHeight };
   const toggle: Rect = { x: contentX, y: cta.y, width: 290, height: ctaHeight };
@@ -264,19 +279,7 @@ export function villainDockedRecapLayout(panel: Rect, kind: "rail" | "band", til
 
   const tilesTop = top + 70;
   const tileGap = band ? 10 : 12;
-  const fitting = Math.max(1, Math.floor((width + tileGap) / (DOCKED_TILE_MIN + tileGap)));
-  const tileRows = Math.ceil(tileCount / fitting);
-  const tileCols = tileRows === 0 ? 1 : Math.ceil(tileCount / tileRows);
-  const tileHeight = band || tileRows > 1 ? 52 : 64;
-  const tileWidth = (width - tileGap * (tileCols - 1)) / tileCols;
-  const tiles = Array.from({ length: tileCount }, (_, i): Rect => {
-    return {
-      x: x + (i % tileCols) * (tileWidth + tileGap),
-      y: tilesTop + Math.floor(i / tileCols) * (tileHeight + 8),
-      width: tileWidth,
-      height: tileHeight,
-    };
-  });
+  const { tiles, bottom: tilesBottom } = tileGrid(x, tilesTop, width, tileCount, tileGap, band ? 52 : 64);
 
   const ctaHeight = hit.primary;
   const ctaWidth = Math.min(300, Math.round(width * 0.42));
@@ -290,7 +293,7 @@ export function villainDockedRecapLayout(panel: Rect, kind: "rail" | "band", til
     height: ctaHeight,
   };
 
-  const areaTop = tilesTop + (tileCount > 0 ? tileRows * (tileHeight + 8) + 4 : 0);
+  const areaTop = tileCount > 0 ? tilesBottom + 12 : tilesTop;
   const areaHeight = Math.max(0, cta.y - 12 - areaTop);
   if (band) {
     // TB2: steps 1, 3 and 5 stacked on the left, step 2 in the middle, step 4 on the right, each the area's full height.
