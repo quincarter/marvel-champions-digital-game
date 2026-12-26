@@ -180,9 +180,6 @@ describe("Ultron (III) and overkill (FFG ruling December 4, 2026 - Ruling 3)", (
   });
 });
 
-// Swarm Attack (01147) — "Each Drone minion engaged with your hero attacks. If no attacks were made this way, put the
-// top card of your deck into play facedown, engaged with you as a Drone minion." RRG 1.8 "Form, Change Form" (p. 21):
-// in alter-ego form you have no hero, so no Drone attacks and the fallback happens (#1088).
 describe("Concussive Blast (01154)", () => {
   const ALLIES = ["01050", "01051"];
   /** Hulk and Tigra moved from the deck or hand into play, Iron Man in hero form. */
@@ -221,6 +218,9 @@ describe("Concussive Blast (01154)", () => {
   });
 });
 
+// Swarm Attack (01147) — "Each Drone minion engaged with your hero attacks. If no attacks were made this way, put the
+// top card of your deck into play facedown, engaged with you as a Drone minion." RRG 1.8 "Form, Change Form" (p. 21):
+// in alter-ego form you have no hero, so no Drone attacks and the fallback happens (#1088).
 describe("Swarm Attack (01147) and your form", () => {
   const attacksBy = (events: readonly GameEvent[], enemy: InstanceId) =>
     events.filter((e) => e.type === "attackResolved" && e.enemyInstanceId === enemy).length;

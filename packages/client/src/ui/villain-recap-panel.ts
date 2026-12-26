@@ -232,10 +232,12 @@ function drawTile(scene: Phaser.Scene, rect: Rect, change: RecapChange, phone: b
   g.lineStyle(border.control, accentColor, 1);
   g.strokeRect(rect.x, rect.y, rect.width, rect.height);
   const padX = phone || rect.width < 130 ? 8 : 14;
+  // Many tiles down the tablet's rail are short: the phone's spacing, or the figures run into the label.
+  const tight = phone || rect.height < 52;
   const labelText = label(
     scene,
     rect.x + padX,
-    rect.y + (phone ? 6 : 10),
+    rect.y + (tight ? 6 : 10),
     change.label,
     typeRole.label,
     accentColor,
@@ -262,8 +264,8 @@ function drawTile(scene: Phaser.Scene, rect: Rect, change: RecapChange, phone: b
       );
     }
   }
-  const size = phone ? 18 : rect.height >= 70 ? 26 : 20;
-  const numberY = rect.y + rect.height - size - (phone ? 6 : 10);
+  const size = tight ? 18 : rect.height >= 70 ? 26 : 20;
+  const numberY = rect.y + rect.height - size - (tight ? 6 : 10);
   const bigSpec = { ...typeRole.barTitle, size };
   const small = { ...typeRole.statSmall, size: Math.round(size * 0.65) };
   if (change.text !== null) {
@@ -275,7 +277,9 @@ function drawTile(scene: Phaser.Scene, rect: Rect, change: RecapChange, phone: b
   }
   const unchanged = change.from === change.to;
   const main =
-    unchanged && change.kind !== "threat" ? `${change.to ?? "–"}` : `${change.from ?? "–"} → ${change.to ?? "–"}`;
+    unchanged && change.kind !== "threat" && change.kind !== "allyHp"
+      ? `${change.to ?? "–"}`
+      : `${change.from ?? "–"} → ${change.to ?? "–"}`;
   const bigText = scene.add.text(rect.x + padX, numberY, main, textStyle(bigSpec, surface.paper.hex)).setOrigin(0, 0);
   const room = rect.width - padX * 2;
   // The figures keep their size: the words after them give way first ("/12 THREAT" to "/12" to nothing), and only

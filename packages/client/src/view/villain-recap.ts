@@ -250,18 +250,17 @@ function otherSchemeTiles(
   ];
 }
 
-const isAlly = (state: GameState, id: InstanceId): boolean => categoriesOf(state, id).includes("ally");
-
 /**
  * The allies whose hit points the phase changed, or who left play in it: one is named, more fold into a single tile of
- * their hit points together (the rows below name each). Without it the tiles said only the hero was hurt by a card
+ * their hit points together. Without it the tiles said only the hero was hurt by a card
  * that hits every character (Concussive Blast, #1712).
  */
 function allyTiles(before: GameState | null, after: GameState, deps: EngineDeps, tile: TileFactory): RecapChange[] {
   if (!before) return [];
-  const stillInPlay = new Set(cardsInPlay(after).filter((id) => isAlly(after, id)));
+  // In play as anything: an ally made a minion (Baron Zemo's Deceived) has not left play.
+  const stillInPlay = new Set(cardsInPlay(after));
   const changed = cardsInPlay(before)
-    .filter((id) => isAlly(before, id))
+    .filter((id) => categoriesOf(before, id).includes("ally"))
     .map((id) => {
       const stayed = stillInPlay.has(id);
       return {
@@ -460,10 +459,10 @@ function activationEntryOf(
     seat: target === viewer ? "YOU" : shortSeatName(after, target, viewer),
     seatIsViewer: target === viewer,
     boostInstanceIds: activation.boosts.map((boost) => boost.instanceId),
-    // Neither is a response nor part of the sum, so without this they show nowhere: retaliate (#444), and what a boost
-    // card's own ability did (#1712).
+    // None is a response or part of the sum, so without this they show nowhere: retaliate (#444), what a boost card's
+    // own ability did, and an ally's defeat (#1712).
     effects: members
-      .filter((beat) => beat.retaliate || (beat.boostEffect && !isResponse(beat)))
+      .filter((beat) => beat.retaliate || beat.allyDefeated || (beat.boostEffect && !isResponse(beat)))
       .map((beat) => beat.text),
     responses: members.filter(isResponse).map(respond),
   };

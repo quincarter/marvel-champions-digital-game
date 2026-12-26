@@ -1,8 +1,9 @@
 /**
- * The `?screen=concussive-blast` dev jump (`scenes/boot-dev-jump.ts`, issue #1712): a real solo Rhino game with
- * the Under Attack set (Ultron's setup shuffles the encounter deck, which would undo the stack) whose villain phase draws Concussive Blast (01154, "[star] Boost: Deal 1 damage to each character you
- * control") as Rhino's boost card with Tigra and Mockingbird in play, so the recap has allies' damage to report.
- * Played forward through the store with `SessionConfig.stack` and the engine's own example commands, never a state edit.
+ * The `?screen=concussive-blast` dev jump (`scenes/boot-dev-jump.ts`, issue #1712): a real solo Rhino game with the
+ * Under Attack set (Ultron's own setup shuffles the encounter deck, which would undo the stack). His next boost card is
+ * Concussive Blast (01154, "[star] Boost: Deal 1 damage to each character you control"), with Tigra and Mockingbird in
+ * play, so the villain-phase recap has allies' damage to report. Played forward through the store with
+ * `SessionConfig.stack` and the engine's own example commands, never a state edit.
  */
 import type { SessionConfig } from "../engine/host.js";
 import { codeOf, ids, nextTurn } from "./dev-game-steps.js";

@@ -1867,8 +1867,8 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
-  // `?screen=concussive-blast`: a real Rhino game on its first turn, whose next boost card, Concussive Blast, hurts Iron Man, Tigra and
-  // Mockingbird, for the allies' damage in the villain-phase recap (#1712).
+  // `?screen=concussive-blast`: a real Rhino game on its first turn, whose next boost card, Concussive Blast, hurts
+  // Iron Man, Tigra and Mockingbird, for the allies' damage in the villain-phase recap (#1712).
   if (screen === "concussive-blast") {
     const { store } = appSession();
     const { playConcussiveBlastGame } = await import("../store/dev-concussive-blast-game.js");

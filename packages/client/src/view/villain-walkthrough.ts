@@ -24,6 +24,7 @@ import {
   ENEMY_TEAM_CHOICE_INSTRUCTION,
   ENEMY_TEAM_CHOICE_RULE,
   faceVisible,
+  getCard,
 } from "@mc/engine";
 import type {
   FacedownRole,
@@ -241,10 +242,13 @@ export interface WalkthroughBeat {
   /** The beat narrates retaliate damage dealt back to an attacker, which the recap lists on the attack's row. */
   readonly retaliate?: true;
   /**
-   * The beat narrates what a boost card's own "Boost" ability did (Concussive Blast's 1 damage to each character you
-   * control). It is no part of the activation's sum, so the recap lists it on the activation's row (#1712).
+   * The beat narrates what a boost card's own "Boost" ability did, where the event names the card behind it: damage
+   * (Concussive Blast's 1 to each character you control), threat, a status, healing, an exhaust, a hand discard. It is
+   * no part of the activation's sum, so the recap lists it on the activation's row (#1712).
    */
   readonly boostEffect?: true;
+  /** The beat narrates an ally's defeat, which the recap lists on the row of the activation it happened in (#1712). */
+  readonly allyDefeated?: true;
   /** The boost card this beat turned faceup (`boostCardFlipped`), so the reveal can stop on one with a Boost ability (#1342). */
   readonly boostInstanceId?: InstanceId;
   /** The seat the event is attributable to (its `playerId` / `controllerId`), or null when none is. */
@@ -260,9 +264,23 @@ const seatOfEvent = (event: GameEvent): PlayerId | null => {
   return null;
 };
 
-/** The event is the doing of one of the activation's boost cards: its "Boost" ability's damage, threat or status. */
-const isBoostEffect = (event: GameEvent, activation: ActivationBeat): boolean =>
-  "sourceInstanceId" in event && activation.boosts.some((boost) => boost.instanceId === event.sourceInstanceId);
+/** The card an event names as the one behind it, if it names one. */
+const sourceOfEvent = (event: GameEvent): InstanceId | null => {
+  if (event.type === "cardDiscardedFromHand") {
+    return event.why && "sourceInstanceId" in event.why ? event.why.sourceInstanceId : null;
+  }
+  return "sourceInstanceId" in event ? (event.sourceInstanceId ?? null) : null;
+};
+
+/** The event is the doing of one of the activation's boost cards (`WalkthroughBeat.boostEffect`). */
+const isBoostEffect = (event: GameEvent, activation: ActivationBeat): boolean => {
+  const source = sourceOfEvent(event);
+  return source !== null && activation.boosts.some((boost) => boost.instanceId === source);
+};
+
+/** An ally's defeat. A facedown Drone is a minion whatever card is under it. */
+const isAllyDefeat = (event: GameEvent, state: GameState): boolean =>
+  event.type === "characterDefeated" && !event.facedownAs && getCard(state, event.cardId)?.type === "ally";
 
 export type StepStatus = "done" | "active" | "pending";
 
@@ -491,6 +509,7 @@ export function appendWalkthrough(
       ...(startsActivation ? { startsActivation: true as const } : {}),
       ...(event?.type === "damageDealt" && event.retaliate ? { retaliate: true as const } : {}),
       ...(event && activation && isBoostEffect(event, activation) ? { boostEffect: true as const } : {}),
+      ...(event && isAllyDefeat(event, state) ? { allyDefeated: true as const } : {}),
       ...(event?.type === "boostCardFlipped" ? { boostInstanceId: event.instanceId } : {}),
       ...(event?.type === "encounterCardRevealed" && event.inPlay ? { inPlay: true as const } : {}),
       ...(event?.type === "activeVillainChanged"
