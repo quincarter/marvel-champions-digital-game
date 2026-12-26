@@ -29,6 +29,7 @@ export const SCENE_ORDER: readonly string[] = [
   SCENES.campaignBalanced,
   SCENES.campaignRoster,
   SCENES.campaignOpener,
+  SCENES.campaignStory,
   SCENES.campaignBriefing,
   SCENES.campaignMarket,
   SCENES.campaignAftermath,

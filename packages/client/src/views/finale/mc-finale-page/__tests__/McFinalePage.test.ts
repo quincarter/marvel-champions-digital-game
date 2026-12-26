@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import "@mc/ui";
 import { findAll, mount, wordsOf } from "../../../../components/campaign/test-support.js";
+import { fakeScreen } from "../../../../dom/screen-watch.test-support.js";
 import type { FinaleEvent, FinalePageModel } from "../../../../components/finale/finale.types.js";
 import "../mc-finale-page.js";
 
@@ -102,5 +103,96 @@ describe("mc-finale-page", () => {
     size(body, 800, 800);
     size(panelEl, 240, 240);
     expect(el.scroller).toBe(body);
+  });
+});
+
+describe("mc-finale-page: the last win's moment (#1682)", () => {
+  const moment = {
+    kind: "web",
+    key: "finale-moment",
+    covers: "reputation",
+    reducedMotion: true,
+    heading: "The city's web",
+    summary: "Your reputation rose.",
+    pictureLabel: "A web.",
+    before: 14,
+    after: 18,
+    max: 25,
+    rewards: [],
+    crossed: [],
+    note: null,
+    why: "Why.",
+    hero: { cardId: "27001a", name: "Ghost-Spider", face: null },
+  } as const;
+  const run = { title: "Your run", facts: [], points: null, earned: null, nearest: null, note: null };
+  const order = (el: Element): string[] =>
+    [
+      ...el.shadowRoot!.querySelectorAll(
+        ".body > .lead > *, .body > mc-finale-grid, .column mc-finale-copy, .column mc-finale-run, .column mc-moment-web",
+      ),
+    ].map((node) => node.localName);
+  const compact = (el: Element): boolean => el.shadowRoot!.querySelector("mc-finale-copy")!.hasAttribute("compact");
+  const shown = (phone: boolean, height: number) => {
+    const screen = fakeScreen(phone ? 860 : 1440, height);
+    const el = document.createElement("mc-finale-page");
+    el.model = { ...model, phone, run, moment };
+    screen.host.append(el);
+    return el.updateComplete.then(() => el);
+  };
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("stands above the run panel and the copy beside the grid, the copy compact, in one scroller", async () => {
+    const wide = await shown(false, 900);
+    expect(order(wide)).toEqual(["mc-finale-grid", "mc-moment-web", "mc-finale-run", "mc-finale-copy"]);
+    expect(compact(wide)).toBe(true);
+    const copy = wide.shadowRoot!.querySelector("mc-finale-copy")!;
+    expect(copy.shadowRoot!.querySelector("h1")!.textContent).toBe(model.copy!.headline);
+    const tale = wide.shadowRoot!.querySelector<HTMLElement>(".tale")!;
+    Object.defineProperty(tale, "scrollHeight", { get: () => 500 });
+    Object.defineProperty(tale, "clientHeight", { get: () => 300 });
+    // The run panel inside it never becomes the scroller: the stick moves both together.
+    expect(wide.scroller).toBe(tale);
+    tale.dispatchEvent(new Event("scroll"));
+    expect(tale.hasAttribute("data-more")).toBe(true);
+    tale.scrollTop = 200;
+    tale.dispatchEvent(new Event("scroll"));
+    expect(tale.hasAttribute("data-more")).toBe(false);
+  });
+
+  it("comes before the headline on a phone, which keeps its full size", async () => {
+    const phone = await shown(true, 667);
+    expect(order(phone)).toEqual(["mc-finale-grid", "mc-moment-web", "mc-finale-copy", "mc-finale-run"]);
+    expect(compact(phone)).toBe(false);
+  });
+
+  it("leads the page on a phone held sideways", async () => {
+    const side = await shown(true, 360);
+    expect(order(side)).toEqual(["mc-moment-web", "mc-finale-grid", "mc-finale-copy", "mc-finale-run"]);
+  });
+
+  it("asks the front page for its compact form on a wide screen only", async () => {
+    const front = {
+      kind: "front-page",
+      key: "finale-front",
+      covers: "completed.kingpin",
+      reducedMotion: true,
+      heading: "The front page",
+      masthead: "Daily Bugle",
+      edition: "Game 6",
+      flash: "Extra!",
+      headline: "Kingpin falls!",
+      deck: "Down.",
+      hero: { cardId: "60001a", name: "Daredevil", face: null },
+      photoLabel: "A picture.",
+      caption: "Daredevil",
+      storiesTitle: "Also in this run",
+      stories: [],
+      note: null,
+    } as const;
+    for (const phone of [false, true]) {
+      const el = await mount("mc-finale-page", { model: { ...model, phone, moment: front } });
+      expect(el.shadowRoot!.querySelector("mc-moment-front-page")!.hasAttribute("compact")).toBe(!phone);
+    }
   });
 });

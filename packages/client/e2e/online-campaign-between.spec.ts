@@ -31,6 +31,7 @@ const storageFor = (baseURL: string, name: string) => ({
           name: "mc-settings",
           value: JSON.stringify({
             version: 1,
+            missionCard: false,
             villainAutoAdvance: "on",
             flipEncounterCards: false,
             holdEncounterCards: false,

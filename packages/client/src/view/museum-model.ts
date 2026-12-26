@@ -1,11 +1,10 @@
 /**
  * The Collector's museum on the table (#1682): which games have it, each card's exhibit number and label, the count in
  * plain words, and how strong the alarm light is. Flavor only: it reads the game and never feeds back into it. Pure;
- * `scenes/board/museum-mount.ts` and `ui/exhibit-case.ts` draw it.
+ * `scenes/board/scenery/museum-mount.ts` and `ui/exhibit-case.ts` draw it.
  */
 import { getInstance, type GameEvent, type GameState, type InstanceId } from "@mc/engine";
 import { t, tPlural } from "../i18n/translate.js";
-import type { Rect } from "./layout.js";
 import { playerName } from "./names.js";
 import { pileCellView } from "./pile-cell.js";
 import { COLLECTION_AREA } from "./table-changes.js";
@@ -161,46 +160,4 @@ export function alarmOpening(
     return { sweep: rise, alpha: peak * rise };
   }
   return { sweep: 1, alpha: peak + (level - peak) * ((elapsed - ALARM_RISE_MS) / ALARM_SETTLE_MS) };
-}
-
-/** A footprint the returning card may take: its whole picture, label and lifted case. */
-export interface Footprint {
-  readonly width: number;
-  readonly height: number;
-}
-
-const SPOT_STEP = 8;
-
-/**
- * Where a returning card stands: the first of `sizes` (best first) with a spot in `viewport` that covers none of the
- * `taken` rects, at the spot nearest `anchor` (The Collection's pile). Null when no size fits anywhere.
- */
-export function returnSpot<Size extends Footprint>(input: {
-  readonly viewport: Rect;
-  readonly anchor: Rect;
-  readonly sizes: readonly Size[];
-  readonly taken: readonly Rect[];
-}): { readonly rect: Rect; readonly size: Size } | null {
-  const { viewport, anchor, sizes, taken } = input;
-  const middle = { x: anchor.x + anchor.width / 2, y: anchor.y + anchor.height / 2 };
-  for (const size of sizes) {
-    const { width, height } = size;
-    let best: Rect | null = null;
-    let near = Infinity;
-    for (let y = viewport.y; y + height <= viewport.y + viewport.height; y += SPOT_STEP) {
-      for (let x = viewport.x; x + width <= viewport.x + viewport.width; x += SPOT_STEP) {
-        const distance = Math.hypot(x + width / 2 - middle.x, y + height / 2 - middle.y);
-        if (distance >= near) continue;
-        const covers = taken.some(
-          (other) =>
-            x < other.x + other.width && other.x < x + width && y < other.y + other.height && other.y < y + height,
-        );
-        if (covers) continue;
-        near = distance;
-        best = { x, y, width, height };
-      }
-    }
-    if (best) return { rect: best, size };
-  }
-  return null;
 }

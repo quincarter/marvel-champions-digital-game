@@ -17,6 +17,7 @@ import { cardDisplayName } from "../../../view/hero-names.js";
 import { artLanguageNow } from "../../../art/art-source.js";
 import type { RunProgress } from "../../../progression/run-progress.js";
 import { heroFace, sourcePicture } from "../briefing/pictures.js";
+import type { CampaignMomentModel } from "../../../view/campaign-moment/moment.types.js";
 import type { StatusState } from "../status/status-state.js";
 
 const seatHeroName = (id: string): string => {
@@ -38,6 +39,8 @@ export interface FinalePageInput {
   readonly splash: boolean;
   /** What the run added to progress (#1525), or null until it is measured (or when measuring failed). */
   readonly runProgress: RunProgress | null;
+  /** The box's signature moment of the last win (#1682), already built. */
+  readonly moment?: CampaignMomentModel | null;
 }
 
 let marketCards: ReadonlySet<string> | null = null;
@@ -165,5 +168,6 @@ export function finalePageModelOf(input: FinalePageInput): FinalePageModel {
       marketCards: marketCardIds(),
       lang: artLanguageNow(),
     }),
+    moment: input.moment ?? null,
   };
 }

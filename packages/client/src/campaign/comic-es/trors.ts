@@ -171,4 +171,17 @@ export const COMIC_ES_TRORS: Readonly<Record<string, string>> = {
   "A new body. The old one had become sentimental.": "Un cuerpo nuevo. El viejo se había vuelto sentimental.",
   "Hydra cannot be cut down. Only pruned.": "A Hydra no se la puede talar. Solo podar.",
   "Behold the new world!": "¡Contemplad el nuevo mundo!",
+  // Story pages (#1682).
+  "Every door Hydra opened leads back to him, {you}. Shields up.":
+    "Todas las puertas que abrió Hydra llevan hasta él, {you}. Escudos arriba.",
+  "Red Skull has fallen, {you}, and this time he stays down.": "Cráneo Rojo cae, {you}, y esta vez no se levanta.",
+  // The Aftermath's closing lines.
+  "Hydra got the Gem, not everything we built. Take something — one each. Don't make me regret it.":
+    "Hydra se llevó la Gema, no todo lo que construimos. Coged algo, uno cada uno. No hagáis que me arrepienta.",
+  "Creel hit you hard enough to leave a mark. I can make the mark work for you. It doesn't come off.":
+    "Creel te pegó tan fuerte que te dejó marca. Puedo hacer que esa marca trabaje para ti. No se quita.",
+  "Taskmaster's done. Anyone you pulled out of those cells is with you until this is over.":
+    "El Supervisor está acabado. Todo el que sacaste de esas celdas va contigo hasta que esto termine.",
+  "His machines are scrap. Now hold still and let me look at that mark of yours.":
+    "Sus máquinas son chatarra. Ahora quédate quieto y déjame ver esa marca.",
 };

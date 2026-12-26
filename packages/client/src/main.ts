@@ -614,8 +614,12 @@ if (__MC_TEST_HOOKS__) {
       ) => fixtures.seedAosRun(session.campaignService(), stop, options),
       seedAosWon: (stop?: Parameters<typeof fixtures.seedAosWonGame>[1]) =>
         seedWon(() => fixtures.seedAosWonGame(session.campaignService(), stop)),
+      seedNextEvolScarred: () => fixtures.seedNextEvolScarredRun(session.campaignService()),
+      seedMutGenWall: () => fixtures.seedMutGenWallRun(session.campaignService()),
       seedNextEvolWon: (stop?: Parameters<typeof fixtures.seedNextEvolWonGame>[1]) =>
         seedWon(() => fixtures.seedNextEvolWonGame(session.campaignService(), stop)),
+      seedFneWon: (stop?: Parameters<typeof fixtures.seedFneWonGame>[1]) =>
+        seedWon(() => fixtures.seedFneWonGame(session.campaignService(), stop)),
       seedAoaWon: (stop?: Parameters<typeof fixtures.seedAoaWonGame>[1]) =>
         seedWon(() => fixtures.seedAoaWonGame(session.campaignService(), stop)),
     };

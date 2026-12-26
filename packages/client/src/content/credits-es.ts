@@ -187,6 +187,70 @@ export const CREDITS_ES: Readonly<Record<string, CreditTextEs>> = {
       "Ocho guiones gráficos de cómic de Marvel Champions hechos por un fan, obra de Joey Vazquez, dibujados para esta campaña.",
     notice: "Personajes (c) Marvel. Páginas (c) Joey Vazquez.",
   },
+  "story-pictures-gmw": {
+    shownIn: "Entre las misiones de la campaña",
+    credit:
+      "Marvel Comics: una página de Legendary Star-Lord (2015) #12, lápices de Paco Medina, tintas de Juan Vlasco, color de David Curiel; una página de Guardians of the Galaxy: Mission Breakout (2017) #1, lápices de Edgar Salazar, tintas de Allen Martinez, color de Andrew Crossley; una página de Guardians of the Galaxy (2021) #13, dibujo de Juan Frigeri, color de Federico Blee; una página de Guardians of the Galaxy (2021) #12, dibujo de Juan Cabal, color de Federico Blee; la portada de Guardians of the Galaxy Annual (2024) #1, de Emilio Laiso y Bryan Valenza; una página de Guardians of the Galaxy (2020) #7, dibujo de Marcio Takara, color de Federico Blee; una página de X-Men (2023) #19, dibujo de Stefano Caselli, color de Federico Blee; una página de Guardians of Knowhere (2015) #1, dibujo de Mike Deodato Jr., color de Frank Martin Jr.; una página de Infinity Countdown (2018) #3, dibujo de Aaron Kuder, color de Jordie Bellaire.",
+    notice: "(c) Marvel. Se usa en este proyecto de fans; no se reclama ninguna propiedad.",
+  },
+  "story-pictures-trors": {
+    shownIn: "Entre las misiones de la campaña",
+    credit:
+      "Marvel Comics: la portada de Captain America: Sentinel of Liberty (2022) #1 (variante), de Taurin Clarke; la portada de Captain America: Steve Rogers (2017) #15, de Gabriele Dell'Otto.",
+    notice: "(c) Marvel. Se usa en este proyecto de fans; no se reclama ninguna propiedad.",
+  },
+  "story-pictures-sm": {
+    shownIn: "Entre las misiones de la campaña",
+    credit:
+      "Marvel Comics: una página de Sinister War (2021) #1, lápices de Mark Bagley, tintas de Andrew Hennessy, John Dell, Andy Owens, color de Brian Reber; la portada de Sinister War (2021) #1 (variante), de Gary Frank.",
+    notice: "(c) Marvel. Se usa en este proyecto de fans; no se reclama ninguna propiedad.",
+  },
+  "story-pictures-mts": {
+    shownIn: "Entre las misiones de la campaña",
+    credit: "Marvel Comics: la portada de Avengers Assemble (2012) #7, de Mark Bagley, Danny Miki y Paul Mounts.",
+    notice: "(c) Marvel. Se usa en este proyecto de fans; no se reclama ninguna propiedad.",
+  },
+  "story-pictures-mut_gen": {
+    shownIn: "Entre las misiones de la campaña",
+    credit:
+      "Marvel Comics: la portada de X-Men: Days of Future Past - Doomsday (2023) #2 (variante), de Francesco Manna y Neeraj Menon; una página de Exceptional X-Men (2024) #4, dibujo de Carmen Carnero, color de Nolan Woodard.",
+    notice: "(c) Marvel. Se usa en este proyecto de fans; no se reclama ninguna propiedad.",
+  },
+  "story-pictures-next_evol": {
+    shownIn: "Entre las misiones de la campaña",
+    credit:
+      "Marvel Comics: una página de X-Men: Second Coming (2010) #1, lápices de David Finch, tintas de Matt Banning, color de Peter Steigerwald.",
+    notice: "(c) Marvel. Se usa en este proyecto de fans; no se reclama ninguna propiedad.",
+  },
+  "story-pictures-aoa": {
+    shownIn: "Entre las misiones de la campaña",
+    credit: "Marvel Comics: la portada de Cable (2009) #15 (variante), de Ariel Olivetti.",
+    notice: "(c) Marvel. Se usa en este proyecto de fans; no se reclama ninguna propiedad.",
+  },
+  "story-pictures-aos": {
+    shownIn: "Entre las misiones de la campaña",
+    credit:
+      "Marvel Comics: una página de All-New Captain America (2014) #1, lápices de Stuart Immonen, tintas de Wade Von Grawbadger, color de Marte Gracia, Eduardo Navarro; una página de Captain America: Steve Rogers (2017) #13, lápices de Ro Stein, tintas de Ted Brandt, color de Rachelle Rosenberg.",
+    notice: "(c) Marvel. Se usa en este proyecto de fans; no se reclama ninguna propiedad.",
+  },
+  "story-pictures-mojo": {
+    shownIn: "Entre las misiones de la campaña",
+    credit:
+      "Marvel Comics: una página de X-Factor (2020) #2, dibujo de David Baldeón, color de Israel Silva; la portada de Mr. and Mrs. X (2019) #7, de Terry Dodson y Rachel Dodson.",
+    notice: "(c) Marvel. Se usa en este proyecto de fans; no se reclama ninguna propiedad.",
+  },
+  "story-pictures-fne": {
+    shownIn: "Entre las misiones de la campaña",
+    credit:
+      "Marvel Comics: una página de Daredevil (2024) #11, dibujo de Aaron Kuder, color de Jesus Aburtov; la portada de Daredevil (2024) #15 (variante), de Gabriele Dell'Otto; la portada de Devil's Reign (2022) #6, de Marco Checchetto y Marcio Menyz.",
+    notice: "(c) Marvel. Se usa en este proyecto de fans; no se reclama ninguna propiedad.",
+  },
+  "story-pictures-shadowland": {
+    shownIn: "Entre las misiones de la campaña",
+    credit:
+      "Marvel Comics: una página de Shadowland (2010) #1, lápices de Billy Tan, tintas de Batt, color de Christina Strain; una página de Daredevil (2010) #508, dibujo de Roberto De La Torre, color de Matt Hollingsworth.",
+    notice: "(c) Marvel. Se usa en este proyecto de fans; no se reclama ninguna propiedad.",
+  },
   "campaign-covers": {
     shownIn: "Losetas de saga, portadas de campaña, paneles de historia y las páginas de MojoMania",
     credit:

@@ -66,6 +66,8 @@ export default defineConfig({
               value: JSON.stringify({
                 version: 1,
                 battleBanter: false,
+                // Opens over the log's place at the start of a campaign battle: `mission-card.spec.ts` turns it on.
+                missionCard: false,
                 villainAutoAdvance: "on",
                 flipEncounterCards: false,
                 holdEncounterCards: false,
@@ -123,6 +125,7 @@ export default defineConfig({
       testMatch: [
         "account-import-swipe.spec.ts",
         "campaign-map.spec.ts",
+        "campaign-story-page.spec.ts",
         "account-move-games-swipe.spec.ts",
         "account-sign-in-methods-swipe.spec.ts",
         "app-sign-in.spec.ts",
@@ -136,6 +139,8 @@ export default defineConfig({
         "fourth-wall-cards.spec.ts",
         "loss-callout.spec.ts",
         "collector-museum.spec.ts",
+        "campaign-scenery.spec.ts",
+        "campaign-moments.spec.ts",
         "room-chat-context-menu.spec.ts",
         "room-ready-check.spec.ts",
         "room-lobby-footer-fit.spec.ts",
@@ -256,6 +261,7 @@ export default defineConfig({
         "villain-review-handle.spec.ts",
         "battle-story.spec.ts",
         "battle-banter.spec.ts",
+        "mission-card.spec.ts",
         "live-host.spec.ts",
         "live-watch.spec.ts",
         "live-setup.spec.ts",

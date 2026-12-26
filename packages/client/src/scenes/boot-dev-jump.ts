@@ -1690,6 +1690,30 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `?screen=story&campaign=gmw&page=museum[&picture=museum-a]`: a campaign story page (#1682), with the box's own cast as
+  // the heroes and nothing remembered as read; `&picture=` picks one of a page's alternatives. Dev builds only.
+  if (screen === "story" && __MC_TEST_HOOKS__) {
+    const { storyPagesOf } = await import("../campaign/story-pages/index.js");
+    const { storyFor } = await import("../campaign/story.js");
+    const campaignId = params.get("campaign") ?? "gmw";
+    const pageId = params.get("page") ?? storyPagesOf(campaignId)[0]?.id ?? "";
+    const heroIds = storyFor(campaignId)?.castIdentityIds ?? [];
+    const only = params.get("picture");
+    return {
+      key: SCENES.campaignStory,
+      data: {
+        campaignId,
+        pageIds: [pageId],
+        seed: "dev",
+        heroIds,
+        ...(heroIds[0] ? { holderId: heroIds[0] } : {}),
+        returnTo: { key: SCENES.campaignSaga },
+        preview: true,
+        ...(only ? { only } : {}),
+      },
+    };
+  }
+
   // `?screen=scenario-intro[&scenario=rhino]`: a one-off scenario's intro artboard over a started dev game.
   if (screen === "scenario-intro") {
     await startDevGame();

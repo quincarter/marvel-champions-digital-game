@@ -83,7 +83,13 @@ import {
   type InPlayCostChoiceView,
 } from "../../view/in-play-cost-choice.js";
 import { inPlayCostPanelOf, seatOptionsOf, seatPanelOf } from "../../view/pick-panels.js";
-import { BUTTON_ONLY_SELECTIONS, focusOrder, withBarStops, type FocusTarget } from "../../view/focus.js";
+import {
+  BUTTON_ONLY_SELECTIONS,
+  focusOrder,
+  withBarStops,
+  type FocusTarget,
+  type MissionCardButton,
+} from "../../view/focus.js";
 import { roomCheatsOf, roomUndoOffOf, seatUndoReason, undoOffReason } from "../../view/room-strict.js";
 import { seatUndoPolicyOf } from "../../view/room-ask-policy.js";
 import { handoverTakebackOf } from "../../view/end-turn-takeback.js";
@@ -244,6 +250,12 @@ export interface BoardControllerHost {
   /** True while a story line is drawn (#1681), and what Enter on it does. */
   hasStoryStop?(): boolean;
   pressStory?(): void;
+  /** True while that line's rule note is drawn, and what Enter on it does: the Mission guide. */
+  hasStoryGuideStop?(): boolean;
+  openStoryGuide?(): void;
+  /** The mission card's buttons while it is open (#1681), and what Enter on one does. */
+  missionCardStops?(): readonly MissionCardButton[];
+  pressMissionCard?(button: MissionCardButton): void;
   /** True while the top bar's dark mode button is drawn (a stop before the note), and what Enter on it does (#735). */
   hasThemeStop?(): boolean;
   /** True while the top bar's watch eye is drawn (a stop before the dark mode button), and what Enter on it does (#876). */
@@ -642,6 +654,8 @@ export class BoardController {
         hand: model.hand.map((card) => card.instanceId),
         teamUps: this.#host.teamUpKeys?.() ?? [],
         ...(this.#host.hasStoryStop?.() ? { story: true as const } : {}),
+        ...(this.#host.hasStoryGuideStop?.() ? { storyGuide: true as const } : {}),
+        missionCard: this.#host.missionCardStops?.() ?? [],
         ...(this.#host.hasMusicStop?.() ? { music: true as const } : {}),
         ...(this.#host.hasWatchStop?.() ? { watch: true as const } : {}),
         ...((this.#host.promptStops?.() ?? 0) > 0 ? { prompts: this.#host.promptStops!() } : {}),
@@ -699,6 +713,14 @@ export class BoardController {
     // Reading a story line sends nothing either.
     if (focus.kind === "story") {
       this.#host.pressStory?.();
+      return;
+    }
+    if (focus.kind === "storyGuide") {
+      this.#host.openStoryGuide?.();
+      return;
+    }
+    if (focus.kind === "missionCard") {
+      this.#host.pressMissionCard?.(focus.button);
       return;
     }
     // Reading what a Team-Up gives the table sends nothing, so it works on a replayed board too.

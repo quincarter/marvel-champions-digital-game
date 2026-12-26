@@ -7,6 +7,8 @@ import { newBriefingState, type BriefingState } from "./context.js";
 import type { BriefingHints } from "./hints.js";
 import { pageModelOf } from "./page-model.js";
 import { useEnglish, useSpanish } from "../../../i18n/test-language.js";
+import { loadCardText } from "../../../view/card-text.js";
+import { count, list, newRun, play } from "../../../view/campaign-moment/run-log.test-helper.js";
 import { campaignDefinitionOf } from "@mc/cards";
 
 const frame = { phone: false, width: 1024, topBar: 60 };
@@ -36,6 +38,9 @@ vi.mock("./chrome-model.js", () => ({
   seatPickerOf: () => null,
   topBarOf: () => ({}),
 }));
+
+// The moment's pictures: nothing is leased in these tests.
+vi.mock("./pictures.js", () => ({ cardPicture: () => ({ src: null }), heroFace: () => null }));
 
 const leases = {} as PictureLeases;
 const hints = { glyph: () => null } as unknown as BriefingHints;
@@ -188,5 +193,63 @@ describe("what's different, on the Briefing", () => {
     useSpanish();
     expect(modelOf(ronan()).handled.none).toBe("La preparación de la campaña se hace sola al abrir el número.");
     useEnglish();
+  });
+});
+
+describe("the campaign's moment, on the Briefing", () => {
+  /** A Mutant Genesis run at Master Mold: Jubilee and Rictor free. */
+  function wall(over: Partial<BriefingState> = {}): BriefingState {
+    const definition = campaignDefinitionOf("mut_gen")!;
+    const one = play(definition, newRun(definition, ["colossus", "shadowcat"]), "won");
+    const two = play(definition, one, "won", [
+      ["mc32.s2.victory.jubilee", "jubilee", { kind: "flag", value: true }],
+      ["mc32.s2.victory.captives", "captives", list("32089")],
+    ]);
+    const record = { ...two, modes: { campaign: { campaignId: "mut_gen" } }, issueModes: {} };
+    return { ...state(false), definition, record: record as never, ...over };
+  }
+  const moment = (s: BriefingState) => modelOf(s).moment ?? null;
+
+  it("stands from the first draw, its entrance held until the issue composes or asks", () => {
+    expect(moment(wall())).toMatchObject({ kind: "wanted", held: true });
+    expect(moment(wall({ composing: true }))).toMatchObject({ held: true });
+  });
+
+  it("stays while an answered question composes, and plays once composed, asked or failed", () => {
+    const asked = wall({ pending: { seatNumber: 1 } as never });
+    expect(moment(asked)).toMatchObject({ held: false });
+    expect(moment({ ...asked, pending: null, composing: true })).not.toBeNull();
+    const composed = wall();
+    const attempt = { nodeId: "master-mold", input: { instructions: [] } };
+    expect(moment({ ...composed, record: { ...composed.record!, attempt } as never })).toMatchObject({ held: false });
+    expect(moment(wall({ composeFailed: true }))).toMatchObject({ held: false });
+  });
+
+  it("leaves the column to a seat call", () => {
+    shape.mockReturnValue({ seatCall: true, ownsScroll: false });
+    expect(moment(wall({ pending: { seatNumber: 1 } as never }))).toBeNull();
+  });
+
+  it("is absent where the log has nothing to show", () => {
+    const fresh = wall();
+    const record = { ...fresh.record!, history: [], shared: { morlocksSaved: count(1) } };
+    expect(moment({ ...fresh, record: record as never })).toBeNull();
+  });
+
+  it("names the mutants as the Spanish cards print them", async () => {
+    useSpanish();
+    try {
+      await loadCardText("es");
+      const m = moment(wall());
+      expect(m?.kind === "wanted" && m.posters.map((poster) => poster.name)).toEqual([
+        "Júbilo",
+        "Rictor",
+        "Bum Bum",
+        "Bala de Cañón",
+        "Loba Venenosa",
+      ]);
+    } finally {
+      useEnglish();
+    }
   });
 });

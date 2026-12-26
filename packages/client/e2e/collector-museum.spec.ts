@@ -12,6 +12,10 @@ import { installWave6Helpers } from "./wave6-helpers-a.js";
 
 type Museum = { light: { key: string; alpha: number } | null; sounding: boolean; returning: Rect | null };
 
+/** The museum's own part of the table's sceneries, by name. */
+const museumScenery = async (page: Page): Promise<Museum> =>
+  (await hook<{ museum: Museum }>(page, "__mcBoardDebug", "scenery"))!.museum;
+
 /** Runs `body` with the app's session store. */
 const withStore = <T>(page: Page, body: string): Promise<T> =>
   page.evaluate(async (source) => {
@@ -195,11 +199,7 @@ test("a captured card goes on display, and the pile opens as a gallery a swipe p
   // A card comes back out: its case opens on bare ground, covering no card on the table.
   await settle(page, { quietMs: 600, maxMs: 5000 });
   await withStore(page, RETRIEVE);
-  const returning = await waitFor(
-    async () => (await hook<Museum>(page, "__mcBoardDebug", "museum"))!.returning,
-    "the returning card",
-    10_000,
-  );
+  const returning = await waitFor(async () => (await museumScenery(page)).returning, "the returning card", 10_000);
   const state = await withStore<string[]>(
     page,
     `const game = store.state.game; return [game.villain?.instanceId ?? game.villains?.[0]?.instanceId,
@@ -216,11 +216,7 @@ test("a captured card goes on display, and the pile opens as a gallery a swipe p
     expect(covers, id).toBe(false);
   }
   await page.screenshot({ path: info.outputPath("museum-return.png") });
-  await waitFor(
-    async () => ((await hook<Museum>(page, "__mcBoardDebug", "museum"))!.returning ? null : true),
-    "it goes",
-    10_000,
-  );
+  await waitFor(async () => ((await museumScenery(page)).returning ? null : true), "it goes", 10_000);
   expect(errors).toEqual([]);
 });
 
@@ -229,11 +225,11 @@ test("Escape the Museum's alarm is a still light that takes no press", async ({ 
   const phone = info.project.name === "phone";
   const errors = trackPageErrors(page);
   await openBattle(page, "afterIssue2");
-  const before = (await hook<Museum>(page, "__mcBoardDebug", "museum"))!;
+  const before = await museumScenery(page);
   expect(before.sounding).toBe(false);
   expect(before.light?.key).toBe("museum-light-alarm");
   await page.waitForTimeout(1500);
-  expect((await hook<Museum>(page, "__mcBoardDebug", "museum"))!.light).toEqual(before.light);
+  expect((await museumScenery(page)).light).toEqual(before.light);
   expect(await shown(page, "ALARM", "Board")).toBe(false);
   await page.screenshot({ path: info.outputPath("museum-alarm.png") });
 
@@ -258,7 +254,7 @@ test.describe("with motion on", () => {
     await installWave6Helpers(page);
     await openApp(page, "screen=campaign-battle&campaign=gmw&stop=afterIssue2", { landing: "Board" });
     await withStore(page, ANSWER_ALL);
-    const museum = () => hook<Museum>(page, "__mcBoardDebug", "museum");
+    const museum = () => museumScenery(page);
     // The opening waits for the Team-Up splash to go, so the lettering is caught while it plays.
     await waitFor(
       async () => {

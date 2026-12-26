@@ -25,6 +25,7 @@ import {
   villainPicture,
 } from "../../../ui/campaign-chrome.js";
 import { campaignAccentOf } from "../../../view/campaign-accent.js";
+import type { CampaignMomentModel } from "../../../view/campaign-moment/moment.types.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
 import {
   aftermathColumns,
@@ -44,6 +45,8 @@ import { removalStagingFieldIds } from "../../../view/campaign-log-deltas.js";
 import { comicReaderViewOf } from "../../../view/comic-reader-model.js";
 import type { AftermathPageModel } from "../../../views/aftermath/mc-aftermath-page/mc-aftermath-page.types.js";
 import { cardPicture, sourcePicture } from "../briefing/pictures.js";
+import { comicSpeakerIn, comicTextIn } from "../../../campaign/comic-text-es.js";
+import { runMomentOf } from "../moment-model.js";
 import { roomBarOf, type AftermathRoomView } from "./room-model.js";
 import { recapModelOf } from "./recap.js";
 import { comicUp, opensLogAfterComic, type AftermathState } from "./state.js";
@@ -213,9 +216,7 @@ function storyOf(state: AftermathState, leases: PictureLeases, phone: boolean): 
   if (!story) return null;
   const art = story.aftermathArt;
   let picture: AftermathStoryModel["picture"] = null;
-  let note = "";
   if (art?.kind === "note") {
-    note = art.text;
     // A page-based box has no such panel of its own: the scene is on the comic's last page.
     const last = state.comicSteps.at(-1);
     if (last) {
@@ -232,16 +233,21 @@ function storyOf(state: AftermathState, leases: PictureLeases, phone: boolean): 
       y: art.focusY ?? 0.4,
       centered: true,
     });
-    note = art.text;
-  } else {
-    picture = sourcePicture(leases, villainPicture(nodeId), { x: 0.5, y: 0.25, centered: true });
-    note = t("aftermath.panelArt", { villain: villainIn(story.villain ?? "") });
   }
+  // A panel with no picture of its own shows the villain's.
+  picture ??= sourcePicture(leases, villainPicture(nodeId), { x: 0.5, y: 0.25, centered: true });
   if (phone && !art && !story.villain) return null;
+  const line = story.aftermath;
   return {
     picture,
-    note,
-    bubble: story.aftermath ? { speaker: speakerNameOf(story.aftermath), text: story.aftermath.text } : null,
+    // Stands for the picture where there is none: the villain's name, never the story's own note on the art.
+    note: villainIn(story.villain ?? ""),
+    bubble: line
+      ? {
+          speaker: speakerNameOf({ speaker: comicSpeakerIn(line.speaker) }),
+          text: comicTextIn(line.text),
+        }
+      : null,
   };
 }
 
@@ -333,6 +339,12 @@ function comicOf(state: AftermathState, leases: PictureLeases, glyph: HintGlyph 
   };
 }
 
+/** The box's signature moment, once the issue is logged (#1682). */
+function momentOf(state: AftermathState, leases: PictureLeases): CampaignMomentModel | null {
+  const { record, nodeId } = state;
+  return state.phase === "summary" && record && nodeId ? runMomentOf(record, nodeId, leases) : null;
+}
+
 export interface AftermathPageInput {
   /** The page's size as the campaign screens lay themselves out (`host.frame`, or the route's own at `paint`). */
   readonly frame: CampaignFrame;
@@ -393,12 +405,18 @@ export function aftermathPageModelOf(input: AftermathPageInput): AftermathPageMo
     .graph.nodes.map((node) => node.id);
   const number = issueNumberOf(nodeIds, state.nodeId);
   const group = state.group;
-  const recap = state.phase === "summary" ? recapModelOf(state.recap) : null;
+  const moment = momentOf(state, leases);
+  // What the moment tells in full is not listed again under it.
+  const rows = moment
+    ? state.recap.filter((row) => row.track !== moment.covers && row.field !== moment.covers)
+    : state.recap;
+  const recap = state.phase === "summary" ? recapModelOf(rows) : null;
+  const logged = recap !== null || moment !== null;
   const stamp = {
     won: t("aftermath.won", { number }),
     logged:
       // The recap says all of it, one by one.
-      state.phase === "summary" && !recap
+      state.phase === "summary" && !logged
         ? aftermathStamp(record, state.nodeId, (id) => issueNumberOf(nodeIds, id)).loggedTag
         : null,
   };
@@ -412,8 +430,9 @@ export function aftermathPageModelOf(input: AftermathPageInput): AftermathPageMo
       ? group.collectionPick && state.phase !== "summary"
         ? { kind: "picker", picker: pickerOf(state, group, leases, phone), seat: group.currentSeatNumber }
         : { kind: "columns", columns: columnsOf(state, group, leases, room) }
-      : { kind: "nothing", text: recap ? null : t("aftermath.nothing") },
+      : { kind: "nothing", text: logged ? null : t("aftermath.nothing") },
     recap,
+    ...(moment ? { moment } : {}),
     bar: ((bar) => (bar ? roomBarOf(bar, room, state.busy) : null))(barOf(state, phone, glyph)),
     room: state.phase === "group" ? (room?.model ?? null) : null,
   };

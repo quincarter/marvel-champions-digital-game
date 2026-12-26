@@ -1363,6 +1363,7 @@ describe("move to another account", () => {
       "mc-achievements-seen",
       "mc-rank-seen",
       "mc-unlock-splash-seen",
+      "mc-story-pages-seen",
       "mc-deck-list-last",
       "mc-shelf-folds-title",
       "mc-trophy-room-view",

@@ -40,6 +40,7 @@ export const SETTING_SYNC: Readonly<Record<keyof Settings, SettingSync>> = {
   notOfferedNotices: "synced",
   lossCallouts: "synced",
   battleBanter: "synced",
+  missionCard: "synced",
   deckCountsHero: "synced",
   deckCountsEncounter: "synced",
   deckBoostAverage: "synced",

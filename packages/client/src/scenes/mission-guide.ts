@@ -209,8 +209,10 @@ export class MissionGuideOverlay extends OverlayScene<"mc-reader-page"> {
     const scenario = scenarioOf(scenarioId, packs);
     const differences = missionDifferencesIn(this.#data);
     const told = this.#told ? toldNotesOf(this.#told) : [];
+    const pressed = this.#data.note ? (toldNotesOf(this.#data.note)[0] ?? null) : null;
     const guide = missionGuideOf({
       differences,
+      pressed,
       told,
       scenarioId,
       pages: MISSION_PAGES.get(scenarioId) ?? null,
@@ -234,7 +236,7 @@ export class MissionGuideOverlay extends OverlayScene<"mc-reader-page"> {
     });
     this.#sections = missionSectionsOf({
       guide,
-      translated: (differences.length > 0 ? 1 : 0) + (told.length > 0 ? 1 : 0),
+      translated: (differences.length > 0 || pressed ? 1 : 0) + (told.length > 0 ? 1 : 0),
       book: this.#rulebook,
       loading: this.#loading,
       failed: this.#failed,

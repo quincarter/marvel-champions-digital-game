@@ -89,3 +89,11 @@ describe("finalePageModelOf: the run panel (#1525)", () => {
     expect(finalePageModelOf({ ...input(false), status: { kind: "loading" } }).run).toBeNull();
   });
 });
+
+describe("finalePageModelOf: the last win's moment (#1682)", () => {
+  it("hands the built moment to the page, and none for a box without one there", () => {
+    const moment = { kind: "web" } as never;
+    expect(finalePageModelOf({ ...input(false), moment }).moment).toBe(moment);
+    expect(finalePageModelOf(input(false)).moment).toBeNull();
+  });
+});

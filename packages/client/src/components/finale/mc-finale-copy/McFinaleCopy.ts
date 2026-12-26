@@ -17,6 +17,7 @@ import { McFinaleCopyStyles } from "./mc-finale-copy.styles.js";
  * @element mc-finale-copy
  * @prop model - `FinaleCopyModel`.
  * @attr phone - Smaller headline.
+ * @attr compact - The headline on one line where it fits, and tighter boxes: something else shares the column.
  * @fires mc-finale - `FinaleEvent`.
  */
 export class McFinaleCopy extends LitElement {
@@ -25,16 +26,19 @@ export class McFinaleCopy extends LitElement {
   static override properties: PropertyDeclarations = {
     model: { attribute: false },
     phone: { type: Boolean, reflect: true },
+    compact: { type: Boolean, reflect: true },
   };
 
   declare model: FinaleCopyModel | null;
   declare phone: boolean;
+  declare compact: boolean;
   readonly #relay = new FeatureRelay<FinaleEvent>(this, FINALE_FEATURE);
 
   constructor() {
     super();
     this.model = null;
     this.phone = false;
+    this.compact = false;
   }
 
   #say(type: FinaleEvent["type"]) {
@@ -48,7 +52,7 @@ export class McFinaleCopy extends LitElement {
     const m = this.model;
     if (!m) return nothing;
     return html`${m.caption ? html`<p class="caption">${m.caption.toLocaleUpperCase()}</p>` : nothing}
-      <h1>${m.headline.split(" ").join("\n")}</h1>
+      <h1>${this.compact ? m.headline : m.headline.split(" ").join("\n")}</h1>
       <ul class="stats">
         ${repeat(
           m.stats,

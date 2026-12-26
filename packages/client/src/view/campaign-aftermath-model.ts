@@ -218,7 +218,7 @@ export function declineLabelOf(
   group: Pick<AftermathChoiceGroup, "dealtPerSeat"> & Partial<Pick<AftermathChoiceGroup, "copy">>,
 ): string {
   if (group.copy?.declineLabel !== undefined) return group.copy.declineLabel;
-  return group.dealtPerSeat ? "Keep none" : "No mark for me";
+  return t(group.dealtPerSeat ? "aftermath.column.keepNone" : "aftermath.column.noMark");
 }
 
 /** True when `pending` is still asking about the printed choice `group` is already showing. */
@@ -394,13 +394,12 @@ export function aftermathColumns(
       optional: group.optional,
       declineLabel: declineLabelOf(group),
       heading: nothingToPick
-        ? (group.copy?.nothing ?? "Nothing on offer.")
-        : (group.copy?.heading ?? (group.optional ? "Choose one, or stay as you are." : "Takes one")),
+        ? (group.copy?.nothing ?? t("aftermath.column.nothing"))
+        : (group.copy?.heading ?? t(group.optional ? "aftermath.column.chooseOrStay" : "aftermath.column.takesOne")),
       awaitingOffer: !offerKnown(group, seatNumber),
       nothingToPick,
       waiting:
-        group.copy?.waiting ??
-        (group.dealtAtRandom ? "Waiting to be dealt…" : "Offered once the hero before has decided."),
+        group.copy?.waiting ?? t(group.dealtAtRandom ? "aftermath.column.waitingDeal" : "aftermath.column.waitingTurn"),
       showCost: group.copy?.showCost === true,
     };
   });
@@ -501,7 +500,7 @@ export function aftermathOptionOf(cardId: CardId, cardsById: ReadonlyMap<string,
   const card = cardsById.get(cardId as string);
   return {
     cardId,
-    name: card?.name ?? (cardId as string),
+    name: cardNameIn(cardId as string, card?.name ?? (cardId as string)),
     effect: AFTERMATH_EFFECT_OVERRIDES[cardId as string] ?? derivedEffectLine(cardText(card)),
     ...(card && "cost" in card && typeof card.cost === "number" ? { cost: card.cost } : {}),
   };

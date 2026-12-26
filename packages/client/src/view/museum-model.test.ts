@@ -19,7 +19,6 @@ import {
   liveLog,
   museumLight,
   replayLogAfter,
-  returnSpot,
   type LogSource,
   type ReplayLog,
 } from "./museum-model.js";
@@ -108,33 +107,6 @@ describe("exhibit numbers", () => {
 
   it("tell a card that came back out", () => {
     expect(exhibitReturns([into("a"), out("b")])).toEqual(["b"]);
-  });
-});
-
-describe("the returning card", () => {
-  const viewport = { x: 0, y: 0, width: 400, height: 300 };
-  const pile = { x: 340, y: 100, width: 50, height: 70 };
-  const sizes = [
-    { width: 120, height: 160, labeled: true },
-    { width: 40, height: 60, labeled: false },
-  ];
-  const overlaps = (a: typeof viewport, b: typeof viewport): boolean =>
-    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-
-  it("stands on bare ground beside the pile, covering no card or control", () => {
-    const villain = { x: 0, y: 0, width: 180, height: 300 };
-    const spot = returnSpot({ viewport, anchor: pile, sizes, taken: [villain, pile] })!;
-    expect(spot.size.labeled).toBe(true);
-    for (const taken of [villain, pile]) expect(overlaps(spot.rect, taken)).toBe(false);
-    expect(spot.rect.x + spot.rect.width).toBeGreaterThan(pile.x - 16);
-  });
-
-  it("gives up its label where ground is short, and stands nowhere when there is none", () => {
-    const most = { x: 0, y: 0, width: 400, height: 220 };
-    const spot = returnSpot({ viewport, anchor: pile, sizes, taken: [most] })!;
-    expect(spot.size.labeled).toBe(false);
-    expect(overlaps(spot.rect, most)).toBe(false);
-    expect(returnSpot({ viewport, anchor: pile, sizes, taken: [viewport] })).toBeNull();
   });
 });
 

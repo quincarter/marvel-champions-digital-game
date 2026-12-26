@@ -11,6 +11,8 @@
  * null from every function. Which rows are offered is the log's own strike list; `removedFromCampaign` says which rows
  * are gone. Nothing is computed that the engine decides: the offered options of a live prompt are the engine's.
  */
+import { t } from "../i18n/translate.js";
+import { formatCount } from "./number-format.js";
 import type { CardId } from "@mc/content";
 import type {
   CampaignAttempt,
@@ -227,22 +229,30 @@ function readsOf(effects: unknown, fields: Set<string> = new Set(), found = { fa
   return { fields, ...found };
 }
 
+/** One field's words, read in the player's language when the row is built. */
+function carryIn(key: "marauders" | "morlocks" | "environments" | "encounter" | "hope") {
+  return {
+    title: (n: number, names: string): string => t(`campaign.carry.${key}`, { count: formatCount(n), names }),
+    get detail(): string {
+      return t(`campaign.carry.${key}.detail`);
+    },
+  };
+}
+
 /** Plain words for what a carried-in field does here (a few words each), keyed by field id like the Briefing's other tables. */
 const CARRY_IN_WORDS: Readonly<
   Record<string, { readonly title: (n: number, names: string) => string; readonly detail: string }>
 > = {
-  maraudersDefeated: { title: (_n, names) => `Marauders out: ${names}`, detail: "Removed from the game first." },
-  morlocksSaved: { title: (n) => `Morlocks saved: ${n}`, detail: "Each lets a player search their deck." },
-  environmentsEarned: { title: (n) => `Environments earned: ${n}`, detail: "Each is put into play." },
-  encounterCards: { title: (n) => `Encounter cards added: ${n}`, detail: "All shuffled into the deck." },
-  hopeDamage3: { title: (n) => `Hope Summers: ${n} damage`, detail: "Place it on her, or as threat." },
-  hopeDamage4: { title: (n) => `Hope Summers: ${n} damage`, detail: "Place it on her, or as threat." },
+  maraudersDefeated: carryIn("marauders"),
+  morlocksSaved: carryIn("morlocks"),
+  environmentsEarned: carryIn("environments"),
+  encounterCards: carryIn("encounter"),
+  hopeDamage3: carryIn("hope"),
+  hopeDamage4: carryIn("hope"),
 };
 
 /** An in-game instruction that deals cards facedown, by id: its plain words (title and a few-word detail). */
-const FACEDOWN_DEAL_WORDS: Readonly<Record<string, { readonly title: string; readonly detail: string }>> = {
-  "mc40.s3.setup.black-tom": { title: "Black Tom deal", detail: "Tom or a Willow, facedown, one each." },
-};
+const FACEDOWN_DEAL_WORDS: Readonly<Record<string, "blackTom">> = { "mc40.s3.setup.black-tom": "blackTom" };
 
 function carryInsOf(
   definition: CampaignDefinition,
@@ -265,8 +275,8 @@ function carryInsOf(
       const words = FACEDOWN_DEAL_WORDS[instruction.id];
       rows.push({
         key: `deal:${instruction.id}`,
-        title: words?.title ?? "Facedown encounter cards",
-        detail: words?.detail ?? "One dealt to each player.",
+        title: t(`campaign.carry.${words ?? "facedown"}`),
+        detail: t(`campaign.carry.${words ?? "facedown"}.detail`),
         cards: [],
       });
     }

@@ -24,6 +24,7 @@ const ENTRIES: Readonly<Record<string, "synced" | "device" | "fields">> = {
   "mc-rank-seen": "synced",
   "mc-unlock-splash-seen": "synced",
   "mc-dossier-seen": "synced",
+  "mc-story-pages-seen": "synced",
   "mc-watch-history": "synced",
   "mc-seated-games": "synced",
   // Choices about play.

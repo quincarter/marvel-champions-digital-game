@@ -98,6 +98,7 @@ export type SettingsRowId =
   | "not-offered-notices"
   | "loss-callouts"
   | "battle-banter"
+  | "mission-card"
   | "sound"
   | "music-shuffle"
   | "confirm-end-turn"
@@ -190,6 +191,12 @@ export function settingsRowInfoOf(settings: Settings, powerSaving = false): read
       title: t("settings.battleBanter.title"),
       detail: t("settings.battleBanter.detail"),
       on: settings.battleBanter,
+    },
+    {
+      id: "mission-card",
+      title: t("settings.missionCard.title"),
+      detail: t("settings.missionCard.detail"),
+      on: settings.missionCard,
     },
     {
       id: "loss-callouts",
@@ -535,6 +542,8 @@ export function nextSettingsAfterToggle(settings: Settings, id: SettingsRowId, d
       return { ...settings, notOfferedNotices: !settings.notOfferedNotices };
     case "battle-banter":
       return { ...settings, battleBanter: !settings.battleBanter };
+    case "mission-card":
+      return { ...settings, missionCard: !settings.missionCard };
     case "loss-callouts":
       return { ...settings, lossCallouts: !settings.lossCallouts };
     case "same-name-conflict":

@@ -86,4 +86,16 @@ export const COMIC_ES_SHADOWLAND: Readonly<Record<string, string>> = {
     "La figura que comanda a los ninjas de la Mano salta desde la torre para enfrentarse a ti en las calles.",
   "The walls lurch and the path closes behind you.": "Las paredes dan una sacudida y el camino se cierra a tu espalda.",
   "The ritual turns on you, and the corruption surges.": "El ritual se vuelve contra ti, y la corrupción se desborda.",
+  // Story pages (#1682).
+  "The Hand built itself a fortress across the street, {you}. Someone inside expects company.":
+    "La Mano se ha construido una fortaleza al otro lado de la calle, {you}. Alguien dentro espera visita.",
+  "A whole army waits under that moon, {you}. Go in quietly, if you still can.":
+    "Todo un ejército aguarda bajo esa luna, {you}. Entra sin hacer ruido, si aún puedes.",
+  // The Aftermath's closing lines.
+  "One protégé is defeated and will not return to this campaign. The corruption stays.":
+    "Uno de los discípulos ha sido derrotado y no volverá en esta campaña. La corrupción permanece.",
+  "The labyrinth is behind you, and its last guardian has slipped back into the dark. The heart of the fortress is ahead.":
+    "El laberinto queda atrás, y su último guardián ha vuelto a perderse en la oscuridad. Delante está el corazón de la fortaleza.",
+  "The ritual is ended and the corruption loosens its grip. Shadowland is finished.":
+    "El ritual ha terminado y la corrupción afloja su presa. Shadowland está acabada.",
 };
