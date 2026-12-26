@@ -31,6 +31,14 @@ export interface MediaSetupRecord {
   /** Parts the player removed in Settings since: the catch-up leaves them alone even where some pack is still there. */
   readonly removed: readonly MediaPart[];
   /**
+   * Parts the player was asked about: the parts step showed them, or they closed the Title's offer (`media-offer.ts`). A
+   * part in none of `parts`, `removed` and this one is offered there. A record from before this was kept counts as asked about
+   * all but the art (`ASKED_BEFORE`).
+   */
+  readonly asked: readonly MediaPart[];
+  /** The checksums of packs whose wait for Wi-Fi the player knows of, so the Title does not say it again. */
+  readonly waitKnown: readonly string[];
+  /**
    * Set while a rerun from Settings is under way: what the record said before it (the player had finished the flow). Leaving
    * the rerun without finishing it (Not now, or a relaunch) puts that back (`endMediaRestart`); finishing it drops it.
    */
@@ -44,9 +52,23 @@ export interface MediaSetupBefore {
   readonly parts: readonly MediaPart[];
   readonly playNow: boolean;
   readonly wifiOnly: boolean;
+  readonly asked: readonly MediaPart[];
 }
 
 const PARTS: readonly MediaPart[] = ["cards", "keepEnglish", "art", "music"];
+
+/**
+ * What every build with the first-launch flow has asked about. The first ones had no art part (#1612 added it), so a record
+ * that does not say what was asked cannot tell art turned off from art never offered: its player is asked about it once.
+ */
+const ASKED_BEFORE: readonly MediaPart[] = ["cards", "keepEnglish", "music"];
+
+/** What a record that has never heard from the player holds. */
+const NOTHING_SAID: Pick<MediaSetupRecord, "removed" | "asked" | "waitKnown"> = {
+  removed: [],
+  asked: [],
+  waitKnown: [],
+};
 
 type Storage = Pick<globalThis.Storage, "getItem" | "setItem" | "length" | "key">;
 
@@ -67,13 +89,24 @@ export function hasOlderData(storage: Pick<Storage, "length" | "key">): boolean 
   return false;
 }
 
+const askedOf = (saved: unknown): readonly MediaPart[] =>
+  Array.isArray(saved) ? PARTS.filter((p) => saved.includes(p)) : ASKED_BEFORE;
+
 /**
  * The flow's record. The first read decides `updating` from what is saved before the player has touched anything (the
  * language pick writes settings), and keeps the answer, so a relaunch after "Not now" asks the same.
  */
 export function readMediaSetup(storage: Storage | null = browserStorage()): MediaSetupRecord {
   if (!storage)
-    return { updating: false, whySeen: true, finished: false, parts: [], playNow: false, wifiOnly: false, removed: [] };
+    return {
+      updating: false,
+      whySeen: true,
+      finished: false,
+      parts: [],
+      playNow: false,
+      wifiOnly: false,
+      ...NOTHING_SAID,
+    };
   try {
     const raw = storage.getItem(MEDIA_SETUP_KEY);
     if (raw !== null) {
@@ -88,6 +121,7 @@ export function readMediaSetup(storage: Storage | null = browserStorage()): Medi
                 parts: Array.isArray(before.parts) ? before.parts.filter((p) => PARTS.includes(p)) : [],
                 playNow: before.playNow === true,
                 wifiOnly: before.wifiOnly === true,
+                asked: askedOf(before.asked),
               },
             }
           : {}),
@@ -98,6 +132,8 @@ export function readMediaSetup(storage: Storage | null = browserStorage()): Medi
         playNow: parsed.playNow === true,
         wifiOnly: parsed.wifiOnly === true,
         removed: Array.isArray(parsed.removed) ? parsed.removed.filter((p) => PARTS.includes(p)) : [],
+        asked: askedOf(parsed.asked),
+        waitKnown: Array.isArray(parsed.waitKnown) ? parsed.waitKnown.filter((sha) => typeof sha === "string") : [],
       };
     }
     const first: MediaSetupRecord = {
@@ -108,12 +144,20 @@ export function readMediaSetup(storage: Storage | null = browserStorage()): Medi
       parts: [],
       playNow: false,
       wifiOnly: false,
-      removed: [],
+      ...NOTHING_SAID,
     };
     storage.setItem(MEDIA_SETUP_KEY, JSON.stringify(first));
     return first;
   } catch {
-    return { updating: false, whySeen: true, finished: false, parts: [], playNow: false, wifiOnly: false, removed: [] };
+    return {
+      updating: false,
+      whySeen: true,
+      finished: false,
+      parts: [],
+      playNow: false,
+      wifiOnly: false,
+      ...NOTHING_SAID,
+    };
   }
 }
 
@@ -229,6 +273,7 @@ export function restartMediaSetup(storage: Storage | null = browserStorage()): v
             parts: now.parts,
             playNow: now.playNow,
             wifiOnly: now.wifiOnly,
+            asked: now.asked,
           }
         : undefined);
     const next: MediaSetupRecord = {
@@ -291,6 +336,31 @@ export function markPartChoice(part: MediaPart, wanted: boolean, storage: Storag
   }
 }
 
+/** Records that the player was asked about these parts, whatever they answered: the Title does not offer them again. */
+export function markPartsAsked(parts: Iterable<MediaPart>, storage: Storage | null = browserStorage()): void {
+  if (!storage) return;
+  try {
+    const now = readMediaSetup(storage);
+    storage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ ...now, asked: [...new Set([...now.asked, ...parts])] }));
+  } catch {
+    // A full or blocked store: the player may be asked once more.
+  }
+}
+
+/** Records that the player knows these packs wait for Wi-Fi. Only the last wait is kept: an older one's packs are in. */
+export function markWaitKnown(
+  packs: readonly Pick<MediaPackRequest, "sha256">[],
+  storage: Storage | null = browserStorage(),
+): void {
+  if (!storage) return;
+  try {
+    const waitKnown = packs.map((p) => p.sha256.toLowerCase());
+    storage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ ...readMediaSetup(storage), waitKnown }));
+  } catch {
+    // A full or blocked store: the Title may say it once more.
+  }
+}
+
 /**
  * The player chose to wait for Wi-Fi for a part: a Play now that allowed mobile data must not take that part along when the
  * next launch resumes it.
@@ -321,7 +391,7 @@ export function forgetMediaChoices(storage: Storage | null = browserStorage()): 
       parts: [],
       playNow: false,
       wifiOnly: false,
-      removed: [],
+      ...NOTHING_SAID,
     };
     storage.setItem(MEDIA_SETUP_KEY, JSON.stringify(next));
     return () => {

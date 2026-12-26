@@ -16,6 +16,11 @@ export interface MediaShell {
   /** Milliseconds a check, and each step of a pack's download, take. */
   checkMs: number;
   stepMs: number;
+  /**
+   * On mobile data, as a phone: the first install stops there. The Windows bridge does not pass on whether an install is
+   * Wi-Fi only, so the launch's own catch-up is taken for that one, and what the player then presses goes through.
+   */
+  metered: boolean;
   /** The packs each install was asked for. */
   installs: string[][];
   /** Whether each install read the chosen file. */
@@ -48,6 +53,7 @@ export async function installMediaShell(page: Page, installed: readonly string[]
         file: null,
         checkMs: 50,
         stepMs: 20,
+        metered: false,
         installs: [],
         fromFile: [],
         calls: [],
@@ -67,10 +73,14 @@ export async function installMediaShell(page: Page, installed: readonly string[]
       };
       let running = false;
       let cancelled = false;
-      const install = async (packs: Asked[]): Promise<void> => {
+      const install = async (packs: Asked[], stopped: boolean): Promise<void> => {
         for (const pack of packs) {
           const say = (phase: string, received: number, error?: string) =>
             emit("media-packs-progress", { name: pack.name, phase, received, total: pack.size, error: error ?? null });
+          if (stopped) {
+            say("failed", 0, "metered");
+            continue;
+          }
           for (let step = 0; step < 4 && !cancelled; step += 1) {
             say("download", (pack.size * step) / 4);
             await pause(shell.stepMs);
@@ -110,7 +120,7 @@ export async function installMediaShell(page: Page, installed: readonly string[]
               root: "C:/media",
               running,
               freeBytes: 120e9,
-              metered: false,
+              metered: shell.metered,
               // As the installed game: a download carries on with its window closed.
               stays: true,
               // No files: the pictures would come from the shell's own protocol, which a browser does not have.
@@ -138,7 +148,7 @@ export async function installMediaShell(page: Page, installed: readonly string[]
             running = true;
             shell.installs.push((args.packs as Asked[]).map((p) => p.name));
             shell.fromFile.push(args.fromFile === true);
-            void install(args.packs as Asked[]);
+            void install(args.packs as Asked[], shell.metered && shell.installs.length === 1);
             return null;
           }
           if (command === "media_packs_cancel") cancelled = running;

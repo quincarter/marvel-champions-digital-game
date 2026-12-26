@@ -34,6 +34,7 @@ const PACKS = [
 ];
 
 const PACKS_TWO = [...PACKS, { name: "music-gameplay", dir: "music/gameplay", size: 8, url: "", sha256: "cc" }];
+const PACKS_ART = [...PACKS_TWO, { name: "art-heroes", dir: "art/heroes", size: 8, url: "", sha256: "dd" }];
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 afterEach(() => vi.useRealTimers());
@@ -94,6 +95,26 @@ describe("media download store", () => {
     await store.start("en", new Set(["cards"]), { wifiOnly: true });
     emit({ name: "card-art-core", phase: "failed", received: 0, total: 30, error: "metered" });
     expect(store.waitingForWifi.get()).toBe(true);
+  });
+
+  it("starts what waits for Wi-Fi once the player asks: only its own packs, less those removed meanwhile (#1721)", async () => {
+    const { bridge, installs, options, emit } = fakeBridge();
+    const state = bridge.state;
+    let metered = false;
+    bridge.state = async () => ({ ...(await state()), installed: [], metered });
+    const store = new MediaDownloadStore(bridge, PACKS_ART);
+    const only = new Set(["music-gameplay", "art-heroes"]);
+    await store.start("en", new Set(["art", "music"]), { wifiOnly: true, only });
+    for (const name of only) emit({ name, phase: "failed", received: 0, total: 8, error: "metered" });
+    // No network at all: a start would only fail and end the wait.
+    await store.stopWaiting();
+    expect(installs).toHaveLength(1);
+    expect(store.waitingForWifi.get()).toBe(true);
+    metered = true;
+    await store.remove(["art-heroes"]);
+    await store.stopWaiting();
+    expect(installs).toEqual([["music-gameplay", "art-heroes"], ["music-gameplay"]]);
+    expect(options).toMatchObject([{ wifiOnly: true }, { wifiOnly: false }]);
   });
 
   it("settles a planned pack the shell's run never reported, so it ends and can be retried", async () => {

@@ -26,12 +26,12 @@ import type {
   MediaRepairResult,
 } from "../../shared/stores/media-download.store.js";
 import { mediaStoreNow } from "../../shared/stores/media-store-loader.js";
+import { startPartsDownload } from "../../view/media-offer.js";
 import {
   bytesLabel,
   endMediaRestart,
   forgetMediaChoices,
   markPartChoice,
-  markWaitForWifi,
   minutesLeft,
   missingCardPacks,
   percentLabel,
@@ -137,14 +137,11 @@ export function mediaRow(
       const wanted = part.part;
       // Download on mobile data is the player's choice to use it; on Wi-Fi it stays Wi-Fi only, so a resume on mobile data waits.
       press[`media:${id}:download`] = () => {
-        markPartChoice(wanted, true);
-        void store.start(lang, new Set([wanted]), { wifiOnly: store.mediaState.get()?.metered !== true });
+        startPartsDownload(store, lang, new Set([wanted]), false);
       };
       if (metered) {
         press[`media:${id}:wifi`] = () => {
-          markPartChoice(wanted, true);
-          markWaitForWifi();
-          void store.start(lang, new Set([wanted]), { wifiOnly: true });
+          startPartsDownload(store, lang, new Set([wanted]), true);
         };
       }
     }

@@ -37,6 +37,9 @@ vi.mock("../../platform/update-dismissal.js", () => ({
   isUpdateDismissed: () => false,
 }));
 
+const offer = vi.hoisted(() => ({ now: null as object | null }));
+vi.mock("../../view/media-offer.js", () => ({ mediaOffer: () => offer.now && { ...offer.now } }));
+
 const save = (id: string) => ({ id }) as never;
 const tick = async (): Promise<void> => {
   for (let i = 0; i < 4; i++) await Promise.resolve();
@@ -49,6 +52,24 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("TitleStore", () => {
+  it("redraws for a media offer only when what it says changes, not on a download's every step (#1721)", async () => {
+    const feeds = new TitleStore(() => true);
+    const redraw = vi.fn();
+    const stop = watch(() => feeds.read(), redraw);
+    offer.now = { heading: "a" };
+    feeds.checkMedia();
+    await tick();
+    feeds.checkMedia();
+    await tick();
+    expect(redraw).toHaveBeenCalledTimes(1);
+    offer.now = null;
+    feeds.checkMedia();
+    await tick();
+    expect(feeds.media).toBeNull();
+    expect(redraw).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
   it("redraws a watcher when an answer lands, once for several facts", async () => {
     const feeds = new TitleStore(() => true);
     const redraw = vi.fn();

@@ -653,6 +653,8 @@ describe("mc-media-setup-page", () => {
     const record = await choose({ stays: true });
     expect(record.playNow).toBe(true);
     expect(record.parts).toContain("cards");
+    // Every part the step showed, so the Title does not offer one the player left off (#1721).
+    expect(record.asked).toEqual(["cards", "art", "music"]);
     localStorage.removeItem(MEDIA_SETUP_KEY);
   });
 });

@@ -26,6 +26,7 @@ function storeOf(over: {
     presentNames: value(new Set(over.installed ?? ["card-art-core"])),
     running: value(over.running ?? false),
     removing: value(false),
+    waitingForWifi: value(false),
     plan: value(over.running ? [PACKS[1]] : []),
     summary: value({ fraction: 0.9, failed: over.failed ?? [] }),
     parts: value(over.music ? [{ part: "music", bytes: 4_000_000, packs: 1, packsDone: 0, ...over.music }] : []),

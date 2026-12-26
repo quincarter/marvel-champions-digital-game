@@ -485,6 +485,16 @@ export class MediaDownloadStore {
   }
 
   /**
+   * Downloads what waits for Wi-Fi now, on mobile data: the player chose not to wait. Not with no network at all, where the
+   * start would only fail and end the wait. Without the packs they removed meanwhile, as when the Wi-Fi comes back.
+   */
+  async stopWaiting(): Promise<void> {
+    if (!this.waitingForWifi.get() || this.#state.get()?.metered !== true) return;
+    const skip = new Set(this.#dropped);
+    await this.start(this.#lang.get(), this.#parts, { wifiOnly: false, skip, ...this.#limit() });
+  }
+
+  /**
    * True when the download stopped only because the connection is metered and the player chose to wait for Wi-Fi.
    * `#watchWifi` starts it again by itself once the connection is not metered.
    */
