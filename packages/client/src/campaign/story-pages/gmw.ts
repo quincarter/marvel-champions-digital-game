@@ -17,6 +17,7 @@ export const GMW_STORY_PAGES: readonly StoryPage[] = [
         name: "museum-a",
         focus: portrait(0.08, 0.5),
         caption: "Tivan raises a glass to his new guests. He is already picking a shelf for you.",
+        solo: "Tivan raises a glass to his new guest. He is already picking a shelf for you.",
       },
     ],
   },
@@ -66,13 +67,14 @@ export const GMW_STORY_PAGES: readonly StoryPage[] = [
   },
   {
     id: "stone",
-    moment: { kind: "after", scenarioId: "nebula", result: "won", when: { flag: "powerStoneControl", is: true } },
+    moment: { kind: "after", scenarioId: "nebula", when: { flag: "powerStoneControl", is: true } },
     show: "sequence",
     pictures: [
       {
         name: "stone-a",
         focus: portrait(0.24, 0.7),
-        caption: "That is the Power Stone, {holder}, and you are the one carrying it. Someone will want it back.",
+        caption:
+          "The Power Stone has left Nebula's hands, {holder}, and it is yours to carry now. Someone will want it back.",
       },
     ],
   },

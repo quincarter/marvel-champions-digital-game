@@ -38,13 +38,12 @@ describe("story pages' data", () => {
     for (const pages of Object.values(STORY_PAGES)) expect(new Set(ids(pages)).size).toBe(pages.length);
   });
 
-  test("every caption and speech line has Spanish, and a {friend} caption a solo one", () => {
+  test("every caption and speech line has Spanish, solo captions included", () => {
     for (const { page } of all) {
       for (const picture of page.pictures) {
         for (const text of [picture.caption, picture.solo, picture.speech?.text]) {
           if (text !== undefined) expect(comicTextIn(text, "es"), text).not.toBe(text);
         }
-        if (picture.caption.includes("{friend}")) expect(picture.solo, picture.name).toBeDefined();
         if (picture.speech) expect(picture.speech.nameEs).toBeTruthy();
       }
     }
@@ -79,18 +78,16 @@ describe("when a page is due", () => {
     expect(ids(storyPagesAt(gmw, stop, record(later, held)))).toEqual([]);
   });
 
-  test("the Market page is read at the Market, or at the briefing if the Market never opened", () => {
+  test("the Market page is read at the Market only", () => {
     const nodeId = "infiltrate-the-museum";
     expect(ids(storyPagesAt(gmw, { kind: "market", nodeId }, record([])))).toEqual(["knowhere"]);
-    expect(ids(storyPagesAt(gmw, { kind: "briefing", nodeId }, record([])))).toEqual(["knowhere", "museum"]);
+    expect(ids(storyPagesAt(gmw, { kind: "briefing", nodeId }, record([])))).toEqual(["museum"]);
   });
 
-  test("a winning page follows only the win", () => {
+  test("a winning page follows its scenario's win", () => {
     const trors = STORY_PAGES["trors"]!;
-    const over = (result: "won" | "lost") =>
-      ids(storyPagesAt(trors, { kind: "over", nodeId: "red-skull", result }, record([])));
-    expect(over("won")).toEqual(["skull-falls"]);
-    expect(over("lost")).toEqual([]);
+    expect(ids(storyPagesAt(trors, { kind: "won", nodeId: "red-skull" }, record([])))).toEqual(["skull-falls"]);
+    expect(ids(storyPagesAt(trors, { kind: "won", nodeId: "crossbones" }, record([])))).toEqual([]);
   });
 });
 
@@ -164,6 +161,19 @@ describe("layout", () => {
     expect(-y).toBeCloseTo(0.1 * 3000 * scale);
   });
 
+  test("a cut top is never shown, however little room the screen leaves", () => {
+    const source = { width: 1000, height: 1500 };
+    const { y, scale } = storyBleed({ width: 375, height: 667 }, source, whole, 1, 0.2);
+    expect(-y).toBeGreaterThanOrEqual(0.2 * source.height * scale - 0.01);
+    expect(y + source.height * scale).toBeGreaterThanOrEqual(667 - 0.01);
+  });
+
+  test("a solo run reads the solo caption", () => {
+    const [, museum] = STORY_PAGES["gmw"]!.find((page) => page.id === "museum")!.pictures;
+    expect(storyWords(museum!, { you: "Hulk" }, "en").caption).toContain("new guest.");
+    expect(storyWords(museum!, { you: "Hulk", together: true }, "en").caption).toContain("new guests.");
+  });
+
   test("a framed picture is not stretched past its cap", () => {
     const frame = storyFrame({ x: 0, y: 0, width: 2000, height: 2000 }, { w: 400, h: 600 });
     expect(frame.width).toBeCloseTo(400 * FRAMED_MAX_SCALE);
@@ -185,4 +195,15 @@ test("a read page is remembered for its run only", () => {
   rememberStoryPagesSeen("run-a", ["alarm"], storage);
   expect([...storyPagesSeen("run-a", storage)]).toEqual(["museum", "alarm"]);
   expect(storyPagesSeen("run-b", storage).size).toBe(0);
+});
+
+test("a store that will not write still keeps the page read", () => {
+  const storage = {
+    getItem: () => null,
+    setItem: () => {
+      throw new Error("quota");
+    },
+  };
+  rememberStoryPagesSeen("run-full", ["museum"], storage);
+  expect([...storyPagesSeen("run-full", storage)]).toEqual(["museum"]);
 });

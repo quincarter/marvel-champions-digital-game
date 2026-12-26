@@ -174,5 +174,5 @@ export const COMIC_ES_TRORS: Readonly<Record<string, string>> = {
   // Story pages (#1682).
   "Every door Hydra opened leads back to him, {you}. Shields up.":
     "Todas las puertas que abrió Hydra llevan hasta él, {you}. Escudos arriba.",
-  "The Skull goes down, {you}, and this time he stays there.": "Cráneo cae, {you}, y esta vez no se levanta.",
+  "Red Skull has fallen, {you}, and this time he stays down.": "Cráneo Rojo cae, {you}, y esta vez no se levanta.",
 };

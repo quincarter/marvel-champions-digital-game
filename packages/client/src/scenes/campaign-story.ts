@@ -6,22 +6,25 @@
 import Phaser from "phaser";
 import { CAMPAIGN_ART, campaignStoryArtFor } from "../art/campaign-art.js";
 import { artLanguageNow } from "../art/art-source.js";
-import { ensurePictureLoaded } from "../art/pictures.js";
+import { resolveArtUrl } from "../art/art-url.js";
+import { ensurePictureLoaded, onPictureLoadFailed, releasePicture, type Picture } from "../art/pictures.js";
 import { issueTitleIn } from "../campaign/campaign-text.js";
 import { storyPagesOf } from "../campaign/story-pages/index.js";
 import type { StoryPicture } from "../campaign/story-pages/types.js";
 import { issueStoryFor } from "../campaign/story.js";
 import { campaignCardsById } from "../content/campaign-pool.js";
 import { t } from "../i18n/translate.js";
-import { rememberStoryPagesSeen } from "../platform/story-pages-seen.js";
+import { holdStoryPages, rememberStoryPagesSeen } from "../platform/story-pages-seen.js";
 import { appSession } from "../session.js";
 import { border, ink, surface, typeRole } from "../tokens.js";
 import { captionBox, speechBubble } from "../ui/campaign-chrome.js";
 import { textStyle } from "../ui/theme.js";
+import { setThemeSlot } from "../ui/theme-slot.js";
 import { goToScreen } from "../ui/transitions.js";
 import { fitText, label } from "../ui/widgets.js";
 import { cardDisplayName } from "../view/hero-names.js";
 import type { Rect } from "../view/layout.js";
+import { themeTabSlot } from "../view/theme-button.js";
 import {
   BLEED_MAX_SCALE,
   storyAnchor,
@@ -49,6 +52,8 @@ const BACKDROP_SHADE = 0.78;
 interface StoryBeat {
   readonly picture: StoryPicture;
   readonly scenarioId: string;
+  readonly pageId: string;
+  readonly art: Picture;
 }
 
 export class CampaignStoryScene extends GuidedComicScene {
@@ -58,6 +63,14 @@ export class CampaignStoryScene extends GuidedComicScene {
   #shown = -1;
   #progress = 1;
   #tween: Phaser.Tweens.Tween | null = null;
+  /** The pages whose picture has come up, and those asked for: a page asked for and never seen is not read. */
+  #drawn = new Set<string>();
+  #asked = new Set<string>();
+  /** The texture keys asked for, released on the way out. */
+  #keys = new Set<string>();
+  #left = false;
+  /** One callback for every redraw, so a load is waited on once. */
+  readonly #arrived = (): void => this.redraw();
   /** Puts the drawn picture where the tween has it. */
   #settle: (() => void) | null = null;
 
@@ -67,28 +80,58 @@ export class CampaignStoryScene extends GuidedComicScene {
 
   init(data: CampaignStoryData): void {
     this.#data = data;
-    const has = (name: string): boolean => campaignStoryArtFor(CAMPAIGN_ART, data.campaignId, name) !== null;
+    const artOf = (name: string): Picture | null => {
+      const art = campaignStoryArtFor(CAMPAIGN_ART, data.campaignId, name);
+      return art && resolveArtUrl(art.url) !== null ? art : null;
+    };
+    const has = (name: string): boolean => artOf(name) !== null;
     const pages = storyPagesOf(data.campaignId);
     this.#beats = data.pageIds.flatMap((id) => {
       const page = pages.find((candidate) => candidate.id === id);
       if (!page) return [];
       const only = data.only ? page.pictures.filter((picture) => picture.name === data.only && has(picture.name)) : [];
       const pictures = only.length > 0 ? only : storyPicturesOf(page, data.seed, has);
-      return pictures.map((picture) => ({ picture, scenarioId: page.moment.scenarioId }));
+      return pictures.map((picture) => ({
+        picture,
+        scenarioId: page.moment.scenarioId,
+        pageId: page.id,
+        art: artOf(picture.name)!,
+      }));
     });
     this.#shown = -1;
     this.#progress = 1;
     this.#tween = null;
     this.#settle = null;
+    this.#drawn = new Set();
+    this.#asked = new Set();
+    this.#keys = new Set();
+    this.#left = false;
     this.resetReading();
   }
 
   protected override opened(): void {
+    const unsubscribe = onPictureLoadFailed((key) => this.#skipFailed(key));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      unsubscribe();
+      setThemeSlot(SCENES.campaignStory, null);
+      for (const key of this.#keys) releasePicture(this, key);
       this.#tween?.stop();
       this.#tween = null;
       this.#settle = null;
     });
+  }
+
+  /** A picture that would not load takes its beat with it; with none left, on to where the page led. */
+  #skipFailed(key: string): void {
+    const failed = this.#beats.filter((beat) => beat.art.key === key);
+    if (this.#left || failed.length === 0) return;
+    for (const beat of failed) this.#asked.add(beat.pageId);
+    const before = this.#beats.slice(0, this.current).filter((beat) => beat.art.key === key).length;
+    this.#beats = this.#beats.filter((beat) => beat.art.key !== key);
+    this.current = Math.max(0, Math.min(this.current - before, this.#beats.length - 1));
+    this.#shown = -1;
+    if (this.#beats.length === 0) this.leave();
+    else this.redraw();
   }
 
   protected beatCount(): number {
@@ -113,10 +156,21 @@ export class CampaignStoryScene extends GuidedComicScene {
   }
 
   protected leave(): void {
+    this.#left = true;
     this.scale.off("resize", this.redraw, this);
     this.#tween?.stop();
-    // Read, or skipped, once: never again in this run. With no picture to show it stays unread.
-    if (!this.#data.preview && this.#beats.length > 0) rememberStoryPagesSeen(this.#data.seed, this.#data.pageIds);
+    if (!this.#data.preview) {
+      // Read, or skipped, once: never again in this run. A page whose picture never came up is only held back until
+      // the app is next opened, so the screen it leads to cannot send the player straight back here.
+      const missed = this.#data.pageIds.filter(
+        (id) => this.#drawn.size === 0 || (this.#asked.has(id) && !this.#drawn.has(id)),
+      );
+      rememberStoryPagesSeen(
+        this.#data.seed,
+        this.#data.pageIds.filter((id) => !missed.includes(id)),
+      );
+      holdStoryPages(this.#data.seed, missed);
+    }
     goToScreen(this, this.#data.returnTo.key, this.#data.returnTo.data);
   }
 
@@ -125,22 +179,20 @@ export class CampaignStoryScene extends GuidedComicScene {
       const card = id === undefined ? undefined : campaignCardsById().get(id);
       return card ? cardDisplayName(card) : undefined;
     };
-    const [you, friend] = this.#data.heroIds;
-    const second = name(friend);
+    const [you] = this.#data.heroIds;
     const holder = name(this.#data.holderId);
-    return { you: name(you) ?? "", ...(second ? { friend: second } : {}), ...(holder ? { holder } : {}) };
+    return { you: name(you) ?? "", together: this.#data.heroIds.length > 1, ...(holder ? { holder } : {}) };
   }
 
-  /** Unused: a story page lays out the whole screen itself (`drawScreen`). */
-  protected drawBeat(): void {}
-
   /** The picture over the whole screen, the header and buttons on it, and the lettering at its anchors. */
-  protected override drawScreen(): void {
+  protected drawScreen(): void {
     const { width, height } = this.scale.gameSize;
     const screen = { width, height };
     const chrome = storyChrome(screen);
     const pad = width < 600 ? 12 : 16;
     this.add.rectangle(0, 0, width, height, surface.ink.hex).setOrigin(0, 0);
+    // The theme toggle hangs as its short tab here, clear of the title under it.
+    setThemeSlot(SCENES.campaignStory, themeTabSlot(screen));
     this.#drawPicture(chrome);
     this.#shade(0, chrome.header + 20, width, "top");
     this.#shade(height - chrome.bar - 28, chrome.bar + 28, width, "bottom");
@@ -170,7 +222,9 @@ export class CampaignStoryScene extends GuidedComicScene {
     this.addCta({ x: width - pad - ctaWidth, y: buttonY, width: ctaWidth, height: buttonHeight });
     this.addBack({ x: pad, y: buttonY, width: backWidth, height: buttonHeight });
     this.drawDots(width / 2, height - chrome.bar - 6);
-    this.addPageTap(height - chrome.bar);
+    this.addPageTap(height - chrome.bar, "campaign-story:page");
+    // Whether or not the picture is in yet.
+    this.#letter(chrome, this.#beats[this.current]!.picture);
   }
 
   /** A dark gradient in strips, which the canvas renderer draws as the WebGL one does. */
@@ -186,9 +240,10 @@ export class CampaignStoryScene extends GuidedComicScene {
 
   #drawPicture(chrome: StoryChrome): void {
     this.#settle = null;
-    const { picture } = this.#beats[this.current]!;
-    const art = campaignStoryArtFor(CAMPAIGN_ART, this.#data.campaignId, picture.name);
-    const key = art ? ensurePictureLoaded(this, art, () => this.redraw()) : null;
+    const { picture, pageId, art } = this.#beats[this.current]!;
+    this.#asked.add(pageId);
+    this.#keys.add(art.key);
+    const key = ensurePictureLoaded(this, art, this.#arrived);
     if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcCampaignStoryDebug?: unknown }).__mcCampaignStoryDebug = {
         beat: () => this.current,
@@ -198,16 +253,18 @@ export class CampaignStoryScene extends GuidedComicScene {
       };
     }
     if (!key) return;
+    this.#drawn.add(pageId);
 
     const { width, height } = this.scale.gameSize;
     const screen = { width, height };
     const source = this.textures.get(key).getSourceImage() as { width: number; height: number };
     const crop = chrome.tall ? picture.focus.tall : picture.focus.wide;
-    const framed = picture.framed === true || storyBleed(screen, source, crop).scale > BLEED_MAX_SCALE;
+    const framed =
+      picture.framed === true || storyBleed(screen, source, crop, 1, picture.cutTop).scale > BLEED_MAX_SCALE;
     const image = this.add.image(0, 0, key).setOrigin(0, 0);
     const faded: (Phaser.GameObjects.Image | Phaser.GameObjects.Rectangle)[] = [image];
     const place = (zoom: number): void => {
-      const at = storyBleed(screen, source, crop, zoom);
+      const at = storyBleed(screen, source, crop, zoom, picture.cutTop);
       image.setScale(at.scale).setPosition(at.x, at.y);
     };
     place(1);
@@ -248,7 +305,6 @@ export class CampaignStoryScene extends GuidedComicScene {
     };
     this.#animate();
     this.#settle();
-    this.#letter(chrome, picture);
   }
 
   /** Starts the tween when a picture comes up; a resize or a language switch carries on where it was. */
@@ -300,17 +356,14 @@ export class CampaignStoryScene extends GuidedComicScene {
     if (!speech) return;
     const options = { speaker: speech.name, tail: "none" as const, size: size + 1 };
     const bubble = measure(speechBubble(this, -10000, -10000, widest, speech.text, options));
-    const speechAt = picture.speech?.at?.[shape] ?? "bottom-right";
-    let { x, y } = storyAnchor(speechAt, safe, { width: bubble.width + 5, height: bubble.height + 5 });
+    let { x, y } = storyAnchor("bottom-right", safe, { width: bubble.width + 5, height: bubble.height + 5 });
     // Where the two would meet (one anchor, or a narrow screen), the bubble stacks clear of the caption.
     const meets =
       x < captionPlace.x + caption.width &&
       x + bubble.width > captionPlace.x &&
       y < captionPlace.y + caption.height &&
       y + bubble.height > captionPlace.y;
-    if (meets) {
-      y = speechAt.startsWith("top") ? captionPlace.y + caption.height + 10 : captionPlace.y - bubble.height - 12;
-    }
+    if (meets) y = captionPlace.y - bubble.height - 12;
     speechBubble(this, x, y, widest, speech.text, options);
   }
 }

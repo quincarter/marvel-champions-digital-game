@@ -162,5 +162,6 @@ export const COMIC_ES_FNE: Readonly<Record<string, string>> = {
   "No more go-betweens, {you}. Just him, you and whoever is still standing.":
     "Se acabaron los intermediarios, {you}. Solo él, tú y quien quede en pie.",
   "This city answers to me. So will you.": "Esta ciudad responde ante mí. Y tú también lo harás.",
-  "Down he goes, {you}. The city can breathe tonight.": "Cae al fin, {you}. Esta noche la ciudad puede respirar.",
+  "Kingpin has fallen, {you}. The city can breathe tonight.":
+    "Kingpin ha caído, {you}. Esta noche la ciudad puede respirar.",
 };

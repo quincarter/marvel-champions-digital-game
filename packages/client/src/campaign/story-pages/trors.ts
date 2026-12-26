@@ -16,13 +16,13 @@ export const TRORS_STORY_PAGES: readonly StoryPage[] = [
   },
   {
     id: "skull-falls",
-    moment: { kind: "after", scenarioId: "red-skull", result: "won" },
+    moment: { kind: "after", scenarioId: "red-skull" },
     show: "sequence",
     pictures: [
       {
         name: "skull-d",
         focus: portrait(0.15, 0.7),
-        caption: "The Skull goes down, {you}, and this time he stays there.",
+        caption: "Red Skull has fallen, {you}, and this time he stays down.",
         framed: true,
       },
     ],

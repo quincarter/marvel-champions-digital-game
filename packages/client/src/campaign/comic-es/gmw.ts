@@ -176,7 +176,9 @@ export const COMIC_ES_GMW: Readonly<Record<string, string>> = {
   "The front door is wide open, {you}. A thief this proud likes visitors.":
     "La puerta está abierta de par en par, {you}. A un ladrón tan orgulloso le encantan las visitas.",
   "Tivan raises a glass to his new guests. He is already picking a shelf for you.":
-    "Tivan brinda por sus nuevos invitados. Ya está eligiendo una estantería para ti.",
+    "Tivan brinda por sus nuevos invitados. Ya está eligiendo una estantería para vosotros.",
+  "Tivan raises a glass to his new guest. He is already picking a shelf for you.":
+    "Tivan brinda por su nuevo invitado. Ya está eligiendo una estantería para ti.",
   "The walls are coming down, {you}. Pick a hole and go.":
     "Las paredes se vienen abajo, {you}. Elige un agujero y sal.",
   "Everyone with any sense is running for the door, {you}. Join them.":
@@ -189,6 +191,6 @@ export const COMIC_ES_GMW: Readonly<Record<string, string>> = {
     "Sapiencial, {you}: un pueblo minero en la cabeza de un gigante muerto. No preguntes de dónde sale la mercancía.",
   "The Market is open. Count your units twice, {you}.":
     "El mercado está abierto. Cuenta tus unidades dos veces, {you}.",
-  "That is the Power Stone, {holder}, and you are the one carrying it. Someone will want it back.":
-    "Esa es la Gema del Poder, {holder}, y la llevas encima. Alguien va a querer recuperarla.",
+  "The Power Stone has left Nebula's hands, {holder}, and it is yours to carry now. Someone will want it back.":
+    "La Gema del Poder ya no está en manos de Nébula, {holder}: ahora la llevas tú. Alguien querrá recuperarla.",
 };

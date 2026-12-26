@@ -23,6 +23,8 @@ import type { CampaignRouteStart, CampaignScreenView } from "../shared/campaign-
 import { marketOpenOf } from "../shared/market-open.js";
 import { routeUnfoldedGame } from "../unfolded-game-route.js";
 import { targetOf, type CoverTarget } from "./actions.js";
+import { marketTargetOf } from "../story-route.js";
+import type { CampaignMarketData } from "../routes.js";
 import { coverLoadStateOf } from "./load-state.js";
 import { coverPageModelOf } from "./page-model.js";
 
@@ -43,6 +45,7 @@ export function startCoverScreen(
   let model: CoverModel | null = null;
   /** Whether the runner's very next question is Market-shaped: read without writing the run (`previewNextChoice`). */
   let marketOpenNow = false;
+  let run: CampaignRecord | null = null;
   /** The save would not open: the page offers a retry. */
   let problem: "error" | "missing" | "finished" | null = null;
 
@@ -96,6 +99,7 @@ export function startCoverScreen(
     if (outcome.status === "stale" || (outcome.status === "ok" && outcome.value === null)) return;
     const read = outcome.status === "ok" ? outcome.value : null;
     const record = read?.record ?? null;
+    run = record;
     // A run that was asked for and has no save is a missing save, never a fresh campaign.
     const loadState = coverLoadStateOf(runId, record, outcome.status === "error", read?.finishedRefused ?? false);
     const content = campaignRecordOf(campaignId, record ?? undefined);
@@ -118,7 +122,9 @@ export function startCoverScreen(
     if (event.type === "retry") return void load();
     if (!model || problem) return;
     const target = targetOf(event, model, runId, marketOpenNow);
-    if (target) go(target);
+    if (!target) return;
+    // The map and the Cover both open the Market: its story page stands in front of either way.
+    go(target.key === SCENES.campaignMarket ? marketTargetOf(run, target.data as CampaignMarketData) : target);
   };
 
   host.element.addEventListener(COVER_EVENT, (event) => heard(event.detail));

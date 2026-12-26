@@ -175,12 +175,36 @@ function ensureTextureLoaded(
   loads.set(key, waiters);
   const settle = (source: HTMLImageElement | HTMLCanvasElement | null): void => {
     loads.delete(key);
-    if (source && !textures.exists(key)) textures.addImage(key, source as HTMLImageElement);
+    // Every scene that asked has let it go (`releasePicture`): nothing is uploaded.
+    if (source && waiters.length > 0 && !textures.exists(key)) textures.addImage(key, source as HTMLImageElement);
     notify(textures, loads, source ? waiters : []);
     if (!source) for (const listener of [...failureListeners]) listener(key);
   };
   decode().then(settle, () => settle(null));
   return null;
+}
+
+/**
+ * Drops `scene`'s claim on the texture `key`: it stops waiting for a load still in flight (which then adds nothing
+ * unless another scene waits too), and a loaded texture is removed unless another scene has an object drawing it.
+ */
+export function releasePicture(scene: Phaser.Scene, key: string): void {
+  const waiting = inFlight.get(scene.textures)?.get(key);
+  if (waiting) {
+    for (let i = waiting.length - 1; i >= 0; i -= 1) if (waiting[i]!.scene === scene) waiting.splice(i, 1);
+    return;
+  }
+  if (!scene.textures.exists(key)) return;
+  interface Drawn {
+    readonly texture?: { readonly key: string };
+    readonly list?: readonly unknown[];
+  }
+  const draws = (object: unknown): boolean => {
+    const { texture, list } = object as Drawn;
+    return texture?.key === key || (list?.some(draws) ?? false);
+  };
+  if (scene.game.scene.scenes.some((other) => other !== scene && (other.children?.list.some(draws) ?? false))) return;
+  scene.textures.remove(key);
 }
 
 /** How long arrived pictures wait for the rest of their batch before their scenes are told anyway. */

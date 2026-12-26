@@ -12,8 +12,12 @@ import type { ComicBeat } from "../campaign/story.js";
 import { scenarioIntroIn, type ScenarioIntro } from "../campaign/scenario-intros.js";
 import { t } from "../i18n/translate.js";
 import { appSession } from "../session.js";
+import { ink, surface, typeRole } from "../tokens.js";
+import { campaignFrame } from "../ui/campaign-chrome.js";
 import { drawComicLettering, drawComicReaderPicture, type ComicReaderTween } from "../ui/comic-reader.js";
+import { textStyle } from "../ui/theme.js";
 import { goToScreen } from "../ui/transitions.js";
+import { fitText, label } from "../ui/widgets.js";
 import {
   comicReaderViewOf,
   introCtaLabelOf,
@@ -88,7 +92,59 @@ export class ScenarioIntroScene extends GuidedComicScene {
     goToScreen(this, phase === "setup" ? SCENES.setupDeal : SCENES.board);
   }
 
-  protected drawBeat(rect: Rect, tween: ComicReaderTween | undefined): void {
+  /** The header over an ink page, the picture between it and the dots, and the action bar. */
+  protected drawScreen(): void {
+    const { width, height, phone } = campaignFrame(this);
+    this.add.rectangle(0, 0, width, height, surface.ink.hex).setOrigin(0, 0);
+
+    // Header: the billing and SKIP, on ink like the campaign reader.
+    const headerPad = phone ? 16 : 24;
+    const skipRect: Rect = { x: width - headerPad - (phone ? 78 : 96), y: 14, width: phone ? 78 : 96, height: 30 };
+    this.addSkip(skipRect);
+    const heading = this.heading();
+    label(this, headerPad, 14, heading.kicker, typeRole.label, surface.paper.hex, ink.label);
+    const title = this.add
+      .text(
+        headerPad,
+        26,
+        heading.title.toUpperCase(),
+        textStyle({ ...typeRole.barTitle, size: phone ? 22 : 30 }, surface.paper.hex),
+      )
+      .setOrigin(0, 0);
+    fitText(title, skipRect.x - headerPad - 12, phone ? 22 : 30);
+    const headerBottom = Math.max(title.y + title.height, 60) + 12;
+
+    const actionBarHeight = phone ? 68 : 88;
+    const dotsHeight = 22;
+    this.#drawBeat(
+      {
+        x: 0,
+        y: headerBottom,
+        width,
+        height: Math.max(0, height - actionBarHeight - dotsHeight - headerBottom),
+      },
+      this.panning(),
+    );
+
+    this.drawDots(width / 2, height - actionBarHeight - dotsHeight / 2);
+
+    const barY = height - actionBarHeight;
+    this.add.rectangle(0, barY, width, actionBarHeight, surface.ink.hex).setOrigin(0, 0);
+    const ctaPad = phone ? 12 : 16;
+    const ctaHeight = phone ? 52 : 62;
+    const ctaY = barY + (actionBarHeight - ctaHeight) / 2;
+    const isFirst = this.current === 0;
+    const backWidth = !isFirst ? (phone ? 64 : 110) : 0;
+    const backGap = !isFirst ? 10 : 0;
+    const ctaWidth = phone
+      ? width - ctaPad * 2 - backWidth - backGap
+      : Math.min(425, width - ctaPad * 2 - backWidth - backGap);
+    this.addCta({ x: width - ctaPad - ctaWidth, y: ctaY, width: ctaWidth, height: ctaHeight });
+    this.addBack({ x: ctaPad, y: ctaY, width: backWidth, height: ctaHeight });
+    this.addPageTap(barY, "scenario-intro:page");
+  }
+
+  #drawBeat(rect: Rect, tween: ComicReaderTween | undefined): void {
     const intro = this.#intro!;
     const { game } = appSession().store.state;
     const rosterIds = game?.players.map((player) => game.instances[player.identity.instanceId]?.cardId ?? "") ?? [];

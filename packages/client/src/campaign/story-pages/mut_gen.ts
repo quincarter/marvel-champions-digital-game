@@ -10,7 +10,8 @@ export const MUT_GEN_STORY_PAGES: readonly StoryPage[] = [
       {
         name: "future-c",
         focus: portrait(0.02, 0.5),
-        caption: "This is where it ends if the Sentinels win, {you}: a burning city and nobody left to help.",
+        caption:
+          "This is where it ends if the Sentinels win, {you}: a burning city, and almost nobody left to stand against them.",
       },
       {
         name: "future-a",

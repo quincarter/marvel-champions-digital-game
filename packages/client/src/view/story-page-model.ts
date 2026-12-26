@@ -14,17 +14,14 @@ import { seededPick } from "./seeded-pick.js";
 export type StoryStop =
   | { readonly kind: "market"; readonly nodeId: string }
   | { readonly kind: "briefing"; readonly nodeId: string }
-  | { readonly kind: "over"; readonly nodeId: string; readonly result: "won" | "lost" };
+  | { readonly kind: "won"; readonly nodeId: string };
 
 type StoryRecord = Pick<CampaignRecord, "history" | "shared" | "seats">;
 
 /** The pages due at this stop, in the order they are read. */
 export function storyPagesAt(pages: readonly StoryPage[], stop: StoryStop, record: StoryRecord): readonly StoryPage[] {
-  if (stop.kind === "over") {
-    return pages.filter(
-      ({ moment }) =>
-        moment.kind === "after" && !moment.when && moment.scenarioId === stop.nodeId && moment.result === stop.result,
-    );
+  if (stop.kind === "won") {
+    return pages.filter(({ moment }) => moment.kind === "after" && !moment.when && moment.scenarioId === stop.nodeId);
   }
   const of = (kind: "market" | "before") =>
     pages.filter(({ moment }) => moment.kind === kind && moment.scenarioId === stop.nodeId);
@@ -35,7 +32,7 @@ export function storyPagesAt(pages: readonly StoryPage[], stop: StoryStop, recor
     const last = record.history.at(-1);
     return (
       last?.nodeId === moment.scenarioId &&
-      last.outcome === moment.result &&
+      last.outcome === "won" &&
       logConditionHolds(
         moment.when,
         record.shared,
@@ -43,7 +40,7 @@ export function storyPagesAt(pages: readonly StoryPage[], stop: StoryStop, recor
       )
     );
   });
-  return [...waited, ...of("market"), ...of("before")];
+  return [...waited, ...of("before")];
 }
 
 /** The pictures of a page this run reads, leaving out the ones there is no file for. */
@@ -71,8 +68,9 @@ export function storyHolderOf(page: StoryPage, record: Pick<CampaignRecord, "sha
 /** Hero names already in the player's language. */
 export interface StoryCast {
   readonly you: string;
-  readonly friend?: string;
   readonly holder?: string;
+  /** More than one hero is seated. */
+  readonly together?: boolean;
 }
 
 export interface StoryWords {
@@ -84,9 +82,8 @@ export function storyWords(picture: StoryPicture, cast: StoryCast, lang: CardLan
   const named = (words: string): string =>
     comicTextIn(words, lang)
       .replaceAll("{you}", cast.you)
-      .replaceAll("{friend}", cast.friend ?? "")
       .replaceAll("{holder}", cast.holder ?? cast.you);
-  const caption = named(cast.friend || !picture.solo ? picture.caption : picture.solo);
+  const caption = named(cast.together || !picture.solo ? picture.caption : picture.solo);
   const speech = picture.speech;
   return {
     caption,
@@ -145,22 +142,23 @@ export interface BleedPlacement {
 /**
  * A picture covering the whole screen, centred on the middle of `crop` as far as it can be without showing anything
  * outside the picture. A band too tall for the screen shows from its top, where the faces are. `zoom` above 1 is the
- * slow drift.
+ * slow drift; `cutTop` of the picture's height is never shown, zooming in if that takes it.
  */
-export function storyBleed(screen: Size, source: Size, crop: StoryCrop, zoom = 1): BleedPlacement {
-  const scale = Math.max(screen.width / source.width, screen.height / source.height) * zoom;
+export function storyBleed(screen: Size, source: Size, crop: StoryCrop, zoom = 1, cutTop = 0): BleedPlacement {
+  const scale = Math.max(screen.width / source.width, screen.height / (source.height * (1 - cutTop))) * zoom;
   const place = (room: number, size: number, middle: number): number =>
     Math.min(0, Math.max(room - size * scale, room / 2 - middle * size * scale));
   const tall = crop.y1 - crop.y0;
   const cut = tall < 1 && tall * source.height * scale > screen.height;
+  const y = place(
+    screen.height,
+    source.height,
+    cut ? crop.y0 + screen.height / (2 * source.height * scale) : (crop.y0 + crop.y1) / 2,
+  );
   return {
     scale,
     x: place(screen.width, source.width, (crop.x0 + crop.x1) / 2),
-    y: place(
-      screen.height,
-      source.height,
-      cut ? crop.y0 + screen.height / (2 * source.height * scale) : (crop.y0 + crop.y1) / 2,
-    ),
+    y: Math.min(y, -cutTop * source.height * scale || 0),
   };
 }
 

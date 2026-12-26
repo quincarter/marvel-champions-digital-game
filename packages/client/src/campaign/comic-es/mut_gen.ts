@@ -190,8 +190,8 @@ export const COMIC_ES_MUT_GEN: Readonly<Record<string, string>> = {
   "Magneto stops holding back. Metal bends for him, and so do the walls.":
     "Magneto deja de contenerse. El metal se dobla ante él, y las paredes también.",
   // Story pages (#1682).
-  "This is where it ends if the Sentinels win, {you}: a burning city and nobody left to help.":
-    "Así acaba todo si ganan los Centinelas, {you}: una ciudad en llamas y nadie que pueda ayudar.",
+  "This is where it ends if the Sentinels win, {you}: a burning city, and almost nobody left to stand against them.":
+    "Así acaba todo si ganan los Centinelas, {you}: una ciudad en llamas y casi nadie que les haga frente.",
   "That future is reaching back for this one. Don't let it get a grip, {you}.":
     "Ese futuro quiere atrapar este presente. No dejes que lo agarre, {you}.",
 };

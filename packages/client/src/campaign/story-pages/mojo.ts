@@ -10,6 +10,8 @@ export const MOJO_STORY_PAGES: readonly StoryPage[] = [
       {
         name: "mojo-a",
         focus: portrait(0.38, 0.85),
+        // Its two printed balloons.
+        cutTop: 0.17,
         caption: "Look up, {you}. Your new producer likes a big entrance, and you are in his next number.",
       },
       {

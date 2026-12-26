@@ -9,14 +9,14 @@ export const SM_STORY_PAGES: readonly StoryPage[] = [
     pictures: [
       {
         name: "six-b",
-        focus: portrait(0.12, 0.6),
+        focus: portrait(0.07, 0.6),
         at: { tall: "bottom-left", wide: "bottom-right" },
         caption: "All of them at once, {you}. Somebody has been making friends.",
       },
       {
         name: "six-c",
-        focus: portrait(0.18, 0.65),
-        at: { tall: "bottom-left", wide: "bottom-right" },
+        focus: portrait(0.26, 0.65),
+        at: { tall: "bottom-left", wide: "top-left" },
         caption: "They close in from every side. Falling is allowed, {you}. Staying down is not.",
       },
     ],

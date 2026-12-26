@@ -29,8 +29,16 @@ function read(storage: PrefStorage | null): Seen {
 
 const listOf = (value: unknown): readonly string[] => (Array.isArray(value) ? (value as string[]) : []);
 
+/** This app session's reads, so a full or blocked store never sends the player back to a page for good. */
+const session = new Map<string, Set<string>>();
+
+/** Not shown again until the app is next opened: a page whose picture never came up, so it is not stored as read. */
+export function holdStoryPages(runId: string, pageIds: readonly string[]): void {
+  session.set(runId, new Set([...(session.get(runId) ?? []), ...pageIds]));
+}
+
 export function storyPagesSeen(runId: string, storage: PrefStorage | null = browserStorage()): ReadonlySet<string> {
-  return new Set(listOf(read(storage)[runId]));
+  return new Set([...listOf(read(storage)[runId]), ...(session.get(runId) ?? [])]);
 }
 
 export function rememberStoryPagesSeen(
@@ -38,12 +46,14 @@ export function rememberStoryPagesSeen(
   pageIds: readonly string[],
   storage: PrefStorage | null = browserStorage(),
 ): void {
+  if (pageIds.length === 0) return;
+  holdStoryPages(runId, pageIds);
   try {
     const { [runId]: run, ...others } = read(storage);
     const next = [...new Set([...listOf(run), ...pageIds])];
     const kept = Object.entries(others).slice(-(KEEP - 1));
     storage?.setItem(STORY_PAGES_SEEN_KEY, JSON.stringify({ ...Object.fromEntries(kept), [runId]: next }));
   } catch {
-    // A full or blocked store only means a page may be shown again.
+    // A full or blocked store: the session's note above still holds it until the app is closed.
   }
 }

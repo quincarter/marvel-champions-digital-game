@@ -29,8 +29,6 @@ export interface StoryAnchors {
 }
 
 export interface StorySpeech {
-  /** Bottom right unless said. */
-  readonly at?: StoryAnchors;
   /** Who says it, billed over the bubble. */
   readonly name: string;
   readonly nameEs: string;
@@ -43,9 +41,11 @@ export interface StoryPicture {
   readonly focus: StoryFocus;
   /** The caption's anchor; bottom left unless said. */
   readonly at?: StoryAnchors;
-  /** `{you}` is the first seat's hero, `{friend}` the second's, `{holder}` the hero the `when` field names. */
+  /** The share of the picture's height never shown, from the top: a printed balloon the title would lie on. */
+  readonly cutTop?: number;
+  /** `{you}` is the first seat's hero, `{holder}` the hero the `when` field names. */
   readonly caption: string;
-  /** The caption when there is no second hero. Required when `caption` names `{friend}`. */
+  /** The caption for a run of one hero, where `caption` speaks to several. */
   readonly solo?: string;
   readonly speech?: StorySpeech;
   /** A small picture: framed like a comic panel, never stretched much past its own size. */
@@ -55,18 +55,13 @@ export interface StoryPicture {
 export type StoryMoment =
   /** The scenario's briefing is ready. */
   | { readonly kind: "before"; readonly scenarioId: string }
-  /** The Market opens while this scenario is being set up; if it never does, shown with the `before` pages. */
+  /** The Market opens while this scenario is being set up. */
   | { readonly kind: "market"; readonly scenarioId: string }
   /**
-   * The scenario is over. Without `when` it plays between the game and the Aftermath. With `when` the log has to be
+   * The scenario is won. Without `when` it plays between the game and the Aftermath. With `when` the log has to be
    * written first, so it plays at the next briefing.
    */
-  | {
-      readonly kind: "after";
-      readonly scenarioId: string;
-      readonly result: "won" | "lost";
-      readonly when?: LogCondition;
-    };
+  | { readonly kind: "after"; readonly scenarioId: string; readonly when?: LogCondition };
 
 export interface StoryPage {
   /** Unique in its box: what "already read" is remembered by. */

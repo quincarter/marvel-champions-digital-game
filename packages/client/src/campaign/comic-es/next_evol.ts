@@ -151,5 +151,5 @@ export const COMIC_ES_NEXT_EVOL: Readonly<Record<string, string>> = {
     "El poder de Hope se está descontrolando. Acaba con esto antes de que acabe con todo.",
   // Story pages (#1682).
   "Hope grew up in ruins like these, {you}. Somebody always wants her. Stand in the way.":
-    "Hope creció entre ruinas como estas, {you}. Siempre hay alguien que la quiere atrapar. Ponte en medio.",
+    "Hope creció entre ruinas como estas, {you}. Siempre hay alguien que quiere atraparla. Ponte en medio.",
 };

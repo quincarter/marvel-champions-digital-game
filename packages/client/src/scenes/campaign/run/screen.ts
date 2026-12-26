@@ -19,6 +19,8 @@ import { SCENES } from "../../keys.js";
 import type { CampaignRunData } from "../routes.js";
 import type { CampaignRouteStart, CampaignScreenView } from "../shared/campaign-screen-host.js";
 import { marketOpenOf } from "../shared/market-open.js";
+import { marketTargetOf } from "../story-route.js";
+import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { LOADING, type StatusState } from "../status/status-state.js";
 import { routeUnfoldedGame } from "../unfolded-game-route.js";
 import { loadRun } from "./load.js";
@@ -40,6 +42,7 @@ export function startRunScreen(
   /** The place on the map the player chose; null for where the crew is. */
   let selected: string | null = data.place ?? null;
   let campaignId = "";
+  let run: CampaignRecord | null = null;
   let status: StatusState | null = LOADING;
 
   const go = (key: string, to: object): void => {
@@ -101,6 +104,7 @@ export function startRunScreen(
     // game) and Back; the finished mission is never offered.
     if (outcome.value === "refused") return fail(t("run.finishedGame"), true);
     const { record } = outcome.value;
+    run = record;
     const chart = campaignMapOf(outcome.value.campaignId);
     const market = chart ? await host.load("market", () => marketOpenOf(record)) : null;
     if (market?.status === "stale") return;
@@ -143,8 +147,10 @@ export function startRunScreen(
         return screen.launch(SCENES.inspect, {
           card: { cardId: detail.cardId as CardId, face: { kind: "front" } },
         });
-      case "market":
-        return go(SCENES.campaignMarket, { runId: data.runId, answers: [] });
+      case "market": {
+        const to = marketTargetOf(run, { runId: data.runId, answers: [] });
+        return go(to.key, to.data);
+      }
       case "briefing":
         return go(SCENES.campaignBriefing, { runId: data.runId });
       case "finale":

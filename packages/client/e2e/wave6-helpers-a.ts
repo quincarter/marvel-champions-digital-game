@@ -55,7 +55,7 @@ export const RAW_TEXT = /\(Not printed|\bundefined\b|\[object|\bNaN\b/i;
 /** Installs the shared text helpers plus this file's visible-text walker, before the client's own script runs. */
 export async function installWave6Helpers(page: Page): Promise<void> {
   await installPageHelpers(page);
-  // Story pages (#1682) stand before many Briefings; `campaign-story-page.spec.ts` covers them and switches them back on.
+  // Story pages (#1682) stand before many Briefings; `campaign-story-page.spec.ts` covers them, and does not install these helpers.
   await page.addInitScript(() => void ((globalThis as { __mcNoStoryPages?: boolean }).__mcNoStoryPages = true));
   await page.addInitScript(() => {
     interface Obj {

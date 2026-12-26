@@ -44,3 +44,39 @@ test("a story page shows before its mission, leads on to the Briefing, and does 
   expect(await activeScenes(page)).not.toContain("CampaignStory");
   expect(errors).toEqual([]);
 });
+
+test("the map's way to the Market reads the Market's page first", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = trackErrors(page);
+  await openApp(page, "screen=campaign-map&stop=afterIssue1", { landing: "CampaignRun" });
+  await clickStop(page, "market", "CampaignRun");
+  await waitForScene(page, "CampaignStory", 40_000);
+  await atBeat(page, 0);
+  await clickStop(page, "next", "CampaignStory");
+  await atBeat(page, 1);
+  await clickStop(page, "next", "CampaignStory");
+  await waitForScene(page, "CampaignMarket", 60_000);
+  expect(errors).toEqual([]);
+});
+
+test("with a store that will not write, a read page still does not send the player back", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.addInitScript(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key === "mc-story-pages-seen") throw new DOMException("full", "QuotaExceededError");
+      write.call(this, key, value);
+    };
+  });
+  const errors = trackErrors(page);
+  await openApp(page, "screen=campaign-briefing&campaign=shadowland", { landing: "CampaignStory" });
+  await atBeat(page, 0);
+  await clickStop(page, "next", "CampaignStory");
+  await atBeat(page, 1);
+  await clickStop(page, "next", "CampaignStory");
+  await waitForScene(page, "CampaignBriefing", 40_000);
+  await settle(page);
+  await page.waitForTimeout(2000);
+  expect(await activeScenes(page)).not.toContain("CampaignStory");
+  expect(errors).toEqual([]);
+});

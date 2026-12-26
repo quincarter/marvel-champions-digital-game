@@ -22,13 +22,13 @@ export const FNE_STORY_PAGES: readonly StoryPage[] = [
   },
   {
     id: "kingpin-falls",
-    moment: { kind: "after", scenarioId: "kingpin", result: "won" },
+    moment: { kind: "after", scenarioId: "kingpin" },
     show: "sequence",
     pictures: [
       {
         name: "kingpin-d",
         focus: portrait(0.25, 0.8),
-        caption: "Down he goes, {you}. The city can breathe tonight.",
+        caption: "Kingpin has fallen, {you}. The city can breathe tonight.",
         framed: true,
       },
     ],
