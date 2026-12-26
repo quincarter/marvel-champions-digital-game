@@ -1,3 +1,0 @@
-kind: Fixed
-body: A tap in the instant a panel over the table redraws is no longer lost, such as on Peek at table or an interrupt's answer (#1655).
-time: 2026-12-23T19:42:12.6926207-05:00

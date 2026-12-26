@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'Setting up the table: resting the mouse on the revealed setup card shows the whole card beside the decision, instead of part of it hidden under the card selection window. A card hovered while peeking at the table opens clear of the decision banner too, and one hovered in a replay clear of the replay bar (#1687, reported by @zackburnley)'
-time: 2026-12-25T09:30:52.1503817-05:00

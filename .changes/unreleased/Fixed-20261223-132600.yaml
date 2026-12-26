@@ -1,3 +1,0 @@
-kind: Fixed
-body: In an online room, the "Only one option", "no option left" and "not offered" notices open only for the player making the choice; everyone else reads it in the log (#1655)
-time: 2026-12-23T13:26:00.5663775-05:00

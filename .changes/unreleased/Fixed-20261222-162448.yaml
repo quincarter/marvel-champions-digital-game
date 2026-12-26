@@ -1,3 +1,0 @@
-kind: Fixed
-body: Undoing a failed "use the account's saves" keeps a game you have played since whole, instead of mixing it with the one it replaced (#1159)
-time: 2026-12-22T16:24:48.1017648-05:00
