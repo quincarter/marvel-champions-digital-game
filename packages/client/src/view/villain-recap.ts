@@ -303,13 +303,16 @@ function allyTiles(before: GameState | null, after: GameState, deps: EngineDeps,
     const hurt = allies.filter((ally) => ally.stayed);
     const gone = allies.filter((ally) => !ally.stayed);
     const tiles: RecapChange[] = [];
-    if (hurt.length > 0) {
+    const sum = (hp: "from" | "to"): number => hurt.reduce((total, ally) => total + ally[hp], 0);
+    // One ally's healing can hide another's damage in the sum ("6 → 6"), so then each has a tile.
+    if (hurt.length > 1 && sum("from") === sum("to")) tiles.push(...hurt.flatMap((ally) => tilesOf([ally])));
+    else if (hurt.length > 0) {
       tiles.push(
         tile({
           kind: "allyHp",
           label: labelOf(hurt),
-          from: hurt.reduce((sum, ally) => sum + ally.from, 0),
-          to: hurt.reduce((sum, ally) => sum + ally.to, 0),
+          from: sum("from"),
+          to: sum("to"),
           max: hurt.length === 1 ? (maxHitPoints(after, hurt[0]!.id, deps) ?? null) : null,
         }),
       );

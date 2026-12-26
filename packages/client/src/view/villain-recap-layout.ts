@@ -2,13 +2,14 @@
  * The held-open villain-phase recap's own layout (D3 desktop, T3 tablet, P4 phone;
  * artifacts/design-screenshots/villain-phase/).
  *
- *  - **Desktop (D3):** header (title, subtitle, Hide), the "what changed" tiles in one row, then five step columns
- *    side by side (widths weighted by how much each usually holds), and a footer: the auto-advance toggle and its
- *    hint on the left, FULL LOG and the red START PLAYER PHASE on the right.
+ *  - **Desktop (D3):** header (title, subtitle, Hide), the "what changed" tiles (wrapped once narrow), then five step
+ *    columns side by side (widths weighted by how much each usually holds), and a footer: the auto-advance toggle and
+ *    its hint on the left, FULL LOG and the red START PLAYER PHASE on the right.
  *  - **Tablet (T3):** the step columns sit left (steps 1-2, then 3-5) and a "WHAT CHANGED" rail runs down the right
  *    with the toggle and the CTA at its foot; FULL LOG moves up beside Hide. Tablet portrait has the room for one
  *    steps column only, so it stacks all five.
- *  - **Phone (P4):** tiles in a short grid, one column of steps, then toggle + FULL LOG and the CTA at the foot.
+ *  - **Phone (P4), held sideways too:** tiles in a short grid, one column of steps, then toggle + FULL LOG and the
+ *    CTA at the foot.
  *
  * Every steps region is a scrolling viewport (`ui/scroll-region.ts`); the scene draws the steps top to bottom into it.
  * Pure function of `bounds`, the form factor and the tile count: no text measurement.
@@ -30,7 +31,8 @@ const TILE_MIN = 110;
 const COLUMN_WEIGHTS = [1, 1.8, 1, 1.6, 0.95];
 
 /** The margin the ordinary layout keeps around its panel: a docked tab panel is inflated by it, to fill the dock's own. */
-export const recapMarginFor = (formFactor: FormFactor): number => (formFactor === "phone" ? MARGIN_PHONE : MARGIN_WIDE);
+export const recapMarginFor = (formFactor: FormFactor): number =>
+  formFactor === "phone" || formFactor === "phoneLandscape" ? MARGIN_PHONE : MARGIN_WIDE;
 
 /** `count` tiles across `width`, in as many rows as keep each at least `TILE_MIN` wide, and where they end. */
 function tileGrid(x: number, top: number, width: number, count: number, gap: number, height: number) {
@@ -63,8 +65,8 @@ export interface VillainRecapLayout {
   /** One rect per "what changed" tile, in order. */
   readonly tiles: readonly Rect[];
   /**
-   * The tiles scroll with the steps, at the head of the first region: a small phone's docked recap with three rows of
-   * them would leave the steps no room at all.
+   * The tiles scroll with the steps, at the head of the first region: a phone where they would leave the steps less
+   * than `PHONE_STEPS_MIN`.
    */
   readonly tilesScroll?: true;
   /** The scrolling viewports the five steps are drawn into. */
@@ -89,7 +91,7 @@ export function villainRecapLayout(bounds: Rect, formFactor: FormFactor, tileCou
   // Held sideways a phone is too short for five columns under a row of tiles: the phone's one column scrolls instead.
   const phone = formFactor === "phone" || formFactor === "phoneLandscape";
   const tablet = formFactor === "tabletLandscape" || formFactor === "tabletPortrait";
-  const margin = phone ? MARGIN_PHONE : MARGIN_WIDE;
+  const margin = recapMarginFor(formFactor);
   const pad = phone ? PAD_PHONE : PAD_WIDE;
   const panel: Rect = {
     x: bounds.x + margin,

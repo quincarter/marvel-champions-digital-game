@@ -356,6 +356,22 @@ describe("villainRecapOf: a boost card that hurts allies (#1712)", () => {
     expect(row.effects.filter((line) => line.startsWith("Iron Man took"))).toHaveLength(1);
   });
 
+  test("a divided attack names every share", () => {
+    const recap = recapFrom(withRadioactiveMan("31031"));
+    const row = recap.columns[1]!.entries.find((entry) => entry.headline.startsWith("Bombshell"))!;
+    for (const name of ["Iron Man", "Tigra", "Mockingbird"]) {
+      expect(row.effects.filter((line) => line.startsWith(`${name} took`))).toHaveLength(1);
+    }
+  });
+
+  test("allies whose healing and damage cancel out are named apart", () => {
+    const recap = recapFrom(patch(table, TIGRA, { damage: 1 }), (after) => patch(after, TIGRA, { damage: 0 }));
+    expect(allyTiles(recap)).toMatchObject([
+      { label: "TIGRA", from: 2, to: 3 },
+      { label: "MOCKINGBIRD", from: 3, to: 2 },
+    ]);
+  });
+
   test("an ally no player controls keeps a tile of its own", () => {
     const tigra = idOf(table, TIGRA);
     const host = table.activeVillainId!;
