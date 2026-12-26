@@ -196,7 +196,7 @@ test("a captured card goes on display, and the pile opens as a gallery a swipe p
   await settle(page, { quietMs: 600, maxMs: 5000 });
   await withStore(page, RETRIEVE);
   const returning = await waitFor(
-    async () => (await hook<Museum>(page, "__mcBoardDebug", "museum"))!.returning,
+    async () => (await hook<Museum>(page, "__mcBoardDebug", "scenery"))!.returning,
     "the returning card",
     10_000,
   );
@@ -217,7 +217,7 @@ test("a captured card goes on display, and the pile opens as a gallery a swipe p
   }
   await page.screenshot({ path: info.outputPath("museum-return.png") });
   await waitFor(
-    async () => ((await hook<Museum>(page, "__mcBoardDebug", "museum"))!.returning ? null : true),
+    async () => ((await hook<Museum>(page, "__mcBoardDebug", "scenery"))!.returning ? null : true),
     "it goes",
     10_000,
   );
@@ -229,11 +229,11 @@ test("Escape the Museum's alarm is a still light that takes no press", async ({ 
   const phone = info.project.name === "phone";
   const errors = trackPageErrors(page);
   await openBattle(page, "afterIssue2");
-  const before = (await hook<Museum>(page, "__mcBoardDebug", "museum"))!;
+  const before = (await hook<Museum>(page, "__mcBoardDebug", "scenery"))!;
   expect(before.sounding).toBe(false);
   expect(before.light?.key).toBe("museum-light-alarm");
   await page.waitForTimeout(1500);
-  expect((await hook<Museum>(page, "__mcBoardDebug", "museum"))!.light).toEqual(before.light);
+  expect((await hook<Museum>(page, "__mcBoardDebug", "scenery"))!.light).toEqual(before.light);
   expect(await shown(page, "ALARM", "Board")).toBe(false);
   await page.screenshot({ path: info.outputPath("museum-alarm.png") });
 
@@ -258,7 +258,7 @@ test.describe("with motion on", () => {
     await installWave6Helpers(page);
     await openApp(page, "screen=campaign-battle&campaign=gmw&stop=afterIssue2", { landing: "Board" });
     await withStore(page, ANSWER_ALL);
-    const museum = () => hook<Museum>(page, "__mcBoardDebug", "museum");
+    const museum = () => hook<Museum>(page, "__mcBoardDebug", "scenery");
     // The opening waits for the Team-Up splash to go, so the lettering is caught while it plays.
     await waitFor(
       async () => {
