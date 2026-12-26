@@ -172,4 +172,23 @@ export const COMIC_ES_GMW: Readonly<Record<string, string>> = {
     "El tejado no es una salida. Es un callejón sin salida con vistas.",
   "You cannot catch what is already gone.": "No podéis atrapar lo que ya se ha ido.",
   "Justice is not negotiated. It is delivered.": "La justicia no se negocia. Se imparte.",
+  // Story pages (#1682).
+  "The front door is wide open, {you}. A thief this proud likes visitors.":
+    "La puerta está abierta de par en par, {you}. A un ladrón tan orgulloso le encantan las visitas.",
+  "Tivan raises a glass to his new guests. He is already picking a shelf for you.":
+    "Tivan brinda por sus nuevos invitados. Ya está eligiendo una estantería para ti.",
+  "The walls are coming down, {you}. Pick a hole and go.":
+    "Las paredes se vienen abajo, {you}. Elige un agujero y sal.",
+  "Everyone with any sense is running for the door, {you}. Join them.":
+    "Todo el que tiene dos dedos de frente corre hacia la puerta, {you}. Haz lo mismo.",
+  "The alarms drew a crowd, {you}. Keep your head down and your feet moving.":
+    "Las alarmas han atraído a una multitud, {you}. Agacha la cabeza y no pares.",
+  "Some people plan their exits, {you}. Find yours before the doors lock.":
+    "Hay quien planea su salida, {you}. Encuentra la tuya antes de que se cierren las puertas.",
+  "Knowhere, {you}: a mining town in a dead giant's head. Don't ask where the stock comes from.":
+    "Sapiencial, {you}: un pueblo minero en la cabeza de un gigante muerto. No preguntes de dónde sale la mercancía.",
+  "The Market is open. Count your units twice, {you}.":
+    "El mercado está abierto. Cuenta tus unidades dos veces, {you}.",
+  "That is the Power Stone, {holder}, and you are the one carrying it. Someone will want it back.":
+    "Esa es la Gema del Poder, {holder}, y la llevas encima. Alguien va a querer recuperarla.",
 };

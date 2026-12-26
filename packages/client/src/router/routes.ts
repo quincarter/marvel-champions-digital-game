@@ -59,6 +59,7 @@ export const ROUTES: readonly RouteDef[] = [
   panel("campaign-balanced", "/campaign/balanced", SCENES.campaignBalanced),
   panel("campaign-roster", "/campaign/roster", SCENES.campaignRoster),
   panel("campaign-opener", "/campaign/opener", SCENES.campaignOpener),
+  panel("campaign-story", "/campaign/story", SCENES.campaignStory),
   panel("campaign-briefing", "/campaign/briefing", SCENES.campaignBriefing),
   panel("campaign-market", "/campaign/market", SCENES.campaignMarket),
   panel("campaign-aftermath", "/campaign/aftermath", SCENES.campaignAftermath),

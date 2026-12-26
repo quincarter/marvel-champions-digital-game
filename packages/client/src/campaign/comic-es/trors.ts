@@ -171,4 +171,8 @@ export const COMIC_ES_TRORS: Readonly<Record<string, string>> = {
   "A new body. The old one had become sentimental.": "Un cuerpo nuevo. El viejo se había vuelto sentimental.",
   "Hydra cannot be cut down. Only pruned.": "A Hydra no se la puede talar. Solo podar.",
   "Behold the new world!": "¡Contemplad el nuevo mundo!",
+  // Story pages (#1682).
+  "Every door Hydra opened leads back to him, {you}. Shields up.":
+    "Todas las puertas que abrió Hydra llevan hasta él, {you}. Escudos arriba.",
+  "The Skull goes down, {you}, and this time he stays there.": "Cráneo cae, {you}, y esta vez no se levanta.",
 };

@@ -29,6 +29,7 @@ import { isMarketPendingChoice } from "../../../view/campaign-market-model.js";
 import { applyIssueMode } from "../../../view/campaign-modes-model.js";
 import { SCENES } from "../../keys.js";
 import { routeUnfoldedGame } from "../unfolded-game-route.js";
+import { storyTargetOf } from "../story-route.js";
 import type { CampaignOpenerData } from "../routes.js";
 import type { LoadOutcome } from "../shared/campaign-screen-host.js";
 import type { BriefingState } from "./context.js";
@@ -140,8 +141,31 @@ export class BriefingFlow {
     state.nodeAtLoad = currentNodeIdOf(record);
     state.nodeIds = definition.graph.nodes.map((node) => node.id);
     this.#syncIssue(record);
+    // An issue already composed is ready to read: its story page comes first.
+    if (record.attempt && !state.inProgress && (await this.#story(record))) return;
+    if (!this.#alive) return;
     this.#redraw();
     void this.compose();
+  }
+
+  /** Leaves for the story page due before this briefing, coming back here. False when there is none to show. */
+  async #story(record: CampaignRecord): Promise<boolean> {
+    const nodeId = currentNodeIdOf(record);
+    if (!nodeId) return false;
+    const { replaySeed } = this.#state.data;
+    const story = storyTargetOf(
+      record,
+      { kind: "briefing", nodeId },
+      {
+        key: SCENES.campaignBriefing,
+        data: {
+          runId: record.id,
+          ...(replaySeed === undefined ? {} : { replaySeed }),
+          ...(record.attempt ? { openerReadNodeId: record.attempt.nodeId } : {}),
+        },
+      },
+    );
+    return story !== null && (await this.#go(story.key, story.data));
   }
 
   /** The issue being briefed: its story and number, from the node the record has settled on (none yet, in a choice). */
@@ -188,11 +212,18 @@ export class BriefingFlow {
       // A Market-shaped choice (`view/campaign-market-model.ts`) gets its own screen, never this generic panel —
       // detected by shape (every option prices in the campaign's currency field), never by `campaignId`.
       if (isMarketPendingChoice(result.choice, (id) => campaignCardsById().get(id))) {
-        const went = await this.#go(SCENES.campaignMarket, {
+        const data = {
           runId: record.id,
           answers: state.answers,
           ...(state.data.replaySeed === undefined ? {} : { replaySeed: state.data.replaySeed }),
-        });
+        };
+        const nodeId = currentNodeIdOf(record);
+        const story = nodeId
+          ? storyTargetOf(record, { kind: "market", nodeId }, { key: SCENES.campaignMarket, data })
+          : null;
+        if (story && (await this.#go(story.key, story.data))) return;
+        if (!this.#alive) return;
+        const went = await this.#go(SCENES.campaignMarket, data);
         // Not accepted: the question shows here, as any other, so the page is never left with nothing to answer.
         if (!went && this.#alive) {
           state.pending = result.choice;
@@ -224,6 +255,8 @@ export class BriefingFlow {
         } satisfies CampaignOpenerData);
         if (went || !this.#alive) return;
       }
+      if (!state.inProgress && (await this.#story(result.record))) return;
+      if (!this.#alive) return;
     }
     this.#redraw();
   }

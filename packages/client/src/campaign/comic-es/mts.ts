@@ -125,4 +125,8 @@ export const COMIC_ES_MTS: Readonly<Record<string, string>> = {
   "Thanos needs no lieutenants for this. Only Stones.": "Thanos no necesita lugartenientes para esto. Solo Gemas.",
   "Hela does not bargain. She collects.": "Hela no regatea. Cobra.",
   "Loki wears the Gauntlet like it was always his.": "Loki lleva el Guantelete como si siempre hubiera sido suyo.",
+  // Story pages (#1682).
+  "That smile says he thinks it is already over, {you}. Show him otherwise.":
+    "Esa sonrisa dice que cree que ya ha terminado, {you}. Demuéstrale que no.",
+  "Come closer. I want you to see it happen.": "Acércate. Quiero que veas cómo ocurre.",
 };

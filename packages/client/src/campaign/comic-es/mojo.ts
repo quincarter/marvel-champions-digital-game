@@ -111,4 +111,9 @@ export const COMIC_ES_MOJO: Readonly<Record<string, string>> = {
     "Mojo deja de hacer de presentador. Para él nunca fue un programa. Era una correa, y la llevas puesta.",
   "The set is coming down around the heroes and Mojo is still smiling. The cameras are still on.":
     "El plató se derrumba alrededor de los héroes y Mojo sigue sonriendo. Las cámaras siguen grabando.",
+  // Story pages (#1682).
+  "Look up, {you}. Your new producer likes a big entrance, and you are in his next number.":
+    "Mira arriba, {you}. A tu nuevo productor le gustan las grandes entradas, y sales en su próximo número.",
+  "Somebody else holds the remote, {you}. Smash the set before he picks your next part.":
+    "El mando lo tiene otro, {you}. Rompe el televisor antes de que elija tu próximo papel.",
 };

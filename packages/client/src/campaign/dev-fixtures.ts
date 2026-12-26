@@ -1225,6 +1225,12 @@ export async function seedHiddenEvidenceFixture(service: CampaignService, reveal
   return record;
 }
 
+/** `stop`'s own next case, composed and won but not folded: the live Aftermath's fixture. */
+export async function seedFneWonGame(service: CampaignService, stop: FneRunStop = "fresh"): Promise<WonGame> {
+  const record = await seedFneRun(service, stop);
+  return composeAndFabricateWin(service, record, fneAnswer(false));
+}
+
 /** Fear No Evil with Daredevil and Echo, nothing composed: the Briefing opens on the first-playthrough question. */
 export async function seedFneFresh(
   service: CampaignService,

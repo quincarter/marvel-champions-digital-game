@@ -62,6 +62,7 @@ import type { SessionConfig } from "../engine/host.js";
 import { appSession, campaignService } from "../session.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
 import { SCENES } from "./keys.js";
+import { aftermathTargetOf } from "./campaign/story-route.js";
 import type { MusicButtonScene } from "./music-button.js";
 import { destroyChildren } from "../ui/destroy-children.js";
 import { fadeScreenIn, goToScreen } from "../ui/transitions.js";
@@ -1062,7 +1063,9 @@ export class GameOverScene extends Phaser.Scene {
       this.#status?.setText(t("gameOver.campaignMissing"));
       return;
     }
-    goToScreen(this, SCENES.campaignAftermath, { runId: record.id });
+    const result = appSession().store.state.game?.outcome?.result;
+    const target = aftermathTargetOf(record, campaign.nodeId, result);
+    goToScreen(this, target.key, target.data);
   }
 
   async #rematch(config: SessionConfig): Promise<void> {

@@ -135,4 +135,9 @@ export const COMIC_ES_AOS: Readonly<Record<string, string>> = {
     "Ahora sí puede caer: derrota a Zemo y ganas. El topo se ha unido a él, tiene su espada, y si esta etapa se llena, pierdes.",
   // The villain's stage splash (`stageLines` and `stageNotes`, `scenes/campaign/beat.ts`).
   "Black Widow has stopped holding anything back.": "Viuda Negra ha dejado de contenerse.",
+  // Story pages (#1682).
+  "Somebody has been recruiting, {you}. A full hangar, and nobody in it is on your side.":
+    "Alguien ha estado reclutando, {you}. Un hangar lleno, y nadie de los presentes está de tu lado.",
+  "Zemo has a plan, friends to carry it out and a grudge to share with you, {you}.":
+    "Zemo tiene un plan, amigos para llevarlo a cabo y un rencor que compartir contigo, {you}.",
 };

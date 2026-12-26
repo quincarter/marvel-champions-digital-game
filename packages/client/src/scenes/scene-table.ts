@@ -29,6 +29,7 @@ export const SCENE_LOADERS: Readonly<Record<string, () => Promise<SceneClass>>> 
   [SCENES.campaignBalanced]: () => import("./campaign/balanced.js").then((m) => m.CampaignBalancedScene),
   [SCENES.campaignRoster]: () => import("./campaign/roster.js").then((m) => m.CampaignRosterScene),
   [SCENES.campaignOpener]: () => import("./campaign/opener.js").then((m) => m.CampaignOpenerScene),
+  [SCENES.campaignStory]: () => import("./campaign-story.js").then((m) => m.CampaignStoryScene),
   [SCENES.campaignBriefing]: () => import("./campaign/briefing.js").then((m) => m.CampaignBriefingScene),
   [SCENES.campaignMarket]: () => import("./campaign/market.js").then((m) => m.CampaignMarketScene),
   [SCENES.campaignAftermath]: () => import("./campaign/aftermath.js").then((m) => m.CampaignAftermathScene),

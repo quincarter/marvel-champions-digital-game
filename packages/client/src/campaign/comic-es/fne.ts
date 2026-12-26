@@ -156,4 +156,11 @@ export const COMIC_ES_FNE: Readonly<Record<string, string>> = {
     "Insúltame a mí cuanto quieras, {you}. A ella no le levantarás la voz.",
   "In hero form, discard an Attack event from your hand to make her leave. Kingpin then attacks you, or schemes if he isn't facing you himself yet.":
     "En forma de héroe, descarta un Evento de ataque de tu mano para que se marche. Después, Kingpin te ataca, o ejecuta el Plan si aún no se enfrenta a ti en persona.",
+  // Story pages (#1682).
+  "Every road in this city leads to his door, {you}. Look how big he thinks he is.":
+    "Todos los caminos de esta ciudad llevan a su puerta, {you}. Mira lo grande que se cree.",
+  "No more go-betweens, {you}. Just him, you and whoever is still standing.":
+    "Se acabaron los intermediarios, {you}. Solo él, tú y quien quede en pie.",
+  "This city answers to me. So will you.": "Esta ciudad responde ante mí. Y tú también lo harás.",
+  "Down he goes, {you}. The city can breathe tonight.": "Cae al fin, {you}. Esta noche la ciudad puede respirar.",
 };

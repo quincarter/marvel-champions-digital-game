@@ -195,4 +195,9 @@ export const COMIC_ES_SM: Readonly<Record<string, string>> = {
     "Seis villanos son seis formas de que esto empeore a la vez.",
   "There's no more Osborn under the mask to reason with. Just the two of them, agreeing.":
     "Bajo la máscara ya no queda un Osborn con quien razonar. Solo ellos dos, de acuerdo.",
+  // Story pages (#1682).
+  "All of them at once, {you}. Somebody has been making friends.":
+    "Todos a la vez, {you}. Alguien ha estado haciendo amigos.",
+  "They close in from every side. Falling is allowed, {you}. Staying down is not.":
+    "Te rodean por todas partes. Caerse está permitido, {you}. Quedarse en el suelo, no.",
 };

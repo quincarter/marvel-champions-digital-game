@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { battleStoryOf } from "./battle/index.js";
+import { storyPagesOf } from "./story-pages/index.js";
 import { CARD_NAMES_ES } from "../content/card-names-es.js";
 import { COMIC_TEXT_ES_BY_BOX, HERO_NAMES_ES, comicSpeakerIn, comicTextIn } from "./comic-text-es.js";
 import {
@@ -33,6 +34,8 @@ function beatTextOf(campaignId: string): Set<string> {
   }
   for (const beat of Object.values(battleStoryOf(campaignId)).flat())
     for (const text of [beat.text, beat.solo, beat.note]) if (text) found.add(text);
+  for (const picture of storyPagesOf(campaignId).flatMap((page) => page.pictures))
+    for (const text of [picture.caption, picture.solo, picture.speech?.text]) if (text) found.add(text);
   return found;
 }
 

@@ -33,6 +33,8 @@ export const SCENES = {
   campaignRoster: "CampaignRoster",
   campaignOpener: "CampaignOpener",
   campaignBriefing: "CampaignBriefing",
+  /** A full-page picture at a story moment (`scenes/campaign-story.ts`, #1682). */
+  campaignStory: "CampaignStory",
   /** A Market-shaped pending choice mid-Briefing (`scenes/campaign/market.ts`'s own doc comment on the bounce). */
   campaignMarket: "CampaignMarket",
   campaignAftermath: "CampaignAftermath",

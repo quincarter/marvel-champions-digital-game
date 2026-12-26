@@ -180,4 +180,8 @@ export const COMIC_ES_AOA: Readonly<Record<string, string>> = {
   "Dark Beast stops pretending to help.": "Bestia Oscura deja de fingir que ayuda.",
   "The man in the pyramid has been waiting for this a very long time.":
     "El hombre de la pirámide lleva muchísimo tiempo esperando esto.",
+  // Story pages (#1682).
+  "No more sending others, {you}. This time he walks out himself.":
+    "Se acabó enviar a otros, {you}. Esta vez sale él en persona.",
+  "Show me you are worth keeping.": "Demuéstrame que merece la pena conservarte.",
 };
