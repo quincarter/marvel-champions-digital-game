@@ -14,11 +14,13 @@ import {
   legendLayout,
   scaledGlyphHeight,
   legendRect,
+  legendRectClear,
   raisedOver,
   legendSegments,
   specsSignature,
   zonesHintFits,
 } from "./glyph-placement.js";
+import type { Rect } from "./layout.js";
 
 describe("glyphBesideLabel", () => {
   const button = { x: 100, y: 10, width: 200, height: 36 };
@@ -247,5 +249,40 @@ describe("raisedOver", () => {
       { x: 110, y: 300, width: 60, height: 24 },
     ];
     expect(raisedOver(card, others)).toEqual(card);
+  });
+});
+
+describe("legendRectClear", () => {
+  const viewport = { x: 0, y: 44, width: 1440, height: 856 };
+  const size = { width: 366, height: 26 };
+  const card = { x: 613, y: 794, width: 70, height: 98 };
+  const box = { x: 400, y: 691, width: 640, height: 99 };
+  const hits = (a: Rect, b: Rect) =>
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+  it("is legendRect when that is clear", () => {
+    expect(legendRectClear(card, size, viewport, [])).toEqual(legendRect(card, size, viewport));
+    expect(legendRectClear(card, size, viewport, [{ x: 0, y: 44, width: 300, height: 300 }])).toEqual(
+      legendRect(card, size, viewport),
+    );
+  });
+
+  it("goes over the prompt box it would have covered", () => {
+    expect(hits(legendRect(card, size, viewport), box)).toBe(true);
+    expect(legendRectClear(card, size, viewport, [box])).toEqual({ x: 465, y: 661, ...size });
+  });
+
+  it("climbs over a second thing stacked on the first", () => {
+    const upper = { x: 400, y: 640, width: 640, height: 40 };
+    expect(legendRectClear(card, size, viewport, [box, upper])!.y).toBe(610);
+  });
+
+  it("goes beside a full-height panel, with no room over or under it", () => {
+    const panel = { x: 700, y: 44, width: 300, height: 856 };
+    expect(legendRectClear(card, size, viewport, [panel])).toEqual({ x: 330, y: 764, ...size });
+  });
+
+  it("is not drawn when there is no clear room", () => {
+    expect(legendRectClear(card, size, viewport, [viewport])).toBeNull();
   });
 });

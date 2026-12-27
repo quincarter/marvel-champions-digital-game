@@ -497,7 +497,7 @@ describe("cards sliding as a mat turns round", () => {
     expect(made.box()).toBeNull();
     made.draw(true);
     expect(made.box()!.childElementCount).toBe(0);
-    expect(cue.mock.calls).toEqual([["layout-switch", 0]]);
+    expect(cue.mock.calls).toEqual([["mat-ends-swap", 0]]);
   });
 
   it("ends at a pointer press, which is spent, and takes the box away", async () => {

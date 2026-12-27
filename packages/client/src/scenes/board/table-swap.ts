@@ -60,7 +60,7 @@ export class TableSwap {
   #waiting: (() => void) | null = null;
   readonly #slide = new TableSlide();
   /** Called as a switch begins, by the sound's name and how far into the switch it comes. Sounds hang here. */
-  onCue: ((name: "layout-switch", atMs: number) => void) | null = null;
+  onCue: ((name: "layout-switch" | "mat-ends-swap", atMs: number) => void) | null = null;
 
   constructor(host: TableSwapHost) {
     this.#host = host;
@@ -125,7 +125,7 @@ export class TableSwap {
     this.#old = { box };
     this.#shield(box);
     markRenderDirty();
-    this.onCue?.("layout-switch", 0);
+    this.onCue?.("mat-ends-swap", 0);
   }
 
   /** Puts the saved layout on the table; resolves once its way in has begun, or once a later pick took over. */

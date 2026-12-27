@@ -281,6 +281,11 @@ export function sameTarget(a: FocusTarget | null, b: FocusTarget | null): boolea
   if (a.kind === "bar" && b.kind === "bar") return a.index === b.index;
   if (a.kind === "prompt" && b.kind === "prompt") return a.index === b.index;
   if (a.kind === "missionCard" && b.kind === "missionCard") return a.button === b.button;
+  // A table may have several of each: matched by kind alone, Tab could never step past the second.
+  if (a.kind === "playGroup" && b.kind === "playGroup") return a.group === b.group;
+  if (a.kind === "strip" && b.kind === "strip") return a.key === b.key;
+  if (a.kind === "scenarioArea" && b.kind === "scenarioArea") return a.name === b.name;
+  if (a.kind === "identityNotes" && b.kind === "identityNotes") return a.instanceId === b.instanceId;
   return a.kind === b.kind;
 }
 
