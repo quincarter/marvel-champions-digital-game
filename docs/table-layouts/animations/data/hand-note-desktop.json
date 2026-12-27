@@ -1,0 +1,1 @@
+{"animation":"hand-note","layout":"desktop","board":"Playmat-notes-desktop","press":["way:hero","why:0"],"length":320,"moves":[{"what":"Backflip","key":"h0","start":0,"duration":320,"easing":"ease-out","fill":"backwards","keyframes":[{"translate":"0"},{"translate":"0 -18px","offset":0.4},{"translate":"0"}]}]}

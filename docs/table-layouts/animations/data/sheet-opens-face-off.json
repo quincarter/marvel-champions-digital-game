@@ -1,0 +1,1 @@
+{"animation":"sheet-opens","layout":"Face-off, desktop","board":"Faceoff-stress-desktop","press":["way:every","all:up"],"length":260,"moves":[{"what":"Your cards in play","key":"","start":0,"duration":260,"easing":"cubic-bezier(.2,.8,.3,1)","fill":"backwards","keyframes":[{"transform":"translateY(476px)"},{"transform":"none"}]}]}
