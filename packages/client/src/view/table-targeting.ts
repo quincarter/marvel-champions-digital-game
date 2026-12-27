@@ -1,0 +1,109 @@
+/**
+ * Picking a target on the table itself, for a layout with a prompt box (`BoardLayout.prompt`): whether the table can
+ * show the whole choice, what the box says, and where the rest of the table dims. Pure; every outcome, reason and
+ * number comes from the targeting panel's own view model (`view/targeting-panel.ts`), which asks the engine.
+ */
+
+import type { InstanceId } from "@mc/engine";
+import { statusWord } from "./choice-tile-notes.js";
+import type { InputMode } from "./input-mode.js";
+import type { Rect } from "./layout.js";
+import type { TargetingPanel } from "./targeting-panel.js";
+
+export interface TableTargetingQuestion {
+  readonly hasPromptBox: boolean;
+  /** The open mode (`Selection.kind`): only an ordinary target pick is answered on the table. */
+  readonly kind: string;
+  readonly inputMode: InputMode | null;
+  readonly targets: readonly InstanceId[];
+  /** A press on the card as drawn now answers the question. */
+  readonly pressableOnTable: (id: InstanceId) => boolean;
+  /** The card is in a row that scrolls, so it can be brought into view. */
+  readonly inScrollingRow: (id: InstanceId) => boolean;
+}
+
+/**
+ * Whether the targets are picked on the table rather than on the targeting panel. A finger has no hover, so its first
+ * press would pick with no outcome seen: touch keeps the panel, which shows every outcome up front. So does a choice
+ * with any legal target the table cannot show (not drawn, or folded into a "+N" that only opens the pile).
+ */
+export function picksOnTable(question: TableTargetingQuestion): boolean {
+  const { targets } = question;
+  if (!question.hasPromptBox || question.kind !== "targeting" || question.inputMode === "touch") return false;
+  return targets.length > 0 && targets.every((id) => question.pressableOnTable(id) || question.inScrollingRow(id));
+}
+
+export interface TableTargetWords {
+  readonly title: string;
+  readonly lines: readonly string[];
+}
+
+/**
+ * What the box says: the source's line as its title; the target or barred card pointed at or focused (else the question
+ * itself), with its warning; then why the other cards cannot be chosen, which the panel shows all along too.
+ */
+export function tableTargetWords(panel: TargetingPanel, question: string, active: InstanceId | null): TableTargetWords {
+  const option = panel.options.find((candidate) => candidate.instanceId === active);
+  const refusal = option ? undefined : panel.refusals?.find((entry) => entry.instanceId === active);
+  const lines: string[] = [];
+  if (option) {
+    const statuses = option.statuses?.map((pip) => statusWord(pip)).join(", ");
+    const name = statuses ? `${option.name} (${statuses})` : option.name;
+    lines.push(option.lines.length > 0 ? `${name}: ${option.lines.join(" ")}` : name);
+    if (option.warning) lines.push(`! ${option.warning}`);
+  } else if (refusal) lines.push(`${refusal.name} — ${refusal.label}`);
+  else lines.push(question);
+  for (const group of panel.excluded) {
+    // The card pointed at has said its reason already.
+    if (refusal && group.label === refusal.label && group.names.length === 1) continue;
+    lines.push(`${group.names.join(", ")} — ${group.label}`);
+  }
+  return { title: panel.source.label, lines };
+}
+
+/** `area` less every hole, as rects that do not overlap: the parts of the table that dim. */
+export function dimRects(area: Rect, holes: readonly Rect[]): readonly Rect[] {
+  let left: Rect[] = [area];
+  for (const hole of holes) {
+    left = left.flatMap((rect) => {
+      const x0 = Math.max(rect.x, hole.x);
+      const x1 = Math.min(rect.x + rect.width, hole.x + hole.width);
+      const y0 = Math.max(rect.y, hole.y);
+      const y1 = Math.min(rect.y + rect.height, hole.y + hole.height);
+      if (x1 <= x0 || y1 <= y0) return [rect];
+      return [
+        { x: rect.x, y: rect.y, width: rect.width, height: y0 - rect.y },
+        { x: rect.x, y: y1, width: rect.width, height: rect.y + rect.height - y1 },
+        { x: rect.x, y: y0, width: x0 - rect.x, height: y1 - y0 },
+        { x: x1, y: y0, width: rect.x + rect.width - x1, height: y1 - y0 },
+      ].filter((part) => part.width > 0 && part.height > 0);
+    });
+  }
+  return left;
+}
+
+/** The card under a point: the smallest one, so an attachment's strip wins over the card it lies on. */
+export function cardUnder(
+  point: { readonly x: number; readonly y: number },
+  cards: readonly (readonly [InstanceId, Rect])[],
+): InstanceId | null {
+  let found: InstanceId | null = null;
+  let smallest = Infinity;
+  for (const [id, rect] of cards) {
+    const inside =
+      point.x >= rect.x && point.x < rect.x + rect.width && point.y >= rect.y && point.y < rect.y + rect.height;
+    const size = rect.width * rect.height;
+    if (inside && size < smallest) {
+      found = id;
+      smallest = size;
+    }
+  }
+  return found;
+}
+
+/** `rect` cut off at the top of `box` where the box lies over its foot, so a ring does not run across the box. */
+export function aboveBox(rect: Rect, box: Rect | null): Rect {
+  if (!box || rect.x >= box.x + box.width || box.x >= rect.x + rect.width) return rect;
+  if (rect.y >= box.y || rect.y + rect.height <= box.y) return rect;
+  return { ...rect, height: box.y - rect.y };
+}

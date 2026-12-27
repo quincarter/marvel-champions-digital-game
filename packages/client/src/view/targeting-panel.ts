@@ -67,6 +67,8 @@ export interface TargetOption {
    * there is nothing to warn of.
    */
   readonly warning?: string;
+  /** The damage dealt to it, or else the threat removed from it, when the preview shows any: a number to put on it. */
+  readonly burst?: number;
 }
 
 /** A card instance's own scan, face-aware — shared by a target tile and the inspector rail so neither draws a placeholder the rest of the board wouldn't. */
@@ -121,6 +123,14 @@ export interface TargetingPanel {
   readonly source: TargetingSource & { readonly art: ArtSource | null };
   readonly options: readonly TargetOption[];
   readonly excluded: readonly ExcludedGroup[];
+  /** `excluded` card by card, for a table that says a barred card's reason where it is pointed at. */
+  readonly refusals?: readonly TargetRefusal[];
+}
+
+export interface TargetRefusal {
+  readonly instanceId: InstanceId;
+  readonly name: string;
+  readonly label: string;
 }
 
 /**
@@ -150,20 +160,24 @@ export function targetingPanelOf(
     const retaliate = attacker === null ? null : retaliateWarningOf(state, deps, attacker, instanceId, result);
     return retaliate ? { ...option, warning: retaliate.text } : option;
   });
+  // The attacker's bar (Encased in Ice) is named, not the engine's one message for every refused attack.
+  const blocked =
+    attacker === null
+      ? action.blockedTargets
+      : action.blockedTargets.map((entry) => ({
+          ...entry,
+          message: attackRefusalWording(state, deps, attacker, entry.message),
+        }));
   return {
     title: t("choice.title.chooseTarget"),
     source: { ...source, art: artOf(state, source.instanceId) },
     options,
-    excluded: groupBlockedByMessage(
-      // The attacker's bar (Encased in Ice) is named, not the engine's one message for every refused attack.
-      attacker === null
-        ? action.blockedTargets
-        : action.blockedTargets.map((blocked) => ({
-            ...blocked,
-            message: attackRefusalWording(state, deps, attacker, blocked.message),
-          })),
-      (id) => cardName(state, id),
-    ),
+    excluded: groupBlockedByMessage(blocked, (id) => cardName(state, id)),
+    refusals: blocked.map(({ instanceId, message }) => ({
+      instanceId,
+      name: cardName(state, instanceId),
+      label: message,
+    })),
   };
 }
 
@@ -232,7 +246,20 @@ function optionOf(
     confirmLine: confirmLineOf(lines),
     art: artOf(state, instanceId),
     ...statusesOf(state, instanceId),
+    ...burstOf(result, instanceId),
   };
+}
+
+function burstOf(result: OutcomePreview, instanceId: InstanceId): { readonly burst?: number } {
+  const damage = result.events.reduce(
+    (sum, event) => (event.type === "damageDealt" && event.targetInstanceId === instanceId ? sum + event.amount : sum),
+    0,
+  );
+  const counter = result.counters.find((entry) => entry.instanceId === instanceId);
+  const before = counter?.before.threat ?? null;
+  const after = counter?.after.threat ?? null;
+  const amount = damage > 0 ? damage : before !== null && after !== null ? before - after : 0;
+  return amount > 0 ? { burst: amount } : {};
 }
 
 /** A target's statuses as a tile's `statuses` field: nothing at all when it has none, so a plain tile stays plain. */
