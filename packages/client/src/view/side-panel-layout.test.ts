@@ -12,6 +12,7 @@ import {
   cardGrid,
   besidePile,
   chipRow,
+  lowCeiling,
   flowPills,
   innerEdgeAt,
   pictureStrips,
@@ -310,6 +311,12 @@ it("puts Team-Up rings between the corner tag and the dealt pile, or nowhere", (
   expect(besidePile(info, pile, { ...short, width: 91 }, 37, 32)).toBeNull();
   // A tag above the pile leaves the width beside it.
   expect(besidePile(info, { ...pile, y: 30 }, { ...short, width: 91 }, 37, 32)?.x).toBe(37);
+});
+
+it("keeps the upper part of a low side for the face, unless its corners already push the notes lower", () => {
+  const rect: Rect = { x: 0, y: 40, width: 400, height: 230 };
+  expect(lowCeiling(rect, 76)).toBeGreaterThan(rect.y + rect.height * 0.4);
+  expect(lowCeiling({ ...rect, height: 130 }, 76)).toBe(76);
 });
 
 it("puts what a low side has no room for behind the +N in its stat row, and draws nothing over the ceiling", () => {

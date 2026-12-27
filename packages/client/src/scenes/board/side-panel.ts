@@ -50,6 +50,7 @@ import {
   flowPills,
   innerEdgeAt,
   isLowSide,
+  lowCeiling,
   paintingShowsSide,
   pictureStrips,
   planSideStack,
@@ -257,7 +258,7 @@ export function drawSide(
   const plan = planSideStack({
     info,
     // The notes fold sooner on a low side whose Team-Up rings need the room over them.
-    ceiling: low && seatBadges.length > 0 ? ceiling + MIN_RING + 4 : ceiling,
+    ceiling: low ? lowCeiling(rect, seatBadges.length > 0 ? ceiling + MIN_RING + 4 : ceiling) : ceiling,
     statHeight: sizes.statHeight,
     hpHeight: panel.hp ? sizes.hpHeight : 0,
     nameHeight: Math.ceil(name.height),
