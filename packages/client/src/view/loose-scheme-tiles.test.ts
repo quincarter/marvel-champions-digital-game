@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { SchemePanel } from "./board-model.js";
 import {
   isSidewaysScan,
   looseSchemeTiles,
@@ -6,7 +7,7 @@ import {
   MAIN_TILE_MAX_WIDTH,
   SIDE_SCHEME_ART,
   SIDE_TILE_MIN_WIDTH,
-  tileLineSlots,
+  schemeTileLines,
   TILE_ROW_GAP,
   windowCrop,
 } from "./loose-scheme-tiles.js";
@@ -67,27 +68,54 @@ describe("windowCrop", () => {
   });
 });
 
-describe("tileLineSlots", () => {
-  const area = { x: 4, y: 4, width: 440, height: 40 };
-  const line = (natural: number, must = false) => ({ natural, height: () => 18, ...(must ? { must } : {}) });
+const chip = (id: string) =>
+  ({
+    instanceId: id,
+    name: `Attachment ${id}`,
+    counters: [],
+    damage: 0,
+    damageThreshold: null,
+    exhausted: false,
+  }) as unknown as SchemePanel["attachments"][number];
+const scheme = {
+  instanceId: "s1",
+  name: "The Break-In!",
+  subtitle: "Main scheme 1B · +1 per round",
+  stage: "1B",
+  isMain: true,
+  icons: [{ icon: "hazard", count: 1 }],
+  accelerationTokens: 0,
+  perRound: {},
+  counters: [],
+  tuckedCount: 0,
+  tuckedLabel: null,
+  targetNote: null,
+  areaNotes: [
+    {
+      name: "The Collection",
+      caption: "The Collection · lose at 5",
+      count: 4,
+      limit: 5,
+      urgent: true,
+      instanceIds: [],
+    },
+  ],
+  attachments: [chip("a1"), chip("a2")],
+} as unknown as SchemePanel;
 
-  it("stacks lines in one column, each only as wide as its words", () => {
-    const slots = tileLineSlots(area, [line(120), line(200)]);
-    expect(slots.map((slot) => slot?.width)).toEqual([120, 200]);
-    expect(slots[1]!.y).toBeGreaterThan(slots[0]!.y);
+describe("schemeTileLines", () => {
+  it("joins the stage, the per-round figure and the icons into one strip", () => {
+    const lines = schemeTileLines(scheme, { ability: null, live: new Set() });
+    expect(lines[0]).toMatchObject({ kind: "text", text: "1B · +1 per round · Hazard +1 card" });
+    expect(lines.filter((line) => line.kind === "attachments")).toHaveLength(1);
   });
 
-  it("goes to two columns when one is too short, and drops none that fit there", () => {
-    const slots = tileLineSlots(area, [line(120), line(120), line(120), line(120)]);
-    expect(slots.every(Boolean)).toBe(true);
-    expect(new Set(slots.map((slot) => slot!.x)).size).toBe(2);
-  });
-
-  it("keeps a must line when not all fit, and stays inside the area", () => {
-    const narrow = { ...area, width: 240 };
-    const slots = tileLineSlots(narrow, [line(120), line(120), line(120, true)]);
-    expect(slots[2]).not.toBeNull();
-    expect(slots.filter(Boolean)).toHaveLength(2);
-    for (const slot of slots) if (slot) expect(slot.y + slot.height).toBeLessThanOrEqual(narrow.y + narrow.height);
+  it("gives an attachment that can be pressed now its own strip", () => {
+    const lines = schemeTileLines(scheme, { ability: null, live: new Set(["a2"]) as never });
+    const attached = lines.filter((line) => line.kind === "attachments");
+    expect(attached.map((line) => [line.rank, line.count])).toEqual([
+      [0, 1],
+      [3, 1],
+    ]);
   });
 });

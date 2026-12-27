@@ -131,6 +131,7 @@ export function openCardStrip(ctx: BoardDrawContext, scroll: PlayAreaScroll, sur
       const registered: { readonly id: InstanceId; readonly rect: Rect }[] = [];
       const rowCtx: BoardDrawContext = {
         ...ctx,
+        rowDrag: row.drag,
         makeTapTarget: (target, id, onPress, _drag, onHover, _clip, modeTap, host) => {
           registered.push({ id, rect: target });
           ctx.makeTapTarget(target, id, onPress, row.drag, onHover, undefined, modeTap, host);

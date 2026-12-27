@@ -5332,6 +5332,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "inspect.damage": "daño en esta carta",
   "inspect.threat": "amenaza en esta carta",
   "inspect.counters": "contadores en esta carta",
+  "scheme.more": "+{count} más",
   "scheme.counterStrip_one": "Contador de {name} ×{count}",
   "scheme.counterStrip_other": "Contadores de {name} ×{count}",
   "scheme.accelerationStrip": "FICHAS DE ACELERACIÓN ×{count}",

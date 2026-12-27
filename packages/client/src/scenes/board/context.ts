@@ -230,6 +230,8 @@ export interface BoardDrawContext {
   readonly hand: HandScroll;
   /** The schemes column's scroll position, kept across draws like the hand's (`schemes.ts`). */
   readonly schemeScroll: SchemeScrollState;
+  /** The scroll drag of the sideways row being drawn, for a tap target registered without `makeTapTarget`. */
+  readonly rowDrag?: RowDrag;
   /** The card keyboard/pad focus is on, when the board holds it: a scheme scrolled off is brought into view. */
   readonly focusedCard: InstanceId | null;
   /** The play area row's scroll, kept across draws like the hand's (`view/play-area-row.ts`). */

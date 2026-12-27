@@ -22,9 +22,12 @@ import {
   isSidewaysScan,
   looseSchemeTiles,
   MAIN_SCHEME_ART,
+  placeTileLines,
+  schemeTileLines,
   SIDE_SCHEME_ART,
-  tileLineSlots,
+  tileTextPlace,
   windowCrop,
+  type SchemeTileLine,
 } from "../../../view/loose-scheme-tiles.js";
 import {
   LOOSE_OVERHANG,
@@ -39,11 +42,9 @@ import { SCHEME_ATTACHMENT_ROWS, schemeAttachmentStripsHeight } from "../../../v
 import { schemeTokenStrips } from "../../../view/scheme-token-strips.js";
 import { threatFromValue } from "../../../view/threat-motion.js";
 import { TALL_METER_GROWTH, threatMeterLayout } from "../../../view/threat-meter-layout.js";
-import { focusSliceAcross } from "../../../view/scheme-row-layout.js";
-import { openCardStrip } from "../card-strip.js";
 import { drawFootStrip } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
-import { drawSchemeAttachments, drawSchemeStack, drawScrollingRows } from "../schemes.js";
+import { drawSchemeAttachments, drawSchemeStack, drawScrollingRows, drawStripAcross } from "../schemes.js";
 import { dimAlpha, targetState } from "../selection.js";
 import { addTapTarget } from "../tap-target.js";
 import { drawTuckedRow } from "../tucked-row.js";
@@ -57,10 +58,6 @@ const LEAN = Math.tan((8 * Math.PI) / 180);
 /** One line a scheme draws by its card: how tall it is, and drawing it, which returns what registers its taps. */
 interface SchemeLine {
   readonly height: (width: number, look: LooseSchemeLook) => number;
-  /** How wide its words are, for a tile over a picture; left out, it takes the width given. */
-  readonly natural?: number;
-  /** Kept when a low tile cannot show every line. */
-  readonly must?: boolean;
   readonly draw: (rect: Rect, look: LooseSchemeLook) => (() => void) | void;
 }
 
@@ -88,7 +85,6 @@ function schemeLines(ctx: BoardDrawContext, scheme: SchemePanel, dim: number, ta
   const strip = (text: string, tone: "note" | "threat" | "ability", tag: string | null = null): SchemeLine => ({
     // About how wide `drawFootStrip` draws the tag, plus its margins.
     height: (width) => footStripLayout(text, width, tag ? tag.length * 7.2 + 8 : 0).height,
-    natural: Math.ceil(text.length * 7.2 + (tag ? tag.length * 7.2 + 8 : 0)) + 18,
     draw: (rect) => {
       drawFootStrip(scene, rect, text, tone, dim, tag);
       return onScheme(rect);
@@ -100,7 +96,7 @@ function schemeLines(ctx: BoardDrawContext, scheme: SchemePanel, dim: number, ta
   for (const note of scheme.areaNotes ?? []) {
     const line = strip(note.caption, note.urgent ? "threat" : "note", scenarioAreaTag(note));
     lines.push({
-      ...line,
+      height: line.height,
       draw: (rect, look) => {
         const scheme = line.draw(rect, look);
         if (note.instanceIds.length === 0) return scheme;
@@ -140,7 +136,7 @@ function schemeLines(ctx: BoardDrawContext, scheme: SchemePanel, dim: number, ta
   const usable = ctx.controller.abilityLine(id);
   const ability = usable ?? ctx.controller.formLockedAbilityLine(id);
   if (ability) {
-    lines.push({ ...strip(ability, usable ? "ability" : "note"), must: true });
+    lines.push(strip(ability, usable ? "ability" : "note"));
   }
   return lines;
 }
@@ -303,9 +299,9 @@ function drawLooseStack(ctx: BoardDrawContext, rect: Rect, all: readonly SchemeP
 }
 
 /**
- * A row tile's picture: the card's art, cut from its scan. A scan whose art cannot be told from its text (a pack's own
- * card, or one not printed sideways) lies whole and small at the tile's right end instead. Returns the width that
- * leaves for the name and the lines.
+ * A row tile's picture: the card's art, cut from its scan. The whole small card lies at the tile's right end instead
+ * under Large schemes, and where the art cannot be told from the text (a pack's own card, or one not printed sideways).
+ * Returns the width that leaves for the name, the lines and the bar.
  */
 function drawTilePicture(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, dim: number): number {
   const { scene } = ctx;
@@ -322,7 +318,7 @@ function drawTilePicture(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel,
   if (given && scene.textures.exists(given)) {
     const table = scene.textures.get(given).getSourceImage();
     const window = scheme.isMain ? MAIN_SCHEME_ART : SIDE_SCHEME_ART;
-    if (!isPackArtKey(given) && isSidewaysScan(table.width, table.height)) {
+    if (!ctx.largeSchemes && !isPackArtKey(given) && isSidewaysScan(table.width, table.height)) {
       // The copy to draw is chosen by the size the whole card would be at this cut's scale.
       const { scale } = windowCrop(table, window, rect);
       const whole = { ...rect, width: table.width * scale, height: table.height * scale };
@@ -344,60 +340,120 @@ function drawTilePicture(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel,
   return textWidth;
 }
 
+/** One of a tile's lines, drawn at `rect`; returns what registers its taps. */
+function drawTileLine(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  scheme: SchemePanel,
+  line: SchemeTileLine,
+  dim: number,
+): (() => void) | void {
+  const { scene } = ctx;
+  const id = scheme.instanceId;
+  const onScheme = (): void =>
+    ctx.makeTapTarget(rect, id, () => ctx.controller.onCharacterTap(id), undefined, undefined, undefined, "answer", id);
+  switch (line.kind) {
+    case "attachments":
+      return drawSchemeAttachments(ctx, [rect], line.attachments, dim);
+    case "note": {
+      const { note } = line;
+      drawFootStrip(scene, rect, note.caption, note.urgent ? "threat" : "note", dim, scenarioAreaTag(note));
+      if (note.instanceIds.length === 0) return onScheme;
+      const open = (): void => ctx.openScenarioArea(note.name);
+      return () => addTapTarget(scene, rect, { onTap: open, onInspect: open, ...ctx.rowDrag });
+    }
+    case "tucked": {
+      drawFootStrip(scene, rect, line.text, "note", dim);
+      const siblings = scheme.tucked.map((card) => card.instanceId);
+      const first = siblings[0];
+      return first ? () => ctx.makeTapTarget(rect, first, () => ctx.inspect(first, siblings)) : undefined;
+    }
+    case "text":
+      drawFootStrip(scene, rect, line.text, line.tone, dim);
+      return onScheme;
+  }
+}
+
+/** The "+N more" strip: Inspect of the scheme, which steps on to what is attached to it. */
+function drawMoreLine(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  scheme: SchemePanel,
+  text: string,
+  hidden: readonly InstanceId[],
+  dim: number,
+): () => void {
+  const id = scheme.instanceId;
+  drawFootStrip(ctx.scene, rect, text, "note", dim);
+  const open = (): void => ctx.inspect(id, [id, ...scheme.attachments.map((chip) => chip.instanceId)]);
+  const card = hidden[0];
+  // With a card left out the strip is its place, as "+N attached" is; else it is part of the scheme's own.
+  if (!card) return () => ctx.makeTapTarget(rect, id, open, undefined, undefined, undefined, "answer", id);
+  if (!ctx.frame.hitRects.has(card)) ctx.frame.hitRects.set(card, rect);
+  return () => ctx.makeTapTarget(rect, card, open, undefined, undefined, undefined, "own");
+}
+
 /** One tile of the row: its picture, then its lines at the top, its name lower left and its bar along the foot. */
 function drawSchemeTile(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel): void {
   const { scene } = ctx;
   const id = scheme.instanceId;
-  const dim = dimAlpha(ctx.controller.selection, id);
+  const selection = ctx.controller.selection;
+  const dim = dimAlpha(selection, id);
   ctx.frame.hitRects.set(id, rect);
   ctx.frame.hoverSizeRects.set(id, rect);
   ctx.frame.largeSchemeShapes.set(id, { mode: "foot", cardWidth: rect.width });
   const width = drawTilePicture(ctx, rect, scheme, dim);
-  const meter = looseMeterRect(rect);
-  const nameY = meter.y - (ctx.threatMeterStyle === "tall" ? TALL_METER_GROWTH + 11 : 12);
-  const lines = schemeLines(ctx, scheme, dim);
-  const area: Rect = { x: rect.x + 4, y: rect.y + 4, width: width - 8, height: nameY - 11 - rect.y - 4 };
-  const slots = tileLineSlots(
-    area,
-    lines.map((line) => ({
-      ...(line.natural === undefined ? {} : { natural: line.natural }),
-      ...(line.must ? { must: true } : {}),
-      height: (at: number) => line.height(at, "tile"),
-    })),
+  const place = tileTextPlace(rect, width, ctx.threatMeterStyle === "tall");
+  const usable = ctx.controller.abilityLine(id);
+  const ability = usable ?? ctx.controller.formLockedAbilityLine(id);
+  // An attachment the player can press now: a target of the open decision, or one with an ability to use.
+  const live = new Set(
+    scheme.attachments
+      .map((chip) => chip.instanceId)
+      .filter((card) =>
+        selection.kind === "idle"
+          ? (ctx.marks?.usableAbilities.has(card) ?? false)
+          : targetState(selection, card) !== "unavailable",
+      ),
   );
+  const lines = schemeTileLines(scheme, {
+    ability: ability ? { text: ability, usable: usable !== null } : null,
+    live,
+  });
+  const placed = placeTileLines(place.area, lines, place.reach);
   const targets: (() => void)[] = [];
+  const hidden: InstanceId[] = [];
   lines.forEach((line, index) => {
-    const slot = slots[index];
-    if (!slot) return;
-    const register = line.draw(slot, "tile");
+    const slot = placed.slots[index];
+    if (!slot) {
+      if (line.kind === "attachments") hidden.push(...line.attachments.map((chip) => chip.instanceId));
+      return;
+    }
+    const register = drawTileLine(ctx, slot, scheme, line, dim);
     if (register) targets.push(register);
   });
+  if (placed.more)
+    targets.push(drawMoreLine(ctx, placed.more, scheme, t("scheme.more", { count: placed.hidden }), hidden, dim));
   const plate = scene.add.graphics();
-  const name = label(scene, rect.x + 10, nameY, scheme.name, typeRole.rowTitle, surface.paper.hex, dim).setOrigin(
+  const name = label(scene, rect.x + 10, place.nameY, scheme.name, typeRole.rowTitle, surface.paper.hex, dim).setOrigin(
     0,
     0.5,
   );
   fitWrapped(name, width - 20, 1, typeRole.rowTitle.size);
-  plate.fillStyle(surface.ink.hex, 0.85 * dim).fillRect(rect.x + 2, nameY - 10, name.width + 16, 20);
-  drawThreatBar(ctx, rect, scheme, dim);
+  plate.fillStyle(surface.ink.hex, 0.85 * dim).fillRect(rect.x + 2, place.nameY - 10, name.width + 16, 20);
+  drawThreatBar(ctx, { ...rect, width }, scheme, dim);
   ctx.makeTapTarget(rect, id, () => ctx.controller.onCharacterTap(id));
   for (const register of targets) register();
 }
 
 /** The schemes in one row of tiles, scrolling sideways past what fits, as the usual table's row does. */
 function drawLooseSchemeRow(ctx: BoardDrawContext, rect: Rect, all: readonly SchemePanel[], mains: number): void {
-  const { schemeScroll: state } = ctx;
   const { slots } = looseSchemeTiles(rect, { mains, sides: all.length - mains, scale: ctx.cardScale });
-  const items = all.map((scheme, index) => ({ id: scheme.instanceId, slot: slots[index]! }));
-  state.requestDraw = () => ctx.requestDraw();
-  // Made before the schemes, so they keep their own presses: a drag that starts between them still scrolls.
-  const cards = openCardStrip(ctx, state.across, rect);
-  cards.settle(rect, items);
-  cards.draw(items, (rowCtx, at, index) => drawSchemeTile(rowCtx, at, all[index]!), {
-    clip: { x: rect.x - 4, y: rect.y - 4, width: rect.width + 8, height: rect.height + 9 },
-    holdsTableDrag: true,
-    offscreenFocus: focusSliceAcross,
-    chevrons: { key: "schemeChevron", look: "solid", height: slots[0]!.height },
+  drawStripAcross(ctx, rect, all, slots, (rowCtx, at, index) => drawSchemeTile(rowCtx, at, all[index]!), {
+    x: rect.x - 4,
+    y: rect.y - 4,
+    width: rect.width + 8,
+    height: rect.height + 9,
   });
 }
 
@@ -408,7 +464,7 @@ export function drawLooseSchemes(
   options: { readonly across?: boolean } = {},
 ): void {
   const all = [model.mainScheme, ...model.extraMainSchemes, ...model.sideSchemes];
-  // A row already shows every scheme and has no height for a deck, so Stack and Large schemes leave it as it is.
+  // Stack schemes is ignored here: a row already shows every scheme, and has no height for a deck.
   if (options.across) {
     drawLooseSchemeRow(ctx, rect, all, 1 + model.extraMainSchemes.length);
     return;

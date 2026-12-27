@@ -5239,6 +5239,7 @@ export const en = {
   "inspect.damage": "damage on this card",
   "inspect.threat": "threat on this card",
   "inspect.counters": "counters on this card",
+  "scheme.more": "+{count} more",
   "scheme.counterStrip_one": "{name} counter ×{count}",
   "scheme.counterStrip_other": "{name} counters ×{count}",
   "scheme.accelerationStrip": "ACCELERATION TOKENS ×{count}",
