@@ -121,6 +121,16 @@ describe("PlayAreaScroll", () => {
     expect([upper.row.scrollX, lower.row.scrollX]).toEqual([35, 50]);
   });
 
+  test("tells a card a swipe would move from one in a row that fits, beside one that does not", () => {
+    const upper = new PlayAreaScroll(() => {});
+    settle(upper, 13);
+    const theirs = ids(3).map((at) => `lower-${at}` as InstanceId);
+    upper.aside().settle(AREA, theirs, playAreaRow(AREA, 3).slots, null, null);
+    expect(upper.scrolls(ids(13)[0]!)).toBe(true);
+    expect(upper.scrolls(theirs[0]!)).toBe(false);
+    expect(upper.scrolls("elsewhere" as InstanceId)).toBe(false);
+  });
+
   test("a resumed game opens at the start of the row, and a row that fits cannot scroll", () => {
     const scroll = new PlayAreaScroll(() => {});
     settle(scroll, 13);

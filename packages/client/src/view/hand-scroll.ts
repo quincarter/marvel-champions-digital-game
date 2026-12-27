@@ -85,6 +85,11 @@ export class HandScroll {
     return this.#scrollX;
   }
 
+  /** Whether this row itself, whatever is linked to it, runs past its window. */
+  get overflows(): boolean {
+    return this.#maxScroll > 0;
+  }
+
   /** Whether this row, or a row linked to it, has anywhere to scroll. */
   get canScroll(): boolean {
     return this.#maxScroll > 0 || this.#linked.some((row) => row.canScroll);

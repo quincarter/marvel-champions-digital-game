@@ -1,0 +1,43 @@
+/** Which cards in play pay for a card where they lie on a phone's table, and which are shown as tiles beside the hand. */
+
+import type { PaymentSourceView } from "./payment-model.js";
+import type { Rect } from "./layout.js";
+
+/** The least of a card a finger can press, across and down. */
+export const TABLE_PRESS = 36;
+
+/** The most a phone's hand is expected to rise to stand on the payment's box. */
+const HAND_RISE = 80;
+
+export interface PayRoom {
+  /** Where the cards stand on the table. */
+  readonly rectOf: (source: PaymentSourceView) => Rect | undefined;
+  /** True for a card whose row or table can be scrolled: what is lit there would have to move with it. */
+  readonly scrolls: (source: PaymentSourceView) => boolean;
+  /** The foot of the title bar. */
+  readonly top: number;
+  /** The hand's top before it rises, and where it is now. */
+  readonly handRest: number;
+  readonly handTop: number;
+}
+
+/**
+ * Whether `source` can be pressed to pay on the table itself: it lies there large enough, clear of the hand, and a press
+ * on it can only mean one thing. It is the same answer for the whole payment, so no card moves under the finger while
+ * the box over the hand grows a line, or when a source that was held back can be picked.
+ */
+export function paysOnTable(source: PaymentSourceView, all: readonly PaymentSourceView[], room: PayRoom): boolean {
+  const special =
+    source.pickedCard ??
+    source.exhaustFor ??
+    source.notFor ??
+    source.helperName ??
+    source.lockedReason ??
+    source.amountNote;
+  if (special || source.overpayOnly || room.scrolls(source)) return false;
+  if (all.some((other) => other !== source && other.instanceId === source.instanceId)) return false;
+  const at = room.rectOf(source);
+  if (!at || at.width < TABLE_PRESS || at.y < room.top) return false;
+  const floor = Math.min(room.handTop, room.handRest - HAND_RISE);
+  return Math.min(at.y + at.height, floor) - at.y >= TABLE_PRESS;
+}

@@ -38,7 +38,7 @@ import { CARD_BACKS } from "../../../art/art-source.js";
 import { drawAttachmentThumb, drawStatusClearFlash, hasPicture, makeAttachedTap } from "../character-panel.js";
 import { pileKey, type BoardDrawContext } from "../context.js";
 import { drawDealtPile } from "../dealt-pile.js";
-import { dimAlpha, edgeState } from "../selection.js";
+import { looseDim, edgeState } from "../selection.js";
 import { drawTeamUpRing } from "../team-up-badge.js";
 import { drawSeatAct, drawSeatChips, drawSeatView, seatGlyphMeasure } from "../zones.js";
 import { addTapTarget } from "../tap-target.js";
@@ -152,7 +152,7 @@ function drawTag(
   };
   const parts = PARTS_OF[orientation](tag, needs);
   const words = out ? [] : tagWords(parts, facts);
-  const dim = dimAlpha(ctx.controller.selection, id);
+  const dim = looseDim(ctx, id);
 
   paintTag(ctx, tag, seat, dim);
   drawStatusClearFlash(scene, tag, ctx.motion.statusClearFlash(id));

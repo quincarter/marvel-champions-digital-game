@@ -95,14 +95,14 @@ for (const size of [
     }, "the hand under the question");
     await settle(page);
     for (const [, card] of cards) expect(card.height).toBeGreaterThanOrEqual(hand.height * 0.7);
-    // The question stands on the hand, over the foot of the table: a press on its words reaches nothing below. The
-    // words are the line under its buttons.
-    const line = hand.y - 12;
+    // The question stands at the foot, over the buttons: a press on its words reaches none of them.
+    const cancel = (await focusRect(page, "cancel"))!;
+    const line = cancel.y + cancel.height / 2;
     const under = table
-      .filter(([, r]) => r.y < line && r.y + r.height > line + 1)
+      .filter(([key, r]) => key.startsWith("basic:") && r.y < line && r.y + r.height > line)
       .map(([, r]) => ({ x: r.x + r.width / 2, y: line }))
-      .filter(({ x }) => x > hand.x + 4 && x < hand.x + hand.width - 4);
-    expect(under.length, "something of the table lies under the question").toBeGreaterThan(0);
+      .filter(({ x }) => x < cancel.x - 4);
+    expect(under.length, "a button lies under the question").toBeGreaterThan(0);
     const before = await facts(page);
     for (const at of under) await tap(at);
     await page.waitForTimeout(500);

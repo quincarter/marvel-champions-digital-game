@@ -21,7 +21,7 @@ import { enemyTiles, MINION_TILE, tileGrid, tileRows } from "../../../../view/ti
 import { isOwed, openTucked } from "../../character-panel.js";
 import { openCardStrip } from "../../card-strip.js";
 import type { BoardDrawContext } from "../../context.js";
-import { dimAlpha } from "../../selection.js";
+import { tileDim } from "../../selection.js";
 import type { VillainSpot } from "../../zone-drawers.js";
 import { drawCompactVillain } from "../../zones.js";
 import { choosingAmong } from "../play-area.js";
@@ -113,7 +113,7 @@ function leadOf(villain: VillainPanel): NonNullable<PictureTileOptions["lead"]> 
 function drawPile(ctx: BoardDrawContext, rect: Rect, cards: readonly Entry[]): void {
   const { scene } = ctx;
   const ids = cards.map((entry) => entry.id);
-  const dim = Math.max(...ids.map((id) => dimAlpha(ctx.controller.selection, id)));
+  const dim = Math.max(...ids.map((id) => tileDim(ctx.controller.selection, id)));
   const held = cards.flatMap((entry) => [entry.id, ...entry.panel.attachments.map((one) => one.instanceId)]);
   const owed = held.some((id) => ctx.marks?.owed?.has(id) ?? false);
   const usable = owed || held.some((id) => ctx.marks?.usableAbilities.has(id) ?? false);

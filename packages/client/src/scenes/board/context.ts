@@ -135,6 +135,8 @@ export interface BoardFrame {
   promptBox: Rect | null;
   /** The strip a mode asks in over the hand, on a layout with no prompt box; the key legend stays off it. */
   askStrip: Rect | null;
+  /** The hand of a phone while it stands on a question's box, up over the foot of the table. */
+  raisedHand: Rect | null;
   /** Each pile of facedown encounter cards dealt to a player, drawn this draw: where the hover popover opens on the card back. */
   readonly facedownHovers: FacedownHover[];
   /**
@@ -211,6 +213,7 @@ export const emptyFrame = (): BoardFrame => ({
   barStops: [],
   promptBox: null,
   askStrip: null,
+  raisedHand: null,
   buttons: [],
   rings: [],
   masks: [],
@@ -303,6 +306,8 @@ export interface BoardDrawContext {
   readonly formFan: FormFan;
   /** Called when the schemes column or the play area row scrolls without a redraw, so rings that follow its cards move with them. */
   readonly onRegionScroll: () => void;
+  /** True for a card that a scroll of its row, or of the whole table, moves without a redraw. */
+  readonly scrollsAway?: (id: InstanceId) => boolean;
   /** The play area's Sort button (#1584): steps this device's play area order (`BoardScene#stepPlayAreaOrder`). */
   readonly stepPlayAreaOrder: () => void;
   /** The play area's cards sliding to their new places when the order steps (`view/play-area-shuffle.ts`). */

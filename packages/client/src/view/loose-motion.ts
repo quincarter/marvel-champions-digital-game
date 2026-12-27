@@ -36,6 +36,8 @@ export type MotionAct =
       readonly card: InstanceId;
       readonly target: InstanceId;
       readonly tone: MotionTone;
+      /** It was dropped on its target: no line of aim, since the arrow was one. */
+      readonly dropped?: true;
       readonly start: number;
       readonly hit: number;
       readonly end: number;
@@ -130,6 +132,8 @@ export interface LooseMotionInput {
   readonly cardId?: SpecialInput["cardId"];
   readonly deckOf?: SpecialInput["deckOf"];
   readonly onSide?: SpecialInput["onSide"];
+  /** The character just dropped on its target: it strikes at once, since the arrow has shown where it goes. */
+  readonly dropped?: InstanceId | null;
   /** What a campaign box's cards did in this command (`loose-campaign-changes.ts`). */
   readonly campaign?: readonly CampaignChange[];
 }
@@ -139,6 +143,8 @@ export const LOOSE_MOTION_CAP_MS = 4000;
 
 const ATTACK = { hit: 820, total: 1500, own: 1500 };
 const THWART = { hit: 1045, total: 1700, own: 1045 + 760 };
+/** After a drop on the target, for an attack and a thwart alike. */
+const DROPPED = { hit: 331, total: 920, own: 1000 };
 const EVENT_ATTACK = { hit: 1960, total: 2900 };
 const EVENT_THWART = { hit: 1850, total: 2800 };
 /** A throw already held up: only the hold's end and the flight. */
@@ -149,6 +155,7 @@ const DISCARD = { fly: 1110, hit: 1500, total: 1500 };
 const PRELUDE_MS = 900;
 const SPEND_MS = 430;
 const DEFEAT_AFTER_HIT = 620;
+const DEFEAT_AFTER_DROP = 900 - DROPPED.hit;
 const DEFEAT_MS = 650;
 const DEFEAT_LANDS = 590;
 const BURST_MS = 700;
@@ -296,9 +303,11 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     const held = inHand && input.held === act.card;
     let next: MotionAct;
     if (act.role === "hero" || act.role === "ally") {
-      const times = thwart ? THWART : ATTACK;
+      const dropped = input.dropped === act.card;
+      const times = dropped ? DROPPED : thwart ? THWART : ATTACK;
       next = {
         kind: "lunge",
+        ...(dropped ? { dropped: true as const } : {}),
         card: act.card,
         target: act.targets[0]!,
         tone: act.tone,
@@ -330,7 +339,7 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     }
     cues.push(
       next.kind === "lunge"
-        ? { name: "lunge", at: next.start }
+        ? { name: "lunge", at: next.dropped ? next.hit : next.start }
         : { name: "event-rise", at: next.start + (held ? 0 : 1) },
       ...(next.kind === "throw" ? [{ name: "event-strike", at: next.fly }] : []),
     );
@@ -346,7 +355,7 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
   for (const { actor, from } of own) {
     const act = out.find((each) => each.kind === "lunge" && each.card === actor);
     if (!act || act.kind !== "lunge") continue;
-    const at = act.start + (from === "thwart" ? THWART.own : ATTACK.own);
+    const at = act.start + (act.dropped ? DROPPED : from === "thwart" ? THWART : ATTACK).own;
     addBurst(actor, "damage", at, at + BURST_MS);
   }
 
@@ -443,7 +452,8 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
       hitTimes.get(event.instanceId) ??
       out.find((each) => each.kind === "burst" && each.target === event.instanceId)?.start;
     // With its blow in an earlier command (a response came between), it goes at once.
-    const lift = struck === undefined ? 0 : struck + DEFEAT_AFTER_HIT;
+    const byDrop = out.some((each) => each.kind === "lunge" && each.dropped && each.hit === struck);
+    const lift = struck === undefined ? 0 : struck + (byDrop ? DEFEAT_AFTER_DROP : DEFEAT_AFTER_HIT);
     if (lift + DEFEAT_MS > LOOSE_MOTION_CAP_MS) continue;
     const victory = moved.kind === "victoryDisplay";
     // The table lets go of it at the first hit, or it is in the air from its own lunge: either way the copy takes over
@@ -481,7 +491,7 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     acts: out,
     cues: cues.sort((a, b) => a.at - b.at),
     releaseAt,
-    endAt: Math.min(LOOSE_MOTION_CAP_MS, Math.max(0, ...out.map((each) => each.end))),
+    endAt: Math.min(LOOSE_MOTION_CAP_MS, Math.max(special.endAt, ...out.map((each) => each.end))),
     burst,
     flown,
     leftHand,

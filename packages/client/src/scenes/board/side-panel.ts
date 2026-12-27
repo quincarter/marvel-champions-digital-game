@@ -91,7 +91,7 @@ import {
   makeAttachedTap,
   measuredFootStripHeight,
   needsWords,
-  nudgeOnDamage,
+  nudge,
   openTucked,
   readyAbilityLine,
   stampFade,
@@ -103,7 +103,7 @@ import {
 import { pileKey, type BoardDrawContext } from "./context.js";
 import { drawDealtParts } from "./dealt-pile.js";
 import { boardTokenSize } from "./first-player-token.js";
-import { dimAlpha, edgeState, focusKey } from "./selection.js";
+import { looseDimAlpha, focusKey, edgeState } from "./selection.js";
 import { addTapTarget } from "./tap-target.js";
 import { AT_REST } from "../../view/side-picture.js";
 import { poseSidePicture, type SidePicture } from "./side-picture.js";
@@ -181,7 +181,7 @@ export function drawSide(
     width: cardHeight * CARD_ASPECT,
     height: cardHeight,
   });
-  const dim = dimAlpha(controller.selection, id) * (panel.defeat ? 0.5 : 1);
+  const dim = looseDimAlpha(controller.selection, id) * (panel.defeat ? 0.5 : 1);
   const align = side.lean.edge === "right" ? "left" : "right";
   const outline = sidePolygon(side);
   ctx.frame.sideShapes.set(id, sideRingShape(side));
@@ -379,7 +379,7 @@ export function drawSide(
     if (plan.hp) g.strokeRect(plan.hp.x - 3, plan.hp.y - 3, plan.hp.width + 6, plan.hp.height + 6);
   }
 
-  nudgeOnDamage(scene, firstInfo, ctx.motion.hpTick(id));
+  nudge(scene, firstInfo, ctx.motion.nudgeMs(id));
   drawStatusClearFlash(scene, hit, ctx.motion.statusClearFlash(id));
   drawDefeatFlash(scene, hit, ctx.motion.defeatFlash(id));
 
@@ -509,11 +509,14 @@ function drawStrips(
   dim: number,
 ): Omit<SidePicture, "away" | "foot"> {
   const at = { x: region.x - cropX * scale, y: region.y - cropY * scale, scale };
+  // Darkened rather than faded: the strips lie a hair over each other, and faded ones would show a line at each seam.
+  const gray = Math.round(255 * dim);
+  const tint = (gray << 16) | (gray << 8) | gray;
   const picture = {
     region,
     at,
-    alpha: dim,
-    strips: strips.map((rect) => ({ image: scene.add.image(at.x, at.y, key).setOrigin(0, 0), rect })),
+    alpha: 1,
+    strips: strips.map((rect) => ({ image: scene.add.image(at.x, at.y, key).setOrigin(0, 0).setTint(tint), rect })),
   };
   poseSidePicture(picture, AT_REST);
   return picture;

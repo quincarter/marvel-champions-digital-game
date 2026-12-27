@@ -56,7 +56,7 @@ import { TALL_METER_GROWTH, threatMeterLayout } from "../../../view/threat-meter
 import { drawFootStrip } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { drawSchemeAttachments, drawSchemeStack, drawScrollingRows, drawStripAcross } from "../schemes.js";
-import { answersOnTable, dimAlpha, edgeState } from "../selection.js";
+import { answersOnTable, looseDim, edgeState } from "../selection.js";
 import { addTapTarget } from "../tap-target.js";
 import { drawTuckedRow } from "../tucked-row.js";
 import { fanPick } from "./fan-pick.js";
@@ -97,7 +97,7 @@ function drawCaptive(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, id:
   const selection = ctx.controller.selection;
   const { text, tag } = captiveWords(ctx, id);
   if (answersOnTable(selection, id)) paintCardPanel(ctx.scene.add.graphics(), rect, edgeState(selection, id));
-  drawFootStrip(ctx.scene, rect, text, "threat", dimAlpha(selection, id), tag);
+  drawFootStrip(ctx.scene, rect, text, "threat", looseDim(ctx, id), tag);
   ctx.frame.hitRects.set(id, rect);
   ctx.frame.captivesShown.add(id);
   // A pick is taken by the tap target itself; otherwise a press reads the captives large.
@@ -343,7 +343,7 @@ function drawPicture(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: Scheme
 function drawLooseScheme(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: SchemePanel, tap?: SchemeTap): void {
   const id: InstanceId = scheme.instanceId;
   const from = ctx.scene.children?.list.length ?? 0;
-  const dim = dimAlpha(ctx.controller.selection, id);
+  const dim = looseDim(ctx, id);
   ctx.frame.hitRects.set(id, item.rect);
   ctx.frame.hoverSizeRects.set(id, item.card);
   ctx.frame.largeSchemeShapes.set(id, { mode: "foot", cardWidth: item.card.width });
@@ -475,7 +475,7 @@ function drawTileLine(
         ctx,
         [rect],
         line.attachments,
-        Math.max(...line.attachments.map((chip) => dimAlpha(ctx.controller.selection, chip.instanceId))),
+        Math.max(...line.attachments.map((chip) => looseDim(ctx, chip.instanceId))),
       );
     case "note": {
       const { note } = line;
@@ -504,7 +504,7 @@ function drawLiveCell(ctx: BoardDrawContext, rect: Rect, chip: SchemePanel["atta
   const card = chip.instanceId;
   const selection = ctx.controller.selection;
   // The card's own: the scheme it is on may be out of the question while the card is not.
-  const dim = dimAlpha(selection, card);
+  const dim = looseDim(ctx, card);
   const g = scene.add.graphics();
   paintCardPanel(g, rect, edgeState(selection, card));
   g.fillStyle(surface.ink.hex, 0.95 * dim).fillRect(rect.x + 2, rect.y + 2, rect.width - 4, rect.height - 4);
@@ -552,7 +552,7 @@ export function drawSchemeTile(ctx: BoardDrawContext, rect: Rect, scheme: Scheme
   const { scene } = ctx;
   const id = scheme.instanceId;
   const selection = ctx.controller.selection;
-  const dim = dimAlpha(selection, id);
+  const dim = looseDim(ctx, id);
   ctx.frame.hitRects.set(id, rect);
   ctx.frame.hoverSizeRects.set(id, rect);
   ctx.frame.largeSchemeShapes.set(id, { mode: "foot", cardWidth: rect.width });

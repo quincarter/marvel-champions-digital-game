@@ -114,9 +114,10 @@ import {
   setReplayInspecting,
 } from "../replay/replay-inspect.js";
 import type { ReplayHost } from "../replay/replay-host.js";
-import { accent, dotGrid, signal, surface, typeRole } from "../tokens.js";
+import { accent, dotGrid, hit, signal, surface, typeRole } from "../tokens.js";
+import { addPressShield } from "../ui/press-shield.js";
 import { cssOf, textStyle } from "../ui/theme.js";
-import { McSelectionRing, McTabs, fitTight, paintDotGrid } from "../ui/widgets.js";
+import { McButton, McSelectionRing, McTabs, fitTight, paintDotGrid } from "../ui/widgets.js";
 import { boardModel, type BoardModel, type SchemePanel, type CharacterPanel } from "../view/board-model.js";
 import { boardReadOnly, type BoardInputHold } from "../view/board-read-only.js";
 import { powersSayStats } from "../view/basic-powers-layout.js";
@@ -363,6 +364,11 @@ import { localChoice, setLocalChoice } from "../view/local-choice.js";
 import { drawSearchedPickSheet } from "./board/searched-pick-sheet.js";
 import { focusKey, identityNotesIn, tapAnswersFor } from "./board/selection.js";
 import { addTapTarget } from "./board/tap-target.js";
+import { DragAimLayer } from "./board/drag-aim.js";
+import { sourcePanelOf } from "../view/attacker-choice.js";
+import { sourceFocusKey } from "../view/guide-source-override.js";
+import { drawSourceBar } from "./board/controller-bar.js";
+import { aimedAt, basicPowerOf, dragAxisOf, exhaustedWords, type LabelRoom } from "../view/drag-aim.js";
 import { drawTableMark, type VillainCardMark } from "../ui/loose-villain-mark.js";
 import { sideMarkPlace, type Point } from "../view/side-panel-layout.js";
 import { LogPanel, logCardInspect } from "./board/log.js";
@@ -511,6 +517,10 @@ const beginsVillainPhase = (events: readonly GameEvent[]): boolean =>
 
 /** Above the first player token (900), under what moves over the table (990 and up). */
 const TIP_DEPTH = 950;
+/** Under the card a peek shows (2000), over all else. */
+const PEEK_DEPTH = 1990;
+/** The room its Inspect button takes at the foot of the screen. */
+const PEEK_FOOT = 64;
 
 /** What moved on the table as a step of the villain phase showed. */
 interface StepMoved {
@@ -667,6 +677,8 @@ export class BoardScene extends Phaser.Scene {
   #hover: HoverPreview | null = null;
   /** True while Inspect is held past the tap: the focused card shows enlarged (`#setZoom`). */
   #zoomOn = false;
+  /** A peek its finger let go of (`#peekStays`), open until the next press of anything. */
+  #heldOpen: InstanceId | null = null;
   /** The finger holding a table card while long-press Peek shows it (`#startPeek`, #1117), until that finger lifts. */
   #peek: { readonly pointer: Phaser.Input.Pointer; readonly downTime: number } | null = null;
   /** Whose turn (and which round) focus was last put at the start of the hand for (`turnStartFocus`). */
@@ -786,6 +798,8 @@ export class BoardScene extends Phaser.Scene {
   #barBottom = 0;
   /** Set while targets are picked on the table itself (`board/table-targeting.ts`): its dim and burst. */
   #tableTargets: TableTargetMarks | null = null;
+  /** The arrow a hero or an ally is dragged by, onto an enemy or a scheme (issue #1341). */
+  #aim: DragAimLayer | null = null;
   /** The cards a press answers an open question on, as drawn (`#makeTapTarget`). */
   readonly #pressAnswers = new Set<InstanceId>();
   /** The cards pointed at that say something in the box: the legal targets and the barred cards. */
@@ -975,6 +989,7 @@ export class BoardScene extends Phaser.Scene {
       this.#draw();
     this.#swap.update();
     this.#motion.loose.tick();
+    this.#aim?.tick();
     // A layout picked anywhere (Table view, Settings, another device) plays the same switch here.
     const tableLayout = this.#layoutAsked();
     if (this.#model && (tableLayout !== this.#tableLayout || this.#layoutPicks !== layoutPicksLanded())) {
@@ -1187,6 +1202,25 @@ export class BoardScene extends Phaser.Scene {
     this.#formFanOpen = false;
     this.#formFanT = 0;
     this.#formFanTween = null;
+    this.#aim = new DragAimLayer(
+      this,
+      {
+        view: () => this.#layout?.viewport ?? { x: 0, y: 0, ...this.scale.gameSize },
+        labels: () => this.#labelRoom(),
+        rectOf: (id) => this.tableCardRect(id),
+        shapeOf: (id) => this.#frame.sideShapes.get(id),
+        standIns: (aim) => {
+          const game = this.#drawnGame;
+          if (!game) return [];
+          return [...new Set([...this.#frame.hitRects.keys(), ...aim.targets.keys()])].flatMap((id) => {
+            const target = aimedAt(game, aim, id);
+            return target === null ? [] : [[id, target] as const];
+          });
+        },
+        reduced: () => appSession().settings.reducedMotion,
+      },
+      () => this.#aim?.cancel(),
+    );
     // The desktop card hover popover: one listener set on the scene's pointer, not one per card.
     this.#hover = new HoverPreview(this, {
       cards: () => this.#frame.hitRects,
@@ -1202,7 +1236,7 @@ export class BoardScene extends Phaser.Scene {
           ...(this.#story?.hoverCards() ?? []),
         ]),
       covers: () => [...replayCovers(), peekBanner()],
-      area: (pointer) => this.#hoverArea(isMousePointer(pointer)),
+      area: (pointer) => (this.#aim?.live ? null : this.#hoverArea(isMousePointer(pointer))),
     });
     // When the villain phase closes, the table draws again without it: its review handle (`#drawVillainReviewHandle`)
     // only shows once the phase is gone, and nothing else redraws the Board at that moment.
@@ -1408,7 +1442,7 @@ export class BoardScene extends Phaser.Scene {
         (this.scene.get(SCENES.achievementToast) as AchievementToastScene | null)?.listOpen === true,
       onIntent: (intent, source) => this.#actOnIntent(intent, source),
       onScroll: (dx, dy) => {
-        if (this.#swap.press()) return;
+        if (this.#pressSpent()) return;
         this.#motion.loose.finish();
         this.#scrollFocused(dx, dy);
       },
@@ -1416,19 +1450,19 @@ export class BoardScene extends Phaser.Scene {
       onLayer: (layer) => this.#setPadLayer(this.#replay ? null : layer),
       onViewTap: () => this.#actOnIntent("recap"),
       onInspectZoom: (zooming) => {
-        if (!zooming || !this.#swap.press()) this.#setZoom(zooming);
+        if (!zooming || !this.#pressSpent()) this.#setZoom(zooming);
       },
       // Card hover size "off" turns the zoom off with the mouse popover: a hold is then a tap.
       zoomEnabled: () => cardHoverFactor(appSession().settings.cardHoverScale) !== null,
       // Under a held trigger a replay's face buttons do nothing (no layer to press, and not their own meaning either).
       onLayerPress: (layer, index) => {
-        if (this.#swap.press()) return;
+        if (this.#pressSpent()) return;
         appSession().store.cancelSeatTake();
         if (!this.#replay) this.#pressLayer(layer, index);
       },
       // With one layout there is nothing to open, and View under a trigger is the recap and the log, as it is alone.
       onLayerView: (layer) => {
-        if (this.#swap.press()) return true;
+        if (this.#pressSpent()) return true;
         if (layerActionOf(layer, GAMEPAD_BUTTON.view) !== "tableView" || !tableViewOffered()) return false;
         appSession().store.cancelSeatTake();
         this.#openTableView();
@@ -1448,7 +1482,7 @@ export class BoardScene extends Phaser.Scene {
       pickOpen: () => this.#controller.pickIds() !== null,
       onBumper: (bumper) => this.#hints.setBumper(bumper),
       onBumperPick: (bumper, index) => {
-        if (this.#swap.press()) return;
+        if (this.#pressSpent()) return;
         if (this.#controller.pickIds() !== null) {
           appSession().store.cancelSeatTake();
           const slot = padPickSlotOf(bumper, index);
@@ -1487,6 +1521,8 @@ export class BoardScene extends Phaser.Scene {
       this.#endPeek();
       this.#hover?.destroy();
       this.#hover = null;
+      this.#aim?.destroy();
+      this.#aim = null;
       this.scale.off("resize", onResize, this);
       this.#controller.dispose();
       this.#unsubscribe?.();
@@ -1713,6 +1749,8 @@ export class BoardScene extends Phaser.Scene {
         lastRemovedReveal: () => this.#motion.tableChanges.lastRemoved,
         // The last motion planned for loose cards, and whether it is still playing (#659).
         looseMotion: () => this.#motion.loose.debug(),
+        // The arrow a hero or an ally is being dragged by, and what it says (#1341).
+        dragAim: () => this.#aim?.debug() ?? null,
         phaseBand: () => this.#motion.debugPhaseBand(),
         phaseBandLog: () => this.#motion.debugPhaseBandLog(),
         pendingChoice: () => appSession().store.state.game?.pendingChoice ?? null,
@@ -2157,6 +2195,8 @@ export class BoardScene extends Phaser.Scene {
    * callout/panel (`BoardGuideMount#hasCurrentStep`) — the two surfaces would otherwise collide on the same board. */
   #tipBlocked(): boolean {
     return (
+      // A tip would lie on what the arrow is dragged to.
+      (this.#aim?.live ?? false) ||
       this.#choiceOpen ||
       this.#motion.loose.awaited ||
       this.scene.isActive(SCENES.villainPhase) ||
@@ -3093,6 +3133,7 @@ export class BoardScene extends Phaser.Scene {
       playAreaShuffle: this.#playAreaShuffle,
       stepHandOrder: () => this.#stepHandOrder(),
       handShuffle: this.#handShuffle,
+      scrollsAway: (id) => layout.maxScroll > 0 || this.#scrollRowOf(id)?.scrolls(id) === true,
       onRegionScroll: () => {
         this.#refreshRings();
         // The RT layer's glyphs sit on cards: they follow a scrolled row.
@@ -3380,12 +3421,15 @@ export class BoardScene extends Phaser.Scene {
     } else {
       setTapOccluders(this, []);
     }
-    part("hand", () => drawHand(ctx, zones.hand, model, promptRect));
+    part("hand", () =>
+      drawHand(ctx, zones.hand, model, promptRect ?? layout.targetFoot?.box, layout.targetFoot !== undefined),
+    );
     // The box is sized once the cards are placed; until then its row is claimed, so the bar under it says nothing.
-    if (layout.targetFoot && (this.#tableAsk || this.#controller.selection.kind === "targeting"))
-      this.#frame.promptBox = layout.targetFoot.box;
+    if (layout.targetFoot && (this.#tableAsk || this.#picksCharacter())) this.#frame.promptBox = layout.targetFoot.box;
     const { basics } = layout;
-    if (basics) part("basics", () => drawBasicPowers(ctx, basics, model));
+    // A question's box at the foot lies over them.
+    if (basics && !(layout.targetFoot && this.#frame.promptBox))
+      part("basics", () => drawBasicPowers(ctx, basics, model));
     part("actionBar", () => drawActionBar(ctx, zones.actionBar, model, { powersElsewhere: basics !== undefined }));
     // After the pinned bands: on a scrolling table they run the full width of the screen, under the docked log.
     const sideRect = this.#sidePanelOpen() ? (zones.log ?? logDockRect(layout, logDockWidthFor(width))) : null;
@@ -3449,6 +3493,7 @@ export class BoardScene extends Phaser.Scene {
     if (layout.looseCards && this.#drawnGame) this.#motion.loose.preload(this.#drawnGame, model.perspectiveId);
     this.#motion.loose.render(this.#frame, layout.tableWindow);
     this.#villainMotion?.render(this.#frame, this.#drawnGame, layout.tableWindow);
+    this.#renderAim();
     // Held while the villain-phase walkthrough or the round debrief covers the table: the walkthrough stays up
     // into the next player phase until the player continues or skips it, and every round after the first the
     // ROUND N · PLAYER PHASE band used to spend itself behind it (owner report, 2026-09-29).
@@ -3584,6 +3629,7 @@ export class BoardScene extends Phaser.Scene {
     }
     if (reviewHandle) this.#drawVillainReviewHandle(reviewHandle);
     this.#hover?.onDraw();
+    this.#drawHeldPeek(viewport);
     const unasked = this.#tableAsk && !this.#tableAskShown ? this.#tableAsk : null;
     if (unasked) {
       this.#tableAsk = null;
@@ -3633,7 +3679,7 @@ export class BoardScene extends Phaser.Scene {
     // On a phone the first player's card can be on another tab: the token then sits on that tab (Me or Team).
     const chrome = layout.zones.chrome;
     const tabs = layout.zones.tabs;
-    // With no tabs, on the corner of the log that took the table's place.
+    // With no tabs, the log lies over the whole table, the token with it.
     const log = layout.smallScreen && layout.looseCards ? layout.zones.log : null;
     const tabIds = PHONE_RAIL_TABS.filter((tab) => tab !== "team" || model.team.length > 0);
     const holderTab = tabIds.indexOf(
@@ -3648,7 +3694,7 @@ export class BoardScene extends Phaser.Scene {
             height: 30,
           }
         : log
-          ? { x: log.x + log.width - 34, y: log.y + log.height, width: 28, height: 28 }
+          ? log
           : chrome
             ? firstPlayerFallbackOn(chrome, this.#chromeExtra, this.#turnRowShown, this.#chatShown)
             : { x: 8, y: 8, width: 40, height: 40 };
@@ -3665,7 +3711,9 @@ export class BoardScene extends Phaser.Scene {
       },
       fallback,
       this.#tokenCovered(),
-      [this.#frame.askStrip, this.#frame.promptBox].flatMap((rect) => (rect ? [rect] : [])),
+      [log, this.#frame.askStrip, this.#frame.promptBox, this.#frame.raisedHand].flatMap((rect) =>
+        rect ? [rect] : [],
+      ),
     );
   }
 
@@ -3724,11 +3772,15 @@ export class BoardScene extends Phaser.Scene {
       }
       // The panel covers the box, which still asks under its scrim (`hand.ts` left it to this draw).
       drawTargetPrompt(ctx, box, asked.prompt);
-    } else if ((this.#tableAsk || asked.kind === "targeting") && this.#drawPhoneTargeting(ctx, viewport, top)) {
+    } else if ((this.#tableAsk || this.#picksCharacter()) && this.#drawPhoneTargeting(ctx, viewport, top)) {
       this.#targetingPanelUp = false;
       this.#targetingScroll.forget();
       return false;
     } else this.#tableQuestion = null;
+    // Not every character it offers could be shown on a phone's table: the box names them.
+    const { targetFoot } = this.#layout ?? {};
+    const sources = targetFoot ? this.#controller.sourceChoice() : null;
+    if (targetFoot && sources) drawSourceBar(ctx, targetFoot.box, sources, "box");
     this.#targetingPanelUp = this.#drawTargetingPanelIfAsked(ctx, viewport, top);
     if (this.#targetingPanelUp && !box) this.#tableQuestion = null;
     // A closed panel's scroll goes with it: the next question starts at the top, even with the same cards (PR #992).
@@ -3762,14 +3814,26 @@ export class BoardScene extends Phaser.Scene {
     const foot = this.#layout?.targetFoot;
     const ask = this.#tableAsk;
     const selection = this.#controller.selection;
-    const panel = foot ? (ask?.panel ?? this.#controller.targetingPanel()) : null;
-    const question = ask?.question ?? (selection.kind === "targeting" ? selection.prompt : null);
+    const choice = ask ? null : this.#controller.sourceChoice();
+    const { game } = appSession().store.state;
+    const sources = choice && game ? sourcePanelOf(game, choice.power, choice.sources) : null;
+    const panel = foot ? (ask?.panel ?? sources?.panel ?? this.#controller.targetingPanel()) : null;
+    const question = ask?.question ?? sources?.question ?? (selection.kind === "targeting" ? selection.prompt : null);
+    // Who attacks is no card's own question: its title opens none.
+    const buttons = sources
+      ? { cancel: { label: t("common.cancel"), onClick: () => this.#controller.cancel() }, onTitle: undefined }
+      : ask?.buttons;
     if (!foot || !panel || question === null) return false;
     const placeOf = (id: InstanceId) => this.#phoneTargetPlace(id);
     const byTable = (id: InstanceId): boolean => this.#outOfWindow(id);
-    const plan = planPhoneTargeting(ctx, foot.box, foot.cap, panel, question, placeOf, byTable, ask?.buttons);
+    const plan = planPhoneTargeting(ctx, foot.box, foot.cap, panel, question, placeOf, byTable, buttons);
     if (plan !== null && this.#drawTableTargetingIfShown(ctx, viewport, top, plan)) {
       this.#tableAskShown = ask !== null;
+      // The guide points at the character it suggests by this name, wherever it is asked.
+      for (const { instanceId } of choice?.sources ?? []) {
+        const at = this.#cardRect(instanceId);
+        if (at) this.#frame.focusRects.set(sourceFocusKey(instanceId), at);
+      }
       return true;
     }
     this.#frame.promptBox = null;
@@ -3830,7 +3894,14 @@ export class BoardScene extends Phaser.Scene {
   #askedTargets(): readonly InstanceId[] {
     if (this.#tableAsk) return this.#tableAsk.panel.options.map((option) => option.instanceId);
     const selection = this.#controller.selection;
+    if (selection.kind === "choosingSource") return selection.sources.map((source) => source.instanceId);
     return selection.kind === "targeting" ? selection.action.targets : [];
+  }
+
+  /** A pick among cards on the table: a target, or on a phone who attacks or thwarts. */
+  #picksCharacter(): boolean {
+    const { kind } = this.#controller.selection;
+    return kind === "targeting" || (kind === "choosingSource" && this.#layout?.targetFoot !== undefined);
   }
 
   /** The card a tap on `id`, drawn over `host`, answers for (`tapAnswersFor`, or the engine's own offer). */
@@ -3945,12 +4016,16 @@ export class BoardScene extends Phaser.Scene {
         : focused !== null && targets.includes(focused)
           ? focused
           : null;
+    const selection = this.#controller.selection;
+    // A card with its outcome written on it needs no arrow to say it; nor is an event's own question a basic power.
+    const power = this.#tableAsk || plan.tags || selection.kind !== "targeting" ? null : basicPowerOf(selection.action);
     this.#tableTargets = drawTableTargeting(
       ctx,
       { x: viewport.x, y: top, width: viewport.width, height: viewport.height - top },
       plan,
       active,
       (id) => this.#cardRect(id),
+      power && { power, room: this.#labelRoom() },
     );
     return true;
   }
@@ -4097,6 +4172,7 @@ export class BoardScene extends Phaser.Scene {
     this.#drawVillainMarks();
     this.#drawTargetRings();
     this.#drawFocusRing();
+    this.#aim?.render();
   }
 
   /**
@@ -4121,6 +4197,9 @@ export class BoardScene extends Phaser.Scene {
 
   /** What one `GamepadIntent` does, shared by the keyboard and gamepad bindings; `source` as in `IntentBinding`. */
   #actOnIntent(intent: GamepadIntent, source?: "key"): void {
+    if (this.#shutHeldPeek()) return;
+    // Escape, or any other key or button the table answers to, lets go of a card being dragged and does nothing else.
+    if (this.#aim?.live) return this.#aim.cancel();
     // While the table is changing layout a press only ends the change. Pause ends it too, and still opens: straight
     // away, since what Start presses first here (a payment's Confirm) is not to be pressed unseen.
     if (this.#swap.press()) {
@@ -4514,7 +4593,11 @@ export class BoardScene extends Phaser.Scene {
         boardKeyActionOf(event, hand) !== null ||
         choiceSlotOf(event, hand) !== null ||
         pickSlotOfDigit(event.code) !== null;
-      if (tableKey && this.#swap.press()) return void event.preventDefault();
+      if (tableKey && this.#aim?.live) {
+        this.#aim.cancel();
+        return void event.preventDefault();
+      }
+      if (tableKey && this.#pressSpent()) return void event.preventDefault();
       // A replay answers nothing and plays nothing: only the keys that read the table work while looking around it.
       if (this.#replay) {
         const reading = boardKeyActionOf(event, hand);
@@ -5497,14 +5580,20 @@ export class BoardScene extends Phaser.Scene {
     });
   }
 
+  /** On loose cards a press already opens Inspect, so a hold is the quick look: it stays up, with Inspect a press away. */
+  #peekStays(): boolean {
+    return this.#layout?.looseCards === true && appSession().settings.longPressCard !== "peek";
+  }
+
   /**
-   * A finger held on a table card with Settings ▸ Long press on Peek (#1117): the card shows enlarged just above the
-   * finger (`view/long-press-peek.ts`) until it lifts (`#onTableUp`), instead of Inspect opening. False (Inspect opens
-   * as before) for a mouse, with the setting on Inspect, or while a sheet covers the table.
+   * A finger held on a table card with Settings ▸ Long press on Peek (#1117), or on any table of loose cards: the card
+   * shows enlarged just above the finger (`view/long-press-peek.ts`) until it lifts (`#onTableUp`), instead of Inspect
+   * opening. False (Inspect opens as before) for a mouse, with the setting on Inspect, or while a sheet covers the table.
    */
   #startPeek(id: InstanceId, pointer: Phaser.Input.Pointer): boolean {
     const hover = this.#hover;
-    if (!hover || appSession().settings.longPressCard !== "peek" || isMousePointer(pointer)) return false;
+    const stays = this.#peekStays();
+    if (!hover || isMousePointer(pointer) || !(stays || appSession().settings.longPressCard === "peek")) return false;
     // The finger already scrolled the table: the press is the scroll's, neither a peek nor Inspect.
     if (this.#tableDrag.scrolling) return true;
     if (!this.#hoverArea(false, true)) return false;
@@ -5514,7 +5603,8 @@ export class BoardScene extends Phaser.Scene {
     hover.pin(() => {
       const rect = this.#cardRect(id);
       const area = this.#hoverArea(false, true);
-      return rect && area ? { id, rect, area, at } : null;
+      if (!rect || !area) return null;
+      return { id, rect, area: stays ? { ...area, height: area.height - PEEK_FOOT } : area, at };
     });
     // Nothing to show (a hidden card): the hold opens Inspect as it always did, rather than doing nothing.
     if (hover.shownKey === null) {
@@ -5533,12 +5623,76 @@ export class BoardScene extends Phaser.Scene {
    */
   readonly #watchPeek = (): void => {
     const peek = this.#peek;
-    if (peek && (!peek.pointer.isDown || peek.pointer.downTime !== peek.downTime)) this.#endPeek();
+    if (peek && (!peek.pointer.isDown || peek.pointer.downTime !== peek.downTime)) this.#peekLifted();
   };
 
-  #endPeek(): void {
+  /** The finger is off a card it held: the peek goes with it, or stays up for the next press. */
+  #peekLifted(): void {
+    const id = this.#hover?.shownKey ?? null;
+    if (!this.#peek || !this.#peekStays() || id === null) return this.#endPeek();
     this.events.off(Phaser.Scenes.Events.UPDATE, this.#watchPeek, this);
-    if (!this.#peek) return;
+    this.#peek = null;
+    this.#heldOpen = id as InstanceId;
+    this.#draw();
+  }
+
+  /** A press that only ends what is up: a held peek, or the table changing layout. */
+  #pressSpent(): boolean {
+    return this.#shutHeldPeek() || this.#swap.press();
+  }
+
+  /** Puts a peek that stayed up away; true when there was one, whose key or button then does nothing else. */
+  #shutHeldPeek(): boolean {
+    if (!this.#heldOpen) return false;
+    this.#heldOpen = null;
+    this.#hover?.unpin();
+    if (this.#zoomOn) this.#setZoom(true);
+    this.#draw();
+    return true;
+  }
+
+  /** What a peek that stayed up answers to: its Inspect button, and a press anywhere else, which only puts it away. */
+  #drawHeldPeek(viewport: Rect): void {
+    const id = this.#heldOpen;
+    if (!id) return;
+    if (this.#hover?.shownKey !== id) {
+      // The card left the table, or a sheet opened over it.
+      this.#heldOpen = null;
+      this.#hover?.unpin();
+      return;
+    }
+    const under = this.children.length;
+    this.add
+      .graphics()
+      .fillStyle(surface.void.hex, 0.5)
+      .fillRect(viewport.x, viewport.y, viewport.width, viewport.height);
+    onTap(addPressShield(this, viewport), () => this.#shutHeldPeek());
+    const width = Math.min(220, viewport.width - 24);
+    this.#frame.buttons.push(
+      new McButton(this, {
+        kind: "secondary",
+        label: t("board.bar.inspect"),
+        type: typeRole.label,
+        rect: {
+          x: viewport.x + (viewport.width - width) / 2,
+          y: viewport.y + viewport.height - PEEK_FOOT + (PEEK_FOOT - hit.target) / 2,
+          width,
+          height: hit.target,
+        },
+        onClick: () => {
+          this.#shutHeldPeek();
+          this.#inspect(id);
+        },
+      }),
+    );
+    // Under the card itself, over everything else on the table.
+    for (const part of this.children.list.slice(under) as Phaser.GameObjects.Zone[]) part.setDepth(PEEK_DEPTH);
+  }
+
+  #endPeek(): void {
+    this.#heldOpen = null;
+    this.events.off(Phaser.Scenes.Events.UPDATE, this.#watchPeek, this);
+    if (!this.#peek && !this.#hover?.pinned) return;
     this.#peek = null;
     this.#hover?.unpin();
     // A pad's held Y zoom that the peek took over comes back.
@@ -5611,8 +5765,7 @@ export class BoardScene extends Phaser.Scene {
    */
   #revealTargets(): void {
     const layout = this.#layout;
-    const selection = this.#controller.selection;
-    const asked = this.#tableAsk || selection.kind === "targeting" ? this.#askedTargets() : null;
+    const asked = this.#tableAsk || this.#picksCharacter() ? this.#askedTargets() : null;
     const key = asked?.join(",") ?? null;
     if (key === this.#revealedTargets) return;
     this.#revealedTargets = key;
@@ -5684,11 +5837,17 @@ export class BoardScene extends Phaser.Scene {
    * A pointer's press is the motion's own to hear.
    */
   #endMotionOnPress(): void {
-    const end = (): void => void this.#motion.loose.finish();
+    const end = (): void => {
+      this.#motion.loose.finish();
+    };
+    const wheel = (): void => {
+      end();
+      this.#shutHeldPeek();
+    };
     this.input.keyboard?.on("keydown", end);
     this.input.gamepad?.on("down", end);
-    this.input.on("wheel", end);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.input.off("wheel", end));
+    this.input.on("wheel", wheel);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.input.off("wheel", wheel));
   }
 
   /** A hidden tab or a paused table has no frames to move cards in: the motion ends there and then. */
@@ -5735,19 +5894,87 @@ export class BoardScene extends Phaser.Scene {
   readonly #onTableDown = (pointer: Phaser.Input.Pointer): void => {
     // A press anywhere on the table drops a seat take still waiting on the host (#1079 review).
     appSession().store.cancelSeatTake();
+    // Another button of the mouse that drags an arrow lets go of it.
+    if (this.#aim?.isFollowing(pointer)) this.#aim.cancel();
     if (pointer.wasTouch && this.#tableTakes(pointer)) this.#tableDrag.down(pointer.id, pointer.x, pointer.y);
   };
 
   readonly #onTableMove = (pointer: Phaser.Input.Pointer): void => {
+    if (this.#aim?.isFollowing(pointer)) this.#aim.move();
     if (!pointer.isDown || !pointer.wasTouch) return;
+    if (this.#aim?.live) return;
     const delta = this.#tableDrag.move(pointer.id, pointer.x, pointer.y);
     if (delta !== 0 && this.#layout) this.#scrollTableTo(this.#layout.scrollY + delta);
   };
 
   readonly #onTableUp = (pointer: Phaser.Input.Pointer): void => {
     this.#tableDrag.up(pointer.id);
-    if (this.#peek?.pointer === pointer) this.#endPeek();
+    if (this.#peek?.pointer === pointer) this.#peekLifted();
+    // Only the last button's release is the drop.
+    if (this.#aim?.isFollowing(pointer) && !pointer.isDown) void this.#dropAim(pointer.wasCanceled);
   };
+
+  /** Where the arrow's label may stand: over the top strip as far as the log reaches, else under it. */
+  #labelRoom(): LabelRoom {
+    const { width, height } = this.scale.gameSize;
+    const view = this.#layout?.viewport ?? { x: 0, y: 0, width, height };
+    const log = this.#logTickerRect;
+    return { view, under: this.#layout?.tableWindow.y ?? view.y, buttons: log ? log.x + log.width : view.x };
+  }
+
+  /**
+   * Whether a hero or an ally can be dragged with this pointer: never on a phone. A table as low as a phone held
+   * sideways is couch mode's too, whose mouse can.
+   */
+  #dragsWith(pointer: Phaser.Input.Pointer): boolean {
+    const form = this.#layout?.formFactor;
+    return form !== "phone" && !(form === "phoneLandscape" && pointer.wasTouch);
+  }
+
+  /** A press has left a hero or an ally: an arrow follows the pointer, or the card says it is exhausted. */
+  #startAim(id: InstanceId, pointer: Phaser.Input.Pointer): void {
+    const aim = this.#aim;
+    if (!aim || aim.live || this.#controller.dragHeldBack()) return;
+    const start = this.#controller.dragStart(id);
+    if (!start) return;
+    this.#tableDrag.up(pointer.id);
+    if (start.kind === "aim") {
+      this.#controller.dropQueuedPress();
+      aim.begin(start.aim, pointer);
+      if (this.#tip?.displayed) this.#draw();
+      // Targets still being worked out (#1365) are drawn once they are in, or asked for again.
+      void appSession().store.pendingTargets();
+      return;
+    }
+    const game = this.#drawnGame;
+    if (!game) return;
+    this.#motion.refuseDrag(id);
+    this.#draw();
+    aim.note(id, exhaustedWords(game, id));
+  }
+
+  /** The table was drawn again: the arrow goes on where it was, unless what it was about is gone. */
+  #renderAim(): void {
+    const aim = this.#aim;
+    const source = aim?.source ?? null;
+    if (aim && source !== null) {
+      const now = this.tableCardRect(source) ? this.#controller.dragStart(source) : null;
+      if (now?.kind !== "aim") aim.cancel();
+      else aim.refresh(now.aim);
+    }
+    aim?.render();
+  }
+
+  async #dropAim(cancelled: boolean): Promise<void> {
+    if (cancelled) return this.#aim?.cancel();
+    const drop = this.#aim?.drop();
+    if (!drop) return;
+    const { loose } = this.#motion;
+    loose.dropped = drop.source;
+    await this.#controller.commitDrag(drop.source, drop.power, drop.target);
+    // It asked something first, or was refused: the blow comes later, with its line of aim.
+    if (loose.dropped === drop.source) loose.dropped = null;
+  }
 
   /** The felt in `area`, and what the table layout lays on it there. */
   #drawTableGround(layout: BoardLayout, area: Rect): void {
@@ -5834,9 +6061,13 @@ export class BoardScene extends Phaser.Scene {
         : card;
     // On loose cards the strip stays off the question box and whatever is docked beside the table.
     const keepClear = this.#layout?.looseCards
-      ? [this.#frame.promptBox, this.#frame.askStrip, this.#villainDockRects?.panel, this.#sidePanelRect].filter(
-          (rect) => !!rect,
-        )
+      ? [
+          this.#frame.promptBox,
+          this.#frame.askStrip,
+          this.#villainDockRects?.panel,
+          this.#sidePanelRect,
+          this.#tableTargets?.label(),
+        ].filter((rect) => !!rect)
       : [];
     this.#hints.legend(clearOf, table, this.#escapeMeaning(), this.#activateMeaning(), keepClear);
     // Whatever a hint's `when` reads (the Esc glyph under MENU) may have changed with the focus.
@@ -5994,6 +6225,20 @@ export class BoardScene extends Phaser.Scene {
       onDrag: drag?.onDrag,
       onDragEnd: drag?.onDragEnd,
       onPress: drag?.onPress,
+      ...(this.#layout?.looseCards && !host && this.#controller.dragsFrom(id)
+        ? {
+            aim: {
+              axis: (pointer) =>
+                !this.#dragsWith(pointer)
+                  ? null
+                  : dragAxisOf({
+                      inRow: drag !== undefined && (this.#scrollRowOf(id)?.row.canScroll ?? true),
+                      tableScrolls: pointer.wasTouch && (this.#layout?.maxScroll ?? 0) > 0,
+                    }),
+              begin: (pointer) => this.#startAim(id, pointer),
+            },
+          }
+        : {}),
       key: id as string,
       onHover,
       ...(clip && ("x" in clip ? { clip } : { shape: clip })),

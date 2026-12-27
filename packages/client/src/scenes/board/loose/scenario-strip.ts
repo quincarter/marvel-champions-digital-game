@@ -23,7 +23,7 @@ import { bindPile } from "../bind-pile.js";
 import { drawCharacter, drawFootStrip } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { shownName } from "../../../view/shown-name.js";
-import { dimAlpha, focusKey, edgeState } from "../selection.js";
+import { focusKey, looseDim, edgeState } from "../selection.js";
 import type { AreaFanEntry } from "../../scheme-fan.js";
 import { drawSchemeAttachments } from "../schemes.js";
 import { addTapTarget } from "../tap-target.js";
@@ -298,7 +298,7 @@ function drawAreaScheme(ctx: BoardDrawContext, box: Rect, card: ScenarioPlayArea
   const { scene } = ctx;
   const scheme = card.scheme!;
   const id: InstanceId = card.instanceId;
-  const dim = dimAlpha(ctx.controller.selection, id);
+  const dim = looseDim(ctx, id);
   const g = scene.add.graphics();
   paintCardPanel(
     g,

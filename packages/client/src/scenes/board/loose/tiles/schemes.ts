@@ -15,7 +15,7 @@ import { schemeTiles } from "../../../../view/tile-rows.js";
 import { openTucked, urgentFirst } from "../../character-panel.js";
 import type { BoardDrawContext } from "../../context.js";
 import { drawStripAcross } from "../../schemes.js";
-import { dimAlpha } from "../../selection.js";
+import { tileDim } from "../../selection.js";
 import { addTapTarget } from "../../tap-target.js";
 import { drawScenarioStrip, foldedChips } from "../scenario-strip.js";
 import { drawSchemeTile, drawThreatBarIn, drawTilePicture } from "../schemes.js";
@@ -73,7 +73,7 @@ function drawTiles(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across:
 function drawSmallScheme(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel): void {
   const { scene, controller } = ctx;
   const id = scheme.instanceId;
-  const dim = dimAlpha(controller.selection, id);
+  const dim = tileDim(controller.selection, id);
   ctx.frame.hitRects.set(id, rect);
   ctx.frame.hoverSizeRects.set(id, rect);
   ctx.frame.largeSchemeShapes.set(id, { mode: "foot", cardWidth: rect.width });

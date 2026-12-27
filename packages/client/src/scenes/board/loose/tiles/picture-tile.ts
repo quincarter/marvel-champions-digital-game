@@ -21,7 +21,7 @@ import {
   drawDefeatFlash,
   drawStatusClearFlash,
   makeAttachedTap,
-  nudgeOnDamage,
+  nudge,
   openTucked,
   stampFade,
   statusEntries,
@@ -31,7 +31,7 @@ import {
   urgentFirst,
 } from "../../character-panel.js";
 import type { BoardDrawContext } from "../../context.js";
-import { dimAlpha } from "../../selection.js";
+import { tileDim } from "../../selection.js";
 import { skewPath } from "../schemes.js";
 import { attachedPlates, drawAttached, tapAttached } from "./attached.js";
 import { drawStatChip } from "../../stat-chip.js";
@@ -60,7 +60,7 @@ export function drawPictureTile(
   const { scene, controller } = ctx;
   const id = panel.instanceId;
   const hero = options.hero === true;
-  const dim = dimAlpha(controller.selection, id) * (panel.defeat ? 0.5 : 1);
+  const dim = tileDim(controller.selection, id) * (panel.defeat ? 0.5 : 1);
   const firstDrawn = scene.children.list.length;
   ctx.frame.hitRects.set(id, rect);
   ctx.frame.hoverSizeRects.set(id, rect);
@@ -121,7 +121,7 @@ export function drawPictureTile(
 
   drawAttached(ctx, plan, attached, dim);
 
-  nudgeOnDamage(scene, firstDrawn, ctx.motion.hpTick(id));
+  nudge(scene, firstDrawn, ctx.motion.nudgeMs(id));
   drawStatusClearFlash(scene, rect, ctx.motion.statusClearFlash(id));
   const turning = ctx.motion.exhaustMotion(id);
   if (panel.exhausted) fillCardShape(scene.add.graphics().fillStyle(surface.ink.hex, TILT_SHADE), rect);

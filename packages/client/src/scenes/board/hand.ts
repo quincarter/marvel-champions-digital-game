@@ -29,8 +29,15 @@ import { handSink, looseFan, tagLie } from "../../view/loose-hand.js";
 import { clipFan, drawFan } from "./loose/hand-fan.js";
 import type { VillainHandTagKind } from "../../view/villain-hand-tags.js";
 import type { Rect } from "../../view/layout.js";
+import { paysOnTable, type PayRoom } from "../../view/pay-on-table.js";
 import { BAR_ROW } from "../../view/payment-bar-layout.js";
-import { isCompactTag, sourceTagText, spentTagText, type PaymentView } from "../../view/payment-model.js";
+import {
+  isCompactTag,
+  sourceTagText,
+  spentTagText,
+  type PaymentSourceView,
+  type PaymentView,
+} from "../../view/payment-model.js";
 import type { BoardDrawContext } from "./context.js";
 import {
   SOURCE_BAR_NOTE,
@@ -46,7 +53,7 @@ import {
 import { COST_HELP_NOTE_ROW, costChoiceBarHeight, drawCostChoiceBar, drawCostHelpBar } from "./cost-choice-bar.js";
 import { drawDiscardBar } from "./discard-bar.js";
 import { drawHandTagLayer, fitHandTag } from "./hand-tags.js";
-import { drawPaymentBar } from "./payment-bar.js";
+import { drawPaymentBar, drawPaymentFoot } from "./payment-bar.js";
 import { drawMyPiles } from "./piles.js";
 import { focusKey } from "./selection.js";
 import {
@@ -108,7 +115,12 @@ const fanColumn = (ctx: BoardDrawContext): number => (isPhoneHand(ctx) ? PHONE_C
 /** The fanned card each hand last scrolled into view for focus. */
 const revealedFor = new WeakMap<HandScroll, InstanceId | null>();
 
-export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, prompt?: Rect): void {
+/**
+ * `foot`: the box is a phone's, over the buttons under the hand. The cards then stand on it at their full height, and
+ * the ones that can pay glow where they lie.
+ */
+export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, prompt?: Rect, foot = false): void {
+  let rect = zone;
   const { scene, hand, smallScreen } = ctx;
   // A loose-cards table has no ground under the hand: the table's own shows.
   if (!ctx.looseCards)
@@ -135,12 +147,16 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
   // A mode asks in the layout's prompt box, or in a strip `height` tall over the hand, which then starts under it.
   const tone = prompt ? "box" : "strip";
   let stripUp = false;
+  let boxUp = false;
   const shields: Phaser.GameObjects.Zone[] = [];
   // On a phone's table of loose cards the strip stands on the hand, over the foot of the table: the cards are what it
   // asks for, and they keep their height.
   const raised = ctx.looseCards === true && isPhoneHand(ctx);
   const bar = (height: number): Rect => {
-    if (prompt) return prompt;
+    if (prompt) {
+      boxUp = foot;
+      return prompt;
+    }
     stripUp = true;
     top = raised ? rect.y + 4 : rect.y + height + 4;
     const at = { x: rect.x, y: raised ? rect.y - height : rect.y, width: rect.width, height };
@@ -150,6 +166,9 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
   };
   if (thwartStatChoice) {
     drawThwartStatBar(ctx, bar(BAR_HEIGHT), thwartStatChoice, tone);
+  } else if (sourceChoice && foot) {
+    // The Board asks it on the table, as it does a target (`BoardScene#drawTargetingPanel`).
+    ctx.frame.promptBox = prompt ?? null;
   } else if (sourceChoice) {
     drawSourceBar(ctx, bar(hit.target + SOURCE_BAR_NOTE), sourceChoice, tone);
   } else if (formChoice) {
@@ -187,9 +206,10 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
         );
     drawCostChoiceBar(ctx, bar(height), costChoice, tone);
   } else if (payment) {
-    drawPaymentBar(ctx, bar(BAR_HEIGHT), payment, tone);
+    if (foot && prompt) drawPaymentFoot(ctx, bar(BAR_HEIGHT), payment);
+    else drawPaymentBar(ctx, bar(BAR_HEIGHT), payment, tone);
   } else if (discard) {
-    drawDiscardBar(ctx, bar(BAR_HEIGHT), discard, tone);
+    drawDiscardBar(ctx, bar(BAR_HEIGHT), discard, tone, foot);
   } else if (prompt && ctx.controller.selection.kind === "targeting") {
     // The Board draws it once every card is placed; the box's ground is claimed now, for what is drawn before then.
     ctx.frame.promptBox = prompt;
@@ -200,9 +220,21 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
     shield.setPosition(asked!.x, asked!.y).setSize(asked!.width, asked!.height);
     shield.input?.hitArea.setSize(asked!.width, asked!.height);
   }
+  const handRest = rect.y;
+  if (boxUp) {
+    const under = rect.y + rect.height - (ctx.frame.promptBox?.y ?? rect.y + rect.height);
+    // The cards are what a payment asks for. Any other question that needs their room has it.
+    if (!payment && !discard && under > rect.height / 2) {
+      hand.release();
+      return;
+    }
+    rect = { ...rect, y: rect.y - Math.max(0, under) };
+    ctx.frame.raisedHand = rect;
+  }
   // Nothing over the hand: a loose-cards table puts the caption beside the cards then.
-  const column = ctx.looseCards && !stripUp;
-  if (column) {
+  const column = ctx.looseCards && !stripUp && !boxUp;
+  if (boxUp) top = rect.y;
+  else if (column) {
     top = rect.y;
     drawHandColumn(ctx, rect, model);
   } else if (!stripUp) {
@@ -253,11 +285,11 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
     }
   }
 
-  const left = column ? fanColumn(ctx) + (isPhoneHand(ctx) ? 2 : 8) : 10;
+  const left = boxUp ? 2 : column ? fanColumn(ctx) + (isPhoneHand(ctx) ? 2 : 8) : 10;
   const inner: Rect = {
     x: rect.x + left,
     y: top,
-    width: rect.width - left - (column && isPhoneHand(ctx) ? 2 : 10),
+    width: rect.width - left - (boxUp || (column && isPhoneHand(ctx)) ? 2 : 10),
     height: rect.y + rect.height - top - 8,
   };
   if (model.handHidden) {
@@ -276,9 +308,21 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
   const fan: false | "expanded" = smallScreen ? "expanded" : false;
   // Where the table has its own place for the piles (`ctx.myPiles`), they are drawn there with the table's zones.
   const piles = ctx.myPiles ? "none" : smallScreen ? "stacked" : "flank";
-  const tableTiles = payment ? paymentTileCount(payment) : (discard?.helperCards.length ?? 0);
+  // Shown in the row: what the box and the table do not.
+  const pressable: PayRoom = {
+    rectOf: (source) => ctx.frame.focusRects.get(focusKey({ kind: "card", instanceId: source.instanceId })),
+    scrolls: (source) => ctx.scrollsAway?.(source.instanceId) ?? false,
+    top: ctx.zones.chrome.y + ctx.zones.chrome.height,
+    handRest,
+    handTop: rect.y,
+  };
+  const sources = payment?.tableSources.filter(
+    (source) => !(boxUp && paysOnTable(source, payment.tableSources, pressable)),
+  );
+  const subjectTile = payment && !boxUp && payment.subject !== null && !payment.subjectInHand ? payment.subject : null;
+  const tableTiles = sources ? sources.length + (subjectTile ? 1 : 0) : (discard?.helperCards.length ?? 0);
   // Flat while cards from the table stand in the row with it.
-  const fanned = column && tableTiles === 0;
+  const fanned = (column || boxUp) && tableTiles === 0;
   const row = handRow(inner, {
     handCount: fanned ? 0 : model.hand.length,
     tableTiles,
@@ -289,10 +333,10 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
   });
   // The fan's foot runs off the screen's own edge, never onto buttons under the hand.
   const hang = fanned && rect.y + rect.height >= scene.scale.gameSize.height - 24;
-  const foot = rect.y + rect.height;
+  const handFoot = rect.y + rect.height;
   // With no row of buttons under it, the villain phase's panel is: opaque, over this scene and its presses.
   const docked = fanned && !hang && isLowHand(ctx, rect) && ctx.zones.actionBar?.height === 0;
-  const bottom = hang ? scene.scale.gameSize.height : docked ? rect.y + LOW_FAN : foot - 4;
+  const bottom = hang ? scene.scale.gameSize.height : docked ? rect.y + LOW_FAN : handFoot - 4;
   const fanCards = fanned
     ? looseFan(
         { x: row.cardArea.x, y: top + FAN_HEADROOM, width: row.cardArea.width, height: bottom - top - FAN_HEADROOM },
@@ -302,6 +346,7 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
           scroll: smallScreen,
           hang,
           sink: handSink(rect.height, ctx.standardZones.hand?.height ?? rect.height, ctx.cardScale),
+          ...(boxUp ? { strip: hit.target } : {}),
         },
       )
     : null;
@@ -313,7 +358,8 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
     smallScreen || fanCards
       ? scene.add.zone(row.cardArea.x, top, row.cardArea.width, rect.y + rect.height - top).setOrigin(0, 0)
       : null;
-  if (payment) drawPaymentTable(ctx, row, payment);
+  if (payment && boxUp) glowOnTable(ctx, payment, sources ?? []);
+  if (payment && sources) drawPaymentTable(ctx, row, subjectTile, sources, boxUp);
   else if (discard && discard.helperCards.length > 0) drawHelperDiscardTable(ctx, row, discard);
 
   const rowRight = slots.reduce((max, slot) => Math.max(max, slot.x + slot.width), row.cardArea.x);
@@ -357,14 +403,16 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
     // Presses are clipped only where the row scrolls: an unscrolled fan's outer cards lean past the card area.
     const across = hand.canScroll ? row.cardArea : rect;
     const clip =
-      hand.canScroll || docked ? { x: across.x, y: 0, width: across.width, height: docked ? foot : bottom } : null;
+      hand.canScroll || docked ? { x: across.x, y: 0, width: across.width, height: docked ? handFoot : bottom } : null;
     if (clip) ctx.frame.handStrip.push({ ...clip, y: rect.y, height: rect.height });
     const drawn = drawFan(
       ctx,
       model.hand.map((card, index) => {
         const slot = fanCards[index]!;
         const x = places.get(card.instanceId) ?? slot.x;
-        const at = { ...slot, x, raised: { ...slot.raised, x } };
+        // A card picked to pay stands out of the row.
+        const y = slot.y - (boxUp && isPicked(card.instanceId, payment, discard) ? PICKED_RISE : 0);
+        const at = { ...slot, x, y, raised: { ...slot.raised, x } };
         return {
           id: card.instanceId,
           card: at,
@@ -373,11 +421,20 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
             : (rectAt: Rect) => {
                 // Opaque under a dimmed card, or the card it laps shows through it.
                 fillCardShape(scene.add.graphics().fillStyle(surface.ink.hex, 1), rectAt);
-                drawHandCard(ctx, rectAt, card, payment, discard, clip, {
-                  seen: slot.seen,
-                  covered: under && index > focused ? Math.max(0, under.x + under.width + 8 - slot.x) : 0,
-                  foot: docked ? foot : bottom,
-                });
+                drawHandCard(
+                  ctx,
+                  rectAt,
+                  card,
+                  payment,
+                  discard,
+                  clip,
+                  {
+                    seen: slot.seen,
+                    covered: under && index > focused ? Math.max(0, under.x + under.width + 8 - slot.x) : 0,
+                    foot: docked ? handFoot : bottom,
+                  },
+                  boxUp,
+                );
               },
         };
       }),
@@ -420,6 +477,8 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
         payment,
         discard,
         strip,
+        null,
+        boxUp,
       );
   });
   if (smallScreen) {
@@ -638,11 +697,16 @@ function drawHandScrollHint(
  * on the table, for beats and travels, and this tile is a stand-in. The focus
  * rect is registered, so keyboard focus lands here, where it's always visible.
  */
-function drawPaymentTable(ctx: BoardDrawContext, row: HandRowLayout, payment: PaymentView): void {
+function drawPaymentTable(
+  ctx: BoardDrawContext,
+  row: HandRowLayout,
+  subject: InstanceId | null,
+  sources: readonly PaymentSourceView[],
+  glow: boolean,
+): void {
   const { scene } = ctx;
   const game = appSession().store.state.game;
   if (!game) return;
-  const subject = payment.subject !== null && !payment.subjectInHand ? payment.subject : null;
   const tiles = [...row.tiles];
 
   const subjectTile = subject ? tiles.shift() : undefined;
@@ -656,7 +720,7 @@ function drawPaymentTable(ctx: BoardDrawContext, row: HandRowLayout, payment: Pa
     ctx.frame.rings.push(ring);
   }
 
-  payment.tableSources.forEach((source, index) => {
+  sources.forEach((source, index) => {
     const tile = tiles[index];
     if (!tile) return;
     const shown = source.pickedCard ?? source.instanceId;
@@ -674,6 +738,7 @@ function drawPaymentTable(ctx: BoardDrawContext, row: HandRowLayout, payment: Pa
     if (ordered) tableTag(scene, tile, spentTagText(source, compact), surface.ink.hex, "top", 1);
     // A resource that can't pay for this card (`notFor`) has no pips to offer; the bar says what it pays for.
     if (!source.notFor) tableTag(scene, tile, poolText(source.pool), signal.cost.hex, "bottom");
+    if (glow && !source.lockedReason && !source.notFor) drawGlow(ctx, tile, source.spent);
     ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: shown }), tile);
     // By option as well: one card's several ways to pay are several tiles, and the hand tile drawn later takes the
     // card key (e2e presses a mode's tile by this one).
@@ -718,9 +783,41 @@ function drawHelperDiscardTable(ctx: BoardDrawContext, row: HandRowLayout, disca
   });
 }
 
-/** How many strip tiles a payment needs: the in-play subject (an ability's cost), then each table source. */
-function paymentTileCount(payment: PaymentView): number {
-  return payment.tableSources.length + (payment.subject !== null && !payment.subjectInHand ? 1 : 0);
+/** How far a card picked to pay stands out of a phone's hand. */
+const PICKED_RISE = 12;
+
+const isPicked = (id: InstanceId, payment: PaymentView | null, discard: DiscardChoiceView | null): boolean =>
+  payment
+    ? payment.sources.some((source) => source.instanceId === id && source.spent)
+    : (discard?.picked.has(id) ?? false);
+
+/** A gold edge on a card that can be pressed to pay, and a check on one that has been: `inside` where its top is cut. */
+function drawGlow(ctx: BoardDrawContext, at: Rect, picked: boolean, inside = false): void {
+  const g = ctx.scene.add.graphics();
+  strokeCardShape(g.lineStyle(3, signal.caution.hex, 1), at, 0);
+  if (!picked) return;
+  const x = at.x + at.width / 2;
+  const y = inside ? at.y + CHECK_RADIUS + 3 : at.y;
+  g.fillStyle(signal.heal.hex, 1).fillCircle(x, y, CHECK_RADIUS);
+  g.lineStyle(2, surface.paper.hex, 1).strokeCircle(x, y, CHECK_RADIUS);
+  g.lineStyle(3, surface.paper.hex, 1)
+    .beginPath()
+    .moveTo(x - 5, y)
+    .lineTo(x - 1, y + 4)
+    .lineTo(x + 5, y - 4)
+    .strokePath();
+}
+
+const CHECK_RADIUS = 11;
+
+/** Lights the cards in play that pay where they lie, each with what it adds. */
+function glowOnTable(ctx: BoardDrawContext, payment: PaymentView, inRow: readonly PaymentSourceView[]): void {
+  for (const source of payment.tableSources) {
+    const at = ctx.frame.focusRects.get(focusKey({ kind: "card", instanceId: source.instanceId }));
+    if (!at || inRow.includes(source)) continue;
+    tableTag(ctx.scene, at, poolText(source.pool), signal.cost.hex, "bottom");
+    drawGlow(ctx, at, source.spent);
+  }
 }
 
 /** A table card in the payment strip: its current face, whole, in a card frame. */
@@ -806,15 +903,16 @@ function paintHandSlot(
   card: HandCardView,
   payment: PaymentView | null,
   discard: DiscardChoiceView | null = null,
+  glow = false,
 ): HandCardState {
   if (discard) {
     const isSubject = discard.source === card.instanceId;
     const picked = discard.picked.has(card.instanceId);
-    const available = isSubject || picked || discard.candidates.includes(card.instanceId);
+    const available = (isSubject && !glow) || picked || discard.candidates.includes(card.instanceId);
     const alpha = available ? 1 : ink.illegal;
     const g = ctx.scene.add.graphics();
-    paintCardPanel(g, slot, isSubject || picked ? "selected" : available ? "rest" : "unavailable");
-    if (isSubject) {
+    paintCardPanel(g, slot, !glow && (isSubject || picked) ? "selected" : available ? "rest" : "unavailable");
+    if (isSubject && !glow) {
       // The card whose cost this is gets the same static ring a payment's subject does.
       const ring = new McSelectionRing(ctx.scene);
       ring.cardShaped = true;
@@ -834,7 +932,7 @@ function paintHandSlot(
   // A card the villain phase's open window offers right now is live, whatever the player-phase marks say.
   const answersNow = !payment && ctx.villainHandTags?.get(card.instanceId)?.kind === "now";
   const available = payment
-    ? subject || source !== undefined
+    ? (subject && !glow) || source !== undefined
     : answersNow ||
       (ctx.marks?.playable.has(card.instanceId) ?? false) ||
       // An Action that works from the hand (Slingshot, issue #634) is a use of the card even when it cannot be played.
@@ -842,8 +940,8 @@ function paintHandSlot(
   const alpha = available ? 1 : ink.illegal;
 
   const g = ctx.scene.add.graphics();
-  paintCardPanel(g, slot, subject ? "selected" : available ? "rest" : "unavailable");
-  if (subject) {
+  paintCardPanel(g, slot, subject && !glow ? "selected" : available ? "rest" : "unavailable");
+  if (subject && !glow) {
     // The design's treatment for the card being paid for: the red ring.
     const ring = new McSelectionRing(ctx.scene);
     ring.cardShaped = true;
@@ -920,10 +1018,12 @@ function drawHandCard(
   clip: Rect | null = null,
   /** In a fan: the width left of the next card, and the height below which the card is off the screen. */
   shown: { readonly seen: number; readonly covered: number; readonly foot: number } | null = null,
+  /** A phone's payment or discard: the cards that can be picked glow, and the one it is for lies dimmed. */
+  glow = false,
 ): void {
   const { scene } = ctx;
   const seen = Math.min(slot.width, shown?.seen ?? slot.width);
-  const { spent, subject, alpha } = paintHandSlot(ctx, slot, card, payment, discard);
+  const { spent, subject, alpha } = paintHandSlot(ctx, slot, card, payment, discard, glow);
   const source = payment?.sources.find((candidate) => candidate.instanceId === card.instanceId);
 
   // A hand slot keeps the physical card's 2.5:3.5, and a scan is that same
@@ -945,39 +1045,42 @@ function drawHandCard(
   // Chrome the scan cannot carry, because it is about this game rather than
   // this card: what the engine will not let you do with it right now, and
   // which side of a payment this card is on.
-  const tag = payment
-    ? subject
-      ? { text: t("board.tag.payingFor"), ground: accent.heroRed.hex }
-      : spent
-        ? {
-            text: source ? spentTagText(source, isCompactTag(slot.width)) : t("board.tag.spent"),
-            ground: surface.ink.hex,
-          }
-        : null
-    : discard
-      ? subject
-        ? { text: t("board.tag.discardingFor"), ground: accent.heroRed.hex }
-        : spent
-          ? { text: t("board.tag.discarding"), ground: surface.ink.hex }
-          : null
-      : (() => {
-          // The villain phase's own tag while it is up: when this card can answer it (D1/D2).
-          const villain = ctx.villainHandTags?.get(card.instanceId);
-          if (villain) return { text: villain.text, ground: villainTagGround(villain.kind) };
-          const reason = ctx.marks?.unplayable.get(card.instanceId);
-          // A card whose hand Action can be used now is not "can't afford": a tap uses that Action.
-          if (reason && !ctx.marks?.usableAbilities.has(card.instanceId)) {
-            // "No target" because a card bars the attack (Face the Past, a guard minion): that card is named (#1241).
-            const text =
-              ctx.attackBarTags?.get(card.instanceId) ??
-              handTagOf(shortReason(reason, ctx.teamUpRoles?.get(card.instanceId) ?? null));
-            // One tag only: a Team-Up card held up by a hero's form carries the quiet TEAM-UP tag; the reason is in
-            // Inspect and in the yellow blurb on that hero.
-            if (text !== null) return { text, ground: surface.ink.hex };
-          }
-          // Not in your hand at all — say where it is, so an Arrow on the Quiver doesn't read as a card you hold.
-          return card.from ? { text: card.from, ground: accent.heroRed.hex } : null;
-        })();
+  const tag =
+    glow && subject
+      ? null
+      : payment
+        ? subject
+          ? { text: t("board.tag.payingFor"), ground: accent.heroRed.hex }
+          : spent
+            ? {
+                text: source ? spentTagText(source, isCompactTag(slot.width)) : t("board.tag.spent"),
+                ground: surface.ink.hex,
+              }
+            : null
+        : discard
+          ? subject
+            ? { text: t("board.tag.discardingFor"), ground: accent.heroRed.hex }
+            : spent
+              ? { text: t("board.tag.discarding"), ground: surface.ink.hex }
+              : null
+          : (() => {
+              // The villain phase's own tag while it is up: when this card can answer it (D1/D2).
+              const villain = ctx.villainHandTags?.get(card.instanceId);
+              if (villain) return { text: villain.text, ground: villainTagGround(villain.kind) };
+              const reason = ctx.marks?.unplayable.get(card.instanceId);
+              // A card whose hand Action can be used now is not "can't afford": a tap uses that Action.
+              if (reason && !ctx.marks?.usableAbilities.has(card.instanceId)) {
+                // "No target" because a card bars the attack (Face the Past, a guard minion): that card is named (#1241).
+                const text =
+                  ctx.attackBarTags?.get(card.instanceId) ??
+                  handTagOf(shortReason(reason, ctx.teamUpRoles?.get(card.instanceId) ?? null));
+                // One tag only: a Team-Up card held up by a hero's form carries the quiet TEAM-UP tag; the reason is in
+                // Inspect and in the yellow blurb on that hero.
+                if (text !== null) return { text, ground: surface.ink.hex };
+              }
+              // Not in your hand at all — say where it is, so an Arrow on the Quiver doesn't read as a card you hold.
+              return card.from ? { text: card.from, ground: accent.heroRed.hex } : null;
+            })();
   const tagsBefore = ctx.frame.handTags.length;
   // A narrow slot (a phone's) gets the compact tag, never none: the payment order is the point of it.
   // A fanned card packed tight turns its tag on its side; one under a picked-out neighbour has no room for any.
@@ -1022,7 +1125,10 @@ function drawHandCard(
   drawCountChip(scene, { ...inner, width: Math.min(inner.width, seen), height: onScreen }, card, alpha);
   if (!payment && !discard) drawTeamUpTag(ctx, slot, card, tag !== null);
 
-  if (spent) {
+  if (glow) {
+    const picks = payment ? !subject && source !== undefined : (discard?.candidates.includes(card.instanceId) ?? false);
+    if (picks || spent) drawGlow(ctx, slot, spent, shown === null);
+  } else if (spent) {
     // A spent card is on its way to the discard pile. Enough of a wash to
     // read as "gone", not so much that the hand looks broken.
     const wash = scene.add.graphics();

@@ -19,12 +19,15 @@ import type { Rect } from "../../view/layout.js";
 import { addBarButton, addBarCancel } from "./bar-stops.js";
 import { drawPromptBox, type BarTone } from "./prompt-box.js";
 import type { BoardDrawContext } from "./context.js";
+import { costPicture } from "./payment-bar.js";
 
 export function drawDiscardBar(
   ctx: BoardDrawContext,
   rect: Rect,
   discard: DiscardChoiceView,
   tone: BarTone = "strip",
+  /** The box is a low one at a phone's foot. */
+  foot = false,
 ): void {
   const { scene, controller } = ctx;
   // "0–6" for Shield Toss's uncapped X, "1" for a fixed count where only *which* card is a decision.
@@ -40,7 +43,13 @@ export function drawDiscardBar(
   };
   const cancel = { label: t("common.cancel"), onClick: () => controller.cancel() };
   if (tone === "box") {
-    drawPromptBox(ctx, rect, { title, lines: [{ text: headline }], primary: confirm, cancel });
+    drawPromptBox(ctx, rect, {
+      title,
+      lines: [{ text: headline }],
+      primary: confirm,
+      cancel,
+      ...(foot ? { beside: true, ...costPicture(ctx, discard.source) } : {}),
+    });
     return;
   }
   const g = scene.add.graphics();
