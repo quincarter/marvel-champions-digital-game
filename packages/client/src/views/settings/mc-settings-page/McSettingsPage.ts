@@ -105,7 +105,7 @@ export class McSettingsPage extends LitElement {
       .backLabel=${m.bar.backLabel}
       .backGlyph=${m.bar.backGlyph}
       look="page"
-      .max=${880}
+      ?steady=${m.hints}
       ?compact=${m.phone}
       body-key="settings-body"
       @mc-shell-back=${this.#back}
@@ -139,7 +139,7 @@ export class McSettingsPage extends LitElement {
                   look="page"
                   @mc-activate=${this.#activate}
                 ></mc-tab-rail>
-                <mc-glyph-hint class="hint" steady .glyph=${m.tabGlyph}></mc-glyph-hint>`
+                <mc-glyph-hint class="hint" ?steady=${m.hints} .glyph=${m.tabGlyph}></mc-glyph-hint>`
         }
       </div>
       ${

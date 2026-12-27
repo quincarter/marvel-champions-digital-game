@@ -22,7 +22,8 @@ import { settingsShellBack } from "./mc-settings-shell.types.js";
  *   darker scrim, the title first and a worded close button at the bar's end, tabs on the ink, and a paper page under them.
  *   With `compact` it fills the screen, with no frame.
  * @attr compact - A phone's bar and gutters.
- * @attr max - The panel's widest, px (640).
+ * @attr steady - The page look's Close keeps its key glyph's room while the glyph is away (`mc-top-bar`).
+ * @attr max - The panel's widest in the `ink` look, px (640); the page look sets its own.
  * @attr fixed - The body does not scroll: the content fills it and scrolls itself. Under 560px tall the body scrolls after all.
  * @attr body-key - The body's `data-key` (the scene's scroll-position key).
  * @slot end - What sits at the bar's right end.
@@ -42,6 +43,7 @@ export class McSettingsShell extends LitElement {
     backGlyph: { attribute: false },
     look: { type: String, reflect: true },
     compact: { type: Boolean, reflect: true },
+    steady: { type: Boolean },
     max: { type: Number },
     fixed: { type: Boolean, reflect: true },
     bodyKey: { type: String, attribute: "body-key" },
@@ -52,6 +54,7 @@ export class McSettingsShell extends LitElement {
   declare backGlyph: HintGlyph | null;
   declare look: "ink" | "page";
   declare compact: boolean;
+  declare steady: boolean;
   declare max: number;
   declare fixed: boolean;
   declare bodyKey: string;
@@ -63,6 +66,7 @@ export class McSettingsShell extends LitElement {
     this.backGlyph = null;
     this.look = "ink";
     this.compact = false;
+    this.steady = false;
     this.max = 640;
     this.fixed = false;
     this.bodyKey = "";
@@ -90,6 +94,7 @@ export class McSettingsShell extends LitElement {
         .backLabel=${this.backLabel}
         .backGlyph=${this.backGlyph}
         ?compact=${this.compact}
+        ?steady=${this.steady}
         @mc-press=${this.#bar}
         ><slot name="end" slot="end"></slot></mc-top-bar
       ><slot name="tabs"></slot>

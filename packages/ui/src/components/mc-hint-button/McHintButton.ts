@@ -108,6 +108,7 @@ export class McHintButton extends LitElement {
 
   protected override updated(): void {
     if (this.glyph) this.#held = this.#inset(this.glyph);
+    else if (!this.steady) this.#held = 0;
     const inset = this.steady || this.glyph?.expanded ? this.#held : 0;
     this.style.setProperty("--mc-label-inset", `${inset}px`);
   }

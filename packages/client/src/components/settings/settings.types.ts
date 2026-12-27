@@ -142,6 +142,8 @@ export interface SettingsSectionInput {
 
 export interface SettingsPageModel {
   readonly phone: boolean;
+  /** Key hints are switched on, so the bar and the tabs keep a hint's room while it is folded or put away. */
+  readonly hints: boolean;
   readonly bar: {
     readonly title: string;
     readonly backLabel: string;

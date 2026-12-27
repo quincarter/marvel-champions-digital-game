@@ -14,6 +14,7 @@ async function mount(): Promise<McSettingsPage> {
   const el = document.createElement("mc-settings-page");
   el.model = {
     phone: false,
+    hints: true,
     bar: { title: "Settings", backLabel: "Back", backGlyph: null, searchLabel: "Search", searchGlyph: null },
     searchOpen: false,
     search: { value: "", placeholder: "Search settings", clearLabel: "Clear" },
