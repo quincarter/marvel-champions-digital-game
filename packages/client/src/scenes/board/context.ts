@@ -21,7 +21,7 @@ import type { GameState, InstanceId, PlayerId } from "@mc/engine";
 import type { CardArt } from "../../art/card-art.js";
 import type { GlyphHints } from "../../ui/glyph-hints.js";
 import type { McButton, McSelectionRing } from "../../ui/widgets.js";
-import type { Highlights } from "../../view/highlights.js";
+import type { BasicAction, Highlights } from "../../view/highlights.js";
 import type { BoardLayout, FormFactor, Rect } from "../../view/layout.js";
 import type { BoardController } from "./controller.js";
 import type { HandScroll } from "./hand.js";
@@ -77,6 +77,8 @@ export interface BoardFrame {
   readonly stackedUnder: Map<InstanceId, InstanceId>;
   /** Cards this draw lays out differently when focused: a focus step to or from one draws the table again. */
   readonly focusBound: Set<InstanceId>;
+  /** Greyed basic powers this draw has a reason for: focus on one shows it, so a step to or from one draws again. */
+  readonly greyedWhy: Set<BasicAction>;
   /** Things to press that are no card: a strip's headings, rules cards, evidence. Focus stops, by key. */
   readonly stripStops: Map<string, { activate(): void; inspect?(): void }>;
   /** The searched-pick sheet's presses in the order drawn; empty while no sheet is up. */
@@ -188,6 +190,7 @@ export const emptyFrame = (): BoardFrame => ({
   playAreaHeader: { right: null },
   stackedUnder: new Map(),
   focusBound: new Set(),
+  greyedWhy: new Set(),
   stripStops: new Map(),
   searchedStops: new Map(),
   taken: [],

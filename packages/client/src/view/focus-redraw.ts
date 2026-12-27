@@ -4,6 +4,7 @@
  */
 import type { InstanceId } from "@mc/engine";
 import type { FocusTarget } from "./focus.js";
+import type { BasicAction } from "./highlights.js";
 import type { InputModeState } from "./input-mode.js";
 
 /** What a draw reads of the input in use: two inputs with the same signature draw the same words and glyphs. */
@@ -36,6 +37,8 @@ export interface FocusStep {
   readonly drawStale: boolean;
   /** Cards the last draw lays out differently when focused (`BoardFrame.focusBound`). */
   readonly bound: ReadonlySet<InstanceId>;
+  /** Greyed basic powers that say why while focused (`BoardFrame.greyedWhy`). */
+  readonly greyedWhy: ReadonlySet<BasicAction>;
   /** Cards the draw moves focus off, onto the card over them (`BoardFrame.stackedUnder`). */
   readonly covered: ReadonlyMap<InstanceId, unknown>;
   /** Whether the last draw gave `to` a place to ring. */
@@ -52,6 +55,7 @@ export function focusNeedsDraw(step: FocusStep): boolean {
   for (const target of [from, to]) {
     if (!target) continue;
     if (DRAWN_FOCUS.has(target.kind)) return true;
+    if (target.kind === "basic" && step.greyedWhy.has(target.action)) return true;
     if (target.kind === "card" && step.bound.has(target.instanceId)) return true;
   }
   if (!to) return false;

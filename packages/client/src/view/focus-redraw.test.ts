@@ -11,6 +11,7 @@ const step = (over: Partial<FocusStep> = {}): FocusStep => ({
   focusShown: false,
   drawStale: false,
   bound: new Set(["fanned" as InstanceId]),
+  greyedWhy: new Set(["attack"] as const),
   covered: new Map([["under" as InstanceId, "over"]]),
   placed: true,
   ...over,
@@ -35,6 +36,12 @@ describe("focusNeedsDraw", () => {
       expect(focusNeedsDraw(step({ to: target }))).toBe(true);
       expect(focusNeedsDraw(step({ from: target }))).toBe(true);
     }
+  });
+
+  it("draws for a greyed power, which says why while focused, and for no other", () => {
+    expect(focusNeedsDraw(step({ to: { kind: "basic", action: "attack" } }))).toBe(true);
+    expect(focusNeedsDraw(step({ from: { kind: "basic", action: "attack" } }))).toBe(true);
+    expect(focusNeedsDraw(step({ to: { kind: "basic", action: "thwart" } }))).toBe(false);
   });
 
   it("draws while a mode or a shown card follows focus, or the last draw is out of date", () => {

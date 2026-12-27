@@ -5514,6 +5514,7 @@ export class BoardScene extends Phaser.Scene {
         this.#drawnSettings !== appSession().settings ||
         railAwaitsDraw(this),
       bound: this.#frame.focusBound,
+      greyedWhy: this.#frame.greyedWhy,
       covered: this.#frame.stackedUnder,
       placed: to !== null && this.#frame.focusRects.has(focusKey(to)),
     });
