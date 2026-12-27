@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { zoneRect } from "../helpers.js";
+import { waitFor, zoneRect } from "../helpers.js";
 import type { Rect } from "../wave6-helpers-b.js";
 
 /** What the browser tests of every table layout need: each takes the layout's id, and none knows one. */
@@ -33,4 +33,16 @@ export async function rectOf(page: Page, zone: string): Promise<Rect> {
 export const focusedKey = (page: Page) =>
   page.evaluate(
     () => (window as unknown as { __mcBoardDebug: { focusedKey(): string | null } }).__mcBoardDebug.focusedKey() ?? "",
+  );
+
+/** The Team-Up picture that a full play area opens with has come up over the table and closed by itself. */
+export const teamUpGone = (page: Page) =>
+  waitFor(
+    () =>
+      page.evaluate(() =>
+        (window as unknown as { __mcTeamUpSplashLog?: { closed: boolean }[] }).__mcTeamUpSplashLog?.some(
+          (splash) => splash.closed,
+        ),
+      ),
+    "the Team-Up picture to have come and gone",
   );
