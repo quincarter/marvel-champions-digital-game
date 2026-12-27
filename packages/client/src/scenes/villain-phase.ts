@@ -154,7 +154,7 @@ import { drawGuideStrip, GUIDE_STRIP_HEIGHT } from "../ui/guide-strip.js";
 import { abilityFaceOf } from "../view/board-model.js";
 import { inPlayCounterNote, tileCounterNote } from "../view/choice-tile-notes.js";
 import { costDamageWarningOf } from "../view/cost-damage-warning.js";
-import { cardName, playerName, seatName, shortSeatName } from "../view/names.js";
+import { cardName, englishOptionLabelOf, playerName, seatName, shortSeatName } from "../view/names.js";
 import { abilityFirst, sourceCardPanelFor } from "../view/choice-source-panel.js";
 import { triggerLabel } from "../view/inspect-model.js";
 import { SOURCE_STRIP_HEIGHT, sourceStripPlacement } from "../view/choice-source-panel-layout.js";
@@ -189,11 +189,18 @@ import {
 import type { VillainMotionPlan } from "../view/loose-villain-motion.js";
 import {
   dockAsksInterrupt,
+  sentenceDockHeight,
   stepPanelFits,
   stepPanelLayout,
   type StepPanelShape,
 } from "../view/loose-villain-panel-layout.js";
-import { choiceHeaderText } from "../view/choice-source.js";
+import { choiceHeaderText, choiceSourceOf, promptTitleOf } from "../view/choice-source.js";
+import { choiceRowsOf, isPlainChooseOne } from "../view/choice-option-rows.js";
+import { unavailableOptionReasons } from "../view/ability-refusal.js";
+import { aosOptionLabelOf } from "../view/board-secret-notes.js";
+import { cardNameResolverOf, localizedShownLabel } from "../view/option-label-text.js";
+import { isGroupChoice } from "../view/epic-lobby-model.js";
+import { roomState } from "../platform/room.js";
 import { drawStepPanel, type StepPanelAnswer, type StepPanelModel } from "../ui/loose-villain-panel.js";
 import type { VillainCardMark } from "../ui/loose-villain-mark.js";
 import {
@@ -319,6 +326,7 @@ import { VariableListScroll } from "../view/variable-list-scroll.js";
 import { VILLAIN_RECAP_PAUSE_MS, cardSizeFactor, flipDurationMs, villainBeatIntervalMs } from "../settings.js";
 import {
   isLowDock,
+  dockGrowFor,
   openDockGrow,
   villainBandOptions,
   villainDockWidthFor,
@@ -639,6 +647,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#lastMotion = null;
     this.#armed = null;
     this.#dockOpen = false;
+    this.#dockMenu = false;
     this.#version = -2;
     if (data?.seed && !data.review) {
       this.#walkthrough = walkthroughFromSeed(data.seed, 1, data.surgeDealt, this.#viewer(appSession().store.state));
@@ -661,7 +670,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#expanded = new Set();
     this.#userExpanded = new Set();
     this.#defendPick = null;
-    this.#orderPick = null;
+    this.#sheetPick = null;
     this.#recapExpanded = false;
     this.#peeking = false;
     this.#costWarnedFor = null;
@@ -1403,7 +1412,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       held:
         this.#heldChoiceId() !== null ||
         this.#dockedDefendId() !== null ||
-        this.#panelOrdering ||
+        this.#panelAsking ||
         this.#decisionAhead() ||
         this.#decisionTucked(),
       docked: this.#dockedDecisionId() !== null,
@@ -1456,7 +1465,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       recap: false,
       peeking: false,
     });
-    if (kind === "full" || (this.#lowDock() && !this.#ordersInSteps(state.game!))) return null;
+    if (kind === "full" || (this.#lowDock() && !this.#asksInSteps(state.game!))) return null;
     if (this.#gateEligible()) return this.#started && this.#answered.has(choice.choiceId) ? choice.choiceId : null;
     return choice.choiceId;
   }
@@ -2324,12 +2333,14 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   #lastMotion: VillainMotionPlan | null = null;
   #stepsShown: Reveal | null = null;
   /** The enemies numbered so far in the step panel, for the order it belongs to. */
-  #orderPick: { readonly choiceId: string; readonly ids: readonly string[] } | null = null;
-  /** The panel is taking an order of the enemies this draw, so the decision's sheet waits under the phase. */
-  #panelOrdering = false;
+  #sheetPick: { readonly choiceId: string; readonly ids: readonly string[] } | null = null;
+  /** The panel is asking the question itself this draw, so the decision's sheet waits under the phase. */
+  #panelAsking = false;
   /** The single answer pressed once on the table, waiting for its second press. */
   #armed: { readonly choiceId: string; readonly optionId: string } | null = null;
   #dockOpen = false;
+  /** Auto, Skip, Hide and Log are out over the steps of an upright phone's dock. */
+  #dockMenu = false;
 
   /** Has the table play what this step of the reveal changes on it (`view/loose-villain-motion.ts`). */
   #moveTable(game: GameState): void {
@@ -2360,7 +2371,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   #drawNow(): void {
     // Whatever draws the step panel marks the table again; every other presentation leaves it unmarked.
     this.#boardScene()?.setVillainMarks([]);
-    this.#panelOrdering = false;
+    this.#panelAsking = false;
     // Already fading out (Skip, Continue, Esc, or the auto-close timer) — a
     // beat arriving mid-fade must not redraw the panel out from under the tween.
     if (this.#motion.leaving) return;
@@ -2456,6 +2467,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       guideStrip === null &&
       guideRailWidth === 0 &&
       dockedBase !== "full" &&
+      // A phone's foot has no room for it over a table worth seeing: it is read full screen, as its design draws it.
+      !(formFactor === "phone" && dockedBase === "band") &&
       !this.#lowDock();
     const docking = villainPresentationFor({
       formFactor,
@@ -2545,6 +2558,11 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         this.#drawHiddenHandle(width);
         return;
       }
+      const asked = dockedDecisionId !== null && this.#asksInSteps(game) ? game.pendingChoice?.prompt : null;
+      const rowsAsked =
+        asked?.kind === "chooseOption"
+          ? game.pendingChoice!.options.length + (asked.unavailable?.options.length ?? 0)
+          : 0;
       // The wide rail on desktop; the tall band on a tablet in landscape (TB1/TB2).
       boardScene.setVillainDock(
         kind,
@@ -2553,13 +2571,14 @@ export class VillainPhaseOverlay extends Phaser.Scene {
           tall: bandGrowsTall({
             // The short dock answers where it stands; it grows only for what has no room in it.
             dockedDecision: loose
-              ? dockedRecap || unfitDefend || (dockedDecisionId !== null && !this.#ordersInSteps(game))
+              ? dockedRecap || unfitDefend || (dockedDecisionId !== null && !this.#asksInSteps(game))
               : wide || dockedDecisionId !== null,
             interruptOptions: loose ? 0 : (pausedInline?.length ?? 0),
             interruptWarning: !loose && costWarning !== null,
           }),
           // "All details" opens the short dock only as far as leaves the hero's mat and the hand whole.
           ...(loose && (this.#dockOpen || openForInterrupt) ? { grow: openGrow } : {}),
+          ...(loose && rowsAsked > 0 ? { grow: dockGrowFor(viewport, sentenceDockHeight(rowsAsked)) } : {}),
         },
       );
       const panel = boardScene.villainDockRects()?.panel;
@@ -2861,7 +2880,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     }
     if (decisionId !== null) {
       const reveal = this.#stepsShown && this.#stepsShape(kind) !== null ? this.#stepsShown : null;
-      if (reveal && this.#ordersInSteps(game)) return this.#drawSteps(kind, panel, reveal, game, viewer, actor, false);
+      if (reveal && this.#asksInSteps(game)) return this.#drawSteps(kind, panel, reveal, game, viewer, actor, false);
       this.#drawDockedDecision(kind, panel, footer, decisionId);
       return true;
     }
@@ -4354,31 +4373,82 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     return choice !== null && choice !== undefined && choice.options.length <= MOST_DEFENDERS_IN_A_ROW;
   }
 
-  /** An order of the enemies that the step panel takes itself: tapped on the table or in the panel, then confirmed. */
-  #ordersInSteps(game: GameState): boolean {
+  /**
+   * A question the step panel asks itself: an order of the enemies, tapped on the table or in the panel, or on an
+   * upright phone a card's "choose one". Each is picked, then confirmed.
+   */
+  #asksInSteps(game: GameState): boolean {
     const choice = game.pendingChoice;
-    if (!choice || (choice.prompt.kind !== "orderEnemies" && choice.prompt.kind !== "chooseMinionToActivate"))
-      return false;
-    if (this.#expanded.has(choice.choiceId) || this.#heldChoice()) return false;
+    if (!choice || this.#expanded.has(choice.choiceId) || this.#heldChoice()) return false;
+    if (choice.prompt.kind === "chooseOption") return this.#choosesInSteps(game, choice);
+    if (choice.prompt.kind !== "orderEnemies" && choice.prompt.kind !== "chooseMinionToActivate") return false;
     return choice.options.length <= MOST_DEFENDERS_IN_A_ROW && choice.options.every((o) => o.ref.kind === "card");
   }
 
-  /** Numbers an enemy in the order, or takes its number back. */
-  #tapOrder(choiceId: string, optionId: string, most: number): void {
+  #choosesInSteps(game: GameState, choice: PendingChoice): boolean {
+    const { width, height } = this.scale.gameSize;
+    if (formFactorFor(width, height) !== "phone" || this.#stepsShape("band") === null) return false;
+    return (
+      !isGroupChoice(
+        roomState().epic,
+        choice.options.map((option) => option.label),
+      ) && isPlainChooseOne(game, choice, gameDeps())
+    );
+  }
+
+  /** The rows of a "choose one" in the panel, those that cannot be picked with why (#412). */
+  #chooseOneFacts(
+    game: GameState,
+    choice: PendingChoice,
+    viewer: PlayerId | null,
+    rulesOf: (id: InstanceId) => string,
+  ): StepFacts["chooseOne"] {
+    const { prompt } = choice;
+    const barred = prompt.kind === "chooseOption" ? prompt.unavailable : undefined;
+    const source = choiceSourceOf(game, choice)?.instanceId ?? null;
+    const words = (option: PendingChoice["options"][number]): string =>
+      localizedShownLabel(
+        aosOptionLabelOf(game, englishOptionLabelOf(game, option)),
+        undefined,
+        cardNameResolverOf(game),
+      );
+    return {
+      headline: choiceHeaderText(game, choice, gameDeps(), promptTitleOf(prompt, gameDeps(), choice, game)),
+      card: source,
+      rulesText: source === null ? "" : rulesOf(source),
+      decider:
+        game.players.length > 1
+          ? `${shortSeatName(game, choice.playerId, null)} — ${decisionLabel(choice, game, viewer)}`
+          : null,
+      rows: choiceRowsOf(choice, barred ? unavailableOptionReasons(game, barred, gameDeps()) : []).map((row, index) =>
+        row.kind === "option"
+          ? {
+              optionId: choice.options[row.optionIndex]!.optionId,
+              label: words(choice.options[row.optionIndex]!),
+              why: null,
+            }
+          : { optionId: `barred-${index}`, label: row.label, why: row.why },
+      ),
+      picked: this.#sheetPick?.choiceId === choice.choiceId ? (this.#sheetPick.ids[0] ?? null) : null,
+    };
+  }
+
+  /** Numbers an enemy in the order or picks an option, or takes that back. */
+  #tapPick(choiceId: string, optionId: string, most: number): void {
     if (this.#heldChoice()) return;
-    const ids = this.#orderPick?.choiceId === choiceId ? this.#orderPick.ids : [];
+    const ids = this.#sheetPick?.choiceId === choiceId ? this.#sheetPick.ids : [];
     const next = ids.includes(optionId)
       ? ids.filter((id) => id !== optionId)
       : most === 1
         ? [optionId]
         : [...ids, optionId];
-    this.#orderPick = { choiceId, ids: next };
+    this.#sheetPick = { choiceId, ids: next };
     this.#draw();
   }
 
-  #confirmOrder(choiceId: string): void {
-    if (this.#heldChoice() || this.#orderPick?.choiceId !== choiceId) return;
-    void appSession().store.resolveChoice([...this.#orderPick.ids]);
+  #confirmPick(choiceId: string): void {
+    if (this.#heldChoice() || this.#sheetPick?.choiceId !== choiceId) return;
+    void appSession().store.resolveChoice([...this.#sheetPick.ids]);
   }
 
   /**
@@ -4419,9 +4489,11 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const cardActivates = flipping === null && encounterCardActivates(reveal.current, strip?.current ?? null);
     const revealed = revealing && (!moved || flipping !== null) && !cardActivates ? strip!.current : null;
     // Only once the reveal has got to the question and it has been opened: before that the gate (Start, ANSWER) speaks.
-    const ordering =
-      !defend && choice && this.#dockedDecisionId() === choice.choiceId && this.#ordersInSteps(game) ? choice : null;
-    this.#panelOrdering = ordering !== null;
+    const asking =
+      !defend && choice && this.#dockedDecisionId() === choice.choiceId && this.#asksInSteps(game) ? choice : null;
+    this.#panelAsking = asking !== null;
+    const choosing = asking?.prompt.kind === "chooseOption" ? asking : null;
+    const ordering = choosing ? null : asking;
     const rulesOf = (id: InstanceId): string => inspectModel(game, id, null, seat, gameDeps()).rulesText;
 
     // Today's panel's own reading of "happening now", for what it carries: the boost cards and a face that left play.
@@ -4558,12 +4630,13 @@ export class VillainPhaseOverlay extends Phaser.Scene {
               const instanceId = option.ref.kind === "card" ? option.ref.instanceId : ("" as InstanceId);
               return { optionId: option.optionId, instanceId, name: cardName(game, instanceId) };
             }),
-            picked: this.#orderPick?.choiceId === ordering.choiceId ? this.#orderPick.ids : [],
+            picked: this.#sheetPick?.choiceId === ordering.choiceId ? this.#sheetPick.ids : [],
             min: ordering.minSelections,
             max: ordering.maxSelections,
             ...orderWords(game, ordering, viewer),
           }
         : null,
+      chooseOne: choosing ? this.#chooseOneFacts(game, choosing, viewer, rulesOf) : null,
       interrupt:
         inline && pause && answers && model
           ? {
@@ -4590,7 +4663,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       flipWaits: this.#flipGate() !== null,
       cardHeld: this.#heldCard() !== null,
       following: this.#following(),
-      waitingOn: pause && !inline && !gate && !defend && !ordering ? pause.label : null,
+      waitingOn: pause && !inline && !gate && !defend && !asking ? pause.label : null,
     });
 
     const choiceId = choice?.choiceId ?? "";
@@ -4613,10 +4686,10 @@ export class VillainPhaseOverlay extends Phaser.Scene {
           return this.#pickDefender(choiceId, action.optionId);
         case "confirmDefend":
           return this.#confirmDefender(choiceId);
-        case "tapOrder":
-          return this.#tapOrder(choiceId, action.optionId, ordering?.maxSelections ?? 1);
-        case "confirmOrder":
-          return this.#confirmOrder(choiceId);
+        case "tapPick":
+          return this.#tapPick(choiceId, action.optionId, asking?.maxSelections ?? 1);
+        case "confirmPick":
+          return this.#confirmPick(choiceId);
         case "togglePick":
           return answers?.onPick(action.optionId);
         case "resolve":
@@ -4640,7 +4713,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const second = content.second ? answerOf(content.second) : null;
 
     // A question with a sheet of its own opens it; otherwise the dock grows to hold what was cut, and shrinks back.
-    const sheet = defend ? () => this.#expandDefend(choiceId) : ordering ? () => this.#expandDecision(choiceId) : null;
+    const sheet = defend ? () => this.#expandDefend(choiceId) : asking ? () => this.#expandDecision(choiceId) : null;
     const details: StepPanelModel["details"] = sheet
       ? { key: "expand", label: t("villain.steps.details"), always: true, glyph: "expand", onPress: sheet }
       : shape === "dock"
@@ -4664,7 +4737,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
             }
           : undefined;
 
-    const layout = stepPanelLayout(shape, panel, stepPanelNeedsOf(content));
+    const layout = stepPanelLayout(shape, panel, { ...stepPanelNeedsOf(content), again: this.#lastMotion !== null });
     addPressShield(this, panel);
     const panelsFrom = this.children.list.length;
     const hide = (): void => this.#setHidden(true);
@@ -4711,6 +4784,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       onLog: this.#logLocked() ? null : () => this.toggleLog(),
       onAgain: motion ? () => this.#boardScene()?.landVillainMotion(motion) : null,
       ...(details ? { details } : {}),
+      menu: { open: this.#dockMenu, onToggle: () => this.#toggleDockMenu() },
       onInspect: (instanceId) => this.scene.launch(SCENES.inspect, { instanceId }),
       buttons: this.#buttons,
       hint: (button, ids, ground, primaryHint, enabled) =>
@@ -4740,6 +4814,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         "card",
         "expand",
         "again",
+        "menu",
         "toggle",
         "skip",
         "hide",
@@ -4764,10 +4839,11 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         startRect: () => stops.get("start")?.rect ?? null,
         answerRect: () => stops.get("answer")?.rect ?? null,
         nevermindRect: () => stops.get("nevermind")?.rect ?? null,
-        confirmRect: () => (defend ? (stops.get("confirm")?.rect ?? null) : null),
+        confirmRect: () => (defend || choosing ? (stops.get("confirm")?.rect ?? null) : null),
         expandRect: () => stops.get("expand")?.rect ?? null,
         defendOptionRect: (optionId: string) => stops.get(`option:${optionId}`)?.rect ?? null,
         defendOptionIds: () => defend?.options.map((option) => option.optionId) ?? [],
+        chooseOneIds: () => choosing?.options.map((option) => option.optionId) ?? [],
       };
     }
     const objects = this.children.list.slice(panelsFrom);
@@ -4806,7 +4882,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
             ],
       );
     if (ordering) {
-      const ids = this.#orderPick?.choiceId === choiceId ? this.#orderPick.ids : [];
+      const ids = this.#sheetPick?.choiceId === choiceId ? this.#sheetPick.ids : [];
       return ordering.options.flatMap((option) => {
         if (option.ref.kind !== "card") return [];
         const at = ids.indexOf(option.optionId);
@@ -4815,7 +4891,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
             instanceId: option.ref.instanceId,
             label: at >= 0 ? String(at + 1) : t("villain.steps.tapToOrder"),
             selected: at >= 0,
-            onPress: () => this.#tapOrder(choiceId, option.optionId, ordering.maxSelections),
+            onPress: () => this.#tapPick(choiceId, option.optionId, ordering.maxSelections),
           },
         ];
       });
@@ -4842,6 +4918,11 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   /** The short dock opened over more of the table to hold what it cut, or closed again. */
   #toggleDock(): void {
     this.#dockOpen = !this.#dockOpen;
+    this.#draw();
+  }
+
+  #toggleDockMenu(): void {
+    this.#dockMenu = !this.#dockMenu;
     this.#draw();
   }
 

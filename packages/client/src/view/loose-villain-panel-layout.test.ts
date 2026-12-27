@@ -2,6 +2,8 @@ import { describe, expect, it, test } from "vitest";
 import { rectsOverlap, type Rect } from "./layout.js";
 import {
   dockAsksInterrupt,
+  dockSteps,
+  sentenceDockHeight,
   stepPanelFits,
   stepPanelLayout,
   VILLAIN_LOW_DOCK,
@@ -78,15 +80,51 @@ describe.each([
       expect(rect.width).toBeGreaterThanOrEqual(56);
       expect(rect.height).toBeGreaterThanOrEqual(38);
     }
-    const parts = [...answers, ...at.steps, at.auto, at.skip, at.hide, at.log, at.details, at.card, at.headline];
-    parts.forEach((rect, index) => {
-      expect(rect.x).toBeGreaterThanOrEqual(panel.x);
-      expect(rect.y).toBeGreaterThanOrEqual(panel.y);
-      expect(rect.x + rect.width).toBeLessThanOrEqual(panel.x + panel.width + 0.5);
-      expect(rect.y + rect.height).toBeLessThanOrEqual(panel.y + panel.height + 0.5);
-      for (const other of parts.slice(index + 1)) expect(rectsOverlap(rect, other)).toBe(false);
-    });
+    const controls = [at.auto, at.skip, at.hide, at.log, at.details];
+    const { steps, details } = dockSteps(at.stepsRow, 1, at.menu.width > 0 ? 52 : 0);
+    // Upright the controls take the steps' place while their button is on; sideways both are out.
+    const rows =
+      at.menu.width > 0
+        ? [
+            [...controls, at.menu],
+            [...steps, details, at.menu],
+          ]
+        : [[...controls, ...steps]];
+    for (const step of steps) expect(step.width).toBeGreaterThanOrEqual(26);
+    expect(steps[1]!.width, "the step it is at has room for its name").toBeGreaterThanOrEqual(90);
+    for (const row of rows) apart([...answers, ...row, at.card, at.headline], panel);
   });
+});
+
+/** Every part inside the panel and none over another. */
+function apart(parts: readonly Rect[], panel: Rect): void {
+  parts.forEach((rect, index) => {
+    expect(rect.x).toBeGreaterThanOrEqual(panel.x);
+    expect(rect.y).toBeGreaterThanOrEqual(panel.y);
+    expect(rect.x + rect.width).toBeLessThanOrEqual(panel.x + panel.width + 0.5);
+    expect(rect.y + rect.height).toBeLessThanOrEqual(panel.y + panel.height + 0.5);
+    for (const other of parts.slice(index + 1)) expect(rectsOverlap(rect, other)).toBe(false);
+  });
+}
+
+it.each([2, 3])("gives each of %i options in words a row as wide as an upright phone's dock", (choices) => {
+  const panel = { x: 0, y: 0, width: 375, height: sentenceDockHeight(choices) };
+  const at = stepPanelLayout("dock", panel, { choices, second: false, rows: true });
+  for (const row of at.choices) expect(row).toMatchObject({ width: 359, height: 40 });
+  expect(at.text.height, "two lines of the card's own words over them").toBeGreaterThanOrEqual(36);
+  apart([...at.steps, at.menu, at.card, at.headline, ...at.choices, at.primary], panel);
+});
+
+it("gives a dock's answers the whole foot while there is nothing to show again", () => {
+  for (const panel of [
+    { x: 0, y: 0, width: 375, height: VILLAIN_SHORT_DOCK },
+    { x: 0, y: 0, width: 667, height: VILLAIN_LOW_DOCK },
+  ])
+    for (const second of [false, true]) {
+      const at = stepPanelLayout("dock", panel, { choices: 0, second, again: false });
+      const last = second ? at.second : at.primary;
+      expect(last.x + last.width).toBeCloseTo(panel.width - 8);
+    }
 });
 
 describe("the side panel's box of choices", () => {
@@ -162,6 +200,7 @@ test("picking a defender or an enemy moves no choice, and Confirm comes up where
     revealed: null,
     defend: null,
     order: null,
+    chooseOne: null,
     interrupt: null,
     gate: null,
     flipWaits: false,

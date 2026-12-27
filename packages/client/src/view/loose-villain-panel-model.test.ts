@@ -11,6 +11,7 @@ const facts: StepFacts = {
   revealed: null,
   defend: null,
   order: null,
+  chooseOne: null,
   interrupt: null,
   gate: null,
   flipWaits: false,
@@ -167,7 +168,38 @@ describe("stepPanelContent", () => {
     const order = { options, min: 2, max: 2, headline: "Order the minions", line: "", decider: null, later: false };
     expect(stepPanelContent({ ...facts, order: { ...order, picked: ["b"] } }).primary).toBeNull();
     const done = stepPanelContent({ ...facts, order: { ...order, picked: ["b", "a"] } });
-    expect(done.primary?.action).toEqual({ kind: "confirmOrder" });
+    expect(done.primary?.action).toEqual({ kind: "confirmPick" });
     expect(done.choices[0]?.sub).toContain("2");
+  });
+});
+
+describe("a card's own choose one", () => {
+  const chooseOne = {
+    headline: "Hydra Bomber: choose one",
+    card: "i9" as InstanceId,
+    rulesText: "Choose to either take 2 damage or place 1 threat on the main scheme.",
+    decider: null,
+    rows: [
+      { optionId: "0", label: "Take 2 damage", why: null },
+      { optionId: "barred-1", label: "Exhaust an ally", why: "you control no ready ally" },
+    ],
+    picked: null,
+  };
+
+  it("lists every option in words, the barred one dimmed with why, and waits for a pick", () => {
+    const content = stepPanelContent({ ...facts, chooseOne });
+    expect(content.sentences).toBe(true);
+    expect(content.choices.map((entry) => [entry.label, entry.enabled ?? true])).toEqual([
+      ["Take 2 damage", true],
+      ["Exhaust an ally", false],
+    ]);
+    expect(content.choices[1]!.sub).toContain("you control no ready ally");
+    expect(content.primary?.enabled).toBe(false);
+  });
+
+  it("confirms the option picked", () => {
+    const content = stepPanelContent({ ...facts, chooseOne: { ...chooseOne, picked: "0" } });
+    expect(content.choices[0]!.selected).toBe(true);
+    expect(content.primary).toMatchObject({ enabled: true, action: { kind: "confirmPick" } });
   });
 });

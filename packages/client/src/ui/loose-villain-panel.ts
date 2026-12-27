@@ -13,7 +13,7 @@ import { accent, border, ink, signal, surface, typeRole } from "../tokens.js";
 import type { FocusStop } from "../scenes/focus-route.js";
 import { inspectModel } from "../view/inspect-model.js";
 import type { Rect } from "../view/layout.js";
-import type { StepPanelLayout } from "../view/loose-villain-panel-layout.js";
+import { dockSteps, type StepPanelLayout, type StepPanelShape } from "../view/loose-villain-panel-layout.js";
 import { stepCaptionOf, type RevealedStep } from "../view/villain-phase-reveal.js";
 import { noteHoverCard } from "./card-hover-preview.js";
 import { fillCardShape } from "./card-frame.js";
@@ -24,7 +24,7 @@ import { drawStrip, type RailHint } from "./villain-rail-panel.js";
 import { isLandscapeCard } from "../view/civil-war-builder-art.js";
 import { boostThumbsLayout } from "../view/villain-phase-boosts.js";
 import type { EncounterStrip } from "../view/villain-encounter-strip.js";
-import { McButton, fitText } from "./widgets.js";
+import { McButton, fitText, type McButtonOptions } from "./widgets.js";
 
 /** One named button. `key` is the focus stop a press, a tap, Enter or A goes to. */
 export interface StepPanelAnswer {
@@ -92,11 +92,51 @@ export interface StepPanelModel {
     readonly glyph: ShortcutId | null;
     readonly onPress: () => void;
   };
+  /** An upright phone's dock keeps Auto, Skip, Hide and Log behind one button over its steps. */
+  readonly menu: { readonly open: boolean; readonly onToggle: () => void };
   readonly onInspect: (instanceId: InstanceId) => void;
   readonly buttons: McButton[];
   readonly hint?: RailHint;
   readonly hintSecondary?: (button: McButton, stop: string) => void;
 }
+
+type ButtonLook = Pick<McButtonOptions, "kind" | "tint">;
+
+/** The side panel is ink with cream words; the dock is caution yellow with ink ones, like the table's prompt box. */
+interface PanelLook {
+  readonly ground: number;
+  readonly words: number;
+  /** What a hint glyph beside a button stands on. */
+  readonly on: "ink" | "paper";
+  /** Auto, Skip, Hide and Log. */
+  readonly control: ButtonLook;
+  readonly choice: ButtonLook;
+  readonly main: ButtonLook;
+}
+
+const lookOf = (shape: StepPanelShape): PanelLook => {
+  if (shape === "side")
+    return {
+      ground: surface.ink.hex,
+      words: surface.paper.hex,
+      on: "ink",
+      control: { kind: "onInk" },
+      choice: { kind: "onInk" },
+      main: { kind: "primary", tint: { fill: signal.caution.hex, ink: surface.ink.hex } },
+    };
+  const outlined = (fill: number): ButtonLook => ({ kind: "secondary", tint: { fill, ink: surface.ink.hex } });
+  return {
+    ground: signal.caution.hex,
+    words: surface.inkOnHue.hex,
+    on: "paper",
+    control: outlined(signal.caution.hex),
+    choice: outlined(surface.paperOnInk.hex),
+    main: { kind: "primary", tint: { fill: accent.heroRed.hex, ink: surface.paper.hex } },
+  };
+};
+
+/** The width "All details" takes at the end of a phone's steps. */
+const DETAILS_WIDTH = 52;
 
 export function drawStepPanel(
   scene: Phaser.Scene,
@@ -105,9 +145,10 @@ export function drawStepPanel(
 ): Map<string, FocusStop> {
   const stops = new Map<string, FocusStop>();
   const { panel, shape } = layout;
+  const look = lookOf(shape);
   const g = scene.add.graphics();
-  g.fillStyle(surface.ink.hex, 1).fillRect(panel.x, panel.y, panel.width, panel.height);
-  g.fillStyle(surface.paper.hex, 1);
+  g.fillStyle(look.ground, 1).fillRect(panel.x, panel.y, panel.width, panel.height);
+  g.fillStyle(shape === "side" ? surface.paper.hex : surface.inkOnHue.hex, 1);
   // Ruled off from the table on the edge that meets it.
   if (shape === "side") g.fillRect(panel.x, panel.y, border.object, panel.height);
   else g.fillRect(panel.x, panel.y, panel.width, border.object);
@@ -126,7 +167,7 @@ export function drawStepPanel(
 
   const small = (key: string, text: string, rect: Rect, onClick: () => void, glyph: ShortcutId | null): void => {
     const button = new McButton(scene, {
-      kind: "onInk",
+      ...look.control,
       label: text,
       type: typeRole.label,
       rect,
@@ -135,27 +176,43 @@ export function drawStepPanel(
       wrapFit: true,
     });
     model.buttons.push(button);
-    if (glyph) model.hint?.(button, [glyph], "ink");
+    if (glyph) model.hint?.(button, [glyph], look.on);
     stops.set(key, { rect, activate: onClick });
   };
-  if (model.auto.onToggle) {
-    const text = t(model.auto.on ? "villain.steps.autoOn" : "villain.steps.autoOff");
-    small("toggle", text, layout.auto, model.auto.onToggle, null);
-  }
-  small("hide", model.hideLabel, layout.hide, model.onHide, "peek");
-  small("skip", t("villain.steps.skip"), layout.skip, model.onSkip, null);
-  if (model.onLog) small("log", t("villain.steps.log"), layout.log, model.onLog, "log");
+  // Behind one button where the steps need the row: then Skip has the foot while nothing is asked there.
+  const folds = layout.menu.width > 0;
+  const { open, onToggle } = model.menu;
+  const idle = model.choices.length === 0 && model.primary === null && model.second === null;
+  const controls = !folds || open;
+  if (controls && model.auto.onToggle)
+    small(
+      "toggle",
+      t(model.auto.on ? "villain.steps.autoOn" : "villain.steps.autoOff"),
+      layout.auto,
+      model.auto.onToggle,
+      null,
+    );
+  if (controls) small("hide", model.hideLabel, layout.hide, model.onHide, "peek");
+  if (folds && idle) small("skip", t("villain.steps.skip"), layout.primary, model.onSkip, null);
+  else if (controls) small("skip", t("villain.steps.skip"), layout.skip, model.onSkip, null);
+  if (controls && model.onLog) small("log", t("villain.steps.log"), layout.log, model.onLog, "log");
+  if (folds) small("menu", open ? "×" : "•••", layout.menu, onToggle, null);
   const { details: full } = model;
 
-  drawSteps(scene, layout, model);
-  const cut = drawHappening(scene, layout, model, stops);
+  const cut = drawHappening(scene, layout, model, look, stops);
   // Neither shape can always hold everything: what was cut is opened from here.
-  if (full && (cut || full.always))
-    small(full.key, full.label, shape === "dock" ? layout.details : layout.again, full.onPress, full.glyph);
+  const offered = full && (cut || full.always) ? full : null;
+  const active = model.steps.findIndex((step) => step.revealStatus === "active");
+  const row = dockSteps(layout.stepsRow, active, folds && offered ? DETAILS_WIDTH : 0);
+  if (!folds || !open) drawSteps(scene, shape === "dock" ? { ...layout, steps: row.steps } : layout, model);
+  if (offered) {
+    const beside = folds && !open ? row.details : layout.details;
+    small(offered.key, offered.label, shape === "dock" ? beside : layout.again, offered.onPress, offered.glyph);
+  }
   // The dock has a place for each, and there a question's own buttons take the whole foot. The side panel has one.
   if (model.onAgain && (shape === "dock" ? model.choices.length === 0 : !stops.has(full?.key ?? "")))
-    small("again", t("villain.steps.again"), layout.again, model.onAgain, null);
-  drawBox(scene, layout, model, stops);
+    small("again", shape === "dock" ? "↻" : t("villain.steps.again"), layout.again, model.onAgain, null);
+  drawBox(scene, layout, model, look, stops);
   return stops;
 }
 
@@ -165,21 +222,25 @@ function drawSteps(scene: Phaser.Scene, layout: StepPanelLayout, model: StepPane
     if (!rect) return;
     const status = step.revealStatus;
     const g = scene.add.graphics();
+    const mark = status === "done" ? "✓" : String(step.number);
+    if (layout.shape === "dock") {
+      const onHue = surface.inkOnHue.hex;
+      if (status !== "pending")
+        g.fillStyle(onHue, status === "active" ? 1 : 0.18).fillRect(rect.x, rect.y, rect.width, rect.height);
+      g.lineStyle(border.control, onHue, 1).strokeRect(rect.x, rect.y, rect.width, rect.height);
+      const words = status === "active" ? `${mark}. ${t(`villain.steps.short.${step.kind}`)}` : mark;
+      const color = status === "active" ? surface.paper.hex : onHue;
+      const chip = scene.add
+        .text(rect.x + rect.width / 2, rect.y + rect.height / 2, words, textStyle(typeRole.rowTitle, color))
+        .setOrigin(0.5);
+      fitText(chip, rect.width - 6, typeRole.rowTitle.size);
+      return;
+    }
     if (status === "active") g.fillStyle(signal.caution.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
     g.lineStyle(border.control, surface.paper.hex, status === "pending" ? 0.35 : 1);
     g.strokeRect(rect.x, rect.y, rect.width, rect.height);
     const color = status === "active" ? surface.ink.hex : surface.paper.hex;
     const alpha = status === "pending" ? ink.disabled : ink.body;
-    const mark = status === "done" ? "✓" : String(step.number);
-    if (layout.shape === "dock") {
-      // A phone's cell holds the number alone.
-      const words = status === "pending" || rect.width < 40 ? mark : `${mark} ${t(`villain.steps.short.${step.kind}`)}`;
-      const chip = scene.add
-        .text(rect.x + rect.width / 2, rect.y + rect.height / 2, words, textStyle(typeRole.label, color, alpha))
-        .setOrigin(0.5);
-      fitText(chip, rect.width - 6, typeRole.label.size);
-      return;
-    }
     const heading = scene.add
       .text(
         rect.x + 10,
@@ -250,6 +311,7 @@ function drawHappening(
   scene: Phaser.Scene,
   layout: StepPanelLayout,
   model: StepPanelModel,
+  look: PanelLook,
   stops: Map<string, FocusStop>,
 ): boolean {
   const dock = layout.shape === "dock";
@@ -286,7 +348,7 @@ function drawHappening(
   const widen = (rect: Rect): Rect => ({ ...rect, x: rect.x - shift, width: rect.width + shift });
   const headline = widen(layout.headline);
   const title = scene.add
-    .text(headline.x, headline.y, model.headline, textStyle({ ...typeRole.barTitle, size: 22 }, surface.paper.hex))
+    .text(headline.x, headline.y, model.headline, textStyle({ ...typeRole.barTitle, size: 22 }, look.words))
     .setWordWrapWidth(headline.width);
   const oneLine = dock || headline.height < 50;
   title.setMaxLines(oneLine ? 1 : 2);
@@ -304,7 +366,7 @@ function drawHappening(
     scene,
     { ...textRect, y: below, height: limit - below },
     model.lines.join(separator),
-    textStyle({ ...typeRole.body, size: 15 }, surface.paper.hex, ink.secondary),
+    textStyle({ ...typeRole.body, size: 15 }, look.words, dock ? 1 : ink.secondary),
   );
   let cut = words.cut || headless;
 
@@ -325,7 +387,7 @@ function drawHappening(
         if (thumb.instanceId === model.countedBoostId)
           scene.add
             .graphics()
-            .lineStyle(border.object, signal.caution.hex, 1)
+            .lineStyle(border.object, dock ? accent.heroRed.hex : signal.caution.hex, 1)
             .strokeRect(thumb.rect.x, thumb.rect.y, thumb.rect.width, thumb.rect.height);
       }
       y += thumbs.height + 10;
@@ -358,6 +420,7 @@ function drawBox(
   scene: Phaser.Scene,
   layout: StepPanelLayout,
   model: StepPanelModel,
+  look: PanelLook,
   stops: Map<string, FocusStop>,
 ): void {
   const answers = [...model.choices, model.primary, model.second].filter((entry) => entry !== null);
@@ -388,11 +451,10 @@ function drawBox(
     const enabled = answer.enabled ?? true;
     const loud = !answer.quiet && (main || answer.selected === true);
     const button = new McButton(scene, {
-      kind: loud ? "primary" : "onInk",
+      ...(loud ? look.main : look.choice),
       label: answer.sub ? `${answer.label}\n${answer.sub}` : answer.label,
       type: answer.sub ? { ...typeRole.label, size: 12 } : { ...typeRole.barTitle, size: side ? 22 : 18 },
       rect,
-      ...(loud ? { tint: { fill: signal.caution.hex, ink: surface.ink.hex } } : {}),
       enabled,
       // A long name is never cut: it wraps, and steps down a size until all of it is inside. In a low dock an answer
       // keeps its two lines and shrinks to the button's width.
@@ -403,8 +465,8 @@ function drawBox(
     model.buttons.push(button);
     // A dimmed Confirm has no focus stop: Enter on it with nothing picked would decline the window.
     if (answer.glyph === undefined) {
-      if (main && enabled) model.hint?.(button, ["activate"], "ink", answer.key);
-    } else if (answer.glyph) model.hint?.(button, [answer.glyph], "ink");
+      if (main && enabled) model.hint?.(button, ["activate"], look.on, answer.key);
+    } else if (answer.glyph) model.hint?.(button, [answer.glyph], look.on);
     if (enabled) stops.set(answer.key, { rect, activate: answer.onPress });
     if (answer === model.second && !answer.glyph) model.hintSecondary?.(button, answer.key);
   };

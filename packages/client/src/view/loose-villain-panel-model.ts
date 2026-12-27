@@ -7,8 +7,8 @@ import type { InstanceId } from "@mc/engine";
 import { t } from "../i18n/translate.js";
 
 export type StepAction =
-  | { readonly kind: "start" | "nevermind" | "answer" | "flip" | "next" | "confirmDefend" | "confirmOrder" | "details" }
-  | { readonly kind: "pickDefender" | "tapOrder" | "togglePick"; readonly optionId: string }
+  | { readonly kind: "start" | "nevermind" | "answer" | "flip" | "next" | "confirmDefend" | "confirmPick" | "details" }
+  | { readonly kind: "pickDefender" | "tapPick" | "togglePick"; readonly optionId: string }
   | { readonly kind: "resolve"; readonly optionIds: readonly string[] };
 
 export interface StepAnswer {
@@ -83,6 +83,17 @@ export interface StepOrder {
   readonly later: boolean;
 }
 
+/** A card's "choose one", its options in the card's own words. */
+export interface StepChooseOne {
+  readonly headline: string;
+  readonly card: InstanceId | null;
+  readonly rulesText: string;
+  readonly decider: string | null;
+  /** In the card's order; `why`: it cannot be picked now, and the reason. */
+  readonly rows: readonly { readonly optionId: string; readonly label: string; readonly why: string | null }[];
+  readonly picked: string | null;
+}
+
 export interface StepFacts {
   /** The activation, the active villain moving or the last beat, worded. */
   readonly happening: {
@@ -105,6 +116,7 @@ export interface StepFacts {
   } | null;
   readonly defend: StepDefend | null;
   readonly order: StepOrder | null;
+  readonly chooseOne: StepChooseOne | null;
   readonly interrupt: StepInterrupt | null;
   readonly gate:
     | { readonly kind: "start"; readonly lead: string; readonly canNevermind: boolean }
@@ -134,12 +146,15 @@ export interface StepContent {
   readonly choices: readonly StepAnswer[];
   readonly primary: StepAnswer | null;
   readonly second: StepAnswer | null;
+  /** The choices are sentences: a dock gives each a row of its own. */
+  readonly sentences: boolean;
 }
 
 /** What the layout needs to know of a step's buttons. It must not change as choices are picked. */
-export const stepPanelNeedsOf = (content: Pick<StepContent, "choices" | "second">): StepPanelNeeds => ({
+export const stepPanelNeedsOf = (content: Pick<StepContent, "choices" | "second" | "sentences">): StepPanelNeeds => ({
   choices: content.choices.length,
   second: content.second !== null,
+  rows: content.sentences,
 });
 
 const said = (lines: readonly (string | null | undefined)[]): string[] => lines.filter((line) => !!line) as string[];
@@ -173,7 +188,7 @@ export function stepPanelContent(facts: StepFacts): StepContent {
     ]);
   }
 
-  const { defend, order, interrupt, gate } = facts;
+  const { defend, order, chooseOne, interrupt, gate } = facts;
   if (defend) {
     body = "happening";
     const option = defend.options.find((entry) => entry.optionId === defend.picked) ?? null;
@@ -281,7 +296,7 @@ export function stepPanelContent(facts: StepFacts): StepContent {
         ...(at >= 0 && order.max > 1 ? { sub: t("villain.steps.numbered", { n: at + 1 }) } : {}),
         selected: at >= 0,
         primary: false,
-        action: { kind: "tapOrder", optionId: option.optionId },
+        action: { kind: "tapPick", optionId: option.optionId },
       };
     });
     if (order.picked.length >= order.min)
@@ -291,8 +306,29 @@ export function stepPanelContent(facts: StepFacts): StepContent {
           order.max === 1
             ? t(order.later ? "villain.steps.goesNext" : "villain.steps.goesFirst", { name: first!.name })
             : t("villain.steps.confirmOrder"),
-        action: { kind: "confirmOrder" },
+        action: { kind: "confirmPick" },
       };
+  } else if (chooseOne) {
+    body = "happening";
+    boxTitle = t("villain.steps.choice");
+    waiting = true;
+    ({ headline } = chooseOne);
+    card = chooseOne.card ?? card;
+    lines = said([chooseOne.decider, chooseOne.rulesText]);
+    choices = chooseOne.rows.map((row) => ({
+      key: `option:${row.optionId}`,
+      label: row.label,
+      ...(row.why === null ? {} : { sub: t("choice.notAvailable", { why: row.why }), enabled: false }),
+      selected: row.optionId === chooseOne.picked,
+      primary: false,
+      action: { kind: "tapPick", optionId: row.optionId },
+    }));
+    primary = {
+      key: "confirm",
+      label: t(chooseOne.picked === null ? "villain.steps.pickOne" : "choice.confirm"),
+      enabled: chooseOne.picked !== null,
+      action: { kind: "confirmPick" },
+    };
   } else if (facts.flipWaits) {
     waiting = true;
     primary = { key: "flip", label: t("villain.steps.flip"), action: { kind: "flip" } };
@@ -306,5 +342,6 @@ export function stepPanelContent(facts: StepFacts): StepContent {
     lines = [...lines, `${t("villain.follow.footerTitle")}: ${t("villain.follow.footerLine")}`];
   // What just happened, after the outcome of the choice in hand, when nothing above says it.
   if (facts.unsaid && !lines.includes(facts.unsaid) && facts.unsaid !== headline) lines = [...lines, facts.unsaid];
-  return { body, headline, lines, card, boxTitle, waiting, choices, primary, second };
+  const sentences = choices.length > 0 && chooseOne !== null && !defend && !interrupt && !gate && !order;
+  return { body, headline, lines, card, boxTitle, waiting, choices, primary, second, sentences };
 }

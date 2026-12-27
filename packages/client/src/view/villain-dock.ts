@@ -72,11 +72,18 @@ export const isLowDock = ({ width, height }: Pick<Rect, "width" | "height">): bo
 
 const shortDockHeight = (viewport: Rect): number => (isLowDock(viewport) ? VILLAIN_LOW_DOCK : VILLAIN_SHORT_DOCK);
 
-const tallDockHeight = (viewport: Rect): number => Math.min(540, Math.max(400, viewport.height * 0.45));
+/** An upright phone keeps both faces, the schemes and a row of enemies in sight over it. */
+const tallDockHeight = (viewport: Rect): number =>
+  Math.min(540, Math.max(viewport.width < 600 ? 300 : 400, viewport.height * 0.45));
 
 /** The `grow` that opens the short dock to read what it cut, with the table still whole above it. */
-export const openDockGrow = (viewport: Rect): number =>
-  (openDockHeight(viewport) - shortDockHeight(viewport)) / (tallDockHeight(viewport) - shortDockHeight(viewport));
+export const openDockGrow = (viewport: Rect): number => dockGrowFor(viewport, openDockHeight(viewport));
+
+/** The `grow` that gives the short dock `height`, as far as its tallest. */
+export const dockGrowFor = (viewport: Rect, height: number): number => {
+  const low = shortDockHeight(viewport);
+  return Math.min(1, Math.max(0, (height - low) / (tallDockHeight(viewport) - low)));
+};
 
 /** Less on a shorter tablet: any more and its villain mat has no room to show the scheme as a card. */
 export const openDockHeight = (viewport: Rect): number =>

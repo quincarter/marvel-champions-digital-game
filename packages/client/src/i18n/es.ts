@@ -2101,6 +2101,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "villain.steps.order.all.scheme": "Tócalos en el orden en que actúan en el plan.",
   "villain.steps.useCount": "Usar {n}",
   "villain.steps.chooseOne": "Elige qué usar",
+  "villain.steps.pickOne": "Elige una opción",
   "villain.steps.confirmOrder": "Confirmar este orden",
   "villain.steps.tapToOrder": "Toca",
   "villain.steps.numbered": "Número {n}",

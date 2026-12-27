@@ -18,7 +18,16 @@ export interface StepPanelNeeds {
   readonly choices: number;
   /** A second button beside the named one (Skip it, Nevermind). */
   readonly second: boolean;
+  /** False with nothing to "Show that again": a dock's answers then take that button's place too. */
+  readonly again?: boolean;
+  /** The choices are sentences: an upright phone's dock gives each a row. */
+  readonly rows?: boolean;
 }
+
+const SENTENCE_ROW = 40;
+
+/** The height an upright phone's dock needs for `rows` choices that each take a row, with the card and Confirm. */
+export const sentenceDockHeight = (rows: number): number => 158 + rows * (SENTENCE_ROW + 4);
 
 export interface StepPanelLayout {
   readonly shape: StepPanelShape;
@@ -32,6 +41,13 @@ export interface StepPanelLayout {
   /** "All details": the dock's last control; in the side panel, where "Show that again" otherwise stands. */
   readonly details: Rect;
   readonly steps: readonly Rect[];
+  /** The dock's row the steps share out (`dockSteps`); empty in the side panel. */
+  readonly stepsRow: Rect;
+  /**
+   * Opens the five controls over the steps' row, on a dock too narrow for both (an upright phone's). Empty where they
+   * stand beside the steps.
+   */
+  readonly menu: Rect;
   /** "Happening now"; empty in the dock. */
   readonly nowLabel: Rect;
   readonly card: Rect;
@@ -57,6 +73,33 @@ function across(row: Rect, count: number, gap: number): Rect[] {
   return Array.from({ length: count }, (_, index) => ({ ...row, x: row.x + index * (width + gap), width }));
 }
 
+const MENU_WIDTH = 36;
+/** "Show that again" in a dock is a symbol. */
+const AGAIN_WIDTH = 56;
+
+/**
+ * The dock's steps in `row`: the `active` one wide enough for its name, the others for their number (-1: all alike). With
+ * `details` wide room kept at the end for "All details".
+ */
+export function dockSteps(
+  row: Rect,
+  active: number,
+  details: number,
+): { readonly steps: readonly Rect[]; readonly details: Rect } {
+  const gap = 4;
+  const width = row.width - (details > 0 ? details + gap : 0);
+  const beside = { ...row, x: row.x + width + gap, width: details };
+  if (active < 0) return { steps: across({ ...row, width }, 5, gap), details: details > 0 ? beside : NONE };
+  const small = Math.round(Math.min(64, Math.max(26, width * 0.13)));
+  let x = row.x;
+  const steps = Array.from({ length: 5 }, (_, index) => {
+    const step = { ...row, x, width: index === active ? width - (small + gap) * 4 : small };
+    x += step.width + gap;
+    return step;
+  });
+  return { steps, details: details > 0 ? beside : NONE };
+}
+
 function dockLayout(panel: Rect, needs: StepPanelNeeds): StepPanelLayout {
   const pad = 8;
   const gap = 4;
@@ -64,13 +107,16 @@ function dockLayout(panel: Rect, needs: StepPanelNeeds): StepPanelLayout {
   const width = panel.width - pad * 2;
   const top: Rect = { x, y: panel.y + pad, width, height: 28 };
   const narrow = panel.width < 600;
-  // Auto, Skip, Hide and Log stand at the end of the steps' row.
-  const control = narrow ? 48 : 62;
-  const all = control * 5 + gap * 4;
-  const controls = across({ ...top, x: x + width - all, width: all }, 5, gap);
-  const steps = across({ ...top, width: width - all - gap }, 5, narrow ? 2 : 4);
-  const parts = { shape: "dock", panel, controls, steps, top } as const;
+  // Auto, Skip, Hide and Log stand at the end of the steps' row, or behind one button there.
+  const all = narrow ? MENU_WIDTH : 62 * 5 + gap * 4;
+  const stepsRow: Rect = { ...top, width: width - all - gap };
+  const end: Rect = { ...top, x: x + width - all, width: all };
+  const menu = narrow ? end : NONE;
+  const controls = across(narrow ? stepsRow : end, 5, gap);
+  const { steps } = dockSteps(stepsRow, -1, 0);
+  const parts = { panel, controls, steps, stepsRow, menu, top } as const;
   if (panel.height < VILLAIN_SHORT_DOCK) return lowDock(parts, needs);
+  if (narrow && needs.rows && needs.choices > 0) return sentenceDock(parts, needs);
   if (narrow && needs.choices > 0) return choiceDock(parts, needs);
   const foot: Rect = { x, y: panel.y + panel.height - pad - 42, width, height: 42 };
   const middle: Rect = { x, y: top.y + top.height + gap, width, height: foot.y - gap - (top.y + top.height + gap) };
@@ -81,8 +127,11 @@ function dockLayout(panel: Rect, needs: StepPanelNeeds): StepPanelLayout {
   const textWidth = x + width - textX;
   const headline: Rect = { x: textX, y: middle.y, width: textWidth, height: 25 };
   const text: Rect = { x: textX, y: headline.y + 26, width: textWidth, height: Math.max(0, middle.height - 26) };
-  const again: Rect = { ...foot, x: x + width - 132, width: 132 };
-  const answers: Rect = { ...foot, width: width - again.width - gap };
+  // As wide as the named button needs once one of several choices is picked, else a symbol's.
+  const last = needs.choices > 0 ? 132 : AGAIN_WIDTH;
+  const again: Rect = { ...foot, x: x + width - last, width: last };
+  const alone = needs.again === false && needs.choices === 0;
+  const answers: Rect = alone ? foot : { ...foot, width: width - again.width - gap };
   // Several choices and a second answer share the row; the named button then takes "Show that again"'s place.
   const cells = needs.choices > 0 ? across(answers, needs.choices + (needs.second ? 1 : 0), gap) : [];
   const [primary, second] = cells.length
@@ -107,10 +156,12 @@ interface DockParts {
   readonly top: Rect;
   readonly controls: readonly Rect[];
   readonly steps: readonly Rect[];
+  readonly stepsRow: Rect;
+  readonly menu: Rect;
 }
 
 /** What every dock has alike: the steps' row, and nothing of the side panel's own. */
-const dockRow = ({ panel, controls, steps }: DockParts) =>
+const dockRow = ({ panel, controls, steps, stepsRow, menu }: DockParts) =>
   ({
     shape: "dock",
     panel,
@@ -121,6 +172,8 @@ const dockRow = ({ panel, controls, steps }: DockParts) =>
     log: controls[3]!,
     details: controls[4]!,
     steps,
+    stepsRow,
+    menu,
     nowLabel: NONE,
     recent: NONE,
     box: NONE,
@@ -164,14 +217,13 @@ function lowDock(parts: DockParts, needs: StepPanelNeeds): StepPanelLayout {
     text: { x: textX, y: y + 21, width: textWidth, height: Math.max(0, height - 21) },
   };
   if (needs.choices > 0) return { ...base, ...answerCells(across(foot, count, gap), needs) };
-  const again: Rect = { ...foot, x: foot.x + foot.width - 84, width: 84 };
-  const answers = across({ ...foot, width: foot.width - again.width - gap }, count, gap);
+  const again: Rect = { ...foot, x: foot.x + foot.width - AGAIN_WIDTH, width: AGAIN_WIDTH };
+  const room = needs.again === false ? foot : { ...foot, width: foot.width - again.width - gap };
+  const answers = across(room, count, gap);
   return {
     ...base,
     choices: [],
-    ...(needs.second
-      ? { primary: answers[0]!, second: answers[1]! }
-      : { primary: { ...foot, width: foot.width - again.width - gap }, second: NONE }),
+    ...(needs.second ? { primary: answers[0]!, second: answers[1]! } : { primary: room, second: NONE }),
     again,
   };
 }
@@ -205,6 +257,35 @@ function choiceDock(parts: DockParts, needs: StepPanelNeeds): StepPanelLayout {
     headline: { x: textX, y, width: textWidth, height: Math.min(room, 24) },
     text: { x: textX, y: y + 25, width: textWidth, height: Math.max(0, room - 25) },
     ...answerCells(cells, needs),
+  };
+}
+
+/** An upright phone's "choose one": a row for each option, as wide as the dock, and Confirm under them. */
+function sentenceDock(parts: DockParts, needs: StepPanelNeeds): StepPanelLayout {
+  const { panel, top } = parts;
+  const gap = 4;
+  const foot: Rect = { ...top, y: panel.y + panel.height - 8 - 42, height: 42 };
+  const firstRow = foot.y - needs.choices * (SENTENCE_ROW + gap);
+  const choices = Array.from({ length: needs.choices }, (_, index) => ({
+    ...top,
+    y: firstRow + index * (SENTENCE_ROW + gap),
+    height: SENTENCE_ROW,
+  }));
+  const y = top.y + top.height + gap;
+  const room = Math.max(0, firstRow - gap - y);
+  const cardHeight = Math.min(room, 90);
+  const card: Rect = { x: top.x, y, width: Math.round(cardHeight * 0.716), height: cardHeight };
+  const textX = card.x + card.width + 8;
+  const textWidth = top.x + top.width - textX;
+  return {
+    ...dockRow(parts),
+    card,
+    headline: { x: textX, y, width: textWidth, height: Math.min(room, 24) },
+    text: { x: textX, y: y + 25, width: textWidth, height: Math.max(0, room - 25) },
+    choices,
+    second: NONE,
+    primary: foot,
+    again: foot,
   };
 }
 
@@ -310,6 +391,8 @@ function sideLayout(panel: Rect, needs: StepPanelNeeds, tight: boolean): StepPan
     log: log!,
     details: again!,
     steps,
+    stepsRow: NONE,
+    menu: NONE,
     nowLabel,
     card,
     headline,

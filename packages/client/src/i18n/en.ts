@@ -2069,6 +2069,7 @@ export const en = {
   "villain.steps.order.all.scheme": "Tap them in the order they scheme.",
   "villain.steps.useCount": "Use {n}",
   "villain.steps.chooseOne": "Pick what to use",
+  "villain.steps.pickOne": "Pick one",
   "villain.steps.confirmOrder": "Confirm this order",
   "villain.steps.tapToOrder": "Tap",
   "villain.steps.numbered": "Number {n}",
