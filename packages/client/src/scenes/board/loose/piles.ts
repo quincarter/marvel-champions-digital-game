@@ -77,19 +77,24 @@ export function drawBarePile(
  * The player's deck and discard in the place the table gives them. Drawn with the table's zones, not with the hand,
  * so they scroll under the pinned hand and chrome as the other zones do.
  */
-export function drawLooseMyPiles(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
-  const [deck, discard] = loosePileSlots(rect, 2);
+export function drawLooseMyPiles(ctx: BoardDrawContext, rect: Rect, model: BoardModel, slotsOf = loosePileSlots): void {
+  const [deck, discard] = slotsOf(rect, 2);
   drawMyPiles(ctx, { deck: deck!, discard: discard! }, model, drawBarePile, t("board.pile.loose.used"));
 }
 
 /** The villain side's piles (`encounterPilesOf`). */
-export function drawLooseEncounter(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
+export function drawLooseEncounter(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  model: BoardModel,
+  slotsOf = loosePileSlots,
+): void {
   const { scene } = ctx;
   // The villain side's other piles and its set-aside cards are in the scenario strip (`scenario-strip.ts`).
   const piles = encounterPilesOf(model, { deck: t("board.pile.deck"), discard: t("board.pile.loose.used") }).filter(
     (pile) => pile.kind === "encounterDeck" || pile.kind === "encounterDiscard",
   );
-  const slots = loosePileSlots(rect, piles.length);
+  const slots = slotsOf(rect, piles.length);
   piles.forEach((pile, index) => {
     const { kind, name, count, countLabel, art } = pile;
     const box = slots[index]!;

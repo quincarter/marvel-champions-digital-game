@@ -100,8 +100,19 @@ describe("what a picture tile says", () => {
     if (plates.length < 4) expect(at.morePlates?.count).toBe(4 - plates.length);
   });
 
-  it("gives a status its place before a keyword", () => {
-    const at = plan({ x: 0, y: 0, width: 76, height: 104 }, { attachments: 0, counters: 0 });
+  it.each([
+    [92, 88],
+    [116, 104],
+  ])("never leaves a status out, on a hero with a dealt pile and three stats, at %i by %i", (width, height) => {
+    const at = plan(
+      { x: 0, y: 0, width, height },
+      {
+        stats: ["THW", "ATK", "DEF"].map((label) => ({ label, value: "2" })),
+        hero: true,
+        counters: 2,
+        keep: [{ x: width - 24, y: -6, width: 30, height: 30 }],
+      },
+    );
     expect(at.plates[0]).not.toBeNull();
   });
 });

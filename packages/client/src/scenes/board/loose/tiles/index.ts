@@ -2,6 +2,8 @@
 
 import type { ZoneDrawers } from "../../zone-drawers.js";
 import { LOOSE_DRAWERS } from "../index.js";
+import { stackedPileSlots } from "../../../../view/loose-piles.js";
+import { drawLooseEncounter, drawLooseMyPiles } from "../piles.js";
 import { drawTileEnemies } from "./enemies.js";
 import { drawTileIdentity, drawTilePlayArea } from "./hero.js";
 import { drawTileSchemes } from "./schemes.js";
@@ -12,4 +14,6 @@ export const TILE_DRAWERS: ZoneDrawers = {
   enemies: drawTileEnemies,
   identity: drawTileIdentity,
   playArea: drawTilePlayArea,
+  encounter: (ctx, rect, model) => drawLooseEncounter(ctx, rect, model, stackedPileSlots),
+  myPiles: (ctx, rect, model) => drawLooseMyPiles(ctx, rect, model, stackedPileSlots),
 };

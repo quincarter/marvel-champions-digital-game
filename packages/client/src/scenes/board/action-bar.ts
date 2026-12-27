@@ -227,7 +227,7 @@ export function drawActionBar(
           ? undo.own
             ? t("board.action.undo")
             : t("ask.undo")
-          : undo.kind === "available" && undo.command.type === "endTurn"
+          : undo.kind === "available" && undo.command.type === "endTurn" && undoRect.width >= 80
             ? t("board.action.nevermind")
             : t("board.action.undo"),
       type: typeRole.label,

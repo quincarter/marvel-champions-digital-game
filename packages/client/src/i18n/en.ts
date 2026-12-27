@@ -1960,6 +1960,7 @@ export const en = {
   "board.action.villainReplaying": "Villain phase · the table waits until it finishes",
   "board.form.toAlterEgo": "Flip to alter-ego",
   "board.form.toHero": "Flip to hero",
+  "board.form.flip": "Flip",
   "board.form.toAlterEgoShort": "Flip A-E",
   "board.form.toHeroShort": "Flip Hero",
   "board.form.change": "Change form",

@@ -68,7 +68,7 @@ export function drawBasicPowers(ctx: BoardDrawContext, rect: Rect, model: BoardM
       blocks,
     );
   }
-  if (live) drawBasicButton(ctx, model, "changeForm", { cell: flip, home: rect, stacked: row });
+  if (live) drawBasicButton(ctx, model, "changeForm", { cell: flip, home: rect, stacked: row, brief: row });
 }
 
 const squareOf = ({ burst: { cx, cy, radius } }: PowerCell): Rect => ({

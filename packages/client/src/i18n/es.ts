@@ -1992,6 +1992,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "board.action.villainReplaying": "Fase del villano · la mesa espera a que termine",
   "board.form.toAlterEgo": "Pasar a alter ego",
   "board.form.toHero": "Pasar a héroe",
+  "board.form.flip": "Cambiar",
   "board.form.toAlterEgoShort": "Alter ego",
   "board.form.toHeroShort": "Héroe",
   "board.form.change": "Cambiar de forma",

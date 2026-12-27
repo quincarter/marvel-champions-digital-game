@@ -201,7 +201,9 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
   const tickerRow = CHROME_TICKER_ROW + (ownRow ? (options.storyRow ?? 0) : 0);
   const rect: Rect = ownRow ? { ...whole, height: whole.height - tickerRow } : whole;
 
-  const wide = rect.width >= 640;
+  // One row on a phone held sideways that is no wider than this: the icon and the log take the words' room.
+  const narrowRow = !ownRow && rect.width < 768;
+  const wide = rect.width >= 640 && !narrowRow;
   const menuWidth = wide ? 76 : 40;
   const menuRect: Rect = {
     x: rect.x + rect.width - 8 - menuWidth,
@@ -303,7 +305,7 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
   }
 
   const notSaving = options.notSaving ?? false;
-  const firstPlayer = !notSaving && model.firstPlayerId === model.perspectiveId && rect.width >= 520;
+  const firstPlayer = !narrowRow && !notSaving && model.firstPlayerId === model.perspectiveId && rect.width >= 520;
   // The first-player word is drawn first, so the log keeps clear of it at its real width in any language.
   const firstPlayerWords = firstPlayer
     ? scene.add

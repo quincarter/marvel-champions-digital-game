@@ -25,7 +25,7 @@ export interface TileRows {
   readonly scrolls: boolean;
 }
 
-export const MINION_TILE: TileSize = { minWidth: 60, minHeight: 62, maxWidth: 190 };
+export const MINION_TILE: TileSize = { minWidth: 56, minHeight: 50, maxWidth: 190 };
 export const ALLY_TILE: TileSize = { minWidth: 54, minHeight: 70, maxWidth: 120 };
 export const SIDE_SCHEME_TILE: TileSize = { minWidth: 56, minHeight: 40, maxWidth: 400 };
 export const SMALL_TILE: TileSize = { minWidth: 50, minHeight: 40, maxWidth: 86 };
@@ -74,7 +74,8 @@ export function enemyTiles(rect: Rect, enemies: number, extras: number): EnemyTi
   const columns = Math.ceil(extras / high);
   const least = columns * (SMALL_TILE.minWidth + TILE_GAP) - TILE_GAP;
   const needs = enemies * (MINION_TILE.minWidth + TILE_GAP);
-  const most = enemies === 0 ? rect.width : Math.max(rect.width * 0.2, Math.min(rect.width * 0.5, rect.width - needs));
+  const most =
+    enemies === 0 ? rect.width : Math.max(SMALL_TILE.minWidth, Math.min(rect.width * 0.5, rect.width - needs));
   // Every enemy in sight comes before a picture of each of the villain's other cards.
   const crowded = tileRows({ ...rect, width: rect.width - least - TILE_GAP }, enemies, MINION_TILE).scrolls;
   const folded = least > most || (extras > 1 && crowded);

@@ -39,6 +39,12 @@ export function loosePileSlots(rect: Rect, count: number): readonly Rect[] {
   }));
 }
 
+/** The piles one over another at the width given, whatever their shape: on a phone the count has to be read. */
+export function stackedPileSlots(rect: Rect, count: number): readonly Rect[] {
+  const height = (rect.height - 4 * (count - 1)) / Math.max(1, count);
+  return Array.from({ length: count }, (_unused, i) => ({ ...rect, y: rect.y + i * (height + 4), height }));
+}
+
 export interface EncounterPile {
   readonly kind:
     | "encounterDeck"

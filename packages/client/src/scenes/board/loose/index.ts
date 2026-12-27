@@ -12,7 +12,7 @@ export const LOOSE_DRAWERS: ZoneDrawers = {
   schemes: drawLooseSchemes,
   team: drawLooseTeam,
   enemies: drawLooseEnemies,
-  encounter: drawLooseEncounter,
+  encounter: (ctx, rect, model) => drawLooseEncounter(ctx, rect, model),
   myPiles: drawLooseMyPiles,
   identity: drawLooseIdentity,
   playArea: drawLoosePlayArea,

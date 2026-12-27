@@ -57,6 +57,8 @@ export interface BasicButtonOptions {
   readonly home: Rect;
   /** Change form's label is shorter on a stacked bar. */
   readonly stacked: boolean;
+  /** A square cell on a phone: Change form says "Flip" and no more. */
+  readonly brief?: boolean;
   /** The control is painted by the caller, over a button that draws nothing. Returns the redraw for hover. */
   readonly paint?: (face: BasicFace) => (over: boolean) => void;
 }
@@ -65,7 +67,7 @@ export function drawBasicButton(
   ctx: BoardDrawContext,
   model: BoardModel,
   action: BasicAction,
-  { cell, home, stacked, paint }: BasicButtonOptions,
+  { cell, home, stacked, brief = false, paint }: BasicButtonOptions,
 ): void {
   const { scene, controller, marks } = ctx;
   const selection = controller.selection;
@@ -77,7 +79,10 @@ export function drawBasicButton(
     attack: t("board.action.attack"),
     thwart: t("board.action.thwart"),
     recover: t("board.action.recover"),
-    changeForm: changeFormButtonLabel(formSources.length, model.myForm, stacked),
+    changeForm:
+      brief && formSources.length <= 1
+        ? t("board.form.flip")
+        : changeFormButtonLabel(formSources.length, model.myForm, stacked),
     endTurn: t("board.action.endTurn"),
   };
   const hintOptions = barHintOptions(ctx);

@@ -164,7 +164,7 @@ function sideways({ area, viewport, options }: PlaceInput): PlacedZones {
 
   const heroLeft = villainRight + pad + between + pad;
   const heroRight = area.x + area.width - edge - pad - (options.reviewHandle ?? 0);
-  const teamHeight = options.playerCount > 1 ? 44 : 0;
+  const teamHeight = options.playerCount > 1 ? TEAM_ROW : 0;
   const heroInner = inner - (teamHeight > 0 ? teamHeight + gap : 0);
   const heroUpper = Math.round((heroInner - gap) * 0.54);
   const me: Rect = { x: heroLeft, y, width: Math.round((heroRight - heroLeft) * 0.31), height: heroUpper };
