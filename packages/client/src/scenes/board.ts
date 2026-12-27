@@ -3126,6 +3126,7 @@ export class BoardScene extends Phaser.Scene {
 
     const ctx: BoardDrawContext = {
       scene: this,
+      zones: layout.zones,
       game: this.#drawnGame,
       art: this.#art,
       // Nothing reads as playable while the villain phase holds the table (`setVillainPhaseOpen`).
@@ -3165,6 +3166,7 @@ export class BoardScene extends Phaser.Scene {
       playAreaShuffle: this.#playAreaShuffle,
       stepHandOrder: () => this.#stepHandOrder(),
       handShuffle: this.#handShuffle,
+      scrollsAway: (id) => layout.maxScroll > 0 || this.#scrollRowOf(id)?.scrolls(id) === true,
       onRegionScroll: () => {
         this.#refreshRings();
         // The RT layer's glyphs sit on cards: they follow a scrolled row.

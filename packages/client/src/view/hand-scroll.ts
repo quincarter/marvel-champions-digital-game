@@ -90,6 +90,11 @@ export class HandScroll {
     return this.#maxScroll > 0 || this.#linked.some((row) => row.canScroll);
   }
 
+  /** Whether this row itself, whatever is linked to it, runs past its window. */
+  get overflows(): boolean {
+    return this.#maxScroll > 0;
+  }
+
   /**
    * A second row lying in the same zone, which the right stick scrolls along with this one. Each row takes its own wheel
    * and coasts by itself.
