@@ -7,8 +7,17 @@
  * here is interactive: the next press ends it with everything in place, and still does what it was pressed for.
  */
 import Phaser from "phaser";
-import { cardOf, getInstance, type GameEvent, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
-import { artFor } from "../../../art/art-source.js";
+import {
+  cardOf,
+  currentName,
+  getInstance,
+  traitsOf,
+  type GameEvent,
+  type GameState,
+  type InstanceId,
+  type PlayerId,
+} from "@mc/engine";
+import { allArtFor, artFor, artLanguageNow, CARD_BACKS, printedFaceCodeOf } from "../../../art/art-source.js";
 import { cardArt, drawArt } from "../../../art/card-art.js";
 import { appSession } from "../../../session.js";
 import { accent, signal, surface, typeRole } from "../../../tokens.js";
@@ -16,6 +25,9 @@ import { fillCardShape, strokeCardShape } from "../../../ui/card-frame.js";
 import { cssOf, textStyle } from "../../../ui/theme.js";
 import { fitText } from "../../../ui/widgets.js";
 import { beatsFrom } from "../../../view/beats.js";
+import { loadCardText, localizedFaceOf } from "../../../view/card-text.js";
+import { formCardGroupIds } from "../../../view/form-cards.js";
+import { t } from "../../../i18n/translate.js";
 import { faceOf, type BoardModel } from "../../../view/board-model.js";
 import { focusKey } from "../selection.js";
 import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
@@ -28,8 +40,10 @@ import {
   type MotionCard,
   type MotionTone,
 } from "../../../view/loose-motion.js";
+import type { Place } from "../../../view/loose-motion-special.js";
 import { clampedProgress, lerp } from "../../../view/motion-math.js";
 import { pileKey, type BoardFrame } from "../context.js";
+import { drawSpecial, type CardLook, type SpecialDraw } from "./motion-special.js";
 
 /** What the Board last drew, as a command lands on it. */
 export interface LooseLanding {
@@ -67,6 +81,8 @@ const between = (a: Point, b: Point, t: number): Point => ({ x: lerp(a.x, b.x, t
 const easeOut = (t: number): number => 1 - (1 - t) ** 2;
 const easeIn = (t: number): number => t * t;
 const easeBoth = (t: number): number => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+const isCard = (rect: Rect): boolean => Math.abs(rect.width / rect.height - CARD_ASPECT) < 0.08;
+const isScheme = (type: string | undefined): boolean => type?.endsWith("_scheme") === true;
 const span = (at: number, from: number, to: number): number => clampedProgress(at - from, Math.max(1, to - from));
 
 export class LooseMotion {
@@ -95,6 +111,8 @@ export class LooseMotion {
   #still = false;
   /** The game drawn as this plan landed, where a card that has since left play still shows the face it had. */
   #before: GameState | null = null;
+  /** The table drawn last, for where a card is once the new one shows. */
+  #frame: BoardFrame | null = null;
   #cued = 0;
   /** What this draw put up, each placed from the plan's clock. */
   #placers: ((at: number) => void)[] = [];
@@ -109,6 +127,8 @@ export class LooseMotion {
   constructor(scene: Phaser.Scene, settle: () => void) {
     this.#scene = scene;
     this.#settle = settle;
+    // A burst names a form as the player's cards do.
+    void loadCardText(artLanguageNow());
   }
 
   get running(): boolean {
@@ -164,6 +184,17 @@ export class LooseMotion {
       choicePending: game.pendingChoice !== null,
       held,
       using,
+      identity: (playerId) => {
+        const seat = game.players.find((player) => player.playerId === playerId);
+        if (!seat) return null;
+        const id = seat.identity.instanceId;
+        return { id, traits: traitsOf(game, id), name: currentName(game, id) ?? "" };
+      },
+      cardId: (id) => getInstance(game, id)?.cardId ?? null,
+      deckOf: (id) => {
+        const home = getInstance(game, id)?.home;
+        return home?.kind === "separateDeck" ? home.name : null;
+      },
     });
     this.#still = appSession().settings.reducedMotion;
     if (plan && this.#still) plan = stillPlan(plan);
@@ -185,7 +216,8 @@ export class LooseMotion {
     this.#remember(landing.frame);
     this.#startedAt = this.#scene.time.now;
     const piles = [null, "victory" as const, ...game.players.map((p) => p.playerId)];
-    this.#moments = [plan.releaseAt, ...piles.map((pile) => pileLandsAt(plan, pile))]
+    const lands = plan.acts.flatMap((act) => (act.kind === "travel" ? [act.land] : []));
+    this.#moments = [plan.releaseAt, ...lands, ...piles.map((pile) => pileLandsAt(plan, pile))]
       .filter((at) => at > 0)
       .sort((a, b) => a - b);
     this.#scene.input.on(Phaser.Input.Events.POINTER_DOWN, this.#press, this);
@@ -229,6 +261,22 @@ export class LooseMotion {
         encounterDiscardTop: before.encounterDiscardTop,
         encounterDiscardTopInstanceId: before.encounterDiscardTopInstanceId,
       };
+    // A second deck's own discard, the same: a card flying to it is not there yet.
+    for (const act of plan.acts) {
+      if (act.kind !== "travel" || act.to.kind !== "pile" || act.to.pile !== "separateDiscard" || at >= act.land)
+        continue;
+      if (act.to.playerId !== live.perspectiveId) continue;
+      const { name } = act.to;
+      const old = before.separateDecks.find((deck) => deck.name === name);
+      if (!old) continue;
+      const { discardCount, discardTopInstanceId, discardTopArt } = old;
+      model = {
+        ...model,
+        separateDecks: model.separateDecks.map((deck) =>
+          deck.name === name ? { ...deck, discardCount, discardTopInstanceId, discardTopArt } : deck,
+        ),
+      };
+    }
     return model;
   }
 
@@ -317,8 +365,11 @@ export class LooseMotion {
 
   #remember(frame: BoardFrame): void {
     for (const act of this.#plan?.acts ?? []) {
+      if (act.kind === "wash") continue;
       const ids = act.kind === "burst" ? [act.target] : [act.card];
       if ((act.kind === "lunge" || act.kind === "throw") && act.target) ids.push(act.target);
+      if (act.kind === "form" && act.source) ids.push(act.source);
+      if (act.kind === "travel") for (const end of [act.from, act.to]) if (end.kind === "card") ids.push(end.id);
       for (const id of ids) {
         // A card on its way out of a hand or out of play may already show on a pile: it starts where it was.
         const leaving = this.#plan!.flown.has(id) || this.#plan!.leftHand.has(id);
@@ -354,6 +405,7 @@ export class LooseMotion {
 
   /** Puts up this draw's copy of what is moving. Called at the end of every Board draw. */
   render(frame: BoardFrame): void {
+    this.#frame = frame;
     this.#clearDrawn();
     const plan = this.#plan;
     if (!plan) return;
@@ -369,6 +421,94 @@ export class LooseMotion {
     for (const place of this.#placers) place(at);
   }
 
+  #special(still: boolean): SpecialDraw {
+    return {
+      scene: this.#scene,
+      still,
+      seat: this.#landing?.model?.perspectiveId ?? null,
+      card: (id, rect, look) => this.#card(id, rect, look),
+      add: (object) => this.#add(object),
+      slot: (rect) => this.#slot(rect, 1),
+      place: (run) => this.#placers.push(run),
+      rect: (place) => this.#placeRect(place),
+      near: (middle, but) => this.#near(middle, but),
+      name: (id) => this.#faceName(id),
+    };
+  }
+
+  /** The name on the face now showing, in the card language; null to say it as the engine does. */
+  #faceName(id: InstanceId): string | null {
+    const game = this.#game;
+    const card = game && cardOf(game, id);
+    if (!game || !card) return null;
+    const local = localizedFaceOf(printedFaceCodeOf(card, faceOf(game, id)), artLanguageNow())?.n;
+    if (local) return local;
+    // Vision's mass forms have no name in the Spanish table; its other cards' text calls them these.
+    return currentName(game, id) === "Dense" ? t("motion.form.dense") : null;
+  }
+
+  /**
+   * Asks for every face of the seat's identity and form cards, so a change of face turns onto its picture. Called each
+   * draw: a picture already held costs a lookup, and stays held.
+   */
+  preload(game: GameState, seat: PlayerId): void {
+    const player = game.players.find((each) => each.playerId === seat);
+    if (!player) return;
+    const art = cardArt(this.#scene);
+    const forms = formCardGroupIds(game, player).flatMap((group) => group.ids);
+    for (const id of [player.identity.instanceId, ...forms]) {
+      const card = cardOf(game, id);
+      if (!card) continue;
+      const printing = player.identityPrinting as string | undefined;
+      const printed =
+        printing && id === player.identity.instanceId
+          ? [artFor(card, { kind: "hero", printing }), artFor(card, { kind: "alterEgo", printing })]
+          : [];
+      for (const source of [...allArtFor(card), ...printed]) art.request(this.#scene, source);
+    }
+  }
+
+  /** Where a card is now, else where it was; a pile by its own box. */
+  #placeRect(place: Place): Rect | null {
+    if (place.kind === "pile") {
+      const playerId = place.playerId;
+      return this.#rects.get(pileKey(place.pile, playerId, place.name)) ?? null;
+    }
+    const frame = this.#frame;
+    const of = (id: InstanceId): Rect | undefined =>
+      frame?.hitRects.get(id) ?? frame?.focusRects.get(focusKey({ kind: "card", instanceId: id }));
+    // A form card folded behind the front one has no place of its own: the stack's front card stands for it.
+    const stack = this.#piles?.formCards?.find((group) => group.cards.some((card) => card.instanceId === place.id));
+    return (
+      of(place.id) ??
+      this.#rects.get(place.id) ??
+      stack?.cards.map((card) => of(card.instanceId)).find((rect) => rect !== undefined) ??
+      null
+    );
+  }
+
+  /** The nearest few cards lying on the table round `middle`, the hand apart. */
+  #near(middle: Point, but: InstanceId): { id: InstanceId; rect: Rect }[] {
+    const frame = this.#frame;
+    const game = this.#game;
+    if (!frame || !game) return [];
+    const own = new Set([but, ...(getInstance(game, but)?.attachments ?? [])]);
+    const far = (rect: Rect): number => Math.hypot(centerOf(rect).x - middle.x, centerOf(rect).y - middle.y);
+    return [...frame.hitRects]
+      .filter(
+        // Only what lies as a whole card, upright or a scheme on its side: a copy of a tile would not look like it.
+        ([id, rect]) =>
+          !own.has(id) &&
+          !frame.handTurns.has(id) &&
+          getInstance(game, id) &&
+          rect.height >= 60 &&
+          (isCard(rect) || (rect.width > rect.height && isScheme(cardOf(game, id)?.type))),
+      )
+      .map(([id, rect]) => ({ id, rect }))
+      .sort((a, b) => far(a.rect) - far(b.rect))
+      .slice(0, 6);
+  }
+
   #add<T extends Phaser.GameObjects.GameObject>(object: T): T {
     this.#objects.push(object);
     return object;
@@ -377,6 +517,8 @@ export class LooseMotion {
   #draw(act: MotionAct): void {
     const still = appSession().settings.reducedMotion;
     if (act.kind === "burst") return this.#burst(act, still);
+    if (act.kind === "form" || act.kind === "turn" || act.kind === "travel" || act.kind === "wash")
+      return drawSpecial(this.#special(still), act);
     const from = this.#rects.get(act.card) ?? null;
     if (act.kind === "lunge") {
       const target = this.#rects.get(act.target);
@@ -449,9 +591,9 @@ export class LooseMotion {
   }
 
   /** The place a card has left, as an empty one on the table. */
-  #slot(rect: Rect): Phaser.GameObjects.Graphics {
+  #slot(rect: Rect, alpha = 0.72): Phaser.GameObjects.Graphics {
     const slot = this.#add(this.#scene.add.graphics().setDepth(900));
-    fillCardShape(slot.fillStyle(surface.ink.hex, 0.72), rect);
+    fillCardShape(slot.fillStyle(surface.ink.hex, alpha), rect);
     return slot;
   }
 
@@ -462,7 +604,8 @@ export class LooseMotion {
     const color = TONE[act.tone];
     const slot = this.#slot(from);
     const aim = this.#add(scene.add.graphics().setDepth(905));
-    const card = this.#card(act.card, from);
+    const changes = this.#plan!.acts.some((each) => each.kind === "form" && each.card === act.card);
+    const card = this.#card(act.card, from, changes ? "before" : undefined);
     const windAt = act.hit - 520;
     const goAt = act.hit - 260;
     const backAt = act.hit + 180;
@@ -542,28 +685,37 @@ export class LooseMotion {
   }
 
   /** `instanceId` as a card of its own, the size of `rect`'s card, centered on its container. */
-  #card(instanceId: InstanceId, rect: Rect): Phaser.GameObjects.Container {
+  #card(instanceId: InstanceId, rect: Rect, look?: CardLook): Phaser.GameObjects.Container {
     const scene = this.#scene;
     const game = this.#game!;
     const card = cardOf(game, instanceId);
-    const height = Math.max(MIN_CARD_H, rect.height);
-    const width = Math.min(Math.max(rect.width, height * CARD_ASPECT), height * CARD_ASPECT);
+    // A scheme lying on its side is copied as it lies.
+    const sideways = rect.width > rect.height && isScheme(card?.type);
+    const height = sideways ? rect.height : Math.max(MIN_CARD_H, rect.height);
+    const width = sideways ? rect.width : height * CARD_ASPECT;
     const local: Rect = { x: -width / 2, y: -height / 2, width, height };
     const shadow = scene.add.graphics();
     fillCardShape(shadow.fillStyle(surface.ink.hex, 0.4), { ...local, x: local.x + 8, y: local.y + 10 });
     // A card that was facedown keeps its back, and its name, to itself even once it has left play.
     const before = this.#before;
-    const shown = before && getInstance(before, instanceId)?.facedownAs ? before : game;
+    let shown = before && getInstance(before, instanceId)?.facedownAs ? before : game;
+    if (look === "before") shown = before ?? game;
+    else if (look === "after") shown = game;
     const face = faceOf(shown, instanceId);
-    const source = artFor(card, face);
+    const printed = cardOf(shown, instanceId) ?? card;
+    // A card going into a deck shows the back of what it is.
+    const source =
+      look === "back"
+        ? CARD_BACKS[printed?.type === "treachery" || printed?.type === "minion" ? "encounter" : "player"]
+        : artFor(printed, face);
     const image = drawArt(scene, cardArt(scene).request(scene, source), local, { fit: "cover" });
     const frame = scene.add.graphics();
     if (!image) fillCardShape(frame.fillStyle(surface.parchment.hex, 1), local);
     strokeCardShape(frame.lineStyle(3, surface.ink.hex, 1), local);
     const parts: Phaser.GameObjects.GameObject[] = [shadow, ...(image ? [image] : []), frame];
-    if (!image && card && face.kind !== "back") {
+    if (!image && card && face.kind !== "back" && look !== "back") {
       const name = scene.add
-        .text(0, 0, card.name, {
+        .text(0, 0, printed?.name ?? card.name, {
           ...textStyle(typeRole.label, surface.ink.hex),
           align: "center",
           wordWrap: { width: width - 8 },

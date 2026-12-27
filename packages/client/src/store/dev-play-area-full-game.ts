@@ -64,7 +64,11 @@ export function fullPlayArea(): readonly string[] {
 export async function playAreaFullState(codes: readonly string[] = fullPlayArea()): Promise<GameState> {
   const probe = new SessionStore(new LocalEngineHost());
   await probe.start(PLAY_AREA_FULL_CONFIG);
-  const game = probe.state.game!;
+  return putInPlay(probe.state.game!, codes);
+}
+
+/** `game` with the first seat's next deck cards made into `codes` and put in play. */
+export function putInPlay(game: GameState, codes: readonly string[]): GameState {
   const cards = new Map(POOL_CARDS.map((card) => [card.id as string, card]));
   const seat = game.players[0]!;
   const played: readonly InstanceId[] = seat.deck.slice(0, codes.length);
@@ -86,7 +90,10 @@ export async function playAreaFullState(codes: readonly string[] = fullPlayArea(
         ]),
       ),
     },
-    players: [{ ...seat, deck: seat.deck.slice(codes.length), playArea: [...seat.playArea, ...played] }],
+    players: [
+      { ...seat, deck: seat.deck.slice(codes.length), playArea: [...seat.playArea, ...played] },
+      ...game.players.slice(1),
+    ],
   };
 }
 

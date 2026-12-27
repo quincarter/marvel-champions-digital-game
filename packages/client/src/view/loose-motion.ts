@@ -4,6 +4,13 @@
  * engine says happened and decides nothing.
  */
 import type { GameEvent, InstanceId, PlayerId } from "@mc/engine";
+import {
+  planSpecialMoves,
+  secondDeckOf,
+  stillSpecial,
+  type SpecialAct,
+  type SpecialInput,
+} from "./loose-motion-special.js";
 
 /** What a card is to the motion. */
 export type MotionRole = "hero" | "ally" | "event" | "upgrade" | "support" | "enemy" | "scheme" | "other";
@@ -18,6 +25,7 @@ export type MotionTone = "damage" | "threat";
 
 /** One thing on the move. Every time is ms from the start of the plan. */
 export type MotionAct =
+  | SpecialAct
   /** A hero or ally goes to its target and comes back. */
   | {
       readonly kind: "lunge";
@@ -113,6 +121,10 @@ export interface LooseMotionInput {
   readonly held?: InstanceId | null;
   /** The upgrade or support the command before used, its target then still open. */
   readonly using?: InstanceId | null;
+  /** What a change of form is read from; absent, none is shown. */
+  readonly identity?: SpecialInput["identity"];
+  readonly cardId?: SpecialInput["cardId"];
+  readonly deckOf?: SpecialInput["deckOf"];
 }
 
 /** Past this, what is left of a command lands plainly. */
@@ -159,17 +171,30 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
   const playedEvent = events.flatMap((event) => {
     if (event.type === "cardPlayed" && card(event.instanceId).role === "event") return [event.instanceId];
     // The event leaving "resolving" for its pile: played by the command before, resolving in this one.
-    if (event.type === "cardMoved" && event.from.kind === "resolving" && card(event.instanceId).role === "event")
+    if (
+      event.type === "cardMoved" &&
+      event.from.kind === "resolving" &&
+      card(event.instanceId).role === "event" &&
+      secondDeckOf(event, input.deckOf?.(event.instanceId) ?? null) === null
+    )
       return [event.instanceId];
     return [];
   })[0];
   const eventOwner = playedEvent ? card(playedEvent).playerId : null;
 
+  const specialInput: SpecialInput = {
+    events,
+    identity: input.identity ?? (() => null),
+    cardId: input.cardId ?? (() => null),
+    deckOf: input.deckOf ?? (() => null),
+  };
+  // An Invocation's damage and threat are the card's: no character goes to them.
+  const claimed = planSpecialMoves(specialInput, 0, LOOSE_MOTION_CAP_MS).claimsAt !== null;
   const acts: Act[] = [];
   const own: { readonly actor: InstanceId; readonly from: "attack" | "thwart" }[] = [];
   let acting: InstanceId | null = null;
   const hit = (source: InstanceId | null, target: InstanceId, tone: MotionTone): void => {
-    if (source === null) return;
+    if (source === null || claimed) return;
     let actor = source;
     let { role, playerId } = card(actor);
     // A labeled attack or thwart event is made by the identity: the card is what flies.
@@ -375,6 +400,25 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     start += CHAIN_AFTER_HIT;
   }
 
+  // Forms and second decks follow what the characters did.
+  const busy = new Map(out.flatMap((act) => (act.kind === "lunge" ? [[act.card, act.end] as const] : [])));
+  const special = planSpecialMoves(specialInput, start, LOOSE_MOTION_CAP_MS, busy);
+  cues.push(...special.cues);
+  for (const id of special.flown) flown.add(id);
+  if (releaseAt === 0) releaseAt = special.releaseAt;
+  out.push(...special.acts.map((act) => (act.kind === "wash" ? act : { ...act, tableAt: releaseAt })));
+  if (special.claimsAt !== null) {
+    for (const event of events) {
+      if (event.type === "damageDealt" && event.amount > 0 && !hitTimes.has(event.targetInstanceId)) {
+        hitTimes.set(event.targetInstanceId, special.claimsAt);
+        addBurst(event.targetInstanceId, "damage", special.claimsAt, special.claimsAt + BURST_MS);
+      } else if (event.type === "threatRemoved" && !hitTimes.has(event.schemeInstanceId)) {
+        hitTimes.set(event.schemeInstanceId, special.claimsAt);
+        addBurst(event.schemeInstanceId, "threat", special.claimsAt, special.claimsAt + BURST_MS);
+      }
+    }
+  }
+
   // Defeated by one of the hits above (or by an ally's own damage).
   for (const event of events) {
     if (event.type !== "characterDefeated" && event.type !== "schemeDefeated") continue;
@@ -443,7 +487,8 @@ export function stillPlan(plan: LooseMotionPlan): LooseMotionPlan | null {
   const acts = plan.acts.flatMap((act): MotionAct[] => {
     if (act.kind === "burst") return [{ ...act, start: 0, end: BURST_MS + 200 }];
     if (act.kind === "defeat") return [{ ...act, start: 0, lift: 0, end: DEFEAT_MS }];
-    return [];
+    if (act.kind === "lunge" || act.kind === "throw" || act.kind === "spend") return [];
+    return stillSpecial(act, DEFEAT_MS);
   });
   if (acts.length === 0) return null;
   return {
@@ -452,7 +497,7 @@ export function stillPlan(plan: LooseMotionPlan): LooseMotionPlan | null {
     cues: [],
     releaseAt: 0,
     endAt: Math.max(...acts.map((act) => act.end)),
-    flown: new Set(acts.flatMap((act) => (act.kind === "defeat" ? [act.card] : []))),
+    flown: new Set(acts.flatMap((act) => (act.kind === "defeat" || act.kind === "travel" ? [act.card] : []))),
     leftHand: new Set(),
     holding: null,
     using: null,
