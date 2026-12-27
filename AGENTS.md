@@ -52,10 +52,14 @@ wins.
 ## Where the designs are
 
 The designs are in their own repo, [MC-digital-design](https://github.com/quincarter/MC-digital-design), not in this
-one. Before you build or change a screen, the table or an animation, open the matching picture there. Keep one copy for
-the whole machine, beside this repo's main checkout: `git pull` it if it is there, and otherwise
-`git clone --depth 1 https://github.com/quincarter/MC-digital-design.git`. Helper agents and worktrees share that copy
-and never clone their own. It is plain files: no design tool or account is needed.
+one. Before you build or change a screen, the table or an animation, open the matching picture there. It is plain files:
+no design tool or account is needed.
+
+- **One copy for the whole machine**, in a folder named `MC-digital-design` (any letter case) next to this repo's main
+  checkout, never inside this repo or a worktree. If it is missing:
+  `git clone --depth 1 https://github.com/quincarter/MC-digital-design.git <folder that holds the main checkout>/MC-digital-design`.
+- **The main session runs `git pull` in it once**, before it starts helper agents. Helpers only read it.
+- **It stays on a clean `main`.** Make design changes in a `git worktree` of it, and remove that once it is pushed.
 
 | Looking for                                               | Open in MC-digital-design                                                             |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------- |
