@@ -236,7 +236,7 @@ function uprightZones(input: PlaceInput): PlacedZones {
   // With the villain phase out the bar only pays and says whose turn it is: one row.
   const barHeight = replay
     ? 0
-    : options.villainFoot || options.villainDock
+    : options.villainFoot
       ? actionBarHeight("desktop")
       : options.replayBar
         ? 0
