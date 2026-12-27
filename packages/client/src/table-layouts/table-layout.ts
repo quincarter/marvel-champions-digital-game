@@ -35,6 +35,8 @@ export interface PlacedZones {
   /** `BoardLayout.warnings`. */
   readonly warnings?: Rect;
   readonly schemesAcross?: boolean;
+  /** `BoardLayout.teamStacked`. */
+  readonly teamStacked?: boolean;
   readonly basics?: Rect;
   readonly prompt?: Rect;
   /** `BoardLayout.playSheet`: left out, the sheet covers your identity, play area and piles. */

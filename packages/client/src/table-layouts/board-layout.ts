@@ -82,6 +82,7 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
     ...(foot > 0 ? { villainFoot: { ...area, y: area.y + area.height - foot, height: foot } } : {}),
     ...(placed.looseCards ? { looseCards: true } : {}),
     ...(placed.schemesAcross ? { schemesAcross: true } : {}),
+    ...(placed.teamStacked ? { teamStacked: true } : {}),
     // Drawn with `me` and `enemies`, which an open log on a small screen takes the place of.
     ...(placed.sides && !panelOpen ? { sides: placed.sides } : {}),
     ...(placed.warnings && !panelOpen ? { warnings: placed.warnings } : {}),
