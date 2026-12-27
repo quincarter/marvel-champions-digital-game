@@ -3311,7 +3311,7 @@ export class BoardScene extends Phaser.Scene {
         if (compactRow) drawPlayArea(ctx, playArea, model, { compact: true });
         else draw.playArea(ctx, playArea, model);
       });
-    if (team) part("team", () => draw.team(ctx, team, model));
+    if (team) part("team", () => draw.team(ctx, team, model, layout.teamStacked === true));
     this.#focus = focusOnTop(this.#focus, this.#frame.stackedUnder);
     if (scrolling) {
       this.#drawScrollBands(layout);

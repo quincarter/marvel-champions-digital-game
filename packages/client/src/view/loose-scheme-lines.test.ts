@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { SchemePanel } from "../../view/board-model.js";
-import type { Rect } from "../../view/layout.js";
+import { describe, expect, it } from "vitest";
+import type { SchemePanel } from "./board-model.js";
+import type { Rect } from "./layout.js";
 import {
   LINE_MIN_WIDTH,
   looseSchemeTiles,
@@ -8,14 +8,7 @@ import {
   schemeTileLines,
   tileTextPlace,
   type PlacedTileLines,
-} from "../../view/loose-scheme-tiles.js";
-import { boardLayout } from "../board-layout.js";
-import { chooseTableLayout, DEFAULT_TABLE_LAYOUT_ID } from "../index.js";
-
-beforeEach(async () => {
-  expect(await chooseTableLayout("face-off")).toBe("face-off");
-});
-afterEach(() => chooseTableLayout(DEFAULT_TABLE_LAYOUT_ID));
+} from "./loose-scheme-tiles.js";
 
 const chip = (id: string) =>
   ({
@@ -54,11 +47,9 @@ const scheme = (attached: number) =>
     attachments: CARDS.slice(0, attached).map(chip),
   }) as unknown as SchemePanel;
 
-/** The tiles the real layout's row of schemes gives a screen: a main scheme and two side schemes. */
-const tiles = (width: number, height: number) => {
-  const zone = boardLayout({ x: 0, y: 0, width, height }, { playerCount: 1 }).zones.threat!;
-  return looseSchemeTiles(zone, { mains: 1, sides: 2 }).slots;
-};
+/** The tiles a row of schemes this size gives a main scheme and two side schemes. */
+const tiles = (width: number, height: number) =>
+  looseSchemeTiles({ x: 0, y: 0, width, height }, { mains: 1, sides: 2 }).slots;
 /** What a tile's words have: all of it, or what Large schemes' whole card at its end leaves. */
 const textWidth = (tile: Rect, large: boolean) =>
   large ? tile.width - Math.min(Math.round(tile.height * 1.4), Math.round(tile.width * 0.5)) : tile.width;
@@ -94,10 +85,10 @@ function holds(placed: PlacedTileLines, area: Rect, cover: Rect): void {
 }
 
 describe.each([
-  [1280, 720],
-  [1024, 768],
-  [768, 1024],
-])("a scheme tile's lines at %ix%i", (width, height) => {
+  [696, 96],
+  [556, 96],
+  [796, 109],
+])("a scheme tile's lines in a row %ix%i", (width, height) => {
   describe.each([false, true])("Large schemes: %s", (large) => {
     it.each([0, 1, 2, 3, 4])("keeps the rules with %i live attachments", (live) => {
       for (const tall of [false, true])

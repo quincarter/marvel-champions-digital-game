@@ -429,7 +429,7 @@ export class LooseMotion {
       seat: this.#landing?.model?.perspectiveId ?? null,
       card: (id, rect, look) => this.#card(id, rect, look),
       add: (object) => this.#add(object),
-      slot: (rect) => this.#slot(rect, 1),
+      slot: (id, rect) => this.#slot(id, rect, 1),
       place: (run) => this.#placers.push(run),
       rect: (place) => this.#placeRect(place),
       near: (middle, but) => this.#near(middle, but),
@@ -542,7 +542,7 @@ export class LooseMotion {
     if (act.kind === "defeat") {
       if (!from) return;
       // Over its old place while the held table still draws it there.
-      const slot = this.#slot(from);
+      const slot = this.#slot(act.card, from);
       const card = this.#card(act.card, from);
       const pile = this.#pile(act.victory ? "victory" : act.playerId);
       const rest = centerOf(from);
@@ -592,9 +592,10 @@ export class LooseMotion {
   }
 
   /** The place a card has left, as an empty one on the table. */
-  #slot(rect: Rect, alpha = 0.72): Phaser.GameObjects.Graphics {
+  #slot(id: InstanceId, rect: Rect, alpha = 0.72): Phaser.GameObjects.Graphics {
     const slot = this.#add(this.#scene.add.graphics().setDepth(900));
-    fillCardShape(slot.fillStyle(surface.ink.hex, alpha), rect);
+    // A character with a whole side of the table lies on no place there: their picture stays while the copy moves.
+    if (!this.#frame?.sideShapes.has(id)) fillCardShape(slot.fillStyle(surface.ink.hex, alpha), rect);
     return slot;
   }
 
@@ -603,7 +604,7 @@ export class LooseMotion {
     const rest = centerOf(from);
     const goal = centerOf(target);
     const color = TONE[act.tone];
-    const slot = this.#slot(from);
+    const slot = this.#slot(act.card, from);
     const aim = this.#add(scene.add.graphics().setDepth(905));
     const changes = this.#plan!.acts.some((each) => each.kind === "form" && each.card === act.card);
     const card = this.#card(act.card, from, changes ? "before" : undefined);

@@ -84,6 +84,7 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
     ...(placed.looseCards ? { looseCards: true } : {}),
     ...(placed.pictureTiles ? { pictureTiles: true } : {}),
     ...(placed.schemesAcross ? { schemesAcross: true } : {}),
+    ...(placed.teamStacked ? { teamStacked: true } : {}),
     // Drawn with `me` and `enemies`, which an open log on a small screen takes the place of.
     ...(placed.sides && !panelOpen ? { sides: placed.sides } : {}),
     ...(placed.warnings && !panelOpen ? { warnings: placed.warnings } : {}),

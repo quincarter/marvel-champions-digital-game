@@ -11,6 +11,7 @@ import {
 } from "../../helpers.js";
 import { PAD, installPad, padTap, padWake } from "../../pad-e2e-helpers.js";
 import { openApp } from "../../wave6-helpers-b.js";
+import { teamUpGone } from "../layout-helpers.js";
 import { focusedKey, keepLayout, unreached } from "./helpers.js";
 
 /**
@@ -25,17 +26,7 @@ const SHEET = "PlaySheetOverlay";
 async function openFull(page: Page): Promise<void> {
   await keepLayout(page);
   await openApp(page, "screen=board&unlock=all&fixture=play-area-full&enemies=1", { landing: "Board" });
-  // War Machine beside Iron Man: the Team-Up's picture comes up over the table first.
-  // It closes by itself, so its record is waited on rather than the picture.
-  await waitFor(
-    () =>
-      page.evaluate(() =>
-        (window as unknown as { __mcTeamUpSplashLog?: { closed: boolean }[] }).__mcTeamUpSplashLog?.some(
-          (splash) => splash.closed,
-        ),
-      ),
-    "the Team-Up picture to have come and gone",
-  );
+  await teamUpGone(page);
   await settle(page);
 }
 

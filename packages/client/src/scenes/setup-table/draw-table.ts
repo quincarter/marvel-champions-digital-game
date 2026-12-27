@@ -337,7 +337,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
       if (layout.compactPlayerRow) drawPlayArea(ctx, playArea, model, { compact: true });
       else drawers.playArea(ctx, playArea, model);
     });
-  if (team) part("team", () => drawers.team(ctx, team, model));
+  if (team) part("team", () => drawers.team(ctx, team, model, layout.teamStacked === true));
   if (input.withHand) part("hand", () => drawHand(ctx, zones.hand, model));
   for (const scroll of rowScrolls) scroll.endDraw();
 

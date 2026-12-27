@@ -1,15 +1,14 @@
 import type { Page } from "@playwright/test";
-import { clickFocus, hasText, isSceneUp, settle, zoneRect } from "../../helpers.js";
-import { answerChoice, declineMulligans, openApp, startGame, type Rect } from "../../wave6-helpers-b.js";
+import { clickFocus, hasText, isSceneUp, settle } from "../../helpers.js";
+import { answerChoice, declineMulligans, openApp, startGame } from "../../wave6-helpers-b.js";
+import { keepLayoutIn } from "../layout-helpers.js";
+
+export { focusedKey, rectOf } from "../layout-helpers.js";
 
 export const LAYOUT = "face-off";
 
 /** The page opens with this layout already chosen in Settings. */
-export const keepLayout = (page: Page) =>
-  page.addInitScript((tableLayout) => {
-    const settings = JSON.parse(localStorage.getItem("mc-settings") ?? "{}") as object;
-    localStorage.setItem("mc-settings", JSON.stringify({ ...settings, tableLayout }));
-  }, LAYOUT);
+export const keepLayout = (page: Page) => keepLayoutIn(page, LAYOUT);
 
 /** A game at the first turn, opened on today's table, with this layout then picked in Table view as a player does. */
 export async function openPicked(page: Page, scenarioId = "rhino"): Promise<void> {
@@ -29,18 +28,6 @@ export async function closeTableView(page: Page): Promise<void> {
   await page.locator("mc-table-view-page").waitFor({ state: "detached" });
   await settle(page);
 }
-
-export async function rectOf(page: Page, zone: string): Promise<Rect> {
-  const rect = await zoneRect(page, zone);
-  if (!rect) throw new Error(`the table has no ${zone}`);
-  return rect;
-}
-
-/** The key of the stop with the focus ring. */
-export const focusedKey = (page: Page) =>
-  page.evaluate(
-    () => (window as unknown as { __mcBoardDebug: { focusedKey(): string | null } }).__mcBoardDebug.focusedKey() ?? "",
-  );
 
 /** The stops no run of D-pad presses reaches from the first card in hand. */
 export const unreached = (page: Page) =>

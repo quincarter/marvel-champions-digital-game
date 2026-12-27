@@ -18,7 +18,15 @@ import type { BoardModel, SeatRow } from "../../../view/board-model.js";
 import { dealtPileParts, dealtWords } from "../../../view/dealt-pile.js";
 import { heroTagColour } from "../../../view/hero-hues.js";
 import type { Rect } from "../../../view/layout.js";
-import { looseTeamTags, tagWords, tallTagParts, wideTagParts, type TagNeeds } from "../../../view/loose-team.js";
+import {
+  looseTeamTags,
+  pictureTagParts,
+  stackedTeamTags,
+  tagWords,
+  tallTagParts,
+  wideTagParts,
+  type TagNeeds,
+} from "../../../view/loose-team.js";
 import { otherSeatAbilityCards, type OtherSeatAbilityCard } from "../../../view/other-seat-abilities.js";
 import { seatContext } from "../../../view/seat-context.js";
 import { seatsHere } from "../../../view/seat-gate.js";
@@ -48,13 +56,16 @@ const GLYPH_HEIGHTS = [16, 14, 12, 11];
 /** The tallest and widest a glyph may draw: a button's height, and on a wide tag the room kept beside one. */
 const GLYPH_MAX = { height: 24, width: 60 };
 
-export function drawLooseTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
+export function drawLooseTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel, stacked = false): void {
   const { game, legal } = appSession().store.state;
   if (!game) return;
   const usable = otherSeatAbilityCards(game, legal?.actions ?? null, model.perspectiveId, gameDeps()).filter(
     (card) => ctx.controller.abilityLine(card.instanceId) !== null,
   );
-  const { orientation, tags } = looseTeamTags(rect, model.team.length);
+  const count = model.team.length;
+  const { orientation, tags } = stacked
+    ? { orientation: "wide" as const, tags: stackedTeamTags(rect, count) }
+    : looseTeamTags(rect, count);
   const online = barHoldsRoom({ looseCards: true }, inRoomGame(roomState()));
   const turnOf = online && game.step.phase === "player" && game.step.kind === "turn" ? game.step.activePlayerId : null;
   // The table follows whoever acts, so a teammate's side is usually the one shown: their hero card takes the ring.
@@ -62,7 +73,7 @@ export function drawLooseTeam(ctx: BoardDrawContext, rect: Rect, model: BoardMod
   const ring = turnRingOn({ turnOf, team: model.team, theirs });
   model.team.forEach((seat, index) => {
     const from = ctx.scene.children.list.length;
-    drawTag(ctx, tags[index]!, seat, orientation, usable);
+    drawTag(ctx, tags[index]!, seat, orientation, usable, stacked);
     if (ring !== "card" && ring?.tag === index) drawTurnRing(ctx.scene, tags[index]!, turnOf, from);
   });
   if (ring !== "card" && ring !== null) return;
@@ -78,6 +89,7 @@ function drawTag(
   seat: SeatRow,
   orientation: "tall" | "wide",
   allUsable: readonly OtherSeatAbilityCard[],
+  stacked: boolean,
 ): void {
   const { scene } = ctx;
   const { store } = appSession();
@@ -135,19 +147,27 @@ function drawTag(
     glyph: glyph && { ...glyph.size, view: glyph.view, act: glyph.act },
     firstPlayer: seat.isFirstPlayer,
   };
-  const parts = orientation === "tall" ? tallTagParts(tag, needs) : wideTagParts(tag, needs);
+  const partsOf = stacked ? pictureTagParts : orientation === "tall" ? tallTagParts : wideTagParts;
+  const parts = partsOf(tag, needs);
   const words = out ? [] : tagWords(parts, facts);
   const dim = dimAlpha(ctx.controller.selection, id);
 
   paintTag(ctx, tag, seat, dim);
   drawStatusClearFlash(scene, tag, ctx.motion.statusClearFlash(id));
-  drawPortrait(ctx, parts.portrait, seat, dim);
+  drawPortrait(ctx, parts.portrait, seat, dim, parts.shade ? parts.shade.y - parts.portrait.y : undefined);
+  if (parts.shade) {
+    const { x, y, width, height } = parts.shade;
+    scene.add
+      .graphics()
+      .fillStyle(surface.ink.hex, 0.72 * dim)
+      .fillRect(x, y, width, height);
+  }
   // A hero who is out has no side up to name.
   if (!out) drawForm(ctx, parts.form, seat, dim);
   const pictures: { rect: Rect; id: InstanceId }[] = [];
   if (parts.name) {
     // Across the portrait the name wants a ground of its own.
-    const onArt = orientation === "wide" && parts.name.y < parts.portrait.y + parts.portrait.height;
+    const onArt = !parts.shade && orientation === "wide" && parts.name.y < parts.portrait.y + parts.portrait.height;
     if (onArt)
       scene.add
         .graphics()
@@ -419,7 +439,8 @@ function paintTag(ctx: BoardDrawContext, tag: Rect, seat: SeatRow, dim: number):
 }
 
 /** The hero's picture, cropped about its subject; their initial until it is loaded, or with none. */
-function drawPortrait(ctx: BoardDrawContext, at: Rect, seat: SeatRow, dim: number): void {
+/** `clear` is how much of its top is left to see: the face goes there. */
+function drawPortrait(ctx: BoardDrawContext, at: Rect, seat: SeatRow, dim: number, clear = at.height): void {
   const { scene } = ctx;
   const card = cardOf(appSession().store.state.game!, seat.identityInstanceId);
   const source = card ? heroSourceOf(card.id, loadedPacks()) : null;
@@ -434,7 +455,7 @@ function drawPortrait(ctx: BoardDrawContext, at: Rect, seat: SeatRow, dim: numbe
     const seenHeight = at.height / scale;
     const clamp = (value: number, max: number): number => Math.max(0, Math.min(max, value));
     const x = clamp((focus?.x ?? 0.5) * image.width - seenWidth / 2, image.width - seenWidth);
-    const y = clamp((focus?.y ?? 0.25) * image.height - seenHeight / 2, image.height - seenHeight);
+    const y = clamp((focus?.y ?? 0.25) * image.height - clear / scale / 2, image.height - seenHeight);
     image.setCrop(x, y, seenWidth, seenHeight).setPosition(at.x - x * scale, at.y - y * scale);
   } else {
     scene.add

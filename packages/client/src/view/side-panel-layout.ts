@@ -253,6 +253,17 @@ export const PILL_GAP = 5;
 export const MORE_HEIGHT = 18;
 export const BURST_GAP = 10;
 
+export interface PillSize {
+  readonly height: number;
+  readonly gap: number;
+  /** What a pill adds to its words' width. */
+  readonly pad: number;
+  readonly font: number | null;
+}
+export const PILL_SIZE: PillSize = { height: PILL_HEIGHT, gap: PILL_GAP, pad: 18, font: null };
+/** On a low side with two rows of them. */
+export const SMALL_PILL: PillSize = { height: 15, gap: 2, pad: 10, font: 10 };
+
 const statRowHeight = (burst: number): number => (burst > 0 ? Math.ceil(burst / 2 + badgeExtent(burst).below) : 0);
 
 /**
@@ -281,6 +292,51 @@ export function sideSizes(
   return { burst, statHeight: statRowHeight(burst), hpHeight, nameSize };
 }
 
+export const isLowSide = (side: TableSide): boolean => side.rect.height < (side.chipsUnder ?? 0);
+/** What is written on a low side stays in this much of its foot; the rest is the face's, and its notes fold away. */
+const LOW_WRITING = 126;
+/** How high the notes on a low side may rise, under a `ceiling` set by what stands in its top corners. */
+export const lowCeiling = (rect: Rect, ceiling: number): number =>
+  Math.max(ceiling, rect.y + rect.height - LOW_WRITING);
+/** The chips' row, with the "+N" at its inner end. */
+export const CHIP_ROW = { height: 18, more: 34, gap: 3 } as const;
+
+/**
+ * The stats of a low side as chips of `widths`, against its outer edge, and the "+N" at the other end of the row. A row
+ * too narrow for both leaves the "+N" out, for a line of its own, and its chips never run past it.
+ */
+export function chipRow(
+  row: Rect,
+  wanted: readonly number[],
+  align: "left" | "right",
+): { readonly chips: readonly Rect[]; readonly more: Rect | null } {
+  const gaps = CHIP_ROW.gap * Math.max(0, wanted.length - 1);
+  const words = wanted.reduce((sum, width) => sum + width, 0);
+  const share = Math.min(1, Math.max(0, row.width - gaps) / Math.max(1, words));
+  const widths = share < 1 ? wanted.map((width) => Math.floor(width * share)) : wanted;
+  const total = widths.reduce((sum, width) => sum + width, 0) + gaps;
+  const left = align === "left";
+  let x = left ? row.x : row.x + row.width - total;
+  const chips = widths.map((width) => {
+    const at: Rect = { x, y: row.y, width, height: row.height };
+    x += width + CHIP_ROW.gap;
+    return at;
+  });
+  const more: Rect = { ...row, x: left ? row.x + row.width - CHIP_ROW.more : row.x, width: CHIP_ROW.more };
+  return { chips, more: total + CHIP_ROW.gap + CHIP_ROW.more <= row.width ? more : null };
+}
+
+/**
+ * The room for Team-Up rings level with the pile dealt to a low side, between it and what stands in the outer corner
+ * (the first player token, which reaches in to `inner`, and the tag). Null where no ring of `least` fits.
+ */
+export function besidePile(info: Rect, pile: Rect, tag: Rect | null, inner: number, least: number): Rect | null {
+  const level = tag !== null && tag.y < pile.y + pile.height && pile.y < tag.y + tag.height;
+  const x = Math.max(info.x, inner, level ? tag.x + tag.width + 4 : 0);
+  const width = pile.x - 8 - x;
+  return width < least || pile.height < least ? null : { x, y: pile.y, width, height: pile.height };
+}
+
 export interface PillPlace {
   readonly x: number;
   readonly row: number;
@@ -292,30 +348,31 @@ export function flowPills(
   widths: readonly number[],
   maxWidth: number,
   align: "left" | "right",
+  { height, gap }: Pick<PillSize, "height" | "gap"> = PILL_SIZE,
 ): { readonly places: readonly PillPlace[]; readonly height: number } {
   const rows: number[][] = [];
   let used = 0;
   widths.forEach((wide, index) => {
     const width = Math.min(wide, maxWidth);
-    if (rows.length === 0 || used + PILL_GAP + width > maxWidth) {
+    if (rows.length === 0 || used + gap + width > maxWidth) {
       rows.push([index]);
       used = width;
     } else {
       rows[rows.length - 1]!.push(index);
-      used += PILL_GAP + width;
+      used += gap + width;
     }
   });
   const places: PillPlace[] = [];
   rows.forEach((row, at) => {
     const own = row.map((index) => Math.min(widths[index]!, maxWidth));
-    const total = own.reduce((sum, width) => sum + width, 0) + PILL_GAP * (row.length - 1);
+    const total = own.reduce((sum, width) => sum + width, 0) + gap * (row.length - 1);
     let x = align === "left" ? 0 : maxWidth - total;
     row.forEach((index, order) => {
       places[index] = { x, row: at, width: own[order]! };
-      x += own[order]! + PILL_GAP;
+      x += own[order]! + gap;
     });
   });
-  return { places, height: rows.length === 0 ? 0 : rows.length * (PILL_HEIGHT + PILL_GAP) - PILL_GAP };
+  return { places, height: rows.length === 0 ? 0 : rows.length * (height + gap) - gap };
 }
 
 export interface SideBlock {
@@ -337,6 +394,8 @@ export interface SideStackInput {
   readonly pillsHeight: number;
   /** In reading order, top first. */
   readonly blocks: readonly SideBlock[];
+  /** Where the "+N" goes instead of a line of its own above the rest. */
+  readonly moreAt?: Rect | null;
 }
 
 export interface SideStackPlan {
@@ -383,7 +442,7 @@ export function planSideStack(input: SideStackInput): SideStackPlan {
     return kept;
   };
   let kept = keep(0);
-  if (kept.size < input.blocks.length) kept = keep(MORE_HEIGHT + STACK_GAP);
+  if (kept.size < input.blocks.length && !input.moreAt) kept = keep(MORE_HEIGHT + STACK_GAP);
 
   const blocks = new Map<string, Rect>();
   for (const block of [...input.blocks].reverse()) {
@@ -391,7 +450,7 @@ export function planSideStack(input: SideStackInput): SideStackPlan {
   }
   const hidden = input.blocks.filter((block) => !kept.has(block.key));
   const count = hidden.reduce((sum, block) => sum + block.count, 0);
-  const more = count > 0 ? { rect: place(MORE_HEIGHT)!, count } : null;
+  const more = count > 0 ? { rect: input.moreAt ?? place(MORE_HEIGHT)!, count } : null;
   return {
     stat,
     hp,
