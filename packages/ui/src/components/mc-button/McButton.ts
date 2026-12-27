@@ -186,8 +186,8 @@ export class McButton extends LitElement {
     const label = this.renderRoot.querySelector<HTMLElement>(".label");
     if (!label || this.clientWidth === 0) return;
     label.style.fontSize = "";
-    // A hugging button takes its width from the word, so there is nothing to fit it to; a page's tabs are sized together by
-    // their rail (`mc-tab-rail`).
+    // A hugging button takes its width from the word, so there is nothing to fit it to; a page's tabs are sized
+    // together by their rail (`mc-tab-rail`).
     if (this.hug || this.kind === "tab") return;
     const style = getComputedStyle(label);
     // A primary call to action shrinks to fit only down to a size still read at a glance.

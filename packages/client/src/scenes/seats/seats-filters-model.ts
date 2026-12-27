@@ -96,8 +96,6 @@ export interface FiltersView {
   readonly behindButton: boolean;
   readonly folded: boolean;
   readonly searchOpen: boolean;
-  /** What is typed in the field now (its debounce lags behind the keys), or null. */
-  readonly typed: string | null;
   readonly tipAspect: CoreAspect | null;
   readonly heroArt: HeroArt;
   readonly randomAvailable: boolean;
@@ -127,7 +125,7 @@ export function filtersModelOf(view: FiltersView): SeatsFiltersModel {
       : null,
     search: {
       visible: !view.narrow || view.searchOpen,
-      text: view.typed ?? filter.text,
+      text: filter.text,
       placeholder: t("seats.search"),
     },
     chips,

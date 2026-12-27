@@ -20,7 +20,8 @@ import { McSearchFieldStyles } from "./mc-search-field.styles.js";
  *   caret in the field opens the on-screen keyboard) and `blurInput()` (B takes the caret out). `mc-search-focus` says
  *   when the caret moves so the route can stand aside while someone types.
  * - **Controlled by the client without fighting the typist:** the `value` property is adopted only when it differs from
- *   what the field already holds, so a redraw with the stale query never resets text or the caret.
+ *   what the field already holds and from the text it raised last, so a redraw with the stale query never resets text or
+ *   the caret. To put the field back to text it already raised, call `restoreValue()`.
  *
  * @element mc-search-field
  * @attr value - The text.
@@ -146,8 +147,9 @@ export class McSearchField extends LitElement {
 
   protected override willUpdate(changed: PropertyValues): void {
     // Adopted only when the client changes `value`: a redraw that hands in the same (stale) value never wipes what the
-    // typist holds. A real change (a client clear, say) also cancels a pending debounce.
-    if (changed.has("value") && this.value !== this.#text) {
+    // typist holds, nor does one that hands back the text this field raised last (an answer that lands while the next
+    // word is typed). A real change (a client clear, say) also cancels a pending debounce.
+    if (changed.has("value") && this.value !== this.#text && this.value !== this.#emitted) {
       this.#text = this.value;
       this.#emitted = this.value;
       clearTimeout(this.#timer);
