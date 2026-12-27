@@ -81,7 +81,7 @@ export class MissionGuideOverlay extends OverlayScene<"mc-reader-page"> {
   create(data: MissionGuideData): void {
     this.#data = data;
     this.#told = data.overBattle ? toldBattleNow() : null;
-    const bookId = missionBookIdOf(data.scenarioId, scenarioOf(data.scenarioId, data.packs));
+    const bookId = missionBookIdOf(data.scenarioId);
     this.#box = (bookId && bookById(bookId)) || null;
     this.#pages = null;
     this.#rulebook = null;

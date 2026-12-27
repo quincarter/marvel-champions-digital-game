@@ -143,6 +143,9 @@ describe("the mission guide overlay's model", () => {
     const loading = model(guide, { wide: false, loading: true });
     expect(loading.text.alone).toBe(false);
     expect(loading.nav).not.toBeNull();
+    // And the list says that more is coming.
+    expect(loading.contents.note).toBe("Loading…");
+    expect(phone.contents.note).toBe("");
   });
 
   test("lists only the game's Civil War stages, except while the game is blind", () => {
@@ -158,9 +161,9 @@ describe("the mission guide overlay's model", () => {
     expect(missionSchemesOf(civil, cardOf, "en", ids).map((scheme) => scheme.name)).toEqual(["Cut Off Support"]);
     expect(missionStageIdsOf(config({ blind: true }), null, civil)).toBeUndefined();
     expect(missionStageIdsOf(null, null, civil)).toBeUndefined();
-    expect(missionBookIdOf(civil.id as string, civil)).toBe("book:mc56");
-    expect(missionBookIdOf("rhino", scenario("rhino"))).toBeNull();
-    expect(missionBookIdOf("resistance-vision", scenario("resistance-vision"))).toBe("book:mc57");
+    expect(missionBookIdOf(civil.id as string)).toBe("book:mc56");
+    expect(missionBookIdOf("rhino")).toBeNull();
+    expect(missionBookIdOf("resistance-vision")).toBe("book:mc57");
   });
 
   test("says a setup text shared by several schemes once, under their names", () => {

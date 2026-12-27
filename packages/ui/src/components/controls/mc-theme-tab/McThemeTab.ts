@@ -6,7 +6,7 @@ import type { ChromeBox } from "../../mc-chrome-layer/mc-chrome-layer.types.js";
 import "../mc-icon-button/mc-icon-button.js";
 import { McThemeTabStyles } from "./mc-theme-tab.styles.js";
 
-/** The rim `mc-icon-button` draws (px). */
+/** The tab's rim (px). */
 const RIM = 2;
 
 /**
@@ -67,6 +67,7 @@ export class McThemeTab extends McPress {
         top: `${slot.y - press.y - off}px`,
         "--icon-button-width": `${slot.width}px`,
         "--icon-button-size": `${slot.height + off}px`,
+        "--icon-button-rim": `${RIM}px`,
         "--icon-size": `${Math.min(18, Math.round(slot.height * 0.55))}px`,
       })}
       icon=${this.icon}

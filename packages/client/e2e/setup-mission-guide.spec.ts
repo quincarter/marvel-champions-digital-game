@@ -124,3 +124,37 @@ test("a guide with one section opens on its words, not on a list of one row", as
   expect(await activeScenes(page)).toContain("SetupDeal");
   expect(errors).toEqual([]);
 });
+
+test("on a phone, a swipe over the text that lifts over the PDF button opens nothing", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone", "a phone has the button right over the text");
+  test.setTimeout(120_000);
+  // Without its rulebook the guide has one section, and the text holds the PDF button.
+  await page.route(/mc55_trickster_takeover/, (route) => route.abort());
+  await openApp(page, "screen=setup-deal&scenario=enchantress&deck=core-spider-man-justice&seed=11", {
+    landing: "SetupDeal",
+  });
+  await waitFor(async () => ((await rectOf(page, "guide")) ? true : null), "GUIDE is on the bar", 60_000);
+  await settle(page);
+  await press(page, true, "guide");
+  const pdf = guide(page).locator('[data-stop^="pdf:"]');
+  await expect(pdf).toBeVisible({ timeout: 20_000 });
+
+  const opened: string[] = [];
+  page.context().on("page", (popup) => opened.push(popup.url()));
+  const box = (await pdf.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  const steps = 10;
+  const cdp = await page.context().newCDPSession(page);
+  const at = (i: number) => [{ x, y: y + 250 - (250 * i) / steps, id: 1 }];
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+  for (let i = 1; i <= steps; i++)
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(i) });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+  await page.waitForTimeout(600);
+  expect(opened).toEqual([]);
+  // The same button does answer a tap, so the swipe was over a live control.
+  await page.touchscreen.tap(x, y);
+  await expect.poll(() => opened.length).toBe(1);
+});

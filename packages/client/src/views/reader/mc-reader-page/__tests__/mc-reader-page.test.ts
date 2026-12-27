@@ -22,6 +22,7 @@ const model = (over: Partial<ReaderPageModel> = {}): ReaderPageModel => ({
     ],
     current: "toc:0",
     pdfs: [],
+    note: "",
   },
   text: { article: { title: "Cover", blocks: [] }, pictureMax: 300, pdfs: ["Rulebook"], alone: false },
   nav: { atStart: true, atEnd: false },

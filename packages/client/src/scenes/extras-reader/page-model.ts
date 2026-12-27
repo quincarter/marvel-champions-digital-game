@@ -94,6 +94,7 @@ export function readerPageModelOf(input: ReaderModelInput): ReaderPageModel {
       hits: hits.map((index) => ({ key: `toc:${index}`, title: sections![index]!.title })),
       current: wide && ready ? `toc:${current}` : "",
       pdfs: wide ? [] : pdfs,
+      note: ready && input.loading ? MESSAGES.loading() : "",
     },
     text: {
       article:

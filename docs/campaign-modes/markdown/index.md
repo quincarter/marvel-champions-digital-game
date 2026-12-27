@@ -21,6 +21,7 @@ All Private Use Area font glyphs from the original FFG PDFs have been normalized
 | `[acceleration]` | Acceleration icon | Adds 1 additional threat per round |
 | `[hazard]` | Hazard icon | Deals 1 additional encounter card during villain phase |
 | `[amplify]` | Amplify icon | Increases boost icon count by 1 |
+| `[per_group]` | Per-group icon | Multiplies value by the number of groups (Epic Multiplayer Mode) |
 
 ## Campaign Expansions Index
 
@@ -142,7 +143,7 @@ All Private Use Area font glyphs from the original FFG PDFs have been normalized
 - **Heroes Included:** None (scenario pack: two scenarios, no heroes)
 - **Rulebook File:** `mc55_rulebook-web.pdf`
 - **Campaign Log File:** `Integrated in rulebook`
-- **Summary:** Scenario pack with Enchantress and God of Lies (Loki), the Trickster Magic modular set and Epic Multiplayer Mode; the card pictures (pp. 5, 16 and 17) come out scrambled in text extraction.
+- **Summary:** Scenario pack with Enchantress and God of Lies (Loki), the Trickster Magic modular set and Epic Multiplayer Mode.
 - **Scenarios:**
   - Scenario #1: Enchantress
   - Scenario #2: God of Lies
@@ -160,7 +161,7 @@ All Private Use Area font glyphs from the original FFG PDFs have been normalized
 - **Heroes Included:** None (scenario pack: two leaders, no heroes)
 - **Rulebook File:** `mc57_rulebook-web.pdf`
 - **Campaign Log File:** `Integrated in rulebook`
-- **Summary:** Civil War scenario pack adding She-Hulk (registration) and Vision (resistance) as leaders with four modular encounter sets per side; the competitive-mode diagram pages (pp. 10 to 11) come out scrambled in text extraction.
+- **Summary:** Civil War scenario pack adding She-Hulk (registration) and Vision (resistance) as leaders with four modular encounter sets per side.
 - **Scenarios:**
   - Leader Scenario: Registration (She-Hulk)
   - Leader Scenario: Resistance (Vision)

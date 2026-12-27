@@ -33,6 +33,8 @@ export interface ReaderPageModel {
     readonly current: string;
     /** A phone's PDF buttons, in the contents pane. */
     readonly pdfs: readonly string[];
+    /** Said over the rows while more sections are loading, or "". */
+    readonly note: string;
   };
   readonly text: {
     readonly article: McArticleModel | null;

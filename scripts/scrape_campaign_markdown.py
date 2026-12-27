@@ -208,7 +208,7 @@ CAMPAIGNS: List[CampaignMetadata] = [
         ],
         log_sheet_pdf=None,
         output_filename="mc55_trickster_takeover.md",
-        description="Scenario pack with Enchantress and God of Lies (Loki), the Trickster Magic modular set and Epic Multiplayer Mode; the card pictures (pp. 5, 16 and 17) come out scrambled in text extraction.",
+        description="Scenario pack with Enchantress and God of Lies (Loki), the Trickster Magic modular set and Epic Multiplayer Mode.",
     ),
     CampaignMetadata(
         code="MC56",
@@ -234,7 +234,7 @@ CAMPAIGNS: List[CampaignMetadata] = [
         ],
         log_sheet_pdf=None,
         output_filename="mc57_synthezoid_smackdown.md",
-        description="Civil War scenario pack adding She-Hulk (registration) and Vision (resistance) as leaders with four modular encounter sets per side; the competitive-mode diagram pages (pp. 10 to 11) come out scrambled in text extraction.",
+        description="Civil War scenario pack adding She-Hulk (registration) and Vision (resistance) as leaders with four modular encounter sets per side.",
     ),
     CampaignMetadata(
         code="MC60",
@@ -486,6 +486,7 @@ def generate_master_index(campaigns: List[CampaignMetadata], output_dir: Path) -
         "| `[acceleration]` | Acceleration icon | Adds 1 additional threat per round |",
         "| `[hazard]` | Hazard icon | Deals 1 additional encounter card during villain phase |",
         "| `[amplify]` | Amplify icon | Increases boost icon count by 1 |",
+        "| `[per_group]` | Per-group icon | Multiplies value by the number of groups (Epic Multiplayer Mode) |",
         "",
         "## Campaign Expansions Index",
         "",

@@ -233,7 +233,7 @@ describe("the mission guide", () => {
     expect(rules).toContain("TWO VILLAINS");
   });
 
-  test("a scenario pack's scenario has its insert's story and rules, corrected (MC55 pp. 6-21)", async () => {
+  test("a scenario pack's scenario has its insert's story and rules, corrected (MC55 pp. 6-23)", async () => {
     const enchantress = textOf(await guide(null, "enchantress"), "This mission");
     expect(enchantress[0]).toMatch(/^Loki, God of Lies, approaches Amora/);
     expect(enchantress).toContain("ENCHANTMENT ATTACHMENTS");
@@ -241,6 +241,38 @@ describe("the mission guide", () => {
     expect(loki[0]).toMatch(/^While Enchantress is entangled/);
     expect(loki.some((text) => /To play in Single Group Mode, follow standard setup/.test(text))).toBe(true);
     expect(loki.filter((text) => text.includes("(RRG v1.8 errata.)"))).toHaveLength(1);
+    // Every rule under its own heading, and which way of playing each setup is for.
+    const headings = (await guide(null, "god-of-lies"))[0]!.blocks.flatMap((block) =>
+      block.kind === "heading" ? [block.text] : [],
+    );
+    expect(headings).toEqual([
+      "SINGLE GROUP MODE: SETUP",
+      "GROUP PODS",
+      "EPIC MULTIPLAYER MODE",
+      "SETUP",
+      "PLAYING IN SEPARATE GAME AREAS",
+      "GROUP PODS",
+      "EVENT ORGANIZER",
+      "TIME LIMIT",
+      "THE MANGOG AND DOOR BETWEEN WORLDS",
+      "SYNERGY ENVIRONMENTS AND CROSS-GROUP COMMUNICATION",
+      "RULES FOR BOTH MODES: LOKI, GOD OF LIES AND WORLDS COLLIDE",
+      "SHATTER COUNTERS",
+      "SHATTERING THE ILLUSION",
+      "SWAPPING AVATARS OF LOKI",
+      "TRACKING DAMAGE ON LOKI, GOD OF LIES",
+      "TRACKING THREAT ON WORLDS COLLIDE",
+      "GOD OF LIES SCENARIO",
+    ]);
+  });
+
+  test("a leader's scenario has only its own half of the page it shares (MC56 p. 7)", async () => {
+    const marvel = textOf(await guide(null, "registration-captain-marvel"), "This mission");
+    expect(marvel[0]).toMatch(/^As a S\.H\.I\.E\.L\.D\. member/);
+    expect(marvel.join(" ")).not.toContain("Iron Man");
+    const iron = textOf(await guide(null, "registration-iron-man"), "This mission");
+    expect(iron[0]).toMatch(/^Iron Man was horrified/);
+    expect(iron.join(" ")).not.toContain("Captain Marvel");
   });
 
   test("a scenario played on its own has no campaign parts", async () => {

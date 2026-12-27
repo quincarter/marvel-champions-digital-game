@@ -146,12 +146,8 @@ export function missionStageIdsOf(
   return picked?.length ? (picked as readonly string[]) : undefined;
 }
 
-/** Boxes whose scenarios are put together from leaders and modular sets, so the rulebook has no pages per scenario. */
-const PACK_BOOKS: Readonly<Record<string, string>> = { cw: "book:mc56", synthezoid: "book:mc57" };
-
-/** The rulebook the guide offers: the scenario's own pages' book, else its box's. */
-export const missionBookIdOf = (scenarioId: string, scenario: Scenario | null): string | null =>
-  MISSION_PAGES.get(scenarioId)?.bookId ?? PACK_BOOKS[scenario?.packCode as string] ?? null;
+/** The rulebook the guide offers: the one with the scenario's own pages. */
+export const missionBookIdOf = (scenarioId: string): string | null => MISSION_PAGES.get(scenarioId)?.bookId ?? null;
 
 /** The scenario the run's issue at `nodeId` plays, or null while none is picked or the node names no scenario. */
 export function issueScenarioIdOf(definition: CampaignDefinition | null, nodeId: string | null): string | null {

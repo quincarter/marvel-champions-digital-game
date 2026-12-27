@@ -13,4 +13,6 @@ export interface McReaderContentsProps {
   pdfs: readonly string[];
   /** A narrow screen, where a row opens the text in place of the list: each row says so. */
   opens: boolean;
+  /** A line over the rows ("Loading…" while more of them are coming), or "". */
+  note: string;
 }

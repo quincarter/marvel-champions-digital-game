@@ -94,6 +94,7 @@ export class McReaderPage extends LitElement {
               .current=${m.contents.current}
               .pdfs=${m.contents.pdfs}
               ?opens=${!m.wide}
+              .note=${m.contents.note}
             ></mc-reader-contents>`
           : nothing
       }

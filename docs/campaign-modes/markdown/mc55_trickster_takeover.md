@@ -4,7 +4,7 @@
 > **Expansion:** Trickster Takeover (MC55)  
 > **Source Document:** `mc55_rulebook-web.pdf` (24 pages)  
 > **Included Heroes:** None (scenario pack: two scenarios, no heroes)  
-> **Campaign Summary:** Scenario pack with Enchantress and God of Lies (Loki), the Trickster Magic modular set and Epic Multiplayer Mode; the card pictures (pp. 5, 16 and 17) come out scrambled in text extraction.
+> **Campaign Summary:** Scenario pack with Enchantress and God of Lies (Loki), the Trickster Magic modular set and Epic Multiplayer Mode.
 
 ## Scenarios in this Expansion
 - **Scenario #1: Enchantress**
@@ -112,28 +112,7 @@ Although each special minion is nefarious in their own right, they do not suppor
 ## Page 5: Page 5 Rules
 *Source: mc55_rulebook-web.pdf (Page 5 of 24)*
 
-> [!NOTE] Card / Graphic Callout
-> [unique] aBsorBing man
-> MINION
-> SCH 2
-> ATK 1 •  [unique] titania
-> MINION
-> BRUTE. ELITE. ENTHRALLED. 7 SCH 1
-> Guard. Victory 1.• you, he gets +X ATK, where X is the printed cost of the highest-cost card you control. While Absorbing Man is engaged with  ATK 3 •  [unique] WhirlWind
-> TRICKSTER MAGIC (1/11) this minion puts the set-aside Absorbing Man ally into play under their control. When Defeated : The player who defeated  Facundo Moyano © MARVEL © 2025 FFG [boost][boost] 56 TRICKSTER MAGIC (2/11) defeated this minion puts the set-aside Titania ally into play under their control.Steady. Victory 1.•  When Defeated  Titania’s attacks gain overkill.BRUTE. ELITE. ENTHRALLED. Andrea Di Vito & Laura Villari: The player who © MARVEL © 2025 FFG [boost][boost][boost] 8 57 MINIONSCHATK 12 Quickstrike. Victory 1.• attacks you, take 1 indirect damage for each side scheme in play. •  Forced Response ELITE. ENTHRALLED.: After Whirlwind  6 [unique] MINIONSCHATK 21 zzzax
-> When Defeated this minion puts the set-aside Whirlwind ally into play under their control.: The player who defeated  6
-> ALLY 3 [unique] AbsorbingCARL CREEL  MAn TRICKSTER MAGIC (3/11)  Sebastián Guidobono © MARVEL © 2025 FFG [boost] 58 Retaliate 1. Victory 1. When Revealed of your deck. For each printed discarded this way, take 1 indirect damage.ELITE. ENTHRALLED.: Discard the top 4 cards [wild] resource
-> [consequential][consequential][consequential][consequential] THWATK 11 • •  ALLY 4 [unique] MARY MACPHERRANTiTAniA TRICKSTER MAGIC (4/11) When Defeated this minion puts the set-aside Zzzax ally into play under their control.: The player who defeated  Sebastián Guidobono © MARVEL © 2025 FFG [boost][boost] 59
-> Linked (Absorbing Man minion). Victory 0. Does not count against your ally limit.DEFIANT. 3 THW [consequential] 2
-> • or thwarts, exhaust an upgrade or support you control. Absorbing Man gets +X to that power for this use, where X is that card’s printed cost (to a maximum of +3). Interrupt : When Absorbing Man attacks  [consequential][consequential] ATK 3 •  ALLY 4 [unique] WDAVID CANNONHirLWinD
-> Facundo Moyano BASIC/TRICKSTER MAGIC (8/11)  © MARVEL © 2025 FFG 63 Linked (Titania minion). Victory 0. Does not count against your ally limit.DEFIANT. 5 THW [consequential] 1
-> • piercing. Titania’s attacks gain overkill and  ATK 0 [consequential] •  ALLY 3 [unique] ZZZAX
-> Andrea Di Vito & Laura Villari BASIC/TRICKSTER MAGIC (9/11)  © MARVEL © 2025 FFG 64 Linked (Whirlwind minion). Victory 0. Does not count against your ally limit.DEFIANT. 3 [consequential][consequential] THW 3
-> • remove 1 threat from each scheme in play. For each threat removed this way, Whirlwind gets +1 ATK for that attack. Interrupt : When Whirlwind attacks,  ATK [consequential] 1
-> Sebastián Guidobono BASIC/TRICKSTER MAGIC (10/11)  © MARVEL © 2025 FFG 65 Linked (Zzzax minion). Victory 0. Does not count against your ally limit.DEFIANT. 4
-> Response search the top 5 cards of your deck for a card with a printed add it to your hand. : After Zzzax enters play,  (Shuffle.) [wild] resource and
-> Sebastián Guidobono BASIC/TRICKSTER MAGIC (11/11)  © MARVEL © 2025 FFG 66
-> 5
+This page pictures the eight minion and ally cards of the Trickster Magic modular set.
 
 ---
 
@@ -313,18 +292,6 @@ Two cards—The Mangog minion and the Door Between Worlds side scheme—in the L
 
 When The Mangog or Door Between Worlds enters a group’s play area, it is advised that the group inform all other groups within their pod as well as the event organizer. The event organizer may track the hit point value of The Mangog or the amount of threat on Door Between Worlds for all groups in that pod to see. 
 
-> [!NOTE] Card / Graphic Callout
-> [unique] thE mangog
-> MINION
-> SCH 3
-> ATK 4 in their game area.Any player in your pod can thwart Door Between Worlds as if it were Victory 1.
-> Victory 1. BRUTE. CREATURE. ELITE. 10 [per_group] environments.counter on one of their your pod places 3 shatter counters on their  When Defeated Avatar of Loki: Each group in  and 1 synergy Synergy
-> Any player in your pod can attack The Mangog as if it were in their game area. [acceleration] [crisis] [hazard]
-> places 3 shatter counters on their LokiSynergy When Defeated  and 1 synergy counter on one of their  environments.: Each group in your pod Avatar of  7 [per_group] GOD OF LIES (21/34)  Andrea Di Vito & Laura Villari © MARVEL © 2025 FFG 46
-> GOD OF LIES (16/34) © MARVEL © 2025 FFG [boost][boost][boost] 41
-> door BEtWEEn Worlds
-> SIDE SCHEME
-> [boost][boost][boost]
 
 ---
 
@@ -338,14 +305,6 @@ Synergy environments are beneficial cards in each group’s game area. During pl
 
 When choosing a group, coordination is key and cross-group communication is highly encouraged. Each environment offers a different, powerful effect, so knowing which group needs help can alter the course of the game! 
 
-> [!NOTE] Card / Graphic Callout
-> d ENVIRONMENT ominEEring forcE m ENVIRONMENT ounting rEsistancE
-> damage. Interrupt attacks, remove 1 synergy counter from here Permanent.Max 1 → [per_hero] that attack deals 4 additional  synergy counters here.: When a friendly character SYNERGY. 4 additional threat. Interrupt thwarts, remove 1 synergy counter from here Permanent.Max 1[per_hero] synergy counters here.: When a friendly character  →  that thwart removes SYNERGY.
-> GOD OF LIES (31/34) © MARVEL © 2025 FFG f ENVIRONMENT EignEd 52  rEtrEat GOD OF LIES (33/34) © MARVEL © 2025 FFG u ENVIRONMENT n ifiEd 54  front
-> Permanent. SYNERGY. Permanent. SYNERGY.
-> Max 1[per_hero] synergy counters here. Max 1[per_hero] synergy counters here.
-> 4 of that damage. Interrupt take any amount of damage, remove 1 synergy counter from here : When an identity would  →  prevent  Resource from here : Remove 1 synergy counter  →  generate [physical] [physical] resources.
-> GOD OF LIES (32/34) © MARVEL © 2025 FFG 53 GOD OF LIES (34/34) © MARVEL © 2025 FFG 55
 
 ---
 

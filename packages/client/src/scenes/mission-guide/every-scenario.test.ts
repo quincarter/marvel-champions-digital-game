@@ -49,7 +49,7 @@ async function sectionsOf(
   lang: CardLanguage,
   bookIn = true,
 ): Promise<readonly BookSection[] | null> {
-  const box = bookById(missionBookIdOf(idOf(scenario), scenario) ?? "");
+  const box = bookById(missionBookIdOf(idOf(scenario)) ?? "");
   return missionGuideSectionsOf(data, {
     scenario,
     cardOf: (id) => CARDS_BY_ID.get(id),
@@ -110,7 +110,9 @@ describe.each(["en", "es"] as const)("every scenario's Mission guide (%s)", (lan
       for (const bookIn of [true, false]) {
         const sections = await sectionsOf(scenario, oneOff(scenario), lang, bookIn);
         expectReadable(sections);
-        expect(sections!.map((section) => section.title)).toContain(t("missionGuide.schemeSetup"));
+        const titles = sections!.map((section) => section.title);
+        expect(titles).toContain(t("missionGuide.schemeSetup"));
+        if (bookIn && !NO_INSERT.has(idOf(scenario))) expect(titles).toContain(t("missionGuide.mission"));
       }
     },
   );
@@ -126,7 +128,7 @@ describe.each(["en", "es"] as const)("every scenario's Mission guide (%s)", (lan
 });
 
 test("every scenario has its rulebook in its guide, but the ones whose insert the repo does not have", () => {
-  const without = POOL_SCENARIOS.filter((scenario) => missionBookIdOf(idOf(scenario), scenario) === null).map(idOf);
+  const without = POOL_SCENARIOS.filter((scenario) => missionBookIdOf(idOf(scenario)) === null).map(idOf);
   expect(without.sort()).toEqual([...NO_INSERT].sort());
 });
 

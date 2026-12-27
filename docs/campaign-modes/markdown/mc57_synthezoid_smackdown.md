@@ -4,7 +4,7 @@
 > **Expansion:** Synthezoid Smackdown (MC57)  
 > **Source Document:** `mc57_rulebook-web.pdf` (20 pages)  
 > **Included Heroes:** None (scenario pack: two leaders, no heroes)  
-> **Campaign Summary:** Civil War scenario pack adding She-Hulk (registration) and Vision (resistance) as leaders with four modular encounter sets per side; the competitive-mode diagram pages (pp. 10 to 11) come out scrambled in text extraction.
+> **Campaign Summary:** Civil War scenario pack adding She-Hulk (registration) and Vision (resistance) as leaders with four modular encounter sets per side.
 
 ## Scenarios in this Expansion
 - **Leader Scenario: Registration (She-Hulk)**
