@@ -121,6 +121,7 @@ import { boardModel, type BoardModel, type SchemePanel, type CharacterPanel } fr
 import { boardReadOnly, type BoardInputHold } from "../view/board-read-only.js";
 import { highlights, legalEntriesOf, type Highlights } from "../view/highlights.js";
 import { settledActions } from "../view/pending-targets.js";
+import { animationSoundCueMs } from "../view/animation-sounds.js";
 import { withAttackBarWording } from "../view/attack-bar.js";
 import { withThwartBarWording } from "../view/thwart-bar.js";
 import { withForcedActions } from "../view/forced-actions.js";
@@ -6244,6 +6245,7 @@ export class BoardScene extends Phaser.Scene {
       this.scene.isActive();
     const coming = this.#dockSlide;
     coming?.tween.stop();
+    coming?.hush();
     this.#dockSlide = null;
     const from = this.#dockShown;
     this.#dockTween?.stop();
@@ -6290,7 +6292,22 @@ export class BoardScene extends Phaser.Scene {
     in: number;
     readonly leaving: { readonly request: VillainDockRequest } | null;
     readonly tween: Phaser.Tweens.Tween;
+    /** Takes back the sound of a slide that is turned round. */
+    readonly hush: () => void;
   } | null = null;
+
+  /** The sound of a panel coming in: its own stop meets the panel's. */
+  #soundDock(): () => void {
+    let stop = (): void => {};
+    const wait = Math.max(0, VILLAIN_DOCK_SLIDE_MS - animationSoundCueMs("villain-panel"));
+    const start = this.time.delayedCall(wait, () => {
+      stop = appSession().music?.playAnimationSound("villain-panel") ?? stop;
+    });
+    return () => {
+      start.remove();
+      stop();
+    };
+  }
 
   #slideDock(leaving: { readonly request: VillainDockRequest } | null, start: number): void {
     const end = leaving ? 0 : 1;
@@ -6310,7 +6327,7 @@ export class BoardScene extends Phaser.Scene {
         this.events.emit(VILLAIN_DOCK_CHANGED, this.#villainDockRects);
       },
     });
-    this.#dockSlide = { in: start, leaving, tween };
+    this.#dockSlide = { in: start, leaving, tween, hush: !leaving && start === 0 ? this.#soundDock() : () => {} };
     this.#draw();
     this.events.emit(VILLAIN_DOCK_CHANGED, this.#villainDockRects);
   }
