@@ -361,7 +361,8 @@ export class GlyphHints {
     this.#settling = true;
     for (const entry of this.#entries) this.#applyEntry(entry, snapshot);
     this.#settling = false;
-    const hanging = [...this.#hung];
+    // A screen's main button (the one whose glyph follows the state) keeps its hint before the others.
+    const hanging = [...this.#hung].sort((a, b) => Number(b.custom !== null) - Number(a.custom !== null));
     for (const entry of hanging) this.#hide(entry);
     for (const entry of hanging) this.#applyEntry(entry, snapshot);
     this.#syncLegend();

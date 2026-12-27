@@ -185,6 +185,20 @@ export function legendRect(card: Rect, size: { width: number; height: number }, 
   return { x, y, width: size.width, height: size.height };
 }
 
+/** `card` reaching up over the tags that stand on its head, so a strip above it covers none of them. */
+export function raisedOver(card: Rect, tags: readonly Rect[]): Rect {
+  const top = Math.min(
+    card.y,
+    ...tags
+      .filter((tag) => {
+        const middle = tag.x + tag.width / 2;
+        return middle > card.x && middle < card.x + card.width && tag.y < card.y && tag.y + tag.height >= card.y;
+      })
+      .map((tag) => tag.y),
+  );
+  return { ...card, y: top, height: card.y + card.height - top };
+}
+
 export interface LegendSegment {
   /** The shortcut whose glyph leads the segment. */
   readonly id: "activate" | "inspect" | "cancel";

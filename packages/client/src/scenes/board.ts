@@ -218,7 +218,7 @@ import { t } from "../i18n/translate.js";
 import { BoardFirstPlayerToken } from "./board/first-player-token.js";
 import { firstPlayerFallbackOn } from "../view/first-player-fallback.js";
 import { GlyphHints } from "../ui/glyph-hints.js";
-import { glyphsFitLayout } from "../view/glyph-placement.js";
+import { glyphsFitLayout, raisedOver } from "../view/glyph-placement.js";
 import {
   KEY_PICK_SLOTS,
   PAD_PICK_SLOTS,
@@ -5055,7 +5055,13 @@ export class BoardScene extends Phaser.Scene {
     // While a hold layer's sheet is up the legend strip gives way to it (they would share the same strip of table).
     // Below the top bar, whose buttons the strip would lie on over a card that reaches the top of the table.
     const table = { x: 0, y: this.#barBottom, width, height: height - this.#barBottom };
-    this.#hints.legend(card, table, this.#escapeMeaning(), this.#activateMeaning());
+    const tagged =
+      card &&
+      raisedOver(
+        card,
+        this.#frame.handTags.filter((tag) => tag.active).map((tag) => tag.getBounds()),
+      );
+    this.#hints.legend(tagged, table, this.#escapeMeaning(), this.#activateMeaning());
     // Whatever a hint's `when` reads (the Esc glyph under MENU) may have changed with the focus.
     this.#hints.refresh();
   }
