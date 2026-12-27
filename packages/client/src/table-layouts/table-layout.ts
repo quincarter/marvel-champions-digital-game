@@ -34,6 +34,8 @@ export interface PlacedZones {
   readonly schemesAcross?: boolean;
   readonly basics?: Rect;
   readonly prompt?: Rect;
+  /** `BoardLayout.playSheet`: left out, the sheet covers your identity, play area and piles. */
+  readonly playSheet?: Rect;
 }
 
 /** What a layout is asked for. An open log or mission card is not its business, so `activeTab` never says `"log"`. */

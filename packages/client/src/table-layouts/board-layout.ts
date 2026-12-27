@@ -83,5 +83,6 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
     ...(placed.sides && !panelOpen ? { sides: placed.sides } : {}),
     ...(placed.basics && !panelOpen ? { basics: placed.basics } : {}),
     ...(placed.prompt && !panelOpen ? { prompt: placed.prompt } : {}),
+    ...(placed.playSheet && !panelOpen ? { playSheet: placed.playSheet } : {}),
   };
 }
