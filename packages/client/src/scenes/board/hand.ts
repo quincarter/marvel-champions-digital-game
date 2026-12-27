@@ -125,7 +125,7 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
     if (prompt) return prompt;
     stripUp = true;
     top = rect.y + height + 4;
-    return { x: rect.x, y: rect.y, width: rect.width, height };
+    return (ctx.frame.askStrip = { x: rect.x, y: rect.y, width: rect.width, height });
   };
   if (thwartStatChoice) {
     drawThwartStatBar(ctx, bar(BAR_HEIGHT), thwartStatChoice, tone);

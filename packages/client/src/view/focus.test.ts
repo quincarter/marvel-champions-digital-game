@@ -139,6 +139,20 @@ describe("firstBarStop", () => {
 });
 
 describe("sameTarget", () => {
+  test("tells two stops of one kind apart, so Tab steps past each", () => {
+    const route = [
+      { kind: "playGroup", group: "ally" },
+      { kind: "playGroup", group: "support" },
+      { kind: "strip", key: "a" },
+      { kind: "strip", key: "b" },
+      { kind: "scenarioArea", name: "a" },
+      { kind: "scenarioArea", name: "b" },
+      { kind: "identityNotes", instanceId: "a" as InstanceId },
+      { kind: "identityNotes", instanceId: "b" as InstanceId },
+    ] as const;
+    route.forEach((stop, index) => expect(route.findIndex((other) => sameTarget(other, stop))).toBe(index));
+  });
+
   test("survives a redraw by identity, not by position", () => {
     expect(sameTarget({ kind: "card", instanceId: id("a") }, { kind: "card", instanceId: id("a") })).toBe(true);
     expect(sameTarget({ kind: "card", instanceId: id("a") }, { kind: "card", instanceId: id("b") })).toBe(false);

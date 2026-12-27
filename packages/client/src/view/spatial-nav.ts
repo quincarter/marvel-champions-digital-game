@@ -101,6 +101,35 @@ export function spatialStep<K>(
   );
 }
 
+/**
+ * `spatialStep`, then past the 90 degree cone when nothing is inside it: every direction with a stop that way moves (a
+ * table whose few stops stand far apart, such as a payment's). A stop on `from`'s own line (beside it for Up and Down,
+ * stacked with it for Left and Right) is not "that way", however little further its centre is.
+ */
+export function reachStep<K>(
+  order: readonly K[],
+  rectOf: (key: K) => Rect | null | undefined,
+  current: K | null,
+  direction: FocusDirection,
+): K | null {
+  const stepped = spatialStep(order, rectOf, current, direction);
+  const from = current === null ? null : rectOf(current);
+  if (stepped !== current || current === null || !from) return stepped;
+  const sameLine = direction === "up" || direction === "down" ? besideEachOther : stackedWith;
+  const candidates: SpatialCandidate<K>[] = [];
+  for (const key of order) {
+    const rect = key === current ? null : rectOf(key);
+    if (rect && !sameLine(rect, from)) candidates.push({ key, rect });
+  }
+  return spatialPick(candidates, from, direction, true) ?? current;
+}
+
+/** Whether two stops are in one column: they share at least half the narrower one's width. */
+function stackedWith(a: Rect, b: Rect): boolean {
+  const shared = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+  return shared >= Math.min(a.width, b.width) / 2;
+}
+
 /** A stop of a screen whose page scrolls under a bar that stays put. */
 export interface PageStop {
   readonly rect: Rect;

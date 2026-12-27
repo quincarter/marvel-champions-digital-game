@@ -135,7 +135,7 @@ import type { PaymentView } from "../view/payment-model.js";
 import { tabKeysTouchedBy } from "../view/tab-badges.js";
 import { playerName } from "../view/names.js";
 import { directionOf, GAMEPAD_BUTTON, linearIntent, type GamepadIntent } from "../view/gamepad.js";
-import { spatialStep, type FocusDirection } from "../view/spatial-nav.js";
+import { reachStep, spatialStep, type FocusDirection } from "../view/spatial-nav.js";
 import {
   firstBarStop,
   primaryPressOf,
@@ -5066,7 +5066,9 @@ export class BoardScene extends Phaser.Scene {
     const keys = order.map(focusKey);
     const current =
       this.#focus && order.some((target) => sameTarget(target, this.#focus)) ? focusKey(this.#focus) : null;
-    let next = spatialStep(keys, (key) => this.#frame.focusRects.get(key), current, direction);
+    // Loose cards leave a mode's few stops far apart: there every direction with a stop that way moves.
+    const step = this.#layout?.looseCards ? reachStep : spatialStep;
+    let next = step(keys, (key) => this.#frame.focusRects.get(key), current, direction);
     // A question on the title bar is one Up away from the top of the table.
     if (this.#onBar && direction === "up" && this.#news.asking && this.#focus?.kind !== "prompt" && current !== null) {
       const to = next !== null && next !== current ? (this.#frame.focusRects.get(next) ?? null) : null;
@@ -5591,7 +5593,13 @@ export class BoardScene extends Phaser.Scene {
             this.#frame.handTags.filter((tag) => tag.active).map((tag) => tag.getBounds()),
           )
         : card;
-    this.#hints.legend(clearOf, table, this.#escapeMeaning(), this.#activateMeaning());
+    // On loose cards the strip stays off the question box and whatever is docked beside the table.
+    const keepClear = this.#layout?.looseCards
+      ? [this.#frame.promptBox, this.#frame.askStrip, this.#villainDockRects?.panel, this.#sidePanelRect].filter(
+          (rect) => !!rect,
+        )
+      : [];
+    this.#hints.legend(clearOf, table, this.#escapeMeaning(), this.#activateMeaning(), keepClear);
     // Whatever a hint's `when` reads (the Esc glyph under MENU) may have changed with the focus.
     this.#hints.refresh();
   }
