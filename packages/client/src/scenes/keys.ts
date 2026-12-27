@@ -24,7 +24,7 @@ export const SCENES = {
   // W1 (docs/phase4-screen-gaps.md §3): a deck's curve/composition/list, reached
   // from Decks today and from W2's setup flow once it lands.
   deckCheck: "DeckCheck",
-  // Campaign mode (`Marvel Champions game screens/Campaign - *.dc.html`, C00b–C11); data contracts in
+  // Campaign mode (`MC-digital-design/game-screens/canvases/Campaign - *.dc.html`, C00b–C11); data contracts in
   // `scenes/campaign/routes.ts`.
   campaignSaga: "CampaignSaga",
   campaignCover: "CampaignCover",

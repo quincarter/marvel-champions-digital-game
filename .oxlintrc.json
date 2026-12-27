@@ -18,7 +18,6 @@
     "unicorn/no-useless-spread": "off"
   },
   "ignorePatterns": [
-    "Marvel Champions game screens/**",
     "artifacts/**",
     "docs/**",
     "packages/content/raw/**",

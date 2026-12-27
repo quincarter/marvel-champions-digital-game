@@ -4,7 +4,7 @@
  * overlap" every other screen's own layout module already does.
  *
  * **The composition, read straight off D14's own markup** (`ScreensDesktop_12`/
- * `_13`.png plus `Marvel Champions game screens/Screens - Desktop.dc.html`'s
+ * `_13`.png plus `MC-digital-design/game-screens/canvases/Screens - Desktop.dc.html`'s
  * `#s14`, docs/design-reference.md): an ink chrome bar (Back, "DECKS &
  * COLLECTION") over a paper ground. Below it, three columns, full body
  * height:

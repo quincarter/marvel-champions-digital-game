@@ -3,7 +3,6 @@
   "printWidth": 120,
   "endOfLine": "lf",
   "ignorePatterns": [
-    "Marvel Champions game screens/**",
     "artifacts/**",
     "docs/cards/**",
     "docs/campaign-modes/**",
