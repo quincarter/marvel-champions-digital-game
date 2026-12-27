@@ -249,6 +249,7 @@ import { t } from "../i18n/translate.js";
 import { BoardFirstPlayerToken } from "./board/first-player-token.js";
 import { firstPlayerFallbackOn } from "../view/first-player-fallback.js";
 import { GlyphHints } from "../ui/glyph-hints.js";
+import type { AnchorTable } from "../view/guide-anchor.js";
 import { glyphsFitLayout, raisedOver } from "../view/glyph-placement.js";
 import {
   KEY_PICK_SLOTS,
@@ -5620,18 +5621,23 @@ export class BoardScene extends Phaser.Scene {
 
   /**
    * A read-only snapshot of what the last draw put on screen, for `view/guide-anchor.ts` to resolve a lesson
-   * step's anchor against (guided mode G4c) — the same two maps `BoardDrawContext.frame` hands every zone module
-   * (`scenes/board/context.ts`), reused rather than duplicated. `scenes/guide-spotlight-demo.ts` is the only
-   * caller until G5c's guide controller exists.
+   * step's anchor against (guided mode G4c) — the same maps `BoardDrawContext.frame` hands every zone module
+   * (`scenes/board/context.ts`), reused rather than duplicated, and the layout they were drawn on.
    */
   guideAnchorFrame(): {
     readonly hitRects: ReadonlyMap<InstanceId, Rect>;
     readonly focusRects: ReadonlyMap<string, Rect>;
     readonly largeSchemeShapes: ReadonlyMap<InstanceId, LargeSchemeShape>;
     readonly mainSchemeInstanceId: InstanceId | null;
+    /** The layout this draw stands on, which a lesson's zone anchors are read from; null before the first draw. */
+    readonly table: AnchorTable | null;
   } {
     const game = appSession().store.state.game;
+    const layout = this.#layout;
+    const options = this.#layoutOptions;
     return {
+      table: layout &&
+        options && { layout, onTab: (tab) => boardLayout(layout.viewport, { ...options, activeTab: tab }) },
       hitRects: this.#frame.hitRects,
       focusRects: this.#frame.focusRects,
       largeSchemeShapes: this.#frame.largeSchemeShapes,

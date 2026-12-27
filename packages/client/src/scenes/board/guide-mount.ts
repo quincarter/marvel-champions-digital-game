@@ -623,7 +623,7 @@ export class BoardGuideMount {
 
     const onRail = RAIL_FORM_FACTORS.has(formFactor);
 
-    const resolved = this.#resolveAnchorRect(view.anchor, viewport);
+    const resolved = this.#resolveAnchorRect(view.anchor);
     this.#lastResolved = resolved;
     if (layout.tabbed && this.#maybeSwitchTab(view.step?.id ?? null, resolved?.tab ?? null)) return;
     if (smallScreen && this.#maybeRevealHandCard(view.step?.id ?? null, view.anchor, resolved, viewport)) return;
@@ -698,31 +698,20 @@ export class BoardGuideMount {
    * and `null` covers every other "nothing to show yet" case (no anchor, no game, or the anchor genuinely isn't
    * on screen right now).
    */
-  #resolveAnchorRect(anchor: LessonAnchor | null, viewport: Rect): ResolvedAnchor | null {
+  #resolveAnchorRect(anchor: LessonAnchor | null): ResolvedAnchor | null {
     if (!anchor || anchor.kind === "choice" || !this.#observation.game) return null;
     const frame = this.#scene.guideAnchorFrame();
+    if (!frame.table) return null;
     const game = this.#observation.game;
     const perspectiveId = this.#observation.perspectiveId;
     const anchorFrame: AnchorFrame = {
       cardRects: frame.hitRects,
       focusRects: frame.focusRects,
       instanceOfCode: (code) => (perspectiveId ? instanceOfCode(game, perspectiveId, code) : null),
+      offTable: (id) => game.players.some((player) => player.hand.includes(id) || player.deck[0] === id),
       mainSchemeInstanceId: frame.mainSchemeInstanceId,
     };
-    // The zone rects must come from the same layout the board drew: with the guide rail open the zones start to
-    // its right, and a zone anchor resolved without it spotlights a rect under the rail (owner-visible on the
-    // mechanic Try-it steps that point at the identity panel).
-    const guideRail = this.railOptionFor(viewport);
-    return resolveAnchor(
-      anchor,
-      viewport,
-      {
-        playerCount: game.players.length,
-        activeTab: this.#scene.activeTabName(),
-        ...(guideRail ? { guideRail } : {}),
-      },
-      anchorFrame,
-    );
+    return resolveAnchor(anchor, frame.table, anchorFrame);
   }
 
   /**

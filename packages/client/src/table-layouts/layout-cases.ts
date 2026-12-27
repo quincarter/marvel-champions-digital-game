@@ -1,6 +1,8 @@
 /** The options a table is laid out with in play, for the tests that hold every layout to the same tables. */
-import { isSmallScreen, type FormFactor, type LayoutOptions } from "../view/layout.js";
+import type { AnchorTable } from "../view/guide-anchor.js";
+import { isSmallScreen, type FormFactor, type LayoutOptions, type Rect } from "../view/layout.js";
 import { REVIEW_HANDLE_WIDTH } from "../view/villain-review.js";
+import { boardLayout } from "./board-layout.js";
 
 /** Each option a layout is asked for in play, alone, and the ones that meet on a busy table together. */
 export const LAYOUT_CASES: Readonly<Record<string, LayoutOptions>> = {
@@ -30,3 +32,9 @@ export const LAYOUT_CASES: Readonly<Record<string, LayoutOptions>> = {
 /** The guide rail and the docked villain phase stand beside the table, which a small screen has no room for. */
 export const isPlayed = (formFactor: FormFactor, options: LayoutOptions): boolean =>
   !isSmallScreen(formFactor) || !(options.guideRail || options.villainDock);
+
+/** The table a lesson points into, as the board hands it over. */
+export const anchorTable = (viewport: Rect, options: LayoutOptions): AnchorTable => ({
+  layout: boardLayout(viewport, options),
+  onTab: (tab) => boardLayout(viewport, { ...options, activeTab: tab }),
+});

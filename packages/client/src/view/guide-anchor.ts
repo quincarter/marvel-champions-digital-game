@@ -4,11 +4,11 @@
  * without a canvas — the caller (the dev demo here, G5c's guide controller later) supplies whatever the live
  * board actually drew this frame.
  *
- * **Zone anchors** are answered from `boardLayout()` itself (`table-layouts/`), not from a live frame — a zone's
- * rect is a pure function of the viewport and the layout options, so this can compute it even for a tab that
- * isn't the one currently active, and report which tab the caller needs to switch to
- * (`ResolvedAnchor.tab`) to actually bring it on screen. A zone this form factor never shows at all (`team` in
- * solo) still resolves to `null`, same as anything genuinely not visible right now.
+ * **Zone anchors** are answered from the layout the board drew its table with (`AnchorTable`), never from one worked
+ * out here: the card size, the review handle, an open log and a docked villain phase all move the zones. A zone behind
+ * a tab that isn't active is asked for with that tab up, and reported with the tab the caller needs to switch to
+ * (`ResolvedAnchor.tab`) to actually bring it on screen. A zone this form factor never shows at all (`team` in solo)
+ * still resolves to `null`, same as anything genuinely not visible right now.
  *
  * **Action and card anchors** are answered from the live draw's own rects — `BoardFrame.hitRects` (cards, by
  * instance id) and `BoardFrame.focusRects` (the action bar's basics, `basic:<BasicAction>`, `scenes/board/
@@ -25,9 +25,15 @@
 import type { CardId } from "@mc/content";
 import type { GameState, InstanceId, PlayerId } from "@mc/engine";
 import type { BasicAction } from "./highlights.js";
-import { boardLayout } from "../table-layouts/board-layout.js";
-import { type LayoutOptions, type PhoneTab, type Rect, type ZoneName } from "./layout.js";
+import { SCROLLING_ZONES, type BoardLayout, type PhoneTab, type Rect, type ZoneName } from "./layout.js";
 import type { LessonAnchor } from "./lesson-model.js";
+
+/** The table as the board drew it, which is where a zone anchor's rect comes from. */
+export interface AnchorTable {
+  readonly layout: BoardLayout;
+  /** The same table with another phone tab up. */
+  readonly onTab: (tab: PhoneTab) => BoardLayout;
+}
 
 /** What one draw put on screen, in exactly the shape `BoardFrame` already carries (`scenes/board/context.ts`). */
 export interface AnchorFrame {
@@ -42,6 +48,8 @@ export interface AnchorFrame {
   /** The perspective player's instance for a card code, among their hand and play area right now — null when it
    * isn't there. See `instanceOfCode` below for the usual implementation. */
   readonly instanceOfCode: (code: CardId) => InstanceId | null;
+  /** The cards that stay put while the table scrolls: the hand and the top of the deck. */
+  readonly offTable?: (id: InstanceId) => boolean;
   /**
    * The live main scheme's own instance id, when there's a game running — guided mode G5c's fix for the
    * `"mainScheme"` zone anchor (`docs/guided-mode.md` §4 G4c "For G5c"): the *panel*'s own rect
@@ -101,14 +109,9 @@ const ZONE_TAB: Readonly<Partial<Record<ZoneName, PhoneTab>>> = {
   log: "log",
 };
 
-/** Resolves `anchor` against `viewport`/`layoutOptions` (for a zone) or `frame` (for anything live). Null when the
+/** Resolves `anchor` against `table` (for a zone) or `frame` (for anything live). Null when the
  * anchor names something that either doesn't exist on this layout, or isn't on screen this draw. */
-export function resolveAnchor(
-  anchor: LessonAnchor,
-  viewport: Rect,
-  layoutOptions: LayoutOptions,
-  frame: AnchorFrame,
-): ResolvedAnchor | null {
+export function resolveAnchor(anchor: LessonAnchor, table: AnchorTable, frame: AnchorFrame): ResolvedAnchor | null {
   switch (anchor.kind) {
     case "zone": {
       // The mainScheme panel fix (see `AnchorFrame.mainSchemeInstanceId`'s own doc comment): prefer the live
@@ -117,9 +120,9 @@ export function resolveAnchor(
       // the tab to switch to.
       if (anchor.id === "mainScheme" && frame.mainSchemeInstanceId != null) {
         const rect = frame.cardRects.get(frame.mainSchemeInstanceId);
-        if (rect) return { rect, tab: null };
+        if (rect) return shownOnTable(rect, table.layout);
       }
-      return resolveZoneAnchor(anchor.id, viewport, layoutOptions);
+      return resolveZoneAnchor(anchor.id, table);
     }
     case "action": {
       const rect = frame.focusRects.get(`basic:${ACTION_TO_BASIC[anchor.id]}`);
@@ -128,7 +131,8 @@ export function resolveAnchor(
     case "card": {
       const instanceId = frame.instanceOfCode(anchor.code);
       const rect = instanceId !== null ? frame.cardRects.get(instanceId) : undefined;
-      return rect ? { rect, tab: null } : null;
+      if (!rect || instanceId === null) return null;
+      return frame.offTable?.(instanceId) ? { rect, tab: null } : shownOnTable(rect, table.layout);
     }
     case "choice": {
       const rect = frame.choiceRects?.get(anchor.id);
@@ -141,18 +145,29 @@ export function resolveAnchor(
   }
 }
 
-function resolveZoneAnchor(id: string, viewport: Rect, layoutOptions: LayoutOptions): ResolvedAnchor | null {
+/** Something that scrolls with the table: on one longer than the screen, only the part above the hand is there to ring. */
+function shownOnTable(rect: Rect, { maxScroll, tableWindow }: BoardLayout): ResolvedAnchor | null {
+  if (maxScroll === 0) return { rect, tab: null };
+  const top = Math.max(rect.y, tableWindow.y);
+  const bottom = Math.min(rect.y + rect.height, tableWindow.y + tableWindow.height);
+  return bottom > top ? { rect: { ...rect, y: top, height: bottom - top }, tab: null } : null;
+}
+
+function resolveZoneAnchor(id: string, table: AnchorTable): ResolvedAnchor | null {
   const named = ZONE_ID_TO_NAME[id];
   if (!named) return null;
-  const current = boardLayout(viewport, layoutOptions);
+  const current = table.layout;
   // The villain stands among the enemies on a table that gives it no spot of its own.
   const zoneName = named === "villain" && !current.zones.villain ? "enemies" : named;
   const currentRect = (id === "villain" && current.sides?.villain.rect) || current.zones[zoneName];
-  if (currentRect) return { rect: currentRect, tab: null };
+  if (currentRect) {
+    if (!SCROLLING_ZONES.includes(zoneName)) return { rect: currentRect, tab: null };
+    return shownOnTable(currentRect, current);
+  }
   if (!current.tabbed) return null; // Not a tab problem — this form factor never shows the zone at all (e.g. `team` solo).
   const tab = ZONE_TAB[zoneName];
   if (!tab) return null;
-  const rect = boardLayout(viewport, { ...layoutOptions, activeTab: tab }).zones[zoneName];
+  const rect = table.onTab(tab).zones[zoneName];
   return rect ? { rect, tab } : null;
 }
 
