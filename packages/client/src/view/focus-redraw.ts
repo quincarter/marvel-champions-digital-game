@@ -26,6 +26,14 @@ export const focusReader =
     return found;
   };
 
+/** The same for a greyed basic power (`BoardFrame.greyedWhy`), which says why while it is focused. */
+export const greyedReader =
+  (focused: FocusTarget | null, greyed: Set<BasicAction>) =>
+  (action: BasicAction): boolean => {
+    greyed.add(action);
+    return focused?.kind === "basic" && focused.action === action;
+  };
+
 export interface FocusStep {
   readonly from: FocusTarget | null;
   readonly to: FocusTarget | null;

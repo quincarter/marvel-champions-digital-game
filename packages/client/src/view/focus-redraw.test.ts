@@ -1,6 +1,7 @@
 import type { InstanceId } from "@mc/engine";
 import { describe, expect, it } from "vitest";
-import { focusNeedsDraw, focusReader, inputSignature, type FocusStep } from "./focus-redraw.js";
+import type { BasicAction } from "./highlights.js";
+import { focusNeedsDraw, focusReader, greyedReader, inputSignature, type FocusStep } from "./focus-redraw.js";
 
 const card = (id: string) => ({ kind: "card", instanceId: id as InstanceId }) as const;
 
@@ -64,6 +65,16 @@ describe("focusReader", () => {
     expect(read(["c" as InstanceId])).toBeNull();
     expect([...bound]).toEqual(["a", "b", "c"]);
     expect(read([])).toBeNull();
+  });
+});
+
+describe("greyedReader", () => {
+  it("marks every greyed power asked about, and knows the focused one", () => {
+    const greyed = new Set<BasicAction>();
+    const read = greyedReader({ kind: "basic", action: "attack" }, greyed);
+    expect([read("attack"), read("thwart")]).toEqual([true, false]);
+    expect([...greyed]).toEqual(["attack", "thwart"]);
+    expect(greyedReader(card("ally"), greyed)("attack")).toBe(false);
   });
 });
 

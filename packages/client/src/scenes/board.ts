@@ -121,7 +121,6 @@ import { boardModel, type BoardModel, type SchemePanel, type CharacterPanel } fr
 import { boardReadOnly, type BoardInputHold } from "../view/board-read-only.js";
 import { highlights, legalEntriesOf, type Highlights } from "../view/highlights.js";
 import { settledActions } from "../view/pending-targets.js";
-import { animationSoundCueMs } from "../view/animation-sounds.js";
 import { withAttackBarWording } from "../view/attack-bar.js";
 import { withThwartBarWording } from "../view/thwart-bar.js";
 import { withForcedActions } from "../view/forced-actions.js";
@@ -353,7 +352,9 @@ import { aboveBox, cardUnder, mostlyUnder, picksOnTable, sideAbove } from "../vi
 import { localChoice, setLocalChoice } from "../view/local-choice.js";
 import { drawSearchedPickSheet } from "./board/searched-pick-sheet.js";
 import { focusKey, identityNotesIn, tapAnswersFor } from "./board/selection.js";
-import { focusNeedsDraw, focusReader, inputSignature } from "../view/focus-redraw.js";
+import { landingSound, type LandingSound } from "../audio/landing-sound.js";
+import { yieldWhy } from "./board/basic-button.js";
+import { focusNeedsDraw, focusReader, greyedReader, inputSignature } from "../view/focus-redraw.js";
 import { addTapTarget } from "./board/tap-target.js";
 import { DragAimLayer } from "./board/drag-aim.js";
 import { aimedAt, basicPowerOf, dragAxisOf, exhaustedWords, type LabelRoom } from "../view/drag-aim.js";
@@ -753,7 +754,7 @@ export class BoardScene extends Phaser.Scene {
     confirmExhaust: (title, sentence, confirmLabel, onConfirm, onCancel) =>
       this.#guide?.hasCurrentStep()
         ? onConfirm()
-        : askToConfirm(this, title, sentence, confirmLabel, onConfirm, onCancel),
+        : this.#askAboutDrop(() => askToConfirm(this, title, sentence, confirmLabel, onConfirm, onCancel)),
     guideStepActive: () => this.#guide?.hasCurrentStep() ?? false,
     confirmAdjustGame: (sentence, confirmLabel, onConfirm, onCancel) =>
       askToAdjustGame(this, sentence, confirmLabel, onConfirm, onCancel),
@@ -1341,7 +1342,6 @@ export class BoardScene extends Phaser.Scene {
     // Target outcomes arrive after the panel is up: one redraw a batch, and a card in flight draws them as it lands.
     const previewsOff = onPreviewAnswers(() => {
       // A dragged arrow says them too, with no need of the table being drawn.
-      this.#controller.forgetDragStart();
       if (this.#aim?.live) this.#renderAim();
       if (this.#controller.selection.kind === "targeting" && !this.#motion.loose.running)
         this.#swap.drawWhenStill(() => this.#draw());
@@ -3132,7 +3132,7 @@ export class BoardScene extends Phaser.Scene {
       hand: this.#hand,
       schemeScroll: this.#schemeScroll,
       focusedAmong: focusReader(this.#focusedCard(), this.#frame.focusBound),
-      focusedStop: this.#focusRegion === "board" && this.#focus ? focusKey(this.#focus) : null,
+      focusedGreyed: greyedReader(this.#focusRegion === "board" ? this.#focus : null, this.#frame.greyedWhy),
       playAreaScroll: this.#playAreaScroll,
       environmentScroll: this.#environmentScroll,
       formFan: { open: this.#formFanOpen, t: this.#formFanT, setOpen: (open) => this.#setFormFan(open) },
@@ -5484,6 +5484,7 @@ export class BoardScene extends Phaser.Scene {
     this.#logFocused = false;
     // The focused target takes over from a mouse left resting on another one.
     if (this.#tableTargets) this.#targetingHoverId = null;
+    if (this.#layout?.looseCards && focus && !sameTarget(focus, from)) yieldWhy(this);
     // A greyed Undo says why while keyboard focus is on it (drawn by the next draw).
     this.#controller.setUndoFocus(this.#focus?.kind === "undo");
     this.#redrawFocus(from);
@@ -5762,6 +5763,12 @@ export class BoardScene extends Phaser.Scene {
       else aim.refresh(now.aim);
     }
     aim?.render();
+  }
+
+  /** A question over a drop: by the time it is answered the arrow is long gone, so the blow shows its line of aim. */
+  #askAboutDrop(ask: () => void): void {
+    this.#motion.loose.dropped = null;
+    ask();
   }
 
   async #dropAim(cancelled: boolean): Promise<void> {
@@ -6313,7 +6320,7 @@ export class BoardScene extends Phaser.Scene {
       this.scene.isActive();
     const coming = this.#dockSlide;
     coming?.tween.stop();
-    coming?.hush();
+    coming?.sound?.end();
     this.#dockSlide = null;
     const from = this.#dockShown;
     this.#dockTween?.stop();
@@ -6360,25 +6367,13 @@ export class BoardScene extends Phaser.Scene {
     in: number;
     readonly leaving: { readonly request: VillainDockRequest } | null;
     readonly tween: Phaser.Tweens.Tween;
-    /** Takes back the sound of a slide that is turned round. */
-    readonly hush: () => void;
+    /** The sound of a panel coming in, from its start. */
+    readonly sound: LandingSound | null;
   } | null = null;
-
-  /** The sound of a panel coming in: its own stop meets the panel's. */
-  #soundDock(): () => void {
-    let stop = (): void => {};
-    const wait = Math.max(0, VILLAIN_DOCK_SLIDE_MS - animationSoundCueMs("villain-panel"));
-    const start = this.time.delayedCall(wait, () => {
-      stop = appSession().music?.playAnimationSound("villain-panel") ?? stop;
-    });
-    return () => {
-      start.remove();
-      stop();
-    };
-  }
 
   #slideDock(leaving: { readonly request: VillainDockRequest } | null, start: number): void {
     const end = leaving ? 0 : 1;
+    const sound = !leaving && start === 0 ? landingSound("villain-panel", VILLAIN_DOCK_SLIDE_MS) : null;
     const tween = this.tweens.addCounter({
       from: start,
       to: end,
@@ -6386,6 +6381,7 @@ export class BoardScene extends Phaser.Scene {
       ease: "Cubic.easeOut",
       onUpdate: (running) => {
         if (!this.#dockSlide) return;
+        sound?.at(running.progress * VILLAIN_DOCK_SLIDE_MS);
         this.#dockSlide.in = running.getValue() ?? end;
         this.#draw();
       },
@@ -6395,7 +6391,7 @@ export class BoardScene extends Phaser.Scene {
         this.events.emit(VILLAIN_DOCK_CHANGED, this.#villainDockRects);
       },
     });
-    this.#dockSlide = { in: start, leaving, tween, hush: !leaving && start === 0 ? this.#soundDock() : () => {} };
+    this.#dockSlide = { in: start, leaving, tween, sound };
     this.#draw();
     this.events.emit(VILLAIN_DOCK_CHANGED, this.#villainDockRects);
   }

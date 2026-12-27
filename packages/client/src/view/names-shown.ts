@@ -14,7 +14,11 @@ import { cardName as englishCardName } from "./names.js";
  * name the table shows), else as `cardName` gives it. Display only: nothing matches on it.
  */
 export function cardName(state: GameState, id: InstanceId): string {
-  const shown = englishCardName(state, id);
+  return nameShown(state, id, englishCardName(state, id));
+}
+
+/** `cardName` over a name read another way: `shown` is what the table calls the card in English. */
+export function nameShown(state: GameState, id: InstanceId, shown: string): string {
   const card = state.instances[id] ? state.cardPool[state.instances[id]!.cardId as string] : undefined;
   if (!card || card.name !== shown) return shown;
   // Worded for a log line: named when the line is drawn, in the language and with the names of that moment.
