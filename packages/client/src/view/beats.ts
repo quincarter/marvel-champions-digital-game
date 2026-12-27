@@ -40,9 +40,17 @@ export interface Beat {
  * to itself.
  */
 export function beatsFrom(events: readonly GameEvent[]): readonly Beat[] {
-  const beats: Beat[] = [];
+  return [...beatsByEvent(events).values()].flat();
+}
+
+/** `beatsFrom`, kept by the index of the event each came from, in order. */
+export function beatsByEvent(events: readonly GameEvent[]): ReadonlyMap<number, readonly Beat[]> {
+  const beats = new Map<number, Beat[]>();
+  let at = 0;
+  let count = 0;
   const push = (anchor: InstanceId, text: string, tone: BeatTone): void => {
-    beats.push({ id: `${beats.length}`, anchor, text, tone });
+    const beat: Beat = { id: `${count++}`, anchor, text, tone };
+    beats.set(at, [...(beats.get(at) ?? []), beat]);
   };
 
   const toughSpent = new Set(
@@ -50,7 +58,8 @@ export function beatsFrom(events: readonly GameEvent[]): readonly Beat[] {
       event.type === "damagePrevented" && event.reason === "tough" ? [event.targetInstanceId] : [],
     ),
   );
-  for (const event of events) {
+  for (const [index, event] of events.entries()) {
+    at = index;
     switch (event.type) {
       case "damageDealt":
       case "damagePlaced":

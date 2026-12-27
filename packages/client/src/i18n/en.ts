@@ -2046,6 +2046,7 @@ export const en = {
   "villain.timing.interrupt": "interrupt",
   "villain.timing.response": "response",
   "board.step.villainAboutToBegin": "Villain phase · about to begin",
+  "board.villainBanner": "VILLAIN PHASE",
   "board.step.youSitOut": "you are sitting out",
   "board.step.youAreOut": "you are out",
   "board.step.seatSittingOut": "{name} is sitting out",

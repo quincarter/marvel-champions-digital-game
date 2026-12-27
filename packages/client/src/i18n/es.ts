@@ -2078,6 +2078,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "villain.timing.interrupt": "Interrupción",
   "villain.timing.response": "Respuesta",
   "board.step.villainAboutToBegin": "Fase del villano · a punto de empezar",
+  "board.villainBanner": "FASE DEL VILLANO",
   "board.step.youSitOut": "no juegas",
   "board.step.youAreOut": "estás fuera",
   "board.step.seatSittingOut": "{name} no juega",

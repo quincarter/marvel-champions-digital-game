@@ -1,0 +1,257 @@
+import type { GameState, InstanceId, PlayerId } from "@mc/engine";
+import { describe, expect, it } from "vitest";
+import type { Beat } from "./beats.js";
+import { POOL_DEPS } from "../content/pool.js";
+import { LocalEngineHost } from "../engine/local-host.js";
+import { SessionStore } from "../store/session-store.js";
+import {
+  afterStrike,
+  burstY,
+  DEAL_GAP_MS,
+  LUNGE_HIT_MS,
+  motionStep,
+  planVillainMotion,
+  resolvedBetween,
+  STILL_MS,
+  type VillainBeatLike,
+  type VillainMotionInput,
+} from "./loose-villain-motion.js";
+import { tableAt } from "./villain-replay.js";
+import { appendWalkthrough, emptyWalkthrough, type Walkthrough } from "./villain-walkthrough.js";
+
+const id = (value: string): InstanceId => value as InstanceId;
+const seat = "p1" as PlayerId;
+
+const table = (): GameState =>
+  ({
+    mainScheme: { instanceId: id("scheme") },
+    players: [{ playerId: seat, identity: { instanceId: id("hero") } }],
+  }) as unknown as GameState;
+
+const hurt: Beat = { id: "0", anchor: id("hero"), text: "\u22123", tone: "damage" };
+
+const input = (over: Partial<VillainMotionInput>): VillainMotionInput => ({
+  activation: { enemy: id("rhino"), target: id("hero"), tone: "damage" },
+  floats: [hurt],
+  dealt: [],
+  opening: false,
+  still: false,
+  ...over,
+});
+
+describe("what a villain phase step moves on loose cards", () => {
+  it("holds the table until a lunge strikes, and only for a lunge", () => {
+    const struck = planVillainMotion(input({}))!;
+    expect(struck.releaseAt).toBe(LUNGE_HIT_MS);
+    expect(struck.acts.find((act) => act.kind === "burst")).toMatchObject({ start: LUNGE_HIT_MS });
+    // A Tough card leaving changes no number, and still waits for the blow.
+    const tough: Beat = { ...hurt, text: "TOUGH", tone: "status" };
+    expect(planVillainMotion(input({ floats: [tough] }))!.releaseAt).toBe(LUNGE_HIT_MS);
+    expect(planVillainMotion(input({ activation: null }))!.releaseAt).toBe(0);
+  });
+
+  it("makes what is said on the next step wait for a lunge still to strike", () => {
+    const told = planVillainMotion(input({ activation: null }))!;
+    const waiting = afterStrike(told, 80);
+    expect(waiting.acts[0]).toMatchObject({ start: 80, hit: 80 });
+    expect(waiting.cues).toEqual([{ name: "burst-damage", at: 80 }]);
+    expect(afterStrike(told, 0)).toBe(told);
+  });
+
+  it("only fades under reduced motion: nothing travels, holds the table or sounds", () => {
+    const plan = planVillainMotion(
+      input({ still: true, opening: true, dealt: [{ instanceId: id("card"), playerId: seat }] }),
+    )!;
+    expect(plan.acts.map((act) => act.kind)).toEqual(["burst"]);
+    expect(plan.releaseAt).toBe(0);
+    expect(plan.cues).toEqual([]);
+  });
+
+  it("deals the cards one after another", () => {
+    const dealt = ["a", "b"].map((card) => ({ instanceId: id(card), playerId: seat }));
+    const plan = planVillainMotion(input({ floats: [], activation: null, dealt }))!;
+    expect(plan.acts.map((act) => act.start)).toEqual([0, DEAL_GAP_MS]);
+  });
+});
+
+describe("an attack that is stopped, and the same enemy going again", () => {
+  const attack = (target: string, damageDealt = 3) => ({ targetInstanceId: id(target), damageDealt });
+  const first = attack("hero");
+  const second = attack("ally");
+  const said = (anchor: string, tone: Beat["tone"]): Beat => ({ id: "0", anchor: id(anchor), text: "", tone });
+  const beat = (
+    resolved: ReturnType<typeof attack>,
+    eventType: VillainBeatLike["eventType"],
+    ...floats: Beat[]
+  ): VillainBeatLike => ({
+    ...(eventType ? { eventType } : {}),
+    floats,
+    activation: { kind: "attack", enemyInstanceId: id("rhino"), attackedPlayerId: seat, resolved },
+  });
+  const beats = [
+    beat(first, "attackResolved"),
+    beat(first, "damagePrevented", said("hero", "status")),
+    beat(second, "attackResolved"),
+    beat(second, "damageDealt", said("ally", "damage")),
+  ];
+
+  it("strikes each on its own beat, at its own target", () => {
+    const at = (index: number) => resolvedBetween(beats, index, index + 1, table())?.target ?? null;
+    expect([0, 1, 2, 3].map(at)).toEqual([null, "hero", null, "ally"]);
+  });
+});
+
+describe("the step an attack or a scheme strikes on, in real games' walkthroughs", () => {
+  // Who is made to defend, by which of the offered options is taken.
+  const GAMES = ["rhino", "klaw", "ultron"].flatMap((scenarioId) =>
+    [1, 2].flatMap((seed) =>
+      (["first", "last"] as const).map((picks) => ({ scenarioId, seed, picks, flip: seed === 2 || picks === "last" })),
+    ),
+  );
+
+  it("strikes each resolution once, on the step its card is told what happened", async () => {
+    let strikes = 0;
+    let stopped = 0;
+    let again = 0;
+    for (const game of GAMES) {
+      for (const walkthrough of await villainPhases(game)) {
+        const beats = walkthrough.steps.flatMap((step) => step.beats);
+        const struck: string[] = [];
+        for (let to = 1; to <= beats.length; to++) {
+          const activation = resolvedBetween(beats, to - 1, to, tableAt(walkthrough, to)!);
+          if (!activation) continue;
+          struck.push(activation.enemy);
+          const floats = beats[to - 1]!.floats ?? [];
+          const resolved = beats[to - 1]!.activation?.resolved as
+            | { damageDealt?: number; threatPlaced?: number; targetInstanceId?: string }
+            | null
+            | undefined;
+          // The beat still belongs to the activation: the lunge never waits for the enemy's next one.
+          expect(resolved, `${game.scenarioId} ${game.seed} beat ${to - 1}`).toBeTruthy();
+          expect(beats[to - 1]!.activation!.enemyInstanceId).toBe(activation.enemy);
+          if (resolved!.targetInstanceId) expect(activation.target).toBe(resolved!.targetInstanceId);
+          if ((resolved!.damageDealt ?? resolved!.threatPlaced ?? 0) > 0) {
+            const said = floats.filter((float) => float.anchor === activation.target);
+            if (!said.some((float) => float.tone === "damage" || float.tone === "threat")) stopped++;
+          }
+          strikes++;
+        }
+        const resolutions = new Set(beats.flatMap((beat) => beat.activation?.resolved ?? []));
+        expect(struck.length).toBeLessThanOrEqual(resolutions.size);
+        // Every resolution whose number was told on its own card struck.
+        let seen: object | null = null;
+        let expected = 0;
+        for (const beat of beats) {
+          const resolved = beat.activation?.resolved as
+            | { targetInstanceId?: InstanceId; schemeInstanceId?: InstanceId }
+            | null
+            | undefined;
+          const target = resolved?.targetInstanceId ?? resolved?.schemeInstanceId;
+          if (!resolved || resolved === seen) continue;
+          if (beat.floats?.some((float) => float.anchor === target)) {
+            seen = resolved;
+            expected++;
+          }
+        }
+        expect(struck.length).toBeGreaterThanOrEqual(expected);
+        again += struck.length - new Set(struck).size;
+      }
+    }
+    // The games reach what broke before: a hit that was stopped, and an enemy that goes twice in one phase.
+    expect(strikes).toBeGreaterThan(20);
+    expect(stopped).toBeGreaterThan(0);
+    expect(again).toBeGreaterThan(0);
+  }, 120_000);
+});
+
+/** Each villain phase of a game's first rounds, folded as the villain phase scene folds it. */
+async function villainPhases(game: {
+  scenarioId: string;
+  seed: number;
+  picks: "first" | "last";
+  flip: boolean;
+}): Promise<Walkthrough[]> {
+  const store = new SessionStore(new LocalEngineHost());
+  await store.start({
+    scenarioId: game.scenarioId,
+    difficulty: "standard",
+    players: [{ starterDeckId: "core-spider-man-justice" }, { starterDeckId: "core-captain-marvel-leadership" }],
+    seed: game.seed,
+  });
+  const viewer = store.state.game!.players[0]!.playerId;
+  const phases: Walkthrough[] = [];
+  let walkthrough = emptyWalkthrough(store.state.game!.round);
+  const flipped = new Set<string>();
+  for (let step = 0; step < 200 && !store.state.game!.outcome && store.state.game!.round < 6; step++) {
+    const legal = store.state.legal;
+    if (!legal) break;
+    if (legal.actions.kind === "choice") {
+      const { choice } = legal.actions;
+      const count = Math.max(choice.minSelections, Math.min(1, choice.maxSelections));
+      const offered = game.picks === "first" ? choice.options : [...choice.options].reverse();
+      await store.resolveChoice(offered.slice(0, count).map((o) => o.optionId));
+    } else if (legal.actions.kind === "turn") {
+      const active = (store.state.game!.step as { activePlayerId?: string }).activePlayerId ?? "";
+      const kind: string = game.flip && !flipped.has(active) ? "changeForm" : "endTurn";
+      const next =
+        legal.actions.legal.find((entry) => entry.action.kind === kind) ??
+        legal.actions.legal.find((entry) => entry.action.kind === "endTurn");
+      if (!next) break;
+      flipped.add(active);
+      await store.dispatch(next.example);
+    } else break;
+    if (walkthrough.complete && walkthrough.round !== store.state.game!.round) {
+      phases.push(walkthrough);
+      walkthrough = emptyWalkthrough(store.state.game!.round);
+    }
+    walkthrough = appendWalkthrough(
+      walkthrough,
+      store.state.lastEvents,
+      store.state.game!,
+      viewer,
+      POOL_DEPS,
+      store.state.lastStates,
+    );
+  }
+  return [...phases, walkthrough];
+}
+
+describe("the cursor the table has moved to", () => {
+  it("moves a fresh phase from its first beat, even when the first draw is well into it", () => {
+    expect(motionStep(0, 12).step).toEqual({ from: 0, to: 12 });
+    expect(motionStep(null, 12)).toEqual({ moved: 12, step: null });
+  });
+
+  it("does not play a beat again after the table is drawn one behind for a spotlight", () => {
+    const behind = motionStep(5, 4);
+    expect(behind.step).toBeNull();
+    expect(motionStep(behind.moved, 5).step).toBeNull();
+  });
+});
+
+describe("texts over one card", () => {
+  const card = "villain" as InstanceId;
+  const floats = (["+1 THREAT", "RESOLVED", "+3 THREAT", "STUNNED"] as const).map((text, index) => ({
+    id: `${index}`,
+    anchor: card,
+    text,
+    tone: text.endsWith("THREAT") ? ("threat" as const) : ("status" as const),
+  }));
+
+  it("adds numbers of one kind up in a still plan, and gives them longer", () => {
+    const plan = planVillainMotion({ activation: null, floats, dealt: [], opening: false, still: true })!;
+    expect(plan.acts.map((act) => (act.kind === "burst" ? act.text : act.kind))).toEqual(["+4 THREAT", "STUNNED"]);
+    expect(plan.endAt).toBeGreaterThan(STILL_MS);
+  });
+
+  it("keeps the whole stack inside the table's window", () => {
+    const window = { y: 50, height: 600 };
+    for (const cardY of [60, 340, 640])
+      for (let slot = 0; slot < 6; slot++) {
+        const y = burstY(cardY, 40, 56, slot, window);
+        expect(y).toBeGreaterThanOrEqual(90);
+        expect(y).toBeLessThanOrEqual(610);
+      }
+    expect(burstY(60, 40, 56, 1, window)).toBeGreaterThan(burstY(60, 40, 56, 0, window));
+  });
+});

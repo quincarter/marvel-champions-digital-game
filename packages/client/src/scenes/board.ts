@@ -314,6 +314,8 @@ import {
   type IntentBinding,
 } from "./board/input.js";
 import { BoardMotion } from "./board/motion.js";
+import { VillainMotion } from "./board/loose/villain-motion.js";
+import type { VillainMotionPlan } from "../view/loose-villain-motion.js";
 import { PlayAreaShuffle } from "../view/play-area-shuffle.js";
 import { SchemeScrollState } from "./board/schemes.js";
 import { drawSide } from "./board/side-panel.js";
@@ -387,6 +389,8 @@ const HANDLE_DEPTH = 950;
 /** Emitted on the Board's own `events` on every step of a dock resize (and when it snaps), with the current `VillainDockRects`. */
 export const VILLAIN_DOCK_CHANGED = "villain-dock-changed";
 const VILLAIN_DOCK_TWEEN_MS = 280;
+/** Loose cards: the table narrows as the panel comes in beside it, and widens again once the panel has gone. */
+const VILLAIN_DOCK_SLIDE_MS = 480;
 /** The form cards' fan-out and fold beside the play area (issue #308). */
 const FORM_FAN_TWEEN_MS = 280;
 
@@ -974,6 +978,11 @@ export class BoardScene extends Phaser.Scene {
   }
 
   create(): void {
+    this.#villainMotion = new VillainMotion(this);
+    this.#villainMotion.redraw = () => this.#draw();
+    this.#villainMotionOwed = false;
+    // A slide cut off by the scene stopping leaves no half-taken room behind.
+    this.#dockSlide = null;
     holdGameArt(this);
     this.#replay = activeReplay();
     this.#visit = new AbortController();
@@ -2795,12 +2804,15 @@ export class BoardScene extends Phaser.Scene {
     this.#swap.redrawn();
     // The table's chrome says the phase the rail is on, not the one the engine has already reached.
     // Until a moving card hits, loose cards keep showing the table it set out from.
-    const model: BoardModel = hold
+    const upTo: BoardModel = hold
       ? { ...live, round: hold.round, phase: "villain", stepLabel: hold.stepLabel }
       : this.#motion.loose.heldModel(live);
+    // A villain phase's lunge shows the old numbers until it strikes.
+    const struck = this.#villainMotion?.heldGame(upTo) ?? null;
+    const model = this.#villainMotion?.heldModel(upTo) ?? upTo;
     this.#drawnModel = model;
     this.#drawnGame =
-      hold?.game ?? this.#motion.loose.heldGame(model.perspectiveId) ?? appSession().store.state.game ?? null;
+      struck ?? hold?.game ?? this.#motion.loose.heldGame(model.perspectiveId) ?? appSession().store.state.game ?? null;
     for (const scroll of this.#rowScrolls) scroll.beginDraw();
 
     // The positions cards held under whatever was drawn last — the only place
@@ -2852,16 +2864,19 @@ export class BoardScene extends Phaser.Scene {
     // A card being paid for or a target being picked needs the tab the mission card stands in.
     if (isSmallScreen(formFactorFor(width, height)) && this.#controller.selection.kind !== "idle")
       this.#missionCard?.close(false);
+    // The phase's room is still partly taken while the table widens again.
+    // An open log or mission card takes the side at once, and is never laid out for a panel on its way out.
+    const room = dock ?? (this.#sidePanelOpen() ? null : (this.#dockSlide?.leaving ?? null));
     const layoutOptions: LayoutOptions = {
       ...restingLayoutOptions({ model, chromeExtra, storyRow, guideRail, cardScale }),
       // The open log or mission card takes the tab area; the tab under it comes back when it shuts.
       activeTab: this.#sidePanelOpen() ? "log" : this.#activeTab,
-      ...(dock?.request === "rail"
-        ? { villainDock: this.#dockShown.width }
+      ...(room?.request === "rail"
+        ? this.#slidIn({ villainDock: this.#dockShown.width })
         : this.#sidePanelOpen() && !isSmallScreen(formFactorFor(width, height))
           ? { villainDock: logDockWidthFor(width) }
           : {}),
-      ...(dock?.request === "band" ? villainBandOptions(viewport, this.#dockShown.grow) : {}),
+      ...(room?.request === "band" ? this.#slidIn(villainBandOptions(viewport, this.#dockShown.grow)) : {}),
       ...(this.#reviewHandleShown() ? { reviewHandle: REVIEW_HANDLE_WIDTH } : {}),
       ...(this.#replay ? { replay: true } : {}),
       ...(this.#replayBarTop ? { replayBar: REPLAY_BAR_TOP_RESERVE } : {}),
@@ -2877,7 +2892,16 @@ export class BoardScene extends Phaser.Scene {
     this.#tableScroll = layout.scrollY;
     const scrolling = layout.maxScroll > 0;
     this.#layout = layout;
-    this.#villainDockRects = dock ? villainDockRects(dock.request, layout, this.#dockShown.width) : null;
+    // The panel is given its whole place while it slides in: only the table makes room by degrees.
+    const full =
+      dock && this.#dockSlide
+        ? boardLayout(viewport, {
+            ...layoutOptions,
+            ...(dock.request === "rail" ? { villainDock: dock.width } : {}),
+            ...(dock.request === "band" ? villainBandOptions(viewport, this.#dockShown.grow) : {}),
+          })
+        : layout;
+    this.#villainDockRects = dock ? villainDockRects(dock.request, full, this.#dockShown.width) : null;
 
     const ctx: BoardDrawContext = {
       scene: this,
@@ -3220,17 +3244,21 @@ export class BoardScene extends Phaser.Scene {
     this.#motion.startTravels(previous, this.#frame, layout);
     // Last, so beats and traveling ghosts float above the table rather than
     // under a later panel.
-    this.#motion.drawBeats(
-      new Map([
-        ...[...this.#frame.focusRects].flatMap(([key, chip]): [InstanceId, Rect][] =>
-          key.startsWith("card:") ? [[key.slice(5) as InstanceId, chip]] : [],
-        ),
-        ...this.#frame.hitRects,
-      ]),
-    );
+    // While a villain phase is up on loose cards its own motion shows each number at its step: a command's floating ones
+    // would tell them early, or a second time.
+    if (!(layout.looseCards && (this.#villainReplay !== null || this.#walkthroughLaunching)))
+      this.#motion.drawBeats(
+        new Map([
+          ...[...this.#frame.focusRects].flatMap(([key, chip]): [InstanceId, Rect][] =>
+            key.startsWith("card:") ? [[key.slice(5) as InstanceId, chip]] : [],
+          ),
+          ...this.#frame.hitRects,
+        ]),
+      );
     this.#motion.renderTravels(this.#frame);
     if (layout.looseCards && this.#drawnGame) this.#motion.loose.preload(this.#drawnGame, model.perspectiveId);
     this.#motion.loose.render(this.#frame);
+    this.#villainMotion?.render(this.#frame, this.#drawnGame, layout.tableWindow);
     // Held while the villain-phase walkthrough or the round debrief covers the table: the walkthrough stays up
     // into the next player phase until the player continues or skips it, and every round after the first the
     // ROUND N · PLAYER PHASE band used to spend itself behind it (owner report, 2026-09-29).
@@ -4963,10 +4991,13 @@ export class BoardScene extends Phaser.Scene {
   #viewHeldChange(hold: TableHold | null): void {
     const drawn = hold?.game ?? appSession().store.state.game ?? null;
     const before = this.#drawnGame;
-    if (this.#drawnHeld && this.#layout?.looseCards && before && drawn && drawn !== before) {
+    // An enemy about to lunge has changed nothing yet, and still has to be on screen to go.
+    const going = this.#villainMotionOwed ? (this.#villainMotion?.lunging ?? []) : [];
+    const changed = before && drawn && drawn !== before;
+    if (this.#drawnHeld && this.#layout?.looseCards && (changed || going.length > 0)) {
       this.#revealing = true;
       try {
-        this.#bringIntoView(cardsChangedBetween(before, drawn));
+        this.#bringIntoView([...going, ...(changed ? cardsChangedBetween(before, drawn) : [])]);
       } finally {
         this.#revealing = false;
       }
@@ -5701,11 +5732,27 @@ export class BoardScene extends Phaser.Scene {
     if (current?.request === request && (request !== "rail" || current.width === width) && current.tall === tall)
       return;
     if (!current && request === null) return;
+    // On loose cards the table makes room for a phase that was not there, and takes it back, over the same while the
+    // panel slides. A change from one shape of dock to another still snaps.
+    const slides =
+      this.#layout?.looseCards === true &&
+      (current === null || request === null) &&
+      !appSession().settings.reducedMotion &&
+      this.scene.isActive();
+    const coming = this.#dockSlide;
+    coming?.tween.stop();
+    this.#dockSlide = null;
     const from = this.#dockShown;
     this.#dockTween?.stop();
     this.#dockTween = null;
+    const gone = current ?? coming?.leaving ?? null;
     this.#villainDock = request === null ? null : { request, width, tall };
     const to = { width, grow: tall ? 1 : 0 };
+    if (slides) {
+      this.#dockShown = request === null ? from : to;
+      this.#slideDock(request === null ? gone : null, coming?.in ?? (request === null ? 1 : 0));
+      return;
+    }
     // Only a change of size inside the same shape animates; a new shape, or none, snaps.
     const resize = current !== null && current.request === request && (request === "rail" || request === "band");
     if (!resize || appSession().settings.reducedMotion || !this.scene.isActive()) {
@@ -5735,6 +5782,47 @@ export class BoardScene extends Phaser.Scene {
     });
   }
 
+  /** The dock coming in or going out: how far in it is, and on its way out the shape it had. */
+  #dockSlide: {
+    in: number;
+    readonly leaving: { readonly request: VillainDockRequest } | null;
+    readonly tween: Phaser.Tweens.Tween;
+  } | null = null;
+
+  #slideDock(leaving: { readonly request: VillainDockRequest } | null, start: number): void {
+    const end = leaving ? 0 : 1;
+    const tween = this.tweens.addCounter({
+      from: start,
+      to: end,
+      duration: VILLAIN_DOCK_SLIDE_MS,
+      ease: "Cubic.easeOut",
+      onUpdate: (running) => {
+        if (!this.#dockSlide) return;
+        this.#dockSlide.in = running.getValue() ?? end;
+        this.#draw();
+      },
+      onComplete: () => {
+        this.#dockSlide = null;
+        this.#draw();
+        this.events.emit(VILLAIN_DOCK_CHANGED, this.#villainDockRects);
+      },
+    });
+    this.#dockSlide = { in: start, leaving, tween };
+    this.#draw();
+    this.events.emit(VILLAIN_DOCK_CHANGED, this.#villainDockRects);
+  }
+
+  /** `options` with only as much of the docked phase's room taken as has slid in. */
+  #slidIn(options: Pick<LayoutOptions, "villainDock" | "villainFoot" | "villainBand">): typeof options {
+    const part = this.#dockSlide?.in ?? 1;
+    if (part === 1) return options;
+    return {
+      ...options,
+      ...(options.villainDock ? { villainDock: Math.round(options.villainDock * part) } : {}),
+      ...(options.villainFoot ? { villainFoot: Math.round(options.villainFoot * part) } : {}),
+    };
+  }
+
   /**
    * What the compact identity panel says while the band is tall (TB1): a status tag beside the hero's name and the HP
    * bar's projected range. Null clears it. Only drawn while `setVillainDock("band", _, { tall: true })` is in force.
@@ -5747,6 +5835,16 @@ export class BoardScene extends Phaser.Scene {
 
   /** The villain phase is replaying (not a review): its table chrome while it is behind the engine, null once it has caught up. */
   #villainReplay: { readonly hold: TableHold | null } | null = null;
+  /** The villain phase's motion on a table of loose cards (`board/loose/villain-motion.ts`). */
+  #villainMotion: VillainMotion | null = null;
+  #villainMotionOwed = false;
+
+  /** A step's motion, taken before `setVillainReplay` draws the table it lands on. */
+  landVillainMotion(plan: VillainMotionPlan): void {
+    if (!this.#layout?.looseCards || !this.#villainMotion) return;
+    this.#villainMotion.land(plan, { model: this.#drawnModel, game: this.#drawnGame });
+    this.#villainMotionOwed = true;
+  }
   /** The game the last draw showed: the engine's, or the villain phase replay's beat (`view/table-changes.ts`). */
   #drawnGame: GameState | null = null;
   /** The model the last draw drew (dev e2e hook: whose side, and how its hand shows). */
@@ -5767,7 +5865,9 @@ export class BoardScene extends Phaser.Scene {
       was?.hold?.stepLabel === replay?.hold?.stepLabel &&
       sameFacedown(was?.hold, replay?.hold) &&
       (was?.hold === null) === (replay?.hold === null);
-    if (same) return;
+    if (replay === null) this.#villainMotion?.finish();
+    if (same && !this.#villainMotionOwed) return;
+    this.#villainMotionOwed = false;
     this.#villainReplay = replay;
     holdTableGame(replay?.hold?.game ?? null);
     // Pause's log and the report read what the table shows: nothing of a phase the rail has not shown yet.

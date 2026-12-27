@@ -182,8 +182,10 @@ import {
   outcomeEndsReplay,
   outcomeReleasable,
   seatHeadingName,
+  tableAt,
   tableHoldOf,
 } from "../view/villain-replay.js";
+import { motionStep, planVillainMotion, resolvedBetween } from "../view/loose-villain-motion.js";
 import {
   activationHeadline,
   activationHiddenFace,
@@ -399,6 +401,9 @@ function withoutDecision(state: SessionState): SessionState {
   return { ...state, game: { ...game, pendingChoice: null } };
 }
 
+/** A reveal cursor that jumps further than this has caught up, not stepped on. */
+const MOST_BEATS_MOVED = 4;
+
 export class VillainPhaseOverlay extends Phaser.Scene {
   #walkthrough: Walkthrough = emptyWalkthrough(1);
   #revealed = 0;
@@ -531,6 +536,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#recapScrolls.forEach((scroll) => scroll.reset());
     this.#walkthrough = walkthroughSeededFrom(1, data?.surgeDealt, data?.dealtBefore);
     this.#revealed = 0;
+    // A fresh phase moves from its first beat (under reduced motion the first draw is already well into it); one brought
+    // back, resumed or read again, lands with nothing moving.
+    this.#movedTo = data?.seed || data?.review ? null : 0;
     this.#version = -2;
     if (data?.seed && !data.review) {
       this.#walkthrough = walkthroughFromSeed(data.seed, 1, data.surgeDealt, this.#viewer(appSession().store.state));
@@ -1186,6 +1194,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         // recap then compares against the table just before it.
         if (totalBeatsOf(this.#walkthrough) < before || this.#walkthrough.round !== round) {
           this.#revealed = 0;
+          this.#movedTo = 0;
           this.#released = new Set();
           this.#spotlit = new Set();
           // A spotlight from the phase before does not play over this one.
@@ -2186,6 +2195,31 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     }
   }
 
+  /** Where the table's motion has got to in the reveal; null before the phase's first draw. */
+  #movedTo: number | null = null;
+
+  /** Has the table play what this step of the reveal changes on it (`view/loose-villain-motion.ts`). */
+  #moveTable(game: GameState): void {
+    const { moved, step } = motionStep(this.#movedTo, this.#revealed);
+    this.#movedTo = moved;
+    if (!step) return;
+    const { from, to } = step;
+    const after = to >= totalBeatsOf(this.#walkthrough) ? game : tableAt(this.#walkthrough, to);
+    if (!after) return;
+    const beats = this.#walkthrough.steps.flatMap((step) => step.beats);
+    const facedownAt = (at: number) => tableHoldOf(this.#walkthrough, at)?.facedown ?? [];
+    const dealtBefore = new Set(facedownAt(from).map((card) => card.instanceId));
+    const plan = planVillainMotion({
+      activation: resolvedBetween(beats, from, to, after),
+      floats: beats.slice(from, to).flatMap((beat) => beat.floats ?? []),
+      dealt: facedownAt(to).filter((card) => !dealtBefore.has(card.instanceId)),
+      opening: from === 0,
+      // A catch-up (Skip, reduced motion's jump from stop to stop) moves nothing, and fades what it passed.
+      still: appSession().settings.reducedMotion || to - from > MOST_BEATS_MOVED,
+    });
+    if (plan) this.#boardScene()?.landVillainMotion(plan);
+  }
+
   #drawNow(): void {
     // Already fading out (Skip, Continue, Esc, or the auto-close timer) — a
     // beat arriving mid-fade must not redraw the panel out from under the tween.
@@ -2201,6 +2235,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     // The table keeps the round and step the rail is on while the engine's run is ahead of it, and has no End turn or
     // Undo until the phase closes (`BoardScene.setVillainReplay`).
     if (!this.#review) {
+      this.#moveTable(game);
       this.#boardScene()?.setVillainReplay({
         hold: tableHoldOf(
           this.#walkthrough,
