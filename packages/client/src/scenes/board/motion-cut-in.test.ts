@@ -54,6 +54,9 @@ const attack = [
   { type: "cardExhausted", instanceId: "ally" },
   { type: "damageDealt", sourceInstanceId: "ally", targetInstanceId: "minion", amount: 2 },
 ] as unknown as GameEvent[];
+const hit = [
+  { type: "damageDealt", sourceInstanceId: null, targetInstanceId: "hero", amount: 3 },
+] as unknown as GameEvent[];
 const draw = {
   type: "cardMoved",
   instanceId: "drawn",
@@ -94,5 +97,14 @@ describe("a motion cut off while the table is held", () => {
     motion.startTravels(frame, frame, {} as BoardLayout);
     expect(travelsFrom).not.toHaveBeenCalled();
     expect(motion.isArriving("drawn" as InstanceId)).toBe(false);
+  });
+
+  it("counts no health down while a villain phase tells each hit at its own step", () => {
+    const motion = setUp();
+    motion.loose.finish();
+    motion.land(hit, game, landing);
+    expect(motion.hpTick("hero" as InstanceId)).not.toBeNull();
+    motion.toldByPhase = true;
+    expect(motion.hpTick("hero" as InstanceId)).toBeNull();
   });
 });

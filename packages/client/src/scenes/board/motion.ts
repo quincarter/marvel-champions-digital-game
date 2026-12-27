@@ -261,6 +261,12 @@ export class BoardMotion {
   /** A threat meter counting tween in progress, by scheme. */
   #threatTicks = new Map<InstanceId, { readonly tick: ThreatTick; readonly startedAt: number }>();
 
+  /**
+   * Whether a villain phase is showing each change at its own step (loose cards): the counts, stamps and turns a
+   * command's events start here are then not shown, since the cards still show the table from before them.
+   */
+  toldByPhase = false;
+
   constructor(scene: Phaser.Scene) {
     this.#scene = scene;
     this.#loss = new LossCalloutStrip(scene);
@@ -811,7 +817,7 @@ export class BoardMotion {
 
   /** The status pip/tag at `instanceId` for `status`, if it was just given and is still within its stamp window. */
   statusStamp(instanceId: InstanceId, status: StatusName): StatusStampState | null {
-    if (appSession().settings.reducedMotion) return null;
+    if (this.toldByPhase || appSession().settings.reducedMotion) return null;
     const byStatus = this.#statusStamps.get(instanceId);
     const startedAt = byStatus?.get(status);
     if (startedAt === undefined) return null;
@@ -826,7 +832,7 @@ export class BoardMotion {
 
   /** Ghosts of statuses this card just lost, still fading — the real pip is already gone from `panel.statuses`. */
   statusGhosts(instanceId: InstanceId): readonly StatusGhostState[] {
-    if (appSession().settings.reducedMotion) return [];
+    if (this.toldByPhase || appSession().settings.reducedMotion) return [];
     const list = this.#statusGhosts.get(instanceId);
     if (!list || list.length === 0) return [];
     const now = this.#scene.time.now;
@@ -843,7 +849,7 @@ export class BoardMotion {
 
   /** The card's flash in the hue of a status card it just lost, if still running. */
   statusClearFlash(instanceId: InstanceId): StatusClearFlashState | null {
-    if (appSession().settings.reducedMotion) return null;
+    if (this.toldByPhase || appSession().settings.reducedMotion) return null;
     const entry = this.#statusClearFlashes.get(instanceId);
     if (!entry) return null;
     const elapsed = this.#scene.time.now - entry.startedAt;
@@ -861,7 +867,7 @@ export class BoardMotion {
 
   /** A card-shaped panel's exhaust turn in progress, if any. */
   exhaustMotion(instanceId: InstanceId): ExhaustMotionState | null {
-    if (appSession().settings.reducedMotion) return null;
+    if (this.toldByPhase || appSession().settings.reducedMotion) return null;
     const entry = this.#exhaustMotions.get(instanceId);
     if (!entry) return null;
     const elapsed = this.#scene.time.now - entry.startedAt;
@@ -879,7 +885,7 @@ export class BoardMotion {
 
   /** An HP counting tween in progress for this card, if any. */
   hpTick(instanceId: InstanceId): HpTickState | null {
-    if (appSession().settings.reducedMotion) return null;
+    if (this.toldByPhase || appSession().settings.reducedMotion) return null;
     const entry = this.#hpTicks.get(instanceId);
     if (!entry) return null;
     const elapsed = this.#scene.time.now - entry.startedAt;
@@ -897,7 +903,7 @@ export class BoardMotion {
 
   /** A Hero Red border flash for a character just defeated, if this panel is still the one being drawn. */
   defeatFlash(instanceId: InstanceId): DefeatFlashState | null {
-    if (appSession().settings.reducedMotion) return null;
+    if (this.toldByPhase || appSession().settings.reducedMotion) return null;
     const startedAt = this.#defeatFlashes.get(instanceId);
     if (startedAt === undefined) return null;
     const duration = motion.damageMs * 1.5;
@@ -912,7 +918,7 @@ export class BoardMotion {
 
   /** The threat meter's counting tween in progress for this scheme, if any. */
   threatTick(schemeInstanceId: InstanceId): ThreatTickState | null {
-    if (appSession().settings.reducedMotion) return null;
+    if (this.toldByPhase || appSession().settings.reducedMotion) return null;
     const entry = this.#threatTicks.get(schemeInstanceId);
     if (!entry) return null;
     const elapsed = this.#scene.time.now - entry.startedAt;

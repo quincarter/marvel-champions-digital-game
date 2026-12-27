@@ -2963,6 +2963,10 @@ export class BoardScene extends Phaser.Scene {
 
     if (layout.looseCards && this.#drawnGame) this.#drawnModel = model = withCampaignCards(this.#drawnGame, model);
 
+    // While a villain phase is up on loose cards its own motion shows each change at its step: a command's counts and
+    // floating numbers would tell them early, or a second time.
+    this.#motion.toldByPhase =
+      layout.looseCards === true && (this.#villainReplay !== null || this.#walkthroughLaunching);
     const ctx: BoardDrawContext = {
       scene: this,
       art: this.#art,
@@ -3332,9 +3336,7 @@ export class BoardScene extends Phaser.Scene {
     this.#motion.startTravels(previous, this.#frame, layout);
     // Last, so beats and traveling ghosts float above the table rather than
     // under a later panel.
-    // While a villain phase is up on loose cards its own motion shows each number at its step: a command's floating ones
-    // would tell them early, or a second time.
-    if (!(layout.looseCards && (this.#villainReplay !== null || this.#walkthroughLaunching)))
+    if (!this.#motion.toldByPhase)
       this.#motion.drawBeats(
         new Map([
           ...[...this.#frame.focusRects].flatMap(([key, chip]): [InstanceId, Rect][] =>
