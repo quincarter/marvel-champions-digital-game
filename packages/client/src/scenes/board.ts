@@ -6382,7 +6382,7 @@ export class BoardScene extends Phaser.Scene {
     const g = this.add.graphics().setDepth(HANDLE_DEPTH);
     g.fillStyle(surface.ink.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
     g.lineStyle(2, accent.heroRed.hex, 1).strokeRect(rect.x + 1, rect.y + 1, rect.width, rect.height - 2);
-    const words = handleWords(review!.round, rect.height);
+    const { words, turned } = handleWords(review!.round, rect.height);
     const handleLabel = this.add
       .text(
         rect.x + rect.width / 2,
@@ -6391,7 +6391,7 @@ export class BoardScene extends Phaser.Scene {
         textStyle({ ...typeRole.label, size: 13 }, surface.paper.hex),
       )
       .setOrigin(0.5)
-      .setAngle(-90)
+      .setAngle(turned ? -90 : 0)
       .setDepth(HANDLE_DEPTH);
     // Turned on its side, its length runs along the handle's height.
     const spacing = handleLabel.letterSpacing;
@@ -6400,8 +6400,14 @@ export class BoardScene extends Phaser.Scene {
     const settle = (top: number): void => {
       if (top === taken || !handleLabel.active) return;
       taken = top;
-      fitTight(handleLabel.setText(words).setLetterSpacing(spacing), rect.height - (top === 0 ? 16 : top + 8), 13);
-      handleLabel.setY(Math.max(rect.y + rect.height / 2, rect.y + top + handleLabel.width / 2));
+      fitTight(
+        handleLabel.setText(words).setLetterSpacing(spacing),
+        turned ? rect.height - (top === 0 ? 16 : top + 8) : rect.width - 6,
+        13,
+      );
+      handleLabel.setY(
+        Math.max(rect.y + rect.height / 2, rect.y + top + (turned ? handleLabel.width : handleLabel.height) / 2),
+      );
     };
     settle(0);
     const zone = this.add

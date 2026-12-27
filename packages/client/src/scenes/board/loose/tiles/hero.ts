@@ -5,7 +5,7 @@
 
 import { t } from "../../../../i18n/translate.js";
 import { appSession } from "../../../../session.js";
-import { ink, surface, typeRole } from "../../../../tokens.js";
+import { ink, signal, surface, typeRole } from "../../../../tokens.js";
 import { textStyle } from "../../../../ui/theme.js";
 import { fitWrapped, McButton } from "../../../../ui/widgets.js";
 import type { BoardModel, CharacterPanel } from "../../../../view/board-model.js";
@@ -22,6 +22,7 @@ import {
   apartPlaces,
   CONTROLS,
   controlsRoom,
+  groupsLeast,
   playPlaces,
   restTiles,
   tileGrid,
@@ -34,7 +35,7 @@ import { drawDealtPile } from "../../dealt-pile.js";
 import { drawTeamUpRing } from "../../team-up-badge.js";
 import { focusKey } from "../../selection.js";
 import { drawFormCards, drawPlayAreaSort, drawSeparateDecks } from "../../zones.js";
-import { drawGroupTile } from "../group-tile.js";
+import { drawGroupTile, usableNow } from "../group-tile.js";
 import { drawBarePile } from "../piles.js";
 import { choosingAmong, GROUP_NAMES, noteTab, scrollOf, stackOf, type Stack } from "../play-area.js";
 import { drawPictureTile } from "./picture-tile.js";
@@ -42,6 +43,8 @@ import { drawPictureTile } from "./picture-tile.js";
 /** The first player token lies over the hero's top right corner, clear of the numbers at the left. */
 const TOKEN = 30;
 const LEAST_RING = 26;
+/** The least a second deck, or a form card, is drawn in. */
+const OWN_DECKS_LEAST = 64;
 const RING_CLEAR = { top: 24, foot: 42 } as const;
 
 export function drawTileIdentity(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
@@ -111,19 +114,25 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   const ownParts = model.formCards.length + (model.separateDecks.length > 0 ? 2 : 0);
   const controls = controlsRoom(rect, apart && allies.length > 0);
   const buttons = model.myPlayArea.length < 2 ? 0 : controls.width;
-  const places = apart ? apartPlaces(rect, myPiles, allies.length, others.length + ownParts, buttons) : null;
+  // A second deck or a form card is on no sheet, so it keeps its place.
+  const groupsWidth = groupsLeast(kinds.length);
+  const needs = { width: ownParts > 0 ? OWN_DECKS_LEAST : groupsWidth, keep: ownParts > 0 };
+  const places = apart ? apartPlaces(rect, myPiles, allies.length, others.length + ownParts, buttons, needs) : null;
   const { allies: allyArea, rest } = places ?? playPlaces(rect, me, myPiles);
   drawRow(ctx, "ally", allyArea, allies, (apart ? tileGrid : tileRows)(allyArea, allies.length, ALLY_TILE).slots, tabs);
 
   const own = drawControls(ctx, rest, places?.controls ?? null, model.myPlayArea.length, controls.sort);
-  const room = drawOwnDecks(ctx, own, model, apart);
+  const room = drawOwnDecks(ctx, own, model, apart, groupsWidth);
   if (others.length === 0) {
     if (model.myPlayArea.length === 0) drawEmpty(ctx, room);
     return;
   }
-  // No room beside the allies: they are on the "All" sheet.
-  if (places?.rest.width === 0) return;
   const cards = others.flatMap((stack) => [stack.front, ...stack.under]);
+  // No room beside the allies or a second deck: they are on the "All" sheet.
+  if (apart && room.width < Math.min(groupsWidth, own.width || 1)) {
+    if (cards.some((panel) => usableNow(ctx, panel))) markUsable(ctx);
+    return;
+  }
   const layout = restTiles(
     room,
     kinds.map((kind) => ({ kind, count: stacks.get(kind)!.length })),
@@ -134,6 +143,12 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   else
     for (const { kind, rect: at } of layout.groups)
       drawGroupTile(ctx, at, kind, t(GROUP_NAMES[kind]), stacks.get(kind)!);
+}
+
+/** The gold edge a group's tile has while a card in it can be used, on the button that stands for them all. */
+function markUsable(ctx: BoardDrawContext): void {
+  const all = ctx.frame.focusRects.get(focusKey({ kind: "playGroup", group: "ally" }));
+  if (all) ctx.scene.add.graphics().lineStyle(2, signal.caution.hex, 1).strokeRect(all.x, all.y, all.width, all.height);
 }
 
 /**
@@ -232,7 +247,7 @@ function drawRow(
  * The hero's form cards and second decks at the left of the rest, or over it in a tall place; returns the room they
  * leave.
  */
-function drawOwnDecks(ctx: BoardDrawContext, whole: Rect, model: BoardModel, apart: boolean): Rect {
+function drawOwnDecks(ctx: BoardDrawContext, whole: Rect, model: BoardModel, apart: boolean, groups: number): Rect {
   const forms = model.formCards;
   const decks = model.separateDecks;
   const parts = forms.length + (decks.length > 0 ? 1 : 0);
@@ -241,7 +256,8 @@ function drawOwnDecks(ctx: BoardDrawContext, whole: Rect, model: BoardModel, apa
   const rest = over ? { ...whole, height: Math.min(130, Math.round(whole.height * 0.48)) } : whole;
   const card = (rest.height - 28) / 1.4;
   const each = Math.min(
-    (rest.width * 0.55) / parts,
+    // All of a place too narrow for the cards beside them too.
+    (rest.width * (apart && rest.width * 0.45 < groups ? 1 : 0.55)) / parts,
     Math.max(56, decks.some((deck) => deck.hasDiscard) ? card * 2 + 6 : card * 1.4),
   );
   const width = Math.round(lerp(each * parts + TILE_GAP * (parts - 1), rest.width, ctx.formFan.t));

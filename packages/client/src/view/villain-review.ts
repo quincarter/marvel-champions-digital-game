@@ -7,6 +7,7 @@
  * when the Board shows the handle and which way the docked phase slides.
  */
 import type { GameState, PlayerId } from "@mc/engine";
+import { t } from "../i18n/translate.js";
 import type { FormFactor, Rect, TableSide } from "./layout.js";
 import type { Walkthrough } from "./villain-walkthrough.js";
 
@@ -88,9 +89,12 @@ export const SIDE_HANDLE_ROOM = SIDE_HANDLE + 16;
 /** Lower than this the handle names the round alone. */
 const SHORT_HANDLE = 150;
 
-/** What the handle says at this height. */
-export const handleWords = (round: number, height: number): string =>
-  height < 60 ? "◂" : height < SHORT_HANDLE ? `◂ RD ${round}` : `◂ ROUND ${round} VILLAIN PHASE`;
+/** What the handle says at this height, and whether it reads up the handle or, on the lowest, across it. */
+export function handleWords(round: number, height: number): { readonly words: string; readonly turned: boolean } {
+  if (height < 60) return { words: t("board.round", { round }), turned: false };
+  const words = height < SHORT_HANDLE ? t("board.round", { round }) : t("board.reviewHandle", { round });
+  return { words: `◂ ${words}`, turned: true };
+}
 
 /**
  * The height the handle centers on: level with the play area (the owner, 2026-10-14), but only the part of it inside

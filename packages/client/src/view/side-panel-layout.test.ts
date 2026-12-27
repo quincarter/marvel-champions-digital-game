@@ -27,6 +27,7 @@ import {
   visibleSideRect,
   type SideBlock,
   type SideStackInput,
+  sideTagRoom,
 } from "./side-panel-layout.js";
 
 const hero: TableSide = {
@@ -348,4 +349,23 @@ it("puts what a low side has no room for behind the +N in its stat row, and draw
   expect(plan.more?.count).toBe(plan.folded.length);
   expect(plan.folded.length).toBeGreaterThan(0);
   expect(plan.top).toBeGreaterThanOrEqual(90);
+});
+
+it("leaves a word about a low side's character its picture, clear of the name and the statuses", () => {
+  const shown: Rect = { x: 180, y: 60, width: 195, height: 130 };
+  const info: Rect = { x: 200, y: 95, width: 169, height: 91 };
+  const plan = {
+    name: { x: 200, y: 115, width: 169, height: 22 },
+    pills: { x: 200, y: 98, width: 169, height: 14 },
+    top: 98,
+  };
+  const { area, avoid } = sideTagRoom(shown, info, 80, plan, 60, "right", true);
+  // Measured from the side's own corner.
+  expect(area).toEqual({ x: 20, y: 23, width: 169, height: 54 });
+  expect(avoid[0]).toEqual({ x: 129, y: 55, width: 60, height: 22 });
+  expect(avoid).toHaveLength(2);
+  // A tall side has the picture alone, down to where the writing starts.
+  const tall = sideTagRoom(shown, info, 80, plan, 60, "right", false);
+  expect(tall.avoid).toEqual([]);
+  expect(tall.area.height).toBe(98 - 3 - 83);
 });

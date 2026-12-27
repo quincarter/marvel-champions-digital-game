@@ -95,6 +95,14 @@ const FAN_COLUMN = 96;
 const PHONE_COLUMN = 52;
 const isPhoneHand = ({ formFactor }: BoardDrawContext): boolean =>
   formFactor === "phone" || formFactor === "phoneLandscape";
+/**
+ * A phone's hand this low keeps its cards near their usual size and shows their names: over a villain phase docked right
+ * under it, their feet run behind that.
+ */
+const LOW_HAND = 74;
+const LOW_FAN = 92;
+const LEAST_SORT = 24;
+const isLowHand = (ctx: BoardDrawContext, rect: Rect): boolean => isPhoneHand(ctx) && rect.height < LOW_HAND;
 const fanColumn = (ctx: BoardDrawContext): number => (isPhoneHand(ctx) ? PHONE_COLUMN : FAN_COLUMN);
 
 /** The fanned card each hand last scrolled into view for focus. */
@@ -281,7 +289,10 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
   });
   // The fan's foot runs off the screen's own edge, never onto buttons under the hand.
   const hang = fanned && rect.y + rect.height >= scene.scale.gameSize.height - 24;
-  const bottom = hang ? scene.scale.gameSize.height : rect.y + rect.height - 4;
+  const foot = rect.y + rect.height;
+  // With no row of buttons under it, the villain phase's panel is: opaque, over this scene and its presses.
+  const docked = fanned && !hang && isLowHand(ctx, rect) && ctx.zones.actionBar?.height === 0;
+  const bottom = hang ? scene.scale.gameSize.height : docked ? rect.y + LOW_FAN : foot - 4;
   const fanCards = fanned
     ? looseFan(
         { x: row.cardArea.x, y: top + FAN_HEADROOM, width: row.cardArea.width, height: bottom - top - FAN_HEADROOM },
@@ -338,7 +349,9 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
     const focused = model.hand.findIndex((card) => card.instanceId === ctx.focusedCard);
     const under = fanCards[focused];
     // Presses are clipped only where the row scrolls: an unscrolled fan's outer cards lean past the card area.
-    const clip = hand.canScroll ? { x: row.cardArea.x, y: 0, width: row.cardArea.width, height: bottom } : null;
+    const across = hand.canScroll ? row.cardArea : rect;
+    const clip =
+      hand.canScroll || docked ? { x: across.x, y: 0, width: across.width, height: docked ? foot : bottom } : null;
     if (clip) ctx.frame.handStrip.push({ ...clip, y: rect.y, height: rect.height });
     const drawn = drawFan(
       ctx,
@@ -357,7 +370,7 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
                 drawHandCard(ctx, rectAt, card, payment, discard, clip, {
                   seen: slot.seen,
                   covered: under && index > focused ? Math.max(0, under.x + under.width + 8 - slot.x) : 0,
-                  foot: bottom,
+                  foot: docked ? foot : bottom,
                 });
               },
         };
@@ -494,13 +507,17 @@ function drawHandColumn(ctx: BoardDrawContext, rect: Rect, model: BoardModel): v
   const words = model.handHidden
     ? t(model.handHiddenByPeril ? "hand.hiddenPeril" : "hand.hidden", { count: model.handLimit })
     : t("board.hand.caption", { limit: model.handLimit, size: model.myHandSize });
-  const caption = label(scene, x, rect.y + 4, words.replace(" · ", "\n"), typeRole.label, surface.paper.hex, ink.label);
+  const low = isLowHand(ctx, rect) && !model.handHidden;
+  // Too low for its size and its limit over the button: its size.
+  const shown = low ? words.split(" · ")[0]! : words.replace(" · ", "\n");
+  const caption = label(scene, x, rect.y + (low ? 2 : 4), shown, typeRole.label, surface.paper.hex, ink.label);
   if (model.handHidden) caption.setWordWrapWidth(width, true);
   else fitTight(caption, width, typeRole.label.size);
-  let y = caption.y + caption.height + 6;
-  if (!model.handHidden && model.hand.length >= 2) {
+  let y = caption.y + caption.height + (low ? 3 : 6);
+  const sortHeight = low ? Math.min(38, rect.y + rect.height - 3 - y) : phone ? 38 : 32;
+  if (!model.handHidden && model.hand.length >= 2 && sortHeight >= LEAST_SORT) {
     const order = appSession().settings.handOrder;
-    const chip: Rect = { x, y, width, height: phone ? 38 : 32 };
+    const chip: Rect = { x, y, width, height: sortHeight };
     const button = new McButton(scene, {
       kind: "secondary",
       // On two lines, what it does over the order it shows.
@@ -832,6 +849,8 @@ function paintHandSlot(
 
 /** The price chip's height and the gap under it: a tag down a card's side starts below them. */
 const UNDER_PRICE = 3 + 18 + 4;
+/** A tag that reads up a card needs this much of it. */
+const LEAST_UPWARD = 44;
 
 /** A reason tag read bottom to top down the strip of a fanned card that shows, under its price. */
 function drawSidewaysTag(
@@ -843,6 +862,26 @@ function drawSidewaysTag(
   const strip = Math.min(slot.width, shown.seen) - shown.covered;
   const length = Math.min(slot.y + slot.height, shown.foot) - slot.y - UNDER_PRICE - 4;
   const ink = tag.ground === signal.caution.hex ? surface.inkOnHue.hex : surface.paper.hex;
+  if (length < LEAST_UPWARD) {
+    // Too little of a low hand's card shows to read up it: across it, at the foot of what shows, where its words fit
+    // whole. One that only says why a dimmed card waits gives way to the card's price.
+    const across = ctx.scene.add
+      .text(slot.x + 3 + shown.covered, slot.y + UNDER_PRICE, caseOf(typeRole.label, tag.text), {
+        ...textStyle(typeRole.label, ink),
+        fontSize: `${minType.desktopBody}px`,
+      })
+      .setLetterSpacing(0)
+      .setPadding(3, 1, 3, 1)
+      .setBackgroundColor(cssOf(tag.ground));
+    across.setWordWrapWidth(strip - 12);
+    const y = Math.min(across.y, shown.foot - across.height - 1);
+    if (across.width <= strip - 4 && (y >= across.y - 8 || tag.ground !== surface.ink.hex)) {
+      ctx.frame.handTags.push(across.setY(y));
+      return;
+    }
+    across.destroy();
+    if (tag.ground === surface.ink.hex) return;
+  }
   const text = ctx.scene.add
     .text(slot.x + 3 + shown.covered, slot.y + UNDER_PRICE, caseOf(typeRole.label, tag.text), {
       ...textStyle(typeRole.label, ink),

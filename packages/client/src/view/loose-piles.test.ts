@@ -93,6 +93,8 @@ it("stands two piles one over the other in a tall place and side by side in a wi
     { x: 10, y: 20, width: 50, height: 50 },
     { x: 10, y: 74, width: 50, height: 50 },
   ]);
+  // Too low to stack: a count is still read.
+  for (const slot of stackedPileSlots({ x: 0, y: 0, width: 60, height: 44 }, 2)) expect(slot.height).toBe(44);
   expect(stackedPileSlots(wide, 2)).toEqual([
     { x: 10, y: 20, width: 50, height: 50 },
     { x: 64, y: 20, width: 50, height: 50 },

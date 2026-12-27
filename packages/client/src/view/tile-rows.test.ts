@@ -92,6 +92,40 @@ describe("tiles in a column beside the villain's", () => {
     expect(rectsOverlap(at.mainArea, at.sideArea)).toBe(false);
   });
 
+  it("narrows the main scheme before a side scheme goes out of sight, and never scrolls a single one away", () => {
+    const team = schemeTiles({ x: 0, y: 0, width: 204, height: 44 }, 1, 2, true);
+    expect(team.sides.scrolls).toBe(false);
+    for (const slot of team.sides.slots) expect(inside(slot, team.sideArea)).toBe(true);
+    const row: Rect = { x: 0, y: 0, width: 104, height: 44 };
+    const least = schemeTiles(row, 1, 1, true);
+    expect(least.together).toBeUndefined();
+    expect(inside(least.mains.slots[0]!, row)).toBe(true);
+    expect(rectsOverlap(least.mainArea, least.sideArea)).toBe(false);
+  });
+
+  it("gives each group a tile wide enough to press, however few cards it holds", () => {
+    const groups = restTiles(
+      { x: 0, y: 0, width: 85, height: 60 },
+      [
+        { kind: "upgrade", count: 14 },
+        { kind: "support", count: 2 },
+      ],
+      true,
+      true,
+    );
+    if (groups.mode !== "groups") throw new Error("expected groups");
+    for (const { rect } of groups.groups) expect(rect.width).toBeGreaterThanOrEqual(40);
+  });
+
+  it("keeps the place of a second deck, which no sheet shows, beside the allies", () => {
+    const row: Rect = { x: 0, y: 0, width: 172, height: 49 };
+    const piles: Rect = { x: 112, y: 0, width: 60, height: 49 };
+    expect(apartPlaces(row, piles, 1, 3, 46).rest.width).toBe(0);
+    const at = apartPlaces({ ...row, width: 180 }, null, 2, 3, 46, { width: 64, keep: true });
+    expect(at.rest.width).toBeGreaterThanOrEqual(64);
+    expect(at.allies.width).toBeGreaterThanOrEqual(ALLY_TILE.minWidth - 1);
+  });
+
   it.each([
     [2, 0],
     [2, 3],

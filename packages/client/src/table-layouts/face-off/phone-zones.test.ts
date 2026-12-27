@@ -76,6 +76,9 @@ describe.each(PHONES)("both faces on a phone: %s", (_name, width, height) => {
       expect(rect.y, name).toBeGreaterThanOrEqual(chrome.y + chrome.height);
       if (!name.endsWith("numbers"))
         expect(rect.y + rect.height - at.tableWindow.y, name).toBeLessThanOrEqual(at.contentHeight);
+      // In sight as the table stands, not only once it is scrolled.
+      if (["threat", "enemies", "team"].includes(name) || (name.endsWith("numbers") && height > width))
+        expect(inside(rect, at.tableWindow), `${name} in sight`).toBe(true);
       for (const [other, against] of zones.slice(index + 1))
         expect(rectsOverlap(rect, against), `${name} over ${other}`).toBe(false);
     });
@@ -114,6 +117,22 @@ describe.each(PHONES)("both faces on a phone: %s", (_name, width, height) => {
       expect(open!.piles).toBe(short!.piles);
     },
   );
+
+  it.skipIf(height < 360)("keeps engaged enemies in sight at every Card size, with the villain phase docked", () => {
+    for (const playerCount of [1, 2, 4])
+      for (const cardScale of [1, 1.25, 1.5])
+        for (const villainFoot of width > height ? [0, 89, 140] : [0, 158, 192])
+          for (const chromeExtra of [0, 44]) {
+            const at = smallZones(inputFor(width, height, { playerCount, cardScale, villainFoot, chromeExtra }));
+            // A turn row over a phase opened to read leaves the smallest screens one low row.
+            const squeezed = chromeExtra > 0 && villainFoot >= 140 && Math.min(width, height) < 400;
+            const enemies = squeezed ? (width > height ? 2 : 3) : 5;
+            const { rows } = enemyTiles(at.zones.enemies!, enemies, 0, true);
+            const name = `${playerCount} at ${cardScale}, ${villainFoot} and ${chromeExtra}`;
+            expect(rows.scrolls, name).toBe(false);
+            for (const slot of rows.slots) expect(inside(slot, at.tableWindow), name).toBe(true);
+          }
+  });
 
   it("stands on one screen, alone or with a team, with nothing to scroll", () => {
     for (const playerCount of [1, 4]) {

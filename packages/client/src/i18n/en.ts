@@ -1982,6 +1982,7 @@ export const en = {
   "board.evidence": "EVIDENCE",
   "board.evidenceShort": "EVID.",
   "board.round": "RD {round}",
+  "board.reviewHandle": "ROUND {round} VILLAIN PHASE",
   "board.phase.player": "PLAYER",
   "board.phase.villain": "VILLAIN",
   "board.firstPlayer": "1ST PLAYER",

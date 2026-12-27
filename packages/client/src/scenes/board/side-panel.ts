@@ -270,10 +270,11 @@ export function drawSide(
 
   const taps: Tap[] = [];
   const blocks = blocksOf(ctx, panel, options, info.width, dim, taps);
+  const notesCeiling = seatBadges.length > 0 ? ceiling + MIN_RING + 4 : ceiling;
   const plan = planSideStack({
     info,
-    // The notes fold sooner on a low side whose Team-Up rings need the room over them.
-    ceiling: low ? lowCeiling(rect, seatBadges.length > 0 ? ceiling + MIN_RING + 4 : ceiling) : ceiling,
+    // The notes fold sooner where Team-Up rings need the room over them.
+    ceiling: low ? lowCeiling(rect, notesCeiling) : notesCeiling,
     statHeight: sizes.statHeight,
     hpHeight: panel.hp ? sizes.hpHeight : 0,
     nameHeight: Math.ceil(name.height),
@@ -292,7 +293,8 @@ export function drawSide(
   pills.forEach((pill, index) => {
     const place = flow.places[index]!;
     const at: Rect = {
-      x: plan.pills!.x + place.x,
+      // The width given up to the token is at the outer edge, where it lies.
+      x: plan.pills!.x + (pillRoom - besideToken) + place.x,
       y: plan.pills!.y + place.row * (size.height + size.gap),
       width: place.width,
       height: size.height,

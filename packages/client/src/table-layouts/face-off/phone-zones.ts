@@ -14,8 +14,13 @@ const GAP = 6;
 
 /** The piles' column at its narrowest and widest, and the width of two side by side. */
 const PILES = { min: 44, max: 60, beside: 92, shared: 60 } as const;
-/** Squeezed under this by a villain phase that asks something, or by banners, an upright table scrolls. */
-const TABLE_FLOOR = 290;
+/**
+ * Upright: what holds the faces, the schemes and two rows of enemies over the piles. With less, the hand gives up height
+ * first, down to its cards' names, and then the table scrolls, its piles going out of sight before anything over them.
+ */
+const TABLE_FLOOR = 325;
+/** The piles' row at its lowest, with the gap over it. */
+const PILES_ROW = 40 + GAP;
 
 /** Sideways: what the schemes and two rows of cards take before the hand gives up height. */
 const ROWS_KEEP = GAP * 4 + 40 + 88;
@@ -57,15 +62,16 @@ function upright({ formFactor, area, viewport, options }: PlaceInput): PlacedZon
   };
   const basics: Rect = { x: area.x + EDGE, y: actionBar.y, width: basicsWidth - EDGE, height: barHeight };
   const usualHand = phoneHand(viewport);
-  const handHeight = scaledHand(usualHand, scaleOf(options), area.height, 0.3);
+  const top = chrome.y + chrome.height + (options.replayBar ?? 0);
+  const teamRoom = options.playerCount > 1 ? TEAM_ROW + GAP * 2 : 0;
+  const spare = actionBar.y - top - TABLE_FLOOR - teamRoom;
+  const handHeight = Math.max(HAND_KEEP, Math.min(scaledHand(usualHand, scaleOf(options), area.height, 0.3), spare));
   const hand: Rect = { x: area.x, y: actionBar.y - handHeight, width: area.width, height: handHeight };
 
-  const top = chrome.y + chrome.height + (options.replayBar ?? 0);
   const tableWindow: Rect = { x: area.x, y: top, width: area.width, height: hand.y - top };
-  const teamRoom = options.playerCount > 1 ? TEAM_ROW + GAP * 2 : 0;
-  // Bigger cards make the hand taller, as at Face-off's other sizes. The table stays on one screen, so every enemy and
-  // both piles are in sight at each Card size.
-  const tableHeight = Math.max(tableWindow.height, TABLE_FLOOR + teamRoom);
+  // Bigger cards make the hand taller, as at Face-off's other sizes, while the table keeps its floor.
+  // No more than the piles goes under the hand: enemies stay in sight above them.
+  const tableHeight = Math.max(tableWindow.height, Math.min(TABLE_FLOOR + teamRoom, tableWindow.height + PILES_ROW));
   const own = tableHeight - teamRoom;
 
   const left = area.x + EDGE;

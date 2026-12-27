@@ -31,11 +31,7 @@ test("a phone shows both faces and the whole table at once, upright and sideways
     for (const zone of ZONES) {
       const rect = await rectOf(page, zone);
       expectOnScreen(page, rect, `${name}: ${zone}`);
-      for (const [other, at] of rects) {
-        // The encounter deck stands in the villain's row.
-        if (other === "enemies" && zone === "encounter") continue;
-        expect(over(rect, at), `${name}: ${zone} over ${other}`).toBe(false);
-      }
+      for (const [other, at] of rects) expect(over(rect, at), `${name}: ${zone} over ${other}`).toBe(false);
       rects.set(zone, rect);
     }
     const faces: Rect[] = [];

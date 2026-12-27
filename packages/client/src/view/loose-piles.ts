@@ -39,12 +39,17 @@ export function loosePileSlots(rect: Rect, count: number): readonly Rect[] {
   }));
 }
 
+const LEAST_STACKED = 24;
+const LEAST_ABREAST = 20;
+
 /**
  * The piles one over another, or side by side in a wide place, each filling its share whatever its shape: on a phone
  * the count has to be read.
  */
 export function stackedPileSlots(rect: Rect, count: number): readonly Rect[] {
-  if (rect.width > rect.height * 1.5) {
+  // Under this a pile on another is too low to read its count.
+  const low = (rect.height - 4 * (count - 1)) / Math.max(1, count) < LEAST_STACKED;
+  if (rect.width > rect.height * 1.5 || (low && rect.width >= count * LEAST_ABREAST)) {
     const width = (rect.width - 4 * (count - 1)) / Math.max(1, count);
     return Array.from({ length: count }, (_unused, i) => ({ ...rect, x: rect.x + i * (width + 4), width }));
   }

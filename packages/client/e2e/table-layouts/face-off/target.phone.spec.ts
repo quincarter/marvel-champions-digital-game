@@ -36,7 +36,8 @@ for (const size of [
         const find = (list: Drawn[]): Drawn | undefined => {
           for (const each of list) {
             if (!each.visible) continue;
-            if (each.type === "Text" && each.text?.replace(/\s+/g, " ") === wanted) return each;
+            if (each.type === "Text" && each.text?.replace(/\s+/g, " ").toLowerCase() === wanted.toLowerCase())
+              return each;
             const inside = each.list && find(each.list);
             if (inside) return inside;
           }

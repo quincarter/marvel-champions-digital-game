@@ -104,7 +104,7 @@ export function tileGrid(area: Rect, count: number, size: TileSize): TileRows {
 function enemyRows(lay: typeof tileGrid, rect: Rect, enemies: number): TileRows {
   const rows = lay(rect, enemies, MINION_TILE);
   if (!rows.scrolls) return rows;
-  const narrow = lay(rect, enemies, { ...MINION_TILE, minWidth: SMALL_TILE.minWidth });
+  const narrow = lay(rect, enemies, { ...MINION_TILE, minWidth: SMALL_TILE.minWidth, minHeight: SMALL_TILE.minHeight });
   return narrow.scrolls ? rows : narrow;
 }
 
@@ -208,17 +208,24 @@ function schemesInRow(rect: Rect, mains: number, sides: number): SchemeTiles {
   const smallest = SIDE_SCHEME_TILE.minWidth;
   const mostMains = rect.width - (sides === 0 ? 0 : smallest + TILE_GAP);
   const each = Math.floor((mostMains + TILE_GAP) / mains) - TILE_GAP;
-  const main = { ...MAIN_SCHEME_TILE, minWidth: Math.max(smallest, Math.min(MAIN_SCHEME_TILE.minWidth, each)) };
+  // They narrow before a side scheme goes out of sight too, where that keeps every one of those in the row.
+  const allSides = sides * (smallest + TILE_GAP);
+  const besideAll = Math.floor((rect.width - allSides + TILE_GAP) / mains) - TILE_GAP;
+  const every = besideAll >= smallest;
+  const wanted = Math.min(MAIN_SCHEME_TILE.minWidth, every ? besideAll : each);
+  const main = { ...MAIN_SCHEME_TILE, minWidth: Math.max(smallest, wanted) };
   const least = mains * (main.minWidth + TILE_GAP) - TILE_GAP;
   const share = (rect.width - TILE_GAP) * ((mains * MAIN_SHARE) / (mains * MAIN_SHARE + sides));
-  const width = sides === 0 ? rect.width : Math.round(Math.max(least, Math.min(rect.width * 0.7, share)));
+  const most = Math.min(rect.width * 0.7, every ? rect.width - allSides : rect.width);
+  const width = sides === 0 ? rect.width : Math.round(Math.max(least, Math.min(most, share)));
   const mainArea: Rect = { ...rect, width };
   const x = rect.x + width + TILE_GAP;
   const sideArea: Rect = { ...rect, x, width: Math.max(0, rect.x + rect.width - x) };
   return {
     mains: tileRows(mainArea, mains, main, 1),
     sides: tileRows(sideArea, sides, SIDE_SCHEME_TILE, 1),
-    ...(each < smallest ? { together: tileRows(rect, mains + sides, SIDE_SCHEME_TILE, 1) } : {}),
+    // A single one keeps its place at its least width, with the side schemes scrolling beside it.
+    ...(mains > 1 && each < smallest ? { together: tileRows(rect, mains + sides, SIDE_SCHEME_TILE, 1) } : {}),
     mainArea,
     sideArea,
   };
@@ -277,7 +284,7 @@ const GROUP_FLOOR = 54;
 
 /** The two buttons over all your cards, one over the other where the row is high enough and else side by side. */
 export const CONTROLS = 46;
-const LEAST_CONTROL = 28;
+const LEAST_CONTROL = 26;
 /** With the allies in the row too, a lower one than this wide has room for "All" alone: its sheet still shows every card. */
 const BOTH_CONTROLS = 400;
 
@@ -297,8 +304,11 @@ export function controlsRoom(row: Rect, withAllies: boolean): ControlsRoom {
 
 /** Lower than this, a place cannot hold the allies over the rest whatever its width. */
 const COLUMN_LEAST = 100;
-/** With less than this left beside the allies, the rest is behind the "All" button alone. */
-const REST_LEAST = 40;
+/** The narrowest a group's tile is read and pressed. */
+const GROUP_LEAST = 40;
+
+/** What the rest needs beside the allies to be drawn at all: a tile for each group. */
+export const groupsLeast = (groups: number): number => Math.max(0, groups * (GROUP_LEAST + TILE_GAP) - TILE_GAP);
 
 /**
  * A column has the allies over the rest and the piles in its foot; a row has them side by side with the piles at its
@@ -311,6 +321,11 @@ export function apartPlaces(
   rest: number,
   /** The width of the buttons' column at a row's end, 0 with no buttons to draw. */
   buttons = 0,
+  /**
+   * With less than `width` left beside the allies the rest is behind the "All" button alone, unless there is something
+   * in it that button does not show (`keep`): the allies then scroll.
+   */
+  needs: { readonly width: number; readonly keep: boolean } = { width: GROUP_LEAST, keep: false },
 ): OwnPlaces {
   const held = piles !== null && rectsOverlap(playArea, piles);
   const atFoot = held && piles.x < playArea.x + 1;
@@ -333,8 +348,9 @@ export function apartPlaces(
     // One whole tile, however narrow the row.
     const least = Math.max(Math.min(every, width - TILE_GAP - others), ALLY_TILE.minWidth);
     const most = Math.min((width - TILE_GAP) * 0.62, width - TILE_GAP - Math.min(others, SMALL_TILE.minWidth));
-    const wide = Math.round(Math.max(least, Math.min(most, (width - TILE_GAP) * Math.max(0.25, share))));
-    if (width - wide - TILE_GAP < REST_LEAST)
+    const asked = Math.round(Math.max(least, Math.min(most, (width - TILE_GAP) * Math.max(0.25, share))));
+    const wide = needs.keep ? Math.max(ALLY_TILE.minWidth, Math.min(asked, width - TILE_GAP - needs.width)) : asked;
+    if (!needs.keep && width - wide - TILE_GAP < needs.width)
       return { allies: room, rest: { ...room, x: room.x + width, width: 0 }, controls };
     const after = room.x + wide + TILE_GAP;
     return {
@@ -387,16 +403,24 @@ export function restTiles(
     SMALL_TILE,
   );
   if (!rows.scrolls || !fold) return { mode: "cards", rows };
-  // Each by how many pictures it holds, none under two thirds of an even share.
+  // Each by how many pictures it holds, none under two thirds of an even share or too narrow to press.
   const room = rest.width - TILE_GAP * (held.length - 1);
   const total = held.reduce((sum, group) => sum + group.count, 0);
   const wanted = held.map((group) => Math.max((room / held.length) * 0.66, (room * group.count) / total));
-  const scale = room / wanted.reduce((sum, width) => sum + width, 0);
+  const least = Math.min(GROUP_LEAST, Math.floor(room / held.length));
+  // What is over the least is shared out by those wishes.
+  const over = wanted.map((width) => Math.max(0, width - least));
+  const scale =
+    (room - least * held.length) /
+    Math.max(
+      1,
+      over.reduce((sum, width) => sum + width, 0),
+    );
   let x = rest.x;
   return {
     mode: "groups",
     groups: held.map(({ kind }, index) => {
-      const rect = { ...rest, x, width: Math.floor(wanted[index]! * scale) };
+      const rect = { ...rest, x, width: Math.floor(least + over[index]! * scale) };
       x += rect.width + TILE_GAP;
       return { kind, rect };
     }),
