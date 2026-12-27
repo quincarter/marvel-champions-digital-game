@@ -15,7 +15,7 @@ import {
   type LegalActions,
 } from "@mc/engine";
 import { t } from "../i18n/translate.js";
-import type { Highlights } from "./highlights.js";
+import { basicReasonWording, type Highlights } from "./highlights.js";
 import { threatBlockCause, threatBlockedClause, type SchemeBlock } from "./threat-block.js";
 
 /** Why `thwarterId`'s basic thwart cannot take threat off `schemeId`, as the engine reads it, or null. */
@@ -81,9 +81,10 @@ export function withThwartBarWording(
   const refused = actions.illegal.find((entry) => entry.action.kind === "basicThwart");
   const blocks = refused && refused.reason === "no_valid_target" ? blocksOf(state, deps, refused) : null;
   const reason = blocks ? threatBlockedClause(state, blocks) : null;
+  const words = refused && basicReasonWording("thwart", refused.reason, refused.message);
   const basics = reason
     ? marks.basics.map((basic) =>
-        basic.action === "thwart" && !basic.enabled && basic.reason === refused!.message ? { ...basic, reason } : basic,
+        basic.action === "thwart" && !basic.enabled && basic.reason === words ? { ...basic, reason } : basic,
       )
     : marks.basics;
   return { ...marks, blocked, basics };
