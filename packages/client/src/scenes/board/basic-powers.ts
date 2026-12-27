@@ -155,5 +155,7 @@ function drawPowerBurst(
     .setOrigin(0.5)
     .setStroke(outline, 3);
   fitText(word, cell.word.width, typeRole.label.size);
+  // A word that would be cut gives way to the letters printed on the card ("INTERVENIR" on a narrow side: THW).
+  if (stat && word.text !== shown.word) fitText(word.setText(stat.label), cell.word.width, typeRole.label.size);
   return paint;
 }
