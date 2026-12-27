@@ -466,8 +466,10 @@ export class MusicScene extends Phaser.Scene implements MusicController {
   }
 
   #loadAnimationSounds(): void {
-    for (const file of ANIMATION_SOUNDS.flatMap(animationSoundFiles))
-      this.#fetch(`sfx:${file}`, animationSoundUrl(file));
+    for (const file of ANIMATION_SOUNDS.flatMap(animationSoundFiles)) {
+      const key = `sfx:${file}`;
+      if (!this.#loaded(key)) this.#fetch(key, animationSoundUrl(file));
+    }
   }
 
   playAnimationSound(sound: AnimationSound): () => void {

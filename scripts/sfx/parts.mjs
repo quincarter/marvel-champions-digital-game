@@ -44,11 +44,16 @@ const SHUFFLED_CARDS = [
   [0.845, 0.935],
 ];
 
+/** How much of the shuffle the cuts reach into. */
+const SHUFFLE_SECONDS = 0.96;
+
 const shuffle = (() => {
   const file = fileURLToPath(new URL("../../packages/client/src/audio/sfx/hand-refill.mp3", import.meta.url));
   const args = ["-v", "error", "-i", file, "-f", "f32le", "-ac", "1", "-ar", String(RATE), "-"];
   const { status, stdout, stderr, error } = spawnSync("ffmpeg", args, { maxBuffer: 1e8 });
   if (status !== 0) throw new Error(`${file}: ${error?.message ?? stderr}`);
+  const seconds = stdout.length / 4 / RATE;
+  if (seconds < SHUFFLE_SECONDS) throw new Error(`${file} is ${seconds} s: the cuts below need new times`);
   return Float64Array.from({ length: stdout.length / 4 }, (_, i) => stdout.readFloatLE(i * 4));
 })();
 

@@ -102,8 +102,8 @@ export const ANIMATION_SOUND_GAP_MS = 30;
 
 /**
  * How long after its start `sound` reaches the moment it is for: start a `lunge` this long before its hit. Work the
- * start out from this, never from a number of your own, so a sound that is remade needs only its cue
- * here changed.
+ * start out from this, never from a number of your own, so a sound that is remade needs only its
+ * cue here changed.
  */
 export function animationSoundCueMs(sound: AnimationSound): number {
   return infoOf(sound).cueMs ?? 0;

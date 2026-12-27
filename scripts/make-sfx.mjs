@@ -1,6 +1,6 @@
 /**
- * Makes the table animations' sound effects from their recipes (`scripts/sfx/`) and writes them as
- * MP3s. Needs ffmpeg on the PATH, which encodes them and reads the hand refill the card sounds are cut from.
+ * Makes the table animations' sound effects from their recipes (`scripts/sfx/`) and writes them as MP3s.
+ * Needs ffmpeg on the PATH, which encodes them and reads the hand refill the card sounds are cut from.
  *
  * Usage: node scripts/make-sfx.mjs [--out <folder>] [name ...]
  *   Writes to packages/client/src/audio/sfx/animations unless --out names another folder; no names makes them all.
