@@ -23,7 +23,7 @@ import { transportLayout } from "../../view/replay-transport-model.js";
 import { resolveAnchor } from "../../view/guide-anchor.js";
 import { boardLayout } from "../board-layout.js";
 import { chooseTableLayout, DEFAULT_TABLE_LAYOUT_ID } from "../index.js";
-import { isPlayed, LAYOUT_CASES } from "../layout-cases.js";
+import { anchorTable, isPlayed, LAYOUT_CASES } from "../layout-cases.js";
 
 const screen = (width: number, height: number): Rect => ({ x: 0, y: 0, width, height });
 const SCREENS = {
@@ -248,7 +248,7 @@ it.each([
 it("points a lesson about the villain at his own side", () => {
   const frame = { cardRects: new Map(), focusRects: new Map(), instanceOfCode: () => null };
   const options: LayoutOptions = { playerCount: 1 };
-  expect(resolveAnchor({ kind: "zone", id: "villain" }, SCREENS.desktop, options, frame)?.rect).toEqual(
+  expect(resolveAnchor({ kind: "zone", id: "villain" }, anchorTable(SCREENS.desktop, options), frame)?.rect).toEqual(
     boardLayout(SCREENS.desktop, options).sides!.villain.rect,
   );
 });
