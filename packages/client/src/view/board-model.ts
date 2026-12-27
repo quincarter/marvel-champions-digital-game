@@ -12,7 +12,7 @@ import type { AbilityId, Aspect, AnyCard, ResourceIconType, StatStar } from "@mc
 import { seatContext } from "./seat-context.js";
 import { seatResultLabel, seatResultOf } from "./team-outcome.js";
 import { languageNow, t, tPlural } from "../i18n/translate.js";
-import { isGridSpace, shownCounterName } from "./grid-space-name.js";
+import { shownCounterName } from "./grid-space-name.js";
 import {
   handSize,
   printedHandSize,
@@ -448,7 +448,7 @@ export function attachmentChipText(chip: AttachmentChip, owed = "", iconCost = f
   const goals = chip.counterGoals ?? {};
   const toward = Object.entries(goals).map(([name, goal]) => {
     const count = chip.counters.find((counter) => counter.name === name)?.count ?? 0;
-    return `${count}/${goal} ${name}`;
+    return `${count}/${goal} ${shownCounterName(name)}`;
   });
   return [
     chip.name,
@@ -2487,13 +2487,12 @@ export function counterNote(
     .map((counter) => {
       const goal = goals[counter.name];
       const limit = limits[counter.name];
-      const name = shownCounterName(counter.name);
+      const type = shownCounterName(counter.name);
       if (limit !== undefined && goal === undefined)
-        return t("counter.note.max", { count: counter.count, limit, name });
-      if (isGridSpace(counter.name)) return tPlural("logLine.counterCount", counter.count, { type: name });
+        return t("board.counterOfLimit", { count: counter.count, limit, type });
       return goal === undefined
-        ? tPlural("counter.note", counter.count, { name })
-        : t("counter.note.goal", { count: counter.count, goal, name });
+        ? tPlural("logLine.counterCount", counter.count, { type })
+        : t("board.counterOfGoal", { count: counter.count, goal, type });
     })
     .join(", ");
 }

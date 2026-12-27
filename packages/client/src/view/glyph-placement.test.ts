@@ -10,6 +10,11 @@ import {
   glyphRightInRow,
   glyphsFitFormFactor,
   glyphsFitLayout,
+  glyphsFitTable,
+  glyphsFitOverTable,
+  glyphOnEdge,
+  legendKeepClear,
+  legendSpotKeeper,
   legendHeightFor,
   legendLayout,
   scaledGlyphHeight,
@@ -272,9 +277,13 @@ describe("legendRectClear", () => {
     expect(legendRectClear(card, size, viewport, [box])).toEqual({ x: 465, y: 661, ...size });
   });
 
-  it("climbs over a second thing stacked on the first", () => {
+  it("takes the nearest clear spot when two things are stacked over the card", () => {
     const upper = { x: 400, y: 640, width: 640, height: 40 };
-    expect(legendRectClear(card, size, viewport, [box, upper])!.y).toBe(610);
+    // Beside the card under the box, which is nearer than climbing over both.
+    expect(legendRectClear(card, size, viewport, [box, upper])).toEqual({ x: 243, y: 794, ...size });
+    // With the card's row taken it climbs.
+    const row = { x: 0, y: 794, width: 1440, height: 106 };
+    expect(legendRectClear(card, size, viewport, [box, upper, row])!.y).toBe(610);
   });
 
   it("goes beside a full-height panel, with no room over or under it", () => {
@@ -284,5 +293,90 @@ describe("legendRectClear", () => {
 
   it("is not drawn when there is no clear room", () => {
     expect(legendRectClear(card, size, viewport, [viewport])).toBeNull();
+  });
+});
+
+describe("glyphsFitTable", () => {
+  const upright = { smallScreen: true, formFactor: "tabletPortrait" };
+  const phone = { smallScreen: true, formFactor: "phone" };
+
+  it("gives an upright tablet glyphs on loose cards only", () => {
+    expect(glyphsFitTable(upright)).toBe(false);
+    expect(glyphsFitTable({ ...upright, looseCards: true })).toBe(true);
+  });
+
+  it("gives a phone none either way", () => {
+    expect(glyphsFitTable(phone)).toBe(false);
+    expect(glyphsFitTable({ ...phone, looseCards: true })).toBe(false);
+  });
+});
+
+describe("glyphsFitOverTable", () => {
+  it("adds an upright tablet for loose cards only", () => {
+    expect(glyphsFitOverTable("tabletPortrait", false)).toBe(false);
+    expect(glyphsFitOverTable("tabletPortrait", true)).toBe(true);
+    expect(glyphsFitOverTable("phone", true)).toBe(false);
+    expect(glyphsFitOverTable("desktop", false)).toBe(true);
+  });
+});
+
+describe("legendKeepClear", () => {
+  const screen = { width: 1440, height: 900 };
+  const card = { x: 613, y: 794, width: 70, height: 98 };
+
+  it("keeps the open log, though it is larger than a sixth of the screen", () => {
+    const log = { x: 1080, y: 44, width: 360, height: 856 };
+    expect(log.width * log.height).toBeGreaterThan((screen.width * screen.height) / 6);
+    const kept = legendKeepClear(card, screen, [null, undefined, log], []);
+    expect(kept).toEqual([log]);
+    // So a card under the log's edge gets its strip beside the log, not on it.
+    const size = { width: 366, height: 26 };
+    const at = legendRectClear({ ...card, x: 1000 }, size, { x: 0, y: 44, ...screen, height: 856 }, kept)!;
+    expect(at.x + at.width).toBeLessThanOrEqual(log.x);
+  });
+
+  it("keeps the docked villain panel and the mission card, however large", () => {
+    const villain = { x: 900, y: 44, width: 540, height: 856 };
+    const mission = { x: 0, y: 44, width: 480, height: 856 };
+    expect(legendKeepClear(card, screen, [villain, mission], [])).toEqual([villain, mission]);
+    const size = { width: 366, height: 26 };
+    const at = legendRectClear(card, size, { x: 0, y: 44, width: 1440, height: 856 }, [villain, mission])!;
+    expect(at.x).toBeGreaterThanOrEqual(mission.width);
+    expect(at.x + at.width).toBeLessThanOrEqual(villain.x);
+  });
+
+  it("drops the ground among the table's pieces, and the card's own rect", () => {
+    const ground = { x: 0, y: 44, width: 1440, height: 400 };
+    const other = { x: 100, y: 100, width: 70, height: 98 };
+    expect(legendKeepClear(card, screen, [], [ground, card, other])).toEqual([other]);
+  });
+});
+
+describe("legendSpotKeeper", () => {
+  const viewport = { x: 0, y: 44, width: 1440, height: 856 };
+  const size = { width: 366, height: 26 };
+  const card = { x: 613, y: 794, width: 70, height: 98 };
+  const box = { x: 400, y: 691, width: 640, height: 99 };
+
+  it("keeps the spot until the strip's size or the rects change", () => {
+    const spot = legendSpotKeeper();
+    const first = spot(card, size, viewport, [box]);
+    expect(spot(card, size, viewport, [{ ...box }])).toBe(first);
+    expect(spot(card, { ...size, width: 300 }, viewport, [box])).not.toBe(first);
+    const moved = spot(card, size, viewport, [{ ...box, y: box.y - 40 }]);
+    expect(moved).not.toEqual(first);
+  });
+});
+
+describe("glyphOnEdge", () => {
+  const button = { x: 100, y: 200, width: 64, height: 30 };
+
+  it("rides the top edge where the words stop short of it", () => {
+    expect(glyphOnEdge(button, { cx: 120, width: 20, top: 208 }, 18, 18)).toEqual({ x: 144, y: 201 });
+  });
+
+  it("rides higher where the words reach under it", () => {
+    const at = glyphOnEdge(button, { cx: 132, width: 56, top: 204 }, 40, 18);
+    expect(at.y + 9).toBeLessThanOrEqual(204);
   });
 });

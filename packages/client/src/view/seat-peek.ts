@@ -153,7 +153,7 @@ export function shownHandVisibility(
 }
 
 /** The button beside a choose-a-player row that peeks at that seat's side of the table. */
-export const VIEW_TABLE_LABEL = "View table";
+export const viewTableLabel = (): string => t("seatPeek.viewTable");
 
 /** VIEW TABLE's width: room for its words, and on a desktop for its combo glyph (LB + a face button) beside them. */
 export function viewTableWidth(phone: boolean): number {

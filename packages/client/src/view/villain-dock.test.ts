@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { boardLayout } from "../table-layouts/board-layout.js";
 import { cardRow, scrollLayout, type Rect } from "./layout.js";
 import {
+  confirmKeyPressesPhase,
   villainDockRects,
   villainDockWidthFor,
   villainPanelOn,
@@ -248,5 +249,15 @@ describe("villainPanelOn", () => {
     const rail = villainPanelOn("rail", viewport, { playerCount: 1 }, 0, 440);
     expect(rail!.width).toBe(440);
     expect(villainPanelOn("rail", viewport, { playerCount: 1, villainDock: 760 }, 0, 440)).toEqual(rail);
+  });
+});
+
+describe("confirmKeyPressesPhase", () => {
+  it("is only for the phase docked beside loose cards", () => {
+    expect(confirmKeyPressesPhase(true, "rail")).toBe(true);
+    expect(confirmKeyPressesPhase(true, "band")).toBe(true);
+    // A phone's loose table keeps the phase as a tab, and the full screen is no dock.
+    for (const shape of ["tab", "full", "peek", "hidden"]) expect(confirmKeyPressesPhase(true, shape)).toBe(false);
+    expect(confirmKeyPressesPhase(false, "rail")).toBe(false);
   });
 });

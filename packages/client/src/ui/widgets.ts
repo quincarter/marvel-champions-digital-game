@@ -515,9 +515,16 @@ export class McButton {
    * button leaves on either side (`labelInset` at the left, the value text's 40px at the right). A glyph hint reads
    * this rather than assuming a centered label.
    */
-  get labelBox(): { readonly cx: number; readonly width: number; readonly minX: number; readonly maxX: number } {
+  get labelBox(): {
+    readonly cx: number;
+    readonly width: number;
+    readonly top: number;
+    readonly minX: number;
+    readonly maxX: number;
+  } {
     const { rect } = this.#options;
     return {
+      top: this.#label.y - this.#label.displayHeight * this.#label.originY,
       cx: this.#label.x - this.#labelShift,
       width: this.#label.displayWidth,
       minX: rect.x + (this.#options.labelInset ?? 0),

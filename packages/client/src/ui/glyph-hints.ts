@@ -21,6 +21,7 @@ import {
   glyphBesideLabel,
   glyphHangingBelow,
   glyphHeightFor,
+  glyphOnEdge,
   glyphOutsideButton,
   glyphRect,
   glyphRightInRow,
@@ -28,7 +29,7 @@ import {
   legendLayout,
   legendHeightFor,
   legendRect,
-  legendRectClear,
+  legendSpotKeeper,
   legendSegments,
   LEGEND_GLYPH_HEIGHT,
   scaledGlyphHeight,
@@ -94,6 +95,14 @@ interface Entry {
   /** Slides the button's word over, or back to 0. */
   readonly shift: ((dx: number) => void) | null;
   signature: string;
+  /** The top of the button or anchor it belongs to; null when it was placed by hand. */
+  readonly anchorTop: number | null;
+}
+
+/** What the legend strip is placed against (`GlyphHints.legend`). */
+export interface LegendAround {
+  readonly card: Rect;
+  readonly keepClear: readonly Rect[];
 }
 
 export interface HintOptions {
@@ -136,8 +145,11 @@ export class GlyphHints {
     readonly viewport: Rect;
     readonly cancelMeans: "back" | "pause";
     readonly activateText: string;
-    readonly keepClear: readonly Rect[];
+    readonly around: (() => LegendAround) | null;
+    /** `around`, asked once, the first time the strip is placed. */
+    gathered: LegendAround | null;
   } | null = null;
+  readonly #legendSpot = legendSpotKeeper();
   readonly #obstacles: () => readonly Rect[];
   /** Draws nothing while set: a screen whose own keys are held by another scene (a replay's board) must not promise them. */
   #muted = false;
@@ -235,6 +247,7 @@ export class GlyphHints {
     const baseHeight = glyphHeightFor(rect.height);
     const idsNow = options.idsNow;
     this.#add(ids, ground, baseHeight, {
+      anchorTop: rect.y,
       ...(options.specs
         ? { custom: options.specs }
         : idsNow
@@ -249,7 +262,7 @@ export class GlyphHints {
       place: ({ width, full, openness, height, free }) => {
         const beside = glyphBesideLabel(rect, button.labelBox, full, width, openness);
         if (beside) return beside;
-        if (options.onEdge) return { x: rect.x + rect.width - width - 2, y: rect.y + 1 };
+        if (options.onEdge) return glyphOnEdge(rect, button.labelBox, width, height);
         // Too narrow for the pair: hung just outside, below the button or above at the screen's edge, if clear.
         const view = this.#scene.scale.gameSize;
         const viewport = { x: 0, y: 0, width: view.width, height: view.height };
@@ -312,6 +325,7 @@ export class GlyphHints {
         return hangIsClear(glyphRect(point, width, height), this.#obstacles()) ? point : null;
       },
       when: options.when ?? null,
+      anchorTop: anchor.y,
     });
   }
 
@@ -337,10 +351,13 @@ export class GlyphHints {
     viewport: Rect,
     cancelMeans: "back" | "pause" = "back",
     activateText = "Select",
-    /** What the strip must not lie on; none leaves it above (or under) the card. */
-    keepClear: readonly Rect[] = [],
+    /**
+     * The card the strip stands over and what it must not lie on; none leaves it above (or under) `card`. Asked only
+     * once a strip is shown, so a table played by mouse or finger gathers nothing.
+     */
+    around: (() => LegendAround) | null = null,
   ): void {
-    this.#legendCard = card ? { rect: card, viewport, cancelMeans, activateText, keepClear } : null;
+    this.#legendCard = card ? { rect: card, viewport, cancelMeans, activateText, around, gathered: null } : null;
     if (!card) {
       this.#legend?.destroy();
       this.#legend = null;
@@ -361,6 +378,7 @@ export class GlyphHints {
       readonly custom?: CustomSpecs;
       readonly main?: boolean;
       readonly into?: Phaser.GameObjects.Container;
+      readonly anchorTop?: number;
     },
   ): void {
     const word = parts.word ?? null;
@@ -378,6 +396,7 @@ export class GlyphHints {
       when: parts.when ?? null,
       shift: parts.shift ?? null,
       signature: "",
+      anchorTop: parts.anchorTop ?? null,
     };
     this.#entries.push(entry);
     if (!this.#snapshot) return;
@@ -512,12 +531,41 @@ export class GlyphHints {
         scale,
       );
     }
+    // Narrowed to nothing while the mouse moves: nothing is looked for.
+    if (snapshot.openness <= 0.01) return this.#legend.hide();
+    target.gathered ??= target.around?.() ?? { card: target.rect, keepClear: [] };
+    const { card, keepClear } = target.gathered;
     const at =
-      target.keepClear.length > 0
-        ? legendRectClear(target.rect, this.#legend.size, target.viewport, target.keepClear)
-        : legendRect(target.rect, this.#legend.size, target.viewport);
+      keepClear.length > 0
+        ? this.#legendSpot(card, this.#legend.size, target.viewport, keepClear)
+        : legendRect(card, this.#legend.size, target.viewport);
     if (at) this.#legend.place(at, snapshot.openness);
     else this.#legend.hide();
+  }
+
+  /** Where the legend strip is on screen, null with none (tests). */
+  get legendAt(): Rect | null {
+    const strip = this.#legend?.container;
+    if (!strip?.active || !strip.visible) return null;
+    return { x: strip.x, y: strip.y, ...this.#legend!.size };
+  }
+
+  /**
+   * Drops the hints of what lies at `top` or under it, for something drawn over the screen from there down; a button's
+   * hint above it (MENU) stays.
+   */
+  dropFrom(top: number): void {
+    const kept: Entry[] = [];
+    for (const entry of this.#entries) {
+      if (entry.anchorTop !== null && entry.anchorTop < top) {
+        kept.push(entry);
+        continue;
+      }
+      this.#hide(entry);
+      entry.glyph?.destroy();
+      this.#hung.delete(entry);
+    }
+    this.#entries = kept;
   }
 }
 

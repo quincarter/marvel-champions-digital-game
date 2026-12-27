@@ -19,7 +19,7 @@ import type { EngineDeps, RuleSpec } from "./abilities.js";
 import type { Command } from "./commands.js";
 import { sessionApply, startSession } from "./engine.js";
 import type { InstanceId } from "./ids.js";
-import { legalActions } from "./legal.js";
+import { legalActions, tryPayment, type PaymentContext } from "./legal.js";
 import { locateCard, mustInstance, mustPlayer } from "./query.js";
 import { cardsInPlay } from "./select.js";
 import type { GameState } from "./state.js";
@@ -35,7 +35,7 @@ import {
   stubVillain,
 } from "./testing/fixtures.js";
 import { giveCard, RESOURCE } from "./testing/scenario.js";
-import { copiesOf, gameAtFirstTurn, P1 } from "./testing/wave3.js";
+import { copiesOf, gameAtFirstTurn, P1, playerCardIntoPlay } from "./testing/wave3.js";
 
 const AREA = "depot";
 const INTO = { scenarioPlayArea: AREA } as const;
@@ -105,7 +105,19 @@ function start(rules: readonly RuleSpec[] = EVERYTHING): GameState {
     villain: TYRANT,
     mainScheme: SCHEME,
     encounter: copiesOf(NOISE.id, 14),
-    deck: [OPEN.id, FLARE.id, GUARD.id, GUARD.id, BADGE.id, HARNESS.id, HARNESS.id, TETHER.id, SURVEY.id, SWEEP.id],
+    deck: [
+      OPEN.id,
+      FLARE.id,
+      GUARD.id,
+      GUARD.id,
+      GUARD.id,
+      BADGE.id,
+      HARNESS.id,
+      HARNESS.id,
+      TETHER.id,
+      SURVEY.id,
+      SWEEP.id,
+    ],
     scenarioRuleSpecs: rules,
   });
   const given = giveCard(base, P1, OPEN.id);
@@ -200,6 +212,21 @@ describe("playCard.into: an upgrade", () => {
     expect(mustInstance(mustPlay(mine.state, HARNESS.id, { host: mine.id }).state, mine.id).attachments).toHaveLength(
       1,
     );
+  });
+
+  it("the pay step for a play into the area names a host there, the one picked, and never a card outside it", () => {
+    const first = mustPlay(start(), GUARD.id, { into: true });
+    const second = mustPlay(first.state, GUARD.id, { into: true });
+    // One of the player's own, which the same upgrade played as usual would go on.
+    const mine = playerCardIntoPlay(second.state, GUARD.id);
+    const harness = giveCard(mine.state, P1, HARNESS.id);
+    const action = { kind: "playCard", instanceId: harness.id } as const;
+    const paid = (options: PaymentContext) => tryPayment(harness.state, P1, action, [], options, deps);
+    for (const target of [first.id, second.id]) {
+      expect(paid({ target, into: AREA })).toMatchObject({ ok: true, command: { attachToInstanceId: target } });
+    }
+    expect(paid({ into: AREA })).toMatchObject({ ok: true, command: { attachToInstanceId: first.id } });
+    expect(paid({})).toMatchObject({ ok: true, command: { attachToInstanceId: mine.id } });
   });
 });
 

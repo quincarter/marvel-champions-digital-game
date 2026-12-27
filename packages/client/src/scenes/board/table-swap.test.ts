@@ -425,15 +425,38 @@ describe("switching the table's layout", () => {
     expect(entered).toHaveBeenCalledTimes(1);
   });
 
-  it("names the switch's sound as it begins", async () => {
+  it("sounds as the old table starts to go, and lets the sound play out over the way in", async () => {
     const { swap } = table();
-    const cue = vi.fn();
-    swap.onCue = cue;
+    const hush = vi.fn();
+    swap.onCue = vi.fn(() => hush);
     const done = swap.to("a");
+    expect(swap.onCue).not.toHaveBeenCalled();
     await tick();
-    expect(cue.mock.calls).toEqual([["layout-switch", 0]]);
+    expect(vi.mocked(swap.onCue).mock.calls).toEqual([["layout-switch"]]);
+    // A redraw under the fade does not end it.
+    swap.redrawn();
     fades[0]!();
     await done;
+    expect(entered).toHaveBeenCalledTimes(1);
+    expect(hush).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the table closes mid-fade", false, (swap: TableSwap) => swap.stop()],
+    ["another layout is picked mid-fade", false, (swap: TableSwap) => void swap.to("b")],
+    ["a redraw ends the way in", true, (swap: TableSwap) => swap.redrawn()],
+  ])("cuts the sound short, once, when %s", async (_when, faded, interrupt) => {
+    const { swap } = table();
+    const hush = vi.fn();
+    swap.onCue = () => hush;
+    const done = swap.to("a");
+    await tick();
+    if (faded) {
+      fades[0]!();
+      await done;
+    }
+    interrupt(swap);
+    expect(hush).toHaveBeenCalledTimes(1);
   });
 
   it("leaves nothing behind when the table closes mid-fade", async () => {
@@ -448,8 +471,10 @@ describe("switching the table's layout", () => {
     expect(entered).not.toHaveBeenCalled();
   });
 
-  it("only fades with reduced motion: the new table is there under it and does not move", async () => {
+  it("only fades with reduced motion: no sound, and the new table is there under it and does not move", async () => {
     const { swap, box } = table(true);
+    const cue = vi.fn(() => () => {});
+    swap.onCue = cue;
     const done = swap.to("a");
     await tick();
     expect(box()!.style.background).toBe("");
@@ -458,6 +483,7 @@ describe("switching the table's layout", () => {
     fades[0]!();
     await done;
     expect(entered).not.toHaveBeenCalled();
+    expect(cue).not.toHaveBeenCalled();
   });
 
   it("touches nothing once the table has closed", async () => {
@@ -497,7 +523,31 @@ describe("cards sliding as a mat turns round", () => {
     expect(made.box()).toBeNull();
     made.draw(true);
     expect(made.box()!.childElementCount).toBe(0);
-    expect(cue.mock.calls).toEqual([["mat-ends-swap", 0]]);
+    expect(cue.mock.calls).toEqual([["mat-ends-swap"]]);
+  });
+
+  it.each([
+    ["a press ends it", 1, (made: ReturnType<typeof table>) => void made.swap.press()],
+    ["it changes back partway", 1, (made: ReturnType<typeof table>) => made.draw(false)],
+    ["the table closes", 1, (made: ReturnType<typeof table>) => made.swap.stop()],
+    [
+      "it is over in its own time",
+      0,
+      (made: ReturnType<typeof table>) => {
+        const now = vi.spyOn(performance, "now").mockReturnValue(performance.now() + 2000);
+        made.swap.update();
+        now.mockRestore();
+      },
+    ],
+  ])("cuts its sound short, or not, when %s: %i", (_when, times, over) => {
+    const made = table();
+    const hush = vi.fn();
+    made.swap.onCue = () => hush;
+    made.draw(false);
+    made.draw(true);
+    expect(hush).not.toHaveBeenCalled();
+    over(made);
+    expect(hush).toHaveBeenCalledTimes(times);
   });
 
   it("ends at a pointer press, which is spent, and takes the box away", async () => {

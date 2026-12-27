@@ -15,7 +15,7 @@ import { drawArt } from "../../art/card-art.js";
 import { appSession } from "../../session.js";
 import { accent, hit, ink, minType, signal, surface, typeRole } from "../../tokens.js";
 import { caseOf, cssOf, textStyle } from "../../ui/theme.js";
-import { glyphsFitLayout, zonesHintFits } from "../../view/glyph-placement.js";
+import { zonesHintFits } from "../../view/glyph-placement.js";
 import { addPressShield } from "../../ui/press-shield.js";
 import { McButton, McSelectionRing, fitText, fitTight, fitWrapped, label } from "../../ui/widgets.js";
 import { sortChipAt } from "../../view/play-area-header.js";
@@ -282,7 +282,7 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
     // "[ ] Zones" beside the caption: the keys (or LB RB) that jump between zones. Desktop and tablet landscape only,
     // and not when the owed-Forced-Action note above would run into it.
     const zonesX = caption.x + caption.width + 12;
-    if (glyphsFitLayout(smallScreen) && zonesHintFits(zonesX, noteLeft, appSession().settings.glyphSize)) {
+    if (ctx.glyphsFit && zonesHintFits(zonesX, noteLeft, appSession().settings.glyphSize)) {
       // The word sits after the glyph's full width and stays put as the glyph closes: nothing shifts.
       const word = label(scene, 0, 0, t("board.hand.zones"), typeRole.label, surface.paper.hex, ink.label).setOrigin(
         0,
@@ -458,6 +458,7 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
         drawn.place(scrollX);
         hint(scrollX);
         handAsk?.moved();
+        ctx.onRegionScroll();
       });
     }
     if (!ctx.myPiles) drawMyPiles(ctx, row, model);
@@ -518,6 +519,7 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
       drawCards(scrollX);
       hint(scrollX);
       handAsk?.moved();
+      ctx.onRegionScroll();
     });
   } else drawHandTagLayer(ctx);
   // Over the cards' tags, which ride up into the caption row (the phone's fanned-out hand): the button stays readable,
@@ -600,7 +602,7 @@ function drawHandColumn(ctx: BoardDrawContext, rect: Rect, model: BoardModel): v
     ctx.frame.focusRects.set(focusKey({ kind: "handSort" }), chip);
     y += chip.height + 6;
   }
-  if (glyphsFitLayout(smallScreen)) {
+  if (ctx.glyphsFit) {
     const word = label(scene, 0, 0, t("board.hand.zones"), typeRole.label, surface.paper.hex, ink.label).setOrigin(
       0,
       0.5,

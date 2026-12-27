@@ -92,6 +92,11 @@ export async function dragsATurn(
     over: start.scheme,
     words: { power: "thwart", allowed: true },
   });
+  // The outcome is worked out off the main thread: the arrow says it as soon as it is known, held still.
+  await waitFor(async () => {
+    const lines = ((await aimOf(page)) as { words?: { lines: string[] } } | null)?.words?.lines ?? [];
+    return (lines.length > 0 && !lines.includes("…")) || null;
+  }, "the arrow to say the outcome");
   // Moving the arrow about draws no table, once what the drag's start asked for has been drawn.
   await settle(page);
   await page.waitForTimeout(400);

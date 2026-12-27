@@ -20,6 +20,7 @@
  * "thin scenes, plain-TS view models").
  */
 
+import { t } from "../i18n/translate.js";
 import type { StepStatus, VillainStepView, Walkthrough, WalkthroughBeat } from "./villain-walkthrough.js";
 
 export interface RevealedStep extends VillainStepView {
@@ -209,7 +210,7 @@ export function flipTurningAt(flip: FlipInProgress | null, now: number, duration
 }
 
 /** The Flip button's label, in one place for the rail, the peek banner and the full-screen panel. */
-export const flipLabel = "Flip Encounter Card";
+export const flipLabel = (): string => t("villainPhase.flip");
 
 /** The default flip: the back narrows to nothing, then the face widens (`flipFrameAt`); `settings.flipEncounterSpeed` sets the real length. */
 export const FLIP_MS = 500;

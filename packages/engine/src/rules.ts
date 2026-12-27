@@ -31,6 +31,7 @@ import {
   showingResources,
   villainOf,
   playerCardOwnerOf,
+  scenarioPlayAreaOf,
 } from "./query.js";
 import {
   activeAbilityRefs,
@@ -2813,6 +2814,21 @@ export function attachmentReachOf(
       return { reaches: { scenarioPlayArea: rule.area } };
   }
   return {};
+}
+
+/**
+ * Whether a `playDestination` rule keeps an upgrade off `hostId`: a card in the rule's area that is not one of the
+ * `attachmentHosts` it lets upgrades go on.
+ */
+export function closedToUpgrades(state: GameState, deps: EngineDeps, hostId: InstanceId): boolean {
+  const area = scenarioPlayAreaOf(state, hostId);
+  if (area === null) return false;
+  return activeRules(state, deps, "playDestination").some(
+    ({ rule, context }) =>
+      rule.area === area &&
+      rule.attachmentHosts !== undefined &&
+      !matchesQuery(state, hostId, rule.attachmentHosts, { ...context, reaches: { scenarioPlayArea: area } }),
+  );
 }
 
 /**
