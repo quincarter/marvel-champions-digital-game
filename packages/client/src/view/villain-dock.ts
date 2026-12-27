@@ -107,10 +107,9 @@ export function villainDockRects(
   dockWidth: number,
 ): VillainDockRects {
   const { viewport, zones } = layout;
-  const chrome = zones.chrome;
-  const top = chrome ? chrome.y + chrome.height : viewport.y;
+  const { chrome, hand, actionBar } = zones;
+  const top = chrome.y + chrome.height;
   const bottom = viewport.y + viewport.height;
-  const hand = zones.hand;
   switch (request) {
     case "rail":
       return {
@@ -120,8 +119,8 @@ export function villainDockRects(
       };
     case "band": {
       // Down to the player band: the hero and the play area are what the player answers with.
-      const playerTop = Math.min(zones.me?.y ?? bottom, zones.playArea?.y ?? bottom, hand?.y ?? bottom);
-      const left = Math.min(zones.me?.x ?? viewport.x, hand?.x ?? viewport.x);
+      const playerTop = Math.min(zones.me?.y ?? bottom, zones.playArea?.y ?? bottom, hand.y);
+      const left = Math.min(zones.me?.x ?? viewport.x, hand.x);
       return {
         panel: { x: left, y: top, width: viewport.x + viewport.width - left, height: Math.max(0, playerTop - 8 - top) },
         footer: null,
@@ -130,13 +129,11 @@ export function villainDockRects(
     }
     case "tab":
     case "peek": {
-      const x = hand?.x ?? viewport.x;
-      const width = hand?.width ?? viewport.width;
-      const handTop = hand?.y ?? bottom;
+      const { x, width, y: handTop } = hand;
       const bannerTop = layout.tableWindow.y + 8;
       return {
         panel: request === "tab" ? { x, y: top, width, height: Math.max(0, handTop - top) } : null,
-        footer: zones.actionBar ?? null,
+        footer: actionBar,
         peekArea:
           request === "peek"
             ? {

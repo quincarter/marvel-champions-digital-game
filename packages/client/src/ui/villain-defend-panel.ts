@@ -60,7 +60,7 @@ export interface DefendPanelArgs {
   /** HIDE ▸ or PEEK AT TABLE ▾: the phase tucked away so the whole table shows (#231). */
   readonly onTuck: () => void;
   readonly tuckLabel: string;
-  /** The action bar's rectangle when CONFIRM is drawn there (a tabbed layout): painted as ink under the button. */
+  /** The action bar's rectangle when CONFIRM is drawn there (a small screen): painted as ink under the button. */
   readonly footer?: Rect | null;
   readonly buttons: McButton[];
   /** The deciding seat, named in the header when more than one seat is playing (hot-seat: "your" is whoever holds the device). */

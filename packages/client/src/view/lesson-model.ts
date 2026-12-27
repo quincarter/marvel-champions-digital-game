@@ -100,8 +100,8 @@ export interface LessonStepCopy {
   readonly body: string;
   readonly tip?: string;
   /**
-   * One line short enough for the compact bottom strip a small screen's villain-phase walkthrough or defend choice sheet
-   * draws over itself (guided mode G7c, `docs/guided-mode.md` §4 "Left for G7") — those overlays have no room for
+   * One line short enough for the compact bottom strip a small screen's villain-phase walkthrough or defend choice
+   * sheet draws over itself (guided mode G7c, `docs/guided-mode.md` §4 "Left for G7") — those overlays have no room for
    * the full callout's title/body/step-label. Plain text, like `tip` (never `[[id]]` markup). Falls back to `tip`,
    * then `doThis`, when unset (`GuideController#view`'s own `stripText`) — a step without one still shows *some*
    * words on the strip rather than nothing.

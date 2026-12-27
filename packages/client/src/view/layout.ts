@@ -127,8 +127,6 @@ export type FormFactor = "phone" | "phoneLandscape" | "tabletPortrait" | "tablet
  * never under 600 tall.
  */
 export const PHONE_LANDSCAPE_MAX_HEIGHT = 500;
-/** The landscape phone board's tab rail, a column down the left edge. Wide enough for "ENEMIES" and a badge. */
-export const PHONE_LANDSCAPE_RAIL_WIDTH = 84;
 
 /** The phone board's zone tabs, in the order the design canvas lists them. */
 export const PHONE_TABS = ["threat", "enemies", "me", "team", "log"] as const;

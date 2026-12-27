@@ -5,16 +5,8 @@
  */
 import { expect, test } from "vitest";
 import { boardLayout } from "../board-layout.js";
-import {
-  isSmallScreen,
-  PHONE_TABS,
-  scrollLayout,
-  type FormFactor,
-  type LayoutOptions,
-  type Rect,
-  type ZoneName,
-} from "../../view/layout.js";
-import { REVIEW_HANDLE_WIDTH } from "../../view/villain-review.js";
+import { PHONE_TABS, scrollLayout, type LayoutOptions, type Rect, type ZoneName } from "../../view/layout.js";
+import { isPlayed, LAYOUT_CASES } from "../layout-cases.js";
 
 /** The sizes the game is checked at, both ways up, and the edges of each breakpoint (`formFactorFor`). */
 const SIZES: readonly (readonly [number, number])[] = [
@@ -36,34 +28,6 @@ const SIZES: readonly (readonly [number, number])[] = [
   [1920, 1080],
   [3440, 1440],
 ];
-
-/** Each option a layout is asked for in play, alone, and the ones that meet on a busy table together. */
-const CASES: Readonly<Record<string, LayoutOptions>> = {
-  solo: { playerCount: 1 },
-  "four heroes": { playerCount: 4 },
-  "turn and prompt rows": { playerCount: 2, chromeExtra: 96 },
-  "large cards": { playerCount: 2, cardScale: 1.5 },
-  "review handle": { playerCount: 2, reviewHandle: REVIEW_HANDLE_WIDTH },
-  "replay bar": { playerCount: 1, replayBar: 138 },
-  "neutral area": { playerCount: 2, neutralArea: true },
-  "guide rail": { playerCount: 1, guideRail: { side: "left", width: 300 } },
-  "villain rail": { playerCount: 2, villainDock: 420 },
-  "villain band, half grown": { playerCount: 2, villainBand: { tall: true, grow: 0.5 } },
-  "villain band": { playerCount: 2, villainBand: { tall: true } },
-  "all at once": {
-    playerCount: 4,
-    chromeExtra: 44,
-    cardScale: 1.25,
-    neutralArea: true,
-    reviewHandle: REVIEW_HANDLE_WIDTH,
-    guideRail: { side: "left", width: 300 },
-    villainDock: 360,
-  },
-};
-
-/** The guide rail and the docked villain phase stand beside the table, which a small screen has no room for. */
-const isPlayed = (formFactor: FormFactor, options: LayoutOptions): boolean =>
-  !isSmallScreen(formFactor) || !(options.guideRail || options.villainDock);
 
 /** The order they are recorded in. */
 const ZONES = [
@@ -103,7 +67,7 @@ function recordOf(width: number, height: number, options: LayoutOptions): string
 test("every Classic zone is where it was, at every screen size", async () => {
   const lines = SIZES.flatMap(([width, height]) => [
     `## ${width}x${height}`,
-    ...Object.entries(CASES).flatMap(([name, options]) => {
+    ...Object.entries(LAYOUT_CASES).flatMap(([name, options]) => {
       const first = boardLayout({ x: 0, y: 0, width, height }, options);
       if (!isPlayed(first.formFactor, options)) return [];
       const tabs = first.tabbed ? PHONE_TABS : [undefined];
