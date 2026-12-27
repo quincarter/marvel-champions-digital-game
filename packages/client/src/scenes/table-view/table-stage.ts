@@ -1,8 +1,8 @@
 /**
  * Holds the whole live table smaller, beside Table view's panel, and gives it back. Only drawn smaller: the game keeps
  * its size and its layout, so nothing on the table is laid out twice, and it goes on running. What is moved is the
- * canvas (and a fading picture of it, `scenes/board/table-swap.ts`) and every panel over it, all by the same CSS
- * transform; none of them takes a press or focus meanwhile. The toasts stay as they are: a question for a player in a
+ * canvas (and a fading picture of it, `scenes/board/table-swap.ts`) and every panel over it, all moved and scaled
+ * alike; none of them takes a press or focus meanwhile. The toasts stay as they are: a question for a player in a
  * room has to be answered wherever they are.
  */
 import type Phaser from "phaser";
@@ -10,9 +10,12 @@ import { uiLayer } from "../../dom/ui-layer.js";
 import type { TableViewFit } from "../../view/table-view-fit.js";
 import { TABLE_PICTURE } from "../board/table-swap.js";
 
-const MOVE = "transform 320ms cubic-bezier(.3, .8, .3, 1)";
-/** What this writes on each element, put back as it was. */
-const HELD = ["transform", "transform-origin", "transition", "outline"] as const;
+const MOVE = "translate 320ms cubic-bezier(.3, .8, .3, 1), scale 320ms cubic-bezier(.3, .8, .3, 1)";
+/**
+ * What this writes on each element, put back as it was. `translate` and `scale` and not `transform`, which a panel's own
+ * slide goes on writing meanwhile (`dom/dom-region.ts`).
+ */
+const HELD = ["translate", "scale", "transform-origin", "transition", "outline"] as const;
 
 interface Before {
   readonly style: readonly string[];
@@ -57,7 +60,7 @@ export class TableStage {
     this.#fit = null;
     // Not a panel that has only just opened, which was never moved.
     const moving = this.#parts().filter((element) => this.#was.has(element));
-    for (const element of moving) element.style.transform = "translate(0px, 0px) scale(1)";
+    for (const { style } of moving) Object.assign(style, { translate: "0px 0px", scale: "1" });
     await Promise.all(
       moving.flatMap((element) => element.getAnimations()).map((move) => move.finished.catch(() => {})),
     );
@@ -88,7 +91,8 @@ export class TableStage {
     element.inert = true;
     // The transition runs from where the element is drawn now.
     element.getBoundingClientRect();
-    element.style.transform = `translate(${table.x * unit}px, ${table.y * unit}px) scale(${table.scale})`;
+    element.style.translate = `${table.x * unit}px ${table.y * unit}px`;
+    element.style.scale = String(table.scale);
   }
 
   /** Scales a panel about the whole screen's corner, wherever it stands on it. */

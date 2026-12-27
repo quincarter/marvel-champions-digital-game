@@ -81,6 +81,7 @@ test("opens from Pause and goes back to it, and leads on to the same choice in S
   test.setTimeout(150_000);
   const errors = trackPageErrors(page);
   await openTable(page, "test");
+  const before = await zoneRect(page, "playArea");
   await pressKey(page, "Escape");
   await stop(page, "table-view").click();
   await expect(panel(page)).toBeVisible();
@@ -96,7 +97,58 @@ test("opens from Pause and goes back to it, and leads on to the same choice in S
   await expect(tile).toBeInViewport();
   await tile.click();
   await expect.poll(() => picked(page, "row:table-layout:dev-mirror")).toBe(true);
+  // The table under Settings switches too, not only the setting.
+  if (!isPhonePage(page)) await expect.poll(async () => (await zoneRect(page, "playArea"))?.x).not.toBe(before!.x);
   expect(errors).toEqual([]);
+});
+
+test("switches with a decision open and the window resized, and the decision still takes a press", async ({ page }) => {
+  test.setTimeout(150_000);
+  const errors = trackPageErrors(page);
+  await openApp(page, "unlock=all&tableLayouts=test");
+  await startGame(page, { scenarioId: "rhino", decks: ["core-spider-man-justice"], seed: 7 });
+  await scene(page, "ChoiceOverlay", true);
+  await settle(page);
+  await pressKey(page, "Escape");
+  await stop(page, "table-view").click();
+  await expect.poll(() => tableShare(page)).toBeLessThan(0.75);
+  await stop(page, OTHER).click();
+  await expect.poll(() => picked(page, OTHER)).toBe(true);
+  // Phaser measures its canvas while Table view has it small.
+  const { width, height } = page.viewportSize()!;
+  await page.setViewportSize({ width: width - 24, height: height - 40 });
+  await settle(page);
+  await stop(page, "done").click();
+  await scene(page, "PauseOverlay", true);
+  await pressKey(page, "Escape");
+  await scene(page, "PauseOverlay", false);
+  await expect.poll(() => tableShare(page)).toBeCloseTo(1, 2);
+  await declineMulligans(page);
+  await scene(page, "ChoiceOverlay", false);
+  expect(errors).toEqual([]);
+});
+
+test("a swipe of the phone's panel that lifts over Done or a layout presses neither", async ({ page }) => {
+  test.skip(!isPhonePage(page), "a finger's lift is the phone's case");
+  test.setTimeout(120_000);
+  await openTable(page, "test");
+  await clickFocus(page, "tableView");
+  await expect.poll(() => tableShare(page)).toBeLessThan(0.75);
+  const all = (await stop(page, "all-settings").boundingBox())!;
+  const cdp = await page.context().newCDPSession(page);
+  for (const key of ["done", OTHER]) {
+    const box = (await stop(page, key).boundingBox())!;
+    const x = box.x + box.width / 2;
+    const [from, to] = [all.y - 12, box.y + box.height / 2];
+    const at = (part: number) => [{ x, y: from + (to - from) * part, id: 1 }];
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+    for (let i = 1; i <= 10; i++)
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(i / 10) });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForTimeout(500);
+    await expect(panel(page)).toBeVisible();
+    expect(await picked(page, OTHER)).toBe(false);
+  }
 });
 
 test("the keyboard and a pad open it, pick and close it", async ({ page }) => {

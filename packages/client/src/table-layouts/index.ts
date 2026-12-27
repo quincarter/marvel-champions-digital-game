@@ -38,6 +38,8 @@ let current: { readonly id: string; readonly layout: TableLayout } = {
   layout: classicLayout,
 };
 let latestPick = 0;
+/** The layouts whose code could not be had the last time it was asked for. */
+const missing = new Set<string>();
 
 /**
  * The list's line for a saved choice, or Classic's for none, or for one this build does not have. What was saved stays
@@ -47,6 +49,32 @@ export const tableLayoutEntry = (
   saved: string | null,
   layouts: readonly TableLayoutEntry[] = TABLE_LAYOUTS,
 ): TableLayoutEntry => layouts.find((entry) => entry.id === saved) ?? layouts[0]!;
+
+/** A layout's code, or null when it cannot be fetched (offline, on a device that never had it). */
+export async function loadTableLayout(entry: TableLayoutEntry): Promise<TableLayout | null> {
+  const loaded = await entry.load().catch(() => null);
+  if (loaded) missing.delete(entry.id);
+  else missing.add(entry.id);
+  return loaded;
+}
+
+/**
+ * What the player is looking at for a saved choice, and whether that is only a stand-in: the choice may have been made on
+ * another device, for a layout this one cannot fetch.
+ */
+export function tableLayoutShown(
+  saved: string | null,
+  layouts: readonly TableLayoutEntry[] = TABLE_LAYOUTS,
+): { readonly id: string; readonly standIn: boolean } {
+  const { id } = tableLayoutEntry(saved, layouts);
+  return missing.has(id) ? { id: current.id, standIn: true } : { id, standIn: false };
+}
+
+/** Puts a layout whose code is here in use at once. The caller redraws the table. */
+export function useTableLayout(id: string, layout: TableLayout): void {
+  latestPick++;
+  current = { id, layout };
+}
 
 /** The layout the table is drawn with. */
 export const currentTableLayout = (): TableLayout => current.layout;
@@ -62,7 +90,7 @@ export async function chooseTableLayout(
 ): Promise<string> {
   const pick = ++latestPick;
   const entry = layouts.find((candidate) => candidate.id === id);
-  const loaded = (await entry?.load().catch(() => null)) ?? null;
+  const loaded = entry ? await loadTableLayout(entry) : null;
   if (pick === latestPick)
     current =
       entry && loaded ? { id: entry.id, layout: loaded } : { id: DEFAULT_TABLE_LAYOUT_ID, layout: classicLayout };

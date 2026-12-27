@@ -38,7 +38,7 @@ const mirrored = (base: TableLayout): TableLayout => ({
   },
 });
 
-export const devTableLayout = (base: TableLayout): TableLayoutEntry => ({
+export const devTableLayout = (base: TableLayout, layout: TableLayout = mirrored(base)): TableLayoutEntry => ({
   id: "dev-mirror",
   name: { en: "Mirror", es: "Espejo" },
   about: { en: "Left and right swapped", es: "Izquierda y derecha cambiadas" },
@@ -47,5 +47,5 @@ export const devTableLayout = (base: TableLayout): TableLayoutEntry => ({
     { d: "M0 40H120V76H0Z", fill: "red" },
     { d: "M79 7H115V31H79ZM19 7H75V31H19ZM87 45H115V69H87Z", fill: "paper" },
   ],
-  load: async () => mirrored(base),
+  load: async () => layout,
 });

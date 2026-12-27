@@ -5,8 +5,8 @@
  */
 import { t } from "../../i18n/translate.js";
 import { appSession } from "../../session.js";
-import { tableLayoutEntry } from "../../table-layouts/index.js";
-import { nextSettingsAfterTableLayout } from "../../view/table-view-model.js";
+import { loadTableLayout, tableLayoutEntry } from "../../table-layouts/index.js";
+import { layoutProblemOf, nextSettingsAfterTableLayout } from "../../view/table-view-model.js";
 
 /** Counted over every way in: a slow pick from Table view must not land on top of a later one made in Settings. */
 let latest = 0;
@@ -27,17 +27,15 @@ export class LayoutPick {
     this.#changed = changed;
   }
 
-  /** What to tell the player about their last pick, or null when it went well. */
+  /** What to tell the player: their last pick, or the saved layout itself, could not be had. Null when all is well. */
   get problem(): string | null {
-    return this.#problem;
+    return this.#problem ?? layoutProblemOf(appSession().settings);
   }
 
   /** Of two picks made close together, only the later one counts. */
   async pick(id: string): Promise<void> {
     const pick = ++latest;
-    const loaded = await tableLayoutEntry(id)
-      .load()
-      .catch(() => null);
+    const loaded = await loadTableLayout(tableLayoutEntry(id));
     if (pick !== latest) return;
     this.#problem = loaded ? null : t("tableView.failed");
     if (loaded) {

@@ -8,7 +8,8 @@
  * (`scenes/table-view/table-stage.ts`).
  */
 import Phaser from "phaser";
-import { chooseTableLayout, currentTableLayout, tableLayoutEntry } from "../../table-layouts/index.js";
+import { currentTableLayout, loadTableLayout, tableLayoutEntry, useTableLayout } from "../../table-layouts/index.js";
+import { markRenderDirty } from "../../ui/idle-render.js";
 import type { BoardLayout } from "../../view/layout.js";
 
 const FADE_MS = 260;
@@ -42,17 +43,14 @@ export class TableSwap {
     const entry = tableLayoutEntry(saved);
     // Its code first, so the old table stays live however long that takes, and the swap itself falls within one frame.
     // Code that cannot be fetched leaves the table as it is: Classic stands in only when a game opens.
-    const loaded = await entry.load().catch(() => null);
-    if (stale() || !loaded) return;
+    const loaded = await loadTableLayout(entry);
+    if (stale() || !loaded || currentTableLayout() === loaded) return;
+    // A table where nothing moves is drawn only now and then (`ui/idle-render.ts`): the switch starts on the next frame.
+    markRenderDirty();
     await new Promise<void>((resolve) => scene.game.events.once(Phaser.Core.Events.POST_RENDER, () => resolve()));
     if (stale()) return;
-    const before = currentTableLayout();
     const old = pictureOf(scene.game.canvas);
-    await chooseTableLayout(entry.id);
-    if (stale() || currentTableLayout() === before) {
-      old.box.remove();
-      return;
-    }
+    useTableLayout(entry.id, loaded);
     this.#old = old;
     const layout = this.#host.draw();
     const reduced = this.#host.reducedMotion();

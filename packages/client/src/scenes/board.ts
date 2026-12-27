@@ -246,6 +246,7 @@ import { setPeekBarGrowth } from "../view/peek-banner.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
 import { chooseTableLayout, currentTableLayout } from "../table-layouts/index.js";
 import { tableViewOffered } from "../view/table-view-model.js";
+import { prefersLessMotion } from "../components/campaign/shared/entrance.controller.js";
 import { TableSwap } from "./board/table-swap.js";
 import { layoutPicksLanded } from "./table-view/layout-pick.js";
 import type { ChoiceOverlay } from "./choice.js";
@@ -714,7 +715,7 @@ export class BoardScene extends Phaser.Scene {
   #layoutPicks = 0;
   readonly #swap = new TableSwap({
     scene: this,
-    reducedMotion: () => appSession().settings.reducedMotion,
+    reducedMotion: () => prefersLessMotion(appSession().settings.reducedMotion),
     draw: () => {
       this.#draw();
       // What is open over the table stands by its zones, which have just moved.
@@ -834,14 +835,15 @@ export class BoardScene extends Phaser.Scene {
       })
     )
       this.#draw();
-    // Settings can be opened over the board from Pause and change what it draws and wires (Card size, the piles' Cards
-    // left taps, #575) under it; a wheel or drag asked for a scroll.
+    // A layout picked anywhere (Table view, Settings, another device) plays the same switch here.
     const { tableLayout } = appSession().settings;
     if (this.#model && (tableLayout !== this.#tableLayout || this.#layoutPicks !== layoutPicksLanded())) {
       this.#tableLayout = tableLayout;
       this.#layoutPicks = layoutPicksLanded();
       void this.#swap.to(tableLayout);
     }
+    // Settings can be opened over the board from Pause and change what it draws and wires (Card size, the piles' Cards
+    // left taps, #575) under it; a wheel or drag asked for a scroll.
     if (this.#model && modelIsStale(this.#drawnSettings, appSession().settings)) {
       // Play area order (#768), Peril hiding hands (#1237) and the language its words are in (#1579) are baked into the
       // model: rebuild it, not just redraw.

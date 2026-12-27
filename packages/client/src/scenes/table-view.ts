@@ -9,6 +9,7 @@
 import Phaser from "phaser";
 import "@mc/ui";
 import "../views/table-view/mc-table-view-page/mc-table-view-page.js";
+import { prefersLessMotion } from "../components/campaign/shared/entrance.controller.js";
 import { TABLE_VIEW_EVENT, type TableViewEventDetail } from "../components/table-view/table-view.types.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
@@ -56,7 +57,9 @@ export class TableViewOverlay extends Phaser.Scene {
     const { width, height } = this.scale.gameSize;
     addPressShield(this, { x: 0, y: 0, width, height });
     this.#pick = new LayoutPick(() => this.#draw());
-    this.#stage = new TableStage(this.game, this.scene.key, () => appSession().settings.reducedMotion);
+    this.#stage = new TableStage(this.game, this.scene.key, () =>
+      prefersLessMotion(appSession().settings.reducedMotion),
+    );
     this.#page = mountElement(this, "mc-table-view-page", { x: 0, y: 0, width, height }, { overlay: true });
     const { element } = this.#page;
     element.addEventListener(TABLE_VIEW_EVENT, (event) => this.#heard(event.detail));

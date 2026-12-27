@@ -6,8 +6,8 @@ const app = vi.hoisted(() => ({ settings: { tableLayout: "a" } }));
 vi.mock("../../session.js", () => ({ appSession: () => app }));
 
 const loads = vi.hoisted(() => new Map<string, () => Promise<unknown>>());
-vi.mock("../../table-layouts/index.js", () => ({
-  TABLE_LAYOUTS: [],
+vi.mock("../../table-layouts/index.js", async (original) => ({
+  ...(await original<typeof import("../../table-layouts/index.js")>()),
   tableLayoutEntry: (id: string) => ({ id, load: loads.get(id)! }) as unknown as TableLayoutEntry,
 }));
 
