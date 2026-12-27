@@ -11,13 +11,13 @@ Started 2026-09-26 on `claude/guided-mode-designs-491431`.
 
 ## 1. Sources
 
-**Designs** (rendered tiles, no `.dc.html` source in the repo):
+**Designs** (in [MC-digital-design](https://github.com/quincarter/MC-digital-design); the `-v2` folders beside these are newer):
 
-- `artifacts/design-screenshots/individual/guided-phone.dc/`: P01 choose guidance, P02 how to win, P03 spotlight
+- `game-screens/screens/guided-phone/`: P01 choose guidance, P02 how to win, P03 spotlight
   threat, P04 paying for cards, P05 villain phase, P06 safety net, P07 debrief.
-- `artifacts/design-screenshots/individual/guided-tablet.dc/`: T01 choose guidance, T02 paying for cards (guide side
+- `game-screens/screens/guided-tablet/`: T01 choose guidance, T02 paying for cards (guide side
   panel), T03 safety net.
-- `artifacts/design-screenshots/individual/guided-desktop.dc/`: D01 threat lesson (guide side panel), D02 villain
+- `game-screens/screens/guided-desktop/`: D01 threat lesson (guide side panel), D02 villain
   phase, D03 debrief.
 
 **The designs are intent, not pixels** (owner, 2026-09-26: "The designs don't fit our UI exactly. Use your best

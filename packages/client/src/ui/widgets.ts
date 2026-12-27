@@ -756,8 +756,8 @@ export function label(
 
 /**
  * A section heading with a full-bleed rule filling the rest of its row
- * ("YOUR DECKS ────", "CARD POOL ────" — D14's own header shape, `Marvel
- * Champions game screens/Screens - Desktop.dc.html`'s `#s14`: a Bangers label
+ * ("YOUR DECKS ────", "CARD POOL ────" — D14's own header shape, the design
+ * canvas `Screens - Desktop.dc.html`'s `#s14`: a Bangers label
  * beside `<span style="flex:1;height:3px;background:#14110E">`). Returns the
  * next free `y`.
  *

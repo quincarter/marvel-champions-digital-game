@@ -66,7 +66,7 @@ The worktree agents were told **not** to edit `docs/phase4-screen-gaps.md`; each
 
 ## Design fidelity (added 2026-09-17, after the first wave was cut off)
 
-The user flagged that the built screens carry the fonts and componentry from the canvases but not their look and feel. Cause: no agent could _see_ the `.dc.html` canvases. Fix: `scripts/render-design-canvases.sh` → `docs/design-renders/` (gitignored, regenerate per checkout) and the procedure in `docs/design-reference.md`. Every remaining and resumed workstream is briefed with it. **W1 and W4 landed before this existed and each owes a fidelity pass** (their screens vs. D04/P04/D14 and D13/P16/L07) — schedule those as follow-ups after their merges, before wave 2.
+The user flagged that the built screens carry the fonts and componentry from the canvases but not their look and feel. Cause: no agent could _see_ the `.dc.html` canvases. Fix: `scripts/render-design-canvases.sh` → `docs/design-renders/` (gitignored; both have since been replaced by the pictures in MC-digital-design) and the procedure in `docs/design-reference.md`. Every remaining and resumed workstream is briefed with it. **W1 and W4 landed before this existed and each owes a fidelity pass** (their screens vs. D04/P04/D14 and D13/P16/L07) — schedule those as follow-ups after their merges, before wave 2.
 
 ## Status after the usage-limit cut-off (2026-09-17 evening)
 
