@@ -68,7 +68,7 @@ for (const size of [
     expect(await facts(page), "nor does the ground round the buttons").toEqual(before);
 
     // Every card on one sheet, reached with a finger alone.
-    await tap(centre((await focusRect(page, "playGroup:upgrade"))!));
+    await tap(centre((await focusRect(page, "playGroup:ally"))!));
     await waitFor(async () => ((await isSceneUp(page, SHEET)) ? true : null), "the sheet");
     await settle(page);
     const all = (await hook<string[]>(page, "__mcPlaySheetDebug", "all"))!;
