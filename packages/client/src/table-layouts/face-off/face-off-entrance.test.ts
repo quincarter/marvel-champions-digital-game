@@ -22,7 +22,6 @@ function table() {
   let step = (_ms: number): void => {};
   let removed = false;
   const scene = {
-    input: { once: () => {}, off: () => {} },
     tweens: {
       addCounter: (config: { onUpdate: (tween: { getValue: () => number }) => void }) => {
         step = (ms) => config.onUpdate({ getValue: () => ms });

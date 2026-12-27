@@ -4,7 +4,7 @@
  */
 import type Phaser from "phaser";
 import type { BoardLayout } from "../../view/layout.js";
-import type { TablePart, TableParts } from "../table-layout.js";
+import type { TableEntrance, TablePart, TableParts } from "../table-layout.js";
 
 export interface Move {
   readonly part: TablePart;
@@ -19,7 +19,7 @@ export interface Move {
 
 const SIDES_MS = 500;
 const CARDS_MS = 420;
-/** The whole of it, skippable by any redraw. */
+/** The whole of it, ended early by any press or redraw. */
 export const ENTRANCE_MS = 1400;
 
 /** The order everything comes in. */
@@ -92,7 +92,7 @@ function tracksOf(move: Move, object: Track["object"]): Track[] {
   ];
 }
 
-export function enterFaceOff(scene: Phaser.Scene, layout: BoardLayout, parts: TableParts): () => void {
+export function enterFaceOff(scene: Phaser.Scene, layout: BoardLayout, parts: TableParts): TableEntrance {
   let running = faceOffMoves(layout).flatMap((move) =>
     (parts.get(move.part) ?? []).flatMap((object) => tracksOf(move, object)),
   );
@@ -114,7 +114,6 @@ export function enterFaceOff(scene: Phaser.Scene, layout: BoardLayout, parts: Ta
   const end = (): void => {
     for (const mark of marks.splice(0)) if (mark.active) mark.visible = true;
     clock.remove();
-    scene.input.off("pointerdown", end);
     at(ENTRANCE_MS);
     running = [];
   };
@@ -126,7 +125,5 @@ export function enterFaceOff(scene: Phaser.Scene, layout: BoardLayout, parts: Ta
     onUpdate: (tween) => at(tween.getValue() ?? ENTRANCE_MS),
     onComplete: end,
   });
-  // A press anywhere is the player ready to go on.
-  scene.input.once("pointerdown", end);
-  return end;
+  return Object.assign(end, { durationMs: ENTRANCE_MS });
 }
