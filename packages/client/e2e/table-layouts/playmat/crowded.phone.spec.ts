@@ -1,85 +1,22 @@
 import { expect, test, type Page } from "@playwright/test";
 import { focusRect, isSceneUp, settle, trackPageErrors, waitFor, zoneRect } from "../../helpers.js";
-import { gameFacts, hook, openApp, type Rect } from "../../wave6-helpers-b.js";
-import { centre, focusedKey, keepLayout, laidOut } from "./helpers.js";
+import { hook, openApp, type Rect } from "../../wave6-helpers-b.js";
+import { countBuilds, facts, finger, splashGone, stops } from "../shared.js";
+import { centre, keepLayout, laidOut } from "./helpers.js";
 
 /**
  * Twenty-five cards in play on a phone (#659): every one can be got at, and a finger that swipes a row or the sheet, or
  * stops one still gliding, presses nothing where it lifts. Scrolling moves what is drawn: the table is not built again.
  */
 
-type At = { readonly x: number; readonly y: number };
 const SHEET = "PlaySheetOverlay";
 
 async function openFull(page: Page): Promise<void> {
   await keepLayout(page);
   await openApp(page, "screen=board&unlock=all&fixture=play-area-full&cards=25&enemies=1", { landing: "Board" });
   await laidOut(page);
-  await waitFor(
-    () =>
-      page.evaluate(() =>
-        (window as unknown as { __mcTeamUpSplashLog?: { closed: boolean }[] }).__mcTeamUpSplashLog?.some(
-          (splash) => splash.closed,
-        ),
-      ),
-    "the Team-Up picture to have come and gone",
-  );
+  await splashGone(page);
   await settle(page);
-}
-
-const stops = (page: Page) =>
-  page.evaluate(() =>
-    (window as unknown as { __mcBoardDebug: { allFocusRects(): [string, Rect][] } }).__mcBoardDebug.allFocusRects(),
-  );
-
-/** What a press would change: the scenes up, the ring, the game and how often the table was built. */
-const facts = async (page: Page) => ({
-  scenes: await page.evaluate(() =>
-    window
-      .__mcGame!.scene.getScenes(true)
-      .map((scene) => scene.sys.settings.key)
-      .filter((key) => /Overlay|Choice/.test(key)),
-  ),
-  ring: await focusedKey(page),
-  game: await gameFacts<string>(
-    page,
-    "(s) => [s.game.players[0].identity.form, s.game.players[0].hand.length, s.game.log?.length].join()",
-  ),
-  builds: await page.evaluate(() => (window as unknown as { __builds: number }).__builds),
-});
-
-/** Counts each time the table's first object is a new one, which is a table drawn from scratch. */
-const countBuilds = (page: Page) =>
-  page.evaluate(() => {
-    const board = window.__mcGame!.scene.getScene("Board");
-    let first = board.children.list[0];
-    const count = window as unknown as { __builds: number };
-    count.__builds = 0;
-    board.events.on("postupdate", () => {
-      if (board.children.list[0] === first) return;
-      first = board.children.list[0];
-      count.__builds++;
-    });
-  });
-
-async function finger(page: Page) {
-  const cdp = await page.context().newCDPSession(page);
-  const send = (type: "touchStart" | "touchMove" | "touchEnd", at?: At) =>
-    cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ ...at, id: 1 }] : [] });
-  const swipe = async (from: At, to: At, stepMs: number) => {
-    await send("touchStart", from);
-    for (let i = 1; i <= 8; i++) {
-      await send("touchMove", { x: from.x + ((to.x - from.x) * i) / 8, y: from.y + ((to.y - from.y) * i) / 8 });
-      await page.waitForTimeout(stepMs);
-    }
-    await send("touchEnd");
-  };
-  const tap = async (at: At) => {
-    await send("touchStart", at);
-    await page.waitForTimeout(40);
-    await send("touchEnd");
-  };
-  return { swipe, tap };
 }
 
 for (const size of [

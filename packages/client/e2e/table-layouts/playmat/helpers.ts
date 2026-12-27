@@ -2,6 +2,8 @@ import { expect, type Page } from "@playwright/test";
 import { focusRect, isSceneUp, settle, waitFor, zoneRect } from "../../helpers.js";
 import { answerChoice, declineMulligans, gameFacts, openApp, startGame, type Rect } from "../../wave6-helpers-b.js";
 
+export { cast, centre, expectOnScreen } from "../shared.js";
+
 export const LAYOUT = "playmat";
 
 export const HERO_DECK = "core-spider-man-justice";
@@ -62,30 +64,10 @@ export const flight = (page: Page) =>
 export const landed = (page: Page) =>
   waitFor(async () => ((await flight(page)).running ? null : true), "the cards have landed", 15_000);
 
-export const centre = (r: Rect) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
-
-export function expectOnScreen(page: Page, rect: Rect, what: string): void {
-  const { width, height } = page.viewportSize()!;
-  expect(rect.width, `${what} has a width`).toBeGreaterThan(0);
-  expect(rect.x, `${what} from the left`).toBeGreaterThanOrEqual(-1);
-  expect(rect.y, `${what} from the top`).toBeGreaterThanOrEqual(-1);
-  expect(rect.x + rect.width, `${what} to the right`).toBeLessThanOrEqual(width + 1);
-  expect(rect.y + rect.height, `${what} to the foot`).toBeLessThanOrEqual(height + 1);
-}
-
 export const hoverShown = (page: Page) =>
   page.evaluate(() =>
     (window as unknown as { __mcBoardDebug: { hoverShown(): string | null } }).__mcBoardDebug.hoverShown(),
   );
-
-/** The game's villain, hero and main scheme, by instance id. */
-export const cast = async (page: Page) => {
-  const [villain, hero, scheme] = await gameFacts<string[]>(
-    page,
-    "(s) => [s.game.villains[0].instanceId, s.game.players[0].identity.instanceId, s.game.mainScheme.instanceId]",
-  );
-  return { villain: villain!, hero: hero!, scheme: scheme! };
-};
 
 export async function cardRect(page: Page, id: string): Promise<Rect> {
   return waitFor(() => focusRect(page, `card:${id}`), `the card ${id} on the table`);
