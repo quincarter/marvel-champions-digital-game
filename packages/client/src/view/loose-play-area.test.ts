@@ -4,6 +4,7 @@ import {
   LOOSE_PLAY_FLOOR,
   LOOSE_PLAY_HEADER,
   LOOSE_PLAY_KEEP,
+  looseColumnCardHeight,
   loosePlayAreaLayout,
   looseSideColumnWidth,
   type LooseGroupInput,
@@ -315,5 +316,25 @@ describe("what gives way", () => {
     expect(full.mode).toBe("tiles");
     expect(full.tiles.map((tile) => tile.kind)).toEqual(["upgrade", "support", "other"]);
     expect(layoutAt("768x1024 team", 13).mode).toBe("tiles");
+  });
+});
+
+describe("the column of second decks and form cards", () => {
+  const fit = (inPlay: number, bottom: number, rows: readonly number[]) =>
+    looseColumnCardHeight({ inPlay, top: 100, bottom, rows, gap: 8 });
+
+  it("is no larger than the cards in play, however tall the row", () => {
+    expect(fit(150, 600, [14])).toBe(150);
+  });
+
+  it("ends every row above the given foot, its own lines counted", () => {
+    const rows = [14, 42];
+    const height = fit(150, 360, rows);
+    expect(height).toBe(98);
+    expect(100 + 2 * height + 14 + 42 + 8).toBeLessThanOrEqual(360);
+  });
+
+  it("stays readable beside very small cards in play", () => {
+    expect(fit(40, 600, [14])).toBe(96);
   });
 });

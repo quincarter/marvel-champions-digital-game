@@ -509,4 +509,5 @@ export function stillPlan(plan: LooseMotionPlan): LooseMotionPlan | null {
  * How tall a hero's or villain's own card is drawn when it leaves its place. Where they fill a whole side of the table,
  * taller than any card, the card fits across that side; anywhere else it is as tall as the place it lies in.
  */
-export const sideCardHeight = (place: Rect): number => Math.min(place.height, (place.width * 0.92) / CARD_ASPECT);
+export const sideCardHeight = (place: Rect): number =>
+  place.height * CARD_ASPECT <= place.width * 1.02 ? place.height : (place.width * 0.92) / CARD_ASPECT;

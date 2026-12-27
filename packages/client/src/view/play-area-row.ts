@@ -350,7 +350,7 @@ export const FORM_ROW_HEADER = 16;
 /** The line under a stack of more than one card: "Tap to see all 3" folded, the Collapse button fanned out. */
 export const FORM_ROW_FOOTER = 26;
 /** How much of each card behind the front one shows while folded, as a share of a card's width. */
-const FORM_PEEK = 0.16;
+export const FORM_PEEK = 0.16;
 /** The gap between fanned-out cards. */
 const FORM_GAP = 6;
 /** Fanned out, the column may take this much of the zone; the play row beside it scrolls for the rest. */
