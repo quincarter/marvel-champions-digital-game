@@ -1,0 +1,87 @@
+import { expect, test, type Page } from "@playwright/test";
+import {
+  clickFocus,
+  focusRect,
+  pressAt,
+  pressEndTurn,
+  pressKey,
+  settle,
+  trackPageErrors,
+  waitFor,
+} from "../../helpers.js";
+import { gameFacts } from "../../wave6-helpers-b.js";
+import { closeTableView, openPicked, rectOf } from "./helpers.js";
+
+/**
+ * Face-off (#659) on a wide screen and on an upright tablet: the hero on one side, the villain on the other, and a game
+ * that is played on them.
+ */
+
+const TABLET = { width: 820, height: 1180 };
+
+const villainDamage = (page: Page) =>
+  gameFacts<number>(page, "(s) => s.game.instances[s.game.villains[0].instanceId].damage");
+
+test("stands the hero against the villain, and the villain takes a basic attack on his side", async ({ page }) => {
+  test.setTimeout(150_000);
+  const errors = trackPageErrors(page);
+  await openPicked(page);
+  await closeTableView(page);
+
+  const [hero, villain, cards] = [
+    await rectOf(page, "me"),
+    await rectOf(page, "villain"),
+    await rectOf(page, "playArea"),
+  ];
+  expect(hero.x + hero.width).toBeLessThanOrEqual(cards.x + 1);
+  expect(cards.x + cards.width).toBeLessThanOrEqual(villain.x + 1);
+
+  await clickFocus(page, "basic:changeForm");
+  await settle(page);
+  const before = await villainDamage(page);
+  await pressKey(page, "z");
+  await waitFor(async () => ((await villainDamage(page)) > before ? true : null), "the attack on the villain");
+  expect(errors).toEqual([]);
+});
+
+for (const size of [null, TABLET]) {
+  test(`keeps the table in view through the villain phase, ${size ? "over its foot" : "beside it"}`, async ({
+    page,
+  }) => {
+    test.setTimeout(150_000);
+    if (size) await page.setViewportSize(size);
+    const errors = trackPageErrors(page);
+    await openPicked(page);
+    await closeTableView(page);
+    const full = await rectOf(page, "villain");
+    await pressEndTurn(page);
+
+    const screen = page.viewportSize()!;
+    const docked = await waitFor(async () => {
+      const [hero, villain, hand] = [
+        await rectOf(page, "me"),
+        await rectOf(page, "villain"),
+        await rectOf(page, "hand"),
+      ];
+      const moved = size ? hand.y + hand.height < screen.height * 0.8 : villain.x + villain.width < full.x + full.width;
+      return moved ? { hero, villain } : null;
+    }, "the villain phase docked");
+    expect(docked.hero.x).toBeGreaterThanOrEqual(0);
+    expect(docked.hero.x + docked.hero.width).toBeLessThan(docked.villain.x + docked.villain.width);
+    expect(errors).toEqual([]);
+  });
+}
+
+test("a press during the way in ends it and is not lost on the table", async ({ page }) => {
+  test.setTimeout(150_000);
+  await openPicked(page);
+  // The sides are still arriving: the panel closes at once, and the villain can be opened where he stands.
+  await closeTableView(page);
+  const id = await gameFacts<string>(page, "(s) => s.game.villains[0].instanceId");
+  const rect = await waitFor(() => focusRect(page, `card:${id}`), "the villain on his side");
+  await pressAt(page, rect.x + rect.width / 2, rect.y + rect.height * 0.4);
+  await waitFor(
+    () => page.evaluate(() => window.__mcGame!.scene.isActive("InspectOverlay") || null),
+    "the villain's card, opened from his side",
+  );
+});
