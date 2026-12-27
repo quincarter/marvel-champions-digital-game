@@ -156,7 +156,9 @@ function facingZones(input: PlaceInput): PlacedZones {
       me: heroRect,
       villain: villainRect,
       // The villain phase's handle stands on the table's right edge, over the villain's side: nothing here to clear.
-      playArea: { x: fieldLeft, y: playerTop, width: fieldWidth, height: playerRow },
+      playArea: { x: fieldLeft, y: playerTop, width: fieldWidth - pileWidth - gap, height: playerRow },
+      // Across the field from the encounter piles, so the two are never taken for each other.
+      myPiles: { x: fieldLeft + fieldWidth - pileWidth, y: playerTop, width: pileWidth, height: playerRow },
       team: team
         ? { x: area.x + gap, y: heroBottom + gap, width: sideWidth - lean - gap, height: bottom - heroBottom - gap * 2 }
         : null,
@@ -165,6 +167,7 @@ function facingZones(input: PlaceInput): PlacedZones {
     },
     tableWindow,
     contentHeight: tableWindow.height,
+    looseCards: true,
     sides,
     schemesAcross: true,
     basics,
@@ -228,7 +231,14 @@ function uprightZones(input: PlaceInput): PlacedZones {
         x: left,
         y: cardsTop,
         width: half,
-        height: cardsHeight - (team ? teamHeight + gap : 0),
+        height: cardsHeight - pileHeight - gap - (team ? teamHeight + gap : 0),
+      },
+      // Level with the encounter piles when nobody else is at the table.
+      myPiles: {
+        x: left,
+        y: cardsTop + cardsHeight - pileHeight - (team ? teamHeight + gap : 0),
+        width: half,
+        height: pileHeight,
       },
       team: team ? { x: left, y: cardsTop + cardsHeight - teamHeight, width: half, height: teamHeight } : null,
       enemies: {
@@ -248,6 +258,7 @@ function uprightZones(input: PlaceInput): PlacedZones {
     },
     tableWindow,
     contentHeight: tableHeight,
+    looseCards: true,
     schemesAcross: true,
     sides: {
       hero: {
