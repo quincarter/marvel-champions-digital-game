@@ -26,7 +26,7 @@
  * `includeConcepts`) — there's nothing to suppress for those, so this list only names the three that actually fire.
  */
 import { appSession } from "../../session.js";
-import { guideHintText } from "../../view/guide-hint.js";
+import { guideHintText, guideKeyLabel, phoneGuideHintText } from "../../view/guide-hint.js";
 import { inputDevice } from "../../platform/input-device.js";
 import type { EngineDeps } from "@mc/engine";
 import { gameDeps } from "../../content/game-deps.js";
@@ -53,6 +53,8 @@ export class BoardTipMount {
   readonly #deps: () => EngineDeps;
   #state: TipScheduleState = initialTipScheduleState;
   #displayed: Tip | null = null;
+  /** The tip the player opened from its folded line (`draw`'s `strip`). */
+  #opened: Tip | null = null;
   /** This frame's toast, if one was drawn — kept only for a headless click-through's `debugRects` hook, mirroring
    * `BoardGuideMount`'s own `#lastPanel`/`#lastCallout`. */
   #lastToast: McTipToast | null = null;
@@ -115,27 +117,46 @@ export class BoardTipMount {
    * it without discarding `#displayed`, so it reappears the moment the block lifts (`pollBlocked` below), the same
    * way `BoardGuideMount`'s own spotlight waits for `guideBannerClear()`.
    *
+   * With a `strip` (a phone's table of loose cards) it waits there folded to one line, off every card, until opened.
+   *
    * Placed off the board's own hand and play area this frame, so it stays clear of an open log or the mission card.
    */
-  draw(viewport: Rect, smallScreen: boolean, zones: BoardLayout["zones"], blocked: boolean): void {
+  draw(
+    viewport: Rect,
+    smallScreen: boolean,
+    zones: BoardLayout["zones"],
+    blocked: boolean,
+    strip: Rect | null = null,
+  ): void {
     this.#lastToast = null;
     this.hintRead = false;
     if (!this.#displayed || blocked) return;
     this.hintRead = !this.#regionActive;
+    const { settings } = appSession();
+    const shown = this.#displayed;
+    const folded = strip !== null && this.#opened !== shown;
     const content: McTipToastContent = {
       title: this.#displayed.title,
       body: this.#displayed.body,
       // The guide's own focus-region key hint (§3.10, §7 fix), same "only when nothing else needs the slot and
       // this surface isn't already focused" rule `BoardGuideMount#withFocusHint` uses — this toast has no
       // gate-escape nudge of its own to compete with, so the only guard here is `#regionActive`.
-      hint: this.#regionActive ? null : guideHintText(inputDevice(), appSession().settings),
+      hint: this.#regionActive ? null : (strip ? phoneGuideHintText : guideHintText)(inputDevice(), settings),
     };
     const toast = new McTipToast(this.#scene, {
       onGotIt: () => this.#act(() => this.dismiss()),
       onClose: () => this.#act(() => this.dismiss()),
       onTurnOff: () => this.#act(() => this.turnOff()),
     });
-    toast.update(content, viewport, smallScreen, zones.hand, zones.playArea);
+    if (folded)
+      toast.updateFolded(shown.title, strip, this.#regionActive ? null : guideKeyLabel(inputDevice(), settings), () =>
+        this.#act(() => {
+          this.#opened = shown;
+          // The opened tip's controls are others: a keyboard or pad starts at its first.
+          this.#regionFocusIndex = this.#regionActive ? 0 : -1;
+        }),
+      );
+    else toast.update(content, viewport, smallScreen, zones.hand, zones.playArea);
     this.#lastToast = toast;
     // Seen once it is on screen: one held back until the player's next move may come up again.
     const { id } = this.#displayed;

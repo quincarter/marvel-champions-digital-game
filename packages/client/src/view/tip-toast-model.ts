@@ -24,6 +24,19 @@ const GUTTER = 16;
 /** Gap between the toast's own bottom edge and the hand's top edge. */
 const HAND_GAP = 12;
 
+/** The room a tip's folded line needs to say anything useful. */
+const STRIP_MIN = 150;
+
+/**
+ * Where a tip waits folded on a phone's table of loose cards (#659): one line over the title bar, up to `right` (its
+ * first button), so no card, threat or health is covered until the player opens it. Null when there is no room.
+ */
+export function tipStripRect(bar: Rect, right: number): Rect | null {
+  const x = bar.x + 6;
+  const width = Math.round(right - 6 - x);
+  return width >= STRIP_MIN ? { x, y: bar.y + 2, width, height: bar.height - 4 } : null;
+}
+
 export interface TipToastLayoutInput {
   readonly viewport: Rect;
   /** True on phone / tablet portrait (`view/layout.ts#isSmallScreen`). */

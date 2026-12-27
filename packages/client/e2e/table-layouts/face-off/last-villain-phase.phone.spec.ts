@@ -2,6 +2,7 @@
 import { expect, test } from "@playwright/test";
 import { focusRect, isSceneUp, settle, trackPageErrors, waitFor } from "../../helpers.js";
 import { continueRect, reachVillainRecap } from "../../overlay-helpers.js";
+import { installWave6Helpers } from "../../wave6-helpers-a.js";
 import { openApp, type Rect } from "../../wave6-helpers-b.js";
 import { centre } from "../shared.js";
 import { keepLayout } from "./helpers.js";
@@ -10,6 +11,7 @@ test("the last villain phase opens from the log and from the menu", async ({ pag
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 375, height: 667 });
   const errors = trackPageErrors(page);
+  await installWave6Helpers(page);
   await keepLayout(page);
   await openApp(page, "screen=board&unlock=all&fixture=attackers", { landing: "Board" });
   await settle(page);

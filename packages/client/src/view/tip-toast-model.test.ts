@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { boardLayout } from "../table-layouts/board-layout.js";
 import { rectsOverlap, type Rect } from "./layout.js";
-import { tipToastRectOf } from "./tip-toast-model.js";
+import { tipStripRect, tipToastRectOf } from "./tip-toast-model.js";
 
 const VIEWPORTS = {
   desktop: { x: 0, y: 0, width: 1440, height: 900 },
@@ -88,5 +88,15 @@ describe("tipToastRectOf", () => {
       height: 120,
     });
     expect(rect.x).toBeGreaterThanOrEqual(tiny.x + 16);
+  });
+});
+
+describe("tipStripRect", () => {
+  it("lies over the title bar as far as its first button", () => {
+    expect(tipStripRect({ x: 0, y: 0, width: 375, height: 40 }, 281)).toEqual({ x: 6, y: 2, width: 269, height: 36 });
+  });
+
+  it("is not drawn where nothing could be read", () => {
+    expect(tipStripRect({ x: 0, y: 0, width: 375, height: 40 }, 150)).toBeNull();
   });
 });

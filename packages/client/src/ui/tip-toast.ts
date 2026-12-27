@@ -21,7 +21,7 @@ import { border, hit, signal, surface, typeRole, type TypeSpec } from "../tokens
 import type { Rect } from "../view/layout.js";
 import { tipToastRectOf } from "../view/tip-toast-model.js";
 import { tooltipContentOf, type TermTextTerm } from "../view/term-text-model.js";
-import { McButton } from "./widgets.js";
+import { McButton, clipLine } from "./widgets.js";
 import { McTermText } from "./term-text.js";
 import { McTooltip } from "./tooltip.js";
 import { textStyle } from "./theme.js";
@@ -220,6 +220,57 @@ export class McTipToast {
     this.container.add(objects);
     this.container.add(this.#focusRing);
     this.#scene.children.bringToTop(this.container);
+  }
+
+  /**
+   * The tip folded to one line in `rect` (`tipStripRect`): its stamp and title, which open it, and its ×. `key` is the
+   * keyboard key or pad button that reaches it, when one is in use.
+   */
+  updateFolded(title: string, rect: Rect, key: string | null, onOpen: () => void): void {
+    this.#tooltip.hide();
+    this.#teardown();
+    const scene = this.#scene;
+    const mid = rect.y + rect.height / 2;
+    const closeRect: Rect = { x: rect.x + rect.width - hit.target, y: rect.y, width: hit.target, height: rect.height };
+    const openRect: Rect = { x: rect.x, y: rect.y, width: rect.width - hit.target, height: rect.height };
+    const panel = scene.add.graphics();
+    panel.fillStyle(signal.caution.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
+    panel.lineStyle(border.object, surface.inkOnHue.hex, 1).strokeRect(rect.x, rect.y, rect.width, rect.height);
+    const stampLabel = scene.add
+      .text(rect.x + 8 + STAMP_PAD, mid, key ? `TIP · ${key}` : "TIP", textStyle(STAMP_TYPE, surface.paper.hex))
+      .setOrigin(0, 0.5);
+    const stampWidth = stampLabel.width + STAMP_PAD * 2;
+    panel.fillStyle(surface.ink.hex, 1).fillRect(rect.x + 8, mid - 9, stampWidth, 18);
+    const titleX = rect.x + 8 + stampWidth + 8;
+    const words = scene.add
+      .text(titleX, mid, title.toUpperCase(), textStyle({ ...TITLE_TYPE, size: 15 }, surface.inkOnHue.hex))
+      .setOrigin(0, 0.5);
+    clipLine(words, closeRect.x - titleX);
+    const cross = scene.add
+      .text(closeRect.x + closeRect.width / 2, mid, "×", {
+        ...textStyle(TITLE_TYPE, surface.inkOnHue.hex),
+        fontSize: "20px",
+      })
+      .setOrigin(0.5);
+    const zoneOver = (over: Rect, act: () => void): Phaser.GameObjects.Zone => {
+      const zone = scene.add
+        .zone(over.x, over.y, over.width, over.height)
+        .setOrigin(0, 0)
+        .setInteractive({ useHandCursor: true });
+      onTap(zone, act);
+      return zone;
+    };
+    const close = (): void => this.#options.onClose();
+    this.#focusables = [
+      { rect: openRect, activate: onOpen },
+      { rect: closeRect, activate: close },
+    ];
+    this.#focusIndex = -1;
+    this.#focusRing.clear();
+    this.#objects = [panel, stampLabel, words, cross, zoneOver(openRect, onOpen), zoneOver(closeRect, close)];
+    this.container.add(this.#objects);
+    this.container.add(this.#focusRing);
+    scene.children.bringToTop(this.container);
   }
 
   #openTooltip(term: TermTextTerm, anchorRect: Rect, viewport: Rect, block: Rect): void {

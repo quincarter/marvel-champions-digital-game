@@ -308,6 +308,7 @@ import { BoardController, type SourceChoiceView } from "./board/controller.js";
 import type { GuideGate } from "./board/guide-gate.js";
 import { BoardGuideMount } from "./board/guide-mount.js";
 import { BoardTipMount } from "./board/tip-mount.js";
+import { tipStripRect } from "../view/tip-toast-model.js";
 import { peekTopClear, setPeekBarGrowth } from "../view/peek-banner.js";
 import { boardLayout, standardZonesOf } from "../table-layouts/board-layout.js";
 import { chooseTableLayout, currentTableLayout } from "../table-layouts/index.js";
@@ -3647,7 +3648,14 @@ export class BoardScene extends Phaser.Scene {
     // callout (when one happens to be up, though `#tipBlocked()` normally keeps a tip from arming at all then)
     // never sits under it.
     const underTip = this.children.length;
-    this.#tip?.draw(viewport, layout.smallScreen, zones, this.#tipHidden());
+    // On a phone's one title row it waits folded over the row, as far as the row's first button.
+    const firstButton = this.#frame.focusRects.get(focusKey({ kind: "tableView" }));
+    const tipStrip = hasOneRowBar(layout)
+      ? tipStripRect(zones.chrome, firstButton?.x ?? zones.chrome.x + zones.chrome.width - 52)
+      : null;
+    // Another player's question stands on that row, and goes first.
+    const rowAsked = tipStrip !== null && (roomView.prompt !== null || readyBarShowing());
+    this.#tip?.draw(viewport, layout.smallScreen, zones, this.#tipHidden() || rowAsked, tipStrip);
     // Over the first player token, which stands above the table.
     for (const part of this.children.list.slice(underTip) as Phaser.GameObjects.Graphics[])
       if (part.depth === 0) part.setDepth(TIP_DEPTH);
