@@ -10,6 +10,8 @@ import {
   twoLineTag,
   scanRegionHeight,
   cardGrid,
+  besidePile,
+  chipRow,
   flowPills,
   innerEdgeAt,
   pictureStrips,
@@ -274,4 +276,58 @@ it("takes a press on a side's own picture, on either side of the slant", () => {
   const villain = sidePolygon({ rect, info: rect, lean: { edge: "left", by: 40 } });
   expect(inShape(villain, 105, 5)).toBe(false);
   expect(inShape(villain, 105, 395)).toBe(true);
+});
+
+it.each(["left", "right"] as const)(
+  "keeps a low side's stats and its +N apart in one row, stats on the %s",
+  (align) => {
+    const row: Rect = { x: 8, y: 150, width: 160, height: 18 };
+    const { chips, more } = chipRow(row, [34, 34, 34], align);
+    const outer = align === "left" ? chips[0]!.x : chips[2]!.x + chips[2]!.width;
+    expect(outer).toBe(align === "left" ? row.x : row.x + row.width);
+    for (const chip of chips) expect(rectsOverlap(chip, more!)).toBe(false);
+  },
+);
+
+it.each(["left", "right"] as const)(
+  "keeps the stats inside a narrow side, with no +N beside them, on the %s",
+  (align) => {
+    const row: Rect = { x: 8, y: 150, width: 98, height: 18 };
+    const { chips, more } = chipRow(row, [41, 47, 41], align);
+    expect(more).toBeNull();
+    expect(chips[0]!.x).toBeGreaterThanOrEqual(row.x);
+    expect(chips[2]!.x + chips[2]!.width).toBeLessThanOrEqual(row.x + row.width);
+    expect(rectsOverlap(chips[0]!, chips[1]!) || rectsOverlap(chips[1]!, chips[2]!)).toBe(false);
+  },
+);
+
+it("puts Team-Up rings between the corner tag and the dealt pile, or nowhere", () => {
+  const info: Rect = { x: 6, y: 40, width: 165, height: 88 };
+  const pile: Rect = { x: 154, y: 8, width: 25, height: 40 };
+  const short: Rect = { x: 45, y: 4, width: 50, height: 20 };
+  const room = besidePile(info, pile, short, 37, 32)!;
+  expect(rectsOverlap(room, short) || rectsOverlap(room, pile)).toBe(false);
+  expect(besidePile(info, pile, { ...short, width: 91 }, 37, 32)).toBeNull();
+  // A tag above the pile leaves the width beside it.
+  expect(besidePile(info, { ...pile, y: 30 }, { ...short, width: 91 }, 37, 32)?.x).toBe(37);
+});
+
+it("puts what a low side has no room for behind the +N in its stat row, and draws nothing over the ceiling", () => {
+  const info: Rect = { x: 8, y: 80, width: 160, height: 100 };
+  const more: Rect = { x: 134, y: 162, width: 34, height: 18 };
+  const notes = ["hand", "ability", "attachments"].map((key, priority) => ({ key, height: 24, priority, count: 1 }));
+  const plan = planSideStack({
+    info,
+    ceiling: 90,
+    statHeight: 18,
+    hpHeight: 20,
+    nameHeight: 24,
+    pillsHeight: 0,
+    blocks: notes,
+    moreAt: more,
+  });
+  expect(plan.more?.rect).toEqual(more);
+  expect(plan.more?.count).toBe(plan.folded.length);
+  expect(plan.folded.length).toBeGreaterThan(0);
+  expect(plan.top).toBeGreaterThanOrEqual(90);
 });

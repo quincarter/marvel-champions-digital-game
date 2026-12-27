@@ -168,6 +168,8 @@ export interface TableSide {
   readonly info: Rect;
   /** The slanted edge: which one it is, and how far it leans in from the top of `rect` to its foot. */
   readonly lean: { readonly edge: "left" | "right"; readonly by: number };
+  /** Lower than this, the side has no room for starbursts and says its stats as small chips. Absent: never. */
+  readonly chipsUnder?: number;
 }
 
 /** The two characters facing each other. The hero's `rect` is also the `me` zone, so whatever asks for that finds it. */
