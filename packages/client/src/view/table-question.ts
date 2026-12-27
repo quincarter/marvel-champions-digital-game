@@ -1,14 +1,15 @@
 /**
- * A decision of the engine's put on the table itself on a phone, in the words of the target pick (`table-targeting.ts`):
- * which decisions can be, what each card offered says, and which card a press answers with. The decision sheet
- * (`scenes/choice.ts`) keeps the answer and asks everything this leaves out. Pure; the outcomes are the engine's own.
+ * A decision put on the table itself on a phone, in the words of the target pick (`table-targeting.ts`), or on the
+ * player's own hand: which decisions can be, what each card offered says, and which card a press answers with. The
+ * decision is the engine's or the Board's own (a cost paid with cards in play). The decision sheet (`scenes/choice.ts`)
+ * keeps the answer and asks everything this leaves out. Pure; the outcomes are the engine's own.
  */
 
-import { cardsInPlay, preview, type EngineDeps, type GameState, type InstanceId, type PendingChoice } from "@mc/engine";
+import { cardsInPlay, type EngineDeps, type GameState, type InstanceId, type PendingChoice } from "@mc/engine";
 import { pickCapOf } from "./capped-pick.js";
 import { optionPreventionsOf } from "./choice-prevention.js";
 import { isInPlayPick } from "./play-sheet.js";
-import { PREVIEW_UNAVAILABLE } from "./previews.js";
+import { askPreview, PREVIEW_UNAVAILABLE } from "./previews.js";
 import { artOf, targetOptionOf, type TargetingPanel, type TargetingSource } from "./targeting-panel.js";
 
 /** What a picked card wears. */
@@ -23,8 +24,22 @@ export interface TableQuestion {
   readonly shared: string | null;
 }
 
-/** A pick among cards in play, one option a card, with nothing about the order or the total to explain. */
-export function asksOnTable(state: GameState, choice: PendingChoice): boolean {
+/** A decision about the cards in the player's own hand, which the hand itself asks. */
+export interface HandQuestion {
+  /** Each offered card, with the option it stands for. */
+  readonly optionIds: ReadonlyMap<InstanceId, string>;
+  readonly picked: ReadonlySet<InstanceId>;
+}
+
+const HAND_PROMPTS: ReadonlySet<PendingChoice["prompt"]["kind"]> = new Set([
+  "discardDownToHandSize",
+  "mulligan",
+  "chooseCards",
+  "chooseCostCards",
+]);
+
+/** One option a card, with nothing about the order or the total to explain. */
+const onePerCard = (choice: PendingChoice): boolean => {
   const offered = choice.options.flatMap(({ ref }) => (ref.kind === "card" ? [ref.instanceId] : []));
   return (
     choice.maxSelections > 0 &&
@@ -32,9 +47,36 @@ export function asksOnTable(state: GameState, choice: PendingChoice): boolean {
     choice.onBehalfOf === undefined &&
     new Set(offered).size === choice.options.length &&
     pickCapOf(choice) === null &&
-    choice.authority !== "enemyTeam" &&
-    isInPlayPick(choice, new Set(cardsInPlay(state)))
+    choice.authority !== "enemyTeam"
   );
+};
+
+/** The question as the hand asks it, or null for one it cannot: a card elsewhere, a total, or a card that says more. */
+export function handQuestionOf(
+  state: GameState,
+  choice: PendingChoice,
+  selected: readonly string[],
+  deps: EngineDeps,
+): HandQuestion | null {
+  const { prompt } = choice;
+  const hand = state.players.find((player) => player.playerId === choice.playerId)?.hand ?? [];
+  if (!HAND_PROMPTS.has(prompt.kind) || (prompt.kind === "chooseCards" && prompt.maxTotal)) return null;
+  if (choice.options.length === 0 || !onePerCard(choice)) return null;
+  const optionIds = new Map<InstanceId, string>();
+  for (const { optionId, ref, picksMany } of choice.options) {
+    if (ref.kind !== "card" || picksMany || !hand.includes(ref.instanceId)) return null;
+    optionIds.set(ref.instanceId, optionId);
+  }
+  if (optionPreventionsOf(state, choice, deps).size > 0) return null;
+  return {
+    optionIds,
+    picked: new Set([...optionIds].flatMap(([id, option]) => (selected.includes(option) ? [id] : []))),
+  };
+}
+
+/** A pick among cards in play, one option a card, with nothing about the order or the total to explain. */
+export function asksOnTable(state: GameState, choice: PendingChoice): boolean {
+  return onePerCard(choice) && isInPlayPick(choice, new Set(cardsInPlay(state)));
 }
 
 export function tableQuestionOf(
@@ -43,6 +85,8 @@ export function tableQuestionOf(
   selected: readonly string[],
   source: TargetingSource,
   deps: EngineDeps,
+  /** What each card would come to, for the Board's own question: the engine asks nothing, so it cannot say. */
+  outcomeOf: ((optionId: string) => string | null) | null = null,
 ): TableQuestion | null {
   if (!asksOnTable(state, choice)) return null;
   const many = choice.maxSelections > 1;
@@ -58,14 +102,16 @@ export function tableQuestionOf(
       selectedOptionIds: [optionId],
     } as const;
     // One card of several that must be picked together is no answer to preview.
-    const result = choice.minSelections <= 1 ? preview(state, answer, deps) : PREVIEW_UNAVAILABLE;
+    const result = choice.minSelections <= 1 && !outcomeOf ? askPreview(state, answer, deps) : PREVIEW_UNAVAILABLE;
     const option = targetOptionOf(state, ref.instanceId, result, deps);
     const note = prevented.get(optionId);
-    const words = [...(option.outcome ?? []), ...(note ? [note.note] : [])];
-    return [{ ...option, lines: [...option.lines, ...(note ? [note.note] : [])], outcome: words }];
+    const said = [note?.note, many ? null : outcomeOf?.(optionId)].filter((line) => typeof line === "string");
+    return [{ ...option, lines: [...option.lines, ...said], outcome: [...(option.outcome ?? []), ...said] }];
   });
   const said = new Set(each.map(({ outcome }) => outcome.join(" ")));
-  const same = each.length > 1 && said.size === 1 && each.every(({ warning }) => !warning);
+  // While one is still being worked out, no two can be told alike: the placeholder is not a shared outcome.
+  const settled = each.every(({ pendingLines }) => pendingLines === undefined);
+  const same = settled && each.length > 1 && said.size === 1 && each.every(({ warning }) => !warning);
   const shared = same ? [...said][0]! || null : null;
   const options = each.map((option) => {
     // Its outcome was on the card until it was picked.

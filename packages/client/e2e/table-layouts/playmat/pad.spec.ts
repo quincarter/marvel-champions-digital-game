@@ -2,7 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, focusRect, pressKey, settle, trackPageErrors, waitFor } from "../../helpers.js";
 import { PAD, installPad, padTap, padWake } from "../../pad-e2e-helpers.js";
 import { gameFacts } from "../../wave6-helpers-b.js";
-import { cast, openGame, walkTo } from "./helpers.js";
+import { cast, focusedKey, keepLayout, laidOut, openGame, walkTo } from "./helpers.js";
+import { teamUpGone } from "../layout-helpers.js";
 
 /** A turn on the two mats (#659) with the keyboard alone, and one with a pad alone: the ring goes where each stop lies. */
 
@@ -119,3 +120,139 @@ async function turnIsOver(page: Page, confirm: () => Promise<void>, decline: () 
     return (await facts(page)).phase !== "player" ? true : null;
   }, "the turn is over");
 }
+
+/** The scenes running now. A dev jump skips the title, so the helpers' own list is never set up. */
+const running = (page: Page) =>
+  page.evaluate(() => {
+    const game = (window as unknown as { __mcGame: { scene: { getScenes(on: boolean): { sys: any }[] } } }).__mcGame;
+    return game.scene.getScenes(true).map((each) => each.sys.settings.key as string);
+  });
+
+/** The dev table named by `query`, its cards on the mats. */
+async function devTable(page: Page, query: string): Promise<void> {
+  await keepLayout(page);
+  // No guide: its warnings stand between End turn and the villain phase.
+  await page.addInitScript(() =>
+    localStorage.setItem("mc-guide", JSON.stringify({ version: 1, level: "off", chooserSeen: true })),
+  );
+  await page.goto(`/?screen=board&${query}`);
+  await laidOut(page);
+  await settle(page);
+}
+
+test("the bumpers step the five zones in screen order, onto drawn stops only", async ({ page }) => {
+  const errors = trackPageErrors(page);
+  await installPad(page);
+  await devTable(page, "fixture=abilities");
+  await padWake(page);
+  const { villain, hero, scheme } = await cast(page);
+  const zoneOf = async () => {
+    const key = await focusedKey(page);
+    expect(await focusRect(page, key), `a ring for ${key}`).not.toBeNull();
+    if (key === `card:${villain}` || key === `card:${scheme}`) return "villain";
+    if (key === `card:${hero}`) return "yours";
+    if (key.startsWith("basic:")) return "buttons";
+    return key.startsWith("card:") ? "hand" : "title bar";
+  };
+  await padTap(page, PAD.rb);
+  const seen = [await zoneOf()];
+  for (let step = 1; step < 5; step++) {
+    await padTap(page, PAD.rb);
+    seen.push(await zoneOf());
+  }
+  const order = ["title bar", "villain", "yours", "hand", "buttons"];
+  const from = order.indexOf(seen[0]!);
+  expect(seen).toEqual([...order.slice(from), ...order.slice(0, from)]);
+  expect(errors).toEqual([]);
+});
+
+test("A on a stack of copies opens the sheet they are listed on", async ({ page }) => {
+  const errors = trackPageErrors(page);
+  await installPad(page);
+  await devTable(page, "fixture=play-area-full&cards=25");
+  await teamUpGone(page);
+  await padWake(page);
+  // Three copies of one upgrade lie as one stack in this game.
+  const stack = await gameFacts<string[]>(
+    page,
+    `(s) => s.game.players[0].playArea.filter((i, _n, all) =>
+      all.filter((j) => s.game.instances[j].cardId === s.game.instances[i].cardId).length === 3)`,
+  );
+  let front: string | null = null;
+  for (const id of stack) if (await focusRect(page, `card:${id}`)) front = id;
+  expect(front, "the top copy of the stack").not.toBeNull();
+  await walkTo(page, `card:${front}`, (way) => padTap(page, PAD[way]));
+  await padTap(page, PAD.a);
+  await waitFor(async () => ((await running(page)).includes("PlaySheetOverlay") ? true : null), "the sheet");
+  expect(errors).toEqual([]);
+});
+
+test("P confirms in the docked villain phase, and the ring and key strip step aside behind its recap", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const errors = trackPageErrors(page);
+  await devTable(page, "fixture=abilities");
+  await page.keyboard.press("v");
+  await settle(page);
+  await page.keyboard.press("Shift+Space");
+  const prompt = () => gameFacts<string | null>(page, "(s) => s.game.pendingChoice?.prompt.kind ?? null");
+  await waitFor(async () => {
+    const scenes = await running(page);
+    const asked = await prompt();
+    if (asked === "declareDefender" && scenes.includes("VillainPhaseOverlay")) return true;
+    if (scenes.includes("EndTurnConfirmOverlay")) {
+      // Past Keep playing to End turn.
+      await pressKey(page, "ArrowRight");
+      await pressKey(page, "ArrowRight");
+      await page.keyboard.press("Space");
+    } else if (asked !== null && asked !== "declareDefender") {
+      // "Discard any cards?" with none picked: its Confirm waits, so this is its Decline key (G), not P.
+      await page.keyboard.press("g");
+    }
+    await settle(page);
+    return null;
+  }, "the defender to be asked for");
+  await settle(page);
+  await pressKey(page, "ArrowRight");
+  await page.keyboard.press("Space");
+  await settle(page);
+  await page.keyboard.press("p");
+  await waitFor(async () => ((await prompt()) !== "declareDefender" ? true : null), "the defender declared");
+
+  // The rest of the phase, by the same keys: a choice takes the first answer that way, then P.
+  await waitFor(
+    async () => {
+      const asked = await prompt();
+      const now = await facts(page);
+      if (now.phase === "player" && asked === null && !(await running(page)).includes("VillainPhaseOverlay"))
+        return true;
+      await page.keyboard.press("p");
+      await settle(page);
+      if (asked !== null && (await prompt()) === asked) {
+        await pressKey(page, "ArrowDown");
+        await page.keyboard.press("Space");
+        await settle(page);
+      }
+      return null;
+    },
+    "the phase to be over",
+    60_000,
+  );
+  await settle(page);
+
+  const shown = () =>
+    page.evaluate(() => {
+      const debug = (window as unknown as { __mcBoardDebug: { focusRingShown(): boolean; legendRect(): unknown } })
+        .__mcBoardDebug;
+      return { ring: debug.focusRingShown(), strip: debug.legendRect() !== null };
+    });
+  await pressKey(page, "ArrowRight");
+  await settle(page);
+  expect(await shown(), "on the table").toEqual({ ring: true, strip: true });
+  await page.keyboard.press("b");
+  await waitFor(async () => ((await running(page)).includes("VillainPhaseOverlay") ? true : null), "the recap");
+  await settle(page);
+  expect(await shown(), "behind the recap").toEqual({ ring: false, strip: false });
+  expect(errors).toEqual([]);
+});

@@ -1,9 +1,9 @@
-import { expect, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
 import { focusRect, isSceneUp, settle, waitFor, zoneRect } from "../../helpers.js";
 import { answerChoice, declineMulligans, gameFacts, openApp, startGame, type Rect } from "../../wave6-helpers-b.js";
-import { focusedKey, keepLayoutIn } from "../layout-helpers.js";
+import { keepLayoutIn } from "../layout-helpers.js";
 
-export { focusedKey, rectOf } from "../layout-helpers.js";
+export { focusedKey, rectOf, walkTo } from "../layout-helpers.js";
 
 export { cast, centre, expectOnScreen } from "../shared.js";
 
@@ -58,61 +58,4 @@ export const hoverShown = (page: Page) =>
 
 export async function cardRect(page: Page, id: string): Promise<Rect> {
   return waitFor(() => focusRect(page, `card:${id}`), `the card ${id} on the table`);
-}
-
-type Direction = "up" | "down" | "left" | "right";
-
-/**
- * Walks the focus ring to `target` with real direction presses: before each one, the shortest way there over the stops
- * drawn now is worked out with the game's own spatial rule, and its first press is made.
- */
-export async function walkTo(
-  page: Page,
-  target: string,
-  press: (direction: Direction) => Promise<void>,
-): Promise<void> {
-  const trail: string[] = [];
-  /** Presses that left the ring where it was: the scene keeps it there, so another way round is taken. */
-  const dead: string[] = [];
-  for (let i = 0; i < 30; i++) {
-    const from = await focusedKey(page);
-    if (from === target) return;
-    const direction = await page.evaluate(
-      async ([goal, blocked]) => {
-        const { spatialStep } = (await import("/src/view/spatial-nav.ts" as string)) as {
-          spatialStep: (
-            keys: string[],
-            rectOf: (k: string) => unknown,
-            from: string | null,
-            way: string,
-          ) => string | null;
-        };
-        const debug = (
-          window as unknown as { __mcBoardDebug: { allFocusRects(): [string, unknown][]; focusedKey(): string | null } }
-        ).__mcBoardDebug;
-        const rects = new Map(debug.allFocusRects());
-        const start = debug.focusedKey();
-        // The first press only shows the ring.
-        if (start === null) return "right";
-        const seen = new Set([start]);
-        const queue: [string, string | null][] = [[start, null]];
-        for (const [key, first] of queue)
-          for (const way of ["up", "down", "left", "right"]) {
-            if (blocked.includes(`${key} ${way}`)) continue;
-            const next = spatialStep([...rects.keys()], (stop) => rects.get(stop), key, way);
-            if (!next || seen.has(next)) continue;
-            if (next === goal) return first ?? way;
-            seen.add(next);
-            queue.push([next, first ?? way]);
-          }
-        return null;
-      },
-      [target, dead] as const,
-    );
-    trail.push(`${from} ${direction}`);
-    expect(direction, `a way to ${target}: ${trail.join(", ")}`).not.toBeNull();
-    await press(direction as Direction);
-    if ((await focusedKey(page)) === from) dead.push(`${from} ${direction}`);
-  }
-  throw new Error(`never reached ${target}: ${trail.join(", ")}`);
 }

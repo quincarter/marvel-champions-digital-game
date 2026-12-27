@@ -1,8 +1,13 @@
-import { expect, it } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import type Phaser from "phaser";
 import type { BoardLayout, Rect, TableSide } from "../../view/layout.js";
 import type { TablePart } from "../table-layout.js";
 import { ENTRANCE_MS, enterFaceOff, faceOffMoves } from "./face-off-entrance.js";
+
+const hush = vi.fn();
+const playAnimationSound = vi.fn((_sound: string) => hush);
+vi.mock("../../session.js", () => ({ appSession: () => ({ music: { playAnimationSound } }) }));
+beforeEach(() => vi.clearAllMocks());
 
 const rect = (x: number): Rect => ({ x, y: 0, width: 300, height: 800 });
 const side = (x: number, edge: "left" | "right"): TableSide => ({
@@ -20,10 +25,12 @@ function table() {
     (["me", "villain", "enemies", "hand"] as const).map((part) => [part, { x: 10, y: 20, alpha: 0.8, active: true }]),
   );
   let step = (_ms: number): void => {};
+  let complete = (): void => {};
   let removed = false;
   const scene = {
     tweens: {
-      addCounter: (config: { onUpdate: (tween: { getValue: () => number }) => void }) => {
+      addCounter: (config: { onUpdate: (tween: { getValue: () => number }) => void; onComplete: () => void }) => {
+        complete = config.onComplete;
         step = (ms) => config.onUpdate({ getValue: () => ms });
         return { remove: () => (removed = true) };
       },
@@ -33,7 +40,13 @@ function table() {
     [...objects].map(([part, object]) => [part, [object as unknown as Phaser.GameObjects.GameObject]]),
   );
   const end = enterFaceOff(scene, layout, parts);
-  return { at: (part: TablePart) => objects.get(part)!, step: (ms: number) => step(ms), end, removed: () => removed };
+  return {
+    at: (part: TablePart) => objects.get(part)!,
+    step: (ms: number) => step(ms),
+    complete: () => complete(),
+    end,
+    removed: () => removed,
+  };
 }
 
 it("starts with both sides off their own edges and no card showing, and ends with everything in its place", () => {
@@ -100,4 +113,17 @@ it("brings in every part of the table, so none stands on the field before the si
       .map((move) => move.part)
       .sort(),
   ).toEqual(Object.keys(parts).sort());
+});
+
+it("sounds the sides once, and cuts that short only when the way in is", () => {
+  const whole = table();
+  whole.step(200);
+  whole.step(ENTRANCE_MS);
+  expect(playAnimationSound.mock.calls).toEqual([["sides-slide-in"]]);
+  whole.complete();
+  expect(hush).not.toHaveBeenCalled();
+  const pressed = table();
+  pressed.step(200);
+  pressed.end();
+  expect(hush).toHaveBeenCalledOnce();
 });

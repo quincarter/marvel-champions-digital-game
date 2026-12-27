@@ -18,7 +18,7 @@ import { drawStripAcross } from "../../schemes.js";
 import { tileDim } from "../../selection.js";
 import { addTapTarget } from "../../tap-target.js";
 import { drawScenarioStrip, foldedChips } from "../scenario-strip.js";
-import { drawSchemeTile, drawThreatBarIn, drawTilePicture } from "../schemes.js";
+import { TILE_BAR_EDGE, drawSchemeTile, drawThreatBarIn, drawTilePicture } from "../schemes.js";
 import { stripItems } from "../../../../view/loose-strip-items.js";
 import { attachedPlates, drawAttached, tapAttached } from "./attached.js";
 import { drawTileCounter, drawTileName, drawTilePlate } from "./tile-parts.js";
@@ -55,7 +55,7 @@ function drawTiles(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across:
   const layout = schemeTiles(rect, mains.length, sides.length, across);
   const paint = (rowCtx: BoardDrawContext, at: Rect, scheme: SchemePanel): void =>
     at.width >= WORDS.width && at.height >= WORDS.height
-      ? drawSchemeTile(rowCtx, at, scheme)
+      ? drawSchemeTile(rowCtx, at, scheme, TILE_BAR_EDGE)
       : drawSmallScheme(rowCtx, at, scheme);
   const strip = (area: Rect, schemes: readonly SchemePanel[], slots: readonly Rect[]): void =>
     drawStripAcross(ctx, area, schemes, slots, (rowCtx, at, index) => paint(rowCtx, at, schemes[index]!), {
@@ -100,11 +100,12 @@ function drawSmallScheme(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel)
   ctx.frame.tagRooms.set(id, tagRoomOf(rect, plan));
   drawTilePicture(ctx, rect, scheme, dim);
   const shade = scene.add.graphics().fillStyle(surface.ink.hex, 0.6);
-  shade.fillRect(rect.x, plan.name.rect.y, rect.width, rect.y + rect.height - plan.name.rect.y);
+  // Under the name alone: the art shows round the bar.
+  shade.fillRect(rect.x, plan.name.rect.y, rect.width, plan.name.rect.height);
   if (usable && controller.selection.kind === "idle")
     strokeCardShape(shade.lineStyle(2.5, signal.caution.hex, 1), rect);
   drawTileName(scene, plan.name, scheme.name, false, dim);
-  if (plan.bar) drawThreatBarIn(ctx, plan.bar, scheme, dim, "outline");
+  if (plan.bar) drawThreatBarIn(ctx, plan.bar, scheme, dim, "outline", TILE_BAR_EDGE);
   plates.forEach((plate, index) => {
     const at = plan.plates[index];
     if (at) drawTilePlate(scene, at, plan.shortened ? (plate.short ?? plate.words) : plate.words, plate.tone, dim);

@@ -6,12 +6,18 @@
  */
 import type { GameState } from "@mc/engine";
 import type { CardLanguage } from "../art/card-language.js";
-import { COUNTER_TYPES_ES } from "../i18n/counter-types-es.js";
-import { languageNow } from "../i18n/translate.js";
+import { es } from "../i18n/es.js";
+import { languageNow, t, type MessageKey } from "../i18n/translate.js";
 import { OPTION_LABEL_TEMPLATES_ES, OPTION_LABELS_ES } from "../i18n/option-labels-es.js";
 import { localizedNameOf } from "./card-names.js";
 import { localizedFaceOf } from "./card-text.js";
 import { cardWord, namingCardsAsWords } from "./log-words.js";
+
+/** A counter type's Spanish word, the game log's own ("toon" → "dibujo animado"), or null when it has none. */
+function counterWordEs(type: string): string | null {
+  const key = `logLine.counterType.${type}`;
+  return Object.hasOwn(es, key) ? t(key as MessageKey, undefined, "es") : null;
+}
 
 /** A card's Spanish name by its English one, or null when it has none (the English stays). */
 export type CardNameIn = (english: string) => string | null;
@@ -76,15 +82,15 @@ export function localizedOptionLabel(
     const match = pattern.exec(label);
     if (!match) continue;
     const values = new Map(names.map((name, index) => [name, match[index + 1]!]));
-    // A counter type the Spanish table lacks keeps the whole label English, rather than a Spanish sentence around an
+    // A counter type the Spanish catalog lacks keeps the whole label English, rather than a Spanish sentence around an
     // engine id ("Quita 3 contadores de toon").
     const counter = values.get("counter");
-    if (counter !== undefined && COUNTER_TYPES_ES[counter] === undefined) return label;
+    if (counter !== undefined && counterWordEs(counter) === null) return label;
     return target.replace(/\{(\w+)\}/g, (whole, name: string) => {
       const value = values.get(name);
       if (value === undefined) return whole;
       if (name.startsWith("card")) return cardNameIn?.(value) ?? value;
-      if (name === "counter") return COUNTER_TYPES_ES[value]!;
+      if (name === "counter") return counterWordEs(value)!;
       return name.startsWith("resource") ? resourcesEs(value) : value;
     });
   }

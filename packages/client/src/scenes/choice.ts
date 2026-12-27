@@ -43,7 +43,7 @@ import {
   revealGlyphIds,
   type DeclineKeyState,
 } from "../view/choice-glyphs.js";
-import { glyphsFitFormFactor } from "../view/glyph-placement.js";
+import { glyphsFitOverTable } from "../view/glyph-placement.js";
 import { pickGlyphSpecs, seatPeekGlyphSpecs } from "../view/input-glyph-model.js";
 import type { PadLayer, PickBumper } from "../view/pad-layer-bindings.js";
 import { padPickBinding, padPickSlotOf } from "../view/pick-assign.js";
@@ -51,7 +51,7 @@ import { clipHoverRect } from "../view/card-hover.js";
 import type { ShortcutId } from "../view/input-shortcuts.js";
 import { costDamageWarningOf } from "../view/cost-damage-warning.js";
 import { choiceSheetNoteOf } from "../view/choice-sheet-notes.js";
-import { tableQuestionOf, type TableQuestion } from "../view/table-question.js";
+import { handQuestionOf, tableQuestionOf } from "../view/table-question.js";
 import { answeredCardNamesOf } from "../view/trigger-answered-card.js";
 import { triggerCaption, triggerOrdinal } from "../view/trigger-caption.js";
 import { choiceDock, choiceDockOptions, choiceSheetHost, rectsAround, sheetBase } from "../view/choice-dock.js";
@@ -81,7 +81,7 @@ import {
   seatPeekLabel,
   seatPeekQuestionPrefix,
   seatPeekSlot,
-  VIEW_TABLE_LABEL,
+  viewTableLabel,
   viewTableWidth,
 } from "../view/seat-peek.js";
 import {
@@ -209,7 +209,13 @@ import {
   shortSeatName,
 } from "../view/names.js";
 import { cardNameResolverOf, localizedShownLabel } from "../view/option-label-text.js";
-import { boostLabelOf, defeatLineOf, defendChoiceViewOf, type DefendOptionView } from "../view/defend-choice.js";
+import {
+  attackLineOf,
+  boostLabelOf,
+  defeatLineOf,
+  defendChoiceViewOf,
+  type DefendOptionView,
+} from "../view/defend-choice.js";
 import { drawDefendReminders, drawDefendTag, makeDefendWindowsShort } from "../ui/defend-notes.js";
 import {
   DEFEND_MIN_SCALE,
@@ -474,6 +480,11 @@ export class ChoiceOverlay extends Phaser.Scene {
    * the decision back after a short grace, instead of ignoring clicks until the game is reloaded.
    */
   override update(time: number): void {
+    if (this.#localMoved) {
+      this.#localMoved = false;
+      // Even on the way out: the answer to one question may have raised the next.
+      this.#rebuild();
+    }
     if (this.#logLineMoved) {
       this.#logLineMoved = false;
       if (this.#peekingAt === null && !this.#onTable && !this.#motion.leaving) this.#rebuild();
@@ -522,6 +533,8 @@ export class ChoiceOverlay extends Phaser.Scene {
   #wasCovered = false;
   /** The log's line under the sheet has moved since the last frame. */
   #logLineMoved = false;
+  /** The Board's own question came, went or moved on since the last frame. */
+  #localMoved = false;
   /** The desktop hover popover over the sheet's cards: the source card, the options, the defend matchup (issue #149). */
   #hover: HoverPreview | null = null;
   /** Option cards drawn inside the scrolling grid: their noted rects move with its scroll. */
@@ -557,6 +570,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     // A relaunch starts uncovered and shown, whatever the last run left (`update` hides a covered sheet).
     this.#wasCovered = false;
     this.#logLineMoved = false;
+    this.#localMoved = false;
     this.#tableShown = null;
     this.#peekingAt = null;
     setPeekBanner(null);
@@ -568,7 +582,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       if (
         this.scene.isActive() &&
         !this.#motion.leaving &&
-        this.#sessionState().game?.pendingChoice?.prompt.kind === "chooseTarget"
+        (this.#tableShown || this.#sessionState().game?.pendingChoice?.prompt.kind === "chooseTarget")
       )
         this.#rebuild();
     });
@@ -582,7 +596,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     resetHoverCards(this);
     this.#unsubscribe = store.subscribe(() => this.#rebuild());
     // The Board's own questions (an action's cost picked from cards in play) come and go without a store update.
-    this.#unsubscribeLocal = onLocalChoiceChange(() => this.#rebuild());
+    // They change in the middle of the Board's draw, which asking on the table would start again: the next frame does it.
+    this.#unsubscribeLocal = onLocalChoiceChange(() => (this.#localMoved = true));
     // The game log opened or shut while the sheet peeks: the banner moves clear of it.
     // A log the log's key opened shut (its key, its line, its close button): the decision comes back (issue #1514).
     const offTableDock = onPeekTableDockChange(() => {
@@ -622,12 +637,16 @@ export class ChoiceOverlay extends Phaser.Scene {
     // The Board hands the keyboard and the pad over while this sheet is up
     // (`BoardScene`'s `blocked`), so this is where they have to land — and
     // Inspect, opened from here, owns them in turn while it is open.
+    // Asked on the table, a card held up large there is put away by the next press, which does nothing else.
+    const spent = (): boolean => this.#onTable !== null && this.#boardScene()?.spendAskedPress() === true;
     const binding = {
       // Pause (Menu on a pad) owns input over the sheet too: its A must not also commit the decision underneath.
       blocked: () => DECISION_COVERS.some((key) => this.scene.isActive(key)) || this.#covered(),
-      onIntent: (intent: GamepadIntent, source?: "key") => this.#onIntent(intent, source),
+      onIntent: (intent: GamepadIntent, source?: "key") => {
+        if (!spent()) this.#onIntent(intent, source);
+      },
       // View tapped is PEEK AT TABLE (or BACK); held, the log, as on the table (issue #1514).
-      onViewTap: () => this.#padAction("peek"),
+      onViewTap: () => void (spent() || this.#padAction("peek")),
       // The right stick reads the table's log while it is open beside the peek banner (issue #1514).
       onScroll: (_dx: number, dy: number) => {
         if (this.#peekingAt !== null) this.#boardScene()?.scrollLog(dy);
@@ -652,9 +671,12 @@ export class ChoiceOverlay extends Phaser.Scene {
     // they are not zones here); they go through the same two paths as the controls' own presses.
     bindExtraInput(this, {
       blocked: binding.blocked,
-      peekExpand: { peek: () => this.#padAction("peek"), expand: () => this.#padAction("expand") },
+      peekExpand: {
+        peek: () => void (spent() || this.#padAction("peek")),
+        expand: () => void (spent() || this.#padAction("expand")),
+      },
       // The Board's own log key is held while this sheet is up (issue #1514).
-      log: () => this.#toggleLog(true),
+      log: () => void (spent() || this.#toggleLog(true)),
     });
     // 1 to 4: a seat's look-at button (View table on a choose-a-player row, a seat on the peek banner), by seat order.
     this.input.keyboard?.on("keydown", (event: KeyboardEvent) => {
@@ -738,6 +760,12 @@ export class ChoiceOverlay extends Phaser.Scene {
     const card = key.startsWith("option:") ? this.#tableCard(key.slice("option:".length)) : null;
     if (card) return this.#boardScene()?.askedCardRect(card) ?? null;
     return this.#scrolledRows.has(key) ? { ...rect, y: rect.y - this.#optionScroll.offsetPx } : rect;
+  }
+
+  /** Whether what this scene draws carries key and pad glyphs (`glyphsFitOverTable`). */
+  #glyphsFit(): boolean {
+    const { width, height } = this.scale.gameSize;
+    return glyphsFitOverTable(formFactorFor(width, height), this.#boardScene()?.looseCardsShown() === true);
   }
 
   #boardScene(): BoardScene | null {
@@ -1242,8 +1270,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     }
     const guided = guideRailWidth > 0 || guideStrip !== null || boardScene?.guidedRunActive() === true;
     const mayAskTable =
-      canPeek && !host && !guided && this.#localNow() === null && lookAtGateOf(state.game, choice) === null;
-    if (this.#askOnTable(state.game, choice, key!, mayAskTable ? sourcePanel : null)) {
+      canPeek && !host && !guided && instruction === null && lookAtGateOf(state.game, choice) === null;
+    if (this.#askOnTable(state.game, choice, key!, mayAskTable, sourcePanel)) {
       this.#bannerOnly = true;
       this.#padPeek = () => this.#setPeek(key);
       return;
@@ -1565,8 +1593,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#drawnBackOut = backOutTarget;
       // B backs out with nothing focused (a focused control drops its focus first); the glyph is always shown, so a
       // player with a pad in hand sees the way out whatever is focused.
-      const { width, height } = this.scale.gameSize;
-      if (glyphsFitFormFactor(formFactorFor(width, height))) this.#hints.button(backOut, BACK_OUT_GLYPH_IDS, "paper");
+      if (this.#glyphsFit()) this.#hints.button(backOut, BACK_OUT_GLYPH_IDS, "paper");
     }
 
     // The compact strip (phone, phone landscape, tablet portrait): there's no width to spare beside the sheet at
@@ -1684,8 +1711,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#buttons.push(coverButton);
       {
         // A reveals while nothing else is focused (`#activate`), and the glyph says so: no hunting for the box.
-        const { width: gameWidth, height: gameHeight } = this.scale.gameSize;
-        if (glyphsFitFormFactor(formFactorFor(gameWidth, gameHeight)))
+        if (this.#glyphsFit())
           this.#hints.button(coverButton, ["activate"], "ink", {
             idsNow: () =>
               revealGlyphIds(this.#focus ? choiceFocusKey(this.#focus) : null, choiceFocusKey({ kind: "reveal" })),
@@ -1980,7 +2006,7 @@ export class ChoiceOverlay extends Phaser.Scene {
         };
         const view = new McButton(this, {
           kind: "secondary",
-          label: VIEW_TABLE_LABEL,
+          label: viewTableLabel(),
           type: typeRole.label,
           rect: viewRect,
           ...(rowsLayout.scrolls ? { clip: () => viewport } : {}),
@@ -2145,35 +2171,59 @@ export class ChoiceOverlay extends Phaser.Scene {
   }
 
   /** The decision as the table asks it now (`BoardScene.askOnTable`), or null while this scene draws it. */
-  #onTable: TableQuestion | null = null;
+  #onTable: { readonly optionIds: ReadonlyMap<InstanceId, string>; readonly many: boolean } | null = null;
   #tableShown: InlineShown | null = null;
 
   /**
    * On a phone the table itself asks for a card in play: this scene keeps the picks, the keys and the pad, and draws only
-   * its focus ring. False when the table cannot, and the sheet is drawn. `source` is null when the table may not.
+   * its focus ring. A decision about the player's own hand is asked by the hand. False when neither can, and the sheet
+   * is drawn: a card in play is only asked for by another, so there it needs a `source`.
    */
-  #askOnTable(game: GameState, choice: PendingChoice, key: string, source: ChoiceSourcePanel | null): boolean {
+  #askOnTable(
+    game: GameState,
+    choice: PendingChoice,
+    key: string,
+    may: boolean,
+    source: ChoiceSourcePanel | null,
+  ): boolean {
     const board = this.#boardScene();
     if (!board) return false;
-    if (source === null || !board.takesTableAsk(key)) return board.askOnTable(key, null);
+    if (!may || !board.takesTableAsk(key)) return board.askOnTable(key, null);
+    const local = this.#localNow();
     const deps = gameDeps();
-    const title = promptTitleOf(choice.prompt, deps, choice, game);
+    const title = local?.title ?? promptTitleOf(choice.prompt, deps, choice, game);
     const header = choiceHeaderOf(game, choice, deps, title);
-    const { instanceId } = source;
-    const asking = { label: header.title, name: cardName(game, instanceId), instanceId };
-    const question = tableQuestionOf(game, choice, this.#selected, asking, deps);
-    if (!question) return board.askOnTable(key, null);
+    // The Board's own question says itself what it is for.
+    const label = local?.title ?? header.title;
+    const inHand = handQuestionOf(game, choice, this.#selected, deps);
+    const question =
+      inHand || !source
+        ? null
+        : tableQuestionOf(
+            game,
+            choice,
+            this.#selected,
+            { label, name: cardName(game, source.instanceId), instanceId: source.instanceId },
+            deps,
+            local && ((id) => local.outcome(id)),
+          );
+    const optionIds = (inHand ?? question)?.optionIds;
+    // A card of the hand is picked and then sent, as one that pays a cost is.
+    const many = inHand !== null || question?.many === true;
+    if (!optionIds) return board.askOnTable(key, null);
     const session = this.#sessionState();
     const whose = decisionLabel(choice, game, session.perspectiveId);
     const { minSelections: least, maxSelections: most } = choice;
     const words = [
-      header.subtitle,
+      local && source ? cardName(game, source.instanceId) : header.subtitle,
       whose === t("decision.yours") ? null : whose,
       choice.soleDecider ? t("choice.peril") : null,
-      question.shared,
+      question?.shared,
       choiceSheetNoteOf(game, choice, deps),
-      discardCountNoteOf(choice.prompt, choice),
-      question.many ? t("choice.selectCount", { range: least === most ? least : `${least}–${most}` }) : null,
+      // One press answers a single pick: its cards say what each comes to, and nothing is picked to count.
+      many ? local?.note(this.#selected) : null,
+      discardCountNoteOf(choice.prompt, choice) ??
+        (many ? t("choice.selectCount", { range: least === most ? least : `${least}–${most}` }) : null),
     ].filter((line) => Boolean(line));
     this.#tableShown = inlineShownFor(this.#tableShown, key, Date.now());
     // A press that began with the one that raised the question is no answer to it (#253).
@@ -2193,7 +2243,7 @@ export class ChoiceOverlay extends Phaser.Scene {
         }
       : null;
     const wayOut = choiceBackOutOf({
-      local: false,
+      local: local !== null,
       trail: session.commandTrail,
       choice,
       perspectiveId: session.perspectiveId,
@@ -2205,7 +2255,7 @@ export class ChoiceOverlay extends Phaser.Scene {
           onClick: () => void (answers() && this.#backOut(wayOut.target)),
         }
       : null;
-    const picking = question.many && !(decline && this.#selected.length === 0);
+    const picking = many && !(decline && this.#selected.length === 0);
     const send = picking
       ? {
           label: commitLabelOf(choice),
@@ -2215,23 +2265,25 @@ export class ChoiceOverlay extends Phaser.Scene {
       : null;
     const primary = send ?? (backOut ? decline : null);
     const cancel = backOut ?? (send ? null : decline);
-    const ids = [...question.panel.options].map((option) => option.instanceId);
-    const optionOf = (id: InstanceId): string => question.optionIds.get(id)!;
+    const ids = [...optionIds.keys()];
+    const optionOf = (id: InstanceId): string => optionIds.get(id)!;
     const tap = (id: InstanceId): void => {
       if (!answers()) return;
-      if (question.many) return this.#toggle(optionOf(id), choice.maxSelections);
+      if (many) return this.#toggle(optionOf(id), choice.maxSelections);
       this.#selected = [optionOf(id)];
       void this.#confirm();
     };
     const shown = board.askOnTable(key, {
       key,
-      panel: question.panel,
+      cards: ids,
+      panel: question?.panel ?? null,
+      ...(inHand ? { hand: { title: label, picked: inHand.picked, source: source?.instanceId ?? null } } : {}),
       question: words.map((line) => `${line!.charAt(0).toUpperCase()}${line!.slice(1)}`).join("  ·  "),
       press: tap,
       moved: () => this.#onTable && this.#drawFocusRing(),
       lost: () => this.#rebuild(),
       buttons: {
-        onTitle: () => this.#inspectSource(source),
+        onTitle: source ? () => this.#inspectSource(source) : undefined,
         ...(primary ? { primary } : {}),
         ...(cancel ? { cancel } : {}),
         placed: (rects) => {
@@ -2245,7 +2297,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#focusRects.clear();
       return false;
     }
-    this.#onTable = question;
+    this.#onTable = { optionIds, many };
     this.#drawnBackOut = wayOut?.target ?? null;
     this.#route = [
       ...ids.map((id): ChoiceFocusTarget => ({ kind: "option", optionId: optionOf(id) })),
@@ -2697,12 +2749,14 @@ export class ChoiceOverlay extends Phaser.Scene {
       view.summary.cause.kind === "cardEffect" ? signal.caution.hex : surface.paper.hex,
       1,
     );
-    const target = view.summary.targetName === "you" ? `you — ${view.summary.targetCardName}` : view.summary.targetName;
+    const attack = view.summary.targetIsViewer
+      ? `${attackLineOf(view.summary.attackerName, null)} — ${view.summary.targetCardName}`
+      : attackLineOf(view.summary.attackerName, view.summary.targetName);
     const headerTitle = this.add
       .text(
         layout.header.x + 12,
         layout.header.y + layout.header.height / 2 + 10,
-        `${view.summary.attackerName} attacks ${target}`,
+        attack,
         textStyle(typeRole.barTitle, surface.paper.hex),
       )
       .setOrigin(0, 0.5)
@@ -2723,7 +2777,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       this,
       layout.summary.x + 12,
       layout.summary.y + 10,
-      "incoming attack",
+      t("defend.incoming"),
       typeRole.label,
       surface.ink.hex,
       ink.label,
@@ -2764,7 +2818,10 @@ export class ChoiceOverlay extends Phaser.Scene {
     // Measured from the foot caption up (`defendMiddleLayout`), so a short column never runs the arrow through it.
     const column = defendMiddleLayout(mid);
     if (column.baseLabelY !== null)
-      label(this, midX, column.baseLabelY, "base atk", typeRole.label, surface.ink.hex, ink.label).setOrigin(0.5, 0);
+      label(this, midX, column.baseLabelY, t("defend.baseAtk"), typeRole.label, surface.ink.hex, ink.label).setOrigin(
+        0.5,
+        0,
+      );
     this.add
       .text(midX, column.atkY, String(view.summary.baseAtk), textStyle(typeRole.stat, accent.heroRed.hex))
       .setOrigin(0.5, 0)
@@ -2852,15 +2909,23 @@ export class ChoiceOverlay extends Phaser.Scene {
     // The stack, "← here" on the open window.
     const stackG = this.add.graphics();
     paintPanel(stackG, layout.stack, "onInk", "rest");
-    label(this, layout.stack.x + 10, layout.stack.y + 8, "the stack", typeRole.label, surface.paper.hex, ink.body);
+    label(
+      this,
+      layout.stack.x + 10,
+      layout.stack.y + 8,
+      t("defend.stack"),
+      typeRole.label,
+      surface.paper.hex,
+      ink.body,
+    );
     let rowY = layout.stack.y + 24;
     for (const row of view.stack) {
-      const text = row.openWindow ? `${row.label} ← here` : row.label;
+      const text = row.openWindow ? t("defend.here", { row: row.label }) : row.label;
       const style = row.openWindow
         ? textStyle(typeRole.body, accent.heroRed.hex, 1)
         : textStyle(typeRole.body, surface.paper.hex, ink.secondary);
-      const t = this.add.text(layout.stack.x + 10, rowY, text, style).setWordWrapWidth(layout.stack.width - 20);
-      rowY += t.height + 4;
+      const line = this.add.text(layout.stack.x + 10, rowY, text, style).setWordWrapWidth(layout.stack.width - 20);
+      rowY += line.height + 4;
       if (rowY > layout.stack.y + layout.stack.height) break;
     }
 
@@ -3807,7 +3872,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     };
     add(context.headline, 18, "bold", surface.ink.hex, 1);
     if (context.whyNow) add(context.whyNow, 13, "normal", surface.ink.hex, ink.secondary);
-    for (const effect of context.effects) add(`If you confirm: ${effect}`, 13, "bold", surface.ink.hex, 1);
+    for (const effect of context.effects) add(t("whyNow.ifYouConfirm", { effect }), 13, "bold", surface.ink.hex, 1);
     if (context.warning) add(context.warning, 13, "bold", surface.ink.hex, 1);
     if (context.later) add(context.later, 13, "normal", surface.ink.hex, ink.secondary);
     const used = cursor - y;
@@ -3823,9 +3888,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     when?: (set: "keyboard" | "pad") => boolean,
   ): void {
     this.#buttons.push(button);
-    const { width, height } = this.scale.gameSize;
-    if (glyphsFitFormFactor(formFactorFor(width, height)))
-      this.#hints.button(button, ids, ground, when ? { when } : {});
+    if (this.#glyphsFit()) this.#hints.button(button, ids, ground, when ? { when } : {});
   }
 
   /**
@@ -3833,8 +3896,7 @@ export class ChoiceOverlay extends Phaser.Scene {
    * nothing while it is greyed or the reveal cover hides it.
    */
   #hintCommit(button: McButton, ready: boolean): void {
-    const { width, height } = this.scale.gameSize;
-    if (!glyphsFitFormFactor(formFactorFor(width, height))) return;
+    if (!this.#glyphsFit()) return;
     this.#hints.button(button, ["activate"], "ink", {
       idsNow: (set) =>
         confirmGlyphIds(
@@ -3908,8 +3970,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       });
       this.#buttons.push(decline);
       {
-        const { width, height } = this.scale.gameSize;
-        if (glyphsFitFormFactor(formFactorFor(width, height)))
+        if (this.#glyphsFit())
           this.#hints.button(decline, DECLINE_GLYPH_IDS, "ink", {
             idsNow: () => {
               const open = this.#sessionState().game?.pendingChoice;
@@ -4171,8 +4232,7 @@ export class ChoiceOverlay extends Phaser.Scene {
    * the picked row, and an acknowledge-only or off-screen tile just leaves its number unused.
    */
   #pickSlotOf(optionId: string): number | null {
-    const { width, height } = this.scale.gameSize;
-    if (!glyphsFitFormFactor(formFactorFor(width, height))) return null;
+    if (!this.#glyphsFit()) return null;
     const game = this.#sessionState().game;
     const pending = game?.pendingChoice;
     const slot = pending ? shownChoiceOf(pending, game).options.findIndex((o) => o.optionId === optionId) : undefined;
@@ -4187,8 +4247,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (slot === null || seatIndexOfSlot(slot) === null) return;
     this.#pickTaps.set(slot, tap);
     this.#seatKeys.set(seatIndex, tap);
-    const { width, height } = this.scale.gameSize;
-    if (!glyphsFitFormFactor(formFactorFor(width, height))) return;
+    if (!this.#glyphsFit()) return;
     this.#hints.custom(
       (_set, snapshot, _layer, held) =>
         this.#covered() ? null : seatPeekGlyphSpecs(seatIndex, slot, snapshot.state, snapshot.settings, held),

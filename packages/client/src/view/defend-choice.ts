@@ -10,11 +10,10 @@
  * dedicated defend sheet exactly where the generic `ChoiceOverlay` used to fall through to its bare option list.
  */
 
-import { t } from "../i18n/translate.js";
+import { t, tPlural } from "../i18n/translate.js";
 import {
   cardOf,
   cardsInPlay,
-  DEFENSE_BAR_MESSAGE,
   legalActions,
   maxHitPoints,
   remainingHitPoints,
@@ -34,7 +33,7 @@ import {
 import { attackSaverTagOf, defenseReminderLine, defenseRemindersOf } from "./combat-reminders.js";
 import { defenseLockoutOf } from "./defense-lockout.js";
 import { hpFraction, hpNumber } from "./hp-format.js";
-import { cardName, faceUpName, shortFaceUpName, shortSeatName } from "./names.js";
+import { cardName, faceUpName, shortFaceUpName, shortSeatName, youWord } from "./names.js";
 import { triggerEventWords } from "./trigger-event-words.js";
 import { decisionLabel } from "./villain-walkthrough.js";
 
@@ -124,6 +123,8 @@ export interface DefendCauseView {
 export interface DefendAttackSummaryView {
   readonly attackerName: string;
   readonly targetName: string;
+  /** The attacked player is the one reading, so the attack is worded "attacks you". */
+  readonly targetIsViewer: boolean;
   /** The enemy making the attack and the character it is aimed at — what the matchup strip draws scans of. */
   readonly attackerInstanceId: InstanceId;
   readonly targetInstanceId: InstanceId;
@@ -145,7 +146,9 @@ export interface DefendAttackSummaryView {
  */
 export function boostLabelOf(summary: DefendAttackSummaryView, narrow: boolean): string | null {
   if (summary.cause.kind === "friendlyAttack") return null;
-  return narrow ? `+${summary.facedownCount} boost` : `+ ${summary.facedownCount} boost facedown`;
+  return narrow
+    ? t("defend.boostShort", { count: summary.facedownCount })
+    : t("defend.boost", { count: summary.facedownCount });
 }
 
 export interface DefendStackRowView {
@@ -170,11 +173,17 @@ export interface DefendChoiceView {
 export function damageHeadline(bands: readonly DefendBand[]): string {
   const first = bands[0];
   const last = bands[bands.length - 1];
-  if (!first || !last) return "No damage";
+  if (!first || !last) return t("defend.noDamage");
   return first.damageTaken === last.damageTaken
-    ? `${first.damageTaken} damage`
-    : `${first.damageTaken}–${last.damageTaken} damage`;
+    ? t("defend.damage", { n: first.damageTaken })
+    : t("defend.damage", { n: `${first.damageTaken}–${last.damageTaken}` });
 }
+
+/** "2–5 damage" as the cards set it: "2–5 DMG". */
+export const defendDamageOf = (headline: string): string => {
+  const amount = headline.match(/^[\d–]+(?= )/)?.[0];
+  return amount ? t("defend.damageShort", { n: amount }) : t("defend.noDamageShort");
+};
 
 /** The hit points `bands` leave a target that has `current` now, `low` to `high`; null with no bands. */
 export function hpRangeFrom(
@@ -192,11 +201,14 @@ export function hpRangeFrom(
  * for a narrow card, as the table writes HP: "3/4 HP → 0–1 left".
  */
 export function hpLineFrom(current: number, max: number, bands: readonly DefendBand[], short = false): string {
-  const now = short ? `${hpFraction(current, max)} HP` : `Now ${hpNumber(current)} of ${hpNumber(max)} HP`;
+  const now = short
+    ? t("defend.hpShort", { hp: hpFraction(current, max) })
+    : t("defend.hpNow", { now: hpNumber(current), max: hpNumber(max) });
   const range = hpRangeFrom(current, bands);
   if (!range) return now;
   const left = range.low === range.high ? hpNumber(range.low) : `${hpNumber(range.low)}–${hpNumber(range.high)}`;
-  return `${now} → ${left} left`;
+  // A spread ("0–1") counts as several.
+  return `${now} → ${tPlural("defend.left", range.low === range.high ? range.high : 2, { n: left })}`;
 }
 
 /** Whether an interrupt sent this attack's damage to another enemy (Psychic Misdirection; `damagedInstanceId`). */
@@ -224,7 +236,7 @@ function hpLineOf(state: GameState, preview: DefendOptionPreview, deps: EngineDe
   const current = remainingHitPoints(state, damaged, deps);
   if (max === undefined || current === undefined) return null;
   const line = hpLineFrom(current, max, preview.bands, short);
-  return redirected(preview) ? `To ${shortFaceUpName(state, damaged)}: ${line}` : line;
+  return redirected(preview) ? t("defend.to", { name: shortFaceUpName(state, damaged), line }) : line;
 }
 
 /**
@@ -295,11 +307,10 @@ export function consequenceLinesFrom(
 ): readonly string[] {
   const lines: string[] = [];
   if (facts.defeatAt !== null) lines.push(t("combat.defeatedFrom", { n: facts.defeatAt, name: targetName }));
-  if (facts.toughAbsorbsUpTo !== null)
-    lines.push(`Tough absorbs it — up to ${facts.toughAbsorbsUpTo} damage prevented.`);
+  if (facts.toughAbsorbsUpTo !== null) lines.push(t("defend.tough", { n: facts.toughAbsorbsUpTo }));
   if (facts.overkill && overkillRecipientName)
-    lines.push(`Overkill could spill up to ${facts.overkill.amount} to ${overkillRecipientName}.`);
-  if (facts.retaliate !== null) lines.push(`Retaliate ${facts.retaliate} back to ${attackerName}.`);
+    lines.push(t("defend.overkill", { n: facts.overkill.amount, name: overkillRecipientName }));
+  if (facts.retaliate !== null) lines.push(t("defend.retaliate", { n: facts.retaliate, name: attackerName }));
   return lines;
 }
 
@@ -346,16 +357,14 @@ function consequenceLines(
 
 /** "DEF 6 comes off the damage Hydra Mercenary takes." — what defending does to a redirected attack (#665). */
 export const redirectedDefenseLine = (defenseReduction: number, damagedName: string): string =>
-  `DEF ${defenseReduction} comes off the damage ${damagedName} takes.`;
+  t("defend.redirectedDef", { n: defenseReduction, name: damagedName });
 
 /**
  * "This attack's damage goes to Hydra Mercenary instead of you." — the summary's note for a redirected attack, or, when
  * that enemy has left play since it was chosen, that nobody takes it.
  */
 export const redirectNoteOf = (damagedName: string, targetName: string, inPlay = true): string =>
-  inPlay
-    ? `This attack's damage goes to ${damagedName} instead of ${targetName}.`
-    : `This attack's damage was sent to ${damagedName}, which has left play: nobody takes it.`;
+  inPlay ? t("defend.redirect", { to: damagedName, from: targetName }) : t("defend.redirectGone", { to: damagedName });
 
 /** "You defend" only for the viewer's own identity; every other defender is named — RRG "Defend" lets any player's ready character answer. */
 function optionTitle(
@@ -363,25 +372,27 @@ function optionTitle(
   preview: DefendOptionPreview,
   viewerId: PlayerId | null,
 ): { readonly kind: "decline" | "defender"; readonly title: string } {
-  if (preview.defenderInstanceId === null) return { kind: "decline", title: "No defense" };
+  if (preview.defenderInstanceId === null) return { kind: "decline", title: t("defend.none") };
   const isOwnIdentity =
     cardOf(state, preview.defenderInstanceId)?.type === "hero_identity" && preview.targetPlayerId === viewerId;
   return {
     kind: "defender",
-    title: isOwnIdentity ? "You defend" : `${faceUpName(state, preview.defenderInstanceId)} defends`,
+    title: isOwnIdentity
+      ? t("defend.youDefend")
+      : t("defend.defends", { name: faceUpName(state, preview.defenderInstanceId) }),
   };
 }
 
 /** The line under an option's title: what it exhausts, or whether the attacked character is still ready. */
 export function defendCostLineOf(state: GameState, preview: DefendOptionPreview): string {
   if (preview.defenderInstanceId === null)
-    return getInstance(state, preview.targetInstanceId)?.exhausted ? "Already exhausted." : "Stays ready.";
+    return `${t(getInstance(state, preview.targetInstanceId)?.exhausted ? "defend.alreadyExhausted" : "defend.staysReady")}.`;
   const def = preview.defenseReduction > 0 ? ` · DEF ${preview.defenseReduction}` : "";
   // A defender that defends without exhausting (wave 9 §3.47, `defendsWithoutExhausting`) exhausts nobody, and may
   // already be exhausted when it defends.
   if (preview.exhausts.length === 0)
-    return `${getInstance(state, preview.defenderInstanceId)?.exhausted ? "Already exhausted" : "Stays ready"}${def}.`;
-  return `Exhausts ${preview.exhausts.map((id) => cardName(state, id)).join(", ")}${def}.`;
+    return `${t(getInstance(state, preview.defenderInstanceId)?.exhausted ? "defend.alreadyExhausted" : "defend.staysReady")}${def}.`;
+  return `${t("defend.exhausts", { names: preview.exhausts.map((id) => cardName(state, id)).join(", ") })}${def}.`;
 }
 
 function optionViewOf(
@@ -455,23 +466,18 @@ export function combatNotesOf(
 export function forcedNotesOf(vars: Vars): readonly string[] {
   const notes: string[] = [];
   const atkBonus = vars.atkBonus ?? 0;
-  if (atkBonus !== 0) notes.push(`Forced interrupt: ${atkBonus > 0 ? "+" : ""}${atkBonus} ATK for this activation.`);
+  if (atkBonus !== 0) notes.push(t("defend.forcedAtk", { n: `${atkBonus > 0 ? "+" : ""}${atkBonus}` }));
   const extraBoost = vars.extraBoost ?? 0;
-  if (extraBoost > 0)
-    notes.push(
-      `Forced interrupt: +${extraBoost} additional boost card${extraBoost === 1 ? "" : "s"} for this activation.`,
-    );
-  if ((vars.overkill ?? 0) > 0) notes.push("Forced interrupt: this attack has gained Overkill.");
+  if (extraBoost > 0) notes.push(tPlural("defend.forcedBoost", extraBoost));
+  if ((vars.overkill ?? 0) > 0) notes.push(t("defend.forcedOverkill"));
   return notes;
 }
 
-const STAGE_WORDS: Readonly<Record<string, string>> = {
-  giveBoost: "dealing boost cards",
-  declareDefender: "declaring a defender",
-  flipBoosts: "flipping boost cards",
-  dealDamage: "dealing damage",
-  placeThreat: "placing threat",
-  done: "resolved",
+/** The steps of an activation the stack names; any other keeps the engine's own word. */
+const STAGES = ["giveBoost", "declareDefender", "flipBoosts", "dealDamage", "placeThreat", "done"] as const;
+const stageWordsOf = (stage: string): string => {
+  const known = STAGES.find((name) => name === stage);
+  return known ? t(`defend.stage.${known}`) : stage;
 };
 
 /**
@@ -496,19 +502,19 @@ function waitingEnemyOf(state: GameState, frameId: string): InstanceId | null {
 export function stackRowLabel(state: GameState, entry: StackEntry): string {
   // Waiting, not resolving: its steps begin only once the ability above it is done.
   const waiting = entry.kind === "event" ? waitingEnemyOf(state, entry.frameId) : null;
-  if (waiting) return `${faceUpName(state, waiting)}'s attack waits for the ability to finish`;
+  if (waiting) return t("defend.waits", { name: faceUpName(state, waiting) });
   switch (entry.kind) {
     case "enemyAttack":
     case "enemyScheme": {
-      const name = entry.subjectInstanceId ? faceUpName(state, entry.subjectInstanceId) : "The enemy";
-      const stage = entry.stage ? (STAGE_WORDS[entry.stage] ?? entry.stage) : null;
-      return stage ? `${name} activates — ${stage}` : `${name} activates`;
+      const name = entry.subjectInstanceId ? faceUpName(state, entry.subjectInstanceId) : t("defend.theEnemy");
+      const stage = entry.stage ? stageWordsOf(entry.stage) : null;
+      return stage ? t("defend.activatesStage", { name, stage }) : t("defend.activates", { name });
     }
     case "event": {
-      const label = entry.eventKind ? triggerEventWords(entry.eventKind) : "an event";
-      if (entry.stage === "interrupts") return `Interrupt window — ${label}`;
-      if (entry.stage === "responses") return `Response window — ${label}`;
-      if (entry.stage === "apply") return `Resolving — ${label}`;
+      const label = entry.eventKind ? triggerEventWords(entry.eventKind) : t("defend.anEvent");
+      if (entry.stage === "interrupts") return t("defend.windowInterrupt", { what: label });
+      if (entry.stage === "responses") return t("defend.windowResponse", { what: label });
+      if (entry.stage === "apply") return t("defend.resolvingEvent", { what: label });
       return label;
     }
     case "window": {
@@ -525,7 +531,7 @@ export function stackRowLabel(state: GameState, entry: StackEntry): string {
     }
     default: {
       const name = entry.subjectInstanceId ? faceUpName(state, entry.subjectInstanceId) : null;
-      return name ? `${name} resolving` : "Resolving";
+      return name ? t("defend.resolvingName", { name }) : t("defend.resolving");
     }
   }
 }
@@ -556,7 +562,7 @@ function defenseEventsNoteOf(state: GameState, choice: PendingChoice, deps: Engi
   const locked = defenseLockoutOf(state, choice.playerId, deps);
   if (locked) {
     const names = locked.cards.map((id) => cardName(state, id)).join(", ");
-    return `${names} locked out: ${DEFENSE_BAR_MESSAGE[locked.bar]}.`;
+    return t("defend.locked", { names, reason: t(`defend.bar.${locked.bar}`) });
   }
   const actions = legalActions(state, choice.playerId, deps);
   if (actions.kind !== "turn") return t("combat.nothingPlayable");
@@ -592,22 +598,26 @@ export function defendCauseFrom(
     return {
       kind: "cardEffect",
       eyebrow: own
-        ? `Card effect — ${nameOf(attackerInstanceId)}'s own ability`
-        : `Card effect — ${nameOf(source.subjectInstanceId)}`,
+        ? t("defend.causeOwn", { name: nameOf(attackerInstanceId) })
+        : t("defend.causeCard", { name: nameOf(source.subjectInstanceId) }),
       sourceInstanceId: own ? null : source.subjectInstanceId,
     };
   }
   if (inActivationStep) {
     return attackerType === "minion"
-      ? { kind: "minionActivation", eyebrow: "Villain phase · step 2 — a minion activates", sourceInstanceId: null }
+      ? { kind: "minionActivation", eyebrow: t("defend.causeMinion"), sourceInstanceId: null }
       : {
           kind: "villainActivation",
-          eyebrow: "Villain phase · step 2 — the villain activates",
+          eyebrow: t("defend.causeVillain"),
           sourceInstanceId: null,
         };
   }
-  return { kind: "attack", eyebrow: "Enemy attack", sourceInstanceId: null };
+  return { kind: "attack", eyebrow: t("defend.causeAttack"), sourceInstanceId: null };
 }
+
+/** "Rhino attacks Spider-Man", or "Rhino attacks you" with a null `who`: the viewer. */
+export const attackLineOf = (attacker: string, who: string | null): string =>
+  who === null ? t("defend.attacksYou", { attacker }) : t("defend.attacks", { attacker, who });
 
 /**
  * The cause of a friendly character's attack on its own player (Old Rivals: "Gamora attacks you — Old Rivals"), or null
@@ -617,14 +627,15 @@ export function defendCauseFrom(
 export function friendlyAttackCauseOf(
   state: GameState,
   choice: PendingChoice,
-  targetName: string,
+  /** The attacked player, or null for the viewer ("Gamora attacks you"). */
+  targetName: string | null,
   nameOf: (id: InstanceId) => string,
 ): DefendCauseView | null {
   const frame = state.stack.find((f) => f.frameId === choice.frameId);
   if (frame?.kind !== "event" || frame.event.kind !== "attack" || frame.event.attackedPlayerId === undefined)
     return null;
   const source = frame.event.sourceInstanceId ?? null;
-  const attacks = `${nameOf(frame.event.attackerInstanceId)} attacks ${targetName}`;
+  const attacks = attackLineOf(nameOf(frame.event.attackerInstanceId), targetName);
   return {
     kind: "friendlyAttack",
     eyebrow: source ? `${attacks} — ${nameOf(source)}` : attacks,
@@ -637,16 +648,16 @@ export function friendlyAttackCauseOf(
  * one name, so it is said once), "Attacking Ana — Peter Parker". Short names throughout: the tag has a card's width.
  */
 export function targetCaptionOf(targetSeat: string, targetCardName: string): string {
-  if (targetSeat === "You") return `Attacking you — ${targetCardName}`;
-  return targetSeat === targetCardName ? `Attacking ${targetSeat}` : `Attacking ${targetSeat} — ${targetCardName}`;
+  if (targetSeat === youWord()) return t("defend.captionYou", { name: targetCardName });
+  return t("defend.caption", {
+    name: targetSeat === targetCardName ? targetSeat : `${targetSeat} — ${targetCardName}`,
+  });
 }
 
 /** "Declare your defender · other players may still respond after the attack resolves." / "· Peril — nobody else may act." */
 function waitingOnLine(choice: PendingChoice, state: GameState, viewerId: PlayerId | null): string {
   const reason = decisionLabel(choice, state, viewerId);
-  return choice.soleDecider
-    ? `${reason} · Peril — nobody else may act.`
-    : `${reason} · other players may still respond after the attack resolves.`;
+  return choice.soleDecider ? t("defend.peril", { reason }) : t("defend.mayRespond", { reason });
 }
 
 /**
@@ -675,12 +686,15 @@ export function defendChoiceViewOf(
 
   const targetSeat = shortSeatName(state, choice.prompt.attack.targetPlayerId, viewerId);
   const targetCardName = shortFaceUpName(state, targetCharacterInstanceId);
-  const friendly = friendlyAttackCauseOf(state, choice, targetSeat === "You" ? "you" : targetSeat, (id) =>
+  const targetIsViewer = choice.prompt.attack.targetPlayerId === viewerId;
+  const targetName = targetIsViewer ? t("defend.you") : targetCardName;
+  const friendly = friendlyAttackCauseOf(state, choice, targetIsViewer ? null : targetSeat, (id) =>
     faceUpName(state, id),
   );
   const summary: DefendAttackSummaryView = {
     attackerName: faceUpName(state, attackerInstanceId),
-    targetName: targetSeat === "You" ? "you" : targetCardName,
+    targetName,
+    targetIsViewer,
     attackerInstanceId,
     targetInstanceId: targetCharacterInstanceId,
     targetCardName,
@@ -701,14 +715,14 @@ export function defendChoiceViewOf(
         ? [
             redirectNoteOf(
               faceUpName(state, first.damagedInstanceId),
-              targetSeat === "You" ? "you" : targetCardName,
+              targetName,
               cardsInPlay(state).includes(first.damagedInstanceId),
             ),
           ]
         : []),
       ...forcedNotesOf(forcedEntry?.vars ?? {}),
     ],
-    boostAbilityNote: first.boost.mayTriggerBoostAbility ? "One of these may also carry a Boost ability." : null,
+    boostAbilityNote: first.boost.mayTriggerBoostAbility ? t("defend.boostAbility") : null,
   };
 
   const options = previews.map((preview) => optionViewOf(state, deps, attackerInstanceId, preview, viewerId, selected));
@@ -725,8 +739,6 @@ export function defendChoiceViewOf(
     defenseEventsNote:
       saver && eventsNote === t("combat.nothingPlayable") ? t("combat.saverNote", { tag: saver }) : eventsNote,
     // A friendly character's attack gets no boost card: there is nothing facedown to range over.
-    rangeCaveat: friendly
-      ? null
-      : "Ranges assume nobody plays a card in response — the boost cards are still facedown.",
+    rangeCaveat: friendly ? null : t("defend.caveat"),
   };
 }

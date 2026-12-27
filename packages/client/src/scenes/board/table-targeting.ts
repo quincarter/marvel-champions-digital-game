@@ -57,6 +57,9 @@ export interface TableTargetMarks {
 /** By scene: the box's held room, and whether the question under `key` was first put on the table or the panel. */
 const asked = new WeakMap<object, { readonly room: HeldRoom; key: string; onTable: boolean }>();
 
+/** By scene: the phone's question that went on the table while its outcomes were still being worked out. */
+const askedEarly = new WeakMap<object, string>();
+
 /** Targeting ended: nothing about the last question is kept for the next. */
 export const forgetTableTargeting = (scene: object): void => void asked.delete(scene);
 
@@ -79,7 +82,16 @@ export interface TableTargetPlan {
 export interface TableAsk {
   /** `choiceSheetKey` of the decision: once the game asks another, this one is off the table. */
   readonly key: string;
-  readonly panel: TargetingPanel;
+  /** The offered cards. */
+  readonly cards: readonly InstanceId[];
+  /** Cards in play, asked for on the table; null for cards in the player's hand, asked for there. */
+  readonly panel: TargetingPanel | null;
+  /** The hand's own: what is picked, and the card that asks where one does. */
+  readonly hand?: {
+    readonly title: string;
+    readonly picked: ReadonlySet<InstanceId>;
+    readonly source: InstanceId | null;
+  };
   readonly question: string;
   readonly buttons: Pick<BoxPrompt, "primary" | "cancel" | "placed"> & { readonly onTitle?: (() => void) | undefined };
   /** A press on an offered card that is all in view. */
@@ -195,6 +207,10 @@ export function planPhoneTargeting(
     text.destroy();
     return place !== null;
   };
+  // Put on the table before its outcomes were known, it stays there when they come: a finger may be on a card.
+  const key = JSON.stringify([panelKey(panel, appSession().store.state.version), box.width, cap]);
+  const pending = panel.options.some((option) => option.pendingLines !== undefined);
+  const held = askedEarly.get(ctx.scene) === key;
   const hidden = panel.options.filter(({ instanceId }) => hiddenByTable(instanceId)).length;
   const more = hidden > 0 ? [t("board.aim.outOfSight", { count: hidden })] : [];
   const prompt = (title: string, lines: readonly string[]): BoxPrompt => ({
@@ -212,15 +228,16 @@ export function planPhoneTargeting(
     const words = tableTargetWords(panel, question, barred(active));
     return { ...words, lines: [...words.lines, ...more, ...outcomes.lines] };
   };
-  const planWith = (outcomes: TargetOutcomes | null): TableTargetPlan | null => {
+  const planWith = (outcomes: TargetOutcomes | null, keep: boolean): TableTargetPlan | null => {
     if (!outcomes) return null;
     let height = box.height;
     for (const state of [null, ...(panel.refusals ?? []).map((entry) => entry.instanceId)]) {
       const words = wordsFor(outcomes, state);
       const needs = heightOf(words.title, words.lines);
-      if (needs > cap) return null;
+      if (needs > cap && !keep) return null;
       height = Math.max(height, needs, Math.min(cap, heightOf(words.title, [...words.lines, ...words.whyNot])));
     }
+    if (pending) askedEarly.set(ctx.scene, key);
     return {
       panel,
       rect: { x: box.x, y: box.y + box.height - height, width: box.width, height },
@@ -237,7 +254,11 @@ export function planPhoneTargeting(
   };
   const saysAll = (id: InstanceId): boolean => ctx.frame.tagRooms.get(id)?.saysAll ?? true;
   // The numbers on the cards and their words in the box; the words on the cards where the box has no room for them.
-  return planWith(targetOutcomes(panel, fits, saysAll)) ?? planWith(targetOutcomes(panel, fits, saysAll, false));
+  return (
+    planWith(targetOutcomes(panel, fits, saysAll), false) ??
+    planWith(targetOutcomes(panel, fits, saysAll, { numbersFirst: false }), false) ??
+    (held ? planWith(targetOutcomes(panel, fits, saysAll, { numbersFirst: false, held }), true) : null)
+  );
 }
 
 /**

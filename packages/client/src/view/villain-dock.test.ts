@@ -5,6 +5,7 @@ import { sentenceDockHeight } from "./loose-villain-panel-layout.js";
 import {
   dockGrowFor,
   tallDockHeight,
+  confirmKeyPressesPhase,
   villainDockRects,
   villainDockWidthFor,
   villainPanelOn,
@@ -264,5 +265,15 @@ describe("the dock at the foot of an upright phone", () => {
     // Three options each have their row before it is at its tallest.
     expect(sentenceDockHeight(3)).toBeLessThanOrEqual(tallDockHeight(viewport));
     expect(dockGrowFor(viewport, sentenceDockHeight(2))).toBeLessThan(dockGrowFor(viewport, sentenceDockHeight(3)));
+  });
+});
+
+describe("confirmKeyPressesPhase", () => {
+  it("is only for the phase docked beside loose cards", () => {
+    expect(confirmKeyPressesPhase(true, "rail")).toBe(true);
+    expect(confirmKeyPressesPhase(true, "band")).toBe(true);
+    // A phone's loose table keeps the phase as a tab, and the full screen is no dock.
+    for (const shape of ["tab", "full", "peek", "hidden"]) expect(confirmKeyPressesPhase(true, shape)).toBe(false);
+    expect(confirmKeyPressesPhase(false, "rail")).toBe(false);
   });
 });

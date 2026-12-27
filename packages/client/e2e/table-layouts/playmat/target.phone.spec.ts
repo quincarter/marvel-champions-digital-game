@@ -98,7 +98,7 @@ test("a target half out of view comes in at the first press, with its outcome, a
     const settings = JSON.parse(localStorage.getItem("mc-settings") ?? "{}") as object;
     localStorage.setItem("mc-settings", JSON.stringify({ ...settings, cardSize: "xlarge" }));
   });
-  await openApp(page, "screen=board&fixture=drones", { landing: "Board" });
+  await openApp(page, "screen=board&fixture=drones&seats=4", { landing: "Board" });
   await laidOut(page);
   await settle(page);
   const tap = async (rect: Rect) => {
@@ -108,22 +108,22 @@ test("a target half out of view comes in at the first press, with its outcome, a
   };
   await tap((await focusRect(page, "basic:attack"))!);
   await expect.poll(() => words(page)).toContain("Choose a target");
-  // The table is taller than its window: the drones under the villain are not all in it, and the box says so.
-  expect(await words(page)).toContain("Targets out of sight");
-  const drone = await page.evaluate(() => {
+  // Four drones in a row of two and a half: the third is half under the row's edge.
+  const drones = await page.evaluate(() => {
     const debug = (window as unknown as { __mcBoardDebug: { allFocusRects(): [string, Rect][] } }).__mcBoardDebug;
     const villain = debug.allFocusRects().find(([key]) => key === "card:i1")![1];
     return debug
       .allFocusRects()
-      .filter(([key, r]) => key.startsWith("card:") && r.y > villain.y + villain.height)[1]![0];
+      .filter(([key, r]) => key.startsWith("card:") && r.x < villain.x && r.y > villain.y + villain.height)
+      .sort((one, other) => one[1].x - other[1].x);
   });
+  const [drone, before] = drones.at(-1)!;
+  expect(before.width, "half of it shows").toBeLessThan(drones.at(-2)![1].width);
   const started = await version(page);
-  const before = (await focusRect(page, drone))!;
-  const tableBottom = (await zoneRect(page, "hand"))!.y;
-  await tap({ ...before, height: Math.min(before.height, tableBottom - before.y - 4) });
+  await tap({ ...before, width: before.width / 3 });
   expect(await version(page), "nothing picked yet").toBe(started);
   const after = (await focusRect(page, drone))!;
-  expect(after.y, "it came up").toBeLessThan(before.y);
+  expect(after.x, "it came in").toBeLessThan(before.x);
   await tap(after);
   await expect.poll(() => version(page)).toBeGreaterThan(started);
 });

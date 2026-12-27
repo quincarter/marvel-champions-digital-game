@@ -449,6 +449,8 @@ function drawPlayCard(
   drawCounterBadges(ctx, slot, panel);
   const copies = 1 + stack.under.length;
   if (copies === 1) return;
+  // With nothing to use on it a press opens the sheet, where every copy is listed, rather than the top card alone.
+  if (!ctx.marks?.usableAbilities.has(id)) ctx.frame.cardActivate.set(id, () => ctx.openPlaySheet?.(entry.kind));
   const dim = looseDimAlpha(ctx.controller.selection, id);
   drawPlate(ctx, slot.x + 2, slot.y + 2, `×${copies}`, surface.ink.hex, surface.paper.hex, dim);
   if (stack.ready > 0 && stack.ready < copies) {

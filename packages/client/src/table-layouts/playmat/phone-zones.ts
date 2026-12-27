@@ -25,14 +25,12 @@ const TEAM_COLUMN = { one: 62, more: 100 } as const;
 const SIDEWAYS_CHROME = CHROME_HEIGHT.phoneLandscape;
 /** Under this the two mats no longer fit their rows, and the table scrolls. */
 const TABLE_FLOOR = { upright: 400, sideways: 216 } as const;
-/** While the villain phase or a replay's controls stand under the table, they may squeeze the mats this far first. */
-const SQUEEZED_FLOOR = { upright: 290, sideways: 158 } as const;
-
 /**
- * The Card size setting grows the hand by all of it and the table by half: at more than that a phone held sideways would
- * show one row of cards at a time.
+ * While the villain phase or a replay's controls stand under the table, they may squeeze the mats this far first. So may
+ * the hand, which is what the Card size setting grows on a phone: a table that scrolled for it would put the hero's or
+ * the minions' health out of sight.
  */
-const tableScale = (scale: number): number => 1 + (scale - 1) / 2;
+const SQUEEZED_FLOOR = { upright: 290, sideways: 158 } as const;
 
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
@@ -44,7 +42,7 @@ export const phoneZones = overReplay(
 function upright({ area, viewport, options }: PlaceInput): PlacedZones {
   const { edge, between, pad, gap } = PHONE;
   const scale = scaleOf(options);
-  const squeezed = (options.villainFoot ?? 0) > 0 || isReplay(options);
+  const squeezed = scale > 1 || (options.villainFoot ?? 0) > 0 || isReplay(options);
   const chrome: Rect = { ...viewport, height: uprightBarHeight(options) };
   const bottom = area.y + area.height;
   // A replay watched has no use for the buttons: its transport stands at the top, or takes this strip. Nor has the
@@ -59,8 +57,7 @@ function upright({ area, viewport, options }: PlaceInput): PlacedZones {
     width: area.width - basicsWidth,
     height: barHeight,
   };
-  const baseHand = phoneHand(viewport);
-  const handHeight = scaledHand(baseHand, scale, area.height, 0.3);
+  const handHeight = scaledHand(phoneHand(viewport), scale, area.height, 0.3);
   const hand: Rect = { x: area.x, y: actionBar.y - handHeight, width: area.width, height: handHeight };
 
   const windowTop = chrome.y + chrome.height + (options.replayBar ?? 0);
@@ -68,9 +65,8 @@ function upright({ area, viewport, options }: PlaceInput): PlacedZones {
   const top = windowTop + between / 2;
   const teamHeight = options.playerCount > 1 ? TEAM_ROW : 0;
   const teamRoom = teamHeight > 0 ? teamHeight + gap : 0;
-  const room = Math.round((actionBar.y - baseHand - top - between / 2) * tableScale(scale));
   const floor = squeezed ? SQUEEZED_FLOOR.upright : TABLE_FLOOR.upright;
-  const tableHeight = Math.max(room, floor + teamRoom);
+  const tableHeight = Math.max(tableWindow.height - between, floor + teamRoom);
 
   const villainMat = Math.round((tableHeight - teamRoom - between) * 0.56);
   const heroMat = tableHeight - between - villainMat;
@@ -124,13 +120,12 @@ function upright({ area, viewport, options }: PlaceInput): PlacedZones {
 function sideways({ area, viewport, options }: PlaceInput): PlacedZones {
   const { edge, between, pad, gap } = PHONE;
   const scale = scaleOf(options);
-  const squeezed = (options.villainFoot ?? 0) > 0 || isReplay(options);
+  const squeezed = scale > 1 || (options.villainFoot ?? 0) > 0 || isReplay(options);
   const chrome: Rect = { ...viewport, height: SIDEWAYS_CHROME + (options.chromeExtra ?? 0) };
   const bottom = area.y + area.height;
   // The buttons stand either side of the hand, over the foot of the screen.
   const strip = isReplay(options) ? 0 : BAR.sideways;
-  const baseHand = phoneHand(viewport);
-  const handHeight = Math.max(strip, scaledHand(baseHand, scale, area.height, 0.34));
+  const handHeight = Math.max(strip, scaledHand(phoneHand(viewport), scale, area.height, 0.34));
   const commitWidth = Math.round(clamp(area.width * 0.25, 160, 230));
   const basicsWidth = Math.round(clamp(area.width * 0.27, 170, 250));
   const actionBar: Rect = {
@@ -150,8 +145,7 @@ function sideways({ area, viewport, options }: PlaceInput): PlacedZones {
   const windowTop = chrome.y + chrome.height + (options.replayBar ?? 0);
   const tableWindow: Rect = { x: area.x, y: windowTop, width: area.width, height: hand.y - windowTop };
   const top = windowTop + between / 2;
-  const room = Math.round((bottom - baseHand - top - between / 2) * tableScale(scale));
-  const tableHeight = Math.max(room, squeezed ? SQUEEZED_FLOOR.sideways : TABLE_FLOOR.sideways);
+  const tableHeight = Math.max(tableWindow.height - between, squeezed ? SQUEEZED_FLOOR.sideways : TABLE_FLOOR.sideways);
   const inner = tableHeight - pad * 2;
   const y = top + pad;
 

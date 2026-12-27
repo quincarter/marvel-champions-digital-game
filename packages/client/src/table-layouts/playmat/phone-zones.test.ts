@@ -68,8 +68,8 @@ describe.each(PHONES)("the two mats on a phone: %s", (_name, width, height) => {
     },
   );
 
-  it("stands on one screen in a game of one player, with nothing to scroll", () => {
-    const at = playmat.place(inputFor(width, height, { playerCount: 1 }));
+  it.each([1, 1.25, 1.5])("stands on one screen in a game of one player, at card size %d", (cardScale) => {
+    const at = playmat.place(inputFor(width, height, { playerCount: 1, cardScale }));
     expect(at.contentHeight).toBeLessThanOrEqual(at.tableWindow.height + 1);
   });
 });

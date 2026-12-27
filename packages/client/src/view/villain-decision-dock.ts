@@ -6,6 +6,7 @@
  *
  * Pure: `scenes/villain-phase.ts` draws the header and publishes `sheet` as the choice dock.
  */
+import { t } from "../i18n/translate.js";
 import { hit } from "../tokens.js";
 import type { Rect } from "./layout.js";
 
@@ -68,7 +69,7 @@ export function villainDecisionDockLayout(
 
 /** The tuck control's label: the rail and the band hide beside the table; a phone's tab peeks at it. */
 export function villainDecisionTuckLabel(kind: VillainDecisionDockKind): string {
-  return kind === "tab" ? "Peek at table ▾" : "Hide ▸";
+  return t(kind === "tab" ? "villainPhase.peek" : "villainPhase.hide");
 }
 
 /**

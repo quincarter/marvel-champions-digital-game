@@ -1,0 +1,3 @@
+kind: Fixed
+body: On a table of loose cards, keyboard and controller focus skips buttons that aren't drawn, and zone up and down steps through the title bar, villain, your side, hand and buttons.
+time: 2026-12-27T15:54:57.692213-05:00

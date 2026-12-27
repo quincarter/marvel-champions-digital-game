@@ -31,7 +31,6 @@ import { otherSeatAbilityCards, type OtherSeatAbilityCard } from "../../../view/
 import { seatContext } from "../../../view/seat-context.js";
 import { seatsHere } from "../../../view/seat-gate.js";
 import { seatPeekSlot } from "../../../view/seat-peek.js";
-import { glyphsFitLayout } from "../../../view/glyph-placement.js";
 import { seatRailGlyphSpecs } from "../../../view/input-glyph-model.js";
 import type { GlyphSize } from "../../../view/seat-chip-fit.js";
 import { CARD_BACKS } from "../../../art/art-source.js";
@@ -324,7 +323,7 @@ function fittingGlyph(
   views: boolean,
   acts: boolean,
 ): FittingGlyph | null {
-  const measure = (views || acts) && glyphsFitLayout(ctx.smallScreen) ? seatGlyphMeasure(ctx) : null;
+  const measure = (views || acts) && ctx.glyphsFit ? seatGlyphMeasure(ctx) : null;
   if (!measure) return null;
   const shown = [...(views ? (["view"] as const) : []), ...(acts ? (["act"] as const) : [])];
   for (const wanted of [shown.length, 1]) {

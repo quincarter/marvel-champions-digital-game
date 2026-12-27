@@ -131,7 +131,7 @@ test("turning the phone keeps the question on the table, and Back out takes the 
 });
 
 test("a finger still scrolls a table too tall for the screen while it asks", async ({ page }) => {
-  await open(page, { width: 375, height: 667 }, "xlarge");
+  await open(page, { width: 375, height: 520 }, "xlarge");
   const { version } = await pending(page);
   const villain = () => cardRect(page, VILLAIN);
   const before = await villain();

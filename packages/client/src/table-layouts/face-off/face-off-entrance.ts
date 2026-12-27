@@ -3,6 +3,8 @@
  * same way, the schemes drop between them and the hand comes up.
  */
 import type Phaser from "phaser";
+import { appSession } from "../../session.js";
+import { animationSoundCueMs } from "../../view/animation-sounds.js";
 import type { BoardLayout } from "../../view/layout.js";
 import type { TableEntrance, TablePart, TableParts } from "../table-layout.js";
 
@@ -102,6 +104,12 @@ export function enterFaceOff(scene: Phaser.Scene, layout: BoardLayout, parts: Ta
   let running = faceOffMoves(layout).flatMap((move) =>
     (parts.get(move.part) ?? []).flatMap((object) => tracksOf(move, object)),
   );
+  // The sound's own stop meets the sides'. Cut short only when the way in is.
+  let hush: (() => void) | null = null;
+  const sound = (ms: number): void => {
+    if (hush || ms < Math.max(0, SIDES_MS - animationSoundCueMs("sides-slide-in"))) return;
+    hush = appSession().music?.playAnimationSound("sides-slide-in") ?? (() => {});
+  };
   const at = (ms: number): void => {
     running = running.filter((track) => track.object.active && track.object[track.field] === track.set);
     for (const track of running) {
@@ -117,19 +125,29 @@ export function enterFaceOff(scene: Phaser.Scene, layout: BoardLayout, parts: Ta
     (object): object is Phaser.GameObjects.GameObject & { visible: boolean } => "visible" in object && !!object.visible,
   );
   for (const mark of marks) mark.visible = false;
+  let over = false;
   const end = (): void => {
     for (const mark of marks.splice(0)) if (mark.active) mark.visible = true;
     clock.remove();
+    if (!over) hush?.();
     at(ENTRANCE_MS);
     running = [];
   };
   at(0);
+  sound(0);
   const clock = scene.tweens.addCounter({
     from: 0,
     to: ENTRANCE_MS,
     duration: ENTRANCE_MS,
-    onUpdate: (tween) => at(tween.getValue() ?? ENTRANCE_MS),
-    onComplete: end,
+    onUpdate: (tween) => {
+      const ms = tween.getValue() ?? ENTRANCE_MS;
+      sound(ms);
+      at(ms);
+    },
+    onComplete: () => {
+      over = true;
+      end();
+    },
   });
   return Object.assign(end, { durationMs: ENTRANCE_MS });
 }

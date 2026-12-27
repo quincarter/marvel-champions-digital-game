@@ -215,3 +215,10 @@ export function villainPanelOn(
   return villainDockRects(request, scrollLayout(boardLayout(viewport, { ...options, ...shape }), scrollY), dockWidth)
     .panel;
 }
+
+/**
+ * Whether P / G ("confirm the open decision") presses the villain phase's forward button: only where the phase is docked
+ * beside loose cards. Elsewhere it stays off Start and Continue.
+ */
+export const confirmKeyPressesPhase = (looseCards: boolean, presentation: string): boolean =>
+  looseCards && (presentation === "rail" || presentation === "band");

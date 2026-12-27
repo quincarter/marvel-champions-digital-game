@@ -14,6 +14,7 @@ import type { Point } from "../../view/side-panel-layout.js";
 import type { PlayGroup } from "../../view/play-sheet.js";
 import type { PlayAreaShuffle } from "../../view/play-area-shuffle.js";
 import type { DeckLeftTab } from "../../view/deck-left-model.js";
+import type { TableAsk } from "./table-targeting.js";
 import type { VillainHandTag } from "../../view/villain-hand-tags.js";
 import type { ReferenceCardView } from "../../view/reference-cards.js";
 import type Phaser from "phaser";
@@ -84,6 +85,8 @@ export interface BoardFrame {
   readonly greyedWhy: Set<BasicAction>;
   /** Things to press that are no card: a strip's headings, rules cards, evidence. Focus stops, by key. */
   readonly stripStops: Map<string, { activate(): void; inspect?(): void }>;
+  /** The searched-pick sheet's presses in the order drawn; empty while no sheet is up. */
+  readonly searchedStops: Map<string, { activate(): void; inspect?(): void }>;
   /** Captive allies the schemes drew under themselves, which the enemies leave out. */
   readonly captivesShown: Set<InstanceId>;
   /** Ground scenery keeps off besides cards and piles: headings and plates (`SceneryOverView.taken`). */
@@ -202,6 +205,7 @@ export const emptyFrame = (): BoardFrame => ({
   focusBound: new Set(),
   greyedWhy: new Set(),
   stripStops: new Map(),
+  searchedStops: new Map(),
   taken: [],
   captivesShown: new Set(),
   tiled: new Set(),
@@ -274,6 +278,8 @@ export interface BoardDrawContext {
   readonly tabbed: boolean;
   /** Whether this draw is for a small screen (`isSmallScreen`): thumbnails, touch, no key or button hints. */
   readonly smallScreen: boolean;
+  /** Key and pad glyphs have room on this table (`glyphsFitTable`). */
+  readonly glyphsFit: boolean;
   /** The cards lie on the layout's own ground (`BoardLayout.looseCards`): the hand and the buttons leave it showing too. */
   readonly looseCards: boolean;
   /** Where the player's deck and discard lie on the table (`BoardLayout`'s `myPiles`), null when they flank the hand. */
@@ -322,6 +328,8 @@ export interface BoardDrawContext {
   readonly onRegionScroll: () => void;
   /** True for a card that a scroll of its row, or of the whole table, moves without a redraw. */
   readonly scrollsAway?: (id: InstanceId) => boolean;
+  /** A decision about the cards in hand, which a phone's hand asks (`BoardScene#askOnTable`). */
+  readonly handAsk?: TableAsk | null;
   /** The play area's Sort button (#1584): steps this device's play area order (`BoardScene#stepPlayAreaOrder`). */
   readonly stepPlayAreaOrder: () => void;
   /** The play area's cards sliding to their new places when the order steps (`view/play-area-shuffle.ts`). */

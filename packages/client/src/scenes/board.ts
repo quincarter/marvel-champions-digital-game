@@ -98,6 +98,7 @@ import { showSeatNotices } from "./seat-notice.js";
 import { hostPromptPress } from "../view/room-prompts.js";
 import { hostPromptEntry, onHostPromptEntry } from "../view/room-host-prompt.js";
 import { heldElsewhere, seatsHere } from "../view/seat-gate.js";
+import { inPlayCostTitle } from "../view/in-play-cost-choice.js";
 import { handVisibleTo, perilHidesHandsOf } from "../view/hand-privacy.js";
 import { markChatRead, resetChatRead, unreadChatCount } from "../view/room-chat-unread.js";
 import { justFlipped, type PodStrip } from "../view/pod-strip.js";
@@ -123,6 +124,7 @@ import { boardReadOnly, type BoardInputHold } from "../view/board-read-only.js";
 import { powersSayStats } from "../view/basic-powers-layout.js";
 import { highlights, legalEntriesOf, type Highlights } from "../view/highlights.js";
 import { settledActions } from "../view/pending-targets.js";
+import { animationSoundCueMs } from "../view/animation-sounds.js";
 import { withAttackBarWording } from "../view/attack-bar.js";
 import { withThwartBarWording } from "../view/thwart-bar.js";
 import { withForcedActions } from "../view/forced-actions.js";
@@ -280,9 +282,9 @@ import { t } from "../i18n/translate.js";
 import { onPreviewAnswers, releasePreviews } from "../engine/preview-service.js";
 import { BoardFirstPlayerToken } from "./board/first-player-token.js";
 import { firstPlayerFallbackOn } from "../view/first-player-fallback.js";
-import { GlyphHints } from "../ui/glyph-hints.js";
+import { GlyphHints, type LegendAround } from "../ui/glyph-hints.js";
 import type { AnchorTable } from "../view/guide-anchor.js";
-import { glyphsFitLayout, raisedOver } from "../view/glyph-placement.js";
+import { glyphsFitTable, legendKeepClear, raisedOver } from "../view/glyph-placement.js";
 import {
   KEY_PICK_SLOTS,
   PAD_PICK_SLOTS,
@@ -301,7 +303,7 @@ import {
 } from "../view/seat-peek.js";
 import { escapeMeaning } from "../view/escape-meaning.js";
 import { guideHintText } from "../view/guide-hint.js";
-import { inputDevice, onInputDeviceChange } from "../platform/input-device.js";
+import { lastPressWasKeyOrPad, inputDevice, onInputDeviceChange } from "../platform/input-device.js";
 import { looseExtras, villainSideSplit, withCampaignCards } from "./board/table-extras.js";
 import { emptyFrame, pileKey, type BoardDrawContext, type BoardFrame } from "./board/context.js";
 import { BoardController, type SourceChoiceView } from "./board/controller.js";
@@ -723,6 +725,8 @@ export class BoardScene extends Phaser.Scene {
     inspect: (id) => this.#inspect(id),
     inputBlocked: () => this.#inputBlocked(),
     cardActivate: (id) => this.#frame.cardActivate.get(id),
+    basicDrawn: (action) =>
+      !this.#layout?.looseCards || this.#frame.focusRects.has(focusKey({ kind: "basic", action })),
     hasTile: (id) => this.#frame.focusRects.has(focusKey({ kind: "card", instanceId: id })),
     tableCards: () => {
       if (!this.#model) return [];
@@ -770,6 +774,8 @@ export class BoardScene extends Phaser.Scene {
         .filter((name) => this.#frame.focusRects.has(focusKey({ kind: "scenarioArea", name }))),
     openScenarioArea: (name) => this.#openScenarioArea(name),
     stripStops: () => [...this.#frame.stripStops.keys()],
+    searchedStops: () => [...this.#frame.searchedStops.keys()],
+    pressSearched: (key) => this.#frame.searchedStops.get(key)?.activate(),
     targetPanelUp: () => this.#targetingPanelUp,
     pressStrip: (key) => this.#frame.stripStops.get(key)?.activate(),
     pressBarStop: (index) => {
@@ -811,6 +817,9 @@ export class BoardScene extends Phaser.Scene {
   readonly #targetingScroll = new TargetingScrollState();
   /** Whether this draw put the targeting panel up: its tiles, not the table's cards, carry the target rings. */
   #targetingPanelUp = false;
+  /** The searched-pick sheet has been up since, and the stop it was opened from. */
+  #sheetOpen = false;
+  #focusBeforeSheet: FocusTarget | null = null;
   /** The top bar's foot as last drawn: the key legend stays under it. */
   #barBottom = 0;
   /** Set while targets are picked on the table itself (`board/table-targeting.ts`): its dim and burst. */
@@ -1104,6 +1113,9 @@ export class BoardScene extends Phaser.Scene {
       if (currentTableLayout() !== opened && this.#model && this.scene.isActive()) this.#redrawLaidOut();
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.#swap.stop());
+    this.#swap.onCue = (sound) => appSession().music?.playAnimationSound(sound) ?? (() => {});
+    // Loaded ahead, because a sound still on its way when its moment comes stays silent.
+    if (tableViewOffered()) appSession().music?.prepareAnimationSounds();
     this.#villainPhaseOpen = false;
     this.#replayBarTop = false;
     // A scene is reused from game to game: each game shows its own first "not offered" notices.
@@ -1174,6 +1186,8 @@ export class BoardScene extends Phaser.Scene {
     this.#tabBadges.clear();
     this.#tabChanged.clear();
     this.#focus = null;
+    this.#sheetOpen = false;
+    this.#focusBeforeSheet = null;
     this.#turnFocusKey = null;
     this.#zoomOn = false;
     this.#endPeek();
@@ -1371,6 +1385,9 @@ export class BoardScene extends Phaser.Scene {
     });
     // Target outcomes arrive after the panel is up: one redraw a batch, and a card in flight draws them as it lands.
     const previewsOff = onPreviewAnswers(() => {
+      // A dragged arrow says them too, with no need of the table being drawn.
+      this.#controller.forgetDragStart();
+      if (this.#aim?.live) this.#renderAim();
       if (this.#controller.selection.kind === "targeting" && !this.#motion.loose.running)
         this.#swap.drawWhenStill(() => this.#draw());
     });
@@ -1624,6 +1641,8 @@ export class BoardScene extends Phaser.Scene {
     if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcBoardDebug?: unknown }).__mcBoardDebug = {
         focusRect: (key: string) => this.#frame.focusRects.get(key) ?? null,
+        focusRingShown: () => this.#focusRing !== null,
+        legendRect: () => this.#hints.legendAt,
         logTickerRect: () => this.#logTickerRect,
         // Whether the table takes game input now (`view/board-read-only.ts`).
         readOnly: () => this.#controller.readOnly,
@@ -2994,6 +3013,7 @@ export class BoardScene extends Phaser.Scene {
     this.#fullAsks.clear();
     const stopNoting = this.#art.noteFullAsks(this.#fullAsks);
     this.#schemeScroll.drawn = false;
+    this.#leaveSearchedSheet();
     const focused = this.#focusedCard();
     try {
       this.#drawTable();
@@ -3149,6 +3169,7 @@ export class BoardScene extends Phaser.Scene {
       marks: this.#controller.readOnly ? null : this.#marks,
       tabbed: layout.tabbed,
       smallScreen: layout.smallScreen,
+      glyphsFit: glyphsFitTable(layout),
       looseCards: layout.looseCards === true,
       myPiles: layout.looseCards ? layout.zones.myPiles : null,
       standardZones: standardZonesOf(viewport, layoutOptions, layout),
@@ -3171,7 +3192,7 @@ export class BoardScene extends Phaser.Scene {
       controller: this.#controller,
       hand: this.#hand,
       schemeScroll: this.#schemeScroll,
-      focusedAmong: focusReader(this.#focusedCard(), this.#frame.focusBound),
+      focusedAmong: focusReader(this.#cardInFocus(model), this.#frame.focusBound),
       focusedStop: this.#focusRegion === "board" && this.#focus ? focusKey(this.#focus) : null,
       playAreaScroll: this.#playAreaScroll,
       environmentScroll: this.#environmentScroll,
@@ -3181,6 +3202,7 @@ export class BoardScene extends Phaser.Scene {
       playAreaShuffle: this.#playAreaShuffle,
       stepHandOrder: () => this.#stepHandOrder(),
       handShuffle: this.#handShuffle,
+      handAsk: this.#tableAsk && this.#handAsks(this.#tableAsk, model) ? this.#tableAsk : null,
       scrollsAway: (id) => layout.maxScroll > 0 || this.#scrollRowOf(id)?.scrolls(id) === true,
       onRegionScroll: () => {
         this.#refreshRings();
@@ -3345,7 +3367,7 @@ export class BoardScene extends Phaser.Scene {
           : {}),
         buttons: this.#frame.buttons,
         motion: this.#motion,
-        ...(glyphsFitLayout(layout.smallScreen)
+        ...(glyphsFitTable(layout)
           ? {
               hints: this.#hints,
               menuHintWhen: (set: "keyboard" | "pad") => set === "pad" || this.#escapeMeaning() === "pause",
@@ -3476,7 +3498,8 @@ export class BoardScene extends Phaser.Scene {
       drawHand(ctx, zones.hand, model, promptRect ?? layout.targetFoot?.box, layout.targetFoot !== undefined),
     );
     // The box is sized once the cards are placed; until then its row is claimed, so the bar under it says nothing.
-    if (layout.targetFoot && (this.#tableAsk || this.#picksCharacter())) this.#frame.promptBox = layout.targetFoot.box;
+    if (layout.targetFoot && (this.#tableAsk?.panel || this.#picksCharacter()))
+      this.#frame.promptBox = layout.targetFoot.box;
     const { basics } = layout;
     // A question's box at the foot lies over them.
     if (basics && !(layout.targetFoot && this.#frame.promptBox))
@@ -3497,12 +3520,12 @@ export class BoardScene extends Phaser.Scene {
                 run: () => this.openVillainReview(),
               }
             : null,
-        glyphIds: glyphsFitLayout(layout.smallScreen) ? ["log"] : null,
+        glyphIds: glyphsFitTable(layout) ? ["log"] : null,
       });
       this.#frame.innerScroll.push(logRect);
     } else this.#logPanel.hide();
     if (sideRect && !logRect && this.#missionCard) {
-      this.#missionCard.draw(sideRect, glyphsFitLayout(layout.smallScreen));
+      this.#missionCard.draw(sideRect, glyphsFitTable(layout));
       this.#frame.innerScroll.push(sideRect);
       for (const [button, rect] of this.#missionCard.stops())
         this.#frame.focusRects.set(focusKey({ kind: "missionCard", button }), rect);
@@ -3521,7 +3544,11 @@ export class BoardScene extends Phaser.Scene {
     this.#barBottom = barBottom;
     const sheetUp = this.#drawTargetingPanel(ctx, { x: 0, y: 0, width, height }, barBottom, layout.prompt, plan);
     const searchedPick = this.#controller.searchedPick();
-    if (searchedPick) drawSearchedPickSheet(ctx, { x: 0, y: 0, width, height }, searchedPick, barBottom);
+    // The sheet covers the table under the top bar, so the table's glyphs go with it: MENU's stays.
+    if (searchedPick) {
+      this.#hints.dropFrom(barBottom);
+      drawSearchedPickSheet(ctx, { x: 0, y: 0, width, height }, searchedPick, barBottom);
+    }
     // Both take the whole table, and the card, which opened by itself, would lie over the sheet's Cancel.
     if (sheetUp || searchedPick) this.#missionCard?.hide();
     part("marks", () => {
@@ -3878,6 +3905,8 @@ export class BoardScene extends Phaser.Scene {
     const panel = this.#controller.targetingPanel();
     if (!panel) return false;
     const focused = this.#focus?.kind === "card" ? this.#focus.instanceId : null;
+    // On loose cards the panel covers the table under the top bar, so the table's glyphs go with it: MENU's stays.
+    if (ctx.looseCards) this.#hints.dropFrom(top);
     drawTargetingPanel(ctx, viewport, panel, this.#targetingHover, focused, top, this.#targetingScroll);
     return true;
   }
@@ -3886,6 +3915,10 @@ export class BoardScene extends Phaser.Scene {
   #drawPhoneTargeting(ctx: BoardDrawContext, viewport: Rect, top: number): boolean {
     const foot = this.#layout?.targetFoot;
     const ask = this.#tableAsk;
+    if (foot && ask?.hand) {
+      this.#tableAskShown = this.#model !== null && this.#handAsks(ask, this.#model);
+      return this.#tableAskShown;
+    }
     const selection = this.#controller.selection;
     const choice = ask ? null : this.#controller.sourceChoice();
     const { game } = appSession().store.state;
@@ -3914,10 +3947,17 @@ export class BoardScene extends Phaser.Scene {
     return false;
   }
 
-  /** Whether the engine still waits on the decision `key` names. */
+  /** Whether the hand on show can ask `ask`: every card offered is in it, face up. */
+  #handAsks(ask: TableAsk, model: BoardModel): boolean {
+    if (!ask.hand || model.handHidden) return false;
+    const shown = new Set(model.hand.map((card) => card.instanceId));
+    return ask.cards.every((id) => shown.has(id));
+  }
+
+  /** Whether the decision `key` names is still to be made: the engine's, or a cost of a play under way. */
   #asksStill(key: string): boolean {
-    const pending = appSession().store.state.game?.pendingChoice;
-    return pending !== undefined && pending !== null && choiceSheetKey(pending) === key;
+    const pending = appSession().store.state.game?.pendingChoice ?? this.#controller.inPlayCostDecision();
+    return pending !== null && choiceSheetKey(pending) === key;
   }
 
   /**
@@ -3966,10 +4006,20 @@ export class BoardScene extends Phaser.Scene {
 
   /** The cards asked for on the table now, by a play of the player's or by the engine. */
   #askedTargets(): readonly InstanceId[] {
-    if (this.#tableAsk) return this.#tableAsk.panel.options.map((option) => option.instanceId);
+    if (this.#tableAsk) return this.#tableAsk.cards;
     const selection = this.#controller.selection;
     if (selection.kind === "choosingSource") return selection.sources.map((source) => source.instanceId);
     return selection.kind === "targeting" ? selection.action.targets : [];
+  }
+
+  /**
+   * The focused card, for the rows that bring it into view. Not one of the hand while the table is what is asked: it
+   * would stand raised over the cards to pick from.
+   */
+  #cardInFocus(model: BoardModel): InstanceId | null {
+    const focused = this.#focusedCard();
+    const asksTable = this.#layout?.targetFoot && (this.#tableAsk ? !this.#tableAsk.hand : this.#picksCharacter());
+    return asksTable && model.hand.some((card) => card.instanceId === focused) ? null : focused;
   }
 
   /** A pick among cards on the table: a target, or on a phone who attacks or thwarts. */
@@ -4007,6 +4057,11 @@ export class BoardScene extends Phaser.Scene {
   /** Scrolls an offered card that is only partly in view all the way in; false when there was nothing to do. */
   revealAsked(id: InstanceId): boolean {
     const layout = this.#layout;
+    if (this.#tableAskShown && this.#tableAsk?.hand) {
+      const slot = this.#cardRect(id);
+      if (slot) this.#hand.scrollIntoView(slot);
+      return false;
+    }
     if (!layout?.targetFoot || !this.#tableTargets || !this.#askedTargets().includes(id)) return false;
     if (this.#phoneTargetPlace(id)?.inView !== false) return false;
     const rect = this.#cardRect(id);
@@ -4134,15 +4189,19 @@ export class BoardScene extends Phaser.Scene {
     if (current?.choice.choiceId !== decision.choiceId) {
       const view = this.#controller.inPlayCostViewFor([]);
       const many = decision.maxSelections > 1;
-      const step = view && view.step.total > 1 ? ` (${view.step.index + 1} of ${view.step.total})` : "";
       setLocalChoice({
         choice: decision,
-        title: `${many ? "Choose cards" : "Choose a card"} to ${view?.verb ?? "pay with"}${step}`,
+        title: view ? inPlayCostTitle(view.slot, view.step, many) : t("choice.title.costChoose"),
         note: (ids) => {
           const now = this.#controller.inPlayCostViewFor(ids);
           if (!now) return null;
           const parts = [now.preview, now.canConfirm ? null : now.reason].filter((part) => part);
           return parts.length > 0 ? parts.join(" · ") : null;
+        },
+        // Only the last card to pick settles the amount: a total without the others would be wrong.
+        outcome: (id) => {
+          const now = this.#controller.inPlayCostViewFor([id]);
+          return now && now.step.index + 1 >= now.step.total ? now.preview : null;
         },
         canConfirm: (ids) => this.#controller.inPlayCostViewFor(ids)?.canConfirm ?? false,
         answer: (ids) => this.#controller.answerInPlayCost(ids),
@@ -4224,7 +4283,8 @@ export class BoardScene extends Phaser.Scene {
     this.#tableTargets?.place();
     if (this.#tableAskShown) this.#tableAsk?.moved();
     const reduced = appSession().settings.reducedMotion;
-    for (const target of this.#askedTargets()) {
+    // A hand question lights its own cards.
+    for (const target of this.#tableAsk?.hand ? [] : this.#askedTargets()) {
       // Over the targeting panel a target's ring goes on its tile, and only on the part of it on screen: a tile scrolled
       // out of the list keeps a focus stop past the list's edge, which is no place for a ring (PR #992).
       const found = this.#targetingPanelUp ? this.#frame.hitRects.get(target) : this.#cardRect(target);
@@ -4341,6 +4401,7 @@ export class BoardScene extends Phaser.Scene {
       case "inspect":
         if (this.#logFocused) this.#logPanel.inspectCued();
         else if (this.#focus?.kind === "card") this.#inspect(this.#focus.instanceId);
+        else if (this.#focus?.kind === "searched") this.#frame.searchedStops.get(this.#focus.key)?.inspect?.();
         break;
       case "undo":
         // The Undo button's own press (and Z): greyed with a reason, or a no-op, exactly as there.
@@ -4441,6 +4502,13 @@ export class BoardScene extends Phaser.Scene {
    * open, or its forward button is greyed), so Start opens Pause.
    */
   #pressPrimary(): boolean {
+    // The searched list's sheet: its Confirm, once a card is picked. Nothing under the sheet is pressed.
+    const searched = this.#controller.searchedPick();
+    if (searched) {
+      if (!searched.chosen) return false;
+      void this.#controller.confirmSearched();
+      return true;
+    }
     // A greyed forward button (Pay before the cost is met) leaves Start to open Pause, as on an idle table.
     const confirmReady = this.#controller.targetingPanel()?.multi?.canConfirm ?? false;
     const press = primaryPressOf(this.#controller.selection.kind, this.#frame.barStops, confirmReady);
@@ -4474,6 +4542,7 @@ export class BoardScene extends Phaser.Scene {
       playArea: new Set(table.playArea),
       villain: new Set(table.villain),
       threat: new Set(table.threat),
+      loose: this.#layout?.looseCards === true,
     };
   }
 
@@ -5710,6 +5779,11 @@ export class BoardScene extends Phaser.Scene {
     this.#draw();
   }
 
+  /** A key or button the decision asked on this table took: true when it only puts a held card's peek away. */
+  spendAskedPress(): boolean {
+    return this.#tableAskShown && this.#shutHeldPeek();
+  }
+
   /** A press that only ends what is up: a held peek, or the table changing layout. */
   #pressSpent(): boolean {
     return this.#shutHeldPeek() || this.#swap.press();
@@ -6162,7 +6236,52 @@ export class BoardScene extends Phaser.Scene {
   #activateMeaning(): "Select" | "Inspect" {
     const focus = this.#focus;
     if (focus?.kind !== "card" || this.#controller.selection.kind !== "idle") return "Select";
+    if (this.#layout?.looseCards && this.#frame.cardActivate.has(focus.instanceId)) return "Select";
     return this.#controller.opensOnActivate(focus.instanceId) ? "Inspect" : "Select";
+  }
+
+  /** What the key strip is placed against on loose cards: the card under its tags, and what it must not lie on. */
+  #legendAround(card: Rect): LegendAround {
+    const tags = this.#frame.handTags.filter((tag) => tag.active).map((tag) => tag.getBounds());
+    const docked = [
+      this.#frame.promptBox,
+      this.#frame.askStrip,
+      this.#villainDockRects?.panel,
+      this.#sidePanelRect,
+      this.#tableTargets?.label(),
+    ];
+    return {
+      card: raisedOver(card, tags),
+      keepClear: legendKeepClear(card, this.scale.gameSize, docked, [
+        ...this.#frame.hitRects.values(),
+        ...this.#frame.focusRects.values(),
+        ...this.#frame.pileRects.values(),
+        ...tags,
+      ]),
+    };
+  }
+
+  /**
+   * The searched-pick sheet opens with its first card ringed for a key or a pad, never for a press of the mouse. A ring
+   * whose card left the page (a page turn, a reflow) moves to the first card now shown.
+   */
+  #followSearchedSheet(): void {
+    if (this.#frame.searchedStops.size === 0) return;
+    const opening = !this.#sheetOpen;
+    this.#sheetOpen = true;
+    if (opening) this.#focusBeforeSheet = this.#focus;
+    const route = this.#controller.focusOrder();
+    if (route.some((target) => sameTarget(target, this.#focus))) return;
+    if (opening ? !lastPressWasKeyOrPad() : this.#focus === null) this.#focus = null;
+    else this.#focus = route.find((target) => target.kind === "searched" && /^\d/.test(target.key)) ?? null;
+  }
+
+  /** Before the table is drawn with the sheet gone: focus goes back where it was, so the hand is drawn around it. */
+  #leaveSearchedSheet(): void {
+    if (!this.#sheetOpen || this.#controller.searchedPick() !== null) return;
+    this.#sheetOpen = false;
+    if (this.#focus === null || this.#focus.kind === "searched") this.#focus = this.#focusBeforeSheet;
+    this.#focusBeforeSheet = null;
   }
 
   /** `over` puts a ring made between draws where a draw would have: above the table, under what is drawn after it. */
@@ -6173,24 +6292,12 @@ export class BoardScene extends Phaser.Scene {
     // While a hold layer's sheet is up the legend strip gives way to it (they would share the same strip of table).
     // Below the top bar, whose buttons the strip would lie on over a card that reaches the top of the table.
     const table = { x: 0, y: this.#barBottom, width, height: height - this.#barBottom };
-    const clearOf =
-      card && this.#layout?.looseCards
-        ? raisedOver(
-            card,
-            this.#frame.handTags.filter((tag) => tag.active).map((tag) => tag.getBounds()),
-          )
-        : card;
-    // On loose cards the strip stays off the question box and whatever is docked beside the table.
-    const keepClear = this.#layout?.looseCards
-      ? [
-          this.#frame.promptBox,
-          this.#frame.askStrip,
-          this.#villainDockRects?.panel,
-          this.#sidePanelRect,
-          this.#tableTargets?.label(),
-        ].filter((rect) => !!rect)
-      : [];
-    this.#hints.legend(clearOf, table, this.#escapeMeaning(), this.#activateMeaning(), keepClear);
+    // On loose cards the strip stays off the cards, the controls and whatever is docked beside the table.
+    const loose = this.#layout?.looseCards === true;
+    // Under the targeting panel it has no clear place, and the panel's cards carry their own glyphs.
+    const shown = loose && this.#targetingPanelUp ? null : card;
+    const around = loose && shown ? () => this.#legendAround(shown) : null;
+    this.#hints.legend(shown, table, this.#escapeMeaning(), this.#activateMeaning(), around);
     // Whatever a hint's `when` reads (the Esc glyph under MENU) may have changed with the focus.
     this.#hints.refresh();
   }
@@ -6256,7 +6363,11 @@ export class BoardScene extends Phaser.Scene {
     this.#logPanel.showRing(logRing, this.#decisionLogCue);
     // The decision's controller is on the log's names: the table's ring and its legend ("E Inspect") would promise a press
     // the log takes. The table's focus is kept for when the decision is answered.
-    if (this.#focusRegion !== "board" || logRing || this.#decisionLogCue) return null;
+    // A decision asked on this table has the keys and its own ring on what it offers.
+    if (this.#focusRegion !== "board" || logRing || this.#decisionLogCue || this.#tableAskShown) return null;
+    // The villain phase docked beside loose cards (its recap too) takes the keys and draws its own ring.
+    // Only that phase docks, and it undocks as it goes; asking the scene would miss the draw made while it starts.
+    if (this.#layout?.looseCards && this.#villainDockRects?.panel) return null;
     // A new cost prompt (the next answer a compound cost owes) starts on the bar's first stop, not the last one's.
     const promptSerial = this.#controller.costPromptSerial();
     if (promptSerial !== this.#costPromptSerial) {
@@ -6266,6 +6377,7 @@ export class BoardScene extends Phaser.Scene {
     if (this.#focus) this.#tableViewCovered = false;
     else if (this.#tableViewCovered && this.#frame.focusRects.has(focusKey({ kind: "tableView" })))
       this.#focus = { kind: "tableView" };
+    this.#followSearchedSheet();
     const focus = this.#focus;
     if (!focus) return null;
     if (!isPassingStop(focus)) this.#focusBeforeStory = focus;
@@ -6309,7 +6421,7 @@ export class BoardScene extends Phaser.Scene {
       this.#model?.hand.some((card) => card.instanceId === focus.instanceId)
     )
       this.children.moveBelow(this.#focusRing.graphics, tagLayer);
-    return focus.kind === "card" && glyphsFitLayout(this.#layout?.smallScreen ?? true) ? rect : null;
+    return focus.kind === "card" && this.#layout && glyphsFitTable(this.#layout) ? rect : null;
   }
 
   /**
@@ -6607,6 +6719,7 @@ export class BoardScene extends Phaser.Scene {
       this.scene.isActive();
     const coming = this.#dockSlide;
     coming?.tween.stop();
+    coming?.hush();
     this.#dockSlide = null;
     const from = this.#dockShown;
     this.#dockTween?.stop();
@@ -6653,7 +6766,22 @@ export class BoardScene extends Phaser.Scene {
     in: number;
     readonly leaving: { readonly request: VillainDockRequest } | null;
     readonly tween: Phaser.Tweens.Tween;
+    /** Takes back the sound of a slide that is turned round. */
+    readonly hush: () => void;
   } | null = null;
+
+  /** The sound of a panel coming in: its own stop meets the panel's. */
+  #soundDock(): () => void {
+    let stop = (): void => {};
+    const wait = Math.max(0, VILLAIN_DOCK_SLIDE_MS - animationSoundCueMs("villain-panel"));
+    const start = this.time.delayedCall(wait, () => {
+      stop = appSession().music?.playAnimationSound("villain-panel") ?? stop;
+    });
+    return () => {
+      start.remove();
+      stop();
+    };
+  }
 
   #slideDock(leaving: { readonly request: VillainDockRequest } | null, start: number): void {
     const end = leaving ? 0 : 1;
@@ -6673,7 +6801,7 @@ export class BoardScene extends Phaser.Scene {
         this.events.emit(VILLAIN_DOCK_CHANGED, this.#villainDockRects);
       },
     });
-    this.#dockSlide = { in: start, leaving, tween };
+    this.#dockSlide = { in: start, leaving, tween, hush: !leaving && start === 0 ? this.#soundDock() : () => {} };
     this.#draw();
     this.events.emit(VILLAIN_DOCK_CHANGED, this.#villainDockRects);
   }

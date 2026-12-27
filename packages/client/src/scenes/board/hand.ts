@@ -15,7 +15,7 @@ import { drawArt } from "../../art/card-art.js";
 import { appSession } from "../../session.js";
 import { accent, hit, ink, minType, signal, surface, typeRole } from "../../tokens.js";
 import { caseOf, cssOf, textStyle } from "../../ui/theme.js";
-import { glyphsFitLayout, zonesHintFits } from "../../view/glyph-placement.js";
+import { zonesHintFits } from "../../view/glyph-placement.js";
 import { addPressShield } from "../../ui/press-shield.js";
 import { McButton, McSelectionRing, fitText, fitTight, fitWrapped, label } from "../../ui/widgets.js";
 import { sortChipAt } from "../../view/play-area-header.js";
@@ -53,7 +53,8 @@ import {
 import { COST_HELP_NOTE_ROW, costChoiceBarHeight, drawCostChoiceBar, drawCostHelpBar } from "./cost-choice-bar.js";
 import { drawDiscardBar } from "./discard-bar.js";
 import { drawHandTagLayer, fitHandTag } from "./hand-tags.js";
-import { drawPaymentBar, drawPaymentFoot } from "./payment-bar.js";
+import { costPicture, drawPaymentBar, drawPaymentFoot } from "./payment-bar.js";
+import { drawPromptBox } from "./prompt-box.js";
 import { drawMyPiles } from "./piles.js";
 import { focusKey } from "./selection.js";
 import {
@@ -131,7 +132,11 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
   // belongs directly over it. The two modes are mutually exclusive — only one
   // `Selection` is ever open at a time (`board/selection.ts`).
   const payment = ctx.controller.paymentView();
-  const discard = ctx.controller.discardChoiceView();
+  const handAsk = foot && ctx.handAsk?.hand ? { ...ctx.handAsk, hand: ctx.handAsk.hand } : null;
+  const costDiscard = handAsk ? null : ctx.controller.discardChoiceView();
+  const discard: HandPick | null = handAsk
+    ? { source: null, picked: handAsk.hand.picked, candidates: handAsk.cards, helperCards: [], mark: "check" }
+    : costDiscard;
   const playConfirmation = ctx.controller.playConfirmation();
   const allianceHelp = ctx.controller.allianceHelpView();
   const costChoice = ctx.controller.costChoiceView();
@@ -208,8 +213,16 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
   } else if (payment) {
     if (foot && prompt) drawPaymentFoot(ctx, bar(BAR_HEIGHT), payment);
     else drawPaymentBar(ctx, bar(BAR_HEIGHT), payment, tone);
-  } else if (discard) {
-    drawDiscardBar(ctx, bar(BAR_HEIGHT), discard, tone, foot);
+  } else if (handAsk) {
+    drawPromptBox(ctx, bar(BAR_HEIGHT), {
+      title: handAsk.hand.title,
+      lines: [{ text: handAsk.question }],
+      ...handAsk.buttons,
+      beside: true,
+      ...costPicture(ctx, handAsk.hand.source),
+    });
+  } else if (costDiscard) {
+    drawDiscardBar(ctx, bar(BAR_HEIGHT), costDiscard, tone, foot);
   } else if (prompt && ctx.controller.selection.kind === "targeting") {
     // The Board draws it once every card is placed; the box's ground is claimed now, for what is drawn before then.
     ctx.frame.promptBox = prompt;
@@ -275,7 +288,7 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
     // "[ ] Zones" beside the caption: the keys (or LB RB) that jump between zones. Desktop and tablet landscape only,
     // and not when the owed-Forced-Action note above would run into it.
     const zonesX = caption.x + caption.width + 12;
-    if (glyphsFitLayout(smallScreen) && zonesHintFits(zonesX, noteLeft, appSession().settings.glyphSize)) {
+    if (ctx.glyphsFit && zonesHintFits(zonesX, noteLeft, appSession().settings.glyphSize)) {
       // The word sits after the glyph's full width and stays put as the glyph closes: nothing shifts.
       const word = label(scene, 0, 0, t("board.hand.zones"), typeRole.label, surface.paper.hex, ink.label).setOrigin(
         0,
@@ -455,6 +468,8 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
       hand.attach((scrollX) => {
         drawn.place(scrollX);
         hint(scrollX);
+        handAsk?.moved();
+        ctx.onRegionScroll();
       });
     }
     if (!ctx.myPiles) drawMyPiles(ctx, row, model);
@@ -514,6 +529,8 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
       tagLayer.setX(drawnAt - scrollX);
       drawCards(scrollX);
       hint(scrollX);
+      handAsk?.moved();
+      ctx.onRegionScroll();
     });
   } else drawHandTagLayer(ctx);
   // Over the cards' tags, which ride up into the caption row (the phone's fanned-out hand): the button stays readable,
@@ -600,7 +617,7 @@ function drawHandColumn(ctx: BoardDrawContext, rect: Rect, model: BoardModel): v
     ctx.frame.focusRects.set(focusKey({ kind: "handSort" }), chip);
     y += chip.height + 6;
   }
-  if (glyphsFitLayout(smallScreen)) {
+  if (ctx.glyphsFit) {
     const word = label(scene, 0, 0, t("board.hand.zones"), typeRole.label, surface.paper.hex, ink.label).setOrigin(
       0,
       0.5,
@@ -766,7 +783,7 @@ function drawPaymentTable(
  * table sources are: the hand shows only the user's own cards, and a tile says whose card it is. Tapping toggles the
  * pick like a card of the user's hand.
  */
-function drawHelperDiscardTable(ctx: BoardDrawContext, row: HandRowLayout, discard: DiscardChoiceView): void {
+function drawHelperDiscardTable(ctx: BoardDrawContext, row: HandRowLayout, discard: HandPick): void {
   const { scene } = ctx;
   const game = appSession().store.state.game;
   if (!game) return;
@@ -784,10 +801,17 @@ function drawHelperDiscardTable(ctx: BoardDrawContext, row: HandRowLayout, disca
   });
 }
 
+/** Cards of the hand being picked: to pay a cost, or for a decision of the game's (`BoardDrawContext.handAsk`). */
+interface HandPick extends Pick<DiscardChoiceView, "picked" | "candidates" | "helperCards"> {
+  readonly source: InstanceId | null;
+  /** A picked card wears its check alone, where picking it need not discard it. */
+  readonly mark?: "check";
+}
+
 /** How far a card picked to pay stands out of a phone's hand. */
 const PICKED_RISE = 12;
 
-const isPicked = (id: InstanceId, payment: PaymentView | null, discard: DiscardChoiceView | null): boolean =>
+const isPicked = (id: InstanceId, payment: PaymentView | null, discard: HandPick | null): boolean =>
   payment
     ? payment.sources.some((source) => source.instanceId === id && source.spent)
     : (discard?.picked.has(id) ?? false);
@@ -903,7 +927,7 @@ function paintHandSlot(
   slot: Rect,
   card: HandCardView,
   payment: PaymentView | null,
-  discard: DiscardChoiceView | null = null,
+  discard: HandPick | null = null,
   glow = false,
 ): HandCardState {
   if (discard) {
@@ -1015,7 +1039,7 @@ function drawHandCard(
   slot: Rect,
   card: HandCardView,
   payment: PaymentView | null,
-  discard: DiscardChoiceView | null = null,
+  discard: HandPick | null = null,
   clip: Rect | null = null,
   /** In a fan: the width left of the next card, and the height below which the card is off the screen. */
   shown: { readonly seen: number; readonly covered: number; readonly foot: number } | null = null,
@@ -1058,30 +1082,32 @@ function drawHandCard(
                 ground: surface.ink.hex,
               }
             : null
-        : discard
-          ? subject
-            ? { text: t("board.tag.discardingFor"), ground: accent.heroRed.hex }
-            : spent
-              ? { text: t("board.tag.discarding"), ground: surface.ink.hex }
-              : null
-          : (() => {
-              // The villain phase's own tag while it is up: when this card can answer it (D1/D2).
-              const villain = ctx.villainHandTags?.get(card.instanceId);
-              if (villain) return { text: villain.text, ground: villainTagGround(villain.kind) };
-              const reason = ctx.marks?.unplayable.get(card.instanceId);
-              // A card whose hand Action can be used now is not "can't afford": a tap uses that Action.
-              if (reason && !ctx.marks?.usableAbilities.has(card.instanceId)) {
-                // "No target" because a card bars the attack (Face the Past, a guard minion): that card is named (#1241).
-                const text =
-                  ctx.attackBarTags?.get(card.instanceId) ??
-                  handTagOf(shortReason(reason, ctx.teamUpRoles?.get(card.instanceId) ?? null));
-                // One tag only: a Team-Up card held up by a hero's form carries the quiet TEAM-UP tag; the reason is in
-                // Inspect and in the yellow blurb on that hero.
-                if (text !== null) return { text, ground: surface.ink.hex };
-              }
-              // Not in your hand at all — say where it is, so an Arrow on the Quiver doesn't read as a card you hold.
-              return card.from ? { text: card.from, ground: accent.heroRed.hex } : null;
-            })();
+        : discard?.mark === "check"
+          ? null
+          : discard
+            ? subject
+              ? { text: t("board.tag.discardingFor"), ground: accent.heroRed.hex }
+              : spent
+                ? { text: t("board.tag.discarding"), ground: surface.ink.hex }
+                : null
+            : (() => {
+                // The villain phase's own tag while it is up: when this card can answer it (D1/D2).
+                const villain = ctx.villainHandTags?.get(card.instanceId);
+                if (villain) return { text: villain.text, ground: villainTagGround(villain.kind) };
+                const reason = ctx.marks?.unplayable.get(card.instanceId);
+                // A card whose hand Action can be used now is not "can't afford": a tap uses that Action.
+                if (reason && !ctx.marks?.usableAbilities.has(card.instanceId)) {
+                  // "No target" because a card bars the attack (Face the Past, a guard minion): that card is named (#1241).
+                  const text =
+                    ctx.attackBarTags?.get(card.instanceId) ??
+                    handTagOf(shortReason(reason, ctx.teamUpRoles?.get(card.instanceId) ?? null));
+                  // One tag only: a Team-Up card held up by a hero's form carries the quiet TEAM-UP tag; the reason is in
+                  // Inspect and in the yellow blurb on that hero.
+                  if (text !== null) return { text, ground: surface.ink.hex };
+                }
+                // Not in your hand at all — say where it is, so an Arrow on the Quiver doesn't read as a card you hold.
+                return card.from ? { text: card.from, ground: accent.heroRed.hex } : null;
+              })();
   const tagsBefore = ctx.frame.handTags.length;
   // A narrow slot (a phone's) gets the compact tag, never none: the payment order is the point of it.
   // A fanned card packed tight turns its tag on its side; one under a picked-out neighbour has no room for any.

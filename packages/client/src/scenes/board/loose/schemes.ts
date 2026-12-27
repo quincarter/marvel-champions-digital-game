@@ -241,9 +241,17 @@ export function skewPath(g: Phaser.GameObjects.Graphics, rect: Rect, middle: num
   return g;
 }
 
+interface BarEdge {
+  readonly color: number;
+  readonly width: number;
+}
+const INK_EDGE: BarEdge = { color: surface.ink.hex, width: 3 };
+/** The line round a picture tile's bar, which says that an empty one is a bar and not a black band over the art. */
+export const TILE_BAR_EDGE: BarEdge = { color: signal.caution.hex, width: 1.5 };
+
 /** The threat bar at the foot of `rect`, with its count in the Threat bar setting's style, sliding on a change. */
-const drawThreatBar = (ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, dim: number): void =>
-  drawThreatBarIn(ctx, looseMeterRect(rect), scheme, dim, ctx.threatMeterStyle);
+const drawThreatBar = (ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, dim: number, edge?: BarEdge): void =>
+  drawThreatBarIn(ctx, looseMeterRect(rect), scheme, dim, ctx.threatMeterStyle, edge);
 
 /** A bar narrower than this has room for the count and not for the word after it. */
 const WORDED_BAR = 100;
@@ -255,6 +263,7 @@ export function drawThreatBarIn(
   scheme: SchemePanel,
   dim: number,
   style: BoardDrawContext["threatMeterStyle"],
+  edge: BarEdge = INK_EDGE,
 ): void {
   const { scene } = ctx;
   const g = scene.add.graphics();
@@ -278,7 +287,7 @@ export function drawThreatBarIn(
     skewPath(g.fillStyle(surface.ink.hex, dim), bar, middle).fillPath();
     const ratio = scheme.meterMax ? Math.min(1, Math.max(0, threat) / scheme.meterMax) : 0;
     if (ratio > 0) skewPath(g.fillStyle(fill, dim), { ...bar, width: bar.width * ratio }, middle).fillPath();
-    skewPath(g.lineStyle(3, surface.ink.hex, dim), bar, middle).strokePath();
+    skewPath(g.lineStyle(edge.width, edge.color, dim), bar, middle).strokePath();
     if (!countBox) return;
     skewPath(g.fillStyle(surface.parchment.hex, dim), countBox, middle).fillPath();
     skewPath(g.lineStyle(1, surface.ink.hex, dim), countBox, middle).strokePath();
@@ -548,7 +557,7 @@ function drawMoreLine(
 }
 
 /** One tile of the row: its picture, then its lines at the top, its name lower left and its bar along the foot. */
-export function drawSchemeTile(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel): void {
+export function drawSchemeTile(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, edge?: BarEdge): void {
   const { scene } = ctx;
   const id = scheme.instanceId;
   const selection = ctx.controller.selection;
@@ -611,7 +620,7 @@ export function drawSchemeTile(ctx: BoardDrawContext, rect: Rect, scheme: Scheme
   );
   fitWrapped(name, width - 20, 1, typeRole.rowTitle.size);
   plate.fillStyle(surface.ink.hex, 0.85 * dim).fillRect(rect.x + 2, place.nameY - 10, name.width + 16, 20);
-  drawThreatBar(ctx, { ...rect, width }, scheme, dim);
+  drawThreatBar(ctx, { ...rect, width }, scheme, dim, edge);
   drawLines();
   drawCardMarks(ctx, rect, id);
   ctx.makeTapTarget(rect, id, () => ctx.controller.onCharacterTap(id));

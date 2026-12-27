@@ -7,6 +7,7 @@
 import { activeAbilityRefs, activeVillain, ENEMY_TEAM_CHOICE_RULE } from "@mc/engine";
 import { beforeAll, describe, expect, test } from "vitest";
 import type { ChoiceOption, ChoicePrompt, GameState, InstanceId, PendingChoice, PlayerId } from "@mc/engine";
+import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { cardName } from "./names.js";
 import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
@@ -34,6 +35,7 @@ import {
   recapPlacementFor,
   readyToAutoClose,
   VILLAIN_STEPS,
+  stepTitleOf,
   type ActivationBeat,
   type Walkthrough,
 } from "./villain-walkthrough.js";
@@ -101,7 +103,7 @@ describe("villain phase walkthrough", () => {
 
     expect(steps.map((step) => step.kind)).toEqual([...VILLAIN_STEPS]);
     expect(steps.map((step) => step.number)).toEqual([1, 2, 3, 4, 5]);
-    for (const step of steps) expect(step.title.length).toBeGreaterThan(0);
+    for (const step of steps) expect(stepTitleOf(step.kind).length).toBeGreaterThan(0);
   });
 
   test("the phase actually produced beats, so the screen has something to advance through", () => {
@@ -975,6 +977,13 @@ describe("enemy team choices (MC56 p. 6, the grim rule)", () => {
     expect(authorityTagOf(plain)).toBe("AUTHORITY: PLAYER");
     expect(authorityTagOf(targets)).toBe("AUTHORITY: PLAYER");
     expect(authorityTagOf({ authority: "enemyTeam", soleDecider: true })).toBe("PERIL");
+    useSpanish();
+    try {
+      expect(authorityTagOf(plain)).toBe("DECIDE: JUGADOR");
+      expect(authorityTagOf({ authority: "enemyTeam", soleDecider: true })).toBe("PELIGRO");
+    } finally {
+      useEnglish();
+    }
     expect(decisionLabel(plain, played.state, played.viewer)).toBe("Your decision");
   });
 

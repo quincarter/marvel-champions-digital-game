@@ -15,17 +15,9 @@
  * (docs/phase3-encounter-ai.md).
  */
 
-import { languageNow, t } from "../i18n/translate.js";
+import { languageNow, t, tPlural } from "../i18n/translate.js";
 import type { AbilityId, CardId } from "@mc/content";
-import {
-  activeAbilityRefs,
-  boostIconsFor,
-  cardOf,
-  categoriesOf,
-  ENEMY_TEAM_CHOICE_INSTRUCTION,
-  ENEMY_TEAM_CHOICE_RULE,
-  faceVisible,
-} from "@mc/engine";
+import { activeAbilityRefs, boostIconsFor, cardOf, categoriesOf, faceVisible } from "@mc/engine";
 import type {
   FacedownRole,
   ChoiceBehalf,
@@ -63,13 +55,8 @@ export const VILLAIN_STEPS = [
 
 export type VillainStepKind = (typeof VILLAIN_STEPS)[number];
 
-const STEP_TITLES: Record<VillainStepKind, string> = {
-  placeThreat: "Place threat",
-  enemyActivations: "Villain and minions activate",
-  dealEncounterCards: "Deal encounter cards",
-  revealEncounterCards: "Reveal encounter cards",
-  passFirstPlayer: "Pass the first player token",
-};
+/** A step's name in the app language, as the steps list prints it. */
+export const stepTitleOf = (kind: VillainStepKind): string => t(`villainPhase.step.${kind}`);
 
 export type WindowTimingName = "interrupt" | "response";
 
@@ -84,7 +71,9 @@ export function windowTimingOf(choice: { readonly prompt: ChoicePrompt }): Windo
  * playing, the seat is named first ("She-Hulk — Your interrupt window"): on a shared screen "your" is whoever holds it.
  */
 export const windowTitleOf = (timing: WindowTimingName, seat: string | null = null): string =>
-  seat ? `${seat} — Your ${timing} window` : `Your ${timing} window`;
+  seat
+    ? t("villainPhase.window.seat", { seat, window: t(`villainPhase.window.${timing}`) })
+    : t(`villainPhase.window.${timing}`);
 
 export interface Pause {
   readonly playerId: PlayerId;
@@ -263,6 +252,8 @@ export interface WalkthroughBeat {
    * (Radioactive Man's 1 damage to each character, an overkill spill, each share of a divided attack; #1712).
    */
   readonly friendlyHurt?: true;
+  /** The character this beat's damage was put on (`damageDealt`, `damagePlaced`), so a recap knows who was hurt. */
+  readonly hurt?: InstanceId;
   /** The boost card this beat turned faceup (`boostCardFlipped`), so the reveal can stop on one with a Boost ability (#1342). */
   readonly boostInstanceId?: InstanceId;
   /** The seat the event is attributable to (its `playerId` / `controllerId`), or null when none is. */
@@ -357,7 +348,6 @@ export interface VillainStepView {
   readonly kind: VillainStepKind;
   /** 1–5, matching the design's "step 3 of 5". */
   readonly number: number;
-  readonly title: string;
   readonly beats: readonly WalkthroughBeat[];
   readonly status: StepStatus;
 }
@@ -478,7 +468,6 @@ export const emptyWalkthrough = (round: number): Walkthrough => ({
   steps: VILLAIN_STEPS.map((kind, index) => ({
     kind,
     number: index + 1,
-    title: STEP_TITLES[kind],
     beats: [],
     status: "pending",
   })),
@@ -594,6 +583,9 @@ export function appendWalkthrough(
       ...(event && activation && isBoostEffect(event, activation) ? { boostEffect: true as const } : {}),
       ...(leftPlay ? { leftPlay } : {}),
       ...(friendlyHurt ? { friendlyHurt: true as const } : {}),
+      ...((event?.type === "damageDealt" || event?.type === "damagePlaced") && event.amount > 0
+        ? { hurt: event.targetInstanceId }
+        : {}),
       ...(event?.type === "boostCardFlipped" ? { boostInstanceId: event.instanceId } : {}),
       ...(event?.type === "encounterCardRevealed" && event.inPlay ? { inPlay: true as const } : {}),
       ...(event?.type === "activeVillainChanged"
@@ -976,8 +968,8 @@ export function defenderLineOf(state: GameState, activation: ActivationBeat): st
   if (activation.kind !== "attack" || !activation.defender || activation.defender.declined) return null;
   const id = activation.defender.instanceId;
   if (!id) return null;
-  if (activation.defender.labeled) return `${cardName(state, id)} defended.`;
-  return cardOf(state, id)?.type === "ally" ? `${cardName(state, id)} defended — no DEF reduction.` : null;
+  if (activation.defender.labeled) return t("villainPhase.defended", { name: cardName(state, id) });
+  return cardOf(state, id)?.type === "ally" ? t("villainPhase.defendedNoDef", { name: cardName(state, id) }) : null;
 }
 
 /** RRG "Peril": no table talk, and nobody else may act while it is open. */
@@ -998,6 +990,8 @@ export function pauseFor(
 ): Pause {
   const yours = choice.playerId === viewer;
   const who = shortSeatName(state, choice.playerId, viewer);
+  const timing = windowTimingOf(choice);
+  const whose = yours ? t(`villainPhase.timing.yours.${timing}`) : t(`villainPhase.timing.theirs.${timing}`, { who });
   const counted = countedBoostOf(choice, state, activation, deps);
   // What the window is about ("The Break In is about to get 1 threat"), off the prompt's own event: "auto-advance paused
   // for your interrupt" alone left the player deciding on Great Responsibility without the amount or the scheme (#371).
@@ -1008,14 +1002,14 @@ export function pauseFor(
   const base = counted
     ? // Names the boost card: nothing else on screen does while the interrupt panel is up (issue #172), and two boost
       // cards turned up in one attack open two windows alike in everything else (issue #253).
-      `${yours ? "Your" : `${who}'s`} ${windowTimingOf(choice)}: ${
-        counted.reason === "turnedUp" ? `${counted.name} turned up` : `counting the boost icons on ${counted.name}`
-      }${counted.icons === null ? "" : ` (${counted.icons} icon${counted.icons === 1 ? "" : "s"})`}`
+      `${whose}: ${t(counted.reason === "turnedUp" ? "villainPhase.counted.turnedUp" : "villainPhase.counted.icons", {
+        name: counted.name,
+      })}${counted.icons === null ? "" : ` (${tPlural("villainPhase.icons", counted.icons)})`}`
     : choice.authority === "player" && choice.prompt.kind !== "declareDefender"
       ? about
         ? yours
           ? about
-          : `${about} · ${who}'s ${windowTimingOf(choice)}`
+          : `${about} · ${whose}`
         : // The design canvas's exact phrase for an ordinary interrupt.
           yours
           ? t("villain.pause.yourWindow", { timing: t(`villain.timing.${windowTimingOf(choice)}`) })
@@ -1061,7 +1055,7 @@ export function countedBoostOf(
   // (a deck reset shuffled it back) is never drawn or inspected: no strip then (`source: null`).
   const from = activationCountFromOf(state, event);
   if (from && from.id !== instanceId) {
-    const name = `${from.name} instead of ${cardName(state, instanceId)}`;
+    const name = t("villainPhase.counted.instead", { name: from.name, original: cardName(state, instanceId) });
     const icons =
       from.seen && deps
         ? Math.max(0, boostIconsFor(state, deps, from.id, event.playerId ?? undefined) + from.adjust)
@@ -1084,13 +1078,16 @@ export function activationBoostLineOf(
   state: GameState,
 ): string | null {
   if (counted) {
-    const icons = counted.icons === null ? "" : ` · ${counted.icons} boost icon${counted.icons === 1 ? "" : "s"}`;
-    return counted.reason === "turnedUp" ? `${counted.name} turned up${icons}` : `Counting ${counted.name}${icons}`;
+    const icons = counted.icons === null ? "" : ` · ${tPlural("villainPhase.boostIcons", counted.icons)}`;
+    const key = counted.reason === "turnedUp" ? "villainPhase.counted.turnedUp" : "villainPhase.counted.counting";
+    return `${t(key, { name: counted.name })}${icons}`;
   }
   if (activation.boosts.length > 0) {
-    return `Boost: ${activation.boosts.map((boost) => cardName(state, boost.instanceId)).join(", ")}`;
+    return t("villainPhase.boostNames", {
+      names: activation.boosts.map((boost) => cardName(state, boost.instanceId)).join(", "),
+    });
   }
-  return activation.resolved ? null : "Boost card facedown · flips after interrupts";
+  return activation.resolved ? null : t("villainPhase.boostFacedown");
 }
 
 /**
@@ -1110,7 +1107,8 @@ function offerFor(choice: ChoiceLike, state: GameState): string {
   if (labels.length === 0) return context.trim();
   const shown = labels.slice(0, 4);
   const rest = labels.length - shown.length;
-  return `${context}Options: ${shown.join(", ")}${rest > 0 ? ` (+${rest} more)` : ""}.`;
+  const more = rest > 0 ? ` ${t("villainPhase.optionsMore", { count: rest })}` : "";
+  return `${context}${t("villainPhase.options", { options: `${shown.join(", ")}${more}` })}`;
 }
 
 /** The fields both labelers read off a `PendingChoice`. */
@@ -1128,8 +1126,8 @@ interface ChoiceLike {
 
 /** The authority tag on a choice sheet's bar: Peril outranks it, since Peril forbids any table talk. */
 export function authorityTagOf(choice: Pick<ChoiceLike, "authority" | "soleDecider">): string {
-  if (choice.soleDecider) return "PERIL";
-  return choice.authority === "enemyTeam" ? "ENEMY TEAM'S CHOICE" : "AUTHORITY: PLAYER";
+  if (choice.soleDecider) return t("decision.tag.peril");
+  return t(choice.authority === "enemyTeam" ? "decision.tag.enemyTeam" : "decision.tag.player");
 }
 
 /**
@@ -1158,10 +1156,14 @@ export function enemyTeamNoticeOf(
     tag: authorityTagOf(choice),
     decider: decisionLabel(choice, state, viewer),
     against:
-      facing === null ? null : `The enemy team acts against ${facing === viewer ? "you" : playerName(state, facing)}.`,
-    instruction: ENEMY_TEAM_CHOICE_INSTRUCTION,
-    whyTitle: "Why?",
-    rule: `“${ENEMY_TEAM_CHOICE_RULE}” (rulebook, p. 6)`,
+      facing === null
+        ? null
+        : facing === viewer
+          ? t("decision.enemyTeam.againstYou")
+          : t("decision.enemyTeam.against", { who: playerName(state, facing) }),
+    instruction: t("decision.enemyTeam.instruction"),
+    whyTitle: t("decision.enemyTeam.why"),
+    rule: t("decision.enemyTeam.rule"),
   };
 }
 
@@ -1236,6 +1238,12 @@ export function offeredFrom(state: GameState, instanceId: InstanceId): "hand" | 
  * once a card (#1655) says which card each button is for.
  */
 export function interruptActionLabel(state: GameState, option: InlineInterruptOption): string {
+  const verb = offeredFrom(state, option.instanceId) !== null ? "villainPhase.play" : "villainPhase.use";
+  return t(verb, { name: interruptName(state, option) });
+}
+
+/** What the option's button names, without its verb: the card in a hand, or the ability's printed name. */
+export function interruptName(state: GameState, option: InlineInterruptOption): string {
   const name = cardName(state, option.instanceId);
   const printed = option.abilityId
     ? activeAbilityRefs(state, option.instanceId).find((ref) => ref.id === option.abilityId)?.label
@@ -1244,7 +1252,7 @@ export function interruptActionLabel(state: GameState, option: InlineInterruptOp
     ? answeredCardNamesOf(state, state.pendingChoice).get(option.optionId)
     : undefined;
   const suffix = answered ? ` · ${answered}` : "";
-  return offeredFrom(state, option.instanceId) !== null ? `Play ${name}${suffix}` : `Use ${printed || name}${suffix}`;
+  return `${offeredFrom(state, option.instanceId) !== null ? name : printed || name}${suffix}`;
 }
 
 /**
@@ -1311,10 +1319,10 @@ export function inlineConfirmLabel(
   options: readonly InlineInterruptOption[],
   picked: readonly string[],
 ): string {
-  if (picked.length === 0) return "Let it resolve";
-  if (picked.length > 1) return `Use ${picked.length}`;
+  if (picked.length === 0) return t("villainPhase.letResolve");
+  if (picked.length > 1) return t("villainPhase.useCount", { count: picked.length });
   const option = options.find((candidate) => candidate.optionId === picked[0]);
-  return option ? interruptActionLabel(state, option) : "Use 1";
+  return option ? interruptActionLabel(state, option) : t("villainPhase.useCount", { count: 1 });
 }
 
 /** An option button's label while the buttons are toggles: its pick number in front once picked ("1 · Use Steel Skin"). */

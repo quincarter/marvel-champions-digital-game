@@ -6,6 +6,7 @@
 import { shownName } from "../../view/shown-name.js";
 import { shownCounterName } from "../../view/grid-space-name.js";
 import { t, tPlural } from "../../i18n/translate.js";
+import { statusWord } from "../../view/choice-tile-notes.js";
 import { drawTeamUpBlurb, drawTeamUpRing } from "./team-up-badge.js";
 import { ringDiameterFor, rowRings } from "../../view/team-up-layout.js";
 import type Phaser from "phaser";
@@ -1528,7 +1529,10 @@ export function drawScenarioPlayAreas(
       const room = slot.height > 90 ? AREA_NOTE_HEIGHT : 0;
       drawScheme(ctx, { ...slot, height: slot.height - room }, card.scheme);
       const attached = card.panel.attachments.map((chip) => chip.name);
-      const words = [counterNote(card.panel.counters), attached.length > 0 ? `with ${attached.join(", ")}` : null]
+      const words = [
+        counterNote(card.panel.counters),
+        attached.length > 0 ? t("board.areaWith", { cards: attached.join(", ") }) : null,
+      ]
         .filter((part): part is string => part !== null)
         .join(" · ");
       if (room > 0 && words) {
@@ -2004,7 +2008,8 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     model.team.length,
     model.team.map((seat) => !seat.eliminated && usable.some((card) => card.seatId === seat.playerId)),
   );
-  if (layout.header) label(scene, rect.x + 8, rect.y + 6, "other heroes", typeRole.label, surface.ink.hex, ink.label);
+  if (layout.header)
+    label(scene, rect.x + 8, rect.y + 6, t("board.otherHeroes"), typeRole.label, surface.ink.hex, ink.label);
 
   // The seat chips' glyphs differ in width by input, pad family and hint size: the rail is laid out for what the hints
   // last drew, measured from the glyphs themselves, and drawn again when that changes.
@@ -2123,7 +2128,7 @@ export function drawSeatView(ctx: BoardDrawContext, chip: Rect, playerId: Player
   };
   const button = new McButton(ctx.scene, {
     kind: home ? "primary" : "secondary",
-    label: home ? "Back" : "View",
+    label: t(home ? "board.seatBack" : "board.seatView"),
     type: typeRole.label,
     rect: chip,
     onClick: look,
@@ -2261,7 +2266,13 @@ function remeasureRail(scene: Phaser.Scene): void {
 export function drawSeatAct(ctx: BoardDrawContext, chip: Rect, playerId: PlayerId, glyph: RailGlyph | null): void {
   const act = (): void => void appSession().store.takeOffTurnSeat(playerId);
   ctx.frame.buttons.push(
-    new McButton(ctx.scene, { kind: "secondary", label: "Act", type: typeRole.label, rect: chip, onClick: act }),
+    new McButton(ctx.scene, {
+      kind: "secondary",
+      label: t("board.seatAct"),
+      type: typeRole.label,
+      rect: chip,
+      onClick: act,
+    }),
   );
   const game = appSession().store.state.game;
   if (!game) return;
@@ -2349,15 +2360,15 @@ function drawLiveSeat(
   drawStatusClearFlash(scene, row, ctx.motion.statusClearFlash(seat.identityInstanceId));
   const rightColumn = 58;
   const offsets = seatLineOffsets(row.height);
-  const hp = seat.hp ? `${seat.hp.current}/${seat.hp.max} HP` : "\u2014";
-  const form = seat.form === "hero" ? "Hero" : "Alter-ego";
+  const hp = seat.hp ? t("board.seatHp", { current: seat.hp.current, max: seat.hp.max }) : "\u2014";
+  const form = t(seat.form === "hero" ? "board.subtitle.hero" : "board.subtitle.alterEgo");
   if (rowStyle === "one-line") {
     // No room for a second line: the name left, and what matters most (turn marker, HP) on the right. An encounter card
     // on the hero (the Power Stone) is named too, where the hero's own name keeps its room.
     const words = [
       seat.dealtFacedown.length > 0 ? dealtWords(seat.dealtFacedown.length) : "",
-      seat.isFirstPlayer ? "1st" : "",
-      seat.done ? "done" : "",
+      seat.isFirstPlayer ? t("board.seatFirst") : "",
+      seat.done ? t("board.seatDoneShort") : "",
       hp,
     ].filter(Boolean);
     const right = label(
@@ -2398,9 +2409,13 @@ function drawLiveSeat(
   // A row too short for the status pips below spells its statuses out on this line instead, so "stunned" is never lost,
   // and names the encounter cards on the hero.
   // Where both do not fit, the statuses win: they change what the hero can do next.
-  const statuses = seat.statuses.map((entry): string => entry.status);
+  const statuses = seat.statuses.map(statusWord);
   const flags = row.height < 52 ? [[...attached, ...statuses], statuses].filter((words) => words.length > 0) : [];
-  const candidates = [`${form} \u00b7 ${hp} \u00b7 ${seat.handCount} cards`, `${form} \u00b7 ${hp}`, hp];
+  const candidates = [
+    `${form} \u00b7 ${hp} \u00b7 ${tPlural("board.playArea.cards", seat.handCount)}`,
+    `${form} \u00b7 ${hp}`,
+    hp,
+  ];
   const withFlags = flags.flatMap((words) => candidates.map((candidate) => [...words, candidate].join(" \u00b7 ")));
   for (const candidate of [...withFlags, ...candidates]) {
     detail.setText(candidate.toUpperCase());
@@ -2413,7 +2428,7 @@ function drawLiveSeat(
       scene,
       row.x + row.width - 6 - tokenReserve - lineReserve,
       row.y + offsets.detail,
-      "turn done",
+      t("board.seatDone"),
       typeRole.label,
       signal.heal.hex,
       ink.body,

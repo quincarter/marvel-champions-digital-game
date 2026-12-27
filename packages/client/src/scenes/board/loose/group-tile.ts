@@ -83,6 +83,8 @@ export function drawGroupTile(
     if (counter) badge(ctx, thumb, thumb.y + thumb.height - 14, `${counter.count}${more}`, dim);
 
     ctx.makeTapTarget(thumb, panel.instanceId, open);
+    // A on a picture does what a press on it does, not Inspect the one card.
+    ctx.frame.cardActivate.set(panel.instanceId, open);
     ctx.frame.hitRects.set(panel.instanceId, thumb);
     for (const { instanceId } of [panel, ...stack.under]) ctx.frame.tiled.add(instanceId);
     for (const copy of stack.under) {

@@ -194,7 +194,7 @@ describe("targetOutcomes", () => {
     const numbers = targetOutcomes(hit, bare)!;
     expect([...numbers.tags.values()]).toEqual(["", ""]);
     expect(numbers.lines).toEqual([`${second!.name}: 2 HP → Defeated ! Retaliate 1`]);
-    const worded = targetOutcomes(hit, bare, () => true, false)!;
+    const worded = targetOutcomes(hit, bare, () => true, { numbersFirst: false })!;
     expect(worded.lines).toEqual([]);
     expect(worded.tags.get(id("b"))).toBe("2 HP → Defeated\n! Retaliate 1");
     // No room for the burst: the words alone, and all of them.
@@ -221,6 +221,14 @@ describe("targetOutcomes", () => {
   it("leaves it to the panel when the box could not tell two of a name apart", () => {
     expect(targetOutcomes(drones("Gone", "Stays"), () => false)).toBeNull();
     expect(targetOutcomes(drones("Gone", "Stays"), (target) => target === id("d0"))).toBeNull();
+    // Asked there before the outcomes were known, it stays and says both.
+    const held = targetOutcomes(
+      drones("Gone", "Stays"),
+      () => false,
+      () => true,
+      { held: true },
+    );
+    expect(held?.lines).toEqual(["Drone: Gone", "Drone: Stays"]);
   });
 
   it("keeps a tag beside a box line of the same name and words, and gives up where one of the name says nothing", () => {

@@ -14,6 +14,7 @@ import { bindHoldTarget } from "../../ui/hold-target.js";
 import type { Rect } from "../../view/layout.js";
 import type { SearchedPickView } from "../../view/play-aim.js";
 import { searchedPickLayout } from "../../view/searched-pick-layout.js";
+import { focusKey } from "./selection.js";
 import { SCENES } from "../keys.js";
 import type { BoardDrawContext } from "./context.js";
 import { fillCardShape } from "../../ui/card-frame.js";
@@ -44,27 +45,33 @@ export function drawSearchedPickSheet(ctx: BoardDrawContext, viewport: Rect, pic
     )
     .setOrigin(0, 0.5);
   fitWrapped(title, layout.title.width, layout.titleLines, typeRole.barTitle.size);
-  ctx.frame.buttons.push(
-    new McButton(scene, {
-      kind: "quiet",
-      label: t("common.cancel"),
-      type: typeRole.label,
-      rect: layout.cancel,
-      onClick: () => controller.cancel(),
-    }),
-  );
+  // Keys and a pad walk the sheet's own presses, not the table under it.
+  const stop = (key: string, rect: Rect, activate: () => void, inspect?: () => void): void => {
+    ctx.frame.searchedStops.set(key, { activate, ...(inspect ? { inspect } : {}) });
+    ctx.frame.focusRects.set(focusKey({ kind: "searched", key }), rect);
+  };
+  const cancel = new McButton(scene, {
+    kind: "quiet",
+    label: t("common.cancel"),
+    type: typeRole.label,
+    rect: layout.cancel,
+    onClick: () => controller.cancel(),
+  });
+  ctx.frame.buttons.push(cancel);
+  // Esc and B back out from anywhere on the sheet; P and Start confirm once a card is picked.
+  if (ctx.glyphsFit) ctx.hints.button(cancel, ["cancel"], "paper");
   if (layout.confirm) {
-    ctx.frame.buttons.push(
-      new McButton(scene, {
-        kind: "primary",
-        label: t("choice.confirm"),
-        type: typeRole.label,
-        rect: layout.confirm,
-        enabled: !!pick.chosen,
-        reason: t("board.bar.chooseAllyFirst"),
-        onClick: () => void controller.confirmSearched(),
-      }),
-    );
+    const confirm = new McButton(scene, {
+      kind: "primary",
+      label: t("choice.confirm"),
+      type: typeRole.label,
+      rect: layout.confirm,
+      enabled: !!pick.chosen,
+      reason: t("board.bar.chooseAllyFirst"),
+      onClick: () => void controller.confirmSearched(),
+    });
+    ctx.frame.buttons.push(confirm);
+    if (ctx.glyphsFit && pick.chosen) ctx.hints.button(confirm, ["confirm"], "ink");
   }
 
   const { pager } = layout;
@@ -98,6 +105,8 @@ export function drawSearchedPickSheet(ctx: BoardDrawContext, viewport: Rect, pic
       )
       .setOrigin(0.5);
     fitText(pageText, pager.label.width, typeRole.label.size);
+    stop("previous", pager.previous, () => controller.showSearchedPage(pager.page - 1));
+    stop("next", pager.next, () => controller.showSearchedPage(Math.min(pager.pages - 1, pager.page + 1)));
   }
 
   layout.tiles.forEach((rects, onPage) => {
@@ -170,6 +179,9 @@ export function drawSearchedPickSheet(ctx: BoardDrawContext, viewport: Rect, pic
         onClick: openInspect,
       }),
     );
-    ctx.frame.focusRects.set(`searched:${index}`, rects.tile);
+    stop(String(index), rects.tile, choose, openInspect);
   });
+  // Last on the route, as on every other decision: browse the cards first, then confirm or back out.
+  if (layout.confirm) stop("confirm", layout.confirm, () => void controller.confirmSearched());
+  stop("cancel", layout.cancel, () => controller.cancel());
 }
