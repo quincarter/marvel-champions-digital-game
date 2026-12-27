@@ -44,6 +44,17 @@ export function sidePolygon(side: TableSide): readonly Point[] {
 }
 
 /**
+ * The shape for a line round a whole side: `by` inside its top and long edges, since the side runs to the edge of the
+ * screen, and just under its foot, where the powers' names stand.
+ */
+export function sideRingShape(side: TableSide, by = 3): readonly Point[] {
+  const { rect } = side;
+  const cx = rect.x + rect.width / 2;
+  const cy = rect.y + rect.height / 2;
+  return sidePolygon(side).map(({ x, y }) => ({ x: x < cx ? x + by : x - by, y: y < cy ? y + by : y + 2 }));
+}
+
+/**
  * The rect a tap or an arrow takes: the side trimmed to the middle of its slant, so two sides that share the top of an
  * upright table never both answer the same spot.
  */

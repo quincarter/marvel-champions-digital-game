@@ -30,17 +30,11 @@ function sincePass(scene: Phaser.Scene, player: string | null): number {
   return scene.time.now - state.since;
 }
 
-/**
- * The ring where the hero is a whole side of the table: along the side's own slanted edge, drawn inside it since the
- * side runs to the edge of the screen, and just under its foot, where the powers' names stand. It fades in; a side that grew would cover the field.
- */
-export function drawTurnOutline(scene: Phaser.Scene, side: readonly Point[], player: string | null): void {
+/** The ring where the hero is a whole side of the table. It fades in: a side that grew would cover the field. */
+export function drawTurnOutline(scene: Phaser.Scene, shape: readonly Point[], player: string | null): void {
   const elapsed = sincePass(scene, player);
-  const cx = side.reduce((sum, at) => sum + at.x, 0) / side.length;
-  const cy = side.reduce((sum, at) => sum + at.y, 0) / side.length;
-  const inside = side.map(({ x, y }) => ({ x: x + 3 * Math.sign(cx - x), y: y < cy ? y + 3 : y + 2 }));
   const ring = scene.add.graphics();
-  ring.lineStyle(4, signal.caution.hex, 1).strokePoints(inside as unknown as Phaser.Math.Vector2[], true, true);
+  ring.lineStyle(4, signal.caution.hex, 1).strokePoints(shape as unknown as Phaser.Math.Vector2[], true, true);
   if (elapsed >= PASS_MS) return;
   ring.setAlpha(elapsed / PASS_MS);
   scene.tweens.add({ targets: ring, alpha: 1, duration: PASS_MS - elapsed });

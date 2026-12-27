@@ -15,6 +15,7 @@ import {
   planSideStack,
   scanCrop,
   sidePolygon,
+  sideRingShape,
   sideSizes,
   sideTagOf,
   visibleSideRect,
@@ -228,4 +229,13 @@ it("stands rows further apart than columns, for the chips over a tile", () => {
   expect(second!.x - (first!.x + first!.width)).toBeLessThanOrEqual(9);
   expect(below.y - (first!.y + first!.height)).toBe(38);
   for (const slot of slots) expect(slot.y + slot.height).toBeLessThanOrEqual(420);
+});
+
+it("rings a whole side along its slant, inside the screen and clear of what stands at its foot", () => {
+  const [topLeft, topRight, footRight, footLeft] = sideRingShape(hero);
+  expect([topLeft, footLeft]).toEqual([
+    { x: 3, y: 63 },
+    { x: 3, y: 862 },
+  ]);
+  expect(topRight!.x - footRight!.x).toBe(hero.lean.by);
 });

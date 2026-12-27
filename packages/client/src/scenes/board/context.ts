@@ -43,7 +43,7 @@ import type { TeamUpRings } from "./team-up-badge.js";
 export interface BoardFrame {
   /** Card rect by instance id, so a target tap can be hit-tested and ringed. */
   readonly hitRects: Map<InstanceId, Rect>;
-  /** The slanted outline of a character drawn as a whole side of the table (`BoardLayout.sides`), for a ring round it. */
+  /** The line to ring a character drawn as a whole side of the table with (`BoardLayout.sides`). */
   readonly sideShapes: Map<InstanceId, readonly Point[]>;
   /**
    * The card as drawn, where its hit rect is a whole row around it (a scheme's panel). The hover popover grows from
