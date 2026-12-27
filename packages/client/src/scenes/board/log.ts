@@ -45,6 +45,8 @@ export interface LogPanelOptions {
   /** The header's way out: what it says, and the press. */
   readonly closeLabel: string;
   readonly onClose: () => void;
+  /** A button under the title: the last villain phase, where the table has no handle for it. */
+  readonly action?: { readonly label: string; readonly run: () => void } | null;
   /** The shortcuts the close button's glyph shows on a keyboard or pad; null for none (a layout the glyphs don't fit). */
   readonly glyphIds: readonly ShortcutId[] | null;
 }
@@ -123,6 +125,7 @@ export class LogPanel {
   /** Where the panel was drawn last, or null while it isn't on screen (another phone tab). */
   #rect: Rect | null = null;
   #onClose: () => void = () => undefined;
+  #onAction: () => void = () => undefined;
   #glyphIds: readonly ShortcutId[] | null = null;
   /** What the words and the close button were last set to, so a draw that changes nothing renders nothing. */
   #wordsKey = "";
@@ -233,6 +236,7 @@ export class LogPanel {
 
   draw(scene: Phaser.Scene, rect: Rect, log: LogState, options: LogPanelOptions): void {
     this.#onClose = options.onClose;
+    this.#onAction = options.action?.run ?? (() => undefined);
     // The ground stays in Phaser too: while the panel is hidden under a scene's scrim (the decision sheet), the dimmed
     // panel is still there rather than a hole in the table.
     const ground = scene.add.graphics();
@@ -255,6 +259,7 @@ export class LogPanel {
     const words = {
       heading: t("log.title"),
       closeLabel: options.closeLabel,
+      actionLabel: options.action?.label ?? "",
       emptyText: t("log.empty"),
       newerLabel: t("log.newer"),
       latestLabel: t("log.latest"),
@@ -311,6 +316,7 @@ export class LogPanel {
     this.#cards.onInspect = (cardId, face) => this.#config.onInspectCard?.(cardId, face);
     region.element.addEventListener("mc-activate", (event) => {
       if (event.detail.key === "close") this.#onClose();
+      if (event.detail.key === "action") this.#onAction();
     });
     this.#glyphs = new ControlGlyphs(scene, () => this.#syncCloseGlyph());
     this.#offLanguage = onLanguageChange(() => this.#redraw());

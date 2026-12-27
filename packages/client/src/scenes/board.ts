@@ -3489,6 +3489,13 @@ export class BoardScene extends Phaser.Scene {
         type: logTypeFor(layout.formFactor),
         closeLabel: t("log.close"),
         onClose: () => this.toggleLog(),
+        action:
+          this.#reviewInMenu() && this.villainReviewRound() !== null
+            ? {
+                label: t("board.reviewHandle", { round: this.villainReviewRound()! }),
+                run: () => this.openVillainReview(),
+              }
+            : null,
         glyphIds: glyphsFitLayout(layout.smallScreen) ? ["log"] : null,
       });
       this.#frame.innerScroll.push(logRect);
@@ -4340,7 +4347,7 @@ export class BoardScene extends Phaser.Scene {
         if (!this.#pressPrimary()) this.#openPause();
         break;
       case "recap":
-        this.#openVillainReview();
+        this.openVillainReview();
         break;
       case "view":
         if (this.#focusRegion === "board") this.toggleLog(true);
@@ -6976,7 +6983,7 @@ export class BoardScene extends Phaser.Scene {
       .setInteractive({ useHandCursor: true })
       .setDepth(HANDLE_DEPTH);
     // A tap, not any release over it: a sideways swipe of the play area that lifted on the handle opened the recap (#227).
-    onTap(zone, () => this.#openVillainReview(), "villain-review");
+    onTap(zone, () => this.openVillainReview(), "villain-review");
     this.#frame.focusRects.set("villain-review", rect);
     // The key (B / N) or View button that does the same, on the handle's top edge (pad and keyboard only).
     this.#hints.custom(
@@ -6994,20 +7001,38 @@ export class BoardScene extends Phaser.Scene {
     );
   }
 
-  /** Reopens the last villain phase's recap over the table: the drawer handle's press, B / N and a tap of View. */
-  #openVillainReview(): void {
+  /**
+   * Reopens the last villain phase's recap over the table: the drawer handle's press, B / N and a tap of View. On a
+   * phone's table of loose cards, which has no handle, the menu's row and the log's button too.
+   */
+  openVillainReview(): void {
     const review = appSession().villainReview;
-    if (!review || !this.#reviewHandleShown() || this.scene.isActive(SCENES.villainPhase)) return;
+    if (!review || this.villainReviewRound() === null) return;
+    // The log has the whole of a phone: the recap opens over the table instead.
+    if (this.#reviewInMenu() && this.#sidePanelOpen()) {
+      this.#shutLog();
+      this.#draw();
+    }
     this.scene.launch(SCENES.villainPhase, { before: null, review } satisfies VillainPhaseLaunchData);
+  }
+
+  /** A phone's table of loose cards has no handle on its edge: the menu and the log hold the last villain phase. */
+  #reviewInMenu(): boolean {
+    const { width, height } = this.scale.gameSize;
+    return hasOneRowBar(boardLayout({ x: 0, y: 0, width, height }, { playerCount: 1 }));
+  }
+
+  /** The round whose villain phase can be opened again now, or null. */
+  villainReviewRound(): number | null {
+    const review = appSession().villainReview;
+    if (!review || !showReviewHandle(review, appSession().store.state.game ?? null) || this.#choiceOpen) return null;
+    if (this.#sidePanelOpen() && this.#layout?.smallScreen && !this.#reviewInMenu()) return null;
+    return this.scene.isActive(SCENES.villainPhase) || this.scene.isActive(SCENES.inspect) ? null : review.round;
   }
 
   /** Whether the review handle is drawn this frame: the layout keeps a phone's play area out from under it. */
   #reviewHandleShown(): boolean {
-    const game = appSession().store.state.game ?? null;
-    if (!showReviewHandle(appSession().villainReview, game) || this.#choiceOpen) return false;
-    // The log over the tab area has the screen; the handle comes back with the table.
-    if (this.#sidePanelOpen() && this.#layout?.smallScreen) return false;
-    return !this.scene.isActive(SCENES.villainPhase) && !this.scene.isActive(SCENES.inspect);
+    return !this.#reviewInMenu() && this.villainReviewRound() !== null;
   }
 
   /**

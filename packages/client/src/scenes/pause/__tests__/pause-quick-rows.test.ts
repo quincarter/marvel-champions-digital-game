@@ -5,6 +5,7 @@ describe("Pause on a phone, whose table has no room for these buttons", () => {
   const asked: string[] = [];
   const hostWith = (oneRow: boolean) =>
     ({
+      villainReview: () => (oneRow ? 2 : null),
       oneRowBar: () => oneRow,
       roomChat: () => false,
       showHandLabel: () => null,

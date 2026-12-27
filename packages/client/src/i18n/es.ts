@@ -4202,6 +4202,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "pause.reference": "Referencia",
   "pause.table": "Mesa",
   "pause.guide": "Guía",
+  "pause.q.villainReview.title": "Última fase del villano",
   "pause.q.villainPhase.title": "Orden de la fase del villano",
   "pause.q.villainPhase.detail": "Seis pasos, en secuencia.",
   "pause.q.glossary.title": "Glosario de palabras clave",

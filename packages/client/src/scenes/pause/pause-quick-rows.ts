@@ -47,6 +47,9 @@ export interface QuickHost {
   /** "Move to another device" (#886), null unless this device holds a seat in a room that can move it. */
   seatMoveLabel(): string | null;
   openSeatMove(): void;
+  /** The round whose villain phase the table can open again and has no handle for; null for none. */
+  villainReview(): number | null;
+  openVillainReview(): void;
   /** The table's title bar has no dark mode or language button of its own (`view/loose-online.ts#hasOneRowBar`). */
   oneRowBar(): boolean;
   /** Each says what it is set to, and changes with a press. */
@@ -68,6 +71,7 @@ const REFERENCE_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
   manualAdjust: ["fix", "edit", "change", "override", "health", "threat", "counters", "bug", "misclick"],
   music: ["songs", "soundtrack", "jukebox", "player"],
   report: ["bug", "feedback", "issue", "wrong ruling", "problem"],
+  villainReview: ["villain turn", "recap", "last round", "what happened"],
   controls: ["controller", "gamepad", "keyboard", "shortcuts", "buttons"],
 };
 
@@ -96,6 +100,7 @@ export function quickEntriesOf(host: QuickHost, game: SessionState["game"]): rea
   const showHand = host.showHandLabel();
   const seatMove = host.seatMoveLabel();
   const guide = host.missionGuide();
+  const review = host.villainReview();
   return [
     {
       id: "villainPhase",
@@ -155,6 +160,17 @@ export function quickEntriesOf(host: QuickHost, game: SessionState["game"]): rea
           },
         ]
       : []),
+    ...(review === null
+      ? []
+      : [
+          {
+            id: "villainReview",
+            title: t("pause.q.villainReview.title"),
+            detail: t("board.round", { round: review }),
+            compact: true as const,
+            open: () => host.openVillainReview(),
+          },
+        ]),
     {
       id: "music",
       title: t("pause.music"),

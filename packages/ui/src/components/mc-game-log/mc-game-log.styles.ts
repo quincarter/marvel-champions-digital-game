@@ -69,6 +69,11 @@ export const McGameLogStyles = css`
     cursor: pointer;
     z-index: 1;
   }
+  mc-button.action {
+    flex: none;
+    height: 44px;
+    margin: 0 16px 10px;
+  }
   .scroller {
     position: relative;
     flex: 1;

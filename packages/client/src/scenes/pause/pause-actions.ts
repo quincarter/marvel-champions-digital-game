@@ -143,6 +143,18 @@ export class PauseActions {
     flipShowHand: () => flipShowHand(),
     seatMoveLabel: () => seatMoveLabelOf(),
     openSeatMove: () => this.#openSeatMove(),
+    villainReview: () => {
+      const { width, height } = this.#api.scene.scale.gameSize;
+      const phone = hasOneRowBar(boardLayout({ x: 0, y: 0, width, height }, { playerCount: 1 }));
+      return phone ? (this.#boardScene()?.villainReviewRound() ?? null) : null;
+    },
+    openVillainReview: () => {
+      const board = this.#boardScene();
+      this.#api.motion.exit(this.#api.scene, () => {
+        this.#scenes.stop();
+        board?.openVillainReview();
+      });
+    },
     oneRowBar: () => {
       const { width, height } = this.#api.scene.scale.gameSize;
       return hasOneRowBar(boardLayout({ x: 0, y: 0, width, height }, { playerCount: 1 }));

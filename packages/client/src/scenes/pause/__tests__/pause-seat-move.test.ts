@@ -35,6 +35,7 @@ describe("Pause's Move to another device", () => {
         logExpanded: () => false,
         seatMoveLabel: () => label,
         missionGuide: () => null,
+        villainReview: () => null,
         oneRowBar: () => false,
         openSeatMove: () => (opened += 1),
       }) as unknown as QuickHost;

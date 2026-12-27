@@ -4139,6 +4139,7 @@ export const en = {
   "pause.reference": "Reference",
   "pause.table": "Table",
   "pause.guide": "Guide",
+  "pause.q.villainReview.title": "Last villain phase",
   "pause.q.villainPhase.title": "Villain phase order",
   "pause.q.villainPhase.detail": "Six steps, in sequence.",
   "pause.q.glossary.title": "Keyword glossary",
