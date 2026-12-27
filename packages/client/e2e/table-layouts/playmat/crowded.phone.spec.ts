@@ -111,6 +111,9 @@ for (const size of [
     // Slow ones, lifted over another card and over a button far from the row.
     await swipe({ x: hero.x + hero.width + 30, y: from.y }, from, 60);
     await swipe(from, flip, 30);
+    // And over the two controls nearest the cards.
+    for (const near of ["playGroup:ally", "playAreaSort"])
+      await swipe(from, centre((await focusRect(page, near))!), 40);
     await page.waitForTimeout(700);
     expect(await facts(page), "swiping presses nothing and builds nothing").toEqual(before);
 

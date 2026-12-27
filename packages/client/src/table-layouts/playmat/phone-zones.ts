@@ -14,7 +14,7 @@ export const PHONE = { edge: 6, between: 6, pad: 6, gap: 6 } as const;
 const BAR = { upright: 56, sideways: 52 } as const;
 const TEAM_ROW = 52;
 /** Held sideways the teammates stand in a column at the end of the hero's mat: a row would leave its cards no height. */
-const TEAM_COLUMN = 100;
+const TEAM_COLUMN = { one: 62, more: 100 } as const;
 /** The title bar on one row, on a phone too small to be told from an upright one by its width (667 by 375) as well. */
 const SIDEWAYS_CHROME = CHROME_HEIGHT.phoneLandscape;
 /** Under this the two mats no longer fit their rows, and the table scrolls. */
@@ -167,14 +167,15 @@ function sideways({ area, viewport, options }: PlaceInput): PlacedZones {
 
   const heroLeft = villainRight + pad + between + pad;
   const heroRight = area.x + area.width - edge - pad - (options.reviewHandle ?? 0);
-  const cardsRight = options.playerCount > 1 ? heroRight - TEAM_COLUMN - gap : heroRight;
+  const teamWidth = options.playerCount > 2 ? TEAM_COLUMN.more : TEAM_COLUMN.one;
+  const cardsRight = options.playerCount > 1 ? heroRight - teamWidth - gap : heroRight;
   const heroUpper = Math.round((inner - gap) * 0.54);
   const me: Rect = { x: heroLeft, y, width: Math.round((heroRight - heroLeft) * 0.31), height: heroUpper };
   const playArea: Rect = { x: heroLeft, y, width: cardsRight - heroLeft, height: inner };
   const restY = y + heroUpper + gap;
   const myPiles: Rect = { x: cardsRight - pilesWidth, y: restY, width: pilesWidth, height: y + inner - restY };
   const team: Rect | null =
-    options.playerCount > 1 ? { x: heroRight - TEAM_COLUMN, y: y - 2, width: TEAM_COLUMN, height: inner + 4 } : null;
+    options.playerCount > 1 ? { x: heroRight - teamWidth, y: y - 2, width: teamWidth, height: inner + 4 } : null;
 
   return {
     zones: { chrome, tabs: null, threat, villain, enemies, encounter, me, playArea, myPiles, team, hand, actionBar },
