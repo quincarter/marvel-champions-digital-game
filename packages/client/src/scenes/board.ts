@@ -2728,7 +2728,11 @@ export class BoardScene extends Phaser.Scene {
       tabbed: layout.tabbed,
       smallScreen: layout.smallScreen,
       looseCards: layout.looseCards === true,
-      myPiles: layout.zones.myPiles,
+      myPiles: layout.looseCards ? layout.zones.myPiles : null,
+      standardZones:
+        layout.looseCards && cardScale !== 1
+          ? boardLayout(viewport, { ...layoutOptions, cardScale: 1 }).zones
+          : layout.zones,
       cardScale,
       largeSchemes: this.#drawnSettings.largeSchemes,
       schemeStack: this.#drawnSettings.schemeStack,

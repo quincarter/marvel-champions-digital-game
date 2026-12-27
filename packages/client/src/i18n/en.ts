@@ -5238,6 +5238,10 @@ export const en = {
   "inspect.attached": "attached",
   "inspect.keywordsOnCard": "keywords on this card",
   "inspect.traits": "traits",
+  "scheme.icon.hazard_one": "Hazard +{count} card",
+  "scheme.icon.hazard_other": "Hazard +{count} cards",
+  "scheme.icon.acceleration_one": "Acceleration +{count} threat",
+  "scheme.icon.acceleration_other": "Acceleration +{count} threat",
   "inspect.keywords": "keywords",
   // The icons a card prints and whether each counts right now (issue #1518, `view/card-icons.ts`).
   "cardIcons.heading": "icons on this card",

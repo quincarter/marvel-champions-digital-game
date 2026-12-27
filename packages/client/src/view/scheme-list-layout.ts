@@ -210,7 +210,8 @@ export function schemeListLayout(rect: Rect, input: SchemeListInput): SchemeList
  * `cardWidth` is the card's drawn width; its height is that times `SCHEME_CARD_ASPECT`.
  */
 export interface LargeSchemeShape {
-  readonly mode: "beside" | "above";
+  /** "foot": a loose card, its meter along its foot (`view/loose-schemes.ts`). */
+  readonly mode: "beside" | "above" | "foot";
   readonly cardWidth: number;
 }
 

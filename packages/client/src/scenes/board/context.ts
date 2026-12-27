@@ -17,7 +17,7 @@ import type { CardArt } from "../../art/card-art.js";
 import type { GlyphHints } from "../../ui/glyph-hints.js";
 import type { McButton, McSelectionRing } from "../../ui/widgets.js";
 import type { Highlights } from "../../view/highlights.js";
-import type { Rect } from "../../view/layout.js";
+import type { BoardLayout, Rect } from "../../view/layout.js";
 import type { BoardController } from "./controller.js";
 import type { HandScroll } from "./hand.js";
 import type { SchemeScrollState } from "./schemes.js";
@@ -203,6 +203,8 @@ export interface BoardDrawContext {
   /** The Card size setting's factor this draw was laid out at (1 at Fit to screen); the scheme rows grow with it. */
   readonly cardScale: number;
   /** The Large schemes setting: every scheme drawn as a large card, scrolling inside its own panel (`schemes.ts`). */
+  /** The zones as they are at the Standard card size: a larger one never draws a card smaller than it is in these. */
+  readonly standardZones: BoardLayout["zones"];
   readonly largeSchemes: boolean;
   /** The Stack schemes setting: the schemes stacked like a deck in their panel, fanned out on a tap (`schemes.ts`). */
   readonly schemeStack: boolean;
