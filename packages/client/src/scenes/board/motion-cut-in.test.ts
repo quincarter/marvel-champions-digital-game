@@ -27,7 +27,12 @@ vi.mock("./table-change-motion.js", () => ({
   },
 }));
 vi.mock("../../art/card-art.js", () => ({ cardArt: () => ({ request: () => undefined }), drawArt: () => undefined }));
-vi.mock("../../art/art-source.js", () => ({ artFor: () => undefined, CARD_BACKS: {}, defaultFaceFor: () => null }));
+vi.mock("../../art/art-source.js", () => ({
+  artFor: () => undefined,
+  artLanguageNow: () => "en",
+  CARD_BACKS: {},
+  defaultFaceFor: () => null,
+}));
 vi.mock("../../ui/widgets.js", () => ({ fitText: () => undefined, hatchRect: () => undefined }));
 vi.mock("../../ui/theme.js", () => ({ cssOf: () => "", textStyle: () => ({}) }));
 vi.mock("../../ui/tap.js", () => ({ onTap: () => undefined }));

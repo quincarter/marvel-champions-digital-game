@@ -39,6 +39,7 @@ import {
   type MotionAct,
   type MotionCard,
   type MotionTone,
+  sideCardHeight,
 } from "../../../view/loose-motion.js";
 import type { Place } from "../../../view/loose-motion-special.js";
 import { clampedProgress, lerp } from "../../../view/motion-math.js";
@@ -691,7 +692,9 @@ export class LooseMotion {
     const card = cardOf(game, instanceId);
     // A scheme lying on its side is copied as it lies.
     const sideways = rect.width > rect.height && isScheme(card?.type);
-    const height = sideways ? rect.height : Math.max(MIN_CARD_H, rect.height);
+    const mayFillSide =
+      card?.type === "villain" || game.players.some((player) => player.identity.instanceId === instanceId);
+    const height = sideways ? rect.height : Math.max(MIN_CARD_H, mayFillSide ? sideCardHeight(rect) : rect.height);
     const width = sideways ? rect.width : height * CARD_ASPECT;
     const local: Rect = { x: -width / 2, y: -height / 2, width, height };
     const shadow = scene.add.graphics();

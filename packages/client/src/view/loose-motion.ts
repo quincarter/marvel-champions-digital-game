@@ -11,6 +11,7 @@ import {
   type SpecialAct,
   type SpecialInput,
 } from "./loose-motion-special.js";
+import { CARD_ASPECT, type Rect } from "./layout.js";
 
 /** What a card is to the motion. */
 export type MotionRole = "hero" | "ally" | "event" | "upgrade" | "support" | "enemy" | "scheme" | "other";
@@ -503,3 +504,9 @@ export function stillPlan(plan: LooseMotionPlan): LooseMotionPlan | null {
     using: null,
   };
 }
+
+/**
+ * How tall a hero's or villain's own card is drawn when it leaves its place. Where they fill a whole side of the table,
+ * taller than any card, the card fits across that side; anywhere else it is as tall as the place it lies in.
+ */
+export const sideCardHeight = (place: Rect): number => Math.min(place.height, (place.width * 0.92) / CARD_ASPECT);

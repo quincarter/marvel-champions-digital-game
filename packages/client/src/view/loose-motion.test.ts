@@ -9,7 +9,9 @@ import {
   type MotionAct,
   type MotionCard,
   type MotionRole,
+  sideCardHeight,
 } from "./loose-motion.js";
+import { CARD_ASPECT } from "./layout.js";
 
 const p1 = "p1" as PlayerId;
 const id = (value: string): InstanceId => value as InstanceId;
@@ -312,5 +314,13 @@ describe("loose card motion", () => {
     expect(made.releaseAt).toBe(0);
     expect(made.leftHand.size).toBe(0);
     expect(made.flown.size).toBe(0);
+  });
+});
+
+describe("a hero's own card leaving its place", () => {
+  it("fits across a side as tall as the table, and is as tall as a strip or a tile", () => {
+    const wide = { x: 0, y: 44, width: 257, height: 856 };
+    expect(sideCardHeight(wide) * CARD_ASPECT).toBeLessThan(wide.width);
+    expect(sideCardHeight({ x: 0, y: 44, width: 430, height: 229 })).toBe(229);
   });
 });
