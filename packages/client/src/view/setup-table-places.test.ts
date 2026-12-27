@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { mulliganPlaces } from "./setup-table-places.js";
+import { mulliganPlaces, setupPanelParts, setupPanelRect } from "./setup-table-places.js";
 import type { Rect } from "./layout.js";
 
 const overlaps = (a: Rect, b: Rect): boolean =>
@@ -33,6 +33,46 @@ describe("the hand held up for a mulligan", () => {
       }
       all.forEach((a, i) => all.slice(i + 1).forEach((b) => expect(overlaps(a, b)).toBe(false)));
       if (count <= 6) expect(cards[0]!.width).toBeGreaterThanOrEqual(90);
+    }
+  });
+});
+
+describe("setup's panel on a phone", () => {
+  const inside = (a: Rect, b: Rect): boolean =>
+    a.x >= b.x && a.y >= b.y && a.x + a.width <= b.x + b.width && a.y + a.height <= b.y + b.height;
+
+  test.each([
+    [375, 667, 70],
+    [412, 924, 70],
+    [667, 375, 70],
+    [956, 440, 70],
+  ])("at %ix%i it is a short strip along the bottom until the mulligan asks", (width, height, tallest) => {
+    const viewport = { x: 0, y: 0, width, height };
+    for (const others of [0, 3]) {
+      for (const asking of [false, true]) {
+        const panel = setupPanelRect(viewport, others, asking);
+        expect(panel).toMatchObject({ x: 0, width });
+        expect(panel.y + panel.height).toBe(height);
+        if (!asking && others === 0) expect(panel.height).toBeLessThanOrEqual(tallest);
+        const parts = setupPanelParts(panel, viewport, others, 2, asking);
+        const drawn = [parts.title, parts.words, ...parts.links, ...(parts.seats ? [parts.seats] : [])];
+        const all = asking ? [...drawn, parts.commit] : drawn;
+        for (const rect of all) expect(inside(rect, panel)).toBe(true);
+        all.forEach((a, i) => all.slice(i + 1).forEach((b) => expect(overlaps(a, b)).toBe(false)));
+      }
+    }
+  });
+
+  test.each([
+    [375, 667, 105],
+    [667, 375, 95],
+  ])("at %ix%i a hand of six is large enough to read, over the panel", (width, height, least) => {
+    const viewport = { x: 0, y: 0, width, height };
+    const { cards, panel } = mulliganPlaces({ viewport, hero: null, piles: null, count: 6, others: 0 });
+    for (const card of cards) {
+      expect(card.width).toBeGreaterThanOrEqual(least);
+      expect(card.y).toBeGreaterThanOrEqual(40);
+      expect(card.y + card.height).toBeLessThanOrEqual(panel.y);
     }
   });
 });

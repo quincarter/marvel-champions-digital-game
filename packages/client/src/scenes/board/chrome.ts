@@ -398,6 +398,9 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
   } else {
     const room = Math.max(40, rightEdge - left);
     step.setWordWrapWidth(ownRow ? room : Math.round(room * 0.45)).setMaxLines(1);
+    // One line is shown: a step cut at its dash ("Setup — mulligan") ends at the word before it.
+    const [shown = ""] = step.getWrappedText();
+    if (/\s*[—–-]\s*$/.test(shown)) step.setText(shown.replace(/\s*[—–-]\s*$/, ""));
   }
   if (showToggle) {
     // Two-state phase toggle: whichever side's clock is running is filled.

@@ -22,7 +22,7 @@ import { ensureFirstPlayerTokenTexture, FirstPlayerTokenView } from "../../ui/fi
 import { addPressShield } from "../../ui/press-shield.js";
 import { onTap } from "../../ui/tap.js";
 import { textStyle } from "../../ui/theme.js";
-import { fitText, McButton } from "../../ui/widgets.js";
+import { fitText, fitWrapped, McButton } from "../../ui/widgets.js";
 import type { BoardModel } from "../../view/board-model.js";
 import { wrapChipsToRows } from "../../view/chip-layout.js";
 import { CARD_ASPECT, type Rect } from "../../view/layout.js";
@@ -48,7 +48,7 @@ import {
   type SetupCueName,
   type SwapPlan,
 } from "../../view/setup-timeline.js";
-import { mulliganPlaces, SEAT_LINE } from "../../view/setup-table-places.js";
+import { isPhoneSetup, mulliganPlaces, setupPanelParts, setupPanelRect } from "../../view/setup-table-places.js";
 import { CHECKLIST_HEIGHT } from "../../view/setup-walkthrough-layout.js";
 import type { SetupSeatStatus, SetupWalkthroughView } from "../../view/setup-walkthrough.js";
 import { tableLayoutFor } from "../../view/table-view-model.js";
@@ -90,6 +90,8 @@ export interface SetupTableHost {
 /** Above the table: cards on the move, then what setup says and asks, then the press that finishes a motion. */
 const DEPTH = { ghost: 1500, shield: 3000 } as const;
 const TOKEN_DEPTH = 900;
+/** The panel's title on a phone: up to two lines beside the buttons. */
+const PHONE_TITLE = 16;
 /** How long setup waits for a layout's code and ground before going on without. */
 export const SETUP_WAIT_MS = 2500;
 
@@ -455,8 +457,7 @@ export class SetupTable {
     if (!hidden && row.length > 0) {
       this.#held = { choiceId: "", playerId: seat, cards: row, rects };
     }
-    const panel = places.panel;
-    const links = this.#drawPanel(panel, view, asking ? decider : null, others);
+    const links = this.#drawPanel(view, asking ? decider : null, others);
     if (asking) route.push(...baseRoute.filter((key) => key !== "menu" && key !== "guide"));
     route.push(...links, "menu");
 
@@ -485,35 +486,48 @@ export class SetupTable {
 
   /** The panel under the hand: the step being done, or the mulligan's own words and buttons. */
   #drawPanel(
-    rect: Rect,
     view: SetupWalkthroughView,
     decider: SetupSeatStatus | null,
     others: readonly SetupSeatStatus[],
   ): string[] {
     const { scene } = this.#host;
+    const { width, height } = scene.scale.gameSize;
+    const viewport: Rect = { x: 0, y: 0, width, height };
+    const phone = isPhoneSetup(viewport);
+    const rect = setupPanelRect(viewport, others.length, decider !== null);
+    const links: { key: string; label: string; press: () => void }[] = [];
+    // On a phone's strip Skip stands alone while something moves: any press ends the motion then.
+    if (!phone || !this.#motion) {
+      const guide = this.#host.guide();
+      if (guide) links.push({ key: "guide", label: t("setupScreen.guide"), press: guide });
+      links.push({ key: "log", label: t("setupScreen.logButton"), press: () => this.toggleDetails() });
+    }
+    if (this.#motion) links.push({ key: "skip", label: t("setupScreen.skip"), press: () => this.finish() });
+    const parts = setupPanelParts(rect, viewport, others.length, links.length, decider !== null);
     const g = scene.add.graphics();
     g.fillStyle(surface.ink.hex, 0.96).fillRect(rect.x, rect.y, rect.width, rect.height);
     g.lineStyle(3, signal.caution.hex, 1).strokeRect(rect.x + 1.5, rect.y + 1.5, rect.width - 3, rect.height - 3);
 
     // One pip a step of the checklist; the whole list is in the setup log.
     const steps = view.checklist;
-    const pipWidth = (rect.width - 32 - (steps.length - 1) * 6) / Math.max(1, steps.length);
+    const pipWidth = (parts.pips.width - (steps.length - 1) * 6) / Math.max(1, steps.length);
     steps.forEach((step, i) => {
       const colour =
         step.state === "done" ? signal.caution.hex : step.state === "current" ? accent.heroRed.hex : surface.paper.hex;
       g.fillStyle(colour, step.state === "pending" ? 0.2 : 1).fillRect(
-        rect.x + 16 + i * (pipWidth + 6),
-        rect.y + 10,
+        parts.pips.x + i * (pipWidth + 6),
+        parts.pips.y,
         pipWidth,
-        6,
+        parts.pips.height,
       );
     });
 
     // The other seats' line, over the title; their hands are in the team's own places and in the setup log.
-    const seatWidth = (rect.width - 32 - (others.length - 1) * 6) / Math.max(1, others.length);
+    const line = parts.seats ?? rect;
+    const seatWidth = (line.width - (others.length - 1) * 6) / Math.max(1, others.length);
     // Each also opens the list of every hand: the team's places on the table may lie under the hand held large.
     const seats = others.map((seat, i) => {
-      const at: Rect = { x: rect.x + 16 + i * (seatWidth + 6), y: rect.y + 22, width: seatWidth, height: 24 };
+      const at: Rect = { ...line, x: line.x + i * (seatWidth + 6), width: seatWidth };
       const key = `seat:${seat.playerId}`;
       this.#host.buttons.push(
         new McButton(scene, {
@@ -528,48 +542,34 @@ export class SetupTable {
       this.#host.focusRects.set(key, at);
       return key;
     });
-    const top = rect.y + (others.length > 0 ? SEAT_LINE : 0);
-    const links: { key: string; label: string; press: () => void }[] = [];
-    const guide = this.#host.guide();
-    if (guide) links.push({ key: "guide", label: t("setupScreen.guide"), press: guide });
-    links.push({ key: "log", label: t("setupScreen.logButton"), press: () => this.toggleDetails() });
-    if (this.#motion) links.push({ key: "skip", label: t("setupScreen.skip"), press: () => this.finish() });
-    const linkWidth = Math.min(148, (rect.width - 32) / 4);
     links.forEach((link, i) => {
-      const at: Rect = {
-        x: rect.x + rect.width - 12 - (links.length - i) * (linkWidth + 6) + 6,
-        y: top + 24,
-        width: linkWidth,
-        height: 32,
-      };
+      const at = parts.links[i]!;
       this.#host.buttons.push(
         new McButton(scene, { kind: "onInk", label: link.label, type: typeRole.label, rect: at, onClick: link.press }),
       );
       this.#host.focusRects.set(link.key, at);
     });
 
-    const titleWidth = rect.width - 32 - links.length * (linkWidth + 6);
     const current = steps.find((step) => step.state === "current") ?? steps.at(-1);
-    const title = scene.add.text(
-      rect.x + 16,
-      top + 24,
-      decider ? t("setupScreen.handHeader", { name: decider.name }) : t("setupScreen.title"),
-      textStyle(typeRole.barTitle, surface.paper.hex),
-    );
-    fitText(title, titleWidth, typeRole.barTitle.size);
-    // A turned-down answer's reason stands where these words do.
-    const note = decider && this.#host.refused() ? "" : decider ? t("setup.mulliganNote") : null;
-    const under = this.#host.waitingLine() ?? note ?? current?.label ?? view.stepLabel;
-    scene.add
-      .text(rect.x + 16, top + 58, under, textStyle(typeRole.body, surface.paper.hex))
-      .setWordWrapWidth(decider ? rect.width - 32 : titleWidth)
-      .setMaxLines(decider ? 2 : 3);
-    if (decider) {
-      this.#host.drawCommit(
-        { x: rect.x + 16, y: rect.y + rect.height - 52, width: rect.width - 32, height: 40 },
-        decider,
+    const refused = decider !== null && this.#host.refused();
+    // A turned-down answer's reason stands where these words do; beside the buttons, it stands where the title does.
+    const beside = decider !== null && parts.words.y >= parts.commit.y;
+    if (!refused || !beside) {
+      const title = scene.add.text(
+        parts.title.x,
+        parts.title.y,
+        decider ? t("setupScreen.handHeader", { name: decider.name }) : t("setupScreen.title"),
+        textStyle(typeRole.barTitle, surface.paper.hex),
       );
+      if (phone && decider) fitWrapped(title, parts.title.width, 2, PHONE_TITLE);
+      else fitText(title, parts.title.width, phone ? PHONE_TITLE : typeRole.barTitle.size);
     }
+    const note = refused && !beside ? "" : decider ? t("setup.mulliganNote") : null;
+    const under = this.#host.waitingLine() ?? note ?? current?.label ?? view.stepLabel;
+    const words = scene.add.text(parts.words.x, parts.words.y, under, textStyle(typeRole.body, surface.paper.hex));
+    if (phone) fitWrapped(words, parts.words.width, parts.wordLines, typeRole.body.size);
+    else words.setWordWrapWidth(parts.words.width).setMaxLines(parts.wordLines);
+    if (decider) this.#host.drawCommit(parts.commit, decider);
     return [...seats, ...links.map((link) => link.key).filter((key) => key !== "skip")];
   }
 
