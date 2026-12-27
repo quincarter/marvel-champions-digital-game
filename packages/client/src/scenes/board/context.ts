@@ -75,6 +75,8 @@ export interface BoardFrame {
   readonly playAreaHeader: { right: number | null; captionRight?: number };
   /** Cards lying under another in a stack, with the one on top: focus and scrolling go to that one. */
   readonly stackedUnder: Map<InstanceId, InstanceId>;
+  /** Cards this draw lays out differently when focused: a focus step to or from one draws the table again. */
+  readonly focusBound: Set<InstanceId>;
   /** Things to press that are no card: a strip's headings, rules cards, evidence. Focus stops, by key. */
   readonly stripStops: Map<string, { activate(): void; inspect?(): void }>;
   /** Captive allies the schemes drew under themselves, which the enemies leave out. */
@@ -183,6 +185,7 @@ export const emptyFrame = (): BoardFrame => ({
   readyTabs: new Map(),
   playAreaHeader: { right: null },
   stackedUnder: new Map(),
+  focusBound: new Set(),
   stripStops: new Map(),
   taken: [],
   captivesShown: new Set(),
@@ -281,8 +284,11 @@ export interface BoardDrawContext {
   readonly schemeScroll: SchemeScrollState;
   /** The scroll drag of the sideways row being drawn, for a tap target registered without `makeTapTarget`. */
   readonly rowDrag?: RowDrag;
-  /** The card keyboard/pad focus is on, when the board holds it: a scheme scrolled off is brought into view. */
-  readonly focusedCard: InstanceId | null;
+  /**
+   * The card keyboard/pad focus is on, when the board holds it and it is one of `ids`. Name only cards this draw lays
+   * out differently when focused: each is drawn again in full on a focus step (`view/focus-redraw.ts#focusReader`).
+   */
+  readonly focusedAmong: (ids: Iterable<InstanceId>) => InstanceId | null;
   /** The play area row's scroll, kept across draws like the hand's (`view/play-area-row.ts`). */
   readonly playAreaScroll: PlayAreaScroll;
   /** The phone's environment strip, when it scrolls sideways (issue #1310); kept across draws like the play area's. */

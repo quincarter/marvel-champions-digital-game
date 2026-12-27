@@ -306,9 +306,10 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
     });
   };
   // Focus that has just moved to a fanned card scrolls it in; a redraw with the same focus keeps the player's scroll.
-  if (fanCards && ctx.focusedCard !== revealedFor.get(hand)) {
-    revealedFor.set(hand, ctx.focusedCard);
-    const slot = fanCards[model.hand.findIndex((card) => card.instanceId === ctx.focusedCard)];
+  const focusedId = fanCards ? ctx.focusedAmong(model.hand.map((card) => card.instanceId)) : null;
+  if (fanCards && focusedId !== revealedFor.get(hand)) {
+    revealedFor.set(hand, focusedId);
+    const slot = fanCards[model.hand.findIndex((card) => card.instanceId === focusedId)];
     if (slot) hand.reveal(slot);
   }
   const drawnAt = hand.scrollX;
@@ -316,7 +317,7 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
   ctx.handShuffle.drawn(places, now, drawnAt);
   if (fanCards) {
     // A card picked out by focus lies over the left of the next one, whose tag keeps to the rest.
-    const focused = model.hand.findIndex((card) => card.instanceId === ctx.focusedCard);
+    const focused = model.hand.findIndex((card) => card.instanceId === focusedId);
     const under = fanCards[focused];
     // Presses are clipped only where the row scrolls: an unscrolled fan's outer cards lean past the card area.
     const clip = hand.canScroll ? { x: row.cardArea.x, y: 0, width: row.cardArea.width, height: bottom } : null;

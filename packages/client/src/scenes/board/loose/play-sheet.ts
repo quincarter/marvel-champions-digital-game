@@ -695,7 +695,7 @@ export class PlaySheetOverlay extends Phaser.Scene {
       art: cardArt(this),
       frame: this.#frame,
       hints: this.#hints,
-      focusedCard: null,
+      focusedAmong: () => null,
       teamUpRings: undefined,
       requestDraw: () => this.#draw(),
       onRegionScroll: () => {},

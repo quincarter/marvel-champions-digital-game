@@ -56,7 +56,7 @@ import {
 } from "@mc/engine";
 import type { VillainPhaseLaunchData, VillainPhaseOverlay } from "./villain-phase.js";
 import { NO_REFILL, trackRefill, type EndOfTurnDraws, type RefillTracker } from "../view/villain-end-of-turn.js";
-import { cardArt, type CardArt } from "../art/card-art.js";
+import { arrivalConcerns, cardArt, type CardArt } from "../art/card-art.js";
 import { appSession, holdGameArt } from "../session.js";
 import { onArtChange, onLanguageChange } from "../language-change.js";
 import { activeReplay, enterReplay, leaveReplay } from "../replay/replay-mode.js";
@@ -350,6 +350,7 @@ import { aboveBox, cardUnder, mostlyUnder, picksOnTable, sideAbove } from "../vi
 import { localChoice, setLocalChoice } from "../view/local-choice.js";
 import { drawSearchedPickSheet } from "./board/searched-pick-sheet.js";
 import { focusKey, identityNotesIn, tapAnswersFor } from "./board/selection.js";
+import { focusNeedsDraw, focusReader, inputSignature } from "../view/focus-redraw.js";
 import { addTapTarget } from "./board/tap-target.js";
 import { drawTableMark, type VillainCardMark } from "../ui/loose-villain-mark.js";
 import { sideMarkPlace, type Point } from "../view/side-panel-layout.js";
@@ -387,7 +388,7 @@ import {
 } from "../view/team-up-model.js";
 import { LOOSE_DRAWERS } from "./board/loose/index.js";
 import { PANEL_DRAWERS } from "./board/zone-drawers.js";
-import { drawPlayArea, drawScenarioPlayAreas, villainLeadChips } from "./board/zones.js";
+import { drawPlayArea, drawScenarioPlayAreas, railAwaitsDraw, villainLeadChips } from "./board/zones.js";
 import { avatarSwapAnnouncements } from "../view/avatar-swap-banner.js";
 import { levelUpCaptions } from "../view/level-up-banner.js";
 import { referenceCardViews, type ReferenceCardView } from "../view/reference-cards.js";
@@ -583,6 +584,11 @@ export class BoardScene extends Phaser.Scene {
   /** The distinct cards behind each badge (`view/tab-badges.ts`). */
   #tabChanged = new Map<PhoneTab, Set<string>>();
   #tabs: McTabs | null = null;
+  /** The input device the last draw read, and what it put just under the focus ring (`#redrawFocus`). */
+  #drawnInput = "";
+  #ringAnchor: Phaser.GameObjects.GameObject | undefined;
+  /** Full-size scans the last draw wanted: another one landing (the hover popover's) changes nothing here. */
+  readonly #fullAsks = new Set<string>();
   /** Keyboard focus: what is focused, not where — the "where" is re-derived each draw. */
   #focus: FocusTarget | null = null;
   #costPromptSerial = 0;
@@ -1289,7 +1295,10 @@ export class BoardScene extends Phaser.Scene {
     this.scale.on("resize", onResize, this);
     // A scan arrives after the frame that asked for it, so the board redraws
     // once per batch rather than holding the table back on the network.
-    this.#artUnsubscribe = this.#art.onArrived(() => this.#swap.drawWhenStill(() => this.#draw()));
+    this.#artUnsubscribe = this.#art.onArrived((_why, onlyFull) => {
+      if (!arrivalConcerns(onlyFull, this.#fullAsks)) return;
+      this.#swap.drawWhenStill(() => this.#draw());
+    });
     // However looking around a replay ends (B here, or the bar's "Back to replay"), no ring or zoom stays on the table.
     this.#inspectUnsubscribe = onReplayInspectChange((on) => {
       if (on) return;
@@ -2887,6 +2896,21 @@ export class BoardScene extends Phaser.Scene {
   #draw(): void {
     // A row scrolled by `#viewHeldChange` asks for a draw from inside this one.
     if (this.#revealing) return;
+    this.#drawnInput = inputSignature(inputDevice());
+    this.#fullAsks.clear();
+    const stopNoting = this.#art.noteFullAsks(this.#fullAsks);
+    this.#schemeScroll.drawn = false;
+    const focused = this.#focusedCard();
+    try {
+      this.#drawTable();
+    } finally {
+      stopNoting();
+    }
+    // The focus it was drawn for: where the draw itself moved it, the next one still has to bring that into view.
+    this.#noteRowFocus(focused);
+  }
+
+  #drawTable(): void {
     const hold = this.#villainReplay?.hold ?? null;
     const live = this.#heldModel(hold);
     if (!live) return;
@@ -3046,7 +3070,7 @@ export class BoardScene extends Phaser.Scene {
       controller: this.#controller,
       hand: this.#hand,
       schemeScroll: this.#schemeScroll,
-      focusedCard: this.#focusRegion === "board" && this.#focus?.kind === "card" ? this.#focus.instanceId : null,
+      focusedAmong: focusReader(this.#focusedCard(), this.#frame.focusBound),
       playAreaScroll: this.#playAreaScroll,
       environmentScroll: this.#environmentScroll,
       formFan: { open: this.#formFanOpen, t: this.#formFanT, setOpen: (open) => this.#setFormFan(open) },
@@ -3375,6 +3399,8 @@ export class BoardScene extends Phaser.Scene {
     if (sheetUp || searchedPick) this.#missionCard?.hide();
     part("marks", () => {
       this.#drawTargetRings();
+      // Marks the ring's place among what is drawn: one made between draws goes back to it, under all that follows.
+      this.#ringAnchor = this.add.zone(0, 0, 1, 1);
       this.#drawFocusRing();
       this.#villainMarkObjects = [];
       this.#villainMarksCovered = sheetUp || searchedPick !== null;
@@ -5365,14 +5391,54 @@ export class BoardScene extends Phaser.Scene {
 
   #setFocus(focus: FocusTarget | null): void {
     if (this.#onBar && focus?.kind === "prompt" && this.#focus?.kind !== "prompt") this.#news.entered(this.#focus);
+    const from = this.#focus;
     this.#focus = focus;
     this.#logFocused = false;
     // The focused target takes over from a mouse left resting on another one.
     if (this.#tableTargets) this.#targetingHoverId = null;
     // A greyed Undo says why while keyboard focus is on it (drawn by the next draw).
     this.#controller.setUndoFocus(this.#focus?.kind === "undo");
-    this.#draw();
+    this.#redrawFocus(from);
     this.#revealFocus();
+  }
+
+  /** After a focus step: the ring and its legend move, and the table is drawn again only where it shows the focus. */
+  #redrawFocus(from: FocusTarget | null): void {
+    const to = this.#focus;
+    const anchor = this.#ringAnchor;
+    const full = focusNeedsDraw({
+      from,
+      to,
+      selection: this.#controller.selection.kind,
+      focusShown:
+        this.#zoomOn ||
+        this.#peek !== null ||
+        this.#tableTargets !== null ||
+        this.#controller.targetingPanel() !== null ||
+        this.#controller.searchedPick() !== null,
+      drawStale:
+        !anchor?.active ||
+        this.#drawnInput !== inputSignature(inputDevice()) ||
+        this.#drawnSettings !== appSession().settings ||
+        railAwaitsDraw(this),
+      bound: this.#frame.focusBound,
+      covered: this.#frame.stackedUnder,
+      placed: to !== null && this.#frame.focusRects.has(focusKey(to)),
+    });
+    if (full || !anchor) return this.#draw();
+    this.#noteRowFocus();
+    this.#drawFocusRing(anchor);
+  }
+
+  /** The card keyboard or pad focus is on, when the board holds it. */
+  #focusedCard(): InstanceId | null {
+    return this.#focusRegion === "board" && this.#focus?.kind === "card" ? this.#focus.instanceId : null;
+  }
+
+  /** Tells each scrolling place where focus is, so what it remembers is never behind a step that drew nothing. */
+  #noteRowFocus(card = this.#focusedCard()): void {
+    for (const scroll of this.#rowScrolls) scroll.noteFocus(card);
+    if (this.#schemeScroll.drawn) this.#schemeScroll.lastFocus = card;
   }
 
   /** True when a table card's rect is not wholly in the window the scrolling table is seen through (the hand and the targeting panel are never scrolled). */
@@ -5616,8 +5682,9 @@ export class BoardScene extends Phaser.Scene {
     return this.#controller.opensOnActivate(focus.instanceId) ? "Inspect" : "Select";
   }
 
-  #drawFocusRing(): void {
-    const card = this.#placeFocusRing();
+  /** `over` puts a ring made between draws where a draw would have: above the table, under what is drawn after it. */
+  #drawFocusRing(over?: Phaser.GameObjects.GameObject): void {
+    const card = this.#placeFocusRing(over);
     // The legend strip above a focused card: what Select / Inspect / Esc do with it. Moved, not rebuilt, as focus steps.
     const { width, height } = this.scale.gameSize;
     // While a hold layer's sheet is up the legend strip gives way to it (they would share the same strip of table).
@@ -5671,7 +5738,8 @@ export class BoardScene extends Phaser.Scene {
       const next = guideHintText(state, appSession().settings);
       if (next === shown) return;
       shown = next;
-      if (!this.#guide && !this.#tip) return;
+      // Only where a line on screen names the input in use: any other table looks the same.
+      if (!this.#guide?.hintRead && !this.#tip?.hintRead) return;
       // Not from inside the window's capture listener: that runs before Phaser has handled the very press that changed
       // the mode (a first touch after the mouse), and a redraw there destroys the zones the press is about to land on.
       // The next update step is after the frame's queued input has been delivered.
@@ -5686,7 +5754,7 @@ export class BoardScene extends Phaser.Scene {
   }
 
   /** Draws the focus ring; returns the focused card's rect when the legend strip belongs over it, else null. */
-  #placeFocusRing(): Rect | null {
+  #placeFocusRing(over?: Phaser.GameObjects.GameObject): Rect | null {
     this.#focusRing?.destroy();
     this.#focusRing = null;
     this.#missionCard?.showRing(null);
@@ -5735,6 +5803,7 @@ export class BoardScene extends Phaser.Scene {
     this.#focusRing = new McSelectionRing(this, undefined, true);
     // Static, not pulsing: the ring says "here you are", not "act now".
     this.#focusRing.show(rect, "static", true);
+    if (over) this.children.moveTo(this.#focusRing.graphics, this.children.getIndex(over) + 1);
     // A question in the title bar stands above the table: so does the ring on its buttons.
     if (this.#onBar && focus.kind === "prompt") this.#focusRing.graphics.setDepth(1002);
     // The story line is drawn above the table, so its ring goes above it.

@@ -80,6 +80,8 @@ export class SchemeScrollState {
   readonly scroll = new VariableListScroll();
   /** The focused card the last scrolling draw saw, so a wheel scroll is not undone by the next redraw. */
   lastFocus: InstanceId | null = null;
+  /** Whether the draw last made laid the column out. */
+  drawn = false;
   /** The open target list the last scrolling draw saw, as a key. */
   lastTargets: string | null = null;
   /** Stack schemes: the scheme at the front of the stack (null: the main scheme). */
@@ -378,9 +380,12 @@ export function drawScrollingRows(
   const held = (id: InstanceId): readonly InstanceId[] => ctx.tableMarks?.captives.get(id) ?? [];
   const show = (row: WantedRow): void =>
     showRow(state.scroll, row, rows[row.at]!.scrollIndex, list.heights, viewport.height);
-  if (state.lastFocus !== ctx.focusedCard) {
-    state.lastFocus = ctx.focusedCard;
-    const [focused] = ctx.focusedCard ? rowsWanted(ids, [ctx.focusedCard], held) : [];
+  state.drawn = true;
+  const overflows = list.heights.reduce((sum, height) => sum + height, 0) > viewport.height;
+  const focusedId = ctx.focusedAmong(overflows ? ids.flatMap((id) => [id, ...held(id)]) : []);
+  if (state.lastFocus !== focusedId) {
+    state.lastFocus = focusedId;
+    const [focused] = focusedId ? rowsWanted(ids, [focusedId], held) : [];
     if (focused) show(focused);
   }
   const selection = ctx.controller.selection;
