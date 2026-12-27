@@ -103,6 +103,7 @@ export function zoneOfTarget(target: FocusTarget, members: ZoneMembers): BoardZo
       return "villain";
     // The Sort button sits in the play area's header.
     case "playAreaSort":
+    case "identityNotes":
       return "playArea";
     case "teamUp":
     case "theme":

@@ -43,6 +43,8 @@ export type FocusTarget =
   | { readonly kind: "scenarioArea"; readonly name: string }
   /** The play area's Sort button (#1584): Enter steps the play area to its next order. A stop after the table's cards. */
   | { readonly kind: "playAreaSort" }
+  /** The "+N" on a bare identity card: Enter opens Inspect, which lists what the card had no room to say. */
+  | { readonly kind: "identityNotes"; readonly instanceId: InstanceId }
   /** The hand's Sort button (#1584): Enter steps the hand to its next order. A stop just after the hand's cards. */
   | { readonly kind: "handSort" }
   /** The `index`th button of the room prompt under the top bar (#881): Take over, Accept, Decline. The first stops on the idle route. */
@@ -104,6 +106,8 @@ export type FocusMode =
       readonly scenarioAreas?: readonly string[];
       /** True while the play area draws its Sort button (#1584): a stop after the table's cards. */
       readonly playAreaSort?: true;
+      /** The identity drawing a "+N" over its card: a stop before the table's cards. */
+      readonly identityNotes?: InstanceId;
       /** True while the hand draws its Sort button (#1584): a stop just after the hand. */
       readonly handSort?: true;
       /** True while the action bar draws Undo, so it is a stop just before End turn. */
@@ -184,6 +188,7 @@ export function focusOrder(mode: FocusMode, marks: Highlights | null): readonly 
     ...cards,
     ...(mode.handSort ? [{ kind: "handSort" as const }] : []),
     ...(mode.discard ? [{ kind: "discard" as const }] : []),
+    ...(mode.identityNotes ? [{ kind: "identityNotes" as const, instanceId: mode.identityNotes }] : []),
     ...tableCards,
     ...(mode.playAreaSort ? [{ kind: "playAreaSort" as const }] : []),
     ...(mode.scenarioAreas ?? []).map((name) => ({ kind: "scenarioArea" as const, name })),

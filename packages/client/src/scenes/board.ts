@@ -298,7 +298,7 @@ import { drawTargetPrompt } from "./board/prompt-box.js";
 import { aboveBox, cardUnder, mostlyUnder, picksOnTable, sideAbove } from "../view/table-targeting.js";
 import { localChoice, setLocalChoice } from "../view/local-choice.js";
 import { drawSearchedPickSheet } from "./board/searched-pick-sheet.js";
-import { focusKey, tapAnswersFor } from "./board/selection.js";
+import { focusKey, identityNotesIn, tapAnswersFor } from "./board/selection.js";
 import { addTapTarget } from "./board/tap-target.js";
 import { LogPanel, logCardInspect } from "./board/log.js";
 import { logDockRect, logDockWidthFor, logTickerOf, logTypeFor } from "../view/log-dock.js";
@@ -623,6 +623,8 @@ export class BoardScene extends Phaser.Scene {
     hasPlayAreaSortStop: () => this.#frame.focusRects.has(focusKey({ kind: "playAreaSort" })),
     hasHandSortStop: () => this.#frame.focusRects.has(focusKey({ kind: "handSort" })),
     stepHandOrder: () => this.#stepHandOrder(),
+    identityNotesStop: () => identityNotesIn(this.#frame.focusRects.keys()),
+    openIdentityNotes: (id) => this.#inspect(id),
     stepPlayAreaOrder: () => this.#stepPlayAreaOrder(),
     promptStops: () => [...this.#frame.focusRects.keys()].filter((key) => key.startsWith("prompt:")).length,
     pressPrompt: (index) => this.#pressPrompt(index),

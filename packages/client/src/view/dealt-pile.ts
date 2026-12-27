@@ -13,8 +13,11 @@ import type { CardHistoryLog } from "./card-history.js";
 import { CARD_ASPECT, PANEL_TEXT_INSETS, PANEL_TEXT_MIN_WIDTH, type Rect } from "./layout.js";
 import { cardName } from "./names.js";
 
-/** Where the identity card is drawn: the wide panel (art column beside the text), the villain-band compact row, or a team row. */
-export type DealtPileKind = "wide" | "compact" | "seat";
+/**
+ * Where the identity card is drawn: the wide panel (art column beside the text), a bare card (the anchor is the card), the
+ * villain-band compact row, or a team row.
+ */
+export type DealtPileKind = "wide" | "card" | "compact" | "seat";
 
 /** The wide identity panel's art column: as tall as the panel allows, leaving the text column its minimum width. */
 export function wideArtColumn(rect: Rect): Rect | null {
@@ -119,6 +122,8 @@ export function dealtPileParts(anchor: Rect, kind: DealtPileKind, oneLine = fals
       const art = wideArtColumn(anchor);
       return art ? onArt(art) : null;
     }
+    case "card":
+      return onArt(anchor);
     case "compact":
       return onArt(compactThumb(anchor));
     case "seat":

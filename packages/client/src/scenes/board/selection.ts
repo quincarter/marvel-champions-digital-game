@@ -302,6 +302,13 @@ export const basicKindOf = (entry: LegalAction): BasicAction | null => {
   return null;
 };
 
+/** The identity whose "+N" is among the drawn focus keys, or null (`focusKey`). */
+export function identityNotesIn(keys: Iterable<string>): InstanceId | null {
+  const prefix = "identityNotes:";
+  for (const key of keys) if (key.startsWith(prefix)) return key.slice(prefix.length) as InstanceId;
+  return null;
+}
+
 /** One string per focusable thing, so a rect can be looked up by what it is. */
 export const focusKey = (target: FocusTarget): string =>
   target.kind === "card"
@@ -340,11 +347,13 @@ export const focusKey = (target: FocusTarget): string =>
                                     ? "victoryDisplay"
                                     : target.kind === "scenarioArea"
                                       ? `scenarioArea:${target.name}`
-                                      : target.kind === "playAreaSort"
-                                        ? "playAreaSort"
-                                        : target.kind === "handSort"
-                                          ? "handSort"
-                                          : target.kind;
+                                      : target.kind === "identityNotes"
+                                        ? `identityNotes:${target.instanceId}`
+                                        : target.kind === "playAreaSort"
+                                          ? "playAreaSort"
+                                          : target.kind === "handSort"
+                                            ? "handSort"
+                                            : target.kind;
 
 /**
  * Re-aims the engine's example command at the target the player picked. Only

@@ -32,6 +32,18 @@ const inside = (inner: Rect, outer: Rect): boolean =>
   inner.y + inner.height <= outer.y + outer.height;
 
 describe("dealtPileParts", () => {
+  test("on a bare card the pile and its chip sit in the top right corner, inside the card", () => {
+    for (const card of [
+      { x: 8, y: 400, width: 130, height: 182 },
+      { x: 8, y: 400, width: 160, height: 224 },
+    ]) {
+      const { rect } = dealtPileParts(card, "card")!;
+      expect(inside(rect, card)).toBe(true);
+      expect(rect.x).toBeGreaterThan(card.x + card.width / 2);
+      expect(rect.y + rect.height).toBeLessThan(card.y + card.height * 0.6);
+    }
+  });
+
   test("on a wide identity panel the pile sits in the art column's right edge, inside the panel", () => {
     for (const panel of [
       { x: 8, y: 400, width: 300, height: 300 },

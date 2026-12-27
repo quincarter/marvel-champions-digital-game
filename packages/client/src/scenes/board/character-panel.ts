@@ -104,6 +104,13 @@ export interface DrawCharacterOptions {
   /** The seat this panel is the identity of: its Team-Up rings (`BoardDrawContext.teamUpRings`) sit in the free gap of its text column. */
   readonly playerId?: PlayerId;
   /**
+   * Shows an exhausted card leaning and shaded instead of turned a quarter, where a turned card would be too small to
+   * read (a short row of loose cards).
+   */
+  readonly exhaustTilt?: boolean;
+  /** More than the panel leans and shades with it: all drawn since `from` (a tile's name band), over `rect`. */
+  readonly leansWith?: { readonly from: number; readonly rect: Rect };
+  /**
    * Called with the keyword tag a card-shaped panel had no room to draw as a strip under its art (the stat badges come
    * first), so the caller can carry it somewhere else, as the minion row does on its chip above the tile.
    */
@@ -118,6 +125,11 @@ export interface DrawCharacterOptions {
    * none of them: no chips, pictures or strips.
    */
   readonly attachmentsElsewhere?: boolean;
+  /**
+   * Told where a card-shaped panel put its HP plate's top and what its stat badges cover (number, ribbon, chips), both
+   * before any exhausted turn, so what lies over the card clears them.
+   */
+  readonly onStatBlock?: (hpTop: number | null, badges: readonly Rect[]) => void;
 }
 
 export interface LeadChip {
@@ -191,7 +203,7 @@ export function drawCharacter(
   // Captured before the frame is painted, because on a card-shaped panel the
   // *frame* turns with the card — it is the card's border, not a box the card
   // sits in. See `turnSideways`.
-  const firstDrawn = scene.children.list.length;
+  const firstDrawn = options.leansWith?.from ?? scene.children.list.length;
   const g = scene.add.graphics();
   const frameState = targetState(controller.selection, panel.instanceId);
   // A card-shaped panel is the card, so its frame takes the card's corners; a wide panel stays a square box.
@@ -205,7 +217,7 @@ export function drawCharacter(
   // rather than as art. The identity asks for the wide panel outright, since
   // a tall window can hand it a slot that *looks* card-shaped.
   if (panelShape(rect, options.shape) === "card") {
-    drawCardShapedPanel(ctx, rect, panel, dim, firstDrawn, options.onTagDropped);
+    drawCardShapedPanel(ctx, rect, panel, dim, firstDrawn, options);
     return;
   }
 
@@ -982,8 +994,9 @@ function drawCardShapedPanel(
   panel: CharacterPanel,
   dim: number,
   firstDrawn: number,
-  onTagDropped?: (tag: string) => void,
+  options: DrawCharacterOptions,
 ): void {
+  const { onTagDropped, onStatBlock, exhaustTilt: tilt = false } = options;
   const { scene, controller } = ctx;
   // `firstDrawn` is the caller's index, taken *before* the panel frame, so an
   // exhausted card turns frame and all. The tap target is added after the
@@ -1177,23 +1190,12 @@ function drawCardShapedPanel(
   let thumbs: ThumbLayout | null = null;
   if (pictured.length > 0) {
     const column = hasStats ? columnFor(plan.reserved) : null;
-    const marked = consequentialMarks(panel);
-    const stats = panel.stats.filter((tile) => tile.label !== "HP");
     thumbs = cardThumbLayout({
       face: inner,
       // Under the status marks, and under the card's printed name.
       top: Math.max(marksBottom + 3, inner.y + inner.height * 0.14),
       bottom: (column?.hp?.y ?? inner.y + inner.height - plan.reserved) - 3,
-      obstacles: badgeObstacles(
-        column?.badges ?? [],
-        stats.map((tile) => ({
-          stat: tile.label,
-          bonus: tile.bonus,
-          star: tile.star ?? false,
-          consequential: marked.some((mark) => mark.stat === tile.label),
-          free: marked.some((mark) => mark.stat === tile.label && mark.value === 0),
-        })),
-      ),
+      obstacles: badgeObstacles(column?.badges ?? [], badgeFacesOf(panel)),
       count: pictured.length,
     });
     if (!thumbs) plan = planStrips(panel.attachments);
@@ -1202,7 +1204,11 @@ function drawCardShapedPanel(
   if (plan.droppedTag !== null) onTagDropped?.(plan.droppedTag);
 
   // Hit points along the foot, the same widgets as the wide panel.
-  if (hasStats) drawStatBlock(ctx, columnFor(reserved), panel, dim);
+  if (hasStats) {
+    const block = columnFor(reserved);
+    drawStatBlock(ctx, block, panel, dim);
+    onStatBlock?.(block.hp?.y ?? null, badgeObstacles(block.badges, badgeFacesOf(panel)));
+  }
   const stripTargets: { readonly rect: Rect; readonly instanceId: InstanceId }[] = [];
   const tuckTargets: {
     readonly rect: Rect;
@@ -1210,7 +1216,7 @@ function drawCardShapedPanel(
     readonly title?: string | undefined;
   }[] = [];
   // An exhausted card is turned below, strips and pictures with it: their hover and tap rects turn too.
-  const placed = (at: Rect): Rect => (panel.exhausted ? turnedRect(at, rect) : at);
+  const placed = (at: Rect): Rect => (panel.exhausted && !tilt ? turnedRect(at, rect) : at);
   let stripY = inner.y + inner.height - reserved;
   strips.forEach((strip) => {
     const y = stripY;
@@ -1259,8 +1265,13 @@ function drawCardShapedPanel(
 
   // The card itself turns, the way it does on the table. No word needed.
   const exhaustMotion = ctx.motion.exhaustMotion(panel.instanceId);
+  const turns = options.leansWith?.rect ?? rect;
+  if (tilt && panel.exhausted) {
+    const shade = scene.add.graphics().fillStyle(surface.ink.hex, TILT_SHADE);
+    shade.fillRoundedRect(turns.x, turns.y, turns.width, turns.height, 8);
+  }
   if (panel.exhausted || exhaustMotion)
-    turnSideways(scene, rect, scene.children.list.slice(firstDrawn), panel.exhausted, exhaustMotion);
+    turnSideways(scene, turns, scene.children.list.slice(firstDrawn), panel.exhausted, exhaustMotion, tilt);
 
   drawDefeatFlash(scene, rect, ctx.motion.defeatFlash(panel.instanceId));
 
@@ -1274,6 +1285,20 @@ function drawCardShapedPanel(
     );
   }
   for (const target of tuckTargets) openTucked(ctx, target.rect, target.ids, panel.instanceId, target.title);
+}
+
+/** What each stat badge of a panel carries, for the room it takes up (`badgeObstacles`). */
+function badgeFacesOf(panel: CharacterPanel) {
+  const marked = consequentialMarks(panel);
+  return panel.stats
+    .filter((tile) => tile.label !== "HP")
+    .map((tile) => ({
+      stat: tile.label,
+      bonus: tile.bonus,
+      star: tile.star ?? false,
+      consequential: marked.some((mark) => mark.stat === tile.label),
+      free: marked.some((mark) => mark.stat === tile.label && mark.value === 0),
+    }));
 }
 
 /**
@@ -1346,6 +1371,11 @@ function drawStatBlock(ctx: BoardDrawContext, block: StatBlock, panel: Character
   }
 }
 
+/** How a leaning exhausted card stands (`exhaustTilt`): its angle, its scale and the shade over it. */
+const TILT_ANGLE = 0.11;
+const TILT_FIT = 0.95;
+const TILT_SHADE = 0.42;
+
 /**
  * Turns a card-shaped panel a quarter turn, the table's own sign for
  * exhausted (RRG "Exhaust": the card is turned sideways).
@@ -1385,11 +1415,14 @@ function turnSideways(
   drawn: readonly Phaser.GameObjects.GameObject[],
   exhausted: boolean,
   active: ExhaustMotionState | null,
+  /** The card only leans (`DrawCharacterOptions.exhaustTilt`). */
+  tilt = false,
 ): void {
   if (drawn.length === 0) return;
   const cx = rect.x + rect.width / 2;
   const cy = rect.y + rect.height / 2;
-  const fit = Math.min(rect.width / rect.height, rect.height / rect.width);
+  const fit = tilt ? TILT_FIT : Math.min(rect.width / rect.height, rect.height / rect.width);
+  const turned = tilt ? TILT_ANGLE : Math.PI / 2;
   // The pivot is an inner container offset by the center, not a shift of each object's own x/y: one of those
   // objects is `nudgeOnDamage`'s container, whose running tween drives its x back to 0 — so an ally that took
   // consequential damage and exhausted in one attack lost the shift, and the quarter turn carried that into a drop
@@ -1398,13 +1431,13 @@ function turnSideways(
   const container = scene.add.container(cx, cy, [pivot]);
 
   if (!active) {
-    container.setRotation(exhausted ? Math.PI / 2 : 0).setScale(exhausted ? fit : 1);
+    container.setRotation(exhausted ? turned : 0).setScale(exhausted ? fit : 1);
     return;
   }
 
   const turningIn = active.direction === "exhausting";
-  const fromRotation = turningIn ? 0 : Math.PI / 2;
-  const toRotation = turningIn ? Math.PI / 2 : 0;
+  const fromRotation = turningIn ? 0 : turned;
+  const toRotation = turningIn ? turned : 0;
   const fromScale = turningIn ? 1 : fit;
   const toScale = turningIn ? fit : 1;
   container
