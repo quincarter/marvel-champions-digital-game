@@ -1,7 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Phaser from "phaser";
-import { chooseTableLayout, currentTableLayout, DEFAULT_TABLE_LAYOUT_ID } from "../../table-layouts/index.js";
+import {
+  chooseTableLayout,
+  currentTableLayout,
+  DEFAULT_TABLE_LAYOUT_ID,
+  tableLayoutAbsent,
+} from "../../table-layouts/index.js";
 import type { TableLayout, TableParts, TableLayoutEntry } from "../../table-layouts/table-layout.js";
 import type { BoardLayout } from "../../view/layout.js";
 import { TableSwap } from "./table-swap.js";
@@ -27,6 +32,9 @@ const animate = vi.fn(() => {
   fades.push(end);
   return { finished };
 });
+
+/** Closed after each test, as the Board closes its own with the scene: they listen to the page. */
+let opened: TableSwap[] = [];
 
 function table(reduced = false) {
   const frame = document.createElement("div");
@@ -55,14 +63,17 @@ function table(reduced = false) {
     draw: () => {
       drawn.push(currentTableLayout());
     },
+    redraw,
     drawn: () => ({ layout: {} as BoardLayout, parts }),
   });
+  opened.push(swap);
   const box = () => frame.querySelector<HTMLElement>("[data-table-picture]");
   return { swap, drawn, box, camera, pictures: () => frame.querySelectorAll("canvas").length - 1 };
 }
 
 const parts: TableParts = new Map([["hand", []]]);
 const ended = vi.fn();
+const redraw = vi.fn();
 const entered = vi.fn(() => ended);
 const layout = (): TableLayout => ({ ...currentTableLayout(), enter: entered });
 const entry = (id: string, load: TableLayoutEntry["load"]): TableLayoutEntry =>
@@ -77,6 +88,9 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  for (const swap of opened) swap.stop();
+  opened = [];
+  vi.useRealTimers();
   fades = [];
   vi.clearAllMocks();
   await chooseTableLayout(DEFAULT_TABLE_LAYOUT_ID);
@@ -130,13 +144,27 @@ describe("switching the table's layout", () => {
     expect(entered).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps card art that arrives during a switch until it is over, and draws it once", async () => {
+  it("draws card art that arrives during the fade before the new table comes in", async () => {
     const { swap } = table();
-    const draw = vi.fn();
+    const draw = vi.fn(() => swap.redrawn());
     const done = swap.to("a");
     await tick();
     swap.drawWhenStill(draw);
     swap.update();
+    expect(draw).not.toHaveBeenCalled();
+    fades[0]!();
+    await done;
+    expect(draw).toHaveBeenCalledTimes(1);
+    expect(draw.mock.invocationCallOrder[0]).toBeLessThan(entered.mock.invocationCallOrder[0]!);
+    // The way in was not cut short by it.
+    expect(ended).not.toHaveBeenCalled();
+  });
+
+  it("keeps card art that arrives during the way in until it is over, and draws it once", async () => {
+    const { swap } = table();
+    const draw = vi.fn();
+    const done = swap.to("a");
+    await tick();
     fades[0]!();
     await done;
     swap.drawWhenStill(draw);
@@ -197,6 +225,201 @@ describe("switching the table's layout", () => {
     interrupt(swap);
     swap.redrawn();
     expect(ended).toHaveBeenCalledTimes(1);
+  });
+
+  const pressOn = (element: HTMLElement) => element.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+
+  it.each([
+    ["mid-fade", false],
+    ["during the way in", true],
+  ])("ends at a press %s, which reaches nothing else", async (_when, entering) => {
+    const { swap, box } = table();
+    const outside = vi.fn();
+    const done = swap.to("a");
+    await tick();
+    const shield = box()!;
+    shield.parentElement!.addEventListener("pointerdown", outside);
+    if (entering) {
+      fades[0]!();
+      await done;
+      // The picture is gone, and its box still takes the presses.
+      expect(shield.parentElement).not.toBeNull();
+    }
+    pressOn(shield);
+    expect(outside).not.toHaveBeenCalled();
+    expect(ended).toHaveBeenCalledTimes(entering ? 1 : 0);
+    // It stays until the press lifts, so the release lands on it too.
+    expect(shield.parentElement).not.toBeNull();
+    // The new table is in sight while the press is still down.
+    expect(shield.childElementCount).toBe(0);
+    expect(shield.style.background).toBe("");
+    dispatchEvent(new Event("pointerup"));
+    await tick();
+    expect(shield.parentElement).toBeNull();
+    fades[0]!();
+    await done;
+    expect(entered).toHaveBeenCalledTimes(entering ? 1 : 0);
+  });
+
+  it("lets the release of a press begun before the box go where it was going", async () => {
+    const { swap, box } = table();
+    const outside = vi.fn();
+    void swap.to("a");
+    await tick();
+    const shield = box()!;
+    const releases = ["pointerup", "mouseup", "touchend", "click"];
+    for (const type of releases) shield.parentElement!.addEventListener(type, outside);
+    for (const type of releases) shield.dispatchEvent(new Event(type, { bubbles: true }));
+    expect(outside).toHaveBeenCalledTimes(releases.length);
+    pressOn(shield);
+    for (const type of releases) shield.dispatchEvent(new Event(type, { bubbles: true }));
+    expect(outside).toHaveBeenCalledTimes(releases.length);
+  });
+
+  it("takes its box away when the table closes with a press still held on it", async () => {
+    const { swap, pictures, box } = table();
+    void swap.to("a");
+    await tick();
+    pressOn(box()!);
+    swap.stop();
+    expect(box()).toBeNull();
+    expect(pictures()).toBe(0);
+  });
+
+  it.each([
+    [
+      "it is over",
+      (swap: TableSwap) => {
+        const now = vi.spyOn(performance, "now").mockReturnValue(performance.now() + 2000);
+        swap.update();
+        swap.update();
+        now.mockRestore();
+      },
+      1,
+    ],
+    ["a press ends it", (swap: TableSwap) => void swap.press(), 1],
+    ["the table is drawn again anyway", (swap: TableSwap) => swap.redrawn(), 0],
+    ["the table closes", (swap: TableSwap) => swap.stop(), 0],
+  ])("draws the table once more after the way in, when %s: %#", async (_when, over, times) => {
+    const { swap } = table();
+    const done = swap.to("a");
+    await tick();
+    fades[0]!();
+    await done;
+    expect(redraw).not.toHaveBeenCalled();
+    over(swap);
+    expect(redraw).toHaveBeenCalledTimes(times);
+  });
+
+  it("says a layout is late while what its ground needs is still on its way", async () => {
+    vi.useFakeTimers();
+    let arrive = (): void => {};
+    const prepare = () => new Promise<void>((resolve) => (arrive = resolve));
+    lists.entries.push(entry("heavy", async () => ({ ...layout(), prepare })));
+    const { swap } = table();
+    void swap.to("heavy");
+    await vi.advanceTimersByTimeAsync(400);
+    expect(tableLayoutAbsent("heavy")).toBe("late");
+    swap.stop();
+    arrive();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(tableLayoutAbsent("heavy")).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it("spends a key or pad press on a switch under way, and not on a table at rest", async () => {
+    const { swap, box } = table();
+    expect(swap.press()).toBe(false);
+    const done = swap.to("a");
+    await tick();
+    fades[0]!();
+    await done;
+    expect(swap.press()).toBe(true);
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(box()).toBeNull();
+    expect(swap.press()).toBe(false);
+  });
+
+  it("takes its box away once the way in is over", async () => {
+    const { swap, box } = table();
+    const done = swap.to("a");
+    await tick();
+    fades[0]!();
+    await done;
+    swap.update();
+    expect(box()).not.toBeNull();
+    const now = vi.spyOn(performance, "now").mockReturnValue(performance.now() + 2000);
+    swap.update();
+    now.mockRestore();
+    expect(box()).toBeNull();
+  });
+
+  it("gives the presses back as soon as a shorter way in is over", async () => {
+    lists.entries.push(
+      entry("short", async () => ({ ...layout(), enter: () => Object.assign(() => {}, { durationMs: 360 }) })),
+    );
+    const { swap, box } = table();
+    const done = swap.to("short");
+    await tick();
+    fades[0]!();
+    await done;
+    const now = vi.spyOn(performance, "now").mockReturnValue(performance.now() + 500);
+    swap.update();
+    now.mockRestore();
+    expect(box()).toBeNull();
+  });
+
+  it("ends where it is when the tab is hidden, which has no frames to move in", async () => {
+    const { swap, box } = table();
+    const done = swap.to("a");
+    await tick();
+    fades[0]!();
+    await done;
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    hidden.mockRestore();
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(box()).toBeNull();
+  });
+
+  it("has the ground ready before it draws the new table", async () => {
+    let ready = false;
+    let arrive = (): void => {};
+    const prepare = () => new Promise<void>((resolve) => (arrive = () => ((ready = true), resolve())));
+    lists.entries.push(entry("c", async () => ({ ...layout(), prepare })));
+    const { swap, drawn } = table();
+    const done = swap.to("c");
+    await tick();
+    expect(drawn).toHaveLength(0);
+    arrive();
+    await tick();
+    expect(ready && drawn.length).toBe(1);
+    fades[0]!();
+    await done;
+  });
+
+  it("does not bring the table in again when the layout on it is picked again", async () => {
+    // A layout's `load` makes a fresh one each time.
+    lists.entries.push(entry("fresh", async () => layout()));
+    const { swap, drawn } = table();
+    const done = swap.to("fresh");
+    await tick();
+    fades[0]!();
+    await done;
+    await swap.to("fresh");
+    expect(drawn).toHaveLength(1);
+    expect(entered).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the switch's sound as it begins", async () => {
+    const { swap } = table();
+    const cue = vi.fn();
+    swap.onCue = cue;
+    const done = swap.to("a");
+    await tick();
+    expect(cue.mock.calls).toEqual([["layout-switch", 0]]);
+    fades[0]!();
+    await done;
   });
 
   it("leaves nothing behind when the table closes mid-fade", async () => {

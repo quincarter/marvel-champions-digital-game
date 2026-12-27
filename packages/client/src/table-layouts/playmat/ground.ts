@@ -14,6 +14,7 @@ import { drawMat } from "./mats.js";
 import { currentOwnPicture } from "./own-picture.js";
 import { matRects } from "./playmat-zones.js";
 
+export { enterTable } from "./mat-entrance.js";
 export { rollMats } from "./mat-rollout.js";
 export { freeMats } from "./mats.js";
 

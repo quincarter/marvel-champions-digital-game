@@ -89,4 +89,14 @@ describe("the mats rolling out", () => {
     options.rollOut = false;
     expect(rollMats(scene, {} as BoardLayout, ground).durationMs).toBe(0);
   });
+
+  it("wipes with no rolled end when the layout is changed to, even with rolling out at a game's start off", () => {
+    options.rollOut = false;
+    const wipe = { villain: { from: 0, to: 620 }, hero: { from: 90, to: 710 }, tube: false };
+    const setting = rollMats(scene, {} as BoardLayout, ground, wipe);
+    expect(setting.durationMs).toBe(710);
+    setting.pose(300);
+    expect(opened).toHaveLength(2);
+    options.rollOut = true;
+  });
 });

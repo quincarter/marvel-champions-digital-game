@@ -806,6 +806,7 @@ export class BoardScene extends Phaser.Scene {
     scene: this,
     reducedMotion: () => prefersLessMotion(appSession().settings.reducedMotion),
     draw: () => this.#redrawLaidOut(),
+    redraw: () => this.#draw(),
     drawn: () => this.#layout && { layout: this.#layout, parts: this.#parts },
   });
   /** What the last draw put on the table, piece by piece (`TableLayout.enter`). */
@@ -1355,22 +1356,27 @@ export class BoardScene extends Phaser.Scene {
         (this.scene.get(SCENES.achievementToast) as AchievementToastScene | null)?.listOpen === true,
       onIntent: (intent, source) => this.#actOnIntent(intent, source),
       onScroll: (dx, dy) => {
+        if (this.#swap.press()) return;
         this.#motion.loose.finish();
         this.#scrollFocused(dx, dy);
       },
       // A replay has no actions or abilities to use: its triggers raise no layer.
       onLayer: (layer) => this.#setPadLayer(this.#replay ? null : layer),
       onViewTap: () => this.#actOnIntent("recap"),
-      onInspectZoom: (zooming) => this.#setZoom(zooming),
+      onInspectZoom: (zooming) => {
+        if (!zooming || !this.#swap.press()) this.#setZoom(zooming);
+      },
       // Card hover size "off" turns the zoom off with the mouse popover: a hold is then a tap.
       zoomEnabled: () => cardHoverFactor(appSession().settings.cardHoverScale) !== null,
       // Under a held trigger a replay's face buttons do nothing (no layer to press, and not their own meaning either).
       onLayerPress: (layer, index) => {
+        if (this.#swap.press()) return;
         appSession().store.cancelSeatTake();
         if (!this.#replay) this.#pressLayer(layer, index);
       },
       // With one layout there is nothing to open, and View under a trigger is the recap and the log, as it is alone.
       onLayerView: (layer) => {
+        if (this.#swap.press()) return true;
         if (layerActionOf(layer, GAMEPAD_BUTTON.view) !== "tableView" || !tableViewOffered()) return false;
         appSession().store.cancelSeatTake();
         this.#openTableView();
@@ -1390,6 +1396,7 @@ export class BoardScene extends Phaser.Scene {
       pickOpen: () => this.#controller.pickIds() !== null,
       onBumper: (bumper) => this.#hints.setBumper(bumper),
       onBumperPick: (bumper, index) => {
+        if (this.#swap.press()) return;
         if (this.#controller.pickIds() !== null) {
           appSession().store.cancelSeatTake();
           const slot = padPickSlotOf(bumper, index);
@@ -3836,6 +3843,13 @@ export class BoardScene extends Phaser.Scene {
 
   /** What one `GamepadIntent` does, shared by the keyboard and gamepad bindings; `source` as in `IntentBinding`. */
   #actOnIntent(intent: GamepadIntent, source?: "key"): void {
+    // While the table is changing layout a press only ends the change. Pause ends it too, and still opens: straight
+    // away, since what Start presses first here (a payment's Confirm) is not to be pressed unseen.
+    if (this.#swap.press()) {
+      if (intent !== "pause") return;
+      appSession().store.cancelSeatTake();
+      return this.#openPause();
+    }
     // A held stick ends a card's motion too. A decision or Game Over it was holding opens, and takes the press.
     if (this.#motion.loose.finish() && (this.#choiceOpen || this.#toGameOver)) return;
     // A seat take still waiting on the host (#1079 review): Back cancels it (and does nothing else), and any other press
@@ -4217,6 +4231,12 @@ export class BoardScene extends Phaser.Scene {
       if (/^F[1-4]$/.test(event.code) && !event.ctrlKey && !event.altKey && !event.metaKey) event.preventDefault();
       if (binding.blocked() || inputOwnedElsewhere(this) || typingInTextField(event)) return;
       const hand = currentKeyboardHand();
+      // Every key the table answers to here, the digits that answer a choice bar or pick a target included.
+      const tableKey =
+        boardKeyActionOf(event, hand) !== null ||
+        choiceSlotOf(event, hand) !== null ||
+        pickSlotOfDigit(event.code) !== null;
+      if (tableKey && this.#swap.press()) return void event.preventDefault();
       // A replay answers nothing and plays nothing: only the keys that read the table work while looking around it.
       if (this.#replay) {
         const reading = boardKeyActionOf(event, hand);

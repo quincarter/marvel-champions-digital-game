@@ -101,11 +101,11 @@ export interface TableLayout {
   /**
    * How the table comes in when a player switches to this layout: called once the old table has faded, with the new one
    * just drawn on `scene`. It puts what it moves at the start straight away, plays it, and returns what ends it at once
-   * with everything in place (a redraw, or another pick partway). It is over within 1.5 seconds. Never called with
+   * with everything in place (a redraw, a press or another pick partway). It is over within 1.5 seconds. Never called with
    * reduced motion. Left out: the table is simply there. `parts` is what was just drawn, zone by zone, for a way in that
    * moves them apart.
    */
-  enter?(scene: Phaser.Scene, layout: BoardLayout, parts: TableParts): () => void;
+  enter?(scene: Phaser.Scene, layout: BoardLayout, parts: TableParts): TableEntrance;
   /**
    * With `setTable`, a game is set up on this layout's own table (where it also lays loose cards) and not on the setup
    * screen. `prepare` brings in whatever the ground needs first, so `drawGround` then draws it at once.
@@ -123,6 +123,12 @@ export interface TableLayout {
    */
   leave?(): void;
 }
+
+/**
+ * What ends a way in at once (`TableLayout.enter`). Presses are its own until `durationMs` has passed; left out, the
+ * 1.5 seconds a way in may take.
+ */
+export type TableEntrance = (() => void) & { readonly durationMs?: number };
 
 /** A layout's ground on its way in (`TableLayout.setTable`). */
 export interface TableSetting {

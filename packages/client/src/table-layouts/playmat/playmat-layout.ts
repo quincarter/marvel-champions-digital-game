@@ -15,7 +15,7 @@ import { matRects, tallZones, wideZones } from "./playmat-zones.js";
 const isPhone = (formFactor: FormFactor): boolean => formFactor === "phone" || formFactor === "phoneLandscape";
 
 type Ground = Pick<typeof import("./ground.js"), "drawMats" | "freeMats"> &
-  Partial<Pick<typeof import("./ground.js"), "rollMats">>;
+  Partial<Pick<typeof import("./ground.js"), "rollMats" | "enterTable">>;
 
 export const playmatLayout = (
   onPhone: TableLayout,
@@ -27,6 +27,11 @@ export const playmatLayout = (
   let retryAt = 0;
   /** The mats drawn bare and still on screen, each with how to draw it for real. */
   const bare = new Set<(ground: Ground) => void>();
+  /**
+   * What the last draw of the table put down for the mats, the whole screen's first and then each band's of a table
+   * that scrolls: what a way in wipes.
+   */
+  let mats: Phaser.GameObjects.GameObject[][] = [];
 
   /** Draws the bare mats now, and puts the real ones in their place in the display list once their code is here. */
   function drawBare(scene: Phaser.Scene, layout: BoardLayout, area: Rect, cast?: TableCast): void {
@@ -80,14 +85,25 @@ export const playmatLayout = (
           : "beside",
     drawGround(scene, layout, area, cast) {
       if (isPhone(layout.formFactor)) return onPhone.drawGround?.(scene, layout, area, cast);
+      // The bands a scrolling table draws again above and below its window come after the whole screen.
+      const whole = area.y === 0 && area.height >= layout.tableWindow.y + layout.tableWindow.height;
+      const from = scene.children?.length ?? 0;
       if (ground) ground.drawMats(scene, layout, area, cast);
       else drawBare(scene, layout, area, cast);
+      const made = scene.children?.list.slice(from) ?? [];
+      if (whole) mats = [made];
+      else mats.push(made);
     },
     leave() {
       bare.clear();
+      mats = [];
       ground?.freeMats();
     },
-    enter: (scene, layout, parts) => onPhone.enter?.(scene, layout, parts) ?? ((): void => {}),
+    enter(scene, layout, parts) {
+      const nothing = Object.assign((): void => {}, { durationMs: 0 });
+      if (isPhone(layout.formFactor)) return onPhone.enter?.(scene, layout, parts) ?? nothing;
+      return ground?.enterTable?.(scene, layout, parts, mats) ?? nothing;
+    },
     async prepare() {
       // Not to be had (offline, never fetched): the bare mats stand, and the next draw asks again.
       ground ??= await loadGround().catch(() => null);
