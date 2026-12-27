@@ -3,7 +3,7 @@
  * with its choice (or the step being done) under it, which also says where the other seats stand.
  */
 
-import { CARD_ASPECT, type Rect } from "./layout.js";
+import { CARD_ASPECT, formFactorFor, type Rect } from "./layout.js";
 
 const EDGE = 16;
 const GAP = 8;
@@ -16,22 +16,22 @@ export const SEAT_LINE = 30;
 /** From this width the hero's card and the piles stay clear beside the hand. */
 const WIDE = 1000;
 
-/** On a screen this short on either side, the panel is a strip along the bottom edge. */
-const PHONE = 600;
 const PHONE_EDGE = 12;
 const PHONE_LINK = { width: 84, height: 36 } as const;
 const PHONE_COMMIT = 44;
 /** The strip's steps along its top edge, and the room under them. */
 const PHONE_PIPS = 16;
 
-export const isPhoneSetup = (viewport: Rect): boolean => Math.min(viewport.width, viewport.height) < PHONE;
+/** Where the table itself is a phone's, the panel is a strip along the bottom edge. */
+export const isPhoneSetup = (viewport: Rect): boolean =>
+  formFactorFor(viewport.width, viewport.height).startsWith("phone");
 
 /** `asking`: the panel holds the mulligan's words and buttons, not only the step being done. */
 export function setupPanelRect(viewport: Rect, others: number, asking = true): Rect {
   const seats = others > 0 ? SEAT_LINE : 0;
   if (isPhoneSetup(viewport)) {
     const across = viewport.width > viewport.height;
-    const height = PHONE_PIPS + seats + PHONE_LINK.height + (asking ? PHONE_COMMIT + (across ? 14 : 50) : 10);
+    const height = PHONE_PIPS + seats + PHONE_LINK.height + (asking ? PHONE_COMMIT + (across ? 14 : 50) : 18);
     return { x: viewport.x, y: viewport.y + viewport.height - height, width: viewport.width, height };
   }
   const width = Math.min(PANEL.width, viewport.width - EDGE * 2);
@@ -102,11 +102,11 @@ export function setupPanelParts(
     seats: seats > 0 ? { x: left, y: panel.y + 16, width: inner, height: 24 } : null,
     title: { x: left, y: top, width: titleWidth, height: asking ? PHONE_LINK.height : 20 },
     words: !asking
-      ? { x: left, y: top + 20, width: titleWidth, height: 18 }
+      ? { x: left, y: top + 20, width: titleWidth, height: 30 }
       : across
         ? { x: left + commitWidth + 8, y: commit.y, width: inner - commitWidth - 8, height: PHONE_COMMIT }
         : { x: left, y: top + PHONE_LINK.height + 4, width: inner, height: 36 },
-    wordLines: asking ? (across ? 3 : 2) : 1,
+    wordLines: asking ? (across ? 3 : 2) : 2,
     links: Array.from({ length: links }, (_, i) => ({
       x: panel.x + panel.width - pad - (links - i) * (PHONE_LINK.width + 6) + 6,
       y: top,

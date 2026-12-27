@@ -84,8 +84,6 @@ const HAND_CAPTION_HEIGHT = 20;
 const BAR_HEIGHT = BAR_ROW;
 /** Below this much height under a bar there is no room for a card or a pile: the hand row is left out (#1608). */
 const MIN_HAND_ROW = 40;
-/** On a table of loose cards, what a mode's strip must leave the cards under it, to be read and pressed. */
-const MIN_ASKED_ROW = 64;
 /** Above a fan's middle card, for the tags hung over its top edge. */
 const FAN_HEADROOM = 4;
 /**
@@ -130,14 +128,16 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
   const tone = prompt ? "box" : "strip";
   let stripUp = false;
   const shields: Phaser.GameObjects.Zone[] = [];
+  // On a phone's table of loose cards the strip stands on the hand, over the foot of the table: the cards are what it
+  // asks for, and they keep their height.
+  const raised = ctx.looseCards === true && isPhoneHand(ctx);
   const bar = (height: number): Rect => {
     if (prompt) return prompt;
     stripUp = true;
-    // Over a hand too low to share, the strip stands on it, over the foot of the table: the cards are what it asks for.
-    const raised = ctx.looseCards === true && rect.height - height - 12 < MIN_ASKED_ROW;
     top = raised ? rect.y + 4 : rect.y + height + 4;
     const at = { x: rect.x, y: raised ? rect.y - height : rect.y, width: rect.width, height };
-    if (raised) shields.push(addPressShield(scene, at));
+    // Made before the strip's own buttons, so it lies under them: a press on its words reaches no card below.
+    shields.push(addPressShield(scene, at));
     return (ctx.frame.askStrip = at);
   };
   if (thwartStatChoice) {
@@ -170,7 +170,13 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
     // The bar keeps a hand row's room under it where more columns can (a 768-tall screen); a portrait phone gives it up.
     const height = prompt
       ? 0
-      : costChoiceBarHeight(scene, rect.width, rect.height - MIN_HAND_ROW - 12, rect.height, costChoice);
+      : costChoiceBarHeight(
+          scene,
+          rect.width,
+          raised ? rect.height : rect.height - MIN_HAND_ROW - 12,
+          rect.height,
+          costChoice,
+        );
     drawCostChoiceBar(ctx, bar(height), costChoice, tone);
   } else if (payment) {
     drawPaymentBar(ctx, bar(BAR_HEIGHT), payment, tone);

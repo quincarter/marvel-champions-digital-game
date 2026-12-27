@@ -140,6 +140,7 @@ for (const size of [
 for (const size of [
   { width: 375, height: 667 },
   { width: 667, height: 375 },
+  { width: 440, height: 956 },
 ])
   test(`a question leaves the hand its height at ${size.width}x${size.height}`, async ({ page }) => {
     test.setTimeout(90_000);
@@ -148,17 +149,25 @@ for (const size of [
     await openFull(page);
     await countBuilds(page);
     const { tap } = await finger(page);
-    await tap(centre((await focusRect(page, "basic:thwart"))!));
     const hand = (await zoneRect(page, "hand"))!;
+    const table = await stops(page);
+    await tap(centre((await focusRect(page, "basic:thwart"))!));
     const cards = await waitFor(async () => {
       const found = (await stops(page)).filter(([key, r]) => key.startsWith("card:") && r.y >= hand.y - 2);
       return found.length > 0 ? found : null;
     }, "the hand under the question");
     await settle(page);
-    for (const [, card] of cards) expect(card.height).toBeGreaterThanOrEqual(60);
-    // The question stands on the hand, over the cards in play: a press on its edge reaches none of them.
+    for (const [, card] of cards) expect(card.height).toBeGreaterThanOrEqual(hand.height * 0.7);
+    // The question stands on the hand, over the foot of the table: a press on its words reaches nothing below. The
+    // words are the line under its buttons.
+    const line = hand.y - 12;
+    const under = table
+      .filter(([, r]) => r.y < line && r.y + r.height > line + 1)
+      .map(([, r]) => ({ x: r.x + r.width / 2, y: line }))
+      .filter(({ x }) => x > hand.x + 4 && x < hand.x + hand.width - 4);
+    expect(under.length, "something of the table lies under the question").toBeGreaterThan(0);
     const before = await facts(page);
-    await tap({ x: hand.x + hand.width - 5, y: hand.y - 6 });
+    for (const at of under) await tap(at);
     await page.waitForTimeout(500);
     expect(await facts(page)).toEqual(before);
     expect(errors).toEqual([]);

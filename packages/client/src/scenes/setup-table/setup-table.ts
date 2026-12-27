@@ -92,6 +92,8 @@ const DEPTH = { ghost: 1500, shield: 3000 } as const;
 const TOKEN_DEPTH = 900;
 /** The panel's title on a phone: up to two lines beside the buttons. */
 const PHONE_TITLE = 16;
+/** The step being done, or who is waited for, in up to two lines under it. */
+const PHONE_WORDS = 12;
 /** How long setup waits for a layout's code and ground before going on without. */
 export const SETUP_WAIT_MS = 2500;
 
@@ -503,6 +505,8 @@ export class SetupTable {
       links.push({ key: "log", label: t("setupScreen.logButton"), press: () => this.toggleDetails() });
     }
     if (this.#motion) links.push({ key: "skip", label: t("setupScreen.skip"), press: () => this.finish() });
+    // Under the panel's own buttons: a press on its words reaches no card below.
+    addPressShield(scene, rect);
     const parts = setupPanelParts(rect, viewport, others.length, links.length, decider !== null);
     const g = scene.add.graphics();
     g.fillStyle(surface.ink.hex, 0.96).fillRect(rect.x, rect.y, rect.width, rect.height);
@@ -567,7 +571,7 @@ export class SetupTable {
     const note = refused && !beside ? "" : decider ? t("setup.mulliganNote") : null;
     const under = this.#host.waitingLine() ?? note ?? current?.label ?? view.stepLabel;
     const words = scene.add.text(parts.words.x, parts.words.y, under, textStyle(typeRole.body, surface.paper.hex));
-    if (phone) fitWrapped(words, parts.words.width, parts.wordLines, typeRole.body.size);
+    if (phone) fitWrapped(words, parts.words.width, parts.wordLines, decider ? typeRole.body.size : PHONE_WORDS);
     else words.setWordWrapWidth(parts.words.width).setMaxLines(parts.wordLines);
     if (decider) this.#host.drawCommit(parts.commit, decider);
     return [...seats, ...links.map((link) => link.key).filter((key) => key !== "skip")];

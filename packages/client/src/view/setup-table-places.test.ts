@@ -76,3 +76,19 @@ describe("setup's panel on a phone", () => {
     }
   });
 });
+
+test.each([
+  [1440, 900, { x: 390, y: 734, width: 660, height: 150 }],
+  [820, 1180, { x: 80, y: 1014, width: 660, height: 150 }],
+  [1280, 560, { x: 310, y: 394, width: 660, height: 150 }],
+])("at %ix%i, a tablet or a desktop window, the panel is the same box as ever", (width, height, box) => {
+  const viewport = { x: 0, y: 0, width, height };
+  for (const asking of [false, true]) expect(setupPanelRect(viewport, 0, asking)).toEqual(box);
+  const parts = setupPanelParts(box, viewport, 0, 2, true);
+  expect(parts.title).toMatchObject({ x: box.x + 16, y: box.y + 24, width: 660 - 32 - 2 * (148 + 6) });
+  expect(parts.links).toEqual([
+    { x: box.x + 660 - 12 - 302, y: box.y + 24, width: 148, height: 32 },
+    { x: box.x + 660 - 12 - 148, y: box.y + 24, width: 148, height: 32 },
+  ]);
+  expect(parts.commit).toEqual({ x: box.x + 16, y: box.y + 98, width: 628, height: 40 });
+});
