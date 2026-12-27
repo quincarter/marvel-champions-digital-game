@@ -61,7 +61,11 @@ function fakeScene() {
   } as Record<string, unknown>;
   const press = (over: unknown): void => {
     const pointer = { id: 1, x: 20, y: 20, downTime: 5, upTime: 60, wasTouch: false, event: null };
+    // As Phaser does: the object hears its own press before the scene's listeners hear of it.
+    const object = over as EventEmitter;
+    object.emit("pointerdown", pointer);
     input.emit("pointerdown", pointer, [over]);
+    object.emit("pointerup", pointer);
     input.emit("pointerup", pointer, [over]);
   };
   const button = (order: number) => {
@@ -88,6 +92,22 @@ describe("a press in the frame that draws a panel, when only its shield can be h
     const tapped = button(1);
     press(shield);
     expect(tapped).not.toHaveBeenCalled();
+  });
+
+  it("takes a shield whose own tap redraws the screen, and presses nothing drawn in its place", () => {
+    const { scene, zone, button, press } = fakeScene();
+    const shield = addPressShield(scene, RECT) as unknown as ReturnType<typeof zone>;
+    let redrawn: ReturnType<typeof button> | null = null;
+    onTap(shield as unknown as Phaser.GameObjects.Zone, () => {
+      // As Phaser's `destroy` leaves it: no scene, no display list to take a place in.
+      shield.emit("destroy");
+      Object.assign(shield, { active: false, scene: undefined, getIndexList: () => shield.scene!.toString() });
+      redrawn = button(20);
+    });
+    expect(() => press(shield)).not.toThrow();
+    // The shield's own tap ran (this is the redraw), and the button it drew was not pressed by the same press.
+    expect(redrawn).not.toBeNull();
+    expect(redrawn!).not.toHaveBeenCalled();
   });
 
   it("still leaves the press to a zone of another kind on top, such as a scroll region's", () => {

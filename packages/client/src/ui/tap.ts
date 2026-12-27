@@ -87,7 +87,9 @@ class SceneTaps {
       top
         ? {
             registered: this.entries.some(({ zone }) => zone === top),
-            shield: isPressShield(top) ? top.getIndexList() : null,
+            // One that this same press destroyed (a shield whose tap redrew the screen) has no place in the draw order
+            // any more. It still owns the press, so nothing drawn in its place is pressed too.
+            shield: isPressShield(top) && top.scene ? top.getIndexList() : null,
           }
         : null,
       entry?.zone.getIndexList() ?? null,
