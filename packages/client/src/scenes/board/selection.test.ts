@@ -1,6 +1,6 @@
 import type { InstanceId } from "@mc/engine";
 import { describe, expect, test } from "vitest";
-import { focusKey, identityNotesIn, tapAnswersFor, type Selection } from "./selection.js";
+import { answersOnTable, focusKey, identityNotesIn, tapAnswersFor, type Selection } from "./selection.js";
 
 const [stone, hero] = ["stone", "hero"] as InstanceId[] as [InstanceId, InstanceId];
 const targeting = (...targets: InstanceId[]): Selection =>
@@ -22,6 +22,16 @@ describe("a tap on a card pictured over its host (issue #1655)", () => {
   test("aims at the card when it is a target, or when neither is", () => {
     expect(tapAnswersFor(targeting(stone, hero), stone, hero)).toBe(stone);
     expect(tapAnswersFor(targeting(), stone, hero)).toBe(stone);
+  });
+});
+
+describe("answersOnTable", () => {
+  test("only a question answered by pressing a card on the table takes one", () => {
+    expect(answersOnTable(targeting(stone), stone)).toBe(true);
+    expect(answersOnTable(targeting(hero), stone)).toBe(false);
+    // These leave every card as it is, yet their answers are a player or the bar's buttons.
+    for (const kind of ["idle", "choosingController", "choosingForm", "choosingCostSelection", "choosingCostHelp"])
+      expect(answersOnTable({ kind } as unknown as Selection, stone)).toBe(false);
   });
 });
 

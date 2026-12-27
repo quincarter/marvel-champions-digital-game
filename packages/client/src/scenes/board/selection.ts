@@ -267,6 +267,21 @@ export function targetState(selection: Selection, id: InstanceId): TargetState {
   return "rest";
 }
 
+/** The questions a press on a card in play answers. The rest are answered on the bar, or by a hero or a hand card. */
+const ANSWERED_ON_THE_TABLE: ReadonlySet<Selection["kind"]> = new Set([
+  "targeting",
+  "paying",
+  "dividingPower",
+  "choosingDiscard",
+  "choosingInPlayCost",
+  "choosingSource",
+]);
+
+/** Whether pressing card `id` on the table is an answer to the open question. */
+export function answersOnTable(selection: Selection, id: InstanceId): boolean {
+  return ANSWERED_ON_THE_TABLE.has(selection.kind) && targetState(selection, id) !== "unavailable";
+}
+
 /**
  * Which card a tap on `id`, a card drawn over its `host`, answers for: the host, while the open mode can take the host
  * and not the card over it, so a picture never leaves a dead spot on a target. Choosing a player, only a hero answers.

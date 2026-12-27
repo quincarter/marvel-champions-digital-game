@@ -51,7 +51,7 @@ import { TALL_METER_GROWTH, threatMeterLayout } from "../../../view/threat-meter
 import { drawFootStrip } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { drawSchemeAttachments, drawSchemeStack, drawScrollingRows, drawStripAcross } from "../schemes.js";
-import { dimAlpha, targetState } from "../selection.js";
+import { answersOnTable, dimAlpha, targetState } from "../selection.js";
 import { addTapTarget } from "../tap-target.js";
 import { drawTuckedRow } from "../tucked-row.js";
 
@@ -360,7 +360,13 @@ function drawTileLine(
     ctx.makeTapTarget(rect, id, () => ctx.controller.onCharacterTap(id), undefined, undefined, undefined, "answer", id);
   switch (line.kind) {
     case "attachments":
-      return drawSchemeAttachments(ctx, [rect], line.attachments, dim);
+      // As strong as its strongest card, not as the scheme under it: either can be the choice without the other.
+      return drawSchemeAttachments(
+        ctx,
+        [rect],
+        line.attachments,
+        Math.max(...line.attachments.map((chip) => dimAlpha(ctx.controller.selection, chip.instanceId))),
+      );
     case "note": {
       const { note } = line;
       drawFootStrip(scene, rect, note.caption, note.urgent ? "threat" : "note", dim, scenarioAreaTag(note));
@@ -447,9 +453,7 @@ function drawSchemeTile(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel):
     scheme.attachments
       .map((chip) => chip.instanceId)
       .filter((card) =>
-        selection.kind === "idle"
-          ? (ctx.marks?.usableAbilities.has(card) ?? false)
-          : selection.kind !== "choosingController" && targetState(selection, card) !== "unavailable",
+        selection.kind === "idle" ? (ctx.marks?.usableAbilities.has(card) ?? false) : answersOnTable(selection, card),
       ),
   );
   const lines = schemeTileLines(scheme, {
