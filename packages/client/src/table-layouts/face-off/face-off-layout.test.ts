@@ -225,13 +225,38 @@ it.each<[string, Rect, LayoutOptions]>([
   expect(Math.abs(enemies!.height - playArea!.height)).toBeLessThanOrEqual(1);
 });
 
-it.each(["desktop", "sideways tablet", "small sideways tablet"] as const)(
-  "leaves the villain's row its larger share with a neutral area on a %s",
+it.each(["desktop", "sideways tablet", "small sideways tablet", "upright tablet"] as const)(
+  "gives a neutral play area's row its height in the schemes' zone, not the villain's row, on a %s",
   (name) => {
-    const { playArea, enemies } = boardLayout(SCREENS[name], { playerCount: 1, neutralArea: true }).zones;
-    expect(enemies!.height).toBeGreaterThan(playArea!.height * 1.3);
+    const usual = boardLayout(SCREENS[name], { playerCount: 1 }).zones;
+    const { threat, playArea, enemies } = boardLayout(SCREENS[name], { playerCount: 1, neutralArea: true }).zones;
+    expect(threat!.height).toBe(usual.threat!.height + 34);
+    expect(enemies!.height).toBeLessThanOrEqual(usual.enemies!.height);
+    expect(playArea!.height).toBeGreaterThanOrEqual(usual.playArea!.height - 34);
   },
 );
+
+it("keeps your cards in play as tall with teammates as without, over a tall villain phase", () => {
+  for (const screenName of ["upright tablet", "small upright tablet"] as const)
+    for (const playerCount of [2, 4]) {
+      const height = (seats: number) =>
+        boardLayout(SCREENS[screenName], { playerCount: seats, villainFoot: 531 }).zones.playArea!.height;
+      expect(height(playerCount), `${screenName}, ${playerCount} heroes`).toBeGreaterThanOrEqual(height(1) - 4);
+    }
+});
+
+it("keeps the hand and the sheet of every card off the villain's side on a very wide screen", () => {
+  for (const viewport of [screen(2560, 1440), screen(3840, 2160)]) {
+    const { zones, playSheet } = boardLayout(viewport, { playerCount: 1 });
+    expect(rectsOverlap(zones.hand!, zones.villain!)).toBe(false);
+    expect(rectsOverlap(playSheet!, zones.villain!)).toBe(false);
+  }
+});
+
+it("gives a replay no prompt box, so all of the villain's side takes a press", () => {
+  expect(boardLayout(SCREENS.desktop, { playerCount: 1 }).prompt).toBeDefined();
+  expect(boardLayout(SCREENS.desktop, { playerCount: 1, replay: true }).prompt).toBeUndefined();
+});
 
 it("keeps the strip over the hand on an upright tablet", () => {
   expect(boardLayout(SCREENS["upright tablet"], { playerCount: 1 }).prompt).toBeUndefined();

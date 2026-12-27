@@ -16,7 +16,7 @@ import {
   type DefendChoiceLayout,
 } from "./defend-choice-layout.js";
 import { REFERENCE_VIEWPORTS, type Rect } from "./layout.js";
-import { GUIDE_STRIP_HEIGHT } from "../ui/guide-strip.js";
+import { GUIDE_STRIP_HEIGHT } from "./guide-strip-height.js";
 import { minType, typeRole } from "../tokens.js";
 
 /** docs/phase4-screen-gaps.md §0: checked at portrait phone, tablet portrait, tablet landscape and desktop. */

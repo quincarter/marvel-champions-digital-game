@@ -277,6 +277,14 @@ export function setTapOccluders(
   taps.occluders = rects.map((rect) => ({ rect, after: taps.entries.length }));
 }
 
+/**
+ * A release that is no press: the system cancelled the touch (Phaser reports that as a release too), or the finger
+ * swiped away and back. Every control's own release handler asks this.
+ */
+export function releaseIsVoid(scene: Phaser.Scene, pointer: Phaser.Input.Pointer): boolean {
+  return pointer.wasCanceled || (ROUTERS.get(scene)?.tracker.strayed(pointer.id, pointer.downTime) ?? false);
+}
+
 /** An object handler pressed its control for this pointer's gesture: the router must not press it again. */
 export function noteTapFired(scene: Phaser.Scene, pointer: Phaser.Input.Pointer): void {
   ROUTERS.get(scene)?.tracker.markFired(pointer.id);
@@ -300,6 +308,7 @@ export function onTap(
   const press = new PressArm();
   const scene = zone.scene;
   const fire = (pointer: Phaser.Input.Pointer): void => {
+    if (releaseIsVoid(scene, pointer)) return;
     noteTapFired(scene, pointer);
     activate(pointer);
   };
