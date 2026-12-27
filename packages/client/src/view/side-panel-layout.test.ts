@@ -15,6 +15,7 @@ import {
   planSideStack,
   scanCrop,
   sidePolygon,
+  sideMarkPlace,
   sideRingShape,
   sideSizes,
   sideTagOf,
@@ -238,4 +239,26 @@ it("rings a whole side along its slant, inside the screen and clear of what stan
     { x: 3, y: 862 },
   ]);
   expect(topRight!.x - footRight!.x).toBe(hero.lean.by);
+});
+
+it("notes what an answer does over a side's picture, clear of a low side's corner tag", () => {
+  const slantRight = [
+    { x: 0, y: 0 },
+    { x: 200, y: 0 },
+    { x: 160, y: 500 },
+    { x: 0, y: 500 },
+  ];
+  expect(sideMarkPlace({ x: 0, y: 0, width: 200, height: 500 }, slantRight, 300)).toMatchObject({
+    labelX: 100,
+    labelFoot: 292,
+  });
+  const low = { x: 400, y: 0, width: 400, height: 160 };
+  expect(sideMarkPlace(low, slantRight, 60).labelX).toBeGreaterThan(600);
+  const slantLeft = [
+    { x: 40, y: 0 },
+    { x: 200, y: 0 },
+    { x: 200, y: 500 },
+    { x: 0, y: 500 },
+  ];
+  expect(sideMarkPlace(low, slantLeft, 60).labelX).toBeLessThan(600);
 });
