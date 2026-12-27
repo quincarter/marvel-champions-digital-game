@@ -19,6 +19,7 @@ import { LOOSE_PLAY_FLOOR } from "../../view/loose-play-area.js";
 import { splitMissionArea } from "../../view/mission-area-layout.js";
 import { logDockWidthFor } from "../../view/log-dock.js";
 import { playSheetColumns, playSheetPad } from "../../view/play-sheet.js";
+import { chatOpeningPlace } from "../../view/room-chat-window.js";
 import { transportLayout } from "../../view/replay-transport-model.js";
 import { resolveAnchor } from "../../view/guide-anchor.js";
 import { boardLayout } from "../board-layout.js";
@@ -251,4 +252,17 @@ it("points a lesson about the villain at his own side", () => {
   expect(resolveAnchor({ kind: "zone", id: "villain" }, anchorTable(SCREENS.desktop, options), frame)?.rect).toEqual(
     boardLayout(SCREENS.desktop, options).sides!.villain.rect,
   );
+});
+
+it.each([
+  [1280, 720],
+  [1440, 900],
+  [2560, 1440],
+])("opens room chat clear of both sides, the schemes and the villain phase at %ix%i", (width, height) => {
+  const layout = boardLayout(screen(width, height), { playerCount: 1 });
+  // The window's size: `mc-dialog.styles.ts`, a `movable` box.
+  const chat = { ...chatOpeningPlace(layout)!, width: 360, height: 420 };
+  for (const rect of [layout.sides!.hero.rect, layout.sides!.villain.rect, layout.zones.threat!])
+    expect(rectsOverlap(chat, rect)).toBe(false);
+  expect(chat.x + chat.width).toBeLessThan(width - villainDockWidthFor(width));
 });
