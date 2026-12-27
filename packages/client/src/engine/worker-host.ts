@@ -8,7 +8,7 @@
  */
 
 import { withLoadedPacks } from "../packs/game-packs.js";
-import type { BasicPowerRef, Command, LegalActions, PlayerId } from "@mc/engine";
+import type { BasicPowerRef, Command, LegalActions, OutcomePreview, PlayerId } from "@mc/engine";
 import type { SaveMeta } from "./game-storage.js";
 import type { RoomPlayRecord } from "./room-play.js";
 import type {
@@ -106,6 +106,12 @@ export class WorkerEngineHost implements EngineHost {
     const response = await this.#request({ kind: "judgePayment", id: this.#id(), playerId, payment });
     if (response.kind !== "paymentJudged") throw new Error(`unexpected reply ${response.kind}`);
     return response.judged;
+  }
+
+  async preview(command: Command, version: number): Promise<OutcomePreview | null> {
+    const response = await this.#request({ kind: "preview", id: this.#id(), command, version });
+    if (response.kind !== "previewed") throw new Error(`unexpected reply ${response.kind}`);
+    return response.preview;
   }
 
   subscribe(listener: UpdateListener): () => void {

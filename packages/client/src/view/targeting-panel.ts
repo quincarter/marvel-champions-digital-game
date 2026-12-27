@@ -19,7 +19,6 @@ import {
   getInstance,
   isMinion,
   maxHitPoints,
-  preview,
   remainingHitPoints,
   type BlockedTarget,
   type BoostedPowerPreview,
@@ -39,15 +38,28 @@ import { artFor, type ArtSource } from "../art/art-source.js";
 import { attackAmountsOf, sharedAdditional } from "./attack-amount.js";
 import { attackRefusalWording } from "./attack-bar.js";
 import { breakPointOf } from "./break-point.js";
-import { retaliateWarningOf } from "./combat-reminders.js";
+import { provisionalRetaliateOf, retaliateWarningOf } from "./combat-reminders.js";
+import { askPreview, PREVIEW_PENDING, PREVIEW_UNAVAILABLE, type PreviewAnswer } from "./previews.js";
 import { engagedNameOf, enemyTableOrder, faceOf, statusPips, type StatusPip } from "./board-model.js";
 import { exclusionWording, exclusionWordingFor } from "./highlights.js";
 import { iconHoldersFirst } from "./icon-loss-targets.js";
 import { hpFraction } from "./hp-format.js";
 import { cardName } from "./names.js";
 
+/** Room kept past a pending outcome's placeholder: most outcomes are one or two lines. */
+const PENDING_LINES = 1;
+/** And past a provisional Retaliate warning, whose definite wording is longer. */
+const RETALIATE_LINES = 1;
+
 /** One legal target, aimed at and worded. */
 export interface TargetOption {
+  /**
+   * Set while the outcome is still being worked out (`lines` holds its place): how many lines beyond that a surface
+   * keeps room for, so nothing moves when the words arrive.
+   */
+  readonly pendingLines?: number;
+  /** Its outcome could not be worked out: it is offered with none, and no room is held for one. */
+  readonly unavailable?: true;
   readonly instanceId: InstanceId;
   readonly name: string;
   /** What choosing this target does, worded from the engine's own preview — never a rule restated. */
@@ -153,12 +165,19 @@ export function targetingPanelOf(
     attacker === null ? null : attackAmountsOf(state, deps, action.example.playerId, attacker, action.targets);
   const differs = amounts !== null && sharedAdditional(amounts) === null;
   const options = targetOrderOf(state, deps, action).map((instanceId) => {
-    const result = preview(state, buildCommand(instanceId), deps);
+    const result = askPreview(state, buildCommand(instanceId), deps);
     const amount = differs ? amounts.get(instanceId) : undefined;
     const extraLine = amount ? t("attackAmount.target", { total: amount.stat + amount.additional }) : null;
     const option = optionOf(state, instanceId, result, deps, extraLine);
-    const retaliate = attacker === null ? null : retaliateWarningOf(state, deps, attacker, instanceId, result);
-    return retaliate ? { ...option, warning: retaliate.text } : option;
+    if (attacker === null) return option;
+    if (result && result !== PREVIEW_UNAVAILABLE) {
+      const retaliate = retaliateWarningOf(state, deps, attacker, instanceId, result);
+      return retaliate ? { ...option, warning: retaliate.text } : option;
+    }
+    // One tap commits on touch, so what is known without the preview is said at once.
+    const warning = provisionalRetaliateOf(state, deps, attacker, instanceId);
+    if (!warning) return option;
+    return { ...option, warning, ...(result ? {} : { pendingLines: PENDING_LINES + RETALIATE_LINES }) };
   });
   // The attacker's bar (Encased in Ice) is named, not the engine's one message for every refused attack.
   const blocked =
@@ -210,14 +229,15 @@ function minionLine(
   state: GameState,
   instanceId: InstanceId,
   deps: EngineDeps,
-  lines: readonly string[],
+  /** Null while the outcome is not known: whether it will say the HP isn't either, so this doesn't yet. */
+  lines: readonly string[] | null,
 ): string | null {
   if (!isMinion(state, instanceId)) return null;
   const engaged = engagedNameOf(state, getInstance(state, instanceId)?.engagedWith ?? null);
   const current = remainingHitPoints(state, instanceId, deps);
   const max = maxHitPoints(state, instanceId, deps);
   // Only the target's own lines start with its HP; another card's are prefixed with that card's name.
-  const said = lines.some((line) => /^(\d+|∞) HP\b/.test(line));
+  const said = lines === null || lines.some((line) => /^(\d+|∞) HP\b/.test(line));
   const hp = said || current === undefined || max === undefined ? null : `${hpFraction(Math.max(0, current), max)} HP`;
   const parts = [engaged ? `Engaged with ${engaged}` : null, hp].filter((part) => part !== null);
   return parts.length > 0 ? parts.join(" · ") : null;
@@ -226,18 +246,24 @@ function minionLine(
 function optionOf(
   state: GameState,
   instanceId: InstanceId,
-  result: OutcomePreview,
+  /** Null while it is being worked out, or unavailable (`view/previews.ts`). */
+  result: PreviewAnswer,
   deps: EngineDeps,
   /** A line ahead of the outcome ("3 damage with this attack"), when the amount depends on the target. */
   lead: string | null = null,
 ): TargetOption {
-  const outcome = outcomeLines(
-    result,
-    (id) => cardName(state, id),
-    instanceId,
-    (id) => breakPointOf(state, id, deps),
-  );
-  const minion = minionLine(state, instanceId, deps, outcome);
+  const known = result === PREVIEW_UNAVAILABLE ? null : result;
+  const outcome = known
+    ? outcomeLines(
+        known,
+        (id) => cardName(state, id),
+        instanceId,
+        (id) => breakPointOf(state, id, deps),
+      )
+    : result === PREVIEW_UNAVAILABLE
+      ? []
+      : [PREVIEW_PENDING];
+  const minion = minionLine(state, instanceId, deps, result ? outcome : null);
   const lines = [minion, lead, ...outcome].filter((line): line is string => line !== null);
   return {
     instanceId,
@@ -246,7 +272,9 @@ function optionOf(
     confirmLine: confirmLineOf(lines),
     art: artOf(state, instanceId),
     ...statusesOf(state, instanceId),
-    ...burstOf(result, instanceId),
+    ...(known ? burstOf(known, instanceId) : {}),
+    ...(result === null ? { pendingLines: PENDING_LINES } : {}),
+    ...(result === PREVIEW_UNAVAILABLE ? { unavailable: true } : {}),
   };
 }
 

@@ -1,0 +1,27 @@
+/**
+ * How a view model asks what a command would do (the engine's `preview`): synchronously, getting the answer, "not
+ * known yet" (null) or "there is none to show" (`PREVIEW_UNAVAILABLE`). In the app the preview service (`engine/preview-service.ts`) answers, working each outcome out off
+ * the main thread and telling the scenes when answers arrive: one probe is a whole `applyCommand`, and a handful of
+ * targets asked in one draw froze a phone for more than a second. With no service installed (tests, headless tools) the
+ * engine is asked there and then.
+ */
+import { preview, type Command, type EngineDeps, type GameState, type OutcomePreview } from "@mc/engine";
+
+/** Asking failed (or was given up on): the card is drawn with no outcome, and no room is held for one. */
+export const PREVIEW_UNAVAILABLE = "unavailable";
+
+export type PreviewAnswer = OutcomePreview | null | typeof PREVIEW_UNAVAILABLE;
+
+export type PreviewAsk = (state: GameState, command: Command, deps: EngineDeps) => PreviewAnswer;
+
+let source: PreviewAsk = preview;
+
+export const askPreview: PreviewAsk = (state, command, deps) => source(state, command, deps);
+
+/** The app's service takes over the answers; no argument puts the engine's own back (tests). */
+export function setPreviewSource(next: PreviewAsk = preview): void {
+  source = next;
+}
+
+/** What stands where an outcome will be, until it is known. */
+export const PREVIEW_PENDING = "…";

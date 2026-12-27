@@ -700,8 +700,9 @@ export class BoardController {
   /**
    * The targeting panel (docs/phase4-screen-gaps.md §3 "W5"): each legal target's outcome and why every other card
    * in play isn't one, or null outside target-select mode. Built fresh on every call rather than cached on the
-   * selection, since a preview must always reflect the state as it is right now (`preview()`'s own doc comment) —
-   * cheap enough to do so, at well under a millisecond per candidate target.
+   * selection, since a preview must always reflect the state as it is right now (`preview()`'s own doc comment). The
+   * previews themselves are asked through `view/previews.ts`, which keeps each answer until the state changes: one is
+   * a whole `applyCommand`.
    */
   targetingPanel(): TargetingPanel | null {
     const { game, perspectiveId } = appSession().store.state;
