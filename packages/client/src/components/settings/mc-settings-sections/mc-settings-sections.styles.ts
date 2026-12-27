@@ -14,10 +14,15 @@ export const McSettingsSectionsStyles = css`
     --mc-heading-size: 30px;
     --mc-heading-rule: transparent;
   }
-  /* The narrowest phones: a long heading ("Contenido personalizado") stays whole. */
+  /* Phones: a long heading ("Contenido personalizado") stays whole. */
   @container mc-screen (max-width: 500px) {
     mc-section-heading {
       --mc-heading-size: 26px;
+    }
+  }
+  @container mc-screen (max-width: 340px) {
+    mc-section-heading {
+      --mc-heading-size: 23px;
     }
   }
   /* The last row of a section has no row under it to be parted from. */

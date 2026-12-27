@@ -186,8 +186,9 @@ export class McButton extends LitElement {
     const label = this.renderRoot.querySelector<HTMLElement>(".label");
     if (!label || this.clientWidth === 0) return;
     label.style.fontSize = "";
-    // A hugging button takes its width from the word, so there is nothing to fit it to.
-    if (this.hug) return;
+    // A hugging button takes its width from the word, so there is nothing to fit it to; a page's tabs are sized together by
+    // their rail (`mc-tab-rail`).
+    if (this.hug || this.kind === "tab") return;
     const style = getComputedStyle(label);
     // A primary call to action shrinks to fit only down to a size still read at a glance.
     const floor =
@@ -196,9 +197,7 @@ export class McButton extends LitElement {
     // chevron out of it), else the button less its own padding (`--mc-button-pad-inline` may widen it).
     const text = this.row ? this.renderRoot.querySelector<HTMLElement>(".text") : null;
     // At least 16px, as the client's Phaser button keeps; a wider padding (a footer's label-sized pair) is the room it keeps.
-    // A page's tab is as wide as its word needs, so its own padding is all it keeps.
-    const spare = this.kind === "tab" ? this.#padding() : Math.max(16, this.#padding());
-    const room = text ? text.clientWidth : this.clientWidth - spare;
+    const room = text ? text.clientWidth : this.clientWidth - Math.max(16, this.#padding());
     let size = parseFloat(style.fontSize);
     if (this.wrap && this.grow) return;
     if (this.wrap) {

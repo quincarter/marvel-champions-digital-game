@@ -160,6 +160,20 @@ describe("pageStep", () => {
     expect(display("frame:120", "down")).toBe("mode:off");
   });
 
+  // The Table view tiles at the left, choices at the right under them, then a switch across the page.
+  test("Down from a left-hand tile takes the choice under it, not the full-width switch in its column", () => {
+    const tiles = stepIn(
+      new Map([
+        ["tile:a", row(rect(0, 120, 240, 160))],
+        ["tile:b", row(rect(250, 120, 240, 160))],
+        ["choice", row(rect(600, 300))],
+        ["switch", row(rect(0, 360, 1000, 60))],
+      ]),
+    );
+    expect(tiles("tile:a", "down")).toBe("choice");
+    expect(tiles("switch", "up")).toBe("choice");
+  });
+
   test("Left and Right end with the line, and a row hidden behind the tabs is not beside them", () => {
     expect(step("fit", "right")).toBe("large");
     expect(step("fit", "left")).toBeNull();
