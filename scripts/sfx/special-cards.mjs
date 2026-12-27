@@ -2,67 +2,8 @@
  * The sounds of the special cards' and campaigns' animations (#659): extra decks, weather, Deadpool's games, team-ups
  * and what each campaign box does of its own. Written as `table-animations.mjs` is, one sound to a moment.
  */
-import { fwup, shimmer, slap, take, thud, whoosh } from "./parts.mjs";
-import {
-  Mix,
-  drive,
-  filter,
-  gain,
-  glide,
-  line,
-  pink,
-  pluck,
-  random,
-  shape,
-  struck,
-  sum,
-  tone,
-  white,
-} from "./synth.mjs";
-
-/** Metal struck: partials that never line up into a note. */
-const clank = (hz, decay) =>
-  struck(decay * 5, [
-    [hz, 0.5, decay],
-    [hz * 1.51, 0.4, decay * 0.8],
-    [hz * 2.27, 0.35, decay * 0.6],
-    [hz * 3.43, 0.25, decay * 0.4],
-    [hz * 5.1, 0.15, decay * 0.25],
-  ]);
-
-/** Brass-like notes held together: stacked harmonics that open up, then soften. */
-const brass = (seconds, notes, bright = 2400) =>
-  filter(
-    drive(
-      sum(...notes.flatMap((hz) => [1, 2, 3, 4].map((n) => gain(tone(seconds, hz * n * (1 + n * 0.0007)), 0.4 / n)))),
-      1.4,
-    ),
-    "low",
-    glide([
-      [0, 500],
-      [0.06, bright],
-      [seconds, 600],
-    ]),
-  );
-
-/** Short ticks scattered at random, thinning out where `density` (0 to 1, over time) falls: rain, ice or crackle. */
-const scatter = (seconds, seed, density, hz, most = 90) => {
-  const next = random(seed);
-  let spark = 0;
-  const hiss = filter(white(seconds, seed + 1), "band", hz, 1.4);
-  return hiss.map((x, i) => {
-    const t = i / 44_100;
-    if (Math.abs(next()) < (density(t) * most) / 44_100) spark = 0.4 + Math.abs(next()) * 0.6;
-    spark *= 0.9965;
-    return x * spark;
-  });
-};
-
-const leftToRight = (seconds) =>
-  line([
-    [0, -0.8],
-    [seconds, 0.8],
-  ]);
+import { brass, clank, fwup, leftToRight, scatter, shimmer, slap, take, thud, whoosh } from "./parts.mjs";
+import { Mix, drive, filter, gain, glide, line, pink, pluck, shape, struck, sum, tone, white } from "./synth.mjs";
 
 export const SPECIAL_RECIPES = {
   // Shared by many cards

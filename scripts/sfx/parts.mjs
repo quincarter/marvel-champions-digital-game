@@ -1,7 +1,22 @@
 /** The pieces the sound recipes are built from: air, card stock, taps, thuds and chimes, over `synth.mjs`. */
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { RATE, drive, filter, gain, glide, line, pink, pluck, shape, struck, sum, tone, white } from "./synth.mjs";
+import {
+  RATE,
+  drive,
+  filter,
+  gain,
+  glide,
+  line,
+  pink,
+  pluck,
+  random,
+  shape,
+  struck,
+  sum,
+  tone,
+  white,
+} from "./synth.mjs";
 
 /** Air moving past: pink noise through a band that sweeps up and back, loudest at `peak` seconds. */
 export const whoosh = (seconds, peak, seed, { low = 300, high = 2600, q = 1.1, tail = seconds - peak } = {}) => {
@@ -122,3 +137,47 @@ export const flip = (mix, card, turn, speed = 0.9) =>
   mix
     .add(fwup(card + 1, { speed: 1.15, peak: 0.04 }), 0, 0.45)
     .add(fwup(card, { speed, peak: 0.06 }), turn - 0.06, 1.1);
+
+/** Metal struck: partials that never line up into a note. */
+export const clank = (hz, decay) =>
+  struck(decay * 5, [
+    [hz, 0.5, decay],
+    [hz * 1.51, 0.4, decay * 0.8],
+    [hz * 2.27, 0.35, decay * 0.6],
+    [hz * 3.43, 0.25, decay * 0.4],
+    [hz * 5.1, 0.15, decay * 0.25],
+  ]);
+
+/** Brass-like notes held together: stacked harmonics that open up, then soften. */
+export const brass = (seconds, notes, bright = 2400) =>
+  filter(
+    drive(
+      sum(...notes.flatMap((hz) => [1, 2, 3, 4].map((n) => gain(tone(seconds, hz * n * (1 + n * 0.0007)), 0.4 / n)))),
+      1.4,
+    ),
+    "low",
+    glide([
+      [0, 500],
+      [0.06, bright],
+      [seconds, 600],
+    ]),
+  );
+
+/** Short ticks scattered at random, thinning out where `density` (0 to 1, over time) falls: rain, ice or crackle. */
+export const scatter = (seconds, seed, density, hz, most = 90) => {
+  const next = random(seed);
+  let spark = 0;
+  const hiss = filter(white(seconds, seed + 1), "band", hz, 1.4);
+  return hiss.map((x, i) => {
+    const t = i / 44_100;
+    if (Math.abs(next()) < (density(t) * most) / 44_100) spark = 0.4 + Math.abs(next()) * 0.6;
+    spark *= 0.9965;
+    return x * spark;
+  });
+};
+
+export const leftToRight = (seconds) =>
+  line([
+    [0, -0.8],
+    [seconds, 0.8],
+  ]);

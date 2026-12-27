@@ -221,24 +221,24 @@ export const RECIPES = {
     level: -20,
     hit: 0.12,
     make: (seed) =>
-      flip(new Mix(1.15), 1, 0.12, 0.72)
-        .add(thud(0.6, seed + 1, { from: 115, to: 49, decay: 0.16, grit: 0.4, dull: 500 }), 0.125, 0.55)
+      flip(new Mix(1.1), 1, 0.12, 0.72)
         .add(
           shape(
             filter(
-              sum(tone(0.95, 146.8), tone(0.95, 155.6), gain(tone(0.95, 220), 0.7)),
+              drive(sum(tone(0.8, 98), tone(0.8, 138.6), gain(tone(0.8, 196), 0.6)), 2.2),
               "low",
               glide([
-                [0, 1500],
-                [0.7, 300],
+                [0, 2400],
+                [0.45, 350],
               ]),
             ),
-            pluck(0.05, 0.24),
+            pluck(0.006, 0.15),
           ),
-          0.12,
-          0.24,
+          0.125,
+          0.55,
         )
-        .room(0.5, 0.7, 2200),
+        .add(thud(0.5, seed + 1, { from: 160, to: 49, decay: 0.12, grit: 0.9 }), 0.125, 0.7)
+        .room(0.4, 0.5, 2600),
   },
   "boost-bonus": {
     level: -19,
@@ -511,59 +511,5 @@ export const RECIPES = {
       for (let i = 0; i < 4; i++) mix.add(fwup(i, { speed: 1.35 - i * 0.07, peak: 0.03 }), i * 0.032, 0.55);
       return mix.add(fwup(1, { speed: 0.85 }), 0.1, 1).room(0.12, 0.15);
     },
-  },
-};
-
-/** Second versions to choose between while the sounds are being picked. */
-export const OPTIONS = {
-  lunge: {
-    ...RECIPES.lunge,
-    level: -19,
-    make: (seed) =>
-      new Mix(0.56)
-        .add(whoosh(0.5, 0.375, seed, { low: 130, high: 1300, tail: 0.1 }), 0, 1.3)
-        .add(whoosh(0.3, 0.2, seed + 1, { low: 900, high: 4200, q: 2, tail: 0.06 }), 0.18, 0.35)
-        .room(0.15, 0.2),
-  },
-  "encounter-reveal": {
-    ...RECIPES["encounter-reveal"],
-    make: (seed) =>
-      flip(new Mix(1.1), 1, 0.12, 0.72)
-        .add(
-          shape(
-            filter(
-              drive(sum(tone(0.8, 98), tone(0.8, 138.6), gain(tone(0.8, 196), 0.6)), 2.2),
-              "low",
-              glide([
-                [0, 2400],
-                [0.45, 350],
-              ]),
-            ),
-            pluck(0.006, 0.15),
-          ),
-          0.125,
-          0.55,
-        )
-        .add(thud(0.5, seed + 1, { from: 160, to: 49, decay: 0.12, grit: 0.9 }), 0.125, 0.7)
-        .room(0.4, 0.5, 2600),
-  },
-  "token-lands": {
-    ...RECIPES["token-lands"],
-    make: (seed) =>
-      new Mix(0.75)
-        .add(thud(0.4, seed + 1, { from: 170, to: 80, decay: 0.07, grit: 0.9, dull: 1500 }), 0.01, 0.9)
-        .add(slap(seed + 2, { bright: 1700, body: 190, weight: 1, decay: 0.022 }), 0.01, 0.8)
-        .add(shimmer(0.55, [523, 784, 1047], { step: 0.045, decay: 0.12 }), 0.06, 0.12)
-        .room(0.3, 0.35),
-  },
-  "form-grow": {
-    ...RECIPES["form-grow"],
-    make: (seed) =>
-      new Mix(1)
-        // Three stretches, each bigger than the last.
-        .add(whoosh(0.3, 0.2, seed, { low: 200, high: 900 }), 0, 0.6)
-        .add(whoosh(0.32, 0.22, seed + 1, { low: 220, high: 1400 }), 0.2, 0.8)
-        .add(whoosh(0.36, 0.3, seed + 2, { low: 240, high: 2200, tail: 0.05 }), 0.43, 1)
-        .room(0.35, 0.35, 2600),
   },
 };

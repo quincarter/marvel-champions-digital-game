@@ -10,14 +10,13 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { SPECIAL_RECIPES } from "./sfx/special-cards.mjs";
-import { OPTIONS, RECIPES } from "./sfx/table-animations.mjs";
+import { RECIPES } from "./sfx/table-animations.mjs";
 import { wav } from "./sfx/synth.mjs";
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     out: { type: "string", default: "packages/client/src/audio/sfx/animations" },
-    options: { type: "boolean" },
   },
 });
 mkdirSync(values.out, { recursive: true });
@@ -36,4 +35,3 @@ function write(name, recipe) {
 
 const wanted = (name) => positionals.length === 0 || positionals.includes(name);
 for (const [name, recipe] of Object.entries({ ...RECIPES, ...SPECIAL_RECIPES })) if (wanted(name)) write(name, recipe);
-if (values.options) for (const [name, recipe] of Object.entries(OPTIONS)) if (wanted(name)) write(`${name}--b`, recipe);
