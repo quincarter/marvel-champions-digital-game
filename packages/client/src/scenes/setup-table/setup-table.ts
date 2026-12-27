@@ -13,6 +13,7 @@ import { t } from "../../i18n/translate.js";
 import { seatContext } from "../../view/seat-context.js";
 import { roomState } from "../../platform/room.js";
 import { appSession } from "../../session.js";
+import { cardSizeFactor } from "../../settings.js";
 import { boardLayout } from "../../table-layouts/board-layout.js";
 import { chooseTableLayout, currentTableLayout, tableLayoutEntry } from "../../table-layouts/index.js";
 import type { TableSetting } from "../../table-layouts/table-layout.js";
@@ -427,6 +428,7 @@ export class SetupTable {
       piles: drawn.layout.zones.myPiles,
       count,
       others: others.length,
+      cardScale: cardSizeFactor(appSession().settings.cardSize),
     });
 
     const cardObjects = new Map<string, Based[]>();

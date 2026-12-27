@@ -89,6 +89,8 @@ export interface SpecialInput {
   readonly deckOf: (id: InstanceId) => string | null;
   /** The character is drawn as a whole side of the table, whose own picture changes (`view/side-picture.ts`). */
   readonly onSide: (id: InstanceId) => boolean;
+  /** The seat whose hero is drawn: nobody else's change of form shows, so none is waited for. Null for every seat. */
+  readonly seat: PlayerId | null;
 }
 
 /** How long a stamped word stays up. */
@@ -219,6 +221,7 @@ export function planSpecialMoves(
   let claims: number | null = null;
   let moves = 0;
   const changedForm = new Set(events.flatMap((e) => (e.type === "additionalFormChanged" ? [e.playerId] : [])));
+  const shows = (playerId: PlayerId): boolean => input.seat === null || playerId === input.seat;
   for (const event of events) {
     if (event.type === "cardMoved") {
       const deck = secondDeckOf(event, input.deckOf(event.instanceId));
@@ -276,6 +279,7 @@ export function planSpecialMoves(
         ],
       });
     } else if (event.type === "formChanged") {
+      if (!shows(event.playerId)) continue;
       const face = input.identity(event.playerId);
       // A form card's change says the style of its own.
       if (!face || (changedForm.has(event.playerId) && event.to === "hero")) continue;
@@ -290,6 +294,7 @@ export function planSpecialMoves(
       // A side shows the giant itself as it grows, so the table is let go before it lands.
       found.push(style === "grow" && input.onSide?.(face.id) ? { ...change, release: SIDE_GROW_SWAP_MS } : change);
     } else if (event.type === "additionalFormChanged") {
+      if (!shows(event.playerId)) continue;
       const face = input.identity(event.playerId);
       const card = event.instanceId;
       const times = FORM_TIMES.flip;
@@ -377,10 +382,11 @@ function formAct(
   source: InstanceId | null,
 ): Found {
   const times = FORM_TIMES[style];
+  const wordAt = style === "flip" ? FLIP_WORD_AT : times.turn;
   return {
     face: { key: `form:${card}`, plain: style === "flip" },
     on: card,
-    length: times.total,
+    length: word ? Math.max(times.total, wordAt + WORD_MS) : times.total,
     release: times.turn,
     place: (start) => [
       {
@@ -393,7 +399,7 @@ function formAct(
         source,
         start,
         turn: start + times.turn,
-        wordAt: start + (style === "flip" ? FLIP_WORD_AT : times.turn),
+        wordAt: start + wordAt,
         end: start + times.total,
         tableAt: 0,
       },
