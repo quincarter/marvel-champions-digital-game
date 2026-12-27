@@ -394,8 +394,9 @@ function drawBox(
       rect,
       ...(loud ? { tint: { fill: signal.caution.hex, ink: surface.ink.hex } } : {}),
       enabled,
-      // A long name is never cut: it wraps, and steps down a size until all of it is inside.
-      wrap: true,
+      // A long name is never cut: it wraps, and steps down a size until all of it is inside. In a low dock an answer
+      // keeps its two lines and shrinks to the button's width.
+      wrap: side || !answer.sub,
       wrapFit: true,
       onClick: answer.onPress,
     });
