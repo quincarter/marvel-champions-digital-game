@@ -181,6 +181,31 @@ test("the arrows keep to their line, and Down from a tab opens on the page's fir
   for (let i = 0; i < 6; i++) await pressKey(page, "ArrowLeft");
   await pressKey(page, "ArrowUp");
   expect(await focus()).toBe("search-toggle");
+  // Up from the first setting is the open tab, whatever tab is drawn over it.
+  await pressKey(page, "ArrowDown");
+  await pressKey(page, "f");
+  await pressKey(page, "ArrowDown");
+  const opened = await focus();
+  expect(opened).toMatch(/^row:/);
+  await pressKey(page, "ArrowUp");
+  const tab = await focus();
+  expect(tab).toMatch(/^tab:/);
+  await expect(body(page).locator(`[data-stop="${tab}"]`)).toHaveAttribute("aria-selected", "true");
+
+  // A page scrolled so that a full-width setting lies behind the tabs: they still lead to each other and to the bar.
+  await body(page).locator('[data-stop="tab:display"]').click();
+  for (let top = 60; top <= 300; top += 40) {
+    // To the next tab and back puts the ring on Display, with the page at its top.
+    await pressKey(page, "f");
+    await pressKey(page, "r");
+    await page.locator('[data-key="settings-body"]').evaluate((el, y) => el.scrollTo(0, y), top);
+    expect(await focus()).toBe("tab:display");
+    await pressKey(page, "ArrowRight");
+    expect(await focus(), `Right, scrolled ${top}`).toBe("tab:sound");
+    await pressKey(page, "ArrowLeft");
+    await pressKey(page, "ArrowUp");
+    expect(await focus(), `Up, scrolled ${top}`).toBe("search-toggle");
+  }
 });
 
 test("the search button stays put under a mouse that rests on it, and opens the search", async ({ page }, info) => {

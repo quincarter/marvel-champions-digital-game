@@ -43,6 +43,7 @@ function layerOf(from: Node): HTMLElement | null {
  * @attr right - The small caption at the right edge, already translated.
  * @attr compact - A phone's smaller bar (a 22px title, 12px padding, a glyph-less Back).
  * @attr italic - The title set in italics (Seats, Decks).
+ * @attr steady - The worded close keeps its glyph's room while the glyph is away, so what sits before it holds still.
  * @attr tone - `ink` (the ink bar, the default) or `paper` (no ground of its own: a page heading on the paper, as the Deck builder's).
  * @prop backGlyph - The Back button's glyph (`HintGlyph`), or null. In the close variant, the glyph (`ControlGlyph`) hung
  *   after the title.
@@ -66,6 +67,7 @@ export class McTopBar extends LitElement {
     right: { type: String },
     compact: { type: Boolean, reflect: true },
     italic: { type: Boolean, reflect: true },
+    steady: { type: Boolean },
     tone: { type: String, reflect: true },
     backGlyph: { attribute: false },
   };
@@ -80,6 +82,7 @@ export class McTopBar extends LitElement {
   declare right: string;
   declare compact: boolean;
   declare italic: boolean;
+  declare steady: boolean;
   declare tone: "ink" | "paper";
   declare backGlyph: HintGlyph | ControlGlyph | null;
   #resize: ResizeObserver | null = null;
@@ -99,6 +102,7 @@ export class McTopBar extends LitElement {
     this.right = "";
     this.compact = false;
     this.italic = false;
+    this.steady = false;
     this.tone = "ink";
     this.backGlyph = null;
   }
@@ -205,7 +209,7 @@ export class McTopBar extends LitElement {
     ></mc-hint-button>`;
   }
 
-  /** The worded close: the last control of the bar. It is `steady`, since it moves the ones before it. */
+  /** The worded close: the last control of the bar. */
   #word() {
     if (!this.backLabel || this.variant !== "close-word") return nothing;
     return html`<mc-hint-button
@@ -215,7 +219,7 @@ export class McTopBar extends LitElement {
       kind="onInk"
       plain
       hug
-      steady
+      ?steady=${this.steady}
       .label=${this.backLabel}
       .glyph=${this.backGlyph as HintGlyph | null}
     ></mc-hint-button>`;
