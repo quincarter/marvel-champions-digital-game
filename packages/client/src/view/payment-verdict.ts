@@ -79,6 +79,7 @@ export function judgePayment(
           payment.costChoices,
           payment.abilityId,
           payment.x,
+          payment.into,
         )
       : tryPayment(
           state,

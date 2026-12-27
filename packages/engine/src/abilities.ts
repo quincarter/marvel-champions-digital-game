@@ -2757,12 +2757,17 @@ export type RuleSpec =
    * area (`attachmentReachOf`), however the upgrade enters play. The upgrade is then in the area with its host, under
    * no player's control. Whether its abilities do anything there is the closed area's question, not this rule's
    * (`AbilityDefinition.reaches`, §4.1 Q19 = B).
+   *
+   * `attachmentHosts`: which cards in the area an upgrade may take as its host, when the permission names them ("to
+   * allies in the mission area"). A card there that does not match is no host, whatever the upgrade's text says; absent,
+   * any card there that text allows is one.
    */
   | {
       readonly kind: "playDestination";
       readonly cards: TargetQuery;
       readonly area: string;
       readonly attachments?: TargetQuery;
+      readonly attachmentHosts?: TargetQuery;
       readonly while?: Predicate;
     }
   /**

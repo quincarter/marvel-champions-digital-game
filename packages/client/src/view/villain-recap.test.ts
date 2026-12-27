@@ -5,7 +5,7 @@ import { LocalEngineHost } from "../engine/local-host.js";
 import { playConcussiveBlastGame } from "../store/dev-concussive-blast-game.js";
 import { SessionStore } from "../store/session-store.js";
 import { villainRecapOf, type VillainRecap } from "./villain-recap.js";
-import { appendWalkthrough, emptyWalkthrough, type Walkthrough } from "./villain-walkthrough.js";
+import { appendWalkthrough, emptyWalkthrough, type Walkthrough, type WalkthroughBeat } from "./villain-walkthrough.js";
 
 interface Played {
   readonly walkthrough: Walkthrough;
@@ -68,6 +68,28 @@ describe("villainRecapOf", () => {
     expect(recap.columns.map((c) => c.number)).toEqual([1, 2, 3, 4, 5]);
   });
 
+  test("no NO DAMAGE for a hero who took damage and healed all of it", () => {
+    const { walkthrough, before, after, viewer } = played;
+    const identity = after.players.find((p) => p.playerId === viewer)!.identity.instanceId;
+    const same = (hurt: Partial<WalkthroughBeat>) =>
+      villainRecapOf(
+        {
+          ...walkthrough,
+          steps: walkthrough.steps.map((step) => ({
+            ...step,
+            beats: step.beats.map(({ hurt: _, ...beat }, at) => (at === 0 ? { ...beat, ...hurt } : beat)),
+          })),
+        },
+        after,
+        after,
+        viewer,
+        POOL_DEPS,
+      ).changes.find((c) => c.kind === "hp")!;
+    expect(before).not.toBeNull();
+    expect(same({}).note).toBe("NO DAMAGE");
+    expect(same({ hurt: identity })).toMatchObject({ note: null, from: same({}).to });
+  });
+
   test("tiles: scheme threat, the viewer's HP first, the encounter deck, then the highlighted first player", () => {
     expect(recap.changes.map((c) => c.kind)).toEqual(["threat", "hp", "encounterDeck", "firstPlayer"]);
     const [threat, hp, deck, first] = recap.changes;
@@ -81,9 +103,13 @@ describe("villainRecapOf", () => {
     expect(first).toMatchObject({ label: "FIRST PLAYER", text: "NOW YOU", highlight: true });
   });
 
-  test("a null before-state reads as no change", () => {
+  test("with no state from before the phase, nothing is said about what changed", () => {
     const flat = villainRecapOf(played.walkthrough, null, played.after, played.viewer, POOL_DEPS);
-    for (const tile of flat.changes.filter((c) => c.kind !== "firstPlayer")) expect(tile.from).toBe(tile.to);
+    const tiles = flat.changes.filter((c) => c.kind !== "firstPlayer");
+    expect(tiles.map((c) => [c.kind, c.from, c.to, c.note])).toEqual(
+      recap.changes.filter((c) => c.kind !== "firstPlayer").map((c) => [c.kind, null, c.to, null]),
+    );
+    expect(flat.columns[4]!.entries[0]!.headline).toBe("First player: you");
   });
 
   test("step 1 holds the threat placed; step 2 one entry per activation with its numbers", () => {
@@ -124,6 +150,10 @@ describe("villainRecapOf: retaliate (#444)", () => {
     const attack = recap.columns[1]!.entries.find((entry) => entry.headline === "Rhino attacks you")!;
     expect(attack.effects).toEqual(["Retaliate: Rhino took 1 damage from Black Panther (T'Challa)."]);
     expect(played.after.instances[played.after.activeVillainId!]!.damage).toBe(1);
+    // Each hit's beat says who took it, which is how the tiles know a hero was hurt.
+    const hurt = played.walkthrough.steps.flatMap((step) => step.beats.flatMap((beat) => beat.hurt ?? []));
+    expect(hurt).toContain(played.after.activeVillainId);
+    expect(hurt).toContain(played.after.players[0]!.identity.instanceId);
   }, 60_000);
 });
 

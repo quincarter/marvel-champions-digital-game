@@ -120,9 +120,8 @@ import {
   undefeatedVillains,
   mainSchemeStates,
   inClosedScenarioPlayArea,
-  scenarioPlayAreaOf,
 } from "./query.js";
-import { attachmentHostCandidates } from "./resolve/index.js";
+import { attachToHostCandidates, upgradeHostCandidates } from "./resolve/index.js";
 import {
   addPools,
   combineRequirements,
@@ -136,7 +135,6 @@ import {
 import { basicPowerCostNeeds } from "./basic-power-uses.js";
 import { dealToCostChoices } from "./deal-to-cost.js";
 import {
-  attachmentReachOf,
   cannotChooseToDiscard,
   costsPayableByAnyPlayer,
   formChangeCostsFor,
@@ -2198,20 +2196,8 @@ function evaluatePlayOf(
     leastX,
   );
   const picks = discardPicks(state, deps, playerId, id, cost);
-  const context: EffectContext = {
-    selfInstanceId: id,
-    controllerId: playerId,
-    event: null,
-    bindings: {},
-    deps,
-    // "Players may attach upgrades to allies in the mission area" (`RuleSpec playDestination.attachments`).
-    ...attachmentReachOf(state, deps, id),
-  };
   // A host at the card's own maximum stays a candidate, so the play command's refusal reaches `blockedTargets`.
-  const candidateHosts =
-    card.type === "upgrade" && card.attachesTo
-      ? attachmentHostCandidates(state, card.attachesTo, context, { ignoreAttachLimits: true })
-      : [];
+  const candidateHosts = attachToHostCandidates(state, deps, id, playerId, { ignoreAttachLimits: true });
   // With no candidate host, one host-less variant lets the engine say why.
   const hosts: readonly (InstanceId | null)[] = candidateHosts.length > 0 ? candidateHosts : [null];
   const restrictions = "playRestrictions" in card ? card.playRestrictions : undefined;
@@ -2576,17 +2562,7 @@ function hostsInArea(
 ): readonly InstanceId[] | null {
   const card = cardOf(state, id);
   if (card?.type !== "upgrade" || !card.attachesTo) return null;
-  const context: EffectContext = {
-    selfInstanceId: id,
-    controllerId: playerId,
-    event: null,
-    bindings: {},
-    deps,
-    reaches: { scenarioPlayArea: area },
-  };
-  return attachmentHostCandidates(state, card.attachesTo, context, opts).filter(
-    (host) => scenarioPlayAreaOf(state, host) === area,
-  );
+  return attachToHostCandidates(state, deps, id, playerId, { ...opts, into: area });
 }
 
 /**
@@ -3509,15 +3485,16 @@ function payableFor(
     const chosen = chosenCostChoiceSet(state, deps, id, playerId, cost, sets, options, printedX);
     const costChoices = mergeChoices(chosen?.costChoices, options.costChoices);
     const controllerId = options.controllerId;
-    const context: EffectContext = {
-      selfInstanceId: id,
-      controllerId: controllerId ?? playerId,
-      event: null,
-      bindings: {},
-      deps,
-    };
+    // The hosts the listing offered (`evaluatePlayOf`, `withDestinations`), so the target the player picked is the one
+    // the command names: in the area the card is played into, or else any its text reaches ("Players may attach upgrades
+    // to allies in the mission area").
+    const under = controllerId ?? playerId;
     const hosts =
-      card?.type === "upgrade" && card.attachesTo ? attachmentHostCandidates(state, card.attachesTo, context) : [];
+      card?.type !== "upgrade" || !card.attachesTo
+        ? []
+        : options.into !== undefined
+          ? (hostsInArea(state, deps, id, under, options.into) ?? [])
+          : upgradeHostCandidates(state, deps, id, under);
     const host = options.target && hosts.includes(options.target) ? options.target : (hosts[0] ?? null);
     const selection = options.costSelection;
     const plan = planCost(state, deps, id, playerId, cost, costChoices ?? {}, NO_RESERVED, selection, null, printedX);

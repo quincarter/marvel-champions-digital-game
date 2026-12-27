@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { fitTileLabel, tileTailVariants } from "./villain-recap-tile.js";
+import { fitTileLabel, tileFigures, tileTailVariants } from "./villain-recap-tile.js";
 import type { RecapChange } from "./villain-recap.js";
 
 const widthOf = (limit: number) => (text: string) => text.length <= limit;
@@ -35,6 +35,19 @@ describe("fitTileLabel", () => {
     expect(label.endsWith(" · YOU")).toBe(true);
     expect(label).toContain("…");
     expect(label.length).toBeLessThanOrEqual(16);
+  });
+});
+
+describe("tileFigures", () => {
+  test("shows the move, and only the number now when it did not move", () => {
+    expect(tileFigures(change({ kind: "hp", from: 10, to: 8 }))).toBe("10 → 8");
+    expect(tileFigures(change({ kind: "hp", from: 10, to: 10 }))).toBe("10");
+    expect(tileFigures(change({ kind: "threat", from: 1, to: 1 }))).toBe("1 → 1");
+  });
+
+  test("a start that is not known is never made up", () => {
+    expect(tileFigures(change({ kind: "hp", from: null, to: 8 }))).toBe("8");
+    expect(tileFigures(change({ kind: "threat", from: null, to: 1 }))).toBe("1");
   });
 });
 

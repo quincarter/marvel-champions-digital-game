@@ -23,18 +23,19 @@ import {
 import type { EngineDeps, GameState, InstanceId, PlayerId } from "@mc/engine";
 import { schemePanel, seatRow } from "./board-model.js";
 import type { CardFace } from "../art/art-source.js";
-import { tPlural } from "../i18n/translate.js";
+import { t, tPlural } from "../i18n/translate.js";
 import { activationHeadline, activationHiddenFace } from "./villain-breakdown.js";
 import { cardName, shortSeatName } from "./names.js";
 import { dealtReasonWords } from "./dealt-pile.js";
 import { activeVillainWording } from "./villain-active-change.js";
 import { mainSchemeCalloutOf } from "./villain-main-scheme.js";
-import type {
-  ActiveVillainChange,
-  ActivationBeat,
-  DealtBefore,
-  Walkthrough,
-  WalkthroughBeat,
+import {
+  stepTitleOf,
+  type ActiveVillainChange,
+  type ActivationBeat,
+  type DealtBefore,
+  type Walkthrough,
+  type WalkthroughBeat,
 } from "./villain-walkthrough.js";
 
 /** One "WHAT CHANGED" tile. */
@@ -42,7 +43,10 @@ export interface RecapChange {
   readonly kind: "threat" | "hp" | "allyHp" | "encounterDeck" | "firstPlayer";
   /** "THE BREAK-IN!", "SPIDER-MAN · YOU", "TIGRA", "2 ALLIES", "ENCOUNTER DECK", "FIRST PLAYER". */
   readonly label: string;
-  /** Before / after the phase; null on the first-player tile, which is a word rather than a number. */
+  /**
+   * Before / after the phase. Both null on a tile that is a word (`text`); `from` alone is null when the state from
+   * before the phase is not known, and then the tile says only where the number stands now.
+   */
   readonly from: number | null;
   readonly to: number | null;
   /** The ceiling printed after the arrow ("/ 14 THREAT", "/ 10"); null when it is not readable. */
@@ -91,7 +95,12 @@ export interface RecapEntry {
   /** Player cards and abilities that answered. Empty means "No responses" (the scene words that). */
   readonly responses: readonly RecapResponse[];
   /** Step 3 only: every card dealt, with its recipient. */
-  readonly dealt: readonly { readonly instanceId: InstanceId; readonly playerId: PlayerId; readonly seat: string }[];
+  readonly dealt: readonly {
+    readonly instanceId: InstanceId;
+    readonly playerId: PlayerId;
+    readonly seat: string;
+    readonly isViewer: boolean;
+  }[];
 }
 
 export interface RecapColumn {
@@ -159,7 +168,7 @@ export function villainRecapOf(
     steps: full.steps.map((step) => ({ ...step, beats: recapBeats(step.beats, before, after) })),
   };
   const seatLabel = (playerId: PlayerId | null | undefined): string | null =>
-    playerId == null ? null : playerId === viewer ? "YOU" : shortSeatName(after, playerId, viewer);
+    playerId == null ? null : playerId === viewer ? t("villainRecap.you") : shortSeatName(after, playerId, viewer);
   const respond = (beat: WalkthroughBeat): RecapResponse => ({
     seat: seatLabel(beat.seatId),
     isViewer: beat.seatId != null && beat.seatId === viewer,
@@ -169,37 +178,37 @@ export function villainRecapOf(
 
   return {
     round: walkthrough.round,
-    changes: changesOf(before, after, viewer, deps),
+    changes: changesOf(full, before, after, viewer, deps),
     columns: walkthrough.steps.map((step) => {
       switch (step.kind) {
         case "placeThreat":
           return {
             number: step.number,
-            title: step.title,
+            title: stepTitleOf(step.kind),
             entries: threatEntries(step.beats, after, respond),
           };
         case "enemyActivations":
           return {
             number: step.number,
-            title: step.title,
+            title: stepTitleOf(step.kind),
             entries: activationEntries(step.beats, after, viewer, respond),
           };
         case "dealEncounterCards":
           return {
             number: step.number,
-            title: step.title,
+            title: stepTitleOf(step.kind),
             entries: dealEntries(walkthrough, after, viewer, seatLabel),
           };
         case "revealEncounterCards":
           return {
             number: step.number,
-            title: step.title,
+            title: stepTitleOf(step.kind),
             entries: revealEntries(walkthrough, step.beats, after, viewer, seatLabel, respond),
           };
         default:
           return {
             number: step.number,
-            title: step.title,
+            title: stepTitleOf(step.kind),
             entries: [passEntry(before, after, viewer)],
           };
       }
@@ -259,7 +268,7 @@ function otherSchemeTiles(
         from: scheme.from,
         to: scheme.to,
         max: scheme.max,
-        note: scheme.max === null ? "THREAT" : null,
+        note: scheme.max === null ? t("villainRecap.threat") : null,
       }),
     );
   }
@@ -268,10 +277,10 @@ function otherSchemeTiles(
   return [
     tile({
       kind: "threat",
-      label: `${moved.length} SCHEMES`,
+      label: t("villainRecap.schemes", { count: moved.length }),
       from: sum((scheme) => scheme.from),
       to: sum((scheme) => scheme.to),
-      note: "THREAT",
+      note: t("villainRecap.threat"),
     }),
   ];
 }
@@ -328,6 +337,7 @@ function allyTiles(before: GameState | null, after: GameState, deps: EngineDeps,
 }
 
 function changesOf(
+  walkthrough: Walkthrough,
   before: GameState | null,
   after: GameState,
   viewer: PlayerId | null,
@@ -344,6 +354,8 @@ function changesOf(
     ...partial,
   });
   const changes: RecapChange[] = [];
+  // Healed back to where it started is not "no damage": the phase's own beats say who was hurt.
+  const hurt = new Set(walkthrough.steps.flatMap((step) => step.beats.map((beat) => beat.hurt)));
 
   const scheme = mainSchemeCalloutOf(after, deps).panel;
   const schemeBefore = before ? mainSchemeCalloutOf(before, deps).panel : null;
@@ -351,7 +363,7 @@ function changesOf(
     tile({
       kind: "threat",
       label: scheme.name.toUpperCase(),
-      from: schemeBefore?.threat ?? scheme.threat,
+      from: schemeBefore?.threat ?? null,
       to: scheme.threat,
       max: scheme.target,
     }),
@@ -365,16 +377,16 @@ function changesOf(
     const now = seatRow(after, player.playerId, deps);
     const was = before && getPlayer(before, player.playerId) ? seatRow(before, player.playerId, deps) : null;
     const to = now.hp?.current ?? null;
-    const from = was?.hp?.current ?? to;
+    const from = was?.hp?.current ?? null;
     const name = shortSeatName(after, player.playerId, null).toUpperCase();
     changes.push(
       tile({
         kind: "hp",
-        label: player.playerId === viewer ? `${name} · YOU` : name,
+        label: player.playerId === viewer ? t("villainRecap.nameYou", { name }) : name,
         from,
         to,
         max: now.hp?.max ?? null,
-        note: from === to ? "NO DAMAGE" : null,
+        note: from !== null && from === to && !hurt.has(player.identity.instanceId) ? t("villainRecap.noDamage") : null,
         playerId: player.playerId,
       }),
     );
@@ -390,10 +402,10 @@ function changesOf(
     changes.push(
       tile({
         kind: "encounterDeck",
-        label: "ENCOUNTER DECK",
-        from: deckWas?.deck.length ?? deckNow.deck.length,
+        label: t("villainRecap.encounterDeck").toUpperCase(),
+        from: deckWas?.deck.length ?? null,
         to: deckNow.deck.length,
-        note: discarded !== null && discarded > 0 ? `${discarded} DISCARDED` : null,
+        note: discarded !== null && discarded > 0 ? t("villainRecap.discarded", { count: discarded }) : null,
       }),
     );
   }
@@ -402,8 +414,8 @@ function changesOf(
   changes.push(
     tile({
       kind: "firstPlayer",
-      label: "FIRST PLAYER",
-      text: first === viewer ? "NOW YOU" : shortSeatName(after, first, viewer),
+      label: t("villainRecap.firstPlayer"),
+      text: first === viewer ? t("villainRecap.nowYou") : shortSeatName(after, first, viewer),
       highlight: true,
       playerId: first,
     }),
@@ -484,15 +496,19 @@ function activationEntryOf(
     const r = activation.resolved;
     detail =
       isMinion && activation.boosts.length === 0
-        ? `ATK ${r.baseAtk} · minions take no boost`
-        : `ATK ${r.baseAtk} + boost ${r.boostIcons} = ${r.baseAtk + r.boostIcons}`;
+        ? t("villainRecap.atkMinion", { atk: r.baseAtk })
+        : t("villainRecap.atkSum", { atk: r.baseAtk, boost: r.boostIcons, total: r.baseAtk + r.boostIcons });
   } else if (activation.kind === "scheme" && activation.resolved) {
     const r = activation.resolved;
     const bonus = r.threatBonus > 0 ? ` + ${r.threatBonus}` : "";
     detail =
       isMinion && activation.boosts.length === 0
-        ? `SCH ${r.baseSch} · minions take no boost`
-        : `SCH ${r.baseSch} + boost ${r.boostIcons}${bonus} = ${r.baseSch + r.boostIcons + r.threatBonus}`;
+        ? t("villainRecap.schMinion", { sch: r.baseSch })
+        : t("villainRecap.schSum", {
+            sch: r.baseSch,
+            boost: `${r.boostIcons}${bonus}`,
+            total: r.baseSch + r.boostIcons + r.threatBonus,
+          });
     // Which scheme took the threat: a villain's own side scheme, one of two main schemes.
     detail += ` → ${cardName(after, r.schemeInstanceId)}`;
   }
@@ -504,7 +520,7 @@ function activationEntryOf(
     cardInstanceId: activation.enemyInstanceId,
     ...(hiddenFace ? { cardFace: hiddenFace } : {}),
     cardType: cardType === "blank" ? null : cardType,
-    seat: target === viewer ? "YOU" : shortSeatName(after, target, viewer),
+    seat: target === viewer ? t("villainRecap.you") : shortSeatName(after, target, viewer),
     seatIsViewer: target === viewer,
     boostInstanceIds: activation.boosts.map((boost) => boost.instanceId),
     effects: effectLines(members.filter(isEffectBeat)),
@@ -630,8 +646,9 @@ function dealEntries(
   const values = [...counts.values()];
   const even = values.length > 0 && values.every((n) => n === values[0]);
   const headline = even
-    ? `${values[0]} card${values[0] === 1 ? "" : "s"} each, facedown`
-    : [...counts].map(([id, n]) => `${shortSeatName(after, id, null)}: ${n}`).join(" · ") || "No cards dealt";
+    ? tPlural("villainRecap.dealtEach", values[0]!)
+    : [...counts].map(([id, n]) => `${shortSeatName(after, id, null)}: ${n}`).join(" · ") ||
+      t("villainRecap.noneDealt");
   return [
     {
       ...blank(),
@@ -640,6 +657,7 @@ function dealEntries(
         instanceId: card.instanceId,
         playerId: card.playerId,
         seat: seatLabel(card.playerId) ?? card.playerId,
+        isViewer: card.playerId === viewer,
       })),
     },
     ...earlier,
@@ -660,21 +678,20 @@ function dealtBeforeEntry(
   const reasons = [
     ...new Set(
       before.map((card) => {
-        if (card.source !== "deckReset") return dealtReasonWords(card.source, null);
-        return card.playerId === viewer
-          ? "your deck ran out"
-          : `${shortSeatName(after, card.playerId, viewer)}'s deck ran out`;
+        if (card.source !== "deckReset" || card.playerId === viewer) return dealtReasonWords(card.source, null);
+        return t("villainRecap.theirDeckRanOut", { who: shortSeatName(after, card.playerId, viewer) });
       }),
     ),
   ];
   const count = before.length;
   return {
     ...blank(),
-    headline: `${count} more card${count === 1 ? "" : "s"} dealt earlier: ${reasons.join(" · ")}`,
+    headline: tPlural("villainRecap.dealtEarlier", count, { reasons: reasons.join(" · ") }),
     dealt: before.map((card) => ({
       instanceId: card.instanceId,
       playerId: card.playerId,
       seat: seatLabel(card.playerId) ?? card.playerId,
+      isViewer: card.playerId === viewer,
     })),
   };
 }
@@ -698,11 +715,13 @@ function revealEntries(
     const { own, rows: follow } = splitRows(under, true);
     const entry: RecapEntry = {
       ...blank(),
-      headline: getInstance(after, card.instanceId) ? cardName(after, card.instanceId) : (printed?.name ?? "a card"),
+      headline: getInstance(after, card.instanceId)
+        ? cardName(after, card.instanceId)
+        : (printed?.name ?? t("villainRecap.aCard")),
       cardInstanceId: card.instanceId,
       cardType: printed?.type ?? null,
       seat: seatLabel(card.playerId),
-      seatIsViewer: seatLabel(card.playerId) === "YOU",
+      seatIsViewer: card.playerId === viewer,
       effects: own
         .filter((beat) => beat.eventType !== "encounterCardRevealed" && !isResponse(beat))
         .map((beat) => beat.text),
@@ -713,9 +732,9 @@ function revealEntries(
 }
 
 function passEntry(before: GameState | null, after: GameState, viewer: PlayerId | null): RecapEntry {
-  const word = (id: PlayerId): string => (id === viewer ? "you" : shortSeatName(after, id, viewer));
+  const word = (id: PlayerId): string => (id === viewer ? t("villainRecap.youWord") : shortSeatName(after, id, viewer));
   const to = after.firstPlayerId;
-  const from = before?.firstPlayerId ?? to;
+  if (!before) return { ...blank(), headline: t("villainRecap.firstPlayerNow", { who: word(to) }) };
   // One line: the token's whole move, so the last row of the left column is not a header with its text below the fold.
-  return { ...blank(), headline: `Token passes: ${word(from)} → ${word(to)}` };
+  return { ...blank(), headline: t("villainRecap.tokenPasses", { from: word(before.firstPlayerId), to: word(to) }) };
 }
