@@ -739,8 +739,6 @@ export class BoardScene extends Phaser.Scene {
   /** The saved table layout this table shows or is switching to (`tableLayoutFor`). */
   #tableLayout: string | null = null;
   #layoutPicks = 0;
-  /** Card art came in while the table was switching: drawn once that is over. */
-  #artWaits = false;
   readonly #swap = new TableSwap({
     scene: this,
     reducedMotion: () => prefersLessMotion(appSession().settings.reducedMotion),
@@ -860,7 +858,7 @@ export class BoardScene extends Phaser.Scene {
       })
     )
       this.#draw();
-    if (this.#artWaits && !this.#swap.playing) this.#draw();
+    this.#swap.update();
     // A layout picked anywhere (Table view, Settings, another device) plays the same switch here.
     const tableLayout = this.#layoutAsked();
     if (this.#model && (tableLayout !== this.#tableLayout || this.#layoutPicks !== layoutPicksLanded())) {
@@ -1159,10 +1157,7 @@ export class BoardScene extends Phaser.Scene {
     this.scale.on("resize", onResize, this);
     // A scan arrives after the frame that asked for it, so the board redraws
     // once per batch rather than holding the table back on the network.
-    this.#artUnsubscribe = this.#art.onArrived(() => {
-      if (this.#swap.playing) this.#artWaits = true;
-      else this.#draw();
-    });
+    this.#artUnsubscribe = this.#art.onArrived(() => this.#swap.drawWhenStill(() => this.#draw()));
     // However looking around a replay ends (B here, or the bar's "Back to replay"), no ring or zoom stays on the table.
     this.#inspectUnsubscribe = onReplayInspectChange((on) => {
       if (on) return;
@@ -2070,7 +2065,7 @@ export class BoardScene extends Phaser.Scene {
     const model = this.#modelOf(appSession().store.state);
     if (!model) return;
     this.#model = model;
-    this.#draw();
+    this.#swap.drawWhenStill(() => this.#draw());
   }
 
   #syncGuide(state: SessionState): void {
@@ -2674,8 +2669,7 @@ export class BoardScene extends Phaser.Scene {
     const hold = this.#villainReplay?.hold ?? null;
     const live = this.#heldModel(hold);
     if (!live) return;
-    this.#swap.endEntrance();
-    this.#artWaits = false;
+    this.#swap.redrawn();
     // The table's chrome says the phase the rail is on, not the one the engine has already reached.
     const model: BoardModel = hold ? { ...live, round: hold.round, phase: "villain", stepLabel: hold.stepLabel } : live;
     this.#drawnModel = model;

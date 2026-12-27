@@ -88,6 +88,8 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
   #press = new Map<string, () => void>();
   /** Each row's first stop, for a search result to land the ring on. */
   #firstStopOf = new Map<string, string>();
+  /** The row to put the ring on, kept until a draw is done: another redraw can overtake the one that asked for it. */
+  #focusNext: SettingsItemId | null = null;
   /** The next draw starts the body from its top (another tab, a search result). */
   #bodyFromTop = false;
   /** The caret is in the search field: the focus route stands aside. */
@@ -123,6 +125,7 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
       refreshSearch: () => this.#refreshSearch(),
       exit: (done) => this.#motion.exit(this, done),
     });
+    this.#focusNext = data.focus?.item ?? null;
     if (data.focus) {
       lastTab = data.focus.tab;
       this.#bodyFromTop = true;
@@ -160,7 +163,10 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
     this.#route = new FocusRoute(this, {
       onScroll: (_dx, dy) => this.#scroller()?.scrollBy({ top: dy }),
       ring: domFocusRing,
-      inPage: (key) => /^(row|result|list):/.test(key),
+      page: {
+        has: (key) => /^(row|result|list):/.test(key),
+        above: () => (this.#tabIds.length > 0 ? `tab:${lastTab}` : null),
+      },
       // Y opens and shuts the search where a controller is in use; the keyboard's Inspect key stays Inspect.
       onInspect: (source) => {
         if (source === "key" || inputDevice().mode !== "pad" || this.resolution.open) return false;
@@ -213,9 +219,7 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
       this.#searchClient = null;
       this.#mounted = null;
     });
-    this.#draw(() => {
-      if (data.focus) this.#focusRow(data.focus.item);
-    });
+    this.#draw();
     // Phaser hands a later launch with no data this same object again, so take the code once.
     const { receive, syncLink } = data;
     this.sys.settings.data = {};
@@ -350,7 +354,8 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
         this.#searchOpen = false;
         this.#searchResults = null;
         this.#searchClient?.cancel();
-        this.#draw(() => this.#focusRow(target.item));
+        this.#focusNext = target.item;
+        this.#draw();
         return;
       case "rules":
         return this.#doors.openRules({
@@ -508,6 +513,8 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
       }
       this.#listDrawnOpen = this.resolution.open;
       after?.();
+      if (this.#focusNext) this.#focusRow(this.#focusNext);
+      this.#focusNext = null;
     });
   }
 }

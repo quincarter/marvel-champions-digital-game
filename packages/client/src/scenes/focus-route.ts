@@ -176,10 +176,15 @@ export interface FocusRouteOptions {
    */
   readonly reachAcross?: boolean | (() => boolean);
   /**
-   * For a page of rows under a bar and tabs that stay put (Settings): whether a stop is the page's own. Up and Down then go
-   * line by line through the whole page before they leave it, and Left and Right keep to their line (`pageStep`).
+   * For a page of rows under a bar and tabs that stay put (Settings): `has` says whether a stop is the page's own. Up and Down
+   * then go line by line through the whole page before they leave it, and Left and Right keep to their line (`pageStep`).
+   * `above` is where Up goes from the page's first line (the open tab), or null for the nearest stop that way. It takes the
+   * place of `walkInOrder`, `reachAcross`, `barAboveChrome` and the way up to the floating dark mode button.
    */
-  readonly inPage?: (key: string) => boolean;
+  readonly page?: {
+    readonly has: (key: string) => boolean;
+    readonly above: () => string | null;
+  };
   /**
    * While true, Up and Down walk the stops in route order, as Tab does, rather than by where they are drawn: for a
    * screen whose Left and Right do something else (`onSideways`), where stops side by side in a row could not otherwise
@@ -257,7 +262,7 @@ export class FocusRoute {
   readonly #onInspect: ((source?: "key") => boolean) | undefined;
   readonly #onSideways: ((step: 1 | -1) => boolean) | undefined;
   readonly #reachAcross: () => boolean;
-  readonly #inPage: ((key: string) => boolean) | undefined;
+  readonly #page: FocusRouteOptions["page"];
   readonly #walkInOrder: (() => boolean) | undefined;
   readonly #topRow: boolean;
   /** The ring is hidden after the mouse takes over, until the next pad or keyboard input. */
@@ -302,7 +307,7 @@ export class FocusRoute {
     this.#onToggle = options.onToggle;
     this.#onInspect = options.onInspect;
     this.#onSideways = options.onSideways;
-    this.#inPage = options.inPage;
+    this.#page = options.page;
     this.#walkInOrder = options.walkInOrder;
     const reachAcross = options.reachAcross ?? false;
     this.#reachAcross = typeof reachAcross === "function" ? reachAcross : () => reachAcross;
@@ -650,10 +655,15 @@ export class FocusRoute {
           this.#drawRing();
           break;
         }
-        const inPage = this.#inPage;
-        if (inPage && this.#focus !== null) {
-          const next = pageStep(this.#order, (key) => this.#pageStopOf(key, inPage(key)), this.#focus, intent);
-          if (next !== null) this.#moveTo(next);
+        const page = this.#page;
+        if (page && this.#focus !== null) {
+          let next = pageStep(this.#order, (key) => this.#pageStopOf(key, page.has(key)), this.#focus, intent);
+          if (intent === "up" && page.has(this.#focus) && (next === null || !page.has(next))) {
+            const above = page.above();
+            if (above !== null && this.#order.includes(above)) next = above;
+          }
+          // With nothing that way the ring stays, and comes back into view if it was scrolled out of sight.
+          this.#moveTo(next ?? this.#focus);
           break;
         }
         if ((intent === "up" || intent === "down") && this.#walkInOrder?.()) {
