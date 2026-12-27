@@ -3,8 +3,8 @@
  *
  *  - Desktop and a tablet held sideways: the two sides run the full height, left and right. Between them, from the top:
  *    the schemes in a row, the villain's cards, yours, and the hand. The action bar is the foot of the villain's side.
- *  - A tablet held upright, or a table squeezed as narrow by what is docked beside it: the two sides share the top, then the schemes, then your cards on the left and the
- *    villain's on the right, the hand and the action bar.
+ *  - A tablet held upright, or a table squeezed as narrow by what is docked beside it: the two sides share the top, then
+ *    the schemes, then your cards on the left and the villain's on the right, the hand and the action bar.
  *  - Phones keep the table they are given until their own drawing is built.
  */
 
@@ -17,6 +17,7 @@ import {
   type Rect,
   type TableSides,
 } from "../../view/layout.js";
+import { LOOSE_PLAY_FLOOR } from "../../view/loose-play-area.js";
 import type { PlacedZones, PlaceInput, TableLayout } from "../table-layout.js";
 import { enterFaceOff } from "./face-off-entrance.js";
 import { drawFaceOffField } from "./face-off-field.js";
@@ -33,6 +34,12 @@ const PROMPT_HEIGHT = 138;
 const SCHEMES_MIN_HEIGHT = 96;
 /** What the two rows of cards keep on a screen too crowded for that, where the schemes give way again. */
 const ROWS_UNDER_SCHEMES = 100;
+/** Two rows of your cards at their least height, with the gap between them and the area's own edges. */
+const TWO_ROWS = LOOSE_PLAY_FLOOR * 2 + 10;
+/** The villain's row gives up height for that only down to this. */
+const ENEMY_ROW_KEEP = 190;
+/** The sheet of every card in play is at least this tall: a row of large cards and part of the next. */
+const SHEET_MIN_HEIGHT = 420;
 
 /** A side's share of the width, and its bounds: narrower than this a name and three stats have no room. */
 const SIDE_SHARE = 0.225;
@@ -109,11 +116,14 @@ function facingZones(input: PlaceInput): PlacedZones {
   const rowsTop = top + gap;
   const rows = windowBottom - gap - rowsTop - gap * 2;
   const schemes = clamp(clamp(64, rows - ROWS_UNDER_SCHEMES, SCHEMES_MIN_HEIGHT), rows * 0.17, 190);
-  const enemyRow = Math.round((rows - schemes) * (options.neutralArea ? 0.58 : 0.5));
+  const evenRow = Math.round((rows - schemes) * (options.neutralArea ? 0.58 : 0.5));
+  const enemyRow = Math.min(evenRow, Math.max(ENEMY_ROW_KEEP, rows - schemes - TWO_ROWS));
   const playerRow = rows - schemes - enemyRow;
   const enemyTop = rowsTop + schemes + gap;
   const playerTop = enemyTop + enemyRow + gap;
   const pileWidth = clamp(64, fieldWidth * 0.11, 140);
+
+  const sheetTop = Math.max(rowsTop, Math.min(playerTop, bottom - SHEET_MIN_HEIGHT));
 
   const basicsHeight = actionBarHeight("phone") + 4;
   const infoHeight = clamp(132, area.height * 0.26, 260);
@@ -177,6 +187,8 @@ function facingZones(input: PlaceInput): PlacedZones {
     schemesAcross: true,
     basics,
     prompt,
+    // Between the two sides, so neither face or health bar goes under it, and short of the bar's buttons.
+    playSheet: { x: fieldLeft, y: sheetTop, width: hand.width, height: bottom - sheetTop },
   };
 }
 
@@ -226,6 +238,8 @@ function uprightZones(input: PlaceInput): PlacedZones {
   const pileHeight = clamp(56, cardsHeight * 0.18, 96);
   const team = options.playerCount > 1;
   const teamHeight = team ? clamp(64, cardsHeight * 0.24, 150) : 0;
+  // The sheet of every card in play takes the full width, and never rises over the faces.
+  const sheetTop = Math.max(top + facesHeight, Math.min(cardsTop, bottom - SHEET_MIN_HEIGHT));
   // What the review handle on the right edge sits beside stops short of it (#227, #1375).
   const enemySide = half - (options.reviewHandle ?? 0);
 
@@ -267,6 +281,7 @@ function uprightZones(input: PlaceInput): PlacedZones {
     },
     tableWindow,
     contentHeight: tableHeight,
+    playSheet: { x: area.x, y: sheetTop, width: area.width, height: bottom - sheetTop },
     looseCards: true,
     schemesAcross: true,
     sides: {

@@ -13,6 +13,7 @@ import {
   type LayoutOptions,
   type Rect,
 } from "../../view/layout.js";
+import { LOOSE_PLAY_FLOOR } from "../../view/loose-play-area.js";
 import { resolveAnchor } from "../../view/guide-anchor.js";
 import { boardLayout } from "../board-layout.js";
 import { chooseTableLayout, DEFAULT_TABLE_LAYOUT_ID } from "../index.js";
@@ -137,6 +138,28 @@ it.each(["desktop", "small laptop", "wide desktop", "sideways tablet", "small si
     expect(prompt!.height).toBeGreaterThanOrEqual(bar.height);
     for (const clear of [zones.hand, sides!.villain.info, sides!.hero.info, basics!])
       expect(rectsOverlap(prompt!, clear)).toBe(false);
+  },
+);
+
+it.each(Object.keys(SCREENS) as (keyof typeof SCREENS)[])(
+  "keeps both faces and health bars in view beside the sheet of every card on a %s",
+  (name) => {
+    const { playSheet, zones, sides, prompt, viewport } = boardLayout(SCREENS[name], { playerCount: 1 });
+    const { hero, villain } = sides!;
+    // An upright tablet's sheet lies over the bar at the foot, which spans the screen.
+    for (const clear of [hero.info, villain.info, ...(prompt ? [prompt, zones.actionBar] : [])])
+      expect(rectsOverlap(playSheet!, clear)).toBe(false);
+    expect(inside(playSheet!, viewport)).toBe(true);
+    expect(playSheet!.height).toBeGreaterThanOrEqual(420);
+  },
+);
+
+it.each(["desktop", "sideways tablet"] as const)(
+  "leaves two rows of your cards their height on a %s, and the villain's row most of its own",
+  (name) => {
+    const { playArea, enemies } = boardLayout(SCREENS[name], { playerCount: 1 }).zones;
+    expect(playArea!.height).toBeGreaterThanOrEqual(LOOSE_PLAY_FLOOR * 2 + 10);
+    expect(enemies!.height).toBeGreaterThanOrEqual(190);
   },
 );
 
