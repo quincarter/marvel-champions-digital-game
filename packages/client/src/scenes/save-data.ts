@@ -520,6 +520,7 @@ export class SaveDataOverlay extends Phaser.Scene {
   #draw(after?: () => void): void {
     const mounted = this.#mounted;
     if (this.#motion.leaving || !mounted) return;
+    if (after) this.#render.next(after);
     const { region, element } = mounted;
     const { width, height } = this.scale.gameSize;
     const stamp = ++this.#stamp;
@@ -560,7 +561,6 @@ export class SaveDataOverlay extends Phaser.Scene {
         this.#focusCode = false;
         element.codeField.focusInput();
       }
-      after?.();
     });
   }
 }

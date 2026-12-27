@@ -4,7 +4,8 @@ import { McOverlayPanelStyles } from "./mc-overlay-panel.styles.js";
 
 /**
  * # Overlay panel
- * The frame the menu screens (Settings, Controls, Unlocks, Save data) have over the screen under them: a 70% ink scrim, a
+ * The frame the menu screens (Settings, Controls, Unlocks, Save data) have over the screen under them. As it comes (Settings
+ * sets its own scrim and margin through the properties below, in `mc-settings-shell`): a 70% ink scrim, a
  * 16px margin all round and one ink panel with a 4px paper border, at most `max` px wide and centered. Put the screen's
  * bar and body in it; they stack top to bottom inside the border.
  *

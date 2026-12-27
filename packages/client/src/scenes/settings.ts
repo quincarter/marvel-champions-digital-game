@@ -88,12 +88,8 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
   #press = new Map<string, () => void>();
   /** Each row's first stop, for a search result to land the ring on. */
   #firstStopOf = new Map<string, string>();
-  /** What the last request wanted once drawn (the ring on a row), kept until a draw is done: a redraw can overtake its own. */
-  #afterDraw: (() => void) | null = null;
   /** The next draw starts the body from its top (another tab, a search result). */
   #bodyFromTop = false;
-  /** The caret is in the search field: the focus route stands aside. */
-  #typing = false;
   #searchOpen = false;
   #query = "";
   #searchClient: SettingsSearchClient | null = null;
@@ -116,7 +112,6 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
     this.#searchOpen = false;
     this.#searchResults = null;
     this.#query = "";
-    this.#typing = false;
     this.resolution.pending = null;
     this.resolution.open = false;
     this.#items = new SettingsItems(this);
@@ -144,9 +139,6 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
       const { value } = event.detail;
       this.#query = value;
       this.#onSearchChange(value);
-    });
-    element.addEventListener("mc-search-focus", (event) => {
-      this.#typing = event.detail.focused;
     });
     const unbind = bindStopFocus(element, (key) => this.#route?.focusKey(key));
     this.#glyphs = new ControlGlyphs(this, () => this.#draw());
@@ -185,7 +177,8 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
       onPage: (direction) =>
         this.#scroller()?.scrollBy({ top: direction * (this.#scroller()?.clientHeight ?? 0) * 0.85 }),
       onHomeEnd: (edge) => this.#scroller()?.scrollTo({ top: edge === "home" ? 0 : Number.MAX_SAFE_INTEGER }),
-      blocked: () => this.#covered() || this.#typing,
+      // The caret is in the search field: read live, since WebKit says nothing when a focused field is taken off the page.
+      blocked: () => this.#covered() || (this.#mounted?.element.searchField?.isFocused ?? false),
       onCancel: () => {
         if (this.resolution.open) this.#closeResolutionList(true);
         else if (this.#searchOpen) this.#closeSearch();
@@ -390,7 +383,7 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
 
   #setTab(id: SettingsTabId): void {
     if (id === lastTab) return;
-    this.#afterDraw = null;
+    this.#render.next(null);
     lastTab = id;
     this.#bodyFromTop = true;
     this.#draw();
@@ -435,7 +428,7 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
     const mounted = this.#mounted;
     // Already fading out for the close: a redraw mid-fade (a toggle fired just before it, a resize) would only flash new chrome.
     if (this.#motion.leaving || !mounted) return;
-    if (after) this.#afterDraw = after;
+    if (after) this.#render.next(after);
     const { region, element } = mounted;
     const { width, height } = this.scale.gameSize;
     const stamp = ++this.#stamp;
@@ -514,9 +507,6 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
         this.#route?.focusKey("row:resolution:field");
       }
       this.#listDrawnOpen = this.resolution.open;
-      const done = this.#afterDraw;
-      this.#afterDraw = null;
-      done?.();
     });
   }
 }

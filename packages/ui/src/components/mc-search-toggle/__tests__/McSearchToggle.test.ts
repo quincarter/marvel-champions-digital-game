@@ -25,7 +25,7 @@ describe("mc-search-toggle", () => {
     expect(presses).toBe(1);
   });
 
-  it("leaves the focus where it is when touched, so the field it opens keeps the caret after a touch", async () => {
+  it("cancels the mouse events a touch sends after its tap, which would take the caret from the field it opens", async () => {
     const el = document.createElement("mc-search-toggle");
     document.body.append(el);
     await el.updateComplete;

@@ -18,6 +18,8 @@ export interface SceneRenderOptions extends Omit<SettleOptions, "signal"> {
  * `render(page, done)` starts a turn. It ends the previous turn (its wait is aborted, not left to time out), and calls
  * `done` only when the page settled and the turn is still the latest and the scene still alive. `after(page, fn)` gives a
  * later step (a focus after a render) the same rule: it runs `fn` only if the turn it was asked in is current and settled.
+ * `next(fn)` is for a request that must outlive its own turn (put the ring on the row a search result opened): it is kept
+ * through turns that are overtaken and runs once, after the `done` of the next one that settles.
  * `close()` ends the current turn and any later one; call it from the scene's shutdown.
  *
  * Each turn has one lifetime signal, shared by its `render` wait and every `after` asked during it: it aborts when a newer
@@ -38,6 +40,7 @@ export class SceneRender {
   /** The current turn's lifetime: aborted when a newer turn starts and on close. */
   #life = new AbortController();
   #closed = false;
+  #next: (() => void) | null = null;
 
   constructor(alive: () => boolean = () => true, options: SceneRenderOptions = {}) {
     const { onWiringError, ...settle } = options;
@@ -67,6 +70,15 @@ export class SceneRender {
   }
 
   /**
+   * Runs `fn` once, after the next turn that settles, however many are overtaken first. The latest request replaces an
+   * earlier one and `null` drops it; so do a turn that failed to settle, `cancel()` and `close()`, so it never runs on a
+   * later, unrelated render.
+   */
+  next(fn: (() => void) | null): void {
+    this.#next = this.#closed ? null : fn;
+  }
+
+  /**
    * Ends the turn in flight and starts a new one: awaits the page's settle, then calls `done` if it succeeded and is current.
    * `failed` is called instead when this turn is still the latest but the page did not settle (a timeout, an update that
    * rejected), for a scene that holds a flag while it waits. A superseded or closed turn calls neither.
@@ -82,8 +94,12 @@ export class SceneRender {
     const signal = this.#life.signal;
     void settleElements(page, () => this.current(turn), { ...this.#options, signal }).then((settled) => {
       if (!this.current(turn)) return;
-      if (settled) this.#run(done);
-      else if (failed) this.#run(failed);
+      const next = this.#next;
+      this.#next = null;
+      if (settled) {
+        this.#run(done);
+        if (next) this.#run(next);
+      } else if (failed) this.#run(failed);
     });
     return turn;
   }
@@ -107,6 +123,7 @@ export class SceneRender {
    * and run nothing. Later turns still work.
    */
   cancel(): void {
+    this.#next = null;
     this.#generation += 1;
     this.#life.abort();
     this.#life = new AbortController();
@@ -115,6 +132,7 @@ export class SceneRender {
   /** The scene is shutting down: the wait in flight ends and nothing more runs. Safe to call twice. */
   close(): void {
     this.#closed = true;
+    this.#next = null;
     this.#generation += 1;
     this.#life.abort();
   }

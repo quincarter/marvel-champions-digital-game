@@ -9,6 +9,7 @@ export interface SearchFieldLike {
   readonly focused: boolean;
   readonly text: string;
   blur(): void;
+  focusInput(): void;
 }
 
 export interface PageHandlers {

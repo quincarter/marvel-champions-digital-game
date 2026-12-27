@@ -190,7 +190,11 @@ export class McSeatsRoute extends SignalWatcher(McRoutePage) {
         afterDraw: () => this.#drawWaiters.next(() => visit.alive),
         size: () => this.size,
         typed: () => this.#searchField()?.text ?? null,
-        focusSearch: () => visit.run(() => void focusCtl.focus("hero-search")),
+        focusSearch: () =>
+          visit.run(() => {
+            focusCtl.focus("hero-search");
+            this.#searchField()?.focusInput();
+          }),
         scroller: () => this.#roster()?.scroller ?? null,
         pageShelf: (shelfId, direction) => this.#roster()?.pageShelf(shelfId, direction) ?? null,
       },

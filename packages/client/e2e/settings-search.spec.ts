@@ -95,16 +95,8 @@ test("a result puts the ring on its setting even when a resize redraws the page 
   const phone = info.project.name === "phone";
   await openApp(page, "screen=settings", { landing: "SettingsOverlay" });
   await search(page, phone, "dark mode");
-  await page.evaluate(() => {
-    const at = (root: ParentNode): HTMLElement | null => {
-      for (const el of root.querySelectorAll<HTMLElement>("*")) {
-        if (el.dataset.stop === "result:setting:dark-mode") return el;
-        const inside = el.shadowRoot && at(el.shadowRoot);
-        if (inside) return inside;
-      }
-      return null;
-    };
-    at(document)!.click();
+  await page.locator('[data-stop="result:setting:dark-mode"]').evaluate((result: HTMLElement) => {
+    result.click();
     (window as unknown as { __mcGame: { scale: { refresh(): void } } }).__mcGame.scale.refresh();
   });
   await expect
