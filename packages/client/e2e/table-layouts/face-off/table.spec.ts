@@ -1,7 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  BLACK_CAT_CODE,
   clickFocus,
+  clickText,
   focusRect,
+  handInstanceFor,
+  isSceneUp,
   pressAt,
   pressEndTurn,
   pressKey,
@@ -9,7 +13,7 @@ import {
   trackPageErrors,
   waitFor,
 } from "../../helpers.js";
-import { gameFacts } from "../../wave6-helpers-b.js";
+import { gameFacts, playHandCardByClicks } from "../../wave6-helpers-b.js";
 import { closeTableView, openPicked, rectOf } from "./helpers.js";
 
 /**
@@ -44,6 +48,40 @@ test("stands the hero against the villain, and the villain takes a basic attack 
   expect(errors).toEqual([]);
 });
 
+test("asks for a payment and for a target in the villain's corner, and takes both", async ({ page }) => {
+  test.setTimeout(150_000);
+  const errors = trackPageErrors(page);
+  // Four villains, so a basic attack has to ask which.
+  await openPicked(page, "wrecking-crew");
+  await closeTableView(page);
+  const [villain, hand] = [await rectOf(page, "villain"), await rectOf(page, "hand")];
+  const inCorner = async (): Promise<void> => {
+    const cancel = await waitFor(() => focusRect(page, "cancel"), "a way out of the question");
+    expect(cancel.x).toBeGreaterThan(hand.x + hand.width);
+    expect(cancel.y).toBeGreaterThan(villain.y + villain.height * 0.6);
+  };
+
+  await clickFocus(page, "basic:changeForm");
+  await settle(page);
+  const damage = () =>
+    gameFacts<number>(page, "(s) => s.game.villains.reduce((n, v) => n + s.game.instances[v.instanceId].damage, 0)");
+  await pressKey(page, "z");
+  await inCorner();
+  await pressKey(page, "Escape");
+  await waitFor(async () => ((await focusRect(page, "cancel")) ? null : true), "the question is gone");
+  expect(await damage()).toBe(0);
+
+  // The active villain is the whole side: a press low on it, by his health, is still a press on him.
+  await pressKey(page, "z");
+  await inCorner();
+  const active = await gameFacts<string>(page, "(s) => s.game.villains[0].instanceId");
+  await clickFocus(page, `card:${active}`);
+  await waitFor(async () => ((await damage()) > 0 ? true : null), "the attack on the villain picked");
+
+  if (await handInstanceFor(page, BLACK_CAT_CODE)) await playHandCardByClicks(page, BLACK_CAT_CODE);
+  expect(errors).toEqual([]);
+});
+
 for (const size of [null, TABLET]) {
   test(`keeps the table in view through the villain phase, ${size ? "over its foot" : "beside it"}`, async ({
     page,
@@ -55,6 +93,8 @@ for (const size of [null, TABLET]) {
     await closeTableView(page);
     const full = await rectOf(page, "villain");
     await pressEndTurn(page);
+    // The discard at the end of the turn comes first.
+    if (await isSceneUp(page, "ChoiceOverlay")) await clickText(page, "Decline", { sceneKey: "ChoiceOverlay" });
 
     const screen = page.viewportSize()!;
     const docked = await waitFor(async () => {
