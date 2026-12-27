@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
-import type { PlayerId } from "@mc/engine";
+import type { GameEvent, GameState, PlayerId } from "@mc/engine";
 import {
   decisionReached,
   decisionTitleOf,
+  eventsBeforePhase,
   outcomeEndsReplay,
   outcomeReleasable,
   seatHeadingName,
@@ -104,5 +105,33 @@ describe("seatHeadingName", () => {
   it("drops the alter-ego in brackets", () => {
     expect(seatHeadingName("Spider-Man (Peter Parker)")).toBe("Spider-Man");
     expect(seatHeadingName("She-Hulk")).toBe("She-Hulk");
+  });
+});
+
+describe("eventsBeforePhase", () => {
+  const at = (phase: string) => ({ step: { phase } }) as unknown as GameState;
+  const step = (from: string, to: string) =>
+    ({ type: "stepChanged", from: { phase: from }, to: { phase: to } }) as unknown as GameEvent;
+  const hit = { type: "damageDealt", targetInstanceId: "i1", amount: 1 } as unknown as GameEvent;
+  const ready = { type: "cardReadied", instanceId: "i2" } as unknown as GameEvent;
+
+  it("leaves a turn's own events alone, also while another seat still has the phase's recap open", () => {
+    const events = [hit, ready];
+    expect(eventsBeforePhase(events, at("player"), null)).toBe(events);
+    expect(eventsBeforePhase(events, at("player"), "telling")).toBe(events);
+  });
+  it("keeps the end of the player phase and leaves out the phase it opens and the round after it", () => {
+    const events = [ready, step("player", "villain"), hit, step("villain", "player"), ready];
+    expect(eventsBeforePhase(events, at("player"), null)).toEqual([ready]);
+  });
+  it("leaves out a phase already going, whether or not this command ends it", () => {
+    expect(eventsBeforePhase([hit], at("villain"), "telling")).toEqual([]);
+    expect(eventsBeforePhase([hit, step("villain", "player"), ready], at("player"), "telling")).toEqual([]);
+  });
+  it("shows the rest of a phase whose replay was skipped", () => {
+    expect(eventsBeforePhase([hit], at("villain"), null)).toEqual([hit]);
+  });
+  it("leaves out everything while the table is held back for the replay", () => {
+    expect(eventsBeforePhase([hit], at("player"), "behind")).toEqual([]);
   });
 });

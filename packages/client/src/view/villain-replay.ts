@@ -6,7 +6,14 @@
  * Everything here is a plain function of the walkthrough and the reveal cursor, so the scene can hold each of those back
  * until the rail reaches them (the QA of 2026-10-15: the board showed round 2 and "Your turn" over round 1's step 2).
  */
-import { locateCard, type GameOutcome, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
+import {
+  locateCard,
+  type GameEvent,
+  type GameOutcome,
+  type GameState,
+  type InstanceId,
+  type PlayerId,
+} from "@mc/engine";
 import { t } from "../i18n/translate.js";
 import { carrySchemePeaks } from "./scheme-peak-threat.js";
 import { revealOf } from "./villain-phase-reveal.js";
@@ -22,6 +29,23 @@ export const totalBeats = (walkthrough: Walkthrough): number =>
  */
 export function decisionReached(paused: boolean, revealed: number, total: number): boolean {
   return !paused || revealed >= total;
+}
+
+/**
+ * The events of a command that a villain phase told step by step does not show itself: all of them outside a phase or
+ * once its replay was skipped, and those ahead of the phase a command opens (the player phase's end). None while the
+ * replay is `telling` the phase they belong to, or `behind` the engine: the next round's opening is seen when it closes.
+ */
+export function eventsBeforePhase(
+  events: readonly GameEvent[],
+  game: GameState,
+  replay: "telling" | "behind" | null,
+): readonly GameEvent[] {
+  if (replay === "behind") return [];
+  const first = events.find((event) => event.type === "stepChanged");
+  if ((first?.from ?? game.step).phase === "villain") return replay ? [] : events;
+  const opens = events.findIndex((event) => event.type === "stepChanged" && event.to.phase === "villain");
+  return opens === -1 ? events : events.slice(0, opens);
 }
 
 /** What the table's chrome says while the rail is still replaying: the round and the step being shown. */

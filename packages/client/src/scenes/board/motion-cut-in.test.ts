@@ -99,12 +99,12 @@ describe("a motion cut off while the table is held", () => {
     expect(motion.isArriving("drawn" as InstanceId)).toBe(false);
   });
 
-  it("counts no health down while a villain phase tells each hit at its own step", () => {
+  it("starts no count for a hit the villain phase tells at its own step", () => {
     const motion = setUp();
     motion.loose.finish();
-    motion.land(hit, game, landing);
-    expect(motion.hpTick("hero" as InstanceId)).not.toBeNull();
-    motion.toldByPhase = true;
+    motion.land(hit, game, null, []);
     expect(motion.hpTick("hero" as InstanceId)).toBeNull();
+    motion.land(hit, game, null);
+    expect(motion.hpTick("hero" as InstanceId)).not.toBeNull();
   });
 });
