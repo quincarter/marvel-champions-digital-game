@@ -2,14 +2,9 @@ import { expect, test, type Page } from "@playwright/test";
 import { focusRect, settle, trackPageErrors, waitFor } from "../../helpers.js";
 import { PAD, installPad, padTap, padWake } from "../../pad-e2e-helpers.js";
 import { gameFacts } from "../../wave6-helpers-b.js";
-import { closeTableView, openPicked } from "./helpers.js";
+import { closeTableView, focusedKey, openPicked, unreached } from "./helpers.js";
 
 /** Face-off (#659) played with a pad alone: its two sides are the biggest stops on the table, and the hand lies in a fan. */
-
-const focusedKey = (page: Page) =>
-  page.evaluate(
-    () => (window as unknown as { __mcBoardDebug: { focusedKey(): string | null } }).__mcBoardDebug.focusedKey() ?? "",
-  );
 
 /** Presses `button` until the ring is on `key`, at most \`most\` times. */
 async function go(page: Page, button: number, key: string, most = 1): Promise<void> {
@@ -17,25 +12,6 @@ async function go(page: Page, button: number, key: string, most = 1): Promise<vo
   for (let i = 0; i < most && (await focusedKey(page)) !== key; i++) await padTap(page, button);
   expect(await focusedKey(page), `from ${from}`).toBe(key);
 }
-
-/** The stops no run of D-pad presses reaches from the first card in hand. */
-const unreached = (page: Page) =>
-  page.evaluate(async () => {
-    const { spatialStep } = (await import("/src/view/spatial-nav.ts" as string)) as {
-      spatialStep: (keys: string[], rectOf: (key: string) => unknown, from: string, direction: string) => string | null;
-    };
-    const debug = (
-      window as unknown as { __mcBoardDebug: { allFocusRects(): [string, unknown][]; focusedKey(): string } }
-    ).__mcBoardDebug;
-    const rects = new Map(debug.allFocusRects());
-    const reached = new Set([debug.focusedKey()]);
-    for (const key of reached)
-      for (const direction of ["left", "right", "up", "down"]) {
-        const next = spatialStep([...rects.keys()], (stop) => rects.get(stop), key, direction);
-        if (next) reached.add(next);
-      }
-    return [...rects.keys()].filter((key) => !reached.has(key));
-  });
 
 test("a pad plays a turn: across both sides, a change of form, an attack, and a card paid for in the prompt box", async ({
   page,

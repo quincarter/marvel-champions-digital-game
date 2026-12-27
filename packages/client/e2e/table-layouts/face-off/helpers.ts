@@ -28,3 +28,28 @@ export async function rectOf(page: Page, zone: string): Promise<Rect> {
   if (!rect) throw new Error(`the table has no ${zone}`);
   return rect;
 }
+
+/** The key of the stop with the focus ring. */
+export const focusedKey = (page: Page) =>
+  page.evaluate(
+    () => (window as unknown as { __mcBoardDebug: { focusedKey(): string | null } }).__mcBoardDebug.focusedKey() ?? "",
+  );
+
+/** The stops no run of D-pad presses reaches from the first card in hand. */
+export const unreached = (page: Page) =>
+  page.evaluate(async () => {
+    const { spatialStep } = (await import("/src/view/spatial-nav.ts" as string)) as {
+      spatialStep: (keys: string[], rectOf: (key: string) => unknown, from: string, direction: string) => string | null;
+    };
+    const debug = (
+      window as unknown as { __mcBoardDebug: { allFocusRects(): [string, unknown][]; focusedKey(): string } }
+    ).__mcBoardDebug;
+    const rects = new Map(debug.allFocusRects());
+    const reached = new Set([debug.focusedKey()]);
+    for (const key of reached)
+      for (const direction of ["left", "right", "up", "down"]) {
+        const next = spatialStep([...rects.keys()], (stop) => rects.get(stop), key, direction);
+        if (next) reached.add(next);
+      }
+    return [...rects.keys()].filter((key) => !reached.has(key));
+  });
