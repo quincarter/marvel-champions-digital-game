@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from "vitest";
 import type { Rect } from "./layout.js";
-import { pageStep, spatialPick, spatialStep } from "./spatial-nav.js";
+import { pageStep, spatialPick, spatialStep, type PageStop } from "./spatial-nav.js";
 
 const rect = (x: number, y: number, width = 100, height = 40): Rect => ({ x, y, width, height });
 
@@ -112,26 +112,52 @@ describe("spatialPick", () => {
 
 describe("pageStep", () => {
   // Settings scrolled by 200: the tabs at 60 to 100, the page seen from 100 to 400, two rows gone behind the tabs.
-  const page = rect(0, 100, 1000, 300);
-  const stops = new Map([
-    ["tab:a", { rect: rect(0, 60), view: null }],
-    ["tab:b", { rect: rect(500, 60), view: null }],
-    ["gone", { rect: rect(0, 0, 1000, 30), view: page }],
-    ["behind", { rect: rect(0, 40, 1000, 55), view: page }],
-    ["fit", { rect: rect(600, 125), view: page }],
-    ["large", { rect: rect(700, 125), view: page }],
-    ["switch", { rect: rect(0, 190, 1000, 60), view: page }],
-    ["far:1", { rect: rect(600, 900), view: page }],
-    ["far:2", { rect: rect(700, 900), view: page }],
-  ]);
-  const step = (from: string, direction: "up" | "down" | "left" | "right") =>
-    pageStep([...stops.keys()], (key) => stops.get(key), from, direction);
+  const seenThrough = rect(0, 100, 1000, 300);
+  const tab = (x: number) => ({ rect: rect(x, 60), inPage: false, view: null });
+  const row = (box: Rect, view: Rect | null = seenThrough) => ({ rect: box, inPage: true, view });
+  const stepIn =
+    (stops: ReadonlyMap<string, PageStop>) => (from: string, direction: "up" | "down" | "left" | "right") =>
+      pageStep([...stops.keys()], (key) => stops.get(key), from, direction);
+  const step = stepIn(
+    new Map([
+      ["tab:a", tab(0)],
+      ["tab:b", tab(500)],
+      ["gone", row(rect(0, 0, 1000, 30))],
+      ["behind", row(rect(0, 40, 1000, 55))],
+      ["fit", row(rect(600, 125))],
+      ["large", row(rect(700, 125))],
+      ["switch", row(rect(0, 190, 1000, 60))],
+      ["far:1", row(rect(600, 900))],
+      ["far:2", row(rect(700, 900))],
+    ]),
+  );
 
-  test("Up goes to the row hidden behind the tabs, not to the tab that touches the page, and leaves at the top", () => {
+  test("Up goes to the row hidden behind the tabs, not to the tab that touches the page", () => {
     expect(step("fit", "up")).toBe("behind");
     expect(step("behind", "up")).toBe("gone");
     expect(step("switch", "down")).toBe("far:1");
-    expect(step("tab:a", "down")).toBe("switch");
+    expect(step("far:2", "down")).toBeNull();
+  });
+
+  // The Display tab on a 4K screen: a choice of seven across the whole width, under choices at the right.
+  test.each([
+    ["scrolling", seenThrough],
+    ["fitting its window", null],
+  ])("a full-width line under right-hand ones misses none of them, on a page %s", (_name, view) => {
+    const display = stepIn(
+      new Map([
+        ["tab:a", tab(0)],
+        ["frame:60", row(rect(600, 120), view)],
+        ["frame:120", row(rect(800, 120), view)],
+        ["mode:off", row(rect(600, 200), view)],
+        ["couch:off", row(rect(0, 280), view)],
+        ["couch:300", row(rect(900, 280), view)],
+      ]),
+    );
+    expect(display("couch:off", "up")).toBe("mode:off");
+    expect(display("mode:off", "up")).toBe("frame:60");
+    expect(display("couch:300", "up")).toBe("mode:off");
+    expect(display("frame:120", "down")).toBe("mode:off");
   });
 
   test("Left and Right end with the line, and a row hidden behind the tabs is not beside them", () => {

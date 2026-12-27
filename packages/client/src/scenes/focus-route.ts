@@ -176,10 +176,10 @@ export interface FocusRouteOptions {
    */
   readonly reachAcross?: boolean | (() => boolean);
   /**
-   * For a page whose rows scroll under a bar and tabs that stay put (Settings): Up and Down go through the whole page before
-   * they leave it, and Left and Right keep to their line (`pageStep`).
+   * For a page of rows under a bar and tabs that stay put (Settings): whether a stop is the page's own. Up and Down then go
+   * line by line through the whole page before they leave it, and Left and Right keep to their line (`pageStep`).
    */
-  readonly scrollsUnderBar?: boolean;
+  readonly inPage?: (key: string) => boolean;
   /**
    * While true, Up and Down walk the stops in route order, as Tab does, rather than by where they are drawn: for a
    * screen whose Left and Right do something else (`onSideways`), where stops side by side in a row could not otherwise
@@ -257,7 +257,7 @@ export class FocusRoute {
   readonly #onInspect: ((source?: "key") => boolean) | undefined;
   readonly #onSideways: ((step: 1 | -1) => boolean) | undefined;
   readonly #reachAcross: () => boolean;
-  readonly #scrollsUnderBar: boolean;
+  readonly #inPage: ((key: string) => boolean) | undefined;
   readonly #walkInOrder: (() => boolean) | undefined;
   readonly #topRow: boolean;
   /** The ring is hidden after the mouse takes over, until the next pad or keyboard input. */
@@ -302,7 +302,7 @@ export class FocusRoute {
     this.#onToggle = options.onToggle;
     this.#onInspect = options.onInspect;
     this.#onSideways = options.onSideways;
-    this.#scrollsUnderBar = options.scrollsUnderBar ?? false;
+    this.#inPage = options.inPage;
     this.#walkInOrder = options.walkInOrder;
     const reachAcross = options.reachAcross ?? false;
     this.#reachAcross = typeof reachAcross === "function" ? reachAcross : () => reachAcross;
@@ -650,8 +650,9 @@ export class FocusRoute {
           this.#drawRing();
           break;
         }
-        if (this.#scrollsUnderBar && this.#focus !== null) {
-          const next = pageStep(this.#order, (key) => this.#pageStopOf(key), this.#focus, intent);
+        const inPage = this.#inPage;
+        if (inPage && this.#focus !== null) {
+          const next = pageStep(this.#order, (key) => this.#pageStopOf(key, inPage(key)), this.#focus, intent);
           if (next !== null) this.#moveTo(next);
           break;
         }
@@ -789,11 +790,11 @@ export class FocusRoute {
     return typeof rect === "function" ? rect() : rect;
   }
 
-  #pageStopOf(key: string): PageStop | null {
+  #pageStopOf(key: string, inPage: boolean): PageStop | null {
     const rect = this.#rectOf(key);
     if (!rect) return null;
     const view = this.#stopOf(key)?.view;
-    return { rect, view: (typeof view === "function" ? view() : view) ?? null };
+    return { rect, inPage, view: (typeof view === "function" ? view() : view) ?? null };
   }
 
   #drawRing(): void {
