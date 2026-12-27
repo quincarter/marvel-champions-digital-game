@@ -134,8 +134,8 @@ test("Settings over the Title: the Title stays drawn under the scrim, takes no i
   const titleFocusBefore = (await focusOf(page, "Title")).focus;
   const at = (await menuButton("new-game").boundingBox()) ?? (await menuButton("decks").boundingBox())!;
   const point = { x: at.x + at.width / 2, y: at.y + at.height / 2 };
-  // The press lands on a Title control, outside Settings' centred column, and Settings' region is what it hits.
-  expect(Math.abs(point.x - 3440 / 2)).toBeGreaterThan(400);
+  // The press lands on a Title control, outside Settings' centred panel (880 wide), and Settings' region is what it hits.
+  expect(Math.abs(point.x - 3440 / 2)).toBeGreaterThan(440);
   expect(
     await page.evaluate(
       ({ x, y }) => document.elementsFromPoint(x, y)[0]?.closest("[data-scene]")?.getAttribute("data-scene"),

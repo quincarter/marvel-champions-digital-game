@@ -161,8 +161,12 @@ describe("switching the table's layout", () => {
     await tick();
     swap.drawWhenStill(draw);
     interrupt(swap);
-    swap.stop();
+    // The switch is long over, so only the interruption can have kept the draw away.
+    fades[0]!();
+    await tick();
+    const now = vi.spyOn(performance, "now").mockReturnValue(performance.now() + 2000);
     swap.update();
+    now.mockRestore();
     expect(draw).not.toHaveBeenCalled();
   });
 

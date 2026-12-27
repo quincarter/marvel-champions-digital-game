@@ -181,7 +181,7 @@ describe("pageStep", () => {
     expect(display("frame:120", "down")).toBe("mode:off");
   });
 
-  // The Table view tiles at the left, choices at the right under them, then a switch across the page.
+  // Two tiles at the left, a choice at the right under them, then a switch across the page.
   test("Down from a left-hand tile takes the choice under it, not the full-width switch in its column", () => {
     const tiles = stepIn(
       new Map([
