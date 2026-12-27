@@ -147,10 +147,19 @@ function upright({ area, viewport, options }: PlaceInput): PlacedZones {
     pictureTiles: true,
     schemesAcross: true,
     sides,
+    talk: {
+      x: area.x + EDGE,
+      y: facesTop + 2,
+      width: area.width - EDGE * 2,
+      height: infoY + INFO_LEAD - facesTop - 4,
+    },
     playSheet: { x: area.x, y: cardsTop - GAP, width: area.width, height: bottom - cardsTop + GAP },
     ...(barHeight === BAR.upright ? { basics } : {}),
   };
 }
+
+/** How far under the top of a side's numbers its first line of them starts. */
+const INFO_LEAD = 10;
 
 /** The two sides run to the foot of the screen, so this table never scrolls: its rows do, each on its own. */
 function sideways({ area, viewport, options }: PlaceInput): PlacedZones {

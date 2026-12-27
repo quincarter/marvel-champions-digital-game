@@ -88,11 +88,12 @@ for (const size of [
     expect(errors).toEqual([]);
   });
 
-test("a target half out of view comes in at the first press, with its outcome, and is picked at the next", async ({
-  page,
-}) => {
-  test.setTimeout(120_000);
-  await page.setViewportSize({ width: 667, height: 375 });
+/** Four drones, one engaged with each player, at the largest cards: a sideways phone has little room for them. */
+async function askAmongDrones(
+  page: Page,
+  size: { width: number; height: number },
+): Promise<(rect: Rect) => Promise<void>> {
+  await page.setViewportSize(size);
   await keepLayout(page);
   await page.addInitScript(() => {
     const settings = JSON.parse(localStorage.getItem("mc-settings") ?? "{}") as object;
@@ -108,6 +109,14 @@ test("a target half out of view comes in at the first press, with its outcome, a
   };
   await tap((await focusRect(page, "basic:attack"))!);
   await expect.poll(() => words(page)).toContain("Choose a target");
+  return tap;
+}
+
+test("a target half out of view comes in at the first press, with its outcome, and is picked at the next", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const tap = await askAmongDrones(page, { width: 568, height: 320 });
   // Four drones in a row of two and a half: the third is half under the row's edge.
   const drones = await page.evaluate(() => {
     const debug = (window as unknown as { __mcBoardDebug: { allFocusRects(): [string, Rect][] } }).__mcBoardDebug;
@@ -126,6 +135,34 @@ test("a target half out of view comes in at the first press, with its outcome, a
   expect(after.x, "it came in").toBeLessThan(before.x);
   await tap(after);
   await expect.poll(() => version(page)).toBeGreaterThan(started);
+});
+
+test("targets that look alike are each read at one press and picked at the next, and no other needs two", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const size = { width: 667, height: 375 };
+  const tap = await askAmongDrones(page, size);
+  const minions = await gameFacts<{ id: string; hero: string }[]>(
+    page,
+    `(s) => s.game.players.flatMap((seat) => Object.entries(s.game.instances)
+      .filter(([, card]) => card.engagedWith === seat.playerId)
+      .map(([id]) => ({ id, hero: s.game.cardPool[seat.identity.cardId].name })))`,
+  );
+  expect(minions.length).toBe(4);
+  const started = await version(page);
+  for (const { id, hero } of [minions[1]!, minions[3]!]) {
+    await tap(await cardRect(page, id));
+    await expect.poll(() => words(page)).toContain(`Engaged with ${hero}`);
+    expect(await version(page), "nothing picked yet").toBe(started);
+  }
+  await tap(await cardRect(page, minions[3]!.id));
+  await expect.poll(() => version(page)).toBeGreaterThan(started);
+
+  const again = await askAmongDrones(page, size);
+  const before = await version(page);
+  await again(await cardRect(page, VILLAIN));
+  await expect.poll(() => version(page), "the villain is picked at once").toBeGreaterThan(before);
 });
 
 test("who thwarts is picked on the table too, with what going costs on each card", async ({ page }) => {

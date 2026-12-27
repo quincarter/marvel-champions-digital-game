@@ -405,7 +405,8 @@ export async function answerChoiceSheet(page: Page): Promise<void> {
       if (r) await click(r);
     }
   }
-  const confirm = rectOf("confirm");
+  // Asked on a phone's own table with nothing picked, the same button says Decline.
+  const confirm = rectOf("confirm") ?? rectOf("decline");
   if (confirm) await click(confirm);
   else {
     // A card-style sheet whose rects are not in this map (defend options): fall back to the lone Confirm button text.

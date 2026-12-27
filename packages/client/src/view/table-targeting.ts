@@ -71,20 +71,27 @@ export interface TargetOutcomes {
   readonly bursts: ReadonlyMap<InstanceId, number>;
   readonly tags: ReadonlyMap<InstanceId, string>;
   readonly lines: readonly string[];
+  /** Nothing up front tells these from another of their name: the box says each one's own once it is pointed at. */
+  readonly readFirst: ReadonlySet<InstanceId>;
 }
 
 /**
  * Puts each target's outcome on its own card where `fits` says it can be read there, else in the box by its name, once
  * for all it is the same for. A card that does not show all of its own state (`saysAll`) has that said in the box too.
- * Null when the box could not tell two targets apart: they share a name and not an outcome. `held`: the question is on
- * the table already and stays there, so the box gives each of that name's outcomes, beside what the cards show.
+ * Null when the box could not tell two targets apart: they share a name and not an outcome. With `readFirst` those are
+ * read one at a time instead. `held`: the question is on the table already and stays there, so the box gives each of
+ * that name's outcomes, beside what the cards show.
  */
 export function targetOutcomes(
   panel: TargetingPanel,
   fits: (id: InstanceId, text: string, burst?: number) => boolean,
   saysAll: (id: InstanceId) => boolean = () => true,
   /** `numbersFirst`: a number with no room for the words beside it leaves those to the box; else the words win. */
-  { numbersFirst = true, held = false }: { readonly numbersFirst?: boolean; readonly held?: boolean } = {},
+  {
+    numbersFirst = true,
+    held = false,
+    readFirst = false,
+  }: { readonly numbersFirst?: boolean; readonly held?: boolean; readonly readFirst?: boolean } = {},
 ): TargetOutcomes | null {
   const tags = new Map<InstanceId, string>();
   const bursts = new Map<InstanceId, number>();
@@ -111,11 +118,19 @@ export function targetOutcomes(
     else if (words.length > 0) box(name, words);
   }
   // A line in the box speaks for every target of its name.
-  const alike = said.every(({ name, words }) => [...(boxed.get(name) ?? [])].every((text) => text === words.join(" ")));
-  if (!alike && !held) return null;
+  const mixed = said.filter(({ name, words }) => [...(boxed.get(name) ?? [])].some((text) => text !== words.join(" ")));
+  if (mixed.length > 0 && !held && !readFirst) return null;
+  // One with its own words on it is read already.
+  const unread = readFirst ? mixed.filter(({ id }) => !tags.get(id)) : [];
+  if (readFirst) for (const { name } of mixed) boxed.delete(name);
   const named = new Map<string, string[]>();
   for (const [name, texts] of boxed) for (const text of texts) named.set(text, [...(named.get(text) ?? []), name]);
-  return { tags, bursts, lines: [...named].map(([text, names]) => `${names.join(", ")}: ${text}`) };
+  return {
+    tags,
+    bursts,
+    lines: [...named].map(([text, names]) => `${names.join(", ")}: ${text}`),
+    readFirst: new Set(unread.map(({ id }) => id)),
+  };
 }
 
 /** The most of `whyNot` that `fits` under the box's other words, with "…" for what was cut where that fits too. */

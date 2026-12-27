@@ -830,6 +830,8 @@ export class BoardScene extends Phaser.Scene {
   readonly #pressAnswers = new Set<InstanceId>();
   /** The cards pointed at that say something in the box: the legal targets and the barred cards. */
   #tablePointable: readonly InstanceId[] = [];
+  /** The targets the box has to tell apart (`TableTargetPlan.readFirst`). */
+  #tableReadFirst: ReadonlySet<InstanceId> = new Set();
   /** The question the table last asked, so its first focus is placed once. */
   #tableQuestion: string | null = null;
   /** The engine's decision put on the table (`askOnTable`), and whether the last draw had room for it. */
@@ -1071,7 +1073,7 @@ export class BoardScene extends Phaser.Scene {
       deltaMs,
       // The battle's first line waits for the alarm.
       () => this.#storyCovered() || (this.#scenery?.opening ?? false),
-      () => (this.#tip?.displayed ?? null) !== null,
+      () => this.#tip?.speaking ?? false,
       () => this.#villainReplay !== null || this.scene.isActive(SCENES.villainPhase),
     );
   }
@@ -3682,7 +3684,8 @@ export class BoardScene extends Phaser.Scene {
       : null;
     // Another player's question stands on that row, and goes first.
     const rowAsked = tipStrip !== null && (roomView.prompt !== null || readyBarShowing());
-    this.#tip?.draw(viewport, layout.smallScreen, zones, this.#tipHidden() || rowAsked, tipStrip);
+    const remarking = tipStrip !== null && (this.#story?.remarking ?? false);
+    this.#tip?.draw(viewport, layout.smallScreen, zones, this.#tipHidden() || rowAsked || remarking, tipStrip);
     // Over the first player token, which stands above the table.
     for (const part of this.children.list.slice(underTip) as Phaser.GameObjects.Graphics[])
       if (part.depth === 0) part.setDepth(TIP_DEPTH);
@@ -3693,6 +3696,8 @@ export class BoardScene extends Phaser.Scene {
       handRect: zones.hand,
       playAreaRect: zones.playArea,
       logRect: this.#logTickerRect,
+      talk: layout.talk ?? null,
+      barRect: rowAsked ? null : tipStrip,
       // The bars, the tabs, and a warning or a returning card just drawn: each may come with a line.
       keepClear: [
         zones.chrome,
@@ -4049,9 +4054,22 @@ export class BoardScene extends Phaser.Scene {
     return { full, inView: shown !== undefined && shown.width >= full.width - 2 && !this.#outOfWindow(id) };
   }
 
-  /** A target only partly in view, whose outcome is not: a finger's press brings it in, and the next one picks it. */
-  #bringsIntoView(id: InstanceId): boolean {
-    return inputDevice().mode === "touch" && this.revealAsked(id);
+  /**
+   * A target whose outcome is not seen yet, only partly in view or looking like another: a finger's press brings it in
+   * and has the box say it, and the next one picks it.
+   */
+  #readsBeforePick(id: InstanceId): boolean {
+    if (inputDevice().mode !== "touch") return false;
+    const moved = this.revealAsked(id);
+    return (this.#tableReadFirst.has(id) && this.#readAsked(id)) || moved;
+  }
+
+  /** Has the box say what `id` is and takes; false when it does already. */
+  #readAsked(id: InstanceId): boolean {
+    if (!this.#tableTargets || this.#targetingHoverId === id) return false;
+    this.#targetingHoverId = id;
+    this.#scrollDirty = true;
+    return true;
   }
 
   /** Scrolls an offered card that is only partly in view all the way in; false when there was nothing to do. */
@@ -4063,6 +4081,8 @@ export class BoardScene extends Phaser.Scene {
       return false;
     }
     if (!layout?.targetFoot || !this.#tableTargets || !this.#askedTargets().includes(id)) return false;
+    // The decision scene's focus is on it, moved there by keys or a pad.
+    if (this.#tableAsk && this.#tableReadFirst.size > 0 && inputDevice().mode !== "touch") this.#readAsked(id);
     if (this.#phoneTargetPlace(id)?.inView !== false) return false;
     const rect = this.#cardRect(id);
     if (rect && this.#outOfWindow(id)) {
@@ -4111,6 +4131,7 @@ export class BoardScene extends Phaser.Scene {
     const { panel } = plan;
     const targets = panel.options.map((option) => option.instanceId);
     this.#tablePointable = [...targets, ...(panel.refusals ?? []).map((entry) => entry.instanceId)];
+    this.#tableReadFirst = plan.readFirst ?? new Set();
     const key = `${panel.source.instanceId}:${targets.join(",")}`;
     if (key !== this.#tableQuestion) {
       this.#tableQuestion = key;
@@ -4294,8 +4315,10 @@ export class BoardScene extends Phaser.Scene {
       // A target scrolled under the chrome or the hand has no ring: it would be drawn over them.
       if (this.#hiddenByScroll(target, rect)) continue;
       // A layout that asks on the table lights its answers gold, as the drawings do; the panel's tiles keep their red.
-      const ring = new McSelectionRing(this, this.#tableTargets ? signal.caution.hex : undefined);
-      ring.show(rect, "pulse", reduced);
+      // The one of several alike that the box is saying looks like a focused card: a finger leaves no ring of its own.
+      const read = this.#tableReadFirst.has(target) && this.#targetingHoverId === target;
+      const ring = new McSelectionRing(this, this.#tableTargets && !read ? signal.caution.hex : undefined, read);
+      ring.show(rect, read ? "static" : "pulse", reduced);
       this.#frame.rings.push(ring);
       this.#targetRings.push(ring);
     }
@@ -6447,7 +6470,7 @@ export class BoardScene extends Phaser.Scene {
         const mark = this.#villainMarks.find((entry) => entry.instanceId === id);
         if (mark) return mark.onPress();
         const answers = this.#tapAnswers(id, host);
-        if (modeTap !== "own" && this.#bringsIntoView(answers)) return;
+        if (modeTap !== "own" && this.#readsBeforePick(answers)) return;
         const ask = this.#tableAskShown ? this.#tableAsk : null;
         if (ask && modeTap !== "own" && this.#askedTargets().includes(answers)) return ask.press(answers);
         // With no pointer to rest on it, a card that cannot be chosen says why when it is pressed.

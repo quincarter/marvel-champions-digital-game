@@ -218,6 +218,27 @@ describe("targetOutcomes", () => {
     expect(targetOutcomes(drones("Gone", "Gone"), () => false)?.lines).toEqual(["Drone: Gone"]);
   });
 
+  it("has look-alikes read one at a time, and nothing else", () => {
+    const [ultron] = panel.options;
+    const mixed: TargetingPanel = { ...panel, options: [ultron!, ...drones("Gone", "Stays").options] };
+    const outcomes = targetOutcomes(
+      mixed,
+      (target) => target === ultron!.instanceId,
+      () => true,
+      { readFirst: true },
+    )!;
+    expect([...outcomes.readFirst]).toEqual([id("d0"), id("d1")]);
+    expect([...outcomes.tags.keys()]).toEqual([ultron!.instanceId]);
+    expect(outcomes.lines).toEqual([]);
+    const alike = targetOutcomes(
+      drones("Gone", "Gone"),
+      () => false,
+      () => true,
+      { readFirst: true },
+    )!;
+    expect([alike.readFirst.size, alike.lines]).toEqual([0, ["Drone: Gone"]]);
+  });
+
   it("leaves it to the panel when the box could not tell two of a name apart", () => {
     expect(targetOutcomes(drones("Gone", "Stays"), () => false)).toBeNull();
     expect(targetOutcomes(drones("Gone", "Stays"), (target) => target === id("d0"))).toBeNull();
