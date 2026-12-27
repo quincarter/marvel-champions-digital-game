@@ -239,8 +239,10 @@ export function previewMedia(manifest, rels) {
   const full = files.some(({ bundle }) => downloaded.includes(bundle));
   const translated = files.some(({ bundle }) => /^card-art-[a-z]{2}$/.test(bundle.group));
   const notes = [
-    ...(full ? ["with its media inside, as some of it isn't published for download yet"] : []),
-    ...(translated ? ["without the new Spanish card scans, which only the Spanish preview site shows"] : []),
+    ...(full ? ["with its media inside (English cards only), as some of it isn't published for download yet"] : []),
+    ...(translated
+      ? ["without the new Spanish card scans, which the web preview shows once its cards are set to Spanish"]
+      : []),
   ];
   return { full, note: notes.map((n) => `, ${n}`).join("") };
 }

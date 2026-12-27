@@ -103,7 +103,7 @@ jobs:
         env:
           TARGETS: ${{ inputs.targets }}
           # One build per architecture, not a universal binary: Tauri embeds the whole of `dist/` in the executable, and
-          # with the card art and music in it (a manual run; over a gigabyte) a universal binary's .dmg passes
+          # with the card art and music in it (a manual run, a full preview; over a gigabyte) a universal binary's .dmg passes
           # GitHub's 2 GiB limit on a release asset (v0.16.0). Linux builds on the oldest supported Ubuntu, so the
           # AppImage and .deb run on older glibc too, not only on the newest distro.
           ALL: >-
@@ -134,6 +134,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       MC_CARD_LANG: ${{ inputs.lang || 'en' }}
+      # Installers that carry no media have no language in their names, as a release's (#1486).
+      MC_ASSET_LANG: ${{ inputs.media-preview && 'none' || '' }}
     strategy:
       fail-fast: false
       matrix:

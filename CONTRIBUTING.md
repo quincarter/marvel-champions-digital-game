@@ -213,7 +213,8 @@ The previews ship without card pictures, music or full-size art, like a release'
 published media on first launch and keeps what an earlier install downloaded. While [`incoming/`](#contributing-images-and-music)
 holds media the app can't download yet, from the pull request or still waiting on `main`, the previews carry their media
 instead, and their comments say so (the run's summary, for Windows). New Spanish scans are in neither kind, which the
-comment says too: see those on the pull request's site, with the `Spanish preview` label.
+comment says too: see those on the pull request's web preview, with its cards set to Spanish. A
+derived bundle the manifest names but nobody has packed yet only warns in a preview's build log.
 
 - Adding a label builds that platform once, right away; adding any other label builds nothing. Opening a pull request
   that already carries labels builds each of them once. A later push rebuilds nothing, to save Actions minutes (macOS

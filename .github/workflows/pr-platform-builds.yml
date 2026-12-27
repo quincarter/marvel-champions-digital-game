@@ -1,6 +1,6 @@
 # A pull request's native builds, one per platform label (CONTRIBUTING.md, "Platform builds on a pull request"):
 #
-#   Windows  the Windows 11 installers (.msi, -setup.exe), as workflow artifacts (desktop-build.yml)
+#   Windows  the Windows 11 installer (-setup.exe), as a workflow artifact (desktop-build.yml)
 #   MacOS    the macOS .dmg for Apple silicon only (Intel Macs test from a release), built by desktop-build.yml and put
 #            up as the pre-release `macos-preview-pr-<number>`, linked in a PR comment
 #   Linux    the Linux AppImage, as the pre-release `linux-preview-pr-<number>`, linked in a PR comment
@@ -79,10 +79,12 @@ jobs:
         id: media
         run: |
           set -euo pipefail
-          node scripts/assets-incoming.mjs --preview | tee -a "$GITHUB_STEP_SUMMARY" "$GITHUB_OUTPUT"
+          node scripts/assets-incoming.mjs --preview | tee -a "$GITHUB_OUTPUT"
       - id: pick
         env:
           GH_TOKEN: ${{ github.token }}
+          MEDIA_PREVIEW: ${{ steps.media.outputs.media_preview }}
+          MEDIA_NOTE: ${{ steps.media.outputs.media_note }}
           PR: ${{ github.event.pull_request.number }}
           ACTION: ${{ github.event.action }}
           ADDED: ${{ github.event.label.name }}
@@ -118,7 +120,13 @@ jobs:
             fi
           fi
 
-          if [ -n "$want" ]; then echo "any=true" >> "$GITHUB_OUTPUT"; else echo "any=false" >> "$GITHUB_OUTPUT"; fi
+          if [ -n "$want" ]; then
+            echo "any=true" >> "$GITHUB_OUTPUT"
+            if [ "$MEDIA_PREVIEW" = "true" ]; then size="Small previews"; else size="Full previews"; fi
+            echo "$size${MEDIA_NOTE}." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "any=false" >> "$GITHUB_OUTPUT"
+          fi
 
           for platform in $platforms; do
             key=$(tr '[:upper:]' '[:lower:]' <<< "$platform")
@@ -450,6 +458,8 @@ jobs:
             ${{ (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN) && format('https://mc-sync-staging.{0}.workers.dev',
             (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN)) || '' }}
           MC_CARD_ART: ${{ needs.plan.outputs.media_preview == 'true' && 'none' || 'pool' }}
+          # No language in a small preview's name, as in a release's: it offers every one.
+          MC_ASSET_LANG: ${{ needs.plan.outputs.media_preview == 'true' && 'none' || '' }}
           MC_MEDIA_PREVIEW: ${{ needs.plan.outputs.media_preview == 'true' && '1' || '' }}
         run: pnpm android:build
 

@@ -9,7 +9,7 @@
 # as soon as it is built (finalize-release adds the older versions' -EN- and -ES- copies). A manual run from the Actions
 # tab builds from the branch it runs on, with the media, and keeps the .ipa as a workflow artifact only.
 # pr-platform-builds.yml calls it as its `ios` job on a pull request labelled `iOS`, beside the Android and Linux
-# previews: English only, put up as a preview pre-release (the `preview` job below).
+# previews: without its media as a release's is (`media_preview`), put up as a preview pre-release (the `preview` job below).
 name: iOS build
 
 on:
@@ -44,8 +44,8 @@ jobs:
     timeout-minutes: 90
     env:
       MC_CARD_LANG: en
-      # A release's .ipa carries no media and no language in its name (#1486), like the other installers.
-      MC_ASSET_LANG: ${{ inputs.tag != '' && 'none' || '' }}
+      # An .ipa that carries no media has no language in its name (#1486), like the other installers.
+      MC_ASSET_LANG: ${{ (inputs.media_preview || inputs.tag != '') && 'none' || '' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -132,7 +132,7 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: gh release upload "$TAG" ipa/*.ipa --clobber --repo "$GITHUB_REPOSITORY"
 
-  # On a pull request, the English .ipa also goes up as the pre-release `ios-preview-pr-<number>` and is linked in a
+  # On a pull request, the .ipa also goes up as the pre-release `ios-preview-pr-<number>` and is linked in a
   # PR comment, as the Android and Linux previews are. Replaced on every rebuild (pr-platform-builds.yml's iOS concurrency
   # group cancels the older run) and deleted when the pull request closes (android-preview-cleanup.yml). Like `upload`, it runs nothing from the
   # checkout. Fork PRs get a read-only token, so they keep the workflow artifact only.
