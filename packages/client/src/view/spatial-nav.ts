@@ -96,26 +96,68 @@ export function spatialStep<K>(
   );
 }
 
+/** A stop on a page that scrolls under a fixed bar: where it is, and the region it is seen through (none: it never scrolls). */
+export interface PageStop {
+  readonly rect: Rect;
+  readonly view: Rect | null;
+}
+
+/** The part of a stop its region shows, or null when it is scrolled out of sight. */
+function seenRect({ rect, view }: PageStop): Rect | null {
+  if (!view) return rect;
+  const x = Math.max(rect.x, view.x);
+  const y = Math.max(rect.y, view.y);
+  const width = Math.min(rect.x + rect.width, view.x + view.width) - x;
+  const height = Math.min(rect.y + rect.height, view.y + view.height) - y;
+  return width > 0 && height > 0 ? { x, y, width, height } : null;
+}
+
 /**
- * One Left or Right that keeps to the line it is on: the nearest stop that way among those drawn beside the focused one (the
- * two overlap by at least half the shorter's height), or null at the line's end.
+ * One arrow press on a page whose rows scroll under a bar and tabs that stay put (Settings), or null when nothing lies that
+ * way. A scrolled-away row keeps its place in the page but not on the screen, so where the stops are drawn is not enough:
+ *
+ * - Up and Down go through the page the focused stop is in, seen or not, and leave it only at its ends. The tabs touch the
+ *   page, so they would otherwise be nearer than the row just out of sight.
+ * - Left and Right keep to the line they are on: the stops beside this one (the two overlap by at least half the shorter's
+ *   height), and none past the line's end, where a full-width row above or below would count as "to the left". What is hidden
+ *   behind the bar is not beside it.
  */
-export function lineStep<K>(
+export function pageStep<K>(
   order: readonly K[],
-  rectOf: (key: K) => Rect | null | undefined,
+  stopOf: (key: K) => PageStop | null | undefined,
   current: K,
-  step: -1 | 1,
+  direction: FocusDirection,
 ): K | null {
-  const from = rectOf(current);
+  const from = stopOf(current);
   if (!from) return null;
-  const line: SpatialCandidate<K>[] = [];
+  const inPage: SpatialCandidate<K>[] = [];
+  const seen: SpatialCandidate<K>[] = [];
   for (const key of order) {
-    const rect = key === current ? null : rectOf(key);
-    if (!rect) continue;
-    const shared = Math.min(from.y + from.height, rect.y + rect.height) - Math.max(from.y, rect.y);
-    if (shared >= Math.min(from.height, rect.height) / 2) line.push({ key, rect });
+    const stop = key === current ? null : stopOf(key);
+    if (!stop) continue;
+    if (from.view && stop.view && sameRect(from.view, stop.view)) inPage.push({ key, rect: stop.rect });
+    const rect = seenRect(stop);
+    if (rect) seen.push({ key, rect });
   }
-  return spatialPick(line, from, step === 1 ? "right" : "left");
+  const fromSeen = seenRect(from);
+  if (direction === "up" || direction === "down") {
+    return (
+      spatialPick(inPage, from.rect, direction) ??
+      spatialPick(inPage, from.rect, direction, true) ??
+      spatialPick(seen, fromSeen ?? from.rect, direction)
+    );
+  }
+  // A focused stop that is itself out of sight steps along its own line in the page, which brings it back.
+  const line = fromSeen ?? from.rect;
+  const beside = (fromSeen ? seen : inPage).filter(({ rect }) => {
+    const shared = Math.min(line.y + line.height, rect.y + rect.height) - Math.max(line.y, rect.y);
+    return shared >= Math.min(line.height, rect.height) / 2;
+  });
+  return spatialPick(beside, line, direction);
+}
+
+function sameRect(a: Rect, b: Rect): boolean {
+  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 }
 
 function centreOf(rect: Rect): { x: number; y: number } {

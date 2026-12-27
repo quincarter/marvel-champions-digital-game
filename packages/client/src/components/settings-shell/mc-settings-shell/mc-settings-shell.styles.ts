@@ -59,7 +59,6 @@ export const McSettingsShellStyles = css`
     --shell-gutter: 34px;
     --mc-dialog-scrim: 85;
     --mc-overlay-margin: 30px;
-    --mc-overlay-max: 880px;
     --mc-top-bar-title-size: 38px;
     --mc-top-bar-pad: 34px;
   }

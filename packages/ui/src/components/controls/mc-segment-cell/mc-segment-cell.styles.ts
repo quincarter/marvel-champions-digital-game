@@ -67,6 +67,7 @@ export const McSegmentCellStyles = [
     }
     :host([page]) .label {
       font-size: 14px;
+      overflow-wrap: break-word;
       opacity: 1;
       letter-spacing: var(--segment-label-tracking, 0);
       text-transform: none;

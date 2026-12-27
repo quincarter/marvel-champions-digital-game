@@ -208,6 +208,71 @@ test("the arrows keep to their line, and Down from a tab opens on the page's fir
   }
 });
 
+test("Up walks the whole page back to its first setting, and an option scrolled away still steps", async ({ page }) => {
+  await openApp(page, "screen=settings", { landing: "SettingsOverlay" });
+  await expect(body(page)).toBeVisible();
+  const focus = () =>
+    page.evaluate(() => (window as unknown as { __mcFocusState: States }).__mcFocusState.SettingsOverlay!().focus);
+  await pressKey(page, "f");
+  const walk = async (key: "ArrowDown" | "ArrowUp") => {
+    const met: string[] = [];
+    for (let i = 0; i < 80; i++) {
+      await pressKey(page, key);
+      const at = (await focus())!;
+      if (at === met.at(-1) || at.startsWith("tab:")) return { met, end: at };
+      met.push(at);
+    }
+    throw new Error(`no end: ${met.join(", ")}`);
+  };
+  const rowsOf = (keys: readonly string[]) => [...new Set(keys.map((key) => key.split(":").slice(0, 2).join(":")))];
+  const down = await walk("ArrowDown");
+  const up = await walk("ArrowUp");
+  expect(rowsOf(down.met).length).toBeGreaterThan(5);
+  // Every setting met on the way down is met on the way up, and only then the open tab.
+  expect(rowsOf([down.met.at(-1)!, ...up.met])).toEqual(rowsOf(down.met).reverse());
+  expect(up.end).toBe("tab:cards");
+
+  await pressKey(page, "ArrowDown");
+  const option = await focus();
+  await page.locator('[data-key="settings-body"]').evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await pressKey(page, "ArrowRight");
+  expect(await focus()).not.toBe(option);
+  expect(await focus()).toMatch(/^row:card-size:/);
+});
+
+for (const locale of ["en-US", "es-ES"])
+  test.describe(`options in ${locale}`, () => {
+    test.use({ locale });
+    test("no word of an option is cut in half on a wide page", async ({ page }, info) => {
+      test.skip(info.project.name === "phone", "a wide page");
+      await openApp(page, "screen=settings", { landing: "SettingsOverlay" });
+      const tabs = await body(page).locator('[data-stop^="tab:"]').count();
+      for (let i = 0; i < tabs; i++) {
+        await body(page).locator('[data-stop^="tab:"]').nth(i).click();
+        const cut = await body(page)
+          .locator("mc-segment-cell .label")
+          .evaluateAll((labels) =>
+            labels.flatMap((label) => {
+              const text =
+                label.firstChild &&
+                [...label.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim());
+              if (!text) return [];
+              const words = [...text.textContent!.matchAll(/\S+/g)];
+              return words
+                .filter((word) => {
+                  const range = document.createRange();
+                  range.setStart(text, word.index);
+                  range.setEnd(text, word.index + word[0].length);
+                  return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1;
+                })
+                .map((word) => word[0]);
+            }),
+          );
+        expect(cut).toEqual([]);
+      }
+    });
+  });
+
 test("the search button stays put under a mouse that rests on it, and opens the search", async ({ page }, info) => {
   test.skip(info.project.name === "phone", "a mouse");
   await openApp(page, "screen=settings", { landing: "SettingsOverlay" });

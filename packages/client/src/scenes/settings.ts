@@ -160,7 +160,7 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
     this.#route = new FocusRoute(this, {
       onScroll: (_dx, dy) => this.#scroller()?.scrollBy({ top: dy }),
       ring: domFocusRing,
-      sidewaysInLine: true,
+      scrollsUnderBar: true,
       // Y opens and shuts the search where a controller is in use; the keyboard's Inspect key stays Inspect.
       onInspect: (source) => {
         if (source === "key" || inputDevice().mode !== "pad" || this.resolution.open) return false;
