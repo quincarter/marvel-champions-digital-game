@@ -381,15 +381,12 @@ function drawTileLine(
 }
 
 /** A live card's button in the grid that covers the tile: its name, ringed as a card is, pressed as the card is. */
-function drawLiveCell(
-  ctx: BoardDrawContext,
-  rect: Rect,
-  chip: SchemePanel["attachments"][number],
-  dim: number,
-): () => void {
+function drawLiveCell(ctx: BoardDrawContext, rect: Rect, chip: SchemePanel["attachments"][number]): () => void {
   const { scene } = ctx;
   const card = chip.instanceId;
   const selection = ctx.controller.selection;
+  // The card's own: the scheme it is on may be out of the question while the card is not.
+  const dim = dimAlpha(selection, card);
   const g = scene.add.graphics();
   paintCardPanel(g, rect, targetState(selection, card));
   g.fillStyle(surface.ink.hex, 0.95 * dim).fillRect(rect.x + 2, rect.y + 2, rect.width - 4, rect.height - 4);
@@ -417,12 +414,12 @@ function drawMoreLine(
   ctx: BoardDrawContext,
   rect: Rect,
   scheme: SchemePanel,
-  text: string,
+  { text, tone }: { readonly text: string; readonly tone: "note" | "ability" },
   hidden: readonly InstanceId[],
   dim: number,
 ): () => void {
   const id = scheme.instanceId;
-  drawFootStrip(ctx.scene, rect, text, "note", dim);
+  drawFootStrip(ctx.scene, rect, text, tone, dim);
   // With no list of its own, Inspect steps through all of the scheme: what is attached and what is tucked.
   const open = (): void => ctx.inspect(id);
   const card = hidden[0];
@@ -452,7 +449,7 @@ function drawSchemeTile(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel):
       .filter((card) =>
         selection.kind === "idle"
           ? (ctx.marks?.usableAbilities.has(card) ?? false)
-          : targetState(selection, card) !== "unavailable",
+          : selection.kind !== "choosingController" && targetState(selection, card) !== "unavailable",
       ),
   );
   const lines = schemeTileLines(scheme, {
@@ -472,12 +469,20 @@ function drawSchemeTile(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel):
       }
       const register =
         placed.grid && line.kind === "attachments"
-          ? drawLiveCell(ctx, slot, line.attachments[0]!, dim)
+          ? drawLiveCell(ctx, slot, line.attachments[0]!)
           : drawTileLine(ctx, slot, scheme, line, dim);
       if (register) targets.push(register);
     });
-    if (placed.more)
-      targets.push(drawMoreLine(ctx, placed.more, scheme, t("scheme.more", { count: placed.hidden }), hidden, dim));
+    if (!placed.more) return;
+    // In the ability's colour when the scheme's own usable one is among them.
+    const tone =
+      usable !== null &&
+      placed.lines.some((line, at) => !placed.slots[at] && line.kind === "text" && line.tone === "ability")
+        ? "ability"
+        : "note";
+    targets.push(
+      drawMoreLine(ctx, placed.more, scheme, { text: t("scheme.more", { count: placed.hidden }), tone }, hidden, dim),
+    );
   };
   const plate = scene.add.graphics();
   const name = label(scene, rect.x + 10, place.nameY, scheme.name, typeRole.rowTitle, surface.paper.hex, dim).setOrigin(
