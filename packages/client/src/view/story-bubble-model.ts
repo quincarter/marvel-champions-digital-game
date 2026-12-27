@@ -51,8 +51,8 @@ export function storyShapeOf(viewport: Rect): StoryShape {
 
 /**
  * Height the title bar gains, for a whole battle that has a story, so the strip is a full-size target over nothing
- * else: an upright phone's log row grows to it, a phone held sideways, or an upright one with `oneRow`, its one bar. Reserved throughout, so the table
- * never shifts under a finger when a line comes or goes.
+ * else: an upright phone's log row grows to it, a phone held sideways, or an upright one with `oneRow`, its one bar.
+ * Reserved throughout, so the table never shifts under a finger when a line comes or goes.
  */
 export function storyRowOf(viewport: Rect, oneRow = false): number {
   if (storyShapeOf(viewport) !== "strip") return 0;

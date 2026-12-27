@@ -75,6 +75,7 @@ import { gameDeps, gameCardsById } from "../content/game-deps.js";
 import { accent, dotGrid, ink, surface, typeRole, type TypeSpec } from "../tokens.js";
 import { GlyphHints } from "../ui/glyph-hints.js";
 import { setMask } from "../ui/rex.js";
+import { setThemeSlot } from "../ui/theme-slot.js";
 import { cssOf, textStyle } from "../ui/theme.js";
 import { McButton, McSelectionRing, fitText, label, paintDotGrid, paintPanel } from "../ui/widgets.js";
 import { cardArt, drawArt, type CardArt } from "../art/card-art.js";
@@ -399,6 +400,7 @@ export class SetupDealScene extends Phaser.Scene {
         for (const overlay of [...PAUSE_SHEETS, ...ROOM_SHEETS])
           if (this.scene.isActive(overlay) || this.scene.isSleeping(overlay)) this.scene.stop(overlay);
       setChoiceDock(null);
+      setThemeSlot(SCENES.setupDeal, null);
       this.#hover?.destroy();
       this.#hover = null;
     });

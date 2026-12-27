@@ -18,6 +18,8 @@ export interface VillainSum {
   readonly ops: readonly string[];
   /** The same sum in words: a line the boxes stand for where they are drawn, and what is said where they do not fit. */
   readonly words: string;
+  /** What the boxes leave out and must still be read under them: threat that went on another scheme than the main one. */
+  readonly note?: string;
 }
 
 export interface SumLayout {

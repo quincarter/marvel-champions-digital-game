@@ -103,6 +103,8 @@ export interface StepFacts {
     readonly card: InstanceId | null;
     /** What the attack or scheme comes to, once it is worked out. */
     readonly sum?: VillainSum | null;
+    /** That attack's own damage is on its way: what an answer to damage is weighed against. */
+    readonly landing?: boolean;
   };
   /** The newest beat's text when the words above would not say it (#1342), else null. */
   readonly unsaid: string | null;
@@ -145,6 +147,8 @@ export interface StepContent {
   readonly lines: readonly string[];
   /** Drawn in boxes where there is room, in place of its own line among `lines`. */
   readonly sum: VillainSum | null;
+  /** The first line under the boxes must be read with them: with no room for both, the words are said instead. */
+  readonly sumNeedsLine: boolean;
   readonly card: InstanceId | null;
   readonly boxTitle: string;
   readonly waiting: boolean;
@@ -235,7 +239,7 @@ export function stepPanelContent(facts: StepFacts): StepContent {
       interrupt.rulesText,
     ]);
     // The damage an answer is weighed against, unless what it costs must be read first (#1655).
-    if (hp && interrupt.costWarning === null) sum = facts.happening.sum ?? null;
+    if (hp && interrupt.costWarning === null && facts.happening.landing) sum = facts.happening.sum ?? null;
     if (interrupt.options.length === 1 && only)
       primary = {
         key: `interrupt:${only.optionId}`,
@@ -353,5 +357,6 @@ export function stepPanelContent(facts: StepFacts): StepContent {
   // What just happened, after the outcome of the choice in hand, when nothing above says it.
   if (facts.unsaid && !lines.includes(facts.unsaid) && facts.unsaid !== headline) lines = [...lines, facts.unsaid];
   const sentences = choices.length > 0 && chooseOne !== null && !defend && !interrupt && !gate && !order;
-  return { body, headline, lines, sum, card, boxTitle, waiting, choices, primary, second, sentences };
+  const sumNeedsLine = sum !== null && (interrupt !== null || sum.note !== undefined);
+  return { body, headline, lines, sum, sumNeedsLine, card, boxTitle, waiting, choices, primary, second, sentences };
 }

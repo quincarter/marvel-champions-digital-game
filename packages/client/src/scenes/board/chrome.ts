@@ -32,6 +32,7 @@ import { drawBarNotice } from "./loose/online-notice.js";
 import { barRowFit, barStripRect, isPhoneBar, phoneStripRect, type BarNotice } from "../../view/loose-online.js";
 import { setReportSlot } from "../../ui/report-slot.js";
 import { setMusicSlot } from "../../ui/music-slot.js";
+import { setThemeSlot } from "../../ui/theme-slot.js";
 import { languageSlotBeside } from "../../view/language-button.js";
 import { themeSlotBeside } from "../../view/theme-button.js";
 import { musicSlotBeside } from "../../view/music-player.js";
@@ -279,6 +280,7 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
   setReportSlot(scene.scene.key, oneRow ? null : reportRect);
   const musicRect = musicSlotBeside(reportRect);
   setMusicSlot(scene.scene.key, oneRow ? null : musicRect);
+  setThemeSlot(scene.scene.key, oneRow ? "menu" : null);
   // Where the standing chips on the right edge stop: the dark mode toggle's slot (#459), left of the card language
   // button's (#337), left of the music button's.
   const iconsLeft = oneRow ? (evidenceRect ?? menuRect).x : themeSlotBeside(languageSlotBeside(musicRect)).x;

@@ -65,10 +65,16 @@ describe("stepPanelContent", () => {
       ops: ["="],
       words: "Damage 2",
     } as const;
-    const attack = { ...facts, happening: { ...facts.happening, sum } };
+    const attack = { ...facts, happening: { ...facts.happening, sum, landing: true } };
     const hp = { targetName: "Spider-Man", now: 10, ifResolves: 8, withInterrupt: 10 };
     expect(stepPanelContent(attack).sum).toBe(sum);
     expect(stepPanelContent({ ...attack, interrupt: { ...interrupt, hp } }).sum).toBe(sum);
+    // The health it leaves is what the answer is picked on, so the boxes may not push that line out.
+    expect(stepPanelContent({ ...attack, interrupt: { ...interrupt, hp } }).sumNeedsLine).toBe(true);
+    expect(stepPanelContent(attack).sumNeedsLine).toBe(false);
+    // Damage that is not that attack's own hit: its overkill, or another card's.
+    const landed = { ...attack, happening: { ...attack.happening, landing: false } };
+    expect(stepPanelContent({ ...landed, interrupt: { ...interrupt, hp } }).sum).toBeNull();
     // An answer to something other than damage has nothing to add up.
     expect(stepPanelContent({ ...attack, interrupt }).sum).toBeNull();
     const costly = { ...interrupt, hp, costWarning: "You would not pay." };

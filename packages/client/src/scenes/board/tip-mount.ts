@@ -102,7 +102,12 @@ export class BoardTipMount {
 
   /** "Got it" / the top-right × — both simply dismiss (docs/guided-mode.md §4 G10e: "Got it and × to dismiss"). */
   dismiss(): void {
+    if (this.#displayed) this.#markSeen(this.#displayed);
     this.#displayed = null;
+  }
+
+  #markSeen({ id }: Tip): void {
+    if (!guidePrefs().seenTips.includes(id)) setGuidePrefs(markTipSeen(guidePrefs(), id));
   }
 
   /** "Turn tips off" (§4 G10e): a deliberate choice, so it saves — drops the guide level to Hints, the same
@@ -158,9 +163,8 @@ export class BoardTipMount {
       );
     else toast.update(content, viewport, smallScreen, zones.hand, zones.playArea);
     this.#lastToast = toast;
-    // Seen once it is on screen: one held back until the player's next move may come up again.
-    const { id } = this.#displayed;
-    if (!guidePrefs().seenTips.includes(id)) setGuidePrefs(markTipSeen(guidePrefs(), id));
+    // Seen once its text is on screen: one held back, or left folded, until the player's next move may come up again.
+    if (!folded) this.#markSeen(shown);
     if (this.#regionActive) this.#applyRegionFocus();
   }
 

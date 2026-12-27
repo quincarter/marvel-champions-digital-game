@@ -51,11 +51,25 @@ const HUES: Readonly<Record<string, SumHue>> = {
   THREAT: "total",
 };
 
+/**
+ * Whether the numbers come to the result. They do not where a card caps the attack or sends it at a scheme instead
+ * (Determined Defense), and boxes would then show a wrong sum.
+ */
+function addsUp(activation: ActivationBeat): boolean {
+  const r = activation.resolved;
+  if (!r) return false;
+  return "damageDealt" in r
+    ? Math.max(0, r.baseAtk + r.boostIcons - r.defenseReduction) === r.damageDealt
+    : Math.max(0, r.baseSch + r.boostIcons + r.threatBonus) === r.threatPlaced;
+}
+
 /** The same sum in boxes, once the engine has worked it out. A boost's box holds its icons alone. */
 function sumOf(activation: ActivationBeat, game: GameState): VillainSum | null {
   const breakdown = breakdownOf(activation);
   const words = breakdownWords(activation, game);
-  if (!breakdown || !words || !activation.resolved) return null;
+  if (!breakdown || !words || !activation.resolved || !addsUp(activation)) return null;
+  const scheme = activation.kind === "scheme" ? activation.resolved?.schemeInstanceId : undefined;
+  const usual = game.mainScheme.instanceId === scheme && !game.extraMainSchemes?.length;
   const icons = String(activation.resolved.boostIcons);
   return {
     boxes: breakdown.cells.map((cell) => ({
@@ -66,6 +80,7 @@ function sumOf(activation: ActivationBeat, game: GameState): VillainSum | null {
     })),
     ops: breakdown.ops,
     words,
+    ...(scheme && !usual ? { note: t("villain.steps.threatOn", { name: cardName(game, scheme) }) } : {}),
   };
 }
 

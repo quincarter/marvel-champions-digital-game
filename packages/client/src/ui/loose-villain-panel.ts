@@ -54,6 +54,7 @@ export interface StepPanelModel {
   readonly lines: readonly string[];
   /** The attack's or scheme's sum: drawn in boxes, in place of its own line. */
   readonly sum: VillainSum | null;
+  readonly sumNeedsLine: boolean;
   /**
    * The card beside the words; `facedown` draws its back, `turningMs` how long its turn still takes, `face` the face
    * of one that left play facedown (#291).
@@ -313,6 +314,9 @@ function cardPicture(
   return open;
 }
 
+/** A line of words under the boxes. */
+const SUM_LINE = 20;
+
 /** The sum in boxes at the top of `rect`; the height it took, or null when it does not fit there. */
 function drawSum(scene: Phaser.Scene, rect: Rect, sum: VillainSum, side: boolean): number | null {
   const words = side ? surface.paper.hex : surface.inkOnHue.hex;
@@ -401,9 +405,12 @@ function drawHappening(
   const limit = dock ? textRect.y + textRect.height : (boxed ? layout.box.y : layout.skip.y) - 10;
   const top = dock ? textRect.y : headline.y + (headless ? 0 : title.height + 6);
   const { sum } = model;
-  let summed = sum && !headless ? drawSum(scene, { ...textRect, y: top, height: limit - top }, sum, !dock) : null;
+  // In a short dock the words win where the boxes would push out the line that must be read with them.
+  const under = dock && model.sumNeedsLine ? SUM_LINE : 0;
+  let summed =
+    sum && !headless ? drawSum(scene, { ...textRect, y: top, height: limit - top - under }, sum, !dock) : null;
   let from = top;
-  if (dock && sum && summed === null) {
+  if (dock && sum && summed === null && !model.sumNeedsLine) {
     // A phone held sideways has one line for the words: the sum takes the headline's too, and the card says who.
     const both: Rect = { ...textRect, y: headline.y, height: textRect.y + textRect.height - headline.y };
     summed = drawSum(scene, both, sum, false);
@@ -413,7 +420,8 @@ function drawHappening(
     }
   }
   const below = summed === null ? top : from + summed + 2;
-  const lines = summed === null ? model.lines : model.lines.filter((line) => line !== sum!.words);
+  const lines =
+    summed === null ? model.lines : model.lines.flatMap((line) => (line !== sum!.words ? [line] : (sum!.note ?? [])));
   // The dock's two lines run the facts along them; with room for more, each has its own.
   const separator = limit - below < 80 ? "  ·  " : "\n";
   const words = paragraph(

@@ -2138,6 +2138,7 @@ export const en = {
   "villain.steps.pickDefender": "Pick who takes the hit",
   "villain.steps.details": "All details",
   "villain.steps.sum": "ATK {atk}{boost} - DEF {def} = {damage}",
+  "villain.steps.threatOn": "Threat on {name}",
   "villain.steps.sumBoost": "+ {n} boost (facedown)",
   "villain.steps.tapAgain": "Tap again: {action}",
   "villain.steps.less": "Fewer details",

@@ -2170,6 +2170,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "villain.steps.pickDefender": "Elige quién recibe el golpe",
   "villain.steps.details": "Detalles",
   "villain.steps.sum": "ATQ {atk}{boost} - DEF {def} = {damage}",
+  "villain.steps.threatOn": "Amenaza en {name}",
   "villain.steps.sumBoost": "+ {n} Aumento (boca abajo)",
   "villain.steps.tapAgain": "Toca otra vez: {action}",
   "villain.steps.less": "Menos",

@@ -4526,6 +4526,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       facts = {
         ...activationWords(activation, game, viewer, { counted, said: beat }),
         card: activation.enemyInstanceId,
+        landing: activation.kind === "attack" && activation.landing === true,
       };
     } else if (!facts.headline) {
       facts = { ...facts, headline: active ? t(`villain.steps.name.${active.kind}`) : "" };
@@ -4781,6 +4782,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       headline: content.headline,
       lines: content.lines,
       sum: content.sum,
+      sumNeedsLine: content.sumNeedsLine,
       card,
       boosts: content.body === "happening" ? boosts : [],
       countedBoostId,

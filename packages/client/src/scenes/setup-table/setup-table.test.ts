@@ -24,6 +24,9 @@ const app = vi.hoisted(() => ({
   mulligan: null as null | { choiceId: string; playerId: string },
   /** Every card ghost made, with whether it is on screen. */
   ghosts: [] as { name: string; shown: boolean }[],
+  /** A table with the hero and the villain on two sides, and the hero's as last drawn. */
+  sides: null as unknown,
+  side: null as null | { type: string; active: boolean; alpha: number; x: number; y: number },
   left: 0,
   settled: 0,
   groundMs: 0,
@@ -66,7 +69,7 @@ vi.mock("./draw-table.js", () => ({
   drawTable: (input: { model: unknown }) => ({
     model: input.model,
     menu: null,
-    layout: { zones: {} },
+    layout: { zones: {}, sides: app.sides },
     frame: {
       hitRects: new Map(
         ["scheme", "villain", "hero"].map((id, i) => [id, { x: 100 * i, y: 100, width: 90, height: 126 }]),
@@ -75,7 +78,12 @@ vi.mock("./draw-table.js", () => ({
       pileRects: new Map([["encounterDeck:undefined", { x: 500, y: 100, width: 60, height: 84 }]]),
       handTurns: new Map(),
     },
-    parts: new Map(),
+    parts: app.sides
+      ? new Map([
+          ["me", [(app.side = { type: "Image", active: true, alpha: 1, x: 50, y: 0 })]],
+          ["villain", [{ type: "Image", active: true, alpha: 1, x: 900, y: 0 }]],
+        ])
+      : new Map(),
     ground: [],
     dispose() {},
   }),
@@ -205,6 +213,7 @@ beforeEach(() => {
   app.choose = () => Promise.resolve();
   app.mulligan = null;
   app.ghosts = [];
+  app.sides = null;
   app.left = 0;
   app.settled = 0;
   app.groundMs = 0;
@@ -283,6 +292,25 @@ describe("the table as it is set", () => {
     }
     expect(seen.slice(0, 4)).toEqual(["villain", "scheme", "obligation", "p1-0"]);
     expect(seen).not.toContain("hero");
+  });
+
+  it("slides the two sides in, also across a redraw, and holds up no villain who stands on one", async () => {
+    app.sides = { hero: { rect: { x: 0, width: 200 } }, villain: { rect: { x: 1240, width: 200 } } };
+    const made = await table("p1");
+    draw(made);
+    runTo(made, 150);
+    const before = app.side!.x;
+    draw(made);
+    expect(app.side!.x).toBeLessThan(50);
+    expect(app.side!.x).toBeGreaterThanOrEqual(before);
+    const seen = new Set<string>();
+    for (let ms = 150; made.busy; ms += 50) {
+      made.update(1000 + ms);
+      for (const { name, shown } of app.ghosts) if (shown) seen.add(name);
+    }
+    expect(app.side!.x).toBe(50);
+    expect(seen).toContain("scheme");
+    expect(seen).not.toContain("villain");
   });
 
   it("leaves a ground that arrives during the opening simply there", async () => {

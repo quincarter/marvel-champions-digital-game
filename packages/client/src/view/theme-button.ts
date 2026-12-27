@@ -28,16 +28,13 @@ export function floatingThemeSlot(screen: { readonly width: number }): Rect {
 /** Overlays that are a whole page of their own, with their own top bar: the toggle floats on them as on a screen. */
 const PAGE_OVERLAYS: ReadonlySet<string> = new Set(["RulesOverlay", "MissionGuideOverlay", "SetCardsOverlay"]);
 
-/** The tables, whose title bar has a slot for it or a menu that does. */
-const TABLES: ReadonlySet<string> = new Set(["Board", "SetupDeal"]);
-
 /**
  * Whether the toggle floats over `key`, the topmost running screen or overlay. Every other overlay is a popup over its
  * screen, and the toggle hides under it rather than sit on the popup's scrim or its title (#514); dark mode is still a
- * row in Settings. A phone's table whose bar has no slots has it in its menu (`ChromeOptions.oneRow`).
+ * row in Settings.
  */
 export function floatsOver(key: string): boolean {
-  return PAGE_OVERLAYS.has(key) || !(TABLES.has(key) || /(Overlay|Sheet)$/.test(key));
+  return PAGE_OVERLAYS.has(key) || !/(Overlay|Sheet)$/.test(key);
 }
 
 /** Which icon it draws: where a tap goes. */
