@@ -177,7 +177,8 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
       onPage: (direction) =>
         this.#scroller()?.scrollBy({ top: direction * (this.#scroller()?.clientHeight ?? 0) * 0.85 }),
       onHomeEnd: (edge) => this.#scroller()?.scrollTo({ top: edge === "home" ? 0 : Number.MAX_SAFE_INTEGER }),
-      // The caret is in the search field: read live, since WebKit says nothing when a focused field is taken off the page.
+      // While the caret is in the search field. Asked of the field on the page (none once the search is shut): WebKit sends
+      // no blur for a focused field taken off it, so nothing may remember the caret here.
       blocked: () => this.#covered() || (this.#mounted?.element.searchField?.isFocused ?? false),
       onCancel: () => {
         if (this.resolution.open) this.#closeResolutionList(true);

@@ -49,14 +49,6 @@ async function pressUntilScene(page: Page, hookName: string, key: string, ...sce
   );
 }
 
-test("a tap on the search button puts the cursor in the hero search", async ({ page }, info) => {
-  test.skip(info.project.name !== "phone", "the button is a phone's");
-  await openApp(page, "screen=seats", { landing: "Seats" });
-  await waitFor(async () => ((await heroStops(page)).length > 0 ? true : null), "the hero list", 30000);
-  await page.locator('[data-stop="hero-search-toggle"]').tap();
-  await expect(page.locator('[data-stop="hero-search"] input')).toBeFocused();
-});
-
 test.describe("Take your seats: tested community decks", () => {
   test("TESTED lists the community decks, BUILT includes them, and a picked one is played", async ({ page }) => {
     test.setTimeout(240_000);

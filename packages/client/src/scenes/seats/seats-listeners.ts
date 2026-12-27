@@ -4,14 +4,6 @@ import { refreshPackArt } from "../../art/pack-art.js";
 import { collectStops } from "../../dom/element-stops.js";
 import { deckIdOfStop } from "./seats-order.js";
 
-/** What the scene reads of the filters' search field (`McSearchField`). */
-export interface SearchFieldLike {
-  readonly focused: boolean;
-  readonly text: string;
-  blur(): void;
-  focusInput(): void;
-}
-
 export interface PageHandlers {
   /** A section's `mc-seats` press. */
   readonly seats: (detail: SeatsEvent) => void;

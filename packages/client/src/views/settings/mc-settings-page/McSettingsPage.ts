@@ -18,7 +18,7 @@ import { McSettingsPageStyles } from "./mc-settings-page.styles.js";
 /**
  * # Settings (page)
  * Settings as one element that composes sections and holds no state: the ink bar (the title, the search toggle and Close),
- * then the tabs on the same ink (with LB / RB at their end on a pad) or, while the search is open, the search field in their
+ * then the tabs on the same ink (at their end the pad's buttons or the keys that step them) or, while the search is open, the search field in their
  * place; under them one natively scrolling paper page: the tab's sections (`mc-settings-sections`) or, with something typed,
  * what the search found (`mc-search-results`, the neutral list Pause's search draws too). The scene mounts it, sets `model` and hears
  * `mc-settings`.

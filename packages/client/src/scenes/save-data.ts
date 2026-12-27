@@ -122,8 +122,6 @@ export class SaveDataOverlay extends Phaser.Scene {
   #syncedMods = false;
   /** One more each time the overlay opens: a step made for an earlier opening is not shown on this one. */
   #visit = 0;
-  /** The caret is in the code field: the route stands aside. */
-  #typing = false;
   /** The code field takes the caret when the Receive step is drawn next (a keyboard or mouse player types at once). */
   #focusCode = false;
   #stamp = 0;
@@ -148,7 +146,6 @@ export class SaveDataOverlay extends Phaser.Scene {
     this.#visit += 1;
     const failed = data.receive || data.syncLink ? null : takeRestoreFailure();
     this.#status = failed ? restoreFailedStatusOf(failed) : NO_STATUS;
-    this.#typing = false;
     this.#focusCode = false;
     const { width, height } = this.scale.gameSize;
     // Swallows presses that land on no control, so none reach Settings underneath.
@@ -159,9 +156,6 @@ export class SaveDataOverlay extends Phaser.Scene {
     this.#mounted = mounted;
     mounted.region.follow(this.#anchor);
     mounted.element.addEventListener("mc-save-data", (event) => this.#heard(event.detail));
-    mounted.element.addEventListener("mc-field-focus", (event) => {
-      this.#typing = event.detail.focused;
-    });
     mounted.element.addEventListener("mc-input", (event) => {
       // Kept in the step so the field can be set again with what was typed; no redraw per key.
       const step = this.#step;
@@ -180,7 +174,8 @@ export class SaveDataOverlay extends Phaser.Scene {
     );
     this.#route = new FocusRoute(this, {
       ring: domFocusRing,
-      blocked: () => this.#typing || this.scene.isActive(SCENES.syncData),
+      // While the caret is in the code field. Asked of the field on the page: one taken off it says nothing in WebKit.
+      blocked: () => (this.#mounted?.element.codeField?.isFocused ?? false) || this.scene.isActive(SCENES.syncData),
       onCancel: () => this.#cancel(),
       // Start is "forward": Receive on the code step, Copy code / New code on the Send step.
       onPause: () => this.#primary?.(),
