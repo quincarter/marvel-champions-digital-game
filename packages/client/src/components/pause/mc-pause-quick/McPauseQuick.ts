@@ -35,7 +35,8 @@ export class McPauseQuick extends PauseElement {
     if (!input) return nothing;
     const compact = input.rows.filter((row) => row.variant === "compact");
     const full = input.rows.filter((row) => row.variant !== "compact");
-    return html`<div class="line">
+    // The toggle, Music, Report, Controls and a watch link share one line; more cells than that take as many as they need.
+    return html`<div class=${compact.length > 4 ? "line wraps" : "line"}>
         <mc-button
           class="toggle"
           kind="onInk"

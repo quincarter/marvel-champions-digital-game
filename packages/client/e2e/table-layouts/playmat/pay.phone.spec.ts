@@ -143,8 +143,8 @@ test("the first player token and its shadow leave the table together", async ({ 
   expect((await token()).shown, "while a target is picked").toEqual({ token: false, shadow: false });
   await tap(page, centre((await focusRect(page, "cancel"))!));
 
-  await tap(page, { x: 160, y: 46 });
+  await tap(page, centre(await debug<Rect>(page, "hook.logTickerRect()")));
   expect((await token()).shown, "under the log").toEqual({ token: false, shadow: false });
-  await tap(page, { x: 160, y: 46 });
+  await tap(page, centre(await debug<Rect>(page, "hook.logTickerRect()")));
   expect((await token()).shown, "back with the table").toEqual({ token: true, shadow: true });
 });

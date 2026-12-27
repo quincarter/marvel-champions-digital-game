@@ -13,12 +13,17 @@ export const McPauseQuickStyles = [
   css`
     .line {
       display: flex;
-      flex-wrap: wrap;
       gap: 8px;
     }
     .line > * {
-      flex: 1 1 95px;
+      flex: 1 1 0;
       min-width: 0;
+    }
+    .line.wraps {
+      flex-wrap: wrap;
+    }
+    .line.wraps > * {
+      flex-basis: 95px;
     }
     .toggle {
       flex-grow: 1.35;

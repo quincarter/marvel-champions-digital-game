@@ -1,7 +1,7 @@
 /** A team's villain phase on the smallest phones: whoever is about to attack, and what they do it to, stay in sight. */
 import { expect, test } from "@playwright/test";
 import { activeScenes, focusRect, settle, trackPageErrors, waitFor, zoneRect } from "../../helpers.js";
-import { clickStop } from "../../wave6-helpers-a.js";
+import { clickStop, hasStop } from "../../wave6-helpers-a.js";
 import { gameFacts, openApp, type Rect } from "../../wave6-helpers-b.js";
 import { cast } from "../shared.js";
 import { keepLayout } from "./helpers.js";
@@ -91,7 +91,7 @@ test("an encounter card's choose one is asked in the panel, with the table in si
       const ids = await offered();
       if (ids.length > 0) return ids;
       for (const key of ["start", "flip", "next", "answer"])
-        await clickStop(page, key, "VillainPhaseOverlay", 300).catch(() => {});
+        if (await hasStop(page, key, "VillainPhaseOverlay")) await clickStop(page, key, "VillainPhaseOverlay");
       return null;
     },
     "the question in the panel",

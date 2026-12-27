@@ -48,6 +48,11 @@ const ask = (page: Page) =>
   });
 const button = (page: Page, index: number) =>
   page.evaluate((i) => (window as unknown as Room).__mcBoardDebug.focusRect(`prompt:${i}`), index);
+/** Where the title bar's line of the log is. */
+const logLine = (page: Page) =>
+  page.evaluate(() =>
+    (window as unknown as { __mcBoardDebug: { logTickerRect(): Rect | null } }).__mcBoardDebug.logTickerRect(),
+  );
 const logOpen = (page: Page) =>
   page.evaluate(() => (window as unknown as { __mcBoardDebug: { logOpen(): boolean } }).__mcBoardDebug.logOpen());
 /** Every word drawn on the title bar and the row under it. */
@@ -74,7 +79,7 @@ const chatButton = (page: Page) =>
       x: number;
       y: number;
     }[];
-    const { x, y } = texts.find((each) => each.type === "Text" && each.text === "1" && each.y < 62)!;
+    const { x, y } = texts.find((each) => each.type === "Text" && each.text === "1" && each.y < 36)!;
     return { x, y };
   });
 const answers = (page: Page) => page.evaluate(() => (window as unknown as Room).__answers);
@@ -107,7 +112,8 @@ for (const size of [
     const decline = (await button(page, 0))!;
     expect(decline.height, "tall enough for a thumb").toBeGreaterThanOrEqual(34);
     // The log's line lies under the question's words, and they are not a way through to it.
-    const words = { x: decline.x - 30, y: decline.y + 12 };
+    // Upright they stand over the buttons, sideways beside them.
+    const words = size.width < size.height ? { x: 60, y: 24 } : { x: decline.x - 30, y: decline.y + 12 };
     await page.touchscreen.tap(words.x, words.y);
     await settle(page);
     expect(await answers(page)).toEqual([]);
@@ -124,10 +130,12 @@ for (const size of [
     await page.evaluate(() => (window as unknown as Room).__mcRoomTable({ requests: [] }));
     await expect.poll(() => button(page, 0)).toBeNull();
     await page.waitForTimeout(400);
-    expect(await barWords(page), "whose turn it is").toMatch(/Your turn/);
-    await page.touchscreen.tap(words.x, words.y);
+    // Upright the bar has no room for it beside Chat, and says whose turn it is only while it is another player's.
+    if (size.width > size.height) expect(await barWords(page), "whose turn it is").toMatch(/Your turn/);
+    const log = centre((await logLine(page))!);
+    await page.touchscreen.tap(log.x, log.y);
     await expect.poll(() => logOpen(page)).toBe(true);
-    await page.touchscreen.tap(words.x, words.y);
+    await page.touchscreen.tap(log.x, log.y);
     await expect.poll(() => logOpen(page)).toBe(false);
 
     const bubble = await chatButton(page);

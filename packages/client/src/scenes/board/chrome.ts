@@ -307,9 +307,11 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
       if (!oneRow) setMusicSlot(scene.scene.key, musicRect, phoneChat.x);
     }
   }
+  // Upright, the one row's question takes the round chip's place too: beside it its words and buttons would need three.
+  const stripFrom = oneRow && screenHeight > screenWidth ? 6 : 70;
   const phoneStrip = phoneBar
     ? phoneStripRect(
-        ownRow ? logRow : { ...menuRect, x: rect.x + 70, y: rect.y + 2 },
+        ownRow ? logRow : { ...menuRect, x: rect.x + stripFrom, y: rect.y + 2 },
         ownRow ? logRow.x + logRow.width : (phoneChat?.x ?? iconsLeft) - 8,
       )
     : null;
