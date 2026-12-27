@@ -568,11 +568,11 @@ export function togglePayment(payment: PaymentState, optionId: string): PaymentS
  * Siphon's damage stays one tile per amount).
  */
 function exhaustPickOptions(sources: readonly PaymentSource[], card: InstanceId): readonly PaymentSource[] {
-  return sources.filter(
-    (source) =>
-      source.spendsHandCard && source.instanceId === card && source.costChoices && source.costSelection === undefined,
-  );
+  return sources.filter((source) => source.instanceId === card && isExhaustPick(source));
 }
+
+const isExhaustPick = (source: PaymentSource): boolean =>
+  source.spendsHandCard === true && source.costChoices !== undefined && source.costSelection === undefined;
 
 /** The cards a source's own cost picks. */
 const picksOf = (source: PaymentSource | undefined): readonly InstanceId[] =>
@@ -694,11 +694,13 @@ export function pickGroupTiles(state: GameState, payment: PaymentState): readonl
 /**
  * Every card a source stands for on the board, for the focus route and which cards read as spendable: the one card a
  * single pick names, each card a multi-pick ability could exhaust (`pickGroupBases` over `sources`, the
- * payment's options), else the source's own card.
+ * payment's options), a hand card with each card it could exhaust, else the source's own card.
  */
 export function sourceCardsOf(source: PaymentSource, sources: readonly PaymentSource[]): readonly InstanceId[] {
   const one = pickedCardOf(source);
   if (one) return [one];
+  // A hand card that exhausts cards for more (Organizational Support): itself, and each card it could exhaust.
+  if (isExhaustPick(source)) return [source.instanceId, ...picksOf(source)];
   if (picksOf(source).length >= 2 && pickGroupBases(sources).includes(optionBase(source.optionId))) {
     return picksOf(source);
   }
@@ -734,49 +736,81 @@ export function exhaustPickOptionId(payment: PaymentState, card: InstanceId, can
   return ways.find((way) => pickKey(picksOf(way)) === key)?.optionId ?? null;
 }
 
+/** The hand cards whose way of spending picks cards to exhaust, in hand order (two Organizational Supports are two). */
+function exhaustersOf(sources: readonly PaymentSource[]): readonly InstanceId[] {
+  return [...new Set(sources.filter((source) => source.spendsHandCard).map((source) => source.instanceId))].filter(
+    (card) => exhaustPickOptions(sources, card).length > 0,
+  );
+}
+
+/** The cards a hand card's picked way of spending exhausts now. */
+const exhaustedBy = (payment: PaymentState, card: InstanceId): readonly InstanceId[] =>
+  picksOf(exhaustPickOptions(payment.query.sources, card).find((way) => payment.picked.includes(way.optionId)));
+
+/** The most cards one use of a hand card's way of spending exhausts ("up to 3"). */
+const mostExhausted = (sources: readonly PaymentSource[], card: InstanceId): number =>
+  Math.max(0, ...exhaustPickOptions(sources, card).map((way) => picksOf(way).length));
+
 /**
- * The strip's tiles for a hand card whose way of spending picks cards to exhaust: one tile per card it could exhaust,
- * in place of one per set (`PaymentSourceView.exhaustFor`). With two copies in hand, only one copy's tiles show: the
- * copy whose interrupt is picked, else the first. Both copies' tiles would show every card twice, the same face and
- * tag, and two picked ways exhausting one card are refused by the engine (the #279 symptom again).
+ * The hand card that exhausts `candidate`, or would on a tap: the copy already exhausting it, else the first with room
+ * for one card more, one already being spent before one still in hand. So a second Organizational Support takes over
+ * once the first can exhaust no more, as on the decision sheet (`assignedTiles` in `spend-choice.ts`). With no room
+ * left it is the first copy that could exhaust the card. Null when no hand card can.
+ */
+function exhausterOf(payment: PaymentState, candidate: InstanceId): InstanceId | null {
+  const { sources } = payment.query;
+  const able = exhaustersOf(sources).filter((card) =>
+    exhaustPickOptions(sources, card).some((way) => picksOf(way).includes(candidate)),
+  );
+  const spending = (card: InstanceId): boolean => payment.picked.some((id) => handCardSpentBy(payment, id) === card);
+  const inTurn = [...able.filter(spending), ...able.filter((card) => !spending(card))];
+  return (
+    able.find((card) => exhaustedBy(payment, card).includes(candidate)) ??
+    inTurn.find((card) => exhaustedBy(payment, card).length < mostExhausted(sources, card)) ??
+    inTurn[0] ??
+    null
+  );
+}
+
+/**
+ * The strip's tiles for the hand cards whose way of spending picks cards to exhaust: one tile per card they could
+ * exhaust, in place of one per set (`PaymentSourceView.exhaustFor`). Two copies share one row of tiles, since a card
+ * exhausts for one of them only (`exhausterOf`).
  */
 export function exhaustPickTiles(state: GameState, payment: PaymentState): readonly PaymentSourceView[] {
   const { sources } = payment.query;
-  const cards = [
-    ...new Set(sources.filter((source) => source.spendsHandCard).map((source) => source.instanceId)),
-  ].filter((card) => exhaustPickOptions(sources, card).length > 0);
-  const using = cards.find((card) =>
-    exhaustPickOptions(sources, card).some((way) => payment.picked.includes(way.optionId)),
-  );
-  const shown = using ?? cards[0];
-  return (shown ? [shown] : []).flatMap((card) => {
-    const ways = exhaustPickOptions(sources, card);
+  const candidates = [
+    ...new Set(exhaustersOf(sources).flatMap((card) => exhaustPickOptions(sources, card).flatMap(picksOf))),
+  ];
+  return candidates.map((candidate): PaymentSourceView => {
+    const card = exhausterOf(payment, candidate)!;
+    const exhausted = exhaustedBy(payment, card);
+    const spent = exhausted.includes(candidate);
+    const reachable = spent || exhaustPickOptionId(payment, card, candidate) !== null;
+    const most = mostExhausted(sources, card);
+    const alone = exhaustPickOptions(sources, card).find((way) => pickKey(picksOf(way)) === candidate);
     const plain = sources.find((source) => source.kind === "handCard" && source.instanceId === card);
-    const exhausted = new Set(picksOf(ways.find((way) => payment.picked.includes(way.optionId))));
-    const most = Math.max(...ways.map((way) => picksOf(way).length));
-    const candidates = [...new Set(ways.flatMap(picksOf))];
-    return candidates.map((candidate): PaymentSourceView => {
-      const alone = ways.find((way) => pickKey(picksOf(way)) === candidate);
-      const spent = exhausted.has(candidate);
-      const reachable = spent || exhaustPickOptionId(payment, card, candidate) !== null;
-      return {
-        optionId: exhaustPickId(card, candidate),
-        kind: "resourceAbility",
-        instanceId: candidate,
-        label: cardName(state, candidate),
-        pool: alone ? poolLess(alone.pool, plain?.pool) : { physical: 0, mental: 0, energy: 0, wild: 0 },
-        spent,
-        helperName: null,
-        amountNote: t("board.tag.exhaust"),
-        discardOrder: null,
-        onTop: false,
-        underSubject: null,
-        orderNote: null,
-        lockedReason: reachable ? null : `exhausts up to ${most} cards`,
-        exhaustFor: card,
-        counterNote: null,
-      };
-    });
+    return {
+      optionId: exhaustPickId(card, candidate),
+      kind: "resourceAbility",
+      instanceId: candidate,
+      label: cardName(state, candidate),
+      pool: alone ? poolLess(alone.pool, plain?.pool) : { physical: 0, mental: 0, energy: 0, wild: 0 },
+      spent,
+      helperName: null,
+      amountNote: t("board.tag.exhaust"),
+      discardOrder: null,
+      onTop: false,
+      underSubject: null,
+      orderNote: null,
+      lockedReason: reachable
+        ? null
+        : exhausted.length < most
+          ? "can't exhaust this card with the ones picked: unpick one first"
+          : `exhausts up to ${most} cards`,
+      exhaustFor: card,
+      counterNote: null,
+    };
   });
 }
 
@@ -808,7 +842,26 @@ export function cardTapOption(payment: PaymentState, instanceId: InstanceId): st
   );
   if (base) return pickGroupTileId(base, instanceId);
   const options = payment.query.sources.filter((source) => (pickedCardOf(source) ?? source.instanceId) === instanceId);
-  return (options.find((source) => payment.picked.includes(source.optionId)) ?? options[0])?.optionId ?? null;
+  const own = options.find((source) => payment.picked.includes(source.optionId)) ?? options[0];
+  // A card in play a hand card could exhaust (Organizational Support): the tap is its tile's. One with a resource
+  // ability of its own (Support Staff) keeps that, unless a hand card exhausts it already.
+  const card = exhausterOf(payment, instanceId);
+  if (card && (!own || exhaustedBy(payment, card).includes(instanceId))) return exhaustPickId(card, instanceId);
+  return own?.optionId ?? null;
+}
+
+/**
+ * How a card on the table reads while a cost is paid: "selected" once a picked way spends it or exhausts it, "rest"
+ * while a tap on it would pick one, else "unavailable".
+ */
+export function paymentCardState(payment: PaymentState, id: InstanceId): "selected" | "rest" | "unavailable" {
+  const { sources } = payment.query;
+  const spent = sources.some(
+    (source) => payment.picked.includes(source.optionId) && (source.instanceId === id || picksOf(source).includes(id)),
+  );
+  if (spent) return "selected";
+  if (sources.some((source) => source.instanceId === id)) return "rest";
+  return cardTapOption(payment, id) === null ? "unavailable" : "rest";
 }
 
 /**

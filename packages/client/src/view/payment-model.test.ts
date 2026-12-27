@@ -28,6 +28,7 @@ import {
   clearPayment,
   exhaustPickOptionId,
   exhaustPickTiles,
+  paymentCardState,
   outstandingTypes,
   pickGroupTiles,
   resourceCount,
@@ -615,9 +616,9 @@ describe("Organizational Support's cards to exhaust, one tile per card (issue #3
     expect(three.find((tile) => tile.instanceId === "d")?.lockedReason).toBe("exhausts up to 3 cards");
   });
 
-  test("with two copies in hand, only the copy being used shows its cards (else the first)", () => {
+  describe("two copies in hand", () => {
     const org2 = "org2" as InstanceId;
-    const copy = (source: (typeof ways)[number] | typeof plain) => ({
+    const copy = <T extends { readonly optionId: string }>(source: T): T => ({
       ...source,
       instanceId: org2,
       optionId: source.optionId.replace(`hand:${org}`, `hand:${org2}`),
@@ -626,9 +627,58 @@ describe("Organizational Support's cards to exhaust, one tile per card (issue #3
       ...opened,
       query: { ...opened.query, sources: [plain, ...ways, copy(plain), ...ways.map(copy)] },
     } as unknown as PaymentState;
-    expect(new Set(exhaustPickTiles(noGame, two).map((tile) => tile.exhaustFor))).toEqual(new Set([org]));
-    const usingSecond = togglePayment(two, `exhaust:${org2}:a`);
-    expect(new Set(exhaustPickTiles(noGame, usingSecond).map((tile) => tile.exhaustFor))).toEqual(new Set([org2]));
+    const tiles = (payment: PaymentState) => exhaustPickTiles(noGame, payment);
+    /** Taps the one tile showing `card`, whichever copy it belongs to. */
+    const press = (payment: PaymentState, card: string) =>
+      togglePayment(payment, tiles(payment).find((tile) => tile.instanceId === card)!.optionId);
+
+    test("share one tile per card, and the second copy exhausts what the first can't", () => {
+      expect(tiles(two).map((tile) => [tile.instanceId, tile.exhaustFor])).toEqual(cards.map((card) => [card, org]));
+      const three = ["a", "b", "c"].reduce(press, two);
+      expect(three.picked).toEqual([wayOf("a", "b", "c").optionId]);
+      expect(tiles(three).map((tile) => [tile.exhaustFor, tile.spent, tile.lockedReason])).toEqual([
+        [org, true, null],
+        [org, true, null],
+        [org, true, null],
+        [org2, false, null],
+      ]);
+      const four = press(three, "d");
+      expect(four.picked).toEqual([wayOf("a", "b", "c").optionId, copy(wayOf("d")).optionId]);
+      // A card taken back leaves the copy that exhausted it, not the other one.
+      expect(press(four, "a").picked).toEqual([copy(wayOf("d")).optionId, wayOf("b", "c").optionId]);
+    });
+
+    test("the second copy waits for a full first one, even where the engine lists only some sets", () => {
+      const some = {
+        ...two,
+        query: {
+          ...two.query,
+          sources: two.query.sources.filter((source) => source.costChoices?.["exhaust"]?.join(",") !== "a,d"),
+        },
+      } as PaymentState;
+      const held = tiles(press(some, "d")).find((tile) => tile.instanceId === "a")!;
+      expect([held.exhaustFor, held.lockedReason]).toEqual([
+        org,
+        "can't exhaust this card with the ones picked: unpick one first",
+      ]);
+    });
+
+    test("a card on the table pays as its tile does, and reads as part of the payment", () => {
+      const three = ["a", "b", "c"].reduce((p, card) => togglePayment(p, cardTapOption(p, card as InstanceId)!), two);
+      expect(three.picked).toEqual([wayOf("a", "b", "c").optionId]);
+      expect(paymentCardState(three, "a" as InstanceId)).toBe("selected");
+      expect(paymentCardState(three, "d" as InstanceId)).toBe("rest");
+      expect(paymentCardState(three, "elsewhere" as InstanceId)).toBe("unavailable");
+      // Keyboard and controller step to every card a hand card could exhaust.
+      const stops = new Set(two.query.sources.flatMap((source, _, all) => sourceCardsOf(source, all)));
+      expect(stops).toEqual(new Set([org, ...cards, org2]));
+    });
+
+    test("the copy already being spent exhausts cards before the one still in hand", () => {
+      const second = togglePayment(two, copy(plain).optionId);
+      expect(new Set(tiles(second).map((tile) => tile.exhaustFor))).toEqual(new Set([org2]));
+      expect(press(second, "a").picked).toEqual([copy(wayOf("a")).optionId]);
+    });
   });
 
   test("an amount to choose (Energy Siphon's damage) keeps one tile per amount, not exhaust tiles", () => {

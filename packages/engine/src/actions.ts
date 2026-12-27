@@ -1866,11 +1866,22 @@ function picksMany(deps: EngineDeps, abilityId: string): boolean {
 /** Most payment options one resource ability offers for the different cards its cost could pick (a cap, not a rule). */
 const MAX_PICK_OPTIONS = 20;
 /**
- * Every subset is offered while there are at most this many candidates (2^8 = 256 options): the payment sheet builds an
- * "any number" pick one card at a time (issue #966, Enhanced Combat Sense), and a set the cap left out could not be
- * reached from the cards picked so far.
+ * Every set the cost allows is offered while there are at most this many (all 2^8 of an "any number" pick from eight
+ * cards; "up to 3" from eleven, 231): the payment sheet builds a pick one card at a time (issue #966, Enhanced Combat
+ * Sense; Organizational Support), and a set the cap left out could not be reached from the cards picked so far.
  */
-const ALL_SUBSETS_UP_TO = 8;
+const ALL_SETS_UP_TO = 256;
+
+/** How many sets of `least` to `most` cards there are among `count` cards. */
+function setCount(count: number, least: number, most: number): number {
+  let total = 0;
+  let ofSize = 1;
+  for (let size = 0; size <= most; size++) {
+    if (size >= least) total += ofSize;
+    ofSize = (ofSize * (count - size)) / (size + 1);
+  }
+  return total;
+}
 
 /** Every way to choose `size` of `ids`, in order. */
 function* combinations<T>(ids: readonly T[], size: number, from = 0): Generator<readonly T[]> {
@@ -1916,7 +1927,7 @@ function resourcePickChoices(
     // Weapon or Tech upgrades") can be paid in full and at every size between, however many candidates there are (#890
     // item 2, PR #903 review). Below the cap the list is what it was.
     const options: (readonly InstanceId[])[] = [];
-    const cap = candidates.length <= ALL_SUBSETS_UP_TO ? 2 ** candidates.length : MAX_PICK_OPTIONS;
+    const cap = setCount(candidates.length, pick.min, most) <= ALL_SETS_UP_TO ? ALL_SETS_UP_TO : MAX_PICK_OPTIONS;
     for (let size = pick.min; size <= most && options.length < cap; size++) {
       for (const ids of combinations(candidates, size)) {
         if (options.length >= cap) break;
