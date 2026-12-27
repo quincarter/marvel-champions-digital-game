@@ -10,6 +10,7 @@ import {
   waitFor,
 } from "../../helpers.js";
 import { openApp, type Rect } from "../../wave6-helpers-b.js";
+import { teamUpGone } from "../layout-helpers.js";
 import { cardRect, cast, centre, keepLayout, laidOut } from "./helpers.js";
 
 /**
@@ -66,15 +67,7 @@ async function openFull(page: Page): Promise<CDPSession> {
   await keepLayout(page);
   await openApp(page, "screen=board&unlock=all&fixture=play-area-full&cards=25&enemies=1", { landing: "Board" });
   await laidOut(page);
-  await waitFor(
-    () =>
-      page.evaluate(() =>
-        (window as unknown as { __mcTeamUpSplashLog?: { closed: boolean }[] }).__mcTeamUpSplashLog?.some(
-          (splash) => splash.closed,
-        ),
-      ),
-    "the Team-Up picture to have come and gone",
-  );
+  await teamUpGone(page);
   await settle(page);
   return page.context().newCDPSession(page);
 }

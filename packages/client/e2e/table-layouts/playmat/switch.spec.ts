@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, clickFocus, focusRect, settle, trackPageErrors, waitFor, zoneRect } from "../../helpers.js";
 import { PAD, installPad, padTap, padWake } from "../../pad-e2e-helpers.js";
 import { gameFacts } from "../../wave6-helpers-b.js";
+import { changing, pickBehind } from "../layout-helpers.js";
 import { LAYOUT, cardRect, cast, centre, openGame } from "./helpers.js";
 import { SCENE, clickCard, facts, manualPhase, shown, toStart } from "./villain-helpers.js";
 
@@ -12,22 +13,10 @@ import { SCENE, clickCard, facts, manualPhase, shown, toStart } from "./villain-
 
 const INTERROGATION_ROOM = "01063";
 
-/** The fading picture's box over the game, up for as long as the change can be seen. */
-const changing = (page: Page) => page.locator("[data-table-picture]");
-
 const changed = (page: Page) => expect(changing(page)).toHaveCount(0);
 
 /** The usual table gives the villain no spot of his own. */
 const onMats = async (page: Page) => (await zoneRect(page, "villain")) !== null;
-
-/** Picks a layout the way a save from another device does: the table hears of it without any control being pressed. */
-const pickBehind = (page: Page, id: string) =>
-  page.evaluate(async (layout) => {
-    const { appSession } = (await import("/src/session.ts")) as unknown as {
-      appSession: () => { settings: object };
-    };
-    appSession().settings = { ...appSession().settings, tableLayout: layout };
-  }, id);
 
 /** Picks a layout in Table view and closes it. */
 async function pick(page: Page, id: string): Promise<void> {
