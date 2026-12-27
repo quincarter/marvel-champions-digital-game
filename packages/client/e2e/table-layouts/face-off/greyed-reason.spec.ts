@@ -92,13 +92,18 @@ async function openTired(page: Page, settings: object): Promise<void> {
 
 const isPhone = (page: Page): boolean => Math.min(page.viewportSize()!.width, page.viewportSize()!.height) < 500;
 
-const handCards = (page: Page): Promise<Box[]> =>
-  page.evaluate(() =>
-    (window as unknown as { __mcBoardDebug: { allFocusRects(): [string, Omit<Box, "text">][] } }).__mcBoardDebug
-      .allFocusRects()
-      .filter(([key]) => key.startsWith("hand:"))
-      .map(([key, rect]) => ({ text: key, ...rect })),
+/** The cards that reach down beside the hand's Sort: the hand's own, and none of the table's. */
+async function handCards(page: Page): Promise<Box[]> {
+  const sort = (await focusRect(page, "handSort"))!;
+  const rects = await page.evaluate(() =>
+    (
+      window as unknown as { __mcBoardDebug: { allFocusRects(): [string, Omit<Box, "text">][] } }
+    ).__mcBoardDebug.allFocusRects(),
   );
+  return rects
+    .filter(([key, { y, height }]) => key.startsWith("card:") && y + height > sort.y + sort.height / 2)
+    .map(([key, rect]) => ({ text: key, ...rect }));
+}
 
 async function expectClear(page: Page, says?: RegExp): Promise<void> {
   const { note, words } = await waitFor(async () => {
