@@ -178,7 +178,7 @@ const playFree = (state: GameState, card: { card: { id: CardId } }) => {
 };
 
 /** P1 in hero form at their turn, the area open with its scheme in it. */
-function start(withScheme = true): GameState {
+function start(withScheme = true, rules: readonly RuleSpec[] = RULES): GameState {
   const base = gameAtFirstTurn({
     cards: [ERRAND, SCOUT, TANK, PALADIN, SUIT, ORDERS, DRUM, NOISE, ...EVENTS.map((e) => e.card)],
     deps,
@@ -197,7 +197,7 @@ function start(withScheme = true): GameState {
       DRUM.id,
       ...EVENTS.map((e) => e.card.id),
     ],
-    scenarioRuleSpecs: RULES,
+    scenarioRuleSpecs: rules,
   });
   const opened = heroForm(playFree(base, OPEN));
   return withScheme ? opened : heroForm(playFree(opened, CLOSE));
@@ -419,6 +419,30 @@ describe("§3.34 upgrades on an ally in the area", () => {
     // The scheme gone, the rule is off: the ally there is no host, and a play naming her is refused.
     const off = heroForm(playFree(ally.state, CLOSE));
     expect(play(off, SUIT.id, { host: ally.id, cost: 1 }).ok).toBe(false);
+  });
+
+  /** MC45 p. 5: "Players may attach upgrades to allies in the mission area", so no other card there takes one. */
+  it("a card there the rule does not let upgrades go on is no host: not offered, not payable, and refused", () => {
+    const only: readonly RuleSpec[] = RULES.map((rule) =>
+      rule.kind === "playDestination"
+        ? { ...rule, attachmentHosts: { categories: ["ally"], name: PALADIN.name } }
+        : rule,
+    );
+    const ally = mustPlay(start(true, only), TANK.id, { into: true });
+    const allowed = mustPlay(ally.state, PALADIN.id, { into: true });
+    const suit = giveCard(allowed.state, P1, SUIT.id);
+    const listed = legalActions(suit.state, P1, deps);
+    if (listed.kind !== "turn") throw new Error(listed.kind);
+    const entry = listed.legal.find((a) => a.action.kind === "playCard" && a.action.instanceId === suit.id);
+    expect(entry?.targets).toEqual([allowed.id]);
+    expect(paidOn(allowed.state, ally.id)).toMatchObject({ ok: true, command: { attachToInstanceId: allowed.id } });
+    expect(play(allowed.state, SUIT.id, { host: ally.id, cost: 1 }).ok).toBe(false);
+    expect(play(allowed.state, SUIT.id, { host: allowed.id, cost: 1 }).ok).toBe(true);
+    // With no card there it may go on, the upgrade has no host at all.
+    const alone = giveCard(ally.state, P1, SUIT.id);
+    const none = legalActions(alone.state, P1, deps);
+    if (none.kind !== "turn") throw new Error(none.kind);
+    expect(none.legal.some((a) => a.action.kind === "playCard" && a.action.instanceId === alone.id)).toBe(false);
   });
 
   /** What the pay step builds for the Suit aimed at `target`, spending the one resource card in hand. */
