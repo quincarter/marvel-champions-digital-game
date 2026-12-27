@@ -281,6 +281,7 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
   }
 
   #openSearch(): void {
+    this.#focusNext = null;
     this.#searchOpen = true;
     this.#searchResults = null;
     this.#query = "";
@@ -390,6 +391,7 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
 
   #setTab(id: SettingsTabId): void {
     if (id === lastTab) return;
+    this.#focusNext = null;
     lastTab = id;
     this.#bodyFromTop = true;
     this.#draw();
