@@ -19,7 +19,7 @@ import { bindPile } from "../bind-pile.js";
 import { drawMyPiles, tintRunOut } from "../piles.js";
 
 /** A stack of cards lying on the table: the top card (or an empty outline) and the plate at its foot. */
-function drawBarePile(
+export function drawBarePile(
   ctx: BoardDrawContext,
   box: Rect,
   name: string,

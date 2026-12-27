@@ -1905,6 +1905,8 @@ export function drawSeparateDecks(
   decks: readonly SeparateDeckPile[],
   perspectiveId: PlayerId,
   words: number = surface.ink.hex,
+  /** How a table draws its piles; absent, the panel table's. */
+  look: { readonly pile: typeof drawPile; readonly discardName: string } = { pile: drawPile, discardName: "disc." },
 ): void {
   const { scene } = ctx;
   // A sideways swipe from a pile scrolls the play row beside it, like a drag anywhere else in the zone.
@@ -1933,11 +1935,11 @@ export function drawSeparateDecks(
       deck.hasDiscard,
     );
 
-    drawPile(ctx, deckBox, "deck", deck.deckCount, deck.topArt, "foot");
+    look.pile(ctx, deckBox, "deck", deck.deckCount, deck.topArt, "foot");
     ctx.frame.pileRects.set(pileKey("separateDeck", perspectiveId, deck.name), deckBox);
     // A deck whose cards never reach a discard pile (Weather, Labor, Gift) has no discard box and no count to draw.
     if (deck.hasDiscard) {
-      drawPile(ctx, discardBox, "disc.", deck.discardCount, deck.discardTopArt, "foot");
+      look.pile(ctx, discardBox, look.discardName, deck.discardCount, deck.discardTopArt, "foot");
       ctx.frame.pileRects.set(pileKey("separateDiscard", perspectiveId, deck.name), discardBox);
     }
     deck.outside.slice(0, lineCount).forEach((card, at) => {

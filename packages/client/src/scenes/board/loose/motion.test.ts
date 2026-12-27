@@ -17,8 +17,15 @@ vi.mock("../../../art/card-art.js", () => ({
 vi.mock("../../../ui/card-frame.js", () => ({ fillCardShape: () => undefined, strokeCardShape: () => undefined }));
 vi.mock("../../../ui/widgets.js", () => ({ fitText: () => undefined }));
 vi.mock("../../../ui/theme.js", () => ({ cssOf: () => "", textStyle: () => ({}) }));
-vi.mock("../../../art/art-source.js", () => ({ artFor: () => undefined }));
+vi.mock("../../../art/art-source.js", () => ({ artFor: () => undefined, artLanguageNow: () => "en" }));
 vi.mock("../selection.js", () => ({ focusKey: () => "" }));
+// What a face is called and its traits are the engine's to say, and no part of what these tables are for.
+vi.mock("@mc/engine", async (original) => ({
+  ...(await original<typeof import("@mc/engine")>()),
+  traitsOf: () => [],
+  currentName: () => null,
+}));
+vi.mock("../../../i18n/translate.js", () => ({ t: (key: string) => key }));
 
 // Vision (an ally) attacks the minion: it hits at 820 and is home at 1500.
 const events = [
@@ -190,5 +197,167 @@ describe("loose card motion on the scene's clock", () => {
     // The attacker's own name shows that cards were drawn at all.
     expect(names).toContain("Vision");
     expect(names).not.toContain("Under the Drone");
+  });
+});
+
+/** A drawn thing that only remembers where it was put and whether it shows. */
+function drawn() {
+  const state = { x: 0, y: 0, visible: true, depth: 0 };
+  const self: Record<string, unknown> = { state };
+  const chain = new Proxy(self, {
+    get: (target, key: string) => {
+      if (key in target) return target[key];
+      return (...args: unknown[]) => {
+        if (key === "setPosition") [state.x, state.y] = args as [number, number];
+        if (key === "setVisible") state.visible = args[0] as boolean;
+        if (key === "setDepth") state.depth = args[0] as number;
+        return chain;
+      };
+    },
+  });
+  return chain as unknown as { state: typeof state };
+}
+
+describe("a second deck's card in flight", () => {
+  const p1 = "p1";
+  const deck = { kind: "separateDeck", playerId: p1, name: "Weather" };
+  const playArea = { kind: "playArea", playerId: p1 };
+  const state = {
+    players: [{ playerId: p1, identity: { instanceId: "hero" } }],
+    instances: {
+      old: { instanceId: "old", cardId: "sun", controllerId: p1, home: deck },
+      next: { instanceId: "next", cardId: "storm", controllerId: p1, home: deck },
+      spell: { instanceId: "spell", cardId: "storm", controllerId: p1 },
+    },
+    cardPool: { sun: { type: "support" }, storm: { type: "support" } },
+  } as unknown as GameState;
+  const inPlay = { x: 400, y: 300, width: 100, height: 140 };
+  const deckBox = { x: 100, y: 300, width: 100, height: 140 };
+  const frameWith = (hit: [string, typeof inPlay][]) =>
+    ({
+      handTurns: new Map(),
+      hitRects: new Map(hit),
+      focusRects: new Map(),
+      pileRects: new Map([["separateDeck", deckBox]]),
+    }) as unknown as BoardFrame;
+  const move = (card: string, from: object, to: object) =>
+    ({ type: "cardMoved", instanceId: card, from, to }) as unknown as GameEvent;
+  const model = (discardCount: number) =>
+    ({
+      ...pile,
+      formCards: [],
+      separateDecks: [{ name: "Invocation", discardCount }],
+    }) as unknown as BoardModel;
+
+  function table() {
+    const clock = { now: 0 };
+    const made: ReturnType<typeof drawn>[] = [];
+    const add = () => {
+      const object = drawn();
+      made.push(object);
+      return object;
+    };
+    const scene = {
+      time: clock,
+      input: { on: () => undefined, off: () => undefined, activePointer: { isDown: false } },
+      scale: { gameSize: { width: 1180, height: 820 } },
+      add: {
+        graphics: add,
+        container: (x: number, y: number) => Object.assign(add().state, { x, y }) && made.at(-1)!,
+        image: add,
+        text: add,
+      },
+    };
+    const motion = new LooseMotion(scene as never, () => undefined);
+    return { clock, motion, made };
+  }
+
+  it("flies to the place the table gives it once it is let go, and leaves the old one empty until then", () => {
+    session.reducedMotion = false;
+    const { clock, motion, made } = table();
+    const events = [move("old", playArea, deck), move("next", deck, playArea)];
+    const before = frameWith([["old", inPlay]]);
+    motion.land(events, state, { frame: before, model: model(0), game: state });
+    motion.render(before);
+    clock.now = 2;
+    motion.tick();
+    expect(motion.holding).toBe(false);
+    // The redraw the Board does on being let go: the new card is in play where the old one was.
+    made.length = 0;
+    motion.render(frameWith([["next", { ...inPlay, x: 700 }]]));
+    clock.now = 720;
+    motion.tick();
+    const centers = made.filter((object) => object.state.visible && object.state.depth === 910);
+    expect(centers.map((object) => object.state.x)).toContain(750);
+  });
+
+  it("counts a card into its deck's discard only once it lands there", () => {
+    session.reducedMotion = false;
+    const { clock, motion } = table();
+    const invocation = { kind: "separateDiscard", playerId: p1, name: "Invocation" };
+    const events = [move("spell", { kind: "resolving", playerId: p1 }, invocation)];
+    const cast = {
+      ...state,
+      instances: { spell: { instanceId: "spell", cardId: "storm", home: { ...deck, name: "Invocation" } } },
+    } as unknown as GameState;
+    motion.land(events, cast, { frame: frameWith([]), model: model(0), game: cast });
+    clock.now = 1200;
+    motion.tick();
+    expect(motion.holding).toBe(false);
+    expect(motion.heldModel(model(1)).separateDecks[0]!.discardCount).toBe(0);
+    clock.now = 1500;
+    motion.tick();
+    expect(motion.heldModel(model(1)).separateDecks[0]!.discardCount).toBe(1);
+  });
+
+  const gamma = { x: 250, y: 300, width: 100, height: 140 };
+  const changing = {
+    ...state,
+    players: [{ playerId: p1, identity: { instanceId: "hero", form: "hero" }, playArea: [] }],
+    instances: {
+      ...state.instances,
+      hero: { instanceId: "hero", cardId: "sun", controllerId: p1, faceup: true, attachments: [] },
+      gamma: { instanceId: "gamma", cardId: "sun", controllerId: p1, faceup: true, attachments: [] },
+      photon: { instanceId: "photon", cardId: "sun", controllerId: p1, faceup: true, attachments: [] },
+    },
+  } as unknown as GameState;
+  const turned = {
+    type: "additionalFormChanged",
+    playerId: p1,
+    formType: "suit",
+    formName: "Photon",
+    instanceId: "photon",
+  } as unknown as GameEvent;
+  const folded = {
+    ...pile,
+    formCards: [{ cards: [{ instanceId: "gamma" }, { instanceId: "photon" }] }],
+    separateDecks: [],
+  } as unknown as BoardModel;
+
+  it("turns a form card folded behind the front one where the front one lies", () => {
+    session.reducedMotion = false;
+    const { motion, made } = table();
+    const frame = frameWith([["gamma", gamma]]);
+    motion.land([turned], changing, { frame, model: folded, game: changing });
+    motion.render(frame);
+    expect(made.filter((object) => object.state.depth === 910).map((object) => object.state.x)).toContain(300);
+  });
+
+  it("keeps the old face up from the release until the change begins", () => {
+    session.reducedMotion = false;
+    const { clock, motion, made } = table();
+    // The Ninja card is away at 720; the card changes from 870.
+    const frame = frameWith([["photon", gamma]]);
+    const away = move("old", { ...deck, name: "Ninja" }, { kind: "encounterDeck" });
+    motion.land([away, turned], changing, { frame, model: folded, game: changing });
+    motion.render(frame);
+    const old = () => made.filter((object) => object.state.depth === 899 && object.state.visible).length;
+    const at = (ms: number) => {
+      clock.now = ms;
+      motion.tick();
+      return old();
+    };
+    expect(at(800)).toBe(1);
+    expect(at(900)).toBe(0);
   });
 });

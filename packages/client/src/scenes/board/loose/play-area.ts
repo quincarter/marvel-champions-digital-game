@@ -1,6 +1,6 @@
 /**
  * The player's cards in play, lying bare (`view/loose-play-area.ts` places them): each group behind its own heading,
- * with the hero's form cards and second decks at the right end. Scrolls, sorts, targets and takes focus as the panel
+ * with the hero's form cards and second decks in a column at the left end, beside the hero. Scrolls, sorts, targets and takes focus as the panel
  * table's play area does (`../zones.ts#drawPlayArea`).
  */
 
@@ -33,6 +33,7 @@ import { dimAlpha, focusKey } from "../selection.js";
 import { drawFormCards, drawPlayAreaSort, drawSeparateDecks, measureLabel } from "../zones.js";
 import { drawAttachmentEdges } from "./attachment-edges.js";
 import { drawGroupTile, type TileStack } from "./group-tile.js";
+import { drawBarePile } from "./piles.js";
 
 /** The name over an ally's tile, whose cropped picture loses the card's own. */
 const NAME_BAND = 18;
@@ -55,8 +56,8 @@ interface Stack {
 }
 
 export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
-  const column = drawSideColumn(ctx, rect, model);
-  const inner: Rect = { x: column.x, y: rect.y + 2, width: column.width, height: rect.height - 4 };
+  const room = drawSideColumn(ctx, rect, model);
+  const inner: Rect = { x: room.inner.x, y: rect.y + 2, width: room.inner.width, height: rect.height - 4 };
   const groups: Groups = new Map(
     PLAY_GROUPS.map((kind) => [
       kind,
@@ -75,7 +76,7 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, model: Boar
     fold: !choosingAmong(ctx, model),
     portrait: ctx.formFactor === "tabletPortrait",
   });
-  drawHeaderLine(ctx, rect, inner, model, layout);
+  drawHeaderLine(ctx, room.head, inner, model, layout);
   if (model.myPlayArea.length === 0) {
     ctx.playAreaShuffle.reset();
     const hint = ctx.scene.add
@@ -307,8 +308,11 @@ function drawStackBacks(ctx: BoardDrawContext, card: Rect, stack: Stack): void {
   }
 }
 
-/** The form cards and second decks in their column at the right end; returns the room left for the cards. */
-function drawSideColumn(ctx: BoardDrawContext, rect: Rect, model: BoardModel): Rect {
+/**
+ * The form cards and second decks in their column at the left end, beside the hero; returns the room left for the
+ * cards, and the rect the line over them is placed in.
+ */
+function drawSideColumn(ctx: BoardDrawContext, rect: Rect, model: BoardModel): { inner: Rect; head: Rect } {
   const groups = model.formCards;
   const hasDecks = model.separateDecks.length > 0;
   const rows = model.separateDecks.length + groups.length;
@@ -322,10 +326,16 @@ function drawSideColumn(ctx: BoardDrawContext, rect: Rect, model: BoardModel): R
         : 0;
   const gap = rows > 0 ? 10 : 0;
   const width = looseSideColumnWidth(rect.width, wanted, gap);
-  const inner: Rect = { x: rect.x + 4, y: rect.y, width: rect.width - 8 - width - gap, height: rect.height };
-  if (rows === 0) return inner;
+  if (rows === 0)
+    return { inner: { x: rect.x + 4, y: rect.y, width: rect.width - 8, height: rect.height }, head: rect };
   // The column's own headings read on one line with the play area's.
-  const column: Rect = { x: inner.x + inner.width + gap, y: rect.y + 4, width, height: rect.height - 6 };
+  const column: Rect = { x: rect.x + 4, y: rect.y + 4, width, height: rect.height - 6 };
+  const inner: Rect = {
+    x: column.x + width + gap,
+    y: rect.y,
+    width: rect.width - 8 - width - gap,
+    height: rect.height,
+  };
   const rowHeight = (column.height - (rows - 1) * 8) / rows;
   groups.forEach((group, index) => {
     drawFormCards(
@@ -338,9 +348,12 @@ function drawSideColumn(ctx: BoardDrawContext, rect: Rect, model: BoardModel): R
   if (hasDecks) {
     const used = groups.length * (rowHeight + 8);
     const decks: Rect = { ...column, y: column.y + used, height: column.height - used };
-    drawSeparateDecks(ctx, decks, model.separateDecks, model.perspectiveId, surface.paper.hex);
+    drawSeparateDecks(ctx, decks, model.separateDecks, model.perspectiveId, surface.paper.hex, {
+      pile: drawBarePile,
+      discardName: t("board.pile.loose.used"),
+    });
   }
-  return inner;
+  return { inner, head: { ...rect, x: inner.x - 4, width: inner.width + 8 } };
 }
 
 /** One card in play: its attachments as edges where the layout made room, and its counters on a badge at its corner. */

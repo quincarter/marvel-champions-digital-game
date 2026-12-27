@@ -1,0 +1,162 @@
+import type { GameEvent, InstanceId, PlayerId, ZoneId } from "@mc/engine";
+import { describe, expect, it } from "vitest";
+import { LOOSE_MOTION_CAP_MS, planLooseMotion, stillPlan, type LooseMotionInput } from "./loose-motion.js";
+
+const p1 = "p1" as PlayerId;
+const id = (name: string) => name as InstanceId;
+const deck = (name: string): ZoneId => ({ kind: "separateDeck", playerId: p1, name });
+const discard = (name: string): ZoneId => ({ kind: "separateDiscard", playerId: p1, name });
+const playArea: ZoneId = { kind: "playArea", playerId: p1 };
+const resolving: ZoneId = { kind: "resolving", playerId: p1 };
+
+const moved = (card: string, from: ZoneId, to: ZoneId): GameEvent =>
+  ({ type: "cardMoved", instanceId: id(card), from, to }) as unknown as GameEvent;
+const formChanged = (to: "hero" | "alterEgo"): GameEvent => ({ type: "formChanged", playerId: p1, to });
+
+function plan(events: readonly GameEvent[], extra: Partial<LooseMotionInput> = {}) {
+  return planLooseMotion({
+    events,
+    card: (card) => ({ role: card === "hero" ? "hero" : card === "spell" ? "event" : "enemy", playerId: p1 }),
+    beats: [{ anchor: id("villain"), text: "-7" }],
+    choicePending: false,
+    identity: () => ({ id: id("hero"), traits: [], name: "Hero" }),
+    ...extra,
+  });
+}
+const forms = (made: ReturnType<typeof plan>) => made!.acts.flatMap((act) => (act.kind === "form" ? [act.style] : []));
+
+describe("a change of form", () => {
+  it.each([
+    [["GIANT"], "hero", "grow"],
+    [["TINY"], "hero", "shrink"],
+    [[], "hero", "flip"],
+    // Scott Lang coming back prints neither, and a traited face in alter-ego would still only turn over.
+    [["GIANT"], "alterEgo", "flip"],
+  ] as const)("with %j to %s is a %s", (traits, to, style) => {
+    const made = plan([formChanged(to)], { identity: () => ({ id: id("hero"), traits, name: "" }) });
+    expect(forms(made)).toEqual([style]);
+    expect(made!.releaseAt).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ["energy", "Photon", "energy"],
+    ["mass", "Dense", "solid"],
+    ["mass", "Intangible", "phase"],
+    ["suit", "Stealth Suit", null],
+  ] as const)("of a %s form card to %s turns the card and shows %s", (formType, formName, style) => {
+    const made = plan([
+      { type: "additionalFormChanged", playerId: p1, formType, formName, instanceId: id("formCard") },
+    ]);
+    expect(made!.acts.some((act) => act.kind === "turn" && act.card === "formCard")).toBe(true);
+    expect(forms(made)).toEqual(style ? [style] : []);
+  });
+});
+
+describe("a change on a card that is doing something else", () => {
+  it("waits for the card's own blow", () => {
+    const made = plan([
+      { type: "cardExhausted", instanceId: id("hero") } as GameEvent,
+      {
+        type: "damageDealt",
+        sourceInstanceId: id("hero"),
+        targetInstanceId: id("villain"),
+        amount: 3,
+      } as unknown as GameEvent,
+      formChanged("hero"),
+    ]);
+    const lunge = made!.acts.find((act) => act.kind === "lunge")!;
+    expect(made!.acts.find((act) => act.kind === "form")).toMatchObject({
+      start: lunge.end,
+      tableAt: made!.releaseAt,
+    });
+  });
+
+  it("plays one change of face for two on one card, the one with a look of its own", () => {
+    const energy = (formName: string): GameEvent => ({
+      type: "additionalFormChanged",
+      playerId: p1,
+      formType: "energy",
+      formName,
+      instanceId: id(formName),
+    });
+    const made = plan([energy("Gamma"), energy("Photon"), formChanged("alterEgo")]);
+    expect(forms(made)).toEqual(["energy"]);
+    expect(made!.acts.find((act) => act.kind === "form")).toMatchObject({ source: "Photon" });
+  });
+});
+
+describe("a second deck", () => {
+  const deckOf = (card: string) => (card === "spell" ? "Invocation" : null);
+  const travels = (made: ReturnType<typeof plan>) => made!.acts.flatMap((act) => (act.kind === "travel" ? [act] : []));
+
+  it("casts an Invocation as the card's own doing: it flies from its deck and no hero lunges", () => {
+    const made = plan(
+      [
+        { type: "cardExhausted", instanceId: id("hero") } as GameEvent,
+        {
+          type: "damageDealt",
+          sourceInstanceId: id("hero"),
+          targetInstanceId: id("villain"),
+          amount: 7,
+        } as unknown as GameEvent,
+        moved("spell", resolving, discard("Invocation")),
+      ],
+      { deckOf },
+    );
+    expect(made!.acts.map((act) => act.kind).sort()).toEqual(["burst", "travel"]);
+    expect(travels(made)[0]!.from).toMatchObject({ pile: "separateDeck", name: "Invocation" });
+    // The hit shows before the card lands.
+    expect(made!.releaseAt).toBeLessThan(travels(made)[0]!.land);
+  });
+
+  it("swaps the weather at once, and washes in the new weather's color", () => {
+    const made = plan([moved("sun", playArea, deck("Weather")), moved("storm", deck("Weather"), playArea)], {
+      cardId: (card) => (card === "storm" ? "36004" : "36002"),
+    });
+    expect(travels(made).map((act) => act.start)).toEqual([0, 0]);
+    // The new weather has no place on a held table, so the table is let go as the cards set off.
+    expect(made!.releaseAt).toBe(1);
+    expect(made!.acts.filter((act) => act.kind === "wash")).toMatchObject([{ flash: 600 }]);
+  });
+
+  it("shows the back of a Ninja card going into the encounter deck", () => {
+    const made = plan([moved("ninja", deck("Ninja"), { kind: "encounterDeck" } as ZoneId), formChanged("hero")]);
+    expect(travels(made)[0]!.face).toBe("back");
+    // The hero turns once the card is away, and keeps its old face from when the table is let go until then.
+    expect(made!.releaseAt).toBe(720);
+    expect(made!.acts.find((act) => act.kind === "form")).toMatchObject({ start: 870, tableAt: 720 });
+  });
+
+  it("flies nothing when a discard is shuffled back", () => {
+    expect(plan([moved("spell", discard("Invocation"), deck("Invocation"))])).toBeNull();
+  });
+
+  it("stays under the cap after an attack has used the time", () => {
+    const made = plan([
+      {
+        type: "damageDealt",
+        sourceInstanceId: id("hero"),
+        targetInstanceId: id("villain"),
+        amount: 3,
+      } as unknown as GameEvent,
+      moved("gift", deck("Gift"), playArea),
+    ]);
+    expect(travels(made)).toHaveLength(1);
+    expect(made!.endAt).toBeLessThanOrEqual(LOOSE_MOTION_CAP_MS);
+    expect(travels(made)[0]!.end).toBeLessThanOrEqual(LOOSE_MOTION_CAP_MS);
+    expect(travels(made)[0]!.word).toMatchObject({ word: "laborDone" });
+  });
+
+  it("only fades with reduced motion: no wash, no flash, nothing held back", () => {
+    const still = stillPlan(
+      plan([moved("sun", playArea, deck("Weather")), moved("storm", deck("Weather"), playArea), formChanged("hero")], {
+        cardId: () => "36004",
+      })!,
+    )!;
+    expect(still.releaseAt).toBe(0);
+    expect(still.cues).toEqual([]);
+    expect(still.acts.some((act) => act.kind === "wash")).toBe(false);
+    for (const act of still.acts)
+      if (act.kind === "travel") expect(act).toMatchObject({ start: 0, land: 0, word: null });
+  });
+});

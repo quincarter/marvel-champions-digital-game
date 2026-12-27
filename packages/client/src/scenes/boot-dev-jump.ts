@@ -1180,6 +1180,15 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     }
     return { key: SCENES.board, data: {} };
   }
+  // `&fixture=forms&hero=<name>[&side=hero]`: one hero with forms or a second deck (`store/dev-form-decks-game.ts`).
+  if (screen === "board" && params.get("fixture") === "forms") {
+    const { startDevFormDeckGame, isFormDeckHero } = await import("../store/dev-form-decks-game.js");
+    const hero = params.get("hero");
+    const side = params.get("side") === "hero" ? "hero" : "alter-ego";
+    if (isFormDeckHero(hero)) await startDevFormDeckGame(hero, side, undefined, Number(params.get("cards")) || 0);
+    return { key: SCENES.board, data: {} };
+  }
+
   // `&fixture=crowded-hero`: Drax stunned, exhausted, with Retaliate, vengeance counters and four upgrades, for the
   // identity panel's stat badges and HP plate under a full column (`store/dev-crowded-hero-game.ts`).
   if (screen === "board" && params.get("fixture") === "crowded-hero") {
