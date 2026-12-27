@@ -208,7 +208,7 @@ export function highlights(actions: LegalActions): Highlights {
     const kind = BASIC_KIND[action];
     if (offTurn) {
       // Basic powers, changing form and ending the turn are the active player's alone.
-      return { action, enabled: false, reason: "their turn", code: null, targets: [] };
+      return { action, enabled: false, reason: t("refusal.basic.theirTurn"), code: null, targets: [] };
     }
     const legal = legalEntriesOf(actions).find((entry) => entry.action.kind === kind);
     // Any of its characters still waiting on targets (`view/pending-targets.ts`) holds the button: they all arrive at once.
@@ -378,8 +378,8 @@ export const EXCLUSION_TEST_ONLY = {
 };
 
 /**
- * The "Why illegal?" line for a basic button. The engine's message is put in the player's language, except for a change of form it
- * refuses for want of its additional cost (`RuleSpec formChangeCost`, wave 8 §3.63): that message names every card
+ * The "Why illegal?" line for a basic button. The engine's message is put in the player's language, except for a
+ * change of form it refuses for want of its additional cost (`RuleSpec formChangeCost`, wave 8 §3.63): that message names every card
  * that adds the cost and the engine's own shortfall, which is a paragraph, so the button says it in a few words and
  * Inspect on the cost's card has the rest. A recovery refused because the alter-ego is exhausted says why it is
  * exhausted for how long.

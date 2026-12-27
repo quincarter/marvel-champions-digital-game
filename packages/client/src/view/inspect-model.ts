@@ -75,6 +75,7 @@ import { citeLabelOf, everyGlossaryEntry, glossaryWordsOf } from "./rules-refere
 import { faceVisible } from "./visibility.js";
 import { t } from "../i18n/translate.js";
 import { attackBarTagOf } from "./attack-bar-tag.js";
+import { basicRefusalWords } from "./basic-refusal-words.js";
 import {
   poolTeamUpPairs,
   presentTeamUps,
@@ -1299,7 +1300,7 @@ function statusOf(
     const message =
       entry.action.kind === "basicAttack"
         ? attackRefusalWording(state, deps, entry.action.instanceId, target.message, target.instanceId)
-        : target.message;
+        : basicRefusalWords(target.message);
     return { playable: false, message, targets: [] };
   }
 
