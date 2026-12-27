@@ -95,3 +95,33 @@ describe("the table a game is set up on", () => {
         }
   });
 });
+
+describe("a room told on the title bar", () => {
+  const roomView = roomViewOf({ room, game, replay: false, waiting: new Set(), hostPrompt: null });
+  const rows = (onBar: boolean) =>
+    chromeRowsOf({ roomView, competitive: undefined as never, podStrip: null, podStuck: false, onBar });
+
+  test("adds no row under the bar", () => {
+    expect(rows(false).chromeExtra).toBeGreaterThan(0);
+    expect(rows(true)).toMatchObject({ chromeExtra: 0, turnRow: false });
+  });
+
+  test("has setup lay out the table the Board opens with", () => {
+    const viewport = { x: 0, y: 0, width: 1180, height: 820 };
+    const model = modelOf(2);
+    const { options } = setupLayoutOptions({
+      model,
+      viewport,
+      room,
+      game,
+      hostPrompt: null,
+      campaign: undefined,
+      guidedRun: false,
+      cardScale: 1,
+      now: 0,
+      nameOf: (id) => id,
+      onBar: true,
+    });
+    expect(options).toEqual(restingLayoutOptions({ model, chromeExtra: 0, storyRow: 0, cardScale: 1 }));
+  });
+});

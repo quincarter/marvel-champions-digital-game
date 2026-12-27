@@ -27,6 +27,8 @@ import type { BoardMotion, StatusStampState } from "./motion.js";
 import type { WatchBadge } from "../../view/live-watch-ui.js";
 import type { LivePill } from "../../view/live-pill.js";
 import { appSession } from "../../session.js";
+import { drawBarNotice } from "./loose/online-notice.js";
+import { barRowFit, barStripRect, type BarNotice } from "../../view/loose-online.js";
 import { setReportSlot } from "../../ui/report-slot.js";
 import { setMusicSlot } from "../../ui/music-slot.js";
 import { languageSlotBeside } from "../../view/language-button.js";
@@ -116,6 +118,18 @@ export interface ChromeOptions {
   readonly menuHintWhen?: (set: "keyboard" | "pad") => boolean;
   /** The game log's latest line (`view/log-dock.ts`) and what pressing it does (issue #550). */
   readonly log: LogTicker & { readonly open: boolean; readonly onPress: () => void };
+  /**
+   * A table of loose cards (`view/loose-online.ts#barHoldsRoom`): whose turn, Chat and the watchers stand on the bar's
+   * own row, left of the log, and a question takes the log's place. `turn` and `chat` are then drawn there, and no row
+   * is added under the bar for them.
+   */
+  readonly onBar?: {
+    readonly notice: BarNotice | null;
+    /** Hears where each of the notice's buttons was drawn. */
+    readonly onNoticeRect: (index: number, rect: Rect) => void;
+    /** Hears where the strip stands, shown or not: the ready check's toast takes the same place. */
+    readonly onStrip?: (rect: Rect) => void;
+  };
   /** Hears where the line was drawn: the ready check bar and a decision sheet over the table read it (issue #1514). */
   readonly onLogRect?: (rect: Rect) => void;
   /** Hears the whose-turn row's free band (clear of the Chat button), where the ready check bar stands (#1490). */
@@ -152,15 +166,16 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
   // The rows below the bar's own (the whose-turn line, a prompt) are taken off first: the rest draws as it always did.
   const promptHeight = options.prompt ? promptRowHeight(options.prompt.actions.length) : 0;
   const stripHeight = options.podStrip ? podStripBoxHeight(options.podStrip) : 0;
-  const extra = (options.turn ? TURN_ROW_HEIGHT : 0) + promptHeight + stripHeight;
+  const turnRow = options.onBar ? null : options.turn;
+  const extra = (turnRow ? TURN_ROW_HEIGHT : 0) + promptHeight + stripHeight;
   const whole: Rect = extra > 0 ? { ...fullWhole, height: fullWhole.height - extra } : fullWhole;
-  if (options.turn) {
-    const turnRow: Rect = { x: whole.x, y: whole.y + whole.height, width: whole.width, height: TURN_ROW_HEIGHT };
+  if (turnRow) {
+    const band: Rect = { x: whole.x, y: whole.y + whole.height, width: whole.width, height: TURN_ROW_HEIGHT };
     // The Esc / Menu glyph hangs under the MENU button on wide bars: the Chat control stays clear of it.
     drawTurnRow(
       scene,
+      band,
       turnRow,
-      options.turn,
       options.chat ?? null,
       fullWhole.width >= 640 ? 80 : 10,
       options.buttons,
@@ -169,11 +184,11 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
     );
   }
   if (options.prompt) {
-    const top = whole.y + whole.height + (options.turn ? TURN_ROW_HEIGHT : 0);
+    const top = whole.y + whole.height + (turnRow ? TURN_ROW_HEIGHT : 0);
     drawPromptRow(scene, { x: whole.x, y: top, width: whole.width, height: promptHeight }, options);
   }
   if (options.podStrip) {
-    const top = whole.y + whole.height + (options.turn ? TURN_ROW_HEIGHT : 0) + promptHeight;
+    const top = whole.y + whole.height + (turnRow ? TURN_ROW_HEIGHT : 0) + promptHeight;
     drawPodStrip(
       scene,
       { x: whole.x, y: top, width: whole.width, height: stripHeight },
@@ -290,7 +305,7 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
   const notSaving = options.notSaving ?? false;
   const firstPlayer = !notSaving && model.firstPlayerId === model.perspectiveId && rect.width >= 520;
   // The first-player word is drawn first, so the log keeps clear of it at its real width in any language.
-  const firstPlayerWidth = firstPlayer
+  const firstPlayerWords = firstPlayer
     ? scene.add
         .text(
           anchorX - 10,
@@ -298,8 +313,9 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
           t("board.firstPlayer"),
           textStyle(typeRole.label, signal.caution.hex),
         )
-        .setOrigin(1, 0.5).width + 10
-    : 0;
+        .setOrigin(1, 0.5)
+    : null;
+  const firstPlayerWidth = firstPlayerWords ? firstPlayerWords.width + 10 : 0;
   let rightEdge = anchorX - 10 - firstPlayerWidth;
   if (notSaving) {
     // A glyph as well as the hue, so the warning never rests on color alone.
@@ -318,27 +334,66 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
 
   // The watcher badge sits at the right end of the log's room: an eye drawn with lines and the count in digits, so it
   // reads without colour. A bar too narrow for it goes without (the pause menu still has the link).
-  if (options.watchers && rightEdge - (chip.x + chip.width) > 260) {
+  if (!options.onBar && options.watchers && rightEdge - (chip.x + chip.width) > 260) {
     const width = drawWatchBadge(scene, options, options.watchers, rightEdge, rect, whole);
     rightEdge -= width + 10;
   }
 
   const stepLeft = chip.x + chip.width + 10;
+  // On a table of loose cards whose turn it is stands where the step is named, in words with a glyph.
+  const turnWords = options.onBar ? (options.turn ?? null) : null;
+  const turnGlyph = turnWords?.tone === "mine" ? "▶ " : turnWords?.tone === "away" ? "⚠ " : "";
   const step = scene.add
     .text(
       stepLeft,
       rect.y + rect.height / 2,
-      model.stepLabel,
-      textStyle(typeRole.emphasis, surface.paper.hex, ink.secondary),
+      turnWords ? `${turnGlyph}${turnWords.text}` : model.stepLabel,
+      turnWords
+        ? textStyle(TURN_TYPE, turnWords.tone === "away" ? signal.caution.hex : surface.paper.hex)
+        : textStyle(typeRole.emphasis, surface.paper.hex, ink.secondary),
     )
     .setOrigin(0, 0.5);
+  // Chat and the watchers stand between the step and the log; their room is taken before the toggle's and the log's.
+  const chatWord =
+    options.onBar && options.chat
+      ? options.chat.unread > 0
+        ? `${options.chat.label} · ${options.chat.unread}`
+        : options.chat.label
+      : null;
+  const chatWidth = chatWord ? turnRowChatRect(rect, 0, chatWord).width : 0;
+  let watchers = options.onBar ? (options.watchers ?? null) : null;
+  const watchWidth = watchers ? 24 + (watchers.count > 0 ? 8 + String(watchers.count).length * 10 : 0) : 0;
+  const besideLog = (chatWidth ? chatWidth + 8 : 0) + (watchWidth ? watchWidth + 10 : 0);
   const toggleWidth = 86 * 2 + 18;
   // The toggle says what the step label says, so on a narrow bar the log's line takes its room.
-  const showToggle = wide && (ownRow || rightEdge - stepLeft - toggleWidth - step.width - 16 >= TICKER_MIN_WIDTH);
+  const showToggle =
+    wide && (ownRow || rightEdge - stepLeft - toggleWidth - step.width - besideLog - 16 >= TICKER_MIN_WIDTH);
   const left = stepLeft + (showToggle ? toggleWidth : 0);
   step.setX(left);
-  const room = Math.max(40, rightEdge - left);
-  step.setWordWrapWidth(ownRow ? room : Math.round(room * 0.45)).setMaxLines(1);
+  let stepGap = 16;
+  if (options.onBar) {
+    // The log's line keeps its room: what gives way is decided in the model (`barRowFit`).
+    const fit = barRowFit({
+      from: left,
+      to: rightEdge + firstPlayerWidth,
+      turn: Math.ceil(step.width),
+      chat: chatWidth,
+      watch: watchWidth,
+      firstPlayer: firstPlayerWidth,
+    });
+    if (firstPlayerWords && !fit.firstPlayer) {
+      firstPlayerWords.setVisible(false);
+      rightEdge += firstPlayerWidth;
+    }
+    if (!fit.watch) watchers = null;
+    if (fit.turn <= 0) {
+      step.setVisible(false).setText("");
+      stepGap = 6;
+    } else if (fit.turn < step.width) clipLine(step, fit.turn);
+  } else {
+    const room = Math.max(40, rightEdge - left);
+    step.setWordWrapWidth(ownRow ? room : Math.round(room * 0.45)).setMaxLines(1);
+  }
   if (showToggle) {
     // Two-state phase toggle: whichever side's clock is running is filled.
     (["player", "villain"] as const).forEach((phase, index) => {
@@ -364,12 +419,36 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
     });
   }
 
-  const tickerX = left + step.width + 16;
-  drawLogTicker(
-    scene,
-    ownRow ? logRow : { x: tickerX, y: chip.y, width: rightEdge - tickerX, height: chip.height },
-    options,
+  let tickerX = left + (stepGap === 16 ? step.width + 16 : stepGap);
+  if (chatWord && options.chat) {
+    const chatRect: Rect = { x: tickerX - 6, y: chip.y, width: chatWidth, height: chip.height };
+    options.buttons.push(
+      new McButton(scene, {
+        kind: "onInk",
+        label: chatWord,
+        type: { ...typeRole.label, size: 12 },
+        rect: chatRect,
+        enabled: !options.viewOnly,
+        onClick: options.chat.onPress,
+      }),
+    );
+    tickerX = chatRect.x + chatWidth + 14;
+  }
+  if (watchers) {
+    drawWatchBadge(scene, options, watchers, tickerX + watchWidth - 4, rect, whole);
+    tickerX += watchWidth + 10;
+  }
+  const ticker: Rect = ownRow ? logRow : { x: tickerX, y: chip.y, width: rightEdge - tickerX, height: chip.height };
+  drawLogTicker(scene, ticker, options);
+  if (!options.onBar) return;
+  // Where the log's room is very narrow the strip covers the bar up to the buttons other scenes draw (`anchorX`).
+  const strip = barStripRect(
+    rect,
+    { x: ticker.x, right: ticker.x + ticker.width },
+    { x: chip.x + chip.width + 8, right: anchorX - 6 },
   );
+  options.onBar.onStrip?.(strip);
+  drawBarNotice(scene, strip, options.onBar.notice, options.buttons, options.onBar.onNoticeRect);
 }
 
 /** The Table view button: a table in miniature, two rows of cards on a mat. */

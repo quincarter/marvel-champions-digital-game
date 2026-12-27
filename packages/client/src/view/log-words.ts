@@ -359,7 +359,8 @@ export function shownLine(entry: LogEntry): LogLine {
   const cards = placeLinks(worded, entry.links);
   const line: LogLine = {
     id: entry.id,
-    ref: entry.ref,
+    ref: entry.room ? t("log.ref.room", undefined, wording.lang) : entry.ref,
+    ...(entry.room ? { room: true as const } : {}),
     round: entry.round,
     text: worded.text,
     tags: entry.tags,

@@ -5,6 +5,7 @@
 
 import { CARD_ASPECT, CHROME_HEIGHT, scaledHand, scaleOf, type BoardLayout, type Rect } from "../../view/layout.js";
 import { rectHull } from "../../view/rect-hull.js";
+import { replayStrip } from "../../view/replay-transport-model.js";
 import type { PlacedZones, PlaceInput } from "../table-layout.js";
 
 interface Spacing {
@@ -79,8 +80,18 @@ const standardWidths =
     return widerHero({ ...placed, zones: { ...placed.zones, ...zones } }, input);
   };
 
+/** A watched replay's controls run along the foot, and the table is laid out in the room above them. */
+const overReplay =
+  (place: (input: PlaceInput) => PlacedZones) =>
+  (input: PlaceInput): PlacedZones => {
+    if (!input.options.replay || input.options.replayBar) return place(input);
+    const strip = replayStrip(input.area);
+    const placed = place({ ...input, area: strip.above });
+    return { ...placed, zones: { ...placed.zones, actionBar: strip.bar } };
+  };
+
 /** The table held sideways or on a desktop: each mat one row of cards, the piles at its right end. */
-export const wideZones = standardWidths(({ formFactor, area, viewport, options }) => {
+const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
   const { edge, between, pad, gap } = formFactor === "desktop" ? WIDE : TABLET;
   const scale = scaleOf(options);
   const chrome: Rect = { ...viewport, height: CHROME_HEIGHT[formFactor] + (options.chromeExtra ?? 0) };
@@ -153,14 +164,17 @@ export const wideZones = standardWidths(({ formFactor, area, viewport, options }
   };
 });
 
+export const wideZones = overReplay(wideRows);
+
 /** A tablet held upright: each mat as wide as the screen, two rows of cards on each, the hand over the buttons. */
-export const tallZones = standardWidths(({ formFactor, area, viewport, options }) => {
+const tallRows = standardWidths(({ formFactor, area, viewport, options }) => {
   const { edge, between, pad, gap } = TABLET;
   const scale = scaleOf(options);
   const chrome: Rect = { ...viewport, height: CHROME_HEIGHT[formFactor] + (options.chromeExtra ?? 0) };
   const bottom = area.y + area.height;
   // A replay's transport stands at the top and has no use for the buttons under the hand.
-  const barHeight = options.replayBar ? 0 : 84;
+  // Neither has a replay: its strip has the foot, and the hero's own card carries the numbers.
+  const barHeight = options.replayBar || options.replay ? 0 : 84;
   const baseHand = Math.min(260, Math.max(150, Math.round(area.height * 0.17)));
   const handHeight = scaledHand(baseHand, scale, area.height, 0.3);
   const basicsWidth = Math.round(area.width * 0.55);
@@ -212,9 +226,11 @@ export const tallZones = standardWidths(({ formFactor, area, viewport, options }
     tableWindow,
     contentHeight: top + villainMat + between + heroMat + between / 2 - windowTop,
     looseCards: true,
-    basics,
+    ...(options.replay ? {} : { basics }),
   };
 });
+
+export const tallZones = overReplay(tallRows);
 
 /** The mat under `zones`, `pad` wider than them on every side; null when none of them is shown. */
 function matUnder(zones: readonly (Rect | null)[], pad: number): Rect | null {

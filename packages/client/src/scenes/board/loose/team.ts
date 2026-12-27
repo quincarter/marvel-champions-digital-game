@@ -34,6 +34,11 @@ import { dimAlpha, targetState } from "../selection.js";
 import { drawTeamUpRing } from "../team-up-badge.js";
 import { drawSeatAct, drawSeatChips, drawSeatView, seatGlyphMeasure } from "../zones.js";
 import { addTapTarget } from "../tap-target.js";
+import { roomState } from "../../../platform/room.js";
+import { barHoldsRoom, turnRingOn } from "../../../view/loose-online.js";
+import { inRoomGame } from "../../../view/whose-turn.js";
+import { seatOfPlayerIn } from "../../../live/room-state.js";
+import { drawTurnRing } from "./turn-ring.js";
 import { skewPath } from "./schemes.js";
 
 const LIGHT = surface.paperOnInk.hex;
@@ -50,7 +55,19 @@ export function drawLooseTeam(ctx: BoardDrawContext, rect: Rect, model: BoardMod
     (card) => ctx.controller.abilityLine(card.instanceId) !== null,
   );
   const { orientation, tags } = looseTeamTags(rect, model.team.length);
-  model.team.forEach((seat, index) => drawTag(ctx, tags[index]!, seat, orientation, usable));
+  const online = barHoldsRoom({ looseCards: true, formFactor: ctx.formFactor }, inRoomGame(roomState()));
+  const turnOf = online && game.step.phase === "player" && game.step.kind === "turn" ? game.step.activePlayerId : null;
+  // The table follows whoever acts, so a teammate's side is usually the one shown: their hero card takes the ring.
+  const theirs = turnOf !== null && seatOfPlayerIn(roomState(), turnOf)?.mine === false;
+  const ring = turnRingOn({ turnOf, team: model.team, theirs });
+  model.team.forEach((seat, index) => {
+    const from = ctx.scene.children.list.length;
+    drawTag(ctx, tags[index]!, seat, orientation, usable);
+    if (ring !== "card" && ring?.tag === index) drawTurnRing(ctx.scene, tags[index]!, turnOf, from);
+  });
+  if (ring !== "card" && ring !== null) return;
+  const card = ring === "card" ? ctx.frame.hitRects.get(model.me.instanceId) : undefined;
+  drawTurnRing(ctx.scene, card ?? null, card ? turnOf : null, ctx.scene.children.list.length);
 }
 
 function drawTag(

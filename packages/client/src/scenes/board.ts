@@ -65,6 +65,7 @@ import {
   onRejoinGame,
   claimHost,
   declineHost,
+  chatPopoutOpen,
   onRoomState,
   releasePod,
   roomState,
@@ -198,7 +199,9 @@ import {
 } from "../view/villain-phase-resume.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
 import { musicSlots, shownMusicButton } from "../ui/music-slot.js";
-import { readyBarRect, setReadyBarSlot } from "../view/ready-bar-slot.js";
+import { onReadyBarShowing, readyBarRect, readyBarShowing, setReadyBarSlot } from "../view/ready-bar-slot.js";
+import { barHoldsRoom, roomPromptKey, shortTurnKey, upReachesQuestion, withRoomLine } from "../view/loose-online.js";
+import { BarNews, fileRoomLine } from "./board/loose/bar-news.js";
 import type { MusicButtonScene } from "./music-button.js";
 import type { ThemeButtonScene } from "./theme-button.js";
 import { themeSlotBeside } from "../view/theme-button.js";
@@ -776,6 +779,10 @@ export class BoardScene extends Phaser.Scene {
   /** The rows under the title bar's own (`chromeExtra`), whether the whose-turn row is one, and whether it carries Chat. */
   #chromeExtra = 0;
   #turnRowShown = false;
+  /** A table of loose cards online: what the title bar's strip tells (`view/loose-online.ts`). */
+  readonly #news = new BarNews();
+  #newsTimer: Phaser.Time.TimerEvent | null = null;
+  #onBar = false;
   #chatShown = false;
   /** Dev e2e hook only: who the token is drawn for in place of the game's first player, to see a pass without a round. */
   #debugFirstPlayer: PlayerId | null = null;
@@ -1184,7 +1191,16 @@ export class BoardScene extends Phaser.Scene {
       this.#syncChoiceOverlay(state);
       this.#draw();
     };
+    this.#news.reset();
+    const readyOff = onReadyBarShowing(() => {
+      if (this.#onBar && this.#model && this.sys.isActive()) this.#draw();
+    });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, readyOff);
     const roomOff = onRoomState((room) => {
+      // On the title bar a line read in the popped-out chat window is neither unread nor news.
+      const popped = chatPopoutOpen();
+      if (this.#onBar && !this.#replay && (popped || !this.scene.isActive(SCENES.roomChat)))
+        this.#news.heard(this.#room, room, popped);
       this.#room = room;
       // (The host notice's own changes come through `hostOff` below.)
       const flipped = room.epic?.pod?.shared.villainFlipped ?? null;
@@ -2849,11 +2865,25 @@ export class BoardScene extends Phaser.Scene {
     // saying when this side is inactive, so a phone never truncates it beside the round chip.
     this.#maybeShowChoosingSides(model);
     const podStrip = this.#podStrip() ?? this.#competitiveStrip(model);
+    // A table of loose cards tells the room on the bar itself; Competitive's long line keeps the panel table's rows.
+    const online = inRoomGame(this.#room) || watchBadgeOf(liveStatus()) !== null;
+    const onBar =
+      online &&
+      !model.competitive &&
+      barHoldsRoom(
+        boardLayout(
+          viewport,
+          restingLayoutOptions({ model, chromeExtra: 0, storyRow: this.#story?.rowFor(viewport) ?? 0, cardScale }),
+        ),
+        online,
+      );
+    this.#onBar = onBar;
     const { competitiveTurn, stuckPrompt, turnRow, chromeExtra } = chromeRowsOf({
       roomView,
       competitive: model.competitive,
       podStrip,
       podStuck: this.#podStuck(),
+      onBar,
     });
     this.#turnRowShown = turnRow;
     this.#chatShown = roomView.chatOn;
@@ -2954,6 +2984,7 @@ export class BoardScene extends Phaser.Scene {
       attackBarTags: this.#attackBarTags(model),
       villainHandTags: this.#villainHandTags,
       actionsHeld: this.#villainReplay !== null,
+      waitingOnTurn: onBar && this.#replay === null && this.#held(appSession().store.state),
       replay: this.#replay !== null,
       makeTapTarget: (rect, id, onTap, drag, onHover, clip, modeTap, host) =>
         this.#makeTapTarget(rect, id, onTap, drag, onHover, clip, modeTap, host),
@@ -2986,12 +3017,37 @@ export class BoardScene extends Phaser.Scene {
       this.#turnBandRect = null;
       // A line too narrow to draw reports no rect: none is left from an earlier draw for a sheet over the table to take.
       this.#logTickerRect = null;
+      const notice = onBar
+        ? this.#news.notice({
+            prompt: roomView.prompt,
+            readyCheck: readyBarShowing(),
+            now: this.time.now,
+            press: (index) => this.#pressPrompt(index),
+            openChat: () => this.#openChat(),
+          })
+        : null;
+      let strip: Rect | null = null;
+      if (onBar) this.#followNews();
       drawChrome(this, zones.chrome, model, {
+        ...(onBar
+          ? {
+              onBar: {
+                notice,
+                onNoticeRect: (index: number, rect: Rect) => this.#frame.focusRects.set(`prompt:${index}`, rect),
+                onStrip: (rect: Rect) => (strip = rect),
+              },
+            }
+          : {}),
         notSaving: appSession().store.state.saveError !== null,
         ...(competitiveTurn
           ? { turn: competitiveTurn }
           : roomView.turn
-            ? { turn: { text: t(roomView.turn.key, roomView.turn.params), tone: roomView.turn.tone } }
+            ? {
+                turn: {
+                  text: t(onBar ? shortTurnKey(roomView.turn.key) : roomView.turn.key, roomView.turn.params),
+                  tone: roomView.turn.tone,
+                },
+              }
             : {}),
         ...(roomView.chatOn
           ? {
@@ -3037,7 +3093,7 @@ export class BoardScene extends Phaser.Scene {
               },
             }
           : {}),
-        ...(roomView.prompt
+        ...(roomView.prompt && !onBar
           ? {
               prompt: {
                 text:
@@ -3095,7 +3151,19 @@ export class BoardScene extends Phaser.Scene {
       });
       if (zones.tabs) this.#drawTabs(zones.tabs, model);
       // Where the room's ready check prompt stands over this layout: a strip of chrome, never a card (#1490).
-      setReadyBarSlot(this.scene.key, readyBarRect(layout.formFactor, this.#turnBandRect, this.#logTickerRect));
+      // On a table of loose cards the ready check takes the log's place too, unless a host is waiting to be claimed
+      // there: its toast then stands in its column, so neither is hidden.
+      const logPlace = strip as Rect | null;
+      setReadyBarSlot(
+        this.scene.key,
+        onBar
+          ? notice?.urgent
+            ? null
+            : logPlace
+          : readyBarRect(layout.formFactor, this.#turnBandRect, this.#logTickerRect),
+      );
+      const focus = onBar ? this.#news.focusFor(this.#focus, this.time.now) : undefined;
+      if (focus !== undefined) this.#focus = focus;
       // A decision sheet over the table keeps its press over the line (issue #1514).
       setTableLogLine(this.#logTickerRect);
       // The top bar's music note is a stop at the end of the focus route, so a pad can open the player (Pause has Music too).
@@ -3785,8 +3853,9 @@ export class BoardScene extends Phaser.Scene {
         if (this.#focusRegion === "guide") this.#activateGuideFocus();
         // A replay's discard pile opens to read, as its click does; the read-only controller holds every other stop back.
         else if (this.#replay && this.#focus?.kind === "discard" && !this.#logFocused) this.#openMyDiscard();
-        else if (this.#focus && !this.#logFocused) this.#controller.activate(this.#focus);
-        else if (this.#focus === null && !this.#logFocused) this.#focusPrimary();
+        else if (this.#focus && !this.#logFocused) {
+          if (!this.#news.swallows(this.#focus, this.time.now)) this.#controller.activate(this.#focus);
+        } else if (this.#focus === null && !this.#logFocused) this.#focusPrimary();
         // The log has no stop of its own: with its ring up, the press takes the "newer" chip when it is showing, else
         // opens the card name marked in view (issue #1340).
         else if (this.#logFocused) {
@@ -4497,6 +4566,7 @@ export class BoardScene extends Phaser.Scene {
       replay: this.#replay !== null,
       waiting: this.#waiting,
       hostPrompt: hostPromptEntry(),
+      passedOver: this.#onBar ? this.#news.passedOver(this.#room) : null,
     });
   }
 
@@ -4561,7 +4631,11 @@ export class BoardScene extends Phaser.Scene {
         .join("|") ?? "";
     const state = appSession().store.state;
     const shown = state.perspectiveId !== null ? this.#handVisible(shownSeat(state)!, state) : true;
-    return `${turn}#${prompt}#${strip}#${this.#podStuck()}#${view.chatOn ? unreadChatCount(this.#room.chat) : -1}#${this.#held(state)}#${shown}`;
+    // On the title bar two questions that read the same are still two.
+    const bar = this.#onBar
+      ? `${this.#news.chatKey(this.time.now)}#${view.prompt ? roomPromptKey(view.prompt.prompt) : ""}#`
+      : "";
+    return `${bar}${turn}#${prompt}#${strip}#${this.#podStuck()}#${view.chatOn ? unreadChatCount(this.#room.chat) : -1}#${this.#held(state)}#${shown}`;
   }
 
   /** True while the hero who must act sits behind a seat this device does not act for (#881). */
@@ -4748,11 +4822,36 @@ export class BoardScene extends Phaser.Scene {
   #openChat(draft?: string): void {
     if (this.scene.isActive(SCENES.roomChat)) return;
     markChatRead(this.#room.chat);
+    this.#news.read();
     this.scene.launch(SCENES.roomChat, draft === undefined ? {} : { draft });
+  }
+
+  /** After the strip's news is worked out: a line bound for the log, and a redraw for when what is shown leaves. */
+  #followNews(): void {
+    fileRoomLine(
+      this.#news.takeLogLine(),
+      {
+        add: ({ id, words }) => void (this.#log = withRoomLine(this.#log, id, words)),
+        shown: () => this.#tableLog(),
+      },
+      appSession(),
+    );
+    const expired = this.#news.takeExpired();
+    if (expired === "dismiss") dismissAsk();
+    // What was behind it takes the strip: the draw that found it out is still going.
+    else if (expired === "passOver") this.time.delayedCall(0, () => this.#draw());
+    this.#newsTimer?.remove();
+    const wait = this.#news.expiresIn(this.time.now);
+    this.#newsTimer = wait === null ? null : this.time.delayedCall(wait + 20, () => this.#draw());
   }
 
   /** The `index`th button of the room prompt (a click, Enter or A on it). */
   #pressPrompt(index: number): void {
+    const own = this.#onBar ? this.#news.ownAction(index) : null;
+    if (own) {
+      own();
+      return;
+    }
     const view = this.#roomView().prompt;
     const action = view?.actions[index];
     if (!view || !action) return;
@@ -4870,7 +4969,15 @@ export class BoardScene extends Phaser.Scene {
     const keys = order.map(focusKey);
     const current =
       this.#focus && order.some((target) => sameTarget(target, this.#focus)) ? focusKey(this.#focus) : null;
-    const next = spatialStep(keys, (key) => this.#frame.focusRects.get(key), current, direction);
+    let next = spatialStep(keys, (key) => this.#frame.focusRects.get(key), current, direction);
+    // A question on the title bar is one Up away from the top of the table.
+    if (this.#onBar && direction === "up" && this.#news.asking && this.#focus?.kind !== "prompt" && current !== null) {
+      const to = next !== null && next !== current ? (this.#frame.focusRects.get(next) ?? null) : null;
+      const first = focusKey({ kind: "prompt", index: 0 });
+      const kind = next === null ? null : order[keys.indexOf(next)]?.kind;
+      const onTable = !(kind === "theme" || kind === "tableView" || kind === "watch" || kind === "music");
+      if (keys.includes(first) && upReachesQuestion(to, this.#barBottom, kind === "prompt", onTable)) next = first;
+    }
     this.#setFocus(next === null ? null : (order[keys.indexOf(next)] ?? null));
   }
 
@@ -5121,6 +5228,7 @@ export class BoardScene extends Phaser.Scene {
   }
 
   #setFocus(focus: FocusTarget | null): void {
+    if (this.#onBar && focus?.kind === "prompt" && this.#focus?.kind !== "prompt") this.#news.entered(this.#focus);
     this.#focus = focus;
     this.#logFocused = false;
     // The focused target takes over from a mouse left resting on another one.
@@ -5484,6 +5592,8 @@ export class BoardScene extends Phaser.Scene {
     this.#focusRing = new McSelectionRing(this, undefined, true);
     // Static, not pulsing: the ring says "here you are", not "act now".
     this.#focusRing.show(rect, "static", true);
+    // A question in the title bar stands above the table: so does the ring on its buttons.
+    if (this.#onBar && focus.kind === "prompt") this.#focusRing.graphics.setDepth(1002);
     // The story line is drawn above the table, so its ring goes above it.
     if (isPassingStop(focus)) this.#focusRing.graphics.setDepth(1002);
     // On a hand card the ring runs along the card's top edge, where its tag hangs: the ring goes under the tags, over
