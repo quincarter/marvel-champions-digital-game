@@ -95,7 +95,7 @@ describe("mc-settings-sections", () => {
     await el.updateComplete;
     const heard = vi.fn();
     el.addEventListener("mc-settings", (event) => heard((event as CustomEvent).detail));
-    const picker = el.shadowRoot!.querySelector("mc-layout-picker")!;
+    const picker = el.shadowRoot!.querySelector("mc-settings-layouts")!.shadowRoot!.querySelector("mc-layout-picker")!;
     await picker.updateComplete;
     const tile = picker.shadowRoot!.querySelector("mc-press-card")!;
     expect(tile.getAttribute("data-stop")).toBe("row:table-layout:one");

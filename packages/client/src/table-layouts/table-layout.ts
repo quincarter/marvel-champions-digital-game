@@ -45,8 +45,8 @@ export interface TableLayout {
   /**
    * How the table comes in when a player switches to this layout: called once the old table has faded, with the new one
    * just drawn on `scene`. It puts what it moves at the start straight away, plays it, and returns what ends it at once
-   * with everything in place (a redraw, or another pick partway). Never called with reduced motion. Left out: the table
-   * is simply there.
+   * with everything in place (a redraw, or another pick partway). It is over within 1.5 seconds. Never called with
+   * reduced motion. Left out: the table is simply there.
    */
   enter?(scene: Phaser.Scene, layout: BoardLayout): () => void;
 }

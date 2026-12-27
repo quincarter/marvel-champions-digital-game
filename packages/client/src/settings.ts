@@ -86,8 +86,8 @@ export interface Settings {
    */
   readonly darkMode: boolean;
   /**
-   * The table layout picked in Table view, by its id in `table-layouts/index.ts`; null while none has been. An id this build
-   * does not have is kept and shows as the default table.
+   * The table layout picked in Table view, by its id in `table-layouts/index.ts`; null while none has been. An id this
+   * build does not have is kept and shows as the default table.
    */
   readonly tableLayout: string | null;
   /**

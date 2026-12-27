@@ -14,9 +14,9 @@ import { installPad, PAD, padHold, padRelease, padTap } from "./pad-e2e-helpers.
 import { declineMulligans, openApp, startGame } from "./wave6-helpers-b.js";
 
 /**
- * Table view (#659): the player picks the table's layout with the game still live beside the panel. Driven with the test-only
- * second layout (`?tableLayouts=test`), whose zones are swapped left and right; with the one layout the game ships,
- * no way in is drawn.
+ * Table view (#659): the player picks the table's layout with the game still live beside the panel. Driven with the
+ * test-only second layout (`?tableLayouts=test`), whose zones are swapped left and right; with the one layout the game
+ * ships, no way in is drawn.
  */
 
 const OTHER = "layout:dev-mirror";
@@ -199,8 +199,12 @@ test("the keyboard and a pad open it, pick and close it", async ({ page }) => {
   await pressKey(page, "Shift+KeyV");
   await expect(panel(page)).toBeVisible();
   await scene(page, "TableViewOverlay", true);
+  // The test layout is the last of them, however many the game ships.
+  const layouts = await page.locator('[data-stop^="layout:"]').count();
   await pressKey(page, "ArrowRight");
-  await pressKey(page, "ArrowRight");
+  // Two tiles a row.
+  for (let row = 1; row < Math.ceil(layouts / 2); row++) await pressKey(page, "ArrowDown");
+  if (layouts % 2 === 0) await pressKey(page, "ArrowRight");
   await pressKey(page, "Enter");
   await expect.poll(() => picked(page, OTHER)).toBe(true);
   await pressKey(page, "Escape");

@@ -1,7 +1,7 @@
 /**
- * A second table layout for the tests and for `?tableLayouts=test`, so everything that needs more than one layout can be
- * tried while only one ships: the default table with left and right swapped, on two bands of its own, coming in from the
- * sides. No shipped build holds it (`dev/e2e-modules.ts`, `DEV_MODULE_NAMESPACE`).
+ * A second table layout for the tests and for `?tableLayouts=test`, so everything that needs more than one layout can
+ * be tried while only one ships: the default table with left and right swapped, on two bands of its own, coming in from
+ * the sides. No shipped build holds it (`dev/e2e-modules.ts`, `DEV_MODULE_NAMESPACE`).
  */
 import type Phaser from "phaser";
 import { accent, signal } from "../tokens.js";

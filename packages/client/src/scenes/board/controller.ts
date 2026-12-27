@@ -261,7 +261,10 @@ export interface BoardControllerHost {
   /** True while the top bar's Table view button is drawn, and what Enter on it does. */
   hasTableViewStop?(): boolean;
   openTableView?(): void;
-  /** True while the top bar's watch eye is drawn (a stop before the dark mode button), and what Enter on it does (#876). */
+  /**
+   * True while the top bar's watch eye is drawn (a stop before the Table view button, or the dark mode one without
+   * it), and what Enter on it does (#876).
+   */
   hasWatchStop?(): boolean;
   /** True while the play area draws its Sort button (#1584), and what Enter on it does. */
   hasPlayAreaSortStop?(): boolean;

@@ -80,8 +80,8 @@ export async function loadTableLayout(entry: TableLayoutEntry): Promise<TableLay
 export const tableLayoutAbsent = (id: string): "late" | "missing" | null => absent.get().get(id) ?? null;
 
 /**
- * The layout the player is looking at for a saved choice: the one in use while the chosen one is late or missing, as when
- * the choice was made on another device.
+ * The layout the player is looking at for a saved choice: the one in use while the chosen one is late or missing, as
+ * when the choice was made on another device.
  */
 export function tableLayoutShown(saved: string | null, layouts: readonly TableLayoutEntry[] = TABLE_LAYOUTS): string {
   const { id } = tableLayoutEntry(saved, layouts);
@@ -93,6 +93,9 @@ export function useTableLayout(id: string, layout: TableLayout): void {
   latestPick++;
   current.set({ id, layout });
 }
+
+/** Stays with the layout in use: one asked for earlier (`chooseTableLayout`) and still on its way is not put in use. */
+export const keepTableLayout = (): void => void latestPick++;
 
 /** The layout the table is drawn with. */
 export const currentTableLayout = (): TableLayout => current.get().layout;

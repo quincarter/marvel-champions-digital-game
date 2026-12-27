@@ -51,7 +51,9 @@ export type SettingsRowInput =
       /** Tiles with a second line each (the guide level, the villain's auto advance), or plain cells. */
       readonly tiles: boolean;
     }
-  /** The table layout picker (Table view): its tiles are the stops `row:<id>:<layoutId>`, pressed as `<id>:<layoutId>`. */
+  /**
+   * The table layout picker (Table view): its tiles are the stops `row:<id>:<layoutId>`, pressed as `<id>:<layoutId>`.
+   */
   | {
       readonly kind: "layouts";
       readonly id: string;

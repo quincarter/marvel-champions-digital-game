@@ -1,6 +1,6 @@
 /**
- * Table view: pick the table's layout with the game still live beside the panel, smaller, changing as you pick. Opened from
- * the table's own button, its shortcut or the Pause menu, and closed back to where it was opened from.
+ * Table view: pick the table's layout with the game still live beside the panel, smaller, changing as you pick. Opened
+ * from the table's own button, its shortcut or the Pause menu, and closed back to where it was opened from.
  *
  * The page is one Lit element (`mc-table-view-page`); this scene mounts it, holds the table smaller beside it
  * (`scenes/table-view/table-stage.ts`) and saves what is picked. The Board sees the setting change and plays the switch
@@ -113,7 +113,9 @@ export class TableViewOverlay extends Phaser.Scene {
     }
   }
 
-  /** The panel leaves as the table comes back to the whole screen; then Pause again if it was opened there, then `next`. */
+  /**
+   * The panel leaves as the table comes back to the whole screen; then Pause again if it was opened there, then `next`.
+   */
   async #close(next?: () => void): Promise<void> {
     if (this.#leaving) return;
     this.#leaving = true;
