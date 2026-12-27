@@ -15,14 +15,17 @@ export const TABLE_LAYOUTS: readonly TableLayoutEntry[] = [
   { id: DEFAULT_TABLE_LAYOUT_ID, load: async () => classicLayout },
 ];
 
-let current: TableLayout = classicLayout;
+let current: { readonly id: string; readonly layout: TableLayout } = {
+  id: DEFAULT_TABLE_LAYOUT_ID,
+  layout: classicLayout,
+};
 let latestPick = 0;
 
 /** The layout the table is drawn with. */
-export const currentTableLayout = (): TableLayout => current;
+export const currentTableLayout = (): TableLayout => current.layout;
 
 /**
- * Puts a layout in use by its saved id, and says which id that came to. An id no longer in the list, or a layout whose
+ * Puts a layout in use by its saved id, and says which one is in use afterwards. An id no longer in the list, or a layout whose
  * code cannot be fetched (offline, on a device that never had it), comes to Classic. Of two picks made close together
  * the later one stands, whichever loads first. The caller redraws the table.
  */
@@ -33,6 +36,8 @@ export async function chooseTableLayout(
   const pick = ++latestPick;
   const entry = layouts.find((candidate) => candidate.id === id);
   const loaded = (await entry?.load().catch(() => null)) ?? null;
-  if (pick === latestPick) current = loaded ?? classicLayout;
-  return entry && loaded ? entry.id : DEFAULT_TABLE_LAYOUT_ID;
+  if (pick === latestPick)
+    current =
+      entry && loaded ? { id: entry.id, layout: loaded } : { id: DEFAULT_TABLE_LAYOUT_ID, layout: classicLayout };
+  return current.id;
 }

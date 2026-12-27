@@ -28,7 +28,7 @@ import { textStyle } from "./theme.js";
 
 const PAD = 16;
 const MAX_WIDTH = 340;
-/** Tabbed (phone, tablet portrait) draws narrower and with less padding — it sits over the current tab's own
+/** A small screen (phone, tablet portrait) draws narrower and with less padding — it sits over the current tab's own
  * content instead of the board's dead corner, so a smaller footprint per the fix brief. */
 const SMALL_SCREEN_PAD = 12;
 const SMALL_SCREEN_MAX_WIDTH = 280;

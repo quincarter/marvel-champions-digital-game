@@ -87,7 +87,7 @@ const PAYING_FOR_CARDS: Lesson = {
         // Overridden while the payment bar is open (`scenes/board/guide-mount.ts#syncPayingOverride`) — this is
         // only what shows before Aunt May's been tapped at all.
         doThis: "Tap Aunt May to play her",
-        // Tabbed layouts open Inspect on a hand tap before the card is on the table (guided mode G7b,
+        // Small screens open Inspect on a hand tap before the card is on the table (guided mode G7b,
         // `docs/guided-mode.md` §4 "Left for G7") — `scenes/board/guide-mount.ts` swaps this in on a small screen,
         // both on the board's own callout and Inspect's compact guide strip.
         doThisSmallScreen: "Tap Aunt May, then Play",

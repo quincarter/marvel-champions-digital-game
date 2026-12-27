@@ -512,8 +512,8 @@ export class BoardGuideMount {
   }
 
   /** Debug-only: this frame's compact waiting/complete strip rects (owner phone bug report), for a headless script
-   * to tap its × or "Close" at a real screen coordinate. `null` when nothing drew this frame — off tabbed form
-   * factors, a scripted step is current (the full callout draws instead), or the note is currently dismissed. */
+   * to tap its × or "Close" at a real screen coordinate. `null` when nothing drew this frame — off the small
+   * screens, a scripted step is current (the full callout draws instead), or the note is currently dismissed. */
   debugWaitingStripRects(): { readonly closeRect: Rect; readonly primaryRect: Rect | null } | null {
     return this.#lastWaitingStrip;
   }

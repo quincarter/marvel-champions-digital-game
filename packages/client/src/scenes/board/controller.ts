@@ -195,7 +195,7 @@ export interface BoardControllerHost {
   /** What A on this idle card does instead of opening Inspect on this draw, if anything (`BoardFrame.cardActivate`). */
   cardActivate?(instanceId: InstanceId): (() => void) | undefined;
   marks(): Highlights | null;
-  /** Whether the last draw laid the board out as phone tabs. */
+  /** Whether the last draw was for a phone or a portrait tablet (`BoardLayout.smallScreen`). */
   smallScreen(): boolean;
   redraw(): void;
   inspect(id: InstanceId): void;

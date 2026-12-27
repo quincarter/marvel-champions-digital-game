@@ -2,7 +2,7 @@
  * Where the game log opens and what it reads (issue #550). The log is no longer a panel on the table: the title bar
  * carries its latest line, and pressing that line (or the log's key, or holding View) opens a larger view with room to
  * read it. On the long table it docks beside the table the way the villain phase does, so the table stays live; on the
- * small screens it takes the tab area, between the title bar and the hand. Pure: the scenes draw into what this says.
+ * small screens it takes the table's place, between the title bar and the hand. Pure: the scenes draw into what this says.
  */
 import type { BoardLayout, FormFactor, Rect } from "./layout.js";
 import type { LogState } from "./log-lines.js";

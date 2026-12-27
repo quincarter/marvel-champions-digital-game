@@ -29,6 +29,11 @@ export interface PlaceInput {
 export interface TableLayout {
   /** Whether the zones share the screen behind the tab rail at this size, one tab at a time. */
   tabbed(formFactor: FormFactor): boolean;
+  /**
+   * Where every zone sits. The title bar, the hand and the action bar are always placed. While `options.activeTab` is
+   * `"log"` on a small screen, the open log or mission card stands in the table's place, tabs or no tabs: the `log` zone
+   * is that place, and every zone it covers is null, so nothing under it is drawn or takes a press.
+   */
   place(input: PlaceInput): PlacedZones;
   /** Draws the layout's own mat or scenery over the table's felt and under every card. Left out: the bare felt. */
   drawGround?(scene: Phaser.Scene, layout: BoardLayout): void;

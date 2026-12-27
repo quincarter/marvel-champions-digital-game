@@ -24,7 +24,7 @@ export const GLYPH_LABEL_GAP = 6;
 export const GLYPH_MAX_HEIGHT = 20;
 export const GLYPH_MIN_HEIGHT = 14;
 
-/** Glyphs are for a keyboard or a pad, which a phone layout (small-screen) is not: desktop and tablet landscape only. */
+/** Glyphs are for a keyboard or a pad, which a small screen is not: desktop and tablet landscape only. */
 export const glyphsFitLayout = (smallScreen: boolean): boolean => !smallScreen;
 
 /** A base glyph height scaled by the hint size setting (`Settings.glyphSize`, percent), to a whole pixel. */
@@ -219,6 +219,6 @@ export const zonesHintFits = (x: number, noteLeft: number | null, percent = 100)
 export const cancelLabel = (hinted: boolean, glyphSet: "keyboard" | "pad" | null): string =>
   hinted && glyphSet === null ? "Cancel · Esc" : "Cancel";
 
-/** The same rule by form factor, for scenes that do not carry the board's `smallScreen` flag (the decision popup, the villain phase). */
+/** The same rule by form factor, for scenes without the board's `smallScreen` (the decision popup, the villain phase). */
 export const glyphsFitFormFactor = (formFactor: string): boolean =>
   formFactor === "desktop" || formFactor === "tabletLandscape";

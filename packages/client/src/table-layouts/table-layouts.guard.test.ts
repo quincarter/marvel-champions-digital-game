@@ -9,10 +9,14 @@ const LIST = "table-layouts/index.ts";
 /** Any spelling of a layout's name in code or prose: `face-off`, `faceOff`, `FaceOff`, `FACE_OFF`, "face off". */
 const nameOf = (id: string): RegExp => new RegExp(id.split("-").join("[-_ ]?"), "i");
 
-/** The files outside `id`'s folder that name it. Classic is an everyday word, and stays: only its folder is looked for. */
+/** Classic is an everyday word: only its own code, and asking whether it is the one in use, count as naming it. */
+const CLASSIC =
+  /["'/]classic\/|classicLayout|[!=]==?\s*(["']classic["']|DEFAULT_TABLE_LAYOUT_ID)|case\s+(["']classic["']|DEFAULT_TABLE_LAYOUT_ID)/;
+
+/** The files outside `id`'s folder that name it. */
 function filesNaming(id: string, files: ReadonlyMap<string, string>): string[] {
   const folder = `table-layouts/${id}/`;
-  const named = id === DEFAULT_TABLE_LAYOUT_ID ? /["'/]classic\/|classicLayout/ : nameOf(id);
+  const named = id === DEFAULT_TABLE_LAYOUT_ID ? CLASSIC : nameOf(id);
   return [...files]
     .filter(([file, text]) => !file.startsWith(folder) && file !== LIST && named.test(`${file}\n${text}`))
     .map(([file]) => file);
@@ -42,17 +46,21 @@ describe("a table layout can be taken out by deleting its folder and its line in
       ).toEqual([]);
   });
 
-  it("catches a name however it is spelled, and an import of Classic's own code", () => {
+  it("catches a name however it is spelled, and what is really about Classic", () => {
     const files = new Map([
       ["scenes/a.ts", "if (layout === faceOff)"],
       ["scenes/b.ts", "// only on the Face-off table"],
       ["scenes/face-off-art.ts", ""],
       ["scenes/c.ts", "a classic scrollbar"],
       ["view/d.ts", 'import { classicLayout } from "../table-layouts/classic/classic-layout.js";'],
+      ["view/e.ts", 'if (saved === "classic") hideTabs();'],
+      ["view/f.ts", "if (id !== DEFAULT_TABLE_LAYOUT_ID) hideTabs();"],
+      ["view/g.ts", 'case "classic":'],
+      ["view/h.ts", "const saved = stored ?? DEFAULT_TABLE_LAYOUT_ID;"],
       ["table-layouts/face-off/layout.ts", "faceOff"],
       [LIST, "face-off classicLayout"],
     ]);
     expect(filesNaming("face-off", files)).toEqual(["scenes/a.ts", "scenes/b.ts", "scenes/face-off-art.ts"]);
-    expect(filesNaming(DEFAULT_TABLE_LAYOUT_ID, files)).toEqual(["view/d.ts"]);
+    expect(filesNaming(DEFAULT_TABLE_LAYOUT_ID, files)).toEqual(["view/d.ts", "view/e.ts", "view/f.ts", "view/g.ts"]);
   });
 });

@@ -29,7 +29,7 @@ export interface TipToastLayoutInput {
   readonly viewport: Rect;
   /** True on phone / tablet portrait (`view/layout.ts#isSmallScreen`). */
   readonly smallScreen: boolean;
-  /** The board's own hand zone rect this frame (`view/layout.ts#boardLayout` never returns this null). */
+  /** The board's own hand zone rect this frame (`table-layouts/board-layout.ts` never returns this null). */
   readonly handRect: Rect;
   /**
    * The board's own play area zone rect this frame — only read when `smallScreen` is false. Null falls back to the

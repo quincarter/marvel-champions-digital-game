@@ -153,7 +153,7 @@ export type ZoneName =
   | "team"
   /** Encounter deck and discard. */
   | "encounter"
-  /** The game log, on the tabbed layouts while it is open. The long table docks it beside the table (`view/log-dock.ts`). */
+  /** The game log, on a small screen while it is open. The long table docks it beside the table (`view/log-dock.ts`). */
   | "log"
   | "hand"
   | "actionBar";

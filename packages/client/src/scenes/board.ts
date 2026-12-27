@@ -1220,7 +1220,7 @@ export class BoardScene extends Phaser.Scene {
     this.#bindBoardShortcuts(binding);
     bindGamepad(this, binding);
     // A wheel/trackpad gesture over the hand scrolls it, on any layout that
-    // needs scrolling at all — the tabbed board is the only one that ever
+    // needs scrolling at all — a small screen's is the only one that ever
     // does (`drawHand`), so this is a no-op everywhere else.
     this.input.on("wheel", this.#hand.onWheel, this.#hand);
     // And over a crowded play area, which checks the pointer is over its own row.

@@ -1,7 +1,7 @@
 /**
- * The tabbed hand's scroll state.
+ * The small-screen hand's scroll state.
  *
- * The tabbed hand always shows every card at full size and scrolls. It used to
+ * That hand always shows every card at full size and scrolls. It used to
  * collapse the overflow to spines behind a "Fan out"/"Collapse" pill; reported
  * from play on a phone (2026-09-21), the collapsed row was never the one anyone
  * wanted, so the pill and the mode are gone.
@@ -21,7 +21,7 @@ export interface RowDrag {
 }
 
 /**
- * The tabbed hand's horizontal scroll.
+ * The small-screen hand's horizontal scroll.
  *
  * `cardRow`'s own output never shrinks or shifts for the scroll; the draw
  * subtracts `scrollX` from every slot's `x`, the same separation the phone tabs
@@ -141,7 +141,7 @@ export class HandScroll {
 
   /**
    * A wheel or trackpad gesture over the hand's own rect scrolls it
-   * horizontally. The tabbed board is the only layout that ever needs
+   * horizontally. A small screen's hand is the only one that ever needs
    * scrolling, so this is a no-op everywhere else.
    */
   onWheel(

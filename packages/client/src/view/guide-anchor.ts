@@ -4,7 +4,7 @@
  * without a canvas — the caller (the dev demo here, G5c's guide controller later) supplies whatever the live
  * board actually drew this frame.
  *
- * **Zone anchors** are answered from `boardLayout()` itself (`view/layout.ts`), not from a live frame — a zone's
+ * **Zone anchors** are answered from `boardLayout()` itself (`table-layouts/`), not from a live frame — a zone's
  * rect is a pure function of the viewport and the layout options, so this can compute it even for a tab that
  * isn't the one currently active, and report which tab the caller needs to switch to
  * (`ResolvedAnchor.tab`) to actually bring it on screen. A zone this form factor never shows at all (`team` in

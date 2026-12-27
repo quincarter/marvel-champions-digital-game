@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { resolveAnchor } from "../view/guide-anchor.js";
-import type { Rect } from "../view/layout.js";
+import { PHONE_TABS, type Rect } from "../view/layout.js";
 import { peekTopClear } from "../view/peek-banner.js";
 import { boardLayout } from "./board-layout.js";
-import { chooseTableLayout, currentTableLayout, DEFAULT_TABLE_LAYOUT_ID } from "./index.js";
+import { chooseTableLayout, currentTableLayout, DEFAULT_TABLE_LAYOUT_ID, TABLE_LAYOUTS } from "./index.js";
 import type { TableLayout, TableLayoutEntry } from "./table-layout.js";
 
 const PHONE: Rect = { x: 0, y: 0, width: 375, height: 667 };
@@ -43,8 +43,43 @@ describe("choosing a table layout", () => {
     const first = chooseTableLayout("slow", [slow]);
     await chooseTableLayout(DEFAULT_TABLE_LAYOUT_ID);
     arrive(untabbed);
-    await first;
+    expect(await first).toBe(DEFAULT_TABLE_LAYOUT_ID);
     expect(currentTableLayout()).toBe(classic);
+  });
+});
+
+describe.each(TABLE_LAYOUTS.map((listed) => listed.id))("what the shared table counts on from %s", (id) => {
+  const SMALL: Rect[] = [PHONE, { ...PHONE, width: 820, height: 1180 }, { ...PHONE, width: 860, height: 360 }];
+
+  it("always places the title bar, the hand and the action bar", async () => {
+    await chooseTableLayout(id);
+    for (const screen of [...SMALL, DESKTOP])
+      for (const activeTab of PHONE_TABS) {
+        const { zones } = boardLayout(screen, { playerCount: 2, activeTab });
+        expect([zones.chrome, zones.hand, zones.actionBar]).not.toContain(null);
+      }
+  });
+
+  it("gives an open log the table's place on a small screen, with nothing left under it", async () => {
+    await chooseTableLayout(id);
+    for (const screen of SMALL) {
+      const {
+        chrome,
+        tabs: _tabs,
+        hand,
+        actionBar,
+        log,
+        ...covered
+      } = boardLayout(screen, {
+        playerCount: 2,
+        activeTab: "log",
+      }).zones;
+      expect(log).not.toBeNull();
+      expect(log!.x + log!.width).toBeLessThanOrEqual(screen.width);
+      expect(log!.y).toBeGreaterThanOrEqual(chrome!.y + chrome!.height);
+      expect(log!.y + log!.height).toBeLessThanOrEqual(Math.max(hand!.y, actionBar!.y));
+      expect(Object.values(covered).filter((zone) => zone !== null)).toEqual([]);
+    }
   });
 });
 

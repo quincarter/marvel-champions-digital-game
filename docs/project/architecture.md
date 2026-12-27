@@ -68,11 +68,19 @@ The client is two layers in one page, both views of the engine's state, never an
 
 ### Table layouts
 
-A table layout says where the zones sit at each screen size and, optionally, what is drawn behind them; everything a player does belongs to the shared table. Each one is a folder under [`src/table-layouts/`](../../packages/client/src/table-layouts) and a line in its `index.ts` list. Classic is the default and the fallback for a saved choice that is gone or cannot be loaded.
+A table layout says where the zones sit at each screen size and, optionally, what is drawn behind them; everything a
+player does belongs to the shared table. Each one is a folder under
+[`src/table-layouts/`](../../packages/client/src/table-layouts) and a line in its `index.ts` list. Classic is the
+default and the fallback for a saved choice that is gone or cannot be loaded.
 
-- **To remove a layout,** delete its folder and its line. `table-layouts.guard.test.ts` fails if any other source file names it, so shared code asks what a layout can do, never which one it is.
-- **`tabbed` and `smallScreen` are two questions.** `BoardLayout.tabbed` is whether this layout keeps its zones behind tabs. `BoardLayout.smallScreen` (or `isSmallScreen(formFactor)` before there is a layout) is whether the screen is a phone or a portrait tablet, whatever the layout: thumbnail cards that open before they play, no hover, no key hints, and a log that covers the table.
-- **Classic's positions are recorded** in `classic/classic-positions.txt`, for 17 screen sizes. A changed line is a zone that moved on every player's table.
+- **To remove a layout,** delete its folder and its line. `table-layouts.guard.test.ts` fails if any other source file
+  names it, so shared code asks what a layout can do, never which one it is.
+- **`tabbed` and `smallScreen` are two questions.** `BoardLayout.tabbed` is whether this layout keeps its zones behind
+  tabs. `BoardLayout.smallScreen` (or `isSmallScreen(formFactor)` before there is a layout) is whether the screen is a
+  phone or a portrait tablet, whatever the layout: thumbnail cards that open before they play, no hover, no key hints,
+  and a log that covers the table.
+- **Classic's positions are recorded** in `classic/classic-positions.txt`, for 17 screen sizes. A changed line is a
+  zone that moved on every player's table.
 
 ## The other repositories, and how their content gets in
 
