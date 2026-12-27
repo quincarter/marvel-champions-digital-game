@@ -129,7 +129,7 @@ export const RECIPES = {
     make: (seed, take) =>
       new Mix(0.56)
         .add(fwup(take, { speed: 0.7, peak: 0.08 }), 0.02, 0.35)
-        .add(whoosh(0.5, 0.375, seed + 1, { low: 260, high: 2500 + (seed % 3) * 200, tail: 0.1 }), 0, 1.1)
+        .add(whoosh(0.5, 0.375, seed + 1, { low: 260, high: [2900, 2500][take], tail: 0.1 }), 0, 1.1)
         .room(0.15, 0.2),
   },
   "event-strike": {

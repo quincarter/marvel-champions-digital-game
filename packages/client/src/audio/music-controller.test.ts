@@ -16,6 +16,12 @@ vi.mock("../platform/app-volume.js", () => ({
   startMixerWatch: vi.fn(),
   stopMixerWatch: vi.fn(),
 }));
+// The Linux app's shell, when a test plays through it.
+let shell: { has: () => boolean; add: () => unknown } | null = null;
+vi.mock("./native-audio.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./native-audio.js")>()),
+  nativeAudio: () => shell,
+}));
 vi.mock("../platform/ios-audio-session.js", () => ({ applyAudioSession: vi.fn(), musicAudible: () => false }));
 // No battle song to give, music folder or not: the request ends in silence without touching any audio.
 vi.mock("./music-catalog.js", async (importOriginal) => ({
@@ -136,6 +142,26 @@ describe("the table animations' sounds (#659)", () => {
     // From the level it was given, never the sound's own reading, which can say full volume (#1018).
     expect(fade).toHaveBeenCalledWith(expect.objectContaining({ volume: { from: 0.7, to: 0 } }));
     expect(voices[0]?.destroy).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a skipped sound on, silent, until the Linux app's shell has played the fade", () => {
+    const { music } = sceneWithAudio();
+    const voice = { play: vi.fn(), once: vi.fn(), destroy: vi.fn() };
+    const later = vi.fn((_delay: number, _then: () => void) => {});
+    Object.assign(music, { time: { delayedCall: later } });
+    shell = { has: () => true, add: () => voice };
+    try {
+      music.playAnimationSound("mat-roll")();
+    } finally {
+      shell = null;
+    }
+    expect(voice.destroy).not.toHaveBeenCalled();
+
+    // The shell plays 80 ms behind, and hears of a volume up to 40 ms late.
+    const [delay, then] = later.mock.calls[0]!;
+    expect(delay).toBeGreaterThan(120);
+    then();
+    expect(voice.destroy).toHaveBeenCalledOnce();
   });
 
   it.each([{ sound: false }, { reducedMotion: true }])("is silent with %o", (quiet) => {

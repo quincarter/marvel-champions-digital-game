@@ -214,8 +214,8 @@ export const SPECIAL_RECIPES = {
     level: -23,
     files: 3,
     // Three notes of one chord, so any order of the takes sounds right.
-    make(seed) {
-      const hz = [523, 659, 784][Math.round((seed - 1000) / 97) % 3];
+    make(seed, take) {
+      const hz = [659, 784, 523][take];
       return new Mix(0.35)
         .add(
           shape(
@@ -363,13 +363,13 @@ export const SPECIAL_RECIPES = {
   "spell-tick": {
     level: -25,
     files: 2,
-    make: (seed) =>
+    make: (seed, take) =>
       new Mix(0.4)
         .add(slap(seed, { bright: 3000, body: 420, weight: 0.6, decay: 0.006 }), 0.01, 0.8)
         .add(
           struck(0.3, [
-            [seed % 2 ? 622 : 554, 0.5, 0.05],
-            [seed % 2 ? 1720 : 1530, 0.25, 0.03],
+            [[622, 554][take], 0.5, 0.05],
+            [[1720, 1530][take], 0.25, 0.03],
           ]),
           0.01,
           0.4,

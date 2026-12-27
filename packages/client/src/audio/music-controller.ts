@@ -90,8 +90,11 @@ const ANIMATION_SOUND_URLS = new Map(
 
 /** How long a stopped animation sound takes to fade, so a skipped animation goes quiet without a click. */
 const ANIMATION_SOUND_FADE_MS = 60;
-/** The same in the Linux app, whose shell holds 80 ms of an effect ahead: a fade shorter than that ends in a click. */
-const NATIVE_ANIMATION_SOUND_FADE_MS = 150;
+/**
+ * How long the Linux app then keeps it on, silent. Its shell plays an effect 80 ms behind and hears of a new volume at
+ * most every 40 ms, and stopping drops what is still to play: stopped with the fade, it would end partway down.
+ */
+const NATIVE_ANIMATION_SOUND_TAIL_MS = 150;
 
 /** Default BGM volume when unmuted (0.0 to 1.0). Sits cleanly under UI sound. */
 export const DEFAULT_MUSIC_VOLUME = 0.45;
@@ -481,7 +484,7 @@ export class MusicScene extends Phaser.Scene implements MusicController {
     const level = musicGainOf(effectsVolume, ANIMATION_SOUND_VOLUME);
     const voice = this.#add(key, { volume: level });
     this.#levels.set(voice, level);
-    const fadeMs = nativeAudio()?.has(key) ? NATIVE_ANIMATION_SOUND_FADE_MS : ANIMATION_SOUND_FADE_MS;
+    const native = nativeAudio()?.has(key) ?? false;
     let done = false;
     const finish = (): void => {
       done = true;
@@ -493,7 +496,10 @@ export class MusicScene extends Phaser.Scene implements MusicController {
     return () => {
       if (done) return;
       done = true;
-      this.#fade(voice, 0, fadeMs, finish);
+      this.#fade(voice, 0, ANIMATION_SOUND_FADE_MS, () => {
+        if (native) this.time.delayedCall(NATIVE_ANIMATION_SOUND_TAIL_MS, finish);
+        else finish();
+      });
     };
   }
 

@@ -59,19 +59,20 @@ and tones put together in code, with nothing sampled. Their names are in `view/a
   through a repeating sound's takes, and drops a repeat within 30 ms.
 - **Lining one up:** `animationSoundCueMs(name)` is how far into a sound its moment comes, such as the hit after `lunge`.
   Start the sound that long before the moment.
-- **Never both:** `tableSoundsOf` still plays the sounds above as a command lands. An animation that gives the same moment
-  its own sound takes the old one out for the table that animates, or both are heard:
+- **Never both, never neither:** `tableSoundsOf` still plays the sounds above as a command lands. Take the old sound out
+  only when the animation really plays, or both are heard. Under reduced motion it doesn't, and the old sound stays:
 
-  | The moment                    | Already plays                  | The animation plays                               |
-  | ----------------------------- | ------------------------------ | ------------------------------------------------- |
-  | A basic attack or thwart hits | `basic-attack`, `basic-thwart` | The same one, with `playEffect`, as the hit lands |
-  | An event is played            | `card-played`, `spell-cast`    | `event-rise`, then `event-strike`                 |
-  | A card enters play            | `card-played`                  | `card-lands`, or the card's own                   |
-  | The hand refills              | `hand-refill`                  | `card-dealt` for each card                        |
+  | The moment                    | Already plays                                 | The animation plays                               |
+  | ----------------------------- | --------------------------------------------- | ------------------------------------------------- |
+  | A basic attack or thwart hits | `basic-attack`, `basic-thwart`                | The same one, with `playEffect`, as the hit lands |
+  | An event is played            | `card-played`, `spell-cast` or the card's own | `event-rise`, then `event-strike`                 |
+  | A card enters play            | `card-played` or the card's own               | `card-lands`                                      |
+  | The hand refills              | `hand-refill`                                 | `card-dealt` for each card                        |
 
-  A hit is not cut short by a skip: the attack still landed.
+  A card with its own sound (`CARD_SOUNDS`) keeps it, in place of the animation's landing. A hit is not cut short by a
+  skip: the attack still landed.
 
 - **Adding or changing one:** edit its recipe, run `node scripts/make-sfx.mjs <name>` (it needs ffmpeg) and commit the
-  MP3 with it. A new one also gets its line in `view/animation-sounds.ts`, with its takes and its cue.
+  MP3 with it. Its takes and cue in `view/animation-sounds.ts` are written by hand, so bring them in line with the recipe.
 
 Never put a sound effect under `music/`: everything there is a song the jukebox lists and the shuffle can pick.
