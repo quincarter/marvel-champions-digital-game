@@ -187,7 +187,7 @@ import { sameSeatNote, type VillainSeatNote } from "../view/villain-seat-note.js
 import { drawCompactIdentity } from "./board/compact-identity.js";
 import { sameHandTags, type VillainHandTag } from "../view/villain-hand-tags.js";
 import { REVIEW_HANDLE_WIDTH, reviewHandleBand, reviewHandleRect, showReviewHandle } from "../view/villain-review.js";
-import { sameFacedown, withFacedownHeld, type TableHold } from "../view/villain-replay.js";
+import { eventsBeforePhase, sameFacedown, withFacedownHeld, type TableHold } from "../view/villain-replay.js";
 import { holdTableGame, tableGame } from "../view/table-game.js";
 import type { SessionState } from "../store/session-store.js";
 import type { VillainPhaseSeed } from "../engine/host.js";
@@ -1900,6 +1900,14 @@ export class BoardScene extends Phaser.Scene {
         state.lastEvents,
         state.game,
         moves ? { frame: this.#frame, model: this.#drawnModel, game: this.#drawnGame } : null,
+        // On loose cards a villain phase's own motion shows each change at its step.
+        this.#layout?.looseCards
+          ? eventsBeforePhase(
+              state.lastEvents,
+              state.game,
+              resumedPhase || this.#villainReplay?.hold ? "behind" : this.#villainReplay ? "telling" : null,
+            )
+          : state.lastEvents,
       );
       if (resumedPhase) this.#motion.tableChanges.muteUntilCaughtUp();
       // A hero going down is the one change nobody may miss. The last one
@@ -2933,10 +2941,6 @@ export class BoardScene extends Phaser.Scene {
         : layout;
     this.#villainDockRects = dock ? villainDockRects(dock.request, full, this.#dockShown.width) : null;
 
-    // While a villain phase is up on loose cards its own motion shows each change at its step: a command's counts and
-    // floating numbers would tell them early, or a second time.
-    this.#motion.toldByPhase =
-      layout.looseCards === true && (this.#villainReplay !== null || this.#walkthroughLaunching);
     const ctx: BoardDrawContext = {
       scene: this,
       art: this.#art,
@@ -3316,15 +3320,14 @@ export class BoardScene extends Phaser.Scene {
     this.#motion.startTravels(previous, this.#frame, layout);
     // Last, so beats and traveling ghosts float above the table rather than
     // under a later panel.
-    if (!this.#motion.toldByPhase)
-      this.#motion.drawBeats(
-        new Map([
-          ...[...this.#frame.focusRects].flatMap(([key, chip]): [InstanceId, Rect][] =>
-            key.startsWith("card:") ? [[key.slice(5) as InstanceId, chip]] : [],
-          ),
-          ...this.#frame.hitRects,
-        ]),
-      );
+    this.#motion.drawBeats(
+      new Map([
+        ...[...this.#frame.focusRects].flatMap(([key, chip]): [InstanceId, Rect][] =>
+          key.startsWith("card:") ? [[key.slice(5) as InstanceId, chip]] : [],
+        ),
+        ...this.#frame.hitRects,
+      ]),
+    );
     this.#motion.renderTravels(this.#frame);
     if (layout.looseCards && this.#drawnGame) this.#motion.loose.preload(this.#drawnGame, model.perspectiveId);
     this.#motion.loose.render(this.#frame);

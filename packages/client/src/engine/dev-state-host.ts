@@ -27,7 +27,7 @@ import { judgePayment, type JudgedPayment } from "../view/payment-verdict.js";
 import { actingPlayer } from "./acting-player.js";
 import { emptyRecord, recordEvents, type GameRecord } from "./game-record.js";
 import type { SaveMeta } from "./game-storage.js";
-import { inVillainPhase } from "./session-core.js";
+import { inVillainPhase, sealedEventStates } from "./session-core.js";
 import type { DispatchResult, EngineHost, EngineUpdate, SavedGame, SessionConfig, UpdateListener } from "./host.js";
 
 export class DevStateHost implements EngineHost {
@@ -134,7 +134,12 @@ export class DevStateHost implements EngineHost {
       config: this.#config,
       // The table at the villain phase's events, as a real host sends it: without it the table shows the phase's end at once.
       ...(states.length > 0
-        ? { states: states.map(({ at, state: then }) => ({ at, state: sealForTable(then) })) }
+        ? {
+            states: sealedEventStates(states).map(({ at, state: then }) => ({
+              at,
+              state: { ...then, cardPool: state.cardPool },
+            })),
+          }
         : {}),
     };
     for (const listener of [...this.#listeners]) listener(update);
