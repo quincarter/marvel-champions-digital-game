@@ -18,7 +18,8 @@ import {
   type InstanceId,
   type LegalActions,
 } from "@mc/engine";
-import { t } from "../i18n/translate.js";
+import { listAnd, t } from "../i18n/translate.js";
+import { basicRefusalWords } from "./basic-refusal-words.js";
 import type { Highlights } from "./highlights.js";
 
 /** The engine's message for any attack `canAttack` refuses, whatever refused it (`basicAttackPaying`). */
@@ -56,10 +57,10 @@ export function attackRefusalWording(
   message: string,
   targetId?: InstanceId,
 ): string {
-  if (message !== ATTACK_REFUSED_MESSAGE) return message;
+  if (message !== ATTACK_REFUSED_MESSAGE) return basicRefusalWords(message);
   const by = targetId ? attackForbiddenBy(state, attackerId, targetId, deps, true)?.byInstanceId : null;
   const bar = by ? nameOf(state, by) : attackBarName(state, attackerId, deps);
-  return bar ? `${bar} stops ${nameOf(state, attackerId)} attacking it` : message;
+  return bar ? t("refusal.stopsAttack", { bar, name: nameOf(state, attackerId) }) : basicRefusalWords(message);
 }
 
 /** "Hydra Mercenary has Guard", when guard alone keeps `attackerId` off this target (RRG 1.8 "Guard", p. 21); else null. */
@@ -75,7 +76,7 @@ export function guardedBy(
   const guards = guardMinionsEngagedWith(state, playerId, deps).filter((id) => id !== targetId);
   const names = [...new Set(guards.map((id) => nameOf(state, id)))];
   if (names.length === 0) return null;
-  return t(names.length > 1 ? "refusal.guards" : "refusal.guard", { names: names.join(", ") });
+  return t(names.length > 1 ? "refusal.guards" : "refusal.guard", { names: listAnd(names) });
 }
 
 /** The Inspect line on a character whose attacks an attachment limits: "Limited by Encased in Ice". Null when nothing does. */

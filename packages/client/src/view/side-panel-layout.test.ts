@@ -24,6 +24,7 @@ import {
   scanCrop,
   sidePolygon,
   sideMarkPlace,
+  sideNoteRoom,
   sideRingShape,
   sideSizes,
   sideTagOf,
@@ -426,4 +427,13 @@ it("leaves a word about a low side's character its picture, clear of the name an
   const tall = sideTagRoom(shown, info, 80, plan, 60, "right", false);
   expect(tall.avoid).toEqual([]);
   expect(tall.area.height).toBe(98 - 3 - 83);
+});
+
+it("keeps a line about a button above all that is written, inside the slant", () => {
+  for (const side of [hero, villain]) {
+    const written = side.rect.y + side.rect.height * 0.7;
+    const { x, width, foot } = sideNoteRoom(side, written);
+    expect(foot).toBeLessThan(written);
+    for (const at of [x, x + width]) expect(inShape(sidePolygon(side), at, foot)).toBe(true);
+  }
 });

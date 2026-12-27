@@ -98,11 +98,14 @@ export function openCardStrip(ctx: BoardDrawContext, scroll: PlayAreaScroll, sur
     settle(window, items) {
       area = window;
       const selection = ctx.controller.selection;
+      // Only a row past its window moves to bring the focused card into view.
+      const past = items.some(({ slot }) => slot.x + slot.width > window.x + window.width);
+      const moved = past ? items.flatMap((item) => [item.id, ...(item.under ?? [])]) : [];
       scroll.settle(
         window,
         items.map((item) => item.id),
         items.map((item) => item.slot),
-        ctx.focusedCard,
+        ctx.focusedAmong(moved),
         selection.kind === "targeting" ? selection.action.targets : null,
         items.flatMap((item) => item.under ?? []),
       );

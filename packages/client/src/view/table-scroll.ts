@@ -31,6 +31,15 @@ export function revealScroll(scrollY: number, rect: Rect, window: Rect, maxScrol
   return clampScroll(next, maxScroll);
 }
 
+/** The part of `rect` inside the window; null when none of it is. */
+export function cutToWindow(rect: Rect, window: Rect): Rect | null {
+  const x = Math.max(rect.x, window.x);
+  const y = Math.max(rect.y, window.y);
+  const width = Math.min(rect.x + rect.width, window.x + window.width) - x;
+  const height = Math.min(rect.y + rect.height, window.y + window.height) - y;
+  return width > 0 && height > 0 ? { x, y, width, height } : null;
+}
+
 /** True when `rect` lies wholly inside `window`. */
 export function fullyInWindow(rect: Rect, window: Rect): boolean {
   return (

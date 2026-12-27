@@ -2155,6 +2155,9 @@ interface RailLook {
 }
 const railLooks = new WeakMap<Phaser.Scene, RailLook>();
 const railTextureWatch = new WeakSet<Phaser.Scene>();
+/** Scenes whose rail glyph sizes were thrown out, until their next draw measures them again. */
+const staleRails = new WeakSet<Phaser.Scene>();
+export const railAwaitsDraw = (scene: Phaser.Scene): boolean => staleRails.has(scene);
 /** Every pad glyph picture's texture key starts with this (`ui/pad-glyph-textures.ts`). */
 const PAD_GLYPH_TEXTURE_PREFIX = padGlyphTextureKey("" as never, "ink").split(":")[0]! + ":";
 
@@ -2187,6 +2190,7 @@ export function seatGlyphMeasure(
   ctx: BoardDrawContext,
 ): ((button: SeatChipButton, seatIndex: number, base: number) => GlyphSize | null) | null {
   const { scene } = ctx;
+  staleRails.delete(scene);
   ctx.hints.onSnapshot((snapshot) => {
     const { key, snapshot: used } = railLookOf(snapshot);
     const was = railLooks.get(scene);
@@ -2212,6 +2216,7 @@ export function seatGlyphMeasure(
       const now = railLooks.get(scene);
       if (!now || now.sizes.size === 0) return;
       now.sizes.clear();
+      staleRails.add(scene);
     };
     scene.textures.on("addtexture", onTexture);
     scene.events.once("shutdown", () => {
@@ -2246,6 +2251,7 @@ function remeasureRail(scene: Phaser.Scene): void {
   if (!look || look.remeasured) return;
   look.remeasured = true;
   look.sizes.clear();
+  staleRails.add(scene);
 }
 
 /**

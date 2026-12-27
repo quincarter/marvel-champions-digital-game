@@ -98,6 +98,8 @@ test("mats are picked with the network off, and are still picked afterwards", as
   await openGame(page);
   await heroMatIs(page, "red");
   // What the two panels are made of is fetched while there is a network, as an installed app has it on disk.
+  await pickInTableView(page, "web-slinger");
+  await closeTableView(page);
   await pickInSettings(page, "web-slinger");
   await closeSettings(page);
 

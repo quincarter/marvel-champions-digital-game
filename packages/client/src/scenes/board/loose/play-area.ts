@@ -39,7 +39,7 @@ import { PLAY_GROUPS, type PlayGroup } from "../../../view/play-sheet.js";
 import { openCardStrip } from "../card-strip.js";
 import { drawCharacter } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
-import { dimAlpha, focusKey } from "../selection.js";
+import { focusKey, looseDimAlpha } from "../selection.js";
 import { drawFormCards, drawPlayAreaSort, drawSeparateDecks, measureLabel } from "../zones.js";
 import { drawAttachmentEdges } from "./attachment-edges.js";
 import { drawGroupTile, type TileStack } from "./group-tile.js";
@@ -449,7 +449,7 @@ function drawPlayCard(
   drawCounterBadges(ctx, slot, panel);
   const copies = 1 + stack.under.length;
   if (copies === 1) return;
-  const dim = dimAlpha(ctx.controller.selection, id);
+  const dim = looseDimAlpha(ctx.controller.selection, id);
   drawPlate(ctx, slot.x + 2, slot.y + 2, `×${copies}`, surface.ink.hex, surface.paper.hex, dim);
   if (stack.ready > 0 && stack.ready < copies) {
     const words = `${stack.ready} ${tPlural("board.playArea.ready", stack.ready)}`;
@@ -508,7 +508,7 @@ function drawAllyTile(ctx: BoardDrawContext, tile: Rect, panel: CharacterPanel):
  */
 function drawCounterBadges(ctx: BoardDrawContext, card: Rect, panel: CharacterPanel): void {
   const { scene } = ctx;
-  const dim = dimAlpha(ctx.controller.selection, panel.instanceId);
+  const dim = looseDimAlpha(ctx.controller.selection, panel.instanceId);
   const marked = panel.statuses.length > 0 || (panel.retaliate ?? 0) > 0;
   let y = card.y + (marked ? 36 : 3);
   for (const counter of panel.counters) {

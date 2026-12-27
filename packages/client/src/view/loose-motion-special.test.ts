@@ -82,6 +82,16 @@ describe("the word a change of form stamps", () => {
     const act = formOf(made);
     expect(act.kind === "form" && made.endAt - act.wordAt).toBe(WORD_MS);
   });
+
+  it("comes once the other side of a plain flip shows", () => {
+    const act = formOf(to([], "Spider-Man"));
+    expect(act.kind === "form" && act.wordAt - act.start).toBe(360);
+  });
+
+  it("holds nothing back for a teammate's change, which nothing on this table shows", () => {
+    expect(plan([formChanged("hero")], { seat: "p2" as PlayerId })).toBeNull();
+    expect(plan([formChanged("hero")], { seat: p1 })).not.toBeNull();
+  });
 });
 
 describe("a change on a card that is doing something else", () => {

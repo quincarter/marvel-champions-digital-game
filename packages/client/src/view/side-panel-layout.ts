@@ -79,6 +79,21 @@ export function sideMarkPlace(
 }
 
 /**
+ * Where a whole side has room for a line about its buttons: on its picture, over everything written from `written`
+ * down and clear of the slanted edge. The line's own foot stands on `foot`.
+ */
+export function sideNoteRoom(
+  side: TableSide,
+  written: number,
+): { readonly x: number; readonly width: number; readonly foot: number } {
+  const { rect } = side;
+  const foot = written - 6;
+  const inner = innerEdgeAt(side, foot);
+  const [from, to] = side.lean.edge === "right" ? [rect.x, inner] : [inner, rect.x + rect.width];
+  return { x: from + 8, width: to - from - 16, foot };
+}
+
+/**
  * The rect a tap or an arrow takes: the side trimmed to the middle of its slant, so two sides that share the top of an
  * upright table never both answer the same spot.
  */

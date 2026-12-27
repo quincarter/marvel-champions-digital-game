@@ -67,7 +67,10 @@ describe("Giant Wasp, whose attack can be divided", () => {
   test("nothing is dragged while something else is being decided, and a drop then does nothing", async () => {
     const { controller, dispatch } = await open(startGiantWaspDevGame);
     const [first] = mercenaries(store.state.game!) as [InstanceId, InstanceId];
-    expect(controller.dragStart(wasp())?.kind).toBe("aim");
+    const start = controller.dragStart(wasp());
+    expect(start?.kind).toBe("aim");
+    // Asked again by a redraw, with nothing changed, it previews nothing a second time.
+    expect(controller.dragStart(wasp())).toBe(start);
     controller.chooseBasic("attack");
     const { selection } = controller;
     expect(controller.dragStart(wasp())).toBeNull();

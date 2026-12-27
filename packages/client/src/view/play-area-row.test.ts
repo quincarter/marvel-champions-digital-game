@@ -194,6 +194,19 @@ describe("PlayAreaScroll", () => {
     expect(scroll.row.scrollX).toBe(0);
   });
 
+  test("focus noted while the row fitted does not pull it back off a card that then enters play", () => {
+    let fits = 1;
+    while (!playAreaRow(AREA, fits + 1).scrolls) fits++;
+    const scroll = new PlayAreaScroll(() => {});
+    const first = ids(fits)[0]!;
+    // As the board drives a row that fits: no focus for the draw, then told where it is, here or after a ring step.
+    settle(scroll, fits);
+    scroll.noteFocus(first);
+    const row = settle(scroll, fits + 1, first);
+    const last = row.slots.at(-1)!;
+    expect(last.x + last.width - scroll.row.scrollX).toBeCloseTo(AREA.x + AREA.width);
+  });
+
   test("a target prompt scrolls to its first target only when none of them is on screen", () => {
     const scroll = new PlayAreaScroll(() => {});
     settle(scroll, 13, null, [ids(13)[1]!, ids(13)[12]!]);

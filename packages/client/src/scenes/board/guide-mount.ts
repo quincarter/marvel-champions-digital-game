@@ -172,6 +172,8 @@ export class BoardGuideMount {
   readonly #roundDebrief: boolean;
   #observation: LessonObservation;
   #collapsed = false;
+  /** True when the last draw read the input in use for its hint line, so a change of input changes the table. */
+  hintRead = false;
   #lastGateStepId: string | null = null;
   /** True while the phone/tablet-portrait callout's own × is armed for a second tap — the inline "Stop the
    * tutorial?" confirm row (G11 fix wave 2, `ui/guide-callout.ts`'s own header). Plain mount-owned state, since
@@ -596,6 +598,7 @@ export class BoardGuideMount {
    * just returns rather than drawing a second, stale copy on top of what the nested redraw already put down.
    */
   draw(layout: BoardLayout, viewport: Rect): void {
+    this.hintRead = false;
     this.#stopGlide?.();
     this.#stopGlide = null;
     // Pauses the guide's own surfaces while the round debrief (guided mode G8 part 2) covers the table: no rail/
@@ -951,6 +954,7 @@ export class BoardGuideMount {
       if (dottedWordHint) return { ...content, nudge: dottedWordHint };
     }
     if (this.#regionActive) return content;
+    this.hintRead = true;
     // Owner bug report, phone QA: a touch device with no keyboard/pad input seen yet almost certainly has neither,
     // so the hint would just be wrong advice ("Press G") with nothing to press. Once a real key or pad press has
     // been seen (`#nonTouchInputSeen`), the player clearly has one attached, touch device or not, so it shows.

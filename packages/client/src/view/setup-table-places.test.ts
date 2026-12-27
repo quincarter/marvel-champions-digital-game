@@ -35,6 +35,27 @@ describe("the hand held up for a mulligan", () => {
       if (count <= 6) expect(cards[0]!.width).toBeGreaterThanOrEqual(90);
     }
   });
+
+  test.each(sizes)("at %ix%i the hand grows with the Card size setting", (width, height) => {
+    // The hero's card is larger too, which used to squeeze the hand beside it.
+    const at = (cardScale: number) =>
+      mulliganPlaces({
+        viewport: { x: 0, y: 0, width, height },
+        hero: { x: 40, y: height * 0.45, width: 210 * cardScale, height: 290 * cardScale },
+        piles: { x: width - 380, y: height * 0.45, width: 100, height: 290 },
+        count: 6,
+        others: 3,
+        cardScale,
+      });
+    const [standard, large, xlarge] = [1, 1.25, 1.5].map(at);
+    expect(large!.cards[0]!.width).toBeGreaterThan(standard!.cards[0]!.width);
+    expect(xlarge!.cards[0]!.width).toBeGreaterThanOrEqual(large!.cards[0]!.width);
+    for (const card of xlarge!.cards) {
+      expect(card.x).toBeGreaterThanOrEqual(0);
+      expect(card.x + card.width).toBeLessThanOrEqual(width);
+      expect(overlaps(card, xlarge!.panel)).toBe(false);
+    }
+  });
 });
 
 describe("setup's panel on a phone", () => {

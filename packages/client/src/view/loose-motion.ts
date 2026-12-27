@@ -134,6 +134,7 @@ export interface LooseMotionInput {
   readonly onSide?: SpecialInput["onSide"];
   /** The character just dropped on its target: it strikes at once, since the arrow has shown where it goes. */
   readonly dropped?: InstanceId | null;
+  readonly seat?: SpecialInput["seat"];
   /** What a campaign box's cards did in this command (`loose-campaign-changes.ts`). */
   readonly campaign?: readonly CampaignChange[];
 }
@@ -202,6 +203,7 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     cardId: input.cardId ?? (() => null),
     deckOf: input.deckOf ?? (() => null),
     onSide: input.onSide ?? (() => false),
+    seat: input.seat ?? null,
   };
   // An Invocation's damage and threat are the card's: no character goes to them.
   const claimed = planSpecialMoves(specialInput, 0, LOOSE_MOTION_CAP_MS).claimsAt !== null;
