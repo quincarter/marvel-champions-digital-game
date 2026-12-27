@@ -324,7 +324,7 @@ import {
 } from "../view/team-up-model.js";
 import { LOOSE_DRAWERS } from "./board/loose/index.js";
 import { PANEL_DRAWERS } from "./board/zone-drawers.js";
-import { drawPlayArea, drawScenarioPlayAreas } from "./board/zones.js";
+import { drawPlayArea, drawScenarioPlayAreas, villainLeadChips } from "./board/zones.js";
 import { avatarSwapAnnouncements } from "../view/avatar-swap-banner.js";
 import { levelUpCaptions } from "../view/level-up-banner.js";
 import { splitMissionArea, splitNeutralTab } from "../view/mission-area-layout.js";
@@ -2975,7 +2975,12 @@ export class BoardScene extends Phaser.Scene {
         drawDealtPile(ctx, me, compactRow ? "compact" : "wide", model.perspectiveId, model.myDealt);
       });
     const villain = model.villain;
-    if (sides && villain) part("villain", () => drawSide(ctx, sides.villain, villain, { kind: "villain" }));
+    if (sides && villain) {
+      // One of several says which it is, as his panel does.
+      const among = model.villains.length > 1 && model.villains.find((v) => v.panel.instanceId === villain.instanceId);
+      const options = { kind: "villain" as const, ...(among ? { leadChips: villainLeadChips(among) } : {}) };
+      part("villain", () => drawSide(ctx, sides.villain, villain, options));
+    }
     if (playArea)
       part("playArea", () => {
         if (compactRow) drawPlayArea(ctx, playArea, model, { compact: true });

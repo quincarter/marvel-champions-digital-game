@@ -5,8 +5,8 @@
  */
 
 import type Phaser from "phaser";
-import type { InstanceId, PlayerId } from "@mc/engine";
-import { coverFit, ensurePictureLoaded, type Picture } from "../../art/pictures.js";
+import { identityFace, type InstanceId, type PlayerId } from "@mc/engine";
+import { ensurePictureLoaded, type Picture } from "../../art/pictures.js";
 import { HERO_ART, heroArtForIdentity } from "../../art/hero-art.js";
 import { packPictureFor } from "../../art/pack-art.js";
 import { POOL_CARDS } from "../../content/pool.js";
@@ -36,6 +36,10 @@ import {
   BURST_GAP,
   PILL_GAP,
   PILL_HEIGHT,
+  SCAN_FACE,
+  SCAN_PICTURE_WINDOW,
+  aimCrop,
+  faceTargetY,
   flowPills,
   pictureStrips,
   planSideStack,
@@ -77,6 +81,7 @@ import {
   type LeadChip,
 } from "./character-panel.js";
 import type { BoardDrawContext } from "./context.js";
+import { boardTokenSize } from "./first-player-token.js";
 import { dimAlpha, targetState } from "./selection.js";
 import { addTapTarget } from "./tap-target.js";
 import { drawTeamUpBlurb, drawTeamUpRing } from "./team-up-badge.js";
@@ -86,7 +91,7 @@ export interface DrawSideOptions {
   readonly kind: "hero" | "villain";
   /** The seat this side is the identity of: its Team-Up rings and blurb. */
   readonly playerId?: PlayerId;
-  /** The hero's THW, ATK and REC are buttons somewhere else: only DEF is drawn here, where there is room. */
+  /** The hero's stats (THW, ATK, REC and DEF) are drawn somewhere else: the side draws none. */
   readonly statsElsewhere?: boolean;
   /** Word chips among several villains ("ACTIVE", "ORDER 2"), shown with the status pills. */
   readonly leadChips?: readonly LeadChip[];
@@ -143,11 +148,9 @@ export function drawSide(
   const align = side.lean.edge === "right" ? "left" : "right";
   const outline = sidePolygon(side);
 
-  const ground = scene.add.graphics();
-  ground.fillStyle(surface.void.hex, 1).fillPoints(vectors(outline), true);
-  ground
-    .fillStyle(kind === "hero" ? signal.cost.hex : accent.redDeep.hex, 0.45 * dim)
-    .fillPoints(vectors(outline), true);
+  // One opaque color, which a picture that ends early fades into with no edge.
+  const groundColor = blend(surface.void.hex, kind === "hero" ? signal.cost.hex : accent.redDeep.hex, 0.45 * dim);
+  scene.add.graphics().fillStyle(groundColor, 1).fillPoints(vectors(outline), true);
   const pictureFoot = drawPicture(ctx, side, panel, kind, dim);
   // Painted once the stack is planned, and under it in draw order.
   const shade = scene.add.graphics();
@@ -156,10 +159,12 @@ export function drawSide(
   const [from, to] = side.lean.edge === "right" ? [topRight!, footRight!] : [topLeft!, footLeft!];
   edges.lineStyle(3, surface.ink.hex, 1).lineBetween(from.x, from.y, to.x, to.y);
 
-  const tagBottom = drawCornerTag(ctx, side, sideTagOf(panel.subtitle), dim);
+  // The hero's corner is where the first player token is set down (`first-player-token.ts`).
+  const tokenRoom = kind === "hero" ? Math.round(boardTokenSize(hit) * 0.92) : 0;
+  const tagBottom = drawCornerTag(ctx, side, sideTagOf(panel.subtitle), dim, tokenRoom);
   const ceiling = tagBottom + 4;
 
-  const tiles = panel.stats.filter((tile) => tile.label !== "HP" && (!options.statsElsewhere || tile.label === "DEF"));
+  const tiles = options.statsElsewhere ? [] : panel.stats.filter((tile) => tile.label !== "HP");
   const sizes = sideSizes(info, ceiling, tiles.length);
 
   const firstInfo = scene.children.list.length;
@@ -167,7 +172,7 @@ export function drawSide(
     scene,
     0,
     0,
-    panel.name,
+    sideName(panel, kind),
     { ...typeRole.villainTitle, size: sizes.nameSize },
     surface.paper.hex,
     dim,
@@ -199,14 +204,13 @@ export function drawSide(
     info,
     ceiling,
     statHeight: sizes.statHeight,
-    statOptional: options.statsElsewhere === true,
     hpHeight: panel.hp ? sizes.hpHeight : 0,
     nameHeight: Math.ceil(name.height),
     pillsHeight: flow.height,
     blocks,
   });
 
-  paintShade(shade, side, plan.top, pictureFoot);
+  paintShade(shade, side, plan.top, pictureFoot, groundColor);
 
   name.setPosition(align === "left" ? info.x : info.x + info.width - name.width, plan.name.y);
   scene.children.bringToTop(name);
@@ -273,6 +277,23 @@ export function drawSide(
   moreTap?.();
 }
 
+/** A side has room for one name: the hero's face alone, without the other face's in brackets. */
+function sideName(panel: CharacterPanel, kind: "hero" | "villain"): string {
+  if (kind !== "hero") return panel.name;
+  const game = tableGame(appSession().store.state.game);
+  const player = game?.players.find((seat) => seat.identity.instanceId === panel.instanceId);
+  return game && player ? identityFace(game, player).face.faceName : panel.name;
+}
+
+/** `over` laid on `base` at `alpha`, as one color. */
+function blend(base: number, over: number, alpha: number): number {
+  const mix = (shift: number): number => {
+    const from = (base >> shift) & 0xff;
+    return Math.round(from + (((over >> shift) & 0xff) - from) * alpha) << shift;
+  };
+  return mix(16) | mix(8) | mix(0);
+}
+
 /** The full picture for the face in play, or null when the scan stands in for it. */
 function fullPictureOf(panel: CharacterPanel, kind: "hero" | "villain"): Picture | null {
   const session = appSession();
@@ -310,15 +331,16 @@ function drawPicture(
   const fullKey = full ? ensurePictureLoaded(scene, full, () => ctx.requestDraw()) : null;
   if (full && fullKey) {
     const source = scene.textures.get(fullKey).getSourceImage();
-    const focus = { x: full.focus?.x ?? 0.5, y: full.focus?.y ?? 0.22 };
-    drawStrips(scene, fullKey, rect, pictureStrips(side), coverFit(source, rect, focus), dim);
+    // A villain's painting with no focus of its own has its head lower down than a hero's.
+    const face = { x: full.focus?.x ?? 0.5, y: full.focus?.y ?? (kind === "hero" ? SCAN_FACE.y : 0.4) };
+    drawStrips(scene, fullKey, rect, pictureStrips(side), aimCrop(source, rect, face, faceTargetY(side)), dim);
     return rect.y + rect.height;
   }
   const region: Rect = { ...rect, height: scanRegionHeight(side) };
   const asked = ctx.art.request(scene, panel.art);
   if (!asked) return rect.y;
-  const key = ctx.art.upgrade(scene, asked, region.height / 0.43);
-  const crop = scanCrop(scene.textures.get(key).getSourceImage(), region);
+  const key = ctx.art.upgrade(scene, asked, region.height / SCAN_PICTURE_WINDOW.height);
+  const crop = scanCrop(scene.textures.get(key).getSourceImage(), region, faceTargetY(side));
   drawStrips(scene, key, region, pictureStrips(side, region.height), crop, dim);
   return region.y + region.height;
 }
@@ -348,24 +370,36 @@ function drawStrips(
   }
 }
 
-/** The dark foot under the white words, and a fade where a picture ends short of it. */
-function paintShade(g: Phaser.GameObjects.Graphics, side: TableSide, stackTop: number, pictureFoot: number): void {
+/**
+ * The fade of a picture that ends short of the foot into the side's ground, and the dark foot under the white words.
+ * Two-pixel bands eased at both ends, so neither shows a step or an edge.
+ */
+function paintShade(
+  g: Phaser.GameObjects.Graphics,
+  side: TableSide,
+  stackTop: number,
+  pictureFoot: number,
+  groundColor: number,
+): void {
   const { rect } = side;
   const foot = rect.y + rect.height;
-  const step = 6;
-  const fade = (from: number, to: number, last: number): void => {
+  const step = 2;
+  const fade = (from: number, to: number, color: number, last: number): void => {
     for (let y = from; y < to; y += step) {
-      const share = (y - from + step) / (to - from);
-      g.fillStyle(surface.void.hex, last * Math.min(1, share)).fillPoints(
-        vectors(sideBand(side, y, Math.min(to, y + step))),
-        true,
-      );
+      const share = Math.min(1, (y - from + step) / (to - from));
+      const eased = share * share * (3 - 2 * share);
+      g.fillStyle(color, last * eased).fillPoints(vectors(sideBand(side, y, Math.min(to, y + step))), true);
     }
   };
-  if (pictureFoot > rect.y && pictureFoot < foot) fade(Math.max(rect.y, pictureFoot - 80), pictureFoot, 0.92);
-  const from = Math.max(rect.y, stackTop - 60);
-  const solid = Math.min(foot, from + 100);
-  fade(from, solid, 0.9);
+  if (pictureFoot > rect.y && pictureFoot < foot) {
+    const length = Math.min(170, (pictureFoot - rect.y) * 0.4);
+    fade(pictureFoot - length, pictureFoot, groundColor, 1);
+    // Over the strips' last hair past the picture's foot.
+    g.fillStyle(groundColor, 1).fillPoints(vectors(sideBand(side, pictureFoot, pictureFoot + 2)), true);
+  }
+  const from = Math.max(rect.y, stackTop - 70);
+  const solid = Math.min(foot, from + 120);
+  fade(from, solid, surface.void.hex, 0.9);
   g.fillStyle(surface.void.hex, 0.9).fillPoints(vectors(sideBand(side, solid, foot)), true);
 }
 
@@ -382,17 +416,17 @@ function slanted(scene: Phaser.Scene, at: Rect, fill: number, dim: number): Phas
   return g;
 }
 
-/** "Stage II", or the hero's aspect, at the outer top corner. Returns its foot. */
-function drawCornerTag(ctx: BoardDrawContext, side: TableSide, words: string, dim: number): number {
+/** "Stage II", or the hero's aspect, at the outer top corner, `inset` further in. Returns its foot. */
+function drawCornerTag(ctx: BoardDrawContext, side: TableSide, words: string, dim: number, inset: number): number {
   const { scene } = ctx;
   const { rect } = side;
   if (words === "") return rect.y;
   const caption = label(scene, 0, 0, words, typeRole.rowTitle, surface.paper.hex, dim);
-  const room = rect.width - side.lean.by - 16;
+  const room = rect.width - side.lean.by - 16 - inset;
   fitText(caption, room - 18, typeRole.rowTitle.size);
   const width = Math.ceil(caption.width) + 18;
   const at: Rect = {
-    x: side.lean.edge === "right" ? rect.x + 8 : rect.x + rect.width - 8 - width,
+    x: side.lean.edge === "right" ? rect.x + 8 + inset : rect.x + rect.width - 8 - inset - width,
     y: rect.y + 8,
     width,
     height: PILL_HEIGHT,
@@ -729,12 +763,17 @@ function drawHealth(
   );
   for (const text of [number, rest]) text.setStroke(cssOf(surface.ink.hex), 3);
   fitText(rest, at.width - big * 1.6, Math.max(11, Math.round(big * 0.55)));
+  // Both stand on one baseline, low enough that the big digits sit in the middle of the bar.
+  const baseline = at.y + at.height / 2 + big * 0.35;
+  const stand = (text: Phaser.GameObjects.Text, x: number): void => {
+    text.setPosition(x, Math.round(baseline - text.getTextMetrics().ascent - Number(text.style.strokeThickness) / 2));
+  };
   const show = (current: number): void => {
     paint(current);
     number.setText(hpNumber(current));
     const x = at.x + (at.width - number.width - rest.width) / 2;
-    number.setPosition(x, at.y + (at.height - number.height) / 2);
-    rest.setPosition(x + number.width, number.y + number.height - rest.height - big * 0.08);
+    stand(number, x);
+    stand(rest, x + number.width);
   };
   show(hp.current);
   const tick = ctx.motion.hpTick(panel.instanceId);

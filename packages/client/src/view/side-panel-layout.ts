@@ -93,11 +93,20 @@ export function pictureStrips(side: TableSide, height: number = side.rect.height
 }
 
 /** Where a portrait identity or villain scan is picture, as shares of the scan: under the name, above the text box. */
-export const SCAN_PICTURE_WINDOW = { x: 0.2, y: 0.12, width: 0.76, height: 0.43 } as const;
+export const SCAN_PICTURE_WINDOW = { x: 0.17, y: 0.11, width: 0.81, height: 0.45 } as const;
+/** Where the face usually is on a scan, and in a painting that names no focus of its own. */
+export const SCAN_FACE = { x: 0.46, y: 0.22 } as const;
 
-/** How tall a scan's picture is drawn on a side of `width`: past this the small scan window is blown up too far. */
+/** How tall a scan's picture is drawn: down into the info block, so no bare ground shows between the two. */
 export const scanRegionHeight = (side: TableSide): number =>
-  Math.min(side.rect.height, Math.round(side.rect.width * 1.35));
+  Math.min(
+    side.rect.height,
+    Math.round(Math.max(side.rect.width * 1.35, side.info.y - side.rect.y + side.info.height * 0.35)),
+  );
+
+/** How far down the side the face should sit to stand clear of the name and numbers over the foot. */
+export const faceTargetY = (side: TableSide): number =>
+  Math.round(Math.min(side.rect.height * 0.45, (side.info.y - side.rect.y + side.info.height * 0.2) * 0.6));
 
 export interface Crop {
   readonly scale: number;
@@ -105,21 +114,40 @@ export interface Crop {
   readonly cropY: number;
 }
 
-/** A cover crop of the scan's picture window onto `region`: nothing outside the window is ever shown. */
-export function scanCrop(source: { readonly width: number; readonly height: number }, region: Rect): Crop {
-  const window = {
+interface Size {
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * A cover crop of `bounds` (in the source's pixels) onto `region`, placing `face` (shares of the source) across the
+ * middle and `targetY` down the region, as far as the bounds allow: nothing outside them is ever shown.
+ */
+export function aimCrop(
+  source: Size,
+  region: Rect,
+  face: Point,
+  targetY: number,
+  bounds: Rect = { x: 0, y: 0, width: source.width, height: source.height },
+): Crop {
+  const scale = Math.max(region.width / bounds.width, region.height / bounds.height);
+  const width = region.width / scale;
+  const height = region.height / scale;
+  return {
+    scale,
+    cropX: clamp(bounds.x, face.x * source.width - width / 2, bounds.x + bounds.width - width),
+    cropY: clamp(bounds.y, face.y * source.height - targetY / scale, bounds.y + bounds.height - height),
+  };
+}
+
+/** A scan's picture window aimed at its face: the text box is never shown. */
+export const scanCrop = (source: Size, region: Rect, targetY: number): Crop =>
+  aimCrop(source, region, SCAN_FACE, targetY, {
     x: source.width * SCAN_PICTURE_WINDOW.x,
     y: source.height * SCAN_PICTURE_WINDOW.y,
     width: source.width * SCAN_PICTURE_WINDOW.width,
     height: source.height * SCAN_PICTURE_WINDOW.height,
-  };
-  const scale = Math.max(region.width / window.width, region.height / window.height);
-  return {
-    scale,
-    cropX: window.x + (window.width - region.width / scale) / 2,
-    cropY: window.y + (window.height - region.height / scale) / 2,
-  };
-}
+  });
 
 /** The villain's "Stage I" out of "Villain · Stage I", the hero's aspect out of "Hero · Justice". */
 export function sideTagOf(subtitle: string): string {
@@ -213,8 +241,6 @@ export interface SideStackInput {
   /** Nothing stands above this. */
   readonly ceiling: number;
   readonly statHeight: number;
-  /** The starburst row may be folded away when there is no room (a lone DEF, the others being drawn elsewhere). */
-  readonly statOptional: boolean;
   readonly hpHeight: number;
   readonly nameHeight: number;
   readonly pillsHeight: number;
@@ -249,10 +275,7 @@ export function planSideStack(input: SideStackInput): SideStackPlan {
     cursor = rect.y - STACK_GAP;
     return rect;
   };
-  const above = input.hpHeight + input.nameHeight + input.pillsHeight + STACK_GAP * (input.pillsHeight > 0 ? 2 : 1);
-  const statDropped =
-    input.statOptional && input.statHeight > 0 && input.statHeight + STACK_GAP + above > info.y + info.height - ceiling;
-  const stat = statDropped ? null : place(input.statHeight);
+  const stat = place(input.statHeight);
   const hp = place(input.hpHeight);
   const name = place(input.nameHeight) ?? { x: info.x, y: cursor, width: info.width, height: 0 };
   const pills = place(input.pillsHeight);
@@ -269,15 +292,14 @@ export function planSideStack(input: SideStackInput): SideStackPlan {
     return kept;
   };
   let kept = keep(0);
-  const folds = statDropped || kept.size < input.blocks.length;
-  if (folds) kept = keep(MORE_HEIGHT + STACK_GAP);
+  if (kept.size < input.blocks.length) kept = keep(MORE_HEIGHT + STACK_GAP);
 
   const blocks = new Map<string, Rect>();
   for (const block of [...input.blocks].reverse()) {
     if (kept.has(block.key)) blocks.set(block.key, place(block.height)!);
   }
   const hidden = input.blocks.filter((block) => !kept.has(block.key));
-  const count = hidden.reduce((sum, block) => sum + block.count, statDropped ? 1 : 0);
+  const count = hidden.reduce((sum, block) => sum + block.count, 0);
   const more = count > 0 ? { rect: place(MORE_HEIGHT)!, count } : null;
   return {
     stat,
