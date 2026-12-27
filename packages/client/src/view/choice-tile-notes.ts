@@ -222,11 +222,33 @@ function gainWords(gain: Readonly<Record<string, number>>): string {
     .join(", ");
 }
 
-/** The card a payment is being made for: the prompt's own, or the card an effect is playing. */
-const payingForOf = (state: GameState, choice: PendingChoice): InstanceId | null =>
-  choice.prompt.kind === "payForCard" || choice.prompt.kind === "payForAbility"
-    ? choice.prompt.instanceId
-    : playedCardOf(state, choice);
+/** The card a payment is being made for: the prompt's own, a shortfall's, or the card an effect is playing. */
+export function payingForOf(state: GameState, { prompt, ...choice }: PendingChoice): InstanceId | null {
+  if (prompt.kind === "payForCard") return prompt.instanceId;
+  if (prompt.kind === "payForAbility") return prompt.chosenResources?.payingFor ?? prompt.instanceId;
+  if (prompt.kind === "spendResources" && prompt.shortfall) return prompt.shortfall.payingFor;
+  return playedCardOf(state, { prompt, ...choice });
+}
+
+/** What one of a payment's tiles adds (`shownSpendChoice` of `choice`), or null for one the engine will not price alone. */
+export function spendGainOf(
+  state: GameState,
+  choice: PendingChoice,
+  optionId: string,
+  deps: EngineDeps,
+): ReturnType<typeof paymentOptionsPool> {
+  const pool = (id: string) => paymentOptionsPool(state, deps, choice.playerId, [id], payingForOf(state, choice));
+  const tile = exhaustTileOptionsOf(choice, optionId);
+  const alone = pool(tile?.alone ?? optionId);
+  const plain = tile?.plain ? pool(tile.plain) : null;
+  if (!alone || !plain) return alone;
+  return {
+    energy: alone.energy - plain.energy,
+    mental: alone.mental - plain.mental,
+    physical: alone.physical - plain.physical,
+    wild: alone.wild - plain.wild,
+  };
+}
 
 /**
  * The caption on a payment's tiles, by the shown option's id (`shown` is `shownSpendChoice` of `choice`). Empty for any
@@ -240,18 +262,9 @@ export function spendCaptionsOf(
 ): ReadonlyMap<string, string> {
   const captions = new Map<string, string>();
   if (!isSpendChoice(choice)) return captions;
-  const pool = (optionId: string) =>
-    paymentOptionsPool(state, deps, choice.playerId, [optionId], payingForOf(state, choice));
   for (const option of shown.options) {
-    const tile = exhaustTileOptionsOf(choice, option.optionId);
-    if (tile) {
-      const alone = pool(tile.alone);
-      const plain = tile.plain ? pool(tile.plain) : null;
-      const gain = alone
-        ? Object.fromEntries(
-            Object.entries(alone).map(([type, count]) => [type, count - (plain?.[type as keyof typeof plain] ?? 0)]),
-          )
-        : {};
+    if (exhaustTileOptionsOf(choice, option.optionId)) {
+      const gain = spendGainOf(state, choice, option.optionId, deps) ?? {};
       captions.set(option.optionId, ["Exhaust", gainWords(gain)].filter(Boolean).join(" "));
       continue;
     }

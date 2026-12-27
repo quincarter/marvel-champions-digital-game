@@ -3870,10 +3870,11 @@ export class BoardScene extends Phaser.Scene {
     return false;
   }
 
-  /** Whether the hand on show can ask `ask`: every card offered is in it, face up. */
+  /** Whether the hand on show can ask `ask`: every card offered is in it, face up, or pays from where it is in play. */
   #handAsks(ask: TableAsk, model: BoardModel): boolean {
     if (!ask.hand || model.handHidden) return false;
     const shown = new Set(model.hand.map((card) => card.instanceId));
+    for (const source of ask.hand.payment?.tableSources ?? []) shown.add(source.instanceId);
     return ask.cards.every((id) => shown.has(id));
   }
 
@@ -3924,7 +3925,11 @@ export class BoardScene extends Phaser.Scene {
 
   /** Where an offered card is now, the hidden part of a half-hidden one included. */
   askedCardRect(id: InstanceId): Rect | null {
-    return this.#tableAskShown ? (this.#phoneTargetPlace(id)?.full ?? null) : null;
+    if (!this.#tableAskShown) return null;
+    // One that pays from a tile beside the hand is pressed there, not where it lies on the table.
+    const paying = this.#tableAsk?.hand?.payment?.sources.find((source) => source.instanceId === id);
+    const tile = paying && this.#frame.focusRects.get(`payment:${paying.optionId}`);
+    return tile ?? this.#phoneTargetPlace(id)?.full ?? null;
   }
 
   /** The cards asked for on the table now, by a play of the player's or by the engine. */
@@ -3980,7 +3985,8 @@ export class BoardScene extends Phaser.Scene {
   revealAsked(id: InstanceId): boolean {
     const layout = this.#layout;
     if (this.#tableAskShown && this.#tableAsk?.hand) {
-      const slot = this.#cardRect(id);
+      const inHand = !this.#tableAsk.hand.payment?.tableSources.some((source) => source.instanceId === id);
+      const slot = inHand ? this.#cardRect(id) : undefined;
       if (slot) this.#hand.scrollIntoView(slot);
       return false;
     }

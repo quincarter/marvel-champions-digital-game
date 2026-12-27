@@ -123,12 +123,14 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
   // that mode's bar: the hand is the instrument of the decision, so the count
   // belongs directly over it. The two modes are mutually exclusive — only one
   // `Selection` is ever open at a time (`board/selection.ts`).
-  const payment = ctx.controller.paymentView();
   const handAsk = foot && ctx.handAsk?.hand ? { ...ctx.handAsk, hand: ctx.handAsk.hand } : null;
+  const payment = handAsk?.hand.payment ?? ctx.controller.paymentView();
   const costDiscard = handAsk ? null : ctx.controller.discardChoiceView();
-  const discard: HandPick | null = handAsk
-    ? { source: null, picked: handAsk.hand.picked, candidates: handAsk.cards, helperCards: [], mark: "check" }
-    : costDiscard;
+  const discard: HandPick | null = payment
+    ? null
+    : handAsk
+      ? { source: null, picked: handAsk.hand.picked, candidates: handAsk.cards, helperCards: [], mark: "check" }
+      : costDiscard;
   const playConfirmation = ctx.controller.playConfirmation();
   const allianceHelp = ctx.controller.allianceHelpView();
   const costChoice = ctx.controller.costChoiceView();
@@ -203,7 +205,7 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
         );
     drawCostChoiceBar(ctx, bar(height), costChoice, tone);
   } else if (payment) {
-    if (foot && prompt) drawPaymentFoot(ctx, bar(BAR_HEIGHT), payment);
+    if (foot && prompt) drawPaymentFoot(ctx, bar(BAR_HEIGHT), payment, handAsk);
     else drawPaymentBar(ctx, bar(BAR_HEIGHT), payment, tone);
   } else if (handAsk) {
     drawPromptBox(ctx, bar(BAR_HEIGHT), {
@@ -732,7 +734,8 @@ function drawPaymentTable(
     // only"), and, once picked, its place in the payment ("spent 2 · on top"). A narrow tile gets the compact words.
     const compact = isCompactTag(tile.width);
     const where = sourceTagText(source, compact);
-    const ordered = source.spent && source.amountNote === null;
+    // A phone's check already says it is picked: the tag is for its place in the order.
+    const ordered = source.spent && source.amountNote === null && !(glow && source.discardOrder === null);
     tableTag(scene, tile, where, surface.ink.hex, "top");
     if (ordered) tableTag(scene, tile, spentTagText(source, compact), surface.ink.hex, "top", 1);
     // A resource that can't pay for this card (`notFor`) has no pips to offer; the bar says what it pays for.
@@ -747,7 +750,11 @@ function drawPaymentTable(
     addTapTarget(scene, tile, {
       // A `notFor` tile is never spent: a tap opens its card, whose inspect panel says why (issue #292).
       onTap: () =>
-        source.notFor ? ctx.inspect(source.instanceId) : ctx.controller.togglePaymentOption(source.optionId),
+        source.notFor
+          ? ctx.inspect(source.instanceId)
+          : ctx.handAsk?.hand?.payment
+            ? ctx.handAsk.press(source.instanceId)
+            : ctx.controller.togglePaymentOption(source.optionId),
       onInspect: () => ctx.inspect(shown),
       onHover,
     });
@@ -875,6 +882,7 @@ function tableTag(
     .setOrigin(1, edge === "top" ? 0 : 1)
     .setPadding(4, 2, 4, 2)
     .setBackgroundColor(cssOf(ground));
+  if (tag.width > tile.width - 6) tag.setLetterSpacing(0);
   fitText(tag, tile.width - 6, typeRole.label.size);
 }
 

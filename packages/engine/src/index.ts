@@ -169,6 +169,7 @@ export type {
 } from "./villain/audit.js";
 export { auditVillainPhases } from "./villain/audit.js";
 export { stepOneThreatOf, stepOneThreats, stepThreeDealCount, type StepOneThreat } from "./villain/step-one-threat.js";
+export { comingActivations, type ComingActivations } from "./villain/coming-activations.js";
 
 export type {
   ActionRef,
@@ -324,6 +325,7 @@ export {
   combineRequirements,
   countUsableAs,
   declaredPool,
+  distinctTypeCount,
   EMPTY_POOL,
   paidAsDeclared,
   paidSetOptionId,
