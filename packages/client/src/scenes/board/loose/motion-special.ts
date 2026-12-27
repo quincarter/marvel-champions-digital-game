@@ -9,6 +9,7 @@ import { surface, typeRole } from "../../../tokens.js";
 import { cssOf, textStyle } from "../../../ui/theme.js";
 import { fitText } from "../../../ui/widgets.js";
 import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
+import { sideCardHeight } from "../../../view/loose-motion.js";
 import { stopsAt } from "../../../view/loose-motion-curve.js";
 import type { Place, SpecialAct, SpecialWord } from "../../../view/loose-motion-special.js";
 import { clampedProgress, lerp } from "../../../view/motion-math.js";
@@ -48,6 +49,14 @@ const WORDS: Record<SpecialWord, "motion.word.giant" | "motion.word.tiny" | "mot
 const WORD_MS = 1000;
 
 const centerOf = (rect: Rect): Point => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
+/** The card that leaves `place`: all of it, or a card in the middle of a whole side. What it stands on is its own foot. */
+const cardIn = (place: Rect): Rect => {
+  const height = sideCardHeight(place);
+  if (height === place.height) return place;
+  const width = height * CARD_ASPECT;
+  const middle = centerOf(place);
+  return { x: middle.x - width / 2, y: middle.y - height / 2, width, height };
+};
 const easeBoth = (p: number): number => (p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2);
 const span = (at: number, from: number, to: number): number => clampedProgress(at - from, Math.max(1, to - from));
 
@@ -70,16 +79,17 @@ function keepOldFace(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "form" 
 
 /** The card's place stands empty under its copy, which alone says which face it is on. */
 function form(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "form" }>): void {
-  const rect = draw.rect({ kind: "card", id: act.card });
-  if (!rect) return;
-  const rest = centerOf(rect);
+  const place = draw.rect({ kind: "card", id: act.card });
+  if (!place) return;
+  const rest = centerOf(place);
+  const rect = cardIn(place);
   if (draw.still) {
     const old = draw.card(act.card, rect, "before");
     draw.place((now) => old.setVisible(now < act.end).setAlpha(1 - span(now, act.start, act.end)));
     return;
   }
   keepOldFace(draw, act, rect);
-  const slot = draw.slot(act.card, rect).setVisible(false);
+  const slot = draw.slot(act.card, place).setVisible(false);
   const old = draw.card(act.card, rect, "before");
   const next = draw.card(act.card, rect, "after");
   const { style, start, turn: up, end } = act;

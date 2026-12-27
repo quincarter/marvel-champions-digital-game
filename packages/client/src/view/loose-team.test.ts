@@ -172,6 +172,12 @@ describe("loose team tags", () => {
     }
   });
 
+  test("a stacked tile keeps a name that can be read beside a usable card", () => {
+    const parts = pictureTagParts({ x: 0, y: 0, width: 145, height: 85 }, { ...nothing, act: true, usable: true });
+    expect(parts.name!.width).toBeGreaterThanOrEqual(50);
+    expect(parts.usable!.width).toBeGreaterThanOrEqual(24);
+  });
+
   test("a stacked tile is as wide as its zone, shows the picture over most of it and writes on a dark ground", () => {
     for (const tag of stackedTeamTags({ x: 10, y: 20, width: 258, height: 360 }, 3)) {
       expect(tag.width).toBe(258);

@@ -5,6 +5,7 @@
  */
 
 import type Phaser from "phaser";
+import { urgentMarks } from "./loose/marks.js";
 import { identityFace, type InstanceId, type PlayerId } from "@mc/engine";
 import { ensurePictureLoaded, type Picture } from "../../art/pictures.js";
 import { HERO_ART, heroArtForIdentity } from "../../art/hero-art.js";
@@ -603,6 +604,8 @@ function blocksOf(
   if (panel.countNote) note("count", 10, panel.countNote);
   panel.effects.forEach((words, index) => note(`effect${index}`, 7, words));
   controller.refusedAbilityLines(id).forEach((words, index) => note(`refused${index}`, 2, words));
+  // What hangs on this character and is one step from going off, by name.
+  urgentMarks(ctx, [id]).forEach((mark, index) => note(`mark${index}`, 1, mark.words, "damage"));
   const counters = counterNote(panel.counters);
   if (counters) note("counters", 5, counters);
   if (panel.boostCount > 0) note("boost", 5, t("board.side.boost", { count: panel.boostCount }));
