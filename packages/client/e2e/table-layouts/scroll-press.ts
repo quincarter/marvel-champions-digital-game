@@ -108,7 +108,9 @@ export async function swipePicksNothing(
   expect(cards.length).toBeGreaterThan(1);
   // Short of the arrow at the row's end, where there are cards enough.
   const [key, start] = cards.at(cards.length > 2 ? -2 : -1)!;
-  const from = { x: start.x + start.width / 2, y: start.y + start.height / 2 };
+  // A table taller than the screen ends over the hand: the press is on the part of the row that shows.
+  const floor = (await zoneRect(page, "hand"))!.y - 14;
+  const from = { x: start.x + start.width / 2, y: Math.min(start.y + start.height / 2, floor) };
   const to = { x: row.x + row.width * 0.35, y: from.y };
 
   await press.down(from);
@@ -131,7 +133,7 @@ export async function swipePicksNothing(
   const [, now] = (await cardsIn(page, zone))
     .filter(([, r]) => Math.abs(r.y - start.y) < start.height / 2)
     .sort((one, other) => middle(one) - middle(other))[0]!;
-  const card = { x: now.x + now.width / 2, y: now.y + now.height / 2 };
+  const card = { x: now.x + now.width / 2, y: Math.min(now.y + now.height / 2, floor) };
   await press.down(card);
   await page.waitForTimeout(40);
   await press.up();
