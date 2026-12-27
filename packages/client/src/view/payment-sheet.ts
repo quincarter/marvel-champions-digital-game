@@ -12,12 +12,12 @@
 import {
   applyCommand,
   cardOf,
-  distinctTypeCount,
+  combineRequirements,
   handCardResources,
   locateCard,
   paymentOptionsPool,
   poolTotal,
-  satisfies,
+  spendPays,
   type EngineDeps,
   type GameState,
   type InstanceId,
@@ -70,10 +70,16 @@ const requirementTotal = (requirement: ResourceRequirement): number =>
  * The card a required payment is for, read off the effects frame that asked (`_play.card`, `playFromHand.mustPay`):
  * "Alluring Call" and "Trance of Greed" make the player play a card, and this is that card.
  */
-export function playedCardOf(state: GameState, choice: PendingChoice): InstanceId | null {
+export const playedCardOf = (state: GameState, choice: PendingChoice): InstanceId | null =>
+  boundCard(state, choice, "_play.card");
+
+/** The card whose Action an effect has the player use (`_use.card`), which its cost is priced for. */
+export const usedCardOf = (state: GameState, choice: PendingChoice): InstanceId | null =>
+  boundCard(state, choice, "_use.card");
+
+function boundCard(state: GameState, choice: PendingChoice, binding: string): InstanceId | null {
   const frame = choice.frameId === null ? undefined : state.stack?.find((entry) => entry.frameId === choice.frameId);
-  const bound = frame && "bindings" in frame ? frame.bindings["_play.card"]?.[0] : undefined;
-  return bound ?? null;
+  return (frame && "bindings" in frame ? frame.bindings[binding]?.[0] : undefined) ?? null;
 }
 
 /**
@@ -128,7 +134,8 @@ export function paymentSheetView(
     };
   }
   if (prompt.kind === "spendResources") {
-    if (prompt.formChangeCost) return null;
+    // A used Action's cost may have a rule the prompt does not carry: the engine alone judges it.
+    if (prompt.formChangeCost || usedCardOf(state, choice)) return null;
     const card = playedCardOf(state, choice);
     if (!card) return spendView(state, choice, prompt, selected, deps);
     return {
@@ -232,8 +239,7 @@ function spendView(
   const canConfirm =
     selected.length > 0 &&
     pool !== null &&
-    satisfies(pool, prompt.requirement) &&
-    distinctTypeCount(pool) >= (prompt.distinctTypes ?? 0);
+    spendPays(pool, combineRequirements(prompt.requirement, 0), prompt.distinctTypes ?? 0);
   return {
     note: null,
     cost,

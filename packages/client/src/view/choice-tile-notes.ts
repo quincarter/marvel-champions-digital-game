@@ -29,7 +29,7 @@ import { t } from "../i18n/translate.js";
 import { counterNote, countersOf, engagedNameOf, statusPips, type StatusPip } from "./board-model.js";
 import { engagedChipWords } from "./engaged-chips.js";
 import { cardName } from "./ability-refusal.js";
-import { playedCardOf } from "./payment-sheet.js";
+import { playedCardOf, usedCardOf } from "./payment-sheet.js";
 import { exhaustTileOptionsOf, isSpendChoice, spendOptionNote } from "./spend-choice.js";
 import { pendingAmountNotesOf } from "./pending-amount-note.js";
 
@@ -227,7 +227,7 @@ export function payingForOf(state: GameState, { prompt, ...choice }: PendingChoi
   if (prompt.kind === "payForCard") return prompt.instanceId;
   if (prompt.kind === "payForAbility") return prompt.chosenResources?.payingFor ?? prompt.instanceId;
   if (prompt.kind === "spendResources" && prompt.shortfall) return prompt.shortfall.payingFor;
-  return playedCardOf(state, { prompt, ...choice });
+  return playedCardOf(state, { prompt, ...choice }) ?? usedCardOf(state, { prompt, ...choice });
 }
 
 /** What one of a payment's tiles adds (`shownSpendChoice` of `choice`), or null for one the engine will not price alone. */

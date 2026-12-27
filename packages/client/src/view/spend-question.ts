@@ -29,7 +29,7 @@ export interface SpendQuestion {
   /** Each offered card, with the option of the sheet's (`shownSpendChoice`) it stands for. */
   readonly optionIds: ReadonlyMap<InstanceId, string>;
   /** The sheet's own words and verdict on the same picks. */
-  readonly sheet: PaymentSheetView | null;
+  readonly sheet: PaymentSheetView;
 }
 
 const FREE: ResolvedRequirement = { generic: 0, physical: 0, mental: 0, energy: 0 };
@@ -100,8 +100,9 @@ export function spendQuestionOf(
   const subject = payingForOf(state, choice);
   const pool = paymentOptionsPool(state, deps, choice.playerId, answer, subject);
   const sheet = paymentSheetView(state, choice, answer, deps);
-  const ready = sheet?.canConfirm === true;
-  const paid = pool ? total(pool) : (sheet?.paid ?? answer.length);
+  if (!sheet) return null;
+  const ready = sheet.canConfirm;
+  const paid = pool ? total(pool) : sheet.paid;
   const required = total(asked.cost);
   const byOption = new Map<string, PaymentSource>(sources.map((source) => [source.optionId, source]));
   const pooled = pool ? new Map([["picked", { pool }]]) : byOption;
@@ -126,7 +127,7 @@ export function spendQuestionOf(
     subjectInHand: subject !== null && hand.includes(subject),
     overpaid: 0,
     lockedNote: null,
-    payLabel: sheet?.confirmLabel ?? null,
+    payLabel: sheet.confirmLabel,
     orderNote: null,
     overpaidNote: null,
     helperLines: [],

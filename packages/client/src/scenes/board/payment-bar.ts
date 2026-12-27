@@ -212,6 +212,8 @@ export function drawPaymentFoot(
   payment: PaymentView,
   /** A payment the game asks for as a decision: its words, and its own ways to answer. */
   ask: Pick<TableAsk, "question" | "buttons"> | null = null,
+  /** Where the buttons stand when the words and they are two boxes, one at each side of the hand. */
+  buttonsAt: Rect | null = null,
 ): void {
   const { scene, controller } = ctx;
   const full = payment.paid >= payment.required || payment.payReady;
@@ -224,7 +226,7 @@ export function drawPaymentFoot(
   const said = ask?.question || payment.headline;
   const ended = /[.?!]$/.test(said) ? said : `${said}.`;
   const what = payment.payReady && !ask ? t("board.bar.readyFor", { what: said }) : ended;
-  drawPromptBox(ctx, box, {
+  const words: BoxPrompt = {
     title: t("board.bar.paidOf", { paid: payment.paid, total: payment.requiredLabel }),
     lines: [
       // The order takes the instruction's place: it matters from the second card on, when that has been read.
@@ -241,9 +243,10 @@ export function drawPaymentFoot(
       ...notes.map((text) => ({ text })),
     ],
     beside: true,
-    ...costPicture(ctx, payment.subject),
     ...paymentRows(ctx, payment),
     progress: { text: "", paid: payment.paid, pips: promptPips(payment.required, payment.requiredLabel) },
+  };
+  const buttons: Partial<BoxPrompt> = {
     // Until the cost is met there is nothing to press but the cards.
     ...(ask ? footButtons(ask.buttons) : null),
     ...(full && !ask
@@ -255,7 +258,11 @@ export function drawPaymentFoot(
       if (primary) ctx.frame.focusRects.set("payment:pay", primary);
       ctx.frame.focusRects.set("payment:cancel", cancel!);
     },
-  });
+  };
+  if (buttonsAt) {
+    drawPromptBox(ctx, buttonsAt, { title: "", beside: true, ...buttons });
+    drawPromptBox(ctx, box, words);
+  } else drawPromptBox(ctx, box, { ...words, ...costPicture(ctx, payment.subject), ...buttons });
 }
 
 /** A decision's own buttons, as wide as a payment's. */

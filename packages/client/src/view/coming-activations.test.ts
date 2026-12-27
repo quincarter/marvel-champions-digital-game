@@ -16,9 +16,11 @@ describe("what End turn says is coming", () => {
 
   it("counts attacks on a hero, and says nothing outside the player's own turn", () => {
     const [me] = game.players;
-    expect(comingNoteOf(game, me!.playerId, gameDeps())).toMatch(/^\d+ attacks? coming$/);
+    expect(comingNoteOf(game, me!.playerId, gameDeps())![0]).toMatch(/^(1 attack|([2-9]|\d\d+) attacks) coming$/);
     const alterEgo = { ...me!, identity: { ...me!.identity, form: "alterEgo" as const } };
-    expect(comingNoteOf({ ...game, players: [alterEgo] }, me!.playerId, gameDeps())).toMatch(/^\d+ schemes? coming$/);
+    expect(comingNoteOf({ ...game, players: [alterEgo] }, me!.playerId, gameDeps())![0]).toMatch(
+      /^(1 scheme|([2-9]|\d\d+) schemes) coming$/,
+    );
     const villainPhase = { ...game, step: { phase: "villain", kind: "placeThreat" } } as GameState;
     expect(comingNoteOf(villainPhase, me!.playerId, gameDeps())).toBeNull();
   });

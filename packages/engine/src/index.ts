@@ -320,12 +320,12 @@ export type {
   ResourceType,
   TypedResource,
 } from "./resources.js";
+export { spendPays } from "./payable.js";
 export {
   addPools,
   combineRequirements,
   countUsableAs,
   declaredPool,
-  distinctTypeCount,
   EMPTY_POOL,
   paidAsDeclared,
   paidSetOptionId,

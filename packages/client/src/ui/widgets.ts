@@ -282,8 +282,11 @@ export interface McButtonOptions {
   readonly selected?: boolean;
   /** Drawn beside the label, e.g. the "2" on the Attack button. */
   readonly value?: string;
-  /** A small line under the label, inside the button ("3 attacks coming" under End turn). Not for a `tint` button. */
-  readonly note?: string;
+  /**
+   * A small line under the label, inside the button ("3 attacks coming" under End turn): the first of these that fits,
+   * longest first. Not for a `tint` button.
+   */
+  readonly note?: readonly string[];
   /** A status hue to hatch the button in: the status that cancels what it does. */
   readonly hatch?: number;
   /** Draws nothing: the caller paints the control, and the button keeps its press, hover and focus. */
@@ -380,7 +383,7 @@ export class McButton {
       ? scene.add.text(0, 0, options.value, textStyle(options.type, 0)).setOrigin(1, 0.5)
       : null;
     this.#note = options.note
-      ? scene.add.text(0, 0, options.note, { ...textStyle(BUTTON_NOTE, 0), align: "center" }).setOrigin(0.5, 1)
+      ? scene.add.text(0, 0, options.note[0]!, { ...textStyle(BUTTON_NOTE, 0), align: "center" }).setOrigin(0.5, 1)
       : null;
 
     const press = options.hit ?? rect;
@@ -592,7 +595,10 @@ export class McButton {
     const note = this.#note;
     if (note) {
       note.setColor(cssOf(s.text, s.textAlpha)).setPosition(this.#label.x, rect.y + rect.height - 4);
-      fitTight(note, room, BUTTON_NOTE.size);
+      for (const words of this.#options.note!) {
+        fitText(note.setText(words), room, BUTTON_NOTE.size);
+        if (note.text === words) break;
+      }
     }
     const noteHeight = note ? note.height : 0;
     this.#fitLabel(room, noteHeight);

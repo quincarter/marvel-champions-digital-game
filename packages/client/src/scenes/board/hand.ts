@@ -103,6 +103,8 @@ const FAN_COLUMN = 96;
 const PHONE_COLUMN = 52;
 const isPhoneHand = ({ formFactor }: BoardDrawContext): boolean =>
   formFactor === "phone" || formFactor === "phoneLandscape";
+/** The least room at each side of the hand for a payment's words, and for its buttons. */
+const FLANK_WIDTH = 140;
 const fanColumn = (ctx: BoardDrawContext): number => (isPhoneHand(ctx) ? PHONE_COLUMN : FAN_COLUMN);
 
 /** The fanned card each hand last scrolled into view for focus. */
@@ -147,6 +149,8 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
   const tone = prompt ? "box" : "strip";
   let stripUp = false;
   let boxUp = false;
+  // The words and the buttons stand at the hand's two sides, and it stays where it is.
+  let flanked = false;
   const shields: Phaser.GameObjects.Zone[] = [];
   // On a phone's table of loose cards the strip stands on the hand, over the foot of the table: the cards are what it
   // asks for, and they keep their height.
@@ -205,7 +209,11 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
         );
     drawCostChoiceBar(ctx, bar(height), costChoice, tone);
   } else if (payment) {
-    if (foot && prompt) drawPaymentFoot(ctx, bar(BAR_HEIGHT), payment, handAsk);
+    const flanks = foot ? payFlanks(ctx, rect) : null;
+    if (flanks) {
+      flanked = boxUp = true;
+      drawPaymentFoot(ctx, flanks.words, payment, handAsk, flanks.buttons);
+    } else if (foot && prompt) drawPaymentFoot(ctx, bar(BAR_HEIGHT), payment, handAsk);
     else drawPaymentBar(ctx, bar(BAR_HEIGHT), payment, tone);
   } else if (handAsk) {
     drawPromptBox(ctx, bar(BAR_HEIGHT), {
@@ -228,7 +236,7 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
     shield.input?.hitArea.setSize(asked!.width, asked!.height);
   }
   const handRest = rect.y;
-  if (boxUp) {
+  if (boxUp && !flanked) {
     const under = rect.y + rect.height - (ctx.frame.promptBox?.y ?? rect.y + rect.height);
     // The cards are what a payment asks for. Any other question that needs their room has it.
     if (!payment && !discard && under > rect.height / 2) {
@@ -320,7 +328,7 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
     rectOf: (source) => ctx.frame.focusRects.get(focusKey({ kind: "card", instanceId: source.instanceId })),
     scrolls: (source) => ctx.scrollsAway?.(source.instanceId) ?? false,
     top: ctx.zones.chrome.y + ctx.zones.chrome.height,
-    handRest,
+    handRest: flanked ? Infinity : handRest,
     handTop: rect.y,
   };
   const sources = payment?.tableSources.filter(
@@ -339,7 +347,8 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
     evenTiles: prompt !== undefined,
   });
   // The fan's foot runs off the screen's own edge, never onto buttons under the hand.
-  const hang = fanned && rect.y + rect.height >= scene.scale.gameSize.height - 24;
+  // While it pays, a card's resources at its foot have to show.
+  const hang = fanned && !flanked && rect.y + rect.height >= scene.scale.gameSize.height - 24;
   const bottom = hang ? scene.scale.gameSize.height : rect.y + rect.height - 4;
   const fanCards = fanned
     ? looseFan(
@@ -683,6 +692,18 @@ function drawHandScrollHint(
   };
   draw(scrollX);
   return draw;
+}
+
+/**
+ * Where a payment's words and buttons go on a phone held sideways: left and right of the hand, in the row the powers
+ * and End turn leave. A box across the foot would lift the hand onto the cards that can pay. Null without that room.
+ */
+function payFlanks(ctx: BoardDrawContext, hand: Rect): { readonly words: Rect; readonly buttons: Rect } | null {
+  const { width, height } = ctx.scene.scale.gameSize;
+  const right = hand.x + hand.width;
+  if (hand.x < FLANK_WIDTH || width - right < FLANK_WIDTH) return null;
+  const at = { y: hand.y, height: height - hand.y };
+  return { words: { ...at, x: 0, width: hand.x }, buttons: { ...at, x: right, width: width - right } };
 }
 
 /**

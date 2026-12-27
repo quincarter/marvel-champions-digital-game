@@ -69,6 +69,24 @@ describe("comingActivations", () => {
     expect(comingActivations(out, DEFAULT_DEPS, P1)).toBeNull();
   });
 
+  it("spends the villain's stun on the first player it would attack, not on every player", () => {
+    const { state, villain } = table();
+    const theirs = state.players.find((p) => p.playerId === P2)!.playArea.filter((id) => id !== villain);
+    const both = (first: "hero" | "alterEgo"): GameState => {
+      const formed = withStatus(inForm(state, first), villain, "stunned");
+      return {
+        ...formed,
+        players: formed.players.map((p) =>
+          p.playerId === P2 ? { ...p, identity: { ...p.identity, form: "hero" as const } } : p,
+        ),
+      };
+    };
+    expect(comingActivations(both("hero"), DEFAULT_DEPS, P1)?.enemyIds).not.toContain(villain);
+    expect(comingActivations(both("hero"), DEFAULT_DEPS, P2)?.enemyIds).toEqual([villain, ...theirs]);
+    // It schemes against the first player, so the stun is still there for the second.
+    expect(comingActivations(both("alterEgo"), DEFAULT_DEPS, P2)?.enemyIds).toEqual(theirs);
+  });
+
   it("says nothing where the table cannot tell: a card that answers an activation, or no villain in play", () => {
     const answers = stubAbility("sentry.answers", {
       trigger: { kind: "interrupt", forced: true, on: { on: "enemyActivating", selfIs: "target" } },

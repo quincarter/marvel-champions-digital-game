@@ -880,7 +880,7 @@ export interface BoardModel {
   /** Set when the seat shown is out of the game (eliminated, or sitting out), so the board can say so. */
   readonly meOut: "defeated" | "sittingOut" | null;
   /** What ending the turn brings this seat, "3 attacks coming" (`view/coming-activations.ts`), or null. */
-  readonly coming?: string | null;
+  readonly coming?: readonly string[] | null;
   readonly firstPlayerId: PlayerId;
   /** Whose side of the table this is: whoever must act. */
   readonly perspectiveId: PlayerId;

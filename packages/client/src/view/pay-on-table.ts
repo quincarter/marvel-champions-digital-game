@@ -16,7 +16,7 @@ export interface PayRoom {
   readonly scrolls: (source: PaymentSourceView) => boolean;
   /** The foot of the title bar. */
   readonly top: number;
-  /** The hand's top before it rises, and where it is now. */
+  /** The hand's top before it rises (Infinity for one that stays where it is), and where it is now. */
   readonly handRest: number;
   readonly handTop: number;
 }
