@@ -17,7 +17,7 @@ import { endOfTurnLine, type EndOfTurnDraws } from "../view/villain-end-of-turn.
 import { flipLabel } from "../view/villain-phase-reveal.js";
 import { fitTileLabel } from "../view/villain-recap-tile.js";
 import { decisionTitleOf } from "../view/villain-replay.js";
-import { emptyWalkthrough, inlineConfirmLabel, windowTitleOf } from "../view/villain-walkthrough.js";
+import { emptyWalkthrough, stepTitleOf, inlineConfirmLabel, windowTitleOf } from "../view/villain-walkthrough.js";
 import { useEnglish, useSpanish } from "./test-language.js";
 
 afterEach(useEnglish);
@@ -34,7 +34,7 @@ const bands = (low: number, high: number): Parameters<typeof damageHeadline>[0] 
 describe("the villain phase panel in Spanish", () => {
   it("names the five steps, the windows and the panel's buttons", () => {
     useSpanish();
-    expect(emptyWalkthrough(1).steps.map((step) => step.title)).toEqual([
+    expect(emptyWalkthrough(1).steps.map((step) => stepTitleOf(step.kind))).toEqual([
       "Colocar Amenaza",
       "El villano y los esbirros se activan",
       "Repartir cartas de Encuentro",

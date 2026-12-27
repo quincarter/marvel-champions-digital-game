@@ -40,6 +40,7 @@ import {
   windowTitleOf,
   type InlineInterruptOption,
   type Pause,
+  stepTitleOf,
 } from "../view/villain-walkthrough.js";
 import { noteHoverCard } from "./card-hover-preview.js";
 import { shortSeatName } from "../view/names.js";
@@ -346,7 +347,7 @@ function drawSteps(
       .text(
         rect.x + 14,
         rect.y + rect.height / 2,
-        `${step.number} · ${step.title}`,
+        `${step.number} · ${stepTitleOf(step.kind)}`,
         textStyle({ ...typeRole.rowTitle, size: 14 }, surface.paper.hex, textAlpha),
       )
       .setOrigin(0, 0.5);

@@ -232,6 +232,7 @@ import {
   type Walkthrough,
   type WalkthroughBeat,
   windowTitleOf,
+  stepTitleOf,
 } from "../view/villain-walkthrough.js";
 import { villainDefendFocusOrder, villainPhaseFocusOrder, villainRailFocusOrder } from "../view/screen-focus.js";
 import { appSession } from "../session.js";
@@ -3054,7 +3055,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         .text(
           chip.x + 8,
           chip.y + 6,
-          `${step.number} · ${step.title}`,
+          `${step.number} · ${stepTitleOf(step.kind)}`,
           textStyle({ ...typeRole.rowTitle, size: 11 }, textColor, textAlpha),
         )
         .setOrigin(0, 0)
@@ -3089,7 +3090,11 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       this,
       rect.x,
       rect.y,
-      t("villainPhase.stepOf", { step: stepNumber, total: steps.length, title: current?.title ?? "" }),
+      t("villainPhase.stepOf", {
+        step: stepNumber,
+        total: steps.length,
+        title: current ? stepTitleOf(current.kind) : "",
+      }),
       typeRole.label,
       surface.paper.hex,
       ink.body,
@@ -3949,7 +3954,11 @@ export class VillainPhaseOverlay extends Phaser.Scene {
           : this.#walkthrough.complete && reveal.caughtUp
             ? t("villainPhase.complete")
             : active
-              ? t("villainPhase.stepOfDocked", { step: active.number, total: reveal.steps.length, title: active.title })
+              ? t("villainPhase.stepOfDocked", {
+                  step: active.number,
+                  total: reveal.steps.length,
+                  title: stepTitleOf(active.kind),
+                })
               : t("villainPhase.starting");
 
     // The active counter moving is a beat of its own, even while a card is being revealed (Buddy System).

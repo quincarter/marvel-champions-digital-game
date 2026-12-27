@@ -24,7 +24,7 @@ import {
   type TriggerEvent,
 } from "@mc/engine";
 import { artLanguageNow } from "../art/art-source.js";
-import { t, tPlural, type MessageKey } from "../i18n/translate.js";
+import { message, t, tPlural, type MessageKey } from "../i18n/translate.js";
 import { abilityFirst, sourceCardPanelFor, type ChoiceSourcePanel } from "./choice-source-panel.js";
 import { costDamagePaysFor, costDamageWarningOf } from "./cost-damage-warning.js";
 import { heroFaceNameAt } from "./hero-names.js";
@@ -70,11 +70,17 @@ export function triggerHeadlineOf(
   event: TriggerEvent,
   timing: "interrupt" | "response",
   viewer: PlayerId,
+  /** The headline reads on inside a sentence: one that opens with the app's own words starts small, a card's name does not. */
+  midSentence = false,
 ): string {
+  const say = (key: MessageKey, params: Record<string, string | number> = {}): string => {
+    const text = t(key, params);
+    return midSentence && !message(key).startsWith("{") ? text.charAt(0).toLowerCase() + text.slice(1) : text;
+  };
   const before = timing === "interrupt";
   /** One sentence for the window's half, its card named. */
   const line = (during: Headline, after: Headline, params: Record<string, string | number>): string =>
-    t(`triggerHeadline.${before ? during : after}`, params);
+    say(`triggerHeadline.${before ? during : after}`, params);
   /** The same about somebody: "You ..." has a sentence of its own, since another language conjugates the verb. */
   const about = (
     during: YouHeadline,
@@ -84,11 +90,11 @@ export function triggerHeadlineOf(
   ): string => {
     const key = before ? during : after;
     return who.you
-      ? t(`triggerHeadline.${key}.you`, params)
-      : t(`triggerHeadline.${key}`, { who: who.name, ...params });
+      ? say(`triggerHeadline.${key}.you`, params)
+      : say(`triggerHeadline.${key}`, { who: who.name, ...params });
   };
   const by = (what: string, source: InstanceId | null): string =>
-    source === null ? what : t("triggerHeadline.by", { what, source: cardName(state, source) });
+    source === null ? what : say("triggerHeadline.by", { what, source: cardName(state, source) });
   switch (event.kind) {
     case "placeThreat":
       return line("threatGetting", "threatGot", { scheme: cardName(state, event.schemeInstanceId), n: event.amount });
@@ -107,36 +113,36 @@ export function triggerHeadlineOf(
     case "cardRevealed":
       return line("revealing", "revealed", { card: cardName(state, event.instanceId) });
     case "encounterCardRevealing":
-      return t("triggerHeadline.revealing", { card: cardName(state, event.instanceId) });
+      return say("triggerHeadline.revealing", { card: cardName(state, event.instanceId) });
     // Still facedown while this window is open, so the card is not named.
     case "encounterCardBeingRevealed":
-      return t("triggerHeadline.revealingFacedown");
+      return say("triggerHeadline.revealingFacedown");
     case "cardEntersPlay":
       return line("entering", "entered", { card: cardName(state, event.instanceId) });
     case "characterDefeated":
       return about("defeating", "defeated", characterName(state, event.instanceId, viewer));
     case "cardPlayed":
-      return t("triggerHeadline.played", { card: cardName(state, event.instanceId) });
+      return say("triggerHeadline.played", { card: cardName(state, event.instanceId) });
     case "cardBeingPlayed":
-      return t("triggerHeadline.playing", { card: cardName(state, event.instanceId) });
+      return say("triggerHeadline.playing", { card: cardName(state, event.instanceId) });
     case "attack":
       return line("attackingAny", "attackedAny", { who: cardName(state, event.attackerInstanceId) });
     case "cardDiscardedFromDeck": {
       const card = cardName(state, event.instanceId);
       const what =
         event.playerId === null
-          ? t("triggerHeadline.deckDiscard.encounter", { card })
+          ? say("triggerHeadline.deckDiscard.encounter", { card })
           : event.playerId === viewer
-            ? t("triggerHeadline.deckDiscard.you", { card })
-            : t("triggerHeadline.deckDiscard.other", { card, who: playerName(state, event.playerId) });
+            ? say("triggerHeadline.deckDiscard.you", { card })
+            : say("triggerHeadline.deckDiscard.other", { card, who: playerName(state, event.playerId) });
       return by(what, event.sourceInstanceId);
     }
     case "cardDiscardedFromHand": {
       const card = cardName(state, event.instanceId);
       const what =
         event.playerId === viewer
-          ? t("triggerHeadline.handDiscard.you", { card })
-          : t("triggerHeadline.handDiscard.other", { card, who: playerName(state, event.playerId) });
+          ? say("triggerHeadline.handDiscard.you", { card })
+          : say("triggerHeadline.handDiscard.other", { card, who: playerName(state, event.playerId) });
       return by(what, event.sourceInstanceId);
     }
     // One window per boost card: the card and its icons tell two windows of the same attack apart (issue #253).
@@ -158,19 +164,19 @@ export function triggerHeadlineOf(
       if (event.enemyInstanceId !== null) {
         const from = activationCountFromOf(state, event);
         return from && from.id !== original
-          ? t("trigger.boostCount.instead", { card: from.name, original: cardName(state, original) })
-          : t("trigger.boostCount.headline", { card: cardName(state, original) });
+          ? say("trigger.boostCount.instead", { card: from.name, original: cardName(state, original) })
+          : say("trigger.boostCount.headline", { card: cardName(state, original) });
       }
       const count = effectCountOf(state, event);
       const originalName = publicName(state, original, count?.seen.includes(original) ?? false);
       const live = count?.open.event.kind === "boostIconsCounting" ? count.open.event : event;
       const from = live.countFrom;
       return from && from !== original
-        ? t("trigger.boostCount.instead", {
+        ? say("trigger.boostCount.instead", {
             card: publicName(state, from, live.countFromSeen === true),
             original: originalName,
           })
-        : t("trigger.boostCount.headline", { card: originalName });
+        : say("trigger.boostCount.headline", { card: originalName });
     }
     case "formChanging":
     case "formChanged":
@@ -182,6 +188,14 @@ export function triggerHeadlineOf(
   }
 }
 
+/** "energy" as the app language says it; a form type with no word of its own reads as the card data has it. */
+const FORM_TYPES: Readonly<Record<string, MessageKey>> = {
+  energy: "triggerHeadline.formType.energy",
+  mass: "triggerHeadline.formType.mass",
+  suit: "triggerHeadline.formType.suit",
+};
+const formTypeWord = (type: string): string => (FORM_TYPES[type] ? t(FORM_TYPES[type]) : type);
+
 /** What a form change changes to: the named hero face of an identity with several, an additional form's name. */
 function formChangeTarget(
   state: GameState,
@@ -191,7 +205,7 @@ function formChangeTarget(
     // "Gamma energy form", as the card says "change to Gamma energy form".
     if (!event.formName) return t("triggerHeadline.form.another");
     return event.formType
-      ? t("triggerHeadline.form.named", { name: event.formName, type: event.formType })
+      ? t("triggerHeadline.form.named", { name: event.formName, type: formTypeWord(event.formType) })
       : event.formName;
   }
   if (event.to === "alterEgo") return t("triggerHeadline.form.alterEgo");
@@ -478,13 +492,12 @@ export function triggerChoiceHeadlineOf(
   timing: "interrupt" | "response",
   viewer: PlayerId,
 ): string {
-  const lines = answeredEventsOf(state, choice).map((event) => triggerHeadlineOf(state, event, timing, viewer));
-  const distinct = lines.filter((line, index) => lines.indexOf(line) === index);
-  return distinct
-    .map((line, index) =>
-      index === 0 ? line : line.replace(/^(You|Just happened|About to happen)\b/, (lead) => lead.toLowerCase()),
-    )
-    .join(", then ");
+  const events = answeredEventsOf(state, choice);
+  const lines = events.map((event) => triggerHeadlineOf(state, event, timing, viewer));
+  return events
+    .filter((_, index) => lines.indexOf(lines[index]!) === index)
+    .map((event, index) => triggerHeadlineOf(state, event, timing, viewer, index > 0))
+    .reduce((first, next) => t("triggerHeadline.then", { first, next }));
 }
 
 /**

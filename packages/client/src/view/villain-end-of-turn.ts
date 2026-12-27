@@ -103,11 +103,13 @@ export function endOfTurnLine(
   for (const [playerId, cards] of draws.bySeat) {
     if (cards.length === 0) continue;
     // A teammate's cards stay private: only how many (and the viewer's own when its hand is not this device's, #887).
-    if (playerId !== viewer || !mayName(playerId)) {
+    if (playerId !== viewer) {
       parts.push(tPlural("villainPhase.drew.other", cards.length, { who: seatNameOf(playerId) }));
       continue;
     }
-    const own = tPlural("villainPhase.drew.youNamed", cards.length, { names: listAnd(cards.map(cardNameOf)) });
+    const own = mayName(playerId)
+      ? tPlural("villainPhase.drew.youNamed", cards.length, { names: listAnd(cards.map(cardNameOf)) })
+      : tPlural("villainPhase.drew.you", cards.length);
     parts.push(midSentence && parts.length === 0 ? own.charAt(0).toLowerCase() + own.slice(1) : own);
   }
   return parts.join(" ");

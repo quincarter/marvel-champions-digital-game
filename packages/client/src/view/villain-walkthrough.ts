@@ -257,6 +257,8 @@ export interface WalkthroughBeat {
    * (Radioactive Man's 1 damage to each character, an overkill spill, each share of a divided attack; #1712).
    */
   readonly friendlyHurt?: true;
+  /** The character this beat's damage was put on (`damageDealt`, `damagePlaced`), so a recap knows who was hurt. */
+  readonly hurt?: InstanceId;
   /** The boost card this beat turned faceup (`boostCardFlipped`), so the reveal can stop on one with a Boost ability (#1342). */
   readonly boostInstanceId?: InstanceId;
   /** The seat the event is attributable to (its `playerId` / `controllerId`), or null when none is. */
@@ -351,7 +353,6 @@ export interface VillainStepView {
   readonly kind: VillainStepKind;
   /** 1–5, matching the design's "step 3 of 5". */
   readonly number: number;
-  readonly title: string;
   readonly beats: readonly WalkthroughBeat[];
   readonly status: StepStatus;
 }
@@ -472,7 +473,6 @@ export const emptyWalkthrough = (round: number): Walkthrough => ({
   steps: VILLAIN_STEPS.map((kind, index) => ({
     kind,
     number: index + 1,
-    title: stepTitleOf(kind),
     beats: [],
     status: "pending",
   })),
@@ -581,6 +581,9 @@ export function appendWalkthrough(
       ...(event && activation && isBoostEffect(event, activation) ? { boostEffect: true as const } : {}),
       ...(leftPlay ? { leftPlay } : {}),
       ...(friendlyHurt ? { friendlyHurt: true as const } : {}),
+      ...((event?.type === "damageDealt" || event?.type === "damagePlaced") && event.amount > 0
+        ? { hurt: event.targetInstanceId }
+        : {}),
       ...(event?.type === "boostCardFlipped" ? { boostInstanceId: event.instanceId } : {}),
       ...(event?.type === "encounterCardRevealed" && event.inPlay ? { inPlay: true as const } : {}),
       ...(event?.type === "activeVillainChanged"
@@ -1119,8 +1122,8 @@ interface ChoiceLike {
 
 /** The authority tag on a choice sheet's bar: Peril outranks it, since Peril forbids any table talk. */
 export function authorityTagOf(choice: Pick<ChoiceLike, "authority" | "soleDecider">): string {
-  if (choice.soleDecider) return "PERIL";
-  return choice.authority === "enemyTeam" ? "ENEMY TEAM'S CHOICE" : "AUTHORITY: PLAYER";
+  if (choice.soleDecider) return t("decision.tag.peril");
+  return t(choice.authority === "enemyTeam" ? "decision.tag.enemyTeam" : "decision.tag.player");
 }
 
 /**
@@ -1149,9 +1152,13 @@ export function enemyTeamNoticeOf(
     tag: authorityTagOf(choice),
     decider: decisionLabel(choice, state, viewer),
     against:
-      facing === null ? null : `The enemy team acts against ${facing === viewer ? "you" : playerName(state, facing)}.`,
+      facing === null
+        ? null
+        : facing === viewer
+          ? t("decision.enemyTeam.againstYou")
+          : t("decision.enemyTeam.against", { who: playerName(state, facing) }),
     instruction: ENEMY_TEAM_CHOICE_INSTRUCTION,
-    whyTitle: "Why?",
+    whyTitle: t("decision.enemyTeam.why"),
     rule: `“${ENEMY_TEAM_CHOICE_RULE}” (rulebook, p. 6)`,
   };
 }

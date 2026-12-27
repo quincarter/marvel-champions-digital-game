@@ -144,7 +144,7 @@ describe("endOfTurnLine", () => {
       (instance) => names[instance as string] ?? "?",
       (playerId) => playerId === ally,
     );
-    expect(text).toBe("Spider-Man drew 2 cards. Captain Marvel drew 1 card.");
+    expect(text).toBe("You drew 2 cards. Captain Marvel drew 1 card.");
   });
 
   it("says nothing when nobody drew", () => {

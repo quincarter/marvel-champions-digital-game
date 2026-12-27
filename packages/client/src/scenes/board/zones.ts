@@ -2581,15 +2581,15 @@ function drawLiveSeat(
   drawStatusClearFlash(scene, row, ctx.motion.statusClearFlash(seat.identityInstanceId));
   const rightColumn = 58;
   const offsets = seatLineOffsets(row.height);
-  const hp = seat.hp ? `${seat.hp.current}/${seat.hp.max} HP` : "\u2014";
+  const hp = seat.hp ? t("board.seatHp", { current: seat.hp.current, max: seat.hp.max }) : "\u2014";
   const form = t(seat.form === "hero" ? "board.subtitle.hero" : "board.subtitle.alterEgo");
   if (rowStyle === "one-line") {
     // No room for a second line: the name left, and what matters most (turn marker, HP) on the right. An encounter card
     // on the hero (the Power Stone) is named too, where the hero's own name keeps its room.
     const words = [
       seat.dealtFacedown.length > 0 ? dealtWords(seat.dealtFacedown.length) : "",
-      seat.isFirstPlayer ? "1st" : "",
-      seat.done ? "done" : "",
+      seat.isFirstPlayer ? t("board.seatFirst") : "",
+      seat.done ? t("board.seatDoneShort") : "",
       hp,
     ].filter(Boolean);
     const right = label(

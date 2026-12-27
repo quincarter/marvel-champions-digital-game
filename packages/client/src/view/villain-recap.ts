@@ -29,12 +29,13 @@ import { cardName, shortSeatName } from "./names.js";
 import { dealtReasonWords } from "./dealt-pile.js";
 import { activeVillainWording } from "./villain-active-change.js";
 import { mainSchemeCalloutOf } from "./villain-main-scheme.js";
-import type {
-  ActiveVillainChange,
-  ActivationBeat,
-  DealtBefore,
-  Walkthrough,
-  WalkthroughBeat,
+import {
+  stepTitleOf,
+  type ActiveVillainChange,
+  type ActivationBeat,
+  type DealtBefore,
+  type Walkthrough,
+  type WalkthroughBeat,
 } from "./villain-walkthrough.js";
 
 /** One "WHAT CHANGED" tile. */
@@ -177,37 +178,37 @@ export function villainRecapOf(
 
   return {
     round: walkthrough.round,
-    changes: changesOf(before, after, viewer, deps),
+    changes: changesOf(full, before, after, viewer, deps),
     columns: walkthrough.steps.map((step) => {
       switch (step.kind) {
         case "placeThreat":
           return {
             number: step.number,
-            title: step.title,
+            title: stepTitleOf(step.kind),
             entries: threatEntries(step.beats, after, respond),
           };
         case "enemyActivations":
           return {
             number: step.number,
-            title: step.title,
+            title: stepTitleOf(step.kind),
             entries: activationEntries(step.beats, after, viewer, respond),
           };
         case "dealEncounterCards":
           return {
             number: step.number,
-            title: step.title,
+            title: stepTitleOf(step.kind),
             entries: dealEntries(walkthrough, after, viewer, seatLabel),
           };
         case "revealEncounterCards":
           return {
             number: step.number,
-            title: step.title,
+            title: stepTitleOf(step.kind),
             entries: revealEntries(walkthrough, step.beats, after, viewer, seatLabel, respond),
           };
         default:
           return {
             number: step.number,
-            title: step.title,
+            title: stepTitleOf(step.kind),
             entries: [passEntry(before, after, viewer)],
           };
       }
@@ -336,6 +337,7 @@ function allyTiles(before: GameState | null, after: GameState, deps: EngineDeps,
 }
 
 function changesOf(
+  walkthrough: Walkthrough,
   before: GameState | null,
   after: GameState,
   viewer: PlayerId | null,
@@ -352,6 +354,8 @@ function changesOf(
     ...partial,
   });
   const changes: RecapChange[] = [];
+  // Healed back to where it started is not "no damage": the phase's own beats say who was hurt.
+  const hurt = new Set(walkthrough.steps.flatMap((step) => step.beats.map((beat) => beat.hurt)));
 
   const scheme = mainSchemeCalloutOf(after, deps).panel;
   const schemeBefore = before ? mainSchemeCalloutOf(before, deps).panel : null;
@@ -382,7 +386,7 @@ function changesOf(
         from,
         to,
         max: now.hp?.max ?? null,
-        note: from !== null && from === to ? t("villainRecap.noDamage") : null,
+        note: from !== null && from === to && !hurt.has(player.identity.instanceId) ? t("villainRecap.noDamage") : null,
         playerId: player.playerId,
       }),
     );
