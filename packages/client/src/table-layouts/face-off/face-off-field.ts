@@ -9,27 +9,35 @@ import type { BoardLayout, Rect } from "../../view/layout.js";
 const DOT_STEP = 10;
 const DOTS = "face-off-dots";
 
+/** The color halfway between two. */
+const between = (a: number, b: number): number =>
+  [16, 8, 0].reduce((sum, bits) => sum + ((((a >> bits) & 255) + ((b >> bits) & 255)) >> 1) * 2 ** bits, 0);
+
 export function drawFaceOffField(scene: Phaser.Scene, layout: BoardLayout, area: Rect): void {
   const { sides, zones, viewport } = layout;
   if (!sides) return;
   const red = accent.redDeep.hex;
   const blue = signal.cost.hex;
+  // The table's own width: what is docked beside it takes the rest of the screen.
+  const start = sides.hero.rect.x;
+  const end = sides.villain.rect.x + sides.villain.rect.width;
+  const middle = (start + sides.hero.rect.width + sides.villain.rect.x) / 2;
   const g = scene.add.graphics();
   // The same picture whichever part of the screen is asked for: a scrolling table asks for its bands again.
   const across = (from: number, to: number, y: number, height: number, left: number, right: number, alpha: number) => {
     const top = Math.max(y, area.y);
     const bottom = Math.min(y + height, area.y + area.height);
-    if (bottom > top) g.fillGradientStyle(left, right, left, right, alpha).fillRect(from, top, to - from, bottom - top);
+    if (bottom <= top) return;
+    // The plain color first: Canvas has no gradients and fills with that.
+    g.fillStyle(from < middle ? left : right, alpha);
+    g.fillGradientStyle(left, right, left, right, alpha).fillRect(from, top, to - from, bottom - top);
   };
   g.fillStyle(surface.ink.hex, 1).fillRect(area.x, area.y, area.width, area.height);
   const facing = sides.hero.rect.height > viewport.height / 2 || sides.villain.rect.height > viewport.height / 2;
   // Side by side each half is its owner's color; facing across the field the villain's cards are the upper band.
-  if (facing) across(viewport.x, viewport.x + viewport.width, viewport.y, viewport.height, blue, red, 0.4);
-  else {
-    const middle = viewport.x + viewport.width / 2;
-    across(viewport.x, middle, viewport.y, viewport.height, blue, blue, 0.3);
-    across(middle, viewport.x + viewport.width, viewport.y, viewport.height, red, red, 0.4);
-  }
+  const edge = facing ? between(blue, red) : null;
+  across(start, middle, viewport.y, viewport.height, blue, edge ?? blue, facing ? 0.4 : 0.3);
+  across(middle, end, viewport.y, viewport.height, edge ?? red, red, 0.4);
   dots(scene, area);
   // On a table that scrolls the bands move with their cards, and what is asked for is only the pinned strips over them.
   if (!facing || layout.scrollY > 0) return;
@@ -57,7 +65,9 @@ export function drawFaceOffField(scene: Phaser.Scene, layout: BoardLayout, area:
 function dots(scene: Phaser.Scene, area: Rect): void {
   if (!scene.textures.exists(DOTS)) {
     const pen = scene.make.graphics({}, false);
-    pen.fillStyle(surface.paper.hex, 1).fillCircle(DOT_STEP / 2, DOT_STEP / 2, 1.2);
+    // A ring as thick as the dot is wide: a paper line is the same in both color schemes, where a paper fill would keep
+    // dark mode's charcoal in the picture (`paintDotGrid`, which a layout cannot load outside a browser).
+    pen.lineStyle(1.2, surface.paper.hex, 1).strokeCircle(DOT_STEP / 2, DOT_STEP / 2, 0.6);
     pen.generateTexture(DOTS, DOT_STEP, DOT_STEP);
     pen.destroy();
   }

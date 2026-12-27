@@ -18,14 +18,15 @@ import {
   type TableSides,
 } from "../../view/layout.js";
 import { LOOSE_PLAY_END, LOOSE_PLAY_FLOOR, LOOSE_PLAY_KEEP } from "../../view/loose-play-area.js";
+import { TRANSPORT_BANNER_HEIGHT } from "../../view/replay-transport-model.js";
 import type { PlacedZones, PlaceInput, TableLayout } from "../table-layout.js";
 import { enterFaceOff } from "./face-off-entrance.js";
 import { drawFaceOffField } from "./face-off-field.js";
 
 const clamp = (low: number, value: number, high: number): number => Math.round(Math.min(high, Math.max(low, value)));
 
-/** With less room than this left by what is docked beside the table, two sides leave no field between them. */
-const FACING_MIN_WIDTH = 640;
+/** With less room than this left by what is docked beside the table, the field between two sides is too narrow. */
+const FACING_MIN_WIDTH = 700;
 
 /** The prompt box's height before a mode asks for more. */
 const PROMPT_HEIGHT = 138;
@@ -85,7 +86,9 @@ function facingZones(input: PlaceInput): PlacedZones {
   const gap = Math.round(gutter * 0.75);
   const chrome = chromeOf(input);
   const top = chrome.y + chrome.height;
-  const bottom = area.y + area.height;
+  // A replay's controls need the width of the table, so everything stands on them and their banner.
+  const replayStrip = options.replay ? actionBarHeight("desktop") : 0;
+  const bottom = area.y + area.height - (replayStrip ? replayStrip + TRANSPORT_BANNER_HEIGHT : 0);
   const right = area.x + area.width;
 
   const sideWidth = clamp(SIDE_MIN, area.width * SIDE_SHARE, Math.min(SIDE_MAX, area.height * 0.42));
@@ -97,10 +100,13 @@ function facingZones(input: PlaceInput): PlacedZones {
   // Tall enough for two rows of controls, as on a phone: the bar is about a phone's width here.
   const barHeight = actionBarHeight("phone") + 12;
   const barWidth = Math.min(sideWidth + Math.round(fieldWidth * 0.12), 420);
-  const actionBar: Rect = { x: right - barWidth, y: bottom - barHeight, width: barWidth, height: barHeight };
+  const corner: Rect = { x: right - barWidth, y: bottom - barHeight, width: barWidth, height: barHeight };
+  const actionBar: Rect = replayStrip
+    ? { x: area.x, y: area.y + area.height - replayStrip, width: area.width, height: replayStrip }
+    : corner;
 
   // An open mode asks here, over the foot of the bar, so the hand keeps its height.
-  const prompt: Rect = { ...actionBar, y: bottom - PROMPT_HEIGHT, height: PROMPT_HEIGHT };
+  const prompt: Rect = { ...corner, y: bottom - PROMPT_HEIGHT, height: PROMPT_HEIGHT };
 
   const usualHand = clamp(132, area.height * 0.215, 340);
   // Bigger cards make the hand taller; the rows between the sides scroll sideways instead of the whole table.
@@ -108,11 +114,11 @@ function facingZones(input: PlaceInput): PlacedZones {
   const hand: Rect = {
     x: fieldLeft,
     y: bottom - handHeight,
-    width: actionBar.x - gap - fieldLeft,
+    width: replayStrip ? fieldWidth : corner.x - gap - fieldLeft,
     height: handHeight,
   };
 
-  const windowBottom = Math.min(hand.y, actionBar.y);
+  const windowBottom = replayStrip ? hand.y : Math.min(hand.y, corner.y);
   const tableWindow: Rect = { x: area.x, y: top, width: area.width, height: windowBottom - top };
 
   const rowsTop = top + gap;
@@ -155,7 +161,7 @@ function facingZones(input: PlaceInput): PlacedZones {
       rect: villainRect,
       info: {
         x: villainRect.x + lean + gap,
-        y: prompt.y - gap - infoHeight,
+        y: (replayStrip ? bottom : prompt.y) - gap - infoHeight,
         width: sideWidth - lean - gap * 2,
         height: infoHeight,
       },

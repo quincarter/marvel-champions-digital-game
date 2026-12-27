@@ -14,6 +14,9 @@ import {
   type Rect,
 } from "../../view/layout.js";
 import { LOOSE_PLAY_FLOOR } from "../../view/loose-play-area.js";
+import { logDockWidthFor } from "../../view/log-dock.js";
+import { playSheetColumns, playSheetPad } from "../../view/play-sheet.js";
+import { transportLayout } from "../../view/replay-transport-model.js";
 import { resolveAnchor } from "../../view/guide-anchor.js";
 import { boardLayout } from "../board-layout.js";
 import { chooseTableLayout, DEFAULT_TABLE_LAYOUT_ID } from "../index.js";
@@ -38,6 +41,8 @@ afterEach(() => chooseTableLayout(DEFAULT_TABLE_LAYOUT_ID));
 /** The phase docks along the foot on an upright tablet alone. */
 const CASES: Readonly<Record<string, LayoutOptions>> = {
   ...LAYOUT_CASES,
+  replay: { playerCount: 2, replay: true },
+  "replay beside a rail": { playerCount: 1, replay: true, villainDock: 300 },
   "villain foot": { playerCount: 1, villainFoot: 354 },
   "tall villain foot": { playerCount: 4, villainFoot: 500, chromeExtra: 44 },
 };
@@ -82,9 +87,33 @@ describe.each(Object.entries(SCREENS))("on a %s", (_screen, viewport) => {
   it("shows every zone at once, with your hero left of the villain", () => {
     const layout = boardLayout(viewport, { playerCount: 2 });
     expect(layout.tabbed).toBe(false);
-    // Your own piles stand beside the hand, not on the table.
-    for (const name of SCROLLING_ZONES) if (name !== "myPiles") expect(layout.zones[name], name).not.toBeNull();
+    for (const name of SCROLLING_ZONES) expect(layout.zones[name], name).not.toBeNull();
     expect(layout.sides!.hero.info.x).toBeLessThan(layout.sides!.villain.info.x);
+  });
+
+  it("gives a replay's controls the width they need, none over another, beside a rail or not", () => {
+    for (const villainDock of [0, 300, 420]) {
+      const { formFactor, zones } = boardLayout(viewport, { playerCount: 1, replay: true, villainDock });
+      if (formFactor === "tabletPortrait" && villainDock) continue;
+      const { controls, seek } = transportLayout(zones.actionBar!);
+      const rects = [...controls.values(), seek];
+      for (const [i, one] of rects.entries()) {
+        expect(inside(one, zones.actionBar!)).toBe(true);
+        for (const other of rects.slice(i + 1)) expect(rectsOverlap(one, other)).toBe(false);
+      }
+      expect(seek.width).toBeGreaterThan(60);
+    }
+  });
+
+  it("shows a card in the sheet no smaller than on the table, with a log docked beside it", () => {
+    const { formFactor, playSheet } = boardLayout(viewport, {
+      playerCount: 1,
+      ...(formFactorFor(viewport.width, viewport.height) === "tabletPortrait"
+        ? {}
+        : { villainDock: logDockWidthFor(viewport.width) }),
+    });
+    const width = playSheet!.width - 2 * playSheetPad(playSheet!.width);
+    expect(width / playSheetColumns(formFactor, playSheet!.width)).toBeGreaterThan((LOOSE_PLAY_FLOOR * 5) / 7);
   });
 
   it("keeps the table still at larger cards, whose rows scroll instead", () => {
