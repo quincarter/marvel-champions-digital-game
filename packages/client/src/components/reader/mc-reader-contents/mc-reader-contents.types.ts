@@ -11,4 +11,6 @@ export interface McReaderContentsProps {
   current: string;
   /** A phone's PDF buttons, shown under the field; empty on a wide screen (they sit beside the text). */
   pdfs: readonly string[];
+  /** A narrow screen, where a row opens the text in place of the list: each row says so. */
+  opens: boolean;
 }

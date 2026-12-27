@@ -1,0 +1,142 @@
+/**
+ * The Mission guide of every scenario in the game, as each place that opens it asks for it (the setup screen and Pause of
+ * a one-off game, and the Briefing and Pause of a campaign), in English and Spanish. A scenario whose guide opens empty,
+ * or on a contents list with nothing to read beside it, fails here.
+ */
+import { campaignDefinitionOf } from "@mc/cards";
+import type { Scenario } from "@mc/content";
+import { afterEach, beforeAll, describe, expect, test } from "vitest";
+import type { CardLanguage } from "../../art/card-language.js";
+import { CAMPAIGN_RECORDS } from "../../campaign/campaign-service.js";
+import { bookById, loadBook, loadBookPages } from "../../content/books.js";
+import { CARDS_BY_ID, POOL_SCENARIOS } from "../../content/pool.js";
+import { useEnglish, useSpanish } from "../../i18n/test-language.js";
+import { t } from "../../i18n/translate.js";
+import { loadCardText } from "../../view/card-text.js";
+import type { BookSection } from "../../view/book-model.js";
+import {
+  missionBookIdOf,
+  missionGuideSectionsOf,
+  missionPaneOf,
+  missionStageIdsOf,
+  type MissionGuideData,
+} from "./page-model.js";
+import type { SessionConfig } from "../../engine/host.js";
+
+/**
+ * The scenarios whose insert the repo does not have: their guides have only what the cards print (and a story or a
+ * "what's different" where the game has one). A new scenario belongs in `MISSION_PAGES` or here, on purpose.
+ */
+const NO_INSERT = new Set([
+  "rhino",
+  "klaw",
+  "ultron",
+  "risky-business",
+  "mutagen-formula",
+  "breakout",
+  "kang",
+  "the-hood",
+  "magog",
+  "spiral",
+  "mojo",
+]);
+
+const idOf = (scenario: Scenario) => scenario.id as string;
+
+async function sectionsOf(
+  scenario: Scenario,
+  data: MissionGuideData,
+  lang: CardLanguage,
+  bookIn = true,
+): Promise<readonly BookSection[] | null> {
+  const box = bookById(missionBookIdOf(idOf(scenario), scenario) ?? "");
+  return missionGuideSectionsOf(data, {
+    scenario,
+    cardOf: (id) => CARDS_BY_ID.get(id),
+    lang,
+    told: null,
+    pages: box && bookIn ? await loadBookPages(box) : null,
+    rulebook: box && bookIn ? await loadBook(box) : null,
+    loading: false,
+    failed: !!box && !bookIn,
+  });
+}
+
+/** What setup and Pause open it on in a game of its own (`missionGuideNow`). */
+const oneOff = (scenario: Scenario): MissionGuideData => {
+  const stages = missionStageIdsOf({ scenarioId: scenario.id } as unknown as SessionConfig, null, scenario);
+  return { scenarioId: idOf(scenario), campaignId: null, ...(stages ? { mainSchemeStageIds: stages } : {}) };
+};
+
+const CAMPAIGN_ISSUES = Object.keys(CAMPAIGN_RECORDS).flatMap((id) =>
+  (campaignDefinitionOf(id)?.graph.nodes ?? []).flatMap((node) =>
+    node.scenario.kind === "fixed"
+      ? [{ campaignId: id, nodeId: node.id, scenarioId: node.scenario.scenarioId as string }]
+      : [],
+  ),
+);
+
+function expectReadable(sections: readonly BookSection[] | null): void {
+  expect(sections?.length ?? 0).toBeGreaterThan(0);
+  for (const section of sections!) {
+    expect(section.title.trim()).not.toBe("");
+    // A heading, a picture's stand-in or one of the guide's own notes over nothing is an empty section too. The rulebook
+    // has pages that are one picture (`books.test.ts` holds each to its picture).
+    const rulebook = t("missionGuide.rulebook", { title: "" }).trim();
+    const notes = [t("reader.failed"), t("missionGuide.englishOnly"), t("missionGuide.instructionsEnglishOnly")];
+    const words = section.blocks.filter(
+      (block) =>
+        block.kind !== "heading" &&
+        (block.kind !== "illustration" || section.title.startsWith(rulebook)) &&
+        block.text.trim() !== "" &&
+        !notes.includes(block.text),
+    );
+    expect(words.length, section.title).toBeGreaterThan(0);
+    expect(JSON.stringify(section), section.title).not.toContain(t("missionGuide.nothing"));
+  }
+}
+
+describe.each(["en", "es"] as const)("every scenario's Mission guide (%s)", (lang) => {
+  beforeAll(async () => {
+    expect(await loadCardText(lang)).toBe(true);
+  });
+  afterEach(() => useEnglish());
+  const speak = () => (lang === "es" ? useSpanish() : useEnglish());
+
+  test.each(POOL_SCENARIOS.map((scenario) => [idOf(scenario), scenario] as const))(
+    "%s has something to read in every section",
+    async (_id, scenario) => {
+      speak();
+      for (const bookIn of [true, false]) {
+        const sections = await sectionsOf(scenario, oneOff(scenario), lang, bookIn);
+        expectReadable(sections);
+        expect(sections!.map((section) => section.title)).toContain(t("missionGuide.schemeSetup"));
+      }
+    },
+  );
+
+  test.each(CAMPAIGN_ISSUES.map((issue) => [`${issue.campaignId}: ${issue.nodeId}`, issue] as const))(
+    "%s has something to read in every section, in its campaign",
+    async (_name, issue) => {
+      speak();
+      const scenario = POOL_SCENARIOS.find((candidate) => idOf(candidate) === issue.scenarioId)!;
+      expectReadable(await sectionsOf(scenario, issue, lang));
+    },
+  );
+});
+
+test("every scenario has its rulebook in its guide, but the ones whose insert the repo does not have", () => {
+  const without = POOL_SCENARIOS.filter((scenario) => missionBookIdOf(idOf(scenario), scenario) === null).map(idOf);
+  expect(without.sort()).toEqual([...NO_INSERT].sort());
+});
+
+test("a narrow screen opens a guide of one section on its text, never on a contents list of one row (Ultron)", async () => {
+  const ultron = POOL_SCENARIOS.find((scenario) => idOf(scenario) === "ultron")!;
+  const sections = await sectionsOf(ultron, oneOff(ultron), "en");
+  expect(sections).toHaveLength(1);
+  expect(missionPaneOf("toc", sections, false)).toBe("text");
+  // The rulebook may still join the list, and a longer guide keeps its contents.
+  expect(missionPaneOf("toc", sections, true)).toBe("toc");
+  expect(missionPaneOf("toc", [...sections!, ...sections!], false)).toBe("toc");
+  expect(missionPaneOf("toc", null, false)).toBe("toc");
+});

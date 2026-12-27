@@ -23,6 +23,7 @@ export class McReaderContents extends ReaderElement implements McReaderContentsP
     hits: { attribute: false },
     current: { type: String },
     pdfs: { attribute: false },
+    opens: { type: Boolean },
   };
 
   declare query: string;
@@ -30,6 +31,7 @@ export class McReaderContents extends ReaderElement implements McReaderContentsP
   declare hits: readonly McTocRow[];
   declare current: string;
   declare pdfs: readonly string[];
+  declare opens: boolean;
 
   constructor() {
     super();
@@ -38,6 +40,7 @@ export class McReaderContents extends ReaderElement implements McReaderContentsP
     this.hits = [];
     this.current = "";
     this.pdfs = [];
+    this.opens = false;
   }
 
   /** The search field, for its caret (the scene's Escape and pad rules). */
@@ -59,6 +62,7 @@ export class McReaderContents extends ReaderElement implements McReaderContentsP
       .rows=${this.hits}
       .selected=${this.current}
       .empty=${t("reader.noMatch")}
+      ?opens=${this.opens}
       @mc-search=${(event: CustomEvent<{ value: string }>) => {
         event.stopPropagation();
         this.emit({ type: "search", value: event.detail.value });

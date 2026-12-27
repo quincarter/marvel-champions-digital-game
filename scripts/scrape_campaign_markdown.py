@@ -198,6 +198,19 @@ CAMPAIGNS: List[CampaignMetadata] = [
         description="S.H.I.E.L.D. espionage campaign featuring Infiltration cards, captive rescue, and clandestine operations.",
     ),
     CampaignMetadata(
+        code="MC55",
+        title="Trickster Takeover",
+        rulebook_pdf="mc55_rulebook-web.pdf",
+        heroes=["None (scenario pack: two scenarios, no heroes)"],
+        scenarios=[
+            "Scenario #1: Enchantress",
+            "Scenario #2: God of Lies",
+        ],
+        log_sheet_pdf=None,
+        output_filename="mc55_trickster_takeover.md",
+        description="Scenario pack with Enchantress and God of Lies (Loki), the Trickster Magic modular set and Epic Multiplayer Mode; the card pictures (pp. 5, 16 and 17) come out scrambled in text extraction.",
+    ),
+    CampaignMetadata(
         code="MC56",
         title="Civil War",
         rulebook_pdf="mc56_rulebook-web_1.pdf",

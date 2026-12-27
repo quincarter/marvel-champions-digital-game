@@ -93,6 +93,7 @@ export class McReaderPage extends LitElement {
               .hits=${m.contents.hits}
               .current=${m.contents.current}
               .pdfs=${m.contents.pdfs}
+              ?opens=${!m.wide}
             ></mc-reader-contents>`
           : nothing
       }
@@ -101,16 +102,21 @@ export class McReaderPage extends LitElement {
           ? html`<mc-reader-text
                 slot="main"
                 ?wide=${m.wide}
+                ?alone=${m.text.alone}
                 .article=${m.text.article}
                 .pictureMax=${m.text.pictureMax}
                 .pdfs=${m.text.pdfs}
               ></mc-reader-text>
-              <mc-reader-nav
-                slot="foot"
-                ?wide=${m.wide}
-                ?at-start=${m.nav.atStart}
-                ?at-end=${m.nav.atEnd}
-              ></mc-reader-nav>`
+              ${
+                m.nav
+                  ? html`<mc-reader-nav
+                      slot="foot"
+                      ?wide=${m.wide}
+                      ?at-start=${m.nav.atStart}
+                      ?at-end=${m.nav.atEnd}
+                    ></mc-reader-nav>`
+                  : nothing
+              }`
           : nothing
       }
     </mc-reader>`;

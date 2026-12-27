@@ -368,7 +368,7 @@ export function missionGuideOf(input: MissionGuideInput): readonly BookSection[]
   // The book's lists and rules are its own campaign's: another campaign playing the scenario has its own.
   const own = !!campaign && !!pages && (campaign.campaignId as string) === pages.campaignId;
   // Its pages are sorted by its own campaign's steps either way, so none of them is left among the rules.
-  const boxCampaign = !own && pages ? campaignDefinitionOf(pages.campaignId) : undefined;
+  const boxCampaign = !own && pages?.campaignId ? campaignDefinitionOf(pages.campaignId) : undefined;
   const boxNode = own ? node : boxCampaign ? missionNodeOf(boxCampaign, scenarioId) : null;
   const text = book && pages ? missionTextOf(book, pages.pages, boxNode) : null;
   const sections: BookSection[] = [];

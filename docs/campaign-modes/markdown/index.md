@@ -34,6 +34,7 @@ All Private Use Area font glyphs from the original FFG PDFs have been normalized
 | **MC40** | NeXt Evolution | Cable (Nathan Summers), Domino (Neena Thurman) | 5 scenarios | [NeXt Evolution](./mc40_next_evolution.md) |
 | **MC45** | Age of Apocalypse | Bishop (Lucas Bishop), Magik (Illyana Rasputina) | 5 scenarios | [Age of Apocalypse](./mc45_age_of_apocalypse.md) |
 | **MC50** | Agents of S.H.I.E.L.D. | Maria Hill, Nick Fury | 5 scenarios | [Agents of S.H.I.E.L.D.](./mc50_agents_of_shield.md) |
+| **MC55** | Trickster Takeover | None (scenario pack: two scenarios, no heroes) | 2 scenarios | [Trickster Takeover](./mc55_trickster_takeover.md) |
 | **MC56** | Civil War | Tigra, Hulkling | 2 scenarios | [Civil War](./mc56_civil_war.md) |
 | **MC57** | Synthezoid Smackdown | None (scenario pack: two leaders, no heroes) | 2 scenarios | [Synthezoid Smackdown](./mc57_synthezoid_smackdown.md) |
 | **MC60** | Fear No Evil | Daredevil, Echo | 6 scenarios | [Fear No Evil](./mc60_fear_no_evil.md) |
@@ -136,6 +137,15 @@ All Private Use Area font glyphs from the original FFG PDFs have been normalized
   - Scenario #3: M.O.D.O.K.
   - Scenario #4: Thunderbolts (Citizen V)
   - Scenario #5: Baron Zemo
+
+### [Trickster Takeover (MC55)](./mc55_trickster_takeover.md)
+- **Heroes Included:** None (scenario pack: two scenarios, no heroes)
+- **Rulebook File:** `mc55_rulebook-web.pdf`
+- **Campaign Log File:** `Integrated in rulebook`
+- **Summary:** Scenario pack with Enchantress and God of Lies (Loki), the Trickster Magic modular set and Epic Multiplayer Mode; the card pictures (pp. 5, 16 and 17) come out scrambled in text extraction.
+- **Scenarios:**
+  - Scenario #1: Enchantress
+  - Scenario #2: God of Lies
 
 ### [Civil War (MC56)](./mc56_civil_war.md)
 - **Heroes Included:** Tigra, Hulkling

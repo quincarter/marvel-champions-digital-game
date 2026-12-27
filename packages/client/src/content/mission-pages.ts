@@ -1,13 +1,14 @@
 /**
  * Where each scenario of a campaign box is in its rulebook (`content/books.ts`): the pages the Mission guide reads
  * (`view/mission-guide.ts`, issue #1678). `pages` are the scenario's own, first and last included; `campaign` are the
- * pages with the campaign's own rules. A box whose rulebook the repo does not have (MojoMania) has no entry, and its
- * guide is built from the campaign and the cards alone; nor has Civil War (MC56), which has no campaign.
+ * pages with the campaign's own rules, none for a scenario pack without a campaign (MC55). A box whose rulebook the repo
+ * does not have (MojoMania, the Core Set) has no entry, and its guide is built from the campaign and the cards alone; nor
+ * have Civil War (MC56) and Synthezoid Smackdown (MC57), whose guides offer the whole rulebook.
  */
 export interface MissionPages {
   readonly bookId: string;
-  /** The box's own campaign: only a game of it reads the book's campaign lists and rules. */
-  readonly campaignId: string;
+  /** The box's own campaign, where it has one: only a game of it reads the book's campaign lists and rules. */
+  readonly campaignId?: string;
   readonly pages: readonly [first: number, last: number];
   readonly campaign: readonly number[];
   /** The page whose EXPERT CAMPAIGN RULES heading starts the box's expert rules, where they follow its last scenario. */
@@ -98,6 +99,12 @@ export const MISSION_PAGES: ReadonlyMap<string, MissionPages> = new Map([
     thunderbolts: [15, 17],
     "baron-zemo": [18, 21],
   }),
+  ...(
+    [
+      ["enchantress", [6, 7]],
+      ["god-of-lies", [8, 21]],
+    ] as const
+  ).map(([id, pages]): readonly [string, MissionPages] => [id, { bookId: "book:mc55", pages, campaign: [] }]),
   ...box("book:mc60", "fne", [8, 9], {
     "protection-racket": [13, 14],
     "the-raft-breakout": [15, 16],

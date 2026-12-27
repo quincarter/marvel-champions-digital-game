@@ -11,6 +11,7 @@ The book's table of contents with its search, built on the generic `mc-search-hi
 | `hits`         | `McTocRow[]` | The sections left, keyed `toc:<index>`.                     |
 | `current`      | string       | The open section's key, or "".                              |
 | `pdfs`         | `string[]`   | A phone's PDF button labels, under the field.               |
+| `opens`        | boolean      | A row's text takes the list's place, so each row ends in ▸. |
 
 ## Events
 

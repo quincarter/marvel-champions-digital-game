@@ -6,6 +6,9 @@ import type { ChromeBox } from "../../mc-chrome-layer/mc-chrome-layer.types.js";
 import "../mc-icon-button/mc-icon-button.js";
 import { McThemeTabStyles } from "./mc-theme-tab.styles.js";
 
+/** The rim `mc-icon-button` draws (px). */
+const RIM = 2;
+
 /**
  * # Theme tab
  * The dark mode toggle: a short ink tab with a paper rim hanging from the top edge, a moon while the screens are
@@ -55,13 +58,15 @@ export class McThemeTab extends McPress {
   override render() {
     const { tab: slot, area: press } = this;
     if (!slot || !press) return nothing;
+    // Hanging from the very top edge, its top rim is off the screen: a whole box there looks cut off.
+    const off = slot.y === 0 ? RIM : 0;
     return html`<mc-icon-button
       role="presentation"
       style=${styleMap({
         left: `${slot.x - press.x}px`,
-        top: `${slot.y - press.y}px`,
+        top: `${slot.y - press.y - off}px`,
         "--icon-button-width": `${slot.width}px`,
-        "--icon-button-size": `${slot.height}px`,
+        "--icon-button-size": `${slot.height + off}px`,
         "--icon-size": `${Math.min(18, Math.round(slot.height * 0.55))}px`,
       })}
       icon=${this.icon}

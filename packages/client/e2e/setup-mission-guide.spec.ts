@@ -7,6 +7,8 @@ import { openApp } from "./wave6-helpers-b.js";
  * mulligan, and Pause's Mission guide row. Back leaves setup as it was.
  */
 
+/** Ultron's box has no rulebook here, so a one-off game's guide is its main scheme alone. */
+const ULTRON = "screen=setup-deal&scenario=ultron&deck=core-spider-man-justice&seed=11";
 const SETUP = "screen=setup-deal&scenario=tower-defense&deck=core-spider-man-justice&seed=11";
 
 interface Rect {
@@ -94,6 +96,31 @@ test("GUIDE opens the Mission guide over a decision and at the mulligan, and so 
   await press(page, phone, "guide");
   await expect(guide(page)).toBeVisible({ timeout: 20_000 });
   await closeGuide(page);
+  expect(await activeScenes(page)).toContain("SetupDeal");
+  expect(errors).toEqual([]);
+});
+
+test("a guide with one section opens on its words, not on a list of one row", async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const phone = info.project.name === "phone";
+  const errors = trackPageErrors(page);
+  await openApp(page, ULTRON, { landing: "SetupDeal" });
+  await waitFor(async () => ((await rectOf(page, "guide")) ? true : null), "GUIDE is on the bar", 60_000);
+  await settle(page);
+
+  await press(page, phone, "guide");
+  await expect(guide(page)).toBeVisible({ timeout: 20_000 });
+  await expect(guide(page).getByText("Put the Ultron Drones environment into play")).toBeInViewport();
+  if (phone) {
+    await expect(guide(page).locator('[data-stop^="toc:"]')).toHaveCount(0);
+    await expect(guide(page).locator('[data-stop="contents"]')).toHaveCount(0);
+  }
+  // One press of Back is enough, by the button and by the keyboard.
+  await closeGuide(page);
+  await press(page, phone, "guide");
+  await expect(guide(page)).toBeVisible({ timeout: 20_000 });
+  await page.keyboard.press("Escape");
+  await expect(guide(page)).toHaveCount(0);
   expect(await activeScenes(page)).toContain("SetupDeal");
   expect(errors).toEqual([]);
 });

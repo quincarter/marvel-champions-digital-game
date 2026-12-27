@@ -1,5 +1,6 @@
 import { campaignDefinitionOf } from "@mc/cards";
 import { describe, expect, test } from "vitest";
+import { bookById } from "../../content/books.js";
 import { CARDS_BY_ID, POOL_SCENARIOS } from "../../content/pool.js";
 import { readerStopOrderOf } from "../extras-reader/page-model.js";
 import type { SessionConfig } from "../../engine/host.js";
@@ -98,6 +99,7 @@ describe("the mission guide overlay's model", () => {
     const keys = ["prev", "next", "toc:0", "search", "back"];
     expect(readerStopOrderOf(keys, true, "toc")).toEqual(["back", "search", "toc:0", "prev", "next"]);
     expect(readerStopOrderOf(keys, false, "text")).toEqual(["back", "prev", "next"]);
+    expect(readerStopOrderOf(["pdf:0", "back"], false, "text")).toEqual(["back", "pdf:0"]);
   });
 
   test("an ordinary draw keeps the open index though two sections share a title; a joining rulebook finds it", () => {
@@ -109,9 +111,9 @@ describe("the mission guide overlay's model", () => {
   });
 
   test("keeps the guide's sections readable when the rulebook fails, and says failed only with none", () => {
-    const model = (sections: ReturnType<typeof missionSectionsOf>) =>
+    const model = (sections: ReturnType<typeof missionSectionsOf>, over: { wide?: boolean; loading?: boolean } = {}) =>
       missionPageModelOf({
-        book: missionBookOf("Rhino", null),
+        book: missionBookOf("Enchantress", bookById("book:mc55")!),
         sections,
         failed: true,
         current: 0,
@@ -122,12 +124,25 @@ describe("the mission guide overlay's model", () => {
         height: 768,
         padKeyboard: false,
         backGlyph: null,
+        ...over,
       });
     const kept = model(missionSectionsOf({ guide, book: null, loading: false, failed: true, lang: "en" }));
     expect(kept.status).toBe("ready");
     expect(kept.text.article?.title).toBe("This mission");
     const none = model(missionSectionsOf({ guide: [], book: null, loading: false, failed: true, lang: "en" }));
     expect(none.status).toBe("failed");
+    // One section: no counter, and no PREV and NEXT to press for nothing.
+    expect(kept.nav).toBeNull();
+    expect(kept.bar.right).toBe("");
+    // A phone has no contents to hold the PDF buttons then, so the text has them.
+    const phone = model(guide, { wide: false });
+    expect(phone.text.alone).toBe(true);
+    expect(phone.text.pdfs).toEqual(bookById("book:mc55")!.pdfs.map((pdf) => pdf.label));
+    expect(phone.text.pdfs).not.toEqual([]);
+    // While the rulebook may still join, the section was opened from a list: CONTENTS stays, with its foot.
+    const loading = model(guide, { wide: false, loading: true });
+    expect(loading.text.alone).toBe(false);
+    expect(loading.nav).not.toBeNull();
   });
 
   test("lists only the game's Civil War stages, except while the game is blind", () => {
@@ -145,6 +160,7 @@ describe("the mission guide overlay's model", () => {
     expect(missionStageIdsOf(null, null, civil)).toBeUndefined();
     expect(missionBookIdOf(civil.id as string, civil)).toBe("book:mc56");
     expect(missionBookIdOf("rhino", scenario("rhino"))).toBeNull();
+    expect(missionBookIdOf("resistance-vision", scenario("resistance-vision"))).toBe("book:mc57");
   });
 
   test("says a setup text shared by several schemes once, under their names", () => {

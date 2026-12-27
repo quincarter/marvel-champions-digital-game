@@ -15,6 +15,7 @@ import type { McTocRow } from "./mc-toc.types.js";
  * @prop rows - `McTocRow[]`.
  * @attr selected - The open row key.
  * @attr empty - What to say when there are no rows.
+ * @attr opens - A row leads to a page of its own (a narrow screen, where no text shows beside the list): each ends in a ▸.
  * @fires mc-activate - `{ key }`: a row was pressed.
  */
 /** Raises `mc-activate` for the row `key`. */
@@ -29,17 +30,20 @@ export class McToc extends LitElement {
     rows: { attribute: false },
     selected: { type: String, reflect: true },
     empty: { type: String },
+    opens: { type: Boolean, reflect: true },
   };
 
   declare rows: readonly McTocRow[];
   declare selected: string;
   declare empty: string;
+  declare opens: boolean;
 
   constructor() {
     super();
     this.rows = [];
     this.selected = "";
     this.empty = "";
+    this.opens = false;
   }
 
   /** The scrolling element (the stick and paging move it). */
@@ -68,6 +72,7 @@ export class McToc extends LitElement {
             }}
           >
             <span class="title">${row.title}</span>
+            ${this.opens ? html`<span class="opens" aria-hidden="true">▸</span>` : nothing}
           </div>`,
       )}
     </div>`;

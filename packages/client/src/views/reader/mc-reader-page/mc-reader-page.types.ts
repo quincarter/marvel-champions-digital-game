@@ -6,7 +6,7 @@ export interface ReaderBarModel {
   readonly backLabel: string;
   /** The book's title. */
   readonly title: string;
-  /** "3 / 12" while a section shows, else "". */
+  /** "3 / 12" while one of several sections shows, else "". */
   readonly right: string;
   readonly backGlyph: HintGlyph | null;
 }
@@ -37,8 +37,11 @@ export interface ReaderPageModel {
   readonly text: {
     readonly article: McArticleModel | null;
     readonly pictureMax: number;
-    /** A wide screen's PDF buttons, over the text. */
+    /** A wide screen's PDF buttons, over the text; a phone's too when the section is `alone`. */
     readonly pdfs: readonly string[];
+    /** The book's only section, with no contents to go back to. */
+    readonly alone: boolean;
   };
-  readonly nav: { readonly atStart: boolean; readonly atEnd: boolean };
+  /** PREV and NEXT; null for a book of one section, which has neither. */
+  readonly nav: { readonly atStart: boolean; readonly atEnd: boolean } | null;
 }

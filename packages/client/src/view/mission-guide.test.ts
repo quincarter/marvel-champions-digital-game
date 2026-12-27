@@ -28,7 +28,7 @@ const textOf = (sections: readonly BookSection[], title: string): readonly strin
 
 const EVERY_MISSION = CAMPAIGNS.flatMap((id) => scenariosOf(definition(id)).map((scenario) => [id, scenario] as const));
 
-const MAPPED = [...MISSION_PAGES.keys()];
+const MAPPED = [...MISSION_PAGES].flatMap(([scenario, pages]) => (pages.campaignId ? [scenario] : []));
 /** A community campaign that plays a box's scenario, with steps of its own. */
 const community = (scenarioId: string): CampaignDefinition => {
   const step = (id: string, text: string) => ({ id, text });
@@ -65,7 +65,7 @@ async function guideWith(
 }
 
 const boxStepsOf = (scenarioId: string): readonly string[] => {
-  const campaign = definition(MISSION_PAGES.get(scenarioId)!.campaignId);
+  const campaign = definition(MISSION_PAGES.get(scenarioId)!.campaignId!);
   const node = campaign.graph.nodes.find(
     (each) => each.scenario.kind === "fixed" && (each.scenario.scenarioId as string) === scenarioId,
   )!;
@@ -196,7 +196,7 @@ describe("the mission guide", () => {
 
   test("covers every scenario of every campaign", () => {
     const paged = EVERY_MISSION.filter(([id]) => id !== "mojo").map(([, scenario]) => scenario);
-    expect([...MISSION_PAGES.keys()].sort()).toEqual([...paged].sort());
+    expect([...MAPPED].sort()).toEqual([...paged].sort());
   });
 
   test.each(EVERY_MISSION)("%s: %s has its setup and its win, in the right lists", async (id, scenario) => {
@@ -231,6 +231,16 @@ describe("the mission guide", () => {
     const rules = textOf(await guide("mts", "tower-defense"), "This mission");
     expect(rules[0]).toMatch(/^Ebony Maw failed to capture the Power Stone/);
     expect(rules).toContain("TWO VILLAINS");
+  });
+
+  test("a scenario pack's scenario has its insert's story and rules, corrected (MC55 pp. 6-21)", async () => {
+    const enchantress = textOf(await guide(null, "enchantress"), "This mission");
+    expect(enchantress[0]).toMatch(/^Loki, God of Lies, approaches Amora/);
+    expect(enchantress).toContain("ENCHANTMENT ATTACHMENTS");
+    const loki = textOf(await guide(null, "god-of-lies"), "This mission");
+    expect(loki[0]).toMatch(/^While Enchantress is entangled/);
+    expect(loki.some((text) => /To play in Single Group Mode, follow standard setup/.test(text))).toBe(true);
+    expect(loki.filter((text) => text.includes("(RRG v1.8 errata.)"))).toHaveLength(1);
   });
 
   test("a scenario played on its own has no campaign parts", async () => {
