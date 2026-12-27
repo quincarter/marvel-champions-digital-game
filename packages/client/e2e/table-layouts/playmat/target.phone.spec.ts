@@ -2,6 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { focusRect, settle, trackPageErrors, waitFor, zoneRect } from "../../helpers.js";
 import { gameFacts, openApp, type Rect } from "../../wave6-helpers-b.js";
+import { teamUpGone } from "../layout-helpers.js";
 import { cardRect, centre, expectOnScreen, keepLayout, laidOut } from "./helpers.js";
 
 const VILLAIN = "i1";
@@ -33,19 +34,7 @@ for (const size of [
     await keepLayout(page);
     await openApp(page, "screen=board&unlock=all&fixture=play-area-full&cards=6&enemies=1", { landing: "Board" });
     await laidOut(page);
-    // The deck's Team-Up art opens over the table once.
-    await waitFor(
-      () =>
-        page.evaluate(() =>
-          (window as unknown as { __mcTeamUpSplashLog?: { closed: boolean }[] }).__mcTeamUpSplashLog?.some(
-            (entry) => entry.closed,
-          )
-            ? true
-            : null,
-        ),
-      "the Team-Up splash to close",
-      30_000,
-    );
+    await teamUpGone(page);
     await settle(page);
     const cdp = await page.context().newCDPSession(page);
     const send = (type: "touchStart" | "touchMove" | "touchEnd", at?: { x: number; y: number }) =>
@@ -146,6 +135,7 @@ test("who thwarts is picked on the table too, with what going costs on each card
   await keepLayout(page);
   await openApp(page, "screen=board&fixture=play-area-full&cards=25&enemies=1", { landing: "Board" });
   await laidOut(page);
+  await teamUpGone(page);
   await settle(page);
   const cdp = await page.context().newCDPSession(page);
   const tap = async (rect: Rect) => {
