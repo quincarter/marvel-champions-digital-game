@@ -1,7 +1,7 @@
 /**
  * The table animations' sounds (#659), each a recipe over `synth.mjs` and `parts.mjs`. A sound belongs to one moment, a
  * movement starting or something landing, so an animation whose timing changes, or that is skipped, still sounds right.
- * `hit` is the second its strongest point falls on. `files` is how many takes to make of a sound that repeats often.
+ * `level` is how loud it is (`finish`), `files` how many takes to make of a sound that repeats often.
  */
 import { brass, drum, flip, fwup, riffle, shimmer, slap, take, thud, whoosh } from "./parts.mjs";
 import { Mix, drive, filter, gain, glide, line, pink, pluck, shape, struck, sum, tone, white } from "./synth.mjs";
@@ -10,7 +10,6 @@ export const RECIPES = {
   // Setup
   "mat-roll": {
     level: -21,
-    hit: 1.08,
     make(seed) {
       const turn = (t) => Math.sin(Math.PI * 2 * (6 * t + 3.6 * t * t));
       const swell = line([
@@ -37,7 +36,6 @@ export const RECIPES = {
   },
   "sides-slide-in": {
     level: -18,
-    hit: 0.5,
     make(seed) {
       const from = (side) =>
         line([
@@ -54,7 +52,6 @@ export const RECIPES = {
   },
   "layout-switch": {
     level: -25,
-    hit: 0.16,
     make: (seed) =>
       new Mix(0.55)
         .add(whoosh(0.42, 0.16, seed, { low: 500, high: 2100 }), 0, 1)
@@ -63,7 +60,6 @@ export const RECIPES = {
   },
   "card-held-up": {
     level: -25,
-    hit: 0.13,
     make: (seed) =>
       new Mix(0.45)
         .add(fwup(1, { speed: 0.6, peak: 0.12 }), 0, 1)
@@ -72,7 +68,6 @@ export const RECIPES = {
   },
   "card-slams": {
     level: -17,
-    hit: 0.03,
     make: (seed) =>
       new Mix(0.6)
         .add(fwup(1, { speed: 0.7, peak: 0.03 }), 0, 1)
@@ -81,13 +76,11 @@ export const RECIPES = {
   },
   "card-dealt": {
     level: -28,
-    hit: 0.05,
     files: 3,
     make: (seed) => new Mix(0.26).add(fwup(take(seed))).room(0.12, 0.15),
   },
   "encounter-dealt": {
     level: -26,
-    hit: 0.055,
     files: 2,
     make: (seed) =>
       new Mix(0.4)
@@ -97,7 +90,6 @@ export const RECIPES = {
   },
   "token-lands": {
     level: -21,
-    hit: 0.02,
     make(seed) {
       const chip = [
         [1180, 0.5, 0.05],
@@ -118,13 +110,11 @@ export const RECIPES = {
   // A turn
   "card-spent": {
     level: -27,
-    hit: 0.03,
     files: 2,
     make: (seed) => new Mix(0.3).add(fwup(take(seed) + 1, { speed: 1.2, peak: 0.03 })).room(0.15, 0.2),
   },
   "event-rise": {
     level: -25,
-    hit: 0.28,
     make: (seed) =>
       new Mix(0.75)
         .add(fwup(2, { speed: 0.9 }), 0, 0.5)
@@ -134,7 +124,6 @@ export const RECIPES = {
   },
   lunge: {
     level: -21,
-    hit: 0.4,
     files: 2,
     make: (seed) =>
       new Mix(0.56)
@@ -144,7 +133,6 @@ export const RECIPES = {
   },
   "event-strike": {
     level: -16,
-    hit: 0.03,
     make: (seed) =>
       new Mix(0.7)
         .add(fwup(2, { speed: 0.75, peak: 0.03 }), 0, 1.1)
@@ -154,7 +142,6 @@ export const RECIPES = {
   },
   "card-discarded": {
     level: -28,
-    hit: 0.06,
     files: 2,
     make: (seed) => new Mix(0.3).add(fwup(take(seed) + 1, { speed: 0.85, peak: 0.06 })).room(0.12, 0.15, 2600),
   },
@@ -162,7 +149,6 @@ export const RECIPES = {
   // The villain phase
   "phase-banner": {
     level: -19,
-    hit: 0.24,
     make: (seed) =>
       new Mix(1.2)
         .add(
@@ -180,7 +166,6 @@ export const RECIPES = {
   },
   "villain-panel": {
     level: -21,
-    hit: 0.46,
     make: (seed) =>
       new Mix(1)
         .add(
@@ -197,7 +182,6 @@ export const RECIPES = {
   },
   "threat-added": {
     level: -21,
-    hit: 0.15,
     make: () =>
       // Two dark, falling notes.
       new Mix(1)
@@ -207,7 +191,6 @@ export const RECIPES = {
   },
   "card-flipped": {
     level: -24,
-    hit: 0.12,
     files: 2,
     make: (seed) =>
       new Mix(0.4)
@@ -217,7 +200,6 @@ export const RECIPES = {
   },
   "encounter-reveal": {
     level: -20,
-    hit: 0.12,
     make: (seed) =>
       flip(new Mix(1.1), 1, 0.12, 0.72)
         .add(
@@ -240,7 +222,6 @@ export const RECIPES = {
   },
   "boost-bonus": {
     level: -19,
-    hit: 0.03,
     make: (seed) =>
       new Mix(0.8)
         .add(thud(0.4, seed + 1, { from: 180, to: 66, decay: 0.09, grit: 0.8, dull: 1400 }), 0.01, 0.8)
@@ -258,7 +239,6 @@ export const RECIPES = {
   },
   "villain-strike": {
     level: -14,
-    hit: 0.03,
     make: (seed) =>
       new Mix(0.85)
         .add(slap(seed, { bright: 1500, body: 150, weight: 1, decay: 0.035 }), 0.01, 1)
@@ -269,7 +249,6 @@ export const RECIPES = {
   // Changing form
   "form-change": {
     level: -21,
-    hit: 0.23,
     make: (seed) =>
       new Mix(0.85)
         .add(whoosh(0.4, 0.2, seed, { low: 400, high: 2700 }), 0, 0.9)
@@ -279,7 +258,6 @@ export const RECIPES = {
   },
   "form-grow": {
     level: -19,
-    hit: 0.7,
     make(seed) {
       const swell = line([
         [0, 0.05],
@@ -326,7 +304,6 @@ export const RECIPES = {
   },
   "giant-lands": {
     level: -13,
-    hit: 0.04,
     make: (seed) =>
       new Mix(1.1)
         .add(thud(0.9, seed + 1, { from: 165, to: 38, decay: 0.24, grit: 1.1, dull: 1300 }), 0.01, 1.5)
@@ -349,7 +326,6 @@ export const RECIPES = {
   },
   "form-shrink": {
     level: -22,
-    hit: 0.42,
     make: (seed) =>
       // Three rushes of air, each lower than the last.
       new Mix(0.8)
@@ -360,7 +336,6 @@ export const RECIPES = {
   },
   "form-pop": {
     level: -22,
-    hit: 0.08,
     make: () =>
       new Mix(0.55)
         .add(shimmer(0.3, [659], { attack: 0.005, decay: 0.06 }), 0, 0.5)
@@ -369,7 +344,6 @@ export const RECIPES = {
   },
   "form-solid": {
     level: -15,
-    hit: 0.03,
     make: (seed) =>
       new Mix(1.05)
         .add(thud(0.8, seed + 1, { from: 190, to: 41, decay: 0.2, grit: 1.2, dull: 1600 }), 0.01, 1.4)
@@ -388,7 +362,6 @@ export const RECIPES = {
   },
   "form-phase": {
     level: -23,
-    hit: 0.7,
     make(seed) {
       const swell = line([
         [0, 0],
@@ -426,7 +399,6 @@ export const RECIPES = {
   },
   "form-energy": {
     level: -21,
-    hit: 0.3,
     make: (seed) =>
       new Mix(1.45)
         .add(whoosh(1.1, 0.3, seed + 1, { low: 350, high: 3600, tail: 0.75 }), 0, 0.8)
@@ -438,7 +410,6 @@ export const RECIPES = {
   // Speech bubbles, and the stacks on phones
   "bubble-pop": {
     level: -27,
-    hit: 0.02,
     files: 2,
     make(seed) {
       const hz = [392, 440][take(seed) % 2];
@@ -457,12 +428,10 @@ export const RECIPES = {
   },
   "stack-fan": {
     level: -27,
-    hit: 0.04,
     make: () => new Mix(0.45).add(riffle(0.6, 0.96, 0.05, 0.08)),
   },
   "stack-fold": {
     level: -28,
-    hit: 0.05,
     make: () => new Mix(0.3).add(riffle(0.14, 0.3, 0.03, 0.05)),
   },
 };

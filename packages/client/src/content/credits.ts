@@ -474,7 +474,7 @@ export const CREDITS: readonly CreditEntry[] = [
     title: "Sound effects",
     shownIn: "Card plays, attacks, thwarts, hand refills, Extras and achievement unlocks",
     credit:
-      'Short royalty-free sounds gathered from assorted free sound libraries online (the owner, 2026-10-20). The "Achievement unlocked" sound is "Level Complete" by Universfield (Pixabay).',
+      'Short royalty-free sounds gathered from assorted sound libraries online (the owner, 2026-10-20). The hand refill, which the card sounds are cut from, and the "Extras unlocked" sound are from Epidemic Sound. The "Achievement unlocked" sound is "Level Complete" by Universfield (Pixabay). The rest of the table animations\' sounds were made for this project in code.',
     notice: "Royalty-free sounds, used under each library's own license.",
   },
 

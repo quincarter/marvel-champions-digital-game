@@ -186,7 +186,7 @@ export class Mix {
 }
 
 /** The level in dB of the loudest 50 ms, with the deep bass the ear barely hears turned down. */
-export function loudness(left, right) {
+function loudness(left, right) {
   const window = samples(0.05);
   const [l, r] = [left, right].map((side) => filter(side, "high", 150, 0.7));
   let power = 0;

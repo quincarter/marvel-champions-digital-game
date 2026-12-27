@@ -33,5 +33,8 @@ function write(name, recipe) {
   }
 }
 
-const wanted = (name) => positionals.length === 0 || positionals.includes(name);
-for (const [name, recipe] of Object.entries({ ...RECIPES, ...SPECIAL_RECIPES })) if (wanted(name)) write(name, recipe);
+const recipes = { ...RECIPES, ...SPECIAL_RECIPES };
+const names = positionals.length > 0 ? positionals : Object.keys(recipes);
+const unknown = names.filter((name) => !Object.hasOwn(recipes, name));
+if (unknown.length > 0) throw new Error(`No recipe for ${unknown.join(", ")}`);
+for (const name of names) write(name, recipes[name]);

@@ -29,6 +29,7 @@ vi.mock("../view/music-player.js", async (importOriginal) => ({
   earnedSongsOf: () => earned.map((track) => ({ id: track.key, title: track.key, where: "", track })),
 }));
 
+const { ANIMATION_SOUNDS, animationSoundFiles } = await import("../view/animation-sounds.js");
 const { MusicScene } = await import("./music-controller.js");
 
 /** A scene with Phaser's loader and sound manager stood in for: a requested song loads and never finishes loading. */
@@ -131,7 +132,8 @@ describe("the table animations' sounds (#659)", () => {
   it("is cut short, with a fade, when its animation is skipped", () => {
     const { music, voices, fade } = sceneWithAudio();
     music.playAnimationSound("mat-roll")();
-    expect(fade).toHaveBeenCalledWith(expect.objectContaining({ volume: 0 }));
+    // From the level it was given, never the sound's own reading, which can say full volume (#1018).
+    expect(fade).toHaveBeenCalledWith(expect.objectContaining({ volume: { from: 0.7, to: 0 } }));
     expect(voices[0]?.destroy).toHaveBeenCalledOnce();
   });
 
@@ -142,10 +144,39 @@ describe("the table animations' sounds (#659)", () => {
     expect(add).not.toHaveBeenCalled();
   });
 
-  it("never plays late: a file still loading is fetched, and that moment stays silent", () => {
+  it("never plays late: a file still loading is fetched, and that moment stays silent once it arrives", () => {
     const { music, add, loads } = sceneWithAudio(false);
-    music.playAnimationSound("token-lands")();
+    const arrived: (() => void)[] = [];
+    Object.assign(music.load, { once: (_event: string, listener: () => void) => arrived.push(listener) });
+    music.playAnimationSound("token-lands");
     expect(loads).toHaveBeenCalledWith("sfx:token-lands", expect.stringContaining("token-lands"));
+
+    Object.assign(music.cache.audio, { exists: () => true });
+    for (const listener of arrived) listener();
     expect(add).not.toHaveBeenCalled();
+  });
+
+  it("stays silent until the browser lets sound out, so nothing piles up for the first press", () => {
+    const { music, add } = sceneWithAudio();
+    const context = { state: "suspended" };
+    Object.assign(music.sound, { context });
+    music.playAnimationSound("threat-added");
+    expect(add).not.toHaveBeenCalled();
+
+    context.state = "running";
+    music.playAnimationSound("token-lands");
+    expect(add).toHaveBeenCalledOnce();
+  });
+
+  it("loads every take ahead of time, and nothing while the sounds are off", () => {
+    const { music, loads } = sceneWithAudio(false);
+    settings.sound = false;
+    music.prepareAnimationSounds();
+    expect(loads).not.toHaveBeenCalled();
+
+    settings.sound = true;
+    music.prepareAnimationSounds();
+    const files = ANIMATION_SOUNDS.flatMap(animationSoundFiles).map((file) => `sfx:${file}`);
+    expect(loads.mock.calls.map(([key]) => key)).toEqual(files);
   });
 });

@@ -79,8 +79,8 @@ const SOUND_EFFECT_URLS: Readonly<Record<SoundEffect, string>> = {
 };
 
 /**
- * The table animations' sounds, by file name (`view/animation-sounds.ts`). Never inlined: most are under Vite's inline
- * limit, and the loaders want a file.
+ * The table animations' sounds, by file name (`view/animation-sounds.ts`). Never inlined, as Vite does with the
+ * smallest: the loaders want a file.
  */
 const ANIMATION_SOUND_URLS = new Map(
   Object.entries(
@@ -162,7 +162,7 @@ export interface MusicController {
   /**
    * One of the table animations' sounds, right now. Returns the way to cut it short, for an animation that is skipped.
    * Silent with Sound off, under reduced motion (the movement it belongs to does not play), and while its file is
-   * still loading, since a late one would land on the wrong moment.
+   * still loading or the browser still waits for a first press, since a late one would land on the wrong moment.
    */
   playAnimationSound(sound: AnimationSound): () => void;
   syncSettings(settings: Settings): void;
@@ -454,6 +454,8 @@ export class MusicScene extends Phaser.Scene implements MusicController {
   }
 
   prepareAnimationSounds(): void {
+    const { sound, reducedMotion } = appSession().settings;
+    if (!sound || reducedMotion) return;
     for (const file of ANIMATION_SOUNDS.flatMap(animationSoundFiles))
       this.#fetch(`sfx:${file}`, animationSoundUrl(file));
   }
@@ -468,7 +470,10 @@ export class MusicScene extends Phaser.Scene implements MusicController {
       this.#fetch(key, animationSoundUrl(file));
       return () => {};
     }
-    const voice = this.#add(key, { volume: musicGainOf(effectsVolume, ANIMATION_SOUND_VOLUME) });
+    if (!this.#audible(key)) return () => {};
+    const level = musicGainOf(effectsVolume, ANIMATION_SOUND_VOLUME);
+    const voice = this.#add(key, { volume: level });
+    this.#levels.set(voice, level);
     let done = false;
     const finish = (): void => {
       done = true;
@@ -480,13 +485,23 @@ export class MusicScene extends Phaser.Scene implements MusicController {
     return () => {
       if (done) return;
       done = true;
-      this.tweens.add({ targets: voice, volume: 0, duration: ANIMATION_SOUND_FADE_MS, onComplete: finish });
+      this.#fade(voice, 0, ANIMATION_SOUND_FADE_MS, finish);
     };
   }
 
   /** Whether `key`'s audio is loaded, in the shell (the Linux app) or in Phaser's cache. */
   #loaded(key: string): boolean {
     return (nativeAudio()?.has(key) ?? false) || this.cache.audio.exists(key);
+  }
+
+  /**
+   * Whether `key` would be heard now. Until the first press, browsers hold Web Audio still, and everything started
+   * meanwhile would come out at once at that press.
+   */
+  #audible(key: string): boolean {
+    if (nativeAudio()?.has(key)) return true;
+    const { context } = this.sound as { readonly context?: AudioContext };
+    return !context || context.state === "running";
   }
 
   /** A sound for `key`: the native one when the shell holds the file, else Phaser's. */

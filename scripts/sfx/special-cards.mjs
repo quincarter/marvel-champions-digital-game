@@ -9,7 +9,6 @@ export const SPECIAL_RECIPES = {
   // Shared by many cards
   "card-lands": {
     level: -23,
-    hit: 0.03,
     files: 2,
     make: (seed) =>
       new Mix(0.9)
@@ -19,7 +18,6 @@ export const SPECIAL_RECIPES = {
   },
   "word-stamp": {
     level: -18,
-    hit: 0.03,
     make: (seed) =>
       new Mix(0.75)
         .add(drum(seed, { from: 200, to: 66, decay: 0.12, grit: 1, dull: 1300 }), 0.01, 1)
@@ -28,7 +26,6 @@ export const SPECIAL_RECIPES = {
   },
   triumph: {
     level: -20,
-    hit: 0.16,
     make: (seed) =>
       new Mix(1.3)
         .add(shape(brass(0.3, [392, 494]), pluck(0.012, 0.07)), 0, 0.45)
@@ -41,7 +38,6 @@ export const SPECIAL_RECIPES = {
   // Heroes with extra decks
   "ninja-blade": {
     level: -22,
-    hit: 0.09,
     make: (seed) =>
       new Mix(0.9)
         .add(whoosh(0.2, 0.08, seed, { low: 1200, high: 5200, q: 1.6 }), 0, 0.9, leftToRight(0.2))
@@ -59,7 +55,6 @@ export const SPECIAL_RECIPES = {
   },
   "weather-sun": {
     level: -23,
-    hit: 0.5,
     make: (seed) =>
       new Mix(1.7)
         .add(
@@ -80,7 +75,6 @@ export const SPECIAL_RECIPES = {
   },
   "weather-wind": {
     level: -21,
-    hit: 0.55,
     make(seed) {
       // Two gusts, with a whistle riding the bigger one.
       const howl = filter(
@@ -108,7 +102,6 @@ export const SPECIAL_RECIPES = {
   },
   "weather-thunder": {
     level: -23,
-    hit: 0.6,
     make: (seed) =>
       new Mix(1.6)
         .add(
@@ -144,7 +137,6 @@ export const SPECIAL_RECIPES = {
   },
   lightning: {
     level: -15,
-    hit: 0.02,
     make(seed) {
       const mix = new Mix(1.6);
       // Three cracks close together, then the roll.
@@ -189,7 +181,6 @@ export const SPECIAL_RECIPES = {
   },
   "weather-blizzard": {
     level: -22,
-    hit: 0.5,
     make(seed) {
       const howl = (hz, q) =>
         shape(
@@ -221,7 +212,6 @@ export const SPECIAL_RECIPES = {
   // Deadpool's games
   "line-pop": {
     level: -23,
-    hit: 0.02,
     files: 3,
     // Three notes of one chord, so any order of the takes sounds right.
     make(seed) {
@@ -249,7 +239,6 @@ export const SPECIAL_RECIPES = {
   // Team-ups, captured allies and Infinity Stones
   "team-up": {
     level: -16,
-    hit: 0.03,
     make: (seed) =>
       new Mix(1.3)
         .add(thud(0.6, seed, { from: 180, to: 52, decay: 0.14, grit: 1, dull: 1500 }), 0.01, 1)
@@ -259,7 +248,6 @@ export const SPECIAL_RECIPES = {
   },
   "ally-captured": {
     level: -19,
-    hit: 0.03,
     make: (seed) =>
       // The card, then the lock behind it.
       new Mix(0.8)
@@ -271,7 +259,6 @@ export const SPECIAL_RECIPES = {
   },
   "stone-glow": {
     level: -23,
-    hit: 0.7,
     make(seed) {
       const pitch = glide([
         [0, 82],
@@ -317,7 +304,6 @@ export const SPECIAL_RECIPES = {
   },
   "stone-set": {
     level: -16,
-    hit: 0.03,
     make: (seed) =>
       new Mix(1.6)
         .add(thud(0.8, seed, { from: 160, to: 41, decay: 0.2, grit: 0.8, dull: 1100 }), 0.01, 1.1)
@@ -329,7 +315,6 @@ export const SPECIAL_RECIPES = {
   // Galaxy's Most Wanted
   "ship-swoop": {
     level: -19,
-    hit: 0.42,
     make(seed) {
       const swell = line([
         [0, 0],
@@ -354,7 +339,6 @@ export const SPECIAL_RECIPES = {
   },
   "ship-blast": {
     level: -14,
-    hit: 0.03,
     make: (seed) =>
       new Mix(1.6)
         .add(thud(1, seed, { from: 140, to: 36, decay: 0.26, grit: 1.1, dull: 1100 }), 0.01, 1.2)
@@ -378,7 +362,6 @@ export const SPECIAL_RECIPES = {
   // The other campaigns
   "spell-tick": {
     level: -25,
-    hit: 0.02,
     files: 2,
     make: (seed) =>
       new Mix(0.4)
@@ -395,7 +378,6 @@ export const SPECIAL_RECIPES = {
   },
   "spell-goes-off": {
     level: -16,
-    hit: 0.1,
     make: (seed) =>
       new Mix(1.4)
         .add(whoosh(0.16, 0.1, seed, { low: 500, high: 4200, tail: 0.04 }), 0, 0.8)
@@ -419,7 +401,6 @@ export const SPECIAL_RECIPES = {
   },
   "glider-flight": {
     level: -20,
-    hit: 0.45,
     make(seed) {
       const swell = line([
         [0, 0],
@@ -451,7 +432,6 @@ export const SPECIAL_RECIPES = {
   },
   "bell-rings": {
     level: -17,
-    hit: 0.04,
     make: (seed) =>
       new Mix(2.6)
         .add(slap(seed, { bright: 1900, body: 240, weight: 0.6, decay: 0.014 }), 0.01, 0.5)
@@ -474,7 +454,6 @@ export const SPECIAL_RECIPES = {
   },
   "lock-off": {
     level: -21,
-    hit: 0.03,
     make: (seed) =>
       new Mix(0.6)
         .add(clank(880, 0.03), 0.01, 0.6)
@@ -485,7 +464,6 @@ export const SPECIAL_RECIPES = {
   },
   "cell-opens": {
     level: -20,
-    hit: 0.62,
     make(seed) {
       const swell = line([
         [0, 0],
@@ -508,7 +486,6 @@ export const SPECIAL_RECIPES = {
   },
   "rooftop-climb": {
     level: -22,
-    hit: 0.32,
     make: (seed) =>
       new Mix(0.95)
         .add(whoosh(0.46, 0.34, seed, { low: 240, high: 3200, tail: 0.12 }), 0, 1)
@@ -518,7 +495,6 @@ export const SPECIAL_RECIPES = {
   },
   "wheel-spin": {
     level: -22,
-    hit: 0.1,
     make(seed) {
       const mix = new Mix(1.3).add(whoosh(0.7, 0.15, seed, { low: 300, high: 1700 }), 0, 0.4);
       // The pegs click past, slowing to a stop at 1.1 s.
@@ -536,7 +512,6 @@ export const SPECIAL_RECIPES = {
   },
   enthralled: {
     level: -22,
-    hit: 0.42,
     make(seed) {
       const swell = line([
         [0, 0],

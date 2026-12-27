@@ -175,8 +175,8 @@ export const scatter = (seconds, seed, density, hz, most = 90) => {
   let spark = 0;
   const hiss = filter(white(seconds, seed + 1), "band", hz, 1.4);
   return hiss.map((x, i) => {
-    const t = i / 44_100;
-    if (Math.abs(next()) < (density(t) * most) / 44_100) spark = 0.4 + Math.abs(next()) * 0.6;
+    const t = i / RATE;
+    if (Math.abs(next()) < (density(t) * most) / RATE) spark = 0.4 + Math.abs(next()) * 0.6;
     spark *= 0.9965;
     return x * spark;
   });

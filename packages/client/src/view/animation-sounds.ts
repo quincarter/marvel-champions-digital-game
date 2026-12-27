@@ -4,11 +4,14 @@
  *
  * A name is a movement starting or something landing, never a whole animation, so an animation calls each one from the
  * step it belongs to and a changed timing cannot leave a sound behind. An attack's hit on an enemy and a thwart's on a
- * scheme are the game's own `basic-attack` and `basic-thwart` (`view/sound-effects.ts`).
+ * scheme are the game's own `basic-attack` and `basic-thwart` (`view/sound-effects.ts`). Where a movement's sound has a
+ * moment of its own to line up with, the name says when that is, counted from the start of the sound.
  */
 export type AnimationSound =
   // Setting up
+  /** 1.1 s of rolling, then it settles. */
   | "mat-roll"
+  /** They stop 500 ms in. */
   | "sides-slide-in"
   | "layout-switch"
   | "card-held-up"
@@ -18,25 +21,33 @@ export type AnimationSound =
   | "token-lands"
   // A turn
   | "card-spent"
+  /** Start it 380 ms before the hit. */
   | "lunge"
   | "event-rise"
   | "event-strike"
   | "card-discarded"
   // The villain phase
+  /** It arrives 240 ms in. */
   | "phase-banner"
+  /** It stops 460 ms in. */
   | "villain-panel"
   | "threat-added"
+  /** It turns 120 ms in. */
   | "card-flipped"
+  /** It turns 120 ms in. */
   | "encounter-reveal"
   | "boost-bonus"
   | "villain-strike"
   // Changing form
+  /** It turns 230 ms in. */
   | "form-change"
+  /** Start it 740 ms before `giant-lands`. */
   | "form-grow"
   | "giant-lands"
   | "form-shrink"
   | "form-pop"
   | "form-solid"
+  /** It peaks 700 ms in. */
   | "form-phase"
   | "form-energy"
   // Speech bubbles, and the stacks on phones
@@ -59,19 +70,26 @@ export type AnimationSound =
   // Team-ups, captured allies and Infinity Stones
   | "team-up"
   | "ally-captured"
+  /** It peaks 700 ms in. */
   | "stone-glow"
   | "stone-set"
   // Galaxy's Most Wanted
+  /** It passes 420 ms in. */
   | "ship-swoop"
   | "ship-blast"
   // The other campaigns
   | "spell-tick"
+  /** The burst is 90 ms in. */
   | "spell-goes-off"
+  /** It passes 450 ms in. */
   | "glider-flight"
   | "bell-rings"
   | "lock-off"
+  /** The bars stop 610 ms in. */
   | "cell-opens"
+  /** It arrives 420 ms in. */
   | "rooftop-climb"
+  /** It stops 1.1 s in. */
   | "wheel-spin"
   | "enthralled";
 
