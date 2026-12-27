@@ -10,43 +10,33 @@ import { ink, statHue, status, surface, typeRole } from "../../tokens.js";
 import { cssOf, textStyle } from "../../ui/theme.js";
 import { fitText, hatchRect, starPoints } from "../../ui/widgets.js";
 import type { BoardModel, StatTile } from "../../view/board-model.js";
-import { basicPowersLayout, burstPoints, type PowerBurst, type PowerCell } from "../../view/basic-powers-layout.js";
+import { basicPowersLayout, burstPoints, type PowerCell } from "../../view/basic-powers-layout.js";
+import { powersShown } from "../../view/basic-powers.js";
 import type { Rect } from "../../view/layout.js";
 import type { BoardDrawContext } from "./context.js";
 import { drawBasicButton, type BasicFace } from "./basic-button.js";
 
-const POWERS = ["thwart", "attack", "recover", "defend"] as const;
-const STAT_OF = { thwart: "THW", attack: "ATK", recover: "REC", defend: "DEF" } as const;
 const BURST_HUE = { thwart: statHue.thw, attack: statHue.atk, recover: statHue.rec, defend: statHue.def } as const;
 
 export function drawBasicPowers(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
   const { scene, marks } = ctx;
   const { offTurnSeat, peekSeat, game } = appSession().store.state;
-  // Nothing is this seat's to press while a game is only watched or replayed, while the table waits on an answer (who
-  // defends), off its turn, over a teammate's side, or once it is out.
-  const live =
-    !ctx.replay &&
-    !ctx.actionsHeld &&
-    !game?.pendingChoice &&
-    offTurnSeat === null &&
-    peekSeat === null &&
-    !model.meOut;
-
-  // A power is shown when the identity has its number or someone could use it (an ally while the identity is an
-  // alter-ego); the order is Thwart, Attack, Recover, then DEF.
-  const statOf = (key: PowerBurst): StatTile | undefined => model.me.stats.find((tile) => tile.label === STAT_OF[key]);
+  const { live, powers } = powersShown({
+    stats: model.me.stats,
+    ...(marks ? { basics: marks.basics } : {}),
+    replay: Boolean(ctx.replay),
+    held: Boolean(ctx.actionsHeld),
+    choicePending: Boolean(game?.pendingChoice),
+    otherSeat: offTurnSeat !== null || peekSeat !== null,
+    out: Boolean(model.meOut),
+  });
   const { cells, flip } = basicPowersLayout(
     rect,
-    POWERS.filter((key) => {
-      if (statOf(key)) return true;
-      if (!live || key === "defend") return false;
-      const state = marks?.basics.find((basic) => basic.action === key);
-      return Boolean(state?.enabled || state?.loading);
-    }),
+    powers.map((power) => power.key),
   );
 
   for (const cell of cells) {
-    const stat = statOf(cell.key);
+    const stat = powers.find((power) => power.key === cell.key)?.stat;
     if (stat) ctx.frame.statRects.set(`${model.me.instanceId}:${stat.label}`, squareOf(cell));
     if (live && cell.key !== "defend") {
       drawBasicButton(ctx, model, cell.key, {
