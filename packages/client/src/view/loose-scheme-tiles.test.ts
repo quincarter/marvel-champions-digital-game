@@ -5,9 +5,11 @@ import {
   looseSchemeTiles,
   MAIN_SCHEME_ART,
   MAIN_TILE_MAX_WIDTH,
+  placeTileLines,
   SIDE_SCHEME_ART,
   SIDE_TILE_MIN_WIDTH,
   schemeTileLines,
+  tileTextPlace,
   TILE_ROW_GAP,
   windowCrop,
 } from "./loose-scheme-tiles.js";
@@ -102,6 +104,47 @@ const scheme = {
   ],
   attachments: [chip("a1"), chip("a2")],
 } as unknown as SchemePanel;
+
+describe("placeTileLines", () => {
+  // A 275x96 main tile.
+  const place = tileTextPlace({ x: 0, y: 0, width: 275, height: 96 }, 275, false);
+  const ability = { text: "▶ Use it", usable: true };
+
+  it.each([false, true])("shows the ability and the urgent note together (tall bar: %s)", (tall) => {
+    const at = tileTextPlace({ x: 0, y: 0, width: 275, height: 96 }, 275, tall);
+    const lines = schemeTileLines({ ...scheme, icons: [], attachments: [] }, { ability, live: new Set() });
+    const placed = placeTileLines(at.area, at.cover, lines);
+    lines.forEach((line, i) => {
+      if (line.kind === "note" || (line.kind === "text" && line.tone === "ability"))
+        expect(placed.slots[i]).not.toBeNull();
+    });
+  });
+
+  it("says the stage in full only when every line then has a slot", () => {
+    const bare = { ...scheme, icons: [], areaNotes: [], attachments: [] };
+    const roomy = placeTileLines(place.area, place.cover, schemeTileLines(bare, { ability: null, live: new Set() }));
+    expect(roomy.lines[0]).toMatchObject({ text: "Main scheme 1B · +1 per round" });
+    const crowded = placeTileLines(place.area, place.cover, schemeTileLines(scheme, { ability, live: new Set() }));
+    expect(crowded.hidden).toBeGreaterThan(0);
+    expect(crowded.lines[0]).toMatchObject({ text: "1B · +1 per round · Hazard +1 card" });
+  });
+
+  it("never hides a higher rank behind a lower one that was given its room", () => {
+    const lines = schemeTileLines(scheme, { ability, live: new Set() });
+    for (let width = 100; width <= 460; width += 7) {
+      const at = tileTextPlace({ x: 0, y: 0, width, height: 96 }, width, false);
+      const placed = placeTileLines(at.area, at.cover, lines);
+      // Without the lines below a hidden one ("+N more" still there for them), it is still hidden: they took nothing.
+      const rest = { ...lines[0]!, rank: 99, height: () => 999 };
+      placed.lines.forEach((_line, i) => {
+        if (placed.slots[i]) return;
+        const above = lines.filter((other) => other.rank <= lines[i]!.rank);
+        const alone = placeTileLines(at.area, at.cover, [...above, rest]);
+        expect(alone.slots[above.indexOf(lines[i]!)], `width ${width}`).toBeNull();
+      });
+    }
+  });
+});
 
 describe("schemeTileLines", () => {
   it("joins the stage, the per-round figure and the icons into one strip", () => {

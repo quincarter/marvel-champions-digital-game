@@ -13,7 +13,13 @@ import { countTween } from "../../../ui/bound-tween.js";
 import { fillCardShape, paintCardPanel, strokeCardShape } from "../../../ui/card-frame.js";
 import { textStyle } from "../../../ui/theme.js";
 import { fitWrapped, label, paintThreatMeter } from "../../../ui/widgets.js";
-import { scenarioAreaTag, type BoardModel, type SchemePanel } from "../../../view/board-model.js";
+import {
+  attachmentChipDamageTag,
+  attachmentChipText,
+  scenarioAreaTag,
+  type BoardModel,
+  type SchemePanel,
+} from "../../../view/board-model.js";
 import { environmentAttachmentStrips } from "../../../view/environment-layout.js";
 import { footStripLayout } from "../../../view/foot-strip-layout.js";
 import type { RowDrag } from "../../../view/hand-scroll.js";
@@ -374,6 +380,38 @@ function drawTileLine(
   }
 }
 
+/** A live card's button in the grid that covers the tile: its name, ringed as a card is, pressed as the card is. */
+function drawLiveCell(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  chip: SchemePanel["attachments"][number],
+  dim: number,
+): () => void {
+  const { scene } = ctx;
+  const card = chip.instanceId;
+  const selection = ctx.controller.selection;
+  const g = scene.add.graphics();
+  paintCardPanel(g, rect, targetState(selection, card));
+  g.fillStyle(surface.ink.hex, 0.95 * dim).fillRect(rect.x + 2, rect.y + 2, rect.width - 4, rect.height - 4);
+  const damage = attachmentChipDamageTag(chip);
+  // No marker for "usable": every cell of the grid can be pressed, and a narrow one has room for the name only.
+  const words = [attachmentChipText(chip), ...(damage ? [damage] : [])].join(" · ");
+  const name = label(
+    scene,
+    rect.x + rect.width / 2,
+    rect.y + rect.height / 2,
+    words,
+    typeRole.label,
+    surface.paper.hex,
+    dim,
+  )
+    .setOrigin(0.5)
+    .setAlign("center");
+  fitWrapped(name, rect.width - 8, rect.height >= 30 ? 2 : 1, typeRole.label.size);
+  ctx.frame.hitRects.set(card, rect);
+  return () => ctx.makeTapTarget(rect, card, () => ctx.controller.onCharacterTap(card));
+}
+
 /** The "+N more" strip: Inspect of the scheme, which steps on to what is attached to it. */
 function drawMoreLine(
   ctx: BoardDrawContext,
@@ -385,7 +423,8 @@ function drawMoreLine(
 ): () => void {
   const id = scheme.instanceId;
   drawFootStrip(ctx.scene, rect, text, "note", dim);
-  const open = (): void => ctx.inspect(id, [id, ...scheme.attachments.map((chip) => chip.instanceId)]);
+  // With no list of its own, Inspect steps through all of the scheme: what is attached and what is tucked.
+  const open = (): void => ctx.inspect(id);
   const card = hidden[0];
   // With a card left out the strip is its place, as "+N attached" is; else it is part of the scheme's own.
   if (!card) return () => ctx.makeTapTarget(rect, id, open, undefined, undefined, undefined, "answer", id);
@@ -420,20 +459,26 @@ function drawSchemeTile(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel):
     ability: ability ? { text: ability, usable: usable !== null } : null,
     live,
   });
-  const placed = placeTileLines(place.area, lines, place.reach);
+  const placed = placeTileLines(place.area, place.cover, lines);
   const targets: (() => void)[] = [];
   const hidden: InstanceId[] = [];
-  lines.forEach((line, index) => {
-    const slot = placed.slots[index];
-    if (!slot) {
-      if (line.kind === "attachments") hidden.push(...line.attachments.map((chip) => chip.instanceId));
-      return;
-    }
-    const register = drawTileLine(ctx, slot, scheme, line, dim);
-    if (register) targets.push(register);
-  });
-  if (placed.more)
-    targets.push(drawMoreLine(ctx, placed.more, scheme, t("scheme.more", { count: placed.hidden }), hidden, dim));
+  // Drawn after the name and the bar: the live cards' grid lies over the name.
+  const drawLines = (): void => {
+    placed.lines.forEach((line, index) => {
+      const slot = placed.slots[index];
+      if (!slot) {
+        if (line.kind === "attachments") hidden.push(...line.attachments.map((chip) => chip.instanceId));
+        return;
+      }
+      const register =
+        placed.grid && line.kind === "attachments"
+          ? drawLiveCell(ctx, slot, line.attachments[0]!, dim)
+          : drawTileLine(ctx, slot, scheme, line, dim);
+      if (register) targets.push(register);
+    });
+    if (placed.more)
+      targets.push(drawMoreLine(ctx, placed.more, scheme, t("scheme.more", { count: placed.hidden }), hidden, dim));
+  };
   const plate = scene.add.graphics();
   const name = label(scene, rect.x + 10, place.nameY, scheme.name, typeRole.rowTitle, surface.paper.hex, dim).setOrigin(
     0,
@@ -442,6 +487,7 @@ function drawSchemeTile(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel):
   fitWrapped(name, width - 20, 1, typeRole.rowTitle.size);
   plate.fillStyle(surface.ink.hex, 0.85 * dim).fillRect(rect.x + 2, place.nameY - 10, name.width + 16, 20);
   drawThreatBar(ctx, { ...rect, width }, scheme, dim);
+  drawLines();
   ctx.makeTapTarget(rect, id, () => ctx.controller.onCharacterTap(id));
   for (const register of targets) register();
 }
