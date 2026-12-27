@@ -202,6 +202,8 @@ export interface TransportLayoutOptions {
   readonly live?: boolean;
 }
 
+/** The line over the bar that says what is being watched. */
+export const TRANSPORT_BANNER_HEIGHT = 22;
 const BUTTON = 40;
 const GAP = 4;
 const PAD = 8;
@@ -224,7 +226,7 @@ export function transportLayout(bar: Rect, options: TransportLayoutOptions = {})
 }
 
 function baseLayout(bar: Rect, options: TransportLayoutOptions): TransportLayout {
-  const bannerHeight = options.bannerHeight ?? 22;
+  const bannerHeight = options.bannerHeight ?? TRANSPORT_BANNER_HEIGHT;
   const controls = new Map<TransportControl, Rect>();
   const banner: Rect = {
     x: bar.x,

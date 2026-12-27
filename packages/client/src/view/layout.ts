@@ -268,6 +268,11 @@ export interface LayoutOptions {
    * the action bar zone, which a replay has no use for, gives its height back to the table.
    */
   readonly replayBar?: number;
+  /**
+   * A replay is watched: its controls take the action bar zone (`transportLayout` in `view/replay-transport-model.ts`),
+   * which then has to be as wide as the table, with room over it for their banner.
+   */
+  readonly replay?: boolean;
   /** Seats in the game. A solo game has no team strip. */
   readonly playerCount: number;
   /**
