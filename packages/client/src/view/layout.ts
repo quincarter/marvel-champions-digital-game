@@ -249,6 +249,11 @@ export interface BoardLayout {
    * the question is a strip over the hand.
    */
   readonly prompt?: Rect;
+  /**
+   * On a phone, where a target's question may lie while the targets are picked on the table: over the row of buttons,
+   * growing over the hand no higher than `cap`. Absent: the full-screen list asks it.
+   */
+  readonly targetFoot?: { readonly box: Rect; readonly cap: number };
   /** The strip along the foot of the screen that `LayoutOptions.villainFoot` keeps for the villain phase. */
   readonly villainFoot?: Rect;
   /**

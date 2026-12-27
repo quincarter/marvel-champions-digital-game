@@ -22,6 +22,7 @@ import type { CardArt } from "../../art/card-art.js";
 import type { GlyphHints } from "../../ui/glyph-hints.js";
 import type { McButton, McSelectionRing } from "../../ui/widgets.js";
 import type { Highlights } from "../../view/highlights.js";
+import type { TagRoom } from "../../view/picture-tile.js";
 import type { BoardLayout, FormFactor, Rect } from "../../view/layout.js";
 import type { BoardController } from "./controller.js";
 import type { HandScroll } from "./hand.js";
@@ -89,6 +90,8 @@ export interface BoardFrame {
   readonly statRects: Map<string, Rect>;
   /** The top of what is written over each character drawn as a whole side of the table: its name, numbers and notes. */
   readonly sideStackTops: Map<InstanceId, number>;
+  /** Where a word about a card may lie on its picture tile (`view/picture-tile.ts`). */
+  readonly tagRooms: Map<InstanceId, TagRoom>;
   /**
    * Each pile box drawn this draw, by `pileKey`: where a card moving into or
    * out of a pile travels to or from (`motion.ts#pileAnchor`).
@@ -188,6 +191,7 @@ export const emptyFrame = (): BoardFrame => ({
   tiled: new Set(),
   statRects: new Map(),
   sideStackTops: new Map(),
+  tagRooms: new Map(),
   pileRects: new Map(),
   handTurns: new Map(),
   handStrip: [],

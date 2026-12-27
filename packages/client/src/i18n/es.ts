@@ -2063,6 +2063,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "board.from.aCardInPlay": "una carta en juego",
   "board.from.inDiscard": "en tu descarte",
   "choice.chooseOneOption": "elige una opción para continuar",
+  "board.aim.outOfSight": "Objetivos fuera de la vista: {count}. Desplaza la mesa para verlos.",
   "board.aim.toAttack": "Elige un objetivo que atacar",
   "board.aim.toThwart": "Elige un plan en el que intervenir",
   "board.aim.toRecover": "Elige un objetivo para recuperar",

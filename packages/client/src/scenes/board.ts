@@ -330,7 +330,9 @@ import { scenarioAreaPile } from "../view/scenario-area-pile.js";
 import { drawTargetingPanel, TargetingScrollState, type TargetingHover } from "./board/targeting-panel.js";
 import {
   drawTableTargeting,
+  planPhoneTargeting,
   planTableTargeting,
+  type PhoneTargetPlace,
   type TableTargetMarks,
   type TableTargetPlan,
 } from "./board/table-targeting.js";
@@ -3320,6 +3322,9 @@ export class BoardScene extends Phaser.Scene {
       setTapOccluders(this, []);
     }
     part("hand", () => drawHand(ctx, zones.hand, model, promptRect));
+    // The box is sized once the cards are placed; until then its row is claimed, so the bar under it says nothing.
+    if (layout.targetFoot && this.#controller.selection.kind === "targeting")
+      this.#frame.promptBox = layout.targetFoot.box;
     const { basics } = layout;
     if (basics) part("basics", () => drawBasicPowers(ctx, basics, model));
     part("actionBar", () => drawActionBar(ctx, zones.actionBar, model, { powersElsewhere: basics !== undefined }));
@@ -3648,8 +3653,13 @@ export class BoardScene extends Phaser.Scene {
       }
       // The panel covers the box, which still asks under its scrim (`hand.ts` left it to this draw).
       drawTargetPrompt(ctx, box, asked.prompt);
+    } else if (asked.kind === "targeting" && this.#drawPhoneTargeting(ctx, viewport, top)) {
+      this.#targetingPanelUp = false;
+      this.#targetingScroll.forget();
+      return false;
     } else this.#tableQuestion = null;
     this.#targetingPanelUp = this.#drawTargetingPanelIfAsked(ctx, viewport, top);
+    if (this.#targetingPanelUp && !box) this.#tableQuestion = null;
     // A closed panel's scroll goes with it: the next question starts at the top, even with the same cards (PR #992).
     if (!this.#targetingPanelUp) this.#targetingScroll.forget();
     return this.#targetingPanelUp;
@@ -3676,6 +3686,56 @@ export class BoardScene extends Phaser.Scene {
     return true;
   }
 
+  /** The targets picked on a phone's own table, each with its outcome on it; false when the panel is to ask. */
+  #drawPhoneTargeting(ctx: BoardDrawContext, viewport: Rect, top: number): boolean {
+    const foot = this.#layout?.targetFoot;
+    const selection = this.#controller.selection;
+    const panel = foot && selection.kind === "targeting" ? this.#controller.targetingPanel() : null;
+    if (!foot || !panel || selection.kind !== "targeting") return false;
+    const placeOf = (id: InstanceId) => this.#phoneTargetPlace(id);
+    const byTable = (id: InstanceId): boolean => this.#outOfWindow(id);
+    const plan = planPhoneTargeting(ctx, foot.box, foot.cap, panel, selection.prompt, placeOf, byTable);
+    if (plan !== null && this.#drawTableTargetingIfShown(ctx, viewport, top, plan)) return true;
+    this.#frame.promptBox = null;
+    return false;
+  }
+
+  /** Whether the table is scrolled so that this card is not all in its window. */
+  #outOfWindow(id: InstanceId): boolean {
+    const layout = this.#layout;
+    const rect = this.#cardRect(id);
+    return layout !== null && layout.maxScroll > 0 && rect !== undefined && !fullyInWindow(rect, layout.tableWindow);
+  }
+
+  #phoneTargetPlace(id: InstanceId): PhoneTargetPlace | undefined {
+    const shown = this.#cardRect(id);
+    const full = this.#frame.hoverSizeRects.get(id) ?? shown;
+    if (!full) return undefined;
+    return { full, inView: shown !== undefined && shown.width >= full.width - 2 && !this.#outOfWindow(id) };
+  }
+
+  /** A target only partly in view, whose outcome is not: a finger's press brings it in, and the next one picks it. */
+  #bringsIntoView(id: InstanceId): boolean {
+    const layout = this.#layout;
+    const selection = this.#controller.selection;
+    if (!layout?.targetFoot || !this.#tableTargets || inputDevice().mode !== "touch") return false;
+    if (selection.kind !== "targeting" || !selection.action.targets.includes(id)) return false;
+    if (this.#phoneTargetPlace(id)?.inView !== false) return false;
+    const rect = this.#cardRect(id);
+    if (rect && this.#outOfWindow(id)) {
+      const next = clampScroll(
+        revealScroll(layout.scrollY, rect, layout.tableWindow, layout.maxScroll),
+        layout.maxScroll,
+      );
+      if (next === layout.scrollY) return false;
+      this.#scrollTableTo(next);
+      return true;
+    }
+    if (this.#scrollRowOf(id)?.revealCard(id) !== true) return false;
+    this.#scrollDirty = true;
+    return true;
+  }
+
   /** A target question's prompt box, sized for everything it may say; null when the panel is to ask it. */
   #planTableTargets(ctx: BoardDrawContext, box: Rect, height: number): TableTargetPlan | null {
     const selection = this.#controller.selection;
@@ -3699,6 +3759,7 @@ export class BoardScene extends Phaser.Scene {
       hasPromptBox: true,
       kind: selection.kind,
       inputMode: inputDevice().mode,
+      outcomesShown: plan.tags !== undefined,
       targets: selection.action.targets,
       pressableOnTable: (id) => this.#pressAnswers.has(id) && this.#cardRect(id) !== undefined && !covered(id),
       inScrollingRow: (id) => this.#scrollRowOf(id) !== null && !covered(id),
@@ -5770,7 +5831,11 @@ export class BoardScene extends Phaser.Scene {
         const mark = this.#villainMarks.find((entry) => entry.instanceId === id);
         if (mark) return mark.onPress();
         const answers = host ? tapAnswersFor(this.#controller.selection, id, host) : id;
+        if (modeTap !== "own" && this.#bringsIntoView(answers)) return;
+        // With no pointer to rest on it, a card that cannot be chosen says why when it is pressed.
+        if (this.#tableTargets && this.#tablePointable.includes(answers)) this.#targetingHoverId = answers;
         if (modeTap === "own" || !this.#controller.tapInMode(answers)) onTap?.();
+        else if (this.#tableTargets && this.#controller.selection.kind === "targeting") this.#draw();
       },
       onInspect: () => this.#inspect(id),
       onHoldPeek: (pointer) => this.#startPeek(id, pointer),

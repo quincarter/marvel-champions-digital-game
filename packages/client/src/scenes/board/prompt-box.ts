@@ -12,7 +12,7 @@ import { addPressShield } from "../../ui/press-shield.js";
 import { fitText, fitWrapped, McButton, type McButtonOptions } from "../../ui/widgets.js";
 import { appSession } from "../../session.js";
 import type { Rect } from "../../view/layout.js";
-import { promptBoxLayout, type PromptBoxLayout } from "../../view/prompt-box-layout.js";
+import { promptBoxLayout, promptWordsWidth, type PromptBoxLayout } from "../../view/prompt-box-layout.js";
 import { addBarButton, addBarCancel } from "./bar-stops.js";
 import { focusKey } from "./selection.js";
 import type { BoardDrawContext } from "./context.js";
@@ -56,6 +56,8 @@ export interface BoxPrompt {
    * under a panel with a Cancel of its own, where a key hint would float over the dimmed button.
    */
   readonly cancel?: BoxButton & { readonly escape?: false; readonly glyph?: false; readonly width?: number };
+  /** The buttons stand beside the words, for a low box across a phone. */
+  readonly beside?: true;
   /** Told where the buttons at the foot landed. */
   readonly placed?: (rects: { readonly primary: Rect | null; readonly cancel: Rect | null }) => void;
 }
@@ -83,13 +85,20 @@ const filled = (): Pick<McButtonOptions, "kind" | "type" | "tint"> => ({
 const buttonWidth = (button: BoxButton & { readonly width?: number }): number =>
   button.width ?? (button.label.length > 14 ? LONG_BUTTON_WIDTH : BUTTON_WIDTH);
 
+const footButtons = (prompt: BoxPrompt): BoxButton[] =>
+  [prompt.primary, prompt.cancel].filter((button) => button !== undefined);
+
 /** The box's title and lines of words, wrapped to its width and not yet placed. */
 function promptWords(ctx: BoardDrawContext, box: Rect, prompt: BoxPrompt) {
   const { scene } = ctx;
-  const inner = box.width - 24;
+  const foot = footButtons(prompt).reduce((sum, button) => sum + buttonWidth(button), 0);
+  const inner = promptWordsWidth(box.width, prompt.beside ? foot : 0);
   const inkHex = surface.inkOnHue.hex;
   const title = scene.add.text(0, 0, prompt.title, textStyle(typeRole.barTitle, inkHex)).setLetterSpacing(1);
-  fitWrapped(title, inner, 3, typeRole.barTitle.size);
+  if (prompt.beside) fitWrapped(title, inner, 1, typeRole.barTitle.size);
+  // One line keeps the box low; a title too long for one is not cut short for that.
+  if (!prompt.beside || title.text !== prompt.title)
+    fitWrapped(title.setText(prompt.title), inner, prompt.beside ? 2 : 3, typeRole.barTitle.size);
 
   // The engine's last refusal, which the action bar under the box would have said (not while paying, as there).
   const error = ctx.controller.selection.kind === "paying" ? null : appSession().store.state.error;
@@ -111,6 +120,7 @@ export function measurePromptBox(ctx: BoardDrawContext, box: Rect, prompt: BoxPr
       title: title.height,
       lines: lines.map((line) => line.height),
       buttons: prompt.cancel ? [buttonWidth(prompt.cancel)] : [],
+      ...(prompt.beside ? { beside: true } : {}),
     },
   );
   title.destroy();
@@ -135,7 +145,7 @@ export function drawPromptBox(ctx: BoardDrawContext, box: Rect, prompt: BoxPromp
   const pips = prompt.progress?.pips ?? 0;
   const progressWidth = progressText ? progressText.width + (pips > 0 ? 10 + pips * (PIP_RADIUS * 2 + PIP_GAP) : 0) : 0;
 
-  const foot: BoxButton[] = [prompt.primary, prompt.cancel].filter((button) => button !== undefined);
+  const foot = footButtons(prompt);
   const layout = promptBoxLayout(box, {
     title: title.height,
     lines: lines.map((line) => line.height),
@@ -151,6 +161,7 @@ export function drawPromptBox(ctx: BoardDrawContext, box: Rect, prompt: BoxPromp
       : {}),
     progress: progressWidth,
     buttons: foot.map(buttonWidth),
+    ...(prompt.beside ? { beside: true } : {}),
   });
 
   const { rect } = layout;

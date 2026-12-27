@@ -67,6 +67,8 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
   const zones: Zones = panelOpen
     ? { ...placed.zones, ...NO_TABLE, log: inset(tableWindow, GUTTER[formFactor]) }
     : { myPiles: null, villain: null, ...placed.zones, log: null };
+  const { hand, actionBar } = zones;
+  const targetFoot = smallScreen && placed.pictureTiles && !placed.prompt && !panelOpen && hand;
   const contentHeight = panelOpen ? tableWindow.height : placed.contentHeight;
   return {
     formFactor,
@@ -91,6 +93,14 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
     // On a phone they stand beside the bar, clear of the log.
     ...(placed.basics && !(panelOpen && rectsOverlap(placed.basics, tableWindow)) ? { basics: placed.basics } : {}),
     ...(placed.prompt && !panelOpen ? { prompt: placed.prompt } : {}),
+    ...(targetFoot
+      ? {
+          targetFoot: {
+            box: { ...area, y: actionBar.y, height: actionBar.height },
+            cap: actionBar.y + actionBar.height - hand.y,
+          },
+        }
+      : {}),
     ...(placed.playSheet && !panelOpen ? { playSheet: placed.playSheet } : {}),
   };
 }

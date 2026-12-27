@@ -15,6 +15,8 @@ export interface TableTargetingQuestion {
   /** The open mode (`Selection.kind`): only an ordinary target pick is answered on the table. */
   readonly kind: string;
   readonly inputMode: InputMode | null;
+  /** Every target's outcome is on show from the start, on its card or in the box. */
+  readonly outcomesShown?: boolean;
   readonly targets: readonly InstanceId[];
   /** A press on the card as drawn now answers the question. */
   readonly pressableOnTable: (id: InstanceId) => boolean;
@@ -24,12 +26,13 @@ export interface TableTargetingQuestion {
 
 /**
  * Whether the targets are picked on the table rather than on the targeting panel. A finger has no hover, so its first
- * press would pick with no outcome seen: touch keeps the panel, which shows every outcome up front. So does a choice
- * with any legal target the table cannot show (not drawn, or folded into a "+N" that only opens the pile).
+ * press would pick with no outcome seen: touch keeps the panel unless the table shows every outcome up front, as the
+ * panel does. So does a choice with any legal target the table cannot show (not drawn, or folded into a "+N" that only opens the pile).
  */
 export function picksOnTable(question: TableTargetingQuestion): boolean {
   const { targets } = question;
-  if (!question.hasPromptBox || question.kind !== "targeting" || question.inputMode === "touch") return false;
+  if (!question.hasPromptBox || question.kind !== "targeting") return false;
+  if (question.inputMode === "touch" && question.outcomesShown !== true) return false;
   return targets.length > 0 && targets.every((id) => question.pressableOnTable(id) || question.inScrollingRow(id));
 }
 
@@ -60,6 +63,42 @@ export function tableTargetWords(panel: TargetingPanel, question: string, active
     .filter((group) => !(refusal && group.label === refusal.label && group.names.length === 1))
     .map((group) => `${group.names.join(", ")} — ${group.label}`);
   return { title: panel.source.label, lines, whyNot };
+}
+
+/** Each target's outcome on a table with no pointer to ask it with: `tags` lie on the cards, `lines` go in the box. */
+export interface TargetOutcomes {
+  readonly tags: ReadonlyMap<InstanceId, string>;
+  readonly lines: readonly string[];
+}
+
+/**
+ * Puts each target's outcome on its own card where `fits` says it can be read there, else in the box by its name, once
+ * for all it is the same for. A card that does not show all of its own state (`saysAll`) has that said in the box too.
+ * Null when the box could not tell two targets apart: they share a name and not an outcome.
+ */
+export function targetOutcomes(
+  panel: TargetingPanel,
+  fits: (id: InstanceId, text: string) => boolean,
+  saysAll: (id: InstanceId) => boolean = () => true,
+): TargetOutcomes | null {
+  const tags = new Map<InstanceId, string>();
+  const boxed = new Map<string, string>();
+  const said = panel.options.map((option) => {
+    const all = saysAll(option.instanceId);
+    const warning = option.warning ? [`! ${option.warning}`] : [];
+    const statuses = all ? [] : (option.statuses ?? []).map(statusWord);
+    const words = [...statuses, ...(all ? (option.outcome ?? option.lines) : option.lines), ...warning];
+    return { id: option.instanceId, name: option.name, words };
+  });
+  for (const { id, name, words } of said) {
+    if (words.length > 0 && saysAll(id) && fits(id, words.join("\n"))) tags.set(id, words.join("\n"));
+    else if (words.length > 0) boxed.set(name, words.join(" "));
+  }
+  // A line in the box speaks for every target of its name.
+  if (said.some(({ name, words }) => (boxed.get(name) ?? words.join(" ")) !== words.join(" "))) return null;
+  const named = new Map<string, string[]>();
+  for (const [name, text] of boxed) named.set(text, [...(named.get(text) ?? []), name]);
+  return { tags, lines: [...named].map(([text, names]) => `${names.join(", ")}: ${text}`) };
 }
 
 /** The most of `whyNot` that `fits` under the box's other words, with "…" for what was cut where that fits too. */

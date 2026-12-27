@@ -6,7 +6,7 @@
 import { VILLAIN_OPEN_DOCK } from "../../view/loose-villain-panel-layout.js";
 import { CARD_ASPECT, CHROME_HEIGHT, scaledHand, scaleOf, type BoardLayout, type Rect } from "../../view/layout.js";
 import { rectHull } from "../../view/rect-hull.js";
-import { replayStrip } from "../../view/replay-transport-model.js";
+import { overReplay } from "../over-replay.js";
 import type { PlacedZones, PlaceInput } from "../table-layout.js";
 import { PHONE } from "./phone-zones.js";
 
@@ -80,16 +80,6 @@ const standardWidths =
       }),
     );
     return widerHero({ ...placed, zones: { ...placed.zones, ...zones } }, input);
-  };
-
-/** A watched replay's controls run along the foot, and the table is laid out in the room above them. */
-const overReplay =
-  (place: (input: PlaceInput) => PlacedZones) =>
-  (input: PlaceInput): PlacedZones => {
-    if (!input.options.replay || input.options.replayBar) return place(input);
-    const strip = replayStrip(input.area);
-    const placed = place({ ...input, area: strip.above });
-    return { ...placed, zones: { ...placed.zones, actionBar: strip.bar } };
   };
 
 /** The table held sideways or on a desktop: each mat one row of cards, the piles at its right end. */
