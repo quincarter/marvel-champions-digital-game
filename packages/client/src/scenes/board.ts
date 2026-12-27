@@ -3846,8 +3846,9 @@ export class BoardScene extends Phaser.Scene {
     // While the table is changing layout a press only ends the change. Pause ends it too, and still opens: straight
     // away, since what Start presses first here (a payment's Confirm) is not to be pressed unseen.
     if (this.#swap.press()) {
-      if (intent === "pause") this.#openPause();
-      return;
+      if (intent !== "pause") return;
+      appSession().store.cancelSeatTake();
+      return this.#openPause();
     }
     // A held stick ends a card's motion too. A decision or Game Over it was holding opens, and takes the press.
     if (this.#motion.loose.finish() && (this.#choiceOpen || this.#toGameOver)) return;

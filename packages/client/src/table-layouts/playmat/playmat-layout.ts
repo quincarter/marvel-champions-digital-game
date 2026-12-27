@@ -100,7 +100,7 @@ export const playmatLayout = (
       ground?.freeMats();
     },
     enter(scene, layout, parts) {
-      const nothing = (): void => {};
+      const nothing = Object.assign((): void => {}, { durationMs: 0 });
       if (isPhone(layout.formFactor)) return onPhone.enter?.(scene, layout, parts) ?? nothing;
       return ground?.enterTable?.(scene, layout, parts, mats) ?? nothing;
     },

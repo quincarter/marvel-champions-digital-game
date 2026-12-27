@@ -228,7 +228,8 @@ export class TableSwap {
       };
       addEventListener("pointerup", lifted, true);
       addEventListener("pointercancel", lifted, true);
-      this.#land();
+      // A box still held from an earlier change ends nothing but itself.
+      if (this.#box === box) this.#land();
     };
     for (const type of PRESSES) box.addEventListener(type, spend, { passive: true });
     this.#host.scene.events?.on("pause", this.#away);
