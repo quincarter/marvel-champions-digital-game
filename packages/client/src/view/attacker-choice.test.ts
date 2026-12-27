@@ -17,7 +17,7 @@ import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import type { SessionConfig } from "../engine/host.js";
 import { SessionStore } from "../store/session-store.js";
-import { powerStatSuffix, powerCancelled, powerEntries, powerSources } from "./attacker-choice.js";
+import { powerStatSuffix, powerCancelled, powerEntries, powerSources, sourcePanelOf } from "./attacker-choice.js";
 
 const RHINO_SOLO: SessionConfig = {
   scenarioId: "rhino",
@@ -90,6 +90,18 @@ describe("powerSources", () => {
     const printed = cardOf(state, ally);
     if (printed?.type !== "ally") throw new Error("expected an ally");
     expect(sources[1]!.consequential).toBe(printed.consequentialDamage.attack);
+  });
+
+  test("asked on the table, each says its number and what going costs, a stun included", async () => {
+    const { state, ally } = withAlly(await intoTurn(), true);
+    const actions = legalActions(state, state.players[0]!.playerId, CORE_DEPS);
+    const sources = powerSources(state, powerEntries(actions, "attack"), "attack", CORE_DEPS);
+    const asked = sourcePanelOf(state, "attack", sources)!;
+    expect(asked.panel.title).toBe("Attack with");
+    expect(asked.panel.options.map((option) => option.instanceId)).toEqual([sources[0]!.instanceId, ally]);
+    expect(asked.panel.options[0]!.outcome!.join(" ")).toMatch(/stun/i);
+    expect(asked.panel.options[1]!.outcome).toEqual([sources[1]!.stat, sources[1]!.shortNote]);
+    expect(sourcePanelOf(state, "attack", [])).toBeNull();
   });
 
   test("with only the hero able to attack there is nothing to pick", async () => {

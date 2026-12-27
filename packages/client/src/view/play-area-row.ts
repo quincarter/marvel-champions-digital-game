@@ -205,6 +205,12 @@ export class PlayAreaScroll {
     return this.#order.includes(id) || (this.#aside?.has(id) ?? false);
   }
 
+  /** Whether `id`'s own row runs past its window, so a swipe moves the card. */
+  scrolls(id: InstanceId): boolean {
+    if (this.#aside?.has(id)) return this.#aside.scrolls(id);
+    return this.#order.includes(id) && this.row.overflows;
+  }
+
   /** The card beside `id` in the row (`step` -1 is left, 1 right), scrolled into view or not; null at either end. */
   neighbor(id: InstanceId, step: 1 | -1): InstanceId | null {
     if (this.#aside?.has(id)) return this.#aside.neighbor(id, step);

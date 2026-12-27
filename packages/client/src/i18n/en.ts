@@ -2199,6 +2199,8 @@ export const en = {
   "board.pile.encounterDiscard": "DISCARD",
   "board.hand.caption": "hand {limit} · size {size}",
   "board.hand.zones": "Zones",
+  "board.aim.whoAttacks": "Tap who attacks.",
+  "board.aim.whoThwarts": "Tap who thwarts.",
   "board.bar.attackWith": "Attack with",
   "board.bar.thwartWithWho": "Thwart with",
   "board.aim.attack": "Choose a target for {who}'s attack",

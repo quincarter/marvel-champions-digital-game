@@ -303,6 +303,8 @@ export interface BoardDrawContext {
   readonly formFan: FormFan;
   /** Called when the schemes column or the play area row scrolls without a redraw, so rings that follow its cards move with them. */
   readonly onRegionScroll: () => void;
+  /** True for a card that a scroll of its row, or of the whole table, moves without a redraw. */
+  readonly scrollsAway?: (id: InstanceId) => boolean;
   /** The play area's Sort button (#1584): steps this device's play area order (`BoardScene#stepPlayAreaOrder`). */
   readonly stepPlayAreaOrder: () => void;
   /** The play area's cards sliding to their new places when the order steps (`view/play-area-shuffle.ts`). */

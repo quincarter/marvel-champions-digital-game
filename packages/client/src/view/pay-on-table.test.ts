@@ -1,0 +1,63 @@
+import type { InstanceId } from "@mc/engine";
+import { describe, expect, it } from "vitest";
+import { paysOnTable, type PayRoom } from "./pay-on-table.js";
+import type { PaymentSourceView } from "./payment-model.js";
+
+const plain = {
+  optionId: "a",
+  instanceId: "i1" as InstanceId,
+  spent: false,
+  helperName: null,
+  amountNote: null,
+  lockedReason: null,
+} as unknown as PaymentSourceView;
+
+const room = (change: Partial<PayRoom> = {}): PayRoom => ({
+  rectOf: () => ({ x: 10, y: 200, width: 60, height: 80 }),
+  scrolls: () => false,
+  top: 60,
+  handRest: 520,
+  handTop: 500,
+  ...change,
+});
+const pays = (source: PaymentSourceView, change?: Partial<PayRoom>, others: PaymentSourceView[] = []) =>
+  paysOnTable(source, [source, ...others], room(change));
+
+describe("paysOnTable", () => {
+  it("lets a plain card in play be pressed where it lies", () => {
+    expect(pays(plain)).toBe(true);
+    expect(pays({ ...plain, spent: true })).toBe(true);
+  });
+
+  it("keeps a card whose press needs words beside the hand", () => {
+    const special: Partial<PaymentSourceView>[] = [
+      { helperName: "She-Hulk" },
+      { amountNote: "2 of 3" },
+      { lockedReason: "Not yet" },
+      { notFor: true },
+      { exhaustFor: "i2" as InstanceId },
+      { pickedCard: "i2" as InstanceId },
+    ];
+    for (const change of special) expect(pays({ ...plain, ...change }), JSON.stringify(change)).toBe(false);
+    expect(pays(plain, {}, [{ ...plain, optionId: "b" }]), "two ways to pay").toBe(false);
+  });
+
+  it("does not move a card that can only overpay once it can be picked", () => {
+    const only = { ...plain, overpayOnly: true } as PaymentSourceView;
+    expect(pays({ ...only, lockedReason: "Only to overpay" })).toBe(false);
+    expect(pays(only)).toBe(false);
+  });
+
+  it("needs a card in plain view, clear of the title bar and of the hand however far it rises", () => {
+    const at = (y: number, width = 60) => ({ rectOf: () => ({ x: 10, y, width, height: 80 }) });
+    expect(pays(plain, { rectOf: () => undefined })).toBe(false);
+    expect(pays(plain, at(200, 30))).toBe(false);
+    expect(pays(plain, at(40))).toBe(false);
+    expect(pays(plain, { scrolls: () => true })).toBe(false);
+    for (const y of [400, 404, 410, 440]) {
+      const answers = [520, 500, 470, 441].map((handTop) => pays(plain, { ...at(y), handTop }));
+      expect(new Set(answers).size, `one answer for the whole payment at ${y}`).toBe(1);
+    }
+    expect(pays(plain, at(410))).toBe(false);
+  });
+});

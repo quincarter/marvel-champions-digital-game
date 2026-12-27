@@ -70,6 +70,13 @@ for (const size of [
     await page.keyboard.press("Escape");
     await settle(page);
 
+    // A key only puts it away too: the table under it is not played unseen.
+    await touch.hold(lies);
+    await page.keyboard.press("Escape");
+    await settle(page);
+    expect(await hoverShown(page)).toBeNull();
+    expect(await isSceneUp(page, "PauseOverlay"), "Escape does not reach the table").toBe(false);
+
     const card = centre(await cardRect(page, hand[1]!));
     await touch.swipe(card, 60);
     expect(await hoverShown(page), "a swipe is not a hold").toBeNull();

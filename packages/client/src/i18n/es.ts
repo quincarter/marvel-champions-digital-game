@@ -2231,6 +2231,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "board.pile.encounterDiscard": "DESCARTE",
   "board.hand.caption": "mano {limit} · tamaño {size}",
   "board.hand.zones": "Zonas",
+  "board.aim.whoAttacks": "Toca quién ataca.",
+  "board.aim.whoThwarts": "Toca quién interviene.",
   "board.bar.attackWith": "Atacar con",
   "board.bar.thwartWithWho": "Intervenir con",
   "board.aim.attack": "Elige un objetivo para el ataque de {who}",

@@ -19,6 +19,7 @@ import type { Rect } from "../../view/layout.js";
 import { addBarButton, addBarCancel } from "./bar-stops.js";
 import { drawPromptBox, type BarTone } from "./prompt-box.js";
 import type { BoardDrawContext } from "./context.js";
+import { costPicture } from "./payment-bar.js";
 
 export function drawDiscardBar(
   ctx: BoardDrawContext,
@@ -47,7 +48,7 @@ export function drawDiscardBar(
       lines: [{ text: headline }],
       primary: confirm,
       cancel,
-      ...(foot ? { beside: true } : {}),
+      ...(foot ? { beside: true, ...costPicture(ctx, discard.source) } : {}),
     });
     return;
   }

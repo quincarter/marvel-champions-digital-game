@@ -3,7 +3,7 @@
  */
 
 import type Phaser from "phaser";
-import { cardOf } from "@mc/engine";
+import { cardOf, type InstanceId } from "@mc/engine";
 import { drawArt } from "../../art/card-art.js";
 import { appSession } from "../../session.js";
 import { artFor } from "../../art/art-source.js";
@@ -207,27 +207,19 @@ function whatToSpend(payment: PaymentView, instruction = t("board.bar.tapToSpend
  */
 export function drawPaymentFoot(ctx: BoardDrawContext, box: Rect, payment: PaymentView): void {
   const { scene, controller } = ctx;
-  const { game } = appSession().store.state;
-  const subject = payment.subject !== null && game ? payment.subject : null;
-  const card = subject && game ? cardOf(game, subject) : undefined;
-  const art = card && subject && game ? ctx.art.request(scene, artFor(card, faceOf(game, subject))) : null;
   const full = payment.paid >= payment.required || payment.payReady;
   const owed = whatToSpend(payment, "").trim();
   // What the mark on the last card picked says, once there is an order to change.
   const under = payment.sources.find((source) => source.underSubject !== null)?.underSubject;
   const order = under ? t("board.bar.markUnder", { name: under }) : t("board.bar.markOnTop");
-  const notes = paymentNotes(ctx, payment, payment.spent.size > 1 ? order : null);
+  const ordered = payment.spent.size > 1 && payment.orderNote !== null ? ` ${order}` : "";
+  const notes = paymentNotes(ctx, payment, null);
+  const what = payment.payReady ? t("board.bar.readyFor", { what: payment.headline }) : `${payment.headline}.`;
   drawPromptBox(ctx, box, {
     title: t("board.bar.paidOf", { paid: payment.paid, total: payment.requiredLabel }),
     lines: [
-      // Pay says it is ready: the box stays as low as it was when there is something else to say.
-      ...(payment.payReady && notes.length > 0
-        ? []
-        : [
-            {
-              text: payment.payReady ? t("board.bar.readyFor", { what: payment.headline }) : t("board.bar.tapGlowing"),
-            },
-          ]),
+      // The order takes the instruction's place: it matters from the second card on, when that has been read.
+      { text: `${what}${ordered || (payment.payReady ? "" : ` ${t("board.bar.tapGlowing")}`)}` },
       ...(owed
         ? [
             {
@@ -240,15 +232,7 @@ export function drawPaymentFoot(ctx: BoardDrawContext, box: Rect, payment: Payme
       ...notes.map((text) => ({ text })),
     ],
     beside: true,
-    ...(subject
-      ? {
-          picture: (at: Rect) => {
-            if (!drawArt(scene, art, at, { fit: "contain" }))
-              scene.add.graphics().fillStyle(surface.parchment.hex, 1).fillRect(at.x, at.y, at.width, at.height);
-            scene.add.graphics().lineStyle(2, surface.inkOnHue.hex, 1).strokeRect(at.x, at.y, at.width, at.height);
-          },
-        }
-      : {}),
+    ...costPicture(ctx, payment.subject),
     ...paymentRows(ctx, payment),
     progress: { text: "", paid: payment.paid, pips: promptPips(payment.required, payment.requiredLabel) },
     // Until the cost is met there is nothing to press but the cards.
@@ -259,6 +243,22 @@ export function drawPaymentFoot(ctx: BoardDrawContext, box: Rect, payment: Payme
       ctx.frame.focusRects.set("payment:cancel", cancel!);
     },
   });
+}
+
+/** A small picture of the card a cost is for, at the head of its box. */
+export function costPicture(ctx: BoardDrawContext, id: InstanceId | null): Pick<BoxPrompt, "picture"> {
+  const { scene } = ctx;
+  const { game } = appSession().store.state;
+  const card = id !== null && game ? cardOf(game, id) : undefined;
+  if (id === null || !game) return {};
+  const art = card ? ctx.art.request(scene, artFor(card, faceOf(game, id))) : null;
+  return {
+    picture: (at: Rect) => {
+      if (!drawArt(scene, art, at, { fit: "contain" }))
+        scene.add.graphics().fillStyle(surface.parchment.hex, 1).fillRect(at.x, at.y, at.width, at.height);
+      scene.add.graphics().lineStyle(2, surface.inkOnHue.hex, 1).strokeRect(at.x, at.y, at.width, at.height);
+    },
+  };
 }
 
 const FOOT_PAY = 72;

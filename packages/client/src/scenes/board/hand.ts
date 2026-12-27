@@ -29,6 +29,7 @@ import { handSink, looseFan, tagLie } from "../../view/loose-hand.js";
 import { clipFan, drawFan } from "./loose/hand-fan.js";
 import type { VillainHandTagKind } from "../../view/villain-hand-tags.js";
 import type { Rect } from "../../view/layout.js";
+import { paysOnTable, type PayRoom } from "../../view/pay-on-table.js";
 import { BAR_ROW } from "../../view/payment-bar-layout.js";
 import {
   isCompactTag,
@@ -157,6 +158,9 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
   };
   if (thwartStatChoice) {
     drawThwartStatBar(ctx, bar(BAR_HEIGHT), thwartStatChoice, tone);
+  } else if (sourceChoice && foot) {
+    // The Board asks it on the table, as it does a target (`BoardScene#drawTargetingPanel`).
+    ctx.frame.promptBox = prompt ?? null;
   } else if (sourceChoice) {
     drawSourceBar(ctx, bar(hit.target + SOURCE_BAR_NOTE), sourceChoice, tone);
   } else if (formChoice) {
@@ -208,6 +212,7 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
     shield.setPosition(asked!.x, asked!.y).setSize(asked!.width, asked!.height);
     shield.input?.hitArea.setSize(asked!.width, asked!.height);
   }
+  const handRest = rect.y;
   if (boxUp) {
     const under = rect.y + rect.height - (ctx.frame.promptBox?.y ?? rect.y + rect.height);
     // The cards are what a payment asks for. Any other question that needs their room has it.
@@ -296,7 +301,16 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
   // Where the table has its own place for the piles (`ctx.myPiles`), they are drawn there with the table's zones.
   const piles = ctx.myPiles ? "none" : smallScreen ? "stacked" : "flank";
   // Shown in the row: what the box and the table do not.
-  const sources = payment?.tableSources.filter((source) => !(boxUp && paysWhereItLies(ctx, payment, source, rect.y)));
+  const pressable: PayRoom = {
+    rectOf: (source) => ctx.frame.focusRects.get(focusKey({ kind: "card", instanceId: source.instanceId })),
+    scrolls: (source) => ctx.scrollsAway?.(source.instanceId) ?? false,
+    top: ctx.zones.chrome.y + ctx.zones.chrome.height,
+    handRest,
+    handTop: rect.y,
+  };
+  const sources = payment?.tableSources.filter(
+    (source) => !(boxUp && paysOnTable(source, payment.tableSources, pressable)),
+  );
   const subjectTile = payment && !boxUp && payment.subject !== null && !payment.subjectInHand ? payment.subject : null;
   const tableTiles = sources ? sources.length + (subjectTile ? 1 : 0) : (discard?.helperCards.length ?? 0);
   // Flat while cards from the table stand in the row with it.
@@ -760,13 +774,13 @@ const isPicked = (id: InstanceId, payment: PaymentView | null, discard: DiscardC
     ? payment.sources.some((source) => source.instanceId === id && source.spent)
     : (discard?.picked.has(id) ?? false);
 
-/** A gold edge on a card that can be pressed to pay, and a check on one that has been. */
-function drawGlow(ctx: BoardDrawContext, at: Rect, picked: boolean): void {
+/** A gold edge on a card that can be pressed to pay, and a check on one that has been: `inside` where its top is cut. */
+function drawGlow(ctx: BoardDrawContext, at: Rect, picked: boolean, inside = false): void {
   const g = ctx.scene.add.graphics();
   strokeCardShape(g.lineStyle(3, signal.caution.hex, 1), at, 0);
   if (!picked) return;
   const x = at.x + at.width / 2;
-  const y = at.y;
+  const y = inside ? at.y + CHECK_RADIUS + 3 : at.y;
   g.fillStyle(signal.heal.hex, 1).fillCircle(x, y, CHECK_RADIUS);
   g.lineStyle(2, surface.paper.hex, 1).strokeCircle(x, y, CHECK_RADIUS);
   g.lineStyle(3, surface.paper.hex, 1)
@@ -778,34 +792,6 @@ function drawGlow(ctx: BoardDrawContext, at: Rect, picked: boolean): void {
 }
 
 const CHECK_RADIUS = 11;
-
-/** The rest of a card on the table shown above a raised hand, and wide enough for a finger. */
-const TABLE_PRESS = 36;
-
-/**
- * Whether a card in play can be pressed to pay on the table itself: it lies there large enough, clear of the hand, and
- * a press on it can only mean one thing. Any other is a tile beside the hand, which says what is special about it.
- */
-function paysWhereItLies(
-  ctx: BoardDrawContext,
-  payment: PaymentView,
-  source: PaymentSourceView,
-  handTop: number,
-): boolean {
-  const id = source.instanceId;
-  const special =
-    source.pickedCard ??
-    source.exhaustFor ??
-    source.notFor ??
-    source.helperName ??
-    source.lockedReason ??
-    source.amountNote;
-  if (special || payment.tableSources.filter((other) => other.instanceId === id).length > 1) return false;
-  const at = ctx.frame.focusRects.get(focusKey({ kind: "card", instanceId: id }));
-  if (!at || at.width < TABLE_PRESS) return false;
-  const { chrome } = ctx.zones;
-  return at.y >= chrome.y + chrome.height && Math.min(at.y + at.height, handTop) - at.y >= TABLE_PRESS;
-}
 
 /** Lights the cards in play that pay where they lie, each with what it adds. */
 function glowOnTable(ctx: BoardDrawContext, payment: PaymentView, inRow: readonly PaymentSourceView[]): void {
@@ -1102,7 +1088,7 @@ function drawHandCard(
 
   if (glow) {
     const picks = payment ? !subject && source !== undefined : (discard?.candidates.includes(card.instanceId) ?? false);
-    if (picks || spent) drawGlow(ctx, slot, spent);
+    if (picks || spent) drawGlow(ctx, slot, spent, shown === null);
   } else if (spent) {
     // A spent card is on its way to the discard pile. Enough of a wash to
     // read as "gone", not so much that the hand looks broken.

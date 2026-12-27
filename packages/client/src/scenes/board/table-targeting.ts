@@ -54,7 +54,7 @@ export interface TableAsk {
   readonly key: string;
   readonly panel: TargetingPanel;
   readonly question: string;
-  readonly buttons: Pick<BoxPrompt, "primary" | "cancel" | "placed" | "onTitle">;
+  readonly buttons: Pick<BoxPrompt, "primary" | "cancel" | "placed"> & { readonly onTitle?: (() => void) | undefined };
   /** A press on an offered card that is all in view. */
   readonly press: (id: InstanceId) => void;
   /** The cards are drawn or have moved: what is laid over them follows. */

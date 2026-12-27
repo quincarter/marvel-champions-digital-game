@@ -38,7 +38,7 @@ export interface BoxPrompt {
   /** Lines of words under the title; `drawn` gets the text object once it is in place (the owed resource icons). */
   readonly lines?: readonly { readonly text: string; readonly drawn?: (line: Phaser.GameObjects.Text) => void }[];
   /** A press on the title (a cost's question, which reads as a button). */
-  readonly onTitle?: () => void;
+  readonly onTitle?: (() => void) | undefined;
   readonly stepper?: {
     readonly value: string;
     readonly place: (less: McButtonOptions, more: McButtonOptions) => void;

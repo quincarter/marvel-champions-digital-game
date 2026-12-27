@@ -138,3 +138,36 @@ test("a target half out of view comes in at the first press, with its outcome, a
   await tap(after);
   await expect.poll(() => version(page)).toBeGreaterThan(started);
 });
+
+test("who thwarts is picked on the table too, with what going costs on each card", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = trackPageErrors(page);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await keepLayout(page);
+  await openApp(page, "screen=board&fixture=play-area-full&cards=25&enemies=1", { landing: "Board" });
+  await laidOut(page);
+  await settle(page);
+  const cdp = await page.context().newCDPSession(page);
+  const tap = async (rect: Rect) => {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [centre(rect)] });
+    await page.waitForTimeout(60);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await settle(page);
+  };
+  const thwart = async () => {
+    await tap((await focusRect(page, "basic:thwart"))!);
+    await expect.poll(() => words(page)).toContain("Tap who thwarts.");
+  };
+  await thwart();
+  expect(await words(page)).toMatch(/THW 1\s+Takes 1\s+damage/);
+  // Only the characters who can go answer: the villain does not.
+  await tap(await cardRect(page, VILLAIN));
+  expect(await words(page)).toContain("Tap who thwarts.");
+  await tap((await focusRect(page, "cancel"))!);
+  await expect.poll(() => words(page)).not.toContain("Tap who thwarts.");
+
+  await thwart();
+  await tap(await cardRect(page, "i7"));
+  await expect.poll(() => words(page), "then what War Machine thwarts").toContain("Choose a target for War Machine");
+  expect(errors).toEqual([]);
+});
