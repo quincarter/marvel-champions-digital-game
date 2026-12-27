@@ -32,8 +32,6 @@ const picking = (page: Page) => page.evaluate(() => (window as unknown as Board)
 const fanStops = (page: Page) =>
   page.evaluate((scene) => (window as unknown as Board).__mcFocusRoutes?.[scene]?.() ?? [], FAN);
 const fanOpen = async (page: Page) => (await activeScenes(page)).includes(FAN);
-const hostOfTracer = (page: Page, id: string) =>
-  gameFacts<string | null>(page, `(s) => s.game.instances["${id}"].attachedTo ?? null`);
 
 /**
  * The Mission dev game with one more minion engaged, so a Spider-Tracer has two places to go: that one on the table,
