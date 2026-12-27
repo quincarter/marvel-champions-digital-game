@@ -14,6 +14,7 @@ import {
   startSession,
   type Command,
   type EngineDeps,
+  type EventState,
   type GameEvent,
   type GameSession,
   type GameState,
@@ -26,6 +27,7 @@ import { judgePayment, type JudgedPayment } from "../view/payment-verdict.js";
 import { actingPlayer } from "./acting-player.js";
 import { emptyRecord, recordEvents, type GameRecord } from "./game-record.js";
 import type { SaveMeta } from "./game-storage.js";
+import { inVillainPhase } from "./session-core.js";
 import type { DispatchResult, EngineHost, EngineUpdate, SavedGame, SessionConfig, UpdateListener } from "./host.js";
 
 export class DevStateHost implements EngineHost {
@@ -57,12 +59,12 @@ export class DevStateHost implements EngineHost {
 
   async dispatch(command: Command): Promise<DispatchResult> {
     const session = this.#require();
-    const result = sessionApply(session, command, this.#deps);
+    const result = sessionApply(session, command, this.#deps, { recordStates: inVillainPhase });
     if (!result.ok) return { ok: false, error: result.error };
     this.#session = result.session;
     this.#version += 1;
     this.#record = recordEvents(this.#record, result.events, result.session.state, this.#deps);
-    return { ok: true, update: this.#publish(result.events) };
+    return { ok: true, update: this.#publish(result.events, result.states ?? []) };
   }
 
   async rewindTo(): Promise<EngineUpdate> {
@@ -117,7 +119,7 @@ export class DevStateHost implements EngineHost {
     this.#listeners.clear();
   }
 
-  #publish(events: readonly GameEvent[]): EngineUpdate {
+  #publish(events: readonly GameEvent[], states: readonly EventState[] = []): EngineUpdate {
     const { state } = this.#require();
     const toAct = actingPlayer(state);
     const update: EngineUpdate = {
@@ -130,6 +132,10 @@ export class DevStateHost implements EngineHost {
       saveError: null,
       // Every update carries it, as a real host's does: the board reads which scenario it is playing.
       config: this.#config,
+      // The table at the villain phase's events, as a real host sends it: without it the table shows the phase's end at once.
+      ...(states.length > 0
+        ? { states: states.map(({ at, state: then }) => ({ at, state: sealForTable(then) })) }
+        : {}),
     };
     for (const listener of [...this.#listeners]) listener(update);
     return update;
