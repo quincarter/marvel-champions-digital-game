@@ -27,8 +27,8 @@ const GAP = 8;
  * @attr wrap - As `mc-button`: a long word wraps onto a second line, shrinking a step before a third.
  * @attr hug - The button is as wide as its word (and glyph), never shrinking the word (a Back button).
  * @attr row - As `mc-button`: a row with `subtitle`, `subtitle-label` and a `chevron` (the glyph then hangs at its left).
- * @attr steady - Keeps the glyph's room once one has shown, so putting the glyphs away (a finger going down does) moves
- *   neither the word nor what stands beside the button.
+ * @attr steady - Keeps an open glyph's room once there has been a glyph, whether it is folded (a moving mouse) or gone (a
+ *   finger), so neither the word nor what stands beside the button ever moves under the pointer.
  * @prop glyph - `HintGlyph`, or null for none.
  * @fires mc-press - A tap on an enabled button (from the inner `mc-button`, re-raised unchanged).
  */
@@ -93,7 +93,6 @@ export class McHintButton extends LitElement {
 
   /** The room the glyph takes at the button's left edge, so the word centres in what is left. */
   #inset(glyph: HintGlyph): number {
-    if (!glyph.expanded) return 0;
     const { fullWidth } = layoutGlyph(glyph.specs, glyph.height);
     return Math.max(GLYPH_TAB_WIDTH, fullWidth) + GAP;
   }
@@ -109,7 +108,7 @@ export class McHintButton extends LitElement {
 
   protected override updated(): void {
     if (this.glyph) this.#held = this.#inset(this.glyph);
-    const inset = this.glyph || this.steady ? this.#held : 0;
+    const inset = this.steady || this.glyph?.expanded ? this.#held : 0;
     this.style.setProperty("--mc-label-inset", `${inset}px`);
   }
 

@@ -44,6 +44,7 @@ export const McSegmentCellStyles = [
       padding: 8px 10px;
     }
     :host([look="tile"]) .label {
+      text-align: left;
       font-size: var(--mc-small-12, 12px);
       letter-spacing: 0;
       text-transform: none;

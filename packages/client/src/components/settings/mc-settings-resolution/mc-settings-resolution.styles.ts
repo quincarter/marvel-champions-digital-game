@@ -42,7 +42,7 @@ export const McSettingsResolutionStyles = [
       z-index: 5;
       right: 0;
       /* Under the field, not under the row's own bottom padding. */
-      top: calc(100% - 12px);
+      top: calc(100% - var(--mc-page-row-pad));
       width: min(100%, 320px);
       max-height: 292px;
       overflow-y: auto;

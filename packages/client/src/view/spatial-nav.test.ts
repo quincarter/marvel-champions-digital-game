@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from "vitest";
 import type { Rect } from "./layout.js";
-import { spatialPick, spatialStep } from "./spatial-nav.js";
+import { lineStep, spatialPick, spatialStep } from "./spatial-nav.js";
 
 const rect = (x: number, y: number, width = 100, height = 40): Rect => ({ x, y, width, height });
 
@@ -107,5 +107,28 @@ describe("spatialPick", () => {
     // Nothing that way at all: still stays put.
     expect(spatialStep(order, (k) => rects.get(k), "b", "right", true)).toBe("close");
     expect(spatialStep(order, (k) => rects.get(k), "close", "up", true)).toBe("close");
+  });
+});
+
+describe("lineStep", () => {
+  // Settings: a row of options at the right, under a full-width switch row whose middle is to their left.
+  const rects = new Map([
+    ["switch", rect(0, 0, 1000, 60)],
+    ["a", rect(600, 80, 100, 44)],
+    ["b", rect(700, 80, 100, 44)],
+    ["tall", rect(800, 60, 100, 90)],
+  ]);
+  const step = (from: string, by: -1 | 1) => lineStep([...rects.keys()], (key) => rects.get(key), from, by);
+
+  test("steps to the neighbour on the same line, whatever its height", () => {
+    expect(step("a", 1)).toBe("b");
+    expect(step("b", 1)).toBe("tall");
+    expect(step("b", -1)).toBe("a");
+  });
+
+  test("ends with the line instead of taking a stop above or below it", () => {
+    expect(step("a", -1)).toBeNull();
+    expect(step("tall", 1)).toBeNull();
+    expect(step("switch", 1)).toBeNull();
   });
 });

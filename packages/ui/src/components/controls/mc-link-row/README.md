@@ -23,7 +23,7 @@ Press controls take no keyboard focus: the screen's focus route presses them (`c
 | `detail`     | string                    | The line under it.                                                            |
 | `emphasis`   | boolean                   | The recommended row: a yellow outline.                                        |
 | `tone`       | `card` \| `ink` \| `flat` | The ground: a card, an ink row on a dark panel, or a flat search-result line. |
-| `page`       | boolean                   | With `flat`: a row of a paper page (Settings).                                |
+| `page`       | boolean                   | Whatever the tone: a row of a paper page (Settings).                          |
 | `compact`    | boolean                   | Heading alone in a short centred cell.                                        |
 | `data-stop`  | string                    | Its focus stop's key.                                                         |
 | `action`     | unknown                   | What a tap raises.                                                            |

@@ -55,7 +55,9 @@ export const McLinkRowStyles = [
     :host([page]) .row {
       min-height: var(--row-height, 28px);
       padding: 0 4px 0 0;
+      background: none;
       border: 0;
+      outline: 0;
     }
     :host([compact]) .row {
       justify-content: center;

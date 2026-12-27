@@ -48,18 +48,20 @@ describe("mc-glyph-hint", () => {
 });
 
 describe("mc-glyph-hint, steady", () => {
-  it("keeps the last glyph's room, unseen, when the glyphs are put away; a plain hint gives it back", async () => {
+  it("keeps an open glyph's room while the glyph is folded or gone; a plain hint keeps none", async () => {
     const el = await make(glyph());
-    const drawn = () => el.shadowRoot!.querySelector("mc-glyph");
+    const roomWith = async (next: ControlGlyph | null) => {
+      el.glyph = next;
+      await el.updateComplete;
+      return el.style.minInlineSize;
+    };
     el.steady = true;
-    await el.updateComplete;
-    el.glyph = null;
-    await el.updateComplete;
-    expect(drawn()!.classList.contains("away")).toBe(true);
+    expect(await roomWith(glyph())).toBe("40px");
+    expect(await roomWith(glyph({ openness: 0 }))).toBe("40px");
+    expect(await roomWith(null)).toBe("40px");
     expect(el.drawn).toBe(true);
     el.steady = false;
-    await el.updateComplete;
-    expect(drawn()).toBeNull();
+    expect(await roomWith(null)).toBe("");
     expect(el.drawn).toBe(false);
   });
 });
