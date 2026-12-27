@@ -5,6 +5,8 @@ import { tapped } from "../../shared/tapped.js";
 import { layoutScale } from "../../shared/layout-scale.js";
 import { SWIPE_SLOP, swipeOutcome } from "./dialog-swipe.js";
 import { McDialogStyles } from "./mc-dialog.styles.js";
+import { DialogMove, type MoveDirection } from "./dialog-move.js";
+import type { DialogPlace } from "./mc-dialog.types.js";
 
 let titleSeq = 0;
 
@@ -55,7 +57,14 @@ interface Drag {
  * (a top bar and a body, which scroll themselves) stacking inside it. The role, the accessible name (`label`), the focus
  * entry and restore and the Tab wrap are the dialog's, as they are for every other dialog.
  *
- * The scrim's strength is `--mc-dialog-scrim` (a percentage number, 70 by default).
+ * `movable` makes the box a small window: it sits low on the left (`--dialog-height` tall, 420px), its title bar drags it
+ * (mouse, pen or touch), never past an edge. The bar's handle (`data-stop="move"`) is for keys and a pad: pressed, it
+ * takes the arrows to move the box, until Escape or B (`release`), another press or a blur gives them back; until then
+ * the arrows move focus as usual. The host keeps the place: each move raises `mc-dialog-move` `{ x, y }`, and `place`
+ * puts it back. It stays a modal, and its dismissal is as without it, but the scrim is lighter (30, not 70) so the
+ * screen under it can be read. The bar's buttons go in the `heading-end` slot; it has no grab handle.
+ *
+ * The scrim's strength is `--mc-dialog-scrim` (a percentage number, 70 by default; 30 when movable).
  *
  * @element mc-dialog
  * @attr heading - The title, already translated; none draws no heading (a pop-up whose first line is its own).
@@ -64,6 +73,10 @@ interface Drag {
  * @attr tone - paper (default) | ink: an ink box with paper words, a paper frame and a red top edge (a destructive confirm).
  * @attr locked - A tap on the scrim does nothing (a confirm that must be answered).
  * @attr variant - dialog (default) | panel: the frame (see above).
+ * @attr movable - The box is a draggable window (see above).
+ * @attr move-label - The handle's assistive name, already translated.
+ * @prop place - Where a movable box's top left corner is (`DialogPlace`); null for its starting place.
+ * @fires mc-dialog-move - `DialogPlace`: the movable box was dragged or stepped.
  * @attr alert - The box is an alertdialog.
  * @attr label - The box's assistive name when it has no heading (the sentence).
  * @cssprop --dialog-width - The box's widest (set from `width`); --dialog-pad the box padding (16px); --dialog-inset the gap round the box (24px, 8px on a phone).
@@ -87,6 +100,10 @@ export class McDialog extends LitElement {
     variant: { type: String, reflect: true },
     alert: { type: Boolean },
     label: { type: String },
+    movable: { type: Boolean, reflect: true },
+    moveLabel: { type: String, attribute: "move-label" },
+    place: { attribute: false },
+    moving: { state: true },
   };
 
   declare heading: string;
@@ -95,6 +112,34 @@ export class McDialog extends LitElement {
   /** Whether the grab handle is offered (no host cancelled `mc-dialog-grab`). */
   declare grab: boolean;
 
+  declare movable: boolean;
+  declare moveLabel: string;
+  declare place: DialogPlace | null;
+  /** The handle has the arrows: they move the box, not the focus. */
+  declare moving: boolean;
+
+  readonly #move = new DialogMove(
+    this,
+    () => this.#box,
+    (place) => {
+      this.place = place;
+      this.dispatchEvent(new CustomEvent("mc-dialog-move", { detail: place, bubbles: true, composed: true }));
+    },
+  );
+  readonly #steer = (direction: MoveDirection): boolean => {
+    if (!this.moving) return false;
+    this.#move.step(direction);
+    return true;
+  };
+  /** Enter or a pad's A (a click with no pointer behind it): the drag is the mouse's and the finger's way. */
+  readonly #toggleMoving = (event: MouseEvent): void => {
+    if (event.detail === 0) this.moving = !this.moving;
+  };
+  readonly #release = (): boolean => {
+    if (!this.moving) return false;
+    this.moving = false;
+    return true;
+  };
   #drag: Drag | null = null;
   #opener: HTMLElement | null = null;
   readonly #titleId = `mc-dialog-title-${++titleSeq}`;
@@ -117,6 +162,10 @@ export class McDialog extends LitElement {
     this.alert = false;
     this.label = "";
     this.variant = "dialog";
+    this.movable = false;
+    this.moveLabel = "";
+    this.place = null;
+    this.moving = false;
   }
 
   /** The body's scroller, for the pad's stick and paging. */
@@ -233,6 +282,8 @@ export class McDialog extends LitElement {
     super.disconnectedCallback();
     this.#clearRestore();
     this.#drag = null;
+    this.#move.cancel();
+    this.moving = false;
     this.removeAttribute("dragging");
     // A dialog detached mid-swipe or mid-restore comes back in place and at full strength, not displaced and faded.
     const box = this.#box;
@@ -269,7 +320,7 @@ export class McDialog extends LitElement {
     (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
   };
 
-  #move = (event: PointerEvent): void => {
+  #swipe = (event: PointerEvent): void => {
     const drag = this.#drag;
     const box = this.#box;
     if (!drag || !box || event.pointerId !== drag.id) return;
@@ -318,12 +369,44 @@ export class McDialog extends LitElement {
 
   override willUpdate(): void {
     this.style.setProperty("--dialog-width", `${this.width}px`);
+    if (this.movable && this.place) {
+      this.style.setProperty("--dialog-x", `${this.place.x}px`);
+      this.style.setProperty("--dialog-y", `${this.place.y}px`);
+    }
+  }
+
+  #bar() {
+    return html`<div
+      class="bar"
+      @pointerdown=${this.#move.down}
+      @pointermove=${this.#move.move}
+      @pointerup=${this.#move.up}
+      @pointercancel=${this.#move.up}
+      @lostpointercapture=${this.#move.up}
+    >
+      <button
+        type="button"
+        class="move"
+        data-stop="move"
+        aria-label=${this.moveLabel}
+        title=${this.moveLabel}
+        aria-pressed=${this.moving}
+        .steer=${this.#steer}
+        .release=${this.#release}
+        @click=${this.#toggleMoving}
+        @blur=${() => (this.moving = false)}
+      >
+        <span class="grip" aria-hidden="true"></span>
+      </button>
+      <h2 class="heading" id=${this.#titleId}>${this.heading}</h2>
+      <slot name="heading-end"></slot>
+    </div>`;
   }
 
   override render() {
     return html`<div class="scrim" ${tapped(this.#dismiss)}></div>
       <div
-        class="box"
+        class=${this.movable && this.place ? "box placed" : "box"}
         role=${this.alert ? "alertdialog" : "dialog"}
         aria-modal="true"
         aria-labelledby=${ifDefined(this.heading ? this.#titleId : undefined)}
@@ -332,11 +415,11 @@ export class McDialog extends LitElement {
         @keydown=${this.#key}
       >
         ${
-          this.grab && !this.locked && this.variant !== "panel"
+          this.grab && !this.locked && !this.movable && this.variant !== "panel"
             ? html`<div
                 class="grab"
                 @pointerdown=${this.#down}
-                @pointermove=${this.#move}
+                @pointermove=${this.#swipe}
                 @pointerup=${this.#up}
                 @pointercancel=${this.#up}
                 @lostpointercapture=${this.#up}
@@ -345,7 +428,13 @@ export class McDialog extends LitElement {
               </div>`
             : nothing
         }
-        ${this.heading ? html`<h2 class="heading" id=${this.#titleId}>${this.heading}<slot name="heading-end"></slot></h2>` : nothing}
+        ${
+          this.movable
+            ? this.#bar()
+            : this.heading
+              ? html`<h2 class="heading" id=${this.#titleId}>${this.heading}<slot name="heading-end"></slot></h2>`
+              : nothing
+        }
         <slot name="intro"></slot>
         <div class="body"><slot></slot></div>
         <div class="footer"><slot name="footer"></slot></div>

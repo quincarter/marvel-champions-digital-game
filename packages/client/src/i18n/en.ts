@@ -1629,6 +1629,7 @@ export const en = {
   "room.chat.notSent": "Reconnecting, not sent.",
   "room.chat.close": "Close",
   "room.chat.popout": "Pop out",
+  "room.chat.move": "Move the chat: drag, or press, then use the arrow keys and Escape when done",
   "room.chat.popoutBlocked": "The pop-out window was blocked.",
   "room.chat.popped": "Chat is in its own window.",
   "room.chat.bringBack": "Bring back",

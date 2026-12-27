@@ -16,4 +16,7 @@ and Close (`mc-popup-button`). The field lives as long as the dialog, so an arri
 | `mc-room-dialog` | `{ type: "press", key: "close" }`            |
 | `mc-room-chat`   | `{ type: "send", via: "button" \| "enter" }` |
 
-Stops: `field`, `send`, `close`. `compose` and `scroller` are for the scene.
+A desktop model sets `movable` (place and the handle's words): the box is a draggable window with Pop out and Close on
+its title bar, a move raises `mc-dialog-move`, and Escape in the field closes. `popped` shows words and Bring back.
+
+Stops: `move`, `popout`, `field`, `send`, `close`, `bring-back`. `compose` and `scroller` are for the scene.

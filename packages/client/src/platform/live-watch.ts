@@ -141,7 +141,7 @@ export function setRoomHostListener(listener: ((event: LiveRoomHostOut) => void)
   hostListener = listener;
 }
 
-let popoutListener: ((open: boolean) => void) | null = null;
+let popoutListener: ((open: boolean, draft?: string) => void) | null = null;
 let chatSentListener: ((cid: string) => void) | null = null;
 
 /** `platform/room.ts` hears of a line the chat's pop-out window sent, by its id, through this (one listener). */
@@ -149,8 +149,11 @@ export function setChatSentListener(listener: (cid: string) => void): void {
   chatSentListener = listener;
 }
 
-/** `platform/room.ts` hears whether the chat's pop-out window is open through this (one listener). */
-export function setChatPopoutListener(listener: (open: boolean) => void): void {
+/**
+ * `platform/room.ts` hears whether the chat's pop-out window is open through this (one listener), and, from an open one,
+ * what is typed there and not sent (`draft`).
+ */
+export function setChatPopoutListener(listener: (open: boolean, draft?: string) => void): void {
   popoutListener = listener;
 }
 
@@ -293,6 +296,10 @@ function spawn(): boolean {
     }
     if (event.data.kind === "chat-popout") {
       popoutListener?.(event.data.open);
+      return;
+    }
+    if (event.data.kind === "chat-popout-draft") {
+      popoutListener?.(true, event.data.text);
       return;
     }
     if (event.data.kind === "chat-sent") {

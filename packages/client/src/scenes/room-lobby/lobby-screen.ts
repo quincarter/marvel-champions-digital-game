@@ -302,13 +302,7 @@ export class LobbyScreen {
           this.#later(HOST_CHANGED_MS, () => this.#redraw());
         }),
       );
-      undo.push(
-        onChatPopout((open) => {
-          if (open === st.popped) return;
-          st.popped = open;
-          this.#redraw();
-        }),
-      );
+      undo.push(onChatPopout((open) => this.actions.popoutChanged(open)));
     }
     return undo;
   }

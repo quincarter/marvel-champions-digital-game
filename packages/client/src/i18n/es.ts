@@ -1660,6 +1660,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.chat.send": "Enviar",
   "room.chat.notSent": "Reconectando, no enviado.",
   "room.chat.close": "Cerrar",
+  "room.chat.move": "Mover el chat: arrastra, o pulsa, usa las flechas y Escape al terminar",
   "room.chat.popout": "Abrir aparte",
   "room.chat.popoutBlocked": "Se bloqueó la ventana emergente.",
   "room.chat.popped": "El chat está en su propia ventana.",

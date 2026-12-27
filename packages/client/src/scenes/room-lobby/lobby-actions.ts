@@ -4,12 +4,11 @@
  */
 import type { McTextField } from "@mc/ui";
 import type { LobbyEvent } from "../../components/room-lobby/room-lobby.types.js";
-import { armChatPopout, recallChatPopout } from "../../platform/room.js";
-import { openChatPopout } from "../../platform/chat-popout.js";
+import { recallChatPopout } from "../../platform/room.js";
+import { popOutRoomChat } from "../chat-popout-open.js";
+import { keepChatDraft, keptChatDraft } from "../../view/room-chat-draft.js";
 import { shareableJoinLink } from "../../live/join-link.js";
 import { syncServiceUrl } from "../../save-data/transfer-config.js";
-import { mintPopoutToken } from "../../live/chat-popout-protocol.js";
-import { artLanguageNow } from "../../art/art-source.js";
 import { copyText } from "../../ui/report-export.js";
 import { seatRows } from "../../view/room-lobby-model.js";
 import { installedPacks } from "./lobby-table.js";
@@ -170,6 +169,7 @@ export class LobbyActions {
     }
     if (api.say(text) === false) return false;
     st.draft = "";
+    keepChatDraft(st.room.roomId, "");
     this.#d.redraw();
     if (refocus) this.#d.later(0, () => this.#d.field()?.focusInput());
     return true;
@@ -190,10 +190,8 @@ export class LobbyActions {
     const roomId = st.room.roomId;
     if (!roomId) return;
     st.popBlocked = false;
-    // This tab's own token: the window's channel is named for it, so another tab in this browser never joins it.
-    const token = mintPopoutToken();
-    armChatPopout(token);
-    void openChatPopout(roomId, token, artLanguageNow()).then((opened) => {
+    keepChatDraft(roomId, st.draft);
+    void popOutRoomChat(roomId, st.draft).then((opened) => {
       if (opened || !this.#d.alive()) return;
       // A blocked pop-up: say so in the chat header for a few seconds; the chat stays where it is.
       st.popBlocked = true;
@@ -204,6 +202,15 @@ export class LobbyActions {
         this.#d.redraw();
       });
     });
+  }
+
+  /** The window opened or went away. Coming back, it brings what is typed and not sent there. */
+  popoutChanged(open: boolean): void {
+    const { st } = this.#d;
+    if (open === st.popped) return;
+    st.popped = open;
+    if (!open) st.draft = keptChatDraft(st.room.roomId);
+    this.#d.redraw();
   }
 
   #bringBack(): void {
