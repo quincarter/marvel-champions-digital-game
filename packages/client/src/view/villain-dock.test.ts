@@ -211,6 +211,14 @@ describe("the tab panel (TB3)", () => {
   });
 });
 
+describe("the dock along the foot", () => {
+  test("gets the foot of the screen, and no zone of the table reaches into it", () => {
+    const layout = boardLayout(rect(820, 1180), { playerCount: 1, villainFoot: 300 });
+    expect(villainDockRects("band", layout, 0).panel).toEqual({ x: 0, y: 880, width: 820, height: 300 });
+    expectCleanLayout(layout, { x: 0, y: 0, width: 820, height: 880 });
+  });
+});
+
 describe("the tall band's animated growth", () => {
   test("the panel grows monotonically with `grow`, and the row turns compact at the half", () => {
     const heights = [0, 0.25, 0.5, 0.75, 1].map((grow) => {

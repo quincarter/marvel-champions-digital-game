@@ -76,6 +76,7 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
     maxScroll: Math.max(0, contentHeight - tableWindow.height),
     scrollY: 0,
     ...(placed.compactPlayerRow ? { compactPlayerRow: true } : {}),
+    ...(foot > 0 ? { villainFoot: { ...area, y: area.y + area.height - foot, height: foot } } : {}),
     ...(placed.looseCards ? { looseCards: true } : {}),
     ...(placed.schemesAcross ? { schemesAcross: true } : {}),
     // Drawn with `me` and `enemies`, which an open log on a small screen takes the place of.
