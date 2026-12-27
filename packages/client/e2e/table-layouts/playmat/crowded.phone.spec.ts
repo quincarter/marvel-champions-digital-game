@@ -136,3 +136,30 @@ for (const size of [
     expect(await facts(page), "nor does the sheet").toEqual(opened);
     expect(errors).toEqual([]);
   });
+
+for (const size of [
+  { width: 375, height: 667 },
+  { width: 667, height: 375 },
+])
+  test(`a question leaves the hand its height at ${size.width}x${size.height}`, async ({ page }) => {
+    test.setTimeout(90_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize(size);
+    await openFull(page);
+    await countBuilds(page);
+    const { tap } = await finger(page);
+    await tap(centre((await focusRect(page, "basic:thwart"))!));
+    const hand = (await zoneRect(page, "hand"))!;
+    const cards = await waitFor(async () => {
+      const found = (await stops(page)).filter(([key, r]) => key.startsWith("card:") && r.y >= hand.y - 2);
+      return found.length > 0 ? found : null;
+    }, "the hand under the question");
+    await settle(page);
+    for (const [, card] of cards) expect(card.height).toBeGreaterThanOrEqual(60);
+    // The question stands on the hand, over the cards in play: a press on its edge reaches none of them.
+    const before = await facts(page);
+    await tap({ x: hand.x + hand.width - 5, y: hand.y - 6 });
+    await page.waitForTimeout(500);
+    expect(await facts(page)).toEqual(before);
+    expect(errors).toEqual([]);
+  });
