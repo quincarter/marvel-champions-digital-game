@@ -6,6 +6,7 @@
  * (`table-layouts.guard.test.ts`), and a player who had picked it gets Classic.
  */
 
+import { state, watch } from "../shared/stores/signals.js";
 import { classicLayout } from "./classic/classic-layout.js";
 import { devTableLayout } from "./dev-table-layout.js";
 import type { TableLayout, TableLayoutEntry } from "./table-layout.js";
@@ -33,13 +34,20 @@ export const TABLE_LAYOUTS: readonly TableLayoutEntry[] = [
     : []),
 ];
 
-let current: { readonly id: string; readonly layout: TableLayout } = {
+const current = state<{ readonly id: string; readonly layout: TableLayout }>({
   id: DEFAULT_TABLE_LAYOUT_ID,
   layout: classicLayout,
-};
+});
 let latestPick = 0;
 /** The layouts whose code could not be had the last time it was asked for. */
-const missing = new Set<string>();
+const missing = state<ReadonlySet<string>>(new Set());
+
+/**
+ * Calls `onChange` when another layout comes into use or one turns out not to be had, whoever asked for it: what shows the
+ * player's choice draws again. Returns the way to stop.
+ */
+export const watchTableLayout = (onChange: () => void): (() => void) =>
+  watch(() => [current.get(), missing.get()], onChange);
 
 /**
  * The list's line for a saved choice, or Classic's for none, or for one this build does not have. What was saved stays
@@ -53,8 +61,8 @@ export const tableLayoutEntry = (
 /** A layout's code, or null when it cannot be fetched (offline, on a device that never had it). */
 export async function loadTableLayout(entry: TableLayoutEntry): Promise<TableLayout | null> {
   const loaded = await entry.load().catch(() => null);
-  if (loaded) missing.delete(entry.id);
-  else missing.add(entry.id);
+  const others = [...missing.get()].filter((id) => id !== entry.id);
+  if (missing.get().has(entry.id) === (loaded !== null)) missing.set(new Set(loaded ? others : [...others, entry.id]));
   return loaded;
 }
 
@@ -67,17 +75,17 @@ export function tableLayoutShown(
   layouts: readonly TableLayoutEntry[] = TABLE_LAYOUTS,
 ): { readonly id: string; readonly standIn: boolean } {
   const { id } = tableLayoutEntry(saved, layouts);
-  return missing.has(id) ? { id: current.id, standIn: true } : { id, standIn: false };
+  return missing.get().has(id) ? { id: current.get().id, standIn: true } : { id, standIn: false };
 }
 
 /** Puts a layout whose code is here in use at once. The caller redraws the table. */
 export function useTableLayout(id: string, layout: TableLayout): void {
   latestPick++;
-  current = { id, layout };
+  current.set({ id, layout });
 }
 
 /** The layout the table is drawn with. */
-export const currentTableLayout = (): TableLayout => current.layout;
+export const currentTableLayout = (): TableLayout => current.get().layout;
 
 /**
  * Puts a layout in use by its saved id, and says which one is in use afterwards. An id no longer in the list, or a
@@ -92,7 +100,8 @@ export async function chooseTableLayout(
   const entry = layouts.find((candidate) => candidate.id === id);
   const loaded = entry ? await loadTableLayout(entry) : null;
   if (pick === latestPick)
-    current =
-      entry && loaded ? { id: entry.id, layout: loaded } : { id: DEFAULT_TABLE_LAYOUT_ID, layout: classicLayout };
-  return current.id;
+    current.set(
+      entry && loaded ? { id: entry.id, layout: loaded } : { id: DEFAULT_TABLE_LAYOUT_ID, layout: classicLayout },
+    );
+  return current.get().id;
 }

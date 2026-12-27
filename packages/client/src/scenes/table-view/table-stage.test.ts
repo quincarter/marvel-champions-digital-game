@@ -32,9 +32,10 @@ function stage() {
     on: (_: string, run: () => void) => heard.push(run),
     off: (_: string, run: () => void) => heard.splice(heard.indexOf(run), 1),
     refresh,
+    resizeInterval: 500,
   };
   const held = new TableStage({ canvas, scale } as unknown as Phaser.Game, "TableViewOverlay", () => true);
-  return { held, frame, canvas, log, panel, toasts, refresh, resize: () => heard.forEach((run) => run()) };
+  return { held, scale, frame, canvas, log, panel, toasts, refresh, resize: () => heard.forEach((run) => run()) };
 }
 
 const fit = tableViewFit(1440, 900);
@@ -113,6 +114,15 @@ describe("holding the live table smaller beside Table view's panel", () => {
     await held.release();
     held.drop();
     expect(styles(notice)).toEqual(before);
+  });
+
+  it("keeps Phaser from taking the smaller canvas for a resize, until it is whole again", () => {
+    const { held, scale, refresh } = stage();
+    held.hold(fit);
+    expect(scale.resizeInterval).toBe(Infinity);
+    held.drop();
+    expect(scale.resizeInterval).toBe(500);
+    expect(refresh).not.toHaveBeenCalled();
   });
 
   it("measures the canvas again after a resize, once it is whole", () => {

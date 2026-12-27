@@ -48,6 +48,11 @@ test("picks a layout from the table, which stays live, shows it at once and keep
   const errors = trackPageErrors(page);
   await openTable(page, "test");
   const before = await zoneRect(page, "playArea");
+  // Holding the table smaller is not a new size: no scene lays itself out again for it.
+  await page.evaluate(() => {
+    let resizes = 0;
+    window.__mcGame!.scale.on("resize", () => document.body.setAttribute("data-resizes", String(++resizes)));
+  });
 
   await clickFocus(page, "tableView");
   await expect(panel(page)).toBeVisible();
@@ -67,6 +72,9 @@ test("picks a layout from the table, which stays live, shows it at once and keep
   await stop(page, "done").click();
   await scene(page, "TableViewOverlay", false);
   await expect.poll(() => tableShare(page)).toBeCloseTo(1, 2);
+  // Longer than Phaser takes to look where its canvas is.
+  await page.waitForTimeout(700);
+  await expect(page.locator("body[data-resizes]")).toHaveCount(0);
   // The table takes presses again, where it is drawn: its own button opens the panel once more.
   await clickFocus(page, "tableView");
   await expect.poll(() => picked(page, OTHER)).toBe(true);
@@ -196,6 +204,25 @@ test("makes way for a notice that opens by itself, which can then be answered", 
   await expect.poll(() => tableShare(page)).toBeCloseTo(1, 2);
   await stop(page, "ok").click();
   await scene(page, "OptionNoticeOverlay", false);
+  expect(errors).toEqual([]);
+});
+
+test("opens over a replay too, and Escape goes back to it", async ({ page }) => {
+  test.skip(isPhonePage(page), "Escape is a desktop's");
+  test.setTimeout(120_000);
+  const errors = trackPageErrors(page);
+  await openApp(page, "screen=replay&commands=12&tableLayouts=test", { landing: "Board" });
+  await waitFor(() => focusRect(page, "tableView"), "the Table view button");
+  await settle(page);
+  // The replay's own controls hold the keys while it is up, so the button is the way in.
+  await clickFocus(page, "tableView");
+  await expect.poll(() => tableShare(page)).toBeLessThan(0.75);
+  await stop(page, OTHER).click();
+  await expect.poll(() => picked(page, OTHER)).toBe(true);
+  await pressKey(page, "Escape");
+  await scene(page, "TableViewOverlay", false);
+  await scene(page, "Board", true);
+  await expect.poll(() => tableShare(page)).toBeCloseTo(1, 2);
   expect(errors).toEqual([]);
 });
 

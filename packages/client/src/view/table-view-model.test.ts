@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { defaultSettings } from "../settings.js";
-import { chooseTableLayout, currentTableLayout, TABLE_LAYOUTS } from "../table-layouts/index.js";
+import { chooseTableLayout, currentTableLayout, TABLE_LAYOUTS, watchTableLayout } from "../table-layouts/index.js";
 import { devTableLayout } from "../table-layouts/dev-table-layout.js";
 import { keyboardGroupsOf, padLayerSectionsOf } from "./controls-rows.js";
 import { settingsTabsOf } from "./settings-sections.js";
@@ -32,7 +32,13 @@ describe("Table view's choices", () => {
   it("marks what is really on the table when the saved layout cannot be fetched here, and says why", async () => {
     const offline = [...TABLE_LAYOUTS, { ...two.at(-1)!, load: () => Promise.reject(new Error("offline")) }];
     const saved = { tableLayout: "dev-mirror" };
+    const changed = vi.fn();
+    const stop = watchTableLayout(changed);
     await chooseTableLayout(saved.tableLayout, offline);
+    await Promise.resolve();
+    // Whatever shows the choice draws again, though nobody picked anything on this device.
+    expect(changed).toHaveBeenCalled();
+    stop();
     const marked = () => layoutChoicesOf(saved, two).filter(({ selected }) => selected);
     expect(marked().map(({ id }) => id)).toEqual([TABLE_LAYOUTS[0]!.id]);
     expect(layoutProblemOf(saved, two)).toBeTruthy();

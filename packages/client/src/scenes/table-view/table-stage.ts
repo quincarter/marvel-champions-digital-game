@@ -4,6 +4,10 @@
  * canvas (and a fading picture of it, `scenes/board/table-swap.ts`) and every panel over it, all moved and scaled
  * alike; none of them takes a press or focus meanwhile. The toasts stay as they are: a question for a player in a
  * room has to be answered wherever they are.
+ *
+ * Phaser looks every half second whether its canvas has moved on the page and takes that for a resize, which every scene
+ * answers by drawing itself again. This moves it on purpose, so that look is off while the table is held; a real resize
+ * still comes, from the window.
  */
 import type Phaser from "phaser";
 import { uiLayer } from "../../dom/ui-layer.js";
@@ -30,6 +34,7 @@ export class TableStage {
   readonly #was = new Map<HTMLElement, Before>();
   #fit: TableViewFit | null = null;
   #resized = false;
+  readonly #resizeInterval: number;
   readonly #onResize = (): void => {
     this.#resized = true;
   };
@@ -39,6 +44,8 @@ export class TableStage {
     this.#panelScene = panelScene;
     this.#reduced = reduced;
     game.scale.on("resize", this.#onResize);
+    this.#resizeInterval = game.scale.resizeInterval;
+    game.scale.resizeInterval = Infinity;
   }
 
   /** Moves the table to where `fit` puts it. */
@@ -75,6 +82,7 @@ export class TableStage {
       element.inert = inert;
     }
     this.#was.clear();
+    this.#game.scale.resizeInterval = this.#resizeInterval;
     // Phaser measured the smaller canvas if the window changed meanwhile, and would read every press through it.
     if (this.#resized) this.#game.scale.refresh();
   }

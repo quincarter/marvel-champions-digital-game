@@ -44,7 +44,12 @@ export class TableSwap {
     // Its code first, so the old table stays live however long that takes, and the swap itself falls within one frame.
     // Code that cannot be fetched leaves the table as it is: Classic stands in only when a game opens.
     const loaded = await loadTableLayout(entry);
-    if (stale() || !loaded || currentTableLayout() === loaded) return;
+    if (stale() || !loaded) return;
+    if (currentTableLayout() === loaded) {
+      // Nothing to see change, but it is a pick all the same: a saved layout still on its way must not land after it.
+      useTableLayout(entry.id, loaded);
+      return;
+    }
     // A table where nothing moves is drawn only now and then (`ui/idle-render.ts`): the switch starts on the next frame.
     markRenderDirty();
     await new Promise<void>((resolve) => scene.game.events.once(Phaser.Core.Events.POST_RENDER, () => resolve()));

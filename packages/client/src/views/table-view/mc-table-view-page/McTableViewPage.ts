@@ -140,7 +140,7 @@ export class McTableViewPage extends FeatureElement<TableViewEventDetail> {
           <section aria-labelledby="layout-heading">
             <h3 id="layout-heading">${model.layoutTitle}</h3>
             <mc-layout-picker .label=${model.layoutTitle} .choices=${model.choices}></mc-layout-picker>
-            <p class="problem" role="status">${model.problem}</p>
+            <p class="note" role="status">${model.note}</p>
           </section>
         </div>
         <footer>${allSettings}${side ? this.#done(model) : nothing}</footer>

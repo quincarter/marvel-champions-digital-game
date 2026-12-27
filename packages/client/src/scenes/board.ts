@@ -716,16 +716,19 @@ export class BoardScene extends Phaser.Scene {
   readonly #swap = new TableSwap({
     scene: this,
     reducedMotion: () => prefersLessMotion(appSession().settings.reducedMotion),
-    draw: () => {
-      this.#draw();
-      // What is open over the table stands by its zones, which have just moved.
-      this.events.emit(VILLAIN_DOCK_CHANGED, this.#villainDockRects);
-      if (this.scene.isActive(SCENES.choice)) (this.scene.get(SCENES.choice) as ChoiceOverlay).refresh();
-      return this.#layout;
-    },
+    draw: () => this.#drawInNewLayout(),
   });
   /** The target set a reveal last ran for, so a target prompt scrolls its first target into view once, not every draw. */
   #revealedTargets: string | null = null;
+
+  /** Draws the table in the layout that has just come into use, with what is open over it. */
+  #drawInNewLayout() {
+    this.#draw();
+    // What is open over the table stands by its zones, which have just moved.
+    this.events.emit(VILLAIN_DOCK_CHANGED, this.#villainDockRects);
+    if (this.scene.isActive(SCENES.choice)) (this.scene.get(SCENES.choice) as ChoiceOverlay).refresh();
+    return this.#layout;
+  }
 
   get #art(): CardArt {
     this.#artCache ??= cardArt(this);
@@ -919,7 +922,7 @@ export class BoardScene extends Phaser.Scene {
     this.#layoutPicks = layoutPicksLanded();
     const opened = currentTableLayout();
     void chooseTableLayout(this.#tableLayout).then(() => {
-      if (currentTableLayout() !== opened && this.#model && this.scene.isActive()) this.#draw();
+      if (currentTableLayout() !== opened && this.#model && this.scene.isActive()) this.#drawInNewLayout();
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.#swap.stop());
     this.#villainPhaseOpen = false;
