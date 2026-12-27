@@ -1,5 +1,5 @@
 /**
- * The comic a campaign is told as (`Marvel Champions game screens/Campaign - *.dc.html`): each scenario is an
+ * The comic a campaign is told as (`MC-digital-design/game-screens/canvases/Campaign - *.dc.html`): each scenario is an
  * *issue* with a title, an opener, lines for the villain's stage flips, a narrator for the aftermath and a finale.
  *
  * **Flavor only.** Nothing here is a rule: every mechanical word the screens show (what a TECH upgrade does, how many

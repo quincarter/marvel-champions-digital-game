@@ -48,7 +48,7 @@ note. `packages/client/src/art/campaign-art.test.ts` fails if an artboard file m
 
 **Two kinds of campaign story art.** `artboards/` holds single pictures, one per story panel (The Rise of Red Skull
 works this way). `pages/` holds whole comic pages with several panels each, and a box that has a `pages/` folder is
-told through the comic reader instead (`artifacts/design-screenshots/individual/gmw-comic-reader.dc/`). Name pages
+told through the comic reader instead (`game-screens/screens/gmw-comic-reader/` in MC-digital-design). Name pages
 `NN-<slug>.<ext>` (`01-badoon.jpg`, `02-museum.jpg`, …): the two-digit number is the page order, the slug is for
 people. Where each panel sits on a page, and which story beats it carries, is recorded once in the box's story file,
 because a file name can't hold it. Credit the artist in a `CREDITS.md` beside the pages when the art is fan-made
