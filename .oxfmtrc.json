@@ -8,6 +8,8 @@
     "docs/cards/**",
     "docs/campaign-modes/**",
     "docs/design-renders/**",
+    "docs/table-layouts/animations/**",
+    "docs/table-layouts/prototypes/**",
     "packages/content/raw/**",
     "packages/content/src/data/*/**",
     "packages/client/src/content/card-text-es.ts",

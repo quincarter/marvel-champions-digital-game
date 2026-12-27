@@ -16,5 +16,11 @@
 *.ico binary
 *.icns binary
 *.mp3 binary
+*.mp4 binary
+*.woff2 binary
 *.pdf binary
 *.jar binary
+
+# Exported design prototypes and their timing data: kept in the repository, left out of diffs and language stats.
+docs/table-layouts/prototypes/** linguist-generated -diff
+docs/table-layouts/animations/data/** linguist-generated -diff

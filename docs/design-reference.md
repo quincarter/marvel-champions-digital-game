@@ -1,5 +1,7 @@
 # Design reference: seeing the canvases
 
+**The new table layouts (Playmat and Face-off, #659)** are not on these canvases. Their pictures, playable prototypes, videos and animation list are in [table-layouts/](table-layouts/README.md); start with the README there.
+
 ## Start here: one PNG per screen
 
 `artifacts/design-screenshots/` (added 2026-09-18 by the owner; regenerate with `pnpm capture:screens`, i.e. `scripts/capture-design-screenshots.mjs`, which needs Playwright and Chrome) holds **one full PNG per design screen**, which beats stitching the overlapping tiles described further down:

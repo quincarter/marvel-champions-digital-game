@@ -1,0 +1,103 @@
+<!doctype html>
+<!-- Plays one drawing. Open it straight from disk, no server needed:
+       play.html?board=Playmat-foes-desktop            the board (names are in boards.js and index.html)
+       &tab=six                                        opens that tab first
+       &do=vil:27095                                   then presses this control (its data-v or data-do value);
+                                                       repeat it for several presses, each one after the last has finished
+       &manual                                         the villain phase waits for you instead of playing on by itself
+       &speed=0.25                                     slows every animation and timer down
+       &at=700                                         freezes that press at 700 ms, for looking at one frame
+     window.vp is the running table; window.animLog holds every element.animate() call since the last press. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Table layout prototype</title>
+    <link rel="stylesheet" href="fonts/fonts.css" />
+    <style>
+      body {
+        margin: 0;
+        background: #15110e;
+      }
+      #bar {
+        display: flex;
+        gap: 8px;
+        padding: 8px;
+        background: #f4efe3;
+      }
+      #bar button {
+        height: 44px;
+        padding: 0 16px;
+        font: 800 14px "Public Sans", sans-serif;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="bar" hidden><button id="back">Go back one choice</button><button id="over">Start over</button></div>
+    <div id="root"></div>
+    <script src="boards.js"></script>
+    <script>
+      const query = new URLSearchParams(location.search || location.hash.slice(1));
+      const speed = Number(query.get("speed")) || 1;
+      window.animLog = [];
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (keyframes, options) {
+        const animation = animate.call(this, keyframes, options);
+        const timing = typeof options === "number" ? { duration: options } : options;
+        const named = this.closest("[data-k]");
+        window.animLog.push({ element: this, key: named ? named.dataset.k : "", keyframes, timing });
+        if (speed !== 1) animation.playbackRate = speed;
+        return animation;
+      };
+      if (speed !== 1) {
+        const later = window.setTimeout;
+        window.setTimeout = (run, wait, ...rest) => later(run, (wait || 0) / speed, ...rest);
+      }
+    </script>
+    <script src="table.js"></script>
+    <script>
+      const name = query.get("board") || "Playmat-vp-desktop";
+      const board = BOARDS[name];
+      const root = document.getElementById("root");
+      if (!board || !board.live) {
+        location.replace(board ? `static/${name}.html` : "index.html");
+      } else {
+        document.title = board.title;
+        const full = board.H + (board.kind && board.kind !== "insp" ? board.h / (board.w / board.W) - board.H : 0);
+        root.style.cssText = `position:relative;width:${board.W}px;height:${full}px;overflow:hidden;background:#15110e;font-family:'Public Sans',Arial,sans-serif;color:#fff;zoom:${board.w / board.W}`;
+        window.vp = mountVP(root, board.L, board.ph, board.W, board.H, query.has("manual"), board.kind || undefined);
+        if (!board.kind) {
+          document.getElementById("bar").hidden = false;
+          document.getElementById("back").onclick = () => vp.back();
+          document.getElementById("over").onclick = () => vp.reset();
+        }
+        const press = (value) => {
+          const target = [...root.querySelectorAll("[data-v],[data-do]")].find(
+            (element) => element.dataset.v === value || element.dataset.do === value,
+          );
+          window.animLog.length = 0;
+          if (target) target.click();
+          else if (vp.act) vp.act(value);
+          else if (vp.press) vp.press(value);
+        };
+        window.press = press;
+        // jumps to the end of whatever is still moving
+        const settle = () => {
+          if (vp.busy) vp.commit();
+          else if (vp.done) vp.skip();
+        };
+        if (query.get("tab")) press(`way:${query.get("tab")}`);
+        for (const value of query.getAll("do")) {
+          settle();
+          if (value !== "settle") press(value);
+        }
+        if (query.has("at"))
+          for (const animation of document.getAnimations({ subtree: true })) {
+            animation.pause();
+            animation.currentTime = Number(query.get("at"));
+          }
+      }
+    </script>
+  </body>
+</html>

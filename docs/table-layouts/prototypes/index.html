@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>New table layouts: every drawing</title>
+    <link rel="stylesheet" href="fonts/fonts.css" />
+    <style>
+      body { margin: 0 auto; max-width: 1100px; padding: 24px 16px 80px; background: #f4efe3; color: #14110e; font: 500 16px/1.5 "Public Sans", Arial, sans-serif; }
+      h2 { margin: 28px 0 0; font-size: 20px; }
+      p { margin: 2px 0 8px; }
+      a { display: inline-block; margin: 0 6px 6px 0; padding: 9px 12px; background: #14110e; color: #fff; text-decoration: none; font-weight: 700; font-size: 14px; }
+      a.replaced { background: #8a8378; }
+    </style>
+  </head>
+  <body>
+    <h1>New table layouts: every drawing</h1>
+    <p>Dark buttons open a drawing. Those marked "play" move and take presses. Gray ones are replaced: don't build them.</p>
+    <h2>Playmats and roll-out</h2>
+    <p>The first roll-out, and the first sketch of the layout picker</p>
+    <a href="static/Main.html">Main, play</a>
+    <a href="static/Picker.html" class="replaced">Picker</a>
+    <a href="static/Rollout-phone.html">Rollout-phone, play</a>
+    <h2>Setting the table</h2>
+    <p>Setting the table, one card at a time, and the mulligan</p>
+    <a href="play.html?board=Faceoff-setup-desktop">Faceoff-setup-desktop, play</a>
+    <a href="play.html?board=Faceoff-setup-phone">Faceoff-setup-phone, play</a>
+    <a href="play.html?board=Faceoff-setup-se">Faceoff-setup-se, play</a>
+    <a href="play.html?board=Playmat-setup-desktop">Playmat-setup-desktop, play</a>
+    <a href="play.html?board=Playmat-setup-phone">Playmat-setup-phone, play</a>
+    <a href="play.html?board=Playmat-setup-se">Playmat-setup-se, play</a>
+    <h2>Changing form</h2>
+    <p>Hero to alter-ego, Ant-Man, Spectrum, Vision</p>
+    <a href="play.html?board=Faceoff-form-desktop">Faceoff-form-desktop, play</a>
+    <a href="play.html?board=Faceoff-form-phone">Faceoff-form-phone, play</a>
+    <a href="play.html?board=Faceoff-form-se">Faceoff-form-se, play</a>
+    <a href="play.html?board=Playmat-form-desktop">Playmat-form-desktop, play</a>
+    <a href="play.html?board=Playmat-form-phone">Playmat-form-phone, play</a>
+    <a href="play.html?board=Playmat-form-se">Playmat-form-se, play</a>
+    <h2>Notes on hand cards</h2>
+    <p>Notes such as "Not an action" on hand cards, and the switch that hides them</p>
+    <a href="play.html?board=Faceoff-notes-desktop">Faceoff-notes-desktop, play</a>
+    <a href="play.html?board=Faceoff-notes-phone">Faceoff-notes-phone, play</a>
+    <a href="play.html?board=Faceoff-notes-se">Faceoff-notes-se, play</a>
+    <a href="play.html?board=Playmat-notes-desktop">Playmat-notes-desktop, play</a>
+    <a href="play.html?board=Playmat-notes-phone">Playmat-notes-phone, play</a>
+    <a href="play.html?board=Playmat-notes-se">Playmat-notes-se, play</a>
+    <h2>Heroes with extra decks</h2>
+    <p>Elektra, Doctor Strange, Storm, Hercules, Daredevil</p>
+    <a href="play.html?board=Faceoff-decks-desktop">Faceoff-decks-desktop, play</a>
+    <a href="play.html?board=Faceoff-decks-phone">Faceoff-decks-phone, play</a>
+    <a href="play.html?board=Faceoff-decks-se">Faceoff-decks-se, play</a>
+    <a href="play.html?board=Playmat-decks-desktop">Playmat-decks-desktop, play</a>
+    <a href="play.html?board=Playmat-decks-phone">Playmat-decks-phone, play</a>
+    <a href="play.html?board=Playmat-decks-se">Playmat-decks-se, play</a>
+    <h2>Deadpool's games</h2>
+    <p>Tic-Tac-Toe and Rock, Paper, Scissors</p>
+    <a href="play.html?board=Faceoff-pool-desktop">Faceoff-pool-desktop, play</a>
+    <a href="play.html?board=Faceoff-pool-phone">Faceoff-pool-phone, play</a>
+    <a href="play.html?board=Faceoff-pool-se">Faceoff-pool-se, play</a>
+    <a href="play.html?board=Playmat-pool-desktop">Playmat-pool-desktop, play</a>
+    <a href="play.html?board=Playmat-pool-phone">Playmat-pool-phone, play</a>
+    <a href="play.html?board=Playmat-pool-se">Playmat-pool-se, play</a>
+    <h2>Campaign cards and team-ups</h2>
+    <p>Permanent campaign cards, the prison, the Gauntlet, team-ups</p>
+    <a href="play.html?board=Faceoff-extra-desktop">Faceoff-extra-desktop, play</a>
+    <a href="play.html?board=Faceoff-extra-phone">Faceoff-extra-phone, play</a>
+    <a href="play.html?board=Faceoff-extra-se">Faceoff-extra-se, play</a>
+    <a href="play.html?board=Playmat-extra-desktop">Playmat-extra-desktop, play</a>
+    <a href="play.html?board=Playmat-extra-phone">Playmat-extra-phone, play</a>
+    <a href="play.html?board=Playmat-extra-se">Playmat-extra-se, play</a>
+    <h2>Galaxy's Most Wanted</h2>
+    <p>Nebula's ship, the Collection, the museum</p>
+    <a href="play.html?board=Faceoff-galaxy-desktop">Faceoff-galaxy-desktop, play</a>
+    <a href="play.html?board=Faceoff-galaxy-phone">Faceoff-galaxy-phone, play</a>
+    <a href="play.html?board=Faceoff-galaxy-se">Faceoff-galaxy-se, play</a>
+    <a href="play.html?board=Playmat-galaxy-desktop">Playmat-galaxy-desktop, play</a>
+    <a href="play.html?board=Playmat-galaxy-phone">Playmat-galaxy-phone, play</a>
+    <a href="play.html?board=Playmat-galaxy-se">Playmat-galaxy-se, play</a>
+    <h2>Every campaign, part 1</h2>
+    <p>One special piece from each campaign box, part 1</p>
+    <a href="play.html?board=Faceoff-boxa-desktop">Faceoff-boxa-desktop, play</a>
+    <a href="play.html?board=Faceoff-boxa-phone">Faceoff-boxa-phone, play</a>
+    <a href="play.html?board=Faceoff-boxa-se">Faceoff-boxa-se, play</a>
+    <a href="play.html?board=Playmat-boxa-desktop">Playmat-boxa-desktop, play</a>
+    <a href="play.html?board=Playmat-boxa-phone">Playmat-boxa-phone, play</a>
+    <a href="play.html?board=Playmat-boxa-se">Playmat-boxa-se, play</a>
+    <h2>Every campaign, part 2</h2>
+    <p>One special piece from each campaign box, part 2</p>
+    <a href="play.html?board=Faceoff-boxb-desktop">Faceoff-boxb-desktop, play</a>
+    <a href="play.html?board=Faceoff-boxb-phone">Faceoff-boxb-phone, play</a>
+    <a href="play.html?board=Faceoff-boxb-se">Faceoff-boxb-se, play</a>
+    <a href="play.html?board=Playmat-boxb-desktop">Playmat-boxb-desktop, play</a>
+    <a href="play.html?board=Playmat-boxb-phone">Playmat-boxb-phone, play</a>
+    <a href="play.html?board=Playmat-boxb-se">Playmat-boxb-se, play</a>
+    <h2>Many villains</h2>
+    <p>Wrecking Crew, Sinister Six, Tower Defense</p>
+    <a href="play.html?board=Faceoff-foes-desktop">Faceoff-foes-desktop, play</a>
+    <a href="play.html?board=Faceoff-foes-phone">Faceoff-foes-phone, play</a>
+    <a href="play.html?board=Faceoff-foes-se">Faceoff-foes-se, play</a>
+    <a href="play.html?board=Playmat-foes-desktop">Playmat-foes-desktop, play</a>
+    <a href="play.html?board=Playmat-foes-phone">Playmat-foes-phone, play</a>
+    <a href="play.html?board=Playmat-foes-se">Playmat-foes-se, play</a>
+    <h2>Schemes on the left or right</h2>
+    <p>Playmat only: the left or right option, at five sizes, also with the villain phase open</p>
+    <a href="play.html?board=Playmat-side-desktop">Playmat-side-desktop, play</a>
+    <a href="play.html?board=Playmat-side-phone">Playmat-side-phone, play</a>
+    <a href="play.html?board=Playmat-side-se">Playmat-side-se, play</a>
+    <a href="play.html?board=Playmat-side-tablet-tall">Playmat-side-tablet-tall, play</a>
+    <a href="play.html?board=Playmat-side-tablet">Playmat-side-tablet, play</a>
+    <a href="play.html?board=Playmat-sidevp-desktop">Playmat-sidevp-desktop, play</a>
+    <a href="play.html?board=Playmat-sidevp-phone">Playmat-sidevp-phone, play</a>
+    <a href="play.html?board=Playmat-sidevp-se">Playmat-sidevp-se, play</a>
+    <a href="play.html?board=Playmat-sidevp-tablet-tall">Playmat-sidevp-tablet-tall, play</a>
+    <a href="play.html?board=Playmat-sidevp-tablet">Playmat-sidevp-tablet, play</a>
+    <h2>More on the table</h2>
+    <p>Teammates, attachments, large cards, sorting, the last villain phase</p>
+    <a href="play.html?board=Faceoff-more-desktop">Faceoff-more-desktop, play</a>
+    <a href="play.html?board=Faceoff-more-phone">Faceoff-more-phone, play</a>
+    <a href="play.html?board=Faceoff-more-se">Faceoff-more-se, play</a>
+    <a href="play.html?board=Playmat-more-desktop">Playmat-more-desktop, play</a>
+    <a href="play.html?board=Playmat-more-phone">Playmat-more-phone, play</a>
+    <a href="play.html?board=Playmat-more-se">Playmat-more-se, play</a>
+    <h2>A very full play area</h2>
+    <p>25 cards in play, stacks, two rows, scrolling, the sheet with every card</p>
+    <a href="play.html?board=Faceoff-stress-desktop">Faceoff-stress-desktop, play</a>
+    <a href="play.html?board=Faceoff-stress-phone">Faceoff-stress-phone, play</a>
+    <a href="play.html?board=Faceoff-stress-se">Faceoff-stress-se, play</a>
+    <a href="play.html?board=Faceoff-stress-tablet-tall">Faceoff-stress-tablet-tall, play</a>
+    <a href="play.html?board=Faceoff-stress-tablet">Faceoff-stress-tablet, play</a>
+    <a href="play.html?board=Playmat-stress-desktop">Playmat-stress-desktop, play</a>
+    <a href="play.html?board=Playmat-stress-phone">Playmat-stress-phone, play</a>
+    <a href="play.html?board=Playmat-stress-se">Playmat-stress-se, play</a>
+    <a href="play.html?board=Playmat-stress-tablet-tall">Playmat-stress-tablet-tall, play</a>
+    <a href="play.html?board=Playmat-stress-tablet">Playmat-stress-tablet, play</a>
+    <h2>Playing online and replays</h2>
+    <p>Whose turn, ready check, requests, chat, host leaving, replays</p>
+    <a href="play.html?board=Faceoff-online-desktop">Faceoff-online-desktop, play</a>
+    <a href="play.html?board=Faceoff-online-phone">Faceoff-online-phone, play</a>
+    <a href="play.html?board=Faceoff-online-se">Faceoff-online-se, play</a>
+    <a href="play.html?board=Playmat-online-desktop">Playmat-online-desktop, play</a>
+    <a href="play.html?board=Playmat-online-phone">Playmat-online-phone, play</a>
+    <a href="play.html?board=Playmat-online-se">Playmat-online-se, play</a>
+    <h2>Getting to the view settings</h2>
+    <p>The Table view panel, its three ways in, your own picture, mats to unlock, and changing layout</p>
+    <a href="play.html?board=View-path-desktop">View-path-desktop, play</a>
+    <a href="play.html?board=View-path-phone">View-path-phone, play</a>
+    <a href="play.html?board=View-path-se">View-path-se, play</a>
+    <h2>Keyboard and controller</h2>
+    <p>What every key and button does on the new views, focus rings, zones</p>
+    <a href="static/Controls-list.html">Controls-list</a>
+    <a href="play.html?board=Faceoff-keys-desktop">Faceoff-keys-desktop, play</a>
+    <a href="play.html?board=Faceoff-keys-phone">Faceoff-keys-phone, play</a>
+    <a href="play.html?board=Faceoff-keys-se">Faceoff-keys-se, play</a>
+    <a href="static/Faceoff-zones-desktop.html">Faceoff-zones-desktop</a>
+    <a href="static/Faceoff-zones-phone.html">Faceoff-zones-phone</a>
+    <a href="play.html?board=Playmat-keys-desktop">Playmat-keys-desktop, play</a>
+    <a href="play.html?board=Playmat-keys-phone">Playmat-keys-phone, play</a>
+    <a href="play.html?board=Playmat-keys-se">Playmat-keys-se, play</a>
+    <a href="static/Playmat-zones-desktop.html">Playmat-zones-desktop</a>
+    <a href="static/Playmat-zones-phone.html">Playmat-zones-phone</a>
+    <h2>Attacks and events</h2>
+    <p>Attack, thwart and event cards flying to their targets</p>
+    <a href="static/Faceoff-act-desktop.html">Faceoff-act-desktop, play</a>
+    <a href="static/Faceoff-act-phone.html">Faceoff-act-phone, play</a>
+    <a href="static/Faceoff-act-se.html">Faceoff-act-se, play</a>
+    <a href="static/Playmat-act-desktop.html">Playmat-act-desktop, play</a>
+    <a href="static/Playmat-act-phone.html">Playmat-act-phone, play</a>
+    <a href="static/Playmat-act-se.html">Playmat-act-se, play</a>
+    <h2>Choosers</h2>
+    <p>Picking targets, a defender, a character, a reaction</p>
+    <a href="static/Faceoff-ask-bomber-desktop.html">Faceoff-ask-bomber-desktop</a>
+    <a href="static/Faceoff-ask-bomber-se.html">Faceoff-ask-bomber-se</a>
+    <a href="static/Faceoff-ask-def-desktop.html" class="replaced">Faceoff-ask-def-desktop</a>
+    <a href="static/Faceoff-ask-def-se.html">Faceoff-ask-def-se</a>
+    <a href="static/Faceoff-ask-fury-desktop.html">Faceoff-ask-fury-desktop</a>
+    <a href="static/Faceoff-ask-fury-se.html">Faceoff-ask-fury-se</a>
+    <a href="static/Faceoff-ask-react-desktop.html">Faceoff-ask-react-desktop</a>
+    <a href="static/Faceoff-ask-react-se.html">Faceoff-ask-react-se</a>
+    <a href="static/Faceoff-ask-scheme-desktop.html">Faceoff-ask-scheme-desktop</a>
+    <a href="static/Faceoff-ask-scheme-se.html">Faceoff-ask-scheme-se</a>
+    <a href="static/Faceoff-ask-who-desktop.html">Faceoff-ask-who-desktop</a>
+    <a href="static/Faceoff-ask-who-se.html">Faceoff-ask-who-se</a>
+    <a href="static/Playmat-ask-bomber-desktop.html">Playmat-ask-bomber-desktop</a>
+    <a href="static/Playmat-ask-bomber-se.html">Playmat-ask-bomber-se</a>
+    <a href="static/Playmat-ask-def-desktop.html" class="replaced">Playmat-ask-def-desktop</a>
+    <a href="static/Playmat-ask-def-se.html">Playmat-ask-def-se</a>
+    <a href="static/Playmat-ask-fury-desktop.html">Playmat-ask-fury-desktop</a>
+    <a href="static/Playmat-ask-fury-se.html">Playmat-ask-fury-se</a>
+    <a href="static/Playmat-ask-react-desktop.html">Playmat-ask-react-desktop</a>
+    <a href="static/Playmat-ask-react-se.html">Playmat-ask-react-se</a>
+    <a href="static/Playmat-ask-scheme-desktop.html">Playmat-ask-scheme-desktop</a>
+    <a href="static/Playmat-ask-scheme-se.html">Playmat-ask-scheme-se</a>
+    <a href="static/Playmat-ask-who-desktop.html">Playmat-ask-who-desktop</a>
+    <a href="static/Playmat-ask-who-se.html">Playmat-ask-who-se</a>
+    <h2>Villain phase and log</h2>
+    <p>The whole villain phase, driven step by step, plus the log and the recap</p>
+    <a href="static/Faceoff-ask-log-desktop.html">Faceoff-ask-log-desktop</a>
+    <a href="static/Faceoff-ask-log-se.html">Faceoff-ask-log-se</a>
+    <a href="static/Faceoff-ask-recap-desktop.html">Faceoff-ask-recap-desktop</a>
+    <a href="static/Faceoff-ask-recap-se.html">Faceoff-ask-recap-se</a>
+    <a href="play.html?board=Faceoff-vp-desktop">Faceoff-vp-desktop, play</a>
+    <a href="play.html?board=Faceoff-vp-phone">Faceoff-vp-phone, play</a>
+    <a href="play.html?board=Faceoff-vp-se">Faceoff-vp-se, play</a>
+    <a href="play.html?board=Faceoff-vp-tablet-tall">Faceoff-vp-tablet-tall, play</a>
+    <a href="play.html?board=Faceoff-vp-tablet">Faceoff-vp-tablet, play</a>
+    <a href="static/Playmat-ask-log-desktop.html">Playmat-ask-log-desktop</a>
+    <a href="static/Playmat-ask-log-se.html">Playmat-ask-log-se</a>
+    <a href="static/Playmat-ask-recap-desktop.html">Playmat-ask-recap-desktop</a>
+    <a href="static/Playmat-ask-recap-se.html">Playmat-ask-recap-se</a>
+    <a href="play.html?board=Playmat-vp-desktop">Playmat-vp-desktop, play</a>
+    <a href="play.html?board=Playmat-vp-phone">Playmat-vp-phone, play</a>
+    <a href="play.html?board=Playmat-vp-se">Playmat-vp-se, play</a>
+    <a href="play.html?board=Playmat-vp-tablet-tall">Playmat-vp-tablet-tall, play</a>
+    <a href="play.html?board=Playmat-vp-tablet">Playmat-vp-tablet, play</a>
+    <h2>Banter in battle</h2>
+    <p>Hero and villain lines, in one-off games and campaigns</p>
+    <a href="play.html?board=Faceoff-story-desktop">Faceoff-story-desktop, play</a>
+    <a href="play.html?board=Faceoff-story-phone">Faceoff-story-phone, play</a>
+    <a href="play.html?board=Faceoff-story-se">Faceoff-story-se, play</a>
+    <a href="play.html?board=Faceoff-talk-desktop">Faceoff-talk-desktop, play</a>
+    <a href="play.html?board=Faceoff-talk-phone">Faceoff-talk-phone, play</a>
+    <a href="play.html?board=Faceoff-talk-se">Faceoff-talk-se, play</a>
+    <a href="play.html?board=Playmat-story-desktop">Playmat-story-desktop, play</a>
+    <a href="play.html?board=Playmat-story-phone">Playmat-story-phone, play</a>
+    <a href="play.html?board=Playmat-story-se">Playmat-story-se, play</a>
+    <a href="play.html?board=Playmat-talk-desktop">Playmat-talk-desktop, play</a>
+    <a href="play.html?board=Playmat-talk-phone">Playmat-talk-phone, play</a>
+    <a href="play.html?board=Playmat-talk-se">Playmat-talk-se, play</a>
+    <h2>Campaign issue, start to finish</h2>
+    <p>Map, briefing, roll-out, mission guide, battle, aftermath, and a loss</p>
+    <a href="play.html?board=Faceoff-campaign-desktop">Faceoff-campaign-desktop, play</a>
+    <a href="play.html?board=Faceoff-campaign-phone">Faceoff-campaign-phone, play</a>
+    <a href="play.html?board=Faceoff-campaign-se">Faceoff-campaign-se, play</a>
+    <a href="play.html?board=Playmat-campaign-desktop">Playmat-campaign-desktop, play</a>
+    <a href="play.html?board=Playmat-campaign-phone">Playmat-campaign-phone, play</a>
+    <a href="play.html?board=Playmat-campaign-se">Playmat-campaign-se, play</a>
+    <h2>Inspect</h2>
+    <p>A card opened large, with its rules help</p>
+    <a href="play.html?board=Faceoff-inspect-desktop">Faceoff-inspect-desktop, play</a>
+    <a href="play.html?board=Faceoff-inspect-phone">Faceoff-inspect-phone, play</a>
+    <a href="play.html?board=Faceoff-inspect-se">Faceoff-inspect-se, play</a>
+    <a href="play.html?board=Playmat-inspect-desktop">Playmat-inspect-desktop, play</a>
+    <a href="play.html?board=Playmat-inspect-phone">Playmat-inspect-phone, play</a>
+    <a href="play.html?board=Playmat-inspect-se">Playmat-inspect-se, play</a>
+    <h2>Crowded phone: stacks, fans, scrolling</h2>
+    <p>Three ways to fit a crowded phone</p>
+    <a href="static/Mix-flow-1.html">Mix-flow-1</a>
+    <a href="static/Mix-flow-2.html">Mix-flow-2</a>
+    <a href="static/Mix-flow-3.html">Mix-flow-3</a>
+    <a href="static/Mix-flow-4.html">Mix-flow-4</a>
+    <a href="static/Mix-flow-5.html">Mix-flow-5</a>
+    <a href="static/Mix-flow-6.html">Mix-flow-6</a>
+    <a href="static/Mix-flow-7.html">Mix-flow-7</a>
+    <a href="static/Mix-pile-pixel.html">Mix-pile-pixel, play</a>
+    <a href="static/Mix-pile-se.html">Mix-pile-se, play</a>
+    <a href="static/Rows-flow-1.html" class="replaced">Rows-flow-1</a>
+    <a href="static/Rows-flow-2.html" class="replaced">Rows-flow-2</a>
+    <a href="static/Rows-flow-3.html" class="replaced">Rows-flow-3</a>
+    <a href="static/Rows-flow-4.html" class="replaced">Rows-flow-4</a>
+    <a href="static/Rows-flow-5.html" class="replaced">Rows-flow-5</a>
+    <a href="static/Rows-flow-6.html" class="replaced">Rows-flow-6</a>
+    <a href="static/Rows-flow-7.html" class="replaced">Rows-flow-7</a>
+    <a href="static/Rows-pile-pixel.html" class="replaced">Rows-pile-pixel, play</a>
+    <a href="static/Rows-pile-se.html" class="replaced">Rows-pile-se, play</a>
+    <a href="static/Stacks-flow-1.html" class="replaced">Stacks-flow-1</a>
+    <a href="static/Stacks-flow-2.html" class="replaced">Stacks-flow-2</a>
+    <a href="static/Stacks-flow-3.html" class="replaced">Stacks-flow-3</a>
+    <a href="static/Stacks-flow-4.html" class="replaced">Stacks-flow-4</a>
+    <a href="static/Stacks-flow-5.html" class="replaced">Stacks-flow-5</a>
+    <a href="static/Stacks-flow-6.html" class="replaced">Stacks-flow-6</a>
+    <a href="static/Stacks-flow-7.html" class="replaced">Stacks-flow-7</a>
+    <a href="static/Stacks-pile-pixel.html" class="replaced">Stacks-pile-pixel, play</a>
+    <a href="static/Stacks-pile-se.html" class="replaced">Stacks-pile-se, play</a>
+    <h2>Playmat: in play</h2>
+    <p>Still drawings of a turn: paying, targets, reading a card, alter-ego, teammates</p>
+    <a href="static/Playmat-play-alter-desktop.html">Playmat-play-alter-desktop</a>
+    <a href="static/Playmat-play-alter-se.html">Playmat-play-alter-se</a>
+    <a href="static/Playmat-play-boost-desktop.html" class="replaced">Playmat-play-boost-desktop</a>
+    <a href="static/Playmat-play-boost-se.html">Playmat-play-boost-se</a>
+    <a href="static/Playmat-play-crowd-desktop.html">Playmat-play-crowd-desktop</a>
+    <a href="static/Playmat-play-crowd-pixel.html">Playmat-play-crowd-pixel</a>
+    <a href="static/Playmat-play-crowd-se.html">Playmat-play-crowd-se</a>
+    <a href="static/Playmat-play-pay-desktop.html">Playmat-play-pay-desktop</a>
+    <a href="static/Playmat-play-pay-se.html">Playmat-play-pay-se</a>
+    <a href="static/Playmat-play-read-desktop.html">Playmat-play-read-desktop</a>
+    <a href="static/Playmat-play-read-se.html">Playmat-play-read-se</a>
+    <a href="static/Playmat-play-target-desktop.html">Playmat-play-target-desktop</a>
+    <a href="static/Playmat-play-target-se.html">Playmat-play-target-se</a>
+    <a href="static/Playmat-play-team-desktop.html">Playmat-play-team-desktop</a>
+    <a href="static/Playmat-play-team-se.html">Playmat-play-team-se</a>
+    <h2>Face-off: in play</h2>
+    <p>The same, on Face-off</p>
+    <a href="static/Faceoff-play-alter-desktop.html">Faceoff-play-alter-desktop</a>
+    <a href="static/Faceoff-play-alter-se.html">Faceoff-play-alter-se</a>
+    <a href="static/Faceoff-play-boost-desktop.html" class="replaced">Faceoff-play-boost-desktop</a>
+    <a href="static/Faceoff-play-boost-se.html">Faceoff-play-boost-se</a>
+    <a href="static/Faceoff-play-crowd-desktop.html">Faceoff-play-crowd-desktop</a>
+    <a href="static/Faceoff-play-crowd-pixel.html">Faceoff-play-crowd-pixel</a>
+    <a href="static/Faceoff-play-crowd-se.html">Faceoff-play-crowd-se</a>
+    <a href="static/Faceoff-play-pay-desktop.html">Faceoff-play-pay-desktop</a>
+    <a href="static/Faceoff-play-pay-se.html">Faceoff-play-pay-se</a>
+    <a href="static/Faceoff-play-read-desktop.html">Faceoff-play-read-desktop</a>
+    <a href="static/Faceoff-play-read-se.html">Faceoff-play-read-se</a>
+    <a href="static/Faceoff-play-target-desktop.html">Faceoff-play-target-desktop</a>
+    <a href="static/Faceoff-play-target-se.html">Faceoff-play-target-se</a>
+    <a href="static/Faceoff-play-team-desktop.html">Faceoff-play-team-desktop</a>
+    <a href="static/Faceoff-play-team-se.html">Faceoff-play-team-se</a>
+    <h2>Playmat: every size</h2>
+    <p>Where everything sits, from iPhone SE to desktop</p>
+    <a href="static/Playmat-desktop-team.html">Playmat-desktop-team</a>
+    <a href="static/Playmat-desktop.html">Playmat-desktop</a>
+    <a href="static/Playmat-pixel.html">Playmat-pixel</a>
+    <a href="static/Playmat-promax-side.html">Playmat-promax-side</a>
+    <a href="static/Playmat-promax.html">Playmat-promax</a>
+    <a href="static/Playmat-se-defend.html">Playmat-se-defend</a>
+    <a href="static/Playmat-se-side.html">Playmat-se-side</a>
+    <a href="static/Playmat-se.html">Playmat-se</a>
+    <a href="static/Playmat-tablet-tall.html">Playmat-tablet-tall</a>
+    <a href="static/Playmat-tablet.html">Playmat-tablet</a>
+    <h2>Face-off: every size</h2>
+    <p>Where everything sits, from iPhone SE to desktop</p>
+    <a href="static/Faceoff-desktop-team.html">Faceoff-desktop-team</a>
+    <a href="static/Faceoff-desktop.html">Faceoff-desktop</a>
+    <a href="static/Faceoff-pixel.html">Faceoff-pixel</a>
+    <a href="static/Faceoff-promax-side.html">Faceoff-promax-side</a>
+    <a href="static/Faceoff-promax.html">Faceoff-promax</a>
+    <a href="static/Faceoff-se-defend.html">Faceoff-se-defend</a>
+    <a href="static/Faceoff-se-side.html">Faceoff-se-side</a>
+    <a href="static/Faceoff-se.html">Faceoff-se</a>
+    <a href="static/Faceoff-tablet-tall.html">Faceoff-tablet-tall</a>
+    <a href="static/Faceoff-tablet.html">Faceoff-tablet</a>
+  </body>
+</html>
