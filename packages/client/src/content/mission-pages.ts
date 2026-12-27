@@ -15,10 +15,17 @@ export interface MissionPages {
    * More of its rules elsewhere in the book, after its own: its questions (MC55 pp. 22-23), or what a pack's cards mean
    * in cooperative play (MC56 p. 6, MC57 p. 4). `under` as above, the heading shown with it.
    */
-  readonly also?: { readonly page: number; readonly under?: string };
+  readonly also?: MorePages;
+  /** What a Competitive game reads in place of `also`: its rules give the same words other meanings (MC56 p. 16). */
+  readonly competitive?: MorePages;
   readonly campaign: readonly number[];
   /** The page whose EXPERT CAMPAIGN RULES heading starts the box's expert rules, where they follow its last scenario. */
   readonly expert?: number;
+}
+
+export interface MorePages {
+  readonly pages: readonly [first: number, last: number];
+  readonly under?: string;
 }
 
 type Span = readonly [first: number, last: number];
@@ -42,8 +49,15 @@ const pack = (
 ): readonly (readonly [string, MissionPages])[] =>
   Object.entries(missions).map(([scenarioId, mission]) => [scenarioId, { bookId, campaign: [], ...mission }]);
 
-const CIVIL_WAR_COOP = { page: 6, under: "PLAYING A CUSTOM SCENARIO COOPERATIVELY (OR SOLO)" };
-const SYNTHEZOID_COOP = { page: 4, under: "PLAYING COOPERATIVELY" };
+type Modes = Pick<MissionPages, "also" | "competitive">;
+const CIVIL_WAR: Modes = {
+  also: { pages: [6, 6], under: "PLAYING A CUSTOM SCENARIO COOPERATIVELY (OR SOLO)" },
+  competitive: { pages: [16, 17] },
+};
+const SYNTHEZOID: Modes = {
+  also: { pages: [4, 4], under: "PLAYING COOPERATIVELY" },
+  competitive: { pages: [12, 17] },
+};
 
 /** By scenario id. */
 export const MISSION_PAGES: ReadonlyMap<string, MissionPages> = new Map([
@@ -116,18 +130,18 @@ export const MISSION_PAGES: ReadonlyMap<string, MissionPages> = new Map([
     "baron-zemo": [18, 21],
   }),
   ...pack("book:mc55", {
-    enchantress: { pages: [6, 7], also: { page: 22 } },
-    "god-of-lies": { pages: [8, 21], also: { page: 23 } },
+    enchantress: { pages: [6, 7], also: { pages: [22, 22] } },
+    "god-of-lies": { pages: [8, 21], also: { pages: [23, 23] } },
   }),
   ...pack("book:mc56", {
-    "registration-iron-man": { pages: [7, 7], under: "IRON MAN", also: CIVIL_WAR_COOP },
-    "registration-captain-marvel": { pages: [7, 7], under: "CAPTAIN MARVEL", also: CIVIL_WAR_COOP },
-    "resistance-captain-america": { pages: [8, 8], under: "CAPTAIN AMERICA", also: CIVIL_WAR_COOP },
-    "resistance-spider-woman": { pages: [8, 8], under: "SPIDER-WOMAN", also: CIVIL_WAR_COOP },
+    "registration-iron-man": { pages: [7, 7], under: "IRON MAN", ...CIVIL_WAR },
+    "registration-captain-marvel": { pages: [7, 7], under: "CAPTAIN MARVEL", ...CIVIL_WAR },
+    "resistance-captain-america": { pages: [8, 8], under: "CAPTAIN AMERICA", ...CIVIL_WAR },
+    "resistance-spider-woman": { pages: [8, 8], under: "SPIDER-WOMAN", ...CIVIL_WAR },
   }),
   ...pack("book:mc57", {
-    "registration-she-hulk": { pages: [6, 6], under: "SHE-HULK", also: SYNTHEZOID_COOP },
-    "resistance-vision": { pages: [7, 7], under: "VISION", also: SYNTHEZOID_COOP },
+    "registration-she-hulk": { pages: [6, 6], under: "SHE-HULK", ...SYNTHEZOID },
+    "resistance-vision": { pages: [7, 7], under: "VISION", ...SYNTHEZOID },
   }),
   ...box("book:mc60", "fne", [8, 9], {
     "protection-racket": [13, 14],

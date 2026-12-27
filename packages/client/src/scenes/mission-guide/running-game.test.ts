@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({ config: {} as object, game: null as object | null }));
 vi.mock("../../session.js", () => ({ appSession: () => ({ store: { state } }) }));
 
+import type { RoomState } from "../../live/room-state.js";
+import { setSeatContextSource } from "../../view/seat-context.js";
 import { missionDifferencesIn } from "./page-model.js";
 import { missionGuideNow, runningScenario } from "./running-game.js";
 
@@ -15,7 +17,7 @@ const pointsOf = (over: object): string[] => {
 describe("the Mission guide over a running game", () => {
   it("tells a Competitive team about the leader it fights, which is the other team's (MC56 p. 14)", () => {
     const team = (leaderScenarioId: string) => ({ leaderScenarioId, playerCount: 1 });
-    const faced = (over: object, activePlayerId: string): string => {
+    const faced = (over: object, activeTeamId: string): string => {
       state.config = {
         scenarioId: "registration-iron-man",
         players: [{}, {}],
@@ -23,7 +25,7 @@ describe("the Mission guide over a running game", () => {
         ...over,
       };
       state.game = {
-        step: { phase: "player", kind: "turn", activePlayerId },
+        activeTeamId,
         teams: [
           { teamId: "a", side: "registration", playerIds: ["p1"] },
           { teamId: "b", side: "resistance", playerIds: ["p2"] },
@@ -34,11 +36,17 @@ describe("the Mission guide over a running game", () => {
       state.game = null;
       return scenarioId;
     };
-    expect(faced({ localSeats: ["p1"] }, "p2")).toBe("resistance-captain-america");
-    expect(faced({ localSeats: ["p2"] }, "p1")).toBe("registration-iron-man");
-    // One device with both teams: the team whose turn it is.
-    expect(faced({}, "p1")).toBe("resistance-captain-america");
-    expect(faced({}, "p2")).toBe("registration-iron-man");
+    expect(faced({ localSeats: ["p1"] }, "b")).toBe("resistance-captain-america");
+    expect(faced({ localSeats: ["p2"] }, "a")).toBe("registration-iron-man");
+    // One device with both teams: the team that is active.
+    expect(faced({}, "a")).toBe("resistance-captain-america");
+    expect(faced({}, "b")).toBe("registration-iron-man");
+    // A room's guest: its config has no `localSeats`, so its seats are the room's.
+    const seat = (id: string, team: string, mine: boolean) => ({ id, team, mine });
+    const seats = [seat("s1", "registration", false), seat("s2", "resistance", true)];
+    setSeatContextSource(() => ({ role: "guest", seats }) as unknown as RoomState);
+    expect(faced({}, "a")).toBe("registration-iron-man");
+    setSeatContextSource(null);
   });
 
   it("tells how the villain fights, the default one included, which the config leaves out", () => {

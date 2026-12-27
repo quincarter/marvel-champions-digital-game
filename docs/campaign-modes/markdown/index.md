@@ -14,7 +14,6 @@ All Private Use Area font glyphs from the original FFG PDFs have been normalized
 | `[mental]` | Mental resource icon | `Spend a [mental] resource` |
 | `[wild]` | Wild resource icon | `Spend a [wild] resource` |
 | `[boost]` | Boost icon on encounter card | `Boost: [boost][boost]` |
-| `[star]` | Star / Boost ability icon | `[star] Boost: Give the villain a tough card` |
 | `[consequential]` | Consequential damage icon on allies | `[consequential] THW 2, [consequential] ATK 2` |
 | `[unique]` | Unique character indicator | `[unique] Black Widow` |
 | `[crisis]` | Crisis icon on side schemes | Scheme prevents threat removal from main scheme |

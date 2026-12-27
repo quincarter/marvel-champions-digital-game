@@ -384,7 +384,9 @@ Along with putting Future of Despair into play, Enchantress’s “ **When Revea
 
 Yes. Even if you cannot benefit from a Temptation attachment’s effect every round, you still must trigger its “ **Forced Action** ” if it is attached to your identity. This means that in some rounds, the only outcome of the effect will be placing 1 charm counter on the Enchantment in your play area. 
 
-**Q. If the Spell Blast treachery causes Enchantress to initiate an attack against me while my identity is in alter-ego form, what happens?** Although attacks against identities in alter-ego form are uncommon, they may still occur. If Spell Blast initiates an attack against you while your identity is in alter-ego form, resolve the steps of the attack as usual.
+**Q. If the Spell Blast treachery causes Enchantress to initiate an attack against me while my identity is in alter-ego form, what happens?** 
+
+Although attacks against identities in alter-ego form are uncommon, they may still occur. If Spell Blast initiates an attack against you while your identity is in alter-ego form, resolve the steps of the attack as usual.
 
 ---
 
@@ -394,9 +396,13 @@ Yes. Even if you cannot benefit from a Temptation attachment’s effect every ro
 
 ### **_GOD OF LIES SCENARIO_** 
 
-**Q. When an** Avatar of Loki **villain flips to its Fading Figment side, who resolves the text?** The first player. If an encounter card requires a card ability to be resolved, a game function to be performed, or a choice to be made but does not specify which player should act, the first player does so. 
+**Q. When an** Avatar of Loki **villain flips to its Fading Figment side, who resolves the text?** 
 
-**Q. If the second bulleted effect on the Stories and Lies treachery causes an** Avatar of Loki **villain to initiate an attack against me while my identity is in alter-ego form, what happens?** Although attacks against identities in alter-ego form are uncommon, they may still occur. If Stories and Lies initiates an attack against you while your identity is in alter-ego form, resolve the steps of the attack as usual.
+The first player. If an encounter card requires a card ability to be resolved, a game function to be performed, or a choice to be made but does not specify which player should act, the first player does so. 
+
+**Q. If the second bulleted effect on the Stories and Lies treachery causes an** Avatar of Loki **villain to initiate an attack against me while my identity is in alter-ego form, what happens?** 
+
+Although attacks against identities in alter-ego form are uncommon, they may still occur. If Stories and Lies initiates an attack against you while your identity is in alter-ego form, resolve the steps of the attack as usual.
 
 ---
 

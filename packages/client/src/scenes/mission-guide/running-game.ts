@@ -1,24 +1,25 @@
 /** What the Mission guide (issue #1678) opens on over a running game: Pause and the setup screen both ask here. */
 import type { Scenario } from "@mc/content";
-import { teamOf, type GameState, type PlayerId } from "@mc/engine";
+import { activeTeamOf, teamOf, type GameState, type PlayerId } from "@mc/engine";
 import { packScenarioRecords } from "@mc/mod-sdk/game";
 import { gameScenarios } from "../../content/game-deps.js";
 import type { SessionConfig } from "../../engine/host.js";
 import { appSession } from "../../session.js";
 import { balancedTogglesIn } from "../../view/mission-guide.js";
 import { toldBattleOf, type ToldBattle } from "../../view/mission-told-model.js";
+import { devicePlayers } from "../device-players.js";
 import { missionStageIdsOf, type MissionGuideData } from "./page-model.js";
 
 /**
  * The scenario this device plays against. A Competitive game's config names the registration team's, but the teams trade
- * scenarios (MC56 p. 14): each faces the other's leader. One device with both teams has the team whose turn it is.
+ * scenarios (MC56 p. 14): each faces the other's leader. One device with both teams has the team that is active.
  */
 function facedScenarioId(config: SessionConfig, game: GameState | null): string {
   if (!config.competitive || !game) return config.scenarioId;
-  const turn = "activePlayerId" in game.step ? game.step.activePlayerId : game.firstPlayerId;
-  const { side } = teamOf(game, (config.localSeats?.[0] as PlayerId | undefined) ?? turn);
+  const seat = devicePlayers()[0] ?? (config.localSeats?.[0] as PlayerId | undefined);
+  const team = seat ? teamOf(game, seat) : activeTeamOf(game);
   const [registration, resistance] = config.competitive.teams;
-  return (side === "registration" ? resistance : registration).leaderScenarioId;
+  return (team?.side === "resistance" ? registration : resistance).leaderScenarioId;
 }
 
 /** The running game's scenario, a pack's own first; null when it is not one the game knows. */
@@ -48,6 +49,7 @@ export function missionGuideNow(): MissionGuideData | null {
     campaignId: config.campaign?.campaignId ?? null,
     players: config.players.length,
     overBattle: true,
+    ...(config.competitive ? { competitive: true as const } : {}),
     modes: config.campaign?.modes ?? config.modes ?? (config.difficulty === "expert" ? { expert: true } : {}),
     ...(config.campaign
       ? {

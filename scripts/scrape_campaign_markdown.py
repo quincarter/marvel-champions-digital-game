@@ -197,6 +197,8 @@ CAMPAIGNS: List[CampaignMetadata] = [
         output_filename="mc50_agents_of_shield.md",
         description="S.H.I.E.L.D. espionage campaign featuring Infiltration cards, captive rescue, and clandestine operations.",
     ),
+    # The MC55, MC56 and MC57 transcripts are corrected by hand (pictures taken out, columns and lists put in order):
+    # after a run, keep those corrections. books.test.ts and mission-guide.test.ts in the client check the main ones.
     CampaignMetadata(
         code="MC55",
         title="Trickster Takeover",
@@ -479,7 +481,6 @@ def generate_master_index(campaigns: List[CampaignMetadata], output_dir: Path) -
         "| `[mental]` | Mental resource icon | `Spend a [mental] resource` |",
         "| `[wild]` | Wild resource icon | `Spend a [wild] resource` |",
         "| `[boost]` | Boost icon on encounter card | `Boost: [boost][boost]` |",
-        "| `[star]` | Star / Boost ability icon | `[star] Boost: Give the villain a tough card` |",
         "| `[consequential]` | Consequential damage icon on allies | `[consequential] THW 2, [consequential] ATK 2` |",
         "| `[unique]` | Unique character indicator | `[unique] Black Widow` |",
         "| `[crisis]` | Crisis icon on side schemes | Scheme prevents threat removal from main scheme |",

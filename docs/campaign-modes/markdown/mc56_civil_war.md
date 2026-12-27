@@ -914,7 +914,7 @@ If the registration team is the first to defeat the enemy leader, the game will 
 
 If the registration team defeats the enemy leader during their hero phase, **the resistance leader does not leave play immediately** . It remains on the table through the end of the resistance team’s next phase so it can still be targeted by resistance player card effects. 
 
-**ContInue the regIstratIon vs. resIstanCe ConFLICt wIth the synthezoId sMaCkdown sCenarIo PaCk!**
+**Continue the registration vs. resistance conflict with the Synthezoid Smackdown scenario pack!** 
 
 ---
 

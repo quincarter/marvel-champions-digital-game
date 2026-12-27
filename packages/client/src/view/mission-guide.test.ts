@@ -97,6 +97,26 @@ describe("the mission guide", () => {
     expect(textOf(shown, "Campaign setup")[0]).toBe(quotes[0]!.text);
   });
 
+  test("reads a Competitive game its own rules, not the co-op ones (MC56 p. 16, MC57 p. 13)", async () => {
+    for (const scenario of ["registration-iron-man", "resistance-vision"]) {
+      const words = textOf(await guideWith(scenario, { competitive: true }), "This mission").join(" ");
+      expect(words, scenario).toContain("refer to the players on the team you are playing against");
+      expect(words, scenario).toContain("TIE-BREAK CONDITIONS");
+      expect(words, scenario).not.toContain("cannot be resolved");
+    }
+  });
+
+  test("tells another campaign's story over the book's, and any story when the book did not load", async () => {
+    const story = [{ kind: "paragraph" as const, text: "Their own story." }];
+    const theirs = textOf(await guideWith("enchantress", { story, storyFirst: true }), "This mission");
+    expect(theirs[0]).toBe("Their own story.");
+    expect(theirs.length).toBeGreaterThan(1);
+    const without = async (loading: boolean) =>
+      textOf(await guideWith("enchantress", { story, book: null, loading }), "This mission");
+    expect(await without(true)).toEqual([]);
+    expect(await without(false)).toEqual(["Their own story."]);
+  });
+
   test("tells the story it is given only where the scenario has no pages", async () => {
     const story = [{ kind: "paragraph" as const, text: "Lights, camera." }];
     expect(textOf(await guideWith("magog", { story }), "This mission")).toEqual(["Lights, camera."]);

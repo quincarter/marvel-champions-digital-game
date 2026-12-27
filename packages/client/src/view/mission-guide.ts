@@ -47,13 +47,18 @@ function leaderWords(blocks: readonly BookBlock[]): readonly BookBlock[] {
 }
 
 /** The scenario's own pages, only its part where a page has others' words too, then what else in the book is about it. */
-function missionPagesOf(book: readonly BookPage[], { pages, under, also }: MissionPages): readonly BookPage[] {
+function missionPagesOf(
+  book: readonly BookPage[],
+  { pages, under, also, competitive }: MissionPages,
+  versus: boolean,
+): readonly BookPage[] {
   const own = pagesBetween(book, ...pages).map((page) =>
     under === undefined ? page : { ...page, blocks: leaderWords(underHeading(page.blocks, under)) },
   );
-  if (!also) return own;
-  const { page: number, under: heading } = also;
-  const more = pagesBetween(book, number, number).map((page): BookPage =>
+  const rest = versus && competitive ? competitive : also;
+  if (!rest) return own;
+  const { under: heading } = rest;
+  const more = pagesBetween(book, ...rest.pages).map((page): BookPage =>
     heading === undefined
       ? page
       : { ...page, blocks: [{ kind: "heading", text: heading }, ...underHeading(page.blocks, heading)] },
@@ -386,8 +391,14 @@ export interface MissionGuideInput {
   readonly balanced?: boolean;
   /** The optional toggles that run has on (`balancedTogglesIn`); read only with `balanced`. */
   readonly toggles?: readonly GmwBalancedToggleId[];
-  /** The story held for this mission, told where the scenario has no rulebook pages. */
+  /** A Competitive game, which plays by other rules than the co-op ones. */
+  readonly competitive?: boolean;
+  /** The story held for this mission, told where there are no rulebook pages to read: none printed, or none loaded. */
   readonly story?: readonly BookBlock[];
+  /** That story is the words of a campaign other than the book's, so it is told over the book's too. */
+  readonly storyFirst?: boolean;
+  /** The rulebook is on its way: the story does not stand in for it only to be swapped out. */
+  readonly loading?: boolean;
   /** The main schemes with something on their setup side. */
   readonly schemes: readonly MissionScheme[];
   /** "What's different in this mission" (#1681), already true for this game: the guide's first section. */
@@ -417,7 +428,7 @@ export function missionGuideOf(input: MissionGuideInput): readonly BookSection[]
   // Its pages are sorted by its own campaign's steps either way, so none of them is left among the rules.
   const boxCampaign = !own && pages?.campaignId ? campaignDefinitionOf(pages.campaignId) : undefined;
   const boxNode = own ? node : boxCampaign ? missionNodeOf(boxCampaign, scenarioId) : null;
-  const text = book && pages ? missionTextOf(missionPagesOf(book, pages), boxNode) : null;
+  const text = book && pages ? missionTextOf(missionPagesOf(book, pages, input.competitive === true), boxNode) : null;
   const sections: BookSection[] = [];
   const add = (title: string, blocks: readonly BookBlock[]): void => {
     if (blocks.length > 0) sections.push({ title, blocks });
@@ -436,7 +447,9 @@ export function missionGuideOf(input: MissionGuideInput): readonly BookSection[]
     t("told.title"),
     (input.told ?? []).map((note): BookBlock => ({ kind: "paragraph", text: cited(note) })),
   );
-  add(t("missionGuide.mission"), rules ?? (pages ? [] : (input.story ?? [])));
+  const story = input.story ?? [];
+  const waiting = !!pages && input.loading === true && !input.storyFirst;
+  add(t("missionGuide.mission"), rules ? [...(input.storyFirst ? story : []), ...rules] : waiting ? [] : story);
   const toggles = input.balanced ? (input.toggles ?? []) : [];
   if (input.balanced) add(t("missionGuide.balanced"), balancedBlocks(scenarioId, toggles));
   add(

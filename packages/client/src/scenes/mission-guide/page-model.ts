@@ -60,6 +60,8 @@ export interface MissionGuideData {
   readonly villain?: string;
   /** The campaign instructions the game was composed with, by id. */
   readonly instructions?: readonly string[];
+  /** A Competitive game (Civil War, team against team). */
+  readonly competitive?: true;
   /** Opened over a running battle, so what it has told is listed. */
   readonly overBattle?: true;
   /** Opens on this section instead of the contents. */
@@ -102,12 +104,9 @@ export function missionCampaignOf({ campaignId, packs }: MissionGuideData): Camp
   return campaignDefinitionIn(campaignId, run) ?? null;
 }
 
-/**
- * The story held for this mission, for a scenario with no rulebook pages: the campaign issue's own words (a community
- * campaign's, or a box's without a rulebook), else the scenario's one-off intro.
- */
-export function missionStoryOf(data: MissionGuideData, lang: CardLanguage): readonly BookBlock[] {
-  const { campaignId, nodeId, packs, scenarioId } = data;
+/** The campaign issue's own words: a community campaign's, or a box's. */
+function issueWordsOf(data: MissionGuideData, lang: CardLanguage): readonly (string | undefined)[] {
+  const { campaignId, nodeId, packs } = data;
   const words: (string | undefined)[] = [];
   if (campaignId && nodeId) {
     const entry = packCampaignEntryOf(packs ?? [], campaignId) ?? packCampaignEntryOf(loadedPacks(), campaignId);
@@ -126,8 +125,14 @@ export function missionStoryOf(data: MissionGuideData, lang: CardLanguage): read
       }
     }
   }
+  return words;
+}
+
+/** The story held for this mission: the campaign issue's own words, else the scenario's one-off intro. */
+export function missionStoryOf(data: MissionGuideData, lang: CardLanguage): readonly BookBlock[] {
+  const words = [...issueWordsOf(data, lang)];
   if (words.length === 0)
-    for (const beat of scenarioIntroIn(scenarioId, lang)?.page.beats ?? [])
+    for (const beat of scenarioIntroIn(data.scenarioId, lang)?.page.beats ?? [])
       words.push(beat.caption, ...beat.lines.map((line) => line.fallback ?? line.text));
   return [...new Set(words)].flatMap((text): readonly BookBlock[] => (text ? [{ kind: "paragraph", text }] : []));
 }
@@ -304,18 +309,23 @@ export function missionGuideSectionsOf(
   const differences = missionDifferencesIn(data);
   const told = source.told ? toldNotesOf(source.told) : [];
   const pressed = data.note ? (toldNotesOf(data.note)[0] ?? null) : null;
+  const pages = MISSION_PAGES.get(scenarioId) ?? null;
   const guide = missionGuideOf({
     differences,
     pressed,
     told,
     scenarioId,
-    pages: MISSION_PAGES.get(scenarioId) ?? null,
+    pages,
     book: source.pages,
     campaign: missionCampaignOf(data),
     ...(nodeId ? { nodeId } : {}),
     balanced: modes?.campaign?.balanced === true,
     ...(toggles ? { toggles } : {}),
+    competitive: data.competitive === true,
     story: missionStoryOf(data, lang),
+    storyFirst:
+      data.campaignId !== null && data.campaignId !== pages?.campaignId && issueWordsOf(data, lang).length > 0,
+    loading: source.loading,
     lang,
     schemes: missionSchemesOf(scenario, cardOf, lang, mainSchemeStageIds),
   });
