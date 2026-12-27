@@ -29,9 +29,12 @@ interface Flight {
   readonly startMs: number;
 }
 
+/** Narrower than this a seat's row has its hit points where the token would lie, so the token goes on its portrait. */
+const ROW_TOKEN_MIN_WIDTH = 130;
+
 /** A seat's row in Other heroes (much wider than tall), rather than an identity card or panel. */
 function isSeatRow(anchor: Rect): boolean {
-  return anchor.width > anchor.height * 2;
+  return anchor.width > anchor.height * 2 && anchor.width >= ROW_TOKEN_MIN_WIDTH;
 }
 
 /** A row with room for the token on its name line, in place of the old "1st player" label (`zones.ts#drawLiveSeat`). */

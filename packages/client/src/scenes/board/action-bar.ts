@@ -9,7 +9,7 @@ import { seatContext } from "../../view/seat-context.js";
 import { t } from "../../i18n/translate.js";
 import { hit, signal, surface, typeRole } from "../../tokens.js";
 import { cssOf, textStyle } from "../../ui/theme.js";
-import { McButton } from "../../ui/widgets.js";
+import { fitWrapped, McButton } from "../../ui/widgets.js";
 import type { BoardModel } from "../../view/board-model.js";
 import { commitBarLayout } from "../../view/basic-powers-layout.js";
 import type { BasicAction } from "../../view/highlights.js";
@@ -21,6 +21,39 @@ import { barHintOptions, drawBasicButton, drawWhyLine } from "./basic-button.js"
 
 const BASICS: readonly BasicAction[] = ["attack", "thwart", "recover", "changeForm"];
 const END_TURN_SIZE = 28;
+
+/** Whose side of the table it is while a teammate's is looked at, and the way back to the seat that acts. */
+function drawLookingAt(ctx: BoardDrawContext, model: BoardModel, rect: Rect, plated: boolean): void {
+  // Beside a sideways phone's hand the bar holds the line on two rows, and a smaller button.
+  const narrow = rect.width < 260;
+  const width = narrow ? 64 : 100;
+  const back: Rect = { x: rect.x + rect.width - width - 10, y: rect.y + 4, width, height: hit.target - 8 };
+  const line = ctx.scene.add
+    .text(
+      rect.x + 10,
+      rect.y + hit.target / 2,
+      t("board.action.lookingAt", { name: model.me.name }),
+      textStyle(typeRole.barTitle, signal.caution.hex),
+    )
+    .setOrigin(0, 0.5)
+    // Phaser adds a plate's padding outside the wrap width.
+    .setWordWrapWidth(Math.max(1, back.x - rect.x - 20 - (plated ? 12 : 0)))
+    .setMaxLines(narrow ? 2 : 1);
+  if (narrow) fitWrapped(line, back.x - rect.x - 28, 2, typeRole.barTitle.size);
+  if (plated) line.setPadding(6, 3, 6, 3).setBackgroundColor(cssOf(surface.ink.hex));
+  line.setY(Math.max(rect.y + hit.target / 2, rect.y + line.height / 2 + 2));
+  const button = new McButton(ctx.scene, {
+    kind: "primary",
+    label: t("common.back"),
+    type: typeRole.label,
+    rect: back,
+    tint: { fill: signal.caution.hex, ink: surface.ink.hex },
+    onClick: () => appSession().store.endSeatPeek(),
+  });
+  ctx.frame.buttons.push(button);
+  // While the villain phase is up, its Esc / B ends the look first (`VillainPhaseScene`'s cancel).
+  ctx.hints.button(button, ["back"], "ink");
+}
 
 /**
  * The action bar, parked at the thumb.
@@ -55,6 +88,12 @@ export function drawActionBar(
 
   // The villain phase's dock has taken its room.
   if (rect.height < hit.target && !ctx.replay) {
+    // Whose side it is, and the way back, are never left out: they stand over the foot of that seat's hand.
+    if (appSession().store.state.peekSeat !== null) {
+      const { hand } = ctx.zones;
+      drawLookingAt(ctx, model, { ...hand, y: hand.y + hand.height - hit.target, height: hit.target }, true);
+      return;
+    }
     const refused = appSession().store.state.error;
     if (refused && seatContext()) drawRefusal(scene, rect, refused);
     return;
@@ -90,7 +129,7 @@ export function drawActionBar(
     )
       .setOrigin(0, 0.5)
       .setWordWrapWidth(wrap(rect.width - 20))
-      .setMaxLines(2);
+      .setMaxLines(powersElsewhere ? 3 : 2);
     // A bar on one side of the table is narrower than two lines of the title size: smaller, never cut short.
     if (powersElsewhere) {
       for (let size: number = typeRole.barTitle.size; size > 12 && line.getWrappedText().length > 2; size--)
@@ -131,30 +170,7 @@ export function drawActionBar(
   // Looking at a teammate's side of the table (the team rail's View, or PEEK AT TABLE's seat picker): nothing here is
   // this seat's to do, so the bar names whose side it is and offers the way back to the seat that acts (Esc / B too).
   if (appSession().store.state.peekSeat !== null) {
-    const back: Rect = { x: rect.x + rect.width - 110, y: rect.y + 4, width: 100, height: hit.target - 8 };
-    const lookingAt = plated(
-      scene.add.text(
-        rect.x + 10,
-        rect.y + hit.target / 2,
-        t("board.action.lookingAt", { name: model.me.name }),
-        textStyle(typeRole.barTitle, signal.caution.hex),
-      ),
-    )
-      .setOrigin(0, 0.5)
-      .setWordWrapWidth(wrap(back.x - rect.x - 20))
-      .setMaxLines(1);
-    onFirstRow(lookingAt);
-    const backButton = new McButton(scene, {
-      kind: "primary",
-      label: t("common.back"),
-      type: typeRole.label,
-      rect: back,
-      tint: { fill: signal.caution.hex, ink: surface.ink.hex },
-      onClick: () => appSession().store.endSeatPeek(),
-    });
-    ctx.frame.buttons.push(backButton);
-    // While the villain phase is up, its Esc / B ends the look first (`VillainPhaseScene`'s cancel).
-    ctx.hints.button(backButton, ["back"], "ink");
+    drawLookingAt(ctx, model, rect, ctx.looseCards === true);
     return;
   }
 

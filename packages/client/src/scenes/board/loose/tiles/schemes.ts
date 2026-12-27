@@ -120,7 +120,7 @@ function drawSmallScheme(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel)
     const { area } = plate;
     if (area === undefined) return;
     const open = (): void => ctx.openScenarioArea(area);
-    addTapTarget(scene, at, { onTap: open, onInspect: open });
+    addTapTarget(scene, at, { onTap: open, onInspect: open, ...ctx.rowDrag });
   });
   tapAttached(ctx, plan, attached, plates, id);
 }

@@ -146,7 +146,8 @@ export function drawBasicButton(
     kind: "onInk",
     label: words,
     ...(cancelled.length > 1 ? { value: `×${cancelled.length}` } : {}),
-    ...(action === "changeForm" && formSources.length > 1 ? { value: `×${formSources.length}` } : {}),
+    // A brief label has the count on its own second line already.
+    ...(action === "changeForm" && !brief && formSources.length > 1 ? { value: `×${formSources.length}` } : {}),
     type: typeRole.label,
     rect: cell,
     ...(paint ? { bare: true } : {}),

@@ -39,7 +39,12 @@ import { drawPictureTile } from "./picture-tile.js";
 
 /** The first player token lies over the hero's top right corner, clear of the numbers at the left. */
 const TOKEN = 30;
+const LEAST_RING = 26;
 const CONTROLS = 46;
+/** Under this the two controls stand side by side. */
+const LEAST_CONTROL = 28;
+const controlsWidth = (height: number): number =>
+  height >= LEAST_CONTROL * 2 + TILE_GAP ? CONTROLS : CONTROLS * 2 + TILE_GAP;
 const RING_CLEAR = { top: 24, foot: 42 } as const;
 
 export function drawTileIdentity(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
@@ -51,13 +56,15 @@ export function drawTileIdentity(ctx: BoardDrawContext, rect: Rect, model: Board
   const token: Rect = { x: rect.x + rect.width - TOKEN + 6, y: rect.y - 6, width: TOKEN, height: TOKEN };
   const dealt = model.myDealt.length > 0 ? (dealtPileParts(rect, "card")?.rect ?? null) : null;
   const rings = ctx.teamUpRings;
-  const badges = rings?.byPlayer.get(seat) ?? [];
+  const worn = rings?.byPlayer.get(seat) ?? [];
   // Between the numbers along the top and the name plate.
   const diameter = Math.min(
     ringDiameterFor(true),
     rect.height - RING_CLEAR.top - RING_CLEAR.foot,
-    (rect.width - 10) / Math.max(1, badges.length) - 3,
+    (rect.width - 10) / Math.max(1, worn.length) - 3,
   );
+  // On a tile too low for a ring, words stand for it.
+  const badges = diameter >= LEAST_RING ? worn : [];
   const spots = badges.map((_badge, index): Rect => ({
     x: rect.x + 5 + index * (diameter + 3),
     y: rect.y + rect.height - RING_CLEAR.foot - diameter,
@@ -67,7 +74,11 @@ export function drawTileIdentity(ctx: BoardDrawContext, rect: Rect, model: Board
   drawPictureTile(ctx, rect, panel, {
     hero: true,
     keep: [...(model.firstPlayerId === seat ? [token] : []), ...(dealt ? [dealt] : []), ...spots],
-    notes: [...(rings?.waiting.has(seat) ? [TEAM_UP_BLURB_SHORT] : []), me.subtitle],
+    notes: [
+      ...(rings?.waiting.has(seat) ? [TEAM_UP_BLURB_SHORT] : []),
+      ...(badges.length < worn.length ? [t("controls.shortcut.teamUp")] : []),
+      me.subtitle,
+    ],
   });
   ctx.frame.tokenSpots.set(me.instanceId, token);
   // After the tile, so the pile and the ring take their own press.
@@ -101,7 +112,7 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   // A hero who is a whole side of the table leaves the area to the cards.
   const apart = me !== null && !rectsOverlap(rect, me);
   const ownParts = model.formCards.length + (model.separateDecks.length > 0 ? 2 : 0);
-  const buttons = model.myPlayArea.length < 2 ? 0 : CONTROLS;
+  const buttons = model.myPlayArea.length < 2 ? 0 : controlsWidth(rect.height);
   const places = apart ? apartPlaces(rect, myPiles, allies.length, others.length + ownParts, buttons) : null;
   const { allies: allyArea, rest } = places ?? playPlaces(rect, me, myPiles);
   drawRow(ctx, "ally", allyArea, allies, (apart ? tileGrid : tileRows)(allyArea, allies.length, ALLY_TILE).slots, tabs);
@@ -131,8 +142,9 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
  */
 function drawControls(ctx: BoardDrawContext, rest: Rect, spot: Rect | null, cards: number): Rect {
   if (cards < 2) return rest;
-  const place = spot ?? { ...rest, x: rest.x + rest.width - CONTROLS, width: CONTROLS };
-  const across = place.width > place.height;
+  const width = controlsWidth(rest.height);
+  const place = spot ?? { ...rest, x: rest.x + rest.width - width, width };
+  const across = place.width > CONTROLS;
   const all: Rect = across
     ? { ...place, width: Math.floor((place.width - TILE_GAP) / 2) }
     : { ...place, height: Math.floor((place.height - TILE_GAP) / 2) };
@@ -150,7 +162,7 @@ function drawControls(ctx: BoardDrawContext, rest: Rect, spot: Rect | null, card
     : { ...all, y: all.y + all.height + TILE_GAP };
   // Its press area runs from the first rect's top to the second's: its own.
   drawPlayAreaSort(ctx, sort, { ...sort, y: sort.y + sort.height }, sort, t("board.hand.sortShort"), null);
-  return spot ? rest : { ...rest, width: rest.width - CONTROLS - TILE_GAP };
+  return spot ? rest : { ...rest, width: rest.width - width - TILE_GAP };
 }
 
 /** The copies of one card lie together, wherever the Sort order put them; while the game asks among them, apart. */
