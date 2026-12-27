@@ -11,14 +11,20 @@ import { settleChipRoom } from "../../../view/engaged-chips.js";
 import { inactiveKeywordNote } from "../../../view/keyword-tags.js";
 import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
 import { schemesMirrored } from "../../../view/loose-schemes.js";
-import { looseEnemiesLayout, OTHER_CARD, type LooseEnemiesLayout } from "../../../view/loose-enemies.js";
+import {
+  attachedBlock,
+  looseEnemiesLayout,
+  OTHER_CARD,
+  type AttachedBlock,
+  type LooseEnemiesLayout,
+} from "../../../view/loose-enemies.js";
 import { splitMissionArea } from "../../../view/mission-area-layout.js";
 import { drawCharacter, type DrawCharacterOptions } from "../character-panel.js";
 import { openCardStrip, type CardStrip } from "../card-strip.js";
 import type { BoardDrawContext } from "../context.js";
 import { dimAlpha, focusKey } from "../selection.js";
 import type { VillainSpot } from "../zone-drawers.js";
-import { drawCompactVillain, drawEngagedChip, drawEnvironment, drawTileChip } from "../zones.js";
+import { drawAttachedCard, drawCompactVillain, drawEngagedChip, drawEnvironment, drawTileChip } from "../zones.js";
 import { drawAttachmentEdges } from "./attachment-edges.js";
 import { slidesAs } from "../slide-tag.js";
 import { drawCardMarks } from "./marks.js";
@@ -29,7 +35,7 @@ const CAPTION_ROOM = 18;
 
 export function drawLooseEnemies(
   ctx: BoardDrawContext,
-  rect: Rect,
+  zone: Rect,
   all: BoardModel,
   { villain, villainAside }: VillainSpot,
 ): void {
@@ -42,7 +48,13 @@ export function drawLooseEnemies(
     .filter((one) => one.panel.instanceId !== model.villain?.instanceId)
     .sort((a, b) => (a.activationOrder ?? 0) - (b.activationOrder ?? 0));
   const otherCards = others.some((other) => !other.defeated && pressesMore(ctx, other.panel));
-  const standard = ctx.cardScale > 1 ? standardRoom(ctx, model, villain !== null && !villainAside) : null;
+  // A villain with a side of his own shows no cards on it: what is attached to him lies at the head of his row.
+  const attached = villainAside ? (model.villain?.attachments ?? []) : [];
+  const crowd = others.length + model.minions.length + model.environments.length;
+  const block = attachedBlock(zone, attached.length, crowd);
+  const rect = block?.rest ?? zone;
+  const usual = ctx.cardScale > 1 ? standardRoom(ctx, model, villain !== null && !villainAside) : null;
+  const standard = usual && { ...usual, rect: attachedBlock(usual.rect, attached.length, crowd)?.rest ?? usual.rect };
   const at = (chipRoom: number): LooseEnemiesLayout =>
     looseEnemiesLayout({
       rect,
@@ -78,6 +90,7 @@ export function drawLooseEnemies(
     const spot = own ?? rect;
     ctx.scene.add.text(spot.x + 8, spot.y + 2, t("board.noVillain"), textStyle(typeRole.label, surface.paper.hex, 0.8));
   }
+  if (block && model.villain) drawAttached(ctx, block, model.villain);
   others.forEach((other, index) => drawOtherVillain(ctx, layout.others[index]!, other));
   model.environments.forEach((environment, index) => {
     const slot = layout.environments[index]!;
@@ -86,6 +99,20 @@ export function drawLooseEnemies(
   });
   minions.settle(layout.minionArea, items);
   drawMinions(ctx, minions, items, layout, model, maxRows);
+}
+
+function drawAttached(ctx: BoardDrawContext, { caption, cards }: AttachedBlock, host: CharacterPanel): void {
+  const words = label(
+    ctx.scene,
+    caption.x + 2,
+    caption.y,
+    t("board.side.attachedTo", { name: host.name }),
+    typeRole.label,
+    surface.paper.hex,
+    0.8,
+  );
+  fitTight(words, caption.width - 4, typeRole.label.size);
+  host.attachments.forEach((attachment, index) => drawAttachedCard(ctx, cards[index]!, attachment, host.instanceId));
 }
 
 /** This drawer's rects at the Standard card size, the scenario's areas taken off the foot as the board takes them. */
