@@ -61,6 +61,17 @@ const playOf = (ctx: InspectContext, ops: InspectOps) => (): void => {
   if (instanceId) ops.play(instanceId);
 };
 
+/** "Attack it" / "Thwart it" on an enemy or a scheme one of the player's characters can go at now. */
+function strikeButton(ctx: InspectContext, ops: InspectOps, runs: Map<string, () => void>): InspectActionInput[] {
+  const { instanceId, strike } = ctx;
+  if (!strike || !instanceId) return [];
+  runs.set("strike", () => {
+    ops.close();
+    ops.strike(instanceId);
+  });
+  return [{ id: "strike", label: t(`inspect.strike.${strike}`), kind: "primary", big: true }];
+}
+
 const chooseOf = (ctx: InspectContext, ops: InspectOps): (() => void) => {
   const optionId = ctx.choice?.optionId ?? "";
   return () => {
@@ -100,28 +111,32 @@ export function panelActions(ctx: InspectContext, ops: InspectOps): BuiltActions
   // show "Play it" and silently do nothing when tapped.
   if (model.abilities.length > 0) {
     const uses = abilityButtons(ctx, ops);
+    const strike = strikeButton(ctx, ops, runs);
     for (const use of uses) runs.set(use.id, use.run);
     return {
       input: {
-        stack: uses.length > 1,
+        stack: uses.length + strike.length > 1,
         note: null,
-        buttons: uses.map((use, index) => ({
-          id: use.id,
-          label: use.label,
-          kind: index === 0 ? "primary" : "secondary",
-          big: uses.length === 1,
-        })),
+        buttons: [
+          ...strike,
+          ...uses.map((use, index) => ({
+            id: use.id,
+            label: use.label,
+            kind: index === 0 && strike.length === 0 ? ("primary" as const) : ("secondary" as const),
+            big: uses.length === 1,
+          })),
+        ],
       },
       runs,
-      primary: uses[0]?.id ?? null,
+      primary: strike[0]?.id ?? uses[0]?.id ?? null,
     };
   }
 
   // PLAY IT / USE AS RESOURCE: D08's own pair, split when both apply, either one full-width alone.
   const showPlay = model.status.playable === true;
   const showPay = model.resourceIcons.length > 0 && (ctx.isHandCard || ctx.spendableTucked);
-  const buttons: InspectActionInput[] = [];
-  let primary: string | null = null;
+  const buttons: InspectActionInput[] = strikeButton(ctx, ops, runs);
+  let primary: string | null = buttons[0]?.id ?? null;
   if (showPlay) {
     runs.set("play", playOf(ctx, ops));
     primary = "play";
@@ -172,22 +187,26 @@ export function sheetActions(ctx: InspectContext, ops: InspectOps): BuiltActions
   // match too, and Aunt May's sheet offered "Play 1", which sent a play for a card already in play and did nothing.
   if (model.abilities.length > 0) {
     const uses = abilityButtons(ctx, ops);
+    const strike = strikeButton(ctx, ops, runs);
     for (const use of uses) runs.set(use.id, use.run);
     return built(
-      uses.map((use, index) => ({
-        id: use.id,
-        label: use.label,
-        kind: index === 0 ? "primary" : "onInk",
-        big: false,
-      })),
-      uses[0]?.id ?? null,
+      [
+        ...strike,
+        ...uses.map((use, index) => ({
+          id: use.id,
+          label: use.label,
+          kind: index === 0 && strike.length === 0 ? ("primary" as const) : ("onInk" as const),
+          big: false,
+        })),
+      ],
+      strike[0]?.id ?? uses[0]?.id ?? null,
     );
   }
   const canPlay = model.status.playable === true;
   const showPlay = canPlay || (model.status.playable === false && ctx.isHandCard);
   const showPay = model.resourceIcons.length > 0 && (ctx.isHandCard || ctx.spendableTucked);
-  const buttons: InspectActionInput[] = [];
-  let primary: string | null = null;
+  const buttons: InspectActionInput[] = strikeButton(ctx, ops, runs);
+  let primary: string | null = buttons[0]?.id ?? null;
   if (showPlay) {
     runs.set("play", playOf(ctx, ops));
     if (canPlay) primary = "play";

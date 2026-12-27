@@ -5621,6 +5621,8 @@ export const en = {
   "inspect.empty": "No traits, keywords or rules notes on this card.",
   "inspect.play": "Play it",
   "inspect.useAsResource": "Use as resource",
+  "inspect.strike.attack": "Attack it",
+  "inspect.strike.thwart": "Thwart it",
   "inspect.playShort": "Play",
   "inspect.payWith": "Pay with",
   "inspect.cancel": "Cancel",

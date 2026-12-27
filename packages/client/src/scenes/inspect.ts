@@ -610,6 +610,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
       isHandCard,
       spendableTucked,
       playListed,
+      strike: !printedSide && instanceId !== null ? (this.#boardScene()?.strikeAt(instanceId) ?? null) : null,
       yourPlay: this.#yourPlay,
       about: this.#about,
       linked: this.#linked,
@@ -632,6 +633,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
       close: () => this.#close(),
       play: (id) => this.game.events.emit("mc-play-card", id),
       payWith: (id) => this.#boardScene()?.payWithCard(id),
+      strike: (id) => this.#boardScene()?.strike(id),
       choose: (optionId) => this.game.events.emit("mc-choice-toggle", optionId),
       useAbility: (source: InstanceId, abilityId: AbilityId) =>
         this.game.events.emit("mc-use-ability", source, abilityId),

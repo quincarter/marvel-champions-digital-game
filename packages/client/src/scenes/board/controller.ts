@@ -1149,8 +1149,38 @@ export class BoardController {
     if (this.#readOnly || this.#selection.kind !== "choosingSource") return;
     const source = this.#selection.sources.find((candidate) => candidate.instanceId === id);
     if (!source) return;
+    const { power, target } = this.#selection;
     this.#selection = { kind: "idle" };
+    if (target !== undefined) {
+      void this.commitDrag(id, power, target);
+      return;
+    }
     this.#aim(source.entry, basicKindOf(source.entry));
+  }
+
+  /** The characters who can go at `target` with this power now, by the engine's own list. */
+  #strikersAt(target: InstanceId, power: PowerKind): readonly PowerSource[] {
+    if (this.#readOnly || this.#selection.kind !== "idle" || !this.#turnActions()) return [];
+    if (!this.#guideGate.allowsAction(power)) return [];
+    return this.powerSourcesFor(power).filter(({ entry }) => entry.targets.includes(target));
+  }
+
+  /** The basic power that can go at this card now, for the button on its Inspect sheet; null when none can. */
+  strikeAt(target: InstanceId): PowerKind | null {
+    return (["attack", "thwart"] as const).find((power) => this.#strikersAt(target, power).length > 0) ?? null;
+  }
+
+  /** "Attack it" / "Thwart it": straight at the card, after asking who goes when more than one character could. */
+  strike(target: InstanceId): void {
+    const power = this.strikeAt(target);
+    if (!power) return;
+    const sources = this.#strikersAt(target, power);
+    if (sources.length > 1) {
+      this.#selection = { kind: "choosingSource", power, sources, target };
+      this.#host.redraw();
+      return;
+    }
+    void this.commitDrag(sources[0]!.instanceId, power, target);
   }
 
   /** The "Which form?" bar's answer: that destination form's `changeForm`, dispatched straight away (it needs no target). */

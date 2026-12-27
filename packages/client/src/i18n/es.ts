@@ -5717,6 +5717,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "inspect.empty": "Esta carta no tiene rasgos, palabras clave ni notas de reglas.",
   "inspect.play": "Jugarla",
   "inspect.useAsResource": "Usar como recurso",
+  "inspect.strike.attack": "Atacar",
+  "inspect.strike.thwart": "Intervenir",
   "inspect.playShort": "Jugar",
   "inspect.payWith": "Pagar con",
   "inspect.cancel": "Cancelar",

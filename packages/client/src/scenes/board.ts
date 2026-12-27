@@ -375,6 +375,7 @@ import { focusKey, identityNotesIn, tapAnswersFor } from "./board/selection.js";
 import { focusNeedsDraw, focusReader, inputSignature } from "../view/focus-redraw.js";
 import { addTapTarget } from "./board/tap-target.js";
 import { DragAimLayer } from "./board/drag-aim.js";
+import type { PowerKind } from "../view/attacker-choice.js";
 import { sourcePanelOf } from "../view/attacker-choice.js";
 import { sourceFocusKey } from "../view/guide-source-override.js";
 import { drawSourceBar } from "./board/controller-bar.js";
@@ -7154,6 +7155,15 @@ export class BoardScene extends Phaser.Scene {
   /** Rewinds to one of `undoMoments`' points, as repeated Undo would. */
   undoTo(target: number): Promise<boolean> {
     return this.#controller.undoTo(target);
+  }
+
+  /** The power Inspect offers on this card ("Attack it", "Thwart it"): on a phone's table of loose cards only. */
+  strikeAt(id: InstanceId): PowerKind | null {
+    return this.#layout && hasOneRowBar(this.#layout) ? this.#controller.strikeAt(id) : null;
+  }
+
+  strike(id: InstanceId): void {
+    this.#controller.strike(id);
   }
 
   /** Spends `id` for the payment currently open, if it's one of its sources. See `BoardController#payWithCard`'s own comment. */

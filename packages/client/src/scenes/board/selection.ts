@@ -96,7 +96,13 @@ export type Selection =
    * which one goes first is the player's call, not whichever `legalActions` listed first. Each attack is its own
    * action, so the order the player picks them in is the order their effects happen in.
    */
-  | { readonly kind: "choosingSource"; readonly power: PowerKind; readonly sources: readonly PowerSource[] }
+  | {
+      readonly kind: "choosingSource";
+      readonly power: PowerKind;
+      readonly sources: readonly PowerSource[];
+      /** What they go at, when that was picked first ("Attack it" in Inspect): who goes is then the last question. */
+      readonly target?: InstanceId;
+    }
   /**
    * Change Form was pressed while more than one destination form is legal — Spectrum's energy/density/mass forms,
    * Ant-Man/Wasp's Giant form (`view/change-form-choice.ts`) — so which form to become is the player's call, not
