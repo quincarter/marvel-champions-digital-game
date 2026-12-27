@@ -4,6 +4,13 @@ import { answerChoice, declineMulligans, openApp, startGame, type Rect } from ".
 
 export const LAYOUT = "face-off";
 
+/** The page opens with this layout already chosen in Settings. */
+export const keepLayout = (page: Page) =>
+  page.addInitScript((tableLayout) => {
+    const settings = JSON.parse(localStorage.getItem("mc-settings") ?? "{}") as object;
+    localStorage.setItem("mc-settings", JSON.stringify({ ...settings, tableLayout }));
+  }, LAYOUT);
+
 /** A game at the first turn, opened on today's table, with this layout then picked in Table view as a player does. */
 export async function openPicked(page: Page, scenarioId = "rhino"): Promise<void> {
   await openApp(page, "unlock=all");

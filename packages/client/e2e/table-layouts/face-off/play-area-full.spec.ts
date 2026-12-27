@@ -11,7 +11,7 @@ import {
 } from "../../helpers.js";
 import { PAD, installPad, padTap, padWake } from "../../pad-e2e-helpers.js";
 import { openApp } from "../../wave6-helpers-b.js";
-import { focusedKey, LAYOUT, unreached } from "./helpers.js";
+import { focusedKey, keepLayout, unreached } from "./helpers.js";
 
 /**
  * Face-off (#659) at its fullest: 30 cards in play against four minions and three side schemes. Every stop can still be
@@ -23,10 +23,7 @@ test.use({ hasTouch: true });
 const SHEET = "PlaySheetOverlay";
 
 async function openFull(page: Page): Promise<void> {
-  await page.addInitScript((tableLayout) => {
-    const settings = JSON.parse(localStorage.getItem("mc-settings") ?? "{}") as object;
-    localStorage.setItem("mc-settings", JSON.stringify({ ...settings, tableLayout }));
-  }, LAYOUT);
+  await keepLayout(page);
   await openApp(page, "screen=board&unlock=all&fixture=play-area-full&enemies=1", { landing: "Board" });
   // War Machine beside Iron Man: the Team-Up's picture comes up over the table first.
   // It closes by itself, so its record is waited on rather than the picture.

@@ -22,6 +22,7 @@ import { TRANSPORT_BANNER_HEIGHT } from "../../view/replay-transport-model.js";
 import type { PlacedZones, PlaceInput, TableLayout } from "../table-layout.js";
 import { enterFaceOff } from "./face-off-entrance.js";
 import { drawFaceOffField } from "./face-off-field.js";
+import { setFaceOffField } from "./face-off-setting.js";
 
 const clamp = (low: number, value: number, high: number): number => Math.round(Math.min(high, Math.max(low, value)));
 
@@ -64,6 +65,7 @@ export const faceOffLayout = (phone: TableLayout): TableLayout => ({
     }
   },
   drawGround: drawFaceOffField,
+  setTable: setFaceOffField,
   // A phone comes in as the table it is given does.
   enter: (scene, layout, parts) =>
     layout.sides ? enterFaceOff(scene, layout, parts) : (phone.enter?.(scene, layout, parts) ?? (() => {})),
