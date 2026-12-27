@@ -15,8 +15,9 @@
 import "../components/room-dialogs/mc-room-chat-dialog/mc-room-chat-dialog.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
 import { keepChatDraft, keptChatDraft, onChatDraft } from "../view/room-chat-draft.js";
-import { chatInWindow } from "../view/room-chat-window.js";
+import { chatInWindow, chatOpeningPlace } from "../view/room-chat-window.js";
 import type { DialogPlace } from "@mc/ui";
+import type { BoardLayout } from "../view/layout.js";
 import { chatPopoutAvailable } from "../platform/chat-popout.js";
 import { popOutRoomChat } from "./chat-popout-open.js";
 import { chatSendBlock } from "../view/room-chat-send.js";
@@ -135,9 +136,13 @@ export class RoomChatOverlay extends OverlayScene<"mc-room-chat-dialog"> {
     this.#draw();
   }
 
-  #inWindow(): boolean {
+  #table(): BoardLayout {
     const { width, height } = this.scale.gameSize;
-    return chatInWindow(boardLayout({ x: 0, y: 0, width, height }, { playerCount: 1 }));
+    return boardLayout({ x: 0, y: 0, width, height }, { playerCount: 1 });
+  }
+
+  #inWindow(): boolean {
+    return chatInWindow(this.#table());
   }
 
   #close(): void {
@@ -192,7 +197,9 @@ export class RoomChatOverlay extends OverlayScene<"mc-room-chat-dialog"> {
     const close = glyphs.glyph("close", ["cancel"], "paper", 44);
     const inWindow = this.#inWindow();
     const model: RoomChatDialogModel = {
-      movable: inWindow ? { place: chatPlace, moveLabel: t("room.chat.move") } : null,
+      movable: inWindow
+        ? { place: chatPlace ?? chatOpeningPlace(this.#table()), moveLabel: t("room.chat.move") }
+        : null,
       popout:
         inWindow && !this.#popped && chatPopoutAvailable()
           ? { key: "popout", label: t("room.chat.popout"), kind: "secondary" }
