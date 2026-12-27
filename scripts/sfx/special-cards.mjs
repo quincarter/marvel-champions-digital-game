@@ -2,7 +2,7 @@
  * The sounds of the special cards' and campaigns' animations (#659): extra decks, weather, Deadpool's games, team-ups
  * and what each campaign box does of its own. Written as `table-animations.mjs` is, one sound to a moment.
  */
-import { brass, clank, drum, fwup, leftToRight, rumble, scatter, shimmer, slap, take, thud, whoosh } from "./parts.mjs";
+import { brass, clank, drum, fwup, leftToRight, rumble, scatter, shimmer, slap, thud, whoosh } from "./parts.mjs";
 import { Mix, drive, filter, gain, glide, line, pink, pluck, shape, struck, sum, tone, white } from "./synth.mjs";
 
 export const SPECIAL_RECIPES = {
@@ -10,9 +10,9 @@ export const SPECIAL_RECIPES = {
   "card-lands": {
     level: -23,
     files: 2,
-    make: (seed) =>
+    make: (_seed, take) =>
       new Mix(0.9)
-        .add(fwup(take(seed) + 1, { speed: 0.85, peak: 0.03 }))
+        .add(fwup(take + 1, { speed: 0.85, peak: 0.03 }))
         .add(shimmer(0.7, [784, 1175, 1568], { step: 0.05, decay: 0.13 }), 0.03, 0.1)
         .room(0.35, 0.45),
   },

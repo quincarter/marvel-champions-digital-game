@@ -52,9 +52,6 @@ const shuffle = (() => {
   return Float64Array.from({ length: stdout.length / 4 }, (_, i) => stdout.readFloatLE(i * 4));
 })();
 
-/** Which take a seed from `make-sfx.mjs` is, counting from 0. */
-export const take = (seed) => Math.round((seed - 1000) / 97) - 1;
-
 /**
  * One card's soft "fwup", cut from the hand refill's shuffle (the owner's pick, 2026-12-26: card sounds are never
  * clicky). `card` picks which one. `speed` under 1 makes it slower and deeper, as a heavier card would be, and over 1

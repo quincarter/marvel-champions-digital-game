@@ -1,7 +1,6 @@
 /**
  * A small sound synthesizer for the game's own sound effects: noise, filters, struck and swept tones, a short room and
- * a level meter, in plain JavaScript. The noise
- * is seeded, so a recipe always makes the same sound.
+ * a level meter, in plain JavaScript. The noise is seeded, so a recipe always makes the same sound.
  */
 
 export const RATE = 44_100;

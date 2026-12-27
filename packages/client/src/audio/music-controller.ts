@@ -90,6 +90,8 @@ const ANIMATION_SOUND_URLS = new Map(
 
 /** How long a stopped animation sound takes to fade, so a skipped animation goes quiet without a click. */
 const ANIMATION_SOUND_FADE_MS = 60;
+/** The same in the Linux app, whose shell holds 80 ms of an effect ahead: a fade shorter than that ends in a click. */
+const NATIVE_ANIMATION_SOUND_FADE_MS = 150;
 
 /** Default BGM volume when unmuted (0.0 to 1.0). Sits cleanly under UI sound. */
 export const DEFAULT_MUSIC_VOLUME = 0.45;
@@ -189,6 +191,8 @@ export class MusicScene extends Phaser.Scene implements MusicController {
   #ambient: (() => void) | null = null;
   readonly #listeners = new Set<(track: Track) => void>();
   readonly #pauseListeners = new Set<() => void>();
+  /** A table that animates has opened: its sounds load, now or when Sound is turned on. */
+  #animationSoundsWanted = false;
   readonly #animationTakes = new AnimationSoundTakes();
   /** The level last set on each song, so a fade never reads a fresh sound's own volume (#1018, `voice-level.ts`). */
   readonly #levels = new VoiceLevels<Voice>();
@@ -454,8 +458,11 @@ export class MusicScene extends Phaser.Scene implements MusicController {
   }
 
   prepareAnimationSounds(): void {
-    const { sound, reducedMotion } = appSession().settings;
-    if (!sound || reducedMotion) return;
+    this.#animationSoundsWanted = true;
+    if (appSession().settings.sound) this.#loadAnimationSounds();
+  }
+
+  #loadAnimationSounds(): void {
     for (const file of ANIMATION_SOUNDS.flatMap(animationSoundFiles))
       this.#fetch(`sfx:${file}`, animationSoundUrl(file));
   }
@@ -474,6 +481,7 @@ export class MusicScene extends Phaser.Scene implements MusicController {
     const level = musicGainOf(effectsVolume, ANIMATION_SOUND_VOLUME);
     const voice = this.#add(key, { volume: level });
     this.#levels.set(voice, level);
+    const fadeMs = nativeAudio()?.has(key) ? NATIVE_ANIMATION_SOUND_FADE_MS : ANIMATION_SOUND_FADE_MS;
     let done = false;
     const finish = (): void => {
       done = true;
@@ -485,7 +493,7 @@ export class MusicScene extends Phaser.Scene implements MusicController {
     return () => {
       if (done) return;
       done = true;
-      this.#fade(voice, 0, ANIMATION_SOUND_FADE_MS, finish);
+      this.#fade(voice, 0, fadeMs, finish);
     };
   }
 
@@ -558,6 +566,7 @@ export class MusicScene extends Phaser.Scene implements MusicController {
     this.sound.mute = !settings.sound;
     setNativeMuted(!settings.sound);
     this.#syncAudioSession(settings.sound);
+    if (settings.sound && this.#animationSoundsWanted) this.#loadAnimationSounds();
     const volume = musicGainOf(settings.musicVolume, DEFAULT_MUSIC_VOLUME);
     if (volume !== this.#targetVolume) {
       this.#targetVolume = volume;

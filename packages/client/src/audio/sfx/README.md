@@ -48,9 +48,8 @@ card's sound, then its attack or thwart, then the refill (`tableSoundsOf` in `vi
 The sounds in `animations/` (#659) belong to the table's animations. `scripts/make-sfx.mjs` makes them from the recipes in
 `scripts/sfx/` (`table-animations.mjs`, and `special-cards.mjs` for extra decks, team-ups and the campaigns). A card's
 movement is always a `fwup`, one card cut from `hand-refill.mp3`'s shuffle and slowed or quickened (a phone stack is a
-`riffle`, a run of it), so cards sound soft
-and alike and share that file's source. Everything else is noise and tones put together in code, with nothing sampled.
-Their names, and what each is for, are in `view/animation-sounds.ts`.
+`riffle`, a run of it), so cards sound soft and alike and share that file's source. Everything else is noise
+and tones put together in code, with nothing sampled. Their names are in `view/animation-sounds.ts`.
 
 - **Playing one:** `appSession().music?.playAnimationSound("event-strike")`, from the step it belongs to: a movement as
   it starts, a landing as it lands. It returns a function that cuts the sound short; call it when the animation is
@@ -58,9 +57,21 @@ Their names, and what each is for, are in `view/animation-sounds.ts`.
   silent rather than land late.
 - **What it does itself:** it follows Sound and the Effects volume, stays silent under reduced motion, takes turns
   through a repeating sound's takes, and drops a repeat within 30 ms.
-- **An attack's or thwart's hit** is `basic-attack` or `basic-thwart` above, which `tableSoundsOf` plays as the command
-  lands. An animation that times its own hit has to take that over, or the hit is heard twice.
+- **Lining one up:** `animationSoundCueMs(name)` is how far into a sound its moment comes, such as the hit after `lunge`.
+  Start the sound that long before the moment.
+- **Never both:** `tableSoundsOf` still plays the sounds above as a command lands. An animation that gives the same moment
+  its own sound takes the old one out for the table that animates, or both are heard:
+
+  | The moment                    | Already plays                  | The animation plays                               |
+  | ----------------------------- | ------------------------------ | ------------------------------------------------- |
+  | A basic attack or thwart hits | `basic-attack`, `basic-thwart` | The same one, with `playEffect`, as the hit lands |
+  | An event is played            | `card-played`, `spell-cast`    | `event-rise`, then `event-strike`                 |
+  | A card enters play            | `card-played`                  | `card-lands`, or the card's own                   |
+  | The hand refills              | `hand-refill`                  | `card-dealt` for each card                        |
+
+  A hit is not cut short by a skip: the attack still landed.
+
 - **Adding or changing one:** edit its recipe, run `node scripts/make-sfx.mjs <name>` (it needs ffmpeg) and commit the
-  MP3 with it. A new one also gets its name and number of takes in `view/animation-sounds.ts`.
+  MP3 with it. A new one also gets its line in `view/animation-sounds.ts`, with its takes and its cue.
 
 Never put a sound effect under `music/`: everything there is a song the jukebox lists and the shuffle can pick.

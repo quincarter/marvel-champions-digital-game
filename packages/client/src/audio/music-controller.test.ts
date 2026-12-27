@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Settings } from "../settings.js";
 
 vi.mock("phaser", () => {
   class Scene {}
@@ -168,15 +169,21 @@ describe("the table animations' sounds (#659)", () => {
     expect(add).toHaveBeenCalledOnce();
   });
 
-  it("loads every take ahead of time, and nothing while the sounds are off", () => {
+  it("loads every take ahead of time, or as soon as Sound is turned on", () => {
     const { music, loads } = sceneWithAudio(false);
+    const files = ANIMATION_SOUNDS.flatMap(animationSoundFiles).map((file) => `sfx:${file}`);
     settings.sound = false;
     music.prepareAnimationSounds();
     expect(loads).not.toHaveBeenCalled();
 
-    settings.sound = true;
-    music.prepareAnimationSounds();
-    const files = ANIMATION_SOUNDS.flatMap(animationSoundFiles).map((file) => `sfx:${file}`);
+    // Pause hands over the new settings before the session has them.
+    music.syncSettings({ ...settings, sound: true, musicVolume: 100 } as Settings);
     expect(loads.mock.calls.map(([key]) => key)).toEqual(files);
+  });
+
+  it("loads none of them for a table that never asked", () => {
+    const { music, loads } = sceneWithAudio(false);
+    music.syncSettings({ ...settings, sound: true, musicVolume: 100 } as Settings);
+    expect(loads).not.toHaveBeenCalled();
   });
 });

@@ -1,9 +1,10 @@
 /**
  * The table animations' sounds (#659), each a recipe over `synth.mjs` and `parts.mjs`. A sound belongs to one moment, a
  * movement starting or something landing, so an animation whose timing changes, or that is skipped, still sounds right.
- * `level` is how loud it is (`finish`), `files` how many takes to make of a sound that repeats often.
+ * `level` is how loud it is (`finish`), `files` how many takes to make of a sound that repeats often. `make` gets a
+ * seed for its noise and which take it is, from 0.
  */
-import { brass, drum, flip, fwup, riffle, shimmer, slap, take, thud, whoosh } from "./parts.mjs";
+import { brass, drum, flip, fwup, riffle, shimmer, slap, thud, whoosh } from "./parts.mjs";
 import { Mix, drive, filter, gain, glide, line, pink, pluck, shape, struck, sum, tone, white } from "./synth.mjs";
 
 export const RECIPES = {
@@ -77,14 +78,14 @@ export const RECIPES = {
   "card-dealt": {
     level: -28,
     files: 3,
-    make: (seed) => new Mix(0.26).add(fwup(take(seed))).room(0.12, 0.15),
+    make: (_seed, take) => new Mix(0.26).add(fwup(take)).room(0.12, 0.15),
   },
   "encounter-dealt": {
     level: -26,
     files: 2,
-    make: (seed) =>
+    make: (seed, take) =>
       new Mix(0.4)
-        .add(fwup(take(seed), { speed: 0.95, peak: 0.055 }))
+        .add(fwup(take, { speed: 0.95, peak: 0.055 }))
         .add(whoosh(0.3, 0.06, seed, { low: 160, high: 700 }), 0, 0.7)
         .room(0.25, 0.3, 2200),
   },
@@ -111,7 +112,7 @@ export const RECIPES = {
   "card-spent": {
     level: -27,
     files: 2,
-    make: (seed) => new Mix(0.3).add(fwup(take(seed) + 1, { speed: 1.2, peak: 0.03 })).room(0.15, 0.2),
+    make: (_seed, take) => new Mix(0.3).add(fwup(take + 1, { speed: 1.2, peak: 0.03 })).room(0.15, 0.2),
   },
   "event-rise": {
     level: -25,
@@ -125,9 +126,9 @@ export const RECIPES = {
   lunge: {
     level: -21,
     files: 2,
-    make: (seed) =>
+    make: (seed, take) =>
       new Mix(0.56)
-        .add(fwup(take(seed), { speed: 0.7, peak: 0.08 }), 0.02, 0.35)
+        .add(fwup(take, { speed: 0.7, peak: 0.08 }), 0.02, 0.35)
         .add(whoosh(0.5, 0.375, seed + 1, { low: 260, high: 2500 + (seed % 3) * 200, tail: 0.1 }), 0, 1.1)
         .room(0.15, 0.2),
   },
@@ -143,7 +144,7 @@ export const RECIPES = {
   "card-discarded": {
     level: -28,
     files: 2,
-    make: (seed) => new Mix(0.3).add(fwup(take(seed) + 1, { speed: 0.85, peak: 0.06 })).room(0.12, 0.15, 2600),
+    make: (_seed, take) => new Mix(0.3).add(fwup(take + 1, { speed: 0.85, peak: 0.06 })).room(0.12, 0.15, 2600),
   },
 
   // The villain phase
@@ -192,10 +193,10 @@ export const RECIPES = {
   "card-flipped": {
     level: -24,
     files: 2,
-    make: (seed) =>
+    make: (_seed, take) =>
       new Mix(0.4)
-        .add(fwup(take(seed) + 2, { speed: 1.35, peak: 0.03 }), 0, 0.8)
-        .add(fwup(take(seed) + 1, { speed: 1.1, peak: 0.04 }), 0.08, 1)
+        .add(fwup(take + 2, { speed: 1.35, peak: 0.03 }), 0, 0.8)
+        .add(fwup(take + 1, { speed: 1.1, peak: 0.04 }), 0.08, 1)
         .room(0.15, 0.2),
   },
   "encounter-reveal": {
@@ -411,8 +412,8 @@ export const RECIPES = {
   "bubble-pop": {
     level: -27,
     files: 2,
-    make(seed) {
-      const hz = [392, 440][take(seed) % 2];
+    make(_seed, take) {
+      const hz = [392, 440][take % 2];
       const note = sum(
         tone(
           0.22,
