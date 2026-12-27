@@ -23,6 +23,7 @@ import {
 import type { TurnTone } from "../../view/whose-turn.js";
 import type { LogTicker } from "../../view/log-dock.js";
 import type { GlyphHints } from "../../ui/glyph-hints.js";
+import { drawTableLayoutIcon } from "../../ui/table-layout-icon.js";
 import type { BoardMotion, StatusStampState } from "./motion.js";
 import type { WatchBadge } from "../../view/live-watch-ui.js";
 import type { LivePill } from "../../view/live-pill.js";
@@ -366,7 +367,7 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
   );
 }
 
-/** The Table view button: a table in miniature, two rows of cards on a mat. */
+/** The Table view button, with the table layout mark. */
 function drawTableViewButton(
   scene: Phaser.Scene,
   rect: Rect,
@@ -377,14 +378,8 @@ function drawTableViewButton(
   buttons.push(
     new McButton(scene, { kind: "onInk", label: "", type: typeRole.label, rect, hit, enabled: true, onClick }),
   );
-  const x = rect.x + rect.width / 2 - 10;
-  const y = rect.y + rect.height / 2 - 7;
-  const g = scene.add.graphics();
-  g.lineStyle(2, surface.paper.hex, 1).strokeRect(x, y, 20, 14);
-  g.fillStyle(surface.paper.hex, 1);
-  g.fillRect(x + 4, y + 3, 5, 3)
-    .fillRect(x + 11, y + 3, 5, 3)
-    .fillRect(x + 4, y + 8, 12, 3);
+  const mark = scene.add.graphics();
+  drawTableLayoutIcon(mark, rect.x + rect.width / 2, rect.y + rect.height / 2, surface.paper.hex);
 }
 
 const STRIP_BUTTON = 44;
