@@ -206,7 +206,8 @@ Where several screens repeat a layout or a behaviour, the client composes one el
   `isBarOwnPress`: a control slotted into the bar is never Back); a page translates it into its own feature event. `look="page"` (Settings) is
   the paper page: the title at the bar's left, a worded Close at its right, tabs joined to the paper under them. Its rows are
   the shared controls with their `page` attribute, whose measures come from one layer, `PageRowStyles`
-  (`ui/src/shared/styles/page-row.styles.ts`): a new row for a paper page adopts that layer instead of its own padding.
+  (`ui/src/shared/styles/page-row.styles.ts`): a new row for a paper page adopts that layer instead of its own padding (an element that is only ever such a row takes
+  `PageRowHostStyles`, the same layer with no attribute).
   `settings-row.ts` is the one `mc-switch-row` presenter those pages and the search results draw through.
 - **Search results** (`components/search-results/mc-search-results`): a neutral list whose rows carry the caller's `action`;
   Pause (`mc-pause-results`) and Settings both compose it and read their own rows through their own relay.
@@ -220,7 +221,7 @@ Where several screens repeat a layout or a behaviour, the client composes one el
 
 Every screen's top bar is the one `<mc-top-bar>` (`@mc/ui`): a screen composes it, with its `end` slot for what sits at the
 right (a button, a counter, a progress strip), and never writes a header of its own. Its `variant="close"` is the learning
-screens' drawn ×, and `tone="paper"` is a page heading on the paper (the Deck builder's).
+screens' drawn ×, `variant="close-word"` a worded close at the right end (Settings), and `tone="paper"` is a page heading on the paper (the Deck builder's).
 
 The dark mode toggle hangs from the top centre of a screen, and a title must never sit under it. The bar owns that rule
 (`shared/title-clearance.ts`, `titleClearance`): on a wide bar the title stays beside Back when the whole of it ends before
@@ -351,7 +352,8 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr heading - The row's title, already translated.
   - attr detail - The line under it, or none.
   - attr emphasis - The recommended row: a 2.5px caution outline.
-  - attr tone - card (default) | ink | flat (no box, a hairline under it) | page (as `flat`, on a paper page).
+  - attr tone - card (default) | ink | flat (no box, a hairline under it).
+  - attr page - With `flat`: a row of a paper page (Settings), as `mc-switch-row`'s.
   - slot - Under the heading and detail: richer words (an aspect chip and its tagline).
   - slot lead - At the left, before the words.
   - slot trail - At the right (default: a "▸").
@@ -679,7 +681,7 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr text - What it says, already translated.
   - cssprop --mc-toast-bottom - How far it floats above the parent's bottom edge (16px).
 - `<mc-top-bar>`: The panel layer around a node, climbing out of shadow roots, or null (a bar made outside one).
-  - attr variant - `back` (a boxed Back button, the default) or `close` (a drawn ×, as the learning screens have).
+  - attr variant - `back` (a boxed Back button, the default), `close` (a drawn ×, as the learning screens have) or `close-word` (a boxed word at the bar's right end, as Settings has).
   - attr back-label - The Back button word, or the close × 's accessible name; no control when empty.
   - attr back-stop - The `data-stop` key of that control ("back", or "close" in the close variant).
   - attr back-name - The control's accessible name when its label is a bare arrow ("◂"); the label otherwise.

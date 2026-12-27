@@ -76,41 +76,22 @@ export class McSettingsShell extends LitElement {
   /** A press is the bar's own only when it did not come from something slotted into the bar's `end`. */
   #bar = (event: Event): void => {
     if (!isBarOwnPress(event)) return;
-    this.#close(event);
-  };
-
-  #close = (event: Event): void => {
     event.stopPropagation();
     this.dispatchEvent(settingsShellBack());
   };
 
   override render() {
-    const page = this.look === "page";
     return html`<mc-overlay-panel .max=${this.max} .label=${this.heading}
       ><mc-top-bar
         class="bar"
-        variant="close"
+        variant=${this.look === "page" ? "close-word" : "close"}
         back-stop="back"
         .heading=${this.heading}
-        .backLabel=${page ? "" : this.backLabel}
-        .backGlyph=${page ? null : this.backGlyph}
+        .backLabel=${this.backLabel}
+        .backGlyph=${this.backGlyph}
         ?compact=${this.compact}
         @mc-press=${this.#bar}
-        ><slot name="end" slot="end"></slot>${
-          page
-            ? html`<mc-hint-button
-                slot="end"
-                class="close"
-                kind="onInk"
-                plain
-                hug
-                data-stop="back"
-                .label=${this.backLabel}
-                .glyph=${this.backGlyph}
-                @mc-press=${this.#close}
-              ></mc-hint-button>`
-            : nothing
-        }</mc-top-bar
+        ><slot name="end" slot="end"></slot></mc-top-bar
       ><slot name="tabs"></slot>
       <div class="body" data-key=${this.bodyKey || nothing}>
         <div class="content"><slot></slot></div></div

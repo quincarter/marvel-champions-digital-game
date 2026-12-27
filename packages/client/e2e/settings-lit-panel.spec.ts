@@ -107,11 +107,16 @@ test("putting the key hints away moves no control on the bar, so a press begun w
   page,
 }, info) => {
   test.skip(info.project.name !== "phone", "a finger puts the hints away as it goes down; a mouse leaves them up");
+  // The largest hints: the most room to give back.
+  await page.addInitScript(() => {
+    const settings = JSON.parse(localStorage.getItem("mc-settings") ?? "{}");
+    localStorage.setItem("mc-settings", JSON.stringify({ ...settings, glyphSize: 200 }));
+  });
   await openApp(page, "screen=settings", { landing: "SettingsOverlay" });
   await expect(body(page)).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   await pressKey(page, "ArrowDown");
-  const hint = body(page).locator(".hint");
+  const hint = body(page).locator(".hint mc-glyph");
   await expect(hint).toBeVisible();
   await expect(body(page).locator('[data-stop="back"] mc-glyph')).toBeVisible();
   const stops = ["search-toggle", "back", "tab:gameplay", "tab:more"];
@@ -123,10 +128,57 @@ test("putting the key hints away moves no control on the bar, so a press begun w
   await expect(hint).toBeHidden();
   await expect(body(page).locator('[data-stop="back"] mc-glyph')).toHaveCount(0);
   for (const [i, after] of (await boxes()).entries()) {
-    // Under a pixel is a tab's word settling in its font.
-    expect(Math.abs(after!.x - before[i]!.x), `${stops[i]} moved`).toBeLessThan(1);
-    expect(Math.abs(after!.width - before[i]!.width), `${stops[i]} changed width`).toBeLessThan(1);
+    // A tab's word is fitted to its cell again on each draw, which can shift a crowded rail by a couple of pixels.
+    expect(Math.abs(after!.x - before[i]!.x), `${stops[i]} moved`).toBeLessThan(4);
+    expect(Math.abs(after!.width - before[i]!.width), `${stops[i]} changed width`).toBeLessThan(4);
   }
+});
+
+test("a swipe of the page that lifts over Close or over another tab presses neither", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone", "a finger's lift is the phone's case");
+  await openApp(page, "screen=settings", { landing: "SettingsOverlay" });
+  await expect(body(page)).toBeVisible();
+  const middle = async (stop: string) => {
+    const box = (await body(page).locator(`[data-stop="${stop}"]`).boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  for (const stop of ["back", "tab:display"]) {
+    const over = await middle(stop);
+    await drag(page, true, { x: over.x, y: 500 }, over);
+    await page.waitForTimeout(400);
+    await expect(body(page)).toBeVisible();
+    await expect(body(page).locator('[data-stop="tab:gameplay"]')).toHaveJSProperty("selected", true);
+  }
+});
+
+test("Left at the first tab and Right at the last never drop into the rows", async ({ page }, info) => {
+  test.skip(info.project.name === "phone", "beside the tabs there is room only on a wide screen");
+  await openApp(page, "screen=settings", { landing: "SettingsOverlay" });
+  await expect(body(page)).toBeVisible();
+  const focus = () =>
+    page.evaluate(() => (window as unknown as { __mcFocusState: States }).__mcFocusState.SettingsOverlay!().focus);
+  // R and F step through the tabs with the ring on each: Sound, whose strips reach past the tabs at both ends.
+  for (let i = 0; i < 3; i++) await pressKey(page, "f");
+  expect(await focus()).toBe("tab:sound");
+  for (let i = 0; i < 4; i++) await pressKey(page, "ArrowLeft");
+  expect(await focus()).toBe("tab:gameplay");
+  // F steps on from the open tab, Sound.
+  await pressKey(page, "f");
+  expect(await focus()).toBe("tab:guide");
+  await pressKey(page, "ArrowRight");
+  await pressKey(page, "ArrowRight");
+  // More, or Close up beside it: what is drawn that way, never a row far below.
+  expect(["tab:more", "back"]).toContain(await focus());
+});
+
+test("a large phone held sideways: Settings fills the screen", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone", "the phone layout");
+  await page.setViewportSize({ width: 932, height: 430 });
+  await openApp(page, "screen=settings", { landing: "SettingsOverlay" });
+  await expect(body(page)).toBeVisible();
+  const paper = (await body(page).locator('[data-key="settings-body"]').boundingBox())!;
+  expect(paper.x).toBe(0);
+  expect(paper.width).toBe(932);
 });
 
 for (const locale of ["en-US", "es-ES"]) {
@@ -137,8 +189,7 @@ for (const locale of ["en-US", "es-ES"]) {
       page,
     }, info) => {
       const phone = info.project.name === "phone";
-      // The narrowest phone the game is laid out for.
-      if (phone) await page.setViewportSize({ width: 375, height: 667 });
+      if (phone) await page.setViewportSize({ width: 360, height: 667 });
       await openApp(page, "screen=settings", { landing: "SettingsOverlay" });
       await expect(body(page)).toBeVisible();
       const press = async (stop: string) => {
@@ -172,6 +223,10 @@ for (const locale of ["en-US", "es-ES"]) {
           .locator('[data-key="settings-body"]')
           .evaluate((element) => element.scrollWidth - element.clientWidth);
         expect(spill, `${id} runs off the side`).toBeLessThanOrEqual(0);
+        for (const heading of await body(page).locator("mc-section-heading .title").all()) {
+          const cut = await heading.evaluate((element) => element.scrollWidth - element.clientWidth);
+          expect(cut, `the heading "${await heading.textContent()}" is cut`).toBeLessThanOrEqual(0);
+        }
       }
 
       await press("back");

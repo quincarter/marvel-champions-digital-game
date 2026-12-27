@@ -65,6 +65,7 @@ export const McSettingsShellStyles = css`
   :host([look="page"][compact]) {
     --shell-gutter: 14px;
     --mc-overlay-margin: 0;
+    --mc-overlay-max: 100%;
     --mc-overlay-border: 0;
     --mc-top-bar-title-size: 28px;
     --mc-top-bar-pad: 14px;
@@ -75,15 +76,6 @@ export const McSettingsShellStyles = css`
   }
   :host([look="page"][compact]) .bar {
     --mc-top-bar-height: 60px;
-  }
-  /* As wide with its key beside the word as without: a finger down puts the keys away, and what is left of Close must not
-     move out from under it. */
-  .close {
-    --mc-button-size: 14.5px;
-    min-width: 184px;
-  }
-  :host([compact]) .close {
-    min-width: 112px;
   }
   :host([look="page"]) .body {
     background: var(--mc-fill-paper);

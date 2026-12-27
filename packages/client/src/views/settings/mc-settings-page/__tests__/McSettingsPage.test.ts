@@ -59,7 +59,7 @@ describe("mc-settings-page", () => {
     const heard = vi.fn();
     el.addEventListener("mc-settings", (event) => heard((event as CustomEvent).detail));
     const root = el.shadowRoot!;
-    bar(el).querySelector<HTMLElement>('[data-stop="back"]')!.click();
+    bar(el).shadowRoot!.querySelector<HTMLElement>('[data-stop="back"]')!.click();
     root
       .querySelector("mc-search-toggle")!
       .dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true }));

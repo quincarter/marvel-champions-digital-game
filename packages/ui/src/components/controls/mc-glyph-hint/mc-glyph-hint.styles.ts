@@ -9,6 +9,9 @@ export const McGlyphHintStyles = css`
     z-index: 3;
     pointer-events: none;
   }
+  .away {
+    visibility: hidden;
+  }
   :host([place="left"]) {
     left: auto;
     right: calc(100% + 6px);

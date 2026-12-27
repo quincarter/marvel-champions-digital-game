@@ -18,7 +18,6 @@ import { McSettingsMediaStyles } from "./mc-settings-media.styles.js";
  * `row:media:clear:link` and `row:media:cancel`.
  *
  * @element mc-settings-media
- * @attr page - Always set: a row of Settings' paper page (`PageRowStyles`).
  * @prop input - `SettingsMediaInput`.
  * @fires mc-settings - `{ type: "press", key }` for `media:<part>:download`, `media:<part>:wifi`,
  *   `media:<part>:remove`, `media:file`, `media:file:link`, `media:repair`, `media:restart`,

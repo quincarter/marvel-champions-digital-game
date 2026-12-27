@@ -32,7 +32,8 @@ function layerOf(from: Node): HTMLElement | null {
  * too).
  *
  * @element mc-top-bar
- * @attr variant - `back` (a boxed Back button, the default) or `close` (a drawn ×, as the learning screens have).
+ * @attr variant - `back` (a boxed Back button, the default), `close` (a drawn ×, as the learning screens have) or
+ *   `close-word` (a boxed word at the bar's right end, after the `end` slot, as Settings has).
  * @attr back-label - The Back button word, or the close × 's accessible name; no control when empty.
  * @attr back-stop - The `data-stop` key of that control ("back", or "close" in the close variant).
  * @attr back-name - The control's accessible name when its label is a bare arrow ("◂"); the label otherwise.
@@ -69,7 +70,7 @@ export class McTopBar extends LitElement {
     backGlyph: { attribute: false },
   };
 
-  declare variant: "back" | "close";
+  declare variant: "back" | "close" | "close-word";
   declare backLabel: string;
   declare backStop: string;
   declare backName: string;
@@ -147,7 +148,7 @@ export class McTopBar extends LitElement {
     const lead = this.renderRoot.querySelector<HTMLElement>(".lead");
     const tag = this.renderRoot.querySelector<HTMLElement>(".title-after");
     const tagWidth = tag && tag.offsetWidth > 0 ? tag.offsetWidth : 0;
-    const tail = ["right", "end"]
+    const tail = ["right", "end", "word"]
       .map((cls) => this.renderRoot.querySelector<HTMLElement>(`.${cls}`))
       .reduce((room, item) => (item && item.offsetWidth > 0 ? room + item.offsetWidth + gap : room), 0);
     const result = titleClearance({
@@ -179,7 +180,7 @@ export class McTopBar extends LitElement {
   }
 
   #lead() {
-    if (!this.backLabel) return nothing;
+    if (!this.backLabel || this.variant === "close-word") return nothing;
     if (this.variant === "close") {
       return html`<div class="lead ctl">
         <mc-chip
@@ -204,6 +205,22 @@ export class McTopBar extends LitElement {
     ></mc-hint-button>`;
   }
 
+  /** The worded close: the last control of the bar. It is `steady`, since it moves the ones before it. */
+  #word() {
+    if (!this.backLabel || this.variant !== "close-word") return nothing;
+    return html`<mc-hint-button
+      class="word"
+      aria-label=${this.backName || nothing}
+      data-stop=${this.backStop || "close"}
+      kind="onInk"
+      plain
+      hug
+      steady
+      .label=${this.backLabel}
+      .glyph=${this.backGlyph as HintGlyph | null}
+    ></mc-hint-button>`;
+  }
+
   override render() {
     const closeGlyph = this.variant === "close" ? (this.backGlyph as ControlGlyph | null) : null;
     return html`<div class="bar">
@@ -221,6 +238,7 @@ export class McTopBar extends LitElement {
       <span class="title sizer" aria-hidden="true">${this.heading}</span>
       ${this.right ? html`<span class="right">${this.right}</span>` : nothing}
       <span class="end" @slotchange=${this.#measure}><slot name="end"></slot></span>
+      ${this.#word()}
     </div>`;
   }
 }

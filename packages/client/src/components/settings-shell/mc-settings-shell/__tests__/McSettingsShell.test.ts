@@ -57,17 +57,14 @@ describe("mc-settings-shell", () => {
 
   it("in the page look, closes from one worded button at the bar's end, and the bar draws no × of its own", async () => {
     const el = await mount();
-    const stops = () => [
-      ...bar(el).querySelectorAll('[data-stop="back"]'),
-      ...bar(el).shadowRoot!.querySelectorAll("mc-chip, mc-hint-button"),
-    ];
+    const stops = () => [...bar(el).shadowRoot!.querySelectorAll("mc-chip, mc-hint-button")];
     expect(stops().map((stop) => stop.localName)).toEqual(["mc-chip"]);
     el.look = "page";
     el.backLabel = "Close settings";
     await el.updateComplete;
     await bar(el).updateComplete;
     expect(stops().map((stop) => stop.localName)).toEqual(["mc-hint-button"]);
-    const close = bar(el).querySelector<HTMLElementTagNameMap["mc-hint-button"]>('[data-stop="back"]')!;
+    const close = bar(el).shadowRoot!.querySelector<HTMLElementTagNameMap["mc-hint-button"]>('[data-stop="back"]')!;
     expect(close.label).toBe("Close settings");
     const back = vi.fn();
     const press = vi.fn();

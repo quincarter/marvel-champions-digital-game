@@ -35,20 +35,20 @@ host while the title is on its own row.
 
 ## Properties
 
-| Name         | Kind      | What it is                                                                                            |
-| ------------ | --------- | ----------------------------------------------------------------------------------------------------- |
-| `variant`    | attribute | `back` (a boxed Back button, the default) or `close` (a drawn ×, the learning screens').              |
-| `back-label` | attribute | The Back word, or the close × 's accessible name; no control when empty.                              |
-| `back-stop`  | attribute | The `data-stop` key of that control ("back", or "close" in the close variant).                        |
-| `back-name`  | attribute | The accessible name when the label is a bare arrow ("◂"); the label otherwise.                        |
-| `heading`    | attribute | The page title, already translated.                                                                   |
-| `eyebrow`    | attribute | A small uppercase line over the title.                                                                |
-| `subtitle`   | attribute | A small line under the title.                                                                         |
-| `right`      | attribute | The small caption at the right edge (a step counter, a count), already translated.                    |
-| `compact`    | attribute | A phone's smaller bar (a 22px title, 12px padding, a glyph-less Back).                                |
-| `italic`     | attribute | The title set in italics.                                                                             |
-| `tone`       | attribute | `ink` (the default) or `paper` (no ground of its own: a page heading on the paper).                   |
-| `backGlyph`  | property  | The Back button's `HintGlyph`, or null; in the close variant the `ControlGlyph` hung after the title. |
+| Name         | Kind      | What it is                                                                                                                                        |
+| ------------ | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `variant`    | attribute | `back` (a boxed Back button, the default), `close` (a drawn ×, the learning screens') or `close-word` (a boxed word at the right end, Settings'). |
+| `back-label` | attribute | The Back word, or the close × 's accessible name; no control when empty.                                                                          |
+| `back-stop`  | attribute | The `data-stop` key of that control ("back", or "close" in the close variant).                                                                    |
+| `back-name`  | attribute | The accessible name when the label is a bare arrow ("◂"); the label otherwise.                                                                    |
+| `heading`    | attribute | The page title, already translated.                                                                                                               |
+| `eyebrow`    | attribute | A small uppercase line over the title.                                                                                                            |
+| `subtitle`   | attribute | A small line under the title.                                                                                                                     |
+| `right`      | attribute | The small caption at the right edge (a step counter, a count), already translated.                                                                |
+| `compact`    | attribute | A phone's smaller bar (a 22px title, 12px padding, a glyph-less Back).                                                                            |
+| `italic`     | attribute | The title set in italics.                                                                                                                         |
+| `tone`       | attribute | `ink` (the default) or `paper` (no ground of its own: a page heading on the paper).                                                               |
+| `backGlyph`  | property  | The Back button's `HintGlyph`, or null; in the close variant the `ControlGlyph` hung after the title.                                             |
 
 CSS custom properties: `--mc-top-bar-height` (minimum height, 60px / 52px compact), `--mc-top-bar-pad` (side padding),
 `--mc-top-bar-title-size` (28px / 22px compact), `--mc-top-bar-back-min` (the Back button's minimum width, 76px).

@@ -79,9 +79,8 @@ export class McSettingsSections extends LitElement {
         .options=${options}
       ></mc-segments>`;
     }
-    if (row.kind === "media")
-      return html`<mc-settings-media page data-row="media" .input=${row.media}></mc-settings-media>`;
-    return html`<mc-settings-resolution page data-row="resolution" .input=${row.resolution}></mc-settings-resolution>`;
+    if (row.kind === "media") return html`<mc-settings-media data-row="media" .input=${row.media}></mc-settings-media>`;
+    return html`<mc-settings-resolution data-row="resolution" .input=${row.resolution}></mc-settings-resolution>`;
   }
 
   override render() {
