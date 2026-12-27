@@ -33,6 +33,9 @@ const ROW_MAX_WIDTH = 84;
 
 export const isPowerRow = (area: Rect): boolean => area.height < ROW_UNDER;
 
+/** Whether the powers on the ground say the hero's stats, so his side need not: a phone's row of buttons does not. */
+export const powersSayStats = (basics: Rect | undefined): boolean => basics !== undefined && !isPowerRow(basics);
+
 /** DEF, which is never pressed, is left to the hero's card. */
 function powerRow(area: Rect, powers: readonly PowerBurst[]): BasicPowersLayout {
   const shown = powers.filter((key) => key !== "defend");

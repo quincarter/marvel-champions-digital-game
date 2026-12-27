@@ -69,7 +69,7 @@ import {
 } from "../../view/side-panel-layout.js";
 import { sidePileParts } from "../../view/dealt-pile.js";
 import { tableGame } from "../../view/table-game.js";
-import { chipWidth } from "../../view/stat-chip.js";
+import { chipWidth, statMarks } from "../../view/stat-chip.js";
 import { MIN_RING, panelRings, ringDiameterFor } from "../../view/team-up-layout.js";
 import { TUCKED_HEADER_HEIGHT, tuckedRowLayout } from "../../view/tucked-row-layout.js";
 import {
@@ -795,7 +795,7 @@ function lastHangs(tiles: CharacterPanel["stats"], size: number): number {
 const chipStat = (tile: CharacterPanel["stats"][number]) => ({
   label: tile.label,
   value: tile.value,
-  extra: `${tile.star ? "★" : ""}${tile.bonus === 0 ? "" : tile.bonus > 0 ? "▲" : "▼"}`,
+  extra: statMarks(tile),
 });
 
 function drawChips(

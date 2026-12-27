@@ -35,6 +35,7 @@ import { dimAlpha } from "../../selection.js";
 import { skewPath } from "../schemes.js";
 import { attachedPlates, drawAttached, tapAttached } from "./attached.js";
 import { drawStatChip } from "../../stat-chip.js";
+import { statMarks } from "../../../../view/stat-chip.js";
 import { drawTileCounter, drawTileGround, drawTileName, drawTilePlate } from "./tile-parts.js";
 
 export interface PictureTileOptions {
@@ -70,8 +71,7 @@ export function drawPictureTile(
   const stats = tiles.map((tile) => {
     // A dot for each damage using it costs an ally, as its card prints them.
     const cost = costs.find((mark) => mark.stat === tile.label)?.value ?? 0;
-    const bonus = tile.bonus === 0 ? "" : tile.bonus > 0 ? "▲" : "▼";
-    return { label: tile.label, value: tile.value, extra: `${tile.star ? "★" : ""}${bonus}${"•".repeat(cost)}` };
+    return { label: tile.label, value: tile.value, extra: `${statMarks(tile)}${"•".repeat(cost)}` };
   });
   const { stack } = options;
   const attached = urgentFirst(ctx, panel.attachments);

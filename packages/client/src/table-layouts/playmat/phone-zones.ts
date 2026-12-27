@@ -5,14 +5,12 @@
  */
 
 import { CARD_ASPECT, CHROME_HEIGHT, scaledHand, scaleOf, type Rect } from "../../view/layout.js";
+import { isSideways, PHONE_BAR as BAR, PHONE_TEAM_ROW as TEAM_ROW, phoneHand } from "../phone-shape.js";
 import type { PlacedZones, PlaceInput } from "../table-layout.js";
 
 /** Between a mat and the edge of the screen, between the mats, from a mat's edge to its cards, and between those. */
 export const PHONE = { edge: 6, between: 6, pad: 6, gap: 6 } as const;
 
-/** One row of buttons at the thumb. */
-const BAR = { upright: 56, sideways: 52 } as const;
-const TEAM_ROW = 52;
 /** Held sideways the teammates stand in a column at the end of the hero's mat: a row would leave its cards no height. */
 const TEAM_COLUMN = { one: 62, more: 100 } as const;
 /** The title bar on one row, on a phone too small to be told from an upright one by its width (667 by 375) as well. */
@@ -21,9 +19,6 @@ const SIDEWAYS_CHROME = CHROME_HEIGHT.phoneLandscape;
 const TABLE_FLOOR = { upright: 400, sideways: 216 } as const;
 /** While the villain phase stands under the table, it may squeeze the mats this far before they scroll. */
 const DOCKED_FLOOR = { upright: 290, sideways: 158 } as const;
-
-/** Whether the phone is held sideways: an iPhone SE's 667 by 375 is, though it is no wider than a phone. */
-export const isSideways = (viewport: Rect): boolean => viewport.width > viewport.height;
 
 /**
  * The Card size setting grows the hand by all of it and the table by half: at more than that a phone held sideways would
@@ -55,7 +50,7 @@ function upright({ formFactor, area, viewport, options }: PlaceInput): PlacedZon
     width: area.width - basicsWidth,
     height: barHeight,
   };
-  const baseHand = clamp(Math.round(viewport.height * 0.135), 84, 138);
+  const baseHand = phoneHand(viewport);
   const handHeight = scaledHand(baseHand, scale, area.height, 0.3);
   const hand: Rect = { x: area.x, y: actionBar.y - handHeight, width: area.width, height: handHeight };
 
@@ -125,7 +120,7 @@ function sideways({ area, viewport, options }: PlaceInput): PlacedZones {
   const bottom = area.y + area.height;
   // The buttons stand either side of the hand, over the foot of the screen.
   const strip = options.replayBar ? 0 : BAR.sideways;
-  const baseHand = clamp(Math.round(viewport.height * 0.21), 66, 96);
+  const baseHand = phoneHand(viewport);
   const handHeight = Math.max(strip, scaledHand(baseHand, scale, area.height, 0.34));
   const commitWidth = Math.round(clamp(area.width * 0.25, 160, 230));
   const basicsWidth = Math.round(clamp(area.width * 0.27, 170, 250));

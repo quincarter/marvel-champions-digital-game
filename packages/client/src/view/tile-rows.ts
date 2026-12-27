@@ -97,6 +97,17 @@ export function tileGrid(area: Rect, count: number, size: TileSize): TileRows {
   };
 }
 
+/**
+ * Enemies laid out by `lay`, each at the width that reads best, or down to a small tile's where only that keeps every one
+ * of them in sight.
+ */
+function enemyRows(lay: typeof tileGrid, rect: Rect, enemies: number): TileRows {
+  const rows = lay(rect, enemies, MINION_TILE);
+  if (!rows.scrolls) return rows;
+  const narrow = lay(rect, enemies, { ...MINION_TILE, minWidth: SMALL_TILE.minWidth });
+  return narrow.scrolls ? rows : narrow;
+}
+
 /** The villain's side beside or under him: small tiles for what is his at the left, the enemies after them. */
 export interface EnemyTiles {
   readonly extras: Rect | null;
@@ -108,21 +119,20 @@ export interface EnemyTiles {
 
 /** In a column of its own: the enemies on top, and under them what else is his, which gives way first. */
 function enemyColumn(rect: Rect, enemies: number, extras: number): EnemyTiles {
-  if (extras === 0) return { extras: null, extraTiles: [], enemies: rect, rows: tileGrid(rect, enemies, MINION_TILE) };
+  if (extras === 0) return { extras: null, extraTiles: [], enemies: rect, rows: enemyRows(tileGrid, rect, enemies) };
   const least = SMALL_TILE.minHeight;
   const perRow = (width: number): number => Math.max(1, Math.floor((rect.width + TILE_GAP) / (width + TILE_GAP)));
-  const enemyRows = Math.ceil(enemies / perRow(MINION_TILE.minWidth));
+  const lines = Math.ceil(enemies / perRow(MINION_TILE.minWidth));
   const extraRows = Math.ceil(extras / perRow(SMALL_TILE.minWidth));
-  const wanted = enemyRows * (MINION_TILE.minHeight + TILE_GAP);
+  const wanted = lines * (MINION_TILE.minHeight + TILE_GAP);
   const spare = rect.height - wanted;
   const full = extraRows * (least + TILE_GAP) - TILE_GAP;
   const folded = extras > 1 && spare < full;
   // Their share of the height, or what holds every one of them: these tiles do not scroll.
-  const share =
-    enemies === 0 ? 1 : folded ? 0 : Math.max(full / rect.height, extraRows / (extraRows + enemyRows * 1.3));
+  const share = enemies === 0 ? 1 : folded ? 0 : Math.max(full / rect.height, extraRows / (extraRows + lines * 1.3));
   const height = Math.round(Math.min(rect.height, Math.max(least, Math.min(spare, rect.height * share))));
   const upper: Rect = { ...rect, height: Math.max(0, rect.height - height - TILE_GAP) };
-  const rows = tileGrid(upper, enemies, MINION_TILE);
+  const rows = enemyRows(tileGrid, upper, enemies);
   if (rows.scrolls) {
     // Every engaged enemy stays in sight where one grid holds them with what else is his.
     const shown = folded ? 1 : extras;
@@ -151,7 +161,7 @@ function enemyColumn(rect: Rect, enemies: number, extras: number): EnemyTiles {
 /** `apart`: the villain is a whole side of the table, so his cards may have a column and not a row. */
 export function enemyTiles(rect: Rect, enemies: number, extras: number, apart = false): EnemyTiles {
   if (apart && isColumn(rect)) return enemyColumn(rect, enemies, extras);
-  if (extras === 0) return { extras: null, extraTiles: [], enemies: rect, rows: tileRows(rect, enemies, MINION_TILE) };
+  if (extras === 0) return { extras: null, extraTiles: [], enemies: rect, rows: enemyRows(tileRows, rect, enemies) };
   const high = Math.max(
     1,
     Math.min(extras, Math.floor((rect.height + TILE_GAP) / (SMALL_TILE.minHeight + TILE_GAP)), 2),
@@ -162,7 +172,7 @@ export function enemyTiles(rect: Rect, enemies: number, extras: number, apart = 
   const most =
     enemies === 0 ? rect.width : Math.max(SMALL_TILE.minWidth, Math.min(rect.width * 0.5, rect.width - needs));
   // Every enemy in sight comes before a picture of each of the villain's other cards.
-  const crowded = tileRows({ ...rect, width: rect.width - least - TILE_GAP }, enemies, MINION_TILE).scrolls;
+  const crowded = enemyRows(tileRows, { ...rect, width: rect.width - least - TILE_GAP }, enemies).scrolls;
   const folded = least > most || (extras > 1 && crowded);
   const width = folded
     ? SMALL_TILE.minWidth
@@ -174,7 +184,7 @@ export function enemyTiles(rect: Rect, enemies: number, extras: number, apart = 
     extras: box,
     extraTiles: folded ? [] : tileRows(box, extras, { ...SMALL_TILE, minHeight: 0 }, high).slots,
     enemies: room,
-    rows: tileRows(room, enemies, MINION_TILE),
+    rows: enemyRows(tileRows, room, enemies),
   };
 }
 
@@ -260,6 +270,9 @@ export interface OwnPlaces {
 
 /** What the rest needs beside the allies once it is folded, and the lowest a group's tile stands under them. */
 const GROUPS_WIDTH = 180;
+/** The narrowest they stand while the allies need the room, and what they weigh in a column. */
+const GROUPS_LEAST = 128;
+const GROUPS_HEIGHT = 100;
 const GROUP_FLOOR = 54;
 
 /**
@@ -289,7 +302,11 @@ export function apartPlaces(
     const wanted = allies * ALLY_TILE.minWidth * 1.2;
     // Past a tile for each group and the two buttons, the rest has all it needs (`restTiles`).
     const share = wanted / (wanted + Math.min(rest * SMALL_TILE.minWidth, GROUPS_WIDTH));
-    const wide = Math.round((width - TILE_GAP) * Math.min(0.62, Math.max(0.25, share)));
+    // Every ally in sight comes first here too, down to the least the rest can fold to.
+    const others = Math.min(rest * (SMALL_TILE.minWidth + TILE_GAP) - TILE_GAP, GROUPS_LEAST);
+    const least = Math.min(allies * (ALLY_TILE.minWidth + TILE_GAP) - TILE_GAP, width - TILE_GAP - others);
+    const most = Math.min((width - TILE_GAP) * 0.62, width - TILE_GAP - Math.min(others, SMALL_TILE.minWidth));
+    const wide = Math.round(Math.max(least, Math.min(most, (width - TILE_GAP) * Math.max(0.25, share))));
     const after = room.x + wide + TILE_GAP;
     return {
       allies: { ...room, width: wide },
@@ -301,10 +318,15 @@ export function apartPlaces(
     Math.ceil(count / Math.max(1, Math.floor((width + TILE_GAP) / (size.minWidth + TILE_GAP))));
   const allyRows = rowsOf(allies, ALLY_TILE);
   const wanted = allyRows * ALLY_TILE.minHeight;
-  const share = wanted / (wanted + rowsOf(rest, SMALL_TILE) * SMALL_TILE.minHeight);
   // Every ally in sight comes before the rest, which can fold into a tile a group.
   const least = Math.min(wanted + TILE_GAP * (allyRows - 1), height - GROUP_FLOOR - TILE_GAP);
-  const tall = Math.round(Math.max(least, Math.min(height * 0.65, height * share)));
+  // A tile for each of the rest while that leaves the allies enough; past that it folds, and weighs what two groups do.
+  const restRows = rowsOf(rest, SMALL_TILE);
+  const restNeeds = restRows * (SMALL_TILE.minHeight + TILE_GAP);
+  const folds = height - restNeeds < least;
+  const share = wanted / (wanted + (folds ? GROUPS_HEIGHT : restRows * SMALL_TILE.minHeight));
+  const most = Math.min(height * 0.65, folds ? height : height - restNeeds);
+  const tall = Math.round(Math.max(least, Math.min(most, height * share)));
   const upper: Rect = { ...room, height: tall };
   // The rest starts where the allies end: a few of them do not fill their share.
   const allyFoot = Math.max(...tileGrid(upper, allies, ALLY_TILE).slots.map((slot) => slot.y + slot.height));

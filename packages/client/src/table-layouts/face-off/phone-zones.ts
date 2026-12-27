@@ -5,28 +5,29 @@
  */
 
 import { CHROME_HEIGHT, scaledHand, scaleOf, type Rect, type TableSides } from "../../view/layout.js";
-import { replayStrip } from "../../view/replay-transport-model.js";
+import { overReplay } from "../over-replay.js";
+import { isSideways, PHONE_BAR as BAR, PHONE_TEAM_ROW as TEAM_ROW, phoneHand } from "../phone-shape.js";
 import type { PlacedZones, PlaceInput } from "../table-layout.js";
 
 const EDGE = 6;
 const GAP = 6;
 
-/** One row of buttons at the thumb. */
-const BAR = { upright: 56, sideways: 52 } as const;
-const TEAM_ROW = 52;
 /** The piles' column at its narrowest and widest, and the width of two side by side. */
 const PILES = { min: 44, max: 60, beside: 92, shared: 60 } as const;
 /** Squeezed under this by a villain phase that asks something, or by banners, an upright table scrolls. */
 const TABLE_FLOOR = 290;
 
-/** Sideways: what the schemes and two rows of cards take before the hand gives up height, and its least. */
+/** Sideways: what the schemes and two rows of cards take before the hand gives up height. */
 const ROWS_KEEP = GAP * 4 + 40 + 88;
-const HAND_KEEP = 52;
 /** The least height of a row of cards. With less for each of the two, both players' cards share one. */
 const CARD_ROW = 42;
-/** What the schemes and that one row take before the hand gives up more yet. */
+/** What the schemes and two such rows take, with the hand at its least: a phase that opens never moves the cards. */
+const TWO_ROWS_KEEP = GAP * 4 + 40 + CARD_ROW * 2;
+/** What the schemes and one shared row take. */
 const SHARED_KEEP = GAP * 3 + 40 + CARD_ROW;
+/** The hand at its least, down to its cards' names, and where it stops while both share a row. */
 const HAND_LEAST = 38;
+const HAND_KEEP = 52;
 /** With less for those three than this, a team has no row to itself. */
 const ROWS_BESIDE = 146;
 
@@ -35,18 +36,11 @@ const CHIPS_UNDER = 200;
 
 const clamp = (low: number, value: number, high: number): number => Math.round(Math.min(high, Math.max(low, value)));
 
-/** Held sideways by its shape, not its form factor: an iPhone SE's 667 by 375 is no wider than a phone. */
-export const isSideways = (viewport: Rect): boolean => viewport.width > viewport.height;
-
-export function smallZones(input: PlaceInput): PlacedZones {
-  const onSide = isSideways(input.viewport);
-  const place = onSide ? sideways : upright;
-  if (!input.options.replay || input.options.replayBar) return place(input);
-  // A replay's controls want the width of the screen: they take its foot, and the table the room over them.
-  const { bar, above } = replayStrip(input.area, onSide);
-  const placed = place({ ...input, area: above });
-  return { ...placed, zones: { ...placed.zones, actionBar: bar } };
-}
+/** A replay's controls want the width of the screen, in one row where it is held sideways and has no height for two. */
+export const smallZones = overReplay(
+  (input) => (isSideways(input.viewport) ? sideways(input) : upright(input)),
+  ({ viewport }) => isSideways(viewport),
+);
 
 function upright({ formFactor, area, viewport, options }: PlaceInput): PlacedZones {
   const foot = options.villainFoot ?? 0;
@@ -62,14 +56,15 @@ function upright({ formFactor, area, viewport, options }: PlaceInput): PlacedZon
     height: barHeight,
   };
   const basics: Rect = { x: area.x + EDGE, y: actionBar.y, width: basicsWidth - EDGE, height: barHeight };
-  const usualHand = clamp(84, viewport.height * 0.135, 138);
+  const usualHand = phoneHand(viewport);
   const handHeight = scaledHand(usualHand, scaleOf(options), area.height, 0.3);
   const hand: Rect = { x: area.x, y: actionBar.y - handHeight, width: area.width, height: handHeight };
 
   const top = chrome.y + chrome.height + (options.replayBar ?? 0);
   const tableWindow: Rect = { x: area.x, y: top, width: area.width, height: hand.y - top };
   const teamRoom = options.playerCount > 1 ? TEAM_ROW + GAP * 2 : 0;
-  // Bigger cards make the hand taller, as at Face-off's other sizes: the rows over it scroll, not the table.
+  // Bigger cards make the hand taller, as at Face-off's other sizes. The table stays on one screen, so every enemy and
+  // both piles are in sight at each Card size.
   const tableHeight = Math.max(tableWindow.height, TABLE_FLOOR + teamRoom);
   const own = tableHeight - teamRoom;
 
@@ -156,13 +151,14 @@ function sideways({ area, viewport, options }: PlaceInput): PlacedZones {
   const barWidth = strip > 0 ? clamp(168, sideWidth + field * 0.1, 236) : sideWidth;
   const actionBar: Rect = { x: right - barWidth, y: bottom - strip, width: barWidth, height: strip };
   // Four of them want more than a small phone's side: the hand starts after.
-  const basicsEnd = area.x + Math.max(sideWidth, 168);
+  const basicsEnd = area.x + Math.max(sideWidth, 200);
   const basics: Rect = { x: area.x + EDGE, y: bottom - strip, width: basicsEnd - area.x - EDGE, height: strip };
   const handLeft = strip > 0 ? basicsEnd + 4 : fieldLeft;
-  const usualHand = clamp(66, viewport.height * 0.21, 96);
+  const usualHand = phoneHand(viewport);
   // It gives way, down to its cards' names, to the rows an open villain phase or a turn banner squeezes.
   const spare = bottom - top - ROWS_KEEP;
-  const handLeast = clamp(HAND_LEAST, bottom - top - SHARED_KEEP, HAND_KEEP);
+  const twoRows = bottom - top - TWO_ROWS_KEEP >= HAND_LEAST;
+  const handLeast = twoRows ? HAND_LEAST : clamp(HAND_LEAST, bottom - top - SHARED_KEEP, HAND_KEEP);
   const handHeight = Math.max(handLeast, Math.min(scaledHand(usualHand, scaleOf(options), area.height, 0.28), spare));
   const hand: Rect = {
     x: handLeft,

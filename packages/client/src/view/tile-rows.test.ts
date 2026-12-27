@@ -119,6 +119,33 @@ describe("tiles in a column beside the villain's", () => {
     expect(apart([...at.rows.slots, ...at.extraTiles])).toBe(true);
   });
 
+  it.each([
+    [155, 5],
+    [117, 6],
+    [207, 9],
+    [53, 3],
+  ])("keeps every enemy in sight in a small phone's column %ipx high: %i of them", (height, enemies) => {
+    const area: Rect = { x: 193, y: 316, width: 176, height };
+    const at = enemyTiles(area, enemies, 0, true);
+    expect(at.rows.scrolls).toBe(false);
+    for (const slot of at.rows.slots) expect(inside(slot, area)).toBe(true);
+  });
+
+  it("gives the allies their room before the rest, which folds: in a row, and more than their least in a column", () => {
+    const row = apartPlaces(
+      { x: 130, y: 200, width: 355, height: 80 },
+      { x: 441, y: 200, width: 44, height: 80 },
+      3,
+      21,
+    );
+    expect(tileGrid(row.allies, 3, ALLY_TILE).scrolls).toBe(false);
+    expect(row.rest.width).toBeGreaterThanOrEqual(128);
+    const pixel: Rect = { x: 6, y: 330, width: 194, height: 390 };
+    const at = apartPlaces(pixel, { x: 6, y: 665, width: 100, height: 55 }, 4, 21);
+    expect(tileGrid(at.allies, 4, ALLY_TILE).slots[0]!.height).toBeGreaterThan(85);
+    expect(at.rest.height).toBeGreaterThan(100);
+  });
+
   it("never draws one of the villain's other cards off his column", () => {
     for (const height of [120, 194, 260])
       for (let enemies = 1; enemies <= 7; enemies++)

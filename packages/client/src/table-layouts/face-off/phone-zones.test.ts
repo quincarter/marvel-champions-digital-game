@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formFactorFor, rectsOverlap, type LayoutOptions, type Rect } from "../../view/layout.js";
 import { transportLayout } from "../../view/replay-transport-model.js";
-import { apartPlaces } from "../../view/tile-rows.js";
+import { apartPlaces, enemyTiles } from "../../view/tile-rows.js";
 import { isPlayed, LAYOUT_CASES } from "../layout-cases.js";
 import type { PlaceInput } from "../table-layout.js";
 import { smallZones } from "./phone-zones.js";
@@ -47,7 +47,7 @@ describe.each(PHONES)("both faces on a phone: %s", (_name, width, height) => {
     const { chrome, tabs, playArea, myPiles, hand, actionBar, team, threat, enemies, encounter } = at.zones;
     const { hero, villain } = at.sides!;
     expect(tabs).toBeNull();
-    const own = apartPlaces(playArea!, myPiles!, 4, 21);
+    const own = apartPlaces(playArea!, myPiles!, 4, 21, 46);
     const table = {
       "hero numbers": hero.info,
       "villain numbers": villain.info,
@@ -92,6 +92,17 @@ describe.each(PHONES)("both faces on a phone: %s", (_name, width, height) => {
     const { controls, seek } = transportLayout(bar, { titleBar });
     const screen: Rect = { x: 0, y: 0, width, height };
     for (const rect of [...controls.values(), seek]) expect(inside(rect, screen)).toBe(true);
+  });
+
+  it("keeps the villain's cards where they are as his phase opens, and three minions in sight", () => {
+    const docks = width > height ? [89, 140] : [158, 192];
+    const [short, open] = docks.map((villainFoot) => {
+      const { enemies, encounter } = smallZones(inputFor(width, height, { playerCount: 1, villainFoot })).zones;
+      expect(enemyTiles(enemies!, 3, 0, true).rows.scrolls).toBe(false);
+      return { x: enemies!.x, width: enemies!.width, piles: encounter!.x };
+    });
+    expect(open!.x).toBe(short!.x + (open!.width === short!.width ? 0 : short!.width - open!.width));
+    expect(open!.piles).toBe(short!.piles);
   });
 
   it("stands on one screen, alone or with a team, with nothing to scroll", () => {
