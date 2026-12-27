@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GameState } from "@mc/engine";
+import type { Rect } from "./layout.js";
 import {
   reviewHandleBand,
   reviewHandleRect,
@@ -35,6 +36,11 @@ describe("villain review", () => {
     expect(villainSlideEdge("tabletLandscape")).toBe("top");
     expect(villainSlideEdge("phone")).toBe("bottom");
     expect(villainSlideEdge("tabletPortrait")).toBe("bottom");
+    const tablet = { x: 0, y: 0, width: 1024, height: 768 };
+    const from = (kind: string, panel: Rect) => villainSlideEdge("tabletLandscape", { kind, panel, viewport: tablet });
+    expect(from("rail", { x: 624, y: 44, width: 400, height: 724 })).toBe("right");
+    expect(from("band", { x: 0, y: 44, width: 1024, height: 300 })).toBe("top");
+    expect(from("band", { x: 0, y: 468, width: 1024, height: 300 })).toBe("bottom");
     const rail = { x: 965, y: 64, width: 475, height: 836 };
     expect(slideOffset("right", rail, viewport)).toEqual({ dx: 475, dy: 0 });
     const band = { x: 8, y: 44, width: 1008, height: 256 };

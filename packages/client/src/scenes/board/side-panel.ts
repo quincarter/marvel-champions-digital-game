@@ -1,0 +1,749 @@
+/**
+ * A character drawn as a whole side of the table (`BoardLayout.sides`): its picture in the slanted shape, and over the
+ * foot its name, health, stats, statuses and everything else the wide panel says (`character-panel.ts`). What goes
+ * where, and what folds away, is `view/side-panel-layout.ts`.
+ */
+
+import type Phaser from "phaser";
+import type { InstanceId, PlayerId } from "@mc/engine";
+import { coverFit, ensurePictureLoaded, type Picture } from "../../art/pictures.js";
+import { HERO_ART, heroArtForIdentity } from "../../art/hero-art.js";
+import { packPictureFor } from "../../art/pack-art.js";
+import { POOL_CARDS } from "../../content/pool.js";
+import { t } from "../../i18n/translate.js";
+import { appSession } from "../../session.js";
+import { accent, ink, signal, status as statusHue, statusInk, surface, typeRole } from "../../tokens.js";
+import { countTween } from "../../ui/bound-tween.js";
+import { villainPicture } from "../../ui/campaign-chrome.js";
+import { cssOf, skin } from "../../ui/theme.js";
+import { McStatBadge, fitText, hatchRect, label } from "../../ui/widgets.js";
+import { CHIP_THUMB_HEIGHTS, turnedRect } from "../../view/attachment-thumbs.js";
+import {
+  attachmentChipDamageTag,
+  counterNote,
+  handSizeChipText,
+  threatNote,
+  tuckedLine,
+  type CharacterPanel,
+} from "../../view/board-model.js";
+import { retaliateBadge } from "../../view/combat-badges.js";
+import { FOOT_STRIP_HEIGHT } from "../../view/foot-strip-layout.js";
+import { hpFromValue } from "../../view/hp-motion.js";
+import { hpNumber, hpRatio } from "../../view/hp-format.js";
+import { activeKeywordTag, inactiveKeywordNote, tagCapacity } from "../../view/keyword-tags.js";
+import { CARD_ASPECT, type Rect, type TableSide } from "../../view/layout.js";
+import {
+  BURST_GAP,
+  PILL_GAP,
+  PILL_HEIGHT,
+  flowPills,
+  pictureStrips,
+  planSideStack,
+  scanCrop,
+  scanRegionHeight,
+  sideBand,
+  sidePolygon,
+  sideSizes,
+  sideTagOf,
+  visibleSideRect,
+  type Crop,
+  type Point,
+  type SideBlock,
+} from "../../view/side-panel-layout.js";
+import { tableGame } from "../../view/table-game.js";
+import { panelRings, ringDiameterFor } from "../../view/team-up-layout.js";
+import { TUCKED_HEADER_HEIGHT, tuckedRowLayout } from "../../view/tucked-row-layout.js";
+import {
+  BADGE_STAT,
+  animateAlphaFrom,
+  chipText,
+  drawAttachmentThumb,
+  drawDefeatFlash,
+  drawFootStrip,
+  drawMoreBox,
+  drawStatusClearFlash,
+  isOwed,
+  isUsable,
+  makeAttachedTap,
+  measuredFootStripHeight,
+  needsWords,
+  nudgeOnDamage,
+  openTucked,
+  readyAbilityLine,
+  stampFade,
+  statusEntries,
+  urgentFirst,
+  watchedFirst,
+  type LeadChip,
+} from "./character-panel.js";
+import type { BoardDrawContext } from "./context.js";
+import { dimAlpha, targetState } from "./selection.js";
+import { addTapTarget } from "./tap-target.js";
+import { drawTeamUpBlurb, drawTeamUpRing } from "./team-up-badge.js";
+import { drawTuckedRow } from "./tucked-row.js";
+
+export interface DrawSideOptions {
+  readonly kind: "hero" | "villain";
+  /** The seat this side is the identity of: its Team-Up rings and blurb. */
+  readonly playerId?: PlayerId;
+  /** The hero's THW, ATK and REC are buttons somewhere else: only DEF is drawn here, where there is room. */
+  readonly statsElsewhere?: boolean;
+  /** Word chips among several villains ("ACTIVE", "ORDER 2"), shown with the status pills. */
+  readonly leadChips?: readonly LeadChip[];
+}
+
+type Attachment = CharacterPanel["attachments"][number];
+type Tap = () => void;
+
+/** One thing over the picture, placed by the plan and then drawn. */
+interface Block extends SideBlock {
+  readonly draw: (rect: Rect) => void;
+  /** The attachments it stands for, so a fold can still open them. */
+  readonly attachments?: readonly InstanceId[];
+}
+
+interface Pill {
+  readonly words: string;
+  readonly fill: number;
+  readonly color: number;
+  /** Runs once the pill is drawn, with the index of its first object. */
+  readonly settle?: (firstDrawn: number, at: Rect) => void;
+}
+
+/** A tucked row's height at most, and under an attachment's strip. */
+const TUCKED_ROOM = 70;
+const ATTACHED_TUCKED_ROOM = TUCKED_HEADER_HEIGHT + 3 + 36;
+/** The pill's slant. */
+const SKEW = 5;
+
+/** Phaser types a path as `Vector2[]` and reads only `x` and `y`. */
+const vectors = (points: readonly Point[]): Phaser.Math.Vector2[] => points as unknown as Phaser.Math.Vector2[];
+
+export function drawSide(
+  ctx: BoardDrawContext,
+  side: TableSide,
+  panel: CharacterPanel,
+  options: DrawSideOptions,
+): void {
+  const { scene, controller } = ctx;
+  const { kind } = options;
+  const { info, rect } = side;
+  const id = panel.instanceId;
+  const hit = visibleSideRect(side);
+  ctx.frame.hitRects.set(id, hit);
+  // The hover popover grows from a card of the side's own middle, never from the whole tall side.
+  const cardHeight = Math.min(240, rect.height - 8);
+  ctx.frame.hoverSizeRects.set(id, {
+    x: hit.x + (hit.width - cardHeight * CARD_ASPECT) / 2,
+    y: rect.y + (rect.height - cardHeight) / 2,
+    width: cardHeight * CARD_ASPECT,
+    height: cardHeight,
+  });
+  const dim = dimAlpha(controller.selection, id) * (panel.defeat ? 0.5 : 1);
+  const align = side.lean.edge === "right" ? "left" : "right";
+  const outline = sidePolygon(side);
+
+  const ground = scene.add.graphics();
+  ground.fillStyle(surface.void.hex, 1).fillPoints(vectors(outline), true);
+  ground
+    .fillStyle(kind === "hero" ? signal.cost.hex : accent.redDeep.hex, 0.45 * dim)
+    .fillPoints(vectors(outline), true);
+  const pictureFoot = drawPicture(ctx, side, panel, kind, dim);
+  // Painted once the stack is planned, and under it in draw order.
+  const shade = scene.add.graphics();
+  const edges = scene.add.graphics();
+  const [topLeft, topRight, footRight, footLeft] = outline;
+  const [from, to] = side.lean.edge === "right" ? [topRight!, footRight!] : [topLeft!, footLeft!];
+  edges.lineStyle(3, surface.ink.hex, 1).lineBetween(from.x, from.y, to.x, to.y);
+
+  const tagBottom = drawCornerTag(ctx, side, sideTagOf(panel.subtitle), dim);
+  const ceiling = tagBottom + 4;
+
+  const tiles = panel.stats.filter((tile) => tile.label !== "HP" && (!options.statsElsewhere || tile.label === "DEF"));
+  const sizes = sideSizes(info, ceiling, tiles.length);
+
+  const firstInfo = scene.children.list.length;
+  const name = label(
+    scene,
+    0,
+    0,
+    panel.name,
+    { ...typeRole.villainTitle, size: sizes.nameSize },
+    surface.paper.hex,
+    dim,
+  );
+  name.setStroke(cssOf(surface.ink.hex), 4);
+  // Shrunk to the width, then wrapped: a name is never cut.
+  let nameSize = sizes.nameSize;
+  while (name.width > info.width && nameSize > 18) name.setFontSize((nameSize -= 2));
+  if (name.width > info.width) name.setWordWrapWidth(info.width).setAlign(align);
+
+  const rings = ctx.teamUpRings;
+  const seatBadges = (options.playerId && rings?.byPlayer.get(options.playerId)) || [];
+
+  const pills = pillsOf(ctx, panel, options.leadChips ?? []);
+  const captions = pills.map((pill) => {
+    const caption = label(scene, 0, 0, pill.words, typeRole.rowTitle, pill.color, dim);
+    fitText(caption, info.width - 18, typeRole.rowTitle.size);
+    return caption;
+  });
+  const flow = flowPills(
+    captions.map((caption) => Math.ceil(caption.width) + 18),
+    info.width,
+    align,
+  );
+
+  const taps: Tap[] = [];
+  const blocks = blocksOf(ctx, panel, options, info.width, dim, taps);
+  const plan = planSideStack({
+    info,
+    ceiling,
+    statHeight: sizes.statHeight,
+    statOptional: options.statsElsewhere === true,
+    hpHeight: panel.hp ? sizes.hpHeight : 0,
+    nameHeight: Math.ceil(name.height),
+    pillsHeight: flow.height,
+    blocks,
+  });
+
+  paintShade(shade, side, plan.top, pictureFoot);
+
+  name.setPosition(align === "left" ? info.x : info.x + info.width - name.width, plan.name.y);
+  scene.children.bringToTop(name);
+
+  pills.forEach((pill, index) => {
+    const place = flow.places[index]!;
+    const at: Rect = {
+      x: plan.pills!.x + place.x,
+      y: plan.pills!.y + place.row * (PILL_HEIGHT + PILL_GAP),
+      width: place.width,
+      height: PILL_HEIGHT,
+    };
+    const firstDrawn = scene.children.list.length;
+    slanted(scene, at, pill.fill, dim);
+    const caption = captions[index]!;
+    scene.children.bringToTop(caption);
+    caption.setPosition(at.x + (at.width - caption.width) / 2, at.y + (at.height - caption.height) / 2);
+    pill.settle?.(firstDrawn, at);
+  });
+
+  for (const block of blocks) {
+    const at = plan.blocks.get(block.key);
+    if (at) block.draw(at);
+  }
+
+  let moreTap: Tap | null = null;
+  if (plan.more) {
+    const chip: Rect = { ...plan.more.rect, x: align === "left" ? info.x : info.x + info.width - 48, width: 48 };
+    drawMoreBox(scene, chip, plan.more.count, dim);
+    moreTap = moreTarget(ctx, chip, id, plan.folded, blocks);
+  }
+
+  if (plan.stat) drawBursts(ctx, plan.stat, panel, tiles, sizes.burst, align, dim);
+  if (plan.hp && panel.hp) drawHealth(ctx, plan.hp, panel, kind, dim);
+
+  const selected = targetState(controller.selection, id) === "selected";
+  if (selected) {
+    const ring = skin("card", "selected");
+    const g = scene.add.graphics();
+    g.lineStyle(ring.strokeWidth + 1, ring.stroke, 1).strokePoints(vectors(outline), true, true);
+    if (plan.hp) g.strokeRect(plan.hp.x - 3, plan.hp.y - 3, plan.hp.width + 6, plan.hp.height + 6);
+  }
+
+  nudgeOnDamage(scene, firstInfo, ctx.motion.hpTick(id));
+  drawStatusClearFlash(scene, hit, ctx.motion.statusClearFlash(id));
+  drawDefeatFlash(scene, hit, ctx.motion.defeatFlash(id));
+
+  ctx.makeTapTarget(hit, id, () => controller.onCharacterTap(id));
+  // Everything with a press of its own comes after the side's, so it wins the pointer over it.
+  if (rings && seatBadges.length > 0) {
+    const free: Rect = { x: info.x, y: ceiling, width: info.width, height: Math.max(0, plan.top - 4 - ceiling) };
+    const slots = panelRings(
+      free,
+      hit,
+      seatBadges.map((badge) => `${badge.key}@${id}`),
+      ringDiameterFor(rings.smallScreen),
+    );
+    for (const slot of slots) {
+      const badge = seatBadges.find((candidate) => slot.key === `${candidate.key}@${id}`);
+      if (badge) drawTeamUpRing(scene, slot, badge, rings);
+    }
+  }
+  for (const tap of taps) tap();
+  moreTap?.();
+}
+
+/** The full picture for the face in play, or null when the scan stands in for it. */
+function fullPictureOf(panel: CharacterPanel, kind: "hero" | "villain"): Picture | null {
+  const session = appSession();
+  const game = tableGame(session.store.state.game);
+  const cardId = game?.instances[panel.instanceId]?.cardId as string | undefined;
+  if (!game || !cardId) return null;
+  if (kind === "hero") {
+    const player = game.players.find((seat) => seat.identity.instanceId === panel.instanceId);
+    // The painting is of the printed hero face: an alter-ego, another hero form or another printing shows its own scan.
+    if (!player || player.identity.form !== "hero" || (player.identity.heroFormIndex ?? 0) > 0) return null;
+    if (player.identityPrinting || session.settings.heroArt !== "game") return null;
+    return packPictureFor("hero", cardId) ?? heroArtForIdentity(HERO_ART, cardId, POOL_CARDS, () => 0);
+  }
+  const own = packPictureFor("villain", cardId);
+  if (own) return own;
+  // A scenario's one painting is of one villain: with several, each shows its own card.
+  const scenarioId = session.store.state.config?.scenarioId;
+  return scenarioId && game.villains.length === 1 ? villainPicture(scenarioId) : null;
+}
+
+/**
+ * The picture in the slanted shape: the full painting, else the scan's picture area, else nothing (the tinted ground).
+ * Returns where it ends.
+ */
+function drawPicture(
+  ctx: BoardDrawContext,
+  side: TableSide,
+  panel: CharacterPanel,
+  kind: "hero" | "villain",
+  dim: number,
+): number {
+  const { scene } = ctx;
+  const { rect } = side;
+  const full = fullPictureOf(panel, kind);
+  const fullKey = full ? ensurePictureLoaded(scene, full, () => ctx.requestDraw()) : null;
+  if (full && fullKey) {
+    const source = scene.textures.get(fullKey).getSourceImage();
+    const focus = { x: full.focus?.x ?? 0.5, y: full.focus?.y ?? 0.22 };
+    drawStrips(scene, fullKey, rect, pictureStrips(side), coverFit(source, rect, focus), dim);
+    return rect.y + rect.height;
+  }
+  const region: Rect = { ...rect, height: scanRegionHeight(side) };
+  const asked = ctx.art.request(scene, panel.art);
+  if (!asked) return rect.y;
+  const key = ctx.art.upgrade(scene, asked, region.height / 0.43);
+  const crop = scanCrop(scene.textures.get(key).getSourceImage(), region);
+  drawStrips(scene, key, region, pictureStrips(side, region.height), crop, dim);
+  return region.y + region.height;
+}
+
+function drawStrips(
+  scene: Phaser.Scene,
+  key: string,
+  region: Rect,
+  strips: readonly Rect[],
+  crop: Crop,
+  dim: number,
+): void {
+  const { scale, cropX, cropY } = crop;
+  for (const strip of strips) {
+    scene.add
+      .image(region.x - cropX * scale, region.y - cropY * scale, key)
+      .setOrigin(0, 0)
+      .setScale(scale)
+      .setCrop(
+        cropX + (strip.x - region.x) / scale,
+        cropY + (strip.y - region.y) / scale,
+        strip.width / scale,
+        // A hair over, so no seam shows between strips.
+        (strip.height + 0.5) / scale,
+      )
+      .setAlpha(dim);
+  }
+}
+
+/** The dark foot under the white words, and a fade where a picture ends short of it. */
+function paintShade(g: Phaser.GameObjects.Graphics, side: TableSide, stackTop: number, pictureFoot: number): void {
+  const { rect } = side;
+  const foot = rect.y + rect.height;
+  const step = 6;
+  const fade = (from: number, to: number, last: number): void => {
+    for (let y = from; y < to; y += step) {
+      const share = (y - from + step) / (to - from);
+      g.fillStyle(surface.void.hex, last * Math.min(1, share)).fillPoints(
+        vectors(sideBand(side, y, Math.min(to, y + step))),
+        true,
+      );
+    }
+  };
+  if (pictureFoot > rect.y && pictureFoot < foot) fade(Math.max(rect.y, pictureFoot - 80), pictureFoot, 0.92);
+  const from = Math.max(rect.y, stackTop - 60);
+  const solid = Math.min(foot, from + 100);
+  fade(from, solid, 0.9);
+  g.fillStyle(surface.void.hex, 0.9).fillPoints(vectors(sideBand(side, solid, foot)), true);
+}
+
+function slanted(scene: Phaser.Scene, at: Rect, fill: number, dim: number): Phaser.GameObjects.Graphics {
+  const points = [
+    { x: at.x + SKEW, y: at.y },
+    { x: at.x + at.width, y: at.y },
+    { x: at.x + at.width - SKEW, y: at.y + at.height },
+    { x: at.x, y: at.y + at.height },
+  ];
+  const g = scene.add.graphics();
+  g.fillStyle(fill, dim).fillPoints(vectors(points), true);
+  g.lineStyle(2, surface.ink.hex, dim).strokePoints(vectors(points), true, true);
+  return g;
+}
+
+/** "Stage II", or the hero's aspect, at the outer top corner. Returns its foot. */
+function drawCornerTag(ctx: BoardDrawContext, side: TableSide, words: string, dim: number): number {
+  const { scene } = ctx;
+  const { rect } = side;
+  if (words === "") return rect.y;
+  const caption = label(scene, 0, 0, words, typeRole.rowTitle, surface.paper.hex, dim);
+  const room = rect.width - side.lean.by - 16;
+  fitText(caption, room - 18, typeRole.rowTitle.size);
+  const width = Math.ceil(caption.width) + 18;
+  const at: Rect = {
+    x: side.lean.edge === "right" ? rect.x + 8 : rect.x + rect.width - 8 - width,
+    y: rect.y + 8,
+    width,
+    height: PILL_HEIGHT,
+  };
+  slanted(scene, at, surface.ink.hex, dim);
+  scene.children.bringToTop(caption);
+  caption.setPosition(at.x + 9, at.y + (at.height - caption.height) / 2);
+  return at.y + at.height;
+}
+
+function pillsOf(ctx: BoardDrawContext, panel: CharacterPanel, leadChips: readonly LeadChip[]): readonly Pill[] {
+  const { scene, motion } = ctx;
+  const id = panel.instanceId;
+  const pills: Pill[] = [];
+  if (panel.defeat) {
+    const words = t(panel.defeat === "sittingOut" ? "board.seat.sittingOutPanel" : "board.seat.defeatedPanel");
+    pills.push({ words, fill: accent.heroRed.hex, color: surface.paper.hex });
+  }
+  pills.push(...leadChips);
+  if (panel.exhausted) {
+    pills.push({
+      words: t("board.chip.exhausted"),
+      fill: signal.spent.hex,
+      color: surface.paper.hex,
+      settle: (firstDrawn) => {
+        const turn = motion.exhaustMotion(id);
+        if (turn?.direction === "exhausting") animateAlphaFrom(scene, scene.children.list.slice(firstDrawn), turn);
+      },
+    });
+  }
+  for (const { status, count, ghost } of statusEntries(ctx, panel)) {
+    const word = t(`choice.status.${status}`).toUpperCase();
+    pills.push({
+      words: count > 1 ? `${word} ×${count}` : word,
+      fill: statusHue[status].hex,
+      color: statusInk[status],
+      settle: (firstDrawn, at) => {
+        if (ghost) return stampFade(scene, firstDrawn, at, ghost, "out");
+        const stamp = status === "exposed" ? null : motion.statusStamp(id, status);
+        if (stamp) stampFade(scene, firstDrawn, at, stamp, "in");
+      },
+    });
+  }
+  const retaliate = retaliateBadge(panel, false);
+  if (retaliate) pills.push({ words: retaliate.toUpperCase(), fill: accent.heroRed.hex, color: surface.paper.hex });
+  return pills;
+}
+
+/** Everything over the name, in reading order. */
+function blocksOf(
+  ctx: BoardDrawContext,
+  panel: CharacterPanel,
+  options: DrawSideOptions,
+  width: number,
+  dim: number,
+  taps: Tap[],
+): readonly Block[] {
+  const { scene, controller } = ctx;
+  const id = panel.instanceId;
+  const blocks: Block[] = [];
+  const note = (
+    key: string,
+    priority: number,
+    text: string,
+    tone: "note" | "threat" | "damage" | "ability" = "note",
+    alpha = 1,
+  ): void => {
+    blocks.push({
+      key,
+      priority,
+      count: 1,
+      height: Math.max(FOOT_STRIP_HEIGHT, measuredFootStripHeight(scene, text, width)),
+      draw: (at) => drawFootStrip(scene, at, text, tone, dim * alpha),
+    });
+  };
+
+  (panel.traitNotes ?? []).forEach((words, index) => note(`trait${index}`, 12, words));
+  if (panel.handSize) note("hand", 11, handSizeChipText(panel.handSize));
+  if (panel.countNote) note("count", 10, panel.countNote);
+  panel.effects.forEach((words, index) => note(`effect${index}`, 7, words));
+  controller.refusedAbilityLines(id).forEach((words, index) => note(`refused${index}`, 2, words));
+  const counters = counterNote(panel.counters);
+  if (counters) note("counters", 5, counters);
+  if (panel.boostCount > 0) note("boost", 5, t("board.side.boost", { count: panel.boostCount }));
+  if (panel.damageNote) note("damage", 3, panel.damageNote, "damage");
+  if (panel.threat > 0) note("threat", 3, threatNote(panel.threat)!, "threat");
+  const keyword = activeKeywordTag(panel.grantedKeywords, panel.inactiveKeywords, tagCapacity(width));
+  if (keyword) note("keyword", 4, keyword);
+  const off = inactiveKeywordNote(panel.inactiveKeywords);
+  if (off) note("keywordOff", 6, off, "note", ink.meta);
+  if (options.playerId && ctx.teamUpRings?.waiting.has(options.playerId)) {
+    blocks.push({
+      key: "teamUp",
+      priority: 4,
+      count: 1,
+      height: 34,
+      draw: (at) => void drawTeamUpBlurb(scene, at.x, at.y, at.width, dim),
+    });
+  }
+
+  if (panel.tuckedCount > 0) {
+    const row = tuckedRowLayout({ x: 0, y: 0, width, height: TUCKED_ROOM }, panel.tuckedCount, CARD_ASPECT);
+    blocks.push({
+      key: "tucked",
+      priority: 8,
+      count: panel.tuckedCount,
+      height: row?.height ?? FOOT_STRIP_HEIGHT,
+      draw: (at) => {
+        if (row) {
+          const drawn = drawTuckedRow(ctx, { ...at, height: TUCKED_ROOM }, panel, dim);
+          taps.push(drawn.addTapTargets);
+          return;
+        }
+        drawFootStrip(scene, at, tuckedLine(panel, false), "note", dim);
+        const ids = panel.tucked.map((card) => card.instanceId);
+        taps.push(() => openTucked(ctx, at, ids, id));
+      },
+    });
+  }
+
+  // The villain's attachments lie on the table as cards of their own (`drawEnemies` with `villainAside`).
+  if (options.kind === "hero") attachmentBlocks(ctx, panel, width, dim, taps, blocks);
+
+  const line = readyAbilityLine(controller, id);
+  if (line) note("ability", 0, line, "ability");
+  return blocks;
+}
+
+/** A tap on an attachment's strip or picture, and its mouseover (the card hover rule). */
+function attachedTarget(ctx: BoardDrawContext, at: Rect, attachment: InstanceId, host: InstanceId): Tap {
+  return () => {
+    if (!ctx.frame.hitRects.has(attachment)) ctx.frame.hitRects.set(attachment, at);
+    makeAttachedTap(ctx, at, attachment, host, () => ctx.controller.onCharacterTap(attachment));
+  };
+}
+
+/** The attachments that have something to say as strips, the rest as one row of small cards. */
+function attachmentBlocks(
+  ctx: BoardDrawContext,
+  panel: CharacterPanel,
+  width: number,
+  dim: number,
+  taps: Tap[],
+  blocks: Block[],
+): void {
+  const { scene } = ctx;
+  const host = panel.instanceId;
+  const pictured = watchedFirst(panel.attachments.filter((attachment) => !needsWords(ctx, attachment)));
+  const worded = urgentFirst(
+    ctx,
+    panel.attachments.filter((attachment) => !pictured.includes(attachment)),
+  );
+  if (pictured.length > 0) {
+    const height = CHIP_THUMB_HEIGHTS[0]!;
+    const thumb = Math.round(height * CARD_ASPECT);
+    const fit = Math.max(1, Math.floor((width + 4) / (thumb + 4)));
+    const shown = pictured.length > fit ? fit - 1 : pictured.length;
+    blocks.push({
+      key: "attached",
+      priority: 8,
+      count: pictured.length,
+      height,
+      attachments: pictured.map((attachment) => attachment.instanceId),
+      draw: (at) => {
+        pictured.slice(0, shown).forEach((attachment, index) => {
+          const slot: Rect = { x: at.x + index * (thumb + 4), y: at.y, width: thumb, height };
+          drawAttachmentThumb(ctx, slot, attachment, dim, true);
+          // An exhausted attachment is turned, as its card is on the table.
+          const spot = attachment.exhausted ? turnedRect(slot, slot) : slot;
+          taps.push(attachedTarget(ctx, spot, attachment.instanceId, host));
+        });
+        const hidden = pictured.slice(shown).map((attachment) => attachment.instanceId);
+        if (hidden.length === 0) return;
+        const box: Rect = { x: at.x + shown * (thumb + 4), y: at.y, width: thumb, height };
+        drawMoreBox(scene, box, hidden.length, dim);
+        taps.push(() => {
+          if (!ctx.frame.hitRects.has(hidden[0]!)) ctx.frame.hitRects.set(hidden[0]!, box);
+          openTucked(ctx, box, hidden, host, t("attached.pile"));
+        });
+      },
+    });
+  }
+  for (const attachment of worded) blocks.push(wordedBlock(ctx, attachment, host, width, dim, taps));
+}
+
+function wordedBlock(
+  ctx: BoardDrawContext,
+  attachment: Attachment,
+  host: InstanceId,
+  width: number,
+  dim: number,
+  taps: Tap[],
+): Block {
+  const { scene } = ctx;
+  const usable = isUsable(ctx, attachment);
+  const urgent = usable || isOwed(ctx, attachment);
+  const damage = attachmentChipDamageTag(attachment);
+  const words = `${usable ? "▶ " : ""}${chipText(ctx, attachment)}`;
+  const strip = Math.max(FOOT_STRIP_HEIGHT, measuredFootStripHeight(scene, words, width, damage ? 50 : 0));
+  const tucked = attachment.tuckedCount > 0 ? ATTACHED_TUCKED_ROOM + 3 : 0;
+  const watched = damage !== null || (attachment.removalCost ?? null) !== null;
+  return {
+    key: `attached:${attachment.instanceId as string}`,
+    priority: urgent ? 1 : watched ? 3 : 8,
+    count: 1,
+    height: strip + tucked,
+    attachments: [attachment.instanceId],
+    draw: (at) => {
+      const own: Rect = { ...at, height: strip };
+      drawFootStrip(
+        scene,
+        own,
+        words,
+        urgent ? "ability" : "note",
+        dim * (attachment.dormant ? ink.secondary : 1),
+        damage,
+      );
+      taps.push(attachedTarget(ctx, own, attachment.instanceId, host));
+      if (tucked === 0) return;
+      const room: Rect = { x: at.x, y: own.y + strip + 3, width: at.width, height: ATTACHED_TUCKED_ROOM };
+      taps.push(drawTuckedRow(ctx, room, attachment, dim).addTapTargets);
+    },
+  };
+}
+
+/**
+ * What a press on the "+N" chip opens: the folded attachments to choose among when they are all it holds, else the
+ * character in Inspect, stepping on through the folded attachments.
+ */
+function moreTarget(
+  ctx: BoardDrawContext,
+  at: Rect,
+  host: InstanceId,
+  folded: readonly string[],
+  blocks: readonly Block[],
+): Tap {
+  const hidden = blocks.filter((block) => folded.includes(block.key));
+  const attached = hidden.flatMap((block) => block.attachments ?? []);
+  return () => {
+    const first = attached[0];
+    if (first && !ctx.frame.hitRects.has(first)) ctx.frame.hitRects.set(first, at);
+    if (first && hidden.every((block) => block.attachments)) {
+      openTucked(ctx, at, attached, host, t("attached.pile"));
+      return;
+    }
+    const open = (): void => ctx.inspect(host, [host, ...attached]);
+    addTapTarget(ctx.scene, at, { onTap: open, onInspect: open, key: `side-more:${host as string}` });
+  };
+}
+
+function drawBursts(
+  ctx: BoardDrawContext,
+  row: Rect,
+  panel: CharacterPanel,
+  tiles: CharacterPanel["stats"],
+  size: number,
+  align: "left" | "right",
+  dim: number,
+): void {
+  const { scene } = ctx;
+  const total = tiles.length * size + (tiles.length - 1) * BURST_GAP;
+  // Set in from the right edge, where a bonus chip hangs off the last burst.
+  const left = align === "left" ? row.x : row.x + row.width - total - 6;
+  tiles.forEach((tile, index) => {
+    if (tile.label === "HP") return;
+    const box: Rect = { x: left + index * (size + BURST_GAP), y: row.y, width: size, height: size };
+    ctx.frame.statRects.set(`${panel.instanceId}:${tile.label}`, box);
+    new McStatBadge(scene, {
+      cx: box.x + size / 2,
+      cy: box.y + size / 2,
+      size,
+      stat: BADGE_STAT[tile.label],
+      value: tile.value,
+      bonus: tile.bonus,
+      ...(tile.star ? { star: true } : {}),
+      alpha: dim,
+    });
+    // A status hatches the number it takes away (Components.dc.html section 05).
+    const cancelled = tile.label === "ATK" ? "attack" : tile.label === "THW" ? "thwart" : null;
+    if (cancelled && panel.disabledActions.includes(cancelled)) {
+      const hue = statusHue[cancelled === "attack" ? "stunned" : "confused"].hex;
+      const inset = size * 0.15;
+      hatchRect(
+        scene.add.graphics(),
+        { x: box.x + inset, y: box.y + inset, width: size - inset * 2, height: size - inset * 2 },
+        hue,
+        0.85 * dim,
+      );
+    }
+  });
+}
+
+/** The slanted health bar: green for a hero, red for a villain, "7 / 10 health" across it. */
+function drawHealth(
+  ctx: BoardDrawContext,
+  at: Rect,
+  panel: CharacterPanel,
+  kind: "hero" | "villain",
+  dim: number,
+): void {
+  const { scene } = ctx;
+  const hp = panel.hp!;
+  const skew = Math.round(at.height * 0.25);
+  const bar = (width: number): { x: number; y: number }[] => [
+    { x: at.x + skew, y: at.y },
+    { x: at.x + skew + width, y: at.y },
+    { x: at.x + width, y: at.y + at.height },
+    { x: at.x, y: at.y + at.height },
+  ];
+  const full = at.width - skew;
+  const g = scene.add.graphics();
+  const color = kind === "hero" ? signal.heal.hex : accent.heroRed.hex;
+  const paint = (current: number): void => {
+    g.clear();
+    g.fillStyle(surface.ink.hex, 0.9 * dim).fillPoints(vectors(bar(full)), true);
+    const filled = full * hpRatio(current, hp.max);
+    if (filled > 0) g.fillStyle(color, dim).fillPoints(vectors(bar(filled)), true);
+    // Tough is armor over the bar, never a wound beside it.
+    if (panel.statuses.some(({ status }) => status === "tough"))
+      hatchRect(g, { x: at.x + skew, y: at.y, width: full - skew, height: at.height }, statusHue.tough.hex, 0.9 * dim);
+    g.lineStyle(2, surface.ink.hex, dim).strokePoints(vectors(bar(full)), true, true);
+  };
+  const big = Math.round(at.height * 0.95);
+  const number = label(scene, 0, 0, "", { ...typeRole.stat, size: big }, surface.paper.hex, dim);
+  const bonus = panel.stats.find((tile) => tile.label === "HP")?.bonus ?? 0;
+  const rest = label(
+    scene,
+    0,
+    0,
+    ` / ${hpNumber(hp.max)} ${t("board.side.health")}${bonus === 0 ? "" : ` (${bonus > 0 ? "+" : ""}${bonus})`}`,
+    { ...typeRole.rowTitle, size: Math.max(11, Math.round(big * 0.55)) },
+    surface.paper.hex,
+    dim,
+  );
+  for (const text of [number, rest]) text.setStroke(cssOf(surface.ink.hex), 3);
+  fitText(rest, at.width - big * 1.6, Math.max(11, Math.round(big * 0.55)));
+  const show = (current: number): void => {
+    paint(current);
+    number.setText(hpNumber(current));
+    const x = at.x + (at.width - number.width - rest.width) / 2;
+    number.setPosition(x, at.y + (at.height - number.height) / 2);
+    rest.setPosition(x + number.width, number.y + number.height - rest.height - big * 0.08);
+  };
+  show(hp.current);
+  const tick = ctx.motion.hpTick(panel.instanceId);
+  if (tick && tick.tick.kind !== "set") {
+    countTween(scene, number, {
+      from: hpFromValue(hp.current, tick.tick),
+      to: hp.current,
+      durationMs: tick.remainingMs,
+      onStep: (value) => show(Math.round(value)),
+    });
+  }
+}

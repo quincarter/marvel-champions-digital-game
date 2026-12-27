@@ -23,6 +23,7 @@ import type {
   SeparateDeckPile,
   VillainPanel,
 } from "../../view/board-model.js";
+import { cardGrid } from "../../view/side-panel-layout.js";
 import { hpFraction, hpRatio } from "../../view/hp-format.js";
 import {
   bindStageWords,
@@ -39,13 +40,18 @@ import {
   type Rect,
 } from "../../view/layout.js";
 import {
+  chipText,
   drawAttachmentThumb,
   drawCharacter,
   drawFootStrip,
   drawStatusClearFlash,
   drawTileAttachments,
   hasPicture,
+  isOwed,
+  isUsable,
   makeAttachedTap,
+  needsWords,
+  openTucked,
   type DrawCharacterOptions,
   type LeadChip,
 } from "./character-panel.js";
@@ -60,6 +66,7 @@ import {
   attachmentChipText,
   compactVillainNote,
   counterNote,
+  tuckedLine,
   type ScenarioPlayAreaPanel,
 } from "../../view/board-model.js";
 import { FOOT_STRIP_HEIGHT, footStripLayout } from "../../view/foot-strip-layout.js";
@@ -147,9 +154,19 @@ import {
   paintCardPanel,
 } from "../../ui/card-frame.js";
 
-export function drawEnemies(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
+export function drawEnemies(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  model: BoardModel,
+  /** `villainAside`: the active villain is drawn elsewhere, as a side of the table; what is attached to it lies here. */
+  options: { readonly villainAside?: boolean } = {},
+): void {
   const g = ctx.scene.add.graphics();
   paintPanel(g, rect, "card", "rest");
+  if (options.villainAside) {
+    drawEnemiesAside(ctx, rect, model);
+    return;
+  }
 
   // A single villain is every scenario before The Wrecking Crew, and keeps its own unchanged layout — the full-size
   // panel, with an environment (Risky Business's Criminal Enterprise) beside it. More than one villain switches to
@@ -225,6 +242,123 @@ export function drawEnemies(ctx: BoardDrawContext, rect: Rect, model: BoardModel
     model.minions.forEach((minion, index) =>
       drawEngagedChip(ctx, slots[index]!, minion, dropped.get(minion.instanceId), chipRows),
     );
+  }
+}
+
+/** How much of the zone further villains take when the active one is a side of the table. */
+const ASIDE_VILLAINS_SHARE = 0.5;
+/** The line over the attached cards. */
+const ASIDE_CAPTION = 16;
+
+/**
+ * The enemies zone beside a villain drawn as a side: any further villains on top, then one grid of what is attached to
+ * the active villain (as cards), the environments and the minions.
+ */
+function drawEnemiesAside(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
+  const { scene } = ctx;
+  const active = model.villain;
+  const others = model.villains.filter((villain) => villain.panel.instanceId !== active?.instanceId);
+  let top = rect.y + 10;
+  if (!active && others.length === 0) {
+    const caption = textStyle(typeRole.label, surface.ink.hex, 0.7);
+    scene.add.text(rect.x + 18, top, t("board.noVillain"), caption);
+    top += 20;
+  }
+  if (others.length > 0) {
+    const attached = active?.attachments.length ?? 0;
+    const below = attached + model.environments.length + model.minions.length;
+    const share = below > 0 ? ASIDE_VILLAINS_SHARE : 1;
+    const band: Rect = { ...rect, height: Math.round(rect.height * share) };
+    const rest: BoardModel = { ...model, villains: others, environments: [], minions: [] };
+    const bottom = drawVillainPanels(ctx, band, rest)?.bottom ?? drawVillainRow(ctx, band, rest);
+    top = bottom + 8;
+  }
+
+  const attachments = active?.attachments ?? [];
+  if (attachments.length > 0 && active) {
+    const caption = label(
+      scene,
+      rect.x + 10,
+      top,
+      t("board.side.attachedTo", { name: active.name }),
+      typeRole.label,
+      surface.ink.hex,
+      ink.label,
+    );
+    fitText(caption, rect.width - 20, typeRole.label.size);
+    top += ASIDE_CAPTION;
+  }
+  const count = attachments.length + model.environments.length + model.minions.length;
+  if (count === 0) return;
+  const rough: Rect = { x: rect.x + 10, y: top, width: rect.width - 20, height: rect.y + rect.height - top - 10 };
+  // Room over the minions' tiles for their chips, measured on the tile width they would have without it.
+  const tileWidthAt = (height: number): number => cardGrid({ ...rough, height }, count)[0]?.width ?? 80;
+  const { room, maxRows } = settleChipRoom(model.minions, rough.height, tileWidthAt);
+  const slots = cardGrid(
+    { ...rough, y: rough.y + room, height: Math.max(40, rough.height - room) },
+    count,
+    8 + room / 4,
+  );
+  let next = 0;
+  if (active)
+    for (const attachment of attachments) drawAttachedCard(ctx, slots[next++]!, attachment, active.instanceId);
+  for (const environment of model.environments) drawEnvironment(ctx, slots[next++]!, environment);
+  const minionSlotsAt = slots.slice(next);
+  const dropped = new Map<InstanceId, string>();
+  model.minions.forEach((minion, index) =>
+    drawCharacter(ctx, minionSlotsAt[index]!, minion, {
+      onTagDropped: (tag) => dropped.set(minion.instanceId, tag),
+    }),
+  );
+  model.minions.forEach((minion, index) =>
+    drawEngagedChip(ctx, minionSlotsAt[index]!, minion, dropped.get(minion.instanceId), maxRows),
+  );
+}
+
+/** A card attached to the villain, on the table in its own right: tapped, hovered and targeted like any other. */
+function drawAttachedCard(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  attachment: CharacterPanel["attachments"][number],
+  host: InstanceId,
+): void {
+  const { scene, controller } = ctx;
+  const id = attachment.instanceId;
+  const dim = dimAlpha(controller.selection, id);
+  ctx.frame.hitRects.set(id, rect);
+  drawAttachmentThumb(ctx, rect, attachment, dim, true);
+  if (!hasPicture(ctx, attachment)) {
+    const name = scene.add
+      .text(rect.x + 4, rect.y + 6, attachment.name, textStyle(typeRole.rowTitle, surface.ink.hex, dim))
+      .setWordWrapWidth(rect.width - 8);
+    fitWrapped(name, rect.width - 8, 3, typeRole.rowTitle.size);
+  }
+  let foot = rect.y + rect.height;
+  let tucked: Rect | null = null;
+  if (attachment.tuckedCount > 0) {
+    foot -= FOOT_STRIP_HEIGHT;
+    tucked = { x: rect.x, y: foot, width: rect.width, height: FOOT_STRIP_HEIGHT };
+    drawFootStrip(scene, tucked, tuckedLine(attachment, false), "note", dim);
+  }
+  if (needsWords(ctx, attachment)) {
+    const usable = isUsable(ctx, attachment);
+    const words = `${usable ? "▶ " : ""}${chipText(ctx, attachment)}`;
+    const height = Math.min(rect.height, Math.max(FOOT_STRIP_HEIGHT, footStripLayout(words, rect.width).height));
+    const tone = usable || isOwed(ctx, attachment) ? "ability" : "note";
+    drawFootStrip(scene, { x: rect.x, y: foot - height, width: rect.width, height }, words, tone, dim);
+  }
+  if (targetState(controller.selection, id) === "selected") {
+    const ring = skin("card", "selected");
+    scene.add
+      .graphics()
+      .lineStyle(ring.strokeWidth, ring.stroke, 1)
+      .strokeRect(rect.x, rect.y, rect.width, rect.height);
+  }
+  drawStatusClearFlash(scene, rect, ctx.motion.statusClearFlash(id));
+  makeAttachedTap(ctx, rect, id, host, () => controller.onCharacterTap(id));
+  if (tucked) {
+    const ids = attachment.tucked.map((card) => card.instanceId);
+    openTucked(ctx, tucked, ids, id);
   }
 }
 
@@ -508,7 +642,7 @@ export function rowHoverSpots(frame: BoardFrame, own: readonly InstanceId[]): (i
 }
 
 /** The markers a villain among several carries as words (`drawCompactVillain` draws the same ones). */
-function villainLeadChips(villain: VillainPanel): LeadChip[] {
+export function villainLeadChips(villain: VillainPanel): LeadChip[] {
   const chips: LeadChip[] = [];
   if (villain.active) chips.push({ words: t("board.chip.active"), fill: signal.heal.hex, color: surface.paper.hex });
   if (villain.activationOrder !== null)

@@ -274,7 +274,7 @@ import {
   resetHoverCards,
 } from "../ui/card-hover-preview.js";
 import { villainHoverArea } from "../view/card-hover.js";
-import { slideOffset, villainSlideEdge, type VillainReview } from "../view/villain-review.js";
+import { slideOffset, villainSlideEdge, type SlideEdge, type VillainReview } from "../view/villain-review.js";
 import { setChoiceDock, setChoiceSheetHost, type ChoiceSheetHost } from "../view/choice-dock.js";
 import {
   decisionOptionIsCard,
@@ -432,6 +432,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   #recapShownAt: number | null = null;
   /** When the docked phase began sliding in, for a redraw mid-slide (`ui/transitions.ts#slideIn`). */
   #slideStartedAt: number | null = null;
+  /** The edge the docked phase stands on, for its way out. */
+  #dockEdge: SlideEdge = "right";
   /** Reopened from the Board's drawer handle: a finished phase's recap, read-only, with Close. */
   #review: VillainReview | null = null;
   /** HIDE ▸ on the docked rail: the table takes the whole width and the phase keeps a handle to come back. */
@@ -936,7 +938,10 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     appSession().store.endSeatPeek();
     this.#tuckAway();
     const { width, height } = this.scale.gameSize;
-    const edge = villainSlideEdge(formFactorFor(width, height));
+    const edge =
+      this.#presentation === "rail" || this.#presentation === "band"
+        ? this.#dockEdge
+        : villainSlideEdge(formFactorFor(width, height));
     // Docked or recap: back out the way it came. A peek banner or the hidden handle just fades.
     const slides = this.#presentation !== "peek" && this.#presentation !== "hidden";
     this.#motion.exit(
@@ -4062,8 +4067,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#motion.enter(this, { scrim: [], panels: [] });
     this.#slideStartedAt ??= this.time.now;
     const { width, height } = this.scale.gameSize;
-    const edge = villainSlideEdge(formFactorFor(width, height));
     const viewport: Rect = { x: 0, y: 0, width, height };
+    const edge = villainSlideEdge(formFactorFor(width, height), { kind, panel, viewport });
+    this.#dockEdge = edge;
     slideIn(this, objects, slideOffset(edge, panel, viewport), this.time.now - this.#slideStartedAt);
   }
 

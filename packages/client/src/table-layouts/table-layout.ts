@@ -84,7 +84,7 @@ export interface TableLayout {
   drawGround?(scene: Phaser.Scene, layout: BoardLayout, area: Rect, cast?: TableCast): void;
   /**
    * Where the villain phase docks on a screen this size: `beside` the table on its right (`LayoutOptions.villainDock`),
-   * or along its `foot`, in the hand's and the action bar's place. Null, or left out: where it does by itself, over
+   * or along its `foot`, under the hand and the action bar. Null, or left out: where it does by itself, over
    * the villain's half of a table that has your side below it (`view/villain-dock.ts`).
    */
   villainPhase?(formFactor: FormFactor): "beside" | "foot" | null;
@@ -102,8 +102,11 @@ export interface TableLayout {
   leave?(): void;
 }
 
-/** The pieces a table is drawn in: its zones, and the villain where he has a side of his own. */
-export type TablePart = Exclude<ZoneName, "chrome" | "tabs" | "log"> | "villain" | "basics";
+/**
+ * The pieces a table is drawn in: its zones, the villain where he has a side of his own, and the `marks` laid over them
+ * all (target rings, the focus ring, the first player token).
+ */
+export type TablePart = Exclude<ZoneName, "chrome" | "tabs" | "log"> | "villain" | "basics" | "marks";
 /** The objects each piece was drawn with. A piece this table does not show is not in it. */
 export type TableParts = ReadonlyMap<TablePart, readonly Phaser.GameObjects.GameObject[]>;
 

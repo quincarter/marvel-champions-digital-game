@@ -29,8 +29,17 @@ export function showReviewHandle(review: VillainReview | null, game: GameState |
 
 export type SlideEdge = "right" | "top" | "bottom";
 
-/** Where the docked phase comes from and goes back to: the rail's right edge, the band's top, the tab's bottom. */
-export function villainSlideEdge(formFactor: FormFactor): SlideEdge {
+/**
+ * Where the phase comes from and goes back to. Docked: the edge of the screen its panel stands on. Over the whole
+ * screen: the one a phase of this form factor usually docks on.
+ */
+export function villainSlideEdge(
+  formFactor: FormFactor,
+  docked?: { readonly kind: string; readonly panel: Rect; readonly viewport: Rect },
+): SlideEdge {
+  if (docked?.kind === "rail") return "right";
+  if (docked?.kind === "band")
+    return docked.panel.y + docked.panel.height >= docked.viewport.y + docked.viewport.height ? "bottom" : "top";
   switch (formFactor) {
     case "desktop":
       return "right";

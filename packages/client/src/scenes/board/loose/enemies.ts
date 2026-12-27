@@ -19,6 +19,7 @@ import { sliceWithin } from "../../../view/play-area-row.js";
 import { drawCharacter, type DrawCharacterOptions } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { dimAlpha, focusKey } from "../selection.js";
+import type { VillainSpot } from "../zone-drawers.js";
 import {
   drawCompactVillain,
   drawEngagedChip,
@@ -32,19 +33,17 @@ import { drawAttachmentEdges } from "./attachment-edges.js";
 /** The strip over the minions that says no villain is in play, on a table with no spot of his own. */
 const CAPTION_ROOM = 18;
 
-/** `leaveVillainOut`: the active villain is drawn elsewhere, so nothing of his is drawn or recorded here. */
 export function drawLooseEnemies(
   ctx: BoardDrawContext,
   rect: Rect,
   model: BoardModel,
-  villain: Rect | null,
-  { leaveVillainOut = false }: { readonly leaveVillainOut?: boolean } = {},
+  { villain, villainAside }: VillainSpot,
 ): void {
-  const active = leaveVillainOut ? null : model.villain;
-  const own = leaveVillainOut ? null : villain;
+  const active = villainAside ? null : model.villain;
+  const own = villainAside ? null : villain;
   const others = model.villains.filter((one) => one.panel.instanceId !== model.villain?.instanceId);
   const otherCards = others.some((other) => !other.defeated && pressesMore(ctx, other.panel));
-  const standard = ctx.cardScale > 1 ? standardRoom(ctx, model, villain !== null && !leaveVillainOut) : null;
+  const standard = ctx.cardScale > 1 ? standardRoom(ctx, model, villain !== null && !villainAside) : null;
   const at = (chipRoom: number): LooseEnemiesLayout =>
     looseEnemiesLayout({
       rect,
@@ -55,7 +54,7 @@ export function drawLooseEnemies(
       minions: model.minions.length,
       environments: model.environments.length,
       attachments: active?.attachments.length ?? 0,
-      captionRoom: active === null && !leaveVillainOut && own === null ? CAPTION_ROOM : 0,
+      captionRoom: active === null && !villainAside && own === null ? CAPTION_ROOM : 0,
       ...(standard ? { standard } : {}),
       chipRoom,
     });
@@ -68,7 +67,7 @@ export function drawLooseEnemies(
   const layout = at(chipRoom);
 
   if (active && layout.villain) drawActiveVillain(ctx, layout.villain, active, model);
-  else if (!leaveVillainOut) {
+  else if (!villainAside) {
     const spot = own ?? rect;
     ctx.scene.add.text(spot.x + 8, spot.y + 2, t("board.noVillain"), textStyle(typeRole.label, surface.paper.hex, 0.8));
   }

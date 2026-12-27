@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Phaser from "phaser";
 import { chooseTableLayout, currentTableLayout, DEFAULT_TABLE_LAYOUT_ID } from "../../table-layouts/index.js";
-import type { TableLayout, TableLayoutEntry } from "../../table-layouts/table-layout.js";
+import type { TableLayout, TableParts, TableLayoutEntry } from "../../table-layouts/table-layout.js";
 import type { BoardLayout } from "../../view/layout.js";
 import { TableSwap } from "./table-swap.js";
 
@@ -45,14 +45,14 @@ function table(reduced = false) {
     reducedMotion: () => reduced,
     draw: () => {
       drawn.push(currentTableLayout());
-      return {} as BoardLayout;
     },
-    parts: () => new Map(),
+    drawn: () => ({ layout: {} as BoardLayout, parts }),
   });
   const box = () => frame.querySelector<HTMLElement>("[data-table-picture]");
   return { swap, drawn, box, pictures: () => frame.querySelectorAll("canvas").length - 1 };
 }
 
+const parts: TableParts = new Map([["hand", []]]);
 const ended = vi.fn();
 const entered = vi.fn(() => ended);
 const layout = (): TableLayout => ({ ...currentTableLayout(), enter: entered });
@@ -87,6 +87,7 @@ describe("switching the table's layout", () => {
     await done;
     expect(pictures()).toBe(0);
     expect(entered).toHaveBeenCalledTimes(1);
+    expect(entered).toHaveBeenCalledWith(expect.anything(), expect.anything(), parts);
   });
 
   it("keeps the layout picked while a saved one is still on its way, though it is on the table already", async () => {

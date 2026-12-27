@@ -67,6 +67,12 @@ import { tallGrowthFor } from "../../view/threat-meter-layout.js";
 import { schemeStackLayout, stackOrder } from "../../view/scheme-list-layout.js";
 import { StackSwipe, schemePickIds, stackFlip, stackFrontAfter, stackShowsEligible } from "../../view/scheme-stack.js";
 import { fillCardShape } from "../../ui/card-frame.js";
+import { bindDragSurface } from "../../ui/hold-target.js";
+import { setMask } from "../../ui/rex.js";
+import { clipToViewport } from "../../ui/scroll-clip.js";
+import { onTap } from "../../ui/tap.js";
+import { PlayAreaScroll, sliceWithin } from "../../view/play-area-row.js";
+import { focusSliceAcross, schemeRowAcross } from "../../view/scheme-row-layout.js";
 
 /**
  * The schemes column's scroll position and what it last scrolled to, kept by the scene across draws (a board redraw
@@ -84,15 +90,28 @@ export class SchemeScrollState {
   stackTargets: string | null = null;
   /** The swipe on the stack's front card, kept across the redraw a flip makes mid-drag. */
   readonly swipe = new StackSwipe();
+  /** The sideways scroll of schemes standing in a row. */
+  readonly across: PlayAreaScroll = new PlayAreaScroll(() => this.requestDraw?.());
+  requestDraw: (() => void) | null = null;
 }
 
-export function drawSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
+export function drawSchemes(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  model: BoardModel,
+  options: { readonly across?: boolean } = {},
+): void {
+  // Tower Defense's own second main scheme is drawn like the first, pinned above the side schemes.
+  const all = [model.mainScheme, ...model.extraMainSchemes, ...model.sideSchemes];
+  // No paper panel round a row: each scheme stands on the table by itself.
+  if (options.across) {
+    drawSchemeRow(ctx, rect, all, 1 + model.extraMainSchemes.length);
+    return;
+  }
   const { scene } = ctx;
   const g = scene.add.graphics();
   paintPanel(g, rect, "card", "rest");
 
-  // Tower Defense's own second main scheme is drawn like the first, pinned above the side schemes.
-  const all = [model.mainScheme, ...model.extraMainSchemes, ...model.sideSchemes];
   const k = Math.max(1, ctx.cardScale);
   const needsOf = (scheme: SchemePanel): SchemeRowNeeds => ({
     attachments: scheme.attachments.length,
@@ -144,6 +163,140 @@ export function drawSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel
   }
   for (const row of list.rows) if (row.pinned) drawScheme(ctx, row.rect, all[row.index]!, shape);
   drawScrollingRows(ctx, list, list.viewport, all, shape);
+}
+
+/**
+ * The schemes side by side (`view/scheme-row-layout.ts`). Past a readable width the row scrolls sideways, as the play
+ * area's does (`zones.ts`). Large schemes widens each for its whole card; Stack schemes does the same, since a row
+ * already shows every scheme and has no height for a deck.
+ */
+function drawSchemeRow(ctx: BoardDrawContext, rect: Rect, all: readonly SchemePanel[], mains: number): void {
+  const { scene, schemeScroll: state } = ctx;
+  const { slots, scrolls, shape } = schemeRowAcross(rect, {
+    mains,
+    sides: all.length - mains,
+    scale: ctx.cardScale,
+    large: ctx.largeSchemes || ctx.schemeStack,
+  });
+  const ids = all.map((scheme) => scheme.instanceId);
+  const selection = ctx.controller.selection;
+  const scroll = state.across;
+  state.requestDraw = () => ctx.requestDraw();
+  // Settled even while all fit, so the scheme that makes the row overflow is known as new and scrolled into view.
+  scroll.settle(rect, ids, slots, ctx.focusedCard, selection.kind === "targeting" ? selection.action.targets : null);
+  if (!scrolls) {
+    all.forEach((scheme, index) => drawScheme(ctx, slots[index]!, scheme, shape));
+    return;
+  }
+  const { row } = scroll;
+  // Made first, so the schemes keep their own presses: a drag that starts between them still scrolls.
+  const surfaceZone = scene.add.zone(rect.x, rect.y, rect.width, rect.height).setOrigin(0, 0).setInteractive();
+  bindDragSurface(scene, surfaceZone, row.drag);
+  // The wheel and the glide last as long as this draw's row does: the next draw destroys the surface.
+  const tick = (_time: number, deltaMs: number): void => row.tick(deltaMs);
+  scene.input.on("wheel", row.onWheel, row);
+  scene.events.on("update", tick);
+  surfaceZone.once("destroy", () => {
+    scene.input.off("wheel", row.onWheel, row);
+    scene.events.off("update", tick);
+  });
+  ctx.frame.innerScroll.push(rect);
+
+  const drawnAt = row.scrollX;
+  const registered: { readonly id: InstanceId; readonly rect: Rect }[] = [];
+  const rowCtx: BoardDrawContext = {
+    ...ctx,
+    makeTapTarget: (target, id, onPress, _drag, onHover, _clip, modeTap, host) => {
+      if (!ids.includes(id)) registered.push({ id, rect: target });
+      ctx.makeTapTarget(target, id, onPress, row.drag, onHover, undefined, modeTap, host);
+    },
+  };
+  const hitBefore = new Set(ctx.frame.hitRects.keys());
+  const before = scene.children.list.length;
+  all.forEach((scheme, index) => {
+    const slot = slots[index]!;
+    drawScheme(rowCtx, { ...slot, x: slot.x - drawnAt }, scheme, shape);
+  });
+  const container = scene.add.container(0, 0);
+  const drawn = scene.children.list.slice(before, -1);
+  if (drawn.length > 0) container.add(drawn);
+  const clip: Rect = { x: rect.x - 3, y: rect.y - 3, width: rect.width + 6, height: rect.height + 6 };
+  const mask = scene.make.graphics({}, false);
+  mask.fillStyle(0xffffff).fillRect(clip.x, clip.y, clip.width, clip.height);
+  ctx.frame.masks.push(mask);
+  setMask(container, mask, "world");
+
+  // The hover spots and picture sizes the schemes added beside their own rects move with the row too.
+  const spots = [...ctx.frame.hitRects].filter(([id]) => !hitBefore.has(id) && !ids.includes(id));
+  const sizes = [...ids, ...spots.map(([id]) => id)].flatMap((id) => {
+    const size = ctx.frame.hoverSizeRects.get(id);
+    return size ? [[id, size] as const] : [];
+  });
+  const place = (scrollX: number): void => {
+    const shift = drawnAt - scrollX;
+    const cut = (target: Rect): Rect | null => sliceWithin({ ...target, x: target.x + shift }, rect);
+    const setHit = (id: InstanceId, slice: Rect | null): void => {
+      if (slice) ctx.frame.hitRects.set(id, slice);
+      else ctx.frame.hitRects.delete(id);
+    };
+    ids.forEach((id, index) => {
+      const slot = slots[index]!;
+      setHit(id, sliceWithin({ ...slot, x: slot.x - scrollX }, rect));
+      ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: id }), focusSliceAcross(slot, scrollX, rect));
+    });
+    for (const [id, spot] of spots) setHit(id, cut(spot));
+    for (const [id, size] of sizes) ctx.frame.hoverSizeRects.set(id, { ...size, x: size.x + shift });
+    for (const { id, rect: target } of registered) {
+      const key = focusKey({ kind: "card", instanceId: id });
+      const slice = cut(target);
+      if (slice) ctx.frame.focusRects.set(key, slice);
+      else ctx.frame.focusRects.delete(key);
+    }
+    clipToViewport([container], clip);
+  };
+  place(drawnAt);
+  const hint = drawRowHint(ctx, row, rect, slots[0]!.height);
+  hint(drawnAt);
+  row.attach((scrollX) => {
+    container.setX(drawnAt - scrollX);
+    place(scrollX);
+    hint(scrollX);
+    ctx.onRegionScroll();
+  });
+}
+
+/**
+ * A chevron on whichever edge of the row has more schemes past it. A tap moves most of a row's width that way, and a
+ * swipe that starts on one scrolls the row like anywhere else in it. Returns the redraw for a new scroll position.
+ */
+function drawRowHint(
+  ctx: BoardDrawContext,
+  row: PlayAreaScroll["row"],
+  area: Rect,
+  height: number,
+): (scrollX: number) => void {
+  const { scene } = ctx;
+  const band = 28;
+  const g = scene.add.graphics();
+  const style = { ...textStyle({ ...typeRole.label, size: 26 }, surface.paper.hex), fontStyle: "bold" };
+  const edges = ([-1, 1] as const).map((direction) => {
+    const x = direction < 0 ? area.x : area.x + area.width - band;
+    const chevron = scene.add.text(x + band / 2, area.y + height / 2, direction < 0 ? "‹" : "›", style).setOrigin(0.5);
+    const zone = scene.add.zone(x, area.y, band, height).setOrigin(0, 0).setInteractive({ useHandCursor: true });
+    bindDragSurface(scene, zone, row.drag);
+    onTap(zone, () => row.scrollBy(direction * area.width * 0.8), `schemeChevron:${direction}`);
+    return { direction, x, chevron, zone };
+  });
+  return (scrollX) => {
+    g.clear();
+    for (const { direction, x, chevron, zone } of edges) {
+      const shown = direction < 0 ? scrollX > 0.5 : scrollX < row.maxScroll - 0.5;
+      chevron.setVisible(shown);
+      if (zone.input) zone.input.enabled = shown;
+      // Solid, so the arrow reads over any card picture.
+      if (shown) g.fillStyle(surface.ink.hex, 0.85).fillRect(x, area.y, band, height);
+    }
+  };
 }
 
 /**

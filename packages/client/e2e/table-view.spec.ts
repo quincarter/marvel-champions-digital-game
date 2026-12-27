@@ -34,8 +34,10 @@ const picked = (page: Page, key: string) =>
     return pressed(tile) || (tile.shadowRoot ? pressed(tile.shadowRoot) : false);
   });
 
-async function openTable(page: Page): Promise<void> {
-  await openApp(page, "unlock=all&tableLayouts=test");
+const openShippedTable = (page: Page): Promise<void> => openTable(page, "unlock=all");
+
+async function openTable(page: Page, query = "unlock=all&tableLayouts=test"): Promise<void> {
+  await openApp(page, query);
   await startGame(page, { scenarioId: "rhino", decks: ["core-spider-man-justice"], seed: 7 });
   await declineMulligans(page);
   await settle(page);
@@ -169,8 +171,9 @@ test("the keyboard and a pad open it, pick and close it", async ({ page }) => {
   await pressKey(page, "Shift+KeyV");
   await expect(panel(page)).toBeVisible();
   await scene(page, "TableViewOverlay", true);
-  await pressKey(page, "ArrowRight");
-  await pressKey(page, "ArrowRight");
+  // The test layout is the last of them, however many the game ships.
+  const layouts = await page.locator('[data-stop^="layout:"]').count();
+  for (let step = 0; step < layouts; step++) await pressKey(page, "ArrowRight");
   await pressKey(page, "Enter");
   await expect.poll(() => picked(page, OTHER)).toBe(true);
   await pressKey(page, "Escape");
@@ -221,5 +224,18 @@ test("opens over a replay too, and Escape goes back to it", async ({ page }) => 
   await scene(page, "TableViewOverlay", false);
   await scene(page, "Board", true);
   await expect.poll(() => tableShare(page)).toBeCloseTo(1, 2);
+  expect(errors).toEqual([]);
+});
+
+test("offers every layout the game ships, today's table first", async ({ page }) => {
+  test.setTimeout(150_000);
+  const errors = trackPageErrors(page);
+  await openShippedTable(page);
+  await clickFocus(page, "tableView");
+  await expect(panel(page)).toBeVisible();
+  const tiles = page.locator('[data-stop^="layout:"]');
+  await expect(tiles.first()).toHaveAttribute("data-stop", "layout:classic");
+  expect(await tiles.count()).toBeGreaterThan(1);
+  await expect.poll(() => picked(page, "layout:classic")).toBe(true);
   expect(errors).toEqual([]);
 });
