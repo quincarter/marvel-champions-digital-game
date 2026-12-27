@@ -18,7 +18,7 @@ import { driveEventsPicking, withForm } from "../../../testing/staging.js";
 import { AOA_ASPECT_BASIC } from "../aspect-basic.js";
 import { MAGIK_SUPPORT_UPGRADES_ALLIES } from "../magik/support-upgrades-allies.js";
 import { MISSION_AREA, MISSION_RULES } from "./mission-rules.js";
-import { atTheMission, CAMPAIGN_DEPS, campaignGame } from "./testing.js";
+import { atMission, atTheMission, CAMPAIGN_DEPS, campaignGame } from "./testing.js";
 
 vi.setConfig({ testTimeout: 120_000 });
 
@@ -28,6 +28,8 @@ vi.setConfig({ testTimeout: 120_000 });
  * Mission Rules card's rules in force (`MISSION_RULES`, `campaignGame`'s `mission`). The allies are added to his deck
  * by code, and Colossus's Interrupt comes from his own module's registry.
  */
+const SPIDER_TRACER = "01007";
+const INSPIRED = "01074";
 const X23 = "45012";
 const MARROW = "45021";
 const COLOSSUS = "45031";
@@ -60,6 +62,26 @@ describe("the mission area with real allies (§3.34)", () => {
       "blankTextBox",
       "notDefeatedWithoutThreat",
     ]);
+  });
+
+  /** MC45 p. 5: "Players may attach upgrades to allies in the mission area", so its minion takes none. */
+  it("Spider-Tracer (attach to a minion) cannot go on the mission's minion; Inspired (attach to an ally) goes on an ally there", () => {
+    const game = campaignGame({ deck: [INSPIRED, X23], mission: { mission: "45167a", overseer: "45182a" } });
+    const there = atMission(game, P1, X23);
+    const { state, ids } = moveToHand(there.state, P1, SPIDER_TRACER, INSPIRED);
+    const [tracer, inspired] = ids as [InstanceId, InstanceId];
+    const overseer = instancesOf(state, "45182a")[0]!;
+    expect(atTheMission(state)).toContain(overseer);
+    expect(playOf(state, tracer).entry).toBeUndefined();
+    const aimed: Command = {
+      type: "playCard",
+      playerId: P1,
+      cardInstanceId: tracer,
+      payment: [{ fromHand: playerOf(state, P1).hand.find((id) => id !== tracer && id !== inspired)! }],
+      attachToInstanceId: overseer,
+    };
+    expect(sessionApply(startSession(state), aimed, DEPS).ok).toBe(false);
+    expect(playOf(state, inspired).entry?.targets).toEqual(there.ids);
   });
 
   it("test 1: X-23 (cost 3) may be played to her player's area or to the mission; at the mission she is in play, paid for in full and under nobody's control", () => {

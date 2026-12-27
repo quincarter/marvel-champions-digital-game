@@ -1,7 +1,7 @@
 # Credits
 
 These eight pages are fan-made Marvel Champions comic storyboards by Joey Vazquez, drawn for the Sinister Motives
-campaign. Original file names, from `Marvel Champions game screens/art/campaigns/sm/` (the design canvas's own
+campaign. Original file names, from `game-screens/canvases/art/campaigns/sm/` in MC-digital-design (the design canvas's own
 copies of the canonical single-page crops) and `art/campaigns/sm/artboards/` (this box's own working copies, now
 moved rather than duplicated):
 

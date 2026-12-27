@@ -1,14 +1,12 @@
 import type { GameState, StackEntry, TriggerEventKind } from "@mc/engine";
 import { describe, expect, test } from "vitest";
 import { stackRowLabel } from "./defend-choice.js";
-import { TRIGGER_EVENT_WORDS, triggerEventWords } from "./trigger-event-words.js";
-
-const kinds = Object.keys(TRIGGER_EVENT_WORDS) as TriggerEventKind[];
+import { TRIGGER_EVENT_KINDS as kinds, triggerEventWords } from "./trigger-event-words.js";
 
 /** A bare identifier: any lowercase-then-capital run (camelCase), or the id itself. */
 const bareIdentifier = (text: string, kind: string): boolean => text === kind || /[a-z][A-Z]/.test(text);
 
-describe("TRIGGER_EVENT_WORDS", () => {
+describe("triggerEventWords", () => {
   test("covers a real set of kinds, each worded as a phrase and never as its own id", () => {
     expect(kinds.length).toBeGreaterThan(50);
     for (const kind of kinds) {

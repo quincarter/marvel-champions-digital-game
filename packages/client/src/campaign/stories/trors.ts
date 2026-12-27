@@ -1,6 +1,7 @@
 /**
  * The Rise of Red Skull (MC10) told as five issues. Original flavor copy for this app — issues #1–#3 and the
- * finale follow `Marvel Champions game screens/Campaign - *.dc.html` word for word; #4 and #5 are written to match.
+ * finale follow `MC-digital-design/game-screens/canvases/Campaign - *.dc.html` word for word; #4 and #5
+ * are written to match.
  * No rule lives here (see `../story.ts`).
  *
  * **Guided read over the box's own official pages.** Unlike GMW's unlettered fan pages, MC10's rulebook comic
