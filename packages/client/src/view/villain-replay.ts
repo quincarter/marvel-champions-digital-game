@@ -17,7 +17,7 @@ import {
 import { t } from "../i18n/translate.js";
 import { carrySchemePeaks } from "./scheme-peak-threat.js";
 import { revealOf } from "./villain-phase-reveal.js";
-import { dealtByBeat, type Walkthrough } from "./villain-walkthrough.js";
+import { dealtByBeat, VILLAIN_STEPS, type Walkthrough } from "./villain-walkthrough.js";
 
 export const totalBeats = (walkthrough: Walkthrough): number =>
   walkthrough.steps.reduce((sum, step) => sum + step.beats.length, 0);
@@ -31,10 +31,15 @@ export function decisionReached(paused: boolean, revealed: number, total: number
   return !paused || revealed >= total;
 }
 
+/** Whether the replay shows this step: its five, and not a team's handover or the end of the round beside them. */
+const isTold = (step: GameStep): boolean =>
+  step.phase === "villain" && (VILLAIN_STEPS as readonly string[]).includes(step.kind);
+
 /**
- * The events of a command that a villain phase told step by step does not show itself: all of them outside a phase or
- * once its replay was skipped, and those ahead of the phase a command opens (the player phase's end). None while the
- * replay is `telling` the phase they belong to, or `behind` the engine: the next round's opening is seen when it closes.
+ * The events of a command that a villain phase told step by step does not show itself: all of them outside its five
+ * steps (a card that skips the phase goes straight to the end of the round) or once its replay was skipped, and those
+ * ahead of the phase a command opens (the player phase's end). None while the replay is `telling` the phase they belong
+ * to, or `behind` the engine: the next round's opening is seen when it closes.
  */
 export function eventsBeforePhase(
   events: readonly GameEvent[],
@@ -43,8 +48,8 @@ export function eventsBeforePhase(
 ): readonly GameEvent[] {
   if (replay === "behind") return [];
   const first = events.find((event) => event.type === "stepChanged");
-  if ((first?.from ?? game.step).phase === "villain") return replay ? [] : events;
-  const opens = events.findIndex((event) => event.type === "stepChanged" && event.to.phase === "villain");
+  if (isTold(first?.from ?? game.step)) return replay ? [] : events;
+  const opens = events.findIndex((event) => event.type === "stepChanged" && isTold(event.to));
   return opens === -1 ? events : events.slice(0, opens);
 }
 

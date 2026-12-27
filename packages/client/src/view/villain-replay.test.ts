@@ -109,9 +109,13 @@ describe("seatHeadingName", () => {
 });
 
 describe("eventsBeforePhase", () => {
-  const at = (phase: string) => ({ step: { phase } }) as unknown as GameState;
+  const stepOf = (name: string) => {
+    const [phase, kind = name === "villain" ? "placeThreat" : "turn"] = name.split("/");
+    return { phase, kind };
+  };
+  const at = (name: string) => ({ step: stepOf(name) }) as unknown as GameState;
   const step = (from: string, to: string) =>
-    ({ type: "stepChanged", from: { phase: from }, to: { phase: to } }) as unknown as GameEvent;
+    ({ type: "stepChanged", from: stepOf(from), to: stepOf(to) }) as unknown as GameEvent;
   const hit = { type: "damageDealt", targetInstanceId: "i1", amount: 1 } as unknown as GameEvent;
   const ready = { type: "cardReadied", instanceId: "i2" } as unknown as GameEvent;
 
@@ -133,5 +137,14 @@ describe("eventsBeforePhase", () => {
   });
   it("leaves out everything while the table is held back for the replay", () => {
     expect(eventsBeforePhase([hit], at("player"), "behind")).toEqual([]);
+  });
+  it("leaves the end of the round alone when a card skips the whole phase", () => {
+    const events = [step("player", "villain/endOfRound"), hit, step("villain/endOfRound", "player")];
+    expect(eventsBeforePhase(events, at("player"), null)).toBe(events);
+    expect(eventsBeforePhase([hit], at("villain/endOfRound"), "telling")).toEqual([hit]);
+  });
+  it("keeps a team's handover, and leaves out the phase that follows it", () => {
+    const events = [hit, step("villain/teamHandover", "villain/placeThreat"), ready];
+    expect(eventsBeforePhase(events, at("villain"), null)).toEqual([hit]);
   });
 });
