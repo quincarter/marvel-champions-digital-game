@@ -4,12 +4,14 @@ import { activeScenes, focusRect, settle, trackPageErrors, waitFor } from "../..
 import { gameFacts, openApp, type Rect } from "../../wave6-helpers-b.js";
 import { boardUp, startDevGame } from "../../x-men-helpers.js";
 import { teamUpGone } from "../layout-helpers.js";
-import { cardRect, centre, expectOnScreen, keepLayout, laidOut } from "./helpers.js";
+import { cardRect, centre, expectOnScreen, hoverShown, keepLayout, laidOut } from "./helpers.js";
 
 const tap = async (page: Page, at: { x: number; y: number }) => {
   await page.touchscreen.tap(at.x, at.y);
   await settle(page);
 };
+/** A question answers no press for its first moment (`INLINE_ARM_MS`): one meant for what stood there before it. */
+const readable = (page: Page) => page.waitForTimeout(600);
 const pending = (page: Page) => gameFacts<string | null>(page, "(s) => s.game.pendingChoice?.prompt.kind ?? null");
 
 /** A button of the decision, by what a press on it does. */
@@ -46,6 +48,19 @@ for (const size of [
       const lies = await cardRect(page, id);
       await tap(page, { x: lies.x + 12, y: lies.y + lies.height / 2 });
     };
+    // A key that puts a held card's peek away does nothing else here either.
+    const cdp = await page.context().newCDPSession(page);
+    const held = centre(await cardRect(page, hand[1]!));
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [held] });
+    await readable(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await settle(page);
+    expect(await hoverShown(page), "the card held up").toBe(hand[1]);
+    await page.keyboard.press("Escape");
+    await settle(page);
+    expect(await hoverShown(page), "put away").toBeNull();
+    expect(await activeScenes(page), "and no menu opened").not.toContain("PauseOverlay");
+
     // Picked, taken back, and two picked: nothing goes until Confirm.
     await press(hand[0]!);
     await press(hand[0]!);
@@ -90,6 +105,7 @@ test("a cost of two cards to exhaust asks for each on the table, and Back out le
   const box = () => focusRect(page, "cancel");
   await play(page, asOne!);
   await waitFor(box, "the first question's box");
+  await readable(page);
   // A guardian answers nothing while an avenger is asked for.
   await tap(page, centre(await cardRect(page, throg!)));
   await tap(page, centre((await box())!));
@@ -98,8 +114,10 @@ test("a cost of two cards to exhaust asks for each on the table, and Back out le
 
   await play(page, asOne!);
   await waitFor(box, "the first question's box");
+  await readable(page);
   await tap(page, centre(await cardRect(page, ironMan!)));
   await waitFor(box, "the second question's box");
+  await readable(page);
   await tap(page, centre(await cardRect(page, throg!)));
   await waitFor(() => focusRect(page, "payment:cancel"), "the payment");
   expect(errors).toEqual([]);

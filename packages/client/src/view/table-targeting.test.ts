@@ -192,6 +192,14 @@ describe("targetOutcomes", () => {
   it("leaves it to the panel when the box could not tell two of a name apart", () => {
     expect(targetOutcomes(drones("Gone", "Stays"), () => false)).toBeNull();
     expect(targetOutcomes(drones("Gone", "Stays"), (target) => target === id("d0"))).toBeNull();
+    // Asked there before the outcomes were known, it stays and says both.
+    const held = targetOutcomes(
+      drones("Gone", "Stays"),
+      () => false,
+      () => true,
+      true,
+    );
+    expect(held?.lines).toEqual(["Drone: Gone", "Drone: Stays"]);
   });
 
   it("keeps a tag beside a box line of the same name and words, and gives up where one of the name says nothing", () => {

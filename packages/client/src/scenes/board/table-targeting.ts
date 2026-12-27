@@ -44,6 +44,9 @@ export interface TableTargetMarks {
 /** By scene: the box's held room, and whether the question under `key` was first put on the table or the panel. */
 const asked = new WeakMap<object, { readonly room: HeldRoom; key: string; onTable: boolean }>();
 
+/** By scene: the phone's question that went on the table while its outcomes were still being worked out. */
+const askedEarly = new WeakMap<object, string>();
+
 /** Targeting ended: nothing about the last question is kept for the next. */
 export const forgetTableTargeting = (scene: object): void => void asked.delete(scene);
 
@@ -141,7 +144,11 @@ export function planPhoneTargeting(
     text.destroy();
     return spot !== null;
   };
-  const outcomes = targetOutcomes(panel, fits, (id) => ctx.frame.tagRooms.get(id)?.saysAll ?? true);
+  // Put on the table before its outcomes were known, it stays there when they come: a finger may be on a card.
+  const key = JSON.stringify([panelKey(panel, appSession().store.state.version), box.width, cap]);
+  const pending = panel.options.some((option) => option.pendingLines !== undefined);
+  const held = askedEarly.get(ctx.scene) === key;
+  const outcomes = targetOutcomes(panel, fits, (id) => ctx.frame.tagRooms.get(id)?.saysAll ?? true, held);
   if (!outcomes) return null;
   const hidden = panel.options.filter(({ instanceId }) => hiddenByTable(instanceId)).length;
   const more = hidden > 0 ? [t("board.aim.outOfSight", { count: hidden })] : [];
@@ -164,9 +171,10 @@ export function planPhoneTargeting(
   for (const state of [null, ...(panel.refusals ?? []).map((entry) => entry.instanceId)]) {
     const words = wordsFor(state);
     const needs = heightOf(words.title, words.lines);
-    if (needs > cap) return null;
+    if (needs > cap && !held) return null;
     height = Math.max(height, needs, Math.min(cap, heightOf(words.title, [...words.lines, ...words.whyNot])));
   }
+  if (pending) askedEarly.set(ctx.scene, key);
   return {
     panel,
     rect: { x: box.x, y: box.y + box.height - height, width: box.width, height },

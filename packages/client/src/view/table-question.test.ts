@@ -4,6 +4,7 @@ import { gameDeps } from "../content/game-deps.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { startEngagedTargetGame } from "../store/dev-engaged-target-game.js";
 import { SessionStore } from "../store/session-store.js";
+import { PREVIEW_PENDING, setPreviewSource } from "./previews.js";
 import { askedCard, asksOnTable, handQuestionOf, PICKED, tableQuestionOf } from "./table-question.js";
 import type { TargetingSource } from "./targeting-panel.js";
 
@@ -46,6 +47,21 @@ describe("a decision put on the table", () => {
     expect(asked.panel.options.at(-1)!.outcome).toEqual(["X = 2 threat"]);
     expect(asked.panel.options[0]!.outcome).toEqual(["X = 1 threat"]);
     expect(asked.shared).toBeNull();
+  });
+
+  it("shares no words while an outcome is still being worked out", () => {
+    const { shared, panel } = ask(choice)!;
+    setPreviewSource(() => null);
+    try {
+      const waiting = ask(choice)!;
+      expect(waiting.shared).toBeNull();
+      expect(waiting.panel.options.map((option) => option.outcome)).toEqual(
+        choice.options.map(() => [PREVIEW_PENDING]),
+      );
+    } finally {
+      setPreviewSource();
+    }
+    expect(ask(choice)).toMatchObject({ shared, panel });
   });
 
   it("leaves a card in hand to the sheet", () => {

@@ -631,12 +631,16 @@ export class ChoiceOverlay extends Phaser.Scene {
     // The Board hands the keyboard and the pad over while this sheet is up
     // (`BoardScene`'s `blocked`), so this is where they have to land — and
     // Inspect, opened from here, owns them in turn while it is open.
+    // Asked on the table, a card held up large there is put away by the next press, which does nothing else.
+    const spent = (): boolean => this.#onTable !== null && this.#boardScene()?.spendAskedPress() === true;
     const binding = {
       // Pause (Menu on a pad) owns input over the sheet too: its A must not also commit the decision underneath.
       blocked: () => DECISION_COVERS.some((key) => this.scene.isActive(key)) || this.#covered(),
-      onIntent: (intent: GamepadIntent, source?: "key") => this.#onIntent(intent, source),
+      onIntent: (intent: GamepadIntent, source?: "key") => {
+        if (!spent()) this.#onIntent(intent, source);
+      },
       // View tapped is PEEK AT TABLE (or BACK); held, the log, as on the table (issue #1514).
-      onViewTap: () => this.#padAction("peek"),
+      onViewTap: () => void (spent() || this.#padAction("peek")),
       // The right stick reads the table's log while it is open beside the peek banner (issue #1514).
       onScroll: (_dx: number, dy: number) => {
         if (this.#peekingAt !== null) this.#boardScene()?.scrollLog(dy);
@@ -661,9 +665,12 @@ export class ChoiceOverlay extends Phaser.Scene {
     // they are not zones here); they go through the same two paths as the controls' own presses.
     bindExtraInput(this, {
       blocked: binding.blocked,
-      peekExpand: { peek: () => this.#padAction("peek"), expand: () => this.#padAction("expand") },
+      peekExpand: {
+        peek: () => void (spent() || this.#padAction("peek")),
+        expand: () => void (spent() || this.#padAction("expand")),
+      },
       // The Board's own log key is held while this sheet is up (issue #1514).
-      log: () => this.#toggleLog(true),
+      log: () => void (spent() || this.#toggleLog(true)),
     });
     // 1 to 4: a seat's look-at button (View table on a choose-a-player row, a seat on the peek banner), by seat order.
     this.input.keyboard?.on("keydown", (event: KeyboardEvent) => {

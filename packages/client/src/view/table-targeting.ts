@@ -74,15 +74,17 @@ export interface TargetOutcomes {
 /**
  * Puts each target's outcome on its own card where `fits` says it can be read there, else in the box by its name, once
  * for all it is the same for. A card that does not show all of its own state (`saysAll`) has that said in the box too.
- * Null when the box could not tell two targets apart: they share a name and not an outcome.
+ * Null when the box could not tell two targets apart: they share a name and not an outcome. `held`: the question is on
+ * the table already and stays there, so the box gives each of that name's outcomes, beside what the cards show.
  */
 export function targetOutcomes(
   panel: TargetingPanel,
   fits: (id: InstanceId, text: string) => boolean,
   saysAll: (id: InstanceId) => boolean = () => true,
+  held = false,
 ): TargetOutcomes | null {
   const tags = new Map<InstanceId, string>();
-  const boxed = new Map<string, string>();
+  const boxed = new Map<string, Set<string>>();
   const said = panel.options.map((option) => {
     const all = saysAll(option.instanceId);
     const warning = option.warning ? [`! ${option.warning}`] : [];
@@ -92,12 +94,13 @@ export function targetOutcomes(
   });
   for (const { id, name, words } of said) {
     if (words.length > 0 && saysAll(id) && fits(id, words.join("\n"))) tags.set(id, words.join("\n"));
-    else if (words.length > 0) boxed.set(name, words.join(" "));
+    else if (words.length > 0) boxed.set(name, (boxed.get(name) ?? new Set()).add(words.join(" ")));
   }
   // A line in the box speaks for every target of its name.
-  if (said.some(({ name, words }) => (boxed.get(name) ?? words.join(" ")) !== words.join(" "))) return null;
+  const alike = said.every(({ name, words }) => [...(boxed.get(name) ?? [])].every((text) => text === words.join(" ")));
+  if (!alike && !held) return null;
   const named = new Map<string, string[]>();
-  for (const [name, text] of boxed) named.set(text, [...(named.get(text) ?? []), name]);
+  for (const [name, texts] of boxed) for (const text of texts) named.set(text, [...(named.get(text) ?? []), name]);
   return { tags, lines: [...named].map(([text, names]) => `${names.join(", ")}: ${text}`) };
 }
 

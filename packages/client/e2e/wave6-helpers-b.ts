@@ -117,13 +117,17 @@ async function inSetup(page: Page): Promise<boolean> {
  */
 /** `decline`: the sheet's Decline button in the game's language ("Rechazar" in a Spanish game, #1579). */
 export async function declineMulligans(page: Page, decline = "Decline"): Promise<void> {
-  const sheetUp = async (): Promise<boolean> =>
-    (await activeScenes(page)).includes("ChoiceOverlay") &&
-    (await findText(page, "Mulligan", "ChoiceOverlay")).length > 0;
+  // The sheet, or on a phone's table of loose cards the hand itself, whose box the Board draws.
+  const askedBy = async (): Promise<string | null> => {
+    if (!(await activeScenes(page)).includes("ChoiceOverlay")) return null;
+    if ((await findText(page, "Mulligan", "ChoiceOverlay")).length > 0) return "ChoiceOverlay";
+    return (await findText(page, decline, "Board")).length > 0 ? "Board" : null;
+  };
   const idleMs = 20_000;
   let lastSheet = Date.now();
   while (await inSetup(page)) {
-    if (!(await sheetUp())) {
+    const sceneKey = await askedBy();
+    if (!sceneKey) {
       if (Date.now() - lastSheet > idleMs) return;
       await new Promise((r) => setTimeout(r, 200));
       continue;
@@ -131,10 +135,10 @@ export async function declineMulligans(page: Page, decline = "Decline"): Promise
     lastSheet = Date.now();
     await settle(page);
     try {
-      await clickText(page, decline, { sceneKey: "ChoiceOverlay", timeoutMs: 6000 });
+      await clickText(page, decline, { sceneKey, timeoutMs: 6000 });
     } catch (error) {
       // The sheet answered the previous press and left while this one looked for its button.
-      if (await sheetUp()) throw error;
+      if (await askedBy()) throw error;
     }
     await settle(page);
   }

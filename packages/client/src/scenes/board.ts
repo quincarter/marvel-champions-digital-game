@@ -4120,7 +4120,11 @@ export class BoardScene extends Phaser.Scene {
           const parts = [now.preview, now.canConfirm ? null : now.reason].filter((part) => part);
           return parts.length > 0 ? parts.join(" · ") : null;
         },
-        outcome: (id) => this.#controller.inPlayCostViewFor([id])?.preview ?? null,
+        // Only the last card to pick settles the amount: a total without the others would be wrong.
+        outcome: (id) => {
+          const now = this.#controller.inPlayCostViewFor([id]);
+          return now && now.step.index + 1 >= now.step.total ? now.preview : null;
+        },
         canConfirm: (ids) => this.#controller.inPlayCostViewFor(ids)?.canConfirm ?? false,
         answer: (ids) => this.#controller.answerInPlayCost(ids),
         backOut: () => this.#controller.cancel(),
@@ -5687,6 +5691,11 @@ export class BoardScene extends Phaser.Scene {
     this.#draw();
   }
 
+  /** A key or button the decision asked on this table took: true when it only puts a held card's peek away. */
+  spendAskedPress(): boolean {
+    return this.#tableAskShown && this.#shutHeldPeek();
+  }
+
   /** A press that only ends what is up: a held peek, or the table changing layout. */
   #pressSpent(): boolean {
     return this.#shutHeldPeek() || this.#swap.press();
@@ -6233,7 +6242,8 @@ export class BoardScene extends Phaser.Scene {
     this.#logPanel.showRing(logRing, this.#decisionLogCue);
     // The decision's controller is on the log's names: the table's ring and its legend ("E Inspect") would promise a press
     // the log takes. The table's focus is kept for when the decision is answered.
-    if (this.#focusRegion !== "board" || logRing || this.#decisionLogCue) return null;
+    // A decision asked on this table has the keys and its own ring on what it offers.
+    if (this.#focusRegion !== "board" || logRing || this.#decisionLogCue || this.#tableAskShown) return null;
     // A new cost prompt (the next answer a compound cost owes) starts on the bar's first stop, not the last one's.
     const promptSerial = this.#controller.costPromptSerial();
     if (promptSerial !== this.#costPromptSerial) {

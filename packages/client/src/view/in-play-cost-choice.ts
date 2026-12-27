@@ -359,7 +359,9 @@ type AmountUnit = "cards" | "damage" | "threat" | "healing";
 const UNIT_OF_KIND: Readonly<Record<string, AmountUnit>> = {
   draw: "cards",
   dealDamage: "damage",
+  attack: "damage",
   removeThreat: "threat",
+  thwart: "threat",
   heal: "healing",
   // What a `divide` says it shares out.
   damage: "damage",
