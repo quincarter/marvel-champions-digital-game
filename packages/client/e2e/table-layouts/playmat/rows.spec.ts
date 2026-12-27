@@ -7,5 +7,5 @@ for (const touch of [true, false])
   test.describe(touch ? "by touch" : "by mouse", () => {
     test.use({ hasTouch: touch });
     test("swiping or stopping your row of cards picks none", ({ page }) =>
-      swipePicksNothing(page, LAYOUT, "playArea", touch));
+      swipePicksNothing(page, LAYOUT, "playArea", touch, "standard"));
   });
