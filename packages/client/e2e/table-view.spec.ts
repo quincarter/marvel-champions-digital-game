@@ -103,13 +103,15 @@ test("opens from Pause and goes back to it, and leads on to the same choice in S
 });
 
 test("switches with a decision open and the window resized, and the decision still takes a press", async ({ page }) => {
+  test.skip(isPhonePage(page), "Start on a pad opens Pause over a decision");
   test.setTimeout(150_000);
   const errors = trackPageErrors(page);
+  await installPad(page);
   await openApp(page, "unlock=all&tableLayouts=test");
   await startGame(page, { scenarioId: "rhino", decks: ["core-spider-man-justice"], seed: 7 });
   await scene(page, "ChoiceOverlay", true);
   await settle(page);
-  await pressKey(page, "Escape");
+  await padTap(page, PAD.start);
   await stop(page, "table-view").click();
   await expect.poll(() => tableShare(page)).toBeLessThan(0.75);
   await stop(page, OTHER).click();
