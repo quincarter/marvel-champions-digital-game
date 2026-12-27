@@ -42,7 +42,7 @@ describe("pad layers", () => {
   it("draws each family's own labels, and the Switch swap moves the confirm-position glyphs", () => {
     const xbox = layerSheet("lt", "xbox", false);
     expect(xbox.trigger?.label).toBe("LT");
-    expect(xbox.rows.map((row) => row.glyph?.label)).toEqual(["A", "X", "Y", "B", "LB", "RB"]);
+    expect(xbox.rows.map((row) => row.glyph?.label)).toEqual(["A", "X", "Y", "B", "LB", "RB", "View"]);
     expect(layerSheet("rt", "playstation", false).trigger?.label).toBe("R2");
     expect(layerSheet("lt", "playstation", false).rows[0]!.glyph?.symbol).toBe("cross");
     // With the Switch layout the press that acts as position 0 is the button labelled A.
