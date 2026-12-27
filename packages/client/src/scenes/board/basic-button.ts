@@ -10,6 +10,7 @@ import { signal, status, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
 import { McButton } from "../../ui/widgets.js";
 import { specsForShortcuts, type CustomSpecs } from "../../ui/glyph-hints.js";
+import { powerWord } from "../../view/basic-powers.js";
 import { layerTriggerGlyph } from "../../view/input-glyph-model.js";
 import type { BoardModel } from "../../view/board-model.js";
 import { changeFormButtonLabel } from "../../view/change-form-label.js";
@@ -170,7 +171,9 @@ export function drawBasicButton(
     onClick: () => controller.chooseBasic(action),
   });
   ctx.frame.buttons.push(basicButton);
-  painted = paint?.({ word: words, button, selected: chosen, hatch: cancelledBy?.hex ?? null }) ?? null;
+  painted =
+    paint?.({ word: powerWord(words, cancelled.length), button, selected: chosen, hatch: cancelledBy?.hex ?? null }) ??
+    null;
   if (button?.loading) drawLoadingSpinner(scene, cell);
   const specs = action === "attack" ? attackSpecs : null;
   if (paint) {
@@ -197,14 +200,14 @@ export function drawBasicButton(
   );
 }
 
+/** Below this cell width the label fills the button, so the loading spinner moves to its corner. */
+const SPINNER_BESIDE_LABEL_MIN_WIDTH = 120;
+
 /**
  * A small spinner at the right end of a basic power still waiting on its targets (`BasicButtonState.loading`, #1365):
  * the greyed button reads as loading rather than unavailable for the moment the targets take. Held still under reduced
  * motion. The bar is rebuilt when the targets land, which takes the spinner (and its tween) away with it.
  */
-/** Below this cell width the label fills the button, so the loading spinner moves to its corner. */
-const SPINNER_BESIDE_LABEL_MIN_WIDTH = 120;
-
 function drawLoadingSpinner(scene: Phaser.Scene, cell: Rect): void {
   // A phone's narrow cell has no room beside its label: the spinner sits small in the top-right corner instead.
   const narrow = cell.width < SPINNER_BESIDE_LABEL_MIN_WIDTH;

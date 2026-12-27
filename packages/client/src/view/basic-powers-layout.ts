@@ -1,6 +1,7 @@
 /**
  * Where the basic powers go when a layout gives them a rect of their own (`BoardLayout.basics`), and where the action
- * bar puts Undo and End turn once they have left it. Pure geometry; `scenes/board/action-bar.ts` draws it.
+ * bar puts Undo and End turn once they have left it. Pure geometry; `scenes/board/basic-powers.ts` and
+ * `scenes/board/action-bar.ts` draw it.
  */
 
 import type { Rect } from "./layout.js";
