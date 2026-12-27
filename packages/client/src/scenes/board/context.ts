@@ -88,8 +88,8 @@ export interface BoardFrame {
    * log), so the table's own scroll at a larger Card size leaves them alone.
    */
   readonly innerScroll: Rect[];
-  /** Sideways rows that take the wheel over them, and leave a touch drag to the table. */
-  readonly rowWheels: Rect[];
+  /** Rects whose wheel is a scrolling row's own; unlike `innerScroll`, a touch drag there still scrolls the table. */
+  readonly wheelRows: Rect[];
   /** Where a fanned hand's cards stand and how far they are tilted, so a drawn card's ghost lands as it lies. */
   readonly handTurns: Map<InstanceId, { readonly rect: Rect; readonly angle: number }>;
   /** The small-screen hand's clipped strip this draw (empty elsewhere): where a hand card shows and takes presses. */
@@ -171,7 +171,7 @@ export const emptyFrame = (): BoardFrame => ({
   masks: [],
   regions: [],
   innerScroll: [],
-  rowWheels: [],
+  wheelRows: [],
 });
 
 /**

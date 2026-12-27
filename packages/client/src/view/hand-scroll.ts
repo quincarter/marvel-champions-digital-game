@@ -20,6 +20,9 @@ export interface RowDrag {
   onDragEnd(velocityPxPerMs: number): void;
 }
 
+/** How long a glide to a card takes (`glideIntoView`). */
+export const GLIDE_MS = 220;
+
 /**
  * The small-screen hand's horizontal scroll.
  *
@@ -45,6 +48,8 @@ export class HandScroll {
   /** The coast after a flick. Lives here, not in a draw, so it survives whatever redraws happen under it. */
   readonly #momentum = new Momentum();
   readonly #linked: HandScroll[] = [];
+  /** A glide on its way (`glideIntoView`); it outlives redraws, as the coast does. */
+  #glide: { readonly from: number; readonly to: number; elapsed: number } | null = null;
 
   /**
    * The row under a finger: the content follows the pointer (so the scroll moves the other way), a new drag catches
@@ -76,8 +81,8 @@ export class HandScroll {
   }
 
   /**
-   * A second row lying in the same zone: whoever ticks, wheels or pads this one does the same for it, and each still
-   * answers a wheel only over its own rect.
+   * A second row lying in the same zone, which the right stick scrolls along with this one. Each row takes its own wheel
+   * and coasts by itself.
    */
   link(row: HandScroll): void {
     this.#linked.push(row);
@@ -102,6 +107,10 @@ export class HandScroll {
   measure(content: Rect, rowRight: number): void {
     this.#apply = null;
     this.#maxScroll = Math.max(0, rowRight - (content.x + content.width));
+    if (this.#glide) {
+      const to = Math.min(this.#glide.to, this.#maxScroll);
+      this.#glide = this.#maxScroll > 0 ? { ...this.#glide, to } : null;
+    }
     this.#scrollX = this.#maxScroll > 0 ? Math.min(this.#scrollX, this.#maxScroll) : 0;
     this.#contentRect = content;
   }
@@ -113,8 +122,16 @@ export class HandScroll {
     this.scrollBy(delta);
   }
 
-  /** Moves the scroll by a pixel delta (positive reveals more to the right), clamped to what the last draw measured. */
+  /**
+   * Moves the scroll by a pixel delta (positive reveals more to the right), clamped to what the last draw measured. It
+   * ends a glide: the player's own scroll wins.
+   */
   scrollBy(delta: number): void {
+    this.#glide = null;
+    this.#move(delta);
+  }
+
+  #move(delta: number): void {
     if (this.#maxScroll <= 0) return;
     const next = Math.min(this.#maxScroll, Math.max(0, this.#scrollX + delta));
     if (next === this.#scrollX) return;
@@ -123,9 +140,17 @@ export class HandScroll {
     else this.#redraw();
   }
 
-  /** Once per frame (`Scene#update`): carries a flick on, and stops it dead at either end of the row. */
+  /** Once per frame (`Scene#update`): carries a glide or a flick on, and stops a flick dead at either end of the row. */
   tick(deltaMs: number): void {
-    for (const row of this.#linked) row.tick(deltaMs);
+    const glide = this.#glide;
+    if (glide) {
+      glide.elapsed += deltaMs;
+      const left = 1 - Math.min(1, glide.elapsed / GLIDE_MS);
+      if (left === 0) this.#glide = null;
+      // Eased out: quick off the mark, settling onto the card.
+      this.#move(glide.to - (glide.to - glide.from) * left ** 3 - this.#scrollX);
+      return;
+    }
     if (!this.#momentum.active) return;
     const delta = this.#momentum.tick(deltaMs);
     if (delta === 0) return;
@@ -141,6 +166,7 @@ export class HandScroll {
    */
   release(): void {
     this.#momentum.stop();
+    this.#glide = null;
     this.#apply = null;
     this.#maxScroll = 0;
     this.#contentRect = null;
@@ -162,7 +188,6 @@ export class HandScroll {
     deltaX: number,
     deltaY: number,
   ): void {
-    for (const row of this.#linked) row.onWheel(pointer, _objects, deltaX, deltaY);
     const rect = this.#contentRect;
     if (!rect || this.#maxScroll <= 0) return;
     if (pointer.y < rect.y || pointer.y > rect.y + rect.height) return;
@@ -184,12 +209,31 @@ export class HandScroll {
    * already fully visible, or wider than the viewport, leaves the scroll where it is.
    */
   scrollIntoView(drawn: Rect): void {
+    const delta = this.#deltaToShow(drawn);
+    if (delta !== 0) this.scrollBy(delta);
+  }
+
+  /**
+   * `scrollIntoView` over `GLIDE_MS` instead of at once. A slot already in view starts nothing; `instant` (reduced
+   * motion) jumps.
+   */
+  glideIntoView(drawn: Rect, instant = false): void {
+    this.#momentum.stop();
+    this.#glide = null;
+    const to = Math.min(this.#maxScroll, Math.max(0, this.#scrollX + this.#deltaToShow(drawn)));
+    if (to === this.#scrollX) return;
+    if (instant) this.scrollBy(to - this.#scrollX);
+    else this.#glide = { from: this.#scrollX, to, elapsed: 0 };
+  }
+
+  /** How far the scroll has to move for `drawn` to sit wholly in the row; 0 for one in view or wider than the row. */
+  #deltaToShow(drawn: Rect): number {
     const rect = this.#contentRect;
-    if (!rect || this.#maxScroll <= 0) return;
-    const left = rect.x;
+    if (!rect || this.#maxScroll <= 0) return 0;
     const right = rect.x + rect.width;
-    if (drawn.x < left) this.scrollBy(drawn.x - left);
-    else if (drawn.x + drawn.width > right && drawn.width <= rect.width) this.scrollBy(drawn.x + drawn.width - right);
+    if (drawn.x < rect.x) return drawn.x - rect.x;
+    if (drawn.x + drawn.width > right && drawn.width <= rect.width) return drawn.x + drawn.width - right;
+    return 0;
   }
 
   /**
@@ -199,11 +243,13 @@ export class HandScroll {
   reveal(slot: Rect): void {
     const rect = this.#contentRect;
     if (!rect || this.#maxScroll <= 0) return;
-    const left = slot.x - this.#scrollX;
-    const right = left + slot.width;
-    let next = this.#scrollX;
-    if (left < rect.x) next += left - rect.x;
-    else if (right > rect.x + rect.width && slot.width <= rect.width) next += right - (rect.x + rect.width);
+    // A glide that will end with the slot in view is left to finish: the draw that focuses its card must not jump.
+    if (this.#glide) {
+      const x = slot.x - this.#glide.to;
+      if (x >= rect.x - 0.5 && x + slot.width <= rect.x + rect.width + 0.5) return;
+      this.#glide = null;
+    }
+    const next = this.#scrollX + this.#deltaToShow({ ...slot, x: slot.x - this.#scrollX });
     this.#scrollX = Math.min(this.#maxScroll, Math.max(0, next));
   }
 }

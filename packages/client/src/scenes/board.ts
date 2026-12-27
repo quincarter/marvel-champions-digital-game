@@ -683,6 +683,8 @@ export class BoardScene extends Phaser.Scene {
     (counts) => this.#readyStatus.say(readyOutOfViewText(counts)),
   );
   readonly #environmentScroll = new PlayAreaScroll(() => this.#draw());
+  /** Every row of cards that scrolls sideways (`board/card-strip.ts`). */
+  readonly #rowScrolls = [this.#playAreaScroll, this.#environmentScroll, this.#schemeScroll.across];
   /** The form cards' fan beside the play area (issue #308): where it is going, and how far the animation has got. */
   #formFanOpen = false;
   #formFanT = 0;
@@ -711,8 +713,6 @@ export class BoardScene extends Phaser.Scene {
   /** A scroll (wheel, drag, reveal) asked for a redraw: `update` does it once a frame, however many events came. */
   #scrollDirty = false;
   readonly #tableDrag = new TableDrag();
-  /** A crowded play area row takes the wheel over it as a sideways scroll; a vertical drag over it still scrolls the table. */
-  #rowWheelRect: Rect | null = null;
   /** The settings the last draw used: a change (Settings opened from Pause) redraws the table under them. */
   #drawnSettings: Settings | null = null;
   /** The saved table layout this table shows or is switching to (`tableLayoutFor`). */
@@ -865,8 +865,6 @@ export class BoardScene extends Phaser.Scene {
     )
       this.#draw();
     this.#hand.tick(deltaMs);
-    this.#playAreaScroll.row.tick(deltaMs);
-    this.#environmentScroll.row.tick(deltaMs);
     // Before those below: one just launched is only up from the next frame, and the card waits for a waiting splash.
     this.#missionCard?.tryOpen(
       () => !this.#tableCovered() && this.#pendingSplashes.length === 0 && !(this.#scenery?.opening ?? false),
@@ -1269,8 +1267,6 @@ export class BoardScene extends Phaser.Scene {
     // needs scrolling at all — a small screen's is the only one that ever
     // does (`drawHand`), so this is a no-op everywhere else.
     this.input.on("wheel", this.#hand.onWheel, this.#hand);
-    // And over a crowded play area, which checks the pointer is over its own row.
-    this.input.on("wheel", this.#playAreaScroll.row.onWheel, this.#playAreaScroll.row);
     // At a larger Card size the table scrolls: a wheel over it (where no scroll region of its own takes the gesture) and a
     // touch drag. Both only move `#tableScroll`; the next frame redraws.
     this.input.on("wheel", this.#onTableWheel, this);
@@ -1301,7 +1297,6 @@ export class BoardScene extends Phaser.Scene {
       this.game.events.off("mc-play-card", this.#onInspectPlay, this);
       this.game.events.off("mc-use-ability", this.#onInspectUseAbility, this);
       this.input.off("wheel", this.#hand.onWheel, this.#hand);
-      this.input.off("wheel", this.#playAreaScroll.row.onWheel, this.#playAreaScroll.row);
       this.#playAreaScroll.forgetReady();
       this.#readyStatus.dispose();
       this.input.off("wheel", this.#onTableWheel, this);
@@ -2647,8 +2642,7 @@ export class BoardScene extends Phaser.Scene {
     const model: BoardModel = hold ? { ...live, round: hold.round, phase: "villain", stepLabel: hold.stepLabel } : live;
     this.#drawnModel = model;
     this.#drawnGame = hold?.game ?? appSession().store.state.game ?? null;
-    this.#playAreaScroll.beginDraw();
-    this.#environmentScroll.beginDraw();
+    for (const scroll of this.#rowScrolls) scroll.beginDraw();
 
     // The positions cards held under whatever was drawn last — the only place
     // "where a card came from" can still be read once this redraw rebuilds
@@ -3004,7 +2998,6 @@ export class BoardScene extends Phaser.Scene {
         else draw.playArea(ctx, playArea, model);
       });
     if (team) part("team", () => draw.team(ctx, team, model));
-    this.#rowWheelRect = zones.playArea && this.#playAreaScroll.row.canScroll ? zones.playArea : null;
     if (scrolling) {
       this.#drawScrollBands(layout);
       drawTopBand();
@@ -3052,8 +3045,7 @@ export class BoardScene extends Phaser.Scene {
     setPeekTableDock(sideRect);
     // Every zone is laid out: a scrolling row this draw left off the table (the phone's other tabs) stops coasting and
     // stops counting as drawn, before the RT layer's glyphs and pages are worked out from what is drawn.
-    this.#playAreaScroll.endDraw();
-    this.#environmentScroll.endDraw();
+    for (const scroll of this.#rowScrolls) scroll.endDraw();
     this.#layerAssign = null;
     this.#registerLayerHints(layout);
     // Both sheets lay out below the top bar, where the chrome buttons (Report, music, language, dark mode) stay drawn
@@ -4615,11 +4607,9 @@ export class BoardScene extends Phaser.Scene {
     return false;
   }
 
-  /** The scrolling row card `id` is in as last drawn (the play area, or the phone's environment strip), or null. */
+  /** The scrolling row card `id` is in as last drawn (`#rowScrolls`), or null. */
   #scrollRowOf(id: InstanceId): PlayAreaScroll | null {
-    if (this.#playAreaScroll.has(id)) return this.#playAreaScroll;
-    if (this.#environmentScroll.has(id)) return this.#environmentScroll;
-    return null;
+    return this.#rowScrolls.find((scroll) => scroll.has(id)) ?? null;
   }
 
   /**
@@ -4799,9 +4789,7 @@ export class BoardScene extends Phaser.Scene {
       return false;
     if (this.#choiceOpen || this.#overlayCoversTable()) return false;
     // A sideways row keeps the wheel only: a finger's swipe up or down over it still scrolls the table.
-    const own = wheel
-      ? [...this.#frame.innerScroll, ...this.#frame.rowWheels, ...(this.#rowWheelRect ? [this.#rowWheelRect] : [])]
-      : this.#frame.innerScroll;
+    const own = wheel ? [...this.#frame.innerScroll, ...this.#frame.wheelRows] : this.#frame.innerScroll;
     return !own.some(
       (r) => pointer.x >= r.x && pointer.x <= r.x + r.width && pointer.y >= r.y && pointer.y <= r.y + r.height,
     );

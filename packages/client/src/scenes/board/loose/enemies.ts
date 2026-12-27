@@ -3,20 +3,18 @@
 import type { InstanceId } from "@mc/engine";
 import { t } from "../../../i18n/translate.js";
 import { signal, surface, typeRole } from "../../../tokens.js";
-import { bindDragSurface } from "../../../ui/hold-target.js";
-import { setMask } from "../../../ui/rex.js";
-import { clipToViewport } from "../../../ui/scroll-clip.js";
 import { textStyle } from "../../../ui/theme.js";
 import { fitTight, label } from "../../../ui/widgets.js";
 import { overlaps } from "../../../view/attachment-thumbs.js";
 import type { BoardModel, CharacterPanel, VillainPanel } from "../../../view/board-model.js";
+import type { StripItem } from "../../../view/card-strip.js";
 import { settleChipRoom } from "../../../view/engaged-chips.js";
 import { inactiveKeywordNote } from "../../../view/keyword-tags.js";
 import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
 import { looseEnemiesLayout, OTHER_CARD, type LooseEnemiesLayout } from "../../../view/loose-enemies.js";
 import { splitMissionArea } from "../../../view/mission-area-layout.js";
-import { sliceWithin } from "../../../view/play-area-row.js";
 import { drawCharacter, type DrawCharacterOptions } from "../character-panel.js";
+import { openCardStrip, type CardStrip } from "../card-strip.js";
 import type { BoardDrawContext } from "../context.js";
 import { dimAlpha, focusKey } from "../selection.js";
 import type { VillainSpot } from "../zone-drawers.js";
@@ -24,9 +22,7 @@ import {
   drawCompactVillain,
   drawEngagedChip,
   drawEnvironment,
-  drawRowScrollHint,
   drawTileChip,
-  rowHoverSpots,
 } from "../zones.js";
 import { drawAttachmentEdges } from "./attachment-edges.js";
 
@@ -65,6 +61,10 @@ export function drawLooseEnemies(
     return at(lost).minions[0]?.width ?? 80;
   });
   const layout = at(chipRoom);
+  // The environment strip's scroll, which a table of loose cards has no other use for. Opened first, so what is drawn
+  // after it keeps its own press.
+  const minions = openCardStrip(ctx, ctx.environmentScroll, layout.minionArea);
+  const items = model.minions.map((minion, index) => ({ id: minion.instanceId, slot: layout.minions[index]! }));
 
   if (active && layout.villain) drawActiveVillain(ctx, layout.villain, active, model);
   else if (!villainAside) {
@@ -73,17 +73,8 @@ export function drawLooseEnemies(
   }
   others.forEach((other, index) => drawOtherVillain(ctx, layout.others[index]!, other));
   model.environments.forEach((environment, index) => drawEnvironment(ctx, layout.environments[index]!, environment));
-  // Every draw, scrolling or not, so the first minion past the row's edge counts as new and is brought into view.
-  const { selection } = ctx.controller;
-  ctx.environmentScroll.settle(
-    layout.minionArea,
-    model.minions.map((minion) => minion.instanceId),
-    layout.minions,
-    ctx.focusedCard,
-    selection.kind === "targeting" ? selection.action.targets : null,
-  );
-  if (layout.scroll) drawScrollingMinions(ctx, layout, model, maxRows);
-  else drawMinions(ctx, layout, model, maxRows);
+  minions.settle(layout.minionArea, items);
+  drawMinions(ctx, minions, items, layout, model, maxRows);
 }
 
 /** This drawer's rects at the Standard card size, the scenario's areas taken off the foot as the board takes them. */
@@ -182,125 +173,34 @@ function drawVillainTags(
   }
 }
 
-/** Every minion card or tile at its slot, then the chips over them; `offset` is how far the row has scrolled. */
+/**
+ * Every minion card or tile, each with its chip over it, as one sideways scroll when they do not fit. The arrows count
+ * the cards past each edge.
+ */
 function drawMinions(
   ctx: BoardDrawContext,
-  layout: LooseEnemiesLayout,
-  model: BoardModel,
-  maxRows: number,
-  offset = 0,
-): void {
-  // A keyword tag a minion had no room for under its art rides on the chip above it.
-  const dropped = new Map<InstanceId, string>();
-  const slots = layout.minions.map((slot) => ({ ...slot, x: slot.x - offset }));
-  model.minions.forEach((minion, index) => {
-    const options: DrawCharacterOptions = {
-      shape: "card",
-      onTagDropped: (tag) => dropped.set(minion.instanceId, tag),
-    };
-    if (layout.tiles) drawMinionTile(ctx, slots[index]!, layout.band, minion, options);
-    else drawCharacter(ctx, slots[index]!, minion, options);
-  });
-  // After every card, so a chip wider than its own card is never covered by the next one.
-  model.minions.forEach((minion, index) =>
-    drawEngagedChip(ctx, slots[index]!, minion, dropped.get(minion.instanceId), maxRows),
-  );
-}
-
-/**
- * Minions that do not fit, as one sideways scroll: drag, wheel, the edge arrows with a count of what is past them, and
- * focus brought into view. It borrows the environment strip's scroll state, which a table of loose cards has no other
- * use for, so the board already ticks it and finds its cards for focus.
- */
-function drawScrollingMinions(
-  ctx: BoardDrawContext,
+  strip: CardStrip,
+  items: readonly StripItem[],
   layout: LooseEnemiesLayout,
   model: BoardModel,
   maxRows: number,
 ): void {
-  const { scene } = ctx;
-  const scroll = ctx.environmentScroll;
-  const { row } = scroll;
-  const area = layout.minionArea;
-  const ids = model.minions.map((minion) => minion.instanceId);
-  ctx.frame.rowWheels.push(area);
-  scene.input.on("wheel", row.onWheel, row);
-  ctx.frame.regions.push({ destroy: () => scene.input.off("wheel", row.onWheel, row) });
-  // Made first, so the cards drawn after it keep their own presses: a drag that starts between them still scrolls.
-  const ground = scene.add.zone(area.x, area.y, area.width, area.height).setOrigin(0, 0).setInteractive();
-  bindDragSurface(scene, ground, row.drag);
-
-  const drawnAt = row.scrollX;
-  const registered: { readonly id: InstanceId; readonly rect: Rect }[] = [];
-  const rowCtx: BoardDrawContext = {
-    ...ctx,
-    makeTapTarget: (target, id, onTap, _drag, onHover, _clip, modeTap, host) => {
-      registered.push({ id, rect: target });
-      ctx.makeTapTarget(target, id, onTap, row.drag, onHover, undefined, modeTap, host);
+  const chips: (() => void)[] = [];
+  strip.draw(
+    items,
+    (rowCtx, at, index) => {
+      const minion = model.minions[index]!;
+      // A keyword tag a minion had no room for under its art rides on the chip above it.
+      let dropped: string | undefined;
+      const options: DrawCharacterOptions = { shape: "card", onTagDropped: (tag) => (dropped = tag) };
+      if (layout.tiles) drawMinionTile(rowCtx, at, layout.band, minion, options);
+      else drawCharacter(rowCtx, at, minion, options);
+      chips.push(() => drawEngagedChip(rowCtx, at, minion, dropped, maxRows));
+      // After every card, so a chip wider than its own card is never covered by the next one.
+      if (index === items.length - 1) for (const chip of chips) chip();
     },
-  };
-  const before = scene.children.list.length;
-  const hoverSpots = rowHoverSpots(ctx.frame, ids);
-  drawMinions(rowCtx, layout, model, maxRows, drawnAt);
-  // Where each minion's stat badges are drawn, for what lands on one (a boost number).
-  const stats = [...ctx.frame.statRects].filter(([key]) => ids.some((id) => key.startsWith(`${id}:`)));
-  const container = scene.add.container(0, 0, scene.children.list.slice(before));
-  const clip: Rect = { x: area.x - 3, y: area.y, width: area.width + 6, height: area.height };
-  const mask = scene.make.graphics({}, false);
-  mask.fillStyle(0xffffff).fillRect(clip.x, clip.y, clip.width, clip.height);
-  ctx.frame.masks.push(mask);
-  setMask(container, mask, "world");
-
-  const moveSpots = hoverSpots(area);
-  const sized = new Set(ids.filter((id) => ctx.frame.hoverSizeRects.has(id)));
-  const place = (scrollX: number): void => {
-    moveSpots(drawnAt - scrollX);
-    ids.forEach((id, index) => {
-      const slot = layout.minions[index]!;
-      const slice = sliceWithin({ ...slot, x: slot.x - scrollX }, area);
-      if (slice) ctx.frame.hitRects.set(id, slice);
-      else ctx.frame.hitRects.delete(id);
-      if (slice && sized.has(id)) ctx.frame.hoverSizeRects.set(id, slice);
-      else ctx.frame.hoverSizeRects.delete(id);
-    });
-    for (const [key, badge] of stats) {
-      const slice = sliceWithin({ ...badge, x: badge.x + drawnAt - scrollX }, area);
-      if (slice) ctx.frame.statRects.set(key, slice);
-      else ctx.frame.statRects.delete(key);
-    }
-    for (const { id, rect: target } of registered) {
-      const key = focusKey({ kind: "card", instanceId: id });
-      const slice = sliceWithin({ ...target, x: target.x + drawnAt - scrollX }, area);
-      if (slice) ctx.frame.focusRects.set(key, slice);
-      else ctx.frame.focusRects.delete(key);
-    }
-    clipToViewport([container], clip);
-  };
-  place(drawnAt);
-  // The arrows count the cards not wholly in view past each edge.
-  const hint = drawRowScrollHint(
-    ctx,
-    row,
-    area,
-    drawnAt,
-    "minionChevron",
-    {
-      at: (scrollX) => ({
-        left: layout.minions.filter((slot) => slot.x - scrollX < area.x - 0.5).length,
-        right: layout.minions.filter((slot) => slot.x + slot.width - scrollX > area.x + area.width + 0.5).length,
-      }),
-      drawn: () => {},
-      word: () => t("board.minions.more"),
-    },
-    // The row lies on the table's dark ground.
-    { ground: surface.ink.hex, arrow: surface.paper.hex },
+    { chevrons: { key: "minionChevron", look: "fade", outOfSight: { ready: [] } } },
   );
-  row.attach((scrollX) => {
-    container.setX(drawnAt - scrollX);
-    place(scrollX);
-    hint(scrollX);
-    ctx.onRegionScroll();
-  });
 }
 
 /**

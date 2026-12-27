@@ -121,7 +121,7 @@ import {
   shownTopChipsOf,
 } from "../../view/encounter-pile-layout.js";
 import { bandHeightWithMinions, MINION_ROW_MIN_HEIGHT } from "../../view/enemies-band.js";
-import { pileKey, type BoardDrawContext, type BoardFrame } from "./context.js";
+import { pileKey, type BoardDrawContext } from "./context.js";
 import { drawPile, tintRunOut } from "./piles.js";
 import { bindPile } from "./bind-pile.js";
 import { encounterPilesOf } from "../../view/loose-piles.js";
@@ -136,14 +136,10 @@ import {
   separateColumnWidth,
   separatePileBoxes,
   separateRowHeight,
-  sliceWithin,
-  type ReadyOutOfView,
 } from "../../view/play-area-row.js";
 import type { HandScroll } from "../../view/hand-scroll.js";
-import { setMask } from "../../ui/rex.js";
-import { clipToViewport } from "../../ui/scroll-clip.js";
+import { openCardStrip } from "./card-strip.js";
 import { bindDragSurface } from "../../ui/hold-target.js";
-import { onTap } from "../../ui/tap.js";
 import { seatContext } from "../../view/seat-context.js";
 import { seatsHere } from "../../view/seat-gate.js";
 import {
@@ -546,12 +542,9 @@ function drawSingleVillain(
  * scrolls sideways (issue #1310), the way the play area does. Returns the strip's bottom edge.
  */
 function drawEnvironmentStrip(ctx: BoardDrawContext, rect: Rect, villainRect: Rect, model: BoardModel): number {
-  const { scene } = ctx;
   const width = rect.width - 20;
   const top = villainRect.y + villainRect.height;
   const area: Rect = { x: rect.x + 10, y: top, width, height: 0 };
-  // Made first, so the tiles drawn after it keep their own presses: a drag that starts between them still scrolls.
-  const dragSurface = scene.add.zone(area.x, top, width, 0).setOrigin(0, 0);
   const strip = environmentStripLayout(
     area,
     width,
@@ -563,97 +556,18 @@ function drawEnvironmentStrip(ctx: BoardDrawContext, rect: Rect, villainRect: Re
   const { slots } = strip;
   const last = slots[slots.length - 1];
   const bottom = last ? last.y + last.height : top;
-  const ids = model.environments.map((environment) => environment.instanceId);
-  const scroll = ctx.environmentScroll;
-  const selection = ctx.controller.selection;
   const inner: Rect = { ...area, height: bottom - top + ENVIRONMENT_GAP };
-  scroll.settle(
-    inner,
-    strip.scrolls ? ids : [],
-    strip.scrolls ? slots : [],
-    ctx.focusedCard,
-    selection.kind === "targeting" ? selection.action.targets : null,
-  );
-  if (!strip.scrolls) {
-    dragSurface.destroy();
-    model.environments.forEach((environment, index) => drawEnvironment(ctx, slots[index]!, environment));
-    return bottom;
-  }
-  const { row } = scroll;
-  dragSurface.setSize(inner.width, inner.height).setInteractive();
-  bindDragSurface(scene, dragSurface, row.drag);
-
-  // As the play area's scrolling row (`drawPlayArea`): every tap target a tile registers scrolls the strip on a
-  // sideways drag, the tiles move as one masked strip, and a tile answers a tap only while it is wholly in view.
-  const drawnAt = row.scrollX;
-  const registered: { readonly id: InstanceId; readonly rect: Rect }[] = [];
-  const rowCtx: BoardDrawContext = {
-    ...ctx,
-    makeTapTarget: (target, id, onTap, _drag, onHover, _clip, modeTap, host) => {
-      registered.push({ id, rect: target });
-      ctx.makeTapTarget(target, id, onTap, row.drag, onHover, undefined, modeTap, host);
-    },
-  };
-  const before = scene.children.list.length;
-  const hoverSpots = rowHoverSpots(ctx.frame, ids);
-  model.environments.forEach((environment, index) => {
-    const slot = slots[index]!;
-    drawEnvironment(rowCtx, { ...slot, x: slot.x - drawnAt }, environment);
-  });
-  const container = scene.add.container(0, 0);
-  const drawn = scene.children.list.slice(before, -1);
-  if (drawn.length > 0) container.add(drawn);
-  const clip: Rect = { x: inner.x - 3, y: inner.y, width: inner.width + 6, height: inner.height };
-  const mask = scene.make.graphics({}, false);
-  mask.fillStyle(0xffffff).fillRect(clip.x, clip.y, clip.width, clip.height);
-  ctx.frame.masks.push(mask);
-  setMask(container, mask, "world");
-
-  const moveSpots = hoverSpots(inner);
-  const place = (scrollX: number): void => {
-    const shift = drawnAt - scrollX;
-    moveSpots(shift);
-    ids.forEach((id, index) => {
-      const slot = slots[index]!;
-      const slice = sliceWithin({ ...slot, x: slot.x - scrollX }, inner);
-      if (slice) ctx.frame.hitRects.set(id, slice);
-      else ctx.frame.hitRects.delete(id);
-    });
-    for (const { id, rect: target } of registered) {
-      const key = focusKey({ kind: "card", instanceId: id });
-      const slice = sliceWithin({ ...target, x: target.x + shift }, inner);
-      if (slice) ctx.frame.focusRects.set(key, slice);
-      else ctx.frame.focusRects.delete(key);
-    }
-    clipToViewport([container], clip);
-  };
-  place(drawnAt);
-  const hint = drawRowScrollHint(ctx, row, inner, drawnAt, "environmentChevron");
-  row.attach((scrollX) => {
-    container.setX(drawnAt - scrollX);
-    place(scrollX);
-    hint(scrollX);
-    ctx.onRegionScroll();
+  const items = model.environments.map((environment, index) => ({
+    id: environment.instanceId,
+    slot: slots[index]!,
+  }));
+  // Made before the tiles, so they keep their own presses: a drag that starts between them still scrolls.
+  const cards = openCardStrip(ctx, ctx.environmentScroll, inner);
+  cards.settle(inner, strip.scrolls ? items : []);
+  cards.draw(items, (rowCtx, at, index) => drawEnvironment(rowCtx, at, model.environments[index]!), {
+    chevrons: { key: "environmentChevron", look: "fade" },
   });
   return bottom;
-}
-
-/**
- * The hover spots a scrolling row's cards add beside their own rects (an attachment's picture or strip): found by what
- * the draw between the two calls added, then moved with the row, or dropped while scrolled out of view.
- */
-export function rowHoverSpots(frame: BoardFrame, own: readonly InstanceId[]): (inner: Rect) => (shift: number) => void {
-  const before = new Set(frame.hitRects.keys());
-  return (inner) => {
-    const spots = [...frame.hitRects].filter(([id]) => !before.has(id) && !own.includes(id));
-    return (shift) => {
-      for (const [id, rect] of spots) {
-        const slice = sliceWithin({ ...rect, x: rect.x + shift }, inner);
-        if (slice) frame.hitRects.set(id, slice);
-        else frame.hitRects.delete(id);
-      }
-    };
-  };
 }
 
 /** The markers a villain among several carries as words (`drawCompactVillain` draws the same ones). */
@@ -1633,8 +1547,8 @@ export function drawPlayArea(
   paintPanel(g, rect, "rail", "rest");
   // The whole zone takes a sideways drag once the row scrolls: a finger that starts between cards, above or below them
   // or on the caption still scrolls the row. Made first, so every card, arrow and form card drawn after it sits on top
-  // and keeps its own press; switched on below once the row is measured.
-  const dragSurface = scene.add.zone(rect.x, rect.y, rect.width, rect.height).setOrigin(0, 0);
+  // and keeps its own press.
+  const cards = openCardStrip(ctx, ctx.playAreaScroll, rect);
   if (compact) {
     // The tall villain band's strip (TB1): the caption beside the thumbnails, not above them.
     const caption = label(
@@ -1745,16 +1659,12 @@ export function drawPlayArea(
   const now = scene.time.now;
   // Past a readable floor the cards stop shrinking and the row scrolls sideways (issue #119, `view/play-area-row.ts`).
   const { slots } = playAreaRow(inner, model.myPlayArea.length, ctx.cardScale);
-  const ids = model.myPlayArea.map((panel) => panel.instanceId);
-  const selection = ctx.controller.selection;
+  const items = model.myPlayArea.map((panel, index) => {
+    const slot = slots[index]!;
+    return { id: panel.instanceId, slot, x: shuffle.xFor(panel.instanceId, slot.x, now) };
+  });
   const { row } = ctx.playAreaScroll;
-  ctx.playAreaScroll.settle(
-    inner,
-    ids,
-    slots,
-    ctx.focusedCard,
-    selection.kind === "targeting" ? selection.action.targets : null,
-  );
+  cards.settle(inner, items);
   // Ready cards scrolled out of view are counted on their edge's chevron (issue #1519); exhausted ones are not.
   ctx.playAreaScroll.setReady(model.myPlayArea.map((panel) => !panel.exhausted));
   // The header's right end (`view/play-area-header.ts`): the Sort button (#1584), and the count left of it on a row
@@ -1767,7 +1677,7 @@ export function drawPlayArea(
         scene,
         0,
         compact ? rect.y + 4 : rect.y + 6,
-        tPlural("board.playArea.cards", ids.length, { count: ids.length }),
+        tPlural("board.playArea.cards", items.length, { count: items.length }),
         typeRole.label,
         surface.ink.hex,
         ink.label,
@@ -1777,7 +1687,7 @@ export function drawPlayArea(
     rect,
     inner,
     compact,
-    cards: ids.length,
+    cards: items.length,
     sortWords: measureLabel(scene, sortWords),
     countWords: count?.width ?? null,
     captionRight: wideCaption ? wideCaption.x + wideCaption.width : null,
@@ -1786,86 +1696,20 @@ export function drawPlayArea(
   if (header.sort) drawPlayAreaSort(ctx, rect, inner, header.sort, sortWords, row.canScroll ? row.drag : null);
   if (count && header.countX === null) count.destroy();
   else count?.setX(header.countX!);
-  if (!row.canScroll) {
-    ctx.playAreaScroll.trackReady(0);
-    const places = new Map<string, number>();
-    model.myPlayArea.forEach((panel, index) => {
-      const slot = slots[index]!;
-      const x = shuffle.xFor(panel.instanceId, slot.x, now);
-      places.set(panel.instanceId, x);
-      drawCharacter(ctx, { ...slot, x }, panel);
-    });
-    shuffle.drawn(places, now);
-    if (compact) drawCompactPlayNote(scene, inner, slots, model);
-    return;
-  }
-  dragSurface.setInteractive();
-  bindDragSurface(scene, dragSurface, row.drag);
-
-  // Every tap target the cards register (the card, and each attachment strip on it), where it was drawn, so its focus
-  // rect can follow the scroll. A sideways drag that starts on any of them scrolls the row.
-  const drawnAt = row.scrollX;
-  const registered: { readonly id: InstanceId; readonly rect: Rect }[] = [];
-  const rowCtx: BoardDrawContext = {
-    ...ctx,
-    makeTapTarget: (target, id, onTap, _drag, onHover, _clip, modeTap, host) => {
-      registered.push({ id, rect: target });
-      ctx.makeTapTarget(target, id, onTap, row.drag, onHover, undefined, modeTap, host);
+  const scrolls = cards.draw(items, (rowCtx, at, index) => drawCharacter(rowCtx, at, model.myPlayArea[index]!), {
+    chevrons: {
+      key: "playAreaChevron",
+      look: "fade",
+      ready: {
+        at: (scrollX) => ctx.playAreaScroll.trackReady(scrollX),
+        drawn: (side, text) => ctx.frame.readyTabs.set(side, text),
+      },
     },
-  };
-  const before = scene.children.list.length;
-  const hoverSpots = rowHoverSpots(ctx.frame, ids);
-  const places = new Map<string, number>();
-  model.myPlayArea.forEach((panel, index) => {
-    const slot = slots[index]!;
-    const x = shuffle.xFor(panel.instanceId, slot.x, now);
-    places.set(panel.instanceId, x);
-    drawCharacter(rowCtx, { ...slot, x: x - drawnAt }, panel);
   });
-  shuffle.drawn(places, now, drawnAt);
-  // Everything the cards just added, in one strip clipped to the zone: a scroll moves the strip, not the board
-  // (`drawHand` does the same for the phone's hand).
-  const strip = scene.add.container(0, 0);
-  const drawn = scene.children.list.slice(before, -1);
-  if (drawn.length > 0) strip.add(drawn);
-  const clip: Rect = { x: inner.x - 3, y: rect.y, width: inner.width + 6, height: rect.height };
-  const mask = scene.make.graphics({}, false);
-  mask.fillStyle(0xffffff).fillRect(clip.x, clip.y, clip.width, clip.height);
-  ctx.frame.masks.push(mask);
-  setMask(strip, mask, "world");
-
-  // Where each card is now. Its rect is cut to the zone, and a card scrolled off has none, so a ring, a beat or the
-  // focus ring is never drawn over the identity or the other heroes. A mask hides pixels, not hit areas, so a card
-  // answers a tap only while it is wholly inside the zone (`ui/scroll-clip.ts`).
-  const moveSpots = hoverSpots(inner);
-  const place = (scrollX: number): void => {
-    const shift = drawnAt - scrollX;
-    moveSpots(shift);
-    ids.forEach((id, index) => {
-      const slot = slots[index]!;
-      const slice = sliceWithin({ ...slot, x: (places.get(id) ?? slot.x) - scrollX }, inner);
-      if (slice) ctx.frame.hitRects.set(id, slice);
-      else ctx.frame.hitRects.delete(id);
-    });
-    for (const { id, rect: target } of registered) {
-      const key = focusKey({ kind: "card", instanceId: id });
-      const slice = sliceWithin({ ...target, x: target.x + shift }, inner);
-      if (slice) ctx.frame.focusRects.set(key, slice);
-      else ctx.frame.focusRects.delete(key);
-    }
-    clipToViewport([strip], clip);
-  };
-  place(drawnAt);
-  const hint = drawRowScrollHint(ctx, row, inner, drawnAt, "playAreaChevron", {
-    at: (scrollX) => ctx.playAreaScroll.trackReady(scrollX),
-    drawn: (side, text) => ctx.frame.readyTabs.set(side, text),
-  });
-  row.attach((scrollX) => {
-    strip.setX(drawnAt - scrollX);
-    place(scrollX);
-    hint(scrollX);
-    ctx.onRegionScroll();
-  });
+  shuffle.drawn(new Map(items.map((item) => [item.id, item.x])), now, row.scrollX);
+  if (scrolls) return;
+  ctx.playAreaScroll.trackReady(0);
+  if (compact) drawCompactPlayNote(scene, inner, slots, model);
 }
 
 /** A label's width at the label size ("SORT: AS PLAYED" is drawn upper case), measured and thrown away. */
@@ -1933,128 +1777,6 @@ function drawCompactPlayNote(scene: Phaser.Scene, inner: Rect, slots: readonly R
     .text(left, inner.y + inner.height / 2, text, textStyle(typeRole.body, surface.ink.hex, ink.meta))
     .setOrigin(0, 0.5);
   fitText(note, room, typeRole.body.size);
-}
-
-/**
- * A fade and a chevron on whichever edge of a scrolling row (the play area, the phone's environment strip) has more
- * cards past it. The chevron is a button: a tap
- * moves the row most of a zone's width that way, for a mouse with no wheel to hand. Only a real tap (`onTap`): a
- * swipe that lifts over a chevron is the swipe's, and a drag that starts on one scrolls the row like anywhere else in
- * the zone. Returns the redraw for a new scroll position.
- *
- * `ready`, for the play area, counts the ready cards out of view past each edge (issue #1519): the count sits on that
- * edge's chevron, the number over it and the word under it, read across the narrow band from bottom to top. It is part
- * of the chevron, so it is no new focus stop and takes the chevron's tap; exhausted cards are not counted.
- */
-export function drawRowScrollHint(
-  ctx: BoardDrawContext,
-  row: HandScroll,
-  area: Rect,
-  scrollX: number,
-  tapKey: string,
-  ready?: {
-    readonly at: (scrollX: number) => ReadyOutOfView;
-    /** How far a tap on a counted edge scrolls, to the next ready card; null to move a page as usual. */
-    readonly next?: (direction: 1 | -1) => number | null;
-    /** What the edge's tab now reads ("4 ready", or "4" with no room for the word), or null when it shows none. */
-    readonly drawn: (side: "left" | "right", text: string | null) => void;
-    /** What the count is of, for a row that counts something other than ready cards. */
-    readonly word?: (count: number) => string;
-  },
-  /** The fade's colour and the arrow's, for a row lying on a dark ground. */
-  tone: { readonly ground: number; readonly arrow: number } = {
-    ground: skin("rail", "rest").fill,
-    arrow: surface.ink.hex,
-  },
-): (scrollX: number) => void {
-  const readyAt = ready?.at;
-  const { scene } = ctx;
-  const band = 28;
-  const g = scene.add.graphics();
-  const { ground } = tone;
-  const style = { ...textStyle({ ...typeRole.label, size: 26 }, tone.arrow), fontStyle: "bold" };
-  const middle = area.y + area.height / 2;
-  // A counted edge turns its chevron into a dark tab: the number over the chevron and the word running up the band
-  // under it, when there is room for the word. Paper on ink, so it reads over any card art the fade lies on. A row too
-  // short to stack them (the compact strip under a tall villain band) puts the number beside the arrow instead ("4›").
-  const countSize = 16;
-  const stacked = middle - 13 - countSize - 2 >= area.y + 4;
-  const countY = stacked ? middle - 13 - countSize / 2 - 2 : middle;
-  const wordTop = middle + 15;
-  const wordRoom = area.y + area.height - 4 - wordTop - 4;
-  const onTab = (size: number): Phaser.Types.GameObjects.Text.TextStyle => ({
-    ...textStyle({ ...typeRole.label, size }, surface.paper.hex),
-    fontStyle: "bold",
-  });
-  const edges = ([-1, 1] as const).map((direction) => {
-    const x = direction < 0 ? area.x : area.x + area.width - band;
-    const chevron = scene.add.text(x + band / 2, middle, direction < 0 ? "‹" : "›", style).setOrigin(0.5);
-    const count =
-      readyAt === undefined
-        ? null
-        : scene.add.text(x + band / 2, countY, "", onTab(stacked ? countSize : 14)).setOrigin(0.5);
-    const word =
-      count && stacked && wordRoom >= 24
-        ? scene.add
-            .text(x + band / 2, wordTop, "", onTab(typeRole.label.size))
-            .setOrigin(1, 0.5)
-            .setAngle(-90)
-        : null;
-    const zone = scene.add.zone(x, area.y, band, area.height).setOrigin(0, 0).setInteractive({ useHandCursor: true });
-    bindDragSurface(scene, zone, row.drag);
-    const step = (): void => row.scrollBy(ready?.next?.(direction) ?? direction * area.width * 0.8);
-    onTap(zone, step, `${tapKey}:${direction}`);
-    return { direction, x, chevron, zone, count, word };
-  });
-  const shownCounts = { left: -1, right: -1 };
-  const wordFits = { left: false, right: false };
-  const draw = (at: number): void => {
-    g.clear();
-    // Stepped bars, not a gradient fill: a gradient beside a masked layer blanked the board in headless GPU runs
-    // (`drawHandScrollHint`).
-    const steps = 6;
-    const step = band / steps;
-    const counts = readyAt?.(at) ?? null;
-    for (const { direction, x, chevron, zone, count, word } of edges) {
-      const shown = direction < 0 ? at > 0.5 : at < row.maxScroll - 0.5;
-      // Beside the arrow, the number's text carries the arrow itself.
-      chevron.setVisible(shown && (stacked || !(counts && counts[direction < 0 ? "left" : "right"] > 0)));
-      if (zone.input) zone.input.enabled = shown;
-      const side = direction < 0 ? "left" : "right";
-      const n = shown && count && counts ? counts[side] : 0;
-      count?.setVisible(n > 0);
-      if (n !== shownCounts[side]) {
-        chevron.setColor(cssOf(n > 0 ? surface.paper.hex : tone.arrow));
-        if (n > 0) {
-          count?.setText(stacked ? String(n) : direction < 0 ? `‹${n}` : `${n}›`);
-          if (count && !stacked) fitText(count, band - 4, 14);
-          if (word) {
-            // Rotated, the word's width runs down the band. Whole or not at all: where the word is longer than the
-            // room under the chevron ("preparadas" on a phone), the number says it alone rather than "3 prepar…".
-            word.setText(ready?.word?.(n) ?? tPlural("board.playArea.ready", n)).setFontSize(typeRole.label.size);
-            wordFits[side] = word.width <= wordRoom;
-          }
-        }
-      }
-      shownCounts[side] = n;
-      const wordShown = word !== null && n > 0 && wordFits[side];
-      word?.setVisible(wordShown);
-      ready?.drawn(side, n > 0 ? (wordShown ? `${n} ${word.text}` : String(n)) : null);
-      if (!shown) continue;
-      for (let i = 0; i < steps; i++) {
-        g.fillStyle(ground, 0.2 + (0.75 * (i + 1)) / steps);
-        if (direction > 0) g.fillRect(area.x + area.width - band + i * step, area.y, step, area.height);
-        else g.fillRect(area.x + band - (i + 1) * step, area.y, step, area.height);
-      }
-      if (n > 0 && count) {
-        const top = stacked ? count.y - countSize / 2 - 4 : middle - 11;
-        const bottom = wordShown ? wordTop + word.width + 4 : stacked ? middle + 15 : middle + 11;
-        g.fillStyle(surface.ink.hex, 0.92).fillRoundedRect(x + 3, top, band - 6, bottom - top, 5);
-      }
-    }
-  };
-  draw(scrollX);
-  return draw;
 }
 
 /**
