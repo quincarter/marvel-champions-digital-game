@@ -59,6 +59,17 @@ export const RECIPES = {
         .add(fwup(1, { speed: 0.8, peak: 0.06 }), 0.08, 0.3)
         .room(0.3, 0.3),
   },
+  "mat-ends-swap": {
+    level: -24,
+    // Several cards set off close together, and thin out as the slide slows.
+    make(seed) {
+      const mix = new Mix(0.62);
+      [0, 0.05, 0.105, 0.175, 0.265, 0.375].forEach((at, i) =>
+        mix.add(fwup(i + 1, { speed: 1 - i * 0.05, peak: 0.045 }), at, 1 - i * 0.11),
+      );
+      return mix.add(whoosh(0.42, 0.12, seed, { low: 300, high: 1100 }), 0, 0.4).room(0.2, 0.25, 2800);
+    },
+  },
   "card-held-up": {
     level: -25,
     make: (seed) =>

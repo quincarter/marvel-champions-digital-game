@@ -23,6 +23,7 @@ const SOUNDS = {
   "mat-roll": { cueMs: 1080 }, // the mat settles
   "sides-slide-in": { cueMs: 500 }, // the sides stop
   "layout-switch": {},
+  "mat-ends-swap": {},
   "card-held-up": {},
   "card-slams": {},
   "card-dealt": { takes: 3 },
