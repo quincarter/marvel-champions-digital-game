@@ -1,0 +1,578 @@
+/**
+ * Draws a command's motion on a table of loose cards (`view/loose-motion.ts` plans it): a hero's or ally's lunge, a
+ * card held up and thrown, the numbers on what was hit and a defeated card dropping onto its pile.
+ *
+ * The plan is data with a start time, so a redraw (which clears the display list) goes on where it was. While it has not
+ * hit, the Board keeps drawing the table as it was (`heldModel`), so numbers and statuses change at the hit. Nothing
+ * here is interactive: the next press ends it with everything in place, and still does what it was pressed for.
+ */
+import Phaser from "phaser";
+import { cardOf, getInstance, type GameEvent, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
+import { artFor } from "../../../art/art-source.js";
+import { cardArt, drawArt } from "../../../art/card-art.js";
+import { appSession } from "../../../session.js";
+import { accent, signal, surface, typeRole } from "../../../tokens.js";
+import { fillCardShape, strokeCardShape } from "../../../ui/card-frame.js";
+import { cssOf, textStyle } from "../../../ui/theme.js";
+import { fitText } from "../../../ui/widgets.js";
+import { beatsFrom } from "../../../view/beats.js";
+import { faceOf, type BoardModel } from "../../../view/board-model.js";
+import { focusKey } from "../selection.js";
+import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
+import {
+  pileLandsAt,
+  planLooseMotion,
+  stillPlan,
+  type LooseMotionPlan,
+  type MotionAct,
+  type MotionCard,
+  type MotionTone,
+} from "../../../view/loose-motion.js";
+import { clampedProgress, lerp } from "../../../view/motion-math.js";
+import { pileKey, type BoardFrame } from "../context.js";
+
+/** What the Board last drew, as a command lands on it. */
+export interface LooseLanding {
+  readonly frame: BoardFrame;
+  readonly model: BoardModel | null;
+  readonly game: GameState | null;
+}
+
+type Point = { readonly x: number; readonly y: number };
+
+const TONE: Record<MotionTone, number> = { damage: accent.heroRed.hex, threat: signal.cost.hex };
+/** The smallest a moving card is drawn, for a source that is only a tag or an edge. */
+const MIN_CARD_H = 96;
+
+/** What the card is on the table: `before` is the game drawn last, where a card that has just left still stood. */
+function cardFacts(game: GameState, before: GameState | null, id: InstanceId): MotionCard {
+  // A card facedown as a minion (a Drone, one of Maria Hill's Controlled) is an enemy, whatever card it is under. Any
+  // other facedown card is nothing that acts.
+  const facedown = (before && getInstance(before, id)?.facedownAs) ?? getInstance(game, id)?.facedownAs;
+  if (facedown) return { role: facedown.kind === "minion" ? "enemy" : "other", playerId: null };
+  const seat = game.players.find((player) => player.identity.instanceId === id);
+  if (seat) return { role: "hero", playerId: seat.playerId };
+  const instance = getInstance(game, id);
+  const type = cardOf(game, id)?.type;
+  const playerId = instance?.controllerId ?? instance?.ownerId ?? null;
+  if (type === "ally" || type === "event" || type === "upgrade" || type === "support") return { role: type, playerId };
+  if (type === "minion" || type === "villain") return { role: "enemy", playerId: null };
+  // A player's own side scheme goes to its owner's pile.
+  if (type?.endsWith("scheme")) return { role: "scheme", playerId: instance?.ownerId ?? null };
+  return { role: "other", playerId };
+}
+
+const centerOf = (rect: Rect): Point => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
+const between = (a: Point, b: Point, t: number): Point => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) });
+const easeOut = (t: number): number => 1 - (1 - t) ** 2;
+const easeIn = (t: number): number => t * t;
+const easeBoth = (t: number): number => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+const span = (at: number, from: number, to: number): number => clampedProgress(at - from, Math.max(1, to - from));
+
+export class LooseMotion {
+  readonly #scene: Phaser.Scene;
+  readonly #settle: () => void;
+  #plan: LooseMotionPlan | null = null;
+  /** An event held up for a target the last command asked for, however long the pick takes. */
+  #heldUp: InstanceId | null = null;
+  #using: InstanceId | null = null;
+  /** What the piles showed when this plan landed: kept until the card flying to one lands. */
+  #piles: BoardModel | null = null;
+  /** The plan's moments that need a draw: the hit, and each pile's card landing. */
+  #moments: number[] = [];
+  #startedAt = 0;
+  #landing: LooseLanding | null = null;
+  #game: GameState | null = null;
+  /** Where each card and pile was last drawn, kept for the ones the new table no longer has. */
+  #rects = new Map<string, Rect>();
+  #resolved = false;
+  #released = true;
+  /** A draw is due, once no press is down. */
+  #owed = false;
+  /** What waits for the motion to end: a decision's sheet, or Game Over. */
+  #then: (() => void) | null = null;
+  /** Reduced motion: the cards only fade, and nothing waits for that. */
+  #still = false;
+  /** The game drawn as this plan landed, where a card that has since left play still shows the face it had. */
+  #before: GameState | null = null;
+  #cued = 0;
+  /** What this draw put up, each placed from the plan's clock. */
+  #placers: ((at: number) => void)[] = [];
+  #objects: Phaser.GameObjects.GameObject[] = [];
+  /** Called as each moment of the motion comes, by the animation's name. Sounds hang here. */
+  onCue: ((name: string, atMs: number) => void) | null = null;
+  /** The last plan made, for tests and the e2e: the motion itself is on screen for a moment. */
+  lastPlan: LooseMotionPlan | null = null;
+  /** Draws the table. */
+  redraw: () => void = () => undefined;
+
+  constructor(scene: Phaser.Scene, settle: () => void) {
+    this.#scene = scene;
+    this.#settle = settle;
+  }
+
+  get running(): boolean {
+    return this.#plan !== null;
+  }
+
+  /** True while the Board is to draw the table as it was. */
+  get holding(): boolean {
+    return !this.#released;
+  }
+
+  /** True while a decision or Game Over is waiting for the motion to end. */
+  get awaited(): boolean {
+    return this.#then !== null;
+  }
+
+  /** Has `then` run once the motion is over. False, and nothing kept, when there is nothing to wait for. */
+  wait(then: () => void): boolean {
+    if (!this.#plan || this.#still) return false;
+    this.#then = then;
+    return true;
+  }
+
+  /** For the e2e: the last plan, how far into it the clock is, and which of its cards it could place. */
+  debug() {
+    return {
+      plan: this.lastPlan,
+      running: this.running,
+      at: this.#plan ? this.#scene.time.now - this.#startedAt : null,
+      placed: [...this.#rects.keys()],
+    };
+  }
+
+  /** Plans a fresh command's motion, ending whatever still played. `landing` null: nothing is to move. */
+  land(events: readonly GameEvent[], game: GameState, landing: LooseLanding | null): LooseMotionPlan | null {
+    // An event held up for its target carries on from there.
+    const held = this.#heldUp;
+    const using = this.#using;
+    this.#heldUp = null;
+    this.#using = null;
+    // A command landing on a table still held back: what was last drawn is two commands old, so it is not held again.
+    const stale = !this.#released;
+    const cut = this.#plan !== null;
+    this.#drop();
+    // What the motion cut off was still waiting to show is shown now, before this command's own is queued.
+    if (cut) this.#settle();
+    // A hidden page has no frames to move cards in, so nothing is held back for one.
+    if (!landing || globalThis.document?.hidden) return null;
+    let plan = planLooseMotion({
+      events,
+      card: (id) => cardFacts(game, landing.game, id),
+      beats: beatsFrom(events),
+      choicePending: game.pendingChoice !== null,
+      held,
+      using,
+    });
+    this.#still = appSession().settings.reducedMotion;
+    if (plan && this.#still) plan = stillPlan(plan);
+    if (!plan) return null;
+    this.#heldUp = plan.holding;
+    this.#using = plan.using;
+    // Only the used card's name to carry on: nothing moves yet.
+    if (plan.acts.length === 0) return null;
+    this.#plan = plan;
+    this.#piles = landing.model;
+    this.#before = landing.game;
+    this.lastPlan = plan;
+    this.#game = game;
+    this.#landing = stale ? { ...landing, model: null, game: null } : landing;
+    this.#released = plan.releaseAt <= 0 || this.#landing.model === null;
+    this.#resolved = false;
+    this.#cued = 0;
+    this.#rects.clear();
+    this.#remember(landing.frame);
+    this.#startedAt = this.#scene.time.now;
+    const piles = [null, "victory" as const, ...game.players.map((p) => p.playerId)];
+    this.#moments = [plan.releaseAt, ...piles.map((pile) => pileLandsAt(plan, pile))]
+      .filter((at) => at > 0)
+      .sort((a, b) => a - b);
+    this.#scene.input.on(Phaser.Input.Events.POINTER_DOWN, this.#press, this);
+    return plan;
+  }
+
+  /** The model to draw now: the one from before the command until it hits, less the cards already in flight. */
+  heldModel(live: BoardModel): BoardModel {
+    const before = this.#landing?.model;
+    if (!this.#plan) return live;
+    // A seat left mid-command (a look at a teammate ends) is not drawn again for the sake of holding its numbers.
+    if (this.#released || !before || before.perspectiveId !== live.perspectiveId) return this.#withOldPiles(live);
+    const gone = this.#plan.leftHand;
+    // The first pile a card goes to has no place to fly to until it is drawn: see `#withOldPiles`.
+    return gone.size === 0 ? before : { ...before, hand: before.hand.filter((card) => !gone.has(card.instanceId)) };
+  }
+
+  /** A discard pile keeps its old top card and count until the card flying to it lands. */
+  #withOldPiles(live: BoardModel): BoardModel {
+    const before = this.#piles;
+    if (!before) return live;
+    const plan = this.#plan!;
+    const at = this.#scene.time.now - this.#startedAt;
+    let model = live;
+    // A player's own pile only while their seat is still the one shown; the villain's side is everyone's.
+    if (before.perspectiveId === live.perspectiveId && at < pileLandsAt(plan, live.perspectiveId))
+      model = {
+        ...model,
+        myPiles: { ...model.myPiles, discard: before.myPiles.discard },
+        myDiscard: before.myDiscard,
+        myDiscardTop: before.myDiscardTop,
+      };
+    // The first card there has no pile to fly to until the pile is drawn, so only a pile already up is kept as it was.
+    if (before.victoryDisplay.length > 0 && at < pileLandsAt(plan, "victory"))
+      model = { ...model, victoryDisplay: before.victoryDisplay, victoryDisplayTop: before.victoryDisplayTop };
+    if (at < pileLandsAt(plan, null))
+      model = {
+        ...model,
+        encounterPiles: { ...model.encounterPiles, discard: before.encounterPiles.discard },
+        encounterDiscard: before.encounterDiscard,
+        encounterDiscardTop: before.encounterDiscardTop,
+        encounterDiscardTopInstanceId: before.encounterDiscardTopInstanceId,
+      };
+    return model;
+  }
+
+  /** The game that model was drawn from, while it is held. */
+  heldGame(perspectiveId: PlayerId | null): GameState | null {
+    if (this.#released || this.#landing?.model?.perspectiveId !== perspectiveId) return null;
+    return this.#landing.game;
+  }
+
+  /** Ends the motion with everything in place, drawn, and lets what waited for it go on. True when there was any. */
+  finish(): boolean {
+    if (!this.#plan) return false;
+    this.#drop();
+    this.#settle();
+    this.#owed = true;
+    this.#pay();
+    return true;
+  }
+
+  /** A press still down keeps the draw, and what waits, for after its release: it finds the control it went down on. */
+  #pay(): void {
+    if (this.#scene.input.activePointer.isDown) return;
+    if (this.#owed) {
+      this.#owed = false;
+      this.redraw();
+    }
+    const then = this.#then;
+    if (!then || this.#plan) return;
+    this.#then = null;
+    then();
+  }
+
+  reset(): void {
+    this.#drop();
+    this.#owed = false;
+    this.#then = null;
+    this.#heldUp = null;
+    this.#using = null;
+    this.lastPlan = null;
+  }
+
+  #drop(): void {
+    this.#scene.input?.off(Phaser.Input.Events.POINTER_DOWN, this.#press, this);
+    this.#clearDrawn();
+    this.#plan = null;
+    this.#landing = null;
+    this.#game = null;
+    this.#before = null;
+    this.#released = true;
+  }
+
+  #clearDrawn(): void {
+    for (const object of this.#objects) object.destroy();
+    this.#objects = [];
+    this.#placers = [];
+  }
+
+  #press(): void {
+    this.finish();
+  }
+
+  /** Once a frame: moves what is drawn, fires what is due and draws the table at the plan's moments. */
+  tick(): void {
+    this.#pay();
+    const plan = this.#plan;
+    if (!plan) return;
+    const at = this.#scene.time.now - this.#startedAt;
+    while (this.#cued < plan.cues.length && plan.cues[this.#cued]!.at <= at) {
+      const cue = plan.cues[this.#cued++]!;
+      this.onCue?.(cue.name, cue.at);
+    }
+    if (at >= plan.endAt) {
+      this.#drop();
+      this.#owed = true;
+      return this.#pay();
+    }
+    for (const place of this.#placers) place(at);
+    let draw = false;
+    while (this.#moments.length > 0 && this.#moments[0]! <= at) {
+      this.#moments.shift();
+      draw = true;
+    }
+    if (at >= plan.releaseAt) this.#released = true;
+    if (draw) this.redraw();
+  }
+
+  #remember(frame: BoardFrame): void {
+    for (const act of this.#plan?.acts ?? []) {
+      const ids = act.kind === "burst" ? [act.target] : [act.card];
+      if ((act.kind === "lunge" || act.kind === "throw") && act.target) ids.push(act.target);
+      for (const id of ids) {
+        // A card on its way out of a hand or out of play may already show on a pile: it starts where it was.
+        const leaving = this.#plan!.flown.has(id) || this.#plan!.leftHand.has(id);
+        if (leaving && this.#rects.has(id)) continue;
+        const rect =
+          frame.handTurns.get(id)?.rect ??
+          frame.hitRects.get(id) ??
+          frame.focusRects.get(focusKey({ kind: "card", instanceId: id })) ??
+          this.#tagOf(frame, id);
+        if (rect) this.#rects.set(id, rect);
+      }
+    }
+  }
+
+  /** A teammate's card that has no place of its own on screen moves from and to their tag. */
+  #tagOf(frame: BoardFrame, id: InstanceId): Rect | undefined {
+    const instance = this.#game?.instances[id];
+    const seat = this.#game?.players.find((player) => player.playerId === instance?.controllerId);
+    return seat && seat.playerId !== this.#landing?.model?.perspectiveId
+      ? frame.hitRects.get(seat.identity.instanceId)
+      : undefined;
+  }
+
+  #pile(playerId: PlayerId | "victory" | null): Rect | null {
+    const key =
+      playerId === "victory"
+        ? pileKey("victoryDisplay")
+        : playerId === null
+          ? pileKey("encounterDiscard")
+          : pileKey("discard", playerId);
+    return this.#rects.get(key) ?? null;
+  }
+
+  /** Puts up this draw's copy of what is moving. Called at the end of every Board draw. */
+  render(frame: BoardFrame): void {
+    this.#clearDrawn();
+    const plan = this.#plan;
+    if (!plan) return;
+    // Where things stand on the first draw after the command (scrolled into view) holds for the whole motion.
+    if (!this.#resolved) {
+      this.#resolved = true;
+      this.#remember(frame);
+    }
+    // A pile's own place is read every draw: the victory display is only drawn once a card is in it.
+    for (const [key, rect] of frame.pileRects) this.#rects.set(key, rect);
+    const at = this.#scene.time.now - this.#startedAt;
+    for (const act of plan.acts) this.#draw(act);
+    for (const place of this.#placers) place(at);
+  }
+
+  #add<T extends Phaser.GameObjects.GameObject>(object: T): T {
+    this.#objects.push(object);
+    return object;
+  }
+
+  #draw(act: MotionAct): void {
+    const still = appSession().settings.reducedMotion;
+    if (act.kind === "burst") return this.#burst(act, still);
+    const from = this.#rects.get(act.card) ?? null;
+    if (act.kind === "lunge") {
+      const target = this.#rects.get(act.target);
+      if (from && target) this.#lunge(act, from, target);
+      return;
+    }
+    if (act.kind === "spend") {
+      const pile = this.#pile(act.playerId);
+      if (!from) return;
+      const card = this.#card(act.card, from);
+      const to = pile ? centerOf(pile) : { x: from.x + from.width / 2, y: this.#scene.scale.gameSize.height + 80 };
+      this.#placers.push((now) => {
+        const t = easeBoth(span(now, act.start, act.end));
+        const p = between(centerOf(from), to, t);
+        card.setPosition(p.x, p.y).setScale(lerp(1, pile ? pile.height / from.height : 0.6, t));
+        card.setVisible(now < act.end);
+      });
+      return;
+    }
+    if (act.kind === "defeat") {
+      if (!from) return;
+      // Over its old place while the held table still draws it there.
+      const slot = this.#slot(from);
+      const card = this.#card(act.card, from);
+      const pile = this.#pile(act.victory ? "victory" : act.playerId);
+      const rest = centerOf(from);
+      this.#placers.push((now) => {
+        slot.setVisible(!still && !this.#released && now >= act.lift);
+        card.setVisible(now >= act.start && now < act.end);
+        if (still) return void card.setPosition(rest.x, rest.y).setAlpha(1 - span(now, act.start, act.end));
+        const lifted = { x: rest.x, y: rest.y - from.height * 0.18 };
+        const rise = easeOut(span(now, act.lift, act.lift + 200));
+        const drop = easeIn(span(now, act.lift + 200, act.lift + 590));
+        const up = between(rest, lifted, rise);
+        const p = between(up, pile ? centerOf(pile) : { x: rest.x, y: rest.y + from.height }, drop);
+        const landed = pile ? Math.min(1, pile.height / from.height) : 0.5;
+        card.setPosition(p.x, p.y).setScale(lerp(lerp(1, 1.1, rise), landed, drop));
+        card.setAngle(lerp(0, -8, rise) * (1 - drop));
+        card.setAlpha(pile ? 1 : 1 - drop);
+      });
+      return;
+    }
+    this.#throw(act, from);
+  }
+
+  #throw(act: Extract<MotionAct, { kind: "throw" }>, source: Rect | null): void {
+    const { width, height } = this.#scene.scale.gameSize;
+    const tall = Math.round(Math.max(150, Math.min(300, height * 0.32, (width * 0.4) / CARD_ASPECT)));
+    const up: Rect = {
+      x: width / 2 - (tall * CARD_ASPECT) / 2,
+      y: height * 0.46 - tall / 2,
+      width: tall * CARD_ASPECT,
+      height: tall,
+    };
+    const card = this.#card(act.card, up);
+    const from = source ?? up;
+    const fromScale = Math.max(MIN_CARD_H, from.height) / tall;
+    const goal = act.target ? this.#rects.get(act.target) : act.pile ? (this.#pile(act.pile) ?? undefined) : undefined;
+    const goalScale = goal ? Math.max(MIN_CARD_H * 0.8, Math.min(goal.height, tall)) / tall : 1;
+    this.#placers.push((now) => {
+      const rise = act.held ? 1 : easeBoth(span(now, act.start, act.start + 420));
+      const fly = goal ? easeIn(span(now, act.fly, act.hit)) : 0;
+      const risen = between(centerOf(from), centerOf(up), rise);
+      const p = goal ? between(risen, centerOf(goal), fly) : risen;
+      card.setPosition(p.x, p.y).setScale(lerp(lerp(fromScale, 1, rise), goalScale, fly));
+      // Into its target it is gone on the hit; onto a pile it lies there until the end.
+      const gone = act.target ? span(now, act.hit, act.hit + 160) : 0;
+      card.setAlpha(1 - gone).setVisible(now < act.end && gone < 1);
+    });
+  }
+
+  /** The place a card has left, as an empty one on the table. */
+  #slot(rect: Rect): Phaser.GameObjects.Graphics {
+    const slot = this.#add(this.#scene.add.graphics().setDepth(900));
+    fillCardShape(slot.fillStyle(surface.ink.hex, 0.72), rect);
+    return slot;
+  }
+
+  #lunge(act: Extract<MotionAct, { kind: "lunge" }>, from: Rect, target: Rect): void {
+    const scene = this.#scene;
+    const rest = centerOf(from);
+    const goal = centerOf(target);
+    const color = TONE[act.tone];
+    const slot = this.#slot(from);
+    const aim = this.#add(scene.add.graphics().setDepth(905));
+    const card = this.#card(act.card, from);
+    const windAt = act.hit - 520;
+    const goAt = act.hit - 260;
+    const backAt = act.hit + 180;
+    const back = between(rest, goal, -0.08);
+    const struck = between(rest, goal, 0.8);
+    this.#placers.push((now) => {
+      const on = now >= act.start && now < act.end;
+      slot.setVisible(on);
+      card.setVisible(on);
+      aim.clear();
+      if (!on) return;
+      let p = rest;
+      let scale = 1;
+      if (now >= backAt) p = between(struck, rest, easeBoth(span(now, backAt, act.end)));
+      else if (now >= goAt) p = between(back, struck, easeIn(span(now, goAt, act.hit)));
+      else p = between(rest, back, easeOut(span(now, windAt, goAt)));
+      if (now >= windAt && now < backAt) scale = lerp(1, 1.1, easeOut(span(now, windAt, goAt)));
+      else if (now >= backAt) scale = lerp(1.1, 1, span(now, backAt, act.end));
+      card.setPosition(p.x, p.y).setScale(scale);
+      if (now >= goAt) return;
+      // The aim: a dashed line growing from the card to what it is going for.
+      const reach = easeOut(span(now, act.start, act.start + 220));
+      const tip = between(rest, goal, reach);
+      const length = Math.hypot(tip.x - rest.x, tip.y - rest.y);
+      const dashes = Math.max(1, Math.floor(length / 22));
+      for (const [wide, paint] of [
+        [10, surface.ink.hex],
+        [5, color],
+      ] as const) {
+        aim.lineStyle(wide, paint, 1);
+        for (let i = 0; i < dashes; i++) {
+          const a = between(rest, tip, i / dashes);
+          const b = between(rest, tip, (i + 0.6) / dashes);
+          aim.lineBetween(a.x, a.y, b.x, b.y);
+        }
+      }
+      aim.fillStyle(color, 1).fillCircle(tip.x, tip.y, 9);
+      aim.lineStyle(3, surface.ink.hex, 1).strokeCircle(tip.x, tip.y, 9);
+    });
+  }
+
+  #burst(act: Extract<MotionAct, { kind: "burst" }>, still: boolean): void {
+    const rect = this.#rects.get(act.target);
+    if (!rect) return;
+    const scene = this.#scene;
+    const radius = Math.max(30, Math.min(74, Math.min(rect.width, rect.height) * 0.4));
+    const points = Array.from({ length: 22 }, (_, i) => {
+      const r = i % 2 === 0 ? radius : radius * 0.68;
+      const a = (Math.PI * 2 * i) / 22;
+      return new Phaser.Math.Vector2(Math.cos(a) * r * 1.2, Math.sin(a) * r);
+    });
+    const star = scene.add.graphics();
+    star.fillStyle(TONE[act.tone], 1).fillPoints(points, true);
+    star.lineStyle(3, surface.ink.hex, 1).strokePoints(points, true, true);
+    const words = act.texts.map((text, index) => {
+      const size = index === 0 ? radius * 0.72 : radius * 0.32;
+      const label = scene.add
+        .text(0, 0, text, {
+          ...textStyle(typeRole.stat, surface.paper.hex),
+          fontSize: `${Math.round(size)}px`,
+          stroke: cssOf(surface.ink.hex),
+          strokeThickness: 5,
+        })
+        .setOrigin(0.5);
+      label.setY(index === 0 ? 0 : radius * 0.5 + (index - 1) * size);
+      fitText(label, Math.max(radius * 2.2, rect.width), size);
+      return label;
+    });
+    const at = centerOf(rect);
+    const box = this.#add(scene.add.container(at.x, at.y, [star, ...words]).setDepth(998));
+    this.#placers.push((now) => {
+      box.setVisible(now >= act.start && now < act.end);
+      const pop = still ? 1 : span(now, act.start, act.start + 160);
+      box.setScale(still ? 1 : lerp(1.6, 1, easeOut(pop)));
+      box.setAlpha(still ? 1 - span(now, act.start, act.end) : 1 - span(now, act.end - 200, act.end));
+    });
+  }
+
+  /** `instanceId` as a card of its own, the size of `rect`'s card, centered on its container. */
+  #card(instanceId: InstanceId, rect: Rect): Phaser.GameObjects.Container {
+    const scene = this.#scene;
+    const game = this.#game!;
+    const card = cardOf(game, instanceId);
+    const height = Math.max(MIN_CARD_H, rect.height);
+    const width = Math.min(Math.max(rect.width, height * CARD_ASPECT), height * CARD_ASPECT);
+    const local: Rect = { x: -width / 2, y: -height / 2, width, height };
+    const shadow = scene.add.graphics();
+    fillCardShape(shadow.fillStyle(surface.ink.hex, 0.4), { ...local, x: local.x + 8, y: local.y + 10 });
+    // A card that was facedown keeps its back, and its name, to itself even once it has left play.
+    const before = this.#before;
+    const shown = before && getInstance(before, instanceId)?.facedownAs ? before : game;
+    const face = faceOf(shown, instanceId);
+    const source = artFor(card, face);
+    const image = drawArt(scene, cardArt(scene).request(scene, source), local, { fit: "cover" });
+    const frame = scene.add.graphics();
+    if (!image) fillCardShape(frame.fillStyle(surface.parchment.hex, 1), local);
+    strokeCardShape(frame.lineStyle(3, surface.ink.hex, 1), local);
+    const parts: Phaser.GameObjects.GameObject[] = [shadow, ...(image ? [image] : []), frame];
+    if (!image && card && face.kind !== "back") {
+      const name = scene.add
+        .text(0, 0, card.name, {
+          ...textStyle(typeRole.label, surface.ink.hex),
+          align: "center",
+          wordWrap: { width: width - 8 },
+        })
+        .setOrigin(0.5);
+      fitText(name, width - 8, typeRole.label.size);
+      parts.push(name);
+    }
+    const at = centerOf(rect);
+    return this.#add(scene.add.container(at.x, at.y, parts).setDepth(910));
+  }
+}

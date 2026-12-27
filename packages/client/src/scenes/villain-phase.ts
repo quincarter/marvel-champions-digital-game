@@ -260,6 +260,7 @@ import { currentKeyboardHand } from "./board/input.js";
 import { boardKeyActionOf, typingInTextField } from "../view/keyboard-intent.js";
 import { eventOnce } from "../view/event-once.js";
 import { VILLAIN_DOCK_CHANGED, type BoardScene } from "./board.js";
+import { PLAY_SHEET_ANSWERING, playSheetAnswering, playSheetShown } from "../view/play-sheet.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
 import { statusCancelAllowed } from "./status-cancel-confirm.js";
 import { destroyChildren } from "../ui/destroy-children.js";
@@ -593,7 +594,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       // Opened from the table docked beside this phase: the pile owns Escape and B while it is up.
       this.scene.isActive(SCENES.pileView) ||
       this.scene.isActive(SCENES.deckLeft) ||
-      this.scene.isActive(SCENES.schemeFan);
+      this.scene.isActive(SCENES.schemeFan) ||
+      // The sheet of cards in play, in view over this phase. Not while it waits hidden for the walkthrough.
+      playSheetShown();
     this.#route = new FocusRoute(this, {
       blocked,
       // Esc / B on the START gate is Nevermind when End turn can still be taken back; otherwise it hides the phase.
@@ -757,8 +760,10 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       if (!this.#motion.leaving) this.#draw();
     };
     board?.events.on(VILLAIN_DOCK_CHANGED, onDockStep);
+    this.game.events.on(PLAY_SHEET_ANSWERING, onDockStep);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       board?.events.off(VILLAIN_DOCK_CHANGED, onDockStep);
+      this.game.events.off(PLAY_SHEET_ANSWERING, onDockStep);
       this.#hover?.destroy();
       this.#hover = null;
       // Give the table its whole width, its own hand tags and its actions back, whatever closed the phase.
@@ -2277,6 +2282,12 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       // A defend peeks too (#231): the banner's ANSWER brings its docked panel back.
       peeking: this.#peeking && !dockedRecap,
     });
+    // The sheet of cards in play is asking (`board/loose/play-sheet.ts`): a phase that does not stand beside the table
+    // draws nothing, so the villain and schemes the choice may depend on are in view above it.
+    if (playSheetAnswering() && docking !== "rail" && docking !== "band") {
+      boardScene?.setVillainDock(null);
+      return;
+    }
     // A dock too low for the interrupt window's lines and buttons gives way to the full screen (#1655).
     const dockPanel =
       pausedInline && (docking === "band" || docking === "rail")

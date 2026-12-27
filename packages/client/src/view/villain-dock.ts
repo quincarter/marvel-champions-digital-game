@@ -20,6 +20,7 @@
  * Pure: `scenes/board.ts` turns the request into rectangles off its own layout, and `scenes/villain-phase.ts` draws
  * into them.
  */
+import { playSheetAnswering } from "./play-sheet.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
 import { currentTableLayout } from "../table-layouts/index.js";
 import {
@@ -47,7 +48,9 @@ export interface VillainPresentationInput {
 }
 
 export function villainPresentationFor(input: VillainPresentationInput): VillainDockKind {
-  if (input.recap || !input.dockTable) return "full";
+  // The sheet of cards in play, asking a question, takes the player's half: a phase beside the table would leave the
+  // villain and the schemes no room.
+  if (input.recap || !input.dockTable || playSheetAnswering()) return "full";
   const asked = currentTableLayout().villainPhase?.(input.formFactor) ?? null;
   if (asked) return asked === "beside" ? "rail" : "band";
   switch (input.formFactor) {

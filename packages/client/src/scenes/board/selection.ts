@@ -347,13 +347,15 @@ export const focusKey = (target: FocusTarget): string =>
                                     ? "victoryDisplay"
                                     : target.kind === "scenarioArea"
                                       ? `scenarioArea:${target.name}`
-                                      : target.kind === "identityNotes"
-                                        ? `identityNotes:${target.instanceId}`
-                                        : target.kind === "playAreaSort"
-                                          ? "playAreaSort"
-                                          : target.kind === "handSort"
-                                            ? "handSort"
-                                            : target.kind;
+                                      : target.kind === "playGroup"
+                                        ? `playGroup:${target.group}`
+                                        : target.kind === "identityNotes"
+                                          ? `identityNotes:${target.instanceId}`
+                                          : target.kind === "playAreaSort"
+                                            ? "playAreaSort"
+                                            : target.kind === "handSort"
+                                              ? "handSort"
+                                              : target.kind;
 
 /**
  * Re-aims the engine's example command at the target the player picked. Only

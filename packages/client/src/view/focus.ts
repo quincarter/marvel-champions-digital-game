@@ -13,6 +13,7 @@
  * then the one control that ends your turn.
  */
 
+import type { PlayGroup } from "./play-sheet.js";
 import type { InstanceId } from "@mc/engine";
 import type { BasicAction, Highlights } from "./highlights.js";
 
@@ -43,6 +44,8 @@ export type FocusTarget =
   | { readonly kind: "scenarioArea"; readonly name: string }
   /** The play area's Sort button (#1584): Enter steps the play area to its next order. A stop after the table's cards. */
   | { readonly kind: "playAreaSort" }
+  /** A group's heading in the play area of loose cards: Enter opens every card in play. A stop after the table's cards. */
+  | { readonly kind: "playGroup"; readonly group: PlayGroup }
   /** The "+N" on a bare identity card: Enter opens Inspect, which lists what the card had no room to say. */
   | { readonly kind: "identityNotes"; readonly instanceId: InstanceId }
   /** The hand's Sort button (#1584): Enter steps the hand to its next order. A stop just after the hand's cards. */
@@ -108,6 +111,8 @@ export type FocusMode =
       readonly playAreaSort?: true;
       /** The identity drawing a "+N" over its card: a stop before the table's cards. */
       readonly identityNotes?: InstanceId;
+      /** The play area's group headings as drawn, in order. */
+      readonly playGroups?: readonly PlayGroup[];
       /** True while the hand draws its Sort button (#1584): a stop just after the hand. */
       readonly handSort?: true;
       /** True while the action bar draws Undo, so it is a stop just before End turn. */
@@ -190,6 +195,7 @@ export function focusOrder(mode: FocusMode, marks: Highlights | null): readonly 
     ...(mode.discard ? [{ kind: "discard" as const }] : []),
     ...(mode.identityNotes ? [{ kind: "identityNotes" as const, instanceId: mode.identityNotes }] : []),
     ...tableCards,
+    ...(mode.playGroups ?? []).map((group) => ({ kind: "playGroup" as const, group })),
     ...(mode.playAreaSort ? [{ kind: "playAreaSort" as const }] : []),
     ...(mode.scenarioAreas ?? []).map((name) => ({ kind: "scenarioArea" as const, name })),
     ...(mode.victoryDisplay ? [{ kind: "victoryDisplay" as const }] : []),

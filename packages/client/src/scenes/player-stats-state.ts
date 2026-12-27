@@ -120,6 +120,7 @@ export const UNDER_STATS: readonly string[] = [
   SCENES.pileView,
   SCENES.deckLeft,
   SCENES.schemeFan,
+  SCENES.playSheet,
   SCENES.evidence,
   SCENES.campaignBeat,
   SCENES.teamUpInfo,
