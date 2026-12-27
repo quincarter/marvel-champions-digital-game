@@ -5,12 +5,13 @@ import { McSettingsLayoutsStyles } from "./mc-settings-layouts.styles.js";
 
 /**
  * # Settings layouts
- * The Table view row: its title, a line about it (or why the layout picked is not here, announced as it changes) and the
- * table layouts as tiles (`mc-layout-picker`, stops `row:<id>:<layoutId>`).
+ * The Table view row: its title, a line about it (or why the layout picked is not here, announced as it changes) and
+ * the table layouts as tiles (`mc-layout-picker`, stops `row:<id>:<layoutId>`).
  *
  * @element mc-settings-layouts
  * @prop input - The `layouts` row of `SettingsRowInput`.
- * @fires mc-settings - `{ type: "press", key: "<id>:<layoutId>" }` for the tile pressed.
+ * @fires mc-pressed - From the tile pressed, with `{ type: "press", key: "<id>:<layoutId>" }` as its action:
+ *   `mc-settings-sections` raises it as `mc-settings`.
  */
 export class McSettingsLayouts extends LitElement {
   static override styles = McSettingsLayoutsStyles;

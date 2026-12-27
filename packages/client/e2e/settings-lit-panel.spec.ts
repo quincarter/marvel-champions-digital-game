@@ -182,6 +182,9 @@ test("the arrows keep to their line, and Down from a tab opens on the page's fir
   for (let i = 0; i < 6; i++) await pressKey(page, "ArrowLeft");
   await pressKey(page, "ArrowUp");
   expect(await focusOf(page)).toBe("search-toggle");
+  // And Down from it is the open tab, not the one drawn under it.
+  await pressKey(page, "ArrowDown");
+  expect(await focusOf(page)).toBe("tab:sound");
   // Up from the first setting is the open tab, whatever tab is drawn over it.
   await pressKey(page, "ArrowDown");
   await pressKey(page, "f");
@@ -274,6 +277,12 @@ test("an option scrolled out of sight still steps along its row", async ({ page 
   await pressKey(page, "ArrowRight");
   expect(await focusOf(page)).not.toBe(option);
   expect(await focusOf(page)).toMatch(/^row:card-size:/);
+  // With nothing that way, the press still brings the setting back on screen.
+  await page.locator('[data-key="settings-body"]').evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  for (let i = 0; i < 6; i++) await pressKey(page, "ArrowRight");
+  await page.locator('[data-key="settings-body"]').evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await pressKey(page, "ArrowRight");
+  await expect(body(page).locator(`[data-stop="${await focusOf(page)}"]`)).toBeInViewport();
 });
 
 for (const [locale, width] of [
@@ -347,15 +356,22 @@ test("a large phone held sideways: Settings fills the screen", async ({ page }, 
   expect(paper.width).toBe(932);
 });
 
-for (const locale of ["en-US", "es-ES"]) {
-  test.describe(locale, () => {
+// 320 is the narrowest phone there is: its tab words may be smaller than elsewhere, never cut.
+for (const [locale, phoneWidth, smallest] of [
+  ["en-US", 360, 11],
+  ["es-ES", 360, 11],
+  ["en-US", 320, 9],
+  ["es-ES", 320, 9],
+] as const) {
+  test.describe(`${locale}, a phone ${phoneWidth} px wide`, () => {
     test.use({ locale });
 
     test("all six tabs fit on the bar, open their own page and leave nothing off the side, and Close closes", async ({
       page,
     }, info) => {
       const phone = info.project.name === "phone";
-      if (phone) await page.setViewportSize({ width: 360, height: 667 });
+      test.skip(!phone && phoneWidth === 320, "the desktop run is at its own size");
+      if (phone) await page.setViewportSize({ width: phoneWidth, height: 667 });
       await openApp(page, "screen=settings", { landing: "SettingsOverlay" });
       await expect(body(page)).toBeVisible();
       const press = async (stop: string) => {
@@ -376,13 +392,18 @@ for (const locale of ["en-US", "es-ES"]) {
       await expect(body(page).locator(".hint mc-glyph")).toBeVisible();
       // Every word whole and readable: a tab too narrow for its word shrinks it, then cuts it with an ellipsis.
       for (const label of await tabs.locator(".label").all()) {
-        const drawn = await label.evaluate((element) => ({
-          word: element.textContent,
-          cut: element.scrollWidth - element.clientWidth,
-          size: Number.parseFloat(getComputedStyle(element).fontSize),
-        }));
-        expect(drawn.cut, `${drawn.word} is cut`).toBeLessThanOrEqual(0);
-        expect(drawn.size, `${drawn.word} is too small`).toBeGreaterThanOrEqual(11);
+        const drawn = await label.evaluate((element) => {
+          const word = document.createRange();
+          word.selectNodeContents(element);
+          return {
+            word: element.textContent,
+            // In fractions: a tenth of a pixel is enough for the ellipsis, and `scrollWidth` rounds it away.
+            cut: word.getBoundingClientRect().width - element.getBoundingClientRect().width,
+            size: Number.parseFloat(getComputedStyle(element).fontSize),
+          };
+        });
+        expect(drawn.cut, `${drawn.word} is cut`).toBeLessThan(0.05);
+        expect(drawn.size, `${drawn.word} is too small`).toBeGreaterThanOrEqual(smallest);
       }
 
       for (const id of ["cards", "display", "sound", "guide", "more", "gameplay"]) {

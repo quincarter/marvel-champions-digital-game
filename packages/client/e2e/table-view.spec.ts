@@ -35,10 +35,16 @@ const picked = (page: Page, key: string) =>
     return pressed(tile) || (tile.shadowRoot ? pressed(tile.shadowRoot) : false);
   });
 
-const openShippedTable = (page: Page): Promise<void> => openTable(page, "unlock=all");
+const settingsFocus = (page: Page) =>
+  page.evaluate(
+    () =>
+      (
+        window as unknown as { __mcFocusState: Record<string, (() => { focus: string | null }) | undefined> }
+      ).__mcFocusState["SettingsOverlay"]?.().focus ?? null,
+  );
 
-async function openTable(page: Page, query = "unlock=all&tableLayouts=test"): Promise<void> {
-  await openApp(page, query);
+async function openTable(page: Page, layouts: "test" | "shipped"): Promise<void> {
+  await openApp(page, layouts === "test" ? "unlock=all&tableLayouts=test" : "unlock=all");
   await startGame(page, { scenarioId: "rhino", decks: ["core-spider-man-justice"], seed: 7 });
   await declineMulligans(page);
   await settle(page);
@@ -47,7 +53,7 @@ async function openTable(page: Page, query = "unlock=all&tableLayouts=test"): Pr
 test("picks a layout from the table, which stays live, shows it at once and keeps it", async ({ page }) => {
   test.setTimeout(150_000);
   const errors = trackPageErrors(page);
-  await openTable(page);
+  await openTable(page, "test");
   const before = await zoneRect(page, "playArea");
   // Holding the table smaller is not a new size: no scene lays itself out again for it.
   await page.evaluate(() => {
@@ -80,7 +86,7 @@ test("picks a layout from the table, which stays live, shows it at once and keep
   await clickFocus(page, "tableView");
   await expect.poll(() => picked(page, OTHER)).toBe(true);
 
-  await openTable(page);
+  await openTable(page, "test");
   await clickFocus(page, "tableView");
   await expect.poll(() => picked(page, OTHER)).toBe(true);
   expect(errors).toEqual([]);
@@ -89,7 +95,7 @@ test("picks a layout from the table, which stays live, shows it at once and keep
 test("opens from Pause and goes back to it, and leads on to the same choice in Settings", async ({ page }) => {
   test.setTimeout(150_000);
   const errors = trackPageErrors(page);
-  await openTable(page);
+  await openTable(page, "test");
   const before = await zoneRect(page, "playArea");
   await pressKey(page, "Escape");
   await stop(page, "table-view").click();
@@ -104,8 +110,33 @@ test("opens from Pause and goes back to it, and leads on to the same choice in S
   await scene(page, "SettingsOverlay", true);
   const tile = stop(page, "row:table-layout:dev-mirror");
   await expect(tile).toBeInViewport();
+  // The ring waits on the layout in use, for a keyboard or a pad.
+  await waitFor(
+    async () => ((await settingsFocus(page)) === "row:table-layout:classic" ? true : null),
+    "the layout row",
+  );
   await tile.click();
   await expect.poll(() => picked(page, "row:table-layout:dev-mirror")).toBe(true);
+  if (!isPhonePage(page)) {
+    // Down goes to the very next line of settings, though its options stand far to the tile's right.
+    // A press may only bring back the ring that the mouse hid, on the tile it was on.
+    for (let i = 0; i < 3 && (await settingsFocus(page))?.startsWith("row:table-layout:"); i++)
+      await pressKey(page, "ArrowDown");
+    const passed = await page.locator('[data-stop^="row:"]').evaluateAll(
+      (stops, focus) => {
+        const ring = stops.find((el) => el.getAttribute("data-stop") === focus)!.getBoundingClientRect();
+        const tiles = stops.filter((el) => el.getAttribute("data-stop")!.startsWith("row:table-layout:"));
+        const foot = Math.max(...tiles.map((el) => el.getBoundingClientRect().bottom));
+        if (ring.top < foot - 8) return ["still on the tiles"];
+        return stops
+          .map((el) => ({ key: el.getAttribute("data-stop"), box: el.getBoundingClientRect() }))
+          .filter(({ box }) => box.top >= foot && box.bottom <= ring.top + 4)
+          .map(({ key }) => key);
+      },
+      await settingsFocus(page),
+    );
+    expect(passed).toEqual([]);
+  }
   // The table under Settings switches too, not only the setting.
   if (!isPhonePage(page)) await expect.poll(async () => (await zoneRect(page, "playArea"))?.x).not.toBe(before!.x);
   expect(errors).toEqual([]);
@@ -170,7 +201,7 @@ test("on a game centred in its window (Couch mode, a fixed resolution) a resize 
 test("a swipe of the phone's panel that lifts over Done or a layout presses neither", async ({ page }) => {
   test.skip(!isPhonePage(page), "a finger's lift is the phone's case");
   test.setTimeout(120_000);
-  await openTable(page);
+  await openTable(page, "test");
   await clickFocus(page, "tableView");
   await expect.poll(() => tableShare(page)).toBeLessThan(0.75);
   const all = (await stop(page, "all-settings").boundingBox())!;
@@ -195,18 +226,22 @@ test("the keyboard and a pad open it, pick and close it", async ({ page }) => {
   test.setTimeout(150_000);
   const errors = trackPageErrors(page);
   await installPad(page);
-  await openTable(page);
+  await openTable(page, "test");
 
   await pressKey(page, "Shift+KeyV");
   await expect(panel(page)).toBeVisible();
   await scene(page, "TableViewOverlay", true);
   // The test layout is the last of them, however many the game ships.
-  const layouts = await page.locator('[data-stop^="layout:"]').count();
-  // The first arrow only shows where the focus is.
+  const [row, column] = await page.locator('[data-stop^="layout:"]').evaluateAll((tiles) => {
+    const boxes = tiles.map((tile) => tile.getBoundingClientRect());
+    const places = (side: "x" | "y") => [...new Set(boxes.map((box) => Math.round(box[side])))].sort((a, b) => a - b);
+    const last = boxes.at(-1)!;
+    return [places("y").indexOf(Math.round(last.y)), places("x").indexOf(Math.round(last.x))] as const;
+  });
+  // The first press only shows where the focus is.
   await pressKey(page, "ArrowRight");
-  // Two tiles a row.
-  for (let row = 1; row < Math.ceil(layouts / 2); row++) await pressKey(page, "ArrowDown");
-  if (layouts % 2 === 0) await pressKey(page, "ArrowRight");
+  for (let i = 0; i < row; i++) await pressKey(page, "ArrowDown");
+  for (let i = 0; i < column; i++) await pressKey(page, "ArrowRight");
   await pressKey(page, "Enter");
   await expect.poll(() => picked(page, OTHER)).toBe(true);
   await pressKey(page, "Escape");
@@ -225,7 +260,7 @@ test("the keyboard and a pad open it, pick and close it", async ({ page }) => {
 test("makes way for a notice that opens by itself, which can then be answered", async ({ page }) => {
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
-  await openTable(page);
+  await openTable(page, "test");
   await clickFocus(page, "tableView");
   await expect.poll(() => tableShare(page)).toBeLessThan(0.75);
   await page.evaluate(() =>
@@ -263,7 +298,7 @@ test("opens over a replay too, and Escape goes back to it", async ({ page }) => 
 test("offers every layout the game ships, today's table first", async ({ page }) => {
   test.setTimeout(150_000);
   const errors = trackPageErrors(page);
-  await openShippedTable(page);
+  await openTable(page, "shipped");
   await clickFocus(page, "tableView");
   await expect(panel(page)).toBeVisible();
   const tiles = page.locator('[data-stop^="layout:"]');
