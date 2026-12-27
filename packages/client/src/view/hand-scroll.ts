@@ -18,7 +18,12 @@ import type { Rect } from "./layout.js";
 export interface RowDrag {
   onDrag(deltaX: number): void;
   onDragEnd(velocityPxPerMs: number): void;
+  /** A press landed on the row. Stops a flick still carrying it, and is true when it was: that press picks no card. */
+  onPress(): boolean;
 }
+
+/** Slower than this (px/ms) a coasting row looks still, and a press on a card in it means the card. */
+const CATCH_SPEED = 0.1;
 
 /** How long a glide to a card takes (`glideIntoView`). */
 export const GLIDE_MS = 220;
@@ -61,6 +66,11 @@ export class HandScroll {
       this.scrollBy(-deltaX);
     },
     onDragEnd: (velocityPxPerMs) => this.#momentum.start(-velocityPxPerMs),
+    onPress: () => {
+      const moving = this.#momentum.speed > CATCH_SPEED;
+      this.#momentum.stop();
+      return moving;
+    },
   };
 
   /** With `wheelWithinX`, a wheel gesture only scrolls the row while the pointer is between its left and right edges too. */

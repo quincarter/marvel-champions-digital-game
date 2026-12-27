@@ -5744,6 +5744,7 @@ export class BoardScene extends Phaser.Scene {
       onHoldPeek: (pointer) => this.#startPeek(id, pointer),
       onDrag: drag?.onDrag,
       onDragEnd: drag?.onDragEnd,
+      onPress: drag?.onPress,
       key: id as string,
       onHover,
       clip,

@@ -40,6 +40,8 @@ export interface HoldTargetHandlers {
   onDrag?: ((deltaX: number) => void) | undefined;
   /** The drag ended at this speed (px/ms, signed like `onDrag`'s delta) — what a flick coasts from. */
   onDragEnd?: ((velocityPxPerMs: number) => void) | undefined;
+  /** Asked as a press begins: true when it stopped a gliding row (`RowDrag.onPress`), and so is no tap and no hold. */
+  onPress?: (() => boolean) | undefined;
   /**
    * What this control *is*, stable across redraws — a card's instance id.
    * Without one, a zone recreated mid-press cannot tell it is the same control
@@ -58,7 +60,7 @@ interface LivePress {
 const livePresses = new WeakMap<Phaser.Input.Pointer, LivePress>();
 
 export function bindHoldTarget(scene: Phaser.Scene, zone: Phaser.GameObjects.Zone, handlers: HoldTargetHandlers): void {
-  const { onInspect, onHoldPeek, onDrag, onDragEnd, key } = handlers;
+  const { onInspect, onHoldPeek, onDrag, onDragEnd, onPress, key } = handlers;
 
   /** The press that began on this very zone, which it always has a claim on. */
   let own: HoldGesture | null = null;
@@ -81,6 +83,7 @@ export function bindHoldTarget(scene: Phaser.Scene, zone: Phaser.GameObjects.Zon
     noteHold(`phaser down (${began}${key ? `, ${key}` : ""})`);
     if (onDrag) followDrag(scene, pointer, gesture, onDrag, onDragEnd);
     if (began === "inspect") onInspect?.();
+    else if (onPress?.()) return gesture.caught();
     if (began !== "arm") return;
     // Deliberately not cancelled on `pointerout` — on a touch screen that fires
     // for a thumb rolling a few pixels past a card's edge — nor when this zone
@@ -139,12 +142,13 @@ export function bindHoldTarget(scene: Phaser.Scene, zone: Phaser.GameObjects.Zon
 export function bindDragSurface(
   scene: Phaser.Scene,
   zone: Phaser.GameObjects.Zone,
-  drag: { onDrag(deltaX: number): void; onDragEnd(velocityPxPerMs: number): void },
+  drag: { onDrag(deltaX: number): void; onDragEnd(velocityPxPerMs: number): void; onPress?(): boolean },
 ): void {
   zone.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
     const gesture = new HoldGesture({ canInspect: false, canDrag: true });
     livePresses.set(pointer, { downTime: pointer.downTime, key: undefined, gesture });
     gesture.down(pointer.x, pointer.y, pointer.rightButtonDown());
+    drag.onPress?.();
     // Once it is a drag, the scene's tap router must not read its release as a tap on a control the surface is under
     // (a chevron's own tap, after a mouse drag that started and ended on it).
     const onDrag = (deltaX: number): void => {

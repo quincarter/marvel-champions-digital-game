@@ -254,6 +254,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
         onInspect: () => inspect(id),
         onDrag: drag?.onDrag,
         onDragEnd: drag?.onDragEnd,
+        onPress: drag?.onPress,
         key: id as string,
         onHover,
         clip,
