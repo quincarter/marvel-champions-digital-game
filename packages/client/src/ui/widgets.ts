@@ -47,7 +47,7 @@ import {
   statBadgeGeometry,
   type ChipReach,
 } from "./stat-badge-geometry.js";
-import { noteTapFired, registerTap, tapId } from "./tap.js";
+import { noteTapFired, registerTap, tapId, releaseIsVoid } from "./tap.js";
 // The only rexUI import in the app. See ui/rex.ts for why the components
 // are constructed directly instead of through `RexUIPlugin`.
 import { bindHoldTarget } from "./hold-target.js";
@@ -233,7 +233,7 @@ export function addRowTapZone(
   });
   zone.on("pointerout", () => press.cancel());
   const fire = (pointer: Phaser.Input.Pointer): void => {
-    if (options.enabled === false || options.suppressClick?.()) return;
+    if (releaseIsVoid(scene, pointer) || options.enabled === false || options.suppressClick?.()) return;
     const clip = options.clip?.() ?? null;
     if (clip && !pointInRect(pointer.x, pointer.y, clip)) return;
     noteTapFired(scene, pointer);
@@ -368,7 +368,7 @@ export class McButton {
     if (options.underlay) paintPanel(options.underlay, rect, options.kind, this.state);
     this.#graphics = scene.add.graphics();
     this.#label = scene.add
-      .text(0, 0, caseOf(options.type, options.label), textStyle(options.type, 0))
+      .text(0, 0, caseOf(options.type, options.label), { ...textStyle(options.type, 0), align: "center" })
       .setOrigin(0.5, 0.5);
     this.#value = options.value
       ? scene.add.text(0, 0, options.value, textStyle(options.type, 0)).setOrigin(1, 0.5)
@@ -427,6 +427,7 @@ export class McButton {
 
   /** The press is a tap on this button (seen by it, or completed by the tap router): run it if it is available. */
   #fire(pointer: Phaser.Input.Pointer): void {
+    if (releaseIsVoid(this.#scene, pointer)) return;
     if (this.#options.enabled === false) {
       this.#options.onUnavailablePress?.();
       return;
@@ -569,7 +570,7 @@ export class McButton {
       );
     // No label ever runs past its own control: a button that says
     // "REMOVE THIS SEA" is worse than one that says it a point smaller.
-    const room = rect.width - inset - insetRight - (hasValue ? 40 : rect.width <= 44 ? 4 : 16);
+    const room = rect.width - inset - insetRight - (hasValue ? 40 : rect.width <= 44 ? 4 : rect.width < 90 ? 8 : 16);
     this.#fitLabel(room);
     this.#value?.setColor(cssOf(s.text, s.textAlpha)).setPosition(rect.x + rect.width - 12, rect.y + rect.height / 2);
   }
@@ -577,13 +578,19 @@ export class McButton {
   /** The label in `room` wide: shrunk to one line, or wrapped (and, with `wrapFit`, no taller than the button). */
   #fitLabel(room: number): void {
     const { rect, type, wrap, wrapFit } = this.#options;
-    if (!wrap) return void fitText(this.#label, room, type.size);
+    if (!wrap) {
+      // A redraw starts from the type's own letter spacing, which the last fit may have dropped.
+      const spacing = type.letterSpacing ?? 0;
+      if (this.#label.letterSpacing !== spacing) this.#label.setLetterSpacing(spacing);
+      return void fitTight(this.#label, room, type.size);
+    }
     if (wrapFit) this.#label.setFontSize(type.size);
     this.#label.setWordWrapWidth(room).setAlign("center");
     if (!wrapFit) return;
-    // A wrapped label that runs taller than its button (three lines in a half-width button) steps down a point at a
-    // time until it fits, never below the caption floor.
-    for (let size = type.size - 1; this.#label.height > rect.height - 4 && size >= CAPTION_FLOOR; size--) {
+    // A wrapped label that runs taller than its button (three lines in a half-width button), or has a word wider than
+    // it, steps down a point at a time until it fits, never below the caption floor.
+    const over = (): boolean => this.#label.height > rect.height - 4 || this.#label.width > room;
+    for (let size = type.size - 1; over() && size >= CAPTION_FLOOR; size--) {
       this.#label.setFontSize(size);
     }
   }

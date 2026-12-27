@@ -19,6 +19,7 @@ vi.mock("phaser", () => ({
 }));
 
 import type Phaser from "phaser";
+import { bindHoldTarget } from "./hold-target.js";
 import { addPressShield } from "./press-shield.js";
 import { onTap } from "./tap.js";
 
@@ -45,6 +46,7 @@ function fakeScene() {
       setInteractive: () => self,
       getWorldTransformMatrix: () => ({ tx: RECT.x, ty: RECT.y, scaleX: 1, scaleY: 1 }),
       getIndexList: () => [sorted ? self.order : drawn.indexOf(self)],
+      getBounds: () => RECT,
     });
     drawn.push(self);
     self.scene = scene;
@@ -74,7 +76,23 @@ function fakeScene() {
     onTap(made as unknown as Phaser.GameObjects.Zone, tapped);
     return tapped;
   };
-  return { scene: scene as unknown as Phaser.Scene, zone, button, press };
+  /**
+   * A press with what a finger or the system does to it. `seen: false` is a press only the scene hears, as when the
+   * zones were drawn again under the finger.
+   */
+  const gesture = (
+    object: EventEmitter,
+    { canceled = false, path = [] as number[], seen = true, touch = true } = {},
+  ): void => {
+    const pointer = { id: 1, x: 20, y: 20, downTime: 5, upTime: 60, wasTouch: touch, wasCanceled: false, button: 0 };
+    if (seen) object.emit("pointerdown", { ...pointer, rightButtonDown: () => false });
+    input.emit("pointerdown", pointer, [object]);
+    for (const x of path) input.emit("pointermove", Object.assign(pointer, { x, isDown: true }));
+    pointer.wasCanceled = canceled;
+    if (seen) object.emit("pointerup", pointer);
+    input.emit("pointerup", pointer, [object]);
+  };
+  return { scene: scene as unknown as Phaser.Scene, zone, button, press, gesture };
 }
 
 describe("a press in the frame that draws a panel, when only its shield can be hit yet", () => {
@@ -115,5 +133,40 @@ describe("a press in the frame that draws a panel, when only its shield can be h
     const tapped = button(20);
     press(zone(30));
     expect(tapped).not.toHaveBeenCalled();
+  });
+});
+
+describe("a release that is no press", () => {
+  const control = () => {
+    const made = fakeScene();
+    const zone = made.zone(20);
+    const tapped = vi.fn();
+    onTap(zone as unknown as Phaser.GameObjects.Zone, tapped);
+    return { ...made, control: zone, tapped };
+  };
+
+  it("is a touch the system cancelled", () => {
+    const { control: zone, tapped, gesture } = control();
+    gesture(zone, { canceled: true });
+    expect(tapped).not.toHaveBeenCalled();
+    gesture(zone);
+    expect(tapped).toHaveBeenCalledTimes(1);
+  });
+
+  it("is a finger that swiped out and came back", () => {
+    const { control: zone, tapped, gesture } = control();
+    gesture(zone, { path: [70, 20] });
+    expect(tapped).not.toHaveBeenCalled();
+  });
+
+  it("is a cancelled touch on a card no zone saw go down", () => {
+    const { scene, zone, gesture } = fakeScene();
+    const card = zone(20);
+    const tapped = vi.fn();
+    bindHoldTarget(scene, card as unknown as Phaser.GameObjects.Zone, { onTap: tapped, key: "card" });
+    gesture(card, { canceled: true, seen: false });
+    expect(tapped).not.toHaveBeenCalled();
+    gesture(card, { seen: false });
+    expect(tapped).toHaveBeenCalledTimes(1);
   });
 });
