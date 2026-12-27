@@ -13,6 +13,7 @@ import {
   waitForText,
 } from "../../helpers.js";
 import { gameFacts, hook, openApp, type Rect } from "../../wave6-helpers-b.js";
+import { teamUpGone } from "../layout-helpers.js";
 import { cardRect, centre, expectOnScreen, keepLayout, laidOut } from "./helpers.js";
 
 /**
@@ -28,15 +29,7 @@ async function openFull(page: Page, enemies: boolean): Promise<void> {
   await openApp(page, query, { landing: "Board" });
   await laidOut(page);
   // War Machine beside Iron Man: the Team-Up's picture comes up over the table first, and closes by itself.
-  await waitFor(
-    () =>
-      page.evaluate(() =>
-        (window as unknown as { __mcTeamUpSplashLog?: { closed: boolean }[] }).__mcTeamUpSplashLog?.some(
-          (splash) => splash.closed,
-        ),
-      ),
-    "the Team-Up picture to have come and gone",
-  );
+  await teamUpGone(page);
   await settle(page);
 }
 
