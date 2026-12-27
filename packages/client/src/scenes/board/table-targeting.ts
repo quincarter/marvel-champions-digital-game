@@ -172,7 +172,9 @@ export function planPhoneTargeting(
     const at = placeOf(id);
     if (!at) return false;
     const text = tagText(ctx, words, at.full.width);
-    const place = tagOn(ctx, id, at.full, text, amount);
+    // Under a burst, more than two lines hide the card they are on: they go in the box.
+    const wall = amount !== undefined && text.getWrappedText().length > 2;
+    const place = wall ? null : tagOn(ctx, id, at.full, text, amount);
     text.destroy();
     return place !== null;
   };
