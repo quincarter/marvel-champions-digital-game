@@ -88,36 +88,21 @@ export function skipEntrance(...objects: readonly Phaser.GameObjects.GameObject[
   for (const object of objects) outOfEntrance.add(object);
 }
 
-/** Where an object that is fading in will rest, and the tween taking it there. */
-interface Entering {
-  readonly alpha: number;
-  readonly y: number;
-  readonly tween: Phaser.Tweens.Tween;
-}
-
-const entering = new WeakMap<Fadeable, Entering>();
+/** Each object on its way in, and the tween taking it there. */
+const entering = new WeakMap<Fadeable, Phaser.Tweens.Tween>();
 
 /**
  * Tweens `object` from `progress` of the way in to where it rests. An object kept from one draw to the next (the anchor a
- * page follows) may still be on its way in: it rests where its first entrance was taking it, not where it is now, which
- * can be all but invisible, and that entrance's tween goes, or the two would fight over it.
+ * page follows) that is still on its way in is left to it: read again now, it would rest where it had got to, which can be
+ * all but invisible.
  */
 function enterObject(scene: Phaser.Scene, object: Fadeable, rise: number, progress: number, duration: number): void {
-  const before = entering.get(object);
-  before?.tween.remove();
-  const alpha = before?.alpha ?? object.alpha;
-  const y = before?.y ?? object.y;
+  if (entering.has(object)) return;
+  const { alpha, y } = object;
   object.setAlpha(alpha * progress);
   object.y = y + rise * (1 - progress);
-  const tween = scene.tweens.add({
-    targets: object,
-    alpha,
-    y,
-    duration,
-    ease: "Quad.easeOut",
-    onComplete: () => void entering.delete(object),
-  });
-  entering.set(object, { alpha, y, tween });
+  const onComplete = (): void => void entering.delete(object);
+  entering.set(object, scene.tweens.add({ targets: object, alpha, y, duration, ease: "Quad.easeOut", onComplete }));
 }
 
 /**
@@ -210,6 +195,11 @@ export function exitOverlay(scene: Phaser.Scene, done: () => void, durationMs: n
   if (targets.length === 0) {
     done();
     return;
+  }
+  // An entrance still running would bring them back once the shorter exit is over.
+  for (const target of targets) {
+    entering.get(target)?.remove();
+    entering.delete(target);
   }
   scene.tweens.add({ targets, alpha: 0, duration: durationMs, ease: "Quad.easeIn", onComplete: done });
 }
