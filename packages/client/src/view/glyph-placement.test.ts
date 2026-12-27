@@ -14,6 +14,7 @@ import {
   legendLayout,
   scaledGlyphHeight,
   legendRect,
+  raisedOver,
   legendSegments,
   specsSignature,
   zonesHintFits,
@@ -230,5 +231,21 @@ describe("hint size scaling (Settings.glyphSize)", () => {
     expect(zonesHintFits(100, 400, 75)).toBe(true);
     expect(zonesHintFits(100, 330, 200)).toBe(false);
     expect(zonesHintFits(100, 330, 100)).toBe(true);
+  });
+});
+
+describe("raisedOver", () => {
+  const card = { x: 100, y: 400, width: 80, height: 110 };
+
+  it("reaches up over a tag on the card's head, and over no other tag", () => {
+    expect(raisedOver(card, [])).toEqual(card);
+    expect(raisedOver(card, [{ x: 110, y: 380, width: 60, height: 24 }])).toEqual({ ...card, y: 380, height: 130 });
+    // On the next card, inside the card, and well above it.
+    const others = [
+      { x: 190, y: 380, width: 60, height: 24 },
+      { x: 104, y: 420, width: 20, height: 60 },
+      { x: 110, y: 300, width: 60, height: 24 },
+    ];
+    expect(raisedOver(card, others)).toEqual(card);
   });
 });
