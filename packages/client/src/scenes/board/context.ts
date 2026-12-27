@@ -7,6 +7,7 @@
  * through the controller.
  */
 
+import type { Point } from "../../view/side-panel-layout.js";
 import type { PlayGroup } from "../../view/play-sheet.js";
 import type { PlayAreaShuffle } from "../../view/play-area-shuffle.js";
 import type { DeckLeftTab } from "../../view/deck-left-model.js";
@@ -39,6 +40,8 @@ import type { TeamUpRings } from "./team-up-badge.js";
 export interface BoardFrame {
   /** Card rect by instance id, so a target tap can be hit-tested and ringed. */
   readonly hitRects: Map<InstanceId, Rect>;
+  /** The slanted outline of a character drawn as a whole side of the table (`BoardLayout.sides`), for a ring round it. */
+  readonly sideShapes: Map<InstanceId, readonly Point[]>;
   /**
    * The card as drawn, where its hit rect is a whole row around it (a scheme's panel). The hover popover grows from
    * this, or a row as wide as a band of the table comes up larger than the card ever should (`hoverCardSize`).
@@ -155,6 +158,7 @@ export interface BarStop {
 
 export const emptyFrame = (): BoardFrame => ({
   hitRects: new Map(),
+  sideShapes: new Map(),
   hoverSizeRects: new Map(),
   cardActivate: new Map(),
   largeSchemeShapes: new Map(),

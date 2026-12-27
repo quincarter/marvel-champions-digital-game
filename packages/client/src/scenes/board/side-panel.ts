@@ -159,6 +159,7 @@ export function drawSide(
   const dim = dimAlpha(controller.selection, id) * (panel.defeat ? 0.5 : 1);
   const align = side.lean.edge === "right" ? "left" : "right";
   const outline = sidePolygon(side);
+  ctx.frame.sideShapes.set(id, outline);
 
   // One opaque color, which a picture that ends early fades into with no edge.
   const groundColor = blend(surface.void.hex, kind === "hero" ? signal.cost.hex : accent.redDeep.hex, 0.45 * dim);
