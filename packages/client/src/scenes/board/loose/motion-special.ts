@@ -11,7 +11,7 @@ import { fitText } from "../../../ui/widgets.js";
 import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
 import { sideCardHeight } from "../../../view/loose-motion.js";
 import { stopsAt } from "../../../view/loose-motion-curve.js";
-import type { Place, SpecialAct, SpecialWord } from "../../../view/loose-motion-special.js";
+import { WORD_MS, type Place, type SpecialAct, type SpecialWord } from "../../../view/loose-motion-special.js";
 import { clampedProgress, lerp } from "../../../view/motion-math.js";
 import { AT_REST, formPose } from "../../../view/side-picture.js";
 import { poseSidePicture, type SidePicture } from "../side-picture.js";
@@ -50,7 +50,6 @@ const WORDS: Record<SpecialWord, "motion.word.giant" | "motion.word.tiny" | "mot
     ninja: "motion.word.ninja",
     laborDone: "motion.word.labor",
   };
-const WORD_MS = 1000;
 
 const centerOf = (rect: Rect): Point => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
 /** The card that leaves `place`: all of it, or a card in the middle of a whole side. What it stands on is its own foot. */
@@ -301,12 +300,15 @@ function around(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "form" }>, r
     rings(draw, rect, act.turn, act.tint, heavy);
   if (heavy) jump(draw, act.card, rest, act.turn);
   if (act.word) {
-    const words =
-      typeof act.word === "string"
-        ? t(WORDS[act.word])
-        : t("motion.word.named", { name: (act.source && draw.name(act.source)) || act.word.name });
-    stampWord(draw, words, act.tint, { x: rest.x + rect.width * 0.35, y: rect.y + rect.height * 0.2 }, act.turn);
+    const words = typeof act.word === "string" ? t(WORDS[act.word]) : formName(draw, act, act.word.name);
+    stampWord(draw, words, act.tint, { x: rest.x + rect.width * 0.35, y: rect.y + rect.height * 0.2 }, act.wordAt);
   }
+}
+
+/** The form card's name as a shout, or the name on the side a plain flip turned up. */
+function formName(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "form" }>, printed: string): string {
+  const name = draw.name(act.source ?? act.card) || printed;
+  return act.style === "flip" ? name : t("motion.word.named", { name });
 }
 
 /** A form card turns over in place. */

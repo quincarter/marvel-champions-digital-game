@@ -137,7 +137,7 @@ export async function dragsATurn(
     expect(await cast(page)).toEqual(thwarted);
     expect(await page.evaluate(() => window.__mcGame!.scene.isActive("Board"))).toBe(true);
     expect(await page.evaluate(() => window.__mcGame!.scene.getScenes(true).map((s) => s.scene.key))).not.toContain(
-      "Inspect",
+      "InspectOverlay",
     );
   }
 

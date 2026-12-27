@@ -29,6 +29,8 @@ export type SpecialAct =
       readonly style: FormStyle;
       readonly tint: number;
       readonly word: SpecialWord | { readonly name: string } | null;
+      /** When the word is stamped. */
+      readonly wordAt: number;
       /** The form card the color comes from. */
       readonly source: InstanceId | null;
       readonly start: number;
@@ -88,6 +90,11 @@ export interface SpecialInput {
   /** The character is drawn as a whole side of the table, whose own picture changes (`view/side-picture.ts`). */
   readonly onSide: (id: InstanceId) => boolean;
 }
+
+/** How long a stamped word stays up. */
+export const WORD_MS = 1000;
+/** A plain flip stamps the other side's name once that side shows; any other word comes as the new face lands. */
+const FLIP_WORD_AT = 360;
 
 const FORM_TIMES: Record<FormStyle, { readonly turn: number; readonly total: number }> = {
   flip: { turn: 230, total: 650 },
@@ -278,7 +285,7 @@ export function planSpecialMoves(
           : event.to === "hero" && face.traits.includes("TINY")
             ? "shrink"
             : "flip";
-      const word = style === "grow" ? "giant" : style === "shrink" ? "tiny" : null;
+      const word = style === "grow" ? "giant" : style === "shrink" ? "tiny" : face.name ? { name: face.name } : null;
       const change = formAct(face.id, event.playerId, style, FORM_TINT[style], word, null);
       // A side shows the giant itself as it grows, so the table is let go before it lands.
       found.push(style === "grow" && input.onSide?.(face.id) ? { ...change, release: SIDE_GROW_SWAP_MS } : change);
@@ -348,10 +355,17 @@ export function planSpecialMoves(
     acts,
     cues,
     releaseAt,
-    endAt: Math.max(0, ...acts.map((act) => act.end)),
+    endAt: Math.max(0, ...acts.map(goneAt)),
     flown,
     claimsAt: claims,
   };
+}
+
+/** When nothing of it shows any more: a word may outlast the card it is about. */
+function goneAt(act: SpecialAct): number {
+  if (act.kind === "form" && act.word) return Math.max(act.end, act.wordAt + WORD_MS);
+  if (act.kind === "travel" && act.word) return Math.max(act.end, act.word.at + WORD_MS);
+  return act.end;
 }
 
 function formAct(
@@ -379,6 +393,7 @@ function formAct(
         source,
         start,
         turn: start + times.turn,
+        wordAt: start + (style === "flip" ? FLIP_WORD_AT : times.turn),
         end: start + times.total,
         tableAt: 0,
       },

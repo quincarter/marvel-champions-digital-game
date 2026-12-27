@@ -80,15 +80,21 @@ export async function pointer(page: Page, touch: boolean) {
 }
 
 /** Swipes the cards of `zone` on `layout`, stops them while they glide, and then presses one at rest. */
-export async function swipePicksNothing(page: Page, layout: string, zone: string, touch: boolean): Promise<void> {
+export async function swipePicksNothing(
+  page: Page,
+  layout: string,
+  zone: string,
+  touch: boolean,
+  size = "xlarge",
+): Promise<void> {
   const errors = trackPageErrors(page);
   await page.setViewportSize({ width: 1180, height: 820 });
   await keepLayoutIn(page, layout);
-  // Large cards, so that the schemes are wider than their place too.
-  await page.addInitScript(() => {
+  // Large cards, so that the schemes are wider than their place too. A layout whose hand grows over its row asks for less.
+  await page.addInitScript((cardSize) => {
     const settings = JSON.parse(localStorage.getItem("mc-settings") ?? "{}") as object;
-    localStorage.setItem("mc-settings", JSON.stringify({ ...settings, cardSize: "xlarge" }));
-  });
+    localStorage.setItem("mc-settings", JSON.stringify({ ...settings, cardSize }));
+  }, size);
   await openApp(page, "screen=board&unlock=all&fixture=play-area-full&enemies=1", { landing: "Board" });
   await teamUpGone(page);
   // The first use of a mouse takes the key hints off the table, which draws it once.
@@ -122,8 +128,11 @@ export async function swipePicksNothing(page: Page, layout: string, zone: string
   expect((await focusRect(page, key))?.x, "and stays where it was stopped").toBe(stopped?.x);
   expect(await facts(page)).toEqual(before);
 
-  // At rest again, a press on a card is the card's.
-  const [, now] = (await cardsIn(page, zone)).slice(0, 2).at(-1)!;
+  // At rest again, a press on a card is the card's: one in the middle of its row, clear of the arrows at the ends.
+  const middle = ([, r]: (typeof cards)[number]) => Math.abs(r.x + r.width / 2 - (row.x + row.width / 2));
+  const [, now] = (await cardsIn(page, zone))
+    .filter(([, r]) => Math.abs(r.y - start.y) < start.height / 2)
+    .sort((one, other) => middle(one) - middle(other))[0]!;
   const card = { x: now.x + now.width / 2, y: Math.min(now.y + now.height / 2, floor) };
   await press.down(card);
   await page.waitForTimeout(40);
