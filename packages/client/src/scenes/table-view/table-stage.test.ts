@@ -25,6 +25,7 @@ function stage() {
   const panel = div("TableViewOverlay");
   const toasts = document.createElement("mc-chrome-layer");
   layer.append(toasts);
+  const domContainer = document.createElement("div");
   const heard: (() => void)[] = [];
   const refresh = vi.fn(() => canvas.style.scale);
   const scale = {
@@ -33,9 +34,27 @@ function stage() {
     off: (_: string, run: () => void) => heard.splice(heard.indexOf(run), 1),
     refresh,
     resizeInterval: 500,
+    updateCenter: () => {
+      canvas.style.marginLeft = canvas.style.scale === "none" ? "10px" : "400px";
+    },
   };
-  const held = new TableStage({ canvas, scale } as unknown as Phaser.Game, "TableViewOverlay", () => true);
-  return { held, scale, frame, canvas, log, panel, toasts, refresh, resize: () => heard.forEach((run) => run()) };
+  const held = new TableStage(
+    { canvas, scale, domContainer } as unknown as Phaser.Game,
+    "TableViewOverlay",
+    () => true,
+  );
+  return {
+    held,
+    scale,
+    domContainer,
+    frame,
+    canvas,
+    log,
+    panel,
+    toasts,
+    refresh,
+    resize: () => heard.forEach((run) => run()),
+  };
 }
 
 const fit = tableViewFit(1440, 900);
@@ -123,6 +142,14 @@ describe("holding the live table smaller beside Table view's panel", () => {
     held.drop();
     expect(scale.resizeInterval).toBe(500);
     expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("centres the panels by the whole canvas when the window changes size", () => {
+    const { held, canvas, domContainer, resize } = stage();
+    held.hold(fit);
+    resize();
+    expect(domContainer.style.marginLeft).toBe("10px");
+    expect(canvas.style.scale).toBe(String(fit.table.scale));
   });
 
   it("measures the canvas again after a resize, once it is whole", () => {

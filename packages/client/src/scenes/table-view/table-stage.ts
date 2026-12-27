@@ -37,6 +37,7 @@ export class TableStage {
   readonly #resizeInterval: number;
   readonly #onResize = (): void => {
     this.#resized = true;
+    this.#centre();
   };
 
   constructor(game: Phaser.Game, panelScene: string, reduced: () => boolean) {
@@ -101,6 +102,23 @@ export class TableStage {
     element.getBoundingClientRect();
     element.style.translate = `${table.x * unit}px ${table.y * unit}px`;
     element.style.scale = String(table.scale);
+  }
+
+  /**
+   * Couch mode and a fixed resolution centre the canvas and the panels' layer in the window with margins, which Phaser works
+   * out from how large the canvas looks: here, smaller than it is. They are worked out again with the canvas whole.
+   */
+  #centre(): void {
+    const { canvas, scale, domContainer } = this.#game;
+    const { style } = canvas;
+    const { translate, scale: drawn, transition } = style;
+    Object.assign(style, { transition: "none", translate: "none", scale: "none" });
+    scale.updateCenter();
+    Object.assign(style, { translate, scale: drawn });
+    // Laid out before the transition is back, so it does not glide from the whole screen.
+    canvas.getBoundingClientRect();
+    style.transition = transition;
+    if (domContainer) Object.assign(domContainer.style, { marginLeft: style.marginLeft, marginTop: style.marginTop });
   }
 
   /** Scales a panel about the whole screen's corner, wherever it stands on it. */

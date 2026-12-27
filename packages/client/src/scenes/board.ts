@@ -936,8 +936,10 @@ export class BoardScene extends Phaser.Scene {
     // In use already when its code was fetched at boot (`main.ts`); one arriving later is drawn as it comes.
     this.#tableLayout = this.#layoutAsked();
     this.#layoutPicks = layoutPicksLanded();
-    const opened = currentTableLayout();
-    void chooseTableLayout(this.#tableLayout).then(() => {
+    const [opened, saved, picks] = [currentTableLayout(), this.#tableLayout, this.#layoutPicks];
+    void chooseTableLayout(saved).then(() => {
+      // A layout picked since has its own switch, which this redraw would cut short.
+      if (this.#tableLayout !== saved || this.#layoutPicks !== picks) return;
       if (currentTableLayout() !== opened && this.#model && this.scene.isActive()) this.#redrawLaidOut();
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.#swap.stop());
