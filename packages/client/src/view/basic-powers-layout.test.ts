@@ -9,8 +9,8 @@ const inside = (inner: Rect, outer: Rect): boolean =>
   inner.y + inner.height <= outer.y + outer.height;
 
 describe("basicPowersLayout", () => {
-  test("bursts and Change form stay in the rect, clear of each other, from 180 to 440 wide", () => {
-    for (let width = 180; width <= 440; width += 10) {
+  test("bursts and Change form stay in the rect, clear of each other, from 150 to 440 wide", () => {
+    for (let width = 150; width <= 440; width += 10) {
       const area: Rect = { x: 20, y: 760, width, height: 100 };
       const { cells, flip } = basicPowersLayout(area, ["thwart", "attack", "defend"]);
       expect(cells.map((cell) => cell.key)).toEqual(["thwart", "attack", "defend"]);
@@ -25,10 +25,14 @@ describe("basicPowersLayout", () => {
     }
   });
 
-  test("DEF goes first when there is no room for it", () => {
-    const area: Rect = { x: 0, y: 0, width: 180, height: 100 };
-    const { cells } = basicPowersLayout(area, ["thwart", "attack", "recover", "defend"]);
-    expect(cells.map((cell) => cell.key)).toEqual(["thwart", "attack", "recover"]);
+  test("all three stay on a narrow side, DEF with them (1024x768, the villain phase beside the table)", () => {
+    const area: Rect = { x: 0, y: 0, width: 153, height: 100 };
+    const { cells } = basicPowersLayout(area, ["thwart", "attack", "defend"]);
+    expect(cells.map((cell) => cell.key)).toEqual(["thwart", "attack", "defend"]);
+    for (const cell of cells) {
+      expect(inside(cell.rect, area)).toBe(true);
+      expect(cell.rect.width).toBeGreaterThanOrEqual(44);
+    }
   });
 });
 

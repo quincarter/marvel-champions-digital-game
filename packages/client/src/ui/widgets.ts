@@ -284,6 +284,8 @@ export interface McButtonOptions {
   readonly value?: string;
   /** A status hue to hatch the button in: the status that cancels what it does. */
   readonly hatch?: number;
+  /** Draws nothing: the caller paints the control, and the button keeps its press, hover and focus. */
+  readonly bare?: boolean;
   /**
    * A color of its own instead of the kind's skin — the aspect filter chips, drawn as the same stamp the hero
    * cards wear (`view/aspect-stamp.ts`): solid `fill`, `ink` for the label, a thin ink border; selected adds a
@@ -522,6 +524,12 @@ export class McButton {
   redraw(): void {
     const { rect, type } = this.#options;
     const state = this.state;
+    if (this.#options.bare) {
+      this.#graphics.clear();
+      this.#label.setVisible(false);
+      this.#value?.setVisible(false);
+      return;
+    }
     const tint = this.#options.tint;
     if (tint) {
       this.#redrawTinted(tint, state);

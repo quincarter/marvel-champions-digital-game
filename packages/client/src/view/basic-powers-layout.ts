@@ -27,20 +27,16 @@ const GAP = 4;
 const CELL_GAP = 6;
 const WORD_HEIGHT = 14;
 const CELL_MAX_WIDTH = 74;
-/** Under this width a fourth burst would crowd the three that are pressed. */
-const CELL_MIN_WIDTH = 54;
 const BURST_MAX = 56;
 const FLIP_MAX_WIDTH = 220;
 
 export function basicPowersLayout(area: Rect, powers: readonly PowerBurst[]): BasicPowersLayout {
-  const fitted = Math.floor((area.width + CELL_GAP) / (CELL_MIN_WIDTH + CELL_GAP));
-  const shown = powers.length > fitted ? powers.filter((key) => key !== "defend") : powers;
   const flipHeight = Math.max(32, Math.min(40, Math.round(area.height * 0.38)));
   const cellHeight = area.height - flipHeight - GAP;
-  const count = Math.max(1, shown.length);
+  const count = Math.max(1, powers.length);
   const cellWidth = Math.min(CELL_MAX_WIDTH, Math.floor((area.width - CELL_GAP * (count - 1)) / count));
   const size = Math.max(0, Math.min(cellHeight - WORD_HEIGHT, cellWidth - 4, BURST_MAX));
-  const cells = shown.map((key, index): PowerCell => {
+  const cells = powers.map((key, index): PowerCell => {
     const rect: Rect = { x: area.x + index * (cellWidth + CELL_GAP), y: area.y, width: cellWidth, height: cellHeight };
     const cx = rect.x + rect.width / 2;
     return {
