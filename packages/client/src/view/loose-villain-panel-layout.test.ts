@@ -112,7 +112,8 @@ it.each([2, 3])("gives each of %i options in words a row as wide as an upright p
   const at = stepPanelLayout("dock", panel, { choices, second: false, rows: true });
   for (const row of at.choices) expect(row).toMatchObject({ width: 359, height: 40 });
   expect(at.text.height, "two lines of the card's own words over them").toBeGreaterThanOrEqual(36);
-  apart([...at.steps, at.menu, at.card, at.headline, ...at.choices, at.primary], panel);
+  const { steps, details } = dockSteps(at.stepsRow, 3, 52);
+  apart([...steps, details, at.menu, at.card, at.headline, ...at.choices, at.primary], panel);
 });
 
 it("gives a dock's answers the whole foot while there is nothing to show again", () => {

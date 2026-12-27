@@ -73,7 +73,7 @@ export const isLowDock = ({ width, height }: Pick<Rect, "width" | "height">): bo
 const shortDockHeight = (viewport: Rect): number => (isLowDock(viewport) ? VILLAIN_LOW_DOCK : VILLAIN_SHORT_DOCK);
 
 /** An upright phone keeps both faces, the schemes and a row of enemies in sight over it. */
-const tallDockHeight = (viewport: Rect): number =>
+export const tallDockHeight = (viewport: Rect): number =>
   Math.min(540, Math.max(viewport.width < 600 ? 300 : 400, viewport.height * 0.45));
 
 /** The `grow` that opens the short dock to read what it cut, with the table still whole above it. */

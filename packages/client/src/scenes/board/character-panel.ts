@@ -79,7 +79,7 @@ import { abilityLineWithLimit } from "../../view/ability-limit-note.js";
 import { gameDeps } from "../../content/game-deps.js";
 import type { BoardDrawContext } from "./context.js";
 import type { DefeatFlashState, ExhaustMotionState, StatusClearFlashState, StatusStampState } from "./motion.js";
-import { dimAlpha, looseDimAlpha, tapAnswersFor, targetState } from "./selection.js";
+import { dimAlpha, looseDimAlpha, sharedEdge, tapAnswersFor } from "./selection.js";
 import { drawTeamUpBlurb, drawTeamUpRing } from "./team-up-badge.js";
 import { drawTuckedRow, openTuckedCards, type TuckedRowDrawn } from "./tucked-row.js";
 import { statWords } from "../../view/stat-words.js";
@@ -201,7 +201,7 @@ export function drawCharacter(
   // sits in. See `turnSideways`.
   const firstDrawn = options.leansWith?.from ?? scene.children.list.length;
   const g = scene.add.graphics();
-  const frameState = targetState(controller.selection, panel.instanceId);
+  const frameState = sharedEdge(ctx, panel.instanceId);
   // A card-shaped panel is the card, so its frame takes the card's corners; a wide panel stays a square box.
   if (panelShape(rect, options.shape) === "card") paintCardPanel(g, rect, frameState);
   else paintPanel(g, rect, "card", frameState);

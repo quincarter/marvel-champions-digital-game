@@ -283,7 +283,8 @@ export function targetOptionOf(
   };
 }
 
-function burstOf(
+/** The number a target's burst wears, and whether that number is all there is to say about it. */
+export function burstOf(
   result: OutcomePreview,
   instanceId: InstanceId,
   outcome: readonly string[],

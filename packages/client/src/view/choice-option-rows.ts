@@ -42,6 +42,9 @@ export function choiceRowsOf(
 
 /** The most options an upright phone's villain phase lists itself, a row each. */
 export const MOST_PLAIN_ROWS = 3;
+/** The longest option such a row holds whole, and the longest that shares it with why it cannot be picked. */
+const LONGEST_ROW = 90;
+const LONGEST_BARRED = 45;
 
 /**
  * A card's "choose one" that is only its options, in words (Hydra Bomber: "Take 2 damage", "Place 1 threat"): one pick,
@@ -55,6 +58,8 @@ export function isPlainChooseOne(state: GameState, choice: PendingChoice, deps: 
     choice.maxSelections === 1 &&
     choice.onBehalfOf === undefined &&
     options.every((option) => option.ref.kind === "none") &&
+    options.every((option) => option.label.length <= LONGEST_ROW) &&
+    (prompt.unavailable?.options ?? []).every((option) => option.label.length <= LONGEST_BARRED) &&
     options.length + (prompt.unavailable?.options.length ?? 0) <= MOST_PLAIN_ROWS &&
     choiceSheetNoteOf(state, choice, deps) === null
   );

@@ -130,7 +130,7 @@ import { encounterPilesOf } from "../../view/loose-piles.js";
 import { drawDealtPile } from "./dealt-pile.js";
 import { dealtPileParts, dealtWords } from "../../view/dealt-pile.js";
 import { addTapTarget } from "./tap-target.js";
-import { dimAlpha, focusKey, targetState } from "./selection.js";
+import { dimAlpha, focusKey, sharedEdge, targetState } from "./selection.js";
 import {
   formStackLayout,
   formColumnWidth,
@@ -360,8 +360,9 @@ export function drawAttachedCard(
     const tone = usable || isOwed(ctx, attachment) ? "ability" : "note";
     drawFootStrip(scene, { x: rect.x, y: foot - height, width: rect.width, height }, words, tone, dim, damage);
   }
-  if (targetState(controller.selection, id) === "selected") {
-    const ring = skin("card", "selected");
+  const edge = sharedEdge(ctx, id);
+  if (edge === "selected" || edge === "aimed") {
+    const ring = skin("card", edge);
     scene.add
       .graphics()
       .lineStyle(ring.strokeWidth, ring.stroke, 1)
@@ -730,7 +731,7 @@ export function drawCompactVillain(ctx: BoardDrawContext, rect: Rect, villain: V
 
   const dim = dimAlpha(controller.selection, panel.instanceId);
   const g = scene.add.graphics();
-  paintPanel(g, rect, "card", targetState(controller.selection, panel.instanceId));
+  paintPanel(g, rect, "card", sharedEdge(ctx, panel.instanceId));
 
   const tile = villainTileLayout(rect);
   if (tile.art) {
@@ -923,7 +924,7 @@ const environmentTitle = (ctx: BoardDrawContext, environment: EnvironmentPanel):
 export function drawEnvironment(ctx: BoardDrawContext, rect: Rect, environment: EnvironmentPanel): void {
   const { scene } = ctx;
   const g = scene.add.graphics();
-  paintCardPanel(g, rect, targetState(ctx.controller.selection, environment.instanceId));
+  paintCardPanel(g, rect, sharedEdge(ctx, environment.instanceId));
   const dim = dimAlpha(ctx.controller.selection, environment.instanceId);
   ctx.frame.hitRects.set(environment.instanceId, rect);
 

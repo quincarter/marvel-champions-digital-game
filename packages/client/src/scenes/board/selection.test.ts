@@ -1,6 +1,6 @@
 import type { InstanceId } from "@mc/engine";
 import { describe, expect, test } from "vitest";
-import { answersOnTable, focusKey, identityNotesIn, tapAnswersFor, type Selection } from "./selection.js";
+import { answersOnTable, focusKey, identityNotesIn, sharedEdge, tapAnswersFor, type Selection } from "./selection.js";
 
 const [stone, hero] = ["stone", "hero"] as InstanceId[] as [InstanceId, InstanceId];
 const targeting = (...targets: InstanceId[]): Selection =>
@@ -22,6 +22,16 @@ describe("a tap on a card pictured over its host (issue #1655)", () => {
   test("aims at the card when it is a target, or when neither is", () => {
     expect(tapAnswersFor(targeting(stone, hero), stone, hero)).toBe(stone);
     expect(tapAnswersFor(targeting(), stone, hero)).toBe(stone);
+  });
+});
+
+describe("sharedEdge", () => {
+  test("a card that can be aimed at is gold on the looser tables, and red on the classic one", () => {
+    const on = (looseCards: boolean, id: InstanceId) =>
+      sharedEdge({ looseCards, controller: { selection: targeting(stone) } }, id);
+    expect(on(true, stone)).toBe("aimed");
+    expect(on(false, stone)).toBe("selected");
+    expect(on(true, hero)).toBe("unavailable");
   });
 });
 

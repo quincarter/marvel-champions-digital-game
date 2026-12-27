@@ -58,7 +58,7 @@ for (const size of [
     const before = await cardRect(page, VILLAIN);
     await ask("basic:attack");
     expect(await cardRect(page, VILLAIN)).toEqual(before);
-    expect(await words(page)).toMatch(/-3/);
+    expect(await words(page)).toMatch(/(^|\s)-3(\s|$)/);
     const cancel = (await focusRect(page, "cancel"))!;
     expectOnScreen(page, cancel, "Cancel");
     expect(cancel.y, "at the thumb").toBeGreaterThanOrEqual((await zoneRect(page, "hand"))!.y);

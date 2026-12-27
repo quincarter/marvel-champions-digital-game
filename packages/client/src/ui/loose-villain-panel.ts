@@ -76,6 +76,10 @@ export interface StepPanelModel {
   readonly waiting: boolean;
   readonly auto: { readonly on: boolean; readonly onToggle: (() => void) | null };
   readonly onSkip: () => void;
+  /** Skip where the named button stands, while nothing is asked. */
+  readonly onFootSkip: () => void;
+  /** The choices are sentences, each on a row of its own: they wrap. */
+  readonly sentences: boolean;
   readonly onHide: () => void;
   readonly hideLabel: string;
   readonly onLog: (() => void) | null;
@@ -193,7 +197,7 @@ export function drawStepPanel(
       null,
     );
   if (controls) small("hide", model.hideLabel, layout.hide, model.onHide, "peek");
-  if (folds && idle) small("skip", t("villain.steps.skip"), layout.primary, model.onSkip, null);
+  if (folds && idle) small("skip", t("villain.steps.skip"), layout.primary, model.onFootSkip, null);
   else if (controls) small("skip", t("villain.steps.skip"), layout.skip, model.onSkip, null);
   if (controls && model.onLog) small("log", t("villain.steps.log"), layout.log, model.onLog, "log");
   if (folds) small("menu", open ? "×" : "•••", layout.menu, onToggle, null);
@@ -402,6 +406,7 @@ function drawHappening(
         { x, y: y + 26, width, height: Math.max(48, height) },
         model.strip,
         model.game,
+        look.words,
       );
       y += 26 + Math.max(48, height) + 10;
     } else if (model.strip.tiles.length > 1) cut = true;
@@ -458,7 +463,7 @@ function drawBox(
       enabled,
       // A long name is never cut: it wraps, and steps down a size until all of it is inside. In a low dock an answer
       // keeps its two lines and shrinks to the button's width.
-      wrap: side || !answer.sub,
+      wrap: side || model.sentences || !answer.sub,
       wrapFit: true,
       onClick: answer.onPress,
     });

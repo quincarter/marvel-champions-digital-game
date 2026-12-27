@@ -1,7 +1,10 @@
 import { describe, expect, test } from "vitest";
 import { boardLayout } from "../table-layouts/board-layout.js";
 import { cardRow, scrollLayout, type Rect } from "./layout.js";
+import { sentenceDockHeight } from "./loose-villain-panel-layout.js";
 import {
+  dockGrowFor,
+  tallDockHeight,
   villainDockRects,
   villainDockWidthFor,
   villainPanelOn,
@@ -248,5 +251,18 @@ describe("villainPanelOn", () => {
     const rail = villainPanelOn("rail", viewport, { playerCount: 1 }, 0, 440);
     expect(rail!.width).toBe(440);
     expect(villainPanelOn("rail", viewport, { playerCount: 1, villainDock: 760 }, 0, 440)).toEqual(rail);
+  });
+});
+
+describe("the dock at the foot of an upright phone", () => {
+  test.each([
+    [375, 667],
+    [412, 924],
+  ])("at %ix%i its tallest leaves the title bar, both sides, the schemes and enemies in sight", (width, height) => {
+    const viewport = rect(width, height);
+    expect(height - tallDockHeight(viewport)).toBeGreaterThanOrEqual(360);
+    // Three options each have their row before it is at its tallest.
+    expect(sentenceDockHeight(3)).toBeLessThanOrEqual(tallDockHeight(viewport));
+    expect(dockGrowFor(viewport, sentenceDockHeight(2))).toBeLessThan(dockGrowFor(viewport, sentenceDockHeight(3)));
   });
 });

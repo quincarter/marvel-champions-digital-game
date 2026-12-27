@@ -381,6 +381,8 @@ export function drawStrip(
   stripRect: Rect,
   strip: EncounterStrip,
   game: GameState,
+  /** The color of its words and outlines: ink on a yellow ground. */
+  words: number = surface.paper.hex,
 ): void {
   const counter = strip.position
     ? scene.add
@@ -388,7 +390,7 @@ export function drawStrip(
           labelRect.x + labelRect.width,
           labelRect.y + labelRect.height,
           `${strip.position.index} OF ${strip.position.total}`,
-          textStyle({ ...typeRole.barTitle, size: 26 }, surface.paper.hex),
+          textStyle({ ...typeRole.barTitle, size: 26 }, words),
         )
         .setOrigin(1, 1)
     : null;
@@ -400,7 +402,7 @@ export function drawStrip(
     labelRect.y + 6,
     "Encounter cards this round",
     { ...typeRole.label, size: 11 },
-    surface.paper.hex,
+    words,
     ink.secondary,
   );
   if (heading.width > headingRoom) heading.setText("ENCOUNTER CARDS");
@@ -424,12 +426,12 @@ export function drawStrip(
       : { x: stripRect.x + i * (tileWidth + gap), y: stripRect.y, width: tileWidth, height: stripRect.height };
     const live = tile.status === "now";
     const g = scene.add.graphics();
-    g.lineStyle(border.control, surface.paper.hex, live ? 1 : 0.45);
+    g.lineStyle(border.control, words, live ? 1 : 0.45);
     g.strokeRect(rect.x, rect.y, rect.width, rect.height);
     // Whose card it is, as the hero's face: a hero's name did not fit a tile on a phone (the owner, 2026-10-14).
     const side = Math.max(0, rect.height - 12);
     const swatch: Rect = { x: rect.x + 6, y: rect.y + 6, width: side, height: side };
-    const frame = live ? accent.heroRed.hex : tile.status === "done" ? surface.paper.hex : surface.paper.hex;
+    const frame = live ? accent.heroRed.hex : words;
     drawSeatAvatar(scene, swatch, game, tile.playerId, frame, tile.status === "facedown" ? 0.6 : 1);
     // The mark ("SURGE" / "FROM SURGE") is its own tag on the top row, at full strength and shrunk to fit before it is
     // ever clipped: the name below is what gets the ellipsis, never the mark. "YOU" follows it where there is room.
@@ -437,12 +439,12 @@ export function drawStrip(
     const textRoom = rect.x + rect.width - textX - 8;
     let topX = textX;
     if (tile.marks.length > 0) {
-      const mark = label(scene, textX, rect.y + 10, tile.marks.join(" · "), typeRole.label, surface.paper.hex, 1);
+      const mark = label(scene, textX, rect.y + 10, tile.marks.join(" · "), typeRole.label, words, 1);
       fitText(mark, textRoom, typeRole.label.size);
       topX += mark.width + 10;
     }
     if (tile.isViewer) {
-      const you = label(scene, topX, rect.y + 10, "YOU", typeRole.label, surface.paper.hex, ink.label);
+      const you = label(scene, topX, rect.y + 10, "YOU", typeRole.label, words, ink.label);
       if (topX + you.width > textX + textRoom) you.destroy();
     }
     const status =
@@ -452,7 +454,7 @@ export function drawStrip(
         textX,
         rect.y + rect.height - 10,
         status ? `${tile.name} · ${status}` : tile.name,
-        textStyle({ ...typeRole.rowTitle, size: 13 }, surface.paper.hex, live ? ink.body : ink.secondary),
+        textStyle({ ...typeRole.rowTitle, size: 13 }, words, live ? ink.body : ink.secondary),
       )
       .setOrigin(0, 1);
     fitText(line, textRoom, 13);
@@ -464,7 +466,7 @@ export function drawStrip(
       stripRect.y + stripRect.height / 2 - 6,
       `+${more}`,
       { ...typeRole.label, size: 12 },
-      surface.paper.hex,
+      words,
       ink.secondary,
     );
   }

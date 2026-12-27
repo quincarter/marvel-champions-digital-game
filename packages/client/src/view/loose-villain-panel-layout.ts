@@ -116,7 +116,7 @@ function dockLayout(panel: Rect, needs: StepPanelNeeds): StepPanelLayout {
   const { steps } = dockSteps(stepsRow, -1, 0);
   const parts = { panel, controls, steps, stepsRow, menu, top } as const;
   if (panel.height < VILLAIN_SHORT_DOCK) return lowDock(parts, needs);
-  if (narrow && needs.rows && needs.choices > 0) return sentenceDock(parts, needs);
+  if (needs.rows && needs.choices > 0) return sentenceDock(parts, needs);
   if (narrow && needs.choices > 0) return choiceDock(parts, needs);
   const foot: Rect = { x, y: panel.y + panel.height - pad - 42, width, height: 42 };
   const middle: Rect = { x, y: top.y + top.height + gap, width, height: foot.y - gap - (top.y + top.height + gap) };

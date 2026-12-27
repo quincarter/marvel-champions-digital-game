@@ -270,8 +270,16 @@ export function targetState(selection: Selection, id: InstanceId): TargetState {
 /** `targetState` for a card's edge on the looser tables: gold while it is there to be picked, red once it is. */
 export function edgeState(selection: Selection, id: InstanceId): TargetState | "aimed" {
   const state = targetState(selection, id);
-  return selection.kind === "targeting" && state === "selected" ? "aimed" : state;
+  return (selection.kind === "targeting" || selection.kind === "choosingSource") && state === "selected"
+    ? "aimed"
+    : state;
 }
+
+/** The edge of a card drawn by a part every table shares: the looser tables' gold, or the classic table's red. */
+export const sharedEdge = (
+  ctx: { readonly looseCards?: unknown; readonly controller: { readonly selection: Selection } },
+  id: InstanceId,
+): TargetState | "aimed" => (ctx.looseCards ? edgeState : targetState)(ctx.controller.selection, id);
 
 /** The questions a press on a card in play answers. The rest are answered on the bar, or by a hero or a hand card. */
 const ANSWERED_ON_THE_TABLE: ReadonlySet<Selection["kind"]> = new Set([

@@ -25,8 +25,10 @@ import type { FaceFont } from "../art/card-face.js";
  */
 const BANGERS_RIGHT_PADDING = 6;
 
-/** The four states every control can be in. */
-/** `aimed` is a card of a looser table that can answer the open question: gold, as its designs draw it. */
+/**
+ * The states a control can be in.
+ * `aimed` is a card of a looser table that can answer the open question: gold, as its designs draw it.
+ */
 export type WidgetState = "rest" | "hover" | "selected" | "aimed" | "unavailable";
 
 /** What a control looks like in one state: two colors and a border. */
