@@ -7,10 +7,10 @@
  * through the controller.
  */
 
-import type { Point } from "../../view/side-panel-layout.js";
 import type { ArtSource } from "../../art/art-source.js";
 import type { AreaFanEntry } from "../scheme-fan.js";
 import type { LooseMarks } from "../../view/loose-marks.js";
+import type { Point } from "../../view/side-panel-layout.js";
 import type { PlayGroup } from "../../view/play-sheet.js";
 import type { PlayAreaShuffle } from "../../view/play-area-shuffle.js";
 import type { DeckLeftTab } from "../../view/deck-left-model.js";

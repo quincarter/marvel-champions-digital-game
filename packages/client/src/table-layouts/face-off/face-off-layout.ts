@@ -28,7 +28,9 @@ import { setFaceOffField } from "./face-off-setting.js";
 const clamp = (low: number, value: number, high: number): number => Math.round(Math.min(high, Math.max(low, value)));
 
 /** With less room than this left by what is docked beside the table, the field between two sides is too narrow. */
-const FACING_MIN_WIDTH = 700;
+const FACING_MIN_WIDTH = 560;
+/** Under this width the sides stand slim, so the villain phase beside a small tablet's table leaves its shape alone. */
+const SLIM_UNDER = 700;
 
 /** The prompt box's height before a mode asks for more. */
 const PROMPT_HEIGHT = 138;
@@ -51,6 +53,7 @@ const SHEET_MIN_HEIGHT = 420;
 /** A side's share of the width, and its bounds: narrower than this a name and three stats have no room. */
 const SIDE_SHARE = 0.225;
 const SIDE_MIN = 184;
+const SLIM_SIDE_MIN = 120;
 const SIDE_MAX = 520;
 /** How far a side's inner edge leans, for each pixel of its width. */
 const LEAN = 1 / 6;
@@ -72,7 +75,7 @@ export const faceOffLayout = (phone: TableLayout): TableLayout => ({
   // A phone comes in as the table it is given does.
   enter: (scene, layout, parts) =>
     layout.sides ? enterFaceOff(scene, layout, parts) : (phone.enter?.(scene, layout, parts) ?? (() => {})),
-  narrowest: FACING_MIN_WIDTH,
+  narrowest: SLIM_UNDER,
   // Neither side is below the other here, so there is no villain's half to cover.
   villainPhase(formFactor) {
     if (formFactor === "desktop" || formFactor === "tabletLandscape") return "beside";
@@ -97,7 +100,8 @@ function facingZones(input: PlaceInput): PlacedZones {
   const bottom = area.y + area.height;
   const right = area.x + area.width;
 
-  const sideWidth = clamp(SIDE_MIN, area.width * SIDE_SHARE, Math.min(SIDE_MAX, area.height * 0.42));
+  const sideMin = area.width < SLIM_UNDER ? SLIM_SIDE_MIN : SIDE_MIN;
+  const sideWidth = clamp(sideMin, area.width * SIDE_SHARE, Math.min(SIDE_MAX, area.height * 0.42));
   const lean = Math.round(sideWidth * LEAN);
   // The field, clear of both sides at their widest.
   const fieldLeft = area.x + sideWidth + 4;
@@ -233,7 +237,7 @@ function uprightZones(input: PlaceInput): PlacedZones {
       ? actionBarHeight("desktop")
       : options.replayBar
         ? 0
-        : actionBarHeight(area.width < FACING_MIN_WIDTH ? "phone" : formFactor);
+        : actionBarHeight(area.width < SLIM_UNDER ? "phone" : formFactor);
   const actionBar: Rect = replay?.bar ?? { x: area.x, y: bottom - barHeight, width: area.width, height: barHeight };
   const handHeight = scaledHand(clamp(120, area.height * 0.17, 230), scaleOf(options), area.height, 0.24);
   const hand: Rect = { x: area.x, y: bottom - barHeight - handHeight, width: area.width, height: handHeight };

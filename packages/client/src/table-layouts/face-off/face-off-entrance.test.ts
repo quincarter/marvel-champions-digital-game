@@ -50,6 +50,15 @@ it("starts with both sides off their own edges and no card showing, and ends wit
     expect(at(part)).toMatchObject({ x: 10, y: 20, alpha: 0.8 });
 });
 
+it("takes each side a little past its place and back, with no gap at the edge of the screen worth seeing", () => {
+  const { at, step } = table();
+  step(360);
+  expect(at("me").x).toBeGreaterThan(10);
+  expect(at("me").x).toBeLessThan(18);
+  expect(at("villain").x).toBeLessThan(10);
+  expect(at("villain").x).toBeGreaterThan(2);
+});
+
 it("puts everything in place at once when it is cut short", () => {
   const { at, step, end, removed } = table();
   step(200);

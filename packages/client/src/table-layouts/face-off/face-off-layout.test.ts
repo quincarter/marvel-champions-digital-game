@@ -136,12 +136,15 @@ describe("the villain phase", () => {
     [1440, 900],
     [1920, 1080],
     [2560, 1440],
-  ])("keeps the table's shape as its rail widens to ask something, at %ix%i", (width, height) => {
+  ])("keeps the table's shape as the villain phase opens beside it and widens to ask something, at %ix%i", (width, height) => {
     const [usual, wide] = [villainDockWidthFor(width), villainWideDockWidthFor(width)].map((villainDock) =>
       boardLayout(screen(width, height), { playerCount: 1, villainDock, scenarioArea: true }),
     );
+    const before = boardLayout(screen(width, height), { playerCount: 1 });
     const upright = (layout: typeof usual) => layout!.sides!.hero.rect.height < height / 2;
-    expect(upright(wide)).toBe(upright(usual));
+    expect(upright(before)).toBe(false);
+    expect(upright(usual)).toBe(false);
+    expect(upright(wide)).toBe(false);
     expect(splitMissionArea(wide!.zones.enemies!, true).enemies.height).toBeGreaterThanOrEqual(40);
   });
 
