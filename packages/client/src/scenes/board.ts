@@ -982,7 +982,7 @@ export class BoardScene extends Phaser.Scene {
     this.#guide?.pollBanner();
     // Same reasoning again, for a tip held back while an overlay/lesson-step was covering it — see
     // `BoardTipMount.pollBlocked`'s own doc comment.
-    this.#tip?.pollBlocked(this.#tipBlocked());
+    this.#tip?.pollBlocked(this.#tipHidden());
     this.#scenery?.tick(
       deltaMs,
       () => this.#tableBusy(),
@@ -2123,6 +2123,15 @@ export class BoardScene extends Phaser.Scene {
       // On a small screen an open panel takes the table's place, the tip's with it.
       (this.#sidePanelOpen() && (this.#layout?.smallScreen ?? false))
     );
+  }
+
+  /**
+   * A tip that is up also waits out a card on its way across the table, which would pass under it and burst over it, and
+   * on a small screen a choice of target or payment, whose list takes the table's place.
+   */
+  #tipHidden(): boolean {
+    const choosing = this.#controller.selection.kind !== "idle" && (this.#layout?.smallScreen ?? false);
+    return choosing || this.#motion.loose.running || this.#tipBlocked();
   }
 
   /** What the story bubble (#1681) should stand clear of: cards in play most of all, then the other controls. */
@@ -3465,7 +3474,7 @@ export class BoardScene extends Phaser.Scene {
     // callout (when one happens to be up, though `#tipBlocked()` normally keeps a tip from arming at all then)
     // never sits under it.
     const underTip = this.children.length;
-    this.#tip?.draw(viewport, layout.smallScreen, zones, this.#tipBlocked());
+    this.#tip?.draw(viewport, layout.smallScreen, zones, this.#tipHidden());
     // Over the first player token, which stands above the table.
     for (const part of this.children.list.slice(underTip) as Phaser.GameObjects.Graphics[])
       if (part.depth === 0) part.setDepth(TIP_DEPTH);
