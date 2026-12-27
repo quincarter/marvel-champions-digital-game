@@ -13,6 +13,7 @@ import { McButtonStyles } from "./mc-button.styles.js";
  *
  * @element mc-button
  * @attr kind - primary | secondary | quiet | onInk | rail (a tab cell: parchment, an ink fill when selected)
+ *   | tab (a page's tab on an ink bar: dark at rest, the page's own paper when selected)
  * @attr selected - The control's on / chosen state.
  * @attr hug - The button is as wide as its word (a chip): the label is never shrunk to fit, the button pads it instead.
  * @attr wrap - A label that wraps onto a second line, shrinking a step before it would need a third.

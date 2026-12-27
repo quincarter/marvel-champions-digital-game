@@ -192,6 +192,18 @@ export const McButtonStyles = css`
     --ink-alpha: 1;
   }
 
+  /* A page's tab on an ink bar: dark with paper words at rest; the open one takes the page's paper, so it joins the page
+     under it. */
+  :host([kind="tab"]) {
+    --stroke: 0px;
+    --fill: var(--mc-fill-spent);
+    --ink: var(--mc-text-paper);
+  }
+  :host([kind="tab"][selected]) {
+    --fill: var(--mc-fill-paper);
+    --ink: var(--mc-text-ink);
+  }
+
   /* A chip: as wide as its word, with room each side. */
   :host([hug]) button {
     padding: 0 14px;
@@ -245,6 +257,9 @@ export const McButtonStyles = css`
     :host([kind="primary"]:hover:not([disabled])) {
       --fill: var(--mc-fill-red-deep);
       --line: var(--mc-line-red-deep);
+    }
+    :host([kind="tab"]:hover:not([disabled]):not([selected])) {
+      --fill: var(--mc-fill-red);
     }
     :host([kind="onInk"]:hover:not([disabled])) {
       --fill: var(--mc-fill-red);

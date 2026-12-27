@@ -255,14 +255,6 @@ describe("the volumes (#243)", () => {
   });
 });
 
-describe("the Sound tab on a narrow rail (#243)", () => {
-  test("a phone keeps five tabs, with Sound headed under Display", () => {
-    const tabs = settingsTabsOf({ guideRowIds, cardHover: false, soundTab: false });
-    expect(tabs.map((tab) => tab.label)).toEqual(["Game", "Cards", "Display", "Guide", "More"]);
-    expect(tabs.find((t) => t.id === "display")!.sections.map((s) => s.id)).toEqual(["motion", "sound"]);
-  });
-});
-
 describe("the Screen section (#320)", () => {
   test("it sits on the Display tab before Animation and display, with Render resolution then Frame rate", () => {
     const display = settingsTabsOf({ guideRowIds, cardHover: false, screenSettings: true }).find(

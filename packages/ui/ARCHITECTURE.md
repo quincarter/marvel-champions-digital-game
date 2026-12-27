@@ -203,7 +203,10 @@ Where several screens repeat a layout or a behaviour, the client composes one el
   primary action.
 - **Menu pages** (`components/settings-shell/mc-settings-shell`): the panel, ink top bar, `tabs` slot and one scrolling body that
   Settings, Controls, Save data and Unlocks share. It raises `mc-shell-back` only for the bar's own Back (`dom/top-bar-press.ts`,
-  `isBarOwnPress`: a control slotted into the bar is never Back); a page translates it into its own feature event.
+  `isBarOwnPress`: a control slotted into the bar is never Back); a page translates it into its own feature event. `look="page"` (Settings) is
+  the paper page: the title at the bar's left, a worded Close at its right, tabs joined to the paper under them. Its rows are
+  the shared controls with their `page` attribute, whose measures come from one layer, `PageRowStyles`
+  (`ui/src/shared/styles/page-row.styles.ts`): a new row for a paper page adopts that layer instead of its own padding.
   `settings-row.ts` is the one `mc-switch-row` presenter those pages and the search results draw through.
 - **Search results** (`components/search-results/mc-search-results`): a neutral list whose rows carry the caller's `action`;
   Pause (`mc-pause-results`) and Settings both compose it and read their own rows through their own relay.
@@ -348,6 +351,7 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr heading - The row's title, already translated.
   - attr detail - The line under it, or none.
   - attr emphasis - The recommended row: a 2.5px caution outline.
+  - attr tone - card (default) | ink | flat (no box, a hairline under it) | page (as `flat`, on a paper page).
   - slot - Under the heading and detail: richer words (an aspect chip and its tagline).
   - slot lead - At the left, before the words.
   - slot trail - At the right (default: a "▸").
@@ -367,10 +371,12 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr detail - A tile's second line.
   - attr selected - Chosen.
   - attr look - cell | tile.
+  - attr page - On a paper page: white with an ink frame, ink with paper words when chosen.
 - `<mc-segments>`: A strip of `mc-segment-cell`s on an ink ground, one per option, equal in width (a card size, a guide level, a choice a search found).
   - attr look - cell | tile.
   - attr heading - The row's title; none: the bare strip.
   - attr detail - The line under the title.
+  - attr page - A row of a paper page (Settings), as `mc-switch-row`'s: its cells are white, the chosen one ink.
   - attr dimmed - Faded but still adjustable (a row whose feature is off).
 - `<mc-settings-list>`: A column of settings rows on an ink ground: group headings, choices (`mc-segments`), switches (`mc-switch-row`) and rows the owner draws itself in named slots (Pause's Table and Guide groups, the Controls settings).
   - attr rows - `McSettingsRow[]`: heading | choice | switch | slot.
@@ -392,6 +398,7 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr unavailable - The row cannot be used now: dimmed, a tap does nothing.
   - attr readonly - A state to read, not to press (a guest's view of a host's setting): full strength, a tap does nothing.
   - attr onpaper - For a paper ground: ink words and an ink frame in place of paper ones.
+  - attr page - A row of a paper page (Settings): larger words in their own case, a hairline under it, ink when on and white when off.
 
 ### General components
 
@@ -449,7 +456,7 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - prop stamps - The stamps (`McAspectStamp`: `label`, `fill`, `ink`, and for fit `code`, `letter`).
 - `<mc-bar-chart>`: A row of bars (`mc-chart-bar`) with a label under each, as tall as their count against the largest (never under 2px); the bars marked `highlight` are red, the rest ink with an outline.
 - `<mc-button>`: The client's `McButton` as a web component: the same kinds and states, pressed only by a tap (press and release on it, nothing scrolled between: `shared/tap.ts`), never by the lift that ends a swipe.
-  - attr kind - primary | secondary | quiet | onInk | rail (a tab cell: parchment, an ink fill when selected)
+  - attr kind - primary | secondary | quiet | onInk | rail (a tab cell: parchment, an ink fill when selected) | tab (a page's tab on an ink bar: dark at rest, the page's own paper when selected)
   - attr selected - The control's on / chosen state.
   - attr hug - The button is as wide as its word (a chip): the label is never shrunk to fit, the button pads it instead.
   - attr still - No label slide when a glyph makes room (reduced motion).
@@ -634,6 +641,7 @@ Descriptions are the first sentence of each element's doc comment; its README, w
 - `<mc-stat-tiles>`: Boxed counts (`mc-stat-tile`) in rows of equal-width cells.
 - `<mc-tab-rail>`: A recessed strip of equal cells (`mc-button` kind `rail`), the chosen one an ink fill, with an optional count badge on a tab that has news.
   - attr selected - The chosen tab's id.
+  - attr look - rail (default) | page: tabs on an ink bar over a paper page, each as wide as its word needs, the chosen one the page's own paper (`mc-button` kind `tab`).
   - attr prefix - Put before a tab's id in its cell's `data-key` and in the key `mc-activate` reports ("tab:").
   - attr size - The cells' label size in px (0 keeps the button's own).
 - `<mc-text-field>`: A real `<input>` (one line) or `<textarea>` (`multiline`) in the panel, for a pasted decklist, a link or a name.
@@ -711,6 +719,7 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr right - The label at the right end (capitals), or none.
   - attr onink - Draws in paper on an ink ground.
   - attr stacked - The right label drops under the heading.
+  - cssprop --mc-heading-size - The heading's size (19px).
   - slot - A control at the row's end.
 - `<mc-stamp>`: A small capitals tag on a flat fill: WIN, LOSE, NEXT, RECOMMENDED, or a lesson's name in a chip.
   - attr label - The word, already translated.

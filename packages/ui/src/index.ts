@@ -9,6 +9,7 @@ export {
   BlockStyles,
   GroundStyles,
   InkTextStyles,
+  PageRowStyles,
   PressHostStyles,
   PressSurfaceStyles,
   ScrollerStyles,

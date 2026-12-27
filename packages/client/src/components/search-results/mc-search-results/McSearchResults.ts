@@ -15,6 +15,7 @@ import { McSearchResultsStyles } from "./mc-search-results.styles.js";
  *
  * @element mc-pause-results
  * @prop input - The answer (`SearchResultsInput`).
+ * @attr page - On a paper page (Settings): ink words, the rows as the page's own.
  * Presses are not raised here: each row carries the `action` its owner gave it, so the screen that composes this list (Pause,
  * Settings) reads them through its own relay and the list knows neither screen's events.
  */
@@ -23,13 +24,16 @@ export class McSearchResults extends LitElement {
 
   static override properties: PropertyDeclarations = {
     input: { attribute: false },
+    page: { type: Boolean, reflect: true },
   };
 
   declare input: SearchResultsInput | null;
+  declare page: boolean;
 
   constructor() {
     super();
     this.input = null;
+    this.page = false;
   }
 
   /** A row's identity: a switch's or link's stop (`result:<id>`), a choice's own id; never a translated word. */
@@ -49,16 +53,17 @@ export class McSearchResults extends LitElement {
           on: r.on,
           mode: r.unavailable ? "unavailable" : "editable",
           action: r.action,
+          page: this.page,
         });
       }
       case "choice":
         return html`<div class="choice">
           <div class="choice-title">${result.row.title}</div>
           ${result.row.detail ? html`<div class="choice-detail">${result.row.detail}</div>` : nothing}
-          <mc-segments .options=${result.row.options} look=${result.row.look}></mc-segments>
+          <mc-segments .options=${result.row.options} look=${result.row.look} ?page=${this.page}></mc-segments>
         </div>`;
       case "link":
-        return searchLinkRow(result.row);
+        return searchLinkRow(result.row, this.page);
     }
   }
 

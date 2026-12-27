@@ -16,6 +16,8 @@ import { McTabRailStyles } from "./mc-tab-rail.styles.js";
  * @prop tabs - The cells, in order (`TabRailTab`).
  * @attr selected - The chosen tab's id.
  * @attr prefix - Put before a tab's id in its cell's `data-key` and in the key `mc-activate` reports ("tab:").
+ * @attr look - `rail` (the recessed strip, the default) or `page`: tabs on an ink bar over a paper page, each as wide as its
+ *   word needs, the chosen one the page's own paper (`mc-button` kind `tab`).
  * @attr size - The cells' label size in px (0 keeps the button's own).
  * @fires mc-activate - A tap on an available cell: `detail.key` is `prefix + id`, `detail.id` the tab's id.
  */
@@ -28,6 +30,7 @@ export class McTabRail extends LitElement {
     prefix: { type: String },
     size: { type: Number },
     label: { type: String },
+    look: { type: String, reflect: true },
   };
 
   declare tabs: readonly TabRailTab[];
@@ -36,6 +39,7 @@ export class McTabRail extends LitElement {
   declare size: number;
   /** The rail's accessible name ("Filter by type"), already translated. */
   declare label: string;
+  declare look: "rail" | "page";
 
   constructor() {
     super();
@@ -44,6 +48,7 @@ export class McTabRail extends LitElement {
     this.prefix = "tab:";
     this.size = 0;
     this.label = "";
+    this.look = "rail";
   }
 
   override connectedCallback(): void {
@@ -106,7 +111,8 @@ export class McTabRail extends LitElement {
           <mc-button
             data-key=${this.prefix + tab.id}
             data-stop=${this.prefix + tab.id}
-            kind="rail"
+            kind=${this.look === "page" ? "tab" : "rail"}
+            ?plain=${this.look === "page"}
             role="tab"
             aria-selected=${chosen ? "true" : "false"}
             style=${this.size ? `--mc-button-size:${this.size}px` : ""}

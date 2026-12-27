@@ -104,7 +104,7 @@ export const McDialogStyles = css`
     overflow: hidden;
     background: var(--mc-fill-ink);
     color: var(--mc-text-paper);
-    border: 4px solid var(--mc-fill-paper);
+    border: var(--mc-overlay-border, 4px) solid var(--mc-fill-paper);
   }
   /* The slotted bar and body are flex items of the panel and scroll themselves. */
   :host([variant="panel"]) .body {

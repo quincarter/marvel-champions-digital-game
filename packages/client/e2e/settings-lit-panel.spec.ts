@@ -102,3 +102,80 @@ test("a tap flips a switch; a swipe that lifts over one only scrolls", async ({ 
     5000,
   );
 });
+
+test("putting the key hints away moves no control on the bar, so a press begun with them up still lands", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "phone", "a finger puts the hints away as it goes down; a mouse leaves them up");
+  await openApp(page, "screen=settings", { landing: "SettingsOverlay" });
+  await expect(body(page)).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await pressKey(page, "ArrowDown");
+  const hint = body(page).locator(".hint");
+  await expect(hint).toBeVisible();
+  await expect(body(page).locator('[data-stop="back"] mc-glyph')).toBeVisible();
+  const stops = ["search-toggle", "back", "tab:gameplay", "tab:more"];
+  const boxes = () => Promise.all(stops.map((stop) => body(page).locator(`[data-stop="${stop}"]`).boundingBox()));
+  const before = await boxes();
+
+  // The page's own first heading: a press there does nothing but change the input in use.
+  await body(page).locator("mc-section-heading").first().tap();
+  await expect(hint).toBeHidden();
+  await expect(body(page).locator('[data-stop="back"] mc-glyph')).toHaveCount(0);
+  for (const [i, after] of (await boxes()).entries()) {
+    // Under a pixel is a tab's word settling in its font.
+    expect(Math.abs(after!.x - before[i]!.x), `${stops[i]} moved`).toBeLessThan(1);
+    expect(Math.abs(after!.width - before[i]!.width), `${stops[i]} changed width`).toBeLessThan(1);
+  }
+});
+
+for (const locale of ["en-US", "es-ES"]) {
+  test.describe(locale, () => {
+    test.use({ locale });
+
+    test("all six tabs fit on the bar, open their own page and leave nothing off the side, and Close closes", async ({
+      page,
+    }, info) => {
+      const phone = info.project.name === "phone";
+      // The narrowest phone the game is laid out for.
+      if (phone) await page.setViewportSize({ width: 375, height: 667 });
+      await openApp(page, "screen=settings", { landing: "SettingsOverlay" });
+      await expect(body(page)).toBeVisible();
+      const press = async (stop: string) => {
+        const target = body(page).locator(`[data-stop="${stop}"]`);
+        if (phone) await target.tap();
+        else await target.click();
+      };
+      const tabs = body(page).locator('mc-tab-rail [data-stop^="tab:"]');
+      await expect(tabs).toHaveCount(6);
+      const width = page.viewportSize()!.width;
+      for (const box of await Promise.all((await tabs.all()).map((tab) => tab.boundingBox()))) {
+        expect(box!.x).toBeGreaterThanOrEqual(0);
+        expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+      }
+
+      // Every word whole and readable: a tab too narrow for its word shrinks it, then cuts it with an ellipsis.
+      for (const label of await tabs.locator(".label").all()) {
+        const drawn = await label.evaluate((element) => ({
+          word: element.textContent,
+          cut: element.scrollWidth - element.clientWidth,
+          size: Number.parseFloat(getComputedStyle(element).fontSize),
+        }));
+        expect(drawn.cut, `${drawn.word} is cut`).toBeLessThanOrEqual(0);
+        expect(drawn.size, `${drawn.word} is too small`).toBeGreaterThanOrEqual(11);
+      }
+
+      for (const id of ["cards", "display", "sound", "guide", "more", "gameplay"]) {
+        await press(`tab:${id}`);
+        await expect(body(page).locator(`[data-stop="tab:${id}"]`)).toHaveJSProperty("selected", true);
+        const spill = await body(page)
+          .locator('[data-key="settings-body"]')
+          .evaluate((element) => element.scrollWidth - element.clientWidth);
+        expect(spill, `${id} runs off the side`).toBeLessThanOrEqual(0);
+      }
+
+      await press("back");
+      await expect(body(page)).toHaveCount(0);
+    });
+  });
+}

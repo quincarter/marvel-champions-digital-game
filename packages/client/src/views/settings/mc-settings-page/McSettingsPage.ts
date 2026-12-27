@@ -17,9 +17,9 @@ import { McSettingsPageStyles } from "./mc-settings-page.styles.js";
 
 /**
  * # Settings (page)
- * Settings as one element that composes sections and holds no state: the ink `mc-top-bar` (Back, the title and the search
- * toggle at its end), then the tab rail (with LB / RB over its end on a pad) or, while the search is open, the search field
- * in its place; under it one natively scrolling body: the tab's sections (`mc-settings-sections`) or, with something typed,
+ * Settings as one element that composes sections and holds no state: the ink bar (the title, the search toggle and Close),
+ * then the tabs on the same ink (with LB / RB at their end on a pad) or, while the search is open, the search field in their
+ * place; under them one natively scrolling paper page: the tab's sections (`mc-settings-sections`) or, with something typed,
  * what the search found (`mc-search-results`, the neutral list Pause's search draws too). The scene mounts it, sets `model` and hears
  * `mc-settings`.
  *
@@ -52,8 +52,13 @@ export class McSettingsPage extends LitElement {
     new FeatureRelay<SettingsEventDetail>(this, SETTINGS_FEATURE);
   }
 
+  /** The tabs' LB / RB hint as last drawn. It keeps its room once put away: a finger down puts the hints away, and the tabs
+   *  must not widen and slide from under it. */
+  #tabGlyph: SettingsPageModel["tabGlyph"] = null;
+
   protected override willUpdate(): void {
     this.phone = this.model?.phone ?? false;
+    this.#tabGlyph = this.model?.tabGlyph ?? this.#tabGlyph;
   }
 
   /** The scrolling body (the stick moves it). */
@@ -104,6 +109,8 @@ export class McSettingsPage extends LitElement {
       .heading=${m.bar.title}
       .backLabel=${m.bar.backLabel}
       .backGlyph=${m.bar.backGlyph}
+      look="page"
+      .max=${880}
       ?compact=${m.phone}
       body-key="settings-body"
       @mc-shell-back=${this.#back}
@@ -134,14 +141,15 @@ export class McSettingsPage extends LitElement {
                   .tabs=${m.tabs}
                   .selected=${m.tab}
                   prefix="tab:"
+                  look="page"
                   @mc-activate=${this.#activate}
                 ></mc-tab-rail>
-                ${m.tabGlyph ? html`<div class="hint"><mc-glyph-hint .glyph=${m.tabGlyph}></mc-glyph-hint></div>` : nothing}`
+                ${this.#tabGlyph ? html`<div class=${m.tabGlyph ? "hint" : "hint away"}><mc-glyph-hint .glyph=${this.#tabGlyph}></mc-glyph-hint></div>` : nothing}`
         }
       </div>
       ${
         m.results
-          ? html`<mc-search-results .input=${m.results}></mc-search-results>`
+          ? html`<mc-search-results page .input=${m.results}></mc-search-results>`
           : html`<mc-settings-sections .sections=${m.sections}></mc-settings-sections>`
       }
     </mc-settings-shell>`;

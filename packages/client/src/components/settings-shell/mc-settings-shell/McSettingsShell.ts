@@ -16,8 +16,11 @@ import { settingsShellBack } from "./mc-settings-shell.types.js";
  *
  * @element mc-settings-shell
  * @attr heading - The title, already translated.
- * @attr back-label - Back's word (the close's accessible name).
+ * @attr back-label - Back's word (the close's accessible name; in the `page` look, the close button's label).
  * @prop backGlyph - Back's key or pad glyph, or null.
+ * @attr look - `ink` (the default: an ink panel, its close × before the title) or `page` (Settings): a wider frame over a
+ *   darker scrim, the title first and a worded close button at the bar's end, tabs on the ink, and a paper page under them.
+ *   With `compact` it fills the screen, with no frame.
  * @attr compact - A phone's bar and gutters.
  * @attr max - The panel's widest, px (640).
  * @attr fixed - The body does not scroll: the content fills it and scrolls itself. Under 560px tall the body scrolls after all.
@@ -37,6 +40,7 @@ export class McSettingsShell extends LitElement {
     heading: { type: String },
     backLabel: { type: String, attribute: "back-label" },
     backGlyph: { attribute: false },
+    look: { type: String, reflect: true },
     compact: { type: Boolean, reflect: true },
     max: { type: Number },
     fixed: { type: Boolean, reflect: true },
@@ -46,6 +50,7 @@ export class McSettingsShell extends LitElement {
   declare heading: string;
   declare backLabel: string;
   declare backGlyph: HintGlyph | null;
+  declare look: "ink" | "page";
   declare compact: boolean;
   declare max: number;
   declare fixed: boolean;
@@ -56,6 +61,7 @@ export class McSettingsShell extends LitElement {
     this.heading = "";
     this.backLabel = "";
     this.backGlyph = null;
+    this.look = "ink";
     this.compact = false;
     this.max = 640;
     this.fixed = false;
@@ -70,22 +76,41 @@ export class McSettingsShell extends LitElement {
   /** A press is the bar's own only when it did not come from something slotted into the bar's `end`. */
   #bar = (event: Event): void => {
     if (!isBarOwnPress(event)) return;
+    this.#close(event);
+  };
+
+  #close = (event: Event): void => {
     event.stopPropagation();
     this.dispatchEvent(settingsShellBack());
   };
 
   override render() {
+    const page = this.look === "page";
     return html`<mc-overlay-panel .max=${this.max} .label=${this.heading}
       ><mc-top-bar
         class="bar"
         variant="close"
         back-stop="back"
         .heading=${this.heading}
-        .backLabel=${this.backLabel}
-        .backGlyph=${this.backGlyph}
+        .backLabel=${page ? "" : this.backLabel}
+        .backGlyph=${page ? null : this.backGlyph}
         ?compact=${this.compact}
         @mc-press=${this.#bar}
-        ><slot name="end" slot="end"></slot></mc-top-bar
+        ><slot name="end" slot="end"></slot>${
+          page
+            ? html`<mc-hint-button
+                slot="end"
+                class="close"
+                kind="onInk"
+                plain
+                hug
+                data-stop="back"
+                .label=${this.backLabel}
+                .glyph=${this.backGlyph}
+                @mc-press=${this.#close}
+              ></mc-hint-button>`
+            : nothing
+        }</mc-top-bar
       ><slot name="tabs"></slot>
       <div class="body" data-key=${this.bodyKey || nothing}>
         <div class="content"><slot></slot></div></div

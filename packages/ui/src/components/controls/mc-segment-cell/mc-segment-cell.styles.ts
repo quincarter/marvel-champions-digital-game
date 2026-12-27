@@ -59,5 +59,24 @@ export const McSegmentCellStyles = [
     :host([selected]) .label::before {
       content: "✓ ";
     }
+    :host([page]) .cell {
+      background: var(--mc-fill-card);
+      color: var(--mc-text-ink);
+      outline-color: var(--mc-line-ink);
+    }
+    :host([page]) .label {
+      font-size: 14px;
+      opacity: 1;
+      letter-spacing: var(--segment-label-tracking, 0);
+      text-transform: none;
+    }
+    :host([page]) .detail {
+      font-size: 13px;
+      opacity: 0.85;
+    }
+    :host([page][selected]) .cell {
+      background: var(--mc-fill-ink);
+      color: var(--mc-text-paper);
+    }
   `,
 ];
