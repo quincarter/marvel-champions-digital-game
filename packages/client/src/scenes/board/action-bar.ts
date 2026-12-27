@@ -8,7 +8,7 @@ import { appSession } from "../../session.js";
 import { seatContext } from "../../view/seat-context.js";
 import { t } from "../../i18n/translate.js";
 import { hit, signal, surface, typeRole } from "../../tokens.js";
-import { textStyle } from "../../ui/theme.js";
+import { cssOf, textStyle } from "../../ui/theme.js";
 import { McButton } from "../../ui/widgets.js";
 import type { BoardModel } from "../../view/board-model.js";
 import { commitBarLayout } from "../../view/basic-powers-layout.js";
@@ -41,19 +41,23 @@ export function drawActionBar(
   const selection = controller.selection;
   // An open mode's prompt box, drawn before the bar, stands over the whole of it: nothing is painted under it.
   const boxed = ctx.frame.promptBox !== null;
-  if (!boxed) scene.add.graphics().fillStyle(surface.ink.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
+  // Loose cards lie on the layout's own ground, which the bar leaves showing: only its words get ink behind them.
+  if (!boxed && !ctx.looseCards)
+    scene.add.graphics().fillStyle(surface.ink.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
+  const plated = (text: Phaser.GameObjects.Text): Phaser.GameObjects.Text =>
+    ctx.looseCards ? text.setPadding(6, 3, 6, 3).setBackgroundColor(cssOf(surface.ink.hex)) : text;
 
   // A replay is watched, not played: the transport (`scenes/replay-transport.ts`) takes this zone over.
   if (ctx.replay) {
     if (rect.height <= 0) return;
-    scene.add
-      .text(
+    plated(
+      scene.add.text(
         rect.x + 10,
         rect.y + rect.height / 2,
         t("replay.watching"),
         textStyle(typeRole.barTitle, signal.caution.hex),
-      )
-      .setOrigin(0, 0.5);
+      ),
+    ).setOrigin(0, 0.5);
     return;
   }
 
@@ -63,13 +67,14 @@ export function drawActionBar(
   // table is not yet showing. They come back when the phase closes. A teammate's side being looked at says so instead
   // (below), so its hand is never taken for the deciding seat's (#1237).
   if (ctx.actionsHeld && appSession().store.state.peekSeat === null) {
-    const line = scene.add
-      .text(
+    const line = plated(
+      scene.add.text(
         rect.x + 10,
         rect.y + rect.height / 2,
         t("board.action.villainReplaying"),
         textStyle(typeRole.barTitle, signal.caution.hex),
-      )
+      ),
+    )
       .setOrigin(0, 0.5)
       .setWordWrapWidth(Math.max(1, rect.width - 20))
       .setMaxLines(2);
@@ -85,13 +90,14 @@ export function drawActionBar(
   // are and offers the way back; the basic powers and End turn are the active player's alone, so they are not drawn.
   if (appSession().store.state.offTurnSeat !== null) {
     const back: Rect = { x: rect.x + rect.width - 100, y: rect.y + 4, width: 90, height: hit.target - 8 };
-    scene.add
-      .text(
+    plated(
+      scene.add.text(
         rect.x + 10,
         rect.y + hit.target / 2,
         t("board.action.offTurn", { name: model.me.name }),
         textStyle(typeRole.barTitle, signal.caution.hex),
-      )
+      ),
+    )
       .setOrigin(0, 0.5)
       // A narrow bar (the powers elsewhere) wraps the words clear of Back.
       .setWordWrapWidth(powersElsewhere ? Math.max(1, back.x - rect.x - 20) : null)
@@ -112,13 +118,14 @@ export function drawActionBar(
   // this seat's to do, so the bar names whose side it is and offers the way back to the seat that acts (Esc / B too).
   if (appSession().store.state.peekSeat !== null) {
     const back: Rect = { x: rect.x + rect.width - 110, y: rect.y + 4, width: 100, height: hit.target - 8 };
-    scene.add
-      .text(
+    plated(
+      scene.add.text(
         rect.x + 10,
         rect.y + hit.target / 2,
         t("board.action.lookingAt", { name: model.me.name }),
         textStyle(typeRole.barTitle, signal.caution.hex),
-      )
+      ),
+    )
       .setOrigin(0, 0.5)
       .setWordWrapWidth(Math.max(1, back.x - rect.x - 20))
       .setMaxLines(1);
@@ -138,15 +145,16 @@ export function drawActionBar(
 
   // A seat that is out has no Actions and no turn to end: say so instead of a row of greyed controls.
   if (model.meOut) {
-    scene.add
-      .text(
+    plated(
+      scene.add.text(
         rect.x + 10,
         rect.y + rect.height / 2,
         model.meOut === "sittingOut"
           ? `${model.me.name} is sitting out this scenario`
           : `${model.me.name} is defeated · watching`,
         textStyle(typeRole.barTitle, signal.caution.hex),
-      )
+      ),
+    )
       .setOrigin(0, 0.5)
       .setWordWrapWidth(powersElsewhere ? Math.max(1, rect.width - 20) : null)
       .setMaxLines(powersElsewhere ? 2 : 1);
@@ -270,13 +278,13 @@ export function drawActionBar(
     // Over the buttons, where a tall enough bar has room.
     const lines = Math.floor((endTurnRect.y - rect.y - 4) / 18);
     if (lines > 0)
-      scene.add
-        .text(rect.x + 8, rect.y + 2, message, textStyle(typeRole.body, signal.caution.hex))
+      plated(scene.add.text(rect.x + 8, rect.y + 2, message, textStyle(typeRole.body, signal.caution.hex)))
         .setWordWrapWidth(Math.max(1, rect.width - 16))
         .setMaxLines(lines);
   } else if (message && !stacked) {
-    scene.add
-      .text(rect.x + 10, rect.y + rect.height - 14, message, textStyle(typeRole.body, signal.caution.hex))
+    plated(
+      scene.add.text(rect.x + 10, rect.y + rect.height - 14, message, textStyle(typeRole.body, signal.caution.hex)),
+    )
       .setOrigin(0, 0.5)
       .setMaxLines(1);
   }
