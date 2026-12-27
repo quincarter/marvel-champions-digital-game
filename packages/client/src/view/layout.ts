@@ -158,11 +158,14 @@ export type ZoneName =
   | "hand"
   | "actionBar";
 
+/** Where each zone is, null where this layout does not show it. The title bar, the hand and the action bar always are. */
+export type Zones = Record<ZoneName, Rect | null> & Record<"chrome" | "hand" | "actionBar", Rect>;
+
 export interface BoardLayout {
   readonly formFactor: FormFactor;
   readonly viewport: Rect;
   /** Null means "this layout doesn't show that zone" (no team in solo, no tabs off phone). */
-  readonly zones: Readonly<Record<ZoneName, Rect | null>>;
+  readonly zones: Readonly<Zones>;
   /** True when only one of the tabbed zones is on screen at a time. Not the same question as `smallScreen`. */
   readonly tabbed: boolean;
   /** `isSmallScreen` of the viewport, whatever the layout does with it. */
@@ -219,7 +222,7 @@ export interface LayoutOptions {
   readonly playerCount: number;
   /**
    * The scenario has a neutral play area (God of Lies): the villain band is given room for it under the villain and its
-   * environments on a short table, out of the player band's spare room (`longTableZones`).
+   * environments on a short table, out of the player band's spare room.
    */
   readonly neutralArea?: boolean;
   /**
@@ -289,7 +292,7 @@ export function scrollLayout(layout: BoardLayout, scrollY: number): BoardLayout 
   const offset = Math.min(layout.maxScroll, Math.max(0, Math.round(scrollY)));
   if (offset === layout.scrollY) return layout;
   const delta = layout.scrollY - offset;
-  const zones = { ...layout.zones } as Record<ZoneName, Rect | null>;
+  const zones: Zones = { ...layout.zones };
   for (const name of SCROLLING_ZONES) {
     const rect = zones[name];
     if (rect) zones[name] = { ...rect, y: rect.y + delta };

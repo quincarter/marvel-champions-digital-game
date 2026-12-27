@@ -25,9 +25,9 @@ let latestPick = 0;
 export const currentTableLayout = (): TableLayout => current.layout;
 
 /**
- * Puts a layout in use by its saved id, and says which one is in use afterwards. An id no longer in the list, or a layout whose
- * code cannot be fetched (offline, on a device that never had it), comes to Classic. Of two picks made close together
- * the later one stands, whichever loads first. The caller redraws the table.
+ * Puts a layout in use by its saved id, and says which one is in use afterwards. An id no longer in the list, or a
+ * layout whose code cannot be fetched (offline, on a device that never had it), comes to Classic. Of two picks made
+ * close together the later one stands, whichever loads first. The caller redraws the table.
  */
 export async function chooseTableLayout(
   id: unknown,

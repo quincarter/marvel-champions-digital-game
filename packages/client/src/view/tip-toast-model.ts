@@ -2,15 +2,14 @@
  * `McTipToast`'s own layout (guided mode G10e part 2, `docs/guided-mode.md` §4 G10e; fixed post-merge — see this
  * module's own git history — after browser verification found the first placement sitting directly over the END
  * TURN/Flip buttons and the right side of the hand on desktop, and over the whole hand on phone): where the
- * opportunistic-tip surface sits, given the viewport and the board's own zone rects (`view/layout.ts#boardLayout`)
+ * opportunistic-tip surface sits, given the viewport and the board's own zone rects (`table-layouts/board-layout.ts`)
  * this frame. Unlike `guide-callout-model.ts`'s `guideCalloutLayoutOf` this never anchors to a specific board thing
  * — an opportunistic tip has no single taught control the way a scripted lesson step does (§5.3's own tips are
  * about something that just happened on the table generally, not "tap this") — so there are exactly two fixed
  * placements, both computed from real zone rects so the toast can never land on top of a control:
  *
  *  - **Desktop, tablet landscape (not small-screen): the lower-right of the play area**, pinned above the hand row —
- *    `playAreaRect`'s own bottom edge already sits a gutter above `handRect` in every `longTableZones` layout
- *    (`view/layout.ts`), and the play area never shares a row with the log, the encounter deck/discard or the
+ *    `playAreaRect`'s own bottom edge already sits a gutter above `handRect` on the long table, and the play area never shares a row with the log, the encounter deck/discard or the
  *    action bar (those live in the villain band, above the player band, or the action bar strictly below the
  *    hand) — so anchoring inside `playAreaRect` is clear of all four by construction, not by a clamp against each
  *    one individually.

@@ -65,10 +65,9 @@ export function setPeekBarGrowth(px: number): void {
   barGrowth = px;
 }
 
-/** The top of the free band on a full-screen sheet: under the title bar, and under the tab rail where the board has one. */
+/** The top of the free band on a full-screen sheet: under the title bar, and the tab rail where one runs under that. */
 export function peekTopClear(formFactor: FormFactor): number {
-  const rail = currentTableLayout().tabbed(formFactor) && formFactor !== "phoneLandscape" ? hit.target : 0;
-  return CHROME_HEIGHT[formFactor] + barGrowth + rail + 4;
+  return CHROME_HEIGHT[formFactor] + barGrowth + currentTableLayout().tabRailHeight(formFactor) + 4;
 }
 
 /**

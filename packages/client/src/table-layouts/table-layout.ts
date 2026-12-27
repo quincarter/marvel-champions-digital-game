@@ -5,9 +5,7 @@
  */
 
 import type Phaser from "phaser";
-import type { BoardLayout, FormFactor, LayoutOptions, Rect, ZoneName } from "../view/layout.js";
-
-export type Zones = Record<ZoneName, Rect | null>;
+import type { BoardLayout, FormFactor, LayoutOptions, Rect, Zones } from "../view/layout.js";
 
 /** The zones at rest, the window they scroll in, and how tall they are together (`BoardLayout` says more of each). */
 export interface PlacedZones {
@@ -27,12 +25,16 @@ export interface PlaceInput {
 }
 
 export interface TableLayout {
-  /** Whether the zones share the screen behind the tab rail at this size, one tab at a time. */
-  tabbed(formFactor: FormFactor): boolean;
   /**
-   * Where every zone sits. The title bar, the hand and the action bar are always placed. While `options.activeTab` is
-   * `"log"` on a small screen, the open log or mission card stands in the table's place, tabs or no tabs: the `log` zone
-   * is that place, and every zone it covers is null, so nothing under it is drawn or takes a press.
+   * How much height the tab rail takes under the title bar at this size: 0 without tabs, or with the rail down a side.
+   * For the banners over the table, which know the screen's size and not the layout drawn on it.
+   */
+  tabRailHeight(formFactor: FormFactor): number;
+  /**
+   * Where every zone sits. Placing the `tabs` zone is what makes the zones share the screen, one tab at a time
+   * (`BoardLayout.tabbed`). While `options.activeTab` is `"log"` on a small screen, the open log or mission card stands
+   * in the table's place, tabs or no tabs: the `log` zone is that place, and every zone it covers is null, so nothing
+   * under it is drawn or takes a press.
    */
   place(input: PlaceInput): PlacedZones;
   /** Draws the layout's own mat or scenery over the table's felt and under every card. Left out: the bare felt. */

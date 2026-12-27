@@ -5,7 +5,14 @@
  */
 import { expect, test } from "vitest";
 import { boardLayout } from "../board-layout.js";
-import { PHONE_TABS, scrollLayout, type LayoutOptions, type Rect } from "../../view/layout.js";
+import {
+  isSmallScreen,
+  PHONE_TABS,
+  scrollLayout,
+  type FormFactor,
+  type LayoutOptions,
+  type Rect,
+} from "../../view/layout.js";
 import { REVIEW_HANDLE_WIDTH } from "../../view/villain-review.js";
 
 /** The sizes the game is checked at, both ways up, and the edges of each breakpoint (`formFactorFor`). */
@@ -53,6 +60,10 @@ const CASES: Readonly<Record<string, LayoutOptions>> = {
   },
 };
 
+/** The guide rail and the docked villain phase stand beside the table, which a small screen has no room for. */
+const isPlayed = (formFactor: FormFactor, options: LayoutOptions): boolean =>
+  !isSmallScreen(formFactor) || !(options.guideRail || options.villainDock);
+
 const at = (rect: Rect | null): string => (rect ? `${rect.x},${rect.y} ${rect.width}x${rect.height}` : "none");
 
 function recordOf(width: number, height: number, options: LayoutOptions): string {
@@ -78,6 +89,7 @@ test("every Classic zone is where it was, at every screen size", async () => {
     `## ${width}x${height}`,
     ...Object.entries(CASES).flatMap(([name, options]) => {
       const first = boardLayout({ x: 0, y: 0, width, height }, options);
+      if (!isPlayed(first.formFactor, options)) return [];
       const tabs = first.tabbed ? PHONE_TABS : [undefined];
       return tabs.map(
         (activeTab) => `${name}: ${recordOf(width, height, { ...options, ...(activeTab ? { activeTab } : {}) })}`,

@@ -26,11 +26,13 @@ import {
   type LayoutOptions,
   type PhoneTab,
   type Rect,
+  type Zones,
 } from "../../view/layout.js";
-import type { PlacedZones, TableLayout, Zones } from "../table-layout.js";
+import type { PlacedZones, TableLayout } from "../table-layout.js";
 
 export const classicLayout: TableLayout = {
-  tabbed: isSmallScreen,
+  // A phone on its side has the rail down the left (`phoneLandscapeZones`).
+  tabRailHeight: (formFactor) => (isSmallScreen(formFactor) && formFactor !== "phoneLandscape" ? hit.target : 0),
   place: ({ formFactor, area, viewport, options }) =>
     formFactor === "phoneLandscape"
       ? phoneLandscapeZones(area, options, viewport)

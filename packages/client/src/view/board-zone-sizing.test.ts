@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest";
 import { boardLayout } from "../table-layouts/board-layout.js";
-import {} from "./layout.js";
 import { schemeListLayout } from "./scheme-list-layout.js";
 import { areaLabelOf } from "./board-model.js";
 import type { GameState, InstanceId, PlayerId } from "@mc/engine";

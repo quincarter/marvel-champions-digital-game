@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { resolveAnchor } from "../view/guide-anchor.js";
-import { PHONE_TABS, type Rect } from "../view/layout.js";
+import { rectsOverlap, type Rect } from "../view/layout.js";
 import { peekTopClear } from "../view/peek-banner.js";
 import { boardLayout } from "./board-layout.js";
 import { chooseTableLayout, currentTableLayout, DEFAULT_TABLE_LAYOUT_ID, TABLE_LAYOUTS } from "./index.js";
@@ -12,7 +12,7 @@ const classic = currentTableLayout();
 
 /** A layout that shows every zone at once at any size: Classic's long table, on a phone too. */
 const untabbed: TableLayout = {
-  tabbed: () => false,
+  tabRailHeight: () => 0,
   place: (input) => classic.place({ ...input, formFactor: "desktop" }),
 };
 const entry = (id: string, load: TableLayoutEntry["load"]): TableLayoutEntry => ({ id, load });
@@ -51,17 +51,17 @@ describe("choosing a table layout", () => {
 describe.each(TABLE_LAYOUTS.map((listed) => listed.id))("what the shared table counts on from %s", (id) => {
   const SMALL: Rect[] = [PHONE, { ...PHONE, width: 820, height: 1180 }, { ...PHONE, width: 860, height: 360 }];
 
-  it("always places the title bar, the hand and the action bar", async () => {
-    await chooseTableLayout(id);
-    for (const screen of [...SMALL, DESKTOP])
-      for (const activeTab of PHONE_TABS) {
-        const { zones } = boardLayout(screen, { playerCount: 2, activeTab });
-        expect([zones.chrome, zones.hand, zones.actionBar]).not.toContain(null);
-      }
+  it("says how much height its tab rail takes under the title bar", async () => {
+    expect(await chooseTableLayout(id)).toBe(id);
+    for (const screen of [...SMALL, DESKTOP]) {
+      const { formFactor, zones } = boardLayout(screen, { playerCount: 2 });
+      const under = zones.tabs && zones.tabs.width > zones.tabs.height ? zones.tabs.height : 0;
+      expect(currentTableLayout().tabRailHeight(formFactor), formFactor).toBe(under);
+    }
   });
 
   it("gives an open log the table's place on a small screen, with nothing left under it", async () => {
-    await chooseTableLayout(id);
+    expect(await chooseTableLayout(id)).toBe(id);
     for (const screen of SMALL) {
       const {
         chrome,
@@ -76,8 +76,9 @@ describe.each(TABLE_LAYOUTS.map((listed) => listed.id))("what the shared table c
       }).zones;
       expect(log).not.toBeNull();
       expect(log!.x + log!.width).toBeLessThanOrEqual(screen.width);
-      expect(log!.y).toBeGreaterThanOrEqual(chrome!.y + chrome!.height);
-      expect(log!.y + log!.height).toBeLessThanOrEqual(Math.max(hand!.y, actionBar!.y));
+      expect(log!.y).toBeGreaterThanOrEqual(chrome.y + chrome.height);
+      expect(rectsOverlap(log!, hand)).toBe(false);
+      expect(rectsOverlap(log!, actionBar)).toBe(false);
       expect(Object.values(covered).filter((zone) => zone !== null)).toEqual([]);
     }
   });

@@ -225,7 +225,8 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
   });
   const { slots } = row;
   // The small-screen hand's whole strip takes a sideways drag once it scrolls, not only its cards: a finger that starts
-  // in a gap or above a short card still scrolls the hand. Made before the cards and table tiles, so each keeps its own press.
+  // in a gap or above a short card still scrolls the hand. Made before the cards and table tiles, so each keeps its own
+  // press.
   const dragSurface = smallScreen
     ? scene.add.zone(row.cardArea.x, top, row.cardArea.width, rect.y + rect.height - top).setOrigin(0, 0)
     : null;

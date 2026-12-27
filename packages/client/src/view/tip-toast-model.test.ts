@@ -62,7 +62,7 @@ describe("tipToastRectOf", () => {
     expect(rect.x + rect.width).toBeLessThanOrEqual(layout.zones.hand!.x + layout.zones.hand!.width - 16);
   });
 
-  test("smallScreen with no play area (desktop's own null case never applies) still stays clear of a narrow hand", () => {
+  test("a small screen with no play area (desktop's own null case never applies) still stays clear of a narrow hand", () => {
     const handRect: Rect = { x: 0, y: 700, width: 390, height: 130 };
     const rect = tipToastRectOf({
       viewport: VIEWPORTS.phone,

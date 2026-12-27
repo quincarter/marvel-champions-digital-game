@@ -2741,7 +2741,7 @@ export class BoardScene extends Phaser.Scene {
       this.#turnBandRect = null;
       // A line too narrow to draw reports no rect: none is left from an earlier draw for a sheet over the table to take.
       this.#logTickerRect = null;
-      drawChrome(this, zones.chrome!, model, {
+      drawChrome(this, zones.chrome, model, {
         notSaving: appSession().store.state.saveError !== null,
         ...(competitiveTurn
           ? { turn: competitiveTurn }
@@ -2902,8 +2902,8 @@ export class BoardScene extends Phaser.Scene {
     } else {
       setTapOccluders(this, []);
     }
-    drawHand(ctx, zones.hand!, model);
-    drawActionBar(ctx, zones.actionBar!, model);
+    drawHand(ctx, zones.hand, model);
+    drawActionBar(ctx, zones.actionBar, model);
     // After the pinned bands: on a scrolling table they run the full width of the screen, under the docked log.
     const sideRect = this.#sidePanelOpen() ? (zones.log ?? logDockRect(layout, logDockWidthFor(width))) : null;
     const logRect = this.#logOpen ? sideRect : null;
@@ -3042,7 +3042,7 @@ export class BoardScene extends Phaser.Scene {
       viewport,
       smallScreen: layout.smallScreen,
       tab: layout.activeTab,
-      handRect: zones.hand!,
+      handRect: zones.hand,
       playAreaRect: zones.playArea,
       logRect: this.#logTickerRect,
       // The bars, the tabs, and a warning or a returning card just drawn: each may come with a line.
@@ -5333,7 +5333,7 @@ export class BoardScene extends Phaser.Scene {
     return this.#villainDockRects;
   }
 
-  /** Which phone tab is showing right now — off phone this is meaningless, but always some value (`view/layout.ts`'s own `boardLayout` treats `activeTab` the same way). */
+  /** Which phone tab is showing right now. Without tabs it means nothing, but it is always some value. */
   activeTabName(): PhoneTab {
     return this.#activeTab;
   }

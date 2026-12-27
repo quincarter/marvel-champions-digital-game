@@ -27,7 +27,7 @@ export function pickSpecsOf(ctx: BoardDrawContext, id: InstanceId): CustomSpecs 
   };
 }
 
-/** A candidate's glyph at a point of its own (a tile's corner). Not on the small-screen phone layouts, which have no glyphs. */
+/** A candidate's glyph at a point of its own (a tile's corner). Not on a small screen, which has no glyphs. */
 export function registerPickGlyph(
   ctx: BoardDrawContext,
   id: InstanceId,

@@ -12,7 +12,6 @@ function insetForRail(viewport: Rect, rail: { readonly side: "left" | "right"; r
 export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout {
   const table = currentTableLayout();
   const formFactor = formFactorFor(viewport.width, viewport.height);
-  const tabbed = table.tabbed(formFactor);
   // The rail sits *under* the chrome band, matching the design canvases (D01/D02, T02): the top bar
   // ("RD1 · PLAYER/VILLAIN · MENU") always spans the full screen, and only the content below it — schemes,
   // enemies, the identity panel and so on — narrows to make room. So `chrome` is always laid out against the
@@ -20,6 +19,7 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
   const railed = options.guideRail ? insetForRail(viewport, options.guideRail) : viewport;
   const area = options.villainDock ? insetForRail(railed, { side: "right", width: options.villainDock }) : railed;
   const placed = table.place({ formFactor, viewport, area, options });
+  const tabbed = placed.zones.tabs !== null;
   return {
     formFactor,
     viewport,
