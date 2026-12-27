@@ -8,7 +8,7 @@ export const PAST_GAMES_FEATURE = defineFeature<PastGamesEventDetail>(PAST_GAMES
   "open-file": {},
   "export-tracker": {},
   filter: {
-    filter: oneOfAt<PastGamesEventDetail, "filter", "filter">()(["all", "won", "lost"]),
+    filter: oneOfAt<PastGamesEventDetail, "filter", "filter">()(["all", "lost", "won"]),
   },
   select: {
     id: ["string"],
@@ -16,11 +16,11 @@ export const PAST_GAMES_FEATURE = defineFeature<PastGamesEventDetail>(PAST_GAMES
   close: {},
   action: {
     id: ["string"],
-    action: oneOfAt<PastGamesEventDetail, "action", "action">()(["export", "share", "remove", "log", "watch"]),
+    action: oneOfAt<PastGamesEventDetail, "action", "action">()(["export", "log", "remove", "share", "watch"]),
   },
   "remove-open": {},
   "remove-toggle": {
-    group: oneOfAt<PastGamesEventDetail, "remove-toggle", "group">()(["platform", "device"]),
+    group: oneOfAt<PastGamesEventDetail, "remove-toggle", "group">()(["device", "platform"]),
     value: ["string"],
   },
   "remove-day": {

@@ -5,7 +5,7 @@ import { ROOM_MODE_EVENT, type RoomModeEventDetail } from "./room-mode-events.ty
 /** The feature event name and the payload each of its types carries (the compiler checks it against RoomModeEventDetail). */
 export const ROOM_MODE_FEATURE = defineFeature<RoomModeEventDetail>(ROOM_MODE_EVENT, {
   pick: {
-    mode: oneOfAt<RoomModeEventDetail, "pick", "mode">()(["epic", "competitive", "campaign", "standard"]),
+    mode: oneOfAt<RoomModeEventDetail, "pick", "mode">()(["campaign", "competitive", "epic", "standard"]),
   },
   over: {
     mode: ["string", "null"],

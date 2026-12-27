@@ -17,8 +17,8 @@ export const RUN_FEATURE = defineFeature<RunEvent>(RUN_EVENT, {
     cardId: ["string"],
   },
   back: {},
-  retry: {},
-  market: {},
   briefing: {},
   finale: {},
+  market: {},
+  retry: {},
 });
