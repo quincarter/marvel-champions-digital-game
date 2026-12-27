@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   activeScenes,
   clickFocus,
+  focusRect,
   isPhonePage,
   pressKey,
   settle,
@@ -173,7 +174,9 @@ test("the keyboard and a pad open it, pick and close it", async ({ page }) => {
   await scene(page, "TableViewOverlay", true);
   // The test layout is the last of them, however many the game ships.
   const layouts = await page.locator('[data-stop^="layout:"]').count();
-  for (let step = 0; step < layouts; step++) await pressKey(page, "ArrowRight");
+  // Two tiles a row.
+  for (let row = 1; row < Math.ceil(layouts / 2); row++) await pressKey(page, "ArrowDown");
+  if (layouts % 2 === 0) await pressKey(page, "ArrowRight");
   await pressKey(page, "Enter");
   await expect.poll(() => picked(page, OTHER)).toBe(true);
   await pressKey(page, "Escape");
