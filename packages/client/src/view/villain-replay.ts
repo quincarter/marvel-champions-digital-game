@@ -11,6 +11,7 @@ import {
   type GameEvent,
   type GameOutcome,
   type GameState,
+  type GameStep,
   type InstanceId,
   type PlayerId,
 } from "@mc/engine";
