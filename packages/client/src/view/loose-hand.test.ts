@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fanCardAt, liftedRect, looseFan, turnedBounds } from "./loose-hand.js";
+import { fanCardAt, liftedRect, looseFan, tagLie, turnedBounds } from "./loose-hand.js";
 import type { Rect } from "./layout.js";
 
 const AREAS: readonly Rect[] = [
@@ -20,7 +20,9 @@ describe("looseFan", () => {
           cards.forEach((card, i) => {
             const box = turnedBounds(card, card.angle);
             expect(box.x).toBeGreaterThanOrEqual(area.x - 1);
-            expect(box.x + box.width).toBeLessThanOrEqual(area.x + area.width + 1);
+            // A row packed as tight as it goes runs past the zone and scrolls instead.
+            const scrolls = count > 1 && cards[0]!.seen <= 36.01;
+            if (!scrolls) expect(box.x + box.width).toBeLessThanOrEqual(area.x + area.width + 1);
             expect(Math.abs(card.angle)).toBeLessThanOrEqual(6);
             // A press on the middle of what shows of a card reaches that card.
             const rest = { hovered: null, focused: null, floor: 2000 };
@@ -30,7 +32,7 @@ describe("looseFan", () => {
             expect(card.raised.y).toBeLessThan(card.y);
             // Nothing picked out reaches past the area's sides, where the caption and Sort button stand.
             expect(card.raised.x).toBeGreaterThanOrEqual(area.x - 1);
-            expect(card.raised.x + card.raised.width).toBeLessThanOrEqual(area.x + area.width + 1);
+            if (!scrolls) expect(card.raised.x + card.raised.width).toBeLessThanOrEqual(area.x + area.width + 1);
           });
         }
       }
@@ -82,6 +84,15 @@ describe("looseFan", () => {
     const many = looseFan(area, { count: 18, scroll: true, hang: false });
     expect(many[0]!.height).toBeCloseTo(few[0]!.height);
     expect(many.at(-1)!.x + many.at(-1)!.width).toBeGreaterThan(area.x + area.width);
+  });
+
+  it("lays a tag across, then on its side, and scrolls before there is no room for it", () => {
+    const area = AREAS[0]!;
+    const row = (count: number) => looseFan(area, { count, scroll: false, hang: true });
+    const fits = (count: number) => row(count).at(-1)!.x + row(count).at(-1)!.width <= area.x + area.width;
+    expect([tagLie(row(5)[0]!.seen), fits(5)]).toEqual(["across", true]);
+    expect([tagLie(row(12)[0]!.seen), fits(12)]).toEqual(["sideways", true]);
+    expect([tagLie(row(30)[0]!.seen), fits(30)]).toEqual(["sideways", false]);
   });
 
   it("gives a sideways card the portrait card's long side as its width", () => {
