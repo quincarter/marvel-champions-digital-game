@@ -6038,6 +6038,8 @@ export const en = {
   "combat.retaliate": "Retaliate {n}",
   "combat.retaliateShort": "R{n}",
   "combat.toughShort": "Tough",
+  "combat.defeatedFrom": "At {n}+ damage, {name} is defeated.",
+  "combat.defeatedAt": "DEFEATED AT {n}+",
   "combat.overkillShort": "Overkill {n}",
   // #1424: reminders on the combat prompts.
   "combat.retaliateHits": "Retaliate {n}: {name} takes {damage} damage",

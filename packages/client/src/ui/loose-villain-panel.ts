@@ -125,7 +125,15 @@ export function drawStepPanel(
   }
 
   const small = (key: string, text: string, rect: Rect, onClick: () => void, glyph: ShortcutId | null): void => {
-    const button = new McButton(scene, { kind: "onInk", label: text, type: typeRole.label, rect, onClick, wrap: true });
+    const button = new McButton(scene, {
+      kind: "onInk",
+      label: text,
+      type: typeRole.label,
+      rect,
+      onClick,
+      wrap: true,
+      wrapFit: true,
+    });
     model.buttons.push(button);
     if (glyph) model.hint?.(button, [glyph], "ink");
     stops.set(key, { rect, activate: onClick });
@@ -138,17 +146,15 @@ export function drawStepPanel(
   small("skip", t("villain.steps.skip"), layout.skip, model.onSkip, null);
   if (model.onLog) small("log", t("villain.steps.log"), layout.log, model.onLog, "log");
   const { details: full } = model;
-  if (shape === "side" && full?.always) small(full.key, full.label, layout.again, full.onPress, full.glyph);
-  // In the dock, a question's own buttons take the whole foot.
-  else if (model.onAgain && (shape === "side" || model.choices.length === 0))
-    small("again", t("villain.steps.again"), layout.again, model.onAgain, null);
 
   drawSteps(scene, layout, model);
   const cut = drawHappening(scene, layout, model, stops);
-  // The short dock cannot hold everything: what was cut is opened from here.
-  const { details } = model;
-  if (shape === "dock" && details && (cut || details.always))
-    small(details.key, details.label, layout.details, details.onPress, details.glyph);
+  // Neither shape can always hold everything: what was cut is opened from here.
+  if (full && (cut || full.always))
+    small(full.key, full.label, shape === "dock" ? layout.details : layout.again, full.onPress, full.glyph);
+  // The dock has a place for each, and there a question's own buttons take the whole foot. The side panel has one.
+  if (model.onAgain && (shape === "dock" ? model.choices.length === 0 : !stops.has(full?.key ?? "")))
+    small("again", t("villain.steps.again"), layout.again, model.onAgain, null);
   drawBox(scene, layout, model, stops);
   return stops;
 }
@@ -273,20 +279,24 @@ function drawHappening(
     }
   }
   // With no card the words start at the panel's edge.
-  const shift = card ? 0 : layout.headline.x - layout.card.x;
+  const shift = card && (dock || layout.card.width > 0) ? 0 : layout.headline.x - layout.card.x;
+  // Too little room for even a line: the headline is left out, and counts as cut.
+  const headless = !dock && layout.headline.height === 0;
   const widen = (rect: Rect): Rect => ({ ...rect, x: rect.x - shift, width: rect.width + shift });
   const headline = widen(layout.headline);
   const title = scene.add
     .text(headline.x, headline.y, model.headline, textStyle({ ...typeRole.barTitle, size: 22 }, surface.paper.hex))
     .setWordWrapWidth(headline.width);
-  title.setMaxLines(dock ? 1 : 2);
-  if (dock) fitText(title.setWordWrapWidth(0), headline.width, 22);
+  const oneLine = dock || headline.height < 50;
+  title.setMaxLines(oneLine ? 1 : 2);
+  if (oneLine) fitText(title.setWordWrapWidth(0), headline.width, 22);
+  if (headless) title.destroy();
 
   // Where the words and what follows them must end: the box of buttons, or the panel's own foot.
   const boxed = model.choices.length > 0 || model.primary !== null || model.second !== null;
   const textRect = widen(layout.text);
   const limit = dock ? textRect.y + textRect.height : (boxed ? layout.box.y : layout.skip.y) - 10;
-  const below = dock ? textRect.y : headline.y + title.height + 6;
+  const below = dock ? textRect.y : headline.y + (headless ? 0 : title.height + 6);
   // The dock's two lines run the facts along them; with room for more, each has its own.
   const separator = limit - below < 80 ? "  ·  " : "\n";
   const words = paragraph(
@@ -295,7 +305,7 @@ function drawHappening(
     model.lines.join(separator),
     textStyle({ ...typeRole.body, size: 15 }, surface.paper.hex, ink.secondary),
   );
-  let cut = words.cut;
+  let cut = words.cut || headless;
 
   // Under the card and the words, full width: boost cards turned up, the cards dealt this round, then the log.
   const x = layout.card.x;
@@ -365,7 +375,7 @@ function drawBox(
       textStyle(typeRole.label, signal.caution.hex),
     );
     fitText(title, layout.boxTitle.width, typeRole.label.size);
-    if (model.waiting)
+    if (model.waiting && layout.footnote.height > 0)
       scene.add.text(
         layout.footnote.x,
         layout.footnote.y,
@@ -383,8 +393,9 @@ function drawBox(
       rect,
       ...(loud ? { tint: { fill: signal.caution.hex, ink: surface.ink.hex } } : {}),
       enabled,
-      // A button with a second line shrinks to its width: wrapped, a long name ran out of it.
-      wrap: !answer.sub,
+      // A long name is never cut: it wraps, and steps down a size until all of it is inside.
+      wrap: true,
+      wrapFit: true,
       onClick: answer.onPress,
     });
     model.buttons.push(button);

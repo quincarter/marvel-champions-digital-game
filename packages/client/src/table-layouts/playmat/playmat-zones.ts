@@ -31,8 +31,6 @@ const ENEMIES_MIN_WIDTH = 48;
  * under 120 px tall. The table then scrolls, and what changes is brought into view.
  */
 const DOCKED_TABLE_FLOOR = 690;
-/** A mission area's own floor and the gap over it (`splitMissionArea`). */
-const SCENARIO_AREA_ROOM = 158;
 
 const cardWidth = (height: number): number => Math.round(height * CARD_ASPECT);
 
@@ -196,15 +194,14 @@ const tallRows = standardWidths(({ formFactor, area, viewport, options }) => {
   const usual = tableHeight - heroMat - between - pad * 2;
   const upper = Math.round(usual * 0.56);
   const lowerY = top + pad + upper + gap;
-  const usualLower = usual - upper - gap;
-  // A scenario's own area lies under the enemies: their row grows by it, and the table scrolls to show it all.
-  const lower = usualLower + (options.scenarioArea ? SCENARIO_AREA_ROOM : 0);
-  const villainMat = upper + gap + lower + pad * 2;
+  // A scenario's own cards lie in the room the schemes leave (`view/scenario-strip.ts`), so no row grows for them.
+  const lower = usual - upper - gap;
+  const villainMat = usual + pad * 2;
   const villainWidth = cardWidth(upper) + 24;
   const villain: Rect = { x: right - villainWidth, y: top + pad, width: villainWidth, height: upper };
   const threat: Rect = { x: left, y: top + pad, width: villain.x - gap - left, height: upper };
   // Two piles side by side at the foot of each mat.
-  const pilesWidth = cardWidth(usualLower) * 2 + gap;
+  const pilesWidth = cardWidth(lower) * 2 + gap;
   const encounter: Rect = { x: right - pilesWidth, y: lowerY, width: pilesWidth, height: lower };
   const enemies: Rect = { x: left, y: lowerY, width: encounter.x - gap - left, height: lower };
 

@@ -169,7 +169,7 @@ function drawTag(
   const pictures: { rect: Rect; id: InstanceId }[] = [];
   if (parts.name) {
     // Across the portrait the name wants a ground of its own.
-    const onArt = orientation === "wide" && parts.name.y < parts.portrait.y + parts.portrait.height;
+    const onArt = !parts.shade && orientation === "wide" && parts.name.y < parts.portrait.y + parts.portrait.height;
     if (onArt)
       scene.add
         .graphics()
@@ -531,10 +531,12 @@ function drawHp(ctx: BoardDrawContext, at: Rect, seat: SeatRow, dim: number): vo
   const number = scene.add
     .text(at.x + at.width / 2, two ? at.y + 13 : middle, words, textStyle(typeRole.statSmall, LIGHT, dim))
     .setOrigin(0.5);
-  fitText(number, at.width - 6, typeRole.statSmall.size);
+  const size = Math.min(typeRole.statSmall.size, at.height - 1);
+  fitText(number, at.width - 6, size);
   // A narrow plate gives up the letters before a digit: "10/1…" would be a wrong number.
-  if (hp && number.text !== words)
-    fitText(number.setText(`${hp.current}/${hp.max}`), at.width - 6, typeRole.statSmall.size);
+  if (hp && number.text !== words) fitText(number.setText(`${hp.current}/${hp.max}`), at.width - 6, size);
+  // Narrower still (four heroes beside a docked phase), the current hit points alone, whole.
+  if (hp && number.text.endsWith("…")) fitText(number.setText(String(hp.current)), at.width - 6, size);
   if (two)
     scene.add
       .text(at.x + at.width / 2, at.y + at.height - 5, "HP", textStyle(typeRole.label, LIGHT, dim))

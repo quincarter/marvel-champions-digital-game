@@ -212,6 +212,7 @@ import {
   canDeclineChoice,
   cardChoiceDisplayOrder,
   choiceFocusKey,
+  firstPickTarget,
   choiceFocusOrder,
   commitLabelOf,
   confirmMinimum,
@@ -4498,12 +4499,7 @@ export class ChoiceOverlay extends Phaser.Scene {
           const next = stepFocus(this.#route, at, intent === "next" ? 1 : -1);
           this.#focus = next >= 0 ? (this.#route[next] ?? null) : null;
         }
-        // A card scrolled out of the options area comes into view before the ring is drawn on it.
-        if (this.#focus?.kind === "option") {
-          const row = this.#scrolledRows.get(choiceFocusKey(this.#focus));
-          if (row !== undefined) this.#optionRegion?.scrollIntoView(row);
-        }
-        this.#drawFocusRing();
+        this.#ringFocus();
         break;
       }
       case "activate":
@@ -4683,6 +4679,15 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#rebuild();
   }
 
+  /** Draws the ring, first bringing a card scrolled out of the options area into view. */
+  #ringFocus(): void {
+    if (this.#focus?.kind === "option") {
+      const row = this.#scrolledRows.get(choiceFocusKey(this.#focus));
+      if (row !== undefined) this.#optionRegion?.scrollIntoView(row);
+    }
+    this.#drawFocusRing();
+  }
+
   /** Enter on the focused control means exactly what a tap on it means — including nothing, for a Confirm that isn't ready. */
   #activate(choice: PendingChoice, byKey = false): void {
     // With nothing focused, Enter / A presses the primary commit when it is ready (`view/primary-activation.ts`),
@@ -4695,7 +4700,14 @@ export class ChoiceOverlay extends Phaser.Scene {
     const focus =
       this.#focus ??
       (target === null ? (this.#hasReveal() ? { kind: "reveal" as const } : null) : { kind: "confirm" as const });
-    if (!focus) return;
+    if (!focus) {
+      // A pad's A with nothing focused and nothing ready to commit picks the sheet up at its first card.
+      if (!byKey) {
+        this.#focus = firstPickTarget(this.#route, this.#selected);
+        this.#ringFocus();
+      }
+      return;
+    }
     if (focus.kind === "reveal") {
       this.#reveal(choice, byKey);
       return;

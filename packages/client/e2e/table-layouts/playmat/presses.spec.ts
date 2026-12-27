@@ -223,3 +223,52 @@ test("a swipe that lifts on a tip leaves it up", async ({ page }) => {
   await finger(cdp, [centre(controls.at(-1)!)]);
   await expect.poll(tip).not.toBe(shown);
 });
+
+/** The warning was centred on the whole window, so the mission card (a page over the canvas) cut its right side off. */
+test("a loss warning keeps clear of the mission card", async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors = trackPageErrors(page);
+  // Banter would hold the mission card back behind the battle's story.
+  await page.addInitScript(() =>
+    localStorage.setItem("mc-settings", JSON.stringify({ version: 1, battleBanter: false })),
+  );
+  await keepLayout(page);
+  await openApp(page, "screen=board&fixture=museum", { landing: "Board" });
+  await page.evaluate(async () => {
+    const { appSession } = (await import("/src/session.ts" as string)) as any;
+    const { store } = appSession();
+    // Both heroes keep their opening hands.
+    for (let i = 0; i < 6 && store.state.legal?.actions.kind === "choice"; i++) {
+      const { choice } = store.state.legal.actions;
+      await store.resolveChoice(choice.options.slice(0, choice.minSelections).map((o: any) => o.optionId));
+    }
+  });
+  const mission = page.locator("mc-mission-card");
+  await mission.waitFor({ state: "attached" });
+  const card = (await waitFor(() => mission.boundingBox(), "the mission card on screen"))!;
+  await settle(page);
+  await page.evaluate(() =>
+    (window as unknown as { __mcBoardDebug: { lossWarning(): number } }).__mcBoardDebug.lossWarning(),
+  );
+  // The warning takes a tap anywhere on it: its zone is the one wide one under the title bar.
+  const warning = await waitFor(
+    () =>
+      page.evaluate(() => {
+        const board = (window as any).__mcGame.scene.getScene("Board");
+        const zone = board.children.list.find(
+          (each: any) =>
+            each.type === "Zone" &&
+            each.input &&
+            each.y < 80 &&
+            each.width > 300 &&
+            each.width <= 680 &&
+            each.height > 100 &&
+            each.height < 400,
+        );
+        return zone ? { left: zone.x, right: zone.x + zone.width } : null;
+      }),
+    "the warning",
+  );
+  expect(warning!.right).toBeLessThanOrEqual(card.x);
+  expect(errors).toEqual([]);
+});

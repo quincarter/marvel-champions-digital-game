@@ -69,7 +69,7 @@ export interface BoardFrame {
    * row's own right edge beside a side column), so the pad's layer marker keeps clear of them (`view/layer-marker.ts`).
    * Null when no play area header is drawn.
    */
-  readonly playAreaHeader: { right: number | null };
+  readonly playAreaHeader: { right: number | null; captionRight?: number };
   /** Cards lying under another in a stack, with the one on top: focus and scrolling go to that one. */
   readonly stackedUnder: Map<InstanceId, InstanceId>;
   /** Things to press that are no card: a strip's headings, rules cards, evidence. Focus stops, by key. */
