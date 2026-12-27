@@ -27,6 +27,20 @@ describe("mc-hint-button", () => {
     expect(el.shadowRoot!.querySelector("mc-button")!.label).toBe("Back");
   });
 
+  it("a steady one keeps the glyph's room when the glyph goes, and takes none before one has shown", async () => {
+    const el = await button({ label: "Close", steady: true });
+    const room = () => parseFloat(el.style.getPropertyValue("--mc-label-inset"));
+    expect(room()).toBe(0);
+    el.glyph = glyph;
+    await el.updateComplete;
+    const held = room();
+    expect(held).toBeGreaterThan(0);
+    el.glyph = null;
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector("mc-glyph")).toBeNull();
+    expect(room()).toBe(held);
+  });
+
   it("draws the glyph beside the word and keeps the word clear of it", async () => {
     const el = await button({ label: "Back", glyph });
     expect(el.shadowRoot!.querySelector("mc-glyph")).not.toBeNull();

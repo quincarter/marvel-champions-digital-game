@@ -33,7 +33,6 @@ export const McSettingsPageStyles = css`
   .tabs {
     display: flex;
     align-items: center;
-    gap: 10px;
     /* The shell's: the first tab starts where the title and the rows do. */
     padding: 0 var(--shell-gutter);
     background: var(--mc-fill-ink);
@@ -60,8 +59,8 @@ export const McSettingsPageStyles = css`
   .hint {
     flex: none;
   }
-  .hint.away {
-    visibility: hidden;
+  .hint[drawn] {
+    margin-left: 10px;
   }
   /* In the line beside its control, not hung over it. */
   mc-glyph-hint {

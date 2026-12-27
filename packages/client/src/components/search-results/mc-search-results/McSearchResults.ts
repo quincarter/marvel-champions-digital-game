@@ -57,10 +57,18 @@ export class McSearchResults extends LitElement {
         });
       }
       case "choice":
+        if (this.page)
+          return html`<mc-segments
+            page
+            .heading=${result.row.title}
+            .detail=${result.row.detail}
+            .options=${result.row.options}
+            look=${result.row.look}
+          ></mc-segments>`;
         return html`<div class="choice">
           <div class="choice-title">${result.row.title}</div>
           ${result.row.detail ? html`<div class="choice-detail">${result.row.detail}</div>` : nothing}
-          <mc-segments .options=${result.row.options} look=${result.row.look} ?page=${this.page}></mc-segments>
+          <mc-segments .options=${result.row.options} look=${result.row.look}></mc-segments>
         </div>`;
       case "link":
         return searchLinkRow(result.row, this.page);

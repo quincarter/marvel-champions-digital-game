@@ -47,6 +47,23 @@ describe("mc-glyph-hint", () => {
   });
 });
 
+describe("mc-glyph-hint, steady", () => {
+  it("keeps the last glyph's room, unseen, when the glyphs are put away; a plain hint gives it back", async () => {
+    const el = await make(glyph());
+    const drawn = () => el.shadowRoot!.querySelector("mc-glyph");
+    el.steady = true;
+    await el.updateComplete;
+    el.glyph = null;
+    await el.updateComplete;
+    expect(drawn()!.classList.contains("away")).toBe(true);
+    expect(el.drawn).toBe(true);
+    el.steady = false;
+    await el.updateComplete;
+    expect(drawn()).toBeNull();
+    expect(el.drawn).toBe(false);
+  });
+});
+
 describe("glyphLabelShift", () => {
   it("slides the word over by half an open inside glyph and a gap, and not otherwise", () => {
     expect(glyphLabelShift(glyph())).toBe(24);

@@ -29,7 +29,8 @@ export function searchLinkRow(row: SearchLinkRow, page = false): TemplateResult 
   const trail = row.disabled || row.variant === "compact" ? html`<span slot="trail"></span>` : nothing;
   if (row.variant === "result") {
     return html`<mc-link-row
-      tone=${page ? "page" : "flat"}
+      tone="flat"
+      ?page=${page}
       class="result"
       .stop=${row.stop}
       .action=${row.action}

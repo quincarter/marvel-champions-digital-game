@@ -6,7 +6,7 @@ import { openApp } from "./wave6-helpers-b.js";
 /**
  * A press on Settings never reaches Title underneath it (owner, 2026-10-16): on a phone, lifting a finger after
  * scrolling the Settings list opened Title's releases link behind the panel. Every press here lands right over a Title
- * menu button (New game) in the panel's blank margin, first as the end of a swipe and then as a plain tap, and Title must not answer either.
+ * menu button (New game), first as the end of a swipe and then as a plain tap, and Title must not answer either.
  */
 
 const SETTINGS = "SettingsOverlay";
@@ -36,16 +36,27 @@ test("presses on Settings never reach Title underneath", async ({ page }, info) 
   expect(newGame, "Title draws a New game button").toBeDefined();
   await clickText(page, "SETTINGS", { sceneKey: "Title", until: () => isSceneUp(page, SETTINGS) });
   await settle(page);
-  // The panel's own blank margin, left of its rows (each row is a tap target of its own), over New game.
-  const row = (await routeStops(page, SETTINGS))?.stops.find((s) => s.key === "row:confirm-end-turn")?.rect;
-  expect(row, "Settings draws its first row").toBeDefined();
-  const x = row!.x - 2;
+  // A blank spot of the page (each row is a tap target of its own): a section's heading, scrolled over New game.
   const y = newGame!.y + newGame!.height / 2;
-  expect(x, "the press lands over New game").toBeGreaterThan(newGame!.x);
+  const x = newGame!.x + newGame!.width / 2;
+  const headingOverNewGame = () =>
+    page
+      .locator("mc-settings-page mc-section-heading")
+      .nth(1)
+      .evaluate((heading, at) => {
+        const box = heading.getBoundingClientRect();
+        heading.scrollIntoView({ block: "start" });
+        const root = heading.getRootNode() as ShadowRoot;
+        const page = root.host.getRootNode() as ShadowRoot;
+        const body = page.querySelector("mc-settings-shell")!.shadowRoot!.querySelector(".body")!;
+        body.scrollTop += heading.getBoundingClientRect().top + box.height / 2 - at;
+        return heading.getBoundingClientRect().top + box.height / 2;
+      }, y);
   const before = await activeScenes(page);
 
   await touchSwipe(page, x, y + 160, y);
   await settle(page, { quietMs: 400, maxMs: 2000 });
+  expect(await headingOverNewGame(), "the heading sits over New game").toBeCloseTo(y, 0);
   await page.touchscreen.tap(x, y);
   await settle(page, { quietMs: 400, maxMs: 2000 });
 

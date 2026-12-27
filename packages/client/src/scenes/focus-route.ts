@@ -28,7 +28,7 @@ import type { GamepadIntent } from "../view/gamepad.js";
 import type { Rect } from "../view/layout.js";
 import type { PadLayer, PickBumper } from "../view/pad-layer-bindings.js";
 import { activationTarget } from "../view/primary-activation.js";
-import { spatialStep } from "../view/spatial-nav.js";
+import { spatialStep, type FocusDirection } from "../view/spatial-nav.js";
 import { bindGamepad, bindKeyboard } from "./board/input.js";
 import { claimTab } from "../dom/tab-claim.js";
 import { bindExtraInput } from "./extra-input.js";
@@ -174,7 +174,7 @@ export interface FocusRouteOptions {
    * For a screen whose stops sit off to the side of each other (a Close in a corner over a card grid): an arrow that
    * finds nothing in its 90 degree cone goes to the nearest stop strictly that way instead of staying put.
    */
-  readonly reachAcross?: boolean | (() => boolean);
+  readonly reachAcross?: boolean | ((direction: FocusDirection) => boolean);
   /**
    * While true, Up and Down walk the stops in route order, as Tab does, rather than by where they are drawn: for a
    * screen whose Left and Right do something else (`onSideways`), where stops side by side in a row could not otherwise
@@ -251,7 +251,7 @@ export class FocusRoute {
   readonly #onToggle: (() => void) | undefined;
   readonly #onInspect: ((source?: "key") => boolean) | undefined;
   readonly #onSideways: ((step: 1 | -1) => boolean) | undefined;
-  readonly #reachAcross: () => boolean;
+  readonly #reachAcross: (direction: FocusDirection) => boolean;
   readonly #walkInOrder: (() => boolean) | undefined;
   readonly #topRow: boolean;
   /** The ring is hidden after the mouse takes over, until the next pad or keyboard input. */
@@ -661,7 +661,7 @@ export class FocusRoute {
           (key) => this.#rectOf(key),
           this.#focus,
           intent,
-          this.#reachAcross() || fromChrome,
+          this.#reachAcross(intent) || fromChrome,
         );
         // Up from a stop with nothing above it reaches the button in the top bar, and Down from it goes back to that
         // stop (#735), so a walk down the screen picks up where it left off.

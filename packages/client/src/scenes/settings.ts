@@ -160,7 +160,7 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
       onScroll: (_dx, dy) => this.#scroller()?.scrollBy({ top: dy }),
       ring: domFocusRing,
       // Up from a left-hand tab reaches the search and Close, which sit at the bar's right end.
-      reachAcross: () => this.#route?.focused?.startsWith("tab:") ?? false,
+      reachAcross: (direction) => direction === "up" && (this.#route?.focused?.startsWith("tab:") ?? false),
       // Y opens and shuts the search where a controller is in use; the keyboard's Inspect key stays Inspect.
       onInspect: (source) => {
         if (source === "key" || inputDevice().mode !== "pad" || this.resolution.open) return false;

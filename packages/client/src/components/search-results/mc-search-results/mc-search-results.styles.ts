@@ -55,14 +55,14 @@ export const McSearchResultsStyles = [
       font-size: 14px;
       letter-spacing: 0.08em;
     }
-    :host([page]) :is(.choice-title, .result-title) {
+    :host([page]) .result-title {
       font-size: 16px;
       font-weight: 800;
       letter-spacing: 0;
       text-transform: none;
       opacity: 1;
     }
-    :host([page]) :is(.choice-detail, .result-detail, .place) {
+    :host([page]) :is(.result-detail, .place) {
       font-size: 14px;
       opacity: 0.85;
     }

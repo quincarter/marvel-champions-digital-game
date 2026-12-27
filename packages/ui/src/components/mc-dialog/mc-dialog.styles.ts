@@ -96,7 +96,7 @@ export const McDialogStyles = css`
   :host([variant="panel"]) .box {
     box-sizing: border-box;
     width: 100%;
-    max-width: var(--dialog-width, 640px);
+    max-width: var(--mc-overlay-max, var(--dialog-width, 640px));
     height: 100%;
     margin: 0 auto;
     padding: 0;

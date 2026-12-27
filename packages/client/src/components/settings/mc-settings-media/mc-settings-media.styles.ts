@@ -1,4 +1,4 @@
-import { PageRowStyles } from "@mc/ui";
+import { PageRowHostStyles } from "@mc/ui";
 import { css } from "lit";
 
 export const McSettingsMediaStyles = [
@@ -106,5 +106,5 @@ export const McSettingsMediaStyles = [
       flex: 1 0 100%;
     }
   `,
-  PageRowStyles,
+  PageRowHostStyles,
 ];

@@ -13,16 +13,17 @@ keeps clear of it); with no glyph it is the plain button. The button is pressed 
 
 ## Properties
 
-| Name        | Kind      | What it is                                      |
-| ----------- | --------- | ----------------------------------------------- |
-| `kind`      | attribute | As `mc-button`.                                 |
-| `label`     | attribute | The word, already translated.                   |
-| `selected`  | attribute | On.                                             |
-| `disabled`  | attribute | Unavailable (dimmed); `reason` is its tooltip.  |
-| `pressable` | attribute | With `disabled`: a tap still raises `mc-press`. |
-| `display`   | attribute | A Bangers label.                                |
-| `plain`     | attribute | A label in its own case.                        |
-| `glyph`     | property  | `HintGlyph`, or null for none.                  |
+| Name        | Kind      | What it is                                                                                |
+| ----------- | --------- | ----------------------------------------------------------------------------------------- |
+| `kind`      | attribute | As `mc-button`.                                                                           |
+| `label`     | attribute | The word, already translated.                                                             |
+| `selected`  | attribute | On.                                                                                       |
+| `disabled`  | attribute | Unavailable (dimmed); `reason` is its tooltip.                                            |
+| `pressable` | attribute | With `disabled`: a tap still raises `mc-press`.                                           |
+| `display`   | attribute | A Bangers label.                                                                          |
+| `plain`     | attribute | A label in its own case.                                                                  |
+| `steady`    | attribute | Keeps the glyph's room once one has shown, so nothing beside it moves when the glyphs go. |
+| `glyph`     | property  | `HintGlyph`, or null for none.                                                            |
 
 ## Events
 

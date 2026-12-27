@@ -198,10 +198,16 @@ export const McButtonStyles = css`
     --stroke: 0px;
     --fill: var(--mc-fill-spent);
     --ink: var(--mc-text-paper);
+    --ink-alpha: 0.75;
   }
   :host([kind="tab"][selected]) {
     --fill: var(--mc-fill-paper);
     --ink: var(--mc-text-ink);
+    --ink-alpha: 1;
+  }
+  /* In dark mode the page is nearly as dark as a tab at rest, so the open one carries a light top edge as well. */
+  :host([kind="tab"][selected]) button {
+    box-shadow: inset 0 4px 0 var(--mc-line-tab-open);
   }
 
   /* A chip: as wide as its word, with room each side. */
@@ -260,6 +266,7 @@ export const McButtonStyles = css`
     }
     :host([kind="tab"]:hover:not([disabled]):not([selected])) {
       --fill: var(--mc-fill-red);
+      --ink-alpha: 1;
     }
     :host([kind="onInk"]:hover:not([disabled])) {
       --fill: var(--mc-fill-red);

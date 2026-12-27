@@ -1,4 +1,4 @@
-import { PageRowStyles } from "@mc/ui";
+import { PageRowHostStyles } from "@mc/ui";
 import { css } from "lit";
 
 export const McSettingsResolutionStyles = [
@@ -60,5 +60,5 @@ export const McSettingsResolutionStyles = [
       height: 36px;
     }
   `,
-  PageRowStyles,
+  PageRowHostStyles,
 ];

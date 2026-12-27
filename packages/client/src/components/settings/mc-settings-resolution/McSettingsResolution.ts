@@ -11,7 +11,6 @@ import { McSettingsResolutionStyles } from "./mc-settings-resolution.styles.js";
  * pick makes the size pending for Apply to put into effect.
  *
  * @element mc-settings-resolution
- * @attr page - Always set: a row of Settings' paper page (`PageRowStyles`).
  * @prop input - `SettingsResolutionInput`.
  * @fires mc-settings - `{ type: "press", key }` for `resolution:field`, `resolution:apply`, `list:<i>` and `list:close`.
  */
