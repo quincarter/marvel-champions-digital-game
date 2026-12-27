@@ -232,6 +232,7 @@ import {
   type Walkthrough,
   type WalkthroughBeat,
   windowTitleOf,
+  stepTitleOf,
 } from "../view/villain-walkthrough.js";
 import { villainDefendFocusOrder, villainPhaseFocusOrder, villainRailFocusOrder } from "../view/screen-focus.js";
 import { appSession } from "../session.js";
@@ -313,7 +314,7 @@ import { villainHandTagsOf } from "../view/villain-hand-tags.js";
 import { SEAT_AVATAR_READY } from "../ui/seat-avatar.js";
 import { endOfTurnLine, type EndOfTurnDraws } from "../view/villain-end-of-turn.js";
 import { gateTakebackOf } from "../view/end-turn-takeback.js";
-import { t } from "../i18n/translate.js";
+import { t, tPlural } from "../i18n/translate.js";
 import { seatContext, seatNoRewind } from "../view/seat-context.js";
 import type { RoomVillainCursor } from "../live/room-state.js";
 import { onRoomState, reportVillainCursor } from "../platform/room.js";
@@ -335,7 +336,7 @@ import {
   drawInterruptAnswer,
   drawVillainRailPanel,
   happeningDebug,
-  NEVERMIND_LABEL,
+  nevermindLabel,
   type RailBody,
   type RailGate,
 } from "../ui/villain-rail-panel.js";
@@ -375,7 +376,7 @@ function activationTargetOf(activation: ActivationBeat | null): PlayerId | null 
 function queuedSeatLine(seat: QueuedSeat, state: GameState, viewer: PlayerId | null): string {
   const parts = seat.activations.map((a) => {
     const name = cardName(state, a.instanceId);
-    return a.cancelledBy ? `${name} (will be cancelled by ${a.cancelledBy})` : name;
+    return a.cancelledBy ? t(`villainPhase.cancelledBy.${a.cancelledBy}`, { name }) : name;
   });
   return `${shortSeatName(state, seat.playerId, viewer)} — ${parts.join(" · ")}`;
 }
@@ -1009,7 +1010,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   }
 
   /** "You drew 3 cards: …", from the draws that ended the player phase; empty when nobody drew. */
-  #endOfTurnText(game: GameState, viewer: PlayerId | null): string {
+  #endOfTurnText(game: GameState, viewer: PlayerId | null, midSentence = false): string {
     if (!this.#endOfTurn) return "";
     return endOfTurnLine(
       this.#endOfTurn,
@@ -1018,6 +1019,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       (instanceId) => cardName(game, instanceId),
       // A hand that is not this device's to read is counted, never named (#887).
       (playerId) => handVisibleHere(playerId),
+      midSentence,
     );
   }
 
@@ -1500,7 +1502,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     }
     if (this.#waitingToStart()) {
       // "End of your turn: you drew 1 card: Energy." reads on from the gate's own lead-in.
-      const lead = this.#endOfTurnText(game, viewer).replace(/^You /, "you ");
+      const lead = this.#endOfTurnText(game, viewer, true);
       return {
         kind: "start",
         lead,
@@ -1516,7 +1518,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       const line = room ? whoseTurnOf(room.room, { playerId: pending.playerId, kind: "choice" }) : null;
       return {
         kind: "decision",
-        title: line ? t(line.key, line.params) : "Waiting",
+        title: line ? t(line.key, line.params) : t("villainPhase.waiting"),
         text: "",
         cardInstanceId: null,
         onPress: () => undefined,
@@ -2420,7 +2422,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       .text(
         layout.title.x,
         layout.title.y,
-        `VILLAIN PHASE — ROUND ${this.#walkthrough.round}`,
+        t("villainPhase.titleRound", { round: this.#walkthrough.round }),
         textStyle({ ...typeRole.screenTitle }, accent.heroRed.hex),
       )
       .setOrigin(0, 0)
@@ -2432,7 +2434,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       null,
       new McButton(this, {
         kind: "onInk",
-        label: "Skip",
+        label: t("villainPhase.skip"),
         type: typeRole.label,
         rect: layout.skip,
         onClick: () => this.#skip(),
@@ -2449,7 +2451,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         null,
         new McButton(this, {
           kind: "onInk",
-          label: "Log",
+          label: t("villainPhase.log"),
           type: typeRole.label,
           rect: logRect,
           onClick: () => this.toggleLog(),
@@ -2639,7 +2641,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         .text(
           layout.title.x,
           layout.title.y + layout.title.height / 2,
-          `VILLAIN PHASE — ROUND ${this.#walkthrough.round}`,
+          t("villainPhase.titleRound", { round: this.#walkthrough.round }),
           textStyle({ ...typeRole.barTitle }, accent.heroRed.hex),
         )
         .setOrigin(0, 0.5)
@@ -2656,7 +2658,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       null,
       new McButton(this, {
         kind: "onInk",
-        label: "Expand",
+        label: t("villainPhase.expand"),
         type: typeRole.label,
         rect: layout.expand,
         onClick: expand,
@@ -2865,7 +2867,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       onSelect: (optionId) => this.#pickDefender(choiceId, optionId),
       onConfirm: () => this.#confirmDefender(choiceId),
       onExpand: () => this.#expandDefend(choiceId),
-      expandLabel: kind === "rail" ? "Expand ▸" : "Expand ▾",
+      expandLabel: t(kind === "rail" ? "villainPhase.expandRail" : "villainPhase.expandBand"),
       onTuck: () => this.#collapse(choiceId, true),
       tuckLabel: villainDecisionTuckLabel(kind),
       footer,
@@ -2908,12 +2910,18 @@ export class VillainPhaseOverlay extends Phaser.Scene {
    */
   #seatNoteOf(view: DefendChoiceView, picked: string | null): VillainSeatNote {
     const option = view.options.find((candidate) => candidate.optionId === picked);
-    if (!option) return { tag: "ATTACKED" };
+    if (!option) return { tag: t("villainPhase.seat.attacked") };
     const hero = view.summary.targetInstanceId;
     const range = option.hpAfterRange;
-    if (option.kind === "decline") return range ? { tag: "ATTACKED", hpAfter: range } : { tag: "ATTACKED" };
-    if (option.defenderInstanceId === hero) return range ? { tag: "DEFENDING", hpAfter: range } : { tag: "DEFENDING" };
-    return { tag: "READY" };
+    if (option.kind === "decline")
+      return range
+        ? { tag: t("villainPhase.seat.attacked"), hpAfter: range }
+        : { tag: t("villainPhase.seat.attacked") };
+    if (option.defenderInstanceId === hero)
+      return range
+        ? { tag: t("villainPhase.seat.defending"), hpAfter: range }
+        : { tag: t("villainPhase.seat.defending") };
+    return { tag: t("villainPhase.seat.ready") };
   }
 
   /**
@@ -2922,7 +2930,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
    * Auto-advance toggle.
    */
   #recapWords(): { ctaLabel?: string; followed?: true; note?: string } {
-    if (this.#review) return { ctaLabel: "Close" };
+    if (this.#review) return { ctaLabel: t("villainPhase.close") };
     const room = seatContext();
     if (!room?.seatGame || activeReplay()) return {};
     const ctaLabel = t("villain.backToTable");
@@ -2974,7 +2982,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       ...this.#recapWords(),
       docked: {
         kind,
-        expandLabel: kind === "rail" ? "Expand ▸" : "Expand ▾",
+        expandLabel: t(kind === "rail" ? "villainPhase.expandRail" : "villainPhase.expandBand"),
         onExpand: () => this.#expandRecap(),
       },
     });
@@ -3026,9 +3034,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   #subtitle(reveal: Reveal): string {
     const shown = this.#shownPause();
     if (shown) return shown.label;
-    if (this.#walkthrough.complete && reveal.caughtUp) return "Villain phase complete.";
+    if (this.#walkthrough.complete && reveal.caughtUp) return t("villainPhase.complete");
     if (this.#following()) return t("villain.follow.subtitle");
-    return "Auto-advancing · Esc or Skip to jump back to the table.";
+    return t("villainPhase.subtitle");
   }
 
   #drawStepStrip(rect: Rect, steps: readonly RevealedStep[]): void {
@@ -3047,7 +3055,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         .text(
           chip.x + 8,
           chip.y + 6,
-          `${step.number} · ${step.title}`,
+          `${step.number} · ${stepTitleOf(step.kind)}`,
           textStyle({ ...typeRole.rowTitle, size: 11 }, textColor, textAlpha),
         )
         .setOrigin(0, 0)
@@ -3082,7 +3090,11 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       this,
       rect.x,
       rect.y,
-      `Step ${stepNumber} of ${steps.length} — ${current?.title ?? ""}`,
+      t("villainPhase.stepOf", {
+        step: stepNumber,
+        total: steps.length,
+        title: current ? stepTitleOf(current.kind) : "",
+      }),
       typeRole.label,
       surface.paper.hex,
       ink.body,
@@ -3116,7 +3128,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       this,
       rect.x + 14,
       rect.y + 12,
-      pause ? "Auto-advance paused" : "Happening now",
+      t(pause ? "villainPhase.paused" : "villainPhase.happening"),
       typeRole.label,
       pause ? signal.caution.hex : accent.heroRed.hex,
       1,
@@ -3149,9 +3161,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         this,
         rect.x + 14,
         rect.y + rect.height - 18,
-        pause.soleDecider
-          ? "Peril — nobody else may act until this is answered."
-          : "The pending-choice sheet has the answer controls.",
+        pause.soleDecider ? t("villainPhase.perilNote") : t("villainPhase.sheetNote"),
         typeRole.label,
         surface.ink.hex,
         ink.secondary,
@@ -3166,7 +3176,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     }
 
     if (!activation) {
-      const body = reveal.current?.text ?? (reveal.total === 0 ? "The villain phase is starting…" : "");
+      const body = reveal.current?.text ?? (reveal.total === 0 ? t("villainPhase.starting") : "");
       this.add
         .text(rect.x + 14, rect.y + 30, body, textStyle({ ...typeRole.barTitle, size: 22 }, surface.ink.hex))
         .setOrigin(0, 0)
@@ -3234,7 +3244,12 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const x = card.x + card.width + 16;
     const width = rect.x + rect.width - 14 - x;
     const headline = this.add
-      .text(x, rect.y + 30, "FACEDOWN ENCOUNTER CARD", textStyle({ ...typeRole.barTitle, size: 22 }, surface.ink.hex))
+      .text(
+        x,
+        rect.y + 30,
+        t("villainPhase.facedownCard"),
+        textStyle({ ...typeRole.barTitle, size: 22 }, surface.ink.hex),
+      )
       .setOrigin(0, 0);
     fitText(headline, width, 22);
     let cursor = rect.y + 30 + headline.height + 8;
@@ -3258,7 +3273,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         this,
         x + (shown - 1) * backWidth * 0.6 + backWidth + 8,
         cursor + backHeight / 2 - 6,
-        `+${facedown.waiting} WAITING`,
+        t("villainPhase.waitingCards", { count: facedown.waiting }),
         typeRole.label,
         surface.ink.hex,
         ink.secondary,
@@ -3278,7 +3293,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       "flip",
       new McButton(this, {
         kind: "primary",
-        label: flipLabel,
+        label: flipLabel(),
         type: typeRole.label,
         rect: button,
         tint: { fill: signal.caution.hex, ink: surface.ink.hex },
@@ -3358,7 +3373,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
             .text(
               slot.art.x + slot.art.width / 2,
               slot.art.y + slot.art.height / 2,
-              "no scan",
+              t("villainPhase.noScan"),
               textStyle(typeRole.label, surface.ink.hex, ink.meta),
             )
             .setOrigin(0.5);
@@ -3378,7 +3393,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
 
       if (slot.text.width <= 0) return;
       const { x: textX, y: textY, width: textWidth } = slot.text;
-      label(this, textX, textY, `BOOST CARD ${i + 1}`, typeRole.label, surface.ink.hex, ink.label);
+      label(this, textX, textY, t("villainPhase.boostCard", { n: i + 1 }), typeRole.label, surface.ink.hex, ink.label);
       const model = inspectModel(state, boost.instanceId, null, viewerId, gameDeps());
       const nameText = this.add
         .text(
@@ -3394,12 +3409,12 @@ export class VillainPhaseOverlay extends Phaser.Scene {
 
       const status =
         boost.cancelled === "icons"
-          ? "Icons cancelled — 0 added."
+          ? t("villainPhase.iconsCancelled")
           : boost.cancelled === "discarded"
-            ? "Discarded instead — not applied."
+            ? t("villainPhase.boostDiscarded")
             : boost.cancelled === "ability"
-              ? `${boost.boostIcons} icon${boost.boostIcons === 1 ? "" : "s"} · Boost ability cancelled.`
-              : `${boost.boostIcons} icon${boost.boostIcons === 1 ? "" : "s"}.`;
+              ? t("villainPhase.abilityCancelled", { icons: tPlural("villainPhase.icons", boost.boostIcons) })
+              : `${tPlural("villainPhase.icons", boost.boostIcons)}.`;
       const statusText = this.add
         .text(
           textX,
@@ -3425,7 +3440,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         this,
         rect.x + rect.width - 70,
         rect.y + rect.height - 14,
-        `+${overflow} more`,
+        t("villainPhase.more", { count: overflow }),
         typeRole.label,
         surface.ink.hex,
         ink.secondary,
@@ -3436,17 +3451,12 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   /** "Queued this phase" (S5.8/§3 W7): the engine's own order, straight off `queuedActivationsOf`. */
   #drawQueued(rect: Rect, seats: readonly QueuedSeat[], state: GameState, viewer: PlayerId | null): void {
     if (rect.height <= 0) return;
-    label(this, rect.x, rect.y, "QUEUED THIS PHASE", typeRole.label, surface.paper.hex, ink.label);
+    label(this, rect.x, rect.y, t("villainPhase.queued"), typeRole.label, surface.paper.hex, ink.label);
     const top = rect.y + 18;
 
     if (seats.length === 0) {
       this.add
-        .text(
-          rect.x,
-          top,
-          "Nothing else queued this phase.",
-          textStyle(typeRole.body, surface.paper.hex, ink.secondary),
-        )
+        .text(rect.x, top, t("villainPhase.nothingQueued"), textStyle(typeRole.body, surface.paper.hex, ink.secondary))
         .setOrigin(0, 0);
       return;
     }
@@ -3471,7 +3481,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         this,
         rect.x,
         top + rows * rowHeight,
-        `+${seats.length - rows} more seat${seats.length - rows === 1 ? "" : "s"}`,
+        tPlural("villainPhase.moreSeats", seats.length - rows),
         typeRole.label,
         surface.paper.hex,
         ink.meta,
@@ -3486,7 +3496,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
    */
   #drawTeamStatus(rect: Rect, rows: readonly TeamStatusRow[], viewer: PlayerId | null): void {
     if (rect.height <= 0) return;
-    label(this, rect.x, rect.y, "TEAM STATUS", typeRole.label, surface.paper.hex, ink.label);
+    label(this, rect.x, rect.y, t("villainPhase.teamStatus"), typeRole.label, surface.paper.hex, ink.label);
 
     const rowHeight = 44;
     const top = rect.y + 18;
@@ -3500,7 +3510,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
 
       const seat = row.seat;
       const isYou = seat.playerId === viewer;
-      const heading = row.targeted ? "TARGETED" : isYou ? "YOU" : null;
+      const heading = row.targeted ? t("villainPhase.targeted") : isYou ? t("villainRecap.you") : null;
       label(
         this,
         rect.x + 8,
@@ -3516,7 +3526,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
           this,
           rect.x + 8,
           y + 18,
-          seat.sittingOut ? "Sitting out" : "Defeated",
+          t(seat.sittingOut ? "villainPhase.sittingOut" : "villainPhase.defeated"),
           typeRole.label,
           surface.ink.hex,
           ink.secondary,
@@ -3552,7 +3562,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     g.lineStyle(border.object, surface.ink.hex, 1);
     g.strokeRect(rect.x, rect.y, rect.width, rect.height);
 
-    label(this, rect.x + 12, rect.y + 8, "MAIN SCHEME", typeRole.label, surface.ink.hex, ink.label);
+    label(this, rect.x + 12, rect.y + 8, t("villainPhase.mainScheme"), typeRole.label, surface.ink.hex, ink.label);
     const lineText = this.add
       .text(
         rect.x + 12,
@@ -3583,7 +3593,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
 
   #drawPhaseLog(rect: Rect, reveal: Reveal): void {
     if (rect.height <= 0) return;
-    label(this, rect.x, rect.y, "PHASE LOG", typeRole.label, surface.paper.hex, ink.label);
+    label(this, rect.x, rect.y, t("villainPhase.phaseLog"), typeRole.label, surface.paper.hex, ink.label);
 
     const rowHeight = 18;
     const top = rect.y + 16;
@@ -3685,8 +3695,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       // The card whose icons are counted: Chaos Control's when it replaced the count, none while that one is facedown.
       const shownBoost = counted ? (counted.source === undefined ? counted.instanceId : counted.source) : null;
       if (counted && shownBoost && strips.boost) {
-        const icons = counted.icons === null ? "" : ` · ${counted.icons} boost icon${counted.icons === 1 ? "" : "s"}`;
-        const heading = `${counted.reason === "turnedUp" ? "Turned up" : "Being counted"}${icons}`;
+        const icons = counted.icons === null ? "" : ` · ${tPlural("villainPhase.boostIcons", counted.icons)}`;
+        const heading = `${t(counted.reason === "turnedUp" ? "villainPhase.turnedUp" : "villainPhase.beingCounted")}${icons}`;
         const boostPanel = sourceCardPanelFor(state, shownBoost, viewerId, gameDeps(), heading);
         drawSourceCardPanel(this, sourceStripPlacement(strips.boost), boostPanel, () =>
           this.scene.launch(SCENES.inspect, { instanceId: shownBoost }),
@@ -3756,7 +3766,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
             .text(
               slot.art.x + slot.art.width / 2,
               slot.art.y + slot.art.height / 2,
-              "no scan",
+              t("villainPhase.noScan"),
               textStyle(typeRole.label, surface.ink.hex, ink.meta),
             )
             .setOrigin(0.5);
@@ -3815,7 +3825,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
             this,
             textX,
             rulesTop + shown * 15,
-            "Tap the card to read it all",
+            t("villainPhase.tapToRead"),
             typeRole.label,
             surface.ink.hex,
             ink.label,
@@ -3861,7 +3871,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     // Let it resolve carries X (G).
     const resolveButton = new McButton(this, {
       kind: multi && picks.length > 0 ? "primary" : "secondary",
-      label: multi ? inlineConfirmLabel(state, options, picks) : "Let it resolve",
+      label: multi ? inlineConfirmLabel(state, options, picks) : t("villainPhase.letResolve"),
       type: typeRole.barTitle,
       rect: resolveRect,
       onClick: () => answer(multi ? picks : []),
@@ -3938,14 +3948,18 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const active = reveal.steps.find((step) => step.revealStatus === "active");
     const subtitle =
       gate?.kind === "start"
-        ? "Waiting for you to start"
+        ? t("villainPhase.waitingToStart")
         : pause
           ? pause.label
           : this.#walkthrough.complete && reveal.caughtUp
-            ? "Villain phase complete."
+            ? t("villainPhase.complete")
             : active
-              ? `Step ${active.number} of ${reveal.steps.length} · ${active.title}`
-              : "The villain phase is starting…";
+              ? t("villainPhase.stepOfDocked", {
+                  step: active.number,
+                  total: reveal.steps.length,
+                  title: stepTitleOf(active.kind),
+                })
+              : t("villainPhase.starting");
 
     // The active counter moving is a beat of its own, even while a card is being revealed (Buddy System).
     const moved = reveal.current?.activeChange !== undefined && inline === null;
@@ -3969,7 +3983,11 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         ? {
             kind: "reveal",
             instanceId: current,
-            footnote: `Dealt to ${strip!.tiles.find((tile) => tile.instanceId === current)?.seat ?? "you"}`,
+            footnote: t("villainPhase.dealtTo", {
+              seat:
+                strip!.tiles.find((tile) => tile.instanceId === current && !tile.isViewer)?.seat ??
+                t("villainPhase.dealtToYou"),
+            }),
             ...(flipping
               ? { flip: { elapsedMs: flipping.elapsedMs, waiting: flipping.waiting, durationMs: this.#flipMs() } }
               : {}),
@@ -3984,7 +4002,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     // The draw that ended the player phase is the log's first line, so it is said even with Auto-advance on.
     const log: { step: number | string; text: string }[] = [
       ...all.slice(0, Math.max(0, shownInLog)).reverse(),
-      ...(draws ? [{ step: "Draw ·", text: draws }] : []),
+      ...(draws ? [{ step: t("villainPhase.drawTag"), text: draws }] : []),
     ];
 
     // View / P do what the rail's Hide (or Peek at table) does, so its glyph is telling the truth.
@@ -4084,7 +4102,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       return {
         kind: "happening",
         enemyInstanceId: null,
-        headline: reveal.current?.text ?? (reveal.total === 0 ? "The villain phase is starting…" : ""),
+        headline: reveal.current?.text ?? (reveal.total === 0 ? t("villainPhase.starting") : ""),
         text: "",
         boostLine: null,
       };
@@ -4120,7 +4138,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       encounter,
       shown,
       viewer,
-      (instanceId) => (instanceId === facedown ? "Facedown" : cardName(game, instanceId)),
+      (instanceId) => (instanceId === facedown ? t("villainPhase.facedown") : cardName(game, instanceId)),
       (playerId) => shortSeatName(game, playerId, viewer),
     );
   }
@@ -4165,14 +4183,14 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const option = inline?.[0] ?? null;
     const line =
       gate?.kind === "start"
-        ? "The villain phase waits for you to start it"
+        ? t("villainPhase.peekStart")
         : gate?.kind === "decision"
           ? gate.title
           : inline
-            ? `${subject ? cardName(game, subject) : "The villain phase"} waits on your answer`
-            : (reveal.current?.text ?? "The villain phase is running.");
+            ? t("villainPhase.peekAnswer", { name: subject ? cardName(game, subject) : t("villainPhase.peekSubject") })
+            : (reveal.current?.text ?? t("villainPhase.peekRunning"));
     // Up to two short lines (#329): the step and the question, then MOVE and BACK. The card itself is on the table.
-    const step = active ? `Step ${active.number}` : "Villain phase";
+    const step = active ? t("villainPhase.peekStep", { step: active.number }) : t("villainPhase.name");
     const main = this.add
       .text(
         layout.text.x,
@@ -4190,7 +4208,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     };
     const backButton = new McButton(this, {
       kind: "secondary",
-      label: "Back ▴",
+      label: t("villainPhase.back"),
       type: typeRole.label,
       rect: layout.back,
       onClick: back,
@@ -4251,7 +4269,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         gate.kind === "start" ? "start" : "answer",
         new McButton(this, {
           kind: "primary",
-          label: gate.kind === "start" ? "Start villain phase ▸" : "Answer ▸",
+          label: t(gate.kind === "start" ? "villainPhase.start" : "villainPhase.answer"),
           type: { ...typeRole.barTitle, size: 22 },
           rect: goRect,
           tint: { fill: signal.caution.hex, ink: surface.ink.hex },
@@ -4267,7 +4285,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
           null,
           new McButton(this, {
             kind: "onInk",
-            label: NEVERMIND_LABEL,
+            label: nevermindLabel(),
             type: { ...typeRole.label, size: 12 },
             rect: backRect,
             wrap: true,
@@ -4395,7 +4413,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const show = (): void => this.#setHidden(false);
     const handle = new McButton(this, {
       kind: "onInk",
-      label: "◂ Villain phase",
+      label: t("log.villainPhase"),
       type: typeRole.label,
       rect,
       onClick: show,
@@ -4492,7 +4510,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         "continue",
         new McButton(this, {
           kind: "primary",
-          label: "Continue",
+          label: t("villainPhase.continue"),
           type: typeRole.barTitle,
           rect,
           onClick: () => this.#close(),
@@ -4505,7 +4523,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       this,
       rect.x,
       rect.y + rect.height / 2 - 6,
-      paused ? "Waiting on the decision above." : "Auto-advancing…",
+      t(paused ? "villainPhase.waitingAbove" : "villainPhase.advancing"),
       typeRole.label,
       surface.paper.hex,
       ink.meta,

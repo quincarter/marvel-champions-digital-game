@@ -132,6 +132,7 @@ export default defineConfig({
         "attack-targets-loading.spec.ts",
         "killer-instinct-boost-card.spec.ts",
         "villain-recap-ally-damage.spec.ts",
+        "villain-phase-spanish.spec.ts",
         "amplify-withheld-log.spec.ts",
         "spdr-recover-undo-1441.spec.ts",
         "attachment-hover.spec.ts",

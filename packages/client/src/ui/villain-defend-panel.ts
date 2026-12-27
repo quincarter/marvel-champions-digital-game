@@ -19,8 +19,10 @@ import { faceOf } from "../view/board-model.js";
 import type { ChoiceSourcePanel } from "../view/choice-source-panel.js";
 import { sourceStripPlacement } from "../view/choice-source-panel-layout.js";
 import {
+  attackLineOf,
   boostLabelOf,
   defeatLineOf,
+  defendDamageOf,
   namedOutcomeLine,
   type DefendChoiceView,
   type DefendOptionView,
@@ -91,9 +93,6 @@ const TAG_READABLE_SIZE = 12;
 /** "Villain phase · step 2 — the villain activates" as the mockups set it: "VILLAIN PHASE · STEP 2 · THE VILLAIN ACTIVATES". */
 export const defendEyebrowOf = (eyebrow: string): string => eyebrow.replace(/\s+—\s+/, " · ").toUpperCase();
 
-/** "2–5 damage" as the cards set it: "2–5 DMG". */
-export const defendDamageOf = (headline: string): string => headline.replace(/\s*damage$/i, " DMG").toUpperCase();
-
 export function drawVillainDefendPanel(scene: Phaser.Scene, args: DefendPanelArgs): Map<string, FocusStop> {
   const { layout, view, game } = args;
   const stops = new Map<string, FocusStop>();
@@ -122,7 +121,10 @@ export function drawVillainDefendPanel(scene: Phaser.Scene, args: DefendPanelArg
     .text(
       layout.title.x,
       layout.title.y,
-      `${view.summary.attackerName} attacks ${view.summary.targetName}`.toUpperCase(),
+      attackLineOf(
+        view.summary.attackerName,
+        view.summary.targetIsViewer ? null : view.summary.targetName,
+      ).toUpperCase(),
       textStyle({ ...typeRole.screenTitle }, accent.heroRed.hex),
     )
     .setOrigin(0, 0)
@@ -154,7 +156,7 @@ export function drawVillainDefendPanel(scene: Phaser.Scene, args: DefendPanelArg
     scene,
     layout.optionsLabel.x,
     layout.optionsLabel.y + 4,
-    "Declare a defender",
+    t("defend.declare"),
     typeRole.label,
     surface.paper.hex,
     ink.label,
@@ -189,11 +191,11 @@ export function drawVillainDefendPanel(scene: Phaser.Scene, args: DefendPanelArg
   }
   const confirm = new McButton(scene, {
     kind: "primary",
-    label: picked ? `Confirm: ${picked.title} ▸` : "Confirm ▸",
+    label: picked ? t("defend.confirmPicked", { title: picked.title }) : t("defend.confirm"),
     type: typeRole.barTitle,
     rect: layout.confirm,
     enabled: picked !== null,
-    reason: "choose a defender to continue",
+    reason: t("defend.chooseFirst"),
     onClick: args.onConfirm,
   });
   args.buttons.push(confirm);
@@ -301,7 +303,10 @@ function drawMatchup(scene: Phaser.Scene, layout: VillainDefendLayout, view: Def
   const midX = mid.x + mid.width / 2;
   const column = defendMiddleLayout(mid);
   if (column.baseLabelY !== null) {
-    label(scene, midX, column.baseLabelY, "base atk", typeRole.label, surface.ink.hex, ink.label).setOrigin(0.5, 0);
+    label(scene, midX, column.baseLabelY, t("defend.baseAtk"), typeRole.label, surface.ink.hex, ink.label).setOrigin(
+      0.5,
+      0,
+    );
   }
   scene.add
     .text(midX, column.atkY, String(summary.baseAtk), textStyle(typeRole.stat, accent.heroRed.hex))
@@ -717,7 +722,15 @@ export function drawDenseOption(
 /** "THE STACK · 2", the open window in yellow with "← here". */
 function drawStack(scene: Phaser.Scene, rect: Rect, view: DefendChoiceView): void {
   if (rect.height <= 0 || rect.width < 80) return;
-  label(scene, rect.x, rect.y, `The stack · ${view.stack.length}`, typeRole.label, surface.paper.hex, ink.body);
+  label(
+    scene,
+    rect.x,
+    rect.y,
+    t("defend.stackCount", { count: view.stack.length }),
+    typeRole.label,
+    surface.paper.hex,
+    ink.body,
+  );
   let y = rect.y + 18;
   for (const row of view.stack) {
     if (y + 14 > rect.y + rect.height) break;
@@ -725,7 +738,7 @@ function drawStack(scene: Phaser.Scene, rect: Rect, view: DefendChoiceView): voi
       ? textStyle({ ...typeRole.body, size: 12 }, signal.caution.hex, 1)
       : textStyle({ ...typeRole.body, size: 12 }, surface.paper.hex, ink.secondary);
     const line = scene.add
-      .text(rect.x, y, row.openWindow ? `${row.label} ← here` : row.label, style)
+      .text(rect.x, y, row.openWindow ? t("defend.here", { row: row.label }) : row.label, style)
       .setWordWrapWidth(rect.width)
       .setMaxLines(1);
     y += line.height + 2;

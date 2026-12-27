@@ -1,7 +1,7 @@
 # Campaign client: what each new box needs
 
-The campaign screens (`packages/client/src/scenes/campaign/`, designed in `Marvel Champions game screens/Campaign -
-*.dc.html`) were designed around one box, **The Rise of Red Skull (MC10)**. This note says what a later box gets for
+The campaign screens (`packages/client/src/scenes/campaign/`, designed in `game-screens/canvases/Campaign -
+*.dc.html` in [MC-digital-design](https://github.com/quincarter/MC-digital-design)) were designed around one box, **The Rise of Red Skull (MC10)**. This note says what a later box gets for
 free, what it needs written, and which boxes need a real **design pass** before their campaign is wired into the
 client. Read it at PLAN.md C2's "Client wiring for anything the box needs that the foundation does not already cover".
 
@@ -100,11 +100,11 @@ drawn from its pages. The rule is in `art/README.md`: a box gets the reader when
 names the artist. Where each panel sits on a page, and which story beats it carries, is recorded once in the box's
 story file. GMW builds the reader (PR #35, step 5a); the boxes below reuse it.
 
-| Box  | Reader tiles (`artifacts/design-screenshots/individual/`) | Pages in the repo now                                                  | Page order (from the design canvas's slices)                                                        |
-| ---- | --------------------------------------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| MC16 | `gmw-comic-reader.dc/` (f478c355)                         | `art/campaigns/gmw/pages/01-badoon` … `06-finale`, credited            | done (5513196f)                                                                                     |
-| MC21 | `mts-comic-reader.dc/` (1027efda)                         | 6 Joey Vazquez pages in `art/campaigns/mts/artboards/`, original names | `p1-titan`, `p2-order`, `p3-battle`, `p4-hel`, `p5-asgard`, `p6-feast`                              |
-| MC27 | `sm-comic-reader.dc/` (1027efda)                          | 8 Joey Vazquez pages in `art/campaigns/sm/artboards/`, original names  | `p1-swing`, `p2-sandman`, `p3-oscorp`, `p4-mysterio`, `p5-six`, `p6-goblin`, `p7-shield`, `p8-home` |
+| Box  | Reader pictures (MC-digital-design, `game-screens/screens/`) | Pages in the repo now                                                  | Page order (from the design canvas's slices)                                                        |
+| ---- | ------------------------------------------------------------ | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| MC16 | `gmw-comic-reader/` (f478c355)                               | `art/campaigns/gmw/pages/01-badoon` … `06-finale`, credited            | done (5513196f)                                                                                     |
+| MC21 | `mts-comic-reader/` (1027efda)                               | 6 Joey Vazquez pages in `art/campaigns/mts/artboards/`, original names | `p1-titan`, `p2-order`, `p3-battle`, `p4-hel`, `p5-asgard`, `p6-feast`                              |
+| MC27 | `sm-comic-reader/` (1027efda)                                | 8 Joey Vazquez pages in `art/campaigns/sm/artboards/`, original names  | `p1-swing`, `p2-sandman`, `p3-oscorp`, `p4-mysterio`, `p5-six`, `p6-goblin`, `p7-shield`, `p8-home` |
 
 - [x] MC32 (Mutant Genesis): story file `campaign/stories/mut_gen.ts` (intro, five issues, finale) told through its eight
       lettered rulebook pages copied into `art/campaigns/mut_gen/pages/` (the trors approach), and the five scenarios'
@@ -154,7 +154,7 @@ captions, no logos, no signatures, no panel borders".
 - `longshot` (issue #3 beat 3) is done: generated, 1672x941.
 - (c) Optionally the cover (`cover.jpg`) in the same style.
 
-The slices are in `Marvel Champions game screens/art/campaigns/<id>/` (the design canvas's own copies). When MC21's
+The slices are in `game-screens/canvases/art/campaigns/<id>/` in MC-digital-design (the design canvas's own copies). When MC21's
 or MC27's campaign client work starts:
 
 - [ ] Move the box's pages out of `artboards/` into `pages/NN-<slug>.<ext>`, numbered and named after the canvas
@@ -167,10 +167,10 @@ or MC27's campaign client work starts:
 
 ## 5. Running a design pass
 
-1. Add the box's tiles to the campaign canvases (`Marvel Champions game screens/Campaign - *.dc.html`) or a new
-   canvas per box, and regenerate the PNGs with `pnpm capture:screens` into
-   `artifacts/design-screenshots/individual/`.
-2. Brief UI work from those PNGs, desktop and phone both (their compositions differ), and verify every screen by
+1. In [MC-digital-design](https://github.com/quincarter/MC-digital-design), add the box's tiles to the campaign canvases
+   (`game-screens/canvases/Campaign - *.dc.html`) or a new canvas per box, and redraw the pictures in `game-screens/screens/`
+   with `game-screens/capture.cjs`.
+2. Brief UI work from those pictures, desktop and phone both (their compositions differ), and verify every screen by
    clicking it against its tile before ticking it (the process PR #35 used).
 3. `__mcCampaign.seed(stop)` (`campaign/dev-fixtures.ts`) plays MC10 to a known point for screen work; a new box
    needs its own seed stops added there before its screens can be checked without playing every scenario.

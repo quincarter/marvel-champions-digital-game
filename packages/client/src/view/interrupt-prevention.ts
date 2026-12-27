@@ -4,6 +4,7 @@
  * effect and the window's `dealDamage` event with the engine's own `resolveValue`, never guessed: an amount the player
  * only fixes by playing it (an X paid, counters removed as its cost) or a prevention behind a choice shows nothing.
  */
+import { t } from "../i18n/translate.js";
 import type { AbilityId } from "@mc/content";
 import { activeAbilityRefs, applyCommand, remainingHitPoints, resolveValue } from "@mc/engine";
 import type {
@@ -322,6 +323,6 @@ function hpPreviewOf(state: GameState, deps: EngineDeps, window: DamageWindow, l
 /** The stamp's big line: "2 damage", or "1 of 3 damage" when the interrupt prevents only part of it. */
 export function preventedAmountLine(preview: Pick<PreventionPreview, "incoming" | "prevented">): string {
   return preview.prevented >= preview.incoming
-    ? `${preview.prevented} damage`
-    : `${preview.prevented} of ${preview.incoming} damage`;
+    ? t("villainPhase.prevented", { count: preview.prevented })
+    : t("villainPhase.preventedOf", { count: preview.prevented, total: preview.incoming });
 }

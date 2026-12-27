@@ -296,9 +296,10 @@ export const CREDITS_ES: Readonly<Record<string, CreditTextEs>> = {
       "Música generada con IA mediante Google Gemini, sujeta a las condiciones de Google para el contenido generado; no se acredita a ningún compositor humano. Este proyecto no te concede ninguna licencia sobre ella.",
   },
   sfx: {
-    shownIn: "Cartas jugadas, ataques, intervenciones, reposición de la mano, Extras y logros desbloqueados",
+    shownIn:
+      "Cartas jugadas, ataques, intervenciones, reposición de la mano, animaciones de la mesa, Extras y logros desbloqueados",
     credit:
-      'Sonidos breves libres de derechos reunidos de varias bibliotecas de sonidos gratuitas en línea (el propietario del proyecto, 2026-10-20). El sonido de "Logro desbloqueado" es "Level Complete" de Universfield (Pixabay).',
+      'Sonidos breves libres de derechos reunidos de varias bibliotecas de sonidos en línea (el propietario del proyecto, 2026-10-20). La reposición de la mano, de la que salen los sonidos de las cartas en las animaciones de la mesa, y el sonido de "Extras desbloqueados" son de Epidemic Sound. El sonido de "Logro desbloqueado" es "Level Complete" de Universfield (Pixabay). Los demás sonidos de esas animaciones se crearon para este proyecto mediante código.',
     notice: "Sonidos libres de derechos, usados bajo la licencia propia de cada biblioteca.",
   },
   phaser: {
