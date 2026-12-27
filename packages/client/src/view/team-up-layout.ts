@@ -57,7 +57,7 @@ export const ringDiameterFor = (smallScreen: boolean): number =>
   smallScreen ? RING_DIAMETER.phone : RING_DIAMETER.desktop;
 
 /** The smallest ring worth drawing; a gap shorter than this is not a gap. */
-const MIN_RING = 32;
+export const MIN_RING = 32;
 
 /**
  * Rings in the free space of an identity panel's text column: below the name, tags and ability line and above the
