@@ -293,6 +293,11 @@ export function sideSizes(
 }
 
 export const isLowSide = (side: TableSide): boolean => side.rect.height < (side.chipsUnder ?? 0);
+/** What is written on a low side stays in this much of its foot; the rest is the face's, and its notes fold away. */
+const LOW_WRITING = 126;
+/** How high the notes on a low side may rise, under a `ceiling` set by what stands in its top corners. */
+export const lowCeiling = (rect: Rect, ceiling: number): number =>
+  Math.max(ceiling, rect.y + rect.height - LOW_WRITING);
 /** The chips' row, with the "+N" at its inner end. */
 export const CHIP_ROW = { height: 18, more: 34, gap: 3 } as const;
 
