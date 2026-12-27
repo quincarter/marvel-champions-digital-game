@@ -17,7 +17,7 @@ import type { Rect } from "../../view/layout.js";
 import type { BoardDrawContext } from "./context.js";
 import { FORCED_ACTION_CODE } from "../../view/forced-actions.js";
 import { focusKey } from "./selection.js";
-import { barHintOptions, drawBasicButton, drawWhyLine } from "./basic-button.js";
+import { barHintOptions, drawBasicButton, drawWhyLine, phoneWhyRoom, undoWhyTakesOver } from "./basic-button.js";
 
 const BASICS: readonly BasicAction[] = ["attack", "thwart", "recover", "changeForm"];
 const END_TURN_SIZE = 28;
@@ -279,7 +279,9 @@ export function drawActionBar(
         ? { x: rect.x + 10, y: endTurnRect.y, width: undoWidth, height: endTurnRect.height }
         : { x: endTurnRect.x - undoGap - undoWidth, y: rect.y + 4, width: undoWidth, height: hit.target - 8 };
     ctx.frame.focusRects.set(focusKey({ kind: "undo" }), undoRect);
-    why = drawWhyLine(scene, rect, undoRect, undo.kind === "unavailable" ? undo.reason : null, controller.undoWhy());
+    const reason = undo.kind === "unavailable" ? undo.reason : null;
+    why = drawWhyLine(scene, rect, undoRect, reason, controller.undoWhy(), phoneWhyRoom(ctx) ?? undefined);
+    if (controller.undoWhy() !== null) undoWhyTakesOver(scene, why);
     const undoButton = new McButton(scene, {
       kind: "onInk",
       // Taking the previous hero's End turn back (`view/end-turn-takeback.ts`) reads as what it is.

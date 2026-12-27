@@ -5,7 +5,7 @@ import { openApp } from "../../wave6-helpers-b.js";
 import { padTo } from "../layout-helpers.js";
 import { focusedKey, keepLayout } from "./helpers.js";
 
-/** Why a basic power is greyed is said on the hero's picture: over none of his hit points, name, numbers or buttons (#659). */
+/** Why a basic power is greyed is said on the hero's picture, or on a phone over the hand's cards: over none of his hit points, name, numbers or buttons (#659). */
 
 type Box = {
   readonly text: string;
@@ -90,6 +90,16 @@ async function openTired(page: Page, settings: object): Promise<void> {
   await settle(page);
 }
 
+const isPhone = (page: Page): boolean => Math.min(page.viewportSize()!.width, page.viewportSize()!.height) < 500;
+
+const handCards = (page: Page): Promise<Box[]> =>
+  page.evaluate(() =>
+    (window as unknown as { __mcBoardDebug: { allFocusRects(): [string, Omit<Box, "text">][] } }).__mcBoardDebug
+      .allFocusRects()
+      .filter(([key]) => key.startsWith("hand:"))
+      .map(([key, rect]) => ({ text: key, ...rect })),
+  );
+
 async function expectClear(page: Page, says?: RegExp): Promise<void> {
   const { note, words } = await waitFor(async () => {
     const now = await shown(page);
@@ -100,8 +110,12 @@ async function expectClear(page: Page, says?: RegExp): Promise<void> {
     words.some(({ text }) => /12/.test(text)),
     "the hit points are among the words",
   ).toBe(true);
-  expect(words.filter((word) => meet(note!, word)).map(({ text }) => text)).toEqual([]);
-  for (const key of ["basic:thwart", "basic:attack", "basic:changeForm"])
+  // A phone has no picture to spare: there it stands over the cards in hand, which may be marked, and nothing else.
+  const cards = isPhone(page) ? await handCards(page) : [];
+  const covered = words.filter((word) => meet(note!, word) && !cards.some((card) => meet(card, word)));
+  expect(covered.map(({ text }) => text)).toEqual([]);
+  const keys = ["basic:thwart", "basic:attack", "basic:changeForm"];
+  for (const key of isPhone(page) ? [...keys, "handSort", "undo", "basic:endTurn"] : keys)
     expect(meet(note!, { text: key, ...(await focusRect(page, key))! }), `the note is clear of ${key}`).toBe(false);
 }
 
@@ -116,6 +130,10 @@ for (const [name, size, settings, says] of [
     /agotado/,
   ],
   ["a short couch table in Spanish", { width: 889, height: 500 }, SPANISH, /agotado/],
+  ["an upright iPhone SE", { width: 375, height: 667 }, {}, /exhausted/],
+  ["an upright iPhone SE in Spanish", { width: 375, height: 667 }, SPANISH, /agotado/],
+  ["an iPhone SE held sideways", { width: 667, height: 375 }, {}, /exhausted/],
+  ["an iPhone SE held sideways in Spanish", { width: 667, height: 375 }, SPANISH, /agotado/],
 ] as const)
   for (const touch of [false, true])
     test(`${touch ? "a tap" : "the mouse"} on a greyed power, on ${name}`, async ({ browser }) => {
