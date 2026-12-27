@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("phaser", () => {
   class Scene {}
@@ -6,8 +6,9 @@ vi.mock("phaser", () => {
     default: { Scene, Scenes: { Events: { DESTROY: "destroy" } }, Sound: { Events: { COMPLETE: "complete" } } },
   };
 });
+const settings = { sound: true, reducedMotion: true, musicShuffle: false, effectsVolume: 100 };
 vi.mock("../session.js", () => ({
-  appSession: () => ({ settings: { sound: true, reducedMotion: true, musicShuffle: false } }),
+  appSession: () => ({ settings }),
 }));
 vi.mock("../platform/app-volume.js", () => ({
   onMixerChange: () => () => {},
@@ -82,5 +83,69 @@ describe("downloaded music landing (#1486)", () => {
     expect(second?.key).not.toBe(first?.key);
     expect(second?.url.startsWith("http://mcmedia.localhost/music/")).toBe(true);
     expect(loads).toHaveBeenLastCalledWith(second?.key, second?.url);
+  });
+});
+
+describe("the table animations' sounds (#659)", () => {
+  /** A scene whose files are all loaded, or none, and the voices it plays. */
+  function sceneWithAudio(loaded = true) {
+    const { music, loads } = sceneWithoutAudio();
+    const voices: { play: ReturnType<typeof vi.fn>; destroy: ReturnType<typeof vi.fn>; complete: () => void }[] = [];
+    const add = vi.fn((_key: string, _config: { volume?: number }) => {
+      let complete = (): void => {};
+      const voice = {
+        play: vi.fn(),
+        destroy: vi.fn(),
+        once: (_event: string, listener: () => void) => (complete = listener),
+        complete: () => complete(),
+      };
+      voices.push(voice);
+      return voice;
+    });
+    const fade = vi.fn((tween: { onComplete: () => void }) => tween.onComplete());
+    Object.assign(music, {
+      cache: { audio: { exists: () => loaded } },
+      sound: { add },
+      tweens: { add: fade, killTweensOf: vi.fn() },
+    });
+    return { music, loads, add, voices, fade };
+  }
+
+  beforeEach(() => Object.assign(settings, { sound: true, reducedMotion: false, effectsVolume: 100 }));
+
+  it("plays at the Effects volume, and lets go of the sound when it ends", () => {
+    settings.effectsVolume = 50;
+    const { music, add, voices } = sceneWithAudio();
+
+    const stop = music.playAnimationSound("event-strike");
+
+    expect(add).toHaveBeenCalledWith("sfx:event-strike", { volume: 0.35 });
+    expect(voices[0]?.play).toHaveBeenCalledOnce();
+    voices[0]?.complete();
+    expect(voices[0]?.destroy).toHaveBeenCalledOnce();
+    // A skip that comes after the sound ended has nothing to stop.
+    stop();
+    expect(voices[0]?.destroy).toHaveBeenCalledOnce();
+  });
+
+  it("is cut short, with a fade, when its animation is skipped", () => {
+    const { music, voices, fade } = sceneWithAudio();
+    music.playAnimationSound("mat-roll")();
+    expect(fade).toHaveBeenCalledWith(expect.objectContaining({ volume: 0 }));
+    expect(voices[0]?.destroy).toHaveBeenCalledOnce();
+  });
+
+  it.each([{ sound: false }, { reducedMotion: true }])("is silent with %o", (quiet) => {
+    Object.assign(settings, quiet);
+    const { music, add } = sceneWithAudio();
+    music.playAnimationSound("lunge")();
+    expect(add).not.toHaveBeenCalled();
+  });
+
+  it("never plays late: a file still loading is fetched, and that moment stays silent", () => {
+    const { music, add, loads } = sceneWithAudio(false);
+    music.playAnimationSound("token-lands")();
+    expect(loads).toHaveBeenCalledWith("sfx:token-lands", expect.stringContaining("token-lands"));
+    expect(add).not.toHaveBeenCalled();
   });
 });

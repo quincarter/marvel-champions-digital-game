@@ -43,4 +43,22 @@ card's sound, then its attack or thwart, then the refill (`tableSoundsOf` in `vi
    - **Anywhere else:** `appSession().music?.playEffect("<name>")`.
 5. **A test** in `view/sound-effects.test.ts` for when it plays, and a changie fragment (`Added`).
 
+## The table animations' sounds
+
+The sounds in `animations/` (#659) belong to the table's animations. Every one is made from scratch by
+`scripts/make-sfx.mjs` from a recipe in `scripts/sfx/table-animations.mjs`: noise and tones put together in code, with
+nothing sampled, so there is no outside source to credit. Their names, and what each is for, are in
+`view/animation-sounds.ts`.
+
+- **Playing one:** `appSession().music?.playAnimationSound("event-strike")`, from the step it belongs to: a movement as
+  it starts, a landing as it lands. It returns a function that cuts the sound short; call it when the animation is
+  skipped. A table that animates calls `prepareAnimationSounds()` as it opens, because a sound still loading stays
+  silent rather than land late.
+- **What it does itself:** it follows Sound and the Effects volume, stays silent under reduced motion, takes turns
+  through a repeating sound's takes, and drops a repeat within 30 ms.
+- **An attack's or thwart's hit** is `basic-attack` or `basic-thwart` above, which `tableSoundsOf` plays as the command
+  lands. An animation that times its own hit has to take that over, or the hit is heard twice.
+- **Adding or changing one:** edit its recipe, run `node scripts/make-sfx.mjs <name>` (it needs ffmpeg) and commit the
+  MP3 with it. A new one also gets its name and number of takes in `view/animation-sounds.ts`.
+
 Never put a sound effect under `music/`: everything there is a song the jukebox lists and the shuffle can pick.

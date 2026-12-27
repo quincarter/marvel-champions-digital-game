@@ -31,6 +31,13 @@ import {
 } from "./music-catalog.js";
 import { extras } from "../progression/progression.js";
 import { earnedSongsOf, musicGainOf, nextShuffled } from "../view/music-player.js";
+import {
+  ANIMATION_SOUNDS,
+  ANIMATION_SOUND_VOLUME,
+  AnimationSoundTakes,
+  animationSoundFiles,
+  type AnimationSound,
+} from "../view/animation-sounds.js";
 import { SOUND_EFFECT_VOLUME, type SoundEffect } from "../view/sound-effects.js";
 import { onMixerChange, startMixerWatch, stopMixerWatch } from "../platform/app-volume.js";
 import { VoiceLevels, fadeOf } from "./voice-level.js";
@@ -71,11 +78,30 @@ const SOUND_EFFECT_URLS: Readonly<Record<SoundEffect, string>> = {
   "chat-message": chatMessageUrl,
 };
 
+/**
+ * The table animations' sounds, by file name (`view/animation-sounds.ts`). Never inlined: most are under Vite's inline
+ * limit, and the loaders want a file.
+ */
+const ANIMATION_SOUND_URLS = new Map(
+  Object.entries(
+    import.meta.glob<string>("./sfx/animations/*.mp3", { eager: true, query: "?url&no-inline", import: "default" }),
+  ).map(([path, url]) => [path.replace(/^.*\/(.+)\.mp3$/, "$1"), url]),
+);
+
+/** How long a stopped animation sound takes to fade, so a skipped animation goes quiet without a click. */
+const ANIMATION_SOUND_FADE_MS = 60;
+
 /** Default BGM volume when unmuted (0.0 to 1.0). Sits cleanly under UI sound. */
 export const DEFAULT_MUSIC_VOLUME = 0.45;
 
 /** Crossfade duration in milliseconds (skipped if reduced motion is on). */
 const CROSSFADE_DURATION_MS = 800;
+
+function animationSoundUrl(file: string): string {
+  const url = ANIMATION_SOUND_URLS.get(file);
+  if (!url) throw new Error(`No animation sound file ${file}.mp3`);
+  return url;
+}
 
 export interface MusicController {
   playTitle(): void;
@@ -131,6 +157,14 @@ export interface MusicController {
   playEffect(effect: SoundEffect): void;
   /** Several, one after another: each starts as the one before it ends (or `EFFECT_GAP_MAX_MS` in, for a long one). */
   playEffects(effects: readonly SoundEffect[]): void;
+  /** Loads the table animations' sounds (`view/animation-sounds.ts`). A table that animates calls it as it opens. */
+  prepareAnimationSounds(): void;
+  /**
+   * One of the table animations' sounds, right now. Returns the way to cut it short, for an animation that is skipped.
+   * Silent with Sound off, under reduced motion (the movement it belongs to does not play), and while its file is
+   * still loading, since a late one would land on the wrong moment.
+   */
+  playAnimationSound(sound: AnimationSound): () => void;
   syncSettings(settings: Settings): void;
   stop(fadeDurationMs?: number): void;
 }
@@ -155,6 +189,7 @@ export class MusicScene extends Phaser.Scene implements MusicController {
   #ambient: (() => void) | null = null;
   readonly #listeners = new Set<(track: Track) => void>();
   readonly #pauseListeners = new Set<() => void>();
+  readonly #animationTakes = new AnimationSoundTakes();
   /** The level last set on each song, so a fade never reads a fresh sound's own volume (#1018, `voice-level.ts`). */
   readonly #levels = new VoiceLevels<Voice>();
 
@@ -416,6 +451,37 @@ export class MusicScene extends Phaser.Scene implements MusicController {
     }
     // Still loading from `create`'s preload: play it the moment it arrives.
     this.#fetch(key, SOUND_EFFECT_URLS[effect], play);
+  }
+
+  prepareAnimationSounds(): void {
+    for (const file of ANIMATION_SOUNDS.flatMap(animationSoundFiles))
+      this.#fetch(`sfx:${file}`, animationSoundUrl(file));
+  }
+
+  playAnimationSound(sound: AnimationSound): () => void {
+    const { sound: soundOn, reducedMotion, effectsVolume } = appSession().settings;
+    if (!soundOn || reducedMotion) return () => {};
+    const file = this.#animationTakes.next(sound, performance.now());
+    if (!file) return () => {};
+    const key = `sfx:${file}`;
+    if (!this.#loaded(key)) {
+      this.#fetch(key, animationSoundUrl(file));
+      return () => {};
+    }
+    const voice = this.#add(key, { volume: musicGainOf(effectsVolume, ANIMATION_SOUND_VOLUME) });
+    let done = false;
+    const finish = (): void => {
+      done = true;
+      this.tweens.killTweensOf(voice);
+      voice.destroy();
+    };
+    voice.once(Phaser.Sound.Events.COMPLETE, finish);
+    voice.play();
+    return () => {
+      if (done) return;
+      done = true;
+      this.tweens.add({ targets: voice, volume: 0, duration: ANIMATION_SOUND_FADE_MS, onComplete: finish });
+    };
   }
 
   /** Whether `key`'s audio is loaded, in the shell (the Linux app) or in Phaser's cache. */
