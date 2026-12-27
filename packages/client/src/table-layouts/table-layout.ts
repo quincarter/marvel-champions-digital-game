@@ -6,7 +6,7 @@
 
 import type Phaser from "phaser";
 import type { CardLanguage } from "../art/card-language.js";
-import type { BoardLayout, FormFactor, LayoutOptions, PhoneTab, Rect, Zones } from "../view/layout.js";
+import type { BoardLayout, FormFactor, LayoutOptions, PhoneTab, Rect, TableSides, Zones } from "../view/layout.js";
 
 /** The zones at rest, the window they scroll in, and how tall they are together (`BoardLayout` says more of each). */
 export interface PlacedZones {
@@ -19,6 +19,10 @@ export interface PlacedZones {
   readonly contentHeight: number;
   readonly compactPlayerRow?: boolean;
   readonly looseCards?: boolean;
+  /** `BoardLayout.sides`, `BoardLayout.schemesAcross` and `BoardLayout.basics`: left out, each is drawn as ever. */
+  readonly sides?: TableSides;
+  readonly schemesAcross?: boolean;
+  readonly basics?: Rect;
 }
 
 /** What a layout is asked for. An open log or mission card is not its business, so `activeTab` never says `"log"`. */
@@ -46,6 +50,12 @@ export interface TableLayout {
    * under them. The title bar, the tabs, the hand and the action bar are painted solid over it. Left out: bare felt.
    */
   drawGround?(scene: Phaser.Scene, layout: BoardLayout, area: Rect): void;
+  /**
+   * Where the villain phase docks on a screen this size: `beside` the table on its right (`LayoutOptions.villainDock`),
+   * or along its `foot`, in the hand's and the action bar's place. Null, or left out: where it does by itself, over
+   * the villain's half of a table that has your side below it (`view/villain-dock.ts`).
+   */
+  villainPhase?(formFactor: FormFactor): "beside" | "foot" | null;
   /**
    * How the table comes in when a player switches to this layout: called once the old table has faded, with the new one
    * just drawn on `scene`. It puts what it moves at the start straight away, plays it, and returns what ends it at once

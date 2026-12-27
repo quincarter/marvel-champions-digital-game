@@ -160,6 +160,22 @@ export type ZoneName =
   | "hand"
   | "actionBar";
 
+/** One character's whole side of the table: a tall picture with a slanted inner edge and the live numbers at its foot. */
+export interface TableSide {
+  /** The whole side, picture and all: where a hit lands and an arrow points. */
+  readonly rect: Rect;
+  /** The part that holds the name, the health and the stats, clear of every other zone. */
+  readonly info: Rect;
+  /** The slanted edge: which one it is, and how far it leans in from the top of `rect` to its foot. */
+  readonly lean: { readonly edge: "left" | "right"; readonly by: number };
+}
+
+/** The two characters facing each other. The hero's `rect` is also the `me` zone, so whatever asks for that finds it. */
+export interface TableSides {
+  readonly hero: TableSide;
+  readonly villain: TableSide;
+}
+
 /** Where each zone is, or null where it is not shown. The title bar, the hand and the action bar always are. */
 export type Zones = Record<ZoneName, Rect | null> & Record<"chrome" | "hand" | "actionBar", Rect>;
 
@@ -199,6 +215,19 @@ export interface BoardLayout {
    * a panel.
    */
   readonly looseCards?: boolean;
+  /**
+   * Your identity and the villain each drawn as a side of the table. `enemies` then holds the rest of the villain's
+   * cards (minions, environments, what is attached to the villain, any further villains). Absent: both are panels in
+   * `me` and `enemies`.
+   */
+  readonly sides?: TableSides;
+  /** The schemes stand in a row across `threat` rather than in a column down it. */
+  readonly schemesAcross?: boolean;
+  /**
+   * Where the basic powers and Change form are, when not in the action bar. The bar keeps Undo, End turn and every
+   * other job it has (paying, an X cost, discarding, a replay's line).
+   */
+  readonly basics?: Rect;
 }
 
 /** The replay bar's own height (two rows of the phone's controls), and the room its one- or two-line banner takes. */

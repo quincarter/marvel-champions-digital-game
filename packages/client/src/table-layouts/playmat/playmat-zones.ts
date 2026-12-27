@@ -43,7 +43,8 @@ export function wideZones({ formFactor, area, viewport, options }: PlaceInput): 
     width: sideWidth,
     height: handHeight,
   };
-  const hand: Rect = { x: area.x, y: bottom - handHeight, width: area.width - sideWidth, height: handHeight };
+  const basics: Rect = { ...actionBar, x: area.x };
+  const hand: Rect = { ...actionBar, x: area.x + sideWidth, width: area.width - sideWidth * 2 };
 
   const windowTop = chrome.y + chrome.height;
   const tableWindow: Rect = { x: area.x, y: windowTop, width: area.width, height: hand.y - windowTop };
@@ -64,7 +65,7 @@ export function wideZones({ formFactor, area, viewport, options }: PlaceInput): 
   const left = area.x + edge + pad;
   const right = area.x + area.width - edge - pad;
   const villainRow = { y: top + pad, height: villainMat - pad * 2 };
-  const pilesWidth = Math.min(cardWidth((villainRow.height - 12) / 2), Math.round((right - left) * 0.09));
+  const pilesWidth = Math.min(cardWidth((villainRow.height - 12) / 2), Math.max(36, Math.round((right - left) * 0.09)));
   const encounter: Rect = { x: right - pilesWidth, ...villainRow, width: pilesWidth };
   const threat: Rect = { x: left, ...villainRow, width: Math.round((right - left) * 0.42) };
   const villainX = threat.x + threat.width + gap;
@@ -79,10 +80,14 @@ export function wideZones({ formFactor, area, viewport, options }: PlaceInput): 
   const heroPad = compact ? 4 : pad;
   const heroRow = { y: top + villainMat + between + heroPad, height: heroMat - heroPad * 2 };
   // The other heroes' tags stand past the end of the player's mat, which the review handle also keeps clear of.
-  const teamWidth = options.playerCount > 1 ? (options.playerCount - 1) * 70 : 0;
+  const teamWidth = Math.round(Math.min((options.playerCount - 1) * 70, (right - left) * 0.25));
   const matRight = right - (options.reviewHandle ?? 0) - (teamWidth > 0 ? teamWidth + pad + between : 0);
   const team: Rect | null = teamWidth > 0 ? { x: matRight + pad + between, ...heroRow, width: teamWidth + pad } : null;
-  const me: Rect = { x: left, ...heroRow, width: compact ? 200 : cardWidth(heroRow.height) };
+  const me: Rect = {
+    x: left,
+    ...heroRow,
+    width: Math.round(Math.min(compact ? 200 : cardWidth(heroRow.height), (right - left) * 0.3)),
+  };
   const myPiles: Rect | null = compact ? null : { x: matRight - pilesWidth, ...heroRow, width: pilesWidth };
   const playX = me.x + me.width + gap;
   const playArea: Rect = { x: playX, ...heroRow, width: (myPiles ? myPiles.x - gap : matRight) - playX };
@@ -92,6 +97,7 @@ export function wideZones({ formFactor, area, viewport, options }: PlaceInput): 
     tableWindow,
     contentHeight: top + tableHeight + between / 2 - windowTop,
     looseCards: true,
+    basics,
     ...(compact ? { compactPlayerRow: true } : {}),
   };
 }
@@ -106,7 +112,9 @@ export function tallZones({ formFactor, area, viewport, options }: PlaceInput): 
   const barHeight = options.replayBar ? 0 : 84;
   const baseHand = Math.min(260, Math.max(150, Math.round(area.height * 0.17)));
   const handHeight = scaledHand(baseHand, scale, area.height, 0.3);
-  const actionBar: Rect = { x: area.x, y: bottom - barHeight, width: area.width, height: barHeight };
+  const basicsWidth = Math.round(area.width * 0.55);
+  const basics: Rect = { x: area.x, y: bottom - barHeight, width: basicsWidth, height: barHeight };
+  const actionBar: Rect = { ...basics, x: area.x + basicsWidth, width: area.width - basicsWidth };
   const hand: Rect = { x: area.x, y: actionBar.y - handHeight, width: area.width, height: handHeight };
 
   const windowTop = chrome.y + chrome.height + (options.replayBar ?? 0);
@@ -151,6 +159,7 @@ export function tallZones({ formFactor, area, viewport, options }: PlaceInput): 
     tableWindow,
     contentHeight: top + tableHeight + between / 2 - windowTop,
     looseCards: true,
+    basics,
   };
 }
 
