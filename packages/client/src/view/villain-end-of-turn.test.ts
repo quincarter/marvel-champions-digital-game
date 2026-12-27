@@ -151,3 +151,21 @@ describe("endOfTurnLine", () => {
     expect(line([begins])).toBe("");
   });
 });
+
+describe("the line read on from 'End of your turn:'", () => {
+  const me = "me" as PlayerId;
+  const ally = "ally" as PlayerId;
+  const line = (seats: readonly PlayerId[]): string =>
+    endOfTurnLine(
+      { bySeat: new Map(seats.map((seat) => [seat, ["c" as InstanceId]])) },
+      me,
+      () => "Captain Marvel",
+      () => "Energy",
+      () => true,
+      true,
+    );
+  it("starts the viewer's own sentence small, and never a teammate's name", () => {
+    expect(line([me])).toBe("you drew 1 card: Energy.");
+    expect(line([ally, me])).toBe("Captain Marvel drew 1 card. You drew 1 card: Energy.");
+  });
+});

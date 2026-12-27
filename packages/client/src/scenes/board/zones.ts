@@ -2235,7 +2235,8 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     model.team.length,
     model.team.map((seat) => !seat.eliminated && usable.some((card) => card.seatId === seat.playerId)),
   );
-  if (layout.header) label(scene, rect.x + 8, rect.y + 6, "other heroes", typeRole.label, surface.ink.hex, ink.label);
+  if (layout.header)
+    label(scene, rect.x + 8, rect.y + 6, t("board.otherHeroes"), typeRole.label, surface.ink.hex, ink.label);
 
   // The seat chips' glyphs differ in width by input, pad family and hint size: the rail is laid out for what the hints
   // last drew, measured from the glyphs themselves, and drawn again when that changes.
@@ -2354,7 +2355,7 @@ function drawSeatView(ctx: BoardDrawContext, chip: Rect, playerId: PlayerId, gly
   };
   const button = new McButton(ctx.scene, {
     kind: home ? "primary" : "secondary",
-    label: home ? "Back" : "View",
+    label: t(home ? "board.seatBack" : "board.seatView"),
     type: typeRole.label,
     rect: chip,
     onClick: look,
@@ -2486,7 +2487,13 @@ function remeasureRail(scene: Phaser.Scene): void {
 function drawSeatAct(ctx: BoardDrawContext, chip: Rect, playerId: PlayerId, glyph: RailGlyph | null): void {
   const act = (): void => void appSession().store.takeOffTurnSeat(playerId);
   ctx.frame.buttons.push(
-    new McButton(ctx.scene, { kind: "secondary", label: "Act", type: typeRole.label, rect: chip, onClick: act }),
+    new McButton(ctx.scene, {
+      kind: "secondary",
+      label: t("board.seatAct"),
+      type: typeRole.label,
+      rect: chip,
+      onClick: act,
+    }),
   );
   const game = appSession().store.state.game;
   if (!game) return;

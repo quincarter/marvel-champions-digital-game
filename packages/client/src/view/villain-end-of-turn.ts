@@ -14,6 +14,7 @@
  * that player's refill has drawn so far, and a run of the refill draws its cards back to back, so the refill's newest
  * cards are the player's last `cardDrawn` events before the stop or the finish.
  */
+import { tPlural, listAnd } from "../i18n/translate.js";
 import type { GameEvent, InstanceId, PlayerId } from "@mc/engine";
 
 export interface EndOfTurnDraws {
@@ -95,20 +96,19 @@ export function endOfTurnLine(
   cardNameOf: (instanceId: InstanceId) => string,
   /** Whether this seat's cards may be named on this device (a room game's other seats' may not); default every seat. */
   mayName: (playerId: PlayerId) => boolean = () => true,
+  /** Read on from "End of your turn:": the viewer's own sentence starts small when it comes first, a name never does. */
+  midSentence = false,
 ): string {
   const parts: string[] = [];
   for (const [playerId, cards] of draws.bySeat) {
     if (cards.length === 0) continue;
-    const who = playerId === viewer && mayName(playerId) ? "You" : seatNameOf(playerId);
-    const count = `${cards.length} card${cards.length === 1 ? "" : "s"}`;
     // A teammate's cards stay private: only how many (and the viewer's own when its hand is not this device's, #887).
     if (playerId !== viewer || !mayName(playerId)) {
-      parts.push(`${who} drew ${count}.`);
+      parts.push(tPlural("villainPhase.drew.other", cards.length, { who: seatNameOf(playerId) }));
       continue;
     }
-    const names = cards.map(cardNameOf);
-    const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
-    parts.push(`${who} drew ${count}: ${list}.`);
+    const own = tPlural("villainPhase.drew.youNamed", cards.length, { names: listAnd(cards.map(cardNameOf)) });
+    parts.push(midSentence && parts.length === 0 ? own.charAt(0).toLowerCase() + own.slice(1) : own);
   }
   return parts.join(" ");
 }

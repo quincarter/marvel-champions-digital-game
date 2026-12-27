@@ -6,6 +6,7 @@
  * canvases actually show, from that panel's own numbers.
  */
 import { mainSchemeCompletionLoses, type EngineDeps, type GameState } from "@mc/engine";
+import { t } from "../i18n/translate.js";
 import { schemePanel, type SchemePanel } from "./board-model.js";
 
 export interface MainSchemeCallout {
@@ -21,7 +22,11 @@ export function mainSchemeCalloutOf(state: GameState, deps: EngineDeps): MainSch
   const { threat, target } = panel;
 
   if (target === null) {
-    return { panel, line: panel.targetDashed ? `${threat} / — threat` : `${threat} threat`, warning: null };
+    return {
+      panel,
+      line: t("villainPhase.scheme.threat", { threat: panel.targetDashed ? `${threat} / —` : threat }),
+      warning: null,
+    };
   }
 
   const remaining = target - threat;
@@ -30,12 +35,12 @@ export function mainSchemeCalloutOf(state: GameState, deps: EngineDeps): MainSch
   const warning =
     remaining <= 0
       ? loses
-        ? "Threshold reached — the scheme resolves at the end of this phase unless thwarted."
-        : "Threshold reached — the main scheme advances to its next stage."
+        ? t("villainPhase.scheme.lose")
+        : t("villainPhase.scheme.advance")
       : remaining === 1
         ? loses
-          ? "One more threat and the scenario is lost."
-          : "One more threat completes this stage, and the main scheme advances."
+          ? t("villainPhase.scheme.oneLose")
+          : t("villainPhase.scheme.oneAdvance")
         : null;
-  return { panel, line: `${threat} / ${target} threat`, warning };
+  return { panel, line: t("villainPhase.scheme.threat", { threat: `${threat} / ${target}` }), warning };
 }

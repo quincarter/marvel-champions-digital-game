@@ -94,7 +94,12 @@ export interface RecapEntry {
   /** Player cards and abilities that answered. Empty means "No responses" (the scene words that). */
   readonly responses: readonly RecapResponse[];
   /** Step 3 only: every card dealt, with its recipient. */
-  readonly dealt: readonly { readonly instanceId: InstanceId; readonly playerId: PlayerId; readonly seat: string }[];
+  readonly dealt: readonly {
+    readonly instanceId: InstanceId;
+    readonly playerId: PlayerId;
+    readonly seat: string;
+    readonly isViewer: boolean;
+  }[];
 }
 
 export interface RecapColumn {
@@ -162,7 +167,7 @@ export function villainRecapOf(
     steps: full.steps.map((step) => ({ ...step, beats: recapBeats(step.beats, before, after) })),
   };
   const seatLabel = (playerId: PlayerId | null | undefined): string | null =>
-    playerId == null ? null : playerId === viewer ? "YOU" : shortSeatName(after, playerId, viewer);
+    playerId == null ? null : playerId === viewer ? t("villainRecap.you") : shortSeatName(after, playerId, viewer);
   const respond = (beat: WalkthroughBeat): RecapResponse => ({
     seat: seatLabel(beat.seatId),
     isViewer: beat.seatId != null && beat.seatId === viewer,
@@ -262,7 +267,7 @@ function otherSchemeTiles(
         from: scheme.from,
         to: scheme.to,
         max: scheme.max,
-        note: scheme.max === null ? "THREAT" : null,
+        note: scheme.max === null ? t("villainRecap.threat") : null,
       }),
     );
   }
@@ -271,10 +276,10 @@ function otherSchemeTiles(
   return [
     tile({
       kind: "threat",
-      label: `${moved.length} SCHEMES`,
+      label: t("villainRecap.schemes", { count: moved.length }),
       from: sum((scheme) => scheme.from),
       to: sum((scheme) => scheme.to),
-      note: "THREAT",
+      note: t("villainRecap.threat"),
     }),
   ];
 }
@@ -373,11 +378,11 @@ function changesOf(
     changes.push(
       tile({
         kind: "hp",
-        label: player.playerId === viewer ? `${name} · YOU` : name,
+        label: player.playerId === viewer ? t("villainRecap.nameYou", { name }) : name,
         from,
         to,
         max: now.hp?.max ?? null,
-        note: from !== null && from === to ? "NO DAMAGE" : null,
+        note: from !== null && from === to ? t("villainRecap.noDamage") : null,
         playerId: player.playerId,
       }),
     );
@@ -393,10 +398,10 @@ function changesOf(
     changes.push(
       tile({
         kind: "encounterDeck",
-        label: "ENCOUNTER DECK",
+        label: t("villainRecap.encounterDeck").toUpperCase(),
         from: deckWas?.deck.length ?? null,
         to: deckNow.deck.length,
-        note: discarded !== null && discarded > 0 ? `${discarded} DISCARDED` : null,
+        note: discarded !== null && discarded > 0 ? t("villainRecap.discarded", { count: discarded }) : null,
       }),
     );
   }
@@ -405,8 +410,8 @@ function changesOf(
   changes.push(
     tile({
       kind: "firstPlayer",
-      label: "FIRST PLAYER",
-      text: first === viewer ? "NOW YOU" : shortSeatName(after, first, viewer),
+      label: t("villainRecap.firstPlayer"),
+      text: first === viewer ? t("villainRecap.nowYou") : shortSeatName(after, first, viewer),
       highlight: true,
       playerId: first,
     }),
@@ -487,15 +492,19 @@ function activationEntryOf(
     const r = activation.resolved;
     detail =
       isMinion && activation.boosts.length === 0
-        ? `ATK ${r.baseAtk} · minions take no boost`
-        : `ATK ${r.baseAtk} + boost ${r.boostIcons} = ${r.baseAtk + r.boostIcons}`;
+        ? t("villainRecap.atkMinion", { atk: r.baseAtk })
+        : t("villainRecap.atkSum", { atk: r.baseAtk, boost: r.boostIcons, total: r.baseAtk + r.boostIcons });
   } else if (activation.kind === "scheme" && activation.resolved) {
     const r = activation.resolved;
     const bonus = r.threatBonus > 0 ? ` + ${r.threatBonus}` : "";
     detail =
       isMinion && activation.boosts.length === 0
-        ? `SCH ${r.baseSch} · minions take no boost`
-        : `SCH ${r.baseSch} + boost ${r.boostIcons}${bonus} = ${r.baseSch + r.boostIcons + r.threatBonus}`;
+        ? t("villainRecap.schMinion", { sch: r.baseSch })
+        : t("villainRecap.schSum", {
+            sch: r.baseSch,
+            boost: `${r.boostIcons}${bonus}`,
+            total: r.baseSch + r.boostIcons + r.threatBonus,
+          });
     // Which scheme took the threat: a villain's own side scheme, one of two main schemes.
     detail += ` → ${cardName(after, r.schemeInstanceId)}`;
   }
@@ -507,7 +516,7 @@ function activationEntryOf(
     cardInstanceId: activation.enemyInstanceId,
     ...(hiddenFace ? { cardFace: hiddenFace } : {}),
     cardType: cardType === "blank" ? null : cardType,
-    seat: target === viewer ? "YOU" : shortSeatName(after, target, viewer),
+    seat: target === viewer ? t("villainRecap.you") : shortSeatName(after, target, viewer),
     seatIsViewer: target === viewer,
     boostInstanceIds: activation.boosts.map((boost) => boost.instanceId),
     effects: effectLines(members.filter(isEffectBeat)),
@@ -633,8 +642,9 @@ function dealEntries(
   const values = [...counts.values()];
   const even = values.length > 0 && values.every((n) => n === values[0]);
   const headline = even
-    ? `${values[0]} card${values[0] === 1 ? "" : "s"} each, facedown`
-    : [...counts].map(([id, n]) => `${shortSeatName(after, id, null)}: ${n}`).join(" · ") || "No cards dealt";
+    ? tPlural("villainRecap.dealtEach", values[0]!)
+    : [...counts].map(([id, n]) => `${shortSeatName(after, id, null)}: ${n}`).join(" · ") ||
+      t("villainRecap.noneDealt");
   return [
     {
       ...blank(),
@@ -643,6 +653,7 @@ function dealEntries(
         instanceId: card.instanceId,
         playerId: card.playerId,
         seat: seatLabel(card.playerId) ?? card.playerId,
+        isViewer: card.playerId === viewer,
       })),
     },
     ...earlier,
@@ -663,21 +674,20 @@ function dealtBeforeEntry(
   const reasons = [
     ...new Set(
       before.map((card) => {
-        if (card.source !== "deckReset") return dealtReasonWords(card.source, null);
-        return card.playerId === viewer
-          ? "your deck ran out"
-          : `${shortSeatName(after, card.playerId, viewer)}'s deck ran out`;
+        if (card.source !== "deckReset" || card.playerId === viewer) return dealtReasonWords(card.source, null);
+        return t("villainRecap.theirDeckRanOut", { who: shortSeatName(after, card.playerId, viewer) });
       }),
     ),
   ];
   const count = before.length;
   return {
     ...blank(),
-    headline: `${count} more card${count === 1 ? "" : "s"} dealt earlier: ${reasons.join(" · ")}`,
+    headline: tPlural("villainRecap.dealtEarlier", count, { reasons: reasons.join(" · ") }),
     dealt: before.map((card) => ({
       instanceId: card.instanceId,
       playerId: card.playerId,
       seat: seatLabel(card.playerId) ?? card.playerId,
+      isViewer: card.playerId === viewer,
     })),
   };
 }
@@ -701,11 +711,13 @@ function revealEntries(
     const { own, rows: follow } = splitRows(under, true);
     const entry: RecapEntry = {
       ...blank(),
-      headline: getInstance(after, card.instanceId) ? cardName(after, card.instanceId) : (printed?.name ?? "a card"),
+      headline: getInstance(after, card.instanceId)
+        ? cardName(after, card.instanceId)
+        : (printed?.name ?? t("villainRecap.aCard")),
       cardInstanceId: card.instanceId,
       cardType: printed?.type ?? null,
       seat: seatLabel(card.playerId),
-      seatIsViewer: seatLabel(card.playerId) === "YOU",
+      seatIsViewer: card.playerId === viewer,
       effects: own
         .filter((beat) => beat.eventType !== "encounterCardRevealed" && !isResponse(beat))
         .map((beat) => beat.text),
@@ -716,9 +728,9 @@ function revealEntries(
 }
 
 function passEntry(before: GameState | null, after: GameState, viewer: PlayerId | null): RecapEntry {
-  const word = (id: PlayerId): string => (id === viewer ? "you" : shortSeatName(after, id, viewer));
+  const word = (id: PlayerId): string => (id === viewer ? t("villainRecap.youWord") : shortSeatName(after, id, viewer));
   const to = after.firstPlayerId;
   if (!before) return { ...blank(), headline: t("villainRecap.firstPlayerNow", { who: word(to) }) };
   // One line: the token's whole move, so the last row of the left column is not a header with its text below the fold.
-  return { ...blank(), headline: `Token passes: ${word(before.firstPlayerId)} → ${word(to)}` };
+  return { ...blank(), headline: t("villainRecap.tokenPasses", { from: word(before.firstPlayerId), to: word(to) }) };
 }

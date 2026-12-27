@@ -24,7 +24,8 @@ import {
   villainRecapLayout,
   type VillainRecapLayout,
 } from "../view/villain-recap-layout.js";
-import { fitTileLabel, tileFigures, tileTailVariants } from "../view/villain-recap-tile.js";
+import { fitTileLabel, recapTypeWordOf, tileFigures, tileTailVariants } from "../view/villain-recap-tile.js";
+import { t } from "../i18n/translate.js";
 import { hoverCardMark, noteHoverCard, scrollHoverCards } from "./card-hover-preview.js";
 import { drawSeatAvatar } from "./seat-avatar.js";
 import { bindHoldTarget } from "./hold-target.js";
@@ -32,7 +33,7 @@ import { McScrollRegion } from "./scroll-region.js";
 import { onTap } from "./tap.js";
 import { textStyle } from "./theme.js";
 import type { RailHint } from "./villain-rail-panel.js";
-import { McButton, fitText, label } from "./widgets.js";
+import { McButton, fitText, fitTight, label } from "./widgets.js";
 
 export interface RecapPanelArgs {
   readonly bounds: Rect;
@@ -103,7 +104,7 @@ export function drawVillainRecapPanel(scene: Phaser.Scene, args: RecapPanelArgs)
     .text(
       layout.title.x,
       layout.title.y,
-      phone ? `ROUND ${recap.round} RECAP` : `VILLAIN PHASE — ROUND ${recap.round}`,
+      t(phone ? "villainRecap.tabTitle" : "villainPhase.titleRound", { round: recap.round }),
       textStyle({ ...typeRole.screenTitle }, accent.heroRed.hex),
     )
     .setOrigin(0, 0)
@@ -114,7 +115,7 @@ export function drawVillainRecapPanel(scene: Phaser.Scene, args: RecapPanelArgs)
       scene,
       layout.subtitle.x,
       layout.subtitle.y,
-      "Recap · every card, in the order it happened",
+      t("villainRecap.subtitle"),
       typeRole.label,
       surface.paper.hex,
       ink.secondary,
@@ -146,11 +147,11 @@ export function drawVillainRecapPanel(scene: Phaser.Scene, args: RecapPanelArgs)
     );
     args.hint?.(expand, ["expand"], "ink");
   } else {
-    const hide = button("skip", "Hide", layout.hide, "onInk", typeRole.label, args.onHide);
+    const hide = button("skip", t("villainRecap.hide"), layout.hide, "onInk", typeRole.label, args.onHide);
     args.hint?.(hide, ["cancel"], "ink");
   }
   args.hintSecondary?.(
-    button("full-log", "Full log", layout.fullLog, "onInk", typeRole.label, args.onFullLog),
+    button("full-log", t("villainRecap.fullLog"), layout.fullLog, "onInk", typeRole.label, args.onFullLog),
     "full-log",
   );
 
@@ -160,7 +161,7 @@ export function drawVillainRecapPanel(scene: Phaser.Scene, args: RecapPanelArgs)
       scene,
       layout.tilesLabel.x,
       layout.tilesLabel.y,
-      "What changed",
+      t("villainRecap.whatChanged"),
       typeRole.label,
       surface.paper.hex,
       ink.label,
@@ -206,8 +207,8 @@ export function drawVillainRecapPanel(scene: Phaser.Scene, args: RecapPanelArgs)
     const hint =
       args.note ??
       (args.autoAdvance === "off"
-        ? "This recap stays open until you start the player phase."
-        : `This recap closes itself after ${Math.round(VILLAIN_RECAP_PAUSE_MS / 1000)} seconds.`);
+        ? t("villainRecap.staysOpen")
+        : t("villainRecap.closesItself", { seconds: Math.round(VILLAIN_RECAP_PAUSE_MS / 1000) }));
     scene.add
       .text(
         layout.hint.x,
@@ -222,7 +223,7 @@ export function drawVillainRecapPanel(scene: Phaser.Scene, args: RecapPanelArgs)
   // The big red button: A with nothing focused, Start from anywhere.
   const start = button(
     "continue",
-    args.ctaLabel ?? "Start player phase ▸",
+    args.ctaLabel ?? t("villainRecap.start"),
     layout.cta,
     "primary",
     typeRole.barTitle,
@@ -343,7 +344,7 @@ function drawColumn(
   let y = top + headerHeight + 8;
   if (column.entries.length === 0) {
     scene.add
-      .text(region.x + 4, y, "Nothing this step.", textStyle(typeRole.body, surface.paper.hex, ink.meta))
+      .text(region.x + 4, y, t("villainRecap.nothing"), textStyle(typeRole.body, surface.paper.hex, ink.meta))
       .setOrigin(0, 0);
     return y + 18 - top;
   }
@@ -425,10 +426,12 @@ function drawEntry(
       };
       // The recipient as the hero's face (a name did not fit the chip on a phone), "YOU" across the foot of your own.
       drawSeatAvatar(scene, r, game, card.playerId, inkColor);
-      if (card.seat.toUpperCase() === "YOU") {
+      if (card.isViewer) {
         const band = scene.add.graphics();
         band.fillStyle(inkColor, 0.85).fillRect(r.x, r.y + h - 16, w, 16);
-        scene.add.text(r.x + w / 2, r.y + h - 8, "YOU", textStyle(typeRole.label, surface.paper.hex)).setOrigin(0.5);
+        scene.add
+          .text(r.x + w / 2, r.y + h - 8, card.seat, textStyle(typeRole.label, surface.paper.hex))
+          .setOrigin(0.5);
       }
       thumbsBottom = Math.max(thumbsBottom, r.y + h);
     });
@@ -457,7 +460,7 @@ function drawEntry(
       .setOrigin(0, 0)
       .setWordWrapWidth(width);
 
-  const typeWord = entry.cardType ? entry.cardType.replace(/_/g, " ") : null;
+  const typeWord = entry.cardType ? recapTypeWordOf(entry.cardType) : null;
   // A revealed card reads "Name · type" with the seat it was dealt to; the activation or the active counter moving it started reads as itself.
   const cardEntry = entry.kind === "card";
   const headlineText =
@@ -484,7 +487,7 @@ function drawEntry(
   for (const effect of entry.effects) y += body(sentence(effect)).height + 3;
   for (const response of entry.responses) y += drawResponse(scene, textX, y, textWidth, response, phone) + 3;
   if (step === 4 && cardEntry && entry.responses.length === 0) {
-    y += body("No responses", inkColor, ink.meta).height + 3;
+    y += body(t("villainRecap.noResponses"), inkColor, ink.meta).height + 3;
   }
 
   const bottom = Math.max(y - 3, thumbsBottom) + PAD;
@@ -596,19 +599,20 @@ function drawToggle(
   g.lineStyle(border.control, surface.paper.hex, 1);
   g.strokeRect(rect.x, rect.y, rect.width, rect.height);
   const spec = { ...typeRole.label, size: phone ? 10 : 11 };
-  scene.add
+  const said = scene.add
     .text(
       rect.x + (rect.width - sideWidth) / 2,
       rect.y + rect.height / 2,
-      `AUTO-ADVANCE ${on ? "ON" : "OFF"}`,
+      t(on ? "villainPhase.autoAdvanceOn" : "villainPhase.autoAdvanceOff"),
       textStyle(spec, on ? surface.paper.hex : surface.ink.hex),
     )
     .setOrigin(0.5);
+  fitTight(said, rect.width - sideWidth - 12, spec.size);
   scene.add
     .text(
       rect.x + rect.width - sideWidth / 2,
       rect.y + rect.height / 2,
-      on ? "OFF" : "ON",
+      t(on ? "villainPhase.off" : "villainPhase.on"),
       textStyle(spec, on ? surface.ink.hex : surface.paper.hex, ink.secondary),
     )
     .setOrigin(0.5);

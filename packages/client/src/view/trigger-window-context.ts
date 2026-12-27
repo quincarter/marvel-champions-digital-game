@@ -24,7 +24,7 @@ import {
   type TriggerEvent,
 } from "@mc/engine";
 import { artLanguageNow } from "../art/art-source.js";
-import { t, tPlural } from "../i18n/translate.js";
+import { t, tPlural, type MessageKey } from "../i18n/translate.js";
 import { abilityFirst, sourceCardPanelFor, type ChoiceSourcePanel } from "./choice-source-panel.js";
 import { costDamagePaysFor, costDamageWarningOf } from "./cost-damage-warning.js";
 import { heroFaceNameAt } from "./hero-names.js";
@@ -45,8 +45,6 @@ export interface TriggerWindowContext {
   readonly later: string | null;
 }
 
-const count = (n: number, word: string): string => `${n} ${word}`;
-
 /** "you" for the viewer's own identity card, else the card's name. */
 function characterName(state: GameState, id: InstanceId, viewer: PlayerId): { name: string; you: boolean } {
   const me = getPlayer(state, viewer);
@@ -54,9 +52,17 @@ function characterName(state: GameState, id: InstanceId, viewer: PlayerId): { na
   return { name: cardName(state, id), you: false };
 }
 
-function playerRef(state: GameState, id: PlayerId, viewer: PlayerId): string {
-  return id === viewer ? "you" : playerName(state, id);
-}
+/** A seat as a headline's subject or object: the viewer's own ("you"), else its hero. */
+const seatRef = (state: GameState, id: PlayerId, viewer: PlayerId): { name: string; you: boolean } => ({
+  name: playerName(state, id),
+  you: id === viewer,
+});
+
+type NameUnder<Key> = Key extends `triggerHeadline.${infer Name}` ? Name : never;
+type BaseOf<Name> = Name extends `${infer Base}.you` ? Base : never;
+/** The catalog's headlines without their prefix, and those with a sentence of their own for "you". */
+type Headline = NameUnder<MessageKey>;
+type YouHeadline = Extract<Headline, BaseOf<Headline>>;
 
 /** The headline for one event. An interrupt reads "is about to", a response the past tense. */
 export function triggerHeadlineOf(
@@ -66,94 +72,84 @@ export function triggerHeadlineOf(
   viewer: PlayerId,
 ): string {
   const before = timing === "interrupt";
+  /** One sentence for the window's half, its card named. */
+  const line = (during: Headline, after: Headline, params: Record<string, string | number>): string =>
+    t(`triggerHeadline.${before ? during : after}`, params);
+  /** The same about somebody: "You ..." has a sentence of its own, since another language conjugates the verb. */
+  const about = (
+    during: YouHeadline,
+    after: YouHeadline,
+    who: { readonly name: string; readonly you: boolean },
+    params: Record<string, string | number> = {},
+  ): string => {
+    const key = before ? during : after;
+    return who.you
+      ? t(`triggerHeadline.${key}.you`, params)
+      : t(`triggerHeadline.${key}`, { who: who.name, ...params });
+  };
+  const by = (what: string, source: InstanceId | null): string =>
+    source === null ? what : t("triggerHeadline.by", { what, source: cardName(state, source) });
   switch (event.kind) {
-    case "placeThreat": {
-      const scheme = cardName(state, event.schemeInstanceId);
-      return before
-        ? `${scheme} is about to get ${count(event.amount, "threat")}`
-        : `${scheme} got ${count(event.amount, "threat")}`;
-    }
-    case "removeThreat": {
-      const scheme = cardName(state, event.schemeInstanceId);
-      return before
-        ? `${scheme} is about to lose ${count(event.amount, "threat")}`
-        : `${scheme} lost ${count(event.amount, "threat")}`;
-    }
-    case "dealDamage": {
-      const target = characterName(state, event.targetInstanceId, viewer);
-      const amount = before ? event.amount : (event.taken ?? event.amount);
-      if (before) return `${target.you ? "You are" : `${target.name} is`} about to take ${count(amount, "damage")}`;
-      return `${target.you ? "You" : target.name} took ${count(amount, "damage")}`;
-    }
-    case "enemyAttack": {
-      const enemy = cardName(state, event.enemyInstanceId);
-      const against = playerRef(state, event.attackedPlayerId, viewer);
-      return before ? `${enemy} is about to attack ${against}` : `${enemy} attacked ${against}`;
-    }
-    case "enemyScheme": {
-      const enemy = cardName(state, event.enemyInstanceId);
-      return before ? `${enemy} is about to scheme` : `${enemy} schemed`;
-    }
+    case "placeThreat":
+      return line("threatGetting", "threatGot", { scheme: cardName(state, event.schemeInstanceId), n: event.amount });
+    case "removeThreat":
+      return line("threatLosing", "threatLost", { scheme: cardName(state, event.schemeInstanceId), n: event.amount });
+    case "dealDamage":
+      return about("damaging", "damaged", characterName(state, event.targetInstanceId, viewer), {
+        n: before ? event.amount : (event.taken ?? event.amount),
+      });
+    case "enemyAttack":
+      return about("attacking", "attacked", seatRef(state, event.attackedPlayerId, viewer), {
+        enemy: cardName(state, event.enemyInstanceId),
+      });
+    case "enemyScheme":
+      return line("scheming", "schemed", { enemy: cardName(state, event.enemyInstanceId) });
     case "cardRevealed":
-      return before
-        ? `${cardName(state, event.instanceId)} is about to be revealed`
-        : `${cardName(state, event.instanceId)} was revealed`;
+      return line("revealing", "revealed", { card: cardName(state, event.instanceId) });
     case "encounterCardRevealing":
-      return `${cardName(state, event.instanceId)} is about to be revealed`;
+      return t("triggerHeadline.revealing", { card: cardName(state, event.instanceId) });
     // Still facedown while this window is open, so the card is not named.
     case "encounterCardBeingRevealed":
-      return "A facedown encounter card is about to be revealed";
+      return t("triggerHeadline.revealingFacedown");
     case "cardEntersPlay":
-      return before
-        ? `${cardName(state, event.instanceId)} is about to enter play`
-        : `${cardName(state, event.instanceId)} entered play`;
-    case "characterDefeated": {
-      const who = characterName(state, event.instanceId, viewer);
-      const name = who.you ? "You" : who.name;
-      return before
-        ? `${name} ${who.you ? "are" : "is"} about to be defeated`
-        : `${name} ${who.you ? "were" : "was"} defeated`;
-    }
+      return line("entering", "entered", { card: cardName(state, event.instanceId) });
+    case "characterDefeated":
+      return about("defeating", "defeated", characterName(state, event.instanceId, viewer));
     case "cardPlayed":
-      return `${cardName(state, event.instanceId)} was played`;
+      return t("triggerHeadline.played", { card: cardName(state, event.instanceId) });
     case "cardBeingPlayed":
-      return `${cardName(state, event.instanceId)} is about to be played`;
-    case "attack": {
-      const attacker = cardName(state, event.attackerInstanceId);
-      return before ? `${attacker} is about to attack` : `${attacker} attacked`;
-    }
+      return t("triggerHeadline.playing", { card: cardName(state, event.instanceId) });
+    case "attack":
+      return line("attackingAny", "attackedAny", { who: cardName(state, event.attackerInstanceId) });
     case "cardDiscardedFromDeck": {
       const card = cardName(state, event.instanceId);
-      const deck =
+      const what =
         event.playerId === null
-          ? "the encounter deck"
+          ? t("triggerHeadline.deckDiscard.encounter", { card })
           : event.playerId === viewer
-            ? "your deck"
-            : `${playerName(state, event.playerId)}'s deck`;
-      const by = event.sourceInstanceId === null ? "" : ` by ${cardName(state, event.sourceInstanceId)}`;
-      return `${card} was discarded from the top of ${deck}${by}`;
+            ? t("triggerHeadline.deckDiscard.you", { card })
+            : t("triggerHeadline.deckDiscard.other", { card, who: playerName(state, event.playerId) });
+      return by(what, event.sourceInstanceId);
     }
     case "cardDiscardedFromHand": {
       const card = cardName(state, event.instanceId);
-      const hand = event.playerId === viewer ? "your hand" : `${playerName(state, event.playerId)}'s hand`;
-      const by = event.sourceInstanceId === null ? "" : ` by ${cardName(state, event.sourceInstanceId)}`;
-      return `${card} was discarded from ${hand}${by}`;
+      const what =
+        event.playerId === viewer
+          ? t("triggerHeadline.handDiscard.you", { card })
+          : t("triggerHeadline.handDiscard.other", { card, who: playerName(state, event.playerId) });
+      return by(what, event.sourceInstanceId);
     }
-    case "boostCardTurnedFaceup": {
-      // One window per boost card: the card and its icons tell two windows of the same attack apart (issue #253).
-      const boost = cardName(state, event.boostInstanceId);
-      const icons = count(event.boostIcons, event.boostIcons === 1 ? "boost icon" : "boost icons");
-      return before
-        ? `${boost} is being turned up as a boost card (${icons})`
-        : `${boost} was turned up as a boost card (${icons})`;
-    }
+    // One window per boost card: the card and its icons tell two windows of the same attack apart (issue #253).
+    case "boostCardTurnedFaceup":
+      return line("boostTurning", "boostTurned", {
+        card: cardName(state, event.boostInstanceId),
+        icons: tPlural("villainPhase.boostIcons", event.boostIcons),
+      });
     // Still facedown while this window is open, so the card is not named (Defiance, issue #348).
     case "boostCardTurningFaceup":
-      return before ? "A facedown boost card is about to be turned up" : "A boost card was turned up";
-    case "thwart": {
-      const thwarter = cardName(state, event.thwarterInstanceId);
-      return before ? `${thwarter} is about to thwart` : `${thwarter} thwarted`;
-    }
+      return line("boostTurningFacedown", "boostTurnedFacedown", {});
+    case "thwart":
+      return line("thwarting", "thwarted", { who: cardName(state, event.thwarterInstanceId) });
     // A boost count (Molecular Decay's, an activation's boost card): name the card, and the one counted instead once
     // Chaos Control has replaced it (issue #1098). The window holds a copy of the event made as it opened, so the
     // replacement is read off the live count: an effect count's event frame, an activation's boost step.
@@ -177,17 +173,12 @@ export function triggerHeadlineOf(
         : t("trigger.boostCount.headline", { card: originalName });
     }
     case "formChanging":
-    case "formChanged": {
-      const who = playerRef(state, event.playerId, viewer);
-      const Who = who === "you" ? "You" : who;
-      const face = formChangeTarget(state, event);
-      if (before) return `${Who} ${who === "you" ? "are" : "is"} about to change to ${face}`;
-      return `${Who} changed to ${face}`;
-    }
-    default: {
-      const words = triggerEventWords(event.kind);
-      return before ? `About to happen: ${words}` : `Just happened: ${words}`;
-    }
+    case "formChanged":
+      return about("changing", "changed", seatRef(state, event.playerId, viewer), {
+        form: formChangeTarget(state, event),
+      });
+    default:
+      return line("aboutTo", "justNow", { what: triggerEventWords(event.kind) });
   }
 }
 
@@ -198,15 +189,18 @@ function formChangeTarget(
 ): string {
   if (event.kind === "formChanged" && event.change === "additional") {
     // "Gamma energy form", as the card says "change to Gamma energy form".
-    if (!event.formName) return "another form";
-    return event.formType ? `${event.formName} ${event.formType} form` : event.formName;
+    if (!event.formName) return t("triggerHeadline.form.another");
+    return event.formType
+      ? t("triggerHeadline.form.named", { name: event.formName, type: event.formType })
+      : event.formName;
   }
-  if (event.to === "alterEgo") return "alter-ego form";
+  if (event.to === "alterEgo") return t("triggerHeadline.form.alterEgo");
   const seat = getPlayer(state, event.playerId);
   const identity = seat ? cardOf(state, seat.identity.instanceId) : undefined;
-  if (identity?.type !== "hero_identity" || (identity.additionalHeroForms ?? []).length === 0) return "hero form";
+  if (identity?.type !== "hero_identity" || (identity.additionalHeroForms ?? []).length === 0)
+    return t("triggerHeadline.form.hero");
   const index = event.kind === "formChanging" ? event.heroFormIndex : (event.toHeroForm ?? 0);
-  return heroFaceNameAt(identity, index) ?? "hero form";
+  return heroFaceNameAt(identity, index) ?? t("triggerHeadline.form.hero");
 }
 
 /** The card whose reveal is running, innermost first: its When Revealed (or setup reveal) is what is resolving. */
@@ -220,18 +214,19 @@ function revealingCard(state: GameState): InstanceId | null {
   return null;
 }
 
-const DOING: Partial<Record<TriggerEvent["kind"], string>> = {
-  placeThreat: "places threat",
-  removeThreat: "removes threat",
-  dealDamage: "deals damage",
-  enemyAttack: "makes an attack",
-  enemyScheme: "schemes",
-  cardEntersPlay: "puts a card into play",
+/** What a When Revealed does, by the event it made; any other event only says it is resolving. */
+const DOING: Partial<Record<TriggerEvent["kind"], MessageKey>> = {
+  placeThreat: "whyNow.doing.placeThreat",
+  removeThreat: "whyNow.doing.removeThreat",
+  dealDamage: "whyNow.doing.dealDamage",
+  enemyAttack: "whyNow.doing.enemyAttack",
+  enemyScheme: "whyNow.doing.enemyScheme",
+  cardEntersPlay: "whyNow.doing.cardEntersPlay",
 };
 
-const VILLAIN_STEP_WORDS: Readonly<Record<string, string>> = {
-  placeThreat: "the main scheme gets its threat",
-  enemyActivations: "enemies are activating",
+const VILLAIN_STEP_WORDS: Readonly<Record<string, MessageKey>> = {
+  placeThreat: "whyNow.villain.placeThreat",
+  enemyActivations: "whyNow.villain.enemyActivations",
 };
 
 /** Where the game is, when the event is not plain play. */
@@ -239,16 +234,13 @@ export function triggerWhyNowOf(state: GameState, event: TriggerEvent): string |
   const settingUp = state.step.phase === "setup";
   const revealed = revealingCard(state);
   if (revealed) {
-    const doing = DOING[event.kind];
-    const tail = doing ? `, and its When Revealed ${doing}` : ", and its When Revealed is resolving";
-    const what = `${cardName(state, revealed)} was revealed${settingUp ? " as a setup card" : ""}${tail}`;
-    return settingUp ? `Setting up: ${what}` : what;
+    return t(settingUp ? "whyNow.setupRevealed" : "whyNow.revealed", {
+      card: cardName(state, revealed),
+      doing: t(DOING[event.kind] ?? "whyNow.doing.resolving"),
+    });
   }
-  if (settingUp) return "Setting up the table";
-  if (state.step.phase === "villain") {
-    const words = VILLAIN_STEP_WORDS[state.step.kind];
-    return words ? `Villain phase: ${words}` : "Villain phase";
-  }
+  if (settingUp) return t("whyNow.setup");
+  if (state.step.phase === "villain") return t(VILLAIN_STEP_WORDS[state.step.kind] ?? "whyNow.villain");
   return null;
 }
 
@@ -420,8 +412,8 @@ export function effectLineOf(name: string, paragraph: string): string {
       .replace(/\.\s*\(Limit ([^)]*?)\.?\)\s*$/i, " ($1)")
       .replace(/\.$/, "")
       .trim();
-  if (rest !== text && /^[a-z]/.test(rest)) return `Use ${shown} to ${tidy(rest)}`;
-  return `Use ${shown}: ${tidy(text)}`;
+  if (rest !== text && /^[a-z]/.test(rest)) return t("whyNow.useTo", { name: shown, what: tidy(rest) });
+  return t("whyNow.use", { name: shown, what: tidy(text) });
 }
 
 /**
@@ -438,7 +430,7 @@ export function deckDiscardWarningOf(state: GameState, event: TriggerEvent): str
     window.discards.some((d) => d.instanceId === event.instanceId && d.boundOn?.takenAwayNotCounted === true),
   );
   if (!dropped) return null;
-  return `Heads up: if ${cardName(state, event.instanceId)} leaves the discard pile, it won't count for ${cardName(state, source)}. Decline to keep it counted.`;
+  return t("whyNow.deckDiscard", { card: cardName(state, event.instanceId), source: cardName(state, source) });
 }
 
 /** The parts of a choice the window headline reads. */
@@ -573,8 +565,6 @@ export function triggerWindowContextOf(
       prompt.timing === "response"
         ? (answered.map((event) => deckDiscardWarningOf(state, event)).find((line) => line !== null) ?? null)
         : null,
-    later: offeredAgainLater(state, choice)
-      ? "Not now: you'll be offered these again after the forced responses resolve. Pick one now to use it first."
-      : null,
+    later: offeredAgainLater(state, choice) ? t("whyNow.offeredAgain") : null,
   };
 }
