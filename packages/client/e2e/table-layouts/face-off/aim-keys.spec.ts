@@ -18,7 +18,7 @@ const aim = (page: Page) =>
 const stateOf = (page: Page, id: string) =>
   gameFacts<string>(
     page,
-    `(s) => { const it = s.game.instances["${id}"]; return JSON.stringify([it?.damage, it?.engagedWith]); }`,
+    `(s) => { const it = s.game.instances["${id}"]; return JSON.stringify([it?.damage, s.game.players.some((p) => p.playArea.includes("${id}"))]); }`,
   );
 
 for (const pad of [false, true])
