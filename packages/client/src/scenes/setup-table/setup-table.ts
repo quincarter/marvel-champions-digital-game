@@ -672,10 +672,10 @@ export class SetupTable {
     const held = candidates.flatMap((card) => {
       const rect = at(card.id);
       if (!rect) return [];
-      // A character held up keeps a card's proportions, also where it lands as a small tile.
-      const width = rect.height * CARD_ASPECT;
-      const upright = card.parts[0] === "threat" ? rect : { ...rect, x: rect.x + (rect.width - width) / 2, width };
-      return [{ ...card, rect: upright }];
+      // Held up it keeps a card's proportions, also where it lands as a small tile or a wide one.
+      const scheme = card.parts[0] === "threat";
+      const width = scheme ? Math.min(rect.width, rect.height / CARD_ASPECT) : rect.height * CARD_ASPECT;
+      return [{ ...card, rect: { ...rect, x: rect.x + (rect.width - width) / 2, width } }];
     });
     const claimed = new Set<string>(held.flatMap((card) => card.parts));
     const landing = (
