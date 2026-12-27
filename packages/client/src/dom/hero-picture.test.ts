@@ -11,11 +11,9 @@ describe("heroPictureOf", () => {
   const leases = new PackLeases();
 
   it("crops a hero's picture toward the face, the upper fifth down, when its folder names no focus", () => {
-    const plain = [...HERO_ART.heroes].find(([, pictures]) => pictures[0]?.focus === undefined);
-    expect(plain, "a hero picture with no focus.json").toBeTruthy();
-    const picture = heroPictureOf(card(plain![0]), leases);
-    expect(plain![1][0]!.tileUrl, "a hero.* file has a tile copy").toBeDefined();
-    expect(picture.src).toBe(plain![1][0]!.tileUrl);
+    const plain = { key: "scene-art:heroes/a/hero.jpg", url: "/full.jpg", tileUrl: "/tile.webp" };
+    const picture = heroPictureOf(card("a"), leases, "tile", plain);
+    expect(picture.src).toBe("/tile.webp");
     expect(picture.cover).toEqual({ x: 0.5, y: 0.22, centered: false });
   });
 
@@ -24,6 +22,8 @@ describe("heroPictureOf", () => {
     expect(focused, "a hero picture with a focus.json").toBeTruthy();
     const focus = focused![1][0]!.focus!;
     const picture = heroPictureOf(card(focused![0]), leases);
+    expect(focused![1][0]!.tileUrl, "a hero.* file has a tile copy").toBeDefined();
+    expect(picture.src).toBe(focused![1][0]!.tileUrl);
     expect(picture.cover).toEqual({ x: focus.x ?? 0.5, y: focus.y, centered: true });
   });
 
