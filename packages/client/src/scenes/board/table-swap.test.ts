@@ -57,6 +57,8 @@ function table(reduced = false) {
     },
   } as unknown as Phaser.Scene;
   const drawn: TableLayout[] = [];
+  /** The layout last drawn, as `drawn()` reads it. */
+  const shown = { layout: {} as BoardLayout };
   const swap = new TableSwap({
     scene,
     reducedMotion: () => reduced,
@@ -64,11 +66,23 @@ function table(reduced = false) {
       drawn.push(currentTableLayout());
     },
     redraw,
-    drawn: () => ({ layout: {} as BoardLayout, parts }),
+    drawn: () => ({ layout: shown.layout, parts }),
   });
   opened.push(swap);
   const box = () => frame.querySelector<HTMLElement>("[data-table-picture]");
-  return { swap, drawn, box, camera, pictures: () => frame.querySelectorAll("canvas").length - 1 };
+  /** The table drawn with its schemes at one end of the villain's mat or the other. */
+  const draw = (mirrored: boolean): void => {
+    const at = (x: number) => ({ x, y: 0, width: 100, height: 100 });
+    shown.layout = {
+      formFactor: "desktop",
+      viewport: { x: 0, y: 0, width: 1440, height: 900 },
+      looseCards: true,
+      zones: { threat: at(mirrored ? 900 : 0), villain: at(500) },
+    } as unknown as BoardLayout;
+    swap.drawn(new Map());
+  };
+  const boxes = () => frame.querySelectorAll("[data-table-picture]").length;
+  return { swap, drawn, box, boxes, draw, camera, pictures: () => frame.querySelectorAll("canvas").length - 1 };
 }
 
 const parts: TableParts = new Map([["hand", []]]);
@@ -464,5 +478,81 @@ describe("switching the table's layout", () => {
     expect(currentTableLayout()).toBe(inUse);
     expect(drawn).toHaveLength(0);
     expect(pictures()).toBe(0);
+  });
+});
+
+describe("cards sliding as a mat turns round", () => {
+  const slid = () => {
+    const made = table();
+    made.draw(false);
+    made.draw(true);
+    return made;
+  };
+
+  it("shields the table with an empty box and names its sound", () => {
+    const made = table();
+    const cue = vi.fn();
+    made.swap.onCue = cue;
+    made.draw(false);
+    expect(made.box()).toBeNull();
+    made.draw(true);
+    expect(made.box()!.childElementCount).toBe(0);
+    expect(cue.mock.calls).toEqual([["layout-switch", 0]]);
+  });
+
+  it("ends at a pointer press, which is spent, and takes the box away", async () => {
+    const { box } = slid();
+    const shield = box()!;
+    const outside = vi.fn();
+    shield.parentElement!.addEventListener("pointerdown", outside);
+    shield.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(outside).not.toHaveBeenCalled();
+    expect(redraw).toHaveBeenCalledTimes(1);
+    dispatchEvent(new Event("pointerup"));
+    await tick();
+    expect(box()).toBeNull();
+  });
+
+  it("ends at a key press, which is spent, and takes the box away", () => {
+    const { swap, box } = slid();
+    expect(swap.press()).toBe(true);
+    expect(box()).toBeNull();
+    expect(redraw).toHaveBeenCalledTimes(1);
+    expect(swap.press()).toBe(false);
+  });
+
+  it("draws the table once more when it is down", () => {
+    const { swap, box } = slid();
+    const now = vi.spyOn(performance, "now").mockReturnValue(performance.now() + 2000);
+    swap.update();
+    swap.update();
+    now.mockRestore();
+    expect(redraw).toHaveBeenCalledTimes(1);
+    expect(box()).toBeNull();
+  });
+
+  it("leaves nothing when the table closes mid-slide, and slides nothing into the next game", () => {
+    const { swap, box, draw } = slid();
+    swap.stop();
+    expect(box()).toBeNull();
+    expect(redraw).not.toHaveBeenCalled();
+    draw(false);
+    expect(box()).toBeNull();
+    expect(swap.press()).toBe(false);
+  });
+
+  it("leaves no box of its own when one begins while a switch is waiting to start", async () => {
+    const { swap, draw, boxes, pictures } = table();
+    draw(false);
+    const done = swap.to("a");
+    draw(true);
+    expect(boxes()).toBe(1);
+    await tick();
+    expect(boxes()).toBe(1);
+    expect(pictures()).toBe(1);
+    fades[0]!();
+    await done;
+    swap.stop();
+    expect(boxes()).toBe(0);
   });
 });

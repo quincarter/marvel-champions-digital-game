@@ -5,6 +5,7 @@
 
 import { layoutOptionsOf, withLayoutOptions, type Settings } from "../../settings.js";
 import { HERO_MATS, VILLAIN_MATS, type HeroMatId, type VillainMatId } from "./mat-catalogue.js";
+import { schemeSideOf, type SchemeSide } from "./mat-side.js";
 import { DEFAULT_STRENGTH } from "./mats.js";
 
 /** This layout's folder name and its key in the list. */
@@ -19,6 +20,8 @@ export interface MatOptions {
   readonly strength: number;
   /** The mats roll out as a game starts. */
   readonly rollOut: boolean;
+  /** Which side of the villain's mat the main and side schemes lie on (`mat-side.ts`). */
+  readonly schemes: SchemeSide;
 }
 
 export const DEFAULT_MAT_OPTIONS: MatOptions = {
@@ -27,6 +30,7 @@ export const DEFAULT_MAT_OPTIONS: MatOptions = {
   villainMat: "match",
   strength: DEFAULT_STRENGTH,
   rollOut: true,
+  schemes: "left",
 };
 
 const within = (value: unknown, low: number, high: number, otherwise: number): number =>
@@ -43,6 +47,7 @@ export function matOptionsOf(settings: Pick<Settings, "layoutOptions">): MatOpti
     villainMat: VILLAIN_MATS.find((mat) => mat.id === stored["villainMat"])?.id ?? "match",
     strength: within(stored["strength"], 0, 1, fallback.strength),
     rollOut: flag(stored["rollOut"], fallback.rollOut),
+    schemes: schemeSideOf(stored),
   };
 }
 

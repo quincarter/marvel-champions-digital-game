@@ -3495,6 +3495,7 @@ export class BoardScene extends Phaser.Scene {
     if (reviewHandle) this.#drawVillainReviewHandle(reviewHandle);
     this.#hover?.onDraw();
     this.#offerPlaySheet();
+    this.#swap.drawn(this.#frame.hitRects);
   }
 
   /** The clip rects of the play area and environment rows that can scroll: a card may slide anywhere in them. */
