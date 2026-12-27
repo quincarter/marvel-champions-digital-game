@@ -23,6 +23,7 @@ const TABLET: Spacing = { edge: 16, between: 12, pad: 12, gap: 14 };
 /** The compact player row's height under a tall villain band. */
 const COMPACT_ROW = { min: 72, max: 96 } as const;
 const NEUTRAL_AREA_FLOOR = 270;
+const ENEMIES_MIN_WIDTH = 48;
 
 const cardWidth = (height: number): number => Math.round(height * CARD_ASPECT);
 
@@ -67,26 +68,24 @@ export function wideZones({ formFactor, area, viewport, options }: PlaceInput): 
   const villainRow = { y: top + pad, height: villainMat - pad * 2 };
   const pilesWidth = Math.min(cardWidth((villainRow.height - 12) / 2), Math.max(36, Math.round((right - left) * 0.09)));
   const encounter: Rect = { x: right - pilesWidth, ...villainRow, width: pilesWidth };
-  const threat: Rect = { x: left, ...villainRow, width: Math.round((right - left) * 0.42) };
-  const villainX = threat.x + threat.width + gap;
-  const villain: Rect = {
-    x: villainX,
-    ...villainRow,
-    width: Math.min(cardWidth(villainRow.height) + 90, Math.round((right - left) * 0.24)),
-  };
+  const villainWidth = Math.min(cardWidth(villainRow.height) + 90, Math.round((right - left) * 0.24));
+  // Between docked panels the schemes give way first, so the enemies keep a readable strip.
+  const threatRoom = encounter.x - left - villainWidth - gap * 3 - ENEMIES_MIN_WIDTH;
+  const threat: Rect = { x: left, ...villainRow, width: Math.min(threatRoom, Math.round((right - left) * 0.42)) };
+  const villain: Rect = { x: threat.x + threat.width + gap, ...villainRow, width: villainWidth };
   const enemiesX = villain.x + villain.width + gap;
   const enemies: Rect = { x: enemiesX, ...villainRow, width: encounter.x - gap - enemiesX };
 
   const heroPad = compact ? 4 : pad;
   const heroRow = { y: top + villainMat + between + heroPad, height: heroMat - heroPad * 2 };
   // The other heroes' tags stand past the end of the player's mat, which the review handle also keeps clear of.
-  const teamWidth = Math.round(Math.min((options.playerCount - 1) * 70, (right - left) * 0.25));
+  const teamWidth = Math.round(Math.min((options.playerCount - 1) * 70, (right - left) * 0.2));
   const matRight = right - (options.reviewHandle ?? 0) - (teamWidth > 0 ? teamWidth + pad + between : 0);
   const team: Rect | null = teamWidth > 0 ? { x: matRight + pad + between, ...heroRow, width: teamWidth + pad } : null;
   const me: Rect = {
     x: left,
     ...heroRow,
-    width: Math.round(Math.min(compact ? 200 : cardWidth(heroRow.height), (right - left) * 0.3)),
+    width: Math.round(Math.min(compact ? 200 : cardWidth(heroRow.height), (matRight - left) * 0.3)),
   };
   const myPiles: Rect | null = compact ? null : { x: matRight - pilesWidth, ...heroRow, width: pilesWidth };
   const playX = me.x + me.width + gap;

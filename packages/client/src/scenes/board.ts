@@ -2726,6 +2726,8 @@ export class BoardScene extends Phaser.Scene {
       marks: this.#controller.readOnly ? null : this.#marks,
       tabbed: layout.tabbed,
       smallScreen: layout.smallScreen,
+      looseCards: layout.looseCards === true,
+      myPiles: layout.zones.myPiles,
       cardScale,
       largeSchemes: this.#drawnSettings.largeSchemes,
       schemeStack: this.#drawnSettings.schemeStack,

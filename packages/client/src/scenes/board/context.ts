@@ -196,6 +196,10 @@ export interface BoardDrawContext {
   readonly tabbed: boolean;
   /** Whether this draw is for a small screen (`isSmallScreen`): thumbnails, touch, no key or button hints. */
   readonly smallScreen: boolean;
+  /** The cards lie on the layout's own ground (`BoardLayout.looseCards`): the hand and the buttons leave it showing too. */
+  readonly looseCards: boolean;
+  /** Where the player's deck and discard lie on the table (`BoardLayout`'s `myPiles`), null when they flank the hand. */
+  readonly myPiles: Rect | null;
   /** The Card size setting's factor this draw was laid out at (1 at Fit to screen); the scheme rows grow with it. */
   readonly cardScale: number;
   /** The Large schemes setting: every scheme drawn as a large card, scrolling inside its own panel (`schemes.ts`). */
