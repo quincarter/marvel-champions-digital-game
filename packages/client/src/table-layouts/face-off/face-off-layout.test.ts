@@ -163,6 +163,24 @@ it.each(["desktop", "sideways tablet"] as const)(
   },
 );
 
+it.each<[string, Rect, LayoutOptions]>([
+  ["a short laptop", screen(1366, 768), { playerCount: 1 }],
+  ["a small sideways tablet", SCREENS["small sideways tablet"], { playerCount: 1 }],
+  ["larger cards", SCREENS.desktop, { playerCount: 1, cardScale: 1.5 }],
+  ["the villain phase beside a tablet", SCREENS["sideways tablet"], { playerCount: 1, villainDock: 440 }],
+])("keeps the villain's row its even share where two rows would not fit: %s", (_name, viewport, options) => {
+  const { playArea, enemies } = boardLayout(viewport, options).zones;
+  expect(Math.abs(enemies!.height - playArea!.height)).toBeLessThanOrEqual(1);
+});
+
+it.each(["desktop", "sideways tablet", "small sideways tablet"] as const)(
+  "leaves the villain's row its larger share with a neutral area on a %s",
+  (name) => {
+    const { playArea, enemies } = boardLayout(SCREENS[name], { playerCount: 1, neutralArea: true }).zones;
+    expect(enemies!.height).toBeGreaterThan(playArea!.height * 1.3);
+  },
+);
+
 it("keeps the strip over the hand on an upright tablet", () => {
   expect(boardLayout(SCREENS["upright tablet"], { playerCount: 1 }).prompt).toBeUndefined();
 });

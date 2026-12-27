@@ -17,7 +17,7 @@ import {
   type Rect,
   type TableSides,
 } from "../../view/layout.js";
-import { LOOSE_PLAY_FLOOR } from "../../view/loose-play-area.js";
+import { LOOSE_PLAY_END, LOOSE_PLAY_FLOOR, LOOSE_PLAY_KEEP } from "../../view/loose-play-area.js";
 import type { PlacedZones, PlaceInput, TableLayout } from "../table-layout.js";
 import { enterFaceOff } from "./face-off-entrance.js";
 import { drawFaceOffField } from "./face-off-field.js";
@@ -38,7 +38,9 @@ const ROWS_UNDER_SCHEMES = 100;
 const TWO_ROWS = LOOSE_PLAY_FLOOR * 2 + 10;
 /** The villain's row gives up height for that only down to this. */
 const ENEMY_ROW_KEEP = 190;
-/** The sheet of every card in play is at least this tall: a row of large cards and part of the next. */
+/** The narrowest play area whose two rows leave the Sort button its column. */
+const TWO_ROWS_WIDTH = LOOSE_PLAY_KEEP + LOOSE_PLAY_END + 16;
+/** The sheet of every card in play is this tall, unless a face would go under it: a row of large cards and more. */
 const SHEET_MIN_HEIGHT = 420;
 
 /** A side's share of the width, and its bounds: narrower than this a name and three stats have no room. */
@@ -117,11 +119,16 @@ function facingZones(input: PlaceInput): PlacedZones {
   const rows = windowBottom - gap - rowsTop - gap * 2;
   const schemes = clamp(clamp(64, rows - ROWS_UNDER_SCHEMES, SCHEMES_MIN_HEIGHT), rows * 0.17, 190);
   const evenRow = Math.round((rows - schemes) * (options.neutralArea ? 0.58 : 0.5));
-  const enemyRow = Math.min(evenRow, Math.max(ENEMY_ROW_KEEP, rows - schemes - TWO_ROWS));
+  const pileWidth = clamp(64, fieldWidth * 0.11, 140);
+  const playWidth = fieldWidth - pileWidth - gap;
+  // Only where two rows come of it: larger cards need more height than this, and a neutral area shares the row.
+  const underRows = rows - schemes - TWO_ROWS;
+  const spares =
+    underRows >= ENEMY_ROW_KEEP && playWidth >= TWO_ROWS_WIDTH && scaleOf(options) <= 1 && !options.neutralArea;
+  const enemyRow = spares ? Math.min(evenRow, underRows) : evenRow;
   const playerRow = rows - schemes - enemyRow;
   const enemyTop = rowsTop + schemes + gap;
   const playerTop = enemyTop + enemyRow + gap;
-  const pileWidth = clamp(64, fieldWidth * 0.11, 140);
 
   const sheetTop = Math.max(rowsTop, Math.min(playerTop, bottom - SHEET_MIN_HEIGHT));
 
@@ -171,7 +178,7 @@ function facingZones(input: PlaceInput): PlacedZones {
       me: heroRect,
       villain: villainRect,
       // The villain phase's handle stands on the table's right edge, over the villain's side: this has nothing to clear.
-      playArea: { x: fieldLeft, y: playerTop, width: fieldWidth - pileWidth - gap, height: playerRow },
+      playArea: { x: fieldLeft, y: playerTop, width: playWidth, height: playerRow },
       // Across the field from the encounter piles, so the two are never taken for each other.
       myPiles: { x: fieldLeft + fieldWidth - pileWidth, y: playerTop, width: pileWidth, height: playerRow },
       team: team
