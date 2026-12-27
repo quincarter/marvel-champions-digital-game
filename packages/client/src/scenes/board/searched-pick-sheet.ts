@@ -3,18 +3,20 @@
  * discard pile, or Make the Call's ally (01071) in a player's discard pile. Each candidate is shown as its printed front
  * with an area tag in words under it and an Inspect button. Tapping a face chooses it; Cancel (or Escape) backs out. The
  * candidates are the engine's `LegalAction.targets` and the faces are read from them (`view/play-aim.ts`); this file
- * only lays them out (`view/searched-pick-layout.ts`) and wires the taps.
+ * only lays them out (`view/searched-pick-layout.ts`) and wires the presses. Each face and button is a `bar` focus stop,
+ * so a pad or the keyboard can choose too: the faces first, then the pages, Confirm and Cancel.
  */
 import { t } from "../../i18n/translate.js";
 import { drawArt } from "../../art/card-art.js";
 import { accent, border, ink, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
-import { fitText, fitWrapped, McButton } from "../../ui/widgets.js";
+import { fitText, fitWrapped } from "../../ui/widgets.js";
 import { bindHoldTarget } from "../../ui/hold-target.js";
 import type { Rect } from "../../view/layout.js";
 import type { SearchedPickView } from "../../view/play-aim.js";
 import { searchedPickLayout } from "../../view/searched-pick-layout.js";
 import { SCENES } from "../keys.js";
+import { addBarButton, addBarCancel, addBarStop } from "./bar-stops.js";
 import type { BoardDrawContext } from "./context.js";
 import { fillCardShape } from "../../ui/card-frame.js";
 
@@ -24,6 +26,7 @@ export function drawSearchedPickSheet(ctx: BoardDrawContext, viewport: Rect, pic
   const below: Rect = { ...viewport, y: viewport.y + top, height: viewport.height - top };
   const layout = searchedPickLayout(below, pick.options.length, pick.confirm, pick.page ?? 0);
 
+  ctx.hints.coverDrawn();
   // The scrim also swallows taps, so nothing on the table underneath answers while the sheet is up.
   scene.add
     .graphics()
@@ -44,62 +47,6 @@ export function drawSearchedPickSheet(ctx: BoardDrawContext, viewport: Rect, pic
     )
     .setOrigin(0, 0.5);
   fitWrapped(title, layout.title.width, layout.titleLines, typeRole.barTitle.size);
-  ctx.frame.buttons.push(
-    new McButton(scene, {
-      kind: "quiet",
-      label: t("common.cancel"),
-      type: typeRole.label,
-      rect: layout.cancel,
-      onClick: () => controller.cancel(),
-    }),
-  );
-  if (layout.confirm) {
-    ctx.frame.buttons.push(
-      new McButton(scene, {
-        kind: "primary",
-        label: t("choice.confirm"),
-        type: typeRole.label,
-        rect: layout.confirm,
-        enabled: !!pick.chosen,
-        reason: t("board.bar.chooseAllyFirst"),
-        onClick: () => void controller.confirmSearched(),
-      }),
-    );
-  }
-
-  const { pager } = layout;
-  if (pager) {
-    // A list longer than the sheet holds (every ally in every discard pile, on a phone) pages instead of shrinking
-    // its faces past reading or running off the sheet (#420).
-    ctx.frame.buttons.push(
-      new McButton(scene, {
-        kind: "secondary",
-        label: t("board.bar.previous"),
-        type: typeRole.label,
-        rect: pager.previous,
-        enabled: pager.page > 0,
-        onClick: () => controller.showSearchedPage(pager.page - 1),
-      }),
-      new McButton(scene, {
-        kind: "secondary",
-        label: t("board.bar.next"),
-        type: typeRole.label,
-        rect: pager.next,
-        enabled: pager.page < pager.pages - 1,
-        onClick: () => controller.showSearchedPage(pager.page + 1),
-      }),
-    );
-    const pageText = scene.add
-      .text(
-        pager.label.x + pager.label.width / 2,
-        pager.label.y + pager.label.height / 2,
-        t("board.bar.page", { page: pager.page + 1, pages: pager.pages }),
-        textStyle(typeRole.label, surface.ink.hex),
-      )
-      .setOrigin(0.5);
-    fitText(pageText, pager.label.width, typeRole.label.size);
-  }
-
   layout.tiles.forEach((rects, onPage) => {
     const index = layout.first + onPage;
     const option = pick.options[index]!;
@@ -161,15 +108,69 @@ export function drawSearchedPickSheet(ctx: BoardDrawContext, viewport: Rect, pic
       .setOrigin(0, 0)
       .setInteractive({ useHandCursor: true });
     bindHoldTarget(scene, zone, { key: option.instanceId, onTap: choose, onInspect: openInspect });
-    ctx.frame.buttons.push(
-      new McButton(scene, {
-        kind: "secondary",
-        label: t("board.bar.inspect"),
-        type: typeRole.label,
-        rect: inspect,
-        onClick: openInspect,
-      }),
-    );
+    addBarStop(ctx, { x: face.x, y: face.y, width: face.width, height: face.height + tag.height }, choose, {
+      enabled: option.available,
+    });
+    addBarButton(ctx, {
+      kind: "secondary",
+      label: t("board.bar.inspect"),
+      type: typeRole.label,
+      rect: inspect,
+      onClick: openInspect,
+    });
     ctx.frame.focusRects.set(`searched:${index}`, rects.tile);
+  });
+
+  const { pager } = layout;
+  if (pager) {
+    // A list longer than the sheet holds (every ally in every discard pile, on a phone) pages instead of shrinking
+    // its faces past reading or running off the sheet (#420).
+    addBarButton(ctx, {
+      kind: "secondary",
+      label: t("board.bar.previous"),
+      type: typeRole.label,
+      rect: pager.previous,
+      enabled: pager.page > 0,
+      onClick: () => controller.showSearchedPage(pager.page - 1),
+    });
+    addBarButton(ctx, {
+      kind: "secondary",
+      label: t("board.bar.next"),
+      type: typeRole.label,
+      rect: pager.next,
+      enabled: pager.page < pager.pages - 1,
+      onClick: () => controller.showSearchedPage(pager.page + 1),
+    });
+    const pageText = scene.add
+      .text(
+        pager.label.x + pager.label.width / 2,
+        pager.label.y + pager.label.height / 2,
+        t("board.bar.page", { page: pager.page + 1, pages: pager.pages }),
+        textStyle(typeRole.label, surface.ink.hex),
+      )
+      .setOrigin(0.5);
+    fitText(pageText, pager.label.width, typeRole.label.size);
+  }
+  if (layout.confirm) {
+    addBarButton(
+      ctx,
+      {
+        kind: "primary",
+        label: t("choice.confirm"),
+        type: typeRole.label,
+        rect: layout.confirm,
+        enabled: !!pick.chosen,
+        reason: t("board.bar.chooseAllyFirst"),
+        onClick: () => void controller.confirmSearched(),
+      },
+      { primary: true },
+    );
+  }
+  addBarCancel(ctx, {
+    kind: "quiet",
+    label: t("common.cancel"),
+    type: typeRole.label,
+    rect: layout.cancel,
+    onClick: () => controller.cancel(),
   });
 }

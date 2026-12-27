@@ -339,6 +339,7 @@ import {
   type UndeclaredWilds,
   type Vars,
 } from "./stack.js";
+import { stateMemo } from "./state-memo.js";
 import type { GameState } from "./state.js";
 import { attackCostsPayable, owesAttackCosts, pushAttackCosts, unpayableAttackCostSource } from "./attack-cost.js";
 import { healAsCost, payHealCost, planHealCost } from "./heal-cost.js";
@@ -5142,6 +5143,29 @@ export function inPlayCostCandidates(
 }
 
 /**
+ * The cards an ability's cost takes with nothing to choose: each pick with exactly as many candidates as it needs, by
+ * slot. Undefined when the cost picks nothing, or a pick leaves a choice or cannot be paid. For showing which cards a
+ * payment option exhausts; the cost itself needs no pick named (`planCost`).
+ */
+export function forcedInPlayPicks(
+  state: GameState,
+  deps: EngineDeps,
+  sourceId: InstanceId,
+  playerId: PlayerId,
+  cost: AbilityCost | undefined,
+): CostChoices | undefined {
+  const picks = inPlayPicksOf(cost);
+  if (picks.length === 0) return undefined;
+  const forced: Record<string, readonly InstanceId[]> = {};
+  for (const { mode, pick } of picks) {
+    const candidates = inPlayCostCandidates(state, deps, sourceId, playerId, mode, pick);
+    if (pick.each || candidates.length === 0 || candidates.length !== pick.min) return undefined;
+    forced[pick.slot] = candidates;
+  }
+  return forced;
+}
+
+/**
  * Default picks for costs paid with cards in play (`InPlayCostPick`), so an ability whose choice isn't forced can still
  * be judged payable: the first `min` candidates of each pick in play-area order, the smallest payment, with a card
  * taken by an earlier pick kept out of later ones ("an [Avenger] character and a [Guardian] character" needs two). A
@@ -5256,7 +5280,35 @@ function fewestExceeding(
   return undefined;
 }
 
+/** One number per pick, so a memo's key can name it: a registry's picks are the same objects for as long as it lives. */
+const PICK_IDS = new WeakMap<InPlayCostPick, number>();
+let nextPickId = 0;
+function pickIdOf(pick: InPlayCostPick): number {
+  let id = PICK_IDS.get(pick);
+  if (id === undefined) PICK_IDS.set(pick, (id = nextPickId++));
+  return id;
+}
+/** Per state and registry, by source, payer, mode and pick: `eligibleForInPlayPick` (`state-memo.ts`). */
+const ELIGIBLE_FOR_PICK = stateMemo<string, readonly InstanceId[]>();
+
+/**
+ * The cards a pick's query matches, in play-area order. Memoized per state: a payment screen and `legalActions` price
+ * every set an "up to 3" cost could pick (231 of them from eleven cards), and each asks for this same list.
+ */
 function eligibleForInPlayPick(
+  state: GameState,
+  deps: EngineDeps,
+  sourceId: InstanceId,
+  playerId: PlayerId,
+  pick: InPlayCostPick,
+  mode: InPlayCostMode,
+): readonly InstanceId[] {
+  return ELIGIBLE_FOR_PICK.read(state, deps, `${sourceId}|${playerId}|${mode}|${pickIdOf(pick)}`, () =>
+    Object.freeze([...readEligibleForInPlayPick(state, deps, sourceId, playerId, pick, mode)]),
+  );
+}
+
+function readEligibleForInPlayPick(
   state: GameState,
   deps: EngineDeps,
   sourceId: InstanceId,

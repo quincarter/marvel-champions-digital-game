@@ -8,6 +8,7 @@
  */
 
 import { McButton, type McButtonOptions } from "../../ui/widgets.js";
+import type { Rect } from "../../view/layout.js";
 import type { BoardDrawContext } from "./context.js";
 import { focusKey } from "./selection.js";
 
@@ -31,15 +32,20 @@ export function addBarButton(
 ): McButton {
   const button = new McButton(ctx.scene, options);
   ctx.frame.buttons.push(button);
-  const index = ctx.frame.barStops.length;
   const enabled = options.enabled !== false;
-  ctx.frame.barStops.push({
-    rect: options.rect,
-    press: options.onClick,
-    primary: extra.primary === true,
-    enabled,
-  });
-  ctx.frame.focusRects.set(focusKey({ kind: "bar", index }), options.rect);
+  addBarStop(ctx, options.rect, options.onClick, { primary: extra.primary === true, enabled });
   if (extra.primary === true && enabled) ctx.hints.button(button, ["confirm"], "paper");
   return button;
+}
+
+/** A `bar` focus stop for something drawn without a button: a card face on a sheet (`searched-pick-sheet.ts`). */
+export function addBarStop(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  press: () => void,
+  extra: { readonly primary?: boolean; readonly enabled?: boolean } = {},
+): void {
+  const index = ctx.frame.barStops.length;
+  ctx.frame.barStops.push({ rect, press, primary: extra.primary === true, enabled: extra.enabled !== false });
+  ctx.frame.focusRects.set(focusKey({ kind: "bar", index }), rect);
 }

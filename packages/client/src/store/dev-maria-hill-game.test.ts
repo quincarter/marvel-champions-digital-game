@@ -1,7 +1,15 @@
 import { expect, test } from "vitest";
 import { applyCommand, cardsInPlay, legalActions } from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
-import { beginPayment, exhaustPickTiles, paymentView, togglePayment } from "../view/payment-model.js";
+import {
+  beginPayment,
+  cardTapOption,
+  exhaustPickTiles,
+  paymentCardState,
+  paymentView,
+  sourceCardsOf,
+  togglePayment,
+} from "../view/payment-model.js";
 import { mariaState } from "./dev-maria-hill-game.js";
 
 test("two Organizational Supports exhaust four cards between them, and the engine takes the payment", async () => {
@@ -58,4 +66,21 @@ test("eleven cards to exhaust: every card stays reachable, three for each copy",
       .sort(),
   ).toEqual(last.slice(0, 6).sort());
   expect(tiles.find((tile) => !tile.spent)!.lockedReason).toBe("exhausts up to 3 cards");
+}, 60_000);
+
+test("a single card to exhaust is one tile, one stop and one tap, with either copy", async () => {
+  // The engine names no pick when there is no choice to make, so the card used to be no part of the payment.
+  const { game } = await mariaState({ hand: ["50014", "50009", "50014"], play: ["50016"] });
+  const me = game.players[0]!;
+  const byCode = (ids: readonly string[], code: string) => ids.find((id) => game.instances[id]?.cardId === code)!;
+  const team = byCode(me.playArea, "50016") as (typeof me.playArea)[number];
+  const iliad = byCode(me.hand, "50009") as (typeof me.hand)[number];
+  let payment = beginPayment(game, me.playerId, { kind: "playCard", instanceId: iliad }, null, POOL_DEPS)!;
+  expect(exhaustPickTiles(game, payment).map((tile) => tile.instanceId)).toEqual([team]);
+  expect(payment.query.sources.flatMap((source, _, all) => sourceCardsOf(source, all))).toContain(team);
+  expect(paymentCardState(payment, team)).toBe("rest");
+  payment = togglePayment(payment, cardTapOption(payment, team)!);
+  expect(paymentCardState(payment, team)).toBe("selected");
+  // The copy's own resource, and Command Team's.
+  expect(paymentView(game, me.playerId, payment, "The Iliad", POOL_DEPS).paid).toBe(2);
 }, 60_000);

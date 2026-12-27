@@ -846,8 +846,10 @@ export function cardTapOption(payment: PaymentState, instanceId: InstanceId): st
   // A card in play a hand card could exhaust (Organizational Support): the tap is its tile's. One with a resource
   // ability of its own (Support Staff) keeps that, unless a hand card exhausts it already.
   const card = exhausterOf(payment, instanceId);
-  if (card && (!own || exhaustedBy(payment, card).includes(instanceId))) return exhaustPickId(card, instanceId);
-  return own?.optionId ?? null;
+  if (card && exhaustedBy(payment, card).includes(instanceId)) return exhaustPickId(card, instanceId);
+  if (own) return own.optionId;
+  // No copy can take one card more: the tap would change nothing.
+  return card && exhaustPickOptionId(payment, card, instanceId) ? exhaustPickId(card, instanceId) : null;
 }
 
 /**

@@ -22,6 +22,7 @@ import {
   type EngineDeps,
 } from "./abilities.js";
 import {
+  forcedInPlayPicks,
   basicPowerCost,
   costAsDetermined,
   costPartsPayableByAnyPlayer,
@@ -3712,7 +3713,16 @@ export function paymentFor(
       // and the ability's together, since choosing this source is choosing both.
       if (spending && "fromHand" in spending && spending.whenSpent) {
         if (payable.reserved.has(spending.fromHand)) return [];
-        const picks = spending.whenSpent.costChoices;
+        // One card to exhaust leaves no choice, so its option names none; the source still says which card it takes.
+        const picks =
+          spending.whenSpent.costChoices ??
+          forcedInPlayPicks(
+            state,
+            deps,
+            spending.fromHand,
+            playerId,
+            deps.abilities[spending.whenSpent.abilityId]?.cost,
+          );
         const amounts = spending.whenSpent.costSelection;
         const use = {
           instanceId: spending.fromHand,

@@ -388,6 +388,46 @@ describe("a resource card's 'Interrupt: When you spend this card, exhaust up to 
       expect(query(six)?.suggested).toEqual([]);
     });
 
+    it("one card to exhaust: the option names no pick, and its source still says which card it takes", () => {
+      const t = table(2, 1, ["agent"]);
+      expect(optionIds(t)).toEqual([`hand:${t.backing[0]}`, spentCardOptionId(withInterrupt(t) as never)]);
+      expect(query(t)?.sources[1]?.costChoices).toEqual({ exhausted: [t.agent] });
+    });
+
+    // "Up to 3" of 9 is 9 + 36 + 84 sets, of 11 is 231; of 12 is 298, more than are listed, so the first 20 and one of
+    // each size left out. "Any number" of 8 is 255 sets with the empty one left out, and of 9 is 511.
+    it.each([
+      [3, 9, 129],
+      [3, 11, 231],
+      [3, 12, 21],
+      [undefined, 8, 255],
+      [undefined, 9, 27],
+    ])("up to %s of %i cards lists %i sets", (max, count, sets) => {
+      const { max: _three, ...anyNumber } = { slot: "exhausted", query: sharing, min: 1, max: 3 };
+      const ability = {
+        ...BACKING_INTERRUPT.definition,
+        cost: { exhaustCards: max === undefined ? anyNumber : { ...anyNumber, max } },
+      } as AbilityDefinition;
+      const counted: EngineDeps = {
+        ...deps,
+        abilities: { ...deps.abilities, [BACKING_INTERRUPT.ref.id]: ability },
+      };
+      const t = table(3, 1, ["agent"]);
+      // Copies of the agent, ready beside it.
+      const more = Array.from({ length: count - 1 }, (_, i) => `agent-${i}` as InstanceId);
+      const agent = mustInstance(t.state, t.agent);
+      const state: GameState = {
+        ...t.state,
+        players: t.state.players.map((p) => (p.playerId === P1 ? { ...p, playArea: [...p.playArea, ...more] } : p)),
+        instances: {
+          ...t.state.instances,
+          ...Object.fromEntries(more.map((instanceId) => [instanceId, { ...agent, instanceId }])),
+        },
+      };
+      const options = paymentOptions(createCtx(state, counted), P1, t.card).filter((o) => o.optionId.includes("@"));
+      expect(options).toHaveLength(sets);
+    });
+
     it("a card the plain spending pays for is suggested without the interrupt", () => {
       const t = table(1, 1, three);
       expect(query(t)?.suggested).toEqual([`hand:${t.backing[0]}`]);

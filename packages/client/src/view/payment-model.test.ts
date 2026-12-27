@@ -669,6 +669,9 @@ describe("Organizational Support's cards to exhaust, one tile per card (issue #3
       expect(paymentCardState(three, "a" as InstanceId)).toBe("selected");
       expect(paymentCardState(three, "d" as InstanceId)).toBe("rest");
       expect(paymentCardState(three, "elsewhere" as InstanceId)).toBe("unavailable");
+      // With one copy only, the fourth card has nothing left to exhaust it.
+      const full = ["a", "b", "c"].reduce((p, card) => togglePayment(p, cardTapOption(p, card as InstanceId)!), opened);
+      expect(paymentCardState(full, "d" as InstanceId)).toBe("unavailable");
       // Keyboard and controller step to every card a hand card could exhaust.
       const stops = new Set(two.query.sources.flatMap((source, _, all) => sourceCardsOf(source, all)));
       expect(stops).toEqual(new Set([org, ...cards, org2]));

@@ -134,3 +134,48 @@ test("Make the Call: picking a 0-cost ally under a paid one plays that ally and 
   for (const ally of before.allies.filter((id) => id !== free)) expect(after.discard).toContain(ally);
   expect([...after.hand].sort()).toEqual(before.hand.filter((id) => id !== call).sort());
 });
+
+const focusedKey = (page: Page): Promise<string | null> =>
+  page.evaluate(
+    () =>
+      (window as unknown as { __mcBoardDebug?: { focusedKey(): string | null } }).__mcBoardDebug?.focusedKey() ?? null,
+  );
+
+const paying = (page: Page): Promise<boolean> =>
+  page.evaluate(
+    () =>
+      ((window as unknown as { __mcBoardDebug?: { paymentView(): unknown } }).__mcBoardDebug?.paymentView() ?? null) !==
+      null,
+  );
+
+/** The list could only be answered with a mouse or a finger: the focus route held the hand card and Cancel. */
+test("Make the Call: the keyboard picks an ally, confirms it and reaches the payment", async ({ page }, info) => {
+  test.skip(info.project.name === "phone", "a phone has no Tab");
+  test.setTimeout(240_000);
+  await installWave6Helpers(page);
+  await openApp(page, "screen=board&fixture=make-the-call&unlock=all", { landing: "Board" });
+  await settle(page);
+  const call = await waitFor(() => handInstanceFor(page, MAKE_THE_CALL), "Make the Call is in the hand", 60000);
+  const tabTo = async (key: string, what: string): Promise<void> => {
+    for (let step = 0; step < 40 && (await focusedKey(page)) !== key; step++) {
+      const before = await focusedKey(page);
+      await page.keyboard.press("Tab");
+      await waitFor(async () => ((await focusedKey(page)) !== before ? true : null), "Tab moves the focus");
+    }
+    expect(await focusedKey(page), what).toBe(key);
+  };
+  await tabTo(`card:${call}`, "Tab reaches Make the Call");
+  await page.keyboard.press("Enter");
+  await waitForBoardText(page, TITLE, "Enter opens the list");
+  await tabTo("bar:0", "the first ally is a stop");
+  // The ring is on the first ally's face, not on the hand card under the sheet.
+  const [ring, tile] = [await focusRect(page, "bar:0"), await focusRect(page, "searched:0")];
+  expect(ring!.x).toBeGreaterThanOrEqual(tile!.x);
+  expect(ring!.y).toBeGreaterThanOrEqual(tile!.y);
+  await page.keyboard.press("Enter");
+  await settle(page);
+  if (SHOT) await page.screenshot({ path: `${SHOT}/make-the-call-${info.project.name}-keyboard.png` });
+  // P is the key for a decision's forward button: Confirm, once an ally is selected.
+  await page.keyboard.press("p");
+  await waitFor(async () => ((await paying(page)) ? true : null), "Confirm goes on to the pay step", 10000);
+});

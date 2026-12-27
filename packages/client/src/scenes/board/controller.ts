@@ -633,11 +633,7 @@ export class BoardController {
     if (this.#selection.kind === "choosingHandUse") {
       return focusOrder({ kind: "targeting", targets: [this.#selection.instanceId] }, marks);
     }
-    if (
-      this.#selection.kind === "choosingAbility" ||
-      this.#selection.kind === "choosingDestination" ||
-      this.#selection.kind === "choosingSearched"
-    ) {
+    if (this.#selection.kind === "choosingAbility" || this.#selection.kind === "choosingDestination") {
       const { action } = this.#selection.entry;
       return focusOrder({ kind: "targeting", targets: action.kind === "playCard" ? [action.instanceId] : [] }, marks);
     }
@@ -1458,6 +1454,8 @@ export class BoardController {
   showSearchedPage(page: number): void {
     if (this.#selection.kind !== "choosingSearched") return;
     this.#selection = { ...this.#selection, page: Math.max(0, page) };
+    // Another page has other cards behind the same stops: the focus starts on its first one.
+    this.#costPromptSerial += 1;
     this.#host.redraw();
   }
 
@@ -1972,7 +1970,7 @@ export class BoardController {
 
   /**
    * Counts cost prompts opened. Every prompt of a compound cost is the same selection kind, so a bar focus would carry
-   * from one to the next; the board resets it to the first stop when this changes.
+   * from one to the next; the board resets it to the first stop when this changes. A list's new page counts too.
    */
   costPromptSerial(): number {
     return this.#costPromptSerial;
