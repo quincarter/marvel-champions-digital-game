@@ -1,0 +1,187 @@
+/**
+ * Where the cards lie on the two mats, from the design canvas (`Playmat-desktop`, `Playmat-tablet`,
+ * `Playmat-tablet-tall`): the villain's mat above, the player's below, the hand between the buttons under them.
+ */
+
+import { CARD_ASPECT, CHROME_HEIGHT, scaledHand, scaleOf, type BoardLayout, type Rect } from "../../view/layout.js";
+import { rectHull } from "../../view/rect-hull.js";
+import type { PlacedZones, PlaceInput } from "../table-layout.js";
+
+interface Spacing {
+  /** Between a mat and the edge of the table, and between the two mats. */
+  readonly edge: number;
+  readonly between: number;
+  /** Between a mat's edge and the cards on it. */
+  readonly pad: number;
+  /** Between two groups of cards on a mat. */
+  readonly gap: number;
+}
+
+const WIDE: Spacing = { edge: 24, between: 14, pad: 16, gap: 18 };
+const TABLET: Spacing = { edge: 16, between: 12, pad: 12, gap: 14 };
+
+/** The compact player row's height under a tall villain band. */
+const COMPACT_ROW = { min: 72, max: 96 } as const;
+const NEUTRAL_AREA_FLOOR = 270;
+const ENEMIES_MIN_WIDTH = 48;
+/** A mission area's own floor and the gap over it (`splitMissionArea`). */
+const SCENARIO_AREA_ROOM = 158;
+
+const cardWidth = (height: number): number => Math.round(height * CARD_ASPECT);
+
+/** The table held sideways or on a desktop: each mat one row of cards, the piles at its right end. */
+export function wideZones({ formFactor, area, viewport, options }: PlaceInput): PlacedZones {
+  const { edge, between, pad, gap } = formFactor === "desktop" ? WIDE : TABLET;
+  const scale = scaleOf(options);
+  const chrome: Rect = { ...viewport, height: CHROME_HEIGHT[formFactor] + (options.chromeExtra ?? 0) };
+  const bottom = area.y + area.height;
+  const baseHand = Math.min(area.height > 1100 ? 320 : 180, Math.max(136, Math.round(area.height * 0.18)));
+  const handHeight = scaledHand(baseHand, scale, area.height, 0.3);
+
+  // The buttons stand either side of the hand, so a wide table gives them more.
+  const sideWidth = Math.round(Math.min(400, area.width * 0.28));
+  const actionBar: Rect = {
+    x: area.x + area.width - sideWidth,
+    y: bottom - handHeight,
+    width: sideWidth,
+    height: handHeight,
+  };
+  const basics: Rect = { ...actionBar, x: area.x };
+  const hand: Rect = { ...actionBar, x: area.x + sideWidth, width: area.width - sideWidth * 2 };
+
+  const windowTop = chrome.y + chrome.height;
+  const tableWindow: Rect = { x: area.x, y: windowTop, width: area.width, height: hand.y - windowTop };
+  const top = windowTop + between / 2;
+  const tableHeight = Math.round((bottom - baseHand - top - between / 2) * scale);
+
+  // A tall docked villain phase leaves the player's mat one row of thumbnails, as it does any table.
+  const grow = options.villainBand?.tall ? Math.min(1, Math.max(0, options.villainBand.grow ?? 1)) : 0;
+  const compactHeight = Math.min(COMPACT_ROW.max, Math.max(COMPACT_ROW.min, Math.round(tableHeight * 0.17)));
+  const usual = Math.max(
+    Math.round((tableHeight - between) / 2),
+    options.neutralArea ? Math.min(NEUTRAL_AREA_FLOOR, Math.round(tableHeight * 0.6)) : 0,
+  );
+  const villainMat = Math.round(usual + (tableHeight - compactHeight - between - usual) * grow);
+  const heroMat = tableHeight - villainMat - between;
+  const compact = grow >= 0.5;
+
+  const left = area.x + edge + pad;
+  const right = area.x + area.width - edge - pad;
+  const villainRow = { y: top + pad, height: villainMat - pad * 2 };
+  const pilesWidth = Math.min(cardWidth((villainRow.height - 12) / 2), Math.max(36, Math.round((right - left) * 0.09)));
+  const encounter: Rect = { x: right - pilesWidth, ...villainRow, width: pilesWidth };
+  const villainWidth = Math.min(cardWidth(villainRow.height) + 90, Math.round((right - left) * 0.24));
+  // Between docked panels the schemes give way first, so the enemies keep a readable strip.
+  const threatRoom = encounter.x - left - villainWidth - gap * 3 - ENEMIES_MIN_WIDTH;
+  const threat: Rect = { x: left, ...villainRow, width: Math.min(threatRoom, Math.round((right - left) * 0.42)) };
+  const villain: Rect = { x: threat.x + threat.width + gap, ...villainRow, width: villainWidth };
+  const enemiesX = villain.x + villain.width + gap;
+  const enemies: Rect = { x: enemiesX, ...villainRow, width: encounter.x - gap - enemiesX };
+
+  const heroPad = compact ? 4 : pad;
+  const heroRow = { y: top + villainMat + between + heroPad, height: heroMat - heroPad * 2 };
+  // The other heroes' tags stand past the end of the player's mat, which the review handle also keeps clear of.
+  const teamWidth = Math.round(Math.min((options.playerCount - 1) * 70, (right - left) * 0.2));
+  const matRight = right - (options.reviewHandle ?? 0) - (teamWidth > 0 ? teamWidth + pad + between : 0);
+  const team: Rect | null = teamWidth > 0 ? { x: matRight + pad + between, ...heroRow, width: teamWidth + pad } : null;
+  const me: Rect = {
+    x: left,
+    ...heroRow,
+    width: Math.round(Math.min(compact ? 200 : cardWidth(heroRow.height), (matRight - left) * 0.3)),
+  };
+  const myPiles: Rect | null = compact ? null : { x: matRight - pilesWidth, ...heroRow, width: pilesWidth };
+  const playX = me.x + me.width + gap;
+  const playArea: Rect = { x: playX, ...heroRow, width: (myPiles ? myPiles.x - gap : matRight) - playX };
+
+  return {
+    zones: { chrome, tabs: null, threat, villain, enemies, encounter, me, playArea, myPiles, team, hand, actionBar },
+    tableWindow,
+    contentHeight: top + tableHeight + between / 2 - windowTop,
+    looseCards: true,
+    basics,
+    ...(compact ? { compactPlayerRow: true } : {}),
+  };
+}
+
+/** A tablet held upright: each mat as wide as the screen, two rows of cards on each, the hand over the buttons. */
+export function tallZones({ formFactor, area, viewport, options }: PlaceInput): PlacedZones {
+  const { edge, between, pad, gap } = TABLET;
+  const scale = scaleOf(options);
+  const chrome: Rect = { ...viewport, height: CHROME_HEIGHT[formFactor] + (options.chromeExtra ?? 0) };
+  const bottom = area.y + area.height;
+  // A replay's transport stands at the top and has no use for the buttons under the hand.
+  const barHeight = options.replayBar ? 0 : 84;
+  const baseHand = Math.min(260, Math.max(150, Math.round(area.height * 0.17)));
+  const handHeight = scaledHand(baseHand, scale, area.height, 0.3);
+  const basicsWidth = Math.round(area.width * 0.55);
+  const basics: Rect = { x: area.x, y: bottom - barHeight, width: basicsWidth, height: barHeight };
+  const actionBar: Rect = { ...basics, x: area.x + basicsWidth, width: area.width - basicsWidth };
+  const hand: Rect = { x: area.x, y: actionBar.y - handHeight, width: area.width, height: handHeight };
+
+  const windowTop = chrome.y + chrome.height + (options.replayBar ?? 0);
+  const tableWindow: Rect = { x: area.x, y: windowTop, width: area.width, height: hand.y - windowTop };
+  const top = windowTop + between / 2;
+  const tableHeight = Math.round((actionBar.y - baseHand - top - between / 2) * scale);
+  const heroMat = Math.round((tableHeight - between) / 2);
+
+  const left = area.x + edge + pad;
+  const right = area.x + area.width - edge - pad;
+  const usual = tableHeight - heroMat - between - pad * 2;
+  const upper = Math.round(usual * 0.56);
+  const lowerY = top + pad + upper + gap;
+  const usualLower = usual - upper - gap;
+  // A scenario's own area lies under the enemies: their row grows by it, and the table scrolls to show it all.
+  const lower = usualLower + (options.scenarioArea ? SCENARIO_AREA_ROOM : 0);
+  const villainMat = upper + gap + lower + pad * 2;
+  const villainWidth = cardWidth(upper) + 24;
+  const villain: Rect = { x: right - villainWidth, y: top + pad, width: villainWidth, height: upper };
+  const threat: Rect = { x: left, y: top + pad, width: villain.x - gap - left, height: upper };
+  // Two piles side by side at the foot of each mat.
+  const pilesWidth = cardWidth(usualLower) * 2 + gap;
+  const encounter: Rect = { x: right - pilesWidth, y: lowerY, width: pilesWidth, height: lower };
+  const enemies: Rect = { x: left, y: lowerY, width: encounter.x - gap - left, height: lower };
+
+  const heroTop = top + villainMat + between + pad;
+  const heroInner = heroMat - pad * 2;
+  const teamHeight = options.playerCount > 1 ? 56 : 0;
+  const heroRoom = heroInner - (teamHeight > 0 ? teamHeight + gap : 0);
+  const heroUpper = Math.round(heroRoom * 0.56);
+  const handle = options.reviewHandle ?? 0;
+  const me: Rect = { x: left, y: heroTop, width: cardWidth(heroUpper), height: heroUpper };
+  const playX = me.x + me.width + gap;
+  const heroLowerY = heroTop + heroUpper + gap;
+  const heroLower = heroRoom - heroUpper - gap;
+  const myPiles: Rect = { x: left, y: heroLowerY, width: me.width, height: heroLower };
+  const playArea: Rect = { x: playX, y: heroTop, width: right - handle - playX, height: heroRoom };
+  const team: Rect | null =
+    teamHeight > 0 ? { x: left, y: heroTop + heroRoom + gap, width: right - handle - left, height: teamHeight } : null;
+
+  return {
+    zones: { chrome, tabs: null, threat, villain, enemies, encounter, me, playArea, myPiles, team, hand, actionBar },
+    tableWindow,
+    contentHeight: top + villainMat + between + heroMat + between / 2 - windowTop,
+    looseCards: true,
+    basics,
+  };
+}
+
+/** The mat under `zones`, `pad` wider than them on every side; null when none of them is shown. */
+function matUnder(zones: readonly (Rect | null)[], pad: number): Rect | null {
+  const shown = zones.filter((zone) => zone !== null);
+  if (shown.length === 0) return null;
+  const { x, y, width, height } = rectHull(shown);
+  return { x: x - pad, y: y - pad, width: width + pad * 2, height: height + pad * 2 };
+}
+
+/** The two mats under the cards as they lie now, scrolled with them. Null while an open log covers the table. */
+export function matRects({ formFactor, zones, compactPlayerRow }: BoardLayout): {
+  readonly villain: Rect | null;
+  readonly hero: Rect | null;
+} {
+  const { pad } = formFactor === "desktop" ? WIDE : TABLET;
+  const upright = formFactor === "tabletPortrait";
+  return {
+    villain: matUnder([zones.threat, zones.villain, zones.enemies, zones.encounter], pad),
+    hero: matUnder([zones.me, zones.playArea, zones.myPiles, upright ? zones.team : null], compactPlayerRow ? 4 : pad),
+  };
+}

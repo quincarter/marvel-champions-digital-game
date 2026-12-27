@@ -53,7 +53,7 @@ describe.each(Object.entries(SCREENS))("on a %s", (_screen, viewport) => {
     if (!isPlayed(layout.formFactor, options)) return;
     if (options.villainFoot && layout.formFactor !== "tabletPortrait") return;
     const { zones, sides, basics, villainFoot } = layout;
-    const { me: _side, ...rest } = zones;
+    const { me: _hero, villain: _villain, ...rest } = zones;
     const parts: [string, Rect][] = [
       ...Object.entries(rest).flatMap(([name, rect]): [string, Rect][] =>
         // What scrolls goes under the hand and the bar, which are pinned.
@@ -81,7 +81,8 @@ describe.each(Object.entries(SCREENS))("on a %s", (_screen, viewport) => {
   it("shows every zone at once, with your hero left of the villain", () => {
     const layout = boardLayout(viewport, { playerCount: 2 });
     expect(layout.tabbed).toBe(false);
-    for (const name of SCROLLING_ZONES) expect(layout.zones[name], name).not.toBeNull();
+    // Your own piles stand beside the hand, not on the table.
+    for (const name of SCROLLING_ZONES) if (name !== "myPiles") expect(layout.zones[name], name).not.toBeNull();
     expect(layout.sides!.hero.info.x).toBeLessThan(layout.sides!.villain.info.x);
   });
 

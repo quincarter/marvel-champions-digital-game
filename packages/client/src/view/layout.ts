@@ -151,6 +151,10 @@ export type ZoneName =
   | "team"
   /** Encounter deck and discard. */
   | "encounter"
+  /** That player's deck and discard, where a layout lays them on the table. Null keeps them beside the hand. */
+  | "myPiles"
+  /** The active villain and what is attached to it, where a layout gives it a place of its own. Null keeps it in `enemies`. */
+  | "villain"
   /** The game log, on a small screen while it is open. Elsewhere it docks beside the table (`view/log-dock.ts`). */
   | "log"
   | "hand"
@@ -206,6 +210,12 @@ export interface BoardLayout {
    */
   readonly compactPlayerRow?: boolean;
   /**
+   * True when the cards lie straight on the table's ground: no zone draws a panel of its own, every character is its card,
+   * and the title bar, the hand and the action bar leave the ground showing (`scenes/board/loose/`). Absent: each zone is
+   * a panel.
+   */
+  readonly looseCards?: boolean;
+  /**
    * Your identity and the villain each drawn as a side of the table. `enemies` then holds the rest of the villain's
    * cards (minions, environments, what is attached to the villain, any further villains). Absent: both are panels in
    * `me` and `enemies`.
@@ -254,6 +264,8 @@ export interface LayoutOptions {
    * environments on a short table, out of the player band's spare room.
    */
   readonly neutralArea?: boolean;
+  /** The scenario has a play area of its own at the foot of the enemies (`splitMissionArea`), neutral or not. */
+  readonly scenarioArea?: boolean;
   /**
    * Which phone tab is showing. Ignored by a table without tabs, but for `"log"`: on a small screen the open log or
    * mission card takes the table's place whatever the layout (`table-layouts/board-layout.ts`).
@@ -316,7 +328,16 @@ export const scaledHand = (base: number, scale: number, viewportHeight: number, 
   scale <= 1 ? base : Math.min(Math.max(base, Math.round(viewportHeight * capShare)), Math.round(base * scale));
 
 /** The zones that scroll with the table; the rest are pinned. */
-export const SCROLLING_ZONES: readonly ZoneName[] = ["threat", "enemies", "me", "playArea", "team", "encounter"];
+export const SCROLLING_ZONES: readonly ZoneName[] = [
+  "threat",
+  "enemies",
+  "me",
+  "playArea",
+  "team",
+  "encounter",
+  "myPiles",
+  "villain",
+];
 
 /**
  * The layout with its scrolling zones moved to `scrollY` (clamped to `0..maxScroll`): every zone then holds the screen

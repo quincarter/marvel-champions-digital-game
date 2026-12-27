@@ -6,7 +6,8 @@ import { keyboardGroupsOf, padLayerSectionsOf } from "./controls-rows.js";
 import { settingsTabsOf } from "./settings-sections.js";
 import { layoutChoicesOf, nextSettingsAfterTableLayout, tableViewOffered } from "./table-view-model.js";
 
-const two = [...TABLE_LAYOUTS, devTableLayout(currentTableLayout())];
+const one = TABLE_LAYOUTS.slice(0, 1);
+const two = [...one, devTableLayout(currentTableLayout())];
 const picked = (saved: string | null) =>
   layoutChoicesOf({ tableLayout: saved }, two)
     .filter((choice) => choice.selected)
@@ -14,7 +15,7 @@ const picked = (saved: string | null) =>
 
 describe("Table view's choices", () => {
   it("is offered only once there is a second layout to pick", () => {
-    expect(tableViewOffered(TABLE_LAYOUTS)).toBe(false);
+    expect(tableViewOffered(one)).toBe(false);
     expect(tableViewOffered(two)).toBe(true);
   });
 
@@ -39,17 +40,17 @@ describe("Table view's choices", () => {
   });
 });
 
-describe("with the one layout the game ships", () => {
-  it("lists no Table view shortcut in Controls, for keys or pad", () => {
+describe("Table view's way in", () => {
+  it("is a shortcut in Controls, for keys or pad, only while there is a choice", () => {
     const rows = [
       ...keyboardGroupsOf("left").flatMap((section) => section.rows),
       ...padLayerSectionsOf("xbox", false).flatMap((section) => section.rows),
     ];
     expect(rows.length).toBeGreaterThan(10);
-    expect(rows.map((row) => row.id)).not.toContain("tableView");
+    expect(rows.some((row) => row.id === "tableView")).toBe(tableViewOffered());
   });
 
-  it("has no Table view section in Settings, which comes first in Display when it is offered", () => {
+  it("is the first section of Display in Settings when it is offered, and not there otherwise", () => {
     const display = (tableView: boolean) =>
       settingsTabsOf({ guideRowIds: [], cardHover: true, tableView })
         .find((tab) => tab.id === "display")!

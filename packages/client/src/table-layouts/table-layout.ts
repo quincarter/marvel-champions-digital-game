@@ -19,11 +19,15 @@ import type {
 
 /** The zones at rest, the window they scroll in, and how tall they are together (`BoardLayout` says more of each). */
 export interface PlacedZones {
-  /** Every zone but the open log's, which the shared table places (`board-layout.ts`). */
-  readonly zones: Omit<Zones, "log">;
+  /**
+   * Every zone but the open log's, which the shared table places (`board-layout.ts`). `myPiles` left out keeps the
+   * player's deck and discard beside the hand, and `villain` left out keeps the active villain among the enemies.
+   */
+  readonly zones: Omit<Zones, "log" | "myPiles" | "villain"> & Partial<Pick<Zones, "myPiles" | "villain">>;
   readonly tableWindow: Rect;
   readonly contentHeight: number;
   readonly compactPlayerRow?: boolean;
+  readonly looseCards?: boolean;
   /** `BoardLayout.sides`, `BoardLayout.schemesAcross` and `BoardLayout.basics`: left out, each is drawn as ever. */
   readonly sides?: TableSides;
   readonly schemesAcross?: boolean;

@@ -20,7 +20,16 @@ function insetForRail(viewport: Rect, rail: { readonly side: "left" | "right"; r
  * On a small screen the open log or mission card takes the table's place, tabs or no tabs, so nothing under it is drawn
  * or takes a press. What is pinned around the table (title bar, tabs, hand, action bar) stays.
  */
-const NO_TABLE = { threat: null, enemies: null, me: null, playArea: null, team: null, encounter: null } as const;
+const NO_TABLE = {
+  threat: null,
+  enemies: null,
+  me: null,
+  playArea: null,
+  team: null,
+  encounter: null,
+  myPiles: null,
+  villain: null,
+} as const;
 
 const inset = (rect: Rect, by: number): Rect => ({
   x: rect.x + by,
@@ -53,7 +62,7 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
   const tabbed = placed.zones.tabs !== null;
   const zones: Zones = panelOpen
     ? { ...placed.zones, ...NO_TABLE, log: inset(tableWindow, GUTTER[formFactor]) }
-    : { ...placed.zones, log: null };
+    : { myPiles: null, villain: null, ...placed.zones, log: null };
   const contentHeight = panelOpen ? tableWindow.height : placed.contentHeight;
   return {
     formFactor,
@@ -68,6 +77,7 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
     scrollY: 0,
     ...(placed.compactPlayerRow ? { compactPlayerRow: true } : {}),
     ...(foot > 0 ? { villainFoot: { ...area, y: area.y + area.height - foot, height: foot } } : {}),
+    ...(placed.looseCards ? { looseCards: true } : {}),
     ...(placed.schemesAcross ? { schemesAcross: true } : {}),
     // Drawn with `me` and `enemies`, which an open log on a small screen takes the place of.
     ...(placed.sides && !panelOpen ? { sides: placed.sides } : {}),

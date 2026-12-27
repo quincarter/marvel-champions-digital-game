@@ -202,7 +202,6 @@ import { layerMarkerSpot } from "../view/layer-marker.js";
 import { nextPlayAreaOrder } from "../view/play-area-order.js";
 import { nextSettingsAfterHandOrder, nextSettingsAfterPlayAreaOrder } from "../view/settings-rows.js";
 import { nextAbilityPage } from "../view/pad-layer-hold.js";
-import { drawCharacter } from "./board/character-panel.js";
 import { drawDealtPile } from "./board/dealt-pile.js";
 import { dealtCaption, dealtReasonsOf } from "../view/dealt-pile.js";
 import { drawChrome, drawPhoneTabs } from "./board/chrome.js";
@@ -279,7 +278,7 @@ import {
 } from "./board/input.js";
 import { BoardMotion } from "./board/motion.js";
 import { PlayAreaShuffle } from "../view/play-area-shuffle.js";
-import { drawSchemes, SchemeScrollState } from "./board/schemes.js";
+import { SchemeScrollState } from "./board/schemes.js";
 import { drawSide } from "./board/side-panel.js";
 import type { LargeSchemeShape } from "../view/scheme-list-layout.js";
 import { scenarioAreaPile } from "../view/scenario-area-pile.js";
@@ -321,7 +320,9 @@ import {
   type TeamUpPair,
   type TeamUpWatch,
 } from "../view/team-up-model.js";
-import { drawEncounter, drawEnemies, drawPlayArea, drawScenarioPlayAreas, drawTeam } from "./board/zones.js";
+import { LOOSE_DRAWERS } from "./board/loose/index.js";
+import { PANEL_DRAWERS } from "./board/zone-drawers.js";
+import { drawPlayArea, drawScenarioPlayAreas } from "./board/zones.js";
 import { avatarSwapAnnouncements } from "../view/avatar-swap-banner.js";
 import { levelUpCaptions } from "../view/level-up-banner.js";
 import { splitMissionArea, splitNeutralTab } from "../view/mission-area-layout.js";
@@ -2693,6 +2694,7 @@ export class BoardScene extends Phaser.Scene {
       ...(chromeExtra + storyRow > 0 ? { chromeExtra: chromeExtra + storyRow } : {}),
       playerCount: model.team.length + 1,
       neutralArea: model.scenarioPlayAreas.some((area) => area.neutral),
+      scenarioArea: model.scenarioPlayAreas.length > 0,
       // The open log or mission card takes the tab area; the tab under it comes back when it shuts.
       activeTab: this.#sidePanelOpen() ? "log" : this.#activeTab,
       ...(guideRail ? { guideRail } : {}),
@@ -2726,6 +2728,8 @@ export class BoardScene extends Phaser.Scene {
       marks: this.#controller.readOnly ? null : this.#marks,
       tabbed: layout.tabbed,
       smallScreen: layout.smallScreen,
+      looseCards: layout.looseCards === true,
+      myPiles: layout.zones.myPiles,
       cardScale,
       largeSchemes: this.#drawnSettings.largeSchemes,
       schemeStack: this.#drawnSettings.schemeStack,
@@ -2921,11 +2925,12 @@ export class BoardScene extends Phaser.Scene {
     const neutralOnTab = ctx.tabbed && neutralAreas.length > 0;
     const stripAreas = neutralOnTab ? model.scenarioPlayAreas.filter((area) => !area.neutral) : model.scenarioPlayAreas;
     const references = this.#referenceCards();
+    const draw = layout.looseCards ? LOOSE_DRAWERS : PANEL_DRAWERS;
     const neutralTab = neutralOnTab && zones.threat ? splitNeutralTab(zones.threat) : null;
     if (zones.threat) {
       const threat = zones.threat;
       part("threat", () => {
-        drawSchemes(ctx, neutralTab ? neutralTab.schemes : threat, model, { across: layout.schemesAcross === true });
+        draw.schemes(ctx, neutralTab ? neutralTab.schemes : threat, model, layout.schemesAcross === true);
         if (neutralTab && neutralTab.area.height > 0)
           drawScenarioPlayAreas(ctx, neutralTab.area, neutralAreas, references, "stack");
       });
@@ -2935,8 +2940,7 @@ export class BoardScene extends Phaser.Scene {
       : { enemies: null, area: null };
     if (missionSplit.enemies || missionSplit.area)
       part("enemies", () => {
-        if (missionSplit.enemies)
-          drawEnemies(ctx, missionSplit.enemies, model, { villainAside: layout.sides !== undefined });
+        if (missionSplit.enemies) draw.enemies(ctx, missionSplit.enemies, model, zones.villain);
         if (missionSplit.area) drawScenarioPlayAreas(ctx, missionSplit.area, stripAreas, references);
       });
     const setAside =
@@ -2950,27 +2954,28 @@ export class BoardScene extends Phaser.Scene {
     const { encounter, me, playArea, team } = zones;
     const { sides } = layout;
     if (encounter)
-      part("encounter", () => drawEncounter(ctx, setAside?.encounter ?? encounter, model, setAside?.footer ?? null));
-    // Always the wide panel: the identity's attachments only show as chips
-    // beside its card, and a tall window can give this slot a card-like shape.
+      part("encounter", () => draw.encounter(ctx, setAside?.encounter ?? encounter, model, setAside?.footer ?? null));
     const compactRow = layout.compactPlayerRow === true;
     if (me)
       part("me", () => {
+        if (!sides && !compactRow) return draw.identity(ctx, me, model);
         if (sides)
           drawSide(ctx, sides.hero, model.me, {
             kind: "hero",
             playerId: model.perspectiveId,
             statsElsewhere: layout.basics !== undefined,
           });
-        else if (compactRow) drawCompactIdentity(ctx, me, model.me, this.#villainSeatNote);
-        else drawCharacter(ctx, me, model.me, { shape: "wide", playerId: model.perspectiveId });
-        // The facedown encounter cards dealt to you, tucked in the identity card's corner; after the panel, so the pile takes the pointer.
+        else drawCompactIdentity(ctx, me, model.me, this.#villainSeatNote);
         drawDealtPile(ctx, me, compactRow ? "compact" : "wide", model.perspectiveId, model.myDealt);
       });
     const villain = model.villain;
     if (sides && villain) part("villain", () => drawSide(ctx, sides.villain, villain, { kind: "villain" }));
-    if (playArea) part("playArea", () => drawPlayArea(ctx, playArea, model, compactRow ? { compact: true } : {}));
-    if (team) part("team", () => drawTeam(ctx, team, model));
+    if (playArea)
+      part("playArea", () => {
+        if (compactRow) drawPlayArea(ctx, playArea, model, { compact: true });
+        else draw.playArea(ctx, playArea, model);
+      });
+    if (team) part("team", () => draw.team(ctx, team, model));
     this.#rowWheelRect = zones.playArea && this.#playAreaScroll.row.canScroll ? zones.playArea : null;
     if (scrolling) {
       this.#drawScrollBands(layout);

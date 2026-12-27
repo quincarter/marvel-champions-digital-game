@@ -2,7 +2,6 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   activeScenes,
   clickFocus,
-  focusRect,
   isPhonePage,
   pressKey,
   settle,
@@ -15,7 +14,7 @@ import { declineMulligans, openApp, startGame } from "./wave6-helpers-b.js";
 
 /**
  * Table view (#659): the player picks the table's layout with the game still live beside the panel. Driven with the test-only
- * layout (`?tableLayouts=test`), whose zones are swapped left and right.
+ * layout (`?tableLayouts=test`), whose zones are swapped left and right, so it holds whichever layouts the game ships.
  */
 
 const OTHER = "layout:dev-mirror";
@@ -35,8 +34,8 @@ const picked = (page: Page, key: string) =>
     return pressed(tile) || (tile.shadowRoot ? pressed(tile.shadowRoot) : false);
   });
 
-async function openTable(page: Page, layouts: "test" | "shipped"): Promise<void> {
-  await openApp(page, layouts === "test" ? "unlock=all&tableLayouts=test" : "unlock=all");
+async function openTable(page: Page): Promise<void> {
+  await openApp(page, "unlock=all&tableLayouts=test");
   await startGame(page, { scenarioId: "rhino", decks: ["core-spider-man-justice"], seed: 7 });
   await declineMulligans(page);
   await settle(page);
@@ -45,7 +44,7 @@ async function openTable(page: Page, layouts: "test" | "shipped"): Promise<void>
 test("picks a layout from the table, which stays live, shows it at once and keeps it", async ({ page }) => {
   test.setTimeout(150_000);
   const errors = trackPageErrors(page);
-  await openTable(page, "test");
+  await openTable(page);
   const before = await zoneRect(page, "playArea");
 
   await clickFocus(page, "tableView");
@@ -64,7 +63,7 @@ test("picks a layout from the table, which stays live, shows it at once and keep
   await clickFocus(page, "tableView");
   await expect.poll(() => picked(page, OTHER)).toBe(true);
 
-  await openTable(page, "test");
+  await openTable(page);
   await clickFocus(page, "tableView");
   await expect.poll(() => picked(page, OTHER)).toBe(true);
   expect(errors).toEqual([]);
@@ -73,7 +72,7 @@ test("picks a layout from the table, which stays live, shows it at once and keep
 test("opens from Pause and goes back to it, and leads on to the same choice in Settings", async ({ page }) => {
   test.setTimeout(150_000);
   const errors = trackPageErrors(page);
-  await openTable(page, "test");
+  await openTable(page);
   await pressKey(page, "Escape");
   await stop(page, "table-view").click();
   await expect(panel(page)).toBeVisible();
@@ -97,7 +96,7 @@ test("the keyboard and a pad open it, pick and close it", async ({ page }) => {
   test.setTimeout(150_000);
   const errors = trackPageErrors(page);
   await installPad(page);
-  await openTable(page, "test");
+  await openTable(page);
 
   await pressKey(page, "Shift+KeyV");
   await expect(panel(page)).toBeVisible();
@@ -123,7 +122,7 @@ test("the keyboard and a pad open it, pick and close it", async ({ page }) => {
 test("offers every layout the game ships, today's table first", async ({ page }) => {
   test.setTimeout(150_000);
   const errors = trackPageErrors(page);
-  await openTable(page, "shipped");
+  await openTable(page);
   await clickFocus(page, "tableView");
   await expect(panel(page)).toBeVisible();
   const tiles = page.locator('[data-stop^="layout:"]');

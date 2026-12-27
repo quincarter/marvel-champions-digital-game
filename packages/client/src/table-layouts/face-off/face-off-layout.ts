@@ -148,6 +148,7 @@ function facingZones(input: PlaceInput): PlacedZones {
         height: enemyRow,
       },
       me: heroRect,
+      villain: villainRect,
       // The villain phase's handle stands on the table's right edge, over the villain's side: nothing here to clear.
       playArea: { x: fieldLeft, y: playerTop, width: fieldWidth, height: playerRow },
       team: team
@@ -215,6 +216,7 @@ function uprightZones(input: PlaceInput): PlacedZones {
       tabs: null,
       threat: { x: left, y: schemesTop, width: usable, height: schemesHeight },
       me: heroRect,
+      villain: villainRect,
       playArea: {
         x: left,
         y: cardsTop,

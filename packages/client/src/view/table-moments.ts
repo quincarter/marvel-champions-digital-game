@@ -87,7 +87,7 @@ export function holderRect(
   game: GameState,
   id: InstanceId,
   drawn: { readonly hitRects: ReadonlyMap<string, Rect>; readonly focusRects: ReadonlyMap<string, Rect> },
-  zones: Pick<BoardLayout["zones"], "me" | "team" | "playArea" | "threat" | "enemies">,
+  zones: Pick<BoardLayout["zones"], "me" | "team" | "playArea" | "threat" | "enemies" | "villain">,
   seat: PlayerId | null,
 ): Rect | null {
   const at = drawn.hitRects.get(id) ?? drawn.focusRects.get(`card:${id}`);
@@ -103,5 +103,6 @@ export function holderRect(
     return owner.identity.instanceId === id ? zones.me : zones.playArea;
   }
   const type = cardOf(game, id)?.type;
+  if (type === "villain") return zones.villain ?? zones.enemies;
   return type?.endsWith("_scheme") ? zones.threat : zones.enemies;
 }
