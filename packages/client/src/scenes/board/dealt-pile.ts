@@ -13,7 +13,7 @@ import { drawArt } from "../../art/card-art.js";
 import { surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
 import { fitText } from "../../ui/widgets.js";
-import { dealtChipText, dealtPileParts, type DealtPileKind } from "../../view/dealt-pile.js";
+import { dealtChipText, dealtPileParts, type DealtPileKind, type DealtPileParts } from "../../view/dealt-pile.js";
 import type { Rect } from "../../view/layout.js";
 import { pileKey, type BoardDrawContext } from "./context.js";
 import { addTapTarget } from "./tap-target.js";
@@ -30,8 +30,18 @@ export function drawDealtPile(
   ids: readonly InstanceId[],
   oneLine = false,
 ): void {
-  const parts = ids.length > 0 ? dealtPileParts(anchor, kind, oneLine) : null;
-  if (!parts) return;
+  const parts = dealtPileParts(anchor, kind, oneLine);
+  if (parts) drawDealtParts(ctx, parts, playerId, ids);
+}
+
+/** The pile where `parts` puts it; nothing when no card is dealt. */
+export function drawDealtParts(
+  ctx: BoardDrawContext,
+  parts: DealtPileParts,
+  playerId: PlayerId,
+  ids: readonly InstanceId[],
+): void {
+  if (ids.length === 0) return;
   const { scene } = ctx;
   const key = ctx.art.request(scene, CARD_BACKS.encounter);
   const drawBack = (rect: Rect): void => {

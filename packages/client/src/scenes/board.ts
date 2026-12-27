@@ -203,8 +203,8 @@ import { layerMarkerSpot } from "../view/layer-marker.js";
 import { nextPlayAreaOrder } from "../view/play-area-order.js";
 import { nextSettingsAfterHandOrder, nextSettingsAfterPlayAreaOrder } from "../view/settings-rows.js";
 import { nextAbilityPage } from "../view/pad-layer-hold.js";
-import { drawDealtPile } from "./board/dealt-pile.js";
-import { dealtCaption, dealtReasonsOf } from "../view/dealt-pile.js";
+import { drawDealtParts, drawDealtPile } from "./board/dealt-pile.js";
+import { dealtCaption, dealtReasonsOf, sidePileParts } from "../view/dealt-pile.js";
 import { drawChrome, drawPhoneTabs } from "./board/chrome.js";
 import { liveStatus, onLiveStatus } from "../platform/live-watch.js";
 import { onPasswordWait, setPasswordWait, watchPasswordWait } from "../platform/room-password.js";
@@ -3014,13 +3014,16 @@ export class BoardScene extends Phaser.Scene {
           drawCompactIdentity(ctx, me, model.me, this.#villainSeatNote);
           drawDealtPile(ctx, me, "compact", model.perspectiveId, model.myDealt);
         } else if (sides) {
-          drawSide(ctx, plan ? sideAbove(sides.hero, plan.rect) : sides.hero, model.me, {
+          const side = plan ? sideAbove(sides.hero, plan.rect) : sides.hero;
+          const pile = sidePileParts(side);
+          drawSide(ctx, side, model.me, {
             kind: "hero",
             playerId: model.perspectiveId,
             statsElsewhere: layout.basics !== undefined,
             covers,
+            ...(model.myDealt.length > 0 ? { cornerPile: pile.rect } : {}),
           });
-          drawDealtPile(ctx, me, "wide", model.perspectiveId, model.myDealt);
+          drawDealtParts(ctx, pile, model.perspectiveId, model.myDealt);
         } else draw.identity(ctx, me, model);
       });
     const villain = model.villain;

@@ -10,8 +10,9 @@
 
 import type { GameEvent, GameState, InstanceId } from "@mc/engine";
 import type { CardHistoryLog } from "./card-history.js";
-import { CARD_ASPECT, PANEL_TEXT_INSETS, PANEL_TEXT_MIN_WIDTH, type Rect } from "./layout.js";
+import { CARD_ASPECT, PANEL_TEXT_INSETS, PANEL_TEXT_MIN_WIDTH, type Rect, type TableSide } from "./layout.js";
 import { cardName } from "./names.js";
+import { innerEdgeAt } from "./side-panel-layout.js";
 
 /**
  * Where the identity card is drawn: the wide panel (art column beside the text), a bare card (the anchor is the card), the
@@ -63,12 +64,17 @@ const REAR_OFFSET = 4;
 function onArt(art: Rect): DealtPileParts {
   const width = Math.max(22, Math.min(46, Math.round(art.width * 0.34)));
   const height = Math.round(width / CARD_ASPECT);
-  const front: Rect = {
+  return pileOf({
     x: art.x + art.width - width - 4,
     y: art.y + Math.max(4, Math.round(art.height * 0.13)),
     width,
     height,
-  };
+  });
+}
+
+/** A pile whose front card is `front`: the rear one peeks out below and to the left, the chip hangs off the foot. */
+function pileOf(front: Rect): DealtPileParts {
+  const { width, height } = front;
   const rear: Rect = { x: front.x - REAR_OFFSET, y: front.y + REAR_OFFSET, width, height };
   const chip: Rect = {
     x: front.x + width - CHIP_WIDTH,
@@ -83,6 +89,20 @@ function onArt(art: Rect): DealtPileParts {
     chip,
     rect: { x: rear.x, y: front.y, width: width + REAR_OFFSET, height: bottom - front.y },
   };
+}
+
+/** The pile on a character drawn as a whole side of the table: its top inner corner, clear of the slant and the face. */
+export function sidePileParts(side: TableSide): DealtPileParts {
+  const { rect, lean } = side;
+  const height = Math.round(Math.max(34, Math.min(64, rect.height * 0.2)));
+  const width = Math.round(height * CARD_ASPECT);
+  const y = rect.y + 8;
+  const foot = y + REAR_OFFSET + height + CHIP_HEIGHT / 2;
+  const x =
+    lean.edge === "right"
+      ? Math.floor(Math.min(innerEdgeAt(side, y), innerEdgeAt(side, foot))) - 6 - width
+      : Math.ceil(Math.max(innerEdgeAt(side, y), innerEdgeAt(side, foot))) + 6 + REAR_OFFSET;
+  return pileOf({ x, y, width, height });
 }
 
 /** Rows narrower than this have no room beside the name for a pile. */

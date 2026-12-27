@@ -99,6 +99,8 @@ export interface DrawSideOptions {
   readonly statsElsewhere?: boolean;
   /** Word chips among several villains ("ACTIVE", "ORDER 2"), shown with the status pills. */
   readonly leadChips?: readonly LeadChip[];
+  /** A pile in the side's top inner corner: the tag and the Team-Up rings leave it its width. */
+  readonly cornerPile?: Rect;
   /** What the layout paints over the sides' feet (its bars): the side takes no press or ring there. */
   readonly covers?: readonly Rect[];
 }
@@ -169,7 +171,8 @@ export function drawSide(
 
   // The hero's corner is where the first player token is set down (`first-player-token.ts`).
   const tokenRoom = kind === "hero" ? Math.round(boardTokenSize(hit) * 0.92) : 0;
-  const tagBottom = drawCornerTag(ctx, side, sideTagOf(panel.subtitle, kind), dim, tokenRoom);
+  const pileRoom = options.cornerPile ? options.cornerPile.width + 6 : 0;
+  const tagBottom = drawCornerTag(ctx, side, sideTagOf(panel.subtitle, kind), dim, tokenRoom, pileRoom);
   const ceiling = tagBottom + 4;
 
   const tiles = options.statsElsewhere ? [] : panel.stats.filter((tile) => tile.label !== "HP");
@@ -276,7 +279,12 @@ export function drawSide(
   ctx.makeTapTarget(hit, id, () => controller.onCharacterTap(id));
   // Everything with a press of its own comes after the side's, so it wins the pointer over it.
   if (rings && seatBadges.length > 0) {
-    const free: Rect = { x: info.x, y: ceiling, width: info.width, height: Math.max(0, plan.top - 4 - ceiling) };
+    const free: Rect = {
+      x: info.x,
+      y: ceiling,
+      width: info.width - pileRoom,
+      height: Math.max(0, plan.top - 4 - ceiling),
+    };
     const slots = panelRings(
       free,
       hit,
@@ -436,13 +444,20 @@ function slanted(scene: Phaser.Scene, at: Rect, fill: number, dim: number): Phas
   return g;
 }
 
-/** "Stage II", or the hero's aspect, at the outer top corner, `inset` further in. Returns its foot. */
-function drawCornerTag(ctx: BoardDrawContext, side: TableSide, words: string, dim: number, inset: number): number {
+/** "Stage II", or the hero's aspect, at the outer top corner, `inset` further in and short of `taken` at the other. Returns its foot. */
+function drawCornerTag(
+  ctx: BoardDrawContext,
+  side: TableSide,
+  words: string,
+  dim: number,
+  inset: number,
+  taken: number,
+): number {
   const { scene } = ctx;
   const { rect } = side;
   if (words === "") return rect.y;
   const caption = label(scene, 0, 0, words, typeRole.rowTitle, surface.paper.hex, dim);
-  const room = rect.width - side.lean.by - 16 - inset;
+  const room = rect.width - side.lean.by - 16 - inset - taken;
   // Two lines before anything is cut: what the tag says is said nowhere else on the side.
   if (caption.width > room - 18) {
     caption.setText(twoLineTag(caption.text)).setAlign(side.lean.edge === "right" ? "left" : "right");
