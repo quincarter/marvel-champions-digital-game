@@ -295,6 +295,23 @@ function sideLayout(panel: Rect, needs: StepPanelNeeds): StepPanelLayout {
   };
 }
 
+/** What a character of the words takes at the size they are drawn, a line of them, and the least a button can say. */
+const WORDS = { char: 7.4, line: 18 } as const;
+const LEAST_ANSWER = 84;
+
+/**
+ * Whether the dock can ask about these interrupts: every answer wide enough to read and clear of the steps, a line of
+ * words over them, and all of the warning that the damage is a cost (#1655).
+ */
+export function dockAsksInterrupt(panel: Rect, interrupts: number, warning: string | null): boolean {
+  const { choices, text, steps } = dockLayout(panel, { choices: interrupts > 1 ? interrupts : 0, second: true });
+  const under = steps[0]!.y + steps[0]!.height;
+  if (choices.some((at) => at.width < LEAST_ANSWER || at.y < under)) return false;
+  const lines = Math.floor((text.height + 1) / WORDS.line);
+  const perLine = Math.floor(text.width / WORDS.char);
+  return lines >= 1 && (warning === null || lines * perLine >= warning.length);
+}
+
 export function stepPanelLayout(shape: StepPanelShape, panel: Rect, needs: StepPanelNeeds): StepPanelLayout {
   return shape === "dock" ? dockLayout(panel, needs) : sideLayout(panel, needs);
 }

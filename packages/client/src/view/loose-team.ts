@@ -8,10 +8,13 @@
 import type { Rect } from "./layout.js";
 
 const TAG_GAP = 8;
+const COLUMN_GAP = 2;
 const TAG_MAX_WIDTH = 62;
 const WIDE_MAX_WIDTH = 360;
 /** At least this tall, a rect holds standing tags: the name's column then always has room. */
 const TALL_MIN = 250;
+/** Several standing tags narrower than this would cut every word. */
+const TALL_MIN_WIDTH = 40;
 /** Under this width a tag is stacked, never a row. */
 const ROW_MIN_WIDTH = 110;
 /** Under this width a row has one button slot only. */
@@ -23,9 +26,20 @@ const ROW_PORTRAIT_MIN = 36;
 export type TagOrientation = "tall" | "wide";
 
 export function looseTeamTags(rect: Rect, count: number): { orientation: TagOrientation; tags: readonly Rect[] } {
-  const orientation: TagOrientation = rect.height >= TALL_MIN ? "tall" : "wide";
+  const stand = rect.height >= TALL_MIN && (count < 2 || rect.width / count >= TALL_MIN_WIDTH);
+  const orientation: TagOrientation = stand ? "tall" : "wide";
   if (count <= 0) return { orientation, tags: [] };
   const gap = Math.min(TAG_GAP, rect.width / count / 8);
+  // A narrow column with no room for standing tags: the same rows, one over another.
+  if (orientation === "wide" && rect.height > rect.width) {
+    const height = Math.floor((rect.height - COLUMN_GAP * (count - 1)) / count);
+    const tags = Array.from({ length: count }, (_unused, index) => ({
+      ...rect,
+      y: Math.round(rect.y + index * (height + COLUMN_GAP)),
+      height,
+    }));
+    return { orientation, tags };
+  }
   const max = orientation === "tall" ? TAG_MAX_WIDTH : WIDE_MAX_WIDTH;
   const width = Math.min(max, Math.floor((rect.width - gap * (count - 1)) / count));
   const tags = Array.from({ length: count }, (_unused, index) => ({
@@ -259,7 +273,7 @@ export function wideTagParts(tag: Rect, needs: TagNeeds): TagParts {
 }
 
 /** A phone's row of three teammates: too narrow for a row's buttons beside its words, too low to stack them. */
-const NARROW_ROW = { width: 96, from: 48, to: 80, portrait: 38 } as const;
+const NARROW_ROW = { width: 96, from: 48, to: 90, portrait: 38 } as const;
 
 /** Portrait at the left with the counts over it; name, hit points and Act under one another beside it. */
 function narrowRowTagParts(tag: Rect, needs: TagNeeds): TagParts | null {

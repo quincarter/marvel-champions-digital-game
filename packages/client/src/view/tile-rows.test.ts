@@ -111,6 +111,7 @@ describe("what a picture tile says", () => {
   it.each([
     ["a hero while the villain phase is docked", 116, 72, HERO],
     ["a hero beside three teammates on a small phone held sideways", 97, 62, HERO],
+    ["the lowest docked hero, upright with teammates", 116, 60, HERO],
     ["a hero upright on a small phone", 116, 100, HERO],
     ["a minion among six", 67, 52, {}],
     ["the narrowest minion", 56, 118, {}],
@@ -123,12 +124,32 @@ describe("what a picture tile says", () => {
     const plates = at.plates.filter((one): one is Rect => one !== null);
     const counted = at.morePlates?.count ?? 0;
     expect(counted).toBe(STATUSES.length - plates.length + 2 - at.counters.length);
-    const parts = [...at.stats, ...plates, ...at.counters, ...(at.morePlates ? [at.morePlates.rect] : []), at.bar!];
+    const parts = [
+      ...at.stats,
+      ...plates,
+      ...at.counters,
+      ...(at.morePlates ? [at.morePlates.rect] : []),
+      ...(at.name.rect.width > 0 ? [at.name.rect] : []),
+      at.bar!,
+    ];
     expect(apart(parts)).toBe(true);
     for (const part of parts) {
       expect(inside(part, rect)).toBe(true);
       expect(part.width).toBeGreaterThanOrEqual(12);
     }
     expect(at.stats).toHaveLength("hero" in over ? 3 : 2);
+  });
+
+  it.each([
+    [56, 64],
+    [56, 67],
+  ])("keeps a health bar to read, and counts everything it leaves out, at %i by %i", (width, height) => {
+    const plates: TilePlate[] = [...STATUSES, { words: "must use", rank: 3 }, { words: "usable", rank: 3 }];
+    const at = plan({ x: 0, y: 0, width, height }, { plates, counters: 1, attachments: 2 });
+    expect(at.bar!.width).toBeGreaterThanOrEqual(28);
+    const more = [at.moreAttached, at.morePlates].filter((one) => one !== null);
+    expect(apart([...more.map((one) => one.rect), at.bar!])).toBe(true);
+    const drawn = at.plates.filter((one) => one !== null).length + at.counters.length + at.thumbs.length;
+    expect(more.reduce((sum, one) => sum + one.count, 0)).toBe(plates.length + 1 + 2 - drawn);
   });
 });

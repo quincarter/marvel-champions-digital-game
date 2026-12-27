@@ -187,7 +187,7 @@ import {
   tableHoldOf,
 } from "../view/villain-replay.js";
 import type { VillainMotionPlan } from "../view/loose-villain-motion.js";
-import { stepPanelLayout, type StepPanelShape } from "../view/loose-villain-panel-layout.js";
+import { dockAsksInterrupt, stepPanelLayout, type StepPanelShape } from "../view/loose-villain-panel-layout.js";
 import { choiceHeaderText } from "../view/choice-source.js";
 import { drawStepPanel, type StepPanelAnswer, type StepPanelModel } from "../ui/loose-villain-panel.js";
 import type { VillainCardMark } from "../ui/loose-villain-mark.js";
@@ -314,6 +314,7 @@ import { VILLAIN_RECAP_PAUSE_MS, cardSizeFactor, flipDurationMs, villainBeatInte
 import {
   isLowDock,
   openDockGrow,
+  villainBandOptions,
   villainDockWidthFor,
   villainPresentationFor,
   villainWideDockWidthFor,
@@ -2446,15 +2447,28 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       pausedInline && (docking === "band" || docking === "rail")
         ? boardScene?.villainPanelFor(docking, docking === "rail" ? villainDockWidthFor(width) : 0)
         : null;
-    const fits =
-      !dockPanel ||
-      dockHoldsInterrupt(docking === "band" ? "band" : "rail", {
-        panel: dockPanel,
-        revealing: false,
-        interruptOptions: pausedInline?.length ?? 0,
-        interruptWarning: costWarning !== null,
-        cardScale: cardSizeFactor(settings.cardSize),
-      });
+    const loose = boardScene?.looseCardsShown() === true;
+    const viewport: Rect = { x: 0, y: 0, width, height };
+    // The foot of a table of loose cards: as short as asks the question whole, or opened, or else the full screen.
+    const asksAt = (grow: number): boolean =>
+      dockAsksInterrupt(
+        { ...viewport, height: villainBandOptions(viewport, grow).villainFoot ?? 0 },
+        pausedInline?.length ?? 0,
+        costWarning,
+      );
+    const steps = pausedInline !== null && loose && docking === "band";
+    const openGrow = openDockGrow(viewport);
+    const openForInterrupt = steps && !asksAt(0) && asksAt(openGrow);
+    const fits = steps
+      ? asksAt(0) || openForInterrupt
+      : !dockPanel ||
+        dockHoldsInterrupt(docking === "band" ? "band" : "rail", {
+          panel: dockPanel,
+          revealing: false,
+          interruptOptions: pausedInline?.length ?? 0,
+          interruptWarning: costWarning !== null,
+          cardScale: cardSizeFactor(settings.cardSize),
+        });
     const kind = fits ? docking : "full";
     this.#dockTooLow = !fits;
     // The interrupts are on screen, so a hidden phase is back, as it is when the dock has room for them.
@@ -2471,7 +2485,6 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       (game.pendingChoice?.options.every((option) => decisionOptionIsCard(option.ref.kind)) ?? false);
     // On loose cards the table keeps one size from step to step: the step panel answers a defend or an order at its
     // ordinary width, and only what cannot be read there widens it.
-    const loose = boardScene?.looseCardsShown() === true;
     const unfitDefend = dockedDefendId !== null && !this.#defendFitsSteps(game);
     const wide = loose ? unfitDefend : dockedDefendId !== null || cardDecision || dockedRecap;
     // The tall band's compact hero row says who is defending only while a defend is up (`#drawDefend` sets it).
@@ -2508,7 +2521,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
             interruptWarning: !loose && costWarning !== null,
           }),
           // "All details" opens the short dock only as far as leaves the hero's mat and the hand whole.
-          ...(loose && this.#dockOpen ? { grow: openDockGrow({ x: 0, y: 0, width, height }) } : {}),
+          ...(loose && (this.#dockOpen || openForInterrupt) ? { grow: openGrow } : {}),
         },
       );
       const panel = boardScene.villainDockRects()?.panel;

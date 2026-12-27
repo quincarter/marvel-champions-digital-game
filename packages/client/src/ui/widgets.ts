@@ -1133,10 +1133,12 @@ export function fitText(
     if (text.width <= maxWidth) return;
     // Still too wide: the short form is the one that gets cut, below.
   }
-  const full = text.text;
-  const clipped = (length: number): string => `${full.slice(0, length).trimEnd()}…`;
+  // Each line is cut on its own: a long name over a number never costs the number.
+  const full = text.text.split("\n");
+  const clipped = (length: number): string =>
+    full.map((line) => (line.length > length ? `${line.slice(0, length).trimEnd()}…` : line)).join("\n");
   let short = 1;
-  let long = full.length - 1;
+  let long = Math.max(...full.map((line) => line.length)) - 1;
   let best = 1;
   while (short <= long) {
     const length = (short + long) >> 1;

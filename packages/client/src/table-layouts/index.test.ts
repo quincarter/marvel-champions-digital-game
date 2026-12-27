@@ -111,6 +111,23 @@ describe.each(TABLE_LAYOUTS.map((listed) => listed.id))("what the shared table c
   });
 });
 
+describe.each(TABLE_LAYOUTS.map((listed) => listed.id))("the open log on a phone, from %s", (id) => {
+  it("leaves the basic powers the room they had", async () => {
+    await chooseTableLayout(id);
+    for (const [width, height] of [
+      [375, 667],
+      [860, 360],
+    ] as const) {
+      const screen: Rect = { ...PHONE, width, height };
+      const shut = boardLayout(screen, { playerCount: 1 });
+      const open = boardLayout(screen, { playerCount: 1, activeTab: "log" });
+      expect(open.basics).toEqual(shut.basics);
+      expect(open.zones.actionBar).toEqual(shut.zones.actionBar);
+      if (open.basics) expect(rectsOverlap(open.basics, open.zones.log!)).toBe(false);
+    }
+  });
+});
+
 describe("the open log or mission card on a small screen", () => {
   it.each([
     ["with tabs", classic],

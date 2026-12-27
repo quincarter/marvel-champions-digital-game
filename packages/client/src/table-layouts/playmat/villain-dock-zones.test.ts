@@ -61,17 +61,18 @@ describe.each([
 ])("the table while the villain phase is docked on a phone: %s", (_name, width, height) => {
   const viewport: Rect = { x: 0, y: 0, width, height };
 
-  it("shows every zone at once over the dock, the hand below them all", () => {
+  it.each([1, 2, 3, 4])("shows every zone at once over the dock, the hand below them all, %i seats", (playerCount) => {
     useTableLayout("playmat", playmat);
     try {
-      const at = boardLayout(viewport, { playerCount: 1, ...villainBandOptions(viewport, 0) });
+      const at = boardLayout(viewport, { playerCount, ...villainBandOptions(viewport, 0) });
       expect(at.maxScroll).toBe(0);
       expect(at.zones.hand.y + at.zones.hand.height).toBeLessThanOrEqual(at.villainFoot!.y);
-      const { villain, enemies, me, playArea, threat, encounter, hand } = at.zones;
-      const zones = [villain!, enemies!, playArea!, threat!, encounter!, hand];
+      const { villain, enemies, me, playArea, threat, encounter, hand, team } = at.zones;
+      expect(team !== null).toBe(playerCount > 1);
+      const zones = [villain!, enemies!, playArea!, threat!, encounter!, hand, ...(team ? [team] : [])];
       zones.forEach((rect, index) => {
         // The least a minion's picture tile needs to say its numbers.
-        expect(rect.height).toBeGreaterThanOrEqual(56);
+        expect(rect.height).toBeGreaterThanOrEqual(rect === team ? 52 : 56);
         for (const other of zones.slice(index + 1)) expect(rectsOverlap(rect, other)).toBe(false);
       });
       expect(me!.height).toBeGreaterThanOrEqual(56);

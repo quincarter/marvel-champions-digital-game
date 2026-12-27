@@ -60,8 +60,12 @@ const CHIP_CHAR = 6.1;
 const PLATE_CHAR = 5.9;
 const THUMB = { width: 22, height: 31 } as const;
 const MORE = { width: 22, height: PLATE_HEIGHT } as const;
+/** A bare "+N", where there is no more room. */
+const NARROW_MORE = 18;
 /** A counter's coin, and its size where that finds no place. */
 const COUNTERS = [20, 16] as const;
+/** What a health bar keeps for its numbers. */
+const LEAST_BAR = 28;
 /** A name with less room than this says nothing. */
 const NAME_ROOM = 30;
 
@@ -170,7 +174,8 @@ function planWith(
 ): PictureTilePlan {
   const { rect, hero } = input;
   const small = rect.height < 64;
-  const barHeight = hero ? 18 : small ? 13 : 16;
+  const low = hero && rect.height < 72;
+  const barHeight = low ? 14 : hero ? 18 : small ? 13 : 16;
   let bar: Rect | null = input.bar
     ? {
         x: rect.x + TILE_INSET + 1,
@@ -180,7 +185,7 @@ function planWith(
       }
     : null;
   const foot = bar ? bar.y - 1 : rect.y + rect.height - TILE_INSET - 2;
-  const lineHeight = hero ? 20 : 12;
+  const lineHeight = low ? 14 : hero ? 20 : 12;
   // A second line for a name that needs it, where the picture stays the larger part.
   const long = input.name.length * 6 > rect.width - 10 && input.name.includes(" ");
   const lines = nameLines === 2 && !hero && long && rect.height >= (bar ? 84 : 46) ? 2 : 1;
@@ -197,8 +202,9 @@ function planWith(
   const area: Rect = { x: name.x, y: top, width: name.width, height: Math.max(0, name.y - 1 - top) };
   const taken: Rect[] = [...stats, ...(input.keep ?? [])];
   /** Where what has no free place goes: the end of the name's line, or of the bar's once the name has given it all. */
-  const offLine = (width: number = MORE.width): Rect => {
+  const offLine = (width: number = MORE.width, least = LEAST_BAR): Rect | null => {
     const line = name.width >= width || !bar ? name : bar;
+    if (line.width - width - GAP < (line === name ? -GAP : least)) return null;
     const left = { ...line, width: Math.max(0, line.width - width - GAP) };
     if (line === name) name = left;
     else bar = left;
@@ -235,6 +241,8 @@ function planWith(
   // The attached cards stand in a row over the name, from the right; what does not fit is counted.
   const thumbs: Rect[] = [];
   let moreAttached: PictureTilePlan["moreAttached"] = null;
+  /** Attached cards with no room for a count of their own, which join the other one. */
+  let uncounted = 0;
   if (input.attachments > 0) {
     const y = name.y - 1 - THUMB.height;
     const slots: Rect[] = [];
@@ -251,14 +259,17 @@ function planWith(
       const at = spare
         ? { x: spare.x, y: spare.y + spare.height - MORE.height, ...MORE }
         : (free(area, MORE.width, MORE.height, taken, true) ?? offLine());
-      moreAttached = { rect: at, count: input.attachments - pictured };
-      taken.push(at);
+      const count = input.attachments - pictured;
+      if (at) {
+        moreAttached = { rect: at, count };
+        taken.push(at);
+      } else uncounted = count;
     }
     taken.push(...thumbs);
   }
 
   placePlates((rank) => rank > MUST_SAY);
-  let left = plates.filter((at) => at === null).length + input.counters - counters.length;
+  let left = plates.filter((at) => at === null).length + input.counters - counters.length + uncounted;
   let morePlates: PictureTilePlan["morePlates"] = null;
   if (left > 0) {
     let at = free(area, MORE.width, MORE.height, taken);
@@ -270,8 +281,13 @@ function planWith(
       left += 1;
       at = free(area, MORE.width, MORE.height, taken);
     }
-    morePlates = { rect: at ?? offLine(), count: left };
+    at ??= offLine() ?? offLine(NARROW_MORE);
+    if (at) morePlates = { rect: at, count: left };
+    else if (moreAttached) moreAttached = { ...moreAttached, count: moreAttached.count + left };
+    else morePlates = { rect: offLine(MORE.width, 0)!, count: left };
   }
+  // A sliver says nothing.
+  if (name.width < 12) name = { ...name, width: 0 };
   return {
     stats,
     labelled,

@@ -13,12 +13,14 @@ export const PHONE = { edge: 6, between: 6, pad: 6, gap: 6 } as const;
 /** One row of buttons at the thumb. */
 const BAR = { upright: 56, sideways: 52 } as const;
 const TEAM_ROW = 52;
+/** Held sideways the teammates stand in a column at the end of the hero's mat: a row would leave its cards no height. */
+const TEAM_COLUMN = 100;
 /** The title bar on one row, on a phone too small to be told from an upright one by its width (667 by 375) as well. */
 const SIDEWAYS_CHROME = CHROME_HEIGHT.phoneLandscape;
 /** Under this the two mats no longer fit their rows, and the table scrolls. */
 const TABLE_FLOOR = { upright: 400, sideways: 216 } as const;
 /** While the villain phase stands under the table, it may squeeze the mats this far before they scroll. */
-const DOCKED_FLOOR = { upright: 312, sideways: 158 } as const;
+const DOCKED_FLOOR = { upright: 290, sideways: 158 } as const;
 
 /** Whether the phone is held sideways: an iPhone SE's 667 by 375 is, though it is no wider than a phone. */
 export const isSideways = (viewport: Rect): boolean => viewport.width > viewport.height;
@@ -165,15 +167,14 @@ function sideways({ area, viewport, options }: PlaceInput): PlacedZones {
 
   const heroLeft = villainRight + pad + between + pad;
   const heroRight = area.x + area.width - edge - pad - (options.reviewHandle ?? 0);
-  const teamHeight = options.playerCount > 1 ? TEAM_ROW : 0;
-  const heroInner = inner - (teamHeight > 0 ? teamHeight + gap : 0);
-  const heroUpper = Math.round((heroInner - gap) * 0.54);
+  const cardsRight = options.playerCount > 1 ? heroRight - TEAM_COLUMN - gap : heroRight;
+  const heroUpper = Math.round((inner - gap) * 0.54);
   const me: Rect = { x: heroLeft, y, width: Math.round((heroRight - heroLeft) * 0.31), height: heroUpper };
-  const playArea: Rect = { x: heroLeft, y, width: heroRight - heroLeft, height: heroInner };
+  const playArea: Rect = { x: heroLeft, y, width: cardsRight - heroLeft, height: inner };
   const restY = y + heroUpper + gap;
-  const myPiles: Rect = { x: heroRight - pilesWidth, y: restY, width: pilesWidth, height: y + heroInner - restY };
+  const myPiles: Rect = { x: cardsRight - pilesWidth, y: restY, width: pilesWidth, height: y + inner - restY };
   const team: Rect | null =
-    teamHeight > 0 ? { x: heroLeft, y: y + heroInner + gap, width: heroRight - heroLeft, height: teamHeight } : null;
+    options.playerCount > 1 ? { x: heroRight - TEAM_COLUMN, y: y - 2, width: TEAM_COLUMN, height: inner + 4 } : null;
 
   return {
     zones: { chrome, tabs: null, threat, villain, enemies, encounter, me, playArea, myPiles, team, hand, actionBar },

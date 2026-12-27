@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { rectsOverlap, type Rect } from "./layout.js";
 import {
+  dockAsksInterrupt,
   stepPanelLayout,
   VILLAIN_LOW_DOCK,
   VILLAIN_SHORT_DOCK,
@@ -98,5 +99,30 @@ describe("the side panel's box of choices", () => {
         expect(at.card.y + at.card.height).toBeLessThanOrEqual(at.box.y);
         expect(at.card.height).toBeGreaterThanOrEqual(60);
       }
+  });
+});
+
+describe("whether the dock can ask about interrupts", () => {
+  const WARNING = "This damage is a cost. Unless you take all of it, the thwart won't happen.";
+  const at = (width: number, height: number): Rect => ({ x: 0, y: 0, width, height });
+
+  it("asks about one in the short dock, warning and all, on an upright phone", () => {
+    expect(dockAsksInterrupt(at(375, 158), 1, WARNING)).toBe(true);
+  });
+
+  it("asks about two upright only once it is opened", () => {
+    expect(dockAsksInterrupt(at(375, 158), 2, null)).toBe(false);
+    expect(dockAsksInterrupt(at(375, 192), 2, null)).toBe(true);
+  });
+
+  it("never hides the warning sideways, or squeezes many answers", () => {
+    expect(dockAsksInterrupt(at(667, 88), 1, null)).toBe(true);
+    for (const height of [88, 140]) expect(dockAsksInterrupt(at(667, height), 3, WARNING)).toBe(false);
+    expect(dockAsksInterrupt(at(667, 88), 2, WARNING)).toBe(false);
+    expect(dockAsksInterrupt(at(375, 192), 7, null)).toBe(false);
+  });
+
+  it("keeps a tablet's short dock for three", () => {
+    expect(dockAsksInterrupt(at(820, 158), 3, WARNING)).toBe(true);
   });
 });

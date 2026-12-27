@@ -486,6 +486,9 @@ const beginsVillainPhase = (events: readonly GameEvent[]): boolean =>
     (event) => event.type === "stepChanged" && event.to.phase === "villain" && event.to.kind === "placeThreat",
   );
 
+/** Above the first player token (900), under what moves over the table (990 and up). */
+const TIP_DEPTH = 950;
+
 export class BoardScene extends Phaser.Scene {
   /** Team-Ups present in the latest state (relevant to this game, both characters in play in any form). */
   #teamUps: readonly TeamUpPair[] = [];
@@ -3459,7 +3462,11 @@ export class BoardScene extends Phaser.Scene {
     // The opportunistic-tip toast (guided mode G10e part 2) — after the guide's own lesson surface, so a step's
     // callout (when one happens to be up, though `#tipBlocked()` normally keeps a tip from arming at all then)
     // never sits under it.
+    const underTip = this.children.length;
     this.#tip?.draw(viewport, layout.smallScreen, zones, this.#tipBlocked());
+    // Over the first player token, which stands above the table.
+    for (const part of this.children.list.slice(underTip) as Phaser.GameObjects.Graphics[])
+      if (part.depth === 0) part.setDepth(TIP_DEPTH);
     this.#story?.draw({
       viewport,
       smallScreen: layout.smallScreen,
@@ -3539,6 +3546,8 @@ export class BoardScene extends Phaser.Scene {
     // On a phone the first player's card can be on another tab: the token then sits on that tab (Me or Team).
     const chrome = layout.zones.chrome;
     const tabs = layout.zones.tabs;
+    // With no tabs, on the corner of the log that took the table's place.
+    const log = layout.smallScreen ? layout.zones.log : null;
     const tabIds = PHONE_RAIL_TABS.filter((tab) => tab !== "team" || model.team.length > 0);
     const holderTab = tabIds.indexOf(
       (this.#debugFirstPlayer ?? model.firstPlayerId) === model.perspectiveId ? "me" : "team",
@@ -3551,9 +3560,11 @@ export class BoardScene extends Phaser.Scene {
             width: 24,
             height: 30,
           }
-        : chrome
-          ? firstPlayerFallbackOn(chrome, this.#chromeExtra, this.#turnRowShown, this.#chatShown)
-          : { x: 8, y: 8, width: 40, height: 40 };
+        : log
+          ? { x: log.x + log.width - 34, y: log.y + log.height, width: 28, height: 28 }
+          : chrome
+            ? firstPlayerFallbackOn(chrome, this.#chromeExtra, this.#turnRowShown, this.#chatShown)
+            : { x: 8, y: 8, width: 40, height: 40 };
     this.#firstPlayerToken.draw(
       this,
       this.#debugFirstPlayer ?? model.firstPlayerId,
