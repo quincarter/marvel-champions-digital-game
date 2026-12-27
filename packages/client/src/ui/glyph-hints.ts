@@ -113,6 +113,10 @@ export function specsForShortcuts(
 export class GlyphHints {
   readonly #scene: Phaser.Scene;
   #entries: Entry[] = [];
+  /** The entries whose glyph hangs outside its button, as of the last apply. */
+  readonly #hung = new Set<Entry>();
+  /** The first pass of an apply: other glyphs may still move or hide, so a hanging one looks only at the obstacles. */
+  #settling = false;
   #listeners: ((snapshot: InputHintsSnapshot) => void)[] = [];
   #snapshot: InputHintsSnapshot | null = null;
   readonly #binding: InputHints;
@@ -144,6 +148,7 @@ export class GlyphHints {
   /** Forget every registered hint: call just before the scene destroys its children for a redraw. */
   reset(): void {
     this.#entries = [];
+    this.#hung.clear();
     this.#listeners = [];
     this.#legend = null;
   }
@@ -351,7 +356,14 @@ export class GlyphHints {
     const snapshot = this.#snapshot;
     if (!snapshot) return;
     for (const listener of this.#listeners) listener(snapshot);
+    // Hanging glyphs give way to one another, so they are placed once it is settled which of the rest show and where.
+    this.#hung.clear();
+    this.#settling = true;
     for (const entry of this.#entries) this.#applyEntry(entry, snapshot);
+    this.#settling = false;
+    const hanging = [...this.#hung];
+    for (const entry of hanging) this.#hide(entry);
+    for (const entry of hanging) this.#applyEntry(entry, snapshot);
     this.#syncLegend();
   }
 
@@ -402,16 +414,21 @@ export class GlyphHints {
       full: glyph.fullWidth,
       openness: snapshot.openness,
       height,
-      free: (spot) =>
-        hangIsClear(spot, this.#obstacles()) &&
-        hangIsClear(
-          spot,
-          this.#entries.flatMap(({ glyph: other, height: base }) =>
-            other && other !== glyph && other.active && other.visible
-              ? [glyphRect(other, other.glyphWidth, scaledGlyphHeight(base, snapshot.settings.glyphSize))]
-              : [],
-          ),
-        ),
+      free: (spot) => {
+        this.#hung.add(entry);
+        if (!hangIsClear(spot, this.#obstacles())) return false;
+        return (
+          this.#settling ||
+          hangIsClear(
+            spot,
+            this.#entries.flatMap(({ glyph: other, height: base }) =>
+              other && other !== glyph && other.active && other.visible
+                ? [glyphRect(other, other.glyphWidth, scaledGlyphHeight(base, snapshot.settings.glyphSize))]
+                : [],
+            ),
+          )
+        );
+      },
     });
     if (!placed) {
       this.#hide(entry);
