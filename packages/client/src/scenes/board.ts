@@ -2691,6 +2691,7 @@ export class BoardScene extends Phaser.Scene {
       ...(chromeExtra + storyRow > 0 ? { chromeExtra: chromeExtra + storyRow } : {}),
       playerCount: model.team.length + 1,
       neutralArea: model.scenarioPlayAreas.some((area) => area.neutral),
+      scenarioArea: model.scenarioPlayAreas.length > 0,
       // The open log or mission card takes the tab area; the tab under it comes back when it shuts.
       activeTab: this.#sidePanelOpen() ? "log" : this.#activeTab,
       ...(guideRail ? { guideRail } : {}),

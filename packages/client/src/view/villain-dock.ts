@@ -120,7 +120,7 @@ export function villainDockRects(
     case "band": {
       // Down to the player band: the hero and the play area are what the player answers with.
       const playerTop = Math.min(zones.me?.y ?? bottom, zones.playArea?.y ?? bottom, hand.y);
-      const left = Math.min(zones.me?.x ?? viewport.x, hand.x);
+      const left = Math.min(zones.me?.x ?? viewport.x, layout.tableWindow.x);
       return {
         panel: { x: left, y: top, width: viewport.x + viewport.width - left, height: Math.max(0, playerTop - 8 - top) },
         footer: null,

@@ -262,6 +262,8 @@ export interface LayoutOptions {
    * environments on a short table, out of the player band's spare room.
    */
   readonly neutralArea?: boolean;
+  /** The scenario has a play area of its own at the foot of the enemies (`splitMissionArea`), neutral or not. */
+  readonly scenarioArea?: boolean;
   /**
    * Which phone tab is showing. Ignored by a table without tabs, but for `"log"`: on a small screen the open log or
    * mission card takes the table's place whatever the layout (`table-layouts/board-layout.ts`).

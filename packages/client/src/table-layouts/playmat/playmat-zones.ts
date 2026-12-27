@@ -24,6 +24,8 @@ const TABLET: Spacing = { edge: 16, between: 12, pad: 12, gap: 14 };
 const COMPACT_ROW = { min: 72, max: 96 } as const;
 const NEUTRAL_AREA_FLOOR = 270;
 const ENEMIES_MIN_WIDTH = 48;
+/** A mission area's own floor and the gap over it (`splitMissionArea`). */
+const SCENARIO_AREA_ROOM = 158;
 
 const cardWidth = (height: number): number => Math.round(height * CARD_ASPECT);
 
@@ -120,20 +122,22 @@ export function tallZones({ formFactor, area, viewport, options }: PlaceInput): 
   const tableWindow: Rect = { x: area.x, y: windowTop, width: area.width, height: hand.y - windowTop };
   const top = windowTop + between / 2;
   const tableHeight = Math.round((actionBar.y - baseHand - top - between / 2) * scale);
-  const villainMat = Math.round((tableHeight - between) / 2);
-  const heroMat = tableHeight - villainMat - between;
+  const heroMat = Math.round((tableHeight - between) / 2);
 
   const left = area.x + edge + pad;
   const right = area.x + area.width - edge - pad;
-  const inner = villainMat - pad * 2;
-  const upper = Math.round(inner * 0.56);
+  const usual = tableHeight - heroMat - between - pad * 2;
+  const upper = Math.round(usual * 0.56);
   const lowerY = top + pad + upper + gap;
-  const lower = inner - upper - gap;
+  const usualLower = usual - upper - gap;
+  // A scenario's own area lies under the enemies: their row grows by it, and the table scrolls to show it all.
+  const lower = usualLower + (options.scenarioArea ? SCENARIO_AREA_ROOM : 0);
+  const villainMat = upper + gap + lower + pad * 2;
   const villainWidth = cardWidth(upper) + 24;
   const villain: Rect = { x: right - villainWidth, y: top + pad, width: villainWidth, height: upper };
   const threat: Rect = { x: left, y: top + pad, width: villain.x - gap - left, height: upper };
   // Two piles side by side at the foot of each mat.
-  const pilesWidth = cardWidth(lower) * 2 + gap;
+  const pilesWidth = cardWidth(usualLower) * 2 + gap;
   const encounter: Rect = { x: right - pilesWidth, y: lowerY, width: pilesWidth, height: lower };
   const enemies: Rect = { x: left, y: lowerY, width: encounter.x - gap - left, height: lower };
 
@@ -147,16 +151,15 @@ export function tallZones({ formFactor, area, viewport, options }: PlaceInput): 
   const playX = me.x + me.width + gap;
   const heroLowerY = heroTop + heroUpper + gap;
   const heroLower = heroRoom - heroUpper - gap;
-  const myPilesWidth = cardWidth(heroLower) * 2 + gap;
-  const myPiles: Rect = { x: left, y: heroLowerY, width: myPilesWidth, height: heroLower };
-  const playArea: Rect = { x: playX, y: heroTop, width: right - handle - playX, height: heroUpper };
+  const myPiles: Rect = { x: left, y: heroLowerY, width: me.width, height: heroLower };
+  const playArea: Rect = { x: playX, y: heroTop, width: right - handle - playX, height: heroRoom };
   const team: Rect | null =
     teamHeight > 0 ? { x: left, y: heroTop + heroRoom + gap, width: right - handle - left, height: teamHeight } : null;
 
   return {
     zones: { chrome, tabs: null, threat, villain, enemies, encounter, me, playArea, myPiles, team, hand, actionBar },
     tableWindow,
-    contentHeight: top + tableHeight + between / 2 - windowTop,
+    contentHeight: top + villainMat + between + heroMat + between / 2 - windowTop,
     looseCards: true,
     basics,
   };

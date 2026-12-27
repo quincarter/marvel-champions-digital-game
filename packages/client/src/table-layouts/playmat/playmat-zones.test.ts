@@ -1,8 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { formFactorFor, rectsOverlap, type LayoutOptions, type Rect } from "../../view/layout.js";
+import { boardLayout } from "../board-layout.js";
+import { chooseTableLayout, currentTableLayout, DEFAULT_TABLE_LAYOUT_ID } from "../index.js";
 import { isPlayed, LAYOUT_CASES } from "../layout-cases.js";
-import type { PlacedZones } from "../table-layout.js";
-import { tallZones, wideZones } from "./playmat-zones.js";
+import type { PlaceInput } from "../table-layout.js";
+import { playmatLayout } from "./playmat-layout.js";
+import { matRects } from "./playmat-zones.js";
+
+const onPhone = currentTableLayout();
+const playmat = playmatLayout(onPhone);
 
 const SCREENS: readonly (readonly [string, number, number])[] = [
   ["desktop", 1440, 900],
@@ -14,36 +20,36 @@ const SCREENS: readonly (readonly [string, number, number])[] = [
   ["small tablet upright", 768, 1024],
 ];
 
-function placed(
-  width: number,
-  height: number,
-  options: LayoutOptions,
-): { readonly at: PlacedZones; readonly area: Rect } {
+function inputFor(width: number, height: number, options: LayoutOptions): PlaceInput {
   const viewport: Rect = { x: 0, y: 0, width, height };
-  const formFactor = formFactorFor(width, height);
   const left = options.guideRail?.width ?? 0;
-  const area: Rect = { ...viewport, x: left, width: width - left - (options.villainDock ?? 0) };
   const { activeTab: _tab, ...rest } = options;
-  const place = formFactor === "tabletPortrait" ? tallZones : wideZones;
-  return { at: place({ formFactor, viewport, area, options: rest }), area };
+  return {
+    formFactor: formFactorFor(width, height),
+    viewport,
+    area: { ...viewport, x: left, width: width - left - (options.villainDock ?? 0) },
+    options: rest,
+  };
 }
 
 describe.each(SCREENS)("the cards on the two mats: %s", (_name, width, height) => {
   const formFactor = formFactorFor(width, height);
-  const cases = Object.entries(LAYOUT_CASES).filter(([, options]) => isPlayed(formFactor, options));
+  const cases = Object.entries({ ...LAYOUT_CASES, "mission area": { playerCount: 1, scenarioArea: true } }).filter(
+    ([, options]) => isPlayed(formFactor, options),
+  );
 
   it.each(cases)("lays no zone over another or off the table: %s", (_case, options) => {
-    const { at, area } = placed(width, height, options);
-    const { chrome: _chrome, hand, actionBar, ...table } = at.zones;
-    const onTable = Object.entries(table).filter((zone): zone is [string, Rect] => zone[1] !== null);
-    for (const group of [
-      onTable,
-      [
-        ["hand", hand],
-        ["actionBar", actionBar],
-        ["basics", at.basics!],
-      ] as const,
-    ]) {
+    const input = inputFor(width, height, options);
+    const { area } = input;
+    const at = playmat.place(input);
+    const { chrome: _chrome, hand, actionBar, ...rest } = at.zones;
+    const table = Object.entries(rest).filter((zone): zone is [string, Rect] => zone[1] !== null);
+    const pinned: [string, Rect][] = [
+      ["hand", hand],
+      ["actionBar", actionBar],
+      ["basics", at.basics!],
+    ];
+    for (const group of [table, pinned]) {
       group.forEach(([name, rect], index) => {
         expect(rect.width, name).toBeGreaterThan(30);
         expect(rect.x, name).toBeGreaterThanOrEqual(area.x);
@@ -52,7 +58,49 @@ describe.each(SCREENS)("the cards on the two mats: %s", (_name, width, height) =
           expect(rectsOverlap(rect, against), `${name} over ${other}`).toBe(false);
       });
     }
-    for (const [name, rect] of onTable)
+    for (const [name, rect] of table) {
+      expect(rect.height, name).toBeGreaterThan(50);
+      expect(rect.y, name).toBeGreaterThanOrEqual(at.tableWindow.y);
       expect(rect.y + rect.height - at.tableWindow.y, name).toBeLessThanOrEqual(at.contentHeight);
+    }
+  });
+});
+
+it("gives a scenario's own area room under the enemies on an upright tablet, and scrolls to it", () => {
+  const plain = playmat.place(inputFor(768, 1024, { playerCount: 1 }));
+  const mission = playmat.place(inputFor(768, 1024, { playerCount: 1, scenarioArea: true }));
+  // A mission area's strip is 150 tall at the least, and the enemies keep the row they had above it.
+  expect(mission.zones.enemies!.height - plain.zones.enemies!.height).toBeGreaterThanOrEqual(150);
+  expect(mission.contentHeight).toBeGreaterThan(mission.tableWindow.height);
+});
+
+it.each([
+  ["upright", 375, 667],
+  ["sideways", 860, 360],
+])("leaves a phone held %s to the layout it is handed", (_way, width, height) => {
+  const input = inputFor(width, height, { playerCount: 2 });
+  expect(playmat.place(input)).toEqual(onPhone.place(input));
+});
+
+describe("the mats", () => {
+  const screen = (width: number, height: number): Rect => ({ x: 0, y: 0, width, height });
+  afterEach(() => chooseTableLayout(DEFAULT_TABLE_LAYOUT_ID));
+
+  it.each(SCREENS)("lie side by side under their own cards alone: %s", async (_name, width, height) => {
+    await chooseTableLayout("playmat");
+    for (const options of [{ playerCount: 1 }, { playerCount: 4 }, { playerCount: 2, cardScale: 1.5 }]) {
+      const { villain, hero } = matRects(boardLayout(screen(width, height), options));
+      expect(rectsOverlap(villain!, hero!)).toBe(false);
+      for (const mat of [villain!, hero!]) {
+        expect(mat.x).toBeGreaterThanOrEqual(0);
+        expect(mat.x + mat.width).toBeLessThanOrEqual(width);
+      }
+    }
+  });
+
+  it("are gone while the open log covers an upright tablet", async () => {
+    await chooseTableLayout("playmat");
+    const layout = boardLayout(screen(820, 1180), { playerCount: 1, activeTab: "log" });
+    expect(matRects(layout)).toEqual({ villain: null, hero: null });
   });
 });

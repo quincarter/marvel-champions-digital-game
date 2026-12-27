@@ -72,12 +72,12 @@ export const ACTION_TO_BASIC: Readonly<Record<"flip" | "thwart" | "attack" | "en
 
 /** `LessonAnchor` zone ids (`docs/guided-mode.md` §4 G4c, and the tutorial's own `guide/tutorial-lessons.ts`), mapped
  * to `view/layout.ts`'s `ZoneName`. More than one id can share a zone — `mainScheme` and `sideSchemes` are both
- * drawn in the `threat` band, `villain` and `minions` both in `enemies` — because the lesson content names the
+ * drawn in the `threat` band — because the lesson content names the
  * thing being taught, not the zone that happens to hold it. */
 const ZONE_ID_TO_NAME: Readonly<Record<string, ZoneName>> = {
   mainScheme: "threat",
   sideSchemes: "threat",
-  villain: "enemies",
+  villain: "villain",
   minions: "enemies",
   encounter: "encounter",
   me: "me",
@@ -142,9 +142,11 @@ export function resolveAnchor(
 }
 
 function resolveZoneAnchor(id: string, viewport: Rect, layoutOptions: LayoutOptions): ResolvedAnchor | null {
-  const zoneName = ZONE_ID_TO_NAME[id];
-  if (!zoneName) return null;
+  const named = ZONE_ID_TO_NAME[id];
+  if (!named) return null;
   const current = boardLayout(viewport, layoutOptions);
+  // The villain stands among the enemies on a table that gives it no spot of its own.
+  const zoneName = named === "villain" && !current.zones.villain ? "enemies" : named;
   const currentRect = current.zones[zoneName];
   if (currentRect) return { rect: currentRect, tab: null };
   if (!current.tabbed) return null; // Not a tab problem — this form factor never shows the zone at all (e.g. `team` solo).
