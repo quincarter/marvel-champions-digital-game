@@ -1,0 +1,98 @@
+import { expect, test, type Page } from "@playwright/test";
+import { pressAt, settle, trackPageErrors, waitFor } from "../../helpers.js";
+import { villainDebugRect } from "../../overlay-helpers.js";
+import { PAD, installPad, padTap, padWake } from "../../pad-e2e-helpers.js";
+import { gameFacts } from "../../wave6-helpers-b.js";
+import { keepLayout, rectOf } from "./helpers.js";
+
+/**
+ * Naming a defender on Face-off (#659): the characters who can take the hit are picked on the table itself, by a press
+ * or with the pad, and the step panel's button then sends them. From `?screen=villain-interrupt`, a real Rhino game
+ * paused on Spider-Man's Spider-Sense.
+ */
+
+const heroExhausted = (page: Page) =>
+  gameFacts<boolean>(page, "(s) => s.game.instances[s.game.players[0].identity.instanceId].exhausted");
+
+/** Plays on until Rhino's attack asks who takes the hit, with the way of pressing that `press` is. */
+async function reachDefend(page: Page, press: (control: string) => Promise<void>): Promise<void> {
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "mc-settings",
+      JSON.stringify({ version: 1, villainAutoAdvance: "off", flipEncounterCards: false, holdEncounterCards: false }),
+    ),
+  );
+  await keepLayout(page);
+  await page.goto("/?screen=villain-interrupt");
+  for (const control of ["startRect", "resolveRect", "answerRect"]) {
+    await waitFor(() => villainDebugRect(page, control), control, 30_000);
+    // A question that has only just come up ignores a stray press (#253): press until it is taken.
+    await waitFor(
+      async () => {
+        await press(control);
+        await page.waitForTimeout(400);
+        return (await villainDebugRect(page, control)) ? null : true;
+      },
+      `${control} to answer`,
+      15_000,
+    );
+  }
+  await waitFor(
+    () =>
+      page.evaluate(
+        () =>
+          (
+            window as unknown as { __mcVillainPhaseDebug: { defendOptionIds(): string[] } }
+          ).__mcVillainPhaseDebug.defendOptionIds().length > 1 || null,
+      ),
+    "the question who takes the hit",
+    15_000,
+  );
+  await settle(page, { quietMs: 300, maxMs: 2000 });
+}
+
+for (const [name, width, height] of [
+  ["a wide screen", 1440, 900],
+  ["a tablet", 1180, 820],
+  ["an upright tablet", 820, 1180],
+] as const)
+  test(`on ${name} a press on your hero's side makes them the defender`, async ({ page }) => {
+    test.setTimeout(120_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width, height });
+    const press = async (control: string) => {
+      const rect = await villainDebugRect(page, control);
+      if (rect) await pressAt(page, rect.x + rect.width / 2, rect.y + rect.height / 2);
+    };
+    await reachDefend(page, press);
+    expect(await heroExhausted(page)).toBe(false);
+
+    const hero = await rectOf(page, "me");
+    await pressAt(page, hero.x + hero.width * 0.4, hero.y + hero.height * 0.3);
+    await waitFor(() => villainDebugRect(page, "confirmRect"), "the button that sends them");
+    await settle(page, { quietMs: 300, maxMs: 2000 });
+    await press("confirmRect");
+    await waitFor(async () => ((await heroExhausted(page)) ? true : null), "the hero to exhaust to defend", 15_000);
+    expect(errors).toEqual([]);
+  });
+
+test("a pad alone picks the defender on the table", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = trackPageErrors(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await installPad(page);
+  await reachDefend(page, async (control) => {
+    await padWake(page);
+    await padTap(page, control === "resolveRect" ? PAD.x : PAD.a);
+  });
+  await padWake(page);
+  // Taking the hit comes first, then the one character who can defend.
+  await padTap(page, PAD.right);
+  await padTap(page, PAD.right);
+  await padTap(page, PAD.a);
+  await waitFor(() => villainDebugRect(page, "confirmRect"), "the button that sends them");
+  await settle(page, { quietMs: 300, maxMs: 2000 });
+  await padTap(page, PAD.start);
+  await waitFor(async () => ((await heroExhausted(page)) ? true : null), "the hero to exhaust to defend", 15_000);
+  expect(errors).toEqual([]);
+});

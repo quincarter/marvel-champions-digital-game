@@ -23,7 +23,7 @@
 import type Phaser from "phaser";
 import { HoldGesture, INSPECT_HOLD_MS } from "../view/hold-gesture.js";
 import { noteHold } from "./hold-debug.js";
-import { noteTapFired, registerTap, tapId } from "./tap.js";
+import { noteTapFired, registerTap, releaseIsVoid, tapId } from "./tap.js";
 
 export interface HoldTargetHandlers {
   /** A release that was not a hold, a right-click, a drag or a cancelled touch. */
@@ -82,6 +82,8 @@ export function bindHoldTarget(scene: Phaser.Scene, zone: Phaser.GameObjects.Zon
     const began = gesture.down(pointer.x, pointer.y, pointer.rightButtonDown());
     noteHold(`phaser down (${began}${key ? `, ${key}` : ""})`);
     if (onDrag) followDrag(scene, pointer, gesture, onDrag, onDragEnd);
+    // A finger that swipes out and back to where it began was not a tap, in a row or not.
+    else if (pointer.wasTouch) followDrag(scene, pointer, gesture, () => {}, undefined);
     if (began === "inspect") onInspect?.();
     else if (onPress?.()) return gesture.caught();
     if (began !== "arm") return;
@@ -117,6 +119,8 @@ export function bindHoldTarget(scene: Phaser.Scene, zone: Phaser.GameObjects.Zon
     zone,
     () => (key !== undefined ? `hold:${key}` : tapId("hold", bounds)),
     (pointer) => {
+      // A cancelled touch comes through as a release here too.
+      if (releaseIsVoid(scene, pointer)) return;
       const press = livePresses.get(pointer);
       if (press && press.downTime === pointer.downTime && press.key === key) {
         livePresses.delete(pointer);

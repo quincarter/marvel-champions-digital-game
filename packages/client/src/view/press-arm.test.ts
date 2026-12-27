@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isTouchEcho, ownsPress, PressArm, TAP_SLOP_PX } from "./press-arm.js";
+import { isTouchEcho, ownsPress, PressArm, TapTracker, TAP_SLOP_PX } from "./press-arm.js";
 
 describe("PressArm", () => {
   it("does not count a bare pointer-up as a click", () => {
@@ -114,5 +114,25 @@ describe("ownsPress", () => {
     expect(ownsPress({ registered: false, shield: null }, [7])).toBe(true);
     expect(ownsPress({ registered: true, shield: null }, [7])).toBe(false);
     expect(ownsPress(null, [7])).toBe(false);
+  });
+});
+
+describe("TapTracker.strayed", () => {
+  const at = { x: 100, y: 100 };
+  const here = { id: "btn", foreign: false };
+  const after = (touch: boolean, path: readonly number[]): boolean => {
+    const tracker = new TapTracker();
+    tracker.down(1, here, at, 0, touch, 5);
+    for (const x of path) tracker.move(1, { x, y: at.y }, here);
+    return tracker.strayed(1, 5);
+  };
+
+  it("is a finger that left the slop, though it came back", () => {
+    expect(after(true, [160, 100])).toBe(true);
+    expect(after(true, [106, 100])).toBe(false);
+  });
+
+  it("is never a mouse, whose own rule is leaving the control", () => {
+    expect(after(false, [160, 100])).toBe(false);
   });
 });
