@@ -208,7 +208,10 @@ export class SetupTable {
   #gone = false;
   #cueLog: SetupCueName[] = [];
   /** Hears each named moment as it passes (sounds, later); a skipped motion says nothing. */
-  onCue: (cue: SetupCueName) => void = () => {};
+  /** Makes a cue's sound; what it returns cuts the sound short. */
+  onCue: (cue: SetupCueName) => () => void = () => () => {};
+  /** The running motion's sounds, to stop with it when it is skipped. */
+  #hush: (() => void)[] = [];
 
   constructor(host: SetupTableHost) {
     this.#host = host;
@@ -341,7 +344,12 @@ export class SetupTable {
   /** Jumps to the end of the running motion. */
   finish(): void {
     if (!this.#motion || !this.#pose || this.#justQueued) return;
+    this.#silence();
     this.#complete();
+  }
+
+  #silence(): void {
+    for (const stop of this.#hush.splice(0)) stop();
   }
 
   #complete(): void {
@@ -350,6 +358,8 @@ export class SetupTable {
     this.#motion = null;
     this.#pose = null;
     this.#cues = [];
+    // Shown to its end, its last sound rings out.
+    this.#hush = [];
     if (done.kind === "closing") {
       this.#host.leaveForBoard();
       return;
@@ -377,7 +387,7 @@ export class SetupTable {
     const elapsed = now - this.#startedAt;
     for (const cue of cuesBetween(this.#cues, this.#passed, elapsed)) {
       this.#cueLog.push(cue);
-      this.onCue(cue);
+      this.#hush.push(this.onCue(cue));
     }
     this.#passed = elapsed;
     if (elapsed >= this.#total) this.#complete();
@@ -760,6 +770,7 @@ export class SetupTable {
       openingPlan({
         // The sides are in before a card is held up.
         groundMs: sideParts.length > 0 ? Math.max(groundMs, SIDES_IN_MS) : groundMs,
+        sides: sideParts.length > 0,
         held: held.length,
         lands: landing.length,
         shown: shown.length,
@@ -1034,6 +1045,7 @@ export class SetupTable {
 
   destroy(): void {
     this.#gone = true;
+    this.#silence();
     this.#tools?.hints.dispose();
     this.#tools?.scenery?.destroy();
     this.#motion = null;
