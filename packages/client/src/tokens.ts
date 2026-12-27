@@ -1,7 +1,7 @@
 /**
  * The one place the design system lives, as plain data.
  *
- * Every value is transcribed from `Marvel Champions game screens/Components.dc.html`
+ * Every value is transcribed from `MC-digital-design/game-screens/canvases/Components.dc.html`
  * (the design canvas that is the source of truth for the client's look). Colors
  * are Phaser-style `0xRRGGBB` numbers with a `css` twin for the few DOM-backed
  * bits (rexUI's text input, the page background). Nothing here imports Phaser,

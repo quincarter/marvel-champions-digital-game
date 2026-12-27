@@ -11,7 +11,7 @@ Started 2026-09-26 on `claude/guided-mode-designs-491431`.
 
 ## 1. Sources
 
-**Designs** (rendered tiles, no `.dc.html` source in the repo):
+**Designs** (also in [MC-digital-design](https://github.com/quincarter/MC-digital-design), `game-screens/screens/guided-*/`, with their canvases):
 
 - `artifacts/design-screenshots/individual/guided-phone.dc/`: P01 choose guidance, P02 how to win, P03 spotlight
   threat, P04 paying for cards, P05 villain phase, P06 safety net, P07 debrief.

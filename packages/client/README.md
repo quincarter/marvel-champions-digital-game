@@ -66,7 +66,7 @@ changing shape.
 ## Design source
 
 Every colour, type role, border weight, opacity step and touch target in
-`tokens.ts` is transcribed from `Marvel Champions game screens/Components.dc.html`.
+`tokens.ts` is transcribed from `Components.dc.html` in [MC-digital-design](https://github.com/quincarter/MC-digital-design) (`game-screens/canvases/`).
 The rules that settle arguments live there too, and the code follows them:
 
 - **One red per screen** — Hero Red marks the single forward action, plus the
