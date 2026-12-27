@@ -66,6 +66,9 @@ export type CustomSpecs = (
   pickHeld: PickModifier | null,
 ) => readonly GlyphSpec[] | null;
 
+/** Whether a hanging glyph may go at `spot`: clear of the scene's obstacles and of every other glyph showing. */
+type Free = (spot: Rect) => boolean;
+
 interface Entry {
   readonly ids: readonly ShortcutId[];
   readonly custom: CustomSpecs | null;
@@ -74,7 +77,13 @@ interface Entry {
   readonly height: number;
   glyph: McInputGlyph | null;
   /** The point for the glyph at its current size (`height` is the scaled one), or null to draw nothing (no room, or it would cover something). */
-  readonly place: (size: { width: number; full: number; openness: number; height: number }) => Placed | null;
+  readonly place: (size: {
+    width: number;
+    full: number;
+    openness: number;
+    height: number;
+    free: Free;
+  }) => Placed | null;
   readonly word: Phaser.GameObjects.Text | null;
   /** Only while this holds for the input in use (a glyph must not promise what the key would not do). */
   readonly when: ((set: GlyphSet) => boolean) | null;
@@ -222,13 +231,14 @@ export class GlyphHints {
               },
             }
           : {}),
-      place: ({ width, full, openness, height }) => {
+      place: ({ width, full, openness, height, free }) => {
         const beside = glyphBesideLabel(rect, button.labelBox, full, width, openness);
         if (beside) return beside;
         // Too narrow for the pair: hung just outside, below the button or above at the screen's edge, if clear.
         const view = this.#scene.scale.gameSize;
-        const point = glyphOutsideButton(rect, width, height, { x: 0, y: 0, width: view.width, height: view.height });
-        return hangIsClear(glyphRect(point, width, height), this.#obstacles()) ? point : null;
+        const viewport = { x: 0, y: 0, width: view.width, height: view.height };
+        const point = glyphOutsideButton(rect, width, height, viewport);
+        return free(glyphRect(point, width, height)) ? point : null;
       },
       when: options.when ?? null,
       shift: (dx) => {
@@ -392,6 +402,16 @@ export class GlyphHints {
       full: glyph.fullWidth,
       openness: snapshot.openness,
       height,
+      free: (spot) =>
+        hangIsClear(spot, this.#obstacles()) &&
+        hangIsClear(
+          spot,
+          this.#entries.flatMap(({ glyph: other, height: base }) =>
+            other && other !== glyph && other.active && other.visible
+              ? [glyphRect(other, other.glyphWidth, scaledGlyphHeight(base, snapshot.settings.glyphSize))]
+              : [],
+          ),
+        ),
     });
     if (!placed) {
       this.#hide(entry);
