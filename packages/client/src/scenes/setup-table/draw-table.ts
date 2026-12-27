@@ -17,6 +17,8 @@ import { unreadChatCount } from "../../view/room-chat-unread.js";
 import { tableViewOffered } from "../../view/table-view-model.js";
 import { t } from "../../i18n/translate.js";
 import { setupLayoutOptions } from "../../view/board-layout-options.js";
+import { barHoldsRoom, shortTurnKey } from "../../view/loose-online.js";
+import { inRoomGame } from "../../view/whose-turn.js";
 import { hostPromptEntry } from "../../view/room-host-prompt.js";
 import { cardSizeFactor } from "../../settings.js";
 import { boardLayout } from "../../table-layouts/board-layout.js";
@@ -27,7 +29,7 @@ import { GlyphHints } from "../../ui/glyph-hints.js";
 import { paintDotGrid, type McButton } from "../../ui/widgets.js";
 import { boardModel, type BoardModel, type CharacterPanel } from "../../view/board-model.js";
 import { setAsideFooterHeight, setAsideLines, splitSetAside } from "../../view/encounter-pile-layout.js";
-import { scrollLayout, type BoardLayout, type Rect } from "../../view/layout.js";
+import { formFactorFor, scrollLayout, type BoardLayout, type Rect } from "../../view/layout.js";
 import { withSeedLine, type LogState } from "../../view/log-lines.js";
 import { logTickerOf } from "../../view/log-dock.js";
 import { splitMissionArea, splitNeutralTab } from "../../view/mission-area-layout.js";
@@ -113,12 +115,21 @@ export function tableModel(game: GameState, seat: PlayerId): BoardModel {
   );
 }
 
+/** The Board's own rule for telling the room on the title bar: setup only ever draws a table of loose cards. */
+const onBarAt = (model: Pick<BoardModel, "competitive">, viewport: Rect): boolean =>
+  !model.competitive &&
+  barHoldsRoom(
+    { looseCards: true, formFactor: formFactorFor(viewport.width, viewport.height) },
+    inRoomGame(roomState()) || watchBadgeOf(liveStatus()) !== null,
+  );
+
 function tableRows(model: BoardModel, viewport: Rect) {
   const session = appSession();
   const { game, config } = session.store.state;
   return setupLayoutOptions({
     model,
     viewport,
+    onBar: onBarAt(model, viewport),
     room: roomState(),
     game: game ?? null,
     hostPrompt: hostPromptEntry(),
@@ -356,7 +367,18 @@ export function drawTable(input: DrawTableInput): DrawnTable {
   let menu: Rect | null = null;
   drawChrome(scene, zones.chrome, model, {
     onLogRect: (rect) => (slot = rect),
-    ...(roomView.turn ? { turn: { text: t(roomView.turn.key, roomView.turn.params), tone: roomView.turn.tone } } : {}),
+    ...(roomView.turn
+      ? {
+          turn: {
+            text: t(
+              onBarAt(model, viewport) ? shortTurnKey(roomView.turn.key) : roomView.turn.key,
+              roomView.turn.params,
+            ),
+            tone: roomView.turn.tone,
+          },
+        }
+      : {}),
+    ...(onBarAt(model, viewport) ? { onBar: { notice: null, onNoticeRect: () => {} } } : {}),
     ...(storyRow > 0 ? { storyRow } : {}),
     notSaving: appSession().store.state.saveError !== null,
     // The bar holds the Board's controls where the Board has them; setup answers none of these.

@@ -275,6 +275,8 @@ export interface BoardDrawContext {
   readonly attackBarTags?: ReadonlyMap<InstanceId, string> | undefined;
   /** A villain phase is replaying: the action bar has no End turn or Undo to offer until it closes. */
   readonly actionsHeld?: boolean;
+  /** A table of loose cards online while another seat is to act: End turn reads "Waiting". */
+  readonly waitingOnTurn?: boolean;
   /** A replay is being watched (#693): no action bar, the transport sits over its zone. */
   readonly replay?: boolean;
   /** While the villain phase is up: when each hand card can answer it (`view/villain-hand-tags.ts`), set by that scene. */

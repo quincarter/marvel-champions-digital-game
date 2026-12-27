@@ -20,6 +20,7 @@ import {
 import { podStripHeight, podStripOf, type PodStrip } from "./pod-strip.js";
 import type { HostPromptEntry } from "./room-host-prompt.js";
 import { promptViewOf, roomChatOn, roomPromptsOf, type PromptView } from "./room-prompts.js";
+import { roomPromptKey } from "./loose-online.js";
 import { storyRowOf } from "./story-bubble-model.js";
 import { actingOf, inRoomGame, whoseTurnOf, type TurnLine } from "./whose-turn.js";
 
@@ -38,11 +39,14 @@ export function roomViewOf(input: {
   /** Seats the host chose to wait on. */
   readonly waiting: ReadonlySet<string>;
   readonly hostPrompt: HostPromptEntry | null;
+  /** A prompt the title bar has had its say on (`roomPromptKey`), left out so the next one is first. */
+  readonly passedOver?: string | null;
 }): RoomView {
-  const { room, game, replay, waiting, hostPrompt } = input;
+  const { room, game, replay, waiting, hostPrompt, passedOver = null } = input;
   if (!inRoomGame(room)) return { turn: null, prompt: null, chatOn: false };
   const acting = actingOf(game);
-  const prompts = replay ? [] : roomPromptsOf(room, acting, waiting, hostPrompt);
+  const listed = replay ? [] : roomPromptsOf(room, acting, waiting, hostPrompt);
+  const prompts = passedOver === null ? listed : listed.filter((prompt) => roomPromptKey(prompt) !== passedOver);
   return {
     turn: whoseTurnOf(room, acting),
     prompt: promptViewOf(prompts, room),
@@ -78,6 +82,8 @@ export function chromeRowsOf(input: {
   readonly competitive: BoardModel["competitive"];
   readonly podStrip: PodStrip | CompetitiveStrip | null;
   readonly podStuck: boolean;
+  /** The room is told on the title bar (`view/loose-online.ts`): no whose-turn or question row under it. */
+  readonly onBar?: boolean;
 }): {
   readonly competitiveTurn: { readonly text: string; readonly tone: "mine" | "other" } | null;
   readonly stuckPrompt: boolean;
@@ -89,10 +95,18 @@ export function chromeRowsOf(input: {
     ? { text: competitive.turnLine, tone: competitive.inactive ? ("other" as const) : ("mine" as const) }
     : null;
   const stuckPrompt = roomView.prompt === null && podStuck;
-  const turnRow = Boolean(roomView.turn || competitiveTurn);
+  // Competitive's line names both sides and keeps its own row.
+  const turnRow = Boolean((roomView.turn && !input.onBar) || competitiveTurn);
   const chromeExtra =
     (turnRow ? TURN_ROW_HEIGHT : 0) +
-    (roomView.prompt ? promptRowHeight(roomView.prompt.actions.length) : stuckPrompt ? PROMPT_ROW_HEIGHT : 0) +
+    // Epic never draws loose cards (`tableLayoutFor`), so its stuck notice is always a row of its own.
+    (roomView.prompt
+      ? input.onBar
+        ? 0
+        : promptRowHeight(roomView.prompt.actions.length)
+      : stuckPrompt
+        ? PROMPT_ROW_HEIGHT
+        : 0) +
     podStripHeight(podStrip, POD_LINE, 44);
   return { competitiveTurn, stuckPrompt, turnRow, chromeExtra };
 }
@@ -139,6 +153,7 @@ export function setupLayoutOptions(input: {
   readonly cardScale: number;
   readonly now: number;
   readonly nameOf: (cardId: string) => string;
+  readonly onBar?: boolean;
 }): { readonly options: LayoutOptions; readonly roomView: RoomView; readonly storyRow: number } {
   const { model, viewport, room, game, hostPrompt, campaign, guidedRun, cardScale, now, nameOf } = input;
   const roomView = roomViewOf({ room, game, replay: false, waiting: new Set(), hostPrompt });
@@ -149,6 +164,7 @@ export function setupLayoutOptions(input: {
     competitive: model.competitive,
     podStrip,
     podStuck: podStuckIn(room),
+    ...(input.onBar ? { onBar: true } : {}),
   });
   const storyRow = storyRowFor(campaign, viewport);
   const form = formFactorFor(viewport.width, viewport.height);

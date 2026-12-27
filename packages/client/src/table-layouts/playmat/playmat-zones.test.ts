@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { formFactorFor, rectsOverlap, type LayoutOptions, type Rect } from "../../view/layout.js";
+import { transportLayout } from "../../view/replay-transport-model.js";
 import { boardLayout } from "../board-layout.js";
 import { chooseTableLayout, currentTableLayout, DEFAULT_TABLE_LAYOUT_ID } from "../index.js";
 import { isPlayed, LAYOUT_CASES } from "../layout-cases.js";
@@ -111,6 +112,29 @@ it.each([
 ])("leaves a phone held %s to the layout it is handed", (_way, width, height) => {
   const input = inputFor(width, height, { playerCount: 2 });
   expect(playmat.place(input)).toEqual(onPhone.place(input));
+});
+
+it.each([
+  [1440, 900],
+  [1180, 820],
+  [1024, 768],
+  [820, 1180],
+])("gives a replay's controls a foot of their own at %i by %i", (width, height) => {
+  const input = inputFor(width, height, { playerCount: 2, replay: true });
+  const at = playmat.place(input);
+  const bar = at.zones.actionBar;
+  const layout = transportLayout(bar);
+  const controls: [string, Rect][] = [...layout.controls, ["seek", layout.seek]];
+  controls.forEach(([name, rect], index) => {
+    expect(rect.x, name).toBeGreaterThanOrEqual(bar.x);
+    expect(rect.x + rect.width, name).toBeLessThanOrEqual(bar.x + bar.width);
+    for (const [other, against] of controls.slice(index + 1))
+      expect(rectsOverlap(rect, against), `${name} over ${other}`).toBe(false);
+  });
+  for (const rect of [at.zones.hand, at.basics])
+    if (rect)
+      expect(rectsOverlap(rect, { ...bar, y: layout.banner.y, height: bar.height + layout.banner.height })).toBe(false);
+  expect(bar.y + bar.height).toBe(input.area.y + input.area.height);
 });
 
 describe("the mats", () => {

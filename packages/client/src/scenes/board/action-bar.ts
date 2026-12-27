@@ -247,14 +247,19 @@ export function drawActionBar(
     ctx.hints.button(undoButton, ["undo"], "ink", hintOptions);
   }
   ctx.frame.focusRects.set(focusKey({ kind: "basic", action: "endTurn" }), endTurnRect);
+  const waiting = ctx.waitingOnTurn === true;
   const endTurnButton = new McButton(scene, {
-    kind: "primary",
+    kind: waiting ? "onInk" : "primary",
     // A Forced Action still owed (a Trance, a Temptation): End turn waits for it, and says which card.
-    label: (stacked || split) && owedReason ? owedReason : t("board.action.endTurn"),
+    label: waiting
+      ? t("board.action.waiting")
+      : (stacked || split) && owedReason
+        ? owedReason
+        : t("board.action.endTurn"),
     type: split ? { ...typeRole.barTitle, size: END_TURN_SIZE } : typeRole.barTitle,
     rect: endTurnRect,
-    enabled: endTurn?.enabled ?? false,
-    ...(endTurn?.reason ? { reason: endTurn.reason } : {}),
+    enabled: !waiting && (endTurn?.enabled ?? false),
+    ...(endTurn?.reason && !waiting ? { reason: endTurn.reason } : {}),
     onClick: () => void controller.dispatchExample("endTurn"),
   });
   ctx.frame.buttons.push(endTurnButton);

@@ -122,6 +122,9 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   const params = new URLSearchParams(location.search);
   const screen = params.get("screen");
   if (!screen) return null;
+  // `&online=host|guest` on a board: a made-up room beside the game (`scenes/dev-room-table.ts`).
+  if (screen === "board" && params.has("online"))
+    void import("./dev-room-table.js").then((m) => m.openDevRoomTable(params));
   // `&boardpad=1` (any screen but controls): a fake Xbox pad was the last input, so the board shows pad glyphs.
   if (params.get("boardpad") === "1")
     notePadInput(detectPad("Xbox 360 Controller (STANDARD GAMEPAD Vendor: 045e Product: 028e)"));
