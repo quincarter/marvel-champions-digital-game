@@ -701,6 +701,7 @@ export {
   attackBarOf,
   attackForbiddenBy,
   canAttack,
+  guardMinionsEngagedWith,
   cardsInPlay,
   facedownAttachments,
   isFacedownAttachment,

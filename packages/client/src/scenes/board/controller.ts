@@ -17,6 +17,7 @@ import type {
   GameState,
   InstanceId,
   LegalAction,
+  LegalActions,
   PendingChoice,
   PlayerId,
 } from "@mc/engine";
@@ -65,6 +66,7 @@ import {
   type DiscardChoiceView,
 } from "../../view/discard-choice-model.js";
 import { beginDividePower, divideCommand, dividePanelOf, tapDivideTarget } from "../../view/divide-power.js";
+import { dragStartOf, hasBasicPower, type DragStart } from "../../view/drag-aim.js";
 import { endTurnConfirmOf } from "../../view/end-turn-confirm.js";
 import { exhaustBeforeDefenseOf } from "../../view/exhaust-before-defense.js";
 import { guardAttackWarningOf } from "../../view/guard-attack-warning.js";
@@ -1089,6 +1091,59 @@ export class BoardController {
     const entry = this.#legalFor("changeForm");
     if (!entry) return;
     this.#flipEntry(entry, true);
+  }
+
+  /** What the player may do on their own turn right now; null while a teammate's side is only being looked at. */
+  #turnActions(): LegalActions | null {
+    const { state } = appSession().store;
+    return state.peekSeat === null ? (state.legal?.actions ?? null) : null;
+  }
+
+  /** Whether a card is one that can be dragged onto a target: the hero, or an ally the player controls, on their turn. */
+  dragsFrom(id: InstanceId): boolean {
+    return !this.#readOnly && hasBasicPower(this.#turnActions(), id);
+  }
+
+  /** What dragging this card starts now (`view/drag-aim.ts`); null while anything else is being decided. */
+  dragStart(id: InstanceId): DragStart | null {
+    const { game } = appSession().store.state;
+    if (this.#readOnly || !game || this.#selection.kind !== "idle") return null;
+    const powers = (["attack", "thwart"] as const).filter((power) => this.#guideGate.allowsAction(power));
+    return dragStartOf(game, gameDeps(), this.#turnActions(), id, powers, (entry) =>
+      targetingPanelOf(
+        game,
+        entry,
+        sourceOf(game, entry),
+        (target) => retarget(game, entry.example, target),
+        gameDeps(),
+      ),
+    );
+  }
+
+  /** A guided step holds back every move a drag could make: the press counts as one on anything else it holds back. */
+  dragHeldBack(): boolean {
+    if (this.#guideGate.allowsAction("attack") || this.#guideGate.allowsAction("thwart")) return false;
+    this.#guideGate.noteInertClick();
+    return true;
+  }
+
+  /** A character dropped on a target: on from where a target picked any other way goes. */
+  async commitDrag(source: InstanceId, power: PowerKind, target: InstanceId): Promise<void> {
+    const { game, perspectiveId } = appSession().store.state;
+    const entry = this.#legalEntries().find(
+      ({ action }) => action.kind === BASIC_TO_KIND[power] && "instanceId" in action && action.instanceId === source,
+    );
+    if (this.#readOnly || !game || this.#selection.kind !== "idle" || !entry?.targets.includes(target)) return;
+    this.#queuedBasic = null;
+    const divide = entry.targets.length > 1 ? beginDividePower(game, gameDeps(), entry) : null;
+    if (divide && (perspectiveId === null || !beginDiscardChoice(game, perspectiveId, entry, gameDeps()))) {
+      // Its points are still the player's to place, the first where it was dropped.
+      this.#selection = { kind: "dividingPower", choice: divide };
+      this.tapDivideTarget(target);
+      return;
+    }
+    this.#selection = { kind: "targeting", action: entry, prompt: "" };
+    await this.#commitTarget(target);
   }
 
   /** The "Who attacks?" bar's answer (or a tap on that character): that character's attack, aimed next. */

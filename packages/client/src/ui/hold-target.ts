@@ -21,7 +21,7 @@
  */
 
 import type Phaser from "phaser";
-import { HoldGesture, INSPECT_HOLD_MS } from "../view/hold-gesture.js";
+import { HoldGesture, INSPECT_HOLD_MS, type AimAxis } from "../view/hold-gesture.js";
 import { noteHold } from "./hold-debug.js";
 import { noteTapFired, registerTap, releaseIsVoid, tapId } from "./tap.js";
 
@@ -42,12 +42,21 @@ export interface HoldTargetHandlers {
   onDragEnd?: ((velocityPxPerMs: number) => void) | undefined;
   /** Asked as a press begins: true when it stopped a gliding row (`RowDrag.onPress`), and so is no tap and no hold. */
   onPress?: (() => boolean) | undefined;
+  /** When given, a press that leaves the card pulls an arrow out of it instead (`view/drag-aim.ts`). */
+  aim?: AimStart | undefined;
   /**
    * What this control *is*, stable across redraws — a card's instance id.
    * Without one, a zone recreated mid-press cannot tell it is the same control
    * and the press's release is not a tap.
    */
   key?: string | undefined;
+}
+
+export interface AimStart {
+  /** Which way starts it, for this kind of pointer; null for never. */
+  axis(pointer: Phaser.Input.Pointer): AimAxis | null;
+  /** The press has left the card. Whoever hears it follows the pointer from here; the press is no tap and no hold. */
+  begin(pointer: Phaser.Input.Pointer): void;
 }
 
 interface LivePress {
@@ -60,7 +69,7 @@ interface LivePress {
 const livePresses = new WeakMap<Phaser.Input.Pointer, LivePress>();
 
 export function bindHoldTarget(scene: Phaser.Scene, zone: Phaser.GameObjects.Zone, handlers: HoldTargetHandlers): void {
-  const { onInspect, onHoldPeek, onDrag, onDragEnd, onPress, key } = handlers;
+  const { onInspect, onHoldPeek, onDrag, onDragEnd, onPress, aim, key } = handlers;
 
   /** The press that began on this very zone, which it always has a claim on. */
   let own: HoldGesture | null = null;
@@ -76,14 +85,18 @@ export function bindHoldTarget(scene: Phaser.Scene, zone: Phaser.GameObjects.Zon
   };
 
   zone.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
-    const gesture = new HoldGesture({ canInspect: onInspect !== undefined, canDrag: onDrag !== undefined });
+    const aims = aim?.axis(pointer) ?? null;
+    const gesture = new HoldGesture({ canInspect: onInspect !== undefined, canDrag: onDrag !== undefined, aims });
     own = gesture;
     livePresses.set(pointer, { downTime: pointer.downTime, key, gesture });
     const began = gesture.down(pointer.x, pointer.y, pointer.rightButtonDown());
     noteHold(`phaser down (${began}${key ? `, ${key}` : ""})`);
-    if (onDrag) followDrag(scene, pointer, gesture, onDrag, onDragEnd);
     // A finger that swipes out and back to where it began was not a tap, in a row or not.
-    else if (pointer.wasTouch) followDrag(scene, pointer, gesture, () => {}, undefined);
+    if (onDrag || aims || pointer.wasTouch)
+      followDrag(scene, pointer, gesture, onDrag ?? (() => {}), onDragEnd, () => {
+        noteTapFired(scene, pointer);
+        aim?.begin(pointer);
+      });
     if (began === "inspect") onInspect?.();
     else if (onPress?.()) return gesture.caught();
     if (began !== "arm") return;
@@ -178,6 +191,7 @@ function followDrag(
   gesture: HoldGesture,
   onDrag: (deltaX: number) => void,
   onDragEnd: ((velocityPxPerMs: number) => void) | undefined,
+  onAim?: () => void,
 ): void {
   const { downTime } = pointer;
   const stop = (): void => {
@@ -189,6 +203,10 @@ function followDrag(
     if (moved !== pointer) return;
     // A later press on the same pointer is someone else's; this one ended somewhere nobody told us about.
     if (pointer.downTime !== downTime || !pointer.isDown) return stop();
+    if (gesture.aimStarts(pointer.x, pointer.y)) {
+      stop();
+      return onAim?.();
+    }
     const delta = gesture.dragDelta(pointer.x, scene.time.now, pointer.y);
     if (delta) onDrag(delta);
   };

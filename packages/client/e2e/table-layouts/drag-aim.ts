@@ -1,0 +1,169 @@
+import { expect, type Page } from "@playwright/test";
+import { focusRect, settle, trackPageErrors, waitFor } from "../helpers.js";
+import { gameFacts, openApp } from "../wave6-helpers-b.js";
+import { keepLayoutIn } from "./layout-helpers.js";
+import { countBuilds, pointer, type At } from "./scroll-press.js";
+
+/** Dragging a hero or an ally onto an enemy or a scheme (issue #1341), on a table of loose cards. */
+
+interface Aim {
+  readonly source?: string;
+  readonly over?: string | null;
+  readonly words?: { readonly power: string; readonly allowed: boolean; readonly title: string } | null;
+  readonly targets?: readonly { readonly id: string; readonly power: string; readonly allowed: boolean }[];
+  readonly note?: string;
+}
+
+const aimOf = (page: Page) =>
+  page.evaluate(() =>
+    (window as unknown as { __mcBoardDebug: { dragAim(): Aim | null } }).__mcBoardDebug.dragAim(),
+  ) as Promise<Aim | null>;
+
+const cast = (page: Page) =>
+  gameFacts<{
+    hero: string;
+    allies: string[];
+    villain: string;
+    scheme: string;
+    threat: number;
+    tired: string[];
+    hurt: number;
+    statuses: string;
+  }>(
+    page,
+    `(s) => {
+      const g = s.game, me = g.players[0];
+      const actions = s.legal.actions;
+      const who = [...actions.legal, ...actions.illegal].filter((e) => e.action.kind === "basicAttack").map((e) => e.action.instanceId);
+      const villain = g.instances[g.activeVillainId];
+      return {
+        hero: me.identity.instanceId,
+        allies: who.filter((id) => id !== me.identity.instanceId),
+        villain: g.activeVillainId,
+        scheme: g.mainScheme.instanceId,
+        threat: g.instances[g.mainScheme.instanceId].threat,
+        tired: who.filter((id) => g.instances[id].exhausted),
+        hurt: villain.damage,
+        statuses: JSON.stringify(villain.statuses ?? null),
+      };
+    }`,
+  );
+
+const middle = async (page: Page, id: string): Promise<At> => {
+  const rect = await focusRect(page, `card:${id}`);
+  if (!rect) throw new Error(`no ${id} on the table`);
+  return { x: rect.x + rect.width / 2, y: rect.y + rect.height * 0.45 };
+};
+
+async function open(page: Page, layout: string, size: { width: number; height: number }, fixture = "attackers") {
+  await page.setViewportSize(size);
+  await keepLayoutIn(page, layout);
+  await openApp(page, `screen=board&unlock=all&fixture=${fixture}`, { landing: "Board" });
+  await waitFor(async () => (await cast(page).catch(() => null))?.allies.length, "the turn's actions");
+  await settle(page);
+}
+
+/** A whole turn of drags: a scheme, a barred target, an enemy, nothing at all, and a character with no more to give. */
+export async function dragsATurn(
+  page: Page,
+  layout: string,
+  size: { width: number; height: number },
+  touch: boolean,
+): Promise<void> {
+  const errors = trackPageErrors(page);
+  await open(page, layout, size);
+  const press = await pointer(page, touch);
+  const start = await cast(page);
+  const [first, second] = start.allies as [string, string];
+  /** Presses `from` and moves over `to`, upward first, which no row or table takes for a scroll it can make. */
+  const drag = async (from: string, to: string | At) => {
+    const at = await middle(page, from);
+    await press.down(at);
+    await press.move({ x: at.x + 14, y: at.y - 8 });
+    await press.move({ x: at.x + 26, y: at.y - 20 });
+    const end = typeof to === "string" ? await middle(page, to) : to;
+    await press.move(end);
+    await page.waitForTimeout(60);
+  };
+
+  await drag(first, start.scheme);
+  expect(await aimOf(page)).toMatchObject({
+    source: first,
+    over: start.scheme,
+    words: { power: "thwart", allowed: true },
+  });
+  // Moving the arrow about draws no table, once what the drag's start asked for has been drawn.
+  await settle(page);
+  await page.waitForTimeout(400);
+  await countBuilds(page);
+  for (const target of [start.villain, start.hero, start.scheme]) {
+    await press.move(await middle(page, target));
+    await page.waitForTimeout(40);
+  }
+  expect(await page.evaluate(() => (window as unknown as { __builds: number }).__builds)).toBe(0);
+  await press.up();
+  await waitFor(async () => (await cast(page)).tired.includes(first), "the ally to thwart");
+  const thwarted = await cast(page);
+  expect(thwarted.threat).toBeLessThan(start.threat);
+  await settle(page);
+
+  // Its threat is gone: the scheme says why it is no target, and a drop there does nothing.
+  await drag(second, start.scheme);
+  expect(await aimOf(page)).toMatchObject({ words: { power: "thwart", allowed: thwarted.threat > 0 } });
+  await press.move({ x: 4, y: size.height - 4 });
+  await page.waitForTimeout(60);
+  expect(await aimOf(page)).toMatchObject({ over: null });
+  await press.up();
+  expect(await aimOf(page)).toBeNull();
+  expect(await cast(page)).toEqual(thwarted);
+
+  // Escape lets go too, and is not Pause then.
+  await drag(second, start.villain);
+  await page.keyboard.press("Escape");
+  expect(await aimOf(page)).toBeNull();
+  await press.up();
+  await page.waitForTimeout(100);
+  expect(await cast(page)).toEqual(thwarted);
+  expect(await page.evaluate(() => window.__mcGame!.scene.isActive("Board"))).toBe(true);
+
+  await drag(second, start.villain);
+  expect(await aimOf(page)).toMatchObject({ words: { power: "attack", allowed: true } });
+  await press.up();
+  await waitFor(async () => (await cast(page)).tired.includes(second), "the ally to attack");
+  const attacked = await cast(page);
+  expect([attacked.hurt, attacked.statuses]).not.toEqual([start.hurt, start.statuses]);
+  await settle(page);
+
+  await drag(first, start.villain);
+  expect((await aimOf(page))?.note).toBeTruthy();
+  await press.up();
+
+  // Held still, a card is looked at; moving on from there drags nothing.
+  const at = await middle(page, start.hero);
+  await press.down(at);
+  await page.waitForTimeout(650);
+  await press.move({ x: at.x + 40, y: at.y - 40 });
+  expect((await aimOf(page))?.source).toBeUndefined();
+  await press.up();
+  expect(await cast(page)).toEqual(attacked);
+  expect(errors).toEqual([]);
+}
+
+/** A finger on a phone drags nothing: its table scrolls, and its cards are pressed. */
+export async function phoneDragsNothing(page: Page, layout: string): Promise<void> {
+  for (const size of [
+    { width: 412, height: 924 },
+    { width: 860, height: 412 },
+  ]) {
+    await open(page, layout, size);
+    const { hero } = await cast(page);
+    const press = await pointer(page, true);
+    const rect = await focusRect(page, `card:${hero}`);
+    if (!rect) continue;
+    const at = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    await press.down(at);
+    await press.move({ x: at.x + 30, y: at.y - 30 });
+    expect(await aimOf(page)).toBeNull();
+    await press.up();
+  }
+}

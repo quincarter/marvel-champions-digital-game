@@ -99,6 +99,8 @@ export class LooseMotion {
   /** An event held up for a target the last command asked for, however long the pick takes. */
   #heldUp: InstanceId | null = null;
   #using: InstanceId | null = null;
+  /** The character dropped on a target, until its command lands: it strikes at once. */
+  dropped: InstanceId | null = null;
   /** What the piles showed when this plan landed: kept until the card flying to one lands. */
   #piles: BoardModel | null = null;
   /** The plan's moments that need a draw: the hit, and each pile's card landing. */
@@ -189,6 +191,8 @@ export class LooseMotion {
     // An event held up for its target carries on from there.
     const held = this.#heldUp;
     const using = this.#using;
+    const dropped = this.dropped;
+    this.dropped = null;
     this.#heldUp = null;
     this.#using = null;
     // A command landing on a table still held back: what was last drawn is two commands old, so it is not held again.
@@ -212,6 +216,7 @@ export class LooseMotion {
       campaign: campaign?.changes ?? [],
       held,
       using,
+      dropped,
       identity: (playerId) => {
         const seat = game.players.find((player) => player.playerId === playerId);
         if (!seat) return null;
@@ -733,9 +738,9 @@ export class LooseMotion {
     const aim = this.#add(scene.add.graphics().setDepth(905));
     const changes = this.#plan!.acts.some((each) => each.kind === "form" && each.card === act.card);
     const card = this.#card(act.card, from, changes ? "before" : undefined);
-    const windAt = act.hit - 520;
-    const goAt = act.hit - 260;
-    const backAt = act.hit + 180;
+    const windAt = act.dropped ? act.start : act.hit - 520;
+    const goAt = act.dropped ? act.start + 165 : act.hit - 260;
+    const backAt = act.hit + (act.dropped ? 130 : 180);
     const back = between(rest, goal, -0.08);
     const struck = between(rest, goal, 0.8);
     this.#placers.push((now) => {
@@ -752,7 +757,7 @@ export class LooseMotion {
       if (now >= windAt && now < backAt) scale = lerp(1, 1.1, easeOut(span(now, windAt, goAt)));
       else if (now >= backAt) scale = lerp(1.1, 1, span(now, backAt, act.end));
       card.setPosition(p.x, p.y).setScale(scale);
-      if (now >= goAt) return;
+      if (now >= goAt || act.dropped) return;
       // The aim: a dashed line growing from the card to what it is going for.
       const reach = easeOut(span(now, act.start, act.start + 220));
       const tip = between(rest, goal, reach);

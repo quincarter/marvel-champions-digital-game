@@ -143,6 +143,8 @@ export interface ExhaustMotionState {
   readonly remainingMs: number;
 }
 
+const REFUSED_SHAKE_MS = 260;
+
 /** An HP counting tween in progress. */
 export interface HpTickState {
   readonly tick: HpTick;
@@ -915,6 +917,23 @@ export class BoardMotion {
       progress: clampedProgress(elapsed, motion.damageMs),
       remainingMs: motion.damageMs - elapsed,
     };
+  }
+
+  /** The character a refused drag shook last, and when. */
+  #refused: { readonly id: InstanceId; readonly at: number } | null = null;
+
+  /** A drag of this character came to nothing (it is exhausted): it shakes on the next draw. */
+  refuseDrag(id: InstanceId): void {
+    this.#refused = { id, at: this.#scene.time.now };
+  }
+
+  /** What is left of this card's shake, from damage or from a drag it refused; null when it stands still. */
+  nudgeMs(id: InstanceId): number | null {
+    if (appSession().settings.reducedMotion) return null;
+    const left = this.#refused?.id === id ? this.#refused.at + REFUSED_SHAKE_MS - this.#scene.time.now : 0;
+    if (left > 0) return left;
+    const tick = this.hpTick(id);
+    return tick?.tick.kind === "damage" ? tick.remainingMs : null;
   }
 
   /** A Hero Red border flash for a character just defeated, if this panel is still the one being drawn. */

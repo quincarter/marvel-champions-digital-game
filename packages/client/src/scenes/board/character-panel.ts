@@ -78,14 +78,8 @@ import { lerp } from "../../view/motion-math.js";
 import { abilityLineWithLimit } from "../../view/ability-limit-note.js";
 import { gameDeps } from "../../content/game-deps.js";
 import type { BoardDrawContext } from "./context.js";
-import type {
-  DefeatFlashState,
-  ExhaustMotionState,
-  HpTickState,
-  StatusClearFlashState,
-  StatusStampState,
-} from "./motion.js";
-import { dimAlpha, tapAnswersFor, targetState } from "./selection.js";
+import type { DefeatFlashState, ExhaustMotionState, StatusClearFlashState, StatusStampState } from "./motion.js";
+import { dimAlpha, looseDimAlpha, tapAnswersFor, targetState } from "./selection.js";
 import { drawTeamUpBlurb, drawTeamUpRing } from "./team-up-badge.js";
 import { drawTuckedRow, openTuckedCards, type TuckedRowDrawn } from "./tucked-row.js";
 import { statWords } from "../../view/stat-words.js";
@@ -200,7 +194,8 @@ export function drawCharacter(
   const { scene, controller } = ctx;
   ctx.frame.hitRects.set(panel.instanceId, rect);
   // A seat that is out of the game is greyed back, whatever the selection; its DEFEATED strip is drawn at full strength.
-  const dim = dimAlpha(controller.selection, panel.instanceId) * (panel.defeat ? 0.5 : 1);
+  const dim =
+    (ctx.looseCards ? looseDimAlpha : dimAlpha)(controller.selection, panel.instanceId) * (panel.defeat ? 0.5 : 1);
   // Captured before the frame is painted, because on a card-shaped panel the
   // *frame* turns with the card — it is the card's border, not a box the card
   // sits in. See `turnSideways`.
@@ -779,7 +774,7 @@ export function drawCharacter(
   // The whole panel nudges on damage and flashes on defeat, the same as a
   // card-shaped panel (`drawCardShapedPanel`) — wrapped from `firstDrawn`, so
   // it also catches the art column, header and attachment chips above.
-  nudgeOnDamage(scene, firstDrawn, ctx.motion.hpTick(panel.instanceId));
+  nudge(scene, firstDrawn, ctx.motion.nudgeMs(panel.instanceId));
   drawStatusClearFlash(scene, rect, ctx.motion.statusClearFlash(panel.instanceId));
   drawDefeatFlash(scene, rect, ctx.motion.defeatFlash(panel.instanceId));
 
@@ -1261,7 +1256,7 @@ function drawCardShapedPanel(
   // exhaust turn below re-parents this same span again if both land in the
   // same command, so a hit that also exhausts its target nudges, then turns,
   // as one container inside another.
-  nudgeOnDamage(scene, firstDrawn, ctx.motion.hpTick(panel.instanceId));
+  nudge(scene, firstDrawn, ctx.motion.nudgeMs(panel.instanceId));
 
   // Before the turn, so a card that exhausts and loses a status in one command flashes over its turned footprint.
   drawStatusClearFlash(scene, rect, ctx.motion.statusClearFlash(panel.instanceId));
@@ -1427,7 +1422,7 @@ function turnSideways(
   const fit = tilt ? TILT_FIT : Math.min(rect.width / rect.height, rect.height / rect.width);
   const turned = tilt ? TILT_ANGLE : Math.PI / 2;
   // The pivot is an inner container offset by the center, not a shift of each object's own x/y: one of those
-  // objects is `nudgeOnDamage`'s container, whose running tween drives its x back to 0 — so an ally that took
+  // objects is `nudge`'s container, whose running tween drives its x back to 0 — so an ally that took
   // consequential damage and exhausted in one attack lost the shift, and the quarter turn carried that into a drop
   // of half the board's width, off the bottom of the play area (reported from play, Daredevil on a phone).
   const pivot = scene.add.container(-cx, -cy, [...drawn]);
@@ -1459,14 +1454,15 @@ function turnSideways(
  * A brief ±4px horizontal shake — everything drawn for this panel since
  * `firstDrawn`, re-parented into a container the same way `turnSideways`
  * re-parents the whole face — right after a fresh `damageDealt`/`damagePlaced`
- * landed on this card. A heal or a dial-set (`hitPointsSet`) doesn't nudge.
+ * landed on this card, or the card refused to be dragged. A heal or a dial-set (`hitPointsSet`) doesn't nudge.
+ * `ms` is what is left of it (`BoardMotion.nudgeMs`).
  */
-export function nudgeOnDamage(scene: Phaser.Scene, firstDrawn: number, tick: HpTickState | null): void {
-  if (!tick || tick.tick.kind !== "damage") return;
+export function nudge(scene: Phaser.Scene, firstDrawn: number, ms: number | null): void {
+  if (ms === null) return;
   const drawn = scene.children.list.slice(firstDrawn);
   if (drawn.length === 0) return;
   const container = scene.add.container(0, 0, [...drawn]);
-  scene.tweens.add({ targets: container, x: { from: -4, to: 0 }, duration: tick.remainingMs, ease: "Sine.easeOut" });
+  scene.tweens.add({ targets: container, x: { from: -4, to: 0 }, duration: ms, ease: "Sine.easeOut" });
 }
 
 /**

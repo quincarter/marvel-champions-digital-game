@@ -11,7 +11,7 @@
 import Phaser from "phaser";
 import type { Rect } from "../../view/layout.js";
 import { inShape, type Point } from "../../view/side-panel-layout.js";
-import { bindHoldTarget } from "../../ui/hold-target.js";
+import { bindHoldTarget, type AimStart } from "../../ui/hold-target.js";
 
 export interface TapGesture {
   /** A release that was not a hold, a right-click or a drag. */
@@ -29,6 +29,8 @@ export interface TapGesture {
   onDragEnd?: ((velocityPxPerMs: number) => void) | undefined;
   /** With `onDrag`: a press began; true when it only stopped a row that was gliding (`RowDrag.onPress`). */
   onPress?: (() => boolean) | undefined;
+  /** When given, a press that leaves the card pulls an arrow out of it (`scenes/board/drag-aim.ts`). */
+  aim?: AimStart | undefined;
   /**
    * The card's instance id. The board redraws under a finger that is still
    * down, and this is how the recreated target knows the press is its own.
