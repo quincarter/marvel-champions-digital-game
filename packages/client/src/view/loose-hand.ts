@@ -16,6 +16,8 @@ const TIGHT_STEP = 0.52;
 const SHRINK_FLOOR = 0.7;
 /** The share of a card above the bottom edge when its foot runs off it. */
 const HANG_VISIBLE = 0.76;
+/** The least of a larger card still above the edge: its name, cost and picture. */
+const SUNK_VISIBLE = 0.5;
 /** How much lower the outermost card sits than the middle one, as a share of the card's height. */
 const DIP = 0.08;
 const RAISE = 0.08;
@@ -49,12 +51,21 @@ export interface FanOptions {
   readonly scroll: boolean;
   /** The area ends at the screen's edge, so a card's foot may run off it. */
   readonly hang: boolean;
+  /** How much larger the cards are than the area is made for (`handSink`): a hanging hand sinks by it. */
+  readonly sink?: number;
 }
 
+/**
+ * A layout may answer a larger card size with a taller hand, or keep the hand's height for the rows over it. Kept, the
+ * cards still grow and their feet go further off the screen.
+ */
+export const handSink = (height: number, standardHeight: number, cardScale: number): number =>
+  height > standardHeight ? 1 : Math.max(1, cardScale);
+
 /** `area.height` runs from the top of the middle card to the lowest point a card may be seen. */
-export function looseFan(area: Rect, { count, landscape, scroll, hang }: FanOptions): readonly FanCard[] {
+export function looseFan(area: Rect, { count, landscape, scroll, hang, sink = 1 }: FanOptions): readonly FanCard[] {
   if (count <= 0 || area.height <= 0 || area.width <= 0) return [];
-  const full = hang ? area.height / HANG_VISIBLE : area.height / (1 + DIP);
+  const full = hang ? area.height / Math.max(SUNK_VISIBLE, HANG_VISIBLE / sink) : area.height / (1 + DIP);
   const sideways = Array.from({ length: count }, (_unused, i) => landscape?.[i] === true);
   // Widths and the row's parts in card heights, so the height that fits can be solved for.
   const widths = sideways.map((turned) => (turned ? 1 : CARD_ASPECT));

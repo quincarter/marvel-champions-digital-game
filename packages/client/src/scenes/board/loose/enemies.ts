@@ -32,6 +32,8 @@ import { withoutCaptivesShown } from "../../../view/loose-captives.js";
 
 /** The strip over the minions that says no villain is in play, on a table with no spot of his own. */
 const CAPTION_ROOM = 18;
+/** What a minion's chip asks for over its card, before the chips themselves are measured. */
+const CHIP_ROOM = 26;
 
 export function drawLooseEnemies(
   ctx: BoardDrawContext,
@@ -50,11 +52,21 @@ export function drawLooseEnemies(
   const otherCards = others.some((other) => !other.defeated && pressesMore(ctx, other.panel));
   // A villain with a side of his own shows no cards on it: what is attached to him lies at the head of his row.
   const attached = villainAside ? (model.villain?.attachments ?? []) : [];
-  const crowd = others.length + model.minions.length + model.environments.length;
-  const block = attachedBlock(zone, attached.length, crowd);
-  const rect = block?.rest ?? zone;
   const usual = ctx.cardScale > 1 ? standardRoom(ctx, model, villain !== null && !villainAside) : null;
-  const standard = usual && { ...usual, rect: attachedBlock(usual.rect, attached.length, crowd)?.rest ?? usual.rect };
+  const headOf = (whole: Rect): AttachedBlock | null =>
+    attachedBlock(attached.length, {
+      rect: whole,
+      otherVillains: others.length,
+      otherCards,
+      minions: model.minions.length,
+      environments: model.environments.length,
+      chipRoom: model.minions.length > 0 ? CHIP_ROOM : 0,
+    });
+  const block = headOf(zone);
+  const rect = block?.rest ?? zone;
+  const standard = usual && { ...usual, rect: headOf(usual.rect)?.rest ?? usual.rect };
+  // Nobody to say anything about: neither a villain of his own side nor another one here.
+  const noVillain = villainAside ? !model.villain && others.length === 0 : active === null;
   const at = (chipRoom: number): LooseEnemiesLayout =>
     looseEnemiesLayout({
       rect,
@@ -65,7 +77,7 @@ export function drawLooseEnemies(
       minions: model.minions.length,
       environments: model.environments.length,
       attachments: active?.attachments.length ?? 0,
-      captionRoom: active === null && !villainAside && own === null ? CAPTION_ROOM : 0,
+      captionRoom: noVillain && own === null ? CAPTION_ROOM : 0,
       ...(standard ? { standard } : {}),
       chipRoom,
       mirrored: schemesMirrored(ctx.standardZones),
@@ -86,7 +98,7 @@ export function drawLooseEnemies(
     const from = ctx.scene.children?.list.length ?? 0;
     drawActiveVillain(ctx, layout.villain, active, model);
     slidesAs(ctx.scene, from, "villain");
-  } else if (!villainAside) {
+  } else if (noVillain) {
     const spot = own ?? rect;
     ctx.scene.add.text(spot.x + 8, spot.y + 2, t("board.noVillain"), textStyle(typeRole.label, surface.paper.hex, 0.8));
   }
@@ -112,7 +124,10 @@ function drawAttached(ctx: BoardDrawContext, { caption, cards }: AttachedBlock, 
     0.8,
   );
   fitTight(words, caption.width - 4, typeRole.label.size);
-  host.attachments.forEach((attachment, index) => drawAttachedCard(ctx, cards[index]!, attachment, host.instanceId));
+  host.attachments.forEach((attachment, index) => {
+    drawAttachedCard(ctx, cards[index]!, attachment, host.instanceId);
+    drawCardMarks(ctx, cards[index]!, attachment.instanceId);
+  });
 }
 
 /** This drawer's rects at the Standard card size, the scenario's areas taken off the foot as the board takes them. */
