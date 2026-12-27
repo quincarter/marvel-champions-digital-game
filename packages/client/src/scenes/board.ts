@@ -189,7 +189,17 @@ import { sameSeatNote, type VillainSeatNote } from "../view/villain-seat-note.js
 import { drawCompactIdentity } from "./board/compact-identity.js";
 import { sameHandTags, type VillainHandTag } from "../view/villain-hand-tags.js";
 import { REVIEW_HANDLE_WIDTH, reviewHandleBand, reviewHandleRect, showReviewHandle } from "../view/villain-review.js";
-import { eventsBeforePhase, sameFacedown, withFacedownHeld, type TableHold } from "../view/villain-replay.js";
+import {
+  eventsBeforePhase,
+  sameFacedown,
+  withDeclaredDefender,
+  withFacedownHeld,
+  withSpentDiscarded,
+  type TableHold,
+} from "../view/villain-replay.js";
+import { campaignChanges, type CampaignChange } from "../view/loose-campaign-changes.js";
+import { VillainStepMemory } from "../view/loose-villain-step.js";
+import { SPELL_TINT } from "../view/loose-campaign-motion.js";
 import { holdTableGame, tableGame } from "../view/table-game.js";
 import type { SessionState } from "../store/session-store.js";
 import type { VillainPhaseSeed } from "../engine/host.js";
@@ -320,6 +330,7 @@ import {
   type IntentBinding,
 } from "./board/input.js";
 import { BoardMotion } from "./board/motion.js";
+import type { LooseLanding } from "./board/loose/motion.js";
 import { VillainMotion } from "./board/loose/villain-motion.js";
 import type { VillainMotionPlan } from "../view/loose-villain-motion.js";
 import { PlayAreaShuffle } from "../view/play-area-shuffle.js";
@@ -484,6 +495,14 @@ const beginsVillainPhase = (events: readonly GameEvent[]): boolean =>
   events.some(
     (event) => event.type === "stepChanged" && event.to.phase === "villain" && event.to.kind === "placeThreat",
   );
+
+/** What moved on the table as a step of the villain phase showed. */
+interface StepMoved {
+  readonly before: GameState;
+  readonly after: GameState;
+  readonly changes: readonly CampaignChange[];
+  readonly landing: LooseLanding;
+}
 
 export class BoardScene extends Phaser.Scene {
   /** Team-Ups present in the latest state (relevant to this game, both characters in play in any form). */
@@ -1055,6 +1074,7 @@ export class BoardScene extends Phaser.Scene {
     this.#outcomeHeld = false;
     this.#drawnGame = null;
     this.#villainReplay = null;
+    this.#steps.forget();
     holdTableGame(null);
     // The last game's table is gone: nothing may scroll, or fly from, a place it drew.
     for (const mask of this.#frame.masks) mask.destroy();
@@ -1074,6 +1094,7 @@ export class BoardScene extends Phaser.Scene {
     // timed from it (`ui/scene-clock.ts`).
     syncSceneClock(this);
     this.#motion.reset();
+    this.#motion.loose.attach();
     this.#firstPlayerToken.reset();
     this.#debugFirstPlayer = null;
     this.#log = emptyLog();
@@ -1780,6 +1801,7 @@ export class BoardScene extends Phaser.Scene {
     this.#turnSpotlightLaunch = null;
     this.#turnSpotsWaiting = [];
     this.#villainReplay = null;
+    this.#steps.forget();
     this.#outcomeHeld = false;
     holdTableGame(null);
     this.#drawnHeld = false;
@@ -1930,6 +1952,9 @@ export class BoardScene extends Phaser.Scene {
       const held = resumedPhase !== null || beginsVillainPhase(state.lastEvents) || this.#villainReplay?.hold != null;
       if (this.#layout?.looseCards && !held)
         this.#bringIntoView(cardsTouchedBy(state.lastEvents, (id) => Object.hasOwn(instances, id)));
+      // The table a villain phase begins from, for what its first step changes (`#moveStep`).
+      if (held && this.#layout?.looseCards) this.#steps.held(this.#drawnGame);
+      else if (!this.#villainReplay) this.#steps.forget();
       // Loose cards move only for a command just played on the table in view (`board/loose/motion.ts`).
       const moves =
         forward &&
@@ -2876,8 +2901,12 @@ export class BoardScene extends Phaser.Scene {
     const struck = this.#villainMotion?.heldGame(upTo) ?? null;
     let model = this.#villainMotion?.heldModel(upTo) ?? upTo;
     this.#drawnModel = model;
+    const held = struck ?? hold?.game;
     this.#drawnGame =
-      struck ?? hold?.game ?? this.#motion.loose.heldGame(model.perspectiveId) ?? appSession().store.state.game ?? null;
+      (held && this.#replayTable(held)) ??
+      this.#motion.loose.heldGame(model.perspectiveId) ??
+      appSession().store.state.game ??
+      null;
     for (const scroll of this.#rowScrolls) scroll.beginDraw();
 
     // The positions cards held under whatever was drawn last — the only place
@@ -3367,7 +3396,7 @@ export class BoardScene extends Phaser.Scene {
     );
     this.#motion.renderTravels(this.#frame);
     if (layout.looseCards && this.#drawnGame) this.#motion.loose.preload(this.#drawnGame, model.perspectiveId);
-    this.#motion.loose.render(this.#frame);
+    this.#motion.loose.render(this.#frame, layout.tableWindow);
     this.#villainMotion?.render(this.#frame, this.#drawnGame, layout.tableWindow);
     // Held while the villain-phase walkthrough or the round debrief covers the table: the walkthrough stays up
     // into the next player phase until the player continues or skips it, and every round after the first the
@@ -6094,11 +6123,42 @@ export class BoardScene extends Phaser.Scene {
   #villainMotion: VillainMotion | null = null;
   #villainMotionOwed = false;
 
+  /** How long the "Defends!" of a step still has to be read (loose cards); 0 elsewhere. */
+  get villainWordRemaining(): number {
+    return this.#villainMotion?.wordRemaining ?? 0;
+  }
+
   /** A step's motion, taken before `setVillainReplay` draws the table it lands on. */
   landVillainMotion(plan: VillainMotionPlan): void {
     if (!this.#layout?.looseCards || !this.#villainMotion) return;
     this.#villainMotion.land(plan, { model: this.#drawnModel, game: this.#drawnGame });
     this.#villainMotionOwed = true;
+    const defends = plan.acts.find((act) => act.kind === "defend");
+    const again = this.#steps.landed(plan, defends?.card ?? null);
+    if (again) this.#playStep(again);
+  }
+
+  readonly #steps = new VillainStepMemory<VillainMotionPlan, StepMoved>();
+
+  /** A card turning as it exhausts, and a campaign box's cards: after the lunge still to strike, if one is. */
+  #playStep(step: StepMoved): void {
+    const delay = this.#villainMotion?.strikeRemaining ?? 0;
+    this.#motion.turnStep(step.before, step.after, delay);
+    if (step.changes.length === 0) return;
+    this.#motion.loose.step(step.changes, step.after, step.landing, delay);
+    if (step.changes.some((change) => change.kind === "countdown" && change.off.length > 0 && !change.stamps.length))
+      this.#villainMotion?.awaitSpell(SPELL_TINT);
+    // A card gone off says nothing over its empty place, and the word stamped on a hero is not said twice.
+    this.#villainMotion?.hush(
+      step.changes.flatMap((change) =>
+        change.kind !== "countdown"
+          ? []
+          : [
+              ...change.off.map((target) => ({ target })),
+              ...change.stamps.map(({ on, word }) => ({ target: on, text: word.toUpperCase() })),
+            ],
+      ),
+    );
   }
   /** The game the last draw showed: the engine's, or the villain phase replay's beat (`view/table-changes.ts`). */
   #drawnGame: GameState | null = null;
@@ -6106,6 +6166,42 @@ export class BoardScene extends Phaser.Scene {
   #drawnModel: BoardModel | null = null;
   /** The game ended while the villain phase was still replaying; Game Over waits for `releaseOutcome`. */
   #outcomeHeld = false;
+
+  /** A table of the replay as it is drawn: without what has already gone from it, and with its defender turned. */
+  #replayTable(game: GameState): GameState {
+    const live = appSession().store.state.game ?? game;
+    return withDeclaredDefender(withSpentDiscarded(game), live, this.#steps.defender);
+  }
+
+  /**
+   * On loose cards, what this step of the replay changed beyond its numbers moves as it does outside the phase: a card
+   * turning as it exhausts, and a campaign box's cards. Read off the two tables, so each step's plays once.
+   */
+  #moveStep(replay: { readonly hold: TableHold | null } | null): void {
+    const live = appSession().store.state.game;
+    if (!replay || !this.#layout?.looseCards || !live) {
+      this.#steps.forget();
+      // A phase that closes on its own leaves its last step to play out (the press that skips one ends it itself).
+      if (!this.#layout?.looseCards || !live) this.#motion.loose.endStep();
+      return;
+    }
+    if (replay.hold?.game) this.#steps.caughtUp(replay.hold.game);
+    const after = replay.hold
+      ? this.#replayTable(withFacedownHeld(replay.hold.game ?? live, replay.hold.facedown ?? []))
+      : live;
+    const read = this.#steps.advance(after, this.#drawnGame);
+    if (!read) return;
+    const { before, began } = read;
+    const { changes } = campaignChanges(before, after, gameDeps(), false, began);
+    const step: StepMoved = {
+      before,
+      after,
+      changes,
+      landing: { frame: this.#frame, model: this.#drawnModel, game: before },
+    };
+    this.#steps.moved(step);
+    this.#playStep(step);
+  }
 
   /**
    * While the villain phase replays, the engine has already run to its end: the table would show the next round and
@@ -6120,11 +6216,16 @@ export class BoardScene extends Phaser.Scene {
       was?.hold?.stepLabel === replay?.hold?.stepLabel &&
       sameFacedown(was?.hold, replay?.hold) &&
       (was?.hold === null) === (replay?.hold === null);
-    if (replay === null) this.#villainMotion?.finish();
+    if (replay === null) {
+      this.#villainMotion?.finish();
+      this.#villainMotion?.awaitSpell(null);
+    }
     if (same && !this.#villainMotionOwed) return;
+    this.#moveStep(replay);
     this.#villainMotionOwed = false;
     this.#villainReplay = replay;
-    holdTableGame(replay?.hold?.game ?? null);
+    const held = replay?.hold?.game;
+    holdTableGame(held ? this.#replayTable(withFacedownHeld(held, replay.hold?.facedown ?? [])) : null);
     // Pause's log and the report read what the table shows: nothing of a phase the rail has not shown yet.
     appSession().gameLog = this.#tableLog();
     this.#draw();
@@ -6170,12 +6271,12 @@ export class BoardScene extends Phaser.Scene {
     if (!live || !hold || !state.game || state.perspectiveId === null) return live;
     if (!hold.game && facedown.length === 0) return live;
     const game = hold.game ?? state.game;
-    const key = facedown.map((card) => card.instanceId).join();
+    const key = [...facedown.map((card) => card.instanceId), this.#steps.defender].join();
     const cached = this.#heldModelCache;
     if (cached && cached.base === live && cached.game === game && cached.key === key) return cached.model;
     const model = this.#withDebugSideSchemes(
       boardModel(
-        withFacedownHeld(game, facedown),
+        this.#replayTable(withFacedownHeld(game, facedown)),
         shownSeat(state)!,
         gameDeps(),
         null,

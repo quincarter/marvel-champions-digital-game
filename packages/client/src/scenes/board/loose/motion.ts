@@ -18,8 +18,11 @@ import {
   type PlayerId,
 } from "@mc/engine";
 import { allArtFor, artFor, artLanguageNow, CARD_BACKS, printedFaceCodeOf } from "../../../art/art-source.js";
+import { bakedBadge } from "../../../art/baked-badge.js";
 import { cardArt, drawArt } from "../../../art/card-art.js";
+import { gameDeps } from "../../../content/game-deps.js";
 import { appSession } from "../../../session.js";
+import { campaignChanges, type CampaignChange } from "../../../view/loose-campaign-changes.js";
 import { accent, signal, surface, typeRole } from "../../../tokens.js";
 import { fillCardShape, strokeCardShape } from "../../../ui/card-frame.js";
 import { cssOf, textStyle } from "../../../ui/theme.js";
@@ -32,6 +35,7 @@ import { faceOf, type BoardModel } from "../../../view/board-model.js";
 import { focusKey } from "../selection.js";
 import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
 import {
+  campaignStepPlan,
   pileLandsAt,
   planLooseMotion,
   stillPlan,
@@ -44,6 +48,7 @@ import {
 import type { Place } from "../../../view/loose-motion-special.js";
 import { clampedProgress, lerp } from "../../../view/motion-math.js";
 import { pileKey, type BoardFrame } from "../context.js";
+import { drawCampaign } from "./motion-campaign.js";
 import { drawSpecial, type CardLook, type SpecialDraw } from "./motion-special.js";
 
 /** What the Board last drew, as a command lands on it. */
@@ -56,6 +61,7 @@ export interface LooseLanding {
 type Point = { readonly x: number; readonly y: number };
 
 const TONE: Record<MotionTone, number> = { damage: accent.heroRed.hex, threat: signal.cost.hex };
+const GOLD = 0xd9a21a;
 /** The smallest a moving card is drawn, for a source that is only a tag or an edge. */
 const MIN_CARD_H = 96;
 
@@ -115,6 +121,16 @@ export class LooseMotion {
   /** The table drawn last, for where a card is once the new one shows. */
   #frame: BoardFrame | null = null;
   #cued = 0;
+  /** Where each card a campaign box's act names stood as it landed. */
+  readonly #was = new Map<InstanceId, Rect>();
+  /** A campaign card's use is paid and its ally not yet picked (`campaignChanges`). */
+  #calling = false;
+  /** A step of the villain phase is playing: the table already shows it, and nothing waits for it. */
+  #step = false;
+  /** The strip of the screen the table has, as the last draw laid it out. */
+  #window: Rect | null = null;
+  /** The seat whose table it landed on. */
+  #seat: PlayerId | null = null;
   /** What this draw put up, each placed from the plan's clock. */
   #placers: ((at: number) => void)[] = [];
   #objects: Phaser.GameObjects.GameObject[] = [];
@@ -130,6 +146,11 @@ export class LooseMotion {
     this.#settle = settle;
     // A burst names a form as the player's cards do.
     void loadCardText(artLanguageNow());
+  }
+
+  /** Called as the scene is created, each time: its listeners on the page and the scene go with the scene. */
+  attach(): void {
+    this.#scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.reset());
   }
 
   get running(): boolean {
@@ -148,7 +169,7 @@ export class LooseMotion {
 
   /** Has `then` run once the motion is over. False, and nothing kept, when there is nothing to wait for. */
   wait(then: () => void): boolean {
-    if (!this.#plan || this.#still) return false;
+    if (!this.#plan || this.#still || this.#step) return false;
     this.#then = then;
     return true;
   }
@@ -177,12 +198,18 @@ export class LooseMotion {
     // What the motion cut off was still waiting to show is shown now, before this command's own is queued.
     if (cut) this.#settle();
     // A hidden page has no frames to move cards in, so nothing is held back for one.
-    if (!landing || globalThis.document?.hidden) return null;
+    if (!landing || globalThis.document?.hidden) {
+      this.#calling = false;
+      return null;
+    }
+    const campaign = stale || !landing.game ? null : campaignChanges(landing.game, game, gameDeps(), this.#calling);
+    this.#calling = campaign?.calling ?? false;
     let plan = planLooseMotion({
       events,
       card: (id) => cardFacts(game, landing.game, id),
       beats: beatsFrom(events),
       choicePending: game.pendingChoice !== null,
+      campaign: campaign?.changes ?? [],
       held,
       using,
       identity: (playerId) => {
@@ -204,18 +231,7 @@ export class LooseMotion {
     this.#using = plan.using;
     // Only the used card's name to carry on: nothing moves yet.
     if (plan.acts.length === 0) return null;
-    this.#plan = plan;
-    this.#piles = landing.model;
-    this.#before = landing.game;
-    this.lastPlan = plan;
-    this.#game = game;
-    this.#landing = stale ? { ...landing, model: null, game: null } : landing;
-    this.#released = plan.releaseAt <= 0 || this.#landing.model === null;
-    this.#resolved = false;
-    this.#cued = 0;
-    this.#rects.clear();
-    this.#remember(landing.frame);
-    this.#startedAt = this.#scene.time.now;
+    this.#start(plan, game, stale ? { ...landing, model: null, game: null } : landing, landing);
     const piles = [null, "victory" as const, ...game.players.map((p) => p.playerId)];
     const lands = plan.acts.flatMap((act) => (act.kind === "travel" ? [act.land] : []));
     this.#moments = [plan.releaseAt, ...lands, ...piles.map((pile) => pileLandsAt(plan, pile))]
@@ -223,6 +239,56 @@ export class LooseMotion {
       .sort((a, b) => a - b);
     this.#scene.input.on(Phaser.Input.Events.POINTER_DOWN, this.#press, this);
     return plan;
+  }
+
+  /**
+   * A step of the villain phase changed a campaign box's cards (`before` to `game`): their motion plays over the table
+   * already showing it, `delay` ms on. `landing` is what was drawn before the step.
+   */
+  step(changes: readonly CampaignChange[], game: GameState, landing: LooseLanding, delay: number): void {
+    if (globalThis.document?.hidden || !landing.game) return;
+    let plan = campaignStepPlan(changes, delay);
+    this.#still = appSession().settings.reducedMotion;
+    if (plan && this.#still) plan = stillPlan(plan);
+    if (!plan) return;
+    // The step before's, without drawing the table: the phase is about to.
+    this.#drop();
+    this.#step = true;
+    this.#start(plan, game, { ...landing, model: null }, landing);
+    // The phase's panel is over the table: a press there ends it too, after it has done its own job.
+    globalThis.window?.addEventListener("pointerdown", this.#pressedStep, true);
+    globalThis.window?.addEventListener("keydown", this.#pressedStep, true);
+    this.#scene.input?.gamepad?.on("down", this.#pressedStep);
+  }
+
+  /** The table is no longer one a step can play on: a step still playing ends. */
+  endStep(): void {
+    if (this.#step) this.finish();
+  }
+
+  readonly #pressedStep = (): void => {
+    const playing = this.#plan;
+    this.#scene.time.delayedCall(0, () => {
+      if (this.#plan === playing) this.finish();
+    });
+  };
+
+  #start(plan: LooseMotionPlan, game: GameState, landing: LooseLanding, drawn: LooseLanding): void {
+    this.#plan = plan;
+    this.#piles = landing.model;
+    this.#before = drawn.game;
+    this.lastPlan = plan;
+    this.#game = game;
+    this.#landing = landing;
+    this.#released = plan.releaseAt <= 0 || landing.model === null;
+    this.#resolved = false;
+    this.#cued = 0;
+    this.#rects.clear();
+    this.#remember(drawn.frame);
+    this.#rememberWas(drawn.frame);
+    this.#seat = drawn.model?.perspectiveId ?? null;
+    this.#moments = [];
+    this.#startedAt = this.#scene.time.now;
   }
 
   /** The model to draw now: the one from before the command until it hits, less the cards already in flight. */
@@ -316,6 +382,7 @@ export class LooseMotion {
     this.#then = null;
     this.#heldUp = null;
     this.#using = null;
+    this.#calling = false;
     this.lastPlan = null;
   }
 
@@ -327,6 +394,11 @@ export class LooseMotion {
     this.#game = null;
     this.#before = null;
     this.#released = true;
+    this.#step = false;
+    globalThis.window?.removeEventListener("pointerdown", this.#pressedStep, true);
+    globalThis.window?.removeEventListener("keydown", this.#pressedStep, true);
+    this.#scene.input?.gamepad?.off("down", this.#pressedStep);
+    this.#was.clear();
   }
 
   #clearDrawn(): void {
@@ -385,6 +457,35 @@ export class LooseMotion {
     }
   }
 
+  /** Where the cards a campaign box's acts name stand now, on the table being left. */
+  #rememberWas(frame: BoardFrame): void {
+    for (const act of this.#plan?.acts ?? []) {
+      if (act.kind === "wash" || act.kind === "burst") continue;
+      const ids = [act.card];
+      if (act.kind === "arrive" && typeof act.from === "object" && "under" in act.from) ids.push(act.from.under);
+      if (act.kind === "glide") ids.push(act.from);
+      for (const id of ids) {
+        const rect =
+          frame.handTurns.get(id)?.rect ??
+          frame.hitRects.get(id) ??
+          frame.focusRects.get(focusKey({ kind: "card", instanceId: id }));
+        if (rect) this.#was.set(id, rect);
+      }
+    }
+  }
+
+  /** Where `id` lies on the table drawn last: its own place, or the box of the scenario area it is in. */
+  #nowOf(id: InstanceId): Rect | null {
+    const rect = this.#placeRect({ kind: "card", id });
+    if (rect && this.#frame?.hitRects.has(id)) return rect;
+    const area = Object.entries(this.#game?.scenarioPlayAreas ?? {}).find(([, each]) => each.cards.includes(id));
+    return (
+      this.#frame?.focusRects.get(focusKey({ kind: "card", instanceId: id })) ??
+      (area ? this.#frame?.focusRects.get(focusKey({ kind: "scenarioArea", name: area[0] })) : undefined) ??
+      null
+    );
+  }
+
   /** A teammate's card that has no place of its own on screen moves from and to their tag. */
   #tagOf(frame: BoardFrame, id: InstanceId): Rect | undefined {
     const instance = this.#game?.instances[id];
@@ -405,8 +506,9 @@ export class LooseMotion {
   }
 
   /** Puts up this draw's copy of what is moving. Called at the end of every Board draw. */
-  render(frame: BoardFrame): void {
+  render(frame: BoardFrame, window?: Rect): void {
     this.#frame = frame;
+    this.#window = window ?? null;
     this.#clearDrawn();
     const plan = this.#plan;
     if (!plan) return;
@@ -425,6 +527,7 @@ export class LooseMotion {
   #special(still: boolean): SpecialDraw {
     return {
       scene: this.#scene,
+      window: this.#window ?? { x: 0, y: 0, ...this.#scene.scale.gameSize },
       still,
       seat: this.#landing?.model?.perspectiveId ?? null,
       card: (id, rect, look) => this.#card(id, rect, look),
@@ -520,6 +623,25 @@ export class LooseMotion {
     if (act.kind === "burst") return this.#burst(act, still);
     if (act.kind === "form" || act.kind === "turn" || act.kind === "travel" || act.kind === "wash")
       return drawSpecial(this.#special(still), act);
+    if (act.kind !== "lunge" && act.kind !== "throw" && act.kind !== "spend" && act.kind !== "defeat")
+      return drawCampaign(
+        {
+          ...this.#special(still),
+          was: (id) => this.#was.get(id) ?? null,
+          now: (id) => this.#nowOf(id),
+          from: this.#plan?.releaseAt ?? 0,
+          disc: (id, radius) => this.#disc(id, radius),
+          pileBox: (pile) =>
+            this.#rects.get(
+              typeof pile === "object"
+                ? pileKey("dealt", pile.dealtTo)
+                : pile === "deck"
+                  ? pileKey("deck", this.#seat ?? undefined)
+                  : pileKey(pile),
+            ) ?? null,
+        },
+        act,
+      );
     const from = this.#rects.get(act.card) ?? null;
     if (act.kind === "lunge") {
       const target = this.#rects.get(act.target);
@@ -686,13 +808,41 @@ export class LooseMotion {
     });
   }
 
+  /** `id`'s card picture cut round, in a gold ring; the ring alone until the picture is in. */
+  #disc(id: InstanceId, radius: number): Phaser.GameObjects.Container {
+    const scene = this.#scene;
+    const game = this.#game!;
+    const card = cardOf(game, id);
+    const key = card ? cardArt(scene).request(scene, artFor(card, faceOf(game, id))) : null;
+    const ground = scene.add.graphics().fillStyle(surface.ink.hex, 1).fillCircle(0, 0, radius);
+    const parts: Phaser.GameObjects.GameObject[] = [ground];
+    if (key && scene.textures.exists(key)) {
+      const source = scene.textures.get(key).getSourceImage() as { width: number; height: number };
+      // A card's picture is in its upper half: the middle of the whole face is its text.
+      const side = source.width * 0.8;
+      const art = { x: source.width * 0.1, y: source.height * 0.08, width: side, height: side };
+      const baked = bakedBadge(scene, key, source, 256, true, art);
+      parts.push(scene.add.image(0, 0, baked).setDisplaySize(radius * 2, radius * 2));
+    }
+    const ring = scene.add.graphics();
+    ring.lineStyle(Math.max(4, radius * 0.12), GOLD, 1).strokeCircle(0, 0, radius);
+    ring.lineStyle(2, surface.ink.hex, 1).strokeCircle(0, 0, radius + Math.max(2, radius * 0.06));
+    parts.push(ring);
+    return this.#add(scene.add.container(0, 0, parts));
+  }
+
   /** `instanceId` as a card of its own, the size of `rect`'s card, centered on its container. */
   #card(instanceId: InstanceId, rect: Rect, look?: CardLook): Phaser.GameObjects.Container {
     const scene = this.#scene;
     const game = this.#game!;
     const card = cardOf(game, instanceId);
-    // A scheme lying on its side is copied as it lies.
-    const sideways = rect.width > rect.height && isScheme(card?.type);
+    // A card that was facedown keeps its back, and its name, to itself even once it has left play.
+    const before = this.#before;
+    let shown = before && getInstance(before, instanceId)?.facedownAs ? before : game;
+    if (look === "before") shown = before ?? game;
+    else if (look === "after") shown = game;
+    // A scheme lying on its side is copied as it lies, told by the face the copy wears: not by what it turns into.
+    const sideways = rect.width > rect.height && isScheme((cardOf(shown, instanceId) ?? card)?.type);
     const mayFillSide =
       card?.type === "villain" || game.players.some((player) => player.identity.instanceId === instanceId);
     const height = sideways ? rect.height : Math.max(MIN_CARD_H, mayFillSide ? sideCardHeight(rect) : rect.height);
@@ -700,17 +850,18 @@ export class LooseMotion {
     const local: Rect = { x: -width / 2, y: -height / 2, width, height };
     const shadow = scene.add.graphics();
     fillCardShape(shadow.fillStyle(surface.ink.hex, 0.4), { ...local, x: local.x + 8, y: local.y + 10 });
-    // A card that was facedown keeps its back, and its name, to itself even once it has left play.
-    const before = this.#before;
-    let shown = before && getInstance(before, instanceId)?.facedownAs ? before : game;
-    if (look === "before") shown = before ?? game;
-    else if (look === "after") shown = game;
     const face = faceOf(shown, instanceId);
     const printed = cardOf(shown, instanceId) ?? card;
     // A card going into a deck shows the back of what it is.
     const source =
       look === "back"
-        ? CARD_BACKS[printed?.type === "treachery" || printed?.type === "minion" ? "encounter" : "player"]
+        ? CARD_BACKS[
+            printed?.type === "treachery" ||
+            printed?.type === "minion" ||
+            getInstance(game, instanceId)?.ownerId === null
+              ? "encounter"
+              : "player"
+          ]
         : artFor(printed, face);
     const image = drawArt(scene, cardArt(scene).request(scene, source), local, { fit: "cover" });
     const frame = scene.add.graphics();

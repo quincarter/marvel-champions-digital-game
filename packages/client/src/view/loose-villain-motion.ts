@@ -12,9 +12,17 @@ export type VillainAct =
   /** The villain or a minion goes at its target and comes back. */
   | { readonly kind: "lunge"; readonly card: InstanceId; readonly target: InstanceId; readonly tone: VillainTone }
   /** What happened to a card, said over it: a number, or a word ("TOUGH", "DEFEATED"). */
-  | { readonly kind: "burst"; readonly target: InstanceId; readonly text: string; readonly tone: VillainTone }
+  | {
+      readonly kind: "burst";
+      readonly target: InstanceId;
+      readonly text: string;
+      readonly tone: VillainTone;
+      tint?: number;
+    }
   /** An encounter card dealt facedown to a player. */
   | { readonly kind: "deal"; readonly card: InstanceId; readonly playerId: PlayerId }
+  /** A character steps up: "Defends!" over it, then the aim line from the enemy to it. */
+  | { readonly kind: "defend"; readonly card: InstanceId; readonly enemy: InstanceId }
   /** "Villain phase" sweeping across the table. */
   | { readonly kind: "banner" };
 
@@ -22,7 +30,7 @@ export type VillainAct =
 export type TimedVillainAct = VillainAct & { readonly start: number; readonly hit: number; readonly end: number };
 
 export interface VillainCue {
-  readonly name: "lunge" | "threat-lands" | "burst-damage" | "card-dealt" | "phase-banner";
+  readonly name: "lunge" | "threat-lands" | "burst-damage" | "card-dealt" | "phase-banner" | "word-stamp";
   readonly at: number;
 }
 
@@ -38,6 +46,12 @@ export interface VillainMotionPlan {
 
 export const LUNGE_MS = 1500;
 export const LUNGE_HIT_MS = 400;
+/** A defender's moment: the word at once, the aim line drawn once it has been read. */
+export const DEFEND_WORD_AT = 60;
+export const DEFEND_AIM_AT = 360;
+export const DEFEND_MS = 1160;
+/** How long "Defends!" is up, from when it is stamped. */
+export const DEFEND_WORD_MS = 1000;
 export const THREAT_MS = 900;
 export const DEAL_MS = 420;
 export const DEAL_GAP_MS = 260;
@@ -113,6 +127,8 @@ export interface VillainMotionInput {
   /** The phase has just begun. */
   readonly opening: boolean;
   readonly still: boolean;
+  /** A character declared as a defender on this step, and whom it defends against. */
+  readonly defense?: { readonly defender: InstanceId; readonly enemy: InstanceId } | null;
 }
 
 export function planVillainMotion(input: VillainMotionInput): VillainMotionPlan | null {
@@ -147,6 +163,11 @@ export function planVillainMotion(input: VillainMotionInput): VillainMotionPlan 
     acts.push({ kind: "burst", target: anchor, text, tone, start: at, hit: at, end: at + length });
     if (tone === "damage") cues.push({ name: "burst-damage", at });
     else if (tone === "threat") cues.push({ name: "threat-lands", at });
+  }
+  if (input.defense) {
+    const { defender, enemy } = input.defense;
+    acts.push({ kind: "defend", card: defender, enemy, start: 0, hit: DEFEND_WORD_AT, end: DEFEND_MS });
+    cues.push({ name: "word-stamp", at: DEFEND_WORD_AT });
   }
   if (!still)
     dealt.forEach((card, index) => {
@@ -191,6 +212,44 @@ export function afterStrike(plan: VillainMotionPlan, remaining: number): Villain
       )
       .sort((a, b) => a.at - b.at),
     endAt: Math.max(...acts.map((act) => act.end)),
+  };
+}
+
+/** The defender declared between the reveal cursor at `from` and at `to`; null for none, or an attack left alone. */
+export function defenseBetween(
+  beats: readonly VillainBeatLike[],
+  from: number,
+  to: number,
+): { readonly defender: InstanceId; readonly enemy: InstanceId } | null {
+  for (const beat of beats.slice(from, to)) {
+    const defender = beat.activation?.defender?.instanceId;
+    if (beat.eventType === "defenderDeclared" && defender) return { defender, enemy: beat.activation!.enemyInstanceId };
+  }
+  return null;
+}
+
+/** What is not floated over a card: all of it, or the one word. */
+export interface Hush {
+  readonly target: InstanceId;
+  readonly text?: string;
+}
+
+export function hushedPlan(plan: VillainMotionPlan, hushed: readonly Hush[]): VillainMotionPlan {
+  if (hushed.length === 0) return plan;
+  const acts = plan.acts.filter(
+    (act) =>
+      act.kind !== "burst" ||
+      !hushed.some((each) => each.target === act.target && (each.text === undefined || each.text === act.text)),
+  );
+  return acts.length === plan.acts.length ? plan : { ...plan, acts };
+}
+
+/** `plan` with the words it says of a status in `tint`; the same plan when it says none. */
+export function tintedStatus(plan: VillainMotionPlan, tint: number): VillainMotionPlan {
+  if (!plan.acts.some((act) => act.kind === "burst" && act.tone === "status")) return plan;
+  return {
+    ...plan,
+    acts: plan.acts.map((act) => (act.kind === "burst" && act.tone === "status" ? { ...act, tint } : act)),
   };
 }
 

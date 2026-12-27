@@ -12,6 +12,11 @@ vi.mock("phaser", () => ({
   default: { Input: { Events: { POINTER_DOWN: "pointerdown" } }, Math: { Vector2: class {} } },
 }));
 vi.mock("../../../session.js", () => ({ appSession: () => ({ settings: session }) }));
+// Read off whole games (`loose-campaign-motion.test.ts`); these tables are too little of one.
+vi.mock("../../../view/loose-campaign-changes.js", () => ({
+  campaignChanges: () => ({ changes: [], calling: false }),
+}));
+vi.mock("../../../content/game-deps.js", () => ({ gameDeps: () => ({}) }));
 vi.mock("../../../art/card-art.js", () => ({
   cardArt: () => ({ request: () => undefined }),
   drawArt: () => undefined,
@@ -381,5 +386,55 @@ describe("a second deck's card in flight", () => {
     };
     expect(at(800)).toBe(1);
     expect(at(900)).toBe(0);
+  });
+});
+
+describe("a villain phase step's motion", () => {
+  const lock = [{ kind: "lock", card: "minion" as InstanceId }] as const;
+  const presses: (() => void)[] = [];
+  const later: (() => void)[] = [];
+
+  function playing() {
+    presses.length = later.length = 0;
+    vi.stubGlobal("window", {
+      addEventListener: (_type: string, run: () => void) => presses.push(run),
+      removeEventListener: (_type: string, run: () => void) => {
+        const at = presses.indexOf(run);
+        if (at >= 0) presses.splice(at, 1);
+      },
+    });
+    const scene = {
+      time: { now: 0, delayedCall: (_ms: number, run: () => void) => later.push(run) },
+      input: { on: () => undefined, off: () => undefined, activePointer: { isDown: false } },
+    };
+    const motion = new LooseMotion(scene as never, () => undefined);
+    motion.step(lock, game, { frame, model: before, game }, 0);
+    return motion;
+  }
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("holds neither the table nor a decision, which the phase has already drawn", () => {
+    const motion = playing();
+    expect(motion.running).toBe(true);
+    expect(motion.holding).toBe(false);
+    expect(motion.wait(vi.fn<() => void>())).toBe(false);
+  });
+
+  it("ends with a press on the phase's own panel, after that press has done its job", () => {
+    const motion = playing();
+    presses[0]!();
+    expect(motion.running).toBe(true);
+    later.forEach((run) => run());
+    expect(motion.running).toBe(false);
+    expect(presses).toEqual([]);
+  });
+
+  it("ends with the phase, and leaves a command's own motion alone", () => {
+    const motion = playing();
+    motion.endStep();
+    expect(motion.running).toBe(false);
+    motion.land(events, game, { frame, model: before, game });
+    motion.endStep();
+    expect(motion.running).toBe(true);
   });
 });

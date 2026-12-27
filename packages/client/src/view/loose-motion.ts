@@ -4,6 +4,8 @@
  * engine says happened and decides nothing.
  */
 import type { GameEvent, InstanceId, PlayerId } from "@mc/engine";
+import type { CampaignChange } from "./loose-campaign-changes.js";
+import { planCampaignMotion, stillCampaign, type CampaignAct } from "./loose-campaign-motion.js";
 import {
   planSpecialMoves,
   secondDeckOf,
@@ -27,6 +29,7 @@ export type MotionTone = "damage" | "threat";
 /** One thing on the move. Every time is ms from the start of the plan. */
 export type MotionAct =
   | SpecialAct
+  | CampaignAct
   /** A hero or ally goes to its target and comes back. */
   | {
       readonly kind: "lunge";
@@ -126,6 +129,8 @@ export interface LooseMotionInput {
   readonly identity?: SpecialInput["identity"];
   readonly cardId?: SpecialInput["cardId"];
   readonly deckOf?: SpecialInput["deckOf"];
+  /** What a campaign box's cards did in this command (`loose-campaign-changes.ts`). */
+  readonly campaign?: readonly CampaignChange[];
 }
 
 /** Past this, what is left of a command lands plainly. */
@@ -456,6 +461,19 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     flown.add(event.instanceId);
   }
 
+  // A campaign box's cards follow the blow that set them off; their copies stand in until each lands.
+  const campaign = planCampaignMotion(input.campaign ?? [], releaseAt, LOOSE_MOTION_CAP_MS);
+  out.push(...campaign.acts);
+  cues.push(...campaign.cues);
+  for (const id of campaign.flown) flown.add(id);
+  for (const { target, text, at } of campaign.bursts) {
+    // A card this command hit already bursts with its own number.
+    if (!burst.has(target))
+      out.push({ kind: "burst", target, texts: [text], tone: "damage", start: at, end: at + BURST_MS });
+  }
+  for (const id of campaign.said) burst.add(id);
+  if (releaseAt === 0 && campaign.acts.length + campaign.bursts.length > 0) releaseAt = 1;
+
   if (out.length === 0 && !(input.choicePending && used !== undefined)) return null;
   return {
     acts: out,
@@ -467,6 +485,24 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     leftHand,
     holding,
     using: input.choicePending && acts.length === 0 ? (used ?? null) : null,
+  };
+}
+
+/** A plan of a campaign box's motion alone, for a step of the villain phase, which already shows the new table. */
+export function campaignStepPlan(changes: readonly CampaignChange[], delay: number): LooseMotionPlan | null {
+  // The phase's own floating words say its numbers, so no burst here says them again.
+  const campaign = planCampaignMotion(changes, delay, LOOSE_MOTION_CAP_MS);
+  if (campaign.acts.length === 0) return null;
+  return {
+    acts: campaign.acts,
+    cues: [...campaign.cues].sort((a, b) => a.at - b.at),
+    releaseAt: 0,
+    endAt: Math.min(LOOSE_MOTION_CAP_MS, Math.max(...campaign.acts.map((act) => act.end))),
+    burst: new Set(),
+    flown: campaign.flown,
+    leftHand: new Set(),
+    holding: null,
+    using: null,
   };
 }
 
@@ -489,7 +525,8 @@ export function stillPlan(plan: LooseMotionPlan): LooseMotionPlan | null {
     if (act.kind === "burst") return [{ ...act, start: 0, end: BURST_MS + 200 }];
     if (act.kind === "defeat") return [{ ...act, start: 0, lift: 0, end: DEFEAT_MS }];
     if (act.kind === "lunge" || act.kind === "throw" || act.kind === "spend") return [];
-    return stillSpecial(act, DEFEAT_MS);
+    if (act.kind === "form" || act.kind === "turn" || act.kind === "travel") return stillSpecial(act, DEFEAT_MS);
+    return stillCampaign(act, DEFEAT_MS);
   });
   if (acts.length === 0) return null;
   return {

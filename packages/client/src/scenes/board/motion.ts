@@ -268,6 +268,20 @@ export class BoardMotion {
     this.loose = new LooseMotion(scene, () => this.#settle());
   }
 
+  /**
+   * A step of the villain phase's replay drew cards turned since the one before (a character exhausting to defend):
+   * they turn as they do outside the phase, `delay` ms on. Its events are not landed, so only the two tables say it.
+   */
+  turnStep(before: GameState, after: GameState, delay: number): void {
+    const startedAt = this.#scene.time.now + delay;
+    for (const instance of Object.values(after.instances)) {
+      const was = before.instances[instance.instanceId];
+      if (!was || was.exhausted === instance.exhausted) continue;
+      const direction = instance.exhausted ? "exhausting" : "readying";
+      this.#exhaustMotions.set(instance.instanceId, { direction, startedAt });
+    }
+  }
+
   /** Motion cut short: what was waiting for its hit is not played, the table already shows where it ends. */
   #settle(): void {
     const now = this.#scene.time.now;
