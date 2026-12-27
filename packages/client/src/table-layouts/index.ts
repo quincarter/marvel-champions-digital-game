@@ -86,10 +86,18 @@ export const tableLayoutEntry = (
   layouts: readonly TableLayoutEntry[] = TABLE_LAYOUTS,
 ): TableLayoutEntry => layouts.find((entry) => entry.id === saved) ?? layouts[0]!;
 
-/** A layout's code, or null when it cannot be fetched (offline, on a device that never had it). */
-export async function loadTableLayout(entry: TableLayoutEntry): Promise<TableLayout | null> {
+/**
+ * A layout's code, or null when it cannot be fetched (offline, on a device that never had it). `ready` brings in
+ * whatever else it is wanted with, which counts toward its being late.
+ */
+export async function loadTableLayout(
+  entry: TableLayoutEntry,
+  ready?: (layout: TableLayout) => Promise<unknown>,
+): Promise<TableLayout | null> {
   const late = setTimeout(() => setAbsent(entry.id, "late"), LATE_MS);
   const loaded = await entry.load().catch(() => null);
+  // Not to be had: the layout is still put in use, and brings it in when it can.
+  if (loaded) await ready?.(loaded)?.catch(() => {});
   clearTimeout(late);
   setAbsent(entry.id, loaded ? null : "missing");
   return loaded;
@@ -123,6 +131,9 @@ function putInUse(next: { readonly id: string; readonly layout: TableLayout }): 
 
 /** Stays with the layout in use: one asked for earlier (`chooseTableLayout`) and still on its way is not put in use. */
 export const keepTableLayout = (): void => void latestPick++;
+
+/** The saved id of the layout the table is drawn with. */
+export const tableLayoutInUse = (): string => current.get().id;
 
 /** The layout the table is drawn with. */
 export const currentTableLayout = (): TableLayout => current.get().layout;

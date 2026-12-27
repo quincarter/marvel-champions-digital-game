@@ -41,10 +41,11 @@ export const classicLayout: TableLayout = {
     const camera = scene.cameras.main;
     camera.setAlpha(0).setScroll(0, -18);
     const rise = scene.tweens.add({ targets: camera, alpha: 1, scrollY: 0, duration: 360, ease: "Cubic.easeOut" });
-    return () => {
+    const finish = (): void => {
       rise.remove();
       camera.setAlpha(1).setScroll(0, 0);
     };
+    return Object.assign(finish, { durationMs: 360 });
   },
 };
 

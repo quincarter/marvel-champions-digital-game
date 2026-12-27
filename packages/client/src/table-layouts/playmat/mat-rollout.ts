@@ -2,6 +2,8 @@
  * The mats rolling out from opposite sides as a game is set up (#659): the villain's from the right, then the
  * player's from the left, the roll running ahead of its own edge. A mat's print is already on the table under a mask
  * that the roll opens, so nothing is drawn again while it moves. Off with the "roll out" option.
+ *
+ * A table changed to this layout partway wipes the same way, quicker and with no rolled end (`mat-entrance.ts`).
  */
 
 import type Phaser from "phaser";
@@ -14,6 +16,13 @@ import { matRects } from "./playmat-zones.js";
 
 const VILLAIN = { from: 150, to: 1300 } as const;
 const HERO = { from: 550, to: 1700 } as const;
+
+/** When each mat opens, and whether a rolled end leads it. */
+export interface MatWipe {
+  readonly villain: { readonly from: number; readonly to: number };
+  readonly hero: { readonly from: number; readonly to: number };
+  readonly tube: boolean;
+}
 /** A mat's shadow reaches this far past it. */
 const SPILL = 17;
 const ROLL = 46;
@@ -41,9 +50,12 @@ export function rollMats(
   scene: Phaser.Scene,
   layout: BoardLayout,
   ground: readonly Phaser.GameObjects.GameObject[],
+  wipe?: MatWipe,
 ): TableSetting {
   const first = ground[0];
-  if (!first || !matOptionsOf(appSession().settings).rollOut) return SIMPLY_THERE;
+  // The option is about a game starting: a wipe asked for by name is not.
+  if (!first || (!wipe && !matOptionsOf(appSession().settings).rollOut)) return SIMPLY_THERE;
+  const { villain, hero, tube } = wipe ?? { villain: VILLAIN, hero: HERO, tube: true };
   const mats = matRects(layout);
   const box = scene.add.container(0, 0);
   scene.children.moveBelow(box, first);
@@ -57,11 +69,11 @@ export function rollMats(
   scene.children.moveAbove(roll, box);
 
   const sides = [
-    { rect: mats.villain, span: VILLAIN, fromRight: true },
-    { rect: mats.hero, span: HERO, fromRight: false },
+    { rect: mats.villain, span: villain, fromRight: true },
+    { rect: mats.hero, span: hero, fromRight: false },
   ];
   return {
-    durationMs: HERO.to,
+    durationMs: hero.to,
     pose(ms) {
       if (!box.active) return;
       mask.clear().fillStyle(0xffffff, 1);
@@ -73,7 +85,7 @@ export function rollMats(
         const open = (rect.width + SPILL * 2) * ease(p);
         const left = fromRight ? rect.x + rect.width + SPILL - open : rect.x - SPILL;
         mask.fillRect(left, rect.y - SPILL, open, rect.height + SPILL * 2);
-        if (p >= 1) continue;
+        if (p >= 1 || !tube) continue;
         const across = rect.width * ease(p);
         const edge = fromRight ? rect.x + rect.width - across : rect.x + across;
         // The roll gets thinner as it runs out.

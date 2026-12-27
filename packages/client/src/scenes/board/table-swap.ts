@@ -3,6 +3,9 @@
  * plays its own way in (`TableLayout.enter`). Another pick partway drops what is still playing and starts from there.
  * With reduced motion only the fade plays.
  *
+ * Until it is over the picture's box takes every press: one ends the switch with the table in place and does nothing
+ * else. A key or a pad button is ended the same way by its owner (`press`).
+ *
  * The picture is a DOM canvas over the game's own, because every object of the old table is gone once the new one is
  * drawn. It sits under the panels, and moves with the game's canvas while Table view holds that smaller
  * (`scenes/table-view/table-stage.ts`).
@@ -13,6 +16,7 @@ import {
   keepTableLayout,
   loadTableLayout,
   tableLayoutEntry,
+  tableLayoutInUse,
   useTableLayout,
 } from "../../table-layouts/index.js";
 import type { TableParts } from "../../table-layouts/table-layout.js";
@@ -20,10 +24,12 @@ import { markRenderDirty } from "../../ui/idle-render.js";
 import type { BoardLayout } from "../../view/layout.js";
 
 const FADE_MS = 260;
-/** Every layout's way in is over by then (`TableLayout.enter`). */
+/** Every layout's way in is over by then, and most say when theirs is (`TableLayout.enter`). */
 const ENTRANCE_MS = 1500;
 /** The `data-` name on the fading picture's box, which Table view moves along with the game's canvas. */
 export const TABLE_PICTURE = "tablePicture";
+/** What a press on the box would otherwise reach: the game listens to the mouse and touch ones on the window. */
+const PRESSES = ["pointerdown", "mousedown", "pointerup", "mouseup", "touchstart", "touchend", "click", "wheel"];
 
 export interface TableSwapHost {
   readonly scene: Phaser.Scene;
@@ -31,6 +37,8 @@ export interface TableSwapHost {
   reducedMotion(): boolean;
   /** Draws the table afresh, with the layout in use now. */
   draw(): void;
+  /** Draws the table again, with nothing over it told: once a way in is over. */
+  redraw(): void;
   /** The table as last drawn: how it was laid out, and what it put down (`TableLayout.enter`). */
   drawn(): { readonly layout: BoardLayout; readonly parts: TableParts } | null;
 }
@@ -39,19 +47,32 @@ export class TableSwap {
   readonly #host: TableSwapHost;
   #latest = 0;
   #old: TablePicture | null = null;
+  /** The old table's picture is still going. After that its box stays, empty, while the new table comes in. */
+  #fading = false;
+  /** The box taking the presses, until it is gone from the page. */
+  #box: HTMLElement | null = null;
   /** Gives the table's camera back after the fade. */
   #leave: (() => void) | null = null;
   #finish: (() => void) | null = null;
   #enteredAt = 0;
+  #lasts = ENTRANCE_MS;
   #waiting: (() => void) | null = null;
+  /** Called as a switch begins, by the sound's name and how far into the switch it comes. Sounds hang here. */
+  onCue: ((name: "layout-switch", atMs: number) => void) | null = null;
 
   constructor(host: TableSwapHost) {
     this.#host = host;
   }
 
+  /** A hidden tab or a paused table has no frames to move in: the switch ends there and then. */
+  readonly #away = (): void => this.settle();
+  readonly #hidden = (): void => {
+    if (globalThis.document?.hidden) this.settle();
+  };
+
   /** True while a switch can be seen. */
   get #playing(): boolean {
-    return this.#old !== null || (this.#finish !== null && performance.now() - this.#enteredAt < ENTRANCE_MS);
+    return this.#fading || (this.#finish !== null && performance.now() - this.#enteredAt < this.#lasts);
   }
 
   /** Draws now, or once a switch under way is over: for what can wait (card art arriving), and would cut it short. */
@@ -60,8 +81,16 @@ export class TableSwap {
     else draw();
   }
 
-  /** Once a frame: what has waited for a switch to be over. */
+  /** A press while a switch can be seen ends it. True where it did: the press is spent on that. */
+  press(): boolean {
+    if (!this.#playing) return false;
+    this.settle();
+    return true;
+  }
+
+  /** Once a frame: the box goes when the switch is over, and what has waited for that is done. */
   update(): void {
+    if ((this.#old || this.#finish) && !this.#playing) this.settle();
     if (!this.#waiting || this.#playing) return;
     const draw = this.#waiting;
     this.#waiting = null;
@@ -83,9 +112,12 @@ export class TableSwap {
     keepTableLayout();
     const { scene } = this.#host;
     const entry = tableLayoutEntry(saved);
+    // Picked again, or saved again by another device: it is on the table, and does not come in twice.
+    if (entry.id === tableLayoutInUse()) return;
     // Its code first, so the old table stays live however long that takes, and the swap itself falls within one frame.
     // Code that cannot be fetched leaves the table as it is: Classic stands in only when a game opens.
-    const loaded = await loadTableLayout(entry);
+    // What its ground needs comes with it, so that the mats are drawn with the table and not after it.
+    const loaded = await loadTableLayout(entry, async (layout) => layout.prepare?.());
     if (stale() || !loaded || currentTableLayout() === loaded) return;
     // A table where nothing moves is drawn only now and then (`ui/idle-render.ts`): the switch starts on the next
     // frame.
@@ -95,6 +127,9 @@ export class TableSwap {
     const old = pictureOf(scene.game.canvas);
     useTableLayout(entry.id, loaded);
     this.#old = old;
+    this.#fading = true;
+    this.#shield(old.box);
+    this.onCue?.("layout-switch", 0);
     this.#host.draw();
     const reduced = this.#host.reducedMotion();
     if (!reduced) {
@@ -120,19 +155,85 @@ export class TableSwap {
     );
     await gone.finished.catch(() => {});
     if (stale() || this.#old !== old) return;
-    this.settle();
+    this.#fading = false;
+    this.#clearFade();
+    // What arrived while the old table was going (card art, at this table's sizes) is on the table as it comes in.
+    this.#waiting?.();
     this.#enteredAt = performance.now();
     const drawn = this.#host.drawn();
-    if (!reduced && drawn) this.#finish = currentTableLayout().enter?.(scene, drawn.layout, drawn.parts) ?? null;
+    const entrance = !reduced && drawn ? currentTableLayout().enter?.(scene, drawn.layout, drawn.parts) : undefined;
+    this.#finish = entrance ?? null;
+    this.#lasts = entrance?.durationMs ?? ENTRANCE_MS;
+    if (!this.#finish) return this.settle();
+    // The picture is gone; its box stays while the new table comes in.
+    old.canvas.remove();
+    old.box.style.background = "";
   }
 
   /** Ends whatever is still playing, with the table in place. */
   settle(): void {
     this.#old?.box.remove();
+    this.#land();
+  }
+
+  /**
+   * The new table in place. A way in that is ended here leaves the table to be drawn once more: what was in a tween of
+   * its own when it was posed (a notice sliding in, a tag growing) would otherwise stay part way.
+   */
+  #land(): void {
+    const entering = this.#finish !== null;
+    this.#end();
+    if (!entering) return;
+    // Anything that waited for the switch to be over is that same draw.
+    const draw = this.#waiting ?? (() => this.#host.redraw());
+    this.#waiting = null;
+    draw();
+  }
+
+  /** Ends the fade and the way in, whatever becomes of the box. */
+  #end(): void {
     this.#old = null;
+    this.#fading = false;
+    this.#host.scene.events?.off("pause", this.#away);
+    this.#host.scene.events?.off("sleep", this.#away);
+    globalThis.document?.removeEventListener("visibilitychange", this.#hidden);
+    this.#clearFade();
+    this.#endEntrance();
+  }
+
+  #clearFade(): void {
     this.#leave?.();
     this.#leave = null;
-    this.#endEntrance();
+  }
+
+  #shield(box: HTMLElement): void {
+    this.#box = box;
+    box.style.pointerEvents = "auto";
+    // A release belongs to whoever saw the press: one begun before the box came up is let through.
+    let pressed = false;
+    const spend = (event: Event): void => {
+      if (event.type === "pointerdown" || event.type === "mousedown" || event.type === "touchstart") pressed = true;
+      else if (event.type !== "wheel" && !pressed) return;
+      event.stopPropagation();
+      if (event.type === "wheel") this.settle();
+      if (event.type !== "pointerdown") return;
+      // The new table shows at once, however long the press is held.
+      box.replaceChildren();
+      box.style.background = "";
+      // The box stays until the press lifts, so that its release and its mouse echo land here too.
+      const lifted = (): void => {
+        removeEventListener("pointerup", lifted, true);
+        removeEventListener("pointercancel", lifted, true);
+        setTimeout(() => box.remove());
+      };
+      addEventListener("pointerup", lifted, true);
+      addEventListener("pointercancel", lifted, true);
+      this.#land();
+    };
+    for (const type of PRESSES) box.addEventListener(type, spend, { passive: true });
+    this.#host.scene.events?.on("pause", this.#away);
+    this.#host.scene.events?.on("sleep", this.#away);
+    globalThis.document?.addEventListener("visibilitychange", this.#hidden);
   }
 
   #endEntrance(): void {
@@ -145,7 +246,8 @@ export class TableSwap {
   stop(): void {
     this.#latest++;
     this.#waiting = null;
-    this.settle();
+    this.#box?.remove();
+    this.#end();
   }
 }
 
