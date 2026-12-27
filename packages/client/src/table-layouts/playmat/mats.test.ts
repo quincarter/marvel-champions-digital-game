@@ -5,12 +5,13 @@ import { releasePackArt, resetPackArt, setPackArt } from "../../art/pack-art.js"
 import { matFor } from "./mat-art.js";
 import { drawMat, freeMats, type MatDescription } from "./mats.js";
 
-const printed = vi.hoisted(() => ({ here: 0 }));
+const printed = vi.hoisted(() => ({ here: 0, throws: false }));
 vi.mock("./mat-bake.js", () => ({
   CORNER: 18,
   makePlate: () => ({}),
   printMat: () => {
     printed.here++;
+    if (printed.throws) throw new Error("no canvas");
     return { ground: 0, ink: 0, light: 0 };
   },
 }));
@@ -147,6 +148,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   FakeWorker.made = [];
   printed.here = 0;
+  printed.throws = false;
   loads = true;
   vi.stubGlobal("Worker", FakeWorker);
   vi.stubGlobal("OffscreenCanvas", class {});
@@ -203,6 +205,28 @@ describe("the mats' prints", () => {
     draw(table, 1000);
     vi.advanceTimersByTime(1000);
     expect(worker().jobs).toHaveLength(1);
+  });
+
+  it("prints a dragged slider once, showing the last print meanwhile", async () => {
+    const table = fakeScene();
+    const at = (strength: number): void => {
+      table.clear();
+      const rect = { x: 0, y: 0, width: 1000, height: 300 };
+      drawMat(table.scene, rect, AREA, "hero", { ...mat("a"), strength }, true);
+    };
+    at(0.7);
+    worker().answer();
+    at(0.7);
+    const first = table.shown();
+    for (const strength of [0.6, 0.5, 0.4]) {
+      at(strength);
+      expect(table.shown()).toBe(first);
+    }
+    await vi.advanceTimersByTimeAsync(200);
+    expect(worker().jobs).toHaveLength(2);
+    worker().answer();
+    at(0.4);
+    expect(table.shown()).not.toBe(first);
   });
 
   it("keeps the later look's print when an older one lands after it", () => {
@@ -289,6 +313,36 @@ describe("the mats' prints", () => {
       expect(y).toBeGreaterThanOrEqual(band.y);
       expect(y! + height!).toBeLessThanOrEqual(band.y + band.height);
     }
+  });
+
+  it("shows no picture when not even the plain mat will print", async () => {
+    const table = fakeScene();
+    printed.throws = true;
+    draw(table);
+    worker().fail();
+    await settle();
+    worker().fail();
+    await settle();
+    expect(printed.here).toBe(2);
+    expect(table.shown()).toBeUndefined();
+  });
+
+  it("keeps the last print under a change that would not print", async () => {
+    const table = fakeScene();
+    draw(table);
+    worker().answer();
+    draw(table);
+    const first = table.shown();
+    draw(table, 1200);
+    await vi.advanceTimersByTimeAsync(200);
+    loads = false;
+    worker().fail();
+    await settle();
+    expect(worker().jobs).toHaveLength(2);
+    expect(table.shown()).toBe(first);
+    draw(table, 1200);
+    expect(worker().jobs).toHaveLength(2);
+    expect(table.shown()).toBe(first);
   });
 
   it("frees its textures and worker when the table stops using them, those on screen once they go", () => {

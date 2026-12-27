@@ -79,6 +79,8 @@ export interface ExtrasProgress {
   readonly heroWins: WinCounts;
   readonly scenarioWins: WinCounts;
   readonly cardWins: WinCounts;
+  /** Games won with a deck of each aspect (a seat of two aspects counts for both). */
+  readonly aspectWins: WinCounts;
   /** The saved games those counts include, so Game over never counts one twice. */
   readonly wonGameIds: readonly string[];
 }
@@ -97,6 +99,7 @@ export const NO_EXTRAS_PROGRESS: ExtrasProgress = {
   heroWins: {},
   scenarioWins: {},
   cardWins: {},
+  aspectWins: {},
   wonGameIds: [],
 };
 
@@ -126,6 +129,15 @@ export function identityOfSeat(seat: object): string | null {
     return deck ? (deck.identityCardId as string) : null;
   }
   return null;
+}
+
+/** A seat's aspects: the ones it names, or its precon's. */
+export function aspectsOfSeat(seat: object): readonly string[] {
+  if ("aspects" in seat && Array.isArray(seat.aspects)) return seat.aspects as string[];
+  if ("starterDeckId" in seat) {
+    return POOL_STARTER_DECKS.find((d) => (d.id as string) === seat.starterDeckId)?.aspects ?? [];
+  }
+  return [];
 }
 
 /** Progress from the same two storage listings `progressOf` (`unlocks.ts`) reads. */
@@ -210,6 +222,9 @@ export function extrasProgressOf(
           .flatMap((seat) => seat.deck.map(winCardOf)),
       ),
     ),
+    aspectWins: tally(
+      won.map((save) => save.config.players.filter((_, index) => isMine(save, index)).flatMap(aspectsOfSeat)),
+    ),
     wonGameIds: unique(won.flatMap((save) => (save.id ? [save.id] : []))),
   };
 }
@@ -226,6 +241,8 @@ export function withEndedGame(
     readonly heroIds: readonly string[];
     /** The cards in the game, for a promo card that counts wins with it (only player cards are ever counted). */
     readonly deckCardIds?: readonly string[];
+    /** The aspects of the decks seated. */
+    readonly aspects?: readonly string[];
     /** The save it is stored under: a game reopened at Game over may already be in the counts. */
     readonly gameId?: string | null;
   },
@@ -240,6 +257,7 @@ export function withEndedGame(
     heroWins: plusWin(progress.heroWins, game.heroIds),
     scenarioWins: plusWin(progress.scenarioWins, [game.scenarioId]),
     cardWins: plusWin(progress.cardWins, [...new Set((game.deckCardIds ?? []).map(winCardOf))]),
+    aspectWins: plusWin(progress.aspectWins, [...new Set(game.aspects ?? [])]),
     playedHeroIds: unique([...progress.playedHeroIds, ...game.heroIds]),
     playedScenarioIds: unique([...progress.playedScenarioIds, game.scenarioId]),
     wonScenarioIds:

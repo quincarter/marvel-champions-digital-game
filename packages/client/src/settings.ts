@@ -69,6 +69,23 @@ export type DeckListOnOpen = (typeof DECK_LIST_ON_OPEN_VALUES)[number];
 export const RANDOM_HERO_FROM_VALUES = ["any", "precon", "built", "build", "tinkerer"] as const;
 export type RandomHeroFrom = (typeof RANDOM_HERO_FROM_VALUES)[number];
 
+/** One table layout's own options, as stored: the layout checks every value it reads. */
+export type LayoutOptionValues = Readonly<Record<string, unknown>>;
+
+const NO_LAYOUT_OPTIONS: LayoutOptionValues = {};
+
+/** What is stored for one layout; empty when the player has set nothing on it. */
+export const layoutOptionsOf = (settings: Pick<Settings, "layoutOptions">, layoutId: string): LayoutOptionValues =>
+  (Object.hasOwn(settings.layoutOptions, layoutId) ? settings.layoutOptions[layoutId] : undefined) ?? NO_LAYOUT_OPTIONS;
+
+/** `settings` with `patch` laid over one layout's options; an `undefined` value goes back to that layout's default. */
+export function withLayoutOptions(settings: Settings, layoutId: string, patch: LayoutOptionValues): Settings {
+  const options = Object.fromEntries(
+    Object.entries({ ...layoutOptionsOf(settings, layoutId), ...patch }).filter(([, value]) => value !== undefined),
+  );
+  return { ...settings, layoutOptions: { ...settings.layoutOptions, [layoutId]: options } };
+}
+
 export interface Settings {
   readonly reducedMotion: boolean;
   /** Text resolution multiplier; set from the device pixel ratio so text stays sharp. */
@@ -90,6 +107,8 @@ export interface Settings {
    * build does not have is kept and shows as the default table.
    */
   readonly tableLayout: string | null;
+  /** What the player set on a table layout, by layout id. Each layout reads its own (`layoutOptionsOf`). */
+  readonly layoutOptions: Readonly<Record<string, LayoutOptionValues>>;
   /**
    * Where installed custom packs' heroes and scenarios sit (issue #734, `packs/custom-content-prefs.ts`): on a shelf of
    * their own after the official ones ("bottom", the default), before them ("top"), or beside the wave each names.
@@ -665,6 +684,7 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     largeCardText: false,
     darkMode: false,
     tableLayout: null,
+    layoutOptions: {},
     customPlacement: "bottom",
     customUnlocked: true,
     sound: true,

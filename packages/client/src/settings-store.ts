@@ -104,6 +104,9 @@ const BOOLEAN_FIELDS = [
   "serverBranding",
 ] as const;
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
 export function parseSettingsOverrides(raw: string | null): SettingsOverrides {
   if (raw === null) return {};
   return overridesOf(parseRecord(raw));
@@ -131,6 +134,12 @@ function overridesOf(source: Readonly<Record<string, unknown>>): SettingsOverrid
     if (typeof value === "boolean") out[field] = value;
   }
   if (typeof source["tableLayout"] === "string") out.tableLayout = source["tableLayout"];
+  const layoutOptions = source["layoutOptions"];
+  if (isRecord(layoutOptions)) {
+    out.layoutOptions = Object.fromEntries(
+      Object.entries(layoutOptions).filter((entry): entry is [string, Record<string, unknown>] => isRecord(entry[1])),
+    );
+  }
   const placement = CUSTOM_PLACEMENT_VALUES.find((value) => value === source["customPlacement"]);
   if (placement !== undefined) out.customPlacement = placement;
   const heroArtValue = HERO_ART_VALUES.find((value) => value === source["heroArt"]);

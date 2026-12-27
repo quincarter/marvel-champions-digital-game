@@ -3,7 +3,7 @@
  * the worker and on the page. Sizes are in table units; the caller's context carries the pixel scale.
  */
 
-export type MatMotif = "web" | "cracks" | "hatch" | "none";
+export type MatMotif = "web" | "cracks" | "hatch" | "hex" | "pages" | "none";
 
 /** The part of a 2D context the patterns draw with, so they run on a canvas of either kind. */
 export type PatternContext = Pick<
@@ -53,6 +53,8 @@ export function paintMotif(
   if (motif === "web") paintWeb(context, width, height);
   else if (motif === "cracks") paintCracks(context, width, height, seededRandom(seed));
   else if (motif === "hatch") paintHatch(context, width, height);
+  else if (motif === "hex") paintHex(context, width, height);
+  else if (motif === "pages") paintPages(context, width, height);
 }
 
 /** One web hung in the top right corner, big enough to reach across the whole mat. */
@@ -115,6 +117,43 @@ function paintCracks(context: PatternContext, width: number, height: number, ran
     const heading = ((i + random() * 0.6) / arms) * Math.PI * 2;
     run(cx, cy, heading, height * (0.9 + random() * 1.1), 2.2);
   }
+}
+
+/** Plates of armour: a honeycomb over the right half. */
+function paintHex(context: PatternContext, width: number, height: number): void {
+  const radius = 20;
+  const across = radius * Math.sqrt(3);
+  context.lineWidth = 1.2;
+  context.beginPath();
+  for (let row = 0; row * radius * 1.5 < height + radius; row++) {
+    for (let x = width * 0.5 + (row % 2) * (across / 2); x < width + across; x += across) {
+      for (let corner = 0; corner <= 6; corner++) {
+        const angle = (corner / 6) * Math.PI * 2 - Math.PI / 2;
+        const px = x + Math.cos(angle) * radius;
+        const py = row * radius * 1.5 + Math.sin(angle) * radius;
+        if (corner === 0) context.moveTo(px, py);
+        else context.lineTo(px, py);
+      }
+    }
+  }
+  context.stroke();
+}
+
+/** A comic page's panels: gutters ruled across the right of the mat. */
+function paintPages(context: PatternContext, width: number, height: number): void {
+  const left = width * 0.48;
+  const span = width - left;
+  context.lineWidth = 4;
+  context.beginPath();
+  context.moveTo(left + height * 0.12, 0);
+  context.lineTo(left, height);
+  context.moveTo(left + height * 0.07, height * 0.42);
+  context.lineTo(width, height * 0.36);
+  context.moveTo(left + span * 0.55, height * 0.39);
+  context.lineTo(left + span * 0.5, height);
+  context.moveTo(left + span * 0.68, 0);
+  context.lineTo(left + span * 0.65, height * 0.38);
+  context.stroke();
 }
 
 /** Slanted speed lines, thickest to the right. */
