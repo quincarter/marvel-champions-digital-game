@@ -174,7 +174,7 @@ import {
 import { modelIsStale } from "../view/model-staleness.js";
 import { cardHoverFactor, cardSizeFactor, type Settings } from "../settings.js";
 import { onTap, setTapOccluders } from "../ui/tap.js";
-import { TableDrag, clampScroll, fullyInWindow, revealScroll, wheelPixels } from "../view/table-scroll.js";
+import { TableDrag, clampScroll, cutToWindow, fullyInWindow, revealScroll, wheelPixels } from "../view/table-scroll.js";
 import { choiceDock } from "../view/choice-dock.js";
 import { replayCovers } from "../view/replay-cover.js";
 import { choicePeeking, noteTableLogShut, peekBanner, setPeekTableDock, setTableLogLine } from "../view/choice-peek.js";
@@ -1192,7 +1192,7 @@ export class BoardScene extends Phaser.Scene {
       {
         view: () => this.#layout?.viewport ?? { x: 0, y: 0, ...this.scale.gameSize },
         labels: () => this.#labelRoom(),
-        rectOf: (id) => this.tableCardRect(id),
+        rectOf: (id) => this.#shownRect(id),
         shapeOf: (id) => this.#frame.sideShapes.get(id),
         standIns: (aim) => {
           const game = this.#drawnGame;
@@ -1748,6 +1748,8 @@ export class BoardScene extends Phaser.Scene {
         looseMotion: () => this.#motion.loose.debug(),
         // The arrow a hero or an ally is being dragged by, and what it says (#1341).
         dragAim: () => this.#aim?.debug() ?? null,
+        // The same arrow where a target is picked on the table.
+        tableAim: () => this.#tableTargets?.debug() ?? null,
         phaseBand: () => this.#motion.debugPhaseBand(),
         phaseBandLog: () => this.#motion.debugPhaseBandLog(),
         pendingChoice: () => appSession().store.state.game?.pendingChoice ?? null,
@@ -3126,6 +3128,7 @@ export class BoardScene extends Phaser.Scene {
       hand: this.#hand,
       schemeScroll: this.#schemeScroll,
       focusedAmong: focusReader(this.#focusedCard(), this.#frame.focusBound),
+      focusedStop: this.#focusRegion === "board" && this.#focus ? focusKey(this.#focus) : null,
       playAreaScroll: this.#playAreaScroll,
       environmentScroll: this.#environmentScroll,
       formFan: { open: this.#formFanOpen, t: this.#formFanT, setOpen: (open) => this.#setFormFan(open) },
@@ -3415,7 +3418,7 @@ export class BoardScene extends Phaser.Scene {
     }
     part("hand", () => drawHand(ctx, zones.hand, model, promptRect));
     const { basics } = layout;
-    if (basics) part("basics", () => drawBasicPowers(ctx, basics, model));
+    if (basics) part("basics", () => drawBasicPowers(ctx, basics, model, sides?.hero));
     part("actionBar", () => drawActionBar(ctx, zones.actionBar, model, { powersElsewhere: basics !== undefined }));
     // After the pinned bands: on a scrolling table they run the full width of the screen, under the docked log.
     const sideRect = this.#sidePanelOpen() ? (zones.log ?? logDockRect(layout, logDockWidthFor(width))) : null;
@@ -5483,6 +5486,14 @@ export class BoardScene extends Phaser.Scene {
     this.#revealFocus();
   }
 
+  /** The part of a table card the player can see: a table taller than its window may never show two rows whole. */
+  #shownRect(id: InstanceId): Rect | null {
+    const rect = this.#cardRect(id);
+    const layout = this.#layout;
+    if (!rect || !layout || !this.#hiddenByScroll(id, rect)) return rect ?? null;
+    return cutToWindow(rect, layout.tableWindow);
+  }
+
   /** After a focus step: the ring and its legend move, and the table is drawn again only where it shows the focus. */
   #redrawFocus(from: FocusTarget | null): void {
     const to = this.#focus;
@@ -5708,13 +5719,10 @@ export class BoardScene extends Phaser.Scene {
     return { view, under: this.#layout?.tableWindow.y ?? view.y, buttons: log ? log.x + log.width : view.x };
   }
 
-  /**
-   * Whether a hero or an ally can be dragged with this pointer: never on a phone. A table as low as a phone held
-   * sideways is couch mode's too, whose mouse can.
-   */
-  #dragsWith(pointer: Phaser.Input.Pointer): boolean {
+  /** Whether a hero or an ally can be dragged on a table this size: never on a phone, held either way. */
+  #dragsHere(): boolean {
     const form = this.#layout?.formFactor;
-    return form !== "phone" && !(form === "phoneLandscape" && pointer.wasTouch);
+    return form !== "phone" && form !== "phoneLandscape";
   }
 
   /** A press has left a hero or an ally: an arrow follows the pointer, or the card says it is exhausted. */
@@ -5744,7 +5752,7 @@ export class BoardScene extends Phaser.Scene {
     const aim = this.#aim;
     const source = aim?.source ?? null;
     if (aim && source !== null) {
-      const now = this.tableCardRect(source) ? this.#controller.dragStart(source) : null;
+      const now = this.#shownRect(source) ? this.#controller.dragStart(source) : null;
       if (now?.kind !== "aim") aim.cancel();
       else aim.refresh(now.aim);
     }
@@ -6045,7 +6053,7 @@ export class BoardScene extends Phaser.Scene {
         ? {
             aim: {
               axis: (pointer) =>
-                !this.#dragsWith(pointer)
+                !this.#dragsHere()
                   ? null
                   : dragAxisOf({
                       inRow: drag !== undefined && (this.#scrollRowOf(id)?.row.canScroll ?? true),

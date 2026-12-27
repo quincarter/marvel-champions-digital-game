@@ -61,13 +61,25 @@ export const countBuilds = (page: Page) =>
 /** One finger, or the mouse, by hand. */
 export async function pointer(page: Page, touch: boolean) {
   const cdp = await page.context().newCDPSession(page);
-  const finger = (type: "touchStart" | "touchMove" | "touchEnd", at?: At) =>
-    cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ ...at, id: 1 }] : [] });
+  let last: At = { x: 0, y: 0 };
+  const finger = (type: "touchStart" | "touchMove" | "touchEnd", at?: At) => {
+    last = at ?? last;
+    return cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ ...at, id: 1 }] : [] });
+  };
   return touch
     ? {
         down: (at: At) => finger("touchStart", at),
         move: (at: At) => finger("touchMove", at),
         up: () => finger("touchEnd"),
+        /** Another finger comes down while the first is still on the screen. */
+        second: (at: At) =>
+          cdp.send("Input.dispatchTouchEvent", {
+            type: "touchStart",
+            touchPoints: [
+              { ...last, id: 1 },
+              { ...at, id: 2 },
+            ],
+          }),
       }
     : {
         down: async (at: At) => {
@@ -76,6 +88,7 @@ export async function pointer(page: Page, touch: boolean) {
         },
         move: (at: At) => page.mouse.move(at.x, at.y),
         up: () => page.mouse.up(),
+        second: async () => {},
       };
 }
 

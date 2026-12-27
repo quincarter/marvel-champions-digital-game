@@ -20,6 +20,7 @@ import {
   scanCrop,
   sidePolygon,
   sideMarkPlace,
+  sideNoteRoom,
   sideRingShape,
   sideSizes,
   sideTagOf,
@@ -337,4 +338,13 @@ it("puts what a low side has no room for behind the +N in its stat row, and draw
   expect(plan.more?.count).toBe(plan.folded.length);
   expect(plan.folded.length).toBeGreaterThan(0);
   expect(plan.top).toBeGreaterThanOrEqual(90);
+});
+
+it("keeps a line about a button above all that is written, inside the slant", () => {
+  for (const side of [hero, villain]) {
+    const written = side.rect.y + side.rect.height * 0.7;
+    const { x, width, foot } = sideNoteRoom(side, written);
+    expect(foot).toBeLessThan(written);
+    for (const at of [x, x + width]) expect(inShape(sidePolygon(side), at, foot)).toBe(true);
+  }
 });
