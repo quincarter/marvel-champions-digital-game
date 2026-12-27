@@ -1,5 +1,6 @@
 import type { GameEvent, GameState } from "@mc/engine";
-import { t } from "../i18n/translate.js";
+import { en } from "../i18n/en.js";
+import { t, type MessageKey } from "../i18n/translate.js";
 
 export const TIC_TAC_TOE = "44057";
 
@@ -12,9 +13,13 @@ export const isGridSpace = (name: string): name is GridSpaceCounter => /^r[1-3]c
 
 /**
  * Tic-Tac-Toe (44057) keeps each filled space as a counter named by its row and column ("r1c3"). The table says which
- * space that is ("top-right") with the words the log uses; every other counter keeps the name it has.
+ * space that is ("top-right") with the words the log uses. Every other counter has the log's word for it too, or the
+ * name it has when the log knows none.
  */
-export const shownCounterName = (name: string): string => (isGridSpace(name) ? t(`logLine.counterType.${name}`) : name);
+export const shownCounterName = (name: string): string => {
+  const key = `logLine.counterType.${name}`;
+  return Object.hasOwn(en, key) ? t(key as MessageKey) : name;
+};
 
 /**
  * Whether `event` is a space taken because it was its row's last. It is always three in a line, which the grid shows

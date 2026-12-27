@@ -9,6 +9,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { POOL_DEPS, POOL_SCENARIOS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
+import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { boardModel, counterNote } from "./board-model.js";
 import { inspectModel, referenceInspectModel } from "./inspect-model.js";
 import { neutralNotes } from "./neutral-notes.js";
@@ -121,6 +122,14 @@ describe("Synergy environments and shatter counters", () => {
     expect(counterNote([], {}, { synergy: 1 })).toBe("0/1 synergy counters (max)");
     expect(counterNote([{ name: "synergy", count: 1 }], {}, { synergy: 1 })).toBe("1/1 synergy counters (max)");
     expect(counterNote([{ name: "charm", count: 2 }], { charm: 5 })).toBe("2 of 5 charm counters");
+    useSpanish();
+    try {
+      expect(counterNote([], {}, { synergy: 1 })).toBe("0/1 contadores de sinergia (máx.)");
+      expect(counterNote([{ name: "charm", count: 2 }], { charm: 5 })).toBe("2 de 5 contadores de embrujo");
+      expect(counterNote([{ name: "energy", count: 3 }])).toBe("3 contadores de energía");
+    } finally {
+      useEnglish();
+    }
   });
 
   test("shatter counters on the Avatar show on its panel", () => {

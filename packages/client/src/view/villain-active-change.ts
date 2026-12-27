@@ -4,17 +4,18 @@
  * jumped to another villain for no reason the rail ever gave.
  */
 import type { GameState } from "@mc/engine";
+import { t, type MessageKey } from "../i18n/translate.js";
 import { cardName } from "./names.js";
 import type { ActiveVillainChange } from "./villain-walkthrough.js";
 
 /** Why the counter moved, in a few words; null when the cause is just the card that moved it (named by `via`). */
-const REASONS: Record<ActiveVillainChange["reason"], string | null> = {
+const REASONS: Record<ActiveVillainChange["reason"], MessageKey | null> = {
   effect: null,
-  activeVillainDefeated: "the active villain was defeated",
-  focusedScheme: "its main scheme was focused",
-  activationOrder: "activation order",
-  noActiveVillain: "no villain was active",
-  nextInRow: "moves along the row",
+  activeVillainDefeated: "villainPhase.active.activeVillainDefeated",
+  focusedScheme: "villainPhase.active.focusedScheme",
+  activationOrder: "villainPhase.active.activationOrder",
+  noActiveVillain: "villainPhase.active.noActiveVillain",
+  nextInRow: "villainPhase.active.nextInRow",
 };
 
 export interface ActiveVillainWording {
@@ -29,11 +30,12 @@ export interface ActiveVillainWording {
 }
 
 export function activeVillainWording(change: ActiveVillainChange, state: GameState): ActiveVillainWording {
-  const headline = `Active villain → ${cardName(state, change.to)}`;
-  const cause = change.via ? cardName(state, change.via) : REASONS[change.reason];
+  const headline = t("villainPhase.active.headline", { name: cardName(state, change.to) });
+  const reason = REASONS[change.reason];
+  const cause = change.via ? cardName(state, change.via) : reason && t(reason);
   const detail = cause
     ? change.via
-      ? `Moved by ${cause}.`
+      ? t("villainPhase.active.movedBy", { name: cause })
       : `${cause.charAt(0).toUpperCase()}${cause.slice(1)}.`
     : "";
   return { headline, cause, detail, line: cause ? `${headline} (${cause})` : headline };

@@ -2866,7 +2866,7 @@ owner are controlled by that other player").
 
 **Plan.**
 
-- **`RuleSpec playDestination { cards: TargetQuery, area: string, while? }`**, carried by the mission's rules block:
+- **`RuleSpec playDestination { cards: TargetQuery, area: string, attachments?, attachmentHosts?, while? }`**, carried by the mission's rules block:
   while it is in effect, a player who plays a matching card (an ally) chooses the destination as part of the play
   (the play command gains `into?: { scenarioPlayArea: name }`; legal actions list both). Cost, play restrictions,
   "max per", the unique rule and `cannotPlay` are checked as for any play, before the destination matters. It is a
