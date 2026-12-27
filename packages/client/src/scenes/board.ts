@@ -246,7 +246,7 @@ import { setPeekBarGrowth } from "../view/peek-banner.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
 import { chooseTableLayout, currentTableLayout } from "../table-layouts/index.js";
 import type { TableCast, TableCharacter, TablePart } from "../table-layouts/table-layout.js";
-import { tableViewOffered } from "../view/table-view-model.js";
+import { tableLayoutFor, tableViewOffered } from "../view/table-view-model.js";
 import { villainPictureScenario } from "../view/villain-picture.js";
 import { prefersLessMotion } from "../components/campaign/shared/entrance.controller.js";
 import { TableSwap } from "./board/table-swap.js";
@@ -715,27 +715,19 @@ export class BoardScene extends Phaser.Scene {
   #rowWheelRect: Rect | null = null;
   /** The settings the last draw used: a change (Settings opened from Pause) redraws the table under them. */
   #drawnSettings: Settings | null = null;
-  /** The saved table layout this table shows or is switching to (`Settings.tableLayout`). */
+  /** The saved table layout this table shows or is switching to (`tableLayoutFor`). */
   #tableLayout: string | null = null;
   #layoutPicks = 0;
   readonly #swap = new TableSwap({
     scene: this,
     reducedMotion: () => prefersLessMotion(appSession().settings.reducedMotion),
-    draw: () => this.#drawInNewLayout(),
+    draw: () => this.#redrawLaidOut(),
     drawn: () => this.#layout && { layout: this.#layout, parts: this.#parts },
   });
   /** What the last draw put on the table, piece by piece (`TableLayout.enter`). */
   readonly #parts = new Map<TablePart, readonly Phaser.GameObjects.GameObject[]>();
   /** The target set a reveal last ran for, so a target prompt scrolls its first target into view once, not every draw. */
   #revealedTargets: string | null = null;
-
-  /** Draws the table in the layout that has just come into use, with what is open over it. */
-  #drawInNewLayout(): void {
-    this.#draw();
-    // What is open over the table stands by its zones, which have just moved.
-    this.events.emit(VILLAIN_DOCK_CHANGED, this.#villainDockRects);
-    if (this.scene.isActive(SCENES.choice)) (this.scene.get(SCENES.choice) as ChoiceOverlay).refresh();
-  }
 
   get #art(): CardArt {
     this.#artCache ??= cardArt(this);
@@ -846,7 +838,7 @@ export class BoardScene extends Phaser.Scene {
     )
       this.#draw();
     // A layout picked anywhere (Table view, Settings, another device) plays the same switch here.
-    const { tableLayout } = appSession().settings;
+    const tableLayout = this.#layoutAsked();
     if (this.#model && (tableLayout !== this.#tableLayout || this.#layoutPicks !== layoutPicksLanded())) {
       this.#tableLayout = tableLayout;
       this.#layoutPicks = layoutPicksLanded();
@@ -925,11 +917,11 @@ export class BoardScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, offLanguage);
     this.#leaving = false;
     // In use already when its code was fetched at boot (`main.ts`); one arriving later is drawn as it comes.
-    this.#tableLayout = appSession().settings.tableLayout;
+    this.#tableLayout = this.#layoutAsked();
     this.#layoutPicks = layoutPicksLanded();
     const opened = currentTableLayout();
     void chooseTableLayout(this.#tableLayout).then(() => {
-      if (currentTableLayout() !== opened && this.#model && this.scene.isActive()) this.#drawInNewLayout();
+      if (currentTableLayout() !== opened && this.#model && this.scene.isActive()) this.#redrawLaidOut();
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.#swap.stop());
     this.#villainPhaseOpen = false;
@@ -4805,10 +4797,16 @@ export class BoardScene extends Phaser.Scene {
     );
   }
 
-  /** Draws the table in a layout just put in use. A villain phase docked beside the old one docks where this one asks. */
+  /** The layout picked, unless this kind of game has only one. */
+  #layoutAsked(): string | null {
+    return tableLayoutFor(appSession().settings, appSession().store.state.game, roomState());
+  }
+
+  /** Draws the table in a layout just put in use. What is open over it stands by its zones, which have just moved. */
   #redrawLaidOut(): void {
     this.#draw();
-    if (this.#villainDock) this.events.emit(VILLAIN_DOCK_CHANGED, this.#villainDockRects);
+    this.events.emit(VILLAIN_DOCK_CHANGED, this.#villainDockRects);
+    if (this.scene.isActive(SCENES.choice)) (this.scene.get(SCENES.choice) as ChoiceOverlay).refresh();
   }
 
   /** The villain phase is docked on ground of its own, with the whole table laid out clear of it. */

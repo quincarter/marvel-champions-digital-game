@@ -22,10 +22,11 @@ import { sceneOpen } from "../dom/scene-open.js";
 import { SceneRender } from "../dom/scene-render.js";
 import { t } from "../i18n/translate.js";
 import { overlays } from "../services/overlays.js";
+import { roomState } from "../platform/room.js";
 import { appSession } from "../session.js";
 import { addPressShield } from "../ui/press-shield.js";
 import { tableViewFit } from "../view/table-view-fit.js";
-import { layoutChoicesOf } from "../view/table-view-model.js";
+import { classicTableOnly, layoutChoicesOf } from "../view/table-view-model.js";
 import { FocusRoute } from "./focus-route.js";
 import { SCENES } from "./keys.js";
 import { LayoutPick } from "./table-view/layout-pick.js";
@@ -134,6 +135,7 @@ export class TableViewOverlay extends Phaser.Scene {
     this.#stage.hold(fit);
     this.#glyphs.reset();
     const { element, region } = this.#page;
+    const classicOnly = classicTableOnly(appSession().store.state.game, roomState());
     region.setRect({ x: 0, y: 0, width, height });
     element.reducedMotion = appSession().settings.reducedMotion;
     element.model = {
@@ -141,13 +143,13 @@ export class TableViewOverlay extends Phaser.Scene {
       title: t("tableView.title"),
       layoutTitle: t("tableView.layout"),
       choices: layoutChoicesOf(appSession().settings),
-      note: this.#pick.note,
+      note: this.#pick.note ?? (classicOnly ? t("tableView.classicOnly") : null),
       doneLabel: !this.#fromPause
         ? t("tableView.done")
         : t(fit.panel === "side" ? "tableView.backToMenu" : "tableView.back"),
       doneGlyph: this.#glyphs.glyph("cancel", ["cancel"], "ink", 44) ?? null,
       allSettingsLabel: t("tableView.allSettings"),
-      live: t("tableView.live"),
+      live: t(classicOnly ? "tableView.liveClassicOnly" : "tableView.live"),
     };
     this.#glyphs.settled();
     this.#render.render(element, () => {
