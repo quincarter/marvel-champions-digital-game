@@ -1,7 +1,9 @@
+import type { McSearchField } from "@mc/ui";
 import { SignalWatcher } from "@lit-labs/signals";
 import { html, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
 import "@mc/ui";
 import "../mc-seats-page/mc-seats-page.js";
+import type { McSeatsFilters } from "../../../components/seats/mc-seats-filters/McSeatsFilters.js";
 import type { McSeatsRoster } from "../../../components/seats/mc-seats-roster/McSeatsRoster.js";
 import type { SeatsPageModel } from "../../../components/seats/seats.types.js";
 import { ControlGlyphs } from "../../../dom/control-glyphs.js";
@@ -18,7 +20,7 @@ import type { SceneVisit } from "../../../scenes/scene-visit.js";
 import { DrawWaiters } from "../../../view/draw-waiters.js";
 import { seatsVisits, type SeatsData } from "../../../scenes/seats.js";
 import { installSeatsDebug } from "../../../scenes/seats/seats-debug.js";
-import { tipZoneOf, watchTipLeave, wirePage, type SearchFieldLike } from "../../../scenes/seats/seats-listeners.js";
+import { tipZoneOf, watchTipLeave, wirePage } from "../../../scenes/seats/seats-listeners.js";
 import { SeatsScreen } from "../../../scenes/seats/seats-screen.js";
 import { SeatsSearch } from "../../../scenes/seats/seats-search.js";
 import { installFocusHooks, revealStopIn, viewportBox } from "../../../services/focus/focus-hooks.js";
@@ -132,9 +134,8 @@ export class McSeatsRoute extends SignalWatcher(McRoutePage) {
     return this.#page()?.section<McSeatsRoster>("mc-seats-roster") ?? null;
   }
 
-  #searchField(): SearchFieldLike | null {
-    const filters = this.#page()?.section("mc-seats-filters");
-    return (filters?.shadowRoot?.querySelector("mc-search-field") as SearchFieldLike | null) ?? null;
+  #searchField(): McSearchField | null {
+    return this.#page()?.section<McSeatsFilters>("mc-seats-filters")?.searchField ?? null;
   }
 
   #start(screen: SceneVisit<SeatsData>, visit: RouteVisit): void {
@@ -189,8 +190,11 @@ export class McSeatsRoute extends SignalWatcher(McRoutePage) {
         // Every wait settles: true once the next draw has settled, false once this visit ended before it.
         afterDraw: () => this.#drawWaiters.next(() => visit.alive),
         size: () => this.size,
-        typed: () => this.#searchField()?.text ?? null,
-        focusSearch: () => visit.run(() => void focusCtl.focus("hero-search")),
+        focusSearch: () =>
+          visit.run(() => {
+            focusCtl.focus("hero-search");
+            this.#searchField()?.focusInput();
+          }),
         scroller: () => this.#roster()?.scroller ?? null,
         pageShelf: (shelfId, direction) => this.#roster()?.pageShelf(shelfId, direction) ?? null,
       },
@@ -214,7 +218,6 @@ export class McSeatsRoute extends SignalWatcher(McRoutePage) {
     visit.add(() => scene.events.off("shutdown", keepScroll));
     wirePage(this, (target, type, fn) => visit.listen(target, type, fn), {
       seats: (detail) => !seats.leaving && seats.actions.onSeats(detail),
-      typing: () => undefined,
       hover: (id) => seats.hover(id),
     });
     visit.add(

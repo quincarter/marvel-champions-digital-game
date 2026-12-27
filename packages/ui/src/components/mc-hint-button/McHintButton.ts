@@ -27,8 +27,8 @@ const GAP = 8;
  * @attr wrap - As `mc-button`: a long word wraps onto a second line, shrinking a step before a third.
  * @attr hug - The button is as wide as its word (and glyph), never shrinking the word (a Back button).
  * @attr row - As `mc-button`: a row with `subtitle`, `subtitle-label` and a `chevron` (the glyph then hangs at its left).
- * @attr steady - Keeps an open glyph's room once there has been a glyph, whether it is folded (a moving mouse) or gone (a
- *   finger), so neither the word nor what stands beside the button ever moves under the pointer.
+ * @attr steady - Keeps an open glyph's room once there has been a glyph, whether it is folded (a moving mouse) or gone
+ *   (a finger), so neither the word nor what stands beside the button ever moves under the pointer.
  * @prop glyph - `HintGlyph`, or null for none.
  * @fires mc-press - A tap on an enabled button (from the inner `mc-button`, re-raised unchanged).
  */

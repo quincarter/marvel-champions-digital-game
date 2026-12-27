@@ -17,7 +17,8 @@ import { McSwitchRowStyles } from "./mc-switch-row.styles.js";
  * @attr unavailable - The row cannot be used now: dimmed, a tap does nothing.
  * @attr readonly - A state to read, not to press (a guest's view of a host's setting): full strength, a tap does nothing.
  * @attr onpaper - For a paper ground: ink words and an ink frame in place of paper ones.
- * @attr page - A row of a paper page (Settings): larger words in their own case, a hairline under it, ink when on and white when off.
+ * @attr page - A row of a paper page (Settings): larger words in their own case, a hairline under it, ink when on and
+ *   white when off.
  * @prop action - What a tap raises.
  * @fires mc-pressed - `PressDetail`.
  */

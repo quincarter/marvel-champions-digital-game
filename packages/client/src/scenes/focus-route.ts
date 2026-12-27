@@ -176,10 +176,11 @@ export interface FocusRouteOptions {
    */
   readonly reachAcross?: boolean | (() => boolean);
   /**
-   * For a page of rows under a bar and tabs that stay put (Settings): `has` says whether a stop is the page's own. Up and Down
-   * then go line by line through the whole page before they leave it, and Left and Right keep to their line (`pageStep`).
-   * `above` is where Up goes from the page's first line (the open tab), or null for the nearest stop that way. It takes the
-   * place of `walkInOrder`, `reachAcross`, `barAboveChrome` and the way up to the floating dark mode button.
+   * For a page of rows under a bar and tabs that stay put (Settings): `has` says whether a stop is the page's own. Up
+   * and Down then go line by line through the whole page before they leave it, and Left and Right keep to their line
+   * (`pageStep`).
+   * `above` is where Up goes from the page's first line (the open tab), or null for the nearest stop that way. It takes
+   * the place of `walkInOrder`, `reachAcross`, `barAboveChrome` and the way up to the floating dark mode button.
    */
   readonly page?: {
     readonly has: (key: string) => boolean;

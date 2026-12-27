@@ -24,9 +24,9 @@ const rowOf = (host: CSSResult): CSSResult => css`
 `;
 
 /**
- * A settings row on a paper page (the `page` attribute): ink words, the title in its own case at 16px, the line under it at
- * 14px, and a hairline between rows. Every kind of row a page mixes (a switch, a choice, a list) takes this one layer, after
- * its own styles, so they read as one list. The words are classed `title` or `heading`, and `detail`.
+ * A settings row on a paper page (the `page` attribute): ink words, the title in its own case at 16px, the line under
+ * it at 14px, and a hairline between rows. Every kind of row a page mixes (a switch, a choice, a list) takes this one
+ * layer, after its own styles, so they read as one list. The words are classed `title` or `heading`, and `detail`.
  */
 export const PageRowStyles = rowOf(css`:host([page])`);
 

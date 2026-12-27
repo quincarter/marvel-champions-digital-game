@@ -29,7 +29,6 @@ const inputOf = (chips: readonly ScenarioChip[], product: string | null): PageIn
     lock: null,
     unlockCost: 0,
     customize: null,
-    liveSearchText: null,
   }) as unknown as PageInput;
 
 describe("Choose a scenario's folded filters with My packs (issue #1302)", () => {
