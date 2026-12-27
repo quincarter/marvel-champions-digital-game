@@ -91,6 +91,16 @@ export const McSegmentsStyles = [
         flex: 1 1 0;
         min-width: min-content;
       }
+      /* A lone option (a server's address) has the whole line, and breaks when even that is too short. */
+      :host([page]) .strip:not(.many) > :only-child {
+        min-width: 0;
+      }
+    }
+    /* The narrowest phone: four to a line, so that "✓ 100%" stays whole. */
+    @container (max-width: 310px) {
+      :host([page]) .strip.many.short {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
     }
     :host([page]) .text {
       flex: 999 1 320px;
