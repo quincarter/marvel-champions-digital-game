@@ -13,20 +13,34 @@ export interface VillainCardMark {
   readonly onPress: () => void;
 }
 
+/** Where a mark goes on a character that is a whole side of the table: along its slant, clear of its name and health. */
+export interface SideMarkPlace {
+  readonly shape: readonly { readonly x: number; readonly y: number }[];
+  /** The label's middle and its foot: just over what is written on the side. */
+  readonly labelX: number;
+  readonly labelFoot: number;
+}
+
 /** Returns what it drew, so a scrolled row can take it off again. */
 export function drawTableMark(
   scene: Phaser.Scene,
   rect: Rect,
   label: string,
   selected: boolean,
+  side: SideMarkPlace | null = null,
 ): Phaser.GameObjects.GameObject[] {
   const ring = scene.add.graphics();
-  ring
-    .lineStyle(selected ? 5 : 3, signal.caution.hex, 1)
-    .strokeRect(rect.x - 3, rect.y - 3, rect.width + 6, rect.height + 6);
+  ring.lineStyle(selected ? 5 : 3, signal.caution.hex, 1);
+  if (side) ring.strokePoints(side.shape as unknown as Phaser.Math.Vector2[], true, true);
+  else ring.strokeRect(rect.x - 3, rect.y - 3, rect.width + 6, rect.height + 6);
   const ground = scene.add.graphics();
   const words = scene.add
-    .text(rect.x + rect.width / 2, rect.y + rect.height - 4, label, textStyle(typeRole.label, surface.ink.hex))
+    .text(
+      side?.labelX ?? rect.x + rect.width / 2,
+      side?.labelFoot ?? rect.y + rect.height - 4,
+      label,
+      textStyle(typeRole.label, surface.ink.hex),
+    )
     .setOrigin(0.5, 1)
     .setAlign("center")
     // Wrapped to the card: shrunk or run over its neighbors, it could not be read.

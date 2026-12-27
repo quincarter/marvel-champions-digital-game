@@ -55,6 +55,21 @@ export function sideRingShape(side: TableSide, by = 3): readonly Point[] {
 }
 
 /**
+ * Where a note on what an answer does goes on a whole side (`ui/loose-villain-mark.ts`): over its picture, just above
+ * what is written from `written` down. A wide, low side has its corner tag at that height: there it moves towards the
+ * slanted edge.
+ */
+export function sideMarkPlace(
+  rect: Rect,
+  shape: readonly Point[],
+  written: number,
+): { readonly shape: readonly Point[]; readonly labelX: number; readonly labelFoot: number } {
+  const slantOnRight = shape[1]!.x !== shape[2]!.x;
+  const along = rect.width <= rect.height ? 0.5 : slantOnRight ? 0.74 : 0.26;
+  return { shape, labelX: rect.x + rect.width * along, labelFoot: written - 8 };
+}
+
+/**
  * The rect a tap or an arrow takes: the side trimmed to the middle of its slant, so two sides that share the top of an
  * upright table never both answer the same spot.
  */
