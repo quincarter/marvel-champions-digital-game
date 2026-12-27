@@ -144,6 +144,13 @@ describe("the sizes", () => {
     expect(burst * 3 + 20).toBeLessThanOrEqual(160);
   });
 
+  it("keeps what hangs off the last starburst inside the side", () => {
+    const hangs = (burst: number): number => Math.round(burst * 0.4);
+    const { burst } = sideSizes({ x: 0, y: 500, width: 129, height: 210 }, 0, 2, hangs);
+    expect(burst * 2 + 10 + hangs(burst)).toBeLessThanOrEqual(129);
+    expect(burst).toBeGreaterThan(40);
+  });
+
   it("shrinks everything on a short side", () => {
     const info = { x: 0, y: 90, width: 340, height: 110 };
     const tight = sideSizes(info, 90, 2);

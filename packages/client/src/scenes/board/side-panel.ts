@@ -173,7 +173,12 @@ export function drawSide(
   const ceiling = tagBottom + 4;
 
   const tiles = options.statsElsewhere ? [] : panel.stats.filter((tile) => tile.label !== "HP");
-  const sizes = sideSizes(info, ceiling, tiles.length);
+  const sizes = sideSizes(
+    info,
+    ceiling,
+    tiles.length,
+    align === "right" ? (burst) => lastHangs(tiles, burst) : undefined,
+  );
 
   const firstInfo = scene.children.list.length;
   const name = label(
@@ -703,6 +708,12 @@ function moreTarget(
   };
 }
 
+/** What reaches past the last burst of a row: its bonus chip, or its printed star. */
+function lastHangs(tiles: CharacterPanel["stats"], size: number): number {
+  const last = tiles[tiles.length - 1];
+  return last ? Math.max(6, badgeOverhang(size, last.label, last.bonus, last.star ?? false)) : 0;
+}
+
 function drawBursts(
   ctx: BoardDrawContext,
   row: Rect,
@@ -715,9 +726,7 @@ function drawBursts(
   const { scene } = ctx;
   const total = tiles.length * size + (tiles.length - 1) * BURST_GAP;
   // Set in from the right edge by what hangs off the last burst: its bonus chip, or its printed star.
-  const last = tiles[tiles.length - 1];
-  const hangs = last ? Math.max(6, badgeOverhang(size, last.label, last.bonus, last.star ?? false)) : 0;
-  const left = align === "left" ? row.x : Math.max(row.x, row.x + row.width - total - hangs);
+  const left = align === "left" ? row.x : Math.max(row.x, row.x + row.width - total - lastHangs(tiles, size));
   tiles.forEach((tile, index) => {
     if (tile.label === "HP") return;
     const box: Rect = { x: left + index * (size + BURST_GAP), y: row.y, width: size, height: size };

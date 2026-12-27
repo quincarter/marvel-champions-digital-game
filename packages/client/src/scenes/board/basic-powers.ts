@@ -11,7 +11,7 @@ import { cssOf, textStyle } from "../../ui/theme.js";
 import { fitText, hatchRect, starPoints } from "../../ui/widgets.js";
 import type { BoardModel, StatTile } from "../../view/board-model.js";
 import { basicPowersLayout, burstPoints, type PowerCell } from "../../view/basic-powers-layout.js";
-import { powersShown } from "../../view/basic-powers.js";
+import { powersShown, shortPowerWord } from "../../view/basic-powers.js";
 import type { Rect } from "../../view/layout.js";
 import type { BoardDrawContext } from "./context.js";
 import { drawBasicButton, type BasicFace } from "./basic-button.js";
@@ -156,6 +156,7 @@ function drawPowerBurst(
     .setStroke(outline, 3);
   fitText(word, cell.word.width, typeRole.label.size);
   // A word that would be cut gives way to the letters printed on the card ("INTERVENIR" on a narrow side: THW).
-  if (stat && word.text !== shown.word) fitText(word.setText(stat.label), cell.word.width, typeRole.label.size);
+  if (stat && word.text !== shown.word)
+    fitText(word.setText(shortPowerWord(shown.word, stat.label)), cell.word.width, typeRole.label.size);
   return paint;
 }

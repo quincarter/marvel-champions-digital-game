@@ -221,10 +221,19 @@ export const BURST_GAP = 10;
 
 const statRowHeight = (burst: number): number => (burst > 0 ? Math.ceil(burst / 2 + badgeExtent(burst).below) : 0);
 
-/** The sizes of the stack's fixed parts for this `info`, shrunk together when the room up to `ceiling` is short. */
-export function sideSizes(info: Rect, ceiling: number, statCount: number): SideSizes {
+/**
+ * The sizes of the stack's fixed parts for this `info`, shrunk together when the room up to `ceiling` is short.
+ * `hangs` is what reaches past the last starburst's edge at a given diameter, and is kept inside `info` too.
+ */
+export function sideSizes(
+  info: Rect,
+  ceiling: number,
+  statCount: number,
+  hangs: (burst: number) => number = () => 0,
+): SideSizes {
   const fits = statCount > 0 ? Math.floor((info.width - (statCount - 1) * BURST_GAP) / statCount) : 0;
   let burst = statCount > 0 ? Math.round(Math.min(fits, clamp(30, info.height * 0.27, 62))) : 0;
+  while (burst > 24 && statCount * burst + (statCount - 1) * BURST_GAP + hangs(burst) > info.width) burst -= 1;
   let hpHeight = Math.round(clamp(22, info.height * 0.14, 34));
   let nameSize = Math.round(clamp(24, info.height * 0.22, 52));
   const need = statRowHeight(burst) + hpHeight + nameSize * 1.15 + STACK_GAP * 3 + PILL_HEIGHT;
