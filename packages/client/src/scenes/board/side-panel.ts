@@ -15,6 +15,7 @@ import { appSession } from "../../session.js";
 import { accent, ink, signal, status as statusHue, statusInk, surface, typeRole } from "../../tokens.js";
 import { countTween } from "../../ui/bound-tween.js";
 import { villainPicture } from "../../ui/campaign-chrome.js";
+import { badgeOverhang } from "../../ui/stat-badge-geometry.js";
 import { cssOf, skin } from "../../ui/theme.js";
 import { McStatBadge, fitText, fitWrapped, hatchRect, label } from "../../ui/widgets.js";
 import { CHIP_THUMB_HEIGHTS, turnedRect } from "../../view/attachment-thumbs.js";
@@ -250,8 +251,9 @@ export function drawSide(
     moreTap = moreTarget(ctx, chip, id, plan.folded, blocks);
   }
 
-  if (plan.stat) drawBursts(ctx, plan.stat, panel, tiles, sizes.burst, align, dim);
   if (plan.hp && panel.hp) drawHealth(ctx, plan.hp, panel, kind, dim);
+  // After the bar: a bonus chip on a large burst reaches up to its foot.
+  if (plan.stat) drawBursts(ctx, plan.stat, panel, tiles, sizes.burst, align, dim);
 
   const selected = targetState(controller.selection, id) === "selected";
   if (selected) {
@@ -712,8 +714,10 @@ function drawBursts(
 ): void {
   const { scene } = ctx;
   const total = tiles.length * size + (tiles.length - 1) * BURST_GAP;
-  // Set in from the right edge, where a bonus chip hangs off the last burst.
-  const left = align === "left" ? row.x : row.x + row.width - total - 6;
+  // Set in from the right edge by what hangs off the last burst: its bonus chip, or its printed star.
+  const last = tiles[tiles.length - 1];
+  const hangs = last ? Math.max(6, badgeOverhang(size, last.label, last.bonus, last.star ?? false)) : 0;
+  const left = align === "left" ? row.x : Math.max(row.x, row.x + row.width - total - hangs);
   tiles.forEach((tile, index) => {
     if (tile.label === "HP") return;
     const box: Rect = { x: left + index * (size + BURST_GAP), y: row.y, width: size, height: size };
