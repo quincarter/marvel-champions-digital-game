@@ -341,7 +341,7 @@ import { drawSearchedPickSheet } from "./board/searched-pick-sheet.js";
 import { focusKey, identityNotesIn, tapAnswersFor } from "./board/selection.js";
 import { addTapTarget } from "./board/tap-target.js";
 import { drawTableMark, type VillainCardMark } from "../ui/loose-villain-mark.js";
-import { sideMarkPlace } from "../view/side-panel-layout.js";
+import { sideMarkPlace, type Point } from "../view/side-panel-layout.js";
 import { LogPanel, logCardInspect } from "./board/log.js";
 import { logDockRect, logDockWidthFor, logTickerOf, logTypeFor } from "../view/log-dock.js";
 import { TEAM_UP_ART, teamUpArtFor } from "../art/team-up-art.js";
@@ -5725,7 +5725,7 @@ export class BoardScene extends Phaser.Scene {
     onTap?: () => void,
     drag?: RowDrag,
     onHover?: (over: boolean) => void,
-    clip?: Rect,
+    clip?: Rect | readonly Point[],
     modeTap: "answer" | "own" = "answer",
     host?: InstanceId,
   ): void {
@@ -5747,7 +5747,7 @@ export class BoardScene extends Phaser.Scene {
       onPress: drag?.onPress,
       key: id as string,
       onHover,
-      clip,
+      ...(clip && ("x" in clip ? { clip } : { shape: clip })),
     });
   }
 

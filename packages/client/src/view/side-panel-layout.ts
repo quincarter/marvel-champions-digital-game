@@ -43,6 +43,14 @@ export function sidePolygon(side: TableSide): readonly Point[] {
       ];
 }
 
+/** Whether a point is inside `shape`, whose corners go round it clockwise and which has no dents. */
+export function inShape(shape: readonly Point[], x: number, y: number): boolean {
+  return shape.every((from, index) => {
+    const to = shape[(index + 1) % shape.length]!;
+    return (to.x - from.x) * (y - from.y) - (to.y - from.y) * (x - from.x) >= 0;
+  });
+}
+
 /**
  * The shape for a line round a whole side: `by` inside its top and long edges, since the side runs to the edge of the
  * screen, and just under its foot, where the powers' names stand.

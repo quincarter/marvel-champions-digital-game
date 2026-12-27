@@ -10,6 +10,7 @@
 
 import Phaser from "phaser";
 import type { Rect } from "../../view/layout.js";
+import { inShape, type Point } from "../../view/side-panel-layout.js";
 import { bindHoldTarget } from "../../ui/hold-target.js";
 
 export interface TapGesture {
@@ -41,12 +42,20 @@ export interface TapGesture {
    * pinned table cards took the tap meant for them.
    */
   clip?: Rect | undefined;
+  /** Where in `rect` a press counts, for a control that is no rectangle (a slanted side): its corners, in order. */
+  shape?: readonly Point[] | undefined;
 }
 
 export function addTapTarget(scene: Phaser.Scene, rect: Rect, gesture: TapGesture): void {
   const zone = scene.add.zone(rect.x, rect.y, rect.width, rect.height).setOrigin(0, 0);
-  const { clip } = gesture;
-  if (clip) {
+  const { clip, shape } = gesture;
+  if (shape) {
+    zone.setInteractive({
+      hitArea: new Phaser.Geom.Rectangle(0, 0, rect.width, rect.height),
+      hitAreaCallback: (_area: Phaser.Geom.Rectangle, x: number, y: number) => inShape(shape, rect.x + x, rect.y + y),
+      useHandCursor: true,
+    });
+  } else if (clip) {
     // Hit-tested where the zone is now: the strip it is reparented into moves it as the row scrolls.
     zone.setInteractive({
       hitArea: new Phaser.Geom.Rectangle(0, 0, rect.width, rect.height),
