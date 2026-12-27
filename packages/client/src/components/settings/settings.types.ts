@@ -157,7 +157,7 @@ export interface SettingsPageModel {
   readonly search: { readonly value: string; readonly placeholder: string; readonly clearLabel: string };
   readonly tabs: readonly TabRailTab[];
   readonly tab: string;
-  /** LB / RB over the tab rail's end (a pad only). */
+  /** LB / RB (R / F on the keyboard) beside the tabs. */
   readonly tabGlyph: ControlGlyph | null;
   readonly sections: readonly SettingsSectionInput[];
   /** What the search found, while something is typed; null shows the tab's rows. */
