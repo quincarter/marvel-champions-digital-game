@@ -539,9 +539,6 @@ export class SaveDataOverlay extends Phaser.Scene {
     };
     region.setRect({ x: 0, y: 0, width, height });
     element.model = model;
-    // Not drawn anew as `enter` expects: from where it ends, or a draw mid-entrance would end it half way, unseen.
-    this.tweens.killTweensOf(this.#anchor);
-    this.#anchor.setAlpha(1).setY(0);
     this.#motion.enter(this, { scrim: [], panels: [this.#anchor] });
     void this.#render.render(element, () => {
       if (stamp !== this.#stamp || !this.#mounted) return;

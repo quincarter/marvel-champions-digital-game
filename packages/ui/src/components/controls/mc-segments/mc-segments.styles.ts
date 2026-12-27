@@ -77,7 +77,7 @@ export const McSegmentsStyles = [
     }
     /* No word is cut in half: the strip grows past its width until the longest one fits its cell. */
     @container (min-width: 561px) {
-      :host([page]) .strip {
+      :host([page]) .strip:not(:has(> :only-child)) {
         grid-auto-columns: minmax(min-content, 1fr);
       }
     }

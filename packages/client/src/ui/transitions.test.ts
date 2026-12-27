@@ -23,7 +23,7 @@ vi.mock("./lazy-text.js", () => ({
 }));
 
 const { cancelStart } = await import("../router/cancelled-starts.js");
-const { fadeScreenIn, goToScreen, holdScreenFor, isScreenHeld, requestScreenAsync, revealWhenPainted } =
+const { enterOverlay, fadeScreenIn, goToScreen, holdScreenFor, isScreenHeld, requestScreenAsync, revealWhenPainted } =
   await import("./transitions.js");
 
 type Handler = (...args: unknown[]) => void;
@@ -99,6 +99,41 @@ beforeEach(() => {
   loader.load.mockReset();
   paint.waiting = 0;
   paint.held.clear();
+});
+
+describe("enterOverlay", () => {
+  it("takes an object drawn again mid-entrance on to where it was going, with one tween", () => {
+    const tweens: { targets: unknown; alpha: number; y: number; onComplete: () => void; remove: () => void }[] = [];
+    const live = new Set<unknown>();
+    const add = (config: { targets: unknown; alpha: number; y: number; onComplete: () => void }) => {
+      const tween = { ...config, remove: () => void live.delete(tween) };
+      tweens.push(tween);
+      live.add(tween);
+      return tween;
+    };
+    const scene = { tweens: { add } } as unknown as Phaser.Scene;
+    const anchor = {
+      alpha: 1,
+      y: 0,
+      setAlpha(value: number) {
+        this.alpha = value;
+      },
+    };
+    const panels = [anchor as unknown as Phaser.GameObjects.GameObject];
+    enterOverlay(scene, { panels, durationMs: 100 }, 0);
+    expect(anchor.alpha).toBe(0);
+    // The page redraws in the same frame, then part way in.
+    enterOverlay(scene, { panels, durationMs: 100 }, 0);
+    enterOverlay(scene, { panels, durationMs: 100 }, 50);
+    expect(anchor.alpha).toBe(0.5);
+    expect(live.size).toBe(1);
+    expect(tweens.at(-1)).toMatchObject({ targets: anchor, alpha: 1, y: 0 });
+    // Once in, an object is read afresh: a dimmed one rests dimmed.
+    tweens.at(-1)!.onComplete();
+    Object.assign(anchor, { alpha: 0.6, y: 20 });
+    enterOverlay(scene, { panels, durationMs: 100 }, 0);
+    expect(tweens.at(-1)).toMatchObject({ alpha: 0.6, y: 20 });
+  });
 });
 
 describe("requestScreenAsync", () => {

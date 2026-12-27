@@ -183,7 +183,6 @@ export class ScenarioSelectFlow {
       lock,
       unlockCost: unlockCostOf(this.#unlockTarget(scenario)),
       customize: customizeEntryOf(scenario)?.label ?? null,
-      liveSearchText: null,
     });
   }
 

@@ -88,6 +88,38 @@ export function skipEntrance(...objects: readonly Phaser.GameObjects.GameObject[
   for (const object of objects) outOfEntrance.add(object);
 }
 
+/** Where an object that is fading in will rest, and the tween taking it there. */
+interface Entering {
+  readonly alpha: number;
+  readonly y: number;
+  readonly tween: Phaser.Tweens.Tween;
+}
+
+const entering = new WeakMap<Fadeable, Entering>();
+
+/**
+ * Tweens `object` from `progress` of the way in to where it rests. An object kept from one draw to the next (the anchor a
+ * page follows) may still be on its way in: it rests where its first entrance was taking it, not where it is now, which
+ * can be all but invisible, and that entrance's tween goes, or the two would fight over it.
+ */
+function enterObject(scene: Phaser.Scene, object: Fadeable, rise: number, progress: number, duration: number): void {
+  const before = entering.get(object);
+  before?.tween.remove();
+  const alpha = before?.alpha ?? object.alpha;
+  const y = before?.y ?? object.y;
+  object.setAlpha(alpha * progress);
+  object.y = y + rise * (1 - progress);
+  const tween = scene.tweens.add({
+    targets: object,
+    alpha,
+    y,
+    duration,
+    ease: "Quad.easeOut",
+    onComplete: () => void entering.delete(object),
+  });
+  entering.set(object, { alpha, y, tween });
+}
+
 /**
  * Plays the entrance on the objects a scene just drew, from `elapsedMs` into
  * it: a draw that happens mid-entrance places everything where the tween would
@@ -103,18 +135,8 @@ export function enterOverlay(scene: Phaser.Scene, entrance: OverlayEntrance, ela
   const rise = entrance.rise ?? DEFAULT_RISE;
   const scrims = fadeables(entrance.scrim ?? []);
   const panels = fadeables(entrance.panels).filter((object) => !outOfEntrance.has(object));
-  for (const object of scrims) {
-    const to = object.alpha;
-    object.setAlpha(to * progress);
-    scene.tweens.add({ targets: object, alpha: to, duration: remaining, ease: "Quad.easeOut" });
-  }
-  for (const object of panels) {
-    const to = object.alpha;
-    const y = object.y;
-    object.setAlpha(to * progress);
-    object.y = y + rise * (1 - progress);
-    scene.tweens.add({ targets: object, alpha: to, y, duration: remaining, ease: "Quad.easeOut" });
-  }
+  for (const object of scrims) enterObject(scene, object, 0, progress, remaining);
+  for (const object of panels) enterObject(scene, object, rise, progress, remaining);
 }
 
 type Movable = Phaser.GameObjects.GameObject & { x: number; y: number };

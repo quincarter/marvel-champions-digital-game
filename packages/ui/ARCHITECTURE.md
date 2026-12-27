@@ -266,19 +266,20 @@ static styles: CSSResultOrNative[] = [BaseStyles, TypographyStyles, MyComponentS
 The layers live in `packages/ui/src/shared/styles/` and are exported from `@mc/ui`. Each is one small rule set; a component
 that needs more lists more (`[BaseStyles, BlockStyles, InkTextStyles, PressSurfaceStyles, ScrollerStyles, TextClipStyles, MyComponentStyles]`).
 
-| Layer                | Holds                                                                                          |
-| -------------------- | ---------------------------------------------------------------------------------------------- |
-| `BaseStyles`         | `:host` border-box, the body font, font smoothing, and `box-sizing: inherit` down the tree     |
-| `BlockStyles`        | `:host { display: block }`                                                                     |
-| `InkTextStyles`      | `:host { color: var(--mc-text-ink) }`                                                          |
-| `TypographyStyles`   | `.display`: the display face in capitals                                                       |
-| `TileTypeStyles`     | A tile's type scale: `.display`, the small capitals `.caption` and the `.body` line            |
-| `TextClipStyles`     | `.clip`: one line ending in an ellipsis                                                        |
-| `PressSurfaceStyles` | `:host([data-stop])`: pointer cursor, no selection, no touch callout, no tap flash             |
-| `PressHostStyles`    | The same for a host that is always a press target                                              |
-| `ScrollerStyles`     | `.scroller`: native scrolling, contained, with the lists' ink scrollbar                        |
-| `GroundStyles`       | `.ink` (ink fill, paper words) and `.paper` (parchment, 2px ink frame)                         |
-| `ThemeStyles`        | `[BaseStyles, InkTextStyles, TypographyStyles, ScrollerStyles]`, what `@mc/ui` components list |
+| Layer                | Holds                                                                                              |
+| -------------------- | -------------------------------------------------------------------------------------------------- |
+| `BaseStyles`         | `:host` border-box, the body font, font smoothing, and `box-sizing: inherit` down the tree         |
+| `BlockStyles`        | `:host { display: block }`                                                                         |
+| `InkTextStyles`      | `:host { color: var(--mc-text-ink) }`                                                              |
+| `TypographyStyles`   | `.display`: the display face in capitals                                                           |
+| `TileTypeStyles`     | A tile's type scale: `.display`, the small capitals `.caption` and the `.body` line                |
+| `TextClipStyles`     | `.clip`: one line ending in an ellipsis                                                            |
+| `PressSurfaceStyles` | `:host([data-stop])`: pointer cursor, no selection, no touch callout, no tap flash                 |
+| `PressHostStyles`    | The same for a host that is always a press target                                                  |
+| `PageRowStyles`      | A paper page's row (`page` rows): its type, padding and hairline; `PageRowHostStyles` for the host |
+| `ScrollerStyles`     | `.scroller`: native scrolling, contained, with the lists' ink scrollbar                            |
+| `GroundStyles`       | `.ink` (ink fill, paper words) and `.paper` (parchment, 2px ink frame)                             |
+| `ThemeStyles`        | `[BaseStyles, InkTextStyles, TypographyStyles, ScrollerStyles]`, what `@mc/ui` components list     |
 
 A screen's own type scale (`.label`, `.caption`, `.name`) differs from screen to screen, so it is a small layer beside the
 screen (`pause-type.styles.ts`, `stats-type.styles.ts`, `setup-type.styles.ts`, `builder-type.styles.ts`) listed after the
