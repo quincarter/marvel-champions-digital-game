@@ -1835,8 +1835,10 @@ export function drawAttachmentThumb(
   fitTight(caption, rect.width - 2, damage ? typeRole.label.size : 11);
 }
 
-/** "+2": the attachments the card has no room to picture; a tap opens them. */
-/** `ready`: an ability ready to use is among what it stands for, which its gold and arrow say. */
+/**
+ * "+2": the attachments the card has no room to picture; a tap opens them. `ready`: something ready to use is among
+ * them, which its gold and arrow say.
+ */
 export function drawMoreBox(scene: Phaser.Scene, rect: Rect, count: number, dim: number, ready = false): void {
   const g = scene.add.graphics();
   if (ready) g.fillStyle(signal.caution.hex, dim).fillRect(rect.x, rect.y, rect.width, rect.height);

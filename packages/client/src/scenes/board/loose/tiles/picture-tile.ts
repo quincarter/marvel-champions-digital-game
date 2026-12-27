@@ -14,7 +14,7 @@ import { consequentialMarks } from "../../../../view/combat-badges.js";
 import { hpNumber, hpRatio } from "../../../../view/hp-format.js";
 import { hpFromValue } from "../../../../view/hp-motion.js";
 import type { Rect } from "../../../../view/layout.js";
-import { pictureTilePlan, type PictureTilePlan } from "../../../../view/picture-tile.js";
+import { pictureTilePlan, tagRoomOf, type PictureTilePlan } from "../../../../view/picture-tile.js";
 import { tilePlates, type PlateFacts, type TonedPlate } from "../../../../view/tile-plates.js";
 import {
   BADGE_STAT,
@@ -103,6 +103,8 @@ export function drawPictureTile(
     plates,
     name: panel.name,
   });
+
+  ctx.frame.tagRooms.set(id, tagRoomOf(rect, plan, options.keep));
 
   const idleUse = usable && controller.selection.kind === "idle";
   drawTileGround(ctx, rect, id, panel.art, dim, { hero, usable: idleUse, shadeFrom: plan.name.rect.y });

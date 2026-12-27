@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Rect } from "./layout.js";
 import {
+  attachedBlock,
   looseEnemiesLayout,
   MINION_TILE_MIN_WIDTH,
   NAME_BAND,
@@ -227,5 +228,46 @@ describe("looseEnemiesLayout at a table's own zones", () => {
       chipRoom: 26,
     });
     expect([layout.minions.length, layout.others.length, layout.environments.length]).toEqual([4, 3, 2]);
+  });
+});
+
+describe("attachedBlock", () => {
+  it("shows every card attached to a villain with his own side, apart from the villains, minions and environments", () => {
+    for (const rect of RECTS)
+      for (const count of [1, 2, 4, 6])
+        for (const [minions, environments, otherVillains] of [
+          [0, 0, 0],
+          [4, 1, 0],
+          [2, 0, 3],
+        ] as const) {
+          const what = JSON.stringify({ rect, count, minions, environments, otherVillains });
+          const { caption, cards, rest } = attachedBlock(rect, count, minions + environments + otherVillains)!;
+          expect(cards).toHaveLength(count);
+          for (const [index, card] of cards.entries()) {
+            expect(inside(card, rect), what).toBe(true);
+            expect(overlap(card, caption), what).toBe(false);
+            // Enough of each is left uncovered to be read as a card and pressed.
+            const next = cards[index + 1];
+            if (next) expect(next.x - card.x, what).toBeGreaterThanOrEqual(24);
+          }
+          const layout = looseEnemiesLayout({
+            rect: rest,
+            villain: null,
+            hasVillain: false,
+            otherVillains,
+            minions,
+            environments,
+            attachments: 0,
+            chipRoom: minions > 0 ? 26 : 0,
+          });
+          for (const one of [...(layout.scroll ? [] : layout.minions), ...layout.environments, ...layout.others]) {
+            expect(inside(one, rect), what).toBe(true);
+            for (const card of cards) expect(overlap(one, card), what).toBe(false);
+          }
+        }
+  });
+
+  it("takes no room from a villain with nothing attached", () => {
+    expect(attachedBlock(RECTS[0]!, 0, 3)).toBeNull();
   });
 });

@@ -4,11 +4,13 @@ import { openApp } from "../../wave6-helpers-b.js";
 import { keepLayout, rectOf } from "./helpers.js";
 
 /** A game set up on this layout's own table (#659), kept by keyboard alone, and handed over to the first turn on it. */
-for (const [name, size] of [
-  ["a wide screen", { width: 1440, height: 900 }],
-  ["an upright tablet", { width: 820, height: 1180 }],
+for (const [name, size, reducedMotion] of [
+  ["a wide screen", { width: 1440, height: 900 }, "reduce"],
+  ["an upright tablet", { width: 820, height: 1180 }, "reduce"],
+  ["a wide screen with motion on", { width: 1440, height: 900 }, "no-preference"],
 ] as const)
   test(`sets the game up between the two sides on ${name}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion });
     test.setTimeout(150_000);
     const errors = trackPageErrors(page);
     await page.setViewportSize(size);

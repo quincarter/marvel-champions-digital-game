@@ -52,6 +52,8 @@ export interface TargetOption {
   readonly name: string;
   /** What choosing this target does, worded from the engine's own preview — never a rule restated. */
   readonly lines: readonly string[];
+  /** `lines` less what the target's own card on the table shows already: whom it is engaged with, and its hit points. */
+  readonly outcome?: readonly string[];
   /** The line the panel shows for this target while it is hovered or focused. */
   readonly confirmLine: string;
   /** The target's own scan, the same `ArtSource` every other card-shaped panel on the board draws — never this module's own placeholder. */
@@ -238,11 +240,13 @@ function optionOf(
     (id) => breakPointOf(state, id, deps),
   );
   const minion = minionLine(state, instanceId, deps, outcome);
-  const lines = [minion, lead, ...outcome].filter((line): line is string => line !== null);
+  const own = lead === null ? outcome : [lead, ...outcome];
+  const lines = minion === null ? own : [minion, ...own];
   return {
     instanceId,
     name: cardName(state, instanceId),
     lines,
+    outcome: own,
     confirmLine: confirmLineOf(lines),
     art: artOf(state, instanceId),
     ...statusesOf(state, instanceId),

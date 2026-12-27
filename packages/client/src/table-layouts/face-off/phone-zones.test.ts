@@ -12,6 +12,7 @@ const PHONES: readonly (readonly [string, number, number])[] = [
   ["Pixel", 412, 924],
   ["Pixel sideways", 924, 412],
   ["Pixel in a browser, sideways", 860, 360],
+  ["the smallest phone sideways", 568, 320],
   ["iPhone Pro Max", 440, 956],
   ["iPhone Pro Max sideways", 956, 440],
 ];
@@ -34,10 +35,15 @@ describe.each(PHONES)("both faces on a phone: %s", (_name, width, height) => {
     ["villain phase", { playerCount: 1, villainFoot: width > height ? 89 : 158 }],
     ["villain phase over a team", { playerCount: 4, villainFoot: width > height ? 89 : 158 }],
     ["a watched replay", { playerCount: 4, replay: true }],
-    [
-      "villain phase opened to read, under a turn row",
-      { playerCount: 4, chromeExtra: 44, villainFoot: width > height ? 140 : 192 },
-    ],
+    // On the smallest the dock and the two bars leave 100px for the whole table.
+    ...(height < 360
+      ? []
+      : [
+          [
+            "villain phase opened to read, under a turn row",
+            { playerCount: 4, chromeExtra: 44, villainFoot: width > height ? 140 : 192 },
+          ] satisfies [string, LayoutOptions],
+        ]),
     ["villain phase opened to read", { playerCount: 4, villainFoot: width > height ? 140 : 192 }],
   ];
 
@@ -55,7 +61,8 @@ describe.each(PHONES)("both faces on a phone: %s", (_name, width, height) => {
       enemies,
       encounter,
       allies: own.allies,
-      rest: own.rest,
+      // On the smallest the rest may be behind "All" alone.
+      rest: own.rest.width > 0 ? own.rest : null,
       controls: own.controls,
       myPiles,
       team,
@@ -94,16 +101,19 @@ describe.each(PHONES)("both faces on a phone: %s", (_name, width, height) => {
     for (const rect of [...controls.values(), seek]) expect(inside(rect, screen)).toBe(true);
   });
 
-  it("keeps the villain's cards where they are as his phase opens, and three minions in sight", () => {
-    const docks = width > height ? [89, 140] : [158, 192];
-    const [short, open] = docks.map((villainFoot) => {
-      const { enemies, encounter } = smallZones(inputFor(width, height, { playerCount: 1, villainFoot })).zones;
-      expect(enemyTiles(enemies!, 3, 0, true).rows.scrolls).toBe(false);
-      return { x: enemies!.x, width: enemies!.width, piles: encounter!.x };
-    });
-    expect(open!.x).toBe(short!.x + (open!.width === short!.width ? 0 : short!.width - open!.width));
-    expect(open!.piles).toBe(short!.piles);
-  });
+  it.skipIf(height < 360)(
+    "keeps the villain's cards where they are as his phase opens, and three minions in sight",
+    () => {
+      const docks = width > height ? [89, 140] : [158, 192];
+      const [short, open] = docks.map((villainFoot) => {
+        const { enemies, encounter } = smallZones(inputFor(width, height, { playerCount: 1, villainFoot })).zones;
+        expect(enemyTiles(enemies!, 3, 0, true).rows.scrolls).toBe(false);
+        return { x: enemies!.x, width: enemies!.width, piles: encounter!.x };
+      });
+      expect(open!.x).toBe(short!.x + (open!.width === short!.width ? 0 : short!.width - open!.width));
+      expect(open!.piles).toBe(short!.piles);
+    },
+  );
 
   it("stands on one screen, alone or with a team, with nothing to scroll", () => {
     for (const playerCount of [1, 4]) {

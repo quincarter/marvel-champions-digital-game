@@ -29,7 +29,9 @@ import { smallZones } from "./phone-zones.js";
 const clamp = (low: number, value: number, high: number): number => Math.round(Math.min(high, Math.max(low, value)));
 
 /** With less room than this left by what is docked beside the table, the field between two sides is too narrow. */
-const FACING_MIN_WIDTH = 700;
+const FACING_MIN_WIDTH = 560;
+/** Under this width the sides stand slim, so the villain phase beside a small tablet's table leaves its shape alone. */
+const SLIM_UNDER = 700;
 
 /** The prompt box's height before a mode asks for more. */
 const PROMPT_HEIGHT = 138;
@@ -52,6 +54,7 @@ const SHEET_MIN_HEIGHT = 420;
 /** A side's share of the width, and its bounds: narrower than this a name and three stats have no room. */
 const SIDE_SHARE = 0.225;
 const SIDE_MIN = 184;
+const SLIM_SIDE_MIN = 120;
 const SIDE_MAX = 520;
 /** How far a side's inner edge leans, for each pixel of its width. */
 const LEAN = 1 / 6;
@@ -71,7 +74,7 @@ export const faceOffLayout: TableLayout = {
   drawGround: drawFaceOffField,
   setTable: setFaceOffField,
   enter: enterFaceOff,
-  narrowest: FACING_MIN_WIDTH,
+  narrowest: SLIM_UNDER,
   // Neither side is below the other here, so there is no villain's half to cover.
   villainPhase: (formFactor) => (formFactor === "desktop" || formFactor === "tabletLandscape" ? "beside" : "foot"),
 };
@@ -93,7 +96,8 @@ function facingZones(input: PlaceInput): PlacedZones {
   const bottom = area.y + area.height;
   const right = area.x + area.width;
 
-  const sideWidth = clamp(SIDE_MIN, area.width * SIDE_SHARE, Math.min(SIDE_MAX, area.height * 0.42));
+  const sideMin = area.width < SLIM_UNDER ? SLIM_SIDE_MIN : SIDE_MIN;
+  const sideWidth = clamp(sideMin, area.width * SIDE_SHARE, Math.min(SIDE_MAX, area.height * 0.42));
   const lean = Math.round(sideWidth * LEAN);
   // The field, clear of both sides at their widest.
   const fieldLeft = area.x + sideWidth + 4;
@@ -199,6 +203,7 @@ function facingZones(input: PlaceInput): PlacedZones {
     looseCards: true,
     sides,
     schemesAcross: true,
+    teamStacked: true,
     // At the top of the field, so no face goes under a warning.
     warnings: { x: fieldLeft, y: rowsTop, width: fieldWidth, height: rows },
     basics,
@@ -210,6 +215,8 @@ function facingZones(input: PlaceInput): PlacedZones {
 
 /** The least the two faces, the schemes and two rows of cards need. */
 const UPRIGHT_MIN_HEIGHT = 460;
+/** The tallest the two faces get. Whatever their height, they are wider than tall and say their stats as chips. */
+const FACES_MAX = 320;
 /** The least height of the other heroes' tags under your cards. */
 const TEAM_MIN_HEIGHT = 64;
 
@@ -229,7 +236,7 @@ function uprightZones(input: PlaceInput): PlacedZones {
       ? actionBarHeight("desktop")
       : options.replayBar
         ? 0
-        : actionBarHeight(area.width < FACING_MIN_WIDTH ? "phone" : formFactor);
+        : actionBarHeight(area.width < SLIM_UNDER ? "phone" : formFactor);
   const actionBar: Rect = replay?.bar ?? { x: area.x, y: bottom - barHeight, width: area.width, height: barHeight };
   const handHeight = scaledHand(clamp(120, area.height * 0.17, 230), scaleOf(options), area.height, 0.24);
   const hand: Rect = { x: area.x, y: bottom - barHeight - handHeight, width: area.width, height: handHeight };
@@ -240,7 +247,7 @@ function uprightZones(input: PlaceInput): PlacedZones {
   const teamNeeds = team ? TEAM_MIN_HEIGHT + gap : 0;
   const chips = options.neutralArea ? CHIP_ROW : 0;
   const tableHeight = Math.max(tableWindow.height, UPRIGHT_MIN_HEIGHT + Math.round((teamNeeds + chips) / 0.71));
-  const facesHeight = clamp(150, tableHeight * 0.29, 320);
+  const facesHeight = clamp(150, tableHeight * 0.29, FACES_MAX);
   const middle = area.x + Math.round(area.width / 2);
   const lean = Math.round(area.width * 0.055);
   const infoHeight = clamp(110, facesHeight * 0.62, 180);
@@ -313,6 +320,7 @@ function uprightZones(input: PlaceInput): PlacedZones {
         rect: heroRect,
         info: { x: left, y: infoTop, width: middle - lean / 2 - gap - left, height: infoHeight },
         lean: { edge: "right", by: lean },
+        chipsUnder: FACES_MAX + 1,
       },
       villain: {
         rect: villainRect,
@@ -323,6 +331,7 @@ function uprightZones(input: PlaceInput): PlacedZones {
           height: infoHeight,
         },
         lean: { edge: "left", by: lean },
+        chipsUnder: FACES_MAX + 1,
       },
     },
   };

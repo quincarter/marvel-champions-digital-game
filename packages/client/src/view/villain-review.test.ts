@@ -95,7 +95,7 @@ describe("villain review", () => {
       tagFoot: 100,
     })!;
     expect(folded.bottom - folded.top).toBe(44);
-    expect(reviewHandleBand(playArea, window, { side: beside, stackTop: 150, tagFoot: 100 })).toBeNull();
+    expect(reviewHandleBand(playArea, window, { side: beside, stackTop: 140, tagFoot: 100 })).toBeNull();
     // On an upright table he stands above the play area, which the handle stays level with.
     const above = side({ x: 700, y: 60, width: 740, height: 180 }, { x: 740, y: 140, width: 690, height: 90 });
     expect(reviewHandleBand(playArea, window, { side: above, stackTop: 130, tagFoot: 90 })).toEqual({

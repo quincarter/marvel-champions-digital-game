@@ -293,3 +293,46 @@ function planWith(
     morePlates,
   };
 }
+
+/** What a tag laid on a tile has to keep clear of, measured from the tile's own corner, so it holds as the tile moves. */
+export interface TagRoom {
+  readonly area: Rect;
+  readonly avoid: readonly Rect[];
+  /** Covered only where the tag has no other place: whoever the tag is about, its numbers are not. */
+  readonly stats: readonly Rect[];
+  /** Every plate has its place, so the tile itself says all there is to say about the card. */
+  readonly saysAll: boolean;
+}
+
+export function tagRoomOf(rect: Rect, plan: PictureTilePlan, keep: readonly Rect[] = []): TagRoom {
+  const own = (at: Rect): Rect => ({ ...at, x: at.x - rect.x, y: at.y - rect.y });
+  const { counters, thumbs, plates, moreAttached, morePlates, name, stats } = plan;
+  const held = [moreAttached?.rect, morePlates?.rect, ...plates].filter((at) => at !== null && at !== undefined);
+  return {
+    area: {
+      x: TILE_INSET,
+      y: TILE_INSET,
+      width: rect.width - TILE_INSET * 2,
+      height: Math.max(0, name.rect.y - 1 - rect.y - TILE_INSET),
+    },
+    avoid: [...held, ...counters, ...thumbs, ...keep].map(own),
+    stats: stats.map(own),
+    saysAll: morePlates === null,
+  };
+}
+
+/** Where a tag of this size lies in `room`, as near its middle as it can; null when it would cover what must be read. */
+export function tagSpot({ area, avoid, stats }: TagRoom, width: number, height: number): Rect | null {
+  const spareX = area.width - width;
+  const spareY = area.height - height;
+  if (spareX < 0 || spareY < 0) return null;
+  const steps = Array.from({ length: Math.floor(spareY) + 1 }, (_, step) => step);
+  steps.sort((a, b) => Math.abs(a - spareY / 2) - Math.abs(b - spareY / 2));
+  for (const taken of [[...avoid, ...stats], avoid])
+    for (const x of [area.x + spareX / 2, area.x + spareX, area.x])
+      for (const step of steps) {
+        const at = { x, y: area.y + step, width, height };
+        if (!taken.some((other) => overlaps(at, other))) return at;
+      }
+  return null;
+}

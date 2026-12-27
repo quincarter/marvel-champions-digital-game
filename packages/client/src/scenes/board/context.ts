@@ -7,10 +7,10 @@
  * through the controller.
  */
 
-import type { Point } from "../../view/side-panel-layout.js";
 import type { ArtSource } from "../../art/art-source.js";
 import type { AreaFanEntry } from "../scheme-fan.js";
 import type { LooseMarks } from "../../view/loose-marks.js";
+import type { Point } from "../../view/side-panel-layout.js";
 import type { PlayGroup } from "../../view/play-sheet.js";
 import type { PlayAreaShuffle } from "../../view/play-area-shuffle.js";
 import type { DeckLeftTab } from "../../view/deck-left-model.js";
@@ -22,6 +22,7 @@ import type { CardArt } from "../../art/card-art.js";
 import type { GlyphHints } from "../../ui/glyph-hints.js";
 import type { McButton, McSelectionRing } from "../../ui/widgets.js";
 import type { Highlights } from "../../view/highlights.js";
+import type { TagRoom } from "../../view/picture-tile.js";
 import type { BoardLayout, FormFactor, Rect } from "../../view/layout.js";
 import type { BoardController } from "./controller.js";
 import type { HandScroll } from "./hand.js";
@@ -91,6 +92,8 @@ export interface BoardFrame {
   readonly sideStackTops: Map<InstanceId, number>;
   /** Where a side's corner tag ends: from here down to the stack's top is picture alone. */
   readonly sideTagFeet: Map<InstanceId, number>;
+  /** Where a word about a card may lie on its picture tile (`view/picture-tile.ts`). */
+  readonly tagRooms: Map<InstanceId, TagRoom>;
   /**
    * Each pile box drawn this draw, by `pileKey`: where a card moving into or
    * out of a pile travels to or from (`motion.ts#pileAnchor`).
@@ -191,6 +194,7 @@ export const emptyFrame = (): BoardFrame => ({
   statRects: new Map(),
   sideStackTops: new Map(),
   sideTagFeet: new Map(),
+  tagRooms: new Map(),
   pileRects: new Map(),
   handTurns: new Map(),
   handStrip: [],

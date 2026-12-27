@@ -4,6 +4,7 @@
  */
 
 import { CARD_ASPECT, badgeExtent, rectsOverlap, type Rect, type TableSide } from "./layout.js";
+import type { TagRoom } from "./picture-tile.js";
 
 export interface Point {
   readonly x: number;
@@ -293,6 +294,11 @@ export function sideSizes(
 }
 
 export const isLowSide = (side: TableSide): boolean => side.rect.height < (side.chipsUnder ?? 0);
+/** What is written on a low side stays in this much of its foot; the rest is the face's, and its notes fold away. */
+const LOW_WRITING = 126;
+/** How high the notes on a low side may rise, under a `ceiling` set by what stands in its top corners. */
+export const lowCeiling = (rect: Rect, ceiling: number): number =>
+  Math.max(ceiling, rect.y + rect.height - LOW_WRITING);
 /** The chips' row, with the "+N" at its inner end. */
 export const CHIP_ROW = { height: 18, more: 34, gap: 3 } as const;
 
@@ -386,6 +392,33 @@ export function flowPills(
     });
   });
   return { places, height: rows.length === 0 ? 0 : rows.length * (height + gap) - gap };
+}
+
+/**
+ * Where a word about the character may lie on its side: under the corner tag, over the picture. A low side has the room
+ * beside the name too. Measured from the corner of `shown`, the part of the side in sight, as a tile's is.
+ */
+export function sideTagRoom(
+  shown: Rect,
+  info: Rect,
+  tagFoot: number,
+  plan: Pick<SideStackPlan, "name" | "pills" | "top">,
+  nameWidth: number,
+  align: "left" | "right",
+  low: boolean,
+): TagRoom {
+  const own = (at: Rect): Rect => ({ ...at, x: at.x - shown.x, y: at.y - shown.y });
+  const { name, pills } = plan;
+  const top = tagFoot + 3;
+  const foot = low ? name.y + name.height : plan.top - 3;
+  const words = { ...name, width: nameWidth, x: align === "left" ? name.x : name.x + name.width - nameWidth };
+  return {
+    area: own({ x: info.x, y: top, width: info.width, height: Math.max(0, foot - top) }),
+    avoid: low ? [words, ...(pills ? [pills] : [])].map(own) : [],
+    stats: [],
+    // Its statuses are always written out.
+    saysAll: true,
+  };
 }
 
 export interface SideBlock {

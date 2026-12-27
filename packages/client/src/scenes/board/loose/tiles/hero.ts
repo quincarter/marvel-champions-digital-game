@@ -109,7 +109,7 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   // A hero who is a whole side of the table leaves the area to the cards.
   const apart = me !== null && !rectsOverlap(rect, me);
   const ownParts = model.formCards.length + (model.separateDecks.length > 0 ? 2 : 0);
-  const controls = controlsRoom(rect, apart);
+  const controls = controlsRoom(rect, apart && allies.length > 0);
   const buttons = model.myPlayArea.length < 2 ? 0 : controls.width;
   const places = apart ? apartPlaces(rect, myPiles, allies.length, others.length + ownParts, buttons) : null;
   const { allies: allyArea, rest } = places ?? playPlaces(rect, me, myPiles);
@@ -121,6 +121,8 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
     if (model.myPlayArea.length === 0) drawEmpty(ctx, room);
     return;
   }
+  // No room beside the allies: they are on the "All" sheet.
+  if (places?.rest.width === 0) return;
   const cards = others.flatMap((stack) => [stack.front, ...stack.under]);
   const layout = restTiles(
     room,

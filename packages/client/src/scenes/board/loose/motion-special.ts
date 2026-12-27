@@ -19,8 +19,8 @@ export interface SpecialDraw {
   /** A card of its own, the size of `rect`'s card: its face before the command, after it, or a back. */
   card(id: InstanceId, rect: Rect, look: CardLook): Phaser.GameObjects.Container;
   add<T extends Phaser.GameObjects.GameObject>(object: T): T;
-  /** The place a card has left, as an empty one on the table. */
-  slot(rect: Rect): Phaser.GameObjects.Graphics;
+  /** The place a card has left, as an empty one on the table. A whole side keeps its picture instead. */
+  slot(id: InstanceId, rect: Rect): Phaser.GameObjects.Graphics;
   place(run: (at: number) => void): void;
   /** The card's name as the player reads it, where it differs from the engine's. */
   name(id: InstanceId): string | null;
@@ -77,7 +77,7 @@ function form(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "form" }>): vo
     return;
   }
   keepOldFace(draw, act, rect);
-  const slot = draw.slot(rect).setVisible(false);
+  const slot = draw.slot(act.card, rect).setVisible(false);
   const old = draw.card(act.card, rect, "before");
   const next = draw.card(act.card, rect, "after");
   const { style, start, turn: up, end } = act;
@@ -280,7 +280,7 @@ function turn(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "turn" }>): vo
     return;
   }
   keepOldFace(draw, act, rect);
-  const slot = draw.slot(rect).setVisible(false);
+  const slot = draw.slot(act.card, rect).setVisible(false);
   const old = draw.card(act.card, rect, "before");
   const next = draw.card(act.card, rect, "after");
   draw.place((now) => {
@@ -325,10 +325,11 @@ function travel(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "travel" }>)
   };
   const size = act.held ? big : { ...from, height: Math.max(96, from.height) };
   // A card on its way off the table is not also where it was.
-  const gone = act.from.kind === "card" && act.from.id === act.card && source ? draw.slot(source) : null;
+  const gone = act.from.kind === "card" && act.from.id === act.card && source ? draw.slot(act.card, source) : null;
   gone?.setVisible(false);
   // A card still on its way is not yet where it is going.
-  const slot = act.to.kind === "card" && act.to.id === act.card && goal ? draw.slot(goal).setVisible(false) : null;
+  const slot =
+    act.to.kind === "card" && act.to.id === act.card && goal ? draw.slot(act.card, goal).setVisible(false) : null;
   const card = draw.card(act.card, size, look);
   const small = (rect: Rect): number => Math.max(96 * 0.8, Math.min(rect.height, size.height)) / size.height;
   const rise = act.start + (act.land - act.start) * 0.25;
@@ -442,7 +443,7 @@ function rings(draw: SpecialDraw, rect: Rect, at: number, tint: number, heavy: b
 /** The cards near a heavy landing hop. */
 function jump(draw: SpecialDraw, but: InstanceId, from: Point, at: number): void {
   for (const { id, rect } of draw.near(from, but)) {
-    const slot = draw.slot(rect).setVisible(false);
+    const slot = draw.slot(id, rect).setVisible(false);
     const card = draw.card(id, rect, "after");
     const rest = centerOf(rect);
     const start = at + Math.hypot(rest.x - from.x, rest.y - from.y) * 0.35;

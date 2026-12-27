@@ -28,6 +28,43 @@ export const MINION_TILE_MIN_WIDTH = 92;
 /** Another villain drawn as a card, not a tile: below this it loses strips and tags. */
 export const OTHER_CARD = { width: 100, height: 140 };
 
+/** The line over the cards attached to a villain who has a side of his own. */
+const ATTACHED_CAPTION = 16;
+/** What is seen of a card under the next one, at the least. */
+const ATTACHED_STEP = 26;
+
+export interface AttachedBlock {
+  readonly caption: Rect;
+  /** One per attachment, in order: apart where there is room, else each over the one before. */
+  readonly cards: readonly Rect[];
+  /** What is left for everyone else. */
+  readonly rest: Rect;
+}
+
+/**
+ * What is attached to a villain drawn as a side of the table, as cards at the head of his row, or across the top of a
+ * column. `crowd` counts what else lies there: with nothing else the cards may take all of it.
+ */
+export function attachedBlock(rect: Rect, count: number, crowd: number): AttachedBlock | null {
+  if (count <= 0) return null;
+  const across = rect.width > rect.height * 1.2;
+  const room = across
+    ? { width: rect.width * (crowd > 0 ? 0.42 : 1), height: (rect.height - ATTACHED_CAPTION) * 0.88 }
+    : { width: rect.width, height: Math.min(200, rect.height * (crowd > 0 ? 0.36 : 1) - ATTACHED_CAPTION) };
+  const width = Math.max(20, Math.min(cardWidth(room.height), room.width - ATTACHED_STEP * (count - 1)));
+  const height = cardHeight(width);
+  const step = count > 1 ? Math.min(width + GAP, (room.width - width) / (count - 1)) : 0;
+  const taken = width + step * (count - 1);
+  const top = rect.y + ATTACHED_CAPTION;
+  return {
+    caption: { x: rect.x, y: rect.y, width: Math.max(taken, across ? 0 : rect.width), height: ATTACHED_CAPTION },
+    cards: Array.from({ length: count }, (_unused, index) => ({ x: rect.x + step * index, y: top, width, height })),
+    rest: across
+      ? { ...rect, x: rect.x + taken + GAP * 2, width: Math.max(0, rect.width - taken - GAP * 2) }
+      : { ...rect, y: top + height + GAP, height: Math.max(0, rect.height - ATTACHED_CAPTION - height - GAP) },
+  };
+}
+
 export interface LooseEnemiesInput {
   readonly rect: Rect;
   /** The active villain's own spot; null puts it at the left of `rect`. */

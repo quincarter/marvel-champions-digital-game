@@ -320,7 +320,7 @@ function drawEnemiesAside(ctx: BoardDrawContext, rect: Rect, model: BoardModel):
 }
 
 /** A card attached to the villain, on the table in its own right: tapped, hovered and targeted like any other. */
-function drawAttachedCard(
+export function drawAttachedCard(
   ctx: BoardDrawContext,
   rect: Rect,
   attachment: CharacterPanel["attachments"][number],

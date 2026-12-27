@@ -152,6 +152,16 @@ describe("tiles in a column beside the villain's", () => {
     expect(at.rest.width).toBeGreaterThan(100);
   });
 
+  it.each([1, 2, 3])("keeps %i allies whole in a low column under a turn row", (allies) => {
+    for (const height of [100, 105, 112]) {
+      const low: Rect = { x: 6, y: 300, width: 176, height: height + 45 };
+      const at = apartPlaces(low, { x: 6, y: 305 + height, width: 91, height: 40 }, allies, 6, 46);
+      const { slots, scrolls } = tileGrid(at.allies, allies, ALLY_TILE);
+      expect(scrolls, `${height}`).toBe(false);
+      for (const slot of slots) expect(inside(slot, at.allies)).toBe(true);
+    }
+  });
+
   it("gives no card a sliver in a low row the villain's cards share", () => {
     for (const width of [172, 207, 216, 240]) {
       const row: Rect = { x: 137, y: 150, width, height: 49 };
@@ -163,7 +173,7 @@ describe("tiles in a column beside the villain's", () => {
       ] as const) {
         const at = apartPlaces(row, piles, allies, rest, room.width);
         expect(at.allies.height).toBe(49);
-        expect(at.rest.height).toBe(49);
+        expect(at.rest.width === 0 || at.rest.width >= 40, `${width}: ${at.rest.width}`).toBe(true);
         expect(at.allies.width).toBeGreaterThanOrEqual(ALLY_TILE.minWidth);
       }
     }

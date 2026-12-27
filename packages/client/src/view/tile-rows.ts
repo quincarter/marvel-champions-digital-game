@@ -279,7 +279,7 @@ const GROUP_FLOOR = 54;
 export const CONTROLS = 46;
 const LEAST_CONTROL = 28;
 /** With the allies in the row too, a lower one than this wide has room for "All" alone: its sheet still shows every card. */
-const BOTH_CONTROLS = 300;
+const BOTH_CONTROLS = 400;
 
 export interface ControlsRoom {
   readonly width: number;
@@ -296,7 +296,9 @@ export function controlsRoom(row: Rect, withAllies: boolean): ControlsRoom {
 }
 
 /** Lower than this, a place cannot hold the allies over the rest whatever its width. */
-const COLUMN_LEAST = GROUP_FLOOR * 2 + TILE_GAP;
+const COLUMN_LEAST = 100;
+/** With less than this left beside the allies, the rest is behind the "All" button alone. */
+const REST_LEAST = 40;
 
 /**
  * A column has the allies over the rest and the piles in its foot; a row has them side by side with the piles at its
@@ -332,6 +334,8 @@ export function apartPlaces(
     const least = Math.max(Math.min(every, width - TILE_GAP - others), ALLY_TILE.minWidth);
     const most = Math.min((width - TILE_GAP) * 0.62, width - TILE_GAP - Math.min(others, SMALL_TILE.minWidth));
     const wide = Math.round(Math.max(least, Math.min(most, (width - TILE_GAP) * Math.max(0.25, share))));
+    if (width - wide - TILE_GAP < REST_LEAST)
+      return { allies: room, rest: { ...room, x: room.x + width, width: 0 }, controls };
     const after = room.x + wide + TILE_GAP;
     return {
       allies: { ...room, width: wide },

@@ -19,8 +19,10 @@ export interface Move {
 
 const SIDES_MS = 500;
 const CARDS_MS = 420;
-/** The whole of it, ended early by any press or redraw. */
-export const ENTRANCE_MS = 1400;
+/** The whole of it, ended early by any press or redraw: about 1.4 s with the fade of the old table before it. */
+export const ENTRANCE_MS = 1130;
+/** How far past its place a side goes before it stops, as a share of the way it came. */
+const OVERSHOOT = 0.015;
 
 /** The order everything comes in. */
 export function faceOffMoves({ sides, viewport }: Pick<BoardLayout, "sides" | "viewport">): readonly Move[] {
@@ -49,12 +51,12 @@ export function faceOffMoves({ sides, viewport }: Pick<BoardLayout, "sides" | "v
     side("basics", fromLeft),
     side("villain", fromRight),
     cards("threat", 0, -40, SIDES_MS),
-    cards("enemies", reach, 0, SIDES_MS + 120),
-    cards("encounter", reach, 0, SIDES_MS + 200),
-    cards("playArea", -reach, 0, SIDES_MS + 240),
+    cards("enemies", reach, 0, SIDES_MS + 60),
+    cards("encounter", reach, 0, SIDES_MS + 100),
+    cards("playArea", -reach, 0, SIDES_MS + 130),
     // On the field's far side from your cards, or under them.
-    cards("myPiles", 0, 40, SIDES_MS + 320),
-    cards("team", -reach, 0, SIDES_MS + 320),
+    cards("myPiles", 0, 40, SIDES_MS + 180),
+    cards("team", -reach, 0, SIDES_MS + 180),
     // Across the foot of an upright screen the bar is nobody's side.
     sides.villain.rect.y + sides.villain.rect.height >= viewport.height * 0.6
       ? side("actionBar", fromRight)
@@ -64,6 +66,10 @@ export function faceOffMoves({ sides, viewport }: Pick<BoardLayout, "sides" | "v
 }
 
 const easeOut = (t: number): number => 1 - (1 - t) ** 3;
+
+/** Past the place by a little, then back to it. */
+const easeStop = (t: number): number =>
+  t < 0.72 ? easeOut(t / 0.72) * (1 + OVERSHOOT) : 1 + OVERSHOOT * (1 - easeOut((t - 0.72) / 0.28));
 
 type Field = "x" | "y" | "alpha";
 
@@ -100,7 +106,7 @@ export function enterFaceOff(scene: Phaser.Scene, layout: BoardLayout, parts: Ta
     running = running.filter((track) => track.object.active && track.object[track.field] === track.set);
     for (const track of running) {
       const { move, place, from } = track;
-      const done = easeOut(Math.min(1, Math.max(0, (ms - move.startMs) / move.durationMs)));
+      const done = (move.fades ? easeOut : easeStop)(Math.min(1, Math.max(0, (ms - move.startMs) / move.durationMs)));
       track.object[track.field] = done === 1 ? place : from + (place - from) * done;
       // Read back: alpha is stored coarser than it is set on some objects.
       track.set = track.object[track.field]!;

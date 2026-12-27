@@ -5,6 +5,8 @@ import type { BoardFrame } from "../context.js";
 import { LooseMotion } from "./motion.js";
 
 const session = vi.hoisted(() => ({ reducedMotion: false }));
+/** Every card shape filled: an empty place is the one filled right where a card lies. */
+const filled = vi.hoisted(() => [] as { x: number; y: number }[]);
 
 vi.mock("phaser", () => ({
   default: { Input: { Events: { POINTER_DOWN: "pointerdown" } }, Math: { Vector2: class {} } },
@@ -14,7 +16,10 @@ vi.mock("../../../art/card-art.js", () => ({
   cardArt: () => ({ request: () => undefined }),
   drawArt: () => undefined,
 }));
-vi.mock("../../../ui/card-frame.js", () => ({ fillCardShape: () => undefined, strokeCardShape: () => undefined }));
+vi.mock("../../../ui/card-frame.js", () => ({
+  fillCardShape: (_g: unknown, at: { x: number; y: number }) => void filled.push(at),
+  strokeCardShape: () => undefined,
+}));
 vi.mock("../../../ui/widgets.js", () => ({ fitText: () => undefined }));
 vi.mock("../../../ui/theme.js", () => ({ cssOf: () => "", textStyle: () => ({}) }));
 vi.mock("../../../art/art-source.js", () => ({ artFor: () => undefined, artLanguageNow: () => "en" }));
@@ -47,6 +52,7 @@ const frame = {
   hitRects: new Map(),
   focusRects: new Map(),
   pileRects: new Map(),
+  sideShapes: new Map(),
 } as unknown as BoardFrame;
 
 vi.mock("../../../view/board-model.js", () => ({
@@ -239,6 +245,7 @@ describe("a second deck's card in flight", () => {
       hitRects: new Map(hit),
       focusRects: new Map(),
       pileRects: new Map([["separateDeck", deckBox]]),
+      sideShapes: new Map(),
     }) as unknown as BoardFrame;
   const move = (card: string, from: object, to: object) =>
     ({ type: "cardMoved", instanceId: card, from, to }) as unknown as GameEvent;
@@ -341,6 +348,21 @@ describe("a second deck's card in flight", () => {
     motion.land([turned], changing, { frame, model: folded, game: changing });
     motion.render(frame);
     expect(made.filter((object) => object.state.depth === 910).map((object) => object.state.x)).toContain(300);
+  });
+
+  it("leaves a whole side its picture while its card turns over, where a card on the table leaves an empty place", () => {
+    session.reducedMotion = false;
+    const emptyPlaces = (side: boolean): number => {
+      const { motion } = table();
+      const frame = frameWith([["photon", gamma]]);
+      if (side) frame.sideShapes.set("photon" as InstanceId, []);
+      filled.length = 0;
+      motion.land([turned], changing, { frame, model: folded, game: changing });
+      motion.render(frame);
+      return filled.filter((at) => at.x === gamma.x && at.y === gamma.y).length;
+    };
+    expect(emptyPlaces(false)).toBeGreaterThan(0);
+    expect(emptyPlaces(true)).toBe(0);
   });
 
   it("keeps the old face up from the release until the change begins", () => {

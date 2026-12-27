@@ -51,6 +51,7 @@ import {
   flowPills,
   innerEdgeAt,
   isLowSide,
+  lowCeiling,
   paintingShowsSide,
   pictureStrips,
   planSideStack,
@@ -61,6 +62,7 @@ import {
   sideRingShape,
   sideSizes,
   sideTagOf,
+  sideTagRoom,
   twoLineTag,
   visibleSideRect,
   type Crop,
@@ -131,6 +133,8 @@ interface Block extends SideBlock {
   readonly draw: (rect: Rect) => void;
   /** The attachments it stands for, so a fold can still open them. */
   readonly attachments?: readonly InstanceId[];
+  /** It says something can be used now, so the "+N" it folds into says so too. */
+  readonly ready?: boolean;
 }
 
 interface Pill {
@@ -249,7 +253,7 @@ export function drawSide(
   const size =
     crowded || (options.keepPicture && pills.length > 2 && rect.height < SHORT_SIDE) ? SMALL_PILL : PILL_SIZE;
   // Beside a pile more than two would each take a row, and there is no height for three.
-  const pillWidth = pillRoom < info.width && pills.length > 2 ? Math.floor((pillRoom - size.gap) / 2) : pillRoom;
+  const pillWidth = pillRoom < info.width && pills.length > 2 ? Math.floor((besideToken - size.gap) / 2) : besideToken;
   const captions = pills.map((pill) => {
     const role = { ...typeRole.rowTitle, size: size.font ?? typeRole.rowTitle.size };
     const caption = label(scene, 0, 0, pill.words, role, pill.color, pill.full ? 1 : dim);
@@ -258,7 +262,7 @@ export function drawSide(
   });
   const flow = flowPills(
     captions.map((caption) => Math.ceil(caption.width) + size.pad),
-    pillRoom,
+    besideToken,
     // On a low side they reach up beside the first player token in the hero's outer corner.
     low ? "right" : align,
     size,
@@ -269,7 +273,7 @@ export function drawSide(
   const plan = planSideStack({
     info,
     // The notes fold sooner on a low side whose Team-Up rings need the room over them.
-    ceiling: low && seatBadges.length > 0 ? ceiling + MIN_RING + 4 : ceiling,
+    ceiling: low ? lowCeiling(rect, seatBadges.length > 0 ? ceiling + MIN_RING + 4 : ceiling) : ceiling,
     statHeight: sizes.statHeight,
     hpHeight: panel.hp ? sizes.hpHeight : 0,
     nameHeight: Math.ceil(name.height),
@@ -279,6 +283,7 @@ export function drawSide(
   });
 
   ctx.frame.sideStackTops.set(id, plan.top);
+  ctx.frame.tagRooms.set(id, sideTagRoom(hit, info, tagFoot, plan, name.width, align, low));
   paintShade(shade, side, plan.top, pictureFoot, groundColor);
 
   name.setPosition(align === "left" ? info.x : info.x + info.width - name.width, plan.name.y);
@@ -311,8 +316,9 @@ export function drawSide(
     const chip: Rect = inRow
       ? plan.more.rect
       : { ...plan.more.rect, x: align === "left" ? info.x : info.x + info.width - 48, width: 48 };
-    // An ability ready to use is never only a number among the notes.
-    drawMoreBox(scene, chip, plan.more.count, dim, plan.folded.includes("ability"));
+    // What is ready to use is never only a number among the notes.
+    const ready = blocks.some((block) => block.ready && plan.folded.includes(block.key));
+    drawMoreBox(scene, chip, plan.more.count, dim, ready);
     // Taller to a finger than it is drawn: a low side's row of chips is no height for a press.
     const press: Rect = inRow ? { x: chip.x - 6, y: chip.y - 18, width: chip.width + 12, height: 40 } : chip;
     moreTap = moreTarget(ctx, press, id, plan.folded, blocks);
@@ -612,6 +618,7 @@ function blocksOf(
       priority,
       count: 1,
       height: Math.max(FOOT_STRIP_HEIGHT, measuredFootStripHeight(scene, text, width)),
+      ready: tone === "ability",
       draw: (at) => drawFootStrip(scene, at, text, tone, dim * alpha),
     });
   };
@@ -747,6 +754,7 @@ function wordedBlock(
     count: 1,
     height: strip + tucked,
     attachments: [attachment.instanceId],
+    ready: urgent,
     draw: (at) => {
       const own: Rect = { ...at, height: strip };
       drawFootStrip(

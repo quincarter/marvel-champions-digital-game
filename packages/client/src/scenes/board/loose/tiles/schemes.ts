@@ -8,7 +8,7 @@ import { signal, surface } from "../../../../tokens.js";
 import { strokeCardShape } from "../../../../ui/card-frame.js";
 import type { BoardModel, SchemePanel } from "../../../../view/board-model.js";
 import type { Rect } from "../../../../view/layout.js";
-import { pictureTilePlan } from "../../../../view/picture-tile.js";
+import { pictureTilePlan, tagRoomOf } from "../../../../view/picture-tile.js";
 import { placeStrip, stripAtEnd } from "../../../../view/scenario-strip.js";
 import { schemePlates } from "../../../../view/scheme-plates.js";
 import { schemeTiles } from "../../../../view/tile-rows.js";
@@ -97,6 +97,7 @@ function drawSmallScheme(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel)
     plates,
     name: scheme.name,
   });
+  ctx.frame.tagRooms.set(id, tagRoomOf(rect, plan));
   drawTilePicture(ctx, rect, scheme, dim);
   const shade = scene.add.graphics().fillStyle(surface.ink.hex, 0.6);
   shade.fillRect(rect.x, plan.name.rect.y, rect.width, rect.y + rect.height - plan.name.rect.y);
