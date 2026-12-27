@@ -168,21 +168,38 @@ export function drawSchemes(
  * already shows every scheme and has no height for a deck.
  */
 function drawSchemeRow(ctx: BoardDrawContext, rect: Rect, all: readonly SchemePanel[], mains: number): void {
-  const { schemeScroll: state } = ctx;
   const { slots, shape } = schemeRowAcross(rect, {
     mains,
     sides: all.length - mains,
     scale: ctx.cardScale,
     large: ctx.largeSchemes || ctx.schemeStack,
   });
+  drawStripAcross(ctx, rect, all, slots, (rowCtx, at, index) => drawScheme(rowCtx, at, all[index]!, shape), {
+    x: rect.x - 3,
+    y: rect.y - 3,
+    width: rect.width + 6,
+    height: rect.height + 6,
+  });
+}
+
+/** Schemes in one row that scrolls sideways past what fits: each painted by `paint` at its slot, cut to `clip`. */
+export function drawStripAcross(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  all: readonly SchemePanel[],
+  slots: readonly Rect[],
+  paint: (ctx: BoardDrawContext, slot: Rect, index: number) => void,
+  clip: Rect,
+): void {
+  const { schemeScroll: state } = ctx;
   const items = all.map((scheme, index) => ({ id: scheme.instanceId, slot: slots[index]! }));
   state.requestDraw = () => ctx.requestDraw();
   // Made before the schemes, so they keep their own presses: a drag that starts between them still scrolls.
   const cards = openCardStrip(ctx, state.across, rect);
   // Settled even while all fit, so the scheme that makes the row overflow is known as new and scrolled into view.
   cards.settle(rect, items);
-  cards.draw(items, (rowCtx, at, index) => drawScheme(rowCtx, at, all[index]!, shape), {
-    clip: { x: rect.x - 3, y: rect.y - 3, width: rect.width + 6, height: rect.height + 6 },
+  cards.draw(items, paint, {
+    clip,
     holdsTableDrag: true,
     offscreenFocus: focusSliceAcross,
     chevrons: { key: "schemeChevron", look: "solid", height: slots[0]!.height },
@@ -647,7 +664,8 @@ export function drawScheme(
     // Not a card's own target (`makeTapTarget`): the pile tile keeps the card's focus ring, and a target prompt
     // answers on the cards themselves, not on this line.
     const open = note.instanceIds.length > 0 ? (): void => ctx.openScenarioArea(note.name) : null;
-    if (open) areaTargets.push(() => addTapTarget(scene, strip, { onTap: open, onInspect: open }));
+    // In a row that scrolls sideways, a drag that starts on the line scrolls it like anywhere else.
+    if (open) areaTargets.push(() => addTapTarget(scene, strip, { onTap: open, onInspect: open, ...ctx.rowDrag }));
   }
   // Cards tucked under the scheme (Negative Zone Prison's defeated allies): the engine's target, then a row of card
   // backs under their label, or the label alone as a strip where the panel has no room for the row. Each back opens

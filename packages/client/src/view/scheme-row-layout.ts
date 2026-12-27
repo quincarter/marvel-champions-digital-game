@@ -30,6 +30,33 @@ export interface SchemeRowAcross {
   readonly shape: LargeSchemeShape | null;
 }
 
+/**
+ * Slots side by side, `mains` first: centred in `rect` while they fit, else from its left edge for the row to scroll.
+ */
+export function placeAcross(
+  rect: Rect,
+  row: {
+    readonly mains: number;
+    readonly sides: number;
+    readonly mainWidth: number;
+    readonly sideWidth: number;
+    readonly gap: number;
+    readonly height: number;
+  },
+): { readonly slots: readonly Rect[]; readonly scrolls: boolean } {
+  const { mains, sides, mainWidth, sideWidth, gap, height } = row;
+  const total = mains * mainWidth + sides * sideWidth + gap * Math.max(0, mains + sides - 1);
+  const scrolls = total > rect.width;
+  let x = rect.x + (scrolls ? 0 : Math.floor((rect.width - total) / 2));
+  const slots = Array.from({ length: mains + sides }, (_unused, index) => {
+    const width = index < mains ? mainWidth : sideWidth;
+    const slot: Rect = { x, y: rect.y, width, height };
+    x += width + gap;
+    return slot;
+  });
+  return { slots, scrolls };
+}
+
 export function schemeRowAcross(
   rect: Rect,
   input: {
@@ -62,16 +89,8 @@ export function schemeRowAcross(
   side = Math.round(Math.min(side, sideLimit));
   const main = Math.round(Math.min(rect.width, side * MAIN_ACROSS_RATIO));
 
-  const total = mains * main + sides * side + gaps;
-  const scrolls = total > rect.width;
-  let x = rect.x + (scrolls ? 0 : Math.floor((rect.width - total) / 2));
-  const slots = Array.from({ length: mains + sides }, (_unused, index) => {
-    const width = index < mains ? main : side;
-    const slot: Rect = { x, y: rect.y, width, height };
-    x += width + SCHEME_ACROSS_GAP;
-    return slot;
-  });
-  return { slots, scrolls, shape };
+  const row = placeAcross(rect, { mains, sides, mainWidth: main, sideWidth: side, gap: SCHEME_ACROSS_GAP, height });
+  return { ...row, shape };
 }
 
 /** How far apart hidden slots' focus strips are, as a share of how far apart the slots are: keeps their order. */

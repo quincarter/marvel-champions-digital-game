@@ -46,6 +46,12 @@ export function drawActionBar(
     scene.add.graphics().fillStyle(surface.ink.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
   const plated = (text: Phaser.GameObjects.Text): Phaser.GameObjects.Text =>
     ctx.looseCards ? text.setPadding(6, 3, 6, 3).setBackgroundColor(cssOf(surface.ink.hex)) : text;
+  // Phaser adds a plate's padding outside the wrap width, so the words wrap that much narrower.
+  const wrap = (width: number): number => Math.max(1, width - (ctx.looseCards ? 12 : 0));
+  // A line centred on the first row of controls, kept inside the bar when it wraps.
+  const onFirstRow = (line: Phaser.GameObjects.Text): void => {
+    line.setY(Math.max(rect.y + hit.target / 2, rect.y + line.height / 2 + 2));
+  };
 
   // A replay is watched, not played: the transport (`scenes/replay-transport.ts`) takes this zone over.
   if (ctx.replay) {
@@ -76,7 +82,7 @@ export function drawActionBar(
       ),
     )
       .setOrigin(0, 0.5)
-      .setWordWrapWidth(Math.max(1, rect.width - 20))
+      .setWordWrapWidth(wrap(rect.width - 20))
       .setMaxLines(2);
     // A bar on one side of the table is narrower than two lines of the title size: smaller, never cut short.
     if (powersElsewhere) {
@@ -90,7 +96,7 @@ export function drawActionBar(
   // are and offers the way back; the basic powers and End turn are the active player's alone, so they are not drawn.
   if (appSession().store.state.offTurnSeat !== null) {
     const back: Rect = { x: rect.x + rect.width - 100, y: rect.y + 4, width: 90, height: hit.target - 8 };
-    plated(
+    const offTurn = plated(
       scene.add.text(
         rect.x + 10,
         rect.y + hit.target / 2,
@@ -100,8 +106,9 @@ export function drawActionBar(
     )
       .setOrigin(0, 0.5)
       // A narrow bar (the powers elsewhere) wraps the words clear of Back.
-      .setWordWrapWidth(powersElsewhere ? Math.max(1, back.x - rect.x - 20) : null)
+      .setWordWrapWidth(powersElsewhere ? wrap(back.x - rect.x - 20) : null)
       .setMaxLines(powersElsewhere ? 2 : 1);
+    onFirstRow(offTurn);
     ctx.frame.buttons.push(
       new McButton(scene, {
         kind: "onInk",
@@ -118,7 +125,7 @@ export function drawActionBar(
   // this seat's to do, so the bar names whose side it is and offers the way back to the seat that acts (Esc / B too).
   if (appSession().store.state.peekSeat !== null) {
     const back: Rect = { x: rect.x + rect.width - 110, y: rect.y + 4, width: 100, height: hit.target - 8 };
-    plated(
+    const lookingAt = plated(
       scene.add.text(
         rect.x + 10,
         rect.y + hit.target / 2,
@@ -127,8 +134,9 @@ export function drawActionBar(
       ),
     )
       .setOrigin(0, 0.5)
-      .setWordWrapWidth(Math.max(1, back.x - rect.x - 20))
+      .setWordWrapWidth(wrap(back.x - rect.x - 20))
       .setMaxLines(1);
+    onFirstRow(lookingAt);
     const backButton = new McButton(scene, {
       kind: "primary",
       label: t("common.back"),
@@ -156,7 +164,7 @@ export function drawActionBar(
       ),
     )
       .setOrigin(0, 0.5)
-      .setWordWrapWidth(powersElsewhere ? Math.max(1, rect.width - 20) : null)
+      .setWordWrapWidth(powersElsewhere ? wrap(rect.width - 20) : null)
       .setMaxLines(powersElsewhere ? 2 : 1);
     return;
   }
@@ -276,10 +284,10 @@ export function drawActionBar(
     text.setPosition(x + 10, y + 7);
   } else if (message && split) {
     // Over the buttons, where a tall enough bar has room.
-    const lines = Math.floor((endTurnRect.y - rect.y - 4) / 18);
+    const lines = Math.floor((endTurnRect.y - rect.y - (ctx.looseCards ? 10 : 4)) / 18);
     if (lines > 0)
       plated(scene.add.text(rect.x + 8, rect.y + 2, message, textStyle(typeRole.body, signal.caution.hex)))
-        .setWordWrapWidth(Math.max(1, rect.width - 16))
+        .setWordWrapWidth(wrap(rect.width - 16))
         .setMaxLines(lines);
   } else if (message && !stacked) {
     plated(

@@ -498,6 +498,8 @@ export interface SchemePanel {
   readonly name: string;
   /** "Main scheme 1B · Accel ×1", "Side scheme · Crisis". */
   readonly subtitle: string;
+  /** A main scheme's printed stage, "1B". */
+  readonly stage?: string;
   readonly threat: number;
   /** The threshold, or null for a scheme with none. */
   readonly target: number | null;
@@ -2026,6 +2028,7 @@ export function schemePanel(state: GameState, id: InstanceId, deps: EngineDeps, 
     return {
       instanceId: id,
       name: stage.name ?? card?.name ?? "Main scheme",
+      stage: printedStageOf(stage),
       subtitle: `${t("board.subtitle.mainScheme", { stage: printedStageOf(stage) })}${perRoundNote}${tuckedNote(instance.tucked.length)}`,
       threat: instance.threat,
       // The engine's own target (`mainSchemeValue`): scaled per player, and for a printed "X" (Apocalypse's scheme)

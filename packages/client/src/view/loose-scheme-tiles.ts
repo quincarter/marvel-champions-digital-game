@@ -4,7 +4,14 @@
  * `scenes/board/loose/schemes.ts` draws it.
  */
 
+import { t } from "../i18n/translate.js";
+import { attachmentChipDamageTag, attachmentChipText, scenarioAreaTag, type SchemePanel } from "./board-model.js";
+import { footStripLayout } from "./foot-strip-layout.js";
 import type { Rect } from "./layout.js";
+import { looseIconLines, looseMeterRect } from "./loose-schemes.js";
+import { placeAcross } from "./scheme-row-layout.js";
+import { schemeTokenStrips } from "./scheme-token-strips.js";
+import { TALL_METER_GROWTH } from "./threat-meter-layout.js";
 
 export const TILE_ROW_GAP = 14;
 export const TILE_ROW_MAX_HEIGHT = 190;
@@ -33,16 +40,14 @@ export function looseSchemeTiles(
   const share = Math.floor((rect.width - gaps) / (sides + mains * MAIN_TILE_RATIO));
   const side = Math.min(rect.width, Math.max(SIDE_TILE_MIN_WIDTH * k, Math.min(SIDE_TILE_MAX_WIDTH * k, share)));
   const main = Math.round(Math.min(rect.width, MAIN_TILE_MAX_WIDTH * k, side * MAIN_TILE_RATIO));
-  const total = mains * main + sides * Math.round(side) + gaps;
-  const scrolls = total > rect.width;
-  let x = rect.x + (scrolls ? 0 : Math.floor((rect.width - total) / 2));
-  const slots = Array.from({ length: count }, (_unused, index) => {
-    const width = index < mains ? main : Math.round(side);
-    const slot: Rect = { x, y: rect.y, width, height };
-    x += width + TILE_ROW_GAP;
-    return slot;
+  return placeAcross(rect, {
+    mains,
+    sides,
+    mainWidth: main,
+    sideWidth: Math.round(side),
+    gap: TILE_ROW_GAP,
+    height,
   });
-  return { slots, scrolls };
 }
 
 /** A part of a scan, as fractions of its width and height. */
@@ -95,54 +100,207 @@ export function windowCrop(
   return { crop, scale };
 }
 
-/** One line a tile wants to show over its picture. */
-export interface TileLine {
-  /** The width it would take with nothing to limit it; left out, it takes its whole column. */
-  readonly natural?: number;
+/**
+ * Where a tile's words go, `width` being what its picture leaves them: the name's middle line, the area for its lines
+ * above the name, and how much further down that area may reach (over the name) for a card that must stay pressable.
+ */
+export function tileTextPlace(
+  tile: Rect,
+  width: number,
+  tallMeter: boolean,
+): { readonly nameY: number; readonly area: Rect; readonly reach: number } {
+  const meter = looseMeterRect({ ...tile, width });
+  // The "tall" Threat bar grows upward from `meter`, so the name stands higher over it.
+  const nameY = meter.y - (tallMeter ? TALL_METER_GROWTH + 11 : 12);
+  const area = { x: tile.x + 4, y: tile.y + 3, width: width - 8, height: nameY - 10 - tile.y - 3 };
+  return { nameY, area, reach: meter.y - (area.y + area.height) };
+}
+
+/** A line's place in the queue for room: the lower, the sooner it is given some. */
+const RANK = { live: 0, ability: 1, urgent: 2, attached: 3, info: 4, note: 5, tucked: 6 } as const;
+
+interface LineSpec {
+  readonly rank: number;
+  /** The width it would take with nothing to limit it. */
+  readonly natural: number;
   readonly height: (width: number) => number;
-  /** Shown before the others are, when not all of them fit. */
-  readonly must?: boolean;
+  /** How many things the line stands for, as "+N more" counts them when it is left out. */
+  readonly count: number;
+}
+
+export type SchemeTileLine = LineSpec &
+  (
+    | { readonly kind: "text"; readonly text: string; readonly tone: "note" | "ability" }
+    | { readonly kind: "tucked"; readonly text: string }
+    | { readonly kind: "note"; readonly note: NonNullable<SchemePanel["areaNotes"]>[number] }
+    | { readonly kind: "attachments"; readonly attachments: SchemePanel["attachments"] }
+  );
+
+/** About how wide `drawFootStrip` draws a line and its tag, with their margins. */
+function stripSize(text: string, tag: string | null = null): Pick<LineSpec, "natural" | "height"> {
+  const tagWidth = tag ? tag.length * 7.2 + 8 : 0;
+  return {
+    natural: Math.ceil(text.length * 7.2 + tagWidth) + 18,
+    height: (width) => footStripLayout(text, width, tagWidth).height,
+  };
+}
+
+/**
+ * Everything a tile says about its scheme, in reading order. What its subtitle adds to the card (the stage, "+N per
+ * round", a crisis, whose area it is) shares one strip with the icons, counters and acceleration tokens. Two or more
+ * attachments share a strip, but one the player can press now (`live`) has its own.
+ */
+export function schemeTileLines(
+  scheme: SchemePanel,
+  input: {
+    readonly ability: { readonly text: string; readonly usable: boolean } | null;
+    readonly live: ReadonlySet<SchemePanel["instanceId"]>;
+  },
+): readonly SchemeTileLine[] {
+  const lines: SchemeTileLine[] = [];
+  const text = (value: string, rank: number, tone: "note" | "ability" = "note"): void => {
+    lines.push({ kind: "text", text: value, tone, rank, count: 1, ...stripSize(value) });
+  };
+  const [kind, ...rest] = scheme.subtitle.split(" · ");
+  const lead = scheme.isMain ? (scheme.stage ?? kind!) : kind === t("board.subtitle.sideScheme") ? null : kind!;
+  const info = [
+    ...(lead === null ? [] : [lead]),
+    ...rest,
+    ...(scheme.areaLabel ? [scheme.areaLabel] : []),
+    ...looseIconLines(scheme),
+    ...schemeTokenStrips(scheme).map((strip) => strip.text),
+  ].join(" · ");
+  if (info) text(info, RANK.info);
+  for (const note of scheme.areaNotes ?? [])
+    lines.push({
+      kind: "note",
+      note,
+      rank: note.urgent ? RANK.urgent : RANK.note,
+      count: 1,
+      ...stripSize(note.caption, scenarioAreaTag(note)),
+    });
+  if (scheme.targetNote) text(scheme.targetNote, RANK.tucked);
+  if (scheme.tuckedCount > 0 && scheme.tuckedLabel)
+    lines.push({
+      kind: "tucked",
+      text: scheme.tuckedLabel,
+      rank: RANK.tucked,
+      count: 1,
+      ...stripSize(scheme.tuckedLabel),
+    });
+  const attach = (attachments: SchemePanel["attachments"], rank: number): void => {
+    const [only] = attachments;
+    const size =
+      attachments.length === 1
+        ? stripSize(`▶ ${attachmentChipText(only!)}`, attachmentChipDamageTag(only!))
+        : stripSize(t("attached.count", { count: attachments.length }));
+    lines.push({ kind: "attachments", attachments, rank, count: attachments.length, ...size });
+  };
+  const isLive = (chip: SchemePanel["attachments"][number]): boolean => input.live.has(chip.instanceId);
+  for (const chip of scheme.attachments.filter(isLive)) attach([chip], RANK.live);
+  const others = scheme.attachments.filter((chip) => !isLive(chip));
+  if (others.length > 0) attach(others, RANK.attached);
+  if (input.ability) text(input.ability.text, RANK.ability, input.ability.usable ? "ability" : "note");
+  return lines;
 }
 
 const LINE_GAP = 3;
-/** Narrower than this, a tile's lines stay in one column. */
-const TWO_COLUMNS_MIN_WIDTH = 300;
+/** The shortest strip, which "+N more" is. */
+const STRIP_HEIGHT = 18;
+
+export interface PlacedTileLines {
+  /** One for each line, in the same order; null for a line left out. */
+  readonly slots: readonly (Rect | null)[];
+  /** Where "+N more" goes, null when every line has a slot. */
+  readonly more: Rect | null;
+  /** How many things the lines left out stand for. */
+  readonly hidden: number;
+}
+
+interface Chip {
+  readonly index: number;
+  readonly width: number;
+  readonly height: number;
+  /** Its height wrapped narrower, for the room left at the end of a row. */
+  readonly heightAt: (width: number) => number;
+}
+
+/** Narrower than this a line is not wrapped into the end of a row. */
+const SQUEEZED_MIN_WIDTH = 110;
+
+/** `chips` in the order given, side by side in rows from the top of `area`; a chip with no room has no rect. */
+function flow(area: Rect, height: number, chips: readonly Chip[]): Map<number, Rect> {
+  const rows: { height: number; used: number; readonly chips: Chip[] }[] = [];
+  const total = (): number => rows.reduce((sum, row) => sum + row.height + LINE_GAP, -LINE_GAP);
+  for (const chip of chips) {
+    const row = rows.find(
+      (each) =>
+        each.used + LINE_GAP + chip.width <= area.width && total() + Math.max(0, chip.height - each.height) <= height,
+    );
+    if (row) {
+      row.chips.push(chip);
+      row.used += LINE_GAP + chip.width;
+      row.height = Math.max(row.height, chip.height);
+    } else if ((rows.length === 0 ? 0 : total() + LINE_GAP) + chip.height <= height) {
+      rows.push({ height: chip.height, used: chip.width, chips: [chip] });
+    } else {
+      for (const each of rows) {
+        const width = area.width - each.used - LINE_GAP;
+        if (width < SQUEEZED_MIN_WIDTH) continue;
+        const wrapped = chip.heightAt(width);
+        if (total() + Math.max(0, wrapped - each.height) > height) continue;
+        each.chips.push({ ...chip, width, height: wrapped });
+        each.used = area.width;
+        each.height = Math.max(each.height, wrapped);
+        break;
+      }
+    }
+  }
+  const placed = new Map<number, Rect>();
+  let y = area.y;
+  for (const row of rows) {
+    let x = area.x;
+    for (const chip of row.chips) {
+      placed.set(chip.index, { x, y, width: chip.width, height: chip.height });
+      x += chip.width + LINE_GAP;
+    }
+    y += row.height + LINE_GAP;
+  }
+  return placed;
+}
 
 /**
- * Where the lines go in `area`, the part of a tile above its name: top down in one column, or in two where one is too
- * short for them all. A line with no room is null (it is still in Inspect); the `must` ones are placed first.
+ * Where a tile's lines go in `area`. Room is handed out by rank; what is left out is counted, and "+N more" is given
+ * its own room first. A live card's line may run `reach` further down, over the name, rather than be left out.
  */
-export function tileLineSlots(area: Rect, lines: readonly TileLine[]): readonly (Rect | null)[] {
-  const place = (columns: number): { readonly slots: (Rect | null)[]; readonly left: number } => {
-    const width = Math.floor((area.width - LINE_GAP * (columns - 1)) / columns);
-    const taken = lines.map((line) => Math.min(width, line.natural ?? width));
-    const heights = lines.map((line, index) => line.height(taken[index]!));
-    const kept = new Set<number>();
-    const used = Array.from({ length: columns }, () => 0);
-    const order = lines
-      .map((_line, index) => index)
-      .sort((a, b) => Number(!!lines[b]!.must) - Number(!!lines[a]!.must));
-    const column = new Map<number, number>();
-    for (const index of order) {
-      const at = used.findIndex((y) => y + heights[index]! <= area.height);
-      if (at < 0) continue;
-      kept.add(index);
-      column.set(index, at);
-      used[at]! += heights[index]! + LINE_GAP;
-    }
-    // Drawn in the lines' own order, whichever were placed first.
-    const next = Array.from({ length: columns }, () => area.y);
-    const slots = lines.map((_line, index): Rect | null => {
-      if (!kept.has(index)) return null;
-      const at = column.get(index)!;
-      const slot = { x: area.x + at * (width + LINE_GAP), y: next[at]!, width: taken[index]!, height: heights[index]! };
-      next[at]! += heights[index]! + LINE_GAP;
-      return slot;
-    });
-    return { slots, left: lines.length - kept.size };
+export function placeTileLines(area: Rect, lines: readonly SchemeTileLine[], reach = 0): PlacedTileLines {
+  const usual = Math.max(STRIP_HEIGHT, area.height);
+  const chip = (line: SchemeTileLine, index: number, widest: number): Chip => {
+    const width = Math.min(widest, line.natural);
+    return { index, width, height: line.height(width), heightAt: line.height };
   };
-  const one = place(1);
-  if (one.left === 0 || area.width < TWO_COLUMNS_MIN_WIDTH) return one.slots;
-  const two = place(2);
-  return two.left < one.left ? two.slots : one.slots;
+  const fill = (height: number, first: readonly Chip[]): Map<number, Rect> => {
+    // Beside "+N more" a long line wraps narrower, so the two can share a row.
+    const widest = first.reduce((width, each) => width - each.width - LINE_GAP, area.width);
+    const chips = lines.map((line, index) => chip(line, index, widest));
+    const byRank = [...chips].sort((a, b) => lines[a.index]!.rank - lines[b.index]!.rank);
+    const ranked = flow(area, height, [...first, ...byRank]);
+    // Read in the lines' own order, when that order holds everything the ranking made room for.
+    const inOrder = flow(area, height, [...chips.filter((each) => ranked.has(each.index)), ...first]);
+    return inOrder.size === ranked.size ? inOrder : ranked;
+  };
+  const MORE = lines.length;
+  const arrange = (height: number): Map<number, Rect> => {
+    const all = fill(height, []);
+    if (all.size === lines.length) return all;
+    const more = { index: MORE, width: Math.min(area.width, stripSize(t("scheme.more", { count: 9 })).natural) };
+    return fill(height, [{ ...more, height: STRIP_HEIGHT, heightAt: () => STRIP_HEIGHT }]);
+  };
+  let placed = arrange(usual);
+  if (lines.some((line, index) => line.rank === RANK.live && !placed.has(index))) placed = arrange(usual + reach);
+  return {
+    slots: lines.map((_line, index) => placed.get(index) ?? null),
+    more: placed.get(MORE) ?? null,
+    hidden: lines.reduce((sum, line, index) => sum + (placed.has(index) ? 0 : line.count), 0),
+  };
 }
