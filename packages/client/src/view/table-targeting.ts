@@ -35,30 +35,57 @@ export function picksOnTable(question: TableTargetingQuestion): boolean {
 
 export interface TableTargetWords {
   readonly title: string;
+  /** Always said whole: the question, then what the card pointed at or focused would do, or why it cannot be chosen. */
   readonly lines: readonly string[];
+  /** Why the other cards cannot be chosen: the lines that may be cut to what fits. */
+  readonly whyNot: readonly string[];
 }
 
 /**
- * What the box says: the source's line as its title; the target or barred card pointed at or focused (else the question
- * itself), with its warning; then why the other cards cannot be chosen, which the panel shows all along too.
+ * What the box says: the source's line as its title, the question, the target or barred card pointed at or focused with
+ * its warning, and why the other cards cannot be chosen, which the panel shows all along too.
  */
 export function tableTargetWords(panel: TargetingPanel, question: string, active: InstanceId | null): TableTargetWords {
   const option = panel.options.find((candidate) => candidate.instanceId === active);
   const refusal = option ? undefined : panel.refusals?.find((entry) => entry.instanceId === active);
-  const lines: string[] = [];
+  const lines = [question];
   if (option) {
     const statuses = option.statuses?.map((pip) => statusWord(pip)).join(", ");
     const name = statuses ? `${option.name} (${statuses})` : option.name;
     lines.push(option.lines.length > 0 ? `${name}: ${option.lines.join(" ")}` : name);
     if (option.warning) lines.push(`! ${option.warning}`);
   } else if (refusal) lines.push(`${refusal.name} — ${refusal.label}`);
-  else lines.push(question);
-  for (const group of panel.excluded) {
+  const whyNot = panel.excluded
     // The card pointed at has said its reason already.
-    if (refusal && group.label === refusal.label && group.names.length === 1) continue;
-    lines.push(`${group.names.join(", ")} — ${group.label}`);
+    .filter((group) => !(refusal && group.label === refusal.label && group.names.length === 1))
+    .map((group) => `${group.names.join(", ")} — ${group.label}`);
+  return { title: panel.source.label, lines, whyNot };
+}
+
+/** The most of `whyNot` that `fits` under the box's other words, with "…" for what was cut where that fits too. */
+export function cutToFit(whyNot: readonly string[], fits: (kept: readonly string[]) => boolean): readonly string[] {
+  if (fits(whyNot)) return whyNot;
+  for (let count = whyNot.length - 1; count >= 0; count -= 1) {
+    const kept = [...whyNot.slice(0, count), "…"];
+    if (fits(kept)) return kept;
   }
-  return { title: panel.source.label, lines };
+  return [];
+}
+
+/** Whether `box` lies over at least half of `rect`, where a press would land on the box. */
+export function mostlyUnder(rect: Rect, box: Rect): boolean {
+  const across = Math.min(rect.x + rect.width, box.x + box.width) - Math.max(rect.x, box.x);
+  const down = Math.min(rect.y + rect.height, box.y + box.height) - Math.max(rect.y, box.y);
+  return across > 0 && down > 0 && across * down * 2 >= rect.width * rect.height;
+}
+
+/** A side of the table with its words stood clear above `box`, where the box lies under them. */
+export function sideAbove<Side extends { readonly info: Rect }>(side: Side, box: Rect): Side {
+  const { info } = side;
+  const limit = box.y - 8;
+  const beside = info.x >= box.x + box.width || box.x >= info.x + info.width;
+  if (beside || info.y + info.height <= limit) return side;
+  return { ...side, info: { ...info, height: Math.max(0, limit - info.y) } };
 }
 
 /** `area` less every hole, as rects that do not overlap: the parts of the table that dim. */
@@ -101,9 +128,13 @@ export function cardUnder(
   return found;
 }
 
-/** `rect` cut off at the top of `box` where the box lies over its foot, so a ring does not run across the box. */
-export function aboveBox(rect: Rect, box: Rect | null): Rect {
+/**
+ * `rect` cut off at the top of `box` where the box lies over its foot, so a ring does not run across the box; null for
+ * a card wholly under it, which gets none.
+ */
+export function aboveBox(rect: Rect, box: Rect | null): Rect | null {
   if (!box || rect.x >= box.x + box.width || box.x >= rect.x + rect.width) return rect;
-  if (rect.y >= box.y || rect.y + rect.height <= box.y) return rect;
+  if (rect.y >= box.y + box.height || rect.y + rect.height <= box.y) return rect;
+  if (rect.y >= box.y) return rect.y + rect.height <= box.y + box.height ? null : rect;
   return { ...rect, height: box.y - rect.y };
 }

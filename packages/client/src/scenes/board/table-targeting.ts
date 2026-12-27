@@ -10,16 +10,18 @@ import { accent, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
 import { t } from "../../i18n/translate.js";
 import type { Rect } from "../../view/layout.js";
-import { dimRects, tableTargetWords } from "../../view/table-targeting.js";
+import { cutToFit, dimRects, tableTargetWords } from "../../view/table-targeting.js";
 import type { TargetingPanel } from "../../view/targeting-panel.js";
 import type { BoardDrawContext } from "./context.js";
 import { registerPickGlyph, registerPickMore } from "./pick-hints.js";
-import { drawPromptBox } from "./prompt-box.js";
+import { drawPromptBox, measurePromptBox, type BoxPrompt } from "./prompt-box.js";
 
 /** How far the light around a legal target reaches: its ring and the health plate hung under it. */
 const HOLE_MARGIN = 4;
 const DIM_ALPHA = 0.55;
 const GLYPH_HEIGHT = 22;
+/** Room for the key or button glyph beside "Cancel" in any language; hung over the button it lies on the last line. */
+const CANCEL_WIDTH = 144;
 const BURST_SPIKES = 12;
 
 export interface TableTargetMarks {
@@ -27,16 +29,60 @@ export interface TableTargetMarks {
   place(): void;
 }
 
+/** One question's box, sized once for everything it may have to say, so it does not move under the pointer. */
+export interface TableTargetPlan {
+  readonly panel: TargetingPanel;
+  readonly rect: Rect;
+  promptFor(active: InstanceId | null): BoxPrompt;
+}
+
+/**
+ * The box for `panel`'s question, `box` grown upward as far as `cap` for the tallest thing it says. Null when the
+ * question and some card's own answer do not fit under the cap: the panel asks it.
+ */
+export function planTableTargeting(
+  ctx: BoardDrawContext,
+  box: Rect,
+  cap: number,
+  panel: TargetingPanel,
+  question: string,
+): TableTargetPlan | null {
+  const prompt = (title: string, lines: readonly string[]): BoxPrompt => ({
+    title,
+    lines: lines.map((text) => ({ text })),
+    // The panel's source card: a press reads it in full.
+    onTitle: () => ctx.inspect(panel.source.instanceId),
+    cancel: { label: t("common.cancel"), onClick: () => ctx.controller.cancel(), width: CANCEL_WIDTH },
+  });
+  const heightOf = (title: string, lines: readonly string[]): number =>
+    measurePromptBox(ctx, box, prompt(title, lines));
+  const states = [null, ...panel.options, ...(panel.refusals ?? [])].map((entry) => entry?.instanceId ?? null);
+  let height = box.height;
+  for (const state of states) {
+    const words = tableTargetWords(panel, question, state);
+    if (heightOf(words.title, words.lines) > cap) return null;
+    height = Math.max(height, Math.min(cap, heightOf(words.title, [...words.lines, ...words.whyNot])));
+  }
+  return {
+    panel,
+    rect: { x: box.x, y: box.y + box.height - height, width: box.width, height },
+    promptFor(active) {
+      const words = tableTargetWords(panel, question, active);
+      const kept = cutToFit(words.whyNot, (lines) => heightOf(words.title, [...words.lines, ...lines]) <= height);
+      return prompt(words.title, [...words.lines, ...kept]);
+    },
+  };
+}
+
 export function drawTableTargeting(
   ctx: BoardDrawContext,
   table: Rect,
-  box: Rect,
-  panel: TargetingPanel,
-  question: string,
+  plan: TableTargetPlan,
   active: InstanceId | null,
   rectOf: (id: InstanceId) => Rect | undefined,
 ): TableTargetMarks {
   const { scene } = ctx;
+  const { panel } = plan;
   const dim = scene.add.graphics();
   const burst = scene.add.container(0, 0);
   const amount = panel.options.find((option) => option.instanceId === active)?.burst;
@@ -53,12 +99,7 @@ export function drawTableTargeting(
     burst.add([star, text]);
   }
 
-  const { rect } = drawPromptBox(ctx, box, {
-    ...tableTargetWordsFor(panel, question, active),
-    // The panel's source card: a press reads it in full.
-    onTitle: () => ctx.inspect(panel.source.instanceId),
-    cancel: { label: t("common.cancel"), onClick: () => ctx.controller.cancel() },
-  });
+  const { rect } = drawPromptBox(ctx, plan.rect, plan.promptFor(active));
 
   for (const option of panel.options) {
     registerPickGlyph(ctx, option.instanceId, GLYPH_HEIGHT, ({ width, height }) => {
@@ -93,13 +134,4 @@ export function drawTableTargeting(
   };
   place();
   return { place };
-}
-
-function tableTargetWordsFor(
-  panel: TargetingPanel,
-  question: string,
-  active: InstanceId | null,
-): { title: string; lines: { text: string }[] } {
-  const words = tableTargetWords(panel, question, active);
-  return { title: words.title, lines: words.lines.map((text) => ({ text })) };
 }

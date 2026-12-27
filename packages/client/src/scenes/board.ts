@@ -286,9 +286,14 @@ import { drawSide } from "./board/side-panel.js";
 import type { LargeSchemeShape } from "../view/scheme-list-layout.js";
 import { scenarioAreaPile } from "../view/scenario-area-pile.js";
 import { drawTargetingPanel, TargetingScrollState, type TargetingHover } from "./board/targeting-panel.js";
-import { drawTableTargeting, type TableTargetMarks } from "./board/table-targeting.js";
+import {
+  drawTableTargeting,
+  planTableTargeting,
+  type TableTargetMarks,
+  type TableTargetPlan,
+} from "./board/table-targeting.js";
 import { drawTargetPrompt } from "./board/prompt-box.js";
-import { aboveBox, cardUnder, picksOnTable } from "../view/table-targeting.js";
+import { aboveBox, cardUnder, mostlyUnder, picksOnTable, sideAbove } from "../view/table-targeting.js";
 import { localChoice, setLocalChoice } from "../view/local-choice.js";
 import { drawSearchedPickSheet } from "./board/searched-pick-sheet.js";
 import { focusKey, tapAnswersFor } from "./board/selection.js";
@@ -674,6 +679,8 @@ export class BoardScene extends Phaser.Scene {
   readonly #targetingScroll = new TargetingScrollState();
   /** Whether this draw put the targeting panel up: its tiles, not the table's cards, carry the target rings. */
   #targetingPanelUp = false;
+  /** The top bar's foot as last drawn: the key legend stays under it. */
+  #barBottom = 0;
   /** Set while targets are picked on the table itself (`board/table-targeting.ts`): its dim and burst. */
   #tableTargets: TableTargetMarks | null = null;
   /** The cards a press answers an open question on, as drawn (`#makeTapTarget`). */
@@ -2975,8 +2982,11 @@ export class BoardScene extends Phaser.Scene {
         : null;
     const { encounter, me, playArea, team } = zones;
     const { sides } = layout;
+    // A target question's box is sized before the table is drawn, so the sides stand clear of it.
+    const plan = layout.prompt ? this.#planTableTargets(ctx, layout.prompt, height) : null;
+    const promptRect = plan?.rect ?? layout.prompt;
     // What stands over the sides' feet, which take no press there.
-    const covers = [zones.actionBar, layout.basics, layout.prompt].filter((rect) => rect !== undefined);
+    const covers = [zones.actionBar, layout.basics, promptRect].filter((rect) => rect !== undefined);
     if (encounter)
       part("encounter", () => draw.encounter(ctx, setAside?.encounter ?? encounter, model, setAside?.footer ?? null));
     const compactRow = layout.compactPlayerRow === true;
@@ -2984,7 +2994,7 @@ export class BoardScene extends Phaser.Scene {
       part("me", () => {
         if (!sides && !compactRow) return draw.identity(ctx, me, model);
         if (sides)
-          drawSide(ctx, sides.hero, model.me, {
+          drawSide(ctx, plan ? sideAbove(sides.hero, plan.rect) : sides.hero, model.me, {
             kind: "hero",
             playerId: model.perspectiveId,
             statsElsewhere: layout.basics !== undefined,
@@ -2998,7 +3008,8 @@ export class BoardScene extends Phaser.Scene {
       // One of several says which it is, as his panel does.
       const among = model.villains.length > 1 && model.villains.find((v) => v.panel.instanceId === villain.instanceId);
       const options = { kind: "villain" as const, covers, ...(among ? { leadChips: villainLeadChips(among) } : {}) };
-      part("villain", () => drawSide(ctx, sides.villain, villain, options));
+      const side = plan ? sideAbove(sides.villain, plan.rect) : sides.villain;
+      part("villain", () => drawSide(ctx, side, villain, options));
     }
     if (playArea)
       part("playArea", () => {
@@ -3012,7 +3023,7 @@ export class BoardScene extends Phaser.Scene {
     } else {
       setTapOccluders(this, []);
     }
-    part("hand", () => drawHand(ctx, zones.hand, model, layout.prompt));
+    part("hand", () => drawHand(ctx, zones.hand, model, promptRect));
     const { basics } = layout;
     if (basics) part("basics", () => drawBasicPowers(ctx, basics, model));
     part("actionBar", () => drawActionBar(ctx, zones.actionBar, model, { powersElsewhere: basics !== undefined }));
@@ -3045,7 +3056,8 @@ export class BoardScene extends Phaser.Scene {
     // Both sheets lay out below the top bar, where the chrome buttons (Report, music, language, dark mode) stay drawn
     // over them (#515).
     const barBottom = layout.zones.chrome ? layout.zones.chrome.y + layout.zones.chrome.height : 0;
-    const sheetUp = this.#drawTargetingPanel(ctx, { x: 0, y: 0, width, height }, barBottom, layout.prompt);
+    this.#barBottom = barBottom;
+    const sheetUp = this.#drawTargetingPanel(ctx, { x: 0, y: 0, width, height }, barBottom, layout.prompt, plan);
     const searchedPick = this.#controller.searchedPick();
     if (searchedPick) drawSearchedPickSheet(ctx, { x: 0, y: 0, width, height }, searchedPick, barBottom);
     // Both take the whole table, and the card, which opened by itself, would lie over the sheet's Cancel.
@@ -3292,13 +3304,20 @@ export class BoardScene extends Phaser.Scene {
   /**
    * The targeting panel (docs/phase4-screen-gaps.md §3 "W5"): drawn over the whole table whenever the controller is
    * in target-select mode, so the "Choose a target" title bar, each option's outcome, "why not the others?" and the
-   * tablet inspector rail sit over the same board a plain pulsing ring used to be the only affordance for.
+   * tablet inspector rail sit over the same board a plain pulsing ring used to be the only affordance for. With a
+   * layout's prompt `box`, the targets are picked on the table instead where `plan` allows it. True when the panel
+   * was drawn.
    */
-  /** Whether it drew the panel. */
-  #drawTargetingPanel(ctx: BoardDrawContext, viewport: Rect, top: number, box?: Rect): boolean {
+  #drawTargetingPanel(
+    ctx: BoardDrawContext,
+    viewport: Rect,
+    top: number,
+    box: Rect | undefined,
+    plan: TableTargetPlan | null,
+  ): boolean {
     const asked = this.#controller.selection;
     if (box && asked.kind === "targeting") {
-      if (this.#drawTableTargetingIfShown(ctx, viewport, top, box)) {
+      if (plan && this.#drawTableTargetingIfShown(ctx, viewport, top, plan)) {
         this.#targetingPanelUp = false;
         this.#targetingScroll.forget();
         return false;
@@ -3333,36 +3352,57 @@ export class BoardScene extends Phaser.Scene {
     return true;
   }
 
+  /** A target question's prompt box, sized for everything it may say; null when the panel is to ask it. */
+  #planTableTargets(ctx: BoardDrawContext, box: Rect, height: number): TableTargetPlan | null {
+    const selection = this.#controller.selection;
+    if (selection.kind !== "targeting" || inputDevice().mode === "touch") return null;
+    const panel = this.#controller.targetingPanel();
+    const cap = Math.max(box.height, Math.round(height * 0.36));
+    return panel ? planTableTargeting(ctx, box, cap, panel, selection.prompt) : null;
+  }
+
   /** The targets picked on the table, under a layout's prompt box; false when this question needs the panel. */
-  #drawTableTargetingIfShown(ctx: BoardDrawContext, viewport: Rect, top: number, box: Rect): boolean {
+  #drawTableTargetingIfShown(ctx: BoardDrawContext, viewport: Rect, top: number, plan: TableTargetPlan): boolean {
     const selection = this.#controller.selection;
     if (selection.kind !== "targeting") return false;
     // Takes down a choice sheet an earlier question of this play put up.
     this.#syncLocalChoice();
+    const covered = (id: InstanceId): boolean => {
+      const rect = this.#cardRect(id);
+      return rect !== undefined && mostlyUnder(rect, plan.rect);
+    };
     const onTable = picksOnTable({
       hasPromptBox: true,
       kind: selection.kind,
       inputMode: inputDevice().mode,
       targets: selection.action.targets,
-      pressableOnTable: (id) => this.#pressAnswers.has(id) && this.#cardRect(id) !== undefined,
-      inScrollingRow: (id) => this.#scrollRowOf(id) !== null,
+      pressableOnTable: (id) => this.#pressAnswers.has(id) && this.#cardRect(id) !== undefined && !covered(id),
+      inScrollingRow: (id) => this.#scrollRowOf(id) !== null && !covered(id),
     });
-    const panel = onTable ? this.#controller.targetingPanel() : null;
-    if (!panel) return false;
+    if (!onTable) return false;
+    const { panel } = plan;
     const targets = panel.options.map((option) => option.instanceId);
     this.#tablePointable = [...targets, ...(panel.refusals ?? []).map((entry) => entry.instanceId)];
     const key = `${panel.source.instanceId}:${targets.join(",")}`;
     if (key !== this.#tableQuestion) {
       this.#tableQuestion = key;
       this.#targetingHoverId = null;
-      const first = targets[0]!;
-      // Nothing to pick in view: a scrolling row brings the first one in.
-      if (!targets.some((id) => this.#cardRect(id)) && this.#scrollRowOf(first)?.revealCard(first))
+      // A card the player can see now: drawn, and not scrolled out of the table's window.
+      const seen = (id: InstanceId): boolean => {
+        const rect = this.#cardRect(id);
+        const scroll = this.#layout;
+        return rect !== undefined && (!scroll || scroll.maxScroll <= 0 || fullyInWindow(rect, scroll.tableWindow));
+      };
+      const first = targets.find(seen) ?? targets[0]!;
+      // Nothing to pick in view: a scrolling row brings the first one in (a scrolling table, `#revealTargets`).
+      if (!targets.some((id) => this.#cardRect(id))) {
+        this.#scrollRowOf(first)?.revealCard(first);
         this.#scrollDirty = true;
+      }
       const mode = inputDevice().mode;
       if (mode === "keyboard" || mode === "pad") {
         const focus = this.#focus;
-        const held = focus?.kind === "card" && targets.includes(focus.instanceId);
+        const held = focus?.kind === "card" && targets.includes(focus.instanceId) && seen(focus.instanceId);
         // A pad always starts on a target. A mouse counts as the keyboard's side, so with nothing focused there is no
         // ring until the first key.
         if (!held && (mode === "pad" || focus !== null)) this.#focus = { kind: "card", instanceId: first };
@@ -3379,9 +3419,7 @@ export class BoardScene extends Phaser.Scene {
     this.#tableTargets = drawTableTargeting(
       ctx,
       { x: viewport.x, y: top, width: viewport.width, height: viewport.height - top },
-      box,
-      panel,
-      selection.prompt,
+      plan,
       active,
       (id) => this.#cardRect(id),
     );
@@ -3482,6 +3520,7 @@ export class BoardScene extends Phaser.Scene {
       const found = this.#targetingPanelUp ? this.#frame.hitRects.get(target) : this.#cardRect(target);
       if (!found) continue;
       const rect = this.#tableTargets ? aboveBox(found, this.#frame.promptBox) : found;
+      if (!rect) continue;
       // A target scrolled under the chrome or the hand has no ring: it would be drawn over them.
       if (this.#hiddenByScroll(target, rect)) continue;
       const ring = new McSelectionRing(this);
@@ -4942,7 +4981,9 @@ export class BoardScene extends Phaser.Scene {
     // The legend strip above a focused card: what Select / Inspect / Esc do with it. Moved, not rebuilt, as focus steps.
     const { width, height } = this.scale.gameSize;
     // While a hold layer's sheet is up the legend strip gives way to it (they would share the same strip of table).
-    this.#hints.legend(card, { x: 0, y: 0, width, height }, this.#escapeMeaning(), this.#activateMeaning());
+    // Below the top bar, whose buttons the strip would lie on over a card that reaches the top of the table.
+    const table = { x: 0, y: this.#barBottom, width, height: height - this.#barBottom };
+    this.#hints.legend(card, table, this.#escapeMeaning(), this.#activateMeaning());
     // Whatever a hint's `when` reads (the Esc glyph under MENU) may have changed with the focus.
     this.#hints.refresh();
   }

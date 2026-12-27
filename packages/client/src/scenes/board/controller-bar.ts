@@ -181,7 +181,7 @@ export function drawSourceBar(
   tone: BarTone = "strip",
 ): void {
   const { scene, controller } = ctx;
-  const heading = `${choice.power === "attack" ? "Attack" : "Thwart"} with`;
+  const heading = t(choice.power === "attack" ? "board.bar.attackWith" : "board.bar.thwartWithWho");
   if (tone === "box") {
     const { title } = drawPromptBox(ctx, rect, {
       title: heading,

@@ -8,9 +8,9 @@ import type Phaser from "phaser";
 import { accent, signal, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
 import { onTap } from "../../ui/tap.js";
+import { addPressShield } from "../../ui/press-shield.js";
 import { fitText, fitWrapped, McButton, type McButtonOptions } from "../../ui/widgets.js";
 import { appSession } from "../../session.js";
-import { t } from "../../i18n/translate.js";
 import type { Rect } from "../../view/layout.js";
 import { promptBoxLayout, type PromptBoxLayout } from "../../view/prompt-box-layout.js";
 import { addBarButton, addBarCancel } from "./bar-stops.js";
@@ -55,7 +55,7 @@ export interface BoxPrompt {
    * The way out. `escape: false` for a Decline that does not do what Escape does; `glyph: false` for a box that lies
    * under a panel with a Cancel of its own, where a key hint would float over the dimmed button.
    */
-  readonly cancel?: BoxButton & { readonly escape?: false; readonly glyph?: false };
+  readonly cancel?: BoxButton & { readonly escape?: false; readonly glyph?: false; readonly width?: number };
   /** Told where the buttons at the foot landed. */
   readonly placed?: (rects: { readonly primary: Rect | null; readonly cancel: Rect | null }) => void;
 }
@@ -80,13 +80,12 @@ const filled = (): Pick<McButtonOptions, "kind" | "type" | "tint"> => ({
   tint: { fill: accent.heroRed.hex, ink: surface.paper.hex },
 });
 
-export function drawPromptBox(ctx: BoardDrawContext, box: Rect, prompt: BoxPrompt): PromptBoxLayout {
-  const { scene } = ctx;
-  // Under everything the box holds, and painted once its height is known.
-  const ground = scene.add.graphics();
-  // Takes the presses and hovers of whatever the box lies over.
-  const shield = scene.add.zone(box.x, box.y, box.width, box.height).setOrigin(0, 0).setInteractive();
+const buttonWidth = (button: BoxButton & { readonly width?: number }): number =>
+  button.width ?? (button.label.length > 14 ? LONG_BUTTON_WIDTH : BUTTON_WIDTH);
 
+/** The box's title and lines of words, wrapped to its width and not yet placed. */
+function promptWords(ctx: BoardDrawContext, box: Rect, prompt: BoxPrompt) {
+  const { scene } = ctx;
   const inner = box.width - 24;
   const inkHex = surface.inkOnHue.hex;
   const title = scene.add.text(0, 0, prompt.title, textStyle(typeRole.barTitle, inkHex)).setLetterSpacing(1);
@@ -100,6 +99,34 @@ export function drawPromptBox(ctx: BoardDrawContext, box: Rect, prompt: BoxPromp
     line.setWordWrapWidth(inner);
     return line;
   });
+  return { title, asked, lines };
+}
+
+/** How tall a box of words and a Cancel has to be, for a mode that sizes its box before drawing it. */
+export function measurePromptBox(ctx: BoardDrawContext, box: Rect, prompt: BoxPrompt): number {
+  const { title, lines } = promptWords(ctx, box, prompt);
+  const { rect } = promptBoxLayout(
+    { ...box, height: 0 },
+    {
+      title: title.height,
+      lines: lines.map((line) => line.height),
+      buttons: prompt.cancel ? [buttonWidth(prompt.cancel)] : [],
+    },
+  );
+  title.destroy();
+  for (const line of lines) line.destroy();
+  return rect.height;
+}
+
+export function drawPromptBox(ctx: BoardDrawContext, box: Rect, prompt: BoxPrompt): PromptBoxLayout {
+  const { scene } = ctx;
+  // Under everything the box holds, and painted once its height is known.
+  const ground = scene.add.graphics();
+  // Takes the presses and hovers of whatever the box lies over, from the moment it is made.
+  const shield = addPressShield(scene, box);
+
+  const inkHex = surface.inkOnHue.hex;
+  const { title, asked, lines } = promptWords(ctx, box, prompt);
 
   const choices = prompt.choices ?? [];
   const progressText = prompt.progress
@@ -123,7 +150,7 @@ export function drawPromptBox(ctx: BoardDrawContext, box: Rect, prompt: BoxPromp
         }
       : {}),
     progress: progressWidth,
-    buttons: foot.map((button) => (button.label.length > 14 ? LONG_BUTTON_WIDTH : BUTTON_WIDTH)),
+    buttons: foot.map(buttonWidth),
   });
 
   const { rect } = layout;
@@ -161,7 +188,8 @@ export function drawPromptBox(ctx: BoardDrawContext, box: Rect, prompt: BoxPromp
   }
 
   choices.forEach((choice, index) => {
-    const options: McButtonOptions = { ...outlined(), wrap: true, ...choice.button, rect: layout.options[index]! };
+    const rect = layout.options[index]!;
+    const options: McButtonOptions = { ...outlined(), wrap: true, wrapFit: true, ...choice.button, rect };
     if (choice.place) choice.place(options);
     else addBarButton(ctx, options);
     if (choice.focusKey) ctx.frame.focusRects.set(choice.focusKey, options.rect);
@@ -195,7 +223,7 @@ export function drawPromptBox(ctx: BoardDrawContext, box: Rect, prompt: BoxPromp
   }
   if (prompt.cancel) {
     cancelRect = layout.buttons[prompt.primary ? 1 : 0]!;
-    const { escape, glyph, ...button } = prompt.cancel;
+    const { escape, glyph, width: _wanted, ...button } = prompt.cancel;
     const options = { ...outlined(), ...button, rect: cancelRect };
     if (escape === false) addBarButton(ctx, options);
     else if (glyph !== false) addBarCancel(ctx, options);
@@ -209,12 +237,9 @@ export function drawPromptBox(ctx: BoardDrawContext, box: Rect, prompt: BoxPromp
 }
 
 /**
- * A board target being chosen: the question and the way out. The targeting panel (`targeting-panel.ts`), drawn after
- * the table, has its own title bar and Cancel over this and takes the `cancel` focus stop.
+ * The question alone, under the targeting panel (`targeting-panel.ts`), which is drawn over it with a title bar and a
+ * Cancel of its own.
  */
 export function drawTargetPrompt(ctx: BoardDrawContext, box: Rect, question: string): void {
-  drawPromptBox(ctx, box, {
-    title: question,
-    cancel: { label: t("common.cancel"), onClick: () => ctx.controller.cancel(), glyph: false },
-  });
+  drawPromptBox(ctx, box, { title: question });
 }
