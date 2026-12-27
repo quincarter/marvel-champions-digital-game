@@ -17,7 +17,8 @@ import { McTabRailStyles } from "./mc-tab-rail.styles.js";
  * @attr selected - The chosen tab's id.
  * @attr prefix - Put before a tab's id in its cell's `data-key` and in the key `mc-activate` reports ("tab:").
  * @attr look - `rail` (the recessed strip, the default) or `page`: tabs on an ink bar over a paper page, each as wide as its
- *   word needs, the chosen one the page's own paper (`mc-button` kind `tab`).
+ *   word needs, the chosen one the page's own paper (`mc-button` kind `tab`). When they don't all fit, every word is set
+ *   smaller by the same amount (down to 8px), so no tab is cut or smaller than its neighbours.
  * @attr size - The cells' label size in px (0 keeps the button's own).
  * @fires mc-activate - A tap on an available cell: `detail.key` is `prefix + id`, `detail.id` the tab's id.
  */
@@ -40,6 +41,8 @@ export class McTabRail extends LitElement {
   /** The rail's accessible name ("Filter by type"), already translated. */
   declare label: string;
   declare look: "rail" | "page";
+  #resize: ResizeObserver | null = null;
+  #frame = 0;
 
   constructor() {
     super();
@@ -54,9 +57,39 @@ export class McTabRail extends LitElement {
   override connectedCallback(): void {
     super.connectedCallback();
     this.setAttribute("role", "tablist");
+    if (typeof ResizeObserver === "undefined") return;
+    // A frame later, never inside the observer's delivery (as `McButton`).
+    this.#resize = new ResizeObserver(() => {
+      cancelAnimationFrame(this.#frame);
+      this.#frame = requestAnimationFrame(() => this.#fit());
+    });
+    this.#resize.observe(this);
+    // Measured against the fallback font until the web fonts are in.
+    void document.fonts?.ready.then(() => this.#fit());
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    cancelAnimationFrame(this.#frame);
+    this.#resize?.disconnect();
+    this.#resize = null;
+  }
+
+  /** The page look: the largest size, up to the page's own `--mc-button-size`, at which every word fits the rail. */
+  #fit(): void {
+    if (this.look !== "page" || !this.isConnected || this.clientWidth === 0) return;
+    this.style.removeProperty("--mc-button-size");
+    let size = parseFloat(getComputedStyle(this).getPropertyValue("--mc-button-size")) || 0;
+    while (this.scrollWidth > this.clientWidth && size > 8) {
+      size = Math.max(8, size - 0.5);
+      this.style.setProperty("--mc-button-size", `${size}px`);
+    }
   }
 
   protected override updated(): void {
+    // The cells draw their words after the rail does.
+    const cells = [...this.renderRoot.querySelectorAll("mc-button")];
+    void Promise.all(cells.map((cell) => cell.updateComplete)).then(() => this.#fit());
     if (this.label) this.setAttribute("aria-label", this.label);
     else this.removeAttribute("aria-label");
   }
