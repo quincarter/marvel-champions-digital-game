@@ -228,6 +228,12 @@ export interface BoardLayout {
    * other line it shows (a prompt, an error, a replay's). Paying and discarding are drawn over the hand.
    */
   readonly basics?: Rect;
+  /**
+   * A box of its own for a half-made play's question and its buttons (paying, a choice, a target). It lies over the
+   * foot of the action bar, whose Undo and End turn give way while it is up, and the hand keeps its full height. Absent:
+   * the question is a strip over the hand.
+   */
+  readonly prompt?: Rect;
   /** The strip along the foot of the screen that `LayoutOptions.villainFoot` keeps for the villain phase. */
   readonly villainFoot?: Rect;
 }

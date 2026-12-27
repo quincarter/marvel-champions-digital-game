@@ -59,8 +59,9 @@ export function drawActionBar(
   const { basics } = options;
   const { scene, controller, marks } = ctx;
   const selection = controller.selection;
-  const g = scene.add.graphics();
-  g.fillStyle(surface.ink.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
+  // An open mode's prompt box, drawn before the bar, stands over the whole of it: nothing is painted under it.
+  const boxed = ctx.frame.promptBox !== null;
+  if (!boxed) scene.add.graphics().fillStyle(surface.ink.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
 
   // A replay is watched, not played: the transport (`scenes/replay-transport.ts`) takes this zone over.
   if (ctx.replay) {
@@ -75,6 +76,10 @@ export function drawActionBar(
       .setOrigin(0, 0.5);
     return;
   }
+
+  // Under the box only the basic powers are left to draw, where they have a rect of their own.
+  const underBox = ctx.actionsHeld || model.meOut !== null || appSession().store.state.offTurnSeat !== null;
+  if (boxed && (!basics || underBox || appSession().store.state.peekSeat !== null)) return;
 
   // The villain phase is still replaying: the engine is already past it, so End turn and Undo would act on a game the
   // table is not yet showing. They come back when the phase closes. A teammate's side being looked at says so instead
@@ -191,7 +196,7 @@ export function drawActionBar(
 
   // Undo (`view/undo.ts`) sits just before End turn: on the commit row's left when stacked, else between the basic
   // powers and End turn. Drawn, greyed with its reason, for as long as it is the hero's own turn.
-  const undo = controller.undoOffer();
+  const undo = boxed ? null : controller.undoOffer();
   // "Ask host to undo" (a seated guest's Undo, #881) needs more room than "Undo".
   const asking = undo?.kind === "ask" && undo.own === undefined;
   const split = basics ? commitBarLayout(rect, undo ? (asking ? "asking" : "undo") : "none") : null;
@@ -416,6 +421,8 @@ export function drawActionBar(
       word: t("board.action.defend"),
     });
   }
+  // End turn and Undo are under an open prompt box, and so is the advisory line: the box says it.
+  if (boxed) return;
   ctx.frame.focusRects.set(focusKey({ kind: "basic", action: "endTurn" }), endTurnRect);
   const endTurnButton = new McButton(scene, {
     kind: "primary",

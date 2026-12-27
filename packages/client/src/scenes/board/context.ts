@@ -102,6 +102,8 @@ export interface BoardFrame {
   readonly handTagLayer: Phaser.GameObjects.Container[];
   /** The buttons of the mode bar over the hand this draw, in draw order: pad and keyboard focus stops (`bar-stops.ts`). */
   readonly barStops: BarStop[];
+  /** Where the open mode's prompt box was drawn this draw (`BoardLayout.prompt`), grown to what it holds. */
+  promptBox: Rect | null;
   /** Each pile of facedown encounter cards dealt to a player, drawn this draw: where the hover popover opens on the card back. */
   readonly facedownHovers: FacedownHover[];
   /**
@@ -163,6 +165,7 @@ export const emptyFrame = (): BoardFrame => ({
   seatViewRects: new Map(),
   seatActs: new Map(),
   barStops: [],
+  promptBox: null,
   buttons: [],
   rings: [],
   masks: [],

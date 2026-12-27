@@ -14,6 +14,8 @@ import { resourceGlyph, resourceGlyphSpec } from "../../view/resource-glyphs.js"
 import type { BoardDrawContext } from "./context.js";
 import { addBarButton, addBarCancel } from "./bar-stops.js";
 import { focusKey } from "./selection.js";
+import { drawPromptBox, type BarTone } from "./prompt-box.js";
+import { promptPips } from "../../view/prompt-box-layout.js";
 
 /**
  * "PAYING 1 / 3 — Photon Blast → Klaw. Tap cards to spend." on Hero Red, with
@@ -28,7 +30,8 @@ import { focusKey } from "./selection.js";
 /** The bar's lines start here and shrink only as far as they must to fit their rect. */
 const WORDS_SIZE = 13;
 
-export function drawPaymentBar(ctx: BoardDrawContext, rect: Rect, payment: PaymentView): void {
+export function drawPaymentBar(ctx: BoardDrawContext, rect: Rect, payment: PaymentView, tone: BarTone = "strip"): void {
+  if (tone === "box") return drawPaymentBox(ctx, rect, payment);
   const { scene, controller } = ctx;
   // Where each part sits is `view/payment-bar-layout.ts`'s decision. The bar's bottom row stays where the one-row bar
   // sits; a bar with more rows (a phone's X stepper, the lock note) grows upward over the table above the hand.
@@ -136,20 +139,11 @@ export function drawPaymentBar(ctx: BoardDrawContext, rect: Rect, payment: Payme
     ctx.frame.focusRects.set(focusKey({ kind: "xMore" }), moreRect);
   }
 
-  const owed = owedProse(payment.outstanding, ({ type, count }) => resourceCount(count, type));
-  const outstanding = owed ? ` ${t("board.bar.stillNeeds", { what: owed })}` : "";
-  // The price note comes before the instruction: a denominator that isn't the number printed on the card is
-  // the first thing a player will question, and "tap cards to spend" can wait behind the answer.
-  const note = payment.priceNote ? ` ${payment.priceNote}.` : "";
-  // A search that finds nothing unless a card in hand pays for it says which card, ahead of the instruction (#966).
-  const search = payment.searchNote ? ` ${payment.searchNote}.` : "";
   // What the picks add beyond the cost, and who helped pay: counted from the engine's own query, never worked out here.
   const over = payment.overpaidNote ? ` ${payment.overpaidNote}.` : "";
   const held = payment.lockedNote ? ` ${payment.lockedNote}.` : "";
   const helped = payment.helperLines.map((line) => ` ${line}.`).join("");
-  // A counter spent as a cost, before and after ("Web-Shooter 2 → 1"): after the instruction and the still-needs note, which the 2-line box must not clamp off.
-  const counters = payment.counterNotes.map((line) => ` ${line}.`).join("");
-  const prose = `${payment.headline}.${note}${search} ${t("board.bar.tapToSpend")}${outstanding}${counters}`;
+  const prose = `${payment.headline}.${whatToSpend(payment)}`;
   const line = words(layout.prose, layout.inlineNotes ? `${prose}${over}${held}${helped}` : prose, 2);
   drawOwedIcons(scene, line, payment.outstanding);
   if (layout.over && payment.overpaidNote) words(layout.over, `${payment.overpaidNote}.`, 1);
@@ -186,8 +180,98 @@ export function drawPaymentBar(ctx: BoardDrawContext, rect: Rect, payment: Payme
   ctx.frame.focusRects.set("payment:cancel", cancelRect);
 }
 
+/** What follows the headline: the price, the instruction, what is still owed and what a counter cost leaves. */
+function whatToSpend(payment: PaymentView): string {
+  const owed = owedProse(payment.outstanding, ({ type, count }) => resourceCount(count, type));
+  const outstanding = owed ? ` ${t("board.bar.stillNeeds", { what: owed })}` : "";
+  // The price note comes before the instruction: a denominator that isn't the number printed on the card is
+  // the first thing a player will question, and "tap cards to spend" can wait behind the answer.
+  const note = payment.priceNote ? ` ${payment.priceNote}.` : "";
+  // A search that finds nothing unless a card in hand pays for it says which card, ahead of the instruction (#966).
+  const search = payment.searchNote ? ` ${payment.searchNote}.` : "";
+  // A counter spent as a cost, before and after ("Web-Shooter 2 → 1"): after the instruction and the still-needs note, which the 2-line box must not clamp off.
+  const counters = payment.counterNotes.map((line) => ` ${line}.`).join("");
+  return `${note}${search} ${t("board.bar.tapToSpend")}${outstanding}${counters}`;
+}
+
+/** The same payment in the prompt box: the card for a title, and everything the strip says under it. */
+function drawPaymentBox(ctx: BoardDrawContext, box: Rect, payment: PaymentView): void {
+  const { scene, controller } = ctx;
+  const picker = payment.xPicker;
+  const inkHex = surface.inkOnHue.hex;
+  const step = (by: number, label: string, enabled: boolean, reason: string) => ({
+    label,
+    enabled,
+    reason,
+    onClick: () => controller.stepX(by),
+  });
+  const notes = [
+    payment.overpaidNote ? `${payment.overpaidNote}.` : null,
+    payment.lockedNote ? `${payment.lockedNote}.` : null,
+    ...payment.helperLines.map((line) => `${line}.`),
+    ctx.smallScreen ? payment.orderNote : null,
+  ].filter((text): text is string => text !== null);
+  drawPromptBox(ctx, box, {
+    title: payment.headline,
+    lines: [
+      {
+        text: whatToSpend(payment).trim(),
+        drawn: (line) => drawOwedIcons(scene, line, payment.outstanding, inkHex),
+      },
+      ...notes.map((text) => ({ text })),
+    ],
+    ...(picker
+      ? {
+          stepper: {
+            value: `X ${picker.value}`,
+            less: step(-1, "-", picker.value > picker.min, t("board.bar.xMin", { min: picker.min })),
+            more: step(1, "+", picker.value < picker.max, t("board.bar.xMax", { max: picker.max })),
+            place: (less, more) => {
+              ctx.frame.buttons.push(new McButton(scene, less), new McButton(scene, more));
+              ctx.frame.focusRects.set(focusKey({ kind: "xLess" }), less.rect);
+              ctx.frame.focusRects.set(focusKey({ kind: "xMore" }), more.rect);
+            },
+          },
+        }
+      : {}),
+    choices: payment.costReductionOptions.map((option) => {
+      const active = payment.reductions.some(
+        (r) => r.instanceId === option.instanceId && r.abilityId === option.abilityId,
+      );
+      return {
+        button: {
+          label: t(active ? "board.bar.using" : "board.bar.use", { option: option.label }),
+          selected: active,
+          onClick: () => controller.toggleCostReduction(option),
+        },
+      };
+    }),
+    progress: {
+      text: t("board.bar.countOf", { count: payment.paid, total: payment.requiredLabel }),
+      paid: payment.paid,
+      pips: promptPips(payment.required, payment.requiredLabel),
+    },
+    primary: {
+      label: payment.payLabel ?? t("choice.pay"),
+      enabled: payment.payReady,
+      ...(payment.blockedBy ? { reason: payment.blockedBy } : {}),
+      onClick: () => void controller.commitPayment(),
+    },
+    cancel: { label: t("common.cancel"), onClick: () => controller.cancel() },
+    placed: ({ primary, cancel }) => {
+      ctx.frame.focusRects.set("payment:pay", primary!);
+      ctx.frame.focusRects.set("payment:cancel", cancel!);
+    },
+  });
+}
+
 /** Each owed type's icon, over the room `owedProse` left for it, wherever the wrap put it (issue #1655). */
-function drawOwedIcons(scene: Phaser.Scene, line: Phaser.GameObjects.Text, owed: readonly OwedResource[]): void {
+function drawOwedIcons(
+  scene: Phaser.Scene,
+  line: Phaser.GameObjects.Text,
+  owed: readonly OwedResource[],
+  color: number = surface.paper.hex,
+): void {
   if (owed.length === 0) return;
   const lines = line.getWrappedText();
   const { context, padding, letterSpacing } = line;
@@ -208,7 +292,7 @@ function drawOwedIcons(scene: Phaser.Scene, line: Phaser.GameObjects.Text, owed:
         left + widthOf((lines[spot.line] ?? "").slice(0, spot.start)) + room / 2,
         top + lineHeight * (spot.line + 0.5),
         resourceGlyph(entry.type),
-        textStyle(resourceGlyphSpec({ ...typeRole.emphasis, size }), surface.paper.hex),
+        textStyle(resourceGlyphSpec({ ...typeRole.emphasis, size }), color),
       )
       .setOrigin(0.5, 0.5);
     if (glyph.width > room) glyph.setScale(room / glyph.width);
