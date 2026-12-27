@@ -24,4 +24,13 @@ describe("mc-search-toggle", () => {
     el.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
     expect(presses).toBe(1);
   });
+
+  it("leaves the focus where it is when touched, so the field it opens keeps the caret after a touch", async () => {
+    const el = document.createElement("mc-search-toggle");
+    document.body.append(el);
+    await el.updateComplete;
+    const press = new Event("touchend", { bubbles: true, composed: true, cancelable: true });
+    el.renderRoot.querySelector("mc-button")!.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
+  });
 });

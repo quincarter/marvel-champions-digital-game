@@ -43,6 +43,8 @@ async function results(page: Page): Promise<readonly string[]> {
 
 async function search(page: Page, phone: boolean, query: string): Promise<void> {
   await pressStop(page, "search-toggle", phone);
+  // The press itself puts the caret in the field.
+  await expect(page.locator("input").first()).toBeFocused();
   await page.locator("input").first().pressSequentially(query, { delay: 20 });
   await waitFor(async () => ((await results(page)).length > 0 ? true : null), `results for ${query}`, 8000);
 }

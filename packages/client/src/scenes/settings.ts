@@ -459,11 +459,11 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
         title: t("settings.title"),
         backLabel: t(phone ? "common.close" : "settings.close"),
         backGlyph: hintGlyphOf(this.#glyphs.glyph("back", ["cancel"], "ink", 44)),
-        // Y opens the search on a pad only: the keyboard's Inspect key does not (`onInspect`).
+        // Y opens the search on a pad only: the keyboard's Inspect key does not (`onInspect`), so it is never shown.
         searchLabel: t("settings.searchPlaceholder"),
         searchGlyph:
-          this.#glyphs.glyph("search", [], "ink", 22, "inside", (_set, { state, settings }) =>
-            state.mode === "pad" ? glyphsForShortcut("inspect", state, settings, null) : null,
+          this.#glyphs.glyph("search", [], "ink", 22, "inside", (set, { state, settings }) =>
+            set === "pad" && state.mode === "pad" ? glyphsForShortcut("inspect", state, settings, null) : null,
           ) ?? null,
       },
       searchOpen: this.#searchOpen,
