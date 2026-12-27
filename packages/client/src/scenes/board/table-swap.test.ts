@@ -32,7 +32,16 @@ function table(reduced = false) {
   const frame = document.createElement("div");
   const canvas = document.createElement("canvas");
   frame.append(canvas);
+  const camera = { alpha: 1, setAlpha: (alpha: number) => (camera.alpha = alpha) };
   const scene = {
+    cameras: { main: camera },
+    // A tween is at its end at once.
+    tweens: {
+      add: ({ targets, alpha }: { targets: typeof camera; alpha: number }) => {
+        targets.alpha = alpha;
+        return { remove: () => {} };
+      },
+    },
     game: {
       canvas,
       config: { backgroundColor: { rgba: "rgb(1, 2, 3)" } },
@@ -49,7 +58,7 @@ function table(reduced = false) {
     drawn: () => ({ layout: {} as BoardLayout, parts }),
   });
   const box = () => frame.querySelector<HTMLElement>("[data-table-picture]");
-  return { swap, drawn, box, pictures: () => frame.querySelectorAll("canvas").length - 1 };
+  return { swap, drawn, box, camera, pictures: () => frame.querySelectorAll("canvas").length - 1 };
 }
 
 const parts: TableParts = new Map([["hand", []]]);
@@ -75,7 +84,7 @@ afterEach(async () => {
 
 describe("switching the table's layout", () => {
   it("fades the old table over the new one, then plays the new one's own way in", async () => {
-    const { swap, box, drawn, pictures } = table();
+    const { swap, box, camera, drawn, pictures } = table();
     const done = swap.to("a");
     await tick();
     expect(drawn).toHaveLength(1);
@@ -83,8 +92,11 @@ describe("switching the table's layout", () => {
     // Solid behind what fades, so the new table does not show through before it comes in.
     expect(box()!.style.background).toBe("rgb(1, 2, 3)");
     expect(entered).not.toHaveBeenCalled();
+    // The panels that belong to the table are as clear as its camera: they leave with it.
+    expect(camera.alpha).toBe(0);
     fades[0]!();
     await done;
+    expect(camera.alpha).toBe(1);
     expect(pictures()).toBe(0);
     expect(entered).toHaveBeenCalledTimes(1);
     expect(entered).toHaveBeenCalledWith(expect.anything(), expect.anything(), parts);

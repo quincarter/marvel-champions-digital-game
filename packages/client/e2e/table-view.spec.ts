@@ -138,6 +138,34 @@ test("switches with a decision open and the window resized, and the decision sti
   expect(errors).toEqual([]);
 });
 
+test("on a game centred in its window (Couch mode, a fixed resolution) a resize leaves the panel on the screen", async ({
+  page,
+}) => {
+  test.skip(isPhonePage(page), "for a large screen");
+  test.setTimeout(150_000);
+  const errors = trackPageErrors(page);
+  await openTable(page, "test");
+  await page.evaluate(() =>
+    (window as unknown as { __mcRenderSize: (size: object) => void }).__mcRenderSize({ width: 1280, height: 720 }),
+  );
+  await settle(page);
+  await pressKey(page, "Shift+KeyV");
+  await expect.poll(() => tableShare(page)).toBeLessThan(0.75);
+  await page.setViewportSize({ width: 1240, height: 1000 });
+  // The panels' layer lies where the whole canvas would, in the middle of the window.
+  const offCentre = () =>
+    page.evaluate(() => {
+      const { left, right, top, bottom, width } = document.querySelector("#mc-ui")!.getBoundingClientRect();
+      if (Math.abs(width - window.innerWidth) > 2) return Infinity;
+      return Math.max(Math.abs(left + right - window.innerWidth), Math.abs(top + bottom - window.innerHeight));
+    });
+  await expect.poll(offCentre).toBeLessThan(4);
+  await expect(stop(page, "done")).toBeInViewport({ ratio: 1 });
+  await stop(page, "done").click();
+  await expect.poll(() => tableShare(page)).toBeCloseTo(1, 2);
+  expect(errors).toEqual([]);
+});
+
 test("a swipe of the phone's panel that lifts over Done or a layout presses neither", async ({ page }) => {
   test.skip(!isPhonePage(page), "a finger's lift is the phone's case");
   test.setTimeout(120_000);
