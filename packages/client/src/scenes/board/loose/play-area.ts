@@ -34,11 +34,14 @@ import {
   separateColumnWidth,
   type PlayAreaScroll,
 } from "../../../view/play-area-row.js";
+import { payingCards } from "../../../view/pay-on-table.js";
+import type { PaymentSourceView } from "../../../view/payment-model.js";
 import { playGroupFor } from "../../../view/play-sheet-cards.js";
 import { PLAY_GROUPS, type PlayGroup } from "../../../view/play-sheet.js";
 import { openCardStrip } from "../card-strip.js";
 import { drawCharacter } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
+import { drawPayMark } from "../hand.js";
 import { focusKey, looseDimAlpha } from "../selection.js";
 import { drawFormCards, drawPlayAreaSort, drawSeparateDecks, measureLabel } from "../zones.js";
 import { drawAttachmentEdges } from "./attachment-edges.js";
@@ -48,6 +51,8 @@ import { drawBarePile } from "./piles.js";
 /** The name over a second deck's piles (`drawSeparateDecks`), and the room between two piles or fanned cards. */
 const DECK_HEADING = 14;
 const PILE_GAP = 6;
+/** The most a character's health strip takes of the foot of its card (`drawCharacter`). */
+const HP_STRIP = 20;
 /** The name over an ally's tile, whose cropped picture loses the card's own. */
 const NAME_BAND = 18;
 
@@ -112,7 +117,8 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, model: Boar
   // A step of the Sort order slides each card to its new place, in the row's own x before its scroll.
   const places = new Map<string, number>();
   const tabs = new Map<string, string>();
-  for (const lane of layout.lanes) drawLane(ctx, lane, scrollOf(ctx, lane.key), groups, places, tabs);
+  const paying = payingCards(ctx.controller.paymentView()?.tableSources ?? []);
+  for (const lane of layout.lanes) drawLane(ctx, lane, scrollOf(ctx, lane.key), groups, places, tabs, paying);
   ctx.playAreaShuffle.drawn(places, ctx.scene.time.now);
   for (const tile of layout.tiles) {
     const panels = groups.get(tile.kind)!;
@@ -264,6 +270,7 @@ function drawLane(
   groups: Groups,
   places: Map<string, number>,
   tabs: Map<string, string>,
+  paying: ReadonlyMap<InstanceId, PaymentSourceView>,
 ): void {
   const { area } = lane;
   const strip = openCardStrip(ctx, rows, area);
@@ -284,6 +291,12 @@ function drawLane(
       const { entry, stack } = held[index]!;
       drawStackBacks(rowCtx, at, stack);
       drawPlayCard(rowCtx, at, stack, entry, at.x - entry.slot.x, lane.landscape && entry.kind === "ally");
+      const pays = paying.get(stack.front.instanceId);
+      if (pays) {
+        // Clear of the health strip along a character's foot.
+        drawPayMark(rowCtx, at, pays, stack.front.hp === null ? 0 : HP_STRIP);
+        ctx.frame.paysInRow.add(pays.instanceId);
+      }
       // A copy under the top card is found where its stack lies.
       for (const panel of stack.under) {
         rowCtx.frame.hitRects.set(panel.instanceId, at);

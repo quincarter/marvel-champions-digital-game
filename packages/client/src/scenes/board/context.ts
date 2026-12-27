@@ -75,6 +75,8 @@ export interface BoardFrame {
   readonly playAreaHeader: { right: number | null; captionRight?: number };
   /** Cards lying under another in a stack, with the one on top: focus and scrolling go to that one. */
   readonly stackedUnder: Map<InstanceId, InstanceId>;
+  /** The cards in play that a row lit itself to pay with (`drawPayMark`), so the light moves with the row. */
+  readonly paysInRow: Set<InstanceId>;
   /** Cards this draw lays out differently when focused: a focus step to or from one draws the table again. */
   readonly focusBound: Set<InstanceId>;
   /** Greyed basic powers this draw has a reason for: focus on one shows it, so a step to or from one draws again. */
@@ -189,6 +191,7 @@ export const emptyFrame = (): BoardFrame => ({
   readyTabs: new Map(),
   playAreaHeader: { right: null },
   stackedUnder: new Map(),
+  paysInRow: new Set(),
   focusBound: new Set(),
   greyedWhy: new Set(),
   stripStops: new Map(),
@@ -241,6 +244,8 @@ export const pileKey = (
 ): string => [kind, playerId, name].filter((part) => part !== undefined).join(":");
 
 export interface BoardDrawContext {
+  /** Every zone of this draw, for a drawer whose cards lie around another's. */
+  readonly zones: BoardLayout["zones"];
   /** A loose-cards table only: the marks on cards, and what its scenario strip needs (`view/loose-marks.ts`). */
   readonly tableMarks?: LooseMarks;
   readonly referenceCards?: readonly ReferenceCardView[];
@@ -307,6 +312,8 @@ export interface BoardDrawContext {
   readonly formFan: FormFan;
   /** Called when the schemes column or the play area row scrolls without a redraw, so rings that follow its cards move with them. */
   readonly onRegionScroll: () => void;
+  /** True for a card that a scroll of its row, or of the whole table, moves without a redraw. */
+  readonly scrollsAway?: (id: InstanceId) => boolean;
   /** The play area's Sort button (#1584): steps this device's play area order (`BoardScene#stepPlayAreaOrder`). */
   readonly stepPlayAreaOrder: () => void;
   /** The play area's cards sliding to their new places when the order steps (`view/play-area-shuffle.ts`). */

@@ -16,7 +16,7 @@ import { appSession } from "../../session.js";
 import { accent, hit, ink, minType, signal, surface, typeRole } from "../../tokens.js";
 import { caseOf, cssOf, textStyle } from "../../ui/theme.js";
 import { zonesHintFits } from "../../view/glyph-placement.js";
-import { McButton, McSelectionRing, fitText, fitWrapped, label } from "../../ui/widgets.js";
+import { McButton, McSelectionRing, fitText, fitTight, fitWrapped, label } from "../../ui/widgets.js";
 import { sortChipAt } from "../../view/play-area-header.js";
 import { faceOf, type BoardModel, type HandCardView } from "../../view/board-model.js";
 import type { DiscardChoiceView } from "../../view/discard-choice-model.js";
@@ -28,8 +28,15 @@ import { handSink, looseFan, tagLie } from "../../view/loose-hand.js";
 import { clipFan, drawFan } from "./loose/hand-fan.js";
 import type { VillainHandTagKind } from "../../view/villain-hand-tags.js";
 import type { Rect } from "../../view/layout.js";
+import { paysOnTable, type PayRoom } from "../../view/pay-on-table.js";
 import { BAR_ROW } from "../../view/payment-bar-layout.js";
-import { isCompactTag, sourceTagText, spentTagText, type PaymentView } from "../../view/payment-model.js";
+import {
+  isCompactTag,
+  sourceTagText,
+  spentTagText,
+  type PaymentSourceView,
+  type PaymentView,
+} from "../../view/payment-model.js";
 import type { BoardDrawContext } from "./context.js";
 import {
   SOURCE_BAR_NOTE,
@@ -167,11 +174,27 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
     // The Board draws it once every card is placed; the box's ground is claimed now, for what is drawn before then.
     ctx.frame.promptBox = prompt;
   }
-  // Nothing over the hand: a loose-cards table puts the caption beside the cards then.
+  // Shown in the row: what the box and the table do not.
+  const lit = ctx.looseCards === true;
+  const pressable: PayRoom = {
+    rectOf: (source) => ctx.frame.focusRects.get(focusKey({ kind: "card", instanceId: source.instanceId })),
+    scrolls: (source) => ctx.scrollsAway?.(source.instanceId) ?? false,
+    top: ctx.zones.chrome.y + ctx.zones.chrome.height,
+    handRest: Infinity,
+    handTop: rect.y,
+  };
+  const sources = payment?.tableSources.filter(
+    (source) =>
+      !(lit && (ctx.frame.paysInRow.has(source.instanceId) || paysOnTable(source, payment.tableSources, pressable))),
+  );
+  const subjectTile = payment && !lit && payment.subject !== null && !payment.subjectInHand ? payment.subject : null;
+  const tableTiles = sources ? sources.length + (subjectTile ? 1 : 0) : (discard?.helperCards.length ?? 0);
+  // Nothing over the hand: a loose-cards table puts the caption beside the cards then, unless tiles need its room.
   const column = ctx.looseCards && !stripUp;
+  const captioned = column && tableTiles === 0;
   if (column) {
     top = rect.y;
-    drawHandColumn(ctx, rect, model);
+    if (captioned) drawHandColumn(ctx, rect, model);
   } else if (!stripUp) {
     const caption = label(
       scene,
@@ -220,7 +243,7 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
     }
   }
 
-  const left = column ? FAN_COLUMN + 8 : 10;
+  const left = captioned ? FAN_COLUMN + 8 : 10;
   const inner: Rect = {
     x: rect.x + left,
     y: top,
@@ -243,7 +266,6 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
   const fan: false | "expanded" = smallScreen ? "expanded" : false;
   // Where the table has its own place for the piles (`ctx.myPiles`), they are drawn there with the table's zones.
   const piles = ctx.myPiles ? "none" : smallScreen ? "stacked" : "flank";
-  const tableTiles = payment ? paymentTileCount(payment) : (discard?.helperCards.length ?? 0);
   // Flat while cards from the table stand in the row with it.
   const fanned = column && tableTiles === 0;
   const row = handRow(inner, {
@@ -277,7 +299,8 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
     smallScreen || fanCards
       ? scene.add.zone(row.cardArea.x, top, row.cardArea.width, rect.y + rect.height - top).setOrigin(0, 0)
       : null;
-  if (payment) drawPaymentTable(ctx, row, payment);
+  if (payment && lit) glowOnTable(ctx, payment, sources ?? []);
+  if (payment && sources) drawPaymentTable(ctx, row, subjectTile, sources, lit);
   else if (discard && discard.helperCards.length > 0) drawHelperDiscardTable(ctx, row, discard);
 
   const rowRight = slots.reduce((max, slot) => Math.max(max, slot.x + slot.width), row.cardArea.x);
@@ -595,11 +618,16 @@ function drawHandScrollHint(
  * on the table, for beats and travels, and this tile is a stand-in. The focus
  * rect is registered, so keyboard focus lands here, where it's always visible.
  */
-function drawPaymentTable(ctx: BoardDrawContext, row: HandRowLayout, payment: PaymentView): void {
+function drawPaymentTable(
+  ctx: BoardDrawContext,
+  row: HandRowLayout,
+  subject: InstanceId | null,
+  sources: readonly PaymentSourceView[],
+  glow: boolean,
+): void {
   const { scene } = ctx;
   const game = appSession().store.state.game;
   if (!game) return;
-  const subject = payment.subject !== null && !payment.subjectInHand ? payment.subject : null;
   const tiles = [...row.tiles];
 
   const subjectTile = subject ? tiles.shift() : undefined;
@@ -613,7 +641,7 @@ function drawPaymentTable(ctx: BoardDrawContext, row: HandRowLayout, payment: Pa
     ctx.frame.rings.push(ring);
   }
 
-  payment.tableSources.forEach((source, index) => {
+  sources.forEach((source, index) => {
     const tile = tiles[index];
     if (!tile) return;
     const shown = source.pickedCard ?? source.instanceId;
@@ -631,6 +659,7 @@ function drawPaymentTable(ctx: BoardDrawContext, row: HandRowLayout, payment: Pa
     if (ordered) tableTag(scene, tile, spentTagText(source, compact), surface.ink.hex, "top", 1);
     // A resource that can't pay for this card (`notFor`) has no pips to offer; the bar says what it pays for.
     if (!source.notFor) tableTag(scene, tile, poolText(source.pool), signal.cost.hex, "bottom");
+    if (glow && !source.lockedReason && !source.notFor) drawGlow(ctx, tile, source.spent);
     ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: shown }), tile);
     // By option as well: one card's several ways to pay are several tiles, and the hand tile drawn later takes the
     // card key (e2e presses a mode's tile by this one).
@@ -675,9 +704,38 @@ function drawHelperDiscardTable(ctx: BoardDrawContext, row: HandRowLayout, disca
   });
 }
 
-/** How many strip tiles a payment needs: the in-play subject (an ability's cost), then each table source. */
-function paymentTileCount(payment: PaymentView): number {
-  return payment.tableSources.length + (payment.subject !== null && !payment.subjectInHand ? 1 : 0);
+/** A gold edge on a card that can be pressed to pay, and a check on one that has been: `inside` where its top is cut. */
+function drawGlow(ctx: BoardDrawContext, at: Rect, picked: boolean, inside = false): void {
+  const g = ctx.scene.add.graphics();
+  strokeCardShape(g.lineStyle(3, signal.caution.hex, 1), at, 0);
+  if (!picked) return;
+  const x = at.x + at.width / 2;
+  const y = inside ? at.y + CHECK_RADIUS + 3 : at.y;
+  g.fillStyle(signal.heal.hex, 1).fillCircle(x, y, CHECK_RADIUS);
+  g.lineStyle(2, surface.paper.hex, 1).strokeCircle(x, y, CHECK_RADIUS);
+  g.lineStyle(3, surface.paper.hex, 1)
+    .beginPath()
+    .moveTo(x - 5, y)
+    .lineTo(x - 1, y + 4)
+    .lineTo(x + 5, y - 4)
+    .strokePath();
+}
+
+const CHECK_RADIUS = 11;
+
+/** What a card in play pays, `foot` over its lower edge, and the gold edge that says a press pays it. */
+export function drawPayMark(ctx: BoardDrawContext, at: Rect, source: PaymentSourceView, foot = 0): void {
+  tableTag(ctx.scene, { ...at, height: at.height - foot }, poolText(source.pool), signal.cost.hex, "bottom");
+  drawGlow(ctx, at, source.spent);
+}
+
+/** Lights the cards in play that pay where they lie, each with what it adds. */
+function glowOnTable(ctx: BoardDrawContext, payment: PaymentView, inRow: readonly PaymentSourceView[]): void {
+  for (const source of payment.tableSources) {
+    const at = ctx.frame.focusRects.get(focusKey({ kind: "card", instanceId: source.instanceId }));
+    if (!at || inRow.includes(source) || ctx.frame.paysInRow.has(source.instanceId)) continue;
+    drawPayMark(ctx, at, source);
+  }
 }
 
 /** A table card in the payment strip: its current face, whole, in a card frame. */
@@ -729,7 +787,7 @@ function tableTag(
     .setOrigin(1, edge === "top" ? 0 : 1)
     .setPadding(4, 2, 4, 2)
     .setBackgroundColor(cssOf(ground));
-  fitText(tag, tile.width - 6, typeRole.label.size);
+  fitTight(tag, tile.width - 6, typeRole.label.size);
 }
 
 /** What a source adds, with the type carried by its glyph: "+1M", "+1W". */
