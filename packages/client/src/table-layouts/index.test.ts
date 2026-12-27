@@ -5,7 +5,7 @@ import { peekTopClear } from "../view/peek-banner.js";
 import { villainDockRects } from "../view/villain-dock.js";
 import { boardLayout } from "./board-layout.js";
 import { chooseTableLayout, currentTableLayout, DEFAULT_TABLE_LAYOUT_ID, TABLE_LAYOUTS } from "./index.js";
-import { isPlayed, LAYOUT_CASES } from "./layout-cases.js";
+import { anchorTable, isPlayed, LAYOUT_CASES } from "./layout-cases.js";
 import type { TableLayout, TableLayoutEntry } from "./table-layout.js";
 
 const PHONE: Rect = { x: 0, y: 0, width: 375, height: 667 };
@@ -84,6 +84,28 @@ describe.each(TABLE_LAYOUTS.map((listed) => listed.id))("what the shared table c
       expect(tableWindow.x + tableWindow.width).toBe(screen.width - (options.villainDock ?? 0));
     }
   });
+
+  it.each(Object.entries(LAYOUT_CASES))("has a place for every zone a lesson points at: %s", async (_name, options) => {
+    await chooseTableLayout(id);
+    const frame = { cardRects: new Map(), focusRects: new Map(), instanceOfCode: () => null };
+    for (const screen of [...SMALL, DESKTOP]) {
+      if (!isPlayed(boardLayout(screen, options).formFactor, options)) continue;
+      for (const zone of [
+        "mainScheme",
+        "sideSchemes",
+        "villain",
+        "minions",
+        "encounter",
+        "identity",
+        "playArea",
+        "hand",
+      ]) {
+        const found = resolveAnchor({ kind: "zone", id: zone }, anchorTable(screen, options), frame);
+        expect(found, `${zone} at ${screen.width}x${screen.height}`).not.toBeNull();
+        expect(Math.min(found!.rect.width, found!.rect.height), zone).toBeGreaterThan(20);
+      }
+    }
+  });
 });
 
 describe("the open log or mission card on a small screen", () => {
@@ -141,9 +163,9 @@ describe("a small screen without tabs", () => {
     const anchor = { kind: "zone", id: "villain" } as const;
     const frame = { cardRects: new Map(), focusRects: new Map(), instanceOfCode: () => null };
     const options = { playerCount: 1, activeTab: "me" } as const;
-    expect(resolveAnchor(anchor, PHONE, options, frame)?.tab).toBe("enemies");
+    expect(resolveAnchor(anchor, anchorTable(PHONE, options), frame)?.tab).toBe("enemies");
     await chooseTableLayout("open", [entry("open", async () => untabbed)]);
-    expect(resolveAnchor(anchor, PHONE, options, frame)).toEqual({
+    expect(resolveAnchor(anchor, anchorTable(PHONE, options), frame)).toEqual({
       rect: boardLayout(PHONE, options).zones.enemies,
       tab: null,
     });
