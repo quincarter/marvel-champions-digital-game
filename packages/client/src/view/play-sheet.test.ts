@@ -79,6 +79,9 @@ describe("the sheet of cards in play", () => {
 
   it("has 6 across on a tablet and 3 on a phone", () => {
     expect(playSheetColumns("tabletPortrait", 804)).toBe(6);
+    // A sheet over one side of a sideways tablet: 3 would leave one row on screen.
+    expect(playSheetColumns("tabletLandscape", 558)).toBe(5);
+    expect(playSheetColumns("tabletLandscape", 300)).toBe(3);
     expect(playSheetColumns("phone", 375)).toBe(3);
   });
 

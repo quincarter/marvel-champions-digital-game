@@ -67,16 +67,18 @@ export function playSheetRect(layout: Pick<BoardLayout, "zones" | "viewport" | "
 
 const GAP = 12;
 const DESKTOP_CARD = 124;
+/** The sheet width a tablet gives each card across. */
+const TABLET_COLUMN = 110;
 /** A section heading's row, and the room over a row of cards for a ring or a badge. */
 export const PLAY_SHEET_HEADING = 34;
 const ROW_PAD = 8;
 
 export const playSheetPad = (width: number): number => (width < 600 ? 10 : 18);
 
-/** Cards across: 3 on a phone, 6 on a tablet (or a phone on its side), and as many as read well on a desktop. */
+/** Cards across: 3 on a phone, one for every 110 px (3 to 6) on a tablet, and as many as read well on a desktop. */
 export function playSheetColumns(formFactor: FormFactor, width: number): number {
   if (formFactor === "phone") return 3;
-  if (formFactor !== "desktop") return width >= 560 ? 6 : 3;
+  if (formFactor !== "desktop") return Math.min(6, Math.max(3, Math.floor(width / TABLET_COLUMN)));
   const room = width - 2 * playSheetPad(width);
   return Math.max(3, Math.floor((room + GAP) / (DESKTOP_CARD + GAP)));
 }
