@@ -220,6 +220,7 @@ export class LooseMotion {
       },
       cardId: (id) => getInstance(game, id)?.cardId ?? null,
       onSide: (id) => landing.frame.sideShapes.has(id),
+      seat: landing.model?.perspectiveId ?? null,
       deckOf: (id) => {
         const home = getInstance(game, id)?.home;
         return home?.kind === "separateDeck" ? home.name : null;

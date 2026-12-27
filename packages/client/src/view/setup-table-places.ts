@@ -9,7 +9,9 @@ const EDGE = 16;
 const GAP = 8;
 const PANEL = { width: 660, height: 150 } as const;
 /** A card narrower than this in one row goes to two. */
-const READABLE = 100;
+const READABLE = 96;
+/** The same with larger cards chosen, times how much larger. */
+const READABLE_LARGER = 100;
 const WIDEST = 170;
 /** The panel's line of other seats, each by name with where it stands. */
 export const SEAT_LINE = 30;
@@ -39,12 +41,11 @@ export function mulliganPlaces(input: {
   readonly piles: Rect | null;
   readonly count: number;
   readonly others: number;
-  /** The Card size setting's factor; larger cards take the whole width before they shrink to stay clear. */
+  /** The Card size setting's factor. */
   readonly cardScale?: number;
 }): MulliganPlaces {
   const { viewport, hero, piles, count, others } = input;
   const scale = Math.max(1, input.cardScale ?? 1);
-  const readable = READABLE * scale;
   const panel = setupPanelRect(viewport, others);
   const wide = viewport.width >= WIDE;
   const full = { left: viewport.x + EDGE, right: viewport.x + viewport.width - EDGE };
@@ -52,8 +53,11 @@ export function mulliganPlaces(input: {
     left: wide && hero ? Math.max(full.left, hero.x + hero.width + EDGE) : full.left,
     right: wide && piles && piles.x > viewport.x + viewport.width / 2 ? piles.x - EDGE : full.right,
   };
-  // One readable row comes before keeping the hero and the piles clear while the choice is open.
-  const fits = count * readable + (count - 1) * GAP <= between.right - between.left;
+  // One readable row comes before keeping the hero and the piles clear while the choice is open. Larger cards were
+  // asked for, so there the hand stays between them only where it loses nothing by it.
+  const readable = scale > 1 ? READABLE_LARGER * scale : READABLE;
+  const least = scale > 1 ? WIDEST * scale : READABLE;
+  const fits = count * least + (count - 1) * GAP <= between.right - between.left;
   const { left, right } = fits ? between : full;
   const width = Math.max(1, right - left);
   const bottom = panel.y - 12;
