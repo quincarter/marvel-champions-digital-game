@@ -105,7 +105,12 @@ const roomId = params.get("room") ?? "";
 const token = params.get("token");
 // The channel belongs to the tab that opened this window: without its token there is no channel to join.
 const channel = roomId && isPopoutToken(token) ? new BroadcastChannel(popoutChannelName(roomId, token)) : null;
-const post = (message: PopoutToRoom): void => channel?.postMessage(message);
+/** A hello is out: the next snapshot answers it. */
+let greeted = false;
+const post = (message: PopoutToRoom): void => {
+  if (message.kind === "hello") greeted = true;
+  channel?.postMessage(message);
+};
 
 function statusWords(status: PopoutStatus): string {
   switch (status) {
@@ -163,6 +168,11 @@ function hear(raw: unknown): void {
   if (message.kind === "snapshot") {
     snapshot = message.snapshot;
     dirty = true;
+    // The game that answers may be new (reloaded) and know nothing of what is typed here; an empty field says nothing.
+    if (greeted && input.value !== "") post({ kind: "draft", text: input.value });
+    greeted = false;
+  } else if (message.kind === "draft") {
+    if (input.value === "") input.value = message.text.slice(0, input.maxLength);
   } else if (message.kind === "recall") {
     void closeThisWindow();
     return;
@@ -178,7 +188,9 @@ document.querySelector("form")?.addEventListener("submit", (event) => {
   if (value === "" || input.disabled) return;
   post({ kind: "say", text: value });
   input.value = "";
+  post({ kind: "draft", text: "" });
 });
+input.addEventListener("input", () => post({ kind: "draft", text: input.value }));
 
 if (channel) {
   channel.onmessage = (event: MessageEvent<unknown>) => hear(event.data);
