@@ -4,7 +4,7 @@
  * with an area tag in words under it and an Inspect button. Tapping a face chooses it; Cancel (or Escape) backs out. The
  * candidates are the engine's `LegalAction.targets` and the faces are read from them (`view/play-aim.ts`); this file
  * only lays them out (`view/searched-pick-layout.ts`) and wires the presses. Each face and button is a `bar` focus stop,
- * so a pad or the keyboard can choose too: the faces first, then the pages, Confirm and Cancel.
+ * so a pad or the keyboard can choose too: the pages first, then the faces, Confirm and Cancel.
  */
 import { t } from "../../i18n/translate.js";
 import { drawArt } from "../../art/card-art.js";
@@ -47,6 +47,37 @@ export function drawSearchedPickSheet(ctx: BoardDrawContext, viewport: Rect, pic
     )
     .setOrigin(0, 0.5);
   fitWrapped(title, layout.title.width, layout.titleLines, typeRole.barTitle.size);
+  const { pager } = layout;
+  if (pager) {
+    // A list longer than the sheet holds (every ally in every discard pile, on a phone) pages instead of shrinking
+    // its faces past reading or running off the sheet (#420). Its buttons are the first stops, so they keep their place on
+    // the route whatever number of cards a page holds, and the ring stays on Next while pages turn.
+    addBarButton(ctx, {
+      kind: "secondary",
+      label: t("board.bar.previous"),
+      type: typeRole.label,
+      rect: pager.previous,
+      enabled: pager.page > 0,
+      onClick: () => controller.showSearchedPage(pager.page - 1),
+    });
+    addBarButton(ctx, {
+      kind: "secondary",
+      label: t("board.bar.next"),
+      type: typeRole.label,
+      rect: pager.next,
+      enabled: pager.page < pager.pages - 1,
+      onClick: () => controller.showSearchedPage(pager.page + 1),
+    });
+    const pageText = scene.add
+      .text(
+        pager.label.x + pager.label.width / 2,
+        pager.label.y + pager.label.height / 2,
+        t("board.bar.page", { page: pager.page + 1, pages: pager.pages }),
+        textStyle(typeRole.label, surface.ink.hex),
+      )
+      .setOrigin(0.5);
+    fitText(pageText, pager.label.width, typeRole.label.size);
+  }
   layout.tiles.forEach((rects, onPage) => {
     const index = layout.first + onPage;
     const option = pick.options[index]!;
@@ -110,6 +141,7 @@ export function drawSearchedPickSheet(ctx: BoardDrawContext, viewport: Rect, pic
     bindHoldTarget(scene, zone, { key: option.instanceId, onTap: choose, onInspect: openInspect });
     addBarStop(ctx, { x: face.x, y: face.y, width: face.width, height: face.height + tag.height }, choose, {
       enabled: option.available,
+      inspect: openInspect,
     });
     addBarButton(ctx, {
       kind: "secondary",
@@ -121,36 +153,6 @@ export function drawSearchedPickSheet(ctx: BoardDrawContext, viewport: Rect, pic
     ctx.frame.focusRects.set(`searched:${index}`, rects.tile);
   });
 
-  const { pager } = layout;
-  if (pager) {
-    // A list longer than the sheet holds (every ally in every discard pile, on a phone) pages instead of shrinking
-    // its faces past reading or running off the sheet (#420).
-    addBarButton(ctx, {
-      kind: "secondary",
-      label: t("board.bar.previous"),
-      type: typeRole.label,
-      rect: pager.previous,
-      enabled: pager.page > 0,
-      onClick: () => controller.showSearchedPage(pager.page - 1),
-    });
-    addBarButton(ctx, {
-      kind: "secondary",
-      label: t("board.bar.next"),
-      type: typeRole.label,
-      rect: pager.next,
-      enabled: pager.page < pager.pages - 1,
-      onClick: () => controller.showSearchedPage(pager.page + 1),
-    });
-    const pageText = scene.add
-      .text(
-        pager.label.x + pager.label.width / 2,
-        pager.label.y + pager.label.height / 2,
-        t("board.bar.page", { page: pager.page + 1, pages: pager.pages }),
-        textStyle(typeRole.label, surface.ink.hex),
-      )
-      .setOrigin(0.5);
-    fitText(pageText, pager.label.width, typeRole.label.size);
-  }
   if (layout.confirm) {
     addBarButton(
       ctx,

@@ -138,6 +138,8 @@ export interface BarStop {
   readonly primary: boolean;
   /** False for a greyed button: Start on it does nothing, and the button itself says why. */
   readonly enabled: boolean;
+  /** What the Inspect key opens on this stop, when it shows a card. */
+  readonly inspect?: () => void;
 }
 
 export const emptyFrame = (): BoardFrame => ({

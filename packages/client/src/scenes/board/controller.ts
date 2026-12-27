@@ -1454,8 +1454,6 @@ export class BoardController {
   showSearchedPage(page: number): void {
     if (this.#selection.kind !== "choosingSearched") return;
     this.#selection = { ...this.#selection, page: Math.max(0, page) };
-    // Another page has other cards behind the same stops: the focus starts on its first one.
-    this.#costPromptSerial += 1;
     this.#host.redraw();
   }
 
@@ -1970,7 +1968,7 @@ export class BoardController {
 
   /**
    * Counts cost prompts opened. Every prompt of a compound cost is the same selection kind, so a bar focus would carry
-   * from one to the next; the board resets it to the first stop when this changes. A list's new page counts too.
+   * from one to the next; the board resets it to the first stop when this changes.
    */
   costPromptSerial(): number {
     return this.#costPromptSerial;

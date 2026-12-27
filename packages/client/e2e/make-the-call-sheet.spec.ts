@@ -148,6 +148,37 @@ const paying = (page: Page): Promise<boolean> =>
       null,
   );
 
+async function tabTo(page: Page, key: string, what: string): Promise<void> {
+  for (let step = 0; step < 40 && (await focusedKey(page)) !== key; step++) {
+    const before = await focusedKey(page);
+    await page.keyboard.press("Tab");
+    await waitFor(async () => ((await focusedKey(page)) !== before ? true : null), "Tab moves the focus");
+  }
+  expect(await focusedKey(page), what).toBe(key);
+}
+
+test("Make the Call: the keyboard turns the pages without leaving Next", async ({ page }, info) => {
+  test.skip(info.project.name === "phone", "a phone has no Tab");
+  test.setTimeout(240_000);
+  // A small window: the list needs more than one page.
+  await page.setViewportSize({ width: 860, height: 420 });
+  await installWave6Helpers(page);
+  await openApp(page, "screen=board&fixture=make-the-call&many=1&unlock=all", { landing: "Board" });
+  await settle(page);
+  const call = await waitFor(() => handInstanceFor(page, MAKE_THE_CALL), "Make the Call is in the hand", 60000);
+  await playFromHand(page, false, call, () => sheetUp(page));
+  await waitForBoardText(page, /^Page 1 of \d+$/, "the list has pages");
+  await tabTo(page, "bar:1", "Next is a stop");
+  await page.keyboard.press("Enter");
+  await waitForBoardText(page, /^Page 2 of \d+$/, "Enter on Next turns the page");
+  expect(await focusedKey(page), "the ring stays on Next").toBe("bar:1");
+  await page.keyboard.press("Enter");
+  await settle(page);
+  expect(await sheetUp(page), "a second press picks no card").toBe(true);
+  expect((await waitForBoardText(page, /^Confirm$/i, "Confirm is still there")).x).toBeGreaterThan(0);
+  expect(await focusedKey(page)).toBe("bar:1");
+});
+
 /** The list could only be answered with a mouse or a finger: the focus route held the hand card and Cancel. */
 test("Make the Call: the keyboard picks an ally, confirms it and reaches the payment", async ({ page }, info) => {
   test.skip(info.project.name === "phone", "a phone has no Tab");
@@ -156,18 +187,10 @@ test("Make the Call: the keyboard picks an ally, confirms it and reaches the pay
   await openApp(page, "screen=board&fixture=make-the-call&unlock=all", { landing: "Board" });
   await settle(page);
   const call = await waitFor(() => handInstanceFor(page, MAKE_THE_CALL), "Make the Call is in the hand", 60000);
-  const tabTo = async (key: string, what: string): Promise<void> => {
-    for (let step = 0; step < 40 && (await focusedKey(page)) !== key; step++) {
-      const before = await focusedKey(page);
-      await page.keyboard.press("Tab");
-      await waitFor(async () => ((await focusedKey(page)) !== before ? true : null), "Tab moves the focus");
-    }
-    expect(await focusedKey(page), what).toBe(key);
-  };
-  await tabTo(`card:${call}`, "Tab reaches Make the Call");
+  await tabTo(page, `card:${call}`, "Tab reaches Make the Call");
   await page.keyboard.press("Enter");
   await waitForBoardText(page, TITLE, "Enter opens the list");
-  await tabTo("bar:0", "the first ally is a stop");
+  await tabTo(page, "bar:0", "the first ally is a stop");
   // The ring is on the first ally's face, not on the hand card under the sheet.
   const [ring, tile] = [await focusRect(page, "bar:0"), await focusRect(page, "searched:0")];
   expect(ring!.x).toBeGreaterThanOrEqual(tile!.x);

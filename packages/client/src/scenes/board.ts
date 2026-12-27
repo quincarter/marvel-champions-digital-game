@@ -3378,6 +3378,7 @@ export class BoardScene extends Phaser.Scene {
       case "inspect":
         if (this.#logFocused) this.#logPanel.inspectCued();
         else if (this.#focus?.kind === "card") this.#inspect(this.#focus.instanceId);
+        else if (this.#focus?.kind === "bar") this.#frame.barStops[this.#focus.index]?.inspect?.();
         break;
       case "undo":
         // The Undo button's own press (and Z): greyed with a reason, or a no-op, exactly as there.
@@ -5301,6 +5302,8 @@ export class BoardScene extends Phaser.Scene {
   #reviewHandleShown(): boolean {
     const game = appSession().store.state.game ?? null;
     if (!showReviewHandle(appSession().villainReview, game) || this.#choiceOpen) return false;
+    // A list of cards over the table (Make the Call) has the screen, and the handle would lie on it.
+    if (this.#controller.searchedPick()) return false;
     // The log over the tab area has the screen; the handle comes back with the table.
     if (this.#sidePanelOpen() && this.#layout?.tabbed) return false;
     return !this.scene.isActive(SCENES.villainPhase) && !this.scene.isActive(SCENES.inspect);

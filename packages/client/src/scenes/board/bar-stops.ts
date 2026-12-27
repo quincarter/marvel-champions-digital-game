@@ -43,9 +43,15 @@ export function addBarStop(
   ctx: BoardDrawContext,
   rect: Rect,
   press: () => void,
-  extra: { readonly primary?: boolean; readonly enabled?: boolean } = {},
+  extra: { readonly primary?: boolean; readonly enabled?: boolean; readonly inspect?: () => void } = {},
 ): void {
   const index = ctx.frame.barStops.length;
-  ctx.frame.barStops.push({ rect, press, primary: extra.primary === true, enabled: extra.enabled !== false });
+  ctx.frame.barStops.push({
+    rect,
+    press,
+    primary: extra.primary === true,
+    enabled: extra.enabled !== false,
+    ...(extra.inspect ? { inspect: extra.inspect } : {}),
+  });
   ctx.frame.focusRects.set(focusKey({ kind: "bar", index }), rect);
 }
