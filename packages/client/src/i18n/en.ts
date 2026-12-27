@@ -2297,6 +2297,8 @@ export const en = {
   "setupScreen.revealedCaption": "Setup card revealed",
   "setupScreen.noneRevealed": "No setup card revealed yet.",
   "setupScreen.log": "Setup log",
+  "setupScreen.logButton": "Setup log",
+  "setupScreen.skip": "Skip",
   "setupScreen.more": "+{count} more",
   "setup.mulliganNote":
     "Mulligan: discard any number of cards, then draw back up. The discards stay in your discard pile.",

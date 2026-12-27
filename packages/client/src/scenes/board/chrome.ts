@@ -96,6 +96,10 @@ export interface ChromeOptions {
   readonly watchToast?: string | null;
   /** Opens the Pause overlay (docs/phase4-screen-gaps.md §3 "W4"). Every board layout gets this button. */
   readonly onMenu: () => void;
+  /** Hears where MENU was drawn. */
+  readonly onMenuRect?: (rect: Rect) => void;
+  /** Chat, Evidence and Table view stand in their places, drawn unavailable: a table still being set answers none. */
+  readonly viewOnly?: boolean;
   /** The menu button is a real `McButton` (it needs a click/hover/focus state), so it's handed back for the caller's own frame bookkeeping — same reason `drawActionBar` pushes onto `ctx.frame.buttons` instead of owning its own list. */
   readonly buttons: McButton[];
   /** Baron Zemo's EVIDENCE button (`scenes/evidence.ts`), left of MENU; absent in every other game. */
@@ -161,6 +165,7 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
       fullWhole.width >= 640 ? 80 : 10,
       options.buttons,
       options.onTurnBand,
+      options.viewOnly,
     );
   }
   if (options.prompt) {
@@ -209,6 +214,7 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
       onClick: options.onMenu,
     }),
   );
+  options.onMenuRect?.(menuRect);
 
   // The Evidence view's button sits just left of MENU, in a game that has evidence.
   let evidenceRect: Rect | null = null;
@@ -221,7 +227,7 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
         label: wide ? t("board.evidence") : t("board.evidenceShort"),
         type: typeRole.label,
         rect: evidenceRect,
-        enabled: true,
+        enabled: !options.viewOnly,
         onClick: options.onEvidence,
       }),
     );
@@ -251,10 +257,10 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
     const press: Rect = ownRow
       ? { x: tableRect.x - 6, y: tableRect.y - 4, width: tableRect.width + 12, height: tableRect.height + 8 }
       : tableRect;
-    drawTableViewButton(scene, tableRect, press, options.buttons, options.onTableView);
+    drawTableViewButton(scene, tableRect, press, options.buttons, options.onTableView, !options.viewOnly);
     if (!ownRow) setMusicSlot(scene.scene.key, musicRect, tableRect.x);
     options.onTableViewRect?.(tableRect);
-    if (wide) options.hints?.hang(tableRect, ["tableView"], 16);
+    if (wide && !options.viewOnly) options.hints?.hang(tableRect, ["tableView"], 16);
     if (ownRow) logRow = { ...logRow, width: logRow.width - tableRect.width - 6 };
     else anchorX = tableRect.x - 2;
   }
@@ -373,13 +379,12 @@ function drawTableViewButton(
   hit: Rect,
   buttons: McButton[],
   onClick: () => void,
+  enabled: boolean,
 ): void {
-  buttons.push(
-    new McButton(scene, { kind: "onInk", label: "", type: typeRole.label, rect, hit, enabled: true, onClick }),
-  );
+  buttons.push(new McButton(scene, { kind: "onInk", label: "", type: typeRole.label, rect, hit, enabled, onClick }));
   const x = rect.x + rect.width / 2 - 10;
   const y = rect.y + rect.height / 2 - 7;
-  const g = scene.add.graphics();
+  const g = scene.add.graphics().setAlpha(enabled ? 1 : ink.illegal);
   g.lineStyle(2, surface.paper.hex, 1).strokeRect(x, y, 20, 14);
   g.fillStyle(surface.paper.hex, 1);
   g.fillRect(x + 4, y + 3, 5, 3)
@@ -445,6 +450,7 @@ function drawTurnRow(
   rightInset: number,
   buttons: McButton[],
   onBand?: (rect: Rect) => void,
+  viewOnly?: boolean,
 ): void {
   const g = scene.add.graphics();
   const mine = turn.tone === "mine";
@@ -469,7 +475,7 @@ function drawTurnRow(
         label: word,
         type: { ...typeRole.label, size: 12 },
         rect,
-        enabled: true,
+        enabled: !viewOnly,
         onClick: chat.onPress,
       }),
     );

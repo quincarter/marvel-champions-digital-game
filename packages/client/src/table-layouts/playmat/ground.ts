@@ -14,6 +14,7 @@ import { drawMat } from "./mats.js";
 import { currentOwnPicture } from "./own-picture.js";
 import { matRects } from "./playmat-zones.js";
 
+export { rollMats } from "./mat-rollout.js";
 export { freeMats } from "./mats.js";
 
 export function drawMats(scene: Phaser.Scene, layout: BoardLayout, area: Rect, cast?: TableCast): void {
