@@ -21,7 +21,7 @@ import type { GameState, InstanceId, PlayerId } from "@mc/engine";
 import type { CardArt } from "../../art/card-art.js";
 import type { GlyphHints } from "../../ui/glyph-hints.js";
 import type { McButton, McSelectionRing } from "../../ui/widgets.js";
-import type { Highlights } from "../../view/highlights.js";
+import type { BasicAction, Highlights } from "../../view/highlights.js";
 import type { TagRoom } from "../../view/picture-tile.js";
 import type { BoardLayout, FormFactor, Rect } from "../../view/layout.js";
 import type { BoardController } from "./controller.js";
@@ -78,6 +78,10 @@ export interface BoardFrame {
   readonly playAreaHeader: { right: number | null; captionRight?: number };
   /** Cards lying under another in a stack, with the one on top: focus and scrolling go to that one. */
   readonly stackedUnder: Map<InstanceId, InstanceId>;
+  /** Cards this draw lays out differently when focused: a focus step to or from one draws the table again. */
+  readonly focusBound: Set<InstanceId>;
+  /** Greyed basic powers this draw has a reason for: focus on one shows it, so a step to or from one draws again. */
+  readonly greyedWhy: Set<BasicAction>;
   /** Things to press that are no card: a strip's headings, rules cards, evidence. Focus stops, by key. */
   readonly stripStops: Map<string, { activate(): void; inspect?(): void }>;
   /** Captive allies the schemes drew under themselves, which the enemies leave out. */
@@ -191,6 +195,8 @@ export const emptyFrame = (): BoardFrame => ({
   readyTabs: new Map(),
   playAreaHeader: { right: null },
   stackedUnder: new Map(),
+  focusBound: new Set(),
+  greyedWhy: new Set(),
   stripStops: new Map(),
   taken: [],
   captivesShown: new Set(),
@@ -293,8 +299,13 @@ export interface BoardDrawContext {
   readonly schemeScroll: SchemeScrollState;
   /** The scroll drag of the sideways row being drawn, for a tap target registered without `makeTapTarget`. */
   readonly rowDrag?: RowDrag;
-  /** The card keyboard/pad focus is on, when the board holds it: a scheme scrolled off is brought into view. */
-  readonly focusedCard: InstanceId | null;
+  /**
+   * The card keyboard/pad focus is on, when the board holds it and it is one of `ids`. Name only cards this draw lays
+   * out differently when focused: each is drawn again in full on a focus step (`view/focus-redraw.ts#focusReader`).
+   */
+  readonly focusedAmong: (ids: Iterable<InstanceId>) => InstanceId | null;
+  /** The key of whatever stop holds that focus (`selection.ts#focusKey`). */
+  readonly focusedStop: string | null;
   /** The play area row's scroll, kept across draws like the hand's (`view/play-area-row.ts`). */
   readonly playAreaScroll: PlayAreaScroll;
   /** The phone's environment strip, when it scrolls sideways (issue #1310); kept across draws like the play area's. */

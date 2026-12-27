@@ -12,7 +12,8 @@ import { fitText, fitTight, hatchRect, starPoints } from "../../ui/widgets.js";
 import type { BoardModel, StatTile } from "../../view/board-model.js";
 import { basicPowersLayout, burstPoints, type PowerCell } from "../../view/basic-powers-layout.js";
 import { powersShown, shortPowerWord } from "../../view/basic-powers.js";
-import type { Rect } from "../../view/layout.js";
+import type { Rect, TableSide } from "../../view/layout.js";
+import { sideNoteRoom } from "../../view/side-panel-layout.js";
 import type { BoardDrawContext } from "./context.js";
 import { drawBasicButton, type BasicFace } from "./basic-button.js";
 
@@ -20,7 +21,13 @@ const BURST_HUE = { thwart: statHue.thw, attack: statHue.atk, recover: statHue.r
 /** The letters printed on the card for each. */
 const LETTERS = { thwart: "THW", attack: "ATK", recover: "REC", defend: "DEF" } as const;
 
-export function drawBasicPowers(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
+export function drawBasicPowers(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  model: BoardModel,
+  /** The hero's side, where the powers stand at the foot of one: just over them is the health bar. */
+  side?: TableSide,
+): void {
   const { scene, marks } = ctx;
   const { offTurnSeat, peekSeat, game } = appSession().store.state;
   const { live, powers } = powersShown({
@@ -40,6 +47,9 @@ export function drawBasicPowers(ctx: BoardDrawContext, rect: Rect, model: BoardM
   );
 
   const blocks = row && height > width;
+  const written = ctx.frame.sideStackTops.get(model.me.instanceId);
+  const whyRoom = side && written !== undefined ? sideNoteRoom(side, written) : undefined;
+
   for (const cell of cells) {
     const stat = powers.find((power) => power.key === cell.key)?.stat;
     if (stat) ctx.frame.statRects.set(`${model.me.instanceId}:${stat.label}`, squareOf(cell));
@@ -47,6 +57,7 @@ export function drawBasicPowers(ctx: BoardDrawContext, rect: Rect, model: BoardM
       drawBasicButton(ctx, model, cell.key, {
         cell: cell.rect,
         home: rect,
+        whyRoom,
         stacked: false,
         paint: (face) => drawPowerBurst(scene, cell, stat, face, blocks),
       });
@@ -70,7 +81,7 @@ export function drawBasicPowers(ctx: BoardDrawContext, rect: Rect, model: BoardM
       blocks,
     );
   }
-  if (live) drawBasicButton(ctx, model, "changeForm", { cell: flip, home: rect, stacked: row, brief: row });
+  if (live) drawBasicButton(ctx, model, "changeForm", { cell: flip, home: rect, whyRoom, stacked: row, brief: row });
 }
 
 const squareOf = ({ burst: { cx, cy, radius } }: PowerCell): Rect => ({

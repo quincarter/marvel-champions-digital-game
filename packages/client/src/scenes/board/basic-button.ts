@@ -16,6 +16,7 @@ import type { BoardModel } from "../../view/board-model.js";
 import { changeFormButtonLabel } from "../../view/change-form-label.js";
 import type { BasicAction, BasicButtonState } from "../../view/highlights.js";
 import type { Rect } from "../../view/layout.js";
+import type { sideNoteRoom } from "../../view/side-panel-layout.js";
 import type { BoardDrawContext } from "./context.js";
 import { glyphsFitLayout } from "../../view/glyph-placement.js";
 import type { ShortcutId } from "../../view/input-shortcuts.js";
@@ -42,6 +43,9 @@ export function barHintOptions(ctx: BoardDrawContext): { readonly when: (set: st
   return { when: (set) => (fits || set === "pad") && (set !== "pad" || ctx.controller.pickIds() === null) };
 }
 
+/** The name a why line has among the scene's objects, for the browser tests. */
+export const WHY_LINE = "whyLine";
+
 /** What a painter over a basic action's button is told. */
 export interface BasicFace {
   /** The label, with its ✕ when every character that could use the power is cancelled, and how many could. */
@@ -51,10 +55,15 @@ export interface BasicFace {
   readonly hatch: number | null;
 }
 
+/** A line about a button stands on `foot`, between these sides (`sideNoteRoom`). */
+type WhyRoom = ReturnType<typeof sideNoteRoom>;
+
 export interface BasicButtonOptions {
   readonly cell: Rect;
   /** The rect the why line is held inside. */
   readonly home: Rect;
+  /** Where the why line stands when just above the button would cover something. */
+  readonly whyRoom?: WhyRoom | undefined;
   /** Change form's label is shorter on a stacked bar. */
   readonly stacked: boolean;
   /** A square cell on a phone: Change form says "Flip" and no more. */
@@ -67,7 +76,7 @@ export function drawBasicButton(
   ctx: BoardDrawContext,
   model: BoardModel,
   action: BasicAction,
-  { cell, home, stacked, brief = false, paint }: BasicButtonOptions,
+  { cell, home, whyRoom, stacked, brief = false, paint }: BasicButtonOptions,
 ): void {
   const { scene, controller, marks } = ctx;
   const selection = controller.selection;
@@ -117,8 +126,12 @@ export function drawBasicButton(
   // Built only while shown (not hidden), so a greyed button's reason is never a second copy of a card's tag text.
   // Recover and Change form too (#1441): a greyed Recover that said nothing left its player guessing why.
   const canWhy = Boolean(button && !button.enabled && why);
+  if (canWhy && ctx.looseCards) ctx.frame.greyedWhy.add(action);
+  // Keyboard and pad focus on a greyed button shows it too, on the layouts with loose cards; the pointer's comes first.
+  const focused = ctx.looseCards && ctx.focusedStop === focusKey({ kind: "basic", action });
+  const whyOf = basicWhyShown.get(scene) ?? (focused ? action : undefined);
   let whyLine: Phaser.GameObjects.Container | null =
-    canWhy && why && basicWhyShown.get(scene) === action ? drawWhyLine(scene, home, cell, why, why) : null;
+    canWhy && why && whyOf === action ? drawWhyLine(scene, home, cell, why, why, whyRoom) : null;
   const hideWhy = (): void => {
     whyLine?.destroy();
     whyLine = null;
@@ -136,7 +149,7 @@ export function drawBasicButton(
     const other = basicWhyPlate.get(scene);
     if (other && other.action !== action) other.hide();
     basicWhyShown.set(scene, action);
-    if (!whyLine && why) whyLine = drawWhyLine(scene, home, cell, why, why);
+    if (!whyLine && why) whyLine = drawWhyLine(scene, home, cell, why, why, whyRoom);
     if (whyLine) basicWhyPlate.set(scene, { action, hide: hideWhy });
   };
   const chosen = targeting || choosingSource || choosingForm || choosingStat;
@@ -239,7 +252,7 @@ const basicWhyPlate = new WeakMap<Phaser.Scene, { readonly action: string; reado
 
 /**
  * The line that says why a button is greyed (Undo, Attack, Thwart; or what Undo just did), as a small caution-ruled plate
- * just above the button, clamped inside the bar's width. Always built when there is something to say, hidden until the
+ * just above the button, clamped inside the bar's width, or on the foot of `room` where it is given one. Always built when there is something to say, hidden until the
  * pointer or focus is on the button; a notice (a press, Z, an undo) shows at once. Returns the container so hover can
  * toggle it.
  */
@@ -249,18 +262,21 @@ export function drawWhyLine(
   button: Rect,
   reason: string | null,
   shown: string | null,
+  room?: WhyRoom,
 ): Phaser.GameObjects.Container {
-  const container = scene.add.container(0, 0).setDepth(900);
+  const container = scene.add.container(0, 0).setDepth(900).setName(WHY_LINE);
   const line = shown ?? reason;
   if (!line) return container;
-  const maxWidth = Math.min(bar.width - 16, 320);
+  const maxWidth = Math.min(room ? room.width : bar.width - 16, 320);
   const text = scene.add
     .text(0, 0, line, { ...textStyle(typeRole.label, signal.caution.hex), wordWrap: { width: maxWidth - 16 } })
     .setOrigin(0, 0);
   const width = Math.min(maxWidth, text.width + 16);
   const height = text.height + 10;
-  const x = Math.max(bar.x + 8, Math.min(button.x + button.width - width, bar.x + bar.width - width - 8));
-  const y = button.y - height - 4;
+  const x = room
+    ? Math.max(room.x, Math.min(button.x + (button.width - width) / 2, room.x + room.width - width))
+    : Math.max(bar.x + 8, Math.min(button.x + button.width - width, bar.x + bar.width - width - 8));
+  const y = room ? room.foot - height : button.y - height - 4;
   const plate = scene.add.graphics();
   plate.fillStyle(surface.ink.hex, 1).fillRect(x, y, width, height);
   plate.lineStyle(2, signal.caution.hex, 1).strokeRect(x + 1, y + 1, width - 2, height - 2);

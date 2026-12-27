@@ -10,6 +10,8 @@ const GAP = 8;
 const PANEL = { width: 660, height: 150 } as const;
 /** A card narrower than this in one row goes to two. */
 const READABLE = 96;
+/** The same with larger cards chosen, times how much larger. */
+const READABLE_LARGER = 100;
 const WIDEST = 170;
 /** The panel's line of other seats, each by name with where it stands. */
 export const SEAT_LINE = 30;
@@ -129,8 +131,11 @@ export function mulliganPlaces(input: {
   readonly piles: Rect | null;
   readonly count: number;
   readonly others: number;
+  /** The Card size setting's factor. */
+  readonly cardScale?: number;
 }): MulliganPlaces {
   const { viewport, hero, piles, count, others } = input;
+  const scale = Math.max(1, input.cardScale ?? 1);
   const panel = setupPanelRect(viewport, others);
   const phone = isPhoneSetup(viewport);
   const edge = phone ? 8 : EDGE;
@@ -140,8 +145,11 @@ export function mulliganPlaces(input: {
     left: wide && hero ? Math.max(full.left, hero.x + hero.width + EDGE) : full.left,
     right: wide && piles && piles.x > viewport.x + viewport.width / 2 ? piles.x - EDGE : full.right,
   };
-  // One readable row comes before keeping the hero and the piles clear while the choice is open.
-  const fits = count * READABLE + (count - 1) * GAP <= between.right - between.left;
+  // One readable row comes before keeping the hero and the piles clear while the choice is open. Larger cards were
+  // asked for, so there the hand stays between them only where it loses nothing by it.
+  const readable = scale > 1 ? READABLE_LARGER * scale : READABLE;
+  const least = scale > 1 ? WIDEST * scale : READABLE;
+  const fits = count * least + (count - 1) * GAP <= between.right - between.left;
   const { left, right } = fits ? between : full;
   const width = Math.max(1, right - left);
   const bottom = panel.y - 12;
@@ -153,11 +161,11 @@ export function mulliganPlaces(input: {
     const perRow = Math.max(1, Math.ceil(count / rows));
     const byWidth = (width - GAP * (perRow - 1)) / perRow;
     const byHeight = ((room - GAP * (rows - 1)) / rows) * CARD_ASPECT;
-    return { rows, perRow, width: Math.floor(Math.max(1, Math.min(WIDEST, byWidth, byHeight))) };
+    return { rows, perRow, width: Math.floor(Math.max(1, Math.min(WIDEST * scale, byWidth, byHeight))) };
   };
   const one = fit(1);
   const two = fit(2);
-  const chosen = one.width >= READABLE || count <= 3 || one.width >= two.width ? one : two;
+  const chosen = one.width >= readable || count <= 3 || one.width >= two.width ? one : two;
   const height = Math.round(chosen.width / CARD_ASPECT);
   const top = bottom - chosen.rows * height - (chosen.rows - 1) * GAP;
   const cards = Array.from({ length: count }, (_, i) => {

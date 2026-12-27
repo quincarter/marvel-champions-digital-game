@@ -63,36 +63,39 @@ const inside = (inner: Rect, outer: Rect): boolean =>
   inner.x + inner.width <= outer.x + outer.width + 1 &&
   inner.y + inner.height <= outer.y + outer.height + 1;
 
+/** Everything on the table is on the screen, has a size, and lies clear of the rest. */
+function expectRoom(viewport: Rect, options: LayoutOptions): void {
+  const layout = boardLayout(viewport, options);
+  if (!isPlayed(layout.formFactor, options)) return;
+  if (options.villainFoot && layout.formFactor !== "tabletPortrait") return;
+  const { zones, sides, basics, villainFoot } = layout;
+  const { me: _hero, villain: _villain, ...rest } = zones;
+  const parts: [string, Rect][] = [
+    ...Object.entries(rest).flatMap(([name, rect]): [string, Rect][] =>
+      // What scrolls goes under the hand and the bar, which are pinned.
+      rect && rect.height > 0 && !(layout.maxScroll > 0 && ["hand", "actionBar"].includes(name)) ? [[name, rect]] : [],
+    ),
+    ["hero numbers", sides!.hero.info],
+    ["villain numbers", sides!.villain.info],
+    ...(basics ? [["basic powers", basics] as [string, Rect]] : []),
+    ...(villainFoot && layout.maxScroll === 0 ? [["villain phase", villainFoot] as [string, Rect]] : []),
+  ];
+  for (const [name, rect] of parts) {
+    expect(inside(rect, viewport), `${name} is on the screen`).toBe(true);
+    expect(Math.min(rect.width, rect.height), `${name} has a size`).toBeGreaterThan(40);
+  }
+  for (const [i, [a, first]] of parts.entries())
+    for (const [b, second] of parts.slice(i + 1))
+      expect(rectsOverlap(first, second), `${a} is clear of ${b}`).toBe(false);
+  expect(inside(sides!.hero.info, sides!.hero.rect)).toBe(true);
+  expect(inside(sides!.villain.info, sides!.villain.rect)).toBe(true);
+  expect(sides!.hero.rect).toEqual(zones.me);
+}
+
 describe.each(Object.entries(SCREENS))("on a %s", (_screen, viewport) => {
-  it.each(Object.entries(CASES))("gives everything room of its own: %s", (_name, options: LayoutOptions) => {
-    const layout = boardLayout(viewport, options);
-    if (!isPlayed(layout.formFactor, options)) return;
-    if (options.villainFoot && layout.formFactor !== "tabletPortrait") return;
-    const { zones, sides, basics, villainFoot } = layout;
-    const { me: _hero, villain: _villain, ...rest } = zones;
-    const parts: [string, Rect][] = [
-      ...Object.entries(rest).flatMap(([name, rect]): [string, Rect][] =>
-        // What scrolls goes under the hand and the bar, which are pinned.
-        rect && rect.height > 0 && !(layout.maxScroll > 0 && ["hand", "actionBar"].includes(name))
-          ? [[name, rect]]
-          : [],
-      ),
-      ["hero numbers", sides!.hero.info],
-      ["villain numbers", sides!.villain.info],
-      ...(basics ? [["basic powers", basics] as [string, Rect]] : []),
-      ...(villainFoot && layout.maxScroll === 0 ? [["villain phase", villainFoot] as [string, Rect]] : []),
-    ];
-    for (const [name, rect] of parts) {
-      expect(inside(rect, viewport), `${name} is on the screen`).toBe(true);
-      expect(Math.min(rect.width, rect.height), `${name} has a size`).toBeGreaterThan(40);
-    }
-    for (const [i, [a, first]] of parts.entries())
-      for (const [b, second] of parts.slice(i + 1))
-        expect(rectsOverlap(first, second), `${a} is clear of ${b}`).toBe(false);
-    expect(inside(sides!.hero.info, sides!.hero.rect)).toBe(true);
-    expect(inside(sides!.villain.info, sides!.villain.rect)).toBe(true);
-    expect(sides!.hero.rect).toEqual(zones.me);
-  });
+  it.each(Object.entries(CASES))("gives everything room of its own: %s", (_name, options: LayoutOptions) =>
+    expectRoom(viewport, options),
+  );
 
   it("shows every zone at once, with your hero left of the villain", () => {
     const layout = boardLayout(viewport, { playerCount: 2 });
@@ -152,11 +155,23 @@ describe.each(Object.entries(SCREENS))("on a %s", (_screen, viewport) => {
   });
 });
 
+/** What a 1080p television is laid out as at 175%, 200% and 300%, and what meets there in a player's own turn. */
+describe.each([screen(1097, 617), screen(960, 540), screen(889, 500)])(
+  "in couch mode at $width x $height",
+  (viewport) => {
+    it.each(["solo", "four heroes", "large cards", "review handle", "neutral area"])(
+      "gives everything room of its own: %s",
+      (name) => expectRoom(viewport, CASES[name]!),
+    );
+  },
+);
+
 describe("the villain phase", () => {
   it.each([
     [960, 600],
     [1024, 768],
     [1140, 800],
+    [1097, 617],
     [1180, 820],
     [1280, 720],
     [1366, 768],

@@ -123,6 +123,7 @@ export class LogPanel {
   /** Where the panel was drawn last, or null while it isn't on screen (another phone tab). */
   #rect: Rect | null = null;
   #onClose: () => void = () => undefined;
+  #glyphIds: readonly ShortcutId[] | null = null;
   /** What the words and the close button were last set to, so a draw that changes nothing renders nothing. */
   #wordsKey = "";
   #closeKey = "";
@@ -247,13 +248,8 @@ export class LogPanel {
     region.setHidden(false);
     // The panel rides the ground's entrance and exit (the villain phase slides its objects out), as an overlay's does.
     region.follow(ground);
-    const glyphs = this.#glyphs!;
-
-    glyphs.reset();
-    const closeGlyph = options.glyphIds
-      ? (glyphs.glyph("close", options.glyphIds, "paper", CLOSE_HEIGHT) ?? null)
-      : null;
-    glyphs.settled();
+    this.#glyphIds = options.glyphIds;
+    this.#syncCloseGlyph();
 
     const element = region.element;
     const words = {
@@ -275,17 +271,24 @@ export class LogPanel {
       element.refSize = options.type.ref;
       element.bodySize = options.type.body;
     }
-    const closeKey = JSON.stringify(closeGlyph);
-    if (closeKey !== this.#closeKey) {
-      this.#closeKey = closeKey;
-      element.closeGlyph = closeGlyph;
-    }
     // A line is worded as it is read (`view/log-words.ts`): the same lines read in a new language, or with card names
     // that came in since, are handed over again so the panel words them afresh.
     // Each line is worded as it is drawn (`shownLine`, cached per line and language), so a new language or card names
     // that came in since show as changed text here.
     const lines = shownLines(log);
     if (!sameLines(element.lines as readonly LogLine[], lines)) element.lines = lines;
+  }
+
+  /** The close button's glyph for the input in use: all that a change of input changes, so nothing else is drawn. */
+  #syncCloseGlyph(): void {
+    const glyphs = this.#glyphs!;
+    glyphs.reset();
+    const closeGlyph = this.#glyphIds ? (glyphs.glyph("close", this.#glyphIds, "paper", CLOSE_HEIGHT) ?? null) : null;
+    glyphs.settled();
+    const closeKey = JSON.stringify(closeGlyph);
+    if (closeKey === this.#closeKey) return;
+    this.#closeKey = closeKey;
+    this.#region!.element.closeGlyph = closeGlyph;
   }
 
   /** The panel's DOM, made once per visit of the scene (its region goes with the scene). */
@@ -309,7 +312,7 @@ export class LogPanel {
     region.element.addEventListener("mc-activate", (event) => {
       if (event.detail.key === "close") this.#onClose();
     });
-    this.#glyphs = new ControlGlyphs(scene, () => this.#redraw());
+    this.#glyphs = new ControlGlyphs(scene, () => this.#syncCloseGlyph());
     this.#offLanguage = onLanguageChange(() => this.#redraw());
     const gone = (): void => {
       if (this.#scene === scene) this.#teardown();

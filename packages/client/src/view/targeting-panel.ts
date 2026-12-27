@@ -37,6 +37,7 @@ import {
   type PreviewStop,
 } from "@mc/engine";
 import { artFor, type ArtSource } from "../art/art-source.js";
+import { basicRefusalWords } from "./basic-refusal-words.js";
 import { attackAmountsOf, sharedAdditional } from "./attack-amount.js";
 import { attackRefusalWording, guardedBy } from "./attack-bar.js";
 import { breakPointOf } from "./break-point.js";
@@ -164,47 +165,40 @@ export function targetingPanelOf(
     const retaliate = attacker === null ? null : retaliateWarningOf(state, deps, attacker, instanceId, result);
     return retaliate ? { ...option, warning: retaliate.text } : option;
   });
-  // The attacker's bar (Encased in Ice) is named, not the engine's one message for every refused attack.
-  const blocked = wordedBlocks(state, deps, attacker, action.blockedTargets);
+  const refusals = refusalsOf(state, deps, action);
   return {
     title: t("choice.title.chooseTarget"),
     source: { ...source, art: artOf(state, source.instanceId) },
     options,
-    excluded: groupBlockedByMessage(blocked, (id) => cardName(state, id)),
-    refusals: refusalsOf(state, deps, action, blocked),
+    // One reason for each card, wherever it is read: under the tiles or by the arrow.
+    excluded: groupBlockedByMessage(
+      action.blockedTargets.map((entry, index) => ({ ...entry, message: refusals[index]!.label })),
+      (id) => cardName(state, id),
+    ),
+    refusals,
   };
-}
-
-function wordedBlocks(
-  state: GameState,
-  deps: EngineDeps,
-  attacker: InstanceId | null,
-  blocked: readonly BlockedTarget[],
-): readonly BlockedTarget[] {
-  if (attacker === null) return blocked;
-  return blocked.map((entry) => ({ ...entry, message: attackRefusalWording(state, deps, attacker, entry.message) }));
 }
 
 const refusalsOf = (
   state: GameState,
   deps: EngineDeps,
-  { action }: Pick<LegalAction, "action">,
-  blocked: readonly BlockedTarget[],
+  { action, blockedTargets }: Pick<LegalAction, "action" | "blockedTargets">,
 ): readonly TargetRefusal[] =>
-  blocked.map(({ instanceId, message }) => {
+  blockedTargets.map(({ instanceId, message }) => {
     const words =
       action.kind === "basicAttack"
-        ? guardedBy(state, deps, action.instanceId, instanceId)
+        ? // The attacker's bar (Encased in Ice) is named, not the engine's one message for every refused attack.
+          (guardedBy(state, deps, action.instanceId, instanceId) ??
+          attackRefusalWording(state, deps, action.instanceId, message))
         : action.kind === "basicThwart"
-          ? thwartRefusalWording(state, deps, action.instanceId, instanceId)
-          : null;
-    return { instanceId, name: cardName(state, instanceId), label: words ?? message };
+          ? (thwartRefusalWording(state, deps, action.instanceId, instanceId) ?? basicRefusalWords(message))
+          : message;
+    return { instanceId, name: cardName(state, instanceId), label: words };
   });
 
 /** Why each target of a basic power that has none is barred, in the panel's words. */
 export function basicRefusals(state: GameState, deps: EngineDeps, action: IllegalAction): readonly TargetRefusal[] {
-  const attacker = action.action.kind === "basicAttack" ? action.action.instanceId : null;
-  return refusalsOf(state, deps, action, wordedBlocks(state, deps, attacker, action.blockedTargets));
+  return refusalsOf(state, deps, action);
 }
 
 /** The targets in the order the panel's tiles are drawn, which the keyboard and a pad step through too. */
@@ -236,16 +230,22 @@ function minionLine(
   state: GameState,
   instanceId: InstanceId,
   deps: EngineDeps,
-  lines: readonly string[],
+  result: OutcomePreview | null,
 ): string | null {
   if (!isMinion(state, instanceId)) return null;
   const engaged = engagedNameOf(state, getInstance(state, instanceId)?.engagedWith ?? null);
   const current = remainingHitPoints(state, instanceId, deps);
   const max = maxHitPoints(state, instanceId, deps);
-  // Only the target's own lines start with its HP; another card's are prefixed with that card's name.
-  const said = lines.some((line) => /^(\d+|∞) HP\b/.test(line));
-  const hp = said || current === undefined || max === undefined ? null : `${hpFraction(Math.max(0, current), max)} HP`;
-  const parts = [engaged ? `Engaged with ${engaged}` : null, hp].filter((part) => part !== null);
+  const own =
+    result && result.stop.kind !== "rejected"
+      ? result.counters.find((each) => each.instanceId === instanceId)
+      : undefined;
+  const said = own && result ? hitPointsLine(own, result.events) !== null : false;
+  const hp =
+    said || current === undefined || max === undefined
+      ? null
+      : t("outcome.hpNow", { hp: hpFraction(Math.max(0, current), max) });
+  const parts = [engaged ? t("outcome.engaged", { name: engaged }) : null, hp].filter((part) => part !== null);
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
@@ -266,7 +266,7 @@ export function targetOptionOf(
         (id) => breakPointOf(state, id, deps),
       )
     : [];
-  const minion = minionLine(state, instanceId, deps, outcome);
+  const minion = minionLine(state, instanceId, deps, result);
   const own = lead === null ? outcome : [lead, ...outcome];
   const lines = minion === null ? own : [minion, ...own];
   return {
@@ -382,7 +382,7 @@ export function outcomeLines(
     // (Photon Blast's own "if that enemy is a minion, deal 2 damage to another enemy") is named inline.
     const prefix = id === primaryId ? null : nameOf(id);
     const redirect = id === primaryId ? null : redirectSource(result.events, primaryId, id);
-    if (redirect) lines.push(`${nameOf(redirect)}: this damage is dealt to ${nameOf(id)} instead.`);
+    if (redirect) lines.push(t("outcome.redirect", { by: nameOf(redirect), name: nameOf(id) }));
     for (const line of counterOutcome(counter, result.events, breakPoint?.(id) ?? null))
       lines.push(prefix ? `${prefix}: ${line}` : line);
   }
@@ -399,13 +399,12 @@ export function outcomeLines(
 
 /** "ATK 1 + ? for this attack." and what the "?" stands for: the facedown cards still to turn up and all they add. */
 function boostedPowerLines(boosted: BoostedPowerPreview): readonly string[] {
-  const stat = boosted.stat === "atk" ? "ATK" : "THW";
-  const extra = boosted.extraDamage ? `, then ${boosted.extraDamage} additional damage` : "";
-  const power = `${stat} ${boosted.value} + ? for this ${boosted.power}${extra}.`;
-  const cards =
-    boosted.facedownBoostCards === 1
-      ? "? = what a facedown boost card adds: its icons, any Boost ability, amplify."
-      : `? = what ${boosted.facedownBoostCards} facedown boost cards add: their icons, any Boost abilities, amplify.`;
+  const { value, extraDamage: extra, facedownBoostCards: count } = boosted;
+  const said = { value, stat: t(`cardIcons.stat.${boosted.stat}`) };
+  const power = extra
+    ? t(`outcome.boosted.${boosted.power}Extra`, { ...said, extra })
+    : t(`outcome.boosted.${boosted.power}`, said);
+  const cards = count === 1 ? t("outcome.boosted.card") : t("outcome.boosted.cards", { count });
   return [power, cards];
 }
 
@@ -443,6 +442,21 @@ function redirectSource(events: readonly GameEvent[], primaryId: InstanceId, oth
   return null;
 }
 
+const defeatedBy = (events: readonly GameEvent[], id: InstanceId): boolean =>
+  events.some(
+    (event) => (event.type === "characterDefeated" || event.type === "schemeDefeated") && event.instanceId === id,
+  );
+
+/** What becomes of a card's hit points; null when nothing does, or it had none in play. */
+function hitPointsLine({ instanceId, before, after }: PreviewCounter, events: readonly GameEvent[]): string | null {
+  if (before.remainingHitPoints === null || !before.inPlay) return null;
+  if (defeatedBy(events, instanceId) || !after.inPlay)
+    return t("outcome.hpDefeated", { before: before.remainingHitPoints });
+  return after.remainingHitPoints !== null && after.remainingHitPoints !== before.remainingHitPoints
+    ? t("outcome.hp", { before: before.remainingHitPoints, after: after.remainingHitPoints })
+    : null;
+}
+
 /** One instance's before/after, worded the way `view/log-lines.ts` already words the same facts once they've happened. */
 function counterOutcome(
   counter: PreviewCounter,
@@ -451,53 +465,50 @@ function counterOutcome(
 ): readonly string[] {
   const { instanceId: id, before, after } = counter;
   const lines: string[] = [];
-
-  const defeated = events.some(
-    (event) => (event.type === "characterDefeated" || event.type === "schemeDefeated") && event.instanceId === id,
-  );
+  const defeated = defeatedBy(events, id);
 
   // A card that was not in play before (an ally paid from the hand) is not "defeated" by being spent.
   if (before.remainingHitPoints !== null && before.inPlay) {
-    if (defeated || !after.inPlay) {
-      lines.push(`${before.remainingHitPoints} HP → Defeated`);
-    } else if (after.remainingHitPoints !== null && after.remainingHitPoints !== before.remainingHitPoints) {
-      lines.push(`${before.remainingHitPoints} HP → ${after.remainingHitPoints} HP`);
-    }
+    const hitPoints = hitPointsLine(counter, events);
+    if (hitPoints !== null) lines.push(hitPoints);
 
     if (
       events.some(
         (event) => event.type === "damagePrevented" && event.targetInstanceId === id && event.reason === "tough",
       )
     ) {
-      lines.push("Toughness absorbed it.");
+      lines.push(t("outcome.tough"));
     }
 
     const overkill = events.find((event) => event.type === "overkillSpilled" && event.fromInstanceId === id);
     if (overkill?.type === "overkillSpilled") {
-      lines.push(`Overkill: ${overkill.amount} spills over.`);
+      lines.push(t("outcome.overkill", { amount: overkill.amount }));
     } else if (defeated) {
       const dealt = events.reduce(
         (sum, event) => (event.type === "damageDealt" && event.targetInstanceId === id ? sum + event.amount : sum),
         0,
       );
       const wasted = dealt - before.remainingHitPoints;
-      if (wasted > 0) lines.push(`No overkill, so ${wasted} was lost.`);
+      if (wasted > 0) lines.push(t("outcome.noOverkill", { amount: wasted }));
     }
   }
 
   // A card with no hit points that holds damage (Encased in Ice): the count, against the point it breaks at.
   if (before.remainingHitPoints === null && before.inPlay && after.damage !== before.damage) {
+    const range = { before: before.damage, after: after.damage };
     lines.push(
       !after.inPlay
-        ? `${before.damage} damage → Breaks`
-        : `${before.damage} → ${after.damage} damage${breakPoint !== null ? ` (breaks at ${breakPoint})` : ""}`,
+        ? t("outcome.breaks", { before: before.damage })
+        : breakPoint !== null
+          ? t("outcome.damageBreaksAt", { ...range, limit: breakPoint })
+          : t("outcome.damage", range),
     );
   }
 
   if (before.threat !== null) {
-    if (defeated) lines.push("Cleared.");
+    if (defeated) lines.push(t("outcome.cleared"));
     else if (after.threat !== null && after.threat !== before.threat)
-      lines.push(`${before.threat} threat → ${after.threat} threat`);
+      lines.push(t("outcome.threat", { before: before.threat, after: after.threat }));
   }
 
   return lines;
@@ -515,21 +526,22 @@ function stopCaveat(stop: PreviewStop): string | null {
     case "rejected":
       return null;
     case "hiddenInformation":
-      return "Depends on hidden cards.";
+      return t("outcome.hidden");
     case "choice":
       // RRG 1.8 p. 5's simultaneous timing priority: a preview is what happens if nobody responds.
-      if (stop.prompt.kind === "chooseTriggers") return "If nobody responds.";
+      if (stop.prompt.kind === "chooseTriggers") return t("outcome.noResponse");
       if (stop.prompt.kind === "chooseTarget" || stop.prompt.kind === "chooseAttachmentTarget")
-        return "…then you'll choose a target.";
-      return "…then a further choice.";
+        return t("outcome.thenTarget");
+      return t("outcome.thenChoice");
   }
 }
 
 function confirmLineOf(lines: readonly string[]): string {
-  return lines.length > 0 ? `Click to confirm · ${lines.join(" ")}` : "Click to confirm.";
+  return lines.length > 0 ? `${t("outcome.confirm")} · ${lines.join(" ")}` : `${t("outcome.confirm")}.`;
 }
 
 /** "Click to confirm" is "Tap to confirm" on a touch device. */
 export function touchWorded(text: string, touch: boolean): string {
-  return touch ? text.replace(/^Click\b/, "Tap") : text;
+  const click = t("outcome.confirm");
+  return touch && text.startsWith(click) ? t("outcome.confirmTouch") + text.slice(click.length) : text;
 }

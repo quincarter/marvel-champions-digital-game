@@ -64,6 +64,8 @@ export class BoardTipMount {
    * lives here and is reapplied after every rebuild (`#applyRegionFocus`). */
   #regionActive = false;
   #regionFocusIndex = -1;
+  /** True when the last draw read the input in use for its hint line, so a change of input changes the table. */
+  hintRead = false;
 
   constructor(scene: BoardScene, deps: () => EngineDeps = gameDeps) {
     this.#scene = scene;
@@ -117,7 +119,9 @@ export class BoardTipMount {
    */
   draw(viewport: Rect, smallScreen: boolean, zones: BoardLayout["zones"], blocked: boolean): void {
     this.#lastToast = null;
+    this.hintRead = false;
     if (!this.#displayed || blocked) return;
+    this.hintRead = !this.#regionActive;
     const content: McTipToastContent = {
       title: this.#displayed.title,
       body: this.#displayed.body,

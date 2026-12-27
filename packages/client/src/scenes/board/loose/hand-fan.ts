@@ -76,7 +76,8 @@ export function drawFan(
 
   const cards = entries.map((entry) => entry.card);
   const floor = scene.scale.gameSize.height;
-  const found = entries.findIndex((entry) => entry.id !== null && entry.id === ctx.focusedCard);
+  const focusedId = ctx.focusedAmong(entries.flatMap((entry) => (entry.id === null ? [] : [entry.id])));
+  const found = entries.findIndex((entry) => entry.id !== null && entry.id === focusedId);
   const focused = found < 0 ? null : found;
   let hovered: number | null = null;
   let scroll = drawnAt;

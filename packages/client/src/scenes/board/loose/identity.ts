@@ -18,7 +18,7 @@ import { drawCharacter, drawFootStrip } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { drawDealtPile } from "../dealt-pile.js";
 import { boardTokenSize, boardTokenSpot } from "../first-player-token.js";
-import { dimAlpha, focusKey } from "../selection.js";
+import { focusKey, looseDimAlpha } from "../selection.js";
 import { addTapTarget } from "../tap-target.js";
 import { drawTeamUpRing } from "../team-up-badge.js";
 
@@ -100,7 +100,7 @@ function layoutOf(
 function drawPlates(ctx: BoardDrawContext, panel: CharacterPanel, layout: IdentityLayout): void {
   const { scene } = ctx;
   const id = panel.instanceId;
-  const dim = dimAlpha(ctx.controller.selection, id);
+  const dim = looseDimAlpha(ctx.controller.selection, id);
   const before = scene.children.list.length;
   for (const { plate, rect } of layout.plates)
     // Out of the game is said at full strength on the greyed card.

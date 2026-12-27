@@ -101,6 +101,18 @@ export async function dragsATurn(
     await page.waitForTimeout(40);
   }
   expect(await page.evaluate(() => (window as unknown as { __builds: number }).__builds)).toBe(0);
+  // A table drawn again under the drag keeps the arrow where it was.
+  await page.evaluate(() => {
+    const { scale } = window.__mcGame as unknown as {
+      scale: { gameSize: object; baseSize: object; displaySize: object; emit(event: string, ...sizes: object[]): void };
+    };
+    scale.emit("resize", scale.gameSize, scale.baseSize, scale.displaySize);
+  });
+  await waitFor(
+    () => page.evaluate(() => (window as unknown as { __builds: number }).__builds > 0),
+    "the table to be drawn again",
+  );
+  expect(await aimOf(page)).toMatchObject({ source: first, over: start.scheme });
   await press.up();
   await waitFor(async () => (await cast(page)).tired.includes(first), "the ally to thwart");
   const thwarted = await cast(page);
@@ -141,6 +153,15 @@ export async function dragsATurn(
     );
   }
 
+  // And a second finger, or a window that is left.
+  await drag(second, start.villain);
+  if (touch) await press.second({ x: 40, y: size.height - 40 });
+  else await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  expect(await aimOf(page)).toBeNull();
+  await press.up();
+  await page.waitForTimeout(300);
+  expect(await cast(page)).toEqual(thwarted);
+
   await drag(second, start.villain);
   expect(await aimOf(page)).toMatchObject({ words: { power: "attack", allowed: true } });
   await press.up();
@@ -162,6 +183,29 @@ export async function dragsATurn(
   await press.up();
   expect(await cast(page)).toEqual(attacked);
   expect(errors).toEqual([]);
+}
+
+/** Large cards make a table taller than its window: what shows of a row is enough to drag from and to drop on. */
+export async function dragsAcrossATallTable(page: Page, layout: string): Promise<void> {
+  await page.addInitScript(() => {
+    const settings = JSON.parse(localStorage.getItem("mc-settings") ?? "{}") as object;
+    localStorage.setItem("mc-settings", JSON.stringify({ ...settings, cardSize: "large" }));
+  });
+  await open(page, layout, { width: 1440, height: 900 });
+  const start = await cast(page);
+  const press = await pointer(page, false);
+  const [hero, villain] = [await middle(page, start.hero), await middle(page, start.villain)];
+  await press.down(hero);
+  for (const step of [20, 40, 80]) await press.move({ x: hero.x + step, y: hero.y - 4 });
+  await press.move(villain);
+  await page.waitForTimeout(60);
+  expect(await aimOf(page)).toMatchObject({
+    source: start.hero,
+    over: start.villain,
+    words: { power: "attack", allowed: true },
+  });
+  await press.up();
+  await waitFor(async () => (await cast(page)).tired.includes(start.hero), "the hero to attack");
 }
 
 /** A finger on a phone drags nothing: its table scrolls, and its cards are pressed. */
