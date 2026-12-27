@@ -92,6 +92,11 @@ export interface TableLayout {
    */
   villainPhase?(formFactor: FormFactor): "beside" | "foot" | null;
   /**
+   * The width under which this layout takes another shape. A villain phase docked beside the table, which widens to ask
+   * something, stops there, so the table never changes shape partway through a phase. Left out: the usual 600.
+   */
+  readonly narrowest?: number;
+  /**
    * How the table comes in when a player switches to this layout: called once the old table has faded, with the new one
    * just drawn on `scene`. It puts what it moves at the start straight away, plays it, and returns what ends it at once
    * with everything in place (a redraw, or another pick partway). It is over within 1.5 seconds. Never called with
