@@ -12,6 +12,6 @@ export const MUSIC_FEATURE = defineFeature<MusicEventDetail>(MUSIC_EVENT, {
     commit: ["boolean"],
   },
   step: {
-    direction: oneOfAt<MusicEventDetail, "step", "direction">()([1, -1]),
+    direction: oneOfAt<MusicEventDetail, "step", "direction">()([-1, 1]),
   },
 });

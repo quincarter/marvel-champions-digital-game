@@ -5,7 +5,7 @@ import { ROOM_SERVER_EVENT, type RoomServerEventDetail } from "./mc-room-server-
 /** The feature event name and the payload each of its types carries (the compiler checks it against RoomServerEventDetail). */
 export const ROOM_SERVER_FEATURE = defineFeature<RoomServerEventDetail>(ROOM_SERVER_EVENT, {
   choose: {
-    mode: oneOfAt<RoomServerEventDetail, "choose", "mode">()(["official", "custom"]),
+    mode: oneOfAt<RoomServerEventDetail, "choose", "mode">()(["custom", "official"]),
   },
   input: {
     text: ["string"],

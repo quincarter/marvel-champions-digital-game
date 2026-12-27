@@ -16,16 +16,16 @@ export const MOD_STORE_FEATURE = defineFeature<ModStoreEventDetail>(MOD_STORE_EV
   },
   clear: {},
   "update-all": {
-    action: oneOfAt<ModStoreEventDetail, "update-all", "action">()(["stop", "update-all", "show-failed"]),
+    action: oneOfAt<ModStoreEventDetail, "update-all", "action">()(["show-failed", "stop", "update-all"]),
   },
   bulk: {
     action: oneOfAt<ModStoreEventDetail, "bulk", "action">()([
-      "select",
       "install-all",
       "install-selected",
+      "select",
       "select-all",
-      "select-none",
       "select-cancel",
+      "select-none",
       "show-failed-installs",
     ]),
   },
@@ -49,11 +49,11 @@ export const MOD_STORE_FEATURE = defineFeature<ModStoreEventDetail>(MOD_STORE_EV
   },
   "pack-action": {
     action: oneOfAt<ModStoreEventDetail, "pack-action", "action">()([
-      "remove",
-      "install",
-      "update",
-      "confirm-remove",
       "cancel-remove",
+      "confirm-remove",
+      "install",
+      "remove",
+      "update",
     ]),
   },
   card: {

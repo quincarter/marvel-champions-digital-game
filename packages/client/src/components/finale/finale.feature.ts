@@ -5,9 +5,9 @@ import { FINALE_EVENT, type FinaleEvent } from "./finale.types.js";
 /** The feature event name and the payload each of its types carries (the compiler checks it against FinaleEvent). */
 export const FINALE_FEATURE = defineFeature<FinaleEvent>(FINALE_EVENT, {
   back: {},
-  retry: {},
   expert: {},
+  page: {},
   primary: {},
   reread: {},
-  page: {},
+  retry: {},
 });
