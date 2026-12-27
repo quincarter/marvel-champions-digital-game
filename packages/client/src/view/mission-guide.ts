@@ -93,7 +93,7 @@ const DROPPED_HEADING = /^(SCENARIO #\d.*|CAMPAIGN INSTRUCTIONS|SUGGESTED PLAY A
 const MODE_HEADING = /^SCENARIO #\d .*\b(SINGLE GROUP MODE|EPIC MULTIPLAYER MODE|RULES FOR BOTH MODES)$/;
 /** Labels of a picture of the campaign log, page numbers read as text, and the transcription's own notes. */
 const DROPPED_PARAGRAPH =
-  /^(In the (campaign log|reputation track):|[\d\s]+|Transcriber's note:.*|© MARVEL\..*|EXPERIMENTAL\. WEAPON\.|Attach to the villain\.)$/i;
+  /^(In the (campaign log|reputation track):|[\d\s]+|Transcriber's note:.*|© MARVEL\..*|Continue the registration vs\..*|EXPERIMENTAL\. WEAPON\.|Attach to the villain\.)$/i;
 /** Stands over the last steps of a list (MC27 p. 17). */
 const OPTIONAL = /^Optional:$/;
 const EXPERT_RULES = /^EXPERT CAMPAIGN RULES$/i;

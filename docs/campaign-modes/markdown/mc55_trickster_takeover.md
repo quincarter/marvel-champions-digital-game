@@ -322,7 +322,7 @@ The villain Loki, God of Lies, and main scheme Worlds Collide are placed togethe
 
 Some card abilities may place shatter counters on an Avatar of Loki villain. These represent the psionic strain on Loki as the battle unfolds, with his crumbling plans forcing the God of Lies to expend an even greater amount of mental energy to maintain his illusion. 
 
-Shatter counters remain on an Avatar of Loki villain until that villain would be defeated and flips to its other side (see ”Tracking Damage on Loki, God of Lies” on page 20). Additionally, if one Avatar of Loki villain swaps with another, any shatter counters on the previous villain transfer to the new villain (see ”Swapping Avatars of Loki” on page 19).
+Shatter counters remain on an Avatar of Loki villain until that villain would be defeated and flips to its other side (see “Tracking Damage on Loki, God of Lies” on page 20). Additionally, if one Avatar of Loki villain swaps with another, any shatter counters on the previous villain transfer to the new villain (see “Swapping Avatars of Loki” on page 19).
 
 ---
 

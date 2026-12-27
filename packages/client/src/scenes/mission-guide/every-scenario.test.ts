@@ -1,7 +1,7 @@
 /**
  * The Mission guide of every scenario in the game, as each place that opens it asks for it (the setup screen and Pause of
- * a one-off game, and the Briefing and Pause of a campaign), in English and Spanish. A scenario whose guide opens empty,
- * or on a phone on a contents list of one row, fails here.
+ * a one-off game, and the Briefing and Pause of a campaign), in English and Spanish. A scenario whose guide opens empty
+ * fails here; the Ultron test covers a phone's contents list of one row.
  */
 import { campaignDefinitionOf } from "@mc/cards";
 import type { Scenario } from "@mc/content";
@@ -12,6 +12,7 @@ import { bookById, loadBook, loadBookPages } from "../../content/books.js";
 import { CARDS_BY_ID, POOL_SCENARIOS } from "../../content/pool.js";
 import { useEnglish, useSpanish } from "../../i18n/test-language.js";
 import { t } from "../../i18n/translate.js";
+import { cardTextDisplay } from "../../view/card-text-display.js";
 import { loadCardText } from "../../view/card-text.js";
 import type { BookSection } from "../../view/book-model.js";
 import {
@@ -68,6 +69,24 @@ const oneOff = (scenario: Scenario): MissionGuideData => {
   return { scenarioId: idOf(scenario), campaignId: null, ...(stages ? { mainSchemeStageIds: stages } : {}) };
 };
 
+/** What is printed on the setup side of every main scheme the scenario's record names, wherever it names it. */
+function schemeSetupsOf(scenario: Scenario): string[] {
+  const stageIds = oneOff(scenario).mainSchemeStageIds;
+  const ids = new Set(JSON.stringify(scenario).match(/(?<=")[^"]+(?=")/g));
+  return [...ids].flatMap((id) => {
+    const card = CARDS_BY_ID.get(id);
+    if (card?.type !== "main_scheme") return [];
+    return card.stages
+      .filter((stage) => !stageIds || !stage.printedCardId || stageIds.includes(stage.printedCardId as string))
+      .flatMap((stage) =>
+        cardTextDisplay(stage.aSide.text.current)
+          .split("\n")
+          .map((line) => line.trim())
+          .filter((line) => line !== ""),
+      );
+  });
+}
+
 const CAMPAIGN_ISSUES = Object.keys(CAMPAIGN_RECORDS).flatMap((id) =>
   (campaignDefinitionOf(id)?.graph.nodes ?? []).flatMap((node) =>
     node.scenario.kind === "fixed"
@@ -111,7 +130,9 @@ describe.each(["en", "es"] as const)("every scenario's Mission guide (%s)", (lan
         const sections = await sectionsOf(scenario, oneOff(scenario), lang, bookIn);
         expectReadable(sections);
         const titles = sections!.map((section) => section.title);
-        expect(titles).toContain(t("missionGuide.schemeSetup"));
+        const setup = sections!.find((section) => section.title === t("missionGuide.schemeSetup"));
+        const shown = setup?.blocks.map((block) => block.text);
+        if (lang === "en") expect(shown).toEqual(expect.arrayContaining(schemeSetupsOf(scenario)));
         if (bookIn && !NO_INSERT.has(idOf(scenario))) expect(titles).toContain(t("missionGuide.mission"));
       }
     },

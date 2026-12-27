@@ -135,16 +135,20 @@ export class MissionGuideOverlay extends OverlayScene<"mc-reader-page"> {
         this.#rulebook = rulebook;
         this.#loading = false;
         this.#tocFromTop = true;
-        // Only now does the list shift: the open guide section (their titles differ) is found again.
-        this.#draw(this.#chosen ? (this.#sections?.[this.#current]?.title ?? null) : null);
+        this.#redrawKeepingPlace();
       },
       () => {
         if (visit !== this.#visit) return;
         this.#loading = false;
         this.#failed = true;
-        this.#draw();
+        this.#redrawKeepingPlace();
       },
     );
+  }
+
+  /** The load's end shifts the list, whichever way it went: the open guide section (their titles differ) is found again. */
+  #redrawKeepingPlace(): void {
+    this.#draw(this.#chosen ? (this.#sections?.[this.#current]?.title ?? null) : null);
   }
 
   #heard(detail: ReaderEventDetail): void {

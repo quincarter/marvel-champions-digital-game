@@ -998,7 +998,7 @@ Special thanks to Michael Boggs and José Guzmán.
 
 #### **FREQUENTLY ASKED QUESTIONS** 
 
-###### **Q. What happens in competitive mode if the enemy leader has the same card title as my identity or ally?** 
+**Q. What happens in competitive mode if the enemy leader has the same card title as my identity or ally?** 
 
 A. It does not matter if the enemy leader or a minion shares the same card title as a character you control. The unique rule only applies to friendly characters in competitive mode. This includes your leader but NOT any minions in your leader’s encounter deck. 
 
@@ -1006,11 +1006,11 @@ A. It does not matter if the enemy leader or a minion shares the same card title
 
 A. No. Each team builds their scenario independently of each other. 
 
-###### **Q. What happens if I reveal stage II of the enemy leader during the villain phase?** 
+**Q. What happens if I reveal stage II of the enemy leader during the villain phase?** 
 
 A. Resolve the stage II leader’s “ **When Revealed** ” ability, dealing a facedown encounter card to each player on your team. Their leader cannot take any more damage until the end of the villain phase. 
 
-###### **Q. Do I shuffle my identity’s obligation into the encounter deck during competitive play?** 
+**Q. Do I shuffle my identity’s obligation into the encounter deck during competitive play?** 
 
 A. Yes. Obligations are still shuffled into the encounter deck during setup when playing in competitive mode. 
 
@@ -1018,7 +1018,7 @@ A. Yes. Obligations are still shuffled into the encounter deck during setup when
 
 A. Yes it does. This can cause Captain Marvel to attack that leader. 
 
-###### **Q. What happens to a minion with Drafted (#80) attached when it’s defeated in competitive mode?** 
+**Q. What happens to a minion with Drafted (#80) attached when it’s defeated in competitive mode?** 
 
 A. Place that minion in the discard pile of the encounter deck it originated from and do the same with Drafted. 
 

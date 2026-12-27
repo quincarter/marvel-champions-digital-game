@@ -143,7 +143,7 @@ export function missionStageIdsOf(
   game: GameState | null,
   scenario: Scenario | null,
 ): readonly string[] | undefined {
-  // A Competitive game's two teams play different picks, held per team: all are listed.
+  // A Competitive team builds its scenario in secret for the other: the guide lists all, never what was picked.
   if (!config || config.competitive) return undefined;
   const reveal = blindRevealOf(config, game);
   if (reveal && !reveal.stage2Reached) return undefined;
@@ -186,6 +186,8 @@ export function missionSchemesOf(
 ): readonly MissionScheme[] {
   if (!scenario) return [];
   const ids = new Set<string>([
+    // God of Lies' Worlds Collide, in a game area of its own: its setup is resolved first (MC55 p. 10).
+    ...(scenario.neutralCards ? [scenario.neutralCards.mainSchemeCardId as string] : []),
     scenario.mainSchemeCardId as string,
     ...((scenario.mainSchemeChoice?.cardIds ?? []) as readonly string[]),
   ]);

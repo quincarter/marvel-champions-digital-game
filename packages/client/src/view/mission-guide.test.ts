@@ -103,7 +103,7 @@ describe("the mission guide", () => {
       expect(words, scenario).toContain("refer to the players on the team you are playing against");
       expect(words, scenario).toContain("TIE-BREAK CONDITIONS");
       expect(words, scenario).toContain("Obligations are still shuffled into the encounter deck");
-      expect(words, scenario).not.toContain("© MARVEL");
+      expect(words, scenario).not.toMatch(/© MARVEL|scenario pack!/);
       expect(words, scenario).not.toContain("cannot be resolved");
     }
   });

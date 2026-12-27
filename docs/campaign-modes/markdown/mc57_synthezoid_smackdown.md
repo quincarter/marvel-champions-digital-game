@@ -421,6 +421,6 @@ Bret Banger, Chet Banger, Tanner Barth, Sterling Beck, Gilles Belhassen, Stépha
 ## Page 20: Page 20 Rules
 *Source: mc57_rulebook-web.pdf (Page 20 of 20)*
 
-**continuE thE rEgiStration vS. rESiStancE conFlict with thE civil war ExPanSion!**
+**Continue the registration vs. resistance conflict with the Civil War expansion!**
 
 ---
