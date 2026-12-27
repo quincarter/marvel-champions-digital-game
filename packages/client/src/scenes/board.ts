@@ -1327,6 +1327,9 @@ export class BoardScene extends Phaser.Scene {
     });
     // Target outcomes arrive after the panel is up: one redraw a batch, and a card in flight draws them as it lands.
     const previewsOff = onPreviewAnswers(() => {
+      // A dragged arrow says them too, with no need of the table being drawn.
+      this.#controller.forgetDragStart();
+      if (this.#aim?.live) this.#renderAim();
       if (this.#controller.selection.kind === "targeting" && !this.#motion.loose.running)
         this.#swap.drawWhenStill(() => this.#draw());
     });

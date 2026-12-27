@@ -2,7 +2,7 @@
  * A hero or an ally dropped on a target (issue #1341) goes on where a target picked any other way does: the cost still
  * to choose, the points still to place, or the command. Real content and real sessions, like the tests of those flows.
  */
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { cardsInPlay, type InstanceId } from "@mc/engine";
 import { LocalEngineHost } from "../../engine/local-host.js";
 import { defaultGuidePrefs, withLevel } from "../../guide/guide-prefs.js";
@@ -15,6 +15,7 @@ import { startStrengthInNumbersDevGame } from "../../store/dev-in-play-cost-game
 import { SessionStore } from "../../store/session-store.js";
 import type { BoardModel } from "../../view/board-model.js";
 import type { Highlights } from "../../view/highlights.js";
+import { PREVIEW_PENDING, setPreviewSource } from "../../view/previews.js";
 import { BoardController, type BoardControllerHost } from "./controller.js";
 
 class NoopWorker {
@@ -44,6 +45,8 @@ async function open(start: (store: SessionStore) => Promise<unknown>) {
   return { controller: new BoardController(host()), dispatch: vi.spyOn(store, "dispatch") };
 }
 
+afterEach(() => setPreviewSource());
+
 beforeEach(() => {
   appSession().settings = defaultSettings();
   resetGuidePrefsCacheForTests();
@@ -62,6 +65,21 @@ describe("Giant Wasp, whose attack can be divided", () => {
       { targetInstanceId: second, amount: 1 },
     ]);
     expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  test("the arrow says an outcome once it is known", async () => {
+    const { controller } = await open(startGiantWaspDevGame);
+    const [first] = mercenaries(store.state.game!) as [InstanceId, InstanceId];
+    const said = () => {
+      const start = controller.dragStart(wasp());
+      return start?.kind === "aim" ? start.aim.targets.get(first)!.lines : [];
+    };
+    setPreviewSource(() => null);
+    expect(said()).toContain(PREVIEW_PENDING);
+    setPreviewSource();
+    controller.forgetDragStart();
+    expect(said()).not.toContain(PREVIEW_PENDING);
+    expect(said().join()).toMatch(/HP/);
   });
 
   test("nothing is dragged while something else is being decided, and a drop then does nothing", async () => {

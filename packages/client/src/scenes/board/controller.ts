@@ -1118,6 +1118,11 @@ export class BoardController {
     return this.#dragStarted;
   }
 
+  /** Outcomes asked for have arrived: the next `dragStart` is worked out with them. */
+  forgetDragStart(): void {
+    this.#dragAbout = [];
+  }
+
   /** A guided step holds back every move a drag could make: the press counts as one on anything else it holds back. */
   dragHeldBack(): boolean {
     if (this.#guideGate.allowsAction("attack") || this.#guideGate.allowsAction("thwart")) return false;
