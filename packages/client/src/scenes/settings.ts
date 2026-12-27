@@ -6,8 +6,8 @@
  * caller with no paused game to attach them to (Title), and Pause offers it too, full-screen. `Back` or Escape always just
  * `this.scene.stop()`s this overlay, so it returns to whichever scene launched it without needing to know which.
  *
- * **The screen is one custom element**, `mc-settings-page` (`views/settings/`): the ink `mc-top-bar` with the search
- * toggle, the tab rail (or the search field), and one scrolling body of the tab's sections (`components/settings/`: each row
+ * **The screen is one custom element**, `mc-settings-page` (`views/settings/`): an ink bar with the search toggle
+ * and Close, the tabs (or the search field) on it, and one scrolling paper page of the tab's sections (`components/settings/`: each row
  * is the generic switch row, choice strip or tile strip of `@mc/ui`) or, with something typed, what the search found. Every
  * row, its wording and what its controls do is `scenes/settings/settings-items.ts`; the wording is `view/settings-rows.ts`'s.
  * This scene keeps the press shield, the entrance and exit, the focus route (its ring drawn in the panel layer), the search
@@ -187,7 +187,7 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
     // In the desktop app a resize can also be a move to another monitor, whose sizes the Resolution row lists.
     const onResize = (): void => {
       this.#draw();
-      // A turned phone can move Sound off its tab.
+      // A turned phone or a resized window can show other rows (Card hover, Inspect card).
       this.#refreshSearch();
       if (hasDesktopWindow()) void refreshDesktopMonitor().then(() => this.#redrawIfOpen());
     };
@@ -446,10 +446,12 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
       phone,
       bar: {
         title: t("settings.title"),
-        backLabel: phone ? "◂" : "◂ " + t("guide.back"),
+        backLabel: t(phone ? "common.close" : "settings.close"),
         backGlyph: hintGlyphOf(this.#glyphs.glyph("back", ["cancel"], "ink", 44)),
+        // Y opens the search on a pad only: the keyboard's Inspect key does not (`onInspect`).
         searchLabel: t("settings.searchPlaceholder"),
-        searchGlyph: hintGlyphOf(this.#glyphs.glyph("search", ["inspect"], "ink", 22)),
+        searchGlyph:
+          inputDevice().mode === "pad" ? hintGlyphOf(this.#glyphs.glyph("search", ["inspect"], "ink", 22)) : null,
       },
       searchOpen: this.#searchOpen,
       search: { value: this.#query, placeholder: t("settings.searchPlaceholder"), clearLabel: t("decks.clearSearch") },

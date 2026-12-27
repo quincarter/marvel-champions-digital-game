@@ -1,5 +1,6 @@
 import { css } from "lit";
 import { PressBaseStyles } from "../../../shared/press/press.styles.js";
+import { PageRowStyles } from "../../../shared/styles/page-row.styles.js";
 
 export const McSwitchRowStyles = [
   PressBaseStyles,
@@ -80,5 +81,34 @@ export const McSwitchRowStyles = [
       outline-style: dashed;
       opacity: 0.55;
     }
+    /* On a paper page: one ink frame, filled with ink when on and white when off. */
+    :host([page]) .row {
+      min-height: 44px;
+      padding: 0;
+      gap: 16px;
+    }
+    :host([page]) .switch {
+      width: auto;
+      min-width: 72px;
+      height: 40px;
+      padding: 0 10px;
+      background: var(--mc-fill-card);
+      color: var(--mc-text-ink);
+      outline: 2px solid var(--mc-line-ink);
+      outline-offset: -2px;
+      box-shadow: none;
+      font-size: 14px;
+      letter-spacing: 0.04em;
+    }
+    :host([page][on]) .switch {
+      background: var(--mc-fill-ink);
+      color: var(--mc-text-paper);
+    }
+    :host([page][unavailable]) .switch {
+      background: transparent;
+      color: var(--mc-text-ink);
+      outline-style: dashed;
+    }
   `,
+  PageRowStyles,
 ];

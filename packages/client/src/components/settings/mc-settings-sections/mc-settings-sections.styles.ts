@@ -3,13 +3,20 @@ import { css } from "lit";
 export const McSettingsSectionsStyles = css`
   :host {
     display: block;
-    color: var(--mc-text-paper);
+    color: var(--mc-text-ink);
   }
   section {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    margin-bottom: 18px;
+    margin-bottom: 28px;
+  }
+  mc-section-heading {
+    --mc-heading-size: 30px;
+    --mc-heading-rule: transparent;
+  }
+  /* The last row of a section has no row under it to be parted from. */
+  section > :last-child {
+    border-bottom: 0;
   }
   mc-segments {
     --segments-width: 420px;

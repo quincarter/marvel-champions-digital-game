@@ -44,5 +44,27 @@ export const McSearchResultsStyles = [
       line-height: 1.3;
       opacity: 0.8;
     }
+    /* On a paper page: ink words at the page's sizes. */
+    :host([page]) {
+      color: var(--mc-text-ink);
+    }
+    :host([page]) .note {
+      font-size: 16px;
+    }
+    :host([page]) .heading {
+      font-size: 14px;
+      letter-spacing: 0.08em;
+    }
+    :host([page]) :is(.choice-title, .result-title) {
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 0;
+      text-transform: none;
+      opacity: 1;
+    }
+    :host([page]) :is(.choice-detail, .result-detail, .place) {
+      font-size: 14px;
+      opacity: 0.85;
+    }
   `,
 ];

@@ -42,13 +42,16 @@ export const McLinkRowStyles = [
     :host([tone="flat"]) {
       color: var(--mc-text-paper);
     }
-    :host([tone="flat"]) .row {
+    :host(:is([tone="flat"], [tone="page"])) .row {
       background: none;
       border: 0;
-      border-bottom: 1px solid color-mix(in srgb, var(--mc-line-paper) 25%, transparent);
+      border-bottom: 1px solid color-mix(in srgb, var(--link-row-line, var(--mc-line-paper)) 25%, transparent);
       min-height: var(--row-height, 52px);
       padding: 6px 4px 6px 0;
       gap: 8px;
+    }
+    :host([tone="page"]) {
+      --link-row-line: var(--mc-line-ink);
     }
     :host([compact]) .row {
       justify-content: center;

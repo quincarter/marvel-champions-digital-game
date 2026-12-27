@@ -15,7 +15,7 @@ async function mount(): Promise<McSettingsShell> {
   return el;
 }
 
-const bar = (el: McSettingsShell): HTMLElement => el.shadowRoot!.querySelector<HTMLElement>("mc-top-bar")!;
+const bar = (el: McSettingsShell) => el.shadowRoot!.querySelector("mc-top-bar")!;
 
 describe("mc-settings-shell", () => {
   it("frames the bar, the tabs slot and one scrolling body holding the content", async () => {
@@ -53,6 +53,29 @@ describe("mc-settings-shell", () => {
     expect(back).not.toHaveBeenCalled();
     // It bubbles on to whoever owns it.
     expect(press).toHaveBeenCalledTimes(1);
+  });
+
+  it("in the page look, closes from one worded button at the bar's end, and the bar draws no × of its own", async () => {
+    const el = await mount();
+    const stops = () => [
+      ...bar(el).querySelectorAll('[data-stop="back"]'),
+      ...bar(el).shadowRoot!.querySelectorAll("mc-chip, mc-hint-button"),
+    ];
+    expect(stops().map((stop) => stop.localName)).toEqual(["mc-chip"]);
+    el.look = "page";
+    el.backLabel = "Close settings";
+    await el.updateComplete;
+    await bar(el).updateComplete;
+    expect(stops().map((stop) => stop.localName)).toEqual(["mc-hint-button"]);
+    const close = bar(el).querySelector<HTMLElementTagNameMap["mc-hint-button"]>('[data-stop="back"]')!;
+    expect(close.label).toBe("Close settings");
+    const back = vi.fn();
+    const press = vi.fn();
+    el.addEventListener("mc-shell-back", back);
+    el.addEventListener("mc-press", press);
+    close.click();
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(press).not.toHaveBeenCalled();
   });
 
   it("fixed leaves scrolling to the content", async () => {

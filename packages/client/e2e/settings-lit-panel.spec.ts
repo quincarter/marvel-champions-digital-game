@@ -102,3 +102,37 @@ test("a tap flips a switch; a swipe that lifts over one only scrolls", async ({ 
     5000,
   );
 });
+
+test("all six tabs fit on the bar, open their own page and leave nothing off the side, and Close closes", async ({
+  page,
+}, info) => {
+  const phone = info.project.name === "phone";
+  // The narrowest phone the game is laid out for.
+  if (phone) await page.setViewportSize({ width: 375, height: 667 });
+  await openApp(page, "screen=settings", { landing: "SettingsOverlay" });
+  await expect(body(page)).toBeVisible();
+  const press = async (stop: string) => {
+    const target = body(page).locator(`[data-stop="${stop}"]`);
+    if (phone) await target.tap();
+    else await target.click();
+  };
+  const tabs = body(page).locator('mc-tab-rail [data-stop^="tab:"]');
+  await expect(tabs).toHaveCount(6);
+  const width = page.viewportSize()!.width;
+  for (const box of await Promise.all((await tabs.all()).map((tab) => tab.boundingBox()))) {
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+  }
+
+  for (const id of ["cards", "display", "sound", "guide", "more", "gameplay"]) {
+    await press(`tab:${id}`);
+    await expect(body(page).locator(`[data-stop="tab:${id}"]`)).toHaveJSProperty("selected", true);
+    const spill = await body(page)
+      .locator('[data-key="settings-body"]')
+      .evaluate((element) => element.scrollWidth - element.clientWidth);
+    expect(spill, `${id} runs off the side`).toBeLessThanOrEqual(0);
+  }
+
+  await press("back");
+  await expect(body(page)).toHaveCount(0);
+});

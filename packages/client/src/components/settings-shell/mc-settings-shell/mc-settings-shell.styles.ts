@@ -54,6 +54,46 @@ export const McSettingsShellStyles = css`
       height: auto;
     }
   }
+  /* The page look (Settings): a framed page over the dimmed table, under an ink bar and its tabs. */
+  :host([look="page"]) {
+    --shell-gutter: 34px;
+    --mc-dialog-scrim: 85;
+    --mc-overlay-margin: 30px;
+    --mc-top-bar-title-size: 38px;
+    --mc-top-bar-pad: 28px;
+  }
+  :host([look="page"][compact]) {
+    --shell-gutter: 14px;
+    --mc-overlay-margin: 0;
+    --mc-overlay-border: 0;
+    --mc-top-bar-title-size: 28px;
+    --mc-top-bar-pad: 14px;
+  }
+  :host([look="page"]) .bar {
+    --mc-top-bar-height: 76px;
+    border-bottom: 0;
+  }
+  :host([look="page"][compact]) .bar {
+    --mc-top-bar-height: 60px;
+  }
+  .close {
+    --mc-button-size: 14.5px;
+  }
+  :host([look="page"]) .body {
+    background: var(--mc-fill-paper);
+    color: var(--mc-text-ink);
+    scrollbar-color: var(--mc-line-ink) transparent;
+  }
+  @container mc-screen (max-width: 1100px) {
+    :host([look="page"]:not([compact])) {
+      --mc-overlay-margin: 16px;
+    }
+  }
+  @container mc-screen (max-height: 560px) {
+    :host([look="page"][compact]) .bar {
+      --mc-top-bar-height: 48px;
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
     * {
       transition: none !important;

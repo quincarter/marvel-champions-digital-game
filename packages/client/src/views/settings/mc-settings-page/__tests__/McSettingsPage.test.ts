@@ -38,6 +38,8 @@ describe("mc-settings-page", () => {
     expect(bar(el)).not.toBeNull();
     for (const tag of ["mc-tab-rail", "mc-search-toggle", "mc-settings-sections"])
       expect(root.querySelector(tag), tag).not.toBeNull();
+    // Tabs on the ink bar, joined to the paper page under them.
+    expect(root.querySelector("mc-tab-rail")!.look).toBe("page");
     expect(root.querySelector("mc-search-field")).toBeNull();
     expect(el.scroller).not.toBeNull();
   });
@@ -57,7 +59,7 @@ describe("mc-settings-page", () => {
     const heard = vi.fn();
     el.addEventListener("mc-settings", (event) => heard((event as CustomEvent).detail));
     const root = el.shadowRoot!;
-    bar(el).dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true }));
+    bar(el).querySelector<HTMLElement>('[data-stop="back"]')!.click();
     root
       .querySelector("mc-search-toggle")!
       .dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true }));
