@@ -7,8 +7,8 @@ import { McSearchToggleStyles } from "./mc-search-toggle.styles.js";
 /**
  * # Search toggle
  * A square button with a magnifier that shows or hides a search field (a phone's roster gets the row back). On while the
- * field is shown or holds text. A tap raises `mc-press`; so does a focus stop's `click()`. A touch never moves the browser's
- * focus onto the button: the field it opens wants the caret.
+ * field is shown or holds text. A tap raises `mc-press`; so does a focus stop's `click()`. A touch never moves the
+ * browser's focus onto the button: the field it opens wants the caret.
  *
  * @element mc-search-toggle
  * @attr label - The accessible name, already translated.
@@ -30,8 +30,9 @@ export class McSearchToggle extends LitElement {
     super();
     this.label = "";
     this.selected = false;
-    // A touch sends mouse events after the tap (at `pointerup`), and they would take the caret back out of the field just
-    // opened. Cancelled here, they are never sent; the client's touch guard keeps `mousedown` itself from reaching us.
+    // A touch sends mouse events after the tap (at `pointerup`), and they would take the caret back out of the field
+    // just opened. Cancelled here, they are never sent; the client's touch guard keeps `mousedown` itself from reaching
+    // us.
     this.addEventListener("touchend", (event) => {
       if (event.cancelable) event.preventDefault();
     });

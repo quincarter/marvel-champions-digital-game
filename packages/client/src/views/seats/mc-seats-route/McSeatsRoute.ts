@@ -190,7 +190,6 @@ export class McSeatsRoute extends SignalWatcher(McRoutePage) {
         // Every wait settles: true once the next draw has settled, false once this visit ended before it.
         afterDraw: () => this.#drawWaiters.next(() => visit.alive),
         size: () => this.size,
-        typed: () => this.#searchField()?.text ?? null,
         focusSearch: () =>
           visit.run(() => {
             focusCtl.focus("hero-search");
@@ -219,7 +218,6 @@ export class McSeatsRoute extends SignalWatcher(McRoutePage) {
     visit.add(() => scene.events.off("shutdown", keepScroll));
     wirePage(this, (target, type, fn) => visit.listen(target, type, fn), {
       seats: (detail) => !seats.leaving && seats.actions.onSeats(detail),
-      typing: () => undefined,
       hover: (id) => seats.hover(id),
     });
     visit.add(

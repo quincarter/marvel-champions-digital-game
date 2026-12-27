@@ -305,8 +305,8 @@ export interface SettingsTab {
 }
 
 /**
- * Which sections each tab shows, left to right. Labels stay short ("Game", not "Gameplay"). The same six on every screen,
- * phones included (#659). A tab with two sections heads each one; a tab with one doesn't repeat its own name.
+ * Which sections each tab shows, left to right. Labels stay short ("Game", not "Gameplay"). The same six on every
+ * screen, phones included (#659). A tab with two sections heads each one; a tab with one doesn't repeat its own name.
  */
 const TAB_SECTIONS: readonly {
   readonly id: SettingsTabId;

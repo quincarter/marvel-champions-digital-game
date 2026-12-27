@@ -12,8 +12,8 @@ import { McGlyphHintStyles } from "./mc-glyph-hint.styles.js";
  * @element mc-glyph-hint
  * @prop glyph - What to draw (`ControlGlyph`), or none.
  * @attr place - inside | left (reflected from the glyph).
- * @attr steady - In a line beside other controls: keeps an open glyph's room once there has been a glyph, folded or gone, so
- *   they do not move.
+ * @attr steady - In a line beside other controls: keeps an open glyph's room once there has been a glyph, folded or
+ *   gone, so they do not move.
  * @attr drawn - Reflected: it holds a glyph, or the room of one.
  */
 export class McGlyphHint extends LitElement {

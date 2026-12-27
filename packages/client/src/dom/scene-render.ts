@@ -18,8 +18,8 @@ export interface SceneRenderOptions extends Omit<SettleOptions, "signal"> {
  * `render(page, done)` starts a turn. It ends the previous turn (its wait is aborted, not left to time out), and calls
  * `done` only when the page settled and the turn is still the latest and the scene still alive. `after(page, fn)` gives a
  * later step (a focus after a render) the same rule: it runs `fn` only if the turn it was asked in is current and settled.
- * `next(fn)` is for a request that must outlive its own turn (put the ring on the row a search result opened): it is kept
- * through turns that are overtaken and runs once, after the `done` of the next one that settles.
+ * `next(fn)` is for a request that must outlive its own turn (put the ring on the row a search result opened): it is
+ * kept through turns that are overtaken and runs once, after the `done` of the next one that settles.
  * `close()` ends the current turn and any later one; call it from the scene's shutdown.
  *
  * Each turn has one lifetime signal, shared by its `render` wait and every `after` asked during it: it aborts when a newer
@@ -71,8 +71,8 @@ export class SceneRender {
 
   /**
    * Runs `fn` once, after the next turn that settles, however many are overtaken first. The latest request replaces an
-   * earlier one and `null` drops it; so do a turn that failed to settle, `cancel()` and `close()`, so it never runs on a
-   * later, unrelated render.
+   * earlier one and `null` drops it; so do a turn that failed to settle, `cancel()` and `close()`, so it never runs on
+   * a later, unrelated render.
    */
   next(fn: (() => void) | null): void {
     this.#next = this.#closed ? null : fn;

@@ -141,8 +141,9 @@ function lineAboveOrBelow<K>(
 }
 
 /**
- * One arrow press on a page of rows under a bar and tabs that stay put (Settings), or null when nothing lies that way. Its
- * rows hold their controls at one side or across the whole width, so the nearest stop on screen is often not the next one:
+ * One arrow press on a page of rows under a bar and tabs that stay put (Settings), or null when nothing lies that way.
+ * Its rows hold their controls at one side or across the whole width, so the nearest stop on screen is often not the
+ * next one:
  *
  * - Up and Down go line by line through the whole page, seen or not, and leave it only at its ends.
  * - Left and Right keep to the line they are on and end with it. What is hidden behind the bar is not beside it.

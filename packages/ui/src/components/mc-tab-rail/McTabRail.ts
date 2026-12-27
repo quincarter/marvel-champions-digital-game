@@ -16,9 +16,9 @@ import { McTabRailStyles } from "./mc-tab-rail.styles.js";
  * @prop tabs - The cells, in order (`TabRailTab`).
  * @attr selected - The chosen tab's id.
  * @attr prefix - Put before a tab's id in its cell's `data-key` and in the key `mc-activate` reports ("tab:").
- * @attr look - `rail` (the recessed strip, the default) or `page`: tabs on an ink bar over a paper page, each as wide as its
- *   word needs, the chosen one the page's own paper (`mc-button` kind `tab`). When they don't all fit, every word is set
- *   smaller by the same amount (down to 8px), so no tab is cut or smaller than its neighbours.
+ * @attr look - `rail` (the recessed strip, the default) or `page`: tabs on an ink bar over a paper page, each as wide
+ *   as its word needs, the chosen one the page's own paper (`mc-button` kind `tab`). When they don't all fit, every
+ *   word is set smaller by the same amount (down to 8px), so no tab is cut or smaller than its neighbours.
  * @attr size - The cells' label size in px (0 keeps the button's own).
  * @fires mc-activate - A tap on an available cell: `detail.key` is `prefix + id`, `detail.id` the tab's id.
  */

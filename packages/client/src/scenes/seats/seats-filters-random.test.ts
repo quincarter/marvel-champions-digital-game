@@ -9,7 +9,6 @@ const view = (over: Partial<FiltersView>): FiltersView =>
     behindButton: false,
     folded: true,
     searchOpen: false,
-    typed: null,
     tipAspect: null,
     randomAvailable: false,
     rankedFor: null,

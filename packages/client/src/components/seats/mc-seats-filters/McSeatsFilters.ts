@@ -47,7 +47,7 @@ export class McSeatsFilters extends SeatsElement {
     this.anchor = null;
   }
 
-  /** The search field, for its caret and what is typed in it: the one the shared search bar draws. */
+  /** The search field, for its caret: the one the shared search bar draws. */
   get searchField(): McSearchField | null {
     return this.renderRoot.querySelector<McSearchBar>("mc-search-bar")?.field ?? null;
   }

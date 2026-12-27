@@ -7,11 +7,12 @@
  * `this.scene.stop()`s this overlay, so it returns to whichever scene launched it without needing to know which.
  *
  * **The screen is one custom element**, `mc-settings-page` (`views/settings/`): an ink bar with the search toggle
- * and Close, the tabs (or the search field) on it, and one scrolling paper page of the tab's sections (`components/settings/`: each row
- * is the generic switch row, choice strip or tile strip of `@mc/ui`) or, with something typed, what the search found. Every
- * row, its wording and what its controls do is `scenes/settings/settings-items.ts`; the wording is `view/settings-rows.ts`'s.
- * This scene keeps the press shield, the entrance and exit, the focus route (its ring drawn in the panel layer), the search
- * worker, the Resolution row's pending pick and the screens it opens.
+ * and Close, the tabs (or the search field) on it, and one scrolling paper page of the tab's sections
+ * (`components/settings/`: each row is the generic switch row, choice strip or tile strip of `@mc/ui`) or, with
+ * something typed, what the search found. Every row, its wording and what its controls do is
+ * `scenes/settings/settings-items.ts`; the wording is `view/settings-rows.ts`'s. This scene keeps the press shield, the
+ * entrance and exit, the focus route (its ring drawn in the panel layer), the search worker, the Resolution row's
+ * pending pick and the screens it opens.
  *
  * Every setting here is a client-only presentation preference (`settings.ts`: "nothing here reaches the engine"), read live
  * off `appSession().settings` by whatever draws with it: this scene only changes fields on that one shared object.
@@ -177,8 +178,8 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
       onPage: (direction) =>
         this.#scroller()?.scrollBy({ top: direction * (this.#scroller()?.clientHeight ?? 0) * 0.85 }),
       onHomeEnd: (edge) => this.#scroller()?.scrollTo({ top: edge === "home" ? 0 : Number.MAX_SAFE_INTEGER }),
-      // While the caret is in the search field. Asked of the field on the page (none once the search is shut): WebKit sends
-      // no blur for a focused field taken off it, so nothing may remember the caret here.
+      // While the caret is in the search field. Asked of the field on the page (none once the search is shut): WebKit
+      // sends no blur for a focused field taken off it, so nothing may remember the caret here.
       blocked: () => this.#covered() || (this.#mounted?.element.searchField?.isFocused ?? false),
       onCancel: () => {
         if (this.resolution.open) this.#closeResolutionList(true);

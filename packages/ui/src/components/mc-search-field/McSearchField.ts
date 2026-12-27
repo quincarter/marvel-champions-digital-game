@@ -146,8 +146,9 @@ export class McSearchField extends LitElement {
 
   protected override willUpdate(changed: PropertyValues): void {
     // Adopted only when the client changes `value`: a redraw that hands in the same (stale) value never wipes what the
-    // typist holds. A real change (a client clear, say) also cancels a pending debounce.
-    if (changed.has("value") && this.value !== this.#text) {
+    // typist holds, nor does one that hands back the text this field raised last (an answer that lands while the next
+    // word is typed). A real change (a client clear, say) also cancels a pending debounce.
+    if (changed.has("value") && this.value !== this.#text && this.value !== this.#emitted) {
       this.#text = this.value;
       this.#emitted = this.value;
       clearTimeout(this.#timer);

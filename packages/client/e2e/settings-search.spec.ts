@@ -110,6 +110,17 @@ test("a result puts the ring on its setting even when a resize redraws the page 
     .toBe("row:dark-mode");
 });
 
+test("no letter is lost when results land while the next one is typed", async ({ page }, info) => {
+  await openApp(page, "screen=settings", { landing: "SettingsOverlay" });
+  await pressStop(page, "search-toggle", info.project.name === "phone");
+  const input = page.locator('[data-stop="search-field"] input');
+  await expect(input).toBeFocused();
+  // Slower than the field's own pause (120 ms), so each letter is searched and its results come in while typing goes on.
+  await page.keyboard.type("dark mode", { delay: 135 });
+  await expect(input).toHaveValue("dark mode");
+  await expect.poll(async () => (await results(page))[0]).toBe("result:setting:dark-mode");
+});
+
 test("issue #576: a swipe of the results that lifts on a row opens nothing", async ({ page }, info) => {
   test.skip(info.project.name !== "phone", "A finger's swipe.");
   await openSettings(page);

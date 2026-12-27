@@ -7,8 +7,6 @@ import { deckIdOfStop } from "./seats-order.js";
 export interface PageHandlers {
   /** A section's `mc-seats` press. */
   readonly seats: (detail: SeatsEvent) => void;
-  /** The caret went into or left the search field (the route stands aside while it is). */
-  readonly typing: (focused: boolean) => void;
   /** The mouse is over a hero tile of this deck (or none): the detail panel explains it. */
   readonly hover: (deckId: string | null) => void;
 }
@@ -18,7 +16,6 @@ export type Listen = (target: EventTarget, type: string, fn: (event: Event) => v
 
 export function wirePage(element: HTMLElement, listen: Listen, on: PageHandlers): void {
   listen(element, "mc-seats", (event) => on.seats((event as CustomEvent<SeatsEvent>).detail));
-  listen(element, "mc-search-focus", (event) => on.typing((event as CustomEvent<{ focused: boolean }>).detail.focused));
   // A pack picture's blob URL went stale before its lazy image loaded: read it again, once.
   listen(element, "mc-image-error", (event) => {
     const { key, src } = (event as CustomEvent<{ key?: string; src?: string | null }>).detail;
