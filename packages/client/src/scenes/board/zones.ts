@@ -3,6 +3,8 @@
  * area and the other heroes' seats. The game log is `log.ts`.
  */
 
+import { shownName } from "../../view/shown-name.js";
+import { shownCounterName } from "../../view/grid-space-name.js";
 import { t, tPlural } from "../../i18n/translate.js";
 import { drawTeamUpBlurb, drawTeamUpRing } from "./team-up-badge.js";
 import { ringDiameterFor, rowRings } from "../../view/team-up-layout.js";
@@ -905,6 +907,12 @@ const isThreatChip = (counter: EnvironmentCounter): boolean => counter.name === 
 const chipStripe = (counter: EnvironmentCounter): number => (counter.danger ? accent.heroRed.hex : signal.caution.hex);
 const chipStripeWidth = (counter: EnvironmentCounter): number => (counter.danger ? 5 : 3);
 
+/** Loose cards draw the card in its language, so its title is too. */
+const environmentTitle = (ctx: BoardDrawContext, environment: EnvironmentPanel): string =>
+  ctx.looseCards
+    ? shownName(appSession().store.state.game, environment.instanceId, environment.name)
+    : environment.name;
+
 /**
  * One environment card: its scan, its name, and its counters.
  *
@@ -939,7 +947,7 @@ export function drawEnvironment(ctx: BoardDrawContext, rect: Rect, environment: 
   // a second (stepping the font down first) and the band grows to hold it, never "SAVE THE SCH…".
   const onArt = drawn ? surface.paper.hex : surface.ink.hex;
   const nameText = scene.add
-    .text(inner.x + 6, inner.y + 3, environment.name, textStyle(typeRole.rowTitle, onArt, dim))
+    .text(inner.x + 6, inner.y + 3, environmentTitle(ctx, environment), textStyle(typeRole.rowTitle, onArt, dim))
     .setWordWrapWidth(inner.width - 12);
   fitWrapped(nameText, inner.width - 12, 2, typeRole.rowTitle.size);
   // The subtitle carries the tile's damage ("ENVIRONMENT · 1/9 DAMAGE"), so it wraps to a second line and the band grows
@@ -1033,7 +1041,7 @@ export function drawEnvironment(ctx: BoardDrawContext, rect: Rect, environment: 
         scene,
         chip.x + 11 + count.width,
         chip.y + chip.height / 2,
-        counter.name,
+        shownCounterName(counter.name),
         typeRole.label,
         surface.paper.hex,
         ink.body * dim,
@@ -1042,7 +1050,8 @@ export function drawEnvironment(ctx: BoardDrawContext, rect: Rect, environment: 
       typeRole.label.size,
     );
   });
-  if (environment.counters.length === 0) {
+  // Loose cards draw the card itself, whose text the line would cover.
+  if (environment.counters.length === 0 && !ctx.looseCards) {
     label(
       scene,
       inner.x + 6,
@@ -1190,7 +1199,12 @@ function drawCompactEnvironmentText(
   // The name wraps onto a second line (the font stepping down first) and the band grows to hold it, never "Chief
   // Surveillance Of…"; only what the counters leave is available to it.
   const name = scene.add
-    .text(layout.title.x + 6, layout.title.y, environment.name, textStyle(typeRole.rowTitle, onArt, dim))
+    .text(
+      layout.title.x + 6,
+      layout.title.y,
+      environmentTitle(ctx, environment),
+      textStyle(typeRole.rowTitle, onArt, dim),
+    )
     .setOrigin(0, 0);
   fitWrapped(name, layout.title.width - 12, 2, typeRole.rowTitle.size);
   const wanted = Math.ceil(name.height) + 4;
@@ -1243,7 +1257,7 @@ function drawCompactEnvironmentText(
         scene,
         chip.x + 10 + count.width,
         chip.y + chip.height / 2,
-        counter.name,
+        shownCounterName(counter.name),
         typeRole.label,
         surface.paper.hex,
         ink.body * dim,

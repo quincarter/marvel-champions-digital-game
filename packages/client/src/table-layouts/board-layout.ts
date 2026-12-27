@@ -81,6 +81,7 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
     ...(placed.schemesAcross ? { schemesAcross: true } : {}),
     // Drawn with `me` and `enemies`, which an open log on a small screen takes the place of.
     ...(placed.sides && !panelOpen ? { sides: placed.sides } : {}),
+    ...(placed.warnings && !panelOpen ? { warnings: placed.warnings } : {}),
     ...(placed.basics && !panelOpen ? { basics: placed.basics } : {}),
     ...(placed.prompt && !panelOpen ? { prompt: placed.prompt } : {}),
     ...(placed.playSheet && !panelOpen ? { playSheet: placed.playSheet } : {}),

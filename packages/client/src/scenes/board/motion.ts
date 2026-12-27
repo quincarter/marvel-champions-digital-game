@@ -100,7 +100,7 @@ import {
   type OpenMill,
 } from "../../view/mill-reveal.js";
 import { clampedProgress, lerp } from "../../view/motion-math.js";
-import { peekTopClear } from "../../view/peek-banner.js";
+import { warningsRoom } from "../../view/warnings-room.js";
 import {
   PHASE_POP_MS,
   PHASE_WIPE_HOLD_MS,
@@ -223,6 +223,8 @@ export class BoardMotion {
   /** The strip's own card hover (desktop), over the pictures drawn in it; made with the first strip, gone with the last. */
   #millHover: HoverPreview | null = null;
   #millHits: HoverCardHit[] = [];
+  /** Where the discard strip last stood. */
+  #millPanel: Rect | null = null;
   /** Cards going toward a loss (issue #1343, `./loss-callout.ts`): drawn in the mill strip's place, after any mill. */
   readonly #loss: LossCalloutStrip;
   /** An attached card changing host, and a player card removed from the game (#1655, `./table-change-motion.ts`). */
@@ -428,13 +430,25 @@ export class BoardMotion {
     this.#banners.push({ title, detail, shownAt: null });
   }
 
+  /** The loss countdown or discarded cards under the title bar, where they stand; null with neither up. */
+  warningRect(): Rect | null {
+    return this.#millHits.length > 0 ? this.#millPanel : (this.#loss.panel ?? null);
+  }
+
   /**
    * Draws the oldest announcement across the table, or — while something is
    * covering the table (`visible` false) — checks back shortly so it appears
    * the moment the table is uncovered. A tap anywhere dismisses it early. `held`
    * keeps only the announcement back, for a card still changing holder.
    */
-  drawBanners(area: Rect, visible: boolean, redraw: () => void, stripTaken = false, held = false): void {
+  drawBanners(
+    area: Rect,
+    visible: boolean,
+    redraw: () => void,
+    stripTaken = false,
+    held = false,
+    warnings?: Rect,
+  ): void {
     const scene = this.#scene;
     const now = scene.time.now;
     // One strip under the title bar at a time: a loss callout waits for the mill reveal before it.
@@ -442,8 +456,12 @@ export class BoardMotion {
     if (stripTaken) {
       this.#yieldMills();
       this.#loss.yieldSlot();
-    } else if (this.#drawMills(area, visible, redraw)) this.#loss.yieldSlot();
-    else this.#loss.draw(area, visible, redraw);
+    } else {
+      const { width, height } = scene.scale.gameSize;
+      const room = warningsRoom(warnings, area, { x: 0, y: 0, width, height });
+      if (this.#drawMills(room.area, visible, redraw, room.topClear)) this.#loss.yieldSlot();
+      else this.#loss.draw(room.area, visible, redraw, room.topClear);
+    }
     this.#banners = this.#banners.filter((banner) => banner.shownAt === null || now - banner.shownAt < BANNER_MS);
     const banner = this.#banners[0];
     if (!banner) return;
@@ -527,7 +545,7 @@ export class BoardMotion {
    * The oldest mill reveal as a strip under the title bar (and a phone's tab rail): the cards discarded from the deck, and
    * the ones that went to hand. Held while a sheet covers the table, closed by a tap or after `MILL_REVEAL_HOLD_MS`.
    */
-  #drawMills(area: Rect, visible: boolean, redraw: () => void): boolean {
+  #drawMills(area: Rect, visible: boolean, redraw: () => void, topClear: number): boolean {
     const scene = this.#scene;
     const now = scene.time.now;
     this.#mills = this.#mills.filter((mill) => mill.shownAt === null || now - mill.shownAt < MILL_REVEAL_HOLD_MS);
@@ -557,19 +575,14 @@ export class BoardMotion {
     // A phone held sideways (about 860 x 360) is a phone too: small cards, so the strip leaves most of the table.
     const formFactor = formFactorFor(scene.scale.gameSize.width, scene.scale.gameSize.height);
     const phone = formFactor === "phone" || formFactor === "phoneLandscape";
-    const layout = millStripLayout(
-      area,
-      peekTopClear({ x: 0, y: 0, width: scene.scale.gameSize.width, height: scene.scale.gameSize.height }),
-      reveal.discarded.length,
-      reveal.toHand.length,
-      phone,
-    );
+    const layout = millStripLayout(area, topClear, reveal.discarded.length, reveal.toHand.length, phone);
     const dismiss = (): void => {
       entry.shownAt = -Infinity;
       redraw();
     };
 
     const { panel } = layout;
+    this.#millPanel = panel;
     const g = scene.add.graphics().setDepth(1000);
     g.fillStyle(surface.ink.hex, 0.94).fillRect(panel.x, panel.y, panel.width, panel.height);
     g.lineStyle(2, accent.heroRed.hex, 1).strokeRect(panel.x, panel.y, panel.width, panel.height);

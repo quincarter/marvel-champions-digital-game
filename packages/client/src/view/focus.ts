@@ -42,6 +42,8 @@ export type FocusTarget =
   | { readonly kind: "victoryDisplay" }
   /** A scenario's own area in the encounter column (The Collection): Enter opens its pile, as a click on it does. */
   | { readonly kind: "scenarioArea"; readonly name: string }
+  /** A press on a scenario strip that is no card (`BoardFrame.stripStops`): an area's heading, a rules card. */
+  | { readonly kind: "strip"; readonly key: string }
   /** The play area's Sort button (#1584): Enter steps the play area to its next order. A stop after the table's cards. */
   | { readonly kind: "playAreaSort" }
   /** A group's heading in the play area of loose cards: Enter opens every card in play. A stop after the table's cards. */
@@ -107,6 +109,8 @@ export type FocusMode =
       readonly victoryDisplay?: true;
       /** The scenario areas with a pile on the table, by name: stops after the table's cards. */
       readonly scenarioAreas?: readonly string[];
+      /** The scenario strip's presses that are no card, in the order drawn. */
+      readonly strip?: readonly string[];
       /** True while the play area draws its Sort button (#1584): a stop after the table's cards. */
       readonly playAreaSort?: true;
       /** The identity drawing a "+N" over its card: a stop before the table's cards. */
@@ -198,6 +202,7 @@ export function focusOrder(mode: FocusMode, marks: Highlights | null): readonly 
     ...(mode.playGroups ?? []).map((group) => ({ kind: "playGroup" as const, group })),
     ...(mode.playAreaSort ? [{ kind: "playAreaSort" as const }] : []),
     ...(mode.scenarioAreas ?? []).map((name) => ({ kind: "scenarioArea" as const, name })),
+    ...(mode.strip ?? []).map((key) => ({ kind: "strip" as const, key })),
     ...(mode.victoryDisplay ? [{ kind: "victoryDisplay" as const }] : []),
     ...basics,
     ...teamUps,

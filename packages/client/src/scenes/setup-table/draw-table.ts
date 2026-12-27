@@ -28,17 +28,17 @@ import { dotGrid } from "../../tokens.js";
 import { GlyphHints } from "../../ui/glyph-hints.js";
 import { paintDotGrid, type McButton } from "../../ui/widgets.js";
 import { boardModel, type BoardModel, type CharacterPanel } from "../../view/board-model.js";
-import { setAsideFooterHeight, setAsideLines, splitSetAside } from "../../view/encounter-pile-layout.js";
 import { formFactorFor, scrollLayout, type BoardLayout, type Rect } from "../../view/layout.js";
 import { withSeedLine, type LogState } from "../../view/log-lines.js";
 import { logTickerOf } from "../../view/log-dock.js";
-import { splitMissionArea, splitNeutralTab } from "../../view/mission-area-layout.js";
 import { PlayAreaScroll } from "../../view/play-area-row.js";
 import { PlayAreaShuffle } from "../../view/play-area-shuffle.js";
 import { referenceCardViews } from "../../view/reference-cards.js";
 import { villainPictureScenario } from "../../view/villain-picture.js";
 import { drawChrome } from "../board/chrome.js";
 import { drawCompactIdentity } from "../board/compact-identity.js";
+import { drawPlayArea, villainLeadChips } from "../board/zones.js";
+import { looseExtras, withCampaignCards } from "../board/table-extras.js";
 import { emptyFrame, type BoardDrawContext, type BoardFrame } from "../board/context.js";
 import { BoardController } from "../board/controller.js";
 import { drawDealtPile } from "../board/dealt-pile.js";
@@ -50,7 +50,6 @@ import type { Sceneries } from "../board/scenery/sceneries.js";
 import { SchemeScrollState } from "../board/schemes.js";
 import { drawSide } from "../board/side-panel.js";
 import { addTapTarget } from "../board/tap-target.js";
-import { drawPlayArea, drawScenarioPlayAreas, villainLeadChips } from "../board/zones.js";
 import { handVisibleTo } from "../../view/hand-privacy.js";
 import { seatContext } from "../../view/seat-context.js";
 
@@ -207,7 +206,8 @@ function seeded(log: LogState): LogState {
 }
 
 export function drawTable(input: DrawTableInput): DrawnTable {
-  const { scene, art, tools, model, game, inspect, redraw } = input;
+  const { scene, art, tools, game, inspect, redraw } = input;
+  const model = withCampaignCards(game, input.model);
   const { width, height } = scene.scale.gameSize;
   const viewport: Rect = { x: 0, y: 0, width, height };
   const layout = tableBoardLayout(model, viewport);
@@ -282,48 +282,27 @@ export function drawTable(input: DrawTableInput): DrawnTable {
   tools.scenery?.drawUnder(viewport, game);
 
   const { zones, sides } = layout;
-  const neutral = model.scenarioPlayAreas.filter((area) => area.neutral);
-  const neutralOnTab = ctx.tabbed && neutral.length > 0;
-  const stripAreas = neutralOnTab ? model.scenarioPlayAreas.filter((area) => !area.neutral) : model.scenarioPlayAreas;
   const references = referenceCardViews(
     gameScenarios().find((s) => s.id === appSession().store.state.config?.scenarioId),
   );
-  const neutralTab = neutralOnTab && zones.threat ? splitNeutralTab(zones.threat) : null;
+  // The Board's own split and extras, so setup draws the table it hands over to.
+  Object.assign(ctx, looseExtras(game, model, references));
   if (zones.threat) {
     const threat = zones.threat;
     part("threat", () => {
-      LOOSE_DRAWERS.schemes(ctx, neutralTab ? neutralTab.schemes : threat, model, {
+      LOOSE_DRAWERS.schemes(ctx, threat, model, {
         across: layout.schemesAcross === true,
       });
-      if (neutralTab && neutralTab.area.height > 0)
-        drawScenarioPlayAreas(ctx, neutralTab.area, neutral, references, "stack");
     });
   }
-  const mission = zones.enemies
-    ? splitMissionArea(zones.enemies, stripAreas.length > 0, { neutral: stripAreas.some((area) => area.neutral) })
-    : { enemies: null, area: null };
-  if (mission.enemies || mission.area)
-    part("enemies", () => {
-      if (mission.enemies)
-        LOOSE_DRAWERS.enemies(ctx, mission.enemies, model, {
-          villain: zones.villain,
-          villainAside: sides !== undefined,
-        });
-      if (mission.area) drawScenarioPlayAreas(ctx, mission.area, stripAreas, references);
-    });
-  const { encounter, me, playArea, team, myPiles } = zones;
-  const setAside =
-    model.setAside && encounter
-      ? splitSetAside(
-          encounter,
-          null,
-          setAsideFooterHeight(setAsideLines(model.setAside.count, model.setAside.names, encounter.width)),
-        )
-      : null;
-  if (encounter)
-    part("encounter", () =>
-      LOOSE_DRAWERS.encounter(ctx, setAside?.encounter ?? encounter, model, setAside?.footer ?? null),
+  if (zones.enemies) {
+    const enemies = zones.enemies;
+    part("enemies", () =>
+      LOOSE_DRAWERS.enemies(ctx, enemies, model, { villain: zones.villain, villainAside: sides !== undefined }),
     );
+  }
+  const { encounter, me, playArea, team, myPiles } = zones;
+  if (encounter) part("encounter", () => LOOSE_DRAWERS.encounter(ctx, encounter, model, null));
   const covers = [zones.actionBar, layout.basics].filter((rect) => rect !== undefined);
   if (me)
     part("me", () => {
@@ -408,6 +387,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
           ...frame.hitRects.values(),
           ...frame.focusRects.values(),
           ...frame.pileRects.values(),
+          ...frame.taken,
           zones.chrome,
           zones.actionBar,
           zones.hand,

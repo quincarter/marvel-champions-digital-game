@@ -224,6 +224,11 @@ export interface BoardLayout {
   /** The schemes stand in a row across `threat` rather than in a column down it. */
   readonly schemesAcross?: boolean;
   /**
+   * Where the warning strips are laid out (`view/warnings-room.ts`), for a layout whose middle top is taken. Absent:
+   * centred under the title bar.
+   */
+  readonly warnings?: Rect;
+  /**
    * Where the basic powers and Change form are, when not in the action bar. The bar keeps Undo, End turn and every
    * other line it shows (a prompt, an error, a replay's). Paying and discarding are drawn over the hand.
    */

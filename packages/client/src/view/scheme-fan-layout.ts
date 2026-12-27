@@ -48,7 +48,22 @@ export interface SchemeFanLayout {
   readonly slots: readonly SchemeFanSlot[];
 }
 
-export function schemeFanLayout(width: number, height: number, count: number): SchemeFanLayout {
+/** What is fanned: the card's shape, what is written under it, and how narrow and wide it may be. */
+export interface FanShape {
+  readonly aspect: number;
+  readonly caption: number;
+  readonly min: number;
+  readonly max: number;
+}
+
+const SCHEMES: FanShape = { aspect: SCHEME_CARD_ASPECT, caption: FAN_CAPTION, min: FAN_CARD_MIN, max: FAN_CARD_MAX };
+
+export function schemeFanLayout(
+  width: number,
+  height: number,
+  count: number,
+  shape: FanShape = SCHEMES,
+): SchemeFanLayout {
   const inset = width < 600 ? 6 : 16;
   const panel: Rect = { x: inset, y: inset, width: width - inset * 2, height: height - inset * 2 };
   const bar: Rect = { x: panel.x, y: panel.y, width: panel.width, height: FAN_BAR };
@@ -74,14 +89,14 @@ export function schemeFanLayout(width: number, height: number, count: number): S
   const n = Math.max(1, count);
   const fits = (columns: number): number => (list.width - FAN_GAP * (columns - 1)) / columns;
   let columns = 1;
-  while (columns < n && fits(columns + 1) >= FAN_CARD_MIN) columns++;
+  while (columns < n && fits(columns + 1) >= shape.min) columns++;
   // A row is never taller than the window: a card shrinks until one row and its caption fit.
-  const tallest = (list.height - FAN_CAPTION - FAN_ARC_LIFT) / SCHEME_CARD_ASPECT;
-  const cardWidth = Math.floor(Math.max(120, Math.min(FAN_CARD_MAX, fits(columns), tallest)));
-  const cardHeight = Math.round(cardWidth * SCHEME_CARD_ASPECT);
+  const tallest = (list.height - shape.caption - FAN_ARC_LIFT) / shape.aspect;
+  const cardWidth = Math.floor(Math.max(Math.min(120, shape.min), Math.min(shape.max, fits(columns), tallest)));
+  const cardHeight = Math.round(cardWidth * shape.aspect);
   const rows = Math.ceil(n / columns);
   const fanned = rows === 1 && n > 1;
-  const rowHeight = cardHeight + FAN_CAPTION;
+  const rowHeight = cardHeight + shape.caption;
   const block = rowHeight + (fanned ? FAN_ARC_LIFT : 0);
   // One row stands in the middle of the window; rows that scroll start at its top.
   const top = rows === 1 ? list.y + Math.max(0, (list.height - block) / 2) + (fanned ? FAN_ARC_LIFT : 0) : list.y;
@@ -97,7 +112,7 @@ export function schemeFanLayout(width: number, height: number, count: number): S
     const t = fanned ? (column - (inRow - 1) / 2) / Math.max(1, (inRow - 1) / 2) : 0;
     slots.push({
       card: { x, y, width: cardWidth, height: cardHeight },
-      caption: { x, y: y + cardHeight + 4, width: cardWidth, height: FAN_CAPTION - 8 },
+      caption: { x, y: y + cardHeight + 4, width: cardWidth, height: shape.caption - 8 },
       angle: t * FAN_MAX_ANGLE,
       lift: fanned ? Math.round(FAN_ARC_LIFT * (1 - t * t)) : 0,
     });
