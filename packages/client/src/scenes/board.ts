@@ -247,6 +247,8 @@ import { boardLayout } from "../table-layouts/board-layout.js";
 import { chooseTableLayout, currentTableLayout } from "../table-layouts/index.js";
 import { tableViewOffered } from "../view/table-view-model.js";
 import { TableSwap } from "./board/table-swap.js";
+import { layoutPicksLanded } from "./table-view/layout-pick.js";
+import type { ChoiceOverlay } from "./choice.js";
 import { museumGallery } from "./board/scenery/museum-mount.js";
 import { sceneriesFor } from "./board/scenery/scenery-for.js";
 import type { Sceneries } from "./board/scenery/sceneries.js";
@@ -709,11 +711,15 @@ export class BoardScene extends Phaser.Scene {
   #drawnSettings: Settings | null = null;
   /** The saved table layout this table shows or is switching to (`Settings.tableLayout`). */
   #tableLayout: string | null = null;
+  #layoutPicks = 0;
   readonly #swap = new TableSwap({
     scene: this,
     reducedMotion: () => appSession().settings.reducedMotion,
     draw: () => {
       this.#draw();
+      // What is open over the table stands by its zones, which have just moved.
+      this.events.emit(VILLAIN_DOCK_CHANGED, this.#villainDockRects);
+      if (this.scene.isActive(SCENES.choice)) (this.scene.get(SCENES.choice) as ChoiceOverlay).refresh();
       return this.#layout;
     },
   });
@@ -831,8 +837,9 @@ export class BoardScene extends Phaser.Scene {
     // Settings can be opened over the board from Pause and change what it draws and wires (Card size, the piles' Cards
     // left taps, #575) under it; a wheel or drag asked for a scroll.
     const { tableLayout } = appSession().settings;
-    if (this.#model && tableLayout !== this.#tableLayout) {
+    if (this.#model && (tableLayout !== this.#tableLayout || this.#layoutPicks !== layoutPicksLanded())) {
       this.#tableLayout = tableLayout;
+      this.#layoutPicks = layoutPicksLanded();
       void this.#swap.to(tableLayout);
     }
     if (this.#model && modelIsStale(this.#drawnSettings, appSession().settings)) {
@@ -907,6 +914,7 @@ export class BoardScene extends Phaser.Scene {
     this.#leaving = false;
     // In use already when its code was fetched at boot (`main.ts`); one arriving later is drawn as it comes.
     this.#tableLayout = appSession().settings.tableLayout;
+    this.#layoutPicks = layoutPicksLanded();
     const opened = currentTableLayout();
     void chooseTableLayout(this.#tableLayout).then(() => {
       if (currentTableLayout() !== opened && this.#model && this.scene.isActive()) this.#draw();
@@ -1221,6 +1229,7 @@ export class BoardScene extends Phaser.Scene {
       // With one layout there is nothing to open, and View under a trigger is the recap and the log, as it is alone.
       onLayerView: (layer) => {
         if (layerActionOf(layer, GAMEPAD_BUTTON.view) !== "tableView" || !tableViewOffered()) return false;
+        appSession().store.cancelSeatTake();
         this.#openTableView();
         return true;
       },

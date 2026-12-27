@@ -95,6 +95,16 @@ describe("holding the live table smaller beside Table view's panel", () => {
     expect(picture.style.transform).toBe("");
   });
 
+  it("leaves alone a notice that opens as the table comes back", async () => {
+    const { held } = stage();
+    held.hold(fit);
+    const notice = div("OptionNotice");
+    const before = styles(notice);
+    await held.release();
+    held.drop();
+    expect(styles(notice)).toEqual(before);
+  });
+
   it("measures the canvas again after a resize, once it is whole", () => {
     const { held, refresh, resize } = stage();
     held.hold(fit);

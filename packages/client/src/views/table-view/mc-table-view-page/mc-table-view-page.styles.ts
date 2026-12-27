@@ -70,6 +70,16 @@ export const McTableViewPageStyles = css`
     overscroll-behavior: contain;
     scrollbar-width: thin;
   }
+  .problem {
+    margin: 8px 4px 0;
+    font-family: var(--mc-font-body);
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.35;
+  }
+  .problem:empty {
+    margin: 0;
+  }
   mc-button {
     --mc-button-size: 14px;
     height: 50px;
