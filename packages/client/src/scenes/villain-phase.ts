@@ -205,7 +205,7 @@ import {
   type StepAnswer,
   type StepFacts,
 } from "../view/loose-villain-panel-model.js";
-import { motionStep, planVillainMotion, resolvedBetween } from "../view/loose-villain-motion.js";
+import { defenseBetween, motionStep, planVillainMotion, resolvedBetween } from "../view/loose-villain-motion.js";
 import {
   activationHeadline,
   activationHiddenFace,
@@ -1745,6 +1745,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
           if (this.#flipGate() !== null || this.#flipTurning() !== null) return;
           // A boost card is in the spotlight (#1388): the phase carries on once it has played.
           if (this.#spotlight !== null) return;
+          // A defender's word is read before the next beat: a boost card's spotlight would dim the table under it.
+          if (this.#boardScene()?.villainWordRemaining) return;
           // A card Flip Encounter Card just turned over starts its spotlight here if no redraw has yet: the tick never
           // moves past a reveal before its spotlight has had its turn (#1531).
           this.#startSpotlight();
@@ -2338,6 +2340,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       floats: beats.slice(from, to).flatMap((beat) => beat.floats ?? []),
       dealt: facedownAt(to).filter((card) => !dealtBefore.has(card.instanceId)),
       opening: from === 0,
+      defense: defenseBetween(beats, from, to),
       // A catch-up (Skip, reduced motion's jump from stop to stop) moves nothing, and fades what it passed.
       still: appSession().settings.reducedMotion || to - from > MOST_BEATS_MOVED,
     });

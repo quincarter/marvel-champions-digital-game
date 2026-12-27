@@ -20,6 +20,11 @@ import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
 import { sideCardHeight } from "../../../view/loose-motion.js";
 import {
   afterStrike,
+  DEFEND_AIM_AT,
+  DEFEND_WORD_MS,
+  hushedPlan,
+  tintedStatus,
+  type Hush,
   burstY,
   type TimedVillainAct,
   type VillainMotionPlan,
@@ -38,9 +43,11 @@ const TONE: Record<VillainTone, number> = {
 };
 /** Over the table and its own motion. */
 const DEPTH = 920;
+/** A spell's color stays for this many steps after it goes off, waiting for the status it puts on. */
+const SPELL_STEPS = 2;
 
 interface Running {
-  readonly plan: VillainMotionPlan;
+  plan: VillainMotionPlan;
   readonly startedAt: number;
   cued: number;
   /** The place each of its texts has over its card, kept for as long as it shows. */
@@ -91,6 +98,42 @@ export class VillainMotion {
     });
   }
 
+  /** How long until the lunge the table is held for strikes; 0 with none. */
+  get strikeRemaining(): number {
+    return Math.max(0, (this.#held?.until ?? 0) - this.#scene.time.now);
+  }
+
+  /** Words said elsewhere, or over a place that has emptied: not floated here before the next step lands. */
+  #hushed: readonly Hush[] = [];
+
+  hush(hushed: readonly Hush[]): void {
+    this.#hushed = [...this.#hushed, ...hushed];
+    for (const running of this.#running) running.plan = hushedPlan(running.plan, this.#hushed);
+  }
+
+  /** A spell went off before the table said what it did: the next word of a status is the spell's color. */
+  #spellTint: number | null = null;
+  /** How many more steps may show that status before the spell is forgotten. */
+  #spellSteps = 0;
+
+  awaitSpell(tint: number | null): void {
+    this.#spellTint = tint;
+    this.#spellSteps = SPELL_STEPS;
+  }
+
+  /** What is left of a "Defends!" still being read: the reveal waits for it before it goes on. */
+  get wordRemaining(): number {
+    const now = this.#scene.time.now;
+    const left = this.#running.flatMap((running) =>
+      running.plan.still
+        ? []
+        : running.plan.acts.flatMap((act) =>
+            act.kind === "defend" ? [running.startedAt + act.hit + DEFEND_WORD_MS - now] : [],
+          ),
+    );
+    return Math.max(0, ...left);
+  }
+
   get running(): boolean {
     return this.#running.length > 0;
   }
@@ -114,7 +157,14 @@ export class VillainMotion {
     if (globalThis.document?.hidden) return;
     if (this.#running.length === 0) this.#listen(true);
     const now = this.#scene.time.now;
-    const plan = afterStrike(step, (this.#held?.until ?? now) - now);
+    // What was hushed was the last step's.
+    this.#hushed = [];
+    let plan = afterStrike(step, (this.#held?.until ?? now) - now);
+    if (this.#spellTint !== null) {
+      const tinted = tintedStatus(plan, this.#spellTint);
+      if (tinted !== plan || --this.#spellSteps <= 0) this.#spellTint = null;
+      plan = tinted;
+    }
     this.lastPlan = plan;
     const running: Running = { plan, startedAt: now, cued: 0, slots: this.#slotsFor(plan), before: landing.game };
     this.#running.push(running);
@@ -260,12 +310,78 @@ export class VillainMotion {
       if (from && to) this.#deal(act, startedAt, from, to);
       return;
     }
+    if (act.kind === "defend") {
+      const defender = this.#rect(frame, act.card);
+      if (defender) this.#defend(act, startedAt, defender, this.#rect(frame, act.enemy), still);
+      return;
+    }
     const target = this.#rect(frame, act.target);
     if (!target) return;
     if (act.kind === "burst") return this.#burst(act, startedAt, target, still, running.slots.get(act) ?? 0);
     const from = this.#rect(frame, act.card);
     const game = getInstance(this.#game!, act.card) ? this.#game : running.before;
     if (from && game) this.#lunge(act, startedAt, from, target, game, frame.sideShapes.has(act.card));
+  }
+
+  /** "Defends!" stamped on the character, then the dashed aim line from the enemy to it. */
+  #defend(
+    act: Extract<TimedVillainAct, { kind: "defend" }>,
+    startedAt: number,
+    defender: Rect,
+    enemy: Rect | null,
+    still: boolean,
+  ): void {
+    const scene = this.#scene;
+    const to = centerOf(defender);
+    const size = Math.round(Math.max(20, Math.min(40, scene.scale.gameSize.width * 0.022)));
+    const text = scene.add
+      .text(0, 0, t("motion.word.defends"), {
+        ...textStyle(typeRole.stat, surface.paper.hex),
+        fontSize: `${size}px`,
+        stroke: cssOf(surface.ink.hex),
+        strokeThickness: 5,
+      })
+      .setOrigin(0.5);
+    const rx = text.width / 2 + size * 0.8;
+    const points = Array.from({ length: 28 }, (_unused, i) => {
+      const r = i % 2 === 0 ? 1 : 0.78;
+      const a = (Math.PI * 2 * i) / 28;
+      return new Phaser.Math.Vector2(Math.cos(a) * rx * r, Math.sin(a) * size * 1.15 * r);
+    });
+    const star = scene.add.graphics();
+    star.fillStyle(signal.heal.hex, 1).fillPoints(points, true);
+    star.lineStyle(3, surface.ink.hex, 1).strokePoints(points, true, true);
+    const word = this.#add(
+      scene.add
+        .container(to.x, to.y, [star, text])
+        .setDepth(DEPTH + 3)
+        .setAngle(-5),
+    );
+    const aim = still || !enemy ? null : this.#add(scene.add.graphics().setDepth(DEPTH + 2));
+    this.#placers.push((now) => {
+      const at = now - startedAt;
+      word.setVisible(at >= act.hit && at < act.hit + DEFEND_WORD_MS);
+      word.setScale(still ? 1 : lerp(1.6, 1, easeOut(span(at, act.hit, act.hit + 160))));
+      word.setAlpha(1 - span(at, act.hit + (still ? 0 : 800), act.hit + DEFEND_WORD_MS));
+      if (!aim) return;
+      aim.clear();
+      if (at < DEFEND_AIM_AT || at >= act.end) return;
+      const from = centerOf(enemy!);
+      const tip = between(from, to, easeOut(span(at, DEFEND_AIM_AT, DEFEND_AIM_AT + 300)));
+      const alpha = 1 - span(at, act.end - 200, act.end);
+      const dashes = Math.max(1, Math.floor(Math.hypot(tip.x - from.x, tip.y - from.y) / 22));
+      for (const [wide, paint] of [
+        [10, surface.ink.hex],
+        [5, accent.heroRed.hex],
+      ] as const) {
+        aim.lineStyle(wide, paint, alpha);
+        for (let i = 0; i < dashes; i++) {
+          const a = between(from, tip, i / dashes);
+          const b = between(from, tip, (i + 0.6) / dashes);
+          aim.lineBetween(a.x, a.y, b.x, b.y);
+        }
+      }
+    });
   }
 
   #card(source: ArtSource | null, rect: Rect): Phaser.GameObjects.Container {
@@ -334,7 +450,7 @@ export class VillainMotion {
       return new Phaser.Math.Vector2(Math.cos(a) * r * 1.2, Math.sin(a) * r);
     });
     const star = scene.add.graphics();
-    star.fillStyle(TONE[act.tone], 1).fillPoints(points, true);
+    star.fillStyle(act.tint ?? TONE[act.tone], 1).fillPoints(points, true);
     star.lineStyle(3, surface.ink.hex, 1).strokePoints(points, true, true);
     // The sign or the word says what happened, so the color is not all that does.
     const number = scene.add

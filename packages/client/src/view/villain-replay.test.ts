@@ -10,6 +10,7 @@ import {
   seatHeadingName,
   tableHoldOf,
   totalBeats,
+  withDeclaredDefender,
 } from "./villain-replay.js";
 import { emptyWalkthrough, type Walkthrough, type WalkthroughBeat } from "./villain-walkthrough.js";
 
@@ -146,5 +147,18 @@ describe("eventsBeforePhase", () => {
   it("keeps a team's handover, and leaves out the phase that follows it", () => {
     const events = [hit, step("villain/teamHandover", "villain/placeThreat"), ready];
     expect(eventsBeforePhase(events, at("villain"), null)).toEqual([hit]);
+  });
+});
+
+describe("the defender of the step being shown", () => {
+  it("is turned on the replay's table as soon as the running game has it exhausted", () => {
+    const table = (exhausted: boolean) =>
+      ({ instances: { h: { instanceId: "h", exhausted } }, mainScheme: null }) as unknown as GameState;
+    const held = table(false);
+    const shown = withDeclaredDefender(held, table(true), "h" as never);
+    expect(shown.instances["h" as never]!.exhausted).toBe(true);
+    expect(withDeclaredDefender(held, table(true), "h" as never)).toBe(shown);
+    expect(withDeclaredDefender(held, table(false), "h" as never)).toBe(held);
+    expect(withDeclaredDefender(held, table(true), null)).toBe(held);
   });
 });

@@ -16,6 +16,7 @@ import {
   type VillainBeatLike,
   type VillainMotionInput,
 } from "./loose-villain-motion.js";
+import { DEFEND_AIM_AT, defenseBetween, hushedPlan, tintedStatus } from "./loose-villain-motion.js";
 import { tableAt } from "./villain-replay.js";
 import { appendWalkthrough, emptyWalkthrough, type Walkthrough } from "./villain-walkthrough.js";
 
@@ -259,5 +260,43 @@ describe("texts over one card", () => {
         expect(y).toBeLessThanOrEqual(610);
       }
     expect(burstY(60, 40, 56, 1, window)).toBeGreaterThan(burstY(60, 40, 56, 0, window));
+  });
+});
+
+describe("a defender stepping up", () => {
+  const beats = [
+    {
+      eventType: "defenderDeclared" as const,
+      activation: {
+        kind: "attack" as const,
+        enemyInstanceId: "v" as never,
+        defender: { instanceId: "h" as never },
+        resolved: null,
+      },
+    },
+  ];
+
+  it("is said over it before the aim line, and a word said elsewhere is not floated again", () => {
+    expect(defenseBetween(beats, 0, 1)).toEqual({ defender: "h", enemy: "v" });
+    expect(defenseBetween(beats, 1, 1)).toBeNull();
+    const plan = planVillainMotion({
+      activation: null,
+      floats: [
+        { id: "1", anchor: "h" as never, text: "STUNNED", tone: "status" },
+        { id: "2", anchor: "h" as never, text: "−2 HP", tone: "damage" },
+      ],
+      dealt: [],
+      opening: false,
+      still: false,
+      defense: defenseBetween(beats, 0, 1),
+    })!;
+    const defend = plan.acts.find((act) => act.kind === "defend")!;
+    expect(defend.hit).toBeLessThan(DEFEND_AIM_AT);
+    const said = hushedPlan(plan, [{ target: "h" as never, text: "STUNNED" }]).acts.flatMap((act) =>
+      act.kind === "burst" ? [act.text] : [],
+    );
+    expect(said).toEqual(["−2 HP"]);
+    expect(tintedStatus(plan, 7).acts).toContainEqual(expect.objectContaining({ text: "STUNNED", tint: 7 }));
+    expect(tintedStatus(plan, 7).acts).toContainEqual(expect.not.objectContaining({ tint: 7 }));
   });
 });
