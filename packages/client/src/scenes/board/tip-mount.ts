@@ -132,7 +132,7 @@ export class BoardTipMount {
       onClose: () => this.#act(() => this.dismiss()),
       onTurnOff: () => this.#act(() => this.turnOff()),
     });
-    toast.update(content, viewport, smallScreen, zones.hand!, zones.playArea);
+    toast.update(content, viewport, smallScreen, zones.hand, zones.playArea);
     this.#lastToast = toast;
     if (this.#regionActive) this.#applyRegionFocus();
   }

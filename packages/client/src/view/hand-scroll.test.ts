@@ -29,7 +29,7 @@ function measureHand(hand: HandScroll, handCount: number, handRect: Rect, tableT
   return row;
 }
 
-/** A phone's hand zone, roughly `Board - Phone`'s own (375×812 viewport, `view/layout.ts#phoneZones`). */
+/** A phone's hand zone, roughly `Board - Phone`'s own (375×812 viewport). */
 const PHONE_HAND_RECT: Rect = { x: 0, y: 554, width: 375, height: 162 };
 
 describe("the tabbed hand's row", () => {

@@ -73,12 +73,14 @@ player does belongs to the shared table. Each one is a folder under
 [`src/table-layouts/`](../../packages/client/src/table-layouts) and a line in its `index.ts` list. Classic is the
 default and the fallback for a saved choice that is gone or cannot be loaded.
 
-- **To remove a layout,** delete its folder and its line. `table-layouts.guard.test.ts` fails if any other source file
-  names it, so shared code asks what a layout can do, never which one it is.
+- **To remove a layout,** delete its folder, its line and its browser tests (`packages/client/e2e/table-layouts/<id>/`).
+  `table-layouts.guard.test.ts` fails if any other file of the client, `@mc/ui` or `scripts/` names it, so shared code
+  asks what a layout can do, never which one it is.
 - **`tabbed` and `smallScreen` are two questions.** `BoardLayout.tabbed` is whether this layout keeps its zones behind
   tabs. `BoardLayout.smallScreen` (or `isSmallScreen(formFactor)` before there is a layout) is whether the screen is a
-  phone or a portrait tablet, whatever the layout: thumbnail cards that open before they play, no hover, no key hints,
-  and a log that covers the table.
+  phone or a portrait tablet, whatever the layout: thumbnail cards that open before they play, no key
+  hints, and a log that covers the table. It says nothing about hover, which a landscape tablet lacks too
+  (`hoverArea` in `view/card-hover.ts`).
 - **The list drives Table view,** where a player picks a layout: the button on the table, the Pause row, the section in
   Settings > Display and the shortcuts (Shift+V, or Shift+/ on the right hand, and LT + View) all ask
   `tableViewOffered()` and show only with more than one layout. A layout's name, short description and picture are in

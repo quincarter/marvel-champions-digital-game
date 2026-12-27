@@ -1,8 +1,8 @@
 /**
  * Classic: today's table, and the one every other layout falls back to.
  *
- *  - `Board - Long Table` (desktop, tablet landscape): a villain band across the top, the player band under it, hand and
- *    action bar at the bottom.
+ *  - `Board - Long Table` (desktop, tablet landscape): a villain band across the top, the player band under it, hand
+ *    and action bar at the bottom.
  *  - `Board - Phone` (phones, tablet portrait): one zone at a time, chosen by a tab rail, with the hand and action bar
  *    fixed at the thumb on every tab.
  *
@@ -15,7 +15,6 @@ import { hit } from "../../tokens.js";
 import {
   actionBarHeight,
   CHROME_HEIGHT,
-  formFactorFor,
   GUTTER,
   isSmallScreen,
   PHONE_LANDSCAPE_RAIL_WIDTH,
@@ -23,19 +22,17 @@ import {
   scaleOf,
   widePanelWidthFor,
   type FormFactor,
-  type LayoutOptions,
   type PhoneTab,
   type Rect,
 } from "../../view/layout.js";
-import type { PlacedZones, TableLayout, Zones } from "../table-layout.js";
+import type { PlacedZones, PlaceOptions, TableLayout } from "../table-layout.js";
 
 export const classicLayout: TableLayout = {
-  tabbed: isSmallScreen,
   place: ({ formFactor, area, viewport, options }) =>
     formFactor === "phoneLandscape"
       ? phoneLandscapeZones(area, options, viewport)
       : isSmallScreen(formFactor)
-        ? phoneZones(area, options, viewport)
+        ? phoneZones(formFactor, area, options, viewport)
         : longTableZones(area, formFactor, options, viewport),
   // The whole table rises into place.
   enter(scene) {
@@ -63,9 +60,13 @@ export const classicLayout: TableLayout = {
  * thing: "Me" is the identity panel with the play area under it, and "Enemies"
  * carries the encounter deck and discard in a strip above the enemies.
  */
-function phoneZones(viewport: Rect, options: LayoutOptions, fullViewport: Rect = viewport): PlacedZones {
+function phoneZones(
   // A tablet in portrait uses this layout too, with its own gutters and chrome.
-  const formFactor = formFactorFor(viewport.width, viewport.height);
+  formFactor: FormFactor,
+  viewport: Rect,
+  options: PlaceOptions,
+  fullViewport: Rect,
+): PlacedZones {
   const gutter = GUTTER[formFactor];
   const chromeHeight = CHROME_HEIGHT[formFactor] + (options.chromeExtra ?? 0);
   const tabsHeight = hit.target;
@@ -92,15 +93,12 @@ function phoneZones(viewport: Rect, options: LayoutOptions, fullViewport: Rect =
   };
   const hand: Rect = { x: viewport.x, y: actionBar.y - handHeight, width: viewport.width, height: handHeight };
   // As tall as the room between the tab row and the *unscaled* hand, times the card scale; the part past the window
-  // scrolls. Not the log, which scrolls itself and holds no cards.
+  // scrolls.
   const content: Rect = {
     x: viewport.x + gutter,
     y: tabs.y + tabs.height + gutter,
     width: viewport.width - gutter * 2,
-    height:
-      activeTab === "log"
-        ? hand.y - (tabs.y + tabs.height) - gutter * 2
-        : Math.round((actionBar.y - baseHandHeight - (tabs.y + tabs.height) - gutter * 2) * scale),
+    height: Math.round((actionBar.y - baseHandHeight - (tabs.y + tabs.height) - gutter * 2) * scale),
   };
   const tableWindow: Rect = {
     x: fullViewport.x,
@@ -144,7 +142,6 @@ function phoneZones(viewport: Rect, options: LayoutOptions, fullViewport: Rect =
       playArea,
       team: options.playerCount > 1 ? on("team") : null,
       encounter,
-      log: on("log", content),
       hand,
       actionBar,
     },
@@ -165,7 +162,7 @@ function phoneZones(viewport: Rect, options: LayoutOptions, fullViewport: Rect =
  * Reported from play (2026-09-21): the long-table layout at this height drew the play area over the villain and
  * was "virtually unusable".
  */
-function phoneLandscapeZones(viewport: Rect, options: LayoutOptions, fullViewport: Rect = viewport): PlacedZones {
+function phoneLandscapeZones(viewport: Rect, options: PlaceOptions, fullViewport: Rect = viewport): PlacedZones {
   const gutter = GUTTER.phoneLandscape;
   const chromeHeight = CHROME_HEIGHT.phoneLandscape + (options.chromeExtra ?? 0);
   // The long table's single row: End turn beside the basic powers, tall enough for its 42px button.
@@ -199,10 +196,7 @@ function phoneLandscapeZones(viewport: Rect, options: LayoutOptions, fullViewpor
     x: tabs.x + tabs.width + gutter,
     y: chrome.y + chrome.height + gutter,
     width: viewport.width - railWidth - gutter * 2,
-    height:
-      activeTab === "log"
-        ? hand.y - (chrome.y + chrome.height) - gutter * 2
-        : Math.round((actionBar.y - baseHandHeight - (chrome.y + chrome.height) - gutter * 2) * scale),
+    height: Math.round((actionBar.y - baseHandHeight - (chrome.y + chrome.height) - gutter * 2) * scale),
   };
   // Beside the pinned rail, which never sits under the scrolling content.
   const tableWindow: Rect = {
@@ -242,7 +236,6 @@ function phoneLandscapeZones(viewport: Rect, options: LayoutOptions, fullViewpor
       playArea,
       team: options.playerCount > 1 ? on("team") : null,
       encounter,
-      log: on("log", content),
       hand,
       actionBar,
     },
@@ -259,7 +252,7 @@ function phoneLandscapeZones(viewport: Rect, options: LayoutOptions, fullViewpor
 function longTableZones(
   viewport: Rect,
   formFactor: FormFactor,
-  options: LayoutOptions,
+  options: PlaceOptions,
   fullViewport: Rect = viewport,
 ): PlacedZones {
   const gutter = GUTTER[formFactor];
@@ -341,7 +334,7 @@ function longTableZones(
   const playAreaWidth =
     usable - identityWidth - teamWidth - gutter * (teamWidth > 0 ? 2 : 1) - (options.reviewHandle ?? 0);
 
-  const zones: Zones = {
+  const zones: PlacedZones["zones"] = {
     chrome,
     tabs: null,
     threat: { x: left, y: tableTop, width: schemesWidth, height: villainHeight },
@@ -352,7 +345,6 @@ function longTableZones(
       width: encounterWidth,
       height: villainHeight,
     },
-    log: null,
     me: { x: left, y: playerTop, width: identityWidth, height: playerHeight },
     playArea: { x: left + identityWidth + gutter, y: playerTop, width: playAreaWidth, height: playerHeight },
     team:

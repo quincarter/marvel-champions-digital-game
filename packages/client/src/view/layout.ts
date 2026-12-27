@@ -153,16 +153,19 @@ export type ZoneName =
   | "team"
   /** Encounter deck and discard. */
   | "encounter"
-  /** The game log, on a small screen while it is open. The long table docks it beside the table (`view/log-dock.ts`). */
+  /** The game log, on a small screen while it is open. Elsewhere it docks beside the table (`view/log-dock.ts`). */
   | "log"
   | "hand"
   | "actionBar";
+
+/** Where each zone is, or null where it is not shown. The title bar, the hand and the action bar always are. */
+export type Zones = Record<ZoneName, Rect | null> & Record<"chrome" | "hand" | "actionBar", Rect>;
 
 export interface BoardLayout {
   readonly formFactor: FormFactor;
   readonly viewport: Rect;
   /** Null means "this layout doesn't show that zone" (no team in solo, no tabs off phone). */
-  readonly zones: Readonly<Record<ZoneName, Rect | null>>;
+  readonly zones: Readonly<Zones>;
   /** True when only one of the tabbed zones is on screen at a time. Not the same question as `smallScreen`. */
   readonly tabbed: boolean;
   /** `isSmallScreen` of the viewport, whatever the layout does with it. */
@@ -219,12 +222,12 @@ export interface LayoutOptions {
   readonly playerCount: number;
   /**
    * The scenario has a neutral play area (God of Lies): the villain band is given room for it under the villain and its
-   * environments on a short table, out of the player band's spare room (`longTableZones`).
+   * environments on a short table, out of the player band's spare room.
    */
   readonly neutralArea?: boolean;
   /**
    * Which phone tab is showing. Ignored by a table without tabs, but for `"log"`: on a small screen the open log or
-   * mission card takes the table's place, so every layout gives it the `log` zone there (`isSmallScreen`).
+   * mission card takes the table's place whatever the layout (`table-layouts/board-layout.ts`).
    */
   readonly activeTab?: PhoneTab;
   /**
@@ -289,7 +292,7 @@ export function scrollLayout(layout: BoardLayout, scrollY: number): BoardLayout 
   const offset = Math.min(layout.maxScroll, Math.max(0, Math.round(scrollY)));
   if (offset === layout.scrollY) return layout;
   const delta = layout.scrollY - offset;
-  const zones = { ...layout.zones } as Record<ZoneName, Rect | null>;
+  const zones: Zones = { ...layout.zones };
   for (const name of SCROLLING_ZONES) {
     const rect = zones[name];
     if (rect) zones[name] = { ...rect, y: rect.y + delta };
@@ -398,9 +401,9 @@ export const actionBarHeight = (formFactor: FormFactor): number =>
 
 /**
  * Whether a viewport is a small screen: a phone either way up, or a tablet in portrait, held in the hand and touched
- * rather than hovered. Cards are thumbnails there, a side panel has no room beside the table, and no key or button hints
- * are drawn. This is about the screen alone. Whether the table keeps its zones behind tabs is the table layout's to say
- * (`BoardLayout.tabbed`), and a layout may well show a small screen without any.
+ * rather than hovered. Cards are thumbnails there, a side panel has no room beside the table, and no key or button
+ * hints are drawn. This is about the screen alone. Whether the table keeps its zones behind tabs is the table layout's
+ * to say (`BoardLayout.tabbed`), and a layout may well show a small screen without any.
  */
 export const isSmallScreen = (formFactor: FormFactor): boolean =>
   formFactor === "phone" || formFactor === "phoneLandscape" || formFactor === "tabletPortrait";

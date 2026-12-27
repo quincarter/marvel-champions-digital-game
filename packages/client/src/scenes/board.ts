@@ -2773,8 +2773,7 @@ export class BoardScene extends Phaser.Scene {
     };
 
     // The table felt, then whatever the layout and the scenario lay on it.
-    paintDotGrid(this, { x: 0, y: 0, width, height }, "ink", dotGrid.onInk);
-    currentTableLayout().drawGround?.(this, layout);
+    this.#drawTableGround(layout, { x: 0, y: 0, width, height });
     this.#scenery?.drawUnder(viewport, this.#drawnGame);
 
     const { zones } = layout;
@@ -2782,7 +2781,7 @@ export class BoardScene extends Phaser.Scene {
       this.#turnBandRect = null;
       // A line too narrow to draw reports no rect: none is left from an earlier draw for a sheet over the table to take.
       this.#logTickerRect = null;
-      drawChrome(this, zones.chrome!, model, {
+      drawChrome(this, zones.chrome, model, {
         notSaving: appSession().store.state.saveError !== null,
         ...(competitiveTurn
           ? { turn: competitiveTurn }
@@ -2949,8 +2948,8 @@ export class BoardScene extends Phaser.Scene {
     } else {
       setTapOccluders(this, []);
     }
-    drawHand(ctx, zones.hand!, model);
-    drawActionBar(ctx, zones.actionBar!, model);
+    drawHand(ctx, zones.hand, model);
+    drawActionBar(ctx, zones.actionBar, model);
     // After the pinned bands: on a scrolling table they run the full width of the screen, under the docked log.
     const sideRect = this.#sidePanelOpen() ? (zones.log ?? logDockRect(layout, logDockWidthFor(width))) : null;
     const logRect = this.#logOpen ? sideRect : null;
@@ -3089,7 +3088,7 @@ export class BoardScene extends Phaser.Scene {
       viewport,
       smallScreen: layout.smallScreen,
       tab: layout.activeTab,
-      handRect: zones.hand!,
+      handRect: zones.hand,
       playAreaRect: zones.playArea,
       logRect: this.#logTickerRect,
       // The bars, the tabs, and a warning or a returning card just drawn: each may come with a line.
@@ -3575,7 +3574,13 @@ export class BoardScene extends Phaser.Scene {
     const stop = zoneJump(this.#controller.focusOrder(onTable), members, from, step);
     if (!stop) return;
     const tab = tabOfStop(stop, members);
-    if (this.#layout?.tabbed && tab) this.switchToTab(tab);
+    if (tab && this.#layout?.tabbed) this.switchToTab(tab);
+    else if (tab && this.#layout?.smallScreen && this.#sidePanelOpen()) {
+      // No tab to switch to, but the open log or mission card stands where the stop is.
+      this.#shutLog();
+      this.#missionCard?.close(false);
+      this.#draw();
+    }
     this.#setFocus(stop.target);
   }
 
@@ -4731,6 +4736,12 @@ export class BoardScene extends Phaser.Scene {
     if (this.#peek?.pointer === pointer) this.#endPeek();
   };
 
+  /** The felt in `area`, and what the table layout lays on it there. */
+  #drawTableGround(layout: BoardLayout, area: Rect): void {
+    paintDotGrid(this, area, "ink", dotGrid.onInk);
+    currentTableLayout().drawGround?.(this, layout, area);
+  }
+
   /**
    * The ground and the input shield of the pinned bands on a scrolling table: scrolled content passes under the chrome
    * (and the phone's tab row) above the window and the hand and action bar below it. Opaque, so nothing shows through,
@@ -4748,7 +4759,7 @@ export class BoardScene extends Phaser.Scene {
     for (const band of bands) {
       if (band.height <= 0) continue;
       this.add.graphics().fillStyle(surface.ink.hex, 1).fillRect(band.x, band.y, band.width, band.height);
-      paintDotGrid(this, band, "ink", dotGrid.onInk);
+      this.#drawTableGround(layout, band);
       this.add.zone(band.x, band.y, band.width, band.height).setOrigin(0, 0).setInteractive();
     }
     setTapOccluders(this, bands);
@@ -5383,7 +5394,7 @@ export class BoardScene extends Phaser.Scene {
     return this.#villainDockRects;
   }
 
-  /** Which phone tab is showing right now — off phone this is meaningless, but always some value (`view/layout.ts`'s own `boardLayout` treats `activeTab` the same way). */
+  /** Which phone tab is showing right now. Without tabs it means nothing, but it is always some value. */
   activeTabName(): PhoneTab {
     return this.#activeTab;
   }

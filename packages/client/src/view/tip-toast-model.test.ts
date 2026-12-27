@@ -32,7 +32,7 @@ describe("tipToastRectOf", () => {
     },
   );
 
-  test("not smallScreen: sits at the play area's bottom-right, clear of the hand", () => {
+  test("on a wide screen: sits at the play area's bottom-right, clear of the hand", () => {
     const viewport: Rect = VIEWPORTS.desktop;
     const layout = boardLayout(viewport, { playerCount: 1 });
     const rect = tipToastRectOf({
@@ -47,7 +47,7 @@ describe("tipToastRectOf", () => {
     expect(rect.y + rect.height).toBeLessThanOrEqual(layout.zones.hand!.y - 12);
   });
 
-  test("smallScreen: sits just above the hand strip, spanning the hand's own width", () => {
+  test("on a small screen: sits just above the hand strip, spanning the hand's own width", () => {
     const viewport: Rect = VIEWPORTS.phone;
     const layout = boardLayout(viewport, { playerCount: 1 });
     const rect = tipToastRectOf({
@@ -62,7 +62,7 @@ describe("tipToastRectOf", () => {
     expect(rect.x + rect.width).toBeLessThanOrEqual(layout.zones.hand!.x + layout.zones.hand!.width - 16);
   });
 
-  test("smallScreen with no play area (desktop's own null case never applies) still stays clear of a narrow hand", () => {
+  test("a small screen with no play area still stays clear of a narrow hand", () => {
     const handRect: Rect = { x: 0, y: 700, width: 390, height: 130 };
     const rect = tipToastRectOf({
       viewport: VIEWPORTS.phone,

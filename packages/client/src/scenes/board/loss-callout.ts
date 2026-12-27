@@ -271,7 +271,13 @@ export class LossCalloutStrip {
       ...(callout.causeInstanceId ? [callout.causeInstanceId] : []),
       ...(host !== null && callout.pile.kind !== "tucked" && host !== callout.countdownInstanceId ? [host] : []),
     ];
-    const layout = lossCalloutLayout(area, peekTopClear(formFactor), callout.moved.length, why.length, phone);
+    const layout = lossCalloutLayout(
+      area,
+      peekTopClear({ x: 0, y: 0, width: scene.scale.gameSize.width, height: scene.scale.gameSize.height }),
+      callout.moved.length,
+      why.length,
+      phone,
+    );
     const dismiss = (): void => {
       entry.shownAt = -Infinity;
       redraw();

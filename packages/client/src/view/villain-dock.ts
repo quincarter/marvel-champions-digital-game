@@ -32,7 +32,7 @@ export interface VillainPresentationInput {
   readonly dockTable: boolean;
   /** The recap is showing (the phase is over and has been read out). */
   readonly recap: boolean;
-  /** The player is peeking at the table (P3), on a tabbed layout. */
+  /** The player is peeking at the table (P3), on a small screen. */
   readonly peeking: boolean;
 }
 
@@ -74,7 +74,7 @@ const WIDE_DOCK_TABLE_MIN = 600;
 export interface VillainDockRects {
   /** Where the phase panel draws; null while peeking. */
   readonly panel: Rect | null;
-  /** The thumb strip for the phase's own buttons on tabbed layouts (the action bar's place); null elsewhere. */
+  /** The thumb strip for the phase's own buttons on a small screen (the action bar's place); null elsewhere. */
   readonly footer: Rect | null;
   /**
    * The band the peek banner may use (P3): from under the chrome and the board's tab rail down to just above the
@@ -133,8 +133,7 @@ export function villainDockRects(
       const x = hand?.x ?? viewport.x;
       const width = hand?.width ?? viewport.width;
       const handTop = hand?.y ?? bottom;
-      const tabs = zones.tabs;
-      const bannerTop = tabs ? tabs.y + tabs.height + 8 : top + 8;
+      const bannerTop = layout.tableWindow.y + 8;
       return {
         panel: request === "tab" ? { x, y: top, width, height: Math.max(0, handTop - top) } : null,
         footer: zones.actionBar ?? null,

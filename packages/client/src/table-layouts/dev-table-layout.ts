@@ -6,26 +6,26 @@
 import type Phaser from "phaser";
 import { accent, signal } from "../tokens.js";
 import type { BoardLayout, Rect } from "../view/layout.js";
-import type { TableLayout, TableLayoutEntry, Zones } from "./table-layout.js";
+import type { PlacedZones, TableLayout, TableLayoutEntry } from "./table-layout.js";
 
 const FIXED: ReadonlySet<string> = new Set(["chrome", "tabs", "hand", "actionBar"]);
 
 const mirrored = (base: TableLayout): TableLayout => ({
-  tabbed: base.tabbed,
   place(input) {
     const placed = base.place(input);
     const { area } = input;
     const flip = (zone: Rect): Rect => ({ ...zone, x: 2 * area.x + area.width - zone.x - zone.width });
     const zones = Object.fromEntries(
       Object.entries(placed.zones).map(([name, zone]) => [name, zone && !FIXED.has(name) ? flip(zone) : zone]),
-    ) as Zones;
+    ) as unknown as PlacedZones["zones"];
     return { ...placed, zones, tableWindow: flip(placed.tableWindow) };
   },
-  drawGround(scene: Phaser.Scene, { tableWindow }: BoardLayout) {
-    const { x, y, width, height } = tableWindow;
+  drawGround(scene: Phaser.Scene, { tableWindow }: BoardLayout, area: Rect) {
+    const bottom = area.y + area.height;
+    const middle = Math.min(Math.max(tableWindow.y + tableWindow.height / 2, area.y), bottom);
     const g = scene.add.graphics();
-    g.fillStyle(signal.cost.hex, 0.45).fillRect(x, y, width, height / 2);
-    g.fillStyle(accent.redDeep.hex, 0.45).fillRect(x, y + height / 2, width, height / 2);
+    g.fillStyle(signal.cost.hex, 0.45).fillRect(area.x, area.y, area.width, middle - area.y);
+    g.fillStyle(accent.redDeep.hex, 0.45).fillRect(area.x, middle, area.width, bottom - middle);
   },
   enter(scene) {
     const camera = scene.cameras.main;

@@ -93,7 +93,7 @@ describe("Mutant Peacekeepers asks which allies, however it was started", () => 
     expect(controller.focusOrder().map((t) => t.kind)).toEqual(["card", "card", "confirm", "cancel"]);
   });
 
-  test("on the smallScreen (phone) board a tap opens Inspect first, and its Play it asks the same question", async () => {
+  test("on a small screen a tap opens Inspect first, and its Play it asks the same question", async () => {
     const phone = host(true);
     const controller = new BoardController(phone);
     controller.tapHandCard(card);

@@ -47,7 +47,7 @@ export interface BadgeSlot {
   readonly radius: number;
 }
 
-/** Ring diameters: on the phone's small-screen board and on the wider table. */
+/** Ring diameters: on a small screen and on a wider table. */
 export const RING_DIAMETER = { phone: 48, desktop: 64 } as const;
 const RING_GAP = 6;
 /** Most rings one panel carries; a seat with more Team-Ups active than this is rare enough to drop the rest. */

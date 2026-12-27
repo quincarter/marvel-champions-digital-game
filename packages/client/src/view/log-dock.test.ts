@@ -30,7 +30,7 @@ describe("the docked log", () => {
     const { width, height } = REFERENCE_VIEWPORTS.desktop;
     const dock = logDockWidthFor(width);
     const layout = boardLayout({ x: 0, y: 0, width, height }, { playerCount: 1, villainDock: dock });
-    const rect = logDockRect(layout, dock)!;
+    const rect = logDockRect(layout, dock);
     expect(rect.x).toBe(width - dock);
     expect(rect.x + rect.width).toBe(width);
     expect(rect.y).toBe(CHROME_HEIGHT.desktop);
@@ -46,7 +46,7 @@ describe("the docked log", () => {
       { x: 0, y: 0, width, height },
       { playerCount: 1, villainDock: dock, guideRail: { side: "right", width: 300 } },
     );
-    expect(logDockRect(layout, dock)!.x + dock).toBe(width - 300);
+    expect(logDockRect(layout, dock).x + dock).toBe(width - 300);
   });
 });
 
