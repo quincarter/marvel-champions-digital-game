@@ -2,7 +2,7 @@
  * The sounds of the special cards' and campaigns' animations (#659): extra decks, weather, Deadpool's games, team-ups
  * and what each campaign box does of its own. Written as `table-animations.mjs` is, one sound to a moment.
  */
-import { shimmer, slap, thud, whoosh } from "./parts.mjs";
+import { fwup, shimmer, slap, thud, whoosh } from "./parts.mjs";
 import {
   Mix,
   drive,
@@ -72,9 +72,9 @@ export const SPECIAL_RECIPES = {
     files: 2,
     make: (seed) =>
       new Mix(0.42)
-        .add(slap(seed, { bright: 2400 + (seed % 3) * 150, body: 185, weight: 0.9, decay: 0.018 }), 0.02, 1)
-        .add(thud(0.3, seed + 1, { from: 140, to: 62, decay: 0.06, grit: 0.6, dull: 900 }), 0.02, 0.5)
-        .room(0.28, 0.28, 2800),
+        .add(fwup(seed, { peak: 0.03, fall: 0.045, air: 4000 + (seed % 3) * 250, puff: 1.6, body: 420 }))
+        .add(thud(0.25, seed + 1, { from: 110, to: 60, decay: 0.045, grit: 0.3, dull: 450 }), 0.022, 0.1)
+        .room(0.2, 0.25, 2600),
   },
   "word-stamp": {
     level: -18,
@@ -302,8 +302,8 @@ export const SPECIAL_RECIPES = {
     hit: 0.03,
     make(seed) {
       const mix = new Mix(0.95)
-        .add(slap(seed, { bright: 2000, body: 160, weight: 1, decay: 0.022 }), 0.01, 0.8)
-        .add(thud(0.4, seed + 1, { from: 140, to: 55, decay: 0.09, dull: 900 }), 0.01, 0.7)
+        .add(fwup(seed, { peak: 0.03, fall: 0.045, air: 3800, puff: 1.6, body: 400 }), 0, 0.9)
+        .add(thud(0.4, seed + 1, { from: 140, to: 55, decay: 0.09, dull: 700 }), 0.01, 0.6)
         .add(clank(620, 0.07), 0.015, 0.45);
       // The chain settles.
       [0.12, 0.17, 0.235, 0.29, 0.36].forEach((t, i) =>
