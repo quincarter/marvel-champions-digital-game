@@ -197,6 +197,40 @@ describe("switching the table's layout", () => {
     expect(ended).toHaveBeenCalledTimes(1);
   });
 
+  it("sounds as the old table starts to go, and lets the sound play out over the way in", async () => {
+    const { swap } = table();
+    const hush = vi.fn();
+    swap.onCue = vi.fn(() => hush);
+    const done = swap.to("a");
+    expect(swap.onCue).not.toHaveBeenCalled();
+    await tick();
+    expect(vi.mocked(swap.onCue).mock.calls).toEqual([["layout-switch"]]);
+    // A redraw under the fade does not end it.
+    swap.redrawn();
+    fades[0]!();
+    await done;
+    expect(entered).toHaveBeenCalledTimes(1);
+    expect(hush).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the table closes mid-fade", false, (swap: TableSwap) => swap.stop()],
+    ["another layout is picked mid-fade", false, (swap: TableSwap) => void swap.to("b")],
+    ["a redraw ends the way in", true, (swap: TableSwap) => swap.redrawn()],
+  ])("cuts the sound short, once, when %s", async (_when, faded, interrupt) => {
+    const { swap } = table();
+    const hush = vi.fn();
+    swap.onCue = () => hush;
+    const done = swap.to("a");
+    await tick();
+    if (faded) {
+      fades[0]!();
+      await done;
+    }
+    interrupt(swap);
+    expect(hush).toHaveBeenCalledTimes(1);
+  });
+
   it("leaves nothing behind when the table closes mid-fade", async () => {
     const { swap, pictures } = table();
     const done = swap.to("a");

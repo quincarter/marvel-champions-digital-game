@@ -41,6 +41,10 @@ export class TableSwap {
   #finish: (() => void) | null = null;
   #enteredAt = 0;
   #waiting: (() => void) | null = null;
+  /** Cuts the switch's sound short. */
+  #hush: (() => void) | null = null;
+  /** Called as the old table starts to go, by the sound's name; gives back the way to cut it short on a skip. */
+  onCue: ((name: "layout-switch") => () => void) | null = null;
 
   constructor(host: TableSwapHost) {
     this.#host = host;
@@ -68,6 +72,8 @@ export class TableSwap {
   /** The table is about to be drawn, for whatever reason: the objects a way in moves are replaced, and nothing waits. */
   redrawn(): void {
     this.#waiting = null;
+    // A way in cut short takes its sound along; a fade goes on over the new drawing, and so does its sound.
+    if (this.#finish) this.#silence();
     this.#endEntrance();
   }
 
@@ -94,6 +100,7 @@ export class TableSwap {
     this.#old = old;
     const layout = this.#host.draw();
     const reduced = this.#host.reducedMotion();
+    this.#hush = this.onCue?.("layout-switch") ?? null;
     if (!reduced) {
       // Nothing of the new table shows through the old one, which fades to the bare screen: the new one comes in after.
       old.box.style.background = String(scene.game.config.backgroundColor.rgba);
@@ -117,18 +124,29 @@ export class TableSwap {
     );
     await gone.finished.catch(() => {});
     if (stale() || this.#old !== old) return;
-    this.settle();
+    this.#clearFade();
     this.#enteredAt = performance.now();
     if (!reduced && layout) this.#finish = currentTableLayout().enter?.(scene, layout) ?? null;
   }
 
   /** Ends whatever is still playing, with the table in place. */
   settle(): void {
+    this.#silence();
+    this.#clearFade();
+    this.#endEntrance();
+  }
+
+  #clearFade(): void {
     this.#old?.box.remove();
     this.#old = null;
     this.#leave?.();
     this.#leave = null;
-    this.#endEntrance();
+  }
+
+  /** Nothing where the sound has already ended. */
+  #silence(): void {
+    this.#hush?.();
+    this.#hush = null;
   }
 
   #endEntrance(): void {
