@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GameState } from "@mc/engine";
-import type { Rect } from "./layout.js";
+import type { Rect, TableSide } from "./layout.js";
 import {
   reviewHandleBand,
   reviewHandleRect,
@@ -76,5 +76,19 @@ describe("villain review", () => {
     expect(reviewHandleBand({ x: 8, y: 560, width: 340, height: 300 }, window)).toBeNull();
     // No play area on this tab: the whole window, whose content is all kept clear of the handle.
     expect(reviewHandleBand(null, window)).toEqual({ top: 100, bottom: 600 });
+  });
+
+  it("keeps the handle off the villain's name and numbers where he is a whole side of the table", () => {
+    const window: Rect = { x: 0, y: 60, width: 1440, height: 840 };
+    const playArea: Rect = { x: 330, y: 440, width: 680, height: 250 };
+    const side = (rect: Rect, info: Rect): TableSide => ({ rect, info, lean: { edge: "left", by: 50 } });
+    const beside = side({ x: 1130, y: 60, width: 310, height: 840 }, { x: 1190, y: 540, width: 240, height: 230 });
+    const band = reviewHandleBand(playArea, window, beside)!;
+    const handle = reviewHandleRect({ x: 0, y: 0, width: 1440, height: 900 }, band.top, band.bottom);
+    expect(handle.y).toBeGreaterThan(beside.rect.y);
+    expect(handle.y + handle.height).toBeLessThanOrEqual(beside.info.y);
+    // On an upright table he stands above the play area, which the handle stays level with.
+    const above = side({ x: 700, y: 60, width: 740, height: 180 }, { x: 740, y: 140, width: 690, height: 90 });
+    expect(reviewHandleBand(playArea, window, above)).toEqual({ top: 440, bottom: 690 });
   });
 });

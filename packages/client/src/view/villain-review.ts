@@ -7,7 +7,7 @@
  * when the Board shows the handle and which way the docked phase slides.
  */
 import type { GameState, PlayerId } from "@mc/engine";
-import type { FormFactor, Rect } from "./layout.js";
+import type { FormFactor, Rect, TableSide } from "./layout.js";
 import type { Walkthrough } from "./villain-walkthrough.js";
 
 export interface VillainReview {
@@ -80,18 +80,28 @@ export function reviewHandleRect(viewport: Rect, top: number, bottom: number): R
 /** Below this much of the play area in view, the handle hides until the table scrolls back to it. */
 const MIN_PLAY_BAND = 80;
 
+/** What a side's corner tag takes of its top, at two lines. */
+const SIDE_TAG_ROOM = 48;
+
 /**
  * The height the handle centers on: level with the play area (the owner, 2026-10-14), but only the part of it inside
  * the table window, since the play area scrolls with an enlarged card size while the chrome and the hand stay pinned
  * (#1375). With too little of the play area in view the handle hides (null) rather than sit over the zones beside it,
  * which are not kept clear of it; B / N and View still reopen the recap. With no play area on this tab (another phone
- * tab, whose content is all kept clear of it), the whole table window.
+ * tab, whose content is all kept clear of it), the whole table window. Where the villain is a whole side of the table
+ * and stands beside the play area, his picture: under his tag and above his name and numbers.
  */
 export function reviewHandleBand(
   playArea: Rect | null,
   tableWindow: Rect,
+  villainSide?: TableSide,
 ): { readonly top: number; readonly bottom: number } | null {
   const windowBottom = tableWindow.y + tableWindow.height;
+  if (villainSide && playArea && villainSide.rect.y + villainSide.rect.height > playArea.y) {
+    const top = Math.max(villainSide.rect.y + SIDE_TAG_ROOM, tableWindow.y);
+    const bottom = Math.min(villainSide.info.y, windowBottom);
+    return bottom - top >= MIN_PLAY_BAND ? { top, bottom } : null;
+  }
   if (!playArea) return { top: tableWindow.y, bottom: windowBottom };
   const top = Math.max(playArea.y, tableWindow.y);
   const bottom = Math.min(playArea.y + playArea.height, windowBottom);
