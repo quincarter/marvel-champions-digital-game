@@ -49,6 +49,29 @@ See [PLAN.md](PLAN.md) for the build roadmap and current phase. [CLAUDE.md](CLAU
 these instructions (when to call each agent, commit and review rules); where this file and CLAUDE.md differ, CLAUDE.md
 wins.
 
+## Where the designs are
+
+The designs are in their own repo, [MC-digital-design](https://github.com/quincarter/MC-digital-design), not in this
+one. Before you build or change a screen, the table or an animation, open the matching picture there. It is plain files:
+no design tool or account is needed.
+
+- **One copy for the whole machine**, in a folder named `MC-digital-design` (any letter case) next to this repo's main
+  checkout, never inside this repo or a worktree. If it is missing:
+  `git clone --depth 1 https://github.com/quincarter/MC-digital-design.git <folder that holds the main checkout>/MC-digital-design`.
+- **The main session runs `git pull` in it once**, before it starts helper agents. Helpers only read it.
+- **It stays on a clean `main`.** Make design changes in a `git worktree` of it, and remove that once it is pushed.
+
+| Looking for                                               | Open in MC-digital-design                                                             |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| What to look at for any job                               | `README.md`                                                                           |
+| The Playmat and Face-off table layouts (#659)             | `table-layouts/README.md`, then `table-layouts/build-notes.md` for the rules          |
+| An animation: its moves, timing, easing and sounds        | `table-layouts/animations.md`, with still frames in `table-layouts/animations/`       |
+| Any other screen, campaigns, lessons, the Classic table   | `game-screens/README.md`, with one picture for each screen in `game-screens/screens/` |
+| A label in our notes or comments, such as D05, P12 or C08 | The name map in [docs/design-reference.md](docs/design-reference.md), in this repo    |
+
+The code wins over a drawing, unless the task is to make the game match it. New or changed designs go in that repo, not
+here.
+
 ## Working conventions
 
 - **Tech stack (decided in Phase 0):**

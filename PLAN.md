@@ -192,7 +192,7 @@ Decided 2026-09-11. It was first decided as a Phaser table inside a Lit app, the
 
 ### Design source
 
-`Marvel Champions game screens/`, a set of Claude Design canvases:
+The design canvases, in their own repo, [MC-digital-design](https://github.com/quincarter/MC-digital-design) (`game-screens/canvases/`; [docs/design-reference.md](docs/design-reference.md) says what to look at):
 
 - **`Components.dc.html`** — the design system: 5 surfaces, 1 accent, 4 signal colors, an ink opacity ladder, Bangers/Public Sans/IBM Plex Mono type rules, state matrix, selection ring. It also sets rules such as "no gradients, no shadows" and "hover never moves or scales".
 - **`Board - Long Table` / `Board - Phone`** — the board.
@@ -596,7 +596,7 @@ Still open in Phase 4:
 
 ### Screen gaps against the design canvases (2026-09-13)
 
-An inventory of every screen in `Marvel Champions game screens/` compared with the client found several missing or partial. The full list, shared prerequisites, workstreams and open decisions are in **[docs/phase4-screen-gaps.md](docs/phase4-screen-gaps.md)**. Work them from there, and tick them off in that file.
+An inventory of every screen in the design canvases ([MC-digital-design](https://github.com/quincarter/MC-digital-design), `game-screens/`) compared with the client found several missing or partial. The full list, shared prerequisites, workstreams and open decisions are in **[docs/phase4-screen-gaps.md](docs/phase4-screen-gaps.md)**. Work them from there, and tick them off in that file.
 
 - **Missing:** Scenario select, Take your seats, Table setup (modular sets, first player, encounter deck preview), the Setup deal & mulligan screen, Pause & Rules, and a Settings screen.
 - **Partial:** Title (setup is folded into it rather than a menu), deck analysis (no curve or composition in the builder, no Deck check screen), Targeting and Defend (no outcome previews or "why not"), Decks & Collection (single pane, no stats).

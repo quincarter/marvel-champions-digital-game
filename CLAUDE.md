@@ -238,6 +238,29 @@ working with Claude too.
 - **When it cannot**, take its multiple-choice question (recommended option first) to the user, with the sources it
   checked in one line, and record the answer in the spec's §4.1 table and the PR.
 
+## Where the designs are
+
+The designs are in their own repo, [MC-digital-design](https://github.com/quincarter/MC-digital-design), not in this
+one. Before you build or change a screen, the table or an animation, open the matching picture there. It is plain files:
+no design tool or account is needed.
+
+- **One copy for the whole machine**, in a folder named `MC-digital-design` (any letter case) next to this repo's main
+  checkout, never inside this repo or a worktree. If it is missing:
+  `git clone --depth 1 https://github.com/quincarter/MC-digital-design.git <folder that holds the main checkout>/MC-digital-design`.
+- **The main session runs `git pull` in it once**, before it starts helper agents. Helpers only read it.
+- **It stays on a clean `main`.** Make design changes in a `git worktree` of it, and remove that once it is pushed.
+
+| Looking for                                               | Open in MC-digital-design                                                             |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| What to look at for any job                               | `README.md`                                                                           |
+| The Playmat and Face-off table layouts (#659)             | `table-layouts/README.md`, then `table-layouts/build-notes.md` for the rules          |
+| An animation: its moves, timing, easing and sounds        | `table-layouts/animations.md`, with still frames in `table-layouts/animations/`       |
+| Any other screen, campaigns, lessons, the Classic table   | `game-screens/README.md`, with one picture for each screen in `game-screens/screens/` |
+| A label in our notes or comments, such as D05, P12 or C08 | The name map in [docs/design-reference.md](docs/design-reference.md), in this repo    |
+
+The code wins over a drawing, unless the task is to make the game match it. New or changed designs go in that repo, not
+here.
+
 ## Working conventions
 
 - **Commit authorship (decided 2026-09-27):** every commit is authored and committed as the user, `Quin Carter
@@ -257,7 +280,7 @@ working with Claude too.
   - **Presentation:** a 2D tabletop-style card game in the mold of _Sentinels of the Multiverse_ (digital edition), built as a single cross-platform client — web-first, packageable to desktop/mobile later (Tauri/Capacitor or similar; the specific wrapper is a Phase 8 packaging choice, not a Phase 0 one). Not a 3D Tabletop-Simulator sim. **Client framework (decided at the start of Phase 4): pure Phaser 4, with rexUI (`phaser4-rex-plugins`) as the UI toolkit behind our own `Mc*` widget layer.** It was chosen for a unified game feel, not for performance. **Revised 2026-11-26 (the owner): the text-heavy panel screens (menus, settings, lists, the lobby, the deck screens) move to Lit web components (`packages/ui`, `@mc/ui`) drawn over the canvas, one screen at a time, with the same look; Phaser keeps the table, the card overlays and everything animated.** The panels are pure Lit custom elements (Lit 3, no decorators, constructible stylesheets layered over the design tokens, which they read as CSS custom properties) and take no game state of their own. **Since 2026-12-02 they are routed pages:** `<mc-app>` holds the canvas and the page outlet, `AppRouter` (`src/router/`) owns the route and the URL path, Phaser's loop sleeps while a Lit page is up, and shared state is kept in `@lit-labs/signals` stores. Lit work goes to the `lit-expert` agent (`.claude/agents/lit-expert.md`; see "Lit screens go to the Lit expert" below). Client work that doesn't draw (search, stats, replays, picture baking, pack loading, online rooms) runs in Web Workers. See PLAN.md Phase 4. Phaser is a view, never an authority: game state lives only in the engine. View models are plain TypeScript tested with Vitest, and scenes stay thin. The full architecture rules are in PLAN.md Phase 4. The client package is a placeholder until Phase 4 work lands.
   - **Persistence:** local-only save/resume via serialized engine state until Phase 5; the engine's state is plain serializable data specifically so a backend can be added later without redesign.
   - Run `pnpm test` / `pnpm typecheck` from the root to exercise every package.
-  - **Lint and format (added 2026-09-21): oxlint and oxfmt.** `pnpm lint` (`.oxlintrc.json`: the correctness category plus `no-unused-vars` with a `_` escape hatch; `unicorn/no-thenable` is off because the ability DSL's `then:` branches are not promises, and `unicorn/no-useless-spread` is off because the engine's `for (const x of [...list])` loops snapshot a collection on purpose), `pnpm fmt` / `pnpm fmt:check` (`.oxfmtrc.json`: 120 columns, otherwise Prettier defaults; generated card data, the design canvases, the generated card reference, the rulings transcript and changie's own output (`.changes/`, `CHANGELOG.md`, which the release workflow's `fmt:check` gate would otherwise reject) are ignored). `pnpm check` runs both before typecheck, tests and build, and the versioned pre-commit hook in `.githooks/` (installed by `pnpm install` through the root `prepare` script) runs them on the staged files via lint-staged. Write code to the width; don't reflow by hand.
+  - **Lint and format (added 2026-09-21): oxlint and oxfmt.** `pnpm lint` (`.oxlintrc.json`: the correctness category plus `no-unused-vars` with a `_` escape hatch; `unicorn/no-thenable` is off because the ability DSL's `then:` branches are not promises, and `unicorn/no-useless-spread` is off because the engine's `for (const x of [...list])` loops snapshot a collection on purpose), `pnpm fmt` / `pnpm fmt:check` (`.oxfmtrc.json`: 120 columns, otherwise Prettier defaults; generated card data, the generated card reference, the rulings transcript and changie's own output (`.changes/`, `CHANGELOG.md`, which the release workflow's `fmt:check` gate would otherwise reject) are ignored). `pnpm check` runs both before typecheck, tests and build, and the versioned pre-commit hook in `.githooks/` (installed by `pnpm install` through the root `prepare` script) runs them on the staged files via lint-staged. Write code to the width; don't reflow by hand.
 - **Card hover everywhere (the user, 2026-10-15, standing rule):** anywhere the client shows a card face or a card
   picture (tiles, sheets, fans, summaries), mouseover on desktop opens the card hover popover. Wire `HoverPreview`
   (`ui/card-hover-preview.ts`) with `hoverSlotOf` / `clipHoverRect` (`view/card-hover.ts`) as `scenes/set-cards.ts` and

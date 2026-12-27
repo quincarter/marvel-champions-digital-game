@@ -1,0 +1,449 @@
+/**
+ * The table animations' sounds (#659), each a recipe over `synth.mjs` and `parts.mjs`. A sound belongs to one moment, a
+ * movement starting or something landing, so an animation whose timing changes, or that is skipped, still sounds right.
+ * `level` is how loud it is (`finish`), `files` how many takes to make of a sound that repeats often. `make` gets a
+ * seed for its noise and which take it is, from 0.
+ */
+import { brass, drum, flip, fwup, riffle, shimmer, slap, thud, whoosh } from "./parts.mjs";
+import { Mix, drive, filter, gain, glide, line, pink, pluck, shape, struck, sum, tone, white } from "./synth.mjs";
+
+export const RECIPES = {
+  // Setup
+  "mat-roll": {
+    level: -21,
+    make(seed) {
+      const turn = (t) => Math.sin(Math.PI * 2 * (6 * t + 3.6 * t * t));
+      const swell = line([
+        [0, 0],
+        [0.3, 0.7],
+        [0.72, 1],
+        [1.04, 0.45],
+        [1.14, 0],
+      ]);
+      const pitch = glide([
+        [0, 380],
+        [0.66, 900],
+        [1.14, 500],
+      ]);
+      const roll = shape(filter(pink(1.2, seed), "low", pitch, 0.9), (t) => swell(t) * (0.62 + 0.38 * turn(t)));
+      const cloth = shape(filter(white(1.2, seed + 1), "band", 1700, 0.6), (t) => swell(t) * (0.6 + 0.4 * turn(t)));
+      return new Mix(1.45)
+        .add(roll, 0, 2.4)
+        .add(cloth, 0, 0.13)
+        .add(thud(0.35, seed + 2, { from: 120, to: 62, decay: 0.07, grit: 1, dull: 700 }), 1.08, 0.75)
+        .add(slap(seed + 3, { bright: 1500, body: 150, weight: 0.8, decay: 0.03 }), 1.085, 0.5)
+        .room(0.35, 0.3, 2500);
+    },
+  },
+  "sides-slide-in": {
+    level: -18,
+    make(seed) {
+      const from = (side) =>
+        line([
+          [0, side * 0.9],
+          [0.48, side * 0.35],
+        ]);
+      return new Mix(1.15)
+        .add(whoosh(0.56, 0.42, seed, { low: 260, high: 2400 }), 0, 0.9, from(-1))
+        .add(whoosh(0.56, 0.44, seed + 2, { low: 170, high: 1500 }), 0, 1, from(1))
+        .add(thud(0.6, seed + 3, { from: 135, to: 46, decay: 0.15 }), 0.5, 1)
+        .add(slap(seed + 4, { bright: 2200, body: 170, weight: 0.8, decay: 0.02 }), 0.5, 0.5)
+        .room(0.4, 0.45, 3000);
+    },
+  },
+  "layout-switch": {
+    level: -25,
+    make: (seed) =>
+      new Mix(0.55)
+        .add(whoosh(0.42, 0.16, seed, { low: 500, high: 2100 }), 0, 1)
+        .add(fwup(1, { speed: 0.8, peak: 0.06 }), 0.08, 0.3)
+        .room(0.3, 0.3),
+  },
+  "mat-ends-swap": {
+    level: -24,
+    // Several cards set off close together, and thin out as the slide slows.
+    make(seed) {
+      const mix = new Mix(0.62);
+      [0, 0.05, 0.105, 0.175, 0.265, 0.375].forEach((at, i) =>
+        mix.add(fwup(i + 1, { speed: 1 - i * 0.05, peak: 0.045 }), at, 1 - i * 0.11),
+      );
+      return mix.add(whoosh(0.42, 0.12, seed, { low: 300, high: 1100 }), 0, 0.4).room(0.2, 0.25, 2800);
+    },
+  },
+  "card-held-up": {
+    level: -25,
+    make: (seed) =>
+      new Mix(0.45)
+        .add(fwup(1, { speed: 0.6, peak: 0.12 }), 0, 1)
+        .add(whoosh(0.34, 0.13, seed + 1, { low: 500, high: 2000 }), 0, 0.5)
+        .room(0.2, 0.25),
+  },
+  "card-slams": {
+    level: -17,
+    make: (seed) =>
+      new Mix(0.6)
+        .add(fwup(1, { speed: 0.7, peak: 0.03 }), 0, 1)
+        .add(thud(0.4, seed + 1, { from: 120, to: 55, decay: 0.07, grit: 0.35, dull: 500 }), 0.022, 0.2)
+        .room(0.25, 0.3, 2400),
+  },
+  "card-dealt": {
+    level: -28,
+    files: 3,
+    make: (_seed, take) => new Mix(0.26).add(fwup(take)).room(0.12, 0.15),
+  },
+  "encounter-dealt": {
+    level: -26,
+    files: 2,
+    make: (seed, take) =>
+      new Mix(0.4)
+        .add(fwup(take, { speed: 0.95, peak: 0.055 }))
+        .add(whoosh(0.3, 0.06, seed, { low: 160, high: 700 }), 0, 0.7)
+        .room(0.25, 0.3, 2200),
+  },
+  "token-lands": {
+    level: -21,
+    make(seed) {
+      const chip = [
+        [1180, 0.5, 0.05],
+        [1930, 0.35, 0.035],
+        [3120, 0.22, 0.02],
+        [420, 0.4, 0.03],
+      ];
+      const mix = new Mix(0.55)
+        .add(struck(0.3, chip), 0.01, 0.75)
+        .add(slap(seed + 2, { bright: 2600, body: 170, weight: 1, decay: 0.012 }), 0.01, 0.9);
+      // It rocks to a stop.
+      const rocking = chip.map(([hz, level, decay]) => [hz * 1.04, level, decay * 0.5]);
+      [0.11, 0.18, 0.23, 0.265].forEach((t, i) => mix.add(struck(0.12, rocking), t, 0.26 - i * 0.055));
+      return mix.room(0.3, 0.3);
+    },
+  },
+
+  // A turn
+  "card-spent": {
+    level: -27,
+    files: 2,
+    make: (_seed, take) => new Mix(0.3).add(fwup(take + 1, { speed: 1.2, peak: 0.03 })).room(0.15, 0.2),
+  },
+  "event-rise": {
+    level: -25,
+    make: (seed) =>
+      new Mix(0.75)
+        .add(fwup(2, { speed: 0.9 }), 0, 0.5)
+        .add(whoosh(0.4, 0.24, seed + 1, { low: 600, high: 3000 }), 0, 0.75)
+        .add(shimmer(0.6, [587, 880, 1175], { step: 0.05, decay: 0.12 }), 0.1, 0.1)
+        .room(0.35, 0.4),
+  },
+  lunge: {
+    level: -21,
+    files: 2,
+    make: (seed, take) =>
+      new Mix(0.56)
+        .add(fwup(take, { speed: 0.7, peak: 0.08 }), 0.02, 0.35)
+        .add(whoosh(0.5, 0.375, seed + 1, { low: 260, high: [2900, 2500][take], tail: 0.1 }), 0, 1.1)
+        .room(0.15, 0.2),
+  },
+  "event-strike": {
+    level: -16,
+    make: (seed) =>
+      new Mix(0.7)
+        .add(fwup(2, { speed: 0.75, peak: 0.03 }), 0, 1.1)
+        .add(thud(0.45, seed + 1, { from: 210, to: 58, decay: 0.1, grit: 1, dull: 1700 }), 0.02, 1)
+        .add(shimmer(0.5, [880, 1320, 1760], { step: 0.012, attack: 0.004, decay: 0.09 }), 0.03, 0.08)
+        .room(0.35, 0.4),
+  },
+  "card-discarded": {
+    level: -28,
+    files: 2,
+    make: (_seed, take) => new Mix(0.3).add(fwup(take + 1, { speed: 0.85, peak: 0.06 })).room(0.12, 0.15, 2600),
+  },
+
+  // The villain phase
+  "phase-banner": {
+    level: -19,
+    make: (seed) =>
+      new Mix(1.2)
+        .add(
+          whoosh(0.36, 0.22, seed, { low: 220, high: 1700 }),
+          0,
+          0.8,
+          line([
+            [0, -0.7],
+            [0.24, 0],
+          ]),
+        )
+        .add(drum(seed + 1), 0.24, 1)
+        .add(drum(seed + 2, { from: 130, to: 50 }), 0.4, 0.7)
+        .room(0.45, 0.6, 2200),
+  },
+  "villain-panel": {
+    level: -21,
+    make: (seed) =>
+      new Mix(1)
+        .add(
+          whoosh(0.52, 0.38, seed, { low: 140, high: 1000 }),
+          0,
+          1.2,
+          line([
+            [0, 0.8],
+            [0.45, 0.35],
+          ]),
+        )
+        .add(thud(0.45, seed + 1, { from: 105, to: 50, decay: 0.11, dull: 600 }), 0.46, 0.8, 0.35)
+        .room(0.35, 0.4, 1800),
+  },
+  "threat-added": {
+    level: -21,
+    make: () =>
+      // Two dark, falling notes.
+      new Mix(1)
+        .add(shape(brass(0.3, [156, 196], 1100), pluck(0.012, 0.08)), 0, 0.5)
+        .add(shape(brass(0.7, [147, 175], 900), pluck(0.014, 0.17)), 0.13, 0.55)
+        .room(0.4, 0.5, 1800),
+  },
+  "card-flipped": {
+    level: -24,
+    files: 2,
+    make: (_seed, take) =>
+      new Mix(0.4)
+        .add(fwup(take + 2, { speed: 1.35, peak: 0.03 }), 0, 0.8)
+        .add(fwup(take + 1, { speed: 1.1, peak: 0.04 }), 0.08, 1)
+        .room(0.15, 0.2),
+  },
+  "encounter-reveal": {
+    level: -20,
+    make: (seed) =>
+      flip(new Mix(1.1), 1, 0.12, 0.72)
+        .add(
+          shape(
+            filter(
+              drive(sum(tone(0.8, 98), tone(0.8, 138.6), gain(tone(0.8, 196), 0.6)), 2.2),
+              "low",
+              glide([
+                [0, 2400],
+                [0.45, 350],
+              ]),
+            ),
+            pluck(0.006, 0.15),
+          ),
+          0.125,
+          0.55,
+        )
+        .add(thud(0.5, seed + 1, { from: 160, to: 49, decay: 0.12, grit: 0.9 }), 0.125, 0.7)
+        .room(0.4, 0.5, 2600),
+  },
+  "boost-bonus": {
+    level: -19,
+    make: (seed) =>
+      new Mix(0.8)
+        .add(thud(0.4, seed + 1, { from: 180, to: 66, decay: 0.09, grit: 0.8, dull: 1400 }), 0.01, 0.8)
+        .add(
+          struck(0.6, [
+            [466, 0.4, 0.13],
+            [698, 0.5, 0.11],
+            [1187, 0.3, 0.07],
+            [1885, 0.2, 0.045],
+          ]),
+          0.01,
+          0.4,
+        )
+        .room(0.35, 0.4),
+  },
+  "villain-strike": {
+    level: -14,
+    make: (seed) =>
+      new Mix(0.85)
+        .add(slap(seed, { bright: 1500, body: 150, weight: 1, decay: 0.035 }), 0.01, 1)
+        .add(thud(0.65, seed + 1, { from: 170, to: 42, decay: 0.16, grit: 1.2, dull: 1500 }), 0.01, 1.4)
+        .room(0.35, 0.45, 2300),
+  },
+
+  // Changing form
+  "form-change": {
+    level: -21,
+    make: (seed) =>
+      new Mix(0.85)
+        .add(whoosh(0.4, 0.2, seed, { low: 400, high: 2700 }), 0, 0.9)
+        .add(fwup(1, { speed: 0.85, peak: 0.06 }), 0.17, 1.2)
+        .add(shimmer(0.6, [392, 587, 784], { step: 0.018, decay: 0.13 }), 0.22, 0.12)
+        .room(0.35, 0.45),
+  },
+  "form-grow": {
+    level: -19,
+    make(seed) {
+      const swell = line([
+        [0, 0.05],
+        [0.33, 0.35],
+        [0.72, 1],
+        [0.8, 0],
+      ]);
+      const rise = glide([
+        [0, 62],
+        [0.33, 75],
+        [0.76, 185],
+      ]);
+      const shake = (t) => 0.75 + 0.25 * Math.sin(Math.PI * 2 * 17 * t);
+      const growl = filter(
+        drive(
+          sum(
+            tone(0.8, rise),
+            gain(
+              tone(0.8, (t) => rise(t) * 2.01),
+              0.5,
+            ),
+            gain(
+              tone(0.8, (t) => rise(t) * 3),
+              0.3,
+            ),
+          ),
+          2.6,
+        ),
+        "low",
+        glide([
+          [0, 300],
+          [0.75, 1500],
+        ]),
+      );
+      return new Mix(1)
+        .add(
+          shape(growl, (t) => swell(t) * shake(t)),
+          0,
+          0.42,
+        )
+        .add(whoosh(0.8, 0.7, seed, { low: 160, high: 1700, tail: 0.08 }), 0, 0.8)
+        .room(0.35, 0.35, 2200);
+    },
+  },
+  "giant-lands": {
+    level: -13,
+    make: (seed) =>
+      new Mix(1.1)
+        .add(thud(0.9, seed + 1, { from: 165, to: 38, decay: 0.24, grit: 1.1, dull: 1300 }), 0.01, 1.5)
+        .add(
+          shape(
+            filter(
+              pink(0.7, seed + 2),
+              "low",
+              glide([
+                [0, 1500],
+                [0.6, 250],
+              ]),
+            ),
+            pluck(0.004, 0.16),
+          ),
+          0.02,
+          1.5,
+        )
+        .room(0.45, 0.7, 2200),
+  },
+  "form-shrink": {
+    level: -22,
+    make: (seed) =>
+      // Three rushes of air, each lower than the last.
+      new Mix(0.8)
+        .add(whoosh(0.26, 0.08, seed, { low: 3400, high: 2600 }), 0, 0.7)
+        .add(whoosh(0.26, 0.08, seed + 1, { low: 2000, high: 1600 }), 0.17, 0.8)
+        .add(whoosh(0.32, 0.1, seed + 2, { low: 900, high: 800 }), 0.34, 0.9)
+        .room(0.3, 0.35),
+  },
+  "form-pop": {
+    level: -22,
+    make: () =>
+      new Mix(0.55)
+        .add(shimmer(0.3, [659], { attack: 0.005, decay: 0.06 }), 0, 0.5)
+        .add(shimmer(0.4, [988], { attack: 0.005, decay: 0.08 }), 0.07, 0.6)
+        .room(0.3, 0.3),
+  },
+  "form-solid": {
+    level: -15,
+    make: (seed) =>
+      new Mix(1.05)
+        .add(thud(0.8, seed + 1, { from: 190, to: 41, decay: 0.2, grit: 1.2, dull: 1600 }), 0.01, 1.4)
+        .add(
+          struck(0.9, [
+            [212, 0.6, 0.2],
+            [447, 0.5, 0.16],
+            [733, 0.35, 0.12],
+            [1168, 0.25, 0.08],
+            [1840, 0.18, 0.05],
+          ]),
+          0.01,
+          0.55,
+        )
+        .room(0.45, 0.7, 2800),
+  },
+  "form-phase": {
+    level: -23,
+    make(seed) {
+      const swell = line([
+        [0, 0],
+        [0.6, 1],
+        [0.85, 0.6],
+        [1.4, 0],
+      ]);
+      const waver = (hz, rate) => (t) => hz * (1 + 0.012 * Math.sin(Math.PI * 2 * rate * t));
+      const voices = [293.7, 440, 554.4, 830.6].map((hz, i) =>
+        shape(tone(1.45, waver(hz, 4.3 + i * 0.7)), (t) => swell(t) / (1 + i * 0.5)),
+      );
+      return new Mix(1.75)
+        .add(
+          voices[0],
+          0,
+          0.16,
+          line([
+            [0, -0.6],
+            [1.4, 0.6],
+          ]),
+        )
+        .add(
+          voices[1],
+          0,
+          0.16,
+          line([
+            [0, 0.6],
+            [1.4, -0.6],
+          ]),
+        )
+        .add(sum(voices[2], voices[3]), 0.04, 0.1)
+        .add(whoosh(1.45, 0.65, seed, { low: 900, high: 2600, q: 2.4 }), 0, 0.4)
+        .room(0.8, 1, 5000);
+    },
+  },
+  "form-energy": {
+    level: -21,
+    make: (seed) =>
+      new Mix(1.45)
+        .add(whoosh(1.1, 0.3, seed + 1, { low: 350, high: 3600, tail: 0.75 }), 0, 0.8)
+        .add(shimmer(1.2, [440, 659, 880, 1109, 1319], { step: 0.035, attack: 0.05, decay: 0.28 }), 0.1, 0.13)
+        .add(shape(filter(tone(0.9, 110), "low", 300), pluck(0.09, 0.22)), 0.08, 0.2)
+        .room(0.5, 0.7, 4500),
+  },
+
+  // Speech bubbles, and the stacks on phones
+  "bubble-pop": {
+    level: -27,
+    files: 2,
+    make(_seed, take) {
+      const hz = [392, 440][take % 2];
+      const note = sum(
+        tone(
+          0.22,
+          glide([
+            [0, hz * 0.75],
+            [0.03, hz],
+          ]),
+        ),
+        gain(tone(0.22, hz * 2), 0.15),
+      );
+      return new Mix(0.3).add(shape(note, pluck(0.01, 0.04)), 0, 0.6).room(0.2, 0.2);
+    },
+  },
+  "stack-fan": {
+    level: -27,
+    make: () => new Mix(0.45).add(riffle(0.6, 0.96, 0.05, 0.08)),
+  },
+  "stack-fold": {
+    level: -28,
+    make: () => new Mix(0.3).add(riffle(0.14, 0.3, 0.03, 0.05)),
+  },
+};

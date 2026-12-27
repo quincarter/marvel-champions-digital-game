@@ -2,13 +2,13 @@
 
 Owner: `game-client-engineer`, with `game-rules-architect` for the engine queries in §2.
 
-This is a subplan of PLAN.md Phase 4. It lists every screen in `Marvel Champions game screens/` that the client is missing or only partly implements, and breaks the work into independent workstreams (§3) that can be picked up one at a time. If you land or change a workstream, update this file in the same change, and tick its box in §3.
+This is a subplan of PLAN.md Phase 4. It lists every screen in the design canvases ([MC-digital-design](https://github.com/quincarter/MC-digital-design), `game-screens/`) that the client is missing or only partly implements, and breaks the work into independent workstreams (§3) that can be picked up one at a time. If you land or change a workstream, update this file in the same change, and tick its box in §3.
 
 Inventory taken 2026-09-13 against `feature/phase7-8-9`.
 
 ## 0. Sources and ground rules
 
-**Canvases** (all in `Marvel Champions game screens/`):
+**Canvases** (all in `game-screens/canvases/` in MC-digital-design):
 
 - `Screens - Desktop.dc.html`: sections 00 (flow map) to 14. Section numbers below (`D02`, `D13`…) refer to these.
 - `Screens - Phone.dc.html`: `P01`–`P17`.
@@ -24,7 +24,7 @@ Inventory taken 2026-09-13 against `feature/phase7-8-9`.
 - **Hidden information stays hidden.** Previews and advice must use only what the deciding player may see (`view/visibility.ts`). A facedown boost card is a range, never a peeked value.
 - **"Seat · AI" is "Seat · you"** (PLAN.md Phase 4, hero seats). Hero AI is Phase 8 backlog.
 - New view models are plain TypeScript with Vitest tests, and scenes stay thin (PLAN.md Phase 4).
-- **Match the canvases' look, not just their parts (added 2026-09-17).** Every screen workstream reads the rendered canvases for its screens (all three form factors) before building and finishes with side-by-side screenshots — [design-reference.md](design-reference.md) has the renders, a tile index and the procedure. The tokens and `Mc*` widgets already exist; what has been missing is each screen's composition (grounds, split, hierarchy, density).
+- **Match the canvases' look, not just their parts (added 2026-09-17).** Every screen workstream reads the rendered canvases for its screens (all three form factors) before building and finishes with side-by-side screenshots — [design-reference.md](design-reference.md) says where the pictures are, and has the procedure. The tokens and `Mc*` widgets already exist; what has been missing is each screen's composition (grounds, split, hierarchy, density).
 
 ## 1. Inventory
 
