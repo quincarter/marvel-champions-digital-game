@@ -88,8 +88,8 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
   #press = new Map<string, () => void>();
   /** Each row's first stop, for a search result to land the ring on. */
   #firstStopOf = new Map<string, string>();
-  /** The row to put the ring on, kept until a draw is done: another redraw can overtake the one that asked for it. */
-  #focusNext: SettingsItemId | null = null;
+  /** What the last request wanted once drawn (the ring on a row), kept until a draw is done: a redraw can overtake its own. */
+  #afterDraw: (() => void) | null = null;
   /** The next draw starts the body from its top (another tab, a search result). */
   #bodyFromTop = false;
   /** The caret is in the search field: the focus route stands aside. */
@@ -125,7 +125,6 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
       refreshSearch: () => this.#refreshSearch(),
       exit: (done) => this.#motion.exit(this, done),
     });
-    this.#focusNext = data.focus?.item ?? null;
     if (data.focus) {
       lastTab = data.focus.tab;
       this.#bodyFromTop = true;
@@ -219,7 +218,9 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
       this.#searchClient = null;
       this.#mounted = null;
     });
-    this.#draw();
+    this.#draw(() => {
+      if (data.focus) this.#focusRow(data.focus.item);
+    });
     // Phaser hands a later launch with no data this same object again, so take the code once.
     const { receive, syncLink } = data;
     this.sys.settings.data = {};
@@ -354,8 +355,7 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
         this.#searchOpen = false;
         this.#searchResults = null;
         this.#searchClient?.cancel();
-        this.#focusNext = target.item;
-        this.#draw();
+        this.#draw(() => this.#focusRow(target.item));
         return;
       case "rules":
         return this.#doors.openRules({
@@ -390,6 +390,7 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
 
   #setTab(id: SettingsTabId): void {
     if (id === lastTab) return;
+    this.#afterDraw = null;
     lastTab = id;
     this.#bodyFromTop = true;
     this.#draw();
@@ -434,6 +435,7 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
     const mounted = this.#mounted;
     // Already fading out for the close: a redraw mid-fade (a toggle fired just before it, a resize) would only flash new chrome.
     if (this.#motion.leaving || !mounted) return;
+    if (after) this.#afterDraw = after;
     const { region, element } = mounted;
     const { width, height } = this.scale.gameSize;
     const stamp = ++this.#stamp;
@@ -512,9 +514,9 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
         this.#route?.focusKey("row:resolution:field");
       }
       this.#listDrawnOpen = this.resolution.open;
-      after?.();
-      if (this.#focusNext) this.#focusRow(this.#focusNext);
-      this.#focusNext = null;
+      const done = this.#afterDraw;
+      this.#afterDraw = null;
+      done?.();
     });
   }
 }

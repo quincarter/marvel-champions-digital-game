@@ -291,6 +291,8 @@ for (const [locale, width] of [
   ["en-US", 360],
   ["es-ES", 360],
   ["es-ES", 375],
+  ["en-US", 320],
+  ["es-ES", 320],
 ] as const)
   test.describe(`options in ${locale} at ${width ?? "the project's"} px`, () => {
     test.use(width === null ? { locale } : { locale, viewport: { width, height: 740 } });
@@ -319,6 +321,20 @@ for (const [locale, width] of [
                 .map((word) => word[0]);
             }),
           );
+        const past = await body(page)
+          .locator("mc-segment-cell .label")
+          .evaluateAll((labels) => {
+            const wide = (label: Element) => {
+              const words = document.createRange();
+              words.selectNodeContents(label);
+              return (
+                label.scrollWidth > label.clientWidth + 1 ||
+                words.getBoundingClientRect().width > label.parentElement!.clientWidth
+              );
+            };
+            return labels.filter(wide).map((label) => label.textContent);
+          });
+        expect(past).toEqual([]);
         expect(cut).toEqual([]);
       }
     });
@@ -354,6 +370,24 @@ test("a large phone held sideways: Settings fills the screen", async ({ page }, 
   const paper = (await body(page).locator('[data-key="settings-body"]').boundingBox())!;
   expect(paper.x).toBe(0);
   expect(paper.width).toBe(932);
+});
+
+test("a long room server address wraps in its cell instead of widening the page", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone", "a phone's width");
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "mc-settings",
+      JSON.stringify({ roomServer: "https://marvelroom.jollymoss.westeurope.azurecontainerapps.example" }),
+    ),
+  );
+  await openApp(page, "screen=settings", { landing: "SettingsOverlay" });
+  await body(page).locator('[data-stop="tab:more"]').tap();
+  await expect(body(page).getByText("marvelroom.jollymoss")).toBeVisible();
+  const spill = await page
+    .locator('[data-key="settings-body"]')
+    .evaluate((element) => element.scrollWidth - element.clientWidth);
+  expect(spill).toBeLessThanOrEqual(0);
 });
 
 // 320 is the narrowest phone there is: its tab words may be smaller than elsewhere, never cut.
