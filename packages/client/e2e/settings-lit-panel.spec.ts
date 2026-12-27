@@ -103,6 +103,32 @@ test("a tap flips a switch; a swipe that lifts over one only scrolls", async ({ 
   );
 });
 
+test("putting the key hints away moves no control on the bar, so a press begun with them up still lands", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "phone", "a finger puts the hints away as it goes down; a mouse leaves them up");
+  await openApp(page, "screen=settings", { landing: "SettingsOverlay" });
+  await expect(body(page)).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await pressKey(page, "ArrowDown");
+  const hint = body(page).locator(".hint");
+  await expect(hint).toBeVisible();
+  await expect(body(page).locator('[data-stop="back"] mc-glyph')).toBeVisible();
+  const stops = ["search-toggle", "back", "tab:gameplay", "tab:more"];
+  const boxes = () => Promise.all(stops.map((stop) => body(page).locator(`[data-stop="${stop}"]`).boundingBox()));
+  const before = await boxes();
+
+  // The page's own first heading: a press there does nothing but change the input in use.
+  await body(page).locator("mc-section-heading").first().tap();
+  await expect(hint).toBeHidden();
+  await expect(body(page).locator('[data-stop="back"] mc-glyph')).toHaveCount(0);
+  for (const [i, after] of (await boxes()).entries()) {
+    // Under a pixel is a tab's word settling in its font.
+    expect(Math.abs(after!.x - before[i]!.x), `${stops[i]} moved`).toBeLessThan(1);
+    expect(Math.abs(after!.width - before[i]!.width), `${stops[i]} changed width`).toBeLessThan(1);
+  }
+});
+
 for (const locale of ["en-US", "es-ES"]) {
   test.describe(locale, () => {
     test.use({ locale });

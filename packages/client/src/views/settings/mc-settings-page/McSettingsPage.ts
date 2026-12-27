@@ -52,8 +52,13 @@ export class McSettingsPage extends LitElement {
     new FeatureRelay<SettingsEventDetail>(this, SETTINGS_FEATURE);
   }
 
+  /** The tabs' LB / RB hint as last drawn. It keeps its room once put away: a finger down puts the hints away, and the tabs
+   *  must not widen and slide from under it. */
+  #tabGlyph: SettingsPageModel["tabGlyph"] = null;
+
   protected override willUpdate(): void {
     this.phone = this.model?.phone ?? false;
+    this.#tabGlyph = this.model?.tabGlyph ?? this.#tabGlyph;
   }
 
   /** The scrolling body (the stick moves it). */
@@ -139,7 +144,7 @@ export class McSettingsPage extends LitElement {
                   look="page"
                   @mc-activate=${this.#activate}
                 ></mc-tab-rail>
-                ${m.tabGlyph ? html`<div class="hint"><mc-glyph-hint .glyph=${m.tabGlyph}></mc-glyph-hint></div>` : nothing}`
+                ${this.#tabGlyph ? html`<div class=${m.tabGlyph ? "hint" : "hint away"}><mc-glyph-hint .glyph=${this.#tabGlyph}></mc-glyph-hint></div>` : nothing}`
         }
       </div>
       ${

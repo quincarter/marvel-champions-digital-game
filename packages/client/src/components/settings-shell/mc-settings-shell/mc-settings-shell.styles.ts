@@ -76,8 +76,14 @@ export const McSettingsShellStyles = css`
   :host([look="page"][compact]) .bar {
     --mc-top-bar-height: 60px;
   }
+  /* As wide with its key beside the word as without: a finger down puts the keys away, and what is left of Close must not
+     move out from under it. */
   .close {
     --mc-button-size: 14.5px;
+    min-width: 184px;
+  }
+  :host([compact]) .close {
+    min-width: 112px;
   }
   :host([look="page"]) .body {
     background: var(--mc-fill-paper);

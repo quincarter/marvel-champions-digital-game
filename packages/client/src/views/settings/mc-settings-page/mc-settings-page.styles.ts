@@ -60,6 +60,9 @@ export const McSettingsPageStyles = css`
   .hint {
     flex: none;
   }
+  .hint.away {
+    visibility: hidden;
+  }
   /* In the line beside its control, not hung over it. */
   mc-glyph-hint {
     position: static;
