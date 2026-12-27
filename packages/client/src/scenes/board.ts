@@ -632,6 +632,8 @@ export class BoardScene extends Phaser.Scene {
   #scenery: Sceneries | null = null;
   /** The last stop the focus ring stood on that was not the story line, to go back to when the line goes. */
   #focusBeforeStory: FocusTarget | null = null;
+  /** Focus was on the Table view button when the room's news covered it: it goes back once the button does. */
+  #tableViewCovered = false;
   #hover: HoverPreview | null = null;
   /** True while Inspect is held past the tap: the focused card shows enlarged (`#setZoom`). */
   #zoomOn = false;
@@ -5689,6 +5691,9 @@ export class BoardScene extends Phaser.Scene {
       this.#costPromptSerial = promptSerial;
       if (this.#focus?.kind === "bar") this.#focus = firstBarStop(this.#focus);
     }
+    if (this.#focus) this.#tableViewCovered = false;
+    else if (this.#tableViewCovered && this.#frame.focusRects.has(focusKey({ kind: "tableView" })))
+      this.#focus = { kind: "tableView" };
     const focus = this.#focus;
     if (!focus) return null;
     if (!isPassingStop(focus)) this.#focusBeforeStory = focus;
@@ -5698,6 +5703,7 @@ export class BoardScene extends Phaser.Scene {
     // rather than drawn somewhere stale.
     if (!this.#controller.focusOrder().some((target) => sameTarget(target, focus))) {
       this.#focus = null;
+      this.#tableViewCovered = this.#onBar && focus.kind === "tableView";
       this.#controller.setUndoFocus(false);
       return null;
     }

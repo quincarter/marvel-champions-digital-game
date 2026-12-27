@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formFactorFor, rectsOverlap, type LayoutOptions, type Rect } from "../../view/layout.js";
 import { isPlayed, LAYOUT_CASES } from "../layout-cases.js";
+import { transportLayout } from "../../view/replay-transport-model.js";
 import type { PlaceInput } from "../table-layout.js";
 import { playPlaces } from "../../view/tile-rows.js";
 import { playmatLayout } from "./playmat-layout.js";
@@ -47,6 +48,25 @@ describe.each(PHONES)("the two mats on a phone: %s", (_name, width, height) => {
       for (const against of pinned.slice(index + 1)) expect(rectsOverlap(rect, against)).toBe(false);
     });
   });
+
+  it.each([1, 2, 4])(
+    "a watched replay of %i players has its controls on the screen and its hand above them, with nothing to scroll",
+    (playerCount) => {
+      const at = playmat.place(inputFor(width, height, { playerCount, replay: true }));
+      const bar = at.zones.actionBar;
+      const { controls, seek, banner } = transportLayout(bar, {
+        titleBar: width < height ? { ...at.zones.chrome, height: 36 } : null,
+      });
+      for (const [name, rect] of [...controls, ["seek", seek] as const]) {
+        expect(rect.x, name).toBeGreaterThanOrEqual(0);
+        expect(rect.x + rect.width, name).toBeLessThanOrEqual(width);
+        expect(rect.y + rect.height, name).toBeLessThanOrEqual(height);
+      }
+      expect(at.basics?.height ?? 0, "none of the player's own buttons").toBe(0);
+      expect(at.zones.hand.y + at.zones.hand.height).toBeLessThanOrEqual(banner.y);
+      expect(at.contentHeight).toBeLessThanOrEqual(at.tableWindow.height + 1);
+    },
+  );
 
   it("stands on one screen in a game of one player, with nothing to scroll", () => {
     const at = playmat.place(inputFor(width, height, { playerCount: 1 }));

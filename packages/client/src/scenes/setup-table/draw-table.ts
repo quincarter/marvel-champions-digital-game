@@ -29,7 +29,7 @@ import { GlyphHints } from "../../ui/glyph-hints.js";
 import { paintDotGrid, type McButton } from "../../ui/widgets.js";
 import { powersSayStats } from "../../view/basic-powers-layout.js";
 import { boardModel, type BoardModel, type CharacterPanel } from "../../view/board-model.js";
-import { formFactorFor, scrollLayout, type BoardLayout, type Rect } from "../../view/layout.js";
+import { scrollLayout, type BoardLayout, type Rect } from "../../view/layout.js";
 import { withSeedLine, type LogState } from "../../view/log-lines.js";
 import { logTickerOf } from "../../view/log-dock.js";
 import { PlayAreaScroll } from "../../view/play-area-row.js";
@@ -117,12 +117,9 @@ export function tableModel(game: GameState, seat: PlayerId): BoardModel {
 }
 
 /** The Board's own rule for telling the room on the title bar: setup only ever draws a table of loose cards. */
-const onBarAt = (model: Pick<BoardModel, "competitive">, viewport: Rect): boolean =>
+const onBarAt = (model: Pick<BoardModel, "competitive">): boolean =>
   !model.competitive &&
-  barHoldsRoom(
-    { looseCards: true, formFactor: formFactorFor(viewport.width, viewport.height) },
-    inRoomGame(roomState()) || watchBadgeOf(liveStatus()) !== null,
-  );
+  barHoldsRoom({ looseCards: true }, inRoomGame(roomState()) || watchBadgeOf(liveStatus()) !== null);
 
 function tableRows(model: BoardModel, viewport: Rect) {
   const session = appSession();
@@ -130,7 +127,7 @@ function tableRows(model: BoardModel, viewport: Rect) {
   return setupLayoutOptions({
     model,
     viewport,
-    onBar: onBarAt(model, viewport),
+    onBar: onBarAt(model),
     room: roomState(),
     game: game ?? null,
     hostPrompt: hostPromptEntry(),
@@ -354,15 +351,12 @@ export function drawTable(input: DrawTableInput): DrawnTable {
     ...(roomView.turn
       ? {
           turn: {
-            text: t(
-              onBarAt(model, viewport) ? shortTurnKey(roomView.turn.key) : roomView.turn.key,
-              roomView.turn.params,
-            ),
+            text: t(onBarAt(model) ? shortTurnKey(roomView.turn.key) : roomView.turn.key, roomView.turn.params),
             tone: roomView.turn.tone,
           },
         }
       : {}),
-    ...(onBarAt(model, viewport) ? { onBar: { notice: null, onNoticeRect: () => {} } } : {}),
+    ...(onBarAt(model) ? { onBar: { notice: null, onNoticeRect: () => {} } } : {}),
     ...(storyRow > 0 ? { storyRow } : {}),
     notSaving: appSession().store.state.saveError !== null,
     // The bar holds the Board's controls where the Board has them; setup answers none of these.

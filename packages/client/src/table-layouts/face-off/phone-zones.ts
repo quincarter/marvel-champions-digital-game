@@ -6,7 +6,7 @@
 
 import { CHROME_HEIGHT, scaledHand, scaleOf, type Rect, type TableSides } from "../../view/layout.js";
 import { overReplay } from "../over-replay.js";
-import { isSideways, PHONE_BAR as BAR, PHONE_TEAM_ROW as TEAM_ROW, phoneHand } from "../phone-shape.js";
+import { isReplay, isSideways, PHONE_BAR as BAR, PHONE_TEAM_ROW as TEAM_ROW, phoneHand } from "../phone-shape.js";
 import type { PlacedZones, PlaceInput } from "../table-layout.js";
 
 const EDGE = 6;
@@ -47,7 +47,7 @@ function upright({ formFactor, area, viewport, options }: PlaceInput): PlacedZon
   const chrome: Rect = { ...viewport, height: CHROME_HEIGHT[formFactor] + (options.chromeExtra ?? 0) };
   const bottom = area.y + area.height;
   // A replay has its own transport, and the villain phase its own buttons: neither needs this row.
-  const barHeight = options.replay || options.replayBar ? 0 : Math.max(0, BAR.upright - foot);
+  const barHeight = isReplay(options) ? 0 : Math.max(0, BAR.upright - foot);
   const basicsWidth = Math.round(area.width * 0.5);
   const actionBar: Rect = {
     x: area.x + basicsWidth,
@@ -141,7 +141,7 @@ function sideways({ area, viewport, options }: PlaceInput): PlacedZones {
   const top = chrome.y + chrome.height + (options.replayBar ?? 0);
   const bottom = area.y + area.height;
   const right = area.x + area.width;
-  const strip = options.replay || options.replayBar ? 0 : Math.max(0, BAR.sideways - (options.villainFoot ?? 0));
+  const strip = isReplay(options) ? 0 : Math.max(0, BAR.sideways - (options.villainFoot ?? 0));
 
   const sideWidth = clamp(124, area.width * 0.2, 200);
   const lean = Math.round(sideWidth / 7);

@@ -55,7 +55,7 @@ export function drawLooseTeam(ctx: BoardDrawContext, rect: Rect, model: BoardMod
     (card) => ctx.controller.abilityLine(card.instanceId) !== null,
   );
   const { orientation, tags } = looseTeamTags(rect, model.team.length);
-  const online = barHoldsRoom({ looseCards: true, formFactor: ctx.formFactor }, inRoomGame(roomState()));
+  const online = barHoldsRoom({ looseCards: true }, inRoomGame(roomState()));
   const turnOf = online && game.step.phase === "player" && game.step.kind === "turn" ? game.step.activePlayerId : null;
   // The table follows whoever acts, so a teammate's side is usually the one shown: their hero card takes the ring.
   const theirs = turnOf !== null && seatOfPlayerIn(roomState(), turnOf)?.mine === false;
