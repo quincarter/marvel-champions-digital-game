@@ -17,15 +17,7 @@
 
 import { languageNow, t, tPlural } from "../i18n/translate.js";
 import type { AbilityId, CardId } from "@mc/content";
-import {
-  activeAbilityRefs,
-  boostIconsFor,
-  cardOf,
-  categoriesOf,
-  ENEMY_TEAM_CHOICE_INSTRUCTION,
-  ENEMY_TEAM_CHOICE_RULE,
-  faceVisible,
-} from "@mc/engine";
+import { activeAbilityRefs, boostIconsFor, cardOf, categoriesOf, faceVisible } from "@mc/engine";
 import type {
   FacedownRole,
   ChoiceBehalf,
@@ -1157,9 +1149,9 @@ export function enemyTeamNoticeOf(
         : facing === viewer
           ? t("decision.enemyTeam.againstYou")
           : t("decision.enemyTeam.against", { who: playerName(state, facing) }),
-    instruction: ENEMY_TEAM_CHOICE_INSTRUCTION,
+    instruction: t("decision.enemyTeam.instruction"),
     whyTitle: t("decision.enemyTeam.why"),
-    rule: `“${ENEMY_TEAM_CHOICE_RULE}” (rulebook, p. 6)`,
+    rule: t("decision.enemyTeam.rule"),
   };
 }
 

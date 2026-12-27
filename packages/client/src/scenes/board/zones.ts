@@ -1577,7 +1577,10 @@ export function drawScenarioPlayAreas(
       const room = slot.height > 90 ? AREA_NOTE_HEIGHT : 0;
       drawScheme(ctx, { ...slot, height: slot.height - room }, card.scheme);
       const attached = card.panel.attachments.map((chip) => chip.name);
-      const words = [counterNote(card.panel.counters), attached.length > 0 ? `with ${attached.join(", ")}` : null]
+      const words = [
+        counterNote(card.panel.counters),
+        attached.length > 0 ? t("board.areaWith", { cards: attached.join(", ") }) : null,
+      ]
         .filter((part): part is string => part !== null)
         .join(" · ");
       if (room > 0 && words) {

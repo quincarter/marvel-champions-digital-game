@@ -445,7 +445,7 @@ export function attachmentChipText(chip: AttachmentChip, owed = "", iconCost = f
   const goals = chip.counterGoals ?? {};
   const toward = Object.entries(goals).map(([name, goal]) => {
     const count = chip.counters.find((counter) => counter.name === name)?.count ?? 0;
-    return `${count}/${goal} ${name}`;
+    return `${count}/${goal} ${shownCounterName(name)}`;
   });
   return [
     chip.name,
