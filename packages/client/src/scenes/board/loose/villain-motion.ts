@@ -265,7 +265,7 @@ export class VillainMotion {
     if (act.kind === "burst") return this.#burst(act, startedAt, target, still, running.slots.get(act) ?? 0);
     const from = this.#rect(frame, act.card);
     const game = getInstance(this.#game!, act.card) ? this.#game : running.before;
-    if (from && game) this.#lunge(act, startedAt, from, target, game);
+    if (from && game) this.#lunge(act, startedAt, from, target, game, frame.sideShapes.has(act.card));
   }
 
   #card(source: ArtSource | null, rect: Rect): Phaser.GameObjects.Container {
@@ -290,6 +290,8 @@ export class VillainMotion {
     from: Rect,
     target: Rect,
     game: GameState,
+    /** The attacker has a whole side of the table, whose picture stays while the copy moves. */
+    side: boolean,
   ): void {
     const printed = cardOf(game, act.card);
     // A card facedown as a minion (a Drone) keeps its back.
@@ -298,7 +300,7 @@ export class VillainMotion {
     const rest = centerOf(from);
     const goal = centerOf(target);
     const slot = this.#add(this.#scene.add.graphics().setDepth(DEPTH - 1));
-    fillCardShape(slot.fillStyle(surface.ink.hex, 0.72), from);
+    if (!side) fillCardShape(slot.fillStyle(surface.ink.hex, 0.72), from);
     const card = this.#card(source, from);
     const strike = startedAt + act.hit;
     const back = between(rest, goal, -0.08);
