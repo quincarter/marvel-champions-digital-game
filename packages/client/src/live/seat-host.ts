@@ -13,7 +13,7 @@
  * `legal` is filled only for a hero this device holds (`setPlayers`); for anyone else's turn the board is read-only.
  */
 import { workerName } from "../save-data/transfer-config.js";
-import type { Command, LegalActions, PlayerId } from "@mc/engine";
+import type { Command, LegalActions, OutcomePreview, PlayerId } from "@mc/engine";
 import type { SaveMeta } from "../engine/game-storage.js";
 import type {
   CardPool,
@@ -228,6 +228,10 @@ export class SeatEngineHost implements EngineHost {
 
   judgePayment(playerId: PlayerId, payment: PaymentState): Promise<JudgedPayment> {
     return this.#backend.judgePayment(playerId, payment);
+  }
+
+  preview(command: Command, version: number): Promise<OutcomePreview | null> {
+    return this.#backend.preview(command, version);
   }
 
   subscribe(listener: UpdateListener): () => void {
@@ -537,6 +541,8 @@ type Pend = { readonly resolve: (response: SeatResponse) => void; readonly rejec
 /** How long the seat worker may take to open the room's game, and to answer anything after. */
 export const SEAT_OPEN_DEADLINE_MS = 60_000;
 export const SEAT_QUERY_DEADLINE_MS = 20_000;
+/** How long a preview may take before it is given up on. Unlike a query, a late one is no fault of the seat's. */
+export const SEAT_PREVIEW_DEADLINE_MS = 20_000;
 
 /** The seat worker, started when the guest enters the room's game and terminated when they leave. */
 export class WorkerSeatBackend implements SeatBackend {
@@ -625,6 +631,33 @@ export class WorkerSeatBackend implements SeatBackend {
     );
     if (response.kind !== "paymentJudged") throw new Error(`unexpected reply ${response.kind}`);
     return response.judged;
+  }
+
+  /**
+   * Not through `#request`: a preview is a courtesy, and its wait also covers whatever the worker is doing first (the
+   * log replay after a reconnect) and a phone asleep mid-question. Past its deadline it is null, the seat stays up, and
+   * a late reply finds no one waiting.
+   */
+  preview(command: Command, version: number): Promise<OutcomePreview | null> {
+    const id = this.#nextId++;
+    return new Promise((resolve, reject) => {
+      const deadline = setTimeout(() => {
+        this.#pending.delete(id);
+        resolve(null);
+      }, SEAT_PREVIEW_DEADLINE_MS);
+      this.#pending.set(id, {
+        resolve: (response) => {
+          clearTimeout(deadline);
+          if (response.kind === "previewed") resolve(response.preview);
+          else reject(new Error(`unexpected reply ${response.kind}`));
+        },
+        reject: (error) => {
+          clearTimeout(deadline);
+          reject(error);
+        },
+      });
+      this.#worker.postMessage({ kind: "preview", id, command, version } satisfies SeatRequest);
+    });
   }
 
   async finish(record: RoomPlayRecord): Promise<boolean> {

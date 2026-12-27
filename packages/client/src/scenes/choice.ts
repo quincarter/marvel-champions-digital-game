@@ -142,6 +142,7 @@ import { activeReplay } from "../replay/replay-mode.js";
 import { heldElsewhere } from "../view/seat-gate.js";
 import { abilityShortLabelOf } from "../view/ability-label.js";
 import { choiceTileBarsOf, type TileBar } from "../view/choice-tile-bars.js";
+import { onPreviewAnswers } from "../engine/preview-service.js";
 import { divideSheetOf, shownDivideChoice } from "../view/divide-sheet.js";
 import {
   engagedNoteForms,
@@ -539,6 +540,16 @@ export class ChoiceOverlay extends Phaser.Scene {
     setSceneBannerOnly(SCENES.choice, false);
     this.sys.setVisible(true);
     const { store } = appSession();
+    // What the picks would do arrives after the sheet is up (`engine/preview-service.ts`): one redraw a batch.
+    const offPreviews = onPreviewAnswers(() => {
+      if (
+        this.scene.isActive() &&
+        !this.#motion.leaving &&
+        this.#sessionState().game?.pendingChoice?.prompt.kind === "chooseTarget"
+      )
+        this.#rebuild();
+    });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, offPreviews);
     const offCameoPlan = onCameoPlan(() => {
       const pending = this.#sessionState().game?.pendingChoice;
       if (this.scene.isActive() && !this.#motion.leaving && pending?.prompt.kind === "searchCollection")
