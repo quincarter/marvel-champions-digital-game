@@ -12,6 +12,8 @@ const LIST = "table-layouts/index.ts";
  * A whole name only, so "interface offers" is not one.
  */
 const names = (id: string, text: string): boolean =>
+  // Most files hold nothing like it, and this is much quicker to say than the whole answer.
+  new RegExp([...id.replaceAll("-", "")].join("[-_ ]?"), "i").test(text) &&
   new RegExp(`(?<![a-z])${[...id.replaceAll("-", "")].join("[-_ ]?")}(?![a-z])`).test(
     text
       .replace(/([a-z0-9])([A-Z])/g, "$1-$2")

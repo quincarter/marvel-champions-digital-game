@@ -66,5 +66,9 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
     maxScroll: Math.max(0, contentHeight - tableWindow.height),
     scrollY: 0,
     ...(placed.compactPlayerRow ? { compactPlayerRow: true } : {}),
+    ...(placed.schemesAcross ? { schemesAcross: true } : {}),
+    // Drawn with `me` and `enemies`, which an open log on a small screen takes the place of.
+    ...(placed.sides && !panelOpen ? { sides: placed.sides } : {}),
+    ...(placed.basics && !panelOpen ? { basics: placed.basics } : {}),
   };
 }
