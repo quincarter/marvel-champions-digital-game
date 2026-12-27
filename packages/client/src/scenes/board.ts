@@ -703,6 +703,7 @@ export class BoardScene extends Phaser.Scene {
         .filter((name) => this.#frame.focusRects.has(focusKey({ kind: "scenarioArea", name }))),
     openScenarioArea: (name) => this.#openScenarioArea(name),
     stripStops: () => [...this.#frame.stripStops.keys()],
+    targetPanelUp: () => this.#targetingPanelUp,
     pressStrip: (key) => this.#frame.stripStops.get(key)?.activate(),
     pressBarStop: (index) => {
       const stop = this.#frame.barStops[index];
@@ -3084,6 +3085,7 @@ export class BoardScene extends Phaser.Scene {
           ? {
               onBar: {
                 notice,
+                readyCheck: readyBarShowing(),
                 onNoticeRect: (index: number, rect: Rect) => this.#frame.focusRects.set(`prompt:${index}`, rect),
                 onStrip: (rect: Rect) => (strip = rect),
               },
