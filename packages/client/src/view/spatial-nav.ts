@@ -96,9 +96,12 @@ export function spatialStep<K>(
   );
 }
 
-/** A stop on a page that scrolls under a fixed bar: where it is, and the region it is seen through (none: it never scrolls). */
+/** A stop of a screen whose page scrolls under a bar that stays put. */
 export interface PageStop {
   readonly rect: Rect;
+  /** One of the page's own stops, not the bar's or a tab. */
+  readonly inPage: boolean;
+  /** The region the stop is seen through, or null when nothing scrolls it. */
   readonly view: Rect | null;
 }
 
@@ -112,15 +115,37 @@ function seenRect({ rect, view }: PageStop): Rect | null {
   return width > 0 && height > 0 ? { x, y, width, height } : null;
 }
 
+/** Whether two stops are on one line: they share at least half the shorter one's height. */
+function besideEachOther(a: Rect, b: Rect): boolean {
+  const shared = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+  return shared >= Math.min(a.height, b.height) / 2;
+}
+
+/** The nearest line above or below `from`, and on it the stop nearest `from` sideways. */
+function lineAboveOrBelow<K>(
+  page: readonly SpatialCandidate<K>[],
+  from: Rect,
+  direction: "up" | "down",
+): SpatialCandidate<K> | null {
+  const sign = direction === "down" ? 1 : -1;
+  const distance = (rect: Rect) => (centreOf(rect).y - centreOf(from).y) * sign;
+  const ahead = page.filter(({ rect }) => distance(rect) > 0 && !besideEachOther(rect, from));
+  if (ahead.length === 0) return null;
+  const nearest = ahead.reduce((a, b) => (distance(b.rect) < distance(a.rect) ? b : a));
+  const aside = ({ rect }: SpatialCandidate<K>) =>
+    gapBetween(from.x, from.x + from.width, rect.x, rect.x + rect.width) * 1000 +
+    Math.abs(centreOf(rect).x - centreOf(from).x);
+  return ahead
+    .filter(({ rect }) => besideEachOther(rect, nearest.rect))
+    .reduce((a, b) => (aside(b) < aside(a) ? b : a));
+}
+
 /**
- * One arrow press on a page whose rows scroll under a bar and tabs that stay put (Settings), or null when nothing lies that
- * way. A scrolled-away row keeps its place in the page but not on the screen, so where the stops are drawn is not enough:
+ * One arrow press on a page of rows under a bar and tabs that stay put (Settings), or null when nothing lies that way. Its
+ * rows hold their controls at one side or across the whole width, so the nearest stop on screen is often not the next one:
  *
- * - Up and Down go through the page the focused stop is in, seen or not, and leave it only at its ends. The tabs touch the
- *   page, so they would otherwise be nearer than the row just out of sight.
- * - Left and Right keep to the line they are on: the stops beside this one (the two overlap by at least half the shorter's
- *   height), and none past the line's end, where a full-width row above or below would count as "to the left". What is hidden
- *   behind the bar is not beside it.
+ * - Up and Down go line by line through the whole page, seen or not, and leave it only at its ends.
+ * - Left and Right keep to the line they are on and end with it. What is hidden behind the bar is not beside it.
  */
 export function pageStep<K>(
   order: readonly K[],
@@ -130,34 +155,24 @@ export function pageStep<K>(
 ): K | null {
   const from = stopOf(current);
   if (!from) return null;
-  const inPage: SpatialCandidate<K>[] = [];
+  const page: SpatialCandidate<K>[] = [];
   const seen: SpatialCandidate<K>[] = [];
   for (const key of order) {
     const stop = key === current ? null : stopOf(key);
     if (!stop) continue;
-    if (from.view && stop.view && sameRect(from.view, stop.view)) inPage.push({ key, rect: stop.rect });
+    if (stop.inPage) page.push({ key, rect: stop.rect });
     const rect = seenRect(stop);
     if (rect) seen.push({ key, rect });
   }
   const fromSeen = seenRect(from);
   if (direction === "up" || direction === "down") {
-    return (
-      spatialPick(inPage, from.rect, direction) ??
-      spatialPick(inPage, from.rect, direction, true) ??
-      spatialPick(seen, fromSeen ?? from.rect, direction)
-    );
+    const line = from.inPage ? lineAboveOrBelow(page, from.rect, direction) : null;
+    return line ? line.key : spatialPick(seen, fromSeen ?? from.rect, direction);
   }
   // A focused stop that is itself out of sight steps along its own line in the page, which brings it back.
-  const line = fromSeen ?? from.rect;
-  const beside = (fromSeen ? seen : inPage).filter(({ rect }) => {
-    const shared = Math.min(line.y + line.height, rect.y + rect.height) - Math.max(line.y, rect.y);
-    return shared >= Math.min(line.height, rect.height) / 2;
-  });
-  return spatialPick(beside, line, direction);
-}
-
-function sameRect(a: Rect, b: Rect): boolean {
-  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+  const at = fromSeen ?? from.rect;
+  const beside = (fromSeen ? seen : page).filter(({ rect }) => besideEachOther(rect, at));
+  return spatialPick(beside, at, direction);
 }
 
 function centreOf(rect: Rect): { x: number; y: number } {

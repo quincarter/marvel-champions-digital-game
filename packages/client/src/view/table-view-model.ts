@@ -1,7 +1,7 @@
 /**
  * Table view: picking the table's layout, from the table's own button, the Pause menu or Settings > Display. Everything
- * here comes from the list of layouts (`table-layouts/index.ts`); with one layout there is nothing to pick, and every way in
- * is hidden (`tableViewOffered`).
+ * here comes from the list of layouts (`table-layouts/index.ts`); with one layout there is nothing to pick, and every
+ * way in is hidden (`tableViewOffered`).
  */
 import type { GameState } from "@mc/engine";
 import type { CardLanguage } from "../art/card-language.js";
@@ -12,7 +12,9 @@ import { inRoomGame } from "./whose-turn.js";
 import { DEFAULT_TABLE_LAYOUT_ID, TABLE_LAYOUTS, tableLayoutAbsent, tableLayoutShown } from "../table-layouts/index.js";
 import type { LayoutShape, TableLayoutEntry } from "../table-layouts/table-layout.js";
 
-/** Whether there is a choice of layouts: the button, the Pause row, the Settings section and the shortcut ask only this. */
+/**
+ * Whether there is a choice of layouts: the button, the Pause row, the Settings section and the shortcut ask only this.
+ */
 export const tableViewOffered = (layouts: readonly TableLayoutEntry[] = TABLE_LAYOUTS): boolean => layouts.length > 1;
 
 /**
@@ -58,7 +60,9 @@ export const nextSettingsAfterTableLayout = (settings: Settings, id: string): Se
   tableLayout: id,
 });
 
-/** What to tell a player who asked for this layout: it is still loading, or it could not be had. Null when all is well. */
+/**
+ * What to tell a player who asked for this layout: it is still loading, or it could not be had. Null when all is well.
+ */
 export function layoutNoteOf(id: string): string | null {
   const absent = tableLayoutAbsent(id);
   return absent && t(absent === "late" ? "tableView.loading" : "tableView.failed");

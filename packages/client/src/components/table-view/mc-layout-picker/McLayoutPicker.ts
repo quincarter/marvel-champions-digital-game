@@ -9,9 +9,9 @@ const pickOf = (id: string): LayoutPickAction => ({ type: "layout", id });
 
 /**
  * # Layout picker
- * The table layouts as tiles (`mc-press-card`): the table in miniature, the name, and a line about it, which is left out
- * where there is only a phone's width. The one in use is ink with a red ring and reads as pressed. Each tile is its own
- * focus stop and raises its own `mc-pressed` with `actionOf(id)`, for the owning screen to turn into its event.
+ * The table layouts as tiles (`mc-press-card`): the table in miniature, the name, and a line about it, which is left
+ * out where there is only a phone's width. The one in use is ink with a red ring and reads as pressed. Each tile is its
+ * own focus stop and raises its own `mc-pressed` with `actionOf(id)`, for the owning screen to turn into its event.
  *
  * @element mc-layout-picker
  * @prop choices - `LayoutChoice[]`.

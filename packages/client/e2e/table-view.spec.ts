@@ -202,8 +202,9 @@ test("the keyboard and a pad open it, pick and close it", async ({ page }) => {
   await scene(page, "TableViewOverlay", true);
   // The test layout is the last of them, however many the game ships.
   const layouts = await page.locator('[data-stop^="layout:"]').count();
-  // The first press only shows where the focus is. Two tiles a row.
+  // The first arrow only shows where the focus is.
   await pressKey(page, "ArrowRight");
+  // Two tiles a row.
   for (let row = 1; row < Math.ceil(layouts / 2); row++) await pressKey(page, "ArrowDown");
   if (layouts % 2 === 0) await pressKey(page, "ArrowRight");
   await pressKey(page, "Enter");

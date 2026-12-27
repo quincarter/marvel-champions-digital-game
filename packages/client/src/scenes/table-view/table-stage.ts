@@ -5,9 +5,9 @@
  * alike; none of them takes a press or focus meanwhile. The toasts stay as they are: a question for a player in a
  * room has to be answered wherever they are.
  *
- * Phaser looks every half second whether its canvas has moved on the page and takes that for a resize, which every scene
- * answers by drawing itself again. This moves it on purpose, so that look is off while the table is held; a real resize
- * still comes, from the window.
+ * Phaser looks every half second whether its canvas has moved on the page and takes that for a resize, which every
+ * scene answers by drawing itself again. This moves it on purpose, so that look is off while the table is held; a real
+ * resize still comes, from the window.
  */
 import type Phaser from "phaser";
 import { uiLayer } from "../../dom/ui-layer.js";
@@ -16,8 +16,8 @@ import { TABLE_PICTURE } from "../board/table-swap.js";
 
 const MOVE = "translate 320ms cubic-bezier(.3, .8, .3, 1), scale 320ms cubic-bezier(.3, .8, .3, 1)";
 /**
- * What this writes on each element, put back as it was. `translate` and `scale` and not `transform`, which a panel's own
- * slide goes on writing meanwhile (`dom/dom-region.ts`).
+ * What this writes on each element, put back as it was. `translate` and `scale` and not `transform`, which a panel's
+ * own slide goes on writing meanwhile (`dom/dom-region.ts`).
  */
 const HELD = ["translate", "scale", "transform-origin", "transition", "outline"] as const;
 
@@ -105,8 +105,9 @@ export class TableStage {
   }
 
   /**
-   * Couch mode and a fixed resolution centre the canvas and the panels' layer in the window with margins, which Phaser works
-   * out from how large the canvas looks: here, smaller than it is. They are worked out again with the canvas whole.
+   * Couch mode and a fixed resolution centre the canvas and the panels' layer in the window with margins, which Phaser
+   * works out from how large the canvas looks: here, smaller than it is. They are worked out again with the canvas
+   * whole.
    */
   #centre(): void {
     const { canvas, scale, domContainer } = this.#game;

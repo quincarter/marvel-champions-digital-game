@@ -1,7 +1,7 @@
 /**
- * Where Table view's panel stands and where the live table goes beside it, for a screen size: a wide screen gets a panel
- * down its right side, a tall one a sheet at its foot. The table keeps its own layout and is only drawn smaller, so what
- * the player sees is what they get back.
+ * Where Table view's panel stands and where the live table goes beside it, for a screen size: a wide screen gets a
+ * panel down its right side, a tall one a sheet at its foot. The table keeps its own layout and is only drawn smaller,
+ * so what the player sees is what they get back.
  */
 import type { Rect } from "./layout.js";
 
