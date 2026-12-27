@@ -8,6 +8,7 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import {
   applyCommand,
+  cardOf,
   type GameState,
   type InstanceId,
   type LegalAction,
@@ -25,6 +26,8 @@ import {
   tryReducedPlay,
 } from "./cost-reduction-model.js";
 import { tryPayment } from "@mc/engine";
+import { beginPayment } from "./payment-model.js";
+import { judgePayment } from "./payment-verdict.js";
 
 const STAR_LORD_SOLO: SessionConfig = {
   scenarioId: "rhino",
@@ -132,6 +135,46 @@ describe("cost-reduction options", () => {
     const entry = costedPlay();
     const attempt = tryPayment(state, me, entry.action, [], {}, POOL_DEPS);
     if (attempt.ok) expect(attempt.command).not.toHaveProperty("costReductionAbilities");
+  });
+});
+
+describe("a reduced play into a scenario play area (The Mission)", () => {
+  beforeEach(intoTurn);
+
+  test("goes to the area the player chose, not to their own", () => {
+    const player = state.players.find((p) => p.playerId === me)!;
+    const ally = [...player.hand, ...player.deck].find((id) => cardOf(state, id)?.type === "ally")!;
+    const there: GameState = {
+      ...state,
+      players: state.players.map((p) =>
+        p.playerId === me
+          ? { ...p, hand: [...p.hand.filter((id) => id !== ally), ally], deck: p.deck.filter((id) => id !== ally) }
+          : p,
+      ),
+      scenarioPlayAreas: { mission: { cards: [], closed: true } },
+      scenarioRules: {
+        ...state.scenarioRules,
+        rules: [{ kind: "playDestination", cards: { categories: ["ally"] }, area: "mission" }],
+      },
+    };
+    const action = { kind: "playCard", instanceId: ally } as const;
+    const [reducer] = costReductionOptionsFor(there, me, ally, POOL_DEPS);
+    const begun = beginPayment(there, me, action, null, POOL_DEPS)!;
+    const verdict = judgePayment(
+      there,
+      me,
+      {
+        ...begun,
+        picked: begun.query.suggested,
+        into: "mission",
+        reductions: [{ instanceId: reducer!.instanceId, abilityId: reducer!.abilityId }],
+      },
+      POOL_DEPS,
+    );
+    expect(verdict.blockedBy).toBeNull();
+    const played = applyCommand(there, verdict.command!, POOL_DEPS);
+    if (!played.ok) throw new Error(played.error.message);
+    expect(played.state.scenarioPlayAreas?.["mission"]?.cards).toEqual([ally]);
   });
 });
 

@@ -231,8 +231,8 @@ function drawTitleBar(
     }
   }
 
-  // Desktop and tablet landscape only: a phone button has no room for the Esc hint or its glyph.
-  const hinted = formFactor === "desktop" || formFactor === "tabletLandscape";
+  // Where the table carries glyphs (`glyphsFitTable`): a phone button has no room for the Esc hint or its glyph.
+  const hinted = ctx.glyphsFit;
   // Until a key or pad has been used (`glyphSetOf` null) the old "Cancel · Esc" text stays; after, a B / Esc glyph
   // sits beside the word instead and the label is just "Cancel" (`view/glyph-placement.ts#cancelLabel`).
   const settings = appSession().settings;
@@ -459,8 +459,8 @@ function drawScrollingTiles(
     hint?.(offset);
     if (armed) {
       ctx.onRegionScroll();
-      // The tiles' pick glyphs follow them; a small screen draws none.
-      if (!ctx.smallScreen) ctx.hints.refresh();
+      // The tiles' pick glyphs follow them, where the table has glyphs.
+      if (ctx.glyphsFit) ctx.hints.refresh();
     }
   };
 

@@ -105,7 +105,9 @@ export const missionAttempt = (): readonly EffectSpec[] => [
  * 3. "When a player plays an ally, they must choose …": `playDestination` (§3.34), while the mission is in play.
  * 4. "Treat the printed text box of each ally at the mission as if it were blank, except for [TRAITS]." Traits are
  *    not text box (RRG 1.8 "Traits", p. 45), so `blankTextBox` keeps them with no exception to state.
- * 5. "Upgrades can be attached to allies at the mission.": the same rule's `attachments`. What an upgrade then does
+ * 5. "Upgrades can be attached to allies at the mission.": the same rule's `attachments` and `attachmentHosts`. Only
+ *    allies: bullet 2 closes every other card there, so its minion is no host for "Attach to a minion" (Spider-Tracer,
+ *    Wrapped in Metal) or "Attach to an enemy" (Bamf!) (docs/phase7-wave8.md §3.33, §3.34, §3.76). What an upgrade then does
  *    there is the closed area's question (§4.1 Q19 = B).
  * 6. "The [MISSION] side scheme cannot be defeated while there are any minions in the mission area."
  */
@@ -115,6 +117,7 @@ export const MISSION_RULES: readonly RuleSpec[] = [
     cards: query("ally"),
     area: MISSION_AREA,
     attachments: query("upgrade"),
+    attachmentHosts: query("ally"),
     while: missionInPlay,
   },
   { kind: "blankTextBox", target: ALLY_AT_THE_MISSION },

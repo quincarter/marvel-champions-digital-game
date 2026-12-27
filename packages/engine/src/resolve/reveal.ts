@@ -161,7 +161,12 @@ export function replaceRevealInProgress(
 }
 
 // Host legality is a read of the state alone (`attachment-hosts.ts`); re-exported for the resolution steps that use it.
-export { attachmentHostCandidates, putIntoPlayHostCandidates, upgradeHostCandidates } from "../attachment-hosts.js";
+export {
+  attachToHostCandidates,
+  attachmentHostCandidates,
+  putIntoPlayHostCandidates,
+  upgradeHostCandidates,
+} from "../attachment-hosts.js";
 
 const sameZone = (a: ZoneId | null | undefined, b: ZoneId | null | undefined): boolean =>
   a !== undefined && a !== null && b !== undefined && b !== null && JSON.stringify(a) === JSON.stringify(b);

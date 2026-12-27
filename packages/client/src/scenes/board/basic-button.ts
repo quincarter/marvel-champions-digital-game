@@ -18,7 +18,6 @@ import type { BasicAction, BasicButtonState } from "../../view/highlights.js";
 import type { Rect } from "../../view/layout.js";
 import type { sideNoteRoom } from "../../view/side-panel-layout.js";
 import type { BoardDrawContext } from "./context.js";
-import { glyphsFitLayout } from "../../view/glyph-placement.js";
 import type { ShortcutId } from "../../view/input-shortcuts.js";
 import { basicKindOf, focusKey } from "./selection.js";
 
@@ -39,7 +38,7 @@ const GLYPH_ON_BURST = 18;
  * pad glyphs step aside rather than promise Attack or Undo.
  */
 export function barHintOptions(ctx: BoardDrawContext): { readonly when: (set: string) => boolean } {
-  const fits = glyphsFitLayout(ctx.smallScreen);
+  const fits = ctx.glyphsFit;
   return { when: (set) => (fits || set === "pad") && (set !== "pad" || ctx.controller.pickIds() === null) };
 }
 
@@ -122,6 +121,12 @@ export function drawBasicButton(
   // Built only while shown (not hidden), so a greyed button's reason is never a second copy of a card's tag text.
   // Recover and Change form too (#1441): a greyed Recover that said nothing left its player guessing why.
   const canWhy = Boolean(button && !button.enabled && why);
+  const drawReason = (words: string): Phaser.GameObjects.Container => {
+    const line = drawWhyLine(scene, home, cell, words, words, whyRoom);
+    // On loose cards the reason stands where the power's badge does: it is read over it.
+    if (ctx.looseCards) line.setDepth(WHY_OVER_HINTS);
+    return line;
+  };
   if (canWhy && ctx.looseCards) ctx.frame.greyedWhy.add(action);
   // Keyboard and pad focus on a greyed button shows it too, on the layouts with loose cards; the pointer's comes first.
   const focused =
@@ -133,8 +138,7 @@ export function drawBasicButton(
   const movedOn = ctx.looseCards && ctx.focusedStop !== null && held !== undefined && ctx.focusedStop !== held.stop;
   if (movedOn || (held?.action === action && !canWhy && !button?.loading)) basicWhyShown.delete(scene);
   const whyOf = basicWhyShown.get(scene)?.action ?? (focused ? action : undefined);
-  let whyLine: Phaser.GameObjects.Container | null =
-    canWhy && why && whyOf === action ? drawWhyLine(scene, home, cell, why, why, whyRoom) : null;
+  let whyLine: Phaser.GameObjects.Container | null = canWhy && why && whyOf === action ? drawReason(why) : null;
   const hideWhy = (): void => {
     whyLine?.destroy();
     whyLine = null;
@@ -157,7 +161,7 @@ export function drawBasicButton(
     const other = basicWhyPlate.get(scene);
     if (other && other.action !== action) other.hide();
     basicWhyShown.set(scene, { action, stop: ctx.focusedStop });
-    if (!whyLine && why) whyLine = drawWhyLine(scene, home, cell, why, why, whyRoom);
+    if (!whyLine && why) whyLine = drawReason(why);
     if (whyLine) basicWhyPlate.set(scene, { action, hide: hideWhy });
   };
   const chosen = targeting || choosingSource || choosingForm || choosingStat;
@@ -249,6 +253,9 @@ function drawLoadingSpinner(scene: Phaser.Scene, cell: Rect): void {
   const spin = scene.tweens.add({ targets: spinner, angle: 360, duration: 900, repeat: -1 });
   spinner.once("destroy", () => spin.remove());
 }
+
+/** Above the key and pad glyphs (`ui/glyph-hints.ts`). */
+export const WHY_OVER_HINTS = 960;
 
 /** The greyed Attack or Thwart whose why line is showing, per board scene: hover or a press shows it, leaving hides it. */
 const basicWhyShown = new WeakMap<Phaser.Scene, { readonly action: string; readonly stop: string | null }>();
