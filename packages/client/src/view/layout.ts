@@ -223,6 +223,8 @@ export interface BoardLayout {
    * `me` and `enemies`.
    */
   readonly sides?: TableSides;
+  /** The other heroes are tiles as wide as `team`, one under another, rather than tags standing side by side. */
+  readonly teamStacked?: boolean;
   /** The schemes stand in a row across `threat` rather than in a column down it. */
   readonly schemesAcross?: boolean;
   /**

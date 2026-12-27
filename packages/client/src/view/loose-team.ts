@@ -37,6 +37,23 @@ export function looseTeamTags(rect: Rect, count: number): { orientation: TagOrie
   return { orientation, tags };
 }
 
+/** The tallest a stacked tile gets: two heroes' tiles in a tall zone stay tiles. */
+const STACKED_MAX = 124;
+
+/**
+ * Tiles as wide as `rect`, one under another from its top, for a layout that asks for them (`BoardLayout.teamStacked`):
+ * a rect this size could as well hold standing tags.
+ */
+export function stackedTeamTags(rect: Rect, count: number): readonly Rect[] {
+  if (count <= 0) return [];
+  const height = Math.min(STACKED_MAX, Math.floor((rect.height - TAG_GAP * (count - 1)) / count));
+  return Array.from({ length: count }, (_unused, index) => ({
+    ...rect,
+    y: rect.y + index * (height + TAG_GAP),
+    height,
+  }));
+}
+
 export interface TagNeeds {
   readonly view: boolean;
   readonly act: boolean;
@@ -92,6 +109,8 @@ export interface TagParts {
   /** A line of small words: what `tagWords` returns. A tall tag has none, and writes them beside the name. */
   readonly info: Rect | null;
   readonly glyphs: boolean;
+  /** Darkened under the words that lie over the picture. */
+  readonly shade?: Rect;
 }
 
 /** The facts a tag shows, each in its own part or, failing that, in words. */
@@ -331,6 +350,85 @@ function rowTagParts(tag: Rect, needs: TagNeeds): TagParts | null {
     usableHit: usable && { ...usable, y: tag.y, height: 24 + Math.max(0, hp.y - tag.y - 22) },
     info,
     glyphs: glyph !== null,
+  };
+}
+
+/** Marks from the left of `strip` at the widths asked for, squeezed alike where they do not all fit. */
+function marksAlong(strip: Rect, wanted: readonly number[]): (Rect | null)[] {
+  const total = wanted.reduce((sum, width) => sum + width, 0);
+  return total > strip.width ? across(strip, wanted) : across({ ...strip, width: total }, wanted);
+}
+
+/** Under this a tile's picture has no room beside its words and buttons. */
+const PICTURE_TILE = { width: 130, height: 66 };
+
+/**
+ * A stacked tile (`stackedTeamTags`): the picture fills it, with the name over the hit points across its foot, marks
+ * along its top and the buttons down its right.
+ */
+export function pictureTagParts(tag: Rect, needs: TagNeeds): TagParts {
+  if (tag.width < PICTURE_TILE.width || tag.height < PICTURE_TILE.height) return wideTagParts(tag, needs);
+  const portrait: Rect = { x: tag.x + 2, y: tag.y + 2, width: tag.width - 4, height: tag.height - 4 };
+  const foot = tag.y + tag.height - PAD;
+  // The first player token lies at the right of a tile over twice as wide as tall, else in its top left corner.
+  const wide = tag.width > tag.height * 2;
+  const token = needs.firstPlayer ? Math.min(34, Math.round(tag.height * 0.6)) + 4 : 0;
+  let right = tag.x + tag.width - PAD - (wide ? token : 0);
+  const buttonWidth = 48;
+  const buttonHeight = Math.min(30, Math.floor((tag.height - PAD * 2 - 2) / 2));
+  const button = (row: number): Rect => ({
+    x: right - buttonWidth,
+    y: tag.y + PAD + row * (buttonHeight + 2),
+    width: buttonWidth,
+    height: buttonHeight,
+  });
+  const view = needs.view ? button(0) : null;
+  const act = needs.act ? button(needs.view ? 1 : 0) : null;
+  if (view || act) right -= buttonWidth + PAD;
+  const left = tag.x + PAD + 2;
+  const glyph = (view || act) && needs.glyph && right - needs.glyph.width - 6 - left >= 100 ? needs.glyph : null;
+  if (glyph) right -= Math.ceil(glyph.width) + 6;
+  const width = right - left;
+
+  const info: Rect = { x: left, y: foot - 12, width, height: 12 };
+  const hp: Rect = { x: left, y: info.y - 18, width, height: 16 };
+  const name: Rect = { x: left, y: hp.y - 19, width, height: 18 };
+  // The top line, and a second one where the tile is tall enough for it.
+  const from = left + (wide ? 0 : Math.max(0, token - 2));
+  const line = (y: number, height: number): Rect => ({ x: from, y, width: right - from, height });
+  const top = line(tag.y + PAD, 13);
+  const form: Rect = { ...top, width: Math.min(66, Math.floor(top.width * 0.55)) };
+  const beside: Rect = { ...top, x: form.x + form.width + 3, width: top.width - form.width - 3 };
+  const second = name.y - (top.y + 15) >= 20 ? line(top.y + 15, 18) : null;
+  const [ringMark, topStatuses] = across(beside, [needs.rings > 0 ? 1 : 0, needs.statuses && !second ? 2 : 0]);
+  const [usable, statuses, minions] = second
+    ? marksAlong(second, [needs.usable ? 70 : 0, needs.statuses ? 50 : 0, needs.minions ? 80 : 0])
+    : [needs.usable ? { ...name, x: name.x + name.width - 60, width: 60 } : null, topStatuses, null];
+  const actTop = act ? (view ? act.y : tag.y) : 0;
+  return {
+    portrait,
+    form,
+    name: usable && !second ? { ...name, width: name.width - 64 } : name,
+    hp,
+    hand: null,
+    turn: null,
+    minions: minions ?? null,
+    statuses: statuses ?? null,
+    thumb: null,
+    rings: [],
+    ringMark: ringMark ?? null,
+    more: null,
+    turnOnHand: false,
+    pile: null,
+    dealt: null,
+    usable: usable ?? null,
+    view,
+    act,
+    actHit: act && { ...act, y: actTop, height: act.y + act.height + PAD - actTop },
+    usableHit: usable ? { ...usable, y: usable.y - 3, height: usable.height + 6 } : null,
+    info,
+    glyphs: glyph !== null,
+    shade: { x: portrait.x, y: name.y - 2, width: portrait.width, height: portrait.y + portrait.height - name.y + 2 },
   };
 }
 

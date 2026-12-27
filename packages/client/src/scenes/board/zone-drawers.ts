@@ -16,7 +16,7 @@ type ZoneDrawer = (ctx: BoardDrawContext, rect: Rect, model: BoardModel) => void
 export interface VillainSpot {
   /** The active villain's own spot, null where it stands among the enemies. */
   readonly villain: Rect | null;
-  /** The active villain is drawn as a side of the table, so nothing of his is drawn among the enemies. */
+  /** The active villain is drawn as a side of the table, so only what is attached to him lies among the enemies. */
   readonly villainAside: boolean;
 }
 
@@ -29,7 +29,8 @@ export interface ZoneDrawers {
   /** The perspective player's identity, with the facedown encounter cards dealt to it. */
   readonly identity: ZoneDrawer;
   readonly playArea: ZoneDrawer;
-  readonly team: ZoneDrawer;
+  /** `stacked`: the layout asks for tiles as wide as the zone (`BoardLayout.teamStacked`). */
+  team(ctx: BoardDrawContext, rect: Rect, model: BoardModel, stacked: boolean): void;
   /** The player's deck and discard, where the layout gives them a place of their own; else the hand draws them. */
   readonly myPiles?: ZoneDrawer;
 }

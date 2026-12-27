@@ -3,7 +3,16 @@ import { dealtPileParts } from "./dealt-pile.js";
 import { heroTagColour, HERO_HUES } from "./hero-hues.js";
 import type { Rect } from "./layout.js";
 import { contrastRatio } from "./aspect-stamp.js";
-import { looseTeamTags, tagWords, tallTagParts, wideTagParts, type TagNeeds, type TagParts } from "./loose-team.js";
+import {
+  looseTeamTags,
+  pictureTagParts,
+  stackedTeamTags,
+  tagWords,
+  tallTagParts,
+  wideTagParts,
+  type TagNeeds,
+  type TagParts,
+} from "./loose-team.js";
 
 const inside = (inner: Rect, outer: Rect): boolean =>
   inner.x >= outer.x &&
@@ -13,9 +22,9 @@ const inside = (inner: Rect, outer: Rect): boolean =>
 const overlaps = (a: Rect, b: Rect): boolean =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
-/** The drawn parts, by name; the touch rects and the pile's anchor are not drawn. */
+/** The drawn parts, by name; the shade, the touch rects and the pile's anchor are not drawn. */
 function drawn(parts: TagParts): [string, Rect][] {
-  const { actHit: _actHit, usableHit: _usableHit, pile, rings, glyphs: _glyphs, ...rest } = parts;
+  const { actHit: _actHit, usableHit: _usableHit, pile, rings, glyphs: _glyphs, shade: _shade, ...rest } = parts;
   const own = Object.entries(rest).filter(
     (entry): entry is [string, Rect] => typeof entry[1] === "object" && entry[1] !== null,
   );
@@ -82,10 +91,28 @@ const zones: [number, number, number][] = [
   [152, 257, 2],
 ];
 
+/** A side column's zone on a small tablet, a laptop and a wide desktop, and one too low for a picture. */
+const stackedZones: [number, number, number][] = [
+  [145, 290, 1],
+  [145, 290, 3],
+  [214, 320, 2],
+  [258, 360, 3],
+  [420, 520, 3],
+  [258, 180, 3],
+];
+
 describe("loose team tags", () => {
-  test.each(zones)("%ix%i with %i teammates keeps tags and their parts apart", (width, height, count) => {
+  const kinds = [
+    ...zones.map((zone) => [...zone, "side by side"] as const),
+    ...stackedZones.map((zone) => [...zone, "stacked"] as const),
+  ];
+  test.each(kinds)("%ix%i with %i teammates keeps tags and their parts apart, %s", (width, height, count, kind) => {
     const zone = { x: 10, y: 20, width, height };
-    const { orientation, tags } = looseTeamTags(zone, count);
+    const stacked = kind === "stacked";
+    const { orientation, tags } = stacked
+      ? { orientation: "wide" as const, tags: stackedTeamTags(zone, count) }
+      : looseTeamTags(zone, count);
+    const partsOf = stacked ? pictureTagParts : orientation === "tall" ? tallTagParts : wideTagParts;
     expect(tags).toHaveLength(count);
     tags.forEach((tag, index) => {
       expect(inside(tag, zone)).toBe(true);
@@ -93,7 +120,7 @@ describe("loose team tags", () => {
     });
     const tag = tags[0]!;
     for (const needs of cases) {
-      const parts = (orientation === "tall" ? tallTagParts : wideTagParts)(tag, needs);
+      const parts = partsOf(tag, needs);
       const rects = drawn(parts);
       const onPortrait = (rect: Rect): boolean => inside(rect, parts.portrait);
       for (const [key, rect] of rects) {
@@ -142,6 +169,15 @@ describe("loose team tags", () => {
         expect(words.filter((word) => word !== "Power Stone" && !(word === "turn" && parts.turnOnHand))).toEqual([]);
         expect(parts.more, "what is on the hero").not.toBeNull();
       }
+    }
+  });
+
+  test("a stacked tile is as wide as its zone, shows the picture over most of it and writes on a dark ground", () => {
+    for (const tag of stackedTeamTags({ x: 10, y: 20, width: 258, height: 360 }, 3)) {
+      expect(tag.width).toBe(258);
+      const { portrait, shade, name, hp, info } = pictureTagParts(tag, nothing);
+      expect(portrait.width * portrait.height).toBeGreaterThan(tag.width * tag.height * 0.9);
+      for (const words of [name!, hp, info!]) expect(inside(words, shade!)).toBe(true);
     }
   });
 
