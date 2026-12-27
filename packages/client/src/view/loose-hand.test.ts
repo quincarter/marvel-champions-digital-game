@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fanCardAt, liftedRect, looseFan, raisedHandTop, tagLie, turnedBounds } from "./loose-hand.js";
+import { fanCardAt, handSink, liftedRect, looseFan, raisedHandTop, tagLie, turnedBounds } from "./loose-hand.js";
 import type { Rect } from "./layout.js";
 
 const AREAS: readonly Rect[] = [
@@ -120,4 +120,20 @@ describe("raisedHandTop", () => {
           expect(card.raised.y).toBeGreaterThanOrEqual(raisedHandTop(hand, screen) - 0.01);
     }
   });
+});
+
+it("sinks larger cards off the screen's foot where the hand keeps its height, and lifts a picked one out whole", () => {
+  const area = { x: 0, y: 700, width: 900, height: 190 };
+  const at = (scale: number) =>
+    looseFan(area, { count: 5, scroll: false, hang: true, sink: handSink(190, 190, scale) })[2]!;
+  expect(at(1.25).height).toBeGreaterThan(at(1).height * 1.2);
+  expect(at(1.5).height).toBeGreaterThan(at(1.25).height);
+  // Half of it and its name are always in view.
+  expect(at(2).height).toBeLessThanOrEqual(area.height * 2);
+  for (const scale of [1, 1.25, 1.5, 2]) {
+    const { raised } = at(scale);
+    expect(raised.y + raised.height).toBeLessThanOrEqual(area.y + area.height);
+  }
+  // A layout that made the hand taller itself has its cards as they were.
+  expect(handSink(230, 190, 1.5)).toBe(1);
 });
