@@ -20,6 +20,8 @@ import {
   targetOutcomes,
   type TargetOutcomes,
 } from "../../view/table-targeting.js";
+import { HeldRoom, panelKey } from "../../view/pending-room.js";
+import { appSession } from "../../session.js";
 import { tagSpot, type TagRoom } from "../../view/picture-tile.js";
 import { PICKED } from "../../view/table-question.js";
 import type { TargetingPanel } from "../../view/targeting-panel.js";
@@ -51,6 +53,12 @@ export interface TableTargetMarks {
   /** The target the arrow is on and what it says, for the browser tests; null with no arrow. */
   debug(): object | null;
 }
+
+/** By scene: the box's held room, and whether the question under `key` was first put on the table or the panel. */
+const asked = new WeakMap<object, { readonly room: HeldRoom; key: string; onTable: boolean }>();
+
+/** Targeting ended: nothing about the last question is kept for the next. */
+export const forgetTableTargeting = (scene: object): void => void asked.delete(scene);
 
 /** One question's box, sized once for everything it may have to say, so it does not move under the pointer. */
 export interface TableTargetPlan {
@@ -232,7 +240,9 @@ export function planPhoneTargeting(
 
 /**
  * The box for `panel`'s question, `box` grown upward as far as `cap` for the tallest thing it says. Null when the
- * question and some card's own answer do not fit under the cap: the panel asks it.
+ * question and some card's own answer do not fit under the cap: the panel asks it. A question already on the table stays
+ * there, and its box is as tall as its words need, past the cap: the plan's rect is always the box that is drawn, so the
+ * sides stand clear of it and a target under it counts as covered.
  */
 export function planTableTargeting(
   ctx: BoardDrawContext,
@@ -250,13 +260,33 @@ export function planTableTargeting(
   });
   const heightOf = (title: string, lines: readonly string[]): number =>
     measurePromptBox(ctx, box, prompt(title, lines));
+  // Answers arriving redraw this: the surface chosen first stands, or the question would jump between the two.
+  const key = JSON.stringify([panelKey(panel, appSession().store.state.version), question, box.width, cap]);
+  let memo = asked.get(ctx.scene);
+  if (!memo) asked.set(ctx.scene, (memo = { room: new HeldRoom(), key: "", onTable: false }));
+  const chosen = memo.key === key ? memo.onTable : null;
+  if (chosen === false) return null;
+  memo.key = key;
   const states = [null, ...panel.options, ...(panel.refusals ?? [])].map((entry) => entry?.instanceId ?? null);
   let height = box.height;
+  let pending = false;
   for (const state of states) {
     const words = tableTargetWords(panel, question, state);
-    if (heightOf(words.title, words.lines) > cap) return null;
-    height = Math.max(height, Math.min(cap, heightOf(words.title, [...words.lines, ...words.whyNot])));
+    // Blank lines under a card whose outcome is still coming: the box must not grow when it does.
+    const coming = panel.options.find((option) => option.instanceId === state)?.pendingLines;
+    pending ||= coming !== undefined;
+    const lines = [...words.lines, ...Array<string>(coming ?? 0).fill(" ")];
+    // What is always said whole (`drawPromptBox` grows to it); why the others cannot be chosen is cut at the cap.
+    const whole = heightOf(words.title, lines);
+    if (chosen === null && whole > cap) {
+      memo.onTable = false;
+      return null;
+    }
+    height = Math.max(height, whole, Math.min(cap, heightOf(words.title, [...lines, ...words.whyNot])));
   }
+  memo.onTable = true;
+  const failed = panel.options.some((option) => option.unavailable);
+  height = memo.room.of(key, height, pending, failed);
   return {
     panel,
     rect: { x: box.x, y: box.y + box.height - height, width: box.width, height },

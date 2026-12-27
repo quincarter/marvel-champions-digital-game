@@ -20,7 +20,7 @@ import {
 } from "@mc/engine";
 import { listAnd, t } from "../i18n/translate.js";
 import { basicRefusalWords } from "./basic-refusal-words.js";
-import type { Highlights } from "./highlights.js";
+import { basicReasonWording, type Highlights } from "./highlights.js";
 
 /** The engine's message for any attack `canAttack` refuses, whatever refused it (`basicAttackPaying`). */
 export const ATTACK_REFUSED_MESSAGE = "a guard minion blocks attacks against the villain";
@@ -113,7 +113,7 @@ export function withAttackBarWording(
   const refused = actions.illegal.find((entry) => entry.action.kind === "basicAttack");
   const basics = marks.basics.map((basic) => {
     if (basic.action !== "attack" || basic.enabled || !refused || refused.action.kind !== "basicAttack") return basic;
-    if (basic.reason !== refused.message) return basic;
+    if (basic.reason !== basicReasonWording("attack", refused.reason, refused.message)) return basic;
     return { ...basic, reason: attackRefusalWording(state, deps, refused.action.instanceId, refused.message) };
   });
   return { ...marks, blocked, basics };

@@ -10,6 +10,8 @@
 
 import {
   legalActions as queryLegalActions,
+  preview as previewCommand,
+  type OutcomePreview,
   sessionApply,
   startSession,
   type Command,
@@ -25,6 +27,7 @@ import { sealForTable } from "../view/hidden-reverse.js";
 import type { PaymentState } from "../view/payment-model.js";
 import { judgePayment, type JudgedPayment } from "../view/payment-verdict.js";
 import { actingPlayer } from "./acting-player.js";
+import { nextTask } from "./preview-service.js";
 import { emptyRecord, recordEvents, type GameRecord } from "./game-record.js";
 import type { SaveMeta } from "./game-storage.js";
 import { inVillainPhase, sealedEventStates } from "./session-core.js";
@@ -81,6 +84,13 @@ export class DevStateHost implements EngineHost {
 
   judgePaymentNow(playerId: PlayerId, payment: PaymentState): JudgedPayment {
     return { version: this.#version, verdict: judgePayment(this.#require().state, playerId, payment, this.#deps) };
+  }
+
+  async preview(command: Command, version: number): Promise<OutcomePreview | null> {
+    await nextTask();
+    if (version !== this.#version) return null;
+    const { state } = this.#require();
+    return previewCommand(sealForTable(state), command, this.#deps);
   }
 
   subscribe(listener: UpdateListener): () => void {

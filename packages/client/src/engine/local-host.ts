@@ -11,7 +11,8 @@
  */
 
 import { withLoadedPacks } from "../packs/game-packs.js";
-import type { BasicPowerRef, Command, LegalActions, PlayerId } from "@mc/engine";
+import type { BasicPowerRef, Command, LegalActions, OutcomePreview, PlayerId } from "@mc/engine";
+import { nextTask } from "./preview-service.js";
 import { MemoryGameStorage, type GameStorage, type SaveMeta } from "./game-storage.js";
 import type {
   FilledTargets,
@@ -75,6 +76,12 @@ export class LocalEngineHost implements EngineHost {
 
   judgePaymentNow(playerId: PlayerId, payment: PaymentState): JudgedPayment {
     return this.#core.judgePayment(playerId, payment);
+  }
+
+  async preview(command: Command, version: number): Promise<OutcomePreview | null> {
+    // In a task of its own: this host runs the engine on the calling thread, and frames draw between questions.
+    await nextTask();
+    return this.#core.preview(command, version);
   }
 
   subscribe(listener: UpdateListener): () => void {

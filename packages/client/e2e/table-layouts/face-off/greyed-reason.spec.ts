@@ -182,3 +182,22 @@ for (const pad of [false, true])
     expect(note?.text ?? "").not.toMatch(/Character is exhausted/);
     expect(errors).toEqual([]);
   });
+
+test("the ring takes the note over from a mouse left on another greyed power, and keeps it", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openTired(page, {});
+  const over = async (key: string) => {
+    const rect = (await focusRect(page, key))!;
+    await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  };
+  const says = (words: RegExp) =>
+    waitFor(async () => words.test((await shown(page)).note?.text ?? "") || null, `the note ${words}`);
+  await over("basic:changeForm");
+  await says(/once each round/);
+  await page.keyboard.press("z");
+  await says(/exhausted/);
+  // The mouse passes over the other one and leaves: the ring's own reason comes back.
+  await over("basic:changeForm");
+  await page.mouse.move(700, 300);
+  await says(/exhausted/);
+});
