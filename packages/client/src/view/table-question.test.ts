@@ -4,7 +4,7 @@ import { gameDeps } from "../content/game-deps.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { startEngagedTargetGame } from "../store/dev-engaged-target-game.js";
 import { SessionStore } from "../store/session-store.js";
-import { askedCard, asksOnTable, PICKED, tableQuestionOf } from "./table-question.js";
+import { askedCard, asksOnTable, handQuestionOf, PICKED, tableQuestionOf } from "./table-question.js";
 import type { TargetingSource } from "./targeting-panel.js";
 
 const id = (value: string): InstanceId => value as InstanceId;
@@ -38,6 +38,16 @@ describe("a decision put on the table", () => {
     expect(marked(choice).flat()).toEqual([]);
   });
 
+  it("says on each card what the Board's own question would come to with it", () => {
+    const last = choice.options.at(-1)!.optionId;
+    const asked = tableQuestionOf(store.state.game!, choice, [], source, gameDeps(), (option) =>
+      option === last ? "X = 2 threat" : "X = 1 threat",
+    )!;
+    expect(asked.panel.options.at(-1)!.outcome).toEqual(["X = 2 threat"]);
+    expect(asked.panel.options[0]!.outcome).toEqual(["X = 1 threat"]);
+    expect(asked.shared).toBeNull();
+  });
+
   it("leaves a card in hand to the sheet", () => {
     const [instanceId] = store.state.game!.players[0]!.hand;
     const options = [{ ...choice.options[0]!, ref: { kind: "card" as const, instanceId: instanceId! } }];
@@ -57,6 +67,51 @@ describe("a decision put on the table", () => {
       { ...choice, prompt: { kind: "chooseOption" } },
     ];
     for (const sheet of sheets) expect(ask(sheet)).toBeNull();
+  });
+});
+
+describe("a decision about the hand", () => {
+  const store = new SessionStore(new LocalEngineHost());
+  let choice: PendingChoice;
+  let hand: readonly InstanceId[];
+  beforeAll(async () => {
+    await startEngagedTargetGame(store);
+    const { game } = store.state;
+    hand = game!.players[0]!.hand;
+    choice = {
+      ...game!.pendingChoice!,
+      prompt: { kind: "discardDownToHandSize", handSize: 5 },
+      minSelections: 0,
+      maxSelections: hand.length,
+      options: hand.map((instanceId) => ({
+        optionId: `o-${instanceId}`,
+        label: "",
+        ref: { kind: "card", instanceId },
+      })),
+    };
+  }, 120_000);
+  const ask = (asked: PendingChoice, selected: readonly string[] = []) =>
+    handQuestionOf(store.state.game!, asked, selected, gameDeps());
+
+  it("offers each card, and knows what is picked", () => {
+    const question = ask(choice, [`o-${hand[1]}`])!;
+    expect([...question.optionIds.keys()]).toEqual(hand);
+    expect([...question.picked]).toEqual([hand[1]]);
+  });
+
+  it("leaves to the sheet a card that is not in the hand, a total to keep under, and an order", () => {
+    const [first, ...rest] = choice.options;
+    const { discard } = store.state.game!.players[0]!;
+    const elsewhere = { ...first!, ref: { kind: "card" as const, instanceId: discard[0]! } };
+    const maxTotal = { of: "printedCost", atMost: 3, values: {} } as const;
+    for (const sheet of [
+      { ...choice, options: [elsewhere, ...rest] },
+      { ...choice, prompt: { kind: "chooseCards", slot: "x", maxTotal } },
+      { ...choice, prompt: { kind: "chooseOption" } },
+      { ...choice, ordered: true },
+      { ...choice, options: [] },
+    ] as PendingChoice[])
+      expect(ask(sheet)).toBeNull();
   });
 });
 

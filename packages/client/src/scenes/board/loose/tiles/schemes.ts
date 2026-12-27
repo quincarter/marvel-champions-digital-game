@@ -88,11 +88,12 @@ function drawSmallScheme(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel)
   ctx.frame.tagRooms.set(id, tagRoomOf(rect, plan));
   drawTilePicture(ctx, rect, scheme, dim);
   const shade = scene.add.graphics().fillStyle(surface.ink.hex, 0.6);
-  shade.fillRect(rect.x, plan.name.rect.y, rect.width, rect.y + rect.height - plan.name.rect.y);
+  // Under the name alone: the art shows round the bar.
+  shade.fillRect(rect.x, plan.name.rect.y, rect.width, plan.name.rect.height);
   if (usable && controller.selection.kind === "idle")
     strokeCardShape(shade.lineStyle(2.5, signal.caution.hex, 1), rect);
   drawTileName(scene, plan.name, scheme.name, false, dim);
-  if (plan.bar) drawThreatBarIn(ctx, plan.bar, scheme, dim, "outline");
+  if (plan.bar) drawThreatBarIn(ctx, plan.bar, scheme, dim, "outline", { color: signal.caution.hex, width: 1.5 });
   plates.forEach((plate, index) => {
     const at = plan.plates[index];
     if (at) drawTilePlate(scene, at, plan.shortened ? (plate.short ?? plate.words) : plate.words, plate.tone, dim);

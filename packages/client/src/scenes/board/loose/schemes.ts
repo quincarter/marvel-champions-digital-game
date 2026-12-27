@@ -255,6 +255,8 @@ export function drawThreatBarIn(
   scheme: SchemePanel,
   dim: number,
   style: BoardDrawContext["threatMeterStyle"],
+  /** The line round it: a small tile's says that an empty bar is a bar. */
+  edge: { readonly color: number; readonly width: number } = { color: surface.ink.hex, width: 3 },
 ): void {
   const { scene } = ctx;
   const g = scene.add.graphics();
@@ -278,7 +280,7 @@ export function drawThreatBarIn(
     skewPath(g.fillStyle(surface.ink.hex, dim), bar, middle).fillPath();
     const ratio = scheme.meterMax ? Math.min(1, Math.max(0, threat) / scheme.meterMax) : 0;
     if (ratio > 0) skewPath(g.fillStyle(fill, dim), { ...bar, width: bar.width * ratio }, middle).fillPath();
-    skewPath(g.lineStyle(3, surface.ink.hex, dim), bar, middle).strokePath();
+    skewPath(g.lineStyle(edge.width, edge.color, dim), bar, middle).strokePath();
     if (!countBox) return;
     skewPath(g.fillStyle(surface.parchment.hex, dim), countBox, middle).fillPath();
     skewPath(g.lineStyle(1, surface.ink.hex, dim), countBox, middle).strokePath();

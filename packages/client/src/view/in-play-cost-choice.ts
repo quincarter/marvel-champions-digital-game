@@ -42,6 +42,7 @@ import {
 import type { AbilityId } from "@mc/content";
 import { actionAbilityCost } from "./cost-choice-model.js";
 import { cardName } from "./names.js";
+import { t, tPlural } from "../i18n/translate.js";
 
 /** One pick of the cost that is the player's to make. */
 export interface InPlayCostSlot {
@@ -353,11 +354,16 @@ function mentions(node: unknown, slots: ReadonlySet<string>, vars: ReadonlySet<s
 }
 
 /** The unit an effect's amount is in, for the effects that do not name one themselves (`divide` names `what`). */
-const UNIT_OF_KIND: Readonly<Record<string, string>> = {
+type AmountUnit = "cards" | "damage" | "threat" | "healing";
+
+const UNIT_OF_KIND: Readonly<Record<string, AmountUnit>> = {
   draw: "cards",
   dealDamage: "damage",
   removeThreat: "threat",
   heal: "healing",
+  // What a `divide` says it shares out.
+  damage: "damage",
+  threat: "threat",
 };
 
 /** The first effect amount that scales with the picks ("remove X threat"), with the unit the effect names. */
@@ -365,7 +371,7 @@ function scaledAmount(
   node: unknown,
   slots: ReadonlySet<string>,
   vars: ReadonlySet<string>,
-): { readonly amount: ValueSpec; readonly unit: string | null } | null {
+): { readonly amount: ValueSpec; readonly unit: AmountUnit | null } | null {
   if (Array.isArray(node)) {
     for (const item of node) {
       const found = scaledAmount(item, slots, vars);
@@ -377,12 +383,8 @@ function scaledAmount(
   const record = node as Record<string, unknown>;
   const amount = record.amount;
   if (amount !== null && typeof amount === "object" && mentions(amount, slots, vars)) {
-    const unit =
-      typeof record.what === "string"
-        ? record.what
-        : typeof record.kind === "string"
-          ? (UNIT_OF_KIND[record.kind] ?? null)
-          : null;
+    const word = typeof record.what === "string" ? record.what : record.kind;
+    const unit = typeof word === "string" ? (UNIT_OF_KIND[word] ?? null) : null;
     return { amount: amount as ValueSpec, unit };
   }
   for (const value of Object.values(record)) {
@@ -416,7 +418,7 @@ export function previewOf(state: GameState, deps: EngineDeps, choice: InPlayCost
       { selfInstanceId: choice.source, controllerId: choice.playerId, event: null, bindings, vars: counts, deps },
       deps,
     );
-    return `X = ${value}${found.unit ? ` ${found.unit}` : ""}`;
+    return found.unit ? t(`choice.payCards.x.${found.unit}`, { count: value }) : `X = ${value}`;
   } catch {
     return null;
   }
@@ -424,7 +426,13 @@ export function previewOf(state: GameState, deps: EngineDeps, choice: InPlayCost
 
 /** "Combined THW 3, need more than 4", then "Combined THW 5, more than 4" once the total beats it. */
 export const combinedLine = (combined: { stat: string; total: number; moreThan: number }): string =>
-  `Combined ${combined.stat} ${combined.total}, ${combined.total > combined.moreThan ? "" : "need "}more than ${combined.moreThan}`;
+  t(combined.total > combined.moreThan ? "choice.payCards.combinedMet" : "choice.payCards.combinedShort", combined);
+
+/** "Choose a card to exhaust", with "(1 of 2)" for a cost that asks more than once. */
+export function inPlayCostTitle(slot: InPlayCostSlot, step: InPlayCostChoiceView["step"], many: boolean): string {
+  const title = tPlural(`choice.payCards.${slot.mode}`, many ? 2 : 1);
+  return step.total > 1 ? t("choice.payCards.step", { title, step: step.index + 1, total: step.total }) : title;
+}
 
 /** The picker as the board draws it. */
 export interface InPlayCostChoiceView {
@@ -488,9 +496,9 @@ export function inPlayCostChoiceView(
     reason: canConfirm
       ? null
       : short > 0
-        ? `Pick ${short} more`
+        ? t("choice.payCards.short", { count: short })
         : combined
-          ? `Need a combined ${combined.stat} of more than ${combined.moreThan}`
+          ? t("choice.payCards.combined", { stat: combined.stat, count: combined.moreThan })
           : null,
     confirmLabel: isLastSlot(choice) ? "Confirm" : "Next",
   };

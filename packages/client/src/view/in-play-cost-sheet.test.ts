@@ -80,6 +80,7 @@ describe("Repurpose's Tech upgrade as a decision for the sheet", () => {
       choice,
       title: "",
       note: () => null,
+      outcome: () => null,
       canConfirm: () => true,
       answer: async () => true,
       backOut: () => {},
