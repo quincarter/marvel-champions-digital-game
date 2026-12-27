@@ -16,6 +16,7 @@ import { appSession } from "../../session.js";
 import { accent, hit, ink, minType, signal, surface, typeRole } from "../../tokens.js";
 import { caseOf, cssOf, textStyle } from "../../ui/theme.js";
 import { glyphsFitLayout, zonesHintFits } from "../../view/glyph-placement.js";
+import { addPressShield } from "../../ui/press-shield.js";
 import { McButton, McSelectionRing, fitText, fitTight, fitWrapped, label } from "../../ui/widgets.js";
 import { sortChipAt } from "../../view/play-area-header.js";
 import { faceOf, type BoardModel, type HandCardView } from "../../view/board-model.js";
@@ -126,11 +127,18 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
   // A mode asks in the layout's prompt box, or in a strip `height` tall over the hand, which then starts under it.
   const tone = prompt ? "box" : "strip";
   let stripUp = false;
+  const shields: Phaser.GameObjects.Zone[] = [];
+  // On a phone's table of loose cards the strip stands on the hand, over the foot of the table: the cards are what it
+  // asks for, and they keep their height.
+  const raised = ctx.looseCards === true && isPhoneHand(ctx);
   const bar = (height: number): Rect => {
     if (prompt) return prompt;
     stripUp = true;
-    top = rect.y + height + 4;
-    return (ctx.frame.askStrip = { x: rect.x, y: rect.y, width: rect.width, height });
+    top = raised ? rect.y + 4 : rect.y + height + 4;
+    const at = { x: rect.x, y: raised ? rect.y - height : rect.y, width: rect.width, height };
+    // Made before the strip's own buttons, so it lies under them: a press on its words reaches no card below.
+    shields.push(addPressShield(scene, at));
+    return (ctx.frame.askStrip = at);
   };
   if (thwartStatChoice) {
     drawThwartStatBar(ctx, bar(BAR_HEIGHT), thwartStatChoice, tone);
@@ -162,7 +170,13 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
     // The bar keeps a hand row's room under it where more columns can (a 768-tall screen); a portrait phone gives it up.
     const height = prompt
       ? 0
-      : costChoiceBarHeight(scene, rect.width, rect.height - MIN_HAND_ROW - 12, rect.height, costChoice);
+      : costChoiceBarHeight(
+          scene,
+          rect.width,
+          raised ? rect.height : rect.height - MIN_HAND_ROW - 12,
+          rect.height,
+          costChoice,
+        );
     drawCostChoiceBar(ctx, bar(height), costChoice, tone);
   } else if (payment) {
     drawPaymentBar(ctx, bar(BAR_HEIGHT), payment, tone);
@@ -171,6 +185,12 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
   } else if (prompt && ctx.controller.selection.kind === "targeting") {
     // The Board draws it once every card is placed; the box's ground is claimed now, for what is drawn before then.
     ctx.frame.promptBox = prompt;
+  }
+  // A strip may have grown upward as it was drawn.
+  const asked = ctx.frame.askStrip;
+  for (const shield of asked ? shields : []) {
+    shield.setPosition(asked!.x, asked!.y).setSize(asked!.width, asked!.height);
+    shield.input?.hitArea.setSize(asked!.width, asked!.height);
   }
   // Nothing over the hand: a loose-cards table puts the caption beside the cards then.
   const column = ctx.looseCards && !stripUp;

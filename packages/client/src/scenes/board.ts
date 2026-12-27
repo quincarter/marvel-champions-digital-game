@@ -3552,7 +3552,7 @@ export class BoardScene extends Phaser.Scene {
     const chrome = layout.zones.chrome;
     const tabs = layout.zones.tabs;
     // With no tabs, on the corner of the log that took the table's place.
-    const log = layout.smallScreen ? layout.zones.log : null;
+    const log = layout.smallScreen && layout.looseCards ? layout.zones.log : null;
     const tabIds = PHONE_RAIL_TABS.filter((tab) => tab !== "team" || model.team.length > 0);
     const holderTab = tabIds.indexOf(
       (this.#debugFirstPlayer ?? model.firstPlayerId) === model.perspectiveId ? "me" : "team",
@@ -3583,6 +3583,7 @@ export class BoardScene extends Phaser.Scene {
       },
       fallback,
       this.#tokenCovered(),
+      [this.#frame.askStrip, this.#frame.promptBox].flatMap((rect) => (rect ? [rect] : [])),
     );
   }
 

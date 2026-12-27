@@ -3,7 +3,7 @@
  * with its choice (or the step being done) under it, which also says where the other seats stand.
  */
 
-import { CARD_ASPECT, type Rect } from "./layout.js";
+import { CARD_ASPECT, formFactorFor, type Rect } from "./layout.js";
 
 const EDGE = 16;
 const GAP = 8;
@@ -16,9 +16,26 @@ export const SEAT_LINE = 30;
 /** From this width the hero's card and the piles stay clear beside the hand. */
 const WIDE = 1000;
 
-export function setupPanelRect(viewport: Rect, others: number): Rect {
+const PHONE_EDGE = 12;
+const PHONE_LINK = { width: 84, height: 36 } as const;
+const PHONE_COMMIT = 44;
+/** The strip's steps along its top edge, and the room under them. */
+const PHONE_PIPS = 16;
+
+/** Where the table itself is a phone's, the panel is a strip along the bottom edge. */
+export const isPhoneSetup = (viewport: Rect): boolean =>
+  formFactorFor(viewport.width, viewport.height).startsWith("phone");
+
+/** `asking`: the panel holds the mulligan's words and buttons, not only the step being done. */
+export function setupPanelRect(viewport: Rect, others: number, asking = true): Rect {
+  const seats = others > 0 ? SEAT_LINE : 0;
+  if (isPhoneSetup(viewport)) {
+    const across = viewport.width > viewport.height;
+    const height = PHONE_PIPS + seats + PHONE_LINK.height + (asking ? PHONE_COMMIT + (across ? 14 : 50) : 18);
+    return { x: viewport.x, y: viewport.y + viewport.height - height, width: viewport.width, height };
+  }
   const width = Math.min(PANEL.width, viewport.width - EDGE * 2);
-  const height = PANEL.height + (others > 0 ? SEAT_LINE : 0);
+  const height = PANEL.height + seats;
   return {
     x: viewport.x + Math.round((viewport.width - width) / 2),
     y: viewport.y + viewport.height - height - EDGE,
@@ -27,8 +44,81 @@ export function setupPanelRect(viewport: Rect, others: number): Rect {
   };
 }
 
+export interface SetupPanelParts {
+  /** The steps' own line. */
+  readonly pips: Rect;
+  readonly seats: Rect | null;
+  readonly title: Rect;
+  readonly words: Rect;
+  readonly wordLines: number;
+  readonly links: readonly Rect[];
+  readonly commit: Rect;
+}
+
+/** Where everything on the panel sits. */
+export function setupPanelParts(
+  panel: Rect,
+  viewport: Rect,
+  others: number,
+  links: number,
+  asking: boolean,
+): SetupPanelParts {
+  const phone = isPhoneSetup(viewport);
+  const pad = phone ? PHONE_EDGE : 16;
+  const left = panel.x + pad;
+  const inner = panel.width - pad * 2;
+  const seats = others > 0 ? SEAT_LINE : 0;
+  if (!phone) {
+    const top = panel.y + seats;
+    const width = Math.min(148, inner / 4);
+    const titleWidth = inner - links * (width + 6);
+    return {
+      pips: { x: left, y: panel.y + 10, width: inner, height: 6 },
+      seats: seats > 0 ? { x: left, y: panel.y + 22, width: inner, height: 24 } : null,
+      title: { x: left, y: top + 24, width: titleWidth, height: 32 },
+      words: { x: left, y: top + 58, width: asking ? inner : titleWidth, height: asking ? 36 : 54 },
+      wordLines: asking ? 2 : 3,
+      links: Array.from({ length: links }, (_, i) => ({
+        x: panel.x + panel.width - 12 - (links - i) * (width + 6) + 6,
+        y: top + 24,
+        width,
+        height: 32,
+      })),
+      commit: { x: left, y: panel.y + panel.height - 52, width: inner, height: 40 },
+    };
+  }
+  const across = viewport.width > viewport.height;
+  const top = panel.y + PHONE_PIPS + seats;
+  const titleWidth = inner - links * (PHONE_LINK.width + 6);
+  const commitWidth = across ? Math.round(inner * 0.58) : inner;
+  const commit = {
+    x: left,
+    y: panel.y + panel.height - PHONE_COMMIT - 8,
+    width: commitWidth,
+    height: PHONE_COMMIT,
+  };
+  return {
+    pips: { x: left, y: panel.y + 6, width: inner, height: 4 },
+    seats: seats > 0 ? { x: left, y: panel.y + 16, width: inner, height: 24 } : null,
+    title: { x: left, y: top, width: titleWidth, height: asking ? PHONE_LINK.height : 20 },
+    words: !asking
+      ? { x: left, y: top + 20, width: titleWidth, height: 30 }
+      : across
+        ? { x: left + commitWidth + 8, y: commit.y, width: inner - commitWidth - 8, height: PHONE_COMMIT }
+        : { x: left, y: top + PHONE_LINK.height + 4, width: inner, height: 36 },
+    wordLines: asking ? (across ? 3 : 2) : 2,
+    links: Array.from({ length: links }, (_, i) => ({
+      x: panel.x + panel.width - pad - (links - i) * (PHONE_LINK.width + 6) + 6,
+      y: top,
+      ...PHONE_LINK,
+    })),
+    commit,
+  };
+}
+
 export interface MulliganPlaces {
   readonly cards: readonly Rect[];
+  /** The panel with the mulligan on it, which the cards keep clear of from the start. */
   readonly panel: Rect;
 }
 
@@ -42,8 +132,10 @@ export function mulliganPlaces(input: {
 }): MulliganPlaces {
   const { viewport, hero, piles, count, others } = input;
   const panel = setupPanelRect(viewport, others);
+  const phone = isPhoneSetup(viewport);
+  const edge = phone ? 8 : EDGE;
   const wide = viewport.width >= WIDE;
-  const full = { left: viewport.x + EDGE, right: viewport.x + viewport.width - EDGE };
+  const full = { left: viewport.x + edge, right: viewport.x + viewport.width - edge };
   const between = {
     left: wide && hero ? Math.max(full.left, hero.x + hero.width + EDGE) : full.left,
     right: wide && piles && piles.x > viewport.x + viewport.width / 2 ? piles.x - EDGE : full.right,
@@ -53,8 +145,9 @@ export function mulliganPlaces(input: {
   const { left, right } = fits ? between : full;
   const width = Math.max(1, right - left);
   const bottom = panel.y - 12;
-  // The hand keeps to the player's half of the table and under the top bar.
-  const room = bottom - (viewport.y + Math.round(viewport.height * 0.3));
+  // The hand keeps to the player's half of the table and under the top bar; a phone held sideways has no lower half.
+  const above = phone && viewport.width > viewport.height ? 0.12 : 0.3;
+  const room = bottom - (viewport.y + Math.round(viewport.height * above));
 
   const fit = (rows: number): { rows: number; perRow: number; width: number } => {
     const perRow = Math.max(1, Math.ceil(count / rows));

@@ -84,7 +84,8 @@ export class BoardFirstPlayerToken {
   /**
    * Draws the token for `firstPlayerId`. `anchorOf` is where a seat's identity card is on this frame (null when it
    * isn't drawn, as on a phone tab that hides it); `fallback` is where the token goes when its seat has no card on
-   * screen, so it is never off the table.
+   * screen, so it is never off the table. A resting token under one of `asking` (a question over the table) is left out
+   * until the question goes: it would lie on the answers.
    */
   draw(
     scene: Phaser.Scene,
@@ -92,6 +93,7 @@ export class BoardFirstPlayerToken {
     anchorOf: (playerId: PlayerId) => Rect | null,
     fallback: Rect,
     covered: boolean,
+    asking: readonly Rect[] = [],
   ): void {
     ensureFirstPlayerTokenTexture(scene);
     const now = scene.time.now;
@@ -119,6 +121,11 @@ export class BoardFirstPlayerToken {
     const flight = this.#flight;
     if (!flight) {
       this.#lastSpot = target.at;
+      const half = target.size / 2;
+      const { x, y } = target.at;
+      const lies = (r: Rect): boolean =>
+        x + half > r.x && x - half < r.x + r.width && y + half > r.y && y - half < r.y + r.height;
+      if (asking.some(lies)) view.body.setVisible(false);
       return;
     }
     const durationMs = tokenMotionDurationMs(flight.style, flight.from, target.at);
