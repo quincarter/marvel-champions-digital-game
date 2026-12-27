@@ -3,7 +3,7 @@
  * picture is cut, and what stands where over its foot, with what folds away when there are many notes. Pure.
  */
 
-import { CARD_ASPECT, badgeExtent, type Rect, type TableSide } from "./layout.js";
+import { CARD_ASPECT, badgeExtent, rectsOverlap, type Rect, type TableSide } from "./layout.js";
 
 export interface Point {
   readonly x: number;
@@ -51,6 +51,19 @@ export function visibleSideRect(side: TableSide): Rect {
   const { rect, lean } = side;
   const trim = Math.round(lean.by / 2);
   return { ...rect, x: lean.edge === "left" ? rect.x + trim : rect.x, width: rect.width - trim };
+}
+
+/**
+ * `rect` stopped at the top of whatever covers its foot (the action bar, the basic powers): a cover paints ground a
+ * side must not answer presses through. One that starts in the upper half is no foot cover and is left alone.
+ */
+export function clearOfFoot(rect: Rect, covers: readonly Rect[]): Rect {
+  const height = covers.reduce(
+    (tall, cover) =>
+      rectsOverlap(rect, cover) && cover.y > rect.y + rect.height / 2 ? Math.min(tall, cover.y - rect.y) : tall,
+    rect.height,
+  );
+  return { ...rect, height };
 }
 
 /** The part of `band` inside the slanted shape, as a polygon between `band.from` and `band.to`. */
@@ -149,10 +162,45 @@ export const scanCrop = (source: Size, region: Rect, targetY: number): Crop =>
     height: source.height * SCAN_PICTURE_WINDOW.height,
   });
 
-/** The villain's "Stage I" out of "Villain · Stage I", the hero's aspect out of "Hero · Justice". */
-export function sideTagOf(subtitle: string): string {
-  const parts = subtitle.split(" · ");
-  return parts.length > 1 ? parts.slice(1).join(" · ") : subtitle;
+const TAG_JOIN = " · ";
+
+/**
+ * A side's corner tag: the villain's subtitle without the word the side already says ("Stage I" out of "Villain · Stage
+ * I"), the hero's whole ("Hero · Justice"), since the form word is said nowhere else on the side.
+ */
+export function sideTagOf(subtitle: string, kind: "hero" | "villain"): string {
+  const parts = subtitle.split(TAG_JOIN);
+  return kind === "villain" && parts.length > 1 ? parts.slice(1).join(TAG_JOIN) : subtitle;
+}
+
+/** A tag too wide for one line, broken between its parts where the longer line comes out shortest. */
+export function twoLineTag(words: string): string {
+  const parts = words.split(TAG_JOIN);
+  let best = words;
+  let longest = Infinity;
+  for (let at = 1; at < parts.length; at += 1) {
+    const lines = [parts.slice(0, at).join(TAG_JOIN), parts.slice(at).join(TAG_JOIN)];
+    const length = Math.max(...lines.map((line) => line.length));
+    if (length < longest) {
+      longest = length;
+      best = lines.join("\n");
+    }
+  }
+  return best;
+}
+
+/**
+ * Whether a villain's painting is of the face that is up. It is painted for the side the villain starts on, so a flip to
+ * another character (Norman Osborn to Green Goblin) shows that side's scan; sides that share a name keep the painting.
+ */
+export function paintingShowsSide(
+  sides: readonly { readonly side: string; readonly name: string }[],
+  startingSide: string | undefined,
+  sideUp: string,
+): boolean {
+  const painted = sides.find((side) => side.side === (startingSide ?? "A")) ?? sides[0];
+  const up = sides.find((side) => side.side === sideUp);
+  return !painted || !up || up.name === painted.name;
 }
 
 export interface SideSizes {
@@ -315,17 +363,19 @@ export function planSideStack(input: SideStackInput): SideStackPlan {
 
 /**
  * Card-shaped slots for `count` things in `area`, in reading order: as many rows (up to three) as give the biggest
- * card. Nothing is ever left out; many things only get smaller.
+ * card. Nothing is ever left out; many things only get smaller. Rows stand `rowExtra` further apart than columns, for
+ * the chips that hang above a tile.
  */
-export function cardGrid(area: Rect, count: number, gap = 8, maxHeight = 260): readonly Rect[] {
+export function cardGrid(area: Rect, count: number, gap = 8, maxHeight = 260, rowExtra = 0): readonly Rect[] {
   if (count <= 0) return [];
+  const rowGap = gap + rowExtra;
   let best = { rows: 1, perRow: count, height: 0 };
   for (let rows = 1; rows <= Math.min(3, count); rows += 1) {
     const perRow = Math.ceil(count / rows);
     const height = Math.floor(
       Math.min(
         maxHeight,
-        (area.height - gap * (rows - 1)) / rows,
+        (area.height - rowGap * (rows - 1)) / rows,
         (area.width - gap * (perRow - 1)) / perRow / CARD_ASPECT,
       ),
     );
@@ -339,7 +389,7 @@ export function cardGrid(area: Rect, count: number, gap = 8, maxHeight = 260): r
     const left = area.x + Math.max(0, (area.width - inRow * width - (inRow - 1) * gap) / 2);
     return {
       x: Math.round(left + (index % best.perRow) * (width + gap)),
-      y: area.y + row * (height + gap),
+      y: area.y + row * (height + rowGap),
       width,
       height,
     };
