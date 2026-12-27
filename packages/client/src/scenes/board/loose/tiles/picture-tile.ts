@@ -21,7 +21,7 @@ import {
   drawDefeatFlash,
   drawStatusClearFlash,
   makeAttachedTap,
-  nudgeOnDamage,
+  nudge,
   openTucked,
   stampFade,
   statusEntries,
@@ -120,7 +120,7 @@ export function drawPictureTile(
 
   drawAttached(ctx, plan, attached, dim);
 
-  nudgeOnDamage(scene, firstDrawn, ctx.motion.hpTick(id));
+  nudge(scene, firstDrawn, ctx.motion.nudgeMs(id));
   drawStatusClearFlash(scene, rect, ctx.motion.statusClearFlash(id));
   const turning = ctx.motion.exhaustMotion(id);
   if (panel.exhausted) fillCardShape(scene.add.graphics().fillStyle(surface.ink.hex, TILT_SHADE), rect);

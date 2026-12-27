@@ -7,6 +7,8 @@
 
 import type Phaser from "phaser";
 import type { InstanceId } from "@mc/engine";
+import { aimLabelPlace, aimWordsOf, type LabelRoom } from "../../view/drag-aim.js";
+import type { PowerKind } from "../../view/attacker-choice.js";
 import { accent, signal, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
 import { t } from "../../i18n/translate.js";
@@ -16,6 +18,7 @@ import { tagSpot, type TagRoom } from "../../view/picture-tile.js";
 import { PICKED } from "../../view/table-question.js";
 import type { TargetingPanel } from "../../view/targeting-panel.js";
 import type { BoardDrawContext } from "./context.js";
+import { aimLabelWidth, buildAimLabel, paintAimArrow } from "./drag-aim.js";
 import { registerPickGlyph, registerPickMore } from "./pick-hints.js";
 import { drawPromptBox, measurePromptBox, type BoxPrompt } from "./prompt-box.js";
 
@@ -30,6 +33,8 @@ const BURST_SPIKES = 12;
 export interface TableTargetMarks {
   /** Puts the dim and the burst where the cards are now. */
   place(): void;
+  /** Where the arrow's label stands, for what must keep off it; null when there is none. */
+  label(): Rect | null;
 }
 
 /** One question's box, sized once for everything it may have to say, so it does not move under the pointer. */
@@ -195,19 +200,31 @@ export function planTableTargeting(
   };
 }
 
+const middleOf = (rect: Rect): { x: number; y: number } => ({
+  x: rect.x + rect.width / 2,
+  y: rect.y + rect.height / 2,
+});
+
 export function drawTableTargeting(
   ctx: BoardDrawContext,
   table: Rect,
   plan: TableTargetPlan,
   active: InstanceId | null,
   rectOf: (id: InstanceId) => Rect | undefined,
+  /** A basic attack or thwart shows the arrow a drag has (`drag-aim.ts`), from its character to the active target. */
+  aimed: { readonly power: PowerKind; readonly room: LabelRoom } | null = null,
 ): TableTargetMarks {
   const { scene } = ctx;
   const { panel } = plan;
   const dim = scene.add.graphics();
   const burst = scene.add.container(0, 0);
-  // On a card with its outcome written on it a burst would cover the words.
-  const amount = plan.tags ? undefined : panel.options.find((option) => option.instanceId === active)?.burst;
+  const words = aimed && active !== null ? aimWordsOf(panel, aimed.power, active) : null;
+  const arrow = words ? scene.add.graphics() : null;
+  const label = words
+    ? buildAimLabel(scene, words.title, words.lines, words.allowed ? words.power : null, aimLabelWidth(table))
+    : null;
+  // The arrow's label says the number, and on a card with its outcome written on it a burst would cover the words.
+  const amount = words || plan.tags ? undefined : panel.options.find((option) => option.instanceId === active)?.burst;
   if (amount !== undefined) {
     const star = scene.add.graphics();
     const points = Array.from({ length: BURST_SPIKES * 2 }, (_, index) => {
@@ -251,8 +268,9 @@ export function drawTableTargeting(
   // A card the table has scrolled away gets no light: it would fall on the title bar or the hand.
   const shownPart = (id: InstanceId) => (plan.hiddenByTable?.(id) ? undefined : rectOf(id));
   const place = (): void => {
-    const holes = panel.options.flatMap((option) => {
-      const at = plan.placeOf ? shownPart(option.instanceId) : rectOf(option.instanceId);
+    const lit = panel.options.map((option) => option.instanceId);
+    const holes = (aimed ? [...lit, panel.source.instanceId] : lit).flatMap((id) => {
+      const at = plan.placeOf ? shownPart(id) : rectOf(id);
       return at
         ? [
             {
@@ -273,6 +291,14 @@ export function drawTableTargeting(
       if (at) tag.setPosition(at.full.x + spot.x + spot.width / 2, at.full.y + spot.y + spot.height / 2);
     }
     const at = active === null ? undefined : rectOf(active);
+    const from = rectOf(panel.source.instanceId);
+    arrow?.setVisible(at !== undefined && from !== undefined);
+    label?.box.setVisible(at !== undefined);
+    if (at && from && arrow) paintAimArrow(arrow, middleOf(from), middleOf(at), words, table);
+    if (at && label && aimed) {
+      const place = aimLabelPlace(at, label, aimed.room);
+      label.box.setPosition(place.x, place.y);
+    }
     burst.setVisible(at !== undefined);
     if (at) {
       const scale = Math.min(1, at.width / 130, at.height / 110);
@@ -280,5 +306,9 @@ export function drawTableTargeting(
     }
   };
   place();
-  return { place };
+  return {
+    place,
+    label: () =>
+      label?.box.visible ? { x: label.box.x, y: label.box.y, width: label.width, height: label.height } : null,
+  };
 }

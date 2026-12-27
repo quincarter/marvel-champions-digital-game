@@ -1,6 +1,13 @@
 import type { GameEvent, InstanceId, PlayerId, ZoneId } from "@mc/engine";
 import { describe, expect, it } from "vitest";
-import { LOOSE_MOTION_CAP_MS, planLooseMotion, stillPlan, type LooseMotionInput } from "./loose-motion.js";
+import {
+  LOOSE_MOTION_CAP_MS,
+  planLooseMotion,
+  stillPlan,
+  type LooseMotionInput,
+  type LooseMotionPlan,
+} from "./loose-motion.js";
+import { WORD_MS } from "./loose-motion-special.js";
 
 const p1 = "p1" as PlayerId;
 const id = (name: string) => name as InstanceId;
@@ -58,6 +65,23 @@ it("lets the table go before a giant lands where the picture of a whole side sho
   const side = plan([formChanged("hero")], { ...giant, onSide: (each) => each === id("hero") })!;
   expect(side.releaseAt).toBeLessThan(card.releaseAt);
   expect(side.acts).toMatchObject(card.acts.map(({ kind, start, end }) => ({ kind, start, end })));
+});
+
+describe("the word a change of form stamps", () => {
+  const to = (traits: readonly string[], name: string) =>
+    plan([formChanged("hero")], { identity: () => ({ id: id("hero"), traits, name }) })!;
+  const formOf = (made: LooseMotionPlan) => made.acts.find((act) => act.kind === "form")!;
+
+  it("is the name on the other side for a plain flip", () => {
+    expect(formOf(to([], "Spider-Man"))).toMatchObject({ style: "flip", word: { name: "Spider-Man" } });
+    expect(formOf(to(["GIANT"], "Ant-Man"))).toMatchObject({ word: "giant" });
+  });
+
+  it.each([[[]], [["GIANT"]], [["TINY"]]])("stays up its whole time with %j, past the card's own turn", (traits) => {
+    const made = to(traits, "Ant-Man");
+    const act = formOf(made);
+    expect(act.kind === "form" && made.endAt - act.wordAt).toBe(WORD_MS);
+  });
 });
 
 describe("a change on a card that is doing something else", () => {

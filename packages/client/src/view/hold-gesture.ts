@@ -34,14 +34,20 @@ export interface HoldGestureOptions {
   readonly canInspect: boolean;
   /** Only a control inside a scrollable row turns sideways travel into a drag. */
   readonly canDrag: boolean;
+  /** Which way a press that leaves the slop pulls an arrow out of the card (`view/drag-aim.ts`); absent for never. */
+  readonly aims?: AimAxis | null;
 }
+
+/** `"any"` way at all; only `"across"` where up and down scrolls the table; only `"upDown"` where sideways scrolls a row. */
+export type AimAxis = "any" | "across" | "upDown";
 
 /**
  * `"scrolled"`: a row control's press that went up or down past the slop before it went sideways (the table's own
  * vertical scroll, `view/table-scroll.ts`), so it is neither a sideways drag of the row nor a tap.
  * `"caught"`: a press that stopped a row still gliding. It may go on to drag the row, and is nothing else.
+ * `"aiming"`: an arrow is being pulled from the card to a target. The board follows it from there.
  */
-type Phase = "idle" | "pressed" | "caught" | "inspected" | "dragging" | "scrolled";
+type Phase = "idle" | "pressed" | "caught" | "inspected" | "dragging" | "scrolled" | "aiming";
 
 export class HoldGesture {
   readonly #options: HoldGestureOptions;
@@ -57,6 +63,8 @@ export class HoldGesture {
    * counts too where it is followed (a row that drags): a card pulled away and put back was not clicked.
    */
   #strayed = false;
+  /** This press went the way its table scrolls: no arrow, wherever it goes from there. */
+  #scrolls = false;
   /** This press became a drag. Outlives `up`, so the release speed can still be asked for after it. */
   #dragged = false;
 
@@ -74,6 +82,7 @@ export class HoldGesture {
     this.#phase = "pressed";
     this.#dragged = false;
     this.#strayed = false;
+    this.#scrolls = false;
     this.#velocityPxPerMs = 0;
     if (!this.#options.canInspect) return "none";
     if (rightButton) {
@@ -109,6 +118,26 @@ export class HoldGesture {
     }
     if (dy >= HOLD_SLOP_PX && dy >= dx) this.#phase = "scrolled";
     return false;
+  }
+
+  /**
+   * Asked before `move`: true the once that this movement starts pulling an arrow from the card. Only a press that is
+   * still undecided can: a hold has opened the card, a scroll is a scroll, and one that caught a gliding row is spent.
+   */
+  aimStarts(x: number, y: number): boolean {
+    const { aims } = this.#options;
+    if (!aims || this.#phase !== "pressed" || this.#scrolls) return false;
+    const dx = Math.abs(x - this.#downX);
+    const dy = Math.abs(y - this.#downY);
+    if (Math.hypot(dx, dy) < HOLD_SLOP_PX) return false;
+    if (aims === "across" && dx <= dy) {
+      this.#scrolls = true;
+      return false;
+    }
+    if (aims === "upDown" && dy < dx) return false;
+    this.#strayed = true;
+    this.#phase = "aiming";
+    return true;
   }
 
   /**
@@ -192,6 +221,11 @@ export class HoldGesture {
    */
   get undecided(): boolean {
     return this.#phase === "pressed";
+  }
+
+  /** True from an arrow's start until the release. */
+  get aiming(): boolean {
+    return this.#phase === "aiming";
   }
 
   /** True between `down` and `up`. */
