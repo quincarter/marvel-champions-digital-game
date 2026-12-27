@@ -227,7 +227,7 @@ export interface LayoutOptions {
   readonly neutralArea?: boolean;
   /**
    * Which phone tab is showing. Ignored by a table without tabs, but for `"log"`: on a small screen the open log or
-   * mission card takes the table's place, so every layout gives it the `log` zone there (`isSmallScreen`).
+   * mission card takes the table's place whatever the layout (`table-layouts/board-layout.ts`).
    */
   readonly activeTab?: PhoneTab;
   /**
@@ -402,8 +402,8 @@ export const actionBarHeight = (formFactor: FormFactor): number =>
 /**
  * Whether a viewport is a small screen: a phone either way up, or a tablet in portrait, held in the hand and touched
  * rather than hovered. Cards are thumbnails there, a side panel has no room beside the table, and no key or button
- * hints are drawn. This is about the screen alone. Whether the table keeps its zones behind tabs is the table layout's to say
- * (`BoardLayout.tabbed`), and a layout may well show a small screen without any.
+ * hints are drawn. This is about the screen alone. Whether the table keeps its zones behind tabs is the table layout's
+ * to say (`BoardLayout.tabbed`), and a layout may well show a small screen without any.
  */
 export const isSmallScreen = (formFactor: FormFactor): boolean =>
   formFactor === "phone" || formFactor === "phoneLandscape" || formFactor === "tabletPortrait";

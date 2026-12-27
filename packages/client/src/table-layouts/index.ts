@@ -1,8 +1,9 @@
 /**
  * The list of table layouts, and the one in use.
  *
- * To add a layout: a folder of its own beside `classic/`, and a line here that imports it on demand. To remove one:
- * delete both. No other file may name it (`table-layouts.guard.test.ts`), and a player who had picked it gets Classic.
+ * To add a layout: a folder of its own beside `classic/`, a line here that imports it on demand, and its browser tests
+ * in `e2e/table-layouts/<id>/`. To remove one: delete all three. No other file may name it
+ * (`table-layouts.guard.test.ts`), and a player who had picked it gets Classic.
  */
 
 import { classicLayout } from "./classic/classic-layout.js";

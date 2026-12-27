@@ -42,7 +42,7 @@ export function choicePeekBannerLayout(
   return peekBannerLayout(area, edge, phone, 720, seatCount);
 }
 
-/** The thumb strip PEEK AT TABLE takes under the sheet on a tabbed layout: a full-size control and its gap. */
+/** The thumb strip PEEK AT TABLE takes under the sheet on a small screen: a full-size control and its gap. */
 export const CHOICE_PEEK_STRIP = hit.target + 12;
 
 /** PEEK AT TABLE's place in the sheet's title bar, at its right end (left of Back out when that is there too). */
@@ -80,7 +80,7 @@ export function choicePeeking(): boolean {
  * The part of the screen the banner is laid out in, clear of a panel of the table's (the open game log). The log stays
  * shown while the sheet peeks (issue #1511), and a panel's DOM draws over the canvas, so a banner reaching under it would
  * lose its question and BACK. A panel docked down the right side (the long table) leaves the screen left of it; one
- * across the width (the log in a tabbed layout's tab area) leaves the screen below it, where the hand and the action bar
+ * across the width (the log on a small screen) leaves the screen below it, where the hand and the action bar
  * are, at either edge the player picked.
  */
 export function peekViewportClearOf(viewport: Rect, docked: Rect | null): Rect {

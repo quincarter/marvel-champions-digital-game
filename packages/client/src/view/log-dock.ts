@@ -16,13 +16,12 @@ export function logDockWidthFor(viewportWidth: number): number {
   return Math.round(Math.min(640, Math.max(360, viewportWidth * 0.36)));
 }
 
-/** The panel beside the table: right of the hand, which ends where the table does, from the title bar down. */
-export function logDockRect(layout: BoardLayout, dockWidth: number): Rect | null {
-  const { chrome, hand } = layout.zones;
-  if (!chrome || !hand) return null;
+/** The panel beside the table, from the title bar down. */
+export function logDockRect(layout: BoardLayout, dockWidth: number): Rect {
+  const { chrome } = layout.zones;
   const top = chrome.y + chrome.height;
   return {
-    x: hand.x + hand.width,
+    x: layout.tableWindow.x + layout.tableWindow.width,
     y: top,
     width: dockWidth,
     height: layout.viewport.y + layout.viewport.height - top,

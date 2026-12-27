@@ -5,15 +5,19 @@
  */
 
 import type Phaser from "phaser";
-import type { BoardLayout, FormFactor, LayoutOptions, Rect, Zones } from "../view/layout.js";
+import type { BoardLayout, FormFactor, LayoutOptions, PhoneTab, Rect, Zones } from "../view/layout.js";
 
 /** The zones at rest, the window they scroll in, and how tall they are together (`BoardLayout` says more of each). */
 export interface PlacedZones {
-  readonly zones: Zones;
+  /** Every zone but the open log's, which the shared table places (`board-layout.ts`). */
+  readonly zones: Omit<Zones, "log">;
   readonly tableWindow: Rect;
   readonly contentHeight: number;
   readonly compactPlayerRow?: boolean;
 }
+
+/** What a layout is asked for. An open log or mission card is not its business, so `activeTab` never says `"log"`. */
+export type PlaceOptions = Omit<LayoutOptions, "activeTab"> & { readonly activeTab?: Exclude<PhoneTab, "log"> };
 
 export interface PlaceInput {
   readonly formFactor: FormFactor;
@@ -21,21 +25,20 @@ export interface PlaceInput {
   readonly viewport: Rect;
   /** What the guide rail and the docked villain phase leave of it: every zone but the title bar goes in here. */
   readonly area: Rect;
-  readonly options: LayoutOptions;
+  readonly options: PlaceOptions;
 }
 
 export interface TableLayout {
   /**
    * Where every zone sits. Placing the `tabs` zone is what makes the zones share the screen, one tab at a time
-   * (`BoardLayout.tabbed`). While `options.activeTab` is `"log"` on a small screen, the open log or mission card stands
-   * in the table's place, tabs or no tabs: the `log` zone is that place, and every zone it covers is null, so nothing
-   * under it is drawn or takes a press.
+   * (`BoardLayout.tabbed`). `tableWindow` is the room the table has between what is pinned above and below it: banners
+   * start at its top, an open log covers it on a small screen, and stands at its right edge on a wider one.
    */
   place(input: PlaceInput): PlacedZones;
   /**
-   * Draws the part of the layout's own mat or scenery that lies in `area`, over the felt and under every card. Asked for
-   * the whole screen, and on a table that scrolls again for the bands the title bar and the hand stand on, which cover
-   * what scrolled under them. Left out: the bare felt.
+   * Draws the part of the layout's own mat or scenery that lies in `area`, over the felt and under every card. Asked
+   * for the whole screen, and on a table that scrolls again for the bands above and below it, which cover what scrolled
+   * under them. The title bar, the tabs, the hand and the action bar are painted solid over it. Left out: bare felt.
    */
   drawGround?(scene: Phaser.Scene, layout: BoardLayout, area: Rect): void;
 }

@@ -3527,7 +3527,13 @@ export class BoardScene extends Phaser.Scene {
     const stop = zoneJump(this.#controller.focusOrder(onTable), members, from, step);
     if (!stop) return;
     const tab = tabOfStop(stop, members);
-    if (this.#layout?.tabbed && tab) this.switchToTab(tab);
+    if (tab && this.#layout?.tabbed) this.switchToTab(tab);
+    else if (tab && this.#layout?.smallScreen && this.#sidePanelOpen()) {
+      // No tab to switch to, but the open log or mission card stands where the stop is.
+      this.#shutLog();
+      this.#missionCard?.close(false);
+      this.#draw();
+    }
     this.#setFocus(stop.target);
   }
 

@@ -67,10 +67,7 @@ export function setPeekBarGrowth(px: number): void {
 
 /** The top of the free band on a full-screen sheet: under the title bar, and the tab rail where one runs under that. */
 export function peekTopClear(viewport: Rect): number {
-  const { chrome, tabs } = boardLayout(viewport, { playerCount: 1 }).zones;
-  // A rail down the side, or along the bottom, takes none of the room at the top.
-  const under = tabs && tabs.width > tabs.height && tabs.y === chrome.y + chrome.height ? tabs.height : 0;
-  return chrome.height + under + barGrowth + 4;
+  return boardLayout(viewport, { playerCount: 1 }).tableWindow.y - viewport.y + barGrowth + 4;
 }
 
 /**

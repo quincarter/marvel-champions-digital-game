@@ -1,4 +1,12 @@
-import { formFactorFor, isSmallScreen, type BoardLayout, type LayoutOptions, type Rect } from "../view/layout.js";
+import {
+  formFactorFor,
+  GUTTER,
+  isSmallScreen,
+  type BoardLayout,
+  type LayoutOptions,
+  type Rect,
+  type Zones,
+} from "../view/layout.js";
 import { currentTableLayout } from "./index.js";
 
 /** `viewport` with a rail's width carved off its `side` edge, for every zone below it to lay out in. */
@@ -7,6 +15,19 @@ function insetForRail(viewport: Rect, rail: { readonly side: "left" | "right"; r
   const x = rail.side === "left" ? viewport.x + rail.width : viewport.x;
   return { x, y: viewport.y, width, height: viewport.height };
 }
+
+/**
+ * On a small screen the open log or mission card takes the table's place, tabs or no tabs, so nothing under it is drawn
+ * or takes a press. What is pinned around the table (title bar, tabs, hand, action bar) stays.
+ */
+const NO_TABLE = { threat: null, enemies: null, me: null, playArea: null, team: null, encounter: null } as const;
+
+const inset = (rect: Rect, by: number): Rect => ({
+  x: rect.x + by,
+  y: rect.y + by,
+  width: rect.width - by * 2,
+  height: rect.height - by * 2,
+});
 
 /** Where every zone sits on this screen, as the table layout in use places them. */
 export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout {
@@ -18,18 +39,31 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
   // real, full-width `viewport`; every other zone gets the inset one.
   const railed = options.guideRail ? insetForRail(viewport, options.guideRail) : viewport;
   const area = options.villainDock ? insetForRail(railed, { side: "right", width: options.villainDock }) : railed;
-  const placed = table.place({ formFactor, viewport, area, options });
+  const smallScreen = isSmallScreen(formFactor);
+  const { activeTab, ...rest } = options;
+  const panelOpen = smallScreen && activeTab === "log";
+  const placed = table.place({
+    formFactor,
+    viewport,
+    area,
+    options: activeTab && activeTab !== "log" ? { ...rest, activeTab } : rest,
+  });
+  const { tableWindow } = placed;
   const tabbed = placed.zones.tabs !== null;
+  const zones: Zones = panelOpen
+    ? { ...placed.zones, ...NO_TABLE, log: inset(tableWindow, GUTTER[formFactor]) }
+    : { ...placed.zones, log: null };
+  const contentHeight = panelOpen ? tableWindow.height : placed.contentHeight;
   return {
     formFactor,
     viewport,
-    zones: placed.zones,
+    zones,
     tabbed,
-    smallScreen: isSmallScreen(formFactor),
+    smallScreen,
     activeTab: tabbed ? (options.activeTab ?? "me") : null,
-    tableWindow: placed.tableWindow,
-    contentHeight: placed.contentHeight,
-    maxScroll: Math.max(0, placed.contentHeight - placed.tableWindow.height),
+    tableWindow,
+    contentHeight,
+    maxScroll: Math.max(0, contentHeight - tableWindow.height),
     scrollY: 0,
     ...(placed.compactPlayerRow ? { compactPlayerRow: true } : {}),
   };

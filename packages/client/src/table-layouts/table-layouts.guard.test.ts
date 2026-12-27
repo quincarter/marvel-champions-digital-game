@@ -3,8 +3,8 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_TABLE_LAYOUT_ID, TABLE_LAYOUTS } from "./index.js";
 
-const SRC = fileURLToPath(new URL("../", import.meta.url));
-const UI_SRC = fileURLToPath(new URL("../../../ui/src/", import.meta.url));
+const rootOf = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
+const SRC = rootOf("../");
 const LIST = "table-layouts/index.ts";
 
 /**
@@ -24,12 +24,14 @@ const CLASSIC_IN_USE =
   /([!=]==?|\bcase)\s*(["']classic["']|DEFAULT_TABLE_LAYOUT_ID)|(["']classic["']|DEFAULT_TABLE_LAYOUT_ID)\s*[!=]==?/;
 const namesClassic = (text: string): boolean => /["'/]classic\/|classicLayout/.test(text) || CLASSIC_IN_USE.test(text);
 
-/** The files outside `id`'s folder that name it. */
+/** The files outside `id`'s own folders, its code's and its browser tests', that name it. */
 function filesNaming(id: string, files: ReadonlyMap<string, string>): string[] {
-  const folder = `table-layouts/${id}/`;
+  const own = [`table-layouts/${id}/`, `e2e/table-layouts/${id}/`];
   const named = (text: string): boolean => (id === DEFAULT_TABLE_LAYOUT_ID ? namesClassic(text) : names(id, text));
   return [...files]
-    .filter(([file, text]) => !file.startsWith(folder) && file !== LIST && named(`${file}\n${text}`))
+    .filter(
+      ([file, text]) => !own.some((folder) => file.startsWith(folder)) && file !== LIST && named(`${file}\n${text}`),
+    )
     .map(([file]) => file);
 }
 
@@ -48,7 +50,9 @@ describe("a table layout can be taken out by deleting its folder and its line in
     const files = new Map(
       [
         { root: SRC, as: "" },
-        { root: UI_SRC, as: "@mc/ui/" },
+        { root: rootOf("../../e2e/"), as: "e2e/" },
+        { root: rootOf("../../../ui/src/"), as: "@mc/ui/" },
+        { root: rootOf("../../../../scripts/"), as: "scripts/" },
       ].flatMap(({ root, as }) =>
         readdirSync(root, { recursive: true, withFileTypes: true })
           .filter((entry) => entry.isFile() && entry.name !== "table-layouts.guard.test.ts")
@@ -56,7 +60,7 @@ describe("a table layout can be taken out by deleting its folder and its line in
           // A picture or a sound is looked at by its name alone.
           .map((path): [string, string] => [
             as + path.slice(root.length),
-            /\.(ts|css|json|md|html|glsl)$/.test(path) ? readFileSync(path, "utf8") : "",
+            /\.(ts|mjs|css|json|md|html|glsl)$/.test(path) ? readFileSync(path, "utf8") : "",
           ]),
       ),
     );
@@ -64,7 +68,7 @@ describe("a table layout can be taken out by deleting its folder and its line in
     for (const id of folders)
       expect(
         filesNaming(id, files),
-        `Only table-layouts/${id}/ and ${LIST} may name "${id}". Ask what a layout can do, never which one it is.`,
+        `Only table-layouts/${id}/, e2e/table-layouts/${id}/ and ${LIST} may name "${id}". Ask what a layout can do, never which one it is.`,
       ).toEqual([]);
   });
 
@@ -84,6 +88,7 @@ describe("a table layout can be taken out by deleting its folder and its line in
       ["view/k.ts", 'if ("classic" === saved) hideTabs();'],
       ["view/h.ts", "const saved = stored ?? DEFAULT_TABLE_LAYOUT_ID;"],
       ["table-layouts/face-off/layout.ts", "faceOff"],
+      ["e2e/table-layouts/face-off/phone.spec.ts", "faceOff"],
       [LIST, "face-off classicLayout"],
     ]);
     expect(filesNaming("face-off", files)).toEqual([

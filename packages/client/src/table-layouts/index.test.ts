@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { resolveAnchor } from "../view/guide-anchor.js";
 import { rectsOverlap, type Rect } from "../view/layout.js";
 import { peekTopClear } from "../view/peek-banner.js";
+import { villainDockRects } from "../view/villain-dock.js";
 import { boardLayout } from "./board-layout.js";
 import { chooseTableLayout, currentTableLayout, DEFAULT_TABLE_LAYOUT_ID, TABLE_LAYOUTS } from "./index.js";
 import type { TableLayout, TableLayoutEntry } from "./table-layout.js";
@@ -47,28 +48,30 @@ describe("choosing a table layout", () => {
   });
 });
 
-describe.each(TABLE_LAYOUTS.map((listed) => listed.id))("what the shared table counts on from %s", (id) => {
-  const SMALL: Rect[] = [PHONE, { ...PHONE, width: 820, height: 1180 }, { ...PHONE, width: 860, height: 360 }];
+const SMALL: Rect[] = [PHONE, { ...PHONE, width: 820, height: 1180 }, { ...PHONE, width: 860, height: 360 }];
 
-  it("gives an open log the table's place on a small screen, with nothing left under it", async () => {
+describe.each(TABLE_LAYOUTS.map((listed) => listed.id))("what the shared table counts on from %s", (id) => {
+  it("keeps the table's window clear of everything pinned around it", async () => {
     expect(await chooseTableLayout(id)).toBe(id);
+    for (const screen of [...SMALL, DESKTOP]) {
+      const { tableWindow, zones } = boardLayout(screen, { playerCount: 2 });
+      for (const pinned of [zones.chrome, zones.tabs, zones.hand, zones.actionBar])
+        if (pinned) expect(rectsOverlap(tableWindow, pinned)).toBe(false);
+    }
+  });
+});
+
+describe("the open log or mission card on a small screen", () => {
+  it.each([
+    ["with tabs", classic],
+    ["without tabs", untabbed],
+  ])("takes the table's place, with nothing left under it, %s", async (_name, table) => {
+    await chooseTableLayout("open", [entry("open", async () => table)]);
     for (const screen of SMALL) {
-      const {
-        chrome,
-        tabs: _tabs,
-        hand,
-        actionBar,
-        log,
-        ...covered
-      } = boardLayout(screen, {
-        playerCount: 2,
-        activeTab: "log",
-      }).zones;
-      expect(log).not.toBeNull();
-      expect(log!.x + log!.width).toBeLessThanOrEqual(screen.width);
-      expect(log!.y).toBeGreaterThanOrEqual(chrome.y + chrome.height);
-      expect(rectsOverlap(log!, hand)).toBe(false);
-      expect(rectsOverlap(log!, actionBar)).toBe(false);
+      const { tableWindow, maxScroll, zones } = boardLayout(screen, { playerCount: 2, activeTab: "log" });
+      const { chrome: _chrome, tabs: _tabs, hand: _hand, actionBar: _bar, log, ...covered } = zones;
+      expect(log && rectsOverlap(log, tableWindow)).toBe(true);
+      expect(maxScroll).toBe(0);
       expect(Object.values(covered).filter((zone) => zone !== null)).toEqual([]);
     }
   });
@@ -92,14 +95,21 @@ describe("a small screen without tabs", () => {
     const low: TableLayout = {
       place: (input) => {
         const placed = classic.place(input);
-        const { tabs, hand } = placed.zones;
-        return { ...placed, zones: { ...placed.zones, tabs: tabs && { ...tabs, y: hand.y - tabs.height } } };
+        const { chrome, tabs, hand } = placed.zones;
+        const y = chrome.y + chrome.height;
+        return {
+          ...placed,
+          zones: { ...placed.zones, tabs: tabs && { ...tabs, y: hand.y - tabs.height } },
+          tableWindow: { ...placed.tableWindow, y },
+        };
       },
     };
     const withRail = peekTopClear(PHONE);
     await chooseTableLayout("low", [entry("low", async () => low)]);
     expect(boardLayout(PHONE, { playerCount: 1 }).tabbed).toBe(true);
     expect(peekTopClear(PHONE)).toBeLessThan(withRail);
+    const peek = villainDockRects("peek", boardLayout(PHONE, { playerCount: 1 }), 0).peekArea!;
+    expect(peek.height).toBeGreaterThan(200);
   });
 
   it("has a lesson point at the zone where it is, with no tab to switch to", async () => {

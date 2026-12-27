@@ -12,6 +12,7 @@ import {
   type FormFactor,
   type LayoutOptions,
   type Rect,
+  type ZoneName,
 } from "../../view/layout.js";
 import { REVIEW_HANDLE_WIDTH } from "../../view/villain-review.js";
 
@@ -64,6 +65,21 @@ const CASES: Readonly<Record<string, LayoutOptions>> = {
 const isPlayed = (formFactor: FormFactor, options: LayoutOptions): boolean =>
   !isSmallScreen(formFactor) || !(options.guideRail || options.villainDock);
 
+/** The order they are recorded in. */
+const ZONES = [
+  "chrome",
+  "tabs",
+  "threat",
+  "enemies",
+  "me",
+  "playArea",
+  "team",
+  "encounter",
+  "log",
+  "hand",
+  "actionBar",
+] as const satisfies readonly ZoneName[];
+
 const at = (rect: Rect | null): string => (rect ? `${rect.x},${rect.y} ${rect.width}x${rect.height}` : "none");
 
 function recordOf(width: number, height: number, options: LayoutOptions): string {
@@ -73,10 +89,10 @@ function recordOf(width: number, height: number, options: LayoutOptions): string
   return [
     `${layout.formFactor} tab=${layout.activeTab ?? "none"}${layout.compactPlayerRow ? " compact" : ""}`,
     `window=${at(layout.tableWindow)} content=${layout.contentHeight} scroll=${layout.maxScroll}`,
-    ...Object.entries(layout.zones).map(([name, rect]) => `${name}=${at(rect)}`),
+    ...ZONES.map((name) => `${name}=${at(layout.zones[name])}`),
     ...(end.scrollY > 0
       ? [
-          `end: ${Object.values(end.zones)
+          `end: ${ZONES.map((name) => end.zones[name])
             .map((rect) => rect?.y ?? "none")
             .join(" ")}`,
         ]
