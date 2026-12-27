@@ -4,7 +4,8 @@
  * play area stays readable and every card in it can be reached.
  *
  * A state edit made once before the game starts (`DevStateHost`): his deck's cards become the ones in play.
- * `&cards=25` puts the fixed table of 25 in `TWENTY_FIVE` down instead of the 30.
+ * `&cards=25` puts the fixed table of 25 in `TWENTY_FIVE` down instead of the 30. `&enemies=1` adds four minions engaged
+ * with him and three side schemes.
  */
 import type { AnyCard } from "@mc/content";
 import type { GameState, InstanceId } from "@mc/engine";
@@ -89,8 +90,33 @@ export async function playAreaFullState(codes: readonly string[] = fullPlayArea(
   };
 }
 
-export async function startPlayAreaFullGame(cards?: string | null): Promise<void> {
-  useDevHost(new DevStateHost(await playAreaFullState(cards === "25" ? TWENTY_FIVE : undefined), POOL_DEPS));
+/** `game` with the first four minions and three side schemes of the encounter deck out against him. */
+export function withEnemies(game: GameState): GameState {
+  const [deckId, pile] = Object.entries(game.encounterDecks)[0]!;
+  const seat = game.players[0]!;
+  const type = (id: InstanceId): string | undefined => game.cardPool[game.instances[id]!.cardId]?.type;
+  const minions = pile.deck.filter((id) => type(id) === "minion").slice(0, 4);
+  const schemes = pile.deck.filter((id) => type(id) === "side_scheme").slice(0, 3);
+  const out = new Set<InstanceId>([...minions, ...schemes]);
+  const faceup = (id: InstanceId, more: object) => [id, { ...game.instances[id]!, faceup: true, ...more }];
+  return {
+    ...game,
+    encounterDecks: { ...game.encounterDecks, [deckId]: { ...pile, deck: pile.deck.filter((id) => !out.has(id)) } },
+    villainArea: [...game.villainArea, ...schemes],
+    players: [{ ...seat, playArea: [...seat.playArea, ...minions] }, ...game.players.slice(1)],
+    instances: {
+      ...game.instances,
+      ...Object.fromEntries([
+        ...minions.map((id) => faceup(id, {})),
+        ...schemes.map((id) => faceup(id, { threat: 3 })),
+      ]),
+    },
+  };
+}
+
+export async function startPlayAreaFullGame(cards?: string | null, enemies = false): Promise<void> {
+  const game = await playAreaFullState(cards === "25" ? TWENTY_FIVE : undefined);
+  useDevHost(new DevStateHost(enemies ? withEnemies(game) : game, POOL_DEPS));
   const store = appSession().store;
   await store.start(PLAY_AREA_FULL_CONFIG);
   await nextTurn(store);
