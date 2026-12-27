@@ -18,7 +18,7 @@ for (const size of [
     await page.setViewportSize(size);
     await installPad(page);
     await keepLayout(page);
-    await openApp(page, "screen=board&unlock=all&fixture=klaw-attachment");
+    await openApp(page, "screen=board&unlock=all&fixture=klaw-attachment", { landing: "Board" });
     await settle(page);
     const attached = await gameFacts<string>(
       page,
