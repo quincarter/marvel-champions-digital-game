@@ -12,6 +12,7 @@ import type { SettingsItem } from "./settings-items.js";
 export function firstStopOf(item: SettingsItem, id: string): string {
   const row = item.row;
   if (row.kind === "choice") return `row:${id}:${row.options[0]?.value ?? ""}`;
+  if (row.kind === "layouts") return `row:${id}:${(row.choices.find((c) => c.selected) ?? row.choices[0])?.id ?? ""}`;
   if (row.kind === "resolution") return "row:resolution:field";
   if (row.kind === "media") {
     const part = row.media.parts.find((p) => p.download?.disabled === false || p.remove?.disabled === false);

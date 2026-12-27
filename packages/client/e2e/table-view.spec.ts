@@ -51,8 +51,14 @@ test("picks a layout from the table, which stays live, shows it at once and keep
   await expect(panel(page)).toBeVisible();
   await expect.poll(() => tableShare(page)).toBeLessThan(0.75);
 
+  // What stands by the table's zones (the villain phase's panel) hears that they moved.
+  await page.evaluate(() => {
+    const board = window.__mcGame!.scene.getScene("Board");
+    board.events.once("villain-dock-changed", () => document.body.setAttribute("data-zones-moved", ""));
+  });
   await stop(page, OTHER).click();
   await expect.poll(() => picked(page, OTHER)).toBe(true);
+  await expect(page.locator("body[data-zones-moved]")).toBeAttached();
   // On a phone the play area is as wide as the screen, so swapping left and right leaves it where it was.
   if (!isPhonePage(page)) await expect.poll(async () => (await zoneRect(page, "playArea"))?.x).not.toBe(before!.x);
 
@@ -116,6 +122,25 @@ test("the keyboard and a pad open it, pick and close it", async ({ page }) => {
   await expect(panel(page)).toBeVisible();
   await padTap(page, PAD.b);
   await scene(page, "TableViewOverlay", false);
+  expect(errors).toEqual([]);
+});
+
+test("makes way for a notice that opens by itself, which can then be answered", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = trackPageErrors(page);
+  await openTable(page);
+  await clickFocus(page, "tableView");
+  await expect.poll(() => tableShare(page)).toBeLessThan(0.75);
+  await page.evaluate(() =>
+    window
+      .__mcGame!.scene.getScene("Board")
+      .scene.launch("OptionNoticeOverlay", { notices: [{ title: "Only one option", rows: [] }] }),
+  );
+  await scene(page, "OptionNoticeOverlay", true);
+  await scene(page, "TableViewOverlay", false);
+  await expect.poll(() => tableShare(page)).toBeCloseTo(1, 2);
+  await stop(page, "ok").click();
+  await scene(page, "OptionNoticeOverlay", false);
   expect(errors).toEqual([]);
 });
 

@@ -1963,6 +1963,7 @@ export const en = {
   "tableView.back": "Back",
   "tableView.backToMenu": "Back to the menu",
   "tableView.allSettings": "All display settings",
+  "tableView.failed": "That layout could not be loaded. Check your connection and pick it again.",
   "tableView.live": "Your game stays right here. Each change shows on it straight away.",
   "board.evidence": "EVIDENCE",
   "board.evidenceShort": "EVID.",

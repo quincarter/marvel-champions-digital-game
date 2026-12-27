@@ -96,6 +96,28 @@ export function spatialStep<K>(
   );
 }
 
+/**
+ * One Left or Right that keeps to the line it is on: the nearest stop that way among those drawn beside the focused one (the
+ * two overlap by at least half the shorter's height), or null at the line's end.
+ */
+export function lineStep<K>(
+  order: readonly K[],
+  rectOf: (key: K) => Rect | null | undefined,
+  current: K,
+  step: -1 | 1,
+): K | null {
+  const from = rectOf(current);
+  if (!from) return null;
+  const line: SpatialCandidate<K>[] = [];
+  for (const key of order) {
+    const rect = key === current ? null : rectOf(key);
+    if (!rect) continue;
+    const shared = Math.min(from.y + from.height, rect.y + rect.height) - Math.max(from.y, rect.y);
+    if (shared >= Math.min(from.height, rect.height) / 2) line.push({ key, rect });
+  }
+  return spatialPick(line, from, step === 1 ? "right" : "left");
+}
+
 function centreOf(rect: Rect): { x: number; y: number } {
   return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
 }

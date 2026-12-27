@@ -16,3 +16,18 @@ describe("firstStopOf for the media row", () => {
     expect(firstStopOf(item([part("music", false)], null), "media")).toBe("row:media");
   });
 });
+
+describe("firstStopOf for the table layout", () => {
+  it("names the tile of the layout in use, so opening Settings on the row puts the focus ring on it", () => {
+    const layouts = {
+      row: {
+        kind: "layouts",
+        choices: [
+          { id: "a", selected: false },
+          { id: "b", selected: true },
+        ],
+      },
+    };
+    expect(firstStopOf(layouts as never, "table-layout")).toBe("row:table-layout:b");
+  });
+});

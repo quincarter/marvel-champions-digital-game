@@ -3,6 +3,8 @@ import { tableViewFit } from "./table-view-fit.js";
 
 const SIZES: readonly (readonly [string, number, number])[] = [
   ["iPhone SE", 375, 667],
+  ["iPhone SE in its browser", 375, 553],
+  ["phone sharing its screen with another app", 412, 430],
   ["Pixel 10", 412, 924],
   ["tablet upright", 820, 1180],
   ["tablet sideways", 1180, 820],
@@ -30,6 +32,8 @@ describe("where Table view's panel and the smaller table stand", () => {
 
   it("puts the panel at the side of a wide screen and at the foot of a tall one", () => {
     expect(SIZES.map(([, width, height]) => tableViewFit(width, height).panel)).toEqual([
+      "sheet",
+      "sheet",
       "sheet",
       "sheet",
       "sheet",

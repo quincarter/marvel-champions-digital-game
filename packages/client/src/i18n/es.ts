@@ -1995,6 +1995,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "tableView.back": "Volver",
   "tableView.backToMenu": "Volver al menú",
   "tableView.allSettings": "Todos los ajustes de pantalla",
+  "tableView.failed": "No se pudo cargar esa disposición. Comprueba tu conexión y vuelve a elegirla.",
   "tableView.live": "Tu partida sigue aquí. Cada cambio se ve al momento.",
   "board.evidence": "PRUEBAS",
   "board.evidenceShort": "PRUEB.",

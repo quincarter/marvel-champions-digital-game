@@ -55,7 +55,8 @@ export class TableStage {
   /** Brings the table back to the whole screen; resolves once it is there. */
   async release(): Promise<void> {
     this.#fit = null;
-    const moving = this.#parts();
+    // Not a panel that has only just opened, which was never moved.
+    const moving = this.#parts().filter((element) => this.#was.has(element));
     for (const element of moving) element.style.transform = "translate(0px, 0px) scale(1)";
     await Promise.all(
       moving.flatMap((element) => element.getAnimations()).map((move) => move.finished.catch(() => {})),

@@ -14,6 +14,7 @@ import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
+import { sceneInputCovered } from "../dom/dom-region.js";
 import { sceneOpen } from "../dom/scene-open.js";
 import { SceneRender } from "../dom/scene-render.js";
 import { t } from "../i18n/translate.js";
@@ -21,9 +22,10 @@ import { overlays } from "../services/overlays.js";
 import { appSession } from "../session.js";
 import { addPressShield } from "../ui/press-shield.js";
 import { tableViewFit } from "../view/table-view-fit.js";
-import { layoutChoicesOf, nextSettingsAfterTableLayout } from "../view/table-view-model.js";
+import { layoutChoicesOf } from "../view/table-view-model.js";
 import { FocusRoute } from "./focus-route.js";
 import { SCENES } from "./keys.js";
+import { LayoutPick } from "./table-view/layout-pick.js";
 import { TableStage } from "./table-view/table-stage.js";
 
 export interface TableViewData {
@@ -37,6 +39,7 @@ export class TableViewOverlay extends Phaser.Scene {
   #route: FocusRoute | null = null;
   #glyphs!: ControlGlyphs;
   #stage!: TableStage;
+  #pick!: LayoutPick;
   #fromPause = false;
   #leaving = false;
 
@@ -52,6 +55,7 @@ export class TableViewOverlay extends Phaser.Scene {
     this.sys.settings.data = {};
     const { width, height } = this.scale.gameSize;
     addPressShield(this, { x: 0, y: 0, width, height });
+    this.#pick = new LayoutPick(() => this.#draw());
     this.#stage = new TableStage(this.game, this.scene.key, () => appSession().settings.reducedMotion);
     this.#page = mountElement(this, "mc-table-view-page", { x: 0, y: 0, width, height }, { overlay: true });
     const { element } = this.#page;
@@ -76,17 +80,23 @@ export class TableViewOverlay extends Phaser.Scene {
     this.#draw();
   }
 
-  /** Panels over the table come and go, and move with the layout, while it is held. */
+  /**
+   * Panels over the table come and go, and move with the layout, while it is held. One that opens by itself above this
+   * one (a notice in a room, a sync question) needs an answer, and the table under it: this closes at once for it, to the table and not to Pause.
+   */
   override update(): void {
-    if (!this.#leaving) this.#stage.follow();
+    if (this.#leaving) return;
+    if (sceneInputCovered(this)) {
+      this.#leaving = true;
+      this.scene.stop();
+    } else this.#stage.follow();
   }
 
   #heard(detail: TableViewEventDetail): void {
     if (this.#leaving) return;
     switch (detail.type) {
       case "layout":
-        appSession().settings = nextSettingsAfterTableLayout(appSession().settings, detail.id);
-        return this.#draw();
+        return void this.#pick.pick(detail.id);
       case "all-settings":
         return void this.#close(() => overlays.openSettings({ focus: { item: "table-layout", tab: "display" } }));
       case "done":
@@ -120,6 +130,7 @@ export class TableViewOverlay extends Phaser.Scene {
       title: t("tableView.title"),
       layoutTitle: t("tableView.layout"),
       choices: layoutChoicesOf(appSession().settings),
+      problem: this.#pick.problem,
       doneLabel: !this.#fromPause
         ? t("tableView.done")
         : t(fit.panel === "side" ? "tableView.backToMenu" : "tableView.back"),

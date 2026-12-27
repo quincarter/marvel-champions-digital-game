@@ -48,7 +48,4 @@ export const McSettingsSectionsStyles = css`
     margin-top: 5px;
     max-width: 600px;
   }
-  mc-segments {
-    --segments-width: 420px;
-  }
 `;

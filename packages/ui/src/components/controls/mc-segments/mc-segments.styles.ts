@@ -72,6 +72,9 @@ export const McSegmentsStyles = [
       opacity: 0.5;
     }
     /* A page is wide: beside the strip the words take the room that is left, and a strip on its own line fills it. */
+    :host([page]) {
+      --segments-width: 420px;
+    }
     :host([page]) .text {
       flex: 999 1 320px;
       color: inherit;

@@ -12,8 +12,8 @@ import { McGlyphHintStyles } from "./mc-glyph-hint.styles.js";
  * @element mc-glyph-hint
  * @prop glyph - What to draw (`ControlGlyph`), or none.
  * @attr place - inside | left (reflected from the glyph).
- * @attr steady - In a line beside other controls: keeps the last glyph's room, unseen, once the glyphs are put away, so they do
- *   not move.
+ * @attr steady - In a line beside other controls: keeps an open glyph's room once there has been a glyph, folded or gone, so
+ *   they do not move.
  * @attr drawn - Reflected: it holds a glyph, or the room of one.
  */
 export class McGlyphHint extends LitElement {
@@ -30,8 +30,8 @@ export class McGlyphHint extends LitElement {
   declare place: "inside" | "left";
   declare steady: boolean;
   declare drawn: boolean;
-  /** The glyph drawn last, whose room a `steady` hint keeps. */
-  #last: ControlGlyph | null = null;
+  /** The room the last glyph takes when open, which a `steady` hint keeps. */
+  #held = 0;
 
   constructor() {
     super();
@@ -43,15 +43,15 @@ export class McGlyphHint extends LitElement {
 
   protected override willUpdate(): void {
     this.place = this.glyph?.place ?? "inside";
-    this.#last = this.glyph ?? (this.steady ? this.#last : null);
-    this.drawn = this.#last !== null;
+    this.#held = this.glyph?.width ?? (this.steady ? this.#held : 0);
+    this.drawn = this.#held > 0;
+    this.style.minInlineSize = this.steady ? `${this.#held}px` : "";
   }
 
   override render() {
-    const glyph = this.#last;
+    const glyph = this.glyph;
     if (!glyph) return nothing;
     return html`<mc-glyph
-      class=${this.glyph ? "shown" : "away"}
       .specs=${glyph.specs}
       .height=${glyph.height}
       .ground=${glyph.ground}

@@ -196,7 +196,9 @@ export class McButton extends LitElement {
     // chevron out of it), else the button less its own padding (`--mc-button-pad-inline` may widen it).
     const text = this.row ? this.renderRoot.querySelector<HTMLElement>(".text") : null;
     // At least 16px, as the client's Phaser button keeps; a wider padding (a footer's label-sized pair) is the room it keeps.
-    const room = text ? text.clientWidth : this.clientWidth - Math.max(16, this.#padding());
+    // A page's tab is as wide as its word needs, so its own padding is all it keeps.
+    const spare = this.kind === "tab" ? this.#padding() : Math.max(16, this.#padding());
+    const room = text ? text.clientWidth : this.clientWidth - spare;
     let size = parseFloat(style.fontSize);
     if (this.wrap && this.grow) return;
     if (this.wrap) {
