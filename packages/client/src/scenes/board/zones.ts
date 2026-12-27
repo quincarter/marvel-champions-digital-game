@@ -232,7 +232,7 @@ export function drawEnemies(ctx: BoardDrawContext, rect: Rect, model: BoardModel
  * "VS SPIDER-MAN": who a minion is engaged with, hung over its top edge, drawn only when more than one seat plays
  * (`CharacterPanel.engagedName` is null otherwise). Words on ink, never a seat color alone.
  */
-function drawEngagedChip(
+export function drawEngagedChip(
   ctx: BoardDrawContext,
   rect: Rect,
   minion: CharacterPanel,
@@ -493,7 +493,7 @@ function drawEnvironmentStrip(ctx: BoardDrawContext, rect: Rect, villainRect: Re
  * The hover spots a scrolling row's cards add beside their own rects (an attachment's picture or strip): found by what
  * the draw between the two calls added, then moved with the row, or dropped while scrolled out of view.
  */
-function rowHoverSpots(frame: BoardFrame, own: readonly InstanceId[]): (inner: Rect) => (shift: number) => void {
+export function rowHoverSpots(frame: BoardFrame, own: readonly InstanceId[]): (inner: Rect) => (shift: number) => void {
   const before = new Set(frame.hitRects.keys());
   return (inner) => {
     const spots = [...frame.hitRects].filter(([id]) => !before.has(id) && !own.includes(id));
@@ -621,7 +621,7 @@ function drawVillainRow(ctx: BoardDrawContext, rect: Rect, model: BoardModel): n
 }
 
 /** A small word chip (ACTIVE, ORDER 3, VS SPIDER-MAN) in `fill`; returns its width. Words, never a color alone. */
-function drawTileChip(
+export function drawTileChip(
   scene: Phaser.Scene,
   at: { readonly x: number; readonly y: number },
   words: string,
@@ -652,7 +652,7 @@ function drawTileChip(
  * just work the way they already do for the single-villain panel — nothing about *how* a card answers a tap changes
  * here, only how it's drawn.
  */
-function drawCompactVillain(ctx: BoardDrawContext, rect: Rect, villain: VillainPanel): void {
+export function drawCompactVillain(ctx: BoardDrawContext, rect: Rect, villain: VillainPanel): void {
   const { scene, controller } = ctx;
   const panel = villain.panel;
   ctx.frame.hitRects.set(panel.instanceId, rect);
@@ -849,7 +849,7 @@ const chipStripeWidth = (counter: EnvironmentCounter): number => (counter.danger
  * scenario's only visible progress, and a player attacking a villain who takes no damage needs to see the number
  * that *is* moving — otherwise the attack looks like it did nothing at all.
  */
-function drawEnvironment(ctx: BoardDrawContext, rect: Rect, environment: EnvironmentPanel): void {
+export function drawEnvironment(ctx: BoardDrawContext, rect: Rect, environment: EnvironmentPanel): void {
   const { scene } = ctx;
   const g = scene.add.graphics();
   paintCardPanel(g, rect, targetState(ctx.controller.selection, environment.instanceId));
@@ -1720,7 +1720,7 @@ export function drawPlayArea(
 }
 
 /** A label's width at the label size ("SORT: AS PLAYED" is drawn upper case), measured and thrown away. */
-function measureLabel(scene: Phaser.Scene, words: string): number {
+export function measureLabel(scene: Phaser.Scene, words: string): number {
   const measure = label(scene, 0, 0, words, typeRole.label, surface.ink.hex);
   const width = measure.width;
   measure.destroy();
@@ -1731,7 +1731,7 @@ function measureLabel(scene: Phaser.Scene, words: string): number {
  * The play area's Sort button (#1584) at `chip`: the order it shows (`Settings.playAreaOrder`), and a tap steps to the
  * next one. The setting is only how this device lays out the table, so it changes nothing in the game, the log or undo.
  */
-function drawPlayAreaSort(
+export function drawPlayAreaSort(
   ctx: BoardDrawContext,
   rect: Rect,
   inner: Rect,
@@ -1797,7 +1797,7 @@ function drawCompactPlayNote(scene: Phaser.Scene, inner: Rect, slots: readonly R
  * edge's chevron, the number over it and the word under it, read across the narrow band from bottom to top. It is part
  * of the chevron, so it is no new focus stop and takes the chevron's tap; exhausted cards are not counted.
  */
-function drawRowScrollHint(
+export function drawRowScrollHint(
   ctx: BoardDrawContext,
   row: HandScroll,
   area: Rect,
@@ -1805,16 +1805,25 @@ function drawRowScrollHint(
   tapKey: string,
   ready?: {
     readonly at: (scrollX: number) => ReadyOutOfView;
+    /** How far a tap on a counted edge scrolls, to the next ready card; null to move a page as usual. */
+    readonly next?: (direction: 1 | -1) => number | null;
     /** What the edge's tab now reads ("4 ready", or "4" with no room for the word), or null when it shows none. */
     readonly drawn: (side: "left" | "right", text: string | null) => void;
+    /** What the count is of, for a row that counts something other than ready cards. */
+    readonly word?: (count: number) => string;
+  },
+  /** The fade's colour and the arrow's, for a row lying on a dark ground. */
+  tone: { readonly ground: number; readonly arrow: number } = {
+    ground: skin("rail", "rest").fill,
+    arrow: surface.ink.hex,
   },
 ): (scrollX: number) => void {
   const readyAt = ready?.at;
   const { scene } = ctx;
   const band = 28;
   const g = scene.add.graphics();
-  const ground = skin("rail", "rest").fill;
-  const style = { ...textStyle({ ...typeRole.label, size: 26 }, surface.ink.hex), fontStyle: "bold" };
+  const { ground } = tone;
+  const style = { ...textStyle({ ...typeRole.label, size: 26 }, tone.arrow), fontStyle: "bold" };
   const middle = area.y + area.height / 2;
   // A counted edge turns its chevron into a dark tab: the number over the chevron and the word running up the band
   // under it, when there is room for the word. Paper on ink, so it reads over any card art the fade lies on. A row too
@@ -1844,7 +1853,8 @@ function drawRowScrollHint(
         : null;
     const zone = scene.add.zone(x, area.y, band, area.height).setOrigin(0, 0).setInteractive({ useHandCursor: true });
     bindDragSurface(scene, zone, row.drag);
-    onTap(zone, () => row.scrollBy(direction * area.width * 0.8), `${tapKey}:${direction}`);
+    const step = (): void => row.scrollBy(ready?.next?.(direction) ?? direction * area.width * 0.8);
+    onTap(zone, step, `${tapKey}:${direction}`);
     return { direction, x, chevron, zone, count, word };
   });
   const shownCounts = { left: -1, right: -1 };
@@ -1865,14 +1875,14 @@ function drawRowScrollHint(
       const n = shown && count && counts ? counts[side] : 0;
       count?.setVisible(n > 0);
       if (n !== shownCounts[side]) {
-        chevron.setColor(cssOf(n > 0 ? surface.paper.hex : surface.ink.hex));
+        chevron.setColor(cssOf(n > 0 ? surface.paper.hex : tone.arrow));
         if (n > 0) {
           count?.setText(stacked ? String(n) : direction < 0 ? `‹${n}` : `${n}›`);
           if (count && !stacked) fitText(count, band - 4, 14);
           if (word) {
             // Rotated, the word's width runs down the band. Whole or not at all: where the word is longer than the
             // room under the chevron ("preparadas" on a phone), the number says it alone rather than "3 prepar…".
-            word.setText(tPlural("board.playArea.ready", n)).setFontSize(typeRole.label.size);
+            word.setText(ready?.word?.(n) ?? tPlural("board.playArea.ready", n)).setFontSize(typeRole.label.size);
             wordFits[side] = word.width <= wordRoom;
           }
         }
@@ -1907,7 +1917,12 @@ function drawRowScrollHint(
  * ACTIVE (in alter-ego form none is), every face shown since their owner knows them. One double-sided form card (Vision,
  * Shadowcat, Nick Fury) is a stack of one, marked with the form a flip changes to, and a tap reads it.
  */
-function drawFormCards(ctx: BoardDrawContext, row: Rect, group: FormCardGroup): void {
+export function drawFormCards(
+  ctx: BoardDrawContext,
+  row: Rect,
+  group: FormCardGroup,
+  words: number = surface.ink.hex,
+): void {
   const { scene } = ctx;
   // The form in use in front, the rest behind it in printed order.
   const cards = [...group.cards].sort((a, b) => Number(b.active) - Number(a.active));
@@ -1915,7 +1930,7 @@ function drawFormCards(ctx: BoardDrawContext, row: Rect, group: FormCardGroup): 
   const fan = isSet ? ctx.formFan : { ...ctx.formFan, open: false, t: 0 };
   const layout = formStackLayout(row, cards.length, fan.t);
   if (!layout || layout.cards[0]!.height < 24) return;
-  const heading = label(scene, row.x, row.y, group.title, typeRole.label, surface.ink.hex, ink.label);
+  const heading = label(scene, row.x, row.y, group.title, typeRole.label, words, ink.label);
   fitText(heading, row.width, typeRole.label.size);
   // Back to front, so the front card is drawn last, over the edges of the rest.
   for (let index = cards.length - 1; index >= 0; index--) {
@@ -1987,7 +2002,7 @@ function drawFormCards(ctx: BoardDrawContext, row: Rect, group: FormCardGroup): 
       layout.footer.y + layout.footer.height / 2,
       `Tap to see all ${cards.length}`,
       typeRole.label,
-      surface.ink.hex,
+      words,
       ink.label,
     ).setOrigin(0.5, 0.5);
     fitText(hint, layout.footer.width, typeRole.label.size);
@@ -2013,11 +2028,12 @@ function drawFormCards(ctx: BoardDrawContext, row: Rect, group: FormCardGroup): 
  * discard pile, apart from the player's — open information, like every
  * discard pile, so it shows its own top card too.
  */
-function drawSeparateDecks(
+export function drawSeparateDecks(
   ctx: BoardDrawContext,
   rect: Rect,
   decks: readonly SeparateDeckPile[],
   perspectiveId: PlayerId,
+  words: number = surface.ink.hex,
 ): void {
   const { scene } = ctx;
   // A sideways swipe from a pile scrolls the play row beside it, like a drag anywhere else in the zone.
@@ -2032,7 +2048,7 @@ function drawSeparateDecks(
   decks.forEach((deck, index) => {
     const row: Rect = { x: rect.x, y: rect.y + index * (rowHeight + 8), width: rect.width, height: rowHeight };
     if (row.y + row.height > rect.y + rect.height) return;
-    label(scene, row.x, row.y, deck.name, typeRole.label, surface.ink.hex, ink.label);
+    label(scene, row.x, row.y, deck.name, typeRole.label, words, ink.label);
     const boxTop = row.y + 14;
     // Cards of an encounter-card deck that are out of it (a Labor card being revealed, in play, in the victory display):
     // one line each under the boxes, a tap on it reads the card. Only as many as the row has room for.
@@ -2054,15 +2070,7 @@ function drawSeparateDecks(
       ctx.frame.pileRects.set(pileKey("separateDiscard", perspectiveId, deck.name), discardBox);
     }
     deck.outside.slice(0, lineCount).forEach((card, at) => {
-      const line = label(
-        scene,
-        row.x,
-        boxTop + boxHeight + 2 + at * 12,
-        card.line,
-        typeRole.label,
-        surface.ink.hex,
-        ink.label,
-      );
+      const line = label(scene, row.x, boxTop + boxHeight + 2 + at * 12, card.line, typeRole.label, words, ink.label);
       fitText(line, row.width, typeRole.label.size);
       ctx.makeTapTarget(
         { x: row.x, y: boxTop + boxHeight + 2 + at * 12, width: row.width, height: 12 },
@@ -2216,7 +2224,7 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
  * The team rail's View (or Back, on the row of the seat a peek left): it shows that seat's side of the table to read,
  * and wears the seat's combo, LB + a face button by seat order, which presses it from the pad.
  */
-function drawSeatView(ctx: BoardDrawContext, chip: Rect, playerId: PlayerId, glyph: RailGlyph | null): void {
+export function drawSeatView(ctx: BoardDrawContext, chip: Rect, playerId: PlayerId, glyph: RailGlyph | null): void {
   const { store } = appSession();
   const game = store.state.game;
   if (!game) return;
@@ -2243,9 +2251,11 @@ function drawSeatView(ctx: BoardDrawContext, chip: Rect, playerId: PlayerId, gly
 }
 
 /** A seat chip's glyph as laid out: its base height, and the width left of the chip it must fit in. */
-interface RailGlyph {
+export interface RailGlyph {
   readonly height: number;
   readonly room: number;
+  /** Over the chip instead of left of it, for a chip with no room beside it. */
+  readonly above?: boolean;
 }
 
 /** What the team rail is laid out for, per Board scene (#1079): the hints' last input, and the glyphs measured for it. */
@@ -2287,7 +2297,7 @@ function railLookOf(snapshot: InputHintsSnapshot): { readonly key: string; reado
  * draw, and never draws itself for it: a draw between a press and its release would rebuild the chip and lose the
  * press. Until then a glyph that no longer fits its room is simply not drawn.
  */
-function seatGlyphMeasure(
+export function seatGlyphMeasure(
   ctx: BoardDrawContext,
 ): ((button: SeatChipButton, seatIndex: number, base: number) => GlyphSize | null) | null {
   const { scene } = ctx;
@@ -2356,7 +2366,7 @@ function remeasureRail(scene: Phaser.Scene): void {
  * The team rail's Act, on a seat holding an Action for this turn (RRG "Player Turn", pp. 34-35): it takes the board to
  * that seat. It wears RB + the seat's face button on a pad and Shift + the seat's F key on the keyboard (#1079).
  */
-function drawSeatAct(ctx: BoardDrawContext, chip: Rect, playerId: PlayerId, glyph: RailGlyph | null): void {
+export function drawSeatAct(ctx: BoardDrawContext, chip: Rect, playerId: PlayerId, glyph: RailGlyph | null): void {
   const act = (): void => void appSession().store.takeOffTurnSeat(playerId);
   ctx.frame.buttons.push(
     new McButton(ctx.scene, { kind: "secondary", label: "Act", type: typeRole.label, rect: chip, onClick: act }),
@@ -2393,14 +2403,16 @@ function drawSeatRailGlyph(
         remeasureRail(ctx.scene);
         return null;
       }
-      return { x: chip.x - width - 3, y: chip.y + chip.height / 2 };
+      return glyph.above
+        ? { x: chip.x + (chip.width - width) / 2, y: chip.y - glyph.height / 2 - 1 }
+        : { x: chip.x - width - 3, y: chip.y + chip.height / 2 };
     },
     { ground: "ink" },
   );
 }
 
 /** One chip per usable card, side by side under the seat's row: "▶ Plot Convenience". A tap opens it in Inspect. */
-function drawSeatChips(ctx: BoardDrawContext, strip: Rect, cards: readonly OtherSeatAbilityCard[]): void {
+export function drawSeatChips(ctx: BoardDrawContext, strip: Rect, cards: readonly OtherSeatAbilityCard[]): void {
   const { scene } = ctx;
   const gap = 4;
   const width = (strip.width - gap * (cards.length - 1)) / cards.length;

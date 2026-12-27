@@ -2951,9 +2951,9 @@ export class BoardScene extends Phaser.Scene {
     if (zones.playArea && compactRow) drawPlayArea(ctx, zones.playArea, model, { compact: true });
     else if (zones.playArea) draw.playArea(ctx, zones.playArea, model);
     if (zones.team) draw.team(ctx, zones.team, model);
+    if (layout.zones.myPiles) draw.myPiles?.(ctx, layout.zones.myPiles, model);
     this.#rowWheelRect = zones.playArea && this.#playAreaScroll.row.canScroll ? zones.playArea : null;
     if (scrolling) {
-    if (layout.zones.myPiles) draw.myPiles?.(ctx, layout.zones.myPiles, model);
       this.#drawScrollBands(layout);
       drawTopBand();
     } else {
@@ -3708,7 +3708,14 @@ export class BoardScene extends Phaser.Scene {
         this.#logOpen || cardHasStick,
         this.#focus,
         members,
-        { hand: this.#hand.canScroll, playArea: this.#playAreaScroll.row.canScroll },
+        {
+          hand: this.#hand.canScroll,
+          playArea: this.#playAreaScroll.row.canScroll,
+          row:
+            this.#focus?.kind === "card" &&
+            this.#environmentScroll.has(this.#focus.instanceId) &&
+            this.#environmentScroll.row.canScroll,
+        },
         rowShown && Math.abs(dx) > Math.abs(dy),
       )
     ) {
@@ -3721,6 +3728,9 @@ export class BoardScene extends Phaser.Scene {
         break;
       case "playArea":
         this.#playAreaScroll.row.padScroll(rowScrollOf(dx, dy));
+        break;
+      case "row":
+        this.#environmentScroll.row.padScroll(rowScrollOf(dx, dy));
         break;
       case "table": {
         const layout = this.#layout;
@@ -4716,8 +4726,10 @@ export class BoardScene extends Phaser.Scene {
     if (pointer.x < win.x || pointer.x > win.x + win.width || pointer.y < win.y || pointer.y > win.y + win.height)
       return false;
     if (this.#choiceOpen || this.#overlayCoversTable()) return false;
-    const own =
-      wheel && this.#rowWheelRect ? [...this.#frame.innerScroll, this.#rowWheelRect] : this.#frame.innerScroll;
+    // A sideways row keeps the wheel only: a finger's swipe up or down over it still scrolls the table.
+    const own = wheel
+      ? [...this.#frame.innerScroll, ...this.#frame.rowWheels, ...(this.#rowWheelRect ? [this.#rowWheelRect] : [])]
+      : this.#frame.innerScroll;
     return !own.some(
       (r) => pointer.x >= r.x && pointer.x <= r.x + r.width && pointer.y >= r.y && pointer.y <= r.y + r.height,
     );

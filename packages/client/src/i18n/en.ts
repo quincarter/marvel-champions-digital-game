@@ -2146,6 +2146,7 @@ export const en = {
   "board.fanOut": "Fan out",
   "board.under": "UNDER {count}",
   "board.noVillain": "No villain in play",
+  "board.minions.more": "more",
   "board.noCounters": "no counters",
   "board.seat.sittingOutLine": "sitting out this scenario",
   "board.seat.defeatedLine": "defeated · out of the game",

@@ -44,6 +44,7 @@ export class HandScroll {
   #contentRect: Rect | null = null;
   /** The coast after a flick. Lives here, not in a draw, so it survives whatever redraws happen under it. */
   readonly #momentum = new Momentum();
+  readonly #linked: HandScroll[] = [];
 
   /**
    * The row under a finger: the content follows the pointer (so the scroll moves the other way), a new drag catches
@@ -69,8 +70,17 @@ export class HandScroll {
     return this.#scrollX;
   }
 
+  /** Whether this row, or a row linked to it, has anywhere to scroll. */
   get canScroll(): boolean {
-    return this.#maxScroll > 0;
+    return this.#maxScroll > 0 || this.#linked.some((row) => row.canScroll);
+  }
+
+  /**
+   * A second row lying in the same zone: whoever ticks, wheels or pads this one does the same for it, and each still
+   * answers a wheel only over its own rect.
+   */
+  link(row: HandScroll): void {
+    this.#linked.push(row);
   }
 
   /** Whether a flick is still carrying the row. */
@@ -98,6 +108,7 @@ export class HandScroll {
 
   /** The right stick: `scrollBy`, after ending any flick still carrying the row, as a wheel gesture does. */
   padScroll(delta: number): void {
+    for (const row of this.#linked) row.padScroll(delta);
     this.#momentum.stop();
     this.scrollBy(delta);
   }
@@ -114,6 +125,7 @@ export class HandScroll {
 
   /** Once per frame (`Scene#update`): carries a flick on, and stops it dead at either end of the row. */
   tick(deltaMs: number): void {
+    for (const row of this.#linked) row.tick(deltaMs);
     if (!this.#momentum.active) return;
     const delta = this.#momentum.tick(deltaMs);
     if (delta === 0) return;
@@ -150,6 +162,7 @@ export class HandScroll {
     deltaX: number,
     deltaY: number,
   ): void {
+    for (const row of this.#linked) row.onWheel(pointer, _objects, deltaX, deltaY);
     const rect = this.#contentRect;
     if (!rect || this.#maxScroll <= 0) return;
     if (pointer.y < rect.y || pointer.y > rect.y + rect.height) return;

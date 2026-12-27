@@ -2178,6 +2178,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "board.fanOut": "Desplegar",
   "board.under": "DEBAJO {count}",
   "board.noVillain": "Ningún Villano en juego",
+  "board.minions.more": "más",
   "board.noCounters": "sin contadores",
   "board.seat.sittingOutLine": "no juega este escenario",
   "board.seat.defeatedLine": "derrotado · fuera de la partida",

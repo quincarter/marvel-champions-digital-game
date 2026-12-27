@@ -88,6 +88,8 @@ export interface BoardFrame {
    * log), so the table's own scroll at a larger Card size leaves them alone.
    */
   readonly innerScroll: Rect[];
+  /** Sideways rows that take the wheel over them, and leave a touch drag to the table. */
+  readonly rowWheels: Rect[];
   /** Where a fanned hand's cards stand and how far they are tilted, so a drawn card's ghost lands as it lies. */
   readonly handTurns: Map<InstanceId, { readonly rect: Rect; readonly angle: number }>;
   /** The small-screen hand's clipped strip this draw (empty elsewhere): where a hand card shows and takes presses. */
@@ -166,6 +168,7 @@ export const emptyFrame = (): BoardFrame => ({
   masks: [],
   regions: [],
   innerScroll: [],
+  rowWheels: [],
 });
 
 /**
@@ -203,11 +206,11 @@ export interface BoardDrawContext {
   readonly looseCards: boolean;
   /** Where the player's deck and discard lie on the table (`BoardLayout`'s `myPiles`), null when they flank the hand. */
   readonly myPiles: Rect | null;
+  /** The zones as they are at the Standard card size: a larger one never draws a card smaller than it is in these. */
+  readonly standardZones: BoardLayout["zones"];
   /** The Card size setting's factor this draw was laid out at (1 at Fit to screen); the scheme rows grow with it. */
   readonly cardScale: number;
   /** The Large schemes setting: every scheme drawn as a large card, scrolling inside its own panel (`schemes.ts`). */
-  /** The zones as they are at the Standard card size: a larger one never draws a card smaller than it is in these. */
-  readonly standardZones: BoardLayout["zones"];
   readonly largeSchemes: boolean;
   /** The Stack schemes setting: the schemes stacked like a deck in their panel, fanned out on a tap (`schemes.ts`). */
   readonly schemeStack: boolean;

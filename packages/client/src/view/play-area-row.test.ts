@@ -396,3 +396,25 @@ describe("ready cards out of view (issue #1519)", () => {
     );
   });
 });
+
+describe("PlayAreaScroll.neighbor on a grid", () => {
+  it("brings in the first card past the edge when the draw before it had room for every one", () => {
+    const scroll = new PlayAreaScroll(() => {});
+    const ids = ["a", "b"] as unknown as InstanceId[];
+    const slot = (x: number) => ({ x, y: 0, width: 50, height: 70 });
+    const area = { x: 0, y: 0, width: 100, height: 70 };
+    scroll.settle(area, [ids[0]!], [slot(0)], null, null);
+    scroll.settle(area, ids, [slot(0), slot(60)], null, null);
+    expect(scroll.row.scrollX).toBe(10);
+  });
+
+  it("does not step from the end of one row to the start of the next", () => {
+    const scroll = new PlayAreaScroll(() => {});
+    const ids = ["a", "b", "c"] as unknown as InstanceId[];
+    const slot = (x: number, y: number) => ({ x, y, width: 50, height: 70 });
+    scroll.settle(slot(0, 0), ids, [slot(0, 0), slot(60, 0), slot(0, 80)], null, null);
+    expect(scroll.neighbor(ids[0]!, 1)).toBe(ids[1]);
+    expect(scroll.neighbor(ids[1]!, 1)).toBeNull();
+    expect(scroll.neighbor(ids[2]!, -1)).toBeNull();
+  });
+});
