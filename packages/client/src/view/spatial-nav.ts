@@ -30,7 +30,8 @@ const OFF_ROW_PENALTY = 100_000;
  * arrows never wrap, so a press at the edge of the screen does nothing rather than jumping across it).
  *
  * A candidate counts only when its centre is past `from`'s centre in that direction, and its gap across that
- * direction is no larger than how far ahead it is (a 90° cone). Stops that share `from`'s row
+ * direction is no larger than how far ahead it is (a 90° cone); one that lies over `from` counts only the way it is
+ * mostly off to. Stops that share `from`'s row
  * (or column, for Up and Down) come first; within each group the score is the gap between the two rects along the
  * direction (0 when they overlap) plus `OFF_AXIS_WEIGHT` times the gap across it; ties go to the nearer centre, then to the earlier candidate, so the route order
  * still decides between two stops at the same spot.
@@ -57,6 +58,10 @@ export function spatialPick<K>(
     const across = horizontal
       ? gapBetween(from.y, from.y + from.height, rect.y, rect.y + rect.height)
       : gapBetween(from.x, from.x + from.width, rect.x, rect.x + rect.width);
+    // Two stops that lie over each other are the way their centres are furthest apart: the next card of a fanned hand is
+    // beside this one, never above or below it for sitting a little higher or lower on the arc.
+    const aside = Math.abs(horizontal ? centre.y - fromCentre.y : centre.x - fromCentre.x);
+    if (along === 0 && across === 0 && aside > ahead) continue;
     // Outside a 90° cone it is not "that way": Down from a short button must not land on a taller one far across.
     if (!relaxed && across > ahead) continue;
     // A stop that shares the row (or column) always beats one that doesn't: Right means "along this row" first.
