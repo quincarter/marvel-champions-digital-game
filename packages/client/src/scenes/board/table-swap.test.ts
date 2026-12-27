@@ -243,8 +243,10 @@ describe("switching the table's layout", () => {
     expect(entered).not.toHaveBeenCalled();
   });
 
-  it("only fades with reduced motion: the new table is there under it and does not move", async () => {
+  it("only fades with reduced motion: no sound, and the new table is there under it and does not move", async () => {
     const { swap, box } = table(true);
+    const cue = vi.fn(() => () => {});
+    swap.onCue = cue;
     const done = swap.to("a");
     await tick();
     expect(box()!.style.background).toBe("");
@@ -253,6 +255,7 @@ describe("switching the table's layout", () => {
     fades[0]!();
     await done;
     expect(entered).not.toHaveBeenCalled();
+    expect(cue).not.toHaveBeenCalled();
   });
 
   it("touches nothing once the table has closed", async () => {

@@ -100,8 +100,8 @@ export class TableSwap {
     this.#old = old;
     const layout = this.#host.draw();
     const reduced = this.#host.reducedMotion();
-    this.#hush = this.onCue?.("layout-switch") ?? null;
     if (!reduced) {
+      this.#hush = this.onCue?.("layout-switch") ?? null;
       // Nothing of the new table shows through the old one, which fades to the bare screen: the new one comes in after.
       old.box.style.background = String(scene.game.config.backgroundColor.rgba);
       // The panels that belong to the table (the log) are as clear as its camera: they go with the old table, not when

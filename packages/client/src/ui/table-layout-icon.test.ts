@@ -24,13 +24,18 @@ describe("drawTableLayoutIcon", () => {
         expect(schemeColor(fill, "fill", scheme)).toBe(surface.paperOnInk.hex);
   });
 
-  it("keeps to whole pixels inside its size when the button's middle falls between two", () => {
+  it("sits in the middle of its button, on whole pixels, even when that middle falls between two", () => {
     const { rects } = drawn(100.5, 50.25);
-    const [left, top] = [Math.min(...rects.map((r) => r[0]!)), Math.min(...rects.map((r) => r[1]!))];
-    for (const [x, y, width, height] of rects as [number, number, number, number][]) {
-      expect(Number.isInteger(x) && Number.isInteger(y)).toBe(true);
-      expect(x + width - left).toBeLessThanOrEqual(TABLE_LAYOUT_ICON.width);
-      expect(y + height - top).toBeLessThanOrEqual(TABLE_LAYOUT_ICON.height);
-    }
+    expect(rects.flat().every(Number.isInteger)).toBe(true);
+    const bounds = {
+      left: Math.min(...rects.map((r) => r[0]!)),
+      top: Math.min(...rects.map((r) => r[1]!)),
+      right: Math.max(...rects.map((r) => r[0]! + r[2]!)),
+      bottom: Math.max(...rects.map((r) => r[1]! + r[3]!)),
+    };
+    expect(bounds.right - bounds.left).toBe(TABLE_LAYOUT_ICON.width);
+    expect(bounds.bottom - bounds.top).toBe(TABLE_LAYOUT_ICON.height);
+    expect(Math.abs((bounds.left + bounds.right) / 2 - 100.5)).toBeLessThan(1);
+    expect(Math.abs((bounds.top + bounds.bottom) / 2 - 50.25)).toBeLessThan(1);
   });
 });
