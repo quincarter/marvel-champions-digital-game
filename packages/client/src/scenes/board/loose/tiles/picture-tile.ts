@@ -34,7 +34,8 @@ import type { BoardDrawContext } from "../../context.js";
 import { dimAlpha } from "../../selection.js";
 import { skewPath } from "../schemes.js";
 import { attachedPlates, drawAttached, tapAttached } from "./attached.js";
-import { drawTileCounter, drawTileGround, drawTileName, drawTilePlate, drawTileStat } from "./tile-parts.js";
+import { drawStatChip } from "../../stat-chip.js";
+import { drawTileCounter, drawTileGround, drawTileName, drawTilePlate } from "./tile-parts.js";
 
 export interface PictureTileOptions {
   /** The player's own identity: a cream frame, a leaning name plate and a green bar. */
@@ -109,7 +110,7 @@ export function drawPictureTile(
   if (plan.bar) drawHealthBar(ctx, plan.bar, panel, hero, dim);
   plan.stats.forEach((at, index) => {
     const { label, value, extra } = stats[index]!;
-    drawTileStat(scene, at, `${plan.labelled ? `${label} ` : ""}${value}${extra}`, statHue[BADGE_STAT[label]].hex, dim);
+    drawStatChip(scene, at, `${plan.labelled ? `${label} ` : ""}${value}${extra}`, statHue[BADGE_STAT[label]].hex, dim);
     ctx.frame.statRects.set(`${id}:${label}`, at);
   });
   plan.counters.forEach((at, index) => drawTileCounter(scene, at, panel.counters[index]!.count, dim));

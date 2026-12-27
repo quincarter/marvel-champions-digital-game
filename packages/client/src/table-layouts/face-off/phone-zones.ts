@@ -24,6 +24,9 @@ const HAND_KEEP = 52;
 /** With less for those three than this, a team has no row to itself. */
 const ROWS_BESIDE = 146;
 
+/** Faces lower than this say their stats as the small tiles do. */
+const CHIPS_UNDER = 200;
+
 const clamp = (low: number, value: number, high: number): number => Math.round(Math.min(high, Math.max(low, value)));
 
 /** Held sideways by its shape, not its form factor: an iPhone SE's 667 by 375 is no wider than a phone. */
@@ -76,11 +79,13 @@ function upright({ formFactor, area, viewport, options }: PlaceInput): PlacedZon
       rect: heroRect,
       info: { x: left, y: infoY, width: infoWidth, height: infoHeight },
       lean: { edge: "right", by: lean },
+      chipsUnder: CHIPS_UNDER,
     },
     villain: {
       rect: villainRect,
       info: { x: area.x + area.width - EDGE - infoWidth, y: infoY, width: infoWidth, height: infoHeight },
       lean: { edge: "left", by: lean },
+      chipsUnder: CHIPS_UNDER,
     },
   };
 
@@ -103,7 +108,7 @@ function upright({ formFactor, area, viewport, options }: PlaceInput): PlacedZon
       me: heroRect,
       villain: villainRect,
       threat: { x: left, y: schemesTop, width: usable, height: schemes },
-      // The piles stand in its foot, with the two buttons for its cards at their end (`columnPlaces`).
+      // The piles stand in its foot, with the two buttons for its cards at their end (`apartPlaces`).
       playArea: { x: left, y: cardsTop, width: column, height: cards },
       myPiles: { x: left, y: pilesTop, width: Math.round(column * 0.52), height: piles },
       enemies: { x: villainLeft, y: cardsTop, width: villainColumn, height: cards - piles - GAP },
@@ -180,8 +185,13 @@ function sideways({ area, viewport, options }: PlaceInput): PlacedZones {
     height: infoHeight,
   };
   const sides: TableSides = {
-    hero: { rect: heroRect, info, lean: { edge: "right", by: lean } },
-    villain: { rect: villainRect, info: { ...info, x: right - EDGE - info.width }, lean: { edge: "left", by: lean } },
+    hero: { rect: heroRect, info, lean: { edge: "right", by: lean }, chipsUnder: CHIPS_UNDER },
+    villain: {
+      rect: villainRect,
+      info: { ...info, x: right - EDGE - info.width },
+      lean: { edge: "left", by: lean },
+      chipsUnder: CHIPS_UNDER,
+    },
   };
 
   return {

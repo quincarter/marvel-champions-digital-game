@@ -320,7 +320,6 @@ export function drawTable(input: DrawTableInput): DrawnTable {
           playerId: model.perspectiveId,
           statsElsewhere: layout.basics !== undefined && !isPowerRow(layout.basics),
           covers,
-          tiles: layout.pictureTiles === true,
           dealt: model.myDealt,
         });
       } else drawers.identity(ctx, me, model);
@@ -332,7 +331,6 @@ export function drawTable(input: DrawTableInput): DrawnTable {
       drawSide(ctx, sides.villain, villain, {
         kind: "villain",
         covers,
-        tiles: layout.pictureTiles === true,
         ...(among ? { leadChips: villainLeadChips(among) } : {}),
       }),
     );

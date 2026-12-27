@@ -292,19 +292,24 @@ export function sideSizes(
   return { burst, statHeight: statRowHeight(burst), hpHeight, nameSize };
 }
 
-/** A side lower than this on a table of picture tiles has no room for starbursts: its stats are the tiles' chips. */
-const LOW_SIDE = 200;
-export const isLowSide = (side: TableSide): boolean => side.rect.height < LOW_SIDE;
+export const isLowSide = (side: TableSide): boolean => side.rect.height < (side.chipsUnder ?? 0);
 /** The chips' row, with the "+N" at its inner end. */
 export const CHIP_ROW = { height: 18, more: 34, gap: 3 } as const;
 
-/** The stats of a low side as chips of `widths`, against its outer edge, and the "+N" at the other end of the row. */
+/**
+ * The stats of a low side as chips of `widths`, against its outer edge, and the "+N" at the other end of the row. A row
+ * too narrow for both leaves the "+N" out, for a line of its own, and its chips never run past it.
+ */
 export function chipRow(
   row: Rect,
-  widths: readonly number[],
+  wanted: readonly number[],
   align: "left" | "right",
-): { readonly chips: readonly Rect[]; readonly more: Rect } {
-  const total = widths.reduce((sum, width) => sum + width, 0) + CHIP_ROW.gap * Math.max(0, widths.length - 1);
+): { readonly chips: readonly Rect[]; readonly more: Rect | null } {
+  const gaps = CHIP_ROW.gap * Math.max(0, wanted.length - 1);
+  const words = wanted.reduce((sum, width) => sum + width, 0);
+  const share = Math.min(1, Math.max(0, row.width - gaps) / Math.max(1, words));
+  const widths = share < 1 ? wanted.map((width) => Math.floor(width * share)) : wanted;
+  const total = widths.reduce((sum, width) => sum + width, 0) + gaps;
   const left = align === "left";
   let x = left ? row.x : row.x + row.width - total;
   const chips = widths.map((width) => {
@@ -312,7 +317,19 @@ export function chipRow(
     x += width + CHIP_ROW.gap;
     return at;
   });
-  return { chips, more: { ...row, x: left ? row.x + row.width - CHIP_ROW.more : row.x, width: CHIP_ROW.more } };
+  const more: Rect = { ...row, x: left ? row.x + row.width - CHIP_ROW.more : row.x, width: CHIP_ROW.more };
+  return { chips, more: total + CHIP_ROW.gap + CHIP_ROW.more <= row.width ? more : null };
+}
+
+/**
+ * The room for Team-Up rings level with the pile dealt to a low side, between it and what stands in the outer corner
+ * (the first player token, which reaches in to `inner`, and the tag). Null where no ring of `least` fits.
+ */
+export function besidePile(info: Rect, pile: Rect, tag: Rect | null, inner: number, least: number): Rect | null {
+  const level = tag !== null && tag.y < pile.y + pile.height && pile.y < tag.y + tag.height;
+  const x = Math.max(info.x, inner, level ? tag.x + tag.width + 4 : 0);
+  const width = pile.x - 8 - x;
+  return width < least || pile.height < least ? null : { x, y: pile.y, width, height: pile.height };
 }
 
 export interface PillPlace {

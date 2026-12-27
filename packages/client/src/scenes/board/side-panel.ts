@@ -43,6 +43,7 @@ import {
   SMALL_PILL,
   STACK_GAP,
   aimCrop,
+  besidePile,
   chipRow,
   clearOfFoot,
   faceTargetY,
@@ -67,7 +68,7 @@ import {
 } from "../../view/side-panel-layout.js";
 import { sidePileParts } from "../../view/dealt-pile.js";
 import { tableGame } from "../../view/table-game.js";
-import { chipWidth } from "../../view/picture-tile.js";
+import { chipWidth } from "../../view/stat-chip.js";
 import { MIN_RING, panelRings, ringDiameterFor } from "../../view/team-up-layout.js";
 import { TUCKED_HEADER_HEIGHT, tuckedRowLayout } from "../../view/tucked-row-layout.js";
 import {
@@ -99,7 +100,7 @@ import { boardTokenSize } from "./first-player-token.js";
 import { dimAlpha, focusKey, targetState } from "./selection.js";
 import { addTapTarget } from "./tap-target.js";
 import { drawTeamUpBlurb, drawTeamUpRing } from "./team-up-badge.js";
-import { drawTileStat } from "./loose/tiles/tile-parts.js";
+import { drawStatChip } from "./stat-chip.js";
 import { drawTuckedRow } from "./tucked-row.js";
 
 export interface DrawSideOptions {
@@ -108,8 +109,6 @@ export interface DrawSideOptions {
   readonly playerId?: PlayerId;
   /** The hero's stats (THW, ATK, REC and DEF) are drawn somewhere else: the side draws none. */
   readonly statsElsewhere?: boolean;
-  /** The table draws its cards as picture tiles: a low side says its stats as they do. */
-  readonly tiles?: boolean;
   /** Word chips among several villains ("ACTIVE", "ORDER 2"), shown with the status pills. */
   readonly leadChips?: readonly LeadChip[];
   /** The facedown encounter cards dealt to this seat, piled in the side's top inner corner. */
@@ -185,10 +184,13 @@ export function drawSide(
 
   // The hero's corner is where the first player token is set down (`first-player-token.ts`).
   const tokenRoom = kind === "hero" ? Math.round(boardTokenSize(hit) * 0.92) : 0;
-  const low = options.tiles === true && isLowSide(side);
+  const low = isLowSide(side);
   const pills = pillsOf(ctx, panel, options.leadChips ?? []);
+  // The statuses of a low side reach up level with the pile in its inner corner.
+  const pillRoom =
+    low && options.dealt?.length ? Math.min(info.width, sidePileParts(side).rect.x - 6 - info.x) : info.width;
   // Two rows of statuses on a low side need the tag's place, and matter more.
-  const crowded = low && pills.reduce((sum, pill) => sum + pill.words.length * 8 + 23, 0) > info.width;
+  const crowded = low && pills.reduce((sum, pill) => sum + pill.words.length * 8 + 23, 0) > pillRoom;
   const tag = crowded ? null : drawCornerTag(ctx, side, sideTagOf(panel.subtitle, kind), dim, tokenRoom, low);
   const pile = sidePileParts(side, tag);
   // Nothing is written beside the pile: it would run under it, and lose its presses to it.
@@ -234,15 +236,17 @@ export function drawSide(
   const seatBadges = (options.playerId && rings?.byPlayer.get(options.playerId)) || [];
 
   const size = crowded ? SMALL_PILL : PILL_SIZE;
+  // Beside a pile more than two would each take a row, and there is no height for three.
+  const pillWidth = pillRoom < info.width && pills.length > 2 ? Math.floor((pillRoom - size.gap) / 2) : pillRoom;
   const captions = pills.map((pill) => {
     const role = { ...typeRole.rowTitle, size: size.font ?? typeRole.rowTitle.size };
     const caption = label(scene, 0, 0, pill.words, role, pill.color, pill.full ? 1 : dim);
-    fitText(caption, info.width - size.pad, role.size);
+    fitText(caption, pillWidth - size.pad, role.size);
     return caption;
   });
   const flow = flowPills(
     captions.map((caption) => Math.ceil(caption.width) + size.pad),
-    info.width,
+    pillRoom,
     // Two rows reach up beside the first player token in the outer corner.
     crowded ? "right" : align,
     size,
@@ -291,12 +295,13 @@ export function drawSide(
 
   let moreTap: Tap | null = null;
   if (plan.more) {
-    const chip: Rect = chips
+    const inRow = chips?.more != null;
+    const chip: Rect = inRow
       ? plan.more.rect
       : { ...plan.more.rect, x: align === "left" ? info.x : info.x + info.width - 48, width: 48 };
     drawMoreBox(scene, chip, plan.more.count, dim);
     // Taller to a finger than it is drawn: a low side's row of chips is no height for a press.
-    const press: Rect = chips ? { x: chip.x - 6, y: chip.y - 18, width: chip.width + 12, height: 40 } : chip;
+    const press: Rect = inRow ? { x: chip.x - 6, y: chip.y - 18, width: chip.width + 12, height: 40 } : chip;
     moreTap = moreTarget(ctx, press, id, plan.folded, blocks);
   }
 
@@ -325,17 +330,13 @@ export function drawSide(
   // Everything with a press of its own comes after the side's, so it wins the pointer over it.
   if (rings && seatBadges.length > 0) {
     const gap = Math.max(0, plan.top - 4 - ceiling);
-    // With no gap between the corner and the words, beside the pile dealt there and level with it.
-    const beside = options.tiles === true && pileFoot > 0 && gap < pile.rect.height;
-    const free: Rect = beside
-      ? { x: info.x, y: pile.rect.y, width: pile.rect.x - 8 - info.x, height: pile.rect.height }
-      : { x: info.x, y: ceiling, width: info.width, height: gap };
-    const slots = panelRings(
-      free,
-      hit,
-      seatBadges.map((badge) => `${badge.key}@${id}`),
-      ringDiameterFor(rings.smallScreen),
-    );
+    const over: Rect = { x: info.x, y: ceiling, width: info.width, height: gap };
+    // A low side with no gap between the corner and the words has them beside the pile dealt there, or not at all:
+    // everything else on it is something to read.
+    const beside = pileFoot > 0 && !crowded ? besidePile(info, pile.rect, tag, rect.x + tokenRoom, MIN_RING) : null;
+    const free = low && gap < MIN_RING ? beside : over;
+    const keys = seatBadges.map((badge) => `${badge.key}@${id}`);
+    const slots = free ? panelRings(free, hit, keys, Math.min(ringDiameterFor(rings.smallScreen), free.width)) : [];
     for (const slot of slots) {
       const badge = seatBadges.find((candidate) => slot.key === `${candidate.key}@${id}`);
       if (badge) drawTeamUpRing(scene, slot, badge, rings);
@@ -801,7 +802,7 @@ function drawChips(
     if (name === "HP") return;
     const at = slots[index]!;
     ctx.frame.statRects.set(`${panel.instanceId}:${name}`, at);
-    drawTileStat(ctx.scene, at, `${name} ${value}${extra}`, statHue[BADGE_STAT[name]].hex, dim);
+    drawStatChip(ctx.scene, at, `${name} ${value}${extra}`, statHue[BADGE_STAT[name]].hex, dim);
     hatchCancelled(ctx, panel, name, at, dim);
   });
 }

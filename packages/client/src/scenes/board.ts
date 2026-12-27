@@ -3283,7 +3283,6 @@ export class BoardScene extends Phaser.Scene {
             playerId: model.perspectiveId,
             statsElsewhere: layout.basics !== undefined && !isPowerRow(layout.basics),
             covers,
-            tiles: layout.pictureTiles === true,
             dealt: model.myDealt,
           });
         } else draw.identity(ctx, me, model);
@@ -3292,11 +3291,9 @@ export class BoardScene extends Phaser.Scene {
     if (sides && villain) {
       // One of several says which it is, as his panel does.
       const among = model.villains.length > 1 && model.villains.find((v) => v.panel.instanceId === villain.instanceId);
-      const tiles = layout.pictureTiles === true;
       const options = {
         kind: "villain" as const,
         covers,
-        tiles,
         ...(among ? { leadChips: villainLeadChips(among) } : {}),
       };
       const side = plan ? sideAbove(sides.villain, plan.rect) : sides.villain;

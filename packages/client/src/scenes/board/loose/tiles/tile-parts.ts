@@ -5,16 +5,17 @@ import type { InstanceId } from "@mc/engine";
 import { CARD_BACKS, type ArtSource } from "../../../../art/art-source.js";
 import { artKeyFor, drawArt } from "../../../../art/card-art.js";
 import { isPackArtKey } from "../../../../art/pack-art.js";
-import { accent, font, signal, status as statusHue, statusInk, surface, typeRole } from "../../../../tokens.js";
+import { accent, signal, status as statusHue, statusInk, surface, typeRole } from "../../../../tokens.js";
 import { paintCardPanel, strokeCardShape } from "../../../../ui/card-frame.js";
 import { textStyle } from "../../../../ui/theme.js";
-import { fitText, fitTight, fitWrapped } from "../../../../ui/widgets.js";
+import { fitTight, fitWrapped } from "../../../../ui/widgets.js";
 import type { Rect } from "../../../../view/layout.js";
 import { TILE_INSET } from "../../../../view/picture-tile.js";
 import { scanCrop } from "../../../../view/side-panel-layout.js";
 import type { PlateTone } from "../../../../view/tile-plates.js";
 import type { BoardDrawContext } from "../../context.js";
 import { targetState } from "../../selection.js";
+import { drawSmallWords } from "../../stat-chip.js";
 import { skewPath } from "../schemes.js";
 
 const isCardBack = (art: ArtSource | null): boolean => Object.values(CARD_BACKS).some((back) => back?.key === art?.key);
@@ -87,30 +88,6 @@ export function drawTileGround(
   else if (look.hero) strokeCardShape(over.lineStyle(3, surface.paper.hex, 1), rect, -1);
 }
 
-/** Bold words centred in `at`, never under the caption size. */
-export function drawTileWords(
-  scene: Phaser.Scene,
-  at: Rect,
-  words: string,
-  color: number,
-  size: number,
-  alpha = 1,
-  icons = false,
-): void {
-  const role = { ...typeRole.label, size, letterSpacing: 0 };
-  const text = icons
-    ? scene.add.text(
-        0,
-        0,
-        words,
-        textStyle({ ...role, family: font.icons, weight: 400, uppercase: false }, color, alpha),
-      )
-    : scene.add.text(0, 0, words, { ...textStyle(role, color, alpha), fontStyle: "bold" });
-  fitText(text, at.width - 2, size);
-  const x = at.x + (at.width - text.width) / 2;
-  text.setPosition(Math.round(x), Math.round(at.y + (at.height - text.height) / 2));
-}
-
 const plateColors = (tone: PlateTone): { readonly fill: number; readonly ink: number } => {
   if (tone === "ability") return { fill: signal.caution.hex, ink: surface.inkOnHue.hex };
   if (tone === "danger") return { fill: accent.heroRed.hex, ink: surface.paper.hex };
@@ -127,15 +104,7 @@ export function drawTilePlate(scene: Phaser.Scene, at: Rect, words: string, tone
   g.fillStyle(fill, 0.94 * alpha).fillRect(at.x, at.y, at.width, at.height);
   g.lineStyle(1, tone === "note" ? surface.paper.hex : surface.ink.hex, 0.8 * alpha);
   g.strokeRect(at.x, at.y, at.width, at.height);
-  drawTileWords(scene, at, words, ink, tone === "icons" ? 11 : 10, alpha, tone === "icons");
-}
-
-/** A stat on its own colour, the number after its label. */
-export function drawTileStat(scene: Phaser.Scene, at: Rect, words: string, hue: number, alpha = 1): void {
-  const g = scene.add.graphics();
-  g.fillStyle(hue, alpha).fillRect(at.x, at.y, at.width, at.height);
-  g.lineStyle(1, surface.paper.hex, 0.9 * alpha).strokeRect(at.x, at.y, at.width, at.height);
-  drawTileWords(scene, at, words, surface.paper.hex, 11, alpha);
+  drawSmallWords(scene, at, words, ink, tone === "icons" ? 11 : 10, alpha, tone === "icons");
 }
 
 /** A count in a gold disc: the counters on a card. */
@@ -145,7 +114,7 @@ export function drawTileCounter(scene: Phaser.Scene, at: Rect, count: number, al
   const cy = at.y + at.height / 2;
   g.fillStyle(signal.caution.hex, alpha).fillCircle(cx, cy, at.width / 2);
   g.lineStyle(1.5, surface.ink.hex, alpha).strokeCircle(cx, cy, at.width / 2);
-  drawTileWords(scene, at, String(count), surface.inkOnHue.hex, 12, alpha);
+  drawSmallWords(scene, at, String(count), surface.inkOnHue.hex, 12, alpha);
 }
 
 /** A tile's name along the foot of its picture; a hero's stands on a leaning plate, as the names on big pictures do. */
