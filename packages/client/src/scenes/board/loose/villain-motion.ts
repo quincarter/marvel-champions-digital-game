@@ -17,6 +17,7 @@ import { cssOf, textStyle } from "../../../ui/theme.js";
 import { fitText } from "../../../ui/widgets.js";
 import { faceOf, type BoardModel } from "../../../view/board-model.js";
 import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
+import { sideCardHeight } from "../../../view/loose-motion.js";
 import {
   afterStrike,
   burstY,
@@ -269,8 +270,8 @@ export class VillainMotion {
 
   #card(source: ArtSource | null, rect: Rect): Phaser.GameObjects.Container {
     const scene = this.#scene;
-    const height = rect.height;
-    const width = Math.min(Math.max(rect.width, height * CARD_ASPECT), height * CARD_ASPECT);
+    const height = sideCardHeight(rect);
+    const width = height * CARD_ASPECT;
     const local: Rect = { x: -width / 2, y: -height / 2, width, height };
     const shadow = scene.add.graphics();
     fillCardShape(shadow.fillStyle(surface.ink.hex, 0.4), { ...local, x: local.x + 8, y: local.y + 10 });
