@@ -49,6 +49,8 @@ export interface LooseEnemiesInput {
   readonly otherCards?: boolean;
   /** Height kept free at the top of `rect` for the "no villain" caption. */
   readonly captionRoom?: number;
+  /** The mat is turned round (`schemesMirrored`): the other villains stay on the active villain's side of the minions. */
+  readonly mirrored?: boolean;
 }
 
 export interface LooseEnemiesLayout {
@@ -345,7 +347,12 @@ export function looseEnemiesLayout(input: LooseEnemiesInput): LooseEnemiesLayout
           ...OTHER_CARD,
         }))
       : tileGrid({ ...room, width }, otherVillains, OTHER_SHAPE, alone ? 1.4 : TILE_LIMIT);
-    room = { ...room, x: room.x + width + GAP, width: Math.max(0, room.width - width - GAP) };
+    const left = Math.max(0, room.width - width - GAP);
+    if (input.mirrored && !alone) {
+      const dx = room.width - width;
+      others = others.map((slot) => ({ ...slot, x: slot.x + dx }));
+      room = { ...room, width: left };
+    } else room = { ...room, x: room.x + width + GAP, width: left };
   }
 
   const tallest = villain ? Math.round(villain.card.height * MINION_OF_VILLAIN) : room.height;

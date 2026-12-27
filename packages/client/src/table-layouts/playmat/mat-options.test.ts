@@ -12,6 +12,15 @@ describe("the mat options", () => {
     expect(stored(junk)).toEqual(DEFAULT_MAT_OPTIONS);
   });
 
+  it("put the schemes on the left unless Right is stored", () => {
+    expect(matOptionsOf(defaultSettings()).schemes).toBe("left");
+    expect(stored({ schemes: "right" }).schemes).toBe("right");
+    expect(stored({ schemes: "middle" }).schemes).toBe("left");
+    expect(withMatOptions(defaultSettings(), { schemes: "right" }).layoutOptions["playmat"]).toEqual({
+      schemes: "right",
+    });
+  });
+
   it("keep the strength in range", () => {
     expect(stored({ strength: 9 }).strength).toBe(1);
     expect(stored({ strength: -1 }).strength).toBe(0);

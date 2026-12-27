@@ -83,13 +83,23 @@ describe("mc-playmat-options", () => {
     const keys = stopsOf(el).map((stop) => stop.key.replace("option:", ""));
     expect(keys[0]).toBe("match");
     expect(keys[1]).toBe("hero-own");
-    expect(keys.slice(-5)).toEqual([
+    expect(keys.slice(-7)).toEqual([
       "villain-match",
       "villain-cracked-concrete",
       "strength-down",
       "strength-up",
       "roll-out",
+      "schemes-left",
+      "schemes-right",
     ]);
+  });
+
+  it("puts the schemes on the side pressed, and says which is chosen", async () => {
+    const el = await mount();
+    await press(el, "schemes-right");
+    expect(matOptionsOf(app.settings).schemes).toBe("right");
+    await press(el, "schemes-left");
+    expect(matOptionsOf(app.settings).schemes).toBe("left");
   });
 
   it("says why a chosen file could not be used, and leaves the mat as it was", async () => {

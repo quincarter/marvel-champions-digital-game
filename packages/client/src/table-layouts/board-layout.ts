@@ -7,7 +7,8 @@ import {
   type Rect,
   type Zones,
 } from "../view/layout.js";
-import { currentTableLayout } from "./index.js";
+import { currentTableLayout, tableLayoutInUse } from "./index.js";
+import { heldLayoutOptions } from "./stored-options.js";
 
 /** `viewport` with a rail's width carved off its `side` edge, for every zone below it to lay out in. */
 function insetForRail(viewport: Rect, rail: { readonly side: "left" | "right"; readonly width: number }): Rect {
@@ -52,11 +53,13 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
   const smallScreen = isSmallScreen(formFactor);
   const { activeTab, ...rest } = options;
   const panelOpen = smallScreen && activeTab === "log";
+  const stored = heldLayoutOptions(tableLayoutInUse());
   const placed = table.place({
     formFactor,
     viewport,
     area: foot > 0 ? { ...area, height: area.height - foot } : area,
     options: activeTab && activeTab !== "log" ? { ...rest, activeTab } : rest,
+    ...(stored ? { stored } : {}),
   });
   const { tableWindow } = placed;
   const tabbed = placed.zones.tabs !== null;

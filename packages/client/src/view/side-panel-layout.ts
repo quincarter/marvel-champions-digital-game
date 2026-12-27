@@ -66,7 +66,7 @@ export function sideMarkPlace(
 ): { readonly shape: readonly Point[]; readonly labelX: number; readonly labelFoot: number } {
   const slantOnRight = shape[1]!.x !== shape[2]!.x;
   const along = rect.width <= rect.height ? 0.5 : slantOnRight ? 0.74 : 0.26;
-  return { shape, labelX: rect.x + rect.width * along, labelFoot: written - 8 };
+  return { shape, labelX: rect.x + rect.width * along, labelFoot: Math.max(rect.y + 26, written - 8) };
 }
 
 /**

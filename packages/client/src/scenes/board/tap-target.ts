@@ -26,6 +26,8 @@ export interface TapGesture {
   onDrag?: ((deltaX: number) => void) | undefined;
   /** With `onDrag`: the drag ended at this speed (px/ms), for a row that coasts after a flick. */
   onDragEnd?: ((velocityPxPerMs: number) => void) | undefined;
+  /** With `onDrag`: a press began; true when it only stopped a row that was gliding (`RowDrag.onPress`). */
+  onPress?: (() => boolean) | undefined;
   /**
    * The card's instance id. The board redraws under a finger that is still
    * down, and this is how the recreated target knows the press is its own.

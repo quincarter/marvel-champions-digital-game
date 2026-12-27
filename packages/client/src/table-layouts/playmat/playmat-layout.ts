@@ -10,6 +10,7 @@ import type Phaser from "phaser";
 import type { BoardLayout, FormFactor, Rect } from "../../view/layout.js";
 import type { TableCast, TableLayout } from "../table-layout.js";
 import { BLANK, RETRY_MS, drawMatBase } from "./mat-bare.js";
+import { mirrorVillainMat, schemeSideOf } from "./mat-side.js";
 import { phoneZones } from "./phone-zones.js";
 import { matRects, tallZones, wideZones } from "./playmat-zones.js";
 
@@ -68,12 +69,15 @@ export const playmatLayout = (loadGround: () => Promise<Ground> = () => import("
   }
 
   return {
-    place: (input) =>
-      isPhone(input.formFactor)
-        ? phoneZones(input)
+    place(input) {
+      const placeZones = isPhone(input.formFactor)
+        ? phoneZones
         : input.formFactor === "tabletPortrait"
-          ? tallZones(input)
-          : wideZones(input),
+          ? tallZones
+          : wideZones;
+      const placed = placeZones(input);
+      return schemeSideOf(input.stored) === "right" ? mirrorVillainMat(placed) : placed;
+    },
     // The villain phase stands beside the table, as a side panel; on a phone or a tablet held upright, along its foot.
     villainPhase: (formFactor) => (isPhone(formFactor) || formFactor === "tabletPortrait" ? "foot" : "beside"),
     drawGround(scene, layout, area, cast) {

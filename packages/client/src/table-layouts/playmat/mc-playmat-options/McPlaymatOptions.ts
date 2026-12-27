@@ -1,5 +1,5 @@
 import "@mc/ui";
-import { ThemeStyles, type PressEvent, type SlideDetail, type StepDetail } from "@mc/ui";
+import { ThemeStyles, type McSegmentOption, type PressEvent, type SlideDetail, type StepDetail } from "@mc/ui";
 import { surroundingScale } from "@mc/ui/layout-scale";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import type { CardLanguage } from "../../../art/card-language.js";
@@ -35,9 +35,9 @@ const STRENGTH_STEP = 0.1;
 /**
  * # Playmat options
  * What this layout adds under the layout tiles (Table view and Settings): "Match my hero", your mats, the villain's,
- * your own picture, how strongly pictures print and whether the mats roll out. It reads and writes the app's settings
- * itself (`mat-options.ts`), so a change is on the live table at once. A locked mat says what opens it and is not
- * chosen.
+ * your own picture, how strongly pictures print, whether the mats roll out and which side the schemes lie on. It reads
+ * and writes the app's settings itself (`mat-options.ts`), so a change is on the live table at once. A locked mat says
+ * what opens it and is not chosen.
  *
  * @element mc-playmat-options
  * @prop language - The app's language.
@@ -227,6 +227,26 @@ export class McPlaymatOptions extends LitElement implements LayoutOptionsElement
     </div>`;
   }
 
+  #schemes(side: MatOptions["schemes"]) {
+    const words = MAT_WORDS[this.language];
+    const cells: McSegmentOption[] = (["left", "right"] as const).map((value) => ({
+      stop: `${this.stopPrefix}schemes-${value}`,
+      label: words[value],
+      selected: value === side,
+      action: value,
+    }));
+    return html`<mc-segments
+      page
+      heading=${words.schemes}
+      detail=${words.schemesDetail}
+      .options=${cells}
+      @mc-pressed=${(event: PressEvent) => {
+        event.stopPropagation();
+        this.#set({ schemes: event.detail.action === "right" ? "right" : "left" });
+      }}
+    ></mc-segments>`;
+  }
+
   #strength(value: number) {
     const words = MAT_WORDS[this.language];
     const shown = this.strengthDraft ?? value;
@@ -305,6 +325,7 @@ export class McPlaymatOptions extends LitElement implements LayoutOptionsElement
       ${this.#switch("roll-out", words.rollOut, words.rollOutDetail, options.rollOut, () =>
         this.#set({ rollOut: !this.#options.rollOut }),
       )}
+      ${this.#schemes(options.schemes)}
     </section>`;
   }
 }

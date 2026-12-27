@@ -43,6 +43,8 @@ import {
   looseMeterRect,
   looseSchemeLayout,
   looseStackLayout,
+  schemesInnerSide,
+  schemesMirrored,
   type LooseSchemeLook,
   type LooseSchemeRow,
 } from "../../../view/loose-schemes.js";
@@ -58,6 +60,7 @@ import { answersOnTable, dimAlpha, targetState } from "../selection.js";
 import { addTapTarget } from "../tap-target.js";
 import { drawTuckedRow } from "../tucked-row.js";
 import { fanPick } from "./fan-pick.js";
+import { slidesAs } from "../slide-tag.js";
 import { drawCardMarks } from "./marks.js";
 import { drawScenarioStrip, foldedChips } from "./scenario-strip.js";
 import { stripItems } from "../../../view/loose-strip-items.js";
@@ -339,6 +342,7 @@ function drawPicture(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: Scheme
 /** One scheme where `item` puts it, with its bar, its lines and its taps. */
 function drawLooseScheme(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: SchemePanel, tap?: SchemeTap): void {
   const id: InstanceId = scheme.instanceId;
+  const from = ctx.scene.children?.list.length ?? 0;
   const dim = dimAlpha(ctx.controller.selection, id);
   ctx.frame.hitRects.set(id, item.rect);
   ctx.frame.hoverSizeRects.set(id, item.card);
@@ -356,6 +360,7 @@ function drawLooseScheme(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: Sc
   drawCardMarks(ctx, item.card, id);
   ctx.makeTapTarget(item.rect, id, tap?.onTap ?? (() => ctx.controller.onCharacterTap(id)), tap?.drag);
   for (const register of targets) register();
+  slidesAs(ctx.scene, from, id);
 }
 
 /**
@@ -643,6 +648,7 @@ function schemesExtent(ctx: BoardDrawContext, rect: Rect, model: BoardModel, acr
     linesHeight: (index, width, look) => linesHeight(lines[index]!, width, look),
     large: ctx.largeSchemes,
     standardHeight: ctx.standardZones.threat?.height ?? rect.height,
+    mirrored: schemesMirrored(ctx.standardZones),
   });
   if (list.viewport) return full;
   return extent(list.rows.flatMap((row) => (row.lines.height > 0 ? [row.rect, row.lines] : [row.rect])));
@@ -661,7 +667,7 @@ export function drawLooseSchemes(
   if (strip.items.length === 0) return drawSchemesIn(ctx, rect, model, options);
   const used = schemesExtent(ctx, rect, model, options.across === true);
   const headed = new Set(strip.headings.keys());
-  const inner = rect.x + rect.width / 2 <= ctx.scene.scale.gameSize.width / 2 ? "right" : "left";
+  const inner = schemesInnerSide(ctx.standardZones, rect, ctx.scene.scale.gameSize.width);
   const place = placeStrip(rect, used, strip.entries, headed, foldedChips(strip), inner);
   drawSchemesIn(ctx, place.schemes, model, options);
   drawScenarioStrip(ctx, place.strip, strip, place.folded);
@@ -688,6 +694,7 @@ function drawSchemesIn(
     // A stack that gave way to a prompt lists every scheme large, as on the usual table.
     large: ctx.largeSchemes || ctx.schemeStack,
     standardHeight: ctx.standardZones.threat?.height ?? rect.height,
+    mirrored: schemesMirrored(ctx.standardZones),
   });
   const items = new Map(list.rows.map((item) => [all[item.index]!.instanceId, item]));
   for (const item of list.rows) if (item.pinned) drawLooseScheme(ctx, item, all[item.index]!);

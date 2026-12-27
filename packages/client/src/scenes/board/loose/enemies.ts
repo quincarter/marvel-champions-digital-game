@@ -10,6 +10,7 @@ import type { StripItem } from "../../../view/card-strip.js";
 import { settleChipRoom } from "../../../view/engaged-chips.js";
 import { inactiveKeywordNote } from "../../../view/keyword-tags.js";
 import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
+import { schemesMirrored } from "../../../view/loose-schemes.js";
 import { looseEnemiesLayout, OTHER_CARD, type LooseEnemiesLayout } from "../../../view/loose-enemies.js";
 import { splitMissionArea } from "../../../view/mission-area-layout.js";
 import { drawCharacter, type DrawCharacterOptions } from "../character-panel.js";
@@ -19,6 +20,7 @@ import { dimAlpha, focusKey } from "../selection.js";
 import type { VillainSpot } from "../zone-drawers.js";
 import { drawCompactVillain, drawEngagedChip, drawEnvironment, drawTileChip } from "../zones.js";
 import { drawAttachmentEdges } from "./attachment-edges.js";
+import { slidesAs } from "../slide-tag.js";
 import { drawCardMarks } from "./marks.js";
 import { withoutCaptivesShown } from "../../../view/loose-captives.js";
 
@@ -54,6 +56,7 @@ export function drawLooseEnemies(
       captionRoom: active === null && !villainAside && own === null ? CAPTION_ROOM : 0,
       ...(standard ? { standard } : {}),
       chipRoom,
+      mirrored: schemesMirrored(ctx.standardZones),
     });
   // The chips' headroom depends on the tiles' width, which depends on the headroom (`settleChipRoom`).
   const bare = at(0);
@@ -67,8 +70,11 @@ export function drawLooseEnemies(
   const minions = openCardStrip(ctx, ctx.environmentScroll, layout.minionArea);
   const items = model.minions.map((minion, index) => ({ id: minion.instanceId, slot: layout.minions[index]! }));
 
-  if (active && layout.villain) drawActiveVillain(ctx, layout.villain, active, model);
-  else if (!villainAside) {
+  if (active && layout.villain) {
+    const from = ctx.scene.children?.list.length ?? 0;
+    drawActiveVillain(ctx, layout.villain, active, model);
+    slidesAs(ctx.scene, from, "villain");
+  } else if (!villainAside) {
     const spot = own ?? rect;
     ctx.scene.add.text(spot.x + 8, spot.y + 2, t("board.noVillain"), textStyle(typeRole.label, surface.paper.hex, 0.8));
   }

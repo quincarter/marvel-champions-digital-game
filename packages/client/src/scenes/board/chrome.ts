@@ -125,6 +125,8 @@ export interface ChromeOptions {
    */
   readonly onBar?: {
     readonly notice: BarNotice | null;
+    /** The ready check's toast stands in the log's place. */
+    readonly readyCheck?: boolean;
     /** Hears where each of the notice's buttons was drawn. */
     readonly onNoticeRect: (index: number, rect: Rect) => void;
     /** Hears where the strip stands, shown or not: the ready check's toast takes the same place. */
@@ -382,6 +384,7 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
       chat: chatWidth,
       watch: watchWidth,
       firstPlayer: firstPlayerWidth,
+      asking: options.onBar.readyCheck === true || options.onBar.notice?.asks === true,
     });
     if (firstPlayerWords && !fit.firstPlayer) {
       firstPlayerWords.setVisible(false);

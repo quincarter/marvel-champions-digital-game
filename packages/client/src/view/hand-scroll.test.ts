@@ -138,6 +138,18 @@ describe("how a scroll reaches the screen", () => {
     expect(hand.scrollX).toBe(caught);
   });
 
+  test("a press on a gliding row stops it and says so; on one at rest, or as good as, it is a press like any other", () => {
+    const hand = new HandScroll(vi.fn());
+    measureHand(hand, 12, PHONE_HAND_RECT);
+    expect(hand.drag.onPress()).toBe(false);
+    hand.drag.onDragEnd(-1);
+    hand.tick(16);
+    expect(hand.drag.onPress()).toBe(true);
+    expect(hand.coasting).toBe(false);
+    hand.drag.onDragEnd(-0.08);
+    expect(hand.drag.onPress()).toBe(false);
+  });
+
   test("a coast stops dead at the end of the row", () => {
     const hand = new HandScroll(vi.fn());
     measureHand(hand, 8, PHONE_HAND_RECT);

@@ -45,6 +45,8 @@ export interface LooseSchemeInput {
    * rect's, so a larger Card size never swaps to an arrangement with smaller cards.
    */
   readonly standardHeight?: number;
+  /** The schemes lie at the right end of their mat (`schemesMirrored`): the main scheme goes in the outer corner. */
+  readonly mirrored?: boolean;
 }
 
 export const LOOSE_GAP = 14;
@@ -377,8 +379,53 @@ const atStandard = (rect: Rect, height = rect.height): Rect => ({ ...rect, heigh
 export function looseSchemeLayout(rect: Rect, input: LooseSchemeInput): LooseSchemeLayout {
   if (input.large) return column(rect, input);
   const arrangement = arrange(atStandard(rect, input.standardHeight), input);
-  if (arrangement.kind === "row") return row(rect, input);
-  return arrangement.kind === "beside" ? beside(rect, input, arrangement) : over(rect, input, arrangement);
+  if (arrangement.kind === "over") return over(rect, input, arrangement);
+  const laid = arrangement.kind === "row" ? row(rect, input) : beside(rect, input, arrangement);
+  if (!input.mirrored) return laid;
+  return mainsAtRight(rect, laid, arrangement.kind === "row" ? input.mains : arrangement.bigs);
+}
+
+/** Whether the schemes lie on the far side of the villain from where they usually do. */
+export const schemesMirrored = (zones: { readonly threat: Rect | null; readonly villain?: Rect | null }): boolean =>
+  Boolean(zones.threat && zones.villain && zones.threat.x > zones.villain.x);
+
+/**
+ * The side of the schemes' zone that faces the table's middle, where a column beside them goes. With no villain zone to
+ * say which end of its mat this is, the half of the screen the zone lies in does.
+ */
+export function schemesInnerSide(
+  zones: { readonly threat: Rect | null; readonly villain?: Rect | null },
+  zone: Rect,
+  screenWidth: number,
+): "left" | "right" {
+  if (zones.villain) return schemesMirrored(zones) ? "left" : "right";
+  return zone.x + zone.width / 2 <= screenWidth / 2 ? "right" : "left";
+}
+
+const movedBy = (rect: Rect, dx: number): Rect => ({ ...rect, x: rect.x + dx });
+
+/**
+ * `laid`, whose first `mains` rows lead at the left, with those at the right end of `rect` and the rest against them.
+ * The order inside each of the two stays.
+ */
+function mainsAtRight(rect: Rect, laid: LooseSchemeLayout, mains: number): LooseSchemeLayout {
+  const lead = laid.rows.slice(0, mains);
+  const rest = laid.rows.slice(mains);
+  if (lead.length === 0) return laid;
+  const span = (rows: readonly LooseSchemeRow[]): { readonly left: number; readonly right: number } => ({
+    left: Math.min(...rows.map((each) => each.rect.x)),
+    right: Math.max(...rows.map((each) => each.rect.x + each.rect.width)),
+  });
+  const leading = span(lead);
+  const leadDx = rect.x + rect.width - leading.right;
+  const restDx = rest.length > 0 ? leading.left + leadDx - LOOSE_GAP - span(rest).right : 0;
+  const rows = laid.rows.map((item, at) => {
+    const dx = at < mains ? leadDx : restDx;
+    return { ...item, rect: movedBy(item.rect, dx), card: movedBy(item.card, dx), lines: movedBy(item.lines, dx) };
+  });
+  if (!laid.viewport) return { ...laid, rows };
+  const { left, right } = span(rest);
+  return { ...laid, rows, viewport: { ...laid.viewport, x: left + restDx - BLEED, width: right - left + BLEED * 2 } };
 }
 
 /**

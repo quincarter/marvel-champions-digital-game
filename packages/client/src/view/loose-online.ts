@@ -83,19 +83,30 @@ export interface NoticeLayout {
   /** How many lines the words may take. */
   readonly lines: number;
   readonly buttons: readonly Rect[];
+  /** Set in the smaller type, the note one line under the words, so the strip stays on the bar. */
+  readonly tight: boolean;
 }
+
+/** The least the words take beside the buttons in the smaller type. */
+const TIGHT_TEXT = 100;
 
 /**
  * The words and buttons inside `strip`. One row when the words fit beside the buttons on two lines; else the words take
  * the strip's whole width and the buttons stand under them, so nothing is cut at any width or in any language.
  * `textWidth` is the words' length set on one line; `buttonWidths` each button's own.
  */
-export function noticeLayout(strip: Rect, textWidth: number, buttonWidths: readonly number[]): NoticeLayout {
-  const buttonsWide = buttonWidths.reduce((sum, width) => sum + width + GAP, 0);
-  const beside = strip.width - PAD * 2 - buttonsWide;
-  if (beside >= MIN_TEXT && textWidth <= beside * 2 * 0.9) {
+export function noticeLayout(
+  strip: Rect,
+  textWidth: number,
+  buttonWidths: readonly number[],
+  /** The smaller type's widths, taken before the strip grows over the table: its words alone, and each button. */
+  small?: { readonly textWidth: number; readonly buttonWidths: readonly number[] },
+): NoticeLayout {
+  const besideOf = (widths: readonly number[]): number =>
+    strip.width - PAD * 2 - widths.reduce((sum, width) => sum + width + GAP, 0);
+  const row = (widths: readonly number[], beside: number, tight: boolean): NoticeLayout => {
     let right = strip.x + strip.width - 4;
-    const buttons = [...buttonWidths].reverse().map((width) => {
+    const buttons = [...widths].reverse().map((width) => {
       right -= width;
       const rect = { x: right, y: strip.y + 3, width, height: strip.height - 6 };
       right -= GAP;
@@ -106,7 +117,14 @@ export function noticeLayout(strip: Rect, textWidth: number, buttonWidths: reado
       text: { x: strip.x + PAD, y: strip.y, width: beside, height: strip.height },
       lines: 2,
       buttons: buttons.reverse(),
+      tight,
     };
+  };
+  const beside = besideOf(buttonWidths);
+  if (beside >= MIN_TEXT && textWidth <= beside * 2 * 0.9) return row(buttonWidths, beside, false);
+  if (small) {
+    const room = besideOf(small.buttonWidths);
+    if (room >= TIGHT_TEXT && small.textWidth <= room * 2 * 0.9) return row(small.buttonWidths, room, true);
   }
   const width = strip.width - PAD * 2;
   const lines = Math.min(4, Math.max(1, Math.ceil(textWidth / (width * 0.9))));
@@ -140,7 +158,7 @@ export function noticeLayout(strip: Rect, textWidth: number, buttonWidths: reado
       right -= GAP;
     }
   });
-  return { box, text: { x: box.x + PAD, y: box.y + 2, width, height: textHeight }, lines, buttons };
+  return { box, text: { x: box.x + PAD, y: box.y + 2, width, height: textHeight }, lines, buttons, tight: false };
 }
 
 /** The whose-turn line as the title bar has room for it: the teammate's ringed tag already says which hero. */
@@ -254,10 +272,13 @@ export function barRowFit(input: {
   readonly chat: number;
   readonly watch: number;
   readonly firstPlayer: number;
+  /** A question or a ready check is up: the watchers' eye and the first-player words give it their room. */
+  readonly asking?: boolean;
 }): { readonly firstPlayer: boolean; readonly watch: boolean; readonly turn: number; readonly log: number } {
   const room = input.to - input.from;
   const chat = input.chat > 0 ? input.chat + 8 : 0;
   let { firstPlayer, watch, turn } = input;
+  if (input.asking) firstPlayer = watch = 0;
   const used = (): number => firstPlayer + (turn > 0 ? turn + 16 : 6) + chat + (watch > 0 ? watch + 10 : 0);
   if (used() + LOG_MIN > room) firstPlayer = 0;
   if (used() + LOG_MIN > room) watch = 0;
