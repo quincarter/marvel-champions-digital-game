@@ -29,8 +29,28 @@ const SCENARIO_AREA_ROOM = 158;
 
 const cardWidth = (height: number): number => Math.round(height * CARD_ASPECT);
 
+/**
+ * `place`, with every zone as wide as it is at the Standard card size: a larger one makes the rows taller and the table
+ * scroll. The villain, the hero and the piles would otherwise widen with their cards, and leave the rows beside them less.
+ */
+const standardWidths =
+  (place: (input: PlaceInput) => PlacedZones) =>
+  (input: PlaceInput): PlacedZones => {
+    const placed = place(input);
+    if (scaleOf(input.options) === 1) return placed;
+    const { cardScale: _scale, ...options } = input.options;
+    const standard: Readonly<Record<string, Rect | null | undefined>> = { ...place({ ...input, options }).zones };
+    const zones = Object.fromEntries(
+      Object.entries(placed.zones).map(([name, rect]) => {
+        const as = standard[name];
+        return [name, rect && as ? { ...rect, x: as.x, width: as.width } : rect];
+      }),
+    );
+    return { ...placed, zones: { ...placed.zones, ...zones } };
+  };
+
 /** The table held sideways or on a desktop: each mat one row of cards, the piles at its right end. */
-export function wideZones({ formFactor, area, viewport, options }: PlaceInput): PlacedZones {
+export const wideZones = standardWidths(({ formFactor, area, viewport, options }) => {
   const { edge, between, pad, gap } = formFactor === "desktop" ? WIDE : TABLET;
   const scale = scaleOf(options);
   const chrome: Rect = { ...viewport, height: CHROME_HEIGHT[formFactor] + (options.chromeExtra ?? 0) };
@@ -101,10 +121,10 @@ export function wideZones({ formFactor, area, viewport, options }: PlaceInput): 
     basics,
     ...(compact ? { compactPlayerRow: true } : {}),
   };
-}
+});
 
 /** A tablet held upright: each mat as wide as the screen, two rows of cards on each, the hand over the buttons. */
-export function tallZones({ formFactor, area, viewport, options }: PlaceInput): PlacedZones {
+export const tallZones = standardWidths(({ formFactor, area, viewport, options }) => {
   const { edge, between, pad, gap } = TABLET;
   const scale = scaleOf(options);
   const chrome: Rect = { ...viewport, height: CHROME_HEIGHT[formFactor] + (options.chromeExtra ?? 0) };
@@ -163,7 +183,7 @@ export function tallZones({ formFactor, area, viewport, options }: PlaceInput): 
     looseCards: true,
     basics,
   };
-}
+});
 
 /** The mat under `zones`, `pad` wider than them on every side; null when none of them is shown. */
 function matUnder(zones: readonly (Rect | null)[], pad: number): Rect | null {
