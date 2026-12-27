@@ -59,10 +59,42 @@ export interface ReadyOutOfView {
 
 export const NONE_OUT_OF_VIEW: ReadyOutOfView = { left: 0, right: 0 };
 
+/** How many cards a scrolling row has out of view past one edge, and how many of them are ready. */
+export interface EdgeCounts {
+  readonly cards: number;
+  readonly ready: number;
+}
+
 /**
- * Counts the ready cards (`ready[i]` for `slots[i]`) that are not wholly in `area` at scroll `scrollX`, by the edge they
- * are past: a card the edge cuts counts too, since it answers a tap only once it is wholly in view (`sliceWithin`).
- * Exhausted cards are not counted: the count is there so a ready ally or support is not forgotten off screen.
+ * Counts the cards (`ready[i]` says whether `slots[i]` is ready) that are not wholly in `area` at scroll `scrollX`, by
+ * the edge they are past: a card the edge cuts counts too, since it answers a tap only once it is wholly in view
+ * (`sliceWithin`).
+ */
+export function cardsOutOfView(
+  area: Rect,
+  slots: readonly Rect[],
+  ready: readonly boolean[],
+  scrollX: number,
+): { readonly left: EdgeCounts; readonly right: EdgeCounts } {
+  const left = { cards: 0, ready: 0 };
+  const right = { cards: 0, ready: 0 };
+  const areaRight = area.x + area.width;
+  slots.forEach((slot, at) => {
+    const x = slot.x - scrollX;
+    const pastLeft = x < area.x - 0.5;
+    const pastRight = x + slot.width > areaRight + 0.5;
+    if (!pastLeft && !pastRight) return;
+    // A card wider than the zone sticks out of both edges: it counts on the side its middle is nearer.
+    const edge = pastLeft && (!pastRight || x + slot.width / 2 < area.x + area.width / 2) ? left : right;
+    edge.cards++;
+    if (ready[at]) edge.ready++;
+  });
+  return { left, right };
+}
+
+/**
+ * The ready cards of `cardsOutOfView`. Exhausted cards are not counted: the count is there so a ready ally or support
+ * is not forgotten off screen.
  */
 export function readyOutOfView(
   area: Rect,
@@ -70,20 +102,8 @@ export function readyOutOfView(
   ready: readonly boolean[],
   scrollX: number,
 ): ReadyOutOfView {
-  let left = 0;
-  let right = 0;
-  const areaRight = area.x + area.width;
-  slots.forEach((slot, at) => {
-    if (!ready[at]) return;
-    const x = slot.x - scrollX;
-    const pastLeft = x < area.x - 0.5;
-    const pastRight = x + slot.width > areaRight + 0.5;
-    if (!pastLeft && !pastRight) return;
-    // A card wider than the zone sticks out of both edges: it counts on the side its middle is nearer.
-    if (pastLeft && (!pastRight || x + slot.width / 2 < area.x + area.width / 2)) left++;
-    else right++;
-  });
-  return { left, right };
+  const { left, right } = cardsOutOfView(area, slots, ready, scrollX);
+  return { left: left.ready, right: right.ready };
 }
 
 /** What a screen reader hears for `counts`: a sentence per edge with ready cards past it, or "" when there are none. */
@@ -173,6 +193,17 @@ export class PlayAreaScroll {
     const slot = this.#slots[at];
     if (!slot) return false;
     this.row.scrollIntoView({ ...slot, x: slot.x - this.row.scrollX });
+    return true;
+  }
+
+  /**
+   * Brings card `id` into view, gliding (at once under `reducedMotion`), and does nothing to a card already there: call
+   * before animating or focusing a card that may be scrolled out of sight. False when the card is not in the row.
+   */
+  reveal(id: InstanceId, reducedMotion: boolean): boolean {
+    const slot = this.#slots[this.#order.indexOf(id)];
+    if (!slot) return false;
+    this.row.glideIntoView({ ...slot, x: slot.x - this.row.scrollX }, reducedMotion);
     return true;
   }
 
