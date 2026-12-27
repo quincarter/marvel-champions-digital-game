@@ -333,7 +333,7 @@ it("keeps the upper part of a low side for the face, unless its corners already 
 
 it("puts what a low side has no room for behind the +N in its stat row, and draws nothing over the ceiling", () => {
   const info: Rect = { x: 8, y: 80, width: 160, height: 100 };
-  const more: Rect = { x: 134, y: 162, width: 34, height: 18 };
+  const more = { x: 134, width: 34 };
   const notes = ["hand", "ability", "attachments"].map((key, priority) => ({ key, height: 24, priority, count: 1 }));
   const plan = planSideStack({
     info,
@@ -343,9 +343,14 @@ it("puts what a low side has no room for behind the +N in its stat row, and draw
     nameHeight: 24,
     pillsHeight: 0,
     blocks: notes,
+    statsOverName: true,
     moreAt: more,
   });
-  expect(plan.more?.rect).toEqual(more);
+  expect(plan.more?.rect).toEqual({ ...plan.stat, ...more });
+  // The health bar is at the foot, with the name and then the stats over it.
+  expect(plan.hp!.y + plan.hp!.height).toBe(info.y + info.height);
+  expect(plan.name.y + plan.name.height).toBeLessThan(plan.hp!.y);
+  expect(plan.stat!.y + plan.stat!.height).toBeLessThan(plan.name.y);
   expect(plan.more?.count).toBe(plan.folded.length);
   expect(plan.folded.length).toBeGreaterThan(0);
   expect(plan.top).toBeGreaterThanOrEqual(90);
@@ -357,6 +362,7 @@ it("leaves a word about a low side's character its picture, clear of the name an
   const plan = {
     name: { x: 200, y: 115, width: 169, height: 22 },
     pills: { x: 200, y: 98, width: 169, height: 14 },
+    stat: null,
     top: 98,
   };
   const { area, avoid } = sideTagRoom(shown, info, 80, plan, 60, "right", true);
@@ -364,6 +370,9 @@ it("leaves a word about a low side's character its picture, clear of the name an
   expect(area).toEqual({ x: 20, y: 23, width: 169, height: 54 });
   expect(avoid[0]).toEqual({ x: 129, y: 55, width: 60, height: 22 });
   expect(avoid).toHaveLength(2);
+  // Nor on its stat chips, which stand over the name.
+  const chips = { x: 200, y: 92, width: 169, height: 18 };
+  expect(sideTagRoom(shown, info, 80, { ...plan, stat: chips }, 60, "right", true).avoid).toHaveLength(3);
   // A tall side has the picture alone, down to where the writing starts.
   const tall = sideTagRoom(shown, info, 80, plan, 60, "right", false);
   expect(tall.avoid).toEqual([]);

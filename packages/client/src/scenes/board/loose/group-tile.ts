@@ -76,11 +76,11 @@ export function drawGroupTile(
       [panel, ...stack.under].map((each) => each.instanceId),
     )[0];
     if (urgent) drawMarkBand(ctx, thumb, urgent);
-    if (copies > 1) badge(ctx, thumb.x + thumb.width, thumb.y, `×${copies}`, dim);
+    if (copies > 1) badge(ctx, thumb, thumb.y, `×${copies}`, dim);
     const counter = panel.counters[0];
     // The first kind's count, and a "+" when it holds other kinds too (the card's hover names them).
     const more = panel.counters.length > 1 ? "+" : "";
-    if (counter) badge(ctx, thumb.x + thumb.width, thumb.y + thumb.height - 14, `${counter.count}${more}`, dim);
+    if (counter) badge(ctx, thumb, thumb.y + thumb.height - 14, `${counter.count}${more}`, dim);
 
     ctx.makeTapTarget(thumb, panel.instanceId, open);
     ctx.frame.hitRects.set(panel.instanceId, thumb);
@@ -94,12 +94,18 @@ export function drawGroupTile(
   drawFoot(ctx, layout.foot, layout.twoLines, `${name} ${cards.length}`, ready);
 }
 
-/** A number on a picture's right corner. */
-function badge(ctx: BoardDrawContext, right: number, top: number, words: string, dim: number): void {
+/** A number on a picture's right corner, left to the open group where the picture is smaller than the number. */
+function badge(ctx: BoardDrawContext, thumb: Rect, top: number, words: string, dim: number): void {
   const { scene } = ctx;
+  const right = thumb.x + thumb.width;
   const g = scene.add.graphics();
   const text = scene.add.text(0, 0, words, { ...textStyle(typeRole.label, surface.ink.hex, dim), fontStyle: "bold" });
   const width = Math.ceil(text.width) + 6;
+  if (width > thumb.width + 4) {
+    text.destroy();
+    g.destroy();
+    return;
+  }
   g.fillStyle(signal.caution.hex, dim).fillRect(right - width, top, width, 14);
   scene.children.bringToTop(text);
   text.setPosition(right - width + 3, top + (14 - text.height) / 2);

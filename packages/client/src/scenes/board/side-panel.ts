@@ -205,7 +205,27 @@ export function drawSide(
   // On the hero's they stand clear of the first player token, which reaches down beside them.
   const besideToken = pillRoom - (low ? Math.max(0, tokenRoom - (info.x - rect.x)) : 0);
   const crowded = low && pills.reduce((sum, pill) => sum + pill.words.length * 8 + 23, 0) > besideToken;
-  const tag = crowded ? null : drawCornerTag(ctx, side, sideTagOf(panel.subtitle, kind), dim, tokenRoom, low);
+  const tiles = options.statsElsewhere ? [] : panel.stats.filter((tile) => tile.label !== "HP");
+  const chipStats = low ? tiles.map(chipStat) : [];
+  const chips = low
+    ? chipRow(
+        { ...info, height: CHIP_ROW.height },
+        chipStats.map((stat) => chipWidth(stat, true)),
+        align,
+      )
+    : null;
+
+  const tagWords = sideTagOf(panel.subtitle, kind);
+  // The top of a low side is its hero's face: the tag goes beside the name, or beside a
+  // short row of stats, where there is room for it.
+  const nameTag = low && kind === "hero" ? nameTagOf(scene, tagWords, dim) : null;
+  const nameRoom = nameTag ? info.width - nameTag.width - NAME_TAG_GAP : 0;
+  const besideNameFits = nameTag !== null && nameFits(scene, sideName(ctx.game, panel, kind), nameRoom);
+  const chipsEnd = Math.max(info.x, ...(chips?.chips ?? []).map((chip) => chip.x + chip.width)) + NAME_TAG_GAP;
+  const besideChips =
+    nameTag !== null && !besideNameFits && !!chips?.more && chipsEnd + nameTag.width + NAME_TAG_GAP <= chips.more.x;
+  if (!besideNameFits && !besideChips) nameTag?.destroy();
+  const tag = crowded || besideNameFits || besideChips ? null : drawCornerTag(ctx, side, tagWords, dim, tokenRoom, low);
   const pile = sidePileParts(side, tag);
   // Nothing is written beside the pile: it would run under it, and lose its presses to it.
   const pileFoot = options.dealt?.length ? pile.rect.y + pile.rect.height : 0;
@@ -215,7 +235,6 @@ export function drawSide(
   ctx.frame.sideTagFeet.set(id, tagFoot);
   const ceiling = Math.max(tagFoot + (options.keepPicture ?? 0), pileFoot, tokenFoot) + 4;
 
-  const tiles = options.statsElsewhere ? [] : panel.stats.filter((tile) => tile.label !== "HP");
   const usual = sideSizes(
     info,
     low ? ceiling + CHIP_ROW.height + STACK_GAP : ceiling,
@@ -223,14 +242,6 @@ export function drawSide(
     align === "right" ? (burst) => lastHangs(tiles, burst) : undefined,
   );
   const sizes = low ? { ...usual, statHeight: CHIP_ROW.height } : usual;
-  const chipStats = low ? tiles.map(chipStat) : [];
-  const chips = low
-    ? chipRow(
-        { ...info, y: info.y + info.height - CHIP_ROW.height, height: CHIP_ROW.height },
-        chipStats.map((stat) => chipWidth(stat, true)),
-        align,
-      )
-    : null;
 
   const firstInfo = scene.children.list.length;
   const name = label(
@@ -245,6 +256,7 @@ export function drawSide(
   name.setStroke(cssOf(surface.ink.hex), 4);
   // Shrunk to the width, then wrapped: a name is never cut.
   let nameSize = sizes.nameSize;
+  if (besideNameFits) while (name.width > nameRoom && nameSize > NAME_TAG_LEAST) name.setFontSize((nameSize -= 1));
   while (name.width > info.width && nameSize > 18) name.setFontSize((nameSize -= 2));
   if (name.width > info.width) name.setWordWrapWidth(info.width).setAlign(align);
 
@@ -282,15 +294,25 @@ export function drawSide(
     nameHeight: Math.ceil(name.height),
     pillsHeight: flow.height,
     blocks,
+    statsOverName: low,
     moreAt: chips?.more ?? null,
   });
 
+  // What the name's line holds: the name, and the tag at its end.
+  const nameReach = besideNameFits && nameTag ? name.width + NAME_TAG_GAP + nameTag.width : name.width;
   ctx.frame.sideStackTops.set(id, plan.top);
-  ctx.frame.tagRooms.set(id, sideTagRoom(hit, info, tagFoot, plan, name.width, align, low));
+  ctx.frame.tagRooms.set(id, sideTagRoom(hit, info, tagFoot, plan, nameReach, align, low));
   paintShade(shade, side, plan.top, pictureFoot, groundColor);
 
   name.setPosition(align === "left" ? info.x : info.x + info.width - name.width, plan.name.y);
   scene.children.bringToTop(name);
+  if (besideNameFits && nameTag) {
+    nameTag.setPosition(info.x + name.width + NAME_TAG_GAP, plan.name.y + (plan.name.height - nameTag.height) / 2);
+    scene.children.bringToTop(nameTag);
+  } else if (besideChips && nameTag && plan.stat) {
+    nameTag.setPosition(chipsEnd, plan.stat.y + (plan.stat.height - nameTag.height) / 2);
+    scene.children.bringToTop(nameTag);
+  }
 
   pills.forEach((pill, index) => {
     const place = flow.places[index]!;
@@ -328,10 +350,13 @@ export function drawSide(
     moreTap = moreTarget(ctx, press, id, plan.folded, blocks);
   }
 
-  if (plan.hp && panel.hp) drawHealth(ctx, plan.hp, panel, kind, dim);
+  if (plan.hp && panel.hp) drawHealth(ctx, plan.hp, panel, kind, dim, low);
   // After the bar: a bonus chip on a large burst reaches up to its foot.
-  if (chips) drawChips(ctx, panel, chipStats, chips.chips, dim);
-  else if (plan.stat) drawBursts(ctx, plan.stat, panel, tiles, sizes.burst, align, dim);
+  if (chips && plan.stat) {
+    const { y } = plan.stat;
+    const slots = chips.chips.map((chip) => ({ ...chip, y }));
+    drawChips(ctx, panel, chipStats, slots, dim);
+  } else if (!chips && plan.stat) drawBursts(ctx, plan.stat, panel, tiles, sizes.burst, align, dim);
 
   const selected = targetState(controller.selection, id) === "selected";
   if (selected) {
@@ -360,7 +385,14 @@ export function drawSide(
       if (crowded) return null;
       if (pileFoot > 0) return besidePile(info, pile.rect, tag, inner, MIN_RING);
       const top = tag ? tag.y + tag.height : rect.y;
-      return besideName(info, { ...plan.name, width: name.width }, top, plan.top, inner, MIN_RING);
+      // The chips stand over the name, and the "+N" at the end of their row.
+      const over = plan.stat ?? plan.name;
+      const reach =
+        plan.more || besideChips
+          ? info.width
+          : Math.max(nameReach, ...chips!.chips.map((at) => at.x + at.width - info.x));
+      const words = { ...plan.name, y: over.y, width: reach, height: plan.name.y + plan.name.height - over.y };
+      return besideName(info, words, top, plan.top, inner, MIN_RING);
     };
     const over: Rect = { x: info.x, y: ceiling, width: info.width, height: gap };
     const free = low && gap < MIN_RING ? lowRoom() : over;
@@ -524,6 +556,25 @@ function slanted(scene: Phaser.Scene, at: Rect, fill: number, dim: number): Phas
   g.fillStyle(fill, dim).fillPoints(vectors(points), true);
   g.lineStyle(2, surface.ink.hex, dim).strokePoints(vectors(points), true, true);
   return g;
+}
+
+/** The tag at the end of a low side's name: small, one part to a line. */
+const NAME_TAG_GAP = 7;
+/** The smallest the name is drawn to make room for it. */
+const NAME_TAG_LEAST = 18;
+
+function nameTagOf(scene: Phaser.Scene, words: string, dim: number): Phaser.GameObjects.Text | null {
+  if (words === "") return null;
+  const caption = label(scene, 0, 0, twoLineTag(words), { ...typeRole.rowTitle, size: 10 }, surface.paper.hex, dim);
+  return caption.setLineSpacing(-1).setStroke(cssOf(surface.ink.hex), 3);
+}
+
+/** Whether a name fits `width` without being drawn smaller than `NAME_TAG_LEAST`. */
+function nameFits(scene: Phaser.Scene, name: string, width: number): boolean {
+  const measure = label(scene, 0, 0, name, { ...typeRole.villainTitle, size: NAME_TAG_LEAST }, surface.paper.hex, 1);
+  const fits = measure.setStroke(cssOf(surface.ink.hex), 4).width <= width;
+  measure.destroy();
+  return fits;
 }
 
 /** "Stage II", or the hero's aspect, at the outer top corner, `inset` further in. Returns where, or null with no words. */
@@ -890,6 +941,7 @@ function drawHealth(
   panel: CharacterPanel,
   kind: "hero" | "villain",
   dim: number,
+  short: boolean,
 ): void {
   const { scene } = ctx;
   const hp = panel.hp!;
@@ -920,7 +972,7 @@ function drawHealth(
     scene,
     0,
     0,
-    ` / ${hpNumber(hp.max)} ${t("board.side.health")}${bonus === 0 ? "" : ` (${bonus > 0 ? "+" : ""}${bonus})`}`,
+    ` / ${hpNumber(hp.max)}${short ? "" : ` ${t("board.side.health")}`}${bonus === 0 ? "" : ` (${bonus > 0 ? "+" : ""}${bonus})`}`,
     { ...typeRole.rowTitle, size: Math.max(11, Math.round(big * 0.55)) },
     surface.paper.hex,
     dim,
