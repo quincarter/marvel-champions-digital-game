@@ -25,6 +25,8 @@ export function drawDiscardBar(
   rect: Rect,
   discard: DiscardChoiceView,
   tone: BarTone = "strip",
+  /** The box is a low one at a phone's foot. */
+  foot = false,
 ): void {
   const { scene, controller } = ctx;
   // "0–6" for Shield Toss's uncapped X, "1" for a fixed count where only *which* card is a decision.
@@ -40,7 +42,13 @@ export function drawDiscardBar(
   };
   const cancel = { label: t("common.cancel"), onClick: () => controller.cancel() };
   if (tone === "box") {
-    drawPromptBox(ctx, rect, { title, lines: [{ text: headline }], primary: confirm, cancel });
+    drawPromptBox(ctx, rect, {
+      title,
+      lines: [{ text: headline }],
+      primary: confirm,
+      cancel,
+      ...(foot ? { beside: true } : {}),
+    });
     return;
   }
   const g = scene.add.graphics();

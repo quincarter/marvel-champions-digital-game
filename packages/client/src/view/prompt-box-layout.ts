@@ -4,7 +4,8 @@
  *
  * The box is at least its own height and keeps its bottom edge: a mode with more to show grows upward. Its buttons are
  * at the bottom right and the progress at the bottom left, or on a row of its own when both do not fit. With `beside`
- * they stand at the right of the title and the lines instead, in a low box as wide as a phone.
+ * they stand at the right of the title and the lines instead, in a low box as wide as a phone, over whatever rows the
+ * mode adds.
  */
 
 import { hit } from "../tokens.js";
@@ -29,13 +30,15 @@ export interface PromptBoxParts {
   readonly progress?: number;
   /** The wanted width of each button at the foot, left to right. */
   readonly buttons: readonly number[];
-  /** The buttons stand beside the words, which keep clear of them. For a box of words and buttons alone. */
+  /** The buttons stand beside the words, which keep clear of them. */
   readonly beside?: boolean;
+  /** Room at the left of the words for a small picture of the card asked about. */
+  readonly lead?: number;
 }
 
 /** The width a box's words have: all of it, or what buttons `buttonsWidth` wide leave beside them. */
-export const promptWordsWidth = (width: number, buttonsWidth = 0): number =>
-  width - PAD * 2 - (buttonsWidth > 0 ? buttonsWidth + PAD : 0);
+export const promptWordsWidth = (width: number, buttonsWidth = 0, lead = 0): number =>
+  width - PAD * 2 - lead - (buttonsWidth > 0 ? buttonsWidth + PAD : 0);
 
 export interface PromptBoxLayout {
   readonly rect: Rect;
@@ -68,28 +71,27 @@ export function promptBoxLayout(box: Rect, parts: PromptBoxParts): PromptBoxLayo
   const footer = (parts.buttons.length > 0 || progress > 0 ? hit.target : 0) + (ownRow ? hit.target : 0);
 
   const words = parts.lines.reduce((sum, height) => sum + height + LINE_GAP, 0);
-  const content =
-    EDGE +
-    parts.title +
-    LINE_GAP +
-    words +
-    (parts.stepper ? hit.target + GAP : 0) +
-    optionRows * optionRow +
-    (footer > 0 && !beside ? LINE_GAP + footer : 0) +
-    EDGE;
-  const height = Math.max(box.height, Math.ceil(content), beside ? hit.target + EDGE * 2 : 0);
+  const rows = (parts.stepper ? hit.target + GAP : 0) + optionRows * optionRow;
+  const head = EDGE + parts.title + LINE_GAP + words + EDGE;
+  const content = beside
+    ? Math.max(head, hit.target + EDGE * 2) + rows
+    : head + rows + (footer > 0 ? LINE_GAP + footer : 0);
+  const height = Math.max(box.height, Math.ceil(content));
   const rect: Rect = { x: box.x, y: box.y + box.height - height, width: box.width, height };
 
   const left = rect.x + PAD;
+  const lead = parts.lead ?? 0;
   let y = rect.y + EDGE;
   const row = (size: number, gap: number): Rect => {
-    const width = beside ? promptWordsWidth(box.width, buttonsWidth) : inner;
-    const placed = { x: left, y, width, height: size };
+    const width = promptWordsWidth(box.width, beside ? buttonsWidth : 0, lead);
+    const placed = { x: left + lead, y, width, height: size };
     y += size + gap;
     return placed;
   };
   const title = row(parts.title, LINE_GAP);
   const lines = parts.lines.map((size) => row(size, LINE_GAP));
+
+  if (beside) y = rect.y + rect.height - rows;
 
   let stepper: PromptBoxLayout["stepper"] = null;
   if (parts.stepper) {
@@ -113,7 +115,7 @@ export function promptBoxLayout(box: Rect, parts: PromptBoxParts): PromptBoxLayo
   }));
   const notes = note > 0 ? options.map((option) => ({ ...option, y: option.y + option.height + 2, height: note })) : [];
 
-  const footerTop = beside ? rect.y + (rect.height - hit.target) / 2 : rect.y + rect.height - EDGE - hit.target;
+  const footerTop = beside ? rect.y + (rect.height - rows - hit.target) / 2 : rect.y + rect.height - EDGE - hit.target;
   let x = rect.x + rect.width - PAD - buttonsWidth;
   const buttons = widths.map((width) => {
     const placed = { x, y: footerTop, width, height: hit.target };

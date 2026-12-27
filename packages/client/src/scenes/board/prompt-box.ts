@@ -11,7 +11,7 @@ import { onTap } from "../../ui/tap.js";
 import { addPressShield } from "../../ui/press-shield.js";
 import { fitText, fitWrapped, McButton, type McButtonOptions } from "../../ui/widgets.js";
 import { appSession } from "../../session.js";
-import type { Rect } from "../../view/layout.js";
+import { CARD_ASPECT, type Rect } from "../../view/layout.js";
 import { promptBoxLayout, promptWordsWidth, type PromptBoxLayout } from "../../view/prompt-box-layout.js";
 import { addBarButton, addBarCancel } from "./bar-stops.js";
 import { focusKey } from "./selection.js";
@@ -50,14 +50,16 @@ export interface BoxPrompt {
   readonly choiceWidth?: number;
   readonly progress?: { readonly text: string; readonly paid: number; readonly pips: number };
   /** The forward button (Pay, Play it, Confirm). `start: false` for one that Start does not press. */
-  readonly primary?: BoxButton & { readonly start?: false };
+  readonly primary?: BoxButton & { readonly start?: false; readonly width?: number };
   /**
    * The way out. `escape: false` for a Decline that does not do what Escape does; `glyph: false` for a box that lies
    * under a panel with a Cancel of its own, where a key hint would float over the dimmed button.
    */
   readonly cancel?: BoxButton & { readonly escape?: false; readonly glyph?: false; readonly width?: number };
-  /** The buttons stand beside the words, for a low box across a phone. */
+  /** The buttons stand beside the words, for a low box across a phone. Its `progress` is pips after the title alone. */
   readonly beside?: true;
+  /** Draws a small picture of the card asked about, at the left of the words. */
+  readonly picture?: (rect: Rect) => void;
   /** Told where the buttons at the foot landed. */
   readonly placed?: (rects: { readonly primary: Rect | null; readonly cancel: Rect | null }) => void;
 }
@@ -69,6 +71,8 @@ const LONG_BUTTON_WIDTH = 200;
 const PIP_RADIUS = 10;
 const PIP_GAP = 6;
 const NOTE_HEIGHT = 16;
+const PICTURE_WIDTH = 32;
+const PICTURE_GAP = 8;
 /** In a low box a title shrinks this far to keep to one line; a longer one takes two. */
 const TITLE_SHRINK = 0.8;
 
@@ -90,11 +94,13 @@ const buttonWidth = (button: BoxButton & { readonly width?: number }): number =>
 const footButtons = (prompt: BoxPrompt): BoxButton[] =>
   [prompt.primary, prompt.cancel].filter((button) => button !== undefined);
 
+const leadOf = (prompt: BoxPrompt): number => (prompt.picture ? PICTURE_WIDTH + PICTURE_GAP : 0);
+
 /** The box's title and lines of words, wrapped to its width and not yet placed. */
 function promptWords(ctx: BoardDrawContext, box: Rect, prompt: BoxPrompt) {
   const { scene } = ctx;
   const foot = footButtons(prompt).reduce((sum, button) => sum + buttonWidth(button), 0);
-  const inner = promptWordsWidth(box.width, prompt.beside ? foot : 0);
+  const inner = promptWordsWidth(box.width, prompt.beside ? foot : 0, leadOf(prompt));
   const inkHex = surface.inkOnHue.hex;
   const title = scene.add.text(0, 0, prompt.title, textStyle(typeRole.barTitle, inkHex)).setLetterSpacing(1);
   if (prompt.beside && title.width * TITLE_SHRINK <= inner) fitWrapped(title, inner, 1, typeRole.barTitle.size);
@@ -139,9 +145,10 @@ export function drawPromptBox(ctx: BoardDrawContext, box: Rect, prompt: BoxPromp
   const { title, asked, lines } = promptWords(ctx, box, prompt);
 
   const choices = prompt.choices ?? [];
-  const progressText = prompt.progress
-    ? scene.add.text(0, 0, prompt.progress.text, textStyle(typeRole.barTitle, inkHex)).setOrigin(0, 0.5)
-    : null;
+  const progressText =
+    prompt.progress && !prompt.beside
+      ? scene.add.text(0, 0, prompt.progress.text, textStyle(typeRole.barTitle, inkHex)).setOrigin(0, 0.5)
+      : null;
   const pips = prompt.progress?.pips ?? 0;
   const progressWidth = progressText ? progressText.width + (pips > 0 ? 10 + pips * (PIP_RADIUS * 2 + PIP_GAP) : 0) : 0;
 
@@ -161,6 +168,7 @@ export function drawPromptBox(ctx: BoardDrawContext, box: Rect, prompt: BoxPromp
       : {}),
     progress: progressWidth,
     buttons: foot.map(buttonWidth),
+    lead: leadOf(prompt),
     ...(prompt.beside ? { beside: true } : {}),
   });
 
@@ -172,6 +180,23 @@ export function drawPromptBox(ctx: BoardDrawContext, box: Rect, prompt: BoxPromp
   ctx.frame.promptBox = rect;
 
   title.setPosition(layout.title.x, layout.title.y);
+  const drawPips = (from: number, y: number): void => {
+    const g = scene.add.graphics();
+    for (let index = 0; index < pips; index += 1) {
+      const x = from + PIP_RADIUS + index * (PIP_RADIUS * 2 + PIP_GAP);
+      if (index < prompt.progress!.paid) g.fillStyle(inkHex, 1).fillCircle(x, y, PIP_RADIUS);
+      else g.lineStyle(2.5, inkHex, 1).strokeCircle(x, y, PIP_RADIUS - 1);
+    }
+  };
+  const pipsWidth = pips * (PIP_RADIUS * 2 + PIP_GAP) - PIP_GAP;
+  if (prompt.beside && pips > 0 && title.displayWidth + 10 + pipsWidth <= layout.title.width)
+    drawPips(title.x + title.displayWidth + 10, title.y + title.displayHeight / 2);
+  prompt.picture?.({
+    x: layout.title.x - leadOf(prompt),
+    y: layout.title.y,
+    width: PICTURE_WIDTH,
+    height: PICTURE_WIDTH / CARD_ASPECT,
+  });
   if (prompt.onTitle) {
     const zone = scene.add
       .zone(layout.title.x, rect.y, layout.title.width, layout.title.y + layout.title.height - rect.y)
@@ -215,13 +240,7 @@ export function drawPromptBox(ctx: BoardDrawContext, box: Rect, prompt: BoxPromp
     const at = layout.progress;
     progressText.setPosition(at.x, at.y + at.height / 2);
     fitText(progressText, at.width, typeRole.barTitle.size);
-    const g = scene.add.graphics();
-    for (let index = 0; index < pips; index += 1) {
-      const x = at.x + progressText.width + 10 + PIP_RADIUS + index * (PIP_RADIUS * 2 + PIP_GAP);
-      const y = at.y + at.height / 2;
-      if (index < prompt.progress!.paid) g.fillStyle(inkHex, 1).fillCircle(x, y, PIP_RADIUS);
-      else g.lineStyle(2.5, inkHex, 1).strokeCircle(x, y, PIP_RADIUS - 1);
-    }
+    drawPips(at.x + progressText.width + 10, at.y + at.height / 2);
   }
 
   let primaryRect: Rect | null = null;
@@ -230,7 +249,7 @@ export function drawPromptBox(ctx: BoardDrawContext, box: Rect, prompt: BoxPromp
     primaryRect = layout.buttons[0]!;
     // A forward button that cannot be pressed yet is an outlined one, greyed: faded red on yellow reads as neither.
     const look = prompt.primary.enabled === false ? outlined() : filled();
-    const { start, ...button } = prompt.primary;
+    const { start, width: _wanted, ...button } = prompt.primary;
     addBarButton(ctx, { ...look, ...button, rect: primaryRect }, { primary: start !== false });
   }
   if (prompt.cancel) {

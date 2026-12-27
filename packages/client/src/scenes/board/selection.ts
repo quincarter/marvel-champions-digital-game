@@ -302,6 +302,16 @@ export function dimAlpha(selection: Selection, id: InstanceId): number {
   return targetState(selection, id) === "unavailable" ? ink.illegal : 1;
 }
 
+/** A payment on a phone's loose cards dims nothing: what pays is lit instead, and the rest is still read. */
+export const tileDim = (selection: Selection, id: InstanceId): number =>
+  selection.kind === "paying" ? 1 : dimAlpha(selection, id);
+
+/** How a loose card on this table dims: a phone's as `tileDim`. */
+export const looseDim = (
+  ctx: { readonly smallScreen: boolean; readonly controller: { readonly selection: Selection } },
+  id: InstanceId,
+): number => (ctx.smallScreen ? tileDim(ctx.controller.selection, id) : dimAlpha(ctx.controller.selection, id));
+
 export const BASIC_TO_KIND: Record<BasicAction, string> = {
   attack: "basicAttack",
   thwart: "basicThwart",

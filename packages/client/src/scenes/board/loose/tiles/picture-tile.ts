@@ -31,7 +31,7 @@ import {
   urgentFirst,
 } from "../../character-panel.js";
 import type { BoardDrawContext } from "../../context.js";
-import { dimAlpha } from "../../selection.js";
+import { tileDim } from "../../selection.js";
 import { skewPath } from "../schemes.js";
 import { attachedPlates, drawAttached, tapAttached } from "./attached.js";
 import { drawTileCounter, drawTileGround, drawTileName, drawTilePlate, drawTileStat } from "./tile-parts.js";
@@ -58,7 +58,7 @@ export function drawPictureTile(
   const { scene, controller } = ctx;
   const id = panel.instanceId;
   const hero = options.hero === true;
-  const dim = dimAlpha(controller.selection, id) * (panel.defeat ? 0.5 : 1);
+  const dim = tileDim(controller.selection, id) * (panel.defeat ? 0.5 : 1);
   const firstDrawn = scene.children.list.length;
   ctx.frame.hitRects.set(id, rect);
   ctx.frame.hoverSizeRects.set(id, rect);

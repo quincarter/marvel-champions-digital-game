@@ -133,6 +133,8 @@ export interface BoardFrame {
   promptBox: Rect | null;
   /** The strip a mode asks in over the hand, on a layout with no prompt box; the key legend stays off it. */
   askStrip: Rect | null;
+  /** The hand of a phone while it stands on a question's box, up over the foot of the table. */
+  raisedHand: Rect | null;
   /** Each pile of facedown encounter cards dealt to a player, drawn this draw: where the hover popover opens on the card back. */
   readonly facedownHovers: FacedownHover[];
   /**
@@ -208,6 +210,7 @@ export const emptyFrame = (): BoardFrame => ({
   barStops: [],
   promptBox: null,
   askStrip: null,
+  raisedHand: null,
   buttons: [],
   rings: [],
   masks: [],
