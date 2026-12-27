@@ -177,7 +177,9 @@ export function legendLayout(items: readonly LegendItem[]): { slots: LegendSlot[
  */
 export function legendRect(card: Rect, size: { width: number; height: number }, viewport: Rect, gap = 4): Rect {
   const above = card.y - gap - size.height;
-  const y = above >= viewport.y ? above : card.y + card.height + gap;
+  // A card that reaches the top of the viewport (a full-height side) has no room over it: the strip lies on its head.
+  const under = card.y <= viewport.y + gap ? viewport.y + gap : card.y + card.height + gap;
+  const y = above >= viewport.y ? above : under;
   const centered = card.x + card.width / 2 - size.width / 2;
   const x = Math.max(viewport.x, Math.min(centered, viewport.x + viewport.width - size.width));
   return { x, y, width: size.width, height: size.height };

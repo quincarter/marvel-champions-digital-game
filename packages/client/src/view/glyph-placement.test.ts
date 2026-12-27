@@ -164,6 +164,8 @@ describe("the focused-card legend", () => {
     });
     expect(legendRect({ x: 5, y: 400, width: 80, height: 110 }, { width: 200, height: 20 }, viewport).x).toBe(0);
     expect(legendRect({ x: 5, y: 10, width: 80, height: 110 }, { width: 200, height: 20 }, viewport).y).toBe(124);
+    const underBar = { x: 0, y: 44, width: 800, height: 556 };
+    expect(legendRect({ x: 700, y: 44, width: 90, height: 500 }, { width: 200, height: 20 }, underBar).y).toBe(48);
   });
 
   it("says what Esc does right now, and offers hold-to-zoom while the zoom is on", () => {

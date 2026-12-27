@@ -2098,6 +2098,8 @@ export const en = {
   "board.pile.encounterDiscard": "DISCARD",
   "board.hand.caption": "hand {limit} · size {size}",
   "board.hand.zones": "Zones",
+  "board.bar.attackWith": "Attack with",
+  "board.bar.thwartWithWho": "Thwart with",
   "board.aim.attack": "Choose a target for {who}'s attack",
   "thwartAmount.plain": "{name} — Thwart {total}",
   "attackAmount.plain": "{name} — Attack {total}",

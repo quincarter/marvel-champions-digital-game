@@ -4,7 +4,10 @@ import type { TargetingPanel } from "./targeting-panel.js";
 import {
   aboveBox,
   cardUnder,
+  cutToFit,
   dimRects,
+  mostlyUnder,
+  sideAbove,
   picksOnTable,
   tableTargetWords,
   type TableTargetingQuestion,
@@ -65,20 +68,22 @@ describe("tableTargetWords", () => {
   it("says the question and why the others cannot be chosen before anything is pointed at", () => {
     expect(tableTargetWords(panel, "Choose who to attack", null)).toEqual({
       title: "Spider-Man — Attack 2",
-      lines: ["Choose who to attack", "Rhino — Guarded."],
+      lines: ["Choose who to attack"],
+      whyNot: ["Rhino — Guarded."],
     });
   });
 
-  it("says the pointed-at target's outcome and warning", () => {
+  it("keeps the question, with the pointed-at target's outcome and warning under it", () => {
     expect(tableTargetWords(panel, "?", id("b")).lines).toEqual([
+      "?",
       "Sandman: Toughness absorbed it.",
       "! Retaliate 1",
-      "Rhino — Guarded.",
     ]);
   });
 
   it("says a barred card's reason once", () => {
-    expect(tableTargetWords(panel, "?", id("r")).lines).toEqual(["Rhino — Guarded."]);
+    const words = tableTargetWords(panel, "?", id("r"));
+    expect([words.lines, words.whyNot]).toEqual([["?", "Rhino — Guarded."], []]);
   });
 });
 
@@ -98,6 +103,29 @@ describe("dimRects", () => {
   });
 });
 
+describe("fitting the box", () => {
+  it("cuts the why-not lines to what fits, saying more was cut", () => {
+    const three = ["a", "b", "c"];
+    expect(cutToFit(three, (kept) => kept.length <= 3)).toBe(three);
+    expect(cutToFit(three, (kept) => kept.length <= 2)).toEqual(["a", "…"]);
+    expect(cutToFit(three, (kept) => kept.length === 0)).toEqual([]);
+  });
+
+  it("counts a card half under the box as under it", () => {
+    const box = { x: 0, y: 100, width: 100, height: 100 };
+    expect(mostlyUnder({ x: 0, y: 60, width: 100, height: 80 }, box)).toBe(true);
+    expect(mostlyUnder({ x: 0, y: 30, width: 100, height: 80 }, box)).toBe(false);
+    expect(mostlyUnder({ x: 200, y: 100, width: 50, height: 50 }, box)).toBe(false);
+  });
+
+  it("stands a side's words above a box that lies under them", () => {
+    const side = { info: { x: 0, y: 100, width: 100, height: 500 } };
+    expect(sideAbove(side, { x: 50, y: 400, width: 100, height: 200 }).info.height).toBe(292);
+    expect(sideAbove(side, { x: 300, y: 400, width: 100, height: 200 })).toBe(side);
+    expect(sideAbove(side, { x: 0, y: 700, width: 100, height: 200 })).toBe(side);
+  });
+});
+
 describe("cardUnder and aboveBox", () => {
   const host = { x: 0, y: 0, width: 100, height: 140 };
   it("takes the smallest card under the point", () => {
@@ -111,7 +139,8 @@ describe("cardUnder and aboveBox", () => {
   });
 
   it("cuts a rect off at the top of a box over its foot", () => {
-    expect(aboveBox(host, { x: 50, y: 100, width: 100, height: 60 }).height).toBe(100);
+    expect(aboveBox(host, { x: 50, y: 100, width: 100, height: 60 })?.height).toBe(100);
+    expect(aboveBox({ x: 60, y: 110, width: 20, height: 30 }, { x: 50, y: 100, width: 100, height: 60 })).toBeNull();
     expect(aboveBox(host, { x: 200, y: 100, width: 100, height: 60 })).toBe(host);
     expect(aboveBox(host, null)).toBe(host);
   });

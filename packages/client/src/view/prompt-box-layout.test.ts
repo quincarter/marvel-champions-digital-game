@@ -74,6 +74,13 @@ describe("the prompt box's foot", () => {
   });
 });
 
+it("keeps the stepper inside a 216px box", () => {
+  const box: Rect = { ...BOX, width: 216 };
+  const layout = promptBoxLayout(box, CASES["an X cost with everything said"]!);
+  for (const rect of parts(layout)) expect(inside(rect, layout.rect)).toBe(true);
+  expect(layout.stepper!.value.width).toBe(64);
+});
+
 it("draws pips only for a plain cost of six or fewer", () => {
   expect(promptPips(3, "3")).toBe(3);
   expect(promptPips(6, "6")).toBe(6);

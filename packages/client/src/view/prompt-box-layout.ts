@@ -85,10 +85,12 @@ export function promptBoxLayout(box: Rect, parts: PromptBoxParts): PromptBoxLayo
   let stepper: PromptBoxLayout["stepper"] = null;
   if (parts.stepper) {
     const at = (x: number, width: number): Rect => ({ x, y, width, height: hit.target });
+    // A narrow box takes the room from the value, not from the two buttons.
+    const value = Math.min(STEP_VALUE, inner - STEP * 2 - GAP * 2);
     stepper = {
       less: at(left, STEP),
-      value: at(left + STEP + GAP, STEP_VALUE),
-      more: at(left + STEP + STEP_VALUE + GAP * 2, STEP),
+      value: at(left + STEP + GAP, value),
+      more: at(left + STEP + value + GAP * 2, STEP),
     };
     y += hit.target + GAP;
   }

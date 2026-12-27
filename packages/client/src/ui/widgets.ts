@@ -565,16 +565,22 @@ export class McButton {
     // No label ever runs past its own control: a button that says
     // "REMOVE THIS SEA" is worse than one that says it a point smaller.
     const room = rect.width - inset - insetRight - (hasValue ? 40 : rect.width <= 44 ? 4 : 16);
-    if (this.#options.wrap && this.#options.wrapFit) {
-      this.#label.setFontSize(type.size).setWordWrapWidth(room).setAlign("center");
-      // A wrapped label that runs taller than its button (three lines in a half-width button) steps down a point at a
-      // time until it fits, never below the caption floor.
-      for (let size = type.size - 1; this.#label.height > rect.height - 4 && size >= CAPTION_FLOOR; size--) {
-        this.#label.setFontSize(size);
-      }
-    } else if (this.#options.wrap) this.#label.setWordWrapWidth(room).setAlign("center");
-    else fitText(this.#label, room, type.size);
+    this.#fitLabel(room);
     this.#value?.setColor(cssOf(s.text, s.textAlpha)).setPosition(rect.x + rect.width - 12, rect.y + rect.height / 2);
+  }
+
+  /** The label in `room` wide: shrunk to one line, or wrapped (and, with `wrapFit`, no taller than the button). */
+  #fitLabel(room: number): void {
+    const { rect, type, wrap, wrapFit } = this.#options;
+    if (!wrap) return void fitText(this.#label, room, type.size);
+    if (wrapFit) this.#label.setFontSize(type.size);
+    this.#label.setWordWrapWidth(room).setAlign("center");
+    if (!wrapFit) return;
+    // A wrapped label that runs taller than its button (three lines in a half-width button) steps down a point at a
+    // time until it fits, never below the caption floor.
+    for (let size = type.size - 1; this.#label.height > rect.height - 4 && size >= CAPTION_FLOOR; size--) {
+      this.#label.setFontSize(size);
+    }
   }
 
   /**
@@ -620,8 +626,7 @@ export class McButton {
       .setColor(cssOf(tintInk, dim))
       .setPosition(rect.x + rect.width / 2 - (hasValue ? 10 : 0) + this.#labelShift, rect.y + rect.height / 2);
     const room = rect.width - (hasValue ? 40 : rect.width <= 44 ? 4 : 20);
-    if (this.#options.wrap) this.#label.setWordWrapWidth(room).setAlign("center");
-    else fitText(this.#label, room, type.size);
+    this.#fitLabel(room);
     this.#value?.setColor(cssOf(tintInk, dim)).setPosition(rect.x + rect.width - 12, rect.y + rect.height / 2);
   }
 
