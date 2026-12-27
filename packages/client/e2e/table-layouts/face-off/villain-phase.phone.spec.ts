@@ -1,6 +1,7 @@
 /** A team's villain phase on the smallest phones: whoever is about to attack, and what they do it to, stay in sight. */
 import { expect, test } from "@playwright/test";
-import { focusRect, settle, trackPageErrors, waitFor, zoneRect } from "../../helpers.js";
+import { activeScenes, focusRect, settle, trackPageErrors, waitFor, zoneRect } from "../../helpers.js";
+import { clickStop } from "../../wave6-helpers-a.js";
 import { gameFacts, openApp, type Rect } from "../../wave6-helpers-b.js";
 import { cast } from "../shared.js";
 import { keepLayout } from "./helpers.js";
@@ -69,3 +70,54 @@ for (const size of [
     expect(sort.y + sort.height, "the hand's Sort is whole").toBeLessThanOrEqual(panel.y);
     expect(errors).toEqual([]);
   });
+
+test("an encounter card's choose one is asked in the panel, with the table in sight over it", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 375, height: 667 });
+  const errors = trackPageErrors(page);
+  await keepLayout(page);
+  await openApp(page, "screen=villain-decision&unlock=all", { landing: "VillainPhaseOverlay" });
+  const offered = () =>
+    page.evaluate(
+      () =>
+        (
+          window as unknown as { __mcVillainPhaseDebug?: { chooseOneIds?(): string[] } }
+        ).__mcVillainPhaseDebug?.chooseOneIds?.() ?? [],
+    );
+  const press = (key: string) => clickStop(page, key, "VillainPhaseOverlay");
+  await press("start");
+  // However many cards turn over first, the question is opened from its notice.
+  const options = await waitFor(async () => {
+    const ids = await offered();
+    if (ids.length > 0) return ids;
+    for (const key of ["flip", "next", "answer"])
+      await clickStop(page, key, "VillainPhaseOverlay", 300).catch(() => {});
+    return null;
+  }, "the question in the panel");
+  expect(options).toHaveLength(2);
+  await settle(page);
+
+  const asked = () => gameFacts<string | null>(page, "(s) => s.game.pendingChoice?.choiceId ?? null");
+  const question = await asked();
+  const panel = await page.evaluate(() =>
+    (window as unknown as { __mcVillainPhaseDebug: { panelRect(): Rect } }).__mcVillainPhaseDebug.panelRect(),
+  );
+  const { villain, hero, scheme } = await cast(page);
+  for (const id of [villain, hero, scheme]) {
+    const card = (await focusRect(page, `card:${id}`))!;
+    expect(card.y + card.height, "the faces and the scheme stay over the panel").toBeLessThanOrEqual(panel.y);
+  }
+
+  // The folded controls open over the steps and close again, and the question waits.
+  await press("menu");
+  await press("log");
+  await page.keyboard.press("Escape");
+  await waitFor(async () => ((await offered()).length > 0 ? true : null), "the question again");
+
+  await press(`option:${options[1]}`);
+  expect(await asked(), "a pick alone answers nothing").toBe(question);
+  await press("confirm");
+  await waitFor(async () => ((await asked()) === question ? null : true), "the answer sent");
+  expect(await activeScenes(page)).toContain("Board");
+  expect(errors).toEqual([]);
+});
