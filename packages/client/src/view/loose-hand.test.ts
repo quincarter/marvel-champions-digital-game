@@ -1,0 +1,92 @@
+import { describe, expect, it } from "vitest";
+import { fanCardAt, liftedRect, looseFan, turnedBounds } from "./loose-hand.js";
+import type { Rect } from "./layout.js";
+
+const AREAS: readonly Rect[] = [
+  { x: 410, y: 768, width: 620, height: 132 },
+  { x: 300, y: 660, width: 500, height: 140 },
+  { x: 10, y: 920, width: 800, height: 170 },
+  { x: 0, y: 0, width: 360, height: 100 },
+];
+const COUNTS = [1, 2, 5, 6, 10, 18];
+
+describe("looseFan", () => {
+  it("keeps every card inside the zone's width and picks none out of reach", () => {
+    for (const area of AREAS) {
+      for (const count of COUNTS) {
+        for (const hang of [true, false]) {
+          const cards = looseFan(area, { count, scroll: false, hang });
+          expect(cards).toHaveLength(count);
+          cards.forEach((card, i) => {
+            const box = turnedBounds(card, card.angle);
+            expect(box.x).toBeGreaterThanOrEqual(area.x - 1);
+            expect(box.x + box.width).toBeLessThanOrEqual(area.x + area.width + 1);
+            expect(Math.abs(card.angle)).toBeLessThanOrEqual(6);
+            // A press on the middle of what shows of a card reaches that card.
+            const rest = { hovered: null, focused: null, floor: 2000 };
+            expect(fanCardAt(cards, card.x + card.seen / 2, card.y + card.height / 3, rest)).toBe(i);
+            // Picked out, it is whole.
+            expect(card.raised.y + card.raised.height).toBeLessThanOrEqual(area.y + area.height + 0.01);
+            expect(card.raised.y).toBeLessThan(card.y);
+            // Nothing picked out reaches past the area's sides, where the caption and Sort button stand.
+            expect(card.raised.x).toBeGreaterThanOrEqual(area.x - 1);
+            expect(card.raised.x + card.raised.width).toBeLessThanOrEqual(area.x + area.width + 1);
+          });
+        }
+      }
+    }
+  });
+
+  it("gives a picked-out card every point that keeps it picked out, its resting foot included", () => {
+    for (const area of AREAS) {
+      const cards = looseFan(area, { count: 6, scroll: false, hang: true });
+      const floor = area.y + area.height;
+      cards.forEach((card, i) => {
+        const owned = liftedRect(card, floor, true);
+        const foot = Math.min(floor, card.y + card.height) - 0.5;
+        expect(foot).toBeLessThanOrEqual(owned.y + owned.height);
+        for (const x of [owned.x + 0.5, card.x + card.width / 2, owned.x + owned.width - 0.5]) {
+          for (const y of [owned.y + 0.5, foot, owned.y + owned.height - 0.5]) {
+            expect(fanCardAt(cards, x, y, { hovered: i, focused: null, floor })).toBe(i);
+          }
+        }
+      });
+    }
+  });
+
+  it("keeps a card picked out by focus alone to its own sides", () => {
+    const area = AREAS[0]!;
+    const cards = looseFan(area, { count: 6, scroll: false, hang: true });
+    const floor = area.y + area.height;
+    cards.forEach((card, i) => {
+      const owned = liftedRect(card, floor, false);
+      expect(owned.x).toBe(card.raised.x);
+      expect(owned.width).toBeCloseTo(card.raised.width);
+      for (const y of [owned.y + 0.5, owned.y + owned.height - 0.5]) {
+        expect(fanCardAt(cards, card.x + card.width / 2, y, { hovered: null, focused: i, floor })).toBe(i);
+      }
+    });
+  });
+
+  it("stays whole above the bottom when it may not run off it", () => {
+    for (const area of AREAS) {
+      for (const card of looseFan(area, { count: 6, scroll: false, hang: false })) {
+        expect(card.y + card.height).toBeLessThanOrEqual(area.y + area.height + 0.01);
+      }
+    }
+  });
+
+  it("keeps card size and runs past the zone when the row scrolls", () => {
+    const area = AREAS[2]!;
+    const few = looseFan(area, { count: 2, scroll: true, hang: false });
+    const many = looseFan(area, { count: 18, scroll: true, hang: false });
+    expect(many[0]!.height).toBeCloseTo(few[0]!.height);
+    expect(many.at(-1)!.x + many.at(-1)!.width).toBeGreaterThan(area.x + area.width);
+  });
+
+  it("gives a sideways card the portrait card's long side as its width", () => {
+    const [portrait, turned] = looseFan(AREAS[0]!, { count: 2, landscape: [false, true], scroll: false, hang: false });
+    expect(turned!.width).toBeCloseTo(portrait!.height);
+    expect(turned!.height).toBeCloseTo(portrait!.width);
+  });
+});

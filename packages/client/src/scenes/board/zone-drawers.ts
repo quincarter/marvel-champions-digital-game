@@ -23,6 +23,8 @@ export interface ZoneDrawers {
   readonly identity: ZoneDrawer;
   readonly playArea: ZoneDrawer;
   readonly team: ZoneDrawer;
+  /** The player's deck and discard, where the layout gives them a place of their own; else the hand draws them. */
+  readonly myPiles?: ZoneDrawer;
 }
 
 export const PANEL_DRAWERS: ZoneDrawers = {

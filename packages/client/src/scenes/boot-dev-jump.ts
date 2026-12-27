@@ -1553,6 +1553,12 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     await startDevPlayAreaOrderGame(params.get("order"), params.get("copies") === "1");
     return { key: SCENES.board, data: {} };
   }
+  // `&fixture=play-area-full` (#659): Iron Man with 30 cards in play (`store/dev-play-area-full-game.ts`).
+  if (screen === "board" && params.get("fixture") === "play-area-full") {
+    const { startPlayAreaFullGame } = await import("../store/dev-play-area-full-game.js");
+    await startPlayAreaFullGame();
+    return { key: SCENES.board, data: {} };
+  }
   if (screen === "board" && params.get("fixture") === "surge") {
     const { startDevSurgeGame } = await import("../store/dev-order-surge-game.js");
     const finish = await startDevSurgeGame();

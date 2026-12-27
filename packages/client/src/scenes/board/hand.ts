@@ -24,6 +24,8 @@ import { FORCED_ACTION_CODE } from "../../view/forced-actions.js";
 import type { IllegalReason } from "../../view/highlights.js";
 import { DEFENSE_LOCKOUT_TAG, isDefenseBarMessage } from "../../view/defense-lockout.js";
 import { handRow, type HandRowLayout } from "../../view/hand-row.js";
+import { looseFan } from "../../view/loose-hand.js";
+import { clipFan, drawFan } from "./loose/hand-fan.js";
 import type { VillainHandTagKind } from "../../view/villain-hand-tags.js";
 import type { Rect } from "../../view/layout.js";
 import { BAR_ROW } from "../../view/payment-bar-layout.js";
@@ -81,11 +83,21 @@ const HAND_CAPTION_HEIGHT = 20;
 const BAR_HEIGHT = BAR_ROW;
 /** Below this much height under a bar there is no room for a card or a pile: the hand row is left out (#1608). */
 const MIN_HAND_ROW = 40;
+/** Above a fan's middle card, for the tags hung over its top edge. */
+const FAN_HEADROOM = 4;
+/**
+ * A fan's caption, Sort button and zone keys stand in a column of their own left of the cards: a card picked out stands
+ * higher than the hand zone, so nothing above the row is clear of it. The cards get the caption row's height back.
+ */
+const FAN_COLUMN = 96;
+/** The narrowest a fanned card's tag is drawn. */
+const MIN_TAG_ROOM = 36;
 
 export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
   const { scene, hand, smallScreen } = ctx;
-  const g = scene.add.graphics();
-  g.fillStyle(surface.ink.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
+  // A loose-cards table has no ground under the hand: the table's own shows.
+  if (!ctx.looseCards)
+    scene.add.graphics().fillStyle(surface.ink.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
 
   // While paying, or choosing a discard cost, the caption line gives way to
   // that mode's bar: the hand is the instrument of the decision, so the count
@@ -105,6 +117,8 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
   const thwartStatChoice = ctx.controller.thwartStatChoice();
   let top = rect.y + HAND_CAPTION_HEIGHT;
   let sortButton: { readonly rect: Rect; readonly container: Phaser.GameObjects.Container } | null = null;
+  // No bar over the hand: a loose-cards table fans it then, and lays it flat while a bar asks something of it.
+  let idle = false;
   if (thwartStatChoice) {
     drawThwartStatBar(ctx, { x: rect.x, y: rect.y, width: rect.width, height: BAR_HEIGHT }, thwartStatChoice);
     top = rect.y + BAR_HEIGHT + 4;
@@ -153,7 +167,12 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
   } else if (discard) {
     drawDiscardBar(ctx, { x: rect.x, y: rect.y, width: rect.width, height: BAR_HEIGHT }, discard);
     top = rect.y + BAR_HEIGHT + 4;
+  } else if (ctx.looseCards) {
+    idle = true;
+    top = rect.y;
+    drawHandColumn(ctx, rect, model);
   } else {
+    idle = true;
     const caption = label(
       scene,
       rect.x + 10,
@@ -201,7 +220,13 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     }
   }
 
-  const inner: Rect = { x: rect.x + 10, y: top, width: rect.width - 20, height: rect.y + rect.height - top - 8 };
+  const left = ctx.looseCards && idle ? FAN_COLUMN + 8 : 10;
+  const inner: Rect = {
+    x: rect.x + left,
+    y: top,
+    width: rect.width - left - 10,
+    height: rect.y + rect.height - top - 8,
+  };
   if (model.handHidden) {
     drawHiddenHand(ctx, inner, model, smallScreen);
     return;
@@ -216,14 +241,26 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     return;
   }
   const fan: false | "expanded" = smallScreen ? "expanded" : false;
+  // Where the table has its own place for the piles (`ctx.myPiles`), they are drawn there with the table's zones.
+  const piles = ctx.myPiles ? "none" : smallScreen ? "stacked" : "flank";
+  const fanned = ctx.looseCards && idle;
   const row = handRow(inner, {
-    handCount: model.hand.length,
+    handCount: fanned ? 0 : model.hand.length,
     tableTiles: payment ? paymentTileCount(payment) : (discard?.helperCards.length ?? 0),
     fan,
-    piles: smallScreen ? "stacked" : "flank",
+    piles,
     landscape: model.hand.map((card) => card.landscape),
   });
-  const { slots } = row;
+  // The fan's foot runs off the screen's own edge, never onto buttons under the hand.
+  const hang = fanned && rect.y + rect.height >= scene.scale.gameSize.height - 24;
+  const bottom = hang ? scene.scale.gameSize.height : rect.y + rect.height - 4;
+  const fanCards = fanned
+    ? looseFan(
+        { x: row.cardArea.x, y: top + FAN_HEADROOM, width: row.cardArea.width, height: bottom - top - FAN_HEADROOM },
+        { count: model.hand.length, landscape: model.hand.map((card) => card.landscape), scroll: smallScreen, hang },
+      )
+    : null;
+  const slots = fanCards ?? row.slots;
   // The small-screen hand's whole strip takes a sideways drag once it scrolls, not only its cards: a finger that starts
   // in a gap or above a short card still scrolls the hand. Made before the cards and table tiles, so each keeps its own
   // press.
@@ -234,7 +271,11 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
   else if (discard && discard.helperCards.length > 0) drawHelperDiscardTable(ctx, row, discard);
 
   const rowRight = slots.reduce((max, slot) => Math.max(max, slot.x + slot.width), row.cardArea.x);
-  hand.measure(row.cardArea, rowRight);
+  // A tilted card at the end reaches a little past its slot.
+  hand.measure(
+    row.cardArea,
+    fanCards && smallScreen && rowRight > row.cardArea.x + row.cardArea.width ? rowRight + 12 : rowRight,
+  );
   if (dragSurface && hand.canScroll) {
     dragSurface.setInteractive();
     bindDragSurface(scene, dragSurface, hand.drag);
@@ -258,8 +299,57 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     });
   };
   const drawnAt = hand.scrollX;
-  drawCards(drawnAt);
+  if (!fanCards) drawCards(drawnAt);
   ctx.handShuffle.drawn(places, now, drawnAt);
+  if (fanCards) {
+    // A card picked out by focus lies over the left of the next one, whose tag keeps to the rest.
+    const focused = model.hand.findIndex((card) => card.instanceId === ctx.focusedCard);
+    const under = fanCards[focused];
+    // Presses are clipped only where the row scrolls: an unscrolled fan's outer cards lean past the card area.
+    const clip = hand.canScroll ? { x: row.cardArea.x, y: 0, width: row.cardArea.width, height: bottom } : null;
+    if (clip) ctx.frame.handStrip.push({ ...clip, y: rect.y, height: rect.height });
+    const drawn = drawFan(
+      ctx,
+      model.hand.map((card, index) => {
+        const slot = fanCards[index]!;
+        const x = places.get(card.instanceId) ?? slot.x;
+        const at = { ...slot, x, raised: { ...slot.raised, x } };
+        return {
+          id: card.instanceId,
+          card: at,
+          draw: ctx.motion.isArriving(card.instanceId)
+            ? undefined
+            : (rectAt: Rect) => {
+                // Opaque under a dimmed card, or the card it laps shows through it.
+                fillCardShape(scene.add.graphics().fillStyle(surface.ink.hex, 1), rectAt);
+                drawHandCard(ctx, rectAt, card, null, null, clip, {
+                  seen: slot.seen,
+                  covered: under && index === focused + 1 ? Math.max(0, under.width - under.seen) + 8 : 0,
+                  foot: bottom,
+                });
+              },
+        };
+      }),
+      drawnAt,
+    );
+    drawn.place(drawnAt);
+    if (hand.canScroll) {
+      clipFan(ctx, [drawn.layer, ...ctx.frame.handTagLayer], row.cardArea);
+      const hint = drawHandScrollHint(
+        scene,
+        row.cardArea,
+        { ...rect, y: top, height: rect.y + rect.height - top },
+        hand,
+        drawnAt,
+      );
+      hand.attach((scrollX) => {
+        drawn.place(scrollX);
+        hint(scrollX);
+      });
+    }
+    if (!ctx.myPiles) drawMyPiles(ctx, row, model);
+    return;
+  }
 
   const before = scene.children.list.length;
   // The small-screen hand's clipped strip (the mask below): a card takes presses only where it shows.
@@ -318,7 +408,7 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
   // and its press area stops above the cards, so it never takes a card's tap.
   if (sortButton) scene.children.bringToTop(sortButton.container);
 
-  drawMyPiles(ctx, row, model);
+  if (!ctx.myPiles) drawMyPiles(ctx, row, model);
 }
 
 /**
@@ -360,6 +450,51 @@ function drawHandSort(
 }
 
 /**
+ * What the flat hand's caption row says and offers, stacked down the left of a fanned hand (`FAN_COLUMN`): the hand's
+ * size, its Sort button, the zone keys and a Forced Action still owed.
+ */
+function drawHandColumn(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
+  const { scene, smallScreen } = ctx;
+  const x = rect.x + 6;
+  const width = FAN_COLUMN - 6;
+  const words = model.handHidden
+    ? t(model.handHiddenByPeril ? "hand.hiddenPeril" : "hand.hidden", { count: model.handLimit })
+    : t("board.hand.caption", { limit: model.handLimit, size: model.myHandSize });
+  const caption = label(scene, x, rect.y + 4, words.replace(" · ", "\n"), typeRole.label, surface.paper.hex, ink.label);
+  caption.setWordWrapWidth(width, true);
+  let y = caption.y + caption.height + 6;
+  if (!model.handHidden && model.hand.length >= 2) {
+    const order = appSession().settings.handOrder;
+    const chip: Rect = { x, y, width, height: 32 };
+    const button = new McButton(scene, {
+      kind: "secondary",
+      // On two lines, what it does over the order it shows.
+      label: t("board.playArea.sort", {
+        order: t(order === "played" ? "board.hand.sort.played" : `board.playArea.sort.${order}`),
+      }).replace(": ", ":\n"),
+      type: typeRole.label,
+      rect: chip,
+      onClick: ctx.stepHandOrder,
+    });
+    ctx.frame.buttons.push(button);
+    ctx.frame.focusRects.set(focusKey({ kind: "handSort" }), chip);
+    y += chip.height + 6;
+  }
+  if (glyphsFitLayout(smallScreen)) {
+    const word = label(scene, 0, 0, t("board.hand.zones"), typeRole.label, surface.paper.hex, ink.label).setOrigin(
+      0,
+      0.5,
+    );
+    ctx.hints.inline(x, y + 8, ["zonePrevious", "zoneNext"], 14, { word });
+    y += 22;
+  }
+  const endTurn = ctx.marks?.basics.find((basic) => basic.action === "endTurn");
+  if (!smallScreen && endTurn?.code === FORCED_ACTION_CODE && endTurn.reason) {
+    scene.add.text(x, y, endTurn.reason, textStyle(typeRole.label, signal.caution.hex)).setWordWrapWidth(width, true);
+  }
+}
+
+/**
  * A hand that is not this device's to read (a room game's other seat, #887): the caption says so and the cards are
  * backs with their count. Nothing here is a tap target or a hover, so the hand cannot be opened, inspected or played.
  */
@@ -369,17 +504,25 @@ function drawHiddenHand(ctx: BoardDrawContext, inner: Rect, model: BoardModel, s
     handCount: model.handLimit,
     tableTiles: 0,
     fan: false,
-    piles: smallScreen ? "stacked" : "flank",
+    piles: ctx.myPiles ? "none" : smallScreen ? "stacked" : "flank",
   });
   const key = ctx.art.request(scene, CARD_BACKS.player);
-  for (const slot of row.slots) {
+  const back = (slot: Rect): void => {
     const g = scene.add.graphics();
     fillCardShape(g.fillStyle(surface.ink.hex, 1), slot, 1);
     fillCardShape(g.fillStyle(surface.parchment.hex, 1), slot);
     drawArt(scene, key, slot, { fit: "cover" });
     strokeCardShape(g.lineStyle(1, surface.paper.hex, 0.9), slot, 0.5);
-  }
-  drawMyPiles(ctx, row, model);
+  };
+  if (ctx.looseCards) {
+    const cards = looseFan(row.cardArea, { count: model.handLimit, scroll: false, hang: false });
+    drawFan(
+      ctx,
+      cards.map((card) => ({ id: null, card, draw: back })),
+      0,
+    );
+  } else row.slots.forEach(back);
+  if (!ctx.myPiles) drawMyPiles(ctx, row, model);
 }
 
 /**
@@ -663,8 +806,11 @@ function drawHandCard(
   payment: PaymentView | null,
   discard: DiscardChoiceView | null = null,
   clip: Rect | null = null,
+  /** In a fan: the width left of the next card, and the height below which the card is off the screen. */
+  shown: { readonly seen: number; readonly covered: number; readonly foot: number } | null = null,
 ): void {
   const { scene } = ctx;
+  const seen = Math.min(slot.width, shown?.seen ?? slot.width);
   const { spent, subject, alpha } = paintHandSlot(ctx, slot, card, payment, discard);
   const source = payment?.sources.find((candidate) => candidate.instanceId === card.instanceId);
 
@@ -721,7 +867,9 @@ function drawHandCard(
           return card.from ? { text: card.from, ground: accent.heroRed.hex } : null;
         })();
   // A narrow slot (a phone's) gets the compact tag, never none: the payment order is the point of it.
-  if (tag && (slot.width >= 70 || (payment && slot.width >= 36))) {
+  // Under a picked-out neighbour, or packed very tight, too little of the card shows to read a tag: it is left off.
+  const tagRoom = seen - (shown?.covered ?? 0) - 6 - 8;
+  if (tag && (slot.width >= 70 || (payment && slot.width >= 36)) && (!shown || tagRoom >= MIN_TAG_ROOM)) {
     // The card being paid for keeps its printed name in view: on a narrow slot its tag sits on the bottom edge.
     const atBottom = payment !== null && subject && isCompactTag(slot.width);
     // Inside the card during payment or a discard choice: that mode's own bar
@@ -732,7 +880,7 @@ function drawHandCard(
     const inside = payment || discard || ctx.controller.selection.kind !== "idle";
     const tagText = scene.add
       .text(
-        slot.x + slot.width - 3,
+        slot.x + seen - 3,
         atBottom ? slot.y + slot.height - 4 : inside ? slot.y + 4 : slot.y + 6,
         caseOf(typeRole.label, tag.text),
         textStyle(typeRole.label, tag.ground === signal.caution.hex ? surface.inkOnHue.hex : surface.paper.hex),
@@ -741,11 +889,13 @@ function drawHandCard(
       .setAlign("right")
       .setPadding(4, 2, 4, 2)
       .setBackgroundColor(cssOf(tag.ground));
-    fitHandTag(tagText, slot.width - 6 - 8);
+    fitHandTag(tagText, tagRoom);
     ctx.frame.handTags.push(tagText);
   }
   drawPriceChip(scene, inner, card, alpha);
-  drawCountChip(scene, inner, card, alpha);
+  // Clear of the screen's edge where the card's foot runs off it.
+  const onScreen = shown ? Math.min(inner.height, shown.foot - inner.y) : inner.height;
+  drawCountChip(scene, { ...inner, width: Math.min(inner.width, seen), height: onScreen }, card, alpha);
   if (!payment && !discard) drawTeamUpTag(ctx, slot, card, tag !== null);
 
   if (spent) {

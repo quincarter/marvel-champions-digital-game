@@ -88,6 +88,8 @@ export interface BoardFrame {
    * log), so the table's own scroll at a larger Card size leaves them alone.
    */
   readonly innerScroll: Rect[];
+  /** Where a fanned hand's cards stand and how far they are tilted, so a drawn card's ghost lands as it lies. */
+  readonly handTurns: Map<InstanceId, { readonly rect: Rect; readonly angle: number }>;
   /** The small-screen hand's clipped strip this draw (empty elsewhere): where a hand card shows and takes presses. */
   readonly handStrip: Rect[];
   /**
@@ -150,6 +152,7 @@ export const emptyFrame = (): BoardFrame => ({
   playAreaHeader: { right: null },
   statRects: new Map(),
   pileRects: new Map(),
+  handTurns: new Map(),
   handStrip: [],
   handTags: [],
   handTagLayer: [],

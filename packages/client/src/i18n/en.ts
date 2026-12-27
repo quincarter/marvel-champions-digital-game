@@ -2075,6 +2075,7 @@ export const en = {
   "board.pile.deck": "deck",
   "board.pile.discard": "discard",
   "board.pile.discardShort": "disc.",
+  "board.pile.loose.used": "used",
   "board.pile.top": "top",
   "board.pile.topCard": "top card",
   "board.pile.discardPile": "Discard pile",

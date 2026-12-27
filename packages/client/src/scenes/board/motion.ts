@@ -1221,7 +1221,8 @@ export class BoardMotion {
 
   /** A draw's rects as of this frame: the slot it is flying to and the deck it leaves, where either is drawn. */
   #retargeted(travel: Travel, live: BoardFrame, perspectiveId: PlayerId | null): Travel {
-    const to = live.hitRects.get(travel.instanceId) ?? travel.to;
+    // A tilted card's hit rect is the box around it: the ghost takes the card's own size.
+    const to = live.handTurns.get(travel.instanceId)?.rect ?? live.hitRects.get(travel.instanceId) ?? travel.to;
     const from =
       (perspectiveId !== null ? live.pileRects.get(pileKey("deck", perspectiveId)) : undefined) ?? travel.from;
     return { ...travel, from, to };
@@ -1252,6 +1253,8 @@ export class BoardMotion {
       // A draw is aimed at where its slot and its deck are *now*: the hand moves when the villain phase docks beside
       // the table, and a ghost flown to the slot's old place would land beside the card it carries.
       const travel = planned.draw ? this.#retargeted(planned, live, perspectiveId) : planned;
+      // Into a fanned hand, the ghost turns as it flies, to land as the card will lie.
+      const tilt = travel.draw ? (live.handTurns.get(travel.instanceId)?.angle ?? 0) : 0;
       // A draw waits its turn in the line: its card is still on the deck, and its slot stays empty meanwhile.
       const elapsed = now - startedAt - travel.delayMs;
       if (elapsed < 0) continue;
@@ -1295,7 +1298,7 @@ export class BoardMotion {
         [...(image ? [image] : []), ghost],
       );
       container.setScale(lerp(1, scaleTo.x, progress), lerp(1, scaleTo.y, progress));
-      container.setDepth(900);
+      container.setDepth(900).setAngle(lerp(0, tilt, progress));
 
       scene.tweens.add({
         targets: container,
@@ -1303,6 +1306,7 @@ export class BoardMotion {
         y: toCenter.y,
         scaleX: scaleTo.x,
         scaleY: scaleTo.y,
+        angle: tilt,
         duration: remaining,
         ease: "Quad.easeOut",
         onComplete: () => container.destroy(),

@@ -2951,6 +2951,7 @@ export class BoardScene extends Phaser.Scene {
     if (zones.team) draw.team(ctx, zones.team, model);
     this.#rowWheelRect = zones.playArea && this.#playAreaScroll.row.canScroll ? zones.playArea : null;
     if (scrolling) {
+    if (layout.zones.myPiles) draw.myPiles?.(ctx, layout.zones.myPiles, model);
       this.#drawScrollBands(layout);
       drawTopBand();
     } else {
@@ -4658,13 +4659,22 @@ export class BoardScene extends Phaser.Scene {
     return !fullyInWindow(rect, layout.tableWindow);
   }
 
-  /** Keyboard or pad focus moved onto a table card that is scrolled out of view: scroll it in. */
+  /** Keyboard or pad focus moved onto a table card or pile that is scrolled out of view: scroll it in. */
   #revealFocus(): void {
     const layout = this.#layout;
     const focus = this.#focus;
-    if (!layout || layout.maxScroll <= 0 || focus?.kind !== "card" || this.#focusRegion !== "board") return;
+    if (!layout || layout.maxScroll <= 0 || !focus || this.#focusRegion !== "board") return;
+    // Piles lying on the table's own ground scroll with it, as cards do.
+    const pile =
+      layout.looseCards === true &&
+      (focus.kind === "victoryDisplay" ||
+        focus.kind === "scenarioArea" ||
+        (focus.kind === "discard" && layout.zones.myPiles !== null));
+    if (focus.kind !== "card" && !pile) return;
     const rect = this.#frame.focusRects.get(focusKey(focus));
-    if (!rect || !this.#hiddenByScroll(focus.instanceId, rect)) return;
+    if (!rect) return;
+    if (focus.kind === "card" ? !this.#hiddenByScroll(focus.instanceId, rect) : fullyInWindow(rect, layout.tableWindow))
+      return;
     this.#scrollTableTo(revealScroll(layout.scrollY, rect, layout.tableWindow, layout.maxScroll));
   }
 

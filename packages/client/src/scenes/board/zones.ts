@@ -9,7 +9,6 @@ import { ringDiameterFor, rowRings } from "../../view/team-up-layout.js";
 import type Phaser from "phaser";
 import type { InstanceId, PlayerId } from "@mc/engine";
 import { drawArt } from "../../art/card-art.js";
-import { CARD_BACKS, type ArtSource } from "../../art/art-source.js";
 import { accent, ink, pileRunOut, signal, status, surface, typeRole } from "../../tokens.js";
 import { cssOf, skin, textStyle } from "../../ui/theme.js";
 import { appSession } from "../../session.js";
@@ -19,7 +18,6 @@ import type {
   CharacterPanel,
   EnvironmentPanel,
   FormCardGroup,
-  ScenarioDeckPanel,
   SetAsidePanel,
   SeatRow,
   SeparateDeckPile,
@@ -62,10 +60,8 @@ import {
   attachmentChipText,
   compactVillainNote,
   counterNote,
-  scenarioAreaTag,
   type ScenarioPlayAreaPanel,
 } from "../../view/board-model.js";
-import { scenarioAreaLabel } from "../../view/scenario-area-pile.js";
 import { FOOT_STRIP_HEIGHT, footStripLayout } from "../../view/foot-strip-layout.js";
 import {
   CHIP_GAP,
@@ -118,7 +114,9 @@ import {
 } from "../../view/encounter-pile-layout.js";
 import { bandHeightWithMinions, MINION_ROW_MIN_HEIGHT } from "../../view/enemies-band.js";
 import { pileKey, type BoardDrawContext, type BoardFrame } from "./context.js";
-import { drawDeckLeftGlyph, drawPile, tintRunOut } from "./piles.js";
+import { drawPile, tintRunOut } from "./piles.js";
+import { bindPile } from "./bind-pile.js";
+import { encounterPilesOf } from "../../view/loose-piles.js";
 import { drawDealtPile } from "./dealt-pile.js";
 import { dealtPileParts, dealtWords } from "../../view/dealt-pile.js";
 import { addTapTarget } from "./tap-target.js";
@@ -1211,114 +1209,17 @@ export function drawEncounter(
   setAsideBox: Rect | null = null,
 ): void {
   const { scene } = ctx;
-  type Pile = {
-    readonly kind:
-      | "encounterDeck"
-      | "encounterDiscard"
-      | "scenarioArea"
-      | "scenarioDeck"
-      | "scenarioDiscard"
-      | "victoryDisplay";
-    readonly name: string;
-    readonly count: number;
-    /** What the count chip reads when it is not the bare count: a scenario area's "3/5" against its limit. */
-    readonly countLabel?: string;
-    readonly art: ArtSource | null;
-    readonly instanceId: InstanceId | null;
-    /** Every card in the pile, for a tap to open browsable through — only a scenario area needs more than one. */
-    readonly siblings: readonly InstanceId[];
-    /** A pile that fans out on a tap (`ctx.openPile`) names itself here; absent, the tap opens the top card. */
-    readonly pileTitle?: string;
-    /** A scenario area's name in the engine's state (`ctx.openScenarioArea`). */
-    readonly areaName?: string;
-  };
-  // The pile column is narrow (the same width "ENC DECK"/"DISCARD" are tuned for), so a scenario deck's own
-  // printed name ("Infinity Stone") is abbreviated to its last word rather than shown in full — "STONE DECK", not
-  // "INFINITY STONE DECK" overlapping the count chip.
-  const scenarioDeckPiles = (deck: ScenarioDeckPanel): readonly Pile[] => {
-    const short = deck.name.trim().split(/\s+/).at(-1) ?? deck.name;
-    return [
-      {
-        kind: "scenarioDeck",
-        name: t("board.pile.scenarioDeck", { name: short.toUpperCase() }),
-        count: deck.deckCount,
-        art: CARD_BACKS.encounter,
-        instanceId: null,
-        siblings: [],
-      },
-      // The show deck has no discard pile: no slot for one, so nothing on the table suggests a card can go there.
-      ...(deck.hasDiscard
-        ? [
-            {
-              kind: "scenarioDiscard" as const,
-              name: t("board.pile.scenarioDiscard", { name: short.toUpperCase() }),
-              count: deck.discardCount,
-              art: deck.discardTopArt,
-              instanceId: deck.discardTopInstanceId,
-              siblings: deck.discard,
-              pileTitle: t("board.pile.scenarioDiscardTitle", {
-                name: `${short.charAt(0).toUpperCase()}${short.slice(1)}`,
-              }),
-            },
-          ]
-        : []),
-    ];
-  };
-  const piles: readonly Pile[] = [
-    {
-      kind: "encounterDeck",
-      name: t("board.pile.encounterDeck"),
-      count: model.encounterPiles.deck,
-      art: model.encounterDeckTopArt ?? CARD_BACKS.encounter,
-      instanceId: model.encounterDeckTopInstanceId,
-      siblings: [],
-    },
-    {
-      kind: "encounterDiscard",
-      name: t("board.pile.encounterDiscard"),
-      count: model.encounterPiles.discard,
-      art: model.encounterDiscardTop,
-      instanceId: model.encounterDiscardTopInstanceId,
-      siblings: model.encounterDiscard,
-    },
-    ...model.scenarioDecks.flatMap(scenarioDeckPiles),
-    ...model.scenarioAreas.map((area): Pile => ({
-      kind: "scenarioArea",
-      name: scenarioAreaLabel(area.name).toUpperCase(),
-      count: area.count,
-      countLabel: scenarioAreaTag(area),
-      art: area.topArt,
-      instanceId: area.instanceIds.at(-1) ?? null,
-      siblings: [...area.instanceIds].reverse(),
-      areaName: area.name,
-    })),
-    // Most games never send a card here, so the pile only takes a slot from the column once one has.
-    ...(model.victoryDisplay.length > 0
-      ? [
-          {
-            kind: "victoryDisplay" as const,
-            name: t("board.pile.victory"),
-            count: model.victoryDisplay.length,
-            art: model.victoryDisplayTop,
-            instanceId: model.victoryDisplay[0]!,
-            siblings: model.victoryDisplay,
-            pileTitle: t("board.pile.victoryDisplay"),
-          },
-        ]
-      : []),
-  ];
+  const piles = encounterPilesOf(model, {
+    deck: t("board.pile.encounterDeck"),
+    discard: t("board.pile.encounterDiscard"),
+  });
   // The set-aside footer (MojoMania's genre sets) is one line the board placed beside the column (`splitSetAside`);
   // the piles keep the column whole.
   const slots = encounterPileSlots(rect, piles.length);
   if (model.setAside && setAsideBox) drawSetAside(scene, setAsideBox, model.setAside);
-  piles.forEach(({ kind, name, count, countLabel, art, instanceId, siblings, pileTitle, areaName }, index) => {
+  piles.forEach((pile, index) => {
+    const { kind, name, count, countLabel, art } = pile;
     const box: Rect = slots[index]!;
-    // A card revealed from the deck or discarded to the pile travels from or to this box itself, not the whole
-    // column. A scenario area or scenario deck is not a travel-animation anchor yet — no printed effect moves a
-    // card there with a motion this app plays — so only the two encounter piles and the victory display register one.
-    if (kind === "encounterDeck" || kind === "encounterDiscard" || kind === "victoryDisplay")
-      ctx.frame.pileRects.set(pileKey(kind), box);
-    if (kind === "victoryDisplay") ctx.frame.focusRects.set(focusKey({ kind: "victoryDisplay" }), box);
     const g = scene.add.graphics();
     if (count > 0) paintCardPanel(g, box, "rest");
     else paintPanel(g, box, "quiet", "unavailable");
@@ -1408,35 +1309,7 @@ export function drawEncounter(
       fitText(boost, card.width - 12, 12);
     }
 
-    // Every pile with a card in it is readable, the deck's own facedown top included (D08's own subtitle: "any
-    // card, anywhere, including facedown counts") — Inspect already draws the honest "facedown" face for it via
-    // `faceVisible`; this box only had no tap target to reach that with. A scenario area opens every card it
-    // holds, not only the top one — it's a shared, faceup zone, closer to the discard than to a deck.
-    const listsLeft = kind === "encounterDeck" && ctx.deckLeftTabs().includes("encounter");
-    if (listsLeft && ctx.deckLeftTabs()[0] === "encounter") drawDeckLeftGlyph(ctx, box);
-    if (count > 0 && instanceId) {
-      ctx.frame.hitRects.set(instanceId, box);
-      if (areaName) ctx.frame.focusRects.set(focusKey({ kind: "scenarioArea", name: areaName }), box);
-      const open = (): void => ctx.inspect(instanceId, siblings.length > 0 ? siblings : undefined);
-      // A discard pile, the victory display or a scenario area fans out; a hold still reads the top card.
-      addTapTarget(scene, box, {
-        onTap:
-          kind === "encounterDiscard"
-            ? () => ctx.openPile(t("board.pile.encounterDiscardPile"), siblings)
-            : kind === "scenarioArea"
-              ? () => ctx.openScenarioArea(areaName!)
-              : pileTitle
-                ? () => ctx.openPile(pileTitle, siblings)
-                : listsLeft
-                  ? () => ctx.openDeckLeft("encounter")
-                  : open,
-        onInspect: open,
-      });
-    } else if (listsLeft) {
-      // An empty deck can still have cards dealt facedown out of it.
-      const left = (): void => ctx.openDeckLeft("encounter");
-      addTapTarget(scene, box, { onTap: left, onInspect: left });
-    }
+    bindPile(ctx, box, pile);
   });
 }
 

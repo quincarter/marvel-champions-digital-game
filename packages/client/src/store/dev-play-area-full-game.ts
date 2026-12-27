@@ -1,0 +1,86 @@
+/**
+ * The `?screen=board&fixture=play-area-full` dev jump (`scenes/boot-dev-jump.ts`): Iron Man with every upgrade of his,
+ * his allies and a row of supports in play at once, as a player reported doing (#659). For checking that a full
+ * play area stays readable and every card in it can be reached.
+ *
+ * A state edit made once before the game starts (`DevStateHost`): his deck's cards become the ones in `FULL`.
+ */
+import type { AnyCard } from "@mc/content";
+import type { GameState, InstanceId } from "@mc/engine";
+import { POOL_CARDS, POOL_DEPS } from "../content/pool.js";
+import { DevStateHost } from "../engine/dev-state-host.js";
+import type { SessionConfig } from "../engine/host.js";
+import { LocalEngineHost } from "../engine/local-host.js";
+import { appSession, useDevHost } from "../session.js";
+import { nextTurn } from "./dev-game-steps.js";
+import { SessionStore } from "./session-store.js";
+
+export const PLAY_AREA_FULL_CONFIG: SessionConfig = {
+  scenarioId: "rhino",
+  difficulty: "standard",
+  players: [{ starterDeckId: "core-iron-man-aggression" }],
+  seed: 7,
+};
+
+/** Arc Reactor, Mark V Armor, Mark V Helmet, and two each of Powered Gauntlets and Rocket Boots. */
+const IRON_MAN_UPGRADES = ["01035", "01036", "01037", "01038", "01038", "01039", "01039"];
+
+/** The first `count` cards of a type that any hero can put in a deck, one of each name. */
+function anyDeckCards(type: AnyCard["type"], count: number): readonly string[] {
+  const names = new Set<string>();
+  const picked: string[] = [];
+  for (const card of POOL_CARDS) {
+    if (picked.length === count) break;
+    if (card.type !== type || !("aspect" in card) || names.has(card.name)) continue;
+    names.add(card.name);
+    picked.push(card.id);
+  }
+  return picked;
+}
+
+/** What is in play, mixed as a long game leaves it: the types are not in order. */
+export function fullPlayArea(): readonly string[] {
+  const upgrades = [...IRON_MAN_UPGRADES, ...anyDeckCards("upgrade", 9)];
+  const supports = anyDeckCards("support", 10);
+  // As many as the ally limit lets him keep with these supports in play.
+  const allies = anyDeckCards("ally", 4);
+  return upgrades.flatMap((id, index) => [id, supports[index], allies[index]].filter((at) => at !== undefined));
+}
+
+/** The game before its first turn, with the cards already in play. */
+export async function playAreaFullState(): Promise<GameState> {
+  const probe = new SessionStore(new LocalEngineHost());
+  await probe.start(PLAY_AREA_FULL_CONFIG);
+  const game = probe.state.game!;
+  const codes = fullPlayArea();
+  const cards = new Map(POOL_CARDS.map((card) => [card.id as string, card]));
+  const seat = game.players[0]!;
+  const played: readonly InstanceId[] = seat.deck.slice(0, codes.length);
+  return {
+    ...game,
+    cardPool: { ...game.cardPool, ...Object.fromEntries(codes.map((code) => [code, cards.get(code)!])) },
+    instances: {
+      ...game.instances,
+      ...Object.fromEntries(
+        played.map((id, index) => [
+          id,
+          {
+            ...game.instances[id]!,
+            cardId: codes[index]! as AnyCard["id"],
+            faceup: true,
+            // Every third one has been used, so "ready" counts have something to count.
+            exhausted: index % 3 === 2,
+          },
+        ]),
+      ),
+    },
+    players: [{ ...seat, deck: seat.deck.slice(codes.length), playArea: [...seat.playArea, ...played] }],
+  };
+}
+
+export async function startPlayAreaFullGame(): Promise<void> {
+  useDevHost(new DevStateHost(await playAreaFullState(), POOL_DEPS));
+  const store = appSession().store;
+  await store.start(PLAY_AREA_FULL_CONFIG);
+  await nextTurn(store);
+}

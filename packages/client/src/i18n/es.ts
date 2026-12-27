@@ -2107,6 +2107,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "board.pile.deck": "mazo",
   "board.pile.discard": "descarte",
   "board.pile.discardShort": "desc.",
+  "board.pile.loose.used": "usadas",
   "board.pile.top": "arriba",
   "board.pile.topCard": "carta superior",
   "board.pile.discardPile": "Pila de descartes",
