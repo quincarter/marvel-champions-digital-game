@@ -246,7 +246,7 @@ import { setPeekBarGrowth } from "../view/peek-banner.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
 import { chooseTableLayout, currentTableLayout } from "../table-layouts/index.js";
 import type { TablePart } from "../table-layouts/table-layout.js";
-import { tableViewOffered } from "../view/table-view-model.js";
+import { tableLayoutFor, tableViewOffered } from "../view/table-view-model.js";
 import { TableSwap } from "./board/table-swap.js";
 import { layoutPicksLanded } from "./table-view/layout-pick.js";
 import type { ChoiceOverlay } from "./choice.js";
@@ -713,7 +713,7 @@ export class BoardScene extends Phaser.Scene {
   #rowWheelRect: Rect | null = null;
   /** The settings the last draw used: a change (Settings opened from Pause) redraws the table under them. */
   #drawnSettings: Settings | null = null;
-  /** The saved table layout this table shows or is switching to (`Settings.tableLayout`). */
+  /** The saved table layout this table shows or is switching to (`tableLayoutFor`). */
   #tableLayout: string | null = null;
   #layoutPicks = 0;
   readonly #swap = new TableSwap({
@@ -837,7 +837,7 @@ export class BoardScene extends Phaser.Scene {
       this.#draw();
     // Settings can be opened over the board from Pause and change what it draws and wires (Card size, the piles' Cards
     // left taps, #575) under it; a wheel or drag asked for a scroll.
-    const { tableLayout } = appSession().settings;
+    const tableLayout = this.#layoutAsked();
     if (this.#model && (tableLayout !== this.#tableLayout || this.#layoutPicks !== layoutPicksLanded())) {
       this.#tableLayout = tableLayout;
       this.#layoutPicks = layoutPicksLanded();
@@ -914,7 +914,7 @@ export class BoardScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, offLanguage);
     this.#leaving = false;
     // In use already when its code was fetched at boot (`main.ts`); one arriving later is drawn as it comes.
-    this.#tableLayout = appSession().settings.tableLayout;
+    this.#tableLayout = this.#layoutAsked();
     this.#layoutPicks = layoutPicksLanded();
     const opened = currentTableLayout();
     void chooseTableLayout(this.#tableLayout).then(() => {
@@ -4760,6 +4760,11 @@ export class BoardScene extends Phaser.Scene {
     return !own.some(
       (r) => pointer.x >= r.x && pointer.x <= r.x + r.width && pointer.y >= r.y && pointer.y <= r.y + r.height,
     );
+  }
+
+  /** The layout picked, unless this kind of game has only one. */
+  #layoutAsked(): string | null {
+    return tableLayoutFor(appSession().settings, appSession().store.state.game, roomState());
   }
 
   /** Draws the table in a layout just put in use. What is open over it stands by its zones, which have just moved. */

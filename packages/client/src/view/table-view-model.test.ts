@@ -1,10 +1,12 @@
+import type { GameState } from "@mc/engine";
 import { describe, expect, it } from "vitest";
 import { defaultSettings } from "../settings.js";
-import { currentTableLayout, TABLE_LAYOUTS } from "../table-layouts/index.js";
+import { NO_ROOM, type RoomState } from "../live/room-state.js";
+import { currentTableLayout, DEFAULT_TABLE_LAYOUT_ID, TABLE_LAYOUTS } from "../table-layouts/index.js";
 import { devTableLayout } from "../table-layouts/dev-table-layout.js";
 import { keyboardGroupsOf, padLayerSectionsOf } from "./controls-rows.js";
 import { settingsTabsOf } from "./settings-sections.js";
-import { layoutChoicesOf, nextSettingsAfterTableLayout, tableViewOffered } from "./table-view-model.js";
+import { layoutChoicesOf, nextSettingsAfterTableLayout, tableLayoutFor, tableViewOffered } from "./table-view-model.js";
 
 const one = TABLE_LAYOUTS.slice(0, 1);
 const two = [...one, devTableLayout(currentTableLayout())];
@@ -57,5 +59,26 @@ describe("Table view's way in", () => {
         .sections.map((section) => section.id);
     expect(display(false)).not.toContain("table-view");
     expect(display(true)[0]).toBe("table-view");
+  });
+});
+
+describe("the layout a game's table is drawn with", () => {
+  const saved = { tableLayout: "dev-mirror" };
+  const teams = [{}, {}] as unknown as NonNullable<GameState["teams"]>;
+  const playing: RoomState = {
+    ...NO_ROOM,
+    role: "guest",
+    seats: [{ id: "s1", player: "p1" } as unknown as RoomState["seats"][number]],
+  };
+  const epic = {} as unknown as NonNullable<RoomState["epic"]>;
+
+  it("is the one picked, alone or in a room", () => {
+    expect(tableLayoutFor(saved, { teams: [] }, NO_ROOM)).toBe("dev-mirror");
+    expect(tableLayoutFor(saved, { teams: [] }, playing)).toBe("dev-mirror");
+  });
+
+  it("is Classic for two teams, and for a table of an Epic game", () => {
+    expect(tableLayoutFor(saved, { teams }, NO_ROOM)).toBe(DEFAULT_TABLE_LAYOUT_ID);
+    expect(tableLayoutFor(saved, { teams: [] }, { ...playing, epic })).toBe(DEFAULT_TABLE_LAYOUT_ID);
   });
 });

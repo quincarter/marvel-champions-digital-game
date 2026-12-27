@@ -1965,6 +1965,9 @@ export const en = {
   "tableView.allSettings": "All display settings",
   "tableView.failed": "That layout could not be loaded. Check your connection and pick it again.",
   "tableView.live": "Your game stays right here. Each change shows on it straight away.",
+  "tableView.classicOnly":
+    "Epic and Competitive games are always played on the Classic table. The layout you pick here is used in every other game.",
+  "tableView.liveClassicOnly": "This game keeps the Classic table.",
   "board.evidence": "EVIDENCE",
   "board.evidenceShort": "EVID.",
   "board.round": "RD {round}",

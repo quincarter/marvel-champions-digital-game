@@ -1997,6 +1997,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "tableView.allSettings": "Todos los ajustes de pantalla",
   "tableView.failed": "No se pudo cargar esa disposición. Comprueba tu conexión y vuelve a elegirla.",
   "tableView.live": "Tu partida sigue aquí. Cada cambio se ve al momento.",
+  "tableView.classicOnly":
+    "Las partidas Épicas y Competitivas se juegan siempre en la mesa Clásica. La disposición que elijas aquí se usa en todas las demás.",
+  "tableView.liveClassicOnly": "Esta partida mantiene la mesa Clásica.",
   "board.evidence": "PRUEBAS",
   "board.evidenceShort": "PRUEB.",
   "board.round": "R. {round}",
