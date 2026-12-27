@@ -33,13 +33,26 @@ const graphics = (into: { x: number; width: number }[] | null) => {
   return g;
 };
 
+/** The display list, bottom first. */
+const list: object[] = [];
+const listed = <T extends object>(object: T): T => (list.push(object), object);
+function move(a: object, b: object, needed: (from: number, to: number) => boolean, after: number): void {
+  if (!needed(list.indexOf(a), list.indexOf(b))) return;
+  list.splice(list.indexOf(a), 1);
+  list.splice(list.indexOf(b) + after, 0, a);
+}
+
 const scene = {
   add: {
-    container: () => ({ active: true, add: () => {}, once: () => {} }),
-    graphics: () => graphics(null),
+    container: () => listed({ kind: "box", active: true, add: () => {}, once: () => {} }),
+    graphics: () => listed(Object.assign(graphics(null), { kind: "roll" })),
   },
   make: { graphics: () => graphics(opened) },
-  children: { moveBelow: () => {}, moveAbove: () => {} },
+  children: {
+    // As Phaser's list does both: nothing when the object is already on that side.
+    moveBelow: (a: object, b: object) => move(a, b, (from, to) => from > to, 0),
+    moveAbove: (a: object, b: object) => move(a, b, (from, to) => from < to, 1),
+  },
 } as unknown as Phaser.Scene;
 
 const ground = [{}] as unknown as Phaser.GameObjects.GameObject[];
@@ -61,6 +74,15 @@ describe("the mats rolling out", () => {
       expect(mat.x).toBeLessThanOrEqual(0);
       expect(mat.x + mat.width).toBeGreaterThanOrEqual(1000);
     }
+  });
+
+  it("keeps the roll just over the mats, under all that setup draws over them", () => {
+    options.rollOut = true;
+    list.length = 0;
+    listed(ground[0]!);
+    listed({ kind: "card" });
+    rollMats(scene, {} as BoardLayout, ground);
+    expect(list.map((one) => (one as { kind?: string }).kind)).toEqual(["box", "roll", undefined, "card"]);
   });
 
   it("leaves the mats simply there with the option off", () => {

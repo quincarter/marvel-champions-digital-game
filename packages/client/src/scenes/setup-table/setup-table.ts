@@ -511,18 +511,22 @@ export class SetupTable {
 
     // The other seats' line, over the title; their hands are in the team's own places and in the setup log.
     const seatWidth = (rect.width - 32 - (others.length - 1) * 6) / Math.max(1, others.length);
-    others.forEach((seat, i) => {
+    // Each also opens the list of every hand: the team's places on the table may lie under the hand held large.
+    const seats = others.map((seat, i) => {
       const at: Rect = { x: rect.x + 16 + i * (seatWidth + 6), y: rect.y + 22, width: seatWidth, height: 24 };
-      g.fillStyle(surface.paper.hex, 0.12).fillRect(at.x, at.y, at.width, at.height);
-      const line = scene.add
-        .text(
-          at.x + 6,
-          at.y + at.height / 2,
-          `${seat.name} · ${seat.statusLabel}`,
-          textStyle(typeRole.label, surface.paper.hex),
-        )
-        .setOrigin(0, 0.5);
-      fitText(line, at.width - 12, typeRole.label.size);
+      const key = `seat:${seat.playerId}`;
+      this.#host.buttons.push(
+        new McButton(scene, {
+          kind: "onInk",
+          label: `${seat.name} · ${seat.statusLabel}`,
+          type: typeRole.label,
+          rect: at,
+          hit: { ...at, y: at.y - 8, height: 40 },
+          onClick: () => this.toggleDetails(),
+        }),
+      );
+      this.#host.focusRects.set(key, at);
+      return key;
     });
     const top = rect.y + (others.length > 0 ? SEAT_LINE : 0);
     const links: { key: string; label: string; press: () => void }[] = [];
@@ -566,7 +570,7 @@ export class SetupTable {
         decider,
       );
     }
-    return links.map((link) => link.key).filter((key) => key !== "skip");
+    return [...seats, ...links.map((link) => link.key).filter((key) => key !== "skip")];
   }
 
   /** Opens or shuts the list of what setup did. */

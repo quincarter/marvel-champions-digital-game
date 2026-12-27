@@ -28,7 +28,7 @@ import { paintDotGrid, type McButton } from "../../ui/widgets.js";
 import { boardModel, type BoardModel, type CharacterPanel } from "../../view/board-model.js";
 import { setAsideFooterHeight, setAsideLines, splitSetAside } from "../../view/encounter-pile-layout.js";
 import { scrollLayout, type BoardLayout, type Rect } from "../../view/layout.js";
-import type { LogState } from "../../view/log-lines.js";
+import { withSeedLine, type LogState } from "../../view/log-lines.js";
 import { logTickerOf } from "../../view/log-dock.js";
 import { splitMissionArea, splitNeutralTab } from "../../view/mission-area-layout.js";
 import { PlayAreaScroll } from "../../view/play-area-row.js";
@@ -187,6 +187,12 @@ export interface DrawTableInput {
   readonly onMenu: () => void;
   readonly onLog: () => void;
   readonly redraw: () => void;
+}
+
+/** As the Board's log opens: the seed's line, where setup has written none of its own. */
+function seeded(log: LogState): LogState {
+  const seed = appSession().store.state.config?.seed;
+  return seed === undefined ? log : withSeedLine(log, seed);
 }
 
 export function drawTable(input: DrawTableInput): DrawnTable {
@@ -365,7 +371,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
     onMenu: input.onMenu,
     buttons: input.buttons,
     motion: tools.motion,
-    log: { ...logTickerOf(input.log, { locked: false, reason: null }), open: false, onPress: input.onLog },
+    log: { ...logTickerOf(seeded(input.log), { locked: false, reason: null }), open: false, onPress: input.onLog },
   });
 
   // The lasting marks only: what passes over a table is the Board's to play.
