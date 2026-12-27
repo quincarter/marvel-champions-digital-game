@@ -20,6 +20,7 @@ import { splitMissionArea } from "../../view/mission-area-layout.js";
 import { logDockWidthFor } from "../../view/log-dock.js";
 import { playSheetColumns, playSheetPad } from "../../view/play-sheet.js";
 import { chatOpeningPlace } from "../../view/room-chat-window.js";
+import { warningsRoom } from "../../view/warnings-room.js";
 import { transportLayout } from "../../view/replay-transport-model.js";
 import { resolveAnchor } from "../../view/guide-anchor.js";
 import { boardLayout } from "../board-layout.js";
@@ -266,3 +267,15 @@ it.each([
     expect(rectsOverlap(chat, rect)).toBe(false);
   expect(chat.x + chat.width).toBeLessThan(width - villainDockWidthFor(width));
 });
+
+// Upright, the faces are the top of the table: there a warning keeps the usual place, over their pictures.
+it.each(["desktop", "small laptop", "wide desktop", "sideways tablet", "small sideways tablet"] as const)(
+  "shows a warning between the two sides on a %s",
+  (name) => {
+    const at = SCREENS[name];
+    const layout = boardLayout(at, { playerCount: 2 });
+    const { area } = warningsRoom(layout.warnings, layout.tableWindow, at);
+    expect(area.x).toBeGreaterThanOrEqual(layout.sides!.hero.rect.x + layout.sides!.hero.rect.width);
+    expect(area.x + area.width).toBeLessThanOrEqual(layout.sides!.villain.rect.x);
+  },
+);

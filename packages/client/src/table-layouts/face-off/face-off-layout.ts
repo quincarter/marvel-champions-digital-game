@@ -199,6 +199,8 @@ function facingZones(input: PlaceInput): PlacedZones {
     looseCards: true,
     sides,
     schemesAcross: true,
+    // At the top of the field, so no face goes under a warning.
+    warnings: { x: fieldLeft, y: rowsTop, width: fieldWidth, height: rows },
     basics,
     prompt,
     // Between the two sides, so neither face or health bar goes under it, and short of the bar's buttons.
