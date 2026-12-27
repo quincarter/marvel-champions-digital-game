@@ -359,6 +359,10 @@ function marksAlong(strip: Rect, wanted: readonly number[]): (Rect | null)[] {
   return total > strip.width ? across(strip, wanted) : across({ ...strip, width: total }, wanted);
 }
 
+/** The least of a name that is still read. */
+const NAME_KEEP = 54;
+const clampTo = (low: number, value: number, high: number): number => Math.min(high, Math.max(low, value));
+
 /** Under this a tile's picture has no room beside its words and buttons. */
 const PICTURE_TILE = { width: 130, height: 66 };
 
@@ -401,14 +405,16 @@ export function pictureTagParts(tag: Rect, needs: TagNeeds): TagParts {
   const beside: Rect = { ...top, x: form.x + form.width + 3, width: top.width - form.width - 3 };
   const second = name.y - (top.y + 15) >= 20 ? line(top.y + 15, 18) : null;
   const [ringMark, topStatuses] = across(beside, [needs.rings > 0 ? 1 : 0, needs.statuses && !second ? 2 : 0]);
+  // Beside the name in a tile with one line on top: as wide as leaves the name readable.
+  const chip = clampTo(24, name.width - NAME_KEEP - 4, 60);
   const [usable, statuses, minions] = second
     ? marksAlong(second, [needs.usable ? 70 : 0, needs.statuses ? 50 : 0, needs.minions ? 80 : 0])
-    : [needs.usable ? { ...name, x: name.x + name.width - 60, width: 60 } : null, topStatuses, null];
+    : [needs.usable ? { ...name, x: name.x + name.width - chip, width: chip } : null, topStatuses, null];
   const actTop = act ? (view ? act.y : tag.y) : 0;
   return {
     portrait,
     form,
-    name: usable && !second ? { ...name, width: name.width - 64 } : name,
+    name: usable && !second ? { ...name, width: name.width - chip - 4 } : name,
     hp,
     hand: null,
     turn: null,
