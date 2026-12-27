@@ -71,6 +71,13 @@ export const playmatLayout = (
         : input.formFactor === "tabletPortrait"
           ? tallZones(input)
           : wideZones(input),
+    // The villain phase stands beside the table, as a side panel; held upright, along its foot.
+    villainPhase: (formFactor) =>
+      isPhone(formFactor)
+        ? (onPhone.villainPhase?.(formFactor) ?? null)
+        : formFactor === "tabletPortrait"
+          ? "foot"
+          : "beside",
     drawGround(scene, layout, area, cast) {
       if (isPhone(layout.formFactor)) return onPhone.drawGround?.(scene, layout, area, cast);
       if (ground) ground.drawMats(scene, layout, area, cast);

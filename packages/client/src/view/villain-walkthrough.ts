@@ -41,6 +41,7 @@ import type {
   PlayerId,
   TriggerEvent,
 } from "@mc/engine";
+import { beatsByEvent, type Beat } from "./beats.js";
 import { facedownUntilLater } from "./facedown-history.js";
 import { cardMentionsOf, type LogCardMention } from "./log-card-mentions.js";
 import { beatTextWithStatus, keepsDealtBefore, logLine, type DealtBefore } from "./log-lines.js";
@@ -220,6 +221,8 @@ export interface ActiveVillainChange {
 }
 
 export interface WalkthroughBeat {
+  /** What floats over the cards from the events up to this beat since the one before; absent when nothing does. */
+  readonly floats?: readonly Beat[];
   readonly id: string;
   readonly text: string;
   /** Set when this beat is where auto-advance stopped. */
@@ -547,6 +550,10 @@ export function appendWalkthrough(
   /** Inside the five steps: recording beats. Outside them, events are ignored. */
   const inPhase = (): boolean => activeIndex >= 0 && !complete;
 
+  // What floats over the cards for each event, carried by the next beat told: the table's motion shows it at that step.
+  const floating = beatsByEvent(events);
+  let floats: Beat[] = [];
+
   const beatCount = (): number => beats.reduce((sum, step) => sum + step.length, 0);
 
   /**
@@ -572,7 +579,10 @@ export function appendWalkthrough(
     if (!inPhase()) return;
     const revealing = activeIndex === VILLAIN_STEPS.indexOf("revealEncounterCards") ? revealed.at(-1) : undefined;
     const leftPlay = event && leftPlayOf(event);
+    const told = floats;
+    floats = [];
     beats[activeIndex]!.push({
+      ...(told.length > 0 ? { floats: told } : {}),
       id: `beat-${nextBeatId++}`,
       text,
       pause,
@@ -657,6 +667,7 @@ export function appendWalkthrough(
 
     if (!inPhase()) continue;
     noteTable(at);
+    floats.push(...(floating.get(at) ?? []));
 
     if (event.type === "choiceRequested") {
       const pause = pauseFor(event.choice, state, viewer, activation, deps);
@@ -814,6 +825,7 @@ export function appendWalkthrough(
           boostIcons: event.boostIcons,
           defenseReduction: event.defenseReduction,
           damageDealt: event.damageDealt,
+          ...(event.damageTo ? { damageTo: event.damageTo } : {}),
         };
         const landing = event.damageDealt > 0 ? { landing: true as const } : {};
         if (activation?.kind === "attack" && ongoing(event.enemyInstanceId)) {

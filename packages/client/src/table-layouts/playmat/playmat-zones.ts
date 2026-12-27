@@ -24,6 +24,11 @@ const TABLET: Spacing = { edge: 16, between: 12, pad: 12, gap: 14 };
 const COMPACT_ROW = { min: 72, max: 96 } as const;
 const NEUTRAL_AREA_FLOOR = 270;
 const ENEMIES_MIN_WIDTH = 48;
+/**
+ * The least the two mats of an upright table take together while the villain phase stands along its foot: no card under
+ * 120 px tall. The table then scrolls, and what changes is brought into view.
+ */
+const DOCKED_TABLE_FLOOR = 690;
 /** A mission area's own floor and the gap over it (`splitMissionArea`). */
 const SCENARIO_AREA_ROOM = 158;
 
@@ -166,7 +171,8 @@ export const tallZones = standardWidths(({ formFactor, area, viewport, options }
   const windowTop = chrome.y + chrome.height + (options.replayBar ?? 0);
   const tableWindow: Rect = { x: area.x, y: windowTop, width: area.width, height: hand.y - windowTop };
   const top = windowTop + between / 2;
-  const tableHeight = Math.round((actionBar.y - baseHand - top - between / 2) * scale);
+  const fits = Math.round((actionBar.y - baseHand - top - between / 2) * scale);
+  const tableHeight = options.villainFoot ? Math.max(DOCKED_TABLE_FLOOR, fits) : fits;
   const heroMat = Math.round((tableHeight - between) / 2);
 
   const left = area.x + edge + pad;
