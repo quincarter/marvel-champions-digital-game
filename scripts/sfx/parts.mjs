@@ -181,3 +181,11 @@ export const leftToRight = (seconds) =>
     [0, -0.8],
     [seconds, 0.8],
   ]);
+
+/** A deep drum. */
+export const drum = (seed, options = {}) =>
+  thud(0.7, seed, { from: 150, to: 58, decay: 0.15, grit: 0.8, dull: 900, ...options });
+
+/** Low noise whose brightness follows `points`, `[seconds, hz]`: thunder, engines, explosions. */
+export const rumble = (seconds, seed, points, envelope) =>
+  shape(filter(pink(seconds, seed), "low", glide(points)), envelope);

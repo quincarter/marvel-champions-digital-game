@@ -3,7 +3,7 @@
  * starting or something landing, so an animation whose timing changes, or that is skipped, still sounds right. `hit` is
  * the second its strongest point falls on. `files` is how many takes to make of a sound that repeats often.
  */
-import { flip, fwup, shimmer, slap, take, thud, whoosh } from "./parts.mjs";
+import { brass, drum, flip, fwup, shimmer, slap, take, thud, whoosh } from "./parts.mjs";
 import { Mix, drive, filter, gain, glide, line, pink, pluck, shape, struck, sum, tone, white } from "./synth.mjs";
 
 export const RECIPES = {
@@ -87,9 +87,13 @@ export const RECIPES = {
   },
   "encounter-dealt": {
     level: -26,
-    hit: 0.06,
+    hit: 0.055,
     files: 2,
-    make: (seed) => new Mix(0.36).add(fwup(take(seed), { speed: 0.68, peak: 0.06, low: 5000 })).room(0.25, 0.3, 2000),
+    make: (seed) =>
+      new Mix(0.4)
+        .add(fwup(take(seed), { speed: 0.95, peak: 0.055 }))
+        .add(whoosh(0.3, 0.06, seed, { low: 160, high: 700 }), 0, 0.7)
+        .room(0.25, 0.3, 2200),
   },
   "token-lands": {
     level: -21,
@@ -162,20 +166,16 @@ export const RECIPES = {
     make: (seed) =>
       new Mix(1.2)
         .add(
-          whoosh(0.36, 0.22, seed, { low: 220, high: 1900 }),
+          whoosh(0.36, 0.22, seed, { low: 220, high: 1700 }),
           0,
-          1,
+          0.8,
           line([
             [0, -0.7],
             [0.24, 0],
           ]),
         )
-        .add(thud(0.7, seed + 1, { from: 120, to: 49, decay: 0.18, dull: 800 }), 0.24, 0.9)
-        .add(
-          shape(filter(sum(tone(0.9, 98), tone(0.9, 146.8), gain(tone(0.9, 196), 0.6)), "low", 900), pluck(0.01, 0.2)),
-          0.24,
-          0.3,
-        )
+        .add(drum(seed + 1), 0.24, 1)
+        .add(drum(seed + 2, { from: 130, to: 50 }), 0.4, 0.7)
         .room(0.45, 0.6, 2200),
   },
   "villain-panel": {
@@ -196,26 +196,24 @@ export const RECIPES = {
         .room(0.35, 0.4, 1800),
   },
   "threat-added": {
-    level: -22,
-    hit: 0.03,
-    make: (seed) =>
-      new Mix(0.8)
-        .add(slap(seed, { bright: 1300, body: 150, weight: 1, decay: 0.012 }), 0.01, 0.7)
-        .add(
-          shape(
-            filter(sum(tone(0.6, 116.5), tone(0.6, 123.5), gain(tone(0.6, 233), 0.7)), "low", 800),
-            pluck(0.006, 0.13),
-          ),
-          0.01,
-          0.5,
-        )
-        .room(0.4, 0.5, 2000),
+    level: -21,
+    hit: 0.15,
+    make: () =>
+      // Two dark, falling notes.
+      new Mix(1)
+        .add(shape(brass(0.3, [156, 196], 1100), pluck(0.012, 0.08)), 0, 0.5)
+        .add(shape(brass(0.7, [147, 175], 900), pluck(0.014, 0.17)), 0.13, 0.55)
+        .room(0.4, 0.5, 1800),
   },
   "card-flipped": {
     level: -24,
     hit: 0.12,
     files: 2,
-    make: (seed) => flip(new Mix(0.42), take(seed) + 1, 0.12).room(0.25, 0.25, 2800),
+    make: (seed) =>
+      new Mix(0.4)
+        .add(fwup(take(seed) + 2, { speed: 1.35, peak: 0.03 }), 0, 0.8)
+        .add(fwup(take(seed) + 1, { speed: 1.1, peak: 0.04 }), 0.08, 1)
+        .room(0.15, 0.2),
   },
   "encounter-reveal": {
     level: -20,
@@ -351,55 +349,22 @@ export const RECIPES = {
   },
   "form-shrink": {
     level: -22,
-    hit: 0.4,
+    hit: 0.42,
     make: (seed) =>
+      // Three rushes of air, each lower than the last.
       new Mix(0.8)
-        .add(
-          shape(
-            tone(
-              0.58,
-              glide([
-                [0, 1250],
-                [0.2, 620],
-                [0.26, 860],
-                [0.42, 430],
-                [0.56, 210],
-              ]),
-            ),
-            line([
-              [0, 0],
-              [0.05, 1],
-              [0.21, 0.35],
-              [0.3, 0.9],
-              [0.57, 0],
-            ]),
-          ),
-          0,
-          0.22,
-        )
-        .add(whoosh(0.6, 0.4, seed, { low: 3600, high: 900 }), 0, 0.6)
+        .add(whoosh(0.26, 0.08, seed, { low: 3400, high: 2600 }), 0, 0.7)
+        .add(whoosh(0.26, 0.08, seed + 1, { low: 2000, high: 1600 }), 0.17, 0.8)
+        .add(whoosh(0.32, 0.1, seed + 2, { low: 900, high: 800 }), 0.34, 0.9)
         .room(0.3, 0.35),
   },
   "form-pop": {
-    level: -21,
-    hit: 0.03,
-    make: (seed) =>
-      new Mix(0.4)
-        .add(
-          shape(
-            tone(
-              0.14,
-              glide([
-                [0, 300],
-                [0.05, 880],
-              ]),
-            ),
-            pluck(0.004, 0.035),
-          ),
-          0,
-          0.6,
-        )
-        .add(slap(seed, { bright: 2700, body: 330, weight: 0.8, decay: 0.012 }), 0.01, 0.5)
+    level: -22,
+    hit: 0.08,
+    make: () =>
+      new Mix(0.55)
+        .add(shimmer(0.3, [659], { attack: 0.005, decay: 0.06 }), 0, 0.5)
+        .add(shimmer(0.4, [988], { attack: 0.005, decay: 0.08 }), 0.07, 0.6)
         .room(0.3, 0.3),
   },
   "form-solid": {
@@ -475,24 +440,20 @@ export const RECIPES = {
     level: -27,
     hit: 0.02,
     files: 2,
-    make: (seed) =>
-      new Mix(0.26)
-        .add(
-          shape(
-            tone(
-              0.12,
-              glide([
-                [0, 380 + (seed % 3) * 45],
-                [0.045, 720 + (seed % 3) * 70],
-              ]),
-            ),
-            pluck(0.004, 0.026),
-          ),
-          0,
-          0.7,
-        )
-        .add(slap(seed, { bright: 2400, body: 300, weight: 0.3, decay: 0.006 }), 0, 0.25)
-        .room(0.15, 0.15),
+    make(seed) {
+      const hz = [392, 440][take(seed) % 2];
+      const note = sum(
+        tone(
+          0.22,
+          glide([
+            [0, hz * 0.75],
+            [0.03, hz],
+          ]),
+        ),
+        gain(tone(0.22, hz * 2), 0.15),
+      );
+      return new Mix(0.3).add(shape(note, pluck(0.01, 0.04)), 0, 0.6).room(0.2, 0.2);
+    },
   },
   "stack-fan": {
     level: -28,

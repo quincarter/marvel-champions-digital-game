@@ -2,30 +2,29 @@
  * The sounds of the special cards' and campaigns' animations (#659): extra decks, weather, Deadpool's games, team-ups
  * and what each campaign box does of its own. Written as `table-animations.mjs` is, one sound to a moment.
  */
-import { brass, clank, fwup, leftToRight, scatter, shimmer, slap, take, thud, whoosh } from "./parts.mjs";
+import { brass, clank, drum, fwup, leftToRight, rumble, scatter, shimmer, slap, take, thud, whoosh } from "./parts.mjs";
 import { Mix, drive, filter, gain, glide, line, pink, pluck, shape, struck, sum, tone, white } from "./synth.mjs";
 
 export const SPECIAL_RECIPES = {
   // Shared by many cards
   "card-lands": {
-    level: -21,
+    level: -23,
     hit: 0.03,
     files: 2,
     make: (seed) =>
-      new Mix(0.42)
-        .add(fwup(take(seed) + 1, { speed: 0.78, peak: 0.03 }))
-        .add(thud(0.25, seed + 1, { from: 110, to: 60, decay: 0.045, grit: 0.3, dull: 450 }), 0.022, 0.1)
-        .room(0.2, 0.25, 2600),
+      new Mix(0.9)
+        .add(fwup(take(seed) + 1, { speed: 0.85, peak: 0.03 }))
+        .add(shimmer(0.7, [784, 1175, 1568], { step: 0.05, decay: 0.13 }), 0.03, 0.1)
+        .room(0.35, 0.45),
   },
   "word-stamp": {
     level: -18,
     hit: 0.03,
     make: (seed) =>
-      new Mix(0.6)
-        .add(slap(seed, { bright: 1800, body: 220, weight: 1, decay: 0.026 }), 0.01, 1)
-        .add(thud(0.35, seed + 1, { from: 230, to: 82, decay: 0.07, grit: 1, dull: 1600 }), 0.01, 0.9)
-        .add(shape(brass(0.4, [196, 294], 2600), pluck(0.004, 0.07)), 0.01, 0.35)
-        .room(0.35, 0.35, 2800),
+      new Mix(0.75)
+        .add(drum(seed, { from: 200, to: 66, decay: 0.12, grit: 1, dull: 1300 }), 0.01, 1)
+        .add(fwup(2, { speed: 0.75, peak: 0.03 }), 0, 0.7)
+        .room(0.4, 0.45, 2400),
   },
   triumph: {
     level: -20,
@@ -145,57 +144,77 @@ export const SPECIAL_RECIPES = {
   },
   lightning: {
     level: -15,
-    hit: 0.04,
-    make: (seed) =>
-      new Mix(1.3)
-        .add(shape(white(0.3, seed), pluck(0.001, 0.018)), 0.005, 0.9)
-        .add(
-          scatter(
-            0.4,
-            seed + 1,
-            line([
-              [0, 1],
-              [0.35, 0],
-            ]),
-            3000,
-            400,
+    hit: 0.02,
+    make(seed) {
+      const mix = new Mix(1.6);
+      // Three cracks close together, then the roll.
+      for (const [i, [start, level]] of [
+        [0.005, 2],
+        [0.075, 1.2],
+        [0.13, 1.6],
+      ].entries()) {
+        mix.add(
+          rumble(
+            0.3,
+            seed + i,
+            [
+              [0, 9000],
+              [0.06, 2500],
+              [0.3, 500],
+            ],
+            pluck(0.002, 0.03),
           ),
-          0.01,
-          1.4,
-        )
+          start,
+          level,
+        );
+      }
+      const rolling = (t) => pluck(0.05, 0.33)(t) * (0.75 + 0.25 * Math.sin(44 * t));
+      return mix
         .add(
-          shape(
-            filter(
-              pink(1.2, seed + 2),
-              "low",
-              glide([
-                [0, 2600],
-                [0.25, 500],
-                [1.2, 130],
-              ]),
-            ),
-            pluck(0.004, 0.24),
+          rumble(
+            1.4,
+            seed + 5,
+            [
+              [0, 1200],
+              [0.4, 350],
+              [1.4, 110],
+            ],
+            rolling,
           ),
-          0.02,
-          2.2,
+          0.12,
+          2.6,
         )
-        .add(thud(0.7, seed + 3, { from: 150, to: 40, decay: 0.17, grit: 1 }), 0.02, 0.8)
-        .room(0.5, 0.9, 2200),
+        .room(0.5, 0.9, 2200);
+    },
   },
   "weather-blizzard": {
     level: -22,
     hit: 0.5,
     make(seed) {
-      const ice = line([
-        [0, 0],
-        [0.4, 1],
-        [1.35, 0],
-      ]);
+      const howl = (hz, q) =>
+        shape(
+          filter(
+            pink(1.4, seed + hz),
+            "band",
+            glide([
+              [0, hz],
+              [0.5, hz * 1.9],
+              [0.9, hz * 1.35],
+              [1.4, hz * 0.9],
+            ]),
+            q,
+          ),
+          line([
+            [0, 0],
+            [0.5, 1],
+            [1.4, 0],
+          ]),
+        );
       return new Mix(1.7)
-        .add(whoosh(1.3, 0.5, seed, { low: 900, high: 3800, q: 0.9 }), 0, 0.9, leftToRight(1.3))
-        .add(scatter(1.4, seed + 1, ice, 6200, 130), 0, 0.9)
-        .add(shimmer(1.2, [1865, 2217, 2794, 3322], { step: 0.13, attack: 0.004, decay: 0.12 }), 0.15, 0.09)
-        .room(0.55, 0.8, 6000);
+        .add(whoosh(1.35, 0.5, seed, { low: 400, high: 2600 }), 0, 1, leftToRight(1.3))
+        .add(howl(900, 16), 0, 1.6, leftToRight(1.3))
+        .add(howl(1350, 18), 0.08, 1.1, 0.3)
+        .room(0.5, 0.7, 4500);
     },
   },
 
@@ -241,37 +260,59 @@ export const SPECIAL_RECIPES = {
   "ally-captured": {
     level: -19,
     hit: 0.03,
-    make(seed) {
-      const mix = new Mix(0.95)
-        .add(fwup(1, { speed: 0.75, peak: 0.03 }), 0, 0.9)
-        .add(thud(0.4, seed + 1, { from: 140, to: 55, decay: 0.09, dull: 700 }), 0.01, 0.6)
-        .add(clank(620, 0.07), 0.015, 0.45);
-      // The chain settles.
-      [0.12, 0.17, 0.235, 0.29, 0.36].forEach((t, i) =>
-        mix.add(clank(1150 + ((i * 7) % 5) * 130, 0.022), t, 0.2 - i * 0.03),
-      );
-      return mix.room(0.35, 0.45, 3000);
-    },
+    make: (seed) =>
+      // The card, then the lock behind it.
+      new Mix(0.8)
+        .add(fwup(1, { speed: 0.8, peak: 0.03 }))
+        .add(clank(880, 0.03), 0.13, 0.4)
+        .add(clank(620, 0.055), 0.21, 0.5)
+        .add(slap(seed, { bright: 2000, body: 190, weight: 0.8, decay: 0.016 }), 0.21, 0.4)
+        .room(0.35, 0.45, 3000),
   },
   "stone-glow": {
-    level: -24,
+    level: -23,
     hit: 0.7,
     make(seed) {
+      const pitch = glide([
+        [0, 82],
+        [0.7, 123],
+      ]);
       const swell = line([
         [0, 0],
         [0.7, 1],
         [1.15, 0],
       ]);
-      const voices = [220, 330, 554, 831, 1245].map((hz, i) =>
-        gain(
-          tone(1.15, (t) => hz * (1 + 0.006 * Math.sin(Math.PI * 2 * (5 + i) * t))),
-          1 / (1 + i * 0.45),
+      const hum = drive(
+        sum(
+          tone(1.15, pitch),
+          gain(
+            tone(1.15, (t) => pitch(t) * 2),
+            0.6,
+          ),
+          gain(
+            tone(1.15, (t) => pitch(t) * 3.01),
+            0.4,
+          ),
         ),
+        2,
       );
-      return new Mix(1.45)
-        .add(shape(sum(...voices), swell), 0, 0.22)
-        .add(whoosh(1.15, 0.7, seed, { low: 600, high: 2800, q: 2 }), 0, 0.35)
-        .room(0.6, 0.8, 5000);
+      const opening = filter(
+        hum,
+        "low",
+        glide([
+          [0, 250],
+          [0.7, 1500],
+          [1.15, 400],
+        ]),
+      );
+      return new Mix(1.4)
+        .add(
+          shape(opening, (t) => swell(t) * (0.85 + 0.15 * Math.sin(50 * t))),
+          0,
+          0.4,
+        )
+        .add(whoosh(1.1, 0.7, seed, { low: 250, high: 1800 }), 0, 0.7)
+        .room(0.45, 0.6, 3000);
     },
   },
   "stone-set": {
@@ -293,85 +334,45 @@ export const SPECIAL_RECIPES = {
       const swell = line([
         [0, 0],
         [0.42, 1],
-        [0.8, 0],
+        [0.85, 0],
       ]);
-      // The engine's note falls as it passes.
-      const pass = glide([
-        [0, 230],
-        [0.36, 215],
-        [0.52, 140],
-        [0.8, 120],
-      ]);
-      const engine = drive(
-        sum(
-          tone(0.8, pass),
-          gain(
-            tone(0.8, (t) => pass(t) * 1.51),
-            0.7,
-          ),
-          gain(
-            tone(0.8, (t) => pass(t) * 2.98),
-            0.4,
-          ),
-        ),
-        2,
+      const rocket = rumble(
+        0.85,
+        seed,
+        [
+          [0, 300],
+          [0.4, 1600],
+          [0.85, 260],
+        ],
+        (t) => swell(t) * (0.8 + 0.2 * Math.sin(170 * t)),
       );
       return new Mix(1.05)
-        .add(shape(filter(engine, "low", 1400), swell), 0, 0.35, leftToRight(0.8))
-        .add(whoosh(0.8, 0.42, seed, { low: 300, high: 2600 }), 0, 1.1, leftToRight(0.8))
-        .room(0.3, 0.4, 3000);
+        .add(rocket, 0, 2, leftToRight(0.8))
+        .add(whoosh(0.8, 0.42, seed + 1, { low: 500, high: 3400 }), 0, 0.8, leftToRight(0.8))
+        .room(0.35, 0.45, 2800);
     },
   },
   "ship-blast": {
     level: -14,
-    hit: 0.04,
+    hit: 0.03,
     make: (seed) =>
-      new Mix(1.3)
+      new Mix(1.6)
+        .add(thud(1, seed, { from: 140, to: 36, decay: 0.26, grit: 1.1, dull: 1100 }), 0.01, 1.2)
         .add(
-          shape(
-            tone(
-              0.2,
-              glide([
-                [0, 2100],
-                [0.12, 260],
-              ]),
-            ),
-            pluck(0.002, 0.04),
+          rumble(
+            1.4,
+            seed + 1,
+            [
+              [0, 3800],
+              [0.15, 900],
+              [1.4, 120],
+            ],
+            pluck(0.006, 0.24),
           ),
-          0,
-          0.35,
+          0.01,
+          2.4,
         )
-        .add(thud(0.9, seed, { from: 190, to: 38, decay: 0.2, grit: 1.2, dull: 1700 }), 0.02, 1.3)
-        .add(
-          shape(
-            filter(
-              pink(1, seed + 1),
-              "low",
-              glide([
-                [0, 3200],
-                [0.5, 320],
-              ]),
-            ),
-            pluck(0.003, 0.17),
-          ),
-          0.02,
-          1.8,
-        )
-        .add(
-          scatter(
-            0.8,
-            seed + 2,
-            line([
-              [0, 1],
-              [0.8, 0],
-            ]),
-            2600,
-            90,
-          ),
-          0.08,
-          0.6,
-        )
-        .room(0.45, 0.7, 2600),
+        .room(0.5, 0.8, 2200),
   },
 
   // The other campaigns
