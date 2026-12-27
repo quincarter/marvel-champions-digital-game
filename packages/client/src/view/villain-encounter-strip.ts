@@ -6,6 +6,7 @@
  * when the engine revealed it (the engine can reveal every card inside one command). Pure: names come in through the
  * two lookups, so this is testable without a game.
  */
+import { t } from "../i18n/translate.js";
 import type { InstanceId, PlayerId } from "@mc/engine";
 import { dealtReasonWords } from "./dealt-pile.js";
 import { dealtByBeat, type EncounterDealSource, type EncounterTracking } from "./villain-walkthrough.js";
@@ -17,7 +18,7 @@ export type EncounterTileMark = string;
 
 /** The mark on a card dealt facedown before the villain phase, by what dealt it (`dealtReasonWords`'s words). */
 export const dealtBeforeMark = (source: EncounterDealSource): EncounterTileMark =>
-  source === "deckReset" ? "DECK RAN OUT" : dealtReasonWords(source, null).toUpperCase();
+  source === "deckReset" ? t("villainPhase.deckRanOut") : dealtReasonWords(source, null).toUpperCase();
 
 export interface EncounterTile {
   readonly instanceId: InstanceId;
@@ -117,15 +118,15 @@ export function encounterStripOf(
     return {
       instanceId: entry.instanceId,
       playerId: entry.playerId,
-      seat: isViewer ? "YOU" : seatNameOf(entry.playerId).toUpperCase(),
-      name: revealed ? nameOf(entry.instanceId) : "Facedown",
+      seat: isViewer ? t("villainRecap.you") : seatNameOf(entry.playerId).toUpperCase(),
+      name: revealed ? nameOf(entry.instanceId) : t("villainPhase.facedown"),
       status,
       isViewer,
       // The surging card is marked once its reveal is on screen (it was facedown until then); a card a surge dealt is
       // marked from its deal, which the strip only counts once the screen has got there.
       marks: [
-        ...(revealed && surged.has(entry.instanceId) ? (["SURGE"] as const) : []),
-        ...(fromSurge.has(entry.instanceId) ? (["FROM SURGE"] as const) : []),
+        ...(revealed && surged.has(entry.instanceId) ? [t("villainPhase.surge")] : []),
+        ...(fromSurge.has(entry.instanceId) ? [t("villainPhase.fromSurge")] : []),
         ...(dealtBefore.has(entry.instanceId) ? [dealtBeforeMark(dealtBefore.get(entry.instanceId)!)] : []),
       ],
     };

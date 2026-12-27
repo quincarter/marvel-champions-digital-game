@@ -13,7 +13,11 @@ import type { ActivationBeat } from "./villain-walkthrough.js";
  * on the one-line rail and read as a multiplication. The label stays "BOOST"; the count rides in the value.
  */
 export function boostCell(boostCount: number, boostIcons: number): { readonly label: string; readonly value: string } {
-  return { label: "BOOST", value: boostCount > 1 ? `${boostIcons} (${boostCount} cards)` : String(boostIcons) };
+  return {
+    label: t("villainPhase.cell.boost"),
+    value:
+      boostCount > 1 ? t("villainPhase.cell.boostCards", { icons: boostIcons, count: boostCount }) : String(boostIcons),
+  };
 }
 
 export interface BreakdownCell {
@@ -34,10 +38,10 @@ export function breakdownOf(activation: ActivationBeat): Breakdown | null {
     if (!r) return null;
     return {
       cells: [
-        { label: "BASE", value: String(r.baseAtk) },
+        { label: t("villainPhase.cell.base"), value: String(r.baseAtk) },
         { ...boostCell(activation.boosts.length, r.boostIcons) },
-        { label: "DEFENSE", value: String(r.defenseReduction) },
-        { label: "DAMAGE", value: String(r.damageDealt), emphasis: true },
+        { label: t("villainPhase.cell.defense"), value: String(r.defenseReduction) },
+        { label: t("villainPhase.cell.damage"), value: String(r.damageDealt), emphasis: true },
       ],
       ops: ["+", "−", "="],
     };
@@ -45,15 +49,18 @@ export function breakdownOf(activation: ActivationBeat): Breakdown | null {
   const r = activation.resolved;
   if (!r) return null;
   const cells: BreakdownCell[] = [
-    { label: "SCH", value: String(r.baseSch) },
+    { label: t("villainPhase.cell.sch"), value: String(r.baseSch) },
     { ...boostCell(activation.boosts.length, r.boostIcons) },
   ];
   const ops: string[] = ["+"];
   if (r.threatBonus !== 0) {
-    cells.push({ label: "THREAT MOD", value: `${r.threatBonus > 0 ? "+" : "−"}${Math.abs(r.threatBonus)}` });
+    cells.push({
+      label: t("villainPhase.cell.threatMod"),
+      value: `${r.threatBonus > 0 ? "+" : "−"}${Math.abs(r.threatBonus)}`,
+    });
     ops.push(r.threatBonus > 0 ? "+" : "−");
   }
-  cells.push({ label: "THREAT", value: String(r.threatPlaced), emphasis: true });
+  cells.push({ label: t("villainPhase.cell.threat"), value: String(r.threatPlaced), emphasis: true });
   ops.push("=");
   return { cells, ops };
 }
