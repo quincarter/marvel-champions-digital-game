@@ -1,4 +1,4 @@
-import type { HintGlyph, TabRailTab } from "@mc/ui";
+import type { ControlGlyph, HintGlyph, TabRailTab } from "@mc/ui";
 import type { SearchResultsInput } from "../search-results/mc-search-results/mc-search-results.types.js";
 
 /**
@@ -148,7 +148,7 @@ export interface SettingsPageModel {
     readonly backGlyph: HintGlyph | null;
     /** The search toggle's name and its Y glyph (a pad only). */
     readonly searchLabel: string;
-    readonly searchGlyph: HintGlyph | null;
+    readonly searchGlyph: ControlGlyph | null;
   };
   /** The search is open: the field stands where the tabs were. */
   readonly searchOpen: boolean;
@@ -156,7 +156,7 @@ export interface SettingsPageModel {
   readonly tabs: readonly TabRailTab[];
   readonly tab: string;
   /** LB / RB over the tab rail's end (a pad only). */
-  readonly tabGlyph: HintGlyph | null;
+  readonly tabGlyph: ControlGlyph | null;
   readonly sections: readonly SettingsSectionInput[];
   /** What the search found, while something is typed; null shows the tab's rows. */
   readonly results: SearchResultsInput | null;

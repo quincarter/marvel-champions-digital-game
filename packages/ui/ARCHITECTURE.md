@@ -353,7 +353,7 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr detail - The line under it, or none.
   - attr emphasis - The recommended row: a 2.5px caution outline.
   - attr tone - card (default) | ink | flat (no box, a hairline under it).
-  - attr page - With `flat`: a row of a paper page (Settings), as `mc-switch-row`'s.
+  - attr page - Whatever the tone: a row of a paper page (Settings), as `mc-switch-row`'s.
   - slot - Under the heading and detail: richer words (an aspect chip and its tagline).
   - slot lead - At the left, before the words.
   - slot trail - At the right (default: a "▸").

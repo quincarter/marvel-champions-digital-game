@@ -2,7 +2,8 @@ import { css, type CSSResult } from "lit";
 
 const rowOf = (host: CSSResult): CSSResult => css`
   ${host} {
-    padding: 12px 0;
+    --mc-page-row-pad: 12px;
+    padding: var(--mc-page-row-pad) 0;
     color: var(--mc-text-ink);
     border-bottom: 1px solid color-mix(in srgb, var(--mc-line-ink) 25%, transparent);
   }

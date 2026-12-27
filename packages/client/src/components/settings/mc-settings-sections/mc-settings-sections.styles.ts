@@ -24,7 +24,4 @@ export const McSettingsSectionsStyles = css`
   section > :last-child {
     border-bottom: 0;
   }
-  mc-segments {
-    --segments-width: 420px;
-  }
 `;
