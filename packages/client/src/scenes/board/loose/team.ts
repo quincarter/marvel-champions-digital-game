@@ -488,6 +488,9 @@ function drawHp(ctx: BoardDrawContext, at: Rect, seat: SeatRow, dim: number): vo
     .text(at.x + at.width / 2, two ? at.y + 13 : middle, words, textStyle(typeRole.statSmall, LIGHT, dim))
     .setOrigin(0.5);
   fitText(number, at.width - 6, typeRole.statSmall.size);
+  // A narrow plate gives up the letters before a digit: "10/1…" would be a wrong number.
+  if (hp && number.text !== words)
+    fitText(number.setText(`${hp.current}/${hp.max}`), at.width - 6, typeRole.statSmall.size);
   if (two)
     scene.add
       .text(at.x + at.width / 2, at.y + at.height - 5, "HP", textStyle(typeRole.label, LIGHT, dim))
@@ -521,6 +524,7 @@ function drawCount(ctx: BoardDrawContext, at: Rect, count: number, words: string
     })
     .setOrigin(0.5);
   fitText(number, at.width - 4, (tall ? typeRole.statSmall : typeRole.label).size);
+  if (!tall && number.text !== short) fitText(number.setText(`${count}`), at.width - 4, typeRole.label.size);
   if (!tall) return;
   const word = scene.add
     .text(x, at.y + at.height - 6, words.toUpperCase(), textStyle(typeRole.label, LIGHT, dim))

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { StatTile } from "./board-model.js";
-import { powersShown, powerWord, type PowersInput } from "./basic-powers.js";
+import { powersShown, powerWord, shortPowerWord, type PowersInput } from "./basic-powers.js";
 
 const tile = (label: string): StatTile => ({ label, value: "2" }) as StatTile;
 const hero = ["THW", "ATK", "DEF"].map(tile);
@@ -50,5 +50,7 @@ describe("the basic powers in a rect of their own", () => {
   it("say how many could go when a press will ask which", () => {
     expect(powerWord("Attack", 1)).toBe("Attack");
     expect(powerWord("Attack", 2)).toBe("Attack ×2");
+    expect(shortPowerWord("Intervenir", "THW")).toBe("THW");
+    expect(shortPowerWord(powerWord("Attack ✕", 2), "ATK")).toBe("ATK ✕ ×2");
   });
 });

@@ -147,10 +147,11 @@ describe("statBadgeGeometry", () => {
   test("a row that ends at an edge can keep room for all that hangs off its last badge", () => {
     for (const size of [30, 44, 62]) {
       expect(badgeOverhang(size, "SCH", 0, false)).toBe(0);
-      for (const star of [false, true]) {
-        const { chip } = geometryOf(size, { bonus: "+1", star }, true);
-        const reach = badgeOverhang(size, "SCH", 1, star);
-        expect(size / 2 + reach).toBeGreaterThanOrEqual(chip!.x + chip!.width);
+      for (const stat of STATS.filter(({ bonus, star }) => bonus !== "" || star)) {
+        const at = geometryOf(size, stat, true);
+        const reach = size / 2 + badgeOverhang(size, "SCH", Number(stat.bonus), stat.star);
+        for (const part of [chipOf(at), starOf(at)])
+          if (part) expect(reach, stat.bonus).toBeGreaterThanOrEqual(part.x + part.width);
       }
     }
   });

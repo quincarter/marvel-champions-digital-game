@@ -51,3 +51,7 @@ export function powersShown(input: PowersInput): PowersShown {
 /** A power's word with how many characters could use it, when it is more than one: the press then asks which. */
 export const powerWord = (word: string, characters: number): string =>
   characters > 1 ? `${word} ×${characters}` : word;
+
+/** A power's `word` with the card's own letters in place of its name, keeping the ✕ and the count behind it. */
+export const shortPowerWord = (word: string, letters: string): string =>
+  letters + (/( ✕)?( ×\d+)?$/.exec(word)?.[0] ?? "");
