@@ -337,6 +337,11 @@ export class McButton {
   get pressZone(): Phaser.GameObjects.Zone {
     return this.#zone;
   }
+
+  /** Whether this is its screen's main button (End turn, Confirm). */
+  get main(): boolean {
+    return this.#options.kind === "primary";
+  }
   readonly #scene: Phaser.Scene;
   #options: McButtonOptions;
   #hovered = false;
