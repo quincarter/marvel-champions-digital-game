@@ -373,11 +373,17 @@ In the event of a tie, players can use the following tie-break conditions in ord
 
 # **_FREQUENTLY ASKED QUESTIONS_** 
 
-**Q. What happens in competitive mode if the enemy leader has the same card title as my identity or ally?** A. It does not matter if the enemy leader or a minion shares the same card title as a character you control. The unique rule only applies to friendly characters in competitive mode. This includes your leader but NOT any minions in your leader’s encounter deck. 
+**Q. What happens in competitive mode if the enemy leader has the same card title as my identity or ally?** 
 
-**Q. What happens if I reveal stage II of the enemy leader during the villain phase?** A. You will resolve the stage II leader’s “ **When Revealed** ” ability, dealing a facedown encounter card to each player on your team. Their leader cannot take any more damage until the end of the villain phase. 
+A. It does not matter if the enemy leader or a minion shares the same card title as a character you control. The unique rule only applies to friendly characters in competitive mode. This includes your leader but NOT any minions in your leader’s encounter deck. 
 
-**Q. Do I shuffle my identity’s obligation into the encounter deck during competitive play?** A. Yes. Obligations are still shuffled into the encounter deck during setup when playing in competitive mode. 
+**Q. What happens if I reveal stage II of the enemy leader during the villain phase?** 
+
+A. You will resolve the stage II leader’s “ **When Revealed** ” ability, dealing a facedown encounter card to each player on your team. Their leader cannot take any more damage until the end of the villain phase. 
+
+**Q. Do I shuffle my identity’s obligation into the encounter deck during competitive play?** 
+
+A. Yes. Obligations are still shuffled into the encounter deck during setup when playing in competitive mode. 
 
 © MARVEL. Fantasy Flight Games, the FFG logo, Living Card Game, LCG, and the LCG logo are ® Fantasy Flight Games. Gamegenic and the Gamegenic logo are ® & © Gamegenic GmbH, Germany. Fantasy Flight Games is located at 1995 West County Road B2, Roseville, Minnesota, 55113, USA, 651-639-1905.
 

@@ -99,9 +99,11 @@ describe("the mission guide", () => {
 
   test("reads a Competitive game its own rules, not the co-op ones (MC56 p. 16, MC57 p. 13)", async () => {
     for (const scenario of ["registration-iron-man", "resistance-vision"]) {
-      const words = textOf(await guideWith(scenario, { competitive: true }), "This mission").join(" ");
+      const words = textOf(await guideWith(scenario, { way: "competitive" }), "This mission").join(" ");
       expect(words, scenario).toContain("refer to the players on the team you are playing against");
       expect(words, scenario).toContain("TIE-BREAK CONDITIONS");
+      expect(words, scenario).toContain("Obligations are still shuffled into the encounter deck");
+      expect(words, scenario).not.toContain("© MARVEL");
       expect(words, scenario).not.toContain("cannot be resolved");
     }
   });
@@ -261,13 +263,22 @@ describe("the mission guide", () => {
     expect(loki[0]).toMatch(/^While Enchantress is entangled/);
     expect(loki.some((text) => /To play in Single Group Mode, follow standard setup/.test(text))).toBe(true);
     expect(loki.filter((text) => text.includes("(RRG v1.8 errata.)"))).toHaveLength(1);
-    // Every rule under its own heading, and which way of playing each setup is for.
-    const headings = (await guide(null, "god-of-lies"))[0]!.blocks.flatMap((block) =>
-      block.kind === "heading" ? [block.text] : [],
-    );
-    expect(headings).toEqual([
-      "SINGLE GROUP MODE: SETUP",
-      "GROUP PODS",
+    // Every rule under its own heading, and only those of the way it is played (p. 9).
+    const headings = async (way?: "epic") =>
+      (await guideWith("god-of-lies", way ? { way } : {}))[0]!.blocks.flatMap((block) =>
+        block.kind === "heading" ? [block.text] : [],
+      );
+    const both = [
+      "RULES FOR BOTH MODES: LOKI, GOD OF LIES AND WORLDS COLLIDE",
+      "SHATTER COUNTERS",
+      "SHATTERING THE ILLUSION",
+      "SWAPPING AVATARS OF LOKI",
+      "TRACKING DAMAGE ON LOKI, GOD OF LIES",
+      "TRACKING THREAT ON WORLDS COLLIDE",
+      "GOD OF LIES SCENARIO",
+    ];
+    expect(await headings()).toEqual(["SINGLE GROUP MODE: SETUP", "GROUP PODS", ...both]);
+    expect(await headings("epic")).toEqual([
       "EPIC MULTIPLAYER MODE",
       "SETUP",
       "PLAYING IN SEPARATE GAME AREAS",
@@ -276,13 +287,7 @@ describe("the mission guide", () => {
       "TIME LIMIT",
       "THE MANGOG AND DOOR BETWEEN WORLDS",
       "SYNERGY ENVIRONMENTS AND CROSS-GROUP COMMUNICATION",
-      "RULES FOR BOTH MODES: LOKI, GOD OF LIES AND WORLDS COLLIDE",
-      "SHATTER COUNTERS",
-      "SHATTERING THE ILLUSION",
-      "SWAPPING AVATARS OF LOKI",
-      "TRACKING DAMAGE ON LOKI, GOD OF LIES",
-      "TRACKING THREAT ON WORLDS COLLIDE",
-      "GOD OF LIES SCENARIO",
+      ...both,
     ]);
   });
 

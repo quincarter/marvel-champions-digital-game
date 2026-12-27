@@ -16,15 +16,18 @@ export interface MissionPages {
    * in cooperative play (MC56 p. 6, MC57 p. 4). `under` as above, the heading shown with it.
    */
   readonly also?: MorePages;
-  /** What a Competitive game reads in place of `also`: its rules give the same words other meanings (MC56 p. 16). */
-  readonly competitive?: MorePages;
+  /** What a game played another way reads in place of `also`: the book has other rules for it (MC55 p. 9, MC56 p. 16). */
+  readonly ways?: Readonly<Partial<Record<MissionWay, MorePages>>>;
   readonly campaign: readonly number[];
   /** The page whose EXPERT CAMPAIGN RULES heading starts the box's expert rules, where they follow its last scenario. */
   readonly expert?: number;
 }
 
+/** Team against team (Civil War), or one group of an Epic Multiplayer event (MC55). */
+export type MissionWay = "competitive" | "epic";
+
 export interface MorePages {
-  readonly pages: readonly [first: number, last: number];
+  readonly pages: readonly Span[];
   readonly under?: string;
 }
 
@@ -49,14 +52,21 @@ const pack = (
 ): readonly (readonly [string, MissionPages])[] =>
   Object.entries(missions).map(([scenarioId, mission]) => [scenarioId, { bookId, campaign: [], ...mission }]);
 
-type Modes = Pick<MissionPages, "also" | "competitive">;
+type Modes = Pick<MissionPages, "also" | "ways">;
 const CIVIL_WAR: Modes = {
-  also: { pages: [6, 6], under: "PLAYING A CUSTOM SCENARIO COOPERATIVELY (OR SOLO)" },
-  competitive: { pages: [16, 17] },
+  also: { pages: [[6, 6]], under: "PLAYING A CUSTOM SCENARIO COOPERATIVELY (OR SOLO)" },
+  ways: {
+    competitive: {
+      pages: [
+        [16, 17],
+        [20, 20],
+      ],
+    },
+  },
 };
 const SYNTHEZOID: Modes = {
-  also: { pages: [4, 4], under: "PLAYING COOPERATIVELY" },
-  competitive: { pages: [12, 17] },
+  also: { pages: [[4, 4]], under: "PLAYING COOPERATIVELY" },
+  ways: { competitive: { pages: [[12, 18]] } },
 };
 
 /** By scenario id. */
@@ -130,8 +140,25 @@ export const MISSION_PAGES: ReadonlyMap<string, MissionPages> = new Map([
     "baron-zemo": [18, 21],
   }),
   ...pack("book:mc55", {
-    enchantress: { pages: [6, 7], also: { pages: [22, 22] } },
-    "god-of-lies": { pages: [8, 21], also: { pages: [23, 23] } },
+    enchantress: { pages: [6, 7], also: { pages: [[22, 22]] } },
+    "god-of-lies": {
+      pages: [8, 9],
+      also: {
+        pages: [
+          [10, 10],
+          [18, 21],
+          [23, 23],
+        ],
+      },
+      ways: {
+        epic: {
+          pages: [
+            [11, 21],
+            [23, 23],
+          ],
+        },
+      },
+    },
   }),
   ...pack("book:mc56", {
     "registration-iron-man": { pages: [7, 7], under: "IRON MAN", ...CIVIL_WAR },

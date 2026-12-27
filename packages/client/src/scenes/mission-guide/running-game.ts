@@ -49,7 +49,7 @@ export function missionGuideNow(): MissionGuideData | null {
     campaignId: config.campaign?.campaignId ?? null,
     players: config.players.length,
     overBattle: true,
-    ...(config.competitive ? { competitive: true as const } : {}),
+    ...(config.competitive ? { way: "competitive" as const } : config.epic ? { way: "epic" as const } : {}),
     modes: config.campaign?.modes ?? config.modes ?? (config.difficulty === "expert" ? { expert: true } : {}),
     ...(config.campaign
       ? {

@@ -65,6 +65,8 @@ class CampaignMetadata:
     output_filename: str = ""
     description: str = ""
     aliases: List[str] = field(default_factory=list)
+    # The transcript was corrected by hand (pictures taken out, columns and lists put in order), so a full run keeps it.
+    hand_corrected: bool = False
 
 
 CAMPAIGNS: List[CampaignMetadata] = [
@@ -197,10 +199,9 @@ CAMPAIGNS: List[CampaignMetadata] = [
         output_filename="mc50_agents_of_shield.md",
         description="S.H.I.E.L.D. espionage campaign featuring Infiltration cards, captive rescue, and clandestine operations.",
     ),
-    # The MC55, MC56 and MC57 transcripts are corrected by hand (pictures taken out, columns and lists put in order):
-    # after a run, keep those corrections. books.test.ts and mission-guide.test.ts in the client check the main ones.
     CampaignMetadata(
         code="MC55",
+        hand_corrected=True,
         title="Trickster Takeover",
         rulebook_pdf="mc55_rulebook-web.pdf",
         heroes=["None (scenario pack: two scenarios, no heroes)"],
@@ -214,6 +215,7 @@ CAMPAIGNS: List[CampaignMetadata] = [
     ),
     CampaignMetadata(
         code="MC56",
+        hand_corrected=True,
         title="Civil War",
         rulebook_pdf="mc56_rulebook-web_1.pdf",
         heroes=["Tigra", "Hulkling"],
@@ -227,6 +229,7 @@ CAMPAIGNS: List[CampaignMetadata] = [
     ),
     CampaignMetadata(
         code="MC57",
+        hand_corrected=True,
         title="Synthezoid Smackdown",
         rulebook_pdf="mc57_rulebook-web.pdf",
         heroes=["None (scenario pack: two leaders, no heroes)"],
@@ -582,7 +585,10 @@ def main() -> None:
             print(f"Error: No campaign matching '{args.single}' found.", file=sys.stderr)
             sys.exit(1)
     else:
-        campaigns_to_process = CAMPAIGNS
+        campaigns_to_process = [c for c in CAMPAIGNS if not c.hand_corrected]
+        for c in CAMPAIGNS:
+            if c.hand_corrected:
+                print(f"Skipping {c.code} ({c.title}): corrected by hand. Use --single {c.code} to overwrite it.")
 
     print(f"Starting campaign PDF scrape: {len(campaigns_to_process)} campaign(s)")
     print(f"  Input dir:  {input_dir}")

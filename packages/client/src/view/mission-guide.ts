@@ -11,7 +11,7 @@ import type { CampaignDefinition, CampaignInstruction, CampaignNode, LogValue } 
 import type { CardLanguage } from "../art/card-language.js";
 import { BALANCED_CHANGES } from "./campaign-balanced-model.js";
 import { t, type MessageKey } from "../i18n/translate.js";
-import type { MissionPages } from "../content/mission-pages.js";
+import type { MissionPages, MissionWay } from "../content/mission-pages.js";
 import type { BookBlock, BookPage, BookSection } from "./book-model.js";
 import type { ShownDifference } from "./mission-differences-model.js";
 import type { ToldNote } from "./mission-told-model.js";
@@ -49,20 +49,22 @@ function leaderWords(blocks: readonly BookBlock[]): readonly BookBlock[] {
 /** The scenario's own pages, only its part where a page has others' words too, then what else in the book is about it. */
 function missionPagesOf(
   book: readonly BookPage[],
-  { pages, under, also, competitive }: MissionPages,
-  versus: boolean,
+  { pages, under, also, ways }: MissionPages,
+  way: MissionWay | undefined,
 ): readonly BookPage[] {
   const own = pagesBetween(book, ...pages).map((page) =>
     under === undefined ? page : { ...page, blocks: leaderWords(underHeading(page.blocks, under)) },
   );
-  const rest = versus && competitive ? competitive : also;
+  const rest = (way && ways?.[way]) ?? also;
   if (!rest) return own;
   const { under: heading } = rest;
-  const more = pagesBetween(book, ...rest.pages).map((page): BookPage =>
-    heading === undefined
-      ? page
-      : { ...page, blocks: [{ kind: "heading", text: heading }, ...underHeading(page.blocks, heading)] },
-  );
+  const more = rest.pages
+    .flatMap((span) => pagesBetween(book, ...span))
+    .map((page): BookPage =>
+      heading === undefined
+        ? page
+        : { ...page, blocks: [{ kind: "heading", text: heading }, ...underHeading(page.blocks, heading)] },
+    );
   return [...own, ...more];
 }
 
@@ -91,7 +93,7 @@ const DROPPED_HEADING = /^(SCENARIO #\d.*|CAMPAIGN INSTRUCTIONS|SUGGESTED PLAY A
 const MODE_HEADING = /^SCENARIO #\d .*\b(SINGLE GROUP MODE|EPIC MULTIPLAYER MODE|RULES FOR BOTH MODES)$/;
 /** Labels of a picture of the campaign log, page numbers read as text, and the transcription's own notes. */
 const DROPPED_PARAGRAPH =
-  /^(In the (campaign log|reputation track):|[\d\s]+|Transcriber's note:.*|EXPERIMENTAL\. WEAPON\.|Attach to the villain\.)$/i;
+  /^(In the (campaign log|reputation track):|[\d\s]+|Transcriber's note:.*|© MARVEL\..*|EXPERIMENTAL\. WEAPON\.|Attach to the villain\.)$/i;
 /** Stands over the last steps of a list (MC27 p. 17). */
 const OPTIONAL = /^Optional:$/;
 const EXPERT_RULES = /^EXPERT CAMPAIGN RULES$/i;
@@ -391,8 +393,8 @@ export interface MissionGuideInput {
   readonly balanced?: boolean;
   /** The optional toggles that run has on (`balancedTogglesIn`); read only with `balanced`. */
   readonly toggles?: readonly GmwBalancedToggleId[];
-  /** A Competitive game, which plays by other rules than the co-op ones. */
-  readonly competitive?: boolean;
+  /** How the running game is played, where it is not the usual way: the book has other rules for it. */
+  readonly way?: MissionWay;
   /** The story held for this mission, told where there are no rulebook pages to read: none printed, or none loaded. */
   readonly story?: readonly BookBlock[];
   /** That story is the words of a campaign other than the book's, so it is told over the book's too. */
@@ -428,7 +430,7 @@ export function missionGuideOf(input: MissionGuideInput): readonly BookSection[]
   // Its pages are sorted by its own campaign's steps either way, so none of them is left among the rules.
   const boxCampaign = !own && pages?.campaignId ? campaignDefinitionOf(pages.campaignId) : undefined;
   const boxNode = own ? node : boxCampaign ? missionNodeOf(boxCampaign, scenarioId) : null;
-  const text = book && pages ? missionTextOf(missionPagesOf(book, pages, input.competitive === true), boxNode) : null;
+  const text = book && pages ? missionTextOf(missionPagesOf(book, pages, input.way), boxNode) : null;
   const sections: BookSection[] = [];
   const add = (title: string, blocks: readonly BookBlock[]): void => {
     if (blocks.length > 0) sections.push({ title, blocks });

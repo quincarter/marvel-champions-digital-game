@@ -49,6 +49,15 @@ describe("the Mission guide over a running game", () => {
     setSeatContextSource(null);
   });
 
+  it("says how the game is played, where the book has other rules for it", () => {
+    const wayOf = (over: object) => {
+      state.config = { scenarioId: "god-of-lies", players: [{}], ...over };
+      return missionGuideNow()!.way;
+    };
+    expect(wayOf({})).toBeUndefined();
+    expect(wayOf({ epic: {} })).toBe("epic");
+  });
+
   it("tells how the villain fights, the default one included, which the config leaves out", () => {
     expect(pointsOf({ villainSetId: "bullseye" })).toEqual(["getaway-chase", "getaway-speed", "getaway-bullseye"]);
     expect(pointsOf({})).toEqual(["getaway-chase", "getaway-speed", "getaway-hammerhead"]);

@@ -15,7 +15,7 @@ import { scenarioIntroIn } from "../../campaign/scenario-intros.js";
 import { storyFor } from "../../campaign/story.js";
 import type { PackCampaignRef } from "../../engine/campaign-storage.js";
 import type { BookSpec } from "../../content/books.js";
-import { MISSION_PAGES } from "../../content/mission-pages.js";
+import { MISSION_PAGES, type MissionWay } from "../../content/mission-pages.js";
 import { differencesBoxOf } from "../../campaign/differences/index.js";
 import type { SessionConfig } from "../../engine/host.js";
 import { loadedPacks } from "../../packs/pack-registry.js";
@@ -60,8 +60,8 @@ export interface MissionGuideData {
   readonly villain?: string;
   /** The campaign instructions the game was composed with, by id. */
   readonly instructions?: readonly string[];
-  /** A Competitive game (Civil War, team against team). */
-  readonly competitive?: true;
+  /** How the running game is played, where it is not the usual way. */
+  readonly way?: MissionWay;
   /** Opened over a running battle, so what it has told is listed. */
   readonly overBattle?: true;
   /** Opens on this section instead of the contents. */
@@ -321,7 +321,7 @@ export function missionGuideSectionsOf(
     ...(nodeId ? { nodeId } : {}),
     balanced: modes?.campaign?.balanced === true,
     ...(toggles ? { toggles } : {}),
-    competitive: data.competitive === true,
+    ...(data.way ? { way: data.way } : {}),
     story: missionStoryOf(data, lang),
     storyFirst:
       data.campaignId !== null && data.campaignId !== pages?.campaignId && issueWordsOf(data, lang).length > 0,

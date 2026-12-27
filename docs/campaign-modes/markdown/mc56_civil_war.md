@@ -896,6 +896,10 @@ The game does not end until both sides have played an equal number of phases.
 
 If the registration team is the first to lose the game either by the enemy leader completing its scheme or having each of their heroes defeated, the game will continue through the end of the resistance team’s next phase. If the resistance team also lose the game due to the enemy leader completing its scheme or having each of their heroes defeated, both teams lose the game. 
 
+If the registration team is the first to defeat the enemy leader, the game will continue through the end of the resistance team’s next phase. If the resistance team also defeats their enemy leader, the game is a tie. 
+
+If the registration team defeats the enemy leader during their hero phase, **the resistance leader does not leave play immediately** . It remains on the table through the end of the resistance team’s next phase so it can still be targeted by resistance player card effects. 
+
 ##### **TIE-BREAK CONDITIONS** 
 
 In the event of a tie, players can use the following tiebreak conditions in order to determine the winner: 
@@ -909,10 +913,6 @@ In the event of a tie, players can use the following tiebreak conditions in orde
 **~~4.~~** The team whose identities have the most remaining hit points wins. 
 
 **~~5.~~** The team with the fewest attachments on the leader in their game area wins. 
-
-If the registration team is the first to defeat the enemy leader, the game will continue through the end of the resistance team’s next phase. If the resistance team also defeats their enemy leader, the game is a tie. 
-
-If the registration team defeats the enemy leader during their hero phase, **the resistance leader does not leave play immediately** . It remains on the table through the end of the resistance team’s next phase so it can still be targeted by resistance player card effects. 
 
 **Continue the registration vs. resistance conflict with the Synthezoid Smackdown scenario pack!** 
 
@@ -1034,7 +1034,7 @@ The registration team goes first each round.
 
 The registration team completely resolves their hero phase. Then, the resistance team completely resolves their hero phase. 
 
-The registration team completely resolves their villain phase. Then, the resistance team completely resolves their villan phase. 
+The registration team completely resolves their villain phase. Then, the resistance team completely resolves their villain phase. 
 
 ##### **COMPETITIVE MODE RULES** 
 

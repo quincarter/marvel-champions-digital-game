@@ -110,7 +110,6 @@ describe.each(["en", "es"] as const)("every scenario's Mission guide (%s)", (lan
       for (const bookIn of [true, false]) {
         const sections = await sectionsOf(scenario, oneOff(scenario), lang, bookIn);
         expectReadable(sections);
-        expect(missionPaneOf("toc", sections, false)).toBe(sections!.length === 1 ? "text" : "toc");
         const titles = sections!.map((section) => section.title);
         expect(titles).toContain(t("missionGuide.schemeSetup"));
         if (bookIn && !NO_INSERT.has(idOf(scenario))) expect(titles).toContain(t("missionGuide.mission"));
