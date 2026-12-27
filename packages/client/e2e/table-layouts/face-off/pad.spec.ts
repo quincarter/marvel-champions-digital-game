@@ -6,7 +6,7 @@ import { closeTableView, focusedKey, openPicked, unreached } from "./helpers.js"
 
 /** Face-off (#659) played with a pad alone: its two sides are the biggest stops on the table, and the hand lies in a fan. */
 
-/** Presses `button` until the ring is on `key`, at most \`most\` times. */
+/** Presses `button` until the ring is on `key`, at most `most` times. */
 async function go(page: Page, button: number, key: string, most = 1): Promise<void> {
   const from = await focusedKey(page);
   for (let i = 0; i < most && (await focusedKey(page)) !== key; i++) await padTap(page, button);

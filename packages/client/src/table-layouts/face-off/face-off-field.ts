@@ -14,14 +14,14 @@ const between = (a: number, b: number): number =>
   [16, 8, 0].reduce((sum, bits) => sum + ((((a >> bits) & 255) + ((b >> bits) & 255)) >> 1) * 2 ** bits, 0);
 
 export function drawFaceOffField(scene: Phaser.Scene, layout: BoardLayout, area: Rect): void {
-  const { sides, zones, viewport } = layout;
-  if (!sides) return;
+  const { sides, zones, viewport, tableWindow } = layout;
+  if (!layout.looseCards) return;
   const red = accent.redDeep.hex;
   const blue = signal.cost.hex;
   // The table's own width: what is docked beside it takes the rest of the screen.
-  const start = sides.hero.rect.x;
-  const end = sides.villain.rect.x + sides.villain.rect.width;
-  const middle = (start + sides.hero.rect.width + sides.villain.rect.x) / 2;
+  const start = tableWindow.x;
+  const end = start + tableWindow.width;
+  const middle = start + tableWindow.width / 2;
   const g = scene.add.graphics();
   // The same picture whichever part of the screen is asked for: a scrolling table asks for its bands again.
   const across = (from: number, to: number, y: number, height: number, left: number, right: number, alpha: number) => {
@@ -33,7 +33,8 @@ export function drawFaceOffField(scene: Phaser.Scene, layout: BoardLayout, area:
     g.fillGradientStyle(left, right, left, right, alpha).fillRect(from, top, to - from, bottom - top);
   };
   g.fillStyle(surface.ink.hex, 1).fillRect(area.x, area.y, area.width, area.height);
-  const facing = sides.hero.rect.height > viewport.height / 2 || sides.villain.rect.height > viewport.height / 2;
+  // An open log on a small screen takes the sides away; the field stays under the hand.
+  const facing = !!sides && Math.max(sides.hero.rect.height, sides.villain.rect.height) > viewport.height / 2;
   // Side by side each half is its owner's color; facing across the field the villain's cards are the upper band.
   const edge = facing ? between(blue, red) : null;
   across(start, middle, viewport.y, viewport.height, blue, edge ?? blue, facing ? 0.4 : 0.3);

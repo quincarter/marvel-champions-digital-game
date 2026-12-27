@@ -18,7 +18,7 @@ import {
   type TableSides,
 } from "../../view/layout.js";
 import { LOOSE_PLAY_END, LOOSE_PLAY_FLOOR, LOOSE_PLAY_KEEP } from "../../view/loose-play-area.js";
-import { TRANSPORT_BANNER_HEIGHT } from "../../view/replay-transport-model.js";
+import { replayStrip } from "../../view/replay-transport-model.js";
 import type { PlacedZones, PlaceInput, TableLayout } from "../table-layout.js";
 import { enterFaceOff } from "./face-off-entrance.js";
 import { drawFaceOffField } from "./face-off-field.js";
@@ -69,6 +69,7 @@ export const faceOffLayout = (phone: TableLayout): TableLayout => ({
   // A phone comes in as the table it is given does.
   enter: (scene, layout, parts) =>
     layout.sides ? enterFaceOff(scene, layout, parts) : (phone.enter?.(scene, layout, parts) ?? (() => {})),
+  narrowest: FACING_MIN_WIDTH,
   // Neither side is below the other here, so there is no villain's half to cover.
   villainPhase(formFactor) {
     if (formFactor === "desktop" || formFactor === "tabletLandscape") return "beside";
@@ -83,14 +84,14 @@ const chromeOf = ({ viewport, formFactor, options }: PlaceInput): Rect => ({
 });
 
 function facingZones(input: PlaceInput): PlacedZones {
-  const { area, formFactor, options } = input;
+  const { formFactor, options } = input;
+  const replay = options.replay ? replayStrip(input.area) : null;
+  const area = replay?.above ?? input.area;
   const gutter = GUTTER[formFactor];
   const gap = Math.round(gutter * 0.75);
   const chrome = chromeOf(input);
   const top = chrome.y + chrome.height;
-  // A replay's controls need the width of the table, so everything stands on them and their banner.
-  const replayStrip = options.replay ? actionBarHeight("desktop") : 0;
-  const bottom = area.y + area.height - (replayStrip ? replayStrip + TRANSPORT_BANNER_HEIGHT : 0);
+  const bottom = area.y + area.height;
   const right = area.x + area.width;
 
   const sideWidth = clamp(SIDE_MIN, area.width * SIDE_SHARE, Math.min(SIDE_MAX, area.height * 0.42));
@@ -103,9 +104,7 @@ function facingZones(input: PlaceInput): PlacedZones {
   const barHeight = actionBarHeight("phone") + 12;
   const barWidth = Math.min(sideWidth + Math.round(fieldWidth * 0.12), 420);
   const corner: Rect = { x: right - barWidth, y: bottom - barHeight, width: barWidth, height: barHeight };
-  const actionBar: Rect = replayStrip
-    ? { x: area.x, y: area.y + area.height - replayStrip, width: area.width, height: replayStrip }
-    : corner;
+  const actionBar = replay?.bar ?? corner;
 
   // An open mode asks here, over the foot of the bar, so the hand keeps its height.
   const prompt: Rect = { ...corner, y: bottom - PROMPT_HEIGHT, height: PROMPT_HEIGHT };
@@ -116,11 +115,11 @@ function facingZones(input: PlaceInput): PlacedZones {
   const hand: Rect = {
     x: fieldLeft,
     y: bottom - handHeight,
-    width: replayStrip ? fieldWidth : corner.x - gap - fieldLeft,
+    width: replay ? fieldWidth : corner.x - gap - fieldLeft,
     height: handHeight,
   };
 
-  const windowBottom = replayStrip ? hand.y : Math.min(hand.y, corner.y);
+  const windowBottom = replay ? hand.y : Math.min(hand.y, corner.y);
   const tableWindow: Rect = { x: area.x, y: top, width: area.width, height: windowBottom - top };
 
   const rowsTop = top + gap;
@@ -163,7 +162,7 @@ function facingZones(input: PlaceInput): PlacedZones {
       rect: villainRect,
       info: {
         x: villainRect.x + lean + gap,
-        y: (replayStrip ? bottom : prompt.y) - gap - infoHeight,
+        y: (replay ? bottom : prompt.y) - gap - infoHeight,
         width: sideWidth - lean - gap * 2,
         height: infoHeight,
       },
@@ -211,21 +210,25 @@ function facingZones(input: PlaceInput): PlacedZones {
 const UPRIGHT_MIN_HEIGHT = 460;
 
 function uprightZones(input: PlaceInput): PlacedZones {
-  const { area, formFactor, options } = input;
+  const { formFactor, options } = input;
+  const replay = options.replay ? replayStrip(input.area) : null;
+  const area = replay?.above ?? input.area;
   const gutter = GUTTER[formFactor];
   const gap = Math.round(gutter * 0.75);
   const chrome = chromeOf(input);
   const top = chrome.y + chrome.height + (options.replayBar ?? 0);
   const bottom = area.y + area.height;
   // With the villain phase along the foot the bar only pays and says whose turn it is: one row.
-  const barHeight = options.villainFoot
-    ? actionBarHeight("desktop")
-    : options.replayBar
-      ? 0
-      : actionBarHeight(area.width < FACING_MIN_WIDTH ? "phone" : formFactor);
-  const actionBar: Rect = { x: area.x, y: bottom - barHeight, width: area.width, height: barHeight };
+  const barHeight = replay
+    ? 0
+    : options.villainFoot
+      ? actionBarHeight("desktop")
+      : options.replayBar
+        ? 0
+        : actionBarHeight(area.width < FACING_MIN_WIDTH ? "phone" : formFactor);
+  const actionBar: Rect = replay?.bar ?? { x: area.x, y: bottom - barHeight, width: area.width, height: barHeight };
   const handHeight = scaledHand(clamp(120, area.height * 0.17, 230), scaleOf(options), area.height, 0.24);
-  const hand: Rect = { x: area.x, y: actionBar.y - handHeight, width: area.width, height: handHeight };
+  const hand: Rect = { x: area.x, y: bottom - barHeight - handHeight, width: area.width, height: handHeight };
   const tableWindow: Rect = { x: area.x, y: top, width: area.width, height: hand.y - top };
 
   // A tall villain phase under a full table leaves less than its cards can be read in: then it scrolls.

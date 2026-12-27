@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   villainBandOptions,
   villainDockRects,
+  villainDockWidthFor,
   villainPanelOn,
   villainPresentationFor,
+  villainWideDockWidthFor,
 } from "../../view/villain-dock.js";
 import {
   formFactorFor,
@@ -14,6 +16,7 @@ import {
   type Rect,
 } from "../../view/layout.js";
 import { LOOSE_PLAY_FLOOR } from "../../view/loose-play-area.js";
+import { splitMissionArea } from "../../view/mission-area-layout.js";
 import { logDockWidthFor } from "../../view/log-dock.js";
 import { playSheetColumns, playSheetPad } from "../../view/play-sheet.js";
 import { transportLayout } from "../../view/replay-transport-model.js";
@@ -122,6 +125,24 @@ describe.each(Object.entries(SCREENS))("on a %s", (_screen, viewport) => {
 });
 
 describe("the villain phase", () => {
+  it.each([
+    [1024, 768],
+    [1140, 800],
+    [1180, 820],
+    [1280, 720],
+    [1366, 768],
+    [1440, 900],
+    [1920, 1080],
+    [2560, 1440],
+  ])("keeps the table's shape as its rail widens to ask something, at %ix%i", (width, height) => {
+    const [usual, wide] = [villainDockWidthFor(width), villainWideDockWidthFor(width)].map((villainDock) =>
+      boardLayout(screen(width, height), { playerCount: 1, villainDock, scenarioArea: true }),
+    );
+    const upright = (layout: typeof usual) => layout!.sides!.hero.rect.height < height / 2;
+    expect(upright(wide)).toBe(upright(usual));
+    expect(splitMissionArea(wide!.zones.enemies!, true).enemies.height).toBeGreaterThanOrEqual(40);
+  });
+
   const shapeOn = ({ width, height }: Rect) =>
     villainPresentationFor({
       formFactor: formFactorFor(width, height),

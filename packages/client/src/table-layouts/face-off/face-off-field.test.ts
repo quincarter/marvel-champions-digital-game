@@ -49,18 +49,19 @@ describe("the ground under the two sides", () => {
     ["beside a docked phase", 1440, 900, { villainDock: 440 }],
     ["squeezed to the upright shape", 1024, 768, { villainDock: 440 }],
     ["on an upright tablet", 820, 1180, {}],
-  ])("is blue from your edge and red to the villain's, meeting halfway: %s", (_name, width, height, more) => {
+    ["under the hand while the log is open", 820, 1180, { activeTab: "log" }],
+  ] as const)("is blue from your edge and red to the villain's, meeting halfway: %s", (_name, width, height, more) => {
     const { layout, found } = washes(width, height, { playerCount: 1, ...more });
-    const { hero, villain } = layout.sides!;
+    const table = layout.tableWindow;
     expect(found).toHaveLength(2);
     const [mine, theirs] = found as [(typeof found)[0], (typeof found)[0]];
-    expect(mine).toMatchObject({ x: hero.rect.x, left: signal.cost.hex, plain: signal.cost.hex });
+    expect(mine).toMatchObject({ x: table.x, left: signal.cost.hex, plain: signal.cost.hex });
     expect(theirs).toMatchObject({
-      end: villain.rect.x + villain.rect.width,
+      end: table.x + table.width,
       right: accent.redDeep.hex,
       plain: accent.redDeep.hex,
     });
     expect(mine.end).toBe(theirs.x);
-    expect(mine.end - hero.rect.x).toBeCloseTo(theirs.end - mine.end, 0);
+    expect(mine.end - table.x).toBeCloseTo(theirs.end - mine.end, 0);
   });
 });
