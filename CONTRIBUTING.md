@@ -209,8 +209,11 @@ A pull request builds the native apps only for the platform labels it carries. W
 | `Android` | The Android APK signed with the release key, as the pre-release `android-preview-pr-<number>` |
 | `iOS`     | The unsigned `.ipa` and a Simulator build, as the pre-release `ios-preview-pr-<number>`       |
 
-With the `Media downloads` label as well (add it first), the Android, Linux, macOS and iOS previews ship without card pictures
-and music, so testers get the first-launch download flow (#1486). A media bundle not uploaded yet only warns there.
+The previews ship without card pictures, music or full-size art, like a release's installers (#1486): the app downloads the
+published media on first launch and keeps what an earlier install downloaded. When the pull request has media in
+[`incoming/`](#contributing-images-and-music), which the app can't download until it is packed, its previews carry all their
+media instead, and their comments say so. (Spanish scans don't count: a full preview carries the English cards only.) A
+media bundle not uploaded yet only warns in a preview.
 
 - Adding a label builds that platform once, right away; adding any other label builds nothing. Opening a pull request
   that already carries labels builds each of them once. A later push rebuilds nothing, to save Actions minutes (macOS

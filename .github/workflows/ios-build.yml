@@ -21,10 +21,15 @@ on:
         default: ""
         type: string
       media_preview:
-        description: "A pull request's media test preview (#1486): no card pictures or music, downloaded on first launch"
+        description: "Build a pull request's preview without its media, which the app downloads on first launch (#1486)"
         required: false
         default: false
         type: boolean
+      media_note:
+        description: "What the preview's comment adds after its commit, when the preview carries its media"
+        required: false
+        default: ""
+        type: string
   workflow_dispatch:
 
 # The build runs with a read-only token and keeps no git credentials: it runs the branch's own code (on a pull
@@ -216,6 +221,7 @@ jobs:
         env:
           URL: ${{ steps.publish.outputs.url }}
           SIM: ${{ steps.publish.outputs.sim }}
+          MEDIA_NOTE: ${{ inputs.media_note }}
         run: |
           current=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json headRefOid --jq .headRefOid) || current=""
           if [ "$current" != "$HEAD_SHA" ]; then
@@ -226,7 +232,7 @@ jobs:
           # The guide at the built commit, so the link works before the guide reaches the default branch.
           guide="https://github.com/${GITHUB_REPOSITORY}/blob/${HEAD_SHA}/docs/project/ios-install.md"
           body="$marker
-          **iOS preview .ipa (unsigned):** $URL (built from ${HEAD_SHA:0:7})
+          **iOS preview .ipa (unsigned):** $URL (built from ${HEAD_SHA:0:7}${MEDIA_NOTE})
 
           To install it, follow the [install guide]($guide) ([en español](${guide%.md}.es.md)): SideStore, AltStore or Sideloadly with a free Apple ID.
 

@@ -49,7 +49,7 @@ on:
         type: number
         default: 0
       media-preview:
-        description: "Build without card pictures and music, for a pull request's Media downloads preview (#1486)"
+        description: "Build a pull request's preview without its media, which the app downloads on first launch (#1486)"
         type: boolean
         default: false
 
@@ -244,7 +244,7 @@ jobs:
             (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN)) || '' }}
           # A PR checkout is GitHub's merge commit; stamp the Title footer with the branch head instead (vite.config.ts).
           COMMIT_REF: ${{ github.event.pull_request.head.sha || github.sha }}
-          # A Media downloads preview (#1486): no card pictures or music inside, so the first launch downloads them.
+          # A pull request's preview (#1486): no card pictures, music or full-size art inside, so the app downloads them.
           MC_CARD_ART: ${{ inputs.media-preview && 'none' || 'pool' }}
           MC_MEDIA_PREVIEW: ${{ inputs.media-preview && '1' || '' }}
         with:
