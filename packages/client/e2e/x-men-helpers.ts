@@ -12,6 +12,7 @@ export const SHOT = process.env.E2E_SHOTS ?? "";
 
 type DevGame =
   | "startUncannyDevGame"
+  | "startAsOneDevGame"
   | "startPeacekeepersDevGame"
   | "startGiantWaspDevGame"
   | "startStolenMemoriesDevGame"
@@ -20,6 +21,7 @@ type DevGame =
 
 const MODULE: Record<DevGame, string> = {
   startUncannyDevGame: "/src/store/dev-uncanny-game.ts",
+  startAsOneDevGame: "/src/store/dev-in-play-cost-games.ts",
   startPeacekeepersDevGame: "/src/store/dev-in-play-cost-games.ts",
   startGiantWaspDevGame: "/src/store/dev-giant-wasp-game.ts",
   startStolenMemoriesDevGame: "/src/store/dev-stolen-memories-game.ts",

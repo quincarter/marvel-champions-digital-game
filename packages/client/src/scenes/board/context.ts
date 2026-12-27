@@ -14,6 +14,7 @@ import type { Point } from "../../view/side-panel-layout.js";
 import type { PlayGroup } from "../../view/play-sheet.js";
 import type { PlayAreaShuffle } from "../../view/play-area-shuffle.js";
 import type { DeckLeftTab } from "../../view/deck-left-model.js";
+import type { TableAsk } from "./table-targeting.js";
 import type { VillainHandTag } from "../../view/villain-hand-tags.js";
 import type { ReferenceCardView } from "../../view/reference-cards.js";
 import type Phaser from "phaser";
@@ -316,6 +317,8 @@ export interface BoardDrawContext {
   readonly onRegionScroll: () => void;
   /** True for a card that a scroll of its row, or of the whole table, moves without a redraw. */
   readonly scrollsAway?: (id: InstanceId) => boolean;
+  /** A decision about the cards in hand, which a phone's hand asks (`BoardScene#askOnTable`). */
+  readonly handAsk?: TableAsk | null;
   /** The play area's Sort button (#1584): steps this device's play area order (`BoardScene#stepPlayAreaOrder`). */
   readonly stepPlayAreaOrder: () => void;
   /** The play area's cards sliding to their new places when the order steps (`view/play-area-shuffle.ts`). */

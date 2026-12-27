@@ -54,7 +54,16 @@ export interface TableTargetPlan {
 export interface TableAsk {
   /** `choiceSheetKey` of the decision: once the game asks another, this one is off the table. */
   readonly key: string;
-  readonly panel: TargetingPanel;
+  /** The offered cards. */
+  readonly cards: readonly InstanceId[];
+  /** Cards in play, asked for on the table; null for cards in the player's hand, asked for there. */
+  readonly panel: TargetingPanel | null;
+  /** The hand's own: what is picked, and the card that asks where one does. */
+  readonly hand?: {
+    readonly title: string;
+    readonly picked: ReadonlySet<InstanceId>;
+    readonly source: InstanceId | null;
+  };
   readonly question: string;
   readonly buttons: Pick<BoxPrompt, "primary" | "cancel" | "placed"> & { readonly onTitle?: (() => void) | undefined };
   /** A press on an offered card that is all in view. */

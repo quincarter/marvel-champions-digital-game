@@ -11,8 +11,10 @@
  *   "any number of allies", a card drawn for each) in hand; it costs nothing to play.
  * - `startTeamStrikeDevGame`: Wolverine with Jubilee and Sunfire and Team Strike (32045, "any number of X-MEN allies")
  *   in hand.
+ * - `startAsOneDevGame`: War Machine with Iron Man, Throg and Cosmo and As One! (23032, "an AVENGER character and a
+ *   GUARDIAN character") in hand: two of each, so the cost is asked in two steps.
  */
-import { WAVE6_STARTER_DECKS } from "@mc/content";
+import { WAVE4_STARTER_DECKS, WAVE6_STARTER_DECKS } from "@mc/content";
 import { cardsInPlay } from "@mc/engine";
 import type { SessionConfig } from "../engine/host.js";
 import { codeOf, copies, ids, nextTurn } from "./dev-game-steps.js";
@@ -44,7 +46,8 @@ async function playAlliesForward(
   setup: {
     readonly allies: readonly string[];
     readonly held: string;
-    readonly cost: number;
+    /** How many cards pay for an ally, or for each by its code. */
+    readonly cost: number | Readonly<Record<string, number>>;
   },
 ): Promise<void> {
   for (let step = 0; step < 40; step++) {
@@ -65,10 +68,11 @@ async function playAlliesForward(
     );
     if (ally?.example.type === "playCard") {
       const filler = me.hand.filter((id) => ![...setup.allies, setup.held].includes(codeOf(game, id)));
-      if (filler.length >= setup.cost) {
+      const cost = typeof setup.cost === "number" ? setup.cost : setup.cost[codeOf(game, ally.example.cardInstanceId)]!;
+      if (filler.length >= cost) {
         await store.dispatch({
           ...ally.example,
-          payment: filler.slice(0, setup.cost).map((fromHand) => ({ fromHand })),
+          payment: filler.slice(0, cost).map((fromHand) => ({ fromHand })),
         });
         continue;
       }
@@ -143,5 +147,44 @@ export async function startStrengthInNumbersDevGame(store: SessionStore): Promis
     allies: ["03013", "03014"],
     held: STRENGTH_IN_NUMBERS_CARD,
     cost: 2, // Squirrel Girl and Wonder Man both cost 2.
+  });
+}
+
+export const AS_ONE_CARD = "23032";
+const WAR_MACHINE_DECK = WAVE4_STARTER_DECKS.find((deck) => (deck.id as string) === "war-machine-leadership")!;
+/** War Machine's precon with its Leadership cards (23012 to 23021) swapped for Aggression ones and the allies. */
+export const AS_ONE_DEV_CONFIG: SessionConfig = {
+  scenarioId: "rhino",
+  difficulty: "standard",
+  players: [
+    {
+      identityCardId: WAR_MACHINE_DECK.identityCardId as string,
+      deck: [
+        ...WAR_MACHINE_DECK.cards
+          .flatMap((entry) => Array<string>(entry.quantity).fill(entry.cardId as string))
+          .filter((code) => code < "23012" || code > "23021"),
+        "25014",
+        "17020",
+        ...copies(AS_ONE_CARD, 3),
+        ...["01052", "01053", "01054", "01057"].flatMap((code) => copies(code, 3)),
+        ...copies("01055", 2),
+      ],
+      aspects: ["aggression"],
+    },
+  ],
+  seed: 3,
+  stack: {
+    // Energy, Genius and Strength pay two each, The Power of Aggression two for As One!.
+    players: { 0: ids("25014", "17020", AS_ONE_CARD, "23025", "23026", "23027", "23002", "01053", "01055") },
+  },
+};
+
+/** War Machine (hero side) with Iron Man, Throg and Cosmo ready in play and As One! in hand, with the cards to pay for it. */
+export async function startAsOneDevGame(store: SessionStore): Promise<void> {
+  await store.start(AS_ONE_DEV_CONFIG);
+  await playAlliesForward(store, {
+    allies: ["23002", "25014", "17020"],
+    held: AS_ONE_CARD,
+    cost: { "23002": 2, "25014": 1, "17020": 1 },
   });
 }

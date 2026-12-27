@@ -762,9 +762,9 @@ export function discardCountNoteOf(
   counts: Pick<PendingChoice, "minSelections" | "maxSelections">,
 ): string | null {
   if (prompt.kind !== "discardDownToHandSize") return null;
-  if (counts.minSelections <= 0) return "select any number to discard";
-  const more = counts.maxSelections > counts.minSelections ? " · you may discard more" : "";
-  return `select at least ${counts.minSelections}${more}`;
+  if (counts.minSelections <= 0) return t("choice.discard.any");
+  const least = t("choice.discard.atLeast", { count: counts.minSelections });
+  return counts.maxSelections > counts.minSelections ? `${least} · ${t("choice.discard.more")}` : least;
 }
 
 /** True when `node`, anywhere in an ability's effect tree, is a `setActiveVillain` that reads the answer bound to `slot`. */

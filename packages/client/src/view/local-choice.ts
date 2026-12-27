@@ -12,6 +12,8 @@ export interface LocalChoice {
   readonly title: string;
   /** The line under the decision for these picks: a running total, a preview, why Confirm waits. Null for none. */
   note(ids: readonly string[]): string | null;
+  /** What picking `id` alone would come to ("X = 2 threat"), or null when the pick changes no number. */
+  outcome(id: string): string | null;
   /** Whether Confirm takes these picks (a combined total past its mark, not only the count). */
   canConfirm(ids: readonly string[]): boolean;
   /** Confirm with these option ids. False when the answer was not taken, so the sheet stays up. */
