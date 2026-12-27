@@ -315,7 +315,9 @@ function ranked(area: Rect, lines: readonly SchemeTileLine[]): Omit<PlacedTileLi
     const next = inRows(area, height, lines, row);
     if (next && better(next.slots, best.slots)) best = next;
   }
-  return { lines, ...best, hidden: hiddenCount(lines, best.slots) };
+  const hidden = hiddenCount(lines, best.slots);
+  // Narrowed for "+N more", a line can wrap and leave room for them all: then there is nothing to count.
+  return { lines, ...best, more: hidden > 0 ? best.more : null, hidden };
 }
 
 const isLive = (line: SchemeTileLine): boolean => line.rank === RANK.live;

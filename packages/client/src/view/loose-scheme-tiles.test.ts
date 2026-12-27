@@ -129,6 +129,16 @@ describe("placeTileLines", () => {
     expect(crowded.lines[0]).toMatchObject({ text: "1B · +1 per round · Hazard +1 card" });
   });
 
+  it("counts nothing when every line has a slot", () => {
+    for (const attachment of ["Followed", "Under Surveillance", "Held"])
+      for (let width = 100; width <= 460; width += 3) {
+        const one = { ...scheme, areaNotes: [], attachments: [{ ...chip("a1"), name: attachment }] } as SchemePanel;
+        const at = tileTextPlace({ x: 0, y: 0, width, height: 96 }, width, false);
+        const placed = placeTileLines(at.area, at.cover, schemeTileLines(one, { ability: null, live: new Set() }));
+        expect(placed.more !== null, `${attachment} at ${width}`).toBe(placed.slots.includes(null));
+      }
+  });
+
   it("never hides a higher rank behind a lower one that was given its room", () => {
     const lines = schemeTileLines(scheme, { ability, live: new Set() });
     for (let width = 100; width <= 460; width += 7) {
