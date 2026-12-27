@@ -29,8 +29,33 @@ const SCENARIO_AREA_ROOM = 158;
 
 const cardWidth = (height: number): number => Math.round(height * CARD_ASPECT);
 
+/** The hero's card stops widening at this much of its Standard width. */
+const HERO_GROWTH = 1.25;
+
 /**
- * `place`, with every zone as wide as it is at the Standard card size: a larger one makes the rows taller and the table
+ * The hero's card follows the Card size setting, out of the play area's room, while that keeps space for three full
+ * cards of the same size beside it. The piles standing under the hero (held upright) widen with it.
+ */
+function widerHero(placed: PlacedZones, input: PlaceInput): PlacedZones {
+  const { me, playArea, myPiles } = placed.zones;
+  if (!me || !playArea || placed.compactPlayerRow) return placed;
+  const { gap } = input.formFactor === "desktop" ? WIDE : TABLET;
+  const right = playArea.x + playArea.width;
+  const most = Math.floor((right - me.x - gap * 3) / 4);
+  const scaled = Math.round(me.width * Math.min(HERO_GROWTH, scaleOf(input.options)));
+  const width = Math.max(me.width, Math.min(scaled, cardWidth(me.height), most));
+  const grown = width - me.width;
+  const zones = {
+    ...placed.zones,
+    me: { ...me, width },
+    playArea: { ...playArea, x: playArea.x + grown, width: playArea.width - grown },
+    ...(myPiles && myPiles.x === me.x ? { myPiles: { ...myPiles, width } } : {}),
+  };
+  return { ...placed, zones };
+}
+
+/**
+ * `place`, with every zone but the hero's (`widerHero`) as wide as it is at the Standard card size: a larger one makes the rows taller and the table
  * scroll. The villain, the hero and the piles would otherwise widen with their cards, and leave the rows beside them less.
  */
 const standardWidths =
@@ -46,7 +71,7 @@ const standardWidths =
         return [name, rect && as ? { ...rect, x: as.x, width: as.width } : rect];
       }),
     );
-    return { ...placed, zones: { ...placed.zones, ...zones } };
+    return widerHero({ ...placed, zones: { ...placed.zones, ...zones } }, input);
   };
 
 /** The table held sideways or on a desktop: each mat one row of cards, the piles at its right end. */

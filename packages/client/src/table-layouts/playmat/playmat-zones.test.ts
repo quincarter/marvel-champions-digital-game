@@ -70,10 +70,31 @@ it.each(SCREENS)("gives no row of cards less room at a larger card size: %s", (_
   const at = (cardScale: number) => playmat.place(inputFor(width, height, { playerCount: 2, cardScale })).zones;
   const standard = at(1);
   for (const scale of [1.25, 1.5])
-    for (const name of ["threat", "villain", "enemies", "me", "playArea"] as const) {
+    for (const name of ["threat", "villain", "enemies", "me"] as const) {
       expect(at(scale)[name]!.width, name).toBeGreaterThanOrEqual(standard[name]!.width);
       expect(at(scale)[name]!.height, name).toBeGreaterThan(standard[name]!.height);
     }
+  // The play area gives up only what the hero's card took.
+  for (const scale of [1.25, 1.5]) {
+    const taken = at(scale).me!.width - standard.me!.width;
+    expect(at(scale).playArea!.width).toBe(standard.playArea!.width - taken);
+    expect(at(scale).playArea!.height).toBeGreaterThan(standard.playArea!.height);
+  }
+});
+
+it.each(SCREENS)("grows the hero's card with the card size, beside three full cards: %s", (_name, width, height) => {
+  const at = (cardScale: number) => playmat.place(inputFor(width, height, { playerCount: 1, cardScale })).zones;
+  const standard = at(1).me!.width;
+  for (const scale of [1.25, 1.5, 2]) {
+    const { me, playArea } = at(scale);
+    expect(me!.width).toBeLessThanOrEqual(Math.round(standard * 1.25));
+    if (me!.width > standard) expect(playArea!.width).toBeGreaterThanOrEqual(me!.width * 3);
+  }
+});
+
+it("widens the hero's card on a desktop", () => {
+  const at = (cardScale: number) => playmat.place(inputFor(1440, 900, { playerCount: 1, cardScale })).zones.me!.width;
+  expect(at(1.5)).toBeGreaterThan(at(1) * 1.1);
 });
 
 it("gives a scenario's own area room under the enemies on an upright tablet, and scrolls to it", () => {

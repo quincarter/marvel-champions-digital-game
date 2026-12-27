@@ -212,6 +212,8 @@ export function handSizeChipText(chip: HandSizeChip): string {
 export interface CharacterPanel {
   readonly instanceId: InstanceId;
   readonly name: string;
+  /** The printed card type: what the loose cards' play area groups by. */
+  readonly cardType?: AnyCard["type"];
   /** "Villain · Stage I", "Hero · Protection", "ALLY". */
   readonly subtitle: string;
   readonly traits: readonly string[];
@@ -1438,7 +1440,7 @@ const VILLAIN_STEPS = [
 ] as const;
 
 /** How a seat that is out of the game reads, or null for a live one. */
-function outStatusOf(player: {
+export function outStatusOf(player: {
   readonly eliminated: boolean;
   readonly sittingOut?: boolean;
 }): "defeated" | "sittingOut" | null {
@@ -1543,6 +1545,7 @@ export function characterPanel(state: GameState, id: InstanceId, deps: EngineDep
   return {
     instanceId: id,
     name: displayName(state, instance, card),
+    ...(card ? { cardType: card.type } : {}),
     subtitle: `${subtitleOf(state, instance, card)}${crisisNoteOf(state, instance, deps)}`,
     // `traitsOf` (not the printed `card.traits`): a card "treated as" another kind shows its new traits — Fallen
     // Warrior's ally treated as an [Undead] minion, and the mirror, a minion treated as an ally (docs/phase7-
@@ -1615,7 +1618,7 @@ export function boostNoteOf(count: number): string {
 }
 
 /** What a held minion's keywords do while it is held: Guard needs an engagement to protect, and it has none. */
-function inactiveKeywordsOf(state: GameState, id: InstanceId, deps: EngineDeps): readonly string[] {
+export function inactiveKeywordsOf(state: GameState, id: InstanceId, deps: EngineDeps): readonly string[] {
   if (heldByOf(state, id)?.kind !== "held") return [];
   return keywordsOf(state, id, deps)
     .filter((keyword) => keyword.name === "guard")
@@ -1657,7 +1660,7 @@ function heldCharacters(state: GameState): readonly InstanceId[] {
  * table that it happened, or to whom.
  */
 /** The seat's lasting effects and, for a hero with a Gift deck, the Gift count as the engine reads it. */
-function seatNotesOf(state: GameState, playerId: PlayerId | null, deps: EngineDeps): readonly string[] {
+export function seatNotesOf(state: GameState, playerId: PlayerId | null, deps: EngineDeps): readonly string[] {
   const gift = playerId === null ? null : giftSeatNote(state, playerId, deps);
   return [...seatEffectsOf(state, playerId), ...(gift ? [gift] : [])];
 }
@@ -1852,7 +1855,7 @@ function displayName(state: GameState, instance: CardInstance, card: AnyCard | u
 /** " · 2 tucked" after a scheme's subtitle, or nothing when no card is under it. */
 const tuckedNote = (count: number): string => (count > 0 ? ` · ${t("board.subtitle.tucked", { count })}` : "");
 
-function subtitleOf(state: GameState, instance: CardInstance, card: AnyCard | undefined): string {
+export function subtitleOf(state: GameState, instance: CardInstance, card: AnyCard | undefined): string {
   if (!card) return "";
   // The panel's own words follow the app's language, the villain's word too (`foeWord` is English unless asked).
   const foe = foeWord(card, { lang: languageNow() });

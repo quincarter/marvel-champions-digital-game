@@ -268,6 +268,9 @@ export interface BoardControllerHost {
   hasWatchStop?(): boolean;
   /** True while the play area draws its Sort button (#1584), and what Enter on it does. */
   hasPlayAreaSortStop?(): boolean;
+  /** The identity whose "+N" is drawn, or null. */
+  identityNotesStop?(): InstanceId | null;
+  openIdentityNotes?(id: InstanceId): void;
   stepPlayAreaOrder?(): void;
   /** True while the hand draws its Sort button (#1584), and what Enter on it does. */
   hasHandSortStop?(): boolean;
@@ -671,6 +674,7 @@ export class BoardController {
         ...(this.#host.hasVictoryDisplayStop?.() ? { victoryDisplay: true as const } : {}),
         scenarioAreas: this.#host.scenarioAreaStops?.() ?? [],
         ...(this.#host.hasPlayAreaSortStop?.() ? { playAreaSort: true as const } : {}),
+        ...(this.#host.identityNotesStop?.() ? { identityNotes: this.#host.identityNotesStop()! } : {}),
         ...(this.#host.hasHandSortStop?.() ? { handSort: true as const } : {}),
         undo: this.undoOffer() !== null,
         table: this.#host.tableCards?.() ?? [],
@@ -762,6 +766,11 @@ export class BoardController {
     // The play area's order is only how this device lays out the table: it works on a read-only table too.
     if (focus.kind === "playAreaSort") {
       this.#host.stepPlayAreaOrder?.();
+      return;
+    }
+    // Reading sends nothing to the game.
+    if (focus.kind === "identityNotes") {
+      this.#host.openIdentityNotes?.(focus.instanceId);
       return;
     }
     if (focus.kind === "handSort") {

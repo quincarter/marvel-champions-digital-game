@@ -1350,7 +1350,9 @@ function pileAnchor(zone: ZoneId, layout: BoardLayout, perspectiveId: PlayerId, 
       const anchor = identity ? frame.hitRects.get(identity) : undefined;
       const mine = zone.playerId === perspectiveId;
       if (anchor) {
-        const kind = mine ? (layout.compactPlayerRow === true ? "compact" : "wide") : "seat";
+        // On a table of loose cards every seat's pile lies on a card or portrait, not beside a panel's art.
+        const loose = layout.looseCards === true;
+        const kind = mine && layout.compactPlayerRow === true ? "compact" : loose ? "card" : mine ? "wide" : "seat";
         return dealtPileParts(anchor, kind)?.rect ?? anchor;
       }
       return mine ? layout.zones.me : layout.zones.team;

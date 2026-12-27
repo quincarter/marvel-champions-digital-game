@@ -5,13 +5,15 @@ import { drawLooseEnemies } from "./enemies.js";
 import { drawLooseIdentity, drawLoosePlayArea } from "./hero.js";
 import { drawLooseEncounter, drawLooseMyPiles } from "./piles.js";
 import { drawLooseSchemes } from "./schemes.js";
+import { drawLooseTeam } from "./team.js";
 
 export const LOOSE_DRAWERS: ZoneDrawers = {
   ...PANEL_DRAWERS,
   schemes: drawLooseSchemes,
+  team: drawLooseTeam,
   enemies: drawLooseEnemies,
-  identity: drawLooseIdentity,
-  playArea: drawLoosePlayArea,
   encounter: drawLooseEncounter,
   myPiles: drawLooseMyPiles,
+  identity: drawLooseIdentity,
+  playArea: drawLoosePlayArea,
 };

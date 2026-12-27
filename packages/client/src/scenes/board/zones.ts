@@ -2122,11 +2122,9 @@ export function drawSeatView(ctx: BoardDrawContext, chip: Rect, playerId: Player
 }
 
 /** A seat chip's glyph as laid out: its base height, and the width left of the chip it must fit in. */
-export interface RailGlyph {
+interface RailGlyph {
   readonly height: number;
   readonly room: number;
-  /** Over the chip instead of left of it, for a chip with no room beside it. */
-  readonly above?: boolean;
 }
 
 /** What the team rail is laid out for, per Board scene (#1079): the hints' last input, and the glyphs measured for it. */
@@ -2274,9 +2272,7 @@ function drawSeatRailGlyph(
         remeasureRail(ctx.scene);
         return null;
       }
-      return glyph.above
-        ? { x: chip.x + (chip.width - width) / 2, y: chip.y - glyph.height / 2 - 1 }
-        : { x: chip.x - width - 3, y: chip.y + chip.height / 2 };
+      return { x: chip.x - width - 3, y: chip.y + chip.height / 2 };
     },
     { ground: "ink" },
   );
