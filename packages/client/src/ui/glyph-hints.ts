@@ -72,6 +72,8 @@ type Free = (spot: Rect) => boolean;
 interface Entry {
   readonly ids: readonly ShortcutId[];
   readonly custom: CustomSpecs | null;
+  /** The screen's main button's, which keeps its place before another hanging glyph. */
+  readonly main: boolean;
   readonly ground: GlyphGround;
   /** The base height, before the hint size setting scales it. */
   readonly height: number;
@@ -117,6 +119,8 @@ export class GlyphHints {
   readonly #hung = new Set<Entry>();
   /** The first pass of an apply: other glyphs may still move or hide, so a hanging one looks only at the obstacles. */
   #settling = false;
+  /** Glyphs drawn since the last apply still have to give way to one another, before the next frame is drawn. */
+  #unsettled = false;
   #listeners: ((snapshot: InputHintsSnapshot) => void)[] = [];
   #snapshot: InputHintsSnapshot | null = null;
   readonly #binding: InputHints;
@@ -236,6 +240,7 @@ export class GlyphHints {
               },
             }
           : {}),
+      main: button.main,
       place: ({ width, full, openness, height, free }) => {
         const beside = glyphBesideLabel(rect, button.labelBox, full, width, openness);
         if (beside) return beside;
@@ -332,6 +337,7 @@ export class GlyphHints {
       readonly when?: Entry["when"];
       readonly shift?: Entry["shift"];
       readonly custom?: CustomSpecs;
+      readonly main?: boolean;
     },
   ): void {
     const word = parts.word ?? null;
@@ -339,6 +345,7 @@ export class GlyphHints {
     const entry: Entry = {
       ids,
       custom: parts.custom ?? null,
+      main: parts.main ?? false,
       ground,
       height,
       glyph: null,
@@ -349,23 +356,33 @@ export class GlyphHints {
       signature: "",
     };
     this.#entries.push(entry);
-    if (this.#snapshot) this.#applyEntry(entry, this.#snapshot);
+    if (!this.#snapshot) return;
+    this.#applyEntry(entry, this.#snapshot);
+    if (!this.#hung.has(entry) || this.#unsettled) return;
+    this.#unsettled = true;
+    this.#scene.events.once(Phaser.Scenes.Events.PRE_RENDER, () => {
+      if (this.#unsettled && this.#snapshot) this.#place(this.#snapshot);
+    });
   }
 
   #apply(): void {
     const snapshot = this.#snapshot;
     if (!snapshot) return;
     for (const listener of this.#listeners) listener(snapshot);
+    this.#place(snapshot);
+    this.#syncLegend();
+  }
+
+  #place(snapshot: InputHintsSnapshot): void {
+    this.#unsettled = false;
     // Hanging glyphs give way to one another, so they are placed once it is settled which of the rest show and where.
     this.#hung.clear();
     this.#settling = true;
     for (const entry of this.#entries) this.#applyEntry(entry, snapshot);
     this.#settling = false;
-    // A screen's main button (the one whose glyph follows the state) keeps its hint before the others.
-    const hanging = [...this.#hung].sort((a, b) => Number(b.custom !== null) - Number(a.custom !== null));
+    const hanging = [...this.#hung].sort((a, b) => Number(b.main) - Number(a.main));
     for (const entry of hanging) this.#hide(entry);
     for (const entry of hanging) this.#applyEntry(entry, snapshot);
-    this.#syncLegend();
   }
 
   #hide(entry: Entry): void {
