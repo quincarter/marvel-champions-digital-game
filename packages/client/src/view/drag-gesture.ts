@@ -158,6 +158,11 @@ export class Momentum {
     return Math.abs(this.#velocityPxPerMs) > this.#minVelocityPxPerMs;
   }
 
+  /** How fast it carries now, in px/ms, whichever way. */
+  get speed(): number {
+    return Math.abs(this.#velocityPxPerMs);
+  }
+
   /** Begins coasting at this release velocity (px/ms, signed — `DragGesture.end`'s `velocityPxPerMs`). Below the minimum, momentum simply never starts. */
   start(velocityPxPerMs: number): void {
     this.#velocityPxPerMs = Math.abs(velocityPxPerMs) > this.#minVelocityPxPerMs ? velocityPxPerMs : 0;

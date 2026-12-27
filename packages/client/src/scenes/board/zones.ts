@@ -1924,8 +1924,8 @@ export function drawSeparateDecks(
 ): void {
   const { scene } = ctx;
   // A sideways swipe from a pile scrolls the play row beside it, like a drag anywhere else in the zone.
-  const { onDrag, onDragEnd } = ctx.playAreaScroll.row.drag;
-  const rowDrag = { onDrag, onDragEnd };
+  const { onDrag, onDragEnd, onPress } = ctx.playAreaScroll.row.drag;
+  const rowDrag = { onDrag, onDragEnd, onPress };
   const rowHeight = separateRowHeight(
     rect.height,
     decks.length,

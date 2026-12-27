@@ -39,8 +39,9 @@ export interface HoldGestureOptions {
 /**
  * `"scrolled"`: a row control's press that went up or down past the slop before it went sideways (the table's own
  * vertical scroll, `view/table-scroll.ts`), so it is neither a sideways drag of the row nor a tap.
+ * `"caught"`: a press that stopped a row still gliding. It may go on to drag the row, and is nothing else.
  */
-type Phase = "idle" | "pressed" | "inspected" | "dragging" | "scrolled";
+type Phase = "idle" | "pressed" | "caught" | "inspected" | "dragging" | "scrolled";
 
 export class HoldGesture {
   readonly #options: HoldGestureOptions;
@@ -76,6 +77,11 @@ export class HoldGesture {
     return "arm";
   }
 
+  /** The press just begun stopped a row that was gliding: its release is no tap, however still it was held. */
+  caught(): void {
+    this.#phase = "caught";
+  }
+
   /**
    * The pressed pointer moved. True when this movement is part of a drag —
    * once a gesture reads as a drag it stays one for its whole length, so a
@@ -87,7 +93,7 @@ export class HoldGesture {
    */
   move(x: number, y?: number): boolean {
     if (this.#phase === "dragging") return true;
-    if (this.#phase !== "pressed" || !this.#options.canDrag) return false;
+    if ((this.#phase !== "pressed" && this.#phase !== "caught") || !this.#options.canDrag) return false;
     const dx = Math.abs(x - this.#downX);
     const dy = y === undefined ? 0 : Math.abs(y - this.#downY);
     if (dx >= HOLD_SLOP_PX && dx > dy) {

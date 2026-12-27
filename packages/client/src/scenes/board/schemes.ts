@@ -341,6 +341,8 @@ export function drawSchemeStack(
         if (step !== 0) flip(step);
       },
       onDragEnd: () => state.swipe.end(),
+      // A stack flips one card at a time and never glides.
+      onPress: () => false,
     },
   });
   ctx.frame.cardActivate.set(front.instanceId, fan);

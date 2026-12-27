@@ -1182,6 +1182,7 @@ export class SetupDealScene extends Phaser.Scene {
       onDragEnd: (velocity) => {
         if (ownsPress()) this.#hand.drag.onDragEnd(velocity);
       },
+      onPress: () => this.#hand.drag.onPress(),
     };
 
     const strip = this.add.container(0, 0);
@@ -1268,6 +1269,7 @@ export class SetupDealScene extends Phaser.Scene {
       onInspect: () => this.#inspect(card.instanceId, picked),
       onDrag: drag?.onDrag,
       onDragEnd: drag?.onDragEnd,
+      onPress: drag?.onPress,
       clip,
       // Stable across the redraw every scrolled pixel causes, so a press that began on this card is still a tap
       // on it when it ends (`ui/hold-target.ts`'s own doc comment).
