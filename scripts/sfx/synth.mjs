@@ -1,6 +1,6 @@
 /**
  * A small sound synthesizer for the game's own sound effects: noise, filters, struck and swept tones, a short room and
- * a level meter, in plain JavaScript. Nothing is sampled, so every sound made with it is the project's own. The noise
+ * a level meter, in plain JavaScript. The noise
  * is seeded, so a recipe always makes the same sound.
  */
 

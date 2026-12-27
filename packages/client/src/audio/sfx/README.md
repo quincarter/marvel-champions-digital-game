@@ -45,11 +45,11 @@ card's sound, then its attack or thwart, then the refill (`tableSoundsOf` in `vi
 
 ## The table animations' sounds
 
-The sounds in `animations/` (#659) belong to the table's animations. Every one is made from scratch by
-`scripts/make-sfx.mjs` from a recipe in `scripts/sfx/` (`table-animations.mjs`, and
-`special-cards.mjs` for extra decks, team-ups and the campaigns): noise and tones put together in code, with
-nothing sampled, so there is no outside source to credit. Their names, and what each is for, are in
-`view/animation-sounds.ts`.
+The sounds in `animations/` (#659) belong to the table's animations. `scripts/make-sfx.mjs` makes them from the recipes in
+`scripts/sfx/` (`table-animations.mjs`, and `special-cards.mjs` for extra decks, team-ups and the campaigns). A card's
+movement is always a `fwup`, one card cut from `hand-refill.mp3`'s shuffle and slowed or quickened, so cards sound soft
+and alike and share that file's source. Everything else is noise and tones put together in code, with nothing sampled.
+Their names, and what each is for, are in `view/animation-sounds.ts`.
 
 - **Playing one:** `appSession().music?.playAnimationSound("event-strike")`, from the step it belongs to: a movement as
   it starts, a landing as it lands. It returns a function that cuts the sound short; call it when the animation is

@@ -1,5 +1,7 @@
 /** The pieces the sound recipes are built from: air, card stock, taps, thuds and chimes, over `synth.mjs`. */
-import { drive, filter, gain, glide, line, pink, pluck, random, shape, struck, sum, tone, white } from "./synth.mjs";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { RATE, drive, filter, gain, glide, line, pink, pluck, shape, struck, sum, tone, white } from "./synth.mjs";
 
 /** Air moving past: pink noise through a band that sweeps up and back, loudest at `peak` seconds. */
 export const whoosh = (seconds, peak, seed, { low = 300, high = 2600, q = 1.1, tail = seconds - peak } = {}) => {
@@ -20,50 +22,55 @@ export const whoosh = (seconds, peak, seed, { low = 300, high = 2600, q = 1.1, t
   return shape(sum(gain(body, 1.6), gain(air, 0.1)), swell);
 };
 
-/** Card stock flapping in the air: a level that flutters, a little unevenly, `rate` times a second. */
-const flutter = (seed, rate, depth) => {
-  const turn = Math.abs(random(seed)()) * Math.PI * 2;
-  return (t) => 1 - depth * (0.5 + 0.5 * Math.sin(Math.PI * 2 * rate * (t + 0.004 * Math.sin(41 * t)) + turn));
-};
+/** The single cards inside the hand refill's shuffle, each `[from, to]` in seconds of `hand-refill.mp3`. */
+const SHUFFLED_CARDS = [
+  [0.505, 0.6],
+  [0.7, 0.8],
+  [0.845, 0.935],
+];
 
-/** Card stock sliding: a soft, fluttering hush. */
-export const slide = (seconds, seed, hz = 3600) => {
-  const flap = flutter(seed + 9, 34, 0.55);
-  const hush = sum(
-    filter(pink(seconds, seed), "band", hz * 0.45, 0.5),
-    gain(filter(white(seconds, seed + 7), "band", hz, 0.6), 0.2),
-  );
-  return shape(hush, (t) => flap(t) * Math.sin(Math.PI * Math.min(1, t / seconds)) ** 1.3);
-};
+const shuffle = (() => {
+  const file = fileURLToPath(new URL("../../packages/client/src/audio/sfx/hand-refill.mp3", import.meta.url));
+  const args = ["-v", "error", "-i", file, "-f", "f32le", "-ac", "1", "-ar", String(RATE), "-"];
+  const { status, stdout, stderr, error } = spawnSync("ffmpeg", args, { maxBuffer: 1e8 });
+  if (status !== 0) throw new Error(`${file}: ${error?.message ?? stderr}`);
+  return Float64Array.from({ length: stdout.length / 4 }, (_, i) => stdout.readFloatLE(i * 4));
+})();
+
+/** Which take a seed from `make-sfx.mjs` is, counting from 0. */
+export const take = (seed) => Math.round((seed - 1000) / 97) - 1;
 
 /**
- * A card moving air as it settles, the soft "fwup" of a shuffle: breath that swells to `peak` seconds, then a puff
- * under it. Nothing in it is struck and nothing rings, so it never clicks. `air` is how bright the breath is, `puff`
- * how much body the end has.
+ * One card's soft "fwup", cut from the hand refill's shuffle (the owner's pick, 2026-12-26: card sounds are never
+ * clicky). `card` picks which one. `speed` under 1 makes it slower and deeper, as a heavier card would be, and over 1
+ * lighter. It is loudest `peak` seconds in; the cut's own start is trimmed or waits to put it there.
  */
-export const fwup = (seed, { peak = 0.045, fall = 0.032, air = 5200, puff = 0.8, body = 520 } = {}) => {
-  const seconds = peak + fall * 6;
-  const flap = flutter(seed + 5, 46, 0.4);
-  const swell = (t) => (t < peak ? Math.sin((Math.PI / 2) * (t / peak)) ** 2 : Math.exp(-(t - peak) / fall));
-  const breath = sum(
-    filter(
-      pink(seconds, seed),
-      "band",
-      glide([
-        [0, air * 0.75],
-        [peak, air * 0.4],
-        [seconds, air * 0.22],
-      ]),
-      0.45,
-    ),
-    gain(filter(white(seconds, seed + 1), "band", air, 0.5), 0.2),
+export const fwup = (card, { speed = 1, peak = 0.045, low = 16_000 } = {}) => {
+  const [from, to] = SHUFFLED_CARDS[card % SHUFFLED_CARDS.length];
+  const seconds = (to - from) / speed;
+  const read = (t) => {
+    const x = (from + t * speed) * RATE;
+    const i = Math.floor(x);
+    return shuffle[i] + (shuffle[i + 1] - shuffle[i]) * (x - i);
+  };
+  const cut = shape(
+    Float64Array.from({ length: Math.round(seconds * RATE) }, (_, i) => read(i / RATE)),
+    (t) => Math.min(1, t / 0.02, (seconds - t) / 0.03),
   );
-  const under = filter(pink(seconds, seed + 2), "band", body, 0.6);
-  const push = (t) => (t < peak ? Math.max(0, 1 - (peak - t) / 0.018) ** 2 : Math.exp(-(t - peak) / (fall * 0.8)));
-  return sum(
-    shape(breath, (t) => swell(t) * flap(t)),
-    gain(shape(under, push), puff),
-  );
+  const window = Math.round(0.02 * RATE);
+  let power = 0;
+  let most = 0;
+  let loudest = 0;
+  for (let i = 0; i < cut.length; i++) {
+    power += cut[i] ** 2 - (i >= window ? cut[i - window] ** 2 : 0);
+    if (power > most) [most, loudest] = [power, i - window / 2];
+  }
+  // The three cards were not equally loud in the shuffle.
+  const even = 0.16 / Math.sqrt(most / window);
+  const shift = Math.round(peak * RATE - loudest);
+  const placed = Float64Array.from({ length: cut.length + shift }, (_, i) => (cut[i - shift] ?? 0) * even);
+  const eased = shift < 0 ? shape(placed, (t) => Math.min(1, t / 0.008)) : placed;
+  return low < 16_000 ? filter(eased, "low", low, 0.6) : eased;
 };
 
 /** Something small and hard meeting the table: a dry tick with a little of the table under it. Cards use `fwup`. */
@@ -110,8 +117,8 @@ export const shimmer = (seconds, notes, { step = 0.03, attack = 0.012, decay = 0
     }),
   );
 
-/** A card turned over: the lift, then the fwup as it comes round at `turn` seconds. */
-export const flip = (mix, seed, turn, air = 4600) =>
+/** A card turned over: one card lifting, then another coming round at `turn` seconds. */
+export const flip = (mix, card, turn, speed = 0.9) =>
   mix
-    .add(slide(turn + 0.03, seed, 3000), 0, 0.5)
-    .add(fwup(seed + 40, { peak: 0.06, fall: 0.042, air, puff: 1 }), turn - 0.06, 1.1);
+    .add(fwup(card + 1, { speed: 1.15, peak: 0.04 }), 0, 0.45)
+    .add(fwup(card, { speed, peak: 0.06 }), turn - 0.06, 1.1);

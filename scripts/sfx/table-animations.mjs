@@ -3,7 +3,7 @@
  * starting or something landing, so an animation whose timing changes, or that is skipped, still sounds right. `hit` is
  * the second its strongest point falls on. `files` is how many takes to make of a sound that repeats often.
  */
-import { flip, fwup, shimmer, slap, slide, thud, whoosh } from "./parts.mjs";
+import { flip, fwup, shimmer, slap, take, thud, whoosh } from "./parts.mjs";
 import { Mix, drive, filter, gain, glide, line, pink, pluck, shape, struck, sum, tone, white } from "./synth.mjs";
 
 export const RECIPES = {
@@ -58,7 +58,7 @@ export const RECIPES = {
     make: (seed) =>
       new Mix(0.55)
         .add(whoosh(0.42, 0.16, seed, { low: 500, high: 2100 }), 0, 1)
-        .add(slide(0.2, seed + 1, 2400), 0.04, 0.3)
+        .add(fwup(1, { speed: 0.8, peak: 0.06 }), 0.08, 0.3)
         .room(0.3, 0.3),
   },
   "card-held-up": {
@@ -66,7 +66,7 @@ export const RECIPES = {
     hit: 0.13,
     make: (seed) =>
       new Mix(0.45)
-        .add(fwup(seed, { peak: 0.12, fall: 0.05, air: 4200, puff: 0.35 }), 0, 1)
+        .add(fwup(1, { speed: 0.6, peak: 0.12 }), 0, 1)
         .add(whoosh(0.34, 0.13, seed + 1, { low: 500, high: 2000 }), 0, 0.5)
         .room(0.2, 0.25),
   },
@@ -75,7 +75,7 @@ export const RECIPES = {
     hit: 0.03,
     make: (seed) =>
       new Mix(0.6)
-        .add(fwup(seed, { peak: 0.03, fall: 0.05, air: 3600, puff: 2, body: 380 }), 0, 1)
+        .add(fwup(1, { speed: 0.7, peak: 0.03 }), 0, 1)
         .add(thud(0.4, seed + 1, { from: 120, to: 55, decay: 0.07, grit: 0.35, dull: 500 }), 0.022, 0.2)
         .room(0.25, 0.3, 2400),
   },
@@ -83,17 +83,13 @@ export const RECIPES = {
     level: -28,
     hit: 0.05,
     files: 3,
-    make: (seed) =>
-      new Mix(0.26).add(fwup(seed, { air: 4600 + (seed % 5) * 350, body: 480 + (seed % 3) * 60 })).room(0.12, 0.15),
+    make: (seed) => new Mix(0.26).add(fwup(take(seed))).room(0.12, 0.15),
   },
   "encounter-dealt": {
     level: -26,
     hit: 0.06,
     files: 2,
-    make: (seed) =>
-      new Mix(0.36)
-        .add(fwup(seed, { peak: 0.06, fall: 0.045, air: 3000 + (seed % 3) * 250, puff: 1.6, body: 330 }))
-        .room(0.25, 0.3, 2000),
+    make: (seed) => new Mix(0.36).add(fwup(take(seed), { speed: 0.68, peak: 0.06, low: 5000 })).room(0.25, 0.3, 2000),
   },
   "token-lands": {
     level: -21,
@@ -120,17 +116,14 @@ export const RECIPES = {
     level: -27,
     hit: 0.03,
     files: 2,
-    make: (seed) =>
-      new Mix(0.3)
-        .add(fwup(seed, { peak: 0.03, fall: 0.045, air: 6200 + (seed % 2) * 700, puff: 0.35 }))
-        .room(0.15, 0.2),
+    make: (seed) => new Mix(0.3).add(fwup(take(seed) + 1, { speed: 1.2, peak: 0.03 })).room(0.15, 0.2),
   },
   "event-rise": {
     level: -25,
     hit: 0.28,
     make: (seed) =>
       new Mix(0.75)
-        .add(slide(0.12, seed, 3000), 0, 0.5)
+        .add(fwup(2, { speed: 0.9 }), 0, 0.5)
         .add(whoosh(0.4, 0.24, seed + 1, { low: 600, high: 3000 }), 0, 0.75)
         .add(shimmer(0.6, [587, 880, 1175], { step: 0.05, decay: 0.12 }), 0.1, 0.1)
         .room(0.35, 0.4),
@@ -141,7 +134,7 @@ export const RECIPES = {
     files: 2,
     make: (seed) =>
       new Mix(0.56)
-        .add(slide(0.16, seed, 2400), 0.02, 0.35)
+        .add(fwup(take(seed), { speed: 0.7, peak: 0.08 }), 0.02, 0.35)
         .add(whoosh(0.5, 0.375, seed + 1, { low: 260, high: 2500 + (seed % 3) * 200, tail: 0.1 }), 0, 1.1)
         .room(0.15, 0.2),
   },
@@ -150,7 +143,7 @@ export const RECIPES = {
     hit: 0.03,
     make: (seed) =>
       new Mix(0.7)
-        .add(fwup(seed + 2, { peak: 0.03, fall: 0.05, air: 3400, puff: 1.6 }), 0, 1.1)
+        .add(fwup(2, { speed: 0.75, peak: 0.03 }), 0, 1.1)
         .add(thud(0.45, seed + 1, { from: 210, to: 58, decay: 0.1, grit: 1, dull: 1700 }), 0.02, 1)
         .add(shimmer(0.5, [880, 1320, 1760], { step: 0.012, attack: 0.004, decay: 0.09 }), 0.03, 0.08)
         .room(0.35, 0.4),
@@ -159,10 +152,7 @@ export const RECIPES = {
     level: -28,
     hit: 0.06,
     files: 2,
-    make: (seed) =>
-      new Mix(0.3)
-        .add(fwup(seed, { peak: 0.06, fall: 0.036, air: 3700 + (seed % 3) * 300, puff: 1.1, body: 420 }))
-        .room(0.12, 0.15, 2600),
+    make: (seed) => new Mix(0.3).add(fwup(take(seed) + 1, { speed: 0.85, peak: 0.06 })).room(0.12, 0.15, 2600),
   },
 
   // The villain phase
@@ -225,13 +215,13 @@ export const RECIPES = {
     level: -24,
     hit: 0.12,
     files: 2,
-    make: (seed) => flip(new Mix(0.42), seed, 0.12).room(0.25, 0.25, 2800),
+    make: (seed) => flip(new Mix(0.42), take(seed) + 1, 0.12).room(0.25, 0.25, 2800),
   },
   "encounter-reveal": {
     level: -20,
     hit: 0.12,
     make: (seed) =>
-      flip(new Mix(1.15), seed, 0.12, 3600)
+      flip(new Mix(1.15), 1, 0.12, 0.72)
         .add(thud(0.6, seed + 1, { from: 115, to: 49, decay: 0.16, grit: 0.4, dull: 500 }), 0.125, 0.55)
         .add(
           shape(
@@ -285,7 +275,7 @@ export const RECIPES = {
     make: (seed) =>
       new Mix(0.85)
         .add(whoosh(0.4, 0.2, seed, { low: 400, high: 2700 }), 0, 0.9)
-        .add(fwup(seed + 1, { peak: 0.06, fall: 0.045, puff: 1.2 }), 0.17, 1.2)
+        .add(fwup(1, { speed: 0.85, peak: 0.06 }), 0.17, 1.2)
         .add(shimmer(0.6, [392, 587, 784], { step: 0.018, decay: 0.13 }), 0.22, 0.12)
         .room(0.35, 0.45),
   },
@@ -507,21 +497,19 @@ export const RECIPES = {
   "stack-fan": {
     level: -28,
     hit: 0.2,
-    make(seed) {
+    make() {
       const mix = new Mix(0.5);
-      for (let i = 0; i < 5; i++)
-        mix.add(fwup(seed + i * 11, { peak: 0.035, fall: 0.022, air: 4200 + i * 450, puff: 0.5 }), i * 0.04, 0.8);
+      for (let i = 0; i < 5; i++) mix.add(fwup(i, { speed: 1.05 + i * 0.07, peak: 0.035 }), i * 0.04, 0.8);
       return mix.room(0.12, 0.15);
     },
   },
   "stack-fold": {
     level: -29,
     hit: 0.14,
-    make(seed) {
+    make() {
       const mix = new Mix(0.42);
-      for (let i = 0; i < 4; i++)
-        mix.add(fwup(seed + i * 11, { peak: 0.03, fall: 0.02, air: 5600 - i * 500, puff: 0.4 }), i * 0.032, 0.55);
-      return mix.add(fwup(seed + 90, { peak: 0.045, air: 3600, puff: 1.2, body: 420 }), 0.1, 1).room(0.12, 0.15);
+      for (let i = 0; i < 4; i++) mix.add(fwup(i, { speed: 1.35 - i * 0.07, peak: 0.03 }), i * 0.032, 0.55);
+      return mix.add(fwup(1, { speed: 0.85 }), 0.1, 1).room(0.12, 0.15);
     },
   },
 };
@@ -540,7 +528,7 @@ export const OPTIONS = {
   "encounter-reveal": {
     ...RECIPES["encounter-reveal"],
     make: (seed) =>
-      flip(new Mix(1.1), seed, 0.12, 3800)
+      flip(new Mix(1.1), 1, 0.12, 0.72)
         .add(
           shape(
             filter(
