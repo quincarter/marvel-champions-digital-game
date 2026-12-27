@@ -19,7 +19,7 @@ import type { Command, Payment } from "./commands.js";
 import { replay, sessionApply, startSession } from "./engine.js";
 import type { GameEvent } from "./events.js";
 import type { InstanceId, PlayerId } from "./ids.js";
-import { legalActions } from "./legal.js";
+import { legalActions, paymentFor, tryPayment } from "./legal.js";
 import { characterStat, locateCard, maxHitPoints, mustInstance, mustPlayer } from "./query.js";
 import { cardsInPlay, controllerOf } from "./select.js";
 import type { EffectSpec, Predicate, TargetRef, ValueSpec } from "./spec.js";
@@ -419,5 +419,29 @@ describe("§3.34 upgrades on an ally in the area", () => {
     // The scheme gone, the rule is off: the ally there is no host, and a play naming her is refused.
     const off = heroForm(playFree(ally.state, CLOSE));
     expect(play(off, SUIT.id, { host: ally.id, cost: 1 }).ok).toBe(false);
+  });
+
+  /** What the pay step builds for the Suit aimed at `target`, spending the one resource card in hand. */
+  const paidOn = (state: GameState, target: InstanceId) => {
+    const suit = giveCard(state, P1, SUIT.id);
+    const resource = giveCard(suit.state, P1, RESOURCE.id);
+    const action = { kind: "playCard", instanceId: suit.id } as const;
+    const query = paymentFor(resource.state, P1, action, { target }, deps);
+    const source = query?.sources.find((s) => s.instanceId === resource.id);
+    if (!source) throw new Error("the resource card is no source");
+    return tryPayment(resource.state, P1, action, [source.optionId], { target }, deps);
+  };
+
+  it("the pay step names the ally there that was picked, though her player has another ally to attach it to", () => {
+    const there = mustPlay(start(), TANK.id, { into: true });
+    const both = mustPlay(there.state, SCOUT.id, { cost: 3 });
+    for (const host of [there.id, both.id]) {
+      expect(paidOn(both.state, host)).toMatchObject({ ok: true, command: { attachToInstanceId: host } });
+    }
+  });
+
+  it("the pay step can pay for an upgrade whose only host is there", () => {
+    const there = mustPlay(start(), TANK.id, { into: true });
+    expect(paidOn(there.state, there.id)).toMatchObject({ ok: true, command: { attachToInstanceId: there.id } });
   });
 });

@@ -122,7 +122,7 @@ import {
   inClosedScenarioPlayArea,
   scenarioPlayAreaOf,
 } from "./query.js";
-import { attachmentHostCandidates } from "./resolve/index.js";
+import { attachmentHostCandidates, upgradeHostCandidates } from "./resolve/index.js";
 import {
   addPools,
   combineRequirements,
@@ -3509,15 +3509,16 @@ function payableFor(
     const chosen = chosenCostChoiceSet(state, deps, id, playerId, cost, sets, options, printedX);
     const costChoices = mergeChoices(chosen?.costChoices, options.costChoices);
     const controllerId = options.controllerId;
-    const context: EffectContext = {
-      selfInstanceId: id,
-      controllerId: controllerId ?? playerId,
-      event: null,
-      bindings: {},
-      deps,
-    };
+    // The hosts the listing offered (`evaluatePlayOf`, `withDestinations`), so the target the player picked is the one
+    // the command names: in the area the card is played into, or else any its text reaches ("Players may attach upgrades
+    // to allies in the mission area").
+    const under = controllerId ?? playerId;
     const hosts =
-      card?.type === "upgrade" && card.attachesTo ? attachmentHostCandidates(state, card.attachesTo, context) : [];
+      card?.type !== "upgrade" || !card.attachesTo
+        ? []
+        : options.into !== undefined
+          ? (hostsInArea(state, deps, id, under, options.into) ?? [])
+          : upgradeHostCandidates(state, deps, id, under);
     const host = options.target && hosts.includes(options.target) ? options.target : (hosts[0] ?? null);
     const selection = options.costSelection;
     const plan = planCost(state, deps, id, playerId, cost, costChoices ?? {}, NO_RESERVED, selection, null, printedX);
