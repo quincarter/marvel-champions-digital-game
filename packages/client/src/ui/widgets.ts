@@ -47,7 +47,7 @@ import {
   statBadgeGeometry,
   type ChipReach,
 } from "./stat-badge-geometry.js";
-import { noteTapFired, registerTap, tapId } from "./tap.js";
+import { noteTapFired, registerTap, tapId, releaseIsVoid } from "./tap.js";
 // The only rexUI import in the app. See ui/rex.ts for why the components
 // are constructed directly instead of through `RexUIPlugin`.
 import { bindHoldTarget } from "./hold-target.js";
@@ -233,7 +233,7 @@ export function addRowTapZone(
   });
   zone.on("pointerout", () => press.cancel());
   const fire = (pointer: Phaser.Input.Pointer): void => {
-    if (options.enabled === false || options.suppressClick?.()) return;
+    if (releaseIsVoid(scene, pointer) || options.enabled === false || options.suppressClick?.()) return;
     const clip = options.clip?.() ?? null;
     if (clip && !pointInRect(pointer.x, pointer.y, clip)) return;
     noteTapFired(scene, pointer);
@@ -427,6 +427,7 @@ export class McButton {
 
   /** The press is a tap on this button (seen by it, or completed by the tap router): run it if it is available. */
   #fire(pointer: Phaser.Input.Pointer): void {
+    if (releaseIsVoid(this.#scene, pointer)) return;
     if (this.#options.enabled === false) {
       this.#options.onUnavailablePress?.();
       return;

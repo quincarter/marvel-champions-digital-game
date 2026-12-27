@@ -52,6 +52,11 @@ export class HoldGesture {
   #lastX = 0;
   #lastTimeMs = 0;
   #velocityPxPerMs = 0;
+  /**
+   * This press went past the slop at some point: no tap, even if it comes back to where it began. Still a hold. A mouse
+   * counts too where it is followed (a row that drags): a card pulled away and put back was not clicked.
+   */
+  #strayed = false;
   /** This press became a drag. Outlives `up`, so the release speed can still be asked for after it. */
   #dragged = false;
 
@@ -68,6 +73,7 @@ export class HoldGesture {
     this.#downY = y;
     this.#phase = "pressed";
     this.#dragged = false;
+    this.#strayed = false;
     this.#velocityPxPerMs = 0;
     if (!this.#options.canInspect) return "none";
     if (rightButton) {
@@ -93,6 +99,7 @@ export class HoldGesture {
    */
   move(x: number, y?: number): boolean {
     if (this.#phase === "dragging") return true;
+    if (Math.hypot(x - this.#downX, (y ?? this.#downY) - this.#downY) > HOLD_SLOP_PX) this.#strayed = true;
     if ((this.#phase !== "pressed" && this.#phase !== "caught") || !this.#options.canDrag) return false;
     const dx = Math.abs(x - this.#downX);
     const dy = y === undefined ? 0 : Math.abs(y - this.#downY);
@@ -169,11 +176,11 @@ export class HoldGesture {
    * which the player never meant as anything. Given where it was released, a release past the slop from where the
    * press began is not a tap either: a control that cannot drag hears no moves, so a swipe across the table that
    * started on a card would otherwise read as a tap on it (and open Inspect on the hero card, under the tabbed board's
-   * scroll).
+   * scroll). Nor is one that left the slop and came back, as far as `move` was told of it.
    */
   up(canceled: boolean, x?: number, y?: number): boolean {
     const wandered = x !== undefined && y !== undefined && Math.hypot(x - this.#downX, y - this.#downY) > HOLD_SLOP_PX;
-    const tapped = this.#phase === "pressed" && !canceled && !wandered;
+    const tapped = this.#phase === "pressed" && !canceled && !wandered && !this.#strayed;
     this.#phase = "idle";
     return tapped;
   }

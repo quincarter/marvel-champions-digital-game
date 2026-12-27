@@ -88,6 +88,7 @@ import { looseBarFill, skewPath } from "./loose/schemes.js";
 import { schemeMeterRect } from "./schemes.js";
 import { appSession } from "../../session.js";
 import { cardSizeFactor } from "../../settings.js";
+import { onTap } from "../../ui/tap.js";
 
 const RAIL_FORM_FACTORS: ReadonlySet<string> = new Set(["desktop", "tabletLandscape"]);
 const BLACK_CAT = cardId("01002");
@@ -859,7 +860,7 @@ export class BoardGuideMount {
       .zone(closeRect.x, closeRect.y, closeRect.width, closeRect.height)
       .setOrigin(0, 0)
       .setInteractive({ useHandCursor: true });
-    closeZone.on("pointerup", () => this.#act(() => (this.#dismissedWaitingNoteKey = key)));
+    onTap(closeZone, () => this.#act(() => (this.#dismissedWaitingNoteKey = key)));
     container.add([closeLabel, closeZone]);
 
     // The complete state's own "Close" (`GuideController#dismiss`, routed through `primary()` same as every other
@@ -869,7 +870,7 @@ export class BoardGuideMount {
     let primaryRect: Rect | null = null;
     let textRight = closeRect.x - 8;
     /** One right-to-left pill in the strip: ink-filled for the primary, outlined for the secondary. */
-    const drawPill = (label: string, right: number, filled: boolean, onTap: () => void): Rect => {
+    const drawPill = (label: string, right: number, filled: boolean, press: () => void): Rect => {
       const measure = scene.add
         .text(0, 0, label, textStyle({ ...typeRole.label, size: 12 }, surface.paper.hex))
         .setVisible(false);
@@ -896,7 +897,7 @@ export class BoardGuideMount {
         .zone(x, rect.y, width, rect.height)
         .setOrigin(0, 0)
         .setInteractive({ useHandCursor: true });
-      zone.on("pointerup", onTap);
+      onTap(zone, press);
       container.add([pillG, pillText, zone]);
       return { x, y: rect.y, width, height: rect.height };
     };
