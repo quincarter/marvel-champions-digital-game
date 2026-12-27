@@ -220,10 +220,10 @@ function uprightZones(input: PlaceInput): PlacedZones {
   const chrome = chromeOf(input);
   const top = chrome.y + chrome.height + (options.replayBar ?? 0);
   const bottom = area.y + area.height;
-  // With the villain phase along the foot the bar only pays and says whose turn it is: one row.
+  // With the villain phase out the bar only pays and says whose turn it is: one row.
   const barHeight = replay
     ? 0
-    : options.villainFoot
+    : options.villainFoot || options.villainDock
       ? actionBarHeight("desktop")
       : options.replayBar
         ? 0
