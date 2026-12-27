@@ -5,6 +5,7 @@
 import type { StepPanelNeeds } from "./loose-villain-panel-layout.js";
 import type { InstanceId } from "@mc/engine";
 import { t } from "../i18n/translate.js";
+import type { VillainSum } from "./villain-sum.js";
 
 export type StepAction =
   | { readonly kind: "start" | "nevermind" | "answer" | "flip" | "next" | "confirmDefend" | "confirmPick" | "details" }
@@ -100,6 +101,8 @@ export interface StepFacts {
     readonly headline: string;
     readonly lines: readonly string[];
     readonly card: InstanceId | null;
+    /** What the attack or scheme comes to, once it is worked out. */
+    readonly sum?: VillainSum | null;
   };
   /** The newest beat's text when the words above would not say it (#1342), else null. */
   readonly unsaid: string | null;
@@ -140,6 +143,8 @@ export interface StepContent {
   readonly body: "reveal" | "happening";
   readonly headline: string;
   readonly lines: readonly string[];
+  /** Drawn in boxes where there is room, in place of its own line among `lines`. */
+  readonly sum: VillainSum | null;
   readonly card: InstanceId | null;
   readonly boxTitle: string;
   readonly waiting: boolean;
@@ -165,6 +170,8 @@ export function stepPanelContent(facts: StepFacts): StepContent {
   // The log's own line is often the headline with a full stop ("Shocker attacks you."): said once.
   const bare = (words: string): string => words.replace(/[.!]$/, "").toLocaleLowerCase();
   let lines: readonly string[] = said(facts.happening.lines).filter((line) => bare(line) !== bare(headline));
+  const told = lines;
+  let sum: VillainSum | null = null;
   let boxTitle = t("villain.steps.ready");
   let waiting = false;
   let choices: readonly StepAnswer[] = [];
@@ -227,6 +234,8 @@ export function stepPanelContent(facts: StepFacts): StepContent {
         : null,
       interrupt.rulesText,
     ]);
+    // The damage an answer is weighed against, unless what it costs must be read first (#1655).
+    if (hp && interrupt.costWarning === null) sum = facts.happening.sum ?? null;
     if (interrupt.options.length === 1 && only)
       primary = {
         key: `interrupt:${only.optionId}`,
@@ -336,6 +345,7 @@ export function stepPanelContent(facts: StepFacts): StepContent {
     waiting = true;
     primary = { key: "next", label: t("villain.steps.next"), action: { kind: "next" } };
   }
+  if (lines === told) sum = facts.happening.sum ?? null;
   // Said in the words themselves: a screen with nothing to press has no box to title.
   if (facts.waitingOn && !gate) lines = [facts.waitingOn, ...lines];
   if (facts.following && !primary)
@@ -343,5 +353,5 @@ export function stepPanelContent(facts: StepFacts): StepContent {
   // What just happened, after the outcome of the choice in hand, when nothing above says it.
   if (facts.unsaid && !lines.includes(facts.unsaid) && facts.unsaid !== headline) lines = [...lines, facts.unsaid];
   const sentences = choices.length > 0 && chooseOne !== null && !defend && !interrupt && !gate && !order;
-  return { body, headline, lines, card, boxTitle, waiting, choices, primary, second, sentences };
+  return { body, headline, lines, sum, card, boxTitle, waiting, choices, primary, second, sentences };
 }

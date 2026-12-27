@@ -4780,6 +4780,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       paused: pause !== null,
       headline: content.headline,
       lines: content.lines,
+      sum: content.sum,
       card,
       boosts: content.body === "happening" ? boosts : [],
       countedBoostId,

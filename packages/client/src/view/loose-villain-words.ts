@@ -7,6 +7,7 @@ import { t } from "../i18n/translate.js";
 import { defeatLineOf, type DefendOptionView } from "./defend-choice.js";
 import { cardName } from "./names.js";
 import { activationHeadline, breakdownOf } from "./villain-breakdown.js";
+import type { SumHue, VillainSum } from "./villain-sum.js";
 import type { ActivationBeat, CountedBoost } from "./villain-walkthrough.js";
 
 const CELLS: Readonly<Record<string, "base" | "boost" | "defense" | "damage" | "sch" | "threatMod" | "threat">> = {
@@ -23,17 +24,49 @@ const CELLS: Readonly<Record<string, "base" | "boost" | "defense" | "damage" | "
 function breakdownWords(activation: ActivationBeat, game: GameState): string | null {
   const breakdown = breakdownOf(activation);
   if (!breakdown) return null;
-  const word = (label: string): string => (CELLS[label] ? t(`villain.steps.cell.${CELLS[label]}`) : label);
   const total = breakdown.cells.at(-1)!;
   const terms = breakdown.cells
     .slice(0, -1)
-    .map((cell, i) => `${word(cell.label)} ${cell.value}${i < breakdown.ops.length - 1 ? ` ${breakdown.ops[i]}` : ""}`)
+    .map(
+      (cell, i) => `${cellWord(cell.label)} ${cell.value}${i < breakdown.ops.length - 1 ? ` ${breakdown.ops[i]}` : ""}`,
+    )
     .join(" ");
   const scheme =
     activation.kind === "scheme" && activation.resolved
       ? ` → ${cardName(game, activation.resolved.schemeInstanceId)}`
       : "";
-  return `${word(total.label)} ${total.value}${scheme} = ${terms}`;
+  return `${cellWord(total.label)} ${total.value}${scheme} = ${terms}`;
+}
+
+/** A breakdown cell's name in the app language. */
+function cellWord(label: string): string {
+  const cell = CELLS[label];
+  return cell ? t(`villain.steps.cell.${cell}`) : label;
+}
+
+const HUES: Readonly<Record<string, SumHue>> = {
+  BASE: "atk",
+  DEFENSE: "def",
+  DAMAGE: "total",
+  THREAT: "total",
+};
+
+/** The same sum in boxes, once the engine has worked it out. A boost's box holds its icons alone. */
+function sumOf(activation: ActivationBeat, game: GameState): VillainSum | null {
+  const breakdown = breakdownOf(activation);
+  const words = breakdownWords(activation, game);
+  if (!breakdown || !words || !activation.resolved) return null;
+  const icons = String(activation.resolved.boostIcons);
+  return {
+    boxes: breakdown.cells.map((cell) => ({
+      // The sign before a threat modifier is its operator.
+      value: cell.label === "BOOST" ? icons : cell.value.replace(/^[+−]/, ""),
+      label: cellWord(cell.label),
+      hue: HUES[cell.label] ?? "sch",
+    })),
+    ops: breakdown.ops,
+    words,
+  };
 }
 
 function defenderWords(activation: ActivationBeat, game: GameState): string | null {
@@ -63,13 +96,17 @@ export function activationWords(
   game: GameState,
   viewer: PlayerId | null,
   extra: { readonly counted: CountedBoost | null; readonly said: string },
-): { readonly headline: string; readonly lines: readonly string[] } {
+): { readonly headline: string; readonly lines: readonly string[]; readonly sum: VillainSum | null } {
   const lines = [
     breakdownWords(activation, game) ?? extra.said,
     defenderWords(activation, game),
     boostWords(activation, extra.counted, game),
   ];
-  return { headline: activationHeadline(activation, game, viewer), lines: lines.filter((line) => !!line) as string[] };
+  return {
+    headline: activationHeadline(activation, game, viewer),
+    lines: lines.filter((line) => !!line) as string[],
+    sum: sumOf(activation, game),
+  };
 }
 
 /** "2 damage", with what it does to whoever takes it when it kills. */

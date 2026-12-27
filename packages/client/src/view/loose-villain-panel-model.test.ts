@@ -56,6 +56,25 @@ describe("stepPanelContent", () => {
     expect(one.primary?.action).toEqual({ kind: "resolve", optionIds: ["b"] });
   });
 
+  it("adds the damage up for the attack and for an answer to it, but never over a cost to read", () => {
+    const sum = {
+      boxes: [
+        { value: "2", label: "ATK", hue: "atk" },
+        { value: "2", label: "Damage", hue: "total" },
+      ],
+      ops: ["="],
+      words: "Damage 2",
+    } as const;
+    const attack = { ...facts, happening: { ...facts.happening, sum } };
+    const hp = { targetName: "Spider-Man", now: 10, ifResolves: 8, withInterrupt: 10 };
+    expect(stepPanelContent(attack).sum).toBe(sum);
+    expect(stepPanelContent({ ...attack, interrupt: { ...interrupt, hp } }).sum).toBe(sum);
+    // An answer to something other than damage has nothing to add up.
+    expect(stepPanelContent({ ...attack, interrupt }).sum).toBeNull();
+    const costly = { ...interrupt, hp, costWarning: "You would not pay." };
+    expect(stepPanelContent({ ...attack, interrupt: costly }).sum).toBeNull();
+  });
+
   it("never makes a press that leaves a cost unpaid the default", () => {
     const content = stepPanelContent({ ...facts, interrupt: { ...interrupt, costWarning: "You would not pay." } });
     expect(content.primary?.primary).toBe(false);

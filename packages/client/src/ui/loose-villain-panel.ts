@@ -9,7 +9,7 @@ import { CARD_BACKS, artFor, type CardFace } from "../art/art-source.js";
 import { cardArt, drawArt } from "../art/card-art.js";
 import { gameDeps } from "../content/game-deps.js";
 import { t } from "../i18n/translate.js";
-import { accent, border, ink, signal, surface, typeRole } from "../tokens.js";
+import { accent, border, ink, signal, statHue, surface, typeRole } from "../tokens.js";
 import type { FocusStop } from "../scenes/focus-route.js";
 import { inspectModel } from "../view/inspect-model.js";
 import type { Rect } from "../view/layout.js";
@@ -23,6 +23,7 @@ import type { ShortcutId } from "../view/input-shortcuts.js";
 import { drawStrip, type RailHint } from "./villain-rail-panel.js";
 import { isLandscapeCard } from "../view/civil-war-builder-art.js";
 import { boostThumbsLayout } from "../view/villain-phase-boosts.js";
+import { sumColumn, sumLayout, type VillainSum } from "../view/villain-sum.js";
 import type { EncounterStrip } from "../view/villain-encounter-strip.js";
 import { McButton, fitText, type McButtonOptions } from "./widgets.js";
 
@@ -51,6 +52,8 @@ export interface StepPanelModel {
   readonly headline: string;
   /** One fact to a line, the outcome first. */
   readonly lines: readonly string[];
+  /** The attack's or scheme's sum: drawn in boxes, in place of its own line. */
+  readonly sum: VillainSum | null;
   /**
    * The card beside the words; `facedown` draws its back, `turningMs` how long its turn still takes, `face` the face
    * of one that left play facedown (#291).
@@ -310,6 +313,39 @@ function cardPicture(
   return open;
 }
 
+/** The sum in boxes at the top of `rect`; the height it took, or null when it does not fit there. */
+function drawSum(scene: Phaser.Scene, rect: Rect, sum: VillainSum, side: boolean): number | null {
+  const words = side ? surface.paper.hex : surface.inkOnHue.hex;
+  const values = sum.boxes.map((box) =>
+    scene.add
+      .text(0, 0, box.value, textStyle({ ...typeRole.barTitle, size: 17 }, surface.paperOnInk.hex))
+      .setOrigin(0.5),
+  );
+  const labels = sum.boxes.map((box) =>
+    scene.add.text(0, 0, box.label, textStyle({ ...typeRole.rowTitle, size: side ? 14 : 11 }, words)),
+  );
+  const widths = [values, labels].map((texts) => texts.map((text) => text.width)) as [number[], number[]];
+  const at = (side ? sumColumn(rect, ...widths) : null) ?? sumLayout(rect, ...widths);
+  if (!at) {
+    for (const text of [...values, ...labels]) text.destroy();
+    return null;
+  }
+  const g = scene.add.graphics();
+  sum.boxes.forEach((box, i) => {
+    const to = at.boxes[i]!;
+    g.fillStyle(box.hue === "total" ? (side ? accent.heroRed.hex : surface.inkOnHue.hex) : statHue[box.hue].hex, 1);
+    g.fillRect(to.x, to.y, to.width, to.height);
+    scene.children.bringToTop(values[i]!.setPosition(to.x + to.width / 2, to.y + to.height / 2));
+    const label = at.labelAt[i]!;
+    labels[i]!.setOrigin(at.labels === "under" ? 0.5 : 0, 0.5).setPosition(label.x, label.y);
+  });
+  if (at.rule) g.fillStyle(words, 1).fillRect(at.rule.x, at.rule.y, at.rule.width, border.control);
+  at.ops.forEach((op, i) =>
+    scene.add.text(op.x, op.y, sum.ops[i]!, textStyle({ ...typeRole.rowTitle, size: 16 }, words)).setOrigin(0.5),
+  );
+  return at.height;
+}
+
 /** Draws the card and its words; true when something did not fit. */
 function drawHappening(
   scene: Phaser.Scene,
@@ -363,13 +399,27 @@ function drawHappening(
   const boxed = model.choices.length > 0 || model.primary !== null || model.second !== null;
   const textRect = widen(layout.text);
   const limit = dock ? textRect.y + textRect.height : (boxed ? layout.box.y : layout.skip.y) - 10;
-  const below = dock ? textRect.y : headline.y + (headless ? 0 : title.height + 6);
+  const top = dock ? textRect.y : headline.y + (headless ? 0 : title.height + 6);
+  const { sum } = model;
+  let summed = sum && !headless ? drawSum(scene, { ...textRect, y: top, height: limit - top }, sum, !dock) : null;
+  let from = top;
+  if (dock && sum && summed === null) {
+    // A phone held sideways has one line for the words: the sum takes the headline's too, and the card says who.
+    const both: Rect = { ...textRect, y: headline.y, height: textRect.y + textRect.height - headline.y };
+    summed = drawSum(scene, both, sum, false);
+    if (summed !== null) {
+      from = headline.y;
+      title.destroy();
+    }
+  }
+  const below = summed === null ? top : from + summed + 2;
+  const lines = summed === null ? model.lines : model.lines.filter((line) => line !== sum!.words);
   // The dock's two lines run the facts along them; with room for more, each has its own.
   const separator = limit - below < 80 ? "  ·  " : "\n";
   const words = paragraph(
     scene,
     { ...textRect, y: below, height: limit - below },
-    model.lines.join(separator),
+    lines.join(separator),
     textStyle({ ...typeRole.body, size: 15 }, look.words, dock ? 1 : ink.secondary),
   );
   let cut = words.cut || headless;
