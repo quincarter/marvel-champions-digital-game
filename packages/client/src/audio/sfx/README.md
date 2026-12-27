@@ -47,7 +47,8 @@ card's sound, then its attack or thwart, then the refill (`tableSoundsOf` in `vi
 
 The sounds in `animations/` (#659) belong to the table's animations. `scripts/make-sfx.mjs` makes them from the recipes in
 `scripts/sfx/` (`table-animations.mjs`, and `special-cards.mjs` for extra decks, team-ups and the campaigns). A card's
-movement is always a `fwup`, one card cut from `hand-refill.mp3`'s shuffle and slowed or quickened, so cards sound soft
+movement is always a `fwup`, one card cut from `hand-refill.mp3`'s shuffle and slowed or quickened (a phone stack is a
+`riffle`, a run of it), so cards sound soft
 and alike and share that file's source. Everything else is noise and tones put together in code, with nothing sampled.
 Their names, and what each is for, are in `view/animation-sounds.ts`.
 

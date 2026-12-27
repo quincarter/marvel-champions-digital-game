@@ -132,6 +132,12 @@ export const shimmer = (seconds, notes, { step = 0.03, attack = 0.012, decay = 0
     }),
   );
 
+/** A run of the hand refill's shuffle just as it is, from `from` to `to` seconds, easing in and out. */
+export const riffle = (from, to, rise, fall) =>
+  shape(shuffle.slice(Math.floor(from * RATE), Math.floor(to * RATE)), (t) =>
+    Math.min(1, t / rise, (to - from - t) / fall),
+  );
+
 /** A card turned over: one card lifting, then another coming round at `turn` seconds. */
 export const flip = (mix, card, turn, speed = 0.9) =>
   mix

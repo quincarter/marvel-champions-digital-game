@@ -1,9 +1,9 @@
 /**
- * The table animations' sounds (#659), each a recipe over `synth.mjs` and `parts.mjs`. A sound belongs to one moment, a movement
- * starting or something landing, so an animation whose timing changes, or that is skipped, still sounds right. `hit` is
- * the second its strongest point falls on. `files` is how many takes to make of a sound that repeats often.
+ * The table animations' sounds (#659), each a recipe over `synth.mjs` and `parts.mjs`. A sound belongs to one moment, a
+ * movement starting or something landing, so an animation whose timing changes, or that is skipped, still sounds right.
+ * `hit` is the second its strongest point falls on. `files` is how many takes to make of a sound that repeats often.
  */
-import { brass, drum, flip, fwup, shimmer, slap, take, thud, whoosh } from "./parts.mjs";
+import { brass, drum, flip, fwup, riffle, shimmer, slap, take, thud, whoosh } from "./parts.mjs";
 import { Mix, drive, filter, gain, glide, line, pink, pluck, shape, struck, sum, tone, white } from "./synth.mjs";
 
 export const RECIPES = {
@@ -456,21 +456,13 @@ export const RECIPES = {
     },
   },
   "stack-fan": {
-    level: -28,
-    hit: 0.2,
-    make() {
-      const mix = new Mix(0.5);
-      for (let i = 0; i < 5; i++) mix.add(fwup(i, { speed: 1.05 + i * 0.07, peak: 0.035 }), i * 0.04, 0.8);
-      return mix.room(0.12, 0.15);
-    },
+    level: -27,
+    hit: 0.04,
+    make: () => new Mix(0.45).add(riffle(0.6, 0.96, 0.05, 0.08)),
   },
   "stack-fold": {
-    level: -29,
-    hit: 0.14,
-    make() {
-      const mix = new Mix(0.42);
-      for (let i = 0; i < 4; i++) mix.add(fwup(i, { speed: 1.35 - i * 0.07, peak: 0.03 }), i * 0.032, 0.55);
-      return mix.add(fwup(1, { speed: 0.85 }), 0.1, 1).room(0.12, 0.15);
-    },
+    level: -28,
+    hit: 0.05,
+    make: () => new Mix(0.3).add(riffle(0.14, 0.3, 0.03, 0.05)),
   },
 };
