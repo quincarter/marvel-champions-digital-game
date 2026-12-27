@@ -7,7 +7,16 @@
 import type Phaser from "phaser";
 import type { ArtSource } from "../art/art-source.js";
 import type { CardLanguage } from "../art/card-language.js";
-import type { BoardLayout, FormFactor, LayoutOptions, PhoneTab, Rect, TableSides, Zones } from "../view/layout.js";
+import type {
+  BoardLayout,
+  FormFactor,
+  LayoutOptions,
+  PhoneTab,
+  Rect,
+  TableSides,
+  ZoneName,
+  Zones,
+} from "../view/layout.js";
 
 /** The zones at rest, the window they scroll in, and how tall they are together (`BoardLayout` says more of each). */
 export interface PlacedZones {
@@ -83,15 +92,20 @@ export interface TableLayout {
    * How the table comes in when a player switches to this layout: called once the old table has faded, with the new one
    * just drawn on `scene`. It puts what it moves at the start straight away, plays it, and returns what ends it at once
    * with everything in place (a redraw, or another pick partway). Never called with reduced motion. Left out: the table
-   * is simply there.
+   * is simply there. `parts` is what was just drawn, zone by zone, for a way in that moves them apart.
    */
-  enter?(scene: Phaser.Scene, layout: BoardLayout): () => void;
+  enter?(scene: Phaser.Scene, layout: BoardLayout, parts: TableParts): () => void;
   /**
    * The table has stopped using this layout: free what its ground holds (textures, workers, timers). What it drew may
    * still be on screen until the redraw.
    */
   leave?(): void;
 }
+
+/** The pieces a table is drawn in: its zones, and the villain where he has a side of his own. */
+export type TablePart = Exclude<ZoneName, "chrome" | "tabs" | "log"> | "villain" | "basics";
+/** The objects each piece was drawn with. A piece this table does not show is not in it. */
+export type TableParts = ReadonlyMap<TablePart, readonly Phaser.GameObjects.GameObject[]>;
 
 /** A layout's own words, in every language the app has: they live with the layout, so they leave with it too. */
 export type LayoutWords = Readonly<Record<CardLanguage, string>>;

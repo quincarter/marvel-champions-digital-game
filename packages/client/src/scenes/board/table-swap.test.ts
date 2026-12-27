@@ -47,6 +47,7 @@ function table(reduced = false) {
       drawn.push(currentTableLayout());
       return {} as BoardLayout;
     },
+    parts: () => new Map(),
   });
   const box = () => frame.querySelector<HTMLElement>("[data-table-picture]");
   return { swap, drawn, box, pictures: () => frame.querySelectorAll("canvas").length - 1 };

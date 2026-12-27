@@ -9,6 +9,7 @@
  */
 import Phaser from "phaser";
 import { currentTableLayout, loadTableLayout, tableLayoutEntry, useTableLayout } from "../../table-layouts/index.js";
+import type { TableParts } from "../../table-layouts/table-layout.js";
 import { markRenderDirty } from "../../ui/idle-render.js";
 import type { BoardLayout } from "../../view/layout.js";
 
@@ -22,6 +23,8 @@ export interface TableSwapHost {
   reducedMotion(): boolean;
   /** Draws the table afresh, with the layout in use now, and says how it was laid out. */
   draw(): BoardLayout | null;
+  /** What that draw put on the table (`TableLayout.enter`). */
+  parts(): TableParts;
 }
 
 export class TableSwap {
@@ -73,7 +76,7 @@ export class TableSwap {
     await gone.finished.catch(() => {});
     if (stale() || this.#old !== old) return;
     this.settle();
-    if (!reduced && layout) this.#finish = currentTableLayout().enter?.(scene, layout) ?? null;
+    if (!reduced && layout) this.#finish = currentTableLayout().enter?.(scene, layout, this.#host.parts()) ?? null;
   }
 
   /** Ends whatever is still playing, with the table in place. */

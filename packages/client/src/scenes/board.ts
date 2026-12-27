@@ -245,7 +245,7 @@ import { BoardTipMount } from "./board/tip-mount.js";
 import { setPeekBarGrowth } from "../view/peek-banner.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
 import { chooseTableLayout, currentTableLayout } from "../table-layouts/index.js";
-import type { TableCast, TableCharacter } from "../table-layouts/table-layout.js";
+import type { TableCast, TableCharacter, TablePart } from "../table-layouts/table-layout.js";
 import { tableViewOffered } from "../view/table-view-model.js";
 import { villainPictureScenario } from "../view/villain-picture.js";
 import { prefersLessMotion } from "../components/campaign/shared/entrance.controller.js";
@@ -721,7 +721,10 @@ export class BoardScene extends Phaser.Scene {
     scene: this,
     reducedMotion: () => prefersLessMotion(appSession().settings.reducedMotion),
     draw: () => this.#drawInNewLayout(),
+    parts: () => this.#parts,
   });
+  /** What the last draw put on the table, piece by piece (`TableLayout.enter`). */
+  readonly #parts = new Map<TablePart, readonly Phaser.GameObjects.GameObject[]>();
   /** The target set a reveal last ran for, so a target prompt scrolls its first target into view once, not every draw. */
   #revealedTargets: string | null = null;
 
@@ -2800,6 +2803,12 @@ export class BoardScene extends Phaser.Scene {
     this.#scenery?.drawUnder(viewport, this.#drawnGame);
 
     const { zones } = layout;
+    this.#parts.clear();
+    const part = (name: TablePart, draw: () => void): void => {
+      const from = this.children.list.length;
+      draw();
+      this.#parts.set(name, this.children.list.slice(from));
+    };
     const drawTopBand = (): void => {
       this.#turnBandRect = null;
       // A line too narrow to draw reports no rect: none is left from an earlier draw for a sheet over the table to take.
@@ -2939,14 +2948,21 @@ export class BoardScene extends Phaser.Scene {
     const references = this.#referenceCards();
     const draw = layout.looseCards ? LOOSE_DRAWERS : PANEL_DRAWERS;
     const neutralTab = neutralOnTab && zones.threat ? splitNeutralTab(zones.threat) : null;
-    if (zones.threat) draw.schemes(ctx, neutralTab ? neutralTab.schemes : zones.threat, model);
-    if (neutralTab && neutralTab.area.height > 0)
-      drawScenarioPlayAreas(ctx, neutralTab.area, neutralAreas, references, "stack");
+    if (zones.threat) {
+      const threat = zones.threat;
+      part("threat", () => {
+        draw.schemes(ctx, neutralTab ? neutralTab.schemes : threat, model);
+        if (neutralTab && neutralTab.area.height > 0)
+          drawScenarioPlayAreas(ctx, neutralTab.area, neutralAreas, references, "stack");
+      });
+    }
     const missionSplit = zones.enemies
       ? splitMissionArea(zones.enemies, stripAreas.length > 0, { neutral: stripAreas.some((area) => area.neutral) })
       : { enemies: null, area: null };
-    if (missionSplit.enemies) draw.enemies(ctx, missionSplit.enemies, model, zones.villain);
-    if (missionSplit.area) drawScenarioPlayAreas(ctx, missionSplit.area, stripAreas, references);
+    part("enemies", () => {
+      if (missionSplit.enemies) draw.enemies(ctx, missionSplit.enemies, model, zones.villain);
+      if (missionSplit.area) drawScenarioPlayAreas(ctx, missionSplit.area, stripAreas, references);
+    });
     const setAside =
       model.setAside && zones.encounter
         ? splitSetAside(
@@ -2955,16 +2971,24 @@ export class BoardScene extends Phaser.Scene {
             setAsideFooterHeight(setAsideLines(model.setAside.count, model.setAside.names, zones.encounter.width)),
           )
         : null;
-    if (zones.encounter) draw.encounter(ctx, setAside?.encounter ?? zones.encounter, model, setAside?.footer ?? null);
+    const { encounter, me, playArea, team, myPiles } = zones;
+    if (encounter)
+      part("encounter", () => draw.encounter(ctx, setAside?.encounter ?? encounter, model, setAside?.footer ?? null));
     const compactRow = layout.compactPlayerRow === true;
-    if (zones.me && compactRow) {
-      drawCompactIdentity(ctx, zones.me, model.me, this.#villainSeatNote);
-      drawDealtPile(ctx, zones.me, "compact", model.perspectiveId, model.myDealt);
-    } else if (zones.me) draw.identity(ctx, zones.me, model);
-    if (zones.playArea && compactRow) drawPlayArea(ctx, zones.playArea, model, { compact: true });
-    else if (zones.playArea) draw.playArea(ctx, zones.playArea, model);
-    if (zones.team) draw.team(ctx, zones.team, model);
-    if (layout.zones.myPiles) draw.myPiles?.(ctx, layout.zones.myPiles, model);
+    if (me)
+      part("me", () => {
+        if (compactRow) {
+          drawCompactIdentity(ctx, me, model.me, this.#villainSeatNote);
+          drawDealtPile(ctx, me, "compact", model.perspectiveId, model.myDealt);
+        } else draw.identity(ctx, me, model);
+      });
+    if (myPiles) part("myPiles", () => draw.myPiles?.(ctx, myPiles, model));
+    if (playArea)
+      part("playArea", () => {
+        if (compactRow) drawPlayArea(ctx, playArea, model, { compact: true });
+        else draw.playArea(ctx, playArea, model);
+      });
+    if (team) part("team", () => draw.team(ctx, team, model));
     this.#rowWheelRect = zones.playArea && this.#playAreaScroll.row.canScroll ? zones.playArea : null;
     if (scrolling) {
       this.#drawScrollBands(layout);
@@ -2972,8 +2996,8 @@ export class BoardScene extends Phaser.Scene {
     } else {
       setTapOccluders(this, []);
     }
-    drawHand(ctx, zones.hand, model);
-    drawActionBar(ctx, zones.actionBar, model);
+    part("hand", () => drawHand(ctx, zones.hand, model));
+    part("actionBar", () => drawActionBar(ctx, zones.actionBar, model));
     // After the pinned bands: on a scrolling table they run the full width of the screen, under the docked log.
     const sideRect = this.#sidePanelOpen() ? (zones.log ?? logDockRect(layout, logDockWidthFor(width))) : null;
     const logRect = this.#logOpen ? sideRect : null;
