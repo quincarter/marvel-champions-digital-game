@@ -23,7 +23,7 @@ import {
 import type { EngineDeps, GameState, InstanceId, PlayerId } from "@mc/engine";
 import { schemePanel, seatRow } from "./board-model.js";
 import type { CardFace } from "../art/art-source.js";
-import { tPlural } from "../i18n/translate.js";
+import { t, tPlural } from "../i18n/translate.js";
 import { activationHeadline, activationHiddenFace } from "./villain-breakdown.js";
 import { cardName, shortSeatName } from "./names.js";
 import { dealtReasonWords } from "./dealt-pile.js";
@@ -42,7 +42,10 @@ export interface RecapChange {
   readonly kind: "threat" | "hp" | "allyHp" | "encounterDeck" | "firstPlayer";
   /** "THE BREAK-IN!", "SPIDER-MAN · YOU", "TIGRA", "2 ALLIES", "ENCOUNTER DECK", "FIRST PLAYER". */
   readonly label: string;
-  /** Before / after the phase; null on the first-player tile, which is a word rather than a number. */
+  /**
+   * Before / after the phase. Both null on a tile that is a word (`text`); `from` alone is null when the state from
+   * before the phase is not known, and then the tile says only where the number stands now.
+   */
   readonly from: number | null;
   readonly to: number | null;
   /** The ceiling printed after the arrow ("/ 14 THREAT", "/ 10"); null when it is not readable. */
@@ -351,7 +354,7 @@ function changesOf(
     tile({
       kind: "threat",
       label: scheme.name.toUpperCase(),
-      from: schemeBefore?.threat ?? scheme.threat,
+      from: schemeBefore?.threat ?? null,
       to: scheme.threat,
       max: scheme.target,
     }),
@@ -365,7 +368,7 @@ function changesOf(
     const now = seatRow(after, player.playerId, deps);
     const was = before && getPlayer(before, player.playerId) ? seatRow(before, player.playerId, deps) : null;
     const to = now.hp?.current ?? null;
-    const from = was?.hp?.current ?? to;
+    const from = was?.hp?.current ?? null;
     const name = shortSeatName(after, player.playerId, null).toUpperCase();
     changes.push(
       tile({
@@ -374,7 +377,7 @@ function changesOf(
         from,
         to,
         max: now.hp?.max ?? null,
-        note: from === to ? "NO DAMAGE" : null,
+        note: from !== null && from === to ? "NO DAMAGE" : null,
         playerId: player.playerId,
       }),
     );
@@ -391,7 +394,7 @@ function changesOf(
       tile({
         kind: "encounterDeck",
         label: "ENCOUNTER DECK",
-        from: deckWas?.deck.length ?? deckNow.deck.length,
+        from: deckWas?.deck.length ?? null,
         to: deckNow.deck.length,
         note: discarded !== null && discarded > 0 ? `${discarded} DISCARDED` : null,
       }),
@@ -715,7 +718,7 @@ function revealEntries(
 function passEntry(before: GameState | null, after: GameState, viewer: PlayerId | null): RecapEntry {
   const word = (id: PlayerId): string => (id === viewer ? "you" : shortSeatName(after, id, viewer));
   const to = after.firstPlayerId;
-  const from = before?.firstPlayerId ?? to;
+  if (!before) return { ...blank(), headline: t("villainRecap.firstPlayerNow", { who: word(to) }) };
   // One line: the token's whole move, so the last row of the left column is not a header with its text below the fold.
-  return { ...blank(), headline: `Token passes: ${word(from)} → ${word(to)}` };
+  return { ...blank(), headline: `Token passes: ${word(before.firstPlayerId)} → ${word(to)}` };
 }

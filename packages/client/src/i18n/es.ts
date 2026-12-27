@@ -5853,6 +5853,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "villainRecap.leftPlay_other": "FUERA",
   "villainRecap.encounterDiscards_one": "Se descartó {count} carta del mazo de Encuentros.",
   "villainRecap.encounterDiscards_other": "Se descartaron {count} cartas del mazo de Encuentros.",
+  "villainRecap.firstPlayerNow": "Jugador inicial: {who}",
   // The place's own name, for one card or several (Guía de referencia, "Retirar del juego").
   "tableChange.removed": "Retirada del juego",
   "tableChange.collection": "En La Colección",

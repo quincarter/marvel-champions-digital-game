@@ -81,9 +81,13 @@ describe("villainRecapOf", () => {
     expect(first).toMatchObject({ label: "FIRST PLAYER", text: "NOW YOU", highlight: true });
   });
 
-  test("a null before-state reads as no change", () => {
+  test("with no state from before the phase, nothing is said about what changed", () => {
     const flat = villainRecapOf(played.walkthrough, null, played.after, played.viewer, POOL_DEPS);
-    for (const tile of flat.changes.filter((c) => c.kind !== "firstPlayer")) expect(tile.from).toBe(tile.to);
+    const tiles = flat.changes.filter((c) => c.kind !== "firstPlayer");
+    expect(tiles.map((c) => [c.kind, c.from, c.to, c.note])).toEqual(
+      recap.changes.filter((c) => c.kind !== "firstPlayer").map((c) => [c.kind, null, c.to, null]),
+    );
+    expect(flat.columns[4]!.entries[0]!.headline).toBe("First player: you");
   });
 
   test("step 1 holds the threat placed; step 2 one entry per activation with its numbers", () => {

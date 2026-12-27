@@ -31,6 +31,14 @@ export function fitTileLabel(text: string, fits: (candidate: string) => boolean)
   return noAside;
 }
 
+/** A tile's figures: "10 → 8", or only where the number stands when it did not move or its start is not known. */
+export function tileFigures(change: RecapChange): string {
+  const to = `${change.to ?? "–"}`;
+  if (change.from === null) return to;
+  const alwaysBoth = change.kind === "threat" || change.kind === "allyHp";
+  return change.from === change.to && !alwaysBoth ? to : `${change.from} → ${to}`;
+}
+
 /**
  * What follows a tile's figures, widest first: "/12 THREAT · NO DAMAGE", "/12 THREAT", "/12", nothing. The panel draws
  * the first that sits beside the figures at full size. The note is only said where there is room ahead of the phone's.

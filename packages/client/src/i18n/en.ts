@@ -5758,6 +5758,8 @@ export const en = {
   "villainRecap.leftPlay_other": "LEFT PLAY",
   "villainRecap.encounterDiscards_one": "{count} card was discarded from the encounter deck.",
   "villainRecap.encounterDiscards_other": "{count} cards were discarded from the encounter deck.",
+  // With no record of the phase's start, step 5 names who holds the token now.
+  "villainRecap.firstPlayerNow": "First player: {who}",
   "tableChange.removed": "Removed from the game",
   "tableChange.collection": "Put into The Collection",
   // The Collector's museum (#1682).

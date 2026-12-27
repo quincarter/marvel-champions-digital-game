@@ -24,7 +24,7 @@ import {
   villainRecapLayout,
   type VillainRecapLayout,
 } from "../view/villain-recap-layout.js";
-import { fitTileLabel, tileTailVariants } from "../view/villain-recap-tile.js";
+import { fitTileLabel, tileFigures, tileTailVariants } from "../view/villain-recap-tile.js";
 import { hoverCardMark, noteHoverCard, scrollHoverCards } from "./card-hover-preview.js";
 import { drawSeatAvatar } from "./seat-avatar.js";
 import { bindHoldTarget } from "./hold-target.js";
@@ -285,12 +285,9 @@ function drawTile(scene: Phaser.Scene, rect: Rect, change: RecapChange, phone: b
     fitText(t, rect.width - padX * 2, size);
     return;
   }
-  const unchanged = change.from === change.to;
-  const main =
-    unchanged && change.kind !== "threat" && change.kind !== "allyHp"
-      ? `${change.to ?? "–"}`
-      : `${change.from ?? "–"} → ${change.to ?? "–"}`;
-  const bigText = scene.add.text(rect.x + padX, numberY, main, textStyle(bigSpec, surface.paper.hex)).setOrigin(0, 0);
+  const bigText = scene.add
+    .text(rect.x + padX, numberY, tileFigures(change), textStyle(bigSpec, surface.paper.hex))
+    .setOrigin(0, 0);
   const room = rect.width - padX * 2;
   // The figures keep their size: the words after them give way first ("/12 THREAT" to "/12" to nothing), and only
   // when the figures alone are too wide do they shrink.
