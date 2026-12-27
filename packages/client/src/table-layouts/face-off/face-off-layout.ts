@@ -5,7 +5,7 @@
  *    the schemes in a row, the villain's cards, yours, and the hand. The action bar is the foot of the villain's side.
  *  - A tablet held upright, or a table squeezed as narrow by what is docked beside it: the two sides share the top, then
  *    the schemes, then your cards on the left and the villain's on the right, the hand and the action bar.
- *  - Phones keep the table they are given until their own drawing is built.
+ *  - Phones: `phone-zones.ts`.
  */
 
 import {
@@ -23,6 +23,7 @@ import type { PlacedZones, PlaceInput, TableLayout } from "../table-layout.js";
 import { enterFaceOff } from "./face-off-entrance.js";
 import { drawFaceOffField } from "./face-off-field.js";
 import { setFaceOffField } from "./face-off-setting.js";
+import { smallZones } from "./phone-zones.js";
 
 const clamp = (low: number, value: number, high: number): number => Math.round(Math.min(high, Math.max(low, value)));
 
@@ -52,12 +53,12 @@ const SIDE_MAX = 520;
 /** How far a side's inner edge leans, for each pixel of its width. */
 const LEAN = 1 / 6;
 
-export const faceOffLayout = (phone: TableLayout): TableLayout => ({
+export const faceOffLayout: TableLayout = {
   place(input) {
     switch (input.formFactor) {
       case "phone":
       case "phoneLandscape":
-        return phone.place(input);
+        return smallZones(input);
       case "tabletPortrait":
         return uprightZones(input);
       default:
@@ -66,16 +67,11 @@ export const faceOffLayout = (phone: TableLayout): TableLayout => ({
   },
   drawGround: drawFaceOffField,
   setTable: setFaceOffField,
-  // A phone comes in as the table it is given does.
-  enter: (scene, layout, parts) =>
-    layout.sides ? enterFaceOff(scene, layout, parts) : (phone.enter?.(scene, layout, parts) ?? (() => {})),
+  enter: enterFaceOff,
   narrowest: FACING_MIN_WIDTH,
   // Neither side is below the other here, so there is no villain's half to cover.
-  villainPhase(formFactor) {
-    if (formFactor === "desktop" || formFactor === "tabletLandscape") return "beside";
-    return formFactor === "tabletPortrait" ? "foot" : null;
-  },
-});
+  villainPhase: (formFactor) => (formFactor === "desktop" || formFactor === "tabletLandscape" ? "beside" : "foot"),
+};
 
 /** The title bar spans the screen, whatever stands beside the table. */
 const chromeOf = ({ viewport, formFactor, options }: PlaceInput): Rect => ({

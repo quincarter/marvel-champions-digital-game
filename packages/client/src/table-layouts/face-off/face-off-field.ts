@@ -33,8 +33,9 @@ export function drawFaceOffField(scene: Phaser.Scene, layout: BoardLayout, area:
     g.fillGradientStyle(left, right, left, right, alpha).fillRect(from, top, to - from, bottom - top);
   };
   g.fillStyle(surface.ink.hex, 1).fillRect(area.x, area.y, area.width, area.height);
-  // An open log on a small screen takes the sides away; the field stays under the hand.
-  const facing = !!sides && Math.max(sides.hero.rect.height, sides.villain.rect.height) > viewport.height / 2;
+  // An open log on a small screen takes the sides away; the field stays under the hand. Sides that share the top of an
+  // upright table are wide and low.
+  const facing = !!sides && sides.villain.rect.height > sides.villain.rect.width;
   // Side by side each half is its owner's color; facing across the field the villain's cards are the upper band.
   const edge = facing ? between(blue, red) : null;
   across(start, middle, viewport.y, viewport.height, blue, edge ?? blue, facing ? 0.4 : 0.3);

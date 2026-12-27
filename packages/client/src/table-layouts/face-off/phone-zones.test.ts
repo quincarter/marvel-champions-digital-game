@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+import { formFactorFor, rectsOverlap, type LayoutOptions, type Rect } from "../../view/layout.js";
+import { apartPlaces } from "../../view/tile-rows.js";
+import { isPlayed, LAYOUT_CASES } from "../layout-cases.js";
+import type { PlaceInput } from "../table-layout.js";
+import { smallZones } from "./phone-zones.js";
+
+const PHONES: readonly (readonly [string, number, number])[] = [
+  ["iPhone SE", 375, 667],
+  ["iPhone SE sideways", 667, 375],
+  ["Pixel", 412, 924],
+  ["Pixel sideways", 924, 412],
+  ["iPhone Pro Max", 440, 956],
+  ["iPhone Pro Max sideways", 956, 440],
+];
+
+function inputFor(width: number, height: number, { activeTab: _tab, ...options }: LayoutOptions): PlaceInput {
+  const viewport: Rect = { x: 0, y: 0, width, height };
+  const area = { ...viewport, height: height - (options.villainFoot ?? 0) };
+  return { formFactor: formFactorFor(width, height), viewport, area, options };
+}
+
+const inside = (inner: Rect, outer: Rect): boolean =>
+  inner.x >= outer.x - 1 &&
+  inner.y >= outer.y - 1 &&
+  inner.x + inner.width <= outer.x + outer.width + 1 &&
+  inner.y + inner.height <= outer.y + outer.height + 1;
+
+describe.each(PHONES)("both faces on a phone: %s", (_name, width, height) => {
+  const cases: [string, LayoutOptions][] = [
+    ...Object.entries(LAYOUT_CASES).filter(([, options]) => isPlayed(formFactorFor(width, height), options)),
+    ["villain phase", { playerCount: 1, villainFoot: width > height ? 89 : 158 }],
+    ["villain phase over a team", { playerCount: 4, villainFoot: width > height ? 89 : 158 }],
+    ["villain phase opened to read", { playerCount: 4, villainFoot: width > height ? 140 : 192 }],
+  ];
+
+  it.each(cases)("shows every zone at once, none over another: %s", (_case, options) => {
+    const { area, ...rest } = inputFor(width, height, options);
+    const at = smallZones({ area, ...rest });
+    const { chrome, tabs, playArea, myPiles, hand, actionBar, team, threat, enemies, encounter } = at.zones;
+    const { hero, villain } = at.sides!;
+    expect(tabs).toBeNull();
+    const own = apartPlaces(playArea!, myPiles!, 4, 21);
+    const table = {
+      "hero numbers": hero.info,
+      "villain numbers": villain.info,
+      threat,
+      enemies,
+      encounter,
+      allies: own.allies,
+      rest: own.rest,
+      controls: own.controls,
+      myPiles,
+      team,
+    };
+    const zones = Object.entries(table).filter((zone): zone is [string, Rect] => zone[1] !== null);
+    zones.forEach(([name, rect], index) => {
+      expect(rect.width, name).toBeGreaterThan(40);
+      expect(rect.height, name).toBeGreaterThanOrEqual(38);
+      expect(rect.x, name).toBeGreaterThanOrEqual(0);
+      expect(rect.x + rect.width, name).toBeLessThanOrEqual(width);
+      expect(rect.y, name).toBeGreaterThanOrEqual(chrome.y + chrome.height);
+      if (!name.endsWith("numbers"))
+        expect(rect.y + rect.height - at.tableWindow.y, name).toBeLessThanOrEqual(at.contentHeight);
+      for (const [other, against] of zones.slice(index + 1))
+        expect(rectsOverlap(rect, against), `${name} over ${other}`).toBe(false);
+    });
+    expect(inside(hero.info, hero.rect)).toBe(true);
+    expect(inside(villain.info, villain.rect)).toBe(true);
+    const pinned = [hand, actionBar, ...(at.basics ? [at.basics] : [])].filter((rect) => rect.height > 0);
+    pinned.forEach((rect, index) => {
+      expect(inside(rect, area)).toBe(true);
+      expect(rect.y).toBeGreaterThanOrEqual(at.tableWindow.y);
+      for (const against of pinned.slice(index + 1)) expect(rectsOverlap(rect, against)).toBe(false);
+    });
+    // Sideways the faces reach the foot of the screen, so the numbers have to stand clear of the buttons over them.
+    if (width > height)
+      for (const rect of pinned) for (const side of [hero, villain]) expect(rectsOverlap(rect, side.info)).toBe(false);
+  });
+
+  it("stands on one screen, alone or with a team, with nothing to scroll", () => {
+    for (const playerCount of [1, 4]) {
+      const at = smallZones(inputFor(width, height, { playerCount }));
+      expect(at.contentHeight).toBeLessThanOrEqual(at.tableWindow.height + 1);
+    }
+  });
+
+  it("opens every card in play under the schemes, so both faces and the threat stay in sight", () => {
+    const { playSheet, zones, sides } = smallZones(inputFor(width, height, { playerCount: 2 }));
+    expect(playSheet!.height).toBeGreaterThan(height * 0.45);
+    for (const rect of [zones.threat!, sides!.hero.info, sides!.villain.info])
+      expect(rectsOverlap(playSheet!, rect)).toBe(false);
+  });
+});

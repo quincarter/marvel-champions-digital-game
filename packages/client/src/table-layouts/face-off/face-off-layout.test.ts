@@ -166,9 +166,9 @@ describe("the villain phase", () => {
     expect(tall.villainFoot!.height).toBeGreaterThan(panel.height);
   });
 
-  it("leaves a phone the panel it has", () => {
-    expect(shapeOn(screen(375, 667))).toBe("tab");
-    expect(shapeOn(screen(860, 360))).toBe("full");
+  it("docks along the foot of a phone, either way up", () => {
+    expect(shapeOn(screen(375, 667))).toBe("band");
+    expect(shapeOn(screen(860, 360))).toBe("band");
   });
 });
 
@@ -235,16 +235,6 @@ it.each(["desktop", "sideways tablet", "small sideways tablet"] as const)(
 
 it("keeps the strip over the hand on an upright tablet", () => {
   expect(boardLayout(SCREENS["upright tablet"], { playerCount: 1 }).prompt).toBeUndefined();
-});
-
-it.each([
-  ["upright", screen(375, 667)],
-  ["sideways", screen(860, 360)],
-])("leaves a phone held %s the table it had", async (_way, viewport) => {
-  const options: LayoutOptions = { playerCount: 2, activeTab: "enemies" };
-  const here = boardLayout(viewport, options);
-  await chooseTableLayout(DEFAULT_TABLE_LAYOUT_ID);
-  expect(here).toEqual(boardLayout(viewport, options));
 });
 
 it("points a lesson about the villain at his own side", () => {
