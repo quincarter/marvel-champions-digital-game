@@ -135,14 +135,12 @@ test("the first player token and its shadow leave the table together", async ({ 
   for (const { instanceId } of (await payment(page))!.sources.slice(0, 2)) {
     const lies = await cardRect(page, instanceId);
     await tap(page, { x: lies.x + 12, y: lies.y + lies.height / 2 });
-    const { shown } = await token();
-    expect(shown.shadow, "the shadow goes with the token").toBe(shown.token);
+    expect((await token()).shown, "while paying").toEqual({ token: false, shadow: false });
   }
   await tap(page, centre((await focusRect(page, "payment:cancel"))!));
 
   await tap(page, centre((await focusRect(page, "basic:attack"))!));
-  const aimed = (await token()).shown;
-  expect(aimed.shadow, "while a target is picked").toBe(aimed.token);
+  expect((await token()).shown, "while a target is picked").toEqual({ token: false, shadow: false });
   await tap(page, centre((await focusRect(page, "cancel"))!));
 
   await tap(page, { x: 160, y: 46 });

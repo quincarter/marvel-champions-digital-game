@@ -3681,6 +3681,7 @@ export class BoardScene extends Phaser.Scene {
     const tabs = layout.zones.tabs;
     // With no tabs, the log lies over the whole table, the token with it.
     const log = layout.smallScreen && layout.looseCards ? layout.zones.log : null;
+    const asked = layout.smallScreen && layout.looseCards && this.#controller.selection.kind !== "idle";
     const tabIds = PHONE_RAIL_TABS.filter((tab) => tab !== "team" || model.team.length > 0);
     const holderTab = tabIds.indexOf(
       (this.#debugFirstPlayer ?? model.firstPlayerId) === model.perspectiveId ? "me" : "team",
@@ -3711,9 +3712,12 @@ export class BoardScene extends Phaser.Scene {
       },
       fallback,
       this.#tokenCovered(),
-      [log, this.#frame.askStrip, this.#frame.promptBox, this.#frame.raisedHand].flatMap((rect) =>
-        rect ? [rect] : [],
-      ),
+      // A question on a phone's loose cards darkens all but its answers: a lit token would read as one of them.
+      asked
+        ? [{ x: 0, y: 0, width: this.scale.gameSize.width, height: this.scale.gameSize.height }]
+        : [log, this.#frame.askStrip, this.#frame.promptBox, this.#frame.raisedHand].flatMap((rect) =>
+            rect ? [rect] : [],
+          ),
     );
   }
 
