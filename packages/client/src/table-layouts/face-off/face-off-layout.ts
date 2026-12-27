@@ -18,6 +18,7 @@ import {
   type TableSides,
 } from "../../view/layout.js";
 import { LOOSE_PLAY_END, LOOSE_PLAY_FLOOR, LOOSE_PLAY_KEEP } from "../../view/loose-play-area.js";
+import { FOLD_HEIGHT, STRIP_SPACE } from "../../view/scenario-strip.js";
 import { replayStrip } from "../../view/replay-transport-model.js";
 import type { PlacedZones, PlaceInput, TableLayout } from "../table-layout.js";
 import { enterFaceOff } from "./face-off-entrance.js";
@@ -34,6 +35,8 @@ const PROMPT_HEIGHT = 138;
 
 /** The lowest the row of schemes goes: two lines over a tile's name, under either Threat bar. */
 const SCHEMES_MIN_HEIGHT = 96;
+/** What a neutral play area's row of chips takes at the foot of the schemes (`placeStrip`), so the tiles keep theirs. */
+const CHIP_ROW = FOLD_HEIGHT + STRIP_SPACE;
 /** What the two rows of cards keep on a screen too crowded for that, where the schemes give way again. */
 const ROWS_UNDER_SCHEMES = 100;
 /** Two rows of your cards at their least height, with the gap between them and the area's own edges. */
@@ -106,7 +109,7 @@ function facingZones(input: PlaceInput): PlacedZones {
   const corner: Rect = { x: right - barWidth, y: bottom - barHeight, width: barWidth, height: barHeight };
   const actionBar = replay?.bar ?? corner;
 
-  // An open mode asks here, over the foot of the bar, so the hand keeps its height.
+  // An open mode asks here, over the foot of the bar, so the hand keeps its height. A replay never asks.
   const prompt: Rect = { ...corner, y: bottom - PROMPT_HEIGHT, height: PROMPT_HEIGHT };
 
   const usualHand = clamp(132, area.height * 0.215, 340);
@@ -115,7 +118,8 @@ function facingZones(input: PlaceInput): PlacedZones {
   const hand: Rect = {
     x: fieldLeft,
     y: bottom - handHeight,
-    width: replay ? fieldWidth : corner.x - gap - fieldLeft,
+    // The bar stops growing before a side does, so on a very wide screen the side is what the hand stops at.
+    width: replay ? fieldWidth : Math.min(fieldWidth, corner.x - gap - fieldLeft),
     height: handHeight,
   };
 
@@ -124,14 +128,14 @@ function facingZones(input: PlaceInput): PlacedZones {
 
   const rowsTop = top + gap;
   const rows = windowBottom - gap - rowsTop - gap * 2;
-  const schemes = clamp(clamp(64, rows - ROWS_UNDER_SCHEMES, SCHEMES_MIN_HEIGHT), rows * 0.17, 190);
-  const evenRow = Math.round((rows - schemes) * (options.neutralArea ? 0.58 : 0.5));
+  const chips = options.neutralArea ? CHIP_ROW : 0;
+  const schemes = clamp(clamp(64, rows - ROWS_UNDER_SCHEMES, SCHEMES_MIN_HEIGHT), rows * 0.17, 190) + chips;
+  const evenRow = Math.round((rows - schemes) * 0.5);
   const pileWidth = clamp(64, fieldWidth * 0.11, 140);
   const playWidth = fieldWidth - pileWidth - gap;
-  // Only where two rows come of it: larger cards need more height than this, and a neutral area shares the row.
+  // Only where two rows come of it: larger cards need more height than this.
   const underRows = rows - schemes - TWO_ROWS;
-  const spares =
-    underRows >= ENEMY_ROW_KEEP && playWidth >= TWO_ROWS_WIDTH && scaleOf(options) <= 1 && !options.neutralArea;
+  const spares = underRows >= ENEMY_ROW_KEEP && playWidth >= TWO_ROWS_WIDTH && scaleOf(options) <= 1;
   const enemyRow = spares ? Math.min(evenRow, underRows) : evenRow;
   const playerRow = rows - schemes - enemyRow;
   const enemyTop = rowsTop + schemes + gap;
@@ -202,7 +206,7 @@ function facingZones(input: PlaceInput): PlacedZones {
     // At the top of the field, so no face goes under a warning.
     warnings: { x: fieldLeft, y: rowsTop, width: fieldWidth, height: rows },
     basics,
-    prompt,
+    ...(replay ? {} : { prompt }),
     // Between the two sides, so neither face or health bar goes under it, and short of the bar's buttons.
     playSheet: { x: fieldLeft, y: sheetTop, width: hand.width, height: bottom - sheetTop },
   };
@@ -210,6 +214,8 @@ function facingZones(input: PlaceInput): PlacedZones {
 
 /** The least the two faces, the schemes and two rows of cards need. */
 const UPRIGHT_MIN_HEIGHT = 460;
+/** The least height of the other heroes' tags under your cards. */
+const TEAM_MIN_HEIGHT = 64;
 
 function uprightZones(input: PlaceInput): PlacedZones {
   const { formFactor, options } = input;
@@ -234,7 +240,10 @@ function uprightZones(input: PlaceInput): PlacedZones {
   const tableWindow: Rect = { x: area.x, y: top, width: area.width, height: hand.y - top };
 
   // A tall villain phase under a full table leaves less than its cards can be read in: then it scrolls.
-  const tableHeight = Math.max(tableWindow.height, UPRIGHT_MIN_HEIGHT);
+  const team = options.playerCount > 1;
+  const teamNeeds = team ? TEAM_MIN_HEIGHT + gap : 0;
+  const chips = options.neutralArea ? CHIP_ROW : 0;
+  const tableHeight = Math.max(tableWindow.height, UPRIGHT_MIN_HEIGHT + Math.round((teamNeeds + chips) / 0.71));
   const facesHeight = clamp(150, tableHeight * 0.29, 320);
   const middle = area.x + Math.round(area.width / 2);
   const lean = Math.round(area.width * 0.055);
@@ -249,15 +258,14 @@ function uprightZones(input: PlaceInput): PlacedZones {
   const schemesTop = top + facesHeight + gap;
   // Under the faces: the schemes, then a play area over its piles and, with a team, the other heroes.
   const underFaces = tableHeight - facesHeight - gap * 3;
-  const cardsNeed = 56 + gap + 48 + (options.playerCount > 1 ? 64 + gap : 0);
+  const cardsNeed = 56 + gap + 48 + teamNeeds;
   const schemesMin = clamp(64, underFaces - cardsNeed, SCHEMES_MIN_HEIGHT);
-  const schemesHeight = clamp(schemesMin, tableHeight * 0.13, 130);
+  const schemesHeight = clamp(schemesMin, tableHeight * 0.13, 130) + chips;
   const cardsTop = schemesTop + schemesHeight + gap;
   const cardsHeight = top + tableHeight - gap - cardsTop;
   const half = Math.round((usable - gutter) / 2);
   const pileHeight = clamp(56, cardsHeight * 0.18, 96);
-  const team = options.playerCount > 1;
-  const teamHeight = team ? clamp(64, cardsHeight * 0.24, 150) : 0;
+  const teamHeight = team ? clamp(TEAM_MIN_HEIGHT, cardsHeight * 0.24, 150) : 0;
   // The sheet of every card in play takes the full width, and never rises over the faces.
   const sheetTop = Math.max(top + facesHeight, Math.min(cardsTop, bottom - SHEET_MIN_HEIGHT));
   // What the review handle on the right edge sits beside stops short of it (#227, #1375).
