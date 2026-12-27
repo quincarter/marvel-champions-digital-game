@@ -8,11 +8,11 @@ const SRC = rootOf("../");
 const LIST = "table-layouts/index.ts";
 
 /**
- * Any spelling of a layout's name in code or prose: `face-off`, `faceOff`, `FaceOff`, `FACE_OFF`, "face off". A whole
- * name only, so "interface offers" is not one.
+ * Any spelling of a layout's name in code or prose: `face-off`, `faceoff`, `faceOff`, `FaceOff`, `FACE_OFF`, "face off".
+ * A whole name only, so "interface offers" is not one.
  */
 const names = (id: string, text: string): boolean =>
-  new RegExp(`(?<![a-z])${id.split("-").join("[-_ ]?")}(?![a-z])`).test(
+  new RegExp(`(?<![a-z])${[...id.replaceAll("-", "")].join("[-_ ]?")}(?![a-z])`).test(
     text
       .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
       .replace(/([A-Z])([A-Z][a-z])/g, "$1-$2")
@@ -51,16 +51,18 @@ describe("a table layout can be taken out by deleting its folder and its line in
       [
         { root: SRC, as: "" },
         { root: rootOf("../../e2e/"), as: "e2e/" },
+        // Its own files alone: the page, and the Vite and Playwright settings.
+        { root: rootOf("../../"), as: "client/", shallow: true },
         { root: rootOf("../../../ui/src/"), as: "@mc/ui/" },
         { root: rootOf("../../../../scripts/"), as: "scripts/" },
-      ].flatMap(({ root, as }) =>
-        readdirSync(root, { recursive: true, withFileTypes: true })
+      ].flatMap(({ root, as, shallow }) =>
+        readdirSync(root, { recursive: !shallow, withFileTypes: true })
           .filter((entry) => entry.isFile() && entry.name !== "table-layouts.guard.test.ts")
           .map((entry) => `${entry.parentPath}/${entry.name}`.replaceAll("\\", "/"))
           // A picture or a sound is looked at by its name alone.
           .map((path): [string, string] => [
             as + path.slice(root.length),
-            /\.(ts|mjs|css|json|md|html|glsl)$/.test(path) ? readFileSync(path, "utf8") : "",
+            /\.(ts|mjs|cjs|css|json|md|html|glsl|py|sh|ps1|cmd)$/.test(path) ? readFileSync(path, "utf8") : "",
           ]),
       ),
     );
@@ -80,6 +82,7 @@ describe("a table layout can be taken out by deleting its folder and its line in
       ["scenes/j.ts", "new MCFaceOffMat()"],
       ["scenes/c.ts", "a classic scrollbar; the interface offers it"],
       ["scenes/i.ts", "interfaceOffer, replayMatchup"],
+      ["scenes/l.ts", "playMat"],
       ["art/face-off.webp", ""],
       ["view/d.ts", 'import { classicLayout } from "../table-layouts/classic/classic-layout.js";'],
       ["view/e.ts", 'if (saved === "classic") hideTabs();'],
@@ -98,7 +101,7 @@ describe("a table layout can be taken out by deleting its folder and its line in
       "scenes/j.ts",
       "art/face-off.webp",
     ]);
-    expect(filesNaming("playmat", files)).toEqual([]);
+    expect(filesNaming("playmat", files)).toEqual(["scenes/l.ts"]);
     expect(filesNaming(DEFAULT_TABLE_LAYOUT_ID, files)).toEqual([
       "view/d.ts",
       "view/e.ts",

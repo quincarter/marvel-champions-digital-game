@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { resolveAnchor } from "../view/guide-anchor.js";
-import { rectsOverlap, type Rect } from "../view/layout.js";
+import { CHROME_HEIGHT, rectsOverlap, type Rect } from "../view/layout.js";
 import { peekTopClear } from "../view/peek-banner.js";
 import { villainDockRects } from "../view/villain-dock.js";
 import { boardLayout } from "./board-layout.js";
 import { chooseTableLayout, currentTableLayout, DEFAULT_TABLE_LAYOUT_ID, TABLE_LAYOUTS } from "./index.js";
+import { isPlayed, LAYOUT_CASES } from "./layout-cases.js";
 import type { TableLayout, TableLayoutEntry } from "./table-layout.js";
 
 const PHONE: Rect = { x: 0, y: 0, width: 375, height: 667 };
@@ -57,12 +58,16 @@ describe("choosing a table layout", () => {
 const SMALL: Rect[] = [PHONE, { ...PHONE, width: 820, height: 1180 }, { ...PHONE, width: 860, height: 360 }];
 
 describe.each(TABLE_LAYOUTS.map((listed) => listed.id))("what the shared table counts on from %s", (id) => {
-  it("keeps the table's window clear of everything pinned around it", async () => {
+  it.each(Object.entries(LAYOUT_CASES))("keeps the table clear of what is around it: %s", async (_name, options) => {
     expect(await chooseTableLayout(id)).toBe(id);
     for (const screen of [...SMALL, DESKTOP]) {
-      const { tableWindow, zones } = boardLayout(screen, { playerCount: 2 });
+      const { formFactor, tableWindow, zones } = boardLayout(screen, options);
+      if (!isPlayed(formFactor, options)) continue;
       for (const pinned of [zones.chrome, zones.tabs, zones.hand, zones.actionBar])
         if (pinned) expect(rectsOverlap(tableWindow, pinned)).toBe(false);
+      expect(zones.chrome.height).toBeGreaterThanOrEqual(CHROME_HEIGHT[formFactor] + (options.chromeExtra ?? 0));
+      // The villain phase or the log docked on the right starts where the table ends.
+      expect(tableWindow.x + tableWindow.width).toBe(screen.width - (options.villainDock ?? 0));
     }
   });
 });

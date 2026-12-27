@@ -17,7 +17,6 @@ import {
   CHROME_HEIGHT,
   GUTTER,
   isSmallScreen,
-  PHONE_LANDSCAPE_RAIL_WIDTH,
   scaledHand,
   scaleOf,
   widePanelWidthFor,
@@ -26,6 +25,9 @@ import {
   type Rect,
 } from "../../view/layout.js";
 import type { PlacedZones, PlaceOptions, TableLayout } from "../table-layout.js";
+
+/** The landscape phone board's tab rail, a column down the left edge. Wide enough for "ENEMIES" and a badge. */
+const PHONE_LANDSCAPE_RAIL_WIDTH = 84;
 
 export const classicLayout: TableLayout = {
   place: ({ formFactor, area, viewport, options }) =>
