@@ -1,0 +1,139 @@
+/**
+ * What the step panel of a docked villain phase says (`ui/loose-villain-panel.ts`), one fact to a line, in the app
+ * language. Every number and name is the walkthrough's or the engine's own; this only words them.
+ */
+import { cardOf, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
+import { t } from "../i18n/translate.js";
+import { defeatLineOf, type DefendOptionView } from "./defend-choice.js";
+import { cardName } from "./names.js";
+import { activationHeadline, breakdownOf } from "./villain-breakdown.js";
+import type { ActivationBeat, CountedBoost } from "./villain-walkthrough.js";
+
+const CELLS: Readonly<Record<string, "base" | "boost" | "defense" | "damage" | "sch" | "threatMod" | "threat">> = {
+  BASE: "base",
+  BOOST: "boost",
+  DEFENSE: "defense",
+  DAMAGE: "damage",
+  SCH: "sch",
+  "THREAT MOD": "threatMod",
+  THREAT: "threat",
+};
+
+/** "DAMAGE 3 = BASE 2 + BOOST 1 − DEFENSE 0", the result first. */
+function breakdownWords(activation: ActivationBeat, game: GameState): string | null {
+  const breakdown = breakdownOf(activation);
+  if (!breakdown) return null;
+  const word = (label: string): string => (CELLS[label] ? t(`villain.steps.cell.${CELLS[label]}`) : label);
+  const total = breakdown.cells.at(-1)!;
+  const terms = breakdown.cells
+    .slice(0, -1)
+    .map((cell, i) => `${word(cell.label)} ${cell.value}${i < breakdown.ops.length - 1 ? ` ${breakdown.ops[i]}` : ""}`)
+    .join(" ");
+  const scheme =
+    activation.kind === "scheme" && activation.resolved
+      ? ` → ${cardName(game, activation.resolved.schemeInstanceId)}`
+      : "";
+  return `${word(total.label)} ${total.value}${scheme} = ${terms}`;
+}
+
+function defenderWords(activation: ActivationBeat, game: GameState): string | null {
+  if (activation.kind !== "attack" || !activation.defender || activation.defender.declined) return null;
+  const id = activation.defender.instanceId;
+  if (!id) return null;
+  const name = cardName(game, id);
+  if (activation.defender.labeled) return t("villain.steps.defended", { name });
+  return cardOf(game, id)?.type === "ally" ? t("villain.steps.defendedAlly", { name }) : null;
+}
+
+function boostWords(activation: ActivationBeat, counted: CountedBoost | null, game: GameState): string | null {
+  if (counted) {
+    const what = t(counted.reason === "turnedUp" ? "villain.steps.turnedUp" : "villain.steps.counting", {
+      name: counted.name,
+    });
+    return counted.icons === null ? what : `${what} · ${t("villain.steps.icons", { n: counted.icons })}`;
+  }
+  if (activation.boosts.length > 0)
+    return `${t("villain.steps.cell.boost")}: ${activation.boosts.map((b) => cardName(game, b.instanceId)).join(", ")}`;
+  return activation.resolved ? null : t("villain.steps.boostFacedown");
+}
+
+/** The headline and the lines of an attack or a scheme: what it came to first. */
+export function activationWords(
+  activation: ActivationBeat,
+  game: GameState,
+  viewer: PlayerId | null,
+  extra: { readonly counted: CountedBoost | null; readonly said: string },
+): { readonly headline: string; readonly lines: readonly string[] } {
+  const lines = [
+    breakdownWords(activation, game) ?? extra.said,
+    defenderWords(activation, game),
+    boostWords(activation, extra.counted, game),
+  ];
+  return { headline: activationHeadline(activation, game, viewer), lines: lines.filter((line) => !!line) as string[] };
+}
+
+/** "2 damage", with what it does to whoever takes it when it kills. */
+export function damageWords(option: DefendOptionView): string {
+  const range = option.damageRange;
+  const amount = range ? (range.low === range.high ? String(range.low) : `${range.low}–${range.high}`) : null;
+  const words = amount ? t("villain.steps.damage", { n: amount }) : t("villain.steps.noDamage");
+  // Sent elsewhere, the health read is the other card's.
+  if (option.damageTo !== null || !option.hpAfterRange || !amount) return words;
+  if (option.hpAfterRange.high <= 0) return t("villain.steps.defeated", { damage: words });
+  return option.hpAfterRange.low <= 0 ? t("villain.steps.mayBeDefeated", { damage: words }) : words;
+}
+
+export function defenderLabel(option: DefendOptionView, hero: InstanceId, game: GameState): string {
+  if (option.defenderInstanceId === null) return t("villain.steps.noDefense");
+  return option.defenderInstanceId === hero
+    ? t("villain.steps.youDefend")
+    : t("villain.steps.defends", { name: cardName(game, option.defenderInstanceId) });
+}
+
+/** The keywords and the defeat threshold in short, for a button or a mark on the table; "" when neither applies. */
+export function defendShort(option: DefendOptionView): string {
+  // The threshold is left off where the damage already says the defender is defeated.
+  const dies = option.hpAfterRange !== null && option.hpAfterRange.high <= 0;
+  return [option.consequencesShort, dies ? null : defeatLineOf(option)].filter((part) => !!part).join(" · ");
+}
+
+/** What the picked answer comes to: health first, then the sum, the cost and whatever else applies. */
+export function defendPickLines(
+  option: DefendOptionView,
+  game: GameState,
+  /** Boost cards still facedown on the attack (`DefendSummaryView.facedownCount`). */
+  boost: number,
+): readonly string[] {
+  const now = option.hpNow;
+  const after = option.hpAfterRange;
+  const id = option.defenderInstanceId;
+  return [
+    now && after
+      ? t("villain.steps.hp", {
+          now: now.current,
+          max: now.max,
+          left: after.low === after.high ? String(after.low) : `${after.low}–${after.high}`,
+        })
+      : damageWords(option),
+    t("villain.steps.sum", {
+      atk: option.baseAtk,
+      boost: boost > 0 ? ` ${t("villain.steps.sumBoost", { n: boost })}` : "",
+      def: option.defenseReduction,
+      damage: damageWords(option),
+    }),
+    // What it costs is the engine's: a defender may stay ready, and another card may be what exhausts.
+    ...(id === null
+      ? []
+      : option.exhausts.length > 0
+        ? option.exhausts.map((spent) => t("villain.steps.exhausts", { name: cardName(game, spent) }))
+        : [
+            t(game.instances[id]?.exhausted ? "villain.steps.alreadyExhausted" : "villain.steps.staysReady", {
+              name: cardName(game, id),
+            }),
+          ]),
+    // The defeat threshold is among these as a sentence.
+    ...option.consequences,
+    option.tag,
+    ...option.reminders,
+  ].filter((line) => !!line) as string[];
+}

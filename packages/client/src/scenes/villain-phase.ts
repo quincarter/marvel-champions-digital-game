@@ -166,6 +166,7 @@ import {
   encounterCardActivates,
   encounterHoldAt,
   railBodyTells,
+  boostParagraphFirst,
   flipGateAt,
   flipLabel,
   flipTurningAt,
@@ -185,6 +186,24 @@ import {
   tableAt,
   tableHoldOf,
 } from "../view/villain-replay.js";
+import type { VillainMotionPlan } from "../view/loose-villain-motion.js";
+import { stepPanelLayout, type StepPanelShape } from "../view/loose-villain-panel-layout.js";
+import { choiceHeaderText } from "../view/choice-source.js";
+import { drawStepPanel, type StepPanelAnswer, type StepPanelModel } from "../ui/loose-villain-panel.js";
+import type { VillainCardMark } from "../ui/loose-villain-mark.js";
+import {
+  activationWords,
+  damageWords,
+  defenderLabel,
+  defendPickLines,
+  defendShort,
+} from "../view/loose-villain-words.js";
+import {
+  stepPanelContent,
+  type StepAction,
+  type StepAnswer,
+  type StepFacts,
+} from "../view/loose-villain-panel-model.js";
 import { motionStep, planVillainMotion, resolvedBetween } from "../view/loose-villain-motion.js";
 import {
   activationHeadline,
@@ -204,6 +223,7 @@ import { mainSchemeCalloutOf, type MainSchemeCallout } from "../view/villain-mai
 import { queuedActivationsOf, type QueuedSeat } from "../view/villain-queue.js";
 import { teamStatusOf, type TeamStatusRow } from "../view/villain-team-status.js";
 import {
+  decisionLabel,
   activationBoostLineOf,
   advanceReveal,
   appendWalkthrough,
@@ -292,6 +312,7 @@ import { recapMarginFor } from "../view/villain-recap-layout.js";
 import { VariableListScroll } from "../view/variable-list-scroll.js";
 import { VILLAIN_RECAP_PAUSE_MS, cardSizeFactor, flipDurationMs, villainBeatIntervalMs } from "../settings.js";
 import {
+  openDockGrow,
   villainDockWidthFor,
   villainPresentationFor,
   villainWideDockWidthFor,
@@ -403,6 +424,72 @@ function withoutDecision(state: SessionState): SessionState {
 
 /** A reveal cursor that jumps further than this has caught up, not stepped on. */
 const MOST_BEATS_MOVED = 4;
+/** The most defend answers the step panel stands side by side. */
+const MOST_DEFENDERS_IN_A_ROW = 5;
+
+/** "Play Backflip" / "Use Spider-Sense" in the app language, off the same facts `interruptActionLabel` reads. */
+function actionWords(game: GameState, option: InlineInterruptOption): string {
+  const [verb, ...name] = interruptActionLabel(game, option).split(" ");
+  return t(verb === "Play" ? "villain.steps.play" : "villain.steps.use", { name: name.join(" ") });
+}
+
+/** The panel's own Confirm for several answers, never the words of "Let it resolve" beside it. */
+function confirmWords(game: GameState, options: readonly InlineInterruptOption[], picks: readonly string[]): string {
+  if (picks.length > 1) return t("villain.steps.useCount", { n: picks.length });
+  const only = options.find((option) => option.optionId === picks[0]);
+  return only ? actionWords(game, only) : t("villain.steps.chooseOne");
+}
+
+/** An order of the enemies as the sheet names it: what is ordered, the card asking, and who decides. */
+function orderWords(
+  game: GameState,
+  choice: PendingChoice,
+  viewer: PlayerId | null,
+): { headline: string; line: string; decider: string | null; later: boolean } {
+  const ids = choice.options.flatMap((option) => (option.ref.kind === "card" ? [option.ref.instanceId] : []));
+  const villains = ids.filter((id) => cardOf(game, id)?.type === "villain").length;
+  const minionChoice = choice.prompt.kind === "chooseMinionToActivate";
+  const title = minionChoice
+    ? t("choice.title.chooseMinionToActivate")
+    : villains === ids.length
+      ? t("villain.steps.orderVillains")
+      : villains === 0
+        ? t("villain.steps.orderMinions")
+        : t("choice.title.orderEnemies");
+  // A minion engaged with a player attacks their hero and schemes against their alter-ego (RRG "Activation").
+  const activation =
+    choice.prompt.kind === "orderEnemies"
+      ? choice.prompt.activation
+      : game.players.find((player) => player.playerId === choice.playerId)?.identity.form === "hero"
+        ? "attack"
+        : "scheme";
+  const { step } = game;
+  const activated =
+    step.phase === "villain" && step.kind === "enemyActivations" && step.currentPlayerId === choice.playerId
+      ? step.activatedMinionIds.length
+      : 0;
+  return {
+    headline: choiceHeaderText(game, choice, gameDeps(), title),
+    line: t(`villain.steps.order.${minionChoice ? "one" : "all"}.${activation}`),
+    decider:
+      game.players.length > 1
+        ? `${shortSeatName(game, choice.playerId, null)} — ${decisionLabel(choice, game, viewer)}`
+        : null,
+    later: minionChoice && activated > 0,
+  };
+}
+
+/** The attack's headline, or the attacker's name before the walkthrough has one. */
+function activationHeadlineOrName(
+  game: GameState,
+  activation: Walkthrough["activation"],
+  attacker: InstanceId,
+  viewer: PlayerId | null,
+): string {
+  return activation?.enemyInstanceId === attacker
+    ? activationHeadline(activation, game, viewer)
+    : cardName(game, attacker);
+}
 
 export class VillainPhaseOverlay extends Phaser.Scene {
   #walkthrough: Walkthrough = emptyWalkthrough(1);
@@ -539,6 +626,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     // A fresh phase moves from its first beat (under reduced motion the first draw is already well into it); one brought
     // back, resumed or read again, lands with nothing moving.
     this.#movedTo = data?.seed || data?.review ? null : 0;
+    this.#lastMotion = null;
+    this.#armed = null;
+    this.#dockOpen = false;
     this.#version = -2;
     if (data?.seed && !data.review) {
       this.#walkthrough = walkthroughFromSeed(data.seed, 1, data.surgeDealt, this.#viewer(appSession().store.state));
@@ -560,6 +650,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#expanded = new Set();
     this.#userExpanded = new Set();
     this.#defendPick = null;
+    this.#orderPick = null;
     this.#recapExpanded = false;
     this.#peeking = false;
     this.#costWarnedFor = null;
@@ -778,6 +869,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       this.#boardScene()?.setVillainPhaseOpen(false);
       this.#boardScene()?.setVillainReplay(null);
       this.#boardScene()?.setVillainDock(null);
+      this.#boardScene()?.setVillainMarks([]);
       this.#boardScene()?.setVillainSeatNote(null);
       this.#boardScene()?.setVillainHandTags(null);
       // An open decision goes back to the full-screen sheet with the phase gone, and nothing to collapse back into.
@@ -970,6 +1062,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
             slideOut(this, slideOffset(edge, { x: 0, y: 0, width, height }, { x: 0, y: 0, width, height }), done)
         : undefined,
     );
+    // On loose cards the table takes its room back while the panel is on its way out.
+    if (slides && this.#boardScene()?.looseCardsShown()) this.#boardScene()?.setVillainDock(null);
   }
 
   /** The log is showing in the phase's panel, for the title bar's line. */
@@ -1195,6 +1289,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         if (totalBeatsOf(this.#walkthrough) < before || this.#walkthrough.round !== round) {
           this.#revealed = 0;
           this.#movedTo = 0;
+          this.#lastMotion = null;
           this.#released = new Set();
           this.#spotlit = new Set();
           // A spotlight from the phase before does not play over this one.
@@ -1297,6 +1392,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       held:
         this.#heldChoiceId() !== null ||
         this.#dockedDefendId() !== null ||
+        this.#panelOrdering ||
         this.#decisionAhead() ||
         this.#decisionTucked(),
       docked: this.#dockedDecisionId() !== null,
@@ -2197,6 +2293,16 @@ export class VillainPhaseOverlay extends Phaser.Scene {
 
   /** Where the table's motion has got to in the reveal; null before the phase's first draw. */
   #movedTo: number | null = null;
+  /** The last step's motion on loose cards, for "Show that again". */
+  #lastMotion: VillainMotionPlan | null = null;
+  #stepsShown: Reveal | null = null;
+  /** The enemies numbered so far in the step panel, for the order it belongs to. */
+  #orderPick: { readonly choiceId: string; readonly ids: readonly string[] } | null = null;
+  /** The panel is taking an order of the enemies this draw, so the decision's sheet waits under the phase. */
+  #panelOrdering = false;
+  /** The single answer pressed once on the table, waiting for its second press. */
+  #armed: { readonly choiceId: string; readonly optionId: string } | null = null;
+  #dockOpen = false;
 
   /** Has the table play what this step of the reveal changes on it (`view/loose-villain-motion.ts`). */
   #moveTable(game: GameState): void {
@@ -2217,10 +2323,16 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       // A catch-up (Skip, reduced motion's jump from stop to stop) moves nothing, and fades what it passed.
       still: appSession().settings.reducedMotion || to - from > MOST_BEATS_MOVED,
     });
-    if (plan) this.#boardScene()?.landVillainMotion(plan);
+    if (plan) {
+      this.#lastMotion = plan;
+      this.#boardScene()?.landVillainMotion(plan);
+    }
   }
 
   #drawNow(): void {
+    // Whatever draws the step panel marks the table again; every other presentation leaves it unmarked.
+    this.#boardScene()?.setVillainMarks([]);
+    this.#panelOrdering = false;
     // Already fading out (Skip, Continue, Esc, or the auto-close timer) — a
     // beat arriving mid-fade must not redraw the panel out from under the tween.
     if (this.#motion.leaving) return;
@@ -2351,9 +2463,14 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const cardDecision =
       dockedDecisionId !== null &&
       (game.pendingChoice?.options.every((option) => decisionOptionIsCard(option.ref.kind)) ?? false);
-    const wide = dockedDefendId !== null || cardDecision || dockedRecap;
+    // On loose cards the table keeps one size from step to step: the step panel answers a defend or an order at its
+    // ordinary width, and only what cannot be read there widens it.
+    const loose = boardScene?.looseCardsShown() === true;
+    const unfitDefend = dockedDefendId !== null && !this.#defendFitsSteps(game);
+    const wide = loose ? unfitDefend : dockedDefendId !== null || cardDecision || dockedRecap;
     // The tall band's compact hero row says who is defending only while a defend is up (`#drawDefend` sets it).
     if (!(dockedDefendId !== null && kind === "band")) boardScene?.setVillainSeatNote(null);
+    this.#stepsShown = reveal;
     if ((kind === "rail" || kind === "band") && boardScene) {
       // Any decision of the player's own: one the dock answers, or one the full-screen sheet takes over the phase.
       const ownDecision = this.#sheetOverPhase() ? (game.pendingChoice?.choiceId ?? null) : null;
@@ -2377,10 +2494,15 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         kind === "rail" ? (wide ? villainWideDockWidthFor(width) : villainDockWidthFor(width)) : 0,
         {
           tall: bandGrowsTall({
-            dockedDecision: wide || dockedDecisionId !== null,
-            interruptOptions: pausedInline?.length ?? 0,
-            interruptWarning: costWarning !== null,
+            // The short dock answers where it stands; it grows only for what has no room in it.
+            dockedDecision: loose
+              ? dockedRecap || unfitDefend || (dockedDecisionId !== null && !this.#ordersInSteps(game))
+              : wide || dockedDecisionId !== null,
+            interruptOptions: loose ? 0 : (pausedInline?.length ?? 0),
+            interruptWarning: !loose && costWarning !== null,
           }),
+          // "All details" opens the short dock only as far as leaves the hero's mat and the hand whole.
+          ...(loose && this.#dockOpen ? { grow: openDockGrow({ x: 0, y: 0, width, height }) } : {}),
         },
       );
       const panel = boardScene.villainDockRects()?.panel;
@@ -2647,8 +2769,15 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     actor: PlayerId | null,
     viewer: PlayerId | null,
   ): boolean {
-    if (defendId !== null) return this.#drawDefend(kind, panel, footer, game, actor);
+    if (defendId !== null) {
+      const reveal = this.#stepsShown && this.#stepsShape(kind) !== null ? this.#stepsShown : null;
+      if (reveal && !this.#heldChoice() && this.#defendFitsSteps(game))
+        return this.#drawSteps(kind, panel, reveal, game, viewer, actor, true);
+      return this.#drawDefend(kind, panel, footer, game, actor);
+    }
     if (decisionId !== null) {
+      const reveal = this.#stepsShown && this.#stepsShape(kind) !== null ? this.#stepsShown : null;
+      if (reveal && this.#ordersInSteps(game)) return this.#drawSteps(kind, panel, reveal, game, viewer, actor, false);
       this.#drawDockedDecision(kind, panel, footer, decisionId);
       return true;
     }
@@ -3954,6 +4083,10 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     viewerId: PlayerId,
     footer: Rect | null = null,
   ): void {
+    if (this.#stepsShape(kind) !== null) {
+      this.#drawSteps(kind, panel, reveal, game, viewer, viewerId, false);
+      return;
+    }
     this.#presentation = kind;
     const pause = this.#shownPause();
     const inline = this.#ownInterrupt(game);
@@ -4117,6 +4250,498 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const edge = villainSlideEdge(formFactorFor(width, height), { kind, panel, viewport });
     this.#dockEdge = edge;
     slideIn(this, objects, slideOffset(edge, panel, viewport), this.time.now - this.#slideStartedAt);
+  }
+
+  /** The step panel loose cards get: tall beside the table, short along its foot. Null: today's panels. */
+  #stepsShape(kind: "rail" | "band" | "tab"): StepPanelShape | null {
+    const board = this.#boardScene();
+    if (!board?.looseCardsShown() || kind === "tab" || this.#guideActive()) return null;
+    return kind === "rail" ? "side" : "dock";
+  }
+
+  /** A defend whose answers fit side by side as buttons; a longer list keeps its own sheet. */
+  #defendFitsSteps(game: GameState): boolean {
+    const choice = game.pendingChoice;
+    return choice !== null && choice !== undefined && choice.options.length <= MOST_DEFENDERS_IN_A_ROW;
+  }
+
+  /** An order of the enemies that the step panel takes itself: tapped on the table or in the panel, then confirmed. */
+  #ordersInSteps(game: GameState): boolean {
+    const choice = game.pendingChoice;
+    if (!choice || (choice.prompt.kind !== "orderEnemies" && choice.prompt.kind !== "chooseMinionToActivate"))
+      return false;
+    if (this.#expanded.has(choice.choiceId) || this.#heldChoice()) return false;
+    return choice.options.length <= MOST_DEFENDERS_IN_A_ROW && choice.options.every((o) => o.ref.kind === "card");
+  }
+
+  /** Numbers an enemy in the order, or takes its number back. */
+  #tapOrder(choiceId: string, optionId: string, most: number): void {
+    if (this.#heldChoice()) return;
+    const ids = this.#orderPick?.choiceId === choiceId ? this.#orderPick.ids : [];
+    const next = ids.includes(optionId)
+      ? ids.filter((id) => id !== optionId)
+      : most === 1
+        ? [optionId]
+        : [...ids, optionId];
+    this.#orderPick = { choiceId, ids: next };
+    this.#draw();
+  }
+
+  #confirmOrder(choiceId: string): void {
+    if (this.#heldChoice() || this.#orderPick?.choiceId !== choiceId) return;
+    void appSession().store.resolveChoice([...this.#orderPick.ids]);
+  }
+
+  /**
+   * The loose table's step panel: what today's rail tells and offers, under named buttons. This gathers the facts;
+   * `view/loose-villain-panel-model.ts` decides what is said and offered.
+   */
+  #drawSteps(
+    kind: "rail" | "band" | "tab",
+    panel: Rect,
+    reveal: Reveal,
+    game: GameState,
+    viewer: PlayerId | null,
+    viewerId: PlayerId | null,
+    defending: boolean,
+  ): boolean {
+    const shape = this.#stepsShape(kind);
+    const board = this.#boardScene();
+    const seat = viewerId ?? viewer;
+    if (shape === null || !board || seat === null) return false;
+    const choice = game.pendingChoice;
+    const picked =
+      choice && this.#defendPick?.choiceId === choice.choiceId ? this.#defendPick.optionId : (null as string | null);
+    const defend =
+      defending && choice ? defendChoiceViewOf(game, choice, gameDeps(), viewer, picked ? [picked] : []) : null;
+    if (defending && !defend) return false;
+    this.#presentation = kind;
+
+    const pause = this.#shownPause();
+    const inline = defend ? null : this.#ownInterrupt(game);
+    const strip = this.#encounterStrip(reveal, game, viewer);
+    const revealing = reveal.steps[3]?.revealStatus === "active" && strip !== null && strip.tiles.length > 0;
+    const subject = (revealing ? strip?.current : null) ?? this.#walkthrough.activation?.enemyInstanceId ?? null;
+    const gate = defend ? null : this.#gate(game, viewer, subject);
+    const heldBoost = inline === null && gate === null && !defend ? this.#heldBoost() : null;
+    const facedown = this.#flipState();
+    const flipping = facedown !== null && facedown.card === strip?.current ? facedown : null;
+    const moved = reveal.current?.activeChange !== undefined && inline === null;
+    const cardActivates = flipping === null && encounterCardActivates(reveal.current, strip?.current ?? null);
+    const revealed = revealing && (!moved || flipping !== null) && !cardActivates ? strip!.current : null;
+    // Only once the reveal has got to the question and it has been opened: before that the gate (Start, ANSWER) speaks.
+    const ordering =
+      !defend && choice && this.#dockedDecisionId() === choice.choiceId && this.#ordersInSteps(game) ? choice : null;
+    this.#panelOrdering = ordering !== null;
+    const rulesOf = (id: InstanceId): string => inspectModel(game, id, null, seat, gameDeps()).rulesText;
+
+    // Today's panel's own reading of "happening now", for what it carries: the boost cards and a face that left play.
+    const happening = this.#happeningBody(reveal, game, viewer, inline !== null);
+    const boosts = happening.kind === "happening" ? (happening.boosts ?? []) : [];
+    const countedBoostId = happening.kind === "happening" ? (happening.countedBoostId ?? null) : null;
+    const enemyFace = happening.kind === "happening" ? happening.enemyFace : undefined;
+    const active = reveal.steps.find((step) => step.revealStatus === "active");
+    const change = inline !== null ? undefined : reveal.current?.activeChange;
+    const activation = inline !== null ? this.#walkthrough.activation : (reveal.current?.activation ?? null);
+    let facts: StepFacts["happening"] = { headline: reveal.current?.text ?? "", lines: [], card: null };
+    if (change) {
+      facts = {
+        headline: t("villain.steps.activeVillain", { name: cardName(game, change.to) }),
+        lines: [activeVillainWording(change, game).detail],
+        card: change.to,
+      };
+    } else if (activation) {
+      const counted = inline !== null ? (pause?.countedBoost ?? null) : null;
+      const beat = inline !== null ? "" : (reveal.current?.text ?? "");
+      facts = {
+        ...activationWords(activation, game, viewer, { counted, said: beat }),
+        card: activation.enemyInstanceId,
+      };
+    } else if (!facts.headline) {
+      facts = { ...facts, headline: active ? t(`villain.steps.name.${active.kind}`) : "" };
+    }
+
+    const tile = revealed !== null ? strip!.tiles.find((entry) => entry.instanceId === revealed) : undefined;
+    const hidden = flipping !== null;
+    const notes =
+      revealed === null
+        ? []
+        : [
+            t("villain.steps.dealtTo", { seat: tile?.seat ?? "" }),
+            strip!.position ? t("villain.steps.of", { ...strip!.position }) : "",
+            ...(tile?.marks ?? []),
+            flipping && flipping.waiting > 0 ? t("villain.steps.waitingCards", { n: flipping.waiting }) : "",
+          ].filter(Boolean);
+    const shownCard = revealed ?? heldBoost;
+    const defendView = defend;
+    const single = inline ? inlineSingle(inline) : false;
+    const answers = inline ? this.#inlineAnswers(game, inline) : null;
+    const prevented = inline?.[0] ? preventionPreviewOf(game, gameDeps(), inline[0]) : null;
+    const model = inline?.[0]
+      ? inspectModel(game, inline[0].instanceId, null, seat, gameDeps(), {
+          face: abilityFaceOf(game, inline[0].instanceId, inline[0].abilityId),
+        })
+      : null;
+    const windowName = pause ? t(`villain.steps.window.${pause.timing}`) : "";
+    const gateFacts: StepFacts["gate"] =
+      gate === null
+        ? null
+        : gate.kind === "start"
+          ? { kind: "start", lead: gate.lead, canNevermind: gate.onNevermind !== undefined }
+          : {
+              kind: "decision",
+              title: gate.title,
+              text: gate.text,
+              cardInstanceId: gate.cardInstanceId,
+              waiting: gate.waiting === true,
+            };
+    const source = defendView?.summary.cause.sourceInstanceId ?? null;
+    const attackNotes = defendView
+      ? [
+          ...defendView.summary.forcedNotes,
+          defendView.summary.boostAbilityNote,
+          // The card whose effect attacks, in its own words (#1449).
+          source ? rulesOf(source) : "",
+        ].filter((line): line is string => !!line)
+      : [];
+
+    const content = stepPanelContent({
+      happening: facts,
+      unsaid: railBodyTells(happening, reveal.current) ? null : (reveal.current?.text ?? null),
+      heldBoost:
+        heldBoost === null
+          ? null
+          : {
+              instanceId: heldBoost,
+              note: reveal.current?.activation
+                ? t("villain.boostHold.footnoteFor", {
+                    enemy: cardName(game, reveal.current.activation.enemyInstanceId),
+                  })
+                : t("villain.boostHold.footnote"),
+              rulesText: boostParagraphFirst(rulesOf(heldBoost)),
+            },
+      revealed:
+        revealed === null
+          ? null
+          : {
+              instanceId: revealed,
+              hidden,
+              name: hidden ? "" : cardName(game, revealed),
+              notes,
+              said: hidden ? "" : (reveal.current?.text ?? ""),
+              rulesText: hidden ? "" : rulesOf(revealed),
+            },
+      defend:
+        defendView && choice
+          ? {
+              headline: activationHeadlineOrName(
+                game,
+                this.#walkthrough.activation,
+                defendView.summary.attackerInstanceId,
+                viewer,
+              ),
+              card: source ?? defendView.summary.attackerInstanceId,
+              picked,
+              options: defendView.options.map((entry) => ({
+                optionId: entry.optionId,
+                label: defenderLabel(entry, defendView.summary.targetInstanceId, game),
+                name: entry.defenderInstanceId === null ? null : cardName(game, entry.defenderInstanceId),
+                damage: damageWords(entry),
+                short: defendShort(entry),
+                lines: [...defendPickLines(entry, game, defendView.summary.facedownCount), ...attackNotes],
+              })),
+              lines: [
+                defendView.summary.facedownCount === 0
+                  ? t("villain.steps.nobodyPickedPlain", { atk: defendView.summary.baseAtk })
+                  : t("villain.steps.nobodyPicked", {
+                      atk: defendView.summary.baseAtk,
+                      n: defendView.summary.facedownCount,
+                    }),
+                defendView.defenseEventsNote,
+                defendView.rangeCaveat ? t("villain.steps.caveat") : "",
+                ...attackNotes,
+              ].filter((line): line is string => !!line),
+            }
+          : null,
+      order: ordering
+        ? {
+            options: ordering.options.map((option) => {
+              const instanceId = option.ref.kind === "card" ? option.ref.instanceId : ("" as InstanceId);
+              return { optionId: option.optionId, instanceId, name: cardName(game, instanceId) };
+            }),
+            picked: this.#orderPick?.choiceId === ordering.choiceId ? this.#orderPick.ids : [],
+            min: ordering.minSelections,
+            max: ordering.maxSelections,
+            ...orderWords(game, ordering, viewer),
+          }
+        : null,
+      interrupt:
+        inline && pause && answers && model
+          ? {
+              options: inline.map((entry) => ({
+                optionId: entry.optionId,
+                instanceId: entry.instanceId,
+                action: single
+                  ? actionWords(game, entry)
+                  : inlinePickLabel(actionWords(game, entry), answers.picks, entry.optionId),
+                counter: inPlayCounterNote(game, entry.instanceId),
+              })),
+              picks: answers.picks,
+              headline: single ? abilityName(game, inline[0]!) : pause.label,
+              windowTitle:
+                game.players.length > 1 ? `${shortSeatName(game, pause.playerId, null)} — ${windowName}` : windowName,
+              costWarning: answers.costWarning,
+              hp: prevented?.hp ?? null,
+              cardName: model.name,
+              rulesText: model.rulesText,
+              confirmLabel: confirmWords(game, inline, answers.picks),
+            }
+          : null,
+      gate: gateFacts,
+      flipWaits: this.#flipGate() !== null,
+      cardHeld: this.#heldCard() !== null,
+      following: this.#following(),
+      waitingOn: pause && !inline && !gate && !defend && !ordering ? pause.label : null,
+    });
+
+    const choiceId = choice?.choiceId ?? "";
+    const run = (action: StepAction): void => {
+      switch (action.kind) {
+        case "start":
+          if (gate?.kind === "start") gate.onPress();
+          return;
+        case "nevermind":
+          if (gate?.kind === "start") gate.onNevermind?.();
+          return;
+        case "answer":
+          if (gate?.kind === "decision") gate.onPress();
+          return;
+        case "flip":
+          return this.#pressFlip();
+        case "next":
+          return this.#nextCard();
+        case "pickDefender":
+          return this.#pickDefender(choiceId, action.optionId);
+        case "confirmDefend":
+          return this.#confirmDefender(choiceId);
+        case "tapOrder":
+          return this.#tapOrder(choiceId, action.optionId, ordering?.maxSelections ?? 1);
+        case "confirmOrder":
+          return this.#confirmOrder(choiceId);
+        case "togglePick":
+          return answers?.onPick(action.optionId);
+        case "resolve":
+          return answers?.onResolve([...action.optionIds]);
+        case "details":
+          return;
+      }
+    };
+    const answerOf = (entry: StepAnswer): StepPanelAnswer => ({
+      key: entry.key,
+      label: entry.label,
+      ...(entry.sub ? { sub: entry.sub } : {}),
+      ...(entry.enabled === undefined ? {} : { enabled: entry.enabled }),
+      ...(entry.selected ? { selected: true } : {}),
+      ...(entry.quiet ? { quiet: true } : {}),
+      ...(entry.cancels ? { glyph: "cancel" as const } : entry.primary === false ? { glyph: null } : {}),
+      onPress: () => run(entry.action),
+    });
+    const choices = content.choices.map(answerOf);
+    const primary = content.primary ? answerOf(content.primary) : null;
+    const second = content.second ? answerOf(content.second) : null;
+
+    // A question with a sheet of its own opens it; otherwise the dock grows to hold what was cut, and shrinks back.
+    const sheet = defend ? () => this.#expandDefend(choiceId) : ordering ? () => this.#expandDecision(choiceId) : null;
+    const details: StepPanelModel["details"] = sheet
+      ? { key: "expand", label: t("villain.steps.details"), always: true, glyph: "expand", onPress: sheet }
+      : shape === "dock"
+        ? {
+            key: "expand",
+            label: t(this.#dockOpen ? "villain.steps.less" : "villain.steps.details"),
+            always: this.#dockOpen,
+            glyph: "expand",
+            onPress: () => this.#toggleDock(),
+          }
+        : undefined;
+
+    const layout = stepPanelLayout(shape, panel, { choices: choices.length, second: second !== null });
+    addPressShield(this, panel);
+    const panelsFrom = this.children.list.length;
+    const hide = (): void => this.#setHidden(true);
+    this.#padPeek = hide;
+    if (details) this.#padExpand = details.onPress;
+    const draws = this.#endOfTurnText(game, viewer);
+    const beats = reveal.steps.flatMap((step) => step.beats.map((beat) => beat.text));
+    // The newest beat is left out of the log only where the words above already say it (#1342).
+    const said = content.lines.includes(reveal.current?.text ?? "") || railBodyTells(happening, reveal.current);
+    const log = [...(said ? beats.slice(0, -1) : beats).reverse(), ...(draws ? [draws] : [])];
+    const motion = this.#lastMotion;
+    const card =
+      content.card === null
+        ? null
+        : {
+            instanceId: content.card,
+            ...(flipping && content.card === shownCard && flipping.elapsedMs === null ? { facedown: true } : {}),
+            ...(flipping && content.card === shownCard && flipping.elapsedMs !== null
+              ? { turningMs: this.#flipMs() - flipping.elapsedMs }
+              : {}),
+            ...(enemyFace && content.card === activation?.enemyInstanceId ? { face: enemyFace } : {}),
+          };
+    const stops = drawStepPanel(this, layout, {
+      game,
+      viewerId: seat,
+      round: this.#walkthrough.round,
+      steps: reveal.steps,
+      paused: pause !== null,
+      headline: content.headline,
+      lines: content.lines,
+      card,
+      boosts: content.body === "happening" ? boosts : [],
+      countedBoostId,
+      strip: revealing ? strip : null,
+      recent: log,
+      boxTitle: content.boxTitle,
+      choices,
+      primary,
+      second,
+      waiting: content.waiting,
+      auto: { on: this.#autoAdvance() !== "off", onToggle: this.#following() ? null : () => this.#toggleAutoAdvance() },
+      onSkip: () => this.#skip(),
+      onHide: hide,
+      hideLabel: t("villain.steps.hide"),
+      onLog: this.#logLocked() ? null : () => this.toggleLog(),
+      onAgain: motion ? () => this.#boardScene()?.landVillainMotion(motion) : null,
+      ...(details ? { details } : {}),
+      onInspect: (instanceId) => this.scene.launch(SCENES.inspect, { instanceId }),
+      buttons: this.#buttons,
+      hint: (button, ids, ground, primaryHint, enabled) =>
+        this.#hintButton(button, ids, ground ?? "ink", primaryHint ?? null, enabled ?? true),
+      hintSecondary: (button, stop) => this.#hintSecondary(button, stop),
+    });
+    choices.forEach((entry, index) => {
+      const rect = layout.choices[index];
+      if (!rect || !choice) return;
+      const optionId = entry.key.slice(entry.key.indexOf(":") + 1);
+      const slot = choice.options.findIndex((o) => o.optionId === optionId);
+      if (slot >= 0) this.#registerPick(slot, rect, entry.onPress);
+    });
+    this.#route?.set(
+      [
+        "flip",
+        "next",
+        "start",
+        "answer",
+        ...choices.map((entry) => entry.key),
+        "confirm",
+        ...(inline?.map((entry) => `interrupt:${entry.optionId}`) ?? []),
+        "resolve",
+        "nevermind",
+        "card",
+        "expand",
+        "again",
+        "toggle",
+        "skip",
+        "hide",
+        "log",
+      ].filter((key, index, all) => all.indexOf(key) === index),
+      stops,
+    );
+    if (__MC_TEST_HOOKS__) {
+      (window as unknown as { __mcVillainPhaseDebug?: unknown }).__mcVillainPhaseDebug = {
+        continueRect: () => null,
+        skipRect: () => layout.skip,
+        hideRect: () => layout.hide,
+        peekRect: () => null,
+        panelRect: () => panel,
+        presentation: () => this.#presentation,
+        useRect: () => (inline && primary ? (stops.get(primary.key)?.rect ?? null) : null),
+        nextRect: () => stops.get("next")?.rect ?? null,
+        heldBoostId: () => heldBoost,
+        logTexts: () => log,
+        flipRect: () => stops.get("flip")?.rect ?? null,
+        resolveRect: () => stops.get("resolve")?.rect ?? null,
+        startRect: () => stops.get("start")?.rect ?? null,
+        answerRect: () => stops.get("answer")?.rect ?? null,
+        nevermindRect: () => stops.get("nevermind")?.rect ?? null,
+        confirmRect: () => (defend ? (stops.get("confirm")?.rect ?? null) : null),
+        expandRect: () => stops.get("expand")?.rect ?? null,
+        defendOptionRect: (optionId: string) => stops.get(`option:${optionId}`)?.rect ?? null,
+        defendOptionIds: () => defend?.options.map((option) => option.optionId) ?? [],
+      };
+    }
+    const objects = this.children.list.slice(panelsFrom);
+    this.#motion.enter(this, { scrim: [], panels: [] });
+    this.#slideStartedAt ??= this.time.now;
+    const { width, height } = this.scale.gameSize;
+    const viewport: Rect = { x: 0, y: 0, width, height };
+    const edge = villainSlideEdge(formFactorFor(width, height), { kind, panel, viewport });
+    this.#dockEdge = edge;
+    slideIn(this, objects, slideOffset(edge, panel, viewport), this.time.now - this.#slideStartedAt);
+
+    // The same answers where the cards are: who can defend, which enemy goes first, the card in hand that answers.
+    board.setVillainMarks(this.#tableMarks(game, choiceId, defend, ordering, inline, primary));
+    return true;
+  }
+
+  #tableMarks(
+    game: GameState,
+    choiceId: string,
+    defend: DefendChoiceView | null,
+    ordering: PendingChoice | null,
+    inline: readonly InlineInterruptOption[] | null,
+    primary: StepPanelAnswer | null,
+  ): readonly VillainCardMark[] {
+    if (defend)
+      return defend.options.flatMap((entry) =>
+        entry.defenderInstanceId === null
+          ? []
+          : [
+              {
+                instanceId: entry.defenderInstanceId,
+                label: [damageWords(entry), defendShort(entry)].filter(Boolean).join("\n"),
+                selected: this.#defendPick?.optionId === entry.optionId && this.#defendPick.choiceId === choiceId,
+                onPress: () => this.#pickDefender(choiceId, entry.optionId),
+              },
+            ],
+      );
+    if (ordering) {
+      const ids = this.#orderPick?.choiceId === choiceId ? this.#orderPick.ids : [];
+      return ordering.options.flatMap((option) => {
+        if (option.ref.kind !== "card") return [];
+        const at = ids.indexOf(option.optionId);
+        return [
+          {
+            instanceId: option.ref.instanceId,
+            label: at >= 0 ? String(at + 1) : t("villain.steps.tapToOrder"),
+            selected: at >= 0,
+            onPress: () => this.#tapOrder(choiceId, option.optionId, ordering.maxSelections),
+          },
+        ];
+      });
+    }
+    // One answer only, and never one that would leave a cost unpaid. A first press arms it and a second uses it: the
+    // card is also how it is read, and one tap must not spend it.
+    const [only] = inline ?? [];
+    if (!only || inline!.length !== 1 || !primary || this.#costWarning(game) !== null) return [];
+    const armed = this.#armed?.choiceId === choiceId && this.#armed.optionId === only.optionId;
+    return [
+      {
+        instanceId: only.instanceId,
+        label: armed ? t("villain.steps.tapAgain", { action: primary.label }) : primary.label,
+        selected: armed,
+        onPress: () => {
+          if (armed) return primary.onPress();
+          this.#armed = { choiceId, optionId: only.optionId };
+          this.#draw();
+        },
+      },
+    ];
+  }
+
+  /** The short dock opened over more of the table to hold what it cut, or closed again. */
+  #toggleDock(): void {
+    this.#dockOpen = !this.#dockOpen;
+    this.#draw();
   }
 
   /** "Happening now" on the rail: the activation (the live one while paused, so the window never names a stale beat), else the latest narration. */
