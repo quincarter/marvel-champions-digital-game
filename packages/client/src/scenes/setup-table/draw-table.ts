@@ -260,7 +260,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
         onPress: drag?.onPress,
         key: id as string,
         onHover,
-        clip,
+        ...(clip && ("x" in clip ? { clip } : { shape: clip })),
       });
     },
     dealtCaptionOf: () => "",

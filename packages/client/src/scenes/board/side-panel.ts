@@ -89,7 +89,7 @@ import {
 import { pileKey, type BoardDrawContext } from "./context.js";
 import { drawDealtParts } from "./dealt-pile.js";
 import { boardTokenSize } from "./first-player-token.js";
-import { dimAlpha, targetState } from "./selection.js";
+import { dimAlpha, focusKey, targetState } from "./selection.js";
 import { addTapTarget } from "./tap-target.js";
 import { drawTeamUpBlurb, drawTeamUpRing } from "./team-up-badge.js";
 import { drawTuckedRow } from "./tucked-row.js";
@@ -283,7 +283,10 @@ export function drawSide(
   drawStatusClearFlash(scene, hit, ctx.motion.statusClearFlash(id));
   drawDefeatFlash(scene, hit, ctx.motion.defeatFlash(id));
 
-  ctx.makeTapTarget(hit, id, () => controller.onCharacterTap(id));
+  // A press counts on the slanted shape itself, so along the edge each side answers for its own picture.
+  const bounds = clearOfFoot(rect, options.covers ?? []);
+  ctx.makeTapTarget(bounds, id, () => controller.onCharacterTap(id), undefined, undefined, outline);
+  ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: id }), hit);
   // Everything with a press of its own comes after the side's, so it wins the pointer over it.
   if (rings && seatBadges.length > 0) {
     const free: Rect = {

@@ -28,6 +28,7 @@ import {
   legendLayout,
   legendHeightFor,
   legendRect,
+  legendRectClear,
   legendSegments,
   LEGEND_GLYPH_HEIGHT,
   scaledGlyphHeight,
@@ -134,6 +135,7 @@ export class GlyphHints {
     readonly viewport: Rect;
     readonly cancelMeans: "back" | "pause";
     readonly activateText: string;
+    readonly keepClear: readonly Rect[];
   } | null = null;
   readonly #obstacles: () => readonly Rect[];
   /** Draws nothing while set: a screen whose own keys are held by another scene (a replay's board) must not promise them. */
@@ -319,8 +321,15 @@ export class GlyphHints {
    * Shows the legend strip beside `card` (where focus is), or hides it for `null`. `cancelMeans` is what Esc / B does
    * right now: "back" out of something, or "pause". An unchanged strip is only moved, never rebuilt.
    */
-  legend(card: Rect | null, viewport: Rect, cancelMeans: "back" | "pause" = "back", activateText = "Select"): void {
-    this.#legendCard = card ? { rect: card, viewport, cancelMeans, activateText } : null;
+  legend(
+    card: Rect | null,
+    viewport: Rect,
+    cancelMeans: "back" | "pause" = "back",
+    activateText = "Select",
+    /** What the strip must not lie on; none leaves it above (or under) the card. */
+    keepClear: readonly Rect[] = [],
+  ): void {
+    this.#legendCard = card ? { rect: card, viewport, cancelMeans, activateText, keepClear } : null;
     if (!card) {
       this.#legend?.destroy();
       this.#legend = null;
@@ -489,7 +498,12 @@ export class GlyphHints {
         scale,
       );
     }
-    this.#legend.place(legendRect(target.rect, this.#legend.size, target.viewport), snapshot.openness);
+    const at =
+      target.keepClear.length > 0
+        ? legendRectClear(target.rect, this.#legend.size, target.viewport, target.keepClear)
+        : legendRect(target.rect, this.#legend.size, target.viewport);
+    if (at) this.#legend.place(at, snapshot.openness);
+    else this.#legend.hide();
   }
 }
 
@@ -534,6 +548,11 @@ class LegendStrip {
     if (this.container.x !== rect.x || this.container.y !== rect.y) this.container.setPosition(rect.x, rect.y);
     // The strip fades with the glyphs while the mouse is moving, rather than collapsing to a tab.
     this.container.setAlpha(openness).setVisible(openness > 0.02);
+  }
+
+  /** No room for it: kept, unseen, until there is. */
+  hide(): void {
+    this.container.setVisible(false);
   }
 
   destroy(): void {

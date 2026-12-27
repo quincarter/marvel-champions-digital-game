@@ -50,6 +50,7 @@ export function drawPaymentBar(ctx: BoardDrawContext, rect: Rect, payment: Payme
   });
   const originX = rect.x;
   const originY = rect.y + BAR_ROW - layout.height;
+  ctx.frame.askStrip = { x: originX, y: originY, width: rect.width, height: layout.height };
   const at = (r: Rect): Rect => ({ x: originX + r.x, y: originY + r.y, width: r.width, height: r.height });
   const g = scene.add.graphics();
   g.fillStyle(accent.heroRed.hex, 1).fillRect(originX, originY, rect.width, layout.height);

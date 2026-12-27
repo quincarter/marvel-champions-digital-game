@@ -4,6 +4,7 @@ import {
   SCAN_PICTURE_WINDOW,
   aimCrop,
   clearOfFoot,
+  inShape,
   faceTargetY,
   paintingShowsSide,
   twoLineTag,
@@ -261,4 +262,16 @@ it("notes what an answer does over a side's picture, clear of a low side's corne
     { x: 0, y: 500 },
   ];
   expect(sideMarkPlace(low, slantLeft, 60).labelX).toBeLessThan(600);
+});
+
+it("takes a press on a side's own picture, on either side of the slant", () => {
+  const rect = { x: 100, y: 0, width: 200, height: 400 };
+  const hero = sidePolygon({ rect, info: rect, lean: { edge: "right", by: 40 } });
+  expect(inShape(hero, 295, 5)).toBe(true);
+  expect(inShape(hero, 295, 395)).toBe(false);
+  expect(inShape(hero, 255, 395)).toBe(true);
+  expect(inShape(hero, 95, 200)).toBe(false);
+  const villain = sidePolygon({ rect, info: rect, lean: { edge: "left", by: 40 } });
+  expect(inShape(villain, 105, 5)).toBe(false);
+  expect(inShape(villain, 105, 395)).toBe(true);
 });

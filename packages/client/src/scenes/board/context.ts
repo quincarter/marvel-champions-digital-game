@@ -125,6 +125,8 @@ export interface BoardFrame {
   readonly barStops: BarStop[];
   /** Where the open mode's prompt box was drawn this draw (`BoardLayout.prompt`), grown to what it holds. */
   promptBox: Rect | null;
+  /** The strip a mode asks in over the hand, on a layout with no prompt box; the key legend stays off it. */
+  askStrip: Rect | null;
   /** Each pile of facedown encounter cards dealt to a player, drawn this draw: where the hover popover opens on the card back. */
   readonly facedownHovers: FacedownHover[];
   /**
@@ -197,6 +199,7 @@ export const emptyFrame = (): BoardFrame => ({
   seatActs: new Map(),
   barStops: [],
   promptBox: null,
+  askStrip: null,
   buttons: [],
   rings: [],
   masks: [],
@@ -323,8 +326,11 @@ export interface BoardDrawContext {
     onTap?: () => void,
     drag?: RowDrag,
     onHover?: (over: boolean) => void,
-    /** The clipped strip the card sits in (the phone's hand): presses outside it are not the card's. */
-    clip?: Rect,
+    /**
+     * Presses outside it are not the card's: the clipped strip it sits in (the phone's hand), or the corners of its own
+     * shape, where that is no rectangle (a slanted side).
+     */
+    clip?: Rect | readonly Point[],
     /**
      * `"own"`: a tap always runs `onTap`, even while a payment or target prompt is open. A strip standing for several
      * cards (the cards tucked under a host, #943) opens them to choose from rather than answering with the first.

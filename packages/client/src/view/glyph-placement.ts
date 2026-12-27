@@ -185,6 +185,45 @@ export function legendRect(card: Rect, size: { width: number; height: number }, 
   return { x, y, width: size.width, height: size.height };
 }
 
+const overlaps = (a: Rect, b: Rect): boolean =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+/**
+ * `legendRect`, kept off `keepClear` (a prompt box, a docked panel): where it would lie on one, the strip goes over
+ * whatever it met instead, else under the card, else beside what it met. Never on the card itself. Null when there is
+ * no such room, and no strip is drawn.
+ */
+export function legendRectClear(
+  card: Rect,
+  size: { width: number; height: number },
+  viewport: Rect,
+  keepClear: readonly Rect[],
+  gap = 4,
+): Rect | null {
+  const first = legendRect(card, size, viewport, gap);
+  const met = (rect: Rect) => keepClear.filter((one) => overlaps(rect, one));
+  if (met(first).length === 0) return first;
+  const { width, height } = size;
+  const bottom = viewport.y + viewport.height;
+  const right = viewport.x + viewport.width;
+  const fits = (rect: Rect) =>
+    rect.x >= viewport.x && rect.x + width <= right && rect.y >= viewport.y && rect.y + height <= bottom;
+  const clear = (rect: Rect) => fits(rect) && met(rect).length === 0 && !overlaps(rect, card);
+  // Up over whatever is in the way, and over whatever is in the way of that.
+  let above: Rect = first;
+  for (let blockers = met(above); blockers.length > 0 && above.y >= viewport.y; blockers = met(above)) {
+    above = { ...first, y: Math.min(card.y, ...blockers.map((one) => one.y)) - gap - height };
+  }
+  if (clear(above)) return above;
+  const under: Rect = { ...first, y: card.y + card.height + gap };
+  if (clear(under)) return under;
+  const beside = met(first).flatMap((one) => [
+    { ...first, x: one.x - gap - width },
+    { ...first, x: one.x + one.width + gap },
+  ]);
+  return beside.find(clear) ?? null;
+}
+
 /** `card` reaching up over the tags that stand on its head, so a strip above it covers none of them. */
 export function raisedOver(card: Rect, tags: readonly Rect[]): Rect {
   const top = Math.min(

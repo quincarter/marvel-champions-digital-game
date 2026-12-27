@@ -123,3 +123,33 @@ test("a press during the way in ends it, and the next one reaches the table", as
   if (!(await inspected())) await pressAt(page, rect.x + rect.width / 2, rect.y + rect.height * 0.4);
   await waitFor(inspected, "the villain's card, opened from his side");
 });
+
+test("on an upright tablet a press beside the slanted edge opens the character whose picture it is on", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await openPicked(page);
+  await closeTableView(page);
+  const [hero, villain] = [await rectOf(page, "me"), await rectOf(page, "villain")];
+  const inspected = () =>
+    page.evaluate(() => {
+      const { sys } = window.__mcGame!.scene.getScene("InspectOverlay");
+      return sys.isActive() ? (sys.settings.data as { instanceId: string }).instanceId : null;
+    });
+  const ids = await gameFacts<string[]>(
+    page,
+    "(s) => [s.game.players[0].identity.instanceId, s.game.villains[0].instanceId]",
+  );
+  // The hero's side is at its widest at the top, where the villain's is at its narrowest.
+  const y = hero.y + 8;
+  for (const [x, id] of [
+    [hero.x + hero.width - 10, ids[0]],
+    [villain.x + villain.width / 2, ids[1]],
+  ] as const) {
+    await pressAt(page, x, y);
+    await waitFor(async () => ((await inspected()) === id ? true : null), `${id} opened from ${x},${y}`);
+    await page.keyboard.press("Escape");
+    await waitFor(async () => ((await inspected()) === null ? true : null), "it closed again");
+  }
+});
