@@ -218,6 +218,8 @@ function facingZones(input: PlaceInput): PlacedZones {
 
 /** The least the two faces, the schemes and two rows of cards need. */
 const UPRIGHT_MIN_HEIGHT = 460;
+/** The tallest the two faces get. Whatever their height, they are wider than tall and say their stats as chips. */
+const FACES_MAX = 320;
 /** The least height of the other heroes' tags under your cards. */
 const TEAM_MIN_HEIGHT = 64;
 
@@ -248,7 +250,7 @@ function uprightZones(input: PlaceInput): PlacedZones {
   const teamNeeds = team ? TEAM_MIN_HEIGHT + gap : 0;
   const chips = options.neutralArea ? CHIP_ROW : 0;
   const tableHeight = Math.max(tableWindow.height, UPRIGHT_MIN_HEIGHT + Math.round((teamNeeds + chips) / 0.71));
-  const facesHeight = clamp(150, tableHeight * 0.29, 320);
+  const facesHeight = clamp(150, tableHeight * 0.29, FACES_MAX);
   const middle = area.x + Math.round(area.width / 2);
   const lean = Math.round(area.width * 0.055);
   const infoHeight = clamp(110, facesHeight * 0.62, 180);
@@ -321,6 +323,7 @@ function uprightZones(input: PlaceInput): PlacedZones {
         rect: heroRect,
         info: { x: left, y: infoTop, width: middle - lean / 2 - gap - left, height: infoHeight },
         lean: { edge: "right", by: lean },
+        chipsUnder: FACES_MAX + 1,
       },
       villain: {
         rect: villainRect,
@@ -331,6 +334,7 @@ function uprightZones(input: PlaceInput): PlacedZones {
           height: infoHeight,
         },
         lean: { edge: "left", by: lean },
+        chipsUnder: FACES_MAX + 1,
       },
     },
   };
