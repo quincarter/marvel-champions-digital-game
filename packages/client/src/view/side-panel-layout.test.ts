@@ -3,7 +3,10 @@ import { rectsOverlap, type Rect, type TableSide } from "./layout.js";
 import {
   SCAN_PICTURE_WINDOW,
   aimCrop,
+  clearOfFoot,
   faceTargetY,
+  paintingShowsSide,
+  twoLineTag,
   scanRegionHeight,
   cardGrid,
   flowPills,
@@ -95,9 +98,44 @@ it("lifts the face of a tall painting above the numbers of a short, wide side", 
   expect(target).toBeLessThan(short.info.y - short.rect.y);
 });
 
-it("takes the stage out of a subtitle", () => {
-  expect(sideTagOf("Villain · Stage I")).toBe("Stage I");
-  expect(sideTagOf("Hero")).toBe("Hero");
+it("keeps every word of a corner tag but the villain's own", () => {
+  expect(sideTagOf("Villain · Stage I · Crisis", "villain")).toBe("Stage I · Crisis");
+  expect(sideTagOf("Neutral villain", "villain")).toBe("Neutral villain");
+  expect(sideTagOf("Alter-ego · Justice", "hero")).toBe("Alter-ego · Justice");
+});
+
+it("breaks a long tag between its parts, losing none of them", () => {
+  const lines = twoLineTag("Stage II · Victory 1/3 · Crisis").split("\n");
+  expect(lines).toEqual(["Stage II", "Victory 1/3 · Crisis"]);
+  expect(twoLineTag("Neutral villain")).toBe("Neutral villain");
+});
+
+it("stops a side at the top of whatever covers its foot", () => {
+  const actionBar: Rect = { x: 1000, y: 780, width: 400, height: 80 };
+  const basics: Rect = { x: 0, y: 790, width: 250, height: 70 };
+  for (const [side, cover] of [
+    [villain, actionBar],
+    [hero, basics],
+  ] as const) {
+    const clear = clearOfFoot(visibleSideRect(side), [actionBar, basics]);
+    expect(rectsOverlap(clear, cover)).toBe(false);
+    expect(clear.y + clear.height).toBe(cover.y);
+  }
+  expect(clearOfFoot(hero.rect, [actionBar])).toEqual(hero.rect);
+});
+
+it("shows a villain's painting only for the face it depicts", () => {
+  const goblin = [
+    { side: "A", name: "Norman Osborn" },
+    { side: "B", name: "Green Goblin" },
+  ];
+  expect(paintingShowsSide(goblin, "A", "A")).toBe(true);
+  expect(paintingShowsSide(goblin, "A", "B")).toBe(false);
+  const hela = [
+    { side: "A", name: "Hela" },
+    { side: "B", name: "Hela" },
+  ];
+  expect(paintingShowsSide(hela, undefined, "B")).toBe(true);
 });
 
 describe("the sizes", () => {
@@ -174,4 +212,13 @@ it("gives every card in a row a slot, wrapping rather than leaving one out", () 
     }
     slots.forEach((a, i) => slots.slice(i + 1).forEach((b) => expect(rectsOverlap(a, b)).toBe(false)));
   }
+});
+
+it("stands rows further apart than columns, for the chips over a tile", () => {
+  const slots = cardGrid({ x: 0, y: 0, width: 260, height: 420 }, 6, 8, 260, 30);
+  const [first, second] = slots;
+  const below = slots.find((slot) => slot.y > first!.y)!;
+  expect(second!.x - (first!.x + first!.width)).toBeLessThanOrEqual(9);
+  expect(below.y - (first!.y + first!.height)).toBe(38);
+  for (const slot of slots) expect(slot.y + slot.height).toBeLessThanOrEqual(420);
 });

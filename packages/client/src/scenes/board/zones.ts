@@ -42,6 +42,7 @@ import {
 import {
   chipText,
   drawAttachmentThumb,
+  measuredFootStripHeight,
   drawCharacter,
   drawFootStrip,
   drawStatusClearFlash,
@@ -292,12 +293,17 @@ function drawEnemiesAside(ctx: BoardDrawContext, rect: Rect, model: BoardModel):
   if (count === 0) return;
   const rough: Rect = { x: rect.x + 10, y: top, width: rect.width - 20, height: rect.y + rect.height - top - 10 };
   // Room over the minions' tiles for their chips, measured on the tile width they would have without it.
-  const tileWidthAt = (height: number): number => cardGrid({ ...rough, height }, count)[0]?.width ?? 80;
+  // Each row under the first leaves the chips' headroom too, on top of the column gap; a height short of `rough`'s is
+  // the headroom being tried.
+  const tileWidthAt = (height: number): number =>
+    cardGrid({ ...rough, height }, count, 8, undefined, rough.height - height)[0]?.width ?? 80;
   const { room, maxRows } = settleChipRoom(model.minions, rough.height, tileWidthAt);
   const slots = cardGrid(
     { ...rough, y: rough.y + room, height: Math.max(40, rough.height - room) },
     count,
-    8 + room / 4,
+    8,
+    undefined,
+    Math.max(0, room - 8),
   );
   let next = 0;
   if (active)
@@ -324,9 +330,15 @@ function drawAttachedCard(
 ): void {
   const { scene, controller } = ctx;
   const id = attachment.instanceId;
-  const dim = dimAlpha(controller.selection, id);
+  const dim = dimAlpha(controller.selection, id) * (attachment.dormant ? ink.secondary : 1);
   ctx.frame.hitRects.set(id, rect);
-  drawAttachmentThumb(ctx, rect, attachment, dim, true);
+  // A strip over the card's foot covers the picture's damage tag, so the strip says it and the picture goes untagged.
+  const wordy = needsWords(ctx, attachment);
+  const covered = wordy || attachment.tuckedCount > 0;
+  const damage = attachmentChipDamageTag(attachment);
+  const tagRoom = damage ? 50 : 0;
+  drawAttachmentThumb(ctx, rect, attachment, dim, !covered);
+  if (covered) strokeCardShape(scene.add.graphics().lineStyle(1.5, surface.paper.hex, dim), rect);
   if (!hasPicture(ctx, attachment)) {
     const name = scene.add
       .text(rect.x + 4, rect.y + 6, attachment.name, textStyle(typeRole.rowTitle, surface.ink.hex, dim))
@@ -338,14 +350,17 @@ function drawAttachedCard(
   if (attachment.tuckedCount > 0) {
     foot -= FOOT_STRIP_HEIGHT;
     tucked = { x: rect.x, y: foot, width: rect.width, height: FOOT_STRIP_HEIGHT };
-    drawFootStrip(scene, tucked, tuckedLine(attachment, false), "note", dim);
+    drawFootStrip(scene, tucked, tuckedLine(attachment, false), "note", dim, wordy ? null : damage);
   }
-  if (needsWords(ctx, attachment)) {
+  if (wordy) {
     const usable = isUsable(ctx, attachment);
     const words = `${usable ? "▶ " : ""}${chipText(ctx, attachment)}`;
-    const height = Math.min(rect.height, Math.max(FOOT_STRIP_HEIGHT, footStripLayout(words, rect.width).height));
+    const height = Math.min(
+      rect.height,
+      Math.max(FOOT_STRIP_HEIGHT, measuredFootStripHeight(scene, words, rect.width, tagRoom)),
+    );
     const tone = usable || isOwed(ctx, attachment) ? "ability" : "note";
-    drawFootStrip(scene, { x: rect.x, y: foot - height, width: rect.width, height }, words, tone, dim);
+    drawFootStrip(scene, { x: rect.x, y: foot - height, width: rect.width, height }, words, tone, dim, damage);
   }
   if (targetState(controller.selection, id) === "selected") {
     const ring = skin("card", "selected");

@@ -9,14 +9,14 @@ import { identityFace, type InstanceId, type PlayerId } from "@mc/engine";
 import { ensurePictureLoaded, type Picture } from "../../art/pictures.js";
 import { HERO_ART, heroArtForIdentity } from "../../art/hero-art.js";
 import { packPictureFor } from "../../art/pack-art.js";
-import { POOL_CARDS } from "../../content/pool.js";
+import { CARDS_BY_ID, POOL_CARDS } from "../../content/pool.js";
 import { t } from "../../i18n/translate.js";
 import { appSession } from "../../session.js";
 import { accent, ink, signal, status as statusHue, statusInk, surface, typeRole } from "../../tokens.js";
 import { countTween } from "../../ui/bound-tween.js";
 import { villainPicture } from "../../ui/campaign-chrome.js";
 import { cssOf, skin } from "../../ui/theme.js";
-import { McStatBadge, fitText, hatchRect, label } from "../../ui/widgets.js";
+import { McStatBadge, fitText, fitWrapped, hatchRect, label } from "../../ui/widgets.js";
 import { CHIP_THUMB_HEIGHTS, turnedRect } from "../../view/attachment-thumbs.js";
 import {
   attachmentChipDamageTag,
@@ -39,8 +39,10 @@ import {
   SCAN_FACE,
   SCAN_PICTURE_WINDOW,
   aimCrop,
+  clearOfFoot,
   faceTargetY,
   flowPills,
+  paintingShowsSide,
   pictureStrips,
   planSideStack,
   scanCrop,
@@ -49,6 +51,7 @@ import {
   sidePolygon,
   sideSizes,
   sideTagOf,
+  twoLineTag,
   visibleSideRect,
   type Crop,
   type Point,
@@ -95,6 +98,8 @@ export interface DrawSideOptions {
   readonly statsElsewhere?: boolean;
   /** Word chips among several villains ("ACTIVE", "ORDER 2"), shown with the status pills. */
   readonly leadChips?: readonly LeadChip[];
+  /** What the layout paints over the sides' feet (its bars): the side takes no press or ring there. */
+  readonly covers?: readonly Rect[];
 }
 
 type Attachment = CharacterPanel["attachments"][number];
@@ -111,6 +116,8 @@ interface Pill {
   readonly words: string;
   readonly fill: number;
   readonly color: number;
+  /** Drawn at full strength on a side that is otherwise dimmed. */
+  readonly full?: boolean;
   /** Runs once the pill is drawn, with the index of its first object. */
   readonly settle?: (firstDrawn: number, at: Rect) => void;
 }
@@ -134,7 +141,7 @@ export function drawSide(
   const { kind } = options;
   const { info, rect } = side;
   const id = panel.instanceId;
-  const hit = visibleSideRect(side);
+  const hit = clearOfFoot(visibleSideRect(side), options.covers ?? []);
   ctx.frame.hitRects.set(id, hit);
   // The hover popover grows from a card of the side's own middle, never from the whole tall side.
   const cardHeight = Math.min(240, rect.height - 8);
@@ -161,7 +168,7 @@ export function drawSide(
 
   // The hero's corner is where the first player token is set down (`first-player-token.ts`).
   const tokenRoom = kind === "hero" ? Math.round(boardTokenSize(hit) * 0.92) : 0;
-  const tagBottom = drawCornerTag(ctx, side, sideTagOf(panel.subtitle), dim, tokenRoom);
+  const tagBottom = drawCornerTag(ctx, side, sideTagOf(panel.subtitle, kind), dim, tokenRoom);
   const ceiling = tagBottom + 4;
 
   const tiles = options.statsElsewhere ? [] : panel.stats.filter((tile) => tile.label !== "HP");
@@ -188,7 +195,7 @@ export function drawSide(
 
   const pills = pillsOf(ctx, panel, options.leadChips ?? []);
   const captions = pills.map((pill) => {
-    const caption = label(scene, 0, 0, pill.words, typeRole.rowTitle, pill.color, dim);
+    const caption = label(scene, 0, 0, pill.words, typeRole.rowTitle, pill.color, pill.full ? 1 : dim);
     fitText(caption, info.width - 18, typeRole.rowTitle.size);
     return caption;
   });
@@ -224,7 +231,7 @@ export function drawSide(
       height: PILL_HEIGHT,
     };
     const firstDrawn = scene.children.list.length;
-    slanted(scene, at, pill.fill, dim);
+    slanted(scene, at, pill.fill, pill.full ? 1 : dim);
     const caption = captions[index]!;
     scene.children.bringToTop(caption);
     caption.setPosition(at.x + (at.width - caption.width) / 2, at.y + (at.height - caption.height) / 2);
@@ -250,7 +257,8 @@ export function drawSide(
   if (selected) {
     const ring = skin("card", "selected");
     const g = scene.add.graphics();
-    g.lineStyle(ring.strokeWidth + 1, ring.stroke, 1).strokePoints(vectors(outline), true, true);
+    const shown = sideBand(side, rect.y, hit.y + hit.height);
+    g.lineStyle(ring.strokeWidth + 1, ring.stroke, 1).strokePoints(vectors(shown), true, true);
     if (plan.hp) g.strokeRect(plan.hp.x - 3, plan.hp.y - 3, plan.hp.width + 6, plan.hp.height + 6);
   }
 
@@ -307,6 +315,11 @@ function fullPictureOf(panel: CharacterPanel, kind: "hero" | "villain"): Picture
     if (player.identityPrinting || session.settings.heroArt !== "game") return null;
     return packPictureFor("hero", cardId) ?? heroArtForIdentity(HERO_ART, cardId, POOL_CARDS, () => 0);
   }
+  // A painting is of one face: flipped to another (Green Goblin), the side shows that face's own scan.
+  const card = CARDS_BY_ID.get(cardId);
+  const villain = game.villains.find((candidate) => candidate.instanceId === panel.instanceId);
+  if (card?.type === "villain" && villain && !paintingShowsSide(card.sides, card.startingSide, villain.side))
+    return null;
   const own = packPictureFor("villain", cardId);
   if (own) return own;
   // A scenario's one painting is of one villain: with several, each shows its own card.
@@ -423,13 +436,17 @@ function drawCornerTag(ctx: BoardDrawContext, side: TableSide, words: string, di
   if (words === "") return rect.y;
   const caption = label(scene, 0, 0, words, typeRole.rowTitle, surface.paper.hex, dim);
   const room = rect.width - side.lean.by - 16 - inset;
-  fitText(caption, room - 18, typeRole.rowTitle.size);
+  // Two lines before anything is cut: what the tag says is said nowhere else on the side.
+  if (caption.width > room - 18) {
+    caption.setText(twoLineTag(caption.text)).setAlign(side.lean.edge === "right" ? "left" : "right");
+    fitWrapped(caption, room - 18, 2, typeRole.rowTitle.size);
+  }
   const width = Math.ceil(caption.width) + 18;
   const at: Rect = {
     x: side.lean.edge === "right" ? rect.x + 8 + inset : rect.x + rect.width - 8 - inset - width,
     y: rect.y + 8,
     width,
-    height: PILL_HEIGHT,
+    height: Math.max(PILL_HEIGHT, Math.ceil(caption.height) + 4),
   };
   slanted(scene, at, surface.ink.hex, dim);
   scene.children.bringToTop(caption);
@@ -443,7 +460,7 @@ function pillsOf(ctx: BoardDrawContext, panel: CharacterPanel, leadChips: readon
   const pills: Pill[] = [];
   if (panel.defeat) {
     const words = t(panel.defeat === "sittingOut" ? "board.seat.sittingOutPanel" : "board.seat.defeatedPanel");
-    pills.push({ words, fill: accent.heroRed.hex, color: surface.paper.hex });
+    pills.push({ words, fill: accent.heroRed.hex, color: surface.paper.hex, full: true });
   }
   pills.push(...leadChips);
   if (panel.exhausted) {
@@ -673,7 +690,14 @@ function moreTarget(
       return;
     }
     const open = (): void => ctx.inspect(host, [host, ...attached]);
-    addTapTarget(ctx.scene, at, { onTap: open, onInspect: open, key: `side-more:${host as string}` });
+    if (!first) {
+      // Notes alone: the side's own stop already opens the character, and a stop keyed by it would take that place.
+      addTapTarget(ctx.scene, at, { onTap: open, onInspect: open, key: `side-more:${host as string}` });
+      return;
+    }
+    // A stop of its own, under the first folded card, as a pile's is; A on it opens what a press does.
+    ctx.frame.cardActivate.set(first, open);
+    ctx.makeTapTarget(at, first, open, undefined, undefined, undefined, "own");
   };
 }
 
