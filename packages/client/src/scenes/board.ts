@@ -1062,6 +1062,9 @@ export class BoardScene extends Phaser.Scene {
       if (currentTableLayout() !== opened && this.#model && this.scene.isActive()) this.#redrawLaidOut();
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.#swap.stop());
+    this.#swap.onCue = (sound) => appSession().music?.playAnimationSound(sound) ?? (() => {});
+    // Loaded ahead, because a sound still on its way when its moment comes stays silent.
+    if (tableViewOffered()) appSession().music?.prepareAnimationSounds();
     this.#villainPhaseOpen = false;
     this.#replayBarTop = false;
     // A scene is reused from game to game: each game shows its own first "not offered" notices.

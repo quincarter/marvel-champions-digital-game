@@ -6,6 +6,7 @@
  * Before this the notice said only "As first player, you pick the target" or "Your decision", which never said what
  * the target was for, which of two effects was first, or what the options were.
  */
+import { t } from "../i18n/translate.js";
 import type { EngineDeps, GameState, PendingChoice, PlayerId } from "@mc/engine";
 import { choiceHeaderText, choosesActiveVillain, promptTitleOf } from "./choice-source.js";
 import { answeredOptionLabelsOf } from "./trigger-answered-card.js";
@@ -37,7 +38,7 @@ export function decisionNoticeOf(
   const labels = answeredOptionLabelsOf(state, choice);
   const listed = labels.slice(0, MAX_LISTED).map((label) => `• ${label}`);
   lines.push(...listed);
-  if (labels.length > listed.length) lines.push(`+${labels.length - listed.length} more`);
+  if (labels.length > listed.length) lines.push(t("villainPhase.more", { count: labels.length - listed.length }));
   return lines.join("\n");
 }
 

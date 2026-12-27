@@ -80,7 +80,7 @@ import {
   seatPeekLabel,
   seatPeekQuestionPrefix,
   seatPeekSlot,
-  VIEW_TABLE_LABEL,
+  viewTableLabel,
   viewTableWidth,
 } from "../view/seat-peek.js";
 import {
@@ -194,7 +194,13 @@ import {
 import { aosOptionLabelOf, secretTargetNotesOf, wrapOptionLabel } from "../view/board-secret-notes.js";
 import { englishOptionLabelOf, optionLabelOf, playerName, seatIdentityName, shortSeatName } from "../view/names.js";
 import { cardNameResolverOf, localizedShownLabel } from "../view/option-label-text.js";
-import { boostLabelOf, defeatLineOf, defendChoiceViewOf, type DefendOptionView } from "../view/defend-choice.js";
+import {
+  attackLineOf,
+  boostLabelOf,
+  defeatLineOf,
+  defendChoiceViewOf,
+  type DefendOptionView,
+} from "../view/defend-choice.js";
 import { drawDefendReminders, drawDefendTag, makeDefendWindowsShort } from "../ui/defend-notes.js";
 import {
   DEFEND_MIN_SCALE,
@@ -1934,7 +1940,7 @@ export class ChoiceOverlay extends Phaser.Scene {
         };
         const view = new McButton(this, {
           kind: "secondary",
-          label: VIEW_TABLE_LABEL,
+          label: viewTableLabel(),
           type: typeRole.label,
           rect: viewRect,
           ...(rowsLayout.scrolls ? { clip: () => viewport } : {}),
@@ -2529,12 +2535,14 @@ export class ChoiceOverlay extends Phaser.Scene {
       view.summary.cause.kind === "cardEffect" ? signal.caution.hex : surface.paper.hex,
       1,
     );
-    const target = view.summary.targetName === "you" ? `you — ${view.summary.targetCardName}` : view.summary.targetName;
+    const attack = view.summary.targetIsViewer
+      ? `${attackLineOf(view.summary.attackerName, null)} — ${view.summary.targetCardName}`
+      : attackLineOf(view.summary.attackerName, view.summary.targetName);
     const headerTitle = this.add
       .text(
         layout.header.x + 12,
         layout.header.y + layout.header.height / 2 + 10,
-        `${view.summary.attackerName} attacks ${target}`,
+        attack,
         textStyle(typeRole.barTitle, surface.paper.hex),
       )
       .setOrigin(0, 0.5)
@@ -2555,7 +2563,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       this,
       layout.summary.x + 12,
       layout.summary.y + 10,
-      "incoming attack",
+      t("defend.incoming"),
       typeRole.label,
       surface.ink.hex,
       ink.label,
@@ -2596,7 +2604,10 @@ export class ChoiceOverlay extends Phaser.Scene {
     // Measured from the foot caption up (`defendMiddleLayout`), so a short column never runs the arrow through it.
     const column = defendMiddleLayout(mid);
     if (column.baseLabelY !== null)
-      label(this, midX, column.baseLabelY, "base atk", typeRole.label, surface.ink.hex, ink.label).setOrigin(0.5, 0);
+      label(this, midX, column.baseLabelY, t("defend.baseAtk"), typeRole.label, surface.ink.hex, ink.label).setOrigin(
+        0.5,
+        0,
+      );
     this.add
       .text(midX, column.atkY, String(view.summary.baseAtk), textStyle(typeRole.stat, accent.heroRed.hex))
       .setOrigin(0.5, 0)
@@ -2684,15 +2695,23 @@ export class ChoiceOverlay extends Phaser.Scene {
     // The stack, "← here" on the open window.
     const stackG = this.add.graphics();
     paintPanel(stackG, layout.stack, "onInk", "rest");
-    label(this, layout.stack.x + 10, layout.stack.y + 8, "the stack", typeRole.label, surface.paper.hex, ink.body);
+    label(
+      this,
+      layout.stack.x + 10,
+      layout.stack.y + 8,
+      t("defend.stack"),
+      typeRole.label,
+      surface.paper.hex,
+      ink.body,
+    );
     let rowY = layout.stack.y + 24;
     for (const row of view.stack) {
-      const text = row.openWindow ? `${row.label} ← here` : row.label;
+      const text = row.openWindow ? t("defend.here", { row: row.label }) : row.label;
       const style = row.openWindow
         ? textStyle(typeRole.body, accent.heroRed.hex, 1)
         : textStyle(typeRole.body, surface.paper.hex, ink.secondary);
-      const t = this.add.text(layout.stack.x + 10, rowY, text, style).setWordWrapWidth(layout.stack.width - 20);
-      rowY += t.height + 4;
+      const line = this.add.text(layout.stack.x + 10, rowY, text, style).setWordWrapWidth(layout.stack.width - 20);
+      rowY += line.height + 4;
       if (rowY > layout.stack.y + layout.stack.height) break;
     }
 
@@ -3639,7 +3658,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     };
     add(context.headline, 18, "bold", surface.ink.hex, 1);
     if (context.whyNow) add(context.whyNow, 13, "normal", surface.ink.hex, ink.secondary);
-    for (const effect of context.effects) add(`If you confirm: ${effect}`, 13, "bold", surface.ink.hex, 1);
+    for (const effect of context.effects) add(t("whyNow.ifYouConfirm", { effect }), 13, "bold", surface.ink.hex, 1);
     if (context.warning) add(context.warning, 13, "bold", surface.ink.hex, 1);
     if (context.later) add(context.later, 13, "normal", surface.ink.hex, ink.secondary);
     const used = cursor - y;

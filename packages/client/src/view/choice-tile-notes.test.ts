@@ -39,6 +39,7 @@ describe("two copies of a Uses card (issue #571)", () => {
     expect(tileCounterNote(counterNote(space)!)).toBe("1 top-right");
     useSpanish();
     expect(tileCounterNote(counterNote(space)!)).toBe("1 superior derecha");
+    expect(tileCounterNote(counterNote([{ name: "backup", count: 2 }])!)).toBe("2 refuerzos");
     useEnglish();
   });
 

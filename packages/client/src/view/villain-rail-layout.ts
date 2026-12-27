@@ -75,7 +75,7 @@ const BODY_LEAST = 60;
 const REVEAL_BODY_MAX = 330;
 const HAPPENING_BODY_MAX = 210;
 const LOG_MIN = 60;
-const LOG_BUTTON_WIDTH = 76;
+const LOG_BUTTON_WIDTH = 92;
 /** "Happening now" on a phone: the label, a two-line headline, a two-line breakdown and the boost card row. */
 const PHONE_HAPPENING_MAX = 240;
 /** What it keeps when the log has nothing to give. */

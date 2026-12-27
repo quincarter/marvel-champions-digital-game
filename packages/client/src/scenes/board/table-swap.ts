@@ -59,8 +59,10 @@ export class TableSwap {
   #lasts = ENTRANCE_MS;
   #waiting: (() => void) | null = null;
   readonly #slide = new TableSlide();
-  /** Called as a switch begins, by the sound's name and how far into the switch it comes. Sounds hang here. */
-  onCue: ((name: "layout-switch" | "mat-ends-swap", atMs: number) => void) | null = null;
+  /** Cuts the sound of the switch or the slide short. */
+  #hush: (() => void) | null = null;
+  /** Called as a switch or a slide begins, by the sound's name; gives back the way to cut it short on a skip. */
+  onCue: ((name: "layout-switch" | "mat-ends-swap") => () => void) | null = null;
 
   constructor(host: TableSwapHost) {
     this.#host = host;
@@ -97,7 +99,7 @@ export class TableSwap {
       this.#slide.pose();
       markRenderDirty();
     }
-    if ((this.#old || this.#finish) && !this.#playing) this.settle();
+    if ((this.#old || this.#finish) && !this.#playing) this.#over();
     if (!this.#waiting || this.#playing) return;
     const draw = this.#waiting;
     this.#waiting = null;
@@ -107,6 +109,8 @@ export class TableSwap {
   /** The table is about to be drawn, for whatever reason: the objects a way in moves are replaced, and nothing waits. */
   redrawn(): void {
     this.#waiting = null;
+    // A way in cut short takes its sound along; a fade goes on over the new drawing, and so does its sound.
+    if (this.#finish) this.#silence();
     this.#endEntrance();
   }
 
@@ -125,7 +129,9 @@ export class TableSwap {
     this.#old = { box };
     this.#shield(box);
     markRenderDirty();
-    this.onCue?.("mat-ends-swap", 0);
+    // Changed back before it was down: the sound starts over with it.
+    this.#silence();
+    this.#hush = this.onCue?.("mat-ends-swap") ?? null;
   }
 
   /** Puts the saved layout on the table; resolves once its way in has begun, or once a later pick took over. */
@@ -156,10 +162,10 @@ export class TableSwap {
     this.#old = old;
     this.#fading = true;
     this.#shield(old.box);
-    this.onCue?.("layout-switch", 0);
     this.#host.draw();
     const reduced = this.#host.reducedMotion();
     if (!reduced) {
+      this.#hush = this.onCue?.("layout-switch") ?? null;
       // Nothing of the new table shows through the old one, which fades to the bare screen: the new one comes in after.
       old.box.style.background = String(scene.game.config.backgroundColor.rgba);
       // The panels that belong to the table (the log) are as clear as its camera: they go with the old table, not when
@@ -191,7 +197,7 @@ export class TableSwap {
     const entrance = !reduced && drawn ? currentTableLayout().enter?.(scene, drawn.layout, drawn.parts) : undefined;
     this.#finish = entrance ?? null;
     this.#lasts = entrance?.durationMs ?? ENTRANCE_MS;
-    if (!this.#finish) return this.settle();
+    if (!this.#finish) return this.#over();
     // The picture is gone; its box stays while the new table comes in.
     old.canvas.remove();
     old.box.style.background = "";
@@ -199,6 +205,12 @@ export class TableSwap {
 
   /** Ends whatever is still playing, with the table in place. */
   settle(): void {
+    this.#silence();
+    this.#over();
+  }
+
+  /** Over in its own time, or ended by `settle`: only then is its sound cut short. */
+  #over(): void {
     this.#old?.box.remove();
     this.#land();
   }
@@ -258,12 +270,20 @@ export class TableSwap {
       addEventListener("pointerup", lifted, true);
       addEventListener("pointercancel", lifted, true);
       // A box still held from an earlier change ends nothing but itself.
-      if (this.#box === box) this.#land();
+      if (this.#box !== box) return;
+      this.#silence();
+      this.#land();
     };
     for (const type of PRESSES) box.addEventListener(type, spend, { passive: true });
     this.#host.scene.events?.on("pause", this.#away);
     this.#host.scene.events?.on("sleep", this.#away);
     globalThis.document?.addEventListener("visibilitychange", this.#hidden);
+  }
+
+  /** Nothing where the sound has already ended. */
+  #silence(): void {
+    this.#hush?.();
+    this.#hush = null;
   }
 
   #endEntrance(): void {
@@ -277,6 +297,7 @@ export class TableSwap {
     this.#latest++;
     this.#waiting = null;
     this.#box?.remove();
+    this.#silence();
     this.#end();
     this.#slide.reset();
   }
