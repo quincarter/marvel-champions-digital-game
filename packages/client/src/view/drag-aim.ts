@@ -11,7 +11,7 @@ import { t } from "../i18n/translate.js";
 import type { PowerKind } from "./attacker-choice.js";
 import type { AimAxis } from "./hold-gesture.js";
 import type { Rect } from "./layout.js";
-import { cardName } from "./names.js";
+import { cardName } from "./names-shown.js";
 import type { Point } from "./side-panel-layout.js";
 import { basicRefusals, type TargetingPanel } from "./targeting-panel.js";
 

@@ -239,7 +239,6 @@ import { aspectGuideOf } from "../guide/aspects.js";
 import { ASPECT_TRYIT_LESSONS } from "../guide/aspect-lessons.js";
 import { MECHANIC_TRYIT_LESSONS } from "../guide/mechanic-lessons.js";
 import { MECHANIC_TRYITS, mechanicLessonDoneKey } from "../guide/mechanic-tryits.js";
-import { basicWhyUp } from "./board/basic-button.js";
 import { drawActionBar } from "./board/action-bar.js";
 import { drawBasicPowers } from "./board/basic-powers.js";
 import { specsForShortcuts, type CustomSpecs } from "../ui/glyph-hints.js";
@@ -353,7 +352,8 @@ import { aboveBox, cardUnder, mostlyUnder, picksOnTable, sideAbove } from "../vi
 import { localChoice, setLocalChoice } from "../view/local-choice.js";
 import { drawSearchedPickSheet } from "./board/searched-pick-sheet.js";
 import { focusKey, identityNotesIn, tapAnswersFor } from "./board/selection.js";
-import { focusNeedsDraw, focusReader, inputSignature } from "../view/focus-redraw.js";
+import { yieldWhy } from "./board/basic-button.js";
+import { focusNeedsDraw, focusReader, greyedReader, inputSignature } from "../view/focus-redraw.js";
 import { addTapTarget } from "./board/tap-target.js";
 import { DragAimLayer } from "./board/drag-aim.js";
 import { aimedAt, basicPowerOf, dragAxisOf, exhaustedWords, type LabelRoom } from "../view/drag-aim.js";
@@ -753,7 +753,7 @@ export class BoardScene extends Phaser.Scene {
     confirmExhaust: (title, sentence, confirmLabel, onConfirm, onCancel) =>
       this.#guide?.hasCurrentStep()
         ? onConfirm()
-        : askToConfirm(this, title, sentence, confirmLabel, onConfirm, onCancel),
+        : this.#askAboutDrop(() => askToConfirm(this, title, sentence, confirmLabel, onConfirm, onCancel)),
     guideStepActive: () => this.#guide?.hasCurrentStep() ?? false,
     confirmAdjustGame: (sentence, confirmLabel, onConfirm, onCancel) =>
       askToAdjustGame(this, sentence, confirmLabel, onConfirm, onCancel),
@@ -1343,7 +1343,6 @@ export class BoardScene extends Phaser.Scene {
     // Target outcomes arrive after the panel is up: one redraw a batch, and a card in flight draws them as it lands.
     const previewsOff = onPreviewAnswers(() => {
       // A dragged arrow says them too, with no need of the table being drawn.
-      this.#controller.forgetDragStart();
       if (this.#aim?.live) this.#renderAim();
       if (this.#controller.selection.kind === "targeting" && !this.#motion.loose.running)
         this.#swap.drawWhenStill(() => this.#draw());
@@ -1465,6 +1464,10 @@ export class BoardScene extends Phaser.Scene {
       // With one layout there is nothing to open, and View under a trigger is the recap and the log, as it is alone.
       onLayerView: (layer) => {
         if (this.#swap.press()) return true;
+        if (this.#aim?.live) {
+          this.#aim.cancel();
+          return true;
+        }
         if (layerActionOf(layer, GAMEPAD_BUTTON.view) !== "tableView" || !tableViewOffered()) return false;
         appSession().store.cancelSeatTake();
         this.#openTableView();
@@ -1485,6 +1488,7 @@ export class BoardScene extends Phaser.Scene {
       onBumper: (bumper) => this.#hints.setBumper(bumper),
       onBumperPick: (bumper, index) => {
         if (this.#swap.press()) return;
+        if (this.#aim?.live) return this.#aim.cancel();
         if (this.#controller.pickIds() !== null) {
           appSession().store.cancelSeatTake();
           const slot = padPickSlotOf(bumper, index);
@@ -3135,7 +3139,7 @@ export class BoardScene extends Phaser.Scene {
       hand: this.#hand,
       schemeScroll: this.#schemeScroll,
       focusedAmong: focusReader(this.#focusedCard(), this.#frame.focusBound),
-      focusedStop: () => (this.#focusRegion === "board" && this.#focus ? focusKey(this.#focus) : null),
+      focusedGreyed: greyedReader(this.#focusRegion === "board" ? this.#focus : null, this.#frame.greyedWhy),
       playAreaScroll: this.#playAreaScroll,
       environmentScroll: this.#environmentScroll,
       formFan: { open: this.#formFanOpen, t: this.#formFanT, setOpen: (open) => this.#setFormFan(open) },
@@ -5487,6 +5491,7 @@ export class BoardScene extends Phaser.Scene {
     this.#logFocused = false;
     // The focused target takes over from a mouse left resting on another one.
     if (this.#tableTargets) this.#targetingHoverId = null;
+    if (this.#layout?.looseCards && focus && !sameTarget(focus, from)) yieldWhy(this);
     // A greyed Undo says why while keyboard focus is on it (drawn by the next draw).
     this.#controller.setUndoFocus(this.#focus?.kind === "undo");
     this.#redrawFocus(from);
@@ -5512,7 +5517,6 @@ export class BoardScene extends Phaser.Scene {
       focusShown:
         this.#zoomOn ||
         this.#peek !== null ||
-        (this.#layout?.looseCards === true && basicWhyUp(this)) ||
         this.#tableTargets !== null ||
         this.#controller.targetingPanel() !== null ||
         this.#controller.searchedPick() !== null,
@@ -5768,6 +5772,12 @@ export class BoardScene extends Phaser.Scene {
       else aim.refresh(now.aim);
     }
     aim?.render();
+  }
+
+  /** A question over a drop: by the time it is answered the arrow is long gone, so the blow shows its line of aim. */
+  #askAboutDrop(ask: () => void): void {
+    this.#motion.loose.dropped = null;
+    ask();
   }
 
   async #dropAim(cancelled: boolean): Promise<void> {

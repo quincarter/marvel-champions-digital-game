@@ -21,6 +21,7 @@ import {
 import { listAnd, t } from "../i18n/translate.js";
 import { basicRefusalWords } from "./basic-refusal-words.js";
 import { basicReasonWording, type Highlights } from "./highlights.js";
+import { nameShown } from "./names-shown.js";
 
 /** The engine's message for any attack `canAttack` refuses, whatever refused it (`basicAttackPaying`). */
 export const ATTACK_REFUSED_MESSAGE = "a guard minion blocks attacks against the villain";
@@ -37,7 +38,7 @@ export function attackBarsOn(state: GameState, id: InstanceId, deps: EngineDeps)
 }
 
 const nameOf = (state: GameState, id: InstanceId): string =>
-  currentName(state, id) ?? cardOf(state, id)?.name ?? "A card";
+  nameShown(state, id, currentName(state, id) ?? cardOf(state, id)?.name ?? "A card");
 
 /** "Encased in Ice", or "Encased in Ice, Frozen Over" for two: what bars `id` from attacking; null when nothing does. */
 export function attackBarName(state: GameState, id: InstanceId, deps: EngineDeps): string | null {

@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { focusRect, settle, trackPageErrors, waitFor } from "../helpers.js";
 import { gameFacts, openApp } from "../wave6-helpers-b.js";
-import { keepLayoutIn } from "./layout-helpers.js";
+import { keepLayoutIn, pickBehind } from "./layout-helpers.js";
 import { countBuilds, pointer, type At } from "./scroll-press.js";
 
 /** Dragging a hero or an ally onto an enemy or a scheme (issue #1341), on a table of loose cards. */
@@ -188,6 +188,24 @@ export async function dragsATurn(
   await press.up();
   expect(await cast(page)).toEqual(attacked);
   expect(errors).toEqual([]);
+}
+
+/** The table changes layout under a drag: the arrow goes, and letting go then does nothing. */
+export async function dragEndsWithTheLayout(page: Page, layout: string): Promise<void> {
+  await open(page, layout, { width: 1440, height: 900 });
+  const start = await cast(page);
+  const press = await pointer(page, false);
+  const [from, to] = [await middle(page, start.allies[0]!), await middle(page, start.villain)];
+  await press.down(from);
+  await press.move({ x: from.x + 14, y: from.y - 8 });
+  await press.move({ x: from.x + 26, y: from.y - 20 });
+  await press.move(to);
+  await waitFor(async () => ((await aimOf(page))?.over === start.villain ? true : null), "the arrow on the villain");
+  await pickBehind(page, "classic");
+  await waitFor(async () => ((await aimOf(page)) === null ? true : null), "the arrow to go");
+  await press.up();
+  await settle(page);
+  expect(await cast(page)).toEqual(start);
 }
 
 /** Large cards make a table taller than its window: what shows of a row is enough to drag from and to drop on. */
