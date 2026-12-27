@@ -244,6 +244,12 @@ describe("texts over one card", () => {
     expect(plan.endAt).toBeGreaterThan(STILL_MS);
   });
 
+  it("says no RESOLVED in a moving plan either", () => {
+    const plan = planVillainMotion({ activation: null, floats, dealt: [], opening: false, still: false })!;
+    const bursts = plan.acts.flatMap((act) => (act.kind === "burst" ? [act.text] : []));
+    expect(bursts).toEqual(["+1 THREAT", "+3 THREAT", "STUNNED"]);
+  });
+
   it("keeps the whole stack inside the table's window", () => {
     const window = { y: 50, height: 600 };
     for (const cardY of [60, 340, 640])

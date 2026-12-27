@@ -340,6 +340,7 @@ import { localChoice, setLocalChoice } from "../view/local-choice.js";
 import { drawSearchedPickSheet } from "./board/searched-pick-sheet.js";
 import { focusKey, identityNotesIn, tapAnswersFor } from "./board/selection.js";
 import { addTapTarget } from "./board/tap-target.js";
+import { drawTableMark, type VillainCardMark } from "../ui/loose-villain-mark.js";
 import { LogPanel, logCardInspect } from "./board/log.js";
 import { logDockRect, logDockWidthFor, logTickerOf, logTypeFor } from "../view/log-dock.js";
 import { TEAM_UP_ART, teamUpArtFor } from "../art/team-up-art.js";
@@ -1158,7 +1159,10 @@ export class BoardScene extends Phaser.Scene {
     // When the villain phase closes, the table draws again without it: its review handle (`#drawVillainReviewHandle`)
     // only shows once the phase is gone, and nothing else redraws the Board at that moment.
     const villainPhase = this.scene.get(SCENES.villainPhase);
-    const afterVillainPhase = (): void => this.#draw();
+    const afterVillainPhase = (): void => {
+      this.#villainMarks = [];
+      this.#draw();
+    };
     villainPhase.events.on(Phaser.Scenes.Events.SHUTDOWN, afterVillainPhase);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () =>
       villainPhase.events.off(Phaser.Scenes.Events.SHUTDOWN, afterVillainPhase),
@@ -3338,6 +3342,9 @@ export class BoardScene extends Phaser.Scene {
     part("marks", () => {
       this.#drawTargetRings();
       this.#drawFocusRing();
+      this.#villainMarkObjects = [];
+      this.#villainMarksCovered = sheetUp || searchedPick !== null;
+      this.#drawVillainMarks();
       // The token draws above the table's panels, so it would sit on top of a sheet over the table: it waits under one.
       if (!sheetUp && !searchedPick) this.#drawFirstPlayerToken(model, layout);
     });
@@ -3760,6 +3767,34 @@ export class BoardScene extends Phaser.Scene {
     return true;
   }
 
+  /** The table on screen is one of loose cards, whose docked villain phase has its own step panel. */
+  looseCardsShown(): boolean {
+    return this.#layout?.looseCards === true;
+  }
+
+  /** The step panel's answers that are cards on this table: ringed here, and pressed on the card itself. */
+  #villainMarks: readonly VillainCardMark[] = [];
+  #villainMarkObjects: Phaser.GameObjects.GameObject[] = [];
+  /** A sheet over the table: the marks wait under it, as the target rings' token does. */
+  #villainMarksCovered = false;
+
+  setVillainMarks(marks: readonly VillainCardMark[]): void {
+    if (marks.length === 0 && this.#villainMarks.length === 0) return;
+    this.#villainMarks = marks;
+    this.#drawVillainMarks();
+  }
+
+  /** Where the marks stand now: they follow a scrolled row, and a card scrolled out of its window has none. */
+  #drawVillainMarks(): void {
+    for (const object of this.#villainMarkObjects) object.destroy();
+    const marks = this.#villainMarksCovered ? [] : this.#villainMarks;
+    this.#villainMarkObjects = marks.flatMap((mark) => {
+      const rect = this.tableCardRect(mark.instanceId);
+      // A sliver of a card at a row's edge has no room for a mark: it shows once the row is scrolled to it.
+      return rect && rect.width >= rect.height * 0.45 ? drawTableMark(this, rect, mark.label, mark.selected) : [];
+    });
+  }
+
   /** Pulsing rings on the valid targets while a target is being chosen. */
   /**
    * Where a card is on the table this draw: its own tile, or, for an attachment (Encased in Ice is a target of attacks),
@@ -3817,6 +3852,7 @@ export class BoardScene extends Phaser.Scene {
 
   /** The schemes column or the play area row scrolled without a redraw: the rings that follow its cards follow them. */
   #refreshRings(): void {
+    this.#drawVillainMarks();
     this.#drawTargetRings();
     this.#drawFocusRing();
   }
@@ -5682,6 +5718,8 @@ export class BoardScene extends Phaser.Scene {
     if (modeTap === "answer") this.#pressAnswers.add(host ? tapAnswersFor(this.#controller.selection, id, host) : id);
     addTapTarget(this, rect, {
       onTap: () => {
+        const mark = this.#villainMarks.find((entry) => entry.instanceId === id);
+        if (mark) return mark.onPress();
         const answers = host ? tapAnswersFor(this.#controller.selection, id, host) : id;
         if (modeTap === "own" || !this.#controller.tapInMode(answers)) onTap?.();
       },
@@ -5901,7 +5939,7 @@ export class BoardScene extends Phaser.Scene {
     return !this.scene.isActive(SCENES.villainPhase) && !this.#motion.isTransitioning();
   }
 
-  #villainDock: { readonly request: VillainDockRequest; readonly width: number; readonly tall: boolean } | null = null;
+  #villainDock: { readonly request: VillainDockRequest; readonly width: number; readonly grow: number } | null = null;
   #villainSeatNote: VillainSeatNote | null = null;
   /** The dock as drawn this frame: `#villainDock` is where it is going, this is where an animated resize has got to. */
   #dockShown: { readonly width: number; readonly grow: number } = { width: 0, grow: 0 };
@@ -5918,11 +5956,11 @@ export class BoardScene extends Phaser.Scene {
   setVillainDock(
     request: VillainDockRequest | null,
     width: number = 0,
-    options: { readonly tall?: boolean } = {},
+    options: { readonly tall?: boolean; readonly grow?: number } = {},
   ): void {
     const current = this.#villainDock;
-    const tall = request === "band" && options.tall === true;
-    if (current?.request === request && (request !== "rail" || current.width === width) && current.tall === tall)
+    const grow = request !== "band" ? 0 : options.tall === true ? 1 : (options.grow ?? 0);
+    if (current?.request === request && (request !== "rail" || current.width === width) && current.grow === grow)
       return;
     if (!current && request === null) return;
     // On loose cards the table makes room for a phase that was not there, and takes it back, over the same while the
@@ -5939,8 +5977,8 @@ export class BoardScene extends Phaser.Scene {
     this.#dockTween?.stop();
     this.#dockTween = null;
     const gone = current ?? coming?.leaving ?? null;
-    this.#villainDock = request === null ? null : { request, width, tall };
-    const to = { width, grow: tall ? 1 : 0 };
+    this.#villainDock = request === null ? null : { request, width, grow };
+    const to = { width, grow };
     if (slides) {
       this.#dockShown = request === null ? from : to;
       this.#slideDock(request === null ? gone : null, coming?.in ?? (request === null ? 1 : 0));

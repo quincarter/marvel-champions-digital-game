@@ -1,0 +1,408 @@
+/**
+ * The step panel of a docked villain phase (#659): the five steps with what each did, what is
+ * happening now with its card, and the named buttons for whatever the phase waits on. It draws what it is handed and
+ * returns the same focus stops the phase's other panels do; every answer is the caller's.
+ */
+import { cardOf, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
+import type Phaser from "phaser";
+import { CARD_BACKS, artFor, type CardFace } from "../art/art-source.js";
+import { cardArt, drawArt } from "../art/card-art.js";
+import { gameDeps } from "../content/game-deps.js";
+import { t } from "../i18n/translate.js";
+import { accent, border, ink, signal, surface, typeRole } from "../tokens.js";
+import type { FocusStop } from "../scenes/focus-route.js";
+import { inspectModel } from "../view/inspect-model.js";
+import type { Rect } from "../view/layout.js";
+import type { StepPanelLayout } from "../view/loose-villain-panel-layout.js";
+import { stepCaptionOf, type RevealedStep } from "../view/villain-phase-reveal.js";
+import { noteHoverCard } from "./card-hover-preview.js";
+import { fillCardShape } from "./card-frame.js";
+import { bindHoldTarget } from "./hold-target.js";
+import { textStyle } from "./theme.js";
+import type { ShortcutId } from "../view/input-shortcuts.js";
+import { drawStrip, type RailHint } from "./villain-rail-panel.js";
+import { isLandscapeCard } from "../view/civil-war-builder-art.js";
+import { boostThumbsLayout } from "../view/villain-phase-boosts.js";
+import type { EncounterStrip } from "../view/villain-encounter-strip.js";
+import { McButton, fitText } from "./widgets.js";
+
+/** One named button. `key` is the focus stop a press, a tap, Enter or A goes to. */
+export interface StepPanelAnswer {
+  readonly key: string;
+  readonly label: string;
+  /** What the answer costs or leaves, under the label. */
+  readonly sub?: string;
+  readonly onPress: () => void;
+  readonly enabled?: boolean;
+  /** Picked and not yet confirmed. */
+  readonly selected?: boolean;
+  /** The quiet one of a pair. */
+  readonly quiet?: boolean;
+  /** The glyph it wears; A / Enter with nothing focused by default for a loud one. */
+  readonly glyph?: ShortcutId | null;
+}
+
+export interface StepPanelModel {
+  readonly game: GameState;
+  readonly viewerId: PlayerId;
+  readonly round: number;
+  readonly steps: readonly RevealedStep[];
+  readonly paused: boolean;
+  readonly headline: string;
+  /** One fact to a line, the outcome first. */
+  readonly lines: readonly string[];
+  /**
+   * The card beside the words; `facedown` draws its back, `turningMs` how long its turn still takes, `face` the face
+   * of one that left play facedown (#291).
+   */
+  readonly card: {
+    readonly instanceId: InstanceId;
+    readonly facedown?: boolean;
+    readonly turningMs?: number;
+    readonly face?: CardFace;
+  } | null;
+  /** The boost cards turned up so far (#172), and the one a window is counting. */
+  readonly boosts: readonly InstanceId[];
+  readonly countedBoostId: InstanceId | null;
+  /** The encounter cards dealt as far as the screen has got, while they are revealed. */
+  readonly strip: EncounterStrip | null;
+  readonly recent: readonly string[];
+  readonly boxTitle: string;
+  /** Offered side by side (who defends). */
+  readonly choices: readonly StepPanelAnswer[];
+  readonly primary: StepPanelAnswer | null;
+  readonly second: StepPanelAnswer | null;
+  /** Something waits for a press. */
+  readonly waiting: boolean;
+  readonly auto: { readonly on: boolean; readonly onToggle: (() => void) | null };
+  readonly onSkip: () => void;
+  readonly onHide: () => void;
+  readonly hideLabel: string;
+  readonly onLog: (() => void) | null;
+  /** Plays the last step's motion again; null when there is none. */
+  readonly onAgain: (() => void) | null;
+  /**
+   * "All details": a question's full sheet (`always`), or in the dock the way to read what did not fit. The side panel
+   * shows it, where "Show that again" otherwise stands, only for a sheet.
+   */
+  readonly details?: {
+    readonly key: string;
+    readonly label: string;
+    readonly always: boolean;
+    readonly glyph: ShortcutId | null;
+    readonly onPress: () => void;
+  };
+  readonly onInspect: (instanceId: InstanceId) => void;
+  readonly buttons: McButton[];
+  readonly hint?: RailHint;
+  readonly hintSecondary?: (button: McButton, stop: string) => void;
+}
+
+export function drawStepPanel(
+  scene: Phaser.Scene,
+  layout: StepPanelLayout,
+  model: StepPanelModel,
+): Map<string, FocusStop> {
+  const stops = new Map<string, FocusStop>();
+  const { panel, shape } = layout;
+  const g = scene.add.graphics();
+  g.fillStyle(surface.ink.hex, 1).fillRect(panel.x, panel.y, panel.width, panel.height);
+  g.fillStyle(surface.paper.hex, 1);
+  // Ruled off from the table on the edge that meets it.
+  if (shape === "side") g.fillRect(panel.x, panel.y, border.object, panel.height);
+  else g.fillRect(panel.x, panel.y, panel.width, border.object);
+
+  if (layout.title.width > 0) {
+    const title = scene.add
+      .text(
+        layout.title.x,
+        layout.title.y + layout.title.height / 2,
+        t("villain.steps.title", { round: model.round }),
+        textStyle(typeRole.screenTitle, accent.heroRed.hex),
+      )
+      .setOrigin(0, 0.5);
+    fitText(title, layout.title.width, 30);
+  }
+
+  const small = (key: string, text: string, rect: Rect, onClick: () => void, glyph: ShortcutId | null): void => {
+    const button = new McButton(scene, { kind: "onInk", label: text, type: typeRole.label, rect, onClick, wrap: true });
+    model.buttons.push(button);
+    if (glyph) model.hint?.(button, [glyph], "ink");
+    stops.set(key, { rect, activate: onClick });
+  };
+  if (model.auto.onToggle) {
+    const text = t(model.auto.on ? "villain.steps.autoOn" : "villain.steps.autoOff");
+    small("toggle", text, layout.auto, model.auto.onToggle, null);
+  }
+  small("hide", model.hideLabel, layout.hide, model.onHide, "peek");
+  small("skip", t("villain.steps.skip"), layout.skip, model.onSkip, null);
+  if (model.onLog) small("log", t("villain.steps.log"), layout.log, model.onLog, "log");
+  const { details: full } = model;
+  if (shape === "side" && full?.always) small(full.key, full.label, layout.again, full.onPress, full.glyph);
+  // In the dock, a question's own buttons take the whole foot.
+  else if (model.onAgain && (shape === "side" || model.choices.length === 0))
+    small("again", t("villain.steps.again"), layout.again, model.onAgain, null);
+
+  drawSteps(scene, layout, model);
+  const cut = drawHappening(scene, layout, model, stops);
+  // The short dock cannot hold everything: what was cut is opened from here.
+  const { details } = model;
+  if (shape === "dock" && details && (cut || details.always))
+    small(details.key, details.label, layout.details, details.onPress, details.glyph);
+  drawBox(scene, layout, model, stops);
+  return stops;
+}
+
+function drawSteps(scene: Phaser.Scene, layout: StepPanelLayout, model: StepPanelModel): void {
+  model.steps.forEach((step, index) => {
+    const rect = layout.steps[index];
+    if (!rect) return;
+    const status = step.revealStatus;
+    const g = scene.add.graphics();
+    if (status === "active") g.fillStyle(signal.caution.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
+    g.lineStyle(border.control, surface.paper.hex, status === "pending" ? 0.35 : 1);
+    g.strokeRect(rect.x, rect.y, rect.width, rect.height);
+    const color = status === "active" ? surface.ink.hex : surface.paper.hex;
+    const alpha = status === "pending" ? ink.disabled : ink.body;
+    const mark = status === "done" ? "✓" : String(step.number);
+    if (layout.shape === "dock") {
+      const words = status === "pending" ? mark : `${mark} ${t(`villain.steps.short.${step.kind}`)}`;
+      const chip = scene.add
+        .text(rect.x + rect.width / 2, rect.y + rect.height / 2, words, textStyle(typeRole.label, color, alpha))
+        .setOrigin(0.5);
+      fitText(chip, rect.width - 6, typeRole.label.size);
+      return;
+    }
+    const heading = scene.add
+      .text(
+        rect.x + 10,
+        rect.y + rect.height / 2,
+        `${mark}  ${t(`villain.steps.name.${step.kind}`)}`,
+        textStyle({ ...typeRole.rowTitle, size: 14 }, color, alpha),
+      )
+      .setOrigin(0, 0.5);
+    fitText(heading, rect.width - 20, 14);
+    const result = status === "done" ? stepCaptionOf(step.beats, model.paused) : null;
+    if (!result) return;
+    const room = rect.width - 36 - heading.width;
+    if (room < 48) return;
+    const right = scene.add
+      .text(rect.x + rect.width - 10, rect.y + rect.height / 2, result, textStyle(typeRole.label, color))
+      .setOrigin(1, 0.5);
+    fitText(right, room, typeRole.label.size);
+  });
+}
+
+/** `content` wrapped into `rect`, as many lines as it holds; `cut` when some did not fit, `bottom` where it ends. */
+function paragraph(
+  scene: Phaser.Scene,
+  rect: Rect,
+  content: string,
+  style: Phaser.Types.GameObjects.Text.TextStyle,
+): { readonly cut: boolean; readonly bottom: number } {
+  if (!content) return { cut: false, bottom: rect.y };
+  if (rect.width <= 0 || rect.height <= 0) return { cut: true, bottom: rect.y };
+  const text = scene.add.text(rect.x, rect.y, content, style).setWordWrapWidth(rect.width);
+  const wrapped = Math.max(1, text.getWrappedText(content).length);
+  const line = text.height / wrapped;
+  const room = Math.floor((rect.height + 1) / line);
+  if (room < 1) {
+    text.destroy();
+    return { cut: true, bottom: rect.y };
+  }
+  text.setMaxLines(room);
+  return { cut: wrapped > room, bottom: rect.y + text.height };
+}
+
+/** A card's picture in `rect`, tapped or held to read it. */
+function cardPicture(
+  scene: Phaser.Scene,
+  rect: Rect,
+  model: StepPanelModel,
+  instanceId: InstanceId,
+  face: CardFace | undefined,
+  key: string,
+): () => void {
+  fillCardShape(scene.add.graphics().fillStyle(signal.spent.hex, 1), rect);
+  const source = face
+    ? artFor(undefined, face)
+    : inspectModel(model.game, instanceId, null, model.viewerId, gameDeps()).art;
+  drawArt(scene, cardArt(scene).request(scene, source), rect);
+  noteHoverCard(scene, instanceId, rect);
+  const open = (): void => model.onInspect(instanceId);
+  const zone = scene.add
+    .zone(rect.x, rect.y, rect.width, rect.height)
+    .setOrigin(0, 0)
+    .setInteractive({ useHandCursor: true });
+  bindHoldTarget(scene, zone, { key, onTap: open, onInspect: open });
+  return open;
+}
+
+/** Draws the card and its words; true when something did not fit. */
+function drawHappening(
+  scene: Phaser.Scene,
+  layout: StepPanelLayout,
+  model: StepPanelModel,
+  stops: Map<string, FocusStop>,
+): boolean {
+  const dock = layout.shape === "dock";
+  if (layout.nowLabel.width > 0)
+    scene.add.text(
+      layout.nowLabel.x,
+      layout.nowLabel.y,
+      t("villain.steps.now").toUpperCase(),
+      textStyle(typeRole.label, surface.paper.hex, ink.label),
+    );
+  const card = model.card;
+  if (card && layout.card.width > 0) {
+    const rect = layout.card;
+    if (card.facedown) {
+      // Its back, and no hover or inspect until it is turned: they would show the face.
+      fillCardShape(scene.add.graphics().fillStyle(signal.spent.hex, 1), rect);
+      drawArt(scene, cardArt(scene).request(scene, CARD_BACKS.encounter), rect);
+    } else {
+      const open = cardPicture(scene, rect, model, card.instanceId, card.face, `step-card:${card.instanceId}`);
+      stops.set("card", { rect, activate: open });
+      if (card.turningMs !== undefined && card.turningMs > 0) {
+        // Turning over: the back draws away from the face.
+        const cover = scene.add
+          .rectangle(rect.x + rect.width / 2, rect.y + rect.height / 2, rect.width, rect.height, signal.spent.hex)
+          .setStrokeStyle(border.control, surface.paper.hex);
+        scene.tweens.add({ targets: cover, scaleX: 0, duration: card.turningMs, ease: "Sine.easeIn" });
+      }
+    }
+  }
+  // With no card the words start at the panel's edge.
+  const shift = card ? 0 : layout.headline.x - layout.card.x;
+  const widen = (rect: Rect): Rect => ({ ...rect, x: rect.x - shift, width: rect.width + shift });
+  const headline = widen(layout.headline);
+  const title = scene.add
+    .text(headline.x, headline.y, model.headline, textStyle({ ...typeRole.barTitle, size: 22 }, surface.paper.hex))
+    .setWordWrapWidth(headline.width);
+  title.setMaxLines(dock ? 1 : 2);
+  if (dock) fitText(title.setWordWrapWidth(0), headline.width, 22);
+
+  // Where the words and what follows them must end: the box of buttons, or the panel's own foot.
+  const boxed = model.choices.length > 0 || model.primary !== null || model.second !== null;
+  const textRect = widen(layout.text);
+  const limit = dock ? textRect.y + textRect.height : (boxed ? layout.box.y : layout.skip.y) - 10;
+  const below = dock ? textRect.y : headline.y + title.height + 6;
+  // The dock's two lines run the facts along them; with room for more, each has its own.
+  const separator = limit - below < 80 ? "  ·  " : "\n";
+  const words = paragraph(
+    scene,
+    { ...textRect, y: below, height: limit - below },
+    model.lines.join(separator),
+    textStyle({ ...typeRole.body, size: 15 }, surface.paper.hex, ink.secondary),
+  );
+  let cut = words.cut;
+
+  // Under the card and the words, full width: boost cards turned up, the cards dealt this round, then the log.
+  const x = layout.card.x;
+  const width = headline.x + headline.width - x;
+  let y = Math.max(words.bottom, card ? layout.card.y + layout.card.height : words.bottom) + 10;
+  const end = dock ? textRect.y + textRect.height : limit;
+  if (model.boosts.length > 0) {
+    const landscape = (id: InstanceId): boolean => {
+      const found = cardOf(model.game, id);
+      return found ? isLandscapeCard(found) : false;
+    };
+    const thumbs = end - y >= 48 ? boostThumbsLayout(x, y, width, end - y, model.boosts, landscape) : null;
+    if (thumbs) {
+      for (const thumb of thumbs.cards) {
+        cardPicture(scene, thumb.rect, model, thumb.instanceId, undefined, `boost:${thumb.instanceId}`);
+        if (thumb.instanceId === model.countedBoostId)
+          scene.add
+            .graphics()
+            .lineStyle(border.object, signal.caution.hex, 1)
+            .strokeRect(thumb.rect.x, thumb.rect.y, thumb.rect.width, thumb.rect.height);
+      }
+      y += thumbs.height + 10;
+    } else cut = true;
+  }
+  if (model.strip && model.strip.tiles.length > 0) {
+    if (end - y >= 26 + 44) {
+      const height = Math.min(end - y - 26, model.strip.tiles.length * 56 - 8);
+      drawStrip(
+        scene,
+        { x, y, width, height: 22 },
+        { x, y: y + 26, width, height: Math.max(48, height) },
+        model.strip,
+        model.game,
+      );
+      y += 26 + Math.max(48, height) + 10;
+    } else if (model.strip.tiles.length > 1) cut = true;
+  }
+  if (!dock && end - y >= 18)
+    paragraph(
+      scene,
+      { x, y, width, height: end - y },
+      model.recent.join("\n"),
+      textStyle({ ...typeRole.body, size: 12 }, surface.paper.hex, ink.label),
+    );
+  return cut;
+}
+
+function drawBox(
+  scene: Phaser.Scene,
+  layout: StepPanelLayout,
+  model: StepPanelModel,
+  stops: Map<string, FocusStop>,
+): void {
+  const answers = [...model.choices, model.primary, model.second].filter((entry) => entry !== null);
+  if (answers.length === 0) return;
+  const side = layout.shape === "side";
+  if (side) {
+    const { box } = layout;
+    scene.add
+      .graphics()
+      .lineStyle(border.object, signal.caution.hex, 1)
+      .strokeRect(box.x, box.y, box.width, box.height);
+    const title = scene.add.text(
+      layout.boxTitle.x,
+      layout.boxTitle.y,
+      model.boxTitle,
+      textStyle(typeRole.label, signal.caution.hex),
+    );
+    fitText(title, layout.boxTitle.width, typeRole.label.size);
+    if (model.waiting)
+      scene.add.text(
+        layout.footnote.x,
+        layout.footnote.y,
+        t("villain.steps.nothingMoves"),
+        textStyle(typeRole.label, surface.paper.hex, ink.label),
+      );
+  }
+  const make = (answer: StepPanelAnswer, rect: Rect, main: boolean): void => {
+    const enabled = answer.enabled ?? true;
+    const loud = !answer.quiet && (main || answer.selected === true);
+    const button = new McButton(scene, {
+      kind: loud ? "primary" : "onInk",
+      label: answer.sub ? `${answer.label}\n${answer.sub}` : answer.label,
+      type: answer.sub ? { ...typeRole.label, size: 12 } : { ...typeRole.barTitle, size: side ? 22 : 18 },
+      rect,
+      ...(loud ? { tint: { fill: signal.caution.hex, ink: surface.ink.hex } } : {}),
+      enabled,
+      // A button with a second line shrinks to its width: wrapped, a long name ran out of it.
+      wrap: !answer.sub,
+      onClick: answer.onPress,
+    });
+    model.buttons.push(button);
+    // A dimmed Confirm has no focus stop: Enter on it with nothing picked would decline the window.
+    if (answer.glyph === undefined) {
+      if (main && enabled) model.hint?.(button, ["activate"], "ink", answer.key);
+    } else if (answer.glyph) model.hint?.(button, [answer.glyph], "ink");
+    if (enabled) stops.set(answer.key, { rect, activate: answer.onPress });
+    if (answer === model.second && !answer.glyph) model.hintSecondary?.(button, answer.key);
+  };
+  model.choices.forEach((answer, index) => {
+    const rect = layout.choices[index];
+    if (rect) make(answer, rect, false);
+  });
+  // In the dock the named button shares the foot with the choices only once one of them is picked.
+  if (model.primary) {
+    const rect = !side && model.choices.length > 0 ? layout.again : layout.primary;
+    make(model.primary, rect, true);
+  }
+  if (model.second) make(model.second, layout.second, false);
+}

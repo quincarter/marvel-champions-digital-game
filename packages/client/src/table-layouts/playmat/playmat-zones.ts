@@ -3,6 +3,7 @@
  * `Playmat-tablet-tall`): the villain's mat above, the player's below, the hand between the buttons under them.
  */
 
+import { VILLAIN_OPEN_DOCK } from "../../view/loose-villain-panel-layout.js";
 import { CARD_ASPECT, CHROME_HEIGHT, scaledHand, scaleOf, type BoardLayout, type Rect } from "../../view/layout.js";
 import { rectHull } from "../../view/rect-hull.js";
 import { replayStrip } from "../../view/replay-transport-model.js";
@@ -26,8 +27,8 @@ const COMPACT_ROW = { min: 72, max: 96 } as const;
 const NEUTRAL_AREA_FLOOR = 270;
 const ENEMIES_MIN_WIDTH = 48;
 /**
- * The least the two mats of an upright table take together while the villain phase stands along its foot: no card under
- * 120 px tall. The table then scrolls, and what changes is brought into view.
+ * The least the two mats of an upright table take together while a grown villain phase stands along its foot: no card
+ * under 120 px tall. The table then scrolls, and what changes is brought into view.
  */
 const DOCKED_TABLE_FLOOR = 690;
 /** A mission area's own floor and the gap over it (`splitMissionArea`). */
@@ -186,7 +187,8 @@ const tallRows = standardWidths(({ formFactor, area, viewport, options }) => {
   const tableWindow: Rect = { x: area.x, y: windowTop, width: area.width, height: hand.y - windowTop };
   const top = windowTop + between / 2;
   const fits = Math.round((actionBar.y - baseHand - top - between / 2) * scale);
-  const tableHeight = options.villainFoot ? Math.max(DOCKED_TABLE_FLOOR, fits) : fits;
+  // The short dock, opened or not, leaves the whole table on screen; only a fully grown one makes it scroll.
+  const tableHeight = (options.villainFoot ?? 0) > VILLAIN_OPEN_DOCK ? Math.max(DOCKED_TABLE_FLOOR, fits) : fits;
   const heroMat = Math.round((tableHeight - between) / 2);
 
   const left = area.x + edge + pad;

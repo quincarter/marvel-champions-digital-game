@@ -374,7 +374,7 @@ const SHORT_TITLES: Record<string, string> = {
 };
 const shortTitle = (kind: string): string => SHORT_TITLES[kind] ?? "";
 
-function drawStrip(
+export function drawStrip(
   scene: Phaser.Scene,
   labelRect: Rect,
   stripRect: Rect,

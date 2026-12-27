@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import { rectsOverlap, type Rect } from "./layout.js";
+import { stepPanelLayout, VILLAIN_SHORT_DOCK, type StepPanelShape } from "./loose-villain-panel-layout.js";
+
+const PANELS: readonly (readonly [StepPanelShape, number, number])[] = [
+  ["side", 440, 724],
+  ["side", 480, 776],
+  ["side", 580, 856],
+  ["side", 740, 856],
+  ["dock", 768, VILLAIN_SHORT_DOCK],
+  ["dock", 820, VILLAIN_SHORT_DOCK],
+];
+
+describe.each(PANELS)("the step panel: %s %i wide", (shape, width, height) => {
+  const panel: Rect = { x: 100, y: 44, width, height };
+
+  it.each([0, 2, 4])("keeps every part inside and no two presses over each other, %i choices", (choices) => {
+    const at = stepPanelLayout(shape, panel, { choices, second: choices === 0 });
+    const presses = [at.auto, at.hide, at.skip, at.log, at.again, ...at.choices, ...(choices ? [] : [at.primary])];
+    if (!choices) presses.push(at.second);
+    for (const rect of [...presses, ...at.steps, at.card]) {
+      expect(rect.width).toBeGreaterThan(30);
+      expect(rect.height).toBeGreaterThanOrEqual(26);
+      expect(rect.x).toBeGreaterThanOrEqual(panel.x);
+      expect(rect.x + rect.width).toBeLessThanOrEqual(panel.x + panel.width + 0.5);
+      expect(rect.y + rect.height).toBeLessThanOrEqual(panel.y + panel.height);
+    }
+    const solid = [...presses, ...at.steps];
+    solid.forEach((rect, index) => {
+      for (const other of solid.slice(index + 1)) expect(rectsOverlap(rect, other)).toBe(false);
+    });
+  });
+});
+
+describe("the dock with several choices and a second answer", () => {
+  it.each([158, 300])("lays none of the presses over another, %i tall", (height) => {
+    for (const width of [768, 820])
+      for (const choices of [2, 3, 4]) {
+        const at = stepPanelLayout("dock", { x: 0, y: 0, width, height }, { choices, second: true });
+        const presses = [...at.choices, at.primary, at.second, at.auto, at.skip, at.hide, at.log, at.details];
+        presses.forEach((rect, index) => {
+          expect(rect.width).toBeGreaterThan(30);
+          for (const other of presses.slice(index + 1)) expect(rectsOverlap(rect, other)).toBe(false);
+        });
+      }
+  });
+});
+
+describe("the side panel's box of choices", () => {
+  it.each([
+    [440, 676],
+    [440, 724],
+    [541, 724],
+  ])("never covers the headline or the card, %i by %i", (width, height) => {
+    for (const choices of [1, 2, 3, 4, 5, 6])
+      for (const second of [false, true]) {
+        const at = stepPanelLayout("side", { x: 0, y: 0, width, height }, { choices, second });
+        expect(at.box.y).toBeGreaterThanOrEqual(at.headline.y + at.headline.height);
+        expect(at.card.y + at.card.height).toBeLessThanOrEqual(at.box.y);
+        expect(at.card.height).toBeGreaterThanOrEqual(60);
+      }
+  });
+});
