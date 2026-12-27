@@ -72,6 +72,15 @@ export const McSegmentsStyles = [
       opacity: 0.5;
     }
     /* A page is wide: beside the strip the words take the room that is left, and a strip on its own line fills it. */
+    :host([page]) {
+      --segments-width: 420px;
+    }
+    /* No word is cut in half: the strip grows past its width until the longest one fits its cell. */
+    @container (min-width: 561px) {
+      :host([page]) .strip {
+        grid-auto-columns: minmax(min-content, 1fr);
+      }
+    }
     :host([page]) .text {
       flex: 999 1 320px;
       color: inherit;

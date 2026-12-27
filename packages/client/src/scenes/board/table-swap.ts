@@ -8,7 +8,8 @@
  * (`scenes/table-view/table-stage.ts`).
  */
 import Phaser from "phaser";
-import { chooseTableLayout, currentTableLayout, tableLayoutEntry } from "../../table-layouts/index.js";
+import { currentTableLayout, loadTableLayout, tableLayoutEntry, useTableLayout } from "../../table-layouts/index.js";
+import { markRenderDirty } from "../../ui/idle-render.js";
 import type { BoardLayout } from "../../view/layout.js";
 
 const FADE_MS = 260;
@@ -26,7 +27,7 @@ export interface TableSwapHost {
 export class TableSwap {
   readonly #host: TableSwapHost;
   #latest = 0;
-  #old: { readonly picture: TablePicture; readonly camera: Phaser.Cameras.Scene2D.Camera } | null = null;
+  #old: TablePicture | null = null;
   #finish: (() => void) | null = null;
 
   constructor(host: TableSwapHost) {
@@ -41,23 +42,25 @@ export class TableSwap {
     const { scene } = this.#host;
     const entry = tableLayoutEntry(saved);
     // Its code first, so the old table stays live however long that takes, and the swap itself falls within one frame.
-    await entry.load().catch(() => null);
-    if (stale()) return;
-    await new Promise<void>((resolve) => scene.game.events.once(Phaser.Core.Events.POST_RENDER, () => resolve()));
-    if (stale()) return;
-    const before = currentTableLayout();
-    const old = pictureOf(scene.game.canvas);
-    await chooseTableLayout(entry.id);
-    if (stale() || currentTableLayout() === before) {
-      old.box.remove();
+    // Code that cannot be fetched leaves the table as it is: Classic stands in only when a game opens.
+    const loaded = await loadTableLayout(entry);
+    if (stale() || !loaded) return;
+    if (currentTableLayout() === loaded) {
+      // Nothing to see change, but it is a pick all the same: a saved layout still on its way must not land after it.
+      useTableLayout(entry.id, loaded);
       return;
     }
-    const camera = scene.cameras.main;
-    this.#old = { picture: old, camera };
+    // A table where nothing moves is drawn only now and then (`ui/idle-render.ts`): the switch starts on the next frame.
+    markRenderDirty();
+    await new Promise<void>((resolve) => scene.game.events.once(Phaser.Core.Events.POST_RENDER, () => resolve()));
+    if (stale()) return;
+    const old = pictureOf(scene.game.canvas);
+    useTableLayout(entry.id, loaded);
+    this.#old = old;
     const layout = this.#host.draw();
     const reduced = this.#host.reducedMotion();
-    // Nothing of the new table shows through the old one: it comes in after.
-    if (!reduced) camera.setAlpha(0);
+    // Nothing of the new table shows through the old one, which fades to the bare screen: the new one comes in after.
+    if (!reduced) old.box.style.background = String(scene.game.config.backgroundColor.rgba);
     const gone = old.canvas.animate(
       reduced
         ? [{ opacity: 1 }, { opacity: 0 }]
@@ -68,18 +71,15 @@ export class TableSwap {
       { duration: FADE_MS, easing: "ease-in", fill: "forwards" },
     );
     await gone.finished.catch(() => {});
-    if (stale() || this.#old?.picture !== old) return;
+    if (stale() || this.#old !== old) return;
     this.settle();
     if (!reduced && layout) this.#finish = currentTableLayout().enter?.(scene, layout) ?? null;
   }
 
   /** Ends whatever is still playing, with the table in place. */
   settle(): void {
-    const old = this.#old;
+    this.#old?.box.remove();
     this.#old = null;
-    old?.picture.box.remove();
-    // The camera it began with: a table that is closing has let go of its own by now.
-    old?.camera.setAlpha(1);
     this.endEntrance();
   }
 

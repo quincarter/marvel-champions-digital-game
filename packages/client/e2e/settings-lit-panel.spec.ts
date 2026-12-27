@@ -106,7 +106,7 @@ test("a tap flips a switch; a swipe that lifts over one only scrolls", async ({ 
 test("putting the key hints away moves no control on the bar, so a press begun with them up still lands", async ({
   page,
 }, info) => {
-  test.skip(info.project.name !== "phone", "a finger puts the hints away as it goes down; a mouse leaves them up");
+  test.skip(info.project.name !== "phone", "a finger puts the hints away as it goes down");
   // The largest hints: the most room to give back.
   await page.addInitScript(() => {
     const settings = JSON.parse(localStorage.getItem("mc-settings") ?? "{}");
@@ -128,9 +128,8 @@ test("putting the key hints away moves no control on the bar, so a press begun w
   await expect(hint).toBeHidden();
   await expect(body(page).locator('[data-stop="back"] mc-glyph')).toHaveCount(0);
   for (const [i, after] of (await boxes()).entries()) {
-    // A tab's word is fitted to its cell again on each draw, which can shift a crowded rail by a couple of pixels.
-    expect(Math.abs(after!.x - before[i]!.x), `${stops[i]} moved`).toBeLessThan(4);
-    expect(Math.abs(after!.width - before[i]!.width), `${stops[i]} changed width`).toBeLessThan(4);
+    expect(Math.abs(after!.x - before[i]!.x), `${stops[i]} moved`).toBeLessThan(1);
+    expect(Math.abs(after!.width - before[i]!.width), `${stops[i]} changed width`).toBeLessThan(1);
   }
 });
 
@@ -151,24 +150,149 @@ test("a swipe of the page that lifts over Close or over another tab presses neit
   }
 });
 
-test("Left at the first tab and Right at the last never drop into the rows", async ({ page }, info) => {
-  test.skip(info.project.name === "phone", "beside the tabs there is room only on a wide screen");
+test("the arrows keep to their line, and Down from a tab opens on the page's first setting", async ({ page }, info) => {
+  test.skip(info.project.name === "phone", "options sit beside the words only on a wide screen");
   await openApp(page, "screen=settings", { landing: "SettingsOverlay" });
   await expect(body(page)).toBeVisible();
   const focus = () =>
     page.evaluate(() => (window as unknown as { __mcFocusState: States }).__mcFocusState.SettingsOverlay!().focus);
-  // R and F step through the tabs with the ring on each: Sound, whose strips reach past the tabs at both ends.
-  for (let i = 0; i < 3; i++) await pressKey(page, "f");
-  expect(await focus()).toBe("tab:sound");
-  for (let i = 0; i < 4; i++) await pressKey(page, "ArrowLeft");
-  expect(await focus()).toBe("tab:gameplay");
-  // F steps on from the open tab, Sound.
+  // F steps to the next tab with the ring on it: Cards, whose first row is a choice at the far right.
   await pressKey(page, "f");
-  expect(await focus()).toBe("tab:guide");
+  expect(await focus()).toBe("tab:cards");
+  await pressKey(page, "ArrowDown");
+  expect(await focus()).toMatch(/^row:card-size:/);
+  // Left through the row's options and past the first: still in the row, not on the switch under it or a tab over it.
+  for (let i = 0; i < 5; i++) await pressKey(page, "ArrowLeft");
+  const first = await focus();
+  expect(first).toMatch(/^row:card-size:/);
   await pressKey(page, "ArrowRight");
+  expect(await focus()).toMatch(/^row:card-size:/);
+  expect(await focus()).not.toBe(first);
+
+  // Along the tabs to each end, and no further.
+  await pressKey(page, "f");
+  await pressKey(page, "f");
+  expect(await focus()).toBe("tab:sound");
+  for (let i = 0; i < 5; i++) await pressKey(page, "ArrowLeft");
+  expect(await focus()).toBe("tab:gameplay");
+  for (let i = 0; i < 7; i++) await pressKey(page, "ArrowRight");
+  expect(await focus()).toBe("tab:more");
+  // Up from the first tab reaches the bar's right-hand controls.
+  for (let i = 0; i < 6; i++) await pressKey(page, "ArrowLeft");
+  await pressKey(page, "ArrowUp");
+  expect(await focus()).toBe("search-toggle");
+  // Up from the first setting is the open tab, whatever tab is drawn over it.
+  await pressKey(page, "ArrowDown");
+  await pressKey(page, "f");
+  await pressKey(page, "ArrowDown");
+  const opened = await focus();
+  expect(opened).toMatch(/^row:/);
+  await pressKey(page, "ArrowUp");
+  const tab = await focus();
+  expect(tab).toMatch(/^tab:/);
+  await expect(body(page).locator(`[data-stop="${tab}"]`)).toHaveAttribute("aria-selected", "true");
+
+  // A page scrolled so that a full-width setting lies behind the tabs: they still lead to each other and to the bar.
+  await body(page).locator('[data-stop="tab:display"]').click();
+  for (let top = 60; top <= 300; top += 40) {
+    // To the next tab and back puts the ring on Display, with the page at its top.
+    await pressKey(page, "f");
+    await pressKey(page, "r");
+    await page.locator('[data-key="settings-body"]').evaluate((el, y) => el.scrollTo(0, y), top);
+    expect(await focus()).toBe("tab:display");
+    await pressKey(page, "ArrowRight");
+    expect(await focus(), `Right, scrolled ${top}`).toBe("tab:sound");
+    await pressKey(page, "ArrowLeft");
+    await pressKey(page, "ArrowUp");
+    expect(await focus(), `Up, scrolled ${top}`).toBe("search-toggle");
+  }
+});
+
+test("Up walks the whole page back to its first setting, and an option scrolled away still steps", async ({ page }) => {
+  await openApp(page, "screen=settings", { landing: "SettingsOverlay" });
+  await expect(body(page)).toBeVisible();
+  const focus = () =>
+    page.evaluate(() => (window as unknown as { __mcFocusState: States }).__mcFocusState.SettingsOverlay!().focus);
+  await pressKey(page, "f");
+  const walk = async (key: "ArrowDown" | "ArrowUp") => {
+    const met: string[] = [];
+    for (let i = 0; i < 80; i++) {
+      await pressKey(page, key);
+      const at = (await focus())!;
+      if (at === met.at(-1) || at.startsWith("tab:")) return { met, end: at };
+      met.push(at);
+    }
+    throw new Error(`no end: ${met.join(", ")}`);
+  };
+  const rowsOf = (keys: readonly string[]) => [...new Set(keys.map((key) => key.split(":").slice(0, 2).join(":")))];
+  const down = await walk("ArrowDown");
+  const up = await walk("ArrowUp");
+  expect(rowsOf(down.met).length).toBeGreaterThan(5);
+  // Every setting met on the way down is met on the way up, and only then the open tab.
+  expect(rowsOf([down.met.at(-1)!, ...up.met])).toEqual(rowsOf(down.met).reverse());
+  expect(up.end).toBe("tab:cards");
+
+  await pressKey(page, "ArrowDown");
+  const option = await focus();
+  await page.locator('[data-key="settings-body"]').evaluate((el) => el.scrollTo(0, el.scrollHeight));
   await pressKey(page, "ArrowRight");
-  // More, or Close up beside it: what is drawn that way, never a row far below.
-  expect(["tab:more", "back"]).toContain(await focus());
+  expect(await focus()).not.toBe(option);
+  expect(await focus()).toMatch(/^row:card-size:/);
+});
+
+for (const locale of ["en-US", "es-ES"])
+  test.describe(`options in ${locale}`, () => {
+    test.use({ locale });
+    test("no word of an option is cut in half on a wide page", async ({ page }, info) => {
+      test.skip(info.project.name === "phone", "a wide page");
+      await openApp(page, "screen=settings", { landing: "SettingsOverlay" });
+      const tabs = await body(page).locator('[data-stop^="tab:"]').count();
+      for (let i = 0; i < tabs; i++) {
+        await body(page).locator('[data-stop^="tab:"]').nth(i).click();
+        const cut = await body(page)
+          .locator("mc-segment-cell .label")
+          .evaluateAll((labels) =>
+            labels.flatMap((label) => {
+              const text =
+                label.firstChild &&
+                [...label.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim());
+              if (!text) return [];
+              const words = [...text.textContent!.matchAll(/\S+/g)];
+              return words
+                .filter((word) => {
+                  const range = document.createRange();
+                  range.setStart(text, word.index);
+                  range.setEnd(text, word.index + word[0].length);
+                  return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1;
+                })
+                .map((word) => word[0]);
+            }),
+          );
+        expect(cut).toEqual([]);
+      }
+    });
+  });
+
+test("the search button stays put under a mouse that rests on it, and opens the search", async ({ page }, info) => {
+  test.skip(info.project.name === "phone", "a mouse");
+  await openApp(page, "screen=settings", { landing: "SettingsOverlay" });
+  await expect(body(page)).toBeVisible();
+  await pressKey(page, "ArrowDown");
+  const close = body(page).locator('[data-stop="back"]');
+  await expect(close.locator("mc-glyph")).toBeVisible();
+  const search = body(page).locator('[data-stop="search-toggle"]');
+  const at = (await search.boundingBox())!;
+  const spot = { x: at.x + at.width - 4, y: at.y + at.height / 2 };
+  // Moving folds the key hints; resting (600 ms) opens them again.
+  await page.mouse.move(spot.x - 60, spot.y + 60);
+  await page.mouse.move(spot.x, spot.y, { steps: 4 });
+  await expect(close.locator("mc-glyph")).toHaveJSProperty("openness", 0);
+  expect((await search.boundingBox())!.x).toBeCloseTo(at.x, 0);
+  await expect(close.locator("mc-glyph")).toHaveJSProperty("openness", 1);
+  expect((await search.boundingBox())!.x).toBeCloseTo(at.x, 0);
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(body(page).locator('[data-stop="search-field"]')).toBeVisible();
 });
 
 test("a large phone held sideways: Settings fills the screen", async ({ page }, info) => {
@@ -205,6 +329,9 @@ for (const locale of ["en-US", "es-ES"]) {
         expect(box!.x + box!.width).toBeLessThanOrEqual(width);
       }
 
+      // With the key hints up, which take their room from the tabs.
+      await pressKey(page, "ArrowDown");
+      await expect(body(page).locator(".hint mc-glyph")).toBeVisible();
       // Every word whole and readable: a tab too narrow for its word shrinks it, then cuts it with an ellipsis.
       for (const label of await tabs.locator(".label").all()) {
         const drawn = await label.evaluate((element) => ({

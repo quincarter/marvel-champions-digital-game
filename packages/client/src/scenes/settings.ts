@@ -54,6 +54,7 @@ import { SCENES } from "./keys.js";
 import { controlsShown, settingsTabsFor } from "./settings-env.js";
 import { SettingsDoors } from "./settings/settings-doors.js";
 import { firstStopOf, resultsInputOf } from "./settings/settings-compose.js";
+import { withTabSteps } from "./settings/settings-tab-steps.js";
 import { readSettingsEnvironment, watchSettingsEnvironment } from "./settings/settings-watch.js";
 import { SettingsItems, type SettingsHost } from "./settings/settings-items.js";
 import { bindTextFieldEscape } from "./text-field-escape.js";
@@ -159,8 +160,7 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
     this.#route = new FocusRoute(this, {
       onScroll: (_dx, dy) => this.#scroller()?.scrollBy({ top: dy }),
       ring: domFocusRing,
-      // Up from a left-hand tab reaches the search and Close, which sit at the bar's right end.
-      reachAcross: (direction) => direction === "up" && (this.#route?.focused?.startsWith("tab:") ?? false),
+      scrollsUnderBar: true,
       // Y opens and shuts the search where a controller is in use; the keyboard's Inspect key stays Inspect.
       onInspect: (source) => {
         if (source === "key" || inputDevice().mode !== "pad" || this.resolution.open) return false;
@@ -447,23 +447,23 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
     this.#glyphs.reset();
     const model: SettingsPageModel = {
       phone,
+      hints: settings.inputGlyphs,
       bar: {
         title: t("settings.title"),
         backLabel: t(phone ? "common.close" : "settings.close"),
         backGlyph: hintGlyphOf(this.#glyphs.glyph("back", ["cancel"], "ink", 44)),
         // Y opens the search on a pad only: the keyboard's Inspect key does not (`onInspect`).
         searchLabel: t("settings.searchPlaceholder"),
-        searchGlyph: hintGlyphOf(
+        searchGlyph:
           this.#glyphs.glyph("search", [], "ink", 22, "inside", (_set, { state, settings }) =>
             state.mode === "pad" ? glyphsForShortcut("inspect", state, settings, null) : null,
-          ),
-        ),
+          ) ?? null,
       },
       searchOpen: this.#searchOpen,
       search: { value: this.#query, placeholder: t("settings.searchPlaceholder"), clearLabel: t("decks.clearSearch") },
       tabs: tabs.map((tab) => ({ id: tab.id, label: tab.label })),
       tab: active.id,
-      tabGlyph: hintGlyphOf(this.#glyphs.glyph("tabs", ["zonePrevious", "zoneNext"], "ink", 22)),
+      tabGlyph: this.#glyphs.glyph("tabs", ["zonePrevious", "zoneNext"], "ink", 22) ?? null,
       sections: results
         ? []
         : active.sections.map((section) => ({
@@ -493,7 +493,10 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
       const order = this.resolution.open
         ? keys.filter((key) => key.startsWith("list:"))
         : keys.filter((key) => !key.startsWith("list:"));
-      this.#route?.set(order, stops);
+      this.#route?.set(
+        order,
+        withTabSteps(order, stops, `tab:${active.id}`, (key) => this.#route?.focusKey(key)),
+      );
       // Opening the list puts the ring on the size in use (as the Phaser list did), so the d-pad has somewhere to start.
       if (this.resolution.open && !this.#route?.focused?.startsWith("list:")) {
         const row = model.sections.flatMap((section) => section.rows).find((r) => r.kind === "resolution");

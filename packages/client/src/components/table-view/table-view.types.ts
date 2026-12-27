@@ -17,6 +17,8 @@ export interface TableViewPageModel {
   /** The Layout group's heading. A layout's own options get groups of their own under it. */
   readonly layoutTitle: string;
   readonly choices: readonly LayoutChoice[];
+  /** Said under the tiles: a pick is still loading, or it, or the saved layout, could not be had. */
+  readonly note: string | null;
   readonly doneLabel: string;
   /** The B / Esc glyph hung on Done while a keyboard or pad is in use. */
   readonly doneGlyph: ControlGlyph | null;

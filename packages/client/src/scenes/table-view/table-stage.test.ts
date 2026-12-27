@@ -26,15 +26,16 @@ function stage() {
   const toasts = document.createElement("mc-chrome-layer");
   layer.append(toasts);
   const heard: (() => void)[] = [];
-  const refresh = vi.fn(() => canvas.style.transform);
+  const refresh = vi.fn(() => canvas.style.scale);
   const scale = {
     gameSize: { width: 1440, height: 900 },
     on: (_: string, run: () => void) => heard.push(run),
     off: (_: string, run: () => void) => heard.splice(heard.indexOf(run), 1),
     refresh,
+    resizeInterval: 500,
   };
   const held = new TableStage({ canvas, scale } as unknown as Phaser.Game, "TableViewOverlay", () => true);
-  return { held, frame, canvas, log, panel, toasts, refresh, resize: () => heard.forEach((run) => run()) };
+  return { held, scale, frame, canvas, log, panel, toasts, refresh, resize: () => heard.forEach((run) => run()) };
 }
 
 const fit = tableViewFit(1440, 900);
@@ -49,11 +50,11 @@ describe("holding the live table smaller beside Table view's panel", () => {
     const { held, canvas, log, panel, toasts } = stage();
     held.hold(fit);
     for (const element of [canvas, log]) {
-      expect(element.style.transform).toContain(`scale(${fit.table.scale})`);
+      expect(element.style.scale).toBe(String(fit.table.scale));
       expect(element.inert).toBe(true);
     }
     for (const element of [panel, toasts]) {
-      expect(element.style.transform).toBe("");
+      expect(element.style.scale).toBe("");
       expect(element.inert).toBeFalsy();
     }
   });
@@ -71,6 +72,16 @@ describe("holding the live table smaller beside Table view's panel", () => {
     expect([styles(canvas), styles(log)]).toEqual(before);
   });
 
+  it("keeps a panel small while its own slide moves it", () => {
+    const { held, log } = stage();
+    held.hold(fit);
+    log.style.transform = "translate(0px, 40px)";
+    held.follow();
+    expect(log.style.scale).toBe(String(fit.table.scale));
+    held.drop();
+    expect(log.style.transform).toBe("translate(0px, 40px)");
+  });
+
   it("takes in a panel that opens while it is held", () => {
     const { held } = stage();
     held.hold(fit);
@@ -86,13 +97,32 @@ describe("holding the live table smaller beside Table view's panel", () => {
     held.hold(fit);
     const picture = document.createElement("div");
     picture.dataset["tablePicture"] = "";
-    picture.style.transform = `scale(${fit.table.scale})`;
+    picture.style.scale = String(fit.table.scale);
     frame.append(picture);
     held.follow();
     await held.release();
-    expect(picture.style.transform).toContain("scale(1)");
+    expect(picture.style.scale).toBe("1");
     held.drop();
-    expect(picture.style.transform).toBe("");
+    expect(picture.style.scale).toBe("");
+  });
+
+  it("leaves alone a notice that opens as the table comes back", async () => {
+    const { held } = stage();
+    held.hold(fit);
+    const notice = div("OptionNotice");
+    const before = styles(notice);
+    await held.release();
+    held.drop();
+    expect(styles(notice)).toEqual(before);
+  });
+
+  it("keeps Phaser from taking the smaller canvas for a resize, until it is whole again", () => {
+    const { held, scale, refresh } = stage();
+    held.hold(fit);
+    expect(scale.resizeInterval).toBe(Infinity);
+    held.drop();
+    expect(scale.resizeInterval).toBe(500);
+    expect(refresh).not.toHaveBeenCalled();
   });
 
   it("measures the canvas again after a resize, once it is whole", () => {

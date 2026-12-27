@@ -6,7 +6,7 @@ export interface McLinkRowProps {
   readonly detail: string;
   /** The ground: a card (default), an ink row on a dark panel, or a flat search-result line. */
   readonly tone: "card" | "ink" | "flat";
-  /** A `flat` row of a paper page (Settings), as the other rows' `page`. */
+  /** A row of a paper page (Settings), as the other rows' `page`, whatever the tone. */
   readonly page: boolean;
   /** Its heading alone in a short, centred cell. */
   readonly compact: boolean;

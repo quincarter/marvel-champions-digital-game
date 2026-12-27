@@ -83,7 +83,7 @@ export class McSettingsSections extends LitElement {
     if (row.kind === "layouts") {
       return html`<div class="layouts" data-row=${row.id}>
         <span class="title">${row.title}</span>
-        ${row.detail ? html`<span class="detail">${row.detail}</span>` : nothing}
+        <span class="detail" role="status">${row.detail}</span>
         <mc-layout-picker
           stop-prefix=${`row:${row.id}:`}
           .label=${row.title}

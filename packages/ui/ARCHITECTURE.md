@@ -341,6 +341,8 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr label - The word as it reads in the sentence.
 - `<mc-glyph-hint>`: The key or pad glyph of a control, hung on it while a keyboard or pad is the input in use: inside the control at its left (beside its word), or outside, to its left (a small control).
   - attr place - inside | left (reflected from the glyph).
+  - attr steady - In a line beside other controls: keeps an open glyph's room while it is folded or gone.
+  - attr drawn - Reflected: it holds a glyph, or the room of one.
 - `<mc-hit-area>`: An invisible press area laid over part of a control (a set's picture and its "Cards" tab, over the tile that otherwise toggles the set): a sibling of the control rather than a child, so a tap on it is not also a tap on the control under it.
 - `<mc-icon-button>`: A square (or, with a short `label`, a little wider) chrome button: a picture on ink with a paper rim, paper while a mouse rests on it or the thing it opens is open (`lit`).
   - attr icon - The picture.
@@ -353,7 +355,7 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr detail - The line under it, or none.
   - attr emphasis - The recommended row: a 2.5px caution outline.
   - attr tone - card (default) | ink | flat (no box, a hairline under it).
-  - attr page - With `flat`: a row of a paper page (Settings), as `mc-switch-row`'s.
+  - attr page - Whatever the tone: a row of a paper page (Settings), as `mc-switch-row`'s.
   - slot - Under the heading and detail: richer words (an aspect chip and its tagline).
   - slot lead - At the left, before the words.
   - slot trail - At the right (default: a "▸").
@@ -530,6 +532,7 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr selected - On.
   - attr disabled - Unavailable (dimmed); `reason` is its tooltip.
   - attr pressable - With `disabled`: a tap still raises `mc-press`.
+  - attr steady - Keeps an open glyph's room while it is folded or gone.
   - attr display - A Bangers label.
   - attr plain - A label in its own case.
   - attr hug - The button is as wide as its word (and glyph), never shrinking the word (a Back button).
@@ -691,6 +694,7 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr right - The small caption at the right edge, already translated.
   - attr compact - A phone's smaller bar (a 22px title, 12px padding, a glyph-less Back).
   - attr italic - The title set in italics (Seats, Decks).
+  - attr steady - The worded close keeps its glyph's room while the glyph is away.
   - attr tone - `ink` (the ink bar, the default) or `paper` (no ground of its own: a page heading on the paper, as the Deck builder's).
   - slot end - What sits at the bar's right end (a button, a progress strip): it keeps its own width.
   - cssprop --mc-top-bar-height - The bar's minimum height (60px, 52px compact).

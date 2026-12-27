@@ -247,7 +247,12 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
     const tableRect: Rect = ownRow
       ? { x: logRow.x + logRow.width - 46, y: logRow.y, width: 46, height: logRow.height }
       : { ...reportRect, x: themeRect.x - 8 - reportRect.width };
-    drawTableViewButton(scene, tableRect, options.buttons, options.onTableView);
+    // The row is short for a thumb: the press area takes the gaps around the drawn button, to the screen's edge.
+    const press: Rect = ownRow
+      ? { x: tableRect.x - 6, y: tableRect.y - 4, width: tableRect.width + 12, height: tableRect.height + 8 }
+      : tableRect;
+    drawTableViewButton(scene, tableRect, press, options.buttons, options.onTableView);
+    if (!ownRow) setMusicSlot(scene.scene.key, musicRect, tableRect.x);
     options.onTableViewRect?.(tableRect);
     if (wide) options.hints?.hang(tableRect, ["tableView"], 16);
     if (ownRow) logRow = { ...logRow, width: logRow.width - tableRect.width - 6 };
@@ -362,8 +367,16 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
 }
 
 /** The Table view button: a table in miniature, two rows of cards on a mat. */
-function drawTableViewButton(scene: Phaser.Scene, rect: Rect, buttons: McButton[], onClick: () => void): void {
-  buttons.push(new McButton(scene, { kind: "onInk", label: "", type: typeRole.label, rect, enabled: true, onClick }));
+function drawTableViewButton(
+  scene: Phaser.Scene,
+  rect: Rect,
+  hit: Rect,
+  buttons: McButton[],
+  onClick: () => void,
+): void {
+  buttons.push(
+    new McButton(scene, { kind: "onInk", label: "", type: typeRole.label, rect, hit, enabled: true, onClick }),
+  );
   const x = rect.x + rect.width / 2 - 10;
   const y = rect.y + rect.height / 2 - 7;
   const g = scene.add.graphics();

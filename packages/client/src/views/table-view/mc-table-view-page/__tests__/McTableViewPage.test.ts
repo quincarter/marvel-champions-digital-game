@@ -22,6 +22,7 @@ const model = (width: number, height: number): TableViewPageModel => ({
     { id: "one", name: "One", about: "First", picture: [], selected: true },
     { id: "two", name: "Two", about: "Second", picture: [], selected: false },
   ],
+  note: null,
   doneLabel: "Done",
   doneGlyph: null,
   allSettingsLabel: "All display settings",
@@ -81,10 +82,17 @@ describe("mc-table-view-page", () => {
     expect(part(el, ".live")!.textContent).toBe("Your game stays right here.");
   });
 
+  it("says under the tiles that a pick could not be loaded", async () => {
+    const el = await mount();
+    el.model = { ...model(1440, 900), note: "Pick it again." };
+    await el.updateComplete;
+    expect(part(el, "[role='status']")!.textContent).toBe("Pick it again.");
+  });
+
   it("stands a sheet on a tall screen, Done beside the title and no live line", async () => {
     const el = await mount(375, 667);
     expect(el.getAttribute("panel")).toBe("sheet");
-    expect(part(el, ".panel")!.style.top).toBe("263px");
+    expect(part(el, ".panel")!.style.top).toBe(`${tableViewFit(375, 667).panelRect.y}px`);
     expect(part(el, "header [data-stop='done']")).not.toBeNull();
     expect(part(el, ".live")).toBeNull();
   });

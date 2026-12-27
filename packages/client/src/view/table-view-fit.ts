@@ -24,7 +24,8 @@ export function tableViewFit(width: number, height: number): TableViewFit {
       table: { x: (width - panel - width * scale) / 2, y: (height - height * scale) / 2, scale },
     };
   }
-  const sheet = height < 700 ? 404 : 470;
+  // Never most of a short screen (a browser's bars, two apps side by side): the panel scrolls, the table cannot.
+  const sheet = Math.min(height < 700 ? 404 : 470, Math.round(height * 0.6));
   const scale = (height - sheet - 34) / height;
   return {
     panel: "sheet",

@@ -32,10 +32,12 @@ function table(reduced = false) {
   const frame = document.createElement("div");
   const canvas = document.createElement("canvas");
   frame.append(canvas);
-  const camera = { alpha: 1, setAlpha: (alpha: number) => void (camera.alpha = alpha) };
   const scene = {
-    game: { canvas, events: { once: (_: string, run: () => void) => queueMicrotask(run) } },
-    cameras: { main: camera },
+    game: {
+      canvas,
+      config: { backgroundColor: { rgba: "rgb(1, 2, 3)" } },
+      events: { once: (_: string, run: () => void) => queueMicrotask(run) },
+    },
   } as unknown as Phaser.Scene;
   const drawn: TableLayout[] = [];
   const swap = new TableSwap({
@@ -46,7 +48,8 @@ function table(reduced = false) {
       return {} as BoardLayout;
     },
   });
-  return { swap, scene, camera, drawn, pictures: () => frame.querySelectorAll("canvas").length - 1 };
+  const box = () => frame.querySelector<HTMLElement>("[data-table-picture]");
+  return { swap, drawn, box, pictures: () => frame.querySelectorAll("canvas").length - 1 };
 }
 
 const ended = vi.fn();
@@ -71,22 +74,35 @@ afterEach(async () => {
 
 describe("switching the table's layout", () => {
   it("fades the old table over the new one, then plays the new one's own way in", async () => {
-    const { swap, camera, drawn, pictures } = table();
+    const { swap, box, drawn, pictures } = table();
     const done = swap.to("a");
     await tick();
     expect(drawn).toHaveLength(1);
     expect(pictures()).toBe(1);
-    expect(camera.alpha).toBe(0);
+    // Solid behind what fades, so the new table does not show through before it comes in.
+    expect(box()!.style.background).toBe("rgb(1, 2, 3)");
     expect(entered).not.toHaveBeenCalled();
     fades[0]!();
     await done;
     expect(pictures()).toBe(0);
-    expect(camera.alpha).toBe(1);
     expect(entered).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the layout picked while a saved one is still on its way, though it is on the table already", async () => {
+    const { swap, drawn } = table();
+    const on = currentTableLayout();
+    let arrive = (): void => {};
+    lists.entries.push(entry("slow", () => new Promise((resolve) => (arrive = () => resolve(layout())))));
+    const opening = chooseTableLayout("slow");
+    await swap.to(DEFAULT_TABLE_LAYOUT_ID);
+    arrive();
+    await opening;
+    expect(currentTableLayout()).toBe(on);
+    expect(drawn).toHaveLength(0);
+  });
+
   it("skips to a second pick made partway, leaving nothing of the first behind", async () => {
-    const { swap, camera, pictures } = table();
+    const { swap, pictures } = table();
     const first = swap.to("a");
     await tick();
     const second = swap.to("b");
@@ -97,7 +113,6 @@ describe("switching the table's layout", () => {
     expect(currentTableLayout()).toBe(await lists.entries[1]!.load());
     expect(entered).toHaveBeenCalledTimes(1);
     expect(pictures()).toBe(0);
-    expect(camera.alpha).toBe(1);
   });
 
   it.each([
@@ -115,14 +130,12 @@ describe("switching the table's layout", () => {
     expect(ended).toHaveBeenCalledTimes(1);
   });
 
-  it("leaves nothing behind when the table closes mid-fade, its cameras already gone", async () => {
-    const { swap, scene, pictures } = table();
+  it("leaves nothing behind when the table closes mid-fade", async () => {
+    const { swap, pictures } = table();
     const done = swap.to("a");
     await tick();
     expect(pictures()).toBe(1);
-    // Phaser's camera manager hears the same shutdown first.
-    (scene.cameras as { main: unknown }).main = undefined;
-    expect(() => swap.stop()).not.toThrow();
+    swap.stop();
     expect(pictures()).toBe(0);
     fades[0]!();
     await done;
@@ -130,10 +143,10 @@ describe("switching the table's layout", () => {
   });
 
   it("only fades with reduced motion: the new table is there under it and does not move", async () => {
-    const { swap, camera } = table(true);
+    const { swap, box } = table(true);
     const done = swap.to("a");
     await tick();
-    expect(camera.alpha).toBe(1);
+    expect(box()!.style.background).toBe("");
     expect(animate).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(animate.mock.calls)).not.toContain("transform");
     fades[0]!();
@@ -150,10 +163,13 @@ describe("switching the table's layout", () => {
     expect(pictures()).toBe(0);
   });
 
-  it("stays as it is when the layout's code cannot be fetched", async () => {
-    lists.entries = [entry("gone", () => Promise.reject(new Error("offline")))];
+  it("stays on the layout in use when another one's code cannot be fetched", async () => {
+    lists.entries = [...lists.entries, entry("gone", () => Promise.reject(new Error("offline")))];
+    const inUse = await lists.entries[0]!.load();
+    await chooseTableLayout("a");
     const { swap, drawn, pictures } = table();
     await swap.to("gone");
+    expect(currentTableLayout()).toBe(inUse);
     expect(drawn).toHaveLength(0);
     expect(pictures()).toBe(0);
   });

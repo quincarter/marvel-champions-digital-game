@@ -12,6 +12,7 @@ import type { SettingsItem } from "./settings-items.js";
 export function firstStopOf(item: SettingsItem, id: string): string {
   const row = item.row;
   if (row.kind === "choice") return `row:${id}:${row.options[0]?.value ?? ""}`;
+  if (row.kind === "layouts") return `row:${id}:${(row.choices.find((c) => c.selected) ?? row.choices[0])?.id ?? ""}`;
   if (row.kind === "resolution") return "row:resolution:field";
   if (row.kind === "media") {
     const part = row.media.parts.find((p) => p.download?.disabled === false || p.remove?.disabled === false);
@@ -28,22 +29,25 @@ export function firstStopOf(item: SettingsItem, id: string): string {
 export function resultsInputOf(results: readonly SettingsSearchResult[]): SearchResultsInput {
   return {
     note: results.length === 0 ? t("settings.noResults") : "",
-    groups: groupPauseResults(results).map((group) => ({
-      id: group.id,
-      title: group.title,
-      rows: group.results.map((result) => ({
-        kind: "link" as const,
-        row: {
-          stop: `result:${result.entry.id}`,
-          title: result.entry.title,
-          detail: result.entry.detail,
-          place: result.entry.place,
-          variant: "result" as const,
-          titleRanges: result.titleRanges,
-          detailRanges: result.detailRanges,
-          action: { type: "result" as const, id: result.entry.id },
-        },
+    // Pause keeps an empty Rules group for its glossary row; Settings has no such row.
+    groups: groupPauseResults(results)
+      .filter((group) => group.results.length > 0)
+      .map((group) => ({
+        id: group.id,
+        title: group.title,
+        rows: group.results.map((result) => ({
+          kind: "link" as const,
+          row: {
+            stop: `result:${result.entry.id}`,
+            title: result.entry.title,
+            detail: result.entry.detail,
+            place: result.entry.place,
+            variant: "result" as const,
+            titleRanges: result.titleRanges,
+            detailRanges: result.detailRanges,
+            action: { type: "result" as const, id: result.entry.id },
+          },
+        })),
       })),
-    })),
   };
 }
