@@ -39,7 +39,7 @@ test("presses on Settings never reach Title underneath", async ({ page }, info) 
   // The panel's own blank margin, left of its rows (each row is a tap target of its own), over New game.
   const row = (await routeStops(page, SETTINGS))?.stops.find((s) => s.key === "row:confirm-end-turn")?.rect;
   expect(row, "Settings draws its first row").toBeDefined();
-  const x = row!.x - 8;
+  const x = row!.x - 2;
   const y = newGame!.y + newGame!.height / 2;
   expect(x, "the press lands over New game").toBeGreaterThan(newGame!.x);
   const before = await activeScenes(page);

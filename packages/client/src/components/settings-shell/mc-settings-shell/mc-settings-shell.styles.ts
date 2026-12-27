@@ -60,7 +60,7 @@ export const McSettingsShellStyles = css`
     --mc-dialog-scrim: 85;
     --mc-overlay-margin: 30px;
     --mc-top-bar-title-size: 38px;
-    --mc-top-bar-pad: 28px;
+    --mc-top-bar-pad: 34px;
   }
   :host([look="page"][compact]) {
     --shell-gutter: 14px;

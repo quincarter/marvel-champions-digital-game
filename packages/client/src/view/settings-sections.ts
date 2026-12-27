@@ -312,7 +312,6 @@ const TAB_SECTIONS: readonly {
 }[] = [
   { id: "gameplay", label: "settings.tab.gameplay", sections: ["gameplay", "cards-left", "villain"] },
   { id: "cards", label: "settings.tab.cards", sections: ["cards"] },
-  // How the table looks (#659, the coming Table view section) goes first on Display.
   { id: "display", label: "settings.tab.display", sections: ["window", "screen", "motion"] },
   { id: "sound", label: "settings.tab.sound", sections: ["sound"] },
   { id: "guide", label: "settings.tab.guide", sections: ["guide"] },

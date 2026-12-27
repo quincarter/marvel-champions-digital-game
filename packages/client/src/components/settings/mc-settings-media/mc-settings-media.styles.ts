@@ -7,6 +7,7 @@ export const McSettingsMediaStyles = [
       display: flex;
       flex-direction: column;
       gap: 10px;
+      --mc-button-size: 14px;
     }
     .head {
       display: flex;

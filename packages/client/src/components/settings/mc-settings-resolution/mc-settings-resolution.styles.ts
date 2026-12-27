@@ -9,6 +9,7 @@ export const McSettingsResolutionStyles = [
       flex-wrap: wrap;
       align-items: center;
       gap: 8px 16px;
+      --mc-button-size: 14px;
     }
     .text {
       flex: 1 1 240px;
@@ -40,7 +41,8 @@ export const McSettingsResolutionStyles = [
       position: absolute;
       z-index: 5;
       right: 0;
-      top: 100%;
+      /* Under the field, not under the row's own bottom padding. */
+      top: calc(100% - 12px);
       width: min(100%, 320px);
       max-height: 292px;
       overflow-y: auto;

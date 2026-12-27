@@ -34,7 +34,8 @@ export const McSettingsPageStyles = css`
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 0 28px;
+    /* The shell's: the first tab starts where the title and the rows do. */
+    padding: 0 var(--shell-gutter);
     background: var(--mc-fill-ink);
   }
   :host([phone]) .tabs {

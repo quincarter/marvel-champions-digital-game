@@ -13,7 +13,7 @@ import type { McLinkRowProps } from "./mc-link-row.types.js";
  * @element mc-link-row
  * @attr heading - The row's title, already translated.
  * @attr detail - The line under it, or none.
- * @attr tone - The ground: `card` (default), `ink` (an ink row with a paper outline, on the dark Pause panel) `flat` (no box: a hairline under it, a search result) or `page` (as `flat`, on a paper page).
+ * @attr tone - The ground: `card` (default), `ink` (an ink row with a paper outline, on the dark Pause panel), `flat` (no box: a hairline under it, a search result) or `page` (as `flat`, on a paper page).
  * @attr compact - Its heading alone, centred, in a short cell (the heading is the whole row; fill `trail` with an empty element to drop the "▸").
  * @attr emphasis - The recommended row: a 2.5px caution outline.
  * @prop action - What a tap raises.
