@@ -26,22 +26,24 @@ export interface PlaceInput {
 
 export interface TableLayout {
   /**
-   * How much height the tab rail takes under the title bar at this size: 0 without tabs, or with the rail down a side.
-   * For the banners over the table, which know the screen's size and not the layout drawn on it.
-   */
-  tabRailHeight(formFactor: FormFactor): number;
-  /**
    * Where every zone sits. Placing the `tabs` zone is what makes the zones share the screen, one tab at a time
    * (`BoardLayout.tabbed`). While `options.activeTab` is `"log"` on a small screen, the open log or mission card stands
    * in the table's place, tabs or no tabs: the `log` zone is that place, and every zone it covers is null, so nothing
    * under it is drawn or takes a press.
    */
   place(input: PlaceInput): PlacedZones;
-  /** Draws the layout's own mat or scenery over the table's felt and under every card. Left out: the bare felt. */
-  drawGround?(scene: Phaser.Scene, layout: BoardLayout): void;
+  /**
+   * Draws the part of the layout's own mat or scenery that lies in `area`, over the felt and under every card. Asked for
+   * the whole screen, and on a table that scrolls again for the bands the title bar and the hand stand on, which cover
+   * what scrolled under them. Left out: the bare felt.
+   */
+  drawGround?(scene: Phaser.Scene, layout: BoardLayout, area: Rect): void;
 }
 
-/** One line of the list of layouts (`table-layouts/index.ts`). */
+/**
+ * One line of the list of layouts (`table-layouts/index.ts`). Whatever else a layout is known by, such as its name in
+ * each language for the setting that picks one, belongs here too and not in `i18n/`, so removing it leaves nothing.
+ */
 export interface TableLayoutEntry {
   /** What a saved choice holds. Also the name of the layout's folder. */
   readonly id: string;

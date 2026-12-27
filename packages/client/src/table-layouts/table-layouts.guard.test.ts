@@ -13,11 +13,15 @@ const LIST = "table-layouts/index.ts";
  */
 const names = (id: string, text: string): boolean =>
   new RegExp(`(?<![a-z])${id.split("-").join("[-_ ]?")}(?![a-z])`).test(
-    text.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase(),
+    text
+      .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
+      .replace(/([A-Z])([A-Z][a-z])/g, "$1-$2")
+      .toLowerCase(),
   );
 
 /** Classic is an everyday word: only its own code, and asking whether it is the one in use, count as naming it. */
-const CLASSIC_IN_USE = /([!=]==?|\bcase)\s*(["']classic["']|DEFAULT_TABLE_LAYOUT_ID)/;
+const CLASSIC_IN_USE =
+  /([!=]==?|\bcase)\s*(["']classic["']|DEFAULT_TABLE_LAYOUT_ID)|(["']classic["']|DEFAULT_TABLE_LAYOUT_ID)\s*[!=]==?/;
 const namesClassic = (text: string): boolean => /["'/]classic\/|classicLayout/.test(text) || CLASSIC_IN_USE.test(text);
 
 /** The files outside `id`'s folder that name it. */
@@ -36,6 +40,8 @@ const folders = readdirSync(`${SRC}table-layouts`, { withFileTypes: true })
 describe("a table layout can be taken out by deleting its folder and its line in the list", () => {
   it("lists every layout folder once, and no layout without one", () => {
     expect(TABLE_LAYOUTS.map((entry) => entry.id).sort()).toEqual([...folders].sort());
+    // `names` looks for every spelling of a name written this way.
+    for (const id of folders) expect(id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
   });
 
   it("names no layout outside its own folder and the list", () => {
@@ -67,6 +73,7 @@ describe("a table layout can be taken out by deleting its folder and its line in
       ["scenes/a.ts", "if (layout === faceOff)"],
       ["scenes/b.ts", "// only on the Face-off table"],
       ["scenes/face-off-art.ts", ""],
+      ["scenes/j.ts", "new MCFaceOffMat()"],
       ["scenes/c.ts", "a classic scrollbar; the interface offers it"],
       ["scenes/i.ts", "interfaceOffer, replayMatchup"],
       ["art/face-off.webp", ""],
@@ -74,6 +81,7 @@ describe("a table layout can be taken out by deleting its folder and its line in
       ["view/e.ts", 'if (saved === "classic") hideTabs();'],
       ["view/f.ts", "if (id !== DEFAULT_TABLE_LAYOUT_ID) hideTabs();"],
       ["view/g.ts", 'case "classic":'],
+      ["view/k.ts", 'if ("classic" === saved) hideTabs();'],
       ["view/h.ts", "const saved = stored ?? DEFAULT_TABLE_LAYOUT_ID;"],
       ["table-layouts/face-off/layout.ts", "faceOff"],
       [LIST, "face-off classicLayout"],
@@ -82,9 +90,16 @@ describe("a table layout can be taken out by deleting its folder and its line in
       "scenes/a.ts",
       "scenes/b.ts",
       "scenes/face-off-art.ts",
+      "scenes/j.ts",
       "art/face-off.webp",
     ]);
     expect(filesNaming("playmat", files)).toEqual([]);
-    expect(filesNaming(DEFAULT_TABLE_LAYOUT_ID, files)).toEqual(["view/d.ts", "view/e.ts", "view/f.ts", "view/g.ts"]);
+    expect(filesNaming(DEFAULT_TABLE_LAYOUT_ID, files)).toEqual([
+      "view/d.ts",
+      "view/e.ts",
+      "view/f.ts",
+      "view/g.ts",
+      "view/k.ts",
+    ]);
   });
 });

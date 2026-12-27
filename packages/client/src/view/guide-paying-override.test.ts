@@ -70,10 +70,10 @@ describe("payingOverrideFor", () => {
   });
 
   test("no doThisSmallScreen set: still null on a small screen before the card is the subject", () => {
-    const { doThisSmallScreen: _unused, ...copyWithoutTabbed } = STEP_WITH_PAY_WITH.copy;
-    const noTabbedCopy: LessonStep = { ...STEP_WITH_PAY_WITH, copy: copyWithoutTabbed };
+    const { doThisSmallScreen: _unused, ...copyWithoutIt } = STEP_WITH_PAY_WITH.copy;
+    const withoutSmallScreenCopy: LessonStep = { ...STEP_WITH_PAY_WITH, copy: copyWithoutIt };
     expect(
-      payingOverrideFor(noTabbedCopy, SUBJECT_INSTANCE, resolved(ONE_PAYER, PAYER_INSTANCE), null, true),
+      payingOverrideFor(withoutSmallScreenCopy, SUBJECT_INSTANCE, resolved(ONE_PAYER, PAYER_INSTANCE), null, true),
     ).toBeNull();
   });
 

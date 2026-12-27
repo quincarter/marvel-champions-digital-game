@@ -77,8 +77,9 @@ default and the fallback for a saved choice that is gone or cannot be loaded.
   in the client's or `@mc/ui`'s `src/` names it, so shared code asks what a layout can do, never which one it is.
 - **`tabbed` and `smallScreen` are two questions.** `BoardLayout.tabbed` is whether this layout keeps its zones behind
   tabs. `BoardLayout.smallScreen` (or `isSmallScreen(formFactor)` before there is a layout) is whether the screen is a
-  phone or a portrait tablet, whatever the layout: thumbnail cards that open before they play, no hover, no key hints,
-  and a log that covers the table.
+  phone or a portrait tablet, whatever the layout: thumbnail cards that open before they play, no key
+  hints, and a log that covers the table. It says nothing about hover, which a landscape tablet lacks too
+  (`hoverArea` in `view/card-hover.ts`).
 - **Classic's positions are recorded** in `classic/classic-positions.txt`, for 17 screen sizes. A changed line is a
   zone that moved on every player's table.
 

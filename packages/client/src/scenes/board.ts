@@ -2732,8 +2732,7 @@ export class BoardScene extends Phaser.Scene {
     };
 
     // The table felt, then whatever the layout and the scenario lay on it.
-    paintDotGrid(this, { x: 0, y: 0, width, height }, "ink", dotGrid.onInk);
-    currentTableLayout().drawGround?.(this, layout);
+    this.#drawTableGround(layout, { x: 0, y: 0, width, height });
     this.#scenery?.drawUnder(viewport, this.#drawnGame);
 
     const { zones } = layout;
@@ -4681,6 +4680,12 @@ export class BoardScene extends Phaser.Scene {
     if (this.#peek?.pointer === pointer) this.#endPeek();
   };
 
+  /** The felt in `area`, and what the table layout lays on it there. */
+  #drawTableGround(layout: BoardLayout, area: Rect): void {
+    paintDotGrid(this, area, "ink", dotGrid.onInk);
+    currentTableLayout().drawGround?.(this, layout, area);
+  }
+
   /**
    * The ground and the input shield of the pinned bands on a scrolling table: scrolled content passes under the chrome
    * (and the phone's tab row) above the window and the hand and action bar below it. Opaque, so nothing shows through,
@@ -4698,7 +4703,7 @@ export class BoardScene extends Phaser.Scene {
     for (const band of bands) {
       if (band.height <= 0) continue;
       this.add.graphics().fillStyle(surface.ink.hex, 1).fillRect(band.x, band.y, band.width, band.height);
-      paintDotGrid(this, band, "ink", dotGrid.onInk);
+      this.#drawTableGround(layout, band);
       this.add.zone(band.x, band.y, band.width, band.height).setOrigin(0, 0).setInteractive();
     }
     setTapOccluders(this, bands);

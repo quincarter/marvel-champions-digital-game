@@ -31,7 +31,7 @@ export function choicePeekBannerLayout(
 ): ChoicePeekBannerLayout {
   const phone = formFactor === "phone" || formFactor === "phoneLandscape";
   const screen = peekViewportClearOf(viewport, docked);
-  const top = Math.max(screen.y, viewport.y + peekTopClear(formFactor));
+  const top = Math.max(screen.y, viewport.y + peekTopClear(viewport));
   const bottom = screen.y + screen.height - INSET;
   const area: Rect = {
     x: screen.x + INSET,

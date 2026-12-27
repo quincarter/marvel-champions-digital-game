@@ -12,7 +12,6 @@ const classic = currentTableLayout();
 
 /** A layout that shows every zone at once at any size: Classic's long table, on a phone too. */
 const untabbed: TableLayout = {
-  tabRailHeight: () => 0,
   place: (input) => classic.place({ ...input, formFactor: "desktop" }),
 };
 const entry = (id: string, load: TableLayoutEntry["load"]): TableLayoutEntry => ({ id, load });
@@ -51,15 +50,6 @@ describe("choosing a table layout", () => {
 describe.each(TABLE_LAYOUTS.map((listed) => listed.id))("what the shared table counts on from %s", (id) => {
   const SMALL: Rect[] = [PHONE, { ...PHONE, width: 820, height: 1180 }, { ...PHONE, width: 860, height: 360 }];
 
-  it("says how much height its tab rail takes under the title bar", async () => {
-    expect(await chooseTableLayout(id)).toBe(id);
-    for (const screen of [...SMALL, DESKTOP]) {
-      const { formFactor, zones } = boardLayout(screen, { playerCount: 2 });
-      const under = zones.tabs && zones.tabs.width > zones.tabs.height ? zones.tabs.height : 0;
-      expect(currentTableLayout().tabRailHeight(formFactor), formFactor).toBe(under);
-    }
-  });
-
   it("gives an open log the table's place on a small screen, with nothing left under it", async () => {
     expect(await chooseTableLayout(id)).toBe(id);
     for (const screen of SMALL) {
@@ -93,9 +83,23 @@ describe("a small screen without tabs", () => {
   });
 
   it("leaves no room for a tab rail above a banner", async () => {
-    const withRail = peekTopClear("phone");
+    const withRail = peekTopClear(PHONE);
     await chooseTableLayout("open", [entry("open", async () => untabbed)]);
-    expect(peekTopClear("phone")).toBeLessThan(withRail);
+    expect(peekTopClear(PHONE)).toBeLessThan(withRail);
+  });
+
+  it("leaves none either for a rail along the bottom", async () => {
+    const low: TableLayout = {
+      place: (input) => {
+        const placed = classic.place(input);
+        const { tabs, hand } = placed.zones;
+        return { ...placed, zones: { ...placed.zones, tabs: tabs && { ...tabs, y: hand.y - tabs.height } } };
+      },
+    };
+    const withRail = peekTopClear(PHONE);
+    await chooseTableLayout("low", [entry("low", async () => low)]);
+    expect(boardLayout(PHONE, { playerCount: 1 }).tabbed).toBe(true);
+    expect(peekTopClear(PHONE)).toBeLessThan(withRail);
   });
 
   it("has a lesson point at the zone where it is, with no tab to switch to", async () => {

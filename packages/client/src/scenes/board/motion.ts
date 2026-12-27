@@ -524,7 +524,7 @@ export class BoardMotion {
     const phone = formFactor === "phone" || formFactor === "phoneLandscape";
     const layout = millStripLayout(
       area,
-      peekTopClear(formFactor),
+      peekTopClear({ x: 0, y: 0, width: scene.scale.gameSize.width, height: scene.scale.gameSize.height }),
       reveal.discarded.length,
       reveal.toHand.length,
       phone,

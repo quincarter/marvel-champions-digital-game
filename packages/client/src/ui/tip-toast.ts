@@ -80,7 +80,8 @@ export class McTipToast {
   /**
    * Redraws the toast for `content` at its fixed placement (`view/tip-toast-model.ts#tipToastRectOf`). `handRect`
    * is the board's own hand zone this frame (always present); `playAreaRect` is the board's own play area zone,
-   * read only when `smallScreen` is false. A small screen draws it narrower and with less padding (this module's own header).
+   * read only when `smallScreen` is false. A small screen draws it narrower and with less
+   * padding (this module's own header).
    */
   update(
     content: McTipToastContent,

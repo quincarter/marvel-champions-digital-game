@@ -153,12 +153,12 @@ export type ZoneName =
   | "team"
   /** Encounter deck and discard. */
   | "encounter"
-  /** The game log, on a small screen while it is open. The long table docks it beside the table (`view/log-dock.ts`). */
+  /** The game log, on a small screen while it is open. Elsewhere it docks beside the table (`view/log-dock.ts`). */
   | "log"
   | "hand"
   | "actionBar";
 
-/** Where each zone is, null where this layout does not show it. The title bar, the hand and the action bar always are. */
+/** Where each zone is, or null where it is not shown. The title bar, the hand and the action bar always are. */
 export type Zones = Record<ZoneName, Rect | null> & Record<"chrome" | "hand" | "actionBar", Rect>;
 
 export interface BoardLayout {
@@ -401,8 +401,8 @@ export const actionBarHeight = (formFactor: FormFactor): number =>
 
 /**
  * Whether a viewport is a small screen: a phone either way up, or a tablet in portrait, held in the hand and touched
- * rather than hovered. Cards are thumbnails there, a side panel has no room beside the table, and no key or button hints
- * are drawn. This is about the screen alone. Whether the table keeps its zones behind tabs is the table layout's to say
+ * rather than hovered. Cards are thumbnails there, a side panel has no room beside the table, and no key or button
+ * hints are drawn. This is about the screen alone. Whether the table keeps its zones behind tabs is the table layout's to say
  * (`BoardLayout.tabbed`), and a layout may well show a small screen without any.
  */
 export const isSmallScreen = (formFactor: FormFactor): boolean =>

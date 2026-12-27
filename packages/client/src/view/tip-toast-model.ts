@@ -9,10 +9,10 @@
  * placements, both computed from real zone rects so the toast can never land on top of a control:
  *
  *  - **Desktop, tablet landscape (not small-screen): the lower-right of the play area**, pinned above the hand row —
- *    `playAreaRect`'s own bottom edge already sits a gutter above `handRect` on the long table, and the play area never shares a row with the log, the encounter deck/discard or the
- *    action bar (those live in the villain band, above the player band, or the action bar strictly below the
- *    hand) — so anchoring inside `playAreaRect` is clear of all four by construction, not by a clamp against each
- *    one individually.
+ *    `playAreaRect`'s own bottom edge already sits a gutter above `handRect` on the long table, and
+ *    the play area never shares a row with the log, the encounter deck/discard or the action bar (those live in the
+ *    villain band, above the player band, or the action bar strictly below the hand) — so anchoring inside
+ *    `playAreaRect` is clear of all four by construction, not by a clamp against each one individually.
  *  - **Phone, tablet portrait (small-screen): just above the hand strip**, spanning `handRect`'s own width rather than
  *    the villain-band zones behind whichever tab happens to be open (those can legitimately still show through
  *    partially — the brief only promises the hand stays visible and tappable, not that every zone on the current
@@ -32,7 +32,7 @@ export interface TipToastLayoutInput {
   readonly handRect: Rect;
   /**
    * The board's own play area zone rect this frame — only read when `smallScreen` is false. Null falls back to the
-   * viewport (a defensive floor; `longTableZones` always returns one).
+   * viewport: Classic's long table always places one, another table layout may not.
    */
   readonly playAreaRect: Rect | null;
   readonly width: number;
@@ -58,8 +58,8 @@ export function tipToastRectOf(input: TipToastLayoutInput): Rect {
   const minX = area.x + GUTTER;
   const maxX = area.x + area.width - GUTTER - width;
   const x = clamp(maxX, minX, maxX);
-  // Bottom-right of the play area, but never lower than a gutter above the hand — the play area's own bottom
-  // edge already clears the hand in every `longTableZones` layout, so this is a defensive floor, not the usual case.
+  // Bottom-right of the play area, but never lower than a gutter above the hand. On Classic's long table the play
+  // area's own bottom edge already clears the hand; another table layout may place it otherwise.
   const bottomLimit = Math.min(area.y + area.height, handRect.y - HAND_GAP);
   const maxY = bottomLimit - height;
   const y = clamp(maxY, minY, maxY);

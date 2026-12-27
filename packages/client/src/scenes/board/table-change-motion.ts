@@ -350,7 +350,7 @@ export class TableChangeMotion {
     const panelWidth = Math.round(Math.min(area.width - 12, Math.max(rowWidth, phone ? 230 : 300) + 2 * pad));
     const panel: Rect = {
       x: Math.round(area.x + (area.width - panelWidth) / 2),
-      y: Math.round(area.y + peekTopClear(formFactor)),
+      y: Math.round(area.y + peekTopClear(view.layout.viewport)),
       width: panelWidth,
       height: pad * 2 + titleHeight + cardHeight + nameHeight,
     };

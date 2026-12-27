@@ -1,8 +1,8 @@
 /**
  * Classic: today's table, and the one every other layout falls back to.
  *
- *  - `Board - Long Table` (desktop, tablet landscape): a villain band across the top, the player band under it, hand and
- *    action bar at the bottom.
+ *  - `Board - Long Table` (desktop, tablet landscape): a villain band across the top, the player band under it, hand
+ *    and action bar at the bottom.
  *  - `Board - Phone` (phones, tablet portrait): one zone at a time, chosen by a tab rail, with the hand and action bar
  *    fixed at the thumb on every tab.
  *
@@ -15,7 +15,6 @@ import { hit } from "../../tokens.js";
 import {
   actionBarHeight,
   CHROME_HEIGHT,
-  formFactorFor,
   GUTTER,
   isSmallScreen,
   PHONE_LANDSCAPE_RAIL_WIDTH,
@@ -31,13 +30,11 @@ import {
 import type { PlacedZones, TableLayout } from "../table-layout.js";
 
 export const classicLayout: TableLayout = {
-  // A phone on its side has the rail down the left (`phoneLandscapeZones`).
-  tabRailHeight: (formFactor) => (isSmallScreen(formFactor) && formFactor !== "phoneLandscape" ? hit.target : 0),
   place: ({ formFactor, area, viewport, options }) =>
     formFactor === "phoneLandscape"
       ? phoneLandscapeZones(area, options, viewport)
       : isSmallScreen(formFactor)
-        ? phoneZones(area, options, viewport)
+        ? phoneZones(formFactor, area, options, viewport)
         : longTableZones(area, formFactor, options, viewport),
 };
 
@@ -55,9 +52,13 @@ export const classicLayout: TableLayout = {
  * thing: "Me" is the identity panel with the play area under it, and "Enemies"
  * carries the encounter deck and discard in a strip above the enemies.
  */
-function phoneZones(viewport: Rect, options: LayoutOptions, fullViewport: Rect = viewport): PlacedZones {
+function phoneZones(
   // A tablet in portrait uses this layout too, with its own gutters and chrome.
-  const formFactor = formFactorFor(viewport.width, viewport.height);
+  formFactor: FormFactor,
+  viewport: Rect,
+  options: LayoutOptions,
+  fullViewport: Rect,
+): PlacedZones {
   const gutter = GUTTER[formFactor];
   const chromeHeight = CHROME_HEIGHT[formFactor] + (options.chromeExtra ?? 0);
   const tabsHeight = hit.target;

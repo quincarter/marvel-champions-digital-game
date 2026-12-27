@@ -10,8 +10,8 @@
  */
 import { t } from "../i18n/translate.js";
 import { hit } from "../tokens.js";
-import { currentTableLayout } from "../table-layouts/index.js";
-import { CHROME_HEIGHT, type FormFactor, type Rect } from "./layout.js";
+import { boardLayout } from "../table-layouts/board-layout.js";
+import type { Rect } from "./layout.js";
 
 export type PeekEdge = "top" | "bottom";
 
@@ -66,8 +66,11 @@ export function setPeekBarGrowth(px: number): void {
 }
 
 /** The top of the free band on a full-screen sheet: under the title bar, and the tab rail where one runs under that. */
-export function peekTopClear(formFactor: FormFactor): number {
-  return CHROME_HEIGHT[formFactor] + barGrowth + currentTableLayout().tabRailHeight(formFactor) + 4;
+export function peekTopClear(viewport: Rect): number {
+  const { chrome, tabs } = boardLayout(viewport, { playerCount: 1 }).zones;
+  // A rail down the side, or along the bottom, takes none of the room at the top.
+  const under = tabs && tabs.width > tabs.height && tabs.y === chrome.y + chrome.height ? tabs.height : 0;
+  return chrome.height + under + barGrowth + 4;
 }
 
 /**

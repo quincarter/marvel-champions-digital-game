@@ -9,7 +9,7 @@
  *    would leave the screen, like the MENU glyph.
  *  - A hanging glyph is never drawn over another object (a card, a pile, a panel): if its spot overlaps one, nothing
  *    is drawn at all.
- *  - Glyphs are for desktop and tablet landscape only, never the small-screen phone layouts.
+ *  - Glyphs are for desktop and tablet landscape only, never a small screen.
  *
  * `ui/glyph-hints.ts` draws what these functions place.
  */
@@ -219,6 +219,6 @@ export const zonesHintFits = (x: number, noteLeft: number | null, percent = 100)
 export const cancelLabel = (hinted: boolean, glyphSet: "keyboard" | "pad" | null): string =>
   hinted && glyphSet === null ? "Cancel · Esc" : "Cancel";
 
-/** The same rule by form factor, for scenes without the board's `smallScreen` (the decision popup, the villain phase). */
+/** The same rule by form factor, for scenes without the board's `smallScreen` (decision popup, villain phase). */
 export const glyphsFitFormFactor = (formFactor: string): boolean =>
   formFactor === "desktop" || formFactor === "tabletLandscape";
