@@ -2582,7 +2582,7 @@ function drawLiveSeat(
   const rightColumn = 58;
   const offsets = seatLineOffsets(row.height);
   const hp = seat.hp ? `${seat.hp.current}/${seat.hp.max} HP` : "\u2014";
-  const form = seat.form === "hero" ? "Hero" : "Alter-ego";
+  const form = t(seat.form === "hero" ? "board.subtitle.hero" : "board.subtitle.alterEgo");
   if (rowStyle === "one-line") {
     // No room for a second line: the name left, and what matters most (turn marker, HP) on the right. An encounter card
     // on the hero (the Power Stone) is named too, where the hero's own name keeps its room.
@@ -2632,7 +2632,11 @@ function drawLiveSeat(
   // Where both do not fit, the statuses win: they change what the hero can do next.
   const statuses = seat.statuses.map((entry): string => entry.status);
   const flags = row.height < 52 ? [[...attached, ...statuses], statuses].filter((words) => words.length > 0) : [];
-  const candidates = [`${form} \u00b7 ${hp} \u00b7 ${seat.handCount} cards`, `${form} \u00b7 ${hp}`, hp];
+  const candidates = [
+    `${form} \u00b7 ${hp} \u00b7 ${tPlural("board.playArea.cards", seat.handCount)}`,
+    `${form} \u00b7 ${hp}`,
+    hp,
+  ];
   const withFlags = flags.flatMap((words) => candidates.map((candidate) => [...words, candidate].join(" \u00b7 ")));
   for (const candidate of [...withFlags, ...candidates]) {
     detail.setText(candidate.toUpperCase());
@@ -2645,7 +2649,7 @@ function drawLiveSeat(
       scene,
       row.x + row.width - 6 - tokenReserve - lineReserve,
       row.y + offsets.detail,
-      "turn done",
+      t("board.seatDone"),
       typeRole.label,
       signal.heal.hex,
       ink.body,

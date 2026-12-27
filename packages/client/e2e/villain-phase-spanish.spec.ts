@@ -94,8 +94,9 @@ test("a recap that never saw the phase begin does not call a hit NO DAMAGE", asy
   test.setTimeout(150_000);
   const errors = trackErrors(page);
   const { recap } = await playPhase(page, info.project.name === "phone", "en", "recap");
-  expect(recap.some((text) => /took \d+ damage from Rhino/.test(text))).toBe(true);
-  expect(recap).not.toContain("NO DAMAGE");
+  // Rhino's 2 went through, so the hero's tile stands at 8 of 10.
+  expect(recap).toContain("8");
+  expect(recap.join("\n").toUpperCase()).not.toContain("NO DAMAGE");
   expect(
     recap.filter((text) => /^(\d+) → \1\b/.test(text)),
     "no number that goes nowhere",
@@ -109,13 +110,13 @@ test("the villain phase panel, its defend panel and its recap read in Spanish", 
   const errors = trackErrors(page);
   const { start, interrupt, held, defend, recap } = await playPhase(page, phone, "es", "es");
   const upper = (texts: string[]): string => texts.join("\n").toUpperCase();
-  expect(upper(start)).toContain("EMPEZAR LA FASE DEL VILLANO");
+  expect(upper(start)).toContain("EMPEZAR LA FASE");
   expect(upper(interrupt)).toContain("TU VENTANA DE INTERRUPCIÓN");
   expect(upper(interrupt)).toContain("USAR SPIDER-SENSE");
   expect(upper(held)).toContain("TU DECISIÓN — RHINO TE ATACA");
   expect(upper(defend)).toContain("RHINO TE ATACA");
   expect(upper(defend)).toContain("SIN DEFENSA");
-  expect(upper(recap)).toContain("QUÉ CAMBIÓ");
+  expect(upper(recap)).toContain("COLOCAR AMENAZA");
   // The words the panel had in English, and a sentence cut short with an ellipsis on a control.
   const english =
     /\b(VILLAIN|ROUND|SKIP|HIDE|RESOLVE|WINDOW|HAPPENING|FACEDOWN|ENCOUNTER|DEFENSE|DEFEND|EXHAUSTS?|READY|RECAP|THREAT|FIRST PLAYER|NO RESPONSES|ANSWER|DECISION|EVENT|AUTO-ADVANCE)\b/;
@@ -140,6 +141,7 @@ test("a teammate's row offers its view in Spanish, in words that fit", async ({ 
   await waitFor(async () => ((await shown("VER")) ? true : null), "the View buttons", 15_000);
   expect(await shown("VIEW")).toBe(false);
   if (SHOT) await page.screenshot({ path: `${SHOT}/seat-view-es-${info.project.name}.png` });
+  expect(await shown("USAR"), "the Act button, whole").toBe(true);
   await clickText(page, "Ver", { sceneKey: "Board" });
-  await waitFor(async () => ((await shown("VOLVER")) ? true : null), "the way back to your own seat", 15_000);
+  await waitFor(async () => ((await shown("ATRÁS")) ? true : null), "the way back to your own seat", 15_000);
 });

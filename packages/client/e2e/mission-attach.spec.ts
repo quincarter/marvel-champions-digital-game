@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, focusRect, installPageHelpers, pressAt, settle, trackPageErrors, waitFor } from "./helpers.js";
 import { gameFacts, type Rect } from "./wave6-helpers-b.js";
+import { SHOT } from "./x-men-helpers.js";
 
 /**
  * The Mission dev game with one more minion engaged, so a Spider-Tracer has two places to go: that one, and the
@@ -47,7 +48,7 @@ async function missionGame(page: Page): Promise<{ tracer: string; resource: stri
     const held = (name: string) => seat.hand.find((id: string) => of(id).name === name) as string;
     return { tracer: held("Spider-Tracer"), resource: held("The Power of Justice"), away };
   });
-  await waitFor(() => boardRect(page, `card:${ids.tracer}`), "the Tracer in hand", 30_000);
+  await waitFor(() => focusRect(page, `card:${ids.tracer}`), "the Tracer in hand", 30_000);
   await settle(page);
   return ids;
 }
@@ -61,8 +62,7 @@ const press = async (page: Page, key: string): Promise<void> => {
 };
 
 /** The upgrade used to land on whichever host the engine tried first, not on the one the player had picked. */
-test("an upgrade aimed at the mission's minion is attached to that minion once paid for", async ({ page }, info) => {
-  test.skip(info.project.name === "phone", "a phone shows the mission's cards on their own tab");
+test("an upgrade aimed at the mission's minion is attached to that minion once paid for", async ({ page }) => {
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
   const { tracer, resource, away } = await missionGame(page);
@@ -72,5 +72,6 @@ test("an upgrade aimed at the mission's minion is attached to that minion once p
   await press(page, "bar:0");
   const host = () => gameFacts<string | null>(page, `(s) => s.game.instances["${tracer}"].attachedTo ?? null`);
   expect(await waitFor(host, "the Tracer is attached")).toBe(away);
+  if (SHOT) await page.screenshot({ path: `${SHOT}/mission-attach.png` });
   expect(errors).toEqual([]);
 });

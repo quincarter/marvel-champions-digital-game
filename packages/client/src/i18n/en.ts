@@ -5997,6 +5997,7 @@ export const en = {
   "board.seatView": "View",
   "board.seatBack": "Back",
   "board.seatAct": "Act",
+  "board.seatDone": "turn done",
   // The defend decision: the docked panel and the full sheet.
   "defend.noDamage": "No damage",
   "defend.damage": "{n} damage",
