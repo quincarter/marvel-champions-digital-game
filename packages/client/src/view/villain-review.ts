@@ -89,17 +89,18 @@ const SIDE_TAG_ROOM = 48;
  * (#1375). With too little of the play area in view the handle hides (null) rather than sit over the zones beside it,
  * which are not kept clear of it; B / N and View still reopen the recap. With no play area on this tab (another phone
  * tab, whose content is all kept clear of it), the whole table window. Where the villain is a whole side of the table
- * and stands beside the play area, his picture: under his tag and above his name and numbers.
+ * and stands beside the play area, his picture: under his tag and above what is written
+ * over it, from `stackTop` down (his name and numbers, and any notes).
  */
 export function reviewHandleBand(
   playArea: Rect | null,
   tableWindow: Rect,
-  villainSide?: TableSide,
+  villain?: { readonly side: TableSide; readonly stackTop: number },
 ): { readonly top: number; readonly bottom: number } | null {
   const windowBottom = tableWindow.y + tableWindow.height;
-  if (villainSide && playArea && villainSide.rect.y + villainSide.rect.height > playArea.y) {
-    const top = Math.max(villainSide.rect.y + SIDE_TAG_ROOM, tableWindow.y);
-    const bottom = Math.min(villainSide.info.y, windowBottom);
+  if (villain && playArea && villain.side.rect.y + villain.side.rect.height > playArea.y) {
+    const top = Math.max(villain.side.rect.y + SIDE_TAG_ROOM, tableWindow.y);
+    const bottom = Math.min(villain.stackTop - 8, windowBottom);
     return bottom - top >= MIN_PLAY_BAND ? { top, bottom } : null;
   }
   if (!playArea) return { top: tableWindow.y, bottom: windowBottom };

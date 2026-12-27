@@ -58,6 +58,7 @@ import {
   type Point,
   type SideBlock,
 } from "../../view/side-panel-layout.js";
+import { sidePileParts } from "../../view/dealt-pile.js";
 import { tableGame } from "../../view/table-game.js";
 import { panelRings, ringDiameterFor } from "../../view/team-up-layout.js";
 import { TUCKED_HEADER_HEIGHT, tuckedRowLayout } from "../../view/tucked-row-layout.js";
@@ -84,7 +85,8 @@ import {
   watchedFirst,
   type LeadChip,
 } from "./character-panel.js";
-import type { BoardDrawContext } from "./context.js";
+import { pileKey, type BoardDrawContext } from "./context.js";
+import { drawDealtParts } from "./dealt-pile.js";
 import { boardTokenSize } from "./first-player-token.js";
 import { dimAlpha, targetState } from "./selection.js";
 import { addTapTarget } from "./tap-target.js";
@@ -99,8 +101,8 @@ export interface DrawSideOptions {
   readonly statsElsewhere?: boolean;
   /** Word chips among several villains ("ACTIVE", "ORDER 2"), shown with the status pills. */
   readonly leadChips?: readonly LeadChip[];
-  /** A pile in the side's top inner corner: the tag and the Team-Up rings leave it its width. */
-  readonly cornerPile?: Rect;
+  /** The facedown encounter cards dealt to this seat, piled in the side's top inner corner. */
+  readonly dealt?: readonly InstanceId[];
   /** What the layout paints over the sides' feet (its bars): the side takes no press or ring there. */
   readonly covers?: readonly Rect[];
 }
@@ -171,9 +173,11 @@ export function drawSide(
 
   // The hero's corner is where the first player token is set down (`first-player-token.ts`).
   const tokenRoom = kind === "hero" ? Math.round(boardTokenSize(hit) * 0.92) : 0;
-  const pileRoom = options.cornerPile ? options.cornerPile.width + 6 : 0;
-  const tagBottom = drawCornerTag(ctx, side, sideTagOf(panel.subtitle, kind), dim, tokenRoom, pileRoom);
-  const ceiling = tagBottom + 4;
+  const tag = drawCornerTag(ctx, side, sideTagOf(panel.subtitle, kind), dim, tokenRoom);
+  const pile = sidePileParts(side, tag);
+  // Nothing is written beside the pile: it would run under it, and lose its presses to it.
+  const pileFoot = options.dealt?.length ? pile.rect.y + pile.rect.height : 0;
+  const ceiling = Math.max(tag ? tag.y + tag.height : rect.y, pileFoot) + 4;
 
   const tiles = options.statsElsewhere ? [] : panel.stats.filter((tile) => tile.label !== "HP");
   const sizes = sideSizes(
@@ -226,6 +230,7 @@ export function drawSide(
     blocks,
   });
 
+  ctx.frame.sideStackTops.set(id, plan.top);
   paintShade(shade, side, plan.top, pictureFoot, groundColor);
 
   name.setPosition(align === "left" ? info.x : info.x + info.width - name.width, plan.name.y);
@@ -282,7 +287,7 @@ export function drawSide(
     const free: Rect = {
       x: info.x,
       y: ceiling,
-      width: info.width - pileRoom,
+      width: info.width,
       height: Math.max(0, plan.top - 4 - ceiling),
     };
     const slots = panelRings(
@@ -298,6 +303,11 @@ export function drawSide(
   }
   for (const tap of taps) tap();
   moreTap?.();
+  if (options.playerId) {
+    // Where a dealt card's flight lands, pile drawn or not (`motion.ts#pileAnchor` reads this first).
+    ctx.frame.pileRects.set(pileKey("dealt", options.playerId), pile.rect);
+    drawDealtParts(ctx, pile, options.playerId, options.dealt ?? []);
+  }
 }
 
 /** A side has room for one name: the hero's face alone, without the other face's in brackets. */
@@ -444,20 +454,13 @@ function slanted(scene: Phaser.Scene, at: Rect, fill: number, dim: number): Phas
   return g;
 }
 
-/** "Stage II", or the hero's aspect, at the outer top corner, `inset` further in and short of `taken` at the other. Returns its foot. */
-function drawCornerTag(
-  ctx: BoardDrawContext,
-  side: TableSide,
-  words: string,
-  dim: number,
-  inset: number,
-  taken: number,
-): number {
+/** "Stage II", or the hero's aspect, at the outer top corner, `inset` further in. Returns where, or null with no words. */
+function drawCornerTag(ctx: BoardDrawContext, side: TableSide, words: string, dim: number, inset: number): Rect | null {
   const { scene } = ctx;
   const { rect } = side;
-  if (words === "") return rect.y;
+  if (words === "") return null;
   const caption = label(scene, 0, 0, words, typeRole.rowTitle, surface.paper.hex, dim);
-  const room = rect.width - side.lean.by - 16 - inset - taken;
+  const room = rect.width - side.lean.by - 16 - inset;
   // Two lines before anything is cut: what the tag says is said nowhere else on the side.
   if (caption.width > room - 18) {
     caption.setText(twoLineTag(caption.text)).setAlign(side.lean.edge === "right" ? "left" : "right");
@@ -473,7 +476,7 @@ function drawCornerTag(
   slanted(scene, at, surface.ink.hex, dim);
   scene.children.bringToTop(caption);
   caption.setPosition(at.x + 9, at.y + (at.height - caption.height) / 2);
-  return at.y + at.height;
+  return at;
 }
 
 function pillsOf(ctx: BoardDrawContext, panel: CharacterPanel, leadChips: readonly LeadChip[]): readonly Pill[] {

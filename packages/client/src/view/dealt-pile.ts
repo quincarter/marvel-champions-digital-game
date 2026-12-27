@@ -10,7 +10,14 @@
 
 import type { GameEvent, GameState, InstanceId } from "@mc/engine";
 import type { CardHistoryLog } from "./card-history.js";
-import { CARD_ASPECT, PANEL_TEXT_INSETS, PANEL_TEXT_MIN_WIDTH, type Rect, type TableSide } from "./layout.js";
+import {
+  CARD_ASPECT,
+  PANEL_TEXT_INSETS,
+  PANEL_TEXT_MIN_WIDTH,
+  rectsOverlap,
+  type Rect,
+  type TableSide,
+} from "./layout.js";
 import { cardName } from "./names.js";
 import { innerEdgeAt } from "./side-panel-layout.js";
 
@@ -91,12 +98,21 @@ function pileOf(front: Rect): DealtPileParts {
   };
 }
 
-/** The pile on a character drawn as a whole side of the table: its top inner corner, clear of the slant and the face. */
-export function sidePileParts(side: TableSide): DealtPileParts {
+/**
+ * The pile on a character drawn as a whole side of the table: its top inner corner, clear of the slant and the face.
+ * Under `tag`, the side's corner tag, where the two would touch: the tag is never cut for it.
+ */
+export function sidePileParts(side: TableSide, tag: Rect | null = null): DealtPileParts {
+  const beside = sidePileAt(side, side.rect.y + 8);
+  return tag && rectsOverlap({ ...tag, x: tag.x - 6, width: tag.width + 12 }, beside.rect)
+    ? sidePileAt(side, tag.y + tag.height + 4)
+    : beside;
+}
+
+function sidePileAt(side: TableSide, y: number): DealtPileParts {
   const { rect, lean } = side;
   const height = Math.round(Math.max(34, Math.min(64, rect.height * 0.2)));
   const width = Math.round(height * CARD_ASPECT);
-  const y = rect.y + 8;
   const foot = y + REAR_OFFSET + height + CHIP_HEIGHT / 2;
   const x =
     lean.edge === "right"
