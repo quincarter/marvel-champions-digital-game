@@ -5,6 +5,7 @@
  */
 
 import { CHROME_HEIGHT, scaledHand, scaleOf, type Rect, type TableSides } from "../../view/layout.js";
+import { replayStrip } from "../../view/replay-transport-model.js";
 import type { PlacedZones, PlaceInput } from "../table-layout.js";
 
 const EDGE = 6;
@@ -37,15 +38,22 @@ const clamp = (low: number, value: number, high: number): number => Math.round(M
 /** Held sideways by its shape, not its form factor: an iPhone SE's 667 by 375 is no wider than a phone. */
 export const isSideways = (viewport: Rect): boolean => viewport.width > viewport.height;
 
-export const smallZones = (input: PlaceInput): PlacedZones =>
-  isSideways(input.viewport) ? sideways(input) : upright(input);
+export function smallZones(input: PlaceInput): PlacedZones {
+  const onSide = isSideways(input.viewport);
+  const place = onSide ? sideways : upright;
+  if (!input.options.replay || input.options.replayBar) return place(input);
+  // A replay's controls want the width of the screen: they take its foot, and the table the room over them.
+  const { bar, above } = replayStrip(input.area, onSide);
+  const placed = place({ ...input, area: above });
+  return { ...placed, zones: { ...placed.zones, actionBar: bar } };
+}
 
 function upright({ formFactor, area, viewport, options }: PlaceInput): PlacedZones {
   const foot = options.villainFoot ?? 0;
   const chrome: Rect = { ...viewport, height: CHROME_HEIGHT[formFactor] + (options.chromeExtra ?? 0) };
   const bottom = area.y + area.height;
   // A replay has its own transport, and the villain phase its own buttons: neither needs this row.
-  const barHeight = options.replayBar ? 0 : Math.max(0, BAR.upright - foot);
+  const barHeight = options.replay || options.replayBar ? 0 : Math.max(0, BAR.upright - foot);
   const basicsWidth = Math.round(area.width * 0.5);
   const actionBar: Rect = {
     x: area.x + basicsWidth,
@@ -138,7 +146,7 @@ function sideways({ area, viewport, options }: PlaceInput): PlacedZones {
   const top = chrome.y + chrome.height + (options.replayBar ?? 0);
   const bottom = area.y + area.height;
   const right = area.x + area.width;
-  const strip = options.replayBar ? 0 : Math.max(0, BAR.sideways - (options.villainFoot ?? 0));
+  const strip = options.replay || options.replayBar ? 0 : Math.max(0, BAR.sideways - (options.villainFoot ?? 0));
 
   const sideWidth = clamp(124, area.width * 0.2, 200);
   const lean = Math.round(sideWidth / 7);

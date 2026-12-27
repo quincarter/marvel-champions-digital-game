@@ -43,6 +43,7 @@ import {
   SMALL_PILL,
   STACK_GAP,
   aimCrop,
+  besideName,
   besidePile,
   chipRow,
   clearOfFoot,
@@ -330,11 +331,17 @@ export function drawSide(
   // Everything with a press of its own comes after the side's, so it wins the pointer over it.
   if (rings && seatBadges.length > 0) {
     const gap = Math.max(0, plan.top - 4 - ceiling);
+    // A low side with no gap between the corner and the words has them beside its name or the pile dealt there, or not
+    // at all: everything else on it is something to read.
+    const lowRoom = (): Rect | null => {
+      const inner = rect.x + tokenRoom;
+      if (crowded) return null;
+      if (pileFoot > 0) return besidePile(info, pile.rect, tag, inner, MIN_RING);
+      const top = tag ? tag.y + tag.height : rect.y;
+      return besideName(info, { ...plan.name, width: name.width }, top, plan.top, inner, MIN_RING);
+    };
     const over: Rect = { x: info.x, y: ceiling, width: info.width, height: gap };
-    // A low side with no gap between the corner and the words has them beside the pile dealt there, or not at all:
-    // everything else on it is something to read.
-    const beside = pileFoot > 0 && !crowded ? besidePile(info, pile.rect, tag, rect.x + tokenRoom, MIN_RING) : null;
-    const free = low && gap < MIN_RING ? beside : over;
+    const free = low && gap < MIN_RING ? lowRoom() : over;
     const keys = seatBadges.map((badge) => `${badge.key}@${id}`);
     const slots = free ? panelRings(free, hit, keys, Math.min(ringDiameterFor(rings.smallScreen), free.width)) : [];
     for (const slot of slots) {

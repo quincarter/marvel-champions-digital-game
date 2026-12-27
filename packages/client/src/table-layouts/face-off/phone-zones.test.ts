@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formFactorFor, rectsOverlap, type LayoutOptions, type Rect } from "../../view/layout.js";
+import { transportLayout } from "../../view/replay-transport-model.js";
 import { apartPlaces } from "../../view/tile-rows.js";
 import { isPlayed, LAYOUT_CASES } from "../layout-cases.js";
 import type { PlaceInput } from "../table-layout.js";
@@ -32,6 +33,7 @@ describe.each(PHONES)("both faces on a phone: %s", (_name, width, height) => {
     ...Object.entries(LAYOUT_CASES).filter(([, options]) => isPlayed(formFactorFor(width, height), options)),
     ["villain phase", { playerCount: 1, villainFoot: width > height ? 89 : 158 }],
     ["villain phase over a team", { playerCount: 4, villainFoot: width > height ? 89 : 158 }],
+    ["a watched replay", { playerCount: 4, replay: true }],
     [
       "villain phase opened to read, under a turn row",
       { playerCount: 4, chromeExtra: 44, villainFoot: width > height ? 140 : 192 },
@@ -81,6 +83,15 @@ describe.each(PHONES)("both faces on a phone: %s", (_name, width, height) => {
     // Sideways the faces reach the foot of the screen, so the numbers have to stand clear of the buttons over them.
     if (width > height)
       for (const rect of pinned) for (const side of [hero, villain]) expect(rectsOverlap(rect, side.info)).toBe(false);
+  });
+
+  it("gives a replay's controls the width of the screen, each inside it", () => {
+    const input = inputFor(width, height, { playerCount: 2, replay: true });
+    const bar = smallZones(input).zones.actionBar;
+    const titleBar = input.formFactor === "phone" ? { x: 0, y: 0, width, height: 36 } : null;
+    const { controls, seek } = transportLayout(bar, { titleBar });
+    const screen: Rect = { x: 0, y: 0, width, height };
+    for (const rect of [...controls.values(), seek]) expect(inside(rect, screen)).toBe(true);
   });
 
   it("stands on one screen, alone or with a team, with nothing to scroll", () => {

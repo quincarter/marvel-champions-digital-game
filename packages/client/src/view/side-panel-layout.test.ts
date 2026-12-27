@@ -10,6 +10,7 @@ import {
   twoLineTag,
   scanRegionHeight,
   cardGrid,
+  besideName,
   besidePile,
   chipRow,
   flowPills,
@@ -300,6 +301,16 @@ it.each(["left", "right"] as const)(
     expect(rectsOverlap(chips[0]!, chips[1]!) || rectsOverlap(chips[1]!, chips[2]!)).toBe(false);
   },
 );
+
+it("puts Team-Up rings past the end of the name, unless a note stands over it", () => {
+  const info: Rect = { x: 6, y: 40, width: 165, height: 88 };
+  const name: Rect = { x: 6, y: 50, width: 93, height: 24 };
+  const room = besideName(info, name, 26, 50, 37, 32)!;
+  expect(rectsOverlap(room, name)).toBe(false);
+  expect(room.x + room.width).toBeLessThanOrEqual(info.x + info.width);
+  expect(besideName(info, name, 26, 28, 37, 32)).toBeNull();
+  expect(besideName(info, { ...name, width: 150 }, 26, 50, 37, 32)).toBeNull();
+});
 
 it("puts Team-Up rings between the corner tag and the dealt pile, or nowhere", () => {
   const info: Rect = { x: 6, y: 40, width: 165, height: 88 };

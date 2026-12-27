@@ -332,6 +332,24 @@ export function besidePile(info: Rect, pile: Rect, tag: Rect | null, inner: numb
   return width < least || pile.height < least ? null : { x, y: pile.y, width, height: pile.height };
 }
 
+/**
+ * The room for Team-Up rings between the corner tag's foot (`top`) and the health bar, past the end of the hero's
+ * `name`. Null where no ring of `least` fits, or where the stack's top shows that something stands over the name.
+ */
+export function besideName(
+  info: Rect,
+  name: Rect,
+  top: number,
+  stackTop: number,
+  inner: number,
+  least: number,
+): Rect | null {
+  const x = Math.max(inner, name.x + name.width + 6);
+  const width = info.x + info.width - x;
+  const height = name.y + name.height - top;
+  return stackTop < name.y - 1 || width < least || height < least ? null : { x, y: top, width, height };
+}
+
 export interface PillPlace {
   readonly x: number;
   readonly row: number;
