@@ -50,7 +50,7 @@ async function missionGame(page: Page): Promise<{ upgrade: string; resource: str
         .flatMap((area) => area.cards)
         .find((id) => of(id).id === allyThere)!;
       const upgrade = seat.hand.find((id: string) => of(id).id === inspired) as string;
-      const resource = seat.hand.find((id: string) => of(id).name === "The Power of Justice") as string;
+      const resource = seat.hand.find((id: string) => id !== upgrade && of(id).type !== "resource") as string;
       return { upgrade, resource, there, here };
     },
     [INSPIRED, ALLY_THERE] as const,
