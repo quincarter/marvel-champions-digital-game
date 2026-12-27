@@ -117,21 +117,51 @@ describe("switching the table's layout", () => {
     expect(drawn).toHaveLength(0);
   });
 
-  it("goes on fading when the table is drawn again, and says how long it can be seen", async () => {
+  it("goes on fading when the table is drawn again", async () => {
     const { swap, camera } = table();
     const done = swap.to("a");
     await tick();
-    swap.endEntrance();
+    swap.redrawn();
     expect(camera.alpha).toBe(0);
-    expect(swap.playing).toBe(true);
     fades[0]!();
     await done;
-    expect(swap.playing).toBe(true);
+    expect(entered).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps card art that arrives during a switch until it is over, and draws it once", async () => {
+    const { swap } = table();
+    const draw = vi.fn();
+    const done = swap.to("a");
+    await tick();
+    swap.drawWhenStill(draw);
+    swap.update();
+    fades[0]!();
+    await done;
+    swap.drawWhenStill(draw);
+    swap.update();
+    expect(draw).not.toHaveBeenCalled();
     const now = vi.spyOn(performance, "now").mockReturnValue(performance.now() + 2000);
-    expect(swap.playing).toBe(false);
+    swap.update();
+    swap.update();
+    expect(draw).toHaveBeenCalledTimes(1);
+    swap.drawWhenStill(draw);
+    expect(draw).toHaveBeenCalledTimes(2);
     now.mockRestore();
-    swap.endEntrance();
-    expect(swap.playing).toBe(false);
+  });
+
+  it.each([
+    ["another redraw has shown it", (swap: TableSwap) => swap.redrawn()],
+    ["the table has closed", (swap: TableSwap) => swap.stop()],
+  ])("draws nothing late once %s", async (_when, interrupt) => {
+    const { swap } = table();
+    const draw = vi.fn();
+    void swap.to("a");
+    await tick();
+    swap.drawWhenStill(draw);
+    interrupt(swap);
+    swap.stop();
+    swap.update();
+    expect(draw).not.toHaveBeenCalled();
   });
 
   it("skips to a second pick made partway, leaving nothing of the first behind", async () => {
@@ -149,7 +179,7 @@ describe("switching the table's layout", () => {
   });
 
   it.each([
-    ["the table is drawn again", (swap: TableSwap) => swap.endEntrance()],
+    ["the table is drawn again", (swap: TableSwap) => swap.redrawn()],
     ["another layout is picked", (swap: TableSwap) => void swap.to("b")],
   ])("ends an entrance under way, once, when %s", async (_when, interrupt) => {
     const { swap } = table();
@@ -159,7 +189,7 @@ describe("switching the table's layout", () => {
     await done;
     expect(ended).not.toHaveBeenCalled();
     interrupt(swap);
-    swap.endEntrance();
+    swap.redrawn();
     expect(ended).toHaveBeenCalledTimes(1);
   });
 

@@ -6,4 +6,6 @@ The Table view row: its title, a line about it (or why the layout picked is not 
 | -------- | ----------------------------------- | ---------------------------------- |
 | `input`  | `SettingsRowInput` (kind `layouts`) | The words, and the layouts' tiles. |
 
-Events: `mc-settings` `{ type: "press", key }` for `<id>:<layoutId>`.
+Events: `mc-pressed` from the tile, with `{ type: "press", key: "<id>:<layoutId>" }` as its action; `mc-settings-sections` raises it as `mc-settings`.
+
+Needs `@mc/ui` defined.

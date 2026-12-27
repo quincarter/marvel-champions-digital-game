@@ -40,14 +40,35 @@ export class TableSwap {
   #leave: (() => void) | null = null;
   #finish: (() => void) | null = null;
   #enteredAt = 0;
+  #waiting: (() => void) | null = null;
 
   constructor(host: TableSwapHost) {
     this.#host = host;
   }
 
-  /** True while a switch can be seen: a redraw that can wait (card art arriving) does, or it would cut it short. */
-  get playing(): boolean {
+  /** True while a switch can be seen. */
+  get #playing(): boolean {
     return this.#old !== null || (this.#finish !== null && performance.now() - this.#enteredAt < ENTRANCE_MS);
+  }
+
+  /** Draws now, or once a switch under way is over: for what can wait (card art arriving), and would cut it short. */
+  drawWhenStill(draw: () => void): void {
+    if (this.#playing) this.#waiting = draw;
+    else draw();
+  }
+
+  /** Once a frame: what has waited for a switch to be over. */
+  update(): void {
+    if (!this.#waiting || this.#playing) return;
+    const draw = this.#waiting;
+    this.#waiting = null;
+    draw();
+  }
+
+  /** The table is about to be drawn, for whatever reason: the objects a way in moves are replaced, and nothing waits. */
+  redrawn(): void {
+    this.#waiting = null;
+    this.#endEntrance();
   }
 
   /** Puts the saved layout on the table; resolves once its way in has begun, or once a later pick took over. */
@@ -107,11 +128,10 @@ export class TableSwap {
     this.#old = null;
     this.#leave?.();
     this.#leave = null;
-    this.endEntrance();
+    this.#endEntrance();
   }
 
-  /** Ends the new table's way in: a redraw is about to replace the objects it moves. */
-  endEntrance(): void {
+  #endEntrance(): void {
     const finish = this.#finish;
     this.#finish = null;
     finish?.();
@@ -120,6 +140,7 @@ export class TableSwap {
   /** The table closes: nothing under way may touch it again. */
   stop(): void {
     this.#latest++;
+    this.#waiting = null;
     this.settle();
   }
 }
