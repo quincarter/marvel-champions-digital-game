@@ -1,6 +1,5 @@
 /** The villain's side of the table: the active villain in its own spot, the rest of its cards beside it. */
 
-import type { InstanceId } from "@mc/engine";
 import { t } from "../../../i18n/translate.js";
 import { signal, surface, typeRole } from "../../../tokens.js";
 import { textStyle } from "../../../ui/theme.js";
@@ -18,12 +17,7 @@ import { openCardStrip, type CardStrip } from "../card-strip.js";
 import type { BoardDrawContext } from "../context.js";
 import { dimAlpha, focusKey } from "../selection.js";
 import type { VillainSpot } from "../zone-drawers.js";
-import {
-  drawCompactVillain,
-  drawEngagedChip,
-  drawEnvironment,
-  drawTileChip,
-} from "../zones.js";
+import { drawCompactVillain, drawEngagedChip, drawEnvironment, drawTileChip } from "../zones.js";
 import { drawAttachmentEdges } from "./attachment-edges.js";
 
 /** The strip over the minions that says no villain is in play, on a table with no spot of his own. */

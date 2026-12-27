@@ -17,13 +17,7 @@ import { clipToViewport } from "../../ui/scroll-clip.js";
 import { onTap } from "../../ui/tap.js";
 import { cssOf, skin, textStyle } from "../../ui/theme.js";
 import { fitText } from "../../ui/widgets.js";
-import {
-  edgeTag,
-  stripPlacement,
-  type EdgeTally,
-  type StripDrawn,
-  type StripItem,
-} from "../../view/card-strip.js";
+import { edgeTag, stripPlacement, type EdgeTally, type StripDrawn, type StripItem } from "../../view/card-strip.js";
 import type { HandScroll } from "../../view/hand-scroll.js";
 import type { Rect } from "../../view/layout.js";
 import { cardsOutOfView, type PlayAreaScroll, type ReadyOutOfView } from "../../view/play-area-row.js";

@@ -26,5 +26,5 @@ export const playmatLayout = (onPhone: TableLayout): TableLayout => ({
     if (mats.hero) drawMat(scene, mats.hero, area, "hero", matFor("hero", cast?.hero ?? null), still);
   },
   leave: freeMats,
-  enter: (scene, layout) => onPhone.enter?.(scene, layout) ?? ((): void => {}),
+  enter: (scene, layout, parts) => onPhone.enter?.(scene, layout, parts) ?? ((): void => {}),
 });
