@@ -10,8 +10,8 @@ import type { ArtSource } from "../../../art/art-source.js";
 import { textStyle } from "../../../ui/theme.js";
 import { fillCardFoot, fillCardShape, strokeCardShape } from "../../../ui/card-frame.js";
 import { fitText, fitWrapped, label } from "../../../ui/widgets.js";
-import type { BoardModel, SetAsidePanel } from "../../../view/board-model.js";
-import { setAsideLines, shortPileName } from "../../../view/encounter-pile-layout.js";
+import type { BoardModel } from "../../../view/board-model.js";
+import { shortPileName } from "../../../view/encounter-pile-layout.js";
 import type { Rect } from "../../../view/layout.js";
 import { encounterPilesOf, loosePileSlots } from "../../../view/loose-piles.js";
 import type { BoardDrawContext } from "../context.js";
@@ -82,15 +82,12 @@ export function drawLooseMyPiles(ctx: BoardDrawContext, rect: Rect, model: Board
 }
 
 /** The villain side's piles (`encounterPilesOf`). */
-export function drawLooseEncounter(
-  ctx: BoardDrawContext,
-  rect: Rect,
-  model: BoardModel,
-  setAsideBox: Rect | null = null,
-): void {
+export function drawLooseEncounter(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
   const { scene } = ctx;
-  if (model.setAside && setAsideBox) drawSetAsidePlate(ctx, setAsideBox, model.setAside);
-  const piles = encounterPilesOf(model, { deck: t("board.pile.deck"), discard: t("board.pile.loose.used") });
+  // The villain side's other piles and its set-aside cards are in the scenario strip (`scenario-strip.ts`).
+  const piles = encounterPilesOf(model, { deck: t("board.pile.deck"), discard: t("board.pile.loose.used") }).filter(
+    (pile) => pile.kind === "encounterDeck" || pile.kind === "encounterDiscard",
+  );
   const slots = loosePileSlots(rect, piles.length);
   piles.forEach((pile, index) => {
     const { kind, name, count, countLabel, art } = pile;
@@ -130,16 +127,4 @@ export function drawLooseEncounter(
     }
     bindPile(ctx, box, pile);
   });
-}
-
-/** The count of set-aside cards and their sets, on a plate of its own. */
-function drawSetAsidePlate(ctx: BoardDrawContext, box: Rect, setAside: SetAsidePanel): void {
-  const { scene } = ctx;
-  scene.add.graphics().fillStyle(surface.ink.hex, 0.88).fillRoundedRect(box.x, box.y, box.width, box.height, 4);
-  const color = setAside.count === 0 ? signal.caution.hex : surface.paper.hex;
-  const lines = setAsideLines(setAside.count, setAside.names, box.width);
-  const text = label(scene, box.x + 6, box.y + 4, lines.join("\n"), typeRole.label, color, 1);
-  text.setWordWrapWidth(box.width - 12, true);
-  if (text.height > box.height - 6) text.setFontSize(typeRole.label.size - 1);
-  text.y = box.y + Math.max(3, (box.height - text.height) / 2);
 }

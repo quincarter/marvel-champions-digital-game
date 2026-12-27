@@ -40,6 +40,7 @@ import { overlays } from "../services/overlays.js";
 import { POOL_CARDS } from "../content/pool.js";
 import { gameScenarios } from "../content/game-deps.js";
 import { gameDeps, gameCardsById } from "../content/game-deps.js";
+import { lossCalloutsFrom } from "../view/loss-callout.js";
 import { attackBarTagsOf } from "../view/attack-bar-tag.js";
 import type { AbilityId } from "@mc/content";
 import type { CardId } from "@mc/content";
@@ -51,6 +52,7 @@ import {
   type PlayerId,
   type ZoneId,
   type PendingChoice,
+  lossCountdowns,
 } from "@mc/engine";
 import type { VillainPhaseLaunchData, VillainPhaseOverlay } from "./villain-phase.js";
 import { NO_REFILL, trackRefill, type EndOfTurnDraws, type RefillTracker } from "../view/villain-end-of-turn.js";
@@ -273,6 +275,7 @@ import {
 import { escapeMeaning } from "../view/escape-meaning.js";
 import { guideHintText } from "../view/guide-hint.js";
 import { inputDevice, onInputDeviceChange } from "../platform/input-device.js";
+import { looseExtras, villainSideSplit, withCampaignCards } from "./board/table-extras.js";
 import { emptyFrame, pileKey, type BoardDrawContext, type BoardFrame } from "./board/context.js";
 import { BoardController, type SourceChoiceView } from "./board/controller.js";
 import type { GuideGate } from "./board/guide-gate.js";
@@ -339,11 +342,10 @@ import { focusKey, identityNotesIn, tapAnswersFor } from "./board/selection.js";
 import { addTapTarget } from "./board/tap-target.js";
 import { LogPanel, logCardInspect } from "./board/log.js";
 import { logDockRect, logDockWidthFor, logTickerOf, logTypeFor } from "../view/log-dock.js";
-import { setAsideFooterHeight, setAsideLines, splitSetAside } from "../view/encounter-pile-layout.js";
 import { TEAM_UP_ART, teamUpArtFor } from "../art/team-up-art.js";
 import { evidenceInputOf } from "../view/evidence-model.js";
 import type { PileViewData } from "./pile-view.js";
-import type { SchemeFanData } from "./scheme-fan.js";
+import type { AreaFanEntry, SchemeFanData } from "./scheme-fan.js";
 import type { DeckLeftData } from "./deck-left.js";
 import { deckLeftTabsOf, type DeckLeftTab } from "../view/deck-left-model.js";
 import type { TeamUpSplashData } from "./team-up-splash.js";
@@ -375,7 +377,6 @@ import { PANEL_DRAWERS } from "./board/zone-drawers.js";
 import { drawPlayArea, drawScenarioPlayAreas, villainLeadChips } from "./board/zones.js";
 import { avatarSwapAnnouncements } from "../view/avatar-swap-banner.js";
 import { levelUpCaptions } from "../view/level-up-banner.js";
-import { splitMissionArea, splitNeutralTab } from "../view/mission-area-layout.js";
 import { referenceCardViews, type ReferenceCardView } from "../view/reference-cards.js";
 import { destroyChildren } from "../ui/destroy-children.js";
 import { campaignBeatFor } from "../view/campaign-beat-model.js";
@@ -700,6 +701,8 @@ export class BoardScene extends Phaser.Scene {
         .map((area) => area.name)
         .filter((name) => this.#frame.focusRects.has(focusKey({ kind: "scenarioArea", name }))),
     openScenarioArea: (name) => this.#openScenarioArea(name),
+    stripStops: () => [...this.#frame.stripStops.keys()],
+    pressStrip: (key) => this.#frame.stripStops.get(key)?.activate(),
     pressBarStop: (index) => {
       const stop = this.#frame.barStops[index];
       if (stop?.enabled) stop.press();
@@ -1543,6 +1546,31 @@ export class BoardScene extends Phaser.Scene {
         },
         // The discard strips queued or showing (#1655: none for a card the versus scene shows).
         millStrips: () => this.#motion.millStrips,
+        // Queues the warning each loss countdown would make had its counted cards just gone in, for the warnings strip.
+        lossWarning: () => {
+          const game = appSession().store.state.game;
+          if (!game) return 0;
+          const after = lossCountdowns(game, gameDeps());
+          const before = after.map((each) => ({ ...each, members: [], current: each.current - each.members.length }));
+          const from = { kind: "discard", playerId: game.players[0]!.playerId } as ZoneId;
+          const events = after.flatMap((each) =>
+            each.members.map(
+              (instanceId) =>
+                ({
+                  type: "cardMoved",
+                  instanceId,
+                  cardId: game.instances[instanceId]!.cardId,
+                  from,
+                  to: from,
+                }) as GameEvent,
+            ),
+          );
+          const callouts = lossCalloutsFrom(events, before, after);
+          this.#motion.lossCallouts.queue(callouts, game);
+          this.#draw();
+          this.#draw();
+          return callouts.length;
+        },
         // Issue #1343: the loss callouts queued so far, as their lines read, and what the one on screen hovers by.
         lossCalloutLog: () => this.#motion.lossCallouts.debugLog(),
         lossCalloutHovers: () => this.#motion.lossCallouts.debugHovers(),
@@ -2825,7 +2853,7 @@ export class BoardScene extends Phaser.Scene {
       : this.#motion.loose.heldModel(live);
     // A villain phase's lunge shows the old numbers until it strikes.
     const struck = this.#villainMotion?.heldGame(upTo) ?? null;
-    const model = this.#villainMotion?.heldModel(upTo) ?? upTo;
+    let model = this.#villainMotion?.heldModel(upTo) ?? upTo;
     this.#drawnModel = model;
     this.#drawnGame =
       struck ?? hold?.game ?? this.#motion.loose.heldGame(model.perspectiveId) ?? appSession().store.state.game ?? null;
@@ -2933,6 +2961,8 @@ export class BoardScene extends Phaser.Scene {
         : layout;
     this.#villainDockRects = dock ? villainDockRects(dock.request, full, this.#dockShown.width) : null;
 
+    if (layout.looseCards && this.#drawnGame) this.#drawnModel = model = withCampaignCards(this.#drawnGame, model);
+
     const ctx: BoardDrawContext = {
       scene: this,
       art: this.#art,
@@ -2954,6 +2984,12 @@ export class BoardScene extends Phaser.Scene {
       requestDraw: () => {
         this.#scrollDirty = true;
       },
+      ...(layout.looseCards && this.#drawnGame
+        ? looseExtras(this.#drawnGame, model, this.#referenceCards(), {
+            openEvidence: () => this.#openEvidence(),
+            openAreaFan: (title, entries) => this.#openAreaFan(title, entries),
+          })
+        : {}),
       openSchemeFan: (schemes, onPick) => this.#openSchemeFan(schemes, onPick),
       controller: this.#controller,
       hand: this.#hand,
@@ -3176,15 +3212,10 @@ export class BoardScene extends Phaser.Scene {
     // Scrolled content runs under the chrome and the tab row, so on a scrolling table they are drawn after it, over a
     // ground; at Standard the order is what it always was.
     if (!scrolling) drawTopBand();
-    // A scenario play area (the mission area) takes the foot of the enemies zone; with none, the zone is whole. The
-    // pod's neutral area (God of Lies) is the pod's shared threat: on a phone it takes the foot of the Threat tab, where
-    // there is room for it, and elsewhere it shares the enemies zone's foot strip with any other area.
-    const neutralAreas = model.scenarioPlayAreas.filter((area) => area.neutral);
-    const neutralOnTab = ctx.tabbed && neutralAreas.length > 0;
-    const stripAreas = neutralOnTab ? model.scenarioPlayAreas.filter((area) => !area.neutral) : model.scenarioPlayAreas;
     const references = this.#referenceCards();
     const draw = layout.looseCards ? LOOSE_DRAWERS : PANEL_DRAWERS;
-    const neutralTab = neutralOnTab && zones.threat ? splitNeutralTab(zones.threat) : null;
+    const split = villainSideSplit(zones, model, { tabbed: ctx.tabbed, looseCards: layout.looseCards === true });
+    const { neutralTab, neutralAreas, stripAreas, mission: missionSplit, setAside } = split;
     if (zones.threat) {
       const threat = zones.threat;
       part("threat", () => {
@@ -3193,9 +3224,6 @@ export class BoardScene extends Phaser.Scene {
           drawScenarioPlayAreas(ctx, neutralTab.area, neutralAreas, references, "stack");
       });
     }
-    const missionSplit = zones.enemies
-      ? splitMissionArea(zones.enemies, stripAreas.length > 0, { neutral: stripAreas.some((area) => area.neutral) })
-      : { enemies: null, area: null };
     const { sides } = layout;
     if (missionSplit.enemies || missionSplit.area)
       part("enemies", () => {
@@ -3206,14 +3234,6 @@ export class BoardScene extends Phaser.Scene {
           });
         if (missionSplit.area) drawScenarioPlayAreas(ctx, missionSplit.area, stripAreas, references);
       });
-    const setAside =
-      model.setAside && zones.encounter
-        ? splitSetAside(
-            zones.encounter,
-            null,
-            setAsideFooterHeight(setAsideLines(model.setAside.count, model.setAside.names, zones.encounter.width)),
-          )
-        : null;
     const { encounter, me, playArea, team, myPiles } = zones;
     // A target question's box is sized before the table is drawn, so the sides stand clear of it.
     const plan = layout.prompt ? this.#planTableTargets(ctx, layout.prompt, height) : null;
@@ -3362,7 +3382,7 @@ export class BoardScene extends Phaser.Scene {
     // Worked out before the sceneries stand: the handle is drawn after them, on ground they must leave to it.
     const reviewHandle = this.#reviewHandleRect(layout, viewport);
     this.#scenery?.drawOver({
-      slot: this.#logTickerRect,
+      slot: this.#warningSlot(layout),
       viewport,
       focusRects: this.#frame.focusRects,
       // Every card, pile and control drawn, the hand, the bars and a warning on screen.
@@ -3371,6 +3391,7 @@ export class BoardScene extends Phaser.Scene {
           ...this.#frame.hitRects.values(),
           ...this.#frame.focusRects.values(),
           ...this.#frame.pileRects.values(),
+          ...this.#frame.taken,
           zones.chrome,
           zones.actionBar,
           zones.tabs,
@@ -3400,7 +3421,14 @@ export class BoardScene extends Phaser.Scene {
       }),
     });
     // Held back while an overlay covers the table, so it isn't spent unseen.
-    this.#motion.drawBanners({ x: 0, y: 0, width, height }, announces, () => this.#draw(), revealUp, moving);
+    this.#motion.drawBanners(
+      { x: 0, y: 0, width, height },
+      announces,
+      () => this.#draw(),
+      revealUp,
+      moving,
+      layout.warnings,
+    );
     // Last of all, so the guide's spotlight/tag/panel sit above everything else this draw put on the table
     // (guided mode G5c, `scenes/board/guide-mount.ts`).
     this.#guide?.draw(layout, viewport);
@@ -3987,7 +4015,8 @@ export class BoardScene extends Phaser.Scene {
 
   /** The cards each zone holds right now, for the zone jumps and the right stick (`view/board-zones.ts`). */
   #zoneMembers(): ZoneMembers | null {
-    const model = this.#model;
+    // The table as drawn: a card moved to another side of it (a campaign card) is jumped to where it lies.
+    const model = this.#drawnModel ?? this.#model;
     if (!model) return null;
     const table = tableCardsOf(model);
     return {
@@ -5256,6 +5285,7 @@ export class BoardScene extends Phaser.Scene {
       layout.looseCards === true &&
       (focus.kind === "victoryDisplay" ||
         focus.kind === "scenarioArea" ||
+        focus.kind === "strip" ||
         (focus.kind === "discard" && layout.zones.myPiles !== null));
     if (focus.kind !== "card" && !pile) return;
     const rect = this.#frame.focusRects.get(focusKey(focus));
@@ -5730,6 +5760,34 @@ export class BoardScene extends Phaser.Scene {
     if (schemes.length === 0 || this.scene.isActive(SCENES.schemeFan)) return;
     const origin = this.#frame.hoverSizeRects.get(schemes[0]!.instanceId) ?? null;
     this.scene.launch(SCENES.schemeFan, { from: SCENES.board, schemes, origin, onPick } satisfies SchemeFanData);
+  }
+
+  /**
+   * Where a scenery's warning letters go: the log's place on the title bar, or on loose cards the warnings strip under
+   * the bar, below whatever the loss countdown or the discarded cards already have there.
+   */
+  #warningSlot(layout: BoardLayout): Rect | null {
+    const log = this.#logTickerRect;
+    if (!layout.looseCards) return log;
+    const bar = layout.zones.chrome;
+    const up = this.#motion.warningRect();
+    const place = layout.warnings ?? { x: 0, y: bar.y + bar.height + 4, width: this.scale.gameSize.width };
+    const width = up?.width ?? Math.min(place.width - 24, 680);
+    const x = up?.x ?? Math.round(place.x + (place.width - width) / 2);
+    return { x, y: up ? up.y + up.height + 4 : place.y, width, height: 34 };
+  }
+
+  /** A separate area's cards large over the table: the scheme fan with that area's entries. */
+  #openAreaFan(title: string, entries: readonly AreaFanEntry[]): void {
+    if (entries.length === 0 || this.scene.isActive(SCENES.schemeFan) || this.#overlayUp() || this.#choiceOpen) return;
+    this.scene.launch(SCENES.schemeFan, {
+      from: SCENES.board,
+      schemes: [],
+      origin: null,
+      onPick: () => {},
+      title,
+      entries,
+    } satisfies SchemeFanData);
   }
 
   #openDeckLeft(tab: DeckLeftTab): void {

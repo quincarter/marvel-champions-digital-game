@@ -7,6 +7,7 @@
  * panel, where the scan *is* the panel and the live numbers ride on top.
  */
 
+import { drawCardMarks } from "./loose/marks.js";
 import { planAttachmentChips, type ChipInput } from "../../view/attachment-chip-plan.js";
 import { t } from "../../i18n/translate.js";
 import {
@@ -218,6 +219,8 @@ export function drawCharacter(
   // a tall window can hand it a slot that *looks* card-shaped.
   if (panelShape(rect, options.shape) === "card") {
     drawCardShapedPanel(ctx, rect, panel, dim, firstDrawn, options);
+    // A loose-cards table's marks on the card ("PROTECT", a countdown); nothing on any other table.
+    if (ctx.tableMarks) drawCardMarks(ctx, rect, panel.instanceId);
     return;
   }
 

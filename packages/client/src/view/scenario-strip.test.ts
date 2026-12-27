@@ -1,0 +1,102 @@
+import { describe, expect, it } from "vitest";
+import { overlaps } from "./attachment-thumbs.js";
+import type { Rect } from "./layout.js";
+import {
+  FOLD_HEIGHT,
+  foldLayout,
+  STRIP_ENTRY_FLOOR,
+  STRIP_ENTRY_MIN_WIDTH,
+  STRIP_PILE_FLOOR,
+  placeStrip,
+  stripLayout,
+  type StripEntry,
+  type StripKind,
+} from "./scenario-strip.js";
+
+const entries = (...kinds: StripKind[]): StripEntry[] =>
+  kinds.map((kind) => ({ kind, group: kind === "card" || kind === "scheme" ? 1 : 0 }));
+
+const inside = (outer: Rect, inner: Rect): boolean =>
+  inner.x >= outer.x &&
+  inner.y >= outer.y &&
+  inner.x + inner.width <= outer.x + outer.width + 0.5 &&
+  inner.y + inner.height <= outer.y + outer.height + 0.5;
+
+describe("the scenario strip", () => {
+  const rects: Rect[] = [
+    { x: 40, y: 200, width: 576, height: 140 },
+    { x: 24, y: 200, width: 330, height: 104 },
+    { x: 24, y: 200, width: 220, height: 112 },
+  ];
+  const crowds = [
+    entries("pile"),
+    entries("pile", "pile", "setAside", "evidence"),
+    entries("pile", "scheme", "card", "card", "reference", "reference"),
+    entries("scheme", "card", "card", "card", "card", "card", "card"),
+  ];
+
+  it("keeps every entry inside its rect, apart, at rects from wide to narrow", () => {
+    for (const rect of rects) {
+      for (const crowd of crowds) {
+        const { slots, headings } = stripLayout(rect, crowd, new Set(crowd.some((e) => e.group === 1) ? [1] : []));
+        expect(slots).toHaveLength(crowd.length);
+        slots.forEach((slot, at) => {
+          expect(inside(rect, slot)).toBe(true);
+          expect(slot.height).toBeGreaterThanOrEqual(STRIP_ENTRY_FLOOR);
+          for (const other of slots.slice(at + 1)) expect(overlaps(slot, other)).toBe(false);
+          for (const heading of headings.values()) expect(overlaps(slot, heading)).toBe(false);
+        });
+      }
+    }
+  });
+
+  it("leaves the schemes their whole zone when there is room under or beside them", () => {
+    const zone = { x: 0, y: 0, width: 576, height: 300 };
+    const piles = entries("pile", "pile");
+    const under = placeStrip(zone, { left: 0, right: 576, bottom: 200 }, piles);
+    expect(under.schemes).toEqual(zone);
+    expect(under.strip.y).toBeGreaterThanOrEqual(200);
+    const beside = placeStrip(zone, { left: 0, right: 380, bottom: 300 }, piles);
+    expect(beside.schemes).toEqual(zone);
+    expect(beside.strip.x).toBeGreaterThan(380);
+    expect(beside.strip.x + beside.strip.width).toBeLessThanOrEqual(576);
+    // No room left over: a column off the side, and only a narrow zone gives up height.
+    const column = placeStrip(zone, { left: 0, right: 576, bottom: 300 }, piles);
+    expect(column.schemes.height).toBe(300);
+    expect(overlaps(column.schemes, column.strip)).toBe(false);
+    // Schemes on the other side of the table: the room is found on their left, and a column goes there.
+    const mirrored = placeStrip(zone, { left: 196, right: 576, bottom: 300 }, piles, new Set(), 2, "left");
+    expect(mirrored.strip.x + mirrored.strip.width).toBeLessThanOrEqual(196);
+    const leftColumn = placeStrip(zone, { left: 0, right: 576, bottom: 300 }, piles, new Set(), 2, "left");
+    expect(leftColumn.strip.x).toBe(0);
+    expect(overlaps(leftColumn.schemes, leftColumn.strip)).toBe(false);
+    // Narrow zones fold to chips, which take no more than their own row.
+    const narrow = { x: 0, y: 0, width: 300, height: 300 };
+    const folded = placeStrip(narrow, { left: 0, right: 300, bottom: 300 }, piles);
+    expect(folded.folded).toBe(true);
+    expect(folded.schemes.height).toBeGreaterThanOrEqual(300 - 2 * FOLD_HEIGHT);
+    expect(overlaps(folded.schemes, folded.strip)).toBe(false);
+    for (const chip of foldLayout(folded.strip, 5)) expect(chip.x + chip.width).toBeLessThanOrEqual(300);
+  });
+
+  it("draws no pile too narrow for its words", () => {
+    const { slots } = stripLayout({ x: 40, y: 312, width: 576, height: 62 }, entries("pile", "pile"));
+    for (const slot of slots) expect(slot.width).toBeGreaterThanOrEqual(STRIP_ENTRY_MIN_WIDTH);
+  });
+
+  it("folds piles to lines of words rather than cut them short", () => {
+    const zone: Rect = { x: 0, y: 0, width: 600, height: 300 };
+    const two = entries("pile", "pile");
+    // 70 px under the schemes and nothing beside them: too short for a pile.
+    const short = placeStrip(zone, { left: 0, right: 576, bottom: 222 }, two);
+    // Lines, and the schemes keep the whole zone.
+    expect(short.folded).toBe(true);
+    expect(short.schemes).toEqual(zone);
+    for (const bottom of [180, 222, 260]) {
+      const place = placeStrip(zone, { left: 0, right: 576, bottom }, two);
+      if (place.folded) continue;
+      for (const slot of stripLayout(place.strip, two).slots)
+        expect(slot.height).toBeGreaterThanOrEqual(STRIP_PILE_FLOOR);
+    }
+  });
+});

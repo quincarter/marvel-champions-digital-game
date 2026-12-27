@@ -3,6 +3,7 @@
  * "test counters ×3" line, whatever the kind (no card ids), and acceleration tokens as "ACCELERATION TOKENS ×2".
  * Plain data from the panel; the scene only paints it.
  */
+import { shownCounterName } from "./grid-space-name.js";
 import { t, tPlural } from "../i18n/translate.js";
 import type { SchemePanel } from "./board-model.js";
 
@@ -18,7 +19,7 @@ export function schemeTokenStrips(
 ): readonly SchemeTokenStrip[] {
   const strips: SchemeTokenStrip[] = scheme.counters.map((counter) => ({
     kind: "counter",
-    text: tPlural("scheme.counterStrip", counter.count, { name: counter.name }, lang),
+    text: tPlural("scheme.counterStrip", counter.count, { name: shownCounterName(counter.name, lang) }, lang),
   }));
   // With no per-round figure the subtitle already says "Accel ×N" (`schemePanel`), so the strip would repeat it. The
   // strip claims no threat of its own: "+M per round" in the subtitle already includes the tokens.

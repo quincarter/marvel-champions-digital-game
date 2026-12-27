@@ -7,6 +7,9 @@
  * through the controller.
  */
 
+import type { ArtSource } from "../../art/art-source.js";
+import type { AreaFanEntry } from "../scheme-fan.js";
+import type { LooseMarks } from "../../view/loose-marks.js";
 import type { PlayGroup } from "../../view/play-sheet.js";
 import type { PlayAreaShuffle } from "../../view/play-area-shuffle.js";
 import type { DeckLeftTab } from "../../view/deck-left-model.js";
@@ -24,7 +27,7 @@ import type { HandScroll } from "./hand.js";
 import type { SchemeScrollState } from "./schemes.js";
 import type { LargeSchemeShape } from "../../view/scheme-list-layout.js";
 import type { ThreatMeterStyle } from "../../settings.js";
-import type { SchemePanel } from "../../view/board-model.js";
+import type { CharacterPanel, SchemePanel } from "../../view/board-model.js";
 import type { RowDrag } from "../../view/hand-scroll.js";
 import type { PlayAreaScroll } from "../../view/play-area-row.js";
 import type { BoardMotion } from "./motion.js";
@@ -66,6 +69,12 @@ export interface BoardFrame {
   readonly playAreaHeader: { right: number | null };
   /** Cards lying under another in a stack, with the one on top: focus and scrolling go to that one. */
   readonly stackedUnder: Map<InstanceId, InstanceId>;
+  /** Things to press that are no card: a strip's headings, rules cards, evidence. Focus stops, by key. */
+  readonly stripStops: Map<string, { activate(): void; inspect?(): void }>;
+  /** Captive allies the schemes drew under themselves, which the enemies leave out. */
+  readonly captivesShown: Set<InstanceId>;
+  /** Ground scenery keeps off besides cards and piles: headings and plates (`SceneryOverView.taken`). */
+  readonly taken: Rect[];
   /** Cards drawn only as a small picture in a group tile: a choice among them opens the sheet of cards in play. */
   readonly tiled: Set<InstanceId>;
   /**
@@ -141,6 +150,8 @@ export interface FacedownHover {
   readonly key: string;
   readonly rect: Rect;
   readonly caption: string;
+  /** The picture to show; the encounter card back without one. */
+  readonly art?: ArtSource | null;
 }
 
 /** One button of a mode bar, as a focus stop: where it is, what pressing it does, and whether it is the bar's forward action. */
@@ -162,6 +173,9 @@ export const emptyFrame = (): BoardFrame => ({
   readyTabs: new Map(),
   playAreaHeader: { right: null },
   stackedUnder: new Map(),
+  stripStops: new Map(),
+  taken: [],
+  captivesShown: new Set(),
   tiled: new Set(),
   statRects: new Map(),
   sideStackTops: new Map(),
@@ -207,6 +221,14 @@ export const pileKey = (
 ): string => [kind, playerId, name].filter((part) => part !== undefined).join(":");
 
 export interface BoardDrawContext {
+  /** A loose-cards table only: the marks on cards, and what its scenario strip needs (`view/loose-marks.ts`). */
+  readonly tableMarks?: LooseMarks;
+  readonly referenceCards?: readonly ReferenceCardView[];
+  readonly openEvidence?: () => void;
+  /** Opens a separate area's cards large over the table (`scenes/scheme-fan.ts`). */
+  readonly openAreaFan?: (title: string, entries: readonly AreaFanEntry[]) => void;
+  /** A captive ally's panel, for its line under the scheme that holds it. */
+  readonly captivePanel?: (id: InstanceId) => CharacterPanel | undefined;
   readonly scene: Phaser.Scene;
   /** Card scans, shared with every overlay above the Board. */
   readonly art: CardArt;

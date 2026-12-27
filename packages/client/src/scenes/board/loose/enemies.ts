@@ -19,6 +19,8 @@ import { dimAlpha, focusKey } from "../selection.js";
 import type { VillainSpot } from "../zone-drawers.js";
 import { drawCompactVillain, drawEngagedChip, drawEnvironment, drawTileChip } from "../zones.js";
 import { drawAttachmentEdges } from "./attachment-edges.js";
+import { drawCardMarks } from "./marks.js";
+import { withoutCaptivesShown } from "../../../view/loose-captives.js";
 
 /** The strip over the minions that says no villain is in play, on a table with no spot of his own. */
 const CAPTION_ROOM = 18;
@@ -26,12 +28,17 @@ const CAPTION_ROOM = 18;
 export function drawLooseEnemies(
   ctx: BoardDrawContext,
   rect: Rect,
-  model: BoardModel,
+  all: BoardModel,
   { villain, villainAside }: VillainSpot,
 ): void {
+  // A captive ally lies under the scheme that holds it where that scheme is drawn with its lines, else here.
+  const model = withoutCaptivesShown(all, ctx.frame.captivesShown);
   const active = villainAside ? null : model.villain;
   const own = villainAside ? null : villain;
-  const others = model.villains.filter((one) => one.panel.instanceId !== model.villain?.instanceId);
+  // Several villains: the active one is the card, the rest are tiles in the order they act.
+  const others = model.villains
+    .filter((one) => one.panel.instanceId !== model.villain?.instanceId)
+    .sort((a, b) => (a.activationOrder ?? 0) - (b.activationOrder ?? 0));
   const otherCards = others.some((other) => !other.defeated && pressesMore(ctx, other.panel));
   const standard = ctx.cardScale > 1 ? standardRoom(ctx, model, villain !== null && !villainAside) : null;
   const at = (chipRoom: number): LooseEnemiesLayout =>
@@ -66,7 +73,11 @@ export function drawLooseEnemies(
     ctx.scene.add.text(spot.x + 8, spot.y + 2, t("board.noVillain"), textStyle(typeRole.label, surface.paper.hex, 0.8));
   }
   others.forEach((other, index) => drawOtherVillain(ctx, layout.others[index]!, other));
-  model.environments.forEach((environment, index) => drawEnvironment(ctx, layout.environments[index]!, environment));
+  model.environments.forEach((environment, index) => {
+    const slot = layout.environments[index]!;
+    drawEnvironment(ctx, slot, environment);
+    drawCardMarks(ctx, slot, environment.instanceId);
+  });
   minions.settle(layout.minionArea, items);
   drawMinions(ctx, minions, items, layout, model, maxRows);
 }

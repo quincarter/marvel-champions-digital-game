@@ -15,6 +15,7 @@ import { groupTileLayout } from "../../../view/loose-group-tile.js";
 import type { PlayGroup } from "../../../view/play-sheet.js";
 import type { BoardDrawContext } from "../context.js";
 import { dimAlpha, focusKey } from "../selection.js";
+import { drawMarkBand, urgentMarks } from "./marks.js";
 
 export interface TileStack {
   readonly front: CharacterPanel;
@@ -66,6 +67,12 @@ export function drawGroupTile(
     if (stack.ready === 0) over.fillStyle(surface.ink.hex, 0.62).fillRect(thumb.x, thumb.y, thumb.width, thumb.height);
     if (usable(panel)) over.lineStyle(2, signal.caution.hex, 1).strokeRect(thumb.x, thumb.y, thumb.width, thumb.height);
     const copies = 1 + stack.under.length;
+    // Protect and a countdown about to run out show even this small.
+    const urgent = urgentMarks(
+      ctx,
+      [panel, ...stack.under].map((each) => each.instanceId),
+    )[0];
+    if (urgent) drawMarkBand(ctx, thumb, urgent);
     if (copies > 1) badge(ctx, thumb.x + thumb.width, thumb.y, `×${copies}`, dim);
     const counter = panel.counters[0];
     // The first kind's count, and a "+" when it holds other kinds too (the card's hover names them).

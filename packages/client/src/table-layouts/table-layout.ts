@@ -31,6 +31,8 @@ export interface PlacedZones {
   readonly looseCards?: boolean;
   /** `BoardLayout.sides`, `.schemesAcross`, `.basics` and `.prompt`: left out, each is drawn as ever. */
   readonly sides?: TableSides;
+  /** `BoardLayout.warnings`. */
+  readonly warnings?: Rect;
   readonly schemesAcross?: boolean;
   readonly basics?: Rect;
   readonly prompt?: Rect;

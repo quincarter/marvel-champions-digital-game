@@ -2335,10 +2335,10 @@ function neutralCard(state: GameState, id: InstanceId, deps: EngineDeps): Scenar
       scheme: null,
       threat: 0,
       note: villain.flipped
-        ? "Flipped · defeat him to win"
+        ? t("board.neutral.flipped")
         : villain.flipAtRemaining === null
           ? null
-          : `Flips at ${villain.flipAtRemaining} left`,
+          : t("board.goal.flipsIn", { count: villain.flipAtRemaining }),
     };
   }
   if (scheme && scheme.instanceId === id) {
@@ -2348,7 +2348,7 @@ function neutralCard(state: GameState, id: InstanceId, deps: EngineDeps): Scenar
     const panel: SchemePanel = {
       instanceId: id,
       name,
-      subtitle: "Neutral scheme",
+      subtitle: t("board.neutral.scheme"),
       threat: scheme.threat,
       target: scheme.target,
       meterMax: scheme.target,
@@ -2370,10 +2370,10 @@ function neutralCard(state: GameState, id: InstanceId, deps: EngineDeps): Scenar
       threat: scheme.threat,
       note:
         scheme.status === "schemeCompleted"
-          ? "Complete · defeat Loki or lose"
+          ? t("board.neutral.complete")
           : scheme.status === "lost"
-            ? "Complete · you lose"
-            : `Lose at ${scheme.target} threat`,
+            ? t("board.neutral.lost")
+            : t("board.goal.loseAtThreat", { count: scheme.target }),
     };
   }
   return null;
@@ -2408,7 +2408,11 @@ export function environmentPanel(state: GameState, id: InstanceId, deps: EngineD
       : [];
   // "Lose at 4" / "Flips at 4" (the chip below says threat): the same number means a flip on one face and the game on the other.
   const goalNote =
-    goal?.outcome === "loss" ? `Lose at ${goal.goal}` : goal?.outcome === "flip" ? `Flips at ${goal.goal}` : null;
+    goal?.outcome === "loss"
+      ? t("board.goal.loseAt", { count: goal.goal })
+      : goal?.outcome === "flip"
+        ? t("board.goal.flipsAt", { count: goal.goal })
+        : null;
   const counters = [
     ...damageEntry,
     ...threatEntry,
@@ -2421,7 +2425,7 @@ export function environmentPanel(state: GameState, id: InstanceId, deps: EngineD
     instanceId: id,
     // `currentName`, not `card.name`: a flipped card is a different card as far as the table is concerned.
     name: currentName(state, id) ?? card?.name ?? "Environment",
-    subtitle: goalNote ?? "Environment",
+    subtitle: goalNote ?? t("board.subtitle.environment"),
     counters,
     art: artFor(card, faceOf(state, id)),
     damage,
@@ -2479,11 +2483,13 @@ export function counterNote(
     .map((counter) => {
       const goal = goals[counter.name];
       const limit = limits[counter.name];
-      if (limit !== undefined && goal === undefined) return `${counter.count}/${limit} ${counter.name} counters (max)`;
-      if (isGridSpace(counter.name))
-        return tPlural("logLine.counterCount", counter.count, { type: shownCounterName(counter.name) });
-      const noun = `${counter.name} counter${counter.count === 1 && goal === undefined ? "" : "s"}`;
-      return goal === undefined ? `${counter.count} ${noun}` : `${counter.count} of ${goal} ${noun}`;
+      const name = shownCounterName(counter.name);
+      if (limit !== undefined && goal === undefined)
+        return t("counter.note.max", { count: counter.count, limit, name });
+      if (isGridSpace(counter.name)) return tPlural("logLine.counterCount", counter.count, { type: name });
+      return goal === undefined
+        ? tPlural("counter.note", counter.count, { name })
+        : t("counter.note.goal", { count: counter.count, goal, name });
     })
     .join(", ");
 }

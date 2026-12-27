@@ -291,6 +291,8 @@ export interface BoardControllerHost {
   openVictoryDisplay?(): void;
   /** The scenario areas (The Collection) with a pile drawn, by name. */
   scenarioAreaStops?(): readonly string[];
+  stripStops?(): readonly string[];
+  pressStrip?(key: string): void;
   openScenarioArea?(name: string): void;
 }
 
@@ -608,7 +610,7 @@ export class BoardController {
       const { action } = this.#selection;
       const game = appSession().store.state.game;
       const targets = game ? targetOrderOf(game, gameDeps(), action) : action.targets;
-      return focusOrder({ kind: "targeting", targets }, marks);
+      return [...focusOrder({ kind: "targeting", targets }, marks), ...this.#areaStops()];
     }
     if (this.#selection.kind === "paying") {
       return focusOrder(
@@ -638,7 +640,8 @@ export class BoardController {
       return focusOrder({ kind: "targeting", targets: offeredNow(this.#selection.choice), confirm: true }, marks);
     }
     if (this.#selection.kind === "dividingPower") {
-      return focusOrder({ kind: "targeting", targets: this.#selection.choice.action.targets, confirm: true }, marks);
+      const divided = this.#selection.choice.action.targets;
+      return [...focusOrder({ kind: "targeting", targets: divided, confirm: true }, marks), ...this.#areaStops()];
     }
     if (this.#selection.kind === "choosingController") {
       return focusOrder({ kind: "targeting", targets: this.#seatTiles(this.#selection.controllers) }, marks);
@@ -677,6 +680,7 @@ export class BoardController {
         ...(this.#host.hasDiscardStop?.() ? { discard: true as const } : {}),
         ...(this.#host.hasVictoryDisplayStop?.() ? { victoryDisplay: true as const } : {}),
         scenarioAreas: this.#host.scenarioAreaStops?.() ?? [],
+        strip: this.#host.stripStops?.() ?? [],
         playGroups: this.#host.playGroupStops?.() ?? [],
         ...(this.#host.hasPlayAreaSortStop?.() ? { playAreaSort: true as const } : {}),
         ...(this.#host.identityNotesStop?.() ? { identityNotes: this.#host.identityNotesStop()! } : {}),
@@ -791,6 +795,10 @@ export class BoardController {
       this.#host.openVictoryDisplay?.();
       return;
     }
+    if (focus.kind === "strip") {
+      this.#host.pressStrip?.(focus.key);
+      return;
+    }
     if (focus.kind === "scenarioArea") {
       this.#host.openScenarioArea?.(focus.name);
       return;
@@ -869,6 +877,13 @@ export class BoardController {
   /** A target or source pick was opened by the taught action, so its own options answer whatever the gate names. */
   get #pickOpen(): boolean {
     return this.#selection.kind === "targeting" || this.#selection.kind === "choosingSource";
+  }
+
+  /** The strip's headings and chips that open an area's fan: a pick's target may be in there, the strip folded. */
+  #areaStops(): readonly FocusTarget[] {
+    return (this.#host.stripStops?.() ?? [])
+      .filter((key) => key.startsWith("area:"))
+      .map((key) => ({ kind: "strip" as const, key }));
   }
 
   /**

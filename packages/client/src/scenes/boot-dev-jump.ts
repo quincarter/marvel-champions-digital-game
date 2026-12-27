@@ -1192,6 +1192,21 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `&fixture=marks&kind=<captive|protect|glider|spells|show|place|freed|team|gauntlet|alarm>`: `store/dev-loose-marks-game.ts`.
+  if (screen === "board" && params.get("fixture") === "marks") {
+    const { startLooseMarksGame, isMarksKind, marksDevConfig } = await import("../store/dev-loose-marks-game.js");
+    const kind = params.get("kind");
+    if (isMarksKind(kind))
+      await startLooseMarksGame(appSession().store, kind, async (state) => {
+        const { DevStateHost } = await import("../engine/dev-state-host.js");
+        const { useDevHost } = await import("../session.js");
+        useDevHost(new DevStateHost(state, POOL_DEPS));
+        await appSession().store.start(marksDevConfig(kind));
+        return appSession().store;
+      });
+    return { key: SCENES.board, data: {} };
+  }
+
   // `&fixture=crowded-hero`: Drax stunned, exhausted, with Retaliate, vengeance counters and four upgrades, for the
   // identity panel's stat badges and HP plate under a full column (`store/dev-crowded-hero-game.ts`).
   if (screen === "board" && params.get("fixture") === "crowded-hero") {
