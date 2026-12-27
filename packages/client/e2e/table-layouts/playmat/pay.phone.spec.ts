@@ -79,9 +79,16 @@ for (const size of [
     for (const id of hand) {
       const lies = await cardRect(page, id);
       expectOnScreen(page, lies, "a card to pay with");
-      expect(lies.y + lies.height, "clear of the question").toBeLessThan(
-        (await focusRect(page, "payment:cancel"))!.y + 4,
-      );
+      // Upright the buttons stand under the hand, sideways at its right.
+      const cancel = (await focusRect(page, "payment:cancel"))!;
+      if (size.width < size.height) expect(lies.y + lies.height, "clear of the question").toBeLessThan(cancel.y + 4);
+      else expect(lies.x + lies.width, "clear of the question").toBeLessThan(cancel.x);
+    }
+
+    if (size.width > size.height) {
+      const mat = await cardRect(page, hero);
+      const top = Math.min(...(await Promise.all(hand.map((id) => cardRect(page, id)))).map((lies) => lies.y));
+      expect(mat.y + mat.height, "the hand stays below the mats").toBeLessThan(top);
     }
 
     // Peter Parker pays from where he lies on the mat.

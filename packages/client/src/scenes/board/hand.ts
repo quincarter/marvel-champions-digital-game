@@ -25,7 +25,7 @@ import { FORCED_ACTION_CODE } from "../../view/forced-actions.js";
 import type { IllegalReason } from "../../view/highlights.js";
 import { DEFENSE_LOCKOUT_TAG, isDefenseBarMessage } from "../../view/defense-lockout.js";
 import { handRow, type HandRowLayout } from "../../view/hand-row.js";
-import { handSink, looseFan, tagLie } from "../../view/loose-hand.js";
+import { handSink, looseFan, PACKED_STRIP, tagLie } from "../../view/loose-hand.js";
 import { clipFan, drawFan } from "./loose/hand-fan.js";
 import type { VillainHandTagKind } from "../../view/villain-hand-tags.js";
 import type { Rect } from "../../view/layout.js";
@@ -444,6 +444,8 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
                     seen: slot.seen,
                     covered: under && index > focused ? Math.max(0, under.x + under.width + 8 - slot.x) : 0,
                     foot: bottom,
+                    // The row's last card shows whole only once it is scrolled in: until then its tag has its left side.
+                    tagStrip: hand.canScroll ? Math.min(slot.seen, PACKED_STRIP) : slot.seen,
                   },
                   boxUp,
                 );
@@ -991,15 +993,24 @@ function paintHandSlot(
 /** The price chip's height and the gap under it: a tag down a card's side starts below them. */
 const UNDER_PRICE = 3 + 18 + 4;
 
+/** The part of a fanned card that shows: left of the next one, right of a picked-out one, and above the screen's foot. */
+interface ShownPart {
+  readonly seen: number;
+  readonly covered: number;
+  readonly foot: number;
+  /** The width at its left a tag may use. */
+  readonly tagStrip: number;
+}
+
 /** A reason tag read bottom to top down the strip of a fanned card that shows, under its price. */
 function drawSidewaysTag(
   ctx: BoardDrawContext,
   slot: Rect,
   tag: { readonly text: string; readonly ground: number },
-  shown: { readonly seen: number; readonly covered: number; readonly foot: number },
+  shown: ShownPart,
 ): void {
-  const strip = Math.min(slot.width, shown.seen) - shown.covered;
-  const length = Math.min(slot.y + slot.height, shown.foot) - slot.y - UNDER_PRICE - 4;
+  const strip = Math.min(slot.width, shown.tagStrip) - shown.covered;
+  const side = Math.min(slot.y + slot.height, shown.foot) - slot.y - 4;
   const ink = tag.ground === signal.caution.hex ? surface.inkOnHue.hex : surface.paper.hex;
   const text = ctx.scene.add
     .text(slot.x + 3 + shown.covered, slot.y + UNDER_PRICE, caseOf(typeRole.label, tag.text), {
@@ -1011,7 +1022,13 @@ function drawSidewaysTag(
     .setAlign("center")
     .setPadding(4, 2, 4, 2)
     .setBackgroundColor(cssOf(tag.ground));
-  if (text.width > length) text.setLetterSpacing(0);
+  if (text.width > side - UNDER_PRICE) text.setLetterSpacing(0);
+  // A low card's side is too short under the price for a word like "ACTION": the tag then starts at the card's top.
+  const words = caseOf(typeRole.label, tag.text).split(/[\s/]+/);
+  const longest = Math.max(...words.map((word) => text.context.measureText(word).width));
+  const top = longest + 8 > side - UNDER_PRICE ? 3 : UNDER_PRICE;
+  const length = side - top;
+  text.setY(slot.y + top);
   // As many lines as lie side by side in the strip, the font stepping down and at last clamping to keep to them.
   const lines = Math.max(1, Math.floor((strip - 4) / (text.height - 4)));
   fitWrapped(text, length - 8, lines, minType.desktopBody);
@@ -1032,7 +1049,7 @@ function drawHandCard(
   discard: HandPick | null = null,
   clip: Rect | null = null,
   /** In a fan: the width left of the next card, and the height below which the card is off the screen. */
-  shown: { readonly seen: number; readonly covered: number; readonly foot: number } | null = null,
+  shown: ShownPart | null = null,
   /** A phone's payment or discard: the cards that can be picked glow, and the one it is for lies dimmed. */
   glow = false,
 ): void {
@@ -1102,7 +1119,7 @@ function drawHandCard(
   // A narrow slot (a phone's) gets the compact tag, never none: the payment order is the point of it.
   // A fanned card packed tight turns its tag on its side; one under a picked-out neighbour has no room for any.
   const tagRoom = seen - (shown?.covered ?? 0) - 6 - 8;
-  const lie = shown ? tagLie(seen - shown.covered) : "across";
+  const lie = shown ? tagLie(shown.tagStrip - shown.covered) : "across";
   if (tag && lie === "sideways" && shown) {
     drawSidewaysTag(ctx, slot, tag, shown);
   } else if (tag && lie && (slot.width >= 70 || (payment && slot.width >= 36))) {

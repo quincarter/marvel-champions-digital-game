@@ -27,7 +27,7 @@ const RING_ROOM = 7;
 const ACROSS_STRIP = 50;
 const SIDEWAYS_STRIP = 24;
 /** A tag on its side wrapped to two lines takes this much: the row never packs tighter, it scrolls instead. */
-const PACKED_STRIP = 36;
+export const PACKED_STRIP = 36;
 
 /** How a card's reason tag lies in the `strip` of the card that shows; null when too little does (under a raised card). */
 export function tagLie(strip: number): "across" | "sideways" | null {
