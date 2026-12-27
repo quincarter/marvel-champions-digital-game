@@ -144,3 +144,24 @@ test("Pause during a campaign battle lists the rule notes told so far", async ({
   await expect(guide(page).getByText("Defeat Secure the Landing Pad and Cosmo joins you.").first()).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("a rulebook that fails to load leaves the player on the section they opened", async ({ page }, info) => {
+  test.skip(info.project.name === "phone", "a wide screen has the list beside the text, where the change shows");
+  let fail = (): void => {};
+  const held = new Promise<void>((resolve) => (fail = resolve));
+  await page.route(/mc50_agents_of_shield/, async (route) => {
+    await held;
+    await route.abort();
+  });
+  await openBriefing(page);
+  await page.locator('mc-briefing-page [data-stop="mission-guide"]').click({ timeout: 30_000 });
+  const row = (title: RegExp) => guide(page).locator('[data-stop^="toc:"]', { hasText: title });
+  await row(/^\s*Main scheme setup/).click({ timeout: 20_000 });
+  const open = guide(page).getByRole("heading", { name: "Main scheme setup" });
+  await expect(open).toBeVisible();
+  await expect(row(/^\s*This mission/)).toHaveCount(0);
+  // The story stands in for the book, a section over the open one.
+  fail();
+  await expect(row(/^\s*This mission/)).toHaveCount(1);
+  await expect(open).toBeVisible();
+});

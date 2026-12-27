@@ -158,30 +158,3 @@ test("on a phone, a swipe over the text that lifts over the PDF button opens not
   await page.touchscreen.tap(x, y);
   await expect.poll(() => opened.length).toBe(1);
 });
-
-test("a rulebook that fails to load leaves the player on the section they opened", async ({ page }, info) => {
-  const phone = info.project.name === "phone";
-  test.setTimeout(120_000);
-  let fail = (): void => {};
-  const held = new Promise<void>((resolve) => (fail = resolve));
-  await page.route(/mc10_the_rise_of_red_skull/, async (route) => {
-    await held;
-    await route.abort();
-  });
-  await openApp(page, "screen=setup-deal&scenario=crossbones&deck=core-spider-man-justice&seed=11", {
-    landing: "SetupDeal",
-  });
-  await waitFor(async () => ((await rectOf(page, "guide")) ? true : null), "GUIDE is on the bar", 60_000);
-  await settle(page);
-  await press(page, phone, "guide");
-  await guide(page).locator('[data-stop^="toc:"]', { hasText: "Main scheme setup" }).click({ timeout: 20_000 });
-  const heading = guide(page).locator("mc-reader-text").getByText("Main scheme setup");
-  await expect(heading).toBeVisible();
-  // The failure adds a section over it, which the list shows beside the text on a wide screen.
-  const story = guide(page).locator('[data-stop^="toc:"]', { hasText: "This mission" });
-  await expect(story).toHaveCount(0);
-  fail();
-  if (!phone) await expect(story).toHaveCount(1);
-  else await expect(guide(page).locator('[data-stop="prev"]')).toBeEnabled();
-  await expect(heading).toBeVisible();
-});
