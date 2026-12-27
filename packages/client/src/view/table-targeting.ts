@@ -51,7 +51,7 @@ export interface TableTargetWords {
 export function tableTargetWords(panel: TargetingPanel, question: string, active: InstanceId | null): TableTargetWords {
   const option = panel.options.find((candidate) => candidate.instanceId === active);
   const refusal = option ? undefined : panel.refusals?.find((entry) => entry.instanceId === active);
-  const lines = [question];
+  const lines = question === "" ? [] : [question];
   if (option) {
     const statuses = option.statuses?.map((pip) => statusWord(pip)).join(", ");
     const name = statuses ? `${option.name} (${statuses})` : option.name;

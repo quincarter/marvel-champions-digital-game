@@ -7,12 +7,13 @@
 
 import type Phaser from "phaser";
 import type { InstanceId } from "@mc/engine";
-import { accent, surface, typeRole } from "../../tokens.js";
+import { accent, signal, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
 import { t } from "../../i18n/translate.js";
 import type { Rect } from "../../view/layout.js";
 import { cutToFit, dimRects, tableTargetWords, targetOutcomes } from "../../view/table-targeting.js";
 import { tagSpot, type TagRoom } from "../../view/picture-tile.js";
+import { PICKED } from "../../view/table-question.js";
 import type { TargetingPanel } from "../../view/targeting-panel.js";
 import type { BoardDrawContext } from "./context.js";
 import { registerPickGlyph, registerPickMore } from "./pick-hints.js";
@@ -42,6 +43,21 @@ export interface TableTargetPlan {
   readonly hiddenByTable?: (id: InstanceId) => boolean;
 }
 
+/** A decision of the engine's to put on the table; `scenes/choice.ts` holds the picks and sends the answer. */
+export interface TableAsk {
+  /** `choiceSheetKey` of the decision: once the game asks another, this one is off the table. */
+  readonly key: string;
+  readonly panel: TargetingPanel;
+  readonly question: string;
+  readonly buttons: Pick<BoxPrompt, "primary" | "cancel" | "placed" | "onTitle">;
+  /** A press on an offered card that is all in view. */
+  readonly press: (id: InstanceId) => void;
+  /** The cards are drawn or have moved: what is laid over them follows. */
+  readonly moved: () => void;
+  /** A later draw had no room for it (the phone turned, the log opened): it has to be asked another way. */
+  readonly lost: () => void;
+}
+
 /** Between a tag's words and its edge, and at the least between the tag and its card's. */
 const TAG_PAD = 2;
 /** On a card that keeps no room for a tag: over its picture, so its name and numbers can still be read. */
@@ -57,7 +73,9 @@ export interface PhoneTargetPlace {
 }
 
 function tagText(ctx: BoardDrawContext, words: string, width: number): Phaser.GameObjects.Text {
-  const text = ctx.scene.add.text(0, 0, words, { ...textStyle(typeRole.emphasis, surface.ink.hex), align: "center" });
+  const style =
+    words === PICKED ? textStyle(typeRole.barTitle, surface.paper.hex) : textStyle(typeRole.emphasis, surface.ink.hex);
+  const text = ctx.scene.add.text(0, 0, words, { ...style, align: "center" });
   return text.setWordWrapWidth(Math.max(1, width - TAG_PAD * 4)).setOrigin(0.5);
 }
 
@@ -89,6 +107,7 @@ export function planPhoneTargeting(
   placeOf: (id: InstanceId) => PhoneTargetPlace | undefined,
   /** A target scrolled out of the table's window, where nothing on the table points to it. */
   hiddenByTable: (id: InstanceId) => boolean,
+  buttons: TableAsk["buttons"] = { cancel: { label: t("common.cancel"), onClick: () => ctx.controller.cancel() } },
 ): TableTargetPlan | null {
   const fits = (id: InstanceId, words: string): boolean => {
     const at = placeOf(id);
@@ -106,7 +125,7 @@ export function planPhoneTargeting(
     title,
     lines: (cap < LOW_BOX ? [lines.join("  ·  ")] : lines).map((text) => ({ text })),
     onTitle: () => ctx.inspect(panel.source.instanceId),
-    cancel: { label: t("common.cancel"), onClick: () => ctx.controller.cancel() },
+    ...buttons,
     beside: true,
   });
   const heightOf = (title: string, lines: readonly string[]): number =>
@@ -213,7 +232,8 @@ export function drawTableTargeting(
     }
     const { width, height } = spot;
     const ground = scene.add.graphics();
-    ground.fillStyle(surface.paper.hex, 1).fillRect(-width / 2, -height / 2, width, height);
+    const fill = words === PICKED ? signal.heal.hex : surface.paper.hex;
+    ground.fillStyle(fill, 1).fillRect(-width / 2, -height / 2, width, height);
     ground.lineStyle(1.5, surface.ink.hex, 1).strokeRect(-width / 2, -height / 2, width, height);
     return [{ id, spot, tag: scene.add.container(0, 0, [ground, text]) }];
   });

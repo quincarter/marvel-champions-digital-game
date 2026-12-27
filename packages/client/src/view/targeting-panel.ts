@@ -158,7 +158,7 @@ export function targetingPanelOf(
     const result = preview(state, buildCommand(instanceId), deps);
     const amount = differs ? amounts.get(instanceId) : undefined;
     const extraLine = amount ? t("attackAmount.target", { total: amount.stat + amount.additional }) : null;
-    const option = optionOf(state, instanceId, result, deps, extraLine);
+    const option = targetOptionOf(state, instanceId, result, deps, extraLine);
     const retaliate = attacker === null ? null : retaliateWarningOf(state, deps, attacker, instanceId, result);
     return retaliate ? { ...option, warning: retaliate.text } : option;
   });
@@ -225,20 +225,23 @@ function minionLine(
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
-function optionOf(
+/** One card that can be picked, its lines said by `result`; null when the engine has no single answer to run. */
+export function targetOptionOf(
   state: GameState,
   instanceId: InstanceId,
-  result: OutcomePreview,
+  result: OutcomePreview | null,
   deps: EngineDeps,
   /** A line ahead of the outcome ("3 damage with this attack"), when the amount depends on the target. */
   lead: string | null = null,
 ): TargetOption {
-  const outcome = outcomeLines(
-    result,
-    (id) => cardName(state, id),
-    instanceId,
-    (id) => breakPointOf(state, id, deps),
-  );
+  const outcome = result
+    ? outcomeLines(
+        result,
+        (id) => cardName(state, id),
+        instanceId,
+        (id) => breakPointOf(state, id, deps),
+      )
+    : [];
   const minion = minionLine(state, instanceId, deps, outcome);
   const own = lead === null ? outcome : [lead, ...outcome];
   const lines = minion === null ? own : [minion, ...own];
@@ -250,7 +253,7 @@ function optionOf(
     confirmLine: confirmLineOf(lines),
     art: artOf(state, instanceId),
     ...statusesOf(state, instanceId),
-    ...burstOf(result, instanceId),
+    ...(result ? burstOf(result, instanceId) : {}),
   };
 }
 
