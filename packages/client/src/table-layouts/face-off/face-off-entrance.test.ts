@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import type Phaser from "phaser";
 import type { BoardLayout, Rect, TableSide } from "../../view/layout.js";
 import type { TablePart } from "../table-layout.js";
-import { ENTRANCE_MS, enterFaceOff } from "./face-off-entrance.js";
+import { ENTRANCE_MS, enterFaceOff, faceOffMoves } from "./face-off-entrance.js";
 
 const rect = (x: number): Rect => ({ x, y: 0, width: 300, height: 800 });
 const side = (x: number, edge: "left" | "right"): TableSide => ({
@@ -71,4 +71,25 @@ it("lets go of whatever something else moves meanwhile, such as a row that is sc
   at("hand").x = -60;
   end();
   expect(at("hand").x).toBe(-60);
+});
+
+it("brings in every part of the table, so none stands on the field before the sides arrive", () => {
+  const parts: Readonly<Record<Exclude<TablePart, "marks">, true>> = {
+    threat: true,
+    encounter: true,
+    enemies: true,
+    me: true,
+    villain: true,
+    basics: true,
+    playArea: true,
+    myPiles: true,
+    team: true,
+    hand: true,
+    actionBar: true,
+  };
+  expect(
+    faceOffMoves(layout)
+      .map((move) => move.part)
+      .sort(),
+  ).toEqual(Object.keys(parts).sort());
 });

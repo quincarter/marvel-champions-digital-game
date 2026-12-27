@@ -52,6 +52,8 @@ export function faceOffMoves({ sides, viewport }: Pick<BoardLayout, "sides" | "v
     cards("enemies", reach, 0, SIDES_MS + 120),
     cards("encounter", reach, 0, SIDES_MS + 200),
     cards("playArea", -reach, 0, SIDES_MS + 240),
+    // On the field's far side from your cards, or under them.
+    cards("myPiles", 0, 40, SIDES_MS + 320),
     cards("team", -reach, 0, SIDES_MS + 320),
     // Across the foot of an upright screen the bar is nobody's side.
     sides.villain.rect.y + sides.villain.rect.height >= viewport.height * 0.6
