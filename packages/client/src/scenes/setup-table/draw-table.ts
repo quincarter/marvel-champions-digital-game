@@ -242,7 +242,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
     controller: tools.controller,
     hand: tools.hand,
     schemeScroll: tools.schemeScroll,
-    focusedCard: null,
+    focusedAmong: () => null,
     focusedStop: null,
     playAreaScroll: tools.playAreaScroll,
     environmentScroll: tools.environmentScroll,

@@ -122,6 +122,7 @@ export function drawBasicButton(
   // Built only while shown (not hidden), so a greyed button's reason is never a second copy of a card's tag text.
   // Recover and Change form too (#1441): a greyed Recover that said nothing left its player guessing why.
   const canWhy = Boolean(button && !button.enabled && why);
+  if (canWhy && ctx.looseCards) ctx.frame.greyedWhy.add(action);
   // Keyboard and pad focus on a greyed button shows it too, on the layouts with loose cards; the pointer's comes first.
   const focused = ctx.looseCards && ctx.focusedStop === focusKey({ kind: "basic", action });
   const whyOf = basicWhyShown.get(scene) ?? (focused ? action : undefined);

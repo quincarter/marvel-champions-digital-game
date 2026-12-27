@@ -200,6 +200,15 @@ export class PlayAreaScroll {
     this.#targets = null;
   }
 
+  /**
+   * The card focus is on now, told after every draw and every focus step that made none: a row that only later runs
+   * past its window then moves for focus that has moved since, never for focus that has sat there all along.
+   */
+  noteFocus(id: InstanceId | null): void {
+    this.#aside?.noteFocus(id);
+    this.#focus = id && this.#order.includes(id) ? id : null;
+  }
+
   /** Whether `id` is a card in the row as last drawn, scrolled into view or not. */
   has(id: InstanceId): boolean {
     return this.#order.includes(id) || (this.#aside?.has(id) ?? false);
