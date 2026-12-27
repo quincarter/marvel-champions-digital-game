@@ -24,7 +24,8 @@ export interface BasicPowersLayout {
   readonly flip: Rect;
 }
 
-const GAP = 4;
+/** Room for the Change form button's focus ring under the words. */
+const GAP = 8;
 const CELL_GAP = 6;
 const WORD_HEIGHT = 14;
 const CELL_MAX_WIDTH = 74;
