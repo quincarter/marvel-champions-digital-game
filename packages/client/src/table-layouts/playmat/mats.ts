@@ -12,7 +12,8 @@ import { BAKE_WORKER_TIMEOUT_MS } from "../../art/picture-bake-client.js";
 import { currentRenderScale } from "../../ui/render-scale.js";
 import type { Rect } from "../../view/layout.js";
 import { fromSiteRoot } from "../../view/site-root.js";
-import { CORNER, makePlate, printMat, type MakeCanvas, type MatPicture, type MatPrint } from "./mat-bake.js";
+import { BLANK, RETRY_MS, drawMatBase } from "./mat-bare.js";
+import { makePlate, printMat, type MakeCanvas, type MatPicture, type MatPrint } from "./mat-bake.js";
 import type { MatColours, MatMood } from "./mat-palette.js";
 import type { MatMotif } from "./mat-patterns.js";
 import type { MatReply, MatRequest } from "./mat.worker.js";
@@ -23,6 +24,8 @@ export interface MatDescription {
   readonly kind: "character" | "named" | "own" | "quiet";
   /** One per look: what the print is cached under, beside its size. */
   readonly id: string;
+  /** What stays the same while only its values change (crop, shade, strength); left out, `id`. */
+  readonly subject?: string;
   readonly picture: MatPicture | null;
   /** The picture's pack key, for a custom pack's: its URL is leased while a print reads it. */
   readonly pack?: string;
@@ -32,24 +35,23 @@ export interface MatDescription {
   readonly motif: MatMotif;
   /** How strongly the picture prints, 0 to 1. */
   readonly strength: number;
+  /** A shade over the picture, 0 to 1 (the player's own picture). */
+  readonly darken?: number;
 }
 
 export const DEFAULT_STRENGTH = 0.72;
 
-/** The bare ground while a print is on its way and its inks are not yet known. */
-const BLANK = 0x262d3a;
 /** Prints are no sharper than this many pixels a unit, nor wider: the picture is a soft ground, not text. */
 const MAX_SCALE = 1.5;
 const MAX_SIDE = 2560;
-/** A size still changing (a window dragged, a band sliding) is printed once it holds this long. */
+/** A size or a setting still changing (a window dragged, a slider) is printed once it holds this long. */
 const SETTLE_MS = 140;
 const FADE_MS = 220;
-/** A print that failed is tried again by a redraw this long after, the last delay for every later failure. */
-const RETRY_MS = [2_000, 10_000, 60_000] as const;
 
 interface Print {
   readonly key: string;
   readonly look: string;
+  readonly subject: string;
   readonly texture: string;
   state: "waiting" | "ready" | "failed";
   failures: number;
@@ -99,7 +101,7 @@ class MatPrinter {
   constructor(private readonly game: Phaser.Game) {}
 
   /** The print of `key`, asked for if this is the first anyone wants it, or if it failed a while ago. */
-  want(slot: string, key: string, look: string, job: MatPrint, pack?: string): Print {
+  want(slot: string, key: string, look: string, subject: string, job: MatPrint, pack?: string): Print {
     // A size waiting to settle that is no longer the wanted one is never printed.
     const waiting = this.#timers.get(slot);
     if (waiting && waiting.key !== key) {
@@ -109,9 +111,12 @@ class MatPrinter {
     }
     let print = this.#prints.get(key);
     if (!print) {
+      // More of what is already on its way or here: a slider or a resize still moving, printed once it holds.
+      const moving = [...this.#prints.values()].some((other) => other.subject === subject);
       print = {
         key,
         look,
+        subject,
         texture: `table-mat:${++textureNumber}`,
         state: "waiting",
         failures: 0,
@@ -123,7 +128,7 @@ class MatPrinter {
       };
       this.#prints.set(key, print);
       const made = print;
-      if (this.last.get(slot)?.look !== look) this.#send(slot, made, job, pack);
+      if (!moving) this.#send(slot, made, job, pack);
       else {
         const timer = setTimeout(() => {
           this.#timers.delete(slot);
@@ -356,10 +361,9 @@ export function drawMat(
   mat: MatDescription,
   still: boolean,
 ): void {
-  const top = Math.max(rect.y, area.y);
-  const bottom = Math.min(rect.y + rect.height, area.y + area.height);
-  if (bottom <= top || rect.width < 8 || rect.height < 8) return;
-  const shown: Rect = { x: rect.x, y: top, width: rect.width, height: bottom - top };
+  const base = drawMatBase(scene, rect, area);
+  if (!base) return;
+  const { shown } = base;
   let printer = printers.get(scene.game);
   if (!printer) printers.set(scene.game, (printer = new MatPrinter(scene.game)));
 
@@ -378,48 +382,20 @@ export function drawMat(
     mood: mat.mood,
     motif: mat.motif,
     strength,
+    ...(mat.darken ? { darken: mat.darken } : {}),
     seed: mat.id,
   };
-  const print = printer.want(slot, `${look}|${width}x${height}@${scale}`, look, job, mat.pack);
-
-  // A round corner only where the mat really ends, not where a band cuts it.
-  const upper = top === rect.y ? CORNER : 0;
-  const lower = bottom === rect.y + rect.height ? CORNER : 0;
-  const radii = { tl: upper, tr: upper, bl: lower, br: lower };
-  const under = scene.add.graphics();
-  // Clipped like the mat: the bands of a scrolling table are drawn over the cards, which a spill would darken.
-  for (let spread = 1; spread <= 5; spread++) {
-    const grown = spread * 3;
-    const left = Math.max(area.x, rect.x - grown);
-    const right = Math.min(area.x + area.width, rect.x + rect.width + grown);
-    const high = rect.y - grown + 8;
-    const low = rect.y + rect.height + grown + 2;
-    const from = Math.max(area.y, high);
-    const to = Math.min(area.y + area.height, low);
-    if (right <= left || to <= from) continue;
-    const radius = Math.min(CORNER + grown, (right - left) / 2, (to - from) / 2);
-    const head = from === high ? radius : 0;
-    const foot = to === low ? radius : 0;
-    under
-      .fillStyle(0x000000, 0.11)
-      .fillRoundedRect(left, from, right - left, to - from, { tl: head, tr: head, bl: foot, br: foot });
-  }
+  const subject = mat.subject ?? mat.id;
+  const print = printer.want(slot, `${look}|${width}x${height}@${scale}`, look, subject, job, mat.pack);
 
   if (print.state === "ready") {
     show(printer, scene.add.image(0, 0, print.texture), print, rect, shown);
     return;
   }
   const stale = printer.last.get(slot);
-  if (stale?.look === look) show(printer, scene.add.image(0, 0, stale.texture), stale, rect, shown);
-  else {
-    under
-      .fillStyle(printer.colours.get(look)?.ground ?? mat.colours?.ground ?? BLANK, 1)
-      .fillRoundedRect(shown.x, shown.y, shown.width, shown.height, radii);
-    if (upper && lower)
-      under
-        .lineStyle(1, 0xffffff, 0.3)
-        .strokeRoundedRect(shown.x + 6, top + 6, shown.width - 12, shown.height - 12, 12);
-  }
+  // Its last print stands until the new one lands.
+  if (stale?.subject === subject) show(printer, scene.add.image(0, 0, stale.texture), stale, rect, shown);
+  else base.fill(printer.colours.get(look)?.ground ?? mat.colours?.ground ?? BLANK);
   const late = scene.add.image(0, 0, "__DEFAULT").setVisible(false);
   const arrive = (arrived: Print): void => {
     show(printer, late, arrived, rect, shown);
@@ -435,10 +411,22 @@ export function drawMat(
   // A picture that would not print leaves the ground and its dots: a print of its own, so the picture is not final.
   const bare = (): void => {
     const plain: MatPrint = { ...job, picture: null, colours: mat.colours ?? printer.colours.get(look) ?? null };
-    const under = printer.want(`${slot}:bare`, `${look}|bare|${width}x${height}@${scale}`, `${look}|bare`, plain);
+    const under = printer.want(
+      `${slot}:bare`,
+      `${look}|bare|${width}x${height}@${scale}`,
+      `${look}|bare`,
+      `${subject}|bare`,
+      plain,
+    );
     if (under.state === "ready") show(printer, late, under, rect, shown);
-    else if (under.state === "waiting") waitFor(under, () => print.state !== "ready" && arrive(under));
+    // The plain one can fail too: there is then no texture of it to show.
+    else if (under.state === "waiting")
+      waitFor(under, () => print.state !== "ready" && under.state === "ready" && arrive(under));
   };
-  if (print.failures > 0 && stale?.look !== look) bare();
-  if (print.state === "waiting") waitFor(print, () => (print.state === "failed" ? bare() : arrive(print)));
+  // An older print of the same subject, already showing, beats a bare mat over it.
+  const fallBack = (): void => {
+    if (stale?.subject !== subject) bare();
+  };
+  if (print.failures > 0) fallBack();
+  if (print.state === "waiting") waitFor(print, () => (print.state === "failed" ? fallBack() : arrive(print)));
 }

@@ -67,7 +67,7 @@ import type { MusicButtonScene } from "./music-button.js";
 import { destroyChildren } from "../ui/destroy-children.js";
 import { fadeScreenIn, goToScreen } from "../ui/transitions.js";
 import { Unlocks, newsBetween, withWin, type UnlockNews } from "../progression/unlocks.js";
-import { Extras, extrasNewsBetween, identityOfSeat, withEndedGame } from "../progression/extras.js";
+import { Extras, aspectsOfSeat, extrasNewsBetween, identityOfSeat, withEndedGame } from "../progression/extras.js";
 import { isCustomSave, isLessonSave } from "../engine/game-storage.js";
 import { seatResultOf } from "../view/team-outcome.js";
 import { extras, refreshUnlocks, unlocks } from "../progression/progression.js";
@@ -245,6 +245,7 @@ export class GameOverScene extends Phaser.Scene {
               scenarioId: config.scenarioId,
               result: tableResult(game.outcome),
               heroIds,
+              aspects: config.players.flatMap(aspectsOfSeat),
               gameId: appSession().store.state.gameId ?? null,
               deckCardIds: [...new Set(Object.values(game.instances).map((instance) => instance.cardId as string))],
             }),

@@ -45,6 +45,9 @@ const SOURCES: MatArtSources = {
 
 type MatLook = Pick<MatDescription, "motif" | "colours">;
 
+/** Heroes whose mat has a pattern of its own (the catalogue's mat of that name). */
+const HERO_MOTIFS: Readonly<Record<string, MatMotif>> = { "Iron Man": "hex" };
+
 /** What a card's mat is printed like, whatever picture it takes; worked out once a card. */
 const looks = new Map<string, MatLook>();
 
@@ -55,7 +58,8 @@ function lookOf(slot: "hero" | "villain", cardId: string): MatLook {
     const card = CARDS_BY_ID.get(cardId);
     const traits: readonly string[] = card && "traits" in card ? (card.traits as readonly string[]) : [];
     const spider = card !== undefined && /spider|venom|carnage/i.test(`${card.name} ${traits.join(" ")}`);
-    const motif: MatMotif = spider ? "web" : slot === "villain" ? "cracks" : "hatch";
+    const named = slot === "hero" ? HERO_MOTIFS[card?.name ?? ""] : undefined;
+    const motif: MatMotif = named ?? (spider ? "web" : slot === "villain" ? "cracks" : "hatch");
     const own = slot === "hero" ? HERO_HUES[card?.name ?? ""] : undefined;
     look = { motif, colours: own ? inksOf(own[0], own[1], "bright") : null };
     looks.set(key, look);

@@ -33,6 +33,8 @@ export interface MatPrint {
   readonly motif: MatMotif;
   /** How strongly the picture prints, 0..1. */
   readonly strength: number;
+  /** A shade over the picture, 0..1; left out, none. */
+  readonly darken?: number;
   readonly seed: string;
 }
 
@@ -52,6 +54,8 @@ export interface MatPlate {
 }
 
 export const CORNER = 18;
+/** The shade at full darken: the picture still shows. */
+const MAX_SHADE = 0.8;
 /** The longest side a picture is kept decoded at. */
 const PLATE_SIDE = 1100;
 
@@ -178,6 +182,11 @@ export function printMat(print: MatPrint, plate: MatPlate | null, target: MatCan
     context.globalAlpha = strength;
     context.drawImage(picture.canvas, picture.x, 0);
     context.restore();
+  }
+
+  if (picture && print.darken) {
+    context.fillStyle = `rgba(0,0,0,${Math.min(1, Math.max(0, print.darken)) * MAX_SHADE})`;
+    context.fillRect(0, 0, width, height);
   }
 
   if (plate)

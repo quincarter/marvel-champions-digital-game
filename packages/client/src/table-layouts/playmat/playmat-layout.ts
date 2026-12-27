@@ -1,30 +1,84 @@
 /**
  * Playmat: the cards lie straight on two mats, the villain's above and the player's below, with nothing boxed in.
  * A phone gets `onPhone`, the layout the list hands in, until this one has a phone table of its own.
+ *
+ * Only placing the zones is imported here. The mats' drawing comes in behind it (`ground.ts`), and until it has, a
+ * table shows the bare mats a print on its way leaves.
  */
 
-import type { FormFactor } from "../../view/layout.js";
-import type { TableLayout } from "../table-layout.js";
-import { matFor } from "./mat-art.js";
-import { drawMat, freeMats } from "./mats.js";
+import type Phaser from "phaser";
+import type { BoardLayout, FormFactor, Rect } from "../../view/layout.js";
+import type { TableCast, TableLayout } from "../table-layout.js";
+import { BLANK, RETRY_MS, drawMatBase } from "./mat-bare.js";
 import { matRects, tallZones, wideZones } from "./playmat-zones.js";
 
 const isPhone = (formFactor: FormFactor): boolean => formFactor === "phone" || formFactor === "phoneLandscape";
 
-export const playmatLayout = (onPhone: TableLayout): TableLayout => ({
-  place: (input) =>
-    isPhone(input.formFactor)
-      ? onPhone.place(input)
-      : input.formFactor === "tabletPortrait"
-        ? tallZones(input)
-        : wideZones(input),
-  drawGround(scene, layout, area, cast) {
-    if (isPhone(layout.formFactor)) return onPhone.drawGround?.(scene, layout, area, cast);
+type Ground = Pick<typeof import("./ground.js"), "drawMats" | "freeMats">;
+
+export const playmatLayout = (
+  onPhone: TableLayout,
+  loadGround: () => Promise<Ground> = () => import("./ground.js"),
+): TableLayout => {
+  let ground: Ground | null = null;
+  let loading = false;
+  let failures = 0;
+  let retryAt = 0;
+  /** The mats drawn bare and still on screen, each with how to draw it for real. */
+  const bare = new Set<(ground: Ground) => void>();
+
+  /** Draws the bare mats now, and puts the real ones in their place in the display list once their code is here. */
+  function drawBare(scene: Phaser.Scene, layout: BoardLayout, area: Rect, cast?: TableCast): void {
     const mats = matRects(layout);
-    const still = cast?.still ?? true;
-    if (mats.villain) drawMat(scene, mats.villain, area, "villain", matFor("villain", cast?.villain ?? null), still);
-    if (mats.hero) drawMat(scene, mats.hero, area, "hero", matFor("hero", cast?.hero ?? null), still);
-  },
-  leave: freeMats,
-  enter: (scene, layout, parts) => onPhone.enter?.(scene, layout, parts) ?? ((): void => {}),
-});
+    const stands: Phaser.GameObjects.Graphics[] = [];
+    for (const rect of [mats.villain, mats.hero]) {
+      const base = rect && drawMatBase(scene, rect, area);
+      if (!base) continue;
+      base.fill(BLANK);
+      stands.push(base.under);
+    }
+    const first = stands[0];
+    if (!first) return;
+    const arrive = ({ drawMats }: Ground): void => {
+      const before = scene.children.length;
+      drawMats(scene, layout, area, cast);
+      for (const made of scene.children.list.slice(before)) scene.children.moveBelow(made, first);
+      for (const stand of stands) stand.destroy();
+    };
+    bare.add(arrive);
+    // Redrawn or shut down before the code came: nothing to draw into.
+    first.once("destroy", () => bare.delete(arrive));
+    if (loading || Date.now() < retryAt) return;
+    loading = true;
+    loadGround().then(
+      (loaded) => {
+        ground = loaded;
+        for (const draw of [...bare]) draw(loaded);
+      },
+      // The mats stay bare, and a draw a while later asks again.
+      () => {
+        loading = false;
+        retryAt = Date.now() + RETRY_MS[Math.min(failures++, RETRY_MS.length - 1)]!;
+      },
+    );
+  }
+
+  return {
+    place: (input) =>
+      isPhone(input.formFactor)
+        ? onPhone.place(input)
+        : input.formFactor === "tabletPortrait"
+          ? tallZones(input)
+          : wideZones(input),
+    drawGround(scene, layout, area, cast) {
+      if (isPhone(layout.formFactor)) return onPhone.drawGround?.(scene, layout, area, cast);
+      if (ground) ground.drawMats(scene, layout, area, cast);
+      else drawBare(scene, layout, area, cast);
+    },
+    leave() {
+      bare.clear();
+      ground?.freeMats();
+    },
+    enter: (scene, layout, parts) => onPhone.enter?.(scene, layout, parts) ?? ((): void => {}),
+  };
+};
