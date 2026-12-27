@@ -1,5 +1,5 @@
 /**
- * The player's hand: the row of cards, its scroll on the tabbed board, and each
+ * The player's hand: the row of cards, its scroll on the small-screen board, and each
  * card's face — a scan, or the generated fallback.
  */
 
@@ -66,13 +66,13 @@ export { HandScroll } from "../../view/hand-scroll.js";
 const HAND_CAPTION_HEIGHT = 20;
 
 /**
- * The hand row. On the tabbed board (`Board - Phone`) a crowded hand scrolls
+ * The hand row. On the small-screen board (`Board - Phone`) a crowded hand scrolls
  * instead of shrinking below a readable size: every card at full size, the row
  * dragged or wheeled sideways (PLAN.md Phase 4, "the phone hand crowds at six
  * cards"). The long table never crowds this badly at any realistic hand size,
  * so it keeps the older shrink-and-overlap row (`cardRow`'s default).
  *
- * The tabbed row is one masked container, and a scroll only moves it
+ * The small-screen row is one masked container, and a scroll only moves it
  * (`HandScroll#attach`): the cards are clipped to `cardArea`, so they slide
  * under the pile column and the payment strip rather than across them, and the
  * board is not rebuilt once per pointer move.
@@ -83,7 +83,7 @@ const BAR_HEIGHT = BAR_ROW;
 const MIN_HAND_ROW = 40;
 
 export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
-  const { scene, hand, tabbed } = ctx;
+  const { scene, hand, smallScreen } = ctx;
   const g = scene.add.graphics();
   g.fillStyle(surface.ink.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
 
@@ -177,9 +177,9 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     const right = sortChip ? sortChip.x - 8 : sortRight;
     // A Forced Action still owed: End turn waits for it, and the caption row says which card (words, in caution yellow).
     const endTurn = ctx.marks?.basics.find((basic) => basic.action === "endTurn");
-    // (The tabbed phone board puts the reason on the End turn button itself.)
+    // (The small-screen phone board puts the reason on the End turn button itself.)
     let noteLeft: number | null = sortChip ? right : null;
-    if (!tabbed && endTurn?.code === FORCED_ACTION_CODE && endTurn.reason) {
+    if (!smallScreen && endTurn?.code === FORCED_ACTION_CODE && endTurn.reason) {
       // A long list steps down to fit the room left of the pile column, never over the hand's own tags.
       const note = scene.add
         .text(right, rect.y + 3, endTurn.reason, textStyle(typeRole.label, signal.caution.hex))
@@ -191,7 +191,7 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     // "[ ] Zones" beside the caption: the keys (or LB RB) that jump between zones. Desktop and tablet landscape only,
     // and not when the owed-Forced-Action note above would run into it.
     const zonesX = caption.x + caption.width + 12;
-    if (glyphsFitLayout(tabbed) && zonesHintFits(zonesX, noteLeft, appSession().settings.glyphSize)) {
+    if (glyphsFitLayout(smallScreen) && zonesHintFits(zonesX, noteLeft, appSession().settings.glyphSize)) {
       // The word sits after the glyph's full width and stays put as the glyph closes: nothing shifts.
       const word = label(scene, 0, 0, t("board.hand.zones"), typeRole.label, surface.paper.hex, ink.label).setOrigin(
         0,
@@ -203,7 +203,7 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
 
   const inner: Rect = { x: rect.x + 10, y: top, width: rect.width - 20, height: rect.y + rect.height - top - 8 };
   if (model.handHidden) {
-    drawHiddenHand(ctx, inner, model, tabbed);
+    drawHiddenHand(ctx, inner, model, smallScreen);
     return;
   }
   // A bar that takes the whole hand area (the either/or choices in a grid on a small phone, #1608) leaves no room for a
@@ -215,18 +215,18 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     hand.release();
     return;
   }
-  const fan: false | "expanded" = tabbed ? "expanded" : false;
+  const fan: false | "expanded" = smallScreen ? "expanded" : false;
   const row = handRow(inner, {
     handCount: model.hand.length,
     tableTiles: payment ? paymentTileCount(payment) : (discard?.helperCards.length ?? 0),
     fan,
-    piles: tabbed ? "stacked" : "flank",
+    piles: smallScreen ? "stacked" : "flank",
     landscape: model.hand.map((card) => card.landscape),
   });
   const { slots } = row;
-  // The tabbed hand's whole strip takes a sideways drag once it scrolls, not only its cards: a finger that starts in a
+  // The small-screen hand's whole strip takes a sideways drag once it scrolls, not only its cards: a finger that starts in a
   // gap or above a short card still scrolls the hand. Made before the cards and table tiles, so each keeps its own press.
-  const dragSurface = tabbed
+  const dragSurface = smallScreen
     ? scene.add.zone(row.cardArea.x, top, row.cardArea.width, rect.y + rect.height - top).setOrigin(0, 0)
     : null;
   if (payment) drawPaymentTable(ctx, row, payment);
@@ -261,8 +261,8 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
   ctx.handShuffle.drawn(places, now, drawnAt);
 
   const before = scene.children.list.length;
-  // The tabbed hand's clipped strip (the mask below): a card takes presses only where it shows.
-  const strip: Rect | null = tabbed
+  // The small-screen hand's clipped strip (the mask below): a card takes presses only where it shows.
+  const strip: Rect | null = smallScreen
     ? { x: row.cardArea.x, y: rect.y, width: row.cardArea.width, height: rect.height }
     : null;
   if (strip) ctx.frame.handStrip.push(strip);
@@ -279,7 +279,7 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
         strip,
       );
   });
-  if (tabbed) {
+  if (smallScreen) {
     // Everything the cards just added (frames, scans, rings, tap zones), reparented into one clipped strip —
     // `SetupDealScene#drawOpeningHand`'s trick. The rects above follow it, so beats, travels and the focus ring
     // still find a card where it is. The tags go into a layer of their own over it (`handTagLayer`).
@@ -362,13 +362,13 @@ function drawHandSort(
  * A hand that is not this device's to read (a room game's other seat, #887): the caption says so and the cards are
  * backs with their count. Nothing here is a tap target or a hover, so the hand cannot be opened, inspected or played.
  */
-function drawHiddenHand(ctx: BoardDrawContext, inner: Rect, model: BoardModel, tabbed: boolean): void {
+function drawHiddenHand(ctx: BoardDrawContext, inner: Rect, model: BoardModel, smallScreen: boolean): void {
   const { scene } = ctx;
   const row = handRow(inner, {
     handCount: model.handLimit,
     tableTiles: 0,
     fan: false,
-    piles: tabbed ? "stacked" : "flank",
+    piles: smallScreen ? "stacked" : "flank",
   });
   const key = ctx.art.request(scene, CARD_BACKS.player);
   for (const slot of row.slots) {
@@ -382,7 +382,7 @@ function drawHiddenHand(ctx: BoardDrawContext, inner: Rect, model: BoardModel, t
 }
 
 /**
- * The fades and chevrons over the tabbed hand's edges while cards continue past them: the right edge while there is
+ * The fades and chevrons over the small-screen hand's edges while cards continue past them: the right edge while there is
  * more to scroll to, the left while the row has been scrolled. Returns the redraw for a new scroll position.
  */
 function drawHandScrollHint(

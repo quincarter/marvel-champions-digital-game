@@ -88,9 +88,9 @@ const PAYING_FOR_CARDS: Lesson = {
         // only what shows before Aunt May's been tapped at all.
         doThis: "Tap Aunt May to play her",
         // Tabbed layouts open Inspect on a hand tap before the card is on the table (guided mode G7b,
-        // `docs/guided-mode.md` §4 "Left for G7") — `scenes/board/guide-mount.ts` swaps this in while tabbed,
+        // `docs/guided-mode.md` §4 "Left for G7") — `scenes/board/guide-mount.ts` swaps this in on a small screen,
         // both on the board's own callout and Inspect's compact guide strip.
-        doThisTabbed: "Tap Aunt May, then Play",
+        doThisSmallScreen: "Tap Aunt May, then Play",
         // Once the card is the open payment's subject, `TRY THIS` walks each payer in order, then Pay (guided mode
         // G10d fix, extended for this reorder). Each play here pays its cost exactly.
         payWith: [{ kind: "identityAbility", abilityId: SCIENTIST, doThis: "Tap Scientist to generate a resource" }],
@@ -110,7 +110,7 @@ const PAYING_FOR_CARDS: Lesson = {
           "says so, like Black Cat caring about [[mentalResource|mental]] ones.",
         tip: "Spending a card from your hand discards it.",
         doThis: "Tap Black Cat to play her",
-        doThisTabbed: "Tap Black Cat, then Play",
+        doThisSmallScreen: "Tap Black Cat, then Play",
         payWith: [{ kind: "handCard", code: ENERGY, doThis: "Tap Energy, then Pay" }],
       },
       mode: "await",
@@ -128,7 +128,7 @@ const PAYING_FOR_CARDS: Lesson = {
           "decision in this game.",
         tip: "Use your hand each turn: you draw back up at the end of it.",
         doThis: "Tap Interrogation Room to play it",
-        doThisTabbed: "Tap Interrogation Room, then Play",
+        doThisSmallScreen: "Tap Interrogation Room, then Play",
         payWith: [{ kind: "handCard", code: FOR_JUSTICE, doThis: "Tap For Justice!, then Pay" }],
       },
       mode: "await",

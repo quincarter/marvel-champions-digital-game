@@ -8,13 +8,13 @@
  * about something that just happened on the table generally, not "tap this") — so there are exactly two fixed
  * placements, both computed from real zone rects so the toast can never land on top of a control:
  *
- *  - **Desktop, tablet landscape (not tabbed): the lower-right of the play area**, pinned above the hand row —
+ *  - **Desktop, tablet landscape (not small-screen): the lower-right of the play area**, pinned above the hand row —
  *    `playAreaRect`'s own bottom edge already sits a gutter above `handRect` in every `longTableZones` layout
  *    (`view/layout.ts`), and the play area never shares a row with the log, the encounter deck/discard or the
  *    action bar (those live in the villain band, above the player band, or the action bar strictly below the
  *    hand) — so anchoring inside `playAreaRect` is clear of all four by construction, not by a clamp against each
  *    one individually.
- *  - **Phone, tablet portrait (tabbed): just above the hand strip**, spanning `handRect`'s own width rather than
+ *  - **Phone, tablet portrait (small-screen): just above the hand strip**, spanning `handRect`'s own width rather than
  *    the villain-band zones behind whichever tab happens to be open (those can legitimately still show through
  *    partially — the brief only promises the hand stays visible and tappable, not that every zone on the current
  *    tab is uncovered).
@@ -27,12 +27,12 @@ const HAND_GAP = 12;
 
 export interface TipToastLayoutInput {
   readonly viewport: Rect;
-  /** True on phone / tablet portrait (`view/layout.ts#isTabbed`). */
-  readonly tabbed: boolean;
+  /** True on phone / tablet portrait (`view/layout.ts#isSmallScreen`). */
+  readonly smallScreen: boolean;
   /** The board's own hand zone rect this frame (`view/layout.ts#boardLayout` never returns this null). */
   readonly handRect: Rect;
   /**
-   * The board's own play area zone rect this frame — only read when `tabbed` is false. Null falls back to the
+   * The board's own play area zone rect this frame — only read when `smallScreen` is false. Null falls back to the
    * viewport (a defensive floor; `longTableZones` always returns one).
    */
   readonly playAreaRect: Rect | null;
@@ -46,7 +46,7 @@ export function tipToastRectOf(input: TipToastLayoutInput): Rect {
   const { viewport, handRect, width, height } = input;
   const minY = viewport.y + GUTTER;
 
-  if (input.tabbed) {
+  if (input.smallScreen) {
     const minX = handRect.x + GUTTER;
     const maxX = handRect.x + handRect.width - GUTTER - width;
     const x = clamp(handRect.x + (handRect.width - width) / 2, minX, maxX);

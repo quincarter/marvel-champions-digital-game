@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { hit } from "../tokens.js";
-import { boardLayout, TURN_ROW_HEIGHT, type Rect } from "./layout.js";
+import { boardLayout } from "../table-layouts/board-layout.js";
+import { TURN_ROW_HEIGHT, type Rect } from "./layout.js";
 import { bandGrowsTall, villainDockRects } from "./villain-dock.js";
 import {
   villainBandLayout,

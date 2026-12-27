@@ -30,8 +30,8 @@ const PAD = 16;
 const MAX_WIDTH = 340;
 /** Tabbed (phone, tablet portrait) draws narrower and with less padding — it sits over the current tab's own
  * content instead of the board's dead corner, so a smaller footprint per the fix brief. */
-const TABBED_PAD = 12;
-const TABBED_MAX_WIDTH = 280;
+const SMALL_SCREEN_PAD = 12;
+const SMALL_SCREEN_MAX_WIDTH = 280;
 const BUTTON_TYPE: TypeSpec = { ...typeRole.label, size: 12 };
 const STAMP_TYPE: TypeSpec = { ...typeRole.label, size: 10 };
 const TITLE_TYPE: TypeSpec = { ...typeRole.barTitle, size: 18 };
@@ -80,15 +80,21 @@ export class McTipToast {
   /**
    * Redraws the toast for `content` at its fixed placement (`view/tip-toast-model.ts#tipToastRectOf`). `handRect`
    * is the board's own hand zone this frame (always present); `playAreaRect` is the board's own play area zone,
-   * read only when `tabbed` is false. Tabbed draws narrower and with less padding (this module's own header).
+   * read only when `smallScreen` is false. Tabbed draws narrower and with less padding (this module's own header).
    */
-  update(content: McTipToastContent, viewport: Rect, tabbed: boolean, handRect: Rect, playAreaRect: Rect | null): void {
+  update(
+    content: McTipToastContent,
+    viewport: Rect,
+    smallScreen: boolean,
+    handRect: Rect,
+    playAreaRect: Rect | null,
+  ): void {
     this.#tooltip.hide();
     this.#teardown();
 
     const scene = this.#scene;
-    const pad = tabbed ? TABBED_PAD : PAD;
-    const maxWidth = tabbed ? TABBED_MAX_WIDTH : MAX_WIDTH;
+    const pad = smallScreen ? SMALL_SCREEN_PAD : PAD;
+    const maxWidth = smallScreen ? SMALL_SCREEN_MAX_WIDTH : MAX_WIDTH;
     const width = Math.min(maxWidth, viewport.width - 32);
     const innerWidth = width - pad * 2;
     const objects: Phaser.GameObjects.GameObject[] = [];
@@ -139,7 +145,7 @@ export class McTipToast {
     y += pad;
     const height = y;
 
-    const rect = tipToastRectOf({ viewport, tabbed, handRect, playAreaRect, width, height });
+    const rect = tipToastRectOf({ viewport, smallScreen, handRect, playAreaRect, width, height });
 
     const panel = scene.add.graphics();
     panel.fillStyle(signal.caution.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);

@@ -52,7 +52,7 @@ const host = (): BoardControllerHost => ({
   openMusic,
   hasThemeStop: () => theme,
   toggleTheme,
-  tabbed: (): boolean => false,
+  smallScreen: (): boolean => false,
   redraw: (): void => {},
   inspect,
   tableCards: () => table,

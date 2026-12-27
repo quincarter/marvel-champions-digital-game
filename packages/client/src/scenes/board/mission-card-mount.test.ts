@@ -97,14 +97,14 @@ describe("the board's mission card", () => {
   const trail = (...by: string[]) => by.map((playerId, index) => ({ playerId, events: index === 1 ? [begins] : [] }));
 
   test("in a tab area it goes with a move made here, not with another device's; beside the table it stays", () => {
-    const play = (by: string, tabbed: boolean): boolean => {
-      mocks.state.gameId = `tab-${by}-${tabbed}`;
+    const play = (by: string, smallScreen: boolean): boolean => {
+      mocks.state.gameId = `tab-${by}-${smallScreen}`;
       Object.assign(mocks.state, { version: 2, commandTrail: trail("host", "me") });
       const card = mounted();
       card.tryOpen(yes);
       expect(card.open).toBe(true);
       Object.assign(mocks.state, { version: 3, commandTrail: trail("host", "me", by) });
-      card.played(2, tabbed);
+      card.played(2, smallScreen);
       return card.open;
     };
     expect(play("host", true)).toBe(true);

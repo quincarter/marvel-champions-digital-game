@@ -129,7 +129,7 @@ import { CHOICE_MIN_CARD_HEIGHT, choiceCardLayout, choiceRowLayout } from "../vi
 import {
   cardChoiceSlots,
   formFactorFor,
-  isTabbed,
+  isSmallScreen,
   PHONE_LANDSCAPE_MAX_HEIGHT,
   type FormFactor,
 } from "../view/layout.js";
@@ -1109,12 +1109,12 @@ export class ChoiceOverlay extends Phaser.Scene {
     // Guided mode G7c (`docs/guided-mode.md` §4 "Left for G7"): this sheet used to cover Board's own guide rail
     // entirely on desktop/tablet landscape, hiding lesson 4's copy along with it — so it leaves the rail's own
     // reserved width clear (`BoardScene.guideRailWidth`) the same way `scenes/villain-phase.ts` now does. On a
-    // tabbed layout there's no rail, but there's also no room for the full callout — a compact bottom strip
+    // small screen there's no rail, but there's also no room for the full callout — a compact bottom strip
     // (`ui/guide-strip.ts`) takes a fixed slice of the height instead. Read once, shared by both this generic
     // sheet and `#drawDefendChoice` below.
     const boardScene = this.#boardScene();
     const guideRailWidth = boardScene?.guideRailWidth() ?? 0;
-    const guideStrip = isTabbed(formFactor) ? (boardScene?.guideStripContent() ?? null) : null;
+    const guideStrip = isSmallScreen(formFactor) ? (boardScene?.guideStripContent() ?? null) : null;
     const stripHeight = guideStrip ? GUIDE_STRIP_HEIGHT : 0;
     this.#guideStrip = guideStrip;
     this.#guideRailUp = guideRailWidth > 0;
@@ -1272,7 +1272,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     const contextHeight = triggerContext
       ? this.#drawTriggerContext(triggerContext, 0, 0, sheetWidth - 24, true) + 10
       : 0;
-    // On a tabbed layout PEEK AT TABLE takes a thumb strip under the sheet: the title bar sits where the Now playing
+    // On a small screen PEEK AT TABLE takes a thumb strip under the sheet: the title bar sits where the Now playing
     // toast slides in, which covered it there.
     // Portrait only: a phone on its side has no height to spare under the sheet, so it keeps the title bar's control.
     const peekStrip =
@@ -2749,7 +2749,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.scene.bringToTop(SCENES.inspect);
     };
 
-    const phone = isTabbed(formFactorFor(width, height));
+    const phone = isSmallScreen(formFactorFor(width, height));
     const areaX = guideRailWidth;
     const areaWidth = width - guideRailWidth;
     const areaHeight = height - stripHeight;

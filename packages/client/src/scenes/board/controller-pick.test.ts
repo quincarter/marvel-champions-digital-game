@@ -61,7 +61,7 @@ afterEach(() => vi.restoreAllMocks());
 const host = (): BoardControllerHost => ({
   model: (): BoardModel | null => ({ hand: [] }) as unknown as BoardModel,
   marks: (): Highlights | null => ({ playable: new Set() }) as unknown as Highlights,
-  tabbed: (): boolean => false,
+  smallScreen: (): boolean => false,
   redraw: (): void => {},
   inspect: vi.fn<(id: InstanceId) => void>(),
   confirmEndTurn: vi.fn(),

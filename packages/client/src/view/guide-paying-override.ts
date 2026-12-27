@@ -8,7 +8,7 @@
  * only gathering the live game/payment state and calling `GuideController#setOverride`.
  *
  * A step with no `payWith` (a card-play step whose cost has no single fixed set of payers to name)
- * always resolves to `null` — its own `doThis`/`doThisTabbed` keeps showing as-is, same as before this fix
+ * always resolves to `null` — its own `doThis`/`doThisSmallScreen` keeps showing as-is, same as before this fix
  * existed.
  */
 import type { GuideStepOverride } from "../guide/guide-controller.js";
@@ -59,8 +59,8 @@ function anchorFor(payer: LessonPayer, instanceId: string): LessonAnchor {
  * the same targets the tutorial's Black Cat → Scientist → Interrogation Room → Pay (and every aspect try-it's
  * single-payer Energy/Genius/Ancestral Knowledge → Pay) always has:
  *
- * 1. Before the signature card is the open payment's subject: no override on desktop; `doThisTabbed`
- *    (when the step has one) on a tabbed layout, where tapping the card opens Inspect first.
+ * 1. Before the signature card is the open payment's subject: no override on desktop; `doThisSmallScreen`
+ *    (when the step has one) on a small-screen layout, where tapping the card opens Inspect first.
  * 2. The signature card is the subject: ring the first `payers` entry whose own option id hasn't been spent yet.
  *    An entry that isn't resolvable in this game (`instanceId` is `null`) stops the walk there, leaving the
  *    step's own copy alone rather than naming a card that isn't on the table — the same fallback the single-payer
@@ -72,14 +72,14 @@ export function payingOverrideFor(
   subjectInstanceId: string | null,
   payers: readonly ResolvedPayer[],
   payment: PayingOverrideSnapshot | null,
-  tabbed: boolean,
+  smallScreen: boolean,
 ): GuideStepOverride | null {
   const anchor = step?.anchor;
   if (!step || !anchor || anchor.kind !== "card" || payers.length === 0) return null;
 
   if (!payment || payment.subject === null || payment.subject !== subjectInstanceId) {
-    const doThisTabbed = tabbed ? step.copy.doThisTabbed : undefined;
-    return doThisTabbed ? { doThis: doThisTabbed } : null;
+    const doThisSmallScreen = smallScreen ? step.copy.doThisSmallScreen : undefined;
+    return doThisSmallScreen ? { doThis: doThisSmallScreen } : null;
   }
 
   for (const { payer, instanceId } of payers) {

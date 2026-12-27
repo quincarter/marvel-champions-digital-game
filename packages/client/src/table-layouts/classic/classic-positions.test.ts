@@ -4,7 +4,8 @@
  * that moved on every player's table, so only re-record it (`vitest -u`) for a move Classic is meant to make.
  */
 import { expect, test } from "vitest";
-import { boardLayout, PHONE_TABS, scrollLayout, type LayoutOptions, type Rect } from "../../view/layout.js";
+import { boardLayout } from "../board-layout.js";
+import { PHONE_TABS, scrollLayout, type LayoutOptions, type Rect } from "../../view/layout.js";
 import { REVIEW_HANDLE_WIDTH } from "../../view/villain-review.js";
 
 /** The sizes the game is checked at, both ways up, and the edges of each breakpoint (`formFactorFor`). */

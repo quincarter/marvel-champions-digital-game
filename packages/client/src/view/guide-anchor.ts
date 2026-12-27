@@ -25,7 +25,8 @@
 import type { CardId } from "@mc/content";
 import type { GameState, InstanceId, PlayerId } from "@mc/engine";
 import type { BasicAction } from "./highlights.js";
-import { boardLayout, type LayoutOptions, type PhoneTab, type Rect, type ZoneName } from "./layout.js";
+import { boardLayout } from "../table-layouts/board-layout.js";
+import { type LayoutOptions, type PhoneTab, type Rect, type ZoneName } from "./layout.js";
 import type { LessonAnchor } from "./lesson-model.js";
 
 /** What one draw put on screen, in exactly the shape `BoardFrame` already carries (`scenes/board/context.ts`). */

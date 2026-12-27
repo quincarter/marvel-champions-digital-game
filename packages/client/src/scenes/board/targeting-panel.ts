@@ -442,8 +442,8 @@ function drawScrollingTiles(
     hint?.(offset);
     if (armed) {
       ctx.onRegionScroll();
-      // The tiles' pick glyphs follow them; the tabbed phone layouts draw none.
-      if (!ctx.tabbed) ctx.hints.refresh();
+      // The tiles' pick glyphs follow them; the small-screen phone layouts draw none.
+      if (!ctx.smallScreen) ctx.hints.refresh();
     }
   };
 

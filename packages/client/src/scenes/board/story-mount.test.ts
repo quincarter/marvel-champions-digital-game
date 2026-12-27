@@ -31,7 +31,7 @@ const { BoardStoryMount } = await import("./story-mount.js");
 const phone = { x: 0, y: 0, width: 375, height: 667 };
 const table = (barWidth: number | null) => ({
   viewport: phone,
-  tabbed: true,
+  smallScreen: true,
   tab: "me",
   handRect: phone,
   playAreaRect: null,

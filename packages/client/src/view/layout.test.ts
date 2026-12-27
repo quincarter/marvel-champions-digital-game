@@ -1,11 +1,11 @@
 import { describe, expect, test } from "vitest";
 import { hit } from "../tokens.js";
 import { REVIEW_HANDLE_WIDTH, reviewHandleRect } from "./villain-review.js";
+import { boardLayout } from "../table-layouts/board-layout.js";
 import {
   BADGE_MAX,
   badgeExtent,
   type BadgeSlot,
-  boardLayout,
   cardChoiceSlots,
   cardRow,
   minionSlots,

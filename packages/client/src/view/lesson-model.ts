@@ -120,14 +120,14 @@ export interface LessonStepCopy {
    */
   readonly doThis?: string;
   /**
-   * `doThis`'s own tabbed-layout variant (guided mode G7b, `docs/guided-mode.md` §4 "Left for G7"): on phone/
+   * `doThis`'s own small-screen variant (guided mode G7b, `docs/guided-mode.md` §4 "Left for G7"): on phone/
    * tablet portrait, tapping a hand card opens Inspect *before* the target action happens (`scenes/inspect.ts`),
    * so a step whose `doThis` assumes the card is already on the table ("Tap X to play her") needs to say "then
    * Play" instead. Optional — omit on a step whose `doThis` reads the same either way. Read by the board's own
    * mount (`scenes/board/guide-mount.ts`), never branched on here: this module stays free of a form-factor
    * dependency (`view/layout.ts`), same as every other field in this interface.
    */
-  readonly doThisTabbed?: string;
+  readonly doThisSmallScreen?: string;
   /**
    * The ordered payer(s) that pay this step's own signature card exactly (guided mode G10d fix, extended for the
    * owner's lesson-2 reorder, `docs/guided-mode.md` §4): once the payment bar opens for this step's `anchor` card,
@@ -376,7 +376,7 @@ export function fillCopy(
     ...(copy.short !== undefined ? { short: fill(copy.short) } : {}),
     ...(copy.rows ? { rows: copy.rows.map(fill) } : {}),
     ...(copy.doThis !== undefined ? { doThis: fill(copy.doThis) } : {}),
-    ...(copy.doThisTabbed !== undefined ? { doThisTabbed: fill(copy.doThisTabbed) } : {}),
+    ...(copy.doThisSmallScreen !== undefined ? { doThisSmallScreen: fill(copy.doThisSmallScreen) } : {}),
     ...(copy.payWith ? { payWith: copy.payWith.map((payer) => ({ ...payer, doThis: fill(payer.doThis) })) } : {}),
     ...(copy.pickSource ? { pickSource: { ...copy.pickSource, doThis: fill(copy.pickSource.doThis) } } : {}),
   };

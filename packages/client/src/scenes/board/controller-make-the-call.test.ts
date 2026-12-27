@@ -117,7 +117,7 @@ function host(): BoardControllerHost {
   return {
     model: (): BoardModel | null => null,
     marks: (): Highlights | null => ({ playable: new Set([call]) }) as unknown as Highlights,
-    tabbed: (): boolean => false,
+    smallScreen: (): boolean => false,
     redraw: (): void => {},
     inspect: vi.fn<(id: InstanceId) => void>(),
     confirmEndTurn: vi.fn(),

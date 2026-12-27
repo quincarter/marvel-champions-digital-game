@@ -8,9 +8,9 @@
 import { describe, expect, test } from "vitest";
 import { cardSizeFactor } from "../settings.js";
 import { handRow } from "./hand-row.js";
+import { boardLayout } from "../table-layouts/board-layout.js";
 import {
   SCROLLING_ZONES,
-  boardLayout,
   cardRow,
   formFactorFor,
   rectsOverlap,

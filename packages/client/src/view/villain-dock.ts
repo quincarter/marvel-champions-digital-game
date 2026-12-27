@@ -18,14 +18,8 @@
  * Pure: `scenes/board.ts` turns the request into rectangles off its own layout, and `scenes/villain-phase.ts` draws
  * into them.
  */
-import {
-  boardLayout,
-  scrollLayout,
-  type BoardLayout,
-  type FormFactor,
-  type LayoutOptions,
-  type Rect,
-} from "./layout.js";
+import { boardLayout } from "../table-layouts/board-layout.js";
+import { scrollLayout, type BoardLayout, type FormFactor, type LayoutOptions, type Rect } from "./layout.js";
 
 export type VillainDockKind = "rail" | "band" | "tab" | "peek" | "full";
 

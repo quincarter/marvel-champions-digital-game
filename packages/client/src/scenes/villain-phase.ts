@@ -149,7 +149,7 @@ import { McButton, fitText, fitWrapped, label, paintPanel } from "../ui/widgets.
 import { flipPeekEdge, peekBannerLayout, peekEdge, peekMoveLabel } from "../view/peek-banner.js";
 import { inspectModel } from "../view/inspect-model.js";
 import type { FormFactor, Rect } from "../view/layout.js";
-import { formFactorFor, isTabbed } from "../view/layout.js";
+import { formFactorFor, isSmallScreen } from "../view/layout.js";
 import { drawGuideStrip, GUIDE_STRIP_HEIGHT } from "../ui/guide-strip.js";
 import { abilityFaceOf } from "../view/board-model.js";
 import { inPlayCounterNote, tileCounterNote } from "../view/choice-tile-notes.js";
@@ -1343,7 +1343,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     return inlineInterruptFor(choice, state.perspectiveId) === null;
   }
 
-  /** A guided lesson is running: the Board's guide rail (desktop, tablet) or its bottom strip (tabbed layouts) is up. */
+  /** A guided lesson is running: the Board's guide rail (desktop, tablet) or its bottom strip (small screens) is up. */
   #guideActive(): boolean {
     const board = this.#boardScene();
     return (board?.guideRailWidth() ?? 0) > 0 || board?.guideStripContent() != null;
@@ -1733,12 +1733,12 @@ export class VillainPhaseOverlay extends Phaser.Scene {
 
   /**
    * The shape the phase opens in before anything is drawn, as `#drawNow` works it out: docked unless the docked table
-   * is off or a lesson's guide strip takes a tabbed layout full screen (a desktop lesson's guide rail still docks).
+   * is off or a lesson's guide strip takes a small screen full screen (a desktop lesson's guide rail still docks).
    */
   #dockedShape(): VillainDockKind {
     const { width, height } = this.scale.gameSize;
     const formFactor = formFactorFor(width, height);
-    if (isTabbed(formFactor) && this.#boardScene()?.guideStripContent() != null) return "full";
+    if (isSmallScreen(formFactor) && this.#boardScene()?.guideStripContent() != null) return "full";
     return villainPresentationFor({
       formFactor,
       dockTable: appSession().settings.villainDockTable,
@@ -2238,13 +2238,13 @@ export class VillainPhaseOverlay extends Phaser.Scene {
 
     // Guided mode G7c (`docs/guided-mode.md` §4 "Left for G7"): on desktop/tablet landscape this full-bleed panel
     // used to draw straight over Board's own guide rail, hiding lesson 4's copy entirely — so it leaves the
-    // rail's own reserved width clear instead of covering it (`BoardScene.guideRailWidth`). On a tabbed layout
+    // rail's own reserved width clear instead of covering it (`BoardScene.guideRailWidth`). On a small screen
     // there's no rail to leave room for, but there's also no room for the full callout — a compact bottom strip
     // (`ui/guide-strip.ts`) takes a fixed slice of the *height* instead, inside this same panel rather than a
     // separate overlay on top of it.
     const boardScene = this.#boardScene();
     const guideRailWidth = boardScene?.guideRailWidth() ?? 0;
-    const guideStrip = isTabbed(formFactor) ? (boardScene?.guideStripContent() ?? null) : null;
+    const guideStrip = isSmallScreen(formFactor) ? (boardScene?.guideStripContent() ?? null) : null;
     const stripHeight = guideStrip ? GUIDE_STRIP_HEIGHT : 0;
     const bounds: Rect = { x: guideRailWidth, y: 0, width: width - guideRailWidth, height: height - stripHeight };
     const layout = villainPhaseLayout(bounds, formFactor, boostCount);
@@ -2261,7 +2261,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       recap: false,
       peeking: false,
     });
-    // A tutorial's bottom guide strip lives inside the full-screen panel on a tabbed layout, so a lesson keeps it.
+    // A tutorial's bottom guide strip lives inside the full-screen panel on a small screen, so a lesson keeps it.
     const dockedRecap =
       recapNow && !this.#recapExpanded && guideStrip === null && guideRailWidth === 0 && dockedBase !== "full";
     const docking = villainPresentationFor({

@@ -770,7 +770,7 @@ export function drawCharacter(
       free,
       artColumn,
       seatBadges.map((badge) => `${badge.key}@${panel.instanceId}`),
-      ringDiameterFor(rings.tabbed),
+      ringDiameterFor(rings.smallScreen),
     );
     for (const slot of slots) {
       const badge = seatBadges.find((candidate) => slot.key === `${candidate.key}@${panel.instanceId}`);

@@ -3,7 +3,7 @@
  * `GuideController` (`guide/guide-controller.ts`, pure) onto a live game, and turns its `view()` snapshot into
  * `McGuidePanel`/`McGuideCallout`/`McGuideSpotlight`/`McGuideTag` draws plus the board's own soft input gate
  * (`scenes/board/guide-gate.ts`). Desktop and tablet landscape get the rail (`McGuidePanel`); phone, phone
- * landscape and tablet portrait (`view/layout.ts`'s own `isTabbed`) get the anchored `McGuideCallout` instead,
+ * landscape and tablet portrait (`view/layout.ts`'s own `isSmallScreen`) get the anchored `McGuideCallout` instead,
  * with the same content and the same spotlight/tag, plus a one-shot auto-switch of the active phone tab when a
  * step's own anchor lives behind one the player isn't currently looking at (`#maybeSwitchTab`, G5c part 2).
  *
@@ -77,7 +77,7 @@ import {
 import { calloutContentOf } from "../../view/guide-callout-content.js";
 import { GuideGlide } from "../../view/guide-glide.js";
 import { calloutFitsDottedWordHint, dottedWordHintFor } from "../../view/dotted-word-hint.js";
-import { formFactorFor, isTabbed, type BoardLayout, type PhoneTab, type Rect } from "../../view/layout.js";
+import { formFactorFor, type BoardLayout, type PhoneTab, type Rect } from "../../view/layout.js";
 import { currentStep, lessonList, type LessonAnchor, type LessonObservation } from "../../view/lesson-model.js";
 import { logGateFor, type LogGate } from "../../view/log-gate-model.js";
 import { payingOverrideFor, type ResolvedPayer } from "../../view/guide-paying-override.js";
@@ -205,7 +205,7 @@ export class BoardGuideMount {
    * nothing is dismissed (the default) — see `#drawWaitingStrip`'s own doc comment (owner phone bug report). */
   #dismissedWaitingNoteKey: string | null = null;
   /** This frame's compact waiting/complete strip rects, if one drew (G5c part 2's own `#lastCallout` role, for a
-   * headless click-through to reach a real screen coordinate) — `null` off tabbed form factors, on a scripted
+   * headless click-through to reach a real screen coordinate) — `null` off small screens, on a scripted
    * step (that still draws the full callout), or with nothing active. */
   #lastWaitingStrip: { readonly closeRect: Rect; readonly primaryRect: Rect | null } | null = null;
   /**
@@ -549,7 +549,7 @@ export class BoardGuideMount {
 
   /**
    * The compact bottom guide strip's own content (guided mode G7c, `docs/guided-mode.md` §4 "Left for G7"), for
-   * a scene launched *above* Board that covers the whole tabbed-layout canvas itself — the villain-phase
+   * a scene launched *above* Board that covers the whole small-screen canvas itself — the villain-phase
    * walkthrough and the defend choice sheet, both of which have no room for the full `McGuideCallout` inside
    * their own layouts. `null` whenever there's nothing to strip (no guided run, waiting/complete, or the current
    * step has neither a `short` nor a `tip` — `GuideController#view`'s own `stripText`). The Skip/Stop callbacks
@@ -610,8 +610,8 @@ export class BoardGuideMount {
       return;
     }
     const formFactor = formFactorFor(viewport.width, viewport.height);
-    const tabbed = isTabbed(formFactor);
-    this.#syncPayingOverride(tabbed);
+    const { smallScreen } = layout;
+    this.#syncPayingOverride(smallScreen);
     this.#syncSourceOverride();
     const view = this.#controller.view();
     this.#syncInspectPick(view.anchor);
@@ -624,8 +624,8 @@ export class BoardGuideMount {
 
     const resolved = this.#resolveAnchorRect(view.anchor, viewport);
     this.#lastResolved = resolved;
-    if (tabbed && this.#maybeSwitchTab(view.step?.id ?? null, resolved?.tab ?? null)) return;
-    if (tabbed && this.#maybeRevealHandCard(view.step?.id ?? null, view.anchor, resolved, viewport)) return;
+    if (layout.tabbed && this.#maybeSwitchTab(view.step?.id ?? null, resolved?.tab ?? null)) return;
+    if (smallScreen && this.#maybeRevealHandCard(view.step?.id ?? null, view.anchor, resolved, viewport)) return;
 
     if (onRail && view.active && view.panel) {
       const panel = new McGuidePanel(this.#scene, {
@@ -653,7 +653,7 @@ export class BoardGuideMount {
       panel.update(this.#withFocusHint(view.panel), railRect);
       this.#lastPanel = panel;
       if (this.#regionActive) this.#applyRegionFocus();
-    } else if (tabbed && view.active && view.panel && view.step) {
+    } else if (smallScreen && view.active && view.panel && view.step) {
       // Assigned directly here, in `draw()`'s own scope (mirroring `#lastPanel` just above), rather than inside
       // `#drawCallout` itself — TS's own narrowing of a private field only reliably tracks assignments made in the
       // same function body, not ones made by a called method.
@@ -668,7 +668,7 @@ export class BoardGuideMount {
         : viewport;
       this.#lastCallout = this.#drawCallout(view, resolved, calloutViewport);
       if (this.#regionActive) this.#applyRegionFocus();
-    } else if (tabbed && view.active && view.panel && !view.step) {
+    } else if (smallScreen && view.active && view.panel && !view.step) {
       // The waiting/complete states (owner phone bug report, `#drawWaitingStrip`'s own doc comment): a compact
       // strip pinned just above the hand/action bar, not the full anchored callout — G11 QA found the callout's
       // own centered, anchor-less layout for this state sat flush against the bottom on 390×844, covering End
@@ -1096,7 +1096,7 @@ export class BoardGuideMount {
 
   /**
    * Tells the Inspect overlay which card it should stamp `TRY THIS` on (guided mode G7b, `docs/guided-mode.md` §4
-   * "Left for G7"): on a tabbed layout, tapping a hand card opens Inspect *before* the payment bar, covering the
+   * "Left for G7"): on a small screen, tapping a hand card opens Inspect *before* the payment bar, covering the
    * board's own callout/spotlight entirely — the same "a later-launched scene above Board owns its own stamp"
    * shape `#syncChoicePick` already uses for the defend sheet, generalized to whatever card the current step's
    * own anchor names (never hardcoded here, unlike `#syncChoicePick`'s `BLACK_CAT` — a plain `{ kind: "card" }`
@@ -1145,15 +1145,15 @@ export class BoardGuideMount {
    * the step's own `copy` (`GuideStepOverride`'s own doc comment explains the split). This method's only job is
    * resolving instance ids and the live payment bar; the actual decision is `view/guide-paying-override.ts#
    * payingOverrideFor`, pure and unit-tested without a Phaser scene. A step with no `payWith` (no fixed
-   * payers to name) is left alone entirely — its own `doThis`/`doThisTabbed` keeps showing
+   * payers to name) is left alone entirely — its own `doThis`/`doThisSmallScreen` keeps showing
    * as-is.
    *
-   * `tabbed` covers the same sub-step G7b added (`docs/guided-mode.md` §4 "Left for G7"): before the signature
-   * card's been tapped at all, a tabbed layout swaps in the step's own `LessonStepCopy.doThisTabbed` ("Tap X,
+   * `smallScreen` covers the same sub-step G7b added (`docs/guided-mode.md` §4 "Left for G7"): before the signature
+   * card's been tapped at all, a small screen swaps in the step's own `LessonStepCopy.doThisSmallScreen` ("Tap X,
    * then Play") in place of the desktop `doThis` ("Tap X to play her") — Inspect opens on the tap, so the action
    * isn't done yet the way the desktop wording implies.
    */
-  #syncPayingOverride(tabbed: boolean): void {
+  #syncPayingOverride(smallScreen: boolean): void {
     const step = currentStep(this.#controller.state);
     const anchor = step?.anchor;
     const payWith = step?.copy.payWith;
@@ -1184,7 +1184,7 @@ export class BoardGuideMount {
     const payment = paymentView
       ? { subject: paymentView.subject, spentOptionIds: Array.from(paymentView.spent.keys()) }
       : null;
-    this.#controller.setOverride(step.id, payingOverrideFor(step, subjectId, payers, payment, tabbed));
+    this.#controller.setOverride(step.id, payingOverrideFor(step, subjectId, payers, payment, smallScreen));
   }
 
   /**

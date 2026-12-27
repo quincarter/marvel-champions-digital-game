@@ -201,7 +201,7 @@ export function drawSourceBar(ctx: BoardDrawContext, rect: Rect, choice: SourceC
     });
     ctx.frame.buttons.push(button);
     // The button (or number key) that picks this character outright, beside its name (`view/pick-assign.ts`).
-    if (!ctx.tabbed) ctx.hints.button(button, [], "paper", { specs: pickSpecsOf(ctx, source.instanceId) });
+    if (!ctx.smallScreen) ctx.hints.button(button, [], "paper", { specs: pickSpecsOf(ctx, source.instanceId) });
     const note = scene.add
       .text(
         x + 2,

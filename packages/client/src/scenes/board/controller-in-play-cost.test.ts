@@ -52,12 +52,12 @@ async function open(start: (s: SessionStore) => Promise<void>, held: string, all
 }
 
 function host(
-  tabbed: boolean,
+  smallScreen: boolean,
 ): BoardControllerHost & { readonly inspect: ReturnType<typeof vi.fn<(id: InstanceId) => void>> } {
   return {
     model: (): BoardModel | null => ({ hand: [] }) as unknown as BoardModel,
     marks: (): Highlights | null => ({ playable: new Set([card]) }) as unknown as Highlights,
-    tabbed: (): boolean => tabbed,
+    smallScreen: (): boolean => smallScreen,
     redraw: (): void => {},
     inspect: vi.fn<(id: InstanceId) => void>(),
     confirmEndTurn: vi.fn(),
@@ -93,7 +93,7 @@ describe("Mutant Peacekeepers asks which allies, however it was started", () => 
     expect(controller.focusOrder().map((t) => t.kind)).toEqual(["card", "card", "confirm", "cancel"]);
   });
 
-  test("on the tabbed (phone) board a tap opens Inspect first, and its Play it asks the same question", async () => {
+  test("on the smallScreen (phone) board a tap opens Inspect first, and its Play it asks the same question", async () => {
     const phone = host(true);
     const controller = new BoardController(phone);
     controller.tapHandCard(card);

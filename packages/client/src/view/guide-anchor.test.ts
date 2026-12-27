@@ -3,7 +3,8 @@ import { cardId } from "@mc/content";
 import type { GameState } from "@mc/engine";
 import { instanceId as toInstanceId, playerId } from "@mc/engine";
 import { anchorOffScreenX, instanceOfCode, resolveAnchor, type AnchorFrame } from "./guide-anchor.js";
-import { boardLayout, REFERENCE_VIEWPORTS, type Rect } from "./layout.js";
+import { boardLayout } from "../table-layouts/board-layout.js";
+import { REFERENCE_VIEWPORTS, type Rect } from "./layout.js";
 
 const DESKTOP: Rect = { x: 0, y: 0, ...REFERENCE_VIEWPORTS.desktop };
 const PHONE: Rect = { x: 0, y: 0, ...REFERENCE_VIEWPORTS.phone };

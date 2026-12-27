@@ -56,7 +56,7 @@ import { glyphsForShortcut } from "../view/input-glyph-model.js";
 import { glyphSetOf } from "../view/input-mode.js";
 import type { ShortcutId } from "../view/input-shortcuts.js";
 import { tuckedSiblings } from "../view/inspect-notes.js";
-import { formFactorFor, isTabbed, type Rect } from "../view/layout.js";
+import { formFactorFor, isSmallScreen, type Rect } from "../view/layout.js";
 import { POOL_STATS_NAMES } from "../view/player-stats-names.js";
 import { tableGame } from "../view/table-game.js";
 import { linkedChipsOf, namedChipsOf, villainSideNamed } from "./inspect/chips.js";
@@ -663,11 +663,11 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     onTap(backdrop, () => this.#close(), "inspect:backdrop");
 
     const formFactor = formFactorFor(width, height);
-    // Guided mode G7b: a tabbed hand tap opens Inspect before the target action happens, covering the board's own
+    // Guided mode G7b: a small-screen hand tap opens Inspect before the target action happens, covering the board's own
     // callout entirely: a compact bottom strip takes a slice of the height, while this sheet's subject is the card the
     // current step is teaching.
     const strip =
-      this.#isGuidePick() && isTabbed(formFactor) ? (this.#boardScene()?.inspectStripContent() ?? null) : null;
+      this.#isGuidePick() && isSmallScreen(formFactor) ? (this.#boardScene()?.inspectStripContent() ?? null) : null;
     this.#leases.begin();
     const picture = scanPictureOf(this.#leases, model.art, model.hidden ? t("inspect.facedown") : t("inspect.noScan"));
     const scan = this.#scanSizes?.sizeOf(picture?.src ?? null, textureSizeOf(this, model.art)) ?? null;

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { hit } from "../tokens.js";
-import { boardLayout, formFactorFor, type FormFactor, type Rect } from "./layout.js";
+import { boardLayout } from "../table-layouts/board-layout.js";
+import { formFactorFor, type FormFactor, type Rect } from "./layout.js";
 import { choicePeekBannerLayout } from "./choice-peek.js";
 import {
   PEEK_BANNER_HEIGHT,

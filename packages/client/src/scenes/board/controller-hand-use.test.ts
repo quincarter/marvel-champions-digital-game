@@ -51,7 +51,7 @@ const host = (playable: boolean, inspect = vi.fn<(id: InstanceId) => void>()): B
   model: (): BoardModel | null => ({ hand: [{ instanceId: sling }] }) as unknown as BoardModel,
   marks: (): Highlights | null =>
     ({ playable: new Set(playable ? [sling] : []), usableAbilities: new Set([sling]) }) as unknown as Highlights,
-  tabbed: (): boolean => false,
+  smallScreen: (): boolean => false,
   redraw: (): void => {},
   inspect,
   confirmEndTurn: vi.fn(),

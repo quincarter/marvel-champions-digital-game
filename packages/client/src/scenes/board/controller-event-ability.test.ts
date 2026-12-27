@@ -49,10 +49,10 @@ beforeEach(async () => {
 });
 afterEach(() => undo());
 
-const host = (tabbed: boolean): BoardControllerHost => ({
+const host = (smallScreen: boolean): BoardControllerHost => ({
   model: (): BoardModel | null => ({ hand: [] }) as unknown as BoardModel,
   marks: (): Highlights | null => ({ playable: new Set([card]) }) as unknown as Highlights,
-  tabbed: (): boolean => tabbed,
+  smallScreen: (): boolean => smallScreen,
   redraw: (): void => {},
   inspect: vi.fn<(id: InstanceId) => void>(),
   confirmEndTurn: vi.fn(),

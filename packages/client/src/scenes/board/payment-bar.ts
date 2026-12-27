@@ -34,8 +34,8 @@ export function drawPaymentBar(ctx: BoardDrawContext, rect: Rect, payment: Payme
   // sits; a bar with more rows (a phone's X stepper, the lock note) grows upward over the table above the hand.
   const reductions = payment.costReductionOptions;
   const picker = payment.xPicker;
-  // The order note is the touch path to what a hover shows on a mouse: the tabbed (phone) board has no hover.
-  const orderNote = ctx.tabbed ? payment.orderNote : null;
+  // The order note is the touch path to what a hover shows on a mouse: the small-screen board has no hover.
+  const orderNote = ctx.smallScreen ? payment.orderNote : null;
   const layout = paymentBarLayout(rect.width, {
     stepper: picker !== null,
     reductions: reductions.length,

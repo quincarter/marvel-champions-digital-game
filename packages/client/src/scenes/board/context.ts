@@ -88,7 +88,7 @@ export interface BoardFrame {
    * log), so the table's own scroll at a larger Card size leaves them alone.
    */
   readonly innerScroll: Rect[];
-  /** The tabbed hand's clipped strip this draw (empty elsewhere): where a hand card shows and takes presses. */
+  /** The small-screen hand's clipped strip this draw (empty elsewhere): where a hand card shows and takes presses. */
   readonly handStrip: Rect[];
   /**
    * The hand cards' tags this draw, then the layer they were moved into (one at most) once the hand is drawn: the
@@ -192,8 +192,10 @@ export interface BoardDrawContext {
   /** Card scans, shared with every overlay above the Board. */
   readonly art: CardArt;
   readonly marks: Highlights | null;
-  /** Whether this draw lays the board out as phone tabs. */
+  /** Whether this draw shows one tab's zones at a time, each with the whole tab to fill. */
   readonly tabbed: boolean;
+  /** Whether this draw is for a small screen (`isSmallScreen`): thumbnails, touch, no key or button hints. */
+  readonly smallScreen: boolean;
   /** The Card size setting's factor this draw was laid out at (1 at Fit to screen); the scheme rows grow with it. */
   readonly cardScale: number;
   /** The Large schemes setting: every scheme drawn as a large card, scrolling inside its own panel (`schemes.ts`). */
@@ -232,7 +234,7 @@ export interface BoardDrawContext {
   /** The hand's cards sliding to their new places when its order steps. */
   readonly handShuffle: PlayAreaShuffle;
   readonly frame: BoardFrame;
-  /** The key and button glyph hints for this draw (`ui/glyph-hints.ts`); they only show on the untabbed layouts. */
+  /** The key and button glyph hints for this draw (`ui/glyph-hints.ts`); a small screen draws none. */
   readonly hints: GlyphHints;
   /** Timed motions still live from the most recently landed state — status stamps, an exhaust turn, an HP/threat count, the defeat flash. */
   readonly motion: BoardMotion;

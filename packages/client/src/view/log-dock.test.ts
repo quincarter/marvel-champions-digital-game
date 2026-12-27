@@ -1,13 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { shownLine } from "./log-words.js";
-import {
-  boardLayout,
-  CHROME_HEIGHT,
-  CHROME_TICKER_ROW,
-  formFactorFor,
-  REFERENCE_VIEWPORTS,
-  type Rect,
-} from "./layout.js";
+import { boardLayout } from "../table-layouts/board-layout.js";
+import { CHROME_HEIGHT, CHROME_TICKER_ROW, formFactorFor, REFERENCE_VIEWPORTS, type Rect } from "./layout.js";
 import { logDockRect, logDockWidthFor, logTickerOf, logTypeFor, logWithShownBeats, shownBeatsOf } from "./log-dock.js";
 import { emptyLog, type LogEntry, type LogState } from "./log-lines.js";
 import { villainBandLayout, villainRailLayout, villainTabLayout } from "./villain-rail-layout.js";

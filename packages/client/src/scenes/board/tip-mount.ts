@@ -116,7 +116,7 @@ export class BoardTipMount {
    *
    * Placed off the board's own hand and play area this frame, so it stays clear of an open log or the mission card.
    */
-  draw(viewport: Rect, tabbed: boolean, zones: BoardLayout["zones"], blocked: boolean): void {
+  draw(viewport: Rect, smallScreen: boolean, zones: BoardLayout["zones"], blocked: boolean): void {
     this.#lastToast = null;
     if (!this.#displayed || blocked) return;
     const content: McTipToastContent = {
@@ -132,7 +132,7 @@ export class BoardTipMount {
       onClose: () => this.#act(() => this.dismiss()),
       onTurnOff: () => this.#act(() => this.turnOff()),
     });
-    toast.update(content, viewport, tabbed, zones.hand!, zones.playArea);
+    toast.update(content, viewport, smallScreen, zones.hand!, zones.playArea);
     this.#lastToast = toast;
     if (this.#regionActive) this.#applyRegionFocus();
   }

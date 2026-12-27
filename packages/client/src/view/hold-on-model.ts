@@ -5,7 +5,7 @@
  * testing without a canvas — what the facts panel reads, and where the card lands.
  */
 import type { Hint } from "./guide-hints.js";
-import { formFactorFor, isTabbed, type Rect } from "./layout.js";
+import { formFactorFor, isSmallScreen, type Rect } from "./layout.js";
 
 /** One row of the plain facts list — "Threat 10 → 12", "Result YOU LOSE". */
 export interface HoldOnFact {
@@ -161,7 +161,7 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 /**
- * P06's centered card on phone/tablet-portrait (`view/layout.ts#isTabbed`'s own tall-form-factor set), or — when
+ * P06's centered card on phone/tablet-portrait (`view/layout.ts#isSmallScreen`'s own tall-form-factor set), or — when
  * the live scheme rect is known and the viewport is wide enough for the long-table layout — T03's card anchored
  * beside the scheme with a leader line.
  */
@@ -169,7 +169,7 @@ export function holdOnLayoutOf(input: HoldOnLayoutInput): HoldOnLayout {
   const { viewport, boxWidth, boxHeight, schemeRect } = input;
   const formFactor = formFactorFor(viewport.width, viewport.height);
 
-  if (schemeRect && !isTabbed(formFactor)) {
+  if (schemeRect && !isSmallScreen(formFactor)) {
     const preferRight = schemeRect.x + schemeRect.width + TABLET_GAP + boxWidth <= viewport.x + viewport.width;
     const x = preferRight
       ? schemeRect.x + schemeRect.width + TABLET_GAP
