@@ -194,6 +194,7 @@ import { ASPECT_TRYIT_LESSONS } from "../guide/aspect-lessons.js";
 import { MECHANIC_TRYIT_LESSONS } from "../guide/mechanic-lessons.js";
 import { MECHANIC_TRYITS, mechanicLessonDoneKey } from "../guide/mechanic-tryits.js";
 import { drawActionBar } from "./board/action-bar.js";
+import { drawBasicPowers } from "./board/basic-powers.js";
 import { specsForShortcuts, type CustomSpecs } from "../ui/glyph-hints.js";
 import { abilityActionOfSlot, layerButtonGlyph, layerTriggerGlyph, type GlyphSpec } from "../view/input-glyph-model.js";
 import { abilityPageCount, abilityPageOf, layerActionOf, type PadLayer } from "../view/pad-layers.js";
@@ -3012,23 +3013,9 @@ export class BoardScene extends Phaser.Scene {
       setTapOccluders(this, []);
     }
     part("hand", () => drawHand(ctx, zones.hand, model, layout.prompt));
-    let basicPowers: readonly Phaser.GameObjects.GameObject[] = [];
-    part("actionBar", () =>
-      drawActionBar(
-        ctx,
-        zones.actionBar,
-        model,
-        layout.basics ? { basics: layout.basics, drewBasics: (drawn) => (basicPowers = drawn) } : {},
-      ),
-    );
-    if (basicPowers.length > 0) {
-      const apart = new Set(basicPowers);
-      this.#parts.set("basics", basicPowers);
-      this.#parts.set(
-        "actionBar",
-        this.#parts.get("actionBar")!.filter((object) => !apart.has(object)),
-      );
-    }
+    const { basics } = layout;
+    if (basics) part("basics", () => drawBasicPowers(ctx, basics, model));
+    part("actionBar", () => drawActionBar(ctx, zones.actionBar, model, { powersElsewhere: basics !== undefined }));
     // After the pinned bands: on a scrolling table they run the full width of the screen, under the docked log.
     const sideRect = this.#sidePanelOpen() ? (zones.log ?? logDockRect(layout, logDockWidthFor(width))) : null;
     const logRect = this.#logOpen ? sideRect : null;
