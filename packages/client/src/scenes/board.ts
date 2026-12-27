@@ -262,6 +262,7 @@ import { watchBadgeOf, watchToastOf, type WatchShareOutcome } from "../view/live
 import { livePillKey, livePillOf } from "../view/live-pill.js";
 import { deliverReplayLink } from "../replay/replay-share.js";
 import { t } from "../i18n/translate.js";
+import { onPreviewAnswers, releasePreviews } from "../engine/preview-service.js";
 import { BoardFirstPlayerToken } from "./board/first-player-token.js";
 import { firstPlayerFallbackOn } from "../view/first-player-fallback.js";
 import { GlyphHints } from "../ui/glyph-hints.js";
@@ -342,6 +343,7 @@ import { scenarioAreaPile } from "../view/scenario-area-pile.js";
 import { drawTargetingPanel, TargetingScrollState, type TargetingHover } from "./board/targeting-panel.js";
 import {
   drawTableTargeting,
+  forgetTableTargeting,
   planPhoneTargeting,
   planTableTargeting,
   type PhoneTargetPlace,
@@ -1350,6 +1352,13 @@ export class BoardScene extends Phaser.Scene {
       if (!arrivalConcerns(onlyFull, this.#fullAsks)) return;
       this.#swap.drawWhenStill(() => this.#draw());
     });
+    // Target outcomes arrive after the panel is up: one redraw a batch, and a card in flight draws them as it lands.
+    const previewsOff = onPreviewAnswers(() => {
+      if (this.#controller.selection.kind === "targeting" && !this.#motion.loose.running)
+        this.#swap.drawWhenStill(() => this.#draw());
+    });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, previewsOff);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, releasePreviews);
     // However looking around a replay ends (B here, or the bar's "Back to replay"), no ring or zoom stays on the table.
     this.#inspectUnsubscribe = onReplayInspectChange((on) => {
       if (on) return;
@@ -3794,10 +3803,11 @@ export class BoardScene extends Phaser.Scene {
     const { targetFoot } = this.#layout ?? {};
     const sources = targetFoot ? this.#controller.sourceChoice() : null;
     if (targetFoot && sources) drawSourceBar(ctx, targetFoot.box, sources, "box");
+    if (asked.kind !== "targeting") forgetTableTargeting(this);
     this.#targetingPanelUp = this.#drawTargetingPanelIfAsked(ctx, viewport, top);
     if (this.#targetingPanelUp && !box) this.#tableQuestion = null;
     // A closed panel's scroll goes with it: the next question starts at the top, even with the same cards (PR #992).
-    if (!this.#targetingPanelUp) this.#targetingScroll.forget();
+    if (!this.#targetingPanelUp) this.#targetingScroll.end();
     return this.#targetingPanelUp;
   }
 

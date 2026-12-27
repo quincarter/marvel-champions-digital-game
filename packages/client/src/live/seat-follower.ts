@@ -6,7 +6,7 @@
  *
  * A `SeatFollower` is also the in-thread `SeatBackend` the tests run (the worker is only message plumbing around it).
  */
-import type { Command, LegalActions, PlayerId } from "@mc/engine";
+import type { Command, LegalActions, OutcomePreview, PlayerId } from "@mc/engine";
 import type { ServerMessage } from "@mc/sync-worker/room-protocol";
 import { FIRST_TABLE } from "@mc/sync-worker/room-protocol";
 import type { CardPool } from "../engine/host.js";
@@ -185,6 +185,11 @@ export class SeatFollower implements SeatBackend {
   async legalActions(playerId: PlayerId): Promise<LegalActions> {
     await this.#chain;
     return this.#core.legalActions(playerId);
+  }
+
+  async preview(command: Command, version: number): Promise<OutcomePreview | null> {
+    await this.#chain;
+    return this.#core.preview(command, version);
   }
 
   async judgePayment(playerId: PlayerId, payment: PaymentState): Promise<JudgedPayment> {

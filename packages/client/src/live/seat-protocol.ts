@@ -2,7 +2,7 @@
  * The messages of a seated guest's play (issue #881), as plain data: the seat worker's with the main thread, and the
  * one message the seat sends the room worker over the feed port. Nothing here is a socket or a secret.
  */
-import type { Command, LegalActions, PlayerId } from "@mc/engine";
+import type { Command, LegalActions, OutcomePreview, PlayerId } from "@mc/engine";
 import type { ProposalRefusal, RefusalReason } from "@mc/sync-worker/room-protocol";
 import { FIRST_TABLE, type ClientMessage } from "@mc/sync-worker/room-protocol";
 import type { CardPool } from "../engine/host.js";
@@ -81,6 +81,8 @@ export interface SeatBackend {
   /** The heroes this device holds; answers the table again with `legal` for them. */
   setPlayers(players: readonly SeatPlayer[]): Promise<SeatSnapshot>;
   legalActions(playerId: PlayerId): Promise<LegalActions>;
+  /** `EngineHost.preview`: null once the seat's table is past `version`. */
+  preview(command: Command, version: number): Promise<OutcomePreview | null>;
   judgePayment(playerId: PlayerId, payment: PaymentState): Promise<JudgedPayment>;
   /**
    * The room's game ended and this device played it as a guest (#909): writes the guest's own finished save row, once per
@@ -114,6 +116,7 @@ export type SeatRequest =
     }
   | { readonly kind: "players"; readonly id: number; readonly players: readonly SeatPlayer[] }
   | { readonly kind: "legalActions"; readonly id: number; readonly playerId: PlayerId }
+  | { readonly kind: "preview"; readonly id: number; readonly command: Command; readonly version: number }
   | { readonly kind: "finish"; readonly id: number; readonly record: RoomPlayRecord }
   | { readonly kind: "judgePayment"; readonly id: number; readonly playerId: PlayerId; readonly payment: PaymentState };
 
@@ -127,6 +130,7 @@ export type SeatResponse =
     }
   | { readonly kind: "players"; readonly id: number; readonly snapshot: SeatSnapshot }
   | { readonly kind: "legalActions"; readonly id: number; readonly actions: LegalActions }
+  | { readonly kind: "previewed"; readonly id: number; readonly preview: OutcomePreview | null }
   | { readonly kind: "finished"; readonly id: number; readonly written: boolean }
   | { readonly kind: "paymentJudged"; readonly id: number; readonly judged: JudgedPayment }
   | { readonly kind: "failed"; readonly id: number; readonly message: string; readonly code?: string };

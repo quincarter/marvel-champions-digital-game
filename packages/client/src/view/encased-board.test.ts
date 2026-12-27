@@ -4,7 +4,7 @@
  * (`legalActions`' targets, `breakPointOf`'s state check, the card's own text for the bar); nothing here decides a rule.
  * The state is a real Thunderbolts game (Whiteout set, solo Spider-Man) with the cards attached by hand.
  */
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import {
   cardsInPlay,
   legalActions,
@@ -32,6 +32,9 @@ import { highlights } from "./highlights.js";
 import { inspectModel } from "./inspect-model.js";
 import { attachedLinks, placementNotes, tuckedSiblings } from "./inspect-notes.js";
 import { outcomeLines } from "./targeting-panel.js";
+import { useEnglish, useSpanish } from "../i18n/test-language.js";
+
+afterEach(useEnglish);
 
 const ICE = "54035";
 const seat = (state: GameState): PlayerId => state.players[0]!.playerId;
@@ -143,6 +146,12 @@ describe("Encased in Ice on the hero", () => {
     )!;
     expect(dimmed.enabled).toBe(false);
     expect(dimmed.reason).toBe(reason);
+    useSpanish();
+    const said = withAttackBarWording(highlights(none), none, state, POOL_DEPS).basics.find(
+      (b) => b.action === "attack",
+    );
+    expect(said!.reason).toBe("Encased in Ice impide que Spider-Man lo ataque");
+    useEnglish();
 
     // A refusal that is not the engine's catch-all, or an attacker nothing bars, keeps the engine's own words.
     expect(attackRefusalWording(state, POOL_DEPS, hero, "that enemy is in another game area")).toBe(

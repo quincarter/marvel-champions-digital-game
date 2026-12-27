@@ -8,6 +8,7 @@ import { cardsInPlay, preview, type EngineDeps, type GameState, type InstanceId,
 import { pickCapOf } from "./capped-pick.js";
 import { optionPreventionsOf } from "./choice-prevention.js";
 import { isInPlayPick } from "./play-sheet.js";
+import { PREVIEW_UNAVAILABLE } from "./previews.js";
 import { artOf, targetOptionOf, type TargetingPanel, type TargetingSource } from "./targeting-panel.js";
 
 /** What a picked card wears. */
@@ -57,7 +58,7 @@ export function tableQuestionOf(
       selectedOptionIds: [optionId],
     } as const;
     // One card of several that must be picked together is no answer to preview.
-    const result = choice.minSelections <= 1 ? preview(state, answer, deps) : null;
+    const result = choice.minSelections <= 1 ? preview(state, answer, deps) : PREVIEW_UNAVAILABLE;
     const option = targetOptionOf(state, ref.instanceId, result, deps);
     const note = prevented.get(optionId);
     const words = [...(option.outcome ?? []), ...(note ? [note.note] : [])];

@@ -24,6 +24,7 @@ import { characterPanel } from "./board-model.js";
 import { highlights } from "./highlights.js";
 import { logLine } from "./log-lines.js";
 import { withThwartBarWording } from "./thwart-bar.js";
+import { useEnglish, useSpanish } from "../i18n/test-language.js";
 
 const deps = PLAYABLE_DEPS;
 const LIGHT = "27102a";
@@ -181,6 +182,18 @@ describe("why no scheme can lose threat (#1298)", () => {
     expect(marks.blocked.get(hero.mainScheme.instanceId)).toBe(
       `threat cannot be removed from ${main} (crisis icon: Team Leader on ${name(leaderHost)})`,
     );
+  });
+
+  test("the Thwart button names the cards in Spanish too", () => {
+    const hero = heroForm(game);
+    const actions = legalActions(hero, me, deps);
+    useSpanish();
+    const { reason } = withThwartBarWording(highlights(actions), actions, hero, deps).basics.find(
+      (basic) => basic.action === "thwart",
+    )!;
+    useEnglish();
+    expect(reason).toContain("Taunting Presence");
+    expect(reason).not.toBe(bothBlocked());
   });
 
   test("a villain carrying Team Leader says Crisis on its panel; the other villain does not", () => {
