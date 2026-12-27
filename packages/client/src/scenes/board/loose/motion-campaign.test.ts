@@ -43,6 +43,7 @@ function drawn(act: CampaignAct, from: number) {
     slot: make,
     place: (run) => void places.push(run),
     rect: () => rect,
+    side: () => null,
     near: () => [],
     name: () => null,
     was: () => rect,

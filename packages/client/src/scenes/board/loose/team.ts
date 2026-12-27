@@ -169,7 +169,7 @@ function drawTag(
   const pictures: { rect: Rect; id: InstanceId }[] = [];
   if (parts.name) {
     // Across the portrait the name wants a ground of its own.
-    const onArt = orientation === "wide" && parts.name.y < parts.portrait.y + parts.portrait.height;
+    const onArt = orientation !== "tall" && parts.name.y < parts.portrait.y + parts.portrait.height;
     if (onArt)
       scene.add
         .graphics()

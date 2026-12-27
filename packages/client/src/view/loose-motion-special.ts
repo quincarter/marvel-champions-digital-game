@@ -4,6 +4,7 @@
  * a face's traits, a form card's name, a deck's name. One not listed turns over or flies plainly.
  */
 import type { GameEvent, InstanceId, PlayerId, ZoneId } from "@mc/engine";
+import { SIDE_GROW_SWAP_MS } from "./side-picture.js";
 
 export type FormStyle = "flip" | "grow" | "shrink" | "solid" | "phase" | "energy";
 
@@ -84,6 +85,8 @@ export interface SpecialInput {
   readonly cardId: (id: InstanceId) => string | null;
   /** The second deck a card belongs to, or null: a card played out of one passes through no pile on its way. */
   readonly deckOf: (id: InstanceId) => string | null;
+  /** The character is drawn as a whole side of the table, whose own picture changes (`view/side-picture.ts`). */
+  readonly onSide: (id: InstanceId) => boolean;
 }
 
 const FORM_TIMES: Record<FormStyle, { readonly turn: number; readonly total: number }> = {
@@ -276,7 +279,9 @@ export function planSpecialMoves(
             ? "shrink"
             : "flip";
       const word = style === "grow" ? "giant" : style === "shrink" ? "tiny" : null;
-      found.push(formAct(face.id, event.playerId, style, FORM_TINT[style], word, null));
+      const change = formAct(face.id, event.playerId, style, FORM_TINT[style], word, null);
+      // A side shows the giant itself as it grows, so the table is let go before it lands.
+      found.push(style === "grow" && input.onSide?.(face.id) ? { ...change, release: SIDE_GROW_SWAP_MS } : change);
     } else if (event.type === "additionalFormChanged") {
       const face = input.identity(event.playerId);
       const card = event.instanceId;

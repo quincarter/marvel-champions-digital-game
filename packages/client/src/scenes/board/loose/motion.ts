@@ -219,6 +219,7 @@ export class LooseMotion {
         return { id, traits: traitsOf(game, id), name: currentName(game, id) ?? "" };
       },
       cardId: (id) => getInstance(game, id)?.cardId ?? null,
+      onSide: (id) => landing.frame.sideShapes.has(id),
       deckOf: (id) => {
         const home = getInstance(game, id)?.home;
         return home?.kind === "separateDeck" ? home.name : null;
@@ -535,6 +536,7 @@ export class LooseMotion {
       slot: (id, rect) => this.#slot(id, rect, 1),
       place: (run) => this.#placers.push(run),
       rect: (place) => this.#placeRect(place),
+      side: (id) => (this.#frame?.sideShapes.has(id) ? { picture: this.#frame.sidePictures.get(id) ?? null } : null),
       near: (middle, but) => this.#near(middle, but),
       name: (id) => this.#faceName(id),
     };

@@ -10,6 +10,12 @@ import {
 import { currentTableLayout, tableLayoutInUse } from "./index.js";
 import { heldLayoutOptions } from "./stored-options.js";
 
+/** The zones `options` lays out at the Standard card size: what a table of loose cards measures larger cards against. */
+export const standardZonesOf = (viewport: Rect, options: LayoutOptions, layout: BoardLayout): BoardLayout["zones"] =>
+  layout.looseCards && (options.cardScale ?? 1) !== 1
+    ? boardLayout(viewport, { ...options, cardScale: 1 }).zones
+    : layout.zones;
+
 /** `viewport` with a rail's width carved off its `side` edge, for every zone below it to lay out in. */
 function insetForRail(viewport: Rect, rail: { readonly side: "left" | "right"; readonly width: number }): Rect {
   const width = Math.max(0, viewport.width - rail.width);
