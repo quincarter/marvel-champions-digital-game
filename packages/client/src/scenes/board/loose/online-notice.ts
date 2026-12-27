@@ -72,11 +72,25 @@ export function drawBarNotice(
   const widths = draw.actions.map((action) => Math.max(76, measure(action.label.toUpperCase(), BUTTON_TYPE) + 28));
   // With a note under them the words have one line in the larger type; the note is clipped to its own.
   const textWidth = measure(draw.text, TITLE_TYPE) * (draw.detail ? 2 : 1);
-  const laid = noticeLayout(strip, textWidth, widths, {
+  const small = {
     // The note is clipped to its line; only the words have to fit.
     textWidth: measure(draw.text, TIGHT_TITLE_TYPE),
     buttonWidths: draw.actions.map((action) => Math.max(60, measure(action.label.toUpperCase(), BUTTON_TYPE) + 14)),
-  });
+  };
+  // A width says how long the words are, not where they break: a line more than there is room for takes the grown strip.
+  const breaksInto = (width: number, type: TypeSpec): number => {
+    const probe = scene.add.text(0, 0, draw.text, textStyle(type, surface.ink.hex)).setWordWrapWidth(width, true);
+    const lines = probe.getWrappedText().length;
+    probe.destroy();
+    return lines;
+  };
+  let laid = noticeLayout(strip, textWidth, widths, small);
+  const room = draw.detail && !laid.tight ? 1 : laid.lines;
+  if (
+    laid.box.height === strip.height &&
+    breaksInto(laid.text.width, laid.tight ? TIGHT_TITLE_TYPE : TITLE_TYPE) > room
+  )
+    laid = noticeLayout(strip, Math.max(textWidth, strip.width * 2), widths);
   const titleType = laid.tight ? TIGHT_TITLE_TYPE : TITLE_TYPE;
   const detailType = laid.tight ? TIGHT_DETAIL_TYPE : DETAIL_TYPE;
   const { box } = laid;

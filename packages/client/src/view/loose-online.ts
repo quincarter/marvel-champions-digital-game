@@ -1,7 +1,6 @@
 /**
  * A table of loose cards online: whose turn, questions and news live on the title bar itself, in the log's place, so no
- * row is added under it and no card gets smaller. The order they are told in, and the strip's geometry. Phones keep the
- * rows they have.
+ * row is added under it and no card gets smaller. The order they are told in, and the strip's geometry.
  */
 
 import type { MessageKey } from "../i18n/translate.js";
@@ -10,14 +9,11 @@ import type { LogState } from "./log-lines.js";
 import type { RoomPrompt } from "./room-prompts.js";
 
 /**
- * Whether the title bar tells the room: a layout of loose cards, on anything but a phone, while the game is `online` (a
- * room's game, or one being watched). A game played alone and unwatched keeps the bar it has.
+ * Whether the title bar tells the room: a layout of loose cards, while the game is `online` (a room's game, or one being
+ * watched). A game played alone and unwatched keeps the bar it has.
  */
-export const barHoldsRoom = (
-  layout: { readonly looseCards?: boolean; readonly formFactor: FormFactor },
-  online: boolean,
-): boolean =>
-  online && layout.looseCards === true && layout.formFactor !== "phone" && layout.formFactor !== "phoneLandscape";
+export const barHoldsRoom = (layout: { readonly looseCards?: boolean }, online: boolean): boolean =>
+  online && layout.looseCards === true;
 
 export interface BarNoticeAction {
   readonly label: string;
@@ -75,6 +71,21 @@ export function barStripRect(
   const { x, right } = log.right - log.x >= BESIDE_MIN ? log : wide;
   return { x: Math.round(x), y: bar.y + 2, width: Math.round(right - x), height: bar.height - 4 };
 }
+
+/** Tall enough for a thumb: on a phone the strip hangs over the edge of the table while it is up. */
+const PHONE_STRIP = 42;
+
+/** A phone, upright or held sideways, whose bar tells the room its own way: a small tablet's upright bar is one too. */
+export const isPhoneBar = (formFactor: FormFactor): boolean =>
+  formFactor === "phone" || formFactor === "phoneLandscape";
+
+/** A phone's strip: the log's row (or the bar, from the round chip) as far as Chat, which stays beside it. */
+export const phoneStripRect = (row: Rect, right: number): Rect => ({
+  x: Math.round(row.x),
+  y: Math.round(row.y),
+  width: Math.round(right - row.x),
+  height: PHONE_STRIP,
+});
 
 export interface NoticeLayout {
   /** The strip, grown downwards over the mat's edge when its words and buttons do not fit one row. */
