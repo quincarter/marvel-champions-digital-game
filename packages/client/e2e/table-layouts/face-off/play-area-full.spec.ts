@@ -1,5 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
-import { focusRect, isSceneUp, settle, trackPageErrors, waitFor } from "../../helpers.js";
+import {
+  clickFocus,
+  focusRect,
+  isSceneUp,
+  settle,
+  tapFocus,
+  trackPageErrors,
+  waitFor,
+  zoneRect,
+} from "../../helpers.js";
 import { PAD, installPad, padTap, padWake } from "../../pad-e2e-helpers.js";
 import { openApp } from "../../wave6-helpers-b.js";
 import { focusedKey, LAYOUT, unreached } from "./helpers.js";
@@ -20,19 +29,36 @@ async function openFull(page: Page): Promise<void> {
   }, LAYOUT);
   await openApp(page, "screen=board&unlock=all&fixture=play-area-full&enemies=1", { landing: "Board" });
   // War Machine beside Iron Man: the Team-Up's picture comes up over the table first.
-  await waitFor(async () => ((await isSceneUp(page, "TeamUpSplashOverlay")) ? true : null), "the Team-Up picture");
-  await page.keyboard.press("Escape");
-  await waitFor(async () => ((await isSceneUp(page, "TeamUpSplashOverlay")) ? null : true), "the table alone");
+  // It closes by itself, so its record is waited on rather than the picture.
+  await waitFor(
+    () =>
+      page.evaluate(() =>
+        (window as unknown as { __mcTeamUpSplashLog?: { closed: boolean }[] }).__mcTeamUpSplashLog?.some(
+          (splash) => splash.closed,
+        ),
+      ),
+    "the Team-Up picture to have come and gone",
+  );
   await settle(page);
 }
 
 const sheetIs = (page: Page, up: boolean) =>
   waitFor(async () => ((await isSceneUp(page, SHEET)) === up ? true : null), `the sheet ${up ? "open" : "closed"}`);
 
-/** The middle of a group's heading or tile. */
-async function groupAt(page: Page, group: string): Promise<{ x: number; y: number }> {
-  const rect = await waitFor(() => focusRect(page, `playGroup:${group}`), `the ${group} heading`);
-  return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+/** Walks the ring down to the hand, then up to the cards in play and left to a group's heading or tile. */
+async function walkToGroup(page: Page, press: (direction: "up" | "down" | "left") => Promise<void>): Promise<void> {
+  const hand = (await zoneRect(page, "hand"))!;
+  const at = async () => (await focusRect(page, await focusedKey(page))) ?? hand;
+  const low = async () => (await at()).y + (await at()).height > hand.y + hand.height / 2;
+  for (let i = 0; i < 4 && !(await low()); i++) await press("down");
+  expect(await focusedKey(page)).not.toMatch(/^playGroup:/);
+  for (let i = 0; i < 12 && !(await focusedKey(page)).startsWith("playGroup:"); i++) {
+    const from = await focusedKey(page);
+    await press((await low()) ? "up" : "left");
+    // Nothing further left, as on the deck under the tiles: up from there.
+    if ((await focusedKey(page)) === from) await press("up");
+  }
+  expect(await focusedKey(page)).toMatch(/^playGroup:/);
 }
 
 for (const size of [
@@ -49,30 +75,21 @@ for (const size of [
     await installPad(page);
     await openFull(page);
 
-    const upgrades = await groupAt(page, "upgrade");
-    await page.mouse.click(upgrades.x, upgrades.y);
+    await clickFocus(page, "playGroup:upgrade");
     await sheetIs(page, true);
     await page.keyboard.press("Escape");
     await sheetIs(page, false);
 
-    const supports = await groupAt(page, "support");
-    await page.touchscreen.tap(supports.x, supports.y);
+    await tapFocus(page, "playGroup:support");
     await sheetIs(page, true);
     await page.keyboard.press("Escape");
     await sheetIs(page, false);
     await settle(page);
 
-    // By keyboard: up from the hand to the cards in play, then left to the heading in front of them.
-    const walk = async (press: (direction: "up" | "left") => Promise<void>): Promise<void> => {
-      for (let i = 0; i < 8 && !(await focusedKey(page)).startsWith("playGroup:"); i++) {
-        const own = await focusRect(page, await focusedKey(page));
-        const heads = await groupAt(page, "upgrade");
-        await press(own && own.y > heads.y + 60 ? "up" : "left");
-      }
-      expect(await focusedKey(page)).toMatch(/^playGroup:/);
-    };
     await page.keyboard.press("ArrowRight");
-    await walk((direction) => page.keyboard.press(direction === "up" ? "ArrowUp" : "ArrowLeft"));
+    await walkToGroup(page, (direction) =>
+      page.keyboard.press({ up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft" }[direction]),
+    );
     await page.keyboard.press("Space");
     await sheetIs(page, true);
     await page.keyboard.press("Escape");
@@ -81,7 +98,7 @@ for (const size of [
 
     await padWake(page);
     expect(await unreached(page)).toEqual([]);
-    await walk((direction) => padTap(page, PAD[direction]));
+    await walkToGroup(page, (direction) => padTap(page, PAD[direction]));
     await padTap(page, PAD.a);
     await sheetIs(page, true);
     await padTap(page, PAD.b);
