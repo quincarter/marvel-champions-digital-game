@@ -80,21 +80,20 @@ export function burstY(
   return Math.min(bottom, Math.max(top, from + (down ? gap : -gap) * slot));
 }
 
-/** `floats` as a still plan says them: numbers of one kind on a card added up, each word once, "RESOLVED" left out. */
+/** `floats` as a still plan says them: numbers of one kind on a card added up, each word once. */
 function summed(floats: readonly Beat[]): Beat[] {
-  const said = new Map<string, { beat: Beat; amount: number }>();
+  const seenBy = new Map<string, { beat: Beat; amount: number }>();
   for (const beat of floats) {
-    if (beat.text === "RESOLVED") continue;
     const [, sign, amount, what] = /^([+−])(\d+)(.*)$/.exec(beat.text) ?? [];
     const key = JSON.stringify([beat.anchor, beat.tone, sign ?? "", what ?? beat.text]);
-    const seen = said.get(key);
-    if (!seen) said.set(key, { beat, amount: Number(amount ?? 0) });
+    const seen = seenBy.get(key);
+    if (!seen) seenBy.set(key, { beat, amount: Number(amount ?? 0) });
     else if (sign) {
       seen.amount += Number(amount);
       seen.beat = { ...beat, text: `${sign}${seen.amount}${what}` };
     }
   }
-  return [...said.values()].map((entry) => entry.beat);
+  return [...seenBy.values()].map((entry) => entry.beat);
 }
 
 /** An attack or a scheme that has just resolved: who went, and at whom. */
@@ -139,9 +138,11 @@ export function planVillainMotion(input: VillainMotionInput): VillainMotionPlan 
     cues.push({ name: "lunge", at: 0 });
   }
   const at = lunges ? LUNGE_HIT_MS : 0;
-  for (const { anchor, text, tone } of still ? summed(floats) : floats) {
+  // "RESOLVED" says nothing a player can act on, and on a card mid-phase reads as if something ended.
+  const said = floats.filter((float) => float.text !== "RESOLVED");
+  for (const { anchor, text, tone } of still ? summed(said) : said) {
     // A still text that stands for several, or shares its card with others, is given longer to be read.
-    const told = still ? floats.filter((float) => float.anchor === anchor && float.text !== "RESOLVED").length : 1;
+    const told = still ? said.filter((float) => float.anchor === anchor).length : 1;
     const length = still ? Math.min(STILL_MOST_MS, STILL_MS + STILL_MORE_MS * (told - 1)) : THREAT_MS;
     acts.push({ kind: "burst", target: anchor, text, tone, start: at, hit: at, end: at + length });
     if (tone === "damage") cues.push({ name: "burst-damage", at });

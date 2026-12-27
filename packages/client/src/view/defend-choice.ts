@@ -56,6 +56,10 @@ export interface DefendOptionView {
    * Quickstrike attack after the hero exhausted to defend read "Stays ready" on an exhausted hero).
    */
   readonly costLine: string;
+  /** The same numbers, for wording in another language; null with no bands. */
+  readonly damageRange: { readonly low: number; readonly high: number } | null;
+  /** What declaring this defender exhausts; empty for one that defends without exhausting, and for no defense. */
+  readonly exhausts: readonly InstanceId[];
   /** "0 damage" / "3 damage" / "1–5 damage" — a single number exactly when the boost bound is a single number. */
   readonly damageHeadline: string;
   /**
@@ -390,6 +394,10 @@ function optionViewOf(
     defenseReduction: preview.defenseReduction,
     costLine: defendCostLineOf(state, preview),
     damageHeadline: damageHeadline(preview.bands),
+    damageRange: preview.bands.length
+      ? { low: preview.bands[0]!.damageTaken, high: preview.bands.at(-1)!.damageTaken }
+      : null,
+    exhausts: preview.exhausts,
     hpLine: hpLineOf(state, preview, deps),
     hpLineShort: hpLineOf(state, preview, deps, true),
     damageTo:
