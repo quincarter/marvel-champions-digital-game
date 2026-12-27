@@ -3643,7 +3643,7 @@ export class BoardScene extends Phaser.Scene {
 
   /**
    * Where the encounter deck, or a seat's pile of facedown dealt encounter cards, is on screen this draw: where the
-   * encounter card spotlight (#1531) flies a card out of. Null when the pile is not drawn.
+   * encounter card spotlight (#1531) flies a card out of. Null when it has no place; an empty dealt pile may have one.
    */
   tablePileRect(pile: "encounterDeck" | "dealt", playerId?: PlayerId): Rect | null {
     return this.#frame.pileRects.get(pile === "dealt" ? pileKey("dealt", playerId) : pileKey("encounterDeck")) ?? null;
