@@ -1,5 +1,5 @@
 import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
-import type { McSearchDetail } from "@mc/ui";
+import type { McSearchBar, McSearchDetail, McSearchField } from "@mc/ui";
 import { t } from "../../../i18n/translate.js";
 import "../mc-seats-buttons/mc-seats-buttons.js";
 import "../mc-seats-chips/mc-seats-chips.js";
@@ -45,6 +45,11 @@ export class McSeatsFilters extends SeatsElement {
     super();
     this.model = null;
     this.anchor = null;
+  }
+
+  /** The search field, for its caret: the one the shared search bar draws. */
+  get searchField(): McSearchField | null {
+    return this.renderRoot.querySelector<McSearchBar>("mc-search-bar")?.field ?? null;
   }
 
   protected override updated(changed?: PropertyValues): void {

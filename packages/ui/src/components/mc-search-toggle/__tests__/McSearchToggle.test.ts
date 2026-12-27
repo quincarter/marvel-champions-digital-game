@@ -24,4 +24,13 @@ describe("mc-search-toggle", () => {
     el.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
     expect(presses).toBe(1);
   });
+
+  it("cancels the mouse events a touch sends after its tap, which would take the caret from the field it opens", async () => {
+    const el = document.createElement("mc-search-toggle");
+    document.body.append(el);
+    await el.updateComplete;
+    const press = new Event("touchend", { bubbles: true, composed: true, cancelable: true });
+    el.renderRoot.querySelector("mc-button")!.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
+  });
 });

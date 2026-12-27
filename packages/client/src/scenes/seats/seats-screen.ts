@@ -32,8 +32,6 @@ export interface SeatsScreenDeps {
   /** Resolves true once the next draw has settled and its stops are the page's, false once the page has gone before it. */
   readonly afterDraw: AfterDraw;
   readonly size: () => { readonly width: number; readonly height: number };
-  /** What is typed in the search field now (its debounce lags behind the keys), or null. */
-  readonly typed: () => string | null;
   /** The search field, to put the caret in. */
   readonly focusSearch: () => void;
   readonly scroller: () => HTMLElement | null;
@@ -198,7 +196,6 @@ export class SeatsScreen {
       phone: this.actions.phone(),
       behindButton,
       folded,
-      typed: this.#deps.typed(),
       paging: this.#pagingOf(),
       hints: () => this.#hintsNow(),
     });

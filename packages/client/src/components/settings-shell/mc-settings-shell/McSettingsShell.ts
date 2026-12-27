@@ -18,9 +18,9 @@ import { settingsShellBack } from "./mc-settings-shell.types.js";
  * @attr heading - The title, already translated.
  * @attr back-label - Back's word (the close's accessible name; in the `page` look, the close button's label).
  * @prop backGlyph - Back's key or pad glyph, or null.
- * @attr look - `ink` (the default: an ink panel, its close × before the title) or `page` (Settings): a wider frame over a
- *   darker scrim, the title first and a worded close button at the bar's end, tabs on the ink, and a paper page under them.
- *   With `compact` it fills the screen, with no frame.
+ * @attr look - `ink` (the default: an ink panel, its close × before the title) or `page` (Settings): a wider frame over
+ *   a darker scrim, the title first and a worded close button at the bar's end, tabs on the ink, and a paper page under
+ *   them. With `compact` it fills the screen, with no frame.
  * @attr compact - A phone's bar and gutters.
  * @attr steady - The page look's Close keeps its key glyph's room while the glyph is away (`mc-top-bar`).
  * @attr max - The panel's widest, px (640, or 880 in the page look).

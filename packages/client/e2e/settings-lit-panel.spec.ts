@@ -372,17 +372,54 @@ test("a large phone held sideways: Settings fills the screen", async ({ page }, 
   expect(paper.width).toBe(932);
 });
 
+test.describe("fading in", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  for (const [scene, element] of [
+    ["SettingsOverlay", "mc-settings-page"],
+    ["ControlsOverlay", "mc-controls-page"],
+    ["UnlocksOverlay", "mc-unlocks-page"],
+    ["SaveDataOverlay", "mc-save-data-page"],
+  ] as const) {
+    test(`${scene} is fully there after redraws while it fades in`, async ({ page }) => {
+      await openApp(page);
+      await page.evaluate(async (key) => {
+        const game = (window as unknown as { __mcGame: Phaser.Game }).__mcGame;
+        game.scene.getScene("Title").scene.launch(key);
+        const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+        while (!game.scene.isActive(key)) await frame();
+        // A resize redraws the page: a few of them, inside the entrance.
+        for (let i = 0; i < 4; i++) {
+          game.scale.refresh();
+          await frame();
+        }
+      }, scene);
+      const seen = (): Promise<number> =>
+        page.locator(element).evaluate((node) => {
+          let opacity = 1;
+          for (let at: Element | null = node; at; at = at.parentElement)
+            opacity *= Number(getComputedStyle(at).opacity);
+          return opacity;
+        });
+      await page.waitForTimeout(800);
+      // The page skips changes under 0.001.
+      expect(await seen()).toBeCloseTo(1, 2);
+    });
+  }
+});
+
 test("a long room server address wraps in its cell instead of widening the page", async ({ page }, info) => {
-  test.skip(info.project.name !== "phone", "a phone's width");
-  await page.setViewportSize({ width: 375, height: 667 });
+  // A phone, and a tablet held upright.
+  const phone = info.project.name === "phone";
+  await page.setViewportSize(phone ? { width: 375, height: 667 } : { width: 768, height: 1024 });
   await page.addInitScript(() =>
     localStorage.setItem(
       "mc-settings",
-      JSON.stringify({ roomServer: "https://marvelroom.jollymoss.westeurope.azurecontainerapps.example" }),
+      JSON.stringify({ roomServer: `https://marvelroom.${"jollymoss.".repeat(9)}example` }),
     ),
   );
   await openApp(page, "screen=settings", { landing: "SettingsOverlay" });
-  await body(page).locator('[data-stop="tab:more"]').tap();
+  await body(page).locator('[data-stop="tab:more"]').click();
   await expect(body(page).getByText("marvelroom.jollymoss")).toBeVisible();
   const spill = await page
     .locator('[data-key="settings-body"]')
