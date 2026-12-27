@@ -28,7 +28,7 @@ import type { GamepadIntent } from "../view/gamepad.js";
 import type { Rect } from "../view/layout.js";
 import type { PadLayer, PickBumper } from "../view/pad-layer-bindings.js";
 import { activationTarget } from "../view/primary-activation.js";
-import { lineStep, spatialStep } from "../view/spatial-nav.js";
+import { pageStep, spatialStep, type PageStop } from "../view/spatial-nav.js";
 import { bindGamepad, bindKeyboard } from "./board/input.js";
 import { claimTab } from "../dom/tab-claim.js";
 import { bindExtraInput } from "./extra-input.js";
@@ -176,10 +176,10 @@ export interface FocusRouteOptions {
    */
   readonly reachAcross?: boolean | (() => boolean);
   /**
-   * Left and Right keep to the line they are on and stop at its ends (`lineStep`): for a page whose rows hold their controls at
-   * one side, where a full-width row above or below would otherwise count as "to the left" of them.
+   * For a page whose rows scroll under a bar and tabs that stay put (Settings): Up and Down go through the whole page before
+   * they leave it, and Left and Right keep to their line (`pageStep`).
    */
-  readonly sidewaysInLine?: boolean;
+  readonly scrollsUnderBar?: boolean;
   /**
    * While true, Up and Down walk the stops in route order, as Tab does, rather than by where they are drawn: for a
    * screen whose Left and Right do something else (`onSideways`), where stops side by side in a row could not otherwise
@@ -257,7 +257,7 @@ export class FocusRoute {
   readonly #onInspect: ((source?: "key") => boolean) | undefined;
   readonly #onSideways: ((step: 1 | -1) => boolean) | undefined;
   readonly #reachAcross: () => boolean;
-  readonly #sidewaysInLine: boolean;
+  readonly #scrollsUnderBar: boolean;
   readonly #walkInOrder: (() => boolean) | undefined;
   readonly #topRow: boolean;
   /** The ring is hidden after the mouse takes over, until the next pad or keyboard input. */
@@ -302,7 +302,7 @@ export class FocusRoute {
     this.#onToggle = options.onToggle;
     this.#onInspect = options.onInspect;
     this.#onSideways = options.onSideways;
-    this.#sidewaysInLine = options.sidewaysInLine ?? false;
+    this.#scrollsUnderBar = options.scrollsUnderBar ?? false;
     this.#walkInOrder = options.walkInOrder;
     const reachAcross = options.reachAcross ?? false;
     this.#reachAcross = typeof reachAcross === "function" ? reachAcross : () => reachAcross;
@@ -650,10 +650,9 @@ export class FocusRoute {
           this.#drawRing();
           break;
         }
-        if (this.#sidewaysInLine && this.#focus !== null && (intent === "left" || intent === "right")) {
-          const step = intent === "left" ? -1 : 1;
-          const beside = lineStep(this.#order, (key) => this.#seenRectOf(key), this.#focus, step);
-          if (beside !== null) this.#moveTo(beside);
+        if (this.#scrollsUnderBar && this.#focus !== null) {
+          const next = pageStep(this.#order, (key) => this.#pageStopOf(key), this.#focus, intent);
+          if (next !== null) this.#moveTo(next);
           break;
         }
         if ((intent === "up" || intent === "down") && this.#walkInOrder?.()) {
@@ -790,17 +789,11 @@ export class FocusRoute {
     return typeof rect === "function" ? rect() : rect;
   }
 
-  /** The part of the stop its scrolling region shows, or null when it is scrolled out of sight. */
-  #seenRectOf(key: string): Rect | null {
+  #pageStopOf(key: string): PageStop | null {
     const rect = this.#rectOf(key);
+    if (!rect) return null;
     const view = this.#stopOf(key)?.view;
-    if (!rect || !view) return rect;
-    const v = typeof view === "function" ? view() : view;
-    const x = Math.max(rect.x, v.x);
-    const y = Math.max(rect.y, v.y);
-    const width = Math.min(rect.x + rect.width, v.x + v.width) - x;
-    const height = Math.min(rect.y + rect.height, v.y + v.height) - y;
-    return width > 0 && height > 0 ? { x, y, width, height } : null;
+    return { rect, view: (typeof view === "function" ? view() : view) ?? null };
   }
 
   #drawRing(): void {
