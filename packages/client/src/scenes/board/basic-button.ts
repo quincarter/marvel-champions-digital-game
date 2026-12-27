@@ -131,11 +131,11 @@ export function drawBasicButton(
   // Keyboard and pad focus on a greyed button shows it too, on the layouts with loose cards; the pointer's comes first.
   const focused =
     ctx.looseCards &&
-    ctx.focusedStop === focusKey({ kind: "basic", action }) &&
+    ctx.focusedStop() === focusKey({ kind: "basic", action }) &&
     controller.focusOrder().some((stop) => stop.kind === "basic" && stop.action === action);
   const held = basicWhyShown.get(scene);
   // Taken back once the button has nothing to say, or once keyboard or pad focus has moved on since the pointer.
-  const movedOn = ctx.looseCards && ctx.focusedStop !== null && held !== undefined && ctx.focusedStop !== held.stop;
+  const movedOn = ctx.looseCards && ctx.focusedStop() !== null && held !== undefined && ctx.focusedStop() !== held.stop;
   if (movedOn || (held?.action === action && !canWhy && !button?.loading)) basicWhyShown.delete(scene);
   const whyOf = basicWhyShown.get(scene)?.action ?? (focused ? action : undefined);
   let whyLine: Phaser.GameObjects.Container | null = canWhy && why && whyOf === action ? drawReason(why) : null;
@@ -154,13 +154,13 @@ export function drawBasicButton(
       if (focused) return;
       hideWhy();
       // The ring is on another greyed power, whose reason made way for this one.
-      if ([...ctx.frame.greyedWhy].some((each) => ctx.focusedStop === focusKey({ kind: "basic", action: each })))
+      if ([...ctx.frame.greyedWhy].some((each) => ctx.focusedStop() === focusKey({ kind: "basic", action: each })))
         ctx.requestDraw();
       return;
     }
     const other = basicWhyPlate.get(scene);
     if (other && other.action !== action) other.hide();
-    basicWhyShown.set(scene, { action, stop: ctx.focusedStop });
+    basicWhyShown.set(scene, { action, stop: ctx.focusedStop() });
     if (!whyLine && why) whyLine = drawReason(why);
     if (whyLine) basicWhyPlate.set(scene, { action, hide: hideWhy });
   };
@@ -259,6 +259,8 @@ export const WHY_OVER_HINTS = 960;
 
 /** The greyed Attack or Thwart whose why line is showing, per board scene: hover or a press shows it, leaving hides it. */
 const basicWhyShown = new WeakMap<Phaser.Scene, { readonly action: string; readonly stop: string | null }>();
+/** Whether the pointer has a greyed button's reason up, which a focus step takes back. */
+export const basicWhyUp = (scene: Phaser.Scene): boolean => basicWhyShown.has(scene);
 /** The greyed basic button last pressed and the frame it was in, so that same tap's touch hover-off leaves its line up. */
 const basicWhyPress = new WeakMap<Phaser.Scene, { readonly action: string; readonly frame: number }>();
 /** The one reason plate drawn on the bar right now and how to take it down (`showWhy`). */

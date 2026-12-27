@@ -239,6 +239,7 @@ import { aspectGuideOf } from "../guide/aspects.js";
 import { ASPECT_TRYIT_LESSONS } from "../guide/aspect-lessons.js";
 import { MECHANIC_TRYIT_LESSONS } from "../guide/mechanic-lessons.js";
 import { MECHANIC_TRYITS, mechanicLessonDoneKey } from "../guide/mechanic-tryits.js";
+import { basicWhyUp } from "./board/basic-button.js";
 import { drawActionBar } from "./board/action-bar.js";
 import { drawBasicPowers } from "./board/basic-powers.js";
 import { specsForShortcuts, type CustomSpecs } from "../ui/glyph-hints.js";
@@ -974,6 +975,8 @@ export class BoardScene extends Phaser.Scene {
     const tableLayout = this.#layoutAsked();
     if (this.#model && (tableLayout !== this.#tableLayout || this.#layoutPicks !== layoutPicksLanded())) {
       this.#motion.loose.finish();
+      // Nor does an arrow over places that are about to move.
+      this.#aim?.destroy();
       this.#tableLayout = tableLayout;
       this.#layoutPicks = layoutPicksLanded();
       void this.#swap.to(tableLayout);
@@ -1339,6 +1342,9 @@ export class BoardScene extends Phaser.Scene {
     });
     // Target outcomes arrive after the panel is up: one redraw a batch, and a card in flight draws them as it lands.
     const previewsOff = onPreviewAnswers(() => {
+      // A dragged arrow says them too, with no need of the table being drawn.
+      this.#controller.forgetDragStart();
+      if (this.#aim?.live) this.#renderAim();
       if (this.#controller.selection.kind === "targeting" && !this.#motion.loose.running)
         this.#swap.drawWhenStill(() => this.#draw());
     });
@@ -1445,13 +1451,14 @@ export class BoardScene extends Phaser.Scene {
       onLayer: (layer) => this.#setPadLayer(this.#replay ? null : layer),
       onViewTap: () => this.#actOnIntent("recap"),
       onInspectZoom: (zooming) => {
-        if (!zooming || !this.#swap.press()) this.#setZoom(zooming);
+        if (!zooming || !(this.#swap.press() || this.#aim?.live)) this.#setZoom(zooming);
       },
       // Card hover size "off" turns the zoom off with the mouse popover: a hold is then a tap.
       zoomEnabled: () => cardHoverFactor(appSession().settings.cardHoverScale) !== null,
       // Under a held trigger a replay's face buttons do nothing (no layer to press, and not their own meaning either).
       onLayerPress: (layer, index) => {
         if (this.#swap.press()) return;
+        if (this.#aim?.live) return this.#aim.cancel();
         appSession().store.cancelSeatTake();
         if (!this.#replay) this.#pressLayer(layer, index);
       },
@@ -3128,7 +3135,7 @@ export class BoardScene extends Phaser.Scene {
       hand: this.#hand,
       schemeScroll: this.#schemeScroll,
       focusedAmong: focusReader(this.#focusedCard(), this.#frame.focusBound),
-      focusedStop: this.#focusRegion === "board" && this.#focus ? focusKey(this.#focus) : null,
+      focusedStop: () => (this.#focusRegion === "board" && this.#focus ? focusKey(this.#focus) : null),
       playAreaScroll: this.#playAreaScroll,
       environmentScroll: this.#environmentScroll,
       formFan: { open: this.#formFanOpen, t: this.#formFanT, setOpen: (open) => this.#setFormFan(open) },
@@ -5505,6 +5512,7 @@ export class BoardScene extends Phaser.Scene {
       focusShown:
         this.#zoomOn ||
         this.#peek !== null ||
+        (this.#layout?.looseCards === true && basicWhyUp(this)) ||
         this.#tableTargets !== null ||
         this.#controller.targetingPanel() !== null ||
         this.#controller.searchedPick() !== null,
@@ -5753,7 +5761,9 @@ export class BoardScene extends Phaser.Scene {
     const aim = this.#aim;
     const source = aim?.source ?? null;
     if (aim && source !== null) {
-      const now = this.#shownRect(source) ? this.#controller.dragStart(source) : null;
+      // Nor on a table that has turned into one with nothing to drag: a phone's size, or another layout.
+      const here = this.#dragsHere() && this.#layout?.looseCards === true && this.#shownRect(source) !== null;
+      const now = here ? this.#controller.dragStart(source) : null;
       if (now?.kind !== "aim") aim.cancel();
       else aim.refresh(now.aim);
     }

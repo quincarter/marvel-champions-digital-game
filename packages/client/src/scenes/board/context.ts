@@ -297,8 +297,11 @@ export interface BoardDrawContext {
    * out differently when focused: each is drawn again in full on a focus step (`view/focus-redraw.ts#focusReader`).
    */
   readonly focusedAmong: (ids: Iterable<InstanceId>) => InstanceId | null;
-  /** The key of whatever stop holds that focus (`selection.ts#focusKey`). */
-  readonly focusedStop: string | null;
+  /**
+   * The key of whatever stop holds that focus now (`selection.ts#focusKey`), which may have moved since the draw. A
+   * drawer that shows something by it says so in `BoardFrame.greyedWhy`, or a focus step draws nothing.
+   */
+  readonly focusedStop: () => string | null;
   /** The play area row's scroll, kept across draws like the hand's (`view/play-area-row.ts`). */
   readonly playAreaScroll: PlayAreaScroll;
   /** The phone's environment strip, when it scrolls sideways (issue #1310); kept across draws like the play area's. */

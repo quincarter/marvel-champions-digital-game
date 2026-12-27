@@ -1,6 +1,5 @@
 import { expect, type Page } from "@playwright/test";
 import { waitFor, zoneRect } from "../helpers.js";
-import { PAD, padTap } from "../pad-e2e-helpers.js";
 import type { Rect } from "../wave6-helpers-b.js";
 
 /** What the browser tests of every table layout need: each takes the layout's id, and none knows one. */
@@ -122,30 +121,4 @@ export async function walkTo(
     if ((await focusedKey(page)) === from) dead.push(`${from} ${direction}`);
   }
   throw new Error(`never reached ${target}: ${trail.join(", ")}`);
-}
-
-/** Walks the focus ring to `key` with the D-pad, the shortest way the table's own steps allow. */
-export async function padTo(page: Page, key: string): Promise<void> {
-  for (let i = 0; i < 24 && (await focusedKey(page)) !== key; i++) {
-    const step = await page.evaluate(async (goal) => {
-      const { spatialStep } = (await import("/src/view/spatial-nav.ts" as string)) as {
-        spatialStep: (keys: string[], rectOf: (key: string) => unknown, from: string, way: string) => string | null;
-      };
-      const debug = (
-        window as unknown as { __mcBoardDebug: { allFocusRects(): [string, unknown][]; focusedKey(): string } }
-      ).__mcBoardDebug;
-      const rects = new Map(debug.allFocusRects());
-      const from = debug.focusedKey();
-      const firstStep = new Map<string, string>([[from, ""]]);
-      for (const [at, first] of firstStep)
-        for (const way of ["left", "right", "up", "down"]) {
-          const next = spatialStep([...rects.keys()], (stop) => rects.get(stop), at, way);
-          if (next && !firstStep.has(next)) firstStep.set(next, first || way);
-        }
-      return firstStep.get(goal) ?? null;
-    }, key);
-    if (!step) throw new Error(`the D-pad has no way to ${key}`);
-    await padTap(page, PAD[step as "left" | "right" | "up" | "down"]);
-  }
-  expect(await focusedKey(page)).toBe(key);
 }
