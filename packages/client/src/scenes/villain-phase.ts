@@ -245,7 +245,8 @@ import {
   defenderLineOf,
   inlineInterruptFor,
   offeredInterruptsOf,
-  INLINE_ARM_MS,
+  footSkipAnswers,
+  footSkipSince,
   inlinePressAnswers,
   inlineShownFor,
   inlineConfirmLabel,
@@ -649,6 +650,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#armed = null;
     this.#dockOpen = false;
     this.#dockMenu = false;
+    this.#footSkipSince = null;
     this.#version = -2;
     if (data?.seed && !data.review) {
       this.#walkthrough = walkthroughFromSeed(data.seed, 1, data.surgeDealt, this.#viewer(appSession().store.state));
@@ -4768,7 +4770,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
             ...(enemyFace && content.card === activation?.enemyInstanceId ? { face: enemyFace } : {}),
           };
     // Skip takes the place of the button just pressed: the second tap of a quick two must not close the phase.
-    this.#footSkipSince = choices.length > 0 || primary || second ? null : (this.#footSkipSince ?? this.time.now);
+    const asked = choices.length > 0 || Boolean(primary || second) || Boolean(game.pendingChoice);
+    this.#footSkipSince = footSkipSince(this.#footSkipSince, asked, this.time.now);
     const stops = drawStepPanel(this, layout, {
       game,
       viewerId: seat,
@@ -4791,7 +4794,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       auto: { on: this.#autoAdvance() !== "off", onToggle: this.#following() ? null : () => this.#toggleAutoAdvance() },
       onSkip: () => this.#skip(),
       onFootSkip: () => {
-        if (this.time.now - (this.#footSkipSince ?? 0) >= INLINE_ARM_MS) this.#skip();
+        if (footSkipAnswers(this.#footSkipSince, this.time.now)) this.#skip();
       },
       onHide: hide,
       hideLabel: t("villain.steps.hide"),

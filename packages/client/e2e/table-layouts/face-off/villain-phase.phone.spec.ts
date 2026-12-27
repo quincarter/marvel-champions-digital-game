@@ -89,10 +89,10 @@ test("an encounter card's choose one is asked in the panel, with the table in si
   const options = await waitFor(async () => {
     const ids = await offered();
     if (ids.length > 0) return ids;
-    for (const key of ["flip", "next", "answer"])
+    for (const key of ["start", "flip", "next", "answer"])
       await clickStop(page, key, "VillainPhaseOverlay", 300).catch(() => {});
     return null;
-  }, "the question in the panel");
+  }, "the question in the panel", 40_000);
   expect(options).toHaveLength(2);
   await settle(page);
 

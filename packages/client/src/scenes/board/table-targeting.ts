@@ -71,6 +71,8 @@ export interface TableTargetPlan {
   readonly bursts?: ReadonlyMap<InstanceId, number>;
   readonly placeOf?: (id: InstanceId) => PhoneTargetPlace | undefined;
   readonly hiddenByTable?: (id: InstanceId) => boolean;
+  /** The part of a row's arrow the scrolled table shows. */
+  readonly edgePart?: (rect: Rect) => Rect | null;
 }
 
 /** A decision of the engine's to put on the table; `scenes/choice.ts` holds the picks and sends the answer. */
@@ -375,18 +377,20 @@ export function drawTableTargeting(
     const cards = (aimed ? [...lit, panel.source.instanceId] : lit).map((id) =>
       plan.placeOf ? shownPart(id) : rectOf(id),
     );
-    const holes = [...cards, ...edges.map(({ rect: edge }) => edge)].flatMap((at) => {
-      return at
-        ? [
-            {
-              x: at.x - HOLE_MARGIN,
-              y: at.y - HOLE_MARGIN,
-              width: at.width + HOLE_MARGIN * 2,
-              height: at.height + HOLE_MARGIN * 2,
-            },
-          ]
-        : [];
-    });
+    const holes = [...cards, ...edges.map(({ rect: edge }) => (plan.edgePart ? plan.edgePart(edge) : edge))].flatMap(
+      (at) => {
+        return at
+          ? [
+              {
+                x: at.x - HOLE_MARGIN,
+                y: at.y - HOLE_MARGIN,
+                width: at.width + HOLE_MARGIN * 2,
+                height: at.height + HOLE_MARGIN * 2,
+              },
+            ]
+          : [];
+      },
+    );
     dim.clear().fillStyle(surface.ink.hex, DIM_ALPHA);
     for (const part of dimRects(table, [...holes, rect])) dim.fillRect(part.x, part.y, part.width, part.height);
     for (const { id, tag, spot } of tags) {

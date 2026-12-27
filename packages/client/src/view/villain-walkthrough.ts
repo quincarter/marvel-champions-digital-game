@@ -1285,6 +1285,16 @@ export const inlinePressAnswers = (
   now: number,
 ): boolean => shown !== null && shown.choiceId === drawnFor && open === drawnFor && now - shown.at >= INLINE_ARM_MS;
 
+/**
+ * Since when Skip has stood where the panel's named button does, which takes a press only `INLINE_ARM_MS` later: null
+ * while there is a button to press or a question open anywhere, whose answer's second tap must not land on Skip.
+ */
+export const footSkipSince = (since: number | null, busy: boolean, now: number): number | null =>
+  busy ? null : (since ?? now);
+
+export const footSkipAnswers = (since: number | null, now: number): boolean =>
+  since !== null && now - since >= INLINE_ARM_MS;
+
 /** Toggles one option in the picks (kept in pick order, which is the order they resolve in); no more than `max`. */
 export function toggleInlinePick(picked: readonly string[], optionId: string, max: number): readonly string[] {
   if (picked.includes(optionId)) return picked.filter((id) => id !== optionId);

@@ -17,7 +17,14 @@ import { clipToViewport } from "../../ui/scroll-clip.js";
 import { onTap } from "../../ui/tap.js";
 import { cssOf, skin, textStyle } from "../../ui/theme.js";
 import { fitText } from "../../ui/widgets.js";
-import { edgeTag, stripPlacement, type EdgeTally, type StripDrawn, type StripItem } from "../../view/card-strip.js";
+import {
+  edgeTag,
+  idsPastEdge,
+  stripPlacement,
+  type EdgeTally,
+  type StripDrawn,
+  type StripItem,
+} from "../../view/card-strip.js";
 import type { HandScroll } from "../../view/hand-scroll.js";
 import type { Rect } from "../../view/layout.js";
 import { cardsOutOfView, type PlayAreaScroll, type ReadyOutOfView } from "../../view/play-area-row.js";
@@ -322,11 +329,7 @@ function drawChevrons(
       }
       ctx.frame.rowEdges.set(`${key}:${direction}`, {
         rect: { x, y: area.y, width: band, height },
-        ids: items
-          .filter(({ slot }) =>
-            direction < 0 ? slot.x - at < area.x - 0.5 : slot.x + slot.width - at > area.x + area.width + 0.5,
-          )
-          .map((item) => item.id),
+        ids: idsPastEdge(items, area, at, direction),
       });
       // Solid, so the arrow reads over any card picture.
       if (solid) g.fillStyle(surface.ink.hex, 0.85).fillRect(x, area.y, band, height);

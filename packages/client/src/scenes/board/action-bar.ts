@@ -281,7 +281,12 @@ export function drawActionBar(
     ctx.frame.focusRects.set(focusKey({ kind: "undo" }), undoRect);
     const reason = undo.kind === "unavailable" ? undo.reason : null;
     why = drawWhyLine(scene, rect, undoRect, reason, controller.undoWhy(), phoneWhyRoom(ctx) ?? undefined);
-    if (controller.undoWhy() !== null) undoWhyTakesOver(scene, why);
+    // The panel table's bar keeps both, each over its own button.
+    const line = why;
+    const showsAlone = (): void => {
+      if (ctx.looseCards && controller.undoWhy() !== null) undoWhyTakesOver(scene, line);
+    };
+    showsAlone();
     const undoButton = new McButton(scene, {
       kind: "onInk",
       // Taking the previous hero's End turn back (`view/end-turn-takeback.ts`) reads as what it is.
@@ -302,6 +307,7 @@ export function drawActionBar(
       onHover: (over) => {
         controller.setUndoHover(over);
         why?.setVisible(controller.undoWhy() !== null);
+        showsAlone();
       },
       onUnavailablePress: () => void controller.undo(),
       onClick: () => void controller.undo(),

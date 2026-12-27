@@ -21,6 +21,8 @@ import {
   defenderLineOf,
   emptyWalkthrough,
   enemyTeamNoticeOf,
+  footSkipAnswers,
+  footSkipSince,
   INLINE_ARM_MS,
   inlineInterruptFor,
   offeredInterruptsOf,
@@ -1184,5 +1186,21 @@ describe("a (defense) card whose play is abandoned for an unpaid cost (#1235)", 
     expect(after(card)).toMatchObject({ kind: "attack", defender: null });
     // Another card's abandoned play leaves the defense standing.
     expect(after(other)).toMatchObject({ defender: { instanceId: other, labeled: true } });
+  });
+});
+
+describe("Skip where the named button stood", () => {
+  test("takes no press for half a second after the last button or question goes", () => {
+    let since = footSkipSince(null, true, 1000);
+    expect(footSkipAnswers(since, 9000)).toBe(false);
+    since = footSkipSince(since, false, 5000);
+    expect(footSkipAnswers(since, 5000 + INLINE_ARM_MS - 1)).toBe(false);
+    since = footSkipSince(since, false, 5400);
+    expect(footSkipAnswers(since, 5000 + INLINE_ARM_MS)).toBe(true);
+  });
+
+  test("starts over after each question", () => {
+    const since = footSkipSince(footSkipSince(1000, true, 4000), false, 4100);
+    expect(footSkipAnswers(since, 4200)).toBe(false);
   });
 });

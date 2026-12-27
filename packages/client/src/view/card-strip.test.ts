@@ -1,6 +1,6 @@
 import type { InstanceId } from "@mc/engine";
 import { describe, expect, test } from "vitest";
-import { edgeTag, stripPlacement, type StripDrawn } from "./card-strip.js";
+import { edgeTag, idsPastEdge, stripPlacement, type StripDrawn } from "./card-strip.js";
 import type { Rect } from "./layout.js";
 import { cardsOutOfView, PlayAreaScroll } from "./play-area-row.js";
 
@@ -159,5 +159,25 @@ describe("revealing a card by id", () => {
     const moved = scroll.row.scrollX;
     scroll.row.tick(1000);
     expect(scroll.row.scrollX).toBe(moved);
+  });
+});
+
+describe("what a row's arrows lead to", () => {
+  const card = (id: string, x: number, under?: readonly string[]) => ({
+    id: id as InstanceId,
+    slot: { x, y: 0, width: 50, height: 70 },
+    ...(under ? { under: under as readonly InstanceId[] } : {}),
+  });
+  const items = [card("a", 0), card("b", 60, ["b2"]), card("c", 120), card("d", 180, ["d2", "d3"])];
+  const area = { x: 0, y: 0, width: 150, height: 70 };
+
+  test("a card cut by the edge, one wholly past it, and the copies under it", () => {
+    expect(idsPastEdge(items, area, 0, 1)).toEqual(["c", "d", "d2", "d3"]);
+    expect(idsPastEdge(items, area, 0, -1)).toEqual([]);
+  });
+
+  test("scrolled to its end, only what went off the left", () => {
+    expect(idsPastEdge(items, area, 80, 1)).toEqual([]);
+    expect(idsPastEdge(items, area, 80, -1)).toEqual(["a", "b", "b2"]);
   });
 });

@@ -18,6 +18,20 @@ export interface StripItem {
   readonly under?: readonly InstanceId[];
 }
 
+/** The cards, and the copies under them, that an edge's arrow leads to: any not wholly inside the row on that side. */
+export function idsPastEdge(
+  items: readonly StripItem[],
+  area: Rect,
+  scrollX: number,
+  direction: -1 | 1,
+): readonly InstanceId[] {
+  return items
+    .filter(({ slot }) =>
+      direction < 0 ? slot.x - scrollX < area.x - 0.5 : slot.x + slot.width - scrollX > area.x + area.width + 0.5,
+    )
+    .flatMap((item) => [item.id, ...(item.under ?? [])]);
+}
+
 /** A rect by card, or null where the card now has none. */
 export type StripRects = ReadonlyMap<InstanceId, Rect | null>;
 
