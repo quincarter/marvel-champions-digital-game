@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { pressKey, trackPageErrors, waitFor } from "./helpers.js";
+import { installMediaShell } from "./media-shell.js";
 import { openApp } from "./wave6-helpers-b.js";
 
 /**
@@ -9,6 +10,8 @@ import { openApp } from "./wave6-helpers-b.js";
  */
 
 type States = Record<string, () => { focus: string | null; ringShown: boolean }>;
+const focusOf = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __mcFocusState: States }).__mcFocusState.SettingsOverlay!().focus);
 
 const body = (page: Page) => page.locator('#mc-ui [data-scene="SettingsOverlay"] mc-settings-page');
 /** A row's switch (`mc-switch-row`, the stop `row:<id>`). */
@@ -154,41 +157,39 @@ test("the arrows keep to their line, and Down from a tab opens on the page's fir
   test.skip(info.project.name === "phone", "options sit beside the words only on a wide screen");
   await openApp(page, "screen=settings", { landing: "SettingsOverlay" });
   await expect(body(page)).toBeVisible();
-  const focus = () =>
-    page.evaluate(() => (window as unknown as { __mcFocusState: States }).__mcFocusState.SettingsOverlay!().focus);
   // F steps to the next tab with the ring on it: Cards, whose first row is a choice at the far right.
   await pressKey(page, "f");
-  expect(await focus()).toBe("tab:cards");
+  expect(await focusOf(page)).toBe("tab:cards");
   await pressKey(page, "ArrowDown");
-  expect(await focus()).toMatch(/^row:card-size:/);
+  expect(await focusOf(page)).toMatch(/^row:card-size:/);
   // Left through the row's options and past the first: still in the row, not on the switch under it or a tab over it.
   for (let i = 0; i < 5; i++) await pressKey(page, "ArrowLeft");
-  const first = await focus();
+  const first = await focusOf(page);
   expect(first).toMatch(/^row:card-size:/);
   await pressKey(page, "ArrowRight");
-  expect(await focus()).toMatch(/^row:card-size:/);
-  expect(await focus()).not.toBe(first);
+  expect(await focusOf(page)).toMatch(/^row:card-size:/);
+  expect(await focusOf(page)).not.toBe(first);
 
   // Along the tabs to each end, and no further.
   await pressKey(page, "f");
   await pressKey(page, "f");
-  expect(await focus()).toBe("tab:sound");
+  expect(await focusOf(page)).toBe("tab:sound");
   for (let i = 0; i < 5; i++) await pressKey(page, "ArrowLeft");
-  expect(await focus()).toBe("tab:gameplay");
+  expect(await focusOf(page)).toBe("tab:gameplay");
   for (let i = 0; i < 7; i++) await pressKey(page, "ArrowRight");
-  expect(await focus()).toBe("tab:more");
+  expect(await focusOf(page)).toBe("tab:more");
   // Up from the first tab reaches the bar's right-hand controls.
   for (let i = 0; i < 6; i++) await pressKey(page, "ArrowLeft");
   await pressKey(page, "ArrowUp");
-  expect(await focus()).toBe("search-toggle");
+  expect(await focusOf(page)).toBe("search-toggle");
   // Up from the first setting is the open tab, whatever tab is drawn over it.
   await pressKey(page, "ArrowDown");
   await pressKey(page, "f");
   await pressKey(page, "ArrowDown");
-  const opened = await focus();
+  const opened = await focusOf(page);
   expect(opened).toMatch(/^row:/);
   await pressKey(page, "ArrowUp");
-  const tab = await focus();
+  const tab = await focusOf(page);
   expect(tab).toMatch(/^tab:/);
   await expect(body(page).locator(`[data-stop="${tab}"]`)).toHaveAttribute("aria-selected", "true");
 
@@ -199,52 +200,93 @@ test("the arrows keep to their line, and Down from a tab opens on the page's fir
     await pressKey(page, "f");
     await pressKey(page, "r");
     await page.locator('[data-key="settings-body"]').evaluate((el, y) => el.scrollTo(0, y), top);
-    expect(await focus()).toBe("tab:display");
+    expect(await focusOf(page)).toBe("tab:display");
     await pressKey(page, "ArrowRight");
-    expect(await focus(), `Right, scrolled ${top}`).toBe("tab:sound");
+    expect(await focusOf(page), `Right, scrolled ${top}`).toBe("tab:sound");
     await pressKey(page, "ArrowLeft");
     await pressKey(page, "ArrowUp");
-    expect(await focus(), `Up, scrolled ${top}`).toBe("search-toggle");
+    expect(await focusOf(page), `Up, scrolled ${top}`).toBe("search-toggle");
   }
 });
 
-test("Up walks the whole page back to its first setting, and an option scrolled away still steps", async ({ page }) => {
+// A page that scrolls and one that fits its window, with the desktop app's own rows (the downloads, the window's).
+for (const [name, viewport] of [
+  ["at the project's size", null],
+  ["on a 4K screen", { width: 3840, height: 2160 }],
+] as const)
+  test.describe(`Up and Down ${name}`, () => {
+    if (viewport) test.use({ viewport });
+    test("meet every line of every tab, one after the other, and only then the open tab", async ({ page }, info) => {
+      test.skip(viewport !== null && info.project.name === "phone", "a phone is never this large");
+      test.setTimeout(120_000);
+      // Everything is downloaded already, so no row's button changes during the walk.
+      await installMediaShell(page, [""]);
+      await openApp(page, "screen=settings&unlock=all", { landing: "SettingsOverlay" });
+      await expect(body(page)).toBeVisible();
+      const tabs = await body(page)
+        .locator('[data-stop^="tab:"]')
+        .evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.stop!));
+      for (const tab of tabs) {
+        await pressKey(page, "f");
+        while ((await focusOf(page)) !== tab) await pressKey(page, "f");
+        // Every control of the page by the line it is drawn on, wherever the page is scrolled.
+        const boxes = await body(page)
+          .locator('[data-stop^="row:"]')
+          .evaluateAll((els) =>
+            els
+              .map((el) => ({ key: (el as HTMLElement).dataset.stop!, box: el.getBoundingClientRect() }))
+              .filter(({ box }) => box.height > 0)
+              .map(({ key, box }) => ({ key, top: box.top, bottom: box.bottom })),
+          );
+        const lines: { keys: string[]; top: number; bottom: number }[] = [];
+        for (const { key, top, bottom } of boxes.sort((a, b) => a.top + a.bottom - b.top - b.bottom)) {
+          const line = lines.at(-1);
+          if (line && Math.min(bottom, line.bottom) - Math.max(top, line.top) >= (bottom - top) / 2)
+            line.keys.push(key);
+          else lines.push({ keys: [key], top, bottom });
+        }
+        const lineOf = (key: string | null) => lines.findIndex((line) => line.keys.includes(key ?? ""));
+        const met: number[] = [];
+        for (const _ of lines) {
+          await pressKey(page, "ArrowDown");
+          met.push(lineOf(await focusOf(page)));
+        }
+        const every = lines.map((_, n) => n);
+        expect(met, `Down ${tab}`).toEqual(every);
+        for (const _ of lines.slice(1)) {
+          await pressKey(page, "ArrowUp");
+          met.push(lineOf(await focusOf(page)));
+        }
+        expect(met.slice(lines.length), `Up ${tab}`).toEqual(every.slice(0, -1).reverse());
+        await pressKey(page, "ArrowUp");
+        expect(await focusOf(page)).toBe(tab);
+      }
+    });
+  });
+
+test("an option scrolled out of sight still steps along its row", async ({ page }) => {
   await openApp(page, "screen=settings", { landing: "SettingsOverlay" });
   await expect(body(page)).toBeVisible();
-  const focus = () =>
-    page.evaluate(() => (window as unknown as { __mcFocusState: States }).__mcFocusState.SettingsOverlay!().focus);
   await pressKey(page, "f");
-  const walk = async (key: "ArrowDown" | "ArrowUp") => {
-    const met: string[] = [];
-    for (let i = 0; i < 80; i++) {
-      await pressKey(page, key);
-      const at = (await focus())!;
-      if (at === met.at(-1) || at.startsWith("tab:")) return { met, end: at };
-      met.push(at);
-    }
-    throw new Error(`no end: ${met.join(", ")}`);
-  };
-  const rowsOf = (keys: readonly string[]) => [...new Set(keys.map((key) => key.split(":").slice(0, 2).join(":")))];
-  const down = await walk("ArrowDown");
-  const up = await walk("ArrowUp");
-  expect(rowsOf(down.met).length).toBeGreaterThan(5);
-  // Every setting met on the way down is met on the way up, and only then the open tab.
-  expect(rowsOf([down.met.at(-1)!, ...up.met])).toEqual(rowsOf(down.met).reverse());
-  expect(up.end).toBe("tab:cards");
-
   await pressKey(page, "ArrowDown");
-  const option = await focus();
+  const option = await focusOf(page);
   await page.locator('[data-key="settings-body"]').evaluate((el) => el.scrollTo(0, el.scrollHeight));
   await pressKey(page, "ArrowRight");
-  expect(await focus()).not.toBe(option);
-  expect(await focus()).toMatch(/^row:card-size:/);
+  expect(await focusOf(page)).not.toBe(option);
+  expect(await focusOf(page)).toMatch(/^row:card-size:/);
 });
 
-for (const locale of ["en-US", "es-ES"])
-  test.describe(`options in ${locale}`, () => {
-    test.use({ locale });
-    test("no word of an option is cut in half on a wide page", async ({ page }, info) => {
-      test.skip(info.project.name === "phone", "a wide page");
+for (const [locale, width] of [
+  ["en-US", null],
+  ["es-ES", null],
+  ["en-US", 360],
+  ["es-ES", 360],
+  ["es-ES", 375],
+] as const)
+  test.describe(`options in ${locale} at ${width ?? "the project's"} px`, () => {
+    test.use(width === null ? { locale } : { locale, viewport: { width, height: 740 } });
+    test("no word of an option is cut in half", async ({ page }, info) => {
+      test.skip(width !== null && info.project.name !== "phone", "a phone's width");
       await openApp(page, "screen=settings", { landing: "SettingsOverlay" });
       const tabs = await body(page).locator('[data-stop^="tab:"]').count();
       for (let i = 0; i < tabs; i++) {

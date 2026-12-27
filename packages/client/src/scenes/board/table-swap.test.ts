@@ -102,17 +102,38 @@ describe("switching the table's layout", () => {
     expect(entered).toHaveBeenCalledWith(expect.anything(), expect.anything(), parts);
   });
 
-  it("keeps the layout picked while a saved one is still on its way, though it is on the table already", async () => {
+  it.each([
+    ["picked, though it is on the table already", DEFAULT_TABLE_LAYOUT_ID],
+    ["there when the one another device chose cannot be had", "gone"],
+  ])("keeps the layout %s, while a saved one is still on its way", async (_which, pick) => {
+    lists.entries.push(entry("gone", () => Promise.reject(new Error("offline"))));
     const { swap, drawn } = table();
     const on = currentTableLayout();
     let arrive = (): void => {};
     lists.entries.push(entry("slow", () => new Promise((resolve) => (arrive = () => resolve(layout())))));
     const opening = chooseTableLayout("slow");
-    await swap.to(DEFAULT_TABLE_LAYOUT_ID);
+    await swap.to(pick);
     arrive();
     await opening;
     expect(currentTableLayout()).toBe(on);
     expect(drawn).toHaveLength(0);
+  });
+
+  it("goes on fading when the table is drawn again, and says how long it can be seen", async () => {
+    const { swap, camera } = table();
+    const done = swap.to("a");
+    await tick();
+    swap.endEntrance();
+    expect(camera.alpha).toBe(0);
+    expect(swap.playing).toBe(true);
+    fades[0]!();
+    await done;
+    expect(swap.playing).toBe(true);
+    const now = vi.spyOn(performance, "now").mockReturnValue(performance.now() + 2000);
+    expect(swap.playing).toBe(false);
+    now.mockRestore();
+    swap.endEntrance();
+    expect(swap.playing).toBe(false);
   });
 
   it("skips to a second pick made partway, leaving nothing of the first behind", async () => {

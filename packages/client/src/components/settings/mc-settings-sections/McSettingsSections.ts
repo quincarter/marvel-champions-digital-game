@@ -2,7 +2,7 @@ import type { McSegmentOption } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
-import "../../table-view/mc-layout-picker/mc-layout-picker.js";
+import "../mc-settings-layouts/mc-settings-layouts.js";
 import "../mc-settings-media/mc-settings-media.js";
 import "../mc-settings-resolution/mc-settings-resolution.js";
 import { switchRow } from "../../../dom/switch-row.js";
@@ -18,8 +18,8 @@ const press = (key: string): SettingsEventDetail => ({ type: "press", key });
  * A tab's rows, section by section, from the generic row elements: a heading (`mc-section-heading`) when the tab has more
  * than one section, then each row: a switch or door is `mc-switch-row` (stop `row:<id>`), a choice is `mc-segments` with a
  * heading and a detail (cells `row:<id>:<value>`; tiles carry a second line each), the Resolution row is
- * `mc-settings-resolution`, the table layout is `mc-layout-picker` (tiles `row:<id>:<layoutId>`). The page scrolls them
- * natively. An unavailable switch is dimmed in place and its detail says why.
+ * `mc-settings-resolution`, the table layout is `mc-settings-layouts` (tiles `row:<id>:<layoutId>`). The page scrolls
+ * them natively. An unavailable switch is dimmed in place and its detail says why.
  *
  * @element mc-settings-sections
  * @prop sections - `SettingsSectionInput[]`.
@@ -82,16 +82,7 @@ export class McSettingsSections extends LitElement {
       ></mc-segments>`;
     }
     if (row.kind === "layouts") {
-      return html`<div class="layouts" data-row=${row.id}>
-        <span class="title">${row.title}</span>
-        <span class="detail" role="status">${row.detail}</span>
-        <mc-layout-picker
-          stop-prefix=${`row:${row.id}:`}
-          .label=${row.title}
-          .choices=${row.choices}
-          .actionOf=${(layoutId: string) => press(`${row.id}:${layoutId}`)}
-        ></mc-layout-picker>
-      </div>`;
+      return html`<mc-settings-layouts data-row=${row.id} .input=${row}></mc-settings-layouts>`;
     }
     if (row.kind === "media") return html`<mc-settings-media data-row="media" .input=${row.media}></mc-settings-media>`;
     return html`<mc-settings-resolution data-row="resolution" .input=${row.resolution}></mc-settings-resolution>`;

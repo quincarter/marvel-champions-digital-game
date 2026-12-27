@@ -81,6 +81,17 @@ export const McSegmentsStyles = [
         grid-auto-columns: minmax(min-content, 1fr);
       }
     }
+    /* On a phone the options that don't fit whole go on to another line. */
+    @container (max-width: 560px) {
+      :host([page]) .strip:not(.many) {
+        display: flex;
+        flex-wrap: wrap;
+      }
+      :host([page]) .strip:not(.many) > * {
+        flex: 1 1 0;
+        min-width: min-content;
+      }
+    }
     :host([page]) .text {
       flex: 999 1 320px;
       color: inherit;

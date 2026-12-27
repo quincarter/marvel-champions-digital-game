@@ -1,7 +1,7 @@
 /**
  * Picking a layout, from Table view or from Settings: its code is fetched first and only then is the pick saved, so a
- * layout that cannot be had (offline, on a device that never used it) leaves the table and the choice as they were, says
- * so, and can be picked again.
+ * layout that cannot be had (offline, on a device that never used it) leaves the table and the choice as they were,
+ * says so, and can be picked again.
  */
 import { appSession } from "../../session.js";
 import { loadTableLayout, tableLayoutEntry } from "../../table-layouts/index.js";
@@ -13,7 +13,8 @@ let landed = 0;
 
 /**
  * How many picks have gone through. The Board plays a switch when this moves, not only when the saved id does: a saved
- * layout that could not be fetched when the game opened has Classic on the table, and picking it again changes no setting.
+ * layout that could not be fetched when the game opened has Classic on the table, and picking it again changes no
+ * setting.
  */
 export const layoutPicksLanded = (): number => landed;
 
