@@ -1014,6 +1014,8 @@ export class BoardScene extends Phaser.Scene {
       ...this.#frame.hitRects.values(),
       ...this.#frame.focusRects.values(),
       ...this.#frame.pileRects.values(),
+      // The villain phase lies over the table: a hint half under it would show as a scrap at its edge.
+      ...(this.#villainDockRects?.panel ? [this.#villainDockRects.panel] : []),
     ]);
     // The board's own keys are held by the transport in a replay, so its glyphs would promise what does nothing.
     this.#hints.setMuted(this.#replay !== null);

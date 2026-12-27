@@ -481,12 +481,14 @@ function drawHp(ctx: BoardDrawContext, at: Rect, seat: SeatRow, dim: number): vo
     const fill = { ...bar, width: bar.width * ratio };
     if (ratio > 0) skewPath(g.fillStyle(accent.redDeep.hex, dim), fill, middle).fillPath();
   }
-  const words = hp ? `${hp.current}/${hp.max}${at.height >= 24 ? "" : " HP"}` : "—";
+  // "HP" goes under the number where both have room, as on a standing tag; else beside it.
+  const two = at.height >= 32;
+  const words = hp ? `${hp.current}/${hp.max}${two ? "" : " HP"}` : "—";
   const number = scene.add
-    .text(at.x + at.width / 2, at.height >= 24 ? at.y + 13 : middle, words, textStyle(typeRole.statSmall, LIGHT, dim))
+    .text(at.x + at.width / 2, two ? at.y + 13 : middle, words, textStyle(typeRole.statSmall, LIGHT, dim))
     .setOrigin(0.5);
   fitText(number, at.width - 6, typeRole.statSmall.size);
-  if (at.height >= 24)
+  if (two)
     scene.add
       .text(at.x + at.width / 2, at.y + at.height - 5, "HP", textStyle(typeRole.label, LIGHT, dim))
       .setOrigin(0.5)
@@ -518,7 +520,7 @@ function drawCount(ctx: BoardDrawContext, at: Rect, count: number, words: string
       ...textStyle(tall ? typeRole.statSmall : typeRole.label, LIGHT, dim),
     })
     .setOrigin(0.5);
-  fitText(number, at.width - 4, typeRole.statSmall.size);
+  fitText(number, at.width - 4, (tall ? typeRole.statSmall : typeRole.label).size);
   if (!tall) return;
   const word = scene.add
     .text(x, at.y + at.height - 6, words.toUpperCase(), textStyle(typeRole.label, LIGHT, dim))
