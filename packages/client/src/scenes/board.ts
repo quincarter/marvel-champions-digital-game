@@ -3958,7 +3958,7 @@ export class BoardScene extends Phaser.Scene {
 
   /** What one `GamepadIntent` does, shared by the keyboard and gamepad bindings; `source` as in `IntentBinding`. */
   #actOnIntent(intent: GamepadIntent, source?: "key"): void {
-    // Escape, or any other key, lets go of a card being dragged and does nothing else.
+    // Escape, or any other key or button the table answers to, lets go of a card being dragged and does nothing else.
     if (this.#aim?.live) return this.#aim.cancel();
     // While the table is changing layout a press only ends the change. Pause ends it too, and still opens: straight
     // away, since what Start presses first here (a payment's Confirm) is not to be pressed unseen.
@@ -4353,6 +4353,10 @@ export class BoardScene extends Phaser.Scene {
         boardKeyActionOf(event, hand) !== null ||
         choiceSlotOf(event, hand) !== null ||
         pickSlotOfDigit(event.code) !== null;
+      if (tableKey && this.#aim?.live) {
+        this.#aim.cancel();
+        return void event.preventDefault();
+      }
       if (tableKey && this.#swap.press()) return void event.preventDefault();
       // A replay answers nothing and plays nothing: only the keys that read the table work while looking around it.
       if (this.#replay) {
@@ -5569,6 +5573,8 @@ export class BoardScene extends Phaser.Scene {
   readonly #onTableDown = (pointer: Phaser.Input.Pointer): void => {
     // A press anywhere on the table drops a seat take still waiting on the host (#1079 review).
     appSession().store.cancelSeatTake();
+    // Another button of the mouse that drags an arrow lets go of it.
+    if (this.#aim?.isFollowing(pointer)) this.#aim.cancel();
     if (pointer.wasTouch && this.#tableTakes(pointer)) this.#tableDrag.down(pointer.id, pointer.x, pointer.y);
   };
 
@@ -5583,7 +5589,8 @@ export class BoardScene extends Phaser.Scene {
   readonly #onTableUp = (pointer: Phaser.Input.Pointer): void => {
     this.#tableDrag.up(pointer.id);
     if (this.#peek?.pointer === pointer) this.#endPeek();
-    if (this.#aim?.isFollowing(pointer)) void this.#dropAim(pointer.wasCanceled);
+    // Only the last button's release is the drop.
+    if (this.#aim?.isFollowing(pointer) && !pointer.isDown) void this.#dropAim(pointer.wasCanceled);
   };
 
   /** Where the arrow's label may stand: over the top strip as far as the log reaches, else under it. */
@@ -5611,6 +5618,7 @@ export class BoardScene extends Phaser.Scene {
     if (!start) return;
     this.#tableDrag.up(pointer.id);
     if (start.kind === "aim") {
+      this.#controller.dropQueuedPress();
       aim.begin(start.aim, pointer);
       if (this.#tip?.displayed) this.#draw();
       // Targets still being worked out (#1365) are drawn once they are in, or asked for again.

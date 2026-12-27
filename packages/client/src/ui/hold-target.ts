@@ -85,6 +85,9 @@ export function bindHoldTarget(scene: Phaser.Scene, zone: Phaser.GameObjects.Zon
   };
 
   zone.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
+    // Another button while an arrow follows this one is no press on the card (the board lets go of the arrow).
+    const before = livePresses.get(pointer);
+    if (before?.gesture.aiming && before.downTime === pointer.downTime) return;
     const aims = aim?.axis(pointer) ?? null;
     const gesture = new HoldGesture({ canInspect: onInspect !== undefined, canDrag: onDrag !== undefined, aims });
     own = gesture;

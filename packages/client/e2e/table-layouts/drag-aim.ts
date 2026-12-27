@@ -109,7 +109,7 @@ export async function dragsATurn(
 
   // Its threat is gone: the scheme says why it is no target, and a drop there does nothing.
   await drag(second, start.scheme);
-  expect(await aimOf(page)).toMatchObject({ words: { power: "thwart", allowed: thwarted.threat > 0 } });
+  expect(await aimOf(page)).toMatchObject({ words: { power: "thwart", allowed: false } });
   await press.move({ x: 4, y: size.height - 4 });
   await page.waitForTimeout(60);
   expect(await aimOf(page)).toMatchObject({ over: null });
@@ -125,6 +125,21 @@ export async function dragsATurn(
   await page.waitForTimeout(100);
   expect(await cast(page)).toEqual(thwarted);
   expect(await page.evaluate(() => window.__mcGame!.scene.isActive("Board"))).toBe(true);
+
+  // So does the mouse's other button, which opens no card then.
+  if (!touch) {
+    await drag(second, start.villain);
+    await page.mouse.down({ button: "right" });
+    expect(await aimOf(page)).toBeNull();
+    await page.mouse.up({ button: "right" });
+    await press.up();
+    await page.waitForTimeout(300);
+    expect(await cast(page)).toEqual(thwarted);
+    expect(await page.evaluate(() => window.__mcGame!.scene.isActive("Board"))).toBe(true);
+    expect(await page.evaluate(() => window.__mcGame!.scene.getScenes(true).map((s) => s.scene.key))).not.toContain(
+      "Inspect",
+    );
+  }
 
   await drag(second, start.villain);
   expect(await aimOf(page)).toMatchObject({ words: { power: "attack", allowed: true } });
@@ -159,8 +174,8 @@ export async function phoneDragsNothing(page: Page, layout: string): Promise<voi
     const { hero } = await cast(page);
     const press = await pointer(page, true);
     const rect = await focusRect(page, `card:${hero}`);
-    if (!rect) continue;
-    const at = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    expect(rect, `the hero at ${size.width}x${size.height}`).not.toBeNull();
+    const at = { x: rect!.x + rect!.width / 2, y: rect!.y + rect!.height / 2 };
     await press.down(at);
     await press.move({ x: at.x + 30, y: at.y - 30 });
     expect(await aimOf(page)).toBeNull();

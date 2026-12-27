@@ -19,7 +19,7 @@ it("names the cards that keep a target from a basic attack or thwart", async () 
   const guard = named("Hydra Mercenary");
   const engagedWith = game.players[0]!.playerId;
   const guarded = { ...game, instances: { ...game.instances, [guard.instanceId]: { ...guard, engagedWith } } };
-  expect(guardedBy(guarded, POOL_DEPS, ally, game.activeVillainId)).toBe("Guard: Hydra Mercenary");
+  expect(guardedBy(guarded, POOL_DEPS, ally, game.activeVillainId)).toBe("Hydra Mercenary has Guard");
   expect(guardedBy(game, POOL_DEPS, ally, game.activeVillainId)).toBeNull();
   expect(guardedBy(guarded, POOL_DEPS, ally, named("Sandman").instanceId)).toBeNull();
   const scheme = game.mainScheme.instanceId;
