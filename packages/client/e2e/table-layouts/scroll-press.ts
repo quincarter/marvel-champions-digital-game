@@ -8,7 +8,7 @@ import { focusedKey, keepLayoutIn, teamUpGone } from "./layout-helpers.js";
  * does the press that stops the row while it still glides. Scrolling moves what is drawn: the table is not built again.
  */
 
-type At = { readonly x: number; readonly y: number };
+export type At = { readonly x: number; readonly y: number };
 
 /** The rects of the row's cards on screen, left to right, by focus key. */
 const cardsIn = (page: Page, zone: string) =>
@@ -45,7 +45,7 @@ const facts = async (page: Page) => ({
 });
 
 /** Counts each time the table's first object is a new one, which is a table drawn from scratch. */
-const countBuilds = (page: Page) =>
+export const countBuilds = (page: Page) =>
   page.evaluate(() => {
     const board = window.__mcGame!.scene.getScene("Board");
     let first = board.children.list[0];
@@ -58,7 +58,8 @@ const countBuilds = (page: Page) =>
     });
   });
 
-async function pointer(page: Page, touch: boolean) {
+/** One finger, or the mouse, by hand. */
+export async function pointer(page: Page, touch: boolean) {
   const cdp = await page.context().newCDPSession(page);
   const finger = (type: "touchStart" | "touchMove" | "touchEnd", at?: At) =>
     cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ ...at, id: 1 }] : [] });

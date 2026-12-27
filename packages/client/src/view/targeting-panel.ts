@@ -22,6 +22,7 @@ import {
   preview,
   remainingHitPoints,
   type BlockedTarget,
+  type IllegalAction,
   type BoostedPowerPreview,
   type ChoiceExclusion,
   type Command,
@@ -37,11 +38,12 @@ import {
 } from "@mc/engine";
 import { artFor, type ArtSource } from "../art/art-source.js";
 import { attackAmountsOf, sharedAdditional } from "./attack-amount.js";
-import { attackRefusalWording } from "./attack-bar.js";
+import { attackRefusalWording, guardedBy } from "./attack-bar.js";
 import { breakPointOf } from "./break-point.js";
 import { retaliateWarningOf } from "./combat-reminders.js";
 import { engagedNameOf, enemyTableOrder, faceOf, statusPips, type StatusPip } from "./board-model.js";
 import { exclusionWording, exclusionWordingFor } from "./highlights.js";
+import { thwartRefusalWording } from "./thwart-bar.js";
 import { iconHoldersFirst } from "./icon-loss-targets.js";
 import { hpFraction } from "./hp-format.js";
 import { cardName } from "./names.js";
@@ -161,24 +163,46 @@ export function targetingPanelOf(
     return retaliate ? { ...option, warning: retaliate.text } : option;
   });
   // The attacker's bar (Encased in Ice) is named, not the engine's one message for every refused attack.
-  const blocked =
-    attacker === null
-      ? action.blockedTargets
-      : action.blockedTargets.map((entry) => ({
-          ...entry,
-          message: attackRefusalWording(state, deps, attacker, entry.message),
-        }));
+  const blocked = wordedBlocks(state, deps, attacker, action.blockedTargets);
   return {
     title: t("choice.title.chooseTarget"),
     source: { ...source, art: artOf(state, source.instanceId) },
     options,
     excluded: groupBlockedByMessage(blocked, (id) => cardName(state, id)),
-    refusals: blocked.map(({ instanceId, message }) => ({
-      instanceId,
-      name: cardName(state, instanceId),
-      label: message,
-    })),
+    refusals: refusalsOf(state, deps, action, blocked),
   };
+}
+
+function wordedBlocks(
+  state: GameState,
+  deps: EngineDeps,
+  attacker: InstanceId | null,
+  blocked: readonly BlockedTarget[],
+): readonly BlockedTarget[] {
+  if (attacker === null) return blocked;
+  return blocked.map((entry) => ({ ...entry, message: attackRefusalWording(state, deps, attacker, entry.message) }));
+}
+
+const refusalsOf = (
+  state: GameState,
+  deps: EngineDeps,
+  { action }: Pick<LegalAction, "action">,
+  blocked: readonly BlockedTarget[],
+): readonly TargetRefusal[] =>
+  blocked.map(({ instanceId, message }) => {
+    const words =
+      action.kind === "basicAttack"
+        ? guardedBy(state, deps, action.instanceId, instanceId)
+        : action.kind === "basicThwart"
+          ? thwartRefusalWording(state, deps, action.instanceId, instanceId)
+          : null;
+    return { instanceId, name: cardName(state, instanceId), label: words ?? message };
+  });
+
+/** Why each target of a basic power that has none is barred, in the panel's words. */
+export function basicRefusals(state: GameState, deps: EngineDeps, action: IllegalAction): readonly TargetRefusal[] {
+  const attacker = action.action.kind === "basicAttack" ? action.action.instanceId : null;
+  return refusalsOf(state, deps, action, wordedBlocks(state, deps, attacker, action.blockedTargets));
 }
 
 /** The targets in the order the panel's tiles are drawn, which the keyboard and a pad step through too. */

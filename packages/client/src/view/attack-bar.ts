@@ -6,15 +6,19 @@
  */
 import {
   attackForbiddenBy,
+  canAttack,
   cardOf,
   cardsInPlay,
+  controllerOf,
   currentName,
+  guardMinionsEngagedWith,
   isAttackTarget,
   type EngineDeps,
   type GameState,
   type InstanceId,
   type LegalActions,
 } from "@mc/engine";
+import { t } from "../i18n/translate.js";
 import type { Highlights } from "./highlights.js";
 
 /** The engine's message for any attack `canAttack` refuses, whatever refused it (`basicAttackPaying`). */
@@ -56,6 +60,21 @@ export function attackRefusalWording(
   const by = targetId ? attackForbiddenBy(state, attackerId, targetId, deps, true)?.byInstanceId : null;
   const bar = by ? nameOf(state, by) : attackBarName(state, attackerId, deps);
   return bar ? `${bar} stops ${nameOf(state, attackerId)} attacking it` : message;
+}
+
+/** "Hydra Mercenary has Guard", when guard alone keeps `attackerId` off this target (RRG 1.8 "Guard", p. 21); else null. */
+export function guardedBy(
+  state: GameState,
+  deps: EngineDeps,
+  attackerId: InstanceId,
+  targetId: InstanceId,
+): string | null {
+  const playerId = controllerOf(state, attackerId);
+  if (!playerId || canAttack(state, attackerId, targetId, deps, true)) return null;
+  if (!canAttack(state, attackerId, targetId, deps, true, true)) return null;
+  const guards = guardMinionsEngagedWith(state, playerId, deps).filter((id) => id !== targetId);
+  const names = [...new Set(guards.map((id) => nameOf(state, id)))].join(", ");
+  return names ? t("refusal.guard", { names }) : null;
 }
 
 /** The Inspect line on a character whose attacks an attachment limits: "Limited by Encased in Ice". Null when nothing does. */

@@ -14,8 +14,9 @@ import {
   type LegalAction,
   type LegalActions,
 } from "@mc/engine";
+import { t } from "../i18n/translate.js";
 import type { Highlights } from "./highlights.js";
-import { threatBlockedClause, type SchemeBlock } from "./threat-block.js";
+import { threatBlockCause, threatBlockedClause, type SchemeBlock } from "./threat-block.js";
 
 /** Why `thwarterId`'s basic thwart cannot take threat off `schemeId`, as the engine reads it, or null. */
 function blockOf(state: GameState, deps: EngineDeps, thwarterId: InstanceId, schemeId: InstanceId): SchemeBlock | null {
@@ -23,6 +24,19 @@ function blockOf(state: GameState, deps: EngineDeps, thwarterId: InstanceId, sch
   if (!playerId) return null;
   const block = thwartBlockOf(state, deps, { thwarterInstanceId: thwarterId, playerId, basic: true }, schemeId);
   return block ? { schemeInstanceId: schemeId, ...block } : null;
+}
+
+/** Why one scheme is barred to `thwarterId`, short enough to stand by it: "Crisis icon: Crowd Control"; else null. */
+export function thwartRefusalWording(
+  state: GameState,
+  deps: EngineDeps,
+  thwarterId: InstanceId,
+  schemeId: InstanceId,
+): string | null {
+  const block = blockOf(state, deps, thwarterId, schemeId);
+  const cause = block && threatBlockCause(state, block);
+  if (cause) return cause.charAt(0).toUpperCase() + cause.slice(1);
+  return state.instances[schemeId]?.threat === 0 ? t("refusal.noThreat") : null;
 }
 
 /** The refused schemes of one basic thwart entry, each with its block; null when any of them is refused otherwise. */
