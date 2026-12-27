@@ -52,6 +52,35 @@ describe.each(SCREENS)("the table while the villain phase is docked: %s", (_name
   });
 });
 
+describe.each([
+  ["iPhone SE", 375, 667],
+  ["Pixel", 412, 924],
+  ["iPhone SE sideways", 667, 375],
+  ["Pixel sideways", 924, 412],
+  ["a low phone sideways", 860, 360],
+])("the table while the villain phase is docked on a phone: %s", (_name, width, height) => {
+  const viewport: Rect = { x: 0, y: 0, width, height };
+
+  it("shows every zone at once over the dock, the hand below them all", () => {
+    useTableLayout("playmat", playmat);
+    try {
+      const at = boardLayout(viewport, { playerCount: 1, ...villainBandOptions(viewport, 0) });
+      expect(at.maxScroll).toBe(0);
+      expect(at.zones.hand.y + at.zones.hand.height).toBeLessThanOrEqual(at.villainFoot!.y);
+      const { villain, enemies, me, playArea, threat, encounter, hand } = at.zones;
+      const zones = [villain!, enemies!, playArea!, threat!, encounter!, hand];
+      zones.forEach((rect, index) => {
+        // The least a minion's picture tile needs to say its numbers.
+        expect(rect.height).toBeGreaterThanOrEqual(56);
+        for (const other of zones.slice(index + 1)) expect(rectsOverlap(rect, other)).toBe(false);
+      });
+      expect(me!.height).toBeGreaterThanOrEqual(56);
+    } finally {
+      useTableLayout(DEFAULT_TABLE_LAYOUT_ID, onPhone);
+    }
+  });
+});
+
 describe.each(SCREENS.filter((screen) => screen[3] === "foot"))(
   "the dock opened for its details: %s",
   (_n, width, height) => {

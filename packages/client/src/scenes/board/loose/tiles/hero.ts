@@ -7,7 +7,7 @@ import { t } from "../../../../i18n/translate.js";
 import { appSession } from "../../../../session.js";
 import { ink, surface, typeRole } from "../../../../tokens.js";
 import { textStyle } from "../../../../ui/theme.js";
-import { fitWrapped } from "../../../../ui/widgets.js";
+import { fitWrapped, McButton } from "../../../../ui/widgets.js";
 import type { BoardModel, CharacterPanel } from "../../../../view/board-model.js";
 import { dealtPileParts } from "../../../../view/dealt-pile.js";
 import type { Rect } from "../../../../view/layout.js";
@@ -22,14 +22,16 @@ import { openCardStrip } from "../../card-strip.js";
 import type { BoardDrawContext } from "../../context.js";
 import { drawDealtPile } from "../../dealt-pile.js";
 import { drawTeamUpRing } from "../../team-up-badge.js";
-import { drawFormCards, drawSeparateDecks } from "../../zones.js";
+import { focusKey } from "../../selection.js";
+import { drawFormCards, drawPlayAreaSort, drawSeparateDecks } from "../../zones.js";
 import { drawGroupTile } from "../group-tile.js";
 import { drawBarePile } from "../piles.js";
-import { choosingAmong, GROUP_NAMES, scrollOf, stackOf, type Stack } from "../play-area.js";
+import { choosingAmong, GROUP_NAMES, noteTab, scrollOf, stackOf, type Stack } from "../play-area.js";
 import { drawPictureTile } from "./picture-tile.js";
 
 /** The first player token lies over the hero's top right corner, clear of the numbers at the left. */
 const TOKEN = 30;
+const CONTROLS = 46;
 const RING_CLEAR = { top: 24, foot: 42 } as const;
 
 export function drawTileIdentity(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
@@ -41,25 +43,34 @@ export function drawTileIdentity(ctx: BoardDrawContext, rect: Rect, model: Board
   const token: Rect = { x: rect.x + rect.width - TOKEN + 6, y: rect.y - 6, width: TOKEN, height: TOKEN };
   const dealt = model.myDealt.length > 0 ? (dealtPileParts(rect, "card")?.rect ?? null) : null;
   const rings = ctx.teamUpRings;
-  const badge = rings?.byPlayer.get(seat)?.[0];
+  const badges = rings?.byPlayer.get(seat) ?? [];
   // Between the numbers along the top and the name plate.
-  const diameter = Math.min(ringDiameterFor(true), rect.height - RING_CLEAR.top - RING_CLEAR.foot);
-  const ring: Rect | null = badge
-    ? { x: rect.x + 5, y: rect.y + rect.height - RING_CLEAR.foot - diameter, width: diameter, height: diameter }
-    : null;
+  const diameter = Math.min(
+    ringDiameterFor(true),
+    rect.height - RING_CLEAR.top - RING_CLEAR.foot,
+    (rect.width - 10) / Math.max(1, badges.length) - 3,
+  );
+  const spots = badges.map((_badge, index): Rect => ({
+    x: rect.x + 5 + index * (diameter + 3),
+    y: rect.y + rect.height - RING_CLEAR.foot - diameter,
+    width: diameter,
+    height: diameter,
+  }));
   drawPictureTile(ctx, rect, panel, {
     hero: true,
-    keep: [...(model.firstPlayerId === seat ? [token] : []), ...(dealt ? [dealt] : []), ...(ring ? [ring] : [])],
+    keep: [...(model.firstPlayerId === seat ? [token] : []), ...(dealt ? [dealt] : []), ...spots],
     notes: [...(rings?.waiting.has(seat) ? [TEAM_UP_BLURB_SHORT] : []), me.subtitle],
   });
   ctx.frame.tokenSpots.set(me.instanceId, token);
   // After the tile, so the pile and the ring take their own press.
   drawDealtPile(ctx, rect, "card", seat, model.myDealt);
-  if (rings && badge && ring) {
-    const radius = diameter / 2;
-    const slot = { key: `${badge.key}@${me.instanceId}`, cx: ring.x + radius, cy: ring.y + radius, radius };
+  if (!rings) return;
+  const radius = diameter / 2;
+  spots.forEach((at, index) => {
+    const badge = badges[index]!;
+    const slot = { key: `${badge.key}@${me.instanceId}`, cx: at.x + radius, cy: at.y + radius, radius };
     drawTeamUpRing(ctx.scene, slot, badge, rings);
-  }
+  });
 }
 
 export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
@@ -76,9 +87,11 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   );
   // One arrow count at a time is spoken for the row the pad reads.
   ctx.frame.playAreaHeader.right = rect.x + rect.width;
-  drawRow(ctx, "ally", allyArea, stacks.get("ally")!, tileRows(allyArea, stacks.get("ally")!.length, ALLY_TILE).slots);
+  const tabs = new Map<string, string>();
+  const allies = stacks.get("ally")!;
+  drawRow(ctx, "ally", allyArea, allies, tileRows(allyArea, allies.length, ALLY_TILE).slots, tabs);
 
-  const room = drawOwnDecks(ctx, rest, model);
+  const room = drawOwnDecks(ctx, drawControls(ctx, rest, model.myPlayArea.length), model);
   const kinds = PLAY_GROUPS.filter((kind) => kind !== "ally" && stacks.get(kind)!.length > 0);
   const others = kinds.flatMap((kind) => stacks.get(kind)!);
   if (others.length === 0) {
@@ -91,10 +104,31 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
     kinds.map((kind) => ({ kind, count: stacks.get(kind)!.length })),
     !choosingAmong(ctx, cards),
   );
-  if (layout.mode === "cards") drawRow(ctx, kinds[0]!, room, others, layout.rows.slots);
+  if (layout.mode === "cards") drawRow(ctx, kinds[0]!, room, others, layout.rows.slots, tabs);
   else
     for (const { kind, rect: at } of layout.groups)
       drawGroupTile(ctx, at, kind, t(GROUP_NAMES[kind]), stacks.get(kind)!);
+}
+
+/** Sort, and every card in play on one sheet, in a column at the right end; returns the room they leave. */
+function drawControls(ctx: BoardDrawContext, rest: Rect, cards: number): Rect {
+  if (cards < 2) return rest;
+  const x = rest.x + rest.width - CONTROLS;
+  const height = Math.floor((rest.height - TILE_GAP) / 2);
+  const all: Rect = { x, y: rest.y, width: CONTROLS, height };
+  const button = new McButton(ctx.scene, {
+    kind: "secondary",
+    label: t("board.playArea.allShort", { count: cards }),
+    type: typeRole.label,
+    rect: all,
+    onClick: () => ctx.openPlaySheet?.("ally"),
+  });
+  ctx.frame.buttons.push(button);
+  ctx.frame.focusRects.set(focusKey({ kind: "playGroup", group: "ally" }), all);
+  const sort: Rect = { ...all, y: rest.y + height + TILE_GAP };
+  // Its press area runs from the first rect's top to the second's: its own.
+  drawPlayAreaSort(ctx, sort, { ...sort, y: sort.y + height }, sort, t("board.hand.sortShort"), null);
+  return { ...rest, width: rest.width - CONTROLS - TILE_GAP };
 }
 
 /** The copies of one card lie together, wherever the Sort order put them; while the game asks among them, apart. */
@@ -115,6 +149,7 @@ function drawRow(
   area: Rect,
   stacks: readonly Stack[],
   slots: readonly Rect[],
+  tabs: Map<string, string>,
 ): void {
   if (stacks.length === 0) return;
   const scroll = scrollOf(ctx, kind);
@@ -142,7 +177,14 @@ function drawRow(
       chevrons: {
         key: kind === "ally" ? "playAreaChevron" : `playAreaChevron:${kind}`,
         look: "fade",
-        outOfSight: { ready, cards: stacks.map((stack) => 1 + stack.under.length), drawn: () => scroll.trackReady() },
+        outOfSight: {
+          ready,
+          cards: stacks.map((stack) => 1 + stack.under.length),
+          drawn: (side, text) => {
+            scroll.trackReady();
+            noteTab(ctx, tabs, kind, side, text);
+          },
+        },
       },
     },
   );

@@ -63,7 +63,7 @@ export function drawBarePile(
     fitText(number, box.width - 4, role.size);
     number.setPosition(box.x + (box.width - number.displayWidth) / 2, middle);
     word.setLetterSpacing(0);
-    fitTight(word, box.width - 6, typeRole.label.size);
+    fitTight(word, box.width - 2, typeRole.label.size);
     const x = box.x + (box.width - word.displayWidth) / 2;
     const chip = scene.add.graphics().fillStyle(surface.ink.hex, 0.88);
     chip.fillRect(x - 2, box.y + 2, word.displayWidth + 4, 14);

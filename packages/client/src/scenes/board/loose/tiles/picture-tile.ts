@@ -5,26 +5,21 @@
  */
 
 import type { InstanceId } from "@mc/engine";
-import { t } from "../../../../i18n/translate.js";
 import { accent, signal, statHue, status as statusHue, surface, typeRole } from "../../../../tokens.js";
 import { countTween } from "../../../../ui/bound-tween.js";
-import { fillCardShape, strokeCardShape } from "../../../../ui/card-frame.js";
+import { fillCardShape } from "../../../../ui/card-frame.js";
 import { textStyle } from "../../../../ui/theme.js";
 import { pipLabel, type CharacterPanel } from "../../../../view/board-model.js";
 import { consequentialMarks } from "../../../../view/combat-badges.js";
 import { hpNumber, hpRatio } from "../../../../view/hp-format.js";
 import { hpFromValue } from "../../../../view/hp-motion.js";
 import type { Rect } from "../../../../view/layout.js";
-import { pictureTilePlan } from "../../../../view/picture-tile.js";
+import { pictureTilePlan, type PictureTilePlan } from "../../../../view/picture-tile.js";
 import { tilePlates, type PlateFacts, type TonedPlate } from "../../../../view/tile-plates.js";
 import {
   BADGE_STAT,
-  drawAttachmentThumb,
   drawDefeatFlash,
-  drawMoreBox,
   drawStatusClearFlash,
-  isOwed,
-  isUsable,
   makeAttachedTap,
   nudgeOnDamage,
   openTucked,
@@ -33,11 +28,12 @@ import {
   statusTagWords,
   TILT_SHADE,
   turnSideways,
-  watchedFirst,
+  urgentFirst,
 } from "../../character-panel.js";
 import type { BoardDrawContext } from "../../context.js";
 import { dimAlpha } from "../../selection.js";
 import { skewPath } from "../schemes.js";
+import { attachedPlates, drawAttached, tapAttached } from "./attached.js";
 import { drawTileCounter, drawTileGround, drawTileName, drawTilePlate, drawTileStat } from "./tile-parts.js";
 
 export interface PictureTileOptions {
@@ -52,9 +48,6 @@ export interface PictureTileOptions {
   /** Copies of the card lying under this one, itself included, and how many of them are ready. */
   readonly stack?: { readonly copies: number; readonly ready: number };
 }
-
-/** Under this width a status is its initial, as a small card's marks are. */
-const STATUS_WORDS_WIDTH = 78;
 
 export function drawPictureTile(
   ctx: BoardDrawContext,
@@ -80,6 +73,7 @@ export function drawPictureTile(
     return { label: tile.label, value: tile.value, extra: `${tile.star ? "★" : ""}${bonus}${"•".repeat(cost)}` };
   });
   const { stack } = options;
+  const attached = urgentFirst(ctx, panel.attachments);
   const copies: readonly TonedPlate[] =
     stack && stack.copies > 1
       ? [{ words: `×${stack.copies}${stack.ready < stack.copies ? ` · ${stack.ready}` : ""}`, rank: 0, tone: "note" }]
@@ -89,15 +83,14 @@ export function drawPictureTile(
     ...tilePlates(panel, {
       usable,
       refused: controller.refusedAbilityLines(id),
-      status: (status, count) =>
-        rect.width < STATUS_WORDS_WIDTH ? pipLabel({ status, count }) : statusTagWords(status, count),
+      status: statusTagWords,
       marks: ctx.tableMarks?.byCard.get(id) ?? [],
       ...(options.lead ? { lead: options.lead } : {}),
       ...(options.notes ? { notes: options.notes } : {}),
       width: rect.width,
     }),
+    ...attachedPlates(ctx, attached),
   ];
-  const attached = watchedFirst(panel.attachments);
   const plan = pictureTilePlan({
     rect,
     stats,
@@ -120,26 +113,10 @@ export function drawPictureTile(
     ctx.frame.statRects.set(`${id}:${label}`, at);
   });
   plan.counters.forEach((at, index) => drawTileCounter(scene, at, panel.counters[index]!.count, dim));
-  drawPlates(ctx, rect, panel, plates, plan.plates, dim);
+  drawPlates(ctx, rect, panel, plates, plan, dim);
   if (plan.morePlates) drawTilePlate(scene, plan.morePlates.rect, `+${plan.morePlates.count}`, "note", dim);
 
-  const live = (one: CharacterPanel["attachments"][number]): boolean => isUsable(ctx, one) || isOwed(ctx, one);
-  plan.thumbs.forEach((at, index) => {
-    const one = attached[index]!;
-    drawAttachmentThumb(ctx, at, one, dim, true);
-    const over = scene.add.graphics();
-    if (one.exhausted) fillCardShape(over.fillStyle(surface.ink.hex, 0.6), at);
-    if (live(one)) strokeCardShape(over.lineStyle(2, signal.caution.hex, 1), at);
-    const count = one.counters[0]?.count;
-    if (count !== undefined)
-      drawTilePlate(scene, { x: at.x + at.width - 14, y: at.y, width: 14, height: 13 }, `${count}`, "ability", dim);
-  });
-  const hidden = attached.slice(plan.thumbs.length);
-  if (plan.moreAttached) {
-    drawMoreBox(scene, plan.moreAttached.rect, hidden.length, dim);
-    if (hidden.some(live))
-      strokeCardShape(scene.add.graphics().lineStyle(3, signal.caution.hex, 1), plan.moreAttached.rect);
-  }
+  drawAttached(ctx, plan, attached, dim);
 
   nudgeOnDamage(scene, firstDrawn, ctx.motion.hpTick(id));
   drawStatusClearFlash(scene, rect, ctx.motion.statusClearFlash(id));
@@ -158,16 +135,7 @@ export function drawPictureTile(
     const under = panel.tucked.map((card) => card.instanceId);
     if (at && plate.tucked) openTucked(ctx, at, under, id);
   });
-  plan.thumbs.forEach((at, index) => {
-    const one = attached[index]!.instanceId;
-    if (!ctx.frame.hitRects.has(one)) ctx.frame.hitRects.set(one, at);
-    makeAttachedTap(ctx, at, one, id, () => controller.onCharacterTap(one));
-  });
-  if (plan.moreAttached) {
-    const ids = hidden.map((one) => one.instanceId);
-    for (const one of ids) if (!ctx.frame.hitRects.has(one)) ctx.frame.hitRects.set(one, plan.moreAttached.rect);
-    openTucked(ctx, plan.moreAttached.rect, ids, id, t("attached.pile"));
-  }
+  tapAttached(ctx, plan, attached, plates, id);
 }
 
 /** The plates, a fresh status stamping on, and one just gone fading out at the top right. */
@@ -176,15 +144,15 @@ function drawPlates(
   rect: Rect,
   panel: CharacterPanel,
   plates: readonly TonedPlate[],
-  places: readonly (Rect | null)[],
+  plan: PictureTilePlan,
   dim: number,
 ): void {
   const { scene } = ctx;
-  plates.forEach(({ words, tone }, index) => {
-    const at = places[index];
+  plates.forEach(({ words, short, tone }, index) => {
+    const at = plan.plates[index];
     if (!at) return;
     const from = scene.children.list.length;
-    drawTilePlate(scene, at, words, tone, dim);
+    drawTilePlate(scene, at, plan.shortened ? (short ?? words) : words, tone, dim);
     if (tone !== "stunned" && tone !== "confused" && tone !== "tough") return;
     const stamp = ctx.motion.statusStamp(panel.instanceId, tone);
     if (stamp) stampFade(scene, from, at, stamp, "in");
@@ -203,6 +171,8 @@ function drawPlates(
 function drawHealthBar(ctx: BoardDrawContext, at: Rect, panel: CharacterPanel, hero: boolean, dim: number): void {
   const { scene } = ctx;
   const hp = panel.hp!;
+  const bonus = panel.stats.find((tile) => tile.label === "HP")?.bonus ?? 0;
+  const raised = bonus === 0 ? "" : bonus > 0 ? " ▲" : " ▼";
   const color = hero || panel.cardType === "ally" ? signal.heal.hex : accent.heroRed.hex;
   const tough = panel.statuses.some(({ status }) => status === "tough");
   const middle = at.y + at.height / 2;
@@ -218,7 +188,7 @@ function drawHealthBar(ctx: BoardDrawContext, at: Rect, panel: CharacterPanel, h
     const width = at.width * hpRatio(current, hp.max);
     if (width > 0) skewPath(g.fillStyle(color, dim), { ...at, width }, middle).fillPath();
     skewPath(g.lineStyle(tough ? 3 : 1.5, tough ? statusHue.tough.hex : surface.ink.hex, dim), at, middle).strokePath();
-    text.setText(`${hpNumber(current)}/${hpNumber(hp.max)}`);
+    text.setText(`${hpNumber(current)}/${hpNumber(hp.max)}${raised}`);
   };
   show(hp.current);
   const tick = ctx.motion.hpTick(panel.instanceId);

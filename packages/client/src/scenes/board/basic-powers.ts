@@ -17,6 +17,8 @@ import type { BoardDrawContext } from "./context.js";
 import { drawBasicButton, type BasicFace } from "./basic-button.js";
 
 const BURST_HUE = { thwart: statHue.thw, attack: statHue.atk, recover: statHue.rec, defend: statHue.def } as const;
+/** The letters printed on the card for each. */
+const LETTERS = { thwart: "THW", attack: "ATK", recover: "REC", defend: "DEF" } as const;
 
 export function drawBasicPowers(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
   const { scene, marks } = ctx;
@@ -175,7 +177,12 @@ function drawPowerBurst(
     .setStroke(outline, 3);
   fitText(word, cell.word.width, typeRole.label.size);
   // A word that would be cut gives way to the letters printed on the card ("INTERVENIR" on a narrow side: THW).
-  if (stat && word.text !== shown.word)
-    fitTight(word.setText(shortPowerWord(shown.word, stat.label)), cell.word.width, typeRole.label.size);
+  // An alter-ego's missing THW and ATK have no stat to take them from.
+  if (word.text !== shown.word)
+    fitTight(
+      word.setText(shortPowerWord(shown.word, stat?.label ?? LETTERS[cell.key])),
+      cell.word.width,
+      typeRole.label.size,
+    );
   return paint;
 }

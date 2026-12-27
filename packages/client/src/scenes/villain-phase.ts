@@ -312,6 +312,7 @@ import { recapMarginFor } from "../view/villain-recap-layout.js";
 import { VariableListScroll } from "../view/variable-list-scroll.js";
 import { VILLAIN_RECAP_PAUSE_MS, cardSizeFactor, flipDurationMs, villainBeatIntervalMs } from "../settings.js";
 import {
+  isLowDock,
   openDockGrow,
   villainDockWidthFor,
   villainPresentationFor,
@@ -1420,7 +1421,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       recap: false,
       peeking: false,
     });
-    if (kind === "full") return null;
+    if (kind === "full" || (this.#lowDock() && !this.#defendFitsSteps(state.game!))) return null;
     if (this.#gateEligible()) return this.#started && this.#answered.has(choice.choiceId) ? choice.choiceId : null;
     return choice.choiceId;
   }
@@ -1445,7 +1446,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       recap: false,
       peeking: false,
     });
-    if (kind === "full") return null;
+    if (kind === "full" || (this.#lowDock() && !this.#ordersInSteps(state.game!))) return null;
     if (this.#gateEligible()) return this.#started && this.#answered.has(choice.choiceId) ? choice.choiceId : null;
     return choice.choiceId;
   }
@@ -2421,7 +2422,12 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     });
     // A tutorial's bottom guide strip lives inside the full-screen panel on a small screen, so a lesson keeps it.
     const dockedRecap =
-      recapNow && !this.#recapExpanded && guideStrip === null && guideRailWidth === 0 && dockedBase !== "full";
+      recapNow &&
+      !this.#recapExpanded &&
+      guideStrip === null &&
+      guideRailWidth === 0 &&
+      dockedBase !== "full" &&
+      !this.#lowDock();
     const docking = villainPresentationFor({
       formFactor,
       dockTable: settings.villainDockTable,
@@ -4257,6 +4263,11 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const board = this.#boardScene();
     if (!board?.looseCardsShown() || kind === "tab" || this.#guideActive()) return null;
     return kind === "rail" ? "side" : "dock";
+  }
+
+  /** The dock is a low row that cannot grow: an answer that does not fit it takes the full-screen sheet. */
+  #lowDock(): boolean {
+    return this.#stepsShape("band") !== null && isLowDock(this.scale.gameSize);
   }
 
   /** A defend whose answers fit side by side as buttons; a longer list keeps its own sheet. */

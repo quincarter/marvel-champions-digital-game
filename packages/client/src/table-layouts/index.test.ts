@@ -86,12 +86,13 @@ describe.each(TABLE_LAYOUTS.map((listed) => listed.id))("what the shared table c
   });
 
   it.each(Object.entries(LAYOUT_CASES))("has a place for every zone a lesson points at: %s", async (_name, options) => {
-    // No lesson runs in a replay (`BoardScene`'s `#syncGuide`).
-    if (options.replayBar) return;
     await chooseTableLayout(id);
     const frame = { cardRects: new Map(), focusRects: new Map(), instanceOfCode: () => null };
     for (const screen of [...SMALL, DESKTOP]) {
-      if (!isPlayed(boardLayout(screen, options).formFactor, options)) continue;
+      const { formFactor } = boardLayout(screen, options);
+      if (!isPlayed(formFactor, options)) continue;
+      // Under its bar on so low a screen the table may scroll, and no lesson runs in a replay (`BoardScene#syncGuide`).
+      if (options.replayBar && formFactor === "phoneLandscape") continue;
       for (const zone of [
         "mainScheme",
         "sideSchemes",

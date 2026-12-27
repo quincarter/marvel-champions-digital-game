@@ -4,8 +4,16 @@
  * rest, and Inspect says every one.
  */
 
+import type { InstanceId } from "@mc/engine";
 import { t } from "../i18n/translate.js";
-import { handSizeChipText, threatNote, tuckedLine, type CharacterPanel, type PipStatus } from "./board-model.js";
+import {
+  handSizeChipText,
+  pipLabel,
+  threatNote,
+  tuckedLine,
+  type CharacterPanel,
+  type PipStatus,
+} from "./board-model.js";
 import { retaliateBadge } from "./combat-badges.js";
 import { engagedChipRows } from "./engaged-chips.js";
 import type { CardMark } from "./loose-marks.js";
@@ -17,6 +25,10 @@ export interface TonedPlate extends TilePlate {
   readonly tone: PlateTone;
   /** The plate stands for the cards tucked here: a press opens them. */
   readonly tucked?: true;
+  /** It speaks for this attached card: a press is that card's. */
+  readonly attached?: InstanceId;
+  /** It speaks for this scenario area: a press opens it. */
+  readonly area?: string;
 }
 
 export interface PlateFacts {
@@ -24,14 +36,14 @@ export interface PlateFacts {
   readonly usable: boolean;
   /** Why an ability of it cannot be used. */
   readonly refused: readonly string[];
-  /** How the tile words a status: whole, or its initial where it is narrow. */
+  /** How the tile words a status in full; its initial is the short form. */
   readonly status: (status: PipStatus, count: number) => string;
   readonly marks: readonly Pick<CardMark, "words" | "tone">[];
   /**
    * Said right after the statuses: a villain of several's place in the order, a count toward a line, or the icons that
    * discard an attachment (in the icon font).
    */
-  readonly lead?: readonly { readonly words: string; readonly tone?: PlateTone }[];
+  readonly lead?: readonly { readonly words: string; readonly tone?: PlateTone; readonly rank?: number }[];
   /** An identity's own: its form, Team-Up. */
   readonly notes?: readonly string[];
   readonly width: number;
@@ -56,8 +68,9 @@ export function tilePlates(panel: CharacterPanel, facts: PlateFacts): readonly T
   if (panel.defeat)
     add(t(panel.defeat === "sittingOut" ? "board.seat.sittingOutPanel" : "board.seat.defeatedPanel"), 0, "danger");
   for (const mark of facts.marks) add(mark.words, 1, mark.tone === "info" ? "note" : mark.tone);
-  for (const { status, count } of panel.statuses) add(facts.status(status, count), 2, status);
-  for (const lead of facts.lead ?? []) add(lead.words, 3, lead.tone ?? "note");
+  for (const { status, count } of panel.statuses)
+    plates.push({ words: facts.status(status, count), short: pipLabel({ status, count }), rank: 2, tone: status });
+  for (const lead of facts.lead ?? []) add(lead.words, lead.rank ?? 3, lead.tone ?? "note");
   for (const row of engagedChipRows(panel, Infinity, facts.width)) add(row.words, 3, "note");
   // The gold edge says so too; the sign keeps it from resting on colour alone.
   if (facts.usable) add("▶", 4, "ability");

@@ -79,10 +79,9 @@ export function drawBasicButton(
     attack: t("board.action.attack"),
     thwart: t("board.action.thwart"),
     recover: t("board.action.recover"),
-    changeForm:
-      brief && formSources.length <= 1
-        ? t("board.form.flip")
-        : changeFormButtonLabel(formSources.length, model.myForm, stacked),
+    changeForm: brief
+      ? `${t("board.form.flip")}${formSources.length > 1 ? `\n×${formSources.length}` : ""}`
+      : changeFormButtonLabel(formSources.length, model.myForm, stacked),
     endTurn: t("board.action.endTurn"),
   };
   const hintOptions = barHintOptions(ctx);

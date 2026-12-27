@@ -8,6 +8,8 @@ import type { Rect } from "./layout.js";
 
 export interface TilePlate {
   readonly words: string;
+  /** Said instead where the words have no room: a status's initial. */
+  readonly short?: string;
   /** What it says a player has to see before the rest: a lower number gets its room first. */
   readonly rank: number;
 }
@@ -43,6 +45,9 @@ export interface PictureTilePlan {
   readonly moreAttached: { readonly rect: Rect; readonly count: number } | null;
   /** In the order given; null for one that is counted in `morePlates` instead. */
   readonly plates: readonly (Rect | null)[];
+  /** The plates with a `short` are to be written with it. */
+  readonly shortened: boolean;
+  /** "+N" for the plates and counters with no place. */
   readonly morePlates: { readonly rect: Rect; readonly count: number } | null;
 }
 
@@ -113,9 +118,15 @@ function placeStats(
   return { rects: numbers, labelled: false };
 }
 
-/** The first free place for a `width` by `height` box, from the top down against the right edge, then the left. */
+/**
+ * The first free place for a `width` by `height` box, from the top down: against the right edge, then the left, then
+ * beside what is already there.
+ */
 function free(area: Rect, width: number, height: number, taken: readonly Rect[], up = false): Rect | null {
-  for (const x of [area.x + area.width - width, area.x]) {
+  const edges = [area.x + area.width - width, area.x];
+  for (const at of taken) edges.push(at.x - GAP - width, at.x + at.width + GAP);
+  for (const x of edges) {
+    if (x < area.x || x + width > area.x + area.width) continue;
     for (let step = 0; step + height <= area.height; step += 1) {
       const at: Rect = { x, y: up ? area.y + area.height - height - step : area.y + step, width, height };
       if (!taken.some((other) => overlaps(at, { ...other, height: other.height + 1 }))) return at;
@@ -129,12 +140,14 @@ interface Concessions {
   readonly mostThumbs: number;
   readonly nameLines: 1 | 2;
   readonly wordedStats: boolean;
+  readonly short: boolean;
 }
 const CONCESSIONS: readonly Concessions[] = [
-  { mostThumbs: Infinity, nameLines: 2, wordedStats: true },
-  { mostThumbs: 0, nameLines: 2, wordedStats: true },
-  { mostThumbs: 0, nameLines: 1, wordedStats: true },
-  { mostThumbs: 0, nameLines: 1, wordedStats: false },
+  { mostThumbs: Infinity, nameLines: 2, wordedStats: true, short: false },
+  { mostThumbs: 0, nameLines: 2, wordedStats: true, short: false },
+  { mostThumbs: 0, nameLines: 1, wordedStats: true, short: false },
+  { mostThumbs: 0, nameLines: 1, wordedStats: true, short: true },
+  { mostThumbs: 0, nameLines: 1, wordedStats: false, short: true },
 ];
 
 /** A plate of this rank or lower changes what the player may do now (a status, a mark), so it is never only counted. */
@@ -151,11 +164,14 @@ export function pictureTilePlan(input: PictureTileInput): PictureTilePlan {
   return plan!;
 }
 
-function planWith(input: PictureTileInput, { mostThumbs, nameLines, wordedStats }: Concessions): PictureTilePlan {
+function planWith(
+  input: PictureTileInput,
+  { mostThumbs, nameLines, wordedStats, short }: Concessions,
+): PictureTilePlan {
   const { rect, hero } = input;
   const small = rect.height < 64;
   const barHeight = hero ? 18 : small ? 13 : 16;
-  const bar: Rect | null = input.bar
+  let bar: Rect | null = input.bar
     ? {
         x: rect.x + TILE_INSET + 1,
         y: rect.y + rect.height - TILE_INSET - 1 - barHeight,
@@ -180,18 +196,22 @@ function planWith(input: PictureTileInput, { mostThumbs, nameLines, wordedStats 
   const { rects: stats, labelled } = placeStats(input, top, name.y - 1, wordedStats);
   const area: Rect = { x: name.x, y: top, width: name.width, height: Math.max(0, name.y - 1 - top) };
   const taken: Rect[] = [...stats, ...(input.keep ?? [])];
-  /** Where a count with no free place goes: the end of the name's line, which gets that much shorter. */
-  const offName = (): Rect => {
-    name = { ...name, width: name.width - MORE.width - GAP };
-    return { x: name.x + name.width + GAP, y: name.y, width: MORE.width, height: Math.min(MORE.height, name.height) };
+  /** Where what has no free place goes: the end of the name's line, or of the bar's once the name has given it all. */
+  const offLine = (width: number = MORE.width): Rect => {
+    const line = name.width >= width || !bar ? name : bar;
+    const left = { ...line, width: Math.max(0, line.width - width - GAP) };
+    if (line === name) name = left;
+    else bar = left;
+    return { x: left.x + left.width + GAP, y: line.y, width, height: Math.min(MORE.height, line.height) };
   };
+  const wordsOf = ({ words, short: brief }: TilePlate): string => (short ? (brief ?? words) : words);
 
   const plates: (Rect | null)[] = input.plates.map(() => null);
   const placed: number[] = [];
   const placePlates = (wanted: (rank: number) => boolean): void => {
     const order = input.plates.map((_plate, index) => index).filter((index) => wanted(input.plates[index]!.rank));
     for (const index of order.sort((a, b) => input.plates[a]!.rank - input.plates[b]!.rank)) {
-      const at = free(area, Math.min(area.width, plateWidth(input.plates[index]!.words)), PLATE_HEIGHT, taken);
+      const at = free(area, Math.min(area.width, plateWidth(wordsOf(input.plates[index]!))), PLATE_HEIGHT, taken);
       if (!at) continue;
       plates[index] = at;
       placed.push(index);
@@ -199,6 +219,10 @@ function planWith(input: PictureTileInput, { mostThumbs, nameLines, wordedStats 
     }
   };
   placePlates((rank) => rank <= MUST_SAY);
+  if (short)
+    input.plates.forEach((plate, index) => {
+      if (plate.rank <= MUST_SAY) plates[index] ??= offLine(Math.min(area.width / 2, plateWidth(wordsOf(plate))));
+    });
 
   const counters: Rect[] = [];
   for (let index = 0; index < input.counters; index++) {
@@ -226,7 +250,7 @@ function planWith(input: PictureTileInput, { mostThumbs, nameLines, wordedStats 
       const spare = slots[pictured];
       const at = spare
         ? { x: spare.x, y: spare.y + spare.height - MORE.height, ...MORE }
-        : (free(area, MORE.width, MORE.height, taken, true) ?? offName());
+        : (free(area, MORE.width, MORE.height, taken, true) ?? offLine());
       moreAttached = { rect: at, count: input.attachments - pictured };
       taken.push(at);
     }
@@ -234,7 +258,7 @@ function planWith(input: PictureTileInput, { mostThumbs, nameLines, wordedStats 
   }
 
   placePlates((rank) => rank > MUST_SAY);
-  let left = plates.filter((at) => at === null).length;
+  let left = plates.filter((at) => at === null).length + input.counters - counters.length;
   let morePlates: PictureTilePlan["morePlates"] = null;
   if (left > 0) {
     let at = free(area, MORE.width, MORE.height, taken);
@@ -246,7 +270,18 @@ function planWith(input: PictureTileInput, { mostThumbs, nameLines, wordedStats 
       left += 1;
       at = free(area, MORE.width, MORE.height, taken);
     }
-    morePlates = { rect: at ?? offName(), count: left };
+    morePlates = { rect: at ?? offLine(), count: left };
   }
-  return { stats, labelled, bar, name: { rect: name, lines }, counters, thumbs, moreAttached, plates, morePlates };
+  return {
+    stats,
+    labelled,
+    bar,
+    name: { rect: name, lines },
+    counters,
+    thumbs,
+    moreAttached,
+    plates,
+    shortened: short,
+    morePlates,
+  };
 }

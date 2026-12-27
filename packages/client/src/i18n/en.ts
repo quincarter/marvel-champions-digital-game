@@ -2341,6 +2341,7 @@ export const en = {
   "motion.word.labor": "Labor done!",
   "motion.form.dense": "Dense",
   "motion.word.named": "{name}!",
+  "board.playArea.allShort": "All\n{count}",
   "board.playArea.empty": "Play a card to put it here",
   "board.playArea.cards_one": "{count} card",
   "board.playArea.cards_other": "{count} cards",

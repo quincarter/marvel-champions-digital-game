@@ -16,7 +16,7 @@ import { appSession } from "../../session.js";
 import { accent, hit, ink, minType, signal, surface, typeRole } from "../../tokens.js";
 import { caseOf, cssOf, textStyle } from "../../ui/theme.js";
 import { glyphsFitLayout, zonesHintFits } from "../../view/glyph-placement.js";
-import { McButton, McSelectionRing, fitText, fitWrapped, label } from "../../ui/widgets.js";
+import { McButton, McSelectionRing, fitText, fitTight, fitWrapped, label } from "../../ui/widgets.js";
 import { sortChipAt } from "../../view/play-area-header.js";
 import { faceOf, type BoardModel, type HandCardView } from "../../view/board-model.js";
 import type { DiscardChoiceView } from "../../view/discard-choice-model.js";
@@ -91,9 +91,10 @@ const FAN_HEADROOM = 4;
  */
 const FAN_COLUMN = 96;
 /** On a phone the cards need that width more: the button says what it does and not the order it is in. */
-const PHONE_COLUMN = { width: 52, under: 500 } as const;
-const isPhoneHand = (rect: Rect): boolean => rect.width < PHONE_COLUMN.under;
-const fanColumn = (rect: Rect): number => (isPhoneHand(rect) ? PHONE_COLUMN.width : FAN_COLUMN);
+const PHONE_COLUMN = 52;
+const isPhoneHand = ({ formFactor }: BoardDrawContext): boolean =>
+  formFactor === "phone" || formFactor === "phoneLandscape";
+const fanColumn = (ctx: BoardDrawContext): number => (isPhoneHand(ctx) ? PHONE_COLUMN : FAN_COLUMN);
 
 /** The fanned card each hand last scrolled into view for focus. */
 const revealedFor = new WeakMap<HandScroll, InstanceId | null>();
@@ -224,11 +225,11 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
     }
   }
 
-  const left = column ? fanColumn(rect) + (isPhoneHand(rect) ? 2 : 8) : 10;
+  const left = column ? fanColumn(ctx) + (isPhoneHand(ctx) ? 2 : 8) : 10;
   const inner: Rect = {
     x: rect.x + left,
     y: top,
-    width: rect.width - left - (column && isPhoneHand(rect) ? 2 : 10),
+    width: rect.width - left - (column && isPhoneHand(ctx) ? 2 : 10),
     height: rect.y + rect.height - top - 8,
   };
   if (model.handHidden) {
@@ -468,13 +469,14 @@ function drawHandSort(
 function drawHandColumn(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
   const { scene, smallScreen } = ctx;
   const x = rect.x + 6;
-  const phone = isPhoneHand(rect);
-  const width = fanColumn(rect) - 6;
+  const phone = isPhoneHand(ctx);
+  const width = fanColumn(ctx) - 6;
   const words = model.handHidden
     ? t(model.handHiddenByPeril ? "hand.hiddenPeril" : "hand.hidden", { count: model.handLimit })
     : t("board.hand.caption", { limit: model.handLimit, size: model.myHandSize });
   const caption = label(scene, x, rect.y + 4, words.replace(" · ", "\n"), typeRole.label, surface.paper.hex, ink.label);
-  caption.setWordWrapWidth(width, true);
+  if (model.handHidden) caption.setWordWrapWidth(width, true);
+  else fitTight(caption, width, typeRole.label.size);
   let y = caption.y + caption.height + 6;
   if (!model.handHidden && model.hand.length >= 2) {
     const order = appSession().settings.handOrder;

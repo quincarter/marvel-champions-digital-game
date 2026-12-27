@@ -3,7 +3,6 @@
  * four stand on a phone. A row with more than fit scrolls. The scenario's own strip keeps its place at the foot.
  */
 
-import { t } from "../../../../i18n/translate.js";
 import { signal, surface } from "../../../../tokens.js";
 import { strokeCardShape } from "../../../../ui/card-frame.js";
 import type { BoardModel, SchemePanel } from "../../../../view/board-model.js";
@@ -12,13 +11,15 @@ import { pictureTilePlan } from "../../../../view/picture-tile.js";
 import { placeStrip } from "../../../../view/scenario-strip.js";
 import { schemePlates } from "../../../../view/scheme-plates.js";
 import { schemeTiles } from "../../../../view/tile-rows.js";
-import { drawAttachmentThumb, drawMoreBox, makeAttachedTap, openTucked } from "../../character-panel.js";
+import { openTucked, urgentFirst } from "../../character-panel.js";
 import type { BoardDrawContext } from "../../context.js";
 import { drawStripAcross } from "../../schemes.js";
 import { dimAlpha } from "../../selection.js";
+import { addTapTarget } from "../../tap-target.js";
 import { drawScenarioStrip, foldedChips } from "../scenario-strip.js";
 import { drawSchemeTile, drawThreatBarIn, drawTilePicture } from "../schemes.js";
 import { stripItems } from "../../../../view/loose-strip-items.js";
+import { attachedPlates, drawAttached, tapAttached } from "./attached.js";
 import { drawTileCounter, drawTileName, drawTilePlate } from "./tile-parts.js";
 
 /** A tile at least this wide and high has room for the lines a row's tile says in words. */
@@ -65,7 +66,15 @@ function drawSmallScheme(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel)
   ctx.frame.hoverSizeRects.set(id, rect);
   ctx.frame.largeSchemeShapes.set(id, { mode: "foot", cardWidth: rect.width });
   const usable = controller.abilityLine(id) !== null;
-  const plates = schemePlates(scheme, { usable, marks: ctx.tableMarks?.byCard.get(id) ?? [] });
+  const attached = urgentFirst(ctx, scheme.attachments);
+  const plates = [
+    ...schemePlates(scheme, {
+      usable,
+      locked: usable ? null : controller.formLockedAbilityLine(id),
+      marks: ctx.tableMarks?.byCard.get(id) ?? [],
+    }),
+    ...attachedPlates(ctx, attached),
+  ];
   const plan = pictureTilePlan({
     rect,
     stats: [],
@@ -85,26 +94,22 @@ function drawSmallScheme(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel)
   if (plan.bar) drawThreatBarIn(ctx, plan.bar, scheme, dim, "outline");
   plates.forEach((plate, index) => {
     const at = plan.plates[index];
-    if (at) drawTilePlate(scene, at, plate.words, plate.tone, dim);
+    if (at) drawTilePlate(scene, at, plan.shortened ? (plate.short ?? plate.words) : plate.words, plate.tone, dim);
   });
   if (plan.morePlates) drawTilePlate(scene, plan.morePlates.rect, `+${plan.morePlates.count}`, "note", dim);
   plan.counters.forEach((at, index) => drawTileCounter(scene, at, scheme.counters[index]!.count, dim));
-  plan.thumbs.forEach((at, index) => drawAttachmentThumb(ctx, at, scheme.attachments[index]!, dim, true));
-  const hidden = scheme.attachments.slice(plan.thumbs.length).map((one) => one.instanceId);
-  if (plan.moreAttached) drawMoreBox(scene, plan.moreAttached.rect, hidden.length, dim);
+  drawAttached(ctx, plan, attached, dim);
 
   ctx.makeTapTarget(rect, id, () => controller.onCharacterTap(id));
   const under = scheme.tucked.map((card) => card.instanceId);
   plates.forEach((plate, index) => {
     const at = plan.plates[index];
-    if (at && plate.tucked) openTucked(ctx, at, under, id);
+    if (!at) return;
+    if (plate.tucked) openTucked(ctx, at, under, id);
+    const { area } = plate;
+    if (area === undefined) return;
+    const open = (): void => ctx.openScenarioArea(area);
+    addTapTarget(scene, at, { onTap: open, onInspect: open });
   });
-  plan.thumbs.forEach((at, index) => {
-    const one = scheme.attachments[index]!.instanceId;
-    if (!ctx.frame.hitRects.has(one)) ctx.frame.hitRects.set(one, at);
-    makeAttachedTap(ctx, at, one, id, () => controller.onCharacterTap(one));
-  });
-  if (!plan.moreAttached) return;
-  for (const one of hidden) if (!ctx.frame.hitRects.has(one)) ctx.frame.hitRects.set(one, plan.moreAttached.rect);
-  openTucked(ctx, plan.moreAttached.rect, hidden, id, t("attached.pile"));
+  tapAttached(ctx, plan, attached, plates, id);
 }

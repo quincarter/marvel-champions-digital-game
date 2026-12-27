@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rectsOverlap, type Rect } from "./layout.js";
-import { pictureTilePlan } from "./picture-tile.js";
+import { pictureTilePlan, type TilePlate } from "./picture-tile.js";
 import { enemyTiles, restTiles, schemeTiles } from "./tile-rows.js";
 
 const PHONES: readonly (readonly [string, Rect])[] = [
@@ -100,19 +100,35 @@ describe("what a picture tile says", () => {
     if (plates.length < 4) expect(at.morePlates?.count).toBe(4 - plates.length);
   });
 
+  const STATUSES: TilePlate[] = [
+    { words: "STUNNED", short: "S", rank: 2 },
+    { words: "CONFUSED", short: "C", rank: 2 },
+    { words: "TOUGH", short: "T", rank: 2 },
+    { words: "guard", rank: 5 },
+  ];
+  const HERO = { hero: true, stats: ["THW", "ATK", "DEF"].map((label) => ({ label, value: "2" })) };
+
   it.each([
-    [92, 88],
-    [116, 104],
-  ])("never leaves a status out, on a hero with a dealt pile and three stats, at %i by %i", (width, height) => {
-    const at = plan(
-      { x: 0, y: 0, width, height },
-      {
-        stats: ["THW", "ATK", "DEF"].map((label) => ({ label, value: "2" })),
-        hero: true,
-        counters: 2,
-        keep: [{ x: width - 24, y: -6, width: 30, height: 30 }],
-      },
-    );
-    expect(at.plates[0]).not.toBeNull();
+    ["a hero while the villain phase is docked", 116, 72, HERO],
+    ["a hero beside three teammates on a small phone held sideways", 97, 62, HERO],
+    ["a hero upright on a small phone", 116, 100, HERO],
+    ["a minion among six", 67, 52, {}],
+    ["the narrowest minion", 56, 118, {}],
+    ["a wide low minion", 103, 52, {}],
+  ])("says every status and never drops a counter unsaid: %s", (_name, width, height, over) => {
+    const rect: Rect = { x: 0, y: 0, width, height };
+    const token = { x: width - 24, y: -6, width: 30, height: 30 };
+    const at = plan(rect, { plates: STATUSES, counters: 2, ...over, ...("hero" in over ? { keep: [token] } : {}) });
+    for (const index of [0, 1, 2]) expect(at.plates[index]).not.toBeNull();
+    const plates = at.plates.filter((one): one is Rect => one !== null);
+    const counted = at.morePlates?.count ?? 0;
+    expect(counted).toBe(STATUSES.length - plates.length + 2 - at.counters.length);
+    const parts = [...at.stats, ...plates, ...at.counters, ...(at.morePlates ? [at.morePlates.rect] : []), at.bar!];
+    expect(apart(parts)).toBe(true);
+    for (const part of parts) {
+      expect(inside(part, rect)).toBe(true);
+      expect(part.width).toBeGreaterThanOrEqual(12);
+    }
+    expect(at.stats).toHaveLength("hero" in over ? 3 : 2);
   });
 });

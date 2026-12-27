@@ -61,7 +61,8 @@ export function environmentPanel(environment: EnvironmentPanel, name: string): T
   };
 }
 
-export function attachmentPanel(chip: AttachmentChip): TilePanel {
+/** `owed`: its Forced Action has to be used before the turn can end. */
+export function attachmentPanel(chip: AttachmentChip, owed: boolean): TilePanel {
   const { instanceId, name, art, exhausted, counters, damage, damageThreshold, ownedBy, tucked } = chip;
   return {
     panel: {
@@ -77,6 +78,7 @@ export function attachmentPanel(chip: AttachmentChip): TilePanel {
       damageNote: damageNote(damage, damageThreshold),
     },
     lead: [
+      ...(owed ? [{ words: t("attached.owed"), tone: "danger" as const, rank: 1 }] : []),
       ...(chip.dormant ? [{ words: t("attached.inactive") }] : []),
       ...(chip.removalCost?.icons ? [{ words: chip.removalCost.icons, tone: "icons" as const }] : []),
     ],

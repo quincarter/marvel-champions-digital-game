@@ -18,7 +18,7 @@ const SIDEWAYS_CHROME = CHROME_HEIGHT.phoneLandscape;
 /** Under this the two mats no longer fit their rows, and the table scrolls. */
 const TABLE_FLOOR = { upright: 400, sideways: 216 } as const;
 /** While the villain phase stands under the table, it may squeeze the mats this far before they scroll. */
-const DOCKED_FLOOR = { upright: 340, sideways: 190 } as const;
+const DOCKED_FLOOR = { upright: 312, sideways: 158 } as const;
 
 /** Whether the phone is held sideways: an iPhone SE's 667 by 375 is, though it is no wider than a phone. */
 export const isSideways = (viewport: Rect): boolean => viewport.width > viewport.height;
@@ -41,8 +41,9 @@ function upright({ formFactor, area, viewport, options }: PlaceInput): PlacedZon
   const docked = (options.villainFoot ?? 0) > 0;
   const chrome: Rect = { ...viewport, height: CHROME_HEIGHT[formFactor] + (options.chromeExtra ?? 0) };
   const bottom = area.y + area.height;
-  // A replay watched has no use for the buttons: its transport stands at the top, or takes this strip.
-  const barHeight = options.replayBar ? 0 : BAR.upright;
+  // A replay watched has no use for the buttons: its transport stands at the top, or takes this strip. Nor has the
+  // villain phase, whose dock brings its own: it rises over their row before it lifts the hand.
+  const barHeight = options.replayBar ? 0 : Math.max(0, BAR.upright - (options.villainFoot ?? 0));
   // The powers and Flip in the left half of the row, Undo and End turn in the right.
   const basicsWidth = Math.round(area.width * 0.5);
   const basics: Rect = { x: area.x + edge, y: bottom - barHeight, width: basicsWidth - edge, height: barHeight };
@@ -110,7 +111,7 @@ function upright({ formFactor, area, viewport, options }: PlaceInput): PlacedZon
     contentHeight: tableHeight + between,
     looseCards: true,
     pictureTiles: true,
-    ...(options.replayBar ? {} : { basics }),
+    ...(barHeight === BAR.upright ? { basics } : {}),
   };
 }
 

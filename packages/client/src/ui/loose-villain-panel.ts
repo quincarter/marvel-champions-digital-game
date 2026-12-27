@@ -166,7 +166,8 @@ function drawSteps(scene: Phaser.Scene, layout: StepPanelLayout, model: StepPane
     const alpha = status === "pending" ? ink.disabled : ink.body;
     const mark = status === "done" ? "✓" : String(step.number);
     if (layout.shape === "dock") {
-      const words = status === "pending" ? mark : `${mark} ${t(`villain.steps.short.${step.kind}`)}`;
+      // A phone's cell holds the number alone.
+      const words = status === "pending" || rect.width < 40 ? mark : `${mark} ${t(`villain.steps.short.${step.kind}`)}`;
       const chip = scene.add
         .text(rect.x + rect.width / 2, rect.y + rect.height / 2, words, textStyle(typeRole.label, color, alpha))
         .setOrigin(0.5);
@@ -280,7 +281,7 @@ function drawHappening(
     .text(headline.x, headline.y, model.headline, textStyle({ ...typeRole.barTitle, size: 22 }, surface.paper.hex))
     .setWordWrapWidth(headline.width);
   title.setMaxLines(dock ? 1 : 2);
-  if (dock) fitText(title.setWordWrapWidth(0), headline.width, 22);
+  if (dock) fitText(title.setWordWrapWidth(0), headline.width, headline.height < 24 ? 17 : 22);
 
   // Where the words and what follows them must end: the box of buttons, or the panel's own foot.
   const boxed = model.choices.length > 0 || model.primary !== null || model.second !== null;
@@ -385,6 +386,7 @@ function drawBox(
       enabled,
       // A button with a second line shrinks to its width: wrapped, a long name ran out of it.
       wrap: !answer.sub,
+      wrapFit: !side,
       onClick: answer.onPress,
     });
     model.buttons.push(button);

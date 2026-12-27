@@ -17,7 +17,7 @@ import type { Rect } from "../../../../view/layout.js";
 import { withoutCaptivesShown } from "../../../../view/loose-captives.js";
 import { attachmentPanel, environmentPanel, type TilePanel } from "../../../../view/tile-panels.js";
 import { enemyTiles, MINION_TILE, tileRows } from "../../../../view/tile-rows.js";
-import { openTucked } from "../../character-panel.js";
+import { isOwed, openTucked } from "../../character-panel.js";
 import { openCardStrip } from "../../card-strip.js";
 import type { BoardDrawContext } from "../../context.js";
 import { dimAlpha } from "../../selection.js";
@@ -62,7 +62,7 @@ export function drawTileEnemies(
   const enemies = [...others, ...model.minions.map((minion) => tile(minion))];
   const game = appSession().store.state.game;
   const extras = [
-    ...(active?.attachments ?? []).map((chip) => told(attachmentPanel(chip), active!.instanceId)),
+    ...(active?.attachments ?? []).map((chip) => told(attachmentPanel(chip, isOwed(ctx, chip)), active!.instanceId)),
     ...model.environments.map((one) => told(environmentPanel(one, shownName(game, one.instanceId, one.name)))),
   ];
 
@@ -108,7 +108,9 @@ function drawPile(ctx: BoardDrawContext, rect: Rect, cards: readonly Entry[]): v
   const { scene } = ctx;
   const ids = cards.map((entry) => entry.id);
   const dim = Math.max(...ids.map((id) => dimAlpha(ctx.controller.selection, id)));
-  const usable = cards.some((entry) => ctx.marks?.usableAbilities.has(entry.id) ?? false);
+  const held = cards.flatMap((entry) => [entry.id, ...entry.panel.attachments.map((one) => one.instanceId)]);
+  const owed = held.some((id) => ctx.marks?.owed?.has(id) ?? false);
+  const usable = owed || held.some((id) => ctx.marks?.usableAbilities.has(id) ?? false);
   const g = scene.add.graphics();
   const step = 4;
   const shown = Math.min(3, cards.length);
@@ -130,6 +132,7 @@ function drawPile(ctx: BoardDrawContext, rect: Rect, cards: readonly Entry[]): v
     "note",
     dim,
   );
+  if (owed) drawTilePlate(scene, { ...front, height: 16 }, t("attached.owed"), "danger", dim);
   for (const id of ids) ctx.frame.hitRects.set(id, front);
   openTucked(ctx, rect, ids, ids[0]!, t("board.tile.villainCardsTitle"));
 }

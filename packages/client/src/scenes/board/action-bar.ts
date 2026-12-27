@@ -53,6 +53,13 @@ export function drawActionBar(
     line.setY(Math.max(rect.y + hit.target / 2, rect.y + line.height / 2 + 2));
   };
 
+  // The villain phase's dock has taken its room.
+  if (rect.height < hit.target && !ctx.replay) {
+    const refused = appSession().store.state.error;
+    if (refused && seatContext()) drawRefusal(scene, rect, refused);
+    return;
+  }
+
   // A replay is watched, not played: the transport (`scenes/replay-transport.ts`) takes this zone over.
   if (ctx.replay) {
     if (rect.height <= 0) return;
@@ -258,6 +265,7 @@ export function drawActionBar(
         : t("board.action.endTurn"),
     type: split ? { ...typeRole.barTitle, size: END_TURN_SIZE } : typeRole.barTitle,
     rect: endTurnRect,
+    ...(split && endTurnRect.width < 100 ? { wrap: true, wrapFit: true } : {}),
     enabled: !waiting && (endTurn?.enabled ?? false),
     ...(endTurn?.reason && !waiting ? { reason: endTurn.reason } : {}),
     onClick: () => void controller.dispatchExample("endTurn"),
@@ -274,19 +282,7 @@ export function drawActionBar(
         ? "" // The payment bar above the hand is already saying it.
         : (appSession().store.state.error ?? "");
   if (message && seatContext()) {
-    // A room game's refusal ("The host did not accept that move.") is a plate clear of the screen edge, on every layout.
-    const width = Math.min(rect.width - 16, 460);
-    const text = scene.add
-      .text(0, 0, message, { ...textStyle(typeRole.body, signal.caution.hex), wordWrap: { width: width - 20 } })
-      .setOrigin(0, 0)
-      .setDepth(900);
-    const height = text.height + 14;
-    const x = rect.x + 8;
-    const y = rect.y - height - 8;
-    const plate = scene.add.graphics().setDepth(899);
-    plate.fillStyle(surface.ink.hex, 1).fillRect(x, y, width, height);
-    plate.lineStyle(2, signal.caution.hex, 1).strokeRect(x + 1, y + 1, width - 2, height - 2);
-    text.setPosition(x + 10, y + 7);
+    drawRefusal(scene, rect, message);
   } else if (message && split) {
     // Over the buttons, where a tall enough bar has room.
     const lines = Math.floor((endTurnRect.y - rect.y - (ctx.looseCards ? 10 : 4)) / 18);
@@ -301,4 +297,20 @@ export function drawActionBar(
       .setOrigin(0, 0.5)
       .setMaxLines(1);
   }
+}
+
+/** A room game's refusal ("The host did not accept that move.") is a plate clear of the screen edge, on every layout. */
+function drawRefusal(scene: Phaser.Scene, rect: Rect, message: string): void {
+  const width = Math.min(rect.width - 16, 460);
+  const text = scene.add
+    .text(0, 0, message, { ...textStyle(typeRole.body, signal.caution.hex), wordWrap: { width: width - 20 } })
+    .setOrigin(0, 0)
+    .setDepth(900);
+  const height = text.height + 14;
+  const x = rect.x + 8;
+  const y = rect.y - height - 8;
+  const plate = scene.add.graphics().setDepth(899);
+  plate.fillStyle(surface.ink.hex, 1).fillRect(x, y, width, height);
+  plate.lineStyle(2, signal.caution.hex, 1).strokeRect(x + 1, y + 1, width - 2, height - 2);
+  text.setPosition(x + 10, y + 7);
 }
