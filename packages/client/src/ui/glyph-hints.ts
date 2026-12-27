@@ -247,8 +247,10 @@ export class GlyphHints {
         // Too narrow for the pair: hung just outside, below the button or above at the screen's edge, if clear.
         const view = this.#scene.scale.gameSize;
         const viewport = { x: 0, y: 0, width: view.width, height: view.height };
-        const point = glyphOutsideButton(rect, width, height, viewport);
-        return free(glyphRect(point, width, height)) ? point : null;
+        // Asked about at its full width, so a glyph still opening is not shown and then taken away.
+        return free(glyphRect(glyphOutsideButton(rect, full, height, viewport), full, height))
+          ? glyphOutsideButton(rect, width, height, viewport)
+          : null;
       },
       when: options.when ?? null,
       shift: (dx) => {
@@ -439,11 +441,14 @@ export class GlyphHints {
           this.#settling ||
           hangIsClear(
             spot,
-            this.#entries.flatMap(({ glyph: other, height: base }) =>
-              other && other !== glyph && other.active && other.visible
-                ? [glyphRect(other, other.glyphWidth, scaledGlyphHeight(base, snapshot.settings.glyphSize))]
-                : [],
-            ),
+            this.#entries.flatMap((one) => {
+              const other = one.glyph;
+              if (!other || other === glyph || !other.active || !other.visible) return [];
+              // A hanging one opens to the left, its right edge on its button's.
+              const x = this.#hung.has(one) ? other.x + other.glyphWidth - other.fullWidth : other.x;
+              const tall = scaledGlyphHeight(one.height, snapshot.settings.glyphSize);
+              return [glyphRect({ x, y: other.y }, other.fullWidth, tall)];
+            }),
           )
         );
       },

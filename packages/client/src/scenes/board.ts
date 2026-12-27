@@ -5055,13 +5055,14 @@ export class BoardScene extends Phaser.Scene {
     // While a hold layer's sheet is up the legend strip gives way to it (they would share the same strip of table).
     // Below the top bar, whose buttons the strip would lie on over a card that reaches the top of the table.
     const table = { x: 0, y: this.#barBottom, width, height: height - this.#barBottom };
-    const tagged =
-      card &&
-      raisedOver(
-        card,
-        this.#frame.handTags.filter((tag) => tag.active).map((tag) => tag.getBounds()),
-      );
-    this.#hints.legend(tagged, table, this.#escapeMeaning(), this.#activateMeaning());
+    const clearOf =
+      card && this.#layout?.looseCards
+        ? raisedOver(
+            card,
+            this.#frame.handTags.filter((tag) => tag.active).map((tag) => tag.getBounds()),
+          )
+        : card;
+    this.#hints.legend(clearOf, table, this.#escapeMeaning(), this.#activateMeaning());
     // Whatever a hint's `when` reads (the Esc glyph under MENU) may have changed with the focus.
     this.#hints.refresh();
   }
