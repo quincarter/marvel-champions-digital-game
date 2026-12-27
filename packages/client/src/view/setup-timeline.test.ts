@@ -1,5 +1,15 @@
 import { describe, expect, test } from "vitest";
-import { closingPlan, cuesBetween, endOf, heldPose, openingPlan, SETUP_TIMING, swapPlan } from "./setup-timeline.js";
+import {
+  closingPlan,
+  cuesBetween,
+  endOf,
+  heldPose,
+  openingPlan,
+  SETUP_TIMING,
+  shownPose,
+  shownRects,
+  swapPlan,
+} from "./setup-timeline.js";
 
 const viewport = { x: 0, y: 0, width: 1440, height: 900 };
 const to = { x: 733, y: 64, width: 198, height: 284 };
@@ -33,6 +43,25 @@ describe("the times of a table being set", () => {
     expect(hit.x).toBeCloseTo(to.x + to.width / 2);
     expect(hit.y).toBeCloseTo(to.y + to.height / 2);
     expect(hit.scaleX).toBeCloseTo(to.width / 396);
+  });
+
+  test("the obligations go into the encounter deck before it is shuffled, and the hand waits for that", () => {
+    // Six villains and the scheme, four heroes, and the largest hands: still inside the cap.
+    const plan = openingPlan({ groundMs: 1700, held: 7, lands: 6, shown: 4, cards: 8 });
+    expect(plan.total).toBeLessThanOrEqual(SETUP_TIMING.openingCap);
+    expect(plan.shake!.start).toBe(endOf(plan.shown.at(-1)!));
+    expect(plan.deals[0]!.start).toBeGreaterThanOrEqual(endOf(plan.shake!));
+    const [rect] = shownRects(1, viewport);
+    const landed = shownPose(endOf(plan.shown[0]!) - 40, plan.shown[0]!, rect!, to)!;
+    expect(landed.x).toBeCloseTo(to.x + to.width / 2);
+    expect(landed.scaleX).toBeCloseTo(to.width / rect!.width);
+  });
+
+  test("four obligations stand side by side on the narrowest phone", () => {
+    const rects = shownRects(4, { x: 0, y: 0, width: 375, height: 667 });
+    expect(rects[0]!.x).toBeGreaterThanOrEqual(0);
+    expect(rects[3]!.x + rects[3]!.width).toBeLessThanOrEqual(375);
+    for (let i = 1; i < 4; i++) expect(rects[i]!.x).toBeGreaterThan(rects[i - 1]!.x + rects[i - 1]!.width);
   });
 
   test("the cues are heard once each, in order, however the frames fall", () => {

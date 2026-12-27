@@ -17,7 +17,7 @@ import { cardSizeFactor } from "../../settings.js";
 import { boardLayout } from "../../table-layouts/board-layout.js";
 import { chooseTableLayout, currentTableLayout, tableLayoutEntry } from "../../table-layouts/index.js";
 import type { TableSetting } from "../../table-layouts/table-layout.js";
-import { accent, signal, surface, typeRole } from "../../tokens.js";
+import { signal, surface, typeRole } from "../../tokens.js";
 import { noteHoverCard } from "../../ui/card-hover-preview.js";
 import { ensureFirstPlayerTokenTexture, FirstPlayerTokenView } from "../../ui/first-player-token.js";
 import { addPressShield } from "../../ui/press-shield.js";
@@ -41,6 +41,10 @@ import {
   openingPlan,
   progress,
   SETUP_TIMING,
+  shakeAt,
+  shownPose,
+  shownRects,
+  sideLeft,
   swapPlan,
   tokenPose,
   type ClosingPlan,
@@ -49,6 +53,13 @@ import {
   type SetupCueName,
   type SwapPlan,
 } from "../../view/setup-timeline.js";
+import {
+  captionAt,
+  captionedVillain,
+  openingCaptions,
+  SETUP_STEPS,
+  type SetupCaption,
+} from "../../view/setup-captions.js";
 import { isPhoneSetup, mulliganPlaces, setupPanelParts, setupPanelRect } from "../../view/setup-table-places.js";
 import { CHECKLIST_HEIGHT } from "../../view/setup-walkthrough-layout.js";
 import type { SetupSeatStatus, SetupWalkthroughView } from "../../view/setup-walkthrough.js";
@@ -95,12 +106,15 @@ const TOKEN_DEPTH = 900;
 const PHONE_TITLE = 16;
 /** The step being done, or who is waited for, in up to two lines under it. */
 const PHONE_WORDS = 12;
+/** When both of a table's sides are in. */
+const SIDES_IN_MS = SETUP_TIMING.sideAfter + SETUP_TIMING.sideGap + SETUP_TIMING.side;
 /** How long setup waits for a layout's code and ground before going on without. */
 export const SETUP_WAIT_MS = 2500;
 
 interface Based {
-  readonly object: Phaser.GameObjects.Components.Alpha & { y: number; active: boolean; type: string };
+  readonly object: Phaser.GameObjects.Components.Alpha & { x: number; y: number; active: boolean; type: string };
   readonly alpha: number;
+  readonly x: number;
   readonly y: number;
 }
 
@@ -108,14 +122,15 @@ interface Based {
 function basedOn(objects: readonly Phaser.GameObjects.GameObject[]): Based[] {
   return (objects as unknown as Based["object"][])
     .filter((object) => object.type !== "Zone" && typeof object.alpha === "number")
-    .map((object) => ({ object, alpha: object.alpha, y: object.y }));
+    .map((object) => ({ object, alpha: object.alpha, x: object.x, y: object.y }));
 }
 
-function show(based: readonly Based[], alpha: number, dy = 0): void {
-  for (const { object, alpha: full, y } of based) {
+function show(based: readonly Based[], alpha: number, dy = 0, dx = 0): void {
+  for (const { object, alpha: full, x, y } of based) {
     if (!object.active) continue;
     object.alpha = full * alpha;
     object.y = y + dy;
+    if (dx !== 0 || object.x !== x) object.x = x + dx;
   }
 }
 
@@ -185,6 +200,8 @@ export class SetupTable {
   /** The table was set with no hand yet to deal. */
   #handDue = false;
   #details = false;
+  /** Puts a part of the opening on the panel drawn last: its words and how many steps are lit. */
+  #say: ((caption: SetupCaption) => void) | null = null;
   #last: LastHand | null = null;
   /** The last hand drawn large, which the first turn's hand comes down from. */
   #held: LastHand | null = null;
@@ -465,8 +482,10 @@ export class SetupTable {
     if (asking) route.push(...baseRoute.filter((key) => key !== "menu" && key !== "guide"));
     route.push(...links, "menu");
 
-    if (motion?.kind === "opening") this.#drawOpening(model, drawn, motion, slots, cardObjects);
-    else if (motion?.kind === "swap") this.#drawSwap(drawn, motion, slots, cardObjects);
+    if (motion?.kind === "opening") {
+      const hand = { count, name: hidden ? null : (view.seats.find((s) => s.playerId === seat)?.name ?? "") };
+      this.#drawOpening(game, view, model, drawn, motion, slots, cardObjects, count > 0 ? hand : null);
+    } else if (motion?.kind === "swap") this.#drawSwap(drawn, motion, slots, cardObjects);
 
     if (this.#details && !motion) return this.#drawDetails(view, seat);
     for (const id of drawn.frame.hitRects.keys()) {
@@ -514,19 +533,22 @@ export class SetupTable {
     g.fillStyle(surface.ink.hex, 0.96).fillRect(rect.x, rect.y, rect.width, rect.height);
     g.lineStyle(3, signal.caution.hex, 1).strokeRect(rect.x + 1.5, rect.y + 1.5, rect.width - 3, rect.height - 3);
 
-    // One pip a step of the checklist; the whole list is in the setup log.
+    // One pip a part of the opening, the mulligan the last; the engine's own checklist is in the setup log.
     const steps = view.checklist;
-    const pipWidth = (parts.pips.width - (steps.length - 1) * 6) / Math.max(1, steps.length);
-    steps.forEach((step, i) => {
-      const colour =
-        step.state === "done" ? signal.caution.hex : step.state === "current" ? accent.heroRed.hex : surface.paper.hex;
-      g.fillStyle(colour, step.state === "pending" ? 0.2 : 1).fillRect(
-        parts.pips.x + i * (pipWidth + 6),
-        parts.pips.y,
-        pipWidth,
-        parts.pips.height,
-      );
-    });
+    const pips = scene.add.graphics();
+    const pipWidth = (parts.pips.width - (SETUP_STEPS - 1) * 6) / SETUP_STEPS;
+    const light = (upTo: number): void => {
+      pips.clear();
+      for (let i = 0; i < SETUP_STEPS; i++) {
+        const x = parts.pips.x + i * (pipWidth + 6);
+        const lit = i < upTo;
+        pips
+          .fillStyle(lit ? signal.caution.hex : surface.paper.hex, lit ? 1 : 0.2)
+          .fillRect(x, parts.pips.y, pipWidth, parts.pips.height);
+      }
+    };
+    // Before the hands are dealt the table is as far as its decks.
+    light(view.handsDealt ? SETUP_STEPS : 3);
 
     // The other seats' line, over the title; their hands are in the team's own places and in the setup log.
     const line = parts.seats ?? rect;
@@ -560,21 +582,38 @@ export class SetupTable {
     const refused = decider !== null && this.#host.refused();
     // A turned-down answer's reason stands where these words do; beside the buttons, it stands where the title does.
     const beside = decider !== null && parts.words.y >= parts.commit.y;
+    let title: Phaser.GameObjects.Text | null = null;
+    const fitTitle = (text: Phaser.GameObjects.Text): void => {
+      if (phone && decider) fitWrapped(text, parts.title.width, 2, PHONE_TITLE);
+      else fitText(text, parts.title.width, phone ? PHONE_TITLE : typeRole.barTitle.size);
+    };
     if (!refused || !beside) {
-      const title = scene.add.text(
+      title = scene.add.text(
         parts.title.x,
         parts.title.y,
         decider ? t("setupScreen.handHeader", { name: decider.name }) : t("setupScreen.title"),
         textStyle(typeRole.barTitle, surface.paper.hex),
       );
-      if (phone && decider) fitWrapped(title, parts.title.width, 2, PHONE_TITLE);
-      else fitText(title, parts.title.width, phone ? PHONE_TITLE : typeRole.barTitle.size);
+      fitTitle(title);
     }
     const note = refused && !beside ? "" : decider ? t("setup.mulliganNote") : null;
-    const under = this.#host.waitingLine() ?? note ?? current?.label ?? view.stepLabel;
+    const waiting = this.#host.waitingLine();
+    const under = waiting ?? note ?? current?.label ?? view.stepLabel;
     const words = scene.add.text(parts.words.x, parts.words.y, under, textStyle(typeRole.body, surface.paper.hex));
-    if (phone) fitWrapped(words, parts.words.width, parts.wordLines, decider ? typeRole.body.size : PHONE_WORDS);
-    else words.setWordWrapWidth(parts.words.width).setMaxLines(parts.wordLines);
+    const fitWords = (): void => {
+      if (phone) fitWrapped(words, parts.words.width, parts.wordLines, decider ? typeRole.body.size : PHONE_WORDS);
+      else words.setWordWrapWidth(parts.words.width).setMaxLines(parts.wordLines);
+    };
+    fitWords();
+    this.#say = (caption) => {
+      if (!words.active) return;
+      light(caption.step);
+      if (title) fitTitle(title.setText(caption.title));
+      // Who the table waits for matters more than what is happening on it.
+      if (waiting !== null) return;
+      words.setText(caption.words);
+      fitWords();
+    };
     if (decider) this.#host.drawCommit(parts.commit, decider);
     return [...seats, ...links.map((link) => link.key).filter((key) => key !== "skip")];
   }
@@ -643,13 +682,19 @@ export class SetupTable {
 
   // ---------------------------------------------------------------- motions
 
-  /** The cards come onto the table: the ground, the three that matter held up, the rest dropping in, the hand dealt. */
+  /**
+   * The cards come onto the table: the ground, the villain and then the main scheme held up, the rest dropping in, the
+   * obligations going into the encounter deck, the hand dealt.
+   */
   #drawOpening(
+    game: GameState,
+    view: SetupWalkthroughView,
     model: BoardModel,
     drawn: DrawnTable,
     motion: Extract<Motion, { kind: "opening" }>,
     slots: readonly Slot[],
     cardObjects: ReadonlyMap<string, readonly Based[]>,
+    hand: { readonly count: number; readonly name: string | null } | null,
   ): void {
     const { scene, art } = this.#host;
     const { width, height } = scene.scale.gameSize;
@@ -668,17 +713,25 @@ export class SetupTable {
 
     const at = (id: InstanceId): Rect | null =>
       drawn.frame.hoverSizeRects.get(id) ?? drawn.frame.hitRects.get(id) ?? null;
-    // Held up one at a time: the main scheme, each villain, the hero; each brings the pieces it lies in.
+    // A table with two sides has the villain and the hero on them: those come in with the ground, not as cards.
+    const { sides } = drawn.layout;
+    const sideParts = (sides && !drawn.layout.compactPlayerRow ? (["me", "villain"] as const) : []).filter(
+      (name) => (based.get(name)?.length ?? 0) > 0,
+    );
+    const villains = villainsOf(model);
+    const carded = sideParts.includes("villain")
+      ? villains.filter((villain) => villain.instanceId !== model.villain?.instanceId)
+      : villains;
+    // Held up one at a time: each villain, then the main scheme; each brings the pieces it lies in.
     const candidates = [
-      { id: model.mainScheme.instanceId, art: model.mainScheme.art, name: model.mainScheme.name, parts: ["threat"] },
-      ...villainsOf(model).map((villain) => ({
+      ...carded.map((villain) => ({
         id: villain.instanceId,
         art: villain.art,
         name: villain.name,
-        parts: ["enemies", "villain"],
+        parts: ["enemies", ...(sideParts.includes("villain") ? [] : ["villain"])],
       })),
-      { id: model.me.instanceId, art: model.me.art, name: model.me.name, parts: ["me"] },
-    ] as const;
+      { id: model.mainScheme.instanceId, art: model.mainScheme.art, name: model.mainScheme.name, parts: ["threat"] },
+    ];
     // A campaign game holds no card up: its mat rolls out slowly and the cards drop straight in.
     const campaign = appSession().store.state.config?.campaign !== undefined;
     const held = (campaign ? [] : candidates).flatMap((card) => {
@@ -689,9 +742,9 @@ export class SetupTable {
       const width = scheme ? Math.min(rect.width, rect.height / CARD_ASPECT) : rect.height * CARD_ASPECT;
       return [{ ...card, rect: { ...rect, x: rect.x + (rect.width - width) / 2, width } }];
     });
-    const claimed = new Set<string>(held.flatMap((card) => card.parts));
+    const claimed = new Set<string>([...sideParts, ...held.flatMap((card) => card.parts)]);
     const landing = (
-      ["threat", "enemies", "villain", "me", "encounter", "playArea", "myPiles", "team"] as const
+      ["me", "threat", "enemies", "villain", "encounter", "myPiles", "playArea", "team"] as const
     ).filter((name) => !claimed.has(name) && (based.get(name)?.length ?? 0) > 0);
 
     // Whether the ground has an entrance is settled by the first frame: one whose code arrives late is simply there,
@@ -700,9 +753,19 @@ export class SetupTable {
     const setting =
       motion.groundMs === 0 ? still : (currentTableLayout().setTable?.(scene, drawn.layout, drawn.ground) ?? still);
     const groundMs = (motion.groundMs ??= setting.durationMs);
-    const shape = `${model.perspectiveId} ${held.length} ${landing.length} ${slots.length}`;
+    const encounterDeck = drawn.frame.pileRects.get(pileKey("encounterDeck")) ?? null;
+    const shown = campaign || !encounterDeck ? [] : view.obligations;
+    const shape = `${model.perspectiveId} ${held.length} ${landing.length} ${shown.length} ${slots.length}`;
     const plan = planned(motion, shape, () =>
-      openingPlan({ groundMs, held: held.length, lands: landing.length, cards: slots.length, campaign }),
+      openingPlan({
+        // The sides are in before a card is held up.
+        groundMs: sideParts.length > 0 ? Math.max(groundMs, SIDES_IN_MS) : groundMs,
+        held: held.length,
+        lands: landing.length,
+        shown: shown.length,
+        cards: slots.length,
+        campaign,
+      }),
     );
 
     const ghosts = held.map((card) => {
@@ -710,6 +773,24 @@ export class SetupTable {
       const ghost = makeGhost(scene, art, size, card);
       ghost.box.setDepth(DEPTH.ghost);
       return { ...card, size, ghost };
+    });
+    const heldVillains = villains.filter((villain) => held.some((card) => card.id === villain.instanceId));
+    const captions = openingCaptions({
+      plan,
+      campaign,
+      hero: model.me.name,
+      against: model.villain?.name ?? null,
+      villains: (heldVillains.length > 0 ? heldVillains : villains.slice(0, 1)).map((v) => captionedVillain(game, v)),
+      scheme: model.mainScheme.name,
+      obligations: view.obligations.map((one) => one.name),
+      hand,
+    });
+    const say = this.#say;
+    let said: SetupCaption | null = null;
+    const obligations = shownRects(shown.length, viewport).map((rect, i) => {
+      const ghost = makeGhost(scene, art, rect, shown[i]!);
+      ghost.box.setDepth(DEPTH.ghost);
+      return { rect, ghost };
     });
     const deck = drawn.frame.pileRects.get(pileKey("deck", model.perspectiveId));
     const source = deck ? centreOf(deck) : { x: width - 60, y: height - 60 };
@@ -720,19 +801,28 @@ export class SetupTable {
     });
     // A part two cards lie in (two villains) shows once both are down; the first waits in its place till then.
     const shownAt = new Map<string, number>(
-      [...claimed].map((name) => [
-        name,
-        Math.max(
-          ...ghosts.flatMap((one, i) =>
-            (one.parts as readonly string[]).includes(name) ? [endOf(plan.held[i]!)] : [],
-          ),
-        ),
-      ]),
+      [...claimed]
+        .filter((name) => !(sideParts as readonly string[]).includes(name))
+        .map((name) => [
+          name,
+          Math.max(...ghosts.flatMap((one, i) => (one.parts.includes(name) ? [endOf(plan.held[i]!)] : []))),
+        ]),
     );
 
+    const sideWidth = (name: "me" | "villain"): number => {
+      const rect = name === "me" ? sides!.hero.rect : sides!.villain.rect;
+      return name === "me" ? rect.x + rect.width : width - rect.x;
+    };
     this.#handDue = slots.length === 0 && this.#dealNext === null;
     this.#run(plan.cues, plan.total, (t) => {
       setting.pose(t);
+      const caption = captionAt(captions, t);
+      if (caption && caption !== said) say?.((said = caption));
+      for (const name of sideParts) {
+        const order = name === "me" ? 0 : 1;
+        const left = sideLeft(t, order);
+        show(based.get(name)!, left < 1 ? 1 : 0, 0, (order === 0 ? -1 : 1) * left * sideWidth(name));
+      }
       ghosts.forEach((one, i) => {
         const span = plan.held[i]!;
         const resting = t >= endOf(span) && t < Math.max(...one.parts.map((name) => shownAt.get(name)!));
@@ -748,8 +838,9 @@ export class SetupTable {
         const span = plan.lands[i];
         if (!span) return;
         const { alpha, dy } = landAt(t, span);
-        show(based.get(name)!, alpha, dy);
+        show(based.get(name)!, alpha, dy, name === "encounter" && plan.shake ? shakeAt(t, plan.shake) : 0);
       });
+      obligations.forEach(({ rect, ghost }, i) => ghost.place(shownPose(t, plan.shown[i]!, rect, encounterDeck!)));
       dealt.forEach((one, i) => {
         const span = plan.deals[i]!;
         const from = { ...source, scale: one.scale };

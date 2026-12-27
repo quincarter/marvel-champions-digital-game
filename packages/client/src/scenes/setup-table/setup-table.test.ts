@@ -14,7 +14,13 @@ const app = vi.hoisted(() => ({
     peekSeat: null,
   },
   width: 1440,
-  view: null as unknown as { seats: unknown[]; decidingPlayerId: string; checklist: unknown[]; stepLabel: string },
+  view: null as unknown as {
+    seats: unknown[];
+    decidingPlayerId: string;
+    checklist: unknown[];
+    stepLabel: string;
+    obligations: unknown[];
+  },
   mulligan: null as null | { choiceId: string; playerId: string },
   /** Every card ghost made, with whether it is on screen. */
   ghosts: [] as { name: string; shown: boolean }[],
@@ -66,7 +72,7 @@ vi.mock("./draw-table.js", () => ({
         ["scheme", "villain", "hero"].map((id, i) => [id, { x: 100 * i, y: 100, width: 90, height: 126 }]),
       ),
       hoverSizeRects: new Map(),
-      pileRects: new Map(),
+      pileRects: new Map([["encounterDeck:undefined", { x: 500, y: 100, width: 60, height: 84 }]]),
       handTurns: new Map(),
     },
     parts: new Map(),
@@ -135,6 +141,7 @@ const drawn = (): unknown =>
 const game = (asks: string | null): GameState =>
   ({
     pendingChoice: asks ? { choiceId: `mull-${asks}`, playerId: asks, prompt: { kind: "mulligan" } } : null,
+    villains: [],
     players: app.view.seats.map((s) => ({
       playerId: (s as Seat).playerId,
       hand: (s as Seat).hand.map((c) => c.instanceId),
@@ -142,7 +149,7 @@ const game = (asks: string | null): GameState =>
   }) as unknown as GameState;
 
 function seats(deciding: string, ...list: Seat[]): void {
-  app.view = { seats: list, decidingPlayerId: deciding, checklist: [], stepLabel: "" };
+  app.view = { seats: list, decidingPlayerId: deciding, checklist: [], stepLabel: "", obligations: [] };
 }
 
 const host: SetupTableHost = {
@@ -262,6 +269,20 @@ describe("the table as it is set", () => {
     runTo(made, 0);
     made.finish();
     expect(motionOf(made)).toBeNull();
+  });
+
+  it("holds up the villain, then the main scheme, and puts each hero's obligation into the encounter deck", async () => {
+    app.view.obligations = [{ name: "obligation", art: null }];
+    const made = await table("p1");
+    draw(made);
+    made.update(1000);
+    const seen: string[] = [];
+    for (let ms = 0; made.busy; ms += 50) {
+      made.update(1000 + ms);
+      for (const { name, shown } of app.ghosts) if (shown && !seen.includes(name)) seen.push(name);
+    }
+    expect(seen.slice(0, 4)).toEqual(["villain", "scheme", "obligation", "p1-0"]);
+    expect(seen).not.toContain("hero");
   });
 
   it("leaves a ground that arrives during the opening simply there", async () => {

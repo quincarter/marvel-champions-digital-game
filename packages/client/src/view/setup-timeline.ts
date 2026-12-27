@@ -4,7 +4,7 @@
  * and a press can jump to the end. `scenes/setup-table/` draws it.
  */
 
-import type { Rect } from "./layout.js";
+import { CARD_ASPECT, type Rect } from "./layout.js";
 
 /** The moments of a set-up table that may get a sound later. */
 export type SetupCueName =
@@ -32,7 +32,7 @@ export const SETUP_TIMING = {
   held: 1380,
   slam: 130,
   /** The shortest a card is held where there are many to hold. */
-  heldShortest: 520,
+  heldShortest: 460,
   /** The whole opening, however many cards there are to hold up. */
   openingCap: 9000,
   /** A pile or card dropping into its place, and the gap between two. */
@@ -43,6 +43,15 @@ export const SETUP_TIMING = {
   campaignLandGap: 55,
   /** How long before its slower mats are down the first of them drops. */
   campaignOverlap: 150,
+  /** The heroes' obligations, shown together as the decks land, then into the encounter deck, which shakes. */
+  shownAfter: 350,
+  shown: 1450,
+  shownGap: 110,
+  shake: 420,
+  /** One of two sides coming in, and how long after the first the other does. */
+  side: 560,
+  sideAfter: 250,
+  sideGap: 320,
   /** A card dealt from the deck into the hand. */
   deal: 520,
   dealGap: 125,
@@ -72,19 +81,22 @@ const byTime = (cues: SetupCue[]): readonly SetupCue[] => cues.sort((a, b) => a.
 export interface OpeningPlan {
   readonly held: readonly Span[];
   readonly lands: readonly Span[];
+  readonly shown: readonly Span[];
+  readonly shake: Span | null;
   readonly deals: readonly Span[];
   readonly total: number;
   readonly cues: readonly SetupCue[];
 }
 
 /**
- * The grounds come in, `held` cards are held up and slammed down one at a time, `lands` groups drop into place, then
- * `cards` are dealt.
+ * The grounds come in, `held` cards are held up and slammed down one at a time, `lands` groups drop into place while
+ * `shown` obligations go into the encounter deck, then `cards` are dealt.
  */
 export function openingPlan(input: {
   readonly groundMs: number;
   readonly held: number;
   readonly lands: number;
+  readonly shown?: number;
   readonly cards: number;
   /** A game of a campaign: its cards drop in close together once its own mat is down. */
   readonly campaign?: boolean;
@@ -94,13 +106,22 @@ export function openingPlan(input: {
     : SETUP_TIMING;
   const first = Math.max(T.lead, input.groundMs - (input.campaign ? T.campaignOverlap : 100));
   // What comes after the held cards takes the same time however long each is held: it is taken off the cap first.
-  const landing = input.lands > 0 ? (input.lands - 1) * T.landGap + T.land : 0;
+  const shownCount = input.shown ?? 0;
+  const showing = shownCount > 0 ? T.shownAfter + (shownCount - 1) * T.shownGap + T.shown + T.shake : 0;
+  const landing = Math.max(input.lands > 0 ? (input.lands - 1) * T.landGap + T.land : 0, showing);
   const dealing = input.cards > 0 ? T.lead + (input.cards - 1) * T.dealGap + T.deal : 0;
   const each = Math.floor((T.openingCap - first - landing - dealing) / Math.max(1, input.held));
   const duration = Math.max(T.heldShortest, Math.min(T.held, each));
   const held = spans(first, input.held, duration, duration);
   const lands = spans(lastEnd(held, first), input.lands, T.land, T.landGap);
-  const deals = spans(lastEnd(lands, lastEnd(held, first)) + T.lead, input.cards, T.deal, T.dealGap);
+  const shown = spans(lastEnd(held, first) + T.shownAfter, shownCount, T.shown, T.shownGap);
+  const shake = shownCount > 0 ? { start: lastEnd(shown, 0), duration: T.shake } : null;
+  const deals = spans(
+    lastEnd(shake ? [...lands, shake] : lands, lastEnd(held, first)) + T.lead,
+    input.cards,
+    T.deal,
+    T.dealGap,
+  );
   const cues: SetupCue[] = [
     ...(input.groundMs > 0 ? [{ at: 0, name: "mat-roll" as const }] : []),
     ...held.flatMap((span) => [
@@ -113,8 +134,10 @@ export function openingPlan(input: {
   return {
     held,
     lands,
+    shown,
+    shake,
     deals,
-    total: Math.max(input.groundMs, lastEnd(deals, lastEnd(lands, first))),
+    total: Math.max(input.groundMs, lastEnd(deals, lastEnd(shake ? [...lands, shake] : lands, lastEnd(held, first)))),
     cues: byTime(cues),
   };
 }
@@ -274,6 +297,52 @@ export function landAt(t: number, span: Span): { readonly alpha: number; readonl
   const p = progress(t, span);
   return { alpha: clamp(p / 0.4), dy: -30 * (1 - easeOut(p)) };
 }
+
+/** A card shown at `at` and then put into the pile at `to`, for a card drawn at the size it is shown. Null once it is in. */
+export function shownPose(t: number, span: Span, at: Rect, to: Rect): Pose | null {
+  if (t < span.start || t >= endOf(span)) return null;
+  const p = progress(t, span);
+  const from = centreOf(at);
+  const pile = centreOf(to);
+  if (p < 0.62) {
+    const up = easeOut(clamp(p / 0.14));
+    const scale = p < 0.14 ? lerp(0.7, 1, up) : 1 + 0.03 * ((p - 0.14) / 0.48);
+    return { ...from, scaleX: scale, scaleY: scale, angle: 0, alpha: clamp(p / 0.14) };
+  }
+  const go = easeInOut(clamp((p - 0.62) / 0.34));
+  const scale = lerp(1.03, to.width / Math.max(1, at.width), go);
+  return {
+    x: lerp(from.x, pile.x, go),
+    y: lerp(from.y, pile.y, go),
+    scaleX: scale,
+    scaleY: scale,
+    angle: 0,
+    alpha: 1 - clamp((p - 0.96) / 0.04),
+  };
+}
+
+/** Where `count` cards stand side by side while they are shown: over the middle, as large as the width allows. */
+export function shownRects(count: number, viewport: Rect): readonly Rect[] {
+  const gap = 10;
+  const width = Math.floor(
+    Math.min(200, viewport.width * 0.36, viewport.height * 0.36, (viewport.width * 0.9 - gap * (count - 1)) / count),
+  );
+  const height = Math.round(width / CARD_ASPECT);
+  const left = viewport.x + (viewport.width - count * width - (count - 1) * gap) / 2;
+  const y = Math.round(viewport.y + viewport.height * 0.46 - height / 2);
+  return Array.from({ length: count }, (_, i) => ({ x: Math.round(left + i * (width + gap)), y, width, height }));
+}
+
+/** How far to the side a shuffled pile is at `t`. */
+export const shakeAt = (t: number, span: Span): number => {
+  const p = progress(t, span);
+  return p <= 0 || p >= 1 ? 0 : -7 * Math.sin(p * Math.PI * 4) * (1 - p * 0.5);
+};
+
+/** How much of the way in a side of the table still has to come, 1 to 0: `order` 0 sets out first. */
+export const sideLeft = (t: number, order: number): number =>
+  1 -
+  easeOut(progress(t, { start: SETUP_TIMING.sideAfter + order * SETUP_TIMING.sideGap, duration: SETUP_TIMING.side }));
 
 /** The first player token at `t`: it spins down large from above its spot, hits, and settles. */
 export function tokenPose(t: number, span: Span, spot: { x: number; y: number }): Pose & { readonly lift: number } {
