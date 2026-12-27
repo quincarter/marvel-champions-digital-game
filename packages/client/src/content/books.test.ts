@@ -76,4 +76,15 @@ describe("the rulebooks", () => {
     expect(titles).toContain("Page 4");
     expect(titles).not.toContain("Table of Contents");
   });
+
+  it("keeps the scrambled card pictures out of the scenario packs' rulebooks, which running the converter brings back", async () => {
+    for (const id of ["book:mc55", "book:mc57"]) {
+      // The first section is the book's summary, a quote of our own.
+      const [, ...sections] = await loadBook(BOOKS.find((book) => book.id === id)!);
+      expect(
+        sections.flatMap((section) => (section.blocks.some((block) => block.kind === "quote") ? [section.title] : [])),
+        id,
+      ).toEqual([]);
+    }
+  });
 });

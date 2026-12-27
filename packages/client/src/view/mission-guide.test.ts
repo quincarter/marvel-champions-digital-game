@@ -270,6 +270,12 @@ describe("the mission guide", () => {
     const marvel = textOf(await guide(null, "registration-captain-marvel"), "This mission");
     expect(marvel[0]).toMatch(/^As a S\.H\.I\.E\.L\.D\. member/);
     expect(marvel.join(" ")).not.toContain("Iron Man");
+    // Its decks are the ready-made scenario's, which a custom or blind game does not play; then the co-op rules (p. 6).
+    expect(marvel[1]).toBe("PRECONSTRUCTED SCENARIO");
+    expect(marvel[2]).toBe("Leader Deck: Captain Marvel (I), Captain Marvel (II)");
+    expect(marvel).toContain("PLAYING A CUSTOM SCENARIO COOPERATIVELY (OR SOLO)");
+    expect(marvel).toContain("Any rule or ability that refers to “the enemy team” refers to the players.");
+    expect(marvel.join(" ")).not.toContain("COMPETITIVELY");
     const iron = textOf(await guide(null, "registration-iron-man"), "This mission");
     expect(iron[0]).toMatch(/^Iron Man was horrified/);
     expect(iron.join(" ")).not.toContain("Captain Marvel");

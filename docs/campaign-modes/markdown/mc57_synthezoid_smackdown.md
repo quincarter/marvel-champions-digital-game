@@ -46,8 +46,6 @@ The _Synthezoid Smackdown_ scenario pack is an expansion for _Marvel Champions: 
 
 The cards in this expansion are identified by this symbol before each card’s collector number. 
 
-> [!NOTE] Card / Graphic Callout
-> 1
 
 ---
 
@@ -59,22 +57,6 @@ The cards in this expansion are identified by this symbol before each card’s c
 
 Leader is a new card type included in this pack. Leaders are used in place of villains in the _Synthezoid Smackdown_ scenarios and they function exactly the same as villains. The only difference between leaders and villains is that players can team up with their chosen leader in competitive play. Game rules and card abilities that affect villains affect leaders the same way. 
 
-> [!NOTE] Card / Graphic Callout
-> [unique] She-hulk I [unique] Vision I
-> LEADER LEADER
-> 1 1
-> SCH SCH
-> 2 1
-> ATK ATK
-> AVENGER. GAMMA. AERIAL. AVENGER.
-> Setup : The enemy team finds a copy  Setup : The enemy team finds Vision’s
-> of Superhuman Strength and attaches  mass form attachment and attaches it
-> it to She-Hulk. to Vision, Dense side faceup.
-> Forced Response : After an alter-ego  Forced Response : After resolving step
-> changes to hero form, deal 1 damage  1 of the villain phase, flip Vision’s mass
-> to that hero. form attachment.
-> SHE-HULK (1/14) / HIT POINTS 16 [per_hero] VISION (1/14) / HIT POINTS 14 [per_hero]
-> Joey Vazquez © MARVEL © 2025 FFG 1  Joey Vazquez © MARVEL © 2025 FFG 40
 
 ---
 
@@ -148,7 +130,9 @@ _A long time Avenger, Jennifer Walters is also an attorney in the state of New Y
 
 _Remove She-Hulk (I) and (II) and add She-Hulk (III) and (IV) for expert mode._ 
 
-**Main Scheme Deck** : Enforce the Law, Mighty Avengers **Encounter Deck** : She-Hulk, S.H.I.E.L.D. Ops, Thunderbolts, Taskmaster, Deadly Duo, and Standard sets. (The Standard set can be found in the _Marvel Champions_ core set.) 
+**Main Scheme Deck** : Enforce the Law, Mighty Avengers 
+
+**Encounter Deck** : She-Hulk, S.H.I.E.L.D. Ops, Thunderbolts, Taskmaster, Deadly Duo, and Standard sets. (The Standard set can be found in the _Marvel Champions_ core set.) 
 
 _The S.H.I.E.L.D. Ops, Thunderbolts, Taskmaster, and Deadly Duo sets can be removed from this scenario and/ or added to other scenarios when using the scenario customization rules._
 
@@ -178,9 +162,9 @@ _The Young Avengers, Scarlet Twins, Moon Knight, and Royal Guard sets can be rem
 ## Page 8: FEATURED KEYWORDS
 *Source: mc57_rulebook-web.pdf (Page 8 of 20)*
 
-# **_~~AMPLIFY ICON (~~_** **~~[star]~~** **_~~)~~_** 
+# **_~~AMPLIFY ICON (~~_** **~~[amplify]~~** **_~~)~~_** 
 
-The amplify icon ([star]) increases the number of boost icons on boost cards. When a boost card is turned faceup **during an enemy activation** , add one additional boost icon to that card for each amplify icon in play. 
+The amplify icon ([amplify]) increases the number of boost icons on boost cards. When a boost card is turned faceup **during an enemy activation** , add one additional boost icon to that card for each amplify icon in play. 
 
 # **_FEATURED KEYWORDS_** 
 
@@ -220,7 +204,7 @@ To set up a competitive game of _Marvel Champions_ , follow these instructions:
 
 - **~~2.~~** The opposing teams sit across the table from each other. 
 
-**~~3.~~** Each team f i nds their chosen leader’s basic player cards and sets them aside. 
+**~~3.~~** Each team finds their chosen leader’s basic player cards and sets them aside. 
 
    - **»** The players on that leader’s team can earn those cards during the game. (See page 15.) 
 
@@ -236,32 +220,8 @@ To set up a competitive game of _Marvel Champions_ , follow these instructions:
 ## Page 10: Page 10 Rules
 *Source: mc57_rulebook-web.pdf (Page 10 of 20)*
 
-> [!NOTE] Card / Graphic Callout
-> MAIN SCHEME
-> themselves and their loved ones at risk. By giving up the masks, heroes put
-> Protect Secret IdentItIeS
-> top 3 cards of their deck.phase, each player discards the resolving step 1 of the villain   Forced Response • : After  hinder 2[per_hero]. on your team, this stage gains If there is more than 1 player
-> SIDE SCHEME ChooSinG SideS
-> tokEn
-> 1 DlayErPEck EgiStrationr layEr PirStF
-> gameRea a
-> egistRationR
-> ATK 1 SCH 1 LEADER isionV [unique]
-> layP arEa layErP 1  EgiStrationr VISION (1/14) / HIT POINTS 14 [per_hero] form attachment.
-> Joey Vazquez to Vision, Dense side faceup. AERIAL. AVENGER.
-> DEF 1 ATK 1 THW 2 EaDErnEMy lE © MARVEL © 2025 FFG40 1 of the villain phase, flip Vision’s mass : After resolving step  Forced Response mass form attachment and attaches it : The enemy team finds Vision’s  Setup I
-> HAND SIZE 1 / HIT POINTS 9 “I am Iron Man.” hand size of 7).
-> AVENGER.
-> layErP 1 hEro EgiStrationr     © MARVEL © 2019 FFG  29A  upgrade you control (to a maximum  You get +1 hand size for each tech HERO ronI Man [unique]  Ivan Fiorelli  RESISTANCE (1/2) 7 [per_hero]
-> STANDARD PVP (5/5) 4 [per_hero] attack. Permanent. DEck © MARVEL © 2025 FFG44 0 [per_hero] 1+ •
-> Denis MedriHR
-> "I never quit." DEF 1 ATK 2 THW 2 ciDEShooSing S © MARVEL © 2025 FFG206A encounter card. Flip this card.one to each player as a facedown   encounter cards and deals for 1[per_hero] 5 cards of the encounter deck enemy team searches the top   threat is removed from here, the  Forced Response : After the last  more than 2 damage from each  The enemy leader cannot take  chEMEM Sain B1
-> HAND SIZE 5 / HIT POINTS 12 once per round.)
-> 2 hlayErPEro EgiStrationr      © MARVEL © 2019 FFG  10A Captain Marvel  draw 1 card. (Limit →  resource and heal 1 damage from [wild] : Spend a  Rechannel Action  —  AVENGER. SOLDIER. HERO carvelaptain M [unique]
-> DncountErEckE
-> layP arEa  2 layErP
-> EgiStrationr
-> 2 DlayErPEck EgiStrationr
+Transcriber's note: this page is a picture of the table set up for a competitive game. See the rulebook PDF.
+
 
 ---
 
@@ -269,30 +229,8 @@ To set up a competitive game of _Marvel Champions_ , follow these instructions:
 ## Page 11: Page 11 Rules
 *Source: mc57_rulebook-web.pdf (Page 11 of 20)*
 
-> [!NOTE] Card / Graphic Callout
-> tokEn
-> F PirStlayEr rESiStancE P 2 DEcklayEr
-> rESiStancE P 2 layEr  aPlayrEa
-> E DncountErEck HERO 1A
-> © MARVEL © 2019 FFG
-> AVENGER.
-> B1 128A [unique] S-Mpideran
-> © MARVEL © 2025 FFG 1 THW 2 ATK 3 DEF Spider-Sense : When the  Interrupt  —  villain initiates an attack against you,  draw 1 card. “Just your friendly neighborhood Spider-Man!” HAND SIZE 5 / HIT POINTS 10 rESiStancE  2 hPlayErEro
-> Denis MedriHR
-> 1+ [per_hero] 0 5 Permanent. The enemy leader cannot take  more than 2 damage from each  attack. : After the last  Forced Response threat is removed from here, the  enemy team searches the top  5 cards of the encounter deck  for 1 encounter cards and deals [per_hero] one to each player as a facedown encounter card. Flip this card. STANDARD PVP (5/5)
-> © MARVEL © 2025 FFG DEck 4 [per_hero]
-> 7 [per_hero] REGISTRATION (1/2)  Allie Preswick   SMchEMEain  SchooSingiDES [unique]  PBlackanther HERO AVENGER. WAKANDA. Illus. Gabriel Eltaeb     © MARVEL © 2019 FFG 40A
-> I 1 2 THW 2 ATK 2 DEF (After this character is  Retaliate 1.  attacked, deal 1 damage to the  attacking character.) “To attack me is to attack Wakanda.” HAND SIZE 5 / HIT POINTS 11 rESiStancE  1 hPlayErEro
-> © MARVEL © 2025 FFG
-> AVENGER. GAMMA.  Joey Vazquez
-> [unique] S-hheulk LEADER 1 SCH 2 ATK : The enemy team finds a copy  Setup of Superhuman Strength and attaches it to She-Hulk. : After an alter-ego  Forced Response changes to hero form, deal 1 damage  to that hero. SHE-HULK (1/14) / HIT POINTS 16 [per_hero]  l EEaDErnEMy
-> rESiStancE P 1 layEr  aPlayrEa
-> rESiStancE
-> Resistance g aReaame P 1 DEcklayEr
-> scIdesHoosInG SIDE SCHEME
-> LEawthEnforcE If there is more than 1 player on your team, this stage gains [per_hero]hinder 2. The enemy leader gains steady.
-> “This could all be avoided if you’d only obey  the law!” —She-Hulk
-> MAIN SCHEME
+Transcriber's note: this page is a picture of the table set up for a competitive game. See the rulebook PDF.
+
 
 ---
 
@@ -364,7 +302,7 @@ To resolve an attack by the enemy leader against your leader, follow these steps
 
 **~~1.~~** Give the attacking leader a facedown boost card from its encounter deck. 
 
-**~~2.~~** The f i rst player on the defending leader’s team turns that card faceup and resolves its effects. 
+**~~2.~~** The first player on the defending leader’s team turns that card faceup and resolves its effects. 
 
 **~~3.~~** Place the attacking leader’s boost card into its encounter deck discard pile. 
 
@@ -382,18 +320,6 @@ Each leader comes with 4 basic player cards. These cards are set aside during st
 
 Once a player has earned 2 of their leader’s basic player cards, those cards become part of that player’s deck for the rest of the game. 
 
-> [!NOTE] Card / Graphic Callout
-> 1 2 Synthezoid Strike
-> UPGRADE EVENT
-> Attach to your She-Hulk leader. Action : Your Vision leader attacks the
-> Forced Response leader attacks attached She-Hulk, : After a hero or  enemy leader. If Vision’s mass form attachment is:
-> she attacks that character. Then,  • Dense, Vision gets +1 ATK for this
-> discard this card. attack and this attack gains piercing.
-> • Intangible, flip it to Dense before
-> resolving this attack.
-> BASIC / SHE-HULK BASIC / VISION
-> © MARVEL © 2025 FFG 34 © MARVEL © 2025 FFG 75
-> M M anGrYaKEE
 
 ---
 
@@ -445,7 +371,7 @@ In the event of a tie, players can use the following tie-break conditions in ord
 ## Page 18: Page 18 Rules
 *Source: mc57_rulebook-web.pdf (Page 18 of 20)*
 
-# **_FRE_** **<u>Q</u>** **_UENTLY ASKED_** **~~Q~~** **_UESTIONS_** 
+# **_FREQUENTLY ASKED QUESTIONS_** 
 
 **Q. What happens in competitive mode if the enemy leader has the same card title as my identity or ally?** A. It does not matter if the enemy leader or a minion shares the same card title as a character you control. The unique rule only applies to friendly characters in competitive mode. This includes your leader but NOT any minions in your leader’s encounter deck. 
 

@@ -28,16 +28,37 @@ export interface MissionText {
 const pagesBetween = (pages: readonly BookPage[], first: number, last: number): readonly BookPage[] =>
   pages.filter((page) => page.last >= first && page.first <= last);
 
-/** The scenario's own pages: only what stands under its heading where a page has others' words too, then its questions. */
-function missionPagesOf(book: readonly BookPage[], { pages, under, faq }: MissionPages): readonly BookPage[] {
-  const own = pagesBetween(book, ...pages).map((page) => {
-    if (under === undefined) return page;
-    const at = page.blocks.findIndex((block) => block.kind === "heading" && block.text === under);
-    const rest = at < 0 ? [] : page.blocks.slice(at + 1);
-    const end = rest.findIndex((block) => block.kind === "heading");
-    return { ...page, blocks: end < 0 ? rest : rest.slice(0, end) };
-  });
-  return faq === undefined ? own : [...own, ...pagesBetween(book, faq, faq)];
+/** What stands under this heading, up to the next one. */
+function underHeading(blocks: readonly BookBlock[], heading: string): readonly BookBlock[] {
+  const at = blocks.findIndex((block) => block.kind === "heading" && block.text === heading);
+  const rest = at < 0 ? [] : blocks.slice(at + 1);
+  const end = rest.findIndex((block) => block.kind === "heading");
+  return end < 0 ? rest : rest.slice(0, end);
+}
+
+/**
+ * A leader's words are its story, then the decks of the ready-made scenario. The page says so over both leaders, and it
+ * has to be said here too: a custom, random, blind or Competitive game plays other schemes and sets.
+ */
+function leaderWords(blocks: readonly BookBlock[]): readonly BookBlock[] {
+  const decks = blocks.findIndex((block) => block.text.startsWith("Leader Deck:"));
+  if (decks < 0) return blocks;
+  return [...blocks.slice(0, decks), { kind: "heading", text: "PRECONSTRUCTED SCENARIO" }, ...blocks.slice(decks)];
+}
+
+/** The scenario's own pages, only its part where a page has others' words too, then what else in the book is about it. */
+function missionPagesOf(book: readonly BookPage[], { pages, under, also }: MissionPages): readonly BookPage[] {
+  const own = pagesBetween(book, ...pages).map((page) =>
+    under === undefined ? page : { ...page, blocks: leaderWords(underHeading(page.blocks, under)) },
+  );
+  if (!also) return own;
+  const { page: number, under: heading } = also;
+  const more = pagesBetween(book, number, number).map((page): BookPage =>
+    heading === undefined
+      ? page
+      : { ...page, blocks: [{ kind: "heading", text: heading }, ...underHeading(page.blocks, heading)] },
+  );
+  return [...own, ...more];
 }
 
 type Part = "setup" | "victory" | "defeat";

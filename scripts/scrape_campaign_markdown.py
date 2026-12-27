@@ -41,7 +41,7 @@ PUA_ICON_MAP: Dict[str, str] = {
     "\uf527": "[mental]",
     "\uf528": "[wild]",
     "\uf520": "[boost]",
-    "\uf521": "[star]",
+    "\uf521": "[amplify]",
     "\uf522": "[consequential]",
     "\uf531": "[unique]",
     "\uf52e": "[crisis]",

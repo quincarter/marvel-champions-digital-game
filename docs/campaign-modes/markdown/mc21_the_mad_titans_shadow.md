@@ -196,7 +196,7 @@ The amplify icon increases the number of boost icons on boost cards. When a boos
 
 Cards from _The Mad Titan’s Shadow_ expansion can be identified by this set symbol: 
 
-# [star] 
+# [amplify] 
 
 **For a list of important keywords, see page 13.**
 

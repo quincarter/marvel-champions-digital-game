@@ -1,7 +1,7 @@
 /**
  * The Mission guide of every scenario in the game, as each place that opens it asks for it (the setup screen and Pause of
  * a one-off game, and the Briefing and Pause of a campaign), in English and Spanish. A scenario whose guide opens empty,
- * or on a contents list with nothing to read beside it, fails here.
+ * or on a phone on a contents list of one row, fails here.
  */
 import { campaignDefinitionOf } from "@mc/cards";
 import type { Scenario } from "@mc/content";
@@ -110,6 +110,7 @@ describe.each(["en", "es"] as const)("every scenario's Mission guide (%s)", (lan
       for (const bookIn of [true, false]) {
         const sections = await sectionsOf(scenario, oneOff(scenario), lang, bookIn);
         expectReadable(sections);
+        expect(missionPaneOf("toc", sections, false)).toBe(sections!.length === 1 ? "text" : "toc");
         const titles = sections!.map((section) => section.title);
         expect(titles).toContain(t("missionGuide.schemeSetup"));
         if (bookIn && !NO_INSERT.has(idOf(scenario))) expect(titles).toContain(t("missionGuide.mission"));

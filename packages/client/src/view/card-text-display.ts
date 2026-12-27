@@ -13,6 +13,7 @@ const ICON_WORDS: Readonly<Record<string, string>> = {
   physical: "physical",
   crisis: "crisis",
   acceleration: "acceleration",
+  amplify: "amplify",
   hazard: "hazard",
   unique: "unique",
   cost: "cost",

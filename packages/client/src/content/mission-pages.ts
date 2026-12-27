@@ -11,8 +11,11 @@ export interface MissionPages {
   readonly pages: readonly [first: number, last: number];
   /** The heading the scenario's own words stand under, up to the next one, where its page has others' too (MC56 p. 7). */
   readonly under?: string;
-  /** The page of its own questions, where they stand after the box's last scenario (MC55 pp. 22-23). */
-  readonly faq?: number;
+  /**
+   * More of its rules elsewhere in the book, after its own: its questions (MC55 pp. 22-23), or what a pack's cards mean
+   * in cooperative play (MC56 p. 6, MC57 p. 4). `under` as above, the heading shown with it.
+   */
+  readonly also?: { readonly page: number; readonly under?: string };
   readonly campaign: readonly number[];
   /** The page whose EXPERT CAMPAIGN RULES heading starts the box's expert rules, where they follow its last scenario. */
   readonly expert?: number;
@@ -38,6 +41,9 @@ const pack = (
   missions: Readonly<Record<string, Omit<MissionPages, "bookId" | "campaign" | "campaignId">>>,
 ): readonly (readonly [string, MissionPages])[] =>
   Object.entries(missions).map(([scenarioId, mission]) => [scenarioId, { bookId, campaign: [], ...mission }]);
+
+const CIVIL_WAR_COOP = { page: 6, under: "PLAYING A CUSTOM SCENARIO COOPERATIVELY (OR SOLO)" };
+const SYNTHEZOID_COOP = { page: 4, under: "PLAYING COOPERATIVELY" };
 
 /** By scenario id. */
 export const MISSION_PAGES: ReadonlyMap<string, MissionPages> = new Map([
@@ -110,18 +116,18 @@ export const MISSION_PAGES: ReadonlyMap<string, MissionPages> = new Map([
     "baron-zemo": [18, 21],
   }),
   ...pack("book:mc55", {
-    enchantress: { pages: [6, 7], faq: 22 },
-    "god-of-lies": { pages: [8, 21], faq: 23 },
+    enchantress: { pages: [6, 7], also: { page: 22 } },
+    "god-of-lies": { pages: [8, 21], also: { page: 23 } },
   }),
   ...pack("book:mc56", {
-    "registration-iron-man": { pages: [7, 7], under: "IRON MAN" },
-    "registration-captain-marvel": { pages: [7, 7], under: "CAPTAIN MARVEL" },
-    "resistance-captain-america": { pages: [8, 8], under: "CAPTAIN AMERICA" },
-    "resistance-spider-woman": { pages: [8, 8], under: "SPIDER-WOMAN" },
+    "registration-iron-man": { pages: [7, 7], under: "IRON MAN", also: CIVIL_WAR_COOP },
+    "registration-captain-marvel": { pages: [7, 7], under: "CAPTAIN MARVEL", also: CIVIL_WAR_COOP },
+    "resistance-captain-america": { pages: [8, 8], under: "CAPTAIN AMERICA", also: CIVIL_WAR_COOP },
+    "resistance-spider-woman": { pages: [8, 8], under: "SPIDER-WOMAN", also: CIVIL_WAR_COOP },
   }),
   ...pack("book:mc57", {
-    "registration-she-hulk": { pages: [6, 6], under: "SHE-HULK" },
-    "resistance-vision": { pages: [7, 7], under: "VISION" },
+    "registration-she-hulk": { pages: [6, 6], under: "SHE-HULK", also: SYNTHEZOID_COOP },
+    "resistance-vision": { pages: [7, 7], under: "VISION", also: SYNTHEZOID_COOP },
   }),
   ...box("book:mc60", "fne", [8, 9], {
     "protection-racket": [13, 14],

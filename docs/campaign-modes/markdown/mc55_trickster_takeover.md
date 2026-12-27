@@ -112,7 +112,7 @@ Although each special minion is nefarious in their own right, they do not suppor
 ## Page 5: Page 5 Rules
 *Source: mc55_rulebook-web.pdf (Page 5 of 24)*
 
-This page pictures the eight minion and ally cards of the Trickster Magic modular set.
+Transcriber's note: this page pictures the eight minion and ally cards of the Trickster Magic modular set.
 
 ---
 
