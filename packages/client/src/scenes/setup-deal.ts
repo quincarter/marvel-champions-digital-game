@@ -126,6 +126,7 @@ import { appSession, holdGameArt } from "../session.js";
 import { onArtChange, onLanguageChange } from "../language-change.js";
 import { bindGamepad, bindKeyboard } from "./board/input.js";
 import { addTapTarget } from "./board/tap-target.js";
+import { pressOverMotion } from "./setup-table/press.js";
 import { SetupTable, type SetupTableHost } from "./setup-table/setup-table.js";
 import { drawBacks, drawChecklist, drawOtherSeatCard, drawRevealedCard, drawSetupLog } from "./setup-panels.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
@@ -1407,9 +1408,11 @@ export class SetupDealScene extends Phaser.Scene {
     const choice = pending?.prompt.kind === "mulligan" && this.#route.includes("confirm") ? pending : null;
     // A press finishes the table's motion and does nothing else; Pause still opens.
     if (this.#table?.busy) {
-      // Escape and B are the keyboard's and pad's way to Pause, motion or not. Opened first: the Board keeps it.
-      if (intent === "pause" || (intent === "cancel" && this.#focus === null)) this.#openPause();
-      if (!this.#keyHeld) this.#table.finish();
+      pressOverMotion(
+        intent,
+        { focus: this.#focus, keyHeld: this.#keyHeld },
+        { openPause: () => this.#openPause(), finish: () => this.#table?.finish() },
+      );
       return;
     }
     if (intent === "cancel" && this.#table?.detailsOpen) {
@@ -1452,7 +1455,8 @@ export class SetupDealScene extends Phaser.Scene {
       case "activate":
         if (this.#focus === "menu") this.#openPause();
         else if (this.#focus === "guide") this.#openGuide();
-        else if (this.#focus === "log" && this.#table) this.#table.toggleDetails();
+        else if ((this.#focus === "log" || this.#focus?.startsWith("seat:")) && this.#table)
+          this.#table.toggleDetails();
         else if (this.#focus?.startsWith("card:")) this.#inspectInstance(this.#focus.slice(5) as InstanceId);
         else if (choice) this.#activate(choice);
         break;

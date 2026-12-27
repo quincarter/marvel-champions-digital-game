@@ -51,7 +51,9 @@ export function rollMats(
   const mask = scene.make.graphics({}, false);
   setMask(box, mask, "world");
   box.once("destroy", () => mask.destroy());
+  // Just over the mats. Added last it is already above them, where `moveAbove` alone would leave it: down first.
   const roll = scene.add.graphics();
+  scene.children.moveBelow(roll, box);
   scene.children.moveAbove(roll, box);
 
   const sides = [
