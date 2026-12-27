@@ -61,6 +61,8 @@ export interface IntentBinding {
    * Nintendo swap). Left out, or returning false (it did not use the press), the press keeps its base intent.
    */
   onLayerPress?(layer: PadLayer, meaningIndex: number): boolean | void;
+  /** View pressed while a layer is held. True when it was used; left out or false, View keeps its own tap and hold. */
+  onLayerView?(layer: PadLayer): boolean;
   /**
    * True while LB / RB are pick modifiers (a direct pick is open, `view/pick-assign.ts`). A bumper pressed then waits: a
    * face button pressed under it calls `onBumperPick`, and the bumper's own meaning (a zone jump) fires on its release
@@ -391,6 +393,10 @@ export function bindGamepad(scene: Phaser.Scene, binding: IntentBinding): void {
       identity,
     );
     const meaning = physicalIndexOf(button.index, swap);
+    if (binding.onLayerView && meaning === VIEW_BUTTON) {
+      const layer = syncLayer(false);
+      if (layer !== null && binding.onLayerView(layer)) return;
+    }
     if (binding.onViewTap && meaning === VIEW_BUTTON) {
       viewHold.press(scene.time.now);
       return;

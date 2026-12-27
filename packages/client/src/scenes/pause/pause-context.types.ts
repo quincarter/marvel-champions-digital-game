@@ -73,4 +73,6 @@ export interface PauseContext {
   readonly undoable: ReadonlyMap<string, number>;
   /** The B / Esc glyph hung on Resume (wide) or ✕ (phone), while a keyboard or pad is in use. */
   readonly cancelGlyph: ControlGlyph | undefined;
+  /** Over a live table with more than one layout to pick from. */
+  readonly tableView: boolean;
 }

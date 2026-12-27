@@ -74,4 +74,33 @@ describe("mc-settings-sections", () => {
     );
     expect(heard).toHaveBeenCalledWith({ type: "press", key: "sound" });
   });
+
+  it("draws a layouts row with the picker and says which layout was pressed", async () => {
+    const el = await mount();
+    el.sections = [
+      {
+        id: "a",
+        title: "",
+        rows: [
+          {
+            kind: "layouts",
+            id: "table-layout",
+            title: "Layout",
+            detail: "d",
+            choices: [{ id: "one", name: "One", about: "First", picture: [], selected: true }],
+          },
+        ],
+      },
+    ];
+    await el.updateComplete;
+    const heard = vi.fn();
+    el.addEventListener("mc-settings", (event) => heard((event as CustomEvent).detail));
+    const picker = el.shadowRoot!.querySelector("mc-layout-picker")!;
+    await picker.updateComplete;
+    const tile = picker.shadowRoot!.querySelector("mc-press-card")!;
+    expect(tile.getAttribute("data-stop")).toBe("row:table-layout:one");
+    expect(el.rowElement("table-layout")).not.toBeNull();
+    tile.click();
+    expect(heard).toHaveBeenCalledExactlyOnceWith({ type: "press", key: "table-layout:one" });
+  });
 });

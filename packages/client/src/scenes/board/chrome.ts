@@ -100,6 +100,10 @@ export interface ChromeOptions {
   readonly buttons: McButton[];
   /** Baron Zemo's EVIDENCE button (`scenes/evidence.ts`), left of MENU; absent in every other game. */
   readonly onEvidence?: () => void;
+  /** Opens Table view, from a small table icon left of the corner buttons; absent while there is one layout. */
+  readonly onTableView?: () => void;
+  /** Hears where that button was drawn, for the keyboard and pad focus route. */
+  readonly onTableViewRect?: (rect: Rect) => void;
   /** Drives the round chip's pop and the phase toggle's fade-in when either just changed. */
   readonly motion: BoardMotion;
   /** The glyph hints, on layouts that show them: Esc / Menu hangs just below the MENU button. */
@@ -235,7 +239,20 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
   setMusicSlot(scene.scene.key, musicRect);
   // Where the standing chips on the right edge stop: the dark mode toggle's slot (#459), left of the card language
   // button's (#337), left of the music button's.
-  const anchorX = themeSlotBeside(languageSlotBeside(musicRect)).x - 2;
+  const themeRect = themeSlotBeside(languageSlotBeside(musicRect));
+  let anchorX = themeRect.x - 2;
+  let logRow: Rect = { x: whole.x + 6, y: rect.y + rect.height, width: whole.width - 12, height: tickerRow - 4 };
+  if (options.onTableView) {
+    // An upright phone's top row has no room left beside whose turn it is, so there it ends the log's row.
+    const tableRect: Rect = ownRow
+      ? { x: logRow.x + logRow.width - 46, y: logRow.y, width: 46, height: logRow.height }
+      : { ...reportRect, x: themeRect.x - 8 - reportRect.width };
+    drawTableViewButton(scene, tableRect, options.buttons, options.onTableView);
+    options.onTableViewRect?.(tableRect);
+    if (wide) options.hints?.hang(tableRect, ["tableView"], 16);
+    if (ownRow) logRow = { ...logRow, width: logRow.width - tableRect.width - 6 };
+    else anchorX = tableRect.x - 2;
+  }
 
   // The live round chip is the one red besides the forward action.
   const chip: Rect = { x: rect.x + 8, y: rect.y + 5, width: 54, height: rect.height - 10 };
@@ -339,11 +356,22 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
   const tickerX = left + step.width + 16;
   drawLogTicker(
     scene,
-    ownRow
-      ? { x: whole.x + 6, y: rect.y + rect.height, width: whole.width - 12, height: tickerRow - 4 }
-      : { x: tickerX, y: chip.y, width: rightEdge - tickerX, height: chip.height },
+    ownRow ? logRow : { x: tickerX, y: chip.y, width: rightEdge - tickerX, height: chip.height },
     options,
   );
+}
+
+/** The Table view button: a table in miniature, two rows of cards on a mat. */
+function drawTableViewButton(scene: Phaser.Scene, rect: Rect, buttons: McButton[], onClick: () => void): void {
+  buttons.push(new McButton(scene, { kind: "onInk", label: "", type: typeRole.label, rect, enabled: true, onClick }));
+  const x = rect.x + rect.width / 2 - 10;
+  const y = rect.y + rect.height / 2 - 7;
+  const g = scene.add.graphics();
+  g.lineStyle(2, surface.paper.hex, 1).strokeRect(x, y, 20, 14);
+  g.fillStyle(surface.paper.hex, 1);
+  g.fillRect(x + 4, y + 3, 5, 3)
+    .fillRect(x + 11, y + 3, 5, 3)
+    .fillRect(x + 4, y + 8, 12, 3);
 }
 
 const STRIP_BUTTON = 44;

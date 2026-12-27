@@ -1,0 +1,14 @@
+# mc-layout-picker
+
+The table layouts as tiles: the table in miniature (an inline SVG from the layout's `picture`), its name, and a line about it. The line is left out on a phone (the picker under 360px wide, or a screen under 600px). Two to four tiles, wrapping.
+
+| Property     | Type / attribute         | Meaning                                                        |
+| ------------ | ------------------------ | -------------------------------------------------------------- |
+| `choices`    | `LayoutChoice[]`         | The tiles, worded; `selected` is the one in use.               |
+| `actionOf`   | `(id) => unknown`        | What a press raises. Default `{ type: "layout", id }`.         |
+| `stopPrefix` | `stop-prefix`, `layout:` | A tile's focus stop is the prefix and the layout's id.         |
+| `label`      | `label`                  | The group's name for assistive technology, already translated. |
+
+Events: `mc-pressed` `{ action, hold }` from the tile (the tap rule of `mc-press-card`). Slots: none.
+
+Needs `@mc/ui` defined.

@@ -65,6 +65,7 @@ const context = (over: Partial<PauseContext> = {}): PauseContext => ({
   ],
   undoable: new Map([["b", 1]]),
   cancelGlyph: undefined,
+  tableView: false,
   ...over,
 });
 

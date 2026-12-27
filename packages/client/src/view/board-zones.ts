@@ -106,6 +106,7 @@ export function zoneOfTarget(target: FocusTarget, members: ZoneMembers): BoardZo
       return "playArea";
     case "teamUp":
     case "theme":
+    case "tableView":
     case "watch":
     case "prompt":
     case "music":

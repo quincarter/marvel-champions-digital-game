@@ -122,6 +122,7 @@ export const SCENES = {
    * Title too (`scenes/settings.ts`'s own doc comment is that button's entry point).
    */
   settings: "SettingsOverlay",
+  tableView: "TableViewOverlay",
   /** Settings ▸ Unlocks (`scenes/unlocks.ts`): unlock everything, or one hero at a time. Launched over Settings. */
   unlocks: "UnlocksOverlay",
   /** Settings ▸ Controls (`scenes/controls.ts`): the controller drawn for the active family, and the keyboard's keys. */

@@ -37,6 +37,16 @@ export const classicLayout: TableLayout = {
       : isSmallScreen(formFactor)
         ? phoneZones(area, options, viewport)
         : longTableZones(area, formFactor, options, viewport),
+  // The whole table rises into place.
+  enter(scene) {
+    const camera = scene.cameras.main;
+    camera.setAlpha(0).setScroll(0, -18);
+    const rise = scene.tweens.add({ targets: camera, alpha: 1, scrollY: 0, duration: 360, ease: "Cubic.easeOut" });
+    return () => {
+      rise.remove();
+      camera.setAlpha(1).setScroll(0, 0);
+    };
+  },
 };
 
 /**

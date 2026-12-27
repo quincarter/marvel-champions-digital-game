@@ -1,0 +1,106 @@
+// @vitest-environment happy-dom
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type Phaser from "phaser";
+import { tableViewFit } from "../../view/table-view-fit.js";
+import { TableStage } from "./table-stage.js";
+
+vi.mock("phaser", () => ({ default: { Core: { Events: { POST_RENDER: "postrender" } } } }));
+
+let layer: HTMLElement;
+vi.mock("../../dom/ui-layer.js", () => ({ uiLayer: () => layer }));
+
+const div = (scene: string): HTMLElement => {
+  const element = document.createElement("div");
+  element.dataset["scene"] = scene;
+  layer.append(element);
+  return element;
+};
+
+function stage() {
+  const frame = document.createElement("div");
+  const canvas = document.createElement("canvas");
+  frame.append(canvas);
+  layer = document.createElement("div");
+  const log = div("Board");
+  const panel = div("TableViewOverlay");
+  const toasts = document.createElement("mc-chrome-layer");
+  layer.append(toasts);
+  const heard: (() => void)[] = [];
+  const refresh = vi.fn(() => canvas.style.transform);
+  const scale = {
+    gameSize: { width: 1440, height: 900 },
+    on: (_: string, run: () => void) => heard.push(run),
+    off: (_: string, run: () => void) => heard.splice(heard.indexOf(run), 1),
+    refresh,
+  };
+  const held = new TableStage({ canvas, scale } as unknown as Phaser.Game, "TableViewOverlay", () => true);
+  return { held, frame, canvas, log, panel, toasts, refresh, resize: () => heard.forEach((run) => run()) };
+}
+
+const fit = tableViewFit(1440, 900);
+const styles = (element: HTMLElement) => ({ css: element.style.cssText, inert: element.inert });
+
+beforeEach(() => {
+  HTMLElement.prototype.getAnimations ??= () => [];
+});
+
+describe("holding the live table smaller beside Table view's panel", () => {
+  it("moves the table and what lies over it, and leaves the panel and the toasts to be pressed", () => {
+    const { held, canvas, log, panel, toasts } = stage();
+    held.hold(fit);
+    for (const element of [canvas, log]) {
+      expect(element.style.transform).toContain(`scale(${fit.table.scale})`);
+      expect(element.inert).toBe(true);
+    }
+    for (const element of [panel, toasts]) {
+      expect(element.style.transform).toBe("");
+      expect(element.inert).toBeFalsy();
+    }
+  });
+
+  it("puts everything back as it was, however often it was moved", () => {
+    const { held, canvas, log } = stage();
+    canvas.style.outline = "1px solid red";
+    log.style.transform = "translateX(3px)";
+    log.inert = true;
+    const before = [styles(canvas), styles(log)];
+    held.hold(fit);
+    held.hold(tableViewFit(1180, 820));
+    // The table closed under the panel: nothing glided back first.
+    held.drop();
+    expect([styles(canvas), styles(log)]).toEqual(before);
+  });
+
+  it("takes in a panel that opens while it is held", () => {
+    const { held } = stage();
+    held.hold(fit);
+    const choice = div("ChoiceOverlay");
+    held.follow();
+    expect(choice.inert).toBe(true);
+    held.drop();
+    expect(styles(choice)).toEqual({ css: "", inert: false });
+  });
+
+  it("brings a table still fading out back with the real one", async () => {
+    const { held, frame } = stage();
+    held.hold(fit);
+    const picture = document.createElement("div");
+    picture.dataset["tablePicture"] = "";
+    picture.style.transform = `scale(${fit.table.scale})`;
+    frame.append(picture);
+    held.follow();
+    await held.release();
+    expect(picture.style.transform).toContain("scale(1)");
+    held.drop();
+    expect(picture.style.transform).toBe("");
+  });
+
+  it("measures the canvas again after a resize, once it is whole", () => {
+    const { held, refresh, resize } = stage();
+    held.hold(fit);
+    resize();
+    held.drop();
+    expect(refresh).toHaveReturnedWith("");
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+});

@@ -106,6 +106,7 @@ import {
   type VillainRowId,
 } from "../../view/settings-rows.js";
 import type { SettingsItemId } from "../../view/settings-sections.js";
+import { nextSettingsAfterTableLayout, tableLayoutRowInfoOf } from "../../view/table-view-model.js";
 import { unlocksSummaryOf } from "../../view/unlocks-model.js";
 import { steamInstallRowDetail, steamInstallRowTitle } from "../../view/steam-update.js";
 import type { SettingsRowInput } from "../../components/settings/settings.types.js";
@@ -265,6 +266,18 @@ export class SettingsItems {
         press: Object.fromEntries(info.options.map((option) => [`${id}:${option.value}`, () => pick(option.value)])),
       });
     };
+    const layouts = tableLayoutRowInfoOf(settings);
+    items.set("table-layout", {
+      title: layouts.title,
+      detail: layouts.detail,
+      row: { kind: "layouts", id: "table-layout", ...layouts },
+      press: Object.fromEntries(
+        layouts.choices.map(({ id }) => [
+          `table-layout:${id}`,
+          () => this.#set(nextSettingsAfterTableLayout(appSession().settings, id)),
+        ]),
+      ),
+    });
     choice("inspect-card", inspectCardRowInfoOf(settings), (v) =>
       this.#set(nextSettingsAfterInspectCard(appSession().settings, v)),
     );

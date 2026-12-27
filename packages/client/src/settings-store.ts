@@ -130,6 +130,7 @@ function overridesOf(source: Readonly<Record<string, unknown>>): SettingsOverrid
     const value = source[field];
     if (typeof value === "boolean") out[field] = value;
   }
+  if (typeof source["tableLayout"] === "string") out.tableLayout = source["tableLayout"];
   const placement = CUSTOM_PLACEMENT_VALUES.find((value) => value === source["customPlacement"]);
   if (placement !== undefined) out.customPlacement = placement;
   const heroArtValue = HERO_ART_VALUES.find((value) => value === source["heroArt"]);

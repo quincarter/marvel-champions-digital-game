@@ -258,6 +258,9 @@ export interface BoardControllerHost {
   pressMissionCard?(button: MissionCardButton): void;
   /** True while the top bar's dark mode button is drawn (a stop before the note), and what Enter on it does (#735). */
   hasThemeStop?(): boolean;
+  /** True while the top bar's Table view button is drawn, and what Enter on it does. */
+  hasTableViewStop?(): boolean;
+  openTableView?(): void;
   /** True while the top bar's watch eye is drawn (a stop before the dark mode button), and what Enter on it does (#876). */
   hasWatchStop?(): boolean;
   /** True while the play area draws its Sort button (#1584), and what Enter on it does. */
@@ -659,6 +662,7 @@ export class BoardController {
         ...(this.#host.hasMusicStop?.() ? { music: true as const } : {}),
         ...(this.#host.hasWatchStop?.() ? { watch: true as const } : {}),
         ...((this.#host.promptStops?.() ?? 0) > 0 ? { prompts: this.#host.promptStops!() } : {}),
+        ...(this.#host.hasTableViewStop?.() ? { tableView: true as const } : {}),
         ...(this.#host.hasThemeStop?.() ? { theme: true as const } : {}),
         ...(this.#host.hasDiscardStop?.() ? { discard: true as const } : {}),
         ...(this.#host.hasVictoryDisplayStop?.() ? { victoryDisplay: true as const } : {}),
@@ -734,6 +738,10 @@ export class BoardController {
       return;
     }
     // The theme is a setting, not a move: it flips on a replayed board too.
+    if (focus.kind === "tableView") {
+      this.#host.openTableView?.();
+      return;
+    }
     if (focus.kind === "theme") {
       this.#host.toggleTheme?.();
       return;

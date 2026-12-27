@@ -24,6 +24,7 @@ import { nextGuidePrefsAfterRow, nextSettingsAfterCardSize, type GuideRowInfo } 
 import type { ManualAdjustData } from "../manual-adjust.js";
 import { missionGuideNow } from "../mission-guide/running-game.js";
 import type { PlayerStatsData } from "../player-stats.js";
+import type { TableViewData } from "../table-view.js";
 import type { RulesSceneData } from "../rules.js";
 import { SCENES } from "../keys.js";
 import { PAUSE_SHEETS, ROOM_SHEETS } from "../scene-order.js";
@@ -189,6 +190,12 @@ export class PauseActions {
       case "close":
       case "resume":
         return this.resume();
+      case "table-view":
+        // The live table is what the player is there to see, so this sheet makes way and comes back when they are done.
+        return this.#api.motion.exit(this.#api.scene, () => {
+          this.#scenes.launch(SCENES.tableView, { fromPause: true } satisfies TableViewData);
+          this.#scenes.stop();
+        });
       case "full-game-log":
         return this.toggleFullGameLog();
       case "room":

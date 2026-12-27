@@ -6,13 +6,30 @@
  */
 
 import { classicLayout } from "./classic/classic-layout.js";
+import { devTableLayout } from "./dev-table-layout.js";
 import type { TableLayout, TableLayoutEntry } from "./table-layout.js";
 
 export const DEFAULT_TABLE_LAYOUT_ID = "classic";
 
 export const TABLE_LAYOUTS: readonly TableLayoutEntry[] = [
   // Always in the bundle: it is what a layout that cannot be loaded falls back to, offline included.
-  { id: DEFAULT_TABLE_LAYOUT_ID, load: async () => classicLayout },
+  {
+    id: DEFAULT_TABLE_LAYOUT_ID,
+    name: { en: "Classic", es: "Clásica" },
+    about: { en: "Today's table", es: "La mesa de siempre" },
+    picture: [
+      { d: "M0 0H120V76H0Z", fill: "ink" },
+      { d: "M5 7H41V35H5ZM45 7H101V35H45ZM5 39H33V61H5Z", fill: "paper" },
+      { d: "M105 7H115V35H105Z", fill: "caution" },
+      { d: "M37 39H115V61H37Z", fill: "parchment" },
+      { d: "M5 66H115V72H5Z", fill: "red" },
+    ],
+    load: async () => classicLayout,
+  },
+  // Never in a shipped build: a second table for the tests and `?tableLayouts=test`.
+  ...(__MC_TEST_HOOKS__ && new URLSearchParams(globalThis.location?.search).get("tableLayouts") === "test"
+    ? [devTableLayout(classicLayout)]
+    : []),
 ];
 
 let current: { readonly id: string; readonly layout: TableLayout } = {
@@ -20,6 +37,15 @@ let current: { readonly id: string; readonly layout: TableLayout } = {
   layout: classicLayout,
 };
 let latestPick = 0;
+
+/**
+ * The list's line for a saved choice, or Classic's for none, or for one this build does not have. What was saved stays
+ * as it is, so a build that has the layout shows it again.
+ */
+export const tableLayoutEntry = (
+  saved: string | null,
+  layouts: readonly TableLayoutEntry[] = TABLE_LAYOUTS,
+): TableLayoutEntry => layouts.find((entry) => entry.id === saved) ?? layouts[0]!;
 
 /** The layout the table is drawn with. */
 export const currentTableLayout = (): TableLayout => current.layout;

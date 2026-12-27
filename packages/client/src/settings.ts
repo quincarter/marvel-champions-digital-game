@@ -86,6 +86,11 @@ export interface Settings {
    */
   readonly darkMode: boolean;
   /**
+   * The table layout picked in Table view, by its id in `table-layouts/index.ts`; null while none has been. An id this build
+   * does not have is kept and shows as the default table.
+   */
+  readonly tableLayout: string | null;
+  /**
    * Where installed custom packs' heroes and scenarios sit (issue #734, `packs/custom-content-prefs.ts`): on a shelf of
    * their own after the official ones ("bottom", the default), before them ("top"), or beside the wave each names.
    */
@@ -659,6 +664,7 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
         ),
     largeCardText: false,
     darkMode: false,
+    tableLayout: null,
     customPlacement: "bottom",
     customUnlocked: true,
     sound: true,

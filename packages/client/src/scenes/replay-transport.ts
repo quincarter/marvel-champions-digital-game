@@ -79,6 +79,7 @@ const OWNS_INPUT = [
   SCENES.rules,
   SCENES.controls,
   SCENES.pause,
+  SCENES.tableView,
   SCENES.inspect,
   SCENES.pileView,
   SCENES.deckLeft,

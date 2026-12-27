@@ -1,0 +1,35 @@
+import type { ControlGlyph } from "@mc/ui";
+import type { LayoutChoice } from "../../view/table-view-model.js";
+import type { TableViewFit } from "../../view/table-view-fit.js";
+
+/** Everything the Table view panel says to its scene (bubbles and composed), listed in `GUARDED_EVENTS`. */
+export const TABLE_VIEW_EVENT = "mc-table-view";
+
+export type TableViewEventDetail =
+  | { readonly type: "layout"; readonly id: string }
+  | { readonly type: "all-settings" }
+  /** Done, or back to the menu it was opened from. */
+  | { readonly type: "done" };
+
+export interface TableViewPageModel {
+  readonly fit: TableViewFit;
+  readonly title: string;
+  /** The Layout group's heading. A layout's own options get groups of their own under it. */
+  readonly layoutTitle: string;
+  readonly choices: readonly LayoutChoice[];
+  readonly doneLabel: string;
+  /** The B / Esc glyph hung on Done while a keyboard or pad is in use. */
+  readonly doneGlyph: ControlGlyph | null;
+  readonly allSettingsLabel: string;
+  /** The line under the table, on a side panel's screen: the game is still there and changes at once. */
+  readonly live: string;
+}
+
+declare global {
+  interface HTMLElementEventMap {
+    "mc-table-view": CustomEvent<TableViewEventDetail>;
+  }
+  interface FeatureEvents {
+    [TABLE_VIEW_EVENT]: TableViewEventDetail;
+  }
+}

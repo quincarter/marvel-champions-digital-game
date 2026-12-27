@@ -31,6 +31,7 @@ export const SETTING_SYNC: Readonly<Record<keyof Settings, SettingSync>> = {
   fadedCampaignArt: "synced",
   campaignFadeColor: "synced",
   threatMeterStyle: "synced",
+  tableLayout: "synced",
   schemeFanBackground: "synced",
   firstPlayerTokenMotion: "synced",
   // How the table behaves.
