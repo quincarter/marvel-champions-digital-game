@@ -29,6 +29,11 @@ const FACING_MIN_WIDTH = 640;
 /** The prompt box's height before a mode asks for more. */
 const PROMPT_HEIGHT = 138;
 
+/** The lowest the row of schemes goes: two lines over a tile's name, under either Threat bar. */
+const SCHEMES_MIN_HEIGHT = 96;
+/** What the two rows of cards keep on a screen too crowded for that, where the schemes give way again. */
+const ROWS_UNDER_SCHEMES = 100;
+
 /** A side's share of the width, and its bounds: narrower than this a name and three stats have no room. */
 const SIDE_SHARE = 0.225;
 const SIDE_MIN = 184;
@@ -103,7 +108,7 @@ function facingZones(input: PlaceInput): PlacedZones {
 
   const rowsTop = top + gap;
   const rows = windowBottom - gap - rowsTop - gap * 2;
-  const schemes = clamp(64, rows * 0.17, 190);
+  const schemes = clamp(clamp(64, rows - ROWS_UNDER_SCHEMES, SCHEMES_MIN_HEIGHT), rows * 0.17, 190);
   const enemyRow = Math.round((rows - schemes) * (options.neutralArea ? 0.58 : 0.5));
   const playerRow = rows - schemes - enemyRow;
   const enemyTop = rowsTop + schemes + gap;
@@ -210,7 +215,11 @@ function uprightZones(input: PlaceInput): PlacedZones {
   const left = area.x + gutter;
   const usable = area.width - gutter * 2;
   const schemesTop = top + facesHeight + gap;
-  const schemesHeight = clamp(64, tableHeight * 0.13, 130);
+  // Under the faces: the schemes, then a play area over its piles and, with a team, the other heroes.
+  const underFaces = tableHeight - facesHeight - gap * 3;
+  const cardsNeed = 56 + gap + 48 + (options.playerCount > 1 ? 64 + gap : 0);
+  const schemesMin = clamp(64, underFaces - cardsNeed, SCHEMES_MIN_HEIGHT);
+  const schemesHeight = clamp(schemesMin, tableHeight * 0.13, 130);
   const cardsTop = schemesTop + schemesHeight + gap;
   const cardsHeight = top + tableHeight - gap - cardsTop;
   const half = Math.round((usable - gutter) / 2);
