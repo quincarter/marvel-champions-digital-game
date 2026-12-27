@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SchemePanel } from "./board-model.js";
+import type { Rect } from "./layout.js";
 import {
   isSidewaysScan,
   looseSchemeTiles,
@@ -153,6 +154,37 @@ describe("placeTileLines", () => {
         expect(alone.slots[above.indexOf(lines[i]!)], `width ${width}`).toBeNull();
       });
     }
+  });
+});
+
+describe("cards the player can press now", () => {
+  const cards = ["a1", "a2", "a3", "a4", "a5"];
+  const crowded = { ...scheme, attachments: cards.map(chip) } as SchemePanel;
+  const overlap = (a: Rect, b: Rect): boolean =>
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+  it("each have a place of their own at any width, and only what is left is counted", () => {
+    let grids = 0;
+    for (const count of [1, 3, 5])
+      for (let width = 160; width <= 460; width += 20) {
+        const at = tileTextPlace({ x: 0, y: 0, width, height: 96 }, width, false);
+        const live = new Set(cards.slice(0, count)) as never;
+        const placed = placeTileLines(at.area, at.cover, schemeTileLines(crowded, { ability: null, live }));
+        const where = `${count} at ${width}`;
+        placed.lines.forEach((line, index) => {
+          if (line.rank === 0) expect(placed.slots[index], where).not.toBeNull();
+        });
+        const spots = [...placed.slots, placed.more].filter((slot) => slot !== null);
+        const bounds = placed.grid ? at.cover : at.area;
+        spots.forEach((spot, index) => {
+          expect(spot.x + spot.width, where).toBeLessThanOrEqual(bounds.x + bounds.width);
+          expect(spot.y + spot.height, where).toBeLessThanOrEqual(bounds.y + bounds.height);
+          for (const other of spots.slice(index + 1)) expect(overlap(spot, other), where).toBe(false);
+        });
+        expect(placed.more !== null, where).toBe(placed.slots.includes(null));
+        if (placed.grid) grids += 1;
+      }
+    expect(grids).toBeGreaterThan(0);
   });
 });
 
