@@ -10,6 +10,7 @@ import {
   twoLineTag,
   scanRegionHeight,
   cardGrid,
+  chipRow,
   flowPills,
   innerEdgeAt,
   pictureStrips,
@@ -274,4 +275,35 @@ it("takes a press on a side's own picture, on either side of the slant", () => {
   const villain = sidePolygon({ rect, info: rect, lean: { edge: "left", by: 40 } });
   expect(inShape(villain, 105, 5)).toBe(false);
   expect(inShape(villain, 105, 395)).toBe(true);
+});
+
+it.each(["left", "right"] as const)(
+  "keeps a low side's stats and its +N apart in one row, stats on the %s",
+  (align) => {
+    const row: Rect = { x: 8, y: 150, width: 160, height: 18 };
+    const { chips, more } = chipRow(row, [34, 34, 34], align);
+    const outer = align === "left" ? chips[0]!.x : chips[2]!.x + chips[2]!.width;
+    expect(outer).toBe(align === "left" ? row.x : row.x + row.width);
+    for (const chip of chips) expect(rectsOverlap(chip, more)).toBe(false);
+  },
+);
+
+it("puts what a low side has no room for behind the +N in its stat row, and draws nothing over the ceiling", () => {
+  const info: Rect = { x: 8, y: 80, width: 160, height: 100 };
+  const more: Rect = { x: 134, y: 162, width: 34, height: 18 };
+  const notes = ["hand", "ability", "attachments"].map((key, priority) => ({ key, height: 24, priority, count: 1 }));
+  const plan = planSideStack({
+    info,
+    ceiling: 90,
+    statHeight: 18,
+    hpHeight: 20,
+    nameHeight: 24,
+    pillsHeight: 0,
+    blocks: notes,
+    moreAt: more,
+  });
+  expect(plan.more?.rect).toEqual(more);
+  expect(plan.more?.count).toBe(plan.folded.length);
+  expect(plan.folded.length).toBeGreaterThan(0);
+  expect(plan.top).toBeGreaterThanOrEqual(90);
 });

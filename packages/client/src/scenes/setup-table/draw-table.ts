@@ -27,6 +27,7 @@ import type { TableCast, TableCharacter, TablePart } from "../../table-layouts/t
 import { dotGrid } from "../../tokens.js";
 import { GlyphHints } from "../../ui/glyph-hints.js";
 import { paintDotGrid, type McButton } from "../../ui/widgets.js";
+import { isPowerRow } from "../../view/basic-powers-layout.js";
 import { boardModel, type BoardModel, type CharacterPanel } from "../../view/board-model.js";
 import { formFactorFor, scrollLayout, type BoardLayout, type Rect } from "../../view/layout.js";
 import { withSeedLine, type LogState } from "../../view/log-lines.js";
@@ -317,8 +318,9 @@ export function drawTable(input: DrawTableInput): DrawnTable {
         drawSide(ctx, sides.hero, model.me, {
           kind: "hero",
           playerId: model.perspectiveId,
-          statsElsewhere: layout.basics !== undefined,
+          statsElsewhere: layout.basics !== undefined && !isPowerRow(layout.basics),
           covers,
+          tiles: layout.pictureTiles === true,
           dealt: model.myDealt,
         });
       } else drawers.identity(ctx, me, model);
@@ -330,6 +332,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
       drawSide(ctx, sides.villain, villain, {
         kind: "villain",
         covers,
+        tiles: layout.pictureTiles === true,
         ...(among ? { leadChips: villainLeadChips(among) } : {}),
       }),
     );

@@ -1,6 +1,7 @@
 /**
  * The schemes of a table of picture tiles: the main scheme wide, the side schemes in a row under it, small enough that
- * four stand on a phone. A row with more than fit scrolls. The scenario's own strip keeps its place at the foot.
+ * four stand on a phone, or after it in the same row (`across`). A row with more than fit scrolls. The scenario's own
+ * strip keeps its place at the foot, or at the row's end.
  */
 
 import { signal, surface } from "../../../../tokens.js";
@@ -8,7 +9,7 @@ import { strokeCardShape } from "../../../../ui/card-frame.js";
 import type { BoardModel, SchemePanel } from "../../../../view/board-model.js";
 import type { Rect } from "../../../../view/layout.js";
 import { pictureTilePlan } from "../../../../view/picture-tile.js";
-import { placeStrip } from "../../../../view/scenario-strip.js";
+import { placeStrip, stripAtEnd } from "../../../../view/scenario-strip.js";
 import { schemePlates } from "../../../../view/scheme-plates.js";
 import { schemeTiles } from "../../../../view/tile-rows.js";
 import { openTucked, urgentFirst } from "../../character-panel.js";
@@ -25,23 +26,33 @@ import { drawTileCounter, drawTileName, drawTilePlate } from "./tile-parts.js";
 /** A tile at least this wide and high has room for the lines a row's tile says in words. */
 const WORDS = { width: 150, height: 84 } as const;
 
-export function drawTileSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
+export function drawTileSchemes(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  model: BoardModel,
+  { across }: { readonly across: boolean },
+): void {
   const strip = stripItems(model, {
     evidence: ctx.tableMarks?.evidence ?? null,
     referenceCards: ctx.referenceCards ?? [],
   });
-  if (strip.items.length === 0) return drawTiles(ctx, rect, model);
+  if (strip.items.length === 0) return drawTiles(ctx, rect, model, across);
+  if (across) {
+    const place = stripAtEnd(rect, foldedChips(strip));
+    drawTiles(ctx, place.schemes, model, across);
+    return drawScenarioStrip(ctx, place.strip, strip, true);
+  }
   const all = { left: rect.x, right: rect.x + rect.width, bottom: rect.y + rect.height };
   const inner = rect.x + rect.width / 2 <= ctx.scene.scale.gameSize.width / 2 ? "right" : "left";
   const place = placeStrip(rect, all, strip.entries, new Set(strip.headings.keys()), foldedChips(strip), inner);
-  drawTiles(ctx, place.schemes, model);
+  drawTiles(ctx, place.schemes, model, across);
   drawScenarioStrip(ctx, place.strip, strip, place.folded);
 }
 
-function drawTiles(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
+function drawTiles(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across: boolean): void {
   const mains = [model.mainScheme, ...model.extraMainSchemes];
   const sides = model.sideSchemes;
-  const layout = schemeTiles(rect, mains.length, sides.length);
+  const layout = schemeTiles(rect, mains.length, sides.length, across);
   const paint = (rowCtx: BoardDrawContext, at: Rect, scheme: SchemePanel): void =>
     at.width >= WORDS.width && at.height >= WORDS.height
       ? drawSchemeTile(rowCtx, at, scheme)

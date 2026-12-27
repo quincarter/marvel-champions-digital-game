@@ -84,6 +84,16 @@ export function foldLayout(rect: Rect, count: number): readonly Rect[] {
   }));
 }
 
+/** For schemes in one low row: the chips stand folded at its end, in as many columns as its height needs. */
+export function stripAtEnd(zone: Rect, chips: number): { readonly schemes: Rect; readonly strip: Rect } {
+  const rows = Math.max(1, Math.floor((zone.height + FOLD_GAP) / (FOLD_HEIGHT + FOLD_GAP)));
+  const columns = Math.max(1, Math.ceil(chips / rows));
+  // Past half the row the chips share what there is: every scheme has to stay in sight.
+  const width = Math.min(columns * (FOLD_WIDTH + FOLD_GAP) - FOLD_GAP, Math.floor(zone.width / 2));
+  const x = zone.x + zone.width - width;
+  return { schemes: { ...zone, width: x - STRIP_SPACE - zone.x }, strip: { ...zone, x, width } };
+}
+
 /**
  * Where the strip lies in the schemes' zone: in the room they leave under them or beside them, whichever draws it
  * larger; else a column off the side of a wide zone; and on a narrow one it folds to a row of chips, the least it can

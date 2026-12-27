@@ -119,6 +119,7 @@ import { cssOf, textStyle } from "../ui/theme.js";
 import { McSelectionRing, McTabs, fitTight, paintDotGrid } from "../ui/widgets.js";
 import { boardModel, type BoardModel, type SchemePanel, type CharacterPanel } from "../view/board-model.js";
 import { boardReadOnly, type BoardInputHold } from "../view/board-read-only.js";
+import { isPowerRow } from "../view/basic-powers-layout.js";
 import { highlights, legalEntriesOf, type Highlights } from "../view/highlights.js";
 import { settledActions } from "../view/pending-targets.js";
 import { withAttackBarWording } from "../view/attack-bar.js";
@@ -3277,8 +3278,9 @@ export class BoardScene extends Phaser.Scene {
           drawSide(ctx, side, model.me, {
             kind: "hero",
             playerId: model.perspectiveId,
-            statsElsewhere: layout.basics !== undefined,
+            statsElsewhere: layout.basics !== undefined && !isPowerRow(layout.basics),
             covers,
+            tiles: layout.pictureTiles === true,
             dealt: model.myDealt,
           });
         } else draw.identity(ctx, me, model);
@@ -3287,7 +3289,13 @@ export class BoardScene extends Phaser.Scene {
     if (sides && villain) {
       // One of several says which it is, as his panel does.
       const among = model.villains.length > 1 && model.villains.find((v) => v.panel.instanceId === villain.instanceId);
-      const options = { kind: "villain" as const, covers, ...(among ? { leadChips: villainLeadChips(among) } : {}) };
+      const tiles = layout.pictureTiles === true;
+      const options = {
+        kind: "villain" as const,
+        covers,
+        tiles,
+        ...(among ? { leadChips: villainLeadChips(among) } : {}),
+      };
       const side = plan ? sideAbove(sides.villain, plan.rect) : sides.villain;
       part("villain", () => drawSide(ctx, side, villain, options));
     }
@@ -3536,6 +3544,8 @@ export class BoardScene extends Phaser.Scene {
 
   /** The first player token, on the first player's identity card (or the top bar while that card is on another tab). */
   #drawFirstPlayerToken(model: BoardModel, layout: BoardLayout): void {
+    // A log over the whole of a table with no tabs leaves no card and no tab to set it on: it is back when that closes.
+    if (layout.smallScreen && layout.zones.log && !layout.tabbed) return;
     // On a phone the first player's card can be on another tab: the token then sits on that tab (Me or Team).
     const chrome = layout.zones.chrome;
     const tabs = layout.zones.tabs;

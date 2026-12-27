@@ -1,7 +1,8 @@
 /**
  * The villain's side in picture tiles: the villain in his own spot, and one row of what is with him. What is his but no
  * enemy (environments, what is attached to him) stands small at the left, or on one pile when there is too much of it;
- * the other villains and the minions take the rest, and scroll once they no longer fit.
+ * the other villains and the minions take the rest, and scroll once they no longer fit. Where he is a whole side of the
+ * table, all of it may stand in a column instead, his own cards under the enemies.
  */
 
 import type { InstanceId } from "@mc/engine";
@@ -16,7 +17,7 @@ import type { BoardModel, CharacterPanel, VillainPanel } from "../../../../view/
 import type { Rect } from "../../../../view/layout.js";
 import { withoutCaptivesShown } from "../../../../view/loose-captives.js";
 import { attachmentPanel, environmentPanel, type TilePanel } from "../../../../view/tile-panels.js";
-import { enemyTiles, MINION_TILE, tileRows } from "../../../../view/tile-rows.js";
+import { enemyTiles, MINION_TILE, tileGrid, tileRows } from "../../../../view/tile-rows.js";
 import { isOwed, openTucked } from "../../character-panel.js";
 import { openCardStrip } from "../../card-strip.js";
 import type { BoardDrawContext } from "../../context.js";
@@ -73,7 +74,7 @@ export function drawTileEnemies(
   } else if (!villainAside && spot)
     ctx.scene.add.text(spot.x + 4, spot.y + 4, t("board.noVillain"), textStyle(typeRole.label, surface.paper.hex, 0.8));
 
-  const layout = enemyTiles(rect, enemies.length, extras.length);
+  const layout = enemyTiles(rect, enemies.length, extras.length, villainAside);
   const folded = layout.extras !== null && layout.extraTiles.length === 0;
   // A pile answers no question about one card in it, so those lie out in the row while there is one.
   const spread =
@@ -84,7 +85,9 @@ export function drawTileEnemies(
     );
   const entries = spread ? [...enemies, ...extras] : enemies;
   const area = spread ? rect : layout.enemies;
-  const slots = spread ? tileRows(rect, entries.length, MINION_TILE).slots : layout.rows.slots;
+  const slots = spread
+    ? (villainAside ? tileGrid : tileRows)(rect, entries.length, MINION_TILE).slots
+    : layout.rows.slots;
   const strip = openCardStrip(ctx, ctx.environmentScroll, area);
   if (folded && !spread) drawPile(ctx, layout.extras!, extras);
   layout.extraTiles.forEach((at, index) => extras[index]!.paint(ctx, at));

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { InstanceId } from "@mc/engine";
 import type { BoardModel } from "./board-model.js";
-import { encounterPilesOf, loosePileSlots } from "./loose-piles.js";
+import { encounterPilesOf, loosePileSlots, stackedPileSlots } from "./loose-piles.js";
 import type { Rect } from "./layout.js";
 
 const RECTS: readonly Rect[] = [
@@ -84,4 +84,17 @@ describe("encounterPilesOf", () => {
     expect(piles({}).some((pile) => pile.kind === "victoryDisplay")).toBe(false);
     expect(piles({ victoryDisplay: [id] }).at(-1)!.kind).toBe("victoryDisplay");
   });
+});
+
+it("stands two piles one over the other in a tall place and side by side in a wide one", () => {
+  const tall: Rect = { x: 10, y: 20, width: 50, height: 104 };
+  const wide: Rect = { x: 10, y: 20, width: 104, height: 50 };
+  expect(stackedPileSlots(tall, 2)).toEqual([
+    { x: 10, y: 20, width: 50, height: 50 },
+    { x: 10, y: 74, width: 50, height: 50 },
+  ]);
+  expect(stackedPileSlots(wide, 2)).toEqual([
+    { x: 10, y: 20, width: 50, height: 50 },
+    { x: 64, y: 20, width: 50, height: 50 },
+  ]);
 });

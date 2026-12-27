@@ -4,7 +4,7 @@
  * one tile a group (`view/loose-group-tile.ts`). Pure geometry, for any table whose cards are picture tiles.
  */
 
-import type { Rect } from "./layout.js";
+import { rectsOverlap, type Rect } from "./layout.js";
 import type { PlayGroup } from "./play-sheet.js";
 
 export const TILE_GAP = 5;
@@ -32,7 +32,10 @@ export const SMALL_TILE: TileSize = { minWidth: 50, minHeight: 40, maxWidth: 86 
 
 /** `count` tiles in the fewest rows that keep every one readable, else one row that scrolls. */
 export function tileRows(area: Rect, count: number, size: TileSize, maxRows = 3): TileRows {
-  if (count <= 0 || area.width <= 0 || area.height <= 0) return { slots: [], rows: 0, scrolls: false };
+  if (count <= 0) return { slots: [], rows: 0, scrolls: false };
+  // Whoever draws the tiles draws one for each: an area with no room left has them too small to see, never missing.
+  if (area.width < 1 || area.height < 1)
+    return tileRows({ ...area, width: Math.max(1, area.width), height: Math.max(1, area.height) }, count, size, 1);
   const place = (rows: number, columns: number, width: number): Rect[] => {
     const full = (area.height - TILE_GAP * (rows - 1)) / rows;
     const height = Math.floor(Math.min(full, width * (size.tallest ?? Infinity)));
@@ -56,7 +59,45 @@ export function tileRows(area: Rect, count: number, size: TileSize, maxRows = 3)
   return { slots: place(1, count, Math.max(size.minWidth, width)), rows: 1, scrolls: true };
 }
 
-/** The villain's side under him: small tiles for what is his at the left, the enemies after them. */
+/** A column's tiles stay near a card's shape, so a few cards do not stretch down all of it. */
+const COLUMN_TILE_TALLEST = 1.45;
+/** Wider than this for its height and a place holds its tiles in a row; else it is a column of rows. */
+const ROW_FROM = 1.8;
+const isColumn = (rect: Rect): boolean => rect.width < rect.height * ROW_FROM;
+
+/** `count` tiles in a column of the table: the number of rows that draws them biggest, else as `tileRows`. */
+export function tileGrid(area: Rect, count: number, size: TileSize): TileRows {
+  // Never wider than two to the row: one card does not take the whole column.
+  const maxWidth = Math.min(size.maxWidth, Math.floor((area.width - TILE_GAP) / 2));
+  const tile = { ...size, maxWidth: Math.max(size.minWidth, maxWidth), tallest: size.tallest ?? COLUMN_TILE_TALLEST };
+  let best: { readonly rows: number; readonly width: number; readonly height: number; readonly big: number } | null =
+    null;
+  for (let rows = 1; rows <= count; rows++) {
+    const height = Math.floor((area.height - TILE_GAP * (rows - 1)) / rows);
+    if (height < tile.minHeight) break;
+    const columns = Math.ceil(count / rows);
+    const width = Math.min(tile.maxWidth, Math.floor((area.width - TILE_GAP * (columns - 1)) / columns));
+    if (width < tile.minWidth) continue;
+    const big = Math.min(width, height / tile.tallest);
+    if (!best || big > best.big)
+      best = { rows, width, height: Math.min(height, Math.floor(width * tile.tallest)), big };
+  }
+  if (!best) return tileRows(area, count, tile);
+  const { rows, width, height } = best;
+  const columns = Math.ceil(count / rows);
+  return {
+    slots: Array.from({ length: count }, (_unused, index) => ({
+      x: area.x + (index % columns) * (width + TILE_GAP),
+      y: area.y + Math.floor(index / columns) * (height + TILE_GAP),
+      width,
+      height,
+    })),
+    rows,
+    scrolls: false,
+  };
+}
+
+/** The villain's side beside or under him: small tiles for what is his at the left, the enemies after them. */
 export interface EnemyTiles {
   readonly extras: Rect | null;
   /** The extras each have a tile; else they fold into one. */
@@ -65,7 +106,35 @@ export interface EnemyTiles {
   readonly rows: TileRows;
 }
 
-export function enemyTiles(rect: Rect, enemies: number, extras: number): EnemyTiles {
+/** In a column of its own: the enemies on top, and under them what else is his, which gives way first. */
+function enemyColumn(rect: Rect, enemies: number, extras: number): EnemyTiles {
+  if (extras === 0) return { extras: null, extraTiles: [], enemies: rect, rows: tileGrid(rect, enemies, MINION_TILE) };
+  const least = SMALL_TILE.minHeight;
+  const perRow = (width: number): number => Math.max(1, Math.floor((rect.width + TILE_GAP) / (width + TILE_GAP)));
+  const enemyRows = Math.ceil(enemies / perRow(MINION_TILE.minWidth));
+  const extraRows = Math.ceil(extras / perRow(SMALL_TILE.minWidth));
+  const wanted = enemyRows * (MINION_TILE.minHeight + TILE_GAP);
+  const spare = rect.height - wanted;
+  const folded = extras > 1 && spare < extraRows * (least + TILE_GAP) - TILE_GAP;
+  const share = enemies === 0 ? 1 : folded ? 0 : extraRows / (extraRows + enemyRows * 1.3);
+  const height = Math.round(Math.min(rect.height, Math.max(least, Math.min(spare, rect.height * share))));
+  const upper: Rect = { ...rect, height: Math.max(0, rect.height - height - TILE_GAP) };
+  const rows = tileGrid(upper, enemies, MINION_TILE);
+  // Right under the enemies, wherever they end.
+  const end = Math.max(rect.y, ...rows.slots.map((slot) => slot.y + slot.height + TILE_GAP));
+  const y = enemies === 0 ? rect.y : Math.min(end, rect.y + rect.height - height);
+  const box: Rect = { ...rect, y, height: rect.y + rect.height - y };
+  return {
+    extras: folded ? { ...box, width: Math.min(rect.width, SMALL_TILE.maxWidth), height } : box,
+    extraTiles: folded ? [] : tileGrid(box, extras, SMALL_TILE).slots,
+    enemies: upper,
+    rows,
+  };
+}
+
+/** `apart`: the villain is a whole side of the table, so his cards may have a column and not a row. */
+export function enemyTiles(rect: Rect, enemies: number, extras: number, apart = false): EnemyTiles {
+  if (apart && isColumn(rect)) return enemyColumn(rect, enemies, extras);
   if (extras === 0) return { extras: null, extraTiles: [], enemies: rect, rows: tileRows(rect, enemies, MINION_TILE) };
   const high = Math.max(
     1,
@@ -101,9 +170,29 @@ export interface SchemeTiles {
   readonly sideArea: Rect;
 }
 
-/** The main scheme over a row of the side schemes. */
-export function schemeTiles(rect: Rect, mains: number, sides: number): SchemeTiles {
-  const whole = { minWidth: 110, minHeight: 40, maxWidth: 600 };
+const MAIN_SCHEME_TILE: TileSize = { minWidth: 110, minHeight: 40, maxWidth: 600 };
+/** A main scheme's width beside a side scheme's, in one row of both. */
+const MAIN_SHARE = 1.8;
+
+/** All in one row: the main scheme widest and always in sight, the side schemes after it. */
+function schemesInRow(rect: Rect, mains: number, sides: number): SchemeTiles {
+  const least = mains * (MAIN_SCHEME_TILE.minWidth + TILE_GAP) - TILE_GAP;
+  const share = (rect.width - TILE_GAP) * ((mains * MAIN_SHARE) / (mains * MAIN_SHARE + sides));
+  const width = sides === 0 ? rect.width : Math.round(Math.min(rect.width * 0.7, Math.max(least, share)));
+  const mainArea: Rect = { ...rect, width };
+  const x = rect.x + width + TILE_GAP;
+  const sideArea: Rect = { ...rect, x, width: Math.max(0, rect.x + rect.width - x) };
+  return {
+    mains: tileRows(mainArea, mains, MAIN_SCHEME_TILE, 1),
+    sides: tileRows(sideArea, sides, SIDE_SCHEME_TILE, 1),
+    mainArea,
+    sideArea,
+  };
+}
+
+/** The main scheme over a row of the side schemes; `across`, all of them in one row. */
+export function schemeTiles(rect: Rect, mains: number, sides: number, across = false): SchemeTiles {
+  if (across) return schemesInRow(rect, mains, sides);
   const upper =
     sides === 0
       ? Math.min(rect.height, Math.max(120, Math.round(rect.width * 0.72)))
@@ -112,7 +201,7 @@ export function schemeTiles(rect: Rect, mains: number, sides: number): SchemeTil
   const y = rect.y + upper + TILE_GAP;
   const sideArea: Rect = { ...rect, y, height: Math.max(0, rect.y + rect.height - y) };
   return {
-    mains: tileRows(mainArea, mains, whole, 1),
+    mains: tileRows(mainArea, mains, MAIN_SCHEME_TILE, 1),
     sides: tileRows(sideArea, sides, SIDE_SCHEME_TILE, 2),
     mainArea,
     sideArea,
@@ -137,6 +226,67 @@ export function playPlaces(
   };
 }
 
+/** Where the player's cards lie when the hero stands apart from them, as a whole side of the table. */
+export interface OwnPlaces {
+  readonly allies: Rect;
+  readonly rest: Rect;
+  /** Room for the two buttons over all the cards: beside the piles in a column's foot, before them in a row. */
+  readonly controls: Rect | null;
+}
+
+/** What the rest needs beside the allies once it is folded, and the lowest a group's tile stands under them. */
+const GROUPS_WIDTH = 180;
+const GROUP_FLOOR = 54;
+
+/**
+ * A column has the allies over the rest and the piles in its foot; a row has them side by side with the piles at its
+ * end. Each gets room for its count.
+ */
+export function apartPlaces(
+  playArea: Rect,
+  piles: Rect | null,
+  allies: number,
+  rest: number,
+  /** The width of the buttons' column at a row's end, 0 with no buttons to draw. */
+  buttons = 0,
+): OwnPlaces {
+  const held = piles !== null && rectsOverlap(playArea, piles);
+  const atFoot = held && piles.x < playArea.x + 1;
+  const right = playArea.x + playArea.width;
+  const end = held && !atFoot ? piles.x - TILE_GAP : right;
+  const width = end - playArea.x - (atFoot || buttons === 0 ? 0 : buttons + TILE_GAP);
+  const height = atFoot ? piles.y - TILE_GAP - playArea.y : playArea.height;
+  const room: Rect = { ...playArea, width, height };
+  const x = atFoot ? piles.x + piles.width + TILE_GAP : end - buttons;
+  const controls = atFoot ? { ...piles, x, width: right - x } : buttons > 0 ? { ...playArea, x, width: buttons } : null;
+  if (allies === 0) return { allies: { ...room, width: 0, height: 0 }, rest: room, controls };
+  if (rest === 0) return { allies: room, rest: { ...room, y: room.y + height, height: 0 }, controls };
+  if (!isColumn(room)) {
+    const wanted = allies * ALLY_TILE.minWidth * 1.2;
+    // Past a tile for each group and the two buttons, the rest has all it needs (`restTiles`).
+    const share = wanted / (wanted + Math.min(rest * SMALL_TILE.minWidth, GROUPS_WIDTH));
+    const wide = Math.round((width - TILE_GAP) * Math.min(0.62, Math.max(0.25, share)));
+    const after = room.x + wide + TILE_GAP;
+    return {
+      allies: { ...room, width: wide },
+      rest: { ...room, x: after, width: room.x + width - after },
+      controls,
+    };
+  }
+  const rowsOf = (count: number, size: TileSize): number =>
+    Math.ceil(count / Math.max(1, Math.floor((width + TILE_GAP) / (size.minWidth + TILE_GAP))));
+  const allyRows = rowsOf(allies, ALLY_TILE);
+  const wanted = allyRows * ALLY_TILE.minHeight;
+  const share = wanted / (wanted + rowsOf(rest, SMALL_TILE) * SMALL_TILE.minHeight);
+  // Every ally in sight comes before the rest, which can fold into a tile a group.
+  const least = Math.min(wanted + TILE_GAP * (allyRows - 1), height - GROUP_FLOOR - TILE_GAP);
+  const tall = Math.round(Math.max(least, Math.min(height * 0.65, height * share)));
+  const upper: Rect = { ...room, height: tall };
+  // The rest starts where the allies end: a few of them do not fill their share.
+  const under = Math.max(...tileGrid(upper, allies, ALLY_TILE).slots.map((slot) => slot.y + slot.height)) + TILE_GAP;
+  return { allies: upper, rest: { ...room, y: under, height: room.y + height - under }, controls };
+}
+
 export type RestTiles =
   | { readonly mode: "cards"; readonly rows: TileRows }
   | { readonly mode: "groups"; readonly groups: readonly { readonly kind: PlayGroup; readonly rect: Rect }[] };
@@ -147,9 +297,11 @@ export function restTiles(
   groups: readonly { readonly kind: PlayGroup; readonly count: number }[],
   /** False while the game asks to choose among them: each then keeps a tile of its own, in a row that scrolls. */
   fold: boolean,
+  /** The hero stands apart from the cards (`apartPlaces`), so they may have a column. */
+  apart = false,
 ): RestTiles {
   const held = groups.filter((group) => group.count > 0);
-  const rows = tileRows(
+  const rows = (apart && isColumn(rest) ? tileGrid : tileRows)(
     rest,
     held.reduce((sum, group) => sum + group.count, 0),
     SMALL_TILE,

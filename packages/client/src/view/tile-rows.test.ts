@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { rectsOverlap, type Rect } from "./layout.js";
 import { pictureTilePlan, type TilePlate } from "./picture-tile.js";
-import { enemyTiles, restTiles, schemeTiles } from "./tile-rows.js";
+import { ALLY_TILE, apartPlaces, enemyTiles, restTiles, schemeTiles, tileGrid } from "./tile-rows.js";
 
 const PHONES: readonly (readonly [string, Rect])[] = [
   ["iPhone SE", { x: 12, y: 80, width: 300, height: 104 }],
@@ -51,6 +51,45 @@ describe.each(PHONES)("rows of picture tiles: %s", (_name, area) => {
     if (many.mode !== "groups") throw new Error("expected groups");
     expect(apart(many.groups.map((group) => group.rect))).toBe(true);
     expect(restTiles(area, [{ kind: "upgrade", count: 30 }], false).mode).toBe("cards");
+  });
+});
+
+describe("tiles in a column beside the villain's", () => {
+  const column: Rect = { x: 6, y: 255, width: 176, height: 255 };
+
+  it.each([
+    [1, 0],
+    [3, 0],
+    [6, 2],
+    [2, 9],
+    [0, 3],
+  ])("keeps %i enemies and %i of the villain's other cards apart and in it", (enemies, extras) => {
+    const at = enemyTiles(column, enemies, extras, true);
+    const others = at.extraTiles.length > 0 ? at.extraTiles : at.extras ? [at.extras] : [];
+    const all = [...at.rows.slots, ...others];
+    expect(at.rows.slots).toHaveLength(enemies);
+    expect(at.rows.scrolls).toBe(false);
+    expect(apart(all)).toBe(true);
+    for (const slot of all) expect(inside(slot, column)).toBe(true);
+  });
+
+  it("keeps four allies in sight over the rest, with every other card a press away", () => {
+    const piles: Rect = { x: 6, y: 466, width: 92, height: 44 };
+    const at = apartPlaces(column, piles, 4, 21);
+    const allies = tileGrid(at.allies, 4, ALLY_TILE);
+    expect(allies.scrolls).toBe(false);
+    const groups = restTiles(at.rest, [{ kind: "upgrade", count: 21 }], true, true);
+    if (groups.mode !== "groups") throw new Error("expected groups");
+    const all = [...allies.slots, ...groups.groups.map((group) => group.rect), at.controls!, piles];
+    expect(apart(all)).toBe(true);
+    for (const rect of all) expect(inside(rect, column)).toBe(true);
+  });
+
+  it("keeps the main scheme in sight however many side schemes stand in its row", () => {
+    const at = schemeTiles({ x: 6, y: 190, width: 363, height: 54 }, 1, 9, true);
+    expect(at.mains.slots[0]!.width).toBeGreaterThanOrEqual(110);
+    expect(at.sides.scrolls).toBe(true);
+    expect(rectsOverlap(at.mainArea, at.sideArea)).toBe(false);
   });
 });
 

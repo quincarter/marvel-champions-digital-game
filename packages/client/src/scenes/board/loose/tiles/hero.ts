@@ -10,14 +10,22 @@ import { textStyle } from "../../../../ui/theme.js";
 import { fitWrapped, McButton } from "../../../../ui/widgets.js";
 import type { BoardModel, CharacterPanel } from "../../../../view/board-model.js";
 import { dealtPileParts } from "../../../../view/dealt-pile.js";
-import type { Rect } from "../../../../view/layout.js";
+import { rectsOverlap, type Rect } from "../../../../view/layout.js";
 import { copyStackKey } from "../../../../view/loose-play-stacks.js";
 import { lerp } from "../../../../view/motion-math.js";
 import { playGroupFor } from "../../../../view/play-sheet-cards.js";
 import { PLAY_GROUPS, type PlayGroup } from "../../../../view/play-sheet.js";
 import { ringDiameterFor } from "../../../../view/team-up-layout.js";
 import { TEAM_UP_BLURB_SHORT } from "../../../../view/team-up-model.js";
-import { ALLY_TILE, playPlaces, restTiles, tileRows, TILE_GAP } from "../../../../view/tile-rows.js";
+import {
+  ALLY_TILE,
+  apartPlaces,
+  playPlaces,
+  restTiles,
+  tileGrid,
+  tileRows,
+  TILE_GAP,
+} from "../../../../view/tile-rows.js";
 import { openCardStrip } from "../../card-strip.js";
 import type { BoardDrawContext } from "../../context.js";
 import { drawDealtPile } from "../../dealt-pile.js";
@@ -75,7 +83,6 @@ export function drawTileIdentity(ctx: BoardDrawContext, rect: Rect, model: Board
 
 export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
   const { me, myPiles } = ctx.zones;
-  const { allies: allyArea, rest } = playPlaces(rect, me, myPiles);
   const stacks = new Map<PlayGroup, readonly Stack[]>(
     PLAY_GROUPS.map((kind) => [
       kind,
@@ -89,11 +96,18 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   ctx.frame.playAreaHeader.right = rect.x + rect.width;
   const tabs = new Map<string, string>();
   const allies = stacks.get("ally")!;
-  drawRow(ctx, "ally", allyArea, allies, tileRows(allyArea, allies.length, ALLY_TILE).slots, tabs);
-
-  const room = drawOwnDecks(ctx, drawControls(ctx, rest, model.myPlayArea.length), model);
   const kinds = PLAY_GROUPS.filter((kind) => kind !== "ally" && stacks.get(kind)!.length > 0);
   const others = kinds.flatMap((kind) => stacks.get(kind)!);
+  // A hero who is a whole side of the table leaves the area to the cards.
+  const apart = me !== null && !rectsOverlap(rect, me);
+  const ownParts = model.formCards.length + (model.separateDecks.length > 0 ? 2 : 0);
+  const buttons = model.myPlayArea.length < 2 ? 0 : CONTROLS;
+  const places = apart ? apartPlaces(rect, myPiles, allies.length, others.length + ownParts, buttons) : null;
+  const { allies: allyArea, rest } = places ?? playPlaces(rect, me, myPiles);
+  drawRow(ctx, "ally", allyArea, allies, (apart ? tileGrid : tileRows)(allyArea, allies.length, ALLY_TILE).slots, tabs);
+
+  const own = drawControls(ctx, rest, places?.controls ?? null, model.myPlayArea.length);
+  const room = drawOwnDecks(ctx, own, model, apart);
   if (others.length === 0) {
     if (model.myPlayArea.length === 0) drawEmpty(ctx, room);
     return;
@@ -103,6 +117,7 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
     room,
     kinds.map((kind) => ({ kind, count: stacks.get(kind)!.length })),
     !choosingAmong(ctx, cards),
+    apart,
   );
   if (layout.mode === "cards") drawRow(ctx, kinds[0]!, room, others, layout.rows.slots, tabs);
   else
@@ -110,12 +125,17 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
       drawGroupTile(ctx, at, kind, t(GROUP_NAMES[kind]), stacks.get(kind)!);
 }
 
-/** Sort, and every card in play on one sheet, in a column at the right end; returns the room they leave. */
-function drawControls(ctx: BoardDrawContext, rest: Rect, cards: number): Rect {
+/**
+ * Sort, and every card in play on one sheet: in `spot`, side by side or one over the other by its shape, or in a
+ * column at the right end. Returns the room they leave.
+ */
+function drawControls(ctx: BoardDrawContext, rest: Rect, spot: Rect | null, cards: number): Rect {
   if (cards < 2) return rest;
-  const x = rest.x + rest.width - CONTROLS;
-  const height = Math.floor((rest.height - TILE_GAP) / 2);
-  const all: Rect = { x, y: rest.y, width: CONTROLS, height };
+  const place = spot ?? { ...rest, x: rest.x + rest.width - CONTROLS, width: CONTROLS };
+  const across = place.width > place.height;
+  const all: Rect = across
+    ? { ...place, width: Math.floor((place.width - TILE_GAP) / 2) }
+    : { ...place, height: Math.floor((place.height - TILE_GAP) / 2) };
   const button = new McButton(ctx.scene, {
     kind: "secondary",
     label: t("board.playArea.allShort", { count: cards }),
@@ -125,10 +145,12 @@ function drawControls(ctx: BoardDrawContext, rest: Rect, cards: number): Rect {
   });
   ctx.frame.buttons.push(button);
   ctx.frame.focusRects.set(focusKey({ kind: "playGroup", group: "ally" }), all);
-  const sort: Rect = { ...all, y: rest.y + height + TILE_GAP };
+  const sort: Rect = across
+    ? { ...all, x: all.x + all.width + TILE_GAP }
+    : { ...all, y: all.y + all.height + TILE_GAP };
   // Its press area runs from the first rect's top to the second's: its own.
-  drawPlayAreaSort(ctx, sort, { ...sort, y: sort.y + height }, sort, t("board.hand.sortShort"), null);
-  return { ...rest, width: rest.width - CONTROLS - TILE_GAP };
+  drawPlayAreaSort(ctx, sort, { ...sort, y: sort.y + sort.height }, sort, t("board.hand.sortShort"), null);
+  return spot ? rest : { ...rest, width: rest.width - CONTROLS - TILE_GAP };
 }
 
 /** The copies of one card lie together, wherever the Sort order put them; while the game asks among them, apart. */
@@ -191,12 +213,17 @@ function drawRow(
   if (!scrolls) scroll.trackReady(0);
 }
 
-/** The hero's form cards and second decks at the left of the rest; returns the room they leave. */
-function drawOwnDecks(ctx: BoardDrawContext, rest: Rect, model: BoardModel): Rect {
+/**
+ * The hero's form cards and second decks at the left of the rest, or over it in a tall place; returns the room they
+ * leave.
+ */
+function drawOwnDecks(ctx: BoardDrawContext, whole: Rect, model: BoardModel, apart: boolean): Rect {
   const forms = model.formCards;
   const decks = model.separateDecks;
   const parts = forms.length + (decks.length > 0 ? 1 : 0);
-  if (parts === 0) return rest;
+  if (parts === 0) return whole;
+  const over = apart && whole.height > 130 && whole.height > whole.width * 0.7;
+  const rest = over ? { ...whole, height: Math.min(130, Math.round(whole.height * 0.48)) } : whole;
   const card = (rest.height - 28) / 1.4;
   const each = Math.min(
     (rest.width * 0.55) / parts,
@@ -211,6 +238,10 @@ function drawOwnDecks(ctx: BoardDrawContext, rest: Rect, model: BoardModel): Rec
       pile: drawBarePile,
       discardName: t("board.pile.loose.used"),
     });
+  if (over) {
+    const y = rest.y + rest.height + TILE_GAP;
+    return { ...whole, y, height: whole.y + whole.height - y };
+  }
   const x = rest.x + width + TILE_GAP;
   return { ...rest, x, width: Math.max(0, rest.x + rest.width - x) };
 }

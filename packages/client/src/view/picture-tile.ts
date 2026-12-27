@@ -70,7 +70,7 @@ const overlaps = (a: Rect, b: Rect): boolean =>
 
 export const plateWidth = (words: string): number => Math.ceil(words.length * PLATE_CHAR) + 8;
 
-const chipWidth = (stat: PictureTileInput["stats"][number], labelled: boolean): number =>
+export const chipWidth = (stat: PictureTileInput["stats"][number], labelled: boolean): number =>
   Math.ceil(((labelled ? stat.label.length + 0.6 : 0) + stat.value.length + (stat.extra?.length ?? 0)) * CHIP_CHAR) + 7;
 
 /** The stats side by side, else one under another, else their numbers alone. None is ever left out. */
