@@ -11,6 +11,7 @@ import {
   inspecting,
   interruptOpen,
   manualPhase,
+  phaseFocus,
   rect,
   shown,
   toStart,
@@ -43,6 +44,7 @@ test("a villain phase by pad alone", async ({ page }) => {
   expect((await facts(page)).hand, "nothing was drawn").toBe(asked.hand);
 
   await defenderAsked(page);
+  expect(await phaseFocus(page), "the ring is on the question").toBe("option:decline");
   const hero = await gameFacts<string>(page, "(s) => s.game.players[0].identity.instanceId");
   const ways = { up: PAD.up, down: PAD.down, left: PAD.left, right: PAD.right } as const;
   const picking = await facts(page);

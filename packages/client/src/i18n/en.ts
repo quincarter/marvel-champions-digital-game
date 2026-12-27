@@ -2079,6 +2079,7 @@ export const en = {
   "villain.steps.noOne": "No one",
   "villain.steps.whoDefends": "{attack}: {n}. Who defends?",
   "villain.steps.plusBoost": "{atk} + {n} boost",
+  "villain.steps.otherTakes": "{name} takes {n}",
   "villain.steps.takes": "take {n}",
   "villain.steps.range": "{low} to {high}",
   "villain.steps.takesDefeated": "defeated, {n}",

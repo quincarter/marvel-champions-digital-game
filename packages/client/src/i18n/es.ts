@@ -2111,6 +2111,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "villain.steps.noOne": "Nadie",
   "villain.steps.whoDefends": "{attack}: {n}. ¿Quién defiende?",
   "villain.steps.plusBoost": "{atk} + {n} de Aumento",
+  "villain.steps.otherTakes": "{n} de daño a {name}",
   "villain.steps.takes": "{n} de daño",
   "villain.steps.range": "{low} a {high}",
   "villain.steps.takesDefeated": "cae, {n}",

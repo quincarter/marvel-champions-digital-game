@@ -140,9 +140,11 @@ export function takesWords(option: DefendOptionView): string {
   const range = option.damageRange;
   if (!range) return t("villain.steps.noDamage");
   const { low, high } = range;
-  const after = option.damageTo === null ? option.hpAfterRange : null;
-  if (!after || after.low > 0)
-    return t("villain.steps.takes", { n: low === high ? low : t("villain.steps.range", { low, high }) });
+  const n = low === high ? low : t("villain.steps.range", { low, high });
+  // Sent elsewhere, the damage and the health read are the other card's.
+  if (option.damageTo !== null) return t("villain.steps.otherTakes", { name: option.damageTo, n });
+  const after = option.hpAfterRange;
+  if (!after || after.low > 0) return t("villain.steps.takes", { n });
   return t(after.high <= 0 ? "villain.steps.takesDefeated" : "villain.steps.takesMayFall", {
     n: low === high ? low : `${low}–${high}`,
   });

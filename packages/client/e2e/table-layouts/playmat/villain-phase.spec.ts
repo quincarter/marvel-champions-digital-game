@@ -17,6 +17,7 @@ import {
   inspecting,
   interruptOpen,
   manualPhase,
+  phaseFocus,
   rect,
   shown,
   stops,
@@ -149,7 +150,7 @@ for (const size of [
 
       await defenderAsked(page);
       const asked = await facts(page);
-      await walk("option:decline");
+      expect(await phaseFocus(page), "the ring is on the question").toBe("option:decline");
       await walk(`option:${await gameFacts<string>(page, "(s) => s.game.players[0].identity.instanceId")}`);
       expect(await facts(page), "moving the ring picks nothing").toEqual(asked);
       await page.keyboard.press("Space");

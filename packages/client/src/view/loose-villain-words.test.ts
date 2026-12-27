@@ -78,6 +78,11 @@ describe("the question who defends", () => {
     expect(takes(2, 5, { low: -2, high: 1 })).toBe("may fall, 2–5");
   });
 
+  it("names the card the damage was sent to, never the defender", () => {
+    const sent = { damageRange: { low: 2, high: 2 }, hpAfterRange: { low: 0, high: 0 }, damageTo: "Hydra Mercenary" };
+    expect(takesWords(sent as unknown as DefendOptionView)).toBe("Hydra Mercenary takes 2");
+  });
+
   it("holds the attack and its number on one line", () => {
     expect(whoDefendsWords("Rhino attacks You", { baseAtk: 2, facedownCount: 1 })).toBe(
       "Rhino attacks You: 2 + 1 boost. Who defends?",

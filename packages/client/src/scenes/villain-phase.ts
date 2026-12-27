@@ -294,6 +294,7 @@ import { type BoostSpotlight, boostSpotlightAt, type SpotlightTiming } from "../
 import type { SessionState } from "../store/session-store.js";
 import { openPauseOverTable } from "./extra-input.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
+import { inputDevice } from "../platform/input-device.js";
 import { currentKeyboardHand } from "./board/input.js";
 import { boardKeyActionOf, typingInTextField } from "../view/keyboard-intent.js";
 import { eventOnce } from "../view/event-once.js";
@@ -577,6 +578,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   #inlineShown: InlineShown | null = null;
   /** The same for the step panel's question who defends. */
   #defendShown: InlineShown | null = null;
+  /** A key was pressed here after the mouse last moved or pressed: the ring is what this player follows. */
+  #byKeys = false;
   /** PEEK AT TABLE on a phone or tablet in portrait (P3): the board's tabs show, the phase keeps a banner. */
   #peeking = false;
   /** The choice whose cost warning already brought the panel out of a peek. */
@@ -779,6 +782,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     });
     // F1-F4, the docked table's team rail View (#1237): the table's own keys are held while this phase is up.
     const firstDelivery = eventOnce();
+    for (const event of ["pointermove", "pointerdown"]) this.input.on(event, () => (this.#byKeys = false));
+    this.input.keyboard?.on("keydown", () => (this.#byKeys = true));
     this.input.keyboard?.on("keydown", (event: KeyboardEvent) => {
       if (!firstDelivery(event) || blocked() || typingInTextField(event) || this.#spotlight !== null) return;
       const shortcut = boardKeyActionOf(event, currentKeyboardHand());
@@ -1590,6 +1595,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     return (
       choice.prompt.kind === "declareDefender" &&
       choice.playerId === perspectiveId &&
+      // In a room the perspective follows whoever must act, a teammate included.
+      !this.#heldChoice() &&
       this.#stepsShape("band") !== null &&
       game !== null &&
       this.#defendFitsSteps(game)
@@ -4508,6 +4515,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       defending && choice ? defendChoiceViewOf(game, choice, gameDeps(), viewer, picked ? [picked] : []) : null;
     if (defending && !defend) return false;
     this.#presentation = kind;
+    const newDefend = defend !== null && !!choice && this.#defendShown?.choiceId !== choice.choiceId;
     if (defend && choice) this.#defendShown = inlineShownFor(this.#defendShown, choice.choiceId, this.time.now);
 
     const pause = this.#shownPause();
@@ -4877,6 +4885,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       ].filter((key, index, all) => all.indexOf(key) === index),
       stops,
     );
+    // No press brought the question up, so a ring would otherwise be gone, or still on Skip.
+    if (newDefend && choices[0] && !this.#heldChoice() && (this.#byKeys || inputDevice().mode === "pad"))
+      this.#route?.focusKey(choices[0].key);
     if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcVillainPhaseDebug?: unknown }).__mcVillainPhaseDebug = {
         continueRect: () => null,

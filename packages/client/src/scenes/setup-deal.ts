@@ -630,6 +630,7 @@ export class SetupDealScene extends Phaser.Scene {
     this.#stripMeasured = false;
 
     const mode = this.#table?.mode() ?? "screen";
+    if (mode === "screen") setThemeSlot(SCENES.setupDeal, null);
     // The chosen layout's code is on its way: neither presentation yet.
     if (mode === "pending") return;
     if (mode === "table") {
