@@ -38,7 +38,7 @@ import { roomState } from "../../../platform/room.js";
 import { barHoldsRoom, turnRingOn } from "../../../view/loose-online.js";
 import { inRoomGame } from "../../../view/whose-turn.js";
 import { seatOfPlayerIn } from "../../../live/room-state.js";
-import { drawTurnRing } from "./turn-ring.js";
+import { drawTurnOutline, drawTurnRing } from "./turn-ring.js";
 import { skewPath } from "./schemes.js";
 
 const LIGHT = surface.paperOnInk.hex;
@@ -67,7 +67,9 @@ export function drawLooseTeam(ctx: BoardDrawContext, rect: Rect, model: BoardMod
   });
   if (ring !== "card" && ring !== null) return;
   const card = ring === "card" ? ctx.frame.hitRects.get(model.me.instanceId) : undefined;
-  drawTurnRing(ctx.scene, card ?? null, card ? turnOf : null, ctx.scene.children.list.length);
+  const side = card && ctx.frame.sideShapes.get(model.me.instanceId);
+  if (side) drawTurnOutline(ctx.scene, side, turnOf);
+  else drawTurnRing(ctx.scene, card ?? null, card ? turnOf : null, ctx.scene.children.list.length);
 }
 
 function drawTag(
