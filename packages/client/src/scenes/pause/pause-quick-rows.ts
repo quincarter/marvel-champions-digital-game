@@ -46,6 +46,11 @@ export interface QuickHost {
   /** "Move to another device" (#886), null unless this device holds a seat in a room that can move it. */
   seatMoveLabel(): string | null;
   openSeatMove(): void;
+  /** Each says what it is set to, and changes with a press. */
+  darkModeLabel(): string;
+  flipDarkMode(): void;
+  languageLabel(): string;
+  openLanguage(): void;
 }
 
 /** Other words a player might search Pause's Reference rows by. Searched, never drawn. */
@@ -59,6 +64,8 @@ export const REFERENCE_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
   stats: ["record", "wins", "losses", "win rate"],
   manualAdjust: ["fix", "edit", "change", "override", "health", "threat", "counters", "bug", "misclick"],
   music: ["songs", "soundtrack", "jukebox", "player"],
+  darkMode: ["light", "theme", "colors", "night"],
+  language: ["spanish", "english", "español", "card art"],
   report: ["bug", "feedback", "issue", "wrong ruling", "problem"],
   controls: ["controller", "gamepad", "keyboard", "shortcuts", "buttons"],
 };
@@ -143,6 +150,21 @@ export function quickEntriesOf(host: QuickHost, game: SessionState["game"]): rea
       detail: t("pause.q.report.detail"),
       compact: true as const,
       open: () => host.openLauncher(SCENES.reportIssue),
+    },
+    // A phone's looser tables have no room for these beside the menu button (#659).
+    {
+      id: "darkMode",
+      title: host.darkModeLabel(),
+      detail: t("settings.darkMode.detail"),
+      compact: true as const,
+      open: () => host.flipDarkMode(),
+    },
+    {
+      id: "language",
+      title: host.languageLabel(),
+      detail: t("settings.cardLanguage.detail"),
+      compact: true as const,
+      open: () => host.openLanguage(),
     },
     // The live room's link (#876), only while one is open: a compact cell beside Music and Report.
     ...(host.watchLinkShown()

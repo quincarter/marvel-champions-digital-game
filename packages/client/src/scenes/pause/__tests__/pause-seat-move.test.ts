@@ -35,6 +35,8 @@ describe("Pause's Move to another device", () => {
         logExpanded: () => false,
         seatMoveLabel: () => label,
         missionGuide: () => null,
+        darkModeLabel: () => "",
+        languageLabel: () => "",
         openSeatMove: () => (opened += 1),
       }) as unknown as QuickHost;
     expect(quickEntriesOf(host(null), null).some((row) => row.id === "seat-move")).toBe(false);
@@ -42,5 +44,28 @@ describe("Pause's Move to another device", () => {
     expect(row?.title).toBe("Move to another device");
     row?.open?.();
     expect(opened).toBe(1);
+  });
+});
+
+describe("Pause on a phone, whose table has no room for these buttons", () => {
+  it("has dark mode, language, music and report in reach without opening Reference", () => {
+    const asked: string[] = [];
+    const host = {
+      roomChat: () => false,
+      showHandLabel: () => null,
+      manualAdjustOn: () => false,
+      watchLinkShown: () => false,
+      logExpanded: () => false,
+      seatMoveLabel: () => null,
+      missionGuide: () => null,
+      darkModeLabel: () => "Dark: off",
+      flipDarkMode: () => asked.push("dark"),
+      languageLabel: () => "Language: EN",
+      openLanguage: () => asked.push("language"),
+      openLauncher: () => asked.push("launcher"),
+    } as unknown as QuickHost;
+    const rows = quickEntriesOf(host, null).filter((row) => row.compact);
+    for (const id of ["darkMode", "language", "music", "report"]) rows.find((row) => row.id === id)?.open?.();
+    expect(asked).toEqual(["dark", "language", "launcher", "launcher"]);
   });
 });

@@ -106,6 +106,11 @@ export class PauseOverlay extends Phaser.Scene {
       page: () => this.#page?.element ?? null,
       search: () => this.#search,
       quickOpen: () => this.#composed?.model.quick.toggle.open ?? false,
+      stopRect: (stop) => {
+        const page = this.#page;
+        const rect = page && focusStopsOf(page.element, (target) => page.region.rectOf(target)).get(stop)?.rect;
+        return (typeof rect === "function" ? rect() : rect) ?? null;
+      },
     });
     this.#glyphs = new ControlGlyphs(this, () => this.#draw());
     // The watch link appearing (or going) while Pause is up adds or drops its item (#876); so does a Show my hand change.

@@ -4,20 +4,26 @@
  * page and draws its model; this answers the page's `mc-pause` events.
  */
 import Phaser from "phaser";
+import { artLanguageNow } from "../../art/art-source.js";
+import { availableCardLanguages } from "../../art/card-language.js";
 import { withLevel, type GuideLevel } from "../../guide/guide-prefs.js";
 import { guidePrefs, setGuidePrefs } from "../../guide/guide-store.js";
 import { t } from "../../i18n/translate.js";
 import { liveStatus } from "../../platform/live-watch.js";
+import { inputDevice } from "../../platform/input-device.js";
 import { roomState } from "../../platform/room.js";
 import type { CoHostsSent } from "../../view/host-handover-model.js";
 import { roomPasswordDialog } from "../room-password.js";
 import type { SeatMoveSheetData } from "../../view/seat-move-model.js";
+import { overlays } from "../../services/overlays.js";
 import { appSession } from "../../session.js";
 import { concedeGame } from "./concede-game.js";
 import type { McPausePage } from "../../views/pause/mc-pause-page/McPausePage.js";
 import type { PauseEventDetail, PauseMenuId } from "../../components/pause/shared/pause-events.types.js";
 import { concedeRouteOf } from "../../view/competitive-concede.js";
 import { copyWatchLink, pauseWatchLinkOf } from "../../view/live-watch-ui.js";
+import { languageCodeOf, languagePopupMode } from "../../view/language-button.js";
+import type { Rect } from "../../view/layout.js";
 import type { PauseSearchSession } from "../../view/pause-search.js";
 import type { RulesEntry } from "../../view/rules-reference.js";
 import { nextGuidePrefsAfterRow, nextSettingsAfterCardSize, type GuideRowInfo } from "../../view/settings-rows.js";
@@ -55,6 +61,8 @@ export interface PauseSceneApi {
   search(): PauseSearchSession | null;
   /** Whether the Reference toggle is open in what the page shows now. */
   quickOpen(): boolean;
+  /** Where a stop of the page is on screen, for a list that hangs from it. */
+  stopRect(stop: string): Rect | null;
 }
 
 /** The overlays Save & quit and Play the tutorial close before they leave the game. */
@@ -133,6 +141,14 @@ export class PauseActions {
     flipShowHand: () => flipShowHand(),
     seatMoveLabel: () => seatMoveLabelOf(),
     openSeatMove: () => this.#openSeatMove(),
+    darkModeLabel: () => t(appSession().settings.darkMode ? "pause.darkMode.on" : "pause.darkMode.off"),
+    flipDarkMode: () => {
+      const session = appSession();
+      session.settings = { ...session.settings, darkMode: !session.settings.darkMode };
+      this.#api.draw();
+    },
+    languageLabel: () => t("pause.language", { code: languageCodeOf(artLanguageNow()) }),
+    openLanguage: () => this.#openLanguage(),
   };
 
   readonly #settingsHost: SettingsActionHost;
@@ -343,6 +359,16 @@ export class PauseActions {
   #openSeatMove(): void {
     const sheet = seatMoveSheetOf();
     if (sheet !== null) this.#launchOver(SCENES.seatMove, { sheet } satisfies SeatMoveSheetData);
+  }
+
+  #openLanguage(): void {
+    const anchor = this.#api.stopRect("quick:language");
+    if (!anchor) return;
+    overlays.toggleLanguage({
+      mode: languagePopupMode(availableCardLanguages().length),
+      anchor,
+      focused: !inputDevice().mouseMoving,
+    });
   }
 
   #enterPassword(): void {

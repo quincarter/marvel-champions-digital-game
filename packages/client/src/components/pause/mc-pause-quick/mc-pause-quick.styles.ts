@@ -13,10 +13,11 @@ export const McPauseQuickStyles = [
   css`
     .line {
       display: flex;
+      flex-wrap: wrap;
       gap: 8px;
     }
     .line > * {
-      flex: 1 1 0;
+      flex: 1 1 95px;
       min-width: 0;
     }
     .toggle {
