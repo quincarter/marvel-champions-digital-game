@@ -104,12 +104,17 @@ import { drawTeamUpBlurb, drawTeamUpRing } from "./team-up-badge.js";
 import { drawStatChip } from "./stat-chip.js";
 import { drawTuckedRow } from "./tucked-row.js";
 
+/** A phone held sideways: a side lower than this has no height to spare. */
+const SHORT_SIDE = 420;
+
 export interface DrawSideOptions {
   readonly kind: "hero" | "villain";
   /** The seat this side is the identity of: its Team-Up rings and blurb. */
   readonly playerId?: PlayerId;
   /** The hero's stats (THW, ATK, REC and DEF) are drawn somewhere else: the side draws none. */
   readonly statsElsewhere?: boolean;
+  /** The height of picture kept free under the corner tag, for what the board lays there. */
+  readonly keepPicture?: number;
   /** Word chips among several villains ("ACTIVE", "ORDER 2"), shown with the status pills. */
   readonly leadChips?: readonly LeadChip[];
   /** The facedown encounter cards dealt to this seat, piled in the side's top inner corner. */
@@ -191,14 +196,18 @@ export function drawSide(
   const pillRoom =
     low && options.dealt?.length ? Math.min(info.width, sidePileParts(side).rect.x - 6 - info.x) : info.width;
   // Two rows of statuses on a low side need the tag's place, and matter more.
-  const crowded = low && pills.reduce((sum, pill) => sum + pill.words.length * 8 + 23, 0) > pillRoom;
+  // On the hero's they stand clear of the first player token, which reaches down beside them.
+  const besideToken = pillRoom - (low ? Math.max(0, tokenRoom - (info.x - rect.x)) : 0);
+  const crowded = low && pills.reduce((sum, pill) => sum + pill.words.length * 8 + 23, 0) > besideToken;
   const tag = crowded ? null : drawCornerTag(ctx, side, sideTagOf(panel.subtitle, kind), dim, tokenRoom, low);
   const pile = sidePileParts(side, tag);
   // Nothing is written beside the pile: it would run under it, and lose its presses to it.
   const pileFoot = options.dealt?.length ? pile.rect.y + pile.rect.height : 0;
   // Over a low side the notes reach the corner where the first player token lies; its few statuses stand beside it.
   const tokenFoot = low && !crowded ? rect.y + tokenRoom : 0;
-  const ceiling = Math.max(tag ? tag.y + tag.height : rect.y, pileFoot, tokenFoot) + 4;
+  const tagFoot = tag ? tag.y + tag.height : rect.y;
+  ctx.frame.sideTagFeet.set(id, tagFoot);
+  const ceiling = Math.max(tagFoot + (options.keepPicture ?? 0), pileFoot, tokenFoot) + 4;
 
   const tiles = options.statsElsewhere ? [] : panel.stats.filter((tile) => tile.label !== "HP");
   const usual = sideSizes(
@@ -236,7 +245,9 @@ export function drawSide(
   const rings = ctx.teamUpRings;
   const seatBadges = (options.playerId && rings?.byPlayer.get(options.playerId)) || [];
 
-  const size = crowded ? SMALL_PILL : PILL_SIZE;
+  // Three statuses at full size would take the picture that is kept free.
+  const size =
+    crowded || (options.keepPicture && pills.length > 2 && rect.height < SHORT_SIDE) ? SMALL_PILL : PILL_SIZE;
   // Beside a pile more than two would each take a row, and there is no height for three.
   const pillWidth = pillRoom < info.width && pills.length > 2 ? Math.floor((pillRoom - size.gap) / 2) : pillRoom;
   const captions = pills.map((pill) => {
@@ -248,8 +259,8 @@ export function drawSide(
   const flow = flowPills(
     captions.map((caption) => Math.ceil(caption.width) + size.pad),
     pillRoom,
-    // Two rows reach up beside the first player token in the outer corner.
-    crowded ? "right" : align,
+    // On a low side they reach up beside the first player token in the hero's outer corner.
+    low ? "right" : align,
     size,
   );
 
@@ -300,7 +311,8 @@ export function drawSide(
     const chip: Rect = inRow
       ? plan.more.rect
       : { ...plan.more.rect, x: align === "left" ? info.x : info.x + info.width - 48, width: 48 };
-    drawMoreBox(scene, chip, plan.more.count, dim);
+    // An ability ready to use is never only a number among the notes.
+    drawMoreBox(scene, chip, plan.more.count, dim, plan.folded.includes("ability"));
     // Taller to a finger than it is drawn: a low side's row of chips is no height for a press.
     const press: Rect = inRow ? { x: chip.x - 6, y: chip.y - 18, width: chip.width + 12, height: 40 } : chip;
     moreTap = moreTarget(ctx, press, id, plan.folded, blocks);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formFactorFor, rectsOverlap, type LayoutOptions, type Rect } from "../../view/layout.js";
 import { transportLayout } from "../../view/replay-transport-model.js";
-import { apartPlaces, enemyTiles } from "../../view/tile-rows.js";
+import { apartPlaces, controlsRoom, enemyTiles } from "../../view/tile-rows.js";
 import { isPlayed, LAYOUT_CASES } from "../layout-cases.js";
 import type { PlaceInput } from "../table-layout.js";
 import { smallZones } from "./phone-zones.js";
@@ -47,7 +47,7 @@ describe.each(PHONES)("both faces on a phone: %s", (_name, width, height) => {
     const { chrome, tabs, playArea, myPiles, hand, actionBar, team, threat, enemies, encounter } = at.zones;
     const { hero, villain } = at.sides!;
     expect(tabs).toBeNull();
-    const own = apartPlaces(playArea!, myPiles!, 4, 21, 46);
+    const own = apartPlaces(playArea!, myPiles!, 4, 21, controlsRoom(playArea!, true).width);
     const table = {
       "hero numbers": hero.info,
       "villain numbers": villain.info,

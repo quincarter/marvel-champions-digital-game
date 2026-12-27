@@ -158,7 +158,8 @@ function sideways({ area, viewport, options }: PlaceInput): PlacedZones {
   // It gives way, down to its cards' names, to the rows an open villain phase or a turn banner squeezes.
   const spare = bottom - top - ROWS_KEEP;
   const twoRows = bottom - top - TWO_ROWS_KEEP >= HAND_LEAST;
-  const handLeast = twoRows ? HAND_LEAST : clamp(HAND_LEAST, bottom - top - SHARED_KEEP, HAND_KEEP);
+  // Never lower than the buttons beside it, which would lie over the row above.
+  const handLeast = Math.max(strip, twoRows ? HAND_LEAST : clamp(HAND_LEAST, bottom - top - SHARED_KEEP, HAND_KEEP));
   const handHeight = Math.max(handLeast, Math.min(scaledHand(usualHand, scaleOf(options), area.height, 0.28), spare));
   const hand: Rect = {
     x: handLeft,

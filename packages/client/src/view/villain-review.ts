@@ -80,8 +80,12 @@ export function reviewHandleRect(viewport: Rect, top: number, bottom: number): R
 /** Below this much of the play area in view, the handle hides until the table scrolls back to it. */
 const MIN_PLAY_BAND = 80;
 
-/** What a side's corner tag takes of its top, at two lines. */
-const SIDE_TAG_ROOM = 48;
+/** The least of a villain's picture the handle takes: one press for a thumb. */
+const SIDE_HANDLE = 44;
+/** What a villain drawn as a side leaves free under his tag while the handle shows: his notes fold away sooner. */
+export const SIDE_HANDLE_ROOM = SIDE_HANDLE + 16;
+/** Lower than this the handle names the round alone. */
+export const SHORT_HANDLE = 150;
 
 /**
  * The height the handle centers on: level with the play area (the owner, 2026-10-14), but only the part of it inside
@@ -95,13 +99,13 @@ const SIDE_TAG_ROOM = 48;
 export function reviewHandleBand(
   playArea: Rect | null,
   tableWindow: Rect,
-  villain?: { readonly side: TableSide; readonly stackTop: number },
+  villain?: { readonly side: TableSide; readonly stackTop: number; readonly tagFoot: number },
 ): { readonly top: number; readonly bottom: number } | null {
   const windowBottom = tableWindow.y + tableWindow.height;
   if (villain && playArea && villain.side.rect.y + villain.side.rect.height > playArea.y) {
-    const top = Math.max(villain.side.rect.y + SIDE_TAG_ROOM, tableWindow.y);
+    const top = Math.max(villain.tagFoot + 8, tableWindow.y);
     const bottom = Math.min(villain.stackTop - 8, windowBottom);
-    return bottom - top >= MIN_PLAY_BAND ? { top, bottom } : null;
+    return bottom - top >= SIDE_HANDLE ? { top, bottom } : null;
   }
   if (!playArea) return { top: tableWindow.y, bottom: windowBottom };
   const top = Math.max(playArea.y, tableWindow.y);

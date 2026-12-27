@@ -271,9 +271,32 @@ export interface OwnPlaces {
 /** What the rest needs beside the allies once it is folded, and the lowest a group's tile stands under them. */
 const GROUPS_WIDTH = 180;
 /** The narrowest they stand while the allies need the room, and what they weigh in a column. */
-const GROUPS_LEAST = 128;
+const GROUPS_LEAST = 113;
 const GROUPS_HEIGHT = 100;
 const GROUP_FLOOR = 54;
+
+/** The two buttons over all your cards, one over the other where the row is high enough and else side by side. */
+export const CONTROLS = 46;
+const LEAST_CONTROL = 28;
+/** With the allies in the row too, a lower one than this wide has room for "All" alone: its sheet still shows every card. */
+const BOTH_CONTROLS = 300;
+
+export interface ControlsRoom {
+  readonly width: number;
+  /** Sort stands beside "All". */
+  readonly sort: boolean;
+}
+
+/** What the buttons take at the end of a row of the player's cards, with the allies in it or not. */
+export function controlsRoom(row: Rect, withAllies: boolean): ControlsRoom {
+  if (row.height >= LEAST_CONTROL * 2 + TILE_GAP) return { width: CONTROLS, sort: true };
+  return withAllies && row.width < BOTH_CONTROLS
+    ? { width: CONTROLS, sort: false }
+    : { width: CONTROLS * 2 + TILE_GAP, sort: true };
+}
+
+/** Lower than this, a place cannot hold the allies over the rest whatever its width. */
+const COLUMN_LEAST = GROUP_FLOOR * 2 + TILE_GAP;
 
 /**
  * A column has the allies over the rest and the piles in its foot; a row has them side by side with the piles at its
@@ -298,13 +321,15 @@ export function apartPlaces(
   const controls = atFoot ? { ...piles, x, width: right - x } : buttons > 0 ? { ...playArea, x, width: buttons } : null;
   if (allies === 0) return { allies: { ...room, width: 0, height: 0 }, rest: room, controls };
   if (rest === 0) return { allies: room, rest: { ...room, y: room.y + height, height: 0 }, controls };
-  if (!isColumn(room)) {
+  if (!isColumn(room) || height < COLUMN_LEAST) {
     const wanted = allies * ALLY_TILE.minWidth * 1.2;
     // Past a tile for each group and the two buttons, the rest has all it needs (`restTiles`).
     const share = wanted / (wanted + Math.min(rest * SMALL_TILE.minWidth, GROUPS_WIDTH));
     // Every ally in sight comes first here too, down to the least the rest can fold to.
+    const every = allies * (ALLY_TILE.minWidth + TILE_GAP) - TILE_GAP;
     const others = Math.min(rest * (SMALL_TILE.minWidth + TILE_GAP) - TILE_GAP, GROUPS_LEAST);
-    const least = Math.min(allies * (ALLY_TILE.minWidth + TILE_GAP) - TILE_GAP, width - TILE_GAP - others);
+    // One whole tile, however narrow the row.
+    const least = Math.max(Math.min(every, width - TILE_GAP - others), ALLY_TILE.minWidth);
     const most = Math.min((width - TILE_GAP) * 0.62, width - TILE_GAP - Math.min(others, SMALL_TILE.minWidth));
     const wide = Math.round(Math.max(least, Math.min(most, (width - TILE_GAP) * Math.max(0.25, share))));
     const after = room.x + wide + TILE_GAP;

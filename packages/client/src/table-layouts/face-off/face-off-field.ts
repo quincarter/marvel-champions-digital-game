@@ -44,10 +44,14 @@ export function drawFaceOffField(scene: Phaser.Scene, layout: BoardLayout, area:
   dots(scene, area);
   // On a table that scrolls the bands move with their cards, and what is asked for is only the pinned strips over them.
   if (!facing || layout.scrollY > 0) return;
+  // A low phone has your cards and the villain's side by side in one row: each band ends where the other's begins.
+  const beside = zones.playArea?.y === zones.enemies?.y ? zones.playArea : null;
+  const meet = beside ? beside.x + beside.width + 3 : null;
   const band = (rect: Rect | null, color: number, leansIn: "top" | "foot"): void => {
     if (!rect || !sides) return;
-    const left = sides.hero.rect.x + sides.hero.rect.width - sides.hero.lean.by * 0.7;
-    const right = sides.villain.rect.x + sides.villain.lean.by * 0.7;
+    const mine = rect === zones.playArea;
+    const left = (!mine && meet) || sides.hero.rect.x + sides.hero.rect.width - sides.hero.lean.by * 0.7;
+    const right = (mine && meet) || sides.villain.rect.x + sides.villain.lean.by * 0.7;
     const cut = (right - left) * 0.03;
     const [y, foot] = [rect.y - 5, rect.y + rect.height + 5];
     const [top, low] = leansIn === "top" ? [cut, 0] : [0, cut];

@@ -20,6 +20,8 @@ import { TEAM_UP_BLURB_SHORT } from "../../../../view/team-up-model.js";
 import {
   ALLY_TILE,
   apartPlaces,
+  CONTROLS,
+  controlsRoom,
   playPlaces,
   restTiles,
   tileGrid,
@@ -40,11 +42,6 @@ import { drawPictureTile } from "./picture-tile.js";
 /** The first player token lies over the hero's top right corner, clear of the numbers at the left. */
 const TOKEN = 30;
 const LEAST_RING = 26;
-const CONTROLS = 46;
-/** Under this the two controls stand side by side. */
-const LEAST_CONTROL = 28;
-const controlsWidth = (height: number): number =>
-  height >= LEAST_CONTROL * 2 + TILE_GAP ? CONTROLS : CONTROLS * 2 + TILE_GAP;
 const RING_CLEAR = { top: 24, foot: 42 } as const;
 
 export function drawTileIdentity(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
@@ -112,12 +109,13 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   // A hero who is a whole side of the table leaves the area to the cards.
   const apart = me !== null && !rectsOverlap(rect, me);
   const ownParts = model.formCards.length + (model.separateDecks.length > 0 ? 2 : 0);
-  const buttons = model.myPlayArea.length < 2 ? 0 : controlsWidth(rect.height);
+  const controls = controlsRoom(rect, apart);
+  const buttons = model.myPlayArea.length < 2 ? 0 : controls.width;
   const places = apart ? apartPlaces(rect, myPiles, allies.length, others.length + ownParts, buttons) : null;
   const { allies: allyArea, rest } = places ?? playPlaces(rect, me, myPiles);
   drawRow(ctx, "ally", allyArea, allies, (apart ? tileGrid : tileRows)(allyArea, allies.length, ALLY_TILE).slots, tabs);
 
-  const own = drawControls(ctx, rest, places?.controls ?? null, model.myPlayArea.length);
+  const own = drawControls(ctx, rest, places?.controls ?? null, model.myPlayArea.length, controls.sort);
   const room = drawOwnDecks(ctx, own, model, apart);
   if (others.length === 0) {
     if (model.myPlayArea.length === 0) drawEmpty(ctx, room);
@@ -140,14 +138,16 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
  * Sort, and every card in play on one sheet: in `spot`, side by side or one over the other by its shape, or in a
  * column at the right end. Returns the room they leave.
  */
-function drawControls(ctx: BoardDrawContext, rest: Rect, spot: Rect | null, cards: number): Rect {
+function drawControls(ctx: BoardDrawContext, rest: Rect, spot: Rect | null, cards: number, both: boolean): Rect {
   if (cards < 2) return rest;
-  const width = controlsWidth(rest.height);
+  const { width } = controlsRoom(rest, false);
   const place = spot ?? { ...rest, x: rest.x + rest.width - width, width };
   const across = place.width > CONTROLS;
-  const all: Rect = across
-    ? { ...place, width: Math.floor((place.width - TILE_GAP) / 2) }
-    : { ...place, height: Math.floor((place.height - TILE_GAP) / 2) };
+  const all: Rect = !both
+    ? place
+    : across
+      ? { ...place, width: Math.floor((place.width - TILE_GAP) / 2) }
+      : { ...place, height: Math.floor((place.height - TILE_GAP) / 2) };
   const button = new McButton(ctx.scene, {
     kind: "secondary",
     label: t("board.playArea.allShort", { count: cards }),
@@ -157,6 +157,7 @@ function drawControls(ctx: BoardDrawContext, rest: Rect, spot: Rect | null, card
   });
   ctx.frame.buttons.push(button);
   ctx.frame.focusRects.set(focusKey({ kind: "playGroup", group: "ally" }), all);
+  if (!both) return rest;
   const sort: Rect = across
     ? { ...all, x: all.x + all.width + TILE_GAP }
     : { ...all, y: all.y + all.height + TILE_GAP };

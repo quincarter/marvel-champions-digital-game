@@ -1836,17 +1836,19 @@ export function drawAttachmentThumb(
 }
 
 /** "+2": the attachments the card has no room to picture; a tap opens them. */
-export function drawMoreBox(scene: Phaser.Scene, rect: Rect, count: number, dim: number): void {
+/** `ready`: an ability ready to use is among what it stands for, which its gold and arrow say. */
+export function drawMoreBox(scene: Phaser.Scene, rect: Rect, count: number, dim: number, ready = false): void {
   const g = scene.add.graphics();
-  g.fillStyle(surface.ink.hex, 0.92 * dim).fillRect(rect.x, rect.y, rect.width, rect.height);
+  if (ready) g.fillStyle(signal.caution.hex, dim).fillRect(rect.x, rect.y, rect.width, rect.height);
+  else g.fillStyle(surface.ink.hex, 0.92 * dim).fillRect(rect.x, rect.y, rect.width, rect.height);
   g.lineStyle(1.5, signal.caution.hex, dim).strokeRect(rect.x, rect.y, rect.width, rect.height);
   label(
     scene,
     rect.x + rect.width / 2,
     rect.y + rect.height / 2,
-    `+${count}`,
+    `${ready ? "▶" : ""}+${count}`,
     typeRole.label,
-    surface.paper.hex,
+    ready ? surface.inkOnHue.hex : surface.paper.hex,
     dim,
   ).setOrigin(0.5);
 }

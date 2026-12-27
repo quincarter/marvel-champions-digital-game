@@ -189,7 +189,14 @@ import {
 import { sameSeatNote, type VillainSeatNote } from "../view/villain-seat-note.js";
 import { drawCompactIdentity } from "./board/compact-identity.js";
 import { sameHandTags, type VillainHandTag } from "../view/villain-hand-tags.js";
-import { REVIEW_HANDLE_WIDTH, reviewHandleBand, reviewHandleRect, showReviewHandle } from "../view/villain-review.js";
+import {
+  REVIEW_HANDLE_WIDTH,
+  SHORT_HANDLE,
+  SIDE_HANDLE_ROOM,
+  reviewHandleBand,
+  reviewHandleRect,
+  showReviewHandle,
+} from "../view/villain-review.js";
 import { eventsBeforePhase, sameFacedown, withFacedownHeld, type TableHold } from "../view/villain-replay.js";
 import { holdTableGame, tableGame } from "../view/table-game.js";
 import type { SessionState } from "../store/session-store.js";
@@ -3293,7 +3300,15 @@ export class BoardScene extends Phaser.Scene {
     if (sides && villain) {
       // One of several says which it is, as his panel does.
       const among = model.villains.length > 1 && model.villains.find((v) => v.panel.instanceId === villain.instanceId);
-      const options = { kind: "villain" as const, covers, ...(among ? { leadChips: villainLeadChips(among) } : {}) };
+      // Beside the play area he holds the handle that reopens the last villain phase (`reviewHandleBand`).
+      const beside = playArea !== null && sides.villain.rect.y + sides.villain.rect.height > playArea.y;
+      const keepPicture = beside && this.#reviewHandleShown() ? SIDE_HANDLE_ROOM : 0;
+      const options = {
+        kind: "villain" as const,
+        covers,
+        keepPicture,
+        ...(among ? { leadChips: villainLeadChips(among) } : {}),
+      };
       const side = plan ? sideAbove(sides.villain, plan.rect) : sides.villain;
       part("villain", () => drawSide(ctx, side, villain, options));
     }
@@ -6276,7 +6291,8 @@ export class BoardScene extends Phaser.Scene {
     const side = layout.sides?.villain;
     const id = this.#model?.villain?.instanceId;
     const stackTop = id && this.#frame.sideStackTops.get(id);
-    const villain = side && stackTop !== undefined ? { side, stackTop } : undefined;
+    const tagFoot = id && this.#frame.sideTagFeet.get(id);
+    const villain = side && stackTop && tagFoot ? { side, stackTop, tagFoot } : undefined;
     const band = reviewHandleBand(layout.zones.playArea, layout.tableWindow, villain);
     if (!band) return null;
     const { top, bottom } = band;
@@ -6291,7 +6307,7 @@ export class BoardScene extends Phaser.Scene {
     const g = this.add.graphics().setDepth(HANDLE_DEPTH);
     g.fillStyle(surface.ink.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
     g.lineStyle(2, accent.heroRed.hex, 1).strokeRect(rect.x + 1, rect.y + 1, rect.width, rect.height - 2);
-    const words = `◂ ROUND ${review!.round} VILLAIN PHASE`;
+    const words = rect.height < SHORT_HANDLE ? `◂ RD ${review!.round}` : `◂ ROUND ${review!.round} VILLAIN PHASE`;
     const handleLabel = this.add
       .text(
         rect.x + rect.width / 2,

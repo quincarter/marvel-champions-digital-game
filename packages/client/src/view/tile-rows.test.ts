@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { rectsOverlap, type Rect } from "./layout.js";
 import { pictureTilePlan, type TilePlate } from "./picture-tile.js";
-import { ALLY_TILE, apartPlaces, enemyTiles, restTiles, schemeTiles, tileGrid } from "./tile-rows.js";
+import { ALLY_TILE, apartPlaces, controlsRoom, enemyTiles, restTiles, schemeTiles, tileGrid } from "./tile-rows.js";
 
 const PHONES: readonly (readonly [string, Rect])[] = [
   ["iPhone SE", { x: 12, y: 80, width: 300, height: 104 }],
@@ -132,18 +132,41 @@ describe("tiles in a column beside the villain's", () => {
   });
 
   it("gives the allies their room before the rest, which folds: in a row, and more than their least in a column", () => {
-    const row = apartPlaces(
-      { x: 130, y: 200, width: 355, height: 80 },
-      { x: 441, y: 200, width: 44, height: 80 },
-      3,
-      21,
-    );
+    // An iPhone SE held sideways, with the two buttons at the row's end.
+    const se: Rect = { x: 137, y: 200, width: 393, height: 80 };
+    const { width: buttons } = controlsRoom(se, true);
+    const row = apartPlaces(se, { x: 486, y: 200, width: 44, height: 80 }, 3, 21, buttons);
     expect(tileGrid(row.allies, 3, ALLY_TILE).scrolls).toBe(false);
-    expect(row.rest.width).toBeGreaterThanOrEqual(128);
+    expect(row.rest.width).toBeGreaterThanOrEqual(113);
     const pixel: Rect = { x: 6, y: 330, width: 194, height: 390 };
     const at = apartPlaces(pixel, { x: 6, y: 665, width: 100, height: 55 }, 4, 21);
     expect(tileGrid(at.allies, 4, ALLY_TILE).slots[0]!.height).toBeGreaterThan(85);
     expect(at.rest.height).toBeGreaterThan(100);
+  });
+
+  it("keeps a lone ally whole on an upright phone while the villain phase takes the height", () => {
+    const low: Rect = { x: 6, y: 300, width: 176, height: 140 };
+    const at = apartPlaces(low, { x: 6, y: 398, width: 91, height: 42 }, 1, 6, 46);
+    expect(tileGrid(at.allies, 1, ALLY_TILE).scrolls).toBe(false);
+    expect(rectsOverlap(at.allies, at.rest)).toBe(false);
+    expect(at.rest.width).toBeGreaterThan(100);
+  });
+
+  it("gives no card a sliver in a low row the villain's cards share", () => {
+    for (const width of [172, 207, 216, 240]) {
+      const row: Rect = { x: 137, y: 150, width, height: 49 };
+      const room = controlsRoom(row, true);
+      const piles: Rect = { x: 137 + width - 60, y: 150, width: 60, height: 49 };
+      for (const [allies, rest] of [
+        [1, 1],
+        [4, 21],
+      ] as const) {
+        const at = apartPlaces(row, piles, allies, rest, room.width);
+        expect(at.allies.height).toBe(49);
+        expect(at.rest.height).toBe(49);
+        expect(at.allies.width).toBeGreaterThanOrEqual(ALLY_TILE.minWidth);
+      }
+    }
   });
 
   it("never draws one of the villain's other cards off his column", () => {
