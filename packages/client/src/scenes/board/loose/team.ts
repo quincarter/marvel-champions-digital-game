@@ -38,7 +38,7 @@ import { CARD_BACKS } from "../../../art/art-source.js";
 import { drawAttachmentThumb, drawStatusClearFlash, hasPicture, makeAttachedTap } from "../character-panel.js";
 import { pileKey, type BoardDrawContext } from "../context.js";
 import { drawDealtPile } from "../dealt-pile.js";
-import { dimAlpha, targetState } from "../selection.js";
+import { dimAlpha, edgeState } from "../selection.js";
 import { drawTeamUpRing } from "../team-up-badge.js";
 import { drawSeatAct, drawSeatChips, drawSeatView, seatGlyphMeasure } from "../zones.js";
 import { addTapTarget } from "../tap-target.js";
@@ -433,7 +433,7 @@ function paintTag(ctx: BoardDrawContext, tag: Rect, seat: SeatRow, dim: number):
   const g = ctx.scene.add.graphics();
   g.fillStyle(colour, dim).fillRoundedRect(tag.x, tag.y, tag.width, tag.height, 6);
   if (seat.eliminated) hatchRect(g, tag, accent.heroRed.hex, 0.3, 12, 3);
-  const state = targetState(ctx.controller.selection, seat.identityInstanceId);
+  const state = edgeState(ctx.controller.selection, seat.identityInstanceId);
   const ring = skin("card", state);
   if (state === "rest" || state === "unavailable") g.lineStyle(3, surface.ink.hex, 1);
   else g.lineStyle(Math.max(4, ring.strokeWidth), ring.stroke, 1);

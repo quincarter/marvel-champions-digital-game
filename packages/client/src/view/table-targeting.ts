@@ -67,6 +67,8 @@ export function tableTargetWords(panel: TargetingPanel, question: string, active
 
 /** Each target's outcome on a table with no pointer to ask it with: `tags` lie on the cards, `lines` go in the box. */
 export interface TargetOutcomes {
+  /** The number drawn as a burst over the card's words; its tag may be empty, where the number says it all. */
+  readonly bursts: ReadonlyMap<InstanceId, number>;
   readonly tags: ReadonlyMap<InstanceId, string>;
   readonly lines: readonly string[];
 }
@@ -78,27 +80,38 @@ export interface TargetOutcomes {
  */
 export function targetOutcomes(
   panel: TargetingPanel,
-  fits: (id: InstanceId, text: string) => boolean,
+  fits: (id: InstanceId, text: string, burst?: number) => boolean,
   saysAll: (id: InstanceId) => boolean = () => true,
+  /** A number that has no room for the words beside it leaves those to the box; else the words win the card. */
+  numbersFirst = true,
 ): TargetOutcomes | null {
   const tags = new Map<InstanceId, string>();
+  const bursts = new Map<InstanceId, number>();
   const boxed = new Map<string, string>();
   const said = panel.options.map((option) => {
     const all = saysAll(option.instanceId);
     const warning = option.warning ? [`! ${option.warning}`] : [];
     const statuses = all ? [] : (option.statuses ?? []).map(statusWord);
     const words = [...statuses, ...(all ? (option.outcome ?? option.lines) : option.lines), ...warning];
-    return { id: option.instanceId, name: option.name, words };
+    const beside = option.burstSaysAll ? warning : words;
+    return { id: option.instanceId, name: option.name, words, burst: option.burst, beside };
   });
-  for (const { id, name, words } of said) {
-    if (words.length > 0 && saysAll(id) && fits(id, words.join("\n"))) tags.set(id, words.join("\n"));
+  for (const { id, name, words, burst, beside } of said) {
+    if (burst !== undefined && saysAll(id) && fits(id, beside.join("\n"), burst)) {
+      bursts.set(id, burst);
+      tags.set(id, beside.join("\n"));
+    } else if (numbersFirst && burst !== undefined && saysAll(id) && fits(id, "", burst)) {
+      bursts.set(id, burst);
+      tags.set(id, "");
+      boxed.set(name, words.join(" "));
+    } else if (words.length > 0 && saysAll(id) && fits(id, words.join("\n"))) tags.set(id, words.join("\n"));
     else if (words.length > 0) boxed.set(name, words.join(" "));
   }
   // A line in the box speaks for every target of its name.
   if (said.some(({ name, words }) => (boxed.get(name) ?? words.join(" ")) !== words.join(" "))) return null;
   const named = new Map<string, string[]>();
   for (const [name, text] of boxed) named.set(text, [...(named.get(text) ?? []), name]);
-  return { tags, lines: [...named].map(([text, names]) => `${names.join(", ")}: ${text}`) };
+  return { tags, bursts, lines: [...named].map(([text, names]) => `${names.join(", ")}: ${text}`) };
 }
 
 /** The most of `whyNot` that `fits` under the box's other words, with "…" for what was cut where that fits too. */

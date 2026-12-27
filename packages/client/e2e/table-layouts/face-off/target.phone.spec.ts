@@ -46,7 +46,7 @@ for (const size of [
         const at = find(window.__mcGame!.scene.getScene("Board").children.list as never)?.getBounds?.();
         return at ? { x: at.x, y: at.y, width: at.width, height: at.height } : null;
       }, words);
-    const outcome = await waitFor(() => drawn("14 HP → 11 HP"), "what the attack does to the villain");
+    const outcome = await waitFor(() => drawn("-3"), "what the attack does to the villain");
     const name = (await drawn("Rhino"))!;
     const side = await rectOf(page, "villain");
     expect(outcome.x).toBeGreaterThanOrEqual(side.x);

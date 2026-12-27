@@ -14,7 +14,7 @@ import { TILE_INSET } from "../../../../view/picture-tile.js";
 import { scanCrop } from "../../../../view/side-panel-layout.js";
 import type { PlateTone } from "../../../../view/tile-plates.js";
 import type { BoardDrawContext } from "../../context.js";
-import { targetState } from "../../selection.js";
+import { edgeState } from "../../selection.js";
 import { drawSmallWords } from "../../stat-chip.js";
 import { skewPath } from "../schemes.js";
 
@@ -66,7 +66,7 @@ export function drawTileGround(
   look: TileLook,
 ): void {
   const { scene } = ctx;
-  const state = targetState(ctx.controller.selection, id);
+  const state = edgeState(ctx.controller.selection, id);
   const inner: Rect = {
     x: rect.x + TILE_INSET,
     y: rect.y + TILE_INSET,

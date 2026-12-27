@@ -11,7 +11,13 @@ import { accent, signal, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
 import { t } from "../../i18n/translate.js";
 import type { Rect } from "../../view/layout.js";
-import { cutToFit, dimRects, tableTargetWords, targetOutcomes } from "../../view/table-targeting.js";
+import {
+  cutToFit,
+  dimRects,
+  tableTargetWords,
+  targetOutcomes,
+  type TargetOutcomes,
+} from "../../view/table-targeting.js";
 import { tagSpot, type TagRoom } from "../../view/picture-tile.js";
 import { PICKED } from "../../view/table-question.js";
 import type { TargetingPanel } from "../../view/targeting-panel.js";
@@ -26,6 +32,13 @@ const GLYPH_HEIGHT = 22;
 /** Room for the key or button glyph beside "Cancel" in any language; hung over the button it lies on the last line. */
 const CANCEL_WIDTH = 144;
 const BURST_SPIKES = 12;
+/** Half the burst's width and height at full size, on a card at least `BURST_CARD` wide. */
+const BURST_RADIUS = { x: 56, y: 40 } as const;
+const BURST_CARD = 130;
+/** The smallest its number is read at. */
+const LEAST_BURST = 0.38;
+/** How far a tag's words tuck up under its burst. */
+const BURST_TUCK = 5;
 
 export interface TableTargetMarks {
   /** Puts the dim and the burst where the cards are now. */
@@ -39,6 +52,8 @@ export interface TableTargetPlan {
   promptFor(active: InstanceId | null): BoxPrompt;
   /** What happens to each target, written on its card: for a table with no pointer to ask it with. */
   readonly tags?: ReadonlyMap<InstanceId, string>;
+  /** The number drawn as a burst over a card's tag. */
+  readonly bursts?: ReadonlyMap<InstanceId, number>;
   readonly placeOf?: (id: InstanceId) => PhoneTargetPlace | undefined;
   readonly hiddenByTable?: (id: InstanceId) => boolean;
 }
@@ -87,10 +102,54 @@ const roomOf = (ctx: BoardDrawContext, id: InstanceId, { width, height }: Rect):
     saysAll: true,
   };
 
-/** Where the tag lies on its card, from the card's corner; null when it cannot be read there or would cover too much. */
-function tagOn(ctx: BoardDrawContext, id: InstanceId, card: Rect, text: Phaser.GameObjects.Text): Rect | null {
-  if (text.width > card.width - TAG_PAD * 4) return null;
-  return tagSpot(roomOf(ctx, id, card), text.width + TAG_PAD * 2, text.height + TAG_PAD * 2);
+/** The comic burst with how much comes off a target. */
+function drawBurst(ctx: BoardDrawContext, amount: number, scale: number): Phaser.GameObjects.Container {
+  const star = ctx.scene.add.graphics();
+  const points = Array.from({ length: BURST_SPIKES * 2 }, (_, index) => {
+    const radius = index % 2 === 0 ? 1 : 0.68;
+    const angle = (Math.PI * index) / BURST_SPIKES;
+    return { x: Math.sin(angle) * radius * BURST_RADIUS.x, y: -Math.cos(angle) * radius * BURST_RADIUS.y };
+  });
+  star.fillStyle(accent.heroRed.hex, 1).fillPoints(points as never, true);
+  star.lineStyle(2, surface.ink.hex, 1).strokePoints(points as never, true, true);
+  const style = textStyle(typeRole.villainTitle, surface.paper.hex);
+  const text = ctx.scene.add.text(0, 0, `-${amount}`, style).setOrigin(0.5);
+  return ctx.scene.add.container(0, 0, [star, text]).setScale(scale);
+}
+
+interface TagPlace {
+  /** The whole tag, from its card's corner. */
+  readonly spot: Rect;
+  /** The burst's size in it; null without one. */
+  readonly burst: number | null;
+}
+
+/** Where the tag lies on its card; null when it cannot be read there or would cover too much. */
+function tagOn(
+  ctx: BoardDrawContext,
+  id: InstanceId,
+  card: Rect,
+  text: Phaser.GameObjects.Text,
+  amount?: number,
+): TagPlace | null {
+  if (text.text !== "" && text.width > card.width - TAG_PAD * 4) return null;
+  const room = roomOf(ctx, id, card);
+  const words =
+    text.text === "" ? { width: 0, height: 0 } : { width: text.width + TAG_PAD * 2, height: text.height + TAG_PAD * 2 };
+  if (amount === undefined) {
+    const spot = tagSpot(room, words.width, words.height);
+    return spot && { spot, burst: null };
+  }
+  const full = Math.max(LEAST_BURST, Math.min(1, card.width / BURST_CARD));
+  // A smaller one that leaves the card's own numbers in sight before a larger one over them.
+  for (const free of [{ ...room, avoid: [...room.avoid, ...room.stats], stats: [] }, room])
+    for (const burst of [full, (full + LEAST_BURST) / 2, LEAST_BURST]) {
+      const width = Math.max(words.width, BURST_RADIUS.x * 2 * burst);
+      const height = BURST_RADIUS.y * 2 * burst + (words.height > 0 ? words.height - BURST_TUCK : 0);
+      const spot = tagSpot(free, width, height);
+      if (spot) return { spot, burst };
+    }
+  return null;
 }
 
 /**
@@ -109,16 +168,14 @@ export function planPhoneTargeting(
   hiddenByTable: (id: InstanceId) => boolean,
   buttons: TableAsk["buttons"] = { cancel: { label: t("common.cancel"), onClick: () => ctx.controller.cancel() } },
 ): TableTargetPlan | null {
-  const fits = (id: InstanceId, words: string): boolean => {
+  const fits = (id: InstanceId, words: string, amount?: number): boolean => {
     const at = placeOf(id);
     if (!at) return false;
     const text = tagText(ctx, words, at.full.width);
-    const spot = tagOn(ctx, id, at.full, text);
+    const place = tagOn(ctx, id, at.full, text, amount);
     text.destroy();
-    return spot !== null;
+    return place !== null;
   };
-  const outcomes = targetOutcomes(panel, fits, (id) => ctx.frame.tagRooms.get(id)?.saysAll ?? true);
-  if (!outcomes) return null;
   const hidden = panel.options.filter(({ instanceId }) => hiddenByTable(instanceId)).length;
   const more = hidden > 0 ? [t("board.aim.outOfSight", { count: hidden })] : [];
   const prompt = (title: string, lines: readonly string[]): BoxPrompt => ({
@@ -132,29 +189,36 @@ export function planPhoneTargeting(
     measurePromptBox(ctx, box, prompt(title, lines));
   // A target pointed at has nothing to add; a card that cannot be chosen says why.
   const barred = (id: InstanceId | null) => (panel.refusals?.some((entry) => entry.instanceId === id) ? id : null);
-  const wordsFor = (active: InstanceId | null) => {
+  const wordsFor = (outcomes: TargetOutcomes, active: InstanceId | null) => {
     const words = tableTargetWords(panel, question, barred(active));
     return { ...words, lines: [...words.lines, ...more, ...outcomes.lines] };
   };
-  let height = box.height;
-  for (const state of [null, ...(panel.refusals ?? []).map((entry) => entry.instanceId)]) {
-    const words = wordsFor(state);
-    const needs = heightOf(words.title, words.lines);
-    if (needs > cap) return null;
-    height = Math.max(height, needs, Math.min(cap, heightOf(words.title, [...words.lines, ...words.whyNot])));
-  }
-  return {
-    panel,
-    rect: { x: box.x, y: box.y + box.height - height, width: box.width, height },
-    tags: outcomes.tags,
-    placeOf,
-    hiddenByTable,
-    promptFor(active) {
-      const words = wordsFor(active);
-      const kept = cutToFit(words.whyNot, (lines) => heightOf(words.title, [...words.lines, ...lines]) <= height);
-      return prompt(words.title, [...words.lines, ...kept]);
-    },
+  const planWith = (outcomes: TargetOutcomes | null): TableTargetPlan | null => {
+    if (!outcomes) return null;
+    let height = box.height;
+    for (const state of [null, ...(panel.refusals ?? []).map((entry) => entry.instanceId)]) {
+      const words = wordsFor(outcomes, state);
+      const needs = heightOf(words.title, words.lines);
+      if (needs > cap) return null;
+      height = Math.max(height, needs, Math.min(cap, heightOf(words.title, [...words.lines, ...words.whyNot])));
+    }
+    return {
+      panel,
+      rect: { x: box.x, y: box.y + box.height - height, width: box.width, height },
+      tags: outcomes.tags,
+      bursts: outcomes.bursts,
+      placeOf,
+      hiddenByTable,
+      promptFor(active) {
+        const words = wordsFor(outcomes, active);
+        const kept = cutToFit(words.whyNot, (lines) => heightOf(words.title, [...words.lines, ...lines]) <= height);
+        return prompt(words.title, [...words.lines, ...kept]);
+      },
+    };
   };
+  const saysAll = (id: InstanceId): boolean => ctx.frame.tagRooms.get(id)?.saysAll ?? true;
+  // The numbers on the cards and their words in the box; the words on the cards where the box has no room for them.
+  return planWith(targetOutcomes(panel, fits, saysAll)) ?? planWith(targetOutcomes(panel, fits, saysAll, false));
 }
 
 /**
@@ -205,37 +269,38 @@ export function drawTableTargeting(
   const { scene } = ctx;
   const { panel } = plan;
   const dim = scene.add.graphics();
-  const burst = scene.add.container(0, 0);
-  // On a card with its outcome written on it a burst would cover the words.
+  // A phone has each target's number on its card from the start, with the tags below.
   const amount = plan.tags ? undefined : panel.options.find((option) => option.instanceId === active)?.burst;
-  if (amount !== undefined) {
-    const star = scene.add.graphics();
-    const points = Array.from({ length: BURST_SPIKES * 2 }, (_, index) => {
-      const radius = index % 2 === 0 ? 1 : 0.68;
-      const angle = (Math.PI * index) / BURST_SPIKES;
-      return { x: Math.sin(angle) * radius * 56, y: -Math.cos(angle) * radius * 40 };
-    });
-    star.fillStyle(accent.heroRed.hex, 1).fillPoints(points as never, true);
-    star.lineStyle(2, surface.ink.hex, 1).strokePoints(points as never, true, true);
-    const text = scene.add.text(0, 0, `-${amount}`, textStyle(typeRole.villainTitle, surface.paper.hex)).setOrigin(0.5);
-    burst.add([star, text]);
-  }
+  const burst = amount === undefined ? null : drawBurst(ctx, amount, 1);
 
   const tags = [...(plan.tags ?? [])].flatMap(([id, words]) => {
     const card = plan.placeOf?.(id)?.full;
     if (!card) return [];
     const text = tagText(ctx, words, card.width);
-    const spot = tagOn(ctx, id, card, text);
-    if (!spot) {
+    const amountOn = plan.bursts?.get(id);
+    const place = tagOn(ctx, id, card, text, amountOn);
+    if (!place) {
       text.destroy();
       return [];
     }
-    const { width, height } = spot;
-    const ground = scene.add.graphics();
-    const fill = words === PICKED ? signal.heal.hex : surface.paper.hex;
-    ground.fillStyle(fill, 1).fillRect(-width / 2, -height / 2, width, height);
-    ground.lineStyle(1.5, surface.ink.hex, 1).strokeRect(-width / 2, -height / 2, width, height);
-    return [{ id, spot, tag: scene.add.container(0, 0, [ground, text]) }];
+    const { spot } = place;
+    const tag = scene.add.container(0, 0);
+    if (words === "") text.destroy();
+    else {
+      const width = text.width + TAG_PAD * 2;
+      const height = text.height + TAG_PAD * 2;
+      const y = spot.height / 2 - height / 2;
+      const ground = scene.add.graphics();
+      ground.fillStyle(words === PICKED ? signal.heal.hex : surface.paper.hex, 1);
+      ground.fillRect(-width / 2, y - height / 2, width, height);
+      ground.lineStyle(1.5, surface.ink.hex, 1).strokeRect(-width / 2, y - height / 2, width, height);
+      tag.add([ground, text.setY(y)]);
+    }
+    if (amountOn !== undefined && place.burst !== null) {
+      const number = drawBurst(ctx, amountOn, place.burst);
+      tag.addAt(number.setY(BURST_RADIUS.y * place.burst - spot.height / 2), 0);
+    }
+    return [{ id, spot, tag }];
   });
 
   const { rect } = drawPromptBox(ctx, plan.rect, plan.promptFor(active));
@@ -273,9 +338,9 @@ export function drawTableTargeting(
       if (at) tag.setPosition(at.full.x + spot.x + spot.width / 2, at.full.y + spot.y + spot.height / 2);
     }
     const at = active === null ? undefined : rectOf(active);
-    burst.setVisible(at !== undefined);
-    if (at) {
-      const scale = Math.min(1, at.width / 130, at.height / 110);
+    burst?.setVisible(at !== undefined);
+    if (at && burst) {
+      const scale = Math.min(1, at.width / BURST_CARD, at.height / 110);
       burst.setPosition(at.x + at.width / 2, at.y + Math.min(at.height / 2, 80)).setScale(scale);
     }
   };

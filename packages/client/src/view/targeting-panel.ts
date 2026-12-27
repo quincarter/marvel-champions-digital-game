@@ -71,6 +71,8 @@ export interface TargetOption {
   readonly warning?: string;
   /** The damage dealt to it, or else the threat removed from it, when the preview shows any: a number to put on it. */
   readonly burst?: number;
+  /** `outcome` says only what `burst` does: the hit points or threat counting down, and the target still in play. */
+  readonly burstSaysAll?: boolean;
 }
 
 /** A card instance's own scan, face-aware — shared by a target tile and the inspector rail so neither draws a placeholder the rest of the board wouldn't. */
@@ -253,11 +255,15 @@ export function targetOptionOf(
     confirmLine: confirmLineOf(lines),
     art: artOf(state, instanceId),
     ...statusesOf(state, instanceId),
-    ...(result ? burstOf(result, instanceId) : {}),
+    ...(result ? burstOf(result, instanceId, own) : {}),
   };
 }
 
-function burstOf(result: OutcomePreview, instanceId: InstanceId): { readonly burst?: number } {
+function burstOf(
+  result: OutcomePreview,
+  instanceId: InstanceId,
+  outcome: readonly string[],
+): Pick<TargetOption, "burst" | "burstSaysAll"> {
   const damage = result.events.reduce(
     (sum, event) => (event.type === "damageDealt" && event.targetInstanceId === instanceId ? sum + event.amount : sum),
     0,
@@ -266,7 +272,15 @@ function burstOf(result: OutcomePreview, instanceId: InstanceId): { readonly bur
   const before = counter?.before.threat ?? null;
   const after = counter?.after.threat ?? null;
   const amount = damage > 0 ? damage : before !== null && after !== null ? before - after : 0;
-  return amount > 0 ? { burst: amount } : {};
+  if (amount <= 0) return {};
+  const gone = result.events.some(
+    (event) =>
+      (event.type === "characterDefeated" || event.type === "schemeDefeated") && event.instanceId === instanceId,
+  );
+  const counted = (counter?.after.remainingHitPoints ?? null) !== null || (counter?.after.threat ?? null) !== null;
+  return outcome.length === 1 && counted && !gone && counter?.after.inPlay === true
+    ? { burst: amount, burstSaysAll: true }
+    : { burst: amount };
 }
 
 /** A target's statuses as a tile's `statuses` field: nothing at all when it has none, so a plain tile stays plain. */

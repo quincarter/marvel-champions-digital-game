@@ -20,7 +20,7 @@ import {
 import type { Rect } from "../../../view/layout.js";
 import { drawMoreBox, makeAttachedTap, openTucked, urgentFirst } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
-import { dimAlpha, targetState } from "../selection.js";
+import { dimAlpha, edgeState } from "../selection.js";
 
 type Attachment = CharacterPanel["attachments"][number];
 
@@ -55,7 +55,7 @@ function drawEdge(ctx: BoardDrawContext, edge: AttachmentEdge, attachment: Attac
   const usable = controller.selection.kind === "idle" && (ctx.marks?.usableAbilities.has(id) ?? false);
   const owed = ctx.marks?.owed?.has(id) ?? false;
 
-  paintCardPanel(scene.add.graphics(), card, targetState(controller.selection, id));
+  paintCardPanel(scene.add.graphics(), card, edgeState(controller.selection, id));
   const face: Rect = { x: card.x + 2, y: card.y + 2, width: card.width - 4, height: card.height - 4 };
   if (!drawArt(scene, ctx.art.request(scene, attachment.art), face, { fit: "cover", alpha: dim }))
     fillCardShape(scene.add.graphics().fillStyle(surface.parchment.hex, dim), face);

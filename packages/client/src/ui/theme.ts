@@ -10,7 +10,7 @@
  */
 
 import type Phaser from "phaser";
-import { accent, border, font, ink, surface, type TypeSpec } from "../tokens.js";
+import { accent, border, font, ink, signal, surface, type TypeSpec } from "../tokens.js";
 import type { FaceFont } from "../art/card-face.js";
 
 /**
@@ -26,7 +26,8 @@ import type { FaceFont } from "../art/card-face.js";
 const BANGERS_RIGHT_PADDING = 6;
 
 /** The four states every control can be in. */
-export type WidgetState = "rest" | "hover" | "selected" | "unavailable";
+/** `aimed` is a card of a looser table that can answer the open question: gold, as its designs draw it. */
+export type WidgetState = "rest" | "hover" | "selected" | "aimed" | "unavailable";
 
 /** What a control looks like in one state: two colors and a border. */
 export interface Skin {
@@ -137,6 +138,8 @@ export function skin(kind: WidgetKind, state: WidgetState): Skin {
       }
     case "card":
       switch (state) {
+        case "aimed":
+          return solid(surface.card.hex, surface.ink.hex, signal.caution.hex, border.object);
         case "hover":
           return solid(surface.card.hex, surface.ink.hex, accent.heroRed.hex, border.object);
         case "selected":

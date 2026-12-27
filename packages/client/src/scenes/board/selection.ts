@@ -267,6 +267,12 @@ export function targetState(selection: Selection, id: InstanceId): TargetState {
   return "rest";
 }
 
+/** `targetState` for a card's edge on the looser tables: gold while it is there to be picked, red once it is. */
+export function edgeState(selection: Selection, id: InstanceId): TargetState | "aimed" {
+  const state = targetState(selection, id);
+  return selection.kind === "targeting" && state === "selected" ? "aimed" : state;
+}
+
 /** The questions a press on a card in play answers. The rest are answered on the bar, or by a hero or a hand card. */
 const ANSWERED_ON_THE_TABLE: ReadonlySet<Selection["kind"]> = new Set([
   "targeting",

@@ -56,7 +56,7 @@ import { TALL_METER_GROWTH, threatMeterLayout } from "../../../view/threat-meter
 import { drawFootStrip } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { drawSchemeAttachments, drawSchemeStack, drawScrollingRows, drawStripAcross } from "../schemes.js";
-import { answersOnTable, dimAlpha, targetState } from "../selection.js";
+import { answersOnTable, dimAlpha, edgeState } from "../selection.js";
 import { addTapTarget } from "../tap-target.js";
 import { drawTuckedRow } from "../tucked-row.js";
 import { fanPick } from "./fan-pick.js";
@@ -96,7 +96,7 @@ function captiveWords(ctx: BoardDrawContext, id: InstanceId): { readonly text: s
 function drawCaptive(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, id: InstanceId): () => void {
   const selection = ctx.controller.selection;
   const { text, tag } = captiveWords(ctx, id);
-  if (answersOnTable(selection, id)) paintCardPanel(ctx.scene.add.graphics(), rect, targetState(selection, id));
+  if (answersOnTable(selection, id)) paintCardPanel(ctx.scene.add.graphics(), rect, edgeState(selection, id));
   drawFootStrip(ctx.scene, rect, text, "threat", dimAlpha(selection, id), tag);
   ctx.frame.hitRects.set(id, rect);
   ctx.frame.captivesShown.add(id);
@@ -303,7 +303,7 @@ function drawPicture(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: Scheme
   paintCardPanel(
     under,
     { x: card.x - 3, y: card.y - 3, width: card.width + 6, height: card.height + 6 },
-    targetState(ctx.controller.selection, scheme.instanceId),
+    edgeState(ctx.controller.selection, scheme.instanceId),
   );
   fillCardShape(under.fillStyle(surface.parchment.hex, dim), card);
   const key = ctx.art.request(scene, scheme.art);
@@ -426,7 +426,7 @@ export function drawTilePicture(ctx: BoardDrawContext, rect: Rect, scheme: Schem
   paintCardPanel(
     under,
     { x: rect.x - 3, y: rect.y - 3, width: rect.width + 6, height: rect.height + 6 },
-    targetState(ctx.controller.selection, scheme.instanceId),
+    edgeState(ctx.controller.selection, scheme.instanceId),
   );
   under.fillStyle(surface.ink.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
   let textWidth = rect.width;
@@ -506,7 +506,7 @@ function drawLiveCell(ctx: BoardDrawContext, rect: Rect, chip: SchemePanel["atta
   // The card's own: the scheme it is on may be out of the question while the card is not.
   const dim = dimAlpha(selection, card);
   const g = scene.add.graphics();
-  paintCardPanel(g, rect, targetState(selection, card));
+  paintCardPanel(g, rect, edgeState(selection, card));
   g.fillStyle(surface.ink.hex, 0.95 * dim).fillRect(rect.x + 2, rect.y + 2, rect.width - 4, rect.height - 4);
   const damage = attachmentChipDamageTag(chip);
   // No marker for "usable": every cell of the grid can be pressed, and a narrow one has room for the name only.

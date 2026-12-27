@@ -340,7 +340,8 @@ export function besidePile(info: Rect, pile: Rect, tag: Rect | null, inner: numb
 
 /**
  * The room for Team-Up rings between the corner tag's foot (`top`) and the health bar, past the end of what is written
- * there (`name`: the hero's name with the stat chips over it). Null where no ring of `least` fits, or where the stack's top shows that something stands over the name.
+ * there (`name`: the hero's name with the stat chips over it). Null where no ring of `least` fits, or where the stack's
+ * top shows that something stands over the name.
  */
 export function besideName(
   info: Rect,
@@ -355,6 +356,60 @@ export function besideName(
   const height = name.y + name.height - top;
   return stackTop < name.y - 1 || width < least || height < least ? null : { x, y: top, width, height };
 }
+
+/** The gap between a hero's tag and what it stands beside. */
+export const NAME_TAG_GAP = 7;
+
+/**
+ * Where a low side's hero tag goes, off the face: at the end of the name, or of a short row of stats before its "+N",
+ * else in the outer corner. `leastName` is the name's width at the smallest it is drawn.
+ */
+export function heroTagPlace(
+  info: Rect,
+  tagWidth: number,
+  leastName: number,
+  chips: ReturnType<typeof chipRow>,
+): { readonly at: "name" } | { readonly at: "chips"; readonly x: number } | { readonly at: "corner" } {
+  if (leastName + NAME_TAG_GAP + tagWidth <= info.width) return { at: "name" };
+  const x = Math.max(info.x, ...chips.chips.map((chip) => chip.x + chip.width)) + NAME_TAG_GAP;
+  return chips.more && x + tagWidth + NAME_TAG_GAP <= chips.more.x ? { at: "chips", x } : { at: "corner" };
+}
+
+/**
+ * The room for Team-Up rings on a low side with no pile dealt to it: past the end of its words, or over them beside the
+ * first player token where the words (`reach` wide) or the "+N" leave none. Always some while nothing but the name and
+ * the stats is written there: a ring is the only way a finger has to the Team-Up.
+ */
+export function lowRingRoom(
+  info: Rect,
+  plan: Pick<SideStackPlan, "name" | "stat" | "more" | "top">,
+  reach: number,
+  /** The corner tag's foot, or the side's top. */
+  top: number,
+  inner: number,
+  least: number,
+): Rect | null {
+  const over = plan.stat ?? plan.name;
+  const words = {
+    ...plan.name,
+    y: over.y,
+    width: plan.more ? info.width : reach,
+    height: plan.name.y + plan.name.height - over.y,
+  };
+  const beside = besideName(info, words, top, plan.top, inner, least);
+  if (beside) return beside;
+  const x = Math.max(info.x, inner + 4);
+  const above = { x, y: top + 2, width: info.x + info.width - x, height: plan.top - 4 - top - 2 };
+  return above.width < least || above.height < least ? null : above;
+}
+
+/** Where a press opens the "+N" of a low side: taller than it is drawn, but downward, clear of what stands over it. */
+export const morePress = (chip: Rect): Rect => ({
+  x: chip.x - 6,
+  y: chip.y - 4,
+  width: chip.width + 12,
+  height: chip.height + 22,
+});
 
 export interface PillPlace {
   readonly x: number;
@@ -406,6 +461,8 @@ export function sideTagRoom(
   nameWidth: number,
   align: "left" | "right",
   low: boolean,
+  /** What else is drawn over a low side's picture: the first player token, the corner tag, the dealt pile. */
+  corners: readonly Rect[] = [],
 ): TagRoom {
   const own = (at: Rect): Rect => ({ ...at, x: at.x - shown.x, y: at.y - shown.y });
   const { name, pills, stat } = plan;
@@ -414,7 +471,7 @@ export function sideTagRoom(
   const words = { ...name, width: nameWidth, x: align === "left" ? name.x : name.x + name.width - nameWidth };
   return {
     area: own({ x: info.x, y: top, width: info.width, height: Math.max(0, foot - top) }),
-    avoid: low ? [words, ...(stat ? [stat] : []), ...(pills ? [pills] : [])].map(own) : [],
+    avoid: low ? [words, ...(stat ? [stat] : []), ...(pills ? [pills] : []), ...corners].map(own) : [],
     stats: [],
     // Its statuses are always written out.
     saysAll: true,
@@ -462,7 +519,8 @@ export interface SideStackPlan {
 
 /**
  * The stack over a side's foot, from the bottom up: stat starbursts, health bar, name (on a low side: health bar, name,
- * stat chips), status pills, then the notes and attachments, which may rise out of `info` over the picture as far as `ceiling`. What does not fit folds into "+N".
+ * stat chips), status pills, then the notes and attachments, which may rise out of `info` over the picture as far as
+ * `ceiling`. What does not fit folds into "+N".
  */
 export function planSideStack(input: SideStackInput): SideStackPlan {
   const { info, ceiling } = input;

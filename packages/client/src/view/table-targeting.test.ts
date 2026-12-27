@@ -174,6 +174,35 @@ describe("targetOutcomes", () => {
     expect(targetOutcomes(drones("1 HP → Defeated", "?"), () => true)?.tags.get(id("d0"))).toBe("1 HP → Defeated");
   });
 
+  it("puts the number on the card, with words beside it only where they say more", () => {
+    const [first, second] = panel.options;
+    const hit: TargetingPanel = {
+      ...panel,
+      options: [
+        { ...first!, burst: 2, burstSaysAll: true },
+        { ...second!, lines: ["2 HP → Defeated"], burst: 2 },
+      ],
+    };
+    const outcomes = targetOutcomes(hit, () => true)!;
+    expect([...outcomes.bursts]).toEqual([
+      [id("a"), 2],
+      [id("b"), 2],
+    ]);
+    expect([...outcomes.tags.values()]).toEqual(["", "2 HP → Defeated\n! Retaliate 1"]);
+    // Room for the number only: the box says the rest, unless the box has none either.
+    const bare = (_id: InstanceId, words: string, burst?: number) => burst === undefined || words === "";
+    const numbers = targetOutcomes(hit, bare)!;
+    expect([...numbers.tags.values()]).toEqual(["", ""]);
+    expect(numbers.lines).toEqual([`${second!.name}: 2 HP → Defeated ! Retaliate 1`]);
+    const worded = targetOutcomes(hit, bare, () => true, false)!;
+    expect(worded.lines).toEqual([]);
+    expect(worded.tags.get(id("b"))).toBe("2 HP → Defeated\n! Retaliate 1");
+    // No room for the burst: the words alone, and all of them.
+    const small = targetOutcomes(hit, (_id, _words, burst) => burst === undefined)!;
+    expect(small.bursts.size).toBe(0);
+    expect(small.tags.get(id("a"))).toBe("3 HP → 1 HP");
+  });
+
   it("puts in the box, by name, what does not fit on its card", () => {
     const outcomes = targetOutcomes(panel, (target) => target === id("a"));
     expect([...outcomes!.tags.keys()]).toEqual([id("a")]);

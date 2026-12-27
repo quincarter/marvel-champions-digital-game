@@ -11,6 +11,9 @@ import {
   scanRegionHeight,
   cardGrid,
   besideName,
+  heroTagPlace,
+  lowRingRoom,
+  morePress,
   besidePile,
   chipRow,
   lowCeiling,
@@ -314,6 +317,50 @@ it("puts Team-Up rings past the end of the name, unless a note stands over it", 
   expect(besideName(info, { ...name, width: 150 }, 26, 50, 37, 32)).toBeNull();
 });
 
+describe("a low side's hero tag and rings", () => {
+  // An upright iPhone SE's hero side.
+  const info: Rect = { x: 6, y: 80, width: 165, height: 86 };
+  const sizes = [34, 34, 34];
+  const chips = chipRow({ ...info, height: 18 }, sizes, "left");
+
+  it("puts the tag beside the name, else beside the stats before the +N, else in the corner", () => {
+    expect(heroTagPlace(info, 50, 100, chips)).toEqual({ at: "name" });
+    const short = chipRow({ ...info, height: 18 }, [34], "left");
+    const beside = heroTagPlace(info, 60, 140, short);
+    expect(beside.at).toBe("chips");
+    if (beside.at === "chips") expect(beside.x + 60).toBeLessThan(short.more!.x);
+    expect(heroTagPlace(info, 60, 140, chips)).toEqual({ at: "corner" });
+  });
+
+  it("keeps a ring on the side with a +N folded and a tag beside the name, clear of the words and the token", () => {
+    const blocks: SideBlock[] = [{ key: "hand", height: 24, priority: 0, count: 1 }];
+    const plan = planSideStack({
+      info,
+      ceiling: 110,
+      statHeight: 18,
+      hpHeight: 20,
+      nameHeight: 28,
+      pillsHeight: 0,
+      blocks,
+      statsOverName: true,
+      moreAt: chips.more,
+    });
+    expect(plan.more).not.toBeNull();
+    for (const [folded, reach] of [
+      [plan, 120],
+      [{ ...plan, more: null }, info.width],
+    ] as const) {
+      const room = lowRingRoom(info, folded, reach, 40, 37, 32)!;
+      expect(room.x).toBeGreaterThanOrEqual(37);
+      expect(room.y + room.height).toBeLessThanOrEqual(plan.stat!.y);
+    }
+    // Statuses over the words leave no room at all.
+    expect(lowRingRoom(info, { ...plan, top: 70 }, 120, 40, 37, 32)).toBeNull();
+    // The +N is pressed over the name, never over the notes, which end a gap above it.
+    expect(morePress(plan.more!.rect).y).toBeGreaterThan(plan.stat!.y - 6);
+  });
+});
+
 it("puts Team-Up rings between the corner tag and the dealt pile, or nowhere", () => {
   const info: Rect = { x: 6, y: 40, width: 165, height: 88 };
   const pile: Rect = { x: 154, y: 8, width: 25, height: 40 };
@@ -373,6 +420,8 @@ it("leaves a word about a low side's character its picture, clear of the name an
   // Nor on its stat chips, which stand over the name.
   const chips = { x: 200, y: 92, width: 169, height: 18 };
   expect(sideTagRoom(shown, info, 80, { ...plan, stat: chips }, 60, "right", true).avoid).toHaveLength(3);
+  // The first player token lies in the hero's corner, over anything written there.
+  expect(sideTagRoom(shown, info, 80, plan, 60, "right", true, [shown]).avoid).toContainEqual({ ...shown, x: 0, y: 0 });
   // A tall side has the picture alone, down to where the writing starts.
   const tall = sideTagRoom(shown, info, 80, plan, 60, "right", false);
   expect(tall.avoid).toEqual([]);

@@ -44,7 +44,6 @@ import {
   SMALL_PILL,
   STACK_GAP,
   aimCrop,
-  besideName,
   besidePile,
   chipRow,
   clearOfFoot,
@@ -62,6 +61,10 @@ import {
   sidePolygon,
   sideRingShape,
   sideSizes,
+  NAME_TAG_GAP,
+  heroTagPlace,
+  lowRingRoom,
+  morePress,
   sideTagOf,
   sideTagRoom,
   twoLineTag,
@@ -100,7 +103,7 @@ import {
 import { pileKey, type BoardDrawContext } from "./context.js";
 import { drawDealtParts } from "./dealt-pile.js";
 import { boardTokenSize } from "./first-player-token.js";
-import { dimAlpha, focusKey, targetState } from "./selection.js";
+import { dimAlpha, edgeState, focusKey } from "./selection.js";
 import { addTapTarget } from "./tap-target.js";
 import { AT_REST } from "../../view/side-picture.js";
 import { poseSidePicture, type SidePicture } from "./side-picture.js";
@@ -220,10 +223,12 @@ export function drawSide(
   // short row of stats, where there is room for it.
   const nameTag = low && kind === "hero" ? nameTagOf(scene, tagWords, dim) : null;
   const nameRoom = nameTag ? info.width - nameTag.width - NAME_TAG_GAP : 0;
-  const besideNameFits = nameTag !== null && nameFits(scene, sideName(ctx.game, panel, kind), nameRoom);
-  const chipsEnd = Math.max(info.x, ...(chips?.chips ?? []).map((chip) => chip.x + chip.width)) + NAME_TAG_GAP;
-  const besideChips =
-    nameTag !== null && !besideNameFits && !!chips?.more && chipsEnd + nameTag.width + NAME_TAG_GAP <= chips.more.x;
+  const tagPlace =
+    nameTag && chips
+      ? heroTagPlace(info, nameTag.width, leastNameWidth(scene, sideName(ctx.game, panel, kind)), chips)
+      : null;
+  const besideNameFits = tagPlace?.at === "name";
+  const besideChips = tagPlace?.at === "chips";
   if (!besideNameFits && !besideChips) nameTag?.destroy();
   const tag = crowded || besideNameFits || besideChips ? null : drawCornerTag(ctx, side, tagWords, dim, tokenRoom, low);
   const pile = sidePileParts(side, tag);
@@ -243,7 +248,8 @@ export function drawSide(
   );
   const sizes = low ? { ...usual, statHeight: CHIP_ROW.height } : usual;
 
-  const firstInfo = scene.children.list.length;
+  // A hero's tag was drawn already and moves up over his name later, which shifts everything after it down by one.
+  const firstInfo = scene.children.list.length - (besideNameFits || besideChips ? 1 : 0);
   const name = label(
     scene,
     0,
@@ -300,8 +306,14 @@ export function drawSide(
 
   // What the name's line holds: the name, and the tag at its end.
   const nameReach = besideNameFits && nameTag ? name.width + NAME_TAG_GAP + nameTag.width : name.width;
+  // What stands in the corners over a low side's picture: a word about him goes between them.
+  const corners = [
+    ...(tokenRoom > 0 ? [{ x: rect.x, y: rect.y, width: tokenRoom, height: tokenRoom }] : []),
+    ...(tag ? [tag] : []),
+    ...(options.dealt?.length ? [pile.rect] : []),
+  ];
   ctx.frame.sideStackTops.set(id, plan.top);
-  ctx.frame.tagRooms.set(id, sideTagRoom(hit, info, tagFoot, plan, nameReach, align, low));
+  ctx.frame.tagRooms.set(id, sideTagRoom(hit, info, low ? rect.y : tagFoot, plan, nameReach, align, low, corners));
   paintShade(shade, side, plan.top, pictureFoot, groundColor);
 
   name.setPosition(align === "left" ? info.x : info.x + info.width - name.width, plan.name.y);
@@ -309,8 +321,8 @@ export function drawSide(
   if (besideNameFits && nameTag) {
     nameTag.setPosition(info.x + name.width + NAME_TAG_GAP, plan.name.y + (plan.name.height - nameTag.height) / 2);
     scene.children.bringToTop(nameTag);
-  } else if (besideChips && nameTag && plan.stat) {
-    nameTag.setPosition(chipsEnd, plan.stat.y + (plan.stat.height - nameTag.height) / 2);
+  } else if (tagPlace?.at === "chips" && nameTag && plan.stat) {
+    nameTag.setPosition(tagPlace.x, plan.stat.y + (plan.stat.height - nameTag.height) / 2);
     scene.children.bringToTop(nameTag);
   }
 
@@ -346,7 +358,7 @@ export function drawSide(
     const ready = blocks.some((block) => block.ready && plan.folded.includes(block.key));
     drawMoreBox(scene, chip, plan.more.count, dim, ready);
     // Taller to a finger than it is drawn: a low side's row of chips is no height for a press.
-    const press: Rect = inRow ? { x: chip.x - 6, y: chip.y - 18, width: chip.width + 12, height: 40 } : chip;
+    const press = inRow ? morePress(chip) : chip;
     moreTap = moreTarget(ctx, press, id, plan.folded, blocks);
   }
 
@@ -358,9 +370,9 @@ export function drawSide(
     drawChips(ctx, panel, chipStats, slots, dim);
   } else if (!chips && plan.stat) drawBursts(ctx, plan.stat, panel, tiles, sizes.burst, align, dim);
 
-  const selected = targetState(controller.selection, id) === "selected";
-  if (selected) {
-    const ring = skin("card", "selected");
+  const edge = edgeState(controller.selection, id);
+  if (edge === "selected" || edge === "aimed") {
+    const ring = skin("card", edge);
     const g = scene.add.graphics();
     const shown = sideBand(side, rect.y, hit.y + hit.height);
     g.lineStyle(ring.strokeWidth + 1, ring.stroke, 1).strokePoints(vectors(shown), true, true);
@@ -384,15 +396,10 @@ export function drawSide(
       const inner = rect.x + tokenRoom;
       if (crowded) return null;
       if (pileFoot > 0) return besidePile(info, pile.rect, tag, inner, MIN_RING);
-      const top = tag ? tag.y + tag.height : rect.y;
-      // The chips stand over the name, and the "+N" at the end of their row.
-      const over = plan.stat ?? plan.name;
-      const reach =
-        plan.more || besideChips
-          ? info.width
-          : Math.max(nameReach, ...chips!.chips.map((at) => at.x + at.width - info.x));
-      const words = { ...plan.name, y: over.y, width: reach, height: plan.name.y + plan.name.height - over.y };
-      return besideName(info, words, top, plan.top, inner, MIN_RING);
+      const reach = besideChips
+        ? info.width
+        : Math.max(nameReach, ...chips!.chips.map((at) => at.x + at.width - info.x));
+      return lowRingRoom(info, plan, reach, tagFoot, inner, MIN_RING);
     };
     const over: Rect = { x: info.x, y: ceiling, width: info.width, height: gap };
     const free = low && gap < MIN_RING ? lowRoom() : over;
@@ -558,8 +565,6 @@ function slanted(scene: Phaser.Scene, at: Rect, fill: number, dim: number): Phas
   return g;
 }
 
-/** The tag at the end of a low side's name: small, one part to a line. */
-const NAME_TAG_GAP = 7;
 /** The smallest the name is drawn to make room for it. */
 const NAME_TAG_LEAST = 18;
 
@@ -569,12 +574,12 @@ function nameTagOf(scene: Phaser.Scene, words: string, dim: number): Phaser.Game
   return caption.setLineSpacing(-1).setStroke(cssOf(surface.ink.hex), 3);
 }
 
-/** Whether a name fits `width` without being drawn smaller than `NAME_TAG_LEAST`. */
-function nameFits(scene: Phaser.Scene, name: string, width: number): boolean {
+/** How wide a name is at `NAME_TAG_LEAST`. */
+function leastNameWidth(scene: Phaser.Scene, name: string): number {
   const measure = label(scene, 0, 0, name, { ...typeRole.villainTitle, size: NAME_TAG_LEAST }, surface.paper.hex, 1);
-  const fits = measure.setStroke(cssOf(surface.ink.hex), 4).width <= width;
+  const { width } = measure.setStroke(cssOf(surface.ink.hex), 4);
   measure.destroy();
-  return fits;
+  return width;
 }
 
 /** "Stage II", or the hero's aspect, at the outer top corner, `inset` further in. Returns where, or null with no words. */

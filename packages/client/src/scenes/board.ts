@@ -114,7 +114,7 @@ import {
   setReplayInspecting,
 } from "../replay/replay-inspect.js";
 import type { ReplayHost } from "../replay/replay-host.js";
-import { accent, dotGrid, surface, typeRole } from "../tokens.js";
+import { accent, dotGrid, signal, surface, typeRole } from "../tokens.js";
 import { cssOf, textStyle } from "../ui/theme.js";
 import { McSelectionRing, McTabs, fitTight, paintDotGrid } from "../ui/widgets.js";
 import { boardModel, type BoardModel, type SchemePanel, type CharacterPanel } from "../view/board-model.js";
@@ -4084,7 +4084,8 @@ export class BoardScene extends Phaser.Scene {
       if (!rect) continue;
       // A target scrolled under the chrome or the hand has no ring: it would be drawn over them.
       if (this.#hiddenByScroll(target, rect)) continue;
-      const ring = new McSelectionRing(this);
+      // A layout that asks on the table lights its answers gold, as the drawings do; the panel's tiles keep their red.
+      const ring = new McSelectionRing(this, this.#tableTargets ? signal.caution.hex : undefined);
       ring.show(rect, "pulse", reduced);
       this.#frame.rings.push(ring);
       this.#targetRings.push(ring);
