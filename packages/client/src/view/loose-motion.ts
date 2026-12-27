@@ -481,7 +481,7 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     acts: out,
     cues: cues.sort((a, b) => a.at - b.at),
     releaseAt,
-    endAt: Math.min(LOOSE_MOTION_CAP_MS, Math.max(0, ...out.map((each) => each.end))),
+    endAt: Math.min(LOOSE_MOTION_CAP_MS, Math.max(special.endAt, ...out.map((each) => each.end))),
     burst,
     flown,
     leftHand,
