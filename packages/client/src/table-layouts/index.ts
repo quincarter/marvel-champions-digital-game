@@ -27,6 +27,20 @@ export const TABLE_LAYOUTS: readonly TableLayoutEntry[] = [
     ],
     load: async () => classicLayout,
   },
+  {
+    id: "face-off",
+    name: { en: "Face-off", es: "Cara a cara" },
+    about: { en: "Your hero on one side, the villain on the other", es: "Tu héroe a un lado y el villano al otro" },
+    picture: [
+      { d: "M0 0H120V76H0Z", fill: "ink" },
+      { d: "M0 0H33L27 76H0Z", fill: "caution" },
+      { d: "M87 0H120V76H93Z", fill: "red" },
+      { d: "M36 6H84V14H36Z", fill: "parchment" },
+      { d: "M37 19H51V36H37ZM54 19H68V36H54ZM71 19H84V36H71ZM36 41H50V58H36ZM53 41H67V58H53Z", fill: "paper" },
+      { d: "M42 64H52V76H42ZM55 62H65V76H55ZM68 64H78V76H68Z", fill: "parchment" },
+    ],
+    load: async () => (await import("./face-off/face-off-layout.js")).faceOffLayout(classicLayout),
+  },
   // Never in a shipped build: a second table for the tests and `?tableLayouts=test`.
   ...(__MC_TEST_HOOKS__ && new URLSearchParams(globalThis.location?.search).get("tableLayouts") === "test"
     ? [devTableLayout(classicLayout)]

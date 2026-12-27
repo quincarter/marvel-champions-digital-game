@@ -1,0 +1,240 @@
+/**
+ * Face-off: your hero fills one side of the table and the villain the other, with the field between them.
+ *
+ *  - Desktop and a tablet held sideways: the two sides run the full height, left and right. Between them, from the top:
+ *    the schemes in a row, the villain's cards, yours, and the hand. The action bar is the foot of the villain's side.
+ *  - A tablet held upright, or a table squeezed as narrow by what is docked beside it: the two sides share the top, then the schemes, then your cards on the left and the
+ *    villain's on the right, the hand and the action bar.
+ *  - Phones keep the table they are given until their own drawing is built.
+ */
+
+import {
+  actionBarHeight,
+  CHROME_HEIGHT,
+  GUTTER,
+  scaledHand,
+  scaleOf,
+  type Rect,
+  type TableSides,
+} from "../../view/layout.js";
+import type { PlacedZones, PlaceInput, TableLayout } from "../table-layout.js";
+
+const clamp = (low: number, value: number, high: number): number => Math.round(Math.min(high, Math.max(low, value)));
+
+/** With less room than this left by what is docked beside the table, two sides leave no field between them. */
+const FACING_MIN_WIDTH = 640;
+
+/** A side's share of the width, and its bounds: narrower than this a name and three stats have no room. */
+const SIDE_SHARE = 0.225;
+const SIDE_MIN = 184;
+const SIDE_MAX = 520;
+/** How far a side's inner edge leans, for each pixel of its width. */
+const LEAN = 1 / 6;
+
+export const faceOffLayout = (phone: TableLayout): TableLayout => ({
+  place(input) {
+    switch (input.formFactor) {
+      case "phone":
+      case "phoneLandscape":
+        return phone.place(input);
+      case "tabletPortrait":
+        return uprightZones(input);
+      default:
+        return input.area.width < FACING_MIN_WIDTH ? uprightZones(input) : facingZones(input);
+    }
+  },
+});
+
+/** The title bar spans the screen, whatever stands beside the table. */
+const chromeOf = ({ viewport, formFactor, options }: PlaceInput): Rect => ({
+  ...viewport,
+  height: CHROME_HEIGHT[formFactor] + (options.chromeExtra ?? 0),
+});
+
+function facingZones(input: PlaceInput): PlacedZones {
+  const { area, formFactor, options } = input;
+  const gutter = GUTTER[formFactor];
+  const gap = Math.round(gutter * 0.75);
+  const chrome = chromeOf(input);
+  const top = chrome.y + chrome.height;
+  const bottom = area.y + area.height;
+  const right = area.x + area.width;
+
+  const sideWidth = clamp(SIDE_MIN, area.width * SIDE_SHARE, Math.min(SIDE_MAX, area.height * 0.42));
+  const lean = Math.round(sideWidth * LEAN);
+  // The field, clear of both sides at their widest.
+  const fieldLeft = area.x + sideWidth + 4;
+  const fieldWidth = right - sideWidth - 4 - fieldLeft;
+
+  // Tall enough for two rows of controls, as on a phone: the bar is about a phone's width here.
+  const barHeight = actionBarHeight("phone") + 12;
+  const barWidth = Math.min(sideWidth + Math.round(fieldWidth * 0.12), 420);
+  const actionBar: Rect = { x: right - barWidth, y: bottom - barHeight, width: barWidth, height: barHeight };
+
+  const usualHand = clamp(132, area.height * 0.215, 340);
+  // Bigger cards make the hand taller; the rows between the sides scroll sideways instead of the whole table.
+  const handHeight = scaledHand(usualHand, scaleOf(options), area.height, 0.28);
+  const hand: Rect = {
+    x: fieldLeft,
+    y: bottom - handHeight,
+    width: actionBar.x - gap - fieldLeft,
+    height: handHeight,
+  };
+
+  const windowBottom = Math.min(hand.y, actionBar.y);
+  const tableWindow: Rect = { x: area.x, y: top, width: area.width, height: windowBottom - top };
+
+  const rowsTop = top + gap;
+  const rows = windowBottom - gap - rowsTop - gap * 2;
+  const schemes = clamp(64, rows * 0.17, 190);
+  const enemyRow = Math.round((rows - schemes) * (options.neutralArea ? 0.58 : 0.5));
+  const playerRow = rows - schemes - enemyRow;
+  const enemyTop = rowsTop + schemes + gap;
+  const playerTop = enemyTop + enemyRow + gap;
+  const pileWidth = clamp(64, fieldWidth * 0.11, 140);
+
+  const basicsHeight = actionBarHeight("phone") + 4;
+  const infoHeight = clamp(132, area.height * 0.26, 260);
+  // The other heroes stand down the left under yours, so your side gives up its lower half.
+  const team = options.playerCount > 1;
+  const heroBottom = team ? Math.round(top + (bottom - top) * 0.56) : bottom;
+  const heroRect: Rect = { x: area.x, y: top, width: sideWidth, height: heroBottom - top };
+  const villainRect: Rect = { x: right - sideWidth, y: top, width: sideWidth, height: bottom - top };
+  const basics: Rect = {
+    x: area.x,
+    y: heroBottom - basicsHeight,
+    width: sideWidth - lean,
+    height: basicsHeight,
+  };
+  const sides: TableSides = {
+    hero: {
+      rect: heroRect,
+      info: { x: area.x + gap, y: basics.y - infoHeight, width: sideWidth - lean - gap * 2, height: infoHeight },
+      lean: { edge: "right", by: lean },
+    },
+    villain: {
+      rect: villainRect,
+      info: {
+        x: villainRect.x + lean + gap,
+        y: actionBar.y - gap - infoHeight,
+        width: sideWidth - lean - gap * 2,
+        height: infoHeight,
+      },
+      lean: { edge: "left", by: lean },
+    },
+  };
+
+  return {
+    zones: {
+      chrome,
+      tabs: null,
+      threat: { x: fieldLeft, y: rowsTop, width: fieldWidth, height: schemes },
+      encounter: { x: fieldLeft, y: enemyTop, width: pileWidth, height: enemyRow },
+      enemies: {
+        x: fieldLeft + pileWidth + gap,
+        y: enemyTop,
+        width: fieldWidth - pileWidth - gap,
+        height: enemyRow,
+      },
+      me: heroRect,
+      // The villain phase's handle stands on the table's right edge, over the villain's side: nothing here to clear.
+      playArea: { x: fieldLeft, y: playerTop, width: fieldWidth, height: playerRow },
+      team: team
+        ? { x: area.x + gap, y: heroBottom + gap, width: sideWidth - lean - gap, height: bottom - heroBottom - gap * 2 }
+        : null,
+      hand,
+      actionBar,
+    },
+    tableWindow,
+    contentHeight: tableWindow.height,
+    sides,
+    schemesAcross: true,
+    basics,
+  };
+}
+
+function uprightZones(input: PlaceInput): PlacedZones {
+  const { area, formFactor, options } = input;
+  const gutter = GUTTER[formFactor];
+  const gap = Math.round(gutter * 0.75);
+  const chrome = chromeOf(input);
+  const top = chrome.y + chrome.height + (options.replayBar ?? 0);
+  const bottom = area.y + area.height;
+  const barHeight = options.replayBar ? 0 : actionBarHeight(area.width < FACING_MIN_WIDTH ? "phone" : formFactor);
+  const actionBar: Rect = { x: area.x, y: bottom - barHeight, width: area.width, height: barHeight };
+  const handHeight = scaledHand(clamp(120, area.height * 0.17, 230), scaleOf(options), area.height, 0.24);
+  const hand: Rect = { x: area.x, y: actionBar.y - handHeight, width: area.width, height: handHeight };
+  const tableWindow: Rect = { x: area.x, y: top, width: area.width, height: hand.y - top };
+
+  const facesHeight = clamp(150, tableWindow.height * 0.29, 320);
+  const middle = area.x + Math.round(area.width / 2);
+  const lean = Math.round(area.width * 0.055);
+  const infoHeight = clamp(110, facesHeight * 0.62, 180);
+  const infoTop = top + facesHeight - infoHeight;
+  const heroRect: Rect = { x: area.x, y: top, width: middle - area.x + lean / 2 - 2, height: facesHeight };
+  const villainX = middle - lean / 2 + 2;
+  const villainRect: Rect = { x: villainX, y: top, width: area.x + area.width - villainX, height: facesHeight };
+
+  const left = area.x + gutter;
+  const usable = area.width - gutter * 2;
+  const schemesTop = top + facesHeight + gap;
+  const schemesHeight = clamp(64, tableWindow.height * 0.13, 130);
+  const cardsTop = schemesTop + schemesHeight + gap;
+  const cardsHeight = hand.y - gap - cardsTop;
+  const half = Math.round((usable - gutter) / 2);
+  const pileHeight = clamp(56, cardsHeight * 0.18, 96);
+  const team = options.playerCount > 1;
+  const teamHeight = team ? clamp(64, cardsHeight * 0.24, 150) : 0;
+  // What the review handle on the right edge sits beside stops short of it (#227, #1375).
+  const enemySide = half - (options.reviewHandle ?? 0);
+
+  return {
+    zones: {
+      chrome,
+      tabs: null,
+      threat: { x: left, y: schemesTop, width: usable, height: schemesHeight },
+      me: heroRect,
+      playArea: {
+        x: left,
+        y: cardsTop,
+        width: half,
+        height: cardsHeight - (team ? teamHeight + gap : 0),
+      },
+      team: team ? { x: left, y: cardsTop + cardsHeight - teamHeight, width: half, height: teamHeight } : null,
+      enemies: {
+        x: left + half + gutter,
+        y: cardsTop,
+        width: enemySide,
+        height: cardsHeight - pileHeight - gap,
+      },
+      encounter: {
+        x: left + half + gutter,
+        y: cardsTop + cardsHeight - pileHeight,
+        width: enemySide,
+        height: pileHeight,
+      },
+      hand,
+      actionBar,
+    },
+    tableWindow,
+    contentHeight: tableWindow.height,
+    schemesAcross: true,
+    sides: {
+      hero: {
+        rect: heroRect,
+        info: { x: left, y: infoTop, width: middle - lean / 2 - gap - left, height: infoHeight },
+        lean: { edge: "right", by: lean },
+      },
+      villain: {
+        rect: villainRect,
+        info: {
+          x: middle + lean / 2 + gap,
+          y: infoTop,
+          width: area.x + area.width - gutter - (middle + lean / 2 + gap),
+          height: infoHeight,
+        },
+        lean: { edge: "left", by: lean },
+      },
+    },
+  };
+}
