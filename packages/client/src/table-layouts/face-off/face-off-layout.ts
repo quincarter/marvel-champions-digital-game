@@ -207,6 +207,7 @@ function facingZones(input: PlaceInput): PlacedZones {
     looseCards: true,
     sides,
     schemesAcross: true,
+    teamStacked: true,
     // At the top of the field, so no face goes under a warning.
     warnings: { x: fieldLeft, y: rowsTop, width: fieldWidth, height: rows },
     basics,
