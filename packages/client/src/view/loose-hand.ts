@@ -21,6 +21,17 @@ const DIP = 0.08;
 const RAISE = 0.08;
 /** Room under a picked-out card for the focus ring. */
 const RING_ROOM = 7;
+/** The strip of a card a reason tag needs to read across it, and turned on its side (one line). */
+const ACROSS_STRIP = 50;
+const SIDEWAYS_STRIP = 24;
+/** A tag on its side wrapped to two lines takes this much: the row never packs tighter, it scrolls instead. */
+const PACKED_STRIP = 36;
+
+/** How a card's reason tag lies in the `strip` of the card that shows; null when too little does (under a raised card). */
+export function tagLie(strip: number): "across" | "sideways" | null {
+  if (strip >= ACROSS_STRIP) return "across";
+  return strip >= SIDEWAYS_STRIP ? "sideways" : null;
+}
 
 export interface FanCard extends CardSlot {
   /** Degrees, turned about the card's center. */
@@ -56,7 +67,8 @@ export function looseFan(area: Rect, { count, landscape, scroll, hang }: FanOpti
   const margin = lean * height;
   const room = area.width - margin * 2 - last * height;
   const fitting = rest > 0 ? room / (rest * height) : EASY_STEP;
-  const step = Math.min(EASY_STEP, scroll ? Math.max(TIGHT_STEP, fitting) : fitting);
+  const least = Math.max(scroll ? TIGHT_STEP : 0, PACKED_STRIP / (CARD_ASPECT * height));
+  const step = Math.min(EASY_STEP, Math.max(least, fitting));
   const rowWidth = (rest * step + last) * height;
   const start = area.x + Math.max(margin, (area.width - rowWidth) / 2);
 

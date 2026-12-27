@@ -5141,6 +5141,11 @@ export class BoardScene extends Phaser.Scene {
     }
     const rect = this.#frame.focusRects.get(focusKey(focus));
     if (!rect) return null;
+    // A hand card scrolled out of its row takes no ring: it would land on what lies beside the hand.
+    const row = this.#frame.handStrip[0];
+    const mid = rect.x + rect.width / 2;
+    const inHand = focus.kind === "card" && this.#model?.hand.some((card) => card.instanceId === focus.instanceId);
+    if (inHand && row && (mid < row.x || mid > row.x + row.width)) return null;
     // Its buttons are DOM, over the canvas: so is their ring.
     if (focus.kind === "missionCard") {
       this.#missionCard?.showRing(rect);

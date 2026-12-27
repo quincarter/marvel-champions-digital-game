@@ -45,7 +45,13 @@ function shapeZone(zone: Phaser.GameObjects.Zone, at: Rect): void {
 }
 
 /** `drawnAt` is the row's scroll the cards are drawn at; the rects follow `place`. */
-export function drawFan(ctx: BoardDrawContext, entries: readonly FanEntry[], drawnAt: number): DrawnFan {
+export function drawFan(
+  ctx: BoardDrawContext,
+  entries: readonly FanEntry[],
+  drawnAt: number,
+  /** Where a scrolling row is clipped: the mouse picks out nothing beyond its sides. */
+  sides: Rect | null = null,
+): DrawnFan {
   const { scene } = ctx;
   const layer = scene.add.container(0, 0);
   const held: Held[] = [];
@@ -131,6 +137,8 @@ export function drawFan(ctx: BoardDrawContext, entries: readonly FanEntry[], dra
     }
   };
   pose();
+  // Picks out the card under the mouse again; set once the row listens for it.
+  let rehover = (): void => {};
 
   if (entries.some((entry) => entry.id !== null)) {
     const set = (index: number | null): void => {
@@ -140,12 +148,17 @@ export function drawFan(ctx: BoardDrawContext, entries: readonly FanEntry[], dra
       register();
     };
     const onMove = (pointer: Phaser.Input.Pointer): void => {
-      if (!pointer.wasTouch) set(fanCardAt(cards, pointer.x + scroll, pointer.y, { hovered, focused, floor }));
+      if (pointer.wasTouch) return;
+      const clipped = sides !== null && (pointer.x < sides.x || pointer.x > sides.x + sides.width);
+      set(clipped ? null : fanCardAt(cards, pointer.x + scroll, pointer.y, { hovered, focused, floor }));
     };
     const onOut = (): void => set(null);
     // A redraw under a still mouse keeps its card up, unless the mouse has left the game.
     const pointer = scene.input.activePointer;
-    if (pointer && scene.input.isOver !== false) onMove(pointer);
+    rehover = () => {
+      if (pointer && scene.input.isOver !== false) onMove(pointer);
+    };
+    rehover();
     scene.input.on(Phaser.Input.Events.POINTER_MOVE, onMove);
     scene.input.on(Phaser.Input.Events.GAME_OUT, onOut);
     ctx.frame.regions.push({
@@ -162,6 +175,8 @@ export function drawFan(ctx: BoardDrawContext, entries: readonly FanEntry[], dra
       scroll = scrollX;
       layer.setX(drawnAt - scrollX);
       if (top && tagLayer) tagLayer.setX(top.box.x + drawnAt - scrollX);
+      // A wheel scroll moves the cards under a still mouse.
+      rehover();
       register();
     },
   };

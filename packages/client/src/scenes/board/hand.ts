@@ -13,7 +13,7 @@ import { CARD_BACKS, artFor } from "../../art/art-source.js";
 import { t } from "../../i18n/translate.js";
 import { drawArt } from "../../art/card-art.js";
 import { appSession } from "../../session.js";
-import { accent, hit, ink, signal, surface, typeRole } from "../../tokens.js";
+import { accent, hit, ink, minType, signal, surface, typeRole } from "../../tokens.js";
 import { caseOf, cssOf, textStyle } from "../../ui/theme.js";
 import { glyphsFitLayout, zonesHintFits } from "../../view/glyph-placement.js";
 import { McButton, McSelectionRing, fitText, fitWrapped, label } from "../../ui/widgets.js";
@@ -24,7 +24,7 @@ import { FORCED_ACTION_CODE } from "../../view/forced-actions.js";
 import type { IllegalReason } from "../../view/highlights.js";
 import { DEFENSE_LOCKOUT_TAG, isDefenseBarMessage } from "../../view/defense-lockout.js";
 import { handRow, type HandRowLayout } from "../../view/hand-row.js";
-import { looseFan } from "../../view/loose-hand.js";
+import { looseFan, tagLie } from "../../view/loose-hand.js";
 import { clipFan, drawFan } from "./loose/hand-fan.js";
 import type { VillainHandTagKind } from "../../view/villain-hand-tags.js";
 import type { Rect } from "../../view/layout.js";
@@ -90,8 +90,9 @@ const FAN_HEADROOM = 4;
  * higher than the hand zone, so nothing above the row is clear of it. The cards get the caption row's height back.
  */
 const FAN_COLUMN = 96;
-/** The narrowest a fanned card's tag is drawn. */
-const MIN_TAG_ROOM = 36;
+
+/** The fanned card each hand last scrolled into view for focus. */
+const revealedFor = new WeakMap<HandScroll, InstanceId | null>();
 
 export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, prompt?: Rect): void {
   const { scene, hand, smallScreen } = ctx;
@@ -266,18 +267,16 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
   // The small-screen hand's whole strip takes a sideways drag once it scrolls, not only its cards: a finger that starts
   // in a gap or above a short card still scrolls the hand. Made before the cards and table tiles, so each keeps its own
   // press.
-  const dragSurface = smallScreen
-    ? scene.add.zone(row.cardArea.x, top, row.cardArea.width, rect.y + rect.height - top).setOrigin(0, 0)
-    : null;
+  const dragSurface =
+    smallScreen || fanCards
+      ? scene.add.zone(row.cardArea.x, top, row.cardArea.width, rect.y + rect.height - top).setOrigin(0, 0)
+      : null;
   if (payment) drawPaymentTable(ctx, row, payment);
   else if (discard && discard.helperCards.length > 0) drawHelperDiscardTable(ctx, row, discard);
 
   const rowRight = slots.reduce((max, slot) => Math.max(max, slot.x + slot.width), row.cardArea.x);
   // A tilted card at the end reaches a little past its slot.
-  hand.measure(
-    row.cardArea,
-    fanCards && smallScreen && rowRight > row.cardArea.x + row.cardArea.width ? rowRight + 12 : rowRight,
-  );
+  hand.measure(row.cardArea, fanCards && rowRight > row.cardArea.x + row.cardArea.width ? rowRight + 12 : rowRight);
   if (dragSurface && hand.canScroll) {
     dragSurface.setInteractive();
     bindDragSurface(scene, dragSurface, hand.drag);
@@ -300,6 +299,12 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
       ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: card.instanceId }), drawn);
     });
   };
+  // Focus that has just moved to a fanned card scrolls it in; a redraw with the same focus keeps the player's scroll.
+  if (fanCards && ctx.focusedCard !== revealedFor.get(hand)) {
+    revealedFor.set(hand, ctx.focusedCard);
+    const slot = fanCards[model.hand.findIndex((card) => card.instanceId === ctx.focusedCard)];
+    if (slot) hand.reveal(slot);
+  }
   const drawnAt = hand.scrollX;
   if (!fanCards) drawCards(drawnAt);
   ctx.handShuffle.drawn(places, now, drawnAt);
@@ -324,15 +329,16 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
             : (rectAt: Rect) => {
                 // Opaque under a dimmed card, or the card it laps shows through it.
                 fillCardShape(scene.add.graphics().fillStyle(surface.ink.hex, 1), rectAt);
-                drawHandCard(ctx, rectAt, card, null, null, clip, {
+                drawHandCard(ctx, rectAt, card, payment, discard, clip, {
                   seen: slot.seen,
-                  covered: under && index === focused + 1 ? Math.max(0, under.width - under.seen) + 8 : 0,
+                  covered: under && index > focused ? Math.max(0, under.x + under.width + 8 - slot.x) : 0,
                   foot: bottom,
                 });
               },
         };
       }),
       drawnAt,
+      clip,
     );
     drawn.place(drawnAt);
     if (hand.canScroll) {
@@ -795,6 +801,36 @@ function paintHandSlot(
   return { spent, subject, alpha };
 }
 
+/** The price chip's height and the gap under it: a tag down a card's side starts below them. */
+const UNDER_PRICE = 3 + 18 + 4;
+
+/** A reason tag read bottom to top down the strip of a fanned card that shows, under its price. */
+function drawSidewaysTag(
+  ctx: BoardDrawContext,
+  slot: Rect,
+  tag: { readonly text: string; readonly ground: number },
+  shown: { readonly seen: number; readonly covered: number; readonly foot: number },
+): void {
+  const strip = Math.min(slot.width, shown.seen) - shown.covered;
+  const length = Math.min(slot.y + slot.height, shown.foot) - slot.y - UNDER_PRICE - 4;
+  const ink = tag.ground === signal.caution.hex ? surface.inkOnHue.hex : surface.paper.hex;
+  const text = ctx.scene.add
+    .text(slot.x + 3 + shown.covered, slot.y + UNDER_PRICE, caseOf(typeRole.label, tag.text), {
+      ...textStyle(typeRole.label, ink),
+      fontSize: `${minType.desktopBody}px`,
+    })
+    .setOrigin(1, 0)
+    .setAngle(-90)
+    .setAlign("center")
+    .setPadding(4, 2, 4, 2)
+    .setBackgroundColor(cssOf(tag.ground));
+  if (text.width > length) text.setLetterSpacing(0);
+  // As many lines as lie side by side in the strip, the font stepping down and at last clamping to keep to them.
+  const lines = Math.max(1, Math.floor((strip - 4) / (text.height - 4)));
+  fitWrapped(text, length - 8, lines, minType.desktopBody);
+  ctx.frame.handTags.push(text);
+}
+
 /**
  * One card in hand, in the Long Table canvas's layout: a header strip of cost
  * chip + name + type line, an art band, the rules text, then the resource
@@ -868,10 +904,14 @@ function drawHandCard(
           // Not in your hand at all — say where it is, so an Arrow on the Quiver doesn't read as a card you hold.
           return card.from ? { text: card.from, ground: accent.heroRed.hex } : null;
         })();
+  const tagsBefore = ctx.frame.handTags.length;
   // A narrow slot (a phone's) gets the compact tag, never none: the payment order is the point of it.
-  // Under a picked-out neighbour, or packed very tight, too little of the card shows to read a tag: it is left off.
+  // A fanned card packed tight turns its tag on its side; one under a picked-out neighbour has no room for any.
   const tagRoom = seen - (shown?.covered ?? 0) - 6 - 8;
-  if (tag && (slot.width >= 70 || (payment && slot.width >= 36)) && (!shown || tagRoom >= MIN_TAG_ROOM)) {
+  const lie = shown ? tagLie(seen - shown.covered) : "across";
+  if (tag && lie === "sideways" && shown) {
+    drawSidewaysTag(ctx, slot, tag, shown);
+  } else if (tag && lie && (slot.width >= 70 || (payment && slot.width >= 36))) {
     // The card being paid for keeps its printed name in view: on a narrow slot its tag sits on the bottom edge.
     const atBottom = payment !== null && subject && isCompactTag(slot.width);
     // Inside the card during payment or a discard choice: that mode's own bar
@@ -892,7 +932,15 @@ function drawHandCard(
       .setPadding(4, 2, 4, 2)
       .setBackgroundColor(cssOf(tag.ground));
     fitHandTag(tagText, tagRoom);
-    ctx.frame.handTags.push(tagText);
+    // A fanned card whose strip would cut a word of its tag short takes it on its side instead.
+    const lines = tagText.getWrappedText();
+    const words = caseOf(typeRole.label, tag.text)
+      .split(/[\s/]+/)
+      .filter((word) => word !== "");
+    if (shown && !words.every((word) => lines.some((line) => line.includes(word)))) {
+      tagText.destroy();
+      drawSidewaysTag(ctx, slot, tag, shown);
+    } else ctx.frame.handTags.push(tagText);
   }
   drawPriceChip(scene, inner, card, alpha);
   // Clear of the screen's edge where the card's foot runs off it.
@@ -905,6 +953,8 @@ function drawHandCard(
     // read as "gone", not so much that the hand looks broken.
     const wash = scene.add.graphics();
     wash.fillStyle(surface.ink.hex, 0.3).fillRect(slot.x + 3, slot.y + 3, slot.width - 6, slot.height - 6);
+    // On a fanned card the tag stays over the wash: at its size a dimmed one does not read.
+    if (shown) for (const text of ctx.frame.handTags.slice(tagsBefore)) scene.children.bringToTop(text);
   }
 
   const onHover = onTopHover(scene, slot, card.instanceId, source?.orderNote ?? null);
