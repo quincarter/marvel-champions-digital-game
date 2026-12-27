@@ -203,17 +203,17 @@ A pull request builds the native apps only for the platform labels it carries. W
 
 | Label     | What it builds                                                                                |
 | --------- | --------------------------------------------------------------------------------------------- |
-| `Windows` | The Windows 11 installers (`.msi`, `-setup.exe`), as workflow artifacts (`desktop-build.yml`) |
+| `Windows` | The Windows 11 installers (`-setup.exe`), as workflow artifacts (`desktop-build.yml`)         |
 | `MacOS`   | The macOS `.dmg` for Apple silicon only, as the pre-release `macos-preview-pr-<number>`       |
 | `Linux`   | The Linux AppImage, as the pre-release `linux-preview-pr-<number>`, linked in a PR comment    |
 | `Android` | The Android APK signed with the release key, as the pre-release `android-preview-pr-<number>` |
 | `iOS`     | The unsigned `.ipa` and a Simulator build, as the pre-release `ios-preview-pr-<number>`       |
 
 The previews ship without card pictures, music or full-size art, like a release's installers (#1486): the app downloads the
-published media on first launch and keeps what an earlier install downloaded. When the pull request has media in
-[`incoming/`](#contributing-images-and-music), which the app can't download until it is packed, its previews carry all their
-media instead, and their comments say so. (Spanish scans don't count: a full preview carries the English cards only.) A
-media bundle not uploaded yet only warns in a preview.
+published media on first launch and keeps what an earlier install downloaded. While [`incoming/`](#contributing-images-and-music)
+holds media the app can't download yet, from the pull request or still waiting on `main`, the previews carry their media
+instead, and their comments say so (the run's summary, for Windows). New Spanish scans are in neither kind, which the
+comment says too: see those on the pull request's site, with the `Spanish preview` label.
 
 - Adding a label builds that platform once, right away; adding any other label builds nothing. Opening a pull request
   that already carries labels builds each of them once. A later push rebuilds nothing, to save Actions minutes (macOS

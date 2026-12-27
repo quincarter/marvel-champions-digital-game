@@ -26,7 +26,7 @@ on:
         default: false
         type: boolean
       media_note:
-        description: "What the preview's comment adds after its commit, when the preview carries its media"
+        description: "What the preview's comment says about its media, when there is something to say"
         required: false
         default: ""
         type: string
@@ -49,9 +49,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # A release tag; on a pull request, the PR head itself (not GitHub's merge commit), so the preview is exactly the
-          # commit its name and comment give.
-          ref: ${{ inputs.tag || github.event.pull_request.head.sha || github.ref }}
+          # A release tag; on a pull request, GitHub's merge commit, as the other previews build, whose media the caller
+          # looked at.
+          ref: ${{ inputs.tag || github.sha }}
           persist-credentials: false
 
       # The media downloads' rules, which need no simulator (Package.swift there says why it is apart from the app).
@@ -87,6 +87,8 @@ jobs:
             ${{ (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN) && format('https://{0}.{1}.workers.dev',
             github.event_name == 'pull_request' && 'mc-sync-staging' || 'mc-sync',
             (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN)) || '' }}
+          # On a pull request, stamp the Title footer with the branch head, not the merge commit (vite.config.ts).
+          COMMIT_REF: ${{ github.event.pull_request.head.sha }}
           MC_CARD_ART: ${{ (inputs.media_preview || inputs.tag != '') && 'none' || 'pool' }}
           MC_MEDIA_PREVIEW: ${{ inputs.media_preview && '1' || '' }}
         run: pnpm ios:build

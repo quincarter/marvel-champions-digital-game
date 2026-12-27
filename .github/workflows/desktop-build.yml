@@ -52,6 +52,10 @@ on:
         description: "Build a pull request's preview without its media, which the app downloads on first launch (#1486)"
         type: boolean
         default: false
+      media-note:
+        description: "What the run's summary says about the preview's media, when there is something to say"
+        type: string
+        default: ""
 
 # Builds only: nothing here publishes a release, so the token stays read-only (a pull request's build runs its own code).
 # It reads the pull request, to drop a build an older push made.
@@ -98,8 +102,8 @@ jobs:
       - id: pick
         env:
           TARGETS: ${{ inputs.targets }}
-          # One build per architecture, not a universal binary: Tauri embeds the whole of `dist/` (card art and
-          # music, over a gigabyte) in the executable, so a universal binary carries it twice and its .dmg passes
+          # One build per architecture, not a universal binary: Tauri embeds the whole of `dist/` in the executable, and
+          # with the card art and music in it (a manual run; over a gigabyte) a universal binary's .dmg passes
           # GitHub's 2 GiB limit on a release asset (v0.16.0). Linux builds on the oldest supported Ubuntu, so the
           # AppImage and .deb run on older glibc too, not only on the newest distro.
           ALL: >-
@@ -268,13 +272,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          MEDIA_NOTE: ${{ inputs.media-note }}
         run: |
           current=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha) || current=""
           if [ "$current" != "$HEAD_SHA" ]; then
             echo "::notice::PR #${PR} has moved on from ${HEAD_SHA:0:7}; not keeping this build's installers."
             echo "stale=true" >> "$GITHUB_OUTPUT"
           else
-            echo "${{ matrix.name }} installers for PR #${PR}, built from ${HEAD_SHA:0:7}: this run's artifacts." >> "$GITHUB_STEP_SUMMARY"
+            echo "${{ matrix.name }} installers for PR #${PR}, built from ${HEAD_SHA:0:7}${MEDIA_NOTE}: this run's artifacts." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - uses: actions/upload-artifact@v7

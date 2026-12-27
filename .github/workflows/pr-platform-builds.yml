@@ -11,7 +11,7 @@
 #
 # Like a release's installers (#1486), the previews carry no card pictures, music or full-size art: the app downloads the
 # published media on first launch and keeps what it already has. Media waiting in incoming/ (CONTRIBUTING.md, "Contributing
-# images and music") isn't published yet, so a pull request that has some there builds with all its media inside instead.
+# images and music"), the pull request's or main's, isn't published yet: with some there, they carry their media instead.
 #
 # A pull request with none of these labels builds none of them. The labels are read when the run starts, not from the
 # event, so re-running a run after adding a label picks the label up. Adding a label starts a run that builds only that
@@ -59,10 +59,27 @@ jobs:
       ios: ${{ steps.pick.outputs.ios }}
       any: ${{ steps.pick.outputs.any }}
       # The previews ship without their media, which the app downloads (#1486); "false" only while incoming/ holds media
-      # the app could not download yet. `media_note` says so in the previews' comments, and is empty otherwise.
-      media_note: ${{ steps.pick.outputs.media_note }}
-      media_preview: ${{ steps.pick.outputs.media_preview }}
+      # the app could not download yet. `media_note` says what is different about their media, and is empty otherwise.
+      media_note: ${{ steps.media.outputs.media_note }}
+      media_preview: ${{ steps.media.outputs.media_preview }}
     steps:
+      # The merge commit, which every preview is built from.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            assets/manifest.json
+            incoming
+            scripts
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Look for media the app can't download yet
+        id: media
+        run: |
+          set -euo pipefail
+          node scripts/assets-incoming.mjs --preview | tee -a "$GITHUB_STEP_SUMMARY" "$GITHUB_OUTPUT"
       - id: pick
         env:
           GH_TOKEN: ${{ github.token }}
@@ -103,21 +120,6 @@ jobs:
 
           if [ -n "$want" ]; then echo "any=true" >> "$GITHUB_OUTPUT"; else echo "any=false" >> "$GITHUB_OUTPUT"; fi
 
-          # Media in incoming/ on the merge commit. Spanish scans don't count: a full preview carries the English cards only,
-          # so it would not show them either (the "Spanish preview" site does).
-          if [ -n "$want" ]; then
-            unpublished=$(gh api "repos/$GITHUB_REPOSITORY/git/trees/$GITHUB_SHA:incoming?recursive=1" \
-              --jq '[.tree[] | select(.type == "blob") | .path
-                | select(test("^(\\.gitkeep|README\\.md|assets/card-art-locales/.*)$") | not)] | length')
-            if [ "$unpublished" -gt 0 ]; then
-              echo "media_preview=false" >> "$GITHUB_OUTPUT"
-              echo "media_note=, with all its media inside: some of it isn't published for download yet" >> "$GITHUB_OUTPUT"
-              echo "Building with all media inside: incoming/ holds $unpublished file(s) the app can't download yet." | tee -a "$GITHUB_STEP_SUMMARY"
-            else
-              echo "media_preview=true" >> "$GITHUB_OUTPUT"
-              echo "Building without media: the app downloads it, as a release's does." | tee -a "$GITHUB_STEP_SUMMARY"
-            fi
-          fi
           for platform in $platforms; do
             key=$(tr '[:upper:]' '[:lower:]' <<< "$platform")
             if [[ " $want " == *" $platform "* ]]; then
@@ -197,6 +199,7 @@ jobs:
       skip-checks: true
       retention-days: 14
       media-preview: ${{ needs.plan.outputs.media_preview == 'true' }}
+      media-note: ${{ needs.plan.outputs.media_note }}
     secrets: inherit
 
   macos:
@@ -216,6 +219,7 @@ jobs:
       skip-checks: true
       retention-days: 14
       media-preview: ${{ needs.plan.outputs.media_preview == 'true' }}
+      media-note: ${{ needs.plan.outputs.media_note }}
     secrets: inherit
 
   # The macOS build's .dmg as the pre-release `macos-preview-pr-<number>`, linked in a PR comment, so testers without a

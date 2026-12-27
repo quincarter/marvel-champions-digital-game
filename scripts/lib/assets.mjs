@@ -227,6 +227,24 @@ export function allMediaBundles(manifest, lang) {
   return bundles;
 }
 
+/**
+ * What a pull request's native previews do about the media in incoming/ (`rels`, as for `mapIncoming`), which the app
+ * can't download until it is packed (.github/workflows/pr-platform-builds.yml). `full`: some of it is media an English
+ * player downloads, so the previews carry their media. `note`: what their comments say after the commit, "" for nothing.
+ * A full preview carries the English cards only, so new scans in another language are in neither kind.
+ */
+export function previewMedia(manifest, rels) {
+  const { files } = mapIncoming(manifest, rels);
+  const downloaded = allMediaBundles(manifest, "en");
+  const full = files.some(({ bundle }) => downloaded.includes(bundle));
+  const translated = files.some(({ bundle }) => /^card-art-[a-z]{2}$/.test(bundle.group));
+  const notes = [
+    ...(full ? ["with its media inside, as some of it isn't published for download yet"] : []),
+    ...(translated ? ["without the new Spanish card scans, which only the Spanish preview site shows"] : []),
+  ];
+  return { full, note: notes.map((n) => `, ${n}`).join("") };
+}
+
 export function allMediaName(lang) {
   return `marvel-champions-media-${lang}.mcmedia`;
 }
