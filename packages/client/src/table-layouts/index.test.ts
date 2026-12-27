@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { resolveAnchor } from "../view/guide-anchor.js";
-import { CHROME_HEIGHT, rectsOverlap, type Rect } from "../view/layout.js";
+import { hasOneRowBar } from "../view/loose-online.js";
+import { CHROME_HEIGHT, PHONE_ONE_ROW, rectsOverlap, type Rect } from "../view/layout.js";
 import { peekTopClear } from "../view/peek-banner.js";
 import { villainDockRects } from "../view/villain-dock.js";
 import { boardLayout } from "./board-layout.js";
@@ -75,11 +76,15 @@ describe.each(TABLE_LAYOUTS.map((listed) => listed.id))("what the shared table c
   it.each(Object.entries(LAYOUT_CASES))("keeps the table clear of what is around it: %s", async (_name, options) => {
     expect(await chooseTableLayout(id)).toBe(id);
     for (const screen of [...SMALL, DESKTOP]) {
-      const { formFactor, tableWindow, zones } = boardLayout(screen, options);
+      const layout = boardLayout(screen, options);
+      const { formFactor, tableWindow, zones } = layout;
       if (!isPlayed(formFactor, options)) continue;
       for (const pinned of [zones.chrome, zones.tabs, zones.hand, zones.actionBar])
         if (pinned) expect(rectsOverlap(tableWindow, pinned)).toBe(false);
-      expect(zones.chrome.height).toBeGreaterThanOrEqual(CHROME_HEIGHT[formFactor] + (options.chromeExtra ?? 0));
+      // Loose cards on an upright phone have one row; a replay's controls keep both.
+      const oneRow = hasOneRowBar(layout) && formFactor === "phone" && !options.replayBar && !options.replay;
+      const barHeight = oneRow ? PHONE_ONE_ROW : CHROME_HEIGHT[formFactor];
+      expect(zones.chrome.height).toBeGreaterThanOrEqual(barHeight + (options.chromeExtra ?? 0));
       // The villain phase or the log docked on the right starts where the table ends.
       expect(tableWindow.x + tableWindow.width).toBe(screen.width - (options.villainDock ?? 0));
     }

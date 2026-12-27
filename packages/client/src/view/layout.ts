@@ -170,6 +170,8 @@ export interface TableSide {
   readonly lean: { readonly edge: "left" | "right"; readonly by: number };
   /** Lower than this, the side has no room for starbursts and says its stats as small chips. Absent: never. */
   readonly chipsUnder?: number;
+  /** How far the picture goes on over `rect`, behind a see-through title bar. Nothing else stands there. */
+  readonly behindBar?: number;
 }
 
 /** The two characters facing each other. The hero's `rect` is also the `me` zone, so whatever asks for that finds it. */
@@ -489,6 +491,8 @@ export const CHROME_HEIGHT = {
   tabletLandscape: 44,
   desktop: 44,
 } as const;
+/** An upright phone's whole title bar over loose cards: one row, whose other buttons are in the menu. */
+export const PHONE_ONE_ROW = 40;
 
 /**
  * The phone action bar is two fixed rows on an ink ground: an abilities row at

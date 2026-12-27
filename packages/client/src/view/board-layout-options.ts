@@ -115,8 +115,10 @@ export function chromeRowsOf(input: {
 export function storyRowFor(
   campaign: { readonly campaignId: string; readonly nodeId: string } | undefined,
   viewport: Rect,
+  /** The table's bar is one row on a phone either way up (`ChromeOptions.oneRow`). */
+  oneRow = false,
 ): number {
-  return campaign && battleStoryFor(campaign.campaignId, campaign.nodeId).length > 0 ? storyRowOf(viewport) : 0;
+  return campaign && battleStoryFor(campaign.campaignId, campaign.nodeId).length > 0 ? storyRowOf(viewport, oneRow) : 0;
 }
 
 /** The options of a table with nothing open over it; the Board adds what it has open. */
@@ -166,7 +168,8 @@ export function setupLayoutOptions(input: {
     podStuck: podStuckIn(room),
     ...(input.onBar ? { onBar: true } : {}),
   });
-  const storyRow = storyRowFor(campaign, viewport);
+  // Setup is only ever drawn on a table of loose cards.
+  const storyRow = storyRowFor(campaign, viewport, true);
   const form = formFactorFor(viewport.width, viewport.height);
   // The rail a lesson's panel stands in (`scenes/board/guide-mount.ts`), as it is first opened.
   const guideRail =

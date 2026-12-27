@@ -6,7 +6,14 @@
 
 import { CARD_ASPECT, CHROME_HEIGHT, scaledHand, scaleOf, type Rect } from "../../view/layout.js";
 import { overReplay } from "../over-replay.js";
-import { isReplay, isSideways, PHONE_BAR as BAR, PHONE_TEAM_ROW as TEAM_ROW, phoneHand } from "../phone-shape.js";
+import {
+  isReplay,
+  isSideways,
+  PHONE_BAR as BAR,
+  PHONE_TEAM_ROW as TEAM_ROW,
+  phoneHand,
+  uprightBarHeight,
+} from "../phone-shape.js";
 import type { PlacedZones, PlaceInput } from "../table-layout.js";
 
 /** Between a mat and the edge of the screen, between the mats, from a mat's edge to its cards, and between those. */
@@ -34,11 +41,11 @@ export const phoneZones = overReplay(
   ({ viewport }) => isSideways(viewport),
 );
 
-function upright({ formFactor, area, viewport, options }: PlaceInput): PlacedZones {
+function upright({ area, viewport, options }: PlaceInput): PlacedZones {
   const { edge, between, pad, gap } = PHONE;
   const scale = scaleOf(options);
   const squeezed = (options.villainFoot ?? 0) > 0 || isReplay(options);
-  const chrome: Rect = { ...viewport, height: CHROME_HEIGHT[formFactor] + (options.chromeExtra ?? 0) };
+  const chrome: Rect = { ...viewport, height: uprightBarHeight(options) };
   const bottom = area.y + area.height;
   // A replay watched has no use for the buttons: its transport stands at the top, or takes this strip. Nor has the
   // villain phase, whose dock brings its own: it rises over their row before it lifts the hand.

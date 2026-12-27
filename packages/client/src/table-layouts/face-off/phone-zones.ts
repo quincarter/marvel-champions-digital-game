@@ -6,7 +6,14 @@
 
 import { CHROME_HEIGHT, scaledHand, scaleOf, type Rect, type TableSides } from "../../view/layout.js";
 import { overReplay } from "../over-replay.js";
-import { isReplay, isSideways, PHONE_BAR as BAR, PHONE_TEAM_ROW as TEAM_ROW, phoneHand } from "../phone-shape.js";
+import {
+  isReplay,
+  isSideways,
+  PHONE_BAR as BAR,
+  PHONE_TEAM_ROW as TEAM_ROW,
+  phoneHand,
+  uprightBarHeight,
+} from "../phone-shape.js";
 import type { PlacedZones, PlaceInput } from "../table-layout.js";
 
 const EDGE = 6;
@@ -47,9 +54,9 @@ export const smallZones = overReplay(
   ({ viewport }) => isSideways(viewport),
 );
 
-function upright({ formFactor, area, viewport, options }: PlaceInput): PlacedZones {
+function upright({ area, viewport, options }: PlaceInput): PlacedZones {
   const foot = options.villainFoot ?? 0;
-  const chrome: Rect = { ...viewport, height: CHROME_HEIGHT[formFactor] + (options.chromeExtra ?? 0) };
+  const chrome: Rect = { ...viewport, height: uprightBarHeight(options) };
   const bottom = area.y + area.height;
   // A replay has its own transport, and the villain phase its own buttons: neither needs this row.
   const barHeight = isReplay(options) ? 0 : Math.max(0, BAR.upright - foot);
@@ -88,18 +95,22 @@ function upright({ formFactor, area, viewport, options }: PlaceInput): PlacedZon
   const heroRect: Rect = { x: area.x, y: facesTop, width: middle - area.x + lean / 2 - 1, height: faces };
   const villainX = middle - lean / 2 + 1;
   const villainRect: Rect = { x: villainX, y: facesTop, width: area.x + area.width - villainX, height: faces };
+  // Under the other heroes' row, or a replay's controls, there is nothing for a picture to show through.
+  const behindBar = teamRoom > 0 || isReplay(options) ? 0 : chrome.height;
   const sides: TableSides = {
     hero: {
       rect: heroRect,
       info: { x: left, y: infoY, width: infoWidth, height: infoHeight },
       lean: { edge: "right", by: lean },
       chipsUnder: CHIPS_UNDER,
+      behindBar,
     },
     villain: {
       rect: villainRect,
       info: { x: area.x + area.width - EDGE - infoWidth, y: infoY, width: infoWidth, height: infoHeight },
       lean: { edge: "left", by: lean },
       chipsUnder: CHIPS_UNDER,
+      behindBar,
     },
   };
 
@@ -206,13 +217,15 @@ function sideways({ area, viewport, options }: PlaceInput): PlacedZones {
     width: sideWidth - lean - EDGE * 2,
     height: infoHeight,
   };
+  const behindBar = isReplay(options) ? 0 : chrome.height;
   const sides: TableSides = {
-    hero: { rect: heroRect, info, lean: { edge: "right", by: lean }, chipsUnder: CHIPS_UNDER },
+    hero: { rect: heroRect, info, lean: { edge: "right", by: lean }, chipsUnder: CHIPS_UNDER, behindBar },
     villain: {
       rect: villainRect,
       info: { ...info, x: right - EDGE - info.width },
       lean: { edge: "left", by: lean },
       chipsUnder: CHIPS_UNDER,
+      behindBar,
     },
   };
 

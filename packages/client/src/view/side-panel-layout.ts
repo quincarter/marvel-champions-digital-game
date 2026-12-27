@@ -44,6 +44,15 @@ export function sidePolygon(side: TableSide): readonly Point[] {
       ];
 }
 
+/** The side as its picture is painted: on up behind a see-through title bar, along the same slant. */
+export function paintedSide(side: TableSide): TableSide {
+  const { rect, lean, behindBar: up = 0 } = side;
+  if (up <= 0) return side;
+  const by = lean.by * (1 + up / Math.max(1, rect.height));
+  const width = lean.edge === "right" ? rect.width + by - lean.by : rect.width;
+  return { ...side, rect: { x: rect.x, y: rect.y - up, width, height: rect.height + up }, lean: { ...lean, by } };
+}
+
 /** Whether a point is inside `shape`, whose corners go round it clockwise and which has no dents. */
 export function inShape(shape: readonly Point[], x: number, y: number): boolean {
   return shape.every((from, index) => {

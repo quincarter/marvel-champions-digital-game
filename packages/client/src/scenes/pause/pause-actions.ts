@@ -23,7 +23,9 @@ import type { PauseEventDetail, PauseMenuId } from "../../components/pause/share
 import { concedeRouteOf } from "../../view/competitive-concede.js";
 import { copyWatchLink, pauseWatchLinkOf } from "../../view/live-watch-ui.js";
 import { languageCodeOf, languagePopupMode } from "../../view/language-button.js";
+import { boardLayout } from "../../table-layouts/board-layout.js";
 import type { Rect } from "../../view/layout.js";
+import { hasOneRowBar } from "../../view/loose-online.js";
 import type { PauseSearchSession } from "../../view/pause-search.js";
 import type { RulesEntry } from "../../view/rules-reference.js";
 import { nextGuidePrefsAfterRow, nextSettingsAfterCardSize, type GuideRowInfo } from "../../view/settings-rows.js";
@@ -141,6 +143,10 @@ export class PauseActions {
     flipShowHand: () => flipShowHand(),
     seatMoveLabel: () => seatMoveLabelOf(),
     openSeatMove: () => this.#openSeatMove(),
+    oneRowBar: () => {
+      const { width, height } = this.#api.scene.scale.gameSize;
+      return hasOneRowBar(boardLayout({ x: 0, y: 0, width, height }, { playerCount: 1 }));
+    },
     darkModeLabel: () => t(appSession().settings.darkMode ? "pause.darkMode.on" : "pause.darkMode.off"),
     flipDarkMode: () => {
       const session = appSession();

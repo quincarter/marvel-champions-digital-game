@@ -17,7 +17,7 @@ import { unreadChatCount } from "../../view/room-chat-unread.js";
 import { tableViewOffered } from "../../view/table-view-model.js";
 import { t } from "../../i18n/translate.js";
 import { setupLayoutOptions } from "../../view/board-layout-options.js";
-import { barHoldsRoom, shortTurnKey } from "../../view/loose-online.js";
+import { barHoldsRoom, hasOneRowBar, shortTurnKey } from "../../view/loose-online.js";
 import { inRoomGame } from "../../view/whose-turn.js";
 import { hostPromptEntry } from "../../view/room-host-prompt.js";
 import { cardSizeFactor } from "../../settings.js";
@@ -366,6 +366,8 @@ export function drawTable(input: DrawTableInput): DrawnTable {
       : {}),
     ...(onBarAt(model) ? { onBar: { notice: null, onNoticeRect: () => {} } } : {}),
     ...(storyRow > 0 ? { storyRow } : {}),
+    oneRow: hasOneRowBar(layout),
+    seeThrough: hasOneRowBar(layout) && layout.maxScroll === 0,
     notSaving: appSession().store.state.saveError !== null,
     // The bar holds the Board's controls where the Board has them; setup answers none of these.
     ...(roomView.chatOn

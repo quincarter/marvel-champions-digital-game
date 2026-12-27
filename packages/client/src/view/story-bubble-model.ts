@@ -4,7 +4,7 @@
  */
 import type { BattleLine } from "./battle-story-model.js";
 import { hit } from "../tokens.js";
-import { CHROME_HEIGHT, CHROME_TICKER_ROW, formFactorFor, type Rect } from "./layout.js";
+import { CHROME_HEIGHT, CHROME_TICKER_ROW, PHONE_ONE_ROW, formFactorFor, type Rect } from "./layout.js";
 
 export type StoryShape = "strip" | "bubble";
 
@@ -51,13 +51,13 @@ export function storyShapeOf(viewport: Rect): StoryShape {
 
 /**
  * Height the title bar gains, for a whole battle that has a story, so the strip is a full-size target over nothing
- * else: an upright phone's log row grows to it, a phone held sideways its one bar. Reserved throughout, so the table
+ * else: an upright phone's log row grows to it, a phone held sideways, or an upright one with `oneRow`, its one bar. Reserved throughout, so the table
  * never shifts under a finger when a line comes or goes.
  */
-export function storyRowOf(viewport: Rect): number {
+export function storyRowOf(viewport: Rect, oneRow = false): number {
   if (storyShapeOf(viewport) !== "strip") return 0;
   const sideways = formFactorFor(viewport.width, viewport.height) === "phoneLandscape";
-  return hit.target - (sideways ? CHROME_HEIGHT.phoneLandscape : CHROME_TICKER_ROW);
+  return hit.target - (sideways ? CHROME_HEIGHT.phoneLandscape : oneRow ? PHONE_ONE_ROW : CHROME_TICKER_ROW);
 }
 
 /** The Briefing bubble's own pop (`mc-briefing-speech-bubble.styles.ts`). */

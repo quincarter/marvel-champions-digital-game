@@ -221,7 +221,14 @@ import {
 import { CHROME_SCENES, SCENES } from "./keys.js";
 import { musicSlots, shownMusicButton } from "../ui/music-slot.js";
 import { onReadyBarShowing, readyBarRect, readyBarShowing, setReadyBarSlot } from "../view/ready-bar-slot.js";
-import { barHoldsRoom, roomPromptKey, shortTurnKey, upReachesQuestion, withRoomLine } from "../view/loose-online.js";
+import {
+  barHoldsRoom,
+  hasOneRowBar,
+  roomPromptKey,
+  shortTurnKey,
+  upReachesQuestion,
+  withRoomLine,
+} from "../view/loose-online.js";
 import { BarNews, fileRoomLine } from "./board/loose/bar-news.js";
 import type { MusicButtonScene } from "./music-button.js";
 import type { ThemeButtonScene } from "./theme-button.js";
@@ -3111,6 +3118,9 @@ export class BoardScene extends Phaser.Scene {
     const layout = scrollLayout(atRest, this.#tableScroll);
     this.#tableScroll = layout.scrollY;
     const scrolling = layout.maxScroll > 0;
+    const oneRow = hasOneRowBar(layout) && !this.#replay;
+    // Cards scrolled up under the bar must not show in it.
+    const seeThrough = oneRow && !scrolling;
     this.#layout = layout;
     // The panel is given its whole place while it slides in: only the table makes room by degrees.
     const full =
@@ -3321,6 +3331,8 @@ export class BoardScene extends Phaser.Scene {
               onWatchRect: (rect: Rect) => this.#frame.focusRects.set(focusKey({ kind: "watch" }), rect),
             }),
         ...(storyRow > 0 ? { storyRow } : {}),
+        oneRow,
+        seeThrough,
         onMenu: () => this.#openPause(),
         ...(this.#hasEvidence() ? { onEvidence: () => this.#openEvidence() } : {}),
         ...(tableViewOffered()
@@ -3379,7 +3391,7 @@ export class BoardScene extends Phaser.Scene {
     };
     // Scrolled content runs under the chrome and the tab row, so on a scrolling table they are drawn after it, over a
     // ground; at Standard the order is what it always was.
-    if (!scrolling) drawTopBand();
+    if (!scrolling && !seeThrough) drawTopBand();
     const references = this.#referenceCards();
     const draw = layout.pictureTiles ? TILE_DRAWERS : layout.looseCards ? LOOSE_DRAWERS : PANEL_DRAWERS;
     const split = villainSideSplit(zones, model, { tabbed: ctx.tabbed, looseCards: layout.looseCards === true });
@@ -3456,6 +3468,7 @@ export class BoardScene extends Phaser.Scene {
       drawTopBand();
     } else {
       setTapOccluders(this, []);
+      if (seeThrough) drawTopBand();
     }
     part("hand", () =>
       drawHand(ctx, zones.hand, model, promptRect ?? layout.targetFoot?.box, layout.targetFoot !== undefined),
@@ -3719,7 +3732,8 @@ export class BoardScene extends Phaser.Scene {
     const tabs = layout.zones.tabs;
     // With no tabs, the log lies over the whole table, the token with it.
     const log = layout.smallScreen && layout.looseCards ? layout.zones.log : null;
-    const asked = layout.smallScreen && layout.looseCards && this.#controller.selection.kind !== "idle";
+    const asked =
+      layout.smallScreen && layout.looseCards && (this.#controller.selection.kind !== "idle" || this.#tableAskShown);
     const tabIds = PHONE_RAIL_TABS.filter((tab) => tab !== "team" || model.team.length > 0);
     const holderTab = tabIds.indexOf(
       (this.#debugFirstPlayer ?? model.firstPlayerId) === model.perspectiveId ? "me" : "team",
@@ -3869,8 +3883,9 @@ export class BoardScene extends Phaser.Scene {
     if (!foot || !panel || question === null) return false;
     const placeOf = (id: InstanceId) => this.#phoneTargetPlace(id);
     const byTable = (id: InstanceId): boolean => this.#outOfWindow(id);
+    const edgePart = (rect: Rect): Rect | null => (this.#layout ? cutToWindow(rect, this.#layout.tableWindow) : rect);
     const plan = planPhoneTargeting(ctx, foot.box, foot.cap, panel, question, placeOf, byTable, buttons);
-    if (plan !== null && this.#drawTableTargetingIfShown(ctx, viewport, top, plan)) {
+    if (plan !== null && this.#drawTableTargetingIfShown(ctx, viewport, top, { ...plan, edgePart })) {
       this.#tableAskShown = ask !== null;
       // The guide points at the character it suggests by this name, wherever it is asked.
       for (const { instanceId } of choice?.sources ?? []) {

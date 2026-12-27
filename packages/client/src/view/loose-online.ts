@@ -4,7 +4,7 @@
  */
 
 import type { MessageKey } from "../i18n/translate.js";
-import type { FormFactor, Rect } from "./layout.js";
+import type { BoardLayout, FormFactor, Rect } from "./layout.js";
 import type { LogState } from "./log-lines.js";
 import type { RoomPrompt } from "./room-prompts.js";
 
@@ -78,6 +78,13 @@ const PHONE_STRIP = 42;
 /** A phone, upright or held sideways, whose bar tells the room its own way: a small tablet's upright bar is one too. */
 export const isPhoneBar = (formFactor: FormFactor): boolean =>
   formFactor === "phone" || formFactor === "phoneLandscape";
+
+/**
+ * A phone's table of loose cards has a title bar of one row (`ChromeOptions.oneRow`): Report, the music, the language
+ * and dark mode are in its menu.
+ */
+export const hasOneRowBar = ({ looseCards, formFactor }: Pick<BoardLayout, "looseCards" | "formFactor">): boolean =>
+  looseCards === true && isPhoneBar(formFactor);
 
 /** A phone's strip: the log's row (or the bar, from the round chip) as far as Chat, which stays beside it. */
 export const phoneStripRect = (row: Rect, right: number): Rect => ({

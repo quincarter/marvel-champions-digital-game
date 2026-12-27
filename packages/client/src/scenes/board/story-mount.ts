@@ -8,6 +8,8 @@
  * Board and coming back neither repeats a line nor drops one.
  */
 import { battleStoryFor } from "../../campaign/battle/index.js";
+import { boardLayout } from "../../table-layouts/board-layout.js";
+import { hasOneRowBar } from "../../view/loose-online.js";
 import { storyRowFor } from "../../view/board-layout-options.js";
 import { banterMemory } from "../../platform/banter-memory.js";
 import { appSession } from "../../session.js";
@@ -194,7 +196,8 @@ export class BoardStoryMount {
 
   /** Height the title bar keeps for the strip through a battle that has a story (`storyRowOf`). */
   rowFor(viewport: Rect): number {
-    return storyRowFor(appSession().store.state.config?.campaign, viewport);
+    const oneRow = hasOneRowBar(boardLayout(viewport, { playerCount: 1 }));
+    return storyRowFor(appSession().store.state.config?.campaign, viewport, oneRow);
   }
 
   draw(table: StoryDraw): void {

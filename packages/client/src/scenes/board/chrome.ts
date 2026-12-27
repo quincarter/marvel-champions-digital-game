@@ -63,6 +63,8 @@ export interface ChromePrompt {
   readonly onRect: (index: number, rect: Rect) => void;
 }
 
+/** Dark enough behind the bar's words over any picture. */
+const SEE_THROUGH = 0.68;
 const TURN_TYPE: TypeSpec = { ...typeRole.rowTitle, size: 14 };
 const PROMPT_TYPE: TypeSpec = { ...typeRole.emphasis, size: 12 };
 
@@ -76,6 +78,13 @@ export interface ChromePodStrip {
 export interface ChromeOptions {
   /** Height added to the bar for a story battle's strip (`view/story-bubble-model.ts#storyRowOf`). */
   readonly storyRow?: number;
+  /**
+   * A phone's table of loose cards: one row, with Table view and the menu at its end. Report, the music, the language
+   * and dark mode are in the menu (`scenes/pause/pause-quick-rows.ts`).
+   */
+  readonly oneRow?: boolean;
+  /** The table shows through that row, drawn before it. */
+  readonly seeThrough?: boolean;
   /** Epic games (#882): Loki, Worlds Collide, the tables and the clock, as the bar's last rows. */
   readonly podStrip?: ChromePodStrip | null;
   /** Room games with chat on (#881): the turn row's Chat control, with a count of lines not yet read. */
@@ -165,13 +174,19 @@ export interface ChromeOptions {
  */
 export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardModel, options: ChromeOptions): void {
   const g = scene.add.graphics();
-  g.fillStyle(surface.ink.hex, 1).fillRect(fullWhole.x, fullWhole.y, fullWhole.width, fullWhole.height);
   // The rows below the bar's own (the whose-turn line, a prompt) are taken off first: the rest draws as it always did.
   const promptHeight = options.prompt ? promptRowHeight(options.prompt.actions.length) : 0;
   const stripHeight = options.podStrip ? podStripBoxHeight(options.podStrip) : 0;
   const turnRow = options.onBar ? null : options.turn;
   const extra = (turnRow ? TURN_ROW_HEIGHT : 0) + promptHeight + stripHeight;
   const whole: Rect = extra > 0 ? { ...fullWhole, height: fullWhole.height - extra } : fullWhole;
+  g.fillStyle(surface.ink.hex, options.seeThrough ? SEE_THROUGH : 1).fillRect(
+    whole.x,
+    whole.y,
+    whole.width,
+    whole.height,
+  );
+  if (extra > 0) g.fillStyle(surface.ink.hex, 1).fillRect(whole.x, whole.y + whole.height, whole.width, extra);
   if (turnRow) {
     const band: Rect = { x: whole.x, y: whole.y + whole.height, width: whole.width, height: TURN_ROW_HEIGHT };
     // The Esc / Menu glyph hangs under the MENU button on wide bars: the Chat control stays clear of it.
@@ -260,13 +275,14 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
     width: reportWidth,
     height: menuRect.height,
   };
-  setReportSlot(scene.scene.key, reportRect);
+  const oneRow = options.oneRow === true;
+  setReportSlot(scene.scene.key, oneRow ? null : reportRect);
   const musicRect = musicSlotBeside(reportRect);
-  setMusicSlot(scene.scene.key, musicRect);
+  setMusicSlot(scene.scene.key, oneRow ? null : musicRect);
   // Where the standing chips on the right edge stop: the dark mode toggle's slot (#459), left of the card language
   // button's (#337), left of the music button's.
-  const themeRect = themeSlotBeside(languageSlotBeside(musicRect));
-  let anchorX = themeRect.x - 2;
+  const iconsLeft = oneRow ? (evidenceRect ?? menuRect).x : themeSlotBeside(languageSlotBeside(musicRect)).x;
+  let anchorX = iconsLeft - 2;
   let logRow: Rect = { x: whole.x + 6, y: rect.y + rect.height, width: whole.width - 12, height: tickerRow - 4 };
   // On a phone's own title bar Chat stands at the right end of the log's row, or of the one bar held sideways: a
   // question covers what lies left of it.
@@ -283,18 +299,18 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
   if (phoneBar && options.chat) {
     phoneChat = ownRow
       ? { ...logRow, x: logRow.x + logRow.width - PHONE_CHAT, width: PHONE_CHAT }
-      : { ...menuRect, x: themeRect.x - 8 - PHONE_CHAT, width: PHONE_CHAT };
+      : { ...menuRect, x: iconsLeft - 8 - PHONE_CHAT, width: PHONE_CHAT };
     drawPhoneChat(scene, phoneChat, options.chat, options.buttons, !options.viewOnly);
     if (ownRow) logRow = { ...logRow, width: logRow.width - PHONE_CHAT - 6 };
     else {
       anchorX = phoneChat.x - 2;
-      setMusicSlot(scene.scene.key, musicRect, phoneChat.x);
+      if (!oneRow) setMusicSlot(scene.scene.key, musicRect, phoneChat.x);
     }
   }
   const phoneStrip = phoneBar
     ? phoneStripRect(
         ownRow ? logRow : { ...menuRect, x: rect.x + 70, y: rect.y + 2 },
-        ownRow ? logRow.x + logRow.width : (phoneChat?.x ?? themeRect.x) - 8,
+        ownRow ? logRow.x + logRow.width : (phoneChat?.x ?? iconsLeft) - 8,
       )
     : null;
   const covered = phoneBar && (options.onBar?.notice != null || options.onBar?.readyCheck === true);
@@ -303,7 +319,7 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
     // An upright phone's top row has no room left beside whose turn it is, so there it ends the log's row.
     const tableRect: Rect = ownRow
       ? { x: logRow.x + logRow.width - 46, y: logRow.y, width: 46, height: logRow.height }
-      : { ...reportRect, x: (phoneChat?.x ?? themeRect.x) - 8 - reportRect.width };
+      : { ...reportRect, x: (phoneChat?.x ?? iconsLeft) - 8 - reportRect.width };
     // The row is short for a thumb: the press area takes the gaps around the drawn button, to the screen's edge or half way to Chat.
     const press: Rect = ownRow
       ? {
@@ -314,7 +330,7 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
         }
       : tableRect;
     drawTableViewButton(scene, tableRect, press, options.buttons, options.onTableView, !options.viewOnly);
-    if (!ownRow) setMusicSlot(scene.scene.key, musicRect, tableRect.x);
+    if (!ownRow && !oneRow) setMusicSlot(scene.scene.key, musicRect, tableRect.x);
     options.onTableViewRect?.(tableRect);
     if (wide && !options.viewOnly) options.hints?.hang(tableRect, ["tableView"], 16);
     if (ownRow) logRow = { ...logRow, width: logRow.width - tableRect.width - 6 };
@@ -491,8 +507,10 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
     const taken = Math.ceil(words.width) + 12;
     logRow = { ...logRow, x: logRow.x + taken, width: logRow.width - taken };
   }
+  // No room for both on a small phone: while the turn is another player's, whose it is comes before the log's line.
+  const unsaid = oneRow && told && told.tone !== "mine" && !step.visible ? turnLine(told) : null;
   const ticker: Rect = ownRow ? logRow : { x: tickerX, y: chip.y, width: rightEdge - tickerX, height: chip.height };
-  drawLogTicker(scene, ticker, options);
+  drawLogTicker(scene, ticker, unsaid ? { ...options, log: { ...options.log, text: unsaid } } : options);
   if (!options.onBar) return;
   // Where the log's room is very narrow the strip covers the bar up to the buttons other scenes draw (`anchorX`).
   const strip =
@@ -820,7 +838,8 @@ function drawLogTicker(scene: Phaser.Scene, rect: Rect, options: ChromeOptions):
         .text(
           rect.x + 8,
           middle,
-          `${log.open ? "▾" : "▸"} ${t("board.log")}`,
+          // One row on a small phone: the line itself needs the word's room.
+          `${log.open ? "▾" : "▸"}${options.oneRow && rect.width < 220 ? "" : ` ${t("board.log")}`}`,
           textStyle(TICKER_WORD, signal.caution.hex, alpha),
         )
         .setOrigin(0, 0.5);

@@ -58,6 +58,7 @@ import {
   scanCrop,
   scanRegionHeight,
   sideBand,
+  paintedSide,
   sidePolygon,
   sideRingShape,
   sideSizes,
@@ -73,6 +74,7 @@ import {
   type Point,
   type SideBlock,
 } from "../../view/side-panel-layout.js";
+import { isPhoneBar } from "../../view/loose-online.js";
 import { sidePileParts } from "../../view/dealt-pile.js";
 import { chipWidth, statMarks } from "../../view/stat-chip.js";
 import { MIN_RING, panelRings, ringDiameterFor } from "../../view/team-up-layout.js";
@@ -188,12 +190,13 @@ export function drawSide(
 
   // One opaque color, which a picture that ends early fades into with no edge.
   const groundColor = blend(surface.void.hex, kind === "hero" ? signal.cost.hex : accent.redDeep.hex, 0.45 * dim);
-  scene.add.graphics().fillStyle(groundColor, 1).fillPoints(vectors(outline), true);
+  const painted = sidePolygon(paintedSide(side));
+  scene.add.graphics().fillStyle(groundColor, 1).fillPoints(vectors(painted), true);
   const pictureFoot = drawPicture(ctx, side, panel, kind, dim);
   // Painted once the stack is planned, and under it in draw order.
   const shade = scene.add.graphics();
   const edges = scene.add.graphics();
-  const [topLeft, topRight, footRight, footLeft] = outline;
+  const [topLeft, topRight, footRight, footLeft] = painted;
   const [from, to] = side.lean.edge === "right" ? [topRight!, footRight!] : [topLeft!, footLeft!];
   edges.lineStyle(3, surface.ink.hex, 1).lineBetween(from.x, from.y, to.x, to.y);
 
@@ -362,7 +365,7 @@ export function drawSide(
     moreTap = moreTarget(ctx, press, id, plan.folded, blocks);
   }
 
-  if (plan.hp && panel.hp) drawHealth(ctx, plan.hp, panel, kind, dim, low && ctx.smallScreen);
+  if (plan.hp && panel.hp) drawHealth(ctx, plan.hp, panel, kind, dim, low && isPhoneBar(ctx.formFactor));
   // After the bar: a bonus chip on a large burst reaches up to its foot.
   if (chips && plan.stat) {
     const { y } = plan.stat;
@@ -465,13 +468,16 @@ function fullPictureOf(game: GameState | null, panel: CharacterPanel, kind: "her
  */
 function drawPicture(
   ctx: BoardDrawContext,
-  side: TableSide,
+  tableSide: TableSide,
   panel: CharacterPanel,
   kind: "hero" | "villain",
   dim: number,
 ): number {
   const { scene } = ctx;
+  const side = paintedSide(tableSide);
   const { rect } = side;
+  // The face stays where the side itself has it: only what is over it goes behind the bar.
+  const faceY = faceTargetY(tableSide) + tableSide.rect.y - rect.y;
   const keep = (key: string, region: Rect, strips: readonly Rect[], crop: Crop): void => {
     const away = side.lean.edge === "right" ? -1 : 1;
     const picture = drawStrips(scene, key, region, strips, crop, dim);
@@ -488,14 +494,14 @@ function drawPicture(
     const source = scene.textures.get(fullKey).getSourceImage();
     // A villain's painting with no focus of its own has its head lower down than a hero's.
     const face = { x: full.focus?.x ?? 0.5, y: full.focus?.y ?? (kind === "hero" ? SCAN_FACE.y : 0.4) };
-    keep(fullKey, rect, pictureStrips(side), aimCrop(source, rect, face, faceTargetY(side)));
+    keep(fullKey, rect, pictureStrips(side), aimCrop(source, rect, face, faceY));
     return rect.y + rect.height;
   }
   const region: Rect = { ...rect, height: scanRegionHeight(side) };
   const asked = ctx.art.request(scene, panel.art);
   if (!asked) return rect.y;
   const key = ctx.art.upgrade(scene, asked, region.height / SCAN_PICTURE_WINDOW.height);
-  const crop = scanCrop(scene.textures.get(key).getSourceImage(), region, faceTargetY(side));
+  const crop = scanCrop(scene.textures.get(key).getSourceImage(), region, faceY);
   keep(key, region, pictureStrips(side, region.height), crop);
   return region.y + region.height;
 }

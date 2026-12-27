@@ -1,6 +1,6 @@
 /** What every layout's phone arrangement starts from: which way up the phone is, and the sizes a thumb needs. */
 
-import type { Rect } from "../view/layout.js";
+import { CHROME_HEIGHT, PHONE_ONE_ROW, type Rect } from "../view/layout.js";
 import type { PlaceOptions } from "./table-layout.js";
 
 /** Held sideways by its shape, not its form factor: an iPhone SE's 667 by 375 is no wider than a phone. */
@@ -19,3 +19,7 @@ export const phoneHand = (viewport: Rect): number =>
 
 /** A replay watched, its controls at the top or the foot: the player's own buttons have no use. */
 export const isReplay = (options: PlaceOptions): boolean => Boolean(options.replay || options.replayBar);
+
+/** An upright phone's title bar: one row, or a replay's two, whose play and steps stand over the first. */
+export const uprightBarHeight = (options: PlaceOptions): number =>
+  (isReplay(options) ? CHROME_HEIGHT.phone : PHONE_ONE_ROW) + (options.chromeExtra ?? 0);

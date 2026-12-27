@@ -7,8 +7,8 @@ import { McPauseQuickStyles } from "./mc-pause-quick.styles.js";
 
 /**
  * # Pause quick reference
- * The phone's Reference group: one toggle on a line it shares with the compact cells (Music, Report, Controls, a watch
- * link), and under it, while open, the Reference rows in as many columns as fit.
+ * The phone's Reference group: one toggle and the compact cells beside it (dark mode, the language, Music, Report,
+ * Controls, a watch link), wrapping to as many lines as they need, and under them, while open, the Reference rows in as many columns as fit.
  *
  * Focus stops: `quick-toggle`, then each row's own.
  *
