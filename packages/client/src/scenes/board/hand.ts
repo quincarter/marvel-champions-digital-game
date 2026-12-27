@@ -44,6 +44,7 @@ import { COST_HELP_NOTE_ROW, costChoiceBarHeight, drawCostChoiceBar, drawCostHel
 import { drawDiscardBar } from "./discard-bar.js";
 import { drawHandTagLayer, fitHandTag } from "./hand-tags.js";
 import { drawPaymentBar } from "./payment-bar.js";
+import { drawTargetPrompt } from "./prompt-box.js";
 import { drawMyPiles } from "./piles.js";
 import { focusKey } from "./selection.js";
 import {
@@ -82,7 +83,7 @@ const BAR_HEIGHT = BAR_ROW;
 /** Below this much height under a bar there is no room for a card or a pile: the hand row is left out (#1608). */
 const MIN_HAND_ROW = 40;
 
-export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
+export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, prompt?: Rect): void {
   const { scene, hand, smallScreen } = ctx;
   const g = scene.add.graphics();
   g.fillStyle(surface.ink.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
@@ -105,55 +106,55 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
   const thwartStatChoice = ctx.controller.thwartStatChoice();
   let top = rect.y + HAND_CAPTION_HEIGHT;
   let sortButton: { readonly rect: Rect; readonly container: Phaser.GameObjects.Container } | null = null;
-  if (thwartStatChoice) {
-    drawThwartStatBar(ctx, { x: rect.x, y: rect.y, width: rect.width, height: BAR_HEIGHT }, thwartStatChoice);
-    top = rect.y + BAR_HEIGHT + 4;
-  } else if (sourceChoice) {
-    const height = hit.target + SOURCE_BAR_NOTE;
-    drawSourceBar(ctx, { x: rect.x, y: rect.y, width: rect.width, height }, sourceChoice);
+  // A mode asks in the layout's prompt box, or in a strip `height` tall over the hand, which then starts under it.
+  const tone = prompt ? "box" : "strip";
+  let stripUp = false;
+  const bar = (height: number): Rect => {
+    if (prompt) return prompt;
+    stripUp = true;
     top = rect.y + height + 4;
+    return { x: rect.x, y: rect.y, width: rect.width, height };
+  };
+  if (thwartStatChoice) {
+    drawThwartStatBar(ctx, bar(BAR_HEIGHT), thwartStatChoice, tone);
+  } else if (sourceChoice) {
+    drawSourceBar(ctx, bar(hit.target + SOURCE_BAR_NOTE), sourceChoice, tone);
   } else if (formChoice) {
-    drawFormBar(ctx, { x: rect.x, y: rect.y, width: rect.width, height: BAR_HEIGHT }, formChoice);
-    top = rect.y + BAR_HEIGHT + 4;
+    drawFormBar(ctx, bar(BAR_HEIGHT), formChoice, tone);
   } else if (abilityChoice) {
-    drawAbilityBar(ctx, { x: rect.x, y: rect.y, width: rect.width, height: BAR_HEIGHT }, abilityChoice, (index) => {
+    const pick = (index: number): void => {
       const option = abilityChoice.options[index];
       if (option) void ctx.controller.chooseEventAbility(option.abilityId);
-    });
-    top = rect.y + BAR_HEIGHT + 4;
+    };
+    drawAbilityBar(ctx, bar(BAR_HEIGHT), abilityChoice, pick, tone);
   } else if (handUseChoice) {
-    drawAbilityBar(ctx, { x: rect.x, y: rect.y, width: rect.width, height: BAR_HEIGHT }, handUseChoice, (index) => {
-      void ctx.controller.chooseHandUse(index);
-    });
-    top = rect.y + BAR_HEIGHT + 4;
+    const pick = (index: number): void => void ctx.controller.chooseHandUse(index);
+    drawAbilityBar(ctx, bar(BAR_HEIGHT), handUseChoice, pick, tone);
   } else if (destinationChoice) {
     // On a narrow bar the question gets its own line above the buttons, so the bar is that much taller.
-    const height = BAR_HEIGHT + destinationQuestionRow(rect.width);
-    drawDestinationBar(ctx, { x: rect.x, y: rect.y, width: rect.width, height }, destinationChoice);
-    top = rect.y + height + 4;
+    drawDestinationBar(ctx, bar(BAR_HEIGHT + destinationQuestionRow(rect.width)), destinationChoice, tone);
   } else if (playConfirmation) {
-    drawPlayConfirmBar(ctx, { x: rect.x, y: rect.y, width: rect.width, height: BAR_HEIGHT }, playConfirmation);
-    top = rect.y + BAR_HEIGHT + 4;
+    drawPlayConfirmBar(ctx, bar(BAR_HEIGHT), playConfirmation, tone);
   } else if (allianceHelp) {
-    drawAllianceHelpBar(ctx, { x: rect.x, y: rect.y, width: rect.width, height: BAR_HEIGHT }, allianceHelp);
-    top = rect.y + BAR_HEIGHT + 4;
+    drawAllianceHelpBar(ctx, bar(BAR_HEIGHT), allianceHelp, tone);
   } else if (costHelp) {
-    const height = BAR_HEIGHT + (costHelp.unavailable.length > 0 ? COST_HELP_NOTE_ROW : 0);
-    drawCostHelpBar(ctx, { x: rect.x, y: rect.y, width: rect.width, height }, costHelp);
-    top = rect.y + height + 4;
+    const note = costHelp.unavailable.length > 0 ? COST_HELP_NOTE_ROW : 0;
+    drawCostHelpBar(ctx, bar(BAR_HEIGHT + note), costHelp, tone);
   } else if (costChoice) {
     // Taller when its counts stack under the question or wrap onto more rows (a narrow phone, many counters).
     // The bar keeps a hand row's room under it where more columns can (a 768-tall screen); a portrait phone gives it up.
-    const height = costChoiceBarHeight(scene, rect.width, rect.height - MIN_HAND_ROW - 12, rect.height, costChoice);
-    drawCostChoiceBar(ctx, { x: rect.x, y: rect.y, width: rect.width, height }, costChoice);
-    top = rect.y + height + 4;
+    const height = prompt
+      ? 0
+      : costChoiceBarHeight(scene, rect.width, rect.height - MIN_HAND_ROW - 12, rect.height, costChoice);
+    drawCostChoiceBar(ctx, bar(height), costChoice, tone);
   } else if (payment) {
-    drawPaymentBar(ctx, { x: rect.x, y: rect.y, width: rect.width, height: BAR_HEIGHT }, payment);
-    top = rect.y + BAR_HEIGHT + 4;
+    drawPaymentBar(ctx, bar(BAR_HEIGHT), payment, tone);
   } else if (discard) {
-    drawDiscardBar(ctx, { x: rect.x, y: rect.y, width: rect.width, height: BAR_HEIGHT }, discard);
-    top = rect.y + BAR_HEIGHT + 4;
-  } else {
+    drawDiscardBar(ctx, bar(BAR_HEIGHT), discard, tone);
+  } else if (prompt && ctx.controller.selection.kind === "targeting") {
+    drawTargetPrompt(ctx, prompt, ctx.controller.selection.prompt);
+  }
+  if (!stripUp) {
     const caption = label(
       scene,
       rect.x + 10,
@@ -222,6 +223,7 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     fan,
     piles: smallScreen ? "stacked" : "flank",
     landscape: model.hand.map((card) => card.landscape),
+    evenTiles: prompt !== undefined,
   });
   const { slots } = row;
   // The small-screen hand's whole strip takes a sideways drag once it scrolls, not only its cards: a finger that starts

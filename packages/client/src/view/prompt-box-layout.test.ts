@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+import { hit } from "../tokens.js";
+import { rectsOverlap, type Rect } from "./layout.js";
+import { promptBoxLayout, promptPips, type PromptBoxLayout, type PromptBoxParts } from "./prompt-box-layout.js";
+
+const BOX: Rect = { x: 1000, y: 750, width: 340, height: 138 };
+
+const parts = (layout: PromptBoxLayout): Rect[] => [
+  layout.title,
+  ...layout.lines,
+  ...(layout.stepper ? [layout.stepper.less, layout.stepper.value, layout.stepper.more] : []),
+  ...layout.options,
+  ...layout.notes,
+  ...(layout.progress ? [layout.progress] : []),
+  ...layout.buttons,
+];
+
+const inside = (inner: Rect, outer: Rect): boolean =>
+  inner.x >= outer.x &&
+  inner.y >= outer.y &&
+  inner.x + inner.width <= outer.x + outer.width + 0.5 &&
+  inner.y + inner.height <= outer.y + outer.height + 0.5;
+
+const CASES: Readonly<Record<string, PromptBoxParts>> = {
+  payment: { title: 22, lines: [34], progress: 130, buttons: [96, 96] },
+  "a long Pay label": { title: 22, lines: [34, 17], progress: 130, buttons: [200, 96] },
+  "an X cost with everything said": {
+    title: 22,
+    lines: [34, 17, 34, 17, 17],
+    stepper: true,
+    options: { count: 2, minWidth: 130, note: 0 },
+    progress: 90,
+    buttons: [96, 96],
+  },
+  "who attacks": { title: 22, lines: [], options: { count: 3, minWidth: 130, note: 16 }, buttons: [96] },
+  "many counts": { title: 22, lines: [], options: { count: 12, minWidth: 48, note: 0 }, buttons: [96] },
+  "a title alone": { title: 44, lines: [], buttons: [96] },
+};
+
+describe.each(Object.entries(CASES))("the prompt box for %s", (_name, asked) => {
+  const layout = promptBoxLayout(BOX, asked);
+
+  it("keeps its bottom edge and is never smaller than the box", () => {
+    expect(layout.rect.y + layout.rect.height).toBe(BOX.y + BOX.height);
+    expect(layout.rect.height).toBeGreaterThanOrEqual(BOX.height);
+    expect([layout.rect.x, layout.rect.width]).toEqual([BOX.x, BOX.width]);
+  });
+
+  it("holds every part, none over another", () => {
+    const all = parts(layout);
+    for (const rect of all) expect(inside(rect, layout.rect)).toBe(true);
+    for (const [i, a] of all.entries()) for (const b of all.slice(i + 1)) expect(rectsOverlap(a, b)).toBe(false);
+  });
+
+  it("gives every control the touch target", () => {
+    for (const rect of [...layout.options, ...layout.buttons]) {
+      expect(rect.height).toBeGreaterThanOrEqual(hit.target);
+      expect(rect.width).toBeGreaterThanOrEqual(hit.target);
+    }
+  });
+});
+
+describe("the prompt box's foot", () => {
+  it("puts the buttons at the bottom right and the progress beside them when both fit", () => {
+    const layout = promptBoxLayout(BOX, { title: 22, lines: [17], progress: 120, buttons: [96] });
+    expect(layout.rect).toEqual(BOX);
+    expect(layout.progress!.y).toBe(layout.buttons[0]!.y);
+    expect(layout.buttons[0]!.x + layout.buttons[0]!.width).toBe(BOX.x + BOX.width - 12);
+  });
+
+  it("gives the progress a row of its own when they do not", () => {
+    const layout = promptBoxLayout(BOX, CASES["a long Pay label"]!);
+    expect(layout.progress!.y).toBeLessThan(layout.buttons[0]!.y);
+  });
+});
+
+it("draws pips only for a plain cost of six or fewer", () => {
+  expect(promptPips(3, "3")).toBe(3);
+  expect(promptPips(6, "6")).toBe(6);
+  expect(promptPips(7, "7")).toBe(0);
+  expect(promptPips(2, "1–2")).toBe(0);
+});

@@ -120,3 +120,12 @@ describe("hand row", () => {
     });
   });
 });
+
+it("keeps a crowded strip's tiles the size of the hand's cards when asked", () => {
+  const inner = { x: 0, y: 0, width: 650, height: 108 };
+  const asked = { handCount: 6, tableTiles: 1, fan: false, piles: "flank" } as const;
+  const plain = handRow(inner, asked);
+  const even = handRow(inner, { ...asked, evenTiles: true });
+  expect(even.tiles[0]!.width).toBeLessThan(plain.tiles[0]!.width);
+  expect(even.slots[0]!.width).toBeGreaterThan(plain.slots[0]!.width);
+});

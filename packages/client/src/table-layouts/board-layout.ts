@@ -82,5 +82,6 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
     // Drawn with `me` and `enemies`, which an open log on a small screen takes the place of.
     ...(placed.sides && !panelOpen ? { sides: placed.sides } : {}),
     ...(placed.basics && !panelOpen ? { basics: placed.basics } : {}),
+    ...(placed.prompt && !panelOpen ? { prompt: placed.prompt } : {}),
   };
 }

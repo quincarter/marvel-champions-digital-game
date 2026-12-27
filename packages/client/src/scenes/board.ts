@@ -2959,6 +2959,8 @@ export class BoardScene extends Phaser.Scene {
         : null;
     const { encounter, me, playArea, team } = zones;
     const { sides } = layout;
+    // What stands over the sides' feet, which take no press there.
+    const covers = [zones.actionBar, layout.basics, layout.prompt].filter((rect) => rect !== undefined);
     if (encounter)
       part("encounter", () => draw.encounter(ctx, setAside?.encounter ?? encounter, model, setAside?.footer ?? null));
     const compactRow = layout.compactPlayerRow === true;
@@ -2970,6 +2972,7 @@ export class BoardScene extends Phaser.Scene {
             kind: "hero",
             playerId: model.perspectiveId,
             statsElsewhere: layout.basics !== undefined,
+            covers,
           });
         else drawCompactIdentity(ctx, me, model.me, this.#villainSeatNote);
         drawDealtPile(ctx, me, compactRow ? "compact" : "wide", model.perspectiveId, model.myDealt);
@@ -2978,7 +2981,7 @@ export class BoardScene extends Phaser.Scene {
     if (sides && villain) {
       // One of several says which it is, as his panel does.
       const among = model.villains.length > 1 && model.villains.find((v) => v.panel.instanceId === villain.instanceId);
-      const options = { kind: "villain" as const, ...(among ? { leadChips: villainLeadChips(among) } : {}) };
+      const options = { kind: "villain" as const, covers, ...(among ? { leadChips: villainLeadChips(among) } : {}) };
       part("villain", () => drawSide(ctx, sides.villain, villain, options));
     }
     if (playArea)
@@ -2994,7 +2997,7 @@ export class BoardScene extends Phaser.Scene {
     } else {
       setTapOccluders(this, []);
     }
-    part("hand", () => drawHand(ctx, zones.hand, model));
+    part("hand", () => drawHand(ctx, zones.hand, model, layout.prompt));
     let basicPowers: readonly Phaser.GameObjects.GameObject[] = [];
     part("actionBar", () =>
       drawActionBar(
@@ -3120,6 +3123,7 @@ export class BoardScene extends Phaser.Scene {
           layout.tabbed ? null : zones.team,
           this.#logTickerRect,
           this.#motion.lossCallouts.panel,
+          this.#frame.promptBox,
         ].flatMap((rect) => (rect ? [rect] : [])),
       visible: visible && banner === null && !revealUp,
       redraw: () => this.#draw(),
@@ -3160,6 +3164,7 @@ export class BoardScene extends Phaser.Scene {
         zones.chrome,
         zones.actionBar,
         zones.tabs,
+        this.#frame.promptBox,
         this.#motion.lossCallouts.panel,
         ...(this.#scenery?.passingRects ?? []),
         this.#sidePanelRect,

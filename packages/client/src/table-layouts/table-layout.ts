@@ -28,10 +28,11 @@ export interface PlacedZones {
   readonly contentHeight: number;
   readonly compactPlayerRow?: boolean;
   readonly looseCards?: boolean;
-  /** `BoardLayout.sides`, `BoardLayout.schemesAcross` and `BoardLayout.basics`: left out, each is drawn as ever. */
+  /** `BoardLayout.sides`, `.schemesAcross`, `.basics` and `.prompt`: left out, each is drawn as ever. */
   readonly sides?: TableSides;
   readonly schemesAcross?: boolean;
   readonly basics?: Rect;
+  readonly prompt?: Rect;
 }
 
 /** What a layout is asked for. An open log or mission card is not its business, so `activeTab` never says `"log"`. */

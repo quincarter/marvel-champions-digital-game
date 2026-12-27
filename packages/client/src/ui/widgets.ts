@@ -596,12 +596,24 @@ export class McButton {
         rect.height - weight,
       );
     }
+    if (this.#options.hatch !== undefined) {
+      hatchRect(
+        g,
+        { x: rect.x + 2, y: rect.y + 2, width: rect.width - 4, height: rect.height - 4 },
+        this.#options.hatch,
+        0.55,
+        10,
+        4,
+      );
+    }
     const hasValue = this.#value !== null;
     this.#label
       .setText(caseOf(type, this.#options.label))
       .setColor(cssOf(tintInk, dim))
       .setPosition(rect.x + rect.width / 2 - (hasValue ? 10 : 0) + this.#labelShift, rect.y + rect.height / 2);
-    fitText(this.#label, rect.width - (hasValue ? 40 : rect.width <= 44 ? 4 : 20), type.size);
+    const room = rect.width - (hasValue ? 40 : rect.width <= 44 ? 4 : 20);
+    if (this.#options.wrap) this.#label.setWordWrapWidth(room).setAlign("center");
+    else fitText(this.#label, room, type.size);
     this.#value?.setColor(cssOf(tintInk, dim)).setPosition(rect.x + rect.width - 12, rect.y + rect.height / 2);
   }
 
