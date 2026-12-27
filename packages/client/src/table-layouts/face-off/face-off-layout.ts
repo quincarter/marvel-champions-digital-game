@@ -160,7 +160,7 @@ function facingZones(input: PlaceInput): PlacedZones {
       },
       me: heroRect,
       villain: villainRect,
-      // The villain phase's handle stands on the table's right edge, over the villain's side: nothing here to clear.
+      // The villain phase's handle stands on the table's right edge, over the villain's side: this has nothing to clear.
       playArea: { x: fieldLeft, y: playerTop, width: fieldWidth - pileWidth - gap, height: playerRow },
       // Across the field from the encounter piles, so the two are never taken for each other.
       myPiles: { x: fieldLeft + fieldWidth - pileWidth, y: playerTop, width: pileWidth, height: playerRow },
