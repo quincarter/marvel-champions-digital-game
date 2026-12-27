@@ -5609,7 +5609,7 @@ export class BoardScene extends Phaser.Scene {
   #reviewHandleRect(layout: BoardLayout, viewport: Rect): Rect | null {
     if (!this.#reviewHandleShown()) return null;
     // Level with the play area in view, else the table window: never over the pinned chrome or hand (#1375).
-    const band = reviewHandleBand(layout.zones.playArea, layout.tableWindow);
+    const band = reviewHandleBand(layout.zones.playArea, layout.tableWindow, layout.sides?.villain);
     if (!band) return null;
     const { top, bottom } = band;
     // Beside the docked log, not under it: the handle keeps to the table's own right edge.
@@ -5634,7 +5634,9 @@ export class BoardScene extends Phaser.Scene {
       .setAngle(-90)
       .setDepth(HANDLE_DEPTH);
     // Turned on its side, its length runs along the handle's height.
-    fitText(handleLabel, rect.height - 16, 13);
+    fitText(handleLabel, rect.height - 34, 13);
+    // Moved down where its end would run under the key at the top.
+    handleLabel.setY(Math.max(handleLabel.y, rect.y + 26 + handleLabel.width / 2));
     const zone = this.add
       .zone(rect.x, rect.y, rect.width, rect.height)
       .setOrigin(0, 0)
