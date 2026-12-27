@@ -445,12 +445,14 @@ function drawStrips(
 ): Omit<SidePicture, "away" | "foot"> {
   const at = { x: region.x - cropX * scale, y: region.y - cropY * scale, scale };
   // Darkened rather than faded: the strips lie a hair over each other, and faded ones would show a line at each seam.
+  // The Canvas renderer has no tint, so there they fade.
+  const fades = !("gl" in scene.sys.renderer);
   const gray = Math.round(255 * dim);
   const tint = (gray << 16) | (gray << 8) | gray;
   const picture = {
     region,
     at,
-    alpha: 1,
+    alpha: fades ? dim : 1,
     strips: strips.map((rect) => ({ image: scene.add.image(at.x, at.y, key).setOrigin(0, 0).setTint(tint), rect })),
   };
   poseSidePicture(picture, AT_REST);

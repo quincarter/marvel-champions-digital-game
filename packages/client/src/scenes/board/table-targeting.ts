@@ -32,6 +32,8 @@ export interface TableTargetMarks {
   place(): void;
   /** Where the arrow's label stands, for what must keep off it; null when there is none. */
   label(): Rect | null;
+  /** The target the arrow is on and what it says, for the browser tests; null with no arrow. */
+  debug(): object | null;
 }
 
 /** One question's box, sized once for everything it may have to say, so it does not move under the pointer. */
@@ -164,5 +166,6 @@ export function drawTableTargeting(
     place,
     label: () =>
       label?.box.visible ? { x: label.box.x, y: label.box.y, width: label.width, height: label.height } : null,
+    debug: () => (words && arrow?.visible ? { over: active, title: words.title, lines: words.lines } : null),
   };
 }

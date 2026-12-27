@@ -7,7 +7,7 @@ import type { InstanceId } from "@mc/engine";
 import type { Rect } from "../../../view/layout.js";
 import type { CardMark } from "../../../view/loose-marks.js";
 import type { BoardDrawContext } from "../context.js";
-import { dimAlpha } from "../selection.js";
+import { looseDimAlpha } from "../selection.js";
 
 const HEIGHT = 18;
 /** `skewX(-8deg)`. */
@@ -28,7 +28,7 @@ export function drawCardMarks(ctx: BoardDrawContext, rect: Rect, id: InstanceId)
   const marks = ctx.tableMarks?.byCard.get(id);
   if (!marks || rect.width < 24 || rect.height < 32) return;
   const { scene } = ctx;
-  const dim = dimAlpha(ctx.controller.selection, id);
+  const dim = looseDimAlpha(ctx.controller.selection, id);
   let top = rect.y + Math.max(16, Math.round(rect.height * 0.12));
   for (const mark of marks) {
     const bottom = top + HEIGHT;

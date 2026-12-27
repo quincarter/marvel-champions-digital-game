@@ -283,6 +283,8 @@ export interface BoardDrawContext {
   readonly rowDrag?: RowDrag;
   /** The card keyboard/pad focus is on, when the board holds it: a scheme scrolled off is brought into view. */
   readonly focusedCard: InstanceId | null;
+  /** The key of whatever stop holds that focus (`selection.ts#focusKey`). */
+  readonly focusedStop: string | null;
   /** The play area row's scroll, kept across draws like the hand's (`view/play-area-row.ts`). */
   readonly playAreaScroll: PlayAreaScroll;
   /** The phone's environment strip, when it scrolls sideways (issue #1310); kept across draws like the play area's. */
