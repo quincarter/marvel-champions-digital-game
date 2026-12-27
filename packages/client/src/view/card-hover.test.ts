@@ -96,6 +96,18 @@ describe("hoverArea", () => {
     expect(area).toEqual({ x: 0, y: 0, width: 960, height: 900 });
   });
 
+  test("docked along the foot keeps what is above it", () => {
+    const panel: Rect = { x: 0, y: 600, width: 1440, height: 300 };
+    expect(hoverArea({ ...GATE, overlays: ["VillainPhase"], dockPanel: panel })).toEqual({ ...VIEWPORT, height: 600 });
+  });
+
+  test.each([
+    ["over the villain's half", { x: 0, y: 44, width: 1440, height: 420 }],
+    ["in a phone's tab, above the hand", { x: 0, y: 64, width: 1440, height: 600 }],
+  ])("docked %s leaves nowhere for it: the title bar above is no room", (_where, panel) => {
+    expect(hoverArea({ ...GATE, overlays: ["VillainPhase"], dockPanel: panel })).toBeNull();
+  });
+
   test("the villain phase full screen (not docked) hides it, and so does any other overlay beside it", () => {
     expect(hoverArea({ ...GATE, overlays: ["VillainPhase"], dockPanel: null })).toBeNull();
     const panel: Rect = { x: 960, y: 44, width: 480, height: 856 };
