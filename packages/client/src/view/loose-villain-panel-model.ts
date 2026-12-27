@@ -56,10 +56,10 @@ export interface StepDefend {
   readonly picked: string | null;
   readonly options: readonly {
     readonly optionId: string;
-    readonly label: string;
     /** The defender's name, for the button that confirms; null for no defense. */
     readonly name: string | null;
-    readonly damage: string;
+    /** "take 2 to 5", or first that it defeats them. */
+    readonly takes: string;
     /** Keywords and the defeat threshold in short, "" when none. */
     readonly short: string;
     /** Everything the pick comes to, the outcome first. */
@@ -67,6 +67,8 @@ export interface StepDefend {
   }[];
   /** What is said before anything is picked. */
   readonly lines: readonly string[];
+  /** The attack, its number and the question on one line, where the lines above have no room. */
+  readonly brief: string;
 }
 
 export interface StepOrder {
@@ -144,6 +146,8 @@ export interface StepContent {
   /** "reveal" shows an encounter or boost card as today's panel does, "happening" an activation or a choice. */
   readonly body: "reveal" | "happening";
   readonly headline: string;
+  /** Said in the headline's place where none of the lines fits under it. */
+  readonly headlineAlone: string;
   readonly lines: readonly string[];
   /** Drawn in boxes where there is room, in place of its own line among `lines`. */
   readonly sum: VillainSum | null;
@@ -209,8 +213,8 @@ export function stepPanelContent(facts: StepFacts): StepContent {
     lines = option ? option.lines : defend.lines;
     choices = defend.options.map((entry) => ({
       key: `option:${entry.optionId}`,
-      label: entry.label,
-      sub: said([entry.damage, entry.short]).join(" · "),
+      label: entry.name ?? t("villain.steps.noOne"),
+      sub: said([entry.takes, entry.short]).join(" · "),
       selected: entry.optionId === defend.picked,
       primary: false,
       action: { kind: "pickDefender", optionId: entry.optionId },
@@ -358,5 +362,20 @@ export function stepPanelContent(facts: StepFacts): StepContent {
   if (facts.unsaid && !lines.includes(facts.unsaid) && facts.unsaid !== headline) lines = [...lines, facts.unsaid];
   const sentences = choices.length > 0 && chooseOne !== null && !defend && !interrupt && !gate && !order;
   const sumNeedsLine = sum !== null && (interrupt !== null || sum.note !== undefined);
-  return { body, headline, lines, sum, sumNeedsLine, card, boxTitle, waiting, choices, primary, second, sentences };
+  const headlineAlone = defend && !defend.picked ? defend.brief : headline;
+  return {
+    body,
+    headline,
+    headlineAlone,
+    lines,
+    sum,
+    sumNeedsLine,
+    card,
+    boxTitle,
+    waiting,
+    choices,
+    primary,
+    second,
+    sentences,
+  };
 }

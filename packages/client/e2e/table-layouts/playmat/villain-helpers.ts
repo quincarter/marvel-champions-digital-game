@@ -71,6 +71,22 @@ export async function interruptOpen(page: Page): Promise<void> {
   await page.waitForTimeout(600);
 }
 
+/** Who defends is asked on the table, and the question has been up long enough to take a press. */
+export async function defenderAsked(page: Page): Promise<void> {
+  await waitFor(
+    () =>
+      page.evaluate(
+        () =>
+          ((
+            window as unknown as { __mcVillainPhaseDebug?: { defendOptionIds?(): string[] } }
+          ).__mcVillainPhaseDebug?.defendOptionIds?.().length ?? 0) > 1 || null,
+      ),
+    "the question who defends",
+  );
+  await settle(page);
+  await page.waitForTimeout(600);
+}
+
 /** A real click on a control of the phase, once it has stopped sliding. */
 export async function click(page: Page, name: string): Promise<void> {
   await shown(page, name);

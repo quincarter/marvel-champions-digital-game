@@ -2,7 +2,7 @@
  * What the step panel of a docked villain phase says (`ui/loose-villain-panel.ts`), one fact to a line, in the app
  * language. Every number and name is the walkthrough's or the engine's own; this only words them.
  */
-import { cardOf, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
+import { cardOf, type GameState, type PlayerId } from "@mc/engine";
 import { t } from "../i18n/translate.js";
 import { defeatLineOf, type DefendOptionView } from "./defend-choice.js";
 import { cardName } from "./names.js";
@@ -135,11 +135,26 @@ export function damageWords(option: DefendOptionView): string {
   return option.hpAfterRange.low <= 0 ? t("villain.steps.mayBeDefeated", { damage: words }) : words;
 }
 
-export function defenderLabel(option: DefendOptionView, hero: InstanceId, game: GameState): string {
-  if (option.defenderInstanceId === null) return t("villain.steps.noDefense");
-  return option.defenderInstanceId === hero
-    ? t("villain.steps.youDefend")
-    : t("villain.steps.defends", { name: cardName(game, option.defenderInstanceId) });
+/** The same for a small button: "take 2 to 5". A defeat goes first, so it is never what is cut. */
+export function takesWords(option: DefendOptionView): string {
+  const range = option.damageRange;
+  if (!range) return t("villain.steps.noDamage");
+  const { low, high } = range;
+  const after = option.damageTo === null ? option.hpAfterRange : null;
+  if (!after || after.low > 0)
+    return t("villain.steps.takes", { n: low === high ? low : t("villain.steps.range", { low, high }) });
+  return t(after.high <= 0 ? "villain.steps.takesDefeated" : "villain.steps.takesMayFall", {
+    n: low === high ? low : `${low}–${high}`,
+  });
+}
+
+/** "Rhino attacks You: 2 + 1 boost. Who defends?" */
+export function whoDefendsWords(
+  attack: string,
+  { baseAtk, facedownCount }: { readonly baseAtk: number; readonly facedownCount: number },
+): string {
+  const n = facedownCount > 0 ? t("villain.steps.plusBoost", { atk: baseAtk, n: facedownCount }) : baseAtk;
+  return t("villain.steps.whoDefends", { attack, n });
 }
 
 /** The keywords and the defeat threshold in short, for a button or a mark on the table; "" when neither applies. */

@@ -24,7 +24,7 @@ async function reachDefend(page: Page, press: (control: string) => Promise<void>
   );
   await keepLayout(page);
   await page.goto("/?screen=villain-interrupt");
-  for (const control of ["startRect", "resolveRect", "answerRect"]) {
+  for (const control of ["startRect", "resolveRect"]) {
     await waitFor(() => villainDebugRect(page, control), control, 30_000);
     // A question that has only just come up ignores a stray press (#253): press until it is taken.
     await waitFor(
@@ -49,6 +49,8 @@ async function reachDefend(page: Page, press: (control: string) => Promise<void>
     15_000,
   );
   await settle(page, { quietMs: 300, maxMs: 2000 });
+  // This question ignores a stray press at first too.
+  await page.waitForTimeout(600);
 }
 
 for (const [name, width, height] of [

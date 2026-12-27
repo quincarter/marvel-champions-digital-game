@@ -281,8 +281,8 @@ export function decisionTitleOf(input: {
   /** The card the decision is about when it is not an activation (a revealed encounter card), else null. */
   readonly subject: string | null;
 }): string {
-  const who = input.seatCount > 1 ? input.deciderName : "Your decision";
-  const about = input.activation ?? input.subject ?? "The villain phase";
+  const who = input.seatCount > 1 ? input.deciderName : t("decision.yours");
+  const about = input.activation ?? input.subject ?? t("decision.villainPhase");
   return `${who} — ${about}`;
 }
 

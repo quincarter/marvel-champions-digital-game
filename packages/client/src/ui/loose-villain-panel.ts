@@ -50,6 +50,7 @@ export interface StepPanelModel {
   readonly steps: readonly RevealedStep[];
   readonly paused: boolean;
   readonly headline: string;
+  readonly headlineAlone: string;
   /** One fact to a line, the outcome first. */
   readonly lines: readonly string[];
   /** The attack's or scheme's sum: drawn in boxes, in place of its own line. */
@@ -391,8 +392,15 @@ function drawHappening(
   const headless = !dock && layout.headline.height === 0;
   const widen = (rect: Rect): Rect => ({ ...rect, x: rect.x - shift, width: rect.width + shift });
   const headline = widen(layout.headline);
+  // Sideways a line just fits, beside a narrower headline.
+  const alone = dock && layout.text.height < 16;
   const title = scene.add
-    .text(headline.x, headline.y, model.headline, textStyle({ ...typeRole.barTitle, size: 22 }, look.words))
+    .text(
+      headline.x,
+      headline.y,
+      alone ? model.headlineAlone : model.headline,
+      textStyle({ ...typeRole.barTitle, size: 22 }, look.words),
+    )
     .setWordWrapWidth(headline.width);
   const oneLine = dock || headline.height < 50;
   title.setMaxLines(oneLine ? 1 : 2);

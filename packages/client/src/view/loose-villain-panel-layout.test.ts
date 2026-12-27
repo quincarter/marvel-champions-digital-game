@@ -224,11 +224,11 @@ test("picking a defender or an enemy moves no choice, and Confirm comes up where
           card: "rhino" as never,
           picked,
           lines: [],
+          brief: "",
           options: ids.map((optionId) => ({
             optionId,
-            label: "Defend",
             name: "Ally",
-            damage: "2",
+            takes: "take 2",
             short: "",
             lines: [],
           })),

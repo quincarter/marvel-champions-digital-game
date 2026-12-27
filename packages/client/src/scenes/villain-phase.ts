@@ -206,7 +206,8 @@ import type { VillainCardMark } from "../ui/loose-villain-mark.js";
 import {
   activationWords,
   damageWords,
-  defenderLabel,
+  takesWords,
+  whoDefendsWords,
   defendPickLines,
   defendShort,
 } from "../view/loose-villain-words.js";
@@ -574,6 +575,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   #noticeShownAt = new Map<string, number>();
   /** The inline interrupt window on screen and when it first appeared, so a fresh one ignores a stray press (#253). */
   #inlineShown: InlineShown | null = null;
+  /** The same for the step panel's question who defends. */
+  #defendShown: InlineShown | null = null;
   /** PEEK AT TABLE on a phone or tablet in portrait (P3): the board's tabs show, the phase keeps a banner. */
   #peeking = false;
   /** The choice whose cost warning already brought the panel out of a peek. */
@@ -687,6 +690,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#soleAnswered = new Set();
     this.#noticeShownAt = new Map();
     this.#inlineShown = null;
+    this.#defendShown = null;
     this.#cursorBeat = null;
     this.#endOfTurn = data?.review ? null : (data?.endOfTurn ?? null);
     this.#review = data?.review ?? null;
@@ -1425,7 +1429,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   /**
    * The viewer's own open defend decision when it is answered on the docked panel (B1/TB1/TB3) rather than the
    * full-screen sheet, else null. That is where the phase docks beside the table, until the player presses EXPAND. With
-   * Auto-advance off the phase first holds it behind ANSWER (`#heldChoiceId`), and that press brings the panel.
+   * Auto-advance off the phase first holds it behind ANSWER (`#heldChoiceId`), and that press brings the panel; the step
+   * panel asks at once (`#asksAtOnce`).
    */
   #dockedDefendId(): string | null {
     const state = this.#latest;
@@ -1444,7 +1449,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       peeking: false,
     });
     if (kind === "full" || (this.#lowDock() && !this.#defendFitsSteps(state.game!))) return null;
-    if (this.#gateEligible()) return this.#started && this.#answered.has(choice.choiceId) ? choice.choiceId : null;
+    if (this.#gateEligible() && !(this.#started && this.#asksAtOnce(state, choice)))
+      return this.#started && this.#answered.has(choice.choiceId) ? choice.choiceId : null;
     return choice.choiceId;
   }
 
@@ -1504,9 +1510,16 @@ export class VillainPhaseOverlay extends Phaser.Scene {
 
   /** A defend option picked in the docked panel; picking again leaves it picked. */
   #pickDefender(choiceId: string, optionId: string): void {
-    if (this.#heldChoice()) return;
+    if (this.#heldChoice() || !this.#defendAnswers(choiceId)) return;
     this.#defendPick = { choiceId, optionId };
     this.#draw();
+  }
+
+  /** The step panel's question comes up where something else was just pressed, so it ignores a stray press at first. */
+  #defendAnswers(choiceId: string): boolean {
+    if (this.#defendShown?.choiceId !== choiceId) return true;
+    const open = this.#latest?.game?.pendingChoice?.choiceId ?? null;
+    return inlinePressAnswers(this.#defendShown, choiceId, open, this.time.now);
   }
 
   /** CONFIRM on the docked defend: the same `resolveChoice` the sheet sends, with the same option id. */
@@ -1568,8 +1581,19 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (!this.#started) return choice.choiceId;
     if (this.#decisionAhead()) return null;
     // The player's own interrupt is answered on the panel itself; anything else waits for ANSWER.
-    if (inlineInterruptFor(choice, state.perspectiveId) !== null) return null;
+    if (inlineInterruptFor(choice, state.perspectiveId) !== null || this.#asksAtOnce(state, choice)) return null;
     return this.#answered.has(choice.choiceId) ? null : choice.choiceId;
+  }
+
+  /** The step panel asks its player who defends without ANSWER first: the attack and what it deals are in the question. */
+  #asksAtOnce({ perspectiveId, game }: SessionState, choice: PendingChoice): boolean {
+    return (
+      choice.prompt.kind === "declareDefender" &&
+      choice.playerId === perspectiveId &&
+      this.#stepsShape("band") !== null &&
+      game !== null &&
+      this.#defendFitsSteps(game)
+    );
   }
 
   /**
@@ -4484,6 +4508,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       defending && choice ? defendChoiceViewOf(game, choice, gameDeps(), viewer, picked ? [picked] : []) : null;
     if (defending && !defend) return false;
     this.#presentation = kind;
+    if (defend && choice) this.#defendShown = inlineShownFor(this.#defendShown, choice.choiceId, this.time.now);
 
     const pause = this.#shownPause();
     const inline = defend ? null : this.#ownInterrupt(game);
@@ -4615,12 +4640,21 @@ export class VillainPhaseOverlay extends Phaser.Scene {
               picked,
               options: defendView.options.map((entry) => ({
                 optionId: entry.optionId,
-                label: defenderLabel(entry, defendView.summary.targetInstanceId, game),
                 name: entry.defenderInstanceId === null ? null : cardName(game, entry.defenderInstanceId),
-                damage: damageWords(entry),
-                short: defendShort(entry),
+                takes: takesWords(entry),
+                // A dock has two lines for each; the rest is on the card and in what a pick comes to.
+                short: shape === "side" ? defendShort(entry) : "",
                 lines: [...defendPickLines(entry, game, defendView.summary.facedownCount), ...attackNotes],
               })),
+              brief: whoDefendsWords(
+                activationHeadlineOrName(
+                  game,
+                  this.#walkthrough.activation,
+                  defendView.summary.attackerInstanceId,
+                  viewer,
+                ),
+                defendView.summary,
+              ),
               lines: [
                 defendView.summary.facedownCount === 0
                   ? t("villain.steps.nobodyPickedPlain", { atk: defendView.summary.baseAtk })
@@ -4780,6 +4814,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       steps: reveal.steps,
       paused: pause !== null,
       headline: content.headline,
+      headlineAlone: content.headlineAlone,
       lines: content.lines,
       sum: content.sum,
       sumNeedsLine: content.sumNeedsLine,

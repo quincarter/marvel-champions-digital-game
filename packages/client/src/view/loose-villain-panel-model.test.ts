@@ -137,17 +137,20 @@ describe("stepPanelContent", () => {
   });
 
   it("confirms a defender only once one is picked, naming them", () => {
-    const option = { optionId: "d", label: "Vision defends", name: "Vision", damage: "2 damage", short: "Tough" };
+    const option = { optionId: "d", name: "Vision", takes: "take 2", short: "Tough" };
     const defend = {
       headline: "Shocker attacks you",
       card: id("shocker"),
       options: [{ ...option, lines: ["Now 3 of 4"] }],
       lines: ["Attack 2"],
+      brief: "Shocker attacks you: 2. Who defends?",
     };
     const before = stepPanelContent({ ...facts, defend: { ...defend, picked: null } });
     expect(before.primary).toBeNull();
     expect(before.lines).toEqual(["Attack 2"]);
-    expect(before.choices[0]?.sub).toBe("2 damage · Tough");
+    expect(before.choices[0]).toMatchObject({ label: "Vision", sub: "take 2 · Tough" });
+    // With no room for the lines, the headline alone asks it.
+    expect(before.headlineAlone).toBe("Shocker attacks you: 2. Who defends?");
     const after = stepPanelContent({ ...facts, defend: { ...defend, picked: "d" } });
     expect(after.primary?.label).toBe("Defend with Vision");
     expect(after.lines).toEqual(["Now 3 of 4"]);
