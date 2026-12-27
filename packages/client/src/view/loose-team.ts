@@ -6,6 +6,7 @@
  */
 
 import type { Rect } from "./layout.js";
+import { boardTokenSize, boardTokenSpot } from "./token-spot.js";
 
 const TAG_GAP = 8;
 const TAG_MAX_WIDTH = 62;
@@ -142,6 +143,16 @@ const NAME_MIN = 56;
 /** A tall tag's top, kept clear for the first player token on the tag that holds it. */
 const TOKEN_BAND = 24;
 const FORM = 12;
+/** A stacked tag's line of hit points, and the least of it on a very short one. */
+const STRIP_HP = 20;
+const STRIP_HP_LOW = 16;
+/** What a stacked tag keeps for a name lying across its portrait: the form strip and the name. */
+const NAME_ON = FORM + 13;
+/** Narrower than this, two marks side by side are too thin to read: they stand one under another. */
+const MARKS_NARROW = 48;
+const MARK_LINE_LEAST = 9;
+/** The narrowest a mark on a shared line still reads at. */
+const MARK_LEAST = 10;
 /** A dealt pile's height over its anchor (`view/dealt-pile.ts`), which a portrait must hold above the form strip. */
 const PILE = 46;
 
@@ -432,6 +443,71 @@ export function pictureTagParts(tag: Rect, needs: TagNeeds): TagParts {
   };
 }
 
+/** How far the first player token reaches into the tag that holds it, from its corner, both ways; else 0. */
+function tokenReach(tag: Rect, needs: TagNeeds): number {
+  if (!needs.firstPlayer) return 0;
+  const size = boardTokenSize(tag);
+  return Math.ceil(boardTokenSpot(tag, size).x + size / 2 - tag.x);
+}
+
+/** Whether every mark sharing one line of `width` by these weights is wide enough to read. */
+function readable(width: number, weights: readonly number[]): boolean {
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  return weights.every((weight) => weight <= 0 || Math.floor((width * weight) / total) - 1 >= MARK_LEAST);
+}
+
+/**
+ * A stacked tag's marks. The first player token lies over the corner: they start beside it, or under it where what is
+ * left beside is too narrow. On a narrow tag each takes a line of its own.
+ */
+function stackedMarks(
+  tag: Rect,
+  portrait: Rect,
+  foot: number,
+  needs: TagNeeds,
+  first: readonly number[],
+  second: readonly number[],
+  spared: boolean,
+): ReturnType<typeof marksOn> {
+  const reach = tokenReach(tag, needs);
+  // Where the marks would be too thin to read, the hand, dealt and "+N" are spared first: the info line says them, and
+  // a tag tall enough for two buttons opens the hero on a press.
+  const marksIn = (into: Rect): ReturnType<typeof marksOn> => {
+    const two = into.height - foot >= 24 && second.some((weight) => weight > 0);
+    const ok = two ? readable(into.width, second) : readable(into.width, [...first, ...second]);
+    const kept = ok || !spared ? second : second.map(() => 0);
+    return marksOn(into, foot, first, kept, needs.thumb);
+  };
+  const corner = Math.max(0, tag.x + reach - portrait.x);
+  const beside = { ...portrait, x: portrait.x + corner, width: portrait.width - corner };
+  const narrow = portrait.width < MARKS_NARROW;
+  // Only the tag holding the token gives anything up to it.
+  if (corner === 0 || beside.width >= MARKS_NARROW) return marksIn(beside);
+  const down = Math.max(0, tag.y + reach - portrait.y);
+  const under = { ...portrait, y: portrait.y + down, height: portrait.height - down };
+  const room = under.height - foot;
+  if (!narrow && room >= 12) return marksIn(under);
+  const [statuses, ringMark, minions] = first;
+  // The statuses' own line, then the ring mark and the minions sharing one, then what else the portrait holds.
+  const rows = [[statuses!], [ringMark!, minions!], ...second.map((weight) => [weight])];
+  const count = rows.slice(0, 2).filter((row) => row.some((weight) => weight > 0)).length;
+  if (narrow && room >= Math.max(1, count) * MARK_LINE_LEAST) {
+    const height = Math.min(12, Math.floor(room / Math.max(1, count)));
+    let y = under.y;
+    const placed = rows.map((row) => {
+      if (!row.some((weight) => weight > 0) || y + height > under.y + room) return row.map(() => null);
+      const line = across({ x: under.x, y, width: under.width + 1, height }, row);
+      y += height;
+      return line;
+    });
+    const [top, shared, ...rest] = placed;
+    return { first: [...top!, ...shared!], second: rest.flat(), thumb: null };
+  }
+  // No room under the token either: beside it where each mark keeps 12 px, else across the whole portrait, where the
+  // minions at the right stay clear of it.
+  return marksIn(readable(beside.width, first) ? beside : portrait);
+}
+
 /** Portrait over the hit points and one button, for a tag too narrow or square for a row. Pressing the tag is View. */
 function stackedTagParts(tag: Rect, needs: TagNeeds): TagParts {
   const x = tag.x + 2;
@@ -439,7 +515,8 @@ function stackedTagParts(tag: Rect, needs: TagNeeds): TagParts {
   const tall = tag.height >= 80;
   const height = tall ? 26 : 18;
   // One button: Act, which nothing else offers. View is the tag itself, with a button only where there is height.
-  const view = !needs.act && needs.view && tag.height >= 110;
+  // Under 44 px the button would read "VI…": the tag itself is View.
+  const view = !needs.act && needs.view && tag.height >= 110 && tag.width >= 44;
   const button = needs.act || view;
   let bottom = tag.y + tag.height - 2;
   const foot = (size: number, at: Rect | null = null): Rect => {
@@ -452,10 +529,15 @@ function stackedTagParts(tag: Rect, needs: TagNeeds): TagParts {
   let usable: Rect | null = null;
   let hp: Rect | null = null;
   const half = Math.floor(width / 2);
+  // The lines the marks take under the first player token: the statuses', and the ring mark's with the minions.
+  const lines = (needs.statuses ? 1 : 0) + (needs.rings > 0 || needs.minions ? 1 : 0);
+  const reach = tokenReach(tag, needs);
   if (button && needs.usable) {
     if (tag.height >= 110) {
-      control = foot(height);
-      usable = foot(22);
+      // Both buttons are a little lower where the token and the marks under it need the height.
+      const cramped = needs.firstPlayer && lines > 0 && width < 72 && tag.height < 140;
+      control = foot(cramped ? height - 4 : height);
+      usable = foot(cramped ? 18 : 22);
     } else {
       const row = foot(height);
       control = { ...row, x: row.x + half + 1, width: width - half - 1 };
@@ -469,30 +551,50 @@ function stackedTagParts(tag: Rect, needs: TagNeeds): TagParts {
     else usable = beside;
   } else if (button) control = foot(height);
   else if (needs.usable) usable = foot(18);
-  hp ??= foot(13);
+  // Its own line holds the whole number. Where a taller one would leave a narrow tag no room for the name, it gives
+  // some of that back (`ui`'s drawing shrinks the digits to fit it).
+  const strip = tall ? STRIP_HP : STRIP_HP_LOW;
+  const forName = bottom - tag.y - 3 - NAME_ON;
+  hp ??= foot(width < 72 && forName >= 13 ? Math.min(strip, forName) : strip);
   const spare = (): number => bottom - tag.y - 2;
-  const info = spare() - 13 >= 40 ? foot(12) : null;
+  // The info line too, where it would leave the marks under the token no lines of their own.
+  const crowded =
+    needs.firstPlayer &&
+    lines > 0 &&
+    width < MARKS_NARROW + reach - 2 &&
+    spare() - 13 - (reach - 2) - FORM < lines * MARK_LINE_LEAST;
+  const info = spare() - 13 >= 40 && !crowded ? foot(12) : null;
   let name = spare() - 15 >= 30 ? foot(14) : null;
   // Too short for the name to have a line or lie over the portrait: it shares the hit points' line.
   if (!name && spare() - FORM < 21 && hp.width >= 72) {
     name = { ...hp, width: Math.floor(hp.width / 2) };
     hp = { ...hp, x: name.x + name.width + 1, width: hp.width - name.width - 1 };
   }
+  // Under the token a narrow tag without the height holds its marks or a stub of a name, and the marks say more.
+  const underToken = spare() - (reach - 2) - FORM - (name ? 0 : 13);
+  const narrow = width < MARKS_NARROW || (tag.height >= 110 && width < 72);
+  const marked = needs.firstPlayer && lines > 0 && narrow && underToken < lines * MARK_LINE_LEAST;
+  if (marked && name && name.y + name.height < hp.y) {
+    bottom += name.height + 1;
+    name = null;
+  }
   const size = Math.min(width, 150);
   const portrait = { x: tag.x + Math.round((tag.width - size) / 2), y: tag.y + 2, width: size, height: spare() };
   const form = formOn(portrait);
   // With no line of its own, the name lies across the portrait, over the form strip.
-  const nameOn = !name && portrait.height - FORM >= 21 ? { ...form, y: form.y - 13, height: 13 } : null;
+  const nameOn = !name && !marked && portrait.height >= NAME_ON ? { ...form, y: form.y - 13, height: 13 } : null;
   const foot2 = FORM + (nameOn?.height ?? 0);
 
   // Over the portrait: statuses, rings and minions; then what has no line to go to, or has height to spare.
   const roomy = portrait.height - foot2 >= 24;
-  const on = marksOn(
+  const on = stackedMarks(
+    tag,
     portrait,
     foot2,
+    needs,
     [needs.statuses ? 3 : 0, needs.rings > 0 ? 1.5 : 0, needs.minions ? 1.5 : 0],
     [!info || roomy ? 2 : 0, needs.dealt && (!info || roomy) ? 2 : 0, info ? 0 : 1.5],
-    needs.thumb,
+    info !== null || tag.height >= 110,
   );
   const [statuses, ringMark, minions] = on.first;
   const [hand, dealt, more] = on.second;

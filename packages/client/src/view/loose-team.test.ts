@@ -196,6 +196,53 @@ describe("loose team tags", () => {
     }
   });
 
+  // Under 17 px the number spills out of its line, onto the button drawn after it.
+  test.each([
+    [68, 216],
+    [62, 170],
+    [62, 150],
+  ])("a stacked %ix%i tag keeps the hit points whole, clear of Act and the first player token", (width, height) => {
+    for (const usable of [false, true]) {
+      const parts = wideTagParts({ x: 0, y: 0, width, height }, { ...everything, view: false, usable });
+      expect(parts.hp.height).toBeGreaterThanOrEqual(18);
+      // The token reaches under 28 px in from the tag's corner, both ways.
+      for (const mark of [parts.minions, parts.statuses]) expect(mark!.x >= 28 || mark!.y >= 28).toBe(true);
+    }
+  });
+
+  // Four heroes beside a docked villain phase.
+  test.each([
+    [27, 124],
+    [32, 144],
+    [36, 162],
+    [54, 124],
+  ])("a %ix%i first player tag keeps statuses and minions readable, under the token", (width, height) => {
+    for (const usable of [false, true]) {
+      const parts = wideTagParts({ x: 0, y: 0, width, height }, { ...everything, view: false, usable });
+      for (const mark of [parts.statuses, parts.minions, parts.ringMark, parts.hand, parts.dealt, parts.more]) {
+        if (!mark) continue;
+        expect(mark.width).toBeGreaterThanOrEqual(10);
+        expect(mark.height).toBeGreaterThanOrEqual(9);
+      }
+      for (const mark of [parts.statuses, parts.minions]) {
+        expect(mark!.x >= 28 || mark!.y >= 28).toBe(true);
+        expect(mark!.y + mark!.height).toBeLessThanOrEqual(parts.hp.y);
+      }
+    }
+  });
+
+  test.each([
+    [62, 70],
+    [62, 72],
+    [75, 80],
+    [75, 84],
+  ])("a stacked %ix%i tag keeps the name", (width, height) => {
+    for (const usable of [false, true]) {
+      const parts = wideTagParts({ x: 0, y: 0, width, height }, { ...everything, view: false, usable });
+      expect(parts.name).not.toBeNull();
+    }
+  });
+
   test("the first player band is kept only on the tag that holds the token", () => {
     const tag = { x: 0, y: 0, width: 62, height: 322 };
     const held = tallTagParts(tag, everything).portrait;

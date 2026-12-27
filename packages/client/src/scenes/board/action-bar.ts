@@ -82,20 +82,42 @@ export function drawActionBar(
       ),
     )
       .setOrigin(0, 0.5)
-      .setWordWrapWidth(wrap(rect.width - 20))
-      .setMaxLines(2);
+      .setWordWrapWidth(wrap(rect.width - 20));
     // A bar on one side of the table is narrower than two lines of the title size: smaller, never cut short.
+    // `getWrappedText` gives every line whatever the line limit, which is set once the size is chosen.
     if (powersElsewhere) {
       for (let size: number = typeRole.barTitle.size; size > 12 && line.getWrappedText().length > 2; size--)
         line.setFontSize(size - 1);
-    }
+      // Narrower still (a couch-mode window of 500), the whole sentence takes the lines it needs.
+      line.setMaxLines(4);
+    } else line.setMaxLines(2);
     return;
   }
+
+  // Too narrow for the words and Back side by side (a side of the table beside a docked villain phase): Back takes the
+  // bar's foot and the words the whole width over it.
+  const stackBack = powersElsewhere && rect.width < 230 && rect.height >= 80;
+  const backAt = (width: number): Rect =>
+    stackBack
+      ? {
+          x: rect.x + 6,
+          y: rect.y + rect.height - (hit.target - 8) - 4,
+          width: rect.width - 12,
+          height: hit.target - 8,
+        }
+      : { x: rect.x + rect.width - width - 10, y: rect.y + 4, width, height: hit.target - 8 };
+  const whose = (line: Phaser.GameObjects.Text, back: Rect): void => {
+    if (!stackBack) return;
+    line.setPosition(rect.x + 8, rect.y + (back.y - rect.y) / 2).setWordWrapWidth(wrap(rect.width - 16));
+    for (let size: number = typeRole.barTitle.size; size > 12 && line.getWrappedText().length > 2; size--)
+      line.setFontSize(size - 1);
+    line.setMaxLines(3);
+  };
 
   // Acting for a seat whose turn it is not (an Action, RRG "Player Turn" pp. 34-35): the bar says whose cards these
   // are and offers the way back; the basic powers and End turn are the active player's alone, so they are not drawn.
   if (appSession().store.state.offTurnSeat !== null) {
-    const back: Rect = { x: rect.x + rect.width - 100, y: rect.y + 4, width: 90, height: hit.target - 8 };
+    const back = backAt(90);
     const offTurn = plated(
       scene.add.text(
         rect.x + 10,
@@ -109,6 +131,7 @@ export function drawActionBar(
       .setWordWrapWidth(powersElsewhere ? wrap(back.x - rect.x - 20) : null)
       .setMaxLines(powersElsewhere ? 2 : 1);
     onFirstRow(offTurn);
+    whose(offTurn, back);
     ctx.frame.buttons.push(
       new McButton(scene, {
         kind: "onInk",
@@ -124,7 +147,7 @@ export function drawActionBar(
   // Looking at a teammate's side of the table (the team rail's View, or PEEK AT TABLE's seat picker): nothing here is
   // this seat's to do, so the bar names whose side it is and offers the way back to the seat that acts (Esc / B too).
   if (appSession().store.state.peekSeat !== null) {
-    const back: Rect = { x: rect.x + rect.width - 110, y: rect.y + 4, width: 100, height: hit.target - 8 };
+    const back = backAt(100);
     const lookingAt = plated(
       scene.add.text(
         rect.x + 10,
@@ -137,6 +160,7 @@ export function drawActionBar(
       .setWordWrapWidth(wrap(back.x - rect.x - 20))
       .setMaxLines(1);
     onFirstRow(lookingAt);
+    whose(lookingAt, back);
     const backButton = new McButton(scene, {
       kind: "primary",
       label: t("common.back"),

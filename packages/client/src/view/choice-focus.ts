@@ -60,6 +60,15 @@ export function choiceFocusOrder(shownOptionIds: readonly string[], canDecline: 
   ];
 }
 
+/** Where a pad's A picks the sheet up with nothing focused: the first card not picked yet, else the first card. */
+export function firstPickTarget(
+  route: readonly ChoiceFocusTarget[],
+  selected: readonly string[],
+): ChoiceFocusTarget | null {
+  const options = route.filter((target) => target.kind === "option");
+  return options.find((target) => !selected.includes(target.optionId)) ?? options[0] ?? null;
+}
+
 /**
  * What a freshly opened choice starts with selected. A lone option ("Trigger an ability? · Backflip", "Choose a
  * target · The Break-In!") starts picked, so the sheet reads as the yes/no question it is: Confirm takes it, Decline

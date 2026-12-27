@@ -4585,6 +4585,7 @@ export class BoardScene extends Phaser.Scene {
         width,
         height: shown,
         headerRight: this.#frame.playAreaHeader.right,
+        captionRight: this.#frame.playAreaHeader.captionRight,
       });
     this.#hints.custom(triggerAtRest("rt"), height, ({ full, height: shown }) => spot(full, shown));
     this.#pageWord = this.add.text(0, 0, "", textStyle(typeRole.label, surface.ink.hex)).setOrigin(0, 0.5);

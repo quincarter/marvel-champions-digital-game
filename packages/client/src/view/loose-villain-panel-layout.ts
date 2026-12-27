@@ -109,7 +109,18 @@ function dockLayout(panel: Rect, needs: StepPanelNeeds): StepPanelLayout {
   };
 }
 
-function sideLayout(panel: Rect, needs: StepPanelNeeds): StepPanelLayout {
+/** A headline shorter than a line of its type is not drawn, and a card narrower than this pictures nothing. */
+const HEADLINE_LINE = 25;
+const CARD_LEAST = 40;
+/** The height a long ally's answer takes, at its smallest type. */
+const LONG_ANSWER = 52;
+/** The least a picture keeps in the roomy arrangement before the tight one is taken. */
+const CARD_ROOMY = 56;
+/** Below this the roomy step rows leave the words a line or so, whatever is asked. */
+const ROOMY_LEAST = 560;
+
+/** `tight`: thinner step rows and buttons, for a panel the roomy arrangement does not fit. */
+function sideLayout(panel: Rect, needs: StepPanelNeeds, tight: boolean): StepPanelLayout {
   const pad = panel.width < 480 ? 12 : 16;
   const gap = 8;
   const x = panel.x + pad;
@@ -120,11 +131,11 @@ function sideLayout(panel: Rect, needs: StepPanelNeeds): StepPanelLayout {
   const title: Rect = { ...header, width: auto.x - gap - x };
   // A short screen takes thinner step rows, so the box at the foot keeps its room.
   const short = panel.height < 800;
-  const stepHeight = short ? 26 : 32;
-  const stepGap = short ? 4 : 6;
+  const stepHeight = tight ? 20 : short ? 26 : 32;
+  const stepGap = tight ? 2 : short ? 4 : 6;
   const steps = Array.from({ length: 5 }, (_, index) => ({
     x,
-    y: header.y + header.height + 10 + index * (stepHeight + stepGap),
+    y: header.y + header.height + (tight ? 6 : 10) + index * (stepHeight + stepGap),
     width,
     height: stepHeight,
   }));
@@ -142,12 +153,28 @@ function sideLayout(panel: Rect, needs: StepPanelNeeds): StepPanelLayout {
         ? needs.choices
         : Math.max(2, Math.min(3, Math.ceil(needs.choices / 2)));
   const rows = perRow === 0 ? 0 : Math.ceil(needs.choices / perRow);
-  const choiceHeight = rows > 1 ? 58 : 78;
-  const boxHeight = 30 + 20 + rows * (choiceHeight + gap) + 52 + 14 + inner;
+  // The named button's row is kept before it has a button: no choice moves when one is picked.
+  const answerHeight = tight ? 40 : 52;
+  // Tight, "Nothing moves until you press" gives its line up.
+  const noteHeight = tight ? 0 : 16;
+  // Under the named button: room for a key glyph that hangs there. Tight, its glyph sits on it.
+  const under = tight ? 8 : 14 + inner;
+  // Tight, a choice takes what the steps and a small picture leave: a long ally's answer needs more than one line.
+  // Where that is too little for one, the picture gives way and only the headline's line is kept.
+  const spare = footer.y - 10 - (steps[4]!.y + stepHeight + 6) - (34 + under + noteHeight + answerHeight);
+  const each = (kept: number): number => Math.floor((spare - kept) / Math.max(1, rows)) - gap;
+  const fitted = Math.max(40, Math.min(64, each(CARD_ROOMY + 10)), Math.min(LONG_ANSWER, each(HEADLINE_LINE + 4)));
+  const choiceHeight = tight ? fitted : rows > 1 ? 58 : 78;
+  const boxHeight = 30 + 4 + noteHeight + rows * (choiceHeight + gap) + answerHeight + under;
   const box: Rect = { x, y: footer.y - 10 - boxHeight, width, height: boxHeight };
   const boxTitle: Rect = { x: x + inner, y: box.y + 10, width: width - inner * 2, height: 16 };
   // The footnote stands over the answers: their key glyphs hang under them.
-  const footnote: Rect = { x: x + inner, y: boxTitle.y + boxTitle.height + 4, width: width - inner * 2, height: 16 };
+  const footnote: Rect = {
+    x: x + inner,
+    y: boxTitle.y + boxTitle.height + 4,
+    width: width - inner * 2,
+    height: noteHeight,
+  };
   const choicesTop = footnote.y + footnote.height + 6;
   const choices = Array.from({ length: needs.choices }, (_, index) => {
     const row = across({ x: x + inner, y: 0, width: width - inner * 2, height: choiceHeight }, perRow, gap);
@@ -157,16 +184,19 @@ function sideLayout(panel: Rect, needs: StepPanelNeeds): StepPanelLayout {
     x: x + inner,
     y: choicesTop + rows * (choiceHeight + gap),
     width: width - inner * 2,
-    height: 52,
+    height: answerHeight,
   };
   const [primary, second] = needs.second ? across(answers, 2, gap) : [answers, NONE];
 
-  const nowLabel: Rect = { x, y: steps[4]!.y + stepHeight + 12, width, height: 16 };
-  const cardTop = nowLabel.y + nowLabel.height + 6;
-  const cardWidth = Math.min(132, Math.round(width * 0.26), Math.max(0, Math.round((box.y - 10 - cardTop) * 0.716)));
+  const nowLabel: Rect = tight ? NONE : { x, y: steps[4]!.y + stepHeight + 12, width, height: 16 };
+  const cardTop = tight ? steps[4]!.y + stepHeight + 6 : nowLabel.y + nowLabel.height + 6;
+  const wanted = Math.min(132, Math.round(width * 0.26), Math.max(0, Math.round((box.y - 10 - cardTop) * 0.716)));
+  const cardWidth = wanted < CARD_LEAST ? 0 : wanted;
   const card: Rect = { x, y: cardTop, width: cardWidth, height: Math.round(cardWidth / 0.716) };
-  const textX = card.x + card.width + 12;
-  const headline: Rect = { x: textX, y: cardTop, width: x + width - textX, height: 56 };
+  const textX = card.x + (cardWidth === 0 ? 0 : cardWidth + 12);
+  const room = Math.min(56, box.y - 4 - cardTop);
+  const headlineHeight = room < HEADLINE_LINE ? 0 : room;
+  const headline: Rect = { x: textX, y: cardTop, width: x + width - textX, height: headlineHeight };
   const textHeight = Math.max(0, Math.min(card.height - 60, box.y - 10 - (cardTop + 60)));
   const text: Rect = { x: textX, y: cardTop + 60, width: headline.width, height: Math.max(textHeight, 0) };
   const recentTop = cardTop + Math.max(card.height, 60 + text.height) + 10;
@@ -197,5 +227,14 @@ function sideLayout(panel: Rect, needs: StepPanelNeeds): StepPanelLayout {
 }
 
 export function stepPanelLayout(shape: StepPanelShape, panel: Rect, needs: StepPanelNeeds): StepPanelLayout {
-  return shape === "dock" ? dockLayout(panel, needs) : sideLayout(panel, needs);
+  if (shape === "dock") return dockLayout(panel, needs);
+  const roomy = panel.height >= ROOMY_LEAST ? sideLayout(panel, needs, false) : null;
+  return roomy && roomy.card.height >= CARD_ROOMY ? roomy : sideLayout(panel, needs, true);
+}
+
+/** Whether the panel holds the steps and every answer apart. Where it cannot, the question takes the full screen. */
+export function stepPanelFits(shape: StepPanelShape, panel: Rect, needs: StepPanelNeeds): boolean {
+  if (shape === "dock") return true;
+  const { steps, box } = stepPanelLayout(shape, panel, needs);
+  return box.y >= steps[4]!.y + steps[4]!.height;
 }
