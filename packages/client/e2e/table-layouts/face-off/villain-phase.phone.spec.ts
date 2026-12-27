@@ -85,7 +85,6 @@ test("an encounter card's choose one is asked in the panel, with the table in si
         ).__mcVillainPhaseDebug?.chooseOneIds?.() ?? [],
     );
   const press = (key: string) => clickStop(page, key, "VillainPhaseOverlay");
-  await press("start");
   // However many cards turn over first, the question is opened from its notice.
   const options = await waitFor(async () => {
     const ids = await offered();

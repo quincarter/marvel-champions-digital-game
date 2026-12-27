@@ -362,7 +362,7 @@ export function drawSide(
     moreTap = moreTarget(ctx, press, id, plan.folded, blocks);
   }
 
-  if (plan.hp && panel.hp) drawHealth(ctx, plan.hp, panel, kind, dim, low);
+  if (plan.hp && panel.hp) drawHealth(ctx, plan.hp, panel, kind, dim, low && ctx.smallScreen);
   // After the bar: a bonus chip on a large burst reaches up to its foot.
   if (chips && plan.stat) {
     const { y } = plan.stat;
