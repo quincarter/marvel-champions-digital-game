@@ -1,7 +1,3 @@
-/** An ability on it can be used as the game stands. */
-export const usableNow = (ctx: BoardDrawContext, panel: CharacterPanel): boolean =>
-  !panel.exhausted && (ctx.marks?.usableAbilities.has(panel.instanceId) ?? false);
-
 /**
  * One group of cards in play folded into a tile (`view/loose-group-tile.ts`): a small picture of every card, dark once
  * exhausted, a gold edge when something inside can be used now, and the counts along the foot. A press on the tile or a
@@ -20,6 +16,10 @@ import type { PlayGroup } from "../../../view/play-sheet.js";
 import type { BoardDrawContext } from "../context.js";
 import { dimAlpha, focusKey } from "../selection.js";
 import { drawMarkBand, urgentMarks } from "./marks.js";
+
+/** An ability on it can be used as the game stands. */
+export const usableNow = (ctx: BoardDrawContext, panel: CharacterPanel): boolean =>
+  !panel.exhausted && (ctx.marks?.usableAbilities.has(panel.instanceId) ?? false);
 
 export interface TileStack {
   readonly front: CharacterPanel;

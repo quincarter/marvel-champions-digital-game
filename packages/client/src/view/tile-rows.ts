@@ -136,7 +136,11 @@ function enemyColumn(rect: Rect, enemies: number, extras: number): EnemyTiles {
   if (rows.scrolls) {
     // Every engaged enemy stays in sight where one grid holds them with what else is his.
     const shown = folded ? 1 : extras;
-    const all = tileGrid(rect, enemies + shown, { ...MINION_TILE, minWidth: SMALL_TILE.minWidth });
+    const all = tileGrid(rect, enemies + shown, {
+      ...MINION_TILE,
+      minWidth: SMALL_TILE.minWidth,
+      minHeight: SMALL_TILE.minHeight,
+    });
     const others = all.slots.slice(enemies);
     if (!all.scrolls)
       return {
@@ -349,7 +353,9 @@ export function apartPlaces(
     const least = Math.max(Math.min(every, width - TILE_GAP - others), ALLY_TILE.minWidth);
     const most = Math.min((width - TILE_GAP) * 0.62, width - TILE_GAP - Math.min(others, SMALL_TILE.minWidth));
     const asked = Math.round(Math.max(least, Math.min(most, (width - TILE_GAP) * Math.max(0.25, share))));
-    const wide = needs.keep ? Math.max(ALLY_TILE.minWidth, Math.min(asked, width - TILE_GAP - needs.width)) : asked;
+    // The allies narrow for the rest's sake, never past where every one of them shows, unless the rest has to stay.
+    const floor = needs.keep ? ALLY_TILE.minWidth : Math.max(every, ALLY_TILE.minWidth);
+    const wide = Math.min(asked, Math.max(floor, width - TILE_GAP - needs.width));
     if (!needs.keep && width - wide - TILE_GAP < needs.width)
       return { allies: room, rest: { ...room, x: room.x + width, width: 0 }, controls };
     const after = room.x + wide + TILE_GAP;

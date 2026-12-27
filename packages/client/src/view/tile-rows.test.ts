@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { rectsOverlap, type Rect } from "./layout.js";
 import { pictureTilePlan, type TilePlate } from "./picture-tile.js";
-import { ALLY_TILE, apartPlaces, controlsRoom, enemyTiles, restTiles, schemeTiles, tileGrid } from "./tile-rows.js";
+import {
+  ALLY_TILE,
+  apartPlaces,
+  controlsRoom,
+  enemyTiles,
+  groupsLeast,
+  restTiles,
+  schemeTiles,
+  tileGrid,
+  tileRows,
+} from "./tile-rows.js";
 
 const PHONES: readonly (readonly [string, Rect])[] = [
   ["iPhone SE", { x: 12, y: 80, width: 300, height: 104 }],
@@ -115,6 +125,16 @@ describe("tiles in a column beside the villain's", () => {
     );
     if (groups.mode !== "groups") throw new Error("expected groups");
     for (const { rect } of groups.groups) expect(rect.width).toBeGreaterThanOrEqual(40);
+  });
+
+  it("narrows the allies for a tile of each group, while every ally still shows", () => {
+    const row: Rect = { x: 0, y: 0, width: 360, height: 90 };
+    const needs = { width: groupsLeast(3), keep: false };
+    const at = apartPlaces(row, null, 3, 9, 46, needs);
+    expect(at.rest.width).toBeGreaterThanOrEqual(needs.width);
+    expect(tileRows(at.allies, 3, ALLY_TILE).scrolls).toBe(false);
+    // Too narrow for both: the allies stay, and "All" shows the rest.
+    expect(apartPlaces({ ...row, width: 280 }, null, 3, 9, 46, needs).rest.width).toBe(0);
   });
 
   it("keeps the place of a second deck, which no sheet shows, beside the allies", () => {

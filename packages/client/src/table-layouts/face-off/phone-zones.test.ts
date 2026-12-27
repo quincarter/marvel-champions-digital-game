@@ -131,6 +131,12 @@ describe.each(PHONES)("both faces on a phone: %s", (_name, width, height) => {
             const name = `${playerCount} at ${cardScale}, ${villainFoot} and ${chromeExtra}`;
             expect(rows.scrolls, name).toBe(false);
             for (const slot of rows.slots) expect(inside(slot, at.tableWindow), name).toBe(true);
+            // Nor does a card attached to the villain, or his environments, push one of them out.
+            for (const extras of [1, 2])
+              expect(
+                enemyTiles(at.zones.enemies!, enemies - 1, extras, true).rows.scrolls,
+                `${extras} more, ${name}`,
+              ).toBe(false);
           }
   });
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { GameState } from "@mc/engine";
 import type { Rect, TableSide } from "./layout.js";
 import {
+  handleWords,
   reviewHandleBand,
   SIDE_HANDLE_ROOM,
   reviewHandleRect,
@@ -23,6 +24,12 @@ const review = (round: number): VillainReview => ({
 });
 
 describe("villain review", () => {
+  it("names the round at every height, turned to read up the handle where that leaves it whole", () => {
+    expect(handleWords(12, 44)).toEqual({ words: "RD 12", turned: false });
+    expect(handleWords(12, 100)).toEqual({ words: "◂ RD 12", turned: true });
+    expect(handleWords(12, 200)).toEqual({ words: "◂ ROUND 12 VILLAIN PHASE", turned: true });
+  });
+
   it("offers the handle in the next round's player phase only", () => {
     expect(showReviewHandle(review(1), game(2, "player"))).toBe(true);
     expect(showReviewHandle(review(1), game(2, "villain"))).toBe(false);

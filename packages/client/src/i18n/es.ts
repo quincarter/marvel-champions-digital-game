@@ -2014,7 +2014,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "board.evidence": "PRUEBAS",
   "board.evidenceShort": "PRUEB.",
   "board.round": "R. {round}",
-  "board.reviewHandle": "FASE DEL VILLANO, RONDA {round}",
+  "board.reviewHandle": "RONDA {round}, FASE DEL VILLANO",
   "board.phase.player": "JUGADOR",
   "board.phase.villain": "VILLANO",
   "board.firstPlayer": "1.ER JUGADOR",
