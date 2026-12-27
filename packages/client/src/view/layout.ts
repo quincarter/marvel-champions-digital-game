@@ -228,6 +228,8 @@ export interface BoardLayout {
    * other job it has (paying, an X cost, discarding, a replay's line).
    */
   readonly basics?: Rect;
+  /** The strip along the foot of the screen that `LayoutOptions.villainFoot` keeps for the villain phase. */
+  readonly villainFoot?: Rect;
 }
 
 /** The replay bar's own height (two rows of the phone's controls), and the room its one- or two-line banner takes. */
@@ -295,6 +297,12 @@ export interface LayoutOptions {
     readonly grow?: number;
   };
   /**
+   * The height the docked villain phase takes along the foot of the screen, under the hand and the action bar, on a
+   * table that asks for it there (`TableLayout.villainPhase`). Carved off like `villainDock`, so every zone lays out
+   * above it. Omitted or 0 lays the board out as usual.
+   */
+  readonly villainFoot?: number;
+  /**
    * The Card size setting's factor (`cardSizeFactor` in `settings.ts`: 1, 1.25 or 1.5), 1 when omitted. Above 1 the
    * table's zones are laid out that much taller than the room between the pinned bands, so the card slots in them
    * grow, and `maxScroll` says how far the content scrolls. The hand grows too, up to a cap that leaves the table a
@@ -345,7 +353,14 @@ export function scrollLayout(layout: BoardLayout, scrollY: number): BoardLayout 
     const rect = zones[name];
     if (rect) zones[name] = { ...rect, y: rect.y + delta };
   }
-  return { ...layout, zones, scrollY: offset };
+  // The hero's side is the `me` zone, so both scroll with it.
+  const moved = (side: TableSide): TableSide => ({
+    ...side,
+    rect: { ...side.rect, y: side.rect.y + delta },
+    info: { ...side.info, y: side.info.y + delta },
+  });
+  const sides = layout.sides && { hero: moved(layout.sides.hero), villain: moved(layout.sides.villain) };
+  return { ...layout, zones, ...(sides ? { sides } : {}), scrollY: offset };
 }
 
 /** A physical card is 2.5″ × 3.5″; every card slot keeps that ratio. */
