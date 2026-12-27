@@ -33,6 +33,7 @@ import { guidePrefs } from "../guide/guide-store.js";
 import { t } from "../i18n/translate.js";
 import { artLanguageNow } from "../art/art-source.js";
 import { onLanguageChange } from "../language-change.js";
+import { LAYOUT_OPTIONS_CHANGE, type LayoutOptionsChange } from "../table-layouts/table-layout.js";
 import { hasDesktopWindow, refreshDesktopMonitor } from "../platform/desktop-window.js";
 import { inputDevice } from "../platform/input-device.js";
 import { glyphsForShortcut } from "../view/input-glyph-model.js";
@@ -51,7 +52,7 @@ import type { SettingsItemId, SettingsTabId } from "../view/settings-sections.js
 import { askToConfirm } from "./end-turn-confirm.js";
 import { FocusRoute } from "./focus-route.js";
 import { SCENES } from "./keys.js";
-import { controlsShown, settingsTabsFor } from "./settings-env.js";
+import { controlsShown, rowSearchWordsOf, settingsTabsFor } from "./settings-env.js";
 import { SettingsDoors } from "./settings/settings-doors.js";
 import { firstStopOf, resultsInputOf } from "./settings/settings-compose.js";
 import { withTabSteps } from "./settings/settings-tab-steps.js";
@@ -147,6 +148,12 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
     });
     element.addEventListener("mc-search-focus", (event) => {
       this.#typing = event.detail.focused;
+    });
+    // The table layout's own options came in or changed: their stops are read again.
+    element.addEventListener(LAYOUT_OPTIONS_CHANGE, (event) => {
+      const focus = (event as CustomEvent<LayoutOptionsChange | null>).detail?.focus;
+      if (focus && this.sys.isActive()) this.#draw(() => this.#route?.focusKey(focus));
+      else this.#redrawIfOpen();
     });
     const unbind = bindStopFocus(element, (key) => this.#route?.focusKey(key));
     this.#glyphs = new ControlGlyphs(this, () => this.#draw());
@@ -320,7 +327,7 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
     this.#searchClient ??= new SettingsSearchClient();
     this.#searchClient.index({
       tabs: settingsTabsFor(this.game, width, height, settings, guideRows),
-      rows: [...rows].map(([id, { title, detail }]) => [id, { title, detail }] as const),
+      rows: [...rows].map(([id, { title, detail }]) => [id, { title, detail, ...rowSearchWordsOf(id) }] as const),
       settings,
       pad: inputDevice().pad,
       unlocks: { progress, prefs, devUnlockAll, achievementPoints },

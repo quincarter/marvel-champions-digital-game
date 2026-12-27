@@ -9,6 +9,7 @@
 import { state, watch } from "../shared/stores/signals.js";
 import { classicLayout } from "./classic/classic-layout.js";
 import { devTableLayout } from "./dev-table-layout.js";
+import { MAT_SEARCH_WORDS } from "./playmat/mat-search-words.js";
 import type { TableLayout, TableLayoutEntry } from "./table-layout.js";
 
 export const DEFAULT_TABLE_LAYOUT_ID = "classic";
@@ -39,7 +40,12 @@ export const TABLE_LAYOUTS: readonly TableLayoutEntry[] = [
       { d: "M104 8H112V18H104ZM104 38H112V48H104Z", fill: "caution" },
       { d: "M40 64H80V76H40Z", fill: "parchment" },
     ],
+    searchWords: MAT_SEARCH_WORDS,
     load: async () => (await import("./playmat/playmat-layout.js")).playmatLayout(classicLayout),
+    loadOptions: async () => {
+      await import("./playmat/mc-playmat-options/mc-playmat-options.js");
+      return () => document.createElement("mc-playmat-options");
+    },
   },
   // Never in a shipped build: a second table for the tests and `?tableLayouts=test`.
   ...(__MC_TEST_HOOKS__ && new URLSearchParams(globalThis.location?.search).get("tableLayouts") === "test"

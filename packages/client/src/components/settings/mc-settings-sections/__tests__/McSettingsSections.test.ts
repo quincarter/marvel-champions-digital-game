@@ -88,6 +88,7 @@ describe("mc-settings-sections", () => {
             title: "Layout",
             detail: "d",
             choices: [{ id: "one", name: "One", about: "First", picture: [], selected: true }],
+            language: "en",
           },
         ],
       },

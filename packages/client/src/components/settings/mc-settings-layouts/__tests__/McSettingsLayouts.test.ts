@@ -17,6 +17,7 @@ describe("mc-settings-layouts", () => {
       title: "Layout",
       detail: "How the table is laid out",
       choices: [{ id: "one", name: "One", about: "First", picture: [], selected: true }],
+      language: "en",
     } as const;
     el.input = row;
     await el.updateComplete;

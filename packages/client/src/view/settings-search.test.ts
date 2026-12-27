@@ -63,6 +63,16 @@ describe("the search index", () => {
     ]);
   });
 
+  it("finds a row by the words its caller adds, past what its title and description say", () => {
+    const entries = settingsRowEntriesOf(
+      [{ id: "display", label: "Display", sections: [{ items: ["table-layout"] }] }],
+      new Map([["table-layout", { title: "Table view", detail: "Layout.", keywords: ["tapete"] }]]),
+    );
+    expect(rankDocuments(prepareDocuments(searchDocumentsOf(entries)), "tapete").map((r) => r.id)).toEqual([
+      "setting:table-layout",
+    ]);
+  });
+
   const rank = (query: string): readonly string[] => {
     const entries = nested();
     const titles = new Map(entries.map((e) => [e.id, e.title]));

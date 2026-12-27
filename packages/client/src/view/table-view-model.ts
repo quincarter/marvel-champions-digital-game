@@ -73,4 +73,5 @@ export const tableLayoutRowInfoOf = (settings: Pick<Settings, "tableLayout">) =>
   title: t("tableView.layout"),
   detail: t("tableView.detail"),
   choices: layoutChoicesOf(settings),
+  language: languageNow(),
 });

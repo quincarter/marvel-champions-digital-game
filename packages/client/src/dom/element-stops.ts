@@ -4,8 +4,9 @@
  * page, open shadow roots included, and hands the keys to `FocusRoute` with live rects, so nothing is laid out twice.
  *
  * Activation is `click()` on a button-like element and `focus()` on a field; an element that offers an Inspect has an
- * `inspect()` method. A stop inside a scroll container names it as its `view` (the ring hides while it is scrolled away)
- * and scrolls itself into view when focus lands on it.
+ * `inspect()` method, and one with a cursor of its own a `steer(direction)` (`FocusStop.steer`) and, if it holds the
+ * arrows, a `release()`. A stop inside a scroll container names it as its `view` (the ring hides while it is scrolled
+ * away) and scrolls itself into view when focus lands on it.
  */
 import type { FocusStop } from "../scenes/focus-route.js";
 import { composedElements, composedSelfAndElements } from "./composed-tree.js";
@@ -183,12 +184,16 @@ export function focusStopsOf(
     if (colliding.has(key)) continue;
     if (stops.has(key)) continue;
     const inspect = (element as { inspect?: () => void }).inspect;
+    const steer = (element as { steer?: FocusStop["steer"] }).steer;
+    const release = (element as { release?: FocusStop["release"] }).release;
     stops.set(key, {
       element,
       focusDom: () => focusStopElement(element),
       rect: () => toGame(element),
       activate: () => activateStop(element),
       ...(typeof inspect === "function" ? { inspect: () => inspect.call(element) } : {}),
+      ...(typeof steer === "function" ? { steer: (direction) => steer.call(element, direction) } : {}),
+      ...(typeof release === "function" ? { release: () => release.call(element) } : {}),
       view: () => {
         const scroller = scrollerOf(element);
         return scroller ? toGame(scroller) : toGame(element);

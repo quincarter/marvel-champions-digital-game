@@ -260,21 +260,49 @@ export async function readOwnPicture(): Promise<OwnPicture | null> {
 export async function saveOwnPicture(file: Blob): Promise<void> {
   const stored = await store.save(file);
   changes++;
+  wanted = null;
   hold(stored);
 }
 
-/** Moves, zooms or shades the picture (on a control's release). Throws `OwnPictureFailure`. */
-export async function setOwnPictureFit(fit: OwnPictureFit): Promise<void> {
+/** The fit asked for and not yet written, and the writing under way. */
+let wanted: OwnPictureFit | null = null;
+let writing: Promise<void> | null = null;
+
+async function writeFits(): Promise<void> {
   await readOwnPicture();
-  const kept = await store.setFit(fit);
-  if (!kept || !held) return;
-  held = { ...held, fit: kept };
-  announce();
+  while (wanted) {
+    const fit = wanted;
+    const before = changes;
+    wanted = null;
+    let kept: OwnPictureFit | null;
+    try {
+      kept = await store.setFit(fit);
+    } catch (error) {
+      // A newer one is waiting: it has its own try.
+      if (wanted) continue;
+      throw error;
+    }
+    // Said only for the last one, so an older fit never shows over a newer one.
+    if (wanted || changes !== before || !kept || !held) continue;
+    held = { ...held, fit: kept };
+    announce();
+  }
+}
+
+/**
+ * Moves, zooms or shades the picture (on a control's release). Of the changes that come while one is being written, only
+ * the latest is written after it. Throws `OwnPictureFailure`.
+ */
+export function setOwnPictureFit(fit: OwnPictureFit): Promise<void> {
+  wanted = fit;
+  writing ??= writeFits().finally(() => (writing = null));
+  return writing;
 }
 
 export async function removeOwnPicture(): Promise<void> {
   await store.remove();
   changes++;
+  wanted = null;
   hold(null);
 }
 
