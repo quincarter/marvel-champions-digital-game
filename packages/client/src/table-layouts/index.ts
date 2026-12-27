@@ -27,6 +27,19 @@ export const TABLE_LAYOUTS: readonly TableLayoutEntry[] = [
     ],
     load: async () => classicLayout,
   },
+  {
+    id: "playmat",
+    name: { en: "Playmat", es: "Tapete" },
+    about: { en: "Cards on two mats, nothing boxed in", es: "Cartas sobre dos tapetes, sin recuadros" },
+    picture: [
+      { d: "M0 0H120V76H0Z", fill: "ink" },
+      { d: "M4 4H116V30H4ZM4 34H116V60H4Z", fill: "red" },
+      { d: "M8 9H30V24H8ZM62 7H76V27H62ZM80 9H92V25H80ZM8 37H22V57H8ZM28 39H40V56H28ZM44 39H56V56H44Z", fill: "paper" },
+      { d: "M104 8H112V18H104ZM104 38H112V48H104Z", fill: "caution" },
+      { d: "M40 64H80V76H40Z", fill: "parchment" },
+    ],
+    load: async () => (await import("./playmat/playmat-layout.js")).playmatLayout(classicLayout),
+  },
   // Never in a shipped build: a second table for the tests and `?tableLayouts=test`.
   ...(__MC_TEST_HOOKS__ && new URLSearchParams(globalThis.location?.search).get("tableLayouts") === "test"
     ? [devTableLayout(classicLayout)]

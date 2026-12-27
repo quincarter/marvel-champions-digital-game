@@ -10,11 +10,15 @@ import type { BoardLayout, FormFactor, LayoutOptions, PhoneTab, Rect, Zones } fr
 
 /** The zones at rest, the window they scroll in, and how tall they are together (`BoardLayout` says more of each). */
 export interface PlacedZones {
-  /** Every zone but the open log's, which the shared table places (`board-layout.ts`). */
-  readonly zones: Omit<Zones, "log">;
+  /**
+   * Every zone but the open log's, which the shared table places (`board-layout.ts`). `myPiles` left out keeps the
+   * player's deck and discard beside the hand, and `villain` left out keeps the active villain among the enemies.
+   */
+  readonly zones: Omit<Zones, "log" | "myPiles" | "villain"> & Partial<Pick<Zones, "myPiles" | "villain">>;
   readonly tableWindow: Rect;
   readonly contentHeight: number;
   readonly compactPlayerRow?: boolean;
+  readonly looseCards?: boolean;
 }
 
 /** What a layout is asked for. An open log or mission card is not its business, so `activeTab` never says `"log"`. */
