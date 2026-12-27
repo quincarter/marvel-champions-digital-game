@@ -6,7 +6,8 @@ import { rollMats } from "./mat-rollout.js";
 const options = vi.hoisted(() => ({ rollOut: true }));
 const opened = vi.hoisted(() => [] as { x: number; width: number }[]);
 
-vi.mock("../../session.js", () => ({ appSession: () => ({ settings: {} }) }));
+const game = vi.hoisted(() => ({ config: {} as { campaign?: object } }));
+vi.mock("../../session.js", () => ({ appSession: () => ({ settings: {}, store: { state: game } }) }));
 vi.mock("../../ui/rex.js", () => ({ setMask: () => {} }));
 vi.mock("./mat-options.js", () => ({ matOptionsOf: () => options }));
 vi.mock("./playmat-zones.js", () => ({
@@ -83,6 +84,14 @@ describe("the mats rolling out", () => {
     listed({ kind: "card" });
     rollMats(scene, {} as BoardLayout, ground);
     expect(list.map((one) => (one as { kind?: string }).kind)).toEqual(["box", "roll", undefined, "card"]);
+  });
+
+  it("rolls a campaign game's mats slower, 1,500 ms each", () => {
+    options.rollOut = true;
+    expect(rollMats(scene, {} as BoardLayout, ground).durationMs).toBe(1700);
+    game.config.campaign = {};
+    expect(rollMats(scene, {} as BoardLayout, ground).durationMs).toBe(2050);
+    delete game.config.campaign;
   });
 
   it("leaves the mats simply there with the option off", () => {

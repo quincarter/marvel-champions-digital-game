@@ -2,6 +2,7 @@
  * What the step panel of a docked villain phase (#659) says and offers, from what the phase waits on: a plain model,
  * with each answer named by what it does. `scenes/villain-phase.ts` gathers the facts and carries the actions out.
  */
+import type { StepPanelNeeds } from "./loose-villain-panel-layout.js";
 import type { InstanceId } from "@mc/engine";
 import { t } from "../i18n/translate.js";
 
@@ -134,6 +135,12 @@ export interface StepContent {
   readonly primary: StepAnswer | null;
   readonly second: StepAnswer | null;
 }
+
+/** What the layout needs to know of a step's buttons. It must not change as choices are picked. */
+export const stepPanelNeedsOf = (content: Pick<StepContent, "choices" | "second">): StepPanelNeeds => ({
+  choices: content.choices.length,
+  second: content.second !== null,
+});
 
 const said = (lines: readonly (string | null | undefined)[]): string[] => lines.filter((line) => !!line) as string[];
 

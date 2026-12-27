@@ -18,6 +18,9 @@ import type { FirstPlayerTokenMotion } from "../../settings.js";
 import { effectiveTokenMotion, tokenMotionDurationMs, type Point } from "../../view/first-player-token-motion.js";
 import { clampedProgress } from "../../view/motion-math.js";
 import type { Rect } from "../../view/layout.js";
+import { boardTokenSize, boardTokenSpot } from "../../view/token-spot.js";
+
+export { boardTokenSize, boardTokenSpot };
 
 /** Above the table's panels and the hand, under the phase band (1150) and anything an overlay scene draws. */
 const TOKEN_DEPTH = 900;
@@ -27,34 +30,6 @@ interface Flight {
   readonly to: PlayerId;
   readonly style: FirstPlayerTokenMotion;
   readonly startMs: number;
-}
-
-/** Narrower than this a seat's row has its hit points where the token would lie, so the token goes on its portrait. */
-const ROW_TOKEN_MIN_WIDTH = 130;
-
-/** A seat's row in Other heroes (much wider than tall), rather than an identity card or panel. */
-function isSeatRow(anchor: Rect): boolean {
-  return anchor.width > anchor.height * 2 && anchor.width >= ROW_TOKEN_MIN_WIDTH;
-}
-
-/** A row with room for the token on its name line, in place of the old "1st player" label (`zones.ts#drawLiveSeat`). */
-const ROW_TOKEN_MIN_HEIGHT = 40;
-
-/** The token's size on an anchor: a third of a card's short side, or most of a seat row's name line; never too small to see. */
-export function boardTokenSize(anchor: Rect): number {
-  if (isSeatRow(anchor)) return Math.round(Math.min(34, Math.max(22, anchor.height * 0.6)));
-  return Math.round(Math.min(52, Math.max(30, Math.min(anchor.width, anchor.height) * 0.34)));
-}
-
-/**
- * Where the token sits on its anchor: over a card's top left corner, like the physical token set down on it; on a seat
- * row at the right of its name line, where "1st player" was written; on a one-line row (too short for that) over its
- * left edge.
- */
-export function boardTokenSpot(anchor: Rect, size: number): Point {
-  if (!isSeatRow(anchor)) return { x: anchor.x + size * 0.42, y: anchor.y + size * 0.42 };
-  if (anchor.height < ROW_TOKEN_MIN_HEIGHT) return { x: anchor.x, y: anchor.y + anchor.height / 2 };
-  return { x: anchor.x + anchor.width - size / 2 - 6, y: anchor.y + size / 2 + 3 };
 }
 
 export class BoardFirstPlayerToken {

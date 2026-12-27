@@ -9,9 +9,12 @@ import { surface, typeRole } from "../../../tokens.js";
 import { cssOf, textStyle } from "../../../ui/theme.js";
 import { fitText } from "../../../ui/widgets.js";
 import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
+import { sideCardHeight } from "../../../view/loose-motion.js";
 import { stopsAt } from "../../../view/loose-motion-curve.js";
 import type { Place, SpecialAct, SpecialWord } from "../../../view/loose-motion-special.js";
 import { clampedProgress, lerp } from "../../../view/motion-math.js";
+import { AT_REST, formPose } from "../../../view/side-picture.js";
+import { poseSidePicture, type SidePicture } from "../side-picture.js";
 
 /** What `motion.ts` lends this file. */
 export interface SpecialDraw {
@@ -25,6 +28,10 @@ export interface SpecialDraw {
   /** The card's name as the player reads it, where it differs from the engine's. */
   name(id: InstanceId): string | null;
   rect(place: Place): Rect | null;
+  /** A character drawn as a whole side of the table: its picture moves, not a card. Null for one that is a card. */
+  side(id: InstanceId): { readonly picture: SidePicture | null } | null;
+  /** The strip of the screen the table has: what is held up over it stays inside. */
+  readonly window: Rect;
   /** The seat the table is drawn for. */
   readonly seat: PlayerId | null;
   /** The cards lying on the table near `middle`, which a heavy landing shakes. */
@@ -46,6 +53,14 @@ const WORDS: Record<SpecialWord, "motion.word.giant" | "motion.word.tiny" | "mot
 const WORD_MS = 1000;
 
 const centerOf = (rect: Rect): Point => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
+/** The card that leaves `place`: all of it, or a card in the middle of a whole side. What it stands on is its own foot. */
+const cardIn = (place: Rect): Rect => {
+  const height = sideCardHeight(place);
+  const width = height * CARD_ASPECT;
+  if (height === place.height && width >= place.width - 1) return place;
+  const middle = centerOf(place);
+  return { x: middle.x - width / 2, y: middle.y - height / 2, width, height };
+};
 const easeBoth = (p: number): number => (p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2);
 const span = (at: number, from: number, to: number): number => clampedProgress(at - from, Math.max(1, to - from));
 
@@ -66,22 +81,40 @@ function keepOldFace(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "form" 
   draw.place((now) => old.setVisible(now >= act.tableAt && now < act.start));
 }
 
-/** The card's place stands empty under its copy, which alone says which face it is on. */
+/** The identity changes: on its card, or in the picture of its own side of the table. */
 function form(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "form" }>): void {
-  const rect = draw.rect({ kind: "card", id: act.card });
-  if (!rect) return;
-  const rest = centerOf(rect);
+  const place = draw.rect({ kind: "card", id: act.card });
+  if (!place) return;
+  const side = draw.side(act.card);
+  const rect = side ? cardIn(place) : place;
+  if (side) {
+    const { picture } = side;
+    if (picture)
+      draw.place((now) =>
+        poseSidePicture(
+          picture,
+          draw.still
+            ? { ...AT_REST, alpha: span(now, act.start, act.end) }
+            : formPose(act.style, now - act.start, picture.region, picture.away),
+        ),
+      );
+  } else changeCard(draw, act, place, rect);
+  if (!draw.still) around(draw, act, rect);
+}
+
+/** The card's place stands empty under its copy, which alone says which face it is on. */
+function changeCard(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "form" }>, place: Rect, rect: Rect): void {
+  const rest = centerOf(place);
   if (draw.still) {
     const old = draw.card(act.card, rect, "before");
     draw.place((now) => old.setVisible(now < act.end).setAlpha(1 - span(now, act.start, act.end)));
     return;
   }
   keepOldFace(draw, act, rect);
-  const slot = draw.slot(act.card, rect).setVisible(false);
+  const slot = draw.slot(act.card, place).setVisible(false);
   const old = draw.card(act.card, rect, "before");
   const next = draw.card(act.card, rect, "after");
   const { style, start, turn: up, end } = act;
-  const heavy = style === "grow" || style === "solid";
   const big = style === "grow" ? 1.5 : 1;
   const ghosts = style === "phase" ? [-1, 1].map(() => draw.card(act.card, rect, "after")) : [];
   /** A card scaled about its foot, as one that grows stands on the table. */
@@ -256,6 +289,13 @@ function form(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "form" }>): vo
     old.setVisible(showOld);
     next.setVisible(showNext);
   });
+}
+
+/** What a change of form does around the character: the rings, the cards that jump and the word. */
+function around(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "form" }>, rect: Rect): void {
+  const { style } = act;
+  const rest = centerOf(rect);
+  const heavy = style === "grow" || style === "solid";
   if (style === "energy" && act.source !== null) glow(draw, act, rect);
   if (style === "grow" || style === "solid" || style === "shrink" || style === "phase")
     rings(draw, rect, act.turn, act.tint, heavy);
@@ -265,7 +305,7 @@ function form(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "form" }>): vo
       typeof act.word === "string"
         ? t(WORDS[act.word])
         : t("motion.word.named", { name: (act.source && draw.name(act.source)) || act.word.name });
-    word(draw, words, act.tint, { x: rest.x + rect.width * 0.35, y: rect.y + rect.height * 0.2 }, act.turn);
+    stampWord(draw, words, act.tint, { x: rest.x + rect.width * 0.35, y: rect.y + rect.height * 0.2 }, act.turn);
   }
 }
 
@@ -368,14 +408,24 @@ function travel(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "travel" }>)
     card.setVisible(now >= act.start && now < Math.min(act.end, act.land + 260));
     card.setAlpha(1 - span(now, act.land + 120, act.land + 260));
   });
-  if (act.word) word(draw, t(WORDS[act.word.word]), act.word.tint, centerOf(to), act.word.at);
+  if (act.word) stampWord(draw, t(WORDS[act.word.word]), act.word.tint, centerOf(to), act.word.at);
 }
 
 /** A starburst with a word in it, popping at `at`. */
-function word(draw: SpecialDraw, words: string, tint: number, where: Point, at: number): void {
-  const { scene } = draw;
-  const { width: screen, height: tall } = scene.scale.gameSize;
-  const size = Math.round(Math.max(24, Math.min(52, screen * 0.032)));
+export function stampWord(
+  draw: SpecialDraw,
+  words: string,
+  tint: number,
+  where: Point,
+  at: number,
+  still = false,
+  big = false,
+): void {
+  const { scene, window } = draw;
+  const screen = scene.scale.gameSize.width;
+  const size = Math.round(
+    big ? Math.max(36, Math.min(84, window.width * 0.06)) : Math.max(24, Math.min(52, screen * 0.032)),
+  );
   const text = scene.add
     .text(0, 0, words, {
       ...textStyle(typeRole.stat, surface.paper.hex),
@@ -384,7 +434,7 @@ function word(draw: SpecialDraw, words: string, tint: number, where: Point, at: 
       strokeThickness: 5,
     })
     .setOrigin(0.5);
-  fitText(text, screen - size * 3, size);
+  fitText(text, window.width - size * 3, size);
   const rx = text.width / 2 + size * 0.9;
   const ry = size * 1.15;
   const points = Array.from({ length: 28 }, (_unused, i) => {
@@ -395,13 +445,15 @@ function word(draw: SpecialDraw, words: string, tint: number, where: Point, at: 
   const star = scene.add.graphics();
   star.fillStyle(tint, 1).fillPoints(points, true);
   star.lineStyle(3, surface.ink.hex, 1).strokePoints(points, true, true);
-  const x = Math.max(rx + 4, Math.min(screen - rx - 4, where.x));
-  const y = Math.max(ry + 56, Math.min(tall - ry - 4, where.y));
+  const x = Math.max(window.x + rx + 4, Math.min(window.x + window.width - rx - 4, where.x));
+  const y = Math.max(window.y + ry + 4, ry + 56, Math.min(window.y + window.height - ry - 4, where.y));
   const box = draw.add(scene.add.container(x, y, [star, text]).setDepth(1000).setAngle(-5));
   draw.place((now) => {
     const t = now - at;
+    box.setVisible(t >= 0 && t < WORD_MS);
+    // Reduced motion: it only fades.
+    if (still) return void box.setAlpha(1 - span(t, 0, WORD_MS));
     box
-      .setVisible(t >= 0 && t < WORD_MS)
       .setScale(
         stopsAt(t, [
           [0, 0.4],
@@ -512,9 +564,10 @@ function glow(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "form" }>, her
 
 function wash(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "wash" }>): void {
   const { width, height } = draw.scene.scale.gameSize;
+  const { window } = draw;
   const light = draw.add(
     draw.scene.add
-      .image(width / 2, height * 0.4, washTexture(draw.scene, act.tint, "rim"))
+      .image(window.x + window.width / 2, window.y + window.height / 2, washTexture(draw.scene, act.tint, "rim"))
       .setDisplaySize(width * 2, height * 2)
       .setDepth(890),
   );

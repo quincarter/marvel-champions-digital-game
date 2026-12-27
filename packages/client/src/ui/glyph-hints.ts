@@ -75,6 +75,7 @@ interface Entry {
   readonly custom: CustomSpecs | null;
   /** The screen's main button's, which keeps its place before another hanging glyph. */
   readonly main: boolean;
+  readonly into: Phaser.GameObjects.Container | null;
   readonly ground: GlyphGround;
   /** The base height, before the hint size setting scales it. */
   readonly height: number;
@@ -226,6 +227,8 @@ export class GlyphHints {
       readonly idsNow?: (set: GlyphSet) => readonly ShortcutId[] | null;
       /** Glyphs that are no shortcut of their own (a direct pick's RT + A, a digit): read on every apply, like `idsNow`. */
       readonly specs?: CustomSpecs;
+      /** Where the pair does not fit, the glyph rides the button's top edge at its right end, not outside it. */
+      readonly onEdge?: boolean;
     } = {},
   ): void {
     const rect = button.rect;
@@ -246,6 +249,7 @@ export class GlyphHints {
       place: ({ width, full, openness, height, free }) => {
         const beside = glyphBesideLabel(rect, button.labelBox, full, width, openness);
         if (beside) return beside;
+        if (options.onEdge) return { x: rect.x + rect.width - width - 2, y: rect.y + 1 };
         // Too narrow for the pair: hung just outside, below the button or above at the screen's edge, if clear.
         const view = this.#scene.scale.gameSize;
         const viewport = { x: 0, y: 0, width: view.width, height: view.height };
@@ -272,6 +276,8 @@ export class GlyphHints {
     options: Pick<HintOptions, "ground" | "word"> & {
       /** Draw nothing when the glyph's rect would cover one of the scene's obstacles (as `button` and `hang` do). */
       readonly avoidObstacles?: boolean;
+      /** Draws the glyph as part of this object, which it then moves and fades with (a spotlight's words). */
+      readonly into?: Phaser.GameObjects.Container;
     } = {},
   ): void {
     const placed: Entry["place"] = options.avoidObstacles
@@ -281,7 +287,12 @@ export class GlyphHints {
           return hangIsClear(glyphRect(point, size.width, size.height), this.#obstacles()) ? point : null;
         }
       : place;
-    this.#add([], options.ground ?? "ink", height, { place: placed, word: options.word ?? null, custom });
+    this.#add([], options.ground ?? "ink", height, {
+      place: placed,
+      word: options.word ?? null,
+      custom,
+      ...(options.into ? { into: options.into } : {}),
+    });
   }
 
   /** A glyph at a fixed left edge, vertically centered on `y`: the hand caption's "[ ] Zones". */
@@ -349,12 +360,14 @@ export class GlyphHints {
       readonly shift?: Entry["shift"];
       readonly custom?: CustomSpecs;
       readonly main?: boolean;
+      readonly into?: Phaser.GameObjects.Container;
     },
   ): void {
     const word = parts.word ?? null;
     word?.setDepth(HINT_DEPTH).setVisible(false);
     const entry: Entry = {
       ids,
+      into: parts.into ?? null,
       custom: parts.custom ?? null,
       main: parts.main ?? false,
       ground,
@@ -427,6 +440,7 @@ export class GlyphHints {
     if (!entry.glyph) {
       entry.glyph = new McInputGlyph(this.#scene, 0, 0, specs, { height, ground: entry.ground });
       entry.glyph.setDepth(HINT_DEPTH).setVisible(false);
+      entry.into?.add(entry.glyph);
       entry.signature = specsSignature(specs);
     }
     const glyph = entry.glyph;

@@ -56,6 +56,10 @@ const GLYPH_HEIGHTS = [16, 14, 12, 11];
 /** The tallest and widest a glyph may draw: a button's height, and on a wide tag the room kept beside one. */
 const GLYPH_MAX = { height: 24, width: 60 };
 
+/** Tall tags side by side, a low row, or picture tiles one under another. */
+type TagShape = "tall" | "wide" | "picture";
+const PARTS_OF = { tall: tallTagParts, wide: wideTagParts, picture: pictureTagParts };
+
 export function drawLooseTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel, stacked = false): void {
   const { game, legal } = appSession().store.state;
   if (!game) return;
@@ -64,7 +68,7 @@ export function drawLooseTeam(ctx: BoardDrawContext, rect: Rect, model: BoardMod
   );
   const count = model.team.length;
   const { orientation, tags } = stacked
-    ? { orientation: "wide" as const, tags: stackedTeamTags(rect, count) }
+    ? { orientation: "picture" as const, tags: stackedTeamTags(rect, count) }
     : looseTeamTags(rect, count);
   const online = barHoldsRoom({ looseCards: true }, inRoomGame(roomState()));
   const turnOf = online && game.step.phase === "player" && game.step.kind === "turn" ? game.step.activePlayerId : null;
@@ -73,7 +77,7 @@ export function drawLooseTeam(ctx: BoardDrawContext, rect: Rect, model: BoardMod
   const ring = turnRingOn({ turnOf, team: model.team, theirs });
   model.team.forEach((seat, index) => {
     const from = ctx.scene.children.list.length;
-    drawTag(ctx, tags[index]!, seat, orientation, usable, stacked);
+    drawTag(ctx, tags[index]!, seat, orientation, usable);
     if (ring !== "card" && ring?.tag === index) drawTurnRing(ctx.scene, tags[index]!, turnOf, from);
   });
   if (ring !== "card" && ring !== null) return;
@@ -87,9 +91,8 @@ function drawTag(
   ctx: BoardDrawContext,
   tag: Rect,
   seat: SeatRow,
-  orientation: "tall" | "wide",
+  orientation: TagShape,
   allUsable: readonly OtherSeatAbilityCard[],
-  stacked: boolean,
 ): void {
   const { scene } = ctx;
   const { store } = appSession();
@@ -147,8 +150,7 @@ function drawTag(
     glyph: glyph && { ...glyph.size, view: glyph.view, act: glyph.act },
     firstPlayer: seat.isFirstPlayer,
   };
-  const partsOf = stacked ? pictureTagParts : orientation === "tall" ? tallTagParts : wideTagParts;
-  const parts = partsOf(tag, needs);
+  const parts = PARTS_OF[orientation](tag, needs);
   const words = out ? [] : tagWords(parts, facts);
   const dim = dimAlpha(ctx.controller.selection, id);
 
@@ -167,7 +169,7 @@ function drawTag(
   const pictures: { rect: Rect; id: InstanceId }[] = [];
   if (parts.name) {
     // Across the portrait the name wants a ground of its own.
-    const onArt = !parts.shade && orientation === "wide" && parts.name.y < parts.portrait.y + parts.portrait.height;
+    const onArt = orientation !== "tall" && parts.name.y < parts.portrait.y + parts.portrait.height;
     if (onArt)
       scene.add
         .graphics()
@@ -353,7 +355,7 @@ function drawGlyph(
   kind: "view" | "act",
   seatIndex: number,
   base: number,
-  orientation: "tall" | "wide",
+  orientation: TagShape,
   room: number,
 ): void {
   ctx.hints.custom(
@@ -438,8 +440,10 @@ function paintTag(ctx: BoardDrawContext, tag: Rect, seat: SeatRow, dim: number):
   g.strokeRoundedRect(tag.x, tag.y, tag.width, tag.height, 6);
 }
 
-/** The hero's picture, cropped about its subject; their initial until it is loaded, or with none. */
-/** `clear` is how much of its top is left to see: the face goes there. */
+/**
+ * The hero's picture, cropped about its subject; their initial until it is loaded, or with none. `clear` is how much
+ * of its top is left to see: the face goes there.
+ */
 function drawPortrait(ctx: BoardDrawContext, at: Rect, seat: SeatRow, dim: number, clear = at.height): void {
   const { scene } = ctx;
   const card = cardOf(appSession().store.state.game!, seat.identityInstanceId);
@@ -470,13 +474,13 @@ function drawName(
   ctx: BoardDrawContext,
   at: Rect,
   seat: SeatRow,
-  orientation: "tall" | "wide",
+  orientation: TagShape,
   notes: readonly string[],
   dim: number,
 ): void {
   const { scene } = ctx;
   const style = textStyle(typeRole.rowTitle, LIGHT, dim);
-  if (orientation === "wide") {
+  if (orientation !== "tall") {
     const text = scene.add.text(at.x, at.y, seat.name, style);
     fitText(text, at.width, typeRole.rowTitle.size);
     return;
@@ -527,10 +531,12 @@ function drawHp(ctx: BoardDrawContext, at: Rect, seat: SeatRow, dim: number): vo
   const number = scene.add
     .text(at.x + at.width / 2, two ? at.y + 13 : middle, words, textStyle(typeRole.statSmall, LIGHT, dim))
     .setOrigin(0.5);
-  fitText(number, at.width - 6, typeRole.statSmall.size);
+  const size = Math.min(typeRole.statSmall.size, at.height - 1);
+  fitText(number, at.width - 6, size);
   // A narrow plate gives up the letters before a digit: "10/1…" would be a wrong number.
-  if (hp && number.text !== words)
-    fitText(number.setText(`${hp.current}/${hp.max}`), at.width - 6, typeRole.statSmall.size);
+  if (hp && number.text !== words) fitText(number.setText(`${hp.current}/${hp.max}`), at.width - 6, size);
+  // Narrower still (four heroes beside a docked phase), the current hit points alone, whole.
+  if (hp && number.text.endsWith("…")) fitText(number.setText(String(hp.current)), at.width - 6, size);
   if (two)
     scene.add
       .text(at.x + at.width / 2, at.y + at.height - 5, "HP", textStyle(typeRole.label, LIGHT, dim))

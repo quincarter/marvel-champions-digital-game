@@ -25,7 +25,7 @@ import { FORCED_ACTION_CODE } from "../../view/forced-actions.js";
 import type { IllegalReason } from "../../view/highlights.js";
 import { DEFENSE_LOCKOUT_TAG, isDefenseBarMessage } from "../../view/defense-lockout.js";
 import { handRow, type HandRowLayout } from "../../view/hand-row.js";
-import { looseFan, tagLie } from "../../view/loose-hand.js";
+import { handSink, looseFan, tagLie } from "../../view/loose-hand.js";
 import { clipFan, drawFan } from "./loose/hand-fan.js";
 import type { VillainHandTagKind } from "../../view/villain-hand-tags.js";
 import type { Rect } from "../../view/layout.js";
@@ -285,7 +285,13 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
   const fanCards = fanned
     ? looseFan(
         { x: row.cardArea.x, y: top + FAN_HEADROOM, width: row.cardArea.width, height: bottom - top - FAN_HEADROOM },
-        { count: model.hand.length, landscape: model.hand.map((card) => card.landscape), scroll: smallScreen, hang },
+        {
+          count: model.hand.length,
+          landscape: model.hand.map((card) => card.landscape),
+          scroll: smallScreen,
+          hang,
+          sink: handSink(rect.height, ctx.standardZones.hand?.height ?? rect.height, ctx.cardScale),
+        },
       )
     : null;
   const slots = fanCards ?? row.slots;

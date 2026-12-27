@@ -232,8 +232,25 @@ describe("looseEnemiesLayout at a table's own zones", () => {
 });
 
 describe("attachedBlock", () => {
+  /** The villain's rows of a layout with two sides: a small tablet beside a docked panel, a laptop, a desktop, upright. */
+  const ZONES: readonly Rect[] = [
+    { x: 300, y: 160, width: 241, height: 214 },
+    { x: 380, y: 180, width: 612, height: 190 },
+    { x: 440, y: 190, width: 760, height: 255 },
+    { x: 400, y: 380, width: 378, height: 420 },
+  ];
+  const around = (rect: Rect, minions: number, environments = 0, otherVillains = 0) => ({
+    rect,
+    otherVillains,
+    minions,
+    environments,
+    chipRoom: minions > 0 ? 26 : 0,
+  });
+  const laid = (others: ReturnType<typeof around>, rect = others.rect) =>
+    looseEnemiesLayout({ ...others, rect, villain: null, hasVillain: false, attachments: 0 });
+
   it("shows every card attached to a villain with his own side, apart from the villains, minions and environments", () => {
-    for (const rect of RECTS)
+    for (const rect of [...RECTS, ...ZONES])
       for (const count of [1, 2, 4, 6])
         for (const [minions, environments, otherVillains] of [
           [0, 0, 0],
@@ -241,7 +258,8 @@ describe("attachedBlock", () => {
           [2, 0, 3],
         ] as const) {
           const what = JSON.stringify({ rect, count, minions, environments, otherVillains });
-          const { caption, cards, rest } = attachedBlock(rect, count, minions + environments + otherVillains)!;
+          const others = around(rect, minions, environments, otherVillains);
+          const { caption, cards, rest } = attachedBlock(count, others)!;
           expect(cards).toHaveLength(count);
           for (const [index, card] of cards.entries()) {
             expect(inside(card, rect), what).toBe(true);
@@ -250,16 +268,7 @@ describe("attachedBlock", () => {
             const next = cards[index + 1];
             if (next) expect(next.x - card.x, what).toBeGreaterThanOrEqual(24);
           }
-          const layout = looseEnemiesLayout({
-            rect: rest,
-            villain: null,
-            hasVillain: false,
-            otherVillains,
-            minions,
-            environments,
-            attachments: 0,
-            chipRoom: minions > 0 ? 26 : 0,
-          });
+          const layout = laid(others, rest);
           for (const one of [...(layout.scroll ? [] : layout.minions), ...layout.environments, ...layout.others]) {
             expect(inside(one, rect), what).toBe(true);
             for (const card of cards) expect(overlap(one, card), what).toBe(false);
@@ -267,7 +276,60 @@ describe("attachedBlock", () => {
         }
   });
 
+  it("leaves every minion in view at a larger card size that it leaves at the Standard one", () => {
+    for (const rect of ZONES)
+      for (const count of [1, 3])
+        for (const minions of [2, 3, 4])
+          for (const environments of [0, 1]) {
+            const others = around(rect, minions, environments);
+            const usual = attachedBlock(count, others)!;
+            const standard = { rect: usual.rest, villain: null };
+            const larger = attachedBlock(count, { ...others, standard })!;
+            const scrolls = (rest: Rect, floor = {}) =>
+              looseEnemiesLayout({ ...others, ...floor, rect: rest, villain: null, hasVillain: false, attachments: 0 })
+                .scroll;
+            if (!scrolls(usual.rest))
+              expect(scrolls(larger.rest, { standard }), JSON.stringify({ rect, count, minions, environments })).toBe(
+                false,
+              );
+          }
+  });
+
+  it("lies one way all the while its row is on its way to another width", () => {
+    const [from, to] = [760, 520];
+    const settled = { x: 440, y: 190, width: to, height: 255 };
+    let last = Infinity;
+    for (let width = from; width >= to; width -= 20) {
+      const { cards } = attachedBlock(1, around(settled, 4), { ...settled, width })!;
+      expect(cards[0]!.width).toBeLessThanOrEqual(last);
+      last = cards[0]!.width;
+    }
+    expect(last).toBe(attachedBlock(1, around(settled, 4))!.cards[0]!.width);
+  });
+
+  it("keeps one attached card readable beside a minion, wherever the row is", () => {
+    for (const rect of ZONES)
+      expect(attachedBlock(1, around(rect, 1))!.cards[0]!.width, JSON.stringify(rect)).toBeGreaterThanOrEqual(76);
+  });
+
+  it("gives up size before it costs the minions their cards or their place in view", () => {
+    for (const rect of ZONES.slice(1, 3))
+      for (const [count, minions] of [
+        [1, 3],
+        [3, 3],
+        [3, 4],
+      ] as const) {
+        const others = around(rect, minions);
+        const { cards, rest } = attachedBlock(count, others)!;
+        const [alone, beside] = [laid(others), laid(others, rest)];
+        const what = JSON.stringify({ rect, count, minions });
+        expect(beside.scroll, what).toBe(alone.scroll);
+        if (rect.height > 200) expect(beside.tiles, what).toBe(alone.tiles);
+        expect(cards[0]!.width, what).toBeGreaterThanOrEqual(76);
+      }
+  });
+
   it("takes no room from a villain with nothing attached", () => {
-    expect(attachedBlock(RECTS[0]!, 0, 3)).toBeNull();
+    expect(attachedBlock(0, around(RECTS[0]!, 3))).toBeNull();
   });
 });

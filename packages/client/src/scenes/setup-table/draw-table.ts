@@ -21,14 +21,14 @@ import { barHoldsRoom, shortTurnKey } from "../../view/loose-online.js";
 import { inRoomGame } from "../../view/whose-turn.js";
 import { hostPromptEntry } from "../../view/room-host-prompt.js";
 import { cardSizeFactor } from "../../settings.js";
-import { boardLayout } from "../../table-layouts/board-layout.js";
+import { boardLayout, standardZonesOf } from "../../table-layouts/board-layout.js";
 import { currentTableLayout } from "../../table-layouts/index.js";
 import type { TableCast, TableCharacter, TablePart } from "../../table-layouts/table-layout.js";
 import { dotGrid } from "../../tokens.js";
 import { GlyphHints } from "../../ui/glyph-hints.js";
 import { paintDotGrid, type McButton } from "../../ui/widgets.js";
 import { boardModel, type BoardModel, type CharacterPanel } from "../../view/board-model.js";
-import { scrollLayout, type BoardLayout, type Rect } from "../../view/layout.js";
+import { scrollLayout, type BoardLayout, type LayoutOptions, type Rect } from "../../view/layout.js";
 import { withSeedLine, type LogState } from "../../view/log-lines.js";
 import { logTickerOf } from "../../view/log-dock.js";
 import { PlayAreaScroll } from "../../view/play-area-row.js";
@@ -138,8 +138,13 @@ function tableRows(model: BoardModel, viewport: Rect) {
   });
 }
 
+const tableOptions = (model: BoardModel, viewport: Rect): LayoutOptions => ({
+  ...tableRows(model, viewport).options,
+  activeTab: "me",
+});
+
 export function tableBoardLayout(model: BoardModel, viewport: Rect): BoardLayout {
-  return scrollLayout(boardLayout(viewport, { ...tableRows(model, viewport).options, activeTab: "me" }), 0);
+  return scrollLayout(boardLayout(viewport, tableOptions(model, viewport)), 0);
 }
 
 /** Who the table is between, for a ground that shows them. */
@@ -218,13 +223,15 @@ export function drawTable(input: DrawTableInput): DrawnTable {
   const ctx: BoardDrawContext = {
     scene,
     zones: layout.zones,
+    game,
     art,
     marks: null,
     tabbed: layout.tabbed,
     smallScreen: layout.smallScreen,
     looseCards: true,
     myPiles: layout.zones.myPiles,
-    standardZones: layout.zones,
+    standardZones: standardZonesOf(viewport, tableOptions(model, viewport), layout),
+    settledZones: layout.zones,
     cardScale: cardSizeFactor(settings.cardSize),
     formFactor: layout.formFactor,
     largeSchemes: settings.largeSchemes,

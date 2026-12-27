@@ -17,7 +17,7 @@ import type { DeckLeftTab } from "../../view/deck-left-model.js";
 import type { VillainHandTag } from "../../view/villain-hand-tags.js";
 import type { ReferenceCardView } from "../../view/reference-cards.js";
 import type Phaser from "phaser";
-import type { InstanceId, PlayerId } from "@mc/engine";
+import type { GameState, InstanceId, PlayerId } from "@mc/engine";
 import type { CardArt } from "../../art/card-art.js";
 import type { GlyphHints } from "../../ui/glyph-hints.js";
 import type { McButton, McSelectionRing } from "../../ui/widgets.js";
@@ -34,6 +34,7 @@ import type { RowDrag } from "../../view/hand-scroll.js";
 import type { PlayAreaScroll } from "../../view/play-area-row.js";
 import type { BoardMotion } from "./motion.js";
 import type { TeamUpRole } from "../../view/team-up-model.js";
+import type { SidePicture } from "./side-picture.js";
 import type { TeamUpRings } from "./team-up-badge.js";
 
 /**
@@ -46,6 +47,8 @@ export interface BoardFrame {
   readonly hitRects: Map<InstanceId, Rect>;
   /** The line to ring a character drawn as a whole side of the table with (`BoardLayout.sides`). */
   readonly sideShapes: Map<InstanceId, readonly Point[]>;
+  /** The picture of a character drawn as a whole side, for what moves it. Absent until its art has loaded. */
+  readonly sidePictures: Map<InstanceId, SidePicture>;
   /**
    * The card as drawn, where its hit rect is a whole row around it (a scheme's panel). The hover popover grows from
    * this, or a row as wide as a band of the table comes up larger than the card ever should (`hoverCardSize`).
@@ -72,7 +75,7 @@ export interface BoardFrame {
    * row's own right edge beside a side column), so the pad's layer marker keeps clear of them (`view/layer-marker.ts`).
    * Null when no play area header is drawn.
    */
-  readonly playAreaHeader: { right: number | null };
+  readonly playAreaHeader: { right: number | null; captionRight?: number };
   /** Cards lying under another in a stack, with the one on top: focus and scrolling go to that one. */
   readonly stackedUnder: Map<InstanceId, InstanceId>;
   /** Things to press that are no card: a strip's headings, rules cards, evidence. Focus stops, by key. */
@@ -177,6 +180,7 @@ export interface BarStop {
 export const emptyFrame = (): BoardFrame => ({
   hitRects: new Map(),
   sideShapes: new Map(),
+  sidePictures: new Map(),
   hoverSizeRects: new Map(),
   tokenSpots: new Map(),
   cardActivate: new Map(),
@@ -246,6 +250,8 @@ export interface BoardDrawContext {
   /** A captive ally's panel, for its line under the scheme that holds it. */
   readonly captivePanel?: (id: InstanceId) => CharacterPanel | undefined;
   readonly scene: Phaser.Scene;
+  /** The game this draw shows, which a card still on its way holds back from the live one. */
+  readonly game: GameState | null;
   /** Card scans, shared with every overlay above the Board. */
   readonly art: CardArt;
   readonly marks: Highlights | null;
@@ -259,6 +265,8 @@ export interface BoardDrawContext {
   readonly myPiles: Rect | null;
   /** The zones as they are at the Standard card size: a larger one never draws a card smaller than it is in these. */
   readonly standardZones: BoardLayout["zones"];
+  /** The zones once a panel sliding in or out has arrived: an arrangement chosen from these keeps still meanwhile. */
+  readonly settledZones: BoardLayout["zones"];
   /** The Card size setting's factor this draw was laid out at (1 at Fit to screen); the scheme rows grow with it. */
   readonly cardScale: number;
   /** The window's kind (`view/layout.ts#formFactorFor`), scrolled table or not. */

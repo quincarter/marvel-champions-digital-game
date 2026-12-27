@@ -31,9 +31,11 @@ export function layerMarkerSpot(
     readonly height: number;
     /** Where the header's right-hand contents start, as last drawn (`BoardFrame.playAreaHeader`); null for the zone's edge. */
     readonly headerRight: number | null;
+    /** Where the caption ends, for a table that does not start it at the zone's left edge. */
+    readonly captionRight?: number | undefined;
   },
 ): MarkerSpot {
-  const x = zone.x + CAPTION_INSET + CAPTION_WIDTH;
+  const x = marker.captionRight ?? zone.x + CAPTION_INSET + CAPTION_WIDTH;
   const right = (marker.headerRight ?? zone.x + zone.width) - GAP;
   if (x + marker.width <= right) return { x, y: zone.y + HEADER_CENTER };
   return { x: zone.x + CAPTION_INSET, y: Math.max(marker.height / 2, zone.y - marker.height / 2 - 2) };
