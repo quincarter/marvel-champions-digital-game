@@ -1,7 +1,7 @@
 /** The strip of a scenario's own cards (the Mission area here), its fan, and the warnings strip over the table. */
 import { expect, test, type Page } from "@playwright/test";
 import { settle, trackPageErrors, waitFor, zoneRect } from "../../helpers.js";
-import { gameFacts, type Rect } from "../../wave6-helpers-b.js";
+import type { Rect } from "../../wave6-helpers-b.js";
 import { centre, focusedKey, keepLayout, laidOut, walkTo } from "./helpers.js";
 
 interface Board {
