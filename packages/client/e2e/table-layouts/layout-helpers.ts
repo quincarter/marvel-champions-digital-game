@@ -46,3 +46,22 @@ export const teamUpGone = (page: Page) =>
       ),
     "the Team-Up picture to have come and gone",
   );
+
+/** The stops no run of D-pad presses reaches from where the focus is. */
+export const unreached = (page: Page) =>
+  page.evaluate(async () => {
+    const { spatialStep } = (await import("/src/view/spatial-nav.ts" as string)) as {
+      spatialStep: (keys: string[], rectOf: (key: string) => unknown, from: string, direction: string) => string | null;
+    };
+    const debug = (
+      window as unknown as { __mcBoardDebug: { allFocusRects(): [string, unknown][]; focusedKey(): string } }
+    ).__mcBoardDebug;
+    const rects = new Map(debug.allFocusRects());
+    const reached = new Set([debug.focusedKey()]);
+    for (const key of reached)
+      for (const direction of ["left", "right", "up", "down"]) {
+        const next = spatialStep([...rects.keys()], (stop) => rects.get(stop), key, direction);
+        if (next) reached.add(next);
+      }
+    return [...rects.keys()].filter((key) => !reached.has(key));
+  });

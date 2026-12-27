@@ -97,12 +97,16 @@ it("widens the hero's card on a desktop", () => {
   expect(at(1.5)).toBeGreaterThan(at(1) * 1.1);
 });
 
-it("gives a scenario's own area room under the enemies on an upright tablet, and scrolls to it", () => {
-  const plain = playmat.place(inputFor(768, 1024, { playerCount: 1 }));
-  const mission = playmat.place(inputFor(768, 1024, { playerCount: 1, scenarioArea: true }));
-  // A mission area's strip is 150 tall at the least, and the enemies keep the row they had above it.
-  expect(mission.zones.enemies!.height - plain.zones.enemies!.height).toBeGreaterThanOrEqual(150);
-  expect(mission.contentHeight).toBeGreaterThan(mission.tableWindow.height);
+it("keeps both mats clear of the hand on an upright tablet when the scenario has an area of its own", () => {
+  for (const [width, height] of [
+    [768, 1024],
+    [820, 1180],
+  ] as const) {
+    const plain = playmat.place(inputFor(width, height, { playerCount: 1 }));
+    const mission = playmat.place(inputFor(width, height, { playerCount: 1, scenarioArea: true }));
+    expect(mission.zones).toEqual(plain.zones);
+    expect(mission.contentHeight).toBeLessThanOrEqual(mission.tableWindow.height);
+  }
 });
 
 it.each([

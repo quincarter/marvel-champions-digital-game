@@ -52,6 +52,14 @@ describe("a change of form", () => {
   });
 });
 
+it("lets the table go before a giant lands where the picture of a whole side shows it growing", () => {
+  const giant = { identity: () => ({ id: id("hero"), traits: ["GIANT"], name: "" }) };
+  const card = plan([formChanged("hero")], giant)!;
+  const side = plan([formChanged("hero")], { ...giant, onSide: (each) => each === id("hero") })!;
+  expect(side.releaseAt).toBeLessThan(card.releaseAt);
+  expect(side.acts).toMatchObject(card.acts.map(({ kind, start, end }) => ({ kind, start, end })));
+});
+
 describe("a change on a card that is doing something else", () => {
   it("waits for the card's own blow", () => {
     const made = plan([

@@ -108,3 +108,25 @@ describe("a motion cut off while the table is held", () => {
     expect(motion.hpTick("hero" as InstanceId)).not.toBeNull();
   });
 });
+
+describe("a card that turns at a step of the villain phase, told only by the two tables", () => {
+  const turned = (exhausted: boolean) =>
+    ({
+      ...game,
+      instances: { ...game.instances, ally: { ...game.instances["ally" as InstanceId]!, exhausted } },
+    }) as GameState;
+
+  it.each([
+    ["snaps sideways over its turn as it exhausts", false, true, "exhausting"],
+    ["turns back as it readies", true, false, "readying"],
+  ])("%s, after what still has to strike", (_case, was, is, direction) => {
+    const clock = { now: 0 };
+    const motion = new BoardMotion({ time: clock, input: { on: () => undefined, off: () => undefined } } as never);
+    motion.turnStep(turned(was), turned(is), 400);
+    clock.now = 400;
+    expect(motion.exhaustMotion("ally" as InstanceId)).toMatchObject({ direction });
+    expect(motion.exhaustMotion("minion" as InstanceId)).toBeNull();
+    clock.now = 5000;
+    expect(motion.exhaustMotion("ally" as InstanceId)).toBeNull();
+  });
+});

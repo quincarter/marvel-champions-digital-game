@@ -49,8 +49,8 @@ export interface BoxPrompt {
   /** The least width a choice may have; left out, two share a row when they fit. */
   readonly choiceWidth?: number;
   readonly progress?: { readonly text: string; readonly paid: number; readonly pips: number };
-  /** The forward button (Pay, Play it, Confirm). */
-  readonly primary?: BoxButton;
+  /** The forward button (Pay, Play it, Confirm). `start: false` for one that Start does not press. */
+  readonly primary?: BoxButton & { readonly start?: false };
   /**
    * The way out. `escape: false` for a Decline that does not do what Escape does; `glyph: false` for a box that lies
    * under a panel with a Cancel of its own, where a key hint would float over the dimmed button.
@@ -69,6 +69,8 @@ const LONG_BUTTON_WIDTH = 200;
 const PIP_RADIUS = 10;
 const PIP_GAP = 6;
 const NOTE_HEIGHT = 16;
+/** In a low box a title shrinks this far to keep to one line; a longer one takes two. */
+const TITLE_SHRINK = 0.8;
 
 const outlined = (): Pick<McButtonOptions, "kind" | "type" | "tint"> => ({
   kind: "secondary",
@@ -95,10 +97,8 @@ function promptWords(ctx: BoardDrawContext, box: Rect, prompt: BoxPrompt) {
   const inner = promptWordsWidth(box.width, prompt.beside ? foot : 0);
   const inkHex = surface.inkOnHue.hex;
   const title = scene.add.text(0, 0, prompt.title, textStyle(typeRole.barTitle, inkHex)).setLetterSpacing(1);
-  if (prompt.beside) fitWrapped(title, inner, 1, typeRole.barTitle.size);
-  // One line keeps the box low; a title too long for one is not cut short for that.
-  if (!prompt.beside || title.text !== prompt.title)
-    fitWrapped(title.setText(prompt.title), inner, prompt.beside ? 2 : 3, typeRole.barTitle.size);
+  if (prompt.beside && title.width * TITLE_SHRINK <= inner) fitWrapped(title, inner, 1, typeRole.barTitle.size);
+  else fitWrapped(title, inner, prompt.beside ? 2 : 3, typeRole.barTitle.size);
 
   // The engine's last refusal, which the action bar under the box would have said (not while paying, as there).
   const error = ctx.controller.selection.kind === "paying" ? null : appSession().store.state.error;
@@ -230,7 +230,8 @@ export function drawPromptBox(ctx: BoardDrawContext, box: Rect, prompt: BoxPromp
     primaryRect = layout.buttons[0]!;
     // A forward button that cannot be pressed yet is an outlined one, greyed: faded red on yellow reads as neither.
     const look = prompt.primary.enabled === false ? outlined() : filled();
-    addBarButton(ctx, { ...look, ...prompt.primary, rect: primaryRect }, { primary: true });
+    const { start, ...button } = prompt.primary;
+    addBarButton(ctx, { ...look, ...button, rect: primaryRect }, { primary: start !== false });
   }
   if (prompt.cancel) {
     cancelRect = layout.buttons[prompt.primary ? 1 : 0]!;

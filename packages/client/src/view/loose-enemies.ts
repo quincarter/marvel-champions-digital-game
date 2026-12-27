@@ -32,6 +32,14 @@ export const OTHER_CARD = { width: 100, height: 140 };
 const ATTACHED_CAPTION = 16;
 /** What is seen of a card under the next one, at the least. */
 const ATTACHED_STEP = 26;
+/** An attached card is no smaller than this while the zone has the room, whatever else lies there. */
+const ATTACHED_MIN_WIDTH = 76;
+/** The tallest one gets over the others in a column. */
+const ATTACHED_COLUMN_MAX = 200;
+/** The share of a row, or of a column's height, that the attached cards ask for, most first. */
+const ROW_SHARES = [0.42, 0.34, 0.26];
+const COLUMN_SHARES = [0.36, 0.3, 0.24];
+const HEIGHT_SHARES = [0.88, 0.76, 0.64, 0.52];
 
 export interface AttachedBlock {
   readonly caption: Rect;
@@ -39,30 +47,6 @@ export interface AttachedBlock {
   readonly cards: readonly Rect[];
   /** What is left for everyone else. */
   readonly rest: Rect;
-}
-
-/**
- * What is attached to a villain drawn as a side of the table, as cards at the head of his row, or across the top of a
- * column. `crowd` counts what else lies there: with nothing else the cards may take all of it.
- */
-export function attachedBlock(rect: Rect, count: number, crowd: number): AttachedBlock | null {
-  if (count <= 0) return null;
-  const across = rect.width > rect.height * 1.2;
-  const room = across
-    ? { width: rect.width * (crowd > 0 ? 0.42 : 1), height: (rect.height - ATTACHED_CAPTION) * 0.88 }
-    : { width: rect.width, height: Math.min(200, rect.height * (crowd > 0 ? 0.36 : 1) - ATTACHED_CAPTION) };
-  const width = Math.max(20, Math.min(cardWidth(room.height), room.width - ATTACHED_STEP * (count - 1)));
-  const height = cardHeight(width);
-  const step = count > 1 ? Math.min(width + GAP, (room.width - width) / (count - 1)) : 0;
-  const taken = width + step * (count - 1);
-  const top = rect.y + ATTACHED_CAPTION;
-  return {
-    caption: { x: rect.x, y: rect.y, width: Math.max(taken, across ? 0 : rect.width), height: ATTACHED_CAPTION },
-    cards: Array.from({ length: count }, (_unused, index) => ({ x: rect.x + step * index, y: top, width, height })),
-    rest: across
-      ? { ...rect, x: rect.x + taken + GAP * 2, width: Math.max(0, rect.width - taken - GAP * 2) }
-      : { ...rect, y: top + height + GAP, height: Math.max(0, rect.height - ATTACHED_CAPTION - height - GAP) },
-  };
 }
 
 export interface LooseEnemiesInput {
@@ -418,4 +402,74 @@ export function looseEnemiesLayout(input: LooseEnemiesInput): LooseEnemiesLayout
   room = chosen.room;
   const band = tiles && (slots[0]?.height ?? 0) - NAME_BAND >= PANEL_MIN_HEIGHT ? NAME_BAND : 0;
   return { villain, others, environments: envSlots, minionArea: room, minions: slots, tiles, band, scroll };
+}
+
+/** The attached cards in `room` at the head of `rect`: beside the rest, or over it. */
+function blockIn(rect: Rect, count: number, across: boolean, room: { width: number; height: number }): AttachedBlock {
+  const width = Math.max(20, Math.min(cardWidth(room.height), room.width - ATTACHED_STEP * (count - 1)));
+  const height = cardHeight(width);
+  const step = count > 1 ? Math.min(width + GAP, (room.width - width) / (count - 1)) : 0;
+  const taken = width + step * (count - 1);
+  const top = rect.y + ATTACHED_CAPTION;
+  return {
+    caption: { x: rect.x, y: rect.y, width: across ? taken : rect.width, height: ATTACHED_CAPTION },
+    cards: Array.from({ length: count }, (_unused, index) => ({ x: rect.x + step * index, y: top, width, height })),
+    rest: across
+      ? { ...rect, x: rect.x + taken + GAP * 2, width: Math.max(0, rect.width - taken - GAP * 2) }
+      : { ...rect, y: top + height + GAP, height: Math.max(0, rect.height - ATTACHED_CAPTION - height - GAP) },
+  };
+}
+
+/** How well the minions lie: whole cards, tiles, or a row that hides some of them. */
+const standing = ({ scroll, tiles }: LooseEnemiesLayout): number => (scroll ? 0 : tiles ? 1 : 2);
+
+/** Every way the attached cards may lie at the head of `rect`, always in the same order. */
+function arrangements(rect: Rect, count: number): readonly AttachedBlock[] {
+  const tall = rect.height - ATTACHED_CAPTION;
+  const beside = ROW_SHARES.flatMap((share) =>
+    HEIGHT_SHARES.map((part) => blockIn(rect, count, true, { width: rect.width * share, height: tall * part })),
+  );
+  const over = COLUMN_SHARES.map((share) =>
+    blockIn(rect, count, false, {
+      width: rect.width,
+      height: Math.min(ATTACHED_COLUMN_MAX, rect.height * share - ATTACHED_CAPTION),
+    }),
+  );
+  return [...beside, ...over];
+}
+
+/**
+ * What is attached to a villain drawn as a side of the table, as cards at the head of `others.rect`. They lap
+ * each other and shrink before they cost the minions their cards or their place in view, but not past what can be read,
+ * and are otherwise about the minions' own size. With nothing else there they may take all of it. `drawnIn`: the row as
+ * it is this moment, on its way to `others.rect`, which alone decides how the cards lie.
+ */
+export function attachedBlock(
+  count: number,
+  others: Omit<LooseEnemiesInput, "attachments" | "villain" | "hasVillain">,
+  drawnIn?: Rect,
+): AttachedBlock | null {
+  if (count <= 0) return null;
+  const { rect } = others;
+  if (others.minions + others.environments + others.otherVillains === 0) {
+    const at = drawnIn ?? rect;
+    const height = (at.height - ATTACHED_CAPTION) * HEIGHT_SHARES[0]!;
+    const row = blockIn(at, count, true, { width: at.width, height });
+    return { ...row, caption: { ...row.caption, width: at.width } };
+  }
+  const laid = (at: Rect): LooseEnemiesLayout =>
+    looseEnemiesLayout({ ...others, rect: at, villain: null, hasVillain: false, attachments: 0 });
+  const choices = arrangements(rect, count);
+  const widthOf = (block: AttachedBlock): number => block.cards[0]!.width;
+  // Of those that can be read and leave the minions best off, the one whose smaller card, attached or minion, is
+  // largest; with none that can be read, the largest.
+  const worth = choices.map((block) => {
+    if (widthOf(block) < ATTACHED_MIN_WIDTH) return widthOf(block) - 1000;
+    const layout = laid(block.rest);
+    return (
+      standing(layout) * 10_000 + Math.min(widthOf(block), layout.minions[0]?.width ?? Infinity) + widthOf(block) / 1000
+    );
+  });
+  const best = worth.indexOf(Math.max(...worth));
+  return (drawnIn ? arrangements(drawnIn, count) : choices)[best]!;
 }

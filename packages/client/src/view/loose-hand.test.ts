@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fanCardAt, liftedRect, looseFan, raisedHandTop, tagLie, turnedBounds } from "./loose-hand.js";
+import { fanCardAt, handSink, liftedRect, looseFan, raisedHandTop, tagLie, turnedBounds } from "./loose-hand.js";
 import type { Rect } from "./layout.js";
 
 const AREAS: readonly Rect[] = [
@@ -120,4 +120,45 @@ describe("raisedHandTop", () => {
           expect(card.raised.y).toBeGreaterThanOrEqual(raisedHandTop(hand, screen) - 0.01);
     }
   });
+});
+
+it("sinks larger cards off the screen's foot where the hand keeps its height, and lifts a picked one out whole", () => {
+  const area = { x: 0, y: 700, width: 900, height: 190 };
+  const at = (scale: number) =>
+    looseFan(area, { count: 5, scroll: false, hang: true, sink: handSink(190, 190, scale) })[2]!;
+  expect(at(1.25).height).toBeGreaterThan(at(1).height * 1.2);
+  expect(at(1.5).height).toBeGreaterThan(at(1.25).height);
+  // Half of it and its name are always in view.
+  expect(at(2).height).toBeLessThanOrEqual(area.height * 2);
+  for (const scale of [1, 1.25, 1.5, 2]) {
+    const { raised } = at(scale);
+    expect(raised.y + raised.height).toBeLessThanOrEqual(area.y + area.height);
+  }
+  // A layout that made the hand taller itself has its cards as they were.
+  expect(handSink(230, 190, 1.5)).toBe(1);
+});
+
+it("enlarges a full hand too, each card still wide enough for its tag", () => {
+  for (const [width, count] of [
+    [560, 6],
+    [700, 6],
+    [900, 8],
+  ] as const) {
+    const area = { x: 0, y: 700, width, height: 190 };
+    const at = (scale: number) => looseFan(area, { count, scroll: false, hang: true, sink: handSink(190, 190, scale) });
+    const [usual, large] = [at(1), at(1.25)];
+    expect(large[0]!.height, `${width}/${count}`).toBeGreaterThan(usual[0]!.height * 1.15);
+    for (const cards of [large, at(2)]) {
+      expect(cards.at(-1)!.x + cards.at(-1)!.width).toBeLessThanOrEqual(area.width + 0.5);
+      if (cards[0]!.height > usual[0]!.height + 0.5) expect(cards[0]!.seen).toBeGreaterThanOrEqual(35.9);
+    }
+  }
+});
+
+it("knows how high a larger card stands when it is picked out", () => {
+  const hand = { x: 0, y: 700, width: 900, height: 190 };
+  const area = { x: 0, y: 704, width: 900, height: 196 };
+  const [card] = looseFan(area, { count: 1, scroll: false, hang: true, sink: 1.5 });
+  expect(raisedHandTop(hand, 900, 1.5)).toBeCloseTo(card!.raised.y);
+  expect(raisedHandTop(hand, 900, 1.5)).toBeLessThan(raisedHandTop(hand, 900));
 });

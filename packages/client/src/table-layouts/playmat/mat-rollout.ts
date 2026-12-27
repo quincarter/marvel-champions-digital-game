@@ -16,6 +16,8 @@ import { matRects } from "./playmat-zones.js";
 
 const VILLAIN = { from: 150, to: 1300 } as const;
 const HERO = { from: 550, to: 1700 } as const;
+/** A game of a campaign: the same roll, slower (1,500 ms a mat), so its own mat is seen to arrive. */
+const CAMPAIGN = { villain: { from: 150, to: 1650 }, hero: { from: 550, to: 2050 } } as const;
 
 /** When each mat opens, and whether a rolled end leads it. */
 export interface MatWipe {
@@ -55,7 +57,8 @@ export function rollMats(
   const first = ground[0];
   // The option is about a game starting: a wipe asked for by name is not.
   if (!first || (!wipe && !matOptionsOf(appSession().settings).rollOut)) return SIMPLY_THERE;
-  const { villain, hero, tube } = wipe ?? { villain: VILLAIN, hero: HERO, tube: true };
+  const campaign = !wipe && appSession().store.state.config?.campaign !== undefined;
+  const { villain, hero, tube } = wipe ?? { ...(campaign ? CAMPAIGN : { villain: VILLAIN, hero: HERO }), tube: true };
   const mats = matRects(layout);
   const box = scene.add.container(0, 0);
   scene.children.moveBelow(box, first);

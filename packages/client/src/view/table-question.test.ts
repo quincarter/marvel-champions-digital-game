@@ -1,0 +1,70 @@
+import type { InstanceId, PendingChoice } from "@mc/engine";
+import { beforeAll, describe, expect, it } from "vitest";
+import { gameDeps } from "../content/game-deps.js";
+import { LocalEngineHost } from "../engine/local-host.js";
+import { startEngagedTargetGame } from "../store/dev-engaged-target-game.js";
+import { SessionStore } from "../store/session-store.js";
+import { askedCard, asksOnTable, PICKED, tableQuestionOf } from "./table-question.js";
+import type { TargetingSource } from "./targeting-panel.js";
+
+const id = (value: string): InstanceId => value as InstanceId;
+
+describe("a decision put on the table", () => {
+  const store = new SessionStore(new LocalEngineHost());
+  let choice: PendingChoice;
+  let source: TargetingSource;
+  beforeAll(async () => {
+    await startEngagedTargetGame(store);
+    choice = store.state.game!.pendingChoice!;
+    source = { label: "Repulsor Blast", name: "Repulsor Blast", instanceId: store.state.game!.players[0]!.discard[0]! };
+  }, 120_000);
+  const ask = (asked: PendingChoice, selected: readonly string[] = []) =>
+    tableQuestionOf(store.state.game!, asked, selected, source, gameDeps());
+
+  it("offers every card the engine does, and says what is the same for all of them once", () => {
+    const question = ask(choice)!;
+    expect(question.panel.options.map((option) => question.optionIds.get(option.instanceId))).toEqual(
+      choice.options.map((option) => option.optionId),
+    );
+    expect(question.many).toBe(false);
+    expect(question.shared).toBe("Depends on hidden cards.");
+    expect(question.panel.options.every((option) => option.outcome?.length === 0)).toBe(true);
+  });
+
+  it("marks what is picked only where several can be", () => {
+    const first = choice.options[0]!.optionId;
+    const marked = (asked: PendingChoice) => ask(asked, [first])!.panel.options.map((option) => option.outcome);
+    expect(marked({ ...choice, maxSelections: 2 })).toEqual([[PICKED], ...choice.options.slice(1).map(() => [])]);
+    expect(marked(choice).flat()).toEqual([]);
+  });
+
+  it("leaves a card in hand to the sheet", () => {
+    const [instanceId] = store.state.game!.players[0]!.hand;
+    const options = [{ ...choice.options[0]!, ref: { kind: "card" as const, instanceId: instanceId! } }];
+    expect(ask({ ...choice, prompt: { kind: "chooseCards" } as PendingChoice["prompt"], options })).toBeNull();
+  });
+
+  it("leaves to the sheet what a press on one card cannot answer", () => {
+    expect(asksOnTable(store.state.game!, choice)).toBe(true);
+    const [first, ...rest] = choice.options;
+    const sheets: readonly PendingChoice[] = [
+      { ...choice, ordered: true },
+      { ...choice, maxSelections: 0, minSelections: 0 },
+      { ...choice, options: [] },
+      // A scheme offered twice, for its THW and its ATK.
+      { ...choice, options: [first!, ...choice.options] },
+      { ...choice, options: [{ ...first!, ref: { kind: "player", playerId: choice.playerId } }, ...rest] },
+      { ...choice, prompt: { kind: "chooseOption" } },
+    ];
+    for (const sheet of sheets) expect(ask(sheet)).toBeNull();
+  });
+});
+
+describe("askedCard", () => {
+  it("answers with the card, or with its host when only that is offered", () => {
+    expect(askedCard([id("a"), id("b")], id("a"), id("b"))).toBe("a");
+    expect(askedCard([id("b")], id("a"), id("b"))).toBe("b");
+    expect(askedCard([id("c")], id("a"), id("b"))).toBeNull();
+    expect(askedCard([id("c")], id("a"))).toBeNull();
+  });
+});

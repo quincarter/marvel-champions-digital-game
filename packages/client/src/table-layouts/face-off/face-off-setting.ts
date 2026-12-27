@@ -39,14 +39,14 @@ export function setFaceOffField(
       if (p >= 1) return;
       const left = start - lean + (middle - start + lean) * p;
       const right = end + lean - (end + lean - middle) * p;
-      // The two edges lean apart at the top, and stand straight as they meet.
+      // Both edges lean to the right at the top, as the sides do, and stand straight as they meet.
       const by = lean * (1 - p);
       dark
         .fillStyle(surface.ink.hex, 1)
         .beginPath()
         .moveTo(left + by, top);
       dark
-        .lineTo(right - by, top)
+        .lineTo(right + by, top)
         .lineTo(right, top + height)
         .lineTo(left, top + height)
         .closePath()

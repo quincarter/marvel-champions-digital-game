@@ -3,6 +3,7 @@ import type { InstanceId } from "@mc/engine";
 import type Phaser from "phaser";
 import { signal, surface, typeRole } from "../tokens.js";
 import type { Rect } from "../view/layout.js";
+import { tagSpot, type TagRoom } from "../view/picture-tile.js";
 import { textStyle } from "./theme.js";
 
 export interface VillainCardMark {
@@ -21,6 +22,8 @@ export interface SideMarkPlace {
   readonly labelFoot: number;
 }
 
+const NAME_HEIGHT = 15;
+
 /** Returns what it drew, so a scrolled row can take it off again. */
 export function drawTableMark(
   scene: Phaser.Scene,
@@ -28,6 +31,8 @@ export function drawTableMark(
   label: string,
   selected: boolean,
   side: SideMarkPlace | null = null,
+  /** The free part of a small picture tile, so the label covers none of its numbers. */
+  room: TagRoom | null = null,
 ): Phaser.GameObjects.GameObject[] {
   const ring = scene.add.graphics();
   ring.lineStyle(selected ? 5 : 3, signal.caution.hex, 1);
@@ -44,14 +49,22 @@ export function drawTableMark(
     .setOrigin(0.5, 1)
     .setAlign("center")
     // Wrapped to the card: shrunk or run over its neighbors, it could not be read.
-    .setWordWrapWidth(rect.width + 8);
+    .setWordWrapWidth(room ? rect.width - 8 : rect.width + 8);
+  if (room) {
+    const spot = (): Rect | null => tagSpot(room, words.width + 8, words.height + 4);
+    // The first line is what the answer does; the step panel says the rest too.
+    const at = spot() ?? (words.setText(label.split("\n")[0]!), spot());
+    if (at) words.setPosition(rect.x + at.x + at.width / 2, rect.y + at.y + at.height - 2);
+    // A tile with no room left gives up its name, never its health.
+    else words.setY(rect.y + room.area.y + room.area.height + Math.min(words.height, NAME_HEIGHT));
+  }
   ground
     .fillStyle(signal.caution.hex, 1)
     .fillRect(
-      words.x - words.displayWidth / 2 - 6,
-      words.y - words.displayHeight - 3,
-      words.displayWidth + 12,
-      words.displayHeight + 6,
+      words.x - words.displayWidth / 2 - (room ? 4 : 6),
+      words.y - words.displayHeight - (room ? 2 : 3),
+      words.displayWidth + (room ? 8 : 12),
+      words.displayHeight + (room ? 4 : 6),
     );
   return [ring, ground, words];
 }

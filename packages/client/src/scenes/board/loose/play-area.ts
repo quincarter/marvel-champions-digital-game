@@ -25,7 +25,7 @@ import {
 } from "../../../view/loose-play-area.js";
 import { copyStackKey, frontCopy } from "../../../view/loose-play-stacks.js";
 import { playAreaHeaderLayout } from "../../../view/play-area-header.js";
-import { raisedHandTop } from "../../../view/loose-hand.js";
+import { handSink, raisedHandTop } from "../../../view/loose-hand.js";
 import {
   FORM_PEEK,
   FORM_ROW_FOOTER,
@@ -171,7 +171,9 @@ function drawHeaderLine(
   if (end) {
     const caption = label(scene, end.x, end.y + 4, whose, typeRole.label, surface.paper.hex, ink.label);
     fitWrapped(caption, end.width, 2, typeRole.label.size);
-    ctx.frame.playAreaHeader.right = end.x + end.width;
+    // The column stands at the right end: the pad's layer marker stays short of it, off the first cards.
+    ctx.frame.playAreaHeader.right = end.x;
+    ctx.frame.playAreaHeader.captionRight = end.x;
     if (cards === 0) return;
     const chip: Rect = { x: end.x, y: end.y + end.height / 2 - 22, width: end.width, height: 44 };
     // The button's press area runs from the first rect's top to the second's: its own.
@@ -180,6 +182,8 @@ function drawHeaderLine(
   }
   const caption = label(scene, rect.x + 8, rect.y + 4, whose, typeRole.label, surface.paper.hex, ink.label);
   fitText(caption, inner.width, typeRole.label.size);
+  // A second deck's column pushes the caption right, and the pad's layer marker goes past it.
+  ctx.frame.playAreaHeader.captionRight = caption.x + caption.width + 8;
   ctx.frame.playAreaHeader.right = inner.x + inner.width;
   if (cards === 0) return;
   const count = layout.lanes.some((lane) => lane.scrolls)
@@ -230,8 +234,12 @@ function drawHeading(ctx: BoardDrawContext, rect: Rect, kind: PlayGroup, panels:
       const title = scene.add.text(cx, cy - 16, t(GROUP_NAMES[kind]), style(surface.paper.hex)).setOrigin(0.5);
       fitTight(title, rect.width - 4, typeRole.label.size);
     }
-    scene.add.text(cx, named ? cy : cy - 8, String(panels.length), style(surface.paper.hex)).setOrigin(0.5);
-    scene.add.text(cx, cy + (named ? 16 : 8), String(ready), style(signal.caution.hex)).setOrigin(0.5);
+    // Shorter still, the two counts share a line: one under the other ran over the tile's edges.
+    const flat = rect.height < 44;
+    const count = { x: flat ? cx - 9 : cx, y: flat || named ? cy : cy - 8 };
+    const readyAt = { x: flat ? cx + 9 : cx, y: flat ? cy : cy + (named ? 16 : 8) };
+    scene.add.text(count.x, count.y, String(panels.length), style(surface.paper.hex)).setOrigin(0.5);
+    scene.add.text(readyAt.x, readyAt.y, String(ready), style(signal.caution.hex)).setOrigin(0.5);
   } else {
     const lines = [
       scene.add.text(cx - 9, cy, name.toUpperCase(), style(surface.paper.hex)),
@@ -355,7 +363,8 @@ function drawSideColumn(
   // The column's own headings read on one line with the play area's.
   const top = rect.y + 4;
   const hand = ctx.standardZones.hand;
-  const clear = hand ? raisedHandTop(hand, ctx.scene.scale.gameSize.height) - 4 : rect.y + rect.height;
+  const sink = hand ? handSink(ctx.settledZones.hand.height, hand.height, ctx.cardScale) : 1;
+  const clear = hand ? raisedHandTop(hand, ctx.scene.scale.gameSize.height, sink) - 4 : rect.y + rect.height;
   const left = rect.x + 4 + widthFor(wanted) + gap;
   // Two decks with no discard of their own (Labor and Gift) stand side by side, or each would be half the size.
   const decks = model.separateDecks;

@@ -49,10 +49,17 @@ export interface BoostSpotlightDraw {
   readonly onInspect: () => void;
 }
 
+/** Room kept at each side of the prompt on the plate: a pad's glyph and its gap. */
+export const PAD_GLYPH_ROOM = 48;
+
 /** The spotlight as drawn: its container, which the scene's redraw destroys, and the Inspect button in it. */
 export interface DrawnSpotlight {
   readonly root: Phaser.GameObjects.Container;
   readonly inspect: McButton;
+  /** The line that says how to move on, for the pad's glyph beside it. */
+  readonly prompt: Rect;
+  /** The plate and its words, which fade together. */
+  readonly words: Phaser.GameObjects.Container;
 }
 
 const TEXT_HEIGHT = 96 + SPOTLIGHT_INSPECT_ROOM;
@@ -122,8 +129,11 @@ export function drawBoostSpotlight(scene: Phaser.Scene, draw: BoostSpotlightDraw
     textStyle(typeRole.label, surface.paper.hex, ink.meta),
     6,
   );
-  const plateWidth = Math.min(view.width - 16, Math.max(rect.width, ...lines.map((text) => text.width)) + 32);
   const last = lines[lines.length - 1]!;
+  // The last line keeps room beside it for the pad's glyph.
+  const widest = Math.max(rect.width, last.width + 2 * PAD_GLYPH_ROOM, ...lines.map((text) => text.width));
+  const plateWidth = Math.min(view.width - 16, widest + 32);
+  const prompt: Rect = { x: cx - last.width / 2, y: last.y, width: last.width, height: last.height };
   // The Inspect button closes the plate, under the line that says how to move on.
   const inspectTop = last.y + last.height + 8;
   const plateHeight = inspectTop + SPOTLIGHT_INSPECT_HEIGHT + 10 - top;
@@ -212,5 +222,5 @@ export function drawBoostSpotlight(scene: Phaser.Scene, draw: BoostSpotlightDraw
         else pose(tween.getValue() ?? until);
       },
     });
-  return { root, inspect };
+  return { root, inspect, prompt, words };
 }

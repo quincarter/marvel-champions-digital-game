@@ -1,0 +1,331 @@
+/**
+ * Draws what a campaign box's cards did (`view/loose-campaign-motion.ts` plans it). Put up once a draw and placed from
+ * the plan's clock, as the rest of `motion.ts` is.
+ */
+import Phaser from "phaser";
+import type { InstanceId, PlayerId } from "@mc/engine";
+import { t } from "../../../i18n/translate.js";
+import { signal } from "../../../tokens.js";
+import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
+import type { CampaignAct } from "../../../view/loose-campaign-motion.js";
+import type { CampaignWord } from "../../../view/loose-campaign-table.js";
+import { stopsAt } from "../../../view/loose-motion-curve.js";
+import { clampedProgress, lerp } from "../../../view/motion-math.js";
+import { stampWord, type SpecialDraw } from "./motion-special.js";
+
+/** What `motion.ts` lends this file, over what it lends `motion-special.ts`. */
+export interface CampaignDraw extends SpecialDraw {
+  /** When the table shows the new state: nothing that stands for the old one lies over it before then. */
+  readonly from: number;
+  /** A card's picture as a round token with a gold ring. */
+  disc(id: InstanceId, radius: number): Phaser.GameObjects.Container;
+  /** Where a card stood as the command landed. */
+  was(id: InstanceId): Rect | null;
+  /** Where it lies on the table now; null while it has no place there. */
+  now(id: InstanceId): Rect | null;
+  /** A pile's box: the encounter deck or its discard, or the seat's deck. */
+  pileBox(pile: "encounterDeck" | "encounterDiscard" | "deck" | { readonly dealtTo: PlayerId }): Rect | null;
+}
+
+type Point = { readonly x: number; readonly y: number };
+
+const GOLD = 0xd9a21a;
+
+/** The table may still show a card on its way off it: its place stands empty while the copy is up. */
+function emptied(draw: CampaignDraw, id: InstanceId, start: number, end: number): void {
+  const rect = draw.now(id);
+  if (!rect || draw.still) return;
+  const gap = draw.slot(id, rect).setVisible(false);
+  draw.place((now) => gap.setVisible(now >= start && now < end));
+}
+
+const WORDS: Record<
+  CampaignWord,
+  { readonly key: Parameters<typeof t>[0]; readonly tint: number; readonly tilt?: number }
+> = {
+  free: { key: "motion.word.free", tint: signal.heal.hex },
+  dong: { key: "motion.word.dong", tint: GOLD },
+  click: { key: "motion.word.click", tint: 0x4a4a55 },
+  up: { key: "motion.word.up", tint: signal.heal.hex },
+  down: { key: "motion.word.down", tint: signal.cost.hex },
+  enthralled: { key: "motion.word.enthralled", tint: 0x2f9e3f },
+  teamUp: { key: "motion.word.teamUp", tint: signal.heal.hex },
+  confused: { key: "motion.word.confused", tint: 0x7a1f8a },
+  stunned: { key: "motion.word.stunned", tint: signal.cost.hex },
+  tough: { key: "motion.word.tough", tint: 0x8a6a1c },
+};
+
+const centerOf = (rect: Rect): Point => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
+const between = (a: Point, b: Point, p: number): Point => ({ x: lerp(a.x, b.x, p), y: lerp(a.y, b.y, p) });
+const easeBoth = (p: number): number => (p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2);
+const span = (at: number, from: number, to: number): number => clampedProgress(at - from, Math.max(1, to - from));
+const isCard = (rect: Rect): boolean => Math.abs(rect.width / rect.height - CARD_ASPECT) < 0.08;
+
+/** The middle of the table's own strip of the screen. */
+const middle = (window: Rect): Point => ({ x: window.x + window.width / 2, y: window.y + window.height * 0.5 });
+
+/** A card held up in the middle of the table. */
+function held(draw: CampaignDraw): Rect {
+  const { window } = draw;
+  const at = middle(window);
+  const tall = Math.round(Math.max(150, Math.min(300, window.height * 0.45, (window.width * 0.4) / CARD_ASPECT)));
+  return {
+    x: at.x - (tall * CARD_ASPECT) / 2,
+    y: at.y - tall / 2,
+    width: tall * CARD_ASPECT,
+    height: tall,
+  };
+}
+
+/** How small a copy of `big`'s height is at `rect`; a tag or a chip still shows a small card. */
+const sized = (rect: Rect, big: Rect): number => Math.max(96 * 0.8, Math.min(rect.height, big.height)) / big.height;
+
+/** The size a card lands at: its place's own, though that is taller than it was held. */
+const landed = (rect: Rect, big: Rect): number => Math.max(96 * 0.8, rect.height) / big.height;
+
+const fadeOut = (draw: CampaignDraw, card: Phaser.GameObjects.Container, start: number, end: number): void =>
+  draw.place((now) => card.setVisible(now < end).setAlpha(1 - span(now, start, end)));
+
+export function drawCampaign(draw: CampaignDraw, act: Exclude<CampaignAct, { kind: "wash" }>): void {
+  switch (act.kind) {
+    case "arrive":
+      return arrive(draw, act);
+    case "leave":
+      return leave(draw, act);
+    case "wheel":
+      return wheel(draw, act);
+    case "tick":
+      return tick(draw, act);
+    case "goesOff":
+      return goesOff(draw, act);
+    case "stamp":
+      return stamp(draw, act);
+    case "reface":
+      return reface(draw, act);
+    case "glide":
+      return glide(draw, act);
+  }
+}
+
+function arrive(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "arrive" }>): void {
+  const under = typeof act.from === "object" && "under" in act.from ? act.from.under : null;
+  const dealtTo = typeof act.from === "object" && "dealtTo" in act.from ? act.from : null;
+  const source =
+    act.from === "encounterDeck"
+      ? draw.pileBox("encounterDeck")
+      : dealtTo
+        ? (draw.pileBox(dealtTo) ?? draw.pileBox("encounterDeck"))
+        : act.from === "deck"
+          ? draw.pileBox("deck")
+          : (draw.was(act.card) ?? (under ? draw.was(under) : null));
+  const goal = draw.now(act.card);
+  const big = held(draw);
+  if (draw.still) {
+    if (goal) fadeOut(draw, draw.card(act.card, goal, "after"), act.start, act.end);
+    return;
+  }
+  const from = source ?? big;
+  // Its place on the new table stands empty until it lands there.
+  const gap = goal ? draw.slot(act.card, goal).setVisible(false) : null;
+  const card = draw.card(act.card, big, "after");
+  // Out of a deck it rises back up, and turns over on the way.
+  const turns = act.from === "encounterDeck" || act.from === "deck" || dealtTo !== null;
+  const back = turns ? draw.card(act.card, big, "back") : null;
+  // Where it waits until its turn: the new table has already let go of it there.
+  const waiting = !turns && source ? draw.card(act.card, source, "before") : null;
+  const rise = act.start + (act.land - act.start) * 0.25;
+  const leaveAt = act.land - (act.land - act.start) * 0.28;
+  draw.place((now) => {
+    waiting?.setVisible(now >= draw.from && now < act.start);
+    gap?.setVisible(now >= draw.from && now < act.land);
+    let p: Point;
+    let s: number;
+    if (now < leaveAt || !goal) {
+      const up = easeBoth(span(now, act.start, rise));
+      p = between(centerOf(from), centerOf(big), up);
+      s = lerp(sized(from, big), 1, up);
+    } else {
+      const down = easeBoth(span(now, leaveAt, act.land));
+      p = between(centerOf(big), centerOf(goal), down);
+      s = lerp(1, landed(goal, big), down);
+    }
+    const bump = stopsAt(now - act.land, [
+      [0, 1],
+      [90, 1.12],
+      [260, 1],
+    ]);
+    const on = now >= act.start && now < Math.min(act.end, goal ? act.land + 260 : act.end);
+    const alpha = goal ? 1 - span(now, act.land + 120, act.land + 260) : 1 - span(now, act.end - 260, act.end);
+    const turned = span(now, act.start, rise);
+    const across = turns ? Math.max(0.03, Math.abs(1 - 2 * turned)) : 1;
+    const front = !turns || turned >= 0.5;
+    card
+      .setVisible(on && front)
+      .setPosition(p.x, p.y)
+      .setScale(s * bump * across, s * bump)
+      .setAlpha(alpha);
+    back
+      ?.setVisible(on && !front)
+      .setPosition(p.x, p.y)
+      .setScale(s * across, s);
+  });
+}
+
+function leave(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "leave" }>): void {
+  const from = draw.was(act.card);
+  if (!from) return;
+  const pile = draw.pileBox("encounterDiscard");
+  emptied(draw, act.card, Math.max(act.start, draw.from), act.end);
+  const card = draw.card(act.card, from, "before");
+  if (draw.still) return fadeOut(draw, card, act.start, act.end);
+  const goal = pile ? centerOf(pile) : { x: centerOf(from).x, y: from.y + from.height * 1.5 };
+  draw.place((now) => {
+    const p = easeBoth(span(now, act.start, act.end));
+    const at = between(centerOf(from), goal, p);
+    card
+      .setVisible(now >= draw.from && now < act.end)
+      .setPosition(at.x, at.y - Math.sin(Math.PI * p) * from.height * 0.25)
+      .setScale(lerp(1, pile ? Math.min(1, pile.height / from.height) : 0.5, p))
+      .setAngle(-8 * Math.sin(Math.PI * p))
+      .setAlpha(pile ? 1 : 1 - p);
+  });
+}
+
+/** The wheel's own picture in a gold ring, spinning down in the middle of the table. */
+function wheel(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "wheel" }>): void {
+  if (draw.still) return;
+  const { window } = draw;
+  const radius = Math.round(Math.max(48, Math.min(window.width, window.height) * 0.22));
+  const box = draw.disc(act.card, radius).setDepth(960);
+  const at = middle(window);
+  box.setPosition(at.x, at.y);
+  draw.place((now) => {
+    const p = span(now, act.start, act.end);
+    box.setVisible(now >= act.start && now < act.end);
+    // Fast, then slowing.
+    box.setRotation((1 - (1 - p) ** 3) * Math.PI * 9);
+    box.setScale(lerp(0.6, 1, span(now, act.start, act.start + 180))).setAlpha(1 - span(p, 0.75, 1));
+  });
+}
+
+function ring(draw: CampaignDraw, rect: Rect, start: number, end: number, tint: number): void {
+  const g = draw.add(draw.scene.add.graphics().setDepth(920));
+  draw.place((now) => {
+    g.clear();
+    if (now < start || now >= end) return;
+    const p = span(now, start, end);
+    const grow = 4 + p * 14;
+    g.lineStyle(6, tint, 1 - p).strokeRoundedRect(
+      rect.x - grow,
+      rect.y - grow,
+      rect.width + 2 * grow,
+      rect.height + 2 * grow,
+      10,
+    );
+  });
+}
+
+function tick(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "tick" }>): void {
+  const rect = draw.now(act.card) ?? draw.was(act.card);
+  if (!rect || draw.still) return;
+  ring(draw, rect, act.start, act.end + 200, signal.cost.hex);
+  // A card lying whole gives a kick; a tile or a strip entry only rings, a copy of it would not look like it.
+  if (!isCard(rect)) return;
+  const slot = draw.slot(act.card, rect).setVisible(false);
+  const card = draw.card(act.card, rect, "after");
+  draw.place((now) => {
+    const on = now >= act.start && now < act.end;
+    slot.setVisible(on);
+    card.setVisible(on).setScale(1 + 0.12 * Math.sin(Math.PI * span(now, act.start, act.end)));
+  });
+}
+
+function goesOff(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "goesOff" }>): void {
+  const from = draw.was(act.card);
+  if (!from) return;
+  if (draw.still) return fadeOut(draw, draw.card(act.card, from, "before"), act.start, act.end);
+  const big = held(draw);
+  const pile = draw.pileBox("encounterDiscard");
+  emptied(draw, act.card, Math.max(act.start, draw.from), act.end);
+  const card = draw.card(act.card, big, "before");
+  const goal = pile ? centerOf(pile) : centerOf(big);
+  const length = act.end - act.start;
+  draw.place((now) => {
+    const up = easeBoth(span(now, act.start, act.start + length * 0.28));
+    const away = easeBoth(span(now, act.end - length * 0.2, act.end));
+    let p = between(centerOf(from), centerOf(big), up);
+    let s = lerp(sized(from, big), 1, up);
+    if (away > 0) {
+      p = between(centerOf(big), goal, away);
+      s = lerp(1, pile ? sized(pile, big) : 1.3, away);
+    }
+    const shake = now > act.start + length * 0.6 && away === 0 ? Math.sin(now / 24) * 4 : 0;
+    card
+      .setVisible(now >= act.start && now < act.end)
+      .setPosition(p.x + shake, p.y)
+      .setScale(s)
+      .setAlpha(pile ? 1 : 1 - away);
+  });
+}
+
+function stamp(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "stamp" }>): void {
+  const { key, tint } = WORDS[act.word];
+  const say = (where: Point): void =>
+    stampWord(draw, t(key), act.tint ?? tint, where, act.start, draw.still, act.across);
+  if (act.across) return say(middle(draw.window));
+  const rect = draw.now(act.card) ?? draw.was(act.card);
+  if (!rect) return;
+  const where = { x: rect.x + rect.width / 2, y: rect.y + rect.height * 0.45 };
+  const other = act.with ? draw.now(act.with) : null;
+  say(other ? between(where, centerOf(other), 0.5) : where);
+}
+
+function reface(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "reface" }>): void {
+  const rect = draw.now(act.card) ?? draw.was(act.card);
+  if (!rect) return;
+  const old = draw.card(act.card, rect, "before");
+  if (draw.still) return fadeOut(draw, old, act.start, act.end);
+  const shownFrom = draw.from;
+  const rest = centerOf(rect);
+  const next = draw.card(act.card, rect, "after");
+  const slot = draw.slot(act.card, rect).setVisible(false);
+  draw.place((now) => {
+    const on = now < act.end;
+    slot.setVisible(on && now >= act.start);
+    const half = span(now, act.start, act.turn);
+    old.setVisible(on && now >= shownFrom && now < act.turn).setScale(lerp(1, 0.03, half), lerp(1, 1.1, half));
+    const open = stopsAt(now - act.turn, [
+      [0, 0.03],
+      [200, 1.1],
+      [320, 1],
+    ]);
+    next
+      .setVisible(on && now >= act.turn)
+      .setScale(open, Math.max(1, open))
+      .setPosition(rest.x, rest.y);
+  });
+  // The gold glow as the new face comes up.
+  ring(draw, rect, act.turn, act.turn + 500, GOLD);
+  ring(draw, rect, act.turn + 220, act.turn + 800, GOLD);
+}
+
+/** The marker itself: a round token wearing its bearer's picture, no card picturing the marker alone. */
+function glide(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "glide" }>): void {
+  const from = draw.was(act.from) ?? draw.now(act.from);
+  const to = draw.now(act.card) ?? draw.was(act.card);
+  if (!from || !to || draw.still) return;
+  const size = Math.max(24, Math.min(48, to.height * 0.25));
+  const box = draw.disc(act.bearer, size).setDepth(960);
+  const a = centerOf(from);
+  const b = centerOf(to);
+  const lift = Math.max(60, Math.hypot(b.x - a.x, b.y - a.y) * 0.3);
+  draw.place((now) => {
+    const p = easeBoth(span(now, act.start, act.land));
+    const at = between(a, b, p);
+    box
+      .setVisible(now >= act.start && now < act.end)
+      .setPosition(at.x, Math.max(draw.window.y + size, at.y - Math.sin(Math.PI * p) * lift))
+      .setAlpha(1 - span(now, act.land, act.end));
+  });
+  ring(draw, to, act.land, act.land + 420, signal.cost.hex);
+}

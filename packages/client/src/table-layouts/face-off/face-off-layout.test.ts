@@ -15,6 +15,7 @@ import {
   type LayoutOptions,
   type Rect,
 } from "../../view/layout.js";
+import { looseEnemiesLayout } from "../../view/loose-enemies.js";
 import { LOOSE_PLAY_FLOOR } from "../../view/loose-play-area.js";
 import { splitMissionArea } from "../../view/mission-area-layout.js";
 import { logDockWidthFor } from "../../view/log-dock.js";
@@ -43,6 +44,9 @@ beforeEach(async () => {
   expect(await chooseTableLayout("face-off")).toBe("face-off");
 });
 afterEach(() => chooseTableLayout(DEFAULT_TABLE_LAYOUT_ID));
+
+/** At the standard size a play area this tall takes two rows, which larger cards give up. */
+const TWO_ROWS_FROM = LOOSE_PLAY_FLOOR * 2;
 
 /** The phase docks along the foot on an upright tablet alone. */
 const CASES: Readonly<Record<string, LayoutOptions>> = {
@@ -122,13 +126,35 @@ describe.each(Object.entries(SCREENS))("on a %s", (_screen, viewport) => {
     expect(width / playSheetColumns(formFactor, playSheet!.width)).toBeGreaterThan((LOOSE_PLAY_FLOOR * 5) / 7);
   });
 
-  it("keeps the table still at larger cards, whose rows scroll instead", () => {
-    expect(boardLayout(viewport, { playerCount: 1, cardScale: 1.5 }).maxScroll).toBe(0);
+  it("takes no height from any row for larger cards, and keeps every minion in its row", () => {
+    const usual = boardLayout(viewport, { playerCount: 1 });
+    for (const cardScale of [1.25, 1.5, 2]) {
+      const large = boardLayout(viewport, { playerCount: 1, cardScale });
+      for (const zone of ["threat", "enemies", "playArea"] as const)
+        if (zone !== "playArea" || usual.zones.playArea!.height < TWO_ROWS_FROM)
+          expect(large.zones[zone]!.height, zone).toBeGreaterThanOrEqual(usual.zones[zone]!.height);
+      expect(large.maxScroll).toBe(usual.maxScroll);
+      const zone = large.zones.enemies!;
+      for (const minions of [1, 2, 4, 6])
+        for (const slot of looseEnemiesLayout({
+          rect: zone,
+          villain: null,
+          hasVillain: false,
+          otherVillains: 0,
+          environments: 0,
+          attachments: 0,
+          minions,
+          chipRoom: 26,
+          standard: { rect: usual.zones.enemies!, villain: null },
+        }).minions)
+          expect(slot.y + slot.height).toBeLessThanOrEqual(zone.y + zone.height + 1);
+    }
   });
 });
 
 describe("the villain phase", () => {
   it.each([
+    [960, 600],
     [1024, 768],
     [1140, 800],
     [1180, 820],

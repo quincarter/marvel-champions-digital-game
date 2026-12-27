@@ -7,6 +7,7 @@
  * until the rail reaches them (the QA of 2026-10-15: the board showed round 2 and "Your turn" over round 1's step 2).
  */
 import {
+  cardOf,
   locateCard,
   type GameEvent,
   type GameOutcome,
@@ -16,6 +17,8 @@ import {
   type PlayerId,
 } from "@mc/engine";
 import { t } from "../i18n/translate.js";
+import { WHEEL_TRAIT } from "./loose-campaign-table.js";
+import { COUNTDOWN_COUNTERS, REPLACING_PLACES } from "./loose-kind-table.js";
 import { carrySchemePeaks } from "./scheme-peak-threat.js";
 import { revealOf } from "./villain-phase-reveal.js";
 import { dealtByBeat, VILLAIN_STEPS, type Walkthrough } from "./villain-walkthrough.js";
@@ -186,6 +189,74 @@ export function withFacedownHeld(game: GameState, facedown: readonly FacedownCar
     }),
   });
 }
+
+/**
+ * `game`, a table of the replay, without what has already happened to it in all but name: a card whose countdown is at
+ * zero, and the older of two places that always replace each other (two shows, or two of `REPLACING_PLACES`). The
+ * engine records the table before its own discard of either, and the table would show the card back after it was seen
+ * to go, or hold both a step before one leaves. A view of the state only.
+ */
+export function withSpentDiscarded(game: GameState): GameState {
+  let shown = spentDiscarded.get(game);
+  if (!shown) spentDiscarded.set(game, (shown = discardSpent(game)));
+  return shown;
+}
+
+/** One view a table, so that a redraw of the same table draws the same object. */
+const spentDiscarded = new WeakMap<GameState, GameState>();
+
+function discardSpent(game: GameState): GameState {
+  const inPlay = [...game.villainArea, ...game.players.flatMap((player) => player.playArea)];
+  const replaced = [
+    inPlay.filter((id) => REPLACING_PLACES.has(cardOf(game, id)?.id ?? "")),
+    inPlay.filter((id) => {
+      const card = cardOf(game, id);
+      return card?.type === "environment" && card.traits.some((each) => each === WHEEL_TRAIT);
+    }),
+  ];
+  const spent = inPlay.filter((id) =>
+    Object.entries(game.instances[id]?.counters ?? {}).some(([name, count]) => {
+      const rule = COUNTDOWN_COUNTERS[name];
+      return rule !== undefined && rule.fillsAt === undefined && count === 0;
+    }),
+  );
+  // The newest lies last where it was put.
+  const gone = new Set([...replaced.flatMap((places) => places.slice(0, -1)), ...spent]);
+  if (gone.size === 0) return game;
+  const keep = (list: readonly InstanceId[]): readonly InstanceId[] => list.filter((id) => !gone.has(id));
+  const encounterDecks = { ...game.encounterDecks };
+  for (const id of gone) {
+    const home = game.instances[id]?.home;
+    const deckId = home?.kind === "encounterDeck" ? home.deckId : Object.keys(encounterDecks)[0]!;
+    const piles = encounterDecks[deckId];
+    if (piles) encounterDecks[deckId] = { ...piles, discard: [id, ...piles.discard] };
+  }
+  return carrySchemePeaks(game, {
+    ...game,
+    encounterDecks,
+    villainArea: keep(game.villainArea),
+    players: game.players.map((player) => ({ ...player, playArea: keep(player.playArea) })),
+  });
+}
+
+/**
+ * `game`, a table of the replay, with the character just declared as a defender already exhausted, as it is in
+ * `live`: the replay records the table that shows it a beat later, after the attack's line is drawn.
+ */
+export function withDeclaredDefender(game: GameState, live: GameState, defender: InstanceId | null): GameState {
+  const instance = defender ? game.instances[defender] : undefined;
+  if (!instance || instance.exhausted || !live.instances[instance.instanceId]?.exhausted) return game;
+  const known = declared.get(game);
+  if (known?.defender === defender) return known.shown;
+  const shown = carrySchemePeaks(game, {
+    ...game,
+    instances: { ...game.instances, [instance.instanceId]: { ...instance, exhausted: true } },
+  });
+  declared.set(game, { defender: instance.instanceId, shown });
+  return shown;
+}
+
+const declared = new WeakMap<GameState, { readonly defender: InstanceId; readonly shown: GameState }>();
 
 /** Whether a finished game's outcome screen may replace the rail: every beat has been shown (or there is nothing to show). */
 export const outcomeReleasable = (revealed: number, total: number): boolean => revealed >= total;

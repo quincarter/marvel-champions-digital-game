@@ -116,7 +116,7 @@
  * work identically either way.
  */
 
-import { GlyphHints } from "../ui/glyph-hints.js";
+import { GlyphHints, specsForShortcuts } from "../ui/glyph-hints.js";
 import type { VillainPhaseSeed } from "../engine/host.js";
 import { clearVillainPhaseMarker, seedVersionOf, walkthroughFromSeed } from "../view/villain-phase-resume.js";
 import type { GlyphGround } from "../ui/input-glyph.js";
@@ -187,7 +187,12 @@ import {
   tableHoldOf,
 } from "../view/villain-replay.js";
 import type { VillainMotionPlan } from "../view/loose-villain-motion.js";
-import { dockAsksInterrupt, stepPanelLayout, type StepPanelShape } from "../view/loose-villain-panel-layout.js";
+import {
+  dockAsksInterrupt,
+  stepPanelFits,
+  stepPanelLayout,
+  type StepPanelShape,
+} from "../view/loose-villain-panel-layout.js";
 import { choiceHeaderText } from "../view/choice-source.js";
 import { drawStepPanel, type StepPanelAnswer, type StepPanelModel } from "../ui/loose-villain-panel.js";
 import type { VillainCardMark } from "../ui/loose-villain-mark.js";
@@ -200,11 +205,12 @@ import {
 } from "../view/loose-villain-words.js";
 import {
   stepPanelContent,
+  stepPanelNeedsOf,
   type StepAction,
   type StepAnswer,
   type StepFacts,
 } from "../view/loose-villain-panel-model.js";
-import { motionStep, planVillainMotion, resolvedBetween } from "../view/loose-villain-motion.js";
+import { defenseBetween, motionStep, planVillainMotion, resolvedBetween } from "../view/loose-villain-motion.js";
 import {
   activationHeadline,
   activationHiddenFace,
@@ -590,6 +596,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   #flipTimer: Phaser.Time.TimerEvent | null = null;
   /** Where this draw docked the open decision's sheet (#231), published to the sheet once the draw is done. */
   #decisionDock: Rect | null = null;
+  /** The interrupt window the player sent to the full screen with "All details": what the step panel had cut. */
+  #detailsFor: string | null = null;
   /** Defend decisions the player sent to the full-screen sheet (EXPAND) instead of the docked panel. */
   #expanded = new Set<string>();
   /** The decisions the player sent to the full-screen sheet with EXPAND (not ones too big for the dock): COLLAPSE brings them back. */
@@ -649,6 +657,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#spotlightTimer = null;
     this.#flip = null;
     this.#flipTimer = null;
+    this.#detailsFor = null;
     this.#expanded = new Set();
     this.#userExpanded = new Set();
     this.#defendPick = null;
@@ -1743,6 +1752,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
           if (this.#flipGate() !== null || this.#flipTurning() !== null) return;
           // A boost card is in the spotlight (#1388): the phase carries on once it has played.
           if (this.#spotlight !== null) return;
+          // A defender's word is read before the next beat: a boost card's spotlight would dim the table under it.
+          if (this.#boardScene()?.villainWordRemaining) return;
           // A card Flip Encounter Card just turned over starts its spotlight here if no redraw has yet: the tick never
           // moves past a reveal before its spotlight has had its turn (#1531).
           this.#startSpotlight();
@@ -2145,7 +2156,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (spot.kind === "boost") {
       const target = this.#spotlightTarget(spot, state.game);
       debug({ ...spot, name, targetRect: target, inspectRect });
-      inspect = drawBoostSpotlight(this, {
+      const drawn = drawBoostSpotlight(this, {
         spotlight: spot,
         art,
         name,
@@ -2155,7 +2166,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         timing: timing as SpotlightTiming,
         onContinue: () => this.#continueSpotlight(),
         onInspect: () => this.#inspectSpotlight(),
-      }).inspect;
+      });
+      inspect = drawn.inspect;
+      this.#hintSpotlight(drawn.prompt, drawn.words);
     } else {
       const pile = this.#encounterPile(spot);
       const encounterTiming = timing as EncounterTiming;
@@ -2174,7 +2187,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         hover: () => this.#hover?.shownKey ?? null,
         inspectRect,
       });
-      inspect = drawEncounterSpotlight(this, {
+      const drawn = drawEncounterSpotlight(this, {
         spotlight: spot,
         art,
         name,
@@ -2185,7 +2198,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         timing: encounterTiming,
         onPress: () => this.#continueSpotlight(),
         onInspect: () => this.#inspectSpotlight(),
-      }).inspect;
+      });
+      inspect = drawn.inspect;
+      this.#hintSpotlight(drawn.prompt, drawn.words);
     }
     // The keys and the pad reach only the spotlight while it plays: Enter / A / Start (its one stop, the primary) and
     // Esc / B skip it. The panel's own stops, picks and toggles come back with the redraw that ends it.
@@ -2195,6 +2210,16 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#route?.set(
       ["spotlight"],
       new Map([["spotlight", { rect: { x: 0, y: 0, width, height }, activate: () => this.#continueSpotlight() }]]),
+    );
+  }
+
+  /** The pad's A beside a spotlight's prompt, on its plate and fading with it: the words speak of a tap or a click. */
+  #hintSpotlight(prompt: Rect, words: Phaser.GameObjects.Container): void {
+    this.#hints.custom(
+      (set, snapshot) => (set === "pad" ? specsForShortcuts(["activate"], snapshot) : null),
+      18,
+      ({ width }) => ({ x: prompt.x - width - 8, y: prompt.y + prompt.height / 2 }),
+      { into: words },
     );
   }
 
@@ -2322,6 +2347,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       floats: beats.slice(from, to).flatMap((beat) => beat.floats ?? []),
       dealt: facedownAt(to).filter((card) => !dealtBefore.has(card.instanceId)),
       opening: from === 0,
+      defense: defenseBetween(beats, from, to),
       // A catch-up (Skip, reduced motion's jump from stop to stop) moves nothing, and fades what it passed.
       still: appSession().settings.reducedMotion || to - from > MOST_BEATS_MOVED,
     });
@@ -2372,6 +2398,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#secondaryStop = null;
     this.#padPeek = null;
     this.#padExpand = null;
+    // "All details" was asked of one question; another, or that one taken back, starts in the dock again.
+    if (this.#detailsFor !== (game.pendingChoice?.choiceId ?? null)) this.#detailsFor = null;
     destroyChildren(this);
 
     const { width, height } = this.scale.gameSize;
@@ -2456,19 +2484,29 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         pausedInline?.length ?? 0,
         costWarning,
       );
-    const steps = pausedInline !== null && loose && docking === "band";
+    // On loose cards the step panel answers it, and "All details" leaves it. A guided lesson keeps the dock: its words
+    // point at it.
+    const stepsAsk = pausedInline !== null && loose && !this.#guideActive();
+    const detailed = stepsAsk && this.#detailsFor !== null;
+    const steps = stepsAsk && docking === "band";
     const openGrow = openDockGrow(viewport);
-    const openForInterrupt = steps && !asksAt(0) && asksAt(openGrow);
+    const openForInterrupt = steps && !detailed && !asksAt(0) && asksAt(openGrow);
+    const besideHolds =
+      !stepsAsk ||
+      !dockPanel ||
+      stepPanelFits("side", dockPanel, { choices: pausedInline.length > 1 ? pausedInline.length : 0, second: true });
     const fits = steps
-      ? asksAt(0) || openForInterrupt
+      ? !detailed && (asksAt(0) || openForInterrupt)
       : !dockPanel ||
-        dockHoldsInterrupt(docking === "band" ? "band" : "rail", {
-          panel: dockPanel,
-          revealing: false,
-          interruptOptions: pausedInline?.length ?? 0,
-          interruptWarning: costWarning !== null,
-          cardScale: cardSizeFactor(settings.cardSize),
-        });
+        (!detailed &&
+          besideHolds &&
+          dockHoldsInterrupt(docking === "band" ? "band" : "rail", {
+            panel: dockPanel,
+            revealing: false,
+            interruptOptions: pausedInline?.length ?? 0,
+            interruptWarning: costWarning !== null,
+            cardScale: cardSizeFactor(settings.cardSize),
+          }));
     const kind = fits ? docking : "full";
     this.#dockTooLow = !fits;
     // The interrupts are on screen, so a hidden phase is back, as it is when the dock has room for them.
@@ -2649,7 +2687,32 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         }),
       );
     }
-    fitText(title, Math.min(layout.title.width, (logRect ?? layout.skip).x - 12 - layout.title.x), phone ? 22 : 34);
+    // "All details" on loose cards brought the phase full screen; the same words' opposite takes it back to the table.
+    const backRect: Rect | null =
+      this.#detailsFor === null
+        ? null
+        : { x: (logRect ?? layout.skip).x - 8 - 96, y: layout.skip.y, width: 96, height: layout.skip.height };
+    const back = (): void => {
+      this.#detailsFor = null;
+      this.#draw();
+    };
+    if (backRect) {
+      this.#pushHinted(
+        ["expand"],
+        "ink",
+        null,
+        new McButton(this, {
+          kind: "onInk",
+          label: t("villain.steps.less"),
+          type: typeRole.label,
+          rect: backRect,
+          onClick: back,
+        }),
+      );
+      this.#padExpand = back;
+    }
+    const titleEnd = (backRect ?? logRect ?? layout.skip).x - 12;
+    fitText(title, Math.min(layout.title.width, titleEnd - layout.title.x), phone ? 22 : 34);
 
     label(
       this,
@@ -2678,6 +2741,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
 
     const stops = new Map<string, FocusStop>([["skip", { rect: layout.skip, activate: () => this.#skip() }]]);
     if (logRect) stops.set("log", { rect: logRect, activate: () => this.toggleLog() });
+    if (backRect) stops.set("expand", { rect: backRect, activate: back });
     let finished: boolean;
 
     if (inline) {
@@ -2757,6 +2821,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
           inline?.map((o) => o.optionId) ?? [],
           guideStrip ? { hasPrimary: Boolean(guideStrip.onPrimary) } : undefined,
         ),
+        "expand",
         "log",
       ],
       stops,
@@ -4586,14 +4651,24 @@ export class VillainPhaseOverlay extends Phaser.Scene {
             glyph: "expand",
             onPress: () => this.#toggleDock(),
           }
-        : undefined;
+        : inline && choice
+          ? {
+              key: "expand",
+              label: t("villain.steps.details"),
+              always: false,
+              glyph: "expand",
+              onPress: () => {
+                this.#detailsFor = choice.choiceId;
+                this.#draw();
+              },
+            }
+          : undefined;
 
-    const layout = stepPanelLayout(shape, panel, { choices: choices.length, second: second !== null });
+    const layout = stepPanelLayout(shape, panel, stepPanelNeedsOf(content));
     addPressShield(this, panel);
     const panelsFrom = this.children.list.length;
     const hide = (): void => this.#setHidden(true);
     this.#padPeek = hide;
-    if (details) this.#padExpand = details.onPress;
     const draws = this.#endOfTurnText(game, viewer);
     const beats = reveal.steps.flatMap((step) => step.beats.map((beat) => beat.text));
     // The newest beat is left out of the log only where the words above already say it (#1342).
@@ -4639,15 +4714,17 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       onInspect: (instanceId) => this.scene.launch(SCENES.inspect, { instanceId }),
       buttons: this.#buttons,
       hint: (button, ids, ground, primaryHint, enabled) =>
-        this.#hintButton(button, ids, ground ?? "ink", primaryHint ?? null, enabled ?? true),
-      hintSecondary: (button, stop) => this.#hintSecondary(button, stop),
+        this.#hintButton(button, ids, ground ?? "ink", primaryHint ?? null, enabled ?? true, true),
+      hintSecondary: (button, stop) => this.#hintSecondary(button, stop, true),
     });
+    if (details && stops.has(details.key)) this.#padExpand = details.onPress;
     choices.forEach((entry, index) => {
       const rect = layout.choices[index];
       if (!rect || !choice) return;
       const optionId = entry.key.slice(entry.key.indexOf(":") + 1);
       const slot = choice.options.findIndex((o) => o.optionId === optionId);
-      if (slot >= 0) this.#registerPick(slot, rect, entry.onPress);
+      // Beside the table the glyph rides the button's top edge; the dock has only 4 px of gap above it.
+      if (slot >= 0) this.#registerPick(slot, rect, entry.onPress, shape === "side" ? rect.y : rect.y + 5);
     });
     this.#route?.set(
       [
@@ -5134,6 +5211,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     ground: GlyphGround,
     primary: string | null = null,
     enabled = true,
+    onEdge = false,
   ): void {
     // Only a primary that can be pressed is what A and Start press: a greyed Confirm leaves them to the rest of the screen.
     if (primary !== null && enabled) this.#primaryStop = primary;
@@ -5144,8 +5222,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       ids,
       ground,
       primary === null
-        ? {}
+        ? { onEdge }
         : {
+            onEdge,
             // A / Enter while it is what they would press; with a control focused A presses that, so a pad shows Start,
             // which presses the primary from anywhere (`FocusRoute#pressPrimary`).
             idsNow: (set) =>
@@ -5158,15 +5237,21 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     );
   }
 
-  /** A direct-pick combo (`view/pick-assign.ts`) for the option at `slot`, its glyph at the right end of `row`. */
-  #registerPick(slot: number, row: Rect, tap: () => void): void {
+  /**
+   * A direct-pick combo (`view/pick-assign.ts`) for the option at `slot`, its glyph at the right end of `row`.
+   * `centreY` puts it elsewhere than the row's middle, for a button whose words fill it.
+   */
+  #registerPick(slot: number, row: Rect, tap: () => void, centreY?: number): void {
     if (slot < 0 || padPickBinding(slot) === null) return;
     this.#pickTaps.set(slot, tap);
     this.#hints.custom(
       (set, snapshot, _layer, held) =>
         set === "pad" ? pickGlyphSpecs(slot, snapshot.state, snapshot.settings, held) : null,
       18,
-      ({ width, height }) => ({ x: row.x + row.width - width - 2, y: row.y + Math.max(row.height, height) / 2 }),
+      ({ width, height }) => ({
+        x: row.x + row.width - width - 2,
+        y: centreY ?? row.y + Math.max(row.height, height) / 2,
+      }),
       { ground: "ink" },
     );
   }
@@ -5175,11 +5260,11 @@ export class VillainPhaseOverlay extends Phaser.Scene {
    * The panel's second answer (Let it resolve, Full log): X on a pad, G on the keyboard (the `guide` shortcut, which this
    * screen has no other use for). It presses `stop` wherever focus is.
    */
-  #hintSecondary(button: McButton, stop: string): void {
+  #hintSecondary(button: McButton, stop: string, onEdge = false): void {
     this.#secondaryStop = stop;
     const { width, height } = this.scale.gameSize;
     if (!glyphsFitFormFactor(formFactorFor(width, height))) return;
-    this.#hints.button(button, ["guide"], "ink");
+    this.#hints.button(button, ["guide"], "ink", { onEdge });
   }
 
   /** Returns true when the phase is over and Continue is showing. */

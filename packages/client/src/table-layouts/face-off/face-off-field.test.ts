@@ -47,7 +47,7 @@ describe("the ground under the two sides", () => {
   it.each([
     ["alone", 1440, 900, {}],
     ["beside a docked phase", 1440, 900, { villainDock: 440 }],
-    ["squeezed to the upright shape", 1024, 768, { villainDock: 440 }],
+    ["squeezed to the upright shape", 1024, 768, { villainDock: 520 }],
     ["on an upright tablet", 820, 1180, {}],
     ["under the hand while the log is open", 820, 1180, { activeTab: "log" }],
   ] as const)("is blue from your edge and red to the villain's, meeting halfway: %s", (_name, width, height, more) => {

@@ -51,3 +51,12 @@ describe("the times of a table being set", () => {
     expect(plan.total).toBe(endOf(plan.token));
   });
 });
+
+describe("a campaign game's table", () => {
+  it("drops its cards 55 ms apart, after the slower roll", () => {
+    const plan = openingPlan({ groundMs: 2050, held: 0, lands: 6, cards: 6, campaign: true });
+    expect(plan.lands.map((span) => span.start - plan.lands[0]!.start)).toEqual([0, 55, 110, 165, 220, 275]);
+    expect(plan.lands[0]!.start).toBe(1900);
+    expect(plan.cues.some((cue) => cue.name === "card-held-up")).toBe(false);
+  });
+});

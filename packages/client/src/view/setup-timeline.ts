@@ -38,6 +38,11 @@ export const SETUP_TIMING = {
   /** A pile or card dropping into its place, and the gap between two. */
   land: 340,
   landGap: 90,
+  /** A campaign game's table: nothing is held up, and what drops in comes close together. */
+  campaignLand: 380,
+  campaignLandGap: 55,
+  /** How long before its slower mats are down the first of them drops. */
+  campaignOverlap: 150,
   /** A card dealt from the deck into the hand. */
   deal: 520,
   dealGap: 125,
@@ -81,9 +86,13 @@ export function openingPlan(input: {
   readonly held: number;
   readonly lands: number;
   readonly cards: number;
+  /** A game of a campaign: its cards drop in close together once its own mat is down. */
+  readonly campaign?: boolean;
 }): OpeningPlan {
-  const T = SETUP_TIMING;
-  const first = Math.max(T.lead, input.groundMs - 100);
+  const T = input.campaign
+    ? { ...SETUP_TIMING, land: SETUP_TIMING.campaignLand, landGap: SETUP_TIMING.campaignLandGap }
+    : SETUP_TIMING;
+  const first = Math.max(T.lead, input.groundMs - (input.campaign ? T.campaignOverlap : 100));
   // What comes after the held cards takes the same time however long each is held: it is taken off the cap first.
   const landing = input.lands > 0 ? (input.lands - 1) * T.landGap + T.land : 0;
   const dealing = input.cards > 0 ? T.lead + (input.cards - 1) * T.dealGap + T.deal : 0;

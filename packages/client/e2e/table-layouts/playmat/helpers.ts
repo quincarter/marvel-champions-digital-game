@@ -1,6 +1,9 @@
 import { expect, type Page } from "@playwright/test";
 import { focusRect, isSceneUp, settle, waitFor, zoneRect } from "../../helpers.js";
 import { answerChoice, declineMulligans, gameFacts, openApp, startGame, type Rect } from "../../wave6-helpers-b.js";
+import { focusedKey, keepLayoutIn } from "../layout-helpers.js";
+
+export { focusedKey, rectOf } from "../layout-helpers.js";
 
 export { cast, centre, expectOnScreen } from "../shared.js";
 
@@ -9,17 +12,7 @@ export const LAYOUT = "playmat";
 export const HERO_DECK = "core-spider-man-justice";
 
 /** Every visit opens with this layout already chosen in Settings, whatever else the app has saved there. */
-export const keepLayout = (page: Page) =>
-  page.addInitScript((tableLayout) => {
-    const settings = JSON.parse(localStorage.getItem("mc-settings") ?? "{}") as object;
-    localStorage.setItem("mc-settings", JSON.stringify({ ...settings, tableLayout }));
-  }, LAYOUT);
-
-export async function rectOf(page: Page, zone: string): Promise<Rect> {
-  const rect = await zoneRect(page, zone);
-  if (!rect) throw new Error(`the table has no ${zone}`);
-  return rect;
-}
+export const keepLayout = (page: Page) => keepLayoutIn(page, LAYOUT);
 
 /** Waits until the table drawn is this layout's: only it gives the villain a spot of his own. */
 export const laidOut = (page: Page) => waitFor(() => zoneRect(page, "villain"), "the table of this layout", 30_000);
@@ -42,12 +35,6 @@ export async function openGame(page: Page, query = "unlock=all", seed = 7): Prom
   await openApp(page, query);
   await newGame(page, "rhino", seed);
 }
-
-/** The key of the stop with the focus ring, "" with none. */
-export const focusedKey = (page: Page) =>
-  page.evaluate(
-    () => (window as unknown as { __mcBoardDebug: { focusedKey(): string | null } }).__mcBoardDebug.focusedKey() ?? "",
-  );
 
 export interface Flight {
   readonly running: boolean;

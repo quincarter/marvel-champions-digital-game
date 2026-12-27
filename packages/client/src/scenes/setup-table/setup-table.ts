@@ -677,7 +677,9 @@ export class SetupTable {
       })),
       { id: model.me.instanceId, art: model.me.art, name: model.me.name, parts: ["me"] },
     ] as const;
-    const held = candidates.flatMap((card) => {
+    // A campaign game holds no card up: its mat rolls out slowly and the cards drop straight in.
+    const campaign = appSession().store.state.config?.campaign !== undefined;
+    const held = (campaign ? [] : candidates).flatMap((card) => {
       const rect = at(card.id);
       if (!rect) return [];
       // Held up it keeps a card's proportions, also where it lands as a small tile or a wide one.
@@ -698,7 +700,7 @@ export class SetupTable {
     const groundMs = (motion.groundMs ??= setting.durationMs);
     const shape = `${model.perspectiveId} ${held.length} ${landing.length} ${slots.length}`;
     const plan = planned(motion, shape, () =>
-      openingPlan({ groundMs, held: held.length, lands: landing.length, cards: slots.length }),
+      openingPlan({ groundMs, held: held.length, lands: landing.length, cards: slots.length, campaign }),
     );
 
     const ghosts = held.map((card) => {
