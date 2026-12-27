@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from "vitest";
 import type { Rect } from "./layout.js";
-import { lineStep, spatialPick, spatialStep } from "./spatial-nav.js";
+import { pageStep, spatialPick, spatialStep } from "./spatial-nav.js";
 
 const rect = (x: number, y: number, width = 100, height = 40): Rect => ({ x, y, width, height });
 
@@ -110,25 +110,39 @@ describe("spatialPick", () => {
   });
 });
 
-describe("lineStep", () => {
-  // Settings: a row of options at the right, under a full-width switch row whose middle is to their left.
-  const rects = new Map([
-    ["switch", rect(0, 0, 1000, 60)],
-    ["a", rect(600, 80, 100, 44)],
-    ["b", rect(700, 80, 100, 44)],
-    ["tall", rect(800, 60, 100, 90)],
+describe("pageStep", () => {
+  // Settings scrolled by 200: the tabs at 60 to 100, the page seen from 100 to 400, two rows gone behind the tabs.
+  const page = rect(0, 100, 1000, 300);
+  const stops = new Map([
+    ["tab:a", { rect: rect(0, 60), view: null }],
+    ["tab:b", { rect: rect(500, 60), view: null }],
+    ["gone", { rect: rect(0, 0, 1000, 30), view: page }],
+    ["behind", { rect: rect(0, 40, 1000, 55), view: page }],
+    ["fit", { rect: rect(600, 125), view: page }],
+    ["large", { rect: rect(700, 125), view: page }],
+    ["switch", { rect: rect(0, 190, 1000, 60), view: page }],
+    ["far:1", { rect: rect(600, 900), view: page }],
+    ["far:2", { rect: rect(700, 900), view: page }],
   ]);
-  const step = (from: string, by: -1 | 1) => lineStep([...rects.keys()], (key) => rects.get(key), from, by);
+  const step = (from: string, direction: "up" | "down" | "left" | "right") =>
+    pageStep([...stops.keys()], (key) => stops.get(key), from, direction);
 
-  test("steps to the neighbour on the same line, whatever its height", () => {
-    expect(step("a", 1)).toBe("b");
-    expect(step("b", 1)).toBe("tall");
-    expect(step("b", -1)).toBe("a");
+  test("Up goes to the row hidden behind the tabs, not to the tab that touches the page, and leaves at the top", () => {
+    expect(step("fit", "up")).toBe("behind");
+    expect(step("behind", "up")).toBe("gone");
+    expect(step("switch", "down")).toBe("far:1");
+    expect(step("tab:a", "down")).toBe("switch");
   });
 
-  test("ends with the line instead of taking a stop above or below it", () => {
-    expect(step("a", -1)).toBeNull();
-    expect(step("tall", 1)).toBeNull();
-    expect(step("switch", 1)).toBeNull();
+  test("Left and Right end with the line, and a row hidden behind the tabs is not beside them", () => {
+    expect(step("fit", "right")).toBe("large");
+    expect(step("fit", "left")).toBeNull();
+    expect(step("tab:a", "right")).toBe("tab:b");
+    expect(step("tab:b", "right")).toBeNull();
+  });
+
+  test("an option scrolled out of sight still steps along its own row", () => {
+    expect(step("far:1", "right")).toBe("far:2");
+    expect(step("far:1", "left")).toBeNull();
   });
 });

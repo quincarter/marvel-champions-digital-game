@@ -43,6 +43,13 @@ describe("mc-hint-button", () => {
     await el.updateComplete;
     expect(el.shadowRoot!.querySelector("mc-glyph")).toBeNull();
     expect(room()).toBe(held);
+    // The hints switched off altogether: the room goes, and does not come back by itself.
+    el.steady = false;
+    await el.updateComplete;
+    expect(room()).toBe(0);
+    el.steady = true;
+    await el.updateComplete;
+    expect(room()).toBe(0);
   });
 
   it("draws the glyph beside the word and keeps the word clear of it", async () => {

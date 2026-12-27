@@ -478,6 +478,19 @@ export function attachmentChipDamageTag(chip: AttachmentChip): string | null {
   return damage === null ? null : `${damage} dmg`;
 }
 
+export interface SchemeIconCount {
+  readonly icon: "hazard" | "acceleration" | "crisis";
+  readonly count: number;
+}
+
+function schemeIconsOf(state: GameState, deps: EngineDeps, id: InstanceId): Pick<SchemePanel, "icons"> {
+  const icons = (["hazard", "acceleration", "crisis"] as const).flatMap((icon) => {
+    const count = iconsOn(state, deps, id, icon);
+    return count > 0 ? [{ icon, count }] : [];
+  });
+  return icons.length > 0 ? { icons } : {};
+}
+
 export interface SchemePanel {
   readonly instanceId: InstanceId;
   readonly name: string;
@@ -510,6 +523,8 @@ export interface SchemePanel {
    */
   readonly areaLabel?: string | null;
   readonly crisis: boolean;
+  /** The icons the scheme card shows now, printed and gained (the engine's count); absent with none. */
+  readonly icons?: readonly SchemeIconCount[];
   readonly accelerationTokens: number;
   /** A main scheme's step-one threat and its sources (issue #765); absent on a side scheme. */
   readonly perRound?: PerRoundThreat | null;
@@ -2025,6 +2040,7 @@ export function schemePanel(state: GameState, id: InstanceId, deps: EngineDeps, 
       // Crisis is a printed (or gained) icon in the threat box (RRG "Crisis Icon"), not a keyword; `iconsOn` reads
       // 0 while the scheme's text box is blanked.
       crisis: iconsOn(state, deps, id, "crisis") > 0,
+      ...schemeIconsOf(state, deps, id),
       accelerationTokens: accel,
       perRound,
       tuckedCount: instance.tucked.length,
@@ -2068,6 +2084,7 @@ export function schemePanel(state: GameState, id: InstanceId, deps: EngineDeps, 
     isMain: false,
     areaLabel: areaLabelOf(state, id),
     crisis,
+    ...schemeIconsOf(state, deps, id),
     accelerationTokens: 0,
     tuckedCount: instance.tucked.length,
     ...schemeTuckFields(state, id, deps, null),

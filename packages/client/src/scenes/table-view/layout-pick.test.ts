@@ -6,8 +6,8 @@ const app = vi.hoisted(() => ({ settings: { tableLayout: "a" } }));
 vi.mock("../../session.js", () => ({ appSession: () => app }));
 
 const loads = vi.hoisted(() => new Map<string, () => Promise<unknown>>());
-vi.mock("../../table-layouts/index.js", () => ({
-  TABLE_LAYOUTS: [],
+vi.mock("../../table-layouts/index.js", async (original) => ({
+  ...(await original<typeof import("../../table-layouts/index.js")>()),
   tableLayoutEntry: (id: string) => ({ id, load: loads.get(id)! }) as unknown as TableLayoutEntry,
 }));
 
@@ -26,13 +26,13 @@ describe("picking a layout", () => {
     loads.set("b", offline);
     await layout.pick("b");
     expect(app.settings.tableLayout).toBe("a");
-    expect(layout.problem).toBeTruthy();
+    expect(layout.note).toBeTruthy();
     expect(changed).toHaveBeenCalledTimes(1);
 
     loads.set("b", there);
     await layout.pick("b");
     expect(app.settings.tableLayout).toBe("b");
-    expect(layout.problem).toBeNull();
+    expect(layout.note).toBeNull();
   });
 
   it("asks for the switch again when the saved layout is picked, which may not be the one on the table", async () => {
@@ -54,5 +54,25 @@ describe("picking a layout", () => {
     arrive();
     await slow;
     expect(app.settings.tableLayout).toBe("fast");
+  });
+
+  it("says that a slow download is under way, in place of an older failure", async () => {
+    vi.useFakeTimers();
+    const changed = vi.fn();
+    const layout = new LayoutPick(changed);
+    loads.set("b", offline);
+    await layout.pick("b");
+    const failed = layout.note;
+    let arrive = (): void => {};
+    loads.set("b", () => new Promise((resolve) => (arrive = () => resolve({}))));
+    const picking = layout.pick("b");
+    vi.advanceTimersByTime(1000);
+    expect(changed).toHaveBeenCalledTimes(2);
+    expect(layout.note).toBeTruthy();
+    expect(layout.note).not.toBe(failed);
+    arrive();
+    await picking;
+    expect(layout.note).toBeNull();
+    vi.useRealTimers();
   });
 });

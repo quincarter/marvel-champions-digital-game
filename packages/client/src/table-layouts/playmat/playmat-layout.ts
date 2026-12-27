@@ -5,7 +5,8 @@
 
 import type { FormFactor } from "../../view/layout.js";
 import type { TableLayout } from "../table-layout.js";
-import { drawMat, HERO_INKS, VILLAIN_INKS } from "./mats.js";
+import { matFor } from "./mat-art.js";
+import { drawMat, freeMats } from "./mats.js";
 import { matRects, tallZones, wideZones } from "./playmat-zones.js";
 
 const isPhone = (formFactor: FormFactor): boolean => formFactor === "phone" || formFactor === "phoneLandscape";
@@ -17,11 +18,13 @@ export const playmatLayout = (onPhone: TableLayout): TableLayout => ({
       : input.formFactor === "tabletPortrait"
         ? tallZones(input)
         : wideZones(input),
-  drawGround(scene, layout, area) {
-    if (isPhone(layout.formFactor)) return onPhone.drawGround?.(scene, layout, area);
+  drawGround(scene, layout, area, cast) {
+    if (isPhone(layout.formFactor)) return onPhone.drawGround?.(scene, layout, area, cast);
     const mats = matRects(layout);
-    if (mats.villain) drawMat(scene, mats.villain, area, VILLAIN_INKS);
-    if (mats.hero) drawMat(scene, mats.hero, area, HERO_INKS);
+    const still = cast?.still ?? true;
+    if (mats.villain) drawMat(scene, mats.villain, area, "villain", matFor("villain", cast?.villain ?? null), still);
+    if (mats.hero) drawMat(scene, mats.hero, area, "hero", matFor("hero", cast?.hero ?? null), still);
   },
+  leave: freeMats,
   enter: (scene, layout, parts) => onPhone.enter?.(scene, layout, parts) ?? ((): void => {}),
 });

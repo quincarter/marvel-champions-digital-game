@@ -17,7 +17,7 @@ import type { CardArt } from "../../art/card-art.js";
 import type { GlyphHints } from "../../ui/glyph-hints.js";
 import type { McButton, McSelectionRing } from "../../ui/widgets.js";
 import type { Highlights } from "../../view/highlights.js";
-import type { Rect } from "../../view/layout.js";
+import type { BoardLayout, Rect } from "../../view/layout.js";
 import type { BoardController } from "./controller.js";
 import type { HandScroll } from "./hand.js";
 import type { SchemeScrollState } from "./schemes.js";
@@ -90,6 +90,8 @@ export interface BoardFrame {
   readonly innerScroll: Rect[];
   /** Rects whose wheel is a scrolling row's own; unlike `innerScroll`, a touch drag there still scrolls the table. */
   readonly wheelRows: Rect[];
+  /** Where a fanned hand's cards stand and how far they are tilted, so a drawn card's ghost lands as it lies. */
+  readonly handTurns: Map<InstanceId, { readonly rect: Rect; readonly angle: number }>;
   /** The small-screen hand's clipped strip this draw (empty elsewhere): where a hand card shows and takes presses. */
   readonly handStrip: Rect[];
   /**
@@ -154,6 +156,7 @@ export const emptyFrame = (): BoardFrame => ({
   playAreaHeader: { right: null },
   statRects: new Map(),
   pileRects: new Map(),
+  handTurns: new Map(),
   handStrip: [],
   handTags: [],
   handTagLayer: [],
@@ -206,6 +209,8 @@ export interface BoardDrawContext {
   readonly looseCards: boolean;
   /** Where the player's deck and discard lie on the table (`BoardLayout`'s `myPiles`), null when they flank the hand. */
   readonly myPiles: Rect | null;
+  /** The zones as they are at the Standard card size: a larger one never draws a card smaller than it is in these. */
+  readonly standardZones: BoardLayout["zones"];
   /** The Card size setting's factor this draw was laid out at (1 at Fit to screen); the scheme rows grow with it. */
   readonly cardScale: number;
   /** The Large schemes setting: every scheme drawn as a large card, scrolling inside its own panel (`schemes.ts`). */

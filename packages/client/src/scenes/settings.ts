@@ -36,7 +36,6 @@ import { onLanguageChange } from "../language-change.js";
 import { hasDesktopWindow, refreshDesktopMonitor } from "../platform/desktop-window.js";
 import { inputDevice } from "../platform/input-device.js";
 import { glyphsForShortcut } from "../view/input-glyph-model.js";
-import { lineStep, type FocusDirection } from "../view/spatial-nav.js";
 import { unlocks } from "../progression/progression.js";
 import { appSession } from "../session.js";
 import type { Resolution, Settings } from "../settings.js";
@@ -50,11 +49,12 @@ import { SettingsSearchClient } from "../view/settings-search-client.js";
 import type { SettingsSearchEntry, SettingsSearchResult } from "../view/settings-search.js";
 import type { SettingsItemId, SettingsTabId } from "../view/settings-sections.js";
 import { askToConfirm } from "./end-turn-confirm.js";
-import { FocusRoute, type FocusStop } from "./focus-route.js";
+import { FocusRoute } from "./focus-route.js";
 import { SCENES } from "./keys.js";
 import { controlsShown, settingsTabsFor } from "./settings-env.js";
 import { SettingsDoors } from "./settings/settings-doors.js";
 import { firstStopOf, resultsInputOf } from "./settings/settings-compose.js";
+import { withTabSteps } from "./settings/settings-tab-steps.js";
 import { readSettingsEnvironment, watchSettingsEnvironment } from "./settings/settings-watch.js";
 import { SettingsItems, type SettingsHost } from "./settings/settings-items.js";
 import { bindTextFieldEscape } from "./text-field-escape.js";
@@ -76,8 +76,6 @@ export interface SettingsSceneData {
 export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
   readonly #render = new SceneRender(() => sceneOpen(this));
   #route: FocusRoute | null = null;
-  /** The route's stops as last drawn. */
-  #stops: ReadonlyMap<string, FocusStop> = new Map();
   /** Whether the Resolution list was open the last time the page was drawn. */
   #listDrawnOpen = false;
   #motion = new OverlayMotion();
@@ -162,21 +160,7 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
     this.#route = new FocusRoute(this, {
       onScroll: (_dx, dy) => this.#scroller()?.scrollBy({ top: dy }),
       ring: domFocusRing,
-      // Up from a left-hand tab reaches the search and Close, which sit at the bar's right end.
-      reachAcross: (direction) => direction === "up" && (this.#route?.focused?.startsWith("tab:") ?? false),
-      // Left and Right keep to the line they are on (the bar, the tabs, one row's options): a full-width switch above or
-      // below a row of options is never "to the left" of them.
-      onSideways: (step) => {
-        const from = this.#route?.focused ?? null;
-        if (from === null || !this.#stops.has(from)) return false;
-        const rectOf = (key: string) => {
-          const rect = this.#stops.get(key)?.rect;
-          return typeof rect === "function" ? rect() : rect;
-        };
-        const next = lineStep([...this.#stops.keys()], rectOf, from, step);
-        if (next !== null) this.#route?.focusKey(next);
-        return true;
-      },
+      scrollsUnderBar: true,
       // Y opens and shuts the search where a controller is in use; the keyboard's Inspect key stays Inspect.
       onInspect: (source) => {
         if (source === "key" || inputDevice().mode !== "pad" || this.resolution.open) return false;
@@ -463,6 +447,7 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
     this.#glyphs.reset();
     const model: SettingsPageModel = {
       phone,
+      hints: settings.inputGlyphs,
       bar: {
         title: t("settings.title"),
         backLabel: t(phone ? "common.close" : "settings.close"),
@@ -508,20 +493,10 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
       const order = this.resolution.open
         ? keys.filter((key) => key.startsWith("list:"))
         : keys.filter((key) => !key.startsWith("list:"));
-      // Down from any tab opens on the page's first control, which can sit off to the right of a left-hand tab.
-      const first = order.find((key) => key.startsWith("row:"));
-      this.#stops = new Map(
-        order.map((key) => {
-          const stop = stops.get(key)!;
-          if (first === undefined || !key.startsWith("tab:")) return [key, stop];
-          const steer = (direction: FocusDirection): boolean => {
-            if (direction === "down") this.#route?.focusKey(first);
-            return direction === "down";
-          };
-          return [key, { ...stop, steer }];
-        }),
+      this.#route?.set(
+        order,
+        withTabSteps(order, stops, `tab:${active.id}`, (key) => this.#route?.focusKey(key)),
       );
-      this.#route?.set(order, this.#stops);
       // Opening the list puts the ring on the size in use (as the Phaser list did), so the d-pad has somewhere to start.
       if (this.resolution.open && !this.#route?.focused?.startsWith("list:")) {
         const row = model.sections.flatMap((section) => section.rows).find((r) => r.kind === "resolution");

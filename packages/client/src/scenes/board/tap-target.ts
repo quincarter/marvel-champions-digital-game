@@ -51,8 +51,9 @@ export function addTapTarget(scene: Phaser.Scene, rect: Rect, gesture: TapGestur
       hitAreaCallback: (area: Phaser.Geom.Rectangle, x: number, y: number) => {
         if (!Phaser.Geom.Rectangle.Contains(area, x, y)) return false;
         const at = zone.getWorldTransformMatrix();
-        const worldX = at.tx + x;
-        const worldY = at.ty + y;
+        // Through the whole transform: a card in a fanned hand is turned.
+        const worldX = at.a * x + at.c * y + at.tx;
+        const worldY = at.b * x + at.d * y + at.ty;
         return worldX >= clip.x && worldX <= clip.x + clip.width && worldY >= clip.y && worldY <= clip.y + clip.height;
       },
       useHandCursor: true,

@@ -737,7 +737,7 @@ export class BoardController {
       this.onCharacterTap(focus.instanceId);
       return;
     }
-    // The theme is a setting, not a move: it flips on a replayed board too.
+    // How the table is laid out and its theme are settings, not moves: both work on a replayed board too.
     if (focus.kind === "tableView") {
       this.#host.openTableView?.();
       return;

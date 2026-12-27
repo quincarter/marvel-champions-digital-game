@@ -49,6 +49,7 @@ import {
   type LargeSchemeShape,
   type SchemeListLayout,
 } from "../../view/scheme-list-layout.js";
+import { looseMeterRect } from "../../view/loose-schemes.js";
 import { VariableListScroll } from "../../view/variable-list-scroll.js";
 import { threatFromValue } from "../../view/threat-motion.js";
 import { schemeTokenStrips, schemeTokenStripsForRoom } from "../../view/scheme-token-strips.js";
@@ -219,7 +220,13 @@ const STACK_NAME_BAND = 0.1;
  * A pad or keyboard reaches the same: A on a band brings it forward and A on the front card opens the fan, which lists
  * every scheme, those past the three bands too (`BoardDrawContext.activateCard`). Inspect stays on its own button.
  */
-function drawSchemeStack(ctx: BoardDrawContext, rect: Rect, all: readonly SchemePanel[]): boolean {
+export function drawSchemeStack(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  all: readonly SchemePanel[],
+  /** Another look for the front card and where it lies (loose cards). */
+  custom?: { readonly layout: typeof schemeStackLayout; readonly draw: typeof drawScheme },
+): boolean {
   const { scene, schemeScroll: state } = ctx;
   const ids = all.map((scheme) => scheme.instanceId);
   const selection = ctx.controller.selection;
@@ -234,7 +241,7 @@ function drawSchemeStack(ctx: BoardDrawContext, rect: Rect, all: readonly Scheme
   const frontIndex = Math.max(0, decided.front ? ids.indexOf(decided.front) : 0);
   const order = stackOrder(all, frontIndex);
   const infoExtra = Math.max(...all.map((scheme) => largeInfoExtra(ctx, scheme)));
-  const stack = schemeStackLayout(rect, all.length, infoExtra);
+  const stack = (custom?.layout ?? schemeStackLayout)(rect, all.length, infoExtra);
   // A decision that answers on the table (a target, divided power, a cost or a discard) and can pick a scheme the stack
   // hides past the bands it actually draws is answered on the full list instead (Codex review on PR #831, review on
   // #834): there every scheme is a focus stop. A decision asked on a sheet of its own picks no scheme and keeps the stack.
@@ -309,7 +316,7 @@ function drawSchemeStack(ctx: BoardDrawContext, rect: Rect, all: readonly Scheme
   // The front card, whole, over them. A swipe flips as soon as it has travelled far enough (`StackSwipe`), so a slow
   // swipe that rests before it lifts still flips.
   const front = order[0]!;
-  drawScheme(ctx, stack.front.rect, front, stack.front.shape, {
+  (custom?.draw ?? drawScheme)(ctx, stack.front.rect, front, stack.front.shape, {
     onTap: fan,
     drag: {
       onDrag: (deltaX) => {
@@ -333,12 +340,14 @@ function drawSchemeStack(ctx: BoardDrawContext, rect: Rect, all: readonly Scheme
 }
 
 /** The rows that scroll: drawn once at scroll 0 into a clipped region that moves them, with a hint at a cut edge. */
-function drawScrollingRows(
+export function drawScrollingRows(
   ctx: BoardDrawContext,
   list: SchemeListLayout,
   viewport: Rect,
   all: readonly SchemePanel[],
   shape: LargeSchemeShape | null,
+  /** Another look for the rows and the cut-edge hint (loose cards). */
+  custom?: { readonly draw: typeof drawScheme; readonly hint: { readonly fade: number; readonly chevron: number } },
 ): void {
   const { scene, schemeScroll: state } = ctx;
   const rows = list.rows.filter((row) => !row.pinned);
@@ -348,7 +357,7 @@ function drawScrollingRows(
   if (state.lastFocus !== ctx.focusedCard) {
     state.lastFocus = ctx.focusedCard;
     const at = ctx.focusedCard ? ids.indexOf(ctx.focusedCard) : -1;
-    if (at >= 0) state.scroll.scrollIntoView(at, list.heights, viewport.height);
+    if (at >= 0) state.scroll.scrollIntoView(rows[at]!.scrollIndex, list.heights, viewport.height);
   }
   const selection = ctx.controller.selection;
   const targets = selection.kind === "targeting" ? selection.action.targets : null;
@@ -413,7 +422,7 @@ function drawScrollingRows(
       ctx.makeTapTarget(target, id, onTap, drag, onHover, clip, modeTap, host);
     },
   };
-  for (const row of rows) drawScheme(rowCtx, row.rect, all[row.index]!, shape);
+  for (const row of rows) (custom?.draw ?? drawScheme)(rowCtx, row.rect, all[row.index]!, shape);
   // Which of them also stand as their card's hover rect (an attachment's strip does, by identity).
   for (const entry of registered) entry.hover = ctx.frame.hitRects.get(entry.id) === entry.rect;
   for (const id of [...ids, ...registered.map((entry) => entry.id)]) {
@@ -421,7 +430,7 @@ function drawScrollingRows(
     if (drawn) art.set(id, drawn);
   }
   region.content.add(scene.children.list.slice(before));
-  hint = drawScrollHint(ctx, viewport, list.heights);
+  hint = drawScrollHint(ctx, viewport, list.heights, custom?.hint);
   region.syncInteractivity();
   place(state.scroll.offsetPx);
   armed = true;
@@ -431,13 +440,18 @@ function drawScrollingRows(
  * A fade and a chevron on whichever edge of the schemes viewport has more rows past it: under the
  * last visible row while there are more below, under the pinned scheme once the list has been scrolled.
  */
-function drawScrollHint(ctx: BoardDrawContext, viewport: Rect, heights: readonly number[]): (offset: number) => void {
+function drawScrollHint(
+  ctx: BoardDrawContext,
+  viewport: Rect,
+  heights: readonly number[],
+  colors: { readonly fade: number; readonly chevron: number } = { fade: surface.card.hex, chevron: surface.ink.hex },
+): (offset: number) => void {
   const { scene } = ctx;
   const total = heights.reduce((sum, height) => sum + height, 0);
   const maxOffset = Math.max(0, total - viewport.height);
   const band = 14;
   const g = scene.add.graphics();
-  const style = { ...textStyle({ ...typeRole.label, size: 16 }, surface.ink.hex), fontStyle: "bold" };
+  const style = { ...textStyle({ ...typeRole.label, size: 16 }, colors.chevron), fontStyle: "bold" };
   const down = scene.add
     .text(viewport.x + viewport.width - 16, viewport.y + viewport.height - 9, "", style)
     .setOrigin(0.5);
@@ -452,7 +466,7 @@ function drawScrollHint(ctx: BoardDrawContext, viewport: Rect, heights: readonly
     const step = band / steps;
     for (let i = 0; i < steps; i++) {
       const alpha = 0.2 + (0.75 * (i + 1)) / steps;
-      g.fillStyle(surface.card.hex, alpha);
+      g.fillStyle(colors.fade, alpha);
       if (more) g.fillRect(viewport.x, viewport.y + viewport.height - band + i * step, viewport.width, step);
       if (back) g.fillRect(viewport.x, viewport.y + band - (i + 1) * step, viewport.width, step);
     }
@@ -483,6 +497,7 @@ export function schemeArtWidth(rect: Rect, cardScale = 1): number {
 
 /** `large`: the Large schemes setting's card shape for this row (`largeSchemeListLayout`), null for the usual row. */
 export function schemeMeterRect(rect: Rect, cardScale = 1, large: LargeSchemeShape | null = null): Rect {
+  if (large?.mode === "foot") return looseMeterRect(rect);
   const { text } = schemeRowGeometry(rect, schemeArtWidth(rect, cardScale), large);
   // A short row (a side scheme at 52px) keeps a slimmer meter so its name and "SIDE SCHEME · WRECKER" stay above it.
   if (!large && schemeRowIsCompact(rect, cardScale)) {
@@ -803,7 +818,7 @@ export function drawScheme(
  * Draws a scheme's attachment strips, and returns what registers their tap targets: called after the scheme's own
  * target, so a strip's press is the attached card's and not the scheme's. A strip is the card's hover spot too.
  */
-function drawSchemeAttachments(
+export function drawSchemeAttachments(
   ctx: BoardDrawContext,
   strips: readonly Rect[],
   attachments: SchemePanel["attachments"],

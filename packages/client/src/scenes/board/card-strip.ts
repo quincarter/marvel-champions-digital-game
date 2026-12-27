@@ -17,14 +17,7 @@ import { clipToViewport } from "../../ui/scroll-clip.js";
 import { onTap } from "../../ui/tap.js";
 import { cssOf, skin, textStyle } from "../../ui/theme.js";
 import { fitText } from "../../ui/widgets.js";
-import {
-  edgeTag,
-  stripPlacement,
-  type EdgeTally,
-  type StripDrawn,
-  type StripItem,
-  type StripRects,
-} from "../../view/card-strip.js";
+import { edgeTag, stripPlacement, type EdgeTally, type StripDrawn, type StripItem } from "../../view/card-strip.js";
 import type { HandScroll } from "../../view/hand-scroll.js";
 import type { Rect } from "../../view/layout.js";
 import { cardsOutOfView, type PlayAreaScroll, type ReadyOutOfView } from "../../view/play-area-row.js";
@@ -47,7 +40,7 @@ export interface StripOptions {
 export interface ChevronOptions {
   /** Names the two buttons for `onTap`: `<key>:-1` and `<key>:1`. */
   readonly key: string;
-  /** `fade`: an ink arrow on a fade of the panel under it. `solid`: a paper arrow on an ink bar, over bare cards. */
+  /** `fade`: an arrow on a fade of the ground under it, the panel's or a loose-cards table's own. `solid`: a paper arrow on an ink bar, over bare cards. */
   readonly look: "fade" | "solid";
   /** How far down from the window's top they run; the whole window by default. */
   readonly height?: number;
@@ -64,9 +57,11 @@ export interface ChevronOptions {
   /**
    * As `ready`, but each edge's tab also says how many cards are out of sight that way: the total over the chevron and
    * "3 ready" under it. Which cards are ready, in row order. With the `fade` look only; used instead of `ready`.
+   * For a row of stacks, `ready` is how many of each are, and `cards` how many each holds.
    */
   readonly outOfSight?: {
-    readonly ready: readonly boolean[];
+    readonly ready: readonly (boolean | number)[];
+    readonly cards?: readonly number[];
     readonly drawn?: (side: "left" | "right", text: string | null) => void;
   };
 }
@@ -109,6 +104,7 @@ export function openCardStrip(ctx: BoardDrawContext, scroll: PlayAreaScroll, sur
         items.map((item) => item.slot),
         ctx.focusedCard,
         selection.kind === "targeting" ? selection.action.targets : null,
+        items.flatMap((item) => item.under ?? []),
       );
     },
     draw(items, paint, options) {
@@ -141,6 +137,7 @@ export function openCardStrip(ctx: BoardDrawContext, scroll: PlayAreaScroll, sur
         },
       };
       const hitBefore = new Set(ctx.frame.hitRects.keys());
+      const statsBefore = new Set(ctx.frame.statRects.keys());
       const before = scene.children.list.length;
       items.forEach(({ slot, x }, index) => paint(rowCtx, { ...slot, x: (x ?? slot.x) - drawnAt }, index));
       // Everything the cards just added, in one strip cut to the window: a scroll moves the strip, not the board.
@@ -159,18 +156,20 @@ export function openCardStrip(ctx: BoardDrawContext, scroll: PlayAreaScroll, sur
       setMask(container, mask, "world");
 
       // The hover spots and picture rects the cards added beside their own move with the row too.
-      const own = new Set(items.map((item) => item.id));
+      const own = new Set(items.flatMap((item) => [item.id, ...(item.under ?? [])]));
       const spots = [...ctx.frame.hitRects].filter(([id]) => !hitBefore.has(id) && !own.has(id));
       const sizes = [...own, ...spots.map(([id]) => id)].flatMap((id) => {
         const size = ctx.frame.hoverSizeRects.get(id);
         return size ? [[id, size] as const] : [];
       });
+      const stats = [...ctx.frame.statRects].filter(([key]) => !statsBefore.has(key));
       const offscreenFocus = options.offscreenFocus;
       const placing: StripDrawn = {
         items,
         registered,
         spots,
         sizes,
+        stats,
         drawnAt,
         area,
         ...(offscreenFocus ? { offscreenFocus } : {}),
@@ -182,6 +181,7 @@ export function openCardStrip(ctx: BoardDrawContext, scroll: PlayAreaScroll, sur
         const placed = stripPlacement(placing, scrollX);
         write(placed.hits, ctx.frame.hitRects, (id) => id);
         write(placed.focus, ctx.frame.focusRects, (id) => focusKey({ kind: "card", instanceId: id }));
+        write(placed.stats, ctx.frame.statRects, (key) => key);
         for (const [id, size] of placed.sizes) ctx.frame.hoverSizeRects.set(id, size);
         clipToViewport([container], clip);
       };
@@ -199,7 +199,7 @@ export function openCardStrip(ctx: BoardDrawContext, scroll: PlayAreaScroll, sur
   };
 }
 
-function write<K>(rects: StripRects, into: Map<K, Rect>, keyOf: (id: InstanceId) => K): void {
+function write<I, K>(rects: ReadonlyMap<I, Rect | null>, into: Map<K, Rect>, keyOf: (id: I) => K): void {
   for (const [id, rect] of rects) {
     if (rect) into.set(keyOf(id), rect);
     else into.delete(keyOf(id));
@@ -221,7 +221,7 @@ function drawChevrons(
   { key, look, height = area.height, ready, outOfSight }: ChevronOptions,
 ): (scrollX: number) => void {
   const talliesAt: ((at: number) => { readonly left: EdgeTally; readonly right: EdgeTally }) | null = outOfSight
-    ? (at) => cardsOutOfView(area, slots, outOfSight.ready, at)
+    ? (at) => cardsOutOfView(area, slots, outOfSight.ready, at, outOfSight.cards)
     : ready
       ? (at) => {
           const counts = ready.at(at);
@@ -233,8 +233,9 @@ function drawChevrons(
   const band = 28;
   const solid = look === "solid";
   const g = scene.add.graphics();
-  const ground = skin("rail", "rest").fill;
-  const arrowColor = solid ? surface.paper.hex : surface.ink.hex;
+  // Loose cards lie on the table's own dark ground, not on a panel.
+  const ground = ctx.looseCards ? surface.ink.hex : skin("rail", "rest").fill;
+  const arrowColor = solid || ctx.looseCards ? surface.paper.hex : surface.ink.hex;
   const style = { ...textStyle({ ...typeRole.label, size: 26 }, arrowColor), fontStyle: "bold" };
   const middle = area.y + height / 2;
   // A counted edge turns its chevron into a dark tab: the number over the chevron and the word running up the band

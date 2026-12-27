@@ -1965,6 +1965,7 @@ export const en = {
   "tableView.back": "Back",
   "tableView.backToMenu": "Back to the menu",
   "tableView.allSettings": "All display settings",
+  "tableView.loading": "Loading that layout…",
   "tableView.failed": "That layout could not be loaded. Check your connection and pick it again.",
   "tableView.live": "Your game stays right here. Each change shows on it straight away.",
   "tableView.classicOnly":
@@ -2082,6 +2083,7 @@ export const en = {
   "board.pile.deck": "deck",
   "board.pile.discard": "discard",
   "board.pile.discardShort": "disc.",
+  "board.pile.loose.used": "used",
   "board.pile.top": "top",
   "board.pile.topCard": "top card",
   "board.pile.discardPile": "Discard pile",
@@ -5250,6 +5252,10 @@ export const en = {
   "inspect.attached": "attached",
   "inspect.keywordsOnCard": "keywords on this card",
   "inspect.traits": "traits",
+  "scheme.icon.hazard_one": "Hazard +{count} card",
+  "scheme.icon.hazard_other": "Hazard +{count} cards",
+  "scheme.icon.acceleration_one": "Acceleration +{count} threat",
+  "scheme.icon.acceleration_other": "Acceleration +{count} threat",
   "inspect.keywords": "keywords",
   // The icons a card prints and whether each counts right now (issue #1518, `view/card-icons.ts`).
   "cardIcons.heading": "icons on this card",

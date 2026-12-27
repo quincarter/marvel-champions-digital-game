@@ -21,6 +21,7 @@ const row: StripDrawn = {
   ],
   spots: [[id("strip"), at(230, 80)]],
   sizes: [[id("c"), at(225, 90)]],
+  stats: [["c:HP", at(230, 30)]],
   drawnAt: 0,
   area: { x: 0, y: 0, width: 250, height: 160 },
 };
@@ -41,6 +42,17 @@ describe("where a scrolling row's cards are", () => {
     expect(placed.hits.get(id("c"))).toEqual(at(100));
     expect(placed.hits.get(id("strip"))).toEqual(at(110, 80));
     expect(placed.focus.get(id("strip"))).toEqual(at(110, 80));
+  });
+
+  test("moves a stat badge with its card, and drops one cut away whole", () => {
+    expect(stripPlacement(row, 120).stats.get("c:HP")).toEqual(at(110, 30));
+    expect(stripPlacement(row, 300).stats.get("c:HP")).toBeNull();
+  });
+
+  test("finds a copy under a card where the card is", () => {
+    const stacked: StripDrawn = { ...row, items: [{ id: id("a"), slot: at(0), under: [id("a2")] }] };
+    expect(stripPlacement(stacked, 40).hits.get(id("a2"))).toEqual(at(0, 60));
+    expect(stripPlacement(stacked, 120).hits.get(id("a2"))).toBeNull();
   });
 
   test("moves a picture's rect whole, past the window too", () => {
@@ -81,6 +93,13 @@ describe("what a scrolling row has out of sight", () => {
     expect(cardsOutOfView(area, slots, [true, false, true, true], 190)).toEqual({
       left: { cards: 2, ready: 1 },
       right: { cards: 0, ready: 0 },
+    });
+  });
+
+  test("counts the cards in a stack, not the stacks", () => {
+    expect(cardsOutOfView(area, slots, [1, 0, 2, 1], 0, [1, 1, 3, 1])).toEqual({
+      left: { cards: 0, ready: 0 },
+      right: { cards: 4, ready: 3 },
     });
   });
 

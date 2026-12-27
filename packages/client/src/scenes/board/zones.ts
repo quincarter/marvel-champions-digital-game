@@ -9,7 +9,6 @@ import { ringDiameterFor, rowRings } from "../../view/team-up-layout.js";
 import type Phaser from "phaser";
 import type { InstanceId, PlayerId } from "@mc/engine";
 import { drawArt } from "../../art/card-art.js";
-import { CARD_BACKS, type ArtSource } from "../../art/art-source.js";
 import { accent, ink, pileRunOut, signal, status, surface, typeRole } from "../../tokens.js";
 import { cssOf, skin, textStyle } from "../../ui/theme.js";
 import { appSession } from "../../session.js";
@@ -19,7 +18,6 @@ import type {
   CharacterPanel,
   EnvironmentPanel,
   FormCardGroup,
-  ScenarioDeckPanel,
   SetAsidePanel,
   SeatRow,
   SeparateDeckPile,
@@ -69,11 +67,9 @@ import {
   attachmentChipText,
   compactVillainNote,
   counterNote,
-  scenarioAreaTag,
   tuckedLine,
   type ScenarioPlayAreaPanel,
 } from "../../view/board-model.js";
-import { scenarioAreaLabel } from "../../view/scenario-area-pile.js";
 import { FOOT_STRIP_HEIGHT, footStripLayout } from "../../view/foot-strip-layout.js";
 import {
   CHIP_GAP,
@@ -126,7 +122,9 @@ import {
 } from "../../view/encounter-pile-layout.js";
 import { bandHeightWithMinions, MINION_ROW_MIN_HEIGHT } from "../../view/enemies-band.js";
 import { pileKey, type BoardDrawContext } from "./context.js";
-import { drawDeckLeftGlyph, drawPile, tintRunOut } from "./piles.js";
+import { drawPile, tintRunOut } from "./piles.js";
+import { bindPile } from "./bind-pile.js";
+import { encounterPilesOf } from "../../view/loose-piles.js";
 import { drawDealtPile } from "./dealt-pile.js";
 import { dealtPileParts, dealtWords } from "../../view/dealt-pile.js";
 import { addTapTarget } from "./tap-target.js";
@@ -379,7 +377,7 @@ function drawAttachedCard(
  * "VS SPIDER-MAN": who a minion is engaged with, hung over its top edge, drawn only when more than one seat plays
  * (`CharacterPanel.engagedName` is null otherwise). Words on ink, never a seat color alone.
  */
-function drawEngagedChip(
+export function drawEngagedChip(
   ctx: BoardDrawContext,
   rect: Rect,
   minion: CharacterPanel,
@@ -686,7 +684,7 @@ function drawVillainRow(ctx: BoardDrawContext, rect: Rect, model: BoardModel): n
 }
 
 /** A small word chip (ACTIVE, ORDER 3, VS SPIDER-MAN) in `fill`; returns its width. Words, never a color alone. */
-function drawTileChip(
+export function drawTileChip(
   scene: Phaser.Scene,
   at: { readonly x: number; readonly y: number },
   words: string,
@@ -717,7 +715,7 @@ function drawTileChip(
  * just work the way they already do for the single-villain panel — nothing about *how* a card answers a tap changes
  * here, only how it's drawn.
  */
-function drawCompactVillain(ctx: BoardDrawContext, rect: Rect, villain: VillainPanel): void {
+export function drawCompactVillain(ctx: BoardDrawContext, rect: Rect, villain: VillainPanel): void {
   const { scene, controller } = ctx;
   const panel = villain.panel;
   ctx.frame.hitRects.set(panel.instanceId, rect);
@@ -914,7 +912,7 @@ const chipStripeWidth = (counter: EnvironmentCounter): number => (counter.danger
  * scenario's only visible progress, and a player attacking a villain who takes no damage needs to see the number
  * that *is* moving — otherwise the attack looks like it did nothing at all.
  */
-function drawEnvironment(ctx: BoardDrawContext, rect: Rect, environment: EnvironmentPanel): void {
+export function drawEnvironment(ctx: BoardDrawContext, rect: Rect, environment: EnvironmentPanel): void {
   const { scene } = ctx;
   const g = scene.add.graphics();
   paintCardPanel(g, rect, targetState(ctx.controller.selection, environment.instanceId));
@@ -1274,114 +1272,17 @@ export function drawEncounter(
   setAsideBox: Rect | null = null,
 ): void {
   const { scene } = ctx;
-  type Pile = {
-    readonly kind:
-      | "encounterDeck"
-      | "encounterDiscard"
-      | "scenarioArea"
-      | "scenarioDeck"
-      | "scenarioDiscard"
-      | "victoryDisplay";
-    readonly name: string;
-    readonly count: number;
-    /** What the count chip reads when it is not the bare count: a scenario area's "3/5" against its limit. */
-    readonly countLabel?: string;
-    readonly art: ArtSource | null;
-    readonly instanceId: InstanceId | null;
-    /** Every card in the pile, for a tap to open browsable through — only a scenario area needs more than one. */
-    readonly siblings: readonly InstanceId[];
-    /** A pile that fans out on a tap (`ctx.openPile`) names itself here; absent, the tap opens the top card. */
-    readonly pileTitle?: string;
-    /** A scenario area's name in the engine's state (`ctx.openScenarioArea`). */
-    readonly areaName?: string;
-  };
-  // The pile column is narrow (the same width "ENC DECK"/"DISCARD" are tuned for), so a scenario deck's own
-  // printed name ("Infinity Stone") is abbreviated to its last word rather than shown in full — "STONE DECK", not
-  // "INFINITY STONE DECK" overlapping the count chip.
-  const scenarioDeckPiles = (deck: ScenarioDeckPanel): readonly Pile[] => {
-    const short = deck.name.trim().split(/\s+/).at(-1) ?? deck.name;
-    return [
-      {
-        kind: "scenarioDeck",
-        name: t("board.pile.scenarioDeck", { name: short.toUpperCase() }),
-        count: deck.deckCount,
-        art: CARD_BACKS.encounter,
-        instanceId: null,
-        siblings: [],
-      },
-      // The show deck has no discard pile: no slot for one, so nothing on the table suggests a card can go there.
-      ...(deck.hasDiscard
-        ? [
-            {
-              kind: "scenarioDiscard" as const,
-              name: t("board.pile.scenarioDiscard", { name: short.toUpperCase() }),
-              count: deck.discardCount,
-              art: deck.discardTopArt,
-              instanceId: deck.discardTopInstanceId,
-              siblings: deck.discard,
-              pileTitle: t("board.pile.scenarioDiscardTitle", {
-                name: `${short.charAt(0).toUpperCase()}${short.slice(1)}`,
-              }),
-            },
-          ]
-        : []),
-    ];
-  };
-  const piles: readonly Pile[] = [
-    {
-      kind: "encounterDeck",
-      name: t("board.pile.encounterDeck"),
-      count: model.encounterPiles.deck,
-      art: model.encounterDeckTopArt ?? CARD_BACKS.encounter,
-      instanceId: model.encounterDeckTopInstanceId,
-      siblings: [],
-    },
-    {
-      kind: "encounterDiscard",
-      name: t("board.pile.encounterDiscard"),
-      count: model.encounterPiles.discard,
-      art: model.encounterDiscardTop,
-      instanceId: model.encounterDiscardTopInstanceId,
-      siblings: model.encounterDiscard,
-    },
-    ...model.scenarioDecks.flatMap(scenarioDeckPiles),
-    ...model.scenarioAreas.map((area): Pile => ({
-      kind: "scenarioArea",
-      name: scenarioAreaLabel(area.name).toUpperCase(),
-      count: area.count,
-      countLabel: scenarioAreaTag(area),
-      art: area.topArt,
-      instanceId: area.instanceIds.at(-1) ?? null,
-      siblings: [...area.instanceIds].reverse(),
-      areaName: area.name,
-    })),
-    // Most games never send a card here, so the pile only takes a slot from the column once one has.
-    ...(model.victoryDisplay.length > 0
-      ? [
-          {
-            kind: "victoryDisplay" as const,
-            name: t("board.pile.victory"),
-            count: model.victoryDisplay.length,
-            art: model.victoryDisplayTop,
-            instanceId: model.victoryDisplay[0]!,
-            siblings: model.victoryDisplay,
-            pileTitle: t("board.pile.victoryDisplay"),
-          },
-        ]
-      : []),
-  ];
+  const piles = encounterPilesOf(model, {
+    deck: t("board.pile.encounterDeck"),
+    discard: t("board.pile.encounterDiscard"),
+  });
   // The set-aside footer (MojoMania's genre sets) is one line the board placed beside the column (`splitSetAside`);
   // the piles keep the column whole.
   const slots = encounterPileSlots(rect, piles.length);
   if (model.setAside && setAsideBox) drawSetAside(scene, setAsideBox, model.setAside);
-  piles.forEach(({ kind, name, count, countLabel, art, instanceId, siblings, pileTitle, areaName }, index) => {
+  piles.forEach((pile, index) => {
+    const { kind, name, count, countLabel, art } = pile;
     const box: Rect = slots[index]!;
-    // A card revealed from the deck or discarded to the pile travels from or to this box itself, not the whole
-    // column. A scenario area or scenario deck is not a travel-animation anchor yet — no printed effect moves a
-    // card there with a motion this app plays — so only the two encounter piles and the victory display register one.
-    if (kind === "encounterDeck" || kind === "encounterDiscard" || kind === "victoryDisplay")
-      ctx.frame.pileRects.set(pileKey(kind), box);
-    if (kind === "victoryDisplay") ctx.frame.focusRects.set(focusKey({ kind: "victoryDisplay" }), box);
     const g = scene.add.graphics();
     if (count > 0) paintCardPanel(g, box, "rest");
     else paintPanel(g, box, "quiet", "unavailable");
@@ -1471,35 +1372,7 @@ export function drawEncounter(
       fitText(boost, card.width - 12, 12);
     }
 
-    // Every pile with a card in it is readable, the deck's own facedown top included (D08's own subtitle: "any
-    // card, anywhere, including facedown counts") — Inspect already draws the honest "facedown" face for it via
-    // `faceVisible`; this box only had no tap target to reach that with. A scenario area opens every card it
-    // holds, not only the top one — it's a shared, faceup zone, closer to the discard than to a deck.
-    const listsLeft = kind === "encounterDeck" && ctx.deckLeftTabs().includes("encounter");
-    if (listsLeft && ctx.deckLeftTabs()[0] === "encounter") drawDeckLeftGlyph(ctx, box);
-    if (count > 0 && instanceId) {
-      ctx.frame.hitRects.set(instanceId, box);
-      if (areaName) ctx.frame.focusRects.set(focusKey({ kind: "scenarioArea", name: areaName }), box);
-      const open = (): void => ctx.inspect(instanceId, siblings.length > 0 ? siblings : undefined);
-      // A discard pile, the victory display or a scenario area fans out; a hold still reads the top card.
-      addTapTarget(scene, box, {
-        onTap:
-          kind === "encounterDiscard"
-            ? () => ctx.openPile(t("board.pile.encounterDiscardPile"), siblings)
-            : kind === "scenarioArea"
-              ? () => ctx.openScenarioArea(areaName!)
-              : pileTitle
-                ? () => ctx.openPile(pileTitle, siblings)
-                : listsLeft
-                  ? () => ctx.openDeckLeft("encounter")
-                  : open,
-        onInspect: open,
-      });
-    } else if (listsLeft) {
-      // An empty deck can still have cards dealt facedown out of it.
-      const left = (): void => ctx.openDeckLeft("encounter");
-      addTapTarget(scene, box, { onTap: left, onInspect: left });
-    }
+    bindPile(ctx, box, pile);
   });
 }
 
@@ -1840,7 +1713,7 @@ export function drawPlayArea(
 }
 
 /** A label's width at the label size ("SORT: AS PLAYED" is drawn upper case), measured and thrown away. */
-function measureLabel(scene: Phaser.Scene, words: string): number {
+export function measureLabel(scene: Phaser.Scene, words: string): number {
   const measure = label(scene, 0, 0, words, typeRole.label, surface.ink.hex);
   const width = measure.width;
   measure.destroy();
@@ -1851,7 +1724,7 @@ function measureLabel(scene: Phaser.Scene, words: string): number {
  * The play area's Sort button (#1584) at `chip`: the order it shows (`Settings.playAreaOrder`), and a tap steps to the
  * next one. The setting is only how this device lays out the table, so it changes nothing in the game, the log or undo.
  */
-function drawPlayAreaSort(
+export function drawPlayAreaSort(
   ctx: BoardDrawContext,
   rect: Rect,
   inner: Rect,
@@ -1915,7 +1788,12 @@ function drawCompactPlayNote(scene: Phaser.Scene, inner: Rect, slots: readonly R
  * ACTIVE (in alter-ego form none is), every face shown since their owner knows them. One double-sided form card (Vision,
  * Shadowcat, Nick Fury) is a stack of one, marked with the form a flip changes to, and a tap reads it.
  */
-function drawFormCards(ctx: BoardDrawContext, row: Rect, group: FormCardGroup): void {
+export function drawFormCards(
+  ctx: BoardDrawContext,
+  row: Rect,
+  group: FormCardGroup,
+  words: number = surface.ink.hex,
+): void {
   const { scene } = ctx;
   // The form in use in front, the rest behind it in printed order.
   const cards = [...group.cards].sort((a, b) => Number(b.active) - Number(a.active));
@@ -1923,7 +1801,7 @@ function drawFormCards(ctx: BoardDrawContext, row: Rect, group: FormCardGroup): 
   const fan = isSet ? ctx.formFan : { ...ctx.formFan, open: false, t: 0 };
   const layout = formStackLayout(row, cards.length, fan.t);
   if (!layout || layout.cards[0]!.height < 24) return;
-  const heading = label(scene, row.x, row.y, group.title, typeRole.label, surface.ink.hex, ink.label);
+  const heading = label(scene, row.x, row.y, group.title, typeRole.label, words, ink.label);
   fitText(heading, row.width, typeRole.label.size);
   // Back to front, so the front card is drawn last, over the edges of the rest.
   for (let index = cards.length - 1; index >= 0; index--) {
@@ -1995,7 +1873,7 @@ function drawFormCards(ctx: BoardDrawContext, row: Rect, group: FormCardGroup): 
       layout.footer.y + layout.footer.height / 2,
       `Tap to see all ${cards.length}`,
       typeRole.label,
-      surface.ink.hex,
+      words,
       ink.label,
     ).setOrigin(0.5, 0.5);
     fitText(hint, layout.footer.width, typeRole.label.size);
@@ -2021,11 +1899,12 @@ function drawFormCards(ctx: BoardDrawContext, row: Rect, group: FormCardGroup): 
  * discard pile, apart from the player's — open information, like every
  * discard pile, so it shows its own top card too.
  */
-function drawSeparateDecks(
+export function drawSeparateDecks(
   ctx: BoardDrawContext,
   rect: Rect,
   decks: readonly SeparateDeckPile[],
   perspectiveId: PlayerId,
+  words: number = surface.ink.hex,
 ): void {
   const { scene } = ctx;
   // A sideways swipe from a pile scrolls the play row beside it, like a drag anywhere else in the zone.
@@ -2040,7 +1919,7 @@ function drawSeparateDecks(
   decks.forEach((deck, index) => {
     const row: Rect = { x: rect.x, y: rect.y + index * (rowHeight + 8), width: rect.width, height: rowHeight };
     if (row.y + row.height > rect.y + rect.height) return;
-    label(scene, row.x, row.y, deck.name, typeRole.label, surface.ink.hex, ink.label);
+    label(scene, row.x, row.y, deck.name, typeRole.label, words, ink.label);
     const boxTop = row.y + 14;
     // Cards of an encounter-card deck that are out of it (a Labor card being revealed, in play, in the victory display):
     // one line each under the boxes, a tap on it reads the card. Only as many as the row has room for.
@@ -2062,15 +1941,7 @@ function drawSeparateDecks(
       ctx.frame.pileRects.set(pileKey("separateDiscard", perspectiveId, deck.name), discardBox);
     }
     deck.outside.slice(0, lineCount).forEach((card, at) => {
-      const line = label(
-        scene,
-        row.x,
-        boxTop + boxHeight + 2 + at * 12,
-        card.line,
-        typeRole.label,
-        surface.ink.hex,
-        ink.label,
-      );
+      const line = label(scene, row.x, boxTop + boxHeight + 2 + at * 12, card.line, typeRole.label, words, ink.label);
       fitText(line, row.width, typeRole.label.size);
       ctx.makeTapTarget(
         { x: row.x, y: boxTop + boxHeight + 2 + at * 12, width: row.width, height: 12 },
@@ -2224,7 +2095,7 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
  * The team rail's View (or Back, on the row of the seat a peek left): it shows that seat's side of the table to read,
  * and wears the seat's combo, LB + a face button by seat order, which presses it from the pad.
  */
-function drawSeatView(ctx: BoardDrawContext, chip: Rect, playerId: PlayerId, glyph: RailGlyph | null): void {
+export function drawSeatView(ctx: BoardDrawContext, chip: Rect, playerId: PlayerId, glyph: RailGlyph | null): void {
   const { store } = appSession();
   const game = store.state.game;
   if (!game) return;
@@ -2251,9 +2122,11 @@ function drawSeatView(ctx: BoardDrawContext, chip: Rect, playerId: PlayerId, gly
 }
 
 /** A seat chip's glyph as laid out: its base height, and the width left of the chip it must fit in. */
-interface RailGlyph {
+export interface RailGlyph {
   readonly height: number;
   readonly room: number;
+  /** Over the chip instead of left of it, for a chip with no room beside it. */
+  readonly above?: boolean;
 }
 
 /** What the team rail is laid out for, per Board scene (#1079): the hints' last input, and the glyphs measured for it. */
@@ -2295,7 +2168,7 @@ function railLookOf(snapshot: InputHintsSnapshot): { readonly key: string; reado
  * draw, and never draws itself for it: a draw between a press and its release would rebuild the chip and lose the
  * press. Until then a glyph that no longer fits its room is simply not drawn.
  */
-function seatGlyphMeasure(
+export function seatGlyphMeasure(
   ctx: BoardDrawContext,
 ): ((button: SeatChipButton, seatIndex: number, base: number) => GlyphSize | null) | null {
   const { scene } = ctx;
@@ -2364,7 +2237,7 @@ function remeasureRail(scene: Phaser.Scene): void {
  * The team rail's Act, on a seat holding an Action for this turn (RRG "Player Turn", pp. 34-35): it takes the board to
  * that seat. It wears RB + the seat's face button on a pad and Shift + the seat's F key on the keyboard (#1079).
  */
-function drawSeatAct(ctx: BoardDrawContext, chip: Rect, playerId: PlayerId, glyph: RailGlyph | null): void {
+export function drawSeatAct(ctx: BoardDrawContext, chip: Rect, playerId: PlayerId, glyph: RailGlyph | null): void {
   const act = (): void => void appSession().store.takeOffTurnSeat(playerId);
   ctx.frame.buttons.push(
     new McButton(ctx.scene, { kind: "secondary", label: "Act", type: typeRole.label, rect: chip, onClick: act }),
@@ -2401,14 +2274,16 @@ function drawSeatRailGlyph(
         remeasureRail(ctx.scene);
         return null;
       }
-      return { x: chip.x - width - 3, y: chip.y + chip.height / 2 };
+      return glyph.above
+        ? { x: chip.x + (chip.width - width) / 2, y: chip.y - glyph.height / 2 - 1 }
+        : { x: chip.x - width - 3, y: chip.y + chip.height / 2 };
     },
     { ground: "ink" },
   );
 }
 
 /** One chip per usable card, side by side under the seat's row: "▶ Plot Convenience". A tap opens it in Inspect. */
-function drawSeatChips(ctx: BoardDrawContext, strip: Rect, cards: readonly OtherSeatAbilityCard[]): void {
+export function drawSeatChips(ctx: BoardDrawContext, strip: Rect, cards: readonly OtherSeatAbilityCard[]): void {
   const { scene } = ctx;
   const gap = 4;
   const width = (strip.width - gap * (cards.length - 1)) / cards.length;

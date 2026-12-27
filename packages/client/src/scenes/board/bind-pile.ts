@@ -1,0 +1,48 @@
+/** What a villain-side pile answers to, however it is painted: where cards travel to it, its focus stop and its taps. */
+
+import { t } from "../../i18n/translate.js";
+import type { Rect } from "../../view/layout.js";
+import type { EncounterPile } from "../../view/loose-piles.js";
+import { pileKey, type BoardDrawContext } from "./context.js";
+import { drawDeckLeftGlyph } from "./piles.js";
+import { focusKey } from "./selection.js";
+import { addTapTarget } from "./tap-target.js";
+
+/** Called after the pile at `box` is painted. */
+export function bindPile(ctx: BoardDrawContext, box: Rect, pile: EncounterPile): void {
+  const { scene } = ctx;
+  const { kind, count, instanceId, siblings, pileTitle, areaName } = pile;
+  // A card revealed from the deck or discarded to the pile travels from or to this box. A scenario area or deck is not
+  // a travel anchor yet: no printed effect moves a card there with a motion this app plays.
+  if (kind === "encounterDeck" || kind === "encounterDiscard" || kind === "victoryDisplay")
+    ctx.frame.pileRects.set(pileKey(kind), box);
+  if (kind === "victoryDisplay") ctx.frame.focusRects.set(focusKey({ kind: "victoryDisplay" }), box);
+
+  // Every pile with a card in it is readable, the deck's own facedown top included: Inspect draws the honest facedown
+  // face for it. A scenario area opens every card it holds: it is a shared faceup zone.
+  const listsLeft = kind === "encounterDeck" && ctx.deckLeftTabs().includes("encounter");
+  if (listsLeft && ctx.deckLeftTabs()[0] === "encounter") drawDeckLeftGlyph(ctx, box);
+  if (count > 0 && instanceId) {
+    ctx.frame.hitRects.set(instanceId, box);
+    if (areaName) ctx.frame.focusRects.set(focusKey({ kind: "scenarioArea", name: areaName }), box);
+    const open = (): void => ctx.inspect(instanceId, siblings.length > 0 ? siblings : undefined);
+    // A discard pile, the victory display or a scenario area fans out; a hold still reads the top card.
+    addTapTarget(scene, box, {
+      onTap:
+        kind === "encounterDiscard"
+          ? () => ctx.openPile(t("board.pile.encounterDiscardPile"), siblings)
+          : kind === "scenarioArea"
+            ? () => ctx.openScenarioArea(areaName!)
+            : pileTitle
+              ? () => ctx.openPile(pileTitle, siblings)
+              : listsLeft
+                ? () => ctx.openDeckLeft("encounter")
+                : open,
+      onInspect: open,
+    });
+  } else if (listsLeft) {
+    // An empty deck can still have cards dealt facedown out of it.
+    const left = (): void => ctx.openDeckLeft("encounter");
+    addTapTarget(scene, box, { onTap: left, onInspect: left });
+  }
+}

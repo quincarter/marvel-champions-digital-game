@@ -9,7 +9,7 @@ import { languageNow, t } from "../i18n/translate.js";
 import type { Settings } from "../settings.js";
 import type { RoomState } from "../live/room-state.js";
 import { inRoomGame } from "./whose-turn.js";
-import { DEFAULT_TABLE_LAYOUT_ID, TABLE_LAYOUTS, tableLayoutEntry } from "../table-layouts/index.js";
+import { DEFAULT_TABLE_LAYOUT_ID, TABLE_LAYOUTS, tableLayoutShown } from "../table-layouts/index.js";
 import type { LayoutShape, TableLayoutEntry } from "../table-layouts/table-layout.js";
 
 /** Whether there is a choice of layouts: the button, the Pause row, the Settings section and the shortcut ask only this. */
@@ -43,7 +43,7 @@ export function layoutChoicesOf(
   layouts: readonly TableLayoutEntry[] = TABLE_LAYOUTS,
   language: CardLanguage = languageNow(),
 ): readonly LayoutChoice[] {
-  const inUse = tableLayoutEntry(settings.tableLayout, layouts).id;
+  const inUse = tableLayoutShown(settings.tableLayout, layouts).id;
   return layouts.map(({ id, name, about, picture }) => ({
     id,
     name: name[language],
@@ -57,6 +57,12 @@ export const nextSettingsAfterTableLayout = (settings: Settings, id: string): Se
   ...settings,
   tableLayout: id,
 });
+
+/** Why the table is not in the saved layout, or null when it is. */
+export const layoutProblemOf = (
+  settings: Pick<Settings, "tableLayout">,
+  layouts: readonly TableLayoutEntry[] = TABLE_LAYOUTS,
+): string | null => (tableLayoutShown(settings.tableLayout, layouts).standIn ? t("tableView.failed") : null);
 
 /** The Settings row's own words, for the page and for the settings search. */
 export const tableLayoutRowInfoOf = (settings: Pick<Settings, "tableLayout">) => ({

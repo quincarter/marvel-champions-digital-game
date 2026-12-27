@@ -27,9 +27,9 @@ const NARROW = unsafeCSS(`
 `);
 
 /**
- * Tiles side by side; a fourth layout makes two rows of two where four would not fit. The picture's colors are the tokens that stay put in
- * dark mode, so a miniature looks the same on every ground. Narrow (its own width, or a phone's screen): the lines
- * about the layouts are left out and the names centre.
+ * Tiles side by side; a fourth layout makes two rows of two where four would not fit. The picture's colors are the
+ * tokens that stay put in dark mode, so a miniature looks the same on every ground. Narrow (its own width, or a phone's
+ * screen): the lines about the layouts are left out and the names centre.
  */
 export const McLayoutPickerStyles = [
   BaseStyles,

@@ -85,7 +85,7 @@ import type { ReplayHost } from "../replay/replay-host.js";
 import { accent, dotGrid, surface, typeRole } from "../tokens.js";
 import { cssOf, textStyle } from "../ui/theme.js";
 import { McSelectionRing, McTabs, fitText, paintDotGrid } from "../ui/widgets.js";
-import { boardModel, type BoardModel, type SchemePanel } from "../view/board-model.js";
+import { boardModel, type BoardModel, type SchemePanel, type CharacterPanel } from "../view/board-model.js";
 import { boardReadOnly } from "../view/board-read-only.js";
 import { highlights, legalEntriesOf, type Highlights } from "../view/highlights.js";
 import { settledActions } from "../view/pending-targets.js";
@@ -246,8 +246,10 @@ import { BoardTipMount } from "./board/tip-mount.js";
 import { setPeekBarGrowth } from "../view/peek-banner.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
 import { chooseTableLayout, currentTableLayout } from "../table-layouts/index.js";
-import type { TablePart } from "../table-layouts/table-layout.js";
+import type { TableCast, TableCharacter, TablePart } from "../table-layouts/table-layout.js";
 import { tableLayoutFor, tableViewOffered } from "../view/table-view-model.js";
+import { villainPictureScenario } from "../view/villain-picture.js";
+import { prefersLessMotion } from "../components/campaign/shared/entrance.controller.js";
 import { TableSwap } from "./board/table-swap.js";
 import { layoutPicksLanded } from "./table-view/layout-pick.js";
 import type { ChoiceOverlay } from "./choice.js";
@@ -737,7 +739,7 @@ export class BoardScene extends Phaser.Scene {
   #layoutPicks = 0;
   readonly #swap = new TableSwap({
     scene: this,
-    reducedMotion: () => appSession().settings.reducedMotion,
+    reducedMotion: () => prefersLessMotion(appSession().settings.reducedMotion),
     draw: () => this.#redrawLaidOut(),
     drawn: () => this.#layout && { layout: this.#layout, parts: this.#parts },
   });
@@ -854,14 +856,15 @@ export class BoardScene extends Phaser.Scene {
       })
     )
       this.#draw();
-    // Settings can be opened over the board from Pause and change what it draws and wires (Card size, the piles' Cards
-    // left taps, #575) under it; a wheel or drag asked for a scroll.
+    // A layout picked anywhere (Table view, Settings, another device) plays the same switch here.
     const tableLayout = this.#layoutAsked();
     if (this.#model && (tableLayout !== this.#tableLayout || this.#layoutPicks !== layoutPicksLanded())) {
       this.#tableLayout = tableLayout;
       this.#layoutPicks = layoutPicksLanded();
       void this.#swap.to(tableLayout);
     }
+    // Settings can be opened over the board from Pause and change what it draws and wires (Card size, the piles' Cards
+    // left taps, #575) under it; a wheel or drag asked for a scroll.
     if (this.#model && modelIsStale(this.#drawnSettings, appSession().settings)) {
       // Play area order (#768), Peril hiding hands (#1237) and the language its words are in (#1579) are baked into the
       // model: rebuild it, not just redraw.
@@ -2758,7 +2761,11 @@ export class BoardScene extends Phaser.Scene {
       tabbed: layout.tabbed,
       smallScreen: layout.smallScreen,
       looseCards: layout.looseCards === true,
-      myPiles: layout.zones.myPiles,
+      myPiles: layout.looseCards ? layout.zones.myPiles : null,
+      standardZones:
+        layout.looseCards && cardScale !== 1
+          ? boardLayout(viewport, { ...layoutOptions, cardScale: 1 }).zones
+          : layout.zones,
       cardScale,
       largeSchemes: this.#drawnSettings.largeSchemes,
       schemeStack: this.#drawnSettings.schemeStack,
@@ -2959,7 +2966,7 @@ export class BoardScene extends Phaser.Scene {
     if (zones.threat) {
       const threat = zones.threat;
       part("threat", () => {
-        draw.schemes(ctx, neutralTab ? neutralTab.schemes : threat, model, layout.schemesAcross === true);
+        draw.schemes(ctx, neutralTab ? neutralTab.schemes : threat, model, { across: layout.schemesAcross === true });
         if (neutralTab && neutralTab.area.height > 0)
           drawScenarioPlayAreas(ctx, neutralTab.area, neutralAreas, references, "stack");
       });
@@ -2967,9 +2974,14 @@ export class BoardScene extends Phaser.Scene {
     const missionSplit = zones.enemies
       ? splitMissionArea(zones.enemies, stripAreas.length > 0, { neutral: stripAreas.some((area) => area.neutral) })
       : { enemies: null, area: null };
+    const { sides } = layout;
     if (missionSplit.enemies || missionSplit.area)
       part("enemies", () => {
-        if (missionSplit.enemies) draw.enemies(ctx, missionSplit.enemies, model, zones.villain);
+        if (missionSplit.enemies)
+          draw.enemies(ctx, missionSplit.enemies, model, {
+            villain: zones.villain,
+            villainAside: sides !== undefined,
+          });
         if (missionSplit.area) drawScenarioPlayAreas(ctx, missionSplit.area, stripAreas, references);
       });
     const setAside =
@@ -2980,8 +2992,7 @@ export class BoardScene extends Phaser.Scene {
             setAsideFooterHeight(setAsideLines(model.setAside.count, model.setAside.names, zones.encounter.width)),
           )
         : null;
-    const { encounter, me, playArea, team } = zones;
-    const { sides } = layout;
+    const { encounter, me, playArea, team, myPiles } = zones;
     // A target question's box is sized before the table is drawn, so the sides stand clear of it.
     const plan = layout.prompt ? this.#planTableTargets(ctx, layout.prompt, height) : null;
     const promptRect = plan?.rect ?? layout.prompt;
@@ -2992,16 +3003,18 @@ export class BoardScene extends Phaser.Scene {
     const compactRow = layout.compactPlayerRow === true;
     if (me)
       part("me", () => {
-        if (!sides && !compactRow) return draw.identity(ctx, me, model);
-        if (sides)
+        if (compactRow) {
+          drawCompactIdentity(ctx, me, model.me, this.#villainSeatNote);
+          drawDealtPile(ctx, me, "compact", model.perspectiveId, model.myDealt);
+        } else if (sides) {
           drawSide(ctx, plan ? sideAbove(sides.hero, plan.rect) : sides.hero, model.me, {
             kind: "hero",
             playerId: model.perspectiveId,
             statsElsewhere: layout.basics !== undefined,
             covers,
           });
-        else drawCompactIdentity(ctx, me, model.me, this.#villainSeatNote);
-        drawDealtPile(ctx, me, compactRow ? "compact" : "wide", model.perspectiveId, model.myDealt);
+          drawDealtPile(ctx, me, "wide", model.perspectiveId, model.myDealt);
+        } else draw.identity(ctx, me, model);
       });
     const villain = model.villain;
     if (sides && villain) {
@@ -3011,6 +3024,7 @@ export class BoardScene extends Phaser.Scene {
       const side = plan ? sideAbove(sides.villain, plan.rect) : sides.villain;
       part("villain", () => drawSide(ctx, side, villain, options));
     }
+    if (myPiles) part("myPiles", () => draw.myPiles?.(ctx, myPiles, model));
     if (playArea)
       part("playArea", () => {
         if (compactRow) drawPlayArea(ctx, playArea, model, { compact: true });
@@ -3885,7 +3899,14 @@ export class BoardScene extends Phaser.Scene {
         this.#logOpen || cardHasStick,
         this.#focus,
         members,
-        { hand: this.#hand.canScroll, playArea: this.#playAreaScroll.row.canScroll },
+        {
+          hand: this.#hand.canScroll,
+          playArea: this.#playAreaScroll.row.canScroll,
+          row:
+            this.#focus?.kind === "card" &&
+            this.#environmentScroll.has(this.#focus.instanceId) &&
+            this.#environmentScroll.row.canScroll,
+        },
         rowShown && Math.abs(dx) > Math.abs(dy),
       )
     ) {
@@ -3898,6 +3919,9 @@ export class BoardScene extends Phaser.Scene {
         break;
       case "playArea":
         this.#playAreaScroll.row.padScroll(rowScrollOf(dx, dy));
+        break;
+      case "row":
+        this.#environmentScroll.row.padScroll(rowScrollOf(dx, dy));
         break;
       case "table": {
         const layout = this.#layout;
@@ -4838,13 +4862,22 @@ export class BoardScene extends Phaser.Scene {
     return !fullyInWindow(rect, layout.tableWindow);
   }
 
-  /** Keyboard or pad focus moved onto a table card that is scrolled out of view: scroll it in. */
+  /** Keyboard or pad focus moved onto a table card or pile that is scrolled out of view: scroll it in. */
   #revealFocus(): void {
     const layout = this.#layout;
     const focus = this.#focus;
-    if (!layout || layout.maxScroll <= 0 || focus?.kind !== "card" || this.#focusRegion !== "board") return;
+    if (!layout || layout.maxScroll <= 0 || !focus || this.#focusRegion !== "board") return;
+    // Piles lying on the table's own ground scroll with it, as cards do.
+    const pile =
+      layout.looseCards === true &&
+      (focus.kind === "victoryDisplay" ||
+        focus.kind === "scenarioArea" ||
+        (focus.kind === "discard" && layout.zones.myPiles !== null));
+    if (focus.kind !== "card" && !pile) return;
     const rect = this.#frame.focusRects.get(focusKey(focus));
-    if (!rect || !this.#hiddenByScroll(focus.instanceId, rect)) return;
+    if (!rect) return;
+    if (focus.kind === "card" ? !this.#hiddenByScroll(focus.instanceId, rect) : fullyInWindow(rect, layout.tableWindow))
+      return;
     this.#scrollTableTo(revealScroll(layout.scrollY, rect, layout.tableWindow, layout.maxScroll));
   }
 
@@ -4884,6 +4917,7 @@ export class BoardScene extends Phaser.Scene {
     if (pointer.x < win.x || pointer.x > win.x + win.width || pointer.y < win.y || pointer.y > win.y + win.height)
       return false;
     if (this.#choiceOpen || this.#overlayCoversTable()) return false;
+    // A sideways row keeps the wheel only: a finger's swipe up or down over it still scrolls the table.
     const own = wheel ? [...this.#frame.innerScroll, ...this.#frame.wheelRows] : this.#frame.innerScroll;
     return !own.some(
       (r) => pointer.x >= r.x && pointer.x <= r.x + r.width && pointer.y >= r.y && pointer.y <= r.y + r.height,
@@ -4943,7 +4977,40 @@ export class BoardScene extends Phaser.Scene {
   /** The felt in `area`, and what the table layout lays on it there. */
   #drawTableGround(layout: BoardLayout, area: Rect): void {
     paintDotGrid(this, area, "ink", dotGrid.onInk);
-    currentTableLayout().drawGround?.(this, layout, area);
+    currentTableLayout().drawGround?.(this, layout, area, this.#tableCast());
+  }
+
+  /** `villainPictureScenario` for the table as last asked: the ground is redrawn on every scroll step. */
+  #villainPictureMemo: { readonly key: string; readonly scenarioId: string | null } | null = null;
+
+  #villainPicture(scenarioId: string | undefined, cardId: string, game: GameState): string | null {
+    const villains = game.villains.length;
+    const teams = game.teams !== undefined && game.teams !== null;
+    const key = `${scenarioId}|${cardId}|${villains}|${teams}`;
+    if (this.#villainPictureMemo?.key !== key) {
+      const scenario = gameScenarios().find((s) => s.id === scenarioId);
+      this.#villainPictureMemo = { key, scenarioId: villainPictureScenario({ scenario, cardId, villains, teams }) };
+    }
+    return this.#villainPictureMemo.scenarioId;
+  }
+
+  /** Who the drawn table is between, for a layout whose ground shows them. */
+  #tableCast(): TableCast {
+    const model = this.#drawnModel;
+    const game = this.#drawnGame;
+    const still = appSession().settings.reducedMotion;
+    if (!model || !game) return { hero: null, villain: null, still };
+    const config = appSession().store.state.config;
+    const characterOf = (panel: CharacterPanel, scenarioId: string | null): TableCharacter | null => {
+      const cardId = game.instances[panel.instanceId]?.cardId;
+      return cardId ? { cardId, scan: panel.art, scenarioId } : null;
+    };
+    const villain = model.villain ? characterOf(model.villain, null) : null;
+    return {
+      hero: characterOf(model.me, null),
+      villain: villain && { ...villain, scenarioId: this.#villainPicture(config?.scenarioId, villain.cardId, game) },
+      still,
+    };
   }
 
   /**

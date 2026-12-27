@@ -113,6 +113,11 @@ export interface DrawCharacterOptions {
    * villains): a status is never color alone.
    */
   readonly leadChips?: readonly LeadChip[];
+  /**
+   * The attachments are drawn outside the panel (as card edges beside it, `attachment-edges.ts`), so the panel draws
+   * none of them: no chips, pictures or strips.
+   */
+  readonly attachmentsElsewhere?: boolean;
 }
 
 export interface LeadChip {
@@ -175,9 +180,10 @@ const WORDS_INSET = 48;
 export function drawCharacter(
   ctx: BoardDrawContext,
   rect: Rect,
-  panel: CharacterPanel,
+  source: CharacterPanel,
   options: DrawCharacterOptions = {},
 ): void {
+  const panel = options.attachmentsElsewhere ? { ...source, attachments: [] } : source;
   const { scene, controller } = ctx;
   ctx.frame.hitRects.set(panel.instanceId, rect);
   // A seat that is out of the game is greyed back, whatever the selection; its DEFEATED strip is drawn at full strength.

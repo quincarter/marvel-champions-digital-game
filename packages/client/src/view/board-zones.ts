@@ -161,7 +161,7 @@ export function tabOfStop(stop: ZoneStop, members: ZoneMembers): PhoneTab | null
 }
 
 /** What the right stick scrolls right now. */
-export type ScrollTarget = "hand" | "playArea" | "log" | "table";
+export type ScrollTarget = "hand" | "playArea" | "row" | "log" | "table";
 
 /**
  * The right stick scrolls the region that holds focus: the log once it has been focused (View), else the hand row or the
@@ -173,10 +173,12 @@ export function scrollTargetOf(
   logFocused: boolean,
   focus: FocusTarget | null,
   members: ZoneMembers,
-  canScroll: { readonly hand: boolean; readonly playArea: boolean },
+  /** `row`: focus is on a card of another row that scrolls (an environment strip, a row of minions). */
+  canScroll: { readonly hand: boolean; readonly playArea: boolean; readonly row?: boolean },
   sideways = false,
 ): ScrollTarget {
   if (logFocused) return "log";
+  if (canScroll.row) return "row";
   const zone = focus ? zoneOfTarget(focus, members) : null;
   if (zone === "hand" && canScroll.hand) return "hand";
   if (zone === "playArea" && canScroll.playArea) return "playArea";

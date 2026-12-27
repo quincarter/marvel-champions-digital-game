@@ -66,6 +66,16 @@ describe.each(SCREENS)("the cards on the two mats: %s", (_name, width, height) =
   });
 });
 
+it.each(SCREENS)("gives no row of cards less room at a larger card size: %s", (_name, width, height) => {
+  const at = (cardScale: number) => playmat.place(inputFor(width, height, { playerCount: 2, cardScale })).zones;
+  const standard = at(1);
+  for (const scale of [1.25, 1.5])
+    for (const name of ["threat", "villain", "enemies", "me", "playArea"] as const) {
+      expect(at(scale)[name]!.width, name).toBeGreaterThanOrEqual(standard[name]!.width);
+      expect(at(scale)[name]!.height, name).toBeGreaterThan(standard[name]!.height);
+    }
+});
+
 it("gives a scenario's own area room under the enemies on an upright tablet, and scrolls to it", () => {
   const plain = playmat.place(inputFor(768, 1024, { playerCount: 1 }));
   const mission = playmat.place(inputFor(768, 1024, { playerCount: 1, scenarioArea: true }));

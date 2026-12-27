@@ -1997,6 +1997,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "tableView.back": "Volver",
   "tableView.backToMenu": "Volver al menú",
   "tableView.allSettings": "Todos los ajustes de pantalla",
+  "tableView.loading": "Cargando esa disposición…",
   "tableView.failed": "No se pudo cargar esa disposición. Comprueba tu conexión y vuelve a elegirla.",
   "tableView.live": "Tu partida sigue aquí. Cada cambio se ve al momento.",
   "tableView.classicOnly":
@@ -2114,6 +2115,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "board.pile.deck": "mazo",
   "board.pile.discard": "descarte",
   "board.pile.discardShort": "desc.",
+  "board.pile.loose.used": "usadas",
   "board.pile.top": "arriba",
   "board.pile.topCard": "carta superior",
   "board.pile.discardPile": "Pila de descartes",
@@ -5343,6 +5345,10 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "inspect.attached": "vinculadas",
   "inspect.keywordsOnCard": "palabras clave de esta carta",
   "inspect.traits": "rasgos",
+  "scheme.icon.hazard_one": "Riesgo +{count} carta",
+  "scheme.icon.hazard_other": "Riesgo +{count} cartas",
+  "scheme.icon.acceleration_one": "Aceleración +{count} de Amenaza",
+  "scheme.icon.acceleration_other": "Aceleración +{count} de Amenaza",
   "inspect.keywords": "palabras clave",
   // Los iconos de una carta y si cuentan ahora (issue #1518, `view/card-icons.ts`).
   "cardIcons.heading": "iconos de esta carta",

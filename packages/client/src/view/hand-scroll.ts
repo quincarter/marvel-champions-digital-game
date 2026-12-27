@@ -47,6 +47,7 @@ export class HandScroll {
   #contentRect: Rect | null = null;
   /** The coast after a flick. Lives here, not in a draw, so it survives whatever redraws happen under it. */
   readonly #momentum = new Momentum();
+  readonly #linked: HandScroll[] = [];
   /** A glide on its way (`glideIntoView`); it outlives redraws, as the coast does. */
   #glide: { readonly from: number; readonly to: number; elapsed: number } | null = null;
 
@@ -74,8 +75,17 @@ export class HandScroll {
     return this.#scrollX;
   }
 
+  /** Whether this row, or a row linked to it, has anywhere to scroll. */
   get canScroll(): boolean {
-    return this.#maxScroll > 0;
+    return this.#maxScroll > 0 || this.#linked.some((row) => row.canScroll);
+  }
+
+  /**
+   * A second row lying in the same zone, which the right stick scrolls along with this one. Each row takes its own wheel
+   * and coasts by itself.
+   */
+  link(row: HandScroll): void {
+    this.#linked.push(row);
   }
 
   /** Whether a flick is still carrying the row. */
@@ -107,6 +117,7 @@ export class HandScroll {
 
   /** The right stick: `scrollBy`, after ending any flick still carrying the row, as a wheel gesture does. */
   padScroll(delta: number): void {
+    for (const row of this.#linked) row.padScroll(delta);
     this.#momentum.stop();
     this.scrollBy(delta);
   }

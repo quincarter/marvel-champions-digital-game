@@ -19,8 +19,8 @@
 
 import { CARD_ASPECT, cardRow, type CardSlot, type Rect } from "./layout.js";
 
-/** "flank": deck left, discard right, card-sized. "stacked": both in one narrow column at the left. */
-export type PileStyle = "flank" | "stacked";
+/** "flank": deck left, discard right, card-sized. "stacked": both in one narrow column at the left. "none": elsewhere. */
+export type PileStyle = "flank" | "stacked" | "none";
 
 export interface HandRowOptions {
   readonly handCount: number;
@@ -69,7 +69,12 @@ const STRIP_MAX_SHARE = 0.5;
 const EVEN_TILE_MIN = 64;
 
 export function handRow(inner: Rect, options: HandRowOptions): HandRowLayout {
-  const { deck, discard, area } = options.piles === "stacked" ? stackedPiles(inner) : flankingPiles(inner);
+  const { deck, discard, area } =
+    options.piles === "none"
+      ? noPiles(inner)
+      : options.piles === "stacked"
+        ? stackedPiles(inner)
+        : flankingPiles(inner);
 
   const count = options.tableTiles;
   const cards = options.handCount + count;
@@ -122,6 +127,12 @@ export function handRow(inner: Rect, options: HandRowOptions): HandRowLayout {
     slots: raw.map((slot) => ({ ...slot, x: slot.x + shift })),
     cardArea,
   };
+}
+
+/** The piles lie elsewhere on the table: the whole row is the cards'. */
+function noPiles(inner: Rect): { deck: Rect; discard: Rect; area: Rect } {
+  const nowhere: Rect = { x: inner.x, y: inner.y, width: 0, height: 0 };
+  return { deck: nowhere, discard: nowhere, area: inner };
 }
 
 function flankingPiles(inner: Rect): { deck: Rect; discard: Rect; area: Rect } {

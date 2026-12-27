@@ -47,6 +47,7 @@ host while the title is on its own row.
 | `right`      | attribute | The small caption at the right edge (a step counter, a count), already translated.                                                                |
 | `compact`    | attribute | A phone's smaller bar (a 22px title, 12px padding, a glyph-less Back).                                                                            |
 | `italic`     | attribute | The title set in italics.                                                                                                                         |
+| `steady`     | attribute | The worded close keeps its glyph's room while the glyph is away, so what sits before it holds still.                                              |
 | `tone`       | attribute | `ink` (the default) or `paper` (no ground of its own: a page heading on the paper).                                                               |
 | `backGlyph`  | property  | The Back button's `HintGlyph`, or null; in the close variant the `ControlGlyph` hung after the title.                                             |
 

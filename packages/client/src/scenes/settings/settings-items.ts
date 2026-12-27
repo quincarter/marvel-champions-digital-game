@@ -272,7 +272,7 @@ export class SettingsItems {
     items.set("table-layout", {
       title: layouts.title,
       detail: layouts.detail,
-      row: { kind: "layouts", id: "table-layout", ...layouts, detail: this.#layoutPick.problem ?? layouts.detail },
+      row: { kind: "layouts", id: "table-layout", ...layouts, detail: this.#layoutPick.note ?? layouts.detail },
       press: Object.fromEntries(
         layouts.choices.map(({ id }) => [`table-layout:${id}`, () => void this.#layoutPick.pick(id)]),
       ),

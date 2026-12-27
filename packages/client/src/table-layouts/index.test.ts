@@ -38,6 +38,20 @@ describe("choosing a table layout", () => {
     expect(currentTableLayout()).toBe(classic);
   });
 
+  it("leaves a layout once when another is picked, and never when it is picked again", async () => {
+    let left = 0;
+    // A new object from every load, as a layout built by a factory is.
+    const open = entry("open", async () => ({ ...untabbed, leave: () => left++ }));
+    await chooseTableLayout("open", [open]);
+    const inUse = currentTableLayout();
+    await chooseTableLayout("open", [open]);
+    expect(currentTableLayout()).toBe(inUse);
+    expect(left).toBe(0);
+    await chooseTableLayout(DEFAULT_TABLE_LAYOUT_ID);
+    await chooseTableLayout(DEFAULT_TABLE_LAYOUT_ID);
+    expect(left).toBe(1);
+  });
+
   it("comes to Classic when the layout's code cannot be fetched, as on a device that is offline", async () => {
     const offline = entry("open", () => Promise.reject(new Error("Failed to fetch dynamically imported module")));
     expect(await chooseTableLayout("open", [offline])).toBe(DEFAULT_TABLE_LAYOUT_ID);

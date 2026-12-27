@@ -90,6 +90,19 @@ describe("switching the table's layout", () => {
     expect(entered).toHaveBeenCalledWith(expect.anything(), expect.anything(), parts);
   });
 
+  it("keeps the layout picked while a saved one is still on its way, though it is on the table already", async () => {
+    const { swap, drawn } = table();
+    const on = currentTableLayout();
+    let arrive = (): void => {};
+    lists.entries.push(entry("slow", () => new Promise((resolve) => (arrive = () => resolve(layout())))));
+    const opening = chooseTableLayout("slow");
+    await swap.to(DEFAULT_TABLE_LAYOUT_ID);
+    arrive();
+    await opening;
+    expect(currentTableLayout()).toBe(on);
+    expect(drawn).toHaveLength(0);
+  });
+
   it("skips to a second pick made partway, leaving nothing of the first behind", async () => {
     const { swap, pictures } = table();
     const first = swap.to("a");

@@ -84,6 +84,7 @@ import { payingOverrideFor, type ResolvedPayer } from "../../view/guide-paying-o
 import { sourceOverrideFor } from "../../view/guide-source-override.js";
 import { shouldFireRoundDebrief, splitAtRoundBoundary } from "../../view/round-debrief-trigger.js";
 import { waitingNoteKeyOf, waitingNoteVisible } from "../../view/guide-waiting-note.js";
+import { looseBarFill, skewPath } from "./loose/schemes.js";
 import { schemeMeterRect } from "./schemes.js";
 import { appSession } from "../../session.js";
 import { cardSizeFactor } from "../../settings.js";
@@ -1044,36 +1045,41 @@ export class BoardGuideMount {
     const rect = frame.hitRects.get(scheme.instanceId);
     if (!rect) return;
 
-    const meter = schemeMeterRect(
-      rect,
-      cardSizeFactor(appSession().settings.cardSize),
-      frame.largeSchemeShapes.get(scheme.instanceId) ?? null,
-    );
+    const shape = frame.largeSchemeShapes.get(scheme.instanceId) ?? null;
+    const meter = schemeMeterRect(rect, cardSizeFactor(appSession().settings.cardSize), shape);
+    // A loose card's bar leans and has its own fill; the preview takes both from the bar it covers.
+    const loose = shape?.mode === "foot";
+    const fill = loose ? looseBarFill(scheme) : threatMeter.fill.hex;
+    const middle = meter.y + meter.height / 2;
     const scene = this.#scene;
     const g = scene.add.graphics();
-    g.fillStyle(surface.parchment.hex, 1).fillRect(meter.x, meter.y, meter.width, meter.height);
+    const bar = (area: Rect, color: number): void => {
+      g.fillStyle(color, 1);
+      if (loose) skewPath(g, area, middle).fillPath();
+      else g.fillRect(area.x, area.y, area.width, area.height);
+    };
+    bar(meter, loose ? surface.ink.hex : surface.parchment.hex);
     const ratio = (value: number) => Math.min(1, Math.max(0, value) / scheme.meterMax!);
     const solidWidth = meter.width * ratio(projected);
     const removedWidth = meter.width * (ratio(current) - ratio(projected));
-    g.fillStyle(threatMeter.fill.hex, 1).fillRect(meter.x, meter.y, solidWidth, meter.height);
-    hatchRect(
-      g,
-      { x: meter.x + solidWidth, y: meter.y, width: removedWidth, height: meter.height },
-      threatMeter.fill.hex,
-      1,
-      6,
-      3,
-    );
-    g.lineStyle(2, surface.ink.hex, 1).strokeRect(meter.x, meter.y, meter.width, meter.height);
+    bar({ ...meter, width: solidWidth }, fill);
+    hatchRect(g, { x: meter.x + solidWidth, y: meter.y, width: removedWidth, height: meter.height }, fill, 1, 6, 3);
+    g.lineStyle(loose ? 3 : 2, surface.ink.hex, 1);
+    if (loose) skewPath(g, meter, middle).strokePath();
+    else g.strokeRect(meter.x, meter.y, meter.width, meter.height);
     const label = scheme.target !== null ? `${current} → ${projected} /${scheme.target}` : `${current} → ${projected}`;
-    scene.add
-      .text(
-        meter.x + meter.width / 2,
-        meter.y + meter.height / 2,
-        label,
-        textStyle(typeRole.statSmall, surface.ink.hex),
-      )
+    const count = scene.add
+      .text(meter.x + meter.width / 2, middle, label, textStyle(typeRole.statSmall, surface.ink.hex))
       .setOrigin(0.5, 0.5);
+    if (!loose) return;
+    // The loose bar's ground is ink, so the count gets the paper chip the bar's own count has.
+    const chip = {
+      x: count.x - count.width / 2 - 5,
+      y: meter.y + 2,
+      width: count.width + 10,
+      height: meter.height - 4,
+    };
+    skewPath(g.fillStyle(surface.parchment.hex, 1), chip, middle).fillPath();
   }
 
   /**

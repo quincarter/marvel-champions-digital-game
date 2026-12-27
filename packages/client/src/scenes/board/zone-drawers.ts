@@ -13,22 +13,30 @@ import { drawEncounter, drawEnemies, drawPlayArea, drawTeam } from "./zones.js";
 
 type ZoneDrawer = (ctx: BoardDrawContext, rect: Rect, model: BoardModel) => void;
 
+export interface VillainSpot {
+  /** The active villain's own spot, null where it stands among the enemies. */
+  readonly villain: Rect | null;
+  /** The active villain is drawn as a side of the table, so nothing of his is drawn among the enemies. */
+  readonly villainAside: boolean;
+}
+
 export interface ZoneDrawers {
-  /** `across`: in a row rather than down a column (`BoardLayout.schemesAcross`). */
-  schemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across: boolean): void;
-  /** `villain` is the active villain's own spot, null where it stands among the enemies. */
-  enemies(ctx: BoardDrawContext, rect: Rect, model: BoardModel, villain: Rect | null): void;
+  /** `across`: the layout asks for the schemes in one row. */
+  schemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel, options: { readonly across: boolean }): void;
+  enemies(ctx: BoardDrawContext, rect: Rect, model: BoardModel, spot: VillainSpot): void;
   /** `setAsideBox` is where the count of set-aside cards goes, null when the scenario has none. */
   encounter(ctx: BoardDrawContext, rect: Rect, model: BoardModel, setAsideBox: Rect | null): void;
   /** The perspective player's identity, with the facedown encounter cards dealt to it. */
   readonly identity: ZoneDrawer;
   readonly playArea: ZoneDrawer;
   readonly team: ZoneDrawer;
+  /** The player's deck and discard, where the layout gives them a place of their own; else the hand draws them. */
+  readonly myPiles?: ZoneDrawer;
 }
 
 export const PANEL_DRAWERS: ZoneDrawers = {
-  schemes: (ctx, rect, model, across) => drawSchemes(ctx, rect, model, { across }),
-  enemies: (ctx, rect, model, villain) => drawEnemies(ctx, rect, model, { villainAside: villain !== null }),
+  schemes: drawSchemes,
+  enemies: (ctx, rect, model, { villainAside }) => drawEnemies(ctx, rect, model, { villainAside }),
   encounter: drawEncounter,
   identity(ctx, rect, model) {
     // Always the wide panel: the identity's attachments only show as chips

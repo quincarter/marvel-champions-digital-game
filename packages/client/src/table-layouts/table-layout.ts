@@ -5,6 +5,7 @@
  */
 
 import type Phaser from "phaser";
+import type { ArtSource } from "../art/art-source.js";
 import type { CardLanguage } from "../art/card-language.js";
 import type {
   BoardLayout,
@@ -47,6 +48,28 @@ export interface PlaceInput {
   readonly options: PlaceOptions;
 }
 
+/** One character whose side of the table a layout's ground may show. */
+export interface TableCharacter {
+  readonly cardId: string;
+  /** The scan of the face in play. */
+  readonly scan: ArtSource | null;
+  /**
+   * The scenario whose villain picture is this character's: null for a hero, and for a villain the scenario's picture
+   * may not be of (several villains, a chosen one, a team game).
+   */
+  readonly scenarioId: string | null;
+}
+
+/** Who is at the table being drawn. */
+export interface TableCast {
+  /** The hero of the seat the table is shown from. */
+  readonly hero: TableCharacter | null;
+  /** The active villain. */
+  readonly villain: TableCharacter | null;
+  /** Reduced motion: whatever the ground brings in late simply appears. */
+  readonly still: boolean;
+}
+
 export interface TableLayout {
   /**
    * Where every zone sits. Placing the `tabs` zone is what makes the zones share the screen, one tab at a time
@@ -59,7 +82,7 @@ export interface TableLayout {
    * for the whole screen, and on a table that scrolls again for the bands above and below it, which cover what scrolled
    * under them. The title bar, the tabs, the hand and the action bar are painted solid over it. Left out: bare felt.
    */
-  drawGround?(scene: Phaser.Scene, layout: BoardLayout, area: Rect): void;
+  drawGround?(scene: Phaser.Scene, layout: BoardLayout, area: Rect, cast?: TableCast): void;
   /**
    * Where the villain phase docks on a screen this size: `beside` the table on its right (`LayoutOptions.villainDock`),
    * or along its `foot`, under the hand and the action bar. Null, or left out: where it does by itself, over
@@ -73,6 +96,11 @@ export interface TableLayout {
    * is simply there. `parts` is what was just drawn, zone by zone, for a way in that moves them apart.
    */
   enter?(scene: Phaser.Scene, layout: BoardLayout, parts: TableParts): () => void;
+  /**
+   * The table has stopped using this layout: free what its ground holds (textures, workers, timers). What it drew may
+   * still be on screen until the redraw.
+   */
+  leave?(): void;
 }
 
 /**

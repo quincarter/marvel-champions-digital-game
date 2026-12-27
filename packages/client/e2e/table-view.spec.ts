@@ -34,8 +34,10 @@ const picked = (page: Page, key: string) =>
     return pressed(tile) || (tile.shadowRoot ? pressed(tile.shadowRoot) : false);
   });
 
-async function openTable(page: Page): Promise<void> {
-  await openApp(page, "unlock=all&tableLayouts=test");
+const openShippedTable = (page: Page): Promise<void> => openTable(page, "unlock=all");
+
+async function openTable(page: Page, query = "unlock=all&tableLayouts=test"): Promise<void> {
+  await openApp(page, query);
   await startGame(page, { scenarioId: "rhino", decks: ["core-spider-man-justice"], seed: 7 });
   await declineMulligans(page);
   await settle(page);
@@ -46,6 +48,11 @@ test("picks a layout from the table, which stays live, shows it at once and keep
   const errors = trackPageErrors(page);
   await openTable(page);
   const before = await zoneRect(page, "playArea");
+  // Holding the table smaller is not a new size: no scene lays itself out again for it.
+  await page.evaluate(() => {
+    let resizes = 0;
+    window.__mcGame!.scale.on("resize", () => document.body.setAttribute("data-resizes", String(++resizes)));
+  });
 
   await clickFocus(page, "tableView");
   await expect(panel(page)).toBeVisible();
@@ -65,6 +72,9 @@ test("picks a layout from the table, which stays live, shows it at once and keep
   await stop(page, "done").click();
   await scene(page, "TableViewOverlay", false);
   await expect.poll(() => tableShare(page)).toBeCloseTo(1, 2);
+  // Longer than Phaser takes to look where its canvas is.
+  await page.waitForTimeout(700);
+  await expect(page.locator("body[data-resizes]")).toHaveCount(0);
   // The table takes presses again, where it is drawn: its own button opens the panel once more.
   await clickFocus(page, "tableView");
   await expect.poll(() => picked(page, OTHER)).toBe(true);
@@ -79,6 +89,7 @@ test("opens from Pause and goes back to it, and leads on to the same choice in S
   test.setTimeout(150_000);
   const errors = trackPageErrors(page);
   await openTable(page);
+  const before = await zoneRect(page, "playArea");
   await pressKey(page, "Escape");
   await stop(page, "table-view").click();
   await expect(panel(page)).toBeVisible();
@@ -94,7 +105,60 @@ test("opens from Pause and goes back to it, and leads on to the same choice in S
   await expect(tile).toBeInViewport();
   await tile.click();
   await expect.poll(() => picked(page, "row:table-layout:dev-mirror")).toBe(true);
+  // The table under Settings switches too, not only the setting.
+  if (!isPhonePage(page)) await expect.poll(async () => (await zoneRect(page, "playArea"))?.x).not.toBe(before!.x);
   expect(errors).toEqual([]);
+});
+
+test("switches with a decision open and the window resized, and the decision still takes a press", async ({ page }) => {
+  test.skip(isPhonePage(page), "Start on a pad opens Pause over a decision");
+  test.setTimeout(150_000);
+  const errors = trackPageErrors(page);
+  await installPad(page);
+  await openApp(page, "unlock=all&tableLayouts=test");
+  await startGame(page, { scenarioId: "rhino", decks: ["core-spider-man-justice"], seed: 7 });
+  await scene(page, "ChoiceOverlay", true);
+  await settle(page);
+  await padTap(page, PAD.start);
+  await stop(page, "table-view").click();
+  await expect.poll(() => tableShare(page)).toBeLessThan(0.75);
+  await stop(page, OTHER).click();
+  await expect.poll(() => picked(page, OTHER)).toBe(true);
+  // Phaser measures its canvas while Table view has it small.
+  const { width, height } = page.viewportSize()!;
+  await page.setViewportSize({ width: width - 24, height: height - 40 });
+  await settle(page);
+  await stop(page, "done").click();
+  await scene(page, "PauseOverlay", true);
+  await pressKey(page, "Escape");
+  await scene(page, "PauseOverlay", false);
+  await expect.poll(() => tableShare(page)).toBeCloseTo(1, 2);
+  await declineMulligans(page);
+  await scene(page, "ChoiceOverlay", false);
+  expect(errors).toEqual([]);
+});
+
+test("a swipe of the phone's panel that lifts over Done or a layout presses neither", async ({ page }) => {
+  test.skip(!isPhonePage(page), "a finger's lift is the phone's case");
+  test.setTimeout(120_000);
+  await openTable(page);
+  await clickFocus(page, "tableView");
+  await expect.poll(() => tableShare(page)).toBeLessThan(0.75);
+  const all = (await stop(page, "all-settings").boundingBox())!;
+  const cdp = await page.context().newCDPSession(page);
+  for (const key of ["done", OTHER]) {
+    const box = (await stop(page, key).boundingBox())!;
+    const x = box.x + box.width / 2;
+    const [from, to] = [all.y - 12, box.y + box.height / 2];
+    const at = (part: number) => [{ x, y: from + (to - from) * part, id: 1 }];
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+    for (let i = 1; i <= 10; i++)
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(i / 10) });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForTimeout(500);
+    await expect(panel(page)).toBeVisible();
+    expect(await picked(page, OTHER)).toBe(false);
+  }
 });
 
 test("the keyboard and a pad open it, pick and close it", async ({ page }) => {
@@ -144,10 +208,29 @@ test("makes way for a notice that opens by itself, which can then be answered", 
   expect(errors).toEqual([]);
 });
 
+test("opens over a replay too, and Escape goes back to it", async ({ page }) => {
+  test.skip(isPhonePage(page), "Escape is a desktop's");
+  test.setTimeout(120_000);
+  const errors = trackPageErrors(page);
+  await openApp(page, "screen=replay&commands=12&tableLayouts=test", { landing: "Board" });
+  await waitFor(() => focusRect(page, "tableView"), "the Table view button");
+  await settle(page);
+  // The replay's own controls hold the keys while it is up, so the button is the way in.
+  await clickFocus(page, "tableView");
+  await expect.poll(() => tableShare(page)).toBeLessThan(0.75);
+  await stop(page, OTHER).click();
+  await expect.poll(() => picked(page, OTHER)).toBe(true);
+  await pressKey(page, "Escape");
+  await scene(page, "TableViewOverlay", false);
+  await scene(page, "Board", true);
+  await expect.poll(() => tableShare(page)).toBeCloseTo(1, 2);
+  expect(errors).toEqual([]);
+});
+
 test("offers every layout the game ships, today's table first", async ({ page }) => {
   test.setTimeout(150_000);
   const errors = trackPageErrors(page);
-  await openTable(page);
+  await openShippedTable(page);
   await clickFocus(page, "tableView");
   await expect(panel(page)).toBeVisible();
   const tiles = page.locator('[data-stop^="layout:"]');

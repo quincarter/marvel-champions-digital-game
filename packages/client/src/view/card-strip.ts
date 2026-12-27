@@ -14,6 +14,8 @@ export interface StripItem {
   readonly slot: Rect;
   /** Where it is drawn instead of `slot.x`, scroll at 0, while it slides to its slot (#1584). */
   readonly x?: number;
+  /** Cards lying under it with no place of their own (copies in a stack): each is found where it is. */
+  readonly under?: readonly InstanceId[];
 }
 
 /** A rect by card, or null where the card now has none. */
@@ -26,6 +28,8 @@ export interface StripPlacement {
   readonly focus: StripRects;
   /** Where each card's picture is, which the hover popover is sized from: moved whole, never cut. */
   readonly sizes: ReadonlyMap<InstanceId, Rect>;
+  /** Each card's stat badges by the board's own key, for what lands on one. */
+  readonly stats: ReadonlyMap<string, Rect | null>;
 }
 
 export interface StripDrawn {
@@ -36,6 +40,8 @@ export interface StripDrawn {
   readonly spots: readonly (readonly [InstanceId, Rect])[];
   /** The picture rects of the cards and of those spots, where they were drawn. */
   readonly sizes: readonly (readonly [InstanceId, Rect])[];
+  /** Their stat badges, by the board's key, where they were drawn. */
+  readonly stats: readonly (readonly [string, Rect])[];
   /** The scroll the row was drawn at. */
   readonly drawnAt: number;
   /** The row's window: whatever is outside it is cut off. */
@@ -78,13 +84,15 @@ export function stripPlacement(drawn: StripDrawn, scrollX: number): StripPlaceme
   const cut = (rect: Rect): Rect | null => sliceWithin({ ...rect, x: rect.x + shift }, area);
   const hits = new Map<InstanceId, Rect | null>();
   const focus = new Map<InstanceId, Rect | null>();
-  for (const { id, slot, x } of items) {
-    hits.set(id, sliceWithin({ ...slot, x: (x ?? slot.x) - scrollX }, area));
+  for (const { id, slot, x, under = [] } of items) {
+    const hit = sliceWithin({ ...slot, x: (x ?? slot.x) - scrollX }, area);
+    for (const card of [id, ...under]) hits.set(card, hit);
     if (offscreenFocus) focus.set(id, offscreenFocus(slot, scrollX, area));
   }
   for (const [id, spot] of drawn.spots) hits.set(id, cut(spot));
   const stopped = new Set(offscreenFocus ? items.map((item) => item.id) : []);
   for (const { id, rect } of drawn.registered) if (!stopped.has(id)) focus.set(id, cut(rect));
   const sizes = new Map(drawn.sizes.map(([id, rect]) => [id, { ...rect, x: rect.x + shift }]));
-  return { hits, focus, sizes };
+  const stats = new Map(drawn.stats.map(([key, rect]) => [key, cut(rect)]));
+  return { hits, focus, sizes, stats };
 }
