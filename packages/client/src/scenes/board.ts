@@ -280,6 +280,7 @@ import {
 import { BoardMotion } from "./board/motion.js";
 import { PlayAreaShuffle } from "../view/play-area-shuffle.js";
 import { drawSchemes, SchemeScrollState } from "./board/schemes.js";
+import { drawSide } from "./board/side-panel.js";
 import type { LargeSchemeShape } from "../view/scheme-list-layout.js";
 import { scenarioAreaPile } from "../view/scenario-area-pile.js";
 import { drawTargetingPanel, TargetingScrollState, type TargetingHover } from "./board/targeting-panel.js";
@@ -714,11 +715,8 @@ export class BoardScene extends Phaser.Scene {
   readonly #swap = new TableSwap({
     scene: this,
     reducedMotion: () => appSession().settings.reducedMotion,
-    draw: () => {
-      this.#draw();
-      return this.#layout;
-    },
-    parts: () => this.#parts,
+    draw: () => this.#redrawLaidOut(),
+    drawn: () => this.#layout && { layout: this.#layout, parts: this.#parts },
   });
   /** What the last draw put on the table, piece by piece (`TableLayout.enter`). */
   readonly #parts = new Map<TablePart, readonly Phaser.GameObjects.GameObject[]>();
@@ -914,7 +912,7 @@ export class BoardScene extends Phaser.Scene {
     this.#tableLayout = appSession().settings.tableLayout;
     const opened = currentTableLayout();
     void chooseTableLayout(this.#tableLayout).then(() => {
-      if (currentTableLayout() !== opened && this.#model && this.scene.isActive()) this.#draw();
+      if (currentTableLayout() !== opened && this.#model && this.scene.isActive()) this.#redrawLaidOut();
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.#swap.stop());
     this.#villainPhaseOpen = false;
@@ -2927,7 +2925,7 @@ export class BoardScene extends Phaser.Scene {
     if (zones.threat) {
       const threat = zones.threat;
       part("threat", () => {
-        drawSchemes(ctx, neutralTab ? neutralTab.schemes : threat, model);
+        drawSchemes(ctx, neutralTab ? neutralTab.schemes : threat, model, { across: layout.schemesAcross === true });
         if (neutralTab && neutralTab.area.height > 0)
           drawScenarioPlayAreas(ctx, neutralTab.area, neutralAreas, references, "stack");
       });
@@ -2935,10 +2933,12 @@ export class BoardScene extends Phaser.Scene {
     const missionSplit = zones.enemies
       ? splitMissionArea(zones.enemies, stripAreas.length > 0, { neutral: stripAreas.some((area) => area.neutral) })
       : { enemies: null, area: null };
-    part("enemies", () => {
-      if (missionSplit.enemies) drawEnemies(ctx, missionSplit.enemies, model);
-      if (missionSplit.area) drawScenarioPlayAreas(ctx, missionSplit.area, stripAreas, references);
-    });
+    if (missionSplit.enemies || missionSplit.area)
+      part("enemies", () => {
+        if (missionSplit.enemies)
+          drawEnemies(ctx, missionSplit.enemies, model, { villainAside: layout.sides !== undefined });
+        if (missionSplit.area) drawScenarioPlayAreas(ctx, missionSplit.area, stripAreas, references);
+      });
     const setAside =
       model.setAside && zones.encounter
         ? splitSetAside(
@@ -2948,6 +2948,7 @@ export class BoardScene extends Phaser.Scene {
           )
         : null;
     const { encounter, me, playArea, team } = zones;
+    const { sides } = layout;
     if (encounter)
       part("encounter", () => drawEncounter(ctx, setAside?.encounter ?? encounter, model, setAside?.footer ?? null));
     // Always the wide panel: the identity's attachments only show as chips
@@ -2955,11 +2956,19 @@ export class BoardScene extends Phaser.Scene {
     const compactRow = layout.compactPlayerRow === true;
     if (me)
       part("me", () => {
-        if (compactRow) drawCompactIdentity(ctx, me, model.me, this.#villainSeatNote);
+        if (sides)
+          drawSide(ctx, sides.hero, model.me, {
+            kind: "hero",
+            playerId: model.perspectiveId,
+            statsElsewhere: layout.basics !== undefined,
+          });
+        else if (compactRow) drawCompactIdentity(ctx, me, model.me, this.#villainSeatNote);
         else drawCharacter(ctx, me, model.me, { shape: "wide", playerId: model.perspectiveId });
         // The facedown encounter cards dealt to you, tucked in the identity card's corner; after the panel, so the pile takes the pointer.
         drawDealtPile(ctx, me, compactRow ? "compact" : "wide", model.perspectiveId, model.myDealt);
       });
+    const villain = model.villain;
+    if (sides && villain) part("villain", () => drawSide(ctx, sides.villain, villain, { kind: "villain" }));
     if (playArea) part("playArea", () => drawPlayArea(ctx, playArea, model, compactRow ? { compact: true } : {}));
     if (team) part("team", () => drawTeam(ctx, team, model));
     this.#rowWheelRect = zones.playArea && this.#playAreaScroll.row.canScroll ? zones.playArea : null;
@@ -2970,7 +2979,23 @@ export class BoardScene extends Phaser.Scene {
       setTapOccluders(this, []);
     }
     part("hand", () => drawHand(ctx, zones.hand, model));
-    part("actionBar", () => drawActionBar(ctx, zones.actionBar, model));
+    let basicPowers: readonly Phaser.GameObjects.GameObject[] = [];
+    part("actionBar", () =>
+      drawActionBar(
+        ctx,
+        zones.actionBar,
+        model,
+        layout.basics ? { basics: layout.basics, drewBasics: (drawn) => (basicPowers = drawn) } : {},
+      ),
+    );
+    if (basicPowers.length > 0) {
+      const apart = new Set(basicPowers);
+      this.#parts.set("basics", basicPowers);
+      this.#parts.set(
+        "actionBar",
+        this.#parts.get("actionBar")!.filter((object) => !apart.has(object)),
+      );
+    }
     // After the pinned bands: on a scrolling table they run the full width of the screen, under the docked log.
     const sideRect = this.#sidePanelOpen() ? (zones.log ?? logDockRect(layout, logDockWidthFor(width))) : null;
     const logRect = this.#logOpen ? sideRect : null;
@@ -3006,10 +3031,12 @@ export class BoardScene extends Phaser.Scene {
     if (searchedPick) drawSearchedPickSheet(ctx, { x: 0, y: 0, width, height }, searchedPick, barBottom);
     // Both take the whole table, and the card, which opened by itself, would lie over the sheet's Cancel.
     if (sheetUp || searchedPick) this.#missionCard?.hide();
-    this.#drawTargetRings();
-    this.#drawFocusRing();
-    // The token draws above the table's panels, so it would sit on top of a sheet over the table: it waits under one.
-    if (!sheetUp && !searchedPick) this.#drawFirstPlayerToken(model, layout);
+    part("marks", () => {
+      this.#drawTargetRings();
+      this.#drawFocusRing();
+      // The token draws above the table's panels, so it would sit on top of a sheet over the table: it waits under one.
+      if (!sheetUp && !searchedPick) this.#drawFirstPlayerToken(model, layout);
+    });
     this.#revealTargets();
     // Turns the moves of a fresh state (if any landed) into travels, now that
     // this frame holds where every card ended up. A no-op on every other redraw.
@@ -4722,6 +4749,12 @@ export class BoardScene extends Phaser.Scene {
     return !own.some(
       (r) => pointer.x >= r.x && pointer.x <= r.x + r.width && pointer.y >= r.y && pointer.y <= r.y + r.height,
     );
+  }
+
+  /** Draws the table in a layout just put in use. A villain phase docked beside the old one docks where this one asks. */
+  #redrawLaidOut(): void {
+    this.#draw();
+    if (this.#villainDock) this.events.emit(VILLAIN_DOCK_CHANGED, this.#villainDockRects);
   }
 
   /** The villain phase is docked on ground of its own, with the whole table laid out clear of it. */

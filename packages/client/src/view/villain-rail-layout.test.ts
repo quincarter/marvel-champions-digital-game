@@ -124,6 +124,32 @@ describe("villainBandLayout", () => {
     ["interrupt", { interruptOptions: 1 }],
     ["revealing with interrupt", { revealing: true, interruptOptions: 1 }],
     ["two options", { interruptOptions: 2 }],
+  ] as const)("fits the foot of an upright tablet, its step names readable (%s)", (_name, input) => {
+    const panel: Rect = { x: 0, y: 717, width: 768, height: 307 };
+    const layout = villainBandLayout({ panel, revealing: false, interruptOptions: 0, ...input });
+    for (const step of layout.steps) expect(step.width).toBeGreaterThanOrEqual(90);
+    const parts = [
+      layout.title,
+      layout.logButton,
+      layout.skip,
+      layout.hide,
+      ...layout.steps,
+      layout.toggle,
+      layout.body,
+      ...(layout.interrupt ? [layout.interrupt.frame] : []),
+      ...(layout.encounterStrip ? [layout.encounterStrip] : []),
+    ];
+    for (const [index, part] of parts.entries()) {
+      expect(inside(part, panel)).toBe(true);
+      for (const other of parts.slice(index + 1)) expect(overlaps(part, other)).toBe(false);
+    }
+  });
+
+  it.each([
+    ["nothing open", {}],
+    ["interrupt", { interruptOptions: 1 }],
+    ["revealing with interrupt", { revealing: true, interruptOptions: 1 }],
+    ["two options", { interruptOptions: 2 }],
   ] as const)("keeps the header, columns and controls inside the band and apart (%s)", (_name, input) => {
     const layout = villainBandLayout({ panel: BAND, revealing: false, interruptOptions: 0, ...input });
     expect(layout.kind).toBe("band");

@@ -1,0 +1,325 @@
+/**
+ * The geometry of a character drawn as a whole side of the table (`BoardLayout.sides`): the slanted shape, where its
+ * picture is cut, and what stands where over its foot, with what folds away when there are many notes. Pure.
+ */
+
+import { CARD_ASPECT, badgeExtent, type Rect, type TableSide } from "./layout.js";
+
+export interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
+const clamp = (low: number, value: number, high: number): number => Math.max(low, Math.min(high, value));
+
+/**
+ * The inner edge's x at height `y`. The two sides' edges run parallel: the hero's side comes in by `lean.by` from its
+ * top to its foot, and the villain's (edge on the left) starts that far in and reaches its full width at the foot.
+ */
+export function innerEdgeAt(side: TableSide, y: number): number {
+  const { rect, lean } = side;
+  const fall = rect.height > 0 ? clamp(0, (y - rect.y) / rect.height, 1) : 0;
+  return lean.edge === "right" ? rect.x + rect.width - lean.by * fall : rect.x + lean.by * (1 - fall);
+}
+
+/** The slanted shape, clockwise from its top left. */
+export function sidePolygon(side: TableSide): readonly Point[] {
+  const { rect } = side;
+  const top = rect.y;
+  const foot = rect.y + rect.height;
+  const right = rect.x + rect.width;
+  return side.lean.edge === "right"
+    ? [
+        { x: rect.x, y: top },
+        { x: innerEdgeAt(side, top), y: top },
+        { x: innerEdgeAt(side, foot), y: foot },
+        { x: rect.x, y: foot },
+      ]
+    : [
+        { x: innerEdgeAt(side, top), y: top },
+        { x: right, y: top },
+        { x: right, y: foot },
+        { x: innerEdgeAt(side, foot), y: foot },
+      ];
+}
+
+/**
+ * The rect a tap or an arrow takes: the side trimmed to the middle of its slant, so two sides that share the top of an
+ * upright table never both answer the same spot.
+ */
+export function visibleSideRect(side: TableSide): Rect {
+  const { rect, lean } = side;
+  const trim = Math.round(lean.by / 2);
+  return { ...rect, x: lean.edge === "left" ? rect.x + trim : rect.x, width: rect.width - trim };
+}
+
+/** The part of `band` inside the slanted shape, as a polygon between `band.from` and `band.to`. */
+export function sideBand(side: TableSide, from: number, to: number): readonly Point[] {
+  const { rect } = side;
+  if (side.lean.edge === "right")
+    return [
+      { x: rect.x, y: from },
+      { x: innerEdgeAt(side, from), y: from },
+      { x: innerEdgeAt(side, to), y: to },
+      { x: rect.x, y: to },
+    ];
+  const right = rect.x + rect.width;
+  return [
+    { x: innerEdgeAt(side, from), y: from },
+    { x: right, y: from },
+    { x: right, y: to },
+    { x: innerEdgeAt(side, to), y: to },
+  ];
+}
+
+/**
+ * The picture's region cut into level strips that follow the slant in steps of about 2px (an edge line covers them):
+ * a cropped image per strip costs one batch, where a polygon mask costs full-screen passes every frame (#328).
+ */
+export function pictureStrips(side: TableSide, height: number = side.rect.height): readonly Rect[] {
+  const { rect } = side;
+  const tall = Math.min(height, rect.height);
+  if (tall <= 0 || rect.width <= 0) return [];
+  const reach = (side.lean.by * tall) / Math.max(1, rect.height);
+  const count = Math.max(1, Math.ceil(reach / 2));
+  return Array.from({ length: count }, (_, index) => {
+    const y = rect.y + (tall * index) / count;
+    const next = rect.y + (tall * (index + 1)) / count;
+    const edge = innerEdgeAt(side, (y + next) / 2);
+    return side.lean.edge === "right"
+      ? { x: rect.x, y, width: edge - rect.x, height: next - y }
+      : { x: edge, y, width: rect.x + rect.width - edge, height: next - y };
+  });
+}
+
+/** Where a portrait identity or villain scan is picture, as shares of the scan: under the name, above the text box. */
+export const SCAN_PICTURE_WINDOW = { x: 0.2, y: 0.12, width: 0.76, height: 0.43 } as const;
+
+/** How tall a scan's picture is drawn on a side of `width`: past this the small scan window is blown up too far. */
+export const scanRegionHeight = (side: TableSide): number =>
+  Math.min(side.rect.height, Math.round(side.rect.width * 1.35));
+
+export interface Crop {
+  readonly scale: number;
+  readonly cropX: number;
+  readonly cropY: number;
+}
+
+/** A cover crop of the scan's picture window onto `region`: nothing outside the window is ever shown. */
+export function scanCrop(source: { readonly width: number; readonly height: number }, region: Rect): Crop {
+  const window = {
+    x: source.width * SCAN_PICTURE_WINDOW.x,
+    y: source.height * SCAN_PICTURE_WINDOW.y,
+    width: source.width * SCAN_PICTURE_WINDOW.width,
+    height: source.height * SCAN_PICTURE_WINDOW.height,
+  };
+  const scale = Math.max(region.width / window.width, region.height / window.height);
+  return {
+    scale,
+    cropX: window.x + (window.width - region.width / scale) / 2,
+    cropY: window.y + (window.height - region.height / scale) / 2,
+  };
+}
+
+/** The villain's "Stage I" out of "Villain · Stage I", the hero's aspect out of "Hero · Justice". */
+export function sideTagOf(subtitle: string): string {
+  const parts = subtitle.split(" · ");
+  return parts.length > 1 ? parts.slice(1).join(" · ") : subtitle;
+}
+
+export interface SideSizes {
+  /** A stat starburst's diameter; 0 when there is none to draw. */
+  readonly burst: number;
+  /** The starburst row with its ribbons; 0 with no bursts. */
+  readonly statHeight: number;
+  readonly hpHeight: number;
+  /** The font size the name starts from, before it is fitted to the width. */
+  readonly nameSize: number;
+}
+
+export const STACK_GAP = 6;
+export const PILL_HEIGHT = 20;
+export const PILL_GAP = 5;
+export const MORE_HEIGHT = 18;
+export const BURST_GAP = 10;
+
+const statRowHeight = (burst: number): number => (burst > 0 ? Math.ceil(burst / 2 + badgeExtent(burst).below) : 0);
+
+/** The sizes of the stack's fixed parts for this `info`, shrunk together when the room up to `ceiling` is short. */
+export function sideSizes(info: Rect, ceiling: number, statCount: number): SideSizes {
+  const fits = statCount > 0 ? Math.floor((info.width - (statCount - 1) * BURST_GAP) / statCount) : 0;
+  let burst = statCount > 0 ? Math.round(Math.min(fits, clamp(30, info.height * 0.27, 62))) : 0;
+  let hpHeight = Math.round(clamp(22, info.height * 0.14, 34));
+  let nameSize = Math.round(clamp(24, info.height * 0.22, 52));
+  const need = statRowHeight(burst) + hpHeight + nameSize * 1.15 + STACK_GAP * 3 + PILL_HEIGHT;
+  const room = info.y + info.height - ceiling;
+  if (need > room) {
+    const share = Math.max(0, room) / need;
+    if (burst > 0) burst = Math.max(24, Math.floor(burst * share));
+    hpHeight = Math.max(18, Math.floor(hpHeight * share));
+    nameSize = Math.max(18, Math.floor(nameSize * share));
+  }
+  return { burst, statHeight: statRowHeight(burst), hpHeight, nameSize };
+}
+
+export interface PillPlace {
+  readonly x: number;
+  readonly row: number;
+  readonly width: number;
+}
+
+/** Pills of `widths` wrapped into rows within `maxWidth`, each row hard against the `align` side. `x` is from the left. */
+export function flowPills(
+  widths: readonly number[],
+  maxWidth: number,
+  align: "left" | "right",
+): { readonly places: readonly PillPlace[]; readonly height: number } {
+  const rows: number[][] = [];
+  let used = 0;
+  widths.forEach((wide, index) => {
+    const width = Math.min(wide, maxWidth);
+    if (rows.length === 0 || used + PILL_GAP + width > maxWidth) {
+      rows.push([index]);
+      used = width;
+    } else {
+      rows[rows.length - 1]!.push(index);
+      used += PILL_GAP + width;
+    }
+  });
+  const places: PillPlace[] = [];
+  rows.forEach((row, at) => {
+    const own = row.map((index) => Math.min(widths[index]!, maxWidth));
+    const total = own.reduce((sum, width) => sum + width, 0) + PILL_GAP * (row.length - 1);
+    let x = align === "left" ? 0 : maxWidth - total;
+    row.forEach((index, order) => {
+      places[index] = { x, row: at, width: own[order]! };
+      x += own[order]! + PILL_GAP;
+    });
+  });
+  return { places, height: rows.length === 0 ? 0 : rows.length * (PILL_HEIGHT + PILL_GAP) - PILL_GAP };
+}
+
+export interface SideBlock {
+  readonly key: string;
+  readonly height: number;
+  /** Lower is kept first. */
+  readonly priority: number;
+  /** How many things the block says, for the "+N" that stands for it when folded. */
+  readonly count: number;
+}
+
+export interface SideStackInput {
+  readonly info: Rect;
+  /** Nothing stands above this. */
+  readonly ceiling: number;
+  readonly statHeight: number;
+  /** The starburst row may be folded away when there is no room (a lone DEF, the others being drawn elsewhere). */
+  readonly statOptional: boolean;
+  readonly hpHeight: number;
+  readonly nameHeight: number;
+  readonly pillsHeight: number;
+  /** In reading order, top first. */
+  readonly blocks: readonly SideBlock[];
+}
+
+export interface SideStackPlan {
+  readonly stat: Rect | null;
+  readonly hp: Rect | null;
+  readonly name: Rect;
+  readonly pills: Rect | null;
+  readonly blocks: ReadonlyMap<string, Rect>;
+  /** The keys folded away, in reading order. */
+  readonly folded: readonly string[];
+  /** The "+N" chip standing for them, and its N. */
+  readonly more: { readonly rect: Rect; readonly count: number } | null;
+  /** The top of everything drawn. */
+  readonly top: number;
+}
+
+/**
+ * The stack over a side's foot, from the bottom up: stat starbursts, health bar, name, status pills, then the notes and
+ * attachments, which may rise out of `info` over the picture as far as `ceiling`. What does not fit folds into "+N".
+ */
+export function planSideStack(input: SideStackInput): SideStackPlan {
+  const { info, ceiling } = input;
+  let cursor = info.y + info.height;
+  const place = (height: number): Rect | null => {
+    if (height <= 0) return null;
+    const rect = { x: info.x, y: cursor - height, width: info.width, height };
+    cursor = rect.y - STACK_GAP;
+    return rect;
+  };
+  const above = input.hpHeight + input.nameHeight + input.pillsHeight + STACK_GAP * (input.pillsHeight > 0 ? 2 : 1);
+  const statDropped =
+    input.statOptional && input.statHeight > 0 && input.statHeight + STACK_GAP + above > info.y + info.height - ceiling;
+  const stat = statDropped ? null : place(input.statHeight);
+  const hp = place(input.hpHeight);
+  const name = place(input.nameHeight) ?? { x: info.x, y: cursor, width: info.width, height: 0 };
+  const pills = place(input.pillsHeight);
+
+  const room = cursor - ceiling;
+  const keep = (reserved: number): Set<string> => {
+    const kept = new Set<string>();
+    let used = reserved;
+    for (const block of [...input.blocks].sort((a, b) => a.priority - b.priority)) {
+      if (used + block.height + STACK_GAP > room + STACK_GAP) continue;
+      used += block.height + STACK_GAP;
+      kept.add(block.key);
+    }
+    return kept;
+  };
+  let kept = keep(0);
+  const folds = statDropped || kept.size < input.blocks.length;
+  if (folds) kept = keep(MORE_HEIGHT + STACK_GAP);
+
+  const blocks = new Map<string, Rect>();
+  for (const block of [...input.blocks].reverse()) {
+    if (kept.has(block.key)) blocks.set(block.key, place(block.height)!);
+  }
+  const hidden = input.blocks.filter((block) => !kept.has(block.key));
+  const count = hidden.reduce((sum, block) => sum + block.count, statDropped ? 1 : 0);
+  const more = count > 0 ? { rect: place(MORE_HEIGHT)!, count } : null;
+  return {
+    stat,
+    hp,
+    name,
+    pills,
+    blocks,
+    folded: hidden.map((block) => block.key),
+    more,
+    top: cursor + STACK_GAP,
+  };
+}
+
+/**
+ * Card-shaped slots for `count` things in `area`, in reading order: as many rows (up to three) as give the biggest
+ * card. Nothing is ever left out; many things only get smaller.
+ */
+export function cardGrid(area: Rect, count: number, gap = 8, maxHeight = 260): readonly Rect[] {
+  if (count <= 0) return [];
+  let best = { rows: 1, perRow: count, height: 0 };
+  for (let rows = 1; rows <= Math.min(3, count); rows += 1) {
+    const perRow = Math.ceil(count / rows);
+    const height = Math.floor(
+      Math.min(
+        maxHeight,
+        (area.height - gap * (rows - 1)) / rows,
+        (area.width - gap * (perRow - 1)) / perRow / CARD_ASPECT,
+      ),
+    );
+    if (height > best.height) best = { rows, perRow, height };
+  }
+  const height = Math.max(1, best.height);
+  const width = Math.max(1, Math.floor(height * CARD_ASPECT));
+  return Array.from({ length: count }, (_, index) => {
+    const row = Math.floor(index / best.perRow);
+    const inRow = Math.min(best.perRow, count - row * best.perRow);
+    const left = area.x + Math.max(0, (area.width - inRow * width - (inRow - 1) * gap) / 2);
+    return {
+      x: Math.round(left + (index % best.perRow) * (width + gap)),
+      y: area.y + row * (height + gap),
+      width,
+      height,
+    };
+  });
+}

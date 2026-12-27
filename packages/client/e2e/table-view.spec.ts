@@ -15,8 +15,7 @@ import { declineMulligans, openApp, startGame } from "./wave6-helpers-b.js";
 
 /**
  * Table view (#659): the player picks the table's layout with the game still live beside the panel. Driven with the test-only
- * second layout (`?tableLayouts=test`), whose zones are swapped left and right; with the one layout the game ships,
- * no way in is drawn.
+ * layout (`?tableLayouts=test`), whose zones are swapped left and right.
  */
 
 const OTHER = "layout:dev-mirror";
@@ -103,8 +102,9 @@ test("the keyboard and a pad open it, pick and close it", async ({ page }) => {
   await pressKey(page, "Shift+KeyV");
   await expect(panel(page)).toBeVisible();
   await scene(page, "TableViewOverlay", true);
-  await pressKey(page, "ArrowRight");
-  await pressKey(page, "ArrowRight");
+  // The test layout is the last of them, however many the game ships.
+  const layouts = await page.locator('[data-stop^="layout:"]').count();
+  for (let step = 0; step < layouts; step++) await pressKey(page, "ArrowRight");
   await pressKey(page, "Enter");
   await expect.poll(() => picked(page, OTHER)).toBe(true);
   await pressKey(page, "Escape");
@@ -120,12 +120,15 @@ test("the keyboard and a pad open it, pick and close it", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("is nowhere to be seen with the one layout the game ships", async ({ page }) => {
+test("offers every layout the game ships, today's table first", async ({ page }) => {
   test.setTimeout(150_000);
+  const errors = trackPageErrors(page);
   await openTable(page, "shipped");
-  expect(await focusRect(page, "tableView")).toBeNull();
-  await pressKey(page, "Escape");
-  await expect(stop(page, "resume")).toBeVisible();
-  await expect(stop(page, "table-view")).toHaveCount(0);
-  await expect(panel(page)).toHaveCount(0);
+  await clickFocus(page, "tableView");
+  await expect(panel(page)).toBeVisible();
+  const tiles = page.locator('[data-stop^="layout:"]');
+  await expect(tiles.first()).toHaveAttribute("data-stop", "layout:classic");
+  expect(await tiles.count()).toBeGreaterThan(1);
+  await expect.poll(() => picked(page, "layout:classic")).toBe(true);
+  expect(errors).toEqual([]);
 });

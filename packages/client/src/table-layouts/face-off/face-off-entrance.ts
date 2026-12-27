@@ -48,36 +48,73 @@ export function faceOffMoves({ sides, viewport }: Pick<BoardLayout, "sides" | "v
     side("me", fromLeft),
     side("basics", fromLeft),
     side("villain", fromRight),
-    side("actionBar", fromRight),
     cards("threat", 0, -40, SIDES_MS),
     cards("enemies", reach, 0, SIDES_MS + 120),
     cards("encounter", reach, 0, SIDES_MS + 200),
     cards("playArea", -reach, 0, SIDES_MS + 240),
     cards("team", -reach, 0, SIDES_MS + 320),
+    // Across the foot of an upright screen the bar is nobody's side.
+    sides.villain.rect.y + sides.villain.rect.height >= viewport.height * 0.6
+      ? side("actionBar", fromRight)
+      : cards("actionBar", 0, 60, ENTRANCE_MS - CARDS_MS),
     cards("hand", 0, 60, ENTRANCE_MS - CARDS_MS),
   ];
 }
 
-type Moved = Phaser.GameObjects.GameObject & { x: number; y: number; alpha: number };
-const movable = (object: Phaser.GameObjects.GameObject): object is Moved =>
-  "x" in object && "y" in object && "alpha" in object;
-
 const easeOut = (t: number): number => 1 - (1 - t) ** 3;
 
+type Field = "x" | "y" | "alpha";
+
+/** One number of one object on its way in. */
+interface Track {
+  readonly object: Phaser.GameObjects.GameObject & Partial<Record<Field, number>>;
+  readonly field: Field;
+  readonly move: Move;
+  readonly place: number;
+  readonly from: number;
+  /** What this last set it to: any other value there means something else moves it now, and it is let go. */
+  set: number;
+}
+
+function tracksOf(move: Move, object: Track["object"]): Track[] {
+  const track = (field: Field, from: (place: number) => number): Track[] => {
+    const place = object[field];
+    return place === undefined || from(place) === place
+      ? []
+      : [{ object, field, move, place, from: from(place), set: place }];
+  };
+  return [
+    ...track("x", (x) => x + move.dx),
+    ...track("y", (y) => y + move.dy),
+    ...(move.fades ? track("alpha", () => 0) : []),
+  ];
+}
+
 export function enterFaceOff(scene: Phaser.Scene, layout: BoardLayout, parts: TableParts): () => void {
-  const running = faceOffMoves(layout).flatMap((move) =>
-    (parts.get(move.part) ?? [])
-      .filter(movable)
-      .map((object) => ({ move, object, x: object.x, y: object.y, alpha: object.alpha })),
+  let running = faceOffMoves(layout).flatMap((move) =>
+    (parts.get(move.part) ?? []).flatMap((object) => tracksOf(move, object)),
   );
   const at = (ms: number): void => {
-    for (const { move, object, x, y, alpha } of running) {
-      if (!object.active) continue;
-      const left = 1 - easeOut(Math.min(1, Math.max(0, (ms - move.startMs) / move.durationMs)));
-      object.x = x + move.dx * left;
-      object.y = y + move.dy * left;
-      if (move.fades) object.alpha = alpha * (1 - left);
+    running = running.filter((track) => track.object.active && track.object[track.field] === track.set);
+    for (const track of running) {
+      const { move, place, from } = track;
+      const done = easeOut(Math.min(1, Math.max(0, (ms - move.startMs) / move.durationMs)));
+      track.object[track.field] = done === 1 ? place : from + (place - from) * done;
+      // Read back: alpha is stored coarser than it is set on some objects.
+      track.set = track.object[track.field]!;
     }
+  };
+  // Rings and tokens point at cards that are still on their way, and move by themselves: out of sight until the end.
+  const marks = (parts.get("marks") ?? []).filter(
+    (object): object is Phaser.GameObjects.GameObject & { visible: boolean } => "visible" in object && !!object.visible,
+  );
+  for (const mark of marks) mark.visible = false;
+  const end = (): void => {
+    for (const mark of marks.splice(0)) if (mark.active) mark.visible = true;
+    clock.remove();
+    scene.input.off("pointerdown", end);
+    at(ENTRANCE_MS);
+    running = [];
   };
   at(0);
   const clock = scene.tweens.addCounter({
@@ -85,9 +122,9 @@ export function enterFaceOff(scene: Phaser.Scene, layout: BoardLayout, parts: Ta
     to: ENTRANCE_MS,
     duration: ENTRANCE_MS,
     onUpdate: (tween) => at(tween.getValue() ?? ENTRANCE_MS),
+    onComplete: end,
   });
-  return () => {
-    clock.remove();
-    at(ENTRANCE_MS);
-  };
+  // A press anywhere is the player ready to go on.
+  scene.input.once("pointerdown", end);
+  return end;
 }

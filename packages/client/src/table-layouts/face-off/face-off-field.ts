@@ -24,7 +24,7 @@ export function drawFaceOffField(scene: Phaser.Scene, layout: BoardLayout, area:
   g.fillStyle(surface.ink.hex, 1).fillRect(area.x, area.y, area.width, area.height);
   const facing = sides.hero.rect.height > viewport.height / 2 || sides.villain.rect.height > viewport.height / 2;
   // Side by side each half is its owner's color; facing across the field the villain's cards are the upper band.
-  if (facing) across(viewport.x, viewport.x + viewport.width, viewport.y, viewport.height, red, blue, 0.4);
+  if (facing) across(viewport.x, viewport.x + viewport.width, viewport.y, viewport.height, blue, red, 0.4);
   else {
     const middle = viewport.x + viewport.width / 2;
     across(viewport.x, middle, viewport.y, viewport.height, blue, blue, 0.3);

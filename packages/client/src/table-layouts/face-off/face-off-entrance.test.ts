@@ -22,6 +22,7 @@ function table() {
   let step = (_ms: number): void => {};
   let removed = false;
   const scene = {
+    input: { once: () => {}, off: () => {} },
     tweens: {
       addCounter: (config: { onUpdate: (tween: { getValue: () => number }) => void }) => {
         step = (ms) => config.onUpdate({ getValue: () => ms });
@@ -57,4 +58,17 @@ it("puts everything in place at once when it is cut short", () => {
   expect(removed()).toBe(true);
   expect(at("villain")).toMatchObject({ x: 10, y: 20, alpha: 0.8 });
   expect(at("hand")).toMatchObject({ x: 10, y: 20, alpha: 0.8 });
+});
+
+it("lets go of whatever something else moves meanwhile, such as a row that is scrolled", () => {
+  const { at, step, end } = table();
+  step(800);
+  at("enemies").x = -120;
+  step(900);
+  expect(at("enemies").x).toBe(-120);
+  end();
+  expect(at("enemies")).toMatchObject({ x: -120, alpha: 0.8 });
+  at("hand").x = -60;
+  end();
+  expect(at("hand").x).toBe(-60);
 });

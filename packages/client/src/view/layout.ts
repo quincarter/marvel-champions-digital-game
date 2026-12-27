@@ -215,7 +215,7 @@ export interface BoardLayout {
   readonly schemesAcross?: boolean;
   /**
    * Where the basic powers and Change form are, when not in the action bar. The bar keeps Undo, End turn and every
-   * other job it has (paying, an X cost, discarding, a replay's line).
+   * other line it shows (a prompt, an error, a replay's). Paying and discarding are drawn over the hand.
    */
   readonly basics?: Rect;
   /** The strip along the foot of the screen that `LayoutOptions.villainFoot` keeps for the villain phase. */

@@ -77,6 +77,9 @@ export function hoverArea(gate: HoverGate): Rect | null {
   if (!villain) return gate.viewport;
   const panel = gate.dockPanel;
   if (!panel) return null;
+  // Along the foot of the screen: what is above it.
+  if (panel.x <= gate.viewport.x && panel.y > gate.viewport.y)
+    return { ...gate.viewport, height: panel.y - gate.viewport.y };
   const right = Math.min(gate.viewport.x + gate.viewport.width, panel.x);
   return right > gate.viewport.x ? { ...gate.viewport, width: right - gate.viewport.x } : null;
 }

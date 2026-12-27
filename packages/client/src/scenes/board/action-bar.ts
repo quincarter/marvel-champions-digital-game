@@ -1,19 +1,27 @@
 /**
- * The action bar: the four basic actions, Undo, End turn, and the advisory line.
+ * The action bar: the four basic actions, Undo, End turn, and the advisory line. A layout may give the basic actions a
+ * rect of their own (`BoardLayout.basics`), drawn there as starbursts.
  */
 
-import type Phaser from "phaser";
+import Phaser from "phaser";
 import { appSession } from "../../session.js";
 import { seatContext } from "../../view/seat-context.js";
 import { t } from "../../i18n/translate.js";
-import { hit, signal, status, surface, typeRole } from "../../tokens.js";
-import { textStyle } from "../../ui/theme.js";
-import { McButton } from "../../ui/widgets.js";
+import { hit, ink, signal, statHue, status, surface, typeRole } from "../../tokens.js";
+import { cssOf, textStyle } from "../../ui/theme.js";
+import { fitText, hatchRect, McButton } from "../../ui/widgets.js";
 import { specsForShortcuts, type CustomSpecs } from "../../ui/glyph-hints.js";
 import { layerTriggerGlyph } from "../../view/input-glyph-model.js";
 import type { BoardModel } from "../../view/board-model.js";
+import {
+  basicPowersLayout,
+  burstPoints,
+  commitBarLayout,
+  type PowerBurst,
+  type PowerCell,
+} from "../../view/basic-powers-layout.js";
 import { changeFormButtonLabel } from "../../view/change-form-label.js";
-import type { BasicAction } from "../../view/highlights.js";
+import type { BasicAction, BasicButtonState } from "../../view/highlights.js";
 import type { Rect } from "../../view/layout.js";
 import type { BoardDrawContext } from "./context.js";
 import { glyphsFitLayout } from "../../view/glyph-placement.js";
@@ -38,7 +46,17 @@ const BASIC_SHORTCUT: Readonly<Record<BasicAction, ShortcutId>> = {
  * controls nobody can hit. Wider layouts keep them on one line with End turn
  * at the right.
  */
-export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
+export function drawActionBar(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  model: BoardModel,
+  /** `drewBasics` is told what the powers were drawn with, when they are in a rect of their own. */
+  options: {
+    readonly basics?: Rect;
+    readonly drewBasics?: (objects: readonly Phaser.GameObjects.GameObject[]) => void;
+  } = {},
+): void {
+  const { basics } = options;
   const { scene, controller, marks } = ctx;
   const selection = controller.selection;
   const g = scene.add.graphics();
@@ -62,7 +80,7 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
   // table is not yet showing. They come back when the phase closes. A teammate's side being looked at says so instead
   // (below), so its hand is never taken for the deciding seat's (#1237).
   if (ctx.actionsHeld && appSession().store.state.peekSeat === null) {
-    scene.add
+    const line = scene.add
       .text(
         rect.x + 10,
         rect.y + rect.height / 2,
@@ -72,6 +90,9 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
       .setOrigin(0, 0.5)
       .setWordWrapWidth(Math.max(1, rect.width - 20))
       .setMaxLines(2);
+    // A bar on one side of the table is narrower than two lines of the title size: smaller, never cut short.
+    for (let size: number = typeRole.barTitle.size; size > 12 && line.getWrappedText().length > 2; size--)
+      line.setFontSize(size - 1);
     return;
   }
 
@@ -87,7 +108,9 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
         textStyle(typeRole.barTitle, signal.caution.hex),
       )
       .setOrigin(0, 0.5)
-      .setMaxLines(1);
+      // A narrow bar (the powers elsewhere) wraps the words clear of Back.
+      .setWordWrapWidth(basics ? Math.max(1, back.x - rect.x - 20) : null)
+      .setMaxLines(basics ? 2 : 1);
     ctx.frame.buttons.push(
       new McButton(scene, {
         kind: "onInk",
@@ -140,7 +163,8 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
         textStyle(typeRole.barTitle, signal.caution.hex),
       )
       .setOrigin(0, 0.5)
-      .setMaxLines(1);
+      .setWordWrapWidth(basics ? Math.max(1, rect.width - 20) : null)
+      .setMaxLines(basics ? 2 : 1);
     return;
   }
 
@@ -161,7 +185,7 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
     attack: t("board.action.attack"),
     thwart: t("board.action.thwart"),
     recover: t("board.action.recover"),
-    changeForm: changeFormButtonLabel(formSources.length, model.myForm, stacked),
+    changeForm: changeFormButtonLabel(formSources.length, model.myForm, basics ? false : stacked),
     endTurn: t("board.action.endTurn"),
   };
 
@@ -170,6 +194,7 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
   const undo = controller.undoOffer();
   // "Ask host to undo" (a seated guest's Undo, #881) needs more room than "Undo".
   const asking = undo?.kind === "ask" && undo.own === undefined;
+  const split = basics ? commitBarLayout(rect, undo ? (asking ? "asking" : "undo") : "none") : null;
   const undoWidth = undo
     ? stacked
       ? Math.min(asking ? 150 : 110, rect.width * (asking ? 0.4 : 0.3))
@@ -187,28 +212,45 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
     return trigger ? [trigger] : null;
   };
 
+  // In a rect of their own, a power is shown when the identity has its number or someone could use it (an ally while
+  // the identity is an alter-ego); the order there is Thwart, Attack, Recover, then DEF.
+  const statOf = (key: PowerBurst) => model.me.stats.find((tile) => tile.label === STAT_OF[key]);
+  const powers = basics
+    ? basicPowersLayout(
+        basics,
+        (["thwart", "attack", "recover", "defend"] as const).filter((key) => {
+          if (statOf(key)) return true;
+          if (key === "defend") return false;
+          const state = marks?.basics.find((basic) => basic.action === key);
+          return Boolean(state?.enabled || state?.loading);
+        }),
+      )
+    : null;
+
+  const basicsFrom = scene.children.list.length;
   BASICS.forEach((action, index) => {
+    const power = powers?.cells.find((entry) => entry.key === action) ?? null;
+    if (powers && action !== "changeForm" && !power) return;
     const button = marks?.basics.find((basic) => basic.action === action);
     const targeting =
       (selection.kind === "targeting" && basicKindOf(selection.action) === action) ||
       (selection.kind === "dividingPower" && basicKindOf(selection.choice.action) === action);
-    const cell: Rect = {
-      x: rect.x + 10 + index * (cellWidth + 6),
-      y: rect.y + 4,
-      width: cellWidth,
-      height: hit.target - 8,
-    };
+    const cell: Rect = powers
+      ? (power?.rect ?? powers.flip)
+      : { x: rect.x + 10 + index * (cellWidth + 6), y: rect.y + 4, width: cellWidth, height: hit.target - 8 };
+    // The why line is held inside whichever rect the button is in.
+    const home = basics ?? rect;
     ctx.frame.focusRects.set(focusKey({ kind: "basic", action }), cell);
     // A status owns the button it cancels (Components.dc.html section 05):
     // stunned hatches Attack, confused hatches Thwart, in that status's hue.
     // Still pressable when the engine allows it — attacking while stunned is a
     // legal play that spends the stun, and sometimes the right one.
-    const power = action === "attack" || action === "thwart" ? action : null;
+    const basic = action === "attack" || action === "thwart" ? action : null;
     const cancelledBy =
-      power && model.me.disabledActions.includes(power) ? status[power === "attack" ? "stunned" : "confused"] : null;
+      basic && model.me.disabledActions.includes(basic) ? status[basic === "attack" ? "stunned" : "confused"] : null;
     // How many characters could go. More than one opens the "Attack with" picker, so the count is on the button;
     // and the ✕ only stays while every one of them is cancelled — a stunned hero with a ready ally can still attack.
-    const cancelled = power ? controller.powerCancelledFor(power) : [];
+    const cancelled = basic ? controller.powerCancelledFor(basic) : [];
     const allCancelled = cancelled.every(Boolean);
     const choosingSource = selection.kind === "choosingSource" && selection.power === action;
     const choosingForm = action === "changeForm" && selection.kind === "choosingForm";
@@ -221,7 +263,7 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
     // Recover and Change form too (#1441): a greyed Recover that said nothing left its player guessing why.
     const canWhy = Boolean(button && !button.enabled && why);
     let whyLine: Phaser.GameObjects.Container | null =
-      canWhy && why && basicWhyShown.get(scene) === action ? drawWhyLine(scene, rect, cell, why, why) : null;
+      canWhy && why && basicWhyShown.get(scene) === action ? drawWhyLine(scene, home, cell, why, why) : null;
     const hideWhy = (): void => {
       whyLine?.destroy();
       whyLine = null;
@@ -239,18 +281,21 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
       const other = basicWhyPlate.get(scene);
       if (other && other.action !== action) other.hide();
       basicWhyShown.set(scene, action);
-      if (!whyLine && why) whyLine = drawWhyLine(scene, rect, cell, why, why);
+      if (!whyLine && why) whyLine = drawWhyLine(scene, home, cell, why, why);
       if (whyLine) basicWhyPlate.set(scene, { action, hide: hideWhy });
     };
+    const chosen = targeting || choosingSource || choosingForm || choosingStat;
+    const words = cancelledBy && allCancelled ? `${labels[action]} ✕` : labels[action];
+    let burst: ((over: boolean) => void) | null = null;
     const basicButton = new McButton(scene, {
       kind: "onInk",
-      label: cancelledBy && allCancelled ? `${labels[action]} ✕` : labels[action],
+      label: words,
       ...(cancelled.length > 1 ? { value: `×${cancelled.length}` } : {}),
       ...(action === "changeForm" && formSources.length > 1 ? { value: `×${formSources.length}` } : {}),
       type: typeRole.label,
       rect: cell,
       enabled: button?.enabled ?? false,
-      selected: targeting || choosingSource || choosingForm || choosingStat,
+      selected: chosen,
       ...(cancelledBy ? { hatch: cancelledBy.hex } : {}),
       ...(button?.reason ? { reason: button.reason } : {}),
       ...(canWhy
@@ -258,6 +303,7 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
             // A finger's lift ends its touch hover in the same input event as the tap, after it: that hover-off would
             // hide the line the tap just showed, so a phone never saw it (#1441). One from a later frame still hides it.
             onHover: (over: boolean) => {
+              burst?.(over);
               const pressed = basicWhyPress.get(scene);
               if (!over && pressed?.action === action && pressed.frame === scene.game.loop.frame) return;
               showWhy(over);
@@ -267,13 +313,42 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
               showWhy(true);
             },
           }
-        : {}),
+        : { onHover: (over: boolean) => burst?.(over) }),
       // Still loading its targets: a press waits for them, or tries again after a failed fill (`chooseBasic`).
       ...(button?.loading ? { onUnavailablePress: () => controller.chooseBasic(action) } : {}),
       onClick: () => controller.chooseBasic(action),
     });
     ctx.frame.buttons.push(basicButton);
+    if (power) {
+      // The button keeps its press, hover and focus; the starburst and word are what is seen.
+      for (const child of basicButton.container.list as unknown as Phaser.GameObjects.Text[]) {
+        if ((child as unknown) !== basicButton.pressZone) child.setVisible(false);
+      }
+      const stat = statOf(power.key);
+      burst = drawPowerBurst(scene, power, {
+        value: stat?.value ?? "—",
+        bonus: stat?.bonus ?? 0,
+        word: cancelled.length > 1 ? `${words} ×${cancelled.length}` : words,
+        button,
+        selected: chosen,
+        hatch: cancelledBy?.hex ?? null,
+      });
+    }
     if (button?.loading) drawLoadingSpinner(scene, cell);
+    const specs = action === "attack" ? attackSpecs : null;
+    if (power) {
+      // In the burst's corner: there is no room beside the word.
+      ctx.hints.custom(
+        (set, snapshot, held) => {
+          if (!hintOptions.when(set)) return null;
+          if (specs) return specs(set, snapshot, held, null);
+          return specsForShortcuts([BASIC_SHORTCUT[action]], snapshot, set === "pad" ? held : null);
+        },
+        GLYPH_ON_BURST,
+        () => ({ x: cell.x, y: cell.y + GLYPH_ON_BURST / 2 }),
+      );
+      return;
+    }
     ctx.hints.button(
       basicButton,
       [BASIC_SHORTCUT[action]],
@@ -285,18 +360,24 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
     );
   });
 
+  if (basics) options.drewBasics?.(scene.children.list.slice(basicsFrom));
+
   // The one red fill in the bar: the forward action of the table.
   const endTurn = marks?.basics.find((basic) => basic.action === "endTurn");
   const owedReason = endTurn?.code === FORCED_ACTION_CODE && endTurn.reason ? endTurn.reason : null;
-  const endTurnRect: Rect = stacked
-    ? { x: rect.x + 10 + undoWidth + undoGap, y: rect.y + hit.target, width: endTurnWidth, height: hit.primary - 6 }
-    : { x: rect.x + rect.width - endTurnWidth - 10, y: rect.y + 4, width: endTurnWidth, height: hit.primary - 10 };
+  const endTurnRect: Rect = split
+    ? split.endTurn
+    : stacked
+      ? { x: rect.x + 10 + undoWidth + undoGap, y: rect.y + hit.target, width: endTurnWidth, height: hit.primary - 6 }
+      : { x: rect.x + rect.width - endTurnWidth - 10, y: rect.y + 4, width: endTurnWidth, height: hit.primary - 10 };
   controller.setUndoHover(false);
   let why: Phaser.GameObjects.Container | null = null;
   if (undo) {
-    const undoRect: Rect = stacked
-      ? { x: rect.x + 10, y: endTurnRect.y, width: undoWidth, height: endTurnRect.height }
-      : { x: endTurnRect.x - undoGap - undoWidth, y: rect.y + 4, width: undoWidth, height: hit.target - 8 };
+    const undoRect: Rect = split?.undo
+      ? split.undo
+      : stacked
+        ? { x: rect.x + 10, y: endTurnRect.y, width: undoWidth, height: endTurnRect.height }
+        : { x: endTurnRect.x - undoGap - undoWidth, y: rect.y + 4, width: undoWidth, height: hit.target - 8 };
     ctx.frame.focusRects.set(focusKey({ kind: "undo" }), undoRect);
     why = drawWhyLine(scene, rect, undoRect, undo.kind === "unavailable" ? undo.reason : null, controller.undoWhy());
     const undoButton = new McButton(scene, {
@@ -326,12 +407,21 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
     ctx.frame.buttons.push(undoButton);
     ctx.hints.button(undoButton, ["undo"], "ink", hintOptions);
   }
+  const defend = powers?.cells.find((entry) => entry.key === "defend");
+  if (defend) {
+    const stat = statOf("defend");
+    drawPowerBurst(scene, defend, {
+      value: stat?.value ?? "—",
+      bonus: stat?.bonus ?? 0,
+      word: t("board.action.defend"),
+    });
+  }
   ctx.frame.focusRects.set(focusKey({ kind: "basic", action: "endTurn" }), endTurnRect);
   const endTurnButton = new McButton(scene, {
     kind: "primary",
     // A Forced Action still owed (a Trance, a Temptation): End turn waits for it, and says which card.
-    label: stacked && owedReason ? owedReason : t("board.action.endTurn"),
-    type: typeRole.barTitle,
+    label: (stacked || split) && owedReason ? owedReason : t("board.action.endTurn"),
+    type: split ? { ...typeRole.barTitle, size: END_TURN_SIZE } : typeRole.barTitle,
     rect: endTurnRect,
     enabled: endTurn?.enabled ?? false,
     ...(endTurn?.reason ? { reason: endTurn.reason } : {}),
@@ -362,12 +452,87 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
     plate.fillStyle(surface.ink.hex, 1).fillRect(x, y, width, height);
     plate.lineStyle(2, signal.caution.hex, 1).strokeRect(x + 1, y + 1, width - 2, height - 2);
     text.setPosition(x + 10, y + 7);
+  } else if (message && split) {
+    // Over the buttons, where a tall enough bar has room.
+    const lines = Math.floor((endTurnRect.y - rect.y - 4) / 18);
+    if (lines > 0)
+      scene.add
+        .text(rect.x + 8, rect.y + 2, message, textStyle(typeRole.body, signal.caution.hex))
+        .setWordWrapWidth(Math.max(1, rect.width - 16))
+        .setMaxLines(lines);
   } else if (message && !stacked) {
     scene.add
       .text(rect.x + 10, rect.y + rect.height - 14, message, textStyle(typeRole.body, signal.caution.hex))
       .setOrigin(0, 0.5)
       .setMaxLines(1);
   }
+}
+
+const STAT_OF = { thwart: "THW", attack: "ATK", recover: "REC", defend: "DEF" } as const;
+const BURST_HUE = { thwart: statHue.thw, attack: statHue.atk, recover: statHue.rec, defend: statHue.def } as const;
+const END_TURN_SIZE = 28;
+const GLYPH_ON_BURST = 18;
+
+/**
+ * A basic power in its own rect: the starburst with the stat in it and the word under it. With no `button` it is a
+ * number only (DEF), faded like a greyed one. Returns the redraw for the pointer arriving or leaving.
+ */
+function drawPowerBurst(
+  scene: Phaser.Scene,
+  cell: PowerCell,
+  shown: {
+    readonly value: string;
+    readonly bonus: number;
+    readonly word: string;
+    readonly button?: BasicButtonState | undefined;
+    readonly selected?: boolean;
+    readonly hatch?: number | null;
+  },
+): (over: boolean) => void {
+  const { cx, cy, radius } = cell.burst;
+  const enabled = shown.button?.enabled ?? false;
+  const alpha = enabled || shown.selected ? 1 : ink.disabled;
+  const points = burstPoints(cx, cy, radius).map((point) => new Phaser.Math.Vector2(point.x, point.y));
+  const g = scene.add.graphics();
+  const paint = (over: boolean): void => {
+    g.clear();
+    g.fillStyle(BURST_HUE[cell.key].hex, alpha).fillPoints(points, true);
+    g.lineStyle(2, surface.ink.hex, alpha).strokePoints(points, true, true);
+    // A paper edge says "chosen" or "under the pointer" without leaning on a color.
+    if (shown.selected || (over && enabled)) {
+      g.lineStyle(shown.selected ? 4 : 2, surface.paperOnInk.hex, 1).strokePoints(points, true, true);
+    }
+  };
+  paint(false);
+  const outline = cssOf(surface.inkOnHue.hex, 1);
+  if (shown.hatch !== null && shown.hatch !== undefined) {
+    const { rect } = cell;
+    const hatched = scene.add.graphics();
+    hatchRect(hatched, rect, shown.hatch, 0.55, 10, 4);
+    hatched.lineStyle(3, shown.hatch, 1).strokeRect(rect.x + 1.5, rect.y + 1.5, rect.width - 3, rect.height - 3);
+  }
+  scene.add
+    .text(cx, cy, shown.value, textStyle(typeRole.stat, surface.paperOnInk.hex, alpha))
+    .setOrigin(0.5)
+    .setFontSize(Math.round(radius))
+    .setStroke(outline, 3);
+  if (shown.bonus !== 0) {
+    scene.add
+      .text(
+        cx + radius,
+        cy - radius * 0.7,
+        `${shown.bonus > 0 ? "+" : "−"}${Math.abs(shown.bonus)}`,
+        textStyle(typeRole.label, surface.paperOnInk.hex),
+      )
+      .setOrigin(0.5)
+      .setStroke(outline, 3);
+  }
+  const word = scene.add
+    .text(cell.word.x, cell.word.y, shown.word, textStyle(typeRole.label, surface.paperOnInk.hex, alpha))
+    .setOrigin(0.5)
+    .setStroke(outline, 3);
+  fitText(word, cell.word.width, typeRole.label.size);
+  return paint;
 }
 
 /**

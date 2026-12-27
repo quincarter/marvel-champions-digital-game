@@ -20,10 +20,10 @@ export interface TableSwapHost {
   readonly scene: Phaser.Scene;
   /** The player asked for less motion: the fade only. */
   reducedMotion(): boolean;
-  /** Draws the table afresh, with the layout in use now, and says how it was laid out. */
-  draw(): BoardLayout | null;
-  /** What that draw put on the table (`TableLayout.enter`). */
-  parts(): TableParts;
+  /** Draws the table afresh, with the layout in use now. */
+  draw(): void;
+  /** The table as last drawn: how it was laid out, and what it put down (`TableLayout.enter`). */
+  drawn(): { readonly layout: BoardLayout; readonly parts: TableParts } | null;
 }
 
 export class TableSwap {
@@ -57,7 +57,7 @@ export class TableSwap {
     }
     const camera = scene.cameras.main;
     this.#old = { picture: old, camera };
-    const layout = this.#host.draw();
+    this.#host.draw();
     const reduced = this.#host.reducedMotion();
     // Nothing of the new table shows through the old one: it comes in after.
     if (!reduced) camera.setAlpha(0);
@@ -73,7 +73,8 @@ export class TableSwap {
     await gone.finished.catch(() => {});
     if (stale() || this.#old?.picture !== old) return;
     this.settle();
-    if (!reduced && layout) this.#finish = currentTableLayout().enter?.(scene, layout, this.#host.parts()) ?? null;
+    const drawn = this.#host.drawn();
+    if (!reduced && drawn) this.#finish = currentTableLayout().enter?.(scene, drawn.layout, drawn.parts) ?? null;
   }
 
   /** Ends whatever is still playing, with the table in place. */

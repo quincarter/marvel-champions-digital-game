@@ -1,0 +1,158 @@
+import { describe, expect, it } from "vitest";
+import { rectsOverlap, type Rect, type TableSide } from "./layout.js";
+import {
+  SCAN_PICTURE_WINDOW,
+  cardGrid,
+  flowPills,
+  innerEdgeAt,
+  pictureStrips,
+  planSideStack,
+  scanCrop,
+  sidePolygon,
+  sideSizes,
+  sideTagOf,
+  visibleSideRect,
+  type SideBlock,
+  type SideStackInput,
+} from "./side-panel-layout.js";
+
+const hero: TableSide = {
+  rect: { x: 0, y: 60, width: 300, height: 800 },
+  info: { x: 10, y: 600, width: 230, height: 230 },
+  lean: { edge: "right", by: 50 },
+};
+const villain: TableSide = {
+  rect: { x: 1100, y: 60, width: 300, height: 800 },
+  info: { x: 1160, y: 600, width: 230, height: 230 },
+  lean: { edge: "left", by: 50 },
+};
+
+describe("the slanted shape", () => {
+  it("brings the hero's edge in toward the foot and runs the villain's parallel to it", () => {
+    expect([innerEdgeAt(hero, 60), innerEdgeAt(hero, 860)]).toEqual([300, 250]);
+    expect([innerEdgeAt(villain, 60), innerEdgeAt(villain, 860)]).toEqual([1150, 1100]);
+    expect(sidePolygon(hero)).toHaveLength(4);
+  });
+
+  it("keeps the numbers clear of the edge", () => {
+    expect(hero.info.x + hero.info.width).toBeLessThanOrEqual(innerEdgeAt(hero, 860));
+    expect(villain.info.x).toBeGreaterThanOrEqual(innerEdgeAt(villain, 600));
+  });
+
+  it("gives two sides that overlap at the top separate tap rects", () => {
+    const left: TableSide = { ...hero, rect: { x: 0, y: 0, width: 402, height: 300 }, lean: { edge: "right", by: 40 } };
+    const right: TableSide = {
+      ...villain,
+      rect: { x: 366, y: 0, width: 402, height: 300 },
+      lean: { edge: "left", by: 40 },
+    };
+    expect(rectsOverlap(visibleSideRect(left), visibleSideRect(right))).toBe(false);
+  });
+
+  it("cuts a picture into strips that stay within 2px of the edge", () => {
+    for (const side of [hero, villain]) {
+      const strips = pictureStrips(side);
+      expect(strips.reduce((sum, strip) => sum + strip.height, 0)).toBeCloseTo(800);
+      for (const strip of strips) {
+        const edge = side.lean.edge === "right" ? strip.x + strip.width : strip.x;
+        expect(Math.abs(edge - innerEdgeAt(side, strip.y))).toBeLessThanOrEqual(2);
+      }
+    }
+  });
+});
+
+it("never shows a scan outside its picture window", () => {
+  const source = { width: 630, height: 880 };
+  for (const region of [
+    { x: 0, y: 0, width: 324, height: 700 },
+    { x: 0, y: 0, width: 420, height: 200 },
+  ]) {
+    const { scale, cropX, cropY } = scanCrop(source, region);
+    const foot = cropY + region.height / scale;
+    expect(foot).toBeLessThanOrEqual(source.height * (SCAN_PICTURE_WINDOW.y + SCAN_PICTURE_WINDOW.height) + 0.01);
+    expect(cropY).toBeGreaterThanOrEqual(source.height * SCAN_PICTURE_WINDOW.y - 0.01);
+    expect(cropX + region.width / scale).toBeLessThanOrEqual(source.width + 0.01);
+  }
+});
+
+it("takes the stage out of a subtitle", () => {
+  expect(sideTagOf("Villain · Stage I")).toBe("Stage I");
+  expect(sideTagOf("Hero")).toBe("Hero");
+});
+
+describe("the sizes", () => {
+  it("fits three starbursts across a narrow side", () => {
+    const { burst } = sideSizes({ x: 0, y: 500, width: 160, height: 200 }, 0, 3);
+    expect(burst * 3 + 20).toBeLessThanOrEqual(160);
+  });
+
+  it("shrinks everything on a short side", () => {
+    const info = { x: 0, y: 90, width: 340, height: 110 };
+    const tight = sideSizes(info, 90, 2);
+    const roomy = sideSizes(info, 0, 2);
+    expect(tight.nameSize).toBeLessThan(roomy.nameSize);
+    expect(tight.statHeight + tight.hpHeight).toBeLessThan(roomy.statHeight + roomy.hpHeight);
+  });
+});
+
+it("wraps pills and keeps each row against its side", () => {
+  const { places, height } = flowPills([80, 80, 80], 180, "right");
+  expect(places.map((place) => place.row)).toEqual([0, 0, 1]);
+  expect(places[1]!.x + places[1]!.width).toBe(180);
+  expect(places[2]!.x + places[2]!.width).toBe(180);
+  expect(height).toBe(45);
+});
+
+const info: Rect = { x: 10, y: 500, width: 250, height: 200 };
+const stack = (blocks: readonly SideBlock[], extra: Partial<SideStackInput> = {}) =>
+  planSideStack({
+    info,
+    ceiling: 100,
+    statHeight: 60,
+    statOptional: false,
+    hpHeight: 28,
+    nameHeight: 40,
+    pillsHeight: 20,
+    blocks,
+    ...extra,
+  });
+const block = (key: string, priority: number, count = 1): SideBlock => ({ key, priority, count, height: 40 });
+
+describe("the stack", () => {
+  it("stands bottom up: stats, health, name, pills, then notes in reading order", () => {
+    const plan = stack([block("a", 2), block("b", 1)]);
+    const order = [plan.blocks.get("a")!, plan.blocks.get("b")!, plan.pills!, plan.name, plan.hp!, plan.stat!];
+    order.slice(1).forEach((rect, index) => expect(rect.y).toBeGreaterThan(order[index]!.y));
+    expect(plan.stat!.y + plan.stat!.height).toBe(700);
+    expect(plan.more).toBeNull();
+  });
+
+  it("folds what matters least into a count, and nothing passes the ceiling", () => {
+    const blocks = [block("trait", 9), block("thumbs", 8, 4), block("ability", 0), block("threat", 3)];
+    const plan = stack(blocks, { ceiling: 380 });
+    expect([...plan.blocks.keys()].sort()).toEqual(["ability", "threat"]);
+    expect(plan.folded).toEqual(["trait", "thumbs"]);
+    expect(plan.more!.count).toBe(5);
+    expect(plan.top).toBeGreaterThanOrEqual(380);
+  });
+
+  it("folds a lone optional starburst when there is no room, and counts it", () => {
+    const plan = stack([], { ceiling: 580, statOptional: true });
+    expect(plan.stat).toBeNull();
+    expect(plan.more!.count).toBe(1);
+    expect(plan.hp!.y + plan.hp!.height).toBe(700);
+  });
+});
+
+it("gives every card in a row a slot, wrapping rather than leaving one out", () => {
+  const area = { x: 0, y: 0, width: 500, height: 250 };
+  for (const count of [1, 4, 12]) {
+    const slots = cardGrid(area, count);
+    expect(slots).toHaveLength(count);
+    for (const slot of slots) {
+      expect(slot.x + slot.width).toBeLessThanOrEqual(501);
+      expect(slot.y + slot.height).toBeLessThanOrEqual(251);
+    }
+    slots.forEach((a, i) => slots.slice(i + 1).forEach((b) => expect(rectsOverlap(a, b)).toBe(false)));
+  }
+});

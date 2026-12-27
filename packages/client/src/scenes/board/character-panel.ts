@@ -156,7 +156,7 @@ function counterLine(counters: CharacterPanel["counters"]): string {
 }
 
 /** Which starburst each stat tile draws as. */
-const BADGE_STAT: Record<Exclude<StatTile["label"], "HP">, StatKey> = {
+export const BADGE_STAT: Record<Exclude<StatTile["label"], "HP">, StatKey> = {
   THW: "thw",
   ATK: "atk",
   DEF: "def",
@@ -847,7 +847,7 @@ function owedWords(ctx: BoardDrawContext, attachment: CharacterPanel["attachment
 }
 
 /** The chip's text with its owed words, for the strips that draw a chip without measuring it. */
-function chipText(ctx: BoardDrawContext, attachment: CharacterPanel["attachments"][number]): string {
+export function chipText(ctx: BoardDrawContext, attachment: CharacterPanel["attachments"][number]): string {
   return attachmentChipText(attachment, owedWords(ctx, attachment));
 }
 
@@ -1419,7 +1419,7 @@ function turnSideways(
  * re-parents the whole face — right after a fresh `damageDealt`/`damagePlaced`
  * landed on this card. A heal or a dial-set (`hitPointsSet`) doesn't nudge.
  */
-function nudgeOnDamage(scene: Phaser.Scene, firstDrawn: number, tick: HpTickState | null): void {
+export function nudgeOnDamage(scene: Phaser.Scene, firstDrawn: number, tick: HpTickState | null): void {
   if (!tick || tick.tick.kind !== "damage") return;
   const drawn = scene.children.list.slice(firstDrawn);
   if (drawn.length === 0) return;
@@ -1433,7 +1433,7 @@ function nudgeOnDamage(scene: Phaser.Scene, firstDrawn: number, tick: HpTickStat
  * containers above, since a defeated card is usually about to leave play —
  * the flash has nothing to travel with.
  */
-function drawDefeatFlash(scene: Phaser.Scene, rect: Rect, flash: DefeatFlashState | null): void {
+export function drawDefeatFlash(scene: Phaser.Scene, rect: Rect, flash: DefeatFlashState | null): void {
   if (!flash) return;
   const g = scene.add.graphics();
   g.lineStyle(4, accent.heroRed.hex, 1).strokeRect(rect.x + 1, rect.y + 1, rect.width - 2, rect.height - 2);
@@ -1477,7 +1477,7 @@ export function drawStatusClearFlash(scene: Phaser.Scene, rect: Rect, flash: Sta
 }
 
 /** A plain 0 -> 1 alpha fade-in for objects drawn since `firstDrawn` are already `drawn`, resuming from `state.progress`. */
-function animateAlphaFrom(
+export function animateAlphaFrom(
   scene: Phaser.Scene,
   drawn: readonly Phaser.GameObjects.GameObject[],
   state: { readonly progress: number; readonly remainingMs: number },
@@ -1496,7 +1496,7 @@ function animateAlphaFrom(
  * whole card's, so more than one status on the same card each settle on
  * their own clock without disturbing the others.
  */
-function stampFade(
+export function stampFade(
   scene: Phaser.Scene,
   firstDrawn: number,
   pinRect: Rect,
@@ -1571,7 +1571,7 @@ function drawExhaustedBadge(scene: Phaser.Scene, x: number, y: number, maxWidth:
 const STATUS_TEXT: Record<CharacterPanel["statuses"][number]["status"], number> = statusInk;
 
 /** A real status pip/tag, plus the ghosts of any just-removed ones not already among the real ones — the shared list both `drawStatusPips` and `drawStatusTags` lay out. */
-function statusEntries(
+export function statusEntries(
   ctx: BoardDrawContext,
   panel: CharacterPanel,
 ): readonly { readonly status: PipStatus; readonly count: number; readonly ghost: StatusStampState | null }[] {
@@ -1677,13 +1677,13 @@ export function hasPicture(ctx: BoardDrawContext, attachment: CharacterPanel["at
   return ctx.art.request(ctx.scene, attachment.art) !== null;
 }
 
-const isUsable = (ctx: BoardDrawContext, attachment: CharacterPanel["attachments"][number]): boolean =>
+export const isUsable = (ctx: BoardDrawContext, attachment: CharacterPanel["attachments"][number]): boolean =>
   ctx.controller.selection.kind === "idle" && (ctx.marks?.usableAbilities.has(attachment.instanceId) ?? false);
-const isOwed = (ctx: BoardDrawContext, attachment: CharacterPanel["attachments"][number]): boolean =>
+export const isOwed = (ctx: BoardDrawContext, attachment: CharacterPanel["attachments"][number]): boolean =>
   ctx.marks?.owed?.has(attachment.instanceId) ?? false;
 
 /** Owed, then usable, then watched: the order in which a strip that must fold some keeps the words of the others. */
-const urgentFirst = (
+export const urgentFirst = (
   ctx: BoardDrawContext,
   attachments: CharacterPanel["attachments"],
 ): CharacterPanel["attachments"] => {
@@ -1696,7 +1696,7 @@ const urgentFirst = (
  * Whether an attachment has something to say that a small picture cannot: a ready or owed ability, or any of
  * `pictureHidesWords`. One without a picture (`hasPicture`) can only be named.
  */
-function needsWords(ctx: BoardDrawContext, attachment: CharacterPanel["attachments"][number]): boolean {
+export function needsWords(ctx: BoardDrawContext, attachment: CharacterPanel["attachments"][number]): boolean {
   return (
     // Whatever the player is doing just now, so a strip never turns into a picture while a target is being picked.
     (ctx.marks?.usableAbilities.has(attachment.instanceId) ?? false) ||
@@ -1711,7 +1711,7 @@ const isWatched = (attachment: CharacterPanel["attachments"][number]): boolean =
   attachmentChipDamageTag(attachment) !== null || (attachment.removalCost ?? null) !== null;
 
 /** The watched attachments ahead of the plain ones, so it is a plain one that folds into "+N" (#1135). */
-const watchedFirst = (attachments: CharacterPanel["attachments"]): CharacterPanel["attachments"] =>
+export const watchedFirst = (attachments: CharacterPanel["attachments"]): CharacterPanel["attachments"] =>
   [...attachments].sort((first, second) => Number(isWatched(second)) - Number(isWatched(first)));
 
 /**
@@ -2078,7 +2078,7 @@ function scannedCard(image: Phaser.GameObjects.Image): Rect {
 }
 
 /** The board's "▶" line for a ready ability, with its limit's period when it has one (`view/ability-limit-note.ts`). */
-function readyAbilityLine(
+export function readyAbilityLine(
   controller: BoardDrawContext["controller"],
   instanceId: InstanceId,
   withLimit = true,
