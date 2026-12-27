@@ -5,6 +5,8 @@
  * Geometry is `view/villain-rail-layout.ts`'s, the data is the scene's (read off the walkthrough and the engine state);
  * this file only paints and wires the callbacks it is given, the way `ui/villain-recap-panel.ts` does for the recap.
  */
+import { t } from "../i18n/translate.js";
+import { cardTypeWordOf } from "../view/card-type-word.js";
 import type Phaser from "phaser";
 import type { GameState, InstanceId, PlayerId } from "@mc/engine";
 import { cardOf } from "@mc/engine";
@@ -33,10 +35,12 @@ import {
   inlinePickLabel,
   inlineSingle,
   interruptActionLabel,
+  interruptName,
   offeredFrom,
   windowTitleOf,
   type InlineInterruptOption,
   type Pause,
+  stepTitleOf,
 } from "../view/villain-walkthrough.js";
 import { noteHoverCard } from "./card-hover-preview.js";
 import { shortSeatName } from "../view/names.js";
@@ -45,7 +49,7 @@ import { bindHoldTarget } from "./hold-target.js";
 import { textStyle } from "./theme.js";
 import type { ShortcutId } from "../view/input-shortcuts.js";
 import type { GlyphGround } from "./input-glyph.js";
-import { McButton, fitText, fitWrapped, label } from "./widgets.js";
+import { McButton, fitText, fitTight, fitWrapped, label } from "./widgets.js";
 import { fillCardShape } from "./card-frame.js";
 import { onTap } from "./tap.js";
 
@@ -104,7 +108,7 @@ export interface RailInterrupt {
 }
 
 /** The START gate's way back to the hero turn (`RailGate.onNevermind`). */
-export const NEVERMIND_LABEL = "Nevermind, back to my turn";
+export const nevermindLabel = (): string => t("villainPhase.nevermind");
 
 /**
  * The window in the interrupt window's place while the phase waits on the player for something that is not an
@@ -231,7 +235,7 @@ export function drawVillainRailPanel(scene: Phaser.Scene, args: RailPanelArgs): 
       layout.title.x,
       layout.title.y + layout.title.height / 2,
       // The tab's header is narrow, and the round is already in the chrome beside it ("RD 1", P1).
-      layout.kind === "tab" ? "VILLAIN PHASE" : `VILLAIN PHASE — ROUND ${args.round}`,
+      t(layout.kind === "tab" ? "villainPhase.title" : "villainPhase.titleRound", { round: args.round }),
       textStyle({ ...typeRole.screenTitle }, accent.heroRed.hex),
     )
     .setOrigin(0, 0.5)
@@ -246,9 +250,16 @@ export function drawVillainRailPanel(scene: Phaser.Scene, args: RailPanelArgs): 
   };
   // B / Esc is Nevermind while the START gate offers it, so Skip does not wear that glyph then.
   const takesBack = args.gate?.kind === "start" && args.gate.onNevermind !== undefined;
-  button("skip", "Skip", layout.skip, args.onSkip, takesBack ? null : "cancel");
-  button("hide", layout.kind === "tab" ? "Peek at table ▾" : "Hide ▸", layout.hide, args.onHide, "peek");
-  if (args.onLog && layout.logButton.width > 0) button("log", "Log", layout.logButton, args.onLog, "log");
+  button("skip", t("villainPhase.skip"), layout.skip, args.onSkip, takesBack ? null : "cancel");
+  button(
+    "hide",
+    t(layout.kind === "tab" ? "villainPhase.peek" : "villainPhase.hide"),
+    layout.hide,
+    args.onHide,
+    "peek",
+  );
+  if (args.onLog && layout.logButton.width > 0)
+    button("log", t("villainPhase.log"), layout.logButton, args.onLog, "log");
 
   if (layout.subtitle.width > 0) drawSubtitle(scene, layout, args.subtitle);
 
@@ -329,7 +340,7 @@ function drawSteps(
           textStyle({ ...typeRole.label, size: 11 }, surface.paper.hex, textAlpha),
         )
         .setOrigin(0.5);
-      fitText(chip, rect.width - 8, 11);
+      fitTight(chip, rect.width - 8, 11);
       return;
     }
 
@@ -337,15 +348,15 @@ function drawSteps(
       .text(
         rect.x + 14,
         rect.y + rect.height / 2,
-        `${step.number} · ${step.title}`,
+        `${step.number} · ${stepTitleOf(step.kind)}`,
         textStyle({ ...typeRole.rowTitle, size: 14 }, surface.paper.hex, textAlpha),
       )
       .setOrigin(0, 0.5);
     const caption =
       step.revealStatus === "active"
-        ? "NOW"
+        ? t("villainPhase.now")
         : step.revealStatus === "done"
-          ? `${stepCaptionOf(step.beats, paused) || "Done"} ✓`
+          ? `${stepCaptionOf(step.beats, paused) || t("villainPhase.done")} ✓`
           : "";
     if (caption) {
       const right = scene.add
@@ -366,14 +377,7 @@ function drawSteps(
   });
 }
 
-const SHORT_TITLES: Record<string, string> = {
-  placeThreat: "Threat",
-  enemyActivations: "Activate",
-  dealEncounterCards: "Deal",
-  revealEncounterCards: "Reveal",
-  passFirstPlayer: "Pass",
-};
-const shortTitle = (kind: string): string => SHORT_TITLES[kind] ?? "";
+const shortTitle = (kind: RevealedStep["kind"]): string => t(`villainPhase.stepShort.${kind}`);
 
 export function drawStrip(
   scene: Phaser.Scene,
@@ -387,7 +391,7 @@ export function drawStrip(
         .text(
           labelRect.x + labelRect.width,
           labelRect.y + labelRect.height,
-          `${strip.position.index} OF ${strip.position.total}`,
+          t("villainPhase.position", { index: strip.position.index, total: strip.position.total }),
           textStyle({ ...typeRole.barTitle, size: 26 }, surface.paper.hex),
         )
         .setOrigin(1, 1)
@@ -398,12 +402,12 @@ export function drawStrip(
     scene,
     labelRect.x,
     labelRect.y + 6,
-    "Encounter cards this round",
+    t("villainPhase.encounterCards"),
     { ...typeRole.label, size: 11 },
     surface.paper.hex,
     ink.secondary,
   );
-  if (heading.width > headingRoom) heading.setText("ENCOUNTER CARDS");
+  if (heading.width > headingRoom) heading.setText(t("villainPhase.encounterCardsShort"));
   if (heading.width > headingRoom) fitText(heading, headingRoom, 11);
   if (strip.tiles.length === 0) return;
   // A strip with room for two tiles or more stacks them (the tablet band's narrow column); otherwise they sit in a row.
@@ -442,11 +446,10 @@ export function drawStrip(
       topX += mark.width + 10;
     }
     if (tile.isViewer) {
-      const you = label(scene, topX, rect.y + 10, "YOU", typeRole.label, surface.paper.hex, ink.label);
+      const you = label(scene, topX, rect.y + 10, t("villainRecap.you"), typeRole.label, surface.paper.hex, ink.label);
       if (topX + you.width > textX + textRoom) you.destroy();
     }
-    const status =
-      tile.status === "now" ? "now" : tile.status === "next" ? "next" : tile.status === "done" ? "done" : "";
+    const status = tile.status === "facedown" ? "" : t(`villainPhase.tile.${tile.status}`);
     const line = scene.add
       .text(
         textX,
@@ -541,7 +544,7 @@ const STAMP_INK = 0xffffff;
  */
 function drawPreventionStamp(scene: Phaser.Scene, frame: Rect, preview: PreventionPreview): number {
   const small = scene.add
-    .text(0, 0, "PREVENTS", textStyle({ ...typeRole.label, size: 11 }, STAMP_INK))
+    .text(0, 0, t("villainPhase.prevents"), textStyle({ ...typeRole.label, size: 11 }, STAMP_INK))
     .setOrigin(0.5, 1);
   const big = scene.add
     .text(0, 0, preventedAmountLine(preview).toUpperCase(), textStyle({ ...typeRole.barTitle, size: 22 }, STAMP_INK))
@@ -641,7 +644,7 @@ function drawReveal(
         scene,
         x,
         cursor + (lines - 1) * lineHeight,
-        "Tap the card to read it all",
+        t("villainPhase.tapToRead"),
         typeRole.label,
         surface.paper.hex,
         ink.label,
@@ -663,7 +666,7 @@ function drawReveal(
     const rect: Rect = { x, y: y + height - nextHeight, width: Math.min(width, 200), height: nextHeight };
     const nextButton = new McButton(scene, {
       kind: body.tag ? "primary" : "onInk",
-      label: args.nextLabel ?? "Next card ▸",
+      label: args.nextLabel ?? t("villainPhase.nextCard"),
       ...(body.tag ? { tint: { fill: signal.caution.hex, ink: surface.ink.hex } } : {}),
       type: typeRole.label,
       rect,
@@ -685,10 +688,10 @@ function drawFacedownText(
 ): void {
   const { x, y, width, height } = layout.bodyText;
   const name = scene.add
-    .text(x, y, "ENCOUNTER CARD", textStyle({ ...typeRole.barTitle, size: 34 }, surface.paper.hex))
+    .text(x, y, t("villainPhase.encounterCard"), textStyle({ ...typeRole.barTitle, size: 34 }, surface.paper.hex))
     .setOrigin(0, 0);
   fitText(name, width, 34);
-  tag(scene, x, y + name.height + 6, "Facedown", true, surface.paper.hex);
+  tag(scene, x, y + name.height + 6, t("villainPhase.facedown"), true, surface.paper.hex);
   const waiting = body.flip?.waiting ?? 0;
   if (waiting > 0) {
     // The cards still to come as a short row of backs, the front card being the one above (RRG p. 47: dealt order).
@@ -711,7 +714,7 @@ function drawFacedownText(
       scene,
       x + (shown - 1) * backWidth * 0.6 + backWidth + 8,
       rowY + backHeight / 2 - 6,
-      `+${waiting} WAITING`,
+      t("villainPhase.waitingCards", { count: waiting }),
       { ...typeRole.label, size: 11 },
       surface.paper.hex,
       ink.secondary,
@@ -732,7 +735,7 @@ function drawFacedownText(
     const rect: Rect = { x, y: y + height - flipHeight, width: Math.min(width, 240), height: flipHeight };
     const flipButton = new McButton(scene, {
       kind: "primary",
-      label: flipLabel,
+      label: flipLabel(),
       type: typeRole.label,
       rect,
       tint: { fill: signal.caution.hex, ink: surface.ink.hex },
@@ -763,7 +766,7 @@ function drawHappening(
   const x = hasArt ? layout.bodyText.x : layout.body.x;
   const width = hasArt ? layout.bodyText.width : layout.body.width;
   const { y, height } = layout.bodyText;
-  label(scene, x, y, "Happening now", { ...typeRole.label, size: 11 }, surface.paper.hex, ink.secondary);
+  label(scene, x, y, t("villainPhase.happening"), { ...typeRole.label, size: 11 }, surface.paper.hex, ink.secondary);
   const headline = scene.add
     .text(x, y + 18, body.headline.toUpperCase(), textStyle({ ...typeRole.barTitle, size: 30 }, surface.paper.hex))
     .setOrigin(0, 0);
@@ -867,7 +870,7 @@ function drawHappening(
     const rect: Rect = { x, y: y + height - hit.target, width: Math.min(width, 200), height: hit.target };
     const nextButton = new McButton(scene, {
       kind: "onInk",
-      label: "Next card ▸",
+      label: t("villainPhase.nextCard"),
       type: typeRole.label,
       rect,
       onClick: next,
@@ -960,8 +963,11 @@ function drawInterrupt(
   if (layout.hpLine && hp) {
     // What the player is choosing between, in hit points (#394): where the hero is, and where letting it resolve
     // leaves them; with the interrupt too, when it would not keep them where they are (a partial prevention).
-    const parts = [`${hp.targetName}: ${hp.now} HP now`, `${hp.ifResolves} HP if it resolves`];
-    if (hp.withInterrupt !== hp.now) parts.push(`${hp.withInterrupt} HP with ${model.name}`);
+    const parts = [
+      t("villainPhase.hpNow", { name: hp.targetName, hp: hp.now }),
+      t("villainPhase.hpIfResolves", { hp: hp.ifResolves }),
+    ];
+    if (hp.withInterrupt !== hp.now) parts.push(t("villainPhase.hpWith", { hp: hp.withInterrupt, name: model.name }));
     const line = scene.add
       .text(
         layout.hpLine.x,
@@ -1056,18 +1062,21 @@ function drawInterruptTags(
   let tx = x;
   const kindTag = first.abilityId
     ? from !== null
-      ? "Card ability"
-      : "Hero ability"
-    : (model.typeLine.split(" · ")[0] ?? "Card");
-  const costTag = model.cost !== null && inHand ? `${kindTag} · cost ${model.currentCost ?? model.cost}` : kindTag;
+      ? t("villainPhase.tag.card")
+      : t("villainPhase.tag.hero")
+    : cardTypeWordOf(cardOf(game, first.instanceId)?.type ?? "event");
+  const costTag =
+    model.cost !== null && inHand
+      ? t("villainPhase.tag.cost", { kind: kindTag, cost: model.currentCost ?? model.cost })
+      : kindTag;
   // The top of the deck is played "as if it was in your hand" at a reduced cost: no printed cost here, which it is not.
   const fromTag = inHand
-    ? "From your hand"
+    ? t("villainPhase.tag.hand")
     : from === "deckTop"
-      ? "From your deck"
+      ? t("villainPhase.tag.deck")
       : first.abilityId
-        ? "In play"
-        : "Free";
+        ? t("villainPhase.tag.inPlay")
+        : t("villainPhase.tag.free");
   // Where the two tags don't fit one row beside the card (a phone), the second stacks under the first rather than
   // running off the panel (#394).
   const costWidth = tagWidth(scene, costTag) + 6;
@@ -1151,7 +1160,7 @@ export function drawInterruptAnswer(
   const letItResolve = (): void => interrupt.onResolve([]);
   const resolveButton = new McButton(scene, {
     kind: options.thumb ? "primary" : "onInk",
-    label: options.thumb ? "Resolve ▸" : "Let it resolve ▸",
+    label: t(options.thumb ? "villainPhase.resolveGo" : "villainPhase.letResolveGo"),
     type: options.thumb ? { ...typeRole.barTitle, size: 22 } : { ...typeRole.label, size: 12 },
     rect: rects.resolve,
     onClick: letItResolve,
@@ -1174,7 +1183,7 @@ function drawGate(
   const g = scene.add.graphics();
   g.fillStyle(surface.ink.hex, 1).fillRect(frame.x, frame.y, frame.width, frame.height);
   g.lineStyle(border.object, signal.caution.hex, 1).strokeRect(frame.x, frame.y, frame.width, frame.height);
-  const title = gate.kind === "start" ? "Ready when you are" : gate.title;
+  const title = gate.kind === "start" ? t("villainPhase.ready") : gate.title;
   const heading = label(
     scene,
     layout.title.x,
@@ -1202,7 +1211,7 @@ function drawGate(
     : { ...layout.text, x: layout.card.x, width: layout.text.x + layout.text.width - layout.card.x };
   const body =
     gate.kind === "start"
-      ? `${gate.lead ? `End of your turn: ${gate.lead} ` : ""}Next, threat goes on, the villain and minions activate, then the encounter cards are dealt and revealed.`
+      ? `${gate.lead ? `${t("villainPhase.endOfTurn", { what: gate.lead })} ` : ""}${t("villainPhase.nextUp")}`
       : gate.text;
   const text = scene.add
     .text(textRect.x, textRect.y, body, textStyle({ ...typeRole.body, size: 14 }, surface.paper.hex))
@@ -1227,7 +1236,7 @@ function drawGate(
   const goRect: Rect = onNevermind ? { ...rect, width: layout.use.width } : rect;
   const gateButton = new McButton(scene, {
     kind: "primary",
-    label: gate.kind === "start" ? "Start villain phase ▸" : "Answer ▸",
+    label: t(gate.kind === "start" ? "villainPhase.start" : "villainPhase.answer"),
     type: { ...typeRole.barTitle, size: args.layout.kind === "tab" ? 22 : 26 },
     rect: goRect,
     tint: { fill: signal.caution.hex, ink: surface.ink.hex },
@@ -1239,7 +1248,7 @@ function drawGate(
   if (onNevermind) {
     const backButton = new McButton(scene, {
       kind: "onInk",
-      label: NEVERMIND_LABEL,
+      label: nevermindLabel(),
       type: { ...typeRole.label, size: 12 },
       rect: layout.resolve,
       wrap: true,
@@ -1252,14 +1261,19 @@ function drawGate(
 }
 
 /** "Spider-Sense": the printed name of the ability on offer, else the card's. */
-export function abilityName(game: GameState, option: InlineInterruptOption): string {
-  const label = interruptActionLabel(game, option);
-  return label.replace(/^(Use|Play) /, "");
-}
+export const abilityName = (game: GameState, option: InlineInterruptOption): string => interruptName(game, option);
 
 function drawLog(scene: Phaser.Scene, rect: Rect, log: RailPanelArgs["log"]): void {
   if (rect.height <= 0) return;
-  label(scene, rect.x, rect.y, "Phase log", { ...typeRole.label, size: 11 }, surface.paper.hex, ink.label);
+  label(
+    scene,
+    rect.x,
+    rect.y,
+    t("villainPhase.phaseLog"),
+    { ...typeRole.label, size: 11 },
+    surface.paper.hex,
+    ink.label,
+  );
   let y = rect.y + 22;
   for (const entry of log) {
     if (y + 18 > rect.y + rect.height) break;
@@ -1325,12 +1339,20 @@ function drawFollowedFooter(
 
 function drawFooterText(scene: Phaser.Scene, rect: Rect, mode: VillainAutoAdvance): void {
   const x = rect.x;
-  label(scene, x, rect.y + 6, "Auto-advance", { ...typeRole.label, size: 12 }, surface.paper.hex, ink.body);
+  label(
+    scene,
+    x,
+    rect.y + 6,
+    t("villainPhase.autoAdvance"),
+    { ...typeRole.label, size: 12 },
+    surface.paper.hex,
+    ink.body,
+  );
   const line = label(
     scene,
     x,
     rect.y + 26,
-    mode === "off" ? "Off: the recap waits for you." : "On: the recap closes on its own.",
+    t(mode === "off" ? "villainPhase.footerOff" : "villainPhase.footerOn"),
     { ...typeRole.body, size: 12, uppercase: false },
     surface.paper.hex,
     ink.secondary,
@@ -1351,7 +1373,7 @@ function drawToggle(scene: Phaser.Scene, toggle: Rect, mode: VillainAutoAdvance,
     .text(
       toggle.x + half / 2,
       toggle.y + toggle.height / 2,
-      "OFF",
+      t("villainPhase.off"),
       textStyle(spec, on ? surface.paper.hex : surface.ink.hex, on ? ink.meta : ink.body),
     )
     .setOrigin(0.5);
@@ -1359,7 +1381,7 @@ function drawToggle(scene: Phaser.Scene, toggle: Rect, mode: VillainAutoAdvance,
     .text(
       toggle.x + half * 1.5,
       toggle.y + toggle.height / 2,
-      "ON",
+      t("villainPhase.on"),
       textStyle(spec, on ? surface.ink.hex : surface.paper.hex, on ? ink.body : ink.meta),
     )
     .setOrigin(0.5);

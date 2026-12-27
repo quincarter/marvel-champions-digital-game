@@ -20,10 +20,17 @@ import {
   printedCostOf,
   printedProfile,
   remainingHitPoints,
+  scenarioPlayAreaOf,
   undefeatedVillains,
   villainOf,
 } from "./query.js";
-import { attachLimitFault, attachmentReachOf, canHaveAttached, playerControlLimitFault } from "./rules.js";
+import {
+  attachLimitFault,
+  attachmentReachOf,
+  canHaveAttached,
+  closedToUpgrades,
+  playerControlLimitFault,
+} from "./rules.js";
 import {
   cardsInPlay,
   classificationsOf,
@@ -202,6 +209,36 @@ export function attachmentHostCandidates(
 }
 
 /**
+ * The hosts an upgrade's own "attach to" text allows under `controllerId`, for every play and put into play of one: read
+ * in the scenario area it is played into (`into`), or else reaching into the area a rule lets upgrades be attached in
+ * (`attachmentReachOf`), less the cards there that rule does not name (`closedToUpgrades`). Empty without that text.
+ */
+export function attachToHostCandidates(
+  state: GameState,
+  deps: EngineDeps,
+  id: InstanceId,
+  controllerId: PlayerId,
+  {
+    into,
+    ignoreAttachLimits = false,
+  }: { readonly into?: string | undefined; readonly ignoreAttachLimits?: boolean } = {},
+): readonly InstanceId[] {
+  const card = cardOf(state, id);
+  if (card?.type !== "upgrade" || !card.attachesTo) return [];
+  const context: EffectContext = {
+    selfInstanceId: id,
+    controllerId,
+    event: null,
+    bindings: {},
+    deps,
+    ...(into !== undefined ? { reaches: { scenarioPlayArea: into } } : attachmentReachOf(state, deps, id)),
+  };
+  return attachmentHostCandidates(state, card.attachesTo, context, { ignoreAttachLimits }).filter(
+    (host) => !closedToUpgrades(state, deps, host) && (into === undefined || scenarioPlayAreaOf(state, host) === into),
+  );
+}
+
+/**
  * The legal hosts of a player upgrade entering play under `controllerId`: the one decision a play (`playCard`,
  * `playFromHand`), a put into play (`putIntoPlay`) and the query "an upgrade that can be attached to X"
  * (`TargetQuery.canAttachTo`) all read. An upgrade with no "attach to" text goes by its controller's identity (RRG 1.8
@@ -222,15 +259,7 @@ export function upgradeHostCandidates(
     const identity = getPlayer(state, controllerId)?.identity.instanceId;
     return identity === undefined || attachLimitFault(state, deps, identity, id) ? [] : [identity];
   }
-  return attachmentHostCandidates(state, card.attachesTo, {
-    selfInstanceId: id,
-    controllerId,
-    event: null,
-    bindings: {},
-    deps,
-    // "Players may attach upgrades to allies in the mission area" (`RuleSpec playDestination.attachments`).
-    ...attachmentReachOf(state, deps, id),
-  });
+  return attachToHostCandidates(state, deps, id, controllerId);
 }
 
 /**

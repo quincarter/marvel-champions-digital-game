@@ -26,7 +26,7 @@ import {
 import { cardDisplayName, heroFaceDisplayName, qualifiedHeroName } from "./hero-names.js";
 import { facedownRoleName } from "./facedown-history.js";
 import { faceVisible } from "./visibility.js";
-import { languageNow } from "../i18n/translate.js";
+import { languageNow, t } from "../i18n/translate.js";
 import { cardNameResolverOf, localizedOptionLabel } from "./option-label-text.js";
 import { localizedAbilityName } from "./printed-ability-name.js";
 
@@ -179,9 +179,12 @@ export function shortFaceUpName(state: GameState, id: InstanceId): string {
   return shortIdentityNameOf(state, id) ?? faceUpName(state, id);
 }
 
+/** What the viewer's own seat is called: "You". */
+export const youWord = (): string => t("names.you");
+
 /** `seatName` with the hero's short name ("You" for the viewer): for a headline or a tag, where the width is tight. */
 export function shortSeatName(state: GameState, id: PlayerId, perspectiveId: PlayerId | null): string {
-  return id === perspectiveId ? "You" : (shortHeroName(state, id) ?? playerName(state, id));
+  return id === perspectiveId ? youWord() : (shortHeroName(state, id) ?? playerName(state, id));
 }
 
 /** The name printed on one face of a hero identity: the (qualified) hero name, or the alter-ego's. */
@@ -242,7 +245,7 @@ export function seatIdentityName(state: GameState, id: PlayerId): string {
  * so the perspective seat has to be addressed in the second person.
  */
 export function seatName(state: GameState, id: PlayerId, perspectiveId: PlayerId | null): string {
-  return id === perspectiveId ? "You" : playerName(state, id);
+  return id === perspectiveId ? youWord() : playerName(state, id);
 }
 
 const NUMBER_WORDS = ["no", "one", "two", "three", "four", "five", "six"];

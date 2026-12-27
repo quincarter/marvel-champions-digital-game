@@ -2,6 +2,7 @@ import { cardOf, type GameState, type InstanceId, type PlayerId, type TriggerEve
 import { beforeAll, describe, expect, test } from "vitest";
 import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
+import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { GIANT_WASP_DEV_CONFIG } from "../store/dev-giant-wasp-game.js";
 import { playToJackpotWindow } from "../store/dev-jackpot-game.js";
 import { SessionStore } from "../store/session-store.js";
@@ -330,6 +331,20 @@ describe("a sentence's combined response window (Gamma Blast's shape: a form cha
     expect(triggerChoiceHeadlineOf(state, choice, "response", me)).toBe(
       `You changed to Giant Wasp, then ${cardName(state, wasp)} attacked`,
     );
+  });
+
+  test("in Spanish the two are joined in Spanish, the second starting small only when it opens with the app's words", () => {
+    useSpanish();
+    try {
+      const both = choiceOf([option(other, "attack.response"), option(wasp, "form.response")]);
+      const name = cardName(game, wasp);
+      expect(triggerChoiceHeadlineOf(withWindow(), both, "response", me)).toBe(
+        `Cambiaste a Giant Wasp, y luego ${name} atacó`,
+      );
+      expect(triggerHeadlineOf(game, formEvent(), "response", me, true)).toBe("cambiaste a Giant Wasp");
+    } finally {
+      useEnglish();
+    }
   });
 
   test("without the window's frame, the prompt's own event stands", () => {

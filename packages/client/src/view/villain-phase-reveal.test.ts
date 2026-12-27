@@ -26,35 +26,30 @@ function completedWalkthrough(): Walkthrough {
       {
         kind: "placeThreat",
         number: 1,
-        title: "Place threat",
         beats: [beat("b1", "+4 threat placed")],
         status: "done",
       },
       {
         kind: "enemyActivations",
         number: 2,
-        title: "Villain and minions activate",
         beats: [beat("b2", "Rhino activates against you"), beat("b3", "2 damage dealt")],
         status: "done",
       },
       {
         kind: "dealEncounterCards",
         number: 3,
-        title: "Deal encounter cards",
         beats: [beat("b4", "1 card dealt")],
         status: "done",
       },
       {
         kind: "revealEncounterCards",
         number: 4,
-        title: "Reveal encounter cards",
         beats: [beat("b5", "Card revealed")],
         status: "done",
       },
       {
         kind: "passFirstPlayer",
         number: 5,
-        title: "Pass the first player token",
         beats: [beat("b6", "Token passed")],
         status: "done",
       },
@@ -140,14 +135,12 @@ describe("revealOf", () => {
         {
           kind: "placeThreat",
           number: 1,
-          title: "Place threat",
           beats: [beat("b1", "+2 threat placed")],
           status: "done",
         },
         {
           kind: "enemyActivations",
           number: 2,
-          title: "Villain and minions activate",
           beats: [
             beat("b2", "Klaw activates against you"),
             {
@@ -167,9 +160,9 @@ describe("revealOf", () => {
           ],
           status: "active",
         },
-        { kind: "dealEncounterCards", number: 3, title: "Deal encounter cards", beats: [], status: "pending" },
-        { kind: "revealEncounterCards", number: 4, title: "Reveal encounter cards", beats: [], status: "pending" },
-        { kind: "passFirstPlayer", number: 5, title: "Pass the first player token", beats: [], status: "pending" },
+        { kind: "dealEncounterCards", number: 3, beats: [], status: "pending" },
+        { kind: "revealEncounterCards", number: 4, beats: [], status: "pending" },
+        { kind: "passFirstPlayer", number: 5, beats: [], status: "pending" },
       ],
       activeStep: 2,
       pausedAt: {

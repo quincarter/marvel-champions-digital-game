@@ -44,6 +44,17 @@ describe("focusOrder", () => {
     ]);
   });
 
+  test("leaves off a basic action whose button is not drawn", () => {
+    const order = focusOrder(
+      { kind: "idle", hand: [], basicDrawn: (action) => action !== "thwart" },
+      marksWith(["attack", "thwart", "endTurn"]),
+    );
+    expect(order).toEqual<FocusTarget[]>([
+      { kind: "basic", action: "attack" },
+      { kind: "basic", action: "endTurn" },
+    ]);
+  });
+
   test("puts Undo just before End turn while the bar draws it", () => {
     const order = focusOrder({ kind: "idle", hand: [], undo: true }, marksWith(["attack", "endTurn"]));
     expect(order).toEqual<FocusTarget[]>([

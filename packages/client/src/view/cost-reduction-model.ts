@@ -144,7 +144,8 @@ export function paymentsFromPicked(picked: readonly string[], sources: readonly 
  * analog of `tryPayment` (which knows nothing about a reduction, since none is named on the base command it
  * builds). `subjectTarget`/`controllerId`/`costSelection` are the same picks `PaymentState` already carries;
  * `costChoices` is the player's own picks of cards in play (`view/in-play-cost-choice.ts`) when they made any, and
- * otherwise the engine's own default.
+ * otherwise the engine's own default. `into` is the scenario play area the player chose (The Mission), as `tryPayment`
+ * takes it: without it the card would go to the player's own area.
  */
 export function tryReducedPlay(
   state: GameState,
@@ -160,6 +161,7 @@ export function tryReducedPlay(
   costChoices?: CostChoices,
   abilityId?: AbilityId,
   x?: number,
+  into?: string,
 ): PaymentAttempt {
   const command: Command = {
     type: "playCard",
@@ -172,6 +174,7 @@ export function tryReducedPlay(
     ...(costChoices ? { costChoices } : {}),
     ...(abilityId ? { abilityId } : {}),
     ...(x !== undefined && x > 0 ? { x } : {}),
+    ...(into !== undefined ? { into: { scenarioPlayArea: into } } : {}),
     costReductionAbilities: reductions,
   };
   const result = applyCommand(state, command, deps);

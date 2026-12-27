@@ -92,7 +92,7 @@ test("a target half out of view comes in at the first press, with its outcome, a
   page,
 }) => {
   test.setTimeout(120_000);
-  await page.setViewportSize({ width: 667, height: 375 });
+  await page.setViewportSize({ width: 667, height: 320 });
   await keepLayout(page);
   await page.addInitScript(() => {
     const settings = JSON.parse(localStorage.getItem("mc-settings") ?? "{}") as object;

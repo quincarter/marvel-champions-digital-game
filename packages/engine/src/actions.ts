@@ -82,7 +82,6 @@ import {
   mayThwartWithAtk,
   patrolledBy,
   playerControlLimitFault,
-  attachmentReachOf,
   playDestinationsOf,
   tuckedSpender,
   tuckedSpendSources,
@@ -232,7 +231,7 @@ import {
 } from "./query.js";
 import {
   announceStatusDiscarded,
-  attachmentHostCandidates,
+  attachToHostCandidates,
   upgradeHostCandidates,
   checkRestrictedAfterFlip,
   heard,
@@ -7687,19 +7686,9 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
       if (over) return engineError("no_valid_target", over, command);
     }
     if (card.attachesTo) {
-      const context: EffectContext = {
-        selfInstanceId: command.cardInstanceId,
-        controllerId,
-        event: null,
-        bindings: {},
-        deps: ctx.deps,
-        // "Players may attach upgrades to allies in the mission area" (`RuleSpec playDestination.attachments`). The
-        // rule that lets the upgrade itself be played into the area reaches its hosts there the same way.
-        ...(command.into !== undefined
-          ? { reaches: command.into }
-          : attachmentReachOf(ctx.state, ctx.deps, command.cardInstanceId)),
-      };
-      if (!attachmentHostCandidates(ctx.state, card.attachesTo, context).includes(attachTo)) {
+      const into = command.into?.scenarioPlayArea;
+      const hosts = attachToHostCandidates(ctx.state, ctx.deps, command.cardInstanceId, controllerId, { into });
+      if (!hosts.includes(attachTo)) {
         return engineError("no_valid_target", `upgrade must attach to ${card.attachesTo.kind}`, command);
       }
     } else if (attachTo !== ownIdentity) {

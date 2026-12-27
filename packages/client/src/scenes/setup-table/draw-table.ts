@@ -228,6 +228,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
     marks: null,
     tabbed: layout.tabbed,
     smallScreen: layout.smallScreen,
+    glyphsFit: false,
     looseCards: true,
     myPiles: layout.zones.myPiles,
     standardZones: standardZonesOf(viewport, tableOptions(model, viewport), layout),

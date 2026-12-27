@@ -9,6 +9,7 @@
  */
 
 import type { GameEvent, GameState, InstanceId } from "@mc/engine";
+import { t, tPlural } from "../i18n/translate.js";
 import type { CardHistoryLog } from "./card-history.js";
 import {
   CARD_ASPECT,
@@ -174,7 +175,7 @@ export function dealtChipText(count: number): string | null {
 
 /** The words a row too small for a pile wears in its stead: "FACEDOWN ×2". */
 export function dealtWords(count: number): string {
-  return `FACEDOWN ×${count}`;
+  return t("dealtPile.facedown", { count });
 }
 
 /** What `EncounterDealSource` reads as in the caption; an ability is named by the card when the log can say which. */
@@ -184,17 +185,17 @@ export function dealtReasonWords(
 ): string {
   switch (source) {
     case "villainPhase":
-      return "villain phase deal";
+      return t("dealtReason.villainPhase");
     case "hazard":
-      return "Hazard";
+      return t("dealtReason.hazard");
     case "deckReset":
-      return "your deck ran out";
+      return t("dealtReason.deckReset");
     case "surge":
-      return "Surge";
+      return t("dealtReason.surge");
     case "uniqueRule":
-      return "unique rule";
+      return t("dealtReason.uniqueRule");
     case "ability":
-      return abilityCard ?? "a card effect";
+      return abilityCard ?? t("dealtReason.ability");
   }
 }
 
@@ -227,6 +228,5 @@ export function dealtReasonsOf(log: CardHistoryLog, ids: readonly InstanceId[], 
 
 /** The hover caption: "Facedown encounter card · Hazard · revealed in the villain phase". */
 export function dealtCaption(count: number, reasons: readonly string[]): string {
-  const subject = count > 1 ? `${count} facedown encounter cards` : "Facedown encounter card";
-  return [subject, ...reasons, "revealed in the villain phase"].join(" · ");
+  return [tPlural("dealtPile.caption", count), ...reasons, tPlural("dealtPile.when", count)].join(" · ");
 }

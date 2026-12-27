@@ -11,9 +11,10 @@ import "@mc/ui";
 import type { ControlGlyphs as ControlGlyphMap, PopupButton } from "@mc/ui";
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import { hit } from "../../tokens.js";
-import { glyphsFitFormFactor } from "../../view/glyph-placement.js";
+import { glyphsFitOverTable } from "../../view/glyph-placement.js";
 import { glyphsForShortcut } from "../../view/input-glyph-model.js";
 import { formFactorFor } from "../../view/layout.js";
+import { looseTableUnder } from "./loose-table.js";
 import { OverlayScene } from "./overlay-scene.js";
 
 export interface ConfirmContent {
@@ -64,9 +65,9 @@ export abstract class ConfirmScene extends OverlayScene<"mc-confirm-prompt"> {
 
   #glyphsOf(glyphs: ControlGlyphs, confirmLabel: string | null): ControlGlyphMap {
     const { width, height } = this.scale.gameSize;
-    // Glyphs are for desktop and tablet landscape (`glyphsFitFormFactor`): a phone or a portrait tablet with a keyboard
-    // or a pad gets plain buttons, as every other screen does.
-    const fits = glyphsFitFormFactor(formFactorFor(width, height));
+    // Glyphs are for desktop, tablet landscape and an upright tablet with loose cards (`glyphsFitOverTable`):
+    // elsewhere the buttons are plain, as on every other screen.
+    const fits = glyphsFitOverTable(formFactorFor(width, height), looseTableUnder(this));
     glyphs.reset();
     const out: Record<string, NonNullable<ReturnType<ControlGlyphs["glyph"]>>> = {};
     const cancelGlyph = fits

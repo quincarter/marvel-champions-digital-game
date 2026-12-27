@@ -13,12 +13,13 @@ import "../components/option-notice/mc-option-notice/mc-option-notice.js";
 import type { ControlSpecs } from "../dom/control-glyphs.js";
 import { t } from "../i18n/translate.js";
 import { hit } from "../tokens.js";
-import { glyphsFitFormFactor } from "../view/glyph-placement.js";
+import { glyphsFitOverTable } from "../view/glyph-placement.js";
 import { glyphsForShortcut } from "../view/input-glyph-model.js";
 import { formFactorFor } from "../view/layout.js";
 import type { ShortcutId } from "../view/input-shortcuts.js";
 import type { OptionNotice } from "../view/option-notice.js";
 import { SCENES } from "./keys.js";
+import { looseTableUnder } from "./overlay/loose-table.js";
 import { OverlayScene } from "./overlay/overlay-scene.js";
 import { appSession } from "../session.js";
 
@@ -148,8 +149,8 @@ export class OptionNoticeOverlay extends OverlayScene<"mc-option-notice"> {
     const glyphs: Record<string, ControlGlyph> = {};
     if (!drawer) return glyphs as ControlGlyphMap;
     drawer.reset();
-    // Glyphs are for desktop and tablet landscape (`glyphsFitFormFactor`), as every other pop-up.
-    if (glyphsFitFormFactor(formFactorFor(width, height))) {
+    // Glyphs are for desktop and tablet landscape (`glyphsFitOverTable`), as every other pop-up.
+    if (glyphsFitOverTable(formFactorFor(width, height), looseTableUnder(this))) {
       const focused = this.route?.focused;
       // A on the focused OK; on a pad, Start too (it presses OK from anywhere).
       const ok = drawer.glyph(
