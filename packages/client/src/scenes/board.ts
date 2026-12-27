@@ -281,7 +281,7 @@ import { BoardController, type SourceChoiceView } from "./board/controller.js";
 import type { GuideGate } from "./board/guide-gate.js";
 import { BoardGuideMount } from "./board/guide-mount.js";
 import { BoardTipMount } from "./board/tip-mount.js";
-import { setPeekBarGrowth } from "../view/peek-banner.js";
+import { peekTopClear, setPeekBarGrowth } from "../view/peek-banner.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
 import { chooseTableLayout, currentTableLayout } from "../table-layouts/index.js";
 import type { TableCast, TableCharacter, TablePart } from "../table-layouts/table-layout.js";
@@ -3449,7 +3449,12 @@ export class BoardScene extends Phaser.Scene {
       () => this.#draw(),
       revealUp,
       moving,
-      layout.warnings,
+      // Beside a docked panel (the log, the mission card) the warnings keep to the table: the card is a page element
+      // over the canvas and would cut them off.
+      layout.warnings ??
+        (this.#sidePanelRect && !layout.smallScreen
+          ? { x: 0, y: peekTopClear(viewport), width: this.#sidePanelRect.x, height: 0 }
+          : undefined),
     );
     // Last of all, so the guide's spotlight/tag/panel sit above everything else this draw put on the table
     // (guided mode G5c, `scenes/board/guide-mount.ts`).
