@@ -4,6 +4,7 @@
  */
 
 import { t, tPlural } from "../../i18n/translate.js";
+import { statusWord } from "../../view/choice-tile-notes.js";
 import { drawTeamUpBlurb, drawTeamUpRing } from "./team-up-badge.js";
 import { ringDiameterFor, rowRings } from "../../view/team-up-layout.js";
 import type Phaser from "phaser";
@@ -2633,7 +2634,7 @@ function drawLiveSeat(
   // A row too short for the status pips below spells its statuses out on this line instead, so "stunned" is never lost,
   // and names the encounter cards on the hero.
   // Where both do not fit, the statuses win: they change what the hero can do next.
-  const statuses = seat.statuses.map((entry): string => entry.status);
+  const statuses = seat.statuses.map(statusWord);
   const flags = row.height < 52 ? [[...attached, ...statuses], statuses].filter((words) => words.length > 0) : [];
   const candidates = [
     `${form} \u00b7 ${hp} \u00b7 ${tPlural("board.playArea.cards", seat.handCount)}`,

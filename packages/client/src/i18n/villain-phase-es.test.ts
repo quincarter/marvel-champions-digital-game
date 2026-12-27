@@ -67,7 +67,8 @@ describe("the villain phase panel in Spanish", () => {
     useSpanish();
     expect(boostCell(2, 1)).toEqual({ label: "AUMENTO", value: "1 (2 cartas)" });
     expect(dealtReasonWords("hazard", null)).toBe("Riesgo");
-    expect(dealtCaption(2, [])).toContain("2 cartas de Encuentro boca abajo");
+    expect(dealtCaption(1, [])).toMatch(/ · se muestra en la fase del villano$/);
+    expect(dealtCaption(2, [])).toBe("2 cartas de Encuentro boca abajo · se muestran en la fase del villano");
     expect(fitTileLabel("MAZO DE ENCUENTROS", (text) => text.length <= 10)).toBe("MAZO ENC.");
     expect(fitTileLabel("JUGADOR INICIAL", (text) => text.length <= 10)).toBe("J. INICIAL");
   });
@@ -106,6 +107,8 @@ describe("the defend panel in Spanish", () => {
     expect(damageHeadline(bands(1, 5))).toBe("1–5 de daño");
     expect(defendDamageOf(damageHeadline(bands(1, 5)))).toBe("1–5 DAÑO");
     expect(hpLineFrom(3, 4, bands(3, 4))).toBe("Ahora 3 de 4 PV → quedan 0");
+    expect(hpLineFrom(3, 10, bands(2, 2))).toBe("Ahora 3 de 10 PV → queda 1");
+    expect(hpLineFrom(3, 10, bands(2, 3))).toBe("Ahora 3 de 10 PV → quedan 0–1");
   });
 
   it("words the keywords' consequences and the stack", () => {

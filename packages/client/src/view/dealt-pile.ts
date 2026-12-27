@@ -187,5 +187,5 @@ export function dealtReasonsOf(log: CardHistoryLog, ids: readonly InstanceId[], 
 
 /** The hover caption: "Facedown encounter card · Hazard · revealed in the villain phase". */
 export function dealtCaption(count: number, reasons: readonly string[]): string {
-  return [tPlural("dealtPile.caption", count), ...reasons, t("dealtPile.when")].join(" · ");
+  return [tPlural("dealtPile.caption", count), ...reasons, tPlural("dealtPile.when", count)].join(" · ");
 }

@@ -202,7 +202,8 @@ export function hpLineFrom(current: number, max: number, bands: readonly DefendB
   const range = hpRangeFrom(current, bands);
   if (!range) return now;
   const left = range.low === range.high ? hpNumber(range.low) : `${hpNumber(range.low)}–${hpNumber(range.high)}`;
-  return `${now} → ${t("defend.left", { n: left })}`;
+  // A spread ("0–1") counts as several.
+  return `${now} → ${tPlural("defend.left", range.low === range.high ? range.high : 2, { n: left })}`;
 }
 
 /** Whether an interrupt sent this attack's damage to another enemy (Psychic Misdirection; `damagedInstanceId`). */

@@ -80,7 +80,7 @@ import {
   seatPeekLabel,
   seatPeekQuestionPrefix,
   seatPeekSlot,
-  VIEW_TABLE_LABEL,
+  viewTableLabel,
   viewTableWidth,
 } from "../view/seat-peek.js";
 import {
@@ -1934,7 +1934,7 @@ export class ChoiceOverlay extends Phaser.Scene {
         };
         const view = new McButton(this, {
           kind: "secondary",
-          label: VIEW_TABLE_LABEL,
+          label: viewTableLabel(),
           type: typeRole.label,
           rect: viewRect,
           ...(rowsLayout.scrolls ? { clip: () => viewport } : {}),
