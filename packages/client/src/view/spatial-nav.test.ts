@@ -110,6 +110,27 @@ describe("spatialPick", () => {
   });
 });
 
+describe("a fanned hand", () => {
+  /** Three cards of a fan lying over each other on an arc, under a scheme and over a button. */
+  const FAN: ReadonlyMap<string, Rect> = new Map([
+    ["left", rect(443, 681, 152, 212)],
+    ["middle", rect(515, 712, 165, 221)],
+    ["right", rect(599, 709, 156, 215)],
+    ["scheme", rect(495, 56, 450, 104)],
+    ["button", rect(500, 960, 300, 40)],
+  ]);
+  const go = (from: string, direction: "up" | "down" | "left" | "right") =>
+    spatialStep([...FAN.keys()], (key) => FAN.get(key), from, direction);
+
+  test("Left and Right walk it, and Up and Down leave it however the arc lifts a card", () => {
+    expect([go("left", "right"), go("middle", "right"), go("right", "left")]).toEqual(["middle", "right", "middle"]);
+    for (const card of ["left", "middle", "right"]) {
+      expect(go(card, "up")).toBe("scheme");
+      expect(go(card, "down")).toBe("button");
+    }
+  });
+});
+
 describe("pageStep", () => {
   // Settings scrolled by 200: the tabs at 60 to 100, the page seen from 100 to 400, two rows gone behind the tabs.
   const seenThrough = rect(0, 100, 1000, 300);
