@@ -4970,8 +4970,8 @@ the rest of the wave's client work.
    introductions (the italic text of MC50 pp. 9, 11, 13, 15 and 18) and the conclusion ("Turn the page to read the
    conclusion", p. 19; pp. 20–21 were not read this pass).
 3. **The comic reader's artboards** in `art/campaigns/aos/artboards/`, cut from the eight `rulebook/` pages: one before
-   each scenario (8, 10, 12, 14, 16–17) and the conclusion (20–21). Render the design canvas to tiles before the brief,
-   as for every box.
+   each scenario (8, 10, 12, 14, 16–17) and the conclusion (20–21). Put the design canvas's pictures in
+   MC-digital-design before the brief, as for every box.
 4. **The evidence notebook** (new; the design pass). The log's grid as the sheet draws it: three columns of nine rows,
    one a board member, each row three icons. A row holding an earned evidence card is crossed out; each column shows how
    many rows are left. Icons and colors from §1.16; two cards are blue, so every icon carries its title and nothing is

@@ -1,6 +1,6 @@
 /**
- * The comic-book pieces every campaign screen shares (`MC-digital-design/game-screens/canvases/Campaign - *.dc.html`): the
- * ink top bar with its boxed back button, the ink action bar at the thumb, yellow caption boxes, white speech
+ * The comic-book pieces every campaign screen shares (`MC-digital-design/game-screens/canvases/Campaign - *.dc.html`):
+ * the ink top bar with its boxed back button, the ink action bar at the thumb, yellow caption boxes, white speech
  * bubbles, outcome stamps, issue pips, "Panel art: …" placeholders and cover-fitted villain/hero pictures.
  *
  * Built on the same tokens and `Mc*` widgets as every other screen — nothing here draws a color the design system

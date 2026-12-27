@@ -1,8 +1,9 @@
 /**
  * The one place the design system lives, as plain data.
  *
- * Every value is transcribed from `MC-digital-design/game-screens/canvases/Components.dc.html`
- * (the design canvas that is the source of truth for the client's look). Colors
+ * Every value was first transcribed from the design canvas
+ * `MC-digital-design/game-screens/canvases/Components.dc.html`. This file wins
+ * where the two differ now (docs/design-reference.md). Colors
  * are Phaser-style `0xRRGGBB` numbers with a `css` twin for the few DOM-backed
  * bits (rexUI's text input, the page background). Nothing here imports Phaser,
  * so view models and tests can read tokens without a canvas.

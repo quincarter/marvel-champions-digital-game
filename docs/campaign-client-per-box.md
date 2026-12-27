@@ -100,11 +100,11 @@ drawn from its pages. The rule is in `art/README.md`: a box gets the reader when
 names the artist. Where each panel sits on a page, and which story beats it carries, is recorded once in the box's
 story file. GMW builds the reader (PR #35, step 5a); the boxes below reuse it.
 
-| Box  | Reader tiles (`artifacts/design-screenshots/individual/`) | Pages in the repo now                                                  | Page order (from the design canvas's slices)                                                        |
-| ---- | --------------------------------------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| MC16 | `gmw-comic-reader.dc/` (f478c355)                         | `art/campaigns/gmw/pages/01-badoon` … `06-finale`, credited            | done (5513196f)                                                                                     |
-| MC21 | `mts-comic-reader.dc/` (1027efda)                         | 6 Joey Vazquez pages in `art/campaigns/mts/artboards/`, original names | `p1-titan`, `p2-order`, `p3-battle`, `p4-hel`, `p5-asgard`, `p6-feast`                              |
-| MC27 | `sm-comic-reader.dc/` (1027efda)                          | 8 Joey Vazquez pages in `art/campaigns/sm/artboards/`, original names  | `p1-swing`, `p2-sandman`, `p3-oscorp`, `p4-mysterio`, `p5-six`, `p6-goblin`, `p7-shield`, `p8-home` |
+| Box  | Reader pictures (MC-digital-design, `game-screens/screens/`) | Pages in the repo now                                                  | Page order (from the design canvas's slices)                                                        |
+| ---- | ------------------------------------------------------------ | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| MC16 | `gmw-comic-reader/` (f478c355)                               | `art/campaigns/gmw/pages/01-badoon` … `06-finale`, credited            | done (5513196f)                                                                                     |
+| MC21 | `mts-comic-reader/` (1027efda)                               | 6 Joey Vazquez pages in `art/campaigns/mts/artboards/`, original names | `p1-titan`, `p2-order`, `p3-battle`, `p4-hel`, `p5-asgard`, `p6-feast`                              |
+| MC27 | `sm-comic-reader/` (1027efda)                                | 8 Joey Vazquez pages in `art/campaigns/sm/artboards/`, original names  | `p1-swing`, `p2-sandman`, `p3-oscorp`, `p4-mysterio`, `p5-six`, `p6-goblin`, `p7-shield`, `p8-home` |
 
 - [x] MC32 (Mutant Genesis): story file `campaign/stories/mut_gen.ts` (intro, five issues, finale) told through its eight
       lettered rulebook pages copied into `art/campaigns/mut_gen/pages/` (the trors approach), and the five scenarios'

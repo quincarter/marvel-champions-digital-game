@@ -11,14 +11,27 @@ All of the game's designs are in their own repo, [MC-digital-design](https://git
 
 ## Names used in this repo's notes and comments
 
-| Written here                                                                   | In MC-digital-design                                                                       |
-| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| `Marvel Champions game screens/`                                               | `game-screens/canvases/`                                                                   |
-| `artifacts/design-screenshots/individual/<canvas>.dc/`, `docs/design-renders/` | `game-screens/screens/<canvas>/`                                                           |
-| `artifacts/design-screenshots/villain-phase/`                                  | `game-screens/villain-phase/`                                                              |
-| `D01` to `D14`, `P01` to `P17`                                                 | `game-screens/screens/screens-desktop/`, `screens-phone/`                                  |
-| `L01` to `L08`, `T-P01`, `T-P02`                                               | `game-screens/screens/screens-tablet/`, where they are `T01` to `T08`                      |
-| `ScreensDesktop_NN.png` and the other numbered tiles                           | The same canvas's folder in `game-screens/screens/`, which has one picture for each screen |
+| Written here                                                                                    | In MC-digital-design                                                                                |
+| ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `Marvel Champions game screens/`                                                                | `game-screens/canvases/`                                                                            |
+| `artifacts/design-screenshots/individual/<canvas>.dc/`, `docs/design-renders/`                  | `game-screens/screens/<canvas>/`                                                                    |
+| `artifacts/design-screenshots/villain-phase/`                                                   | `game-screens/villain-phase/`                                                                       |
+| `D01` to `D14`, `P01` to `P17`                                                                  | `game-screens/screens/screens-desktop/`, `screens-phone/`                                           |
+| `L01`, `L02`, `T-P01`, `T-P02`, `L05` to `L08`                                                  | `game-screens/screens/screens-tablet/`, where they are `T01` to `T08`, in this order                |
+| `C00b` to `C12`, with a box number in front for later boxes                                     | `game-screens/screens/campaign-phone/`; `D-` and `T-` in `campaign-desktop/` and `campaign-tablet/` |
+| `B1`, `B2`, `S1`, `TB1` to `TB3` and the villain phase `D1` to `D3`, `T1` to `T3`, `P1` to `P4` | `game-screens/villain-phase/`, listed in its README                                                 |
+| `ScreensDesktop_NN.png` and other numbered tiles                                                | See the next table: **the tile number is not the screen number**                                    |
+
+There is no D07: the table itself is `screens/board-long-table/`.
+
+The numbered tiles were slices of a whole canvas, each running into the next:
+
+| Tiles                                           | Screens on them                                                                                                                                           |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ScreensDesktop_`                               | 00-01 D01 · 01-02 D02 · 02-03 D03 · 03-04 D04 · 04-05 D05 · 05-06 D06 · 06-07 D08 · 07-08 D09 · 08-09 D10 · 09-10 D11 · 10-11 D12 · 11-12 D13 · 12-13 D14 |
+| `ScreensPhone_`                                 | 00 P01 to P04 · 00-01 P05 to P07 · 01-02 P08 to P11 · 02-03 P12 to P14 · 03-04 P15 to P17                                                                 |
+| `ScreensTablet_`                                | 00 T01 · 00-01 T02 · 01-02 T03 and T04 · 02-03 T05 · 03-04 T06 · 04-05 T07 · 05 T08                                                                       |
+| `BoardLongTable_`, `BoardPhone_`, `Components_` | The one picture in `board-long-table/`, `board-phone/` or `components/`                                                                                   |
 
 ## How a screen workstream uses this
 

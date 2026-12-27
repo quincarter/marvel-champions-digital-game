@@ -66,8 +66,8 @@ changing shape.
 ## Design source
 
 Every colour, type role, border weight, opacity step and touch target in
-`tokens.ts` is transcribed from `Components.dc.html` in [MC-digital-design](https://github.com/quincarter/MC-digital-design) (`game-screens/canvases/`).
-The rules that settle arguments live there too, and the code follows them:
+`tokens.ts` was first transcribed from `Components.dc.html` in [MC-digital-design](https://github.com/quincarter/MC-digital-design) (`game-screens/canvases/`).
+Where the two differ now, `tokens.ts` wins. The rules that settle arguments came from there too, and the code follows them:
 
 - **One red per screen** — Hero Red marks the single forward action, plus the
   live round chip.
