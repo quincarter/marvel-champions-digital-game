@@ -44,7 +44,6 @@ import { COST_HELP_NOTE_ROW, costChoiceBarHeight, drawCostChoiceBar, drawCostHel
 import { drawDiscardBar } from "./discard-bar.js";
 import { drawHandTagLayer, fitHandTag } from "./hand-tags.js";
 import { drawPaymentBar } from "./payment-bar.js";
-import { drawTargetPrompt } from "./prompt-box.js";
 import { drawMyPiles } from "./piles.js";
 import { focusKey } from "./selection.js";
 import {
@@ -152,7 +151,8 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
   } else if (discard) {
     drawDiscardBar(ctx, bar(BAR_HEIGHT), discard, tone);
   } else if (prompt && ctx.controller.selection.kind === "targeting") {
-    drawTargetPrompt(ctx, prompt, ctx.controller.selection.prompt);
+    // The Board draws it once every card is placed; the box's ground is claimed now, for what is drawn before then.
+    ctx.frame.promptBox = prompt;
   }
   if (!stripUp) {
     const caption = label(
