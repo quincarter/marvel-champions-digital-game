@@ -28,7 +28,7 @@ import { setFaceOffField } from "./face-off-setting.js";
 const clamp = (low: number, value: number, high: number): number => Math.round(Math.min(high, Math.max(low, value)));
 
 /** With less room than this left by what is docked beside the table, the field between two sides is too narrow. */
-const FACING_MIN_WIDTH = 560;
+const FACING_MIN_WIDTH = 520;
 /** Under this width the sides stand slim, so the villain phase beside a small tablet's table leaves its shape alone. */
 const SLIM_UNDER = 700;
 
@@ -116,9 +116,8 @@ function facingZones(input: PlaceInput): PlacedZones {
   // An open mode asks here, over the foot of the bar, so the hand keeps its height. A replay never asks.
   const prompt: Rect = { ...corner, y: bottom - PROMPT_HEIGHT, height: PROMPT_HEIGHT };
 
-  const usualHand = clamp(132, area.height * 0.215, 340);
-  // Bigger cards make the hand taller; the rows between the sides scroll sideways instead of the whole table.
-  const handHeight = scaledHand(usualHand, scaleOf(options), area.height, 0.28);
+  // The same at every card size: larger cards sink off the screen's foot (`handSink`) and leave the rows their height.
+  const handHeight = clamp(132, area.height * 0.215, 340);
   const hand: Rect = {
     x: fieldLeft,
     y: bottom - handHeight,
@@ -220,6 +219,7 @@ function facingZones(input: PlaceInput): PlacedZones {
 /** The least the two faces, the schemes and two rows of cards need. */
 const UPRIGHT_MIN_HEIGHT = 460;
 /** The tallest the two faces get. Whatever their height, they are wider than tall and say their stats as chips. */
+const FACES_MIN = 150;
 const FACES_MAX = 320;
 /** The least height of the other heroes' tags under your cards. */
 const TEAM_MIN_HEIGHT = 64;
@@ -242,16 +242,26 @@ function uprightZones(input: PlaceInput): PlacedZones {
         ? 0
         : actionBarHeight(area.width < SLIM_UNDER ? "phone" : formFactor);
   const actionBar: Rect = replay?.bar ?? { x: area.x, y: bottom - barHeight, width: area.width, height: barHeight };
-  const handHeight = scaledHand(clamp(120, area.height * 0.17, 230), scaleOf(options), area.height, 0.24);
-  const hand: Rect = { x: area.x, y: bottom - barHeight - handHeight, width: area.width, height: handHeight };
-  const tableWindow: Rect = { x: area.x, y: top, width: area.width, height: hand.y - top };
-
+  const usualHand = clamp(120, area.height * 0.17, 230);
   // A tall villain phase under a full table leaves less than its cards can be read in: then it scrolls.
   const team = options.playerCount > 1;
   const teamNeeds = team ? TEAM_MIN_HEIGHT + gap : 0;
   const chips = options.neutralArea ? CHIP_ROW : 0;
-  const tableHeight = Math.max(tableWindow.height, UPRIGHT_MIN_HEIGHT + Math.round((teamNeeds + chips) / 0.71));
-  const facesHeight = clamp(150, tableHeight * 0.29, FACES_MAX);
+  const usualHeight = Math.max(
+    bottom - barHeight - usualHand - top,
+    UPRIGHT_MIN_HEIGHT + Math.round((teamNeeds + chips) / 0.71),
+  );
+  const usualFaces = clamp(FACES_MIN, usualHeight * 0.29, FACES_MAX);
+  // Larger cards make the hand taller, out of the faces alone: the rows keep their height, and the table stays still.
+  const handHeight = Math.min(
+    scaledHand(usualHand, scaleOf(options), area.height, 0.24),
+    usualHand + usualFaces - FACES_MIN,
+  );
+  const facesHeight = usualFaces - (handHeight - usualHand);
+  const tableHeight = usualHeight - (handHeight - usualHand);
+  const hand: Rect = { x: area.x, y: bottom - barHeight - handHeight, width: area.width, height: handHeight };
+  const tableWindow: Rect = { x: area.x, y: top, width: area.width, height: hand.y - top };
+
   const middle = area.x + Math.round(area.width / 2);
   const lean = Math.round(area.width * 0.055);
   const infoHeight = clamp(110, facesHeight * 0.62, 180);
@@ -267,7 +277,7 @@ function uprightZones(input: PlaceInput): PlacedZones {
   const underFaces = tableHeight - facesHeight - gap * 3;
   const cardsNeed = 56 + gap + 48 + teamNeeds;
   const schemesMin = clamp(64, underFaces - cardsNeed, SCHEMES_MIN_HEIGHT);
-  const schemesHeight = clamp(schemesMin, tableHeight * 0.13, 130) + chips;
+  const schemesHeight = clamp(schemesMin, usualHeight * 0.13, 130) + chips;
   const cardsTop = schemesTop + schemesHeight + gap;
   const cardsHeight = top + tableHeight - gap - cardsTop;
   const half = Math.round((usable - gutter) / 2);
