@@ -85,7 +85,7 @@ import type { ReplayHost } from "../replay/replay-host.js";
 import { accent, dotGrid, surface, typeRole } from "../tokens.js";
 import { cssOf, textStyle } from "../ui/theme.js";
 import { McSelectionRing, McTabs, fitText, paintDotGrid } from "../ui/widgets.js";
-import { boardModel, type BoardModel, type SchemePanel } from "../view/board-model.js";
+import { boardModel, type BoardModel, type SchemePanel, type CharacterPanel } from "../view/board-model.js";
 import { boardReadOnly } from "../view/board-read-only.js";
 import { highlights, legalEntriesOf, type Highlights } from "../view/highlights.js";
 import { settledActions } from "../view/pending-targets.js";
@@ -244,7 +244,9 @@ import { BoardTipMount } from "./board/tip-mount.js";
 import { setPeekBarGrowth } from "../view/peek-banner.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
 import { chooseTableLayout, currentTableLayout } from "../table-layouts/index.js";
+import type { TableCast, TableCharacter } from "../table-layouts/table-layout.js";
 import { tableViewOffered } from "../view/table-view-model.js";
+import { villainPictureScenario } from "../view/villain-picture.js";
 import { TableSwap } from "./board/table-swap.js";
 import { museumGallery } from "./board/scenery/museum-mount.js";
 import { sceneriesFor } from "./board/scenery/scenery-for.js";
@@ -4757,7 +4759,40 @@ export class BoardScene extends Phaser.Scene {
   /** The felt in `area`, and what the table layout lays on it there. */
   #drawTableGround(layout: BoardLayout, area: Rect): void {
     paintDotGrid(this, area, "ink", dotGrid.onInk);
-    currentTableLayout().drawGround?.(this, layout, area);
+    currentTableLayout().drawGround?.(this, layout, area, this.#tableCast());
+  }
+
+  /** `villainPictureScenario` for the table as last asked: the ground is redrawn on every scroll step. */
+  #villainPictureMemo: { readonly key: string; readonly scenarioId: string | null } | null = null;
+
+  #villainPicture(scenarioId: string | undefined, cardId: string, game: GameState): string | null {
+    const villains = game.villains.length;
+    const teams = game.teams !== undefined && game.teams !== null;
+    const key = `${scenarioId}|${cardId}|${villains}|${teams}`;
+    if (this.#villainPictureMemo?.key !== key) {
+      const scenario = gameScenarios().find((s) => s.id === scenarioId);
+      this.#villainPictureMemo = { key, scenarioId: villainPictureScenario({ scenario, cardId, villains, teams }) };
+    }
+    return this.#villainPictureMemo.scenarioId;
+  }
+
+  /** Who the drawn table is between, for a layout whose ground shows them. */
+  #tableCast(): TableCast {
+    const model = this.#drawnModel;
+    const game = this.#drawnGame;
+    const still = appSession().settings.reducedMotion;
+    if (!model || !game) return { hero: null, villain: null, still };
+    const config = appSession().store.state.config;
+    const characterOf = (panel: CharacterPanel, scenarioId: string | null): TableCharacter | null => {
+      const cardId = game.instances[panel.instanceId]?.cardId;
+      return cardId ? { cardId, scan: panel.art, scenarioId } : null;
+    };
+    const villain = model.villain ? characterOf(model.villain, null) : null;
+    return {
+      hero: characterOf(model.me, null),
+      villain: villain && { ...villain, scenarioId: this.#villainPicture(config?.scenarioId, villain.cardId, game) },
+      still,
+    };
   }
 
   /**

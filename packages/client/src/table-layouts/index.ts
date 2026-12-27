@@ -75,9 +75,17 @@ export async function chooseTableLayout(
 ): Promise<string> {
   const pick = ++latestPick;
   const entry = layouts.find((candidate) => candidate.id === id);
+  // Every board start picks the saved layout again: the one in use stays as it is, with what it holds.
+  if (entry?.id === current.id) return current.id;
   const loaded = (await entry?.load().catch(() => null)) ?? null;
-  if (pick === latestPick)
-    current =
+  if (pick === latestPick) {
+    const previous = current;
+    const next =
       entry && loaded ? { id: entry.id, layout: loaded } : { id: DEFAULT_TABLE_LAYOUT_ID, layout: classicLayout };
+    if (next.id !== previous.id) {
+      current = next;
+      previous.layout.leave?.();
+    }
+  }
   return current.id;
 }
