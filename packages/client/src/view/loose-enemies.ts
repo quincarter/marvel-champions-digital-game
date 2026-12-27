@@ -423,24 +423,9 @@ function blockIn(rect: Rect, count: number, across: boolean, room: { width: numb
 /** How well the minions lie: whole cards, tiles, or a row that hides some of them. */
 const standing = ({ scroll, tiles }: LooseEnemiesLayout): number => (scroll ? 0 : tiles ? 1 : 2);
 
-/**
- * What is attached to a villain drawn as a side of the table, as cards at the head of `others.rect`. They lap
- * each other and shrink before they cost the minions their cards or their place in view, but not past what can be read,
- * and are otherwise about the minions' own size. With nothing else there they may take all of it.
- */
-export function attachedBlock(
-  count: number,
-  others: Omit<LooseEnemiesInput, "attachments" | "standard" | "villain" | "hasVillain">,
-): AttachedBlock | null {
-  if (count <= 0) return null;
-  const { rect } = others;
+/** Every way the attached cards may lie at the head of `rect`, always in the same order. */
+function arrangements(rect: Rect, count: number): readonly AttachedBlock[] {
   const tall = rect.height - ATTACHED_CAPTION;
-  if (others.minions + others.environments + others.otherVillains === 0) {
-    const row = blockIn(rect, count, true, { width: rect.width, height: tall * HEIGHT_SHARES[0]! });
-    return { ...row, caption: { ...row.caption, width: rect.width } };
-  }
-  const laid = (at: Rect): LooseEnemiesLayout =>
-    looseEnemiesLayout({ ...others, rect: at, villain: null, hasVillain: false, attachments: 0 });
   const beside = ROW_SHARES.flatMap((share) =>
     HEIGHT_SHARES.map((part) => blockIn(rect, count, true, { width: rect.width * share, height: tall * part })),
   );
@@ -450,14 +435,41 @@ export function attachedBlock(
       height: Math.min(ATTACHED_COLUMN_MAX, rect.height * share - ATTACHED_CAPTION),
     }),
   );
+  return [...beside, ...over];
+}
+
+/**
+ * What is attached to a villain drawn as a side of the table, as cards at the head of `others.rect`. They lap
+ * each other and shrink before they cost the minions their cards or their place in view, but not past what can be read,
+ * and are otherwise about the minions' own size. With nothing else there they may take all of it. `drawnIn`: the row as
+ * it is this moment, on its way to `others.rect`, which alone decides how the cards lie.
+ */
+export function attachedBlock(
+  count: number,
+  others: Omit<LooseEnemiesInput, "attachments" | "villain" | "hasVillain">,
+  drawnIn?: Rect,
+): AttachedBlock | null {
+  if (count <= 0) return null;
+  const { rect } = others;
+  if (others.minions + others.environments + others.otherVillains === 0) {
+    const at = drawnIn ?? rect;
+    const height = (at.height - ATTACHED_CAPTION) * HEIGHT_SHARES[0]!;
+    const row = blockIn(at, count, true, { width: at.width, height });
+    return { ...row, caption: { ...row.caption, width: at.width } };
+  }
+  const laid = (at: Rect): LooseEnemiesLayout =>
+    looseEnemiesLayout({ ...others, rect: at, villain: null, hasVillain: false, attachments: 0 });
+  const choices = arrangements(rect, count);
   const widthOf = (block: AttachedBlock): number => block.cards[0]!.width;
-  const choices = [...beside, ...over].sort((a, b) => widthOf(b) - widthOf(a));
-  const readable = choices.filter((block) => widthOf(block) >= ATTACHED_MIN_WIDTH);
-  if (readable.length === 0) return choices[0]!;
-  // Of those that leave the minions best off, the one whose smaller card, attached or minion, is largest.
-  const worth = readable.map((block) => {
+  // Of those that can be read and leave the minions best off, the one whose smaller card, attached or minion, is
+  // largest; with none that can be read, the largest.
+  const worth = choices.map((block) => {
+    if (widthOf(block) < ATTACHED_MIN_WIDTH) return widthOf(block) - 1000;
     const layout = laid(block.rest);
-    return standing(layout) * 10_000 + Math.min(widthOf(block), layout.minions[0]?.width ?? Infinity);
+    return (
+      standing(layout) * 10_000 + Math.min(widthOf(block), layout.minions[0]?.width ?? Infinity) + widthOf(block) / 1000
+    );
   });
-  return readable[worth.indexOf(Math.max(...worth))]!;
+  const best = worth.indexOf(Math.max(...worth));
+  return (drawnIn ? arrangements(drawnIn, count) : choices)[best]!;
 }

@@ -25,7 +25,7 @@ import {
 } from "../../../view/loose-play-area.js";
 import { copyStackKey, frontCopy } from "../../../view/loose-play-stacks.js";
 import { playAreaHeaderLayout } from "../../../view/play-area-header.js";
-import { raisedHandTop } from "../../../view/loose-hand.js";
+import { handSink, raisedHandTop } from "../../../view/loose-hand.js";
 import {
   FORM_PEEK,
   FORM_ROW_FOOTER,
@@ -363,7 +363,8 @@ function drawSideColumn(
   // The column's own headings read on one line with the play area's.
   const top = rect.y + 4;
   const hand = ctx.standardZones.hand;
-  const clear = hand ? raisedHandTop(hand, ctx.scene.scale.gameSize.height) - 4 : rect.y + rect.height;
+  const sink = hand ? handSink(ctx.settledZones.hand.height, hand.height, ctx.cardScale) : 1;
+  const clear = hand ? raisedHandTop(hand, ctx.scene.scale.gameSize.height, sink) - 4 : rect.y + rect.height;
   const left = rect.x + 4 + widthFor(wanted) + gap;
   // Two decks with no discard of their own (Labor and Gift) stand side by side, or each would be half the size.
   const decks = model.separateDecks;

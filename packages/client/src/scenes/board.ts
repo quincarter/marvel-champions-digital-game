@@ -292,7 +292,7 @@ import type { GuideGate } from "./board/guide-gate.js";
 import { BoardGuideMount } from "./board/guide-mount.js";
 import { BoardTipMount } from "./board/tip-mount.js";
 import { peekTopClear, setPeekBarGrowth } from "../view/peek-banner.js";
-import { boardLayout } from "../table-layouts/board-layout.js";
+import { boardLayout, standardZonesOf } from "../table-layouts/board-layout.js";
 import { chooseTableLayout, currentTableLayout } from "../table-layouts/index.js";
 import type { TableCast, TableCharacter, TablePart } from "../table-layouts/table-layout.js";
 import { tableLayoutFor, tableViewOffered } from "../view/table-view-model.js";
@@ -3009,12 +3009,16 @@ export class BoardScene extends Phaser.Scene {
             ...(dock.request === "band" ? villainBandOptions(viewport, this.#dockShown.grow) : {}),
           })
         : layout;
+    // Where the table comes to rest: `full` as a panel comes in, the whole table as one goes.
+    const { villainDock: _rail, villainBand: _band, ...freed } = layoutOptions;
+    const settled = this.#dockSlide?.leaving && !dock ? boardLayout(viewport, freed) : full;
     this.#villainDockRects = dock ? villainDockRects(dock.request, full, this.#dockShown.width) : null;
 
     if (layout.looseCards && this.#drawnGame) this.#drawnModel = model = withCampaignCards(this.#drawnGame, model);
 
     const ctx: BoardDrawContext = {
       scene: this,
+      game: this.#drawnGame,
       art: this.#art,
       // Nothing reads as playable while the villain phase holds the table (`setVillainPhaseOpen`).
       marks: this.#controller.readOnly ? null : this.#marks,
@@ -3022,10 +3026,8 @@ export class BoardScene extends Phaser.Scene {
       smallScreen: layout.smallScreen,
       looseCards: layout.looseCards === true,
       myPiles: layout.looseCards ? layout.zones.myPiles : null,
-      standardZones:
-        layout.looseCards && cardScale !== 1
-          ? boardLayout(viewport, { ...layoutOptions, cardScale: 1 }).zones
-          : layout.zones,
+      standardZones: standardZonesOf(viewport, layoutOptions, layout),
+      settledZones: settled.zones,
       cardScale,
       formFactor: layout.formFactor,
       largeSchemes: this.#drawnSettings.largeSchemes,

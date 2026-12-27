@@ -6,7 +6,7 @@
 
 import type Phaser from "phaser";
 import { urgentMarks } from "./loose/marks.js";
-import { identityFace, type InstanceId, type PlayerId } from "@mc/engine";
+import { identityFace, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
 import { ensurePictureLoaded, type Picture } from "../../art/pictures.js";
 import { HERO_ART, heroArtForIdentity } from "../../art/hero-art.js";
 import { packPictureFor } from "../../art/pack-art.js";
@@ -69,7 +69,6 @@ import {
   type SideBlock,
 } from "../../view/side-panel-layout.js";
 import { sidePileParts } from "../../view/dealt-pile.js";
-import { tableGame } from "../../view/table-game.js";
 import { chipWidth } from "../../view/stat-chip.js";
 import { MIN_RING, panelRings, ringDiameterFor } from "../../view/team-up-layout.js";
 import { TUCKED_HEADER_HEIGHT, tuckedRowLayout } from "../../view/tucked-row-layout.js";
@@ -101,6 +100,8 @@ import { drawDealtParts } from "./dealt-pile.js";
 import { boardTokenSize } from "./first-player-token.js";
 import { dimAlpha, focusKey, targetState } from "./selection.js";
 import { addTapTarget } from "./tap-target.js";
+import { AT_REST } from "../../view/side-picture.js";
+import { poseSidePicture, type SidePicture } from "./side-picture.js";
 import { drawTeamUpBlurb, drawTeamUpRing } from "./team-up-badge.js";
 import { drawStatChip } from "./stat-chip.js";
 import { drawTuckedRow } from "./tucked-row.js";
@@ -223,7 +224,7 @@ export function drawSide(
     scene,
     0,
     0,
-    sideName(panel, kind),
+    sideName(ctx.game, panel, kind),
     { ...typeRole.villainTitle, size: sizes.nameSize },
     surface.paper.hex,
     dim,
@@ -354,9 +355,8 @@ export function drawSide(
 }
 
 /** A side has room for one name: the hero's face alone, without the other face's in brackets. */
-function sideName(panel: CharacterPanel, kind: "hero" | "villain"): string {
+function sideName(game: GameState | null, panel: CharacterPanel, kind: "hero" | "villain"): string {
   if (kind !== "hero") return panel.name;
-  const game = tableGame(appSession().store.state.game);
   const player = game?.players.find((seat) => seat.identity.instanceId === panel.instanceId);
   return game && player ? identityFace(game, player).face.faceName : panel.name;
 }
@@ -371,9 +371,8 @@ function blend(base: number, over: number, alpha: number): number {
 }
 
 /** The full picture for the face in play, or null when the scan stands in for it. */
-function fullPictureOf(panel: CharacterPanel, kind: "hero" | "villain"): Picture | null {
+function fullPictureOf(game: GameState | null, panel: CharacterPanel, kind: "hero" | "villain"): Picture | null {
   const session = appSession();
-  const game = tableGame(session.store.state.game);
   const cardId = game?.instances[panel.instanceId]?.cardId as string | undefined;
   if (!game || !cardId) return null;
   if (kind === "hero") {
@@ -408,13 +407,23 @@ function drawPicture(
 ): number {
   const { scene } = ctx;
   const { rect } = side;
-  const full = fullPictureOf(panel, kind);
+  const keep = (key: string, region: Rect, strips: readonly Rect[], crop: Crop): void => {
+    const away = side.lean.edge === "right" ? -1 : 1;
+    const picture = drawStrips(scene, key, region, strips, crop, dim);
+    // It stands over its name and stats, or a small one would stand behind them.
+    ctx.frame.sidePictures.set(panel.instanceId, {
+      ...picture,
+      away,
+      foot: Math.min(region.y + region.height, side.info.y),
+    });
+  };
+  const full = fullPictureOf(ctx.game, panel, kind);
   const fullKey = full ? ensurePictureLoaded(scene, full, () => ctx.requestDraw()) : null;
   if (full && fullKey) {
     const source = scene.textures.get(fullKey).getSourceImage();
     // A villain's painting with no focus of its own has its head lower down than a hero's.
     const face = { x: full.focus?.x ?? 0.5, y: full.focus?.y ?? (kind === "hero" ? SCAN_FACE.y : 0.4) };
-    drawStrips(scene, fullKey, rect, pictureStrips(side), aimCrop(source, rect, face, faceTargetY(side)), dim);
+    keep(fullKey, rect, pictureStrips(side), aimCrop(source, rect, face, faceTargetY(side)));
     return rect.y + rect.height;
   }
   const region: Rect = { ...rect, height: scanRegionHeight(side) };
@@ -422,7 +431,7 @@ function drawPicture(
   if (!asked) return rect.y;
   const key = ctx.art.upgrade(scene, asked, region.height / SCAN_PICTURE_WINDOW.height);
   const crop = scanCrop(scene.textures.get(key).getSourceImage(), region, faceTargetY(side));
-  drawStrips(scene, key, region, pictureStrips(side, region.height), crop, dim);
+  keep(key, region, pictureStrips(side, region.height), crop);
   return region.y + region.height;
 }
 
@@ -431,24 +440,18 @@ function drawStrips(
   key: string,
   region: Rect,
   strips: readonly Rect[],
-  crop: Crop,
+  { scale, cropX, cropY }: Crop,
   dim: number,
-): void {
-  const { scale, cropX, cropY } = crop;
-  for (const strip of strips) {
-    scene.add
-      .image(region.x - cropX * scale, region.y - cropY * scale, key)
-      .setOrigin(0, 0)
-      .setScale(scale)
-      .setCrop(
-        cropX + (strip.x - region.x) / scale,
-        cropY + (strip.y - region.y) / scale,
-        strip.width / scale,
-        // A hair over, so no seam shows between strips.
-        (strip.height + 0.5) / scale,
-      )
-      .setAlpha(dim);
-  }
+): Omit<SidePicture, "away" | "foot"> {
+  const at = { x: region.x - cropX * scale, y: region.y - cropY * scale, scale };
+  const picture = {
+    region,
+    at,
+    alpha: dim,
+    strips: strips.map((rect) => ({ image: scene.add.image(at.x, at.y, key).setOrigin(0, 0), rect })),
+  };
+  poseSidePicture(picture, AT_REST);
+  return picture;
 }
 
 /**

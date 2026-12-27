@@ -13,6 +13,8 @@ import { sideCardHeight } from "../../../view/loose-motion.js";
 import { stopsAt } from "../../../view/loose-motion-curve.js";
 import type { Place, SpecialAct, SpecialWord } from "../../../view/loose-motion-special.js";
 import { clampedProgress, lerp } from "../../../view/motion-math.js";
+import { AT_REST, formPose } from "../../../view/side-picture.js";
+import { poseSidePicture, type SidePicture } from "../side-picture.js";
 
 /** What `motion.ts` lends this file. */
 export interface SpecialDraw {
@@ -26,6 +28,8 @@ export interface SpecialDraw {
   /** The card's name as the player reads it, where it differs from the engine's. */
   name(id: InstanceId): string | null;
   rect(place: Place): Rect | null;
+  /** A character drawn as a whole side of the table: its picture moves, not a card. Null for one that is a card. */
+  side(id: InstanceId): { readonly picture: SidePicture | null } | null;
   /** The strip of the screen the table has: what is held up over it stays inside. */
   readonly window: Rect;
   /** The seat the table is drawn for. */
@@ -52,8 +56,8 @@ const centerOf = (rect: Rect): Point => ({ x: rect.x + rect.width / 2, y: rect.y
 /** The card that leaves `place`: all of it, or a card in the middle of a whole side. What it stands on is its own foot. */
 const cardIn = (place: Rect): Rect => {
   const height = sideCardHeight(place);
-  if (height === place.height) return place;
   const width = height * CARD_ASPECT;
+  if (height === place.height && width >= place.width - 1) return place;
   const middle = centerOf(place);
   return { x: middle.x - width / 2, y: middle.y - height / 2, width, height };
 };
@@ -77,12 +81,30 @@ function keepOldFace(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "form" 
   draw.place((now) => old.setVisible(now >= act.tableAt && now < act.start));
 }
 
-/** The card's place stands empty under its copy, which alone says which face it is on. */
+/** The identity changes: on its card, or in the picture of its own side of the table. */
 function form(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "form" }>): void {
   const place = draw.rect({ kind: "card", id: act.card });
   if (!place) return;
+  const side = draw.side(act.card);
+  const rect = side ? cardIn(place) : place;
+  if (side) {
+    const { picture } = side;
+    if (picture)
+      draw.place((now) =>
+        poseSidePicture(
+          picture,
+          draw.still
+            ? { ...AT_REST, alpha: span(now, act.start, act.end) }
+            : formPose(act.style, now - act.start, picture.region, picture.away),
+        ),
+      );
+  } else changeCard(draw, act, place, rect);
+  if (!draw.still) around(draw, act, rect);
+}
+
+/** The card's place stands empty under its copy, which alone says which face it is on. */
+function changeCard(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "form" }>, place: Rect, rect: Rect): void {
   const rest = centerOf(place);
-  const rect = cardIn(place);
   if (draw.still) {
     const old = draw.card(act.card, rect, "before");
     draw.place((now) => old.setVisible(now < act.end).setAlpha(1 - span(now, act.start, act.end)));
@@ -93,7 +115,6 @@ function form(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "form" }>): vo
   const old = draw.card(act.card, rect, "before");
   const next = draw.card(act.card, rect, "after");
   const { style, start, turn: up, end } = act;
-  const heavy = style === "grow" || style === "solid";
   const big = style === "grow" ? 1.5 : 1;
   const ghosts = style === "phase" ? [-1, 1].map(() => draw.card(act.card, rect, "after")) : [];
   /** A card scaled about its foot, as one that grows stands on the table. */
@@ -268,6 +289,13 @@ function form(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "form" }>): vo
     old.setVisible(showOld);
     next.setVisible(showNext);
   });
+}
+
+/** What a change of form does around the character: the rings, the cards that jump and the word. */
+function around(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "form" }>, rect: Rect): void {
+  const { style } = act;
+  const rest = centerOf(rect);
+  const heavy = style === "grow" || style === "solid";
   if (style === "energy" && act.source !== null) glow(draw, act, rect);
   if (style === "grow" || style === "solid" || style === "shrink" || style === "phase")
     rings(draw, rect, act.turn, act.tint, heavy);

@@ -129,6 +129,7 @@ export interface LooseMotionInput {
   readonly identity?: SpecialInput["identity"];
   readonly cardId?: SpecialInput["cardId"];
   readonly deckOf?: SpecialInput["deckOf"];
+  readonly onSide?: SpecialInput["onSide"];
   /** What a campaign box's cards did in this command (`loose-campaign-changes.ts`). */
   readonly campaign?: readonly CampaignChange[];
 }
@@ -193,6 +194,7 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     identity: input.identity ?? (() => null),
     cardId: input.cardId ?? (() => null),
     deckOf: input.deckOf ?? (() => null),
+    onSide: input.onSide ?? (() => false),
   };
   // An Invocation's damage and threat are the card's: no character goes to them.
   const claimed = planSpecialMoves(specialInput, 0, LOOSE_MOTION_CAP_MS).claimsAt !== null;

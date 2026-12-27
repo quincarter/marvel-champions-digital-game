@@ -52,19 +52,23 @@ export function drawLooseEnemies(
   const otherCards = others.some((other) => !other.defeated && pressesMore(ctx, other.panel));
   // A villain with a side of his own shows no cards on it: what is attached to him lies at the head of his row.
   const attached = villainAside ? (model.villain?.attachments ?? []) : [];
-  const usual = ctx.cardScale > 1 ? standardRoom(ctx, model, villain !== null && !villainAside) : null;
-  const headOf = (whole: Rect): AttachedBlock | null =>
-    attachedBlock(attached.length, {
-      rect: whole,
-      otherVillains: others.length,
-      otherCards,
-      minions: model.minions.length,
-      environments: model.environments.length,
-      chipRoom: model.minions.length > 0 ? CHIP_ROOM : 0,
-    });
-  const block = headOf(zone);
+  const usual = ctx.cardScale > 1 ? roomIn(ctx.standardZones, ctx, model, villain !== null && !villainAside) : null;
+  const row = {
+    otherVillains: others.length,
+    otherCards,
+    minions: model.minions.length,
+    environments: model.environments.length,
+    chipRoom: model.minions.length > 0 ? CHIP_ROOM : 0,
+  };
+  const usualRest = usual && attachedBlock(attached.length, { ...row, rect: usual.rect })?.rest;
+  const standard = usual && { ...usual, rect: usualRest ?? usual.rect };
+  // A row on its way to another size keeps the way its cards will lie there, or they would change size back and forth.
+  const settled =
+    standard || attached.length === 0 ? null : (roomIn(ctx.settledZones, ctx, model, false)?.rect ?? null);
+  const block = settled
+    ? attachedBlock(attached.length, { ...row, rect: settled }, zone)
+    : attachedBlock(attached.length, { ...row, rect: zone, ...(standard ? { standard } : {}) });
   const rect = block?.rest ?? zone;
-  const standard = usual && { ...usual, rect: headOf(usual.rect)?.rest ?? usual.rect };
   // Nobody to say anything about: neither a villain of his own side nor another one here.
   const noVillain = villainAside ? !model.villain && others.length === 0 : active === null;
   const at = (chipRoom: number): LooseEnemiesLayout =>
@@ -130,13 +134,14 @@ function drawAttached(ctx: BoardDrawContext, { caption, cards }: AttachedBlock, 
   });
 }
 
-/** This drawer's rects at the Standard card size, the scenario's areas taken off the foot as the board takes them. */
-function standardRoom(
+/** This drawer's rects in other zones than those being drawn (the Standard card size's, or a panel's arrival), the scenario's areas taken off the foot as the board takes them. */
+function roomIn(
+  zones: BoardDrawContext["standardZones"],
   ctx: BoardDrawContext,
   model: BoardModel,
   ownSpot: boolean,
 ): { readonly rect: Rect; readonly villain: Rect | null } | null {
-  const { enemies, villain } = ctx.standardZones;
+  const { enemies, villain } = zones;
   if (!enemies) return null;
   // On a tabbed board a neutral area sits with the schemes, not under the enemies (`board.ts`).
   const areas = model.scenarioPlayAreas.filter((area) => !(ctx.tabbed && area.neutral));

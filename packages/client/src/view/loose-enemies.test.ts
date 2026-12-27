@@ -276,6 +276,37 @@ describe("attachedBlock", () => {
         }
   });
 
+  it("leaves every minion in view at a larger card size that it leaves at the Standard one", () => {
+    for (const rect of ZONES)
+      for (const count of [1, 3])
+        for (const minions of [2, 3, 4])
+          for (const environments of [0, 1]) {
+            const others = around(rect, minions, environments);
+            const usual = attachedBlock(count, others)!;
+            const standard = { rect: usual.rest, villain: null };
+            const larger = attachedBlock(count, { ...others, standard })!;
+            const scrolls = (rest: Rect, floor = {}) =>
+              looseEnemiesLayout({ ...others, ...floor, rect: rest, villain: null, hasVillain: false, attachments: 0 })
+                .scroll;
+            if (!scrolls(usual.rest))
+              expect(scrolls(larger.rest, { standard }), JSON.stringify({ rect, count, minions, environments })).toBe(
+                false,
+              );
+          }
+  });
+
+  it("lies one way all the while its row is on its way to another width", () => {
+    const [from, to] = [760, 520];
+    const settled = { x: 440, y: 190, width: to, height: 255 };
+    let last = Infinity;
+    for (let width = from; width >= to; width -= 20) {
+      const { cards } = attachedBlock(1, around(settled, 4), { ...settled, width })!;
+      expect(cards[0]!.width).toBeLessThanOrEqual(last);
+      last = cards[0]!.width;
+    }
+    expect(last).toBe(attachedBlock(1, around(settled, 4))!.cards[0]!.width);
+  });
+
   it("keeps one attached card readable beside a minion, wherever the row is", () => {
     for (const rect of ZONES)
       expect(attachedBlock(1, around(rect, 1))!.cards[0]!.width, JSON.stringify(rect)).toBeGreaterThanOrEqual(76);
