@@ -111,6 +111,21 @@ describe("which way starts the arrow", () => {
     expect(starts(null, 30, 30)).toBe(false);
   });
 
+  it("stays a scroll once it went the way the table scrolls, whatever way it drifts", () => {
+    const press = new HoldGesture({ canInspect: true, canDrag: false, aims: "across" });
+    press.down(100, 100, false);
+    const path = [
+      [100, 130],
+      [102, 60],
+      [118, 96],
+      [180, 100],
+    ] as const;
+    expect(path.map(([x, y]) => press.aimStarts(x, y))).toEqual([false, false, false, false]);
+    press.up(false, 180, 100);
+    press.down(100, 100, false);
+    expect(press.aimStarts(130, 100)).toBe(true);
+  });
+
   it("starts past the slop, once, and is then no tap and no hold", () => {
     const press = new HoldGesture({ canInspect: true, canDrag: false, aims: "any" });
     press.down(0, 0, false);

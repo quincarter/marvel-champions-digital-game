@@ -63,6 +63,8 @@ export class HoldGesture {
    * counts too where it is followed (a row that drags): a card pulled away and put back was not clicked.
    */
   #strayed = false;
+  /** This press went the way its table scrolls: no arrow, wherever it goes from there. */
+  #scrolls = false;
   /** This press became a drag. Outlives `up`, so the release speed can still be asked for after it. */
   #dragged = false;
 
@@ -80,6 +82,7 @@ export class HoldGesture {
     this.#phase = "pressed";
     this.#dragged = false;
     this.#strayed = false;
+    this.#scrolls = false;
     this.#velocityPxPerMs = 0;
     if (!this.#options.canInspect) return "none";
     if (rightButton) {
@@ -123,11 +126,14 @@ export class HoldGesture {
    */
   aimStarts(x: number, y: number): boolean {
     const { aims } = this.#options;
-    if (!aims || this.#phase !== "pressed") return false;
+    if (!aims || this.#phase !== "pressed" || this.#scrolls) return false;
     const dx = Math.abs(x - this.#downX);
     const dy = Math.abs(y - this.#downY);
     if (Math.hypot(dx, dy) < HOLD_SLOP_PX) return false;
-    if (aims === "across" && dx <= dy) return false;
+    if (aims === "across" && dx <= dy) {
+      this.#scrolls = true;
+      return false;
+    }
     if (aims === "upDown" && dy < dx) return false;
     this.#strayed = true;
     this.#phase = "aiming";
@@ -215,6 +221,11 @@ export class HoldGesture {
    */
   get undecided(): boolean {
     return this.#phase === "pressed";
+  }
+
+  /** True from an arrow's start until the release. */
+  get aiming(): boolean {
+    return this.#phase === "aiming";
   }
 
   /** True between `down` and `up`. */

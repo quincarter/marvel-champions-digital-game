@@ -73,8 +73,9 @@ export function guardedBy(
   if (!playerId || canAttack(state, attackerId, targetId, deps, true)) return null;
   if (!canAttack(state, attackerId, targetId, deps, true, true)) return null;
   const guards = guardMinionsEngagedWith(state, playerId, deps).filter((id) => id !== targetId);
-  const names = [...new Set(guards.map((id) => nameOf(state, id)))].join(", ");
-  return names ? t("refusal.guard", { names }) : null;
+  const names = [...new Set(guards.map((id) => nameOf(state, id)))];
+  if (names.length === 0) return null;
+  return t(names.length > 1 ? "refusal.guards" : "refusal.guard", { names: names.join(", ") });
 }
 
 /** The Inspect line on a character whose attacks an attachment limits: "Limited by Encased in Ice". Null when nothing does. */

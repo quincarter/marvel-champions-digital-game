@@ -100,6 +100,24 @@ describe("loose card motion", () => {
     expect(actsOf(made.acts, "burst").map((burst) => burst.start)).toEqual([1045, 1805]);
   });
 
+  it("strikes at once after a drop on the target, and what it beat falls at 900", () => {
+    const made = plan(
+      events(
+        damage("ally", "minion"),
+        damage("ally", "ally", { consequentialFrom: "attack" }),
+        { type: "characterDefeated", instanceId: "minion" },
+        moved("minion"),
+      ),
+      { dropped: id("ally") },
+    )!;
+    expect(actsOf(made.acts, "lunge")).toMatchObject([{ card: "ally", dropped: true, hit: 331, end: 920 }]);
+    expect(actsOf(made.acts, "burst").map((burst) => [burst.target, burst.start])).toEqual([
+      ["minion", 331],
+      ["ally", 1000],
+    ]);
+    expect(actsOf(made.acts, "defeat").map((act) => act.lift)).toEqual([900]);
+  });
+
   it("still lunges when a tough status takes the damage, which names no source", () => {
     const made = plan(events(exhausted("ally"), { type: "damagePrevented", targetInstanceId: "villain", amount: 2 }))!;
     expect(actsOf(made.acts, "lunge")).toMatchObject([{ card: "ally", target: "villain" }]);
