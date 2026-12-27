@@ -976,6 +976,8 @@ export class BoardScene extends Phaser.Scene {
     const tableLayout = this.#layoutAsked();
     if (this.#model && (tableLayout !== this.#tableLayout || this.#layoutPicks !== layoutPicksLanded())) {
       this.#motion.loose.finish();
+      // Nor does an arrow over places that are about to move.
+      this.#aim?.destroy();
       this.#tableLayout = tableLayout;
       this.#layoutPicks = layoutPicksLanded();
       void this.#swap.to(tableLayout);
@@ -1449,13 +1451,14 @@ export class BoardScene extends Phaser.Scene {
       onLayer: (layer) => this.#setPadLayer(this.#replay ? null : layer),
       onViewTap: () => this.#actOnIntent("recap"),
       onInspectZoom: (zooming) => {
-        if (!zooming || !this.#swap.press()) this.#setZoom(zooming);
+        if (!zooming || !(this.#swap.press() || this.#aim?.live)) this.#setZoom(zooming);
       },
       // Card hover size "off" turns the zoom off with the mouse popover: a hold is then a tap.
       zoomEnabled: () => cardHoverFactor(appSession().settings.cardHoverScale) !== null,
       // Under a held trigger a replay's face buttons do nothing (no layer to press, and not their own meaning either).
       onLayerPress: (layer, index) => {
         if (this.#swap.press()) return;
+        if (this.#aim?.live) return this.#aim.cancel();
         appSession().store.cancelSeatTake();
         if (!this.#replay) this.#pressLayer(layer, index);
       },
@@ -5760,7 +5763,9 @@ export class BoardScene extends Phaser.Scene {
     const aim = this.#aim;
     const source = aim?.source ?? null;
     if (aim && source !== null) {
-      const now = this.#shownRect(source) ? this.#controller.dragStart(source) : null;
+      // Nor on a table that has turned into one with nothing to drag: a phone's size, or another layout.
+      const here = this.#dragsHere() && this.#layout?.looseCards === true && this.#shownRect(source) !== null;
+      const now = here ? this.#controller.dragStart(source) : null;
       if (now?.kind !== "aim") aim.cancel();
       else aim.refresh(now.aim);
     }
