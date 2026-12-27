@@ -21,6 +21,9 @@
  * **A way out (issue #1677):** MENU in the header, Escape and the pad's
  * Start/Menu open the Board's own Pause over this screen.
  *
+ * **On a table of loose cards** (#659) a layout that sets its own table (`TableLayout.setTable`) has these same steps
+ * and this same mulligan played on the table itself: this scene keeps every decision, and `setup-table/` draws it.
+ *
  * **A pending choice that isn't the mulligan** (an interrupt during the
  * villain/scheme's own "Setup:" ability, an identity's own setup search) is
  * not this scene's to answer — it launches the ordinary `ChoiceOverlay` on
@@ -65,23 +68,21 @@ import { activeSeat } from "../platform/seat-play.js";
 import { seatContext } from "../view/seat-context.js";
 import { boardMustFollowSeat } from "../view/seat-move-model.js";
 import { handVisibleTo } from "../view/hand-privacy.js";
-import { cardRow } from "../view/layout.js";
-import { CARD_BACKS } from "../art/art-source.js";
 import { heldElsewhere } from "../view/seat-gate.js";
 import { whoseTurnOf } from "../view/whose-turn.js";
 import type { InstanceId, PendingChoice } from "@mc/engine";
 import { gameDeps, gameCardsById } from "../content/game-deps.js";
-import { accent, dotGrid, ink, signal, statHue, surface, typeRole, type TypeSpec } from "../tokens.js";
+import { accent, dotGrid, ink, surface, typeRole, type TypeSpec } from "../tokens.js";
 import { GlyphHints } from "../ui/glyph-hints.js";
 import { setMask } from "../ui/rex.js";
 import { cssOf, textStyle } from "../ui/theme.js";
-import { McButton, McSelectionRing, dashedRect, fitText, label, paintDotGrid, paintPanel } from "../ui/widgets.js";
+import { McButton, McSelectionRing, fitText, label, paintDotGrid, paintPanel } from "../ui/widgets.js";
 import { cardArt, drawArt, type CardArt } from "../art/card-art.js";
 import { canConfirmChoice, cardChoiceDisplayOrder, initialChoiceSelection } from "../view/choice-focus.js";
 import { wrapChipsToRows } from "../view/chip-layout.js";
 import { commitStepDown, commitStepUp } from "../view/commit-row-nav.js";
 import { stepFocus } from "../view/focus.js";
-import { directionOf, type GamepadIntent } from "../view/gamepad.js";
+import { GAMEPAD_BUTTON, directionOf, type GamepadIntent } from "../view/gamepad.js";
 import { spatialStep } from "../view/spatial-nav.js";
 import { HandScroll, type RowDrag } from "../view/hand-scroll.js";
 import type { Rect } from "../view/layout.js";
@@ -114,70 +115,26 @@ import {
   type SetupWalkthroughView,
 } from "../view/setup-walkthrough.js";
 import {
-  CHECKLIST_HEIGHT,
   setupHeaderButton,
   setupTitleUnderSheet,
   setupWalkthroughLayout,
   type SetupWalkthroughLayout,
 } from "../view/setup-walkthrough-layout.js";
-import type { LogLine } from "../view/log-lines.js";
 import type { HandCardView } from "../view/board-model.js";
 import type { SessionState } from "../store/session-store.js";
 import { appSession, holdGameArt } from "../session.js";
 import { onArtChange, onLanguageChange } from "../language-change.js";
 import { bindGamepad, bindKeyboard } from "./board/input.js";
 import { addTapTarget } from "./board/tap-target.js";
+import { SetupTable, type SetupTableHost } from "./setup-table/setup-table.js";
+import { drawBacks, drawChecklist, drawOtherSeatCard, drawRevealedCard, drawSetupLog } from "./setup-panels.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
 import { missionGuideNow } from "./mission-guide/running-game.js";
 import { showSeatNotices } from "./seat-notice.js";
 import { destroyChildren } from "../ui/destroy-children.js";
 import { fadeScreenIn, goToScreen } from "../ui/transitions.js";
-import { fillCardShape, strokeCardShape, paintCardPanel } from "../ui/card-frame.js";
+import { paintCardPanel } from "../ui/card-frame.js";
 
-/**
- * The checklist's state matrix (fidelity pass): a green-outlined dark wash for a done step ("done fill"/"done
- * stroke" sampled off D06's own chips — the stroke lands exactly on `signal.heal`), solid Hero Red for the one in
- * progress, a dim paper-on-ink outline for what's still ahead.
- */
-const CHIP_SKIN: Readonly<
-  Record<
-    "done" | "current" | "pending",
-    {
-      readonly fill: number;
-      readonly fillAlpha: number;
-      readonly stroke: number;
-      readonly strokeAlpha: number;
-      readonly text: number;
-      readonly textAlpha: number;
-    }
-  >
-> = {
-  done: {
-    fill: 0x1c281c,
-    fillAlpha: 1,
-    stroke: signal.heal.hex,
-    strokeAlpha: 1,
-    text: surface.paper.hex,
-    textAlpha: 1,
-  },
-  current: {
-    fill: accent.heroRed.hex,
-    fillAlpha: 1,
-    stroke: accent.heroRed.hex,
-    strokeAlpha: 1,
-    text: surface.paper.hex,
-    textAlpha: 1,
-  },
-  pending: {
-    fill: surface.ink.hex,
-    fillAlpha: 1,
-    stroke: surface.paper.hex,
-    strokeAlpha: 0.3,
-    text: surface.paper.hex,
-    textAlpha: ink.label,
-  },
-};
-const CHIP_TYPE: TypeSpec = { ...typeRole.label, size: 10 };
 /** The held-Y zoom stays below this y, clear of the A / Y / B legend strip that sits over the focused card. */
 const ZOOM_TOP = 204;
 /** Section headers ("YOUR OPENING HAND — <hero>", "OTHER SEATS", "SETUP LOG"): Bangers, then a rule to the column's own right edge. */
@@ -191,10 +148,6 @@ const STEP_CAPTION_TYPE: TypeSpec = {
   letterSpacing: 0,
   uppercase: false,
 };
-/** A color for a seat's monogram square, cycling by seat index. Never Hero Red: that's the screen's one action color. */
-const MONOGRAM_PALETTE: readonly number[] = [statHue.thw.hex, statHue.def.hex, statHue.sch.hex, statHue.rec.hex];
-const OTHER_SEAT_SLOT_WIDTH = 16;
-const OTHER_SEAT_SLOT_HEIGHT = 22;
 /** Below this card width a seat column (tablet landscape) lists its hand as name-and-cost rows instead (#1265). */
 const MIN_SEAT_CARD_WIDTH = 44;
 
@@ -202,22 +155,6 @@ const MIN_SEAT_CARD_WIDTH = 44;
 function isVerticalWheel(event: Event | undefined): boolean {
   if (!(event instanceof WheelEvent)) return false;
   return !event.shiftKey && Math.abs(event.deltaY) > Math.abs(event.deltaX);
-}
-
-/** "She-Hulk" → "SH", "Ms. Marvel" → "MM", "Captain Marvel" → "CM": first letter of each of the first two words, or the first two letters of one. */
-function initialsOf(name: string): string {
-  // "Spider-Man (Peter Parker)" is initialled by the hero name alone.
-  const words = name
-    .replace(/\(.*\)/, "")
-    .split(/\s+/)
-    .filter(Boolean);
-  if (words.length >= 2) return (words[0]!.charAt(0) + words[1]!.charAt(0)).toUpperCase();
-  return (
-    name
-      .replace(/[^A-Za-z]/g, "")
-      .slice(0, 2)
-      .toUpperCase() || "?"
-  );
 }
 
 export class SetupDealScene extends Phaser.Scene {
@@ -262,6 +199,9 @@ export class SetupDealScene extends Phaser.Scene {
   /** This draw's body scroll region, when the body scrolls: a sideways drag on the hand strip holds it. */
   #bodyRegion: McScrollRegion | null = null;
 
+  /** Setup played on the layout's own table, for a layout that does (`setup-table/`). */
+  #table: SetupTable | null = null;
+
   get #art(): CardArt {
     return cardArt(this);
   }
@@ -271,8 +211,9 @@ export class SetupDealScene extends Phaser.Scene {
   }
 
   /** The opening hand's flick coasts frame by frame (`HandScroll#tick`). */
-  override update(_time: number, deltaMs: number): void {
+  override update(time: number, deltaMs: number): void {
     this.#hand.tick(deltaMs);
+    this.#table?.update(time);
   }
 
   create(): void {
@@ -303,6 +244,7 @@ export class SetupDealScene extends Phaser.Scene {
         dock: choiceDock,
         focus: () => this.#focus,
         route: () => this.#route,
+        table: () => this.#table?.debug() ?? null,
         selected: () => this.#selected,
         choiceId: () => this.#choiceId,
         rects: () => [...this.#focusRects],
@@ -357,6 +299,7 @@ export class SetupDealScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor(cssOf(surface.void.hex));
     appSession().music?.playSetup(appSession().store.state.config?.scenarioId);
 
+    this.#table = new SetupTable(this.#tableHost());
     const { store } = appSession();
     // A game left during setup never reached the table, which is what forgets the plans otherwise.
     forgetCameoPlans();
@@ -400,14 +343,36 @@ export class SetupDealScene extends Phaser.Scene {
       onInspectZoom: (zooming: boolean) => this.#setZoom(zooming),
       zoomEnabled: () => cardHoverFactor(appSession().settings.cardHoverScale) !== null,
     };
+    // Before the bindings, so an intent knows whether its key is only being held down.
+    const onKeyHeld = (event: KeyboardEvent): void => void (this.#keyHeld = event.repeat);
+    const onKeyLifted = (): void => void (this.#keyHeld = false);
+    this.input.keyboard?.on("keydown", onKeyHeld);
+    this.input.keyboard?.on("keyup", onKeyLifted);
     bindKeyboard(this, binding);
     bindGamepad(this, binding);
+    // Any key or button finishes the table's motion, one with no meaning of its own too (bound after the two above).
+    // (Escape, B and Start are left to their intent, which opens Pause before it finishes: finishing first would hand
+    // a closing table over to the Board with the press lost.)
+    const onAnyKey = (event: KeyboardEvent): void => {
+      if (event.key !== "Escape" && !event.repeat) this.#table?.finish();
+    };
+    const onAnyButton = (_pad: unknown, button: { readonly index: number }): void => {
+      if (button.index !== GAMEPAD_BUTTON.b && button.index !== GAMEPAD_BUTTON.menu) this.#table?.finish();
+    };
+    this.input.keyboard?.on("keydown", onAnyKey);
+    this.input.gamepad?.on("down", onAnyButton);
     // A wheel/trackpad gesture over the hand strip scrolls it; a no-op wherever the hand fits in one row
     // (`HandScroll#measure` is only ever called for a strip, so `maxScroll` stays 0 otherwise).
     this.input.on("wheel", this.#onHandWheel, this);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off("resize", onResize, this);
+      this.input.keyboard?.off("keydown", onAnyKey);
+      this.input.keyboard?.off("keydown", onKeyHeld);
+      this.input.keyboard?.off("keyup", onKeyLifted);
+      this.input.gamepad?.off("down", onAnyButton);
+      this.#table?.destroy();
+      this.#table = null;
       this.input.off("wheel", this.#onHandWheel, this);
       this.#stripMask?.destroy();
       this.#stripMask = null;
@@ -495,7 +460,9 @@ export class SetupDealScene extends Phaser.Scene {
   #goToBoard(): void {
     this.#handedOff = true;
     this.#toBoard = true;
-    goToScreen(this, SCENES.board);
+    // From the table itself the Board opens at once, with every card where it lies.
+    if (this.#table?.mode() === "table") goToScreen(this, SCENES.board, { seated: true }, 0);
+    else goToScreen(this, SCENES.board);
   }
 
   /** Whether the Board comes next: it keeps an open Pause, anything else does not. */
@@ -583,6 +550,8 @@ export class SetupDealScene extends Phaser.Scene {
     // Read ahead of Cameo's search, which this screen opens after the mulligan.
     if (state.config) cameoPlansOf(state.game, state.config);
 
+    this.#table?.observe(state.game);
+
     // A finished game (a concession from Pause) goes straight to Game over, which reads only the session: handed to the
     // Board instead, the Board's own entrance fade swallows its hand-over and leaves the player on a finished table.
     if (state.game.outcome) {
@@ -594,6 +563,8 @@ export class SetupDealScene extends Phaser.Scene {
     }
     // Setup is over: hand off to the Board.
     if (state.game.step.phase !== "setup") {
+      // Said first, so a table set here plays its last motion before the Board takes over.
+      if (this.#table?.close()) return;
       this.#goToBoard();
       return;
     }
@@ -626,7 +597,8 @@ export class SetupDealScene extends Phaser.Scene {
     // A decision for another seat's hero is theirs (#881): this device only waits for it.
     if (outcome === "hold") return;
     // (A pick being answered opens no sheet, and closes an earlier one rather than flash a one-option sheet.)
-    const openGeneric = outcome === "manual" && choice !== null && !isMulligan && !this.#heldChoice(choice);
+    const openGeneric =
+      outcome === "manual" && choice !== null && !isMulligan && !this.#heldChoice(choice) && !this.#table?.busy;
     if (openGeneric && !this.#choiceOpen) {
       this.#choiceOpen = true;
       this.scene.launch(SCENES.choice);
@@ -639,6 +611,7 @@ export class SetupDealScene extends Phaser.Scene {
   #draw(): void {
     const view = this.#view;
     if (!view) return;
+    this.#table?.release();
     for (const button of this.#buttons) button.destroy();
     this.#buttons = [];
     this.#focusRing?.destroy();
@@ -652,6 +625,14 @@ export class SetupDealScene extends Phaser.Scene {
     this.#bodyShift = 0;
     this.#bodyRegion = null;
     this.#stripMeasured = false;
+
+    const mode = this.#table?.mode() ?? "screen";
+    // The chosen layout's code is on its way: neither presentation yet.
+    if (mode === "pending") return;
+    if (mode === "table") {
+      this.#drawOnTable();
+      return;
+    }
 
     const { width, height } = this.scale.gameSize;
     this.#cardScale = Math.max(1, cardSizeFactor(appSession().settings.cardSize, width, height));
@@ -698,7 +679,7 @@ export class SetupDealScene extends Phaser.Scene {
       view,
       setupTitleUnderSheet({ decision: hasDecision, held: heldDecision, docked: dock !== null }),
     );
-    this.#drawChecklist(layout, checklistRows);
+    drawChecklist(this, layout, checklistRows);
 
     // A mulligan for another seat's hero is theirs: no controls here, and the screen says who it waits for (#881).
     const waitingFor = choice ? this.#waitingWords(choice) : null;
@@ -719,6 +700,79 @@ export class SetupDealScene extends Phaser.Scene {
     if (!this.#stripMeasured) this.#hand.release();
     this.#drawFocusRing();
     this.#hover?.onDraw();
+  }
+
+  /** The table's draw (`setup-table/`), with what this screen still decides: who is asked, and the focus. */
+  #drawOnTable(): void {
+    const choice = appSession().store.state.game?.pendingChoice ?? null;
+    // A decision's sheet takes the whole screen here: there is no column beside the table to dock it in.
+    if (setChoiceDock(null, { sourceStrip: true }) && this.#choiceOpen) {
+      (this.scene.get(SCENES.choice) as unknown as { refresh?: () => void }).refresh?.();
+    }
+    const waitingFor = choice ? this.#waitingWords(choice) : null;
+    this.#waitingLine = waitingFor;
+    this.#drawnHeld = choice !== null && this.#heldChoice(choice);
+    const mulligan = choice && choice.prompt.kind === "mulligan" && waitingFor === null ? choice : null;
+    this.#route =
+      this.#table?.draw(
+        setupWalkthroughFocusOrder({
+          optionIds: mulligan ? cardChoiceDisplayOrder(mulligan.options, this.#selected) : [],
+          mulligan: mulligan !== null,
+          guide: false,
+        }),
+      ) ?? [];
+    this.#hand.release();
+    this.#drawFocusRing();
+    this.#hover?.onDraw();
+  }
+
+  #tableHost(): SetupTableHost {
+    // Read when asked for: the screen replaces each of these as it draws.
+    const art = () => this.#art;
+    const focusRects = () => this.#focusRects;
+    const buttons = () => this.#buttons;
+    return {
+      scene: this,
+      get art() {
+        return art();
+      },
+      get focusRects() {
+        return focusRects();
+      },
+      get buttons() {
+        return buttons();
+      },
+      view: () => this.#view,
+      log: () => this.#tracker.log.log,
+      waitingLine: () => this.#waitingLine,
+      refused: () => this.#refusal !== null,
+      mulligan: () => {
+        const choice = appSession().store.state.game?.pendingChoice;
+        return choice?.prompt.kind === "mulligan" && this.#waitingLine === null
+          ? { choiceId: choice.choiceId, playerId: choice.playerId }
+          : null;
+      },
+      drawMulliganCard: (slot, card) => this.#drawMulliganCard(slot, card),
+      drawCommit: (rect, decider) => {
+        const choice = appSession().store.state.game?.pendingChoice;
+        // "Keep all" first, as on a phone: the words above them are the panel's own.
+        if (choice) this.#drawCommit(rect, decider, choice, true);
+      },
+      drawSeatColumn: (rect, seat) => this.#drawSeatColumn(rect, seat, false),
+      inspect: (id) => this.#inspectInstance(id),
+      openPause: () => this.#openPause(),
+      guide: () => (missionGuideNow() ? () => this.#openGuide() : null),
+      keepClear: (menu) => setSheetBase({ keepClear: menu, quotesSource: true, opensPause: true }),
+      redraw: () => {
+        if (this.sys.isActive() && !this.#handedOff) this.#draw();
+      },
+      settled: () => {
+        if (this.sys.isActive() && !this.#handedOff) this.#onState(appSession().store.state);
+      },
+      leaveForBoard: () => {
+        if (!this.#leaving && !this.#handedOff) this.#goToBoard();
+      },
+    };
   }
 
   /** The deciding seat's hand size while its mulligan is pending, else null. */
@@ -820,49 +874,6 @@ export class SetupDealScene extends Phaser.Scene {
     }
   }
 
-  /** `rows` is `wrapChipsToRows`' own split of the checklist's five labels, at the actual viewport width (`#draw`) — a narrow phone gets two rows instead of five truncated chips. */
-  #drawChecklist(
-    layout: SetupWalkthroughLayout,
-    rows: readonly (readonly {
-      readonly id: string;
-      readonly text: string;
-      readonly item: { readonly state: "done" | "current" | "pending"; readonly label: string };
-    }[])[],
-  ): void {
-    // Phone landscape drops the strip (#1371): the step caption in the header says the same thing in one line.
-    if (layout.checklist.height <= 0) return;
-    rows.forEach((row, rowIndex) => {
-      const rowY = layout.checklist.y + rowIndex * (CHECKLIST_HEIGHT + 6);
-      const cellWidth = (layout.checklist.width - (row.length - 1) * 8) / row.length;
-      row.forEach((cell, index) => {
-        const item = cell.item;
-        const rect: Rect = {
-          x: layout.checklist.x + index * (cellWidth + 8),
-          y: rowY,
-          width: cellWidth,
-          height: CHECKLIST_HEIGHT,
-        };
-        const skin = CHIP_SKIN[item.state];
-        const g = this.add.graphics();
-        g.fillStyle(skin.fill, skin.fillAlpha).fillRect(rect.x, rect.y, rect.width, rect.height);
-        g.lineStyle(2, skin.stroke, skin.strokeAlpha).strokeRect(
-          rect.x + 1,
-          rect.y + 1,
-          rect.width - 2,
-          rect.height - 2,
-        );
-        const prefix = item.state === "done" ? "✓ " : item.state === "current" ? "▸ " : "";
-        const text = this.add
-          .text(rect.x + 10, rect.y + rect.height / 2, `${prefix}${item.label}`, {
-            ...textStyle(CHIP_TYPE, skin.text, skin.textAlpha),
-            fontStyle: "800",
-          })
-          .setOrigin(0, 0.5);
-        fitText(text, rect.width - 18, CHIP_TYPE.size);
-      });
-    });
-  }
-
   /** Phone/tablet-portrait/desktop: the deciding seat's own hand, other seats collapsed, a sidebar (folded on phone). */
   /**
    * `#drawFocus`, inside a vertical scroll region when enlarged cards make the body taller than its viewport (the
@@ -951,7 +962,9 @@ export class SetupDealScene extends Phaser.Scene {
       // The seat that is deciding is another person's: its hand shows as backs and a count (#887).
       if (decider?.handHidden && decider.handSize > 0) {
         const below = layout.handRow.y + 28;
-        this.#drawBacks(
+        drawBacks(
+          this,
+          this.#art,
           { ...layout.handRow, y: below, height: Math.max(0, layout.handRow.y + layout.handRow.height - below) },
           decider.handSize,
         );
@@ -970,11 +983,15 @@ export class SetupDealScene extends Phaser.Scene {
     }
     others.forEach((seat, index) => {
       const rect = layout.otherSeats[index];
-      if (rect) this.#drawOtherSeatCard(rect, seat);
+      if (rect) drawOtherSeatCard(this, rect, seat, this.#cardScale);
     });
 
-    if (layout.revealedPanel) this.#drawRevealedCard(layout.revealedPanel, view);
-    if (layout.logPanel) this.#drawSetupLog(layout.logPanel, view.setupLog);
+    if (layout.revealedPanel)
+      drawRevealedCard(this, this.#art, layout.revealedPanel, view, {
+        cardScale: this.#cardScale,
+        inspect: (id) => this.#inspectInstance(id),
+      });
+    if (layout.logPanel) drawSetupLog(this, layout.logPanel, view.setupLog);
   }
 
   /** Tablet landscape (L05): one column per seat, every hand visible at once. */
@@ -1102,18 +1119,6 @@ export class SetupDealScene extends Phaser.Scene {
     });
   }
 
-  /** A hand that is not this device's to read: card backs and their count, nothing to hover, tap or inspect (#887). */
-  #drawBacks(rect: Rect, count: number): void {
-    const key = this.#art.request(this, CARD_BACKS.player);
-    for (const slot of cardRow(rect, count, { maxHeight: rect.height })) {
-      const g = this.add.graphics();
-      fillCardShape(g.fillStyle(surface.ink.hex, 1), slot, 1);
-      fillCardShape(g.fillStyle(surface.parchment.hex, 1), slot);
-      drawArt(this, key, slot, { fit: "cover" });
-      strokeCardShape(g.lineStyle(1, surface.paper.hex, 0.9), slot, 0.5);
-    }
-  }
-
   /**
    * A single row for as many cards as read legibly at this width. Where they wouldn't — a five- or six-card hand in
    * a phone's ~360px column — the hand becomes a sideways-scrolling strip of full-height cards instead
@@ -1129,7 +1134,7 @@ export class SetupDealScene extends Phaser.Scene {
    */
   #drawOpeningHand(rect: Rect, decider: SetupSeatStatus): void {
     if (decider.handHidden) {
-      this.#drawBacks(rect, decider.handSize);
+      drawBacks(this, this.#art, rect, decider.handSize);
       return;
     }
     const layout = openingHandLayout(rect, decider.hand.length, this.#cardScale > 1);
@@ -1269,159 +1274,6 @@ export class SetupDealScene extends Phaser.Scene {
     });
   }
 
-  /** A compact seat card: a colored monogram square, the seat's name, its status, and a row of facedown hand slots (dashed red for however many were just redrawn). */
-  #drawOtherSeatCard(rect: Rect, seat: SetupSeatStatus, index = 0): void {
-    const g = this.add.graphics();
-    paintPanel(g, rect, "onInk", "rest");
-
-    const monoSize = Math.min(28, rect.height - 16);
-    const monoRect: Rect = { x: rect.x + 8, y: rect.y + 8, width: monoSize, height: monoSize };
-    const monoColor = MONOGRAM_PALETTE[Math.abs(hashOf(seat.playerId as unknown as string)) % MONOGRAM_PALETTE.length]!;
-    const monoG = this.add.graphics();
-    monoG.fillStyle(monoColor, 1).fillRect(monoRect.x, monoRect.y, monoRect.width, monoRect.height);
-    monoG.lineStyle(1.5, surface.ink.hex, 1).strokeRect(monoRect.x, monoRect.y, monoRect.width, monoRect.height);
-    this.add
-      .text(
-        monoRect.x + monoRect.width / 2,
-        monoRect.y + monoRect.height / 2,
-        initialsOf(seat.name),
-        textStyle({ ...typeRole.rowTitle, size: 11 }, surface.paper.hex),
-      )
-      .setOrigin(0.5);
-
-    const textLeft = monoRect.x + monoRect.width + 8;
-    this.add.text(textLeft, rect.y + 8, seat.name, textStyle(typeRole.rowTitle, surface.paper.hex)).setMaxLines(1);
-    label(
-      this,
-      textLeft,
-      rect.y + 8 + 16,
-      seat.statusLabel.toUpperCase(),
-      typeRole.label,
-      surface.paper.hex,
-      seat.state === "waiting" ? ink.secondary : 1,
-    );
-
-    const scale = rect.height > 96 ? this.#cardScale : 1;
-    const slotsTop = monoRect.y + monoRect.height + 10;
-    const count = Math.max(0, seat.handSize);
-    const gap = 3;
-    const available = rect.width - 16;
-    const slotWidth =
-      count > 0
-        ? Math.max(9, Math.min(OTHER_SEAT_SLOT_WIDTH * scale, (available - gap * (count - 1)) / count))
-        : OTHER_SEAT_SLOT_WIDTH * scale;
-    const slotHeight = Math.min(OTHER_SEAT_SLOT_HEIGHT * scale, rect.y + rect.height - slotsTop - 4);
-    if (slotHeight > 8) {
-      const redrawn = seat.state === "mulliganed" ? (seat.mulliganedCount ?? 0) : 0;
-      for (let i = 0; i < count; i++) {
-        const sx = rect.x + 8 + i * (slotWidth + gap);
-        const isRedrawn = i >= count - redrawn;
-        const slotRect: Rect = { x: sx, y: slotsTop, width: slotWidth, height: slotHeight };
-        if (isRedrawn) {
-          dashedRect(this.add.graphics(), slotRect, 1.5);
-          this.add
-            .graphics()
-            .lineStyle(1.5, accent.heroRed.hex, 1)
-            .strokeRect(slotRect.x, slotRect.y, slotRect.width, slotRect.height);
-        } else {
-          const slotG = this.add.graphics();
-          slotG.fillStyle(surface.void.hex, 1).fillRect(slotRect.x, slotRect.y, slotRect.width, slotRect.height);
-          slotG
-            .lineStyle(1, surface.paper.hex, 0.3)
-            .strokeRect(slotRect.x, slotRect.y, slotRect.width, slotRect.height);
-        }
-      }
-    }
-    void index;
-  }
-
-  #drawRevealedCard(rect: Rect, view: SetupWalkthroughView): void {
-    const g = this.add.graphics();
-    paintPanel(g, rect, "card", "rest");
-    label(this, rect.x + 10, rect.y + 8, t("setupScreen.revealedCaption"), typeRole.label, accent.heroRed.hex, 1);
-
-    if (!view.revealedCard) {
-      this.add
-        .text(
-          rect.x + 10,
-          rect.y + 8 + 16,
-          t("setupScreen.noneRevealed"),
-          textStyle(typeRole.body, surface.ink.hex, ink.secondary),
-        )
-        .setWordWrapWidth(rect.width - 20);
-      return;
-    }
-    const card = view.revealedCard;
-    noteHoverCard(this, card.instanceId, rect);
-    const nameY = rect.y + 8 + 16;
-    const name = this.add.text(rect.x + 10, nameY, card.name, textStyle(typeRole.barTitle, surface.ink.hex));
-    fitText(name, rect.width - 20, typeRole.barTitle.size);
-    let y = nameY + name.height + 4;
-    const artHeight = Math.min((rect.y + rect.height - y) * 0.5, 90 * this.#cardScale);
-    if (artHeight > 30) {
-      const artRect: Rect = { x: rect.x + 10, y, width: rect.width - 20, height: artHeight };
-      const key = this.#art.request(this, card.art);
-      if (!drawArt(this, key, artRect, { fit: "contain" })) {
-        const ground = this.add.graphics();
-        fillCardShape(ground.fillStyle(surface.parchment.hex, 1), artRect);
-      }
-      y = artRect.y + artRect.height + 6;
-    }
-    const rulesHeight = Math.max(0, rect.y + rect.height - y - 8);
-    if (rulesHeight > 14) {
-      this.add
-        .text(rect.x + 10, y, card.rulesText, textStyle(typeRole.body, surface.ink.hex, ink.secondary))
-        .setWordWrapWidth(rect.width - 20)
-        .setMaxLines(Math.max(1, Math.floor(rulesHeight / 15)));
-    }
-    addTapTarget(this, rect, {
-      onTap: () => this.#inspectInstance(card.instanceId),
-      onInspect: () => this.#inspectInstance(card.instanceId),
-    });
-  }
-
-  /** "SETUP LOG": an ink panel with a light outline and paper-toned lines — never `LogPanel`'s parchment rail, which is built for the Board's own paper-toned frame. */
-  #drawSetupLog(rect: Rect, lines: readonly LogLine[]): void {
-    const g = this.add.graphics();
-    g.lineStyle(1, surface.paper.hex, 0.25).strokeRect(rect.x + 0.5, rect.y + 0.5, rect.width - 1, rect.height - 1);
-    const header = this.add.text(
-      rect.x + 10,
-      rect.y + 8,
-      t("setupScreen.log"),
-      textStyle(typeRole.barTitle, surface.paper.hex),
-    );
-    fitText(header, rect.width - 20, typeRole.barTitle.size);
-
-    const top = rect.y + 8 + header.height + 6;
-    const bottom = rect.y + rect.height - 8;
-    const lineGap = 6;
-    let y = top;
-    let shown = 0;
-    for (const line of lines) {
-      const text = this.add
-        .text(rect.x + 10, y, line.text, textStyle(typeRole.body, surface.paper.hex, ink.secondary))
-        .setWordWrapWidth(rect.width - 20);
-      if (y + text.height > bottom) {
-        text.destroy();
-        break;
-      }
-      y += text.height + lineGap;
-      shown += 1;
-    }
-    const hidden = lines.length - shown;
-    if (hidden > 0 && y < bottom) {
-      label(
-        this,
-        rect.x + 10,
-        y,
-        t("setupScreen.more", { count: hidden }),
-        typeRole.label,
-        surface.paper.hex,
-        ink.meta,
-      );
-    }
-  }
-
   /** "Mulligan N" / "Keep all N" — compact controls, not two column-spanning slabs, plus the mulligan rule's own helper text beside them where there's room (D06). Phone (P13) swaps the order: "Keep all" left, "Mulligan" right, since that's what the phone tile itself draws. */
   #drawCommit(rect: Rect, decider: SetupSeatStatus, choice: PendingChoice, phoneOrder: boolean): void {
     const canCommit = canConfirmChoice(choice, this.#selected.length);
@@ -1546,10 +1398,24 @@ export class SetupDealScene extends Phaser.Scene {
     }
   }
 
+  /** The key behind the last intent is repeating: it has finished what it was going to. */
+  #keyHeld = false;
+
   #onIntent(intent: GamepadIntent): void {
     const pending = appSession().store.state.game?.pendingChoice;
     // The mulligan's controls are on the route only while it is this device's to answer; MENU always is.
     const choice = pending?.prompt.kind === "mulligan" && this.#route.includes("confirm") ? pending : null;
+    // A press finishes the table's motion and does nothing else; Pause still opens.
+    if (this.#table?.busy) {
+      // Escape and B are the keyboard's and pad's way to Pause, motion or not. Opened first: the Board keeps it.
+      if (intent === "pause" || (intent === "cancel" && this.#focus === null)) this.#openPause();
+      if (!this.#keyHeld) this.#table.finish();
+      return;
+    }
+    if (intent === "cancel" && this.#table?.detailsOpen) {
+      this.#table.toggleDetails();
+      return;
+    }
     switch (intent) {
       case "next":
       case "previous":
@@ -1586,10 +1452,13 @@ export class SetupDealScene extends Phaser.Scene {
       case "activate":
         if (this.#focus === "menu") this.#openPause();
         else if (this.#focus === "guide") this.#openGuide();
+        else if (this.#focus === "log" && this.#table) this.#table.toggleDetails();
+        else if (this.#focus?.startsWith("card:")) this.#inspectInstance(this.#focus.slice(5) as InstanceId);
         else if (choice) this.#activate(choice);
         break;
       case "inspect":
-        if (this.#focus?.startsWith("option:")) {
+        if (this.#focus?.startsWith("card:")) this.#inspectInstance(this.#focus.slice(5) as InstanceId);
+        else if (this.#focus?.startsWith("option:")) {
           const instanceId = this.#focus.slice("option:".length) as InstanceId;
           this.#inspect(instanceId, this.#selected.includes(this.#focus.slice("option:".length)));
         }
@@ -1632,13 +1501,15 @@ export class SetupDealScene extends Phaser.Scene {
     }
     this.#hover?.pin(() => {
       const focus = this.#focus;
-      const rect = focus?.startsWith("option:") ? this.#focusRects.get(focus) : undefined;
+      // A card of the hand being chosen from, or one on the table.
+      const id = focus?.startsWith("option:") ? focus.slice(7) : focus?.startsWith("card:") ? focus.slice(5) : null;
+      const rect = focus && id ? this.#focusRects.get(focus) : undefined;
       const { width, height } = this.scale.gameSize;
       // Below the legend strip, and at least 1.6x the card's height: the mulligan cards are already as large as the
       // popover setting makes them, so a same-size copy would show nothing new.
-      return focus && rect
+      return id && rect
         ? {
-            id: focus.slice("option:".length) as InstanceId,
+            id: id as InstanceId,
             rect,
             area: { x: 0, y: ZOOM_TOP, width, height: height - ZOOM_TOP },
             minHeight: rect.height * 1.6,
@@ -1666,11 +1537,4 @@ export class SetupDealScene extends Phaser.Scene {
     this.#focusRing = new McSelectionRing(this, undefined, true);
     this.#focusRing.show(rect, "static", true);
   }
-}
-
-/** A small, stable string hash for picking a monogram color deterministically from a player id — never `Math.random`, so a seat's color doesn't change between redraws. */
-function hashOf(value: string): number {
-  let hash = 0;
-  for (let i = 0; i < value.length; i++) hash = (hash * 31 + value.charCodeAt(i)) | 0;
-  return hash;
 }

@@ -408,6 +408,15 @@ export class BoardMotion {
     this.#threatTicks.clear();
   }
 
+  /** Drops the cards in motion, and nothing that is announced or counted: they are already where they went. */
+  seat(): void {
+    this.#beats = [];
+    this.#pendingMoves = [];
+    this.#travels = [];
+    this.#arriving.clear();
+    this.loose.reset();
+  }
+
   /** An announcement on screen (`"up"`), or one still to come. */
   banner(): "up" | "waiting" | null {
     const now = this.#scene.time.now;

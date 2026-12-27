@@ -14,7 +14,8 @@ import { matRects, tallZones, wideZones } from "./playmat-zones.js";
 
 const isPhone = (formFactor: FormFactor): boolean => formFactor === "phone" || formFactor === "phoneLandscape";
 
-type Ground = Pick<typeof import("./ground.js"), "drawMats" | "freeMats">;
+type Ground = Pick<typeof import("./ground.js"), "drawMats" | "freeMats"> &
+  Partial<Pick<typeof import("./ground.js"), "rollMats">>;
 
 export const playmatLayout = (
   onPhone: TableLayout,
@@ -80,5 +81,10 @@ export const playmatLayout = (
       ground?.freeMats();
     },
     enter: (scene, layout, parts) => onPhone.enter?.(scene, layout, parts) ?? ((): void => {}),
+    async prepare() {
+      // Not to be had (offline, never fetched): the bare mats stand, and the next draw asks again.
+      ground ??= await loadGround().catch(() => null);
+    },
+    setTable: (scene, layout, drawn) => ground?.rollMats?.(scene, layout, drawn) ?? { durationMs: 0, pose: () => {} },
   };
 };

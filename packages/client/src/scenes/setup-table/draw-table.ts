@@ -1,0 +1,416 @@
+/**
+ * The table of loose cards as setup draws it (#659): the Board's own zones, drawn by the Board's own drawers from the
+ * same view model and the same layout, so every card lies where the Board will draw it. What the Board offers on it
+ * (actions, targets, payments) is not here: a card can only be looked at.
+ */
+
+import type Phaser from "phaser";
+import type { GameState, InstanceId, PlayerId } from "@mc/engine";
+import type { CardArt } from "../../art/card-art.js";
+import { gameCardsById, gameDeps, gameScenarios } from "../../content/game-deps.js";
+import { appSession } from "../../session.js";
+import { liveStatus } from "../../platform/live-watch.js";
+import { roomState } from "../../platform/room.js";
+import { evidenceInputOf } from "../../view/evidence-model.js";
+import { watchBadgeOf } from "../../view/live-watch-ui.js";
+import { unreadChatCount } from "../../view/room-chat-unread.js";
+import { tableViewOffered } from "../../view/table-view-model.js";
+import { t } from "../../i18n/translate.js";
+import { setupLayoutOptions } from "../../view/board-layout-options.js";
+import { hostPromptEntry } from "../../view/room-host-prompt.js";
+import { cardSizeFactor } from "../../settings.js";
+import { boardLayout } from "../../table-layouts/board-layout.js";
+import { currentTableLayout } from "../../table-layouts/index.js";
+import type { TableCast, TableCharacter, TablePart } from "../../table-layouts/table-layout.js";
+import { dotGrid } from "../../tokens.js";
+import { GlyphHints } from "../../ui/glyph-hints.js";
+import { paintDotGrid, type McButton } from "../../ui/widgets.js";
+import { boardModel, type BoardModel, type CharacterPanel } from "../../view/board-model.js";
+import { setAsideFooterHeight, setAsideLines, splitSetAside } from "../../view/encounter-pile-layout.js";
+import { scrollLayout, type BoardLayout, type Rect } from "../../view/layout.js";
+import type { LogState } from "../../view/log-lines.js";
+import { logTickerOf } from "../../view/log-dock.js";
+import { splitMissionArea, splitNeutralTab } from "../../view/mission-area-layout.js";
+import { PlayAreaScroll } from "../../view/play-area-row.js";
+import { PlayAreaShuffle } from "../../view/play-area-shuffle.js";
+import { referenceCardViews } from "../../view/reference-cards.js";
+import { villainPictureScenario } from "../../view/villain-picture.js";
+import { drawChrome } from "../board/chrome.js";
+import { drawCompactIdentity } from "../board/compact-identity.js";
+import { emptyFrame, type BoardDrawContext, type BoardFrame } from "../board/context.js";
+import { BoardController } from "../board/controller.js";
+import { drawDealtPile } from "../board/dealt-pile.js";
+import { drawHand, HandScroll } from "../board/hand.js";
+import { LOOSE_DRAWERS } from "../board/loose/index.js";
+import { BoardMotion } from "../board/motion.js";
+import { sceneriesFor } from "../board/scenery/scenery-for.js";
+import type { Sceneries } from "../board/scenery/sceneries.js";
+import { SchemeScrollState } from "../board/schemes.js";
+import { drawSide } from "../board/side-panel.js";
+import { addTapTarget } from "../board/tap-target.js";
+import { drawPlayArea, drawScenarioPlayAreas, villainLeadChips } from "../board/zones.js";
+import { handVisibleTo } from "../../view/hand-privacy.js";
+import { seatContext } from "../../view/seat-context.js";
+
+/** What the drawers keep between draws: one per visit to the screen. */
+export interface TableTools {
+  /** Muted: the table's parts name the Board's keys, which nothing answers during setup. */
+  readonly hints: GlyphHints;
+  /** What the scenario and campaign lay on the table, standing as the Board will show it: nothing opens here. */
+  readonly scenery: Sceneries | null;
+  readonly controller: BoardController;
+  readonly hand: HandScroll;
+  readonly schemeScroll: SchemeScrollState;
+  readonly playAreaScroll: PlayAreaScroll;
+  readonly environmentScroll: PlayAreaScroll;
+  readonly playAreaShuffle: PlayAreaShuffle;
+  readonly handShuffle: PlayAreaShuffle;
+  readonly motion: BoardMotion;
+}
+
+export function tableTools(scene: Phaser.Scene, redraw: () => void, inspect: (id: InstanceId) => void): TableTools {
+  const controller = new BoardController({
+    model: () => null,
+    marks: () => null,
+    smallScreen: () => false,
+    redraw,
+    inspect,
+    // Nothing on a table being set can ask for these.
+    confirmEndTurn: () => {},
+    holdOn: () => {},
+  });
+  const hints = new GlyphHints(scene);
+  hints.setMuted(true);
+  const state = appSession().store.state;
+  // As for a replay, which plays no opening and marks nothing as seen: the Board's own are still to come.
+  const scenery = sceneriesFor(scene, state.config, true);
+  scenery?.observe(state, null);
+  return {
+    hints,
+    scenery,
+    controller,
+    hand: new HandScroll(redraw),
+    schemeScroll: new SchemeScrollState(),
+    playAreaScroll: new PlayAreaScroll(redraw),
+    environmentScroll: new PlayAreaScroll(redraw),
+    playAreaShuffle: new PlayAreaShuffle(),
+    handShuffle: new PlayAreaShuffle(),
+    motion: new BoardMotion(scene),
+  };
+}
+
+export function tableModel(game: GameState, seat: PlayerId): BoardModel {
+  const settings = appSession().settings;
+  return boardModel(
+    game,
+    seat,
+    gameDeps(),
+    null,
+    settings.playAreaOrder,
+    appSession().store.state.config?.localSeats ?? null,
+    handVisibleTo({ room: seatContext()?.room ?? null, watching: false, handsHidden: false }, seat),
+    settings.handOrder,
+  );
+}
+
+function tableRows(model: BoardModel, viewport: Rect) {
+  const session = appSession();
+  const { game, config } = session.store.state;
+  return setupLayoutOptions({
+    model,
+    viewport,
+    room: roomState(),
+    game: game ?? null,
+    hostPrompt: hostPromptEntry(),
+    campaign: config?.campaign,
+    guidedRun: session.guidedRun,
+    cardScale: cardSizeFactor(session.settings.cardSize),
+    now: Date.now(),
+    nameOf: (id) => gameCardsById().get(id)?.name ?? id,
+  });
+}
+
+export function tableBoardLayout(model: BoardModel, viewport: Rect): BoardLayout {
+  return scrollLayout(boardLayout(viewport, { ...tableRows(model, viewport).options, activeTab: "me" }), 0);
+}
+
+/** Who the table is between, for a ground that shows them. */
+function castOf(model: BoardModel, game: GameState): TableCast {
+  const characterOf = (panel: CharacterPanel, scenarioId: string | null): TableCharacter | null => {
+    const cardId = game.instances[panel.instanceId]?.cardId;
+    return cardId ? { cardId, scan: panel.art, scenarioId } : null;
+  };
+  const villain = model.villain ? characterOf(model.villain, null) : null;
+  const scenarioId = appSession().store.state.config?.scenarioId;
+  return {
+    hero: characterOf(model.me, null),
+    villain: villain && {
+      ...villain,
+      scenarioId: villainPictureScenario({
+        scenario: gameScenarios().find((s) => s.id === scenarioId),
+        cardId: villain.cardId,
+        villains: game.villains.length,
+        teams: game.teams !== undefined && game.teams !== null,
+      }),
+    },
+    still: appSession().settings.reducedMotion,
+  };
+}
+
+export type SetupPart = TablePart | "hand";
+
+export interface DrawnTable {
+  readonly model: BoardModel;
+  readonly layout: BoardLayout;
+  readonly frame: BoardFrame;
+  /** Where the title bar drew MENU. */
+  readonly menu: Rect | null;
+  /** The objects of each piece, so each can come in on its own. */
+  readonly parts: ReadonlyMap<SetupPart, readonly Phaser.GameObjects.GameObject[]>;
+  /** What the layout's ground drew. */
+  readonly ground: readonly Phaser.GameObjects.GameObject[];
+  /** Frees what this draw holds; the display list is the caller's to clear. */
+  dispose(): void;
+}
+
+export interface DrawTableInput {
+  readonly scene: Phaser.Scene;
+  readonly art: CardArt;
+  readonly tools: TableTools;
+  readonly game: GameState;
+  readonly model: BoardModel;
+  /** The hand in its own place too: the table as the first turn finds it. */
+  readonly withHand: boolean;
+  readonly log: LogState;
+  readonly buttons: McButton[];
+  readonly inspect: (id: InstanceId) => void;
+  readonly onMenu: () => void;
+  readonly onLog: () => void;
+  readonly redraw: () => void;
+}
+
+export function drawTable(input: DrawTableInput): DrawnTable {
+  const { scene, art, tools, model, game, inspect, redraw } = input;
+  const { width, height } = scene.scale.gameSize;
+  const viewport: Rect = { x: 0, y: 0, width, height };
+  const layout = tableBoardLayout(model, viewport);
+  const frame = emptyFrame();
+  const settings = appSession().settings;
+  const rowScrolls = [tools.playAreaScroll, tools.environmentScroll, tools.schemeScroll.across];
+  for (const scroll of rowScrolls) scroll.beginDraw();
+
+  const ctx: BoardDrawContext = {
+    scene,
+    art,
+    marks: null,
+    tabbed: layout.tabbed,
+    smallScreen: layout.smallScreen,
+    looseCards: true,
+    myPiles: layout.zones.myPiles,
+    standardZones: layout.zones,
+    cardScale: cardSizeFactor(settings.cardSize),
+    formFactor: layout.formFactor,
+    largeSchemes: settings.largeSchemes,
+    schemeStack: settings.schemeStack,
+    threatMeterStyle: settings.threatMeterStyle,
+    requestDraw: redraw,
+    openSchemeFan: () => {},
+    controller: tools.controller,
+    hand: tools.hand,
+    schemeScroll: tools.schemeScroll,
+    focusedCard: null,
+    playAreaScroll: tools.playAreaScroll,
+    environmentScroll: tools.environmentScroll,
+    formFan: { open: false, t: 0, setOpen: () => {} },
+    stepPlayAreaOrder: () => {},
+    playAreaShuffle: tools.playAreaShuffle,
+    stepHandOrder: () => {},
+    handShuffle: tools.handShuffle,
+    onRegionScroll: () => {},
+    frame,
+    hints: tools.hints,
+    motion: tools.motion,
+    makeTapTarget: (rect, id, _onTap, drag, onHover, clip) => {
+      frame.focusRects.set(`card:${id}`, rect);
+      addTapTarget(scene, rect, {
+        onTap: () => inspect(id),
+        onInspect: () => inspect(id),
+        onDrag: drag?.onDrag,
+        onDragEnd: drag?.onDragEnd,
+        key: id as string,
+        onHover,
+        clip,
+      });
+    },
+    dealtCaptionOf: () => "",
+    inspect,
+    openPile: () => {},
+    openScenarioArea: () => {},
+    deckLeftTabs: () => [],
+    openDeckLeft: () => {},
+    inspectReference: () => {},
+  };
+
+  const parts = new Map<SetupPart, readonly Phaser.GameObjects.GameObject[]>();
+  const part = (name: SetupPart, draw: () => void): void => {
+    const from = scene.children.list.length;
+    draw();
+    parts.set(name, scene.children.list.slice(from));
+  };
+
+  paintDotGrid(scene, viewport, "ink", dotGrid.onInk);
+  const groundFrom = scene.children.list.length;
+  currentTableLayout().drawGround?.(scene, layout, viewport, castOf(model, game));
+  const ground = scene.children.list.slice(groundFrom);
+  tools.scenery?.drawUnder(viewport, game);
+
+  const { zones, sides } = layout;
+  const neutral = model.scenarioPlayAreas.filter((area) => area.neutral);
+  const neutralOnTab = ctx.tabbed && neutral.length > 0;
+  const stripAreas = neutralOnTab ? model.scenarioPlayAreas.filter((area) => !area.neutral) : model.scenarioPlayAreas;
+  const references = referenceCardViews(
+    gameScenarios().find((s) => s.id === appSession().store.state.config?.scenarioId),
+  );
+  const neutralTab = neutralOnTab && zones.threat ? splitNeutralTab(zones.threat) : null;
+  if (zones.threat) {
+    const threat = zones.threat;
+    part("threat", () => {
+      LOOSE_DRAWERS.schemes(ctx, neutralTab ? neutralTab.schemes : threat, model, {
+        across: layout.schemesAcross === true,
+      });
+      if (neutralTab && neutralTab.area.height > 0)
+        drawScenarioPlayAreas(ctx, neutralTab.area, neutral, references, "stack");
+    });
+  }
+  const mission = zones.enemies
+    ? splitMissionArea(zones.enemies, stripAreas.length > 0, { neutral: stripAreas.some((area) => area.neutral) })
+    : { enemies: null, area: null };
+  if (mission.enemies || mission.area)
+    part("enemies", () => {
+      if (mission.enemies)
+        LOOSE_DRAWERS.enemies(ctx, mission.enemies, model, {
+          villain: zones.villain,
+          villainAside: sides !== undefined,
+        });
+      if (mission.area) drawScenarioPlayAreas(ctx, mission.area, stripAreas, references);
+    });
+  const { encounter, me, playArea, team, myPiles } = zones;
+  const setAside =
+    model.setAside && encounter
+      ? splitSetAside(
+          encounter,
+          null,
+          setAsideFooterHeight(setAsideLines(model.setAside.count, model.setAside.names, encounter.width)),
+        )
+      : null;
+  if (encounter)
+    part("encounter", () =>
+      LOOSE_DRAWERS.encounter(ctx, setAside?.encounter ?? encounter, model, setAside?.footer ?? null),
+    );
+  const covers = [zones.actionBar, layout.basics].filter((rect) => rect !== undefined);
+  if (me)
+    part("me", () => {
+      if (layout.compactPlayerRow) {
+        drawCompactIdentity(ctx, me, model.me, null);
+        drawDealtPile(ctx, me, "compact", model.perspectiveId, model.myDealt);
+      } else if (sides) {
+        drawSide(ctx, sides.hero, model.me, {
+          kind: "hero",
+          playerId: model.perspectiveId,
+          statsElsewhere: layout.basics !== undefined,
+          covers,
+          dealt: model.myDealt,
+        });
+      } else LOOSE_DRAWERS.identity(ctx, me, model);
+    });
+  const villain = model.villain;
+  if (sides && villain) {
+    const among = model.villains.length > 1 && model.villains.find((v) => v.panel.instanceId === villain.instanceId);
+    part("villain", () =>
+      drawSide(ctx, sides.villain, villain, {
+        kind: "villain",
+        covers,
+        ...(among ? { leadChips: villainLeadChips(among) } : {}),
+      }),
+    );
+  }
+  if (myPiles) part("myPiles", () => LOOSE_DRAWERS.myPiles?.(ctx, myPiles, model));
+  if (playArea)
+    part("playArea", () => {
+      if (layout.compactPlayerRow) drawPlayArea(ctx, playArea, model, { compact: true });
+      else LOOSE_DRAWERS.playArea(ctx, playArea, model);
+    });
+  if (team) part("team", () => LOOSE_DRAWERS.team(ctx, team, model));
+  if (input.withHand) part("hand", () => drawHand(ctx, zones.hand, model));
+  for (const scroll of rowScrolls) scroll.endDraw();
+
+  // The rows the Board will have are kept, and the whose-turn line is already said on its own.
+  const { roomView, storyRow } = tableRows(model, viewport);
+  let slot: Rect | null = null;
+  let menu: Rect | null = null;
+  drawChrome(scene, zones.chrome, model, {
+    onLogRect: (rect) => (slot = rect),
+    ...(roomView.turn ? { turn: { text: t(roomView.turn.key, roomView.turn.params), tone: roomView.turn.tone } } : {}),
+    ...(storyRow > 0 ? { storyRow } : {}),
+    notSaving: appSession().store.state.saveError !== null,
+    // The bar holds the Board's controls where the Board has them; setup answers none of these.
+    ...(roomView.chatOn
+      ? { chat: { label: t("chat.open"), unread: unreadChatCount(roomState()?.chat), onPress: () => {} } }
+      : {}),
+    viewOnly: true,
+    onMenuRect: (rect) => (menu = rect),
+    watchers: watchBadgeOf(liveStatus()),
+    ...(evidenceInputOf(game) ? { onEvidence: () => {} } : {}),
+    ...(tableViewOffered() ? { onTableView: () => {} } : {}),
+    onMenu: input.onMenu,
+    buttons: input.buttons,
+    motion: tools.motion,
+    log: { ...logTickerOf(input.log, { locked: false, reason: null }), open: false, onPress: input.onLog },
+  });
+
+  // The lasting marks only: what passes over a table is the Board's to play.
+  for (const { scenery } of tools.scenery?.all ?? []) {
+    if (!scenery.lasting) continue;
+    scenery.drawOver?.({
+      viewport,
+      slot,
+      focusRects: frame.focusRects,
+      taken: () =>
+        [
+          ...frame.hitRects.values(),
+          ...frame.focusRects.values(),
+          ...frame.pileRects.values(),
+          zones.chrome,
+          zones.actionBar,
+          zones.hand,
+          zones.team,
+          slot,
+        ].flatMap((rect) => (rect ? [rect] : [])),
+      visible: true,
+      redraw,
+      seat: model.perspectiveId,
+      ground: () => ({
+        panels: Object.values(zones).flatMap((zone) => (zone ? [zone] : [])),
+        reserved: [],
+        scrollY: 0,
+        sliding: false,
+        tab: null,
+      }),
+    });
+  }
+
+  return {
+    model,
+    layout,
+    frame,
+    menu,
+    parts,
+    ground,
+    dispose() {
+      for (const button of frame.buttons) button.destroy();
+      for (const ring of frame.rings) ring.destroy();
+      for (const mask of frame.masks) mask.destroy();
+      for (const region of frame.regions) region.destroy();
+    },
+  };
+}

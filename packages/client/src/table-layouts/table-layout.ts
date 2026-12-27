@@ -100,10 +100,29 @@ export interface TableLayout {
    */
   enter?(scene: Phaser.Scene, layout: BoardLayout, parts: TableParts): () => void;
   /**
+   * With `setTable`, a game is set up on this layout's own table (where it also lays loose cards) and not on the setup
+   * screen. `prepare` brings in whatever the ground needs first, so `drawGround` then draws it at once.
+   */
+  prepare?(): Promise<void>;
+  /**
+   * How the ground arrives as a game is set up: `ground` is what `drawGround` just drew on `scene`, under where the
+   * cards will lie. Asked again after every redraw, and posed by the time passed since the setting began. May take 3
+   * seconds. Left out: setup keeps its own screen.
+   */
+  setTable?(scene: Phaser.Scene, layout: BoardLayout, ground: readonly Phaser.GameObjects.GameObject[]): TableSetting;
+  /**
    * The table has stopped using this layout: free what its ground holds (textures, workers, timers). What it drew may
    * still be on screen until the redraw.
    */
   leave?(): void;
+}
+
+/** A layout's ground on its way in (`TableLayout.setTable`). */
+export interface TableSetting {
+  /** How long it takes; 0 where the ground is simply there. */
+  readonly durationMs: number;
+  /** Shows the ground as it is `elapsedMs` into its way in. At `durationMs` and after, all of it, in place. */
+  pose(elapsedMs: number): void;
 }
 
 /**

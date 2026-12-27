@@ -1462,7 +1462,7 @@ export class BoardScene extends Phaser.Scene {
     if ((this.sys.settings.data as { seated?: boolean } | undefined)?.seated !== true) fadeScreenIn(this);
     else {
       // Nor are the last setup command's cards flown in again.
-      this.#motion.reset();
+      this.#motion.seat();
       this.#draw();
     }
     if (this.#replay) this.scene.launch(SCENES.replayTransport);

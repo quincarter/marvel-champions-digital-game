@@ -2329,6 +2329,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "setupScreen.revealedCaption": "Carta de preparación mostrada",
   "setupScreen.noneRevealed": "Aún no se ha mostrado ninguna carta de preparación.",
   "setupScreen.log": "Registro de preparación",
+  "setupScreen.logButton": "Registro",
+  "setupScreen.skip": "Omitir",
   "setupScreen.more": "+{count} más",
   "setup.mulliganNote":
     "Renovar la mano: descarta las cartas que quieras y roba hasta completarla. Las descartadas se quedan en tu pila de descartes.",

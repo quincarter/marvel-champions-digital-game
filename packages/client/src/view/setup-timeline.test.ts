@@ -1,0 +1,53 @@
+import { describe, expect, test } from "vitest";
+import { closingPlan, cuesBetween, endOf, heldPose, openingPlan, SETUP_TIMING, swapPlan } from "./setup-timeline.js";
+
+const viewport = { x: 0, y: 0, width: 1440, height: 900 };
+const to = { x: 733, y: 64, width: 198, height: 284 };
+
+describe("the times of a table being set", () => {
+  test("one card is held at a time, after the ground, and nothing is left running past the total", () => {
+    const plan = openingPlan({ groundMs: 1700, held: 3, lands: 2, cards: 6 });
+    plan.held.forEach((span, i) => {
+      expect(span.duration).toBeGreaterThanOrEqual(1340);
+      expect(span.duration).toBeLessThanOrEqual(1420);
+      if (i > 0) expect(span.start).toBeGreaterThanOrEqual(endOf(plan.held[i - 1]!));
+    });
+    for (const span of [...plan.held, ...plan.lands, ...plan.deals])
+      expect(endOf(span)).toBeLessThanOrEqual(plan.total);
+    // The hand is dealt only once the table is laid.
+    expect(plan.deals[0]!.start).toBeGreaterThanOrEqual(endOf(plan.lands.at(-1)!));
+  });
+
+  test("several villains are each held up, shorter, and the opening keeps under its cap", () => {
+    for (const held of [3, 4, 6, 8]) {
+      const plan = openingPlan({ groundMs: 1700, held, lands: 6, cards: 8 });
+      expect(plan.held).toHaveLength(held);
+      expect(plan.total).toBeLessThanOrEqual(SETUP_TIMING.openingCap);
+      for (const span of plan.held) expect(span.duration).toBeGreaterThanOrEqual(SETUP_TIMING.heldShortest);
+    }
+  });
+
+  test("a held card hits its place just before its time is up, at the size of the place", () => {
+    const [span] = openingPlan({ groundMs: 0, held: 1, lands: 0, cards: 0 }).held;
+    const hit = heldPose(endOf(span!) - SETUP_TIMING.slam, span!, { width: 396 }, to, viewport)!;
+    expect(hit.x).toBeCloseTo(to.x + to.width / 2);
+    expect(hit.y).toBeCloseTo(to.y + to.height / 2);
+    expect(hit.scaleX).toBeCloseTo(to.width / 396);
+  });
+
+  test("the cues are heard once each, in order, however the frames fall", () => {
+    const plan = openingPlan({ groundMs: 1700, held: 1, lands: 1, cards: 2 });
+    const heard: string[] = [];
+    for (let from = -1; from < plan.total; from += 97) heard.push(...cuesBetween(plan.cues, from, from + 97));
+    expect(heard).toEqual(plan.cues.map((cue) => cue.name));
+    expect(heard[0]).toBe("mat-roll");
+  });
+
+  test("a mulligan that swaps nothing takes no time, and the token lands last", () => {
+    expect(swapPlan(0, 0).total).toBe(0);
+    const plan = closingPlan(6);
+    expect(plan.token.duration).toBe(620);
+    for (const span of plan.settles) expect(plan.token.start).toBeGreaterThanOrEqual(endOf(span));
+    expect(plan.total).toBe(endOf(plan.token));
+  });
+});
