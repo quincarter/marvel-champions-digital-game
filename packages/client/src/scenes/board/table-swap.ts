@@ -21,7 +21,8 @@ import {
 } from "../../table-layouts/index.js";
 import type { TableParts } from "../../table-layouts/table-layout.js";
 import { markRenderDirty } from "../../ui/idle-render.js";
-import type { BoardLayout } from "../../view/layout.js";
+import type { BoardLayout, Rect } from "../../view/layout.js";
+import { TableSlide } from "./table-slide.js";
 
 const FADE_MS = 260;
 /** Every layout's way in is over by then, and most say when theirs is (`TableLayout.enter`). */
@@ -46,7 +47,7 @@ export interface TableSwapHost {
 export class TableSwap {
   readonly #host: TableSwapHost;
   #latest = 0;
-  #old: TablePicture | null = null;
+  #old: { readonly box: HTMLElement } | null = null;
   /** The old table's picture is still going. After that its box stays, empty, while the new table comes in. */
   #fading = false;
   /** The box taking the presses, until it is gone from the page. */
@@ -57,6 +58,7 @@ export class TableSwap {
   #enteredAt = 0;
   #lasts = ENTRANCE_MS;
   #waiting: (() => void) | null = null;
+  readonly #slide = new TableSlide();
   /** Called as a switch begins, by the sound's name and how far into the switch it comes. Sounds hang here. */
   onCue: ((name: "layout-switch", atMs: number) => void) | null = null;
 
@@ -72,7 +74,8 @@ export class TableSwap {
 
   /** True while a switch can be seen. */
   get #playing(): boolean {
-    return this.#fading || (this.#finish !== null && performance.now() - this.#enteredAt < this.#lasts);
+    if (this.#fading || this.#slide.running) return true;
+    return this.#finish !== null && performance.now() - this.#enteredAt < this.#lasts;
   }
 
   /** Draws now, or once a switch under way is over: for what can wait (card art arriving), and would cut it short. */
@@ -90,6 +93,10 @@ export class TableSwap {
 
   /** Once a frame: the box goes when the switch is over, and what has waited for that is done. */
   update(): void {
+    if (this.#slide.running) {
+      this.#slide.pose();
+      markRenderDirty();
+    }
     if ((this.#old || this.#finish) && !this.#playing) this.settle();
     if (!this.#waiting || this.#playing) return;
     const draw = this.#waiting;
@@ -101,6 +108,24 @@ export class TableSwap {
   redrawn(): void {
     this.#waiting = null;
     this.#endEntrance();
+  }
+
+  /**
+   * The table has just been drawn, its cards at `cards`. Where the two ends of a mat have changed over since the last
+   * draw (a layout's own option), the cards slide to their places; a press ends that as it ends a switch.
+   */
+  drawn(cards: ReadonlyMap<string, Rect>): void {
+    const drawn = this.#host.drawn();
+    if (!drawn) return;
+    const still = this.#fading || this.#finish !== null || this.#host.reducedMotion();
+    if (!this.#slide.drawn({ id: tableLayoutInUse(), ...drawn, cards }, still)) return;
+    // Only the box is wanted: the table itself is what moves.
+    const box = boxOver(this.#host.scene.game.canvas);
+    this.#old?.box.remove();
+    this.#old = { box };
+    this.#shield(box);
+    markRenderDirty();
+    this.onCue?.("layout-switch", 0);
   }
 
   /** Puts the saved layout on the table; resolves once its way in has begun, or once a later pick took over. */
@@ -124,6 +149,8 @@ export class TableSwap {
     markRenderDirty();
     await new Promise<void>((resolve) => scene.game.events.once(Phaser.Core.Events.POST_RENDER, () => resolve()));
     if (stale()) return;
+    // A slide may have begun while this waited.
+    this.settle();
     const old = pictureOf(scene.game.canvas);
     useTableLayout(entry.id, loaded);
     this.#old = old;
@@ -177,13 +204,14 @@ export class TableSwap {
   }
 
   /**
-   * The new table in place. A way in that is ended here leaves the table to be drawn once more: what was in a tween of
-   * its own when it was posed (a notice sliding in, a tag growing) would otherwise stay part way.
+   * The new table in place. A way in or a slide that is ended here leaves the table to be drawn once more: what was in
+   * a tween of its own when it was posed (a notice sliding in, a tag growing) would otherwise stay part way, and a row
+   * that coasted on under a slide would be put back where it was.
    */
   #land(): void {
-    const entering = this.#finish !== null;
+    const moved = this.#finish !== null || this.#slide.active;
     this.#end();
-    if (!entering) return;
+    if (!moved) return;
     // Anything that waited for the switch to be over is that same draw.
     const draw = this.#waiting ?? (() => this.#host.redraw());
     this.#waiting = null;
@@ -198,6 +226,7 @@ export class TableSwap {
     this.#host.scene.events?.off("sleep", this.#away);
     globalThis.document?.removeEventListener("visibilitychange", this.#hidden);
     this.#clearFade();
+    this.#slide.end();
     this.#endEntrance();
   }
 
@@ -249,6 +278,7 @@ export class TableSwap {
     this.#waiting = null;
     this.#box?.remove();
     this.#end();
+    this.#slide.reset();
   }
 }
 
@@ -268,6 +298,13 @@ function pictureOf(game: HTMLCanvasElement): TablePicture {
   canvas.height = game.height;
   canvas.getContext("2d")?.drawImage(game, 0, 0);
   canvas.style.cssText = "display: block; width: 100%; height: 100%";
+  const box = boxOver(game);
+  box.append(canvas);
+  return { box, canvas };
+}
+
+/** An empty box standing exactly over the game's canvas, taking no press yet. */
+function boxOver(game: HTMLCanvasElement): HTMLElement {
   const box = document.createElement("div");
   box.dataset[TABLE_PICTURE] = "";
   box.style.cssText = game.style.cssText;
@@ -281,7 +318,6 @@ function pictureOf(game: HTMLCanvasElement): TablePicture {
     pointerEvents: "none",
   });
   box.setAttribute("aria-hidden", "true");
-  box.append(canvas);
   game.after(box);
-  return { box, canvas };
+  return box;
 }

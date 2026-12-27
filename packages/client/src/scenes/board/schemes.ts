@@ -8,6 +8,7 @@
  * setting (`largeSchemeListLayout`) every scheme is a large card and the whole list scrolls, mains included.
  */
 
+import { rowsWanted, showRow, type WantedRow } from "../../view/scheme-rows-wanted.js";
 import { cardRectInRow } from "../../view/card-hover.js";
 import { drawArt } from "../../art/card-art.js";
 import { countTween } from "../../ui/bound-tween.js";
@@ -372,21 +373,26 @@ export function drawScrollingRows(
   const rows = list.rows.filter((row) => !row.pinned);
   const ids = rows.map((row) => all[row.index]!.instanceId);
 
-  // What to bring into view before drawing: the focused scheme, and the targets of a target prompt that just opened.
+  // What to bring into view before drawing: the focused card, and the targets of a target prompt that just opened. A
+  // captive is under his scheme (loose cards).
+  const held = (id: InstanceId): readonly InstanceId[] => ctx.tableMarks?.captives.get(id) ?? [];
+  const show = (row: WantedRow): void =>
+    showRow(state.scroll, row, rows[row.at]!.scrollIndex, list.heights, viewport.height);
   if (state.lastFocus !== ctx.focusedCard) {
     state.lastFocus = ctx.focusedCard;
-    const at = ctx.focusedCard ? ids.indexOf(ctx.focusedCard) : -1;
-    if (at >= 0) state.scroll.scrollIntoView(rows[at]!.scrollIndex, list.heights, viewport.height);
+    const [focused] = ctx.focusedCard ? rowsWanted(ids, [ctx.focusedCard], held) : [];
+    if (focused) show(focused);
   }
   const selection = ctx.controller.selection;
   const targets = selection.kind === "targeting" ? selection.action.targets : null;
   const targetKey = targets ? targets.join(",") : null;
   if (targetKey !== state.lastTargets) {
     state.lastTargets = targetKey;
-    const wanted = targets ? rows.filter((_row, at) => targets.includes(ids[at]!)) : [];
+    const wanted = targets ? rowsWanted(ids, targets, held) : [];
     state.scroll.clamp(list.heights, viewport.height);
-    const shown = wanted.some((row) => fullyVisible(row.rect, state.scroll.offsetPx, viewport));
-    if (wanted.length > 0 && !shown) state.scroll.scrollIntoView(wanted[0]!.scrollIndex, list.heights, viewport.height);
+    // A held card's line is below its scheme's own rect, so only the scroll itself can tell it is in view.
+    const shown = wanted.some((row) => !row.held && fullyVisible(rows[row.at]!.rect, state.scroll.offsetPx, viewport));
+    if (wanted.length > 0 && !shown) show(wanted[0]!);
   }
 
   // Where each scrolling row is right now: its rect, clipped to the viewport, is the tap, focus and ring rect, and a

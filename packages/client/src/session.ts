@@ -6,6 +6,7 @@
  * dispatch" rule from PLAN.md Phase 4.
  */
 
+import { holdLayoutOptions } from "./table-layouts/stored-options.js";
 import { currentStarterDecks } from "./content/pool.js";
 import { ObservedCampaignStorage } from "./campaign/campaign-writes.js";
 import { setCustomContentPrefs, type CustomContentPrefs } from "./packs/custom-content-prefs.js";
@@ -187,6 +188,7 @@ export function appSession(): AppSession {
       }),
     );
     setArtLanguage(settingsStore.current.cardLanguage);
+    holdLayoutOptions(settingsStore.current.layoutOptions);
     setCoreArtStyle(settingsStore.current.coreArt);
     setCardCorners(settingsStore.current.cardCorners);
     // The card language's text (issue #391) loads in the background; until it is in, sheets read in English, then redraw.
@@ -199,6 +201,7 @@ export function appSession(): AppSession {
     const applied = (now: Settings): void => {
       setPowerSavingIgnored(!now.powerSavingAdjust);
       setArtLanguage(now.cardLanguage);
+      holdLayoutOptions(now.layoutOptions);
       setCoreArtStyle(now.coreArt);
       setCardCorners(now.cardCorners);
       bringInCardText(now.cardLanguage);

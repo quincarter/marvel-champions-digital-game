@@ -7,6 +7,7 @@
 import type Phaser from "phaser";
 import type { ArtSource } from "../art/art-source.js";
 import type { CardLanguage } from "../art/card-language.js";
+import type { LayoutOptionValues } from "../settings.js";
 import type {
   BoardLayout,
   FormFactor,
@@ -50,6 +51,8 @@ export interface PlaceInput {
   /** What the guide rail and the docked villain phase leave of it: every zone but the title bar goes in here. */
   readonly area: Rect;
   readonly options: PlaceOptions;
+  /** What the player set on this layout (`Settings.layoutOptions`), as stored: read it with fallbacks. */
+  readonly stored?: LayoutOptionValues;
 }
 
 /** One character whose side of the table a layout's ground may show. */

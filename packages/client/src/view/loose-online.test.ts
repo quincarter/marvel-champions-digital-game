@@ -187,3 +187,23 @@ describe("what the title bar keeps at a narrow width", () => {
     expect(at(230).turn).toBe(0);
   });
 });
+
+describe("a question on a narrow title bar", () => {
+  const strip = { x: 70, y: 2, width: 345, height: 40 };
+  const small = { textWidth: 200, buttonWidths: [70, 66] };
+
+  it("takes the smaller type and stays on the bar rather than hang over the table", () => {
+    const laid = noticeLayout(strip, 300, [95, 90], small);
+    expect(laid.tight).toBe(true);
+    expect(laid.box).toEqual(strip);
+    for (const button of laid.buttons) expect(button.y + button.height).toBeLessThanOrEqual(strip.y + strip.height);
+    expect(noticeLayout(strip, 300, [95, 90]).box.height).toBeGreaterThan(strip.height);
+  });
+
+  it("gets the room of the watchers and the first-player words", () => {
+    const row = { from: 100, to: 700, turn: 80, chat: 90, watch: 40, firstPlayer: 80 };
+    const fit = barRowFit({ ...row, asking: true });
+    expect(fit).toMatchObject({ firstPlayer: false, watch: false });
+    expect(fit.log).toBeGreaterThan(barRowFit(row).log + 100);
+  });
+});

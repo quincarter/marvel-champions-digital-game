@@ -18,6 +18,9 @@ const NOTICE_DEPTH = 950;
 const TITLE_TYPE: TypeSpec = { ...typeRole.emphasis, size: 13 };
 const DETAIL_TYPE: TypeSpec = { ...typeRole.emphasis, size: 12, weight: 400 };
 const BUTTON_TYPE: TypeSpec = { ...typeRole.label, size: 11 };
+/** For a strip that would otherwise grow over the table. */
+const TIGHT_TITLE_TYPE: TypeSpec = { ...TITLE_TYPE, size: 11 };
+const TIGHT_DETAIL_TYPE: TypeSpec = { ...DETAIL_TYPE, size: 10 };
 
 interface Shown {
   notice: BarNotice | null;
@@ -67,8 +70,15 @@ export function drawBarNotice(
     return width;
   };
   const widths = draw.actions.map((action) => Math.max(76, measure(action.label.toUpperCase(), BUTTON_TYPE) + 28));
-  const textWidth = Math.max(measure(draw.text, TITLE_TYPE), draw.detail ? measure(draw.detail, DETAIL_TYPE) : 0);
-  const laid = noticeLayout(strip, textWidth, widths);
+  // With a note under them the words have one line in the larger type; the note is clipped to its own.
+  const textWidth = measure(draw.text, TITLE_TYPE) * (draw.detail ? 2 : 1);
+  const laid = noticeLayout(strip, textWidth, widths, {
+    // The note is clipped to its line; only the words have to fit.
+    textWidth: measure(draw.text, TIGHT_TITLE_TYPE),
+    buttonWidths: draw.actions.map((action) => Math.max(60, measure(action.label.toUpperCase(), BUTTON_TYPE) + 14)),
+  });
+  const titleType = laid.tight ? TIGHT_TITLE_TYPE : TITLE_TYPE;
+  const detailType = laid.tight ? TIGHT_DETAIL_TYPE : DETAIL_TYPE;
   const { box } = laid;
   const g = scene.add.graphics();
   g.fillStyle(signal.caution.hex, 1).fillRect(box.x, box.y, box.width, box.height);
@@ -78,12 +88,12 @@ export function drawBarNotice(
   const shownAt = state.since;
 
   const title = scene.add
-    .text(laid.text.x, 0, draw.text, textStyle(TITLE_TYPE, surface.ink.hex))
+    .text(laid.text.x, 0, draw.text, textStyle(titleType, surface.ink.hex))
     .setOrigin(0, 0)
     .setWordWrapWidth(laid.text.width, true)
-    .setMaxLines(draw.detail ? Math.max(1, laid.lines - 1) : laid.lines);
+    .setMaxLines(draw.detail && !laid.tight ? Math.max(1, laid.lines - 1) : laid.lines);
   const detail = draw.detail
-    ? scene.add.text(laid.text.x, 0, draw.detail, textStyle(DETAIL_TYPE, surface.ink.hex)).setOrigin(0, 0)
+    ? scene.add.text(laid.text.x, 0, draw.detail, textStyle(detailType, surface.ink.hex)).setOrigin(0, 0)
     : null;
   if (detail) clipLine(detail, laid.text.width);
   const height = title.height + (detail ? detail.height : 0);

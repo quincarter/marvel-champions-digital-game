@@ -292,6 +292,8 @@ export interface BoardControllerHost {
   /** The scenario areas (The Collection) with a pile drawn, by name. */
   scenarioAreaStops?(): readonly string[];
   stripStops?(): readonly string[];
+  /** The full target panel covers the table, so nothing on it under the panel is a stop. */
+  targetPanelUp?(): boolean;
   pressStrip?(key: string): void;
   openScenarioArea?(name: string): void;
 }
@@ -881,6 +883,7 @@ export class BoardController {
 
   /** The strip's headings and chips that open an area's fan: a pick's target may be in there, the strip folded. */
   #areaStops(): readonly FocusTarget[] {
+    if (this.#host.targetPanelUp?.()) return [];
     return (this.#host.stripStops?.() ?? [])
       .filter((key) => key.startsWith("area:"))
       .map((key) => ({ kind: "strip" as const, key }));
