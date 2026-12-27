@@ -17,10 +17,7 @@ import type { Rect } from "../view/layout.js";
 import { textStyle } from "./theme.js";
 import { onTap } from "./tap.js";
 
-/** The strip's own fixed height — pinned at the very bottom, above nothing else. Tall enough for the step text to
- * wrap to three lines rather than being silently cut (found in browser verification: a two-line cap dropped the
- * tail of a step's own `short` copy with no ellipsis). */
-export const GUIDE_STRIP_HEIGHT = 72;
+export { GUIDE_STRIP_HEIGHT } from "../view/guide-strip-height.js";
 
 export interface GuideStripContent {
   /** The current step's own one-line text (`GuideControllerView.stripText`). */
