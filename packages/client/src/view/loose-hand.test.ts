@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fanCardAt, liftedRect, looseFan, tagLie, turnedBounds } from "./loose-hand.js";
+import { fanCardAt, liftedRect, looseFan, raisedHandTop, tagLie, turnedBounds } from "./loose-hand.js";
 import type { Rect } from "./layout.js";
 
 const AREAS: readonly Rect[] = [
@@ -99,5 +99,25 @@ describe("looseFan", () => {
     const [portrait, turned] = looseFan(AREAS[0]!, { count: 2, landscape: [false, true], scroll: false, hang: false });
     expect(turned!.width).toBeCloseTo(portrait!.height);
     expect(turned!.height).toBeCloseTo(portrait!.width);
+  });
+});
+
+describe("raisedHandTop", () => {
+  it("is as high as any card of any hand can be picked out to", () => {
+    for (const [screen, hand] of [
+      [900, { x: 200, y: 730, width: 1040, height: 170 }],
+      [1180, { x: 0, y: 880, width: 820, height: 200 }],
+    ] as const) {
+      const hang = hand.y + hand.height >= screen - 24;
+      const area = {
+        x: hand.x,
+        y: hand.y + 4,
+        width: hand.width,
+        height: (hang ? screen : hand.y + hand.height - 4) - hand.y - 4,
+      };
+      for (const count of [1, 4, 6, 12])
+        for (const card of looseFan(area, { count, scroll: false, hang }))
+          expect(card.raised.y).toBeGreaterThanOrEqual(raisedHandTop(hand, screen) - 0.01);
+    }
   });
 });

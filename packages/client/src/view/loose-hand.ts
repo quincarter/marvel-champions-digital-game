@@ -142,3 +142,18 @@ export function fanCardAt(cards: readonly FanCard[], x: number, y: number, lift:
   }
   return null;
 }
+
+/**
+ * The highest a picked-out card stands over a loose-cards table's hand zone (`scenes/board/hand.ts` fans it 4 px under
+ * the zone's top, its foot off the screen where the zone ends there): nothing to be read may lie under this.
+ */
+export function raisedHandTop(hand: Rect, screenHeight: number): number {
+  const hang = hand.y + hand.height >= screenHeight - 24;
+  const top = hand.y + 4;
+  const bottom = hang ? screenHeight : hand.y + hand.height - 4;
+  const [card] = looseFan(
+    { x: hand.x, y: top, width: hand.width, height: bottom - top },
+    { count: 1, scroll: false, hang },
+  );
+  return card ? card.raised.y : hand.y;
+}

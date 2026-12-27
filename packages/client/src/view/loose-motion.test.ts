@@ -322,5 +322,7 @@ describe("a hero's own card leaving its place", () => {
     const wide = { x: 0, y: 44, width: 257, height: 856 };
     expect(sideCardHeight(wide) * CARD_ASPECT).toBeLessThan(wide.width);
     expect(sideCardHeight({ x: 0, y: 44, width: 430, height: 229 })).toBe(229);
+    // A place shaped like the card itself keeps the card's own size, or a turning card would shrink as it sets off.
+    expect(sideCardHeight({ x: 0, y: 0, width: 220 * CARD_ASPECT, height: 220 })).toBe(220);
   });
 });
