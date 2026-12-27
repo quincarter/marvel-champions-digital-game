@@ -105,6 +105,22 @@ describe("PlayAreaScroll", () => {
     return row;
   };
 
+  test("the stick moves only the row the focused card is in, and every row with focus on none", () => {
+    const upper = new PlayAreaScroll(() => {});
+    settle(upper, 13);
+    const lower = upper.aside();
+    const row = playAreaRow(AREA, 13);
+    const theirs = ids(13).map((at) => `lower-${at}` as InstanceId);
+    lower.settle(AREA, theirs, row.slots, null, null);
+
+    upper.padScroll(40, theirs[2]!);
+    expect([upper.row.scrollX, lower.row.scrollX]).toEqual([0, 40]);
+    upper.padScroll(25, ids(13)[0]!);
+    expect([upper.row.scrollX, lower.row.scrollX]).toEqual([25, 40]);
+    upper.padScroll(10, null);
+    expect([upper.row.scrollX, lower.row.scrollX]).toEqual([35, 50]);
+  });
+
   test("a resumed game opens at the start of the row, and a row that fits cannot scroll", () => {
     const scroll = new PlayAreaScroll(() => {});
     settle(scroll, 13);

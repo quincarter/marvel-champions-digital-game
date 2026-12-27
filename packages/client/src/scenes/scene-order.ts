@@ -71,6 +71,8 @@ export const SCENE_ORDER: readonly string[] = [
   SCENES.setCards,
   SCENES.inspect,
   SCENES.villainPhase,
+  // Over the villain phase, whose pick it may put; under the pause, the piles and the rest that open over a decision.
+  SCENES.playSheet,
   SCENES.gameOver,
   SCENES.pause,
   SCENES.tableView,
@@ -208,6 +210,7 @@ const BOARD_SHEETS = [
   SCENES.pileView,
   SCENES.deckLeft,
   SCENES.schemeFan,
+  SCENES.playSheet,
 ];
 
 /** The pages that open over Pause and own the input while they are up (and the Board's own warnings). */

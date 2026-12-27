@@ -3,7 +3,8 @@
  * his allies and a row of supports in play at once, as a player reported doing (#659). For checking that a full
  * play area stays readable and every card in it can be reached.
  *
- * A state edit made once before the game starts (`DevStateHost`): his deck's cards become the ones in `FULL`.
+ * A state edit made once before the game starts (`DevStateHost`): his deck's cards become the ones in play.
+ * `&cards=25` puts the fixed table of 25 in `TWENTY_FIVE` down instead of the 30.
  */
 import type { AnyCard } from "@mc/content";
 import type { GameState, InstanceId } from "@mc/engine";
@@ -24,6 +25,17 @@ export const PLAY_AREA_FULL_CONFIG: SessionConfig = {
 
 /** Arc Reactor, Mark V Armor, Mark V Helmet, and two each of Powered Gauntlets and Rocket Boots. */
 const IRON_MAN_UPGRADES = ["01035", "01036", "01037", "01038", "01038", "01039", "01039"];
+
+/** Four allies, fourteen upgrades and seven supports, by name: the design's very full table. */
+export const TWENTY_FIVE: readonly string[] = [
+  // War Machine, Hawkeye, Vision, Mockingbird
+  ...["01030", "01066", "01068", "01083"],
+  ...IRON_MAN_UPGRADES,
+  // Endurance, three Tenacity, Enhanced Physique, Down Time, Deft Focus
+  ...["05023", "01093", "01093", "01093", "06034", "05033", "16024"],
+  // Pepper Potts, Stark Tower, The Triskelion, Avengers Tower, Avengers Mansion, Helicarrier, Quincarrier
+  ...["01033", "01034", "01073", "03024", "01091", "01092", "08023"],
+];
 
 /** The first `count` cards of a type that any hero can put in a deck, one of each name. */
 function anyDeckCards(type: AnyCard["type"], count: number): readonly string[] {
@@ -48,11 +60,10 @@ export function fullPlayArea(): readonly string[] {
 }
 
 /** The game before its first turn, with the cards already in play. */
-export async function playAreaFullState(): Promise<GameState> {
+export async function playAreaFullState(codes: readonly string[] = fullPlayArea()): Promise<GameState> {
   const probe = new SessionStore(new LocalEngineHost());
   await probe.start(PLAY_AREA_FULL_CONFIG);
   const game = probe.state.game!;
-  const codes = fullPlayArea();
   const cards = new Map(POOL_CARDS.map((card) => [card.id as string, card]));
   const seat = game.players[0]!;
   const played: readonly InstanceId[] = seat.deck.slice(0, codes.length);
@@ -78,8 +89,8 @@ export async function playAreaFullState(): Promise<GameState> {
   };
 }
 
-export async function startPlayAreaFullGame(): Promise<void> {
-  useDevHost(new DevStateHost(await playAreaFullState(), POOL_DEPS));
+export async function startPlayAreaFullGame(cards?: string | null): Promise<void> {
+  useDevHost(new DevStateHost(await playAreaFullState(cards === "25" ? TWENTY_FIVE : undefined), POOL_DEPS));
   const store = appSession().store;
   await store.start(PLAY_AREA_FULL_CONFIG);
   await nextTurn(store);

@@ -125,6 +125,26 @@ export interface LayoutShape {
 export const LAYOUT_PICTURE = { width: 120, height: 76 } as const;
 
 /**
+ * What draws a layout's own options on Table view and in Settings: a custom element the layout defines, which reads and
+ * writes what it shows itself. It raises `LAYOUT_OPTIONS_CHANGE` when its controls are not the ones they were, when it
+ * hides or shows itself (`hidden`: it then takes no room) and when it asks for the focus on one of them
+ * (`LayoutOptionsChange`), and keeps its own controls' presses to itself.
+ */
+export interface LayoutOptionsElement extends HTMLElement {
+  language: CardLanguage;
+  /** Before the `data-stop` key of each of its controls: the screen's way of telling its stops apart. */
+  stopPrefix: string;
+}
+
+/** Bubbles and composed: a screen showing a layout's options reads its focus stops afresh. */
+export const LAYOUT_OPTIONS_CHANGE = "mc-layout-options-change";
+
+export interface LayoutOptionsChange {
+  /** A stop the focus should move to once the screen has read the stops again. */
+  readonly focus?: string;
+}
+
+/**
  * One line of the list of layouts (`table-layouts/index.ts`). Whatever else a layout is known by, such as its name in
  * each language for the setting that picks one, belongs here too and not in `i18n/`, so removing it leaves nothing.
  */
@@ -138,4 +158,11 @@ export interface TableLayoutEntry {
   readonly picture: readonly LayoutShape[];
   /** Brings the layout's code in, so a player who never picks it never downloads it. */
   load(): Promise<TableLayout>;
+  /** Words Settings' search finds this layout's row by (its options' names, every language): searched, never drawn. */
+  readonly searchWords?: readonly string[];
+  /**
+   * Brings in what draws the layout's own options and returns what makes one. Left out: it has none. Only asked for on
+   * a screen that shows them.
+   */
+  loadOptions?(): Promise<() => LayoutOptionsElement>;
 }

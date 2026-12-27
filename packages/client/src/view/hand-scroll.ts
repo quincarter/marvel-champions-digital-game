@@ -118,6 +118,11 @@ export class HandScroll {
   /** The right stick: `scrollBy`, after ending any flick still carrying the row, as a wheel gesture does. */
   padScroll(delta: number): void {
     for (const row of this.#linked) row.padScroll(delta);
+    this.padScrollAlone(delta);
+  }
+
+  /** `padScroll` for this row and none linked to it: the stick moving the one row focus is in. */
+  padScrollAlone(delta: number): void {
     this.#momentum.stop();
     this.scrollBy(delta);
   }

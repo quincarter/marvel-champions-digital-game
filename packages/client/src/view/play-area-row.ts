@@ -238,6 +238,18 @@ export class PlayAreaScroll {
     return true;
   }
 
+  /** The right stick: moves the row card `focused` is in, or every row of the zone when focus is in none. */
+  padScroll(delta: number, focused: InstanceId | null): void {
+    const own = focused ? this.#rowOf(focused) : null;
+    if (own) own.row.padScrollAlone(delta);
+    else this.row.padScroll(delta);
+  }
+
+  #rowOf(id: InstanceId): PlayAreaScroll | null {
+    if (this.#aside?.has(id)) return this.#aside.#rowOf(id);
+    return this.#order.includes(id) ? this : null;
+  }
+
   /** Which of this draw's cards, in row order, are ready. Call after `settle`; a row that never calls it counts none. */
   setReady(ready: readonly (boolean | number)[]): void {
     this.#ready = ready;

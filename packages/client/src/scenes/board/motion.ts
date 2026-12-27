@@ -116,6 +116,7 @@ import { DRAW_SPREAD_MAX_MS, handArrivalsFrom, travelsFrom, type Travel } from "
 import { pileKey, type BoardFrame } from "./context.js";
 import { LossCalloutStrip } from "./loss-callout.js";
 import { TableChangeMotion } from "./table-change-motion.js";
+import { LooseMotion, type LooseLanding } from "./loose/motion.js";
 import { sameIdentity } from "../../view/table-changes.js";
 import { fillCardShape, strokeCardShape } from "../../ui/card-frame.js";
 
@@ -226,6 +227,8 @@ export class BoardMotion {
   readonly #loss: LossCalloutStrip;
   /** An attached card changing host, and a player card removed from the game (#1655, `./table-change-motion.ts`). */
   readonly #tables: TableChangeMotion;
+  /** A command's motion on a table of loose cards (`./loose/motion.ts`); idle on every other table. */
+  readonly loose: LooseMotion;
 
   /** The phase/round band, and the round-chip pop / toggle fade it also drives (`drawPhaseWipe`, `roundChipScale`, `toggleFadeAlpha`). */
   #phaseTransition: (WipeEntry & { readonly transition: PhaseTransition }) | null = null;
@@ -260,6 +263,28 @@ export class BoardMotion {
     this.#scene = scene;
     this.#loss = new LossCalloutStrip(scene);
     this.#tables = new TableChangeMotion(scene);
+    this.loose = new LooseMotion(scene, () => this.#settle());
+  }
+
+  /** Motion cut short: what was waiting for its hit is not played, the table already shows where it ends. */
+  #settle(): void {
+    const now = this.#scene.time.now;
+    const due = (startedAt: number): boolean => startedAt <= now;
+    this.#beats = this.#beats.filter((entry) => due(entry.startedAt));
+    for (const map of [this.#hpTicks, this.#threatTicks, this.#exhaustMotions, this.#statusClearFlashes])
+      for (const [id, entry] of map) if (!due(entry.startedAt)) map.delete(id);
+    for (const [id, startedAt] of this.#defeatFlashes) if (!due(startedAt)) this.#defeatFlashes.delete(id);
+    for (const [id, list] of this.#statusGhosts)
+      this.#statusGhosts.set(
+        id,
+        list.filter((entry) => due(entry.startedAt)),
+      );
+    for (const byStatus of this.#statusStamps.values())
+      for (const [status, startedAt] of byStatus) if (!due(startedAt)) byStatus.delete(status);
+    // Moves and draws still waiting for the hit never fly: a drawn card with no ghost in the air takes its slot.
+    this.#pendingMoves = [];
+    for (const id of this.#arriving.keys())
+      if (!this.#travels.some(({ travel }) => travel.instanceId === id)) this.#arriving.delete(id);
   }
 
   /** The hand-overs and removed-card reveals, for the Board to draw and for its debug hooks. */
@@ -366,6 +391,7 @@ export class BoardMotion {
     this.#millHover = null;
     this.#loss.reset();
     this.#tables.reset();
+    this.loose.reset();
     this.#phaseTransition = null;
     this.#landed = false;
     this.#wipeStart?.remove();
@@ -692,14 +718,20 @@ export class BoardMotion {
    * carries: the phase/round band, a status stamp or ghost, an exhaust turn,
    * an HP or threat count, a defeat flash.
    */
-  land(events: readonly GameEvent[], game?: GameState): void {
-    const now = this.#scene.time.now;
+  land(events: readonly GameEvent[], game?: GameState, loose: LooseLanding | null = null): void {
+    const landedAt = this.#scene.time.now;
+    const plan = game ? this.loose.land(events, game, loose) : null;
+    // What a card in motion changes is shown when it hits.
+    const now = landedAt + (plan?.releaseAt ?? 0);
     if (game) this.#loss.land(events, game);
     if (game) this.#tables.land(events, game);
-    this.#beats = beatsFrom(events).map((beat) => ({ beat, startedAt: now }));
+    this.#beats = beatsFrom(events)
+      .filter((beat) => !plan?.burst.has(beat.anchor) && !plan?.flown.has(beat.anchor))
+      .map((beat) => ({ beat, startedAt: now }));
     // A card passing from one character to another has its own, longer flight (`observeTable`), not the chip's travel.
     this.#pendingMoves = events.filter(
       (event) =>
+        !(event.type === "cardMoved" && plan?.flown.has(event.instanceId)) &&
         !(
           event.type === "cardMoved" &&
           event.from.kind === "attachment" &&
@@ -719,7 +751,7 @@ export class BoardMotion {
       this.#phaseTransition = {
         transition,
         caption: transition.caption,
-        startedAt: now + timing.delayMs,
+        startedAt: landedAt + timing.delayMs,
         holdMs: timing.holdMs,
         deferred: false,
         log,
@@ -762,6 +794,7 @@ export class BoardMotion {
     const startedAt = byStatus?.get(status);
     if (startedAt === undefined) return null;
     const elapsed = this.#scene.time.now - startedAt;
+    if (elapsed < 0) return null;
     if (elapsed >= motion.statusStampMs) {
       byStatus!.delete(status);
       return null;
@@ -777,11 +810,13 @@ export class BoardMotion {
     const now = this.#scene.time.now;
     const live = list.filter((ghost) => now - ghost.startedAt < motion.statusClearMs);
     if (live.length !== list.length) this.#statusGhosts.set(instanceId, live);
-    return live.map((ghost) => ({
-      status: ghost.status,
-      progress: clampedProgress(now - ghost.startedAt, motion.statusClearMs),
-      remainingMs: motion.statusClearMs - (now - ghost.startedAt),
-    }));
+    return live
+      .filter((ghost) => ghost.startedAt <= now)
+      .map((ghost) => ({
+        status: ghost.status,
+        progress: clampedProgress(now - ghost.startedAt, motion.statusClearMs),
+        remainingMs: motion.statusClearMs - (now - ghost.startedAt),
+      }));
   }
 
   /** The card's flash in the hue of a status card it just lost, if still running. */
@@ -790,6 +825,7 @@ export class BoardMotion {
     const entry = this.#statusClearFlashes.get(instanceId);
     if (!entry) return null;
     const elapsed = this.#scene.time.now - entry.startedAt;
+    if (elapsed < 0) return null;
     if (elapsed >= motion.statusClearMs) {
       this.#statusClearFlashes.delete(instanceId);
       return null;
@@ -807,6 +843,7 @@ export class BoardMotion {
     const entry = this.#exhaustMotions.get(instanceId);
     if (!entry) return null;
     const elapsed = this.#scene.time.now - entry.startedAt;
+    if (elapsed < 0) return null;
     if (elapsed >= motion.exhaustTurnMs) {
       this.#exhaustMotions.delete(instanceId);
       return null;
@@ -824,6 +861,7 @@ export class BoardMotion {
     const entry = this.#hpTicks.get(instanceId);
     if (!entry) return null;
     const elapsed = this.#scene.time.now - entry.startedAt;
+    if (elapsed < 0) return null;
     if (elapsed >= motion.damageMs) {
       this.#hpTicks.delete(instanceId);
       return null;
@@ -842,6 +880,7 @@ export class BoardMotion {
     if (startedAt === undefined) return null;
     const duration = motion.damageMs * 1.5;
     const elapsed = this.#scene.time.now - startedAt;
+    if (elapsed < 0) return null;
     if (elapsed >= duration) {
       this.#defeatFlashes.delete(instanceId);
       return null;
@@ -855,6 +894,7 @@ export class BoardMotion {
     const entry = this.#threatTicks.get(schemeInstanceId);
     if (!entry) return null;
     const elapsed = this.#scene.time.now - entry.startedAt;
+    if (elapsed < 0) return null;
     if (elapsed >= motion.threatMs) {
       this.#threatTicks.delete(schemeInstanceId);
       return null;
@@ -1133,7 +1173,8 @@ export class BoardMotion {
    * movement, a tab switch).
    */
   startTravels(previous: BoardFrame, current: BoardFrame, layout: BoardLayout): void {
-    if (this.#pendingMoves.length === 0) return;
+    // While the old table is still shown, what moved has nowhere new to land yet.
+    if (this.#pendingMoves.length === 0 || this.loose.holding) return;
     const events = this.#pendingMoves;
     this.#pendingMoves = [];
 
@@ -1189,7 +1230,7 @@ export class BoardMotion {
 
     this.#beats.forEach(({ beat, startedAt }, index) => {
       const rect = hitRects.get(beat.anchor);
-      if (!rect) return;
+      if (!rect || startedAt > now) return;
       const elapsed = now - startedAt;
       const remaining = lifetime - elapsed;
 

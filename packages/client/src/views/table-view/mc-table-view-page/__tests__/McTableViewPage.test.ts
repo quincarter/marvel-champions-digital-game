@@ -22,6 +22,7 @@ const model = (width: number, height: number): TableViewPageModel => ({
     { id: "one", name: "One", about: "First", picture: [], selected: true },
     { id: "two", name: "Two", about: "Second", picture: [], selected: false },
   ],
+  language: "en",
   note: null,
   doneLabel: "Done",
   doneGlyph: null,

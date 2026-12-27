@@ -84,6 +84,7 @@ const OWNS_INPUT = [
   SCENES.pileView,
   SCENES.deckLeft,
   SCENES.schemeFan,
+  SCENES.playSheet,
   SCENES.teamUpInfo,
   SCENES.evidence,
   SCENES.saveData,

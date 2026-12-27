@@ -7,6 +7,7 @@
  * through the controller.
  */
 
+import type { PlayGroup } from "../../view/play-sheet.js";
 import type { PlayAreaShuffle } from "../../view/play-area-shuffle.js";
 import type { DeckLeftTab } from "../../view/deck-left-model.js";
 import type { VillainHandTag } from "../../view/villain-hand-tags.js";
@@ -17,7 +18,7 @@ import type { CardArt } from "../../art/card-art.js";
 import type { GlyphHints } from "../../ui/glyph-hints.js";
 import type { McButton, McSelectionRing } from "../../ui/widgets.js";
 import type { Highlights } from "../../view/highlights.js";
-import type { BoardLayout, Rect } from "../../view/layout.js";
+import type { BoardLayout, FormFactor, Rect } from "../../view/layout.js";
 import type { BoardController } from "./controller.js";
 import type { HandScroll } from "./hand.js";
 import type { SchemeScrollState } from "./schemes.js";
@@ -63,6 +64,10 @@ export interface BoardFrame {
    * Null when no play area header is drawn.
    */
   readonly playAreaHeader: { right: number | null };
+  /** Cards lying under another in a stack, with the one on top: focus and scrolling go to that one. */
+  readonly stackedUnder: Map<InstanceId, InstanceId>;
+  /** Cards drawn only as a small picture in a group tile: a choice among them opens the sheet of cards in play. */
+  readonly tiled: Set<InstanceId>;
   /**
    * Each stat badge drawn this draw, by `${instanceId}:${label}` ("ATK", "SCH"): where the boost spotlight's number
    * lands (#1388).
@@ -156,6 +161,8 @@ export const emptyFrame = (): BoardFrame => ({
   focusRects: new Map(),
   readyTabs: new Map(),
   playAreaHeader: { right: null },
+  stackedUnder: new Map(),
+  tiled: new Set(),
   statRects: new Map(),
   sideStackTops: new Map(),
   pileRects: new Map(),
@@ -216,6 +223,8 @@ export interface BoardDrawContext {
   readonly standardZones: BoardLayout["zones"];
   /** The Card size setting's factor this draw was laid out at (1 at Fit to screen); the scheme rows grow with it. */
   readonly cardScale: number;
+  /** The window's kind (`view/layout.ts#formFactorFor`), scrolled table or not. */
+  readonly formFactor: FormFactor;
   /** The Large schemes setting: every scheme drawn as a large card, scrolling inside its own panel (`schemes.ts`). */
   readonly largeSchemes: boolean;
   /** The Stack schemes setting: the schemes stacked like a deck in their panel, fanned out on a tap (`schemes.ts`). */
@@ -298,6 +307,8 @@ export interface BoardDrawContext {
   dealtCaptionOf(ids: readonly InstanceId[]): string;
   /** Opens a card. `siblings` is the list ◂ ▸ steps through; without it, the hand when the card is in it. */
   inspect(id: InstanceId, siblings?: readonly InstanceId[]): void;
+  /** A group heading or tile of the loose cards' play area was pressed: every card in play, large. */
+  openPlaySheet?(group: PlayGroup): void;
   /** Fans a pile out (`scenes/pile-view.ts`): every card in it, most recent first. */
   openPile(name: string, ids: readonly InstanceId[]): void;
   /** Fans a scenario area out in the same overlay, newest first and marked with whose each card is. */

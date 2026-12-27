@@ -226,6 +226,15 @@ test("the play area's Sort button (#1584) is a stop after the table's cards, onl
   expect(route(false)).not.toContain("playAreaSort");
 });
 
+test("a table of loose cards gives each group heading a stop, in order, after the cards and before Sort", () => {
+  const order = focusOrder(
+    { kind: "idle", hand: [], table: [id("ally")], playGroups: ["ally", "upgrade"], playAreaSort: true },
+    marksWith([]),
+  );
+  const stops = order.map((target) => (target.kind === "playGroup" ? `group ${target.group}` : target.kind));
+  expect(stops.slice(0, 4)).toEqual(["card", "group ally", "group upgrade", "playAreaSort"]);
+});
+
 describe("the X picker's stops", () => {
   test("lead the paying route, before the sources", () => {
     const order = focusOrder({ kind: "paying", sources: [id("r1")], x: true }, marksWith(["attack"]));

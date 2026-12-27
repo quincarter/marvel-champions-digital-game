@@ -236,6 +236,11 @@ export interface BoardLayout {
   readonly prompt?: Rect;
   /** The strip along the foot of the screen that `LayoutOptions.villainFoot` keeps for the villain phase. */
   readonly villainFoot?: Rect;
+  /**
+   * Where the sheet of every card in play lies on a table of loose cards (`view/play-sheet.ts`): the player's own half.
+   * Absent: from their identity, play area and piles down to the foot of the screen.
+   */
+  readonly playSheet?: Rect;
 }
 
 /** The replay bar's own height (two rows of the phone's controls), and the room its one- or two-line banner takes. */

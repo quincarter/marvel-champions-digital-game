@@ -7,6 +7,7 @@
  * whenever the selection changes it asks the scene to redraw.
  */
 
+import type { PlayGroup } from "../../view/play-sheet.js";
 import { gameDeps } from "../../content/game-deps.js";
 import type { AbilityId } from "@mc/content";
 import type {
@@ -266,6 +267,9 @@ export interface BoardControllerHost {
    * it), and what Enter on it does (#876).
    */
   hasWatchStop?(): boolean;
+  /** The play area's group headings as drawn (a table of loose cards). */
+  playGroupStops?(): readonly PlayGroup[];
+  openPlaySheet?(group: PlayGroup): void;
   /** True while the play area draws its Sort button (#1584), and what Enter on it does. */
   hasPlayAreaSortStop?(): boolean;
   /** The identity whose "+N" is drawn, or null. */
@@ -673,6 +677,7 @@ export class BoardController {
         ...(this.#host.hasDiscardStop?.() ? { discard: true as const } : {}),
         ...(this.#host.hasVictoryDisplayStop?.() ? { victoryDisplay: true as const } : {}),
         scenarioAreas: this.#host.scenarioAreaStops?.() ?? [],
+        playGroups: this.#host.playGroupStops?.() ?? [],
         ...(this.#host.hasPlayAreaSortStop?.() ? { playAreaSort: true as const } : {}),
         ...(this.#host.identityNotesStop?.() ? { identityNotes: this.#host.identityNotesStop()! } : {}),
         ...(this.#host.hasHandSortStop?.() ? { handSort: true as const } : {}),
@@ -764,6 +769,10 @@ export class BoardController {
       return;
     }
     // The play area's order is only how this device lays out the table: it works on a read-only table too.
+    if (focus.kind === "playGroup") {
+      this.#host.openPlaySheet?.(focus.group);
+      return;
+    }
     if (focus.kind === "playAreaSort") {
       this.#host.stepPlayAreaOrder?.();
       return;

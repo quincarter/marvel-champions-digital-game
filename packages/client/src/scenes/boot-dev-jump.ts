@@ -1556,7 +1556,14 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   // `&fixture=play-area-full` (#659): Iron Man with 30 cards in play (`store/dev-play-area-full-game.ts`).
   if (screen === "board" && params.get("fixture") === "play-area-full") {
     const { startPlayAreaFullGame } = await import("../store/dev-play-area-full-game.js");
-    await startPlayAreaFullGame();
+    await startPlayAreaFullGame(params.get("cards"));
+    return { key: SCENES.board, data: {} };
+  }
+  // `&fixture=play-area-pick` (#659): the same table on Caught Off Guard's pick, or with
+  // `&from=defend` on the villain's attack before it (`store/dev-play-area-pick-game.ts`).
+  if (screen === "board" && params.get("fixture") === "play-area-pick") {
+    const { startPlayAreaPickGame } = await import("../store/dev-play-area-pick-game.js");
+    await startPlayAreaPickGame(params.get("cards"), params.get("from"));
     return { key: SCENES.board, data: {} };
   }
   if (screen === "board" && params.get("fixture") === "surge") {
