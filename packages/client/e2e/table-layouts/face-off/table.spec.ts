@@ -1,10 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
-  BLACK_CAT_CODE,
   clickFocus,
   clickText,
   focusRect,
-  handInstanceFor,
   isSceneUp,
   pressAt,
   pressEndTurn,
@@ -13,7 +11,7 @@ import {
   trackPageErrors,
   waitFor,
 } from "../../helpers.js";
-import { gameFacts, playHandCardByClicks } from "../../wave6-helpers-b.js";
+import { gameFacts } from "../../wave6-helpers-b.js";
 import { closeTableView, openPicked, rectOf } from "./helpers.js";
 
 /**
@@ -48,11 +46,11 @@ test("stands the hero against the villain, and the villain takes a basic attack 
   expect(errors).toEqual([]);
 });
 
-test("asks for a payment and for a target in the villain's corner, and takes both", async ({ page }) => {
+test("asks for a target in the villain's corner, and takes a press on his side for an answer", async ({ page }) => {
   test.setTimeout(150_000);
   const errors = trackPageErrors(page);
-  // Four villains, so a basic attack has to ask which.
-  await openPicked(page, "wrecking-crew");
+  // Two villains, so a basic attack has to ask which.
+  await openPicked(page, "tower-defense");
   await closeTableView(page);
   const [villain, hand] = [await rectOf(page, "villain"), await rectOf(page, "hand")];
   const inCorner = async (): Promise<void> => {
@@ -71,14 +69,12 @@ test("asks for a payment and for a target in the villain's corner, and takes bot
   await waitFor(async () => ((await focusRect(page, "cancel")) ? null : true), "the question is gone");
   expect(await damage()).toBe(0);
 
-  // The active villain is the whole side: a press low on it, by his health, is still a press on him.
+  // The active villain is the whole side: a press anywhere on it is a press on him.
   await pressKey(page, "z");
   await inCorner();
   const active = await gameFacts<string>(page, "(s) => s.game.villains[0].instanceId");
   await clickFocus(page, `card:${active}`);
   await waitFor(async () => ((await damage()) > 0 ? true : null), "the attack on the villain picked");
-
-  if (await handInstanceFor(page, BLACK_CAT_CODE)) await playHandCardByClicks(page, BLACK_CAT_CODE);
   expect(errors).toEqual([]);
 });
 

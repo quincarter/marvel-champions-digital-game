@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
-import { clickFocus, settle, zoneRect } from "../../helpers.js";
-import { declineMulligans, openApp, startGame, type Rect } from "../../wave6-helpers-b.js";
+import { clickFocus, hasText, isSceneUp, settle, zoneRect } from "../../helpers.js";
+import { answerChoice, declineMulligans, openApp, startGame, type Rect } from "../../wave6-helpers-b.js";
 
 export const LAYOUT = "face-off";
 
@@ -8,6 +8,9 @@ export const LAYOUT = "face-off";
 export async function openPicked(page: Page, scenarioId = "rhino"): Promise<void> {
   await openApp(page, "unlock=all");
   await startGame(page, { scenarioId, decks: ["core-spider-man-justice"], seed: 7 });
+  // A scenario's own setup question comes before the mulligan.
+  while ((await isSceneUp(page, "ChoiceOverlay")) && !(await hasText(page, "Mulligan", "ChoiceOverlay")))
+    await answerChoice(page);
   await declineMulligans(page);
   await settle(page);
   await clickFocus(page, "tableView");
