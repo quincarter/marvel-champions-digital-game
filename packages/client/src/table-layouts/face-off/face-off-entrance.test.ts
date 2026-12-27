@@ -1,0 +1,60 @@
+import { expect, it } from "vitest";
+import type Phaser from "phaser";
+import type { BoardLayout, Rect, TableSide } from "../../view/layout.js";
+import type { TablePart } from "../table-layout.js";
+import { ENTRANCE_MS, enterFaceOff } from "./face-off-entrance.js";
+
+const rect = (x: number): Rect => ({ x, y: 0, width: 300, height: 800 });
+const side = (x: number, edge: "left" | "right"): TableSide => ({
+  rect: rect(x),
+  info: rect(x),
+  lean: { edge, by: 50 },
+});
+const layout = {
+  viewport: { x: 0, y: 0, width: 1400, height: 800 },
+  sides: { hero: side(0, "right"), villain: side(1100, "left") },
+} as BoardLayout;
+
+function table() {
+  const objects = new Map<TablePart, { x: number; y: number; alpha: number; active: boolean }>(
+    (["me", "villain", "enemies", "hand"] as const).map((part) => [part, { x: 10, y: 20, alpha: 0.8, active: true }]),
+  );
+  let step = (_ms: number): void => {};
+  let removed = false;
+  const scene = {
+    tweens: {
+      addCounter: (config: { onUpdate: (tween: { getValue: () => number }) => void }) => {
+        step = (ms) => config.onUpdate({ getValue: () => ms });
+        return { remove: () => (removed = true) };
+      },
+    },
+  } as unknown as Phaser.Scene;
+  const parts = new Map(
+    [...objects].map(([part, object]) => [part, [object as unknown as Phaser.GameObjects.GameObject]]),
+  );
+  const end = enterFaceOff(scene, layout, parts);
+  return { at: (part: TablePart) => objects.get(part)!, step: (ms: number) => step(ms), end, removed: () => removed };
+}
+
+it("starts with both sides off their own edges and no card showing, and ends with everything in its place", () => {
+  const { at, step } = table();
+  expect(at("me").x + 300).toBeLessThan(0);
+  expect(at("villain").x + 1100).toBeGreaterThan(1400);
+  expect(at("enemies").alpha).toBe(0);
+  step(500);
+  expect(at("me").x).toBe(10);
+  expect(at("villain").x).toBe(10);
+  expect(at("hand").alpha).toBe(0);
+  step(ENTRANCE_MS);
+  for (const part of ["me", "villain", "enemies", "hand"] as const)
+    expect(at(part)).toMatchObject({ x: 10, y: 20, alpha: 0.8 });
+});
+
+it("puts everything in place at once when it is cut short", () => {
+  const { at, step, end, removed } = table();
+  step(200);
+  end();
+  expect(removed()).toBe(true);
+  expect(at("villain")).toMatchObject({ x: 10, y: 20, alpha: 0.8 });
+  expect(at("hand")).toMatchObject({ x: 10, y: 20, alpha: 0.8 });
+});

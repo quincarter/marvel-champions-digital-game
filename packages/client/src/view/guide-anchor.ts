@@ -145,7 +145,7 @@ function resolveZoneAnchor(id: string, viewport: Rect, layoutOptions: LayoutOpti
   const zoneName = ZONE_ID_TO_NAME[id];
   if (!zoneName) return null;
   const current = boardLayout(viewport, layoutOptions);
-  const currentRect = current.zones[zoneName];
+  const currentRect = (id === "villain" && current.sides?.villain.rect) || current.zones[zoneName];
   if (currentRect) return { rect: currentRect, tab: null };
   if (!current.tabbed) return null; // Not a tab problem — this form factor never shows the zone at all (e.g. `team` solo).
   const tab = ZONE_TAB[zoneName];

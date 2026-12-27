@@ -246,6 +246,7 @@ import { BoardTipMount } from "./board/tip-mount.js";
 import { setPeekBarGrowth } from "../view/peek-banner.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
 import { chooseTableLayout, currentTableLayout } from "../table-layouts/index.js";
+import type { TablePart } from "../table-layouts/table-layout.js";
 import { tableViewOffered } from "../view/table-view-model.js";
 import { TableSwap } from "./board/table-swap.js";
 import { museumGallery } from "./board/scenery/museum-mount.js";
@@ -717,7 +718,10 @@ export class BoardScene extends Phaser.Scene {
       this.#draw();
       return this.#layout;
     },
+    parts: () => this.#parts,
   });
+  /** What the last draw put on the table, piece by piece (`TableLayout.enter`). */
+  readonly #parts = new Map<TablePart, readonly Phaser.GameObjects.GameObject[]>();
   /** The target set a reveal last ran for, so a target prompt scrolls its first target into view once, not every draw. */
   #revealedTargets: string | null = null;
 
@@ -2776,6 +2780,12 @@ export class BoardScene extends Phaser.Scene {
     this.#scenery?.drawUnder(viewport, this.#drawnGame);
 
     const { zones } = layout;
+    this.#parts.clear();
+    const part = (name: TablePart, draw: () => void): void => {
+      const from = this.children.list.length;
+      draw();
+      this.#parts.set(name, this.children.list.slice(from));
+    };
     const drawTopBand = (): void => {
       this.#turnBandRect = null;
       // A line too narrow to draw reports no rect: none is left from an earlier draw for a sheet over the table to take.
@@ -2914,14 +2924,21 @@ export class BoardScene extends Phaser.Scene {
     const stripAreas = neutralOnTab ? model.scenarioPlayAreas.filter((area) => !area.neutral) : model.scenarioPlayAreas;
     const references = this.#referenceCards();
     const neutralTab = neutralOnTab && zones.threat ? splitNeutralTab(zones.threat) : null;
-    if (zones.threat) drawSchemes(ctx, neutralTab ? neutralTab.schemes : zones.threat, model);
-    if (neutralTab && neutralTab.area.height > 0)
-      drawScenarioPlayAreas(ctx, neutralTab.area, neutralAreas, references, "stack");
+    if (zones.threat) {
+      const threat = zones.threat;
+      part("threat", () => {
+        drawSchemes(ctx, neutralTab ? neutralTab.schemes : threat, model);
+        if (neutralTab && neutralTab.area.height > 0)
+          drawScenarioPlayAreas(ctx, neutralTab.area, neutralAreas, references, "stack");
+      });
+    }
     const missionSplit = zones.enemies
       ? splitMissionArea(zones.enemies, stripAreas.length > 0, { neutral: stripAreas.some((area) => area.neutral) })
       : { enemies: null, area: null };
-    if (missionSplit.enemies) drawEnemies(ctx, missionSplit.enemies, model);
-    if (missionSplit.area) drawScenarioPlayAreas(ctx, missionSplit.area, stripAreas, references);
+    part("enemies", () => {
+      if (missionSplit.enemies) drawEnemies(ctx, missionSplit.enemies, model);
+      if (missionSplit.area) drawScenarioPlayAreas(ctx, missionSplit.area, stripAreas, references);
+    });
     const setAside =
       model.setAside && zones.encounter
         ? splitSetAside(
@@ -2930,16 +2947,21 @@ export class BoardScene extends Phaser.Scene {
             setAsideFooterHeight(setAsideLines(model.setAside.count, model.setAside.names, zones.encounter.width)),
           )
         : null;
-    if (zones.encounter) drawEncounter(ctx, setAside?.encounter ?? zones.encounter, model, setAside?.footer ?? null);
+    const { encounter, me, playArea, team } = zones;
+    if (encounter)
+      part("encounter", () => drawEncounter(ctx, setAside?.encounter ?? encounter, model, setAside?.footer ?? null));
     // Always the wide panel: the identity's attachments only show as chips
     // beside its card, and a tall window can give this slot a card-like shape.
     const compactRow = layout.compactPlayerRow === true;
-    if (zones.me && compactRow) drawCompactIdentity(ctx, zones.me, model.me, this.#villainSeatNote);
-    else if (zones.me) drawCharacter(ctx, zones.me, model.me, { shape: "wide", playerId: model.perspectiveId });
-    // The facedown encounter cards dealt to you, tucked in the identity card's corner; after the panel, so the pile takes the pointer.
-    if (zones.me) drawDealtPile(ctx, zones.me, compactRow ? "compact" : "wide", model.perspectiveId, model.myDealt);
-    if (zones.playArea) drawPlayArea(ctx, zones.playArea, model, compactRow ? { compact: true } : {});
-    if (zones.team) drawTeam(ctx, zones.team, model);
+    if (me)
+      part("me", () => {
+        if (compactRow) drawCompactIdentity(ctx, me, model.me, this.#villainSeatNote);
+        else drawCharacter(ctx, me, model.me, { shape: "wide", playerId: model.perspectiveId });
+        // The facedown encounter cards dealt to you, tucked in the identity card's corner; after the panel, so the pile takes the pointer.
+        drawDealtPile(ctx, me, compactRow ? "compact" : "wide", model.perspectiveId, model.myDealt);
+      });
+    if (playArea) part("playArea", () => drawPlayArea(ctx, playArea, model, compactRow ? { compact: true } : {}));
+    if (team) part("team", () => drawTeam(ctx, team, model));
     this.#rowWheelRect = zones.playArea && this.#playAreaScroll.row.canScroll ? zones.playArea : null;
     if (scrolling) {
       this.#drawScrollBands(layout);
@@ -2947,8 +2969,8 @@ export class BoardScene extends Phaser.Scene {
     } else {
       setTapOccluders(this, []);
     }
-    drawHand(ctx, zones.hand, model);
-    drawActionBar(ctx, zones.actionBar, model);
+    part("hand", () => drawHand(ctx, zones.hand, model));
+    part("actionBar", () => drawActionBar(ctx, zones.actionBar, model));
     // After the pinned bands: on a scrolling table they run the full width of the screen, under the docked log.
     const sideRect = this.#sidePanelOpen() ? (zones.log ?? logDockRect(layout, logDockWidthFor(width))) : null;
     const logRect = this.#logOpen ? sideRect : null;

@@ -18,6 +18,8 @@ import {
   type TableSides,
 } from "../../view/layout.js";
 import type { PlacedZones, PlaceInput, TableLayout } from "../table-layout.js";
+import { enterFaceOff } from "./face-off-entrance.js";
+import { drawFaceOffField } from "./face-off-field.js";
 
 const clamp = (low: number, value: number, high: number): number => Math.round(Math.min(high, Math.max(low, value)));
 
@@ -43,6 +45,10 @@ export const faceOffLayout = (phone: TableLayout): TableLayout => ({
         return input.area.width < FACING_MIN_WIDTH ? uprightZones(input) : facingZones(input);
     }
   },
+  drawGround: drawFaceOffField,
+  // A phone comes in as the table it is given does.
+  enter: (scene, layout, parts) =>
+    layout.sides ? enterFaceOff(scene, layout, parts) : (phone.enter?.(scene, layout, parts) ?? (() => {})),
   // Neither side is below the other here, so there is no villain's half to cover.
   villainPhase(formFactor) {
     if (formFactor === "desktop" || formFactor === "tabletLandscape") return "beside";

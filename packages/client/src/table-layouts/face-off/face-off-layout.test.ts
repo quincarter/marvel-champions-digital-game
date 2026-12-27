@@ -13,6 +13,7 @@ import {
   type LayoutOptions,
   type Rect,
 } from "../../view/layout.js";
+import { resolveAnchor } from "../../view/guide-anchor.js";
 import { boardLayout } from "../board-layout.js";
 import { chooseTableLayout, DEFAULT_TABLE_LAYOUT_ID } from "../index.js";
 import { isPlayed, LAYOUT_CASES } from "../layout-cases.js";
@@ -134,4 +135,12 @@ it.each([
   const here = boardLayout(viewport, options);
   await chooseTableLayout(DEFAULT_TABLE_LAYOUT_ID);
   expect(here).toEqual(boardLayout(viewport, options));
+});
+
+it("points a lesson about the villain at his own side", () => {
+  const frame = { cardRects: new Map(), focusRects: new Map(), instanceOfCode: () => null };
+  const options: LayoutOptions = { playerCount: 1 };
+  expect(resolveAnchor({ kind: "zone", id: "villain" }, SCREENS.desktop, options, frame)?.rect).toEqual(
+    boardLayout(SCREENS.desktop, options).sides!.villain.rect,
+  );
 });

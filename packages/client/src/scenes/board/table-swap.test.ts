@@ -45,6 +45,7 @@ function table(reduced = false) {
       drawn.push(currentTableLayout());
       return {} as BoardLayout;
     },
+    parts: () => new Map(),
   });
   return { swap, scene, camera, drawn, pictures: () => frame.querySelectorAll("canvas").length - 1 };
 }
