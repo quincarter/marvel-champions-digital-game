@@ -148,6 +148,7 @@ import { replayCovers } from "../view/replay-cover.js";
 import { choicePeeking, noteTableLogShut, peekBanner, setPeekTableDock, setTableLogLine } from "../view/choice-peek.js";
 import {
   villainDockRects,
+  villainBandOptions,
   villainPanelOn,
   type VillainDockRects,
   type VillainDockRequest,
@@ -2455,7 +2456,7 @@ export class BoardScene extends Phaser.Scene {
    * past.
    */
   #tableInSight(): boolean {
-    const beside = this.#villainDock?.request === "rail" || this.#villainDock?.request === "peek";
+    const beside = this.#dockedClear() || this.#villainDock?.request === "peek";
     if (this.#choiceOpen || this.#walkthroughLaunching) return false;
     if (this.scene.isActive(SCENES.villainPhase) && !beside) return false;
     // Boost flips waiting for the phase to close cover nothing: only the spotlight itself does. The top bar's own
@@ -2698,9 +2699,7 @@ export class BoardScene extends Phaser.Scene {
         : this.#sidePanelOpen() && !isSmallScreen(formFactorFor(width, height))
           ? { villainDock: logDockWidthFor(width) }
           : {}),
-      ...(dock?.request === "band" && this.#dockShown.grow > 0
-        ? { villainBand: { tall: true, grow: this.#dockShown.grow } }
-        : {}),
+      ...(dock?.request === "band" ? villainBandOptions(viewport, this.#dockShown.grow) : {}),
       ...(cardScale > 1 ? { cardScale } : {}),
       ...(this.#reviewHandleShown() ? { reviewHandle: REVIEW_HANDLE_WIDTH } : {}),
       ...(this.#replayBarTop ? { replayBar: REPLAY_BAR_TOP_RESERVE } : {}),
@@ -4703,9 +4702,14 @@ export class BoardScene extends Phaser.Scene {
     );
   }
 
+  /** The villain phase is docked on ground of its own, with the whole table laid out clear of it. */
+  #dockedClear(): boolean {
+    return this.#villainDock?.request === "rail" || (this.#villainDock !== null && !!this.#layout?.villainFoot);
+  }
+
   /** Any overlay that owns the screen over the table. The docked villain phase leaves the table beside it live. */
   #overlayCoversTable(): boolean {
-    const docked = this.#villainDock?.request === "rail";
+    const docked = this.#dockedClear();
     return (
       (this.scene.isActive(SCENES.villainPhase) && !docked) ||
       this.#spotlightCovers() ||

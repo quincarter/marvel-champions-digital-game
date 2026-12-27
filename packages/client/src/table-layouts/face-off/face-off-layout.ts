@@ -43,6 +43,11 @@ export const faceOffLayout = (phone: TableLayout): TableLayout => ({
         return input.area.width < FACING_MIN_WIDTH ? uprightZones(input) : facingZones(input);
     }
   },
+  // Neither side is below the other here, so there is no villain's half to cover.
+  villainPhase(formFactor) {
+    if (formFactor === "desktop" || formFactor === "tabletLandscape") return "beside";
+    return formFactor === "tabletPortrait" ? "foot" : null;
+  },
 });
 
 /** The title bar spans the screen, whatever stands beside the table. */
@@ -153,6 +158,9 @@ function facingZones(input: PlaceInput): PlacedZones {
   };
 }
 
+/** The least the two faces, the schemes and two rows of cards need. */
+const UPRIGHT_MIN_HEIGHT = 460;
+
 function uprightZones(input: PlaceInput): PlacedZones {
   const { area, formFactor, options } = input;
   const gutter = GUTTER[formFactor];
@@ -160,13 +168,20 @@ function uprightZones(input: PlaceInput): PlacedZones {
   const chrome = chromeOf(input);
   const top = chrome.y + chrome.height + (options.replayBar ?? 0);
   const bottom = area.y + area.height;
-  const barHeight = options.replayBar ? 0 : actionBarHeight(area.width < FACING_MIN_WIDTH ? "phone" : formFactor);
+  // With the villain phase along the foot the bar only pays and says whose turn it is: one row.
+  const barHeight = options.villainFoot
+    ? actionBarHeight("desktop")
+    : options.replayBar
+      ? 0
+      : actionBarHeight(area.width < FACING_MIN_WIDTH ? "phone" : formFactor);
   const actionBar: Rect = { x: area.x, y: bottom - barHeight, width: area.width, height: barHeight };
   const handHeight = scaledHand(clamp(120, area.height * 0.17, 230), scaleOf(options), area.height, 0.24);
   const hand: Rect = { x: area.x, y: actionBar.y - handHeight, width: area.width, height: handHeight };
   const tableWindow: Rect = { x: area.x, y: top, width: area.width, height: hand.y - top };
 
-  const facesHeight = clamp(150, tableWindow.height * 0.29, 320);
+  // A tall villain phase under a full table leaves less than its cards can be read in: then it scrolls.
+  const tableHeight = Math.max(tableWindow.height, UPRIGHT_MIN_HEIGHT);
+  const facesHeight = clamp(150, tableHeight * 0.29, 320);
   const middle = area.x + Math.round(area.width / 2);
   const lean = Math.round(area.width * 0.055);
   const infoHeight = clamp(110, facesHeight * 0.62, 180);
@@ -178,9 +193,9 @@ function uprightZones(input: PlaceInput): PlacedZones {
   const left = area.x + gutter;
   const usable = area.width - gutter * 2;
   const schemesTop = top + facesHeight + gap;
-  const schemesHeight = clamp(64, tableWindow.height * 0.13, 130);
+  const schemesHeight = clamp(64, tableHeight * 0.13, 130);
   const cardsTop = schemesTop + schemesHeight + gap;
-  const cardsHeight = hand.y - gap - cardsTop;
+  const cardsHeight = top + tableHeight - gap - cardsTop;
   const half = Math.round((usable - gutter) / 2);
   const pileHeight = clamp(56, cardsHeight * 0.18, 96);
   const team = options.playerCount > 1;
@@ -217,7 +232,7 @@ function uprightZones(input: PlaceInput): PlacedZones {
       actionBar,
     },
     tableWindow,
-    contentHeight: tableWindow.height,
+    contentHeight: tableHeight,
     schemesAcross: true,
     sides: {
       hero: {

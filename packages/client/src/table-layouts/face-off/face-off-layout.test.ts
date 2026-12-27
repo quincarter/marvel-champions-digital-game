@@ -1,5 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { rectsOverlap, SCROLLING_ZONES, type LayoutOptions, type Rect } from "../../view/layout.js";
+import {
+  villainBandOptions,
+  villainDockRects,
+  villainPanelOn,
+  villainPresentationFor,
+} from "../../view/villain-dock.js";
+import {
+  formFactorFor,
+  rectsOverlap,
+  scrollLayout,
+  SCROLLING_ZONES,
+  type LayoutOptions,
+  type Rect,
+} from "../../view/layout.js";
 import { boardLayout } from "../board-layout.js";
 import { chooseTableLayout, DEFAULT_TABLE_LAYOUT_ID } from "../index.js";
 import { isPlayed, LAYOUT_CASES } from "../layout-cases.js";
@@ -20,6 +33,13 @@ beforeEach(async () => {
 });
 afterEach(() => chooseTableLayout(DEFAULT_TABLE_LAYOUT_ID));
 
+/** The phase docks along the foot on an upright tablet alone. */
+const CASES: Readonly<Record<string, LayoutOptions>> = {
+  ...LAYOUT_CASES,
+  "villain foot": { playerCount: 1, villainFoot: 354 },
+  "tall villain foot": { playerCount: 4, villainFoot: 500, chromeExtra: 44 },
+};
+
 const inside = (inner: Rect, outer: Rect): boolean =>
   inner.x >= outer.x - 1 &&
   inner.y >= outer.y - 1 &&
@@ -27,18 +47,23 @@ const inside = (inner: Rect, outer: Rect): boolean =>
   inner.y + inner.height <= outer.y + outer.height + 1;
 
 describe.each(Object.entries(SCREENS))("on a %s", (_screen, viewport) => {
-  it.each(Object.entries(LAYOUT_CASES))("gives everything room of its own: %s", (_name, options: LayoutOptions) => {
+  it.each(Object.entries(CASES))("gives everything room of its own: %s", (_name, options: LayoutOptions) => {
     const layout = boardLayout(viewport, options);
     if (!isPlayed(layout.formFactor, options)) return;
-    const { zones, sides, basics } = layout;
+    if (options.villainFoot && layout.formFactor !== "tabletPortrait") return;
+    const { zones, sides, basics, villainFoot } = layout;
     const { me: _side, ...rest } = zones;
     const parts: [string, Rect][] = [
       ...Object.entries(rest).flatMap(([name, rect]): [string, Rect][] =>
-        rect && rect.height > 0 ? [[name, rect]] : [],
+        // What scrolls goes under the hand and the bar, which are pinned.
+        rect && rect.height > 0 && !(layout.maxScroll > 0 && ["hand", "actionBar"].includes(name))
+          ? [[name, rect]]
+          : [],
       ),
       ["hero numbers", sides!.hero.info],
       ["villain numbers", sides!.villain.info],
       ...(basics ? [["basic powers", basics] as [string, Rect]] : []),
+      ...(villainFoot && layout.maxScroll === 0 ? [["villain phase", villainFoot] as [string, Rect]] : []),
     ];
     for (const [name, rect] of parts) {
       expect(inside(rect, viewport), `${name} is on the screen`).toBe(true);
@@ -62,6 +87,43 @@ describe.each(Object.entries(SCREENS))("on a %s", (_screen, viewport) => {
   it("keeps the table still at larger cards, whose rows scroll instead", () => {
     expect(boardLayout(viewport, { playerCount: 1, cardScale: 1.5 }).maxScroll).toBe(0);
   });
+});
+
+describe("the villain phase", () => {
+  const shapeOn = ({ width, height }: Rect) =>
+    villainPresentationFor({
+      formFactor: formFactorFor(width, height),
+      dockTable: true,
+      recap: false,
+      peeking: false,
+    });
+
+  it("docks beside the table on a wide screen and along the foot of an upright tablet, clear of every card", () => {
+    for (const name of ["desktop", "sideways tablet"] as const) expect(shapeOn(SCREENS[name])).toBe("rail");
+    const upright = SCREENS["upright tablet"];
+    expect(shapeOn(upright)).toBe("band");
+    const low = boardLayout(upright, { playerCount: 1, ...villainBandOptions(upright, 0) });
+    const tall = boardLayout(upright, { playerCount: 1, ...villainBandOptions(upright, 1) });
+    const panel = villainDockRects("band", low, 0).panel!;
+    expect(panel.y + panel.height).toBe(upright.height);
+    expect(panel.y).toBe(low.zones.actionBar.y + low.zones.actionBar.height);
+    expect(villainPanelOn("band", upright, { playerCount: 1 }, 0, 0)).toEqual(tall.villainFoot);
+    expect(tall.villainFoot!.height).toBeGreaterThan(panel.height);
+  });
+
+  it("leaves a phone the panel it has", () => {
+    expect(shapeOn(screen(375, 667))).toBe("tab");
+    expect(shapeOn(screen(860, 360))).toBe("full");
+  });
+});
+
+it("scrolls both sides with the cards when a tall villain phase leaves too little room", () => {
+  const layout = boardLayout(SCREENS["small upright tablet"], CASES["tall villain foot"]!);
+  expect(layout.maxScroll).toBeGreaterThan(0);
+  const down = scrollLayout(layout, 40);
+  expect(down.sides!.hero.rect).toEqual(down.zones.me);
+  expect(down.sides!.villain.info.y).toBe(layout.sides!.villain.info.y - 40);
+  expect(down.zones.enemies!.y).toBe(layout.zones.enemies!.y - 40);
 });
 
 it.each([

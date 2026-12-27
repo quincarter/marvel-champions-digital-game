@@ -39,13 +39,14 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
   // real, full-width `viewport`; every other zone gets the inset one.
   const railed = options.guideRail ? insetForRail(viewport, options.guideRail) : viewport;
   const area = options.villainDock ? insetForRail(railed, { side: "right", width: options.villainDock }) : railed;
+  const foot = options.villainFoot ?? 0;
   const smallScreen = isSmallScreen(formFactor);
   const { activeTab, ...rest } = options;
   const panelOpen = smallScreen && activeTab === "log";
   const placed = table.place({
     formFactor,
     viewport,
-    area,
+    area: foot > 0 ? { ...area, height: area.height - foot } : area,
     options: activeTab && activeTab !== "log" ? { ...rest, activeTab } : rest,
   });
   const { tableWindow } = placed;
@@ -66,6 +67,7 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
     maxScroll: Math.max(0, contentHeight - tableWindow.height),
     scrollY: 0,
     ...(placed.compactPlayerRow ? { compactPlayerRow: true } : {}),
+    ...(foot > 0 ? { villainFoot: { ...area, y: area.y + area.height - foot, height: foot } } : {}),
     ...(placed.schemesAcross ? { schemesAcross: true } : {}),
     // Drawn with `me` and `enemies`, which an open log on a small screen takes the place of.
     ...(placed.sides && !panelOpen ? { sides: placed.sides } : {}),

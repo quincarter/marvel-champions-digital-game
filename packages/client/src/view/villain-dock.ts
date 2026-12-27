@@ -7,6 +7,8 @@
  *  - **rail** (desktop, D1/D2): the phase docks on the right, under the chrome band; the table and hand lay themselves
  *    out in what is left (`LayoutOptions.villainDock`).
  *  - **band** (tablet landscape, T1): the phase takes the villain band; the hero, play area and hand stay below.
+ *    A table may ask for the rail there too, or for this same band along the foot of the screen
+ *    (`TableLayout.villainPhase`): it is the table's to say where your side is.
  *  - **tab** (phone and tablet portrait, P1/P2/T2): the phase takes everything between the chrome and the hand, and its
  *    own buttons sit where the action bar is, at the thumb.
  *  - **peek** (P3): the player looks at the table while the phase waits; the phase keeps only a banner over the action
@@ -19,7 +21,15 @@
  * into them.
  */
 import { boardLayout } from "../table-layouts/board-layout.js";
-import { scrollLayout, type BoardLayout, type FormFactor, type LayoutOptions, type Rect } from "./layout.js";
+import { currentTableLayout } from "../table-layouts/index.js";
+import {
+  formFactorFor,
+  scrollLayout,
+  type BoardLayout,
+  type FormFactor,
+  type LayoutOptions,
+  type Rect,
+} from "./layout.js";
 
 export type VillainDockKind = "rail" | "band" | "tab" | "peek" | "full";
 
@@ -38,6 +48,8 @@ export interface VillainPresentationInput {
 
 export function villainPresentationFor(input: VillainPresentationInput): VillainDockKind {
   if (input.recap || !input.dockTable) return "full";
+  const asked = currentTableLayout().villainPhase?.(input.formFactor) ?? null;
+  if (asked) return asked === "beside" ? "rail" : "band";
   switch (input.formFactor) {
     case "desktop":
       return "rail";
@@ -49,6 +61,15 @@ export function villainPresentationFor(input: VillainPresentationInput): Villain
     default:
       return "full";
   }
+}
+
+/** What the band, `grow` (0..1) of the way to tall, asks of the table on this screen. */
+export function villainBandOptions(viewport: Rect, grow: number): Pick<LayoutOptions, "villainBand" | "villainFoot"> {
+  if (currentTableLayout().villainPhase?.(formFactorFor(viewport.width, viewport.height)) !== "foot")
+    return grow > 0 ? { villainBand: { tall: true, grow } } : {};
+  const low = Math.min(360, Math.max(270, viewport.height * 0.3));
+  const tall = Math.min(540, Math.max(400, viewport.height * 0.45));
+  return { villainFoot: Math.round(low + (tall - low) * grow) };
 }
 
 /** The docked rail's width on desktop: about a third of the screen, as D1 draws it, within readable bounds. */
@@ -118,6 +139,7 @@ export function villainDockRects(
         peekArea: null,
       };
     case "band": {
+      if (layout.villainFoot) return { panel: layout.villainFoot, footer: null, peekArea: null };
       // Down to the player band: the hero and the play area are what the player answers with.
       const playerTop = Math.min(zones.me?.y ?? bottom, zones.playArea?.y ?? bottom, hand.y);
       const left = Math.min(zones.me?.x ?? viewport.x, hand.x);
@@ -155,11 +177,11 @@ export function villainDockRects(
 export function villainPanelOn(
   request: "rail" | "band",
   viewport: Rect,
-  { villainDock: _dock, villainBand: _band, ...options }: LayoutOptions,
+  { villainDock: _dock, villainBand: _band, villainFoot: _foot, ...options }: LayoutOptions,
   scrollY: number,
   dockWidth: number,
 ): Rect | null {
-  const shape = request === "rail" ? { villainDock: dockWidth } : { villainBand: { tall: true } };
+  const shape = request === "rail" ? { villainDock: dockWidth } : villainBandOptions(viewport, 1);
   return villainDockRects(request, scrollLayout(boardLayout(viewport, { ...options, ...shape }), scrollY), dockWidth)
     .panel;
 }
