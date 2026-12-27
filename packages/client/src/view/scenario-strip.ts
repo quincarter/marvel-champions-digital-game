@@ -72,10 +72,14 @@ export function foldRows(width: number, count: number): { readonly columns: numb
   return { columns, height: rows * FOLD_HEIGHT + (rows - 1) * FOLD_GAP };
 }
 
+const foldRowsIn = (height: number): number => Math.max(1, Math.floor((height + FOLD_GAP) / (FOLD_HEIGHT + FOLD_GAP)));
+
 export function foldLayout(rect: Rect, count: number): readonly Rect[] {
-  const { columns, height } = foldRows(rect.width, count);
+  // Never more rows than the rect holds: past that the chips are narrower, not higher.
+  const columns = Math.max(foldRows(rect.width, count).columns, Math.ceil(count / foldRowsIn(rect.height)));
+  const rows = Math.ceil(count / columns);
   const width = Math.floor((rect.width - (columns - 1) * FOLD_GAP) / columns);
-  const top = rect.y + rect.height - height;
+  const top = rect.y + rect.height - (rows * (FOLD_HEIGHT + FOLD_GAP) - FOLD_GAP);
   return Array.from({ length: count }, (_unused, index) => ({
     x: rect.x + (index % columns) * (width + FOLD_GAP),
     y: top + Math.floor(index / columns) * (FOLD_HEIGHT + FOLD_GAP),
@@ -86,8 +90,7 @@ export function foldLayout(rect: Rect, count: number): readonly Rect[] {
 
 /** For schemes in one low row: the chips stand folded at its end, in as many columns as its height needs. */
 export function stripAtEnd(zone: Rect, chips: number): { readonly schemes: Rect; readonly strip: Rect } {
-  const rows = Math.max(1, Math.floor((zone.height + FOLD_GAP) / (FOLD_HEIGHT + FOLD_GAP)));
-  const columns = Math.max(1, Math.ceil(chips / rows));
+  const columns = Math.max(1, Math.ceil(chips / foldRowsIn(zone.height)));
   // Past half the row the chips share what there is: every scheme has to stay in sight.
   const width = Math.min(columns * (FOLD_WIDTH + FOLD_GAP) - FOLD_GAP, Math.floor(zone.width / 2));
   const x = zone.x + zone.width - width;

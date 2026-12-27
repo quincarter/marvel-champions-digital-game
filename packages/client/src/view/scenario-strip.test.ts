@@ -109,5 +109,6 @@ it("folds the strip into the end of a low row, leaving the schemes at least half
     expect(schemes.width).toBeGreaterThan(row.width * 0.45);
     expect(schemes.x + schemes.width).toBeLessThan(strip.x);
     expect(strip.x + strip.width).toBe(row.x + row.width);
+    for (const chip of foldLayout(strip, chips)) expect(inside(row, chip)).toBe(true);
   }
 });

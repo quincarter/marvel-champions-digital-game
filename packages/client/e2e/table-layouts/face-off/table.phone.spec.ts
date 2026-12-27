@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { focusRect, settle, trackPageErrors, waitFor, zoneRect } from "../../helpers.js";
-import { gameFacts, type Rect } from "../../wave6-helpers-b.js";
-import { cast, centre, expectOnScreen } from "../shared.js";
-import { closeTableView, openPicked, rectOf } from "./helpers.js";
+import { gameFacts, openApp, type Rect } from "../../wave6-helpers-b.js";
+import { cast, centre, expectOnScreen, stops } from "../shared.js";
+import { closeTableView, keepLayout, openPicked, rectOf } from "./helpers.js";
 
 const ZONES = ["threat", "enemies", "encounter", "playArea", "hand", "actionBar"] as const;
 
@@ -51,5 +51,27 @@ test("a phone shows both faces and the whole table at once, upright and sideways
   const flip = centre((await focusRect(page, "basic:changeForm"))!);
   await page.touchscreen.tap(flip.x, flip.y);
   await waitFor(async () => ((await form()) === before ? null : true), "the hero changed form");
+  expect(errors).toEqual([]);
+});
+
+test("a card attached to a villain who is a whole side has a tile, with every engaged minion in sight", async ({
+  page,
+}) => {
+  const errors = trackPageErrors(page);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await keepLayout(page);
+  await openApp(page, "screen=board&unlock=all&fixture=klaw-attachment", { landing: "Board" });
+  await settle(page);
+  const { villain } = await cast(page);
+  const attached = await gameFacts<string[]>(page, `(s) => s.game.instances["${villain}"].attachments`);
+  expect(attached.length).toBeGreaterThan(0);
+  const enemies = await rectOf(page, "enemies");
+  for (const id of attached) {
+    const card = await waitFor(() => focusRect(page, `card:${id}`), "the attached card");
+    expectOnScreen(page, card, "the attached card");
+    expect(over(card, enemies)).toBe(true);
+  }
+  const cards = (await stops(page)).filter(([key, at]) => key.startsWith("card:") && over(at, enemies));
+  expect(cards).toHaveLength(5 + attached.length);
   expect(errors).toEqual([]);
 });

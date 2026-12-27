@@ -115,11 +115,27 @@ function enemyColumn(rect: Rect, enemies: number, extras: number): EnemyTiles {
   const extraRows = Math.ceil(extras / perRow(SMALL_TILE.minWidth));
   const wanted = enemyRows * (MINION_TILE.minHeight + TILE_GAP);
   const spare = rect.height - wanted;
-  const folded = extras > 1 && spare < extraRows * (least + TILE_GAP) - TILE_GAP;
-  const share = enemies === 0 ? 1 : folded ? 0 : extraRows / (extraRows + enemyRows * 1.3);
+  const full = extraRows * (least + TILE_GAP) - TILE_GAP;
+  const folded = extras > 1 && spare < full;
+  // Their share of the height, or what holds every one of them: these tiles do not scroll.
+  const share =
+    enemies === 0 ? 1 : folded ? 0 : Math.max(full / rect.height, extraRows / (extraRows + enemyRows * 1.3));
   const height = Math.round(Math.min(rect.height, Math.max(least, Math.min(spare, rect.height * share))));
   const upper: Rect = { ...rect, height: Math.max(0, rect.height - height - TILE_GAP) };
   const rows = tileGrid(upper, enemies, MINION_TILE);
+  if (rows.scrolls) {
+    // Every engaged enemy stays in sight where one grid holds them with what else is his.
+    const shown = folded ? 1 : extras;
+    const all = tileGrid(rect, enemies + shown, { ...MINION_TILE, minWidth: SMALL_TILE.minWidth });
+    const others = all.slots.slice(enemies);
+    if (!all.scrolls)
+      return {
+        extras: others[0]!,
+        extraTiles: folded ? [] : others,
+        enemies: rect,
+        rows: { ...all, slots: all.slots.slice(0, enemies) },
+      };
+  }
   // Right under the enemies, wherever they end.
   const end = Math.max(rect.y, ...rows.slots.map((slot) => slot.y + slot.height + TILE_GAP));
   const y = enemies === 0 ? rect.y : Math.min(end, rect.y + rect.height - height);
@@ -165,6 +181,8 @@ export function enemyTiles(rect: Rect, enemies: number, extras: number, apart = 
 export interface SchemeTiles {
   readonly mains: TileRows;
   readonly sides: TileRows;
+  /** Too many main schemes to show whole: all the schemes lie in one row, mains first, which scrolls. */
+  readonly together?: TileRows;
   /** The rooms the two rows lie in. */
   readonly mainArea: Rect;
   readonly sideArea: Rect;
@@ -176,15 +194,21 @@ const MAIN_SHARE = 1.8;
 
 /** All in one row: the main scheme widest and always in sight, the side schemes after it. */
 function schemesInRow(rect: Rect, mains: number, sides: number): SchemeTiles {
-  const least = mains * (MAIN_SCHEME_TILE.minWidth + TILE_GAP) - TILE_GAP;
+  // Several share the row before one of them is out of sight.
+  const smallest = SIDE_SCHEME_TILE.minWidth;
+  const mostMains = rect.width - (sides === 0 ? 0 : smallest + TILE_GAP);
+  const each = Math.floor((mostMains + TILE_GAP) / mains) - TILE_GAP;
+  const main = { ...MAIN_SCHEME_TILE, minWidth: Math.max(smallest, Math.min(MAIN_SCHEME_TILE.minWidth, each)) };
+  const least = mains * (main.minWidth + TILE_GAP) - TILE_GAP;
   const share = (rect.width - TILE_GAP) * ((mains * MAIN_SHARE) / (mains * MAIN_SHARE + sides));
-  const width = sides === 0 ? rect.width : Math.round(Math.min(rect.width * 0.7, Math.max(least, share)));
+  const width = sides === 0 ? rect.width : Math.round(Math.max(least, Math.min(rect.width * 0.7, share)));
   const mainArea: Rect = { ...rect, width };
   const x = rect.x + width + TILE_GAP;
   const sideArea: Rect = { ...rect, x, width: Math.max(0, rect.x + rect.width - x) };
   return {
-    mains: tileRows(mainArea, mains, MAIN_SCHEME_TILE, 1),
+    mains: tileRows(mainArea, mains, main, 1),
     sides: tileRows(sideArea, sides, SIDE_SCHEME_TILE, 1),
+    ...(each < smallest ? { together: tileRows(rect, mains + sides, SIDE_SCHEME_TILE, 1) } : {}),
     mainArea,
     sideArea,
   };
@@ -283,8 +307,13 @@ export function apartPlaces(
   const tall = Math.round(Math.max(least, Math.min(height * 0.65, height * share)));
   const upper: Rect = { ...room, height: tall };
   // The rest starts where the allies end: a few of them do not fill their share.
-  const under = Math.max(...tileGrid(upper, allies, ALLY_TILE).slots.map((slot) => slot.y + slot.height)) + TILE_GAP;
-  return { allies: upper, rest: { ...room, y: under, height: room.y + height - under }, controls };
+  const allyFoot = Math.max(...tileGrid(upper, allies, ALLY_TILE).slots.map((slot) => slot.y + slot.height));
+  const under = allyFoot + TILE_GAP;
+  return {
+    allies: { ...upper, height: allyFoot - room.y },
+    rest: { ...room, y: under, height: room.y + height - under },
+    controls,
+  };
 }
 
 export type RestTiles =

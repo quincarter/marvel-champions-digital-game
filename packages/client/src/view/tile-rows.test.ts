@@ -91,6 +91,42 @@ describe("tiles in a column beside the villain's", () => {
     expect(at.sides.scrolls).toBe(true);
     expect(rectsOverlap(at.mainArea, at.sideArea)).toBe(false);
   });
+
+  it.each([
+    [2, 0],
+    [2, 3],
+    [4, 0],
+    [4, 3],
+  ])("keeps %i main schemes with %i side schemes in the row, or has them all scroll", (mains, sides) => {
+    for (const width of [204, 363, 400]) {
+      const row: Rect = { x: 6, y: 190, width, height: 50 };
+      const at = schemeTiles(row, mains, sides, true);
+      if (at.together) {
+        expect(at.together.slots).toHaveLength(mains + sides);
+        expect(at.together.scrolls).toBe(true);
+        continue;
+      }
+      for (const slot of at.mains.slots) expect(inside(slot, at.mainArea)).toBe(true);
+      expect(inside(at.mainArea, row)).toBe(true);
+    }
+  });
+
+  it("keeps five enemies in sight with a card attached to the villain on a small phone", () => {
+    const area: Rect = { x: 193, y: 316, width: 176, height: 152 };
+    const at = enemyTiles(area, 5, 1, true);
+    expect(at.rows.scrolls).toBe(false);
+    expect(at.extraTiles).toHaveLength(1);
+    expect(apart([...at.rows.slots, ...at.extraTiles])).toBe(true);
+  });
+
+  it("never draws one of the villain's other cards off his column", () => {
+    for (const height of [120, 194, 260])
+      for (let enemies = 1; enemies <= 7; enemies++)
+        for (let extras = 1; extras <= 14; extras++) {
+          const area: Rect = { x: 200, y: 300, width: 180, height };
+          for (const slot of enemyTiles(area, enemies, extras, true).extraTiles) expect(inside(slot, area)).toBe(true);
+        }
+  });
 });
 
 describe("what a picture tile says", () => {

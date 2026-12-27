@@ -34,8 +34,9 @@ export function drawFaceOffField(scene: Phaser.Scene, layout: BoardLayout, area:
   };
   g.fillStyle(surface.ink.hex, 1).fillRect(area.x, area.y, area.width, area.height);
   // An open log on a small screen takes the sides away; the field stays under the hand. Sides that share the top of an
-  // upright table are wide and low.
-  const facing = !!sides && sides.villain.rect.height > sides.villain.rect.width;
+  // upright table end over its cards.
+  const foot = sides ? sides.villain.rect.y + sides.villain.rect.height : 0;
+  const facing = !!zones.enemies && foot > zones.enemies.y;
   // Side by side each half is its owner's color; facing across the field the villain's cards are the upper band.
   const edge = facing ? between(blue, red) : null;
   across(start, middle, viewport.y, viewport.height, blue, edge ?? blue, facing ? 0.4 : 0.3);
@@ -44,7 +45,7 @@ export function drawFaceOffField(scene: Phaser.Scene, layout: BoardLayout, area:
   // On a table that scrolls the bands move with their cards, and what is asked for is only the pinned strips over them.
   if (!facing || layout.scrollY > 0) return;
   const band = (rect: Rect | null, color: number, leansIn: "top" | "foot"): void => {
-    if (!rect) return;
+    if (!rect || !sides) return;
     const left = sides.hero.rect.x + sides.hero.rect.width - sides.hero.lean.by * 0.7;
     const right = sides.villain.rect.x + sides.villain.lean.by * 0.7;
     const cut = (right - left) * 0.03;

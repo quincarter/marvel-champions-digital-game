@@ -10,6 +10,7 @@ const PHONES: readonly (readonly [string, number, number])[] = [
   ["iPhone SE sideways", 667, 375],
   ["Pixel", 412, 924],
   ["Pixel sideways", 924, 412],
+  ["Pixel in a browser, sideways", 860, 360],
   ["iPhone Pro Max", 440, 956],
   ["iPhone Pro Max sideways", 956, 440],
 ];
@@ -31,6 +32,10 @@ describe.each(PHONES)("both faces on a phone: %s", (_name, width, height) => {
     ...Object.entries(LAYOUT_CASES).filter(([, options]) => isPlayed(formFactorFor(width, height), options)),
     ["villain phase", { playerCount: 1, villainFoot: width > height ? 89 : 158 }],
     ["villain phase over a team", { playerCount: 4, villainFoot: width > height ? 89 : 158 }],
+    [
+      "villain phase opened to read, under a turn row",
+      { playerCount: 4, chromeExtra: 44, villainFoot: width > height ? 140 : 192 },
+    ],
     ["villain phase opened to read", { playerCount: 4, villainFoot: width > height ? 140 : 192 }],
   ];
 

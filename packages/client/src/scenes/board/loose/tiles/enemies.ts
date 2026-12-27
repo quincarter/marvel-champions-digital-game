@@ -63,7 +63,10 @@ export function drawTileEnemies(
   const enemies = [...others, ...model.minions.map((minion) => tile(minion))];
   const game = appSession().store.state.game;
   const extras = [
-    ...(active?.attachments ?? []).map((chip) => told(attachmentPanel(chip, isOwed(ctx, chip)), active!.instanceId)),
+    // Those on a villain who is a side of the table lie here too: his side draws none (`side-panel.ts`).
+    ...(model.villain?.attachments ?? []).map((chip) =>
+      told(attachmentPanel(chip, isOwed(ctx, chip)), model.villain!.instanceId),
+    ),
     ...model.environments.map((one) => told(environmentPanel(one, shownName(game, one.instanceId, one.name)))),
   ];
 

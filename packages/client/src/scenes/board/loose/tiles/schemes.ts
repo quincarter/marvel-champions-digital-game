@@ -57,15 +57,16 @@ function drawTiles(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across:
     at.width >= WORDS.width && at.height >= WORDS.height
       ? drawSchemeTile(rowCtx, at, scheme)
       : drawSmallScheme(rowCtx, at, scheme);
+  const strip = (area: Rect, schemes: readonly SchemePanel[], slots: readonly Rect[]): void =>
+    drawStripAcross(ctx, area, schemes, slots, (rowCtx, at, index) => paint(rowCtx, at, schemes[index]!), {
+      x: area.x - 4,
+      y: area.y - 4,
+      width: area.width + 8,
+      height: area.height + 8,
+    });
+  if (layout.together) return strip(rect, [...mains, ...sides], layout.together.slots);
   mains.forEach((scheme, index) => paint(ctx, layout.mains.slots[index]!, scheme));
-  if (sides.length === 0) return;
-  const { sideArea: area } = layout;
-  drawStripAcross(ctx, area, sides, layout.sides.slots, (rowCtx, at, index) => paint(rowCtx, at, sides[index]!), {
-    x: area.x - 4,
-    y: area.y - 4,
-    width: area.width + 8,
-    height: area.height + 8,
-  });
+  if (sides.length > 0) strip(layout.sideArea, sides, layout.sides.slots);
 }
 
 /** A scheme too small for lines of words: its art, icons on plates, its name and its threat. */

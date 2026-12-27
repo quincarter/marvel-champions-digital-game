@@ -14,13 +14,18 @@ const GAP = 6;
 const BAR = { upright: 56, sideways: 52 } as const;
 const TEAM_ROW = 52;
 /** The piles' column at its narrowest and widest, and the width of two side by side. */
-const PILES = { min: 44, max: 60, beside: 92 } as const;
+const PILES = { min: 44, max: 60, beside: 92, shared: 60 } as const;
 /** Squeezed under this by a villain phase that asks something, or by banners, an upright table scrolls. */
 const TABLE_FLOOR = 290;
 
 /** Sideways: what the schemes and two rows of cards take before the hand gives up height, and its least. */
 const ROWS_KEEP = GAP * 4 + 40 + 88;
 const HAND_KEEP = 52;
+/** The least height of a row of cards. With less for each of the two, both players' cards share one. */
+const CARD_ROW = 42;
+/** What the schemes and that one row take before the hand gives up more yet. */
+const SHARED_KEEP = GAP * 3 + 40 + CARD_ROW;
+const HAND_LEAST = 38;
 /** With less for those three than this, a team has no row to itself. */
 const ROWS_BESIDE = 146;
 
@@ -149,7 +154,8 @@ function sideways({ area, viewport, options }: PlaceInput): PlacedZones {
   const usualHand = clamp(66, viewport.height * 0.21, 96);
   // It gives way, down to its cards' names, to the rows an open villain phase or a turn banner squeezes.
   const spare = bottom - top - ROWS_KEEP;
-  const handHeight = Math.max(HAND_KEEP, Math.min(scaledHand(usualHand, scaleOf(options), area.height, 0.28), spare));
+  const handLeast = clamp(HAND_LEAST, bottom - top - SHARED_KEEP, HAND_KEEP);
+  const handHeight = Math.max(handLeast, Math.min(scaledHand(usualHand, scaleOf(options), area.height, 0.28), spare));
   const hand: Rect = {
     x: handLeft,
     y: bottom - handHeight,
@@ -167,12 +173,17 @@ function sideways({ area, viewport, options }: PlaceInput): PlacedZones {
   const rows = room - teamRoom;
   const schemes = beside ? clamp(40, rows - 88, TEAM_ROW) : clamp(40, rows * 0.23, 80);
   const schemesWidth = beside ? Math.round(field * 0.52) : field;
-  const enemyRow = Math.round((rows - schemes) / 2);
-  const playerRow = rows - schemes - enemyRow;
+  // A turn banner over an open villain phase: the villain's cards on his side of one row, yours on yours.
+  const shared = rows - schemes < CARD_ROW * 2;
+  const enemyRow = shared ? rows - schemes + GAP : Math.round((rows - schemes) / 2);
+  const playerRow = shared ? enemyRow : rows - schemes - enemyRow;
   const enemyTop = rowsTop + schemes + GAP;
-  const playerTop = enemyTop + enemyRow + GAP;
+  const playerTop = shared ? enemyTop : enemyTop + enemyRow + GAP;
+  const own = shared ? Math.round(field * 0.55) : field;
+  const enemyLeft = shared ? fieldLeft + own + GAP : fieldLeft;
+  const enemyWidth = right - sideWidth - 4 - enemyLeft;
   // Too low for two on top of each other, they stand side by side.
-  const pileWidth = enemyRow < 58 ? PILES.beside : clamp(PILES.min, field * 0.11, PILES.max);
+  const pileWidth = shared ? PILES.shared : enemyRow < 58 ? PILES.beside : clamp(PILES.min, field * 0.11, PILES.max);
 
   const infoFoot = bottom - strip - 6;
   const infoHeight = clamp(84, (infoFoot - top) * 0.5, 150);
@@ -211,11 +222,11 @@ function sideways({ area, viewport, options }: PlaceInput): PlacedZones {
       me: heroRect,
       villain: villainRect,
       threat: { x: fieldLeft, y: rowsTop, width: schemesWidth, height: schemes },
-      encounter: { x: fieldLeft, y: enemyTop, width: pileWidth, height: enemyRow },
-      enemies: { x: fieldLeft + pileWidth + GAP, y: enemyTop, width: field - pileWidth - GAP, height: enemyRow },
-      playArea: { x: fieldLeft, y: playerTop, width: field, height: playerRow },
+      encounter: { x: enemyLeft, y: enemyTop, width: pileWidth, height: enemyRow },
+      enemies: { x: enemyLeft + pileWidth + GAP, y: enemyTop, width: enemyWidth - pileWidth - GAP, height: enemyRow },
+      playArea: { x: fieldLeft, y: playerTop, width: own, height: playerRow },
       // Across the field from the encounter piles, so the two are never taken for each other.
-      myPiles: { x: fieldLeft + field - pileWidth, y: playerTop, width: pileWidth, height: playerRow },
+      myPiles: { x: fieldLeft + own - pileWidth, y: playerTop, width: pileWidth, height: playerRow },
       hand,
       actionBar,
     },
