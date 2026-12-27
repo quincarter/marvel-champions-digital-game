@@ -132,7 +132,7 @@ export class TableViewOverlay extends Phaser.Scene {
       title: t("tableView.title"),
       layoutTitle: t("tableView.layout"),
       choices: layoutChoicesOf(appSession().settings),
-      problem: this.#pick.problem ?? (classicOnly ? t("tableView.classicOnly") : null),
+      note: this.#pick.problem ?? (classicOnly ? t("tableView.classicOnly") : null),
       doneLabel: !this.#fromPause
         ? t("tableView.done")
         : t(fit.panel === "side" ? "tableView.backToMenu" : "tableView.back"),

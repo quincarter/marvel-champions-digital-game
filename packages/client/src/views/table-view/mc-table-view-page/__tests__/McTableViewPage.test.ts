@@ -22,7 +22,7 @@ const model = (width: number, height: number): TableViewPageModel => ({
     { id: "one", name: "One", about: "First", picture: [], selected: true },
     { id: "two", name: "Two", about: "Second", picture: [], selected: false },
   ],
-  problem: null,
+  note: null,
   doneLabel: "Done",
   doneGlyph: null,
   allSettingsLabel: "All display settings",
@@ -84,7 +84,7 @@ describe("mc-table-view-page", () => {
 
   it("says under the tiles that a pick could not be loaded", async () => {
     const el = await mount();
-    el.model = { ...model(1440, 900), problem: "Pick it again." };
+    el.model = { ...model(1440, 900), note: "Pick it again." };
     await el.updateComplete;
     expect(part(el, "[role='status']")!.textContent).toBe("Pick it again.");
   });
