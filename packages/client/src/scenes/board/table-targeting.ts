@@ -336,8 +336,14 @@ export function drawTableTargeting(
   const shownPart = (id: InstanceId) => (plan.hiddenByTable?.(id) ? undefined : rectOf(id));
   const place = (): void => {
     const lit = panel.options.map((option) => option.instanceId);
-    const holes = (aimed ? [...lit, panel.source.instanceId] : lit).flatMap((id) => {
-      const at = plan.placeOf ? shownPart(id) : rectOf(id);
+    // The arrow of a row that has more to offer past its edge stays lit with them.
+    const edges = [...ctx.frame.rowEdges.values()].filter(({ ids }) =>
+      ids.some((id) => lit.includes(id) && !plan.hiddenByTable?.(id)),
+    );
+    const cards = (aimed ? [...lit, panel.source.instanceId] : lit).map((id) =>
+      plan.placeOf ? shownPart(id) : rectOf(id),
+    );
+    const holes = [...cards, ...edges.map(({ rect: edge }) => edge)].flatMap((at) => {
       return at
         ? [
             {

@@ -187,8 +187,7 @@ export function openCardStrip(ctx: BoardDrawContext, scroll: PlayAreaScroll, sur
         clipToViewport([container], clip);
       };
       place(drawnAt);
-      const slots = items.map((item) => item.slot);
-      const hint = drawChevrons(ctx, row, area, slots, drawnAt, options.chevrons);
+      const hint = drawChevrons(ctx, row, area, items, drawnAt, options.chevrons);
       row.attach((scrollX) => {
         container.setX(drawnAt - scrollX);
         place(scrollX);
@@ -217,10 +216,11 @@ function drawChevrons(
   ctx: BoardDrawContext,
   row: HandScroll,
   area: Rect,
-  slots: readonly Rect[],
+  items: readonly StripItem[],
   scrollX: number,
   { key, look, height = area.height, ready, outOfSight }: ChevronOptions,
 ): (scrollX: number) => void {
+  const slots = items.map((item) => item.slot);
   const talliesAt: ((at: number) => { readonly left: EdgeTally; readonly right: EdgeTally }) | null = outOfSight
     ? (at) => cardsOutOfView(area, slots, outOfSight.ready, at, outOfSight.cards)
     : ready
@@ -313,7 +313,18 @@ function drawChevrons(
       word?.setVisible(wordShown);
       const said = tagged && count ? (stacked ? count.text : count.text.replace(/[‹›]/, "")) : null;
       drawnTag?.(side, said === null ? null : wordShown ? `${said} ${word.text}` : said);
-      if (!shown) continue;
+      if (!shown) {
+        ctx.frame.rowEdges.delete(`${key}:${direction}`);
+        continue;
+      }
+      ctx.frame.rowEdges.set(`${key}:${direction}`, {
+        rect: { x, y: area.y, width: band, height },
+        ids: items
+          .filter(({ slot }) =>
+            direction < 0 ? slot.x - at < area.x - 0.5 : slot.x + slot.width - at > area.x + area.width + 0.5,
+          )
+          .map((item) => item.id),
+      });
       // Solid, so the arrow reads over any card picture.
       if (solid) g.fillStyle(surface.ink.hex, 0.85).fillRect(x, area.y, band, height);
       else

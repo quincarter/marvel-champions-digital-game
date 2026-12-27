@@ -123,6 +123,8 @@ export interface BoardFrame {
   readonly handTurns: Map<InstanceId, { readonly rect: Rect; readonly angle: number }>;
   /** The small-screen hand's clipped strip this draw (empty elsewhere): where a hand card shows and takes presses. */
   readonly handStrip: Rect[];
+  /** The arrow on each edge of a scrolling row, while it shows, and the cards it leads to. */
+  readonly rowEdges: Map<string, { readonly rect: Rect; readonly ids: readonly InstanceId[] }>;
   /**
    * The hand cards' tags this draw, then the layer they were moved into (one at most) once the hand is drawn: the
    * focus ring on a hand card goes just under it, so a tag on the card's top edge reads over the ring (#1126).
@@ -204,6 +206,7 @@ export const emptyFrame = (): BoardFrame => ({
   pileRects: new Map(),
   handTurns: new Map(),
   handStrip: [],
+  rowEdges: new Map(),
   handTags: [],
   handTagLayer: [],
   facedownHovers: [],
