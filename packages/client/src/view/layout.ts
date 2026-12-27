@@ -216,6 +216,12 @@ export interface BoardLayout {
    */
   readonly looseCards?: boolean;
   /**
+   * With `looseCards`, for a screen too small for whole cards: every character, scheme and card in play is a tile of its
+   * picture with its numbers over it (`scenes/board/loose/tiles/`). `playArea` then reaches over the whole of the
+   * player's cards, with `me` and `myPiles` standing in its corners.
+   */
+  readonly pictureTiles?: boolean;
+  /**
    * Your identity and the villain each drawn as a side of the table. `enemies` then holds the rest of the villain's
    * cards (minions, environments, what is attached to the villain, any further villains). Absent: both are panels in
    * `me` and `enemies`.

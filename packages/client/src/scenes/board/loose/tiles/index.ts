@@ -1,0 +1,15 @@
+/** A table of loose cards on a screen too small for whole ones (`BoardLayout.pictureTiles`): each is a tile of its picture. */
+
+import type { ZoneDrawers } from "../../zone-drawers.js";
+import { LOOSE_DRAWERS } from "../index.js";
+import { drawTileEnemies } from "./enemies.js";
+import { drawTileIdentity, drawTilePlayArea } from "./hero.js";
+import { drawTileSchemes } from "./schemes.js";
+
+export const TILE_DRAWERS: ZoneDrawers = {
+  ...LOOSE_DRAWERS,
+  schemes: drawTileSchemes,
+  enemies: drawTileEnemies,
+  identity: drawTileIdentity,
+  playArea: drawTilePlayArea,
+};

@@ -2,14 +2,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import { formFactorFor, rectsOverlap, type LayoutOptions, type Rect } from "../../view/layout.js";
 import { transportLayout } from "../../view/replay-transport-model.js";
 import { boardLayout } from "../board-layout.js";
-import { chooseTableLayout, currentTableLayout, DEFAULT_TABLE_LAYOUT_ID } from "../index.js";
+import { chooseTableLayout, DEFAULT_TABLE_LAYOUT_ID } from "../index.js";
 import { isPlayed, LAYOUT_CASES } from "../layout-cases.js";
 import type { PlaceInput } from "../table-layout.js";
 import { playmatLayout } from "./playmat-layout.js";
 import { matRects } from "./playmat-zones.js";
 
-const onPhone = currentTableLayout();
-const playmat = playmatLayout(onPhone);
+const playmat = playmatLayout();
 
 const SCREENS: readonly (readonly [string, number, number])[] = [
   ["desktop", 1440, 900],
@@ -104,14 +103,6 @@ it("gives a scenario's own area room under the enemies on an upright tablet, and
   // A mission area's strip is 150 tall at the least, and the enemies keep the row they had above it.
   expect(mission.zones.enemies!.height - plain.zones.enemies!.height).toBeGreaterThanOrEqual(150);
   expect(mission.contentHeight).toBeGreaterThan(mission.tableWindow.height);
-});
-
-it.each([
-  ["upright", 375, 667],
-  ["sideways", 860, 360],
-])("leaves a phone held %s to the layout it is handed", (_way, width, height) => {
-  const input = inputFor(width, height, { playerCount: 2 });
-  expect(playmat.place(input)).toEqual(onPhone.place(input));
 });
 
 it.each([

@@ -90,6 +90,10 @@ const FAN_HEADROOM = 4;
  * higher than the hand zone, so nothing above the row is clear of it. The cards get the caption row's height back.
  */
 const FAN_COLUMN = 96;
+/** On a phone the cards need that width more: the button says what it does and not the order it is in. */
+const PHONE_COLUMN = { width: 52, under: 500 } as const;
+const isPhoneHand = (rect: Rect): boolean => rect.width < PHONE_COLUMN.under;
+const fanColumn = (rect: Rect): number => (isPhoneHand(rect) ? PHONE_COLUMN.width : FAN_COLUMN);
 
 /** The fanned card each hand last scrolled into view for focus. */
 const revealedFor = new WeakMap<HandScroll, InstanceId | null>();
@@ -220,11 +224,11 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
     }
   }
 
-  const left = column ? FAN_COLUMN + 8 : 10;
+  const left = column ? fanColumn(rect) + (isPhoneHand(rect) ? 2 : 8) : 10;
   const inner: Rect = {
     x: rect.x + left,
     y: top,
-    width: rect.width - left - 10,
+    width: rect.width - left - (column && isPhoneHand(rect) ? 2 : 10),
     height: rect.y + rect.height - top - 8,
   };
   if (model.handHidden) {
@@ -464,7 +468,8 @@ function drawHandSort(
 function drawHandColumn(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
   const { scene, smallScreen } = ctx;
   const x = rect.x + 6;
-  const width = FAN_COLUMN - 6;
+  const phone = isPhoneHand(rect);
+  const width = fanColumn(rect) - 6;
   const words = model.handHidden
     ? t(model.handHiddenByPeril ? "hand.hiddenPeril" : "hand.hidden", { count: model.handLimit })
     : t("board.hand.caption", { limit: model.handLimit, size: model.myHandSize });
@@ -473,13 +478,15 @@ function drawHandColumn(ctx: BoardDrawContext, rect: Rect, model: BoardModel): v
   let y = caption.y + caption.height + 6;
   if (!model.handHidden && model.hand.length >= 2) {
     const order = appSession().settings.handOrder;
-    const chip: Rect = { x, y, width, height: 32 };
+    const chip: Rect = { x, y, width, height: phone ? 38 : 32 };
     const button = new McButton(scene, {
       kind: "secondary",
       // On two lines, what it does over the order it shows.
-      label: t("board.playArea.sort", {
-        order: t(order === "played" ? "board.hand.sort.played" : `board.playArea.sort.${order}`),
-      }).replace(": ", ":\n"),
+      label: phone
+        ? t("board.hand.sortShort")
+        : t("board.playArea.sort", {
+            order: t(order === "played" ? "board.hand.sort.played" : `board.playArea.sort.${order}`),
+          }).replace(": ", ":\n"),
       type: typeRole.label,
       rect: chip,
       onClick: ctx.stepHandOrder,

@@ -86,6 +86,8 @@ describe.each(TABLE_LAYOUTS.map((listed) => listed.id))("what the shared table c
   });
 
   it.each(Object.entries(LAYOUT_CASES))("has a place for every zone a lesson points at: %s", async (_name, options) => {
+    // No lesson runs in a replay (`BoardScene`'s `#syncGuide`).
+    if (options.replayBar) return;
     await chooseTableLayout(id);
     const frame = { cardRects: new Map(), focusRects: new Map(), instanceOfCode: () => null };
     for (const screen of [...SMALL, DESKTOP]) {

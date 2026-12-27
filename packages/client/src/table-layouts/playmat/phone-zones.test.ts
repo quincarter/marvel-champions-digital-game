@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { formFactorFor, rectsOverlap, type LayoutOptions, type Rect } from "../../view/layout.js";
+import { isPlayed, LAYOUT_CASES } from "../layout-cases.js";
+import type { PlaceInput } from "../table-layout.js";
+import { playPlaces } from "../../view/tile-rows.js";
+import { playmatLayout } from "./playmat-layout.js";
+
+const playmat = playmatLayout();
+const PHONES: readonly (readonly [string, number, number])[] = [
+  ["iPhone SE", 375, 667],
+  ["iPhone SE sideways", 667, 375],
+  ["Pixel", 412, 924],
+  ["Pixel sideways", 924, 412],
+  ["iPhone Pro Max", 440, 956],
+  ["iPhone Pro Max sideways", 956, 440],
+];
+
+function inputFor(width: number, height: number, { activeTab: _tab, ...options }: LayoutOptions): PlaceInput {
+  const viewport: Rect = { x: 0, y: 0, width, height };
+  return { formFactor: formFactorFor(width, height), viewport, area: viewport, options };
+}
+
+describe.each(PHONES)("the two mats on a phone: %s", (_name, width, height) => {
+  const cases = Object.entries(LAYOUT_CASES).filter(([, options]) => isPlayed(formFactorFor(width, height), options));
+
+  it.each(cases)("shows every zone at once, none over another: %s", (_case, options) => {
+    const at = playmat.place(inputFor(width, height, options));
+    const { chrome, tabs, playArea, me, myPiles, hand, actionBar, team, threat, villain, enemies, encounter } =
+      at.zones;
+    expect(tabs).toBeNull();
+    const own = playPlaces(playArea!, me!, myPiles!);
+    const table = { threat, villain, enemies, encounter, me, allies: own.allies, rest: own.rest, myPiles, team };
+    const zones = Object.entries(table).filter((zone): zone is [string, Rect] => zone[1] !== null);
+    zones.forEach(([name, rect], index) => {
+      expect(rect.width, name).toBeGreaterThan(36);
+      expect(rect.height, name).toBeGreaterThan(36);
+      expect(rect.x, name).toBeGreaterThanOrEqual(0);
+      expect(rect.x + rect.width, name).toBeLessThanOrEqual(width);
+      expect(rect.y, name).toBeGreaterThanOrEqual(chrome.y + chrome.height);
+      expect(rect.y + rect.height - at.tableWindow.y, name).toBeLessThanOrEqual(at.contentHeight);
+      for (const [other, against] of zones.slice(index + 1))
+        expect(rectsOverlap(rect, against), `${name} over ${other}`).toBe(false);
+    });
+    const pinned = [hand, actionBar, ...(at.basics ? [at.basics] : [])].filter((rect) => rect.height > 0);
+    pinned.forEach((rect, index) => {
+      expect(rect.y + rect.height).toBeLessThanOrEqual(height);
+      for (const against of pinned.slice(index + 1)) expect(rectsOverlap(rect, against)).toBe(false);
+    });
+  });
+
+  it("stands on one screen in a game of one player, with nothing to scroll", () => {
+    const at = playmat.place(inputFor(width, height, { playerCount: 1 }));
+    expect(at.contentHeight).toBeLessThanOrEqual(at.tableWindow.height + 1);
+  });
+});

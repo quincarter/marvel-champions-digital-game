@@ -239,9 +239,21 @@ export function skewPath(g: Phaser.GameObjects.Graphics, rect: Rect, middle: num
 }
 
 /** The threat bar at the foot of `rect`, with its count in the Threat bar setting's style, sliding on a change. */
-function drawThreatBar(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, dim: number): void {
-  const { scene, threatMeterStyle: style } = ctx;
-  const meter = looseMeterRect(rect);
+const drawThreatBar = (ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, dim: number): void =>
+  drawThreatBarIn(ctx, looseMeterRect(rect), scheme, dim, ctx.threatMeterStyle);
+
+/** A bar narrower than this has room for the count and not for the word after it. */
+const WORDED_BAR = 100;
+
+/** The bar in `meter`. */
+export function drawThreatBarIn(
+  ctx: BoardDrawContext,
+  meter: Rect,
+  scheme: SchemePanel,
+  dim: number,
+  style: BoardDrawContext["threatMeterStyle"],
+): void {
+  const { scene } = ctx;
   const g = scene.add.graphics();
   // `paintThreatMeter` words, styles and places the count; its square bar goes to a graphics nothing shows.
   const unseen = scene.make.graphics({}, false);
@@ -253,6 +265,10 @@ function drawThreatBar(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, d
   const fill = looseBarFill(scheme);
   const paint = (threat: number): void => {
     paintThreatMeter(unseen, count, meter, scheme, threat, dim, null, meter.height < 20 ? 11 : 14, style);
+    if (meter.width < WORDED_BAR) {
+      const now = Math.round(threat);
+      count.setText(scheme.target === null ? `${now}` : `${now} / ${scheme.target}`).setFontSize(12);
+    }
     const { bar, countBox } = threatMeterLayout(meter, style, count.width + 10);
     const middle = bar.y + bar.height / 2;
     g.clear();
@@ -398,7 +414,7 @@ function drawLooseStack(ctx: BoardDrawContext, rect: Rect, all: readonly SchemeP
  * under Large schemes, and where the art cannot be told from the text (a pack's own card, or one not printed sideways).
  * Returns the width that leaves for the name, the lines and the bar.
  */
-function drawTilePicture(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, dim: number): number {
+export function drawTilePicture(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, dim: number): number {
   const { scene } = ctx;
   const under = scene.add.graphics();
   under.fillStyle(surface.ink.hex, 0.45 * dim).fillRect(rect.x, rect.y + 4, rect.width, rect.height);
@@ -527,7 +543,7 @@ function drawMoreLine(
 }
 
 /** One tile of the row: its picture, then its lines at the top, its name lower left and its bar along the foot. */
-function drawSchemeTile(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel): void {
+export function drawSchemeTile(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel): void {
   const { scene } = ctx;
   const id = scheme.instanceId;
   const selection = ctx.controller.selection;

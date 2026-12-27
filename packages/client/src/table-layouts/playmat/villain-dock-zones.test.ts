@@ -7,7 +7,7 @@ import { currentTableLayout, DEFAULT_TABLE_LAYOUT_ID, useTableLayout } from "../
 import { playmatLayout } from "./playmat-layout.js";
 
 const onPhone = currentTableLayout();
-const playmat = playmatLayout(onPhone);
+const playmat = playmatLayout();
 
 // The last number is the least a mat's card may be: 120 px, but 100 on the smallest upright tablet, where the short
 // dock leaves no more without making the table scroll.

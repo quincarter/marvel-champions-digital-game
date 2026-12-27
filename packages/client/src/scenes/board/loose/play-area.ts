@@ -51,7 +51,7 @@ const PILE_GAP = 6;
 /** The name over an ally's tile, whose cropped picture loses the card's own. */
 const NAME_BAND = 18;
 
-const GROUP_NAMES = {
+export const GROUP_NAMES = {
   ally: "board.playGroup.ally",
   support: "board.playGroup.support",
   upgrade: "board.playGroup.upgrade",
@@ -62,7 +62,7 @@ const GROUP_NAMES = {
 type Groups = ReadonlyMap<PlayGroup, readonly CharacterPanel[]>;
 
 /** A card in play with the copies that lie under it. */
-interface Stack {
+export interface Stack {
   readonly front: CharacterPanel;
   readonly under: readonly CharacterPanel[];
   readonly ready: number;
@@ -86,7 +86,7 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, model: Boar
       groups: held,
       cardScale: ctx.cardScale,
       standard: standard ? { ...area, height: standard.height - 4 } : undefined,
-      fold: !choosingAmong(ctx, model),
+      fold: !choosingAmong(ctx, model.myPlayArea),
       portrait: ctx.formFactor === "tabletPortrait",
     });
   const under = (x: number, width: number): Rect => ({ x, y: rect.y + 2, width, height: rect.height - 4 });
@@ -122,24 +122,24 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, model: Boar
 }
 
 /** Whether the game is asking to choose among these cards, so each copy has to lie where it can be chosen. */
-function choosingAmong(ctx: BoardDrawContext, model: BoardModel): boolean {
+export function choosingAmong(ctx: BoardDrawContext, cards: BoardModel["myPlayArea"]): boolean {
   const { controller } = ctx;
   if (controller.selection.kind === "idle" && controller.pickIds() === null) return false;
   const wanted = new Set<InstanceId>(controller.pickIds() ?? []);
   for (const stop of controller.focusOrder()) if (stop.kind === "card") wanted.add(stop.instanceId);
-  return model.myPlayArea.some(
+  return cards.some(
     (panel) => wanted.has(panel.instanceId) || panel.attachments.some((at) => wanted.has(at.instanceId)),
   );
 }
 
 /** Each group keeps its own row's scroll, whichever lanes this draw has. */
-function scrollOf(ctx: BoardDrawContext, kind: PlayGroup): PlayAreaScroll {
+export function scrollOf(ctx: BoardDrawContext, kind: PlayGroup): PlayAreaScroll {
   let rows = ctx.playAreaScroll;
   for (let at = 0; at < PLAY_GROUPS.indexOf(kind); at += 1) rows = rows.aside();
   return rows;
 }
 
-function stackOf(ctx: BoardDrawContext, panels: readonly CharacterPanel[], members: readonly number[]): Stack {
+export function stackOf(ctx: BoardDrawContext, panels: readonly CharacterPanel[], members: readonly number[]): Stack {
   const copies = members.map((index) => panels[index]!);
   const front = frontCopy(
     copies.map((panel) => ({
@@ -303,7 +303,7 @@ function drawLane(
 }
 
 /** The frame holds one tab an end: what each lane's own arrow reads there. */
-function noteTab(
+export function noteTab(
   ctx: BoardDrawContext,
   tabs: Map<string, string>,
   lane: PlayGroup,

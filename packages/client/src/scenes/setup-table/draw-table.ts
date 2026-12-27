@@ -44,6 +44,7 @@ import { BoardController } from "../board/controller.js";
 import { drawDealtPile } from "../board/dealt-pile.js";
 import { drawHand, HandScroll } from "../board/hand.js";
 import { LOOSE_DRAWERS } from "../board/loose/index.js";
+import { TILE_DRAWERS } from "../board/loose/tiles/index.js";
 import { BoardMotion } from "../board/motion.js";
 import { sceneriesFor } from "../board/scenery/scenery-for.js";
 import type { Sceneries } from "../board/scenery/sceneries.js";
@@ -216,8 +217,10 @@ export function drawTable(input: DrawTableInput): DrawnTable {
   const rowScrolls = [tools.playAreaScroll, tools.environmentScroll, tools.schemeScroll.across];
   for (const scroll of rowScrolls) scroll.beginDraw();
 
+  const drawers = layout.pictureTiles ? TILE_DRAWERS : LOOSE_DRAWERS;
   const ctx: BoardDrawContext = {
     scene,
+    zones: layout.zones,
     art,
     marks: null,
     tabbed: layout.tabbed,
@@ -290,7 +293,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
   if (zones.threat) {
     const threat = zones.threat;
     part("threat", () => {
-      LOOSE_DRAWERS.schemes(ctx, threat, model, {
+      drawers.schemes(ctx, threat, model, {
         across: layout.schemesAcross === true,
       });
     });
@@ -298,11 +301,11 @@ export function drawTable(input: DrawTableInput): DrawnTable {
   if (zones.enemies) {
     const enemies = zones.enemies;
     part("enemies", () =>
-      LOOSE_DRAWERS.enemies(ctx, enemies, model, { villain: zones.villain, villainAside: sides !== undefined }),
+      drawers.enemies(ctx, enemies, model, { villain: zones.villain, villainAside: sides !== undefined }),
     );
   }
   const { encounter, me, playArea, team, myPiles } = zones;
-  if (encounter) part("encounter", () => LOOSE_DRAWERS.encounter(ctx, encounter, model, null));
+  if (encounter) part("encounter", () => drawers.encounter(ctx, encounter, model, null));
   const covers = [zones.actionBar, layout.basics].filter((rect) => rect !== undefined);
   if (me)
     part("me", () => {
@@ -317,7 +320,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
           covers,
           dealt: model.myDealt,
         });
-      } else LOOSE_DRAWERS.identity(ctx, me, model);
+      } else drawers.identity(ctx, me, model);
     });
   const villain = model.villain;
   if (sides && villain) {
@@ -330,13 +333,13 @@ export function drawTable(input: DrawTableInput): DrawnTable {
       }),
     );
   }
-  if (myPiles) part("myPiles", () => LOOSE_DRAWERS.myPiles?.(ctx, myPiles, model));
+  if (myPiles) part("myPiles", () => drawers.myPiles?.(ctx, myPiles, model));
   if (playArea)
     part("playArea", () => {
       if (layout.compactPlayerRow) drawPlayArea(ctx, playArea, model, { compact: true });
-      else LOOSE_DRAWERS.playArea(ctx, playArea, model);
+      else drawers.playArea(ctx, playArea, model);
     });
-  if (team) part("team", () => LOOSE_DRAWERS.team(ctx, team, model));
+  if (team) part("team", () => drawers.team(ctx, team, model));
   if (input.withHand) part("hand", () => drawHand(ctx, zones.hand, model));
   for (const scroll of rowScrolls) scroll.endDraw();
 

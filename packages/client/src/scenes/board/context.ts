@@ -50,6 +50,8 @@ export interface BoardFrame {
    * this, or a row as wide as a band of the table comes up larger than the card ever should (`hoverCardSize`).
    */
   readonly hoverSizeRects: Map<InstanceId, Rect>;
+  /** Where the first player token lies on an identity that keeps a place for it; absent, over the card's top left corner. */
+  readonly tokenSpots: Map<InstanceId, Rect>;
   /**
    * What A (or Enter) on an idle card does instead of opening Inspect, by card: the scheme stack's front card fans the
    * schemes out and a band behind it comes forward (`schemes.ts`). A target or payment prompt still answers first.
@@ -171,6 +173,7 @@ export const emptyFrame = (): BoardFrame => ({
   hitRects: new Map(),
   sideShapes: new Map(),
   hoverSizeRects: new Map(),
+  tokenSpots: new Map(),
   cardActivate: new Map(),
   largeSchemeShapes: new Map(),
   focusRects: new Map(),
@@ -225,6 +228,8 @@ export const pileKey = (
 ): string => [kind, playerId, name].filter((part) => part !== undefined).join(":");
 
 export interface BoardDrawContext {
+  /** Every zone of this draw, for a drawer whose cards lie around another's. */
+  readonly zones: BoardLayout["zones"];
   /** A loose-cards table only: the marks on cards, and what its scenario strip needs (`view/loose-marks.ts`). */
   readonly tableMarks?: LooseMarks;
   readonly referenceCards?: readonly ReferenceCardView[];

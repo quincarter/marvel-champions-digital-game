@@ -29,6 +29,8 @@ export interface PlacedZones {
   readonly contentHeight: number;
   readonly compactPlayerRow?: boolean;
   readonly looseCards?: boolean;
+  /** `BoardLayout.pictureTiles`. */
+  readonly pictureTiles?: boolean;
   /** `BoardLayout.sides`, `.schemesAcross`, `.basics` and `.prompt`: left out, each is drawn as ever. */
   readonly sides?: TableSides;
   /** `BoardLayout.warnings`. */

@@ -8,6 +8,7 @@ import { CARD_ASPECT, CHROME_HEIGHT, scaledHand, scaleOf, type BoardLayout, type
 import { rectHull } from "../../view/rect-hull.js";
 import { replayStrip } from "../../view/replay-transport-model.js";
 import type { PlacedZones, PlaceInput } from "../table-layout.js";
+import { PHONE } from "./phone-zones.js";
 
 interface Spacing {
   /** Between a mat and the edge of the table, and between the two mats. */
@@ -247,8 +248,10 @@ export function matRects({ formFactor, zones, compactPlayerRow }: BoardLayout): 
   readonly villain: Rect | null;
   readonly hero: Rect | null;
 } {
-  const { pad } = formFactor === "desktop" ? WIDE : TABLET;
-  const upright = formFactor === "tabletPortrait";
+  const phone = formFactor === "phone" || formFactor === "phoneLandscape";
+  const { pad } = phone ? PHONE : formFactor === "desktop" ? WIDE : TABLET;
+  // The other heroes' tags lie on the player's mat where it is as wide as their row.
+  const upright = phone || formFactor === "tabletPortrait";
   return {
     villain: matUnder([zones.threat, zones.villain, zones.enemies, zones.encounter], pad),
     hero: matUnder([zones.me, zones.playArea, zones.myPiles, upright ? zones.team : null], compactPlayerRow ? 4 : pad),

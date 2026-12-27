@@ -9,7 +9,7 @@ import { drawArt } from "../../../art/card-art.js";
 import type { ArtSource } from "../../../art/art-source.js";
 import { textStyle } from "../../../ui/theme.js";
 import { fillCardFoot, fillCardShape, strokeCardShape } from "../../../ui/card-frame.js";
-import { fitText, fitWrapped, label } from "../../../ui/widgets.js";
+import { fitText, fitTight, fitWrapped, label } from "../../../ui/widgets.js";
 import type { BoardModel } from "../../../view/board-model.js";
 import { shortPileName } from "../../../view/encounter-pile-layout.js";
 import type { Rect } from "../../../view/layout.js";
@@ -62,7 +62,8 @@ export function drawBarePile(
   } else {
     fitText(number, box.width - 4, role.size);
     number.setPosition(box.x + (box.width - number.displayWidth) / 2, middle);
-    fitText(word, box.width - 6, typeRole.label.size);
+    word.setLetterSpacing(0);
+    fitTight(word, box.width - 6, typeRole.label.size);
     const x = box.x + (box.width - word.displayWidth) / 2;
     const chip = scene.add.graphics().fillStyle(surface.ink.hex, 0.88);
     chip.fillRect(x - 2, box.y + 2, word.displayWidth + 4, 14);

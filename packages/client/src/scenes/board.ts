@@ -374,6 +374,7 @@ import {
   type TeamUpWatch,
 } from "../view/team-up-model.js";
 import { LOOSE_DRAWERS } from "./board/loose/index.js";
+import { TILE_DRAWERS } from "./board/loose/tiles/index.js";
 import { PANEL_DRAWERS } from "./board/zone-drawers.js";
 import { drawPlayArea, drawScenarioPlayAreas, villainLeadChips } from "./board/zones.js";
 import { avatarSwapAnnouncements } from "../view/avatar-swap-banner.js";
@@ -2984,6 +2985,7 @@ export class BoardScene extends Phaser.Scene {
 
     const ctx: BoardDrawContext = {
       scene: this,
+      zones: layout.zones,
       art: this.#art,
       // Nothing reads as playable while the villain phase holds the table (`setVillainPhaseOpen`).
       marks: this.#controller.readOnly ? null : this.#marks,
@@ -3232,7 +3234,7 @@ export class BoardScene extends Phaser.Scene {
     // ground; at Standard the order is what it always was.
     if (!scrolling) drawTopBand();
     const references = this.#referenceCards();
-    const draw = layout.looseCards ? LOOSE_DRAWERS : PANEL_DRAWERS;
+    const draw = layout.pictureTiles ? TILE_DRAWERS : layout.looseCards ? LOOSE_DRAWERS : PANEL_DRAWERS;
     const split = villainSideSplit(zones, model, { tabbed: ctx.tabbed, looseCards: layout.looseCards === true });
     const { neutralTab, neutralAreas, stripAreas, mission: missionSplit, setAside } = split;
     if (zones.threat) {
@@ -3552,7 +3554,10 @@ export class BoardScene extends Phaser.Scene {
       this,
       this.#debugFirstPlayer ?? model.firstPlayerId,
       (playerId) => {
-        if (playerId === model.perspectiveId) return this.#frame.hitRects.get(model.me.instanceId) ?? null;
+        if (playerId === model.perspectiveId) {
+          const { hitRects, tokenSpots } = this.#frame;
+          return tokenSpots.get(model.me.instanceId) ?? hitRects.get(model.me.instanceId) ?? null;
+        }
         const seat = model.team.find((row) => row.playerId === playerId);
         return seat ? (this.#frame.hitRects.get(seat.identityInstanceId) ?? null) : null;
       },
