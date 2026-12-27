@@ -51,9 +51,11 @@ wins.
 
 ## Where the designs are
 
-The designs are in their own repo, [MC-digital-design](https://github.com/quincarter/MC-digital-design), not in this one. Before you
-build or change a screen, the table or an animation, get it (`gh repo clone quincarter/MC-digital-design`, outside this
-repo's folder) and open the matching picture. It is plain files: no design tool or account is needed.
+The designs are in their own repo, [MC-digital-design](https://github.com/quincarter/MC-digital-design), not in this
+one. Before you build or change a screen, the table or an animation, open the matching picture there. Keep one copy for
+the whole machine, beside this repo's main checkout: `git pull` it if it is there, and otherwise
+`git clone --depth 1 https://github.com/quincarter/MC-digital-design.git`. Helper agents and worktrees share that copy
+and never clone their own. It is plain files: no design tool or account is needed.
 
 | Looking for                                               | Open in MC-digital-design                                                             |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------- |
