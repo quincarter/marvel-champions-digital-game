@@ -5,6 +5,7 @@ import { DEFAULT_DEPS } from "../abilities.js";
 import { mustInstance, mustPlayer } from "../query.js";
 import type { GameState } from "../state.js";
 import type { InstanceId } from "../ids.js";
+import { depsOf, stubAbility } from "../testing/abilities.js";
 import { stubMinion } from "../testing/fixtures.js";
 import { copiesOf, gameAtFirstTurn, minionEngagedWith, P1, P2 } from "../testing/wave3.js";
 import { comingActivations } from "./coming-activations.js";
@@ -66,5 +67,19 @@ describe("comingActivations", () => {
     const seat = mustPlayer(state, P1);
     const out = { ...state, players: state.players.map((p) => (p === seat ? { ...p, eliminated: true } : p)) };
     expect(comingActivations(out, DEFAULT_DEPS, P1)).toBeNull();
+  });
+
+  it("says nothing where the table cannot tell: a card that answers an activation, or no villain in play", () => {
+    const answers = stubAbility("sentry.answers", {
+      trigger: { kind: "interrupt", forced: true, on: { on: "enemyActivating", selfIs: "target" } },
+      effects: [{ kind: "cancelTriggeringEvent" }],
+    });
+    const deps = depsOf(answers);
+    const sentry = stubMinion({ id: "sentry", atk: 1, sch: 1, hp: 3, abilities: [answers.ref] });
+    const base = gameAtFirstTurn({ cards: [sentry], deps, encounter: copiesOf(sentry.id, 30) });
+    expect(comingActivations(base, deps, P1)?.enemyIds).toEqual([base.activeVillainId]);
+    expect(comingActivations(minionEngagedWith(base, sentry.id).state, deps, P1)).toBeNull();
+    const beaten = { ...base, villains: base.villains.map((villain) => ({ ...villain, defeated: true })) };
+    expect(comingActivations(beaten, deps, P1)).toBeNull();
   });
 });
