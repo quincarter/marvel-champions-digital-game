@@ -159,4 +159,12 @@ describe("sidePileParts", () => {
       }
     }
   });
+
+  test("drops under the side's tag where the two would touch, and never cuts it", () => {
+    const at = side(217, 700, "right");
+    const short = { x: 150, y: 58, width: 40, height: 20 };
+    expect(sidePileParts(at, short)).toEqual(sidePileParts(at));
+    const long = { ...short, width: 110, height: 36 };
+    expect(sidePileParts(at, long).rect.y).toBeGreaterThanOrEqual(long.y + long.height);
+  });
 });

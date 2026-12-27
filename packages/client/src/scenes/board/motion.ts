@@ -85,7 +85,7 @@ const WIPE_COLORS: Record<
 };
 import { beatsFrom, type Beat } from "../../view/beats.js";
 import { faceOf } from "../../view/board-model.js";
-import { dealtPileParts, sidePileParts } from "../../view/dealt-pile.js";
+import { dealtPileParts } from "../../view/dealt-pile.js";
 import { exhaustMotionsFrom, type ExhaustDirection } from "../../view/exhaust-motion.js";
 import { defeatFlashesFrom, hpTicksFrom, type HpTick } from "../../view/hp-motion.js";
 import { formFactorFor, type BoardLayout, type Rect } from "../../view/layout.js";
@@ -1349,7 +1349,6 @@ function pileAnchor(zone: ZoneId, layout: BoardLayout, perspectiveId: PlayerId, 
       const identity = game ? getPlayer(game, zone.playerId)?.identity.instanceId : undefined;
       const anchor = identity ? frame.hitRects.get(identity) : undefined;
       const mine = zone.playerId === perspectiveId;
-      if (mine && layout.sides) return sidePileParts(layout.sides.hero).rect;
       if (anchor) {
         // On a table of loose cards every seat's pile lies on a card or portrait, not beside a panel's art.
         const loose = layout.looseCards === true;

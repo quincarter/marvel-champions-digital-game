@@ -68,6 +68,8 @@ export interface BoardFrame {
    * lands (#1388).
    */
   readonly statRects: Map<string, Rect>;
+  /** The top of what is written over each character drawn as a whole side of the table: its name, numbers and notes. */
+  readonly sideStackTops: Map<InstanceId, number>;
   /**
    * Each pile box drawn this draw, by `pileKey`: where a card moving into or
    * out of a pile travels to or from (`motion.ts#pileAnchor`).
@@ -155,6 +157,7 @@ export const emptyFrame = (): BoardFrame => ({
   readyTabs: new Map(),
   playAreaHeader: { right: null },
   statRects: new Map(),
+  sideStackTops: new Map(),
   pileRects: new Map(),
   handTurns: new Map(),
   handStrip: [],

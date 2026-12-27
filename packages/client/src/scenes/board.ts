@@ -84,7 +84,7 @@ import {
 import type { ReplayHost } from "../replay/replay-host.js";
 import { accent, dotGrid, surface, typeRole } from "../tokens.js";
 import { cssOf, textStyle } from "../ui/theme.js";
-import { McSelectionRing, McTabs, fitText, paintDotGrid } from "../ui/widgets.js";
+import { McSelectionRing, McTabs, fitTight, paintDotGrid } from "../ui/widgets.js";
 import { boardModel, type BoardModel, type SchemePanel, type CharacterPanel } from "../view/board-model.js";
 import { boardReadOnly } from "../view/board-read-only.js";
 import { highlights, legalEntriesOf, type Highlights } from "../view/highlights.js";
@@ -203,8 +203,8 @@ import { layerMarkerSpot } from "../view/layer-marker.js";
 import { nextPlayAreaOrder } from "../view/play-area-order.js";
 import { nextSettingsAfterHandOrder, nextSettingsAfterPlayAreaOrder } from "../view/settings-rows.js";
 import { nextAbilityPage } from "../view/pad-layer-hold.js";
-import { drawDealtParts, drawDealtPile } from "./board/dealt-pile.js";
-import { dealtCaption, dealtReasonsOf, sidePileParts } from "../view/dealt-pile.js";
+import { drawDealtPile } from "./board/dealt-pile.js";
+import { dealtCaption, dealtReasonsOf } from "../view/dealt-pile.js";
 import { drawChrome, drawPhoneTabs } from "./board/chrome.js";
 import { liveStatus, onLiveStatus } from "../platform/live-watch.js";
 import { onPasswordWait, setPasswordWait, watchPasswordWait } from "../platform/room-password.js";
@@ -3015,15 +3015,13 @@ export class BoardScene extends Phaser.Scene {
           drawDealtPile(ctx, me, "compact", model.perspectiveId, model.myDealt);
         } else if (sides) {
           const side = plan ? sideAbove(sides.hero, plan.rect) : sides.hero;
-          const pile = sidePileParts(side);
           drawSide(ctx, side, model.me, {
             kind: "hero",
             playerId: model.perspectiveId,
             statsElsewhere: layout.basics !== undefined,
             covers,
-            ...(model.myDealt.length > 0 ? { cornerPile: pile.rect } : {}),
+            dealt: model.myDealt,
           });
-          drawDealtParts(ctx, pile, model.perspectiveId, model.myDealt);
         } else draw.identity(ctx, me, model);
       });
     const villain = model.villain;
@@ -5609,7 +5607,12 @@ export class BoardScene extends Phaser.Scene {
   #reviewHandleRect(layout: BoardLayout, viewport: Rect): Rect | null {
     if (!this.#reviewHandleShown()) return null;
     // Level with the play area in view, else the table window: never over the pinned chrome or hand (#1375).
-    const band = reviewHandleBand(layout.zones.playArea, layout.tableWindow, layout.sides?.villain);
+    // Asked once the sides are drawn: a villain drawn as one says how high his notes rise.
+    const side = layout.sides?.villain;
+    const id = this.#model?.villain?.instanceId;
+    const stackTop = id && this.#frame.sideStackTops.get(id);
+    const villain = side && stackTop !== undefined ? { side, stackTop } : undefined;
+    const band = reviewHandleBand(layout.zones.playArea, layout.tableWindow, villain);
     if (!band) return null;
     const { top, bottom } = band;
     // Beside the docked log, not under it: the handle keeps to the table's own right edge.
@@ -5623,20 +5626,28 @@ export class BoardScene extends Phaser.Scene {
     const g = this.add.graphics().setDepth(HANDLE_DEPTH);
     g.fillStyle(surface.ink.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
     g.lineStyle(2, accent.heroRed.hex, 1).strokeRect(rect.x + 1, rect.y + 1, rect.width, rect.height - 2);
+    const words = `◂ ROUND ${review!.round} VILLAIN PHASE`;
     const handleLabel = this.add
       .text(
         rect.x + rect.width / 2,
         rect.y + rect.height / 2,
-        `◂ ROUND ${review!.round} VILLAIN PHASE`,
+        words,
         textStyle({ ...typeRole.label, size: 13 }, surface.paper.hex),
       )
       .setOrigin(0.5)
       .setAngle(-90)
       .setDepth(HANDLE_DEPTH);
     // Turned on its side, its length runs along the handle's height.
-    fitText(handleLabel, rect.height - 34, 13);
-    // Moved down where its end would run under the key at the top.
-    handleLabel.setY(Math.max(handleLabel.y, rect.y + 26 + handleLabel.width / 2));
+    const spacing = handleLabel.letterSpacing;
+    let taken = -1;
+    // `top` is what the key takes of the handle, while one shows: the words keep to the middle unless they would meet it.
+    const settle = (top: number): void => {
+      if (top === taken || !handleLabel.active) return;
+      taken = top;
+      fitTight(handleLabel.setText(words).setLetterSpacing(spacing), rect.height - (top === 0 ? 16 : top + 8), 13);
+      handleLabel.setY(Math.max(rect.y + rect.height / 2, rect.y + top + handleLabel.width / 2));
+    };
+    settle(0);
     const zone = this.add
       .zone(rect.x, rect.y, rect.width, rect.height)
       .setOrigin(0, 0)
@@ -5647,9 +5658,16 @@ export class BoardScene extends Phaser.Scene {
     this.#frame.focusRects.set("villain-review", rect);
     // The key (B / N) or View button that does the same, on the handle's top edge (pad and keyboard only).
     this.#hints.custom(
-      (set, snapshot, held) => specsForShortcuts(["recap"], snapshot, set === "pad" ? held : null),
+      (set, snapshot, held) => {
+        const specs = specsForShortcuts(["recap"], snapshot, set === "pad" ? held : null);
+        if (!specs || specs.length === 0) settle(0);
+        return specs;
+      },
       16,
-      ({ width, height: shown }) => ({ x: rect.x + (rect.width - width) / 2, y: rect.y + 6 + shown / 2 }),
+      ({ width, height: shown }) => {
+        settle(Math.ceil(6 + shown + 5));
+        return { x: rect.x + (rect.width - width) / 2, y: rect.y + 6 + shown / 2 };
+      },
       { ground: "ink" },
     );
   }
