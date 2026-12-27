@@ -341,6 +341,7 @@ import { drawSearchedPickSheet } from "./board/searched-pick-sheet.js";
 import { focusKey, identityNotesIn, tapAnswersFor } from "./board/selection.js";
 import { addTapTarget } from "./board/tap-target.js";
 import { drawTableMark, type VillainCardMark } from "../ui/loose-villain-mark.js";
+import { sideMarkPlace } from "../view/side-panel-layout.js";
 import { LogPanel, logCardInspect } from "./board/log.js";
 import { logDockRect, logDockWidthFor, logTickerOf, logTypeFor } from "../view/log-dock.js";
 import { TEAM_UP_ART, teamUpArtFor } from "../art/team-up-art.js";
@@ -3794,7 +3795,12 @@ export class BoardScene extends Phaser.Scene {
     this.#villainMarkObjects = marks.flatMap((mark) => {
       const rect = this.tableCardRect(mark.instanceId);
       // A sliver of a card at a row's edge has no room for a mark: it shows once the row is scrolled to it.
-      return rect && rect.width >= rect.height * 0.45 ? drawTableMark(this, rect, mark.label, mark.selected) : [];
+      const shape = this.#frame.sideShapes.get(mark.instanceId);
+      const written = this.#frame.sideStackTops.get(mark.instanceId);
+      const side = rect && shape && written !== undefined ? sideMarkPlace(rect, shape, written) : null;
+      return rect && (side || rect.width >= rect.height * 0.45)
+        ? drawTableMark(this, rect, mark.label, mark.selected, side)
+        : [];
     });
   }
 
