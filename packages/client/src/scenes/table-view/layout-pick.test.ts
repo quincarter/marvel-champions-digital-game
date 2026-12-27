@@ -56,23 +56,32 @@ describe("picking a layout", () => {
     expect(app.settings.tableLayout).toBe("fast");
   });
 
-  it("says that a slow download is under way, in place of an older failure", async () => {
-    vi.useFakeTimers();
-    const changed = vi.fn();
-    const layout = new LayoutPick(changed);
+  it("says that a slow download is under way, in place of an older failure, until something else is picked", async () => {
+    const layout = new LayoutPick(() => {});
     loads.set("b", offline);
     await layout.pick("b");
     const failed = layout.note;
+    vi.useFakeTimers();
     let arrive = (): void => {};
     loads.set("b", () => new Promise((resolve) => (arrive = () => resolve({}))));
     const picking = layout.pick("b");
     vi.advanceTimersByTime(1000);
-    expect(changed).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
     expect(layout.note).toBeTruthy();
     expect(layout.note).not.toBe(failed);
+    loads.set("a", there);
+    await layout.pick("a");
+    expect(layout.note).toBeNull();
     arrive();
     await picking;
+    expect(app.settings.tableLayout).toBe("a");
+  });
+
+  it("forgets a failed pick once another device has changed the layout", async () => {
+    const layout = new LayoutPick(() => {});
+    loads.set("b", offline);
+    await layout.pick("b");
+    app.settings = { tableLayout: "c" };
     expect(layout.note).toBeNull();
-    vi.useRealTimers();
   });
 });

@@ -39,15 +39,24 @@ const current = state<{ readonly id: string; readonly layout: TableLayout }>({
   layout: classicLayout,
 });
 let latestPick = 0;
-/** The layouts whose code could not be had the last time it was asked for. */
-const missing = state<ReadonlySet<string>>(new Set());
+/** A download this long is worth telling the player about; a layout already here never takes it. */
+const LATE_MS = 300;
+/** The layouts whose code is not here, though it was asked for: still on its way, or not to be had the last time. */
+const absent = state<ReadonlyMap<string, "late" | "missing">>(new Map());
+const setAbsent = (id: string, why: "late" | "missing" | null): void => {
+  if ((absent.get().get(id) ?? null) === why) return;
+  const next = new Map(absent.get());
+  if (why) next.set(id, why);
+  else next.delete(id);
+  absent.set(next);
+};
 
 /**
- * Calls `onChange` when another layout comes into use or one turns out not to be had, whoever asked for it: what shows the
- * player's choice draws again. Returns the way to stop.
+ * Calls `onChange` when another layout comes into use, or one is late or turns out not to be had, whoever asked for it:
+ * what shows the player's choice draws again. Returns the way to stop.
  */
 export const watchTableLayout = (onChange: () => void): (() => void) =>
-  watch(() => [current.get(), missing.get()], onChange);
+  watch(() => [current.get(), absent.get()], onChange);
 
 /**
  * The list's line for a saved choice, or Classic's for none, or for one this build does not have. What was saved stays
@@ -60,22 +69,23 @@ export const tableLayoutEntry = (
 
 /** A layout's code, or null when it cannot be fetched (offline, on a device that never had it). */
 export async function loadTableLayout(entry: TableLayoutEntry): Promise<TableLayout | null> {
+  const late = setTimeout(() => setAbsent(entry.id, "late"), LATE_MS);
   const loaded = await entry.load().catch(() => null);
-  const others = [...missing.get()].filter((id) => id !== entry.id);
-  if (missing.get().has(entry.id) === (loaded !== null)) missing.set(new Set(loaded ? others : [...others, entry.id]));
+  clearTimeout(late);
+  setAbsent(entry.id, loaded ? null : "missing");
   return loaded;
 }
 
+/** Why a layout that was asked for is not here, or null when nothing keeps it. */
+export const tableLayoutAbsent = (id: string): "late" | "missing" | null => absent.get().get(id) ?? null;
+
 /**
- * What the player is looking at for a saved choice, and whether that is only a stand-in: the choice may have been made on
- * another device, for a layout this one cannot fetch.
+ * The layout the player is looking at for a saved choice: the one in use while the chosen one is late or missing, as when
+ * the choice was made on another device.
  */
-export function tableLayoutShown(
-  saved: string | null,
-  layouts: readonly TableLayoutEntry[] = TABLE_LAYOUTS,
-): { readonly id: string; readonly standIn: boolean } {
+export function tableLayoutShown(saved: string | null, layouts: readonly TableLayoutEntry[] = TABLE_LAYOUTS): string {
   const { id } = tableLayoutEntry(saved, layouts);
-  return missing.get().has(id) ? { id: current.get().id, standIn: true } : { id, standIn: false };
+  return tableLayoutAbsent(id) ? current.get().id : id;
 }
 
 /** Puts a layout whose code is here in use at once. The caller redraws the table. */

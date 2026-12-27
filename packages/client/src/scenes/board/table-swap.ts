@@ -59,8 +59,18 @@ export class TableSwap {
     this.#old = old;
     const layout = this.#host.draw();
     const reduced = this.#host.reducedMotion();
-    // Nothing of the new table shows through the old one, which fades to the bare screen: the new one comes in after.
-    if (!reduced) old.box.style.background = String(scene.game.config.backgroundColor.rgba);
+    if (!reduced) {
+      // Nothing of the new table shows through the old one, which fades to the bare screen: the new one comes in after.
+      old.box.style.background = String(scene.game.config.backgroundColor.rgba);
+      // The panels that belong to the table (the log) are as clear as its camera: they go with the old table, not when the
+      // new one's way in starts them from nothing.
+      const camera = scene.cameras.main;
+      const leave = scene.tweens.add({ targets: camera, alpha: 0, duration: FADE_MS, ease: "Quad.easeIn" });
+      this.#finish = () => {
+        leave.remove();
+        camera.setAlpha(1);
+      };
+    }
     const gone = old.canvas.animate(
       reduced
         ? [{ opacity: 1 }, { opacity: 0 }]

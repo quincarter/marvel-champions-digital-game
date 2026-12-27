@@ -4,12 +4,7 @@ import { chooseTableLayout, currentTableLayout, TABLE_LAYOUTS, watchTableLayout 
 import { devTableLayout } from "../table-layouts/dev-table-layout.js";
 import { keyboardGroupsOf, padLayerSectionsOf } from "./controls-rows.js";
 import { settingsTabsOf } from "./settings-sections.js";
-import {
-  layoutChoicesOf,
-  layoutProblemOf,
-  nextSettingsAfterTableLayout,
-  tableViewOffered,
-} from "./table-view-model.js";
+import { layoutChoicesOf, layoutNoteOf, nextSettingsAfterTableLayout, tableViewOffered } from "./table-view-model.js";
 
 const two = [...TABLE_LAYOUTS, devTableLayout(currentTableLayout())];
 const picked = (saved: string | null) =>
@@ -41,10 +36,10 @@ describe("Table view's choices", () => {
     stop();
     const marked = () => layoutChoicesOf(saved, two).filter(({ selected }) => selected);
     expect(marked().map(({ id }) => id)).toEqual([TABLE_LAYOUTS[0]!.id]);
-    expect(layoutProblemOf(saved, two)).toBeTruthy();
+    expect(layoutNoteOf(saved.tableLayout)).toBeTruthy();
     await chooseTableLayout(saved.tableLayout, two);
     expect(marked().map(({ id }) => id)).toEqual(["dev-mirror"]);
-    expect(layoutProblemOf(saved, two)).toBeNull();
+    expect(layoutNoteOf(saved.tableLayout)).toBeNull();
     await chooseTableLayout(null);
   });
 

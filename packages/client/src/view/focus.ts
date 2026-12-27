@@ -51,7 +51,10 @@ export type FocusTarget =
   | { readonly kind: "theme" }
   /** The top bar's Table view button: Enter opens the layout picker. */
   | { readonly kind: "tableView" }
-  /** The top bar's watch eye (#876): Enter copies or shares the watch link. Just before the Table view button, or the dark mode one without it. */
+  /**
+   * The top bar's watch eye (#876): Enter copies or shares the watch link. Just before the Table view button, or the dark
+   * mode one without it.
+   */
   | { readonly kind: "watch" }
   /** The top bar's music note: Enter opens the music player. The last stop on the idle route. */
   | { readonly kind: "music" }
@@ -88,7 +91,10 @@ export type FocusMode =
       readonly theme?: true;
       /** True while the top bar's Table view button is drawn: the stop before the dark mode button. */
       readonly tableView?: true;
-      /** True while the top bar's watch eye is drawn (a live room is open): the stop before the Table view button, or the dark mode one without it. */
+      /**
+       * True while the top bar's watch eye is drawn (a live room is open): the stop before the Table view button, or the
+       * dark mode one without it.
+       */
       readonly watch?: true;
       /** True while the discard pile has a card to open: a stop just after the hand, where the table draws it. */
       readonly discard?: true;
