@@ -239,6 +239,11 @@ export interface BoardControllerHost {
   teamUpKeys?(): readonly string[];
   /** True when the card has a tile or chip on screen right now (it has a focus rect). */
   hasTile?(id: InstanceId): boolean;
+  /** The searched-pick sheet's presses in the order drawn, and a press on one of them. */
+  searchedStops?(): readonly string[];
+  pressSearched?(key: string): void;
+  /** False when the last draw put no button up for this basic action (a table that draws only this form's powers). */
+  basicDrawn?(action: BasicAction): boolean;
   /** Every card on the table in reading order (`view/board-zones.ts#tableCardsOf`): idle stops a pad can inspect. */
   tableCards?(): readonly InstanceId[];
   openTeamUp?(pairKey: string): void;
@@ -596,6 +601,9 @@ export class BoardController {
    * they have no tile this frame (a play area card scrolled out of its row), for a caller that must not depend on scroll.
    */
   focusOrder(alsoTiled?: (id: InstanceId) => boolean): readonly FocusTarget[] {
+    // The searched list's sheet covers the table and the mode bar: only its own presses are on the route.
+    if (this.#selection.kind === "choosingSearched" && this.#host.searchedStops)
+      return this.#host.searchedStops().map((key) => ({ kind: "searched", key }));
     const route = this.#routeOf(alsoTiled);
     if (this.#selection.kind === "idle") return route;
     // The mode bar's own buttons (Pay, Play it, a form) come after the cards and before the way out, so a pad can reach
@@ -689,6 +697,7 @@ export class BoardController {
         ...(this.#host.hasHandSortStop?.() ? { handSort: true as const } : {}),
         undo: this.undoOffer() !== null,
         table: this.#host.tableCards?.() ?? [],
+        ...(this.#host.basicDrawn ? { basicDrawn: (action: BasicAction) => this.#host.basicDrawn!(action) } : {}),
         ...(this.#host.hasTile
           ? { tiled: (id: InstanceId) => this.#host.hasTile!(id) || (alsoTiled?.(id) ?? false) }
           : {}),
@@ -819,6 +828,10 @@ export class BoardController {
     }
     if (focus.kind === "confirm") {
       void this.confirmPick();
+      return;
+    }
+    if (focus.kind === "searched") {
+      this.#host.pressSearched?.(focus.key);
       return;
     }
     if (focus.kind === "music") {

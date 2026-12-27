@@ -328,51 +328,53 @@ export function identityNotesIn(keys: Iterable<string>): InstanceId | null {
 export const focusKey = (target: FocusTarget): string =>
   target.kind === "card"
     ? `card:${target.instanceId}`
-    : target.kind === "basic"
-      ? `basic:${target.action}`
-      : target.kind === "teamUp"
-        ? `teamUp:${target.pairKey}`
-        : target.kind === "confirm"
-          ? "confirm"
-          : target.kind === "undo"
-            ? "undo"
-            : target.kind === "xLess"
-              ? "xLess"
-              : target.kind === "xMore"
-                ? "xMore"
-                : target.kind === "bar"
-                  ? `bar:${target.index}`
-                  : target.kind === "prompt"
-                    ? `prompt:${target.index}`
-                    : target.kind === "story"
-                      ? "story"
-                      : target.kind === "storyGuide"
-                        ? "storyGuide"
-                        : target.kind === "missionCard"
-                          ? `missionCard:${target.button}`
-                          : target.kind === "music"
-                            ? "music"
-                            : target.kind === "watch"
-                              ? "watch"
-                              : target.kind === "theme"
-                                ? "theme"
-                                : target.kind === "discard"
-                                  ? "discard"
-                                  : target.kind === "victoryDisplay"
-                                    ? "victoryDisplay"
-                                    : target.kind === "strip"
-                                      ? `strip:${target.key}`
-                                      : target.kind === "scenarioArea"
-                                        ? `scenarioArea:${target.name}`
-                                        : target.kind === "playGroup"
-                                          ? `playGroup:${target.group}`
-                                          : target.kind === "identityNotes"
-                                            ? `identityNotes:${target.instanceId}`
-                                            : target.kind === "playAreaSort"
-                                              ? "playAreaSort"
-                                              : target.kind === "handSort"
-                                                ? "handSort"
-                                                : target.kind;
+    : target.kind === "searched"
+      ? `searched:${target.key}`
+      : target.kind === "basic"
+        ? `basic:${target.action}`
+        : target.kind === "teamUp"
+          ? `teamUp:${target.pairKey}`
+          : target.kind === "confirm"
+            ? "confirm"
+            : target.kind === "undo"
+              ? "undo"
+              : target.kind === "xLess"
+                ? "xLess"
+                : target.kind === "xMore"
+                  ? "xMore"
+                  : target.kind === "bar"
+                    ? `bar:${target.index}`
+                    : target.kind === "prompt"
+                      ? `prompt:${target.index}`
+                      : target.kind === "story"
+                        ? "story"
+                        : target.kind === "storyGuide"
+                          ? "storyGuide"
+                          : target.kind === "missionCard"
+                            ? `missionCard:${target.button}`
+                            : target.kind === "music"
+                              ? "music"
+                              : target.kind === "watch"
+                                ? "watch"
+                                : target.kind === "theme"
+                                  ? "theme"
+                                  : target.kind === "discard"
+                                    ? "discard"
+                                    : target.kind === "victoryDisplay"
+                                      ? "victoryDisplay"
+                                      : target.kind === "strip"
+                                        ? `strip:${target.key}`
+                                        : target.kind === "scenarioArea"
+                                          ? `scenarioArea:${target.name}`
+                                          : target.kind === "playGroup"
+                                            ? `playGroup:${target.group}`
+                                            : target.kind === "identityNotes"
+                                              ? `identityNotes:${target.instanceId}`
+                                              : target.kind === "playAreaSort"
+                                                ? "playAreaSort"
+                                                : target.kind === "handSort"
+                                                  ? "handSort"
+                                                  : target.kind;
 
 /**
  * Re-aims the engine's example command at the target the player picked. Only

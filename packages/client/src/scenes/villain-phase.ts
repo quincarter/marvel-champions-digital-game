@@ -125,7 +125,7 @@ import { primaryGlyphShown } from "../view/primary-activation.js";
 import { pickGlyphSpecs } from "../view/input-glyph-model.js";
 import { padPickBinding, padPickSlotOf } from "../view/pick-assign.js";
 import { seatPeekChips, seatPeekLabel, seatShortcutOfPad } from "../view/seat-peek.js";
-import { glyphsFitFormFactor } from "../view/glyph-placement.js";
+import { glyphsFitOverTable } from "../view/glyph-placement.js";
 import { isSamePress } from "../view/press-settle.js";
 import type { ShortcutId } from "../view/input-shortcuts.js";
 import Phaser from "phaser";
@@ -313,6 +313,7 @@ import { recapMarginFor } from "../view/villain-recap-layout.js";
 import { VariableListScroll } from "../view/variable-list-scroll.js";
 import { VILLAIN_RECAP_PAUSE_MS, cardSizeFactor, flipDurationMs, villainBeatIntervalMs } from "../settings.js";
 import {
+  confirmKeyPressesPhase,
   openDockGrow,
   villainDockWidthFor,
   villainPresentationFor,
@@ -760,6 +761,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       if (!firstDelivery(event) || blocked() || typingInTextField(event) || this.#spotlight !== null) return;
       const shortcut = boardKeyActionOf(event, currentKeyboardHand());
       if (shortcut?.kind === "seatView" && this.#boardScene()?.pressSeatView(shortcut.seat)) event.preventDefault();
+      // P / G, "confirm the open decision": the docked panel's forward button, as Start presses it on a pad.
+      const docked = this.#confirmKeyHere();
+      if (shortcut?.kind === "confirm" && docked && this.#route?.pressPrimary()) event.preventDefault();
     });
     const { store } = appSession();
     // Before the subscribe, which runs the first draw (or closes at once, drawing nothing): the last run's cards go.
@@ -1027,6 +1031,17 @@ export class VillainPhaseOverlay extends Phaser.Scene {
 
   #skip(): void {
     this.#close();
+  }
+
+  /** Whether P / G presses the forward button here (`confirmKeyPressesPhase`). */
+  #confirmKeyHere(): boolean {
+    return confirmKeyPressesPhase(this.#boardScene()?.looseCardsShown() === true, this.#presentation);
+  }
+
+  /** Whether what this scene draws carries key and pad glyphs (`glyphsFitOverTable`). */
+  #glyphsFit(): boolean {
+    const { width, height } = this.scale.gameSize;
+    return glyphsFitOverTable(formFactorFor(width, height), this.#boardScene()?.looseCardsShown() === true);
   }
 
   /** The live Board scene, when one is running underneath — mirrors `scenes/inspect.ts`'s own `#boardScene`
@@ -3115,7 +3130,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       buttons: this.#buttons,
       decider: game.players.length > 1 ? seatHeadingName(playerName(game, choice.playerId)) : null,
       hint: (button, ids, primary, enabled) => this.#hintButton(button, ids, "ink", primary, enabled),
-      ...(glyphsFitFormFactor(formFactorFor(this.scale.gameSize.width, this.scale.gameSize.height))
+      ...(this.#glyphsFit()
         ? {
             pickHint: (optionId: string, row: Rect) => {
               const slot = choice.options.findIndex((o) => o.optionId === optionId);
@@ -4696,8 +4711,10 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       if (!rect || !choice) return;
       const optionId = entry.key.slice(entry.key.indexOf(":") + 1);
       const slot = choice.options.findIndex((o) => o.optionId === optionId);
-      // Beside the table the glyph rides the button's top edge; the dock has only 4 px of gap above it.
-      if (slot >= 0) this.#registerPick(slot, rect, entry.onPress, shape === "side" ? rect.y : rect.y + 5);
+      // Beside the table the glyph rides the button's top edge; the dock has only 4 px of gap above it, but on a button
+      // too narrow for its words and a glyph side by side it rides the edge there too.
+      const onEdge = shape === "side" || rect.width < 220;
+      if (slot >= 0) this.#registerPick(slot, rect, entry.onPress, onEdge ? rect.y : rect.y + 5);
     });
     this.#route?.set(
       [
@@ -5117,9 +5134,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       type: logTypeFor(formFactor),
       closeLabel: t("log.villainPhase"),
       onClose: back,
-      glyphIds: glyphsFitFormFactor(formFactorFor(this.scale.gameSize.width, this.scale.gameSize.height))
-        ? ["cancel"]
-        : null,
+      glyphIds: this.#glyphsFit() ? ["cancel"] : null,
     });
     const backRect = this.#logPanel.closeRect();
     if (backRect)
@@ -5188,8 +5203,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   ): void {
     // Only a primary that can be pressed is what A and Start press: a greyed Confirm leaves them to the rest of the screen.
     if (primary !== null && enabled) this.#primaryStop = primary;
-    const { width, height } = this.scale.gameSize;
-    if (!glyphsFitFormFactor(formFactorFor(width, height))) return;
+    if (!this.#glyphsFit()) return;
     this.#hints.button(
       button,
       ids,
@@ -5203,7 +5217,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
             idsNow: (set) =>
               primaryGlyphShown(this.#route?.focused ?? null, primary, enabled)
                 ? ids
-                : set === "pad" && enabled
+                : enabled && (set === "pad" || this.#confirmKeyHere())
                   ? ["confirm"]
                   : null,
           },
@@ -5235,8 +5249,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
    */
   #hintSecondary(button: McButton, stop: string, onEdge = false): void {
     this.#secondaryStop = stop;
-    const { width, height } = this.scale.gameSize;
-    if (!glyphsFitFormFactor(formFactorFor(width, height))) return;
+    if (!this.#glyphsFit()) return;
     this.#hints.button(button, ["guide"], "ink", { onEdge });
   }
 

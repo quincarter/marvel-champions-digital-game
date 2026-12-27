@@ -43,7 +43,7 @@ import {
   revealGlyphIds,
   type DeclineKeyState,
 } from "../view/choice-glyphs.js";
-import { glyphsFitFormFactor } from "../view/glyph-placement.js";
+import { glyphsFitOverTable } from "../view/glyph-placement.js";
 import { pickGlyphSpecs, seatPeekGlyphSpecs } from "../view/input-glyph-model.js";
 import type { PadLayer, PickBumper } from "../view/pad-layer-bindings.js";
 import { padPickBinding, padPickSlotOf } from "../view/pick-assign.js";
@@ -706,6 +706,12 @@ export class ChoiceOverlay extends Phaser.Scene {
     const rect = this.#focusRects.get(key);
     if (!rect) return null;
     return this.#scrolledRows.has(key) ? { ...rect, y: rect.y - this.#optionScroll.offsetPx } : rect;
+  }
+
+  /** Whether what this scene draws carries key and pad glyphs (`glyphsFitOverTable`). */
+  #glyphsFit(): boolean {
+    const { width, height } = this.scale.gameSize;
+    return glyphsFitOverTable(formFactorFor(width, height), this.#boardScene()?.looseCardsShown() === true);
   }
 
   #boardScene(): BoardScene | null {
@@ -1515,8 +1521,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#drawnBackOut = backOutTarget;
       // B backs out with nothing focused (a focused control drops its focus first); the glyph is always shown, so a
       // player with a pad in hand sees the way out whatever is focused.
-      const { width, height } = this.scale.gameSize;
-      if (glyphsFitFormFactor(formFactorFor(width, height))) this.#hints.button(backOut, BACK_OUT_GLYPH_IDS, "paper");
+      if (this.#glyphsFit()) this.#hints.button(backOut, BACK_OUT_GLYPH_IDS, "paper");
     }
 
     // The compact strip (phone, phone landscape, tablet portrait): there's no width to spare beside the sheet at
@@ -1634,8 +1639,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#buttons.push(coverButton);
       {
         // A reveals while nothing else is focused (`#activate`), and the glyph says so: no hunting for the box.
-        const { width: gameWidth, height: gameHeight } = this.scale.gameSize;
-        if (glyphsFitFormFactor(formFactorFor(gameWidth, gameHeight)))
+        if (this.#glyphsFit())
           this.#hints.button(coverButton, ["activate"], "ink", {
             idsNow: () =>
               revealGlyphIds(this.#focus ? choiceFocusKey(this.#focus) : null, choiceFocusKey({ kind: "reveal" })),
@@ -3651,9 +3655,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     when?: (set: "keyboard" | "pad") => boolean,
   ): void {
     this.#buttons.push(button);
-    const { width, height } = this.scale.gameSize;
-    if (glyphsFitFormFactor(formFactorFor(width, height)))
-      this.#hints.button(button, ids, ground, when ? { when } : {});
+    if (this.#glyphsFit()) this.#hints.button(button, ids, ground, when ? { when } : {});
   }
 
   /**
@@ -3661,8 +3663,7 @@ export class ChoiceOverlay extends Phaser.Scene {
    * nothing while it is greyed or the reveal cover hides it.
    */
   #hintCommit(button: McButton, ready: boolean): void {
-    const { width, height } = this.scale.gameSize;
-    if (!glyphsFitFormFactor(formFactorFor(width, height))) return;
+    if (!this.#glyphsFit()) return;
     this.#hints.button(button, ["activate"], "ink", {
       idsNow: (set) =>
         confirmGlyphIds(
@@ -3736,8 +3737,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       });
       this.#buttons.push(decline);
       {
-        const { width, height } = this.scale.gameSize;
-        if (glyphsFitFormFactor(formFactorFor(width, height)))
+        if (this.#glyphsFit())
           this.#hints.button(decline, DECLINE_GLYPH_IDS, "ink", {
             idsNow: () => {
               const open = this.#sessionState().game?.pendingChoice;
@@ -3999,8 +3999,7 @@ export class ChoiceOverlay extends Phaser.Scene {
    * the picked row, and an acknowledge-only or off-screen tile just leaves its number unused.
    */
   #pickSlotOf(optionId: string): number | null {
-    const { width, height } = this.scale.gameSize;
-    if (!glyphsFitFormFactor(formFactorFor(width, height))) return null;
+    if (!this.#glyphsFit()) return null;
     const game = this.#sessionState().game;
     const pending = game?.pendingChoice;
     const slot = pending ? shownChoiceOf(pending, game).options.findIndex((o) => o.optionId === optionId) : undefined;
@@ -4015,8 +4014,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (slot === null || seatIndexOfSlot(slot) === null) return;
     this.#pickTaps.set(slot, tap);
     this.#seatKeys.set(seatIndex, tap);
-    const { width, height } = this.scale.gameSize;
-    if (!glyphsFitFormFactor(formFactorFor(width, height))) return;
+    if (!this.#glyphsFit()) return;
     this.#hints.custom(
       (_set, snapshot, _layer, held) =>
         this.#covered() ? null : seatPeekGlyphSpecs(seatIndex, slot, snapshot.state, snapshot.settings, held),

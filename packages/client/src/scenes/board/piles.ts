@@ -25,7 +25,6 @@ import type { BoardModel, DeckTopView } from "../../view/board-model.js";
 import type { HandRowLayout } from "../../view/hand-row.js";
 import type { Rect } from "../../view/layout.js";
 import { specsForShortcuts } from "../../ui/glyph-hints.js";
-import { glyphsFitLayout } from "../../view/glyph-placement.js";
 import { pileKey, type BoardDrawContext } from "./context.js";
 import { focusKey } from "./selection.js";
 import {
@@ -92,7 +91,7 @@ export function drawMyPiles(
     // A focus stop for the pad and keyboard (A / Enter opens the pile as a tap does), with the shortcut's own glyph
     // (L3, or 5 / 6) over the pile's art: desktop and tablet landscape only, like every glyph.
     ctx.frame.focusRects.set(focusKey({ kind: "discard" }), row.discard);
-    if (glyphsFitLayout(ctx.smallScreen)) {
+    if (ctx.glyphsFit) {
       const box = row.discard;
       ctx.hints.custom(
         // Not under a hold layer, and not as the 5 / 6 key while a direct pick is open: digits pick candidates then.
@@ -110,7 +109,7 @@ export function drawMyPiles(
 
 /** The R3 / deck key glyph over the deck the shortcut opens: desktop and tablet landscape only, like every glyph. */
 export function drawDeckLeftGlyph(ctx: BoardDrawContext, box: Rect): void {
-  if (!glyphsFitLayout(ctx.smallScreen)) return;
+  if (!ctx.glyphsFit) return;
   ctx.hints.custom(
     // As the discard's: not under a hold layer, and not as the digit key while a direct pick is open.
     (set, snapshot, layer) =>

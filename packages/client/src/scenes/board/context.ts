@@ -79,6 +79,8 @@ export interface BoardFrame {
   readonly focusBound: Set<InstanceId>;
   /** Things to press that are no card: a strip's headings, rules cards, evidence. Focus stops, by key. */
   readonly stripStops: Map<string, { activate(): void; inspect?(): void }>;
+  /** The searched-pick sheet's presses in the order drawn; empty while no sheet is up. */
+  readonly searchedStops: Map<string, { activate(): void; inspect?(): void }>;
   /** Captive allies the schemes drew under themselves, which the enemies leave out. */
   readonly captivesShown: Set<InstanceId>;
   /** Ground scenery keeps off besides cards and piles: headings and plates (`SceneryOverView.taken`). */
@@ -187,6 +189,7 @@ export const emptyFrame = (): BoardFrame => ({
   stackedUnder: new Map(),
   focusBound: new Set(),
   stripStops: new Map(),
+  searchedStops: new Map(),
   taken: [],
   captivesShown: new Set(),
   tiled: new Set(),
@@ -253,6 +256,8 @@ export interface BoardDrawContext {
   readonly tabbed: boolean;
   /** Whether this draw is for a small screen (`isSmallScreen`): thumbnails, touch, no key or button hints. */
   readonly smallScreen: boolean;
+  /** Key and pad glyphs have room on this table (`glyphsFitTable`). */
+  readonly glyphsFit: boolean;
   /** The cards lie on the layout's own ground (`BoardLayout.looseCards`): the hand and the buttons leave it showing too. */
   readonly looseCards: boolean;
   /** Where the player's deck and discard lie on the table (`BoardLayout`'s `myPiles`), null when they flank the hand. */
