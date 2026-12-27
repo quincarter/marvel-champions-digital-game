@@ -2862,6 +2862,7 @@ export class BoardScene extends Phaser.Scene {
           : {}),
       ...(dock?.request === "band" ? villainBandOptions(viewport, this.#dockShown.grow) : {}),
       ...(this.#reviewHandleShown() ? { reviewHandle: REVIEW_HANDLE_WIDTH } : {}),
+      ...(this.#replay ? { replay: true } : {}),
       ...(this.#replayBarTop ? { replayBar: REPLAY_BAR_TOP_RESERVE } : {}),
     };
     this.#layoutOptions = layoutOptions;
