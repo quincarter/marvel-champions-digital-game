@@ -89,6 +89,33 @@ test("issue #576: search lists settings and nested pages, best first, and a pres
   expect(errors).toEqual([]);
 });
 
+test("a result puts the ring on its setting even when a resize redraws the page at once", async ({ page }, info) => {
+  const phone = info.project.name === "phone";
+  await openApp(page, "screen=settings", { landing: "SettingsOverlay" });
+  await search(page, phone, "dark mode");
+  await page.evaluate(() => {
+    const at = (root: ParentNode): HTMLElement | null => {
+      for (const el of root.querySelectorAll<HTMLElement>("*")) {
+        if (el.dataset.stop === "result:setting:dark-mode") return el;
+        const inside = el.shadowRoot && at(el.shadowRoot);
+        if (inside) return inside;
+      }
+      return null;
+    };
+    at(document)!.click();
+    (window as unknown as { __mcGame: { scale: { refresh(): void } } }).__mcGame.scale.refresh();
+  });
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as unknown as { __mcFocusState: Record<string, () => { focus: string | null }> }).__mcFocusState
+            .SettingsOverlay!().focus,
+      ),
+    )
+    .toBe("row:dark-mode");
+});
+
 test("issue #576: a swipe of the results that lifts on a row opens nothing", async ({ page }, info) => {
   test.skip(info.project.name !== "phone", "A finger's swipe.");
   await openSettings(page);
