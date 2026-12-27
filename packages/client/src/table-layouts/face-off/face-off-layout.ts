@@ -26,6 +26,9 @@ const clamp = (low: number, value: number, high: number): number => Math.round(M
 /** With less room than this left by what is docked beside the table, two sides leave no field between them. */
 const FACING_MIN_WIDTH = 640;
 
+/** The prompt box's height before a mode asks for more. */
+const PROMPT_HEIGHT = 138;
+
 /** A side's share of the width, and its bounds: narrower than this a name and three stats have no room. */
 const SIDE_SHARE = 0.225;
 const SIDE_MIN = 184;
@@ -82,6 +85,9 @@ function facingZones(input: PlaceInput): PlacedZones {
   const barWidth = Math.min(sideWidth + Math.round(fieldWidth * 0.12), 420);
   const actionBar: Rect = { x: right - barWidth, y: bottom - barHeight, width: barWidth, height: barHeight };
 
+  // An open mode asks here, over the foot of the bar, so the hand keeps its height.
+  const prompt: Rect = { ...actionBar, y: bottom - PROMPT_HEIGHT, height: PROMPT_HEIGHT };
+
   const usualHand = clamp(132, area.height * 0.215, 340);
   // Bigger cards make the hand taller; the rows between the sides scroll sideways instead of the whole table.
   const handHeight = scaledHand(usualHand, scaleOf(options), area.height, 0.28);
@@ -127,7 +133,7 @@ function facingZones(input: PlaceInput): PlacedZones {
       rect: villainRect,
       info: {
         x: villainRect.x + lean + gap,
-        y: actionBar.y - gap - infoHeight,
+        y: prompt.y - gap - infoHeight,
         width: sideWidth - lean - gap * 2,
         height: infoHeight,
       },
@@ -162,6 +168,7 @@ function facingZones(input: PlaceInput): PlacedZones {
     sides,
     schemesAcross: true,
     basics,
+    prompt,
   };
 }
 

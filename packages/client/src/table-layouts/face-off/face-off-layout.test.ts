@@ -128,6 +128,22 @@ it("scrolls both sides with the cards when a tall villain phase leaves too littl
   expect(down.zones.enemies!.y).toBe(layout.zones.enemies!.y - 40);
 });
 
+it.each(["desktop", "small laptop", "wide desktop", "sideways tablet", "small sideways tablet"] as const)(
+  "gives the prompt a box over the foot of the action bar on a %s",
+  (name) => {
+    const { prompt, zones, sides, basics } = boardLayout(SCREENS[name], { playerCount: 1 });
+    const bar = zones.actionBar;
+    expect([prompt!.x, prompt!.width, prompt!.y + prompt!.height]).toEqual([bar.x, bar.width, bar.y + bar.height]);
+    expect(prompt!.height).toBeGreaterThanOrEqual(bar.height);
+    for (const clear of [zones.hand, sides!.villain.info, sides!.hero.info, basics!])
+      expect(rectsOverlap(prompt!, clear)).toBe(false);
+  },
+);
+
+it("keeps the strip over the hand on an upright tablet", () => {
+  expect(boardLayout(SCREENS["upright tablet"], { playerCount: 1 }).prompt).toBeUndefined();
+});
+
 it.each([
   ["upright", screen(375, 667)],
   ["sideways", screen(860, 360)],
