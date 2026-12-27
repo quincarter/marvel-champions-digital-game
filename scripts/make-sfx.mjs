@@ -1,5 +1,5 @@
 /**
- * Makes the table animations' sound effects from their recipes (`scripts/sfx/table-animations.mjs`) and writes them as
+ * Makes the table animations' sound effects from their recipes (`scripts/sfx/`) and writes them as
  * MP3s. Needs ffmpeg on the PATH, which only encodes: every sound is computed, none is sampled.
  *
  * Usage: node scripts/make-sfx.mjs [--out <folder>] [name ...]
@@ -9,6 +9,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { SPECIAL_RECIPES } from "./sfx/special-cards.mjs";
 import { OPTIONS, RECIPES } from "./sfx/table-animations.mjs";
 import { wav } from "./sfx/synth.mjs";
 
@@ -34,5 +35,5 @@ function write(name, recipe) {
 }
 
 const wanted = (name) => positionals.length === 0 || positionals.includes(name);
-for (const [name, recipe] of Object.entries(RECIPES)) if (wanted(name)) write(name, recipe);
+for (const [name, recipe] of Object.entries({ ...RECIPES, ...SPECIAL_RECIPES })) if (wanted(name)) write(name, recipe);
 if (values.options) for (const [name, recipe] of Object.entries(OPTIONS)) if (wanted(name)) write(`${name}--b`, recipe);

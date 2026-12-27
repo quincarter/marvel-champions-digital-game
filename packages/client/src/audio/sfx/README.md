@@ -46,7 +46,8 @@ card's sound, then its attack or thwart, then the refill (`tableSoundsOf` in `vi
 ## The table animations' sounds
 
 The sounds in `animations/` (#659) belong to the table's animations. Every one is made from scratch by
-`scripts/make-sfx.mjs` from a recipe in `scripts/sfx/table-animations.mjs`: noise and tones put together in code, with
+`scripts/make-sfx.mjs` from a recipe in `scripts/sfx/` (`table-animations.mjs`, and
+`special-cards.mjs` for extra decks, team-ups and the campaigns): noise and tones put together in code, with
 nothing sampled, so there is no outside source to credit. Their names, and what each is for, are in
 `view/animation-sounds.ts`.
 

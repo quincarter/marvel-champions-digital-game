@@ -42,7 +42,38 @@ export type AnimationSound =
   // Speech bubbles, and the stacks on phones
   | "bubble-pop"
   | "stack-fan"
-  | "stack-fold";
+  | "stack-fold"
+  // Shared by many cards
+  | "card-lands"
+  | "word-stamp"
+  | "triumph"
+  // Heroes with extra decks
+  | "ninja-blade"
+  | "weather-sun"
+  | "weather-wind"
+  | "weather-thunder"
+  | "lightning"
+  | "weather-blizzard"
+  // Deadpool's games
+  | "line-pop"
+  // Team-ups, captured allies and Infinity Stones
+  | "team-up"
+  | "ally-captured"
+  | "stone-glow"
+  | "stone-set"
+  // Galaxy's Most Wanted
+  | "ship-swoop"
+  | "ship-blast"
+  // The other campaigns
+  | "spell-tick"
+  | "spell-goes-off"
+  | "glider-flight"
+  | "bell-rings"
+  | "lock-off"
+  | "cell-opens"
+  | "rooftop-climb"
+  | "wheel-spin"
+  | "enthralled";
 
 /**
  * How many takes each sound has. One that repeats often has a few, played in turn, so a hand being dealt does not tick
@@ -80,6 +111,31 @@ export const ANIMATION_SOUND_TAKES: Readonly<Record<AnimationSound, number>> = {
   "bubble-pop": 2,
   "stack-fan": 1,
   "stack-fold": 1,
+  "card-lands": 2,
+  "word-stamp": 1,
+  triumph: 1,
+  "ninja-blade": 1,
+  "weather-sun": 1,
+  "weather-wind": 1,
+  "weather-thunder": 1,
+  lightning: 1,
+  "weather-blizzard": 1,
+  "line-pop": 3,
+  "team-up": 1,
+  "ally-captured": 1,
+  "stone-glow": 1,
+  "stone-set": 1,
+  "ship-swoop": 1,
+  "ship-blast": 1,
+  "spell-tick": 2,
+  "spell-goes-off": 1,
+  "glider-flight": 1,
+  "bell-rings": 1,
+  "lock-off": 1,
+  "cell-opens": 1,
+  "rooftop-climb": 1,
+  "wheel-spin": 1,
+  enthralled: 1,
 };
 
 export const ANIMATION_SOUNDS = Object.keys(ANIMATION_SOUND_TAKES) as AnimationSound[];
