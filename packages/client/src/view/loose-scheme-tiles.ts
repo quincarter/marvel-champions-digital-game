@@ -162,14 +162,16 @@ export function schemeTileLines(
     lines.push({ kind: "text", text: value, tone, rank, count: 1, ...stripSize(value) });
   };
   const [kind, ...rest] = scheme.subtitle.split(" · ");
-  const lead = scheme.isMain ? (scheme.stage ?? kind!) : kind === t("board.subtitle.sideScheme") ? null : kind!;
-  const info = [
-    ...(lead === null ? [] : [lead]),
+  const facts = [
     ...rest,
     ...(scheme.areaLabel ? [scheme.areaLabel] : []),
     ...looseIconLines(scheme),
     ...schemeTokenStrips(scheme).map((strip) => strip.text),
-  ].join(" · ");
+  ];
+  // "Main scheme 1B" in full while there is little else to say, "1B" once there is more.
+  const main = facts.length > 1 ? (scheme.stage ?? kind!) : kind!;
+  const lead = scheme.isMain ? [main] : kind === t("board.subtitle.sideScheme") ? [] : [kind!];
+  const info = [...lead, ...facts].join(" · ");
   if (info) text(info, RANK.info);
   for (const note of scheme.areaNotes ?? [])
     lines.push({
