@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { rectsOverlap, type Rect, type TableSide } from "./layout.js";
 import {
   SCAN_PICTURE_WINDOW,
+  aimCrop,
+  faceTargetY,
+  scanRegionHeight,
   cardGrid,
   flowPills,
   innerEdgeAt,
@@ -67,12 +70,29 @@ it("never shows a scan outside its picture window", () => {
     { x: 0, y: 0, width: 324, height: 700 },
     { x: 0, y: 0, width: 420, height: 200 },
   ]) {
-    const { scale, cropX, cropY } = scanCrop(source, region);
+    const { scale, cropX, cropY } = scanCrop(source, region, 90);
     const foot = cropY + region.height / scale;
     expect(foot).toBeLessThanOrEqual(source.height * (SCAN_PICTURE_WINDOW.y + SCAN_PICTURE_WINDOW.height) + 0.01);
     expect(cropY).toBeGreaterThanOrEqual(source.height * SCAN_PICTURE_WINDOW.y - 0.01);
     expect(cropX + region.width / scale).toBeLessThanOrEqual(source.width + 0.01);
   }
+});
+
+it("reaches a scan's picture down into the info block", () => {
+  expect(scanRegionHeight(hero)).toBeGreaterThan(hero.info.y - hero.rect.y);
+});
+
+it("lifts the face of a tall painting above the numbers of a short, wide side", () => {
+  const short: TableSide = {
+    rect: { x: 0, y: 0, width: 420, height: 320 },
+    info: { x: 10, y: 140, width: 360, height: 180 },
+    lean: { edge: "right", by: 45 },
+  };
+  const source = { width: 1000, height: 1600 };
+  const target = faceTargetY(short);
+  const crop = aimCrop(source, short.rect, { x: 0.5, y: 0.22 }, target);
+  expect((source.height * 0.22 - crop.cropY) * crop.scale).toBeCloseTo(target);
+  expect(target).toBeLessThan(short.info.y - short.rect.y);
 });
 
 it("takes the stage out of a subtitle", () => {
@@ -109,7 +129,6 @@ const stack = (blocks: readonly SideBlock[], extra: Partial<SideStackInput> = {}
     info,
     ceiling: 100,
     statHeight: 60,
-    statOptional: false,
     hpHeight: 28,
     nameHeight: 40,
     pillsHeight: 20,
@@ -136,11 +155,11 @@ describe("the stack", () => {
     expect(plan.top).toBeGreaterThanOrEqual(380);
   });
 
-  it("folds a lone optional starburst when there is no room, and counts it", () => {
-    const plan = stack([], { ceiling: 580, statOptional: true });
+  it("keeps no room for starbursts when the stats are drawn elsewhere", () => {
+    const plan = stack([], { statHeight: 0 });
     expect(plan.stat).toBeNull();
-    expect(plan.more!.count).toBe(1);
     expect(plan.hp!.y + plan.hp!.height).toBe(700);
+    expect(plan.more).toBeNull();
   });
 });
 
