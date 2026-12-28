@@ -375,7 +375,7 @@ describe("what leaves the table in a step", () => {
     const plan = planVillainMotion(input({ activation: null, floats: [], defeated: [gone] }))!;
     const moved = liftAfterHits(plan, () => 500);
     expect(defeatOf(moved).hit).toBe(DEFEAT_AFTER_HIT_MS - 500);
-    expect(moved.cues).toEqual([{ name: "card-discarded", at: DEFEAT_AFTER_HIT_MS - 500 }]);
+    expect(moved.cues).toEqual([{ name: "card-discarded", at: DEFEAT_AFTER_HIT_MS - 500, lift: true }]);
     expect(defeatOf(liftAfterHits(plan, () => 9000)).hit).toBe(DEFEAT_LEAST_MS);
   });
 });
