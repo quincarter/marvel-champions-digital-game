@@ -430,7 +430,7 @@ describe("screen focus routes", () => {
   test("the held-open recap adds Watch again, its toggle and FULL LOG after Start player phase", () => {
     expect(villainPhaseFocusOrder(true, [], undefined, true)).toEqual([
       "continue",
-      "again",
+      "watch-again",
       "toggle",
       "full-log",
       "skip",

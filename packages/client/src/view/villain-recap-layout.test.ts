@@ -243,4 +243,13 @@ describe("Watch again", () => {
   test.each(cases)("%s: takes no room where it is not offered", (_name, layoutOf) => {
     expect(layoutOf(false).again).toBeUndefined();
   });
+
+  test.each([5, 8, 11])("a narrow, short rail leaves the steps room to read under %i tiles", (tileCount) => {
+    const layout = villainDockedRecapLayout({ x: 840, y: 60, width: 440, height: 660 }, "rail", tileCount, true);
+    if (layout.tilesScroll) expect(layout.regions).toHaveLength(1);
+    for (const region of layout.regions) {
+      expect(region.height).toBeGreaterThanOrEqual(100);
+      expect(rectsOverlap(region, layout.toggle)).toBe(false);
+    }
+  });
 });

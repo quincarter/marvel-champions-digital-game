@@ -316,7 +316,7 @@ export function villainPhaseFocusOrder(
   return [
     ...(finished ? ["continue"] : []),
     // Watch again, beside it on a table of loose cards.
-    ...(finished && recap ? ["again"] : []),
+    ...(finished && recap ? ["watch-again"] : []),
     // The held-open recap's own controls (`view/villain-recap-layout.ts`): the auto-advance toggle and FULL LOG.
     ...(finished && recap ? ["toggle", "full-log", ...(expand ? ["expand"] : [])] : []),
     ...interruptOptionIds.map((id) => `interrupt:${id}`),

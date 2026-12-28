@@ -30,7 +30,7 @@ export async function watchesAgain(page: Page, layout: string, phone: boolean): 
   await openApp(page, "screen=board&unlock=all&fixture=attackers", { landing: "Board" });
   await settle(page);
   await reachVillainRecap(page, phone);
-  const recapUp = async () => ((await stops(page)).some((stop) => stop.key === "again") ? true : null);
+  const recapUp = async () => ((await stops(page)).some((stop) => stop.key === "watch-again") ? true : null);
   const press = async (key: string) => {
     if (!phone) return clickStop(page, key);
     const { x, y, width, height }: Rect = (await stops(page)).find((stop) => stop.key === key)!.rect;
@@ -43,13 +43,29 @@ export async function watchesAgain(page: Page, layout: string, phone: boolean): 
   const threat = await drawnThreat(page);
   expect(threat).toBe(game.threat);
 
-  await press("again");
+  if (phone) {
+    // The steps scroll right above the button: a swipe of them that lifts on it leaves it alone (#227).
+    const { x, y, width, height }: Rect = (await stops(page)).find((stop) => stop.key === "watch-again")!.rect;
+    const at = { x: x + width / 2, lift: y + height / 2 };
+    const from = at.lift - 130;
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", to?: number) =>
+      cdp.send("Input.dispatchTouchEvent", { type, touchPoints: to === undefined ? [] : [{ x: at.x, y: to, id: 1 }] });
+    await touch("touchStart", from);
+    for (let i = 1; i <= 10; i++) await touch("touchMove", from + ((at.lift - from) * i) / 10);
+    await touch("touchEnd");
+    await cdp.detach();
+    await page.waitForTimeout(500);
+    expect(await recapUp(), "a swipe that lifted on Watch again leaves the recap up").toBe(true);
+  }
+
+  await press("watch-again");
   await waitFor(async () => ((await drawnThreat(page)) === threat - 1 ? true : null), "the table as the phase began");
   expect(await recapUp(), "the recap made way").toBeNull();
   await waitFor(recapUp, "the recap again, with nothing pressed", 60_000);
   expect(await drawnThreat(page)).toBe(threat);
 
-  await press("again");
+  await press("watch-again");
   await waitFor(async () => ((await drawnThreat(page)) === threat - 1 ? true : null), "the phase from its start again");
   await waitFor(async () => (await stops(page)).some((stop) => stop.key === "skip") || null, "Skip");
   // A quick second press answers neither here nor on the recap, so each waits as a player reading would.

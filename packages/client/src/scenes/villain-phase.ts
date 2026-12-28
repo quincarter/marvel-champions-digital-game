@@ -517,7 +517,17 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   #walkthrough: Walkthrough = emptyWalkthrough(1);
   #revealed = 0;
   #version = -2;
-  #latest: SessionState | null = null;
+  #state: SessionState | null = null;
+
+  /** The game this screen tells. While the phase is watched again a decision open by now waits, as it does on the recap. */
+  get #latest(): SessionState | null {
+    return this.#state && this.#watchingAgain() ? withoutDecision(this.#state) : this.#state;
+  }
+
+  set #latest(state: SessionState | null) {
+    this.#state = state;
+  }
+
   #unsubscribe: (() => void) | null = null;
   #revealTimer: Phaser.Time.TimerEvent | null = null;
   #closeTimer: Phaser.Time.TimerEvent | null = null;
@@ -964,6 +974,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
    * replay are the player's own and never follow.
    */
   #following(): boolean {
+    // Watching again is this player's own, wherever the host is.
+    if (this.#watchingAgain()) return false;
     if (!this.#followsRoom()) return false;
     // Nothing of the host's left to follow once the phase is over here: play on alone rather than wait for Skip (#1017).
     return followsHostNow({
@@ -1093,17 +1105,15 @@ export class VillainPhaseOverlay extends Phaser.Scene {
 
   /**
    * The recap's Watch again: on a table of loose cards the finished phase plays over from its first beat, by itself,
-   * and comes back to the recap. Not where it could not (reduced motion shows a phase all at once), nor where the
-   * phase is not this screen's to play: a review, a replay, a screen that follows the host's, or an open decision.
+   * and comes back to the recap. A guest following the host may too, at their own pace. Not where it could not play
+   * (reduced motion shows a phase all at once), nor in a review or a replay.
    */
   #watchAgainOffer(): { readonly onAgain?: () => void } {
     const offered =
       this.#boardScene()?.looseCards === true &&
       !this.#review &&
       !activeReplay() &&
-      !this.#following() &&
-      !appSession().settings.reducedMotion &&
-      !this.#latest?.game?.pendingChoice;
+      !appSession().settings.reducedMotion;
     return offered ? { onAgain: () => this.#watchAgain() } : {};
   }
 
@@ -1127,14 +1137,13 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#lastMotion = null;
     // The spotlights play again (on their own time, `#startSpotlight`); holds and flips do not stop it.
     this.#spotlit = new Set();
-    this.#recapExpanded = false;
     this.#recapShownAt = null;
     this.#boardScene()?.rewindVillainReplay();
     this.#syncTiming();
     this.#draw();
   }
 
-  /** Back to the recap: Skip, or a decision that came up meanwhile. */
+  /** Skip while the phase plays again: back to the recap, over the table as the phase left it. */
   #endWatchAgain(): void {
     this.#spotlightTimer?.remove();
     this.#spotlightTimer = null;
@@ -1142,6 +1151,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#revealTimer?.remove();
     this.#revealTimer = null;
     this.#revealed = totalBeatsOf(this.#walkthrough);
+    this.#boardScene()?.rewindVillainReplay();
     this.#syncTiming();
     this.#draw();
   }
@@ -1441,7 +1451,6 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     }
 
     this.#latest = state;
-    if (this.#watchingAgain() && state.game.pendingChoice) this.#endWatchAgain();
     this.#syncTiming();
 
     // The pending-choice overlay normally wins the top z-order so the thing
@@ -1471,9 +1480,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
    * over the sheet stays over it.
    */
   #orderAgainstChoice(): void {
-    const state = this.#latest;
-    const choice = state?.game?.pendingChoice;
-    if (!state || !choice || !this.scene.isActive(SCENES.choice)) return;
+    if (!this.#state?.game?.pendingChoice || !this.scene.isActive(SCENES.choice)) return;
     const manager = this.scene.manager;
     const mine = manager.getIndex(SCENES.villainPhase);
     const theirs = manager.getIndex(SCENES.choice);
@@ -2473,7 +2480,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       // Back from Watch again: the keys and the pad are on it, not on the button the phase's Skip has become.
       if (this.#again && this.#backAt === null && this.#spotlight === null && !this.#watchingAgain()) {
         this.#backAt = this.time.now;
-        if (focused !== null) this.#route?.focusKey("again");
+        if (focused !== null) this.#route?.focusKey("watch-again");
       }
       if (this.#latest?.game) this.#shaped = true;
       // The dock the decision sheet has stays put under a spotlight: the panel a beat behind has no decision to dock

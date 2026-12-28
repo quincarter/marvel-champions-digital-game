@@ -225,7 +225,7 @@ export function drawVillainRecapPanel(scene: Phaser.Scene, args: RecapPanelArgs)
       .setMaxLines(2);
   }
   if (layout.again && args.onAgain) {
-    button("again", t("villainRecap.watchAgain"), layout.again, "onInk", typeRole.label, args.onAgain);
+    button("watch-again", t("villainRecap.watchAgain"), layout.again, "onInk", typeRole.label, args.onAgain);
   }
   // The big red button: A with nothing focused, Start from anywhere.
   const start = button(

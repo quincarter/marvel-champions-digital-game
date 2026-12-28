@@ -32,6 +32,10 @@ test("the villain-phase recap shows the damage a boost card dealt to allies", as
   if (SHOT) await page.screenshot({ path: `${SHOT}/villain-recap-ally-damage-${info.project.name}.png` });
   const shown = (await visibleTexts(page)).map((entry) => entry.text);
   expect(shown).toContain("2 ALLIES");
+  expect(
+    shown.map((text) => text.toUpperCase()),
+    "Watch again is not offered on this table",
+  ).not.toContain("WATCH AGAIN");
   expect(shown).toContain("6 → 4");
   for (const name of ["Iron Man", "Tigra", "Mockingbird"]) {
     expect(shown).toContain(`${name} took 1 damage from Concussive Blast.`);

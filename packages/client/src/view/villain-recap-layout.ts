@@ -33,6 +33,8 @@ const COLUMN_WEIGHTS = [1, 1.8, 1, 1.6, 0.95];
 /** A docked recap's footer takes a second row for Watch again below this width. */
 const AGAIN_INLINE_FROM = 690;
 const AGAIN_WIDTH = 160;
+/** Less than this left by many tiles over two footer rows, a rail's tiles and steps scroll together, as on a phone. */
+const RAIL_STEPS_MIN = 240;
 
 /** Watch again and START PLAYER PHASE sharing `row`, the red button the wider. */
 function sharedRow(row: Rect, gap: number): { readonly again: Rect; readonly cta: Rect } {
@@ -78,8 +80,8 @@ export interface VillainRecapLayout {
   /** One rect per "what changed" tile, in order. */
   readonly tiles: readonly Rect[];
   /**
-   * The tiles scroll with the steps, at the head of the first region: a phone where they would leave the steps less
-   * than `PHONE_STEPS_MIN`.
+   * The tiles scroll with the steps, at the head of the first region, where they would leave the steps too little: a
+   * phone (`PHONE_STEPS_MIN`), or a narrow rail with Watch again (`RAIL_STEPS_MIN`).
    */
   readonly tilesScroll?: true;
   /** The scrolling viewports the five steps are drawn into. */
@@ -365,6 +367,23 @@ export function villainDockedRecapLayout(
       hint: zero(toggle.x, toggle.y),
       ...footer,
       regionAcross: [1, 1, 1],
+    };
+  }
+  if (stacked && areaHeight < RAIL_STEPS_MIN) {
+    return {
+      panel,
+      title,
+      subtitle,
+      hide: expand,
+      fullLog,
+      tilesLabel: zero(x, areaTop),
+      tiles,
+      ...(tileCount > 0 ? { tilesScroll: true as const } : {}),
+      regions: [{ x, y: tilesTop, width, height: Math.max(0, toggle.y - 12 - tilesTop) }],
+      stepRegion: [0, 0, 0, 0, 0],
+      toggle,
+      hint: zero(toggle.x, toggle.y),
+      ...footer,
     };
   }
   const bottomHeight = Math.min(areaHeight, Math.max(120, Math.round(areaHeight * 0.34)));
