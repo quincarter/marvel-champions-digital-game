@@ -2181,11 +2181,11 @@ Each is implemented the way stated, or not at all, and named here rather than de
       10-expansion-card-questions-part-2.md`). While Kang's players are in separate game areas it stays with, or on
       entering play engages, the player in its own area, until that area holds the first player (Kang insert, "Playing
       With Separate Game Areas"; FFG, March 6, 2025, on Azazel: "ignore that instruction").
-    - **Open, asked of the owner 2026-12-28:** an effect puts it into play "engaged with" another player (Space Stone,
+    - **Owner decision 2026-12-28 (A), no official source:** an effect puts it into play "engaged with" another player (Space Stone,
       Defender of the Nine Realms). No source says which instruction wins. Implemented as: it engages that player for a
       moment, so "after a minion engages you" answers it, then engages the first player, by analogy with FFG on "Get
-      Over Here!" and Garm (`35-mad-titans-shadow.md`), where Garm was already in play. Alternative: the first player
-      at once. Tests: `engine/src/first-player-control.test.ts`, `game-areas.test.ts`.
+      Over Here!" and Garm (`35-mad-titans-shadow.md`), where Garm was already in play. Not chosen: the first
+      player at once. Tests: `engine/src/first-player-control.test.ts`, `game-areas.test.ts`.
 
 ## 5. What this asks of the other agents
 
