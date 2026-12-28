@@ -61,6 +61,7 @@ import {
   COMPACT_COMMIT_HEIGHT,
   COMPACT_INSET,
   dockRoute,
+  firstThatFits,
   COMPACT_PLAYER_TILE_HEIGHT,
   COMPACT_SOURCE_HEIGHT,
   COMPACT_TILE_MAX_HEIGHT,
@@ -2252,6 +2253,8 @@ export class ChoiceOverlay extends Phaser.Scene {
       onClick: () => this.#padExpand?.(),
     });
     this.#buttons.push(open);
+    // Focus outlives the redraw: left on Confirm or a tile, Enter would answer what is no longer on screen.
+    if (this.#focus?.kind !== "reopen") this.#focus = null;
     this.#route = [{ kind: "reopen" }];
     this.#focusRects.set(choiceFocusKey({ kind: "reopen" }), button);
   }
@@ -2293,6 +2296,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     const x = sheet.x + COMPACT_INSET;
     const width = sheet.width - COMPACT_INSET * 2;
     let top = sheet.y + COMPACT_INSET;
+    const drawnFrom = this.children.list.length;
     // Drawn last, once the choices have kept their sizes and the free height is known.
     const sourceTop = top;
     if (sourcePanel) top += COMPACT_SOURCE_HEIGHT + 4;
@@ -2353,15 +2357,31 @@ export class ChoiceOverlay extends Phaser.Scene {
           ...(context.warning ? [context.warning] : []),
         ]
       : [];
-    const noteText = (parts: readonly string[]): string => [...happening, parts.join(" · ")].join("\n");
-    const note = this.add.text(x + 2, top, noteText(asking), textStyle(typeRole.body, surface.ink.hex));
+    const commitTop = sheet.y + sheet.height - COMPACT_COMMIT_HEIGHT - COMPACT_INSET;
+    let said = happening;
+    const noteText = (parts: readonly string[]): string => [...said, parts.join(" · ")].join("\n");
+    const note = this.add.text(x + 2, top, "", textStyle(typeRole.body, surface.ink.hex));
     note
       .setFontSize(12)
       .setWordWrapWidth(width - 4)
       .setMaxLines(3 + happening.length * 2);
+    if (context) {
+      // What is happening gives way before a whole tile does: all of it, then the headline, then the full sheet.
+      const room = commitTop - 4 - top - COMPACT_TILE_WHOLE - (choiceSheetNoteOf(game, choice, gameDeps()) ? 54 : 0);
+      const variants = [noteText(asking), [context.headline, asking.join(" · ")].join("\n"), context.headline];
+      const fits = firstThatFits(variants, (text) => note.setText(text).height + 4, room);
+      if (fits === null) {
+        this.children.list.slice(drawnFrom).forEach((object) => object.destroy());
+        this.#openExpanded();
+        this.#drawReopen(sheet, state, choice, sourcePanel);
+        return;
+      }
+      said = fits === 0 ? happening : [context.headline];
+      note.setText(fits === 2 ? context.headline : noteText(asking));
+    } else note.setText(noteText(asking));
+    const noteParts = note.text === context?.headline ? null : asking;
     top += note.height + 4;
 
-    const commitTop = sheet.y + sheet.height - COMPACT_COMMIT_HEIGHT - COMPACT_INSET;
     if (sourcePanel) {
       const rect: Rect = { x, y: sourceTop, width, height: COMPACT_SOURCE_HEIGHT };
       const columns = why
@@ -2389,7 +2409,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       ? this.#drawPlayerTiles(area, game, choice, shown, look)
       : this.#drawChoiceTiles(area, state, choice, shown);
     // "Scroll for more" takes the read hint's place once the tiles really scroll; never a line the tiles were not given.
-    if (tiles.scrolls) {
+    if (tiles.scrolls && noteParts) {
       const was = { text: noteText(asking), height: note.height };
       const others = asking.filter((part) => part !== t("choice.words.holdRead"));
       note.setText(noteText([t("choice.words.scroll"), ...others]));
@@ -4918,6 +4938,12 @@ export class ChoiceOverlay extends Phaser.Scene {
               ? clipHoverRect(this.#screenRect(focusKey) ?? rect, this.#optionRegion.rect)
               : (this.#screenRect(focusKey) ?? rect);
         if (!shown || shown.height < glyphHeight + 4) return null;
+        // A narrow VIEW button holds its word in the middle: the glyph goes under it.
+        if (shown.width < NARROW_SEAT_BUTTON)
+          return {
+            x: shown.x + (shown.width - glyphWidth) / 2,
+            y: shown.y + shown.height - glyphHeight / 2 - 1,
+          };
         return { x: shown.x + shown.width - glyphWidth - 6, y: shown.y + shown.height / 2 };
       },
       { ground: "ink" },
@@ -5927,6 +5953,9 @@ const ROW_ART_ZOOM = 0.55;
 const ROW_ART_INSET = ROW_ART_WIDTH + 12;
 /** The top of a two-to-a-row seat tile that its name keeps. */
 const PLAYER_NAME_BAND = 18;
+/** A tile of three short lines, which a compact sheet's words never squeeze. */
+const COMPACT_TILE_WHOLE = 60;
+const NARROW_SEAT_BUTTON = 60;
 /** A target's threat or hit points after the pick, in words for a compact tile. */
 function compactBarNote(bar: TileBar): string {
   const now = bar.after !== null && bar.after !== undefined ? `${bar.current} → ${bar.after}` : `${bar.current}`;

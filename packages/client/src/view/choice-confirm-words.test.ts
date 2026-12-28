@@ -94,7 +94,7 @@ describe("the words for dividing points", () => {
   test.each([
     ["a divide", { kind: "divide", what: "damage", amount: 3 }, "Assign 3 damage", "Assign 3 damage"],
     ["indirect damage", { kind: "assignIndirectDamage", amount: 3, caps: {} }, "Assign 3 damage", "Assign 3 damage"],
-    ["a divided removal", { kind: "divide", what: "threat", amount: 3 }, "Assign 3 threat", "Remove 3 threat"],
+    ["a divided removal", { kind: "divide", what: "threat", amount: 3 }, "Remove 3 threat", "Remove 3 threat"],
   ])("%s is assigned, never picked as cards", (_name, prompt, words, done) => {
     const choice = asked(prompt);
     const say = (picked: string[]): string =>

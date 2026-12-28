@@ -116,7 +116,9 @@ export function divideSheetOf(
     if (instanceId) counts.set(instanceId, (counts.get(instanceId) ?? 0) + 1);
   }
   const left = prompt.amount - selected.length;
-  const leftWords = left > 0 ? t("divide.toPlace", { count: left }) : t("divide.allPlaced");
+  // Once the minimum is in, what is left is allowed and not owed.
+  const owed = selected.length < choice.minSelections;
+  const leftWords = left > 0 ? t(owed ? "divide.toPlace" : "divide.upToMore", { count: left }) : t("divide.allPlaced");
   const picked = order.filter((instanceId) => counts.has(instanceId));
   if (picked.length === 0) return { labels, tally: "", tallies: [] };
 

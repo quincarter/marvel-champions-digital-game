@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { askingText, dockRoute, tileGrid, usualDockHeight } from "./choice-compact.js";
+import { askingText, dockRoute, firstThatFits, tileGrid, usualDockHeight } from "./choice-compact.js";
 
 describe("the compact docked sheet", () => {
   const usual = usualDockHeight({ stackedSeat: false, sourceHeight: 94, options: 2 });
@@ -59,5 +59,18 @@ describe("how a docked decision is drawn", () => {
   test("counts a trigger window's words against the dock", () => {
     const base = { stackedSeat: false, sourceHeight: 94, options: 2 };
     expect(usualDockHeight({ ...base, contextHeight: 80 })).toBe(usualDockHeight(base) + 80);
+  });
+});
+
+describe("a trigger window's words with five effects", () => {
+  const effects = [1, 2, 3, 4, 5].map((n) => `If you confirm: effect ${n}`);
+  const variants = [["Headline", ...effects, "Pick 1"].join("\n"), "Headline\nPick 1", "Headline"];
+  const heightOf = (text: string): number => text.split("\n").length * 14;
+
+  it("keeps all of them only where a whole tile is left", () => {
+    expect(firstThatFits(variants, heightOf, 98)).toBe(0);
+    expect(firstThatFits(variants, heightOf, 97)).toBe(1);
+    expect(firstThatFits(variants, heightOf, 27)).toBe(2);
+    expect(firstThatFits(variants, heightOf, 13)).toBeNull();
   });
 });

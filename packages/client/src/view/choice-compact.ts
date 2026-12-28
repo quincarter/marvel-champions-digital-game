@@ -115,3 +115,13 @@ export function askingText(
   while (from > 0 && linesOf(tail(from - 1)) <= maxLines) from--;
   return tail(from);
 }
+
+/** The first of `variants`, longest first, no taller than `room`; null when not even the last is. */
+export function firstThatFits(
+  variants: readonly string[],
+  heightOf: (text: string) => number,
+  room: number,
+): number | null {
+  const index = variants.findIndex((text) => heightOf(text) <= room);
+  return index < 0 ? null : index;
+}

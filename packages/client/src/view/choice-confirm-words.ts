@@ -68,9 +68,8 @@ export function divideWordsOf(
   if (what === "damage") return t(upTo ? "choice.words.assignUpToDamage" : "choice.words.assignDamage", { count });
   if (what === "heal") return t(upTo ? "choice.words.assignUpToHeal" : "choice.words.assignHeal", { count });
   if (what !== "threat") return t(upTo ? "choice.words.assignUpToPoints" : "choice.words.assignPoints", { count });
-  // A divided threat is threat taken off schemes; "Assign 3 threat" only asks, before any point is placed.
-  if (upTo) return t("choice.words.removeUpToThreat", { count });
-  return t(selected > 0 ? "choice.words.removeThreat" : "choice.words.assignThreat", { count });
+  // A divided threat is threat taken off schemes.
+  return t(upTo ? "choice.words.removeUpToThreat" : "choice.words.removeThreat", { count });
 }
 
 /**
