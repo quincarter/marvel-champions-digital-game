@@ -320,7 +320,8 @@ export async function playHandCardByClicks(page: Page, code: string): Promise<vo
         return now;
       };
       if (!(await tookIt())) {
-        await pressAt(page, rect.x + rect.width / 2, rect.y + rect.height / 2, { verify: false });
+        // Left of the middle: a fanned hand lays the next card over the right half.
+        await pressAt(page, rect.x + rect.width * 0.2, rect.y + rect.height / 2, { verify: false });
         const waited = Date.now();
         while (Date.now() - waited < 6000 && !(await tookIt())) await new Promise((r) => setTimeout(r, 150));
         if (!(await tookIt())) throw new Error(`the press on hand source ${id} had no effect`);

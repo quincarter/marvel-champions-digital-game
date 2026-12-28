@@ -159,6 +159,7 @@ export function heldDiscardPhoneTests(keepLayout: (page: Page) => Promise<unknow
         );
       expect(await picked(), "and nothing was picked").toEqual([]);
       expect(await pending(page)).toBe("discardDownToHandSize");
+      if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/swiped-${width}.png` });
 
       // A tap on a card where it now lies does pick it.
       const shown: string[] = [];

@@ -13,9 +13,10 @@ import type { HandScroll } from "../../view/hand-scroll.js";
 import type { Rect } from "../../view/layout.js";
 import type { HandCardView } from "../../view/board-model.js";
 import { bindDragSurface } from "../../ui/hold-target.js";
+import { setMask } from "../../ui/rex.js";
 import { textStyle } from "../../ui/theme.js";
 import { fitText, fitWrapped, McButton } from "../../ui/widgets.js";
-import { surface, typeRole } from "../../tokens.js";
+import { signal, surface, typeRole } from "../../tokens.js";
 import { BACK_OUT_GLYPH_IDS, DECLINE_GLYPH_IDS } from "../../view/choice-glyphs.js";
 import type { BoardDrawContext } from "../board/context.js";
 import { focusKey } from "../board/selection.js";
@@ -43,6 +44,8 @@ export interface HandLift {
 export interface HeldHandDraw {
   readonly title: string;
   readonly words: string;
+  /** Why the last answer was turned down, in place of the words. */
+  readonly refused: string | null;
   readonly lift: HandLift;
   readonly cards: readonly HandCardView[];
   readonly picked: ReadonlySet<InstanceId>;
@@ -129,6 +132,13 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
     return { box, to: rect, from: input.from.get(card.instanceId) ?? null };
   });
   place(at);
+  if (row) {
+    // Scrolled cards end at the row's ends, not over what stands beside it. Only sideways: the lift comes from below.
+    const mask = scene.make.graphics({}, false);
+    mask.fillStyle(0xffffff).fillRect(row.x, viewport.y, row.width, viewport.height);
+    ctx.frame.masks.push(mask);
+    setMask(strip, mask, "world");
+  }
 
   drawHeldPanel(scene, held.panel);
   drawAnswers(ctx, held.panel, input);
@@ -198,7 +208,12 @@ function drawAnswers(ctx: BoardDrawContext, panel: Rect, input: HeldHandDraw): v
   const at = heldButtons(panel, input.viewport, { decline: lift.decline !== null, back: lift.back !== null });
   const title = scene.add.text(at.title.x, at.title.y, input.title, textStyle(typeRole.barTitle, surface.paper.hex));
   fitText(title, at.title.width, at.wordLines === 1 ? PHONE_TITLE_SIZE : typeRole.barTitle.size);
-  const words = scene.add.text(at.words.x, at.words.y, input.words, textStyle(typeRole.body, surface.paper.hex));
+  const words = scene.add.text(
+    at.words.x,
+    at.words.y,
+    input.refused ?? input.words,
+    textStyle(typeRole.body, input.refused ? signal.caution.hex : surface.paper.hex),
+  );
   if (at.wordLines === 1) fitText(words, at.words.width, typeRole.body.size);
   else fitWrapped(words, at.words.width, at.wordLines, typeRole.body.size);
 

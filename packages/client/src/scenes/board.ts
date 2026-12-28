@@ -1318,6 +1318,8 @@ export class BoardScene extends Phaser.Scene {
     );
     this.cameras.main.setBackgroundColor(cssOf(surface.ink.hex));
     this.#tableTargets = null;
+    this.#lift = null;
+    this.#liftPose = null;
     this.#tableQuestion = null;
     this.input.on(Phaser.Input.Events.POINTER_MOVE, this.#pointAtTarget, this);
     this.input.on(Phaser.Input.Events.POINTER_DOWN, this.#pointAtTarget, this);
@@ -4036,6 +4038,7 @@ export class BoardScene extends Phaser.Scene {
     const drawn = drawHeldHand(ctx, {
       title: ask.hand.title,
       words: ask.question,
+      refused: appSession().store.state.error,
       lift,
       cards,
       picked: ask.hand.picked,
