@@ -8,6 +8,7 @@ import { shownCharacterName } from "../view/character-names.js";
 import { ringLabel, teamUpBlurbFor, teamUpPairsOf, teamUpStatus } from "../view/team-up-model.js";
 import { UNDO_REASONS, undoneSummary } from "../view/undo.js";
 import { useEnglish, useSpanish } from "./test-language.js";
+import { t } from "./translate.js";
 
 beforeEach(useSpanish);
 afterEach(useEnglish);
@@ -23,7 +24,7 @@ test("the words that float over a card", () => {
 });
 
 test("why Undo is greyed, and what it took back", () => {
-  expect(UNDO_REASONS.nothing).toBe("Nada que deshacer en este turno");
+  expect(t(UNDO_REASONS.nothing)).toBe("Nada que deshacer en este turno");
   const play = { type: "playCard", playerId: "p1" as PlayerId, cardInstanceId: card } as never;
   expect(undoneSummary(play, () => "Voltereta")).toBe("Voltereta (jugada)");
 });

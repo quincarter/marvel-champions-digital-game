@@ -3492,7 +3492,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "teamUp.notice.completesCards":
     "Equipo: al jugar a {name} se reúnen {pair}. Cartas de Equipo de esta pareja: {cards}.",
   "undo.reason.nothing": "Nada que deshacer en este turno",
-  "undo.reason.revealed": "No se puede deshacer: se robó, se reveló o salió algo al azar",
+  "undo.reason.revealed": "No se puede deshacer: se robó, se mostró o salió algo al azar",
   "undo.reason.otherPlayer": "No puedes deshacer la jugada de otro jugador",
   "undo.reason.boundary": "No se puede deshacer más allá del inicio del turno",
   "undo.reason.selecting": "Termina o cancela primero lo que estás haciendo",
@@ -3508,7 +3508,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "undo.moves_other": "{count} jugadas",
   "undo.notice": "Deshecho: {what}",
   "undo.warn.pastReveal":
-    "Si deshaces esto, se anula una carta que se robó, se reveló o salió al azar. Si repites la misma jugada, saldrá el mismo resultado.",
+    "Si deshaces esto, se anula una carta que se robó, se mostró o salió al azar. Si repites la misma jugada, saldrá el mismo resultado.",
   "undo.warn.anyway": "Deshacer de todos modos",
   "adjust.finishChoice": "Termina primero la decisión abierta.",
   "adjust.gameOver": "La partida ha terminado.",
@@ -3917,12 +3917,12 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.deckListOnOpen.last": "Último",
   "settings.undoPastTurn.title": "Deshacer más allá de tu turno",
   "settings.undoPastTurn.detail":
-    "Regla de la casa que bloquea el progreso: Deshacer puede retroceder más allá del inicio de tu turno, un robo o una revelación, a través de la fase de villano, y una partida en la que lo hagas deja de contar para estadísticas, logros y puntos de campeón. Avisar pregunta primero en cada partida; No (por defecto) limita Deshacer a tu propio turno.",
+    "Regla de la casa que bloquea el progreso: Deshacer puede retroceder más allá del inicio de tu turno, de un robo o de una carta mostrada, a través de la fase de villano, y una partida en la que lo hagas deja de contar para estadísticas, logros y puntos de campeón. Avisar pregunta primero en cada partida; No (por defecto) limita Deshacer a tu propio turno.",
   "settings.undoPastTurn.allow": "Permitir",
   "settings.undoPastTurn.warn": "Avisar",
   "settings.cheat.undo.title": "Esto bloquea el progreso",
   "settings.cheat.undo.sentence":
-    "Deshacer más allá de tu turno te permite anular robos, revelaciones y la fase de villano. Cualquier partida en la que lo hagas NO contará para tus estadísticas, logros ni puntos de campeón, aunque ganes.",
+    "Deshacer más allá de tu turno te permite anular robos, cartas mostradas y la fase de villano. Cualquier partida en la que lo hagas NO contará para tus estadísticas, logros ni puntos de campeón, aunque ganes.",
   "settings.cheat.undo.confirm": "Activarlo",
   "settings.cheat.adjust.title": "ESTA PARTIDA NO CONTARÁ",
   "settings.cheat.adjust.sentence":

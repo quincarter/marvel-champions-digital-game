@@ -137,6 +137,23 @@ describe("the list in Spanish", () => {
       await loadCardText("es", async () => ({ [cardId]: { n: "Garra" } }));
       const villain = manualAdjustModel(game, seat).groups.find((group) => group.id === "villain")!;
       expect(villain.targets[0]!.name).toBe("Garra");
+      // The headings and a shared-name hero's row, as the row beneath them names the hero.
+      resetCardTextForTest();
+      await loadCardText("es");
+      const groups = manualAdjustModel(game, seat).groups;
+      const panther = game.players.find((p) => p.playerId !== seat)!;
+      expect(groups.find((group) => group.id === `hand:${panther.playerId}`)!.title).toBe(
+        "Mano: Pantera Negra (T'Challa)",
+      );
+      // In hero form (the alter-ego row is "T'Challa" in both languages).
+      const heroSide = {
+        ...game,
+        players: game.players.map((p) => ({
+          ...p,
+          identity: { ...p.identity, form: "hero" as const, heroFormIndex: 0 },
+        })),
+      };
+      expect(manualAdjustModel(heroSide, seat).groups[0]!.targets[1]!.name).toBe("Pantera Negra (T'Challa)");
     } finally {
       useEnglish();
       resetCardTextForTest();

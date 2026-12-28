@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { getInstance, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
+import { applyCommand, getInstance, legalActions, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
 import { LocalEngineHost } from "../engine/local-host.js";
 import type { SessionConfig } from "../engine/host.js";
-import { POOL_CARDS } from "../content/pool.js";
+import { POOL_CARDS, POOL_DEPS } from "../content/pool.js";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { loadCardText, resetCardTextForTest } from "./card-text.js";
 import { SessionStore } from "../store/session-store.js";
@@ -18,6 +18,7 @@ import {
   teamUpWhyNot,
   presentTeamUps,
   ringLabel,
+  splashTitle,
   teamUpBlurbFor,
   teamUpWaitingSeats,
   teamUpStatus,
@@ -537,6 +538,15 @@ describe("which panels carry the yellow 'needs hero form' blurb", () => {
   });
 });
 
+describe("the splash banner", () => {
+  test("says Team-Up, or Equipo in Spanish", () => {
+    expect(splashTitle("Gambit and Rogue")).toBe("TEAM-UP: GAMBIT AND ROGUE");
+    useSpanish();
+    expect(splashTitle("Gambito y Pícara")).toBe("EQUIPO: GAMBITO Y PÍCARA");
+    useEnglish();
+  });
+});
+
 describe("the blurb's one-line text", () => {
   test("the full sentence when it fits, the short one when it does not", () => {
     expect(teamUpBlurbFor(() => true)).toBe("Team-Up: needs hero form");
@@ -570,8 +580,20 @@ describe("Team-Up in Spanish", () => {
   });
 
   test("why it can't be played keeps the engine's missing character, in Spanish", () => {
-    const { game, id } = withCardInHand(spider, spider.players[0]!.playerId, BEAUTY);
-    expect(teamUpWhyNot(game, id, "Team-Up needs Rogue in play")).toBe("Equipo necesita a Pícara en juego");
+    // The engine's own refusal, past setup's mulligans, so the wording this reads is the one the engine writes.
+    let ready = spider;
+    for (let i = 0; i < 20 && ready.pendingChoice; i++) {
+      const { playerId, choiceId, options } = ready.pendingChoice;
+      const command = { type: "resolveChoice", playerId, choiceId, selectedOptionIds: [options[0]!.optionId] } as const;
+      const result = applyCommand(ready, command, POOL_DEPS);
+      if (!result.ok) throw new Error(result.error.message);
+      ready = result.state;
+    }
+    const { game, id } = withCardInHand(ready, ready.players[0]!.playerId, BEAUTY);
+    const legal = legalActions(game, game.players[0]!.playerId, POOL_DEPS);
+    if (legal.kind !== "turn") throw new Error(`expected a turn, got ${legal.kind}`);
+    const refused = legal.illegal.find((e) => e.action.kind === "playCard" && e.action.instanceId === id)!;
+    expect(teamUpWhyNot(game, id, refused.message)).toBe("Equipo necesita a Pícara en juego");
   });
 
   test("with the table split, a character in another game area stays missing, as the engine says", () => {

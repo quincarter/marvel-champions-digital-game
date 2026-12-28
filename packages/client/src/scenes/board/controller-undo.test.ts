@@ -13,6 +13,7 @@ import { defaultGuidePrefs, withLevel } from "../../guide/guide-prefs.js";
 import { resetGuidePrefsCacheForTests, setGuidePrefs } from "../../guide/guide-store.js";
 import { SessionStore } from "../../store/session-store.js";
 import { UNDO_REASONS } from "../../view/undo.js";
+import { t } from "../../i18n/translate.js";
 import { useEnglish, useSpanish } from "../../i18n/test-language.js";
 import { loadCardText, resetCardTextForTest } from "../../view/card-text.js";
 import type { BoardModel } from "../../view/board-model.js";
@@ -108,7 +109,7 @@ describe("Undo and open selections (F2)", () => {
     await controller.undo();
     expect(store.state.version).toBe(version);
     expect(controller.selection.kind).not.toBe("idle");
-    expect(controller.undoWhy()).toBe(UNDO_REASONS.selecting);
+    expect(controller.undoWhy()).toBe(t(UNDO_REASONS.selecting));
     controller.dispose();
     // Escape's own route closes the selection and only that; Undo is offered again.
     controller.cancel();
@@ -122,10 +123,10 @@ describe("Undo says why it is greyed (F3)", () => {
     expect(controller.undoOffer()).toEqual({ kind: "unavailable", reason: UNDO_REASONS.nothing });
     expect(controller.undoWhy()).toBeNull();
     controller.setUndoHover(true);
-    expect(controller.undoWhy()).toBe(UNDO_REASONS.nothing);
+    expect(controller.undoWhy()).toBe(t(UNDO_REASONS.nothing));
     controller.setUndoHover(false);
     controller.setUndoFocus(true);
-    expect(controller.undoWhy()).toBe(UNDO_REASONS.nothing);
+    expect(controller.undoWhy()).toBe(t(UNDO_REASONS.nothing));
     controller.setUndoFocus(false);
     expect(controller.undoWhy()).toBeNull();
   });
@@ -134,7 +135,11 @@ describe("Undo says why it is greyed (F3)", () => {
     vi.useFakeTimers();
     try {
       await controller.undo();
-      expect(controller.undoWhy()).toBe(UNDO_REASONS.nothing);
+      expect(controller.undoWhy()).toBe(t(UNDO_REASONS.nothing));
+      // The notice is worded as it is drawn, so it follows a change of language while it is up.
+      useSpanish();
+      expect(controller.undoWhy()).toBe("Nada que deshacer en este turno");
+      useEnglish();
       vi.advanceTimersByTime(4000);
       expect(controller.undoWhy()).toBeNull();
     } finally {

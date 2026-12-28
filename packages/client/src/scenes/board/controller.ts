@@ -2551,7 +2551,7 @@ export class BoardController {
     if (!game || !perspectiveId || offTurnSeat !== null) return null;
     // An Epic table (#882): the pod has already heard its moves, so a rewind past them is refused. Greyed, with why.
     if (config?.epic) {
-      return game.outcome || game.pendingChoice ? null : { kind: "unavailable", reason: t("epic.undo.no") };
+      return game.outcome || game.pendingChoice ? null : { kind: "unavailable", reason: "epic.undo.no" };
     }
     // A seated guest never rewinds: in a Host control room Undo asks the host, in a Strict one it says who turned it off.
     // It is offered only while the acting hero is one this device holds (any other hero is not the guest's to undo).
@@ -2600,7 +2600,7 @@ export class BoardController {
     if (this.#undoNotice) return this.#undoNotice();
     if (!this.#undoHover && !this.#undoFocus) return null;
     const offer = this.undoOffer();
-    return offer?.kind === "unavailable" ? offer.reason : null;
+    return offer?.kind === "unavailable" ? t(offer.reason) : null;
   }
 
   /** The pointer entered or left the Undo button. No redraw: the bar toggles its own label (a redraw would destroy the button under the pointer). */
@@ -2667,7 +2667,7 @@ export class BoardController {
     const offer = this.undoOffer();
     if (!offer || offer.kind === "ask") return;
     if (offer.kind === "unavailable") {
-      this.#noteUndo(() => offer.reason);
+      this.#noteUndo(() => t(offer.reason));
       return;
     }
     if (this.#undoing || Date.now() < this.#undoSettledAt + UNDO_COOLDOWN_MS) return;

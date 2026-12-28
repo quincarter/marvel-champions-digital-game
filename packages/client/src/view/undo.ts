@@ -31,7 +31,7 @@
  */
 import type { Command, GameEvent, GameState, InstanceId, PlayerId, ZoneId } from "@mc/engine";
 import type { BackOutTrailEntry } from "./back-out.js";
-import { t } from "../i18n/translate.js";
+import { t, type MessageKey } from "../i18n/translate.js";
 
 /** The commands that start a move of the hero's own; `resolveChoice`s after one belong to it. */
 const MOVE_COMMAND_TYPES: ReadonlySet<Command["type"]> = new Set([
@@ -427,7 +427,8 @@ export type UndoOffer =
       readonly command: Command;
       readonly revealed?: true;
     }
-  | { readonly kind: "unavailable"; readonly reason: string }
+  /** `reason` is a message key, worded where it is drawn so it follows a change of language. */
+  | { readonly kind: "unavailable"; readonly reason: MessageKey }
   /** A seated guest's Undo (#881): it asks the host, who decides; nothing is rewound here. */
   /**
    * A seated guest's Undo goes to the host's device. `own`: the room lets each player take back their own moves
@@ -435,25 +436,15 @@ export type UndoOffer =
    */
   | { readonly kind: "ask"; readonly own?: { readonly target: number } };
 
-/** Says why nothing earlier can be undone, the reason the disabled Undo button shows, in the language that is on. */
+/** Says why nothing earlier can be undone, the reason the disabled Undo button shows. */
 export const UNDO_REASONS = {
-  get nothing(): string {
-    return t("undo.reason.nothing");
-  },
-  get revealed(): string {
-    return t("undo.reason.revealed");
-  },
-  get otherPlayer(): string {
-    return t("undo.reason.otherPlayer");
-  },
-  get boundary(): string {
-    return t("undo.reason.boundary");
-  },
+  nothing: "undo.reason.nothing",
+  revealed: "undo.reason.revealed",
+  otherPlayer: "undo.reason.otherPlayer",
+  boundary: "undo.reason.boundary",
   /** A payment, a choice of cost or target, a sheet: Escape / Cancel closes it, Undo waits. */
-  get selecting(): string {
-    return t("undo.reason.selecting");
-  },
-} as const;
+  selecting: "undo.reason.selecting",
+} as const satisfies Record<string, MessageKey>;
 
 /**
  * Whether Undo applies right now for `perspectiveId`, and what it would rewind to. Null when the button has no

@@ -25,9 +25,10 @@ import {
   type PlayerId,
 } from "@mc/engine";
 import { cardName } from "./names-shown.js";
+import { localHeroName } from "./deck-names.js";
 import { identityNameOf, playerName } from "./names.js";
 import { faceVisible } from "./visibility.js";
-import { t, tPlural } from "../i18n/translate.js";
+import { languageNow, t, tPlural } from "../i18n/translate.js";
 
 /** One button on a target's page: what it says and the command it sends. */
 export interface AdjustChoice {
@@ -248,6 +249,12 @@ export function manualAdjustModel(game: GameState, seat: PlayerId | null): Adjus
   });
   const discardFromPlay = (id: InstanceId): AdjustChoice => choice(seat, { kind: "discardFromPlay", instanceId: id });
 
+  // A seat's hero, for a heading: the printed hero name in the app language.
+  const heroName = (playerId: PlayerId): string => {
+    const identity = getInstance(game, getPlayer(game, playerId)!.identity.instanceId)!;
+    return localHeroName(identity.cardId as string, playerName(game, playerId), languageNow());
+  };
+
   const groups: AdjustGroup[] = [];
   const add = (id: string, title: string, targets: readonly AdjustTarget[]): void => {
     if (targets.length > 0) groups.push({ id, title, targets });
@@ -264,7 +271,7 @@ export function manualAdjustModel(game: GameState, seat: PlayerId | null): Adjus
     t("adjust.group.heroes"),
     seats.map((player) => {
       const id = player.identity.instanceId;
-      const name = identityNameOf(game, id) === null ? playerName(game, player.playerId) : cardName(game, id);
+      const name = identityNameOf(game, id) === null ? heroName(player.playerId) : cardName(game, id);
       return cardTarget(
         id,
         [...playChoices(game, seat, id), ...seatChoices(game, seat, player.playerId)],
@@ -304,7 +311,7 @@ export function manualAdjustModel(game: GameState, seat: PlayerId | null): Adjus
   for (const player of players)
     add(
       `seat:${player.playerId}`,
-      t("adjust.group.inPlay", { name: playerName(game, player.playerId) }),
+      t("adjust.group.inPlay", { name: heroName(player.playerId) }),
       take(`seat:${player.playerId}`),
     );
   add("attachments", t("adjust.group.attachments"), take("attachments"));
@@ -313,7 +320,7 @@ export function manualAdjustModel(game: GameState, seat: PlayerId | null): Adjus
   for (const player of seats) {
     add(
       `hand:${player.playerId}`,
-      t("adjust.group.hand", { name: playerName(game, player.playerId) }),
+      t("adjust.group.hand", { name: heroName(player.playerId) }),
       player.hand.map((id) => ({
         ...cardTarget(id, [choice(seat, { kind: "discardFromHand", instanceId: id })]),
         detail: "",

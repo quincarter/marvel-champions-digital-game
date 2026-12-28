@@ -126,6 +126,9 @@ export function ringLabel(badge: { readonly label: string; readonly playable: bo
   return t(badge.playable ? "teamUp.ringActive" : "teamUp.ring", { pair: badge.label });
 }
 
+/** The banner over the splash picture: "TEAM-UP: GAMBIT AND ROGUE", in the language that is on. */
+export const splashTitle = (label: string): string => t("teamUp.ring", { pair: label }).toUpperCase();
+
 /**
  * What the yellow blurb on a character that holds a present Team-Up up says: the full sentence if it `fits` on one line,
  * else the short one, for a narrow chip (the Other Heroes rows beside an Act button).
