@@ -106,6 +106,28 @@ it("keeps room for the hand on a short table between a lesson's guide and an ope
       ...inputFor(width, height, options),
       area: { x: 300, y: 0, width: width - 660, height },
     });
+    // Without its caption (`scenes/board/hand.ts`), so all of it is the cards'.
     expect(at.zones.hand.width).toBeGreaterThan(80);
+  }
+});
+
+it.each([
+  [960, 540],
+  [889, 500],
+])("asks a short table's questions inside the room a lesson's guide and a log leave it, %ix%i", (width, height) => {
+  useTableLayout("playmat", playmat);
+  try {
+    const asked: readonly LayoutOptions[] = [
+      { playerCount: 1 },
+      { playerCount: 1, guideRail: { side: "left", width: 281 } },
+      { playerCount: 1, villainDock: 360 },
+    ];
+    for (const options of asked) {
+      const at = boardLayout({ x: 0, y: 0, width, height }, options);
+      const { box } = at.targetFoot!;
+      expect([box.x, box.width]).toEqual([at.tableWindow.x, at.tableWindow.width]);
+    }
+  } finally {
+    useTableLayout(DEFAULT_TABLE_LAYOUT_ID, atRest);
   }
 });

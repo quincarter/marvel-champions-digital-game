@@ -116,6 +116,10 @@ const LEAST_SORT = 24;
  */
 const SHORT_RISE = 0.27;
 const isLowHand = (ctx: BoardDrawContext, rect: Rect): boolean => isPhoneHand(ctx) && rect.height < LOW_HAND;
+/** The lowest hand whose column has room for the order it shows and the keys under it. */
+const FULL_COLUMN = 100;
+/** The narrowest hand that still gives up a column to its caption. */
+const CAPTIONED_HAND = 180;
 const fanColumn = (ctx: BoardDrawContext): number => (isPhoneHand(ctx) ? PHONE_COLUMN : FAN_COLUMN);
 
 /** The fanned card each hand last scrolled into view for focus. */
@@ -275,11 +279,12 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
   const tableTiles = sources ? sources.length + (subjectTile ? 1 : 0) : (discard?.helperCards.length ?? 0);
   // Nothing over the hand: a loose-cards table puts the caption beside the cards then, unless tiles need its room.
   const column = ctx.looseCards && !stripUp && !boxUp;
-  const captioned = column && tableTiles === 0;
+  // Between a lesson's guide and an open log the cards need all the hand's width.
+  const captioned = column && tableTiles === 0 && rect.width >= CAPTIONED_HAND;
   if (boxUp) top = rect.y;
   else if (column) {
     top = rect.y;
-    if (captioned) drawHandColumn(ctx, rect, model, short);
+    if (captioned) drawHandColumn(ctx, rect, model, short || rect.height < FULL_COLUMN);
   } else if (!stripUp) {
     const caption = label(
       scene,
@@ -617,7 +622,7 @@ function drawHandColumn(ctx: BoardDrawContext, rect: Rect, model: BoardModel, sh
   const caption = label(scene, x, rect.y + (low ? 2 : 4), shown, typeRole.label, surface.paper.hex, ink.label);
   if (model.handHidden) caption.setWordWrapWidth(width, true);
   else fitTight(caption, width, typeRole.label.size);
-  // A short table's column stands on the screen's foot: the key strip of a card picked out lies over it.
+  // A low column stands on the screen's foot: the key strip of a card picked out lies over it.
   if (short && !model.handHidden) caption.setY(Math.max(caption.y, rect.y + rect.height - caption.height - 50));
   let y = caption.y + caption.height + (short ? 2 : low ? 3 : 6);
   const sortHeight = low ? Math.min(38, rect.y + rect.height - 3 - y) : phone ? 38 : short ? 26 : 32;
