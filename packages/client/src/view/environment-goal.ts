@@ -130,8 +130,15 @@ function branchesOf(reading: Reading, effects: readonly EffectSpec[], conditions
 }
 
 const URGENCY: Readonly<Record<GoalOutcome, number>> = { loss: 0, win: 1, flip: 2 };
-const mostUrgent = (a: { readonly outcome: GoalOutcome }, b: { readonly outcome: GoalOutcome }): number =>
-  URGENCY[a.outcome] - URGENCY[b.outcome];
+const urgency = ({ outcome }: { readonly outcome: GoalOutcome | null }): number => (outcome ? URGENCY[outcome] : 3);
+const mostUrgent = (a: { readonly outcome: GoalOutcome | null }, b: { readonly outcome: GoalOutcome | null }): number =>
+  urgency(a) - urgency(b);
+
+/**
+ * Whether a condition is about "you": whoever places the counter or takes the action, whom the table cannot know
+ * ahead of time ("if your nemesis minion is in play").
+ */
+const aboutYou = (predicate: Predicate): boolean => /"kind":"controller"|:"you"/.test(JSON.stringify(predicate));
 
 /** A goal whose reaching flips the card or ends the game: "at 4 or more threat here, the players lose". */
 function acting(reading: Reading): EnvironmentGoal | null {
@@ -142,7 +149,7 @@ function acting(reading: Reading): EnvironmentGoal | null {
   });
   // The most a flip on either face waits for: what a count that runs down started from.
   const full = new Map<string, number>();
-  const live: (Measure & { readonly outcome: GoalOutcome })[] = [];
+  const live: (Measure & { readonly outcome: GoalOutcome | null })[] = [];
   for (const { conditions, outcome } of branches) {
     const measured = conditions.flatMap(({ predicate, holds }) => {
       const measure = holds ? measureOf(reading, predicate) : null;
@@ -151,13 +158,14 @@ function acting(reading: Reading): EnvironmentGoal | null {
     const measure = measured.at(-1)?.measure;
     if (!measure) continue;
     if (measure.at !== "none") full.set(measure.name, Math.max(full.get(measure.name) ?? 0, measure.at));
-    // Every other condition on the way has to hold now: "if this is the Ringing side".
-    const open = conditions.every(
-      ({ predicate, holds }) =>
-        measured.some((each) => each.predicate === predicate) ||
-        evaluate(reading.state, predicate, reading.context) === holds,
+    // Every other condition on the way has to hold now: "if this is the Ringing side". One about "you" cannot be
+    // answered yet, so the count stands and what it does is left unsaid.
+    const others = conditions.filter(({ predicate }) => !measured.some((each) => each.predicate === predicate));
+    const unknown = others.some(({ predicate }) => aboutYou(predicate));
+    const open = others.every(
+      ({ predicate, holds }) => aboutYou(predicate) || evaluate(reading.state, predicate, reading.context) === holds,
     );
-    if (open) live.push({ ...measure, outcome });
+    if (open) live.push({ ...measure, outcome: unknown ? null : outcome });
   }
   const [goal] = [...live].sort(mostUrgent);
   if (!goal) return null;
