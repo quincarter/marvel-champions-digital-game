@@ -202,6 +202,11 @@ describe("loose card motion", () => {
       }),
     )!;
     expect(actsOf(made.acts, "throw")).toMatchObject([{ card: "res", pile: p1, target: null, fly: 1110, end: 1500 }]);
+    // Heard as it sets off and as it lands.
+    expect(made.cues.map((cue) => [cue.name, cue.at])).toEqual([
+      ["event-rise", 0],
+      ["card-discarded", 1500],
+    ]);
   });
 
   it("still shows the table from before until the hit when a decision opens after it", () => {

@@ -361,7 +361,7 @@ import { BoardMotion } from "./board/motion.js";
 import type { LooseLanding } from "./board/loose/motion.js";
 import { VillainMotion } from "./board/loose/villain-motion.js";
 import type { VillainMotionPlan } from "../view/loose-villain-motion.js";
-import { PlayAreaShuffle } from "../view/play-area-shuffle.js";
+import { HAND_SORT, PlayAreaShuffle } from "../view/play-area-shuffle.js";
 import { SchemeScrollState } from "./board/schemes.js";
 import { drawSide } from "./board/side-panel.js";
 import { forgetPayerPage, payingRoom } from "./board/payer-row.js";
@@ -2422,7 +2422,8 @@ export class BoardScene extends Phaser.Scene {
   /** The hand's Sort button (#1584): the hand's next order, the cards sliding there. Only this device's table changes. */
   #stepHandOrder(): void {
     const session = appSession();
-    if (!session.settings.reducedMotion) this.#handShuffle.start(this.time.now);
+    if (!session.settings.reducedMotion)
+      this.#handShuffle.start(this.time.now, this.#layout?.looseCards ? HAND_SORT : undefined);
     session.settings = nextSettingsAfterHandOrder(session.settings, nextPlayAreaOrder(session.settings.handOrder));
   }
 

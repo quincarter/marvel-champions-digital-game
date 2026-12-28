@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { PlayAreaShuffle } from "./play-area-shuffle.js";
+import { HAND_SORT, PlayAreaShuffle } from "./play-area-shuffle.js";
 
 describe("the play area's sort slide (#1584)", () => {
   const places = (entries: [string, number][]): Map<string, number> => new Map(entries);
@@ -105,5 +105,35 @@ describe("the play area's sort slide (#1584)", () => {
     shuffle.reset();
     shuffle.start(0);
     expect(shuffle.running(0)).toBe(false);
+  });
+});
+
+describe("the hand's sort (#659)", () => {
+  const started = (): PlayAreaShuffle => {
+    const shuffle = new PlayAreaShuffle(300);
+    shuffle.drawn(new Map([["a", 0]]), 0);
+    shuffle.start(0, HAND_SORT);
+    shuffle.drawn(new Map([["a", 0]]), 0);
+    return shuffle;
+  };
+
+  test("lifts a card 26 px as it passes, in 380 ms", () => {
+    const shuffle = started();
+    expect(shuffle.xFor("a", 200, 190)).toBeCloseTo(100, 0);
+    expect(shuffle.liftFor("a", 200, 190)).toBeCloseTo(26, 0);
+    expect(shuffle.xFor("a", 200, 380)).toBe(200);
+    expect(shuffle.liftFor("a", 200, 380)).toBe(0);
+  });
+
+  test("sets a later card off later, by 120 ms at the most, and keeps redrawing until it is in", () => {
+    const shuffle = started();
+    expect(shuffle.xFor("a", 200, 20, 1)).toBe(0);
+    expect(shuffle.xFor("a", 200, 120, 40)).toBe(0);
+    expect(shuffle.xFor("a", 200, 500, 40)).toBe(200);
+    expect(shuffle.running(500)).toBe(true);
+  });
+
+  test("leaves a card that stays put on the table", () => {
+    expect(started().liftFor("a", 0, 190)).toBe(0);
   });
 });

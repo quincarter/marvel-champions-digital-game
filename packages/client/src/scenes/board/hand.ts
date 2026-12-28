@@ -481,13 +481,17 @@ function drawHandZone(
   const places = new Map<string, number>();
   model.hand.forEach((card, index) => {
     const slot = slots[index];
-    if (slot) places.set(card.instanceId, ctx.handShuffle.xFor(card.instanceId, slot.x, now));
+    if (slot) places.set(card.instanceId, ctx.handShuffle.xFor(card.instanceId, slot.x, now, index));
+  });
+  const lifts = model.hand.map((card, index) => {
+    const slot = slots[index];
+    return slot ? ctx.handShuffle.liftFor(card.instanceId, slot.x, now, index) : 0;
   });
   const drawCards = (scrollX: number): void => {
     model.hand.forEach((card, index) => {
       const slot = slots[index];
       if (!slot) return;
-      const drawn: Rect = { ...slot, x: (places.get(card.instanceId) ?? slot.x) - scrollX };
+      const drawn: Rect = { ...slot, x: (places.get(card.instanceId) ?? slot.x) - scrollX, y: slot.y - lifts[index]! };
       ctx.frame.hitRects.set(card.instanceId, drawn);
       ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: card.instanceId }), drawn);
     });
@@ -513,7 +517,8 @@ function drawHandZone(
         const slot = fanCards[index]!;
         const x = places.get(card.instanceId) ?? slot.x;
         // A card picked to pay stands out of the row.
-        const y = slot.y - (boxUp && isPicked(card.instanceId, payment, discard) ? PICKED_RISE : 0);
+        const picked = boxUp && isPicked(card.instanceId, payment, discard) ? PICKED_RISE : 0;
+        const y = slot.y - picked - lifts[index]!;
         const at = { ...slot, x, y, raised: { ...slot.raised, x } };
         return {
           id: card.instanceId,
@@ -580,7 +585,7 @@ function drawHandZone(
     if (slot && !ctx.motion.isArriving(card.instanceId))
       drawHandCard(
         ctx,
-        { ...slot, x: (places.get(card.instanceId) ?? slot.x) - drawnAt },
+        { ...slot, x: (places.get(card.instanceId) ?? slot.x) - drawnAt, y: slot.y - lifts[index]! },
         card,
         payment,
         discard,

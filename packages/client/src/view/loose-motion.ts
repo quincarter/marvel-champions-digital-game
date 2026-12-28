@@ -434,7 +434,7 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
       hit: start + DISCARD.hit,
       end: start + DISCARD.total,
     });
-    cues.push(cueFor("card-discarded", start + DISCARD.fly));
+    cues.push(cueFor("event-rise", start), cueFor("card-discarded", start + DISCARD.hit));
     flown.add(event.instanceId);
     leftHand.add(event.instanceId);
     start += CHAIN_AFTER_HIT;
