@@ -121,7 +121,6 @@ export function drawBasicButton(
   // Built only while shown (not hidden), so a greyed button's reason is never a second copy of a card's tag text.
   // Recover and Change form too (#1441): a greyed Recover that said nothing left its player guessing why.
   const canWhy = Boolean(button && !button.enabled && why);
-  if (canWhy && ctx.looseCards) ctx.frame.greyedWhy.add(action);
   const drawReason = (words: string): Phaser.GameObjects.Container => {
     const line = drawWhyLine(scene, home, cell, words, words, whyRoom);
     // On loose cards the reason can stand where the power's badge does: it is read over it.
