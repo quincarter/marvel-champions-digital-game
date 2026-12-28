@@ -70,6 +70,7 @@ import { boardTokenSize, boardTokenSpot } from "../board/first-player-token.js";
 import { drawBacks, drawChecklist, drawRevealedCard, drawSetupLog } from "../setup-panels.js";
 import { drawTable, tableModel, tableTools, type DrawnTable, type SetupPart, type TableTools } from "./draw-table.js";
 import { makeGhost } from "./ghosts.js";
+import { drawHeldPanel } from "./held-card.js";
 
 /** What the setup screen keeps to itself and lends the table: its decisions, its buttons and its focus. */
 export interface SetupTableHost {
@@ -536,12 +537,9 @@ export class SetupTable {
       links.push({ key: "log", label: t("setupScreen.logButton"), press: () => this.toggleDetails() });
     }
     if (this.#motion) links.push({ key: "skip", label: t("setupScreen.skip"), press: () => this.finish() });
-    // Under the panel's own buttons: a press on its words reaches no card below.
-    addPressShield(scene, rect);
+    // Under the panel's own buttons.
+    drawHeldPanel(scene, rect);
     const parts = setupPanelParts(rect, viewport, others.length, links.length, decider !== null);
-    const g = scene.add.graphics();
-    g.fillStyle(surface.ink.hex, 0.96).fillRect(rect.x, rect.y, rect.width, rect.height);
-    g.lineStyle(3, signal.caution.hex, 1).strokeRect(rect.x + 1.5, rect.y + 1.5, rect.width - 3, rect.height - 3);
 
     // One pip a part of the opening, the mulligan the last; the engine's own checklist is in the setup log.
     const steps = view.checklist;

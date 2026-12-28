@@ -340,6 +340,7 @@ import type { GuideStripContent } from "../ui/guide-strip.js";
 import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
 import type { LessonObservation } from "../view/lesson-model.js";
 import { drawHand, HandScroll } from "./board/hand.js";
+import { drawHeldHand, type HeldHandDrawn } from "./setup-table/held-hand.js";
 import type { RowDrag } from "../view/hand-scroll.js";
 import { PlayAreaScroll, readyOutOfViewText } from "../view/play-area-row.js";
 import { LiveStatus } from "../dom/live-status.js";
@@ -846,6 +847,10 @@ export class BoardScene extends Phaser.Scene {
   /** The engine's decision put on the table (`askOnTable`), and whether the last draw had room for it. */
   #tableAsk: TableAsk | null = null;
   #tableAskShown = false;
+  /** A hand held large for a decision: its row's scroll, the lift that brings it up, and the pose still to play. */
+  readonly #liftScroll = new HandScroll(() => this.#draw());
+  #lift: { readonly key: string; readonly at: number; readonly from: ReadonlyMap<InstanceId, Rect> } | null = null;
+  #liftPose: HeldHandDrawn | null = null;
   /** The decision `askOnTable` was last told of or turned down, so the sheet of cards in play may offer itself. */
   #askRefused: string | null = null;
   /** The decision that did not fit on the table, and in what room (`#askRoom`): not drawn again to find out. */
@@ -1058,6 +1063,8 @@ export class BoardScene extends Phaser.Scene {
     )
       this.#draw();
     this.#hand.tick(deltaMs);
+    this.#liftScroll.tick(deltaMs);
+    if (this.#lift && this.#liftPose?.pose(this.time.now - this.#lift.at)) this.#liftPose = null;
     // Before those below: one just launched is only up from the next frame, and the card waits for a waiting splash.
     this.#missionCard?.tryOpen(
       () => !this.#tableCovered() && this.#pendingSplashes.length === 0 && !(this.#scenery?.opening ?? false),
@@ -1577,6 +1584,7 @@ export class BoardScene extends Phaser.Scene {
     // needs scrolling at all — a small screen's is the only one that ever
     // does (`drawHand`), so this is a no-op everywhere else.
     this.input.on("wheel", this.#hand.onWheel, this.#hand);
+    this.input.on("wheel", this.#liftScroll.onWheel, this.#liftScroll);
     // At a larger Card size the table scrolls: a wheel over it (where no scroll region of its own takes the gesture) and a
     // touch drag. Both only move `#tableScroll`; the next frame redraws.
     this.input.on("wheel", this.#onTableWheel, this);
@@ -1609,6 +1617,7 @@ export class BoardScene extends Phaser.Scene {
       this.game.events.off("mc-play-card", this.#onInspectPlay, this);
       this.game.events.off("mc-use-ability", this.#onInspectUseAbility, this);
       this.input.off("wheel", this.#hand.onWheel, this.#hand);
+      this.input.off("wheel", this.#liftScroll.onWheel, this.#liftScroll);
       this.#playAreaScroll.forgetReady();
       this.#readyStatus.dispose();
       this.input.off("wheel", this.#onTableWheel, this);
@@ -3252,7 +3261,8 @@ export class BoardScene extends Phaser.Scene {
       playAreaShuffle: this.#playAreaShuffle,
       stepHandOrder: () => this.#stepHandOrder(),
       handShuffle: this.#handShuffle,
-      handAsk: this.#tableAsk && this.#handAsks(this.#tableAsk, model) ? this.#tableAsk : null,
+      handAsk:
+        this.#tableAsk && !this.#tableAsk.hand?.lift && this.#handAsks(this.#tableAsk, model) ? this.#tableAsk : null,
       scrollsAway: (id) => layout.maxScroll > 0 || this.#scrollRowOf(id)?.scrolls(id) === true,
       onRegionScroll: () => {
         this.#refreshRings();
@@ -3545,9 +3555,15 @@ export class BoardScene extends Phaser.Scene {
       setTapOccluders(this, []);
       if (seeThrough) drawTopBand();
     }
-    part("hand", () =>
-      drawHand(ctx, zones.hand, model, promptRect ?? layout.targetFoot?.box, layout.targetFoot !== undefined),
-    );
+    // A hand held large has left its own place.
+    const lifts = this.#tableAsk?.hand?.lift !== undefined && this.#handAsks(this.#tableAsk, model);
+    const handModel = lifts ? { ...model, hand: [] } : model;
+    // Its caption and row would only peek out from under the cards. The piles it draws where the table has none stay.
+    if (lifts && ctx.myPiles) this.#hand.release();
+    else
+      part("hand", () =>
+        drawHand(ctx, zones.hand, handModel, promptRect ?? layout.targetFoot?.box, layout.targetFoot !== undefined),
+      );
     // The box is sized once the cards are placed; until then its row is claimed, so the bar under it says nothing.
     if (layout.targetFoot && (this.#tableAsk?.panel || this.#picksCharacter()))
       this.#frame.promptBox = layout.targetFoot.box;
@@ -3612,6 +3628,8 @@ export class BoardScene extends Phaser.Scene {
     }
     // Both take the whole table, and the card, which opened by itself, would lie over the sheet's Cancel.
     if (sheetUp || searchedPick) this.#missionCard?.hide();
+    // Over the table and its bars; under the marks, so the first player token knows the cards are there.
+    this.#drawLiftedHand(ctx, model, layout, previous);
     part("marks", () => {
       this.#drawTargetRings();
       // Marks the ring's place among what is drawn: one made between draws goes back to it, under all that follows.
@@ -3768,7 +3786,8 @@ export class BoardScene extends Phaser.Scene {
         this.#sidePanelRect,
       ].flatMap((zone) => (zone ? [zone] : [])),
       cards: () => this.#storyCardRects(),
-      covered: () => this.#storyCovered() || (this.#scenery?.opening ?? false),
+      // Nothing new is said over a hand held large: it would lie on the cards.
+      covered: () => this.#storyCovered() || (this.#scenery?.opening ?? false) || this.#lift !== null,
     });
     this.#syncGuideFocusRegion();
     const storyStop = this.#story?.focusRect();
@@ -3926,6 +3945,11 @@ export class BoardScene extends Phaser.Scene {
     box: Rect | undefined,
     plan: TableTargetPlan | null,
   ): boolean {
+    // A hand held large is drawn after everything else, and asks for nothing here.
+    if (this.#tableAsk?.hand?.lift) {
+      this.#targetingPanelUp = false;
+      return false;
+    }
     const asked = this.#controller.selection;
     if (box && asked.kind === "targeting") {
       if (plan && this.#drawTableTargetingIfShown(ctx, viewport, top, plan)) {
@@ -3973,6 +3997,48 @@ export class BoardScene extends Phaser.Scene {
     if (ctx.looseCards) this.#hints.dropFrom(top);
     drawTargetingPanel(ctx, viewport, panel, this.#targetingHover, focused, top, this.#targetingScroll);
     return true;
+  }
+
+  /** The hand lifted over the table for a decision that asks it so (`TableAsk.hand.lift`). */
+  #drawLiftedHand(ctx: BoardDrawContext, model: BoardModel, layout: BoardLayout, previous: BoardFrame): void {
+    const ask = this.#tableAsk;
+    this.#liftPose = null;
+    const lift = ask?.hand?.lift;
+    if (!ask?.hand || !lift || !this.#handAsks(ask, model)) {
+      this.#lift = null;
+      this.#liftScroll.release();
+      return;
+    }
+    const cards = model.hand.filter((card) => ask.cards.includes(card.instanceId));
+    let lifted = this.#lift;
+    if (lifted?.key !== ask.key) {
+      const from = cards.flatMap(({ instanceId }) => {
+        const rect = previous.hitRects.get(instanceId);
+        return rect ? [[instanceId, rect] as const] : [];
+      });
+      lifted = { key: ask.key, at: this.time.now, from: new Map(from) };
+      this.#liftScroll.scrollBy(-this.#liftScroll.scrollX);
+    }
+    this.#lift = lifted;
+    const { width, height } = this.scale.gameSize;
+    const side = layout.smallScreen ? null : this.#sidePanelRect;
+    const drawn = drawHeldHand(ctx, {
+      title: ask.hand.title,
+      words: ask.question,
+      lift,
+      cards,
+      picked: ask.hand.picked,
+      viewport: { x: 0, y: 0, width: side?.x ?? width, height },
+      hero: this.#frame.hitRects.get(model.me.instanceId) ?? null,
+      piles: layout.zones.myPiles,
+      sides: layout.sides ? { hero: layout.sides.hero.info, villain: layout.sides.villain.info } : null,
+      scroll: this.#liftScroll,
+      from: lifted.from,
+      still: appSession().settings.reducedMotion,
+      moved: () => ask.moved(),
+    });
+    this.#liftPose = drawn.pose(this.time.now - lifted.at) ? null : drawn;
+    this.#tableAskShown = true;
   }
 
   /** The targets picked on a phone's own table, each with its outcome on it; false when the panel is to ask. */
@@ -4032,7 +4098,8 @@ export class BoardScene extends Phaser.Scene {
   askOnTable(key: string, ask: TableAsk | null): boolean {
     const shown = this.#tableAskShown;
     this.#tableAsk = null;
-    if (!ask || !this.takesTableAsk(key)) {
+    const lifts = ask?.hand?.lift !== undefined;
+    if (!ask || !this.takesTableAsk(key, lifts)) {
       this.#askRefused = key;
       if (shown) this.#draw();
       // Any other table offers it by itself, after each draw.
@@ -4043,18 +4110,24 @@ export class BoardScene extends Phaser.Scene {
     this.#tableAskShown = false;
     this.#tableAsk = ask;
     this.#draw();
-    if (!this.#tableAskShown) this.#noRoomFor = this.#askRoom(key);
+    if (!this.#tableAskShown) this.#noRoomFor = this.#askRoom(key, lifts);
     return this.#tableAskShown;
   }
 
-  /** Whether `askOnTable` is worth asking: a small screen's table, where this decision has not failed to fit before. */
-  takesTableAsk(key: string): boolean {
-    return Boolean(this.#layout?.targetFoot) && !this.#replay && this.#noRoomFor !== this.#askRoom(key);
+  /**
+   * Whether `askOnTable` is worth asking, where this decision has not failed to fit before: a small screen's table, or
+   * with `lifts` (the hand held large) any table of loose cards.
+   */
+  takesTableAsk(key: string, lifts = false): boolean {
+    const layout = this.#layout;
+    const room = lifts ? layout?.looseCards === true && layout.zones.hand !== null : layout?.targetFoot !== undefined;
+    return room && !this.#replay && this.#noRoomFor !== this.#askRoom(key, lifts);
   }
 
   /** A decision and the room the table has for it. */
-  #askRoom(key: string): string {
-    return `${key} ${JSON.stringify(this.#layout?.targetFoot)}`;
+  #askRoom(key: string, lifts: boolean): string {
+    const room = lifts ? [this.#layout?.viewport, this.#layout?.zones.hand] : this.#layout?.targetFoot;
+    return `${key} ${JSON.stringify(room)}`;
   }
 
   /** The table is shown for itself while the decision waits (Peek, the log): its question comes off. */
@@ -4139,6 +4212,11 @@ export class BoardScene extends Phaser.Scene {
   /** Scrolls an offered card that is only partly in view all the way in; false when there was nothing to do. */
   revealAsked(id: InstanceId): boolean {
     const layout = this.#layout;
+    if (this.#tableAskShown && this.#tableAsk?.hand?.lift) {
+      const slot = this.#cardRect(id);
+      if (slot && this.#liftScroll.canScroll) this.#liftScroll.scrollIntoView(slot);
+      return false;
+    }
     if (this.#tableAskShown && this.#tableAsk?.hand) {
       const inHand = !this.#tableAsk.hand.payment?.tableSources.some((source) => source.instanceId === id);
       const slot = inHand ? this.#cardRect(id) : undefined;
@@ -6083,7 +6161,9 @@ export class BoardScene extends Phaser.Scene {
    */
   #revealTargets(): void {
     const layout = this.#layout;
-    const asked = this.#tableAsk || this.#picksCharacter() ? this.#askedTargets() : null;
+    // A hand held large stands over the table wherever it is scrolled.
+    const asked =
+      !this.#tableAsk?.hand?.lift && (this.#tableAsk || this.#picksCharacter()) ? this.#askedTargets() : null;
     const key = asked?.join(",") ?? null;
     if (key === this.#revealedTargets) return;
     this.#revealedTargets = key;

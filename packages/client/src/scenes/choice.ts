@@ -2177,7 +2177,8 @@ export class ChoiceOverlay extends Phaser.Scene {
 
   /**
    * On a phone the table itself asks for a card in play: this scene keeps the picks, the keys and the pad, and draws only
-   * its focus ring. A decision about the player's own hand is asked by the hand. False when neither can, and the sheet
+   * its focus ring. A decision about the player's own hand is asked by the hand, and the end-of-turn discard on any table
+   * of loose cards, where the hand is lifted and held large (`TableAsk.hand.lift`). False when neither can, and the sheet
    * is drawn: a card in play is only asked for by another, so there it needs a `source`.
    */
   #askOnTable(
@@ -2192,7 +2193,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     const local = this.#localNow();
     // The Board knows the decision as the game asks it, which a payment's own tiles are not.
     const asked = local || !game.pendingChoice ? key : choiceSheetKey(game.pendingChoice);
-    if (!may || !board.takesTableAsk(asked)) return board.askOnTable(asked, null);
+    const lifts = !local && choice.prompt.kind === "discardDownToHandSize";
+    if (!may || !board.takesTableAsk(asked, lifts)) return board.askOnTable(asked, null);
     const deps = gameDeps();
     const title = local?.title ?? promptTitleOf(choice.prompt, deps, choice, game);
     const header = choiceHeaderOf(game, choice, deps, title);
@@ -2218,7 +2220,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     const optionIds = (spending ?? inHand ?? question)?.optionIds;
     // A card of the hand is picked and then sent, as one that pays a cost is.
     const many = spending !== null || inHand !== null || question?.many === true;
-    if (!optionIds) return board.askOnTable(asked, null);
+    // A table that is not a phone's takes only the hand held large.
+    if (!optionIds || (lifts && !inHand && !board.takesTableAsk(asked))) return board.askOnTable(asked, null);
     const session = this.#sessionState();
     const whose = decisionLabel(choice, game, session.perspectiveId);
     const { minSelections: least, maxSelections: most } = choice;
@@ -2240,7 +2243,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       !this.#motion.leaving && inlinePressAnswers(this.#tableShown, key, this.#choiceId, Date.now());
     const decline = canDeclineChoice(choice)
       ? {
-          label: sheet?.declineLabel || declineLabelOf(game, choice),
+          label: sheet?.declineLabel || this.#declineWords(game, choice),
           // Neither Start nor Escape declines.
           start: false as const,
           escape: false as const,
@@ -2282,11 +2285,41 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#selected = [optionOf(id)];
       void this.#confirm();
     };
+    // The hand held large has room for all three answers at once, as the sheet does.
+    const lift =
+      lifts && inHand
+        ? {
+            tag: t("handPick.discardTag"),
+            confirm: {
+              label:
+                this.#selected.length > 0
+                  ? t("handPick.discardCount", { count: this.#selected.length })
+                  : t("handPick.discard"),
+              enabled: this.#selected.length > 0 && this.#canCommit(choice),
+              onClick: () => void (answers() && this.#confirm()),
+            },
+            decline: decline && { label: decline.label, onClick: decline.onClick },
+            back: backOut,
+            placed: (rects: { confirm: Rect | null; decline: Rect | null }) => {
+              if (rects.confirm) this.#focusRects.set(choiceFocusKey({ kind: "confirm" }), rects.confirm);
+              if (rects.decline) this.#focusRects.set(choiceFocusKey({ kind: "decline" }), rects.decline);
+            },
+          }
+        : null;
     const shown = board.askOnTable(asked, {
       key: asked,
       cards: ids,
       panel: question?.panel ?? null,
-      ...(inHand ? { hand: { title: label, picked: inHand.picked, source: source?.instanceId ?? null } } : {}),
+      ...(inHand
+        ? {
+            hand: {
+              title: label,
+              picked: inHand.picked,
+              source: source?.instanceId ?? null,
+              ...(lift ? { lift } : {}),
+            },
+          }
+        : {}),
       ...(spending
         ? { hand: { title: label, picked: new Set(), source: spending.payment.subject, payment: spending.payment } }
         : {}),
@@ -2313,8 +2346,9 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#drawnBackOut = wayOut?.target ?? null;
     this.#route = [
       ...ids.map((id): ChoiceFocusTarget => ({ kind: "option", optionId: optionOf(id) })),
-      ...(send ? [{ kind: "confirm" } as const] : []),
-      ...(decline && !send ? [{ kind: "decline" } as const] : []),
+      // The lifted hand's Discard is dead until a card is picked, and its "Keep all" stays beside it.
+      ...((lift ? lift.confirm.enabled : send) ? [{ kind: "confirm" } as const] : []),
+      ...(decline && (lift || !send) ? [{ kind: "decline" } as const] : []),
     ];
     for (const id of ids) {
       const optionId = optionOf(id);
@@ -2323,6 +2357,12 @@ export class ChoiceOverlay extends Phaser.Scene {
     }
     this.#drawFocusRing();
     return true;
+  }
+
+  /** What declining is called: on a table of loose cards the end-of-turn discard keeps the hand, and says so. */
+  #declineWords(game: GameState | null, choice: PendingChoice): string {
+    const keeps = choice.prompt.kind === "discardDownToHandSize" && this.#boardScene()?.looseCardsShown() === true;
+    return keeps ? t("handPick.keepAll") : declineLabelOf(game, choice);
   }
 
   /** The offered card an option on the table stands for. */
@@ -3967,7 +4007,7 @@ export class ChoiceOverlay extends Phaser.Scene {
           ? payment.declineLabel
           : this.#pairing
             ? "Assign none"
-            : declineLabelOf(this.#sessionState().game, choice),
+            : this.#declineWords(this.#sessionState().game, choice),
         type: typeRole.label,
         rect: {
           x: sheet.x + 20 + commitWidth,
