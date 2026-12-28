@@ -2511,6 +2511,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "motion.form.dense": "Denso",
   "motion.word.named": "¡{name}!",
   "motion.word.defends": "¡Defiende!",
+  "motion.word.dodged": "¡Esquivado!",
   "motion.word.free": "¡Libre!",
   "motion.word.dong": "¡Dong!",
   "motion.word.click": "¡Clic!",

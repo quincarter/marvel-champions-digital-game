@@ -890,6 +890,12 @@ export class BoardMotion {
     for (const tick of threatTicksFrom(untold)) this.#threatTicks.set(tick.schemeInstanceId, { tick, startedAt: now });
   }
 
+  /** The villain phase's motion flies these cards itself. */
+  dropTravels(ids: ReadonlySet<InstanceId>): void {
+    this.#pendingMoves = this.#pendingMoves.filter((event) => event.type !== "cardMoved" || !ids.has(event.instanceId));
+    this.#travels = this.#travels.filter((entry) => !ids.has(entry.travel.instanceId));
+  }
+
   /** The status pip/tag at `instanceId` for `status`, if it was just given and is still within its stamp window. */
   statusStamp(instanceId: InstanceId, status: StatusName): StatusStampState | null {
     if (appSession().settings.reducedMotion) return null;

@@ -19,7 +19,9 @@ import {
   type SpotlightFrame,
   type SpotlightTiming,
 } from "../view/boost-spotlight.js";
+import type { AnimationSound } from "../view/animation-sounds.js";
 import type { Rect } from "../view/layout.js";
+import { boostNumberPop, boostPopAt, boostSpotlightCues, playDueCues } from "../view/spotlight-motion.js";
 import { noteHoverCard } from "./card-hover-preview.js";
 import { cardSpotlightInspectable } from "../view/encounter-spotlight.js";
 import {
@@ -31,6 +33,12 @@ import {
 import type { McButton } from "./widgets.js";
 import { onTap } from "./tap.js";
 import { textStyle } from "./theme.js";
+
+/** Where a spotlight's sounds go, and which it has made. */
+export interface SpotlightSounds {
+  readonly sounded: Set<AnimationSound>;
+  readonly play: (sound: AnimationSound) => void;
+}
 
 export interface BoostSpotlightDraw {
   readonly spotlight: BoostSpotlight;
@@ -47,6 +55,8 @@ export interface BoostSpotlightDraw {
   readonly onContinue: () => void;
   /** The Inspect button under the card, once its face is up: opens the card's Inspect sheet. */
   readonly onInspect: () => void;
+  /** On a table of loose cards: the sounds of the motion, `sounded` keeping each to once over redraws. */
+  readonly motion?: SpotlightSounds;
 }
 
 /** Room kept at each side of the prompt on the plate: a pad's glyph and its gap. */
@@ -172,6 +182,7 @@ export function drawBoostSpotlight(scene: Phaser.Scene, draw: BoostSpotlightDraw
       badge
         .setPosition(at.x, at.y)
         .setScale(1 - 0.3 * f.fly)
+        .setAngle(0)
         .setAlpha(f.land === null ? 1 : 1 - f.land);
     } else {
       // Before it leaves (or with nowhere to go) the badge rides the card's corner as the card grows and fades.
@@ -181,6 +192,18 @@ export function drawBoostSpotlight(scene: Phaser.Scene, draw: BoostSpotlightDraw
         .setScale(s)
         // The number comes with the face: until the card has turned, nobody knows what it adds.
         .setAlpha(f.side === "face" ? f.cardAlpha * Math.max(0, (f.turnScaleX - 0.7) / 0.3) : 0);
+    }
+    if (draw.motion) {
+      const cues = boostSpotlightCues(draw.timing, spotlight.amount !== "0");
+      playDueCues(cues, elapsed, draw.motion.sounded, draw.motion.play);
+      // On a loose table the number pops on its own, a moment after the face.
+      if (f.fly === null) {
+        const pop = boostNumberPop(elapsed - boostPopAt(draw.timing));
+        badge
+          .setScale(f.cardScale * pop.scale)
+          .setAngle(pop.angle)
+          .setAlpha(f.cardAlpha * pop.alpha);
+      }
     }
     ring.clear();
     if (f.land !== null && target) {

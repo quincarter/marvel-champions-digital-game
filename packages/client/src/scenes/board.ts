@@ -235,6 +235,7 @@ import { onReadyBarShowing, readyBarRect, readyBarShowing, setReadyBarSlot } fro
 import {
   barHoldsRoom,
   hasOneRowBar,
+  isPhoneBar,
   roomPromptKey,
   shortTurnKey,
   upReachesQuestion,
@@ -1065,6 +1066,7 @@ export class BoardScene extends Phaser.Scene {
     const tableLayout = this.#layoutAsked();
     if (this.#model && (tableLayout !== this.#tableLayout || this.#layoutPicks !== layoutPicksLanded())) {
       this.#motion.loose.finish();
+      this.#villainMotion?.finish();
       // Nor does an arrow over places that are about to move.
       this.#aim?.destroy();
       this.#tableLayout = tableLayout;
@@ -1436,6 +1438,7 @@ export class BoardScene extends Phaser.Scene {
     const onResize = (): void => {
       // A card in motion was placed on the old sizes.
       this.#motion.loose.finish();
+      this.#villainMotion?.finish();
       this.#draw();
     };
     /**
@@ -3785,7 +3788,9 @@ export class BoardScene extends Phaser.Scene {
     this.#motion.renderTravels(this.#frame);
     if (layout.looseCards && this.#drawnGame) this.#motion.loose.preload(this.#drawnGame, model.perspectiveId);
     this.#motion.loose.render(this.#frame, layout.tableWindow, layout.formFactor);
-    this.#villainMotion?.render(this.#frame, this.#drawnGame, layout.tableWindow);
+    if (layout.looseCards)
+      this.#villainMotion?.render(this.#frame, this.#drawnGame, layout.tableWindow, isPhoneBar(layout.formFactor));
+    else this.#villainMotion?.stop();
     this.#renderAim();
     // Held while the villain-phase walkthrough or the round debrief covers the table: the walkthrough stays up
     // into the next player phase until the player continues or skips it, and every round after the first the
@@ -7275,9 +7280,19 @@ export class BoardScene extends Phaser.Scene {
   #villainMotion: VillainMotion | null = null;
   #villainMotionOwed = false;
 
-  /** How long the "Defends!" of a step still has to be read (loose cards); 0 elsewhere. */
+  /** Whether the table is one of loose cards: what stands over it moves and sounds as they do. */
+  get looseCards(): boolean {
+    return this.#layout?.looseCards === true;
+  }
+
+  /** How long a step's "Defends!" is still read, or its lunge still to strike (loose cards); 0 elsewhere. */
   get villainWordRemaining(): number {
-    return this.#villainMotion?.wordRemaining ?? 0;
+    return Math.max(this.#villainMotion?.wordRemaining ?? 0, this.#villainMotion?.strikeRemaining ?? 0);
+  }
+
+  /** How long until the last blow and its numbers have been seen; 0 where nothing moves. */
+  get villainReadRemaining(): number {
+    return Math.max(this.villainWordRemaining, this.#villainMotion?.readRemaining ?? 0);
   }
 
   /** A step's motion, taken before `setVillainReplay` draws the table it lands on. */
@@ -7285,6 +7300,9 @@ export class BoardScene extends Phaser.Scene {
     if (!this.#layout?.looseCards || !this.#villainMotion) return;
     this.#villainMotion.land(plan, { model: this.#drawnModel, game: this.#drawnGame });
     this.#villainMotionOwed = true;
+    this.#motion.dropTravels(
+      new Set(plan.acts.flatMap((act) => (act.kind === "defeat" || act.kind === "discard" ? [act.card] : []))),
+    );
     const defends = plan.acts.find((act) => act.kind === "defend");
     const again = this.#steps.landed(plan, defends?.card ?? null);
     if (again) this.#playStep(again);
