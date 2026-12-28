@@ -10,6 +10,7 @@
  * built from: the zones, the options a table is asked for, the breakpoints, and the card rows inside a zone.
  */
 
+import type { MinionLayout, MinionTable } from "./minion-layout.js";
 import type { OpenGroup } from "./open-group.js";
 import { desktopTypeSize } from "./desktop-type.js";
 import { hit } from "../tokens.js";
@@ -273,6 +274,8 @@ export interface BoardLayout {
   readonly opensGroups?: boolean;
   /** Where the opened group's heading and cards lie. Its other cards' zones have made room. */
   readonly opened?: { readonly group: OpenGroup["group"]; readonly rect: Rect };
+  /** The minions lie as the player chose (`view/minion-layout.ts`); absent, as the layout's drawers have them. */
+  readonly minions?: MinionTable;
 }
 
 /** The replay bar's own height (two rows of the phone's controls), and the room its one- or two-line banner takes. */
@@ -295,6 +298,8 @@ export const promptRowHeight = (actions: number): number =>
 export interface LayoutOptions {
   /** The group the player opened out, which a layout with room for it gives a row of its own (`BoardLayout.opened`). */
   readonly openGroup?: OpenGroup;
+  /** `Settings.minionLayout`, for a layout that offers it (`BoardLayout.minions`). */
+  readonly minionLayout?: MinionLayout;
   /** Rows added to the foot of the title bar (`TURN_ROW_HEIGHT`, `PROMPT_ROW_HEIGHT`): the table starts below them. */
   readonly chromeExtra?: number;
   /**

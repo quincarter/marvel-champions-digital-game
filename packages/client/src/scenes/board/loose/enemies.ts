@@ -28,6 +28,7 @@ import { drawAttachedCard, drawCompactVillain, drawEngagedChip, drawEnvironment,
 import { drawAttachmentEdges } from "./attachment-edges.js";
 import { slidesAs } from "../slide-tag.js";
 import { drawCardMarks } from "./marks.js";
+import { drawChosenMinions } from "./minion-choice.js";
 import { withoutCaptivesShown } from "../../../view/loose-captives.js";
 
 /** The strip over the minions that says no villain is in play, on a table with no spot of his own. */
@@ -113,6 +114,16 @@ export function drawLooseEnemies(
     drawEnvironment(ctx, slot, environment);
     drawCardMarks(ctx, slot, environment.instanceId);
   });
+  // Left to choose for itself, a row that fits stays as it is; past that the minions wrap rather than scroll.
+  if (ctx.minions && !(ctx.minions.choice === "auto" && !layout.scroll)) {
+    drawChosenMinions(
+      ctx,
+      layout.minionArea,
+      model.minions.map((minion) => ({ panel: minion, engaged: minion })),
+      { headroom: chipRoom, chipRows: maxRows },
+    );
+    return;
+  }
   minions.settle(layout.minionArea, items);
   drawMinions(ctx, minions, items, layout, model, maxRows);
 }

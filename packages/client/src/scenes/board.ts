@@ -3158,6 +3158,7 @@ export class BoardScene extends Phaser.Scene {
     const layoutOptions: LayoutOptions = {
       ...restingLayoutOptions({ model, chromeExtra, storyRow, guideRail, cardScale }),
       ...(openGroup ? { openGroup } : {}),
+      minionLayout: appSession().settings.minionLayout,
       // The open log or mission card takes the tab area; the tab under it comes back when it shuts.
       activeTab: this.#sidePanelOpen() ? "log" : this.#activeTab,
       ...(room?.request === "rail"
@@ -3245,6 +3246,7 @@ export class BoardScene extends Phaser.Scene {
       stepPlayAreaOrder: () => this.#stepPlayAreaOrder(),
       ...(layout.opensGroups ? { toggleGroup: (group: StackGroup) => this.#stacks.toggle(group) } : {}),
       ...(layout.opened ? { opened: layout.opened } : {}),
+      ...(layout.minions ? { minions: layout.minions } : {}),
       ...(layout.looseCards ? { openPlaySheet: (group: PlayGroup) => this.#openPlaySheet(group) } : {}),
       playAreaShuffle: this.#playAreaShuffle,
       stepHandOrder: () => this.#stepHandOrder(),
@@ -4555,7 +4557,7 @@ export class BoardScene extends Phaser.Scene {
         // An Attack or Thwart pressed while its targets load is a mode too: Escape takes it back (#1365).
         else if (this.#controller.dropQueuedPress()) this.#draw();
         // Looking at a teammate's side (the team rail's View): back to the seat that acts.
-        else if (this.#layout?.opened && this.#stacks.close()) break;
+        else if ((this.#layout?.opened || this.#layout?.minions) && this.#stacks.close()) break;
         else if (appSession().store.state.peekSeat !== null) appSession().store.endSeatPeek();
         else this.#openPause();
         break;
@@ -6413,7 +6415,7 @@ export class BoardScene extends Phaser.Scene {
         (this.#tip?.escapeActs() ?? false),
       selectionIdle: this.#controller.selection.kind === "idle" && !this.#controller.hasQueuedPress(),
       seatPeek: appSession().store.state.peekSeat !== null,
-      groupOpen: this.#layout?.opened !== undefined,
+      groupOpen: this.#layout?.opened !== undefined || (!!this.#layout?.minions && this.#stacks.opened !== null),
     });
   }
 

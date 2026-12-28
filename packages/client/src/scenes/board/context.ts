@@ -404,6 +404,8 @@ export interface BoardDrawContext {
   toggleGroup?(group: StackGroup): void;
   /** The group opened out, and where. */
   readonly opened?: BoardLayout["opened"];
+  /** How the minions lie where the player chooses it (`loose/minion-choice.ts`). */
+  readonly minions?: BoardLayout["minions"];
   /** Fans a pile out (`scenes/pile-view.ts`): every card in it, most recent first. */
   openPile(name: string, ids: readonly InstanceId[]): void;
   /** Fans a scenario area out in the same overlay, newest first and marked with whose each card is. */

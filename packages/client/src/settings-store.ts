@@ -8,6 +8,7 @@
  * `guide/guide-prefs.ts`: unknown fields are ignored, a missing or wrong-typed field falls back to its default, a
  * corrupt record is no record, and a newer `version` is read best-effort.
  */
+import { MINION_LAYOUTS } from "./view/minion-layout.js";
 import { CUSTOM_PLACEMENT_VALUES } from "./packs/custom-content-prefs.js";
 import { isCardLanguage } from "./art/card-language.js";
 import { CORE_ART_STYLES } from "./art/core-v2-scans.js";
@@ -135,6 +136,8 @@ function overridesOf(source: Readonly<Record<string, unknown>>): SettingsOverrid
     if (typeof value === "boolean") out[field] = value;
   }
   if (typeof source["tableLayout"] === "string") out.tableLayout = source["tableLayout"];
+  const minions = MINION_LAYOUTS.find((value) => value === source["minionLayout"]);
+  if (minions !== undefined) out.minionLayout = minions;
   const layoutOptions = source["layoutOptions"];
   if (isRecord(layoutOptions)) {
     out.layoutOptions = Object.fromEntries(
