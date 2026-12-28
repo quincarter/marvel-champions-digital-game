@@ -37,7 +37,7 @@ import {
 import { payingCards } from "../../../view/pay-on-table.js";
 import type { PaymentSourceView } from "../../../view/payment-model.js";
 import { playGroupFor } from "../../../view/play-sheet-cards.js";
-import { PLAY_GROUPS, type PlayGroup } from "../../../view/play-sheet.js";
+import { isPlayGroup, PLAY_GROUPS, type PlayGroup } from "../../../view/play-sheet.js";
 import { openCardStrip } from "../card-strip.js";
 import { drawCharacter } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
@@ -149,8 +149,6 @@ function groupsPlayArea(ctx: BoardDrawContext, laid: LoosePlayAreaLayout): boole
   if (!ctx.cardGroups) return false;
   return isPlayGroup(ctx.stacks.opened) || laid.mode === "scroll" || laid.mode === "tiles";
 }
-
-const isPlayGroup = (group: string | null): boolean => (PLAY_GROUPS as readonly (string | null)[]).includes(group);
 
 /** The narrowest a card of yours is read at a glance. */
 const PLAY_READ = 76;

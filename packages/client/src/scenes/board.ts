@@ -3643,7 +3643,9 @@ export class BoardScene extends Phaser.Scene {
     }
     // Both take the whole table, and the card, which opened by itself, would lie over the sheet's Cancel.
     if (sheetUp || searchedPick) this.#missionCard?.hide();
+    let onCards: readonly Phaser.GameObjects.GameObject[] = [];
     part("marks", () => {
+      const from = this.children.list.length;
       this.#drawTargetRings();
       // Marks the ring's place among what is drawn: one made between draws goes back to it, under all that follows.
       this.#ringAnchor = this.add.zone(0, 0, 1, 1);
@@ -3651,6 +3653,7 @@ export class BoardScene extends Phaser.Scene {
       this.#villainMarkObjects = [];
       this.#villainMarksCovered = sheetUp || searchedPick !== null;
       this.#drawVillainMarks();
+      onCards = this.children.list.slice(from);
       // The token draws above the table's panels, so it would sit on top of a sheet over the table: it waits under one.
       if (!sheetUp && !searchedPick) this.#drawFirstPlayerToken(model, layout);
     });
@@ -3660,7 +3663,7 @@ export class BoardScene extends Phaser.Scene {
         this,
         this.#stacks.version,
         (id) => this.#frame.hitRects.get(id as InstanceId),
-        this.#parts.get("marks") ?? [],
+        onCards,
         lessMotion(),
       );
     else groupMotion.reset();

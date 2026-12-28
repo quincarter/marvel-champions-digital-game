@@ -168,7 +168,8 @@ export class GroupMotion {
     for (const { object, x, y, scaleX, scaleY, angle, from, to } of this.#moved) {
       if (!object.scene) continue;
       const at = between(from, to, share);
-      const scale = at.rect.height / to.rect.height;
+      // A card drawn to another shape stays inside where it lay.
+      const scale = Math.min(at.rect.width / to.rect.width, at.rect.height / to.rect.height);
       const middle = (rect: Rect) => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
       const [now, end] = [middle(at.rect), middle(to.rect)];
       object.x = now.x + (x - end.x) * scale;

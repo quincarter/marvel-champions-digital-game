@@ -86,7 +86,15 @@ export function zolaFull(game: GameState): GameState {
   const own = [...first!.deck];
   const minions = stage(encounter, MINIONS);
   const played = stage(own, IN_PLAY);
-  const engaged = others.map((seat) => ({ ...seat, playArea: [...seat.playArea, ...stage(encounter, [MINIONS[2]!])] }));
+  const engage = (seat: GameState["players"][number], ids: readonly InstanceId[]): readonly InstanceId[] => {
+    for (const id of ids) instances[id] = { ...instances[id]!, engagedWith: seat.playerId };
+    return ids;
+  };
+  engage(first!, minions);
+  const engaged = others.map((seat) => ({
+    ...seat,
+    playArea: [...seat.playArea, ...engage(seat, stage(encounter, [MINIONS[2]!]))],
+  }));
   const villain = game.villains[0]!.instanceId;
   instances[villain] = { ...instances[villain]!, damage: 3 };
   instances[game.mainScheme.instanceId] = { ...instances[game.mainScheme.instanceId]!, threat: 3 };

@@ -158,6 +158,7 @@ function drawAttachedFan(ctx: BoardDrawContext, area: Rect, host: CharacterPanel
     aspect: CARD_ASPECT,
     numbered: false,
     readable: ATTACHED_READ,
+    rowShare: 0.5,
     heading: { words, over },
     sheet: () =>
       ctx.openPile(
@@ -188,6 +189,8 @@ function drawGroupedMinions(ctx: BoardDrawContext, area: Rect, model: BoardModel
   }
   if (!place.rest || others.length === 0) return;
   const count = others.length;
+  // Minions on different heroes never strike the same one, so a sum of theirs says nothing.
+  const together = new Set(others.map((minion) => minion.engagedWith)).size === 1;
   const attack = others.reduce((total, minion) => total + attackOf(minion), 0);
   const choice = ctx.minions?.choice ?? "auto";
   const words = tPlural("board.group.minions", count);
@@ -200,7 +203,7 @@ function drawGroupedMinions(ctx: BoardDrawContext, area: Rect, model: BoardModel
       aspect: CARD_ASPECT,
       numbered: true,
       readable: MINION_READ,
-      heading: { words, note: t("board.group.attack", { count: attack }) },
+      heading: { words, ...(together ? { note: t("board.group.attack", { count: attack }) } : {}) },
       sheet: () =>
         ctx.openPile(
           words,

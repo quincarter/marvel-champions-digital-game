@@ -17,6 +17,7 @@ import { textStyle } from "../../../ui/theme.js";
 import { fitText } from "../../../ui/widgets.js";
 import { drawOrder, layGroup, type GroupCard, type GroupLie } from "../../../view/card-group.js";
 import type { Rect } from "../../../view/layout.js";
+import { isPlayGroup } from "../../../view/play-sheet.js";
 import type { StackGroup } from "../../../view/stack-state.js";
 import type { BoardDrawContext } from "../context.js";
 import { focusKey } from "../selection.js";
@@ -54,6 +55,8 @@ export interface GroupPlace {
   readonly stacked?: boolean;
   /** At rest, a card drawn narrower than this is not read by a press: the press fans the group out. */
   readonly readsFrom?: number;
+  /** `GroupShape.rowShare`. */
+  readonly rowShare?: number | undefined;
   /** Laid some other way while it is not open. */
   readonly lie?: (area: Rect) => GroupLie;
 }
@@ -83,7 +86,15 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
   else drawHeading(ctx, { ...(place.heading.over ?? place.area), height: HEADING }, place, opened);
   const area = beside ? pastHeading(place.area) : underHeading(place.area);
   const ids = items.map((item) => item.id);
-  const shape = { count: items.length, aspect, numbered, readable, opened, stacked: place.stacked === true };
+  const shape = {
+    count: items.length,
+    aspect,
+    numbered,
+    readable,
+    opened,
+    stacked: place.stacked === true,
+    rowShare: place.rowShare,
+  };
   let front = 0;
   let lie = !opened && place.lie ? place.lie(area) : layGroup(area, { ...shape, front });
   if (lie.mode === "stack" || lie.mode === "fan") {
@@ -167,7 +178,7 @@ function drawCard(
   });
   // A card that was whole goes on looking so while it slides under its neighbor.
   const was = motion.looks(id, look);
-  const ghosted = look === "strip" && was !== undefined && was !== "strip";
+  const ghosted = was === "whole" && look !== "whole";
   const ghost =
     ghosted && motion.willMove(stacks.version, lessMotion())
       ? boxed(() => item.whole(unpressed(), card.card, card.card))
@@ -217,6 +228,18 @@ export function drawHeld(
   for (const id of ids) ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: id }), at);
 }
 
+function stripStop(ctx: BoardDrawContext, key: string, at: Rect, press: Rect, activate: () => void): void {
+  const zone = ctx.scene.add.zone(press.x, press.y, press.width, press.height).setOrigin(0, 0);
+  onTap(zone.setInteractive({ useHandCursor: true }), activate, key);
+  if (key.startsWith("playGroup:")) return void ctx.frame.focusRects.set(key, at);
+  ctx.frame.stripStops.set(key, { activate });
+  ctx.frame.focusRects.set(focusKey({ kind: "strip", key }), at);
+}
+
+/** Your own groups' headings are the keyboard's stops on every table (`playGroup`). */
+const headingStop = (ctx: BoardDrawContext, group: StackGroup, at: Rect, press: Rect, sheet: () => void): void =>
+  stripStop(ctx, `${isPlayGroup(group) ? "playGroup" : "group"}:${group}`, at, press, sheet);
+
 /** The same read from the foot up, beside the cards. */
 function drawHeadingBeside(ctx: BoardDrawContext, rect: Rect, { group, heading, sheet }: GroupPlace): void {
   const { scene } = ctx;
@@ -230,11 +253,7 @@ function drawHeadingBeside(ctx: BoardDrawContext, rect: Rect, { group, heading, 
     .setOrigin(0.5)
     .setAngle(-90);
   fitText(words, rect.height - 8, typeRole.label.size);
-  const key = `group:${group}`;
-  const zone = scene.add.zone(rect.x - 8, rect.y, rect.width + 12, rect.height).setOrigin(0, 0);
-  onTap(zone.setInteractive({ useHandCursor: true }), sheet, key);
-  ctx.frame.stripStops.set(key, { activate: sheet });
-  ctx.frame.focusRects.set(focusKey({ kind: "strip", key }), rect);
+  headingStop(ctx, group, rect, { ...rect, x: rect.x - 8, width: rect.width + 12 }, sheet);
   const box = scene.add.container(0, 0, scene.children.list.slice(from));
   groupMotionOf(ctx.stacks).put(`heading:${group}`, { rect: { ...rect, height: HEADING, width: 1 }, angle: 0 }, box);
 }
@@ -270,17 +289,13 @@ function drawHeading(ctx: BoardDrawContext, rect: Rect, { group, heading, sheet 
     fitText(note, room - wide - 6, typeRole.label.size);
     wide += note.width + 6;
   }
-  const stop = (key: string, at: Rect, press: Rect, activate: () => void): void => {
-    const zone = scene.add.zone(press.x, press.y, press.width, press.height).setOrigin(0, 0);
-    onTap(zone.setInteractive({ useHandCursor: true }), activate, key);
-    ctx.frame.stripStops.set(key, { activate });
-    ctx.frame.focusRects.set(focusKey({ kind: "strip", key }), at);
-  };
   const tall = { y: rect.y - (HEADING_PRESS - rect.height), height: HEADING_PRESS };
   const named: Rect = { ...rect, width: Math.min(room, wide + 6) };
-  stop(`group:${group}`, named, { ...named, ...tall, width: Math.max(44, named.width) }, sheet);
+  headingStop(ctx, group, named, { ...named, ...tall, width: Math.max(44, named.width) }, sheet);
   if (close)
-    stop(`close:${group}`, close, { ...close, ...tall, x: close.x - 8, width: close.width + 12 }, () => stacks.close());
+    stripStop(ctx, `close:${group}`, close, { ...close, ...tall, x: close.x - 8, width: close.width + 12 }, () =>
+      stacks.close(),
+    );
   const box = scene.add.container(0, 0, scene.children.list.slice(from));
   groupMotionOf(stacks).put(`heading:${group}`, { rect: { ...rect, width: 1 }, angle: 0 }, box);
 }

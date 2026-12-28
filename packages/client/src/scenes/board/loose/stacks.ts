@@ -16,7 +16,7 @@ import { textStyle } from "../../../ui/theme.js";
 import { fitText } from "../../../ui/widgets.js";
 import type { RowDrag } from "../../../view/hand-scroll.js";
 import type { Rect } from "../../../view/layout.js";
-import { PLAY_GROUPS, type PlayGroup } from "../../../view/play-sheet.js";
+import { isPlayGroup } from "../../../view/play-sheet.js";
 import { backToFront, closedStack, everyTile, openFan, Thumb, type StackKind } from "../../../view/stack-fan.js";
 import type { NamedGroup, StackGroup } from "../../../view/stack-state.js";
 import type { TileRows } from "../../../view/tile-rows.js";
@@ -253,8 +253,6 @@ export function drawGroupHeading(
   );
   if (sheet && sheet !== "ally") ctx.frame.focusRects.set(focusKey({ kind: "playGroup", group: sheet }), rect);
 }
-
-const isPlayGroup = (group: NamedGroup): group is PlayGroup => (PLAY_GROUPS as readonly string[]).includes(group);
 
 /** Begun afresh by each press, and kept through the redraw each card brings: the press outlives the zone it began on. */
 export function thumbDrag(

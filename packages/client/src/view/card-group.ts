@@ -47,6 +47,8 @@ export interface GroupShape {
   readonly opened: boolean;
   /** The player asked for a stack even where whole cards fit. */
   readonly stacked?: boolean;
+  /** Opened, its cards lie whole in a row from this share of a fan's height. Left out: `ROW_SHARE`. */
+  readonly rowShare?: number | undefined;
 }
 
 export const GROUP_GAP = 6;
@@ -170,12 +172,12 @@ const small = (area: Rect, { count }: GroupShape): GroupLie => ({
 });
 
 /** A fan is not worth covering cards for once they would lie whole in a row at this share of its height. */
-const ROW_SHARE = 0.55;
+const ROW_SHARE = 0.66;
 
-function openRow(area: Rect, { count, aspect, readable }: GroupShape): GroupLie | null {
+function openRow(area: Rect, { count, aspect, readable, rowShare = ROW_SHARE }: GroupShape): GroupLie | null {
   const width = Math.floor((area.width - GROUP_GAP * (count - 1)) / count);
   const full = area.height * aspect;
-  if (width >= full || width < Math.max(readable, full * ROW_SHARE)) return null;
+  if (width >= full || width < Math.max(readable, full * rowShare)) return null;
   return { mode: "whole", cards: slots(area, count, count, width, Math.floor(width / aspect), "whole") };
 }
 

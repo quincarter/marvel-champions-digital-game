@@ -12,6 +12,9 @@ export type PlayGroup = "ally" | "upgrade" | "support" | "other";
 /** The groups in the order the sheet lists them. */
 export const PLAY_GROUPS: readonly PlayGroup[] = ["ally", "upgrade", "support", "other"];
 
+export const isPlayGroup = (group: string | null): group is PlayGroup =>
+  (PLAY_GROUPS as readonly (string | null)[]).includes(group);
+
 export interface PlaySheetCard<Id extends string = string> {
   readonly id: Id;
   readonly group: PlayGroup;
