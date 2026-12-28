@@ -77,6 +77,11 @@ export interface BoardFrame {
   readonly stackedUnder: Map<InstanceId, InstanceId>;
   /** The cards in play that a row lit itself to pay with (`drawPayMark`), so the light moves with the row. */
   readonly paysInRow: Set<InstanceId>;
+  /**
+   * What draws each card in play on a table of loose cards, hidden while the card is still flying there. Not a card in a
+   * stack, whose place is never empty, nor one attached to another.
+   */
+  readonly inPlay: Map<InstanceId, readonly Phaser.GameObjects.GameObject[]>;
   /** Cards this draw lays out differently when focused: a focus step to or from one draws the table again. */
   readonly focusBound: Set<InstanceId>;
   /** Greyed basic powers this draw has a reason for: focus on one shows it, so a step to or from one draws again. */
@@ -194,6 +199,7 @@ export const emptyFrame = (): BoardFrame => ({
   playAreaHeader: { right: null },
   stackedUnder: new Map(),
   paysInRow: new Set(),
+  inPlay: new Map(),
   focusBound: new Set(),
   greyedWhy: new Set(),
   stripStops: new Map(),
