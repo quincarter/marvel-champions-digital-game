@@ -102,6 +102,7 @@ import {
   watchedFirst,
   type LeadChip,
 } from "./character-panel.js";
+import { flashStruck, shakeStruck } from "./loose/struck-card.js";
 import { pileKey, type BoardDrawContext } from "./context.js";
 import { drawCharacterCard } from "./character-card.js";
 import { drawDealtParts } from "./dealt-pile.js";
@@ -387,7 +388,8 @@ export function drawSide(
     if (plan.hp) g.strokeRect(plan.hp.x - 3, plan.hp.y - 3, plan.hp.width + 6, plan.hp.height + 6);
   }
 
-  nudge(scene, firstInfo, ctx.motion.nudgeMs(id));
+  if (!shakeStruck(ctx, id, firstInfo)) nudge(scene, firstInfo, ctx.motion.nudgeMs(id));
+  const firstCard = scene.children.list.length;
   if (side.card)
     drawCharacterCard(ctx, side, side.card, panel, {
       stackTop: plan.top,
@@ -396,6 +398,9 @@ export function drawSide(
       under: ground,
       covered: options.covers ?? [],
     });
+  shakeStruck(ctx, id, firstCard);
+  // The flash is a card: the one shown on the side, else a card's shape in its middle.
+  flashStruck(ctx, id, ctx.frame.characterCards.get(id)?.rest ?? ctx.frame.hoverSizeRects.get(id) ?? hit);
   drawStatusClearFlash(scene, hit, ctx.motion.statusClearFlash(id));
   drawDefeatFlash(scene, hit, ctx.motion.defeatFlash(id));
 

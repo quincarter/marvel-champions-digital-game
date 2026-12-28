@@ -20,24 +20,24 @@ export function clampedProgress(elapsedMs: number, durationMs: number): number {
   return elapsedMs / durationMs;
 }
 
-/** The CSS `cubic-bezier(x1, y1, x2, y2)` easing: the share of the way gone at share `t` of the time. */
+export function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+/** The curve CSS calls `cubic-bezier(x1, y1, x2, y2)`: how far along the motion is when `t` of its time has passed. */
 export function cubicBezier(x1: number, y1: number, x2: number, y2: number): (t: number) => number {
-  const at = (p: number, one: number, two: number): number =>
-    3 * (1 - p) * (1 - p) * p * one + 3 * (1 - p) * p * p * two + p * p * p;
+  const axis = (a: number, b: number, s: number): number =>
+    3 * a * s * (1 - s) ** 2 + 3 * b * s ** 2 * (1 - s) + s ** 3;
   return (t) => {
     if (t <= 0) return 0;
     if (t >= 1) return 1;
     let low = 0;
     let high = 1;
-    for (let step = 0; step < 24; step++) {
+    for (let i = 0; i < 24; i++) {
       const mid = (low + high) / 2;
-      if (at(mid, x1, x2) < t) low = mid;
+      if (axis(x1, x2, mid) < t) low = mid;
       else high = mid;
     }
-    return at((low + high) / 2, y1, y2);
+    return axis(y1, y2, (low + high) / 2);
   };
-}
-
-export function lerp(a: number, b: number, t: number): number {
-  return a + (b - a) * t;
 }

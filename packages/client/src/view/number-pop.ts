@@ -1,3 +1,5 @@
+import { clampedProgress, cubicBezier } from "./motion-math.js";
+
 /**
  * How a number bursts over a card that was hit, thwarted or schemed on: it grows past its size with a twist, settles,
  * holds, then floats up as it fades. One curve for the players' own motion and the villain phase's.
@@ -14,6 +16,9 @@ export interface NumberPopFrame {
   readonly dy: number;
 }
 
+/** The whole burst runs through one ease-out, so it is at its biggest early and fades over a long tail. */
+const EASE_OUT = cubicBezier(0, 0, 0.58, 1);
+
 interface Key extends NumberPopFrame {
   readonly at: number;
 }
@@ -26,8 +31,9 @@ const KEYS: readonly Key[] = [
   { at: NUMBER_POP_MS, scale: 1, angle: 0, alpha: 0, dy: -22 },
 ];
 
-/** The burst `ms` after it began. */
-export function numberPop(ms: number): NumberPopFrame {
+/** The burst `elapsed` ms after it began. */
+export function numberPop(elapsed: number): NumberPopFrame {
+  const ms = EASE_OUT(clampedProgress(elapsed, NUMBER_POP_MS)) * NUMBER_POP_MS;
   const next = KEYS.findIndex((key) => key.at > ms);
   if (next === 0) return KEYS[0]!;
   if (next < 0) return KEYS.at(-1)!;
