@@ -307,7 +307,7 @@ describe("villains (§3.3 mutual protection; Forced Interrupts)", () => {
   it("21095.corvus-glaive-forced-response: after his undefended attack, damage equals the discarded card's boost icons exactly", () => {
     // Round 2: one round transition puts Proxima active (round 1), a second swaps back to Corvus (round 2), so his
     // own scheduled activation is what this ref reacts to. Stack: his own boost draw (0 icons), the card his own
-    // Forced Interrupt discards ("21105" Direct Assault, printed 2 boost icons), then a harmless filler for the
+    // Forced Response discards ("21105" Direct Assault, printed 2 boost icons), then a harmless filler for the
     // per-player dealt card.
     const round1 = endRound(start());
     if (round1.outcome) return;

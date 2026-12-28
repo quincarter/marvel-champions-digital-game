@@ -39,6 +39,13 @@ export const MTS_CURATION: PackCuration = {
 
   corrections: [
     {
+      code: "21015",
+      reason: 'MarvelCDB drops "card": Mighty Avengers prints "Max 1 TEAM card per player", a maximum over the trait.',
+      evidence:
+        "card scan (assets/card-art/bundles/cards/21015.png), read 2026-12-28; its own Spanish text says it too.",
+      textReplace: { find: "Max 1 Team per player", replace: "Max 1 Team card per player" },
+    },
+    {
       code: "21095",
       reason: 'MarvelCDB labels Corvus Glaive\'s ability a Forced Interrupt, but the card prints "Forced Response".',
       evidence: "card scan (assets/card-art/bundles/cards/21095.png), read 2026-12-28",

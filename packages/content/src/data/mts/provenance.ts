@@ -47,7 +47,14 @@ export const MTS_PROVENANCE: readonly CardProvenance[] = [
   { cardId: cardId("21012"), cardSetCode: "leadership", marvelcdbCodes: ["21012"], corrections: [] },
   { cardId: cardId("21013"), cardSetCode: "leadership", marvelcdbCodes: ["21013"], corrections: [] },
   { cardId: cardId("21014"), cardSetCode: "leadership", marvelcdbCodes: ["21014"], corrections: [] },
-  { cardId: cardId("21015"), cardSetCode: "leadership", marvelcdbCodes: ["21015"], corrections: [] },
+  {
+    cardId: cardId("21015"),
+    cardSetCode: "leadership",
+    marvelcdbCodes: ["21015"],
+    corrections: [
+      "21015: MarvelCDB drops \"card\": Mighty Avengers prints \"Max 1 TEAM card per player\", a maximum over the trait. [evidence: card scan (assets/card-art/bundles/cards/21015.png), read 2026-12-28; its own Spanish text says it too.]",
+    ],
+  },
   { cardId: cardId("21016"), cardSetCode: "leadership", marvelcdbCodes: ["21016"], corrections: [] },
   {
     cardId: cardId("21017"),

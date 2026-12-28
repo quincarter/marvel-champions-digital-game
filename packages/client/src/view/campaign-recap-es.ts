@@ -59,6 +59,24 @@ const SENTENCES: Readonly<Record<string, string>> = {
   "Gone for the rest of the campaign.": "Fuera durante el resto de la campaña.",
   "One copy shuffled into each deck.": "Se baraja una copia en cada mazo.",
   "One copy for each player, in play from the start.": "Una copia para cada jugador, en juego desde el principio.",
+  "Won in #1 · Secure the Landing Pad defeated": "Ganado en el número 1 · Secure the Landing Pad derrotado",
+  "#1 · defeat Secure the Landing Pad": "Número 1 · derrotad Secure the Landing Pad",
+  "Let slip in #1 · Knowhere 1B completed": "Se escapó en el número 1 · Knowhere 1B completado",
+  "#1 · if Knowhere 1B is completed": "Número 1 · si se completa Knowhere 1B",
+  "Won in #2 · Save the Shawarma Place defeated": "Ganado en el número 2 · Save the Shawarma Place derrotado",
+  "#2 · defeat Save the Shawarma Place": "Número 2 · derrotad Save the Shawarma Place",
+  "Not defeated in #2": "Sin derrotar en el número 2",
+  "#2 · joins Thanos unless you defeat her, even if she never appeared":
+    "Número 2 · se une a Thanos si no la derrotáis, aunque no llegue a aparecer",
+  "Let slip in #3 · Defensive Protocols wasn't beaten":
+    "Se escapó en el número 3 · Defensive Protocols quedó sin derrotar",
+  "#3: goes into the pool if Defensive Protocols isn't beaten.":
+    "Número 3: entra en la reserva si no derrotáis Defensive Protocols.",
+  "Won in #4 · Find the Norn Stones defeated": "Ganado en el número 4 · Find the Norn Stones derrotado",
+  "#4: win Find the Norn Stones.": "Número 4: derrotad Find the Norn Stones.",
+  "Won in #4 · Odin recovered": "Ganado en el número 4 · Odín recuperado",
+  "#4: put Retrieve Odin's Armor in the victory display. You'll want him for Loki.":
+    "Número 4: poned Retrieve Odin's Armor en la zona de victoria. Os vendrá bien contra Loki.",
   "In play, on his King side.": "En juego, por su cara de Rey.",
   "Shuffled into the encounter deck.": "Se baraja en el mazo de encuentros.",
   "Issue #3: the players' own cards among them are removed from the game.":

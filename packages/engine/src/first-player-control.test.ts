@@ -16,6 +16,7 @@ import type { GameEvent } from "./events.js";
 import type { InstanceId, PlayerId } from "./ids.js";
 import { activeEncounterDeckId, mustInstance, mustPlayer } from "./query.js";
 import { controllerOf } from "./select.js";
+import type { EffectSpec } from "./spec.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
 import { driveSession } from "./testing/drive.js";
@@ -85,8 +86,45 @@ const FOLLOWER = stubMinion({
   hp: 5,
   abilities: [FOLLOWS_FIRST.ref, FOLLOWER_ENGAGED.ref],
 });
+/** The constant alone: nothing of its own answers its engaging. `runner` also has quickstrike. */
+const QUIET = stubMinion({ id: "quiet", atk: 0, sch: 0, hp: 5, abilities: [FOLLOWS_FIRST.ref] });
+const RUNNER: typeof QUIET = {
+  ...stubMinion({ id: "runner", atk: 1, sch: 0, hp: 5, abilities: [FOLLOWS_FIRST.ref] }),
+  keywords: [{ name: "quickstrike" }],
+};
+/** "Forced Interrupt: When a minion engages you, draw 1 card." */
+const WARY = stubAbility("wary.interrupt", {
+  trigger: { kind: "interrupt", forced: true, on: { on: "minionEngaged", playerIs: "controller" } },
+  effects: [{ kind: "draw", player: { kind: "controller" }, amount: { kind: "const", value: 1 } }],
+});
+const LOOKOUT = stubSupport({ id: "lookout", cost: 0, abilities: [WARY.ref] });
+const CALLED: EffectSpec = {
+  kind: "putIntoPlay",
+  card: { kind: "slot", slot: "d" },
+  controller: { kind: "controller" },
+};
+/** "Action: Discard the top card of the encounter deck. Put it into play engaged with you." */
+const CALL_ACTION = stubAbility("call.action", {
+  trigger: { kind: "action" },
+  effects: [{ kind: "discardEncounterCards", count: { kind: "const", value: 1 }, bind: "d" }, CALLED],
+});
+/** Drang III's loop: "Discard the top card … Each time a minion is discarded this way, put it into play engaged with you." */
+const LOOP_ACTION = stubAbility("loop.action", {
+  trigger: { kind: "action" },
+  effects: [
+    {
+      kind: "discardEncounterCards",
+      count: { kind: "const", value: 1 },
+      forEachDiscarded: { slot: "d", effects: [CALLED] },
+    },
+  ],
+});
+const CALLER = stubSupport({ id: "caller", cost: 0, abilities: [CALL_ACTION.ref, LOOP_ACTION.ref] });
 
 const deps: EngineDeps = depsOf(
+  WARY,
+  CALL_ACTION,
+  LOOP_ACTION,
   FOLLOWS_FIRST,
   FOLLOWER_ENGAGED,
   MILANO_CONTROL,
@@ -94,15 +132,22 @@ const deps: EngineDeps = depsOf(
   BLOCKADE_ACTION,
   COMMAND_SHIP_INTERRUPT,
 );
-const CARDS = [MILANO, BLOCKADE, COMMAND_SHIP, BLANK, FOLLOWER];
-const ENCOUNTER: readonly CardId[] = [FOLLOWER.id, BLOCKADE.id, COMMAND_SHIP.id, ...copiesOf(BLANK.id, 30)];
+const CARDS = [MILANO, BLOCKADE, COMMAND_SHIP, BLANK, FOLLOWER, QUIET, RUNNER, LOOKOUT, CALLER];
+const ENCOUNTER: readonly CardId[] = [
+  FOLLOWER.id,
+  QUIET.id,
+  RUNNER.id,
+  BLOCKADE.id,
+  COMMAND_SHIP.id,
+  ...copiesOf(BLANK.id, 30),
+];
 
 const start = (): GameState =>
   gameAtFirstTurn({
     cards: CARDS,
     deps,
     encounter: ENCOUNTER,
-    deck: [MILANO.id, ...copiesOf(UPGRADE.id, 2)],
+    deck: [MILANO.id, CALLER.id, LOOKOUT.id, ...copiesOf(UPGRADE.id, 2)],
     players: 2,
   });
 
@@ -193,6 +238,67 @@ describe("a minion that engages the first player", () => {
     );
     expect(moves).toEqual([P1, P2]);
     expect(engagements(run.events, follower)).toBe(2);
+  });
+
+  // By analogy with FFG on "Get Over Here!" and Garm ("momentarily engage Garm, during which Thor could draw 2 cards …
+  // but Garm would immediately engage the first player again"): docs/phase7-wave4.md §4 item 26.
+  it.each([
+    ["an effect", CALL_ACTION],
+    ["an 'each time' loop, which holds the responses", LOOP_ACTION],
+  ])(
+    "put into play engaged with the second player by %s, it engages them first, then the first player",
+    (_, called) => {
+      const caller = playerCardIntoPlay(start(), CALLER.id, P2);
+      const stacked = onTopOfEncounterDeck(caller.state, FOLLOWER.id);
+      const p2Turn = driveSession(startSession(stacked), deps, [endTurn(P1)]).session;
+      const run = driveSession(p2Turn, deps, [
+        { type: "useAbility", playerId: P2, cardInstanceId: caller.id, abilityId: called.ref.id, payment: [] },
+      ]);
+      const { state } = run.session;
+      const follower = Object.values(state.instances).find((i) => i.cardId === FOLLOWER.id)!.instanceId;
+      // Its own forced response draws a card for each player it engages, player 2 first.
+      const drew = run.events.flatMap((e) => (e.type === "cardDrawn" ? [e.playerId] : []));
+      expect(engagements(run.events, follower)).toBe(2);
+      expect(drew).toEqual([P2, P1]);
+      expect(state.firstPlayerId).toBe(P1);
+      expect(mustInstance(state, follower).engagedWith).toBe(P1);
+      expect(mustPlayer(state, P2).playArea).not.toContain(follower);
+    },
+  );
+
+  // The minion has no response of its own here, so only the interrupts or the quickstrike keep it with player 2.
+  it.each([
+    ["an effect", CALL_ACTION],
+    ["an 'each time' loop", LOOP_ACTION],
+  ])("put in by %s, each player's interrupt and its quickstrike resolve in turn, once each", (_, called) => {
+    const trace = (minion: CardId, support?: CardId): readonly string[] => {
+      let state = playerCardIntoPlay(start(), CALLER.id, P2).state;
+      if (support) for (const player of [P1, P2]) state = playerCardIntoPlay(state, support, player).state;
+      const stacked = onTopOfEncounterDeck(state, minion);
+      // In hero form, so quickstrike attacks.
+      const session = driveSession(startSession(stacked), deps, [
+        { type: "changeForm", playerId: P1 },
+        endTurn(P1),
+        { type: "changeForm", playerId: P2 },
+      ]).session;
+      const caller = Object.values(session.state.instances).find(
+        (i) => i.cardId === CALLER.id && mustPlayer(session.state, P2).playArea.includes(i.instanceId),
+      )!.instanceId;
+      const run = driveSession(session, deps, [
+        { type: "useAbility", playerId: P2, cardInstanceId: caller, abilityId: called.ref.id, payment: [] },
+      ]);
+      return run.events.flatMap((e) => {
+        if (e.type === "cardMoved" && e.to.kind === "playArea") return [`engages ${e.to.playerId}`];
+        if (e.type === "cardDrawn") return [`interrupt ${e.playerId}`];
+        if (e.type === "attackResolved")
+          return session.state.players
+            .filter((p) => p.identity.instanceId === e.targetInstanceId)
+            .map((p) => `attacks ${p.playerId}`);
+        return [];
+      });
+    };
+    expect(trace(QUIET.id, LOOKOUT.id)).toEqual(["engages p2", "interrupt p2", "engages p1", "interrupt p1"]);
+    expect(trace(RUNNER.id)).toEqual(["engages p2", "attacks p2", "engages p1", "attacks p1"]);
   });
 });
 

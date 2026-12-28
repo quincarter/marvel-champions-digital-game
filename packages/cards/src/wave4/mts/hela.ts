@@ -189,7 +189,7 @@ const ODIN_KING_CONSTANT_2 = constant(
 // Side schemes (21140-21142)
 // ---------------------------------------------------------------------------
 
-/** Gnipahellir (21140) — "When Defeated: The first player reveals Gjallerbru and Skurg, and puts them into play.
+/** Gnipahellir (21140) — "When Defeated: The first player reveals Gjallerbru and Skurge, and puts them into play.
  * Deal each other player 1 facedown encounter card." */
 const GNIPAHELLIR_WHEN_DEFEATED = whenDefeated(
   selectCards("gjallerbru", encounterSetAside({ name: "Gjallerbru" })),

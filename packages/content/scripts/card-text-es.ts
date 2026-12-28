@@ -108,8 +108,22 @@ const same = (a: string, b: string): boolean => a.trim().toLowerCase() === b.tri
  * code only after reading the Spanish against the scan.
  * - 12028 Size Increase: the English drops "size" from "Uses (3 size counters)"; the Spanish has "Usos (3 contadores
  *   de Tamaño)" (issue #897).
+ * - The Mad Titan's Shadow, each Spanish read against its Spanish scan on 2026-12-28: 21015 Mighty Avengers ("carta de
+ *   Grupo"), 21085 Black Dwarf, 21095-21097 Corvus Glaive ("Respuesta obligada"), 21113 Thanos III ("la Armadura de
+ *   Thanos"), 21140 Gnipahellir ("Skurge"), 21149 Hela's Domain ("este ataque"), 21170 Loki's Staff ("vincula").
  */
-const SPANISH_MATCHES_CORRECTED_ENGLISH = new Set(["12028"]);
+const SPANISH_MATCHES_CORRECTED_ENGLISH = new Set([
+  "12028",
+  "21015",
+  "21085",
+  "21095",
+  "21096",
+  "21097",
+  "21113",
+  "21140",
+  "21149",
+  "21170",
+]);
 
 /**
  * Slips in MarvelCDB's English that the card data corrects on a side of a double-sided card, put right before the face
@@ -209,8 +223,9 @@ const corrected = (fixes: readonly (readonly [string, string, string])[], code: 
 
 /**
  * The data's printed English for `code`: the card's own top-level `text.printed` (4-space indent), searched only within
- * its own record (up to the next `id: cardId(`), so a nested ability's `printed` or the next card's is never read. A
- * double-sided card's other face is not looked up: list single-face cards only.
+ * its own record (up to the next `id: cardId(`), so a nested ability's `printed` or the next card's is never read. For
+ * a villain stage, which has no record of its own, the stage's text (12-space indent), the last before the stage's own
+ * image. A double-sided card's other face is not looked up: list single-face cards and villain stages only.
  */
 const correctedEnglish = (code: string): string => {
   const start = `id: cardId("${code}"),`;
@@ -226,6 +241,12 @@ const correctedEnglish = (code: string): string => {
       );
   for (const file of files(DATA)) {
     const source = fs.readFileSync(file, "utf8");
+    const image = source.indexOf(`\n            image: imageRef("/bundles/cards/${code}.png")`);
+    if (image >= 0) {
+      const stage = source.slice(source.lastIndexOf("\n          {", image), image);
+      const match = /\n {12}text: \{\s*printed: ("(?:[^"\\]|\\.)*")/.exec(stage);
+      if (match) return JSON.parse(match[1]!) as string;
+    }
     const at = source.indexOf(start);
     if (at < 0) continue;
     const next = source.indexOf("id: cardId(", at + start.length);

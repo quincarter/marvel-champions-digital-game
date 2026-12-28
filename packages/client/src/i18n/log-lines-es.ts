@@ -280,7 +280,7 @@ export const LOG_LINES_ES: Readonly<Partial<Record<keyof typeof LOG_LINES_EN, st
   "logLine.consequential.thwart": "{card} recibió {amount} de daño derivado por intervenir.",
   "logLine.retaliate": "Represalia: {card} recibió {amount} de daño de {source}.",
   "logLine.damage": "{card} recibió {amount} de daño.",
-  "logLine.heldAtZero": "A {card} no le quedan puntos de vida, pero todavía no puede ser derrotado.",
+  "logLine.heldAtZero": "A {card} no le quedan puntos de vida, pero todavía no se le puede derrotar.",
   "logLine.damage.self": "{card} recibió {amount} de daño propio.",
   "logLine.damage.from": "{card} recibió {amount} de daño de {source}.",
   "logLine.prevented": "{card} recibió 0 de daño.",

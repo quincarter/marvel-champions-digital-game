@@ -50,7 +50,7 @@ export function checkAllyLimits(ctx: Ctx): boolean {
 import type { AbilityRegistry, EngineDeps } from "../abilities.js";
 import type { GameState } from "../state.js";
 import type { TriggerEvent } from "../trigger-events.js";
-import { engagingPlayerFor, firstPlayerOfPlayersSide } from "../team-phases.js";
+import { engagingPlayerFor, firstPlayerInReachOf } from "../team-phases.js";
 import { announce, base, eventFrame, pushEvent } from "./frames.js";
 import { eachTimeEffectsFor, hasCandidates, heard } from "./triggers.js";
 import { holdToughnessForReveal } from "./reveal-hold.js";
@@ -625,13 +625,19 @@ export const engagesFirstPlayer = (ctx: Ctx, id: InstanceId): boolean =>
   });
 
 /**
- * Who a minion entering play for `named` engages: the first player when the card says so, whoever revealed it, and
- * otherwise that player or whoever takes an eliminated one's minions (`engagingPlayerFor`). With two teams it is the
- * first player on `named`'s side (MC56 p. 16). Not for one already in play: "Get Over Here!" does engage Garm with
- * Thor for a moment (`engageInPlayMinion`), and `applyFirstPlayerEngagement` brings him back.
+ * Who a minion entering play for `named` engages when no effect names a player: the first player when the card says so,
+ * whoever revealed it (RRG 1.8 "Engage", p. 18: "Unless otherwise specified by the minion …"), and otherwise that player
+ * or whoever takes an eliminated one's minions (`engagingPlayerFor`). With two teams it is the first player on `named`'s
+ * side (MC56 p. 16). With the first player in another of Kang's game areas the card cannot reach them and its
+ * instruction is ignored (`firstPlayerInReachOf`; FFG, March 6, 2025, on dealing Azazel to a player in another area:
+ * "ignore that instruction"), so it engages `named`.
+ *
+ * Not for an effect that says who it engages: "put it into play engaged with you" (`putIntoPlay`) and "Get Over Here!"
+ * (`engageInPlayMinion`) engage that player for a moment, and `applyFirstPlayerEngagement` then moves it.
  */
 export function minionEngagesWhom(ctx: Ctx, id: InstanceId, named: PlayerId): PlayerId {
-  return engagingPlayerFor(ctx.state, engagesFirstPlayer(ctx, id) ? firstPlayerOfPlayersSide(ctx.state, named) : named);
+  const first = engagesFirstPlayer(ctx, id) ? firstPlayerInReachOf(ctx.state, named) : null;
+  return engagingPlayerFor(ctx.state, first ?? named);
 }
 
 /**

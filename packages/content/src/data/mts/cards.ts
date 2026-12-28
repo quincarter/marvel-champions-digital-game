@@ -390,13 +390,10 @@ export const MTS_CARDS: readonly AnyCard[] = [
       maxWithTrait: { trait: trait("TEAM"), per: "player", max: 1 },
     },
     text: {
-      printed: "Play under any player's control. Max 1 Team per player.\nIf each of your characters has the Avenger trait, each ally you control gets +1 THW and +1 ATK.",
-      current: "Play under any player's control. Max 1 Team per player.\nIf each of your characters has the Avenger trait, each ally you control gets +1 THW and +1 ATK.",
+      printed: "Play under any player's control. Max 1 Team card per player.\nIf each of your characters has the Avenger trait, each ally you control gets +1 THW and +1 ATK.",
+      current: "Play under any player's control. Max 1 Team card per player.\nIf each of your characters has the Avenger trait, each ally you control gets +1 THW and +1 ATK.",
     },
-    abilities: [
-      { id: abilityId("21015.mighty-avengers-constant") },
-      { id: abilityId("21015.mighty-avengers-constant-2") },
-    ],
+    abilities: [{ id: abilityId("21015.mighty-avengers-constant") }],
   },
   {
     id: cardId("21016"),
