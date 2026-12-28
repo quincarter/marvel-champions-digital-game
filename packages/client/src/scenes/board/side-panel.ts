@@ -103,6 +103,7 @@ import {
   type LeadChip,
 } from "./character-panel.js";
 import { pileKey, type BoardDrawContext } from "./context.js";
+import { drawCharacterCard } from "./character-card.js";
 import { drawDealtParts } from "./dealt-pile.js";
 import { boardTokenSize } from "./first-player-token.js";
 import { statIconsHere } from "./printed-stats.js";
@@ -194,7 +195,7 @@ export function drawSide(
   // One opaque color, which a picture that ends early fades into with no edge.
   const groundColor = blend(surface.void.hex, kind === "hero" ? signal.cost.hex : accent.redDeep.hex, 0.45 * dim);
   const painted = sidePolygon(paintedSide(side));
-  scene.add.graphics().fillStyle(groundColor, 1).fillPoints(vectors(painted), true);
+  const ground = scene.add.graphics().fillStyle(groundColor, 1).fillPoints(vectors(painted), true);
   const pictureFoot = drawPicture(ctx, side, panel, kind, dim);
   // Painted once the stack is planned, and under it in draw order.
   const shade = scene.add.graphics();
@@ -387,6 +388,14 @@ export function drawSide(
   }
 
   nudge(scene, firstInfo, ctx.motion.nudgeMs(id));
+  if (side.card)
+    drawCharacterCard(ctx, side, side.card, panel, {
+      stackTop: plan.top,
+      tagFoot,
+      dim,
+      under: ground,
+      covered: options.covers ?? [],
+    });
   drawStatusClearFlash(scene, hit, ctx.motion.statusClearFlash(id));
   drawDefeatFlash(scene, hit, ctx.motion.defeatFlash(id));
 

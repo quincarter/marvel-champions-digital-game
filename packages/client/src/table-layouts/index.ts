@@ -12,6 +12,7 @@ import { classicLayout } from "./classic/classic-layout.js";
 import { devTableLayout } from "./dev-table-layout.js";
 import { faceOffIntro } from "./face-off/intro.js";
 import { playmatIntro } from "./playmat/intro.js";
+import { CARD_SEARCH_WORDS } from "./face-off/card-search-words.js";
 import { MAT_SEARCH_WORDS } from "./playmat/mat-search-words.js";
 import type { TableLayout, TableLayoutEntry } from "./table-layout.js";
 
@@ -62,7 +63,12 @@ export const TABLE_LAYOUTS: readonly TableLayoutEntry[] = [
       { d: "M42 64H52V76H42ZM55 62H65V76H55ZM68 64H78V76H68Z", fill: "parchment" },
     ],
     ...faceOffIntro,
+    searchWords: CARD_SEARCH_WORDS,
     load: async () => (await import("./face-off/face-off-layout.js")).faceOffLayout,
+    loadOptions: async () => {
+      await import("./face-off/mc-face-off-options/mc-face-off-options.js");
+      return () => document.createElement("mc-face-off-options");
+    },
   },
   // Never in a shipped build: a second table for the tests and `?tableLayouts=test`.
   ...(__MC_TEST_HOOKS__ && new URLSearchParams(globalThis.location?.search).get("tableLayouts") === "test"

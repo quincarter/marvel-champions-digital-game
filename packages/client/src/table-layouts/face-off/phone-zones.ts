@@ -6,6 +6,7 @@
  */
 
 import { CHROME_HEIGHT, isShortTable, scaledHand, scaleOf, type Rect, type TableSides } from "../../view/layout.js";
+import { faceCard, footPeek } from "./face-off-card.js";
 import { overReplay } from "../over-replay.js";
 import {
   isReplay,
@@ -112,6 +113,8 @@ function upright(input: PlaceInput): PlacedZones {
   const villainRect: Rect = { x: villainX, y: facesTop, width: area.x + area.width - villainX, height: faces };
   // Under the other heroes' row, or a replay's controls, there is nothing for a picture to show through.
   const behindBar = wideBar || teamRoom > 0 || isReplay(options) ? 0 : chrome.height;
+  const peek = footPeek(input.stored, own);
+  const card = faceCard(peek);
   const sides: TableSides = {
     hero: {
       rect: heroRect,
@@ -119,6 +122,7 @@ function upright(input: PlaceInput): PlacedZones {
       lean: { edge: "right", by: lean },
       chipsUnder: CHIPS_UNDER,
       behindBar,
+      ...card,
     },
     villain: {
       rect: villainRect,
@@ -126,10 +130,11 @@ function upright(input: PlaceInput): PlacedZones {
       lean: { edge: "left", by: lean },
       chipsUnder: CHIPS_UNDER,
       behindBar,
+      ...card,
     },
   };
 
-  const schemesTop = facesTop + faces + GAP;
+  const schemesTop = facesTop + faces + GAP + peek;
   const schemes = clamp(50, own * 0.12, 84);
   const cardsTop = schemesTop + schemes + GAP;
   const cards = top + tableHeight - GAP - cardsTop;

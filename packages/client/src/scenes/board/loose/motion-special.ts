@@ -29,7 +29,11 @@ export interface SpecialDraw {
   name(id: InstanceId): string | null;
   rect(place: Place): Rect | null;
   /** A character drawn as a whole side of the table: its picture moves, not a card. Null for one that is a card. */
-  side(id: InstanceId): { readonly picture: SidePicture | null } | null;
+  side(id: InstanceId): {
+    readonly picture: SidePicture | null;
+    /** Where the character's own card stands on that side, whole and in sight; null for none, or one tucked under it. */
+    readonly card: Rect | null;
+  } | null;
   /** The strip of the screen the table has: what is held up over it stays inside. */
   readonly window: Rect;
   /** The seat the table is drawn for. */
@@ -97,6 +101,8 @@ function form(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "form" }>): vo
             : formPose(act.style, now - act.start, picture.region, picture.away),
         ),
       );
+    // Their card stands on the picture, and turns over with it.
+    if (side.card) changeCard(draw, act, side.card, side.card);
   } else changeCard(draw, act, place, rect);
   if (!draw.still) around(draw, act, rect);
 }

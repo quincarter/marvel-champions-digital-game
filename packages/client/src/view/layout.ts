@@ -172,6 +172,17 @@ export interface TableSide {
   readonly chipsUnder?: number;
   /** How far the picture goes on over `rect`, behind a see-through title bar. Nothing else stands there. */
   readonly behindBar?: number;
+  /** The character's own card beside or under this picture (`view/character-card.ts`). Absent: none. */
+  readonly card?: TableSideCard;
+}
+
+export interface TableSideCard {
+  /** On the side with its text to read, or under it with an edge showing. */
+  readonly mode: "shown" | "tucked";
+  /** What a tucked card lies under: the side's slanted edge, or its foot. */
+  readonly under: "edge" | "foot";
+  /** How much of a tucked card shows. */
+  readonly peek: number;
 }
 
 /** The two characters facing each other. The hero's `rect` is also the `me` zone, so whatever asks for that finds it. */

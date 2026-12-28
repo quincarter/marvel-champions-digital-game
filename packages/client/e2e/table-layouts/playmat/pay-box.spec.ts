@@ -255,7 +255,7 @@ for (const size of [
       await settle(page);
       const hand = await rectOf(page, "hand");
       const stops = await boxStops(page);
-      // The reduction, Pay and Cancel.
+      // The reduction, Pay and Cancel: beside a reduction there is no height for the row of what can pay.
       expect(stops.length).toBe(3);
       for (const [key, rect] of stops) {
         expect(rect.x, `${key} beside the hand`).toBeGreaterThanOrEqual(hand.x + hand.width - 1);

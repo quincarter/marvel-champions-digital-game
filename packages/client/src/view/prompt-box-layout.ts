@@ -36,6 +36,8 @@ export interface PromptBoxParts {
   /** Each line of words' drawn height, top down. */
   readonly lines: readonly number[];
   readonly stepper?: boolean;
+  /** The height of a row of the mode's own over the stepper (a payment's cards). */
+  readonly strip?: number;
   /** The choices: how many, the least width one may have, and the height of the note under each (0: none). */
   readonly options?: { readonly count: number; readonly minWidth: number; readonly note: number };
   /** The width the progress count and its pips need; 0 or left out: none. */
@@ -60,6 +62,7 @@ export interface PromptBoxLayout {
   readonly title: Rect;
   readonly lines: readonly Rect[];
   readonly stepper: { readonly less: Rect; readonly value: Rect; readonly more: Rect } | null;
+  readonly strip: Rect | null;
   readonly options: readonly Rect[];
   readonly notes: readonly Rect[];
   readonly progress: Rect | null;
@@ -156,7 +159,8 @@ export function promptBoxLayout(box: Rect, parts: PromptBoxParts): PromptBoxLayo
   const footer = isRow ? 0 : foot + (ownRow ? countRow : 0) + (stacked ? hit.target + GAP : 0);
 
   const words = parts.lines.reduce((sum, height) => sum + height + LINE_GAP, 0);
-  const rows = (parts.stepper ? hit.target + GAP : 0) + (choiceBeside ? 0 : optionRows * optionRow);
+  const stripRow = parts.strip ? parts.strip + GAP : 0;
+  const rows = stripRow + (parts.stepper ? hit.target + GAP : 0) + (choiceBeside ? 0 : optionRows * optionRow);
   const head = edge + parts.title + LINE_GAP + words + edge;
   const content = beside
     ? Math.max(head, hit.target + edge * 2) + rows
@@ -177,6 +181,9 @@ export function promptBoxLayout(box: Rect, parts: PromptBoxParts): PromptBoxLayo
   const lines = parts.lines.map((size) => row(size, LINE_GAP));
 
   if (beside) y = rect.y + rect.height - rows;
+
+  const strip: Rect | null = parts.strip ? { x: left, y, width: beside ? full : inner, height: parts.strip } : null;
+  y += stripRow;
 
   let stepper: PromptBoxLayout["stepper"] = null;
   const stepperTop = y;
@@ -228,7 +235,7 @@ export function promptBoxLayout(box: Rect, parts: PromptBoxParts): PromptBoxLayo
           }
         : null;
 
-  return { rect, title, lines, stepper, options, notes, progress: progressRect, buttons, tight };
+  return { rect, title, lines, stepper, strip, options, notes, progress: progressRect, buttons, tight };
 }
 
 /**
