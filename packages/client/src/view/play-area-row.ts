@@ -59,55 +59,31 @@ export interface ReadyOutOfView {
 
 export const NONE_OUT_OF_VIEW: ReadyOutOfView = { left: 0, right: 0 };
 
-/** How many cards a scrolling row has out of view past one edge, and how many of them are ready. */
-export interface EdgeCounts {
-  readonly cards: number;
-  readonly ready: number;
-}
-
 /**
- * Counts the cards (`ready[i]` says whether `slots[i]` is ready) that are not wholly in `area` at scroll `scrollX`, by
+ * The ready cards (`ready[i]` says whether `slots[i]` is ready) that are not wholly in `area` at scroll `scrollX`, by
  * the edge they are past: a card the edge cuts counts too, since it answers a tap only once it is wholly in view
- * (`sliceWithin`).
+ * (`sliceWithin`). Exhausted cards are not counted: the count is there so a ready ally or support is not forgotten off
+ * screen.
  */
-export function cardsOutOfView(
+export function readyOutOfView(
   area: Rect,
   slots: readonly Rect[],
-  /** Per slot: whether its card is ready, or how many ready cards it stands for. */
-  ready: readonly (boolean | number)[],
+  ready: readonly boolean[],
   scrollX: number,
-  /** Per slot, how many cards it stands for (a stack of copies); one each when left out. */
-  cards: readonly number[] = [],
-): { readonly left: EdgeCounts; readonly right: EdgeCounts } {
-  const left = { cards: 0, ready: 0 };
-  const right = { cards: 0, ready: 0 };
+): ReadyOutOfView {
+  let left = 0;
+  let right = 0;
   const areaRight = area.x + area.width;
   slots.forEach((slot, at) => {
     const x = slot.x - scrollX;
     const pastLeft = x < area.x - 0.5;
     const pastRight = x + slot.width > areaRight + 0.5;
-    if (!pastLeft && !pastRight) return;
+    if ((!pastLeft && !pastRight) || !ready[at]) return;
     // A card wider than the zone sticks out of both edges: it counts on the side its middle is nearer.
-    const edge = pastLeft && (!pastRight || x + slot.width / 2 < area.x + area.width / 2) ? left : right;
-    edge.cards += cards[at] ?? 1;
-    edge.ready += Number(ready[at] ?? 0);
+    if (pastLeft && (!pastRight || x + slot.width / 2 < area.x + area.width / 2)) left += 1;
+    else right += 1;
   });
   return { left, right };
-}
-
-/**
- * The ready cards of `cardsOutOfView`. Exhausted cards are not counted: the count is there so a ready ally or support
- * is not forgotten off screen.
- */
-export function readyOutOfView(
-  area: Rect,
-  slots: readonly Rect[],
-  /** Per slot: whether its card is ready, or how many ready cards it stands for. */
-  ready: readonly (boolean | number)[],
-  scrollX: number,
-): ReadyOutOfView {
-  const { left, right } = cardsOutOfView(area, slots, ready, scrollX);
-  return { left: left.ready, right: right.ready };
 }
 
 /** What a screen reader hears for `counts`: a sentence per edge with ready cards past it, or "" when there are none. */
@@ -139,13 +115,7 @@ export class PlayAreaScroll {
   #order: readonly InstanceId[] = [];
   #area: Rect | null = null;
   /** Whether each card of the row, in row order, is ready (`setReady`); empty for a row that does not track it. */
-  #ready: readonly (boolean | number)[] = [];
-  readonly #redraw: () => void;
-  /** A second row in the same zone, scrolling on its own (`aside`). */
-  #aside: PlayAreaScroll | null = null;
-  /** The aside row's last count, added to this row's in what is told. */
-  #asideReady: ReadyOutOfView = NONE_OUT_OF_VIEW;
-  #ownReady: ReadyOutOfView = NONE_OUT_OF_VIEW;
+  #ready: readonly boolean[] = [];
   readonly #onReadyOutOfView: ((counts: ReadyOutOfView) => void) | null;
   /** The sentence last told (`readyOutOfViewText`): a new language after a switch tells the same count again. */
   #reported = "";
@@ -158,27 +128,11 @@ export class PlayAreaScroll {
    */
   constructor(redraw: () => void, onReadyOutOfView?: (counts: ReadyOutOfView) => void) {
     this.row = new HandScroll(redraw, { wheelWithinX: true });
-    this.#redraw = redraw;
     this.#onReadyOutOfView = onReadyOutOfView ?? null;
-  }
-
-  /**
-   * A second row of the same zone, with its own scroll (allies beside upgrades). Made on first use; the scene keeps
-   * driving this one, which passes the pad and each draw on to it, and answers for its cards too.
-   */
-  aside(): PlayAreaScroll {
-    if (this.#aside) return this.#aside;
-    this.#aside = new PlayAreaScroll(this.#redraw, (counts) => {
-      this.#asideReady = counts;
-      this.#tell();
-    });
-    this.row.link(this.#aside.row);
-    return this.#aside;
   }
 
   /** At the start of every board draw, before any zone is drawn. */
   beginDraw(): void {
-    this.#aside?.beginDraw();
     this.#settled = false;
   }
 
@@ -188,7 +142,6 @@ export class PlayAreaScroll {
    * count as drawn for focus, ability slots or reveals.
    */
   endDraw(): void {
-    this.#aside?.endDraw();
     if (this.#settled) return;
     this.row.release();
     this.#order = [];
@@ -205,24 +158,21 @@ export class PlayAreaScroll {
    * past its window then moves for focus that has moved since, never for focus that has sat there all along.
    */
   noteFocus(id: InstanceId | null): void {
-    this.#aside?.noteFocus(id);
     this.#focus = id && this.#order.includes(id) ? id : null;
   }
 
   /** Whether `id` is a card in the row as last drawn, scrolled into view or not. */
   has(id: InstanceId): boolean {
-    return this.#order.includes(id) || (this.#aside?.has(id) ?? false);
+    return this.#order.includes(id);
   }
 
-  /** Whether `id`'s own row runs past its window, so a swipe moves the card. */
+  /** Whether `id` is in a row that runs past its window, so a swipe moves the card. */
   scrolls(id: InstanceId): boolean {
-    if (this.#aside?.has(id)) return this.#aside.scrolls(id);
-    return this.#order.includes(id) && this.row.overflows;
+    return this.#order.includes(id) && this.row.canScroll;
   }
 
   /** The card beside `id` in the row (`step` -1 is left, 1 right), scrolled into view or not; null at either end. */
   neighbor(id: InstanceId, step: 1 | -1): InstanceId | null {
-    if (this.#aside?.has(id)) return this.#aside.neighbor(id, step);
     const at = this.#order.indexOf(id);
     // A grid's slots run row by row: the end of one row is not beside the start of the next.
     return at < 0 || this.#slots[at + step]?.y !== this.#slots[at]?.y ? null : (this.#order[at + step] ?? null);
@@ -230,7 +180,6 @@ export class PlayAreaScroll {
 
   /** Whether `rect`, where card `id` is focused, is its place in the row and not a tile of it drawn elsewhere. */
   lies(id: InstanceId, rect: Rect): boolean {
-    if (this.#aside?.has(id)) return this.#aside.lies(id, rect);
     const slot = this.#slots[this.#order.indexOf(id)];
     return slot !== undefined && rect.y < slot.y + slot.height && rect.y + rect.height > slot.y;
   }
@@ -240,7 +189,6 @@ export class PlayAreaScroll {
    * its glyphs on a card the row had scrolled off). False when the card is not in the row.
    */
   revealCard(id: InstanceId): boolean {
-    if (this.#aside?.has(id)) return this.#aside.revealCard(id);
     const at = this.#order.indexOf(id);
     const slot = this.#slots[at];
     if (!slot) return false;
@@ -253,27 +201,14 @@ export class PlayAreaScroll {
    * before animating or focusing a card that may be scrolled out of sight. False when the card is not in the row.
    */
   reveal(id: InstanceId, reducedMotion: boolean): boolean {
-    if (this.#aside?.has(id)) return this.#aside.reveal(id, reducedMotion);
     const slot = this.#slots[this.#order.indexOf(id)];
     if (!slot) return false;
     this.row.glideIntoView({ ...slot, x: slot.x - this.row.scrollX }, reducedMotion);
     return true;
   }
 
-  /** The right stick: moves the row card `focused` is in, or every row of the zone when focus is in none. */
-  padScroll(delta: number, focused: InstanceId | null): void {
-    const own = focused ? this.#rowOf(focused) : null;
-    if (own) own.row.padScrollAlone(delta);
-    else this.row.padScroll(delta);
-  }
-
-  #rowOf(id: InstanceId): PlayAreaScroll | null {
-    if (this.#aside?.has(id)) return this.#aside.#rowOf(id);
-    return this.#order.includes(id) ? this : null;
-  }
-
   /** Which of this draw's cards, in row order, are ready. Call after `settle`; a row that never calls it counts none. */
-  setReady(ready: readonly (boolean | number)[]): void {
+  setReady(ready: readonly boolean[]): void {
     this.#ready = ready;
   }
 
@@ -294,20 +229,10 @@ export class PlayAreaScroll {
 
   /** Forgets the last count told, without telling it (the scene shut down: its next game starts from nothing heard). */
   forgetReady(): void {
-    this.#aside?.forgetReady();
     this.#reported = "";
   }
 
   #report(counts: ReadyOutOfView): void {
-    this.#ownReady = counts;
-    this.#tell();
-  }
-
-  #tell(): void {
-    const counts = {
-      left: this.#ownReady.left + this.#asideReady.left,
-      right: this.#ownReady.right + this.#asideReady.right,
-    };
     const text = readyOutOfViewText(counts);
     if (text === this.#reported) return;
     this.#reported = text;
@@ -321,8 +246,6 @@ export class PlayAreaScroll {
     slots: readonly Rect[],
     focused: InstanceId | null,
     targets: readonly InstanceId[] | null,
-    /** Cards in the row with no slot of their own (copies under a stack): not new when they next get one. */
-    under: readonly InstanceId[] = [],
   ): void {
     this.#settled = true;
     this.#area = area;
@@ -333,7 +256,7 @@ export class PlayAreaScroll {
     this.#order = ids;
 
     const known = this.#ids;
-    this.#ids = new Set([...ids, ...under]);
+    this.#ids = new Set(ids);
     // Not on the first draw of a game (a resumed save has nothing "new" in it).
     const added = known ? ids.findIndex((id) => !known.has(id)) : -1;
     if (added >= 0) this.row.reveal(slots[added]!);

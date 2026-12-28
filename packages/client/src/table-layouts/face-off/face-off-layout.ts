@@ -380,13 +380,10 @@ function uprightZones(input: PlaceInput): PlacedZones {
     playSheet: { x: area.x, y: sheetTop, width: area.width, height: bottom - sheetTop },
     looseCards: true,
     schemesAcross: true,
-    // A wide table squeezed by what is docked beside it keeps its crowded cards in groups.
-    ...(formFactor === "tabletPortrait"
-      ? {}
-      : {
-          cardGroups: { opens: false, alliesWhole: true },
-          minions: { choice: options.minionLayout ?? "auto", compact: false },
-        }),
+    // A wide table squeezed by what is docked beside it keeps its crowded cards in groups. A tablet held upright takes
+    // the small table's groups over these (`withSmallGroups`).
+    cardGroups: { opens: false, alliesWhole: true },
+    minions: { choice: options.minionLayout ?? "auto", compact: false },
     // Over the row of buttons, from edge to edge.
     ...(options.replay || options.replayBar ? {} : { prompt: actionBar }),
     sides: {

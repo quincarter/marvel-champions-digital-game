@@ -293,7 +293,8 @@ export interface BoardLayout {
   readonly playSheet?: Rect;
   /**
    * A crowded group of cards is a stack that fans out where it lies (`view/card-group.ts`), and its mat's other zones
-   * make room; absent, as the layout's drawers have it. `opens` is false while a villain phase takes that room.
+   * make room. Comes with `looseCards` (`PlacedZones`), but for a small screen whose open log covers the table: no zone
+   * that holds a group is drawn then. `opens` is false while a villain phase takes that room.
    * `alliesWhole`: in your play area the allies lie whole wherever the groups beside them can still stack.
    * `foldsForSchemes`: the side schemes take height from the villain's row, so what is beside the minions folds.
    * `stays`: the villain's groups no press or question fans out, as opening would show no more (`villain-row.ts`).
