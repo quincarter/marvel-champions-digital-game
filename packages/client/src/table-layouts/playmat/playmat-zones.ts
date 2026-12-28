@@ -4,7 +4,15 @@
  */
 
 import { VILLAIN_OPEN_DOCK } from "../../view/loose-villain-panel-layout.js";
-import { CARD_ASPECT, CHROME_HEIGHT, scaledHand, scaleOf, type BoardLayout, type Rect } from "../../view/layout.js";
+import {
+  CARD_ASPECT,
+  CHROME_HEIGHT,
+  isShortTable,
+  scaledHand,
+  scaleOf,
+  type BoardLayout,
+  type Rect,
+} from "../../view/layout.js";
 import { rectHull } from "../../view/rect-hull.js";
 import { overReplay } from "../over-replay.js";
 import type { PlacedZones, PlaceInput } from "../table-layout.js";
@@ -231,11 +239,11 @@ function matUnder(zones: readonly (Rect | null)[], pad: number): Rect | null {
 }
 
 /** The two mats under the cards as they lie now, scrolled with them. Null while an open log covers the table. */
-export function matRects({ formFactor, zones, compactPlayerRow }: BoardLayout): {
+export function matRects({ formFactor, viewport, zones, compactPlayerRow }: BoardLayout): {
   readonly villain: Rect | null;
   readonly hero: Rect | null;
 } {
-  const phone = formFactor === "phone" || formFactor === "phoneLandscape";
+  const phone = formFactor === "phone" || formFactor === "phoneLandscape" || isShortTable(viewport);
   const { pad } = phone ? PHONE : formFactor === "desktop" ? WIDE : TABLET;
   // The other heroes' tags lie on the player's mat where it is as wide as their row.
   const upright = phone || formFactor === "tabletPortrait";

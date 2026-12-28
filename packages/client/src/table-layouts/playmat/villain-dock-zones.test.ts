@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formFactorFor, rectsOverlap, type LayoutOptions, type Rect } from "../../view/layout.js";
+import { formFactorFor, isShortTable, rectsOverlap, type LayoutOptions, type Rect } from "../../view/layout.js";
 import { VILLAIN_SHORT_DOCK } from "../../view/loose-villain-panel-layout.js";
 import { openDockGrow, openDockHeight, villainBandOptions, villainDockWidthFor } from "../../view/villain-dock.js";
 import { boardLayout } from "../board-layout.js";
@@ -22,7 +22,7 @@ describe.each(SCREENS)("the table while the villain phase is docked: %s", (_name
   const viewport: Rect = { x: 0, y: 0, width, height };
 
   it.each([1, 2, 3, 4])(`keeps clear of the panel, no card under ${floor} tall, %i seats`, (playerCount) => {
-    expect(playmat.villainPhase!(formFactorFor(width, height))).toBe(side);
+    expect(playmat.villainPhase!(formFactorFor(width, height), isShortTable(viewport))).toBe(side);
     // The band asks the layout in use what it wants of this screen.
     useTableLayout("playmat", playmat);
     const options: LayoutOptions = {
@@ -58,6 +58,8 @@ describe.each([
   ["iPhone SE sideways", 667, 375],
   ["Pixel sideways", 924, 412],
   ["a low phone sideways", 860, 360],
+  ["a TV in couch mode at 200%", 960, 540],
+  ["a TV in couch mode at a saved 300%", 889, 500],
 ])("the table while the villain phase is docked on a phone: %s", (_name, width, height) => {
   const viewport: Rect = { x: 0, y: 0, width, height };
 
@@ -82,25 +84,32 @@ describe.each([
   });
 });
 
-describe.each(SCREENS.filter((screen) => screen[3] === "foot"))(
-  "the dock opened for its details: %s",
-  (_n, width, height) => {
-    const viewport: Rect = { x: 0, y: 0, width, height };
+const SHORT = [
+  ["a TV in couch mode at 200%", 960, 540],
+  ["a TV in couch mode at a saved 300%", 889, 500],
+] as const;
 
-    it.each([1, 2, 3, 4])("leaves the whole table and the hand above it, %i seats", (playerCount) => {
-      useTableLayout("playmat", playmat);
-      try {
-        const at = boardLayout(viewport, { playerCount, ...villainBandOptions(viewport, openDockGrow(viewport)) });
-        expect(at.villainFoot?.height).toBe(openDockHeight(viewport));
-        expect(at.maxScroll).toBe(0);
-        for (const pinned of [at.tableWindow, at.zones.hand])
-          expect(pinned.y + pinned.height).toBeLessThanOrEqual(at.villainFoot!.y);
-        expect(rectsOverlap(at.tableWindow, at.zones.hand)).toBe(false);
-        // Smaller than the short dock's, and still a card that can be read and pressed.
-        expect(at.zones.me!.height).toBeGreaterThanOrEqual(80);
-      } finally {
-        useTableLayout(DEFAULT_TABLE_LAYOUT_ID, onPhone);
-      }
-    });
-  },
-);
+const DOCKED: readonly (readonly [string, number, number])[] = [
+  ...SCREENS.filter((screen) => screen[3] === "foot").map(([name, width, height]) => [name, width, height] as const),
+  ...SHORT,
+];
+
+describe.each(DOCKED)("the dock opened for its details: %s", (_n, width, height) => {
+  const viewport: Rect = { x: 0, y: 0, width, height };
+
+  it.each([1, 2, 3, 4])("leaves the whole table and the hand above it, %i seats", (playerCount) => {
+    useTableLayout("playmat", playmat);
+    try {
+      const at = boardLayout(viewport, { playerCount, ...villainBandOptions(viewport, openDockGrow(viewport)) });
+      expect(at.villainFoot?.height).toBe(openDockHeight(viewport));
+      expect(at.maxScroll).toBe(0);
+      for (const pinned of [at.tableWindow, at.zones.hand])
+        expect(pinned.y + pinned.height).toBeLessThanOrEqual(at.villainFoot!.y);
+      expect(rectsOverlap(at.tableWindow, at.zones.hand)).toBe(false);
+      // Smaller than the short dock's, and still a card that can be read and pressed.
+      expect(at.zones.me!.height).toBeGreaterThanOrEqual(80);
+    } finally {
+      useTableLayout(DEFAULT_TABLE_LAYOUT_ID, onPhone);
+    }
+  });
+});

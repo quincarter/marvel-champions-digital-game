@@ -3468,6 +3468,7 @@ export class BoardScene extends Phaser.Scene {
         } else if (sides) {
           const side = plan ? sideAbove(sides.hero, plan.rect) : sides.hero;
           drawSide(ctx, side, model.me, {
+            inPlay: new Set(model.myPlayArea.map((panel) => panel.instanceId)),
             kind: "hero",
             playerId: model.perspectiveId,
             statsElsewhere: powersSayStats(layout.basics),

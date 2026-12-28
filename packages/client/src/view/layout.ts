@@ -257,7 +257,7 @@ export interface BoardLayout {
    */
   readonly prompt?: Rect;
   /**
-   * On a phone, where a target's question may lie while the targets are picked on the table: over the row of buttons,
+   * On a phone or a short table, where a target's question may lie while the targets are picked on the table: over the row of buttons,
    * growing over the hand no higher than `cap`. Absent: the full-screen list asks it.
    */
   readonly targetFoot?: { readonly box: Rect; readonly cap: number };
@@ -482,6 +482,18 @@ export function formFactorFor(width: number, height: number): FormFactor {
   if (height < PHONE_LANDSCAPE_MAX_HEIGHT && width > height) return "phoneLandscape";
   if (width >= 1280) return "desktop";
   return width >= height ? "tabletLandscape" : "tabletPortrait";
+}
+
+/** A landscape table under this height that is not a phone's: couch mode at its largest, or a low window. */
+export const SHORT_TABLE_MAX_HEIGHT = 600;
+
+/**
+ * Whether a table laid out at `size` is short (`TableLayout.villainPhase`, `BoardLayout.pictureTiles`): it takes the
+ * arrangement of a phone held sideways, and stays a mouse's or a controller's table in everything else.
+ */
+export function isShortTable({ width, height }: Pick<Rect, "width" | "height">): boolean {
+  const formFactor = formFactorFor(width, height);
+  return height < SHORT_TABLE_MAX_HEIGHT && (formFactor === "tabletLandscape" || formFactor === "desktop");
 }
 
 /** The space round the table's zones, and between them. */
