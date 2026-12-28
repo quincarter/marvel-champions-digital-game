@@ -75,8 +75,13 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
     ? { ...placed.zones, ...NO_TABLE, log: inset(tableWindow, GUTTER[formFactor]) }
     : { myPiles: null, villain: null, ...placed.zones, log: null };
   const { hand, actionBar } = zones;
+  // A tablet's tiles leave its prompts and buttons where a tablet has them.
   const targetFoot =
-    (smallScreen || isShortTable(viewport)) && placed.pictureTiles && !placed.prompt && !panelOpen && hand;
+    (formFactor === "phone" || formFactor === "phoneLandscape" || isShortTable(viewport)) &&
+    placed.pictureTiles &&
+    !placed.prompt &&
+    !panelOpen &&
+    hand;
   const contentHeight = panelOpen ? tableWindow.height : placed.contentHeight;
   return {
     formFactor,

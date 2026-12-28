@@ -42,13 +42,36 @@ const OPEN_HAND = { low: 56, more: 28 } as const;
 const OPEN_ROW = { low: 142, more: 54, sideways: { low: 116, more: 34 }, heading: 18 } as const;
 /** The least the other rows, their mats' edges and the gaps between them take beside it. */
 const OPEN_KEEP = 230;
-const PILES_BESIDE = 48;
-const VILLAIN_LEAST = 84;
 
 function openRowHeight({ sideways: wide }: OpenGroup, tall: number): number {
   const { low, more } = wide ? OPEN_ROW.sideways : OPEN_ROW;
   return Math.round(low + more * tall) + OPEN_ROW.heading;
 }
+
+/** What an upright table's four rows are built from: a tablet held upright takes the same arrangement, larger. */
+export interface UprightMetrics {
+  readonly edge: number;
+  readonly between: number;
+  readonly pad: number;
+  readonly gap: number;
+  /** The piles at the end of the minions' row and of the last one. */
+  readonly pilesWidth: number;
+  /** The villain's and the hero's widths, as shares of the mat's, and the least the villain takes. */
+  readonly villainShare: number;
+  readonly villainLeast: number;
+  readonly heroShare: number;
+  /** The four rows' heights beside one another: the schemes', the minions', the hero's and the rest's. */
+  readonly rows: readonly [number, number, number, number];
+}
+
+const PHONE_ROWS: UprightMetrics = {
+  ...PHONE,
+  pilesWidth: 48,
+  villainShare: 0.31,
+  villainLeast: 84,
+  heroShare: 0.33,
+  rows: [1.25, 1.05, 1.25, 0.95],
+};
 
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
@@ -93,7 +116,7 @@ function upright({ area, viewport, options }: PlaceInput): PlacedZones {
 
   if (open)
     return {
-      ...uprightOpened(open, openRow, {
+      ...uprightRows(PHONE_ROWS, open, openRow, {
         top,
         height: tableHeight,
         area,
@@ -160,11 +183,12 @@ function upright({ area, viewport, options }: PlaceInput): PlacedZones {
 }
 
 /**
- * Held upright with a group opened out: the four rows as ever, but lower, and the opened cards in a row of their own
+ * An upright table's four rows. With a group opened out they are lower, and the opened cards lie in a row of their own
  * under the one they came from, or in its place where nothing else but the piles lay in it.
  */
-function uprightOpened(
-  open: OpenGroup,
+export function uprightRows(
+  metrics: UprightMetrics,
+  open: OpenGroup | null,
   openRow: number,
   {
     top,
@@ -182,16 +206,15 @@ function uprightOpened(
     readonly fixed: Pick<PlacedZones["zones"], "chrome" | "tabs" | "hand" | "actionBar">;
   },
 ): Pick<PlacedZones, "zones" | "opened"> {
-  const { edge, between, pad, gap } = PHONE;
+  const { edge, between, pad, gap, pilesWidth } = metrics;
   const left = area.x + edge + pad;
   const right = area.x + area.width - edge - pad;
   const width = right - left;
   const own = right - handle - left;
-  const from = { schemes: 0, enemies: 1, ally: 2 }[open.group as string] ?? 3;
-  const weights = [1.25, 1.05, 1.25, 0.95].map((weight, row) =>
-    row !== from ? weight : open.alone ? 0 : weight * 0.8,
-  );
-  const spent = between + pad * 4 + gap * (open.alone ? 2 : 3) + openRow + (teamHeight > 0 ? teamHeight + gap : 0);
+  const from = open ? ({ schemes: 0, enemies: 1, ally: 2 }[open.group as string] ?? 3) : -1;
+  const weights = metrics.rows.map((weight, row) => (row !== from ? weight : open!.alone ? 0 : weight * 0.8));
+  const gaps = open && !open.alone ? 3 : 2;
+  const spent = between + pad * 4 + gap * gaps + openRow + (teamHeight > 0 ? teamHeight + gap : 0);
   const share = (height - spent) / weights.reduce((sum, weight) => sum + weight, 0);
   const rows: Rect[] = [];
   let opened: Rect = { x: left, y: 0, width: 0, height: openRow };
@@ -208,13 +231,14 @@ function uprightOpened(
     rows.push(weight > 0 ? at : opened);
   });
   const [upper, lower, hero, rest] = rows as [Rect, Rect, Rect, Rect];
-  const pilesWidth = PILES_BESIDE;
-  const villainWidth = Math.round(Math.min(width * 0.31, Math.max(VILLAIN_LEAST, upper.height * CARD_ASPECT)));
+  const villainWidth = Math.round(
+    Math.min(width * metrics.villainShare, Math.max(metrics.villainLeast, upper.height * CARD_ASPECT)),
+  );
   const villain: Rect = { ...upper, x: right - villainWidth, width: villainWidth };
   const encounter: Rect = { ...lower, x: right - pilesWidth, width: pilesWidth };
   const enemies: Rect = { ...lower, width: encounter.x - gap - left };
   const myPiles: Rect = { ...rest, x: rest.x + rest.width - pilesWidth, width: pilesWidth };
-  if (open.alone) opened = { ...opened, width: opened.width - pilesWidth - gap };
+  if (open?.alone) opened = { ...opened, width: opened.width - pilesWidth - gap };
   return {
     zones: {
       ...fixed,
@@ -223,12 +247,12 @@ function uprightOpened(
       enemies,
       encounter,
       // With the allies out of it, the hero has the row to itself.
-      me: { ...hero, width: open.group === "ally" ? hero.width : Math.round(width * 0.33) },
+      me: { ...hero, width: open?.group === "ally" ? hero.width : Math.round(width * metrics.heroShare) },
       playArea: { ...hero, height: rest.y + rest.height - hero.y },
       myPiles,
       team: teamHeight > 0 ? { x: left, y, width: own, height: teamHeight } : null,
     },
-    opened: { group: open.group, rect: opened },
+    ...(open ? { opened: { group: open.group, rect: opened } } : {}),
   };
 }
 

@@ -22,7 +22,10 @@ export function openGroupOf(model: BoardModel, group: StackGroup | null): OpenGr
   if (group === "schemes") return model.sideSchemes.length < 2 ? null : { group, alone: false, sideways: true };
   if (group === "enemies") {
     const others = model.villains.filter((one) => one.panel.instanceId !== model.villain?.instanceId);
-    return model.minions.length + others.length < 2 ? null : { group, alone: true, sideways: false };
+    if (model.minions.length + others.length < 2) return null;
+    // What is his but no enemy lies in the minions' row too, and stays in it.
+    const alone = model.environments.length + (model.villain?.attachments.length ?? 0) === 0;
+    return { group, alone, sideways: false };
   }
   const kinds = model.myPlayArea.map((panel) => playGroupFor(panel.cardType, panel.hp));
   if (kinds.filter((kind) => kind === group).length < 2) return null;

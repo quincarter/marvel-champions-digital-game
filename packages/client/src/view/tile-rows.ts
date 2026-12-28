@@ -429,6 +429,12 @@ export type RestTiles =
   | { readonly mode: "cards"; readonly rows: TileRows }
   | { readonly mode: "groups"; readonly groups: readonly { readonly kind: PlayGroup; readonly rect: Rect }[] };
 
+/**
+ * A tablet's least for a card that lies loose among the other groups' cards. Under it each group lies apart under its
+ * own heading, as tiles or a closed stack, and that heading opens it out.
+ */
+export const TABLET_REST_TILE: TileSize = { minWidth: 96, minHeight: 96, maxWidth: 150 };
+
 /** Everything in play that is no ally: a tile a card while they all fit, else a tile a group. */
 export function restTiles(
   rest: Rect,
@@ -437,12 +443,14 @@ export function restTiles(
   fold: boolean,
   /** The hero stands apart from the cards (`apartPlaces`), so they may have a column. */
   apart = false,
+  /** The least a card may be and still lie among the other groups' cards. */
+  size: TileSize = SMALL_TILE,
 ): RestTiles {
   const held = groups.filter((group) => group.count > 0);
   const rows = (apart && isColumn(rest) ? tileGrid : tileRows)(
     rest,
     held.reduce((sum, group) => sum + group.count, 0),
-    SMALL_TILE,
+    size,
   );
   if (!rows.scrolls || !fold) return { mode: "cards", rows };
   // Each by how many pictures it holds, none under two thirds of an even share or too narrow to press.
