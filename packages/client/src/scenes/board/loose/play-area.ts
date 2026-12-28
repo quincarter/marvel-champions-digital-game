@@ -1,7 +1,7 @@
 /**
  * The player's cards in play, lying bare (`view/loose-play-area.ts` places them): each group behind its own heading,
- * with the hero's form cards and second decks in a column at the left end, beside the hero. Scrolls, sorts, targets and takes focus as the panel
- * table's play area does (`../zones.ts#drawPlayArea`).
+ * with the hero's form cards and second decks in a column at the left end, beside the hero. Sorts, targets and takes focus as the panel
+ * table's play area does (`../zones.ts#drawPlayArea`). Too many to lie whole, they are groups that fan out (`card-group.ts`).
  */
 
 import type { InstanceId } from "@mc/engine";
@@ -15,7 +15,6 @@ import type { BoardModel, CharacterPanel } from "../../../view/board-model.js";
 import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
 import {
   LOOSE_PLAY_HEADER,
-  looseCardHeight,
   looseColumnCardHeight,
   loosePlayAreaLayout,
   looseSideColumnWidth,
@@ -32,20 +31,17 @@ import {
   FORM_ROW_HEADER,
   formColumnWidth,
   separateColumnWidth,
-  type PlayAreaScroll,
 } from "../../../view/play-area-row.js";
 import { payingCards } from "../../../view/pay-on-table.js";
 import type { PaymentSourceView } from "../../../view/payment-model.js";
 import { playGroupFor } from "../../../view/play-sheet-cards.js";
 import { isPlayGroup, PLAY_GROUPS, type PlayGroup } from "../../../view/play-sheet.js";
-import { openCardStrip } from "../card-strip.js";
 import { drawCharacter } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { drawPayMark } from "../hand.js";
 import { focusKey, looseDimAlpha } from "../selection.js";
 import { drawFormCards, drawPlayAreaSort, drawSeparateDecks, measureLabel } from "../zones.js";
 import { drawAttachmentEdges } from "./attachment-edges.js";
-import { drawGroupTile, type TileStack } from "./group-tile.js";
 import { drawBarePile } from "./piles.js";
 import { gearPlaces } from "../../../view/card-group.js";
 import { drawCardGroup } from "./card-group.js";
@@ -57,8 +53,6 @@ const DECK_HEADING = 14;
 const PILE_GAP = 6;
 /** The most a character's health strip takes of the foot of its card (`drawCharacter`). */
 const HP_STRIP = 20;
-/** The name over an ally's tile, whose cropped picture loses the card's own. */
-const NAME_BAND = 18;
 
 const GROUP_NAMES = {
   ally: "board.playGroup.ally",
@@ -96,18 +90,17 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, model: Boar
       cardScale: ctx.cardScale,
       standard: standard ? { ...area, height: standard.height - 4 } : undefined,
       fold: !choosingAmong(ctx, model.myPlayArea),
-      portrait: ctx.formFactor === "tabletPortrait",
     });
   const under = (x: number, width: number): Rect => ({ x, y: rect.y + 2, width, height: rect.height - 4 });
   // With nothing in play, the column is measured against the card that would be.
   const measured =
     model.myPlayArea.length > 0 ? cards : [{ kind: "upgrade" as const, cards: [{ stack: null, attachments: 0 }] }];
-  const room = drawSideColumn(ctx, rect, model, (x, width) => looseCardHeight(layoutIn(under(x, width), measured)));
+  const room = drawSideColumn(ctx, rect, model, (x, width) => layoutIn(under(x, width), measured).cardHeight);
   const inner = under(room.inner.x, room.inner.width);
-  const laid = layoutIn(inner, cards);
-  const grouped = groupsPlayArea(ctx, laid);
-  const layout: LoosePlayAreaLayout = grouped ? { mode: "row", heads: [], lanes: [], tiles: [], end: null } : laid;
-  drawHeaderLine(ctx, room.head, inner, model, layout);
+  const layout = layoutIn(inner, cards);
+  // The cards lie as groups that fan out once one of them is out, or once they cannot all lie whole.
+  const grouped = isPlayGroup(ctx.stacks.opened) || layout.mode === "crowded";
+  drawHeaderLine(ctx, room.head, inner, model, grouped ? null : layout.end);
   if (model.myPlayArea.length === 0) {
     ctx.playAreaShuffle.reset();
     const hint = ctx.scene.add
@@ -131,23 +124,11 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, model: Boar
       false,
     );
   for (const head of layout.heads) drawHeading(ctx, head.rect, head.kind, groups.get(head.kind)!);
-  // A step of the Sort order slides each card to its new place, in the row's own x before its scroll.
+  // A step of the Sort order slides each card to its new place.
   const places = new Map<string, number>();
-  const tabs = new Map<string, string>();
   const paying = payingCards(ctx.controller.paymentView()?.tableSources ?? []);
-  for (const lane of layout.lanes) drawLane(ctx, lane, scrollOf(ctx, lane.key), groups, places, tabs, paying);
+  for (const lane of layout.lanes) drawLane(ctx, lane, groups, places, paying);
   ctx.playAreaShuffle.drawn(places, ctx.scene.time.now);
-  for (const tile of layout.tiles) {
-    const panels = groups.get(tile.kind)!;
-    const stacks: TileStack[] = tile.stacks.map((members) => stackOf(ctx, panels, members));
-    drawGroupTile(ctx, tile.rect, tile.kind, t(GROUP_NAMES[tile.kind]), stacks);
-  }
-}
-
-/** Whether the cards lie as groups that fan out: one of them is out, or they cannot all lie whole. */
-function groupsPlayArea(ctx: BoardDrawContext, laid: LoosePlayAreaLayout): boolean {
-  if (!ctx.cardGroups) return false;
-  return isPlayGroup(ctx.stacks.opened) || laid.mode === "scroll" || laid.mode === "tiles";
 }
 
 /** The narrowest a card of yours is read at a glance. */
@@ -196,13 +177,6 @@ function choosingAmong(ctx: BoardDrawContext, cards: BoardModel["myPlayArea"]): 
   );
 }
 
-/** Each group keeps its own row's scroll, whichever lanes this draw has. */
-function scrollOf(ctx: BoardDrawContext, kind: PlayGroup): PlayAreaScroll {
-  let rows = ctx.playAreaScroll;
-  for (let at = 0; at < PLAY_GROUPS.indexOf(kind); at += 1) rows = rows.aside();
-  return rows;
-}
-
 function stackOf(ctx: BoardDrawContext, panels: readonly CharacterPanel[], members: readonly number[]): Stack {
   const copies = members.map((index) => panels[index]!);
   const front = frontCopy(
@@ -219,19 +193,12 @@ function stackOf(ctx: BoardDrawContext, panels: readonly CharacterPanel[], membe
 }
 
 /** The line over the cards (whose they are, how many, Sort), or the column at the right end that stands in for it. */
-function drawHeaderLine(
-  ctx: BoardDrawContext,
-  rect: Rect,
-  inner: Rect,
-  model: BoardModel,
-  layout: LoosePlayAreaLayout,
-): void {
+function drawHeaderLine(ctx: BoardDrawContext, rect: Rect, inner: Rect, model: BoardModel, end: Rect | null): void {
   const { scene } = ctx;
   const whose = t(appSession().store.state.peekSeat !== null ? "board.playArea.theirs" : "board.playArea.yours");
   const order = t(`board.playArea.sort.${appSession().settings.playAreaOrder}`);
   const words = t("board.playArea.sort", { order });
   const cards = model.myPlayArea.length;
-  const { end } = layout;
   if (end) {
     const caption = label(scene, end.x, end.y + 4, whose, typeRole.label, surface.paper.hex, ink.label);
     fitWrapped(caption, end.width, 2, typeRole.label.size);
@@ -250,17 +217,6 @@ function drawHeaderLine(
   ctx.frame.playAreaHeader.captionRight = caption.x + caption.width + 8;
   ctx.frame.playAreaHeader.right = inner.x + inner.width;
   if (cards === 0) return;
-  const count = layout.lanes.some((lane) => lane.scrolls)
-    ? label(
-        scene,
-        0,
-        rect.y + 4,
-        tPlural("board.playArea.cards", cards, { count: cards }),
-        typeRole.label,
-        surface.paper.hex,
-        ink.label,
-      )
-    : null;
   const top: Rect = { ...inner, y: inner.y + LOOSE_PLAY_HEADER };
   const header = playAreaHeaderLayout({
     rect,
@@ -268,13 +224,11 @@ function drawHeaderLine(
     compact: false,
     cards,
     sortWords: measureLabel(scene, words),
-    countWords: count?.width ?? null,
+    countWords: null,
     captionRight: caption.x + caption.width,
   });
   ctx.frame.playAreaHeader.right = header.right;
   if (header.sort) drawPlayAreaSort(ctx, rect, top, header.sort, words, null);
-  if (count && header.countX === null) count.destroy();
-  else count?.setX(header.countX!);
 }
 
 /** A group's heading, read bottom to top beside its cards: its name and count, and how many are ready. */
@@ -320,83 +274,38 @@ function drawHeading(ctx: BoardDrawContext, rect: Rect, kind: PlayGroup, panels:
   ctx.frame.focusRects.set(focusKey({ kind: "playGroup", group: kind }), rect);
 }
 
-/** One lane of cards on the shared scrolling strip, which adds its drag, wheel, mask and counted arrows. */
+/** One lane's cards, each where the layout put it or on its way there. */
 function drawLane(
   ctx: BoardDrawContext,
   lane: LooseLane,
-  rows: PlayAreaScroll,
   groups: Groups,
   places: Map<string, number>,
-  tabs: Map<string, string>,
   paying: ReadonlyMap<InstanceId, PaymentSourceView>,
 ): void {
-  const { area } = lane;
-  const strip = openCardStrip(ctx, rows, area);
-  const held = lane.entries.map((entry) => ({ entry, stack: stackOf(ctx, groups.get(entry.kind)!, entry.members) }));
   const now = ctx.scene.time.now;
-  const items = held.map(({ entry, stack }) => {
+  for (const entry of lane.entries) {
+    const stack = stackOf(ctx, groups.get(entry.kind)!, entry.members);
     const id = stack.front.instanceId;
     const x = ctx.playAreaShuffle.xFor(id, entry.slot.x, now);
     places.set(id, x);
-    return { id, slot: entry.slot, x, under: stack.under.map((panel) => panel.instanceId) };
-  });
-  strip.settle(area, items);
-  const ready = held.map(({ stack }) => stack.ready);
-  rows.setReady(ready);
-  const scrolls = strip.draw(
-    items,
-    (rowCtx, at, index) => {
-      const { entry, stack } = held[index]!;
-      const from = ctx.scene.children.list.length;
-      drawStackBacks(rowCtx, at, stack);
-      drawPlayCard(rowCtx, at, stack, entry, at.x - entry.slot.x, lane.landscape && entry.kind === "ally");
-      slidesAs(ctx.scene, from, stack.front.instanceId);
-      const pays = paying.get(stack.front.instanceId);
-      if (pays) {
-        // Clear of the health strip along a character's foot.
-        drawPayMark(rowCtx, at, pays, stack.front.hp === null ? 0 : HP_STRIP);
-        ctx.frame.paysInRow.add(pays.instanceId);
-      }
-      if (stack.under.length === 0) ctx.frame.inPlay.set(stack.front.instanceId, ctx.scene.children.list.slice(from));
-      // A copy under the top card is found where its stack lies.
-      for (const panel of stack.under) {
-        rowCtx.frame.hitRects.set(panel.instanceId, at);
-        rowCtx.frame.stackedUnder.set(panel.instanceId, stack.front.instanceId);
-      }
-    },
-    {
-      // A little over the lane, so a leaning card and the edge of a stack are not cut.
-      clip: { x: area.x - 3, y: area.y - 5, width: area.width + 10, height: area.height + 8 },
-      chevrons: {
-        key: lane.key === "ally" ? "playAreaChevron" : `playAreaChevron:${lane.key}`,
-        look: "fade",
-        outOfSight: {
-          ready,
-          cards: held.map(({ stack }) => 1 + stack.under.length),
-          drawn: (side, text) => {
-            rows.trackReady();
-            noteTab(ctx, tabs, lane.key, side, text);
-          },
-        },
-      },
-    },
-  );
-  if (!scrolls) rows.trackReady(0);
-}
-
-/** The frame holds one tab an end: what each lane's own arrow reads there. */
-function noteTab(
-  ctx: BoardDrawContext,
-  tabs: Map<string, string>,
-  lane: PlayGroup,
-  side: "left" | "right",
-  text: string | null,
-): void {
-  const key = `${side}:${lane}`;
-  if (text === null) tabs.delete(key);
-  else tabs.set(key, text);
-  const said = [...tabs].filter(([at]) => at.startsWith(`${side}:`)).map(([, words]) => words);
-  ctx.frame.readyTabs.set(side, said.length === 0 ? null : said.join(" · "));
+    const at = { ...entry.slot, x };
+    const from = ctx.scene.children.list.length;
+    drawStackBacks(ctx, at, stack);
+    drawPlayCard(ctx, at, stack, entry, at.x - entry.slot.x);
+    slidesAs(ctx.scene, from, id);
+    const pays = paying.get(id);
+    if (pays) {
+      // Clear of the health strip along a character's foot.
+      drawPayMark(ctx, at, pays, stack.front.hp === null ? 0 : HP_STRIP);
+      ctx.frame.paysInRow.add(pays.instanceId);
+    }
+    if (stack.under.length === 0) ctx.frame.inPlay.set(id, ctx.scene.children.list.slice(from));
+    // A copy under the top card is found where its stack lies.
+    for (const panel of stack.under) {
+      ctx.frame.hitRects.set(panel.instanceId, at);
+      ctx.frame.stackedUnder.set(panel.instanceId, id);
+    }
+  }
 }
 
 /** The edges of the copies under a card, showing above and to the right of it. */
@@ -508,18 +417,14 @@ function drawPlayCard(
   entry: LooseEntry,
   /** How far the card is drawn from where the layout put it. */
   moved: number,
-  tile: boolean,
 ): void {
   const panel = stack.front;
   const id = panel.instanceId;
   // The badge says the counters, so the card draws no strip for them.
   const bare: CharacterPanel = { ...panel, counters: [] };
-  if (tile) drawAllyTile(ctx, slot, bare);
-  else {
-    const room = entry.edgeRoom && { ...entry.edgeRoom, x: entry.edgeRoom.x + moved };
-    const tucked = room !== null && drawAttachmentEdges(ctx, slot, panel.attachments, room, id);
-    drawCharacter(ctx, slot, bare, { shape: "card", attachmentsElsewhere: tucked, exhaustTilt: true });
-  }
+  const room = entry.edgeRoom && { ...entry.edgeRoom, x: entry.edgeRoom.x + moved };
+  const tucked = room !== null && drawAttachmentEdges(ctx, slot, panel.attachments, room, id);
+  drawCharacter(ctx, slot, bare, { shape: "card", attachmentsElsewhere: tucked, exhaustTilt: true });
   drawCounterBadges(ctx, slot, panel);
   const copies = 1 + stack.under.length;
   if (copies === 1) return;
@@ -553,29 +458,6 @@ function drawPlate(
   g.lineStyle(2, color, dim).strokeRoundedRect(x, y, width, 22, 6);
   scene.children.bringToTop(text);
   text.setPosition(x + 5, y + (22 - text.height) / 2);
-}
-
-/** A landscape tile: the name on a band, and under it the card's own picture, numbers, strips and targets. */
-function drawAllyTile(ctx: BoardDrawContext, tile: Rect, panel: CharacterPanel): void {
-  const { scene, controller } = ctx;
-  const id = panel.instanceId;
-  const band: Rect = { ...tile, height: NAME_BAND };
-  ctx.makeTapTarget(band, id, () => controller.onCharacterTap(id));
-  // The name leans and shades with the picture once exhausted.
-  const from = scene.children.list.length;
-  scene.add.graphics().fillStyle(surface.ink.hex, 1).fillRect(band.x, band.y, band.width, band.height);
-  const name = label(scene, 0, 0, panel.name, typeRole.label, surface.paper.hex, 1);
-  fitTight(name, band.width - 8, typeRole.label.size);
-  name.setPosition(band.x + 4, band.y + (band.height - name.height) / 2);
-  drawCharacter(ctx, { ...tile, y: tile.y + NAME_BAND, height: tile.height - NAME_BAND }, panel, {
-    shape: "card",
-    exhaustTilt: true,
-    leansWith: { from, rect: tile },
-  });
-
-  // The card's place is the whole tile, name included.
-  ctx.frame.hitRects.set(id, tile);
-  ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: id }), tile);
 }
 
 /**

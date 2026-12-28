@@ -17,6 +17,7 @@ import {
   type Rect,
 } from "../../view/layout.js";
 import { looseEnemiesLayout } from "../../view/loose-enemies.js";
+import { minionsLie } from "../../view/villain-row.js";
 import { VILLAIN_SHORT_TABLE_DOCK } from "../../view/loose-villain-panel-layout.js";
 import { LOOSE_PLAY_FLOOR } from "../../view/loose-play-area.js";
 import { splitMissionArea } from "../../view/mission-area-layout.js";
@@ -172,19 +173,19 @@ describe.each(Object.entries(SCREENS))("on a %s", (_screen, viewport) => {
           expect(large.zones[zone]!.height, zone).toBeGreaterThanOrEqual(usual.zones[zone]!.height);
       expect(large.maxScroll).toBe(usual.maxScroll);
       const zone = large.zones.enemies!;
-      for (const minions of [1, 2, 4, 6])
-        for (const slot of looseEnemiesLayout({
+      for (const minions of [1, 2, 4, 6]) {
+        const { minionArea } = looseEnemiesLayout({
           rect: zone,
           villain: null,
           hasVillain: false,
           otherVillains: 0,
           environments: 0,
-          attachments: 0,
           minions,
-          chipRoom: 26,
           standard: { rect: usual.zones.enemies!, villain: null },
-        }).minions)
-          expect(slot.y + slot.height).toBeLessThanOrEqual(zone.y + zone.height + 1);
+        });
+        for (const { rect } of minionsLie(minionArea, minions, false).cards)
+          expect(rect.y + rect.height).toBeLessThanOrEqual(zone.y + zone.height + 1);
+      }
     }
   });
 });
