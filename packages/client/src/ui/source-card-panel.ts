@@ -14,6 +14,7 @@ import type Phaser from "phaser";
 import type { SetupInstructionSource } from "@mc/engine";
 import { cardArt, drawArt } from "../art/card-art.js";
 import type { ChoiceSourcePanel } from "../view/choice-source-panel.js";
+import type { Rect } from "../view/layout.js";
 import { instructionHeaderName } from "../view/choice-source.js";
 import { setupCallCopyFor } from "../campaign/story.js";
 import { sourceStripPlacement, type SourcePanelPlacement } from "../view/choice-source-panel-layout.js";
@@ -156,6 +157,62 @@ export function drawSourceCardPanel(
     }
   }
   return whole;
+}
+
+/** The asking card on one line, for a dock with no room for the strip: picture, name, a line of its text, tap to read. */
+export function drawSourceCardLine(
+  scene: Phaser.Scene,
+  rect: Rect,
+  panel: ChoiceSourcePanel,
+  onInspect: () => void,
+): void {
+  paintPanel(scene.add.graphics(), rect, "card", "rest");
+  const art: Rect = {
+    x: rect.x + 6,
+    y: rect.y + 4,
+    width: Math.round((rect.height - 8) * 0.72),
+    height: rect.height - 8,
+  };
+  drawArt(scene, cardArt(scene).request(scene, panel.art), art, { fit: "contain" });
+  const read = label(
+    scene,
+    rect.x + rect.width - 8,
+    rect.y + rect.height / 2,
+    t("choice.words.read"),
+    typeRole.label,
+    surface.ink.hex,
+    ink.label,
+  ).setOrigin(1, 0.5);
+  const textX = art.x + art.width + 8;
+  const textWidth = Math.max(0, read.x - read.width - 8 - textX);
+  const name = scene.add.text(
+    textX,
+    rect.y + 5,
+    panel.name,
+    textStyle({ ...typeRole.rowTitle, size: 13 }, surface.ink.hex),
+  );
+  fitText(name, textWidth, 13);
+  scene.add
+    .text(
+      textX,
+      rect.y + 5 + name.height + 1,
+      panel.rulesText,
+      textStyle(typeRole.body, surface.ink.hex, ink.secondary),
+    )
+    .setWordWrapWidth(textWidth)
+    .setMaxLines(1);
+  const zone = scene.add
+    .zone(rect.x, rect.y, rect.width, rect.height)
+    .setOrigin(0, 0)
+    .setInteractive({ useHandCursor: true });
+  bindHoldTarget(scene, zone, { key: `source:${panel.instanceId}`, onTap: onInspect, onInspect });
+  const artZone = scene.add
+    .zone(art.x, art.y, art.width, art.height)
+    .setOrigin(0, 0)
+    .setInteractive({ useHandCursor: true });
+  bindHoldTarget(scene, artZone, { key: `source-art:${panel.instanceId}`, onTap: onInspect, onInspect });
+  if (panel.otherSide) noteHoverCardId(scene, panel.otherSide.cardId, art, false, panel.otherSide.face);
+  else noteHoverCard(scene, panel.instanceId, art);
 }
 
 /**

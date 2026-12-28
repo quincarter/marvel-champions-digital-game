@@ -1,0 +1,69 @@
+/**
+ * The choice sheet in a docked panel too short for its usual chrome (a phone's collapsed villain phase): what the
+ * chrome gives up, so the choices, the instruction and Confirm stay. Pure geometry; `scenes/choice.ts` draws it.
+ */
+import type { PendingChoice } from "@mc/engine";
+import { hit } from "../tokens.js";
+import type { Rect } from "./layout.js";
+
+export const COMPACT_INSET = 4;
+export const COMPACT_COMMIT_HEIGHT = 48;
+export const COMPACT_SOURCE_HEIGHT = hit.target;
+/** A tile grows to this where the dock has room to spare. */
+export const COMPACT_TILE_MAX_HEIGHT = 72;
+/** The narrowest tile of picture and name; a dock that holds two side by side draws two columns. */
+export const COMPACT_TILE_MIN_WIDTH = 160;
+
+/**
+ * The least the usual chrome needs to keep the choices in view: title bar, asking card, notes, two rows of choices and
+ * Confirm. A shorter dock draws the compact sheet.
+ */
+export function usualDockHeight(input: {
+  readonly stackedSeat: boolean;
+  readonly sourceHeight: number;
+  readonly options: number;
+}): number {
+  const bar = input.stackedSeat ? 102 : 38;
+  const choices = Math.min(input.options, 2) * (hit.target + 4);
+  return 16 + bar + input.sourceHeight + 50 + hit.primary + 20 + choices;
+}
+
+/** Prompts whose options are words or rows that read as tiles of picture and name; the rest have layouts of their own. */
+export function fitsCompactTiles(choice: Pick<PendingChoice, "options">): boolean {
+  return choice.options.every((option) => option.ref.kind !== "facedownCard" && option.ref.kind !== "cardDefinition");
+}
+
+export interface TileGrid {
+  /** One rect per option, at scroll 0. */
+  readonly slots: readonly Rect[];
+  readonly rowOf: readonly number[];
+  /** Per visual row, its height and the gap under it: what a scroll region takes. */
+  readonly scrollHeights: readonly number[];
+  readonly scrolls: boolean;
+}
+
+/** `heights.length` tiles over `area`, in `columns`, each row as tall as its tallest tile. */
+export function tileGrid(area: Rect, heights: readonly number[], columns: number, gap = 4): TileGrid {
+  const rows = Math.ceil(heights.length / columns);
+  const rowHeights = Array.from({ length: rows }, (_u, row) =>
+    Math.max(...heights.slice(row * columns, (row + 1) * columns)),
+  );
+  const content = rowHeights.reduce((sum, h) => sum + h, 0) + gap * Math.max(0, rows - 1);
+  const scrolls = content > area.height + 0.5;
+  const width = (area.width - (scrolls ? 10 : 0) - gap * (columns - 1)) / columns;
+  const tops: number[] = [];
+  let y = area.y;
+  for (const h of rowHeights) {
+    tops.push(y);
+    y += h + gap;
+  }
+  return {
+    slots: heights.map((_h, i) => {
+      const row = Math.floor(i / columns);
+      return { x: area.x + (i % columns) * (width + gap), y: tops[row]!, width, height: rowHeights[row]! };
+    }),
+    rowOf: heights.map((_h, i) => Math.floor(i / columns)),
+    scrollHeights: rowHeights.map((h, i) => h + (i < rows - 1 ? gap : 0)),
+    scrolls,
+  };
+}

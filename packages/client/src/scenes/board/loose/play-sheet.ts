@@ -5,9 +5,10 @@
  * that sheet stays up underneath, hidden, so the villain phase's own handling of it does not change.
  */
 import Phaser from "phaser";
-import { cardOf, type GameState, type InstanceId, type PendingChoice } from "@mc/engine";
+import { cardOf, type ChoiceOption, type GameState, type InstanceId, type PendingChoice } from "@mc/engine";
 import { cardArt } from "../../../art/card-art.js";
 import { gameDeps } from "../../../content/game-deps.js";
+import { onPreviewAnswers } from "../../../engine/preview-service.js";
 import { t, tPlural } from "../../../i18n/translate.js";
 import { appSession } from "../../../session.js";
 import { ink, motion, signal, surface, typeRole } from "../../../tokens.js";
@@ -21,6 +22,8 @@ import { textStyle } from "../../../ui/theme.js";
 import { fitText, fitWrapped, McButton } from "../../../ui/widgets.js";
 import { cappedToggle, pickCapNoteOf } from "../../../view/capped-pick.js";
 import { villainHoverArea } from "../../../view/card-hover.js";
+import { cardName } from "../../../view/names.js";
+import { confirmWordsOf } from "../../../view/choice-confirm-words.js";
 import { canDeclineChoice, initialChoiceSelection } from "../../../view/choice-focus.js";
 import { choiceBackOutOf, type ChoiceBackOut } from "../../../view/choice-back-out.js";
 import { sheetIsCovered, choiceSheetKey } from "../../../view/choice-sheet-sync.js";
@@ -178,6 +181,8 @@ export class PlaySheetOverlay extends Phaser.Scene {
     };
     this.game.events.on("mc-choice-toggle", toggle);
     const offLocal = onLocalChoiceChange(redraw);
+    // What Confirm says comes from a preview that may answer after the sheet is up.
+    const offPreviews = onPreviewAnswers(redraw);
     // The table widens as a villain phase clears out of its way, and the sheet's rect goes with it.
     const board = this.scene.get(SCENES.board);
     board.events.on(VILLAIN_DOCK_CHANGED, redraw);
@@ -188,6 +193,7 @@ export class PlaySheetOverlay extends Phaser.Scene {
       this.game.events.off("mc-play-card", used);
       this.game.events.off("mc-choice-toggle", toggle);
       offLocal();
+      offPreviews();
       board.events.off(VILLAIN_DOCK_CHANGED, redraw);
       this.#hints.dispose();
       this.#hover?.destroy();
@@ -544,8 +550,9 @@ export class PlaySheetOverlay extends Phaser.Scene {
         const declining = this.#selected.length === 0 && canDeclineChoice(question!.choice);
         return {
           key: action,
-          label: declining ? t("choice.chooseNone") : t("choice.confirm"),
-          width: 128,
+          label: declining ? t("choice.chooseNone") : this.#confirmWords(question!),
+          // Words that name the card need the room a bare "Confirm" does not.
+          width: 168,
           primary: true,
           enabled: this.#canConfirm(question!),
           press: () => void this.#confirm(),
@@ -561,6 +568,15 @@ export class PlaySheetOverlay extends Phaser.Scene {
           press: () => void this.#backOut(question!),
         };
     }
+  }
+
+  /** In the villain phase Confirm says what is missing or what it will do; elsewhere it is plain. */
+  #confirmWords({ choice, local }: Question): string {
+    const game = appSession().store.state.game;
+    if (!game || local || !this.scene.isActive(SCENES.villainPhase)) return t("choice.confirm");
+    const nameOf = (option: ChoiceOption): string =>
+      option.ref.kind === "card" ? cardName(game, option.ref.instanceId) : option.label;
+    return confirmWordsOf(game, choice, this.#selected, nameOf, gameDeps());
   }
 
   #drawSheet(
