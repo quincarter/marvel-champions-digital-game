@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { GameState } from "@mc/engine";
 import type { DefendOptionView } from "./defend-choice.js";
-import { activationWords, defendPickLines, takesWords, whoDefendsWords } from "./loose-villain-words.js";
+import { activationWords, defendPickLines, damageFigure, defendFacts } from "./loose-villain-words.js";
 import type { ActivationBeat } from "./villain-walkthrough.js";
 
 vi.mock("./names.js", () => ({ cardName: () => "Falcon", shortSeatName: () => "Hulk" }));
@@ -67,28 +67,30 @@ describe("the sum in boxes", () => {
   });
 });
 
-describe("the question who defends", () => {
-  const takes = (low: number, high: number, after: { low: number; high: number } | null) =>
-    takesWords({ damageRange: { low, high }, hpAfterRange: after, damageTo: null } as unknown as DefendOptionView);
+describe("an answer beside its picture", () => {
+  const option = (over: object) =>
+    ({
+      damageRange: { low: 2, high: 5 },
+      hpAfterRange: { low: 4, high: 7 },
+      damageTo: null,
+      hpLine: "Now 9 of 9 HP",
+      costLine: "Exhausts Vision",
+      tag: null,
+      consequences: [],
+      reminders: [],
+      ...over,
+    }) as unknown as DefendOptionView;
 
-  it("says what each would take, and first when that defeats them", () => {
-    expect(takes(1, 1, { low: 2, high: 2 })).toBe("take 1");
-    expect(takes(2, 5, { low: 4, high: 7 })).toBe("take 2 to 5");
-    expect(takes(2, 5, { low: -3, high: 0 })).toBe("defeated, 2–5");
-    expect(takes(2, 5, { low: -2, high: 1 })).toBe("may fall, 2–5");
+  it("gives the damage as a number, and says first when that defeats them", () => {
+    expect(damageFigure(option({}))).toBe("2–5");
+    expect(damageFigure(option({ damageRange: { low: 1, high: 1 } }))).toBe("1");
+    expect(defendFacts(option({}))).toEqual(["Now 9 of 9 HP", "Exhausts Vision"]);
+    expect(defendFacts(option({ hpAfterRange: { low: -3, high: 0 } }))[0]).toContain("defeated");
   });
 
   it("names the card the damage was sent to, never the defender", () => {
-    const sent = { damageRange: { low: 2, high: 2 }, hpAfterRange: { low: 0, high: 0 }, damageTo: "Hydra Mercenary" };
-    expect(takesWords(sent as unknown as DefendOptionView)).toBe("Hydra Mercenary takes 2");
-  });
-
-  it("holds the attack and its number on one line", () => {
-    expect(whoDefendsWords("Rhino attacks You", { baseAtk: 2, facedownCount: 1 })).toBe(
-      "Rhino attacks You: 2 + 1 boost. Who defends?",
-    );
-    expect(whoDefendsWords("Rhino attacks You", { baseAtk: 2, facedownCount: 0 })).toBe(
-      "Rhino attacks You: 2. Who defends?",
-    );
+    const sent = option({ hpAfterRange: { low: 0, high: 0 }, damageTo: "Hydra Mercenary" });
+    expect(damageFigure(sent)).toBeNull();
+    expect(defendFacts(sent)[0]).toBe("Hydra Mercenary takes 2–5");
   });
 });

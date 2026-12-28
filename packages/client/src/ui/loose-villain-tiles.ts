@@ -1,0 +1,202 @@
+/**
+ * The pictured parts of the villain phase's step panel (#659): an answer with its card, its tags, its words and the
+ * damage it comes to, and the attack itself as attacker, arrow and target. The same facts today's rail and defend
+ * panel draw, fitted into whatever rectangle the layout gives them: what does not fit is left out from the end.
+ */
+import type Phaser from "phaser";
+import type { InstanceId } from "@mc/engine";
+import { t } from "../i18n/translate.js";
+import { accent, border, ink, signal, surface, typeRole } from "../tokens.js";
+import type { Rect } from "../view/layout.js";
+import type { StepAttack, StepTile } from "../view/loose-villain-panel-model.js";
+import { tag, tagWidth } from "./villain-rail-panel.js";
+import { textStyle } from "./theme.js";
+import { fitText } from "./widgets.js";
+
+const CARD_RATIO = 0.716;
+const PAD = 6;
+/** Narrower than this a tile's words need all of it, and its picture is left out. */
+const PICTURED = 104;
+const TAG_ROW = 22;
+
+/** Draws a card's picture in `rect`, with its presses. */
+export type DrawPicture = (instanceId: InstanceId, rect: Rect, key: string) => void;
+
+/** `content` wrapped into what is left of a column, as many whole lines as fit; returns where it ends. */
+function lines(
+  scene: Phaser.Scene,
+  at: Rect,
+  bottom: number,
+  content: string,
+  style: Phaser.Types.GameObjects.Text.TextStyle,
+  most = Infinity,
+): { readonly bottom: number; readonly cut: boolean } {
+  const text = scene.add.text(at.x, at.y, content, style).setWordWrapWidth(at.width);
+  const wrapped = Math.max(1, text.getWrappedText(content).length);
+  const room = Math.min(most, Math.floor((bottom - at.y + 1) / (text.height / wrapped)));
+  if (room < 1) {
+    text.destroy();
+    return { bottom: at.y, cut: true };
+  }
+  text.setMaxLines(room);
+  return { bottom: at.y + text.height, cut: wrapped > room };
+}
+
+/** An answer's picture and words over its button; true when some of its words did not fit. */
+export function drawStepTile(
+  scene: Phaser.Scene,
+  rect: Rect,
+  tile: StepTile,
+  answer: { readonly label: string; readonly words: number; readonly accent: number },
+  picture: DrawPicture,
+  key: string,
+): boolean {
+  const color = answer.words;
+  const pictured = rect.width >= PICTURED;
+  const height = rect.height - PAD * 2;
+  const width = Math.min(height * CARD_RATIO, rect.width * 0.42);
+  const card: Rect = { x: rect.x + PAD, y: rect.y + PAD, width, height: width / CARD_RATIO };
+  if (pictured) picture(tile.card, card, key);
+  const x = pictured ? card.x + card.width + 8 : rect.x + PAD;
+  const bottom = rect.y + rect.height - PAD;
+  let column = rect.x + rect.width - PAD - x;
+  let y = rect.y + PAD - 1;
+
+  // The number stands at the right of a wide tile and under the name of a narrow one.
+  const { figure } = tile;
+  const wide = column >= 210;
+  const drawFigure = (fx: number, fy: number, right: boolean, size: number): Phaser.GameObjects.Text =>
+    scene.add
+      .text(
+        fx,
+        fy,
+        `${figure!.value} ${figure!.unit}`.toUpperCase(),
+        textStyle({ ...typeRole.barTitle, size }, answer.accent),
+      )
+      .setOrigin(right ? 1 : 0, 0);
+  if (figure && wide) column -= drawFigure(rect.x + rect.width - PAD - 4, y, true, 24).width + 12;
+
+  const name = lines(
+    scene,
+    { x, y, width: column, height: 0 },
+    bottom,
+    answer.label,
+    textStyle({ ...typeRole.rowTitle, size: rect.height < 70 ? 13 : 15 }, color),
+    2,
+  );
+  y = name.bottom + 1;
+  let cut = name.cut;
+  if (figure && !wide) {
+    const size = rect.height < 70 ? 16 : 19;
+    if (y + size <= bottom) {
+      const drawn = drawFigure(x, y, false, size);
+      fitText(drawn, column, size);
+      y += drawn.height;
+    } else cut = true;
+  }
+  if (tile.tags?.length) {
+    const stamp = answer.accent;
+    const row = tile.tags.reduce((sum, words) => sum + tagWidth(scene, words) + 6, -6);
+    if (row <= column && y + 2 + TAG_ROW <= bottom) {
+      let tx = x;
+      tile.tags.forEach((words, index) => {
+        tx += tag(scene, tx, y + 2, words, index === 0, index === 0 ? stamp : color) + 6;
+      });
+      y += TAG_ROW + 4;
+    } else {
+      // Too narrow for stamps in a row: the same words as one line.
+      const line = tile.tags.join(" · ");
+      const drawn = lines(scene, { x, y, width: column, height: 0 }, bottom, line, textStyle(typeRole.label, stamp), 2);
+      y = drawn.bottom + 2;
+      cut ||= drawn.cut;
+    }
+  }
+  for (const fact of tile.facts ?? []) {
+    const drawn = lines(
+      scene,
+      { x, y, width: column, height: 0 },
+      bottom,
+      fact,
+      textStyle({ ...typeRole.body, size: 12 }, color, 1),
+      2,
+    );
+    y = drawn.bottom + 1;
+    cut ||= drawn.cut;
+  }
+  if (tile.text) {
+    const drawn = lines(
+      scene,
+      { x, y: y + 1, width: column, height: 0 },
+      bottom,
+      tile.text,
+      textStyle({ ...typeRole.body, size: 13 }, color, 1),
+    );
+    cut ||= drawn.cut;
+  }
+  return cut;
+}
+
+/** Who attacks (or schemes) and how hard, an arrow, and at whom. */
+export function drawStepAttack(
+  scene: Phaser.Scene,
+  rect: Rect,
+  attack: StepAttack,
+  color: number,
+  picture: DrawPicture,
+): void {
+  // Names stand under the pictures where there is height for both, else beside them.
+  const under = rect.height >= 84;
+  const height = rect.height - (under ? 18 : 0) - 4;
+  const width = height * CARD_RATIO;
+  const { attacker, target } = attack;
+  const beside = under ? 0 : Math.max(0, Math.min(92, (rect.width - width * 2 - 90) / 2 - 6));
+  const named = (who: string, card: Rect, right: boolean): void => {
+    if (!under && beside < 34) return;
+    const text = scene.add
+      .text(
+        under ? card.x + (right ? card.width : 0) : right ? card.x - 6 : card.x + card.width + 6,
+        under ? card.y + card.height + 3 : card.y + card.height / 2,
+        who,
+        textStyle({ ...typeRole.rowTitle, size: 13 }, color),
+      )
+      .setOrigin(right ? 1 : 0, under ? 0 : 0.5);
+    fitText(text, under ? rect.width / 2 - 6 : beside, 13);
+  };
+  const from: Rect = { x: rect.x + 2, y: rect.y + 2, width, height };
+  picture(attacker.instanceId, from, `step-card:${attacker.instanceId}`);
+  named(attacker.name, from, false);
+  const left = from.x + from.width + (under ? 8 : beside + 12);
+  // Wide, the pair stays together rather than at the panel's two edges.
+  const middle = Math.min(150, rect.x + rect.width - 2 - width - (under ? 8 : beside + 12) - left);
+  const to: Rect = { ...from, x: left + middle + (under ? 8 : beside + 12) };
+  const g = scene.add.graphics();
+  if (target) {
+    picture(target.instanceId, to, `step-card:${target.instanceId}`);
+    g.lineStyle(border.object, accent.heroRed.hex, 1).strokeRect(to.x - 2, to.y - 2, to.width + 4, to.height + 4);
+    named(target.name, to, true);
+  }
+  const x = left + middle / 2;
+  const y = rect.y + 2 + height / 2 + (attack.figure === null ? 0 : 4);
+  const half = rect.height < 60 ? 6 : 9;
+  g.fillStyle(accent.heroRed.hex, 1).fillRect(left, y - 2.5, middle - half * 1.6, 5);
+  g.fillTriangle(left + middle - half * 1.8, y - half, left + middle - half * 1.8, y + half, left + middle, y);
+  if (attack.figure !== null)
+    scene.add
+      .text(x, y - half + 1, attack.figure, textStyle({ ...typeRole.stat, size: rect.height < 60 ? 18 : 26 }, color))
+      .setOrigin(0.5, 1);
+  else if (rect.height >= 60)
+    scene.add
+      .text(
+        x,
+        y - half,
+        t(attack.kind === "attack" ? "villain.steps.attacks" : "villain.steps.schemes"),
+        textStyle(typeRole.label, color, ink.body),
+      )
+      .setOrigin(0.5, 1);
+  if (attack.boost) {
+    const boost = scene.add
+      .text(x, y + half, attack.boost, textStyle(typeRole.label, color, ink.body))
+      .setOrigin(0.5, 0);
+    fitText(boost, middle, typeRole.label.size);
+  }
+}

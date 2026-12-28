@@ -12,11 +12,37 @@ export type StepAction =
   | { readonly kind: "pickDefender" | "tapPick" | "togglePick"; readonly optionId: string }
   | { readonly kind: "resolve"; readonly optionIds: readonly string[] };
 
+/** An answer told with its card: what it is, what it costs, what it comes to. */
+export interface StepTile {
+  readonly card: InstanceId;
+  /** "Hero ability", "In play": the first is what it is, the rest where it comes from. */
+  readonly tags?: readonly string[];
+  /** The number it all comes to ("2–5"), large, and what it counts. */
+  readonly figure?: { readonly value: string; readonly unit: string } | null;
+  /** Short facts, the most telling first: a tile cut short loses the last. */
+  readonly facts?: readonly string[];
+  /** The card's own words. */
+  readonly text?: string;
+}
+
+/** Who attacks or schemes, at whom or what, and how hard, for a picture of it. */
+export interface StepAttack {
+  readonly kind: "attack" | "scheme";
+  readonly attacker: { readonly instanceId: InstanceId; readonly name: string };
+  readonly target: { readonly instanceId: InstanceId; readonly name: string } | null;
+  /** The attack's strength, or what it came to; null while nothing says. */
+  readonly figure: string | null;
+  /** "+1 boost". */
+  readonly boost: string | null;
+}
+
 export interface StepAnswer {
   /** The focus stop a press goes to. */
   readonly key: string;
   readonly label: string;
   readonly sub?: string;
+  /** Shown as its card with what it does, rather than as a plain button. */
+  readonly tile?: StepTile;
   readonly action: StepAction;
   readonly enabled?: boolean;
   readonly selected?: boolean;
@@ -32,11 +58,13 @@ export interface StepInterrupt {
     readonly instanceId: InstanceId;
     /** "Play Backflip", "Use Spider-Sense". */
     readonly action: string;
-    readonly counter: string | null;
+    readonly tags: readonly string[];
+    readonly rulesText: string;
   }[];
   readonly picks: readonly string[];
-  /** A single answer's card name, or the window's own words with several. */
+  /** What the window is about, in its own words. */
   readonly headline: string;
+  /** Whose window it is. */
   readonly windowTitle: string;
   readonly costWarning: string | null;
   readonly hp: {
@@ -45,9 +73,8 @@ export interface StepInterrupt {
     readonly ifResolves: number;
     readonly withInterrupt: number;
   } | null;
+  /** The first card on offer, which `hp` counts. */
   readonly cardName: string;
-  readonly rulesText: string;
-  readonly confirmLabel: string;
 }
 
 export interface StepDefend {
@@ -56,23 +83,29 @@ export interface StepDefend {
   readonly picked: string | null;
   readonly options: readonly {
     readonly optionId: string;
-    /** The defender's name, for the button that confirms; null for no defense. */
-    readonly name: string | null;
-    /** "take 2 to 5", or first that it defeats them. */
-    readonly takes: string;
-    /** Keywords and the defeat threshold in short, "" when none. */
-    readonly short: string;
-    /** Everything the pick comes to, the outcome first. */
+    readonly label: string;
+    /** The defender's picture, or for no defense the character left to take the hit. */
+    readonly card: InstanceId;
+    /** The damage as a number or a range; null when nothing says. */
+    readonly amount: string | null;
+    /** What it costs, the health it leaves, the defeat and the keywords. */
+    readonly facts: readonly string[];
+    /** Everything else the pick comes to. */
     readonly lines: readonly string[];
   }[];
-  /** What is said before anything is picked. */
+  /** What bears on every answer: a forced interrupt, the card whose effect attacks. */
   readonly lines: readonly string[];
-  /** The attack, its number and the question on one line, where the lines above have no room. */
-  readonly brief: string;
+  /** Worth reading and not needed to answer: behind "All details" where room is short. */
+  readonly more: readonly string[];
 }
 
 export interface StepOrder {
-  readonly options: readonly { readonly optionId: string; readonly instanceId: InstanceId; readonly name: string }[];
+  readonly options: readonly {
+    readonly optionId: string;
+    readonly instanceId: InstanceId;
+    readonly name: string;
+    readonly rulesText: string;
+  }[];
   readonly picked: readonly string[];
   readonly min: number;
   readonly max: number;
@@ -82,8 +115,6 @@ export interface StepOrder {
   readonly line: string;
   /** Which hero decides, when one player could be any of several; else null. */
   readonly decider: string | null;
-  /** One of them has already gone, so this pick is for who goes next. */
-  readonly later: boolean;
 }
 
 /** A card's "choose one", its options in the card's own words. */
@@ -108,6 +139,8 @@ export interface StepFacts {
     /** That attack's own damage is on its way: what an answer to damage is weighed against. */
     readonly landing?: boolean;
   };
+  /** The attack or scheme on show, to picture; null when the step is about something else. */
+  readonly attack: StepAttack | null;
   /** The newest beat's text when the words above would not say it (#1342), else null. */
   readonly unsaid: string | null;
   readonly heldBoost: { readonly instanceId: InstanceId; readonly note: string; readonly rulesText: string } | null;
@@ -146,14 +179,20 @@ export interface StepContent {
   /** "reveal" shows an encounter or boost card as today's panel does, "happening" an activation or a choice. */
   readonly body: "reveal" | "happening";
   readonly headline: string;
-  /** Said in the headline's place where none of the lines fits under it. */
-  readonly headlineAlone: string;
   readonly lines: readonly string[];
+  /** Said after `lines` where there is room; else behind "All details". */
+  readonly more: readonly string[];
   /** Drawn in boxes where there is room, in place of its own line among `lines`. */
   readonly sum: VillainSum | null;
   /** The first line under the boxes must be read with them: with no room for both, the words are said instead. */
   readonly sumNeedsLine: boolean;
+  /** Characters of the warning that must be read before anything is pressed (#1655). */
+  readonly warning: number;
   readonly card: InstanceId | null;
+  /** Pictured in place of `card`. */
+  readonly attack: StepAttack | null;
+  /** The one card the named button would use, shown as a choice is. */
+  readonly offer: StepTile | null;
   readonly boxTitle: string;
   readonly waiting: boolean;
   readonly choices: readonly StepAnswer[];
@@ -164,13 +203,27 @@ export interface StepContent {
 }
 
 /** What the layout needs to know of a step's buttons. It must not change as choices are picked. */
-export const stepPanelNeedsOf = (content: Pick<StepContent, "choices" | "second" | "sentences">): StepPanelNeeds => ({
+export const stepPanelNeedsOf = (
+  content: Pick<StepContent, "choices" | "second" | "offer" | "attack" | "sum" | "sentences" | "warning">,
+): StepPanelNeeds => ({
   choices: content.choices.length,
   second: content.second !== null,
+  offer: content.offer !== null,
+  attack: content.attack !== null,
+  sum: content.sum !== null,
   rows: content.sentences,
+  warning: content.warning,
 });
 
 const said = (lines: readonly (string | null | undefined)[]): string[] => lines.filter((line) => !!line) as string[];
+
+/** The plain Confirm, dimmed until something is picked: the pick itself says what it is. */
+const confirm = (enabled: boolean, action: StepAction): StepAnswer => ({
+  key: "confirm",
+  label: t("villain.steps.confirm"),
+  enabled,
+  action,
+});
 
 export function stepPanelContent(facts: StepFacts): StepContent {
   let body: StepContent["body"] = "happening";
@@ -178,8 +231,11 @@ export function stepPanelContent(facts: StepFacts): StepContent {
   // The log's own line is often the headline with a full stop ("Shocker attacks you."): said once.
   const bare = (words: string): string => words.replace(/[.!]$/, "").toLocaleLowerCase();
   let lines: readonly string[] = said(facts.happening.lines).filter((line) => bare(line) !== bare(headline));
+  let more: readonly string[] = [];
   const told = lines;
   let sum: VillainSum | null = null;
+  let attack = facts.attack;
+  let offer: StepTile | null = null;
   let boxTitle = t("villain.steps.ready");
   let waiting = false;
   let choices: readonly StepAnswer[] = [];
@@ -188,12 +244,14 @@ export function stepPanelContent(facts: StepFacts): StepContent {
 
   if (facts.heldBoost) {
     body = "reveal";
+    attack = null;
     card = facts.heldBoost.instanceId;
     headline = t("villain.boostHold.tag");
     lines = said([facts.heldBoost.note, facts.heldBoost.rulesText]);
   } else if (facts.revealed) {
     const { revealed } = facts;
     body = "reveal";
+    attack = null;
     card = revealed.instanceId;
     headline = revealed.hidden ? t("villain.steps.facedown") : revealed.name;
     lines = said([
@@ -209,64 +267,69 @@ export function stepPanelContent(facts: StepFacts): StepContent {
     const option = defend.options.find((entry) => entry.optionId === defend.picked) ?? null;
     boxTitle = t("villain.steps.pickDefender");
     waiting = true;
-    ({ headline, card } = defend);
-    lines = option ? option.lines : defend.lines;
+    ({ headline, card, more } = defend);
+    attack = facts.attack;
+    lines = [...defend.lines, ...(option?.lines ?? [])];
     choices = defend.options.map((entry) => ({
       key: `option:${entry.optionId}`,
-      label: entry.name ?? t("villain.steps.noOne"),
-      sub: said([entry.takes, entry.short]).join(" · "),
+      label: entry.label,
+      tile: {
+        card: entry.card,
+        facts: entry.facts,
+        figure: entry.amount === null ? null : { value: entry.amount, unit: t("villain.steps.damageUnit") },
+      },
       selected: entry.optionId === defend.picked,
       primary: false,
       action: { kind: "pickDefender", optionId: entry.optionId },
     }));
-    if (option)
-      primary = {
-        key: "confirm",
-        label: option.name === null ? t("villain.steps.noDefense") : t("villain.steps.defend", { name: option.name }),
-        action: { kind: "confirmDefend" },
-      };
+    primary = confirm(option !== null, { kind: "confirmDefend" });
   } else if (interrupt) {
+    // What the window is about stays in view: the attack, or the card being revealed. The answers show their own cards.
     body = "happening";
     const [only] = interrupt.options;
     const { hp } = interrupt;
     boxTitle = interrupt.windowTitle;
     waiting = true;
-    headline = interrupt.headline;
-    card = only?.instanceId ?? card;
+    ({ headline } = interrupt);
     lines = said([
-      // First: in the short dock the last lines are the ones cut.
       interrupt.costWarning,
       hp ? t("villain.steps.hpNow", { name: hp.targetName, now: hp.now, after: hp.ifResolves }) : null,
+    ]);
+    // A cost left unpaid is a sentence to read before anything is pressed: it takes the picture's room.
+    if (interrupt.costWarning !== null) attack = null;
+    // The damage an answer is weighed against, unless what it costs must be read first (#1655).
+    else if (hp && facts.happening.landing) sum = facts.happening.sum ?? null;
+    const saves =
       hp && hp.withInterrupt !== hp.now
         ? t("villain.steps.hpWith", { hp: hp.withInterrupt, name: interrupt.cardName })
-        : null,
-      interrupt.rulesText,
-    ]);
-    // The damage an answer is weighed against, unless what it costs must be read first (#1655).
-    if (hp && interrupt.costWarning === null && facts.happening.landing) sum = facts.happening.sum ?? null;
-    if (interrupt.options.length === 1 && only)
+        : null;
+    const tileOf = (entry: StepInterrupt["options"][number]): StepTile => ({
+      card: entry.instanceId,
+      tags: entry.tags,
+      facts: said([entry === only ? saves : null]),
+      text: entry.rulesText,
+    });
+    if (interrupt.options.length === 1 && only) {
+      offer = tileOf(only);
       primary = {
         key: `interrupt:${only.optionId}`,
         label: only.action,
-        ...(only.counter ? { sub: only.counter } : {}),
         // Never the one-press default when it would leave a cost unpaid (#1655).
         ...(interrupt.costWarning !== null ? { primary: false as const } : {}),
         action: { kind: "resolve", optionIds: [only.optionId] },
       };
-    else {
+    } else {
       choices = interrupt.options.map((entry) => ({
         key: `interrupt:${entry.optionId}`,
         label: entry.action,
-        ...(entry.counter ? { sub: entry.counter } : {}),
+        tile: tileOf(entry),
         selected: interrupt.picks.includes(entry.optionId),
         primary: false,
         action: { kind: "togglePick", optionId: entry.optionId },
       }));
       primary = {
-        key: "confirm",
-        label: interrupt.confirmLabel,
-        enabled: interrupt.picks.length > 0,
-        action: { kind: "resolve", optionIds: interrupt.picks },
+        ...confirm(interrupt.picks.length > 0, { kind: "resolve", optionIds: interrupt.picks }),
+        ...(interrupt.picks.length > 1 ? { label: t("villain.steps.useCount", { n: interrupt.picks.length }) } : {}),
       };
     }
     second = {
@@ -278,6 +341,7 @@ export function stepPanelContent(facts: StepFacts): StepContent {
     };
   } else if (gate?.kind === "start") {
     waiting = true;
+    attack = null;
     headline = t("board.villainBanner");
     lines = said([gate.lead ? t("villain.steps.endOfTurn", { what: gate.lead }) : null, t("villain.steps.gateText")]);
     primary = { key: "start", label: t("villain.steps.start"), action: { kind: "start" } };
@@ -293,8 +357,10 @@ export function stepPanelContent(facts: StepFacts): StepContent {
   } else if (gate) {
     waiting = !gate.waiting;
     boxTitle = t("villain.steps.choice");
-    headline = gate.title;
-    if (gate.text) lines = said(gate.text.split("\n"));
+    // The question first: the picture already says who attacks, and ANSWER shows the answers with their cards.
+    const [question] = said(gate.text.split("\n"));
+    headline = question ?? gate.title;
+    lines = question === undefined ? lines : [gate.title];
     card = gate.cardInstanceId ?? card;
     if (!gate.waiting) primary = { key: "answer", label: t("villain.steps.answer"), action: { kind: "answer" } };
   } else if (order) {
@@ -303,30 +369,31 @@ export function stepPanelContent(facts: StepFacts): StepContent {
     waiting = true;
     headline = order.headline;
     lines = said([order.decider, order.line]);
-    const first = order.options.find((o) => o.optionId === order.picked[0]) ?? order.options[0];
-    card = first?.instanceId ?? null;
+    // The enemies stand in the answers, each with its card.
+    attack = null;
+    card = null;
     choices = order.options.map((option) => {
       const at = order.picked.indexOf(option.optionId);
       return {
         key: `option:${option.optionId}`,
         label: option.name,
-        ...(at >= 0 && order.max > 1 ? { sub: t("villain.steps.numbered", { n: at + 1 }) } : {}),
+        tile: {
+          card: option.instanceId,
+          facts: at >= 0 && order.max > 1 ? [t("villain.steps.numbered", { n: at + 1 })] : [],
+          text: option.rulesText,
+        },
         selected: at >= 0,
         primary: false,
         action: { kind: "tapPick", optionId: option.optionId },
       };
     });
-    if (order.picked.length >= order.min)
-      primary = {
-        key: "confirm",
-        label:
-          order.max === 1
-            ? t(order.later ? "villain.steps.goesNext" : "villain.steps.goesFirst", { name: first!.name })
-            : t("villain.steps.confirmOrder"),
-        action: { kind: "confirmPick" },
-      };
+    primary = {
+      ...confirm(order.picked.length >= order.min, { kind: "confirmPick" }),
+      ...(order.max > 1 ? { label: t("villain.steps.confirmOrder") } : {}),
+    };
   } else if (chooseOne) {
     body = "happening";
+    attack = null;
     boxTitle = t("villain.steps.choice");
     waiting = true;
     ({ headline } = chooseOne);
@@ -360,22 +427,22 @@ export function stepPanelContent(facts: StepFacts): StepContent {
     lines = [...lines, `${t("villain.follow.footerTitle")}: ${t("villain.follow.footerLine")}`];
   // What just happened, after the outcome of the choice in hand, when nothing above says it.
   if (facts.unsaid && !lines.includes(facts.unsaid) && facts.unsaid !== headline) lines = [...lines, facts.unsaid];
-  const sentences = choices.length > 0 && chooseOne !== null && !defend && !interrupt && !gate && !order;
-  const sumNeedsLine = sum !== null && (interrupt !== null || sum.note !== undefined);
-  const headlineAlone = defend && !defend.picked ? defend.brief : headline;
   return {
     body,
     headline,
-    headlineAlone,
     lines,
+    more,
     sum,
-    sumNeedsLine,
+    sumNeedsLine: sum !== null && (interrupt !== null || sum.note !== undefined),
+    warning: interrupt?.costWarning?.length ?? 0,
     card,
+    attack,
+    offer,
     boxTitle,
     waiting,
     choices,
     primary,
     second,
-    sentences,
+    sentences: choices.length > 0 && chooseOne !== null && !defend && !interrupt && !gate && !order,
   };
 }

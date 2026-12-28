@@ -8,20 +8,28 @@ export type StepPanelShape = "side" | "dock";
 
 /** The dock's height on an upright tablet: the five steps in a row, what is happening, and the named button. */
 export const VILLAIN_SHORT_DOCK = 158;
-/** On a phone held sideways: the steps' row over one of the words beside the buttons. */
+/** On a phone held sideways: one row of pictures and buttons. */
 export const VILLAIN_LOW_DOCK = 88;
 /** The same opened for "All details": the most that leaves the table above it whole on the shortest tablet. */
 export const VILLAIN_OPEN_DOCK = 280;
 
 export interface StepPanelNeeds {
-  /** Choices offered as buttons of their own (who defends); 0 for one named button, or none. */
+  /** Answers picked from (who defends, which interrupts); 0 for one named button, or none. */
   readonly choices: number;
-  /** A second button beside the named one (Skip it, Nevermind). */
+  /** A second button beside the named one (Let it resolve, Nevermind). */
   readonly second: boolean;
+  /** The one card on offer, shown as the answers are but answered by the named button. */
+  readonly offer?: boolean;
+  /** The attack (or scheme) is pictured: who, how much, at whom. */
+  readonly attack?: boolean;
+  /** Its sum is added up in boxes: a narrow dock gives the picture's room to them. */
+  readonly sum?: boolean;
   /** False with nothing to "Show that again": a dock's answers then take that button's place too. */
   readonly again?: boolean;
-  /** The choices are sentences: an upright phone's dock gives each a row. */
+  /** The choices are sentences, with no picture: a dock gives each a row. */
   readonly rows?: boolean;
+  /** How long a warning is that must be read before anything is pressed (#1655), in characters. */
+  readonly warning?: number;
 }
 
 const SENTENCE_ROW = 40;
@@ -38,19 +46,19 @@ export interface StepPanelLayout {
   readonly skip: Rect;
   readonly hide: Rect;
   readonly log: Rect;
-  /** "All details": the dock's last control; in the side panel, where "Show that again" otherwise stands. */
+  /** "All details"; in the side panel, where "Show that again" otherwise stands. */
   readonly details: Rect;
-  readonly steps: readonly Rect[];
-  /** The dock's row the steps share out (`dockSteps`); empty in the side panel. */
-  readonly stepsRow: Rect;
-  /**
-   * Opens the five controls over the steps' row, on a dock too narrow for both (an upright phone's). Empty where they
-   * stand beside the steps.
-   */
+  /** A narrow dock's button that lays the five controls over the steps' row, or, with no such row, over the middle. */
   readonly menu: Rect;
+  /** Empty on a dock too low for the row; the title bar says which step it is. */
+  readonly steps: readonly Rect[];
+  /** The dock's row the steps share out (`dockSteps`); empty where they have none. */
+  readonly stepsRow: Rect;
   /** "Happening now"; empty in the dock. */
   readonly nowLabel: Rect;
   readonly card: Rect;
+  /** Where the attack is pictured, in place of the card; empty with no attack. */
+  readonly attack: Rect;
   readonly headline: Rect;
   readonly text: Rect;
   /** The last lines of the phase's log; empty in the dock and where the panel has no room. */
@@ -58,6 +66,7 @@ export interface StepPanelLayout {
   /** The framed box at the foot of the side panel; empty in the dock. */
   readonly box: Rect;
   readonly boxTitle: Rect;
+  /** One for each choice, or the one for the card on offer. */
   readonly choices: readonly Rect[];
   readonly primary: Rect;
   readonly second: Rect;
@@ -66,12 +75,26 @@ export interface StepPanelLayout {
 }
 
 const NONE: Rect = { x: 0, y: 0, width: 0, height: 0 };
+const CARD_RATIO = 0.716;
+const bottomOf = (rect: Rect): number => rect.y + rect.height;
 
 /** `count` equal cells across `row`. */
 function across(row: Rect, count: number, gap: number): Rect[] {
   const width = (row.width - gap * (count - 1)) / count;
   return Array.from({ length: count }, (_, index) => ({ ...row, x: row.x + index * (width + gap), width }));
 }
+
+/** `count` cells in rows of `perRow`, each row filled edge to edge. */
+function grid(area: Rect, count: number, perRow: number, gap: number): Rect[] {
+  const rows = Math.ceil(count / perRow);
+  const height = (area.height - gap * (rows - 1)) / rows;
+  return Array.from({ length: rows }, (_, row) =>
+    across({ ...area, y: area.y + row * (height + gap), height }, Math.min(perRow, count - row * perRow), gap),
+  ).flat();
+}
+
+/** The answers shown with their cards: the choices, or the one on offer. */
+const tilesOf = (needs: StepPanelNeeds): number => (needs.choices > 0 ? needs.choices : needs.offer ? 1 : 0);
 
 const MENU_WIDTH = 36;
 /** "Show that again" in a dock is a symbol. */
@@ -100,67 +123,27 @@ export function dockSteps(
   return { steps, details: details > 0 ? beside : NONE };
 }
 
-function dockLayout(panel: Rect, needs: StepPanelNeeds): StepPanelLayout {
-  const pad = 8;
-  const gap = 4;
-  const x = panel.x + pad;
-  const width = panel.width - pad * 2;
-  const top: Rect = { x, y: panel.y + pad, width, height: 28 };
-  const narrow = panel.width < 600;
-  // Auto, Skip, Hide and Log stand at the end of the steps' row, or behind one button there.
-  const all = narrow ? MENU_WIDTH : 62 * 5 + gap * 4;
-  const stepsRow: Rect = { ...top, width: width - all - gap };
-  const end: Rect = { ...top, x: x + width - all, width: all };
-  const menu = narrow ? end : NONE;
-  const controls = across(narrow ? stepsRow : end, 5, gap);
-  const { steps } = dockSteps(stepsRow, -1, 0);
-  const parts = { panel, controls, steps, stepsRow, menu, top } as const;
-  if (panel.height < VILLAIN_SHORT_DOCK) return lowDock(parts, needs);
-  if (needs.rows && needs.choices > 0) return sentenceDock(parts, needs);
-  if (narrow && needs.choices > 0) return choiceDock(parts, needs);
-  const foot: Rect = { x, y: panel.y + panel.height - pad - 42, width, height: 42 };
-  const middle: Rect = { x, y: top.y + top.height + gap, width, height: foot.y - gap - (top.y + top.height + gap) };
-  // The picture is a thumbnail (a tap reads it): opened, the room goes to the words.
-  const cardWidth = Math.min(72, Math.round(middle.height * 0.716));
-  const card: Rect = { ...middle, width: cardWidth, height: Math.round(cardWidth / 0.716) };
-  const textX = card.x + card.width + 10;
-  const textWidth = x + width - textX;
-  const headline: Rect = { x: textX, y: middle.y, width: textWidth, height: 25 };
-  const text: Rect = { x: textX, y: headline.y + 26, width: textWidth, height: Math.max(0, middle.height - 26) };
-  // As wide as the named button needs once one of several choices is picked, else a symbol's.
-  const last = needs.choices > 0 ? 132 : AGAIN_WIDTH;
-  const again: Rect = { ...foot, x: x + width - last, width: last };
-  const alone = needs.again === false && needs.choices === 0;
-  const answers: Rect = alone ? foot : { ...foot, width: width - again.width - gap };
-  // Several choices and a second answer share the row; the named button then takes "Show that again"'s place.
-  const cells = needs.choices > 0 ? across(answers, needs.choices + (needs.second ? 1 : 0), gap) : [];
-  const [primary, second] = cells.length
-    ? [again, needs.second ? cells.at(-1)! : NONE]
-    : needs.second
-      ? across(answers, 2, gap)
-      : [answers, NONE];
-  return {
-    ...dockRow(parts),
-    card,
-    headline,
-    text,
-    choices: cells.slice(0, needs.choices),
-    primary: primary!,
-    second: second!,
-    again,
-  };
-}
+/** Narrower than this the controls fold behind one button, and what is asked stands over its answers. */
+const DOCK_NARROW = 600;
+/** Lower than this the row of steps gives its line to the cards. */
+const DOCK_LOW = 140;
+/** An answer with its card needs this much width; narrower, they stand in two rows. */
+const TILE_WIDTH = 96;
+const LINE = 18;
+/** What a character of the words takes at the size they are drawn. */
+const CHARACTER = 7.4;
 
 interface DockParts {
   readonly panel: Rect;
-  readonly top: Rect;
+  /** Under the steps, or the whole of a low dock beside its two buttons. */
+  readonly body: Rect;
   readonly controls: readonly Rect[];
   readonly steps: readonly Rect[];
   readonly stepsRow: Rect;
   readonly menu: Rect;
 }
 
-/** What every dock has alike: the steps' row, and nothing of the side panel's own. */
+/** What every dock has alike: the steps' row or a low dock's two buttons, and nothing of the side panel's own. */
 const dockRow = ({ panel, controls, steps, stepsRow, menu }: DockParts) =>
   ({
     shape: "dock",
@@ -179,104 +162,148 @@ const dockRow = ({ panel, controls, steps, stepsRow, menu }: DockParts) =>
     box: NONE,
     boxTitle: NONE,
     footnote: NONE,
+    attack: NONE,
   }) as const;
 
-/** The choices, the second answer and the named button, which is drawn at `again` while there are choices. */
-const answerCells = (cells: readonly Rect[], needs: StepPanelNeeds) => {
-  const named = cells.at(-1)!;
-  return {
-    choices: cells.slice(0, needs.choices),
-    second: needs.second ? cells[needs.choices]! : NONE,
-    primary: named,
-    again: named,
-  };
-};
-
-/** One row under the steps: the words, and every button beside them. */
-function lowDock(parts: DockParts, needs: StepPanelNeeds): StepPanelLayout {
-  const { panel, top } = parts;
+function dockLayout(panel: Rect, needs: StepPanelNeeds): StepPanelLayout {
+  const pad = 8;
   const gap = 4;
-  const row = 40;
-  const y = top.y + top.height + gap;
-  const height = panel.y + panel.height - 8 - y;
-  const count = needs.choices + (needs.second ? 1 : 0) + 1;
-  const wordsWidth = Math.round(top.width * (needs.choices > 2 ? 0.28 : 0.46));
-  const card: Rect = { x: top.x, y, width: Math.round(Math.min(height, 90) * 0.716), height: Math.min(height, 90) };
-  const textX = card.x + card.width + 8;
-  const textWidth = top.x + wordsWidth - textX;
-  const foot: Rect = {
-    x: top.x + wordsWidth + gap * 2,
-    y: panel.y + panel.height - 8 - row,
-    width: top.width - wordsWidth - gap * 2,
-    height: row,
+  const inside: Rect = {
+    x: panel.x + pad,
+    y: panel.y + pad,
+    width: panel.width - pad * 2,
+    height: panel.height - pad * 2,
   };
-  const base = {
-    ...dockRow(parts),
-    card,
-    headline: { x: textX, y, width: textWidth, height: 20 },
-    text: { x: textX, y: y + 21, width: textWidth, height: Math.max(0, height - 21) },
-  };
-  if (needs.choices > 0) return { ...base, ...answerCells(across(foot, count, gap), needs) };
+  let parts: DockParts;
+  if (panel.height < DOCK_LOW) {
+    // The controls stand at the end, one over the other: the cards take the whole height.
+    const column: Rect = { ...inside, x: inside.x + inside.width - 44, width: 44 };
+    const [menu, hide] = grid(column, 2, 1, gap) as [Rect, Rect];
+    const body: Rect = { ...inside, width: inside.width - 44 - gap };
+    const [auto, skip, log, details] = across(body, 4, gap) as [Rect, Rect, Rect, Rect];
+    parts = { panel, body, controls: [auto, skip, hide, log, details], steps: [], stepsRow: NONE, menu };
+  } else {
+    const top: Rect = { ...inside, height: 28 };
+    const narrow = panel.width < DOCK_NARROW;
+    const all = narrow ? MENU_WIDTH : 62 * 5 + gap * 4;
+    const stepsRow: Rect = { ...top, width: top.width - all - gap };
+    const end: Rect = { ...top, x: top.x + top.width - all, width: all };
+    parts = {
+      panel,
+      body: { ...inside, y: bottomOf(top) + gap, height: inside.height - top.height - gap },
+      controls: across(narrow ? stepsRow : end, 5, gap),
+      steps: dockSteps(stepsRow, -1, 0).steps,
+      stepsRow,
+      menu: narrow ? end : NONE,
+    };
+  }
+  if (needs.rows && needs.choices > 0) return sentenceDock(parts, needs);
+  return tilesOf(needs) > 0 ? askingDock(parts, needs) : tellingDock(parts, needs);
+}
+
+/** Nothing to pick: what is happening, and the named button. */
+function tellingDock(parts: DockParts, needs: StepPanelNeeds): StepPanelLayout {
+  const { body, panel } = parts;
+  const gap = 4;
+  const low = panel.height < DOCK_LOW;
+  const row = low ? 48 : 42;
+  const foot: Rect = low
+    ? {
+        ...body,
+        x: body.x + body.width * 0.56,
+        y: body.y + (body.height - row) / 2,
+        width: body.width * 0.44,
+        height: row,
+      }
+    : { ...body, y: bottomOf(body) - row, height: row };
+  const told: Rect = low ? { ...body, width: body.width * 0.56 - 8 } : { ...body, height: body.height - row - gap };
   const again: Rect = { ...foot, x: foot.x + foot.width - AGAIN_WIDTH, width: AGAIN_WIDTH };
-  const room = needs.again === false ? foot : { ...foot, width: foot.width - again.width - gap };
-  const answers = across(room, count, gap);
+  const answers = needs.again === false ? foot : { ...foot, width: foot.width - AGAIN_WIDTH - gap };
+  const [primary, second] = needs.second ? (across(answers, 2, gap) as [Rect, Rect]) : [answers, NONE];
+  // The picture is a thumbnail (a tap reads it): opened, the room goes to the words.
+  const height = Math.min(100, told.height);
+  const pictured = needs.attack === true && !(needs.sum && told.width < DOCK_NARROW);
+  const width = Math.round(pictured ? Math.min(height * CARD_RATIO * 2 + 64, told.width * 0.5) : height * CARD_RATIO);
+  const picture: Rect = { ...told, width, height };
+  const x = told.x + width + 10;
+  const headline: Rect = { x, y: told.y, width: told.x + told.width - x, height: 24 };
   return {
-    ...base,
+    ...dockRow(parts),
+    card: pictured ? NONE : picture,
+    attack: pictured ? picture : NONE,
+    headline,
+    text: { ...headline, y: headline.y + 25, height: Math.max(0, told.height - 25) },
     choices: [],
-    ...(needs.second ? { primary: answers[0]!, second: answers[1]! } : { primary: room, second: NONE }),
+    primary,
+    second,
     again,
   };
 }
 
-/** An upright phone's: the choices in rows of three or four, which take the words' place when one row is not enough. */
-function choiceDock(parts: DockParts, needs: StepPanelNeeds): StepPanelLayout {
-  const { panel, top } = parts;
+/** Answers told with their cards; the buttons that answer stand in a column at the end. */
+function askingDock(parts: DockParts, needs: StepPanelNeeds): StepPanelLayout {
+  const { body } = parts;
   const gap = 4;
-  const count = needs.choices + (needs.second ? 1 : 0) + 1;
-  const perRow = count <= 3 ? count : count <= 6 ? 3 : 4;
-  const rows = Math.ceil(count / perRow);
-  const height = rows > 1 ? 38 : 42;
-  const footY = panel.y + panel.height - 8 - rows * height - (rows - 1) * gap;
-  const cells = Array.from({ length: rows }, (_, row) =>
-    across(
-      { ...top, y: footY + row * (height + gap), height },
-      // The last row's cells share the whole width.
-      row < rows - 1 ? perRow : count - perRow * (rows - 1),
-      gap,
-    ),
-  ).flat();
-  const y = top.y + top.height + gap;
-  const room = footY - gap - y;
-  const cardWidth = Math.round(Math.min(room, 60) * 0.716);
-  const card: Rect = { x: top.x, y, width: cardWidth, height: Math.min(room, 60) };
-  const textX = card.x + card.width + 8;
-  const textWidth = top.x + top.width - textX;
-  return {
-    ...dockRow(parts),
-    card,
-    headline: { x: textX, y, width: textWidth, height: Math.min(room, 24) },
-    text: { x: textX, y: y + 25, width: textWidth, height: Math.max(0, room - 25) },
-    ...answerCells(cells, needs),
-  };
+  const tiles = tilesOf(needs);
+  const stacked = body.width < 560;
+  const warned = (width: number): number => Math.ceil(((needs.warning ?? 0) * CHARACTER) / width) * LINE;
+  let told: Rect;
+  let answers: Rect;
+  if (stacked) {
+    // The question's line gives way to the picture, which says the same, on the shortest.
+    const roomy = body.height >= 140;
+    const height = needs.attack ? (roomy ? 74 : 40) : 22 + warned(body.width);
+    told = { ...body, height };
+    answers = { ...body, y: body.y + height + gap, height: body.height - height - gap };
+  } else {
+    // Many answers need the width more than the picture's names do.
+    const share = Math.round(body.width * (tiles > 2 ? 0.24 : 0.32));
+    told = { ...body, width: Math.min(300, share) };
+    answers = { ...body, x: body.x + told.width + 8, width: body.width - told.width - 8 };
+  }
+  const buttons = Math.round(Math.min(140, Math.max(88, body.width * 0.18)));
+  const column: Rect = { ...answers, x: answers.x + answers.width - buttons, width: buttons };
+  const [primary, second] = needs.second ? (grid(column, 2, 1, gap) as [Rect, Rect]) : [column, NONE];
+  const area: Rect = { ...answers, width: answers.width - buttons - gap };
+  const oneRow = (area.width + gap) / tiles - gap >= TILE_WIDTH || area.height < 80;
+  const choices = grid(area, tiles, oneRow ? tiles : Math.ceil(tiles / 2), gap);
+
+  const line = 20;
+  let card = NONE;
+  let attack = NONE;
+  let headline: Rect;
+  let text: Rect;
+  if (needs.attack) {
+    // Where the picture leaves the headline no line, the picture alone tells it.
+    headline = told.height >= 64 ? { ...told, height: line } : NONE;
+    const top = headline.height > 0 ? bottomOf(headline) + 2 : told.y;
+    attack = { ...told, y: top, height: Math.min(100, bottomOf(told) - top) };
+    const under = bottomOf(attack) + 4;
+    text = { ...told, y: under, height: Math.max(0, bottomOf(told) - under) };
+  } else {
+    headline = { ...told, height: line };
+    text = { ...told, y: headline.y + line + 2, height: Math.max(0, told.height - line - 2) };
+  }
+  return { ...dockRow(parts), card, attack, headline, text, choices, primary, second, again: NONE };
 }
 
 /** An upright phone's "choose one": a row for each option, as wide as the dock, and Confirm under them. */
 function sentenceDock(parts: DockParts, needs: StepPanelNeeds): StepPanelLayout {
-  const { panel, top } = parts;
+  const { panel, body } = parts;
   const gap = 4;
-  const foot: Rect = { ...top, y: panel.y + panel.height - 8 - 42, height: 42 };
+  const foot: Rect = { ...body, y: panel.y + panel.height - 8 - 42, height: 42 };
   const firstRow = foot.y - needs.choices * (SENTENCE_ROW + gap);
   const choices = Array.from({ length: needs.choices }, (_, index) => ({
-    ...top,
+    ...body,
     y: firstRow + index * (SENTENCE_ROW + gap),
     height: SENTENCE_ROW,
   }));
-  const y = top.y + top.height + gap;
+  const y = body.y;
   const room = Math.max(0, firstRow - gap - y);
   const cardHeight = Math.min(room, 90);
-  const card: Rect = { x: top.x, y, width: Math.round(cardHeight * 0.716), height: cardHeight };
+  const card: Rect = { x: body.x, y, width: Math.round(cardHeight * 0.716), height: cardHeight };
   const textX = card.x + card.width + 8;
-  const textWidth = top.x + top.width - textX;
+  const textWidth = body.x + body.width - textX;
   return {
     ...dockRow(parts),
     card,
@@ -292,14 +319,17 @@ function sentenceDock(parts: DockParts, needs: StepPanelNeeds): StepPanelLayout 
 /** A headline shorter than a line of its type is not drawn, and a card narrower than this pictures nothing. */
 const HEADLINE_LINE = 25;
 const CARD_LEAST = 40;
-/** The height a long ally's answer takes, at its smallest type. */
-const LONG_ANSWER = 52;
-/** The least a picture keeps in the roomy arrangement before the tight one is taken. */
-const CARD_ROOMY = 56;
-/** Below this the roomy step rows leave the words a line or so, whatever is asked. */
-const ROOMY_LEAST = 560;
+/** The answers stand one to a row, as wide as the panel, while each keeps this. */
+const TILE_ROW_LEAST = 72;
+/** The least an answer is ever given, and the most: past it the picture says no more. */
+const TILE_LEAST = 40;
+const TILE_MOST = 128;
+/** A choice in words alone. */
+const WORDS_MOST = 56;
+/** Below this the roomy rows leave the words a line or so, whatever is asked. */
+const ROOMY_LEAST = 620;
 
-/** `tight`: thinner step rows and buttons, for a panel the roomy arrangement does not fit. */
+/** `tight`: thinner rows and buttons, for a panel the roomy arrangement does not fit. */
 function sideLayout(panel: Rect, needs: StepPanelNeeds, tight: boolean): StepPanelLayout {
   const pad = panel.width < 480 ? 12 : 16;
   const gap = 8;
@@ -309,131 +339,129 @@ function sideLayout(panel: Rect, needs: StepPanelNeeds, tight: boolean): StepPan
   const hide: Rect = { ...header, x: x + width - 84, width: 84 };
   const auto: Rect = { ...header, x: hide.x - gap - 96, width: 96 };
   const title: Rect = { ...header, width: auto.x - gap - x };
-  // A short screen takes thinner step rows, so the box at the foot keeps its room.
-  const short = panel.height < 800;
-  const stepHeight = tight ? 20 : short ? 26 : 32;
-  const stepGap = tight ? 2 : short ? 4 : 6;
-  const steps = Array.from({ length: 5 }, (_, index) => ({
-    x,
-    y: header.y + header.height + (tight ? 6 : 10) + index * (stepHeight + stepGap),
-    width,
-    height: stepHeight,
-  }));
+  const steps = across({ x, y: bottomOf(header) + (tight ? 6 : 10), width, height: tight ? 26 : 34 }, 5, 4);
+  const stepsEnd = bottomOf(steps[0]!);
   const bottom = panel.y + panel.height - 12;
   const footer: Rect = { x, y: bottom - 36, width, height: 30 };
-  const [log, again, skip] = across(footer, 3, gap);
+  const [log, again, skip] = across(footer, 3, gap) as [Rect, Rect, Rect];
   const inner = 12;
 
-  // Choices in one row while each keeps 108 px; else in two rows of two or three.
-  const across108 = Math.floor((width - inner * 2) / 108);
-  const perRow =
-    needs.choices === 0
-      ? 0
-      : needs.choices <= across108
-        ? needs.choices
-        : Math.max(2, Math.min(3, Math.ceil(needs.choices / 2)));
-  const rows = perRow === 0 ? 0 : Math.ceil(needs.choices / perRow);
+  const nowLabel: Rect = tight ? NONE : { x, y: stepsEnd + 12, width, height: 16 };
+  const headTop = tight ? stepsEnd + 6 : bottomOf(nowLabel) + 6;
+
+  const tiles = tilesOf(needs);
   // The named button's row is kept before it has a button: no choice moves when one is picked.
   const answerHeight = tight ? 40 : 52;
   // Tight, "Nothing moves until you press" gives its line up.
   const noteHeight = tight ? 0 : 16;
   // Under the named button: room for a key glyph that hangs there. Tight, its glyph sits on it.
   const under = tight ? 8 : 14 + inner;
-  // Tight, a choice takes what the steps and a small picture leave: a long ally's answer needs more than one line.
-  // Where that is too little for one, the picture gives way and only the headline's line is kept.
-  const spare = footer.y - 10 - (steps[4]!.y + stepHeight + 6) - (34 + under + noteHeight + answerHeight);
-  const each = (kept: number): number => Math.floor((spare - kept) / Math.max(1, rows)) - gap;
-  const fitted = Math.max(40, Math.min(64, each(CARD_ROOMY + 10)), Math.min(LONG_ANSWER, each(HEADLINE_LINE + 4)));
-  const choiceHeight = tight ? fitted : rows > 1 ? 58 : 78;
-  const boxHeight = 30 + 4 + noteHeight + rows * (choiceHeight + gap) + answerHeight + under;
+  const frame = 34 + noteHeight + answerHeight + under;
+  // What is happening keeps its picture; the answers share what is left.
+  const kept = needs.attack ? (tight ? 29 : 28 + 104 + 28) : tight ? 29 : 132;
+  const spare = footer.y - 10 - headTop - kept - frame;
+  const each = (perRow: number): number => Math.floor(spare / Math.max(1, Math.ceil(tiles / perRow))) - gap;
+  const perRow = tiles < 2 || each(1) >= (needs.rows ? TILE_LEAST : TILE_ROW_LEAST) ? 1 : 2;
+  const rows = tiles === 0 ? 0 : Math.ceil(tiles / perRow);
+  const tileHeight = Math.min(needs.rows ? WORDS_MOST : TILE_MOST, Math.max(TILE_LEAST, each(perRow)));
+  const boxHeight = frame + rows * (tileHeight + gap);
   const box: Rect = { x, y: footer.y - 10 - boxHeight, width, height: boxHeight };
   const boxTitle: Rect = { x: x + inner, y: box.y + 10, width: width - inner * 2, height: 16 };
   // The footnote stands over the answers: their key glyphs hang under them.
-  const footnote: Rect = {
-    x: x + inner,
-    y: boxTitle.y + boxTitle.height + 4,
-    width: width - inner * 2,
-    height: noteHeight,
+  const footnote: Rect = { ...boxTitle, y: bottomOf(boxTitle) + 4, height: noteHeight };
+  const tilesTop = footnote.y + footnote.height + 4;
+  const area: Rect = {
+    ...boxTitle,
+    y: tilesTop,
+    height: rows * (tileHeight + gap) - (rows > 0 ? gap : 0),
   };
-  const choicesTop = footnote.y + footnote.height + 6;
-  const choices = Array.from({ length: needs.choices }, (_, index) => {
-    const row = across({ x: x + inner, y: 0, width: width - inner * 2, height: choiceHeight }, perRow, gap);
-    return { ...row[index % perRow]!, y: choicesTop + Math.floor(index / perRow) * (choiceHeight + gap) };
-  });
-  const answers: Rect = {
-    x: x + inner,
-    y: choicesTop + rows * (choiceHeight + gap),
-    width: width - inner * 2,
-    height: answerHeight,
-  };
-  const [primary, second] = needs.second ? across(answers, 2, gap) : [answers, NONE];
+  const choices = rows > 0 ? grid(area, tiles, perRow, gap) : [];
+  const answers: Rect = { ...boxTitle, y: tilesTop + rows * (tileHeight + gap), height: answerHeight };
+  const [primary, second] = needs.second ? (across(answers, 2, gap) as [Rect, Rect]) : [answers, NONE];
 
-  const nowLabel: Rect = tight ? NONE : { x, y: steps[4]!.y + stepHeight + 12, width, height: 16 };
-  const cardTop = tight ? steps[4]!.y + stepHeight + 6 : nowLabel.y + nowLabel.height + 6;
-  const wanted = Math.min(132, Math.round(width * 0.26), Math.max(0, Math.round((box.y - 10 - cardTop) * 0.716)));
-  const cardWidth = wanted < CARD_LEAST ? 0 : wanted;
-  const card: Rect = { x, y: cardTop, width: cardWidth, height: Math.round(cardWidth / 0.716) };
-  const textX = card.x + (cardWidth === 0 ? 0 : cardWidth + 12);
-  const room = Math.min(56, box.y - 4 - cardTop);
-  const headlineHeight = room < HEADLINE_LINE ? 0 : room;
-  const headline: Rect = { x: textX, y: cardTop, width: x + width - textX, height: headlineHeight };
-  const textHeight = Math.max(0, Math.min(card.height - 60, box.y - 10 - (cardTop + 60)));
-  const text: Rect = { x: textX, y: cardTop + 60, width: headline.width, height: Math.max(textHeight, 0) };
-  const recentTop = cardTop + Math.max(card.height, 60 + text.height) + 10;
-  const recent: Rect = { x, y: recentTop, width, height: Math.max(0, box.y - 10 - recentTop) };
+  const room = box.y - 10 - headTop;
+  let card = NONE;
+  let attack = NONE;
+  let headline: Rect;
+  let text: Rect;
+  let told: number;
+  if (needs.attack) {
+    headline = { x, y: headTop, width, height: box.y - 4 - headTop < HEADLINE_LINE ? 0 : HEADLINE_LINE };
+    const left = room - headline.height - 4;
+    const height = Math.min(tight ? 76 : 120, left);
+    if (height >= 36) attack = { x, y: bottomOf(headline) + 4, width, height };
+    told = attack.height > 0 ? bottomOf(attack) + 8 : bottomOf(headline) + 4;
+    text = { x, y: told, width, height: Math.max(0, box.y - 10 - told) };
+  } else {
+    const wanted = Math.min(132, Math.round(width * 0.26), Math.max(0, Math.round(room * CARD_RATIO)));
+    const cardWidth = wanted < CARD_LEAST ? 0 : wanted;
+    card = { x, y: headTop, width: cardWidth, height: Math.round(cardWidth / CARD_RATIO) };
+    const textX = x + (cardWidth === 0 ? 0 : cardWidth + 12);
+    const most = Math.min(56, box.y - 4 - headTop);
+    headline = { x: textX, y: headTop, width: x + width - textX, height: most < HEADLINE_LINE ? 0 : most };
+    text = { ...headline, y: headTop + 60, height: Math.max(0, Math.min(card.height - 60, room - 60)) };
+    told = headTop + Math.max(card.height, 60 + text.height) + 10;
+  }
   return {
     shape: "side",
     panel,
     title,
     auto,
-    skip: skip!,
+    skip,
     hide,
-    log: log!,
-    details: again!,
+    log,
+    details: again,
+    menu: NONE,
     steps,
     stepsRow: NONE,
-    menu: NONE,
     nowLabel,
     card,
+    attack,
     headline,
     text,
-    recent,
+    recent: { x, y: told, width, height: Math.max(0, box.y - 10 - told) },
     box,
     boxTitle,
     choices,
-    primary: primary!,
-    second: second!,
+    primary,
+    second,
     footnote,
-    again: again!,
+    again,
   };
 }
 
-/** What a character of the words takes at the size they are drawn, a line of them, and the least a button can say. */
-const WORDS = { char: 7.4, line: 18 } as const;
-const LEAST_ANSWER = 84;
-
 /**
- * Whether the dock can ask about these interrupts: every answer wide enough to read and clear of the steps, a line of
- * words over them, and all of the warning that the damage is a cost (#1655).
+ * The height of a narrow dock that asks: enough for the attack's picture or the question over an answer with its card
+ * and words, and for a second row of them.
  */
+export const askingDockHeight = (tiles: number): number => (tiles > 2 ? 230 : 206);
+
+/** Whether the dock can ask about these interrupts: every answer readable, and all of the warning (#1655). */
 export function dockAsksInterrupt(panel: Rect, interrupts: number, warning: string | null): boolean {
-  const { choices, text, steps } = dockLayout(panel, { choices: interrupts > 1 ? interrupts : 0, second: true });
-  const under = steps[0]!.y + steps[0]!.height;
-  if (choices.some((at) => at.width < LEAST_ANSWER || at.y < under)) return false;
-  const lines = Math.floor((text.height + 1) / WORDS.line);
-  const perLine = Math.floor(text.width / WORDS.char);
-  return lines >= 1 && (warning === null || lines * perLine >= warning.length);
+  const { choices, text } = dockLayout(panel, {
+    choices: interrupts > 1 ? interrupts : 0,
+    offer: interrupts === 1,
+    second: true,
+    ...(warning === null ? { attack: true } : { warning: warning.length }),
+  });
+  if (choices.some((at) => at.width < 84 || at.height < 56)) return false;
+  if (warning === null) return true;
+  return Math.floor((text.height + 1) / LINE) * Math.floor(text.width / CHARACTER) >= warning.length;
 }
 
 export function stepPanelLayout(shape: StepPanelShape, panel: Rect, needs: StepPanelNeeds): StepPanelLayout {
   if (shape === "dock") return dockLayout(panel, needs);
   const roomy = panel.height >= ROOMY_LEAST ? sideLayout(panel, needs, false) : null;
-  return roomy && roomy.card.height >= CARD_ROOMY ? roomy : sideLayout(panel, needs, true);
+  const holds =
+    roomy !== null &&
+    roomy.choices.every((tile) => tile.height >= (needs.rows ? TILE_LEAST : 60)) &&
+    (needs.attack ? roomy.attack.height >= 80 : roomy.card.height >= 60);
+  return holds ? roomy : sideLayout(panel, needs, true);
 }
 
 /** Whether the panel holds the steps and every answer apart. Where it cannot, the question takes the full screen. */
 export function stepPanelFits(shape: StepPanelShape, panel: Rect, needs: StepPanelNeeds): boolean {
   if (shape === "dock") return true;
   const { steps, box } = stepPanelLayout(shape, panel, needs);
-  return box.y >= steps[4]!.y + steps[4]!.height;
+  return box.y >= bottomOf(steps[4]!);
 }

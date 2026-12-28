@@ -196,6 +196,7 @@ test.each([456, 466, 496, 505, 556, 560, 573, 604, 620])(
 test("picking a defender or an enemy moves no choice, and Confirm comes up where none was", () => {
   const facts: StepFacts = {
     happening: { headline: "Rhino attacks you", lines: [], card: null },
+    attack: null,
     unsaid: null,
     heldBoost: null,
     revealed: null,
@@ -224,12 +225,13 @@ test("picking a defender or an enemy moves no choice, and Confirm comes up where
           card: "rhino" as never,
           picked,
           lines: [],
-          brief: "",
+          more: [],
           options: ids.map((optionId) => ({
             optionId,
-            name: "Ally",
-            takes: "take 2",
-            short: "",
+            label: "Defend",
+            card: optionId as never,
+            amount: "2",
+            facts: [],
             lines: [],
           })),
         },
@@ -237,14 +239,13 @@ test("picking a defender or an enemy moves no choice, and Confirm comes up where
       const order = (picked: string[]): StepFacts => ({
         ...facts,
         order: {
-          options: ids.map((optionId) => ({ optionId, instanceId: optionId as never, name: optionId })),
+          options: ids.map((optionId) => ({ optionId, instanceId: optionId as never, name: optionId, rulesText: "" })),
           picked,
           min: 1,
           max: 1,
           headline: "Who goes first?",
           decider: "",
           line: "",
-          later: false,
         },
       });
       for (const [before, after] of [
