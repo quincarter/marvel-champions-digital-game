@@ -235,7 +235,10 @@ const game = new Phaser.Game({
   backgroundColor: cssOf(surface.void.hex),
   // Off by default in Phaser 4; the Board's focus route is otherwise wired
   // for it already (`view/gamepad.ts`, `scenes/board/input.ts#bindGamepad`).
-  input: { gamepad: true },
+  // Touch is asked for by name: left out, Phaser looks once, as the page loads, whether the screen takes touch, and on a
+  // page that starts taking it later (a browser's phone view turned on, a touchscreen plugged in) the table heard no tap
+  // at all: `installTouchEchoGuard` above rightly stops the mouse events that follow each touch.
+  input: { gamepad: true, touch: true },
   ...(audioContext ? { audio: { context: audioContext } } : {}),
   scale: {
     // RESIZE makes the canvas exactly its parent's size, so game coordinates
