@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
-import { activeScenes, settle, trackPageErrors, waitFor } from "../helpers.js";
-import { reachVillainRecap } from "../overlay-helpers.js";
+import { activeScenes, pressEndTurn, settle, trackPageErrors, waitFor } from "../helpers.js";
+import { answerChoiceSheet } from "../wave6-helpers-a.js";
 import { openApp, type Rect } from "../wave6-helpers-b.js";
 import { SCENE, clickStop, facts, manualPhase, stops } from "./villain-helpers.js";
 
@@ -29,7 +29,7 @@ export async function watchesAgain(page: Page, layout: string, phone: boolean): 
   await manualPhase(page, layout);
   await openApp(page, "screen=board&unlock=all&fixture=attackers", { landing: "Board" });
   await settle(page);
-  await reachVillainRecap(page, phone);
+  const before = await drawnThreat(page);
   const recapUp = async () => ((await stops(page)).some((stop) => stop.key === "watch-again") ? true : null);
   const press = async (key: string) => {
     if (!phone) return clickStop(page, key);
@@ -37,11 +37,29 @@ export async function watchesAgain(page: Page, layout: string, phone: boolean): 
     await page.touchscreen.tap(x + width / 2, y + height / 2);
   };
 
-  await waitFor(recapUp, "the recap with Watch again");
+  await pressEndTurn(page);
+  // Nobody defends, and every other step is pressed on, in the panel as a player would.
+  await waitFor(
+    async () => {
+      if (await recapUp()) return true;
+      const offered = (await stops(page)).filter((stop) => !stop.disabled).map((stop) => stop.key);
+      const next = ["start", "flip", "next", "answer", "confirm", "option:decline", "resolve"].find((key) =>
+        offered.includes(key),
+      );
+      if (next) await press(next).catch(() => {});
+      else if ((await activeScenes(page)).includes("ChoiceOverlay")) await answerChoiceSheet(page);
+      // A question just opened ignores a press for a moment.
+      await page.waitForTimeout(300);
+      return null;
+    },
+    "the recap with Watch again",
+    90_000,
+  );
   await settle(page);
   const game = await facts(page);
   const threat = await drawnThreat(page);
   expect(threat).toBe(game.threat);
+  expect(threat, "the phase put threat on the scheme").toBeGreaterThan(before);
 
   if (phone) {
     // The steps scroll right above the button: a swipe of them that lifts on it leaves it alone (#227).
@@ -60,13 +78,13 @@ export async function watchesAgain(page: Page, layout: string, phone: boolean): 
   }
 
   await press("watch-again");
-  await waitFor(async () => ((await drawnThreat(page)) === threat - 1 ? true : null), "the table as the phase began");
+  await waitFor(async () => ((await drawnThreat(page)) === before ? true : null), "the table as the phase began");
   expect(await recapUp(), "the recap made way").toBeNull();
   await waitFor(recapUp, "the recap again, with nothing pressed", 60_000);
   expect(await drawnThreat(page)).toBe(threat);
 
   await press("watch-again");
-  await waitFor(async () => ((await drawnThreat(page)) === threat - 1 ? true : null), "the phase from its start again");
+  await waitFor(async () => ((await drawnThreat(page)) === before ? true : null), "the phase from its start again");
   await waitFor(async () => (await stops(page)).some((stop) => stop.key === "skip") || null, "Skip");
   // A quick second press answers neither here nor on the recap, so each waits as a player reading would.
   await page.waitForTimeout(700);
