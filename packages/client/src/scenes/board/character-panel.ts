@@ -7,6 +7,7 @@
  * panel, where the scan *is* the panel and the live numbers ride on top.
  */
 
+import { drawHealthBar } from "./loose/health-bar.js";
 import { drawCardMarks } from "./loose/marks.js";
 import { planAttachmentChips, type ChipInput } from "../../view/attachment-chip-plan.js";
 import { t } from "../../i18n/translate.js";
@@ -1372,6 +1373,7 @@ function drawStatBlock(ctx: BoardDrawContext, block: StatBlock, panel: Character
     .map((badge) => badge.chipReach)
     .reduce((widest, chip) => (chip && (!widest || chip.right > widest.right) ? chip : widest), null);
   if (marks.length > 0 && stackChip) for (const badge of badges) badge.update({ stackChip });
+  if (block.hp && panel.hp && ctx.looseCards) return drawHealthBar(ctx, block.hp, panel, dim);
   if (block.hp && panel.hp) {
     const plate = new McHpPlate(scene, {
       rect: block.hp,

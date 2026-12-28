@@ -1,12 +1,11 @@
 /** How each kind of card is drawn in a group (`card-group.ts`): whole, as a tile of its picture, or as a strip. */
 
 import type { InstanceId } from "@mc/engine";
-import { signal, statHue, surface } from "../../../tokens.js";
+import { statHue } from "../../../tokens.js";
 import type { ArtSource } from "../../../art/art-source.js";
 import { pipLabel, type CharacterPanel, type SchemePanel } from "../../../view/board-model.js";
 import { retaliateBadge } from "../../../view/combat-badges.js";
 import { engagedChipRows } from "../../../view/engaged-chips.js";
-import { hpNumber } from "../../../view/hp-format.js";
 import type { Rect } from "../../../view/layout.js";
 import { schemePlates } from "../../../view/scheme-plates.js";
 import type { PlateTone } from "../../../view/tile-plates.js";
@@ -18,6 +17,7 @@ import { tileDim } from "../selection.js";
 import { drawStatChip } from "../stat-chip.js";
 import { drawAttachedCard } from "../zones.js";
 import type { GroupItem } from "./card-group.js";
+import { drawHealthBar } from "./health-bar.js";
 import { drawCardMarks } from "./marks.js";
 import { drawCounterBadges } from "./play-area.js";
 import {
@@ -60,9 +60,7 @@ function drawNumbers(ctx: BoardDrawContext, rect: Rect, shown: Rect, panel: Char
       statHue.atk.hex,
       dim,
     );
-  if (!panel.hp) return;
-  const words = `${hpNumber(panel.hp.current)}/${hpNumber(panel.hp.max)}`;
-  drawTilePlate(ctx.scene, footOf(rect, shown), words, panel.cardType === "ally" ? "good" : "danger", dim);
+  if (panel.hp) drawHealthBar(ctx, footOf(rect, shown), panel, dim);
 }
 
 /** Tough, stunned, confused and retaliate on a covered minion, under its attack: what an attack on it has to know. */
@@ -175,13 +173,12 @@ export function schemeItem(scheme: SchemePanel): GroupItem {
         drawTilePicture(ctx, rect, scheme, dim),
       );
       const said = schemePlates(scheme, { usable: false, locked: null, marks: [] })[0];
-      const words = scheme.target === null ? `${scheme.threat}` : `${scheme.threat}/${scheme.target}`;
       const dim = tileDim(ctx.controller.selection, id);
       if (said) {
         const at = { x: shown.x + 2, y: rect.y + 4, width: shown.width - 4, height: 15 };
         drawTilePlate(ctx.scene, at, said.short ?? said.words, said.tone, dim);
       }
-      drawStatChip(ctx.scene, footOf(rect, shown), words, signal.caution.hex, dim, surface.inkOnHue.hex);
+      drawThreatBarIn(ctx, footOf(rect, shown), scheme, dim, "outline");
     },
   };
 }

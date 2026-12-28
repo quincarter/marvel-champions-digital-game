@@ -12,8 +12,7 @@ import { t } from "../../../i18n/translate.js";
 import { signal, surface, threatMeter, typeRole } from "../../../tokens.js";
 import { countTween } from "../../../ui/bound-tween.js";
 import { fillCardShape, paintCardPanel, strokeCardShape } from "../../../ui/card-frame.js";
-import { textStyle } from "../../../ui/theme.js";
-import { fitWrapped, label, paintThreatMeter } from "../../../ui/widgets.js";
+import { fitWrapped, label } from "../../../ui/widgets.js";
 import {
   type SchemePanel,
   attachmentChipDamageTag,
@@ -39,6 +38,7 @@ import type { BoardDrawContext } from "../context.js";
 import { drawSchemeAttachments } from "../schemes.js";
 import { answersOnTable, edgeState, looseDim, tileDim } from "../selection.js";
 import { addTapTarget } from "../tap-target.js";
+import { ComicBar, skewPath } from "./comic-bar.js";
 import { fanPick } from "./fan-pick.js";
 import { drawCardMarks } from "./marks.js";
 import { pictureTilePlan, tagRoomOf } from "../../../view/picture-tile.js";
@@ -49,9 +49,6 @@ import { drawTileCounter, drawTileName, drawTilePlate } from "./tiles/tile-parts
 /** A tile at least this wide and high has room for the lines a row's tile says in words. */
 const WORDS = { width: 150, height: 90 } as const;
 const saysWords = (rect: Rect): boolean => rect.width >= WORDS.width && rect.height >= WORDS.height;
-
-/** `skewX(-8deg)`: how far a bar's edge leans per pixel of height. */
-const LEAN = Math.tan((8 * Math.PI) / 180);
 
 /** A captive's line: its name, hit points and usable ability, tagged with its marks. */
 export function captiveWords(ctx: BoardDrawContext, id: InstanceId): { readonly text: string; readonly tag: string } {
@@ -111,19 +108,6 @@ function openCaptives(ctx: BoardDrawContext, scheme: SchemePanel): void {
 export const looseBarFill = (scheme: Pick<SchemePanel, "playerScheme">): number =>
   scheme.playerScheme ? threatMeter.playerFill.hex : signal.caution.hex;
 
-/** A skewed comic bar: `rect` leaning about its middle line `middle`. */
-export function skewPath(g: Phaser.GameObjects.Graphics, rect: Rect, middle: number): Phaser.GameObjects.Graphics {
-  const top = (middle - rect.y) * LEAN;
-  const bottom = (middle - rect.y - rect.height) * LEAN;
-  g.beginPath();
-  g.moveTo(rect.x + top, rect.y);
-  g.lineTo(rect.x + rect.width + top, rect.y);
-  g.lineTo(rect.x + rect.width + bottom, rect.y + rect.height);
-  g.lineTo(rect.x + bottom, rect.y + rect.height);
-  g.closePath();
-  return g;
-}
-
 interface BarEdge {
   readonly color: number;
   readonly width: number;
@@ -141,9 +125,6 @@ export const drawThreatBar = (
   edge?: BarEdge,
 ): void => drawThreatBarIn(ctx, looseMeterRect(rect), scheme, dim, ctx.threatMeterStyle, edge);
 
-/** A bar narrower than this has room for the count and not for the word after it. */
-const WORDED_BAR = 100;
-
 /** The bar in `meter`. */
 export function drawThreatBarIn(
   ctx: BoardDrawContext,
@@ -154,35 +135,26 @@ export function drawThreatBarIn(
   edge: BarEdge = INK_EDGE,
 ): void {
   const { scene } = ctx;
-  const g = scene.add.graphics();
-  // `paintThreatMeter` words, styles and places the count; its square bar goes to a graphics nothing shows.
-  const unseen = scene.make.graphics({}, false);
-  g.once("destroy", () => unseen.destroy());
-  const count = scene.add
-    .text(0, 0, "", textStyle(typeRole.statSmall, surface.ink.hex, dim))
-    .setOrigin(0.5)
-    .setFontSize(13);
-  const fill = looseBarFill(scheme);
-  const paint = (threat: number): void => {
-    paintThreatMeter(unseen, count, meter, scheme, threat, dim, null, meter.height < 20 ? 11 : 14, style);
-    if (meter.width < WORDED_BAR) {
-      const now = Math.round(threat);
-      count.setText(scheme.target === null ? `${now}` : `${now} / ${scheme.target}`).setFontSize(12);
-    }
-    const { bar, countBox } = threatMeterLayout(meter, style, count.width + 10);
-    const middle = bar.y + bar.height / 2;
-    g.clear();
-    skewPath(g.fillStyle(surface.ink.hex, dim), bar, middle).fillPath();
-    const ratio = scheme.meterMax ? Math.min(1, Math.max(0, threat) / scheme.meterMax) : 0;
-    if (ratio > 0) skewPath(g.fillStyle(fill, dim), { ...bar, width: bar.width * ratio }, middle).fillPath();
-    skewPath(g.lineStyle(edge.width, edge.color, dim), bar, middle).strokePath();
-    if (!countBox) return;
-    skewPath(g.fillStyle(surface.parchment.hex, dim), countBox, middle).fillPath();
-    skewPath(g.lineStyle(1, surface.ink.hex, dim), countBox, middle).strokePath();
-  };
+  const { bar, countBox } = threatMeterLayout(meter, style);
+  // "Beside" keeps the count off the bar; every other style reads it across the bar, whose fill shows round it.
+  const beside = style === "beside" ? countBox : null;
+  if (beside) {
+    const box = scene.add.graphics();
+    skewPath(box.fillStyle(surface.inkOnHue.hex, dim), beside, beside.y + beside.height / 2).fillPath();
+  }
+  const drawn = new ComicBar(scene, bar, { fill: looseBarFill(scheme), alpha: dim, edge }, beside ?? bar);
+  const paint = (threat: number): void =>
+    drawn.show({
+      now: threat,
+      max: scheme.meterMax ?? null,
+      coming: scheme.target === null ? 0 : (scheme.perRound?.total ?? 0),
+      number: `${Math.round(threat)}`,
+      rest: scheme.target !== null ? ` / ${scheme.target}` : scheme.targetDashed ? " / —" : "",
+      word: beside ? "" : t("board.threatWord").toLowerCase(),
+    });
   const tick = ctx.motion.threatTick(scheme.instanceId);
   if (!tick) return paint(scheme.threat);
-  countTween(scene, g, {
+  countTween(scene, drawn.graphics, {
     from: threatFromValue(scheme.threat, tick.tick),
     to: scheme.threat,
     durationMs: tick.remainingMs,

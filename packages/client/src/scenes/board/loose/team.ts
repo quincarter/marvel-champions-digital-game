@@ -46,7 +46,7 @@ import { barHoldsRoom, turnRingOn } from "../../../view/loose-online.js";
 import { inRoomGame } from "../../../view/whose-turn.js";
 import { seatOfPlayerIn } from "../../../live/room-state.js";
 import { drawTurnOutline, drawTurnRing } from "./turn-ring.js";
-import { skewPath } from "./scheme-tile.js";
+import { skewPath } from "./comic-bar.js";
 
 const LIGHT = surface.paperOnInk.hex;
 const NEUTRAL = 0x39332b;
