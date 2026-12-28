@@ -9,6 +9,8 @@ The table layouts as tiles: the table in miniature (an inline SVG from the layou
 | `stopPrefix` | `stop-prefix`, `layout:` | A tile's focus stop is the prefix and the layout's id.         |
 | `label`      | `label`                  | The group's name for assistive technology, already translated. |
 
+CSS: `--mc-layout-picture-max`, the tallest a portrait screen's sample picture is drawn (320px).
+
 Events: `mc-pressed` `{ action, hold }` from the tile (the tap rule of `mc-press-card`). Slots: none.
 
 Needs `@mc/ui` defined.

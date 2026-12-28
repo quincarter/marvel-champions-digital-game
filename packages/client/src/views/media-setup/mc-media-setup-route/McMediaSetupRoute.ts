@@ -14,7 +14,7 @@ import { mediaSetupVisits } from "../../../scenes/media-setup.js";
 import type { SceneVisit } from "../../../scenes/scene-visit.js";
 import type { FocusStop } from "../../../services/focus/focus-service.js";
 import { viewportBox } from "../../../services/focus/focus-hooks.js";
-import { FocusStopsController } from "../../../services/focus/focus-stops.js";
+import { FocusStopsController, type StopsOf } from "../../../services/focus/focus-stops.js";
 import { padHeldByTopRowPopup, pageInputOwnedElsewhere } from "../../../services/input-owner.js";
 import { PAGE_LIVE_EVENT, pageHeld } from "../../../services/overlay-layer.js";
 import { hostOfScene, visitScreenHost, type ScreenHost } from "../../../services/screen-host.js";
@@ -62,7 +62,12 @@ export class McMediaSetupRoute extends McRoutePage {
 
   declare ready: boolean;
 
-  readonly #focus = new FocusStopsController(this, () => null);
+  /**
+   * The stops last read off the page. The controller asks for them on every update of the route (a key or pad press
+   * redraws the glyphs), and an empty answer there would take them away until the next step.
+   */
+  #stops: StopsOf | null = null;
+  readonly #focus = new FocusStopsController(this, () => this.#stops);
   #host: ScreenHost | null = null;
   #page: McMediaSetupPage | null = null;
   #showWhy = false;
@@ -96,6 +101,7 @@ export class McMediaSetupRoute extends McRoutePage {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     this.#wiring++;
+    this.#stops = null;
     this.#focus.clear();
     this.#host = null;
     this.#page = null;
@@ -191,6 +197,7 @@ export class McMediaSetupRoute extends McRoutePage {
           }),
         padHeld: () => padHeldByTopRowPopup(host.runningKeys()),
       });
+      this.#stops = { stops, handlers };
       this.#focus.set(stops, handlers);
       const first = firstStopOf(stops);
       // Only for a controller: on touch or mouse a ring on a control nobody pressed is noise (Quin, 2026-12-17).

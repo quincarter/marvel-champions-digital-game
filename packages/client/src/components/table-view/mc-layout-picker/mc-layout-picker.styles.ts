@@ -67,7 +67,7 @@ export const McLayoutPickerStyles = [
       @container (min-width: 500px) {
         .art[data-pictured] {
           aspect-ratio: 1 / 2;
-          max-height: 320px;
+          max-height: var(--mc-layout-picture-max, 320px);
           margin: 0 auto;
         }
       }

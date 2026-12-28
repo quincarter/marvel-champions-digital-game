@@ -25,6 +25,7 @@ const pickOf = (id: string): LayoutPickAction => ({ type: "layout", id });
  * @prop actionOf - What a press on a layout's tile raises. Default: `{ type: "layout", id }`.
  * @attr stop-prefix - A tile's stop is this and the layout's id (`layout:`).
  * @attr label - The group's name, already translated.
+ * @cssprop --mc-layout-picture-max - The tallest a portrait screen's sample picture is drawn (320px).
  * @fires mc-pressed - `PressDetail`, from the tile pressed.
  */
 export class McLayoutPicker extends LitElement {
