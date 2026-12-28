@@ -169,13 +169,13 @@ test("the bumpers step the five zones in screen order, onto drawn stops only", a
   expect(errors).toEqual([]);
 });
 
-test("A on a stack of copies opens the sheet they are listed on", async ({ page }) => {
+test("A fans a crowded group out with every copy to read, and on its heading opens the sheet", async ({ page }) => {
   const errors = trackPageErrors(page);
   await installPad(page);
   await devTable(page, "fixture=play-area-full&cards=25");
   await teamUpGone(page);
   await padWake(page);
-  // Three copies of one upgrade lie as one stack in this game.
+  // Three copies of one upgrade are among the crowded ones in this game.
   const stack = await gameFacts<string[]>(
     page,
     `(s) => s.game.players[0].playArea.filter((i, _n, all) =>
@@ -185,6 +185,17 @@ test("A on a stack of copies opens the sheet they are listed on", async ({ page 
   for (const id of stack) if (await focusRect(page, `card:${id}`)) front = id;
   expect(front, "the top copy of the stack").not.toBeNull();
   await walkTo(page, `card:${front}`, (way) => padTap(page, PAD[way]));
+  await padTap(page, PAD.a);
+  await waitFor(() => focusRect(page, "strip:close:upgrade"), "the upgrades fanned out");
+  await settle(page);
+  expect(await focusedKey(page), "still on the same card").toBe(`card:${front}`);
+  for (const id of stack) expect(await focusRect(page, `card:${id}`), "a copy lying by itself").not.toBeNull();
+  await padTap(page, PAD.a);
+  await waitFor(async () => ((await running(page)).includes("InspectOverlay") ? true : null), "the card read");
+  await padTap(page, PAD.b);
+  await waitFor(async () => ((await running(page)).includes("InspectOverlay") ? null : true), "it put back");
+  await settle(page);
+  await walkTo(page, "playGroup:upgrade", (way) => padTap(page, PAD[way]));
   await padTap(page, PAD.a);
   await waitFor(async () => ((await running(page)).includes("PlaySheetOverlay") ? true : null), "the sheet");
   expect(errors).toEqual([]);
