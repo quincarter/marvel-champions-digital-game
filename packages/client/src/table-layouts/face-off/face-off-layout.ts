@@ -153,7 +153,7 @@ function facingZones(input: PlaceInput): PlacedZones {
   const chips = options.neutralArea ? CHIP_ROW : 0;
   const restSchemes = clamp(clamp(64, rows - ROWS_UNDER_SCHEMES, SCHEMES_MIN_HEIGHT), rows * 0.17, 190) + chips;
   const evenRow = Math.round((rows - restSchemes) * 0.5);
-  const pileWidth = clamp(64, fieldWidth * 0.11, 140);
+  const pileWidth = clamp(56, fieldWidth * 0.075, 84);
   const playWidth = rowWidth - pileWidth - gap;
   // Only where two rows come of it: larger cards need more height than this.
   const underRows = rows - restSchemes - TWO_ROWS;

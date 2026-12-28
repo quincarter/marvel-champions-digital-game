@@ -18,7 +18,8 @@ import { edgeState } from "../../selection.js";
 import { drawSmallWords } from "../../stat-chip.js";
 import { skewPath } from "../comic-bar.js";
 
-const isCardBack = (art: ArtSource | null): boolean => Object.values(CARD_BACKS).some((back) => back?.key === art?.key);
+export const isCardBack = (art: ArtSource | null): boolean =>
+  Object.values(CARD_BACKS).some((back) => back?.key === art?.key);
 
 /** How far down a tile its card's face sits. */
 const FACE_AT = 0.4;

@@ -176,7 +176,7 @@ const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
   const left = area.x + edge + pad;
   const right = area.x + area.width - edge - pad;
   const matRow = { y: top + pad, height: villainMat - pad * 2 };
-  const pilesWidth = Math.min(cardWidth((matRow.height - 12) / 2), Math.max(36, Math.round((right - left) * 0.09)));
+  const pilesWidth = Math.min(cardWidth((matRow.height - 12) / 2), Math.max(44, Math.round((right - left) * 0.058)));
   const encounter: Rect = { x: right - pilesWidth, ...matRow, width: pilesWidth };
   const inner = right - left;
   const wide = cardWidth(matRow.height);

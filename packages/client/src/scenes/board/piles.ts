@@ -100,7 +100,10 @@ export function drawMyPiles(
             ? specsForShortcuts(["discard"], snapshot)
             : null,
         14,
-        ({ width }) => ({ x: box.x + (box.width - width) / 2, y: box.y + box.height * 0.5 }),
+        ({ width }) => ({
+          x: box.x + (box.width - width) / 2,
+          y: box.y + (ctx.looseCards ? box.height - 18 : box.height * 0.5),
+        }),
         { ground: "ink" },
       );
     }
@@ -117,7 +120,10 @@ export function drawDeckLeftGlyph(ctx: BoardDrawContext, box: Rect): void {
         ? specsForShortcuts(["deckLeft"], snapshot)
         : null,
     14,
-    ({ width }) => ({ x: box.x + (box.width - width) / 2, y: box.y + box.height * 0.5 }),
+    ({ width }) => ({
+      x: box.x + (box.width - width) / 2,
+      y: box.y + (ctx.looseCards ? box.height - 18 : box.height * 0.5),
+    }),
     { ground: "ink" },
   );
 }
