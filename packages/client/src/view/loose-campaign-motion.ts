@@ -15,6 +15,7 @@ export type CampaignAct =
       readonly card: InstanceId;
       readonly from:
         | "encounterDeck"
+        | "scenarioDeck"
         /** It turns up out of the wheel, in the middle of the table. */
         | "wheel"
         | "deck"
@@ -46,6 +47,8 @@ export type CampaignAct =
       readonly land: number;
       readonly end: number;
     }
+  /** A card glows gold as something comes to it. */
+  | { readonly kind: "glow"; readonly card: InstanceId; readonly start: number; readonly end: number }
   /** A counter comes off: the card gives a small kick. */
   | { readonly kind: "tick"; readonly card: InstanceId; readonly start: number; readonly end: number }
   /** A card whose last counter came off is held up large and goes off. */
@@ -115,6 +118,7 @@ const LENGTH: Record<CampaignChange["kind"], number> = {
   flip: 1420,
   activated: 1300,
   captured: 2420,
+  stone: 1800,
   fills: 1650,
   marker: 1820,
   called: 1800,
@@ -202,6 +206,12 @@ export function planCampaignMotion(changes: readonly CampaignChange[], startAt: 
         stamp(change.on, "captured", 1420);
         cue("card-lands", 1500);
         cue("ally-captured", 1580);
+        break;
+      case "stone":
+        arrive(change.card, "scenarioDeck");
+        if (change.gauntlet) acts.push({ kind: "glow", card: change.gauntlet, start: at + 300, end: at + 1100 });
+        cue("stone-glow", 0);
+        cue("stone-set", 1500);
         break;
       case "lock":
         stamp(change.card, "click", 0);

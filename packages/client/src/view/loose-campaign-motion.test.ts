@@ -475,3 +475,14 @@ it("flies a captured ally to what holds it and stamps it there", () => {
   ]);
   expect([...plan.flown]).toEqual([card]);
 });
+
+it("brings an Infinity Stone out of its deck as the Gauntlet glows", () => {
+  const card = "stone" as InstanceId;
+  const gauntlet = "gauntlet" as InstanceId;
+  const plan = planCampaignMotion([{ kind: "stone", card, gauntlet }], 0, 10_000);
+  expect(plan.acts).toEqual([
+    { kind: "arrive", card, from: "scenarioDeck", start: 0, land: 1500, end: 1800 },
+    { kind: "glow", card: gauntlet, start: 300, end: 1100 },
+  ]);
+  expect(plan.cues.map((cue) => cue.name)).toEqual(["stone-glow", "stone-set"]);
+});

@@ -24,12 +24,15 @@ export interface CampaignDraw extends SpecialDraw {
   /** Where it lies on the table now; null while it has no place there. */
   now(id: InstanceId): Rect | null;
   /** A pile's box: the encounter deck or its discard, or the seat's deck. */
-  pileBox(pile: "encounterDeck" | "encounterDiscard" | "deck" | { readonly dealtTo: PlayerId }): Rect | null;
+  pileBox(
+    pile: "encounterDeck" | "encounterDiscard" | "scenarioDeck" | "deck" | { readonly dealtTo: PlayerId },
+  ): Rect | null;
 }
 
 type Point = { readonly x: number; readonly y: number };
 
 const GOLD = 0xd9a21a;
+const GLOW_GOLD = 0xffd24a;
 
 /** The table may still show a card on its way off it: its place stands empty while the copy is up. */
 function emptied(draw: CampaignDraw, id: InstanceId, start: number, end: number): void {
@@ -108,6 +111,8 @@ export function drawCampaign(draw: CampaignDraw, act: Exclude<CampaignAct, { kin
       return capture(draw, act);
     case "activate":
       return activate(draw, act);
+    case "glow":
+      return glow(draw, act);
     case "tick":
       return tick(draw, act);
     case "goesOff":
@@ -128,8 +133,8 @@ function arrive(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "arrive" }
   const source =
     act.from === "wheel"
       ? null
-      : act.from === "encounterDeck"
-        ? draw.pileBox("encounterDeck")
+      : act.from === "encounterDeck" || act.from === "scenarioDeck"
+        ? draw.pileBox(act.from)
         : dealtTo
           ? (draw.pileBox(dealtTo) ?? draw.pileBox("encounterDeck"))
           : act.from === "deck"
@@ -150,7 +155,7 @@ function arrive(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "arrive" }
   const gap = goal ? draw.slot(act.card, goal).setVisible(false) : null;
   const card = draw.card(act.card, big, "after");
   // Out of a deck it rises back up, and turns over on the way.
-  const turns = act.from === "encounterDeck" || act.from === "deck" || dealtTo !== null;
+  const turns = act.from === "encounterDeck" || act.from === "scenarioDeck" || act.from === "deck" || dealtTo !== null;
   const back = turns ? draw.card(act.card, big, "back") : null;
   // Where it waits until its turn: the new table has already let go of it there.
   const waiting = !turns && source ? draw.card(act.card, source, "before") : null;
@@ -352,6 +357,32 @@ function wheel(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "wheel" }>)
           [1, 0],
         ]),
       );
+  });
+}
+
+/** A soft gold light round a card, up and gone. */
+function glow(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "glow" }>): void {
+  const rect = draw.now(act.card);
+  if (!rect || draw.still) return;
+  const g = draw.add(draw.scene.add.graphics().setDepth(920));
+  draw.place((now) => {
+    g.clear();
+    if (now < act.start || now >= act.end) return;
+    const light = stopsAt(span(now, act.start, act.end), [
+      [0, 0],
+      [0.3, 1],
+      [1, 0],
+    ]);
+    // Wider and fainter strokes over one another, as a shadow spreads.
+    for (let spread = 4; spread <= 28; spread += 6) {
+      g.lineStyle(8, GLOW_GOLD, (light * (34 - spread)) / 34).strokeRoundedRect(
+        rect.x - spread,
+        rect.y - spread,
+        rect.width + 2 * spread,
+        rect.height + 2 * spread,
+        14,
+      );
+    }
   });
 }
 
