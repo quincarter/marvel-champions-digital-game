@@ -712,32 +712,50 @@ export class VillainMotion {
     });
   }
 
-  /** A band across the table's window: in by a fifth of its time, out from four fifths. */
+  /** A slanted red band across the screen, its ends never shown: in by a fifth of its time, out from four fifths. */
   #banner(act: Extract<TimedVillainAct, { kind: "banner" }>, startedAt: number): void {
     const window = this.#window;
     if (!window) return;
     const scene = this.#scene;
-    const height = 72;
+    const screen = scene.scale.gameSize;
+    const height = this.#phone ? 84 : 150;
+    const half = screen.width * 0.6;
+    const rise = half * Math.tan((3 * Math.PI) / 180);
+    const corners = [
+      new Phaser.Math.Vector2(-half, -height / 2 + rise),
+      new Phaser.Math.Vector2(half, -height / 2 - rise),
+      new Phaser.Math.Vector2(half, height / 2 - rise),
+      new Phaser.Math.Vector2(-half, height / 2 + rise),
+    ];
     const g = scene.add.graphics();
-    g.fillStyle(surface.ink.hex, 0.96).fillRect(0, -height / 2, window.width, height);
-    g.fillStyle(accent.heroRed.hex, 1)
-      .fillRect(0, -height / 2, window.width, 5)
-      .fillRect(0, height / 2 - 5, window.width, 5);
+    g.fillStyle(accent.heroRed.hex, 1).fillPoints(corners, true);
+    g.lineStyle(5, surface.ink.hex, 1);
+    g.lineBetween(corners[0]!.x, corners[0]!.y, corners[1]!.x, corners[1]!.y);
+    g.lineBetween(corners[3]!.x, corners[3]!.y, corners[2]!.x, corners[2]!.y);
+    const size = this.#phone ? 46 : 94;
     const text = scene.add
-      .text(window.width / 2, 0, t("board.villainBanner"), textStyle(typeRole.screenTitle, surface.paper.hex))
+      .text(0, 0, t("board.villainBanner"), {
+        ...textStyle(typeRole.screenTitle, surface.paper.hex),
+        fontSize: `${size}px`,
+      })
       .setOrigin(0.5)
-      .setLetterSpacing(2);
-    fitText(text, window.width - 48, typeRole.screenTitle.size);
-    const band = this.#add(scene.add.container(window.x, window.y + window.height / 2, [g, text]).setDepth(DEPTH + 4));
+      .setShadow(4, 4, cssOf(surface.ink.hex), 0)
+      .setPadding(4, 4, 8, 8);
+    fitText(text, window.width - 32, size);
+    text.setAngle(-3);
+    const x = window.x + window.width / 2;
+    const y = screen.height * 0.4 + height / 2;
+    // The text stays over the table while the band reaches under whatever stands beside it.
+    text.y = -(x - screen.width / 2) * Math.tan((3 * Math.PI) / 180);
+    text.x = x - screen.width / 2;
+    const band = this.#add(scene.add.container(screen.width / 2, y, [g, text]).setDepth(DEPTH + 4));
     this.#placers.push((now) => {
       const t = now - startedAt;
       const length = act.end - act.start;
       band.setVisible(t < act.end);
       const coming = easeOut(span(t, 0, BANNER_HELD_AT));
       const going = span(t, length * 0.8, length) ** 2;
-      band.x = window.x + lerp(-window.width, 0, coming) + lerp(0, window.width, going);
-      // Off the table it is under the panel beside it, so it fades with the way it goes.
-      band.setAlpha(Math.min(coming, 1 - going));
+      band.x = screen.width / 2 + lerp(-screen.width * 1.15, 0, coming) + lerp(0, screen.width * 1.15, going);
     });
   }
 }
