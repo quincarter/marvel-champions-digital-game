@@ -5290,7 +5290,10 @@ function fewestExceeding(
   return undefined;
 }
 
-/** One number per pick, so a memo's key can name it: a registry's picks are the same objects for as long as it lives. */
+/**
+ * One number per pick object, so a memo's key can name it. A registry's picks are the same objects for as long as it
+ * lives; one sized by X (`sizedAtX`) is made anew on each call, so it is only never found in the memo.
+ */
 const PICK_IDS = new WeakMap<InPlayCostPick, number>();
 let nextPickId = 0;
 function pickIdOf(pick: InPlayCostPick): number {
