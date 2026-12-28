@@ -18,7 +18,7 @@ import {
   handSize,
   printedHandSize,
   cardOf,
-  cannotBeDealtDamage,
+  cannotBeHurtAtAll,
   cardsInPlay,
   characterProfile,
   controllerOf,
@@ -232,7 +232,7 @@ export interface CharacterPanel {
   readonly subtitle: string;
   readonly traits: readonly string[];
   readonly keywords: readonly string[];
-  /** A rule in play says it cannot be dealt damage at all ("cannot take damage" with exceptions is not this). */
+  /** No damage can reach it at all right now; a rule with an exception or a source limit is not this. */
   readonly unhurtable?: boolean;
   /**
    * Keywords the card has right now that it does not print (Hurricane's "each character gains retaliate 1"), as the
@@ -1361,10 +1361,11 @@ export function boardModel(
     villains: villainPanels(state, deps),
     mainScheme: withCrisisNote(
       withAreaNotes(schemePanel(state, state.mainScheme.instanceId, deps, true), scenarioAreas),
-      sideSchemes,
+      state,
+      deps,
     ),
     extraMainSchemes: otherMainSchemes.map((scheme) =>
-      withCrisisNote(schemePanel(state, scheme.instanceId, deps, true), sideSchemes),
+      withCrisisNote(schemePanel(state, scheme.instanceId, deps, true), state, deps),
     ),
     sideSchemes,
     minions: minionsOf(state).map((id) => characterPanel(state, id, deps)),
@@ -1588,7 +1589,7 @@ export function characterPanel(state: GameState, id: InstanceId, deps: EngineDep
     traits: card ? traitsOf(state, id, deps) : [],
     keywords: keywordsOf(state, id, deps).map((keyword) => keyword.name),
     grantedKeywords: grantedKeywordLabels(state, id, deps),
-    ...(cannotBeDealtDamage(state, deps, id, []) ? { unhurtable: true } : {}),
+    ...(cannotBeHurtAtAll(state, deps, id) ? { unhurtable: true } : {}),
     statuses,
     stats: defeat ? [] : statTiles(state, id, profile, identityForm(state, instance), current, max),
     art: artFor(card, faceOf(state, id)),
@@ -2875,7 +2876,6 @@ function scopeToViewerArea(model: BoardModel, state: GameState, perspectiveId: P
     turnLine: competitiveTurnLine(activeSide, phase, active),
     other: competitiveAreaView(state, theirs, deps),
   };
-  const areaSides = area.sideSchemeIds.map((id) => schemePanel(state, id, deps, false));
   return {
     ...model,
     stepLabel: state.outcome ? model.stepLabel : competitive.turnLine,
@@ -2883,10 +2883,10 @@ function scopeToViewerArea(model: BoardModel, state: GameState, perspectiveId: P
     villain: leaderId && !villainIsOut(state, leaderId) ? characterPanel(state, leaderId, deps) : null,
     villains,
     mainScheme: mainScheme
-      ? withCrisisNote(schemePanel(state, mainScheme.instanceId, deps, true), areaSides)
+      ? withCrisisNote(schemePanel(state, mainScheme.instanceId, deps, true), state, deps)
       : model.mainScheme,
     extraMainSchemes: [],
-    sideSchemes: areaSides,
+    sideSchemes: area.sideSchemeIds.map((id) => schemePanel(state, id, deps, false)),
     minions: minionsInArea(state, area.areaId).map((id) => characterPanel(state, id, deps)),
     environments: model.environments.filter((env) => areaOfCardId(state, env.instanceId) === area.areaId),
     encounterPiles: { deck: deck?.deck.length ?? 0, discard: deck?.discard.length ?? 0 },

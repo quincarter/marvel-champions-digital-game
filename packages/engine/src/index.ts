@@ -362,6 +362,7 @@ export {
   canDivideBasicPower,
   cannotBeDealtDamage,
   cannotTakeDamage,
+  cannotBeHurtAtAll,
   evenlyDividesBasicPower,
   playDestinationsOf,
   countSchemeIcons,
@@ -742,6 +743,8 @@ export {
 } from "./select.js";
 
 export { selfDamageThreshold } from "./damage-threshold.js";
+/** Read only: whether a card's condition holds now, for a table that shows what a card is waiting for. */
+export { evaluate } from "./select.js";
 
 /** "Why not the others?" — the cards an open choice left out, each with the clause that excluded it. */
 export type { ChoiceExclusion, ExclusionCode } from "./why-not.js";
