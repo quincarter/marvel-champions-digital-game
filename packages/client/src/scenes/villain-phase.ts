@@ -353,8 +353,10 @@ import {
   confirmKeyPressesPhase,
   isLowDock,
   dockGrowFor,
-  heldDockGrow,
-  openDockGrow,
+  heldDockHeight,
+  detailsDockHeight,
+  type HeldDock,
+  openDockHeight,
   villainBandOptions,
   villainDockWidthFor,
   villainPresentationFor,
@@ -389,6 +391,7 @@ import { heldElsewhere, narrationViewer } from "../view/seat-gate.js";
 import {
   cursorFor,
   followPlan,
+  boostSpotlightShows,
   followsHost,
   followsHostNow,
   hostCursorOf,
@@ -660,7 +663,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#lastMotion = null;
     this.#armed = null;
     this.#dockOpen = false;
-    this.#heldGrow = 0;
+    this.#heldDock = null;
     this.#dockMenu = false;
     this.#footSkipSince = null;
     this.#version = -2;
@@ -2039,11 +2042,22 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const settings = appSession().settings;
     // Click to continue stops the phase on each card even under auto-advance: the player chose to be asked.
     const mode = kind === "boost" ? settings.boostSpotlight : settings.encounterSpotlight;
-    if (mode === "off" || settings.reducedMotion) return false;
-    if (this.#review || activeReplay() || this.#following() || this.#logView) return false;
-    // A hidden rail shows no boost card, but an encounter card still plays: a hidden rail never holds one (#1531).
-    if (this.#hidden && kind === "boost") return false;
-    return !this.#waitingToStart();
+    const shows = boostSpotlightShows({
+      mode,
+      reducedMotion: settings.reducedMotion,
+      review: this.#review !== null,
+      replay: activeReplay() !== null,
+      following: this.#following(),
+      logView: this.#logView,
+      // A hidden rail shows no boost card, but an encounter card still plays: a hidden rail never holds one (#1531).
+      hidden: this.#hidden && kind === "boost",
+    });
+    return shows && !this.#waitingToStart();
+  }
+
+  /** Whether this boost card is shown by its spotlight here, for the table to leave its leaving to it. */
+  spotlightShows(card: InstanceId): boolean {
+    return this.#spotlightOn("boost") && this.#shownPause()?.countedBoost?.instanceId !== card;
   }
 
   /** Starts the spotlight on the boost card just turned faceup or the encounter card just revealed, if one is due. */
@@ -2423,8 +2437,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   /** The single answer pressed once on the table, waiting for its second press. */
   #armed: { readonly choiceId: string; readonly optionId: string } | null = null;
   #dockOpen = false;
-  /** How far the dock has had to grow this phase (`heldDockGrow`). */
-  #heldGrow = 0;
+  /** How far the dock has had to grow this phase (`heldDockHeight`). */
+  #heldDock: HeldDock | null = null;
   /** Auto, Skip, Hide and Log are out over the steps of an upright phone's dock. */
   #dockMenu = false;
   /** Since when nothing has been asked, and Skip has stood where the named button does. */
@@ -2600,10 +2614,11 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       stepsAsk &&
       pausedInline.some((option) => (preventionAmountOf(game, gameDeps(), option)?.prevented ?? 0) > 0) &&
       costWarning === null;
-    const openGrow =
+    const openHeight =
       width < height && width < 600
-        ? dockGrowFor(viewport, askingDockHeight(pausedInline?.length ?? 0, stamped, height))
-        : openDockGrow(viewport);
+        ? askingDockHeight(pausedInline?.length ?? 0, stamped, height)
+        : openDockHeight(viewport);
+    const openGrow = dockGrowFor(viewport, openHeight);
     const openForInterrupt = steps && !detailed && !asksAt(0) && asksAt(openGrow);
     const besideHolds =
       !stepsAsk ||
@@ -2686,11 +2701,14 @@ export class VillainPhaseOverlay extends Phaser.Scene {
               : 0;
       // The table keeps still through the phase: what a step has needed of the dock is not given back.
       if (loose && kind === "band")
-        this.#heldGrow = heldDockGrow(
+        this.#heldDock = heldDockHeight(
           viewport,
-          this.#heldGrow,
-          Math.max(openForInterrupt ? openGrow : 0, footNeeds > 0 ? dockGrowFor(viewport, footNeeds) : 0),
+          this.#heldDock,
+          this.#stepAt(this.#revealed),
+          Math.max(openForInterrupt ? openHeight : 0, footNeeds),
         );
+      const held = this.#heldDock?.dock ?? 0;
+      const dock = Math.max(held, this.#dockOpen ? detailsDockHeight(viewport) : 0);
       // The wide rail on desktop; the tall band on a tablet in landscape (TB1/TB2).
       boardScene.setVillainDock(
         kind,
@@ -2705,7 +2723,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
             interruptWarning: !loose && costWarning !== null,
           }),
           // "All details" opens the short dock only as far as leaves the hero's mat and the hand whole.
-          ...(loose ? { grow: Math.max(this.#heldGrow, this.#dockOpen ? openGrow : 0) } : {}),
+          ...(loose ? { grow: dock > 0 ? dockGrowFor(viewport, dock) : 0 } : {}),
         },
       );
       const panel = boardScene.villainDockRects()?.panel;
@@ -5118,6 +5136,13 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         },
       },
     ];
+  }
+
+  /** Which step of the phase the rail is on: the one holding the last beat shown. */
+  #stepAt(revealed: number): number {
+    let beats = 0;
+    const index = this.#walkthrough.steps.findIndex((step) => (beats += step.beats.length) >= revealed);
+    return index === -1 ? this.#walkthrough.steps.length - 1 : index;
   }
 
   /** The short dock opened over more of the table to hold what it cut, or closed again. */

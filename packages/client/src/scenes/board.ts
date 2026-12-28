@@ -64,6 +64,7 @@ import {
   type ZoneId,
   type PendingChoice,
   lossCountdowns,
+  locateCard,
 } from "@mc/engine";
 import type { VillainPhaseLaunchData, VillainPhaseOverlay } from "./villain-phase.js";
 import { NO_REFILL, trackRefill, type EndOfTurnDraws, type RefillTracker } from "../view/villain-end-of-turn.js";
@@ -426,7 +427,7 @@ import { rpsVersusOf } from "../view/rps-versus.js";
 import { gridSpotlightOf } from "../view/tic-tac-toe-placed.js";
 import { handVisibleHere } from "./hand-privacy-here.js";
 import { tableScenePlaysHere } from "../view/seat-gate.js";
-import { followsHost } from "../view/villain-pacing.js";
+import { boostSpotlightShows, followsHost } from "../view/villain-pacing.js";
 import type { TeamUpInfoData } from "./team-up-info.js";
 import type { TeamUpBadge, TeamUpRings } from "./board/team-up-badge.js";
 import {
@@ -3794,11 +3795,16 @@ export class BoardScene extends Phaser.Scene {
     // this frame holds where every card ended up. A no-op on every other redraw.
     const replaying =
       this.#villainReplay !== null || this.#walkthroughLaunching || this.scene.isActive(SCENES.villainPhase);
-    // Whether a spotlight shows the boost cards (`#openTurnBoostSpotlight`, the villain phase's `#spotlightOn`).
-    const settings = appSession().settings;
-    const spotlit =
-      settings.boostSpotlight !== "off" && !settings.reducedMotion && !this.#replay && !followsHost(seatContext());
-    this.#motion.startTravels(previous, this.#frame, layout, { replaying, spotlit });
+    const heldTable = this.#villainReplay?.hold ? this.#drawnGame : null;
+    const behind =
+      !layout.looseCards || !(heldTable || this.#walkthroughLaunching)
+        ? null
+        : { zoneNow: heldTable && !this.#walkthroughLaunching ? (id: InstanceId) => locateCard(heldTable, id) : null };
+    this.#motion.startTravels(previous, this.#frame, layout, {
+      replaying,
+      behind,
+      spotlit: (card) => this.#boostSpotlit(card),
+    });
     // Last, so beats and traveling ghosts float above the table rather than
     // under a later panel.
     this.#motion.drawBeats(
@@ -7385,6 +7391,20 @@ export class BoardScene extends Phaser.Scene {
   /** The game ended while the villain phase was still replaying; Game Over waits for `releaseOutcome`. */
   #outcomeHeld = false;
 
+  /** Whether a boost card's spotlight will show it leaving: the villain phase's, or the one over a player's turn. */
+  #boostSpotlit(card: InstanceId): boolean {
+    if (this.scene.isActive(SCENES.villainPhase)) {
+      return (this.scene.get(SCENES.villainPhase) as VillainPhaseOverlay).spotlightShows(card);
+    }
+    const settings = appSession().settings;
+    return boostSpotlightShows({
+      mode: settings.boostSpotlight,
+      reducedMotion: settings.reducedMotion,
+      replay: this.#replay !== null,
+      following: followsHost(seatContext()),
+    });
+  }
+
   /** A table of the replay as it is drawn: without what has already gone from it, and with its defender turned. */
   #replayTable(game: GameState): GameState {
     const live = appSession().store.state.game ?? game;
@@ -7438,7 +7458,8 @@ export class BoardScene extends Phaser.Scene {
       this.#villainMotion?.finish();
       this.#villainMotion?.awaitSpell(null);
     }
-    if (same && !this.#villainMotionOwed) return;
+    if (replay === null) this.#motion.forgetWaitingMoves();
+    if (same && !this.#villainMotionOwed && !this.#motion.hasWaitingMoves) return;
     this.#moveStep(replay);
     this.#villainMotionOwed = false;
     this.#villainReplay = replay;

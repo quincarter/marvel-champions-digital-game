@@ -49,7 +49,7 @@ function table() {
       },
     },
   } as unknown as BoardDrawContext;
-  const draw = (row = 400) => {
+  const draw = (row = 400, focused: number | null = null) => {
     const card = (x: number) => ({
       x,
       y: row,
@@ -59,7 +59,7 @@ function table() {
       raised: { x, y: row - 40, width: 100, height: 140 },
     });
     const entries = ["a", "b"].map((id, i) => ({ id: id as InstanceId, card: card(i * 120), draw: () => undefined }));
-    drawFan(ctx, entries as unknown as FanEntry[], 0).place(0);
+    drawFan(ctx, entries as unknown as FanEntry[], 0, null, undefined, focused).place(0);
   };
   draw();
   (ctx as { onRegionScroll: () => void }).onRegionScroll = () => undefined;
@@ -90,6 +90,18 @@ it("carries the hand with a row that moves, rather than gliding from where the r
   for (const row of [360, 300, 240]) {
     draw(row);
     expect(ctx.frame.handBoxes.get("a" as InstanceId)).toMatchObject({ y: row + 70 });
+  }
+  expect(slid).toEqual([]);
+});
+
+it("keeps a lifted card up over a row that moves, without lifting it again on each draw", () => {
+  const { ctx, draw, slid } = table();
+  // A hand first drawn with the card already focused: it stands lifted at once.
+  Object.assign(ctx, { hand: {} });
+  draw(400, 0);
+  for (const row of [360, 300]) {
+    draw(row, 0);
+    expect(ctx.frame.handBoxes.get("a" as InstanceId)).toMatchObject({ y: row + 30 });
   }
   expect(slid).toEqual([]);
 });

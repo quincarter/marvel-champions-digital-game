@@ -53,11 +53,10 @@ const PART_MS = 140;
 /** Where a card was last drawn, and the place in the row it had: one still in that place slides from there. */
 interface Stood {
   readonly slot: number;
-  readonly x: number;
-  readonly y: number;
+  /** How far the card stood from its resting place: a row that moves takes it along. */
+  readonly dx: number;
+  readonly dy: number;
   readonly angle: number;
-  /** The place's height in the row, to tell a row that has moved. */
-  readonly row: number;
 }
 
 /** What the last draw of a hand left behind. */
@@ -108,6 +107,8 @@ export function drawFan(
   });
 
   const rest = entries.map((entry) => entry.card);
+  // The top of the fan's arc: what moves when the whole row does.
+  const row = Math.min(...rest.map((card) => card.y));
   let cards: readonly FanCard[] = rest;
   const floor = scene.scale.gameSize.height;
   let hovered: FanHover | null = null;
@@ -135,7 +136,7 @@ export function drawFan(
       const seen = at(up ? card.raised : turnedBounds(card, card.angle));
       ctx.frame.hitRects.set(id, up ? at(liftedRect(card, floor, hovered)) : seen);
       ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: id }), seen);
-      ctx.frame.handTurns.set(id, { rect: at(up ? card.raised : card), angle: up ? 0 : card.angle });
+      ctx.frame.handTurns.set(id, { rect: at(up ? card.raised : card), angle: up ? 0 : card.angle, row });
       // The hover popover grows from the card, not from its longer press area.
       if (up) ctx.frame.hoverSizeRects.set(id, seen);
       else ctx.frame.hoverSizeRects.delete(id);
@@ -164,10 +165,9 @@ export function drawFan(
     ctx.frame.handBoxes.set(id, box);
     // Drawn again in the same place, it goes on from where it stood.
     const from = was.get(id);
-    // A row that has moved takes its cards with it: going on from the old row would hold them there for as long as it
-    // keeps moving (the villain phase's panel sliding in), each draw starting the glide again.
-    if (from?.slot === rest[index]!.x && from.row === rest[index]!.y)
-      box.setPosition(from.x - drawnAt, from.y).setAngle(from.angle);
+    const at = rest[index]!;
+    if (from?.slot === at.x)
+      box.setPosition(at.x + at.width / 2 + from.dx - drawnAt, at.y + at.height / 2 + from.dy).setAngle(from.angle);
   }
 
   const stand = (box: Phaser.GameObjects.Container, index: number, to: Rect, angle: number, slide: boolean): void => {
@@ -175,8 +175,14 @@ export function drawFan(
     const x = to.x - drawnAt + to.width / 2;
     const y = to.y + to.height / 2;
     const note = (): void => {
+      const at = rest[index]!;
       if (id !== null)
-        stands.set(id, { slot: rest[index]!.x, row: rest[index]!.y, x: box.x + drawnAt, y: box.y, angle: box.angle });
+        stands.set(id, {
+          slot: at.x,
+          dx: box.x + drawnAt - at.x - at.width / 2,
+          dy: box.y - at.y - at.height / 2,
+          angle: box.angle,
+        });
     };
     // Still sliding shut: its motion follows the rects `register` sets.
     if (closingBoxes.has(box)) return;

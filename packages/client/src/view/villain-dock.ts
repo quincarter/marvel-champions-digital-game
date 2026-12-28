@@ -120,16 +120,31 @@ export const dockGrowFor = (viewport: Rect, height: number): number => {
   return Math.min(1, Math.max(0, (height - low) / (tallDockHeight(viewport) - low)));
 };
 
+/** The height the dock along the foot holds on loose cards, for the screen and the step of the phase it was found on. */
+export interface HeldDock {
+  readonly width: number;
+  readonly height: number;
+  readonly step: number;
+  readonly dock: number;
+}
+
+/** An upright phone: its dock is laid out for the usual two answers, and "All details" opens it to its tallest. */
+const isNarrowUpright = (viewport: Rect): boolean => viewport.width < viewport.height && viewport.width < 600;
+
 /**
- * The `grow` the dock along the foot holds on loose cards, so the table keeps still through the phase: an upright phone's
- * is laid out for the usual two answers from the start, and a taller question grows it once, where it stays. `held` is
- * what the phase has needed so far, `needs` this step's own.
+ * The dock the table keeps room for, so it keeps still through a step: the usual size of this screen, or what the step
+ * has needed (`needs`, a height), kept until the next step or another screen size.
  */
-export const heldDockGrow = (viewport: Rect, held: number, needs: number): number => {
-  const usual =
-    viewport.width < viewport.height && viewport.width < 600 ? dockGrowFor(viewport, askingDockHeight(2)) : 0;
-  return Math.max(usual, held, needs);
+export const heldDockHeight = (viewport: Rect, held: HeldDock | null, step: number, needs: number): HeldDock => {
+  const { width, height } = viewport;
+  const kept = held && held.width === width && held.height === height && held.step === step ? held.dock : 0;
+  const usual = isNarrowUpright(viewport) ? askingDockHeight(2) : 0;
+  return { width, height, step, dock: Math.max(usual, kept, needs) };
 };
+
+/** How far "All details" opens the dock on loose cards. */
+export const detailsDockHeight = (viewport: Rect): number =>
+  isNarrowUpright(viewport) ? tallDockHeight(viewport) : openDockHeight(viewport);
 
 /**
  * Less on a shorter tablet: any more and its villain mat has no room to show the scheme as a card. A phone held sideways

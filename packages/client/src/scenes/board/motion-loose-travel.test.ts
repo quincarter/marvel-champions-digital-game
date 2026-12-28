@@ -114,7 +114,8 @@ function flights(from: ZoneId, to: ZoneId, shown: { replaying?: boolean; spotlit
   const move = { type: "cardMoved", instanceId: card, from, to } as unknown as GameEvent;
   motion.land([move], table.game as GameState, null);
   const now = frame(400);
-  motion.startTravels(frame(0), now, layout, shown);
+  const { replaying = false, spotlit = false } = shown;
+  motion.startTravels(frame(0), now, layout, { replaying, spotlit: () => spotlit });
   motion.renderTravels(now);
   return { made, plain };
 }
@@ -167,32 +168,94 @@ describe("a flight across a table of loose cards", () => {
     }
   });
 
-  const [boost, discard, deck, play, dealt] = [zones[12]!, zones[14]!, zones[13]!, zones[4]!, zones[6]!];
+  const [boost, discard, play] = [zones[12]!, zones[14]!, zones[4]!];
   const attached = zones[11]!;
 
   it("leaves a boost card to a spotlight that will show it, and flies it where none will", () => {
     expect(flights(boost, discard, { spotlit: true }).made).toEqual([]);
     expect(flights(boost, discard).made).toEqual([[{ picture: "face" }]]);
-    // While the rail has still to turn it over it goes as its back.
-    expect(flights(boost, discard, { replaying: true }).made).toEqual([[{ picture: "encounter-back" }]]);
   });
 
-  it("leaves to the replaying villain phase what comes off the encounter deck and who is defeated", () => {
-    for (const [from, to] of [
-      [deck, boost],
-      [deck, discard],
-      [deck, play],
-      [dealt, play],
-      [play, discard],
-    ] as const)
-      expect(flights(from, to, { replaying: true }).made, `${from.kind} to ${to.kind}`).toEqual([]);
+  it("leaves to the replaying villain phase who is defeated", () => {
+    expect(flights(play, discard, { replaying: true }).made).toEqual([]);
+    expect(flights(attached, discard, { replaying: true }).made).toHaveLength(1);
+  });
+});
+
+describe("a move of the villain phase and the held table", () => {
+  const attached = zones[11]!;
+  const discard = zones[14]!;
+  const encounterDeck = zones[13]!;
+  const boost = zones[12]!;
+
+  /** One command's moves landed while the table is behind: what flies on each draw, given where the card lies. */
+  function held(moves: readonly (readonly [ZoneId, ZoneId])[], untold = false) {
+    const made: unknown[] = [];
+    const object: unknown = new Proxy(() => undefined, { get: () => () => object });
+    const scene = {
+      time: { now: 0 },
+      add: {
+        graphics: () => object,
+        container: (_x: number, _y: number, parts: unknown) => (made.push(parts), object),
+      },
+      tweens: { add: () => undefined },
+      textures: { exists: () => true },
+      input: { on: () => undefined, off: () => undefined },
+    };
+    const motion = new BoardMotion(scene as never);
+    const events = moves.map(
+      ([from, to]) => ({ type: "cardMoved", instanceId: card, from, to }) as unknown as GameEvent,
+    );
+    motion.land(events, table.game as GameState, null, untold ? events : []);
+    let at = 0;
+    const draw = (zoneNow: ZoneId | null) => {
+      made.length = 0;
+      scene.time.now = at += 5000;
+      const now = frame(400);
+      motion.startTravels(frame(0), now, layout, {
+        replaying: true,
+        behind: { zoneNow: zoneNow ? () => zoneNow : null },
+      });
+      motion.renderTravels(now);
+      return made.length;
+    };
+    return { motion, draw };
+  }
+
+  beforeEach(() => {
+    table.scan = true;
+    table.missing = new Set();
+    table.loaded = new Set(["face", "player-back", "encounter-back"]);
+    table.game = {
+      players: [{ playerId: "p1", identity: { instanceId: "hero" } }],
+      instances: { card: { instanceId: card, cardId: "card", ownerId: null }, host: { instanceId: host } },
+      cardPool: {},
+      encounterDecks: {},
+    };
   });
 
-  it("still moves what the villain phase does not fly: a discarded attachment, a minion back from the discard", () => {
-    for (const [from, to] of [
-      [attached, discard],
-      [discard, play],
-    ] as const)
-      expect(flights(from, to, { replaying: true }).made, `${from.kind} to ${to.kind}`).toHaveLength(1);
+  it("flies an attachment discarded later once, at the beat the table shows it gone", () => {
+    const { draw } = held([[attached, discard]]);
+    expect(draw(null)).toBe(0);
+    expect(draw(attached)).toBe(0);
+    expect(draw(discard)).toBe(1);
+    expect(draw(discard)).toBe(0);
+  });
+
+  it("flies a card dealt as a boost and discarded in one command, from its enemy to the pile", () => {
+    const { draw } = held([
+      [encounterDeck, boost],
+      [boost, discard],
+    ]);
+    expect(draw(encounterDeck)).toBe(0);
+    expect(draw(discard)).toBe(1);
+  });
+
+  it("flies at once what happened ahead of the phase, and drops what the phase flies itself", () => {
+    expect(held([[attached, discard]], true).draw(null)).toBe(1);
+    const { motion, draw } = held([[attached, discard]]);
+    expect(draw(attached)).toBe(0);
+    motion.dropTravels(new Set([card]));
+    expect(draw(discard)).toBe(0);
   });
 });

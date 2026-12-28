@@ -916,7 +916,7 @@ export class LooseMotion {
       const dx = centerOf(was.rect).x - centerOf(now.rect).x;
       const fell = centerOf(was.rect).y - centerOf(now.rect).y;
       // A row that has moved since (the villain phase's panel came up under it) takes its cards: only the gap closes.
-      const dy = Math.abs(fell) > now.rect.height / 2 ? 0 : fell;
+      const dy = Math.abs((was.row ?? 0) - (now.row ?? 0)) > now.rect.height / 10 ? 0 : fell;
       const turn = was.angle - now.angle;
       if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(turn) < 0.5) continue;
       // By the ms since the cards landed: below zero it still waits, where it stood.

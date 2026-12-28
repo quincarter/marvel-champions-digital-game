@@ -171,3 +171,37 @@ describe("a card that moves", () => {
     expect([drawn.at(-1), next, gone.length]).toEqual([[mover, over], 2, 2]);
   });
 });
+
+describe("a capture that keeps failing", () => {
+  it("is not tried again on every refresh, only once what shows has changed", () => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    let failing = false;
+    let tries = 0;
+    const { pictures } = table(() => {
+      tries++;
+      if (failing) throw new Error("no");
+    });
+    const card = object("Image");
+    pictures.captureOld([]);
+    pictures.cover(
+      [card as never],
+      { focusRects: new Map(), hitRects: new Map(), pileRects: new Map() },
+      {
+        focusRects: new Map(),
+        hitRects: new Map(),
+        pileRects: new Map(),
+      },
+    );
+    expect(pictures.picture(true)).toBe(true);
+    failing = true;
+    card.visible = false;
+    tries = 0;
+    pictures.refresh();
+    pictures.refresh();
+    expect(tries).toBe(1);
+    card.visible = true;
+    pictures.refresh();
+    expect(tries).toBe(2);
+    warned.mockRestore();
+  });
+});

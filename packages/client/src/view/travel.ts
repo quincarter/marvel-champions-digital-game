@@ -172,6 +172,31 @@ export function travelsFrom(
   });
 }
 
+type CardMove = Extract<GameEvent, { type: "cardMoved" }>;
+
+/**
+ * The moves of a villain phase wait for the beat that shows them: of those `waiting`, what the table drawn now shows
+ * (`zoneNow`) has happened since. A card that moved twice flies only the last of it, and a boost card arriving at its
+ * enemy is the phase's own flight.
+ */
+export function releaseMoves(
+  waiting: readonly CardMove[],
+  zoneNow: (instanceId: InstanceId) => ZoneId | null,
+): { readonly due: readonly CardMove[]; readonly waiting: readonly CardMove[] } {
+  const last = new Map<InstanceId, number>();
+  const first = new Map<InstanceId, CardMove>();
+  waiting.forEach((move, index) => {
+    const from = (first.get(move.instanceId) ?? move).from;
+    first.set(move.instanceId, first.get(move.instanceId) ?? move);
+    const now = zoneNow(move.instanceId);
+    if (now && zoneKey(now) === zoneKey(move.to) && zoneKey(now) !== zoneKey(from)) last.set(move.instanceId, index);
+  });
+  return {
+    due: waiting.filter((move, index) => last.get(move.instanceId) === index && move.to.kind !== "boost"),
+    waiting: waiting.filter((move, index) => index > (last.get(move.instanceId) ?? -1)),
+  };
+}
+
 /** What a card could fly as on a table of loose cards. */
 export interface LooseLook {
   /** Its scan, or null for a card that has none. */
@@ -195,45 +220,33 @@ const FACEDOWN_ZONES = new Set<ZoneId["kind"]>([
   "tucked",
 ]);
 
-/** Where an encounter card nobody has turned over comes from. */
-const UNREVEALED = new Set<ZoneId["kind"]>(["encounterDeck", "scenarioDeck", "dealtEncounter"]);
 const IN_PLAY = new Set<ZoneId["kind"]>(["playArea", "villainArea"]);
 const BEATEN_TO = new Set<ZoneId["kind"]>(["discard", "encounterDiscard", "victoryDisplay"]);
 
 /**
  * The travels of a table of loose cards (#659), each a real card, or its back where it has no scan. A boost card leaving
- * is left to its spotlight when one will show it. While the villain phase replays, what its own motion flies is left to
- * it (the cards dealt, the characters defeated), and so is whatever came off the encounter deck in this command: a
- * flight ahead of the rail would name what is still to be turned over.
+ * is left to its spotlight when one will show it, and while the villain phase replays, a character defeated to the
+ * phase's own motion.
  */
 export function looseTravels(
   events: readonly GameEvent[],
   travels: readonly Travel[],
   lookOf: (instanceId: InstanceId) => LooseLook,
-  table: { readonly seat: string; readonly replaying: boolean; readonly spotlit: boolean },
+  table: {
+    readonly seat: string;
+    readonly replaying: boolean;
+    readonly spotlit: (instanceId: InstanceId) => boolean;
+  },
 ): readonly Travel[] {
-  const drawnFromHidden = new Set(
-    events.flatMap((event) =>
-      event.type === "cardMoved" && UNREVEALED.has(event.from.kind) && lookOf(event.instanceId).encounter
-        ? [event.instanceId]
-        : [],
-    ),
-  );
   return travels.flatMap((travel) => {
     const event = events[Number(travel.id.slice("travel-".length))];
     if (event?.type !== "cardMoved") return [];
     const { from, to } = event;
-    if (from.kind === "boost" && table.spotlit) return [];
+    if (from.kind === "boost" && table.spotlit(travel.instanceId)) return [];
     const look = lookOf(travel.instanceId);
-    const beaten = look.character && IN_PLAY.has(from.kind) && BEATEN_TO.has(to.kind);
-    if (table.replaying && (drawnFromHidden.has(travel.instanceId) || beaten)) return [];
+    if (table.replaying && look.character && IN_PLAY.has(from.kind) && BEATEN_TO.has(to.kind)) return [];
     const facedown =
-      travel.draw ||
-      look.facedown ||
-      FACEDOWN_ZONES.has(to.kind) ||
-      (to.kind === "hand" && to.playerId !== table.seat) ||
-      // A boost card the rail has still to turn over.
-      (table.replaying && from.kind === "boost");
+      travel.draw || look.facedown || FACEDOWN_ZONES.has(to.kind) || (to.kind === "hand" && to.playerId !== table.seat);
     const picture = facedown ? look.back : (look.face ?? look.back);
     return [{ ...travel, picture, spare: look.back }];
   });

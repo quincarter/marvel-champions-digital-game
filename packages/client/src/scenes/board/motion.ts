@@ -17,6 +17,7 @@ import {
   type PlayerId,
   type ZoneId,
   getInstance,
+  locateCard,
 } from "@mc/engine";
 import { artFor, CARD_BACKS, defaultFaceFor, type ArtSource } from "../../art/art-source.js";
 import { cardArt, drawArt } from "../../art/card-art.js";
@@ -128,6 +129,7 @@ import {
   DRAW_SPREAD_MAX_MS,
   handArrivalsFrom,
   looseTravels,
+  releaseMoves,
   travelsFrom,
   type LooseLook,
   type Travel,
@@ -211,6 +213,9 @@ export class BoardMotion {
    * cleared by `startTravels`.
    */
   #pendingMoves: readonly GameEvent[] = [];
+  /** The last command's events nothing else shows (`land`), and the villain phase's moves waiting for their beat. */
+  #untold: ReadonlySet<GameEvent> = new Set();
+  #waiting: readonly Extract<GameEvent, { type: "cardMoved" }>[] = [];
   /**
    * Hand cards whose ghost has not landed yet, by when it does: their slot stays empty until then (`isArriving`), so a
    * drawn card is seen to come from the deck rather than to be there already. Set when the command lands, before the
@@ -467,6 +472,7 @@ export class BoardMotion {
   reset(): void {
     this.#beats = [];
     this.#pendingMoves = [];
+    this.#waiting = [];
     this.#travels = [];
     this.#arriving.clear();
     this.#banners = [];
@@ -504,6 +510,7 @@ export class BoardMotion {
   seat(): void {
     this.#beats = [];
     this.#pendingMoves = [];
+    this.#waiting = [];
     this.#travels = [];
     this.#arriving.clear();
     this.loose.reset();
@@ -862,6 +869,7 @@ export class BoardMotion {
         ),
     );
     this.#holdDrawnCards(events, now);
+    this.#untold = new Set(untold);
     this.queueMills(events);
 
     const transition = phaseTransitionFrom(events);
@@ -914,6 +922,44 @@ export class BoardMotion {
   dropTravels(ids: ReadonlySet<InstanceId>): void {
     this.#pendingMoves = this.#pendingMoves.filter((event) => event.type !== "cardMoved" || !ids.has(event.instanceId));
     this.#travels = this.#travels.filter((entry) => !ids.has(entry.travel.instanceId));
+    this.#waiting = this.#waiting.filter((move) => !ids.has(move.instanceId));
+  }
+
+  /** Whether a villain phase's move still waits for its beat. */
+  get hasWaitingMoves(): boolean {
+    return this.#waiting.length > 0;
+  }
+
+  /** The phase was closed: what still waited is already where it lies. */
+  forgetWaitingMoves(): void {
+    this.#waiting = [];
+  }
+
+  /**
+   * The moves to fly on this draw. While the table is `behind` the engine, what the phase tells waits until the table
+   * drawn shows it (`zoneNow`, null while the table to hold is not up yet); once it has caught up, what waited flies.
+   */
+  #movesDue(behind: { readonly zoneNow: ((id: InstanceId) => ZoneId | null) | null } | null): readonly GameEvent[] {
+    const pending = this.#pendingMoves;
+    this.#pendingMoves = [];
+    if (!behind && this.#waiting.length === 0) return pending;
+    const now: GameEvent[] = [];
+    for (const event of pending) {
+      if (event.type !== "cardMoved" || !behind || this.#untold.has(event)) now.push(event);
+      else {
+        this.#waiting = [...this.#waiting, event];
+        // Its hand slot is not held for a flight that is still to come.
+        if (this.#arriving.delete(event.instanceId)) this.#wakeNow = true;
+      }
+    }
+    const live = appSession().store.state.game;
+    const zoneNow = behind ? behind.zoneNow : live ? (id: InstanceId) => locateCard(live, id) : null;
+    if (!zoneNow) return now;
+    const { due, waiting } = releaseMoves(this.#waiting, zoneNow);
+    this.#waiting = behind ? waiting : [];
+    const at = this.#scene.time.now;
+    for (const move of due) if (move.to.kind === "hand") this.#arriving.set(move.instanceId, at);
+    return [...now, ...due];
   }
 
   /** The status pip/tag at `instanceId` for `status`, if it was just given and is still within its stamp window. */
@@ -1386,15 +1432,23 @@ export class BoardMotion {
     previous: BoardFrame,
     current: BoardFrame,
     layout: BoardLayout,
-    { replaying = false, spotlit = false }: { replaying?: boolean; spotlit?: boolean } = {},
+    {
+      replaying = false,
+      spotlit = () => false,
+      behind = null,
+    }: {
+      replaying?: boolean;
+      spotlit?: (instanceId: InstanceId) => boolean;
+      behind?: { readonly zoneNow: ((id: InstanceId) => ZoneId | null) | null } | null;
+    } = {},
   ): void {
     // While the old table is still shown, what moved has nowhere new to land yet.
-    if (this.#pendingMoves.length === 0 || this.loose.holding) return;
+    if ((this.#pendingMoves.length === 0 && this.#waiting.length === 0) || this.loose.holding) return;
     // A card picked and discarded has a longer way of its own on a table of loose cards.
-    const events = this.#pendingMoves.filter(
+    const events = this.#movesDue(behind).filter(
       (event) => !(layout.looseCards && event.type === "cardMoved" && this.#tables.chosen.has(event.instanceId)),
     );
-    this.#pendingMoves = [];
+    if (events.length === 0) return;
 
     const perspectiveId = appSession().store.state.perspectiveId;
     if (perspectiveId === null) return;
