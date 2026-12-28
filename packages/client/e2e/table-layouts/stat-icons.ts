@@ -153,5 +153,5 @@ export async function expectTilesInSight(page: Page, hand: readonly string[]): P
       expect(over, `${tile.name} on card ${index} is clear of the tags`).toEqual([]);
     }
   }
-  expect(seen, "cards in sight").toBeGreaterThan(2);
+  expect(seen, "cards in sight").toBeGreaterThan(4);
 }
