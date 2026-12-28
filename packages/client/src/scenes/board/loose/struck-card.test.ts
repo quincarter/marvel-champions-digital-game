@@ -1,7 +1,7 @@
 import type { InstanceId } from "@mc/engine";
 import { describe, expect, it, vi } from "vitest";
 import type { BoardDrawContext } from "../context.js";
-import { flashStruck, shakeStruck } from "./struck-card.js";
+import { flashStruck, shakeStruck, strikeStack } from "./struck-card.js";
 
 vi.mock("phaser", () => ({ default: {} }));
 vi.mock("../../../ui/card-frame.js", () => ({ fillCardShape: () => undefined }));
@@ -63,6 +63,25 @@ describe("a card drawn as it takes a hit", () => {
       shakeStruck(ctx, id, 0);
       flashStruck(ctx, id, { x: 0, y: 0, width: 100, height: 140 });
       expect(tweens).toEqual([]);
+    }
+  });
+});
+
+describe("a hit under a stack's top card", () => {
+  const front = "front" as InstanceId;
+  const rect = { x: 0, y: 0, width: 100, height: 140 };
+
+  it("shakes and flashes the stack, unless the top card takes a hit of its own", () => {
+    for (const [hit, tweens] of [
+      [[id], 2],
+      [[id, front], 0],
+      [[], 0],
+    ] as const) {
+      const made = table(0);
+      (made.ctx.motion as { struckAt: (card: InstanceId) => number | null }).struckAt = (card) =>
+        (hit as readonly InstanceId[]).includes(card) ? 0 : null;
+      strikeStack(made.ctx, front, [id], rect, 0);
+      expect(made.tweens).toHaveLength(tweens);
     }
   });
 });

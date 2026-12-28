@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { GameEvent, InstanceId, PlayerId } from "@mc/engine";
 import { handLandsAt, pileLandsAt, planLooseMotion, type MotionCard } from "./loose-motion.js";
-import { aimAt, EVENT_HIT_MS, SPEND_MS, spendPose, throwPoses, type EventThrow } from "./loose-throw.js";
+import {
+  aimAt,
+  beatenPose,
+  EVENT_HIT_MS,
+  shownDrop,
+  shownRise,
+  SPEND_MS,
+  spendPose,
+  throwPoses,
+  type EventThrow,
+} from "./loose-throw.js";
 
 const p1 = "p1" as PlayerId;
 
@@ -106,5 +116,20 @@ describe("the hand's places", () => {
     const plan = played(["a", "b"]);
     expect(handLandsAt(plan.acts, plan.leftHand)).toBe(2590);
     expect(plan.endAt).toBeGreaterThanOrEqual(2590 + 320);
+  });
+});
+
+describe("cards on their way to a pile", () => {
+  it("lifts a defeated card, leaning and barely grown, waits, then drops it", () => {
+    expect(beatenPose(170, 650, false)).toMatchObject({ up: 24, scale: 1.06, angle: -5, drop: 0 });
+    expect(beatenPose(228, 650, true)).toMatchObject({ up: 8, drop: 0 });
+    expect(beatenPose(650, 650, false)).toMatchObject({ drop: 1 });
+    expect(beatenPose(650, 650, false).angle).toBeCloseTo(0);
+  });
+
+  it("brings a shown discard up fast and drops it away late", () => {
+    expect(shownRise(0.5)).toBeGreaterThan(0.85);
+    expect(shownDrop(0.5)).toBeLessThan(0.2);
+    expect([shownRise(1), shownDrop(1)]).toEqual([1, 1]);
   });
 });

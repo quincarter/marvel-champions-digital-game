@@ -44,3 +44,18 @@ export function flashStruck(ctx: BoardDrawContext, id: InstanceId, rect: Rect): 
   const flash = struckFlash(ctx.scene, rect);
   play(ctx, flash, at, STRUCK_FLASH_MS, (ms) => flash.setAlpha(struckFlashAlpha(ms)));
 }
+
+/** A hit on a card under a stack's top one shows on the stack, drawn since `firstDrawn` at `rect`. */
+export function strikeStack(
+  ctx: BoardDrawContext,
+  front: InstanceId,
+  under: readonly InstanceId[],
+  rect: Rect,
+  firstDrawn: number,
+): void {
+  if (!ctx.looseCards || ctx.motion.struckAt(front) !== null) return;
+  const covered = under.find((id) => ctx.motion.struckAt(id) !== null);
+  if (covered === undefined) return;
+  shakeStruck(ctx, covered, firstDrawn);
+  flashStruck(ctx, covered, rect);
+}

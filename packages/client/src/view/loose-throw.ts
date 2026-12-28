@@ -132,3 +132,27 @@ export function spendPose(
     alpha: 1,
   };
 }
+
+/** A card chosen to be discarded comes up and drops away on the curves of one held up. */
+export const SHOWN_RISE_MS = 450;
+export const shownRise = cubicBezier(0.2, 0.8, 0.3, 1);
+export const shownDrop = cubicBezier(0.6, 0, 0.8, 0.4);
+
+/** A defeated card lifts and leans, waits a moment, then drops. */
+const BEATEN = { liftMs: 170, waitMs: 58, liftPx: { wide: 24, phone: 8 }, lean: -5, grown: 1.06 };
+const BEATEN_MOVE = cubicBezier(0.4, 0, 0.3, 1);
+
+/** How a defeated card stands `ms` after it starts to lift, of `length` to its pile. */
+export function beatenPose(ms: number, length: number, phone: boolean) {
+  const rise = BEATEN_MOVE(clampedProgress(ms, BEATEN.liftMs));
+  const fall = BEATEN.liftMs + BEATEN.waitMs;
+  const drop = BEATEN_MOVE(clampedProgress(ms - fall, length - fall));
+  return {
+    rise,
+    drop,
+    /** How far above its place it lifts. */
+    up: phone ? BEATEN.liftPx.phone : BEATEN.liftPx.wide,
+    scale: lerp(1, BEATEN.grown, rise),
+    angle: BEATEN.lean * rise * (1 - drop),
+  };
+}

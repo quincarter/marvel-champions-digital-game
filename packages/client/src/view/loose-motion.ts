@@ -171,7 +171,7 @@ const PRELUDE_MS = EVENT_RISE_MS + 380;
 const DEFEAT_AFTER_HIT = 620;
 const DEFEAT_AFTER_DROP = 900 - DROPPED.hit;
 const DEFEAT_MS = 650;
-const DEFEAT_LANDS = 590;
+const DEFEAT_LANDS = 650;
 /** How long a number stands under reduced motion, where it only fades. */
 const STILL_BURST_MS = 900;
 /** The next actor starts this long after the one before has hit. */
