@@ -196,13 +196,14 @@ export {
   outstandingForcedActions,
   doubledPaymentSource,
   paymentFor,
+  paymentSourceWith,
   sizedAtX,
   tryPayment,
   type OutstandingForcedAction,
 } from "./legal.js";
 
 /** What a card costs right now vs. what is printed on it, and the cards moving the price (Steve Rogers' Living Legend). */
-export type { PlayCost, PlayCostContribution } from "./actions.js";
+export type { CardSetPick, PlayCost, PlayCostContribution } from "./actions.js";
 export {
   PAID_FOR_SLOT,
   PRINTED_X_VAR,
