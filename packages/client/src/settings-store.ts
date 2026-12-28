@@ -76,6 +76,7 @@ const BOOLEAN_FIELDS = [
   "nemesisModularSets",
   "allowManualAdjust",
   "notOfferedNotices",
+  "handCardNotes",
   "lossCallouts",
   "battleBanter",
   "missionCard",

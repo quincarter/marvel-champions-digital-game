@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { settle, waitFor } from "./helpers.js";
+import { focusRect, settle, waitFor } from "./helpers.js";
 import { openApp } from "./wave6-helpers-b.js";
 import { boardUp } from "./x-men-helpers.js";
 
@@ -26,7 +26,9 @@ const focusedKey = (page: Page): Promise<string | null> =>
     (window as unknown as { __mcBoardDebug: { focusedKey(): string | null } }).__mcBoardDebug.focusedKey(),
   );
 
-test("the focus ring on a hand card stays under its tag, and NOTHING TO HEAL fits one line", async ({ page }) => {
+test("the focus ring on a hand card stays under its tag, and NOTHING TO HEAL fits one line, and the notes switch off", async ({
+  page,
+}) => {
   test.setTimeout(120_000);
   await openApp(page);
   const healCards = await page.evaluate(async () => {
@@ -124,4 +126,19 @@ test("the focus ring on a hand card stays under its tag, and NOTHING TO HEAL fit
   expect(healTags, "both copies carry the tag").toHaveLength(2);
   // Both e2e viewports (390 and 1440 wide) have room for it on one line.
   for (const lines of healTags) expect(lines).toHaveLength(1);
+
+  // "Notes on hand cards" off in Settings takes the notes away and leaves the cards; on again brings them back (#659).
+  const notes = async (on: boolean): Promise<void> => {
+    await page.evaluate(async (handCardNotes) => {
+      const { appSession } = (await import("/src/session.ts")) as unknown as { appSession: () => { settings: object } };
+      const session = appSession();
+      session.settings = { ...session.settings, handCardNotes };
+    }, on);
+    await settle(page);
+  };
+  await notes(false);
+  await waitFor(async () => ((await tagOrder(page)).tags.length === 0 ? true : null), "the notes are gone", 10_000);
+  expect(await focusRect(page, target), "the card is still in hand").not.toBeNull();
+  await notes(true);
+  await waitFor(async () => ((await tagOrder(page)).tags.length >= 2 ? true : null), "the notes are back", 10_000);
 });
