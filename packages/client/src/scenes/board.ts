@@ -25,6 +25,7 @@
 
 import { cardsChangedBetween, cardsTouchedBy } from "../view/cards-touched.js";
 import { focusOnTop } from "../view/loose-play-stacks.js";
+import { isHitSound } from "../view/motion-sounds.js";
 import { onlySent } from "../view/motion-picture-rules.js";
 import {
   boardQuestion,
@@ -220,7 +221,7 @@ import type { ThemeButtonScene } from "./theme-button.js";
 import { themeSlotBeside } from "../view/theme-button.js";
 import { shownThemeButton } from "../ui/theme-slot.js";
 import { languageSlotBeside } from "../view/language-button.js";
-import { tableSoundsOf, type CardSoundInfo } from "../view/sound-effects.js";
+import { cardsSounded, tableSoundsOf, type CardSoundInfo } from "../view/sound-effects.js";
 import { HoverPreview, isMousePointer } from "../ui/card-hover-preview.js";
 import { hoverArea } from "../view/card-hover.js";
 import { zoomCardOf } from "../view/inspect-hold.js";
@@ -1086,6 +1087,8 @@ export class BoardScene extends Phaser.Scene {
       if (currentTableLayout() !== opened && this.#model && this.scene.isActive()) this.#redrawLaidOut();
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.#swap.stop());
+    this.#motion.loose.onCue = ({ name }) =>
+      isHitSound(name) ? appSession().music?.playEffect(name) : appSession().music?.playAnimationSound(name);
     this.#swap.onCue = (sound) => appSession().music?.playAnimationSound(sound) ?? (() => {});
     // Loaded ahead, because a sound still on its way when its moment comes stays silent.
     if (tableViewOffered()) appSession().music?.prepareAnimationSounds();
@@ -1912,12 +1915,6 @@ export class BoardScene extends Phaser.Scene {
     // or a resumed game's past plays nothing.
     const trail = state.commandTrail;
     const played = this.#soundTrail >= 0 ? trail.slice(this.#soundTrail) : [];
-    if (played.length > 0) {
-      const game = state.game;
-      appSession().music?.playEffects(
-        tableSoundsOf(played, soundInfoOfCard, (command) => cardOf(game, command.cardInstanceId)?.name ?? null),
-      );
-    }
     this.#soundTrail = trail.length;
     const replay = this.#replay;
     // Rock, Paper, Scissors, as a versus scene (#1655). Off the trail, not `forward` below: only the command names the
@@ -2103,6 +2100,18 @@ export class BoardScene extends Phaser.Scene {
       this.#controller.reset();
     }
 
+    // Once the command's motion is planned: it plays what it shows itself. A teammate's command comes with its trail.
+    if (played.length > 0) {
+      const game = state.game;
+      const effects = tableSoundsOf(
+        played,
+        soundInfoOfCard,
+        (command) => cardOf(game, command.cardInstanceId)?.name ?? null,
+      );
+      const cards = cardsSounded(played.flatMap((entry) => entry.events));
+      const answers = played.every((entry) => entry.command?.type === "resolveChoice");
+      appSession().music?.playEffects(this.#motion.loose.share(effects, cards, answers));
+    }
     this.#model = this.#modelOf(state);
     // A looked-at seat (`peekSeat`) is read-only: the acting seat's legal moves light nothing on its side of the table.
     this.#marks =
