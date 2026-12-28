@@ -3812,6 +3812,7 @@ export class BoardScene extends Phaser.Scene {
     const announces = !this.#choiceOpen && !this.#motion.loose.awaited && !this.scene.isActive(SCENES.villainPhase);
     const banner = announces ? this.#motion.banner() : null;
     const moving = this.#motion.tableChanges.drawHandOvers({ ...changeView, visible: visible && banner !== "up" });
+    this.#motion.tableChanges.chosen.draw({ ...changeView, visible: visible && banner === null });
     const revealUp = this.#motion.tableChanges.drawReveal(
       { x: layout.tableWindow.x, y: 0, width: layout.tableWindow.width, height },
       { ...changeView, visible: visible && banner === null },

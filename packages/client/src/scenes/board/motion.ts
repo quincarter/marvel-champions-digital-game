@@ -820,7 +820,7 @@ export class BoardMotion {
     const now = landedAt + (plan?.releaseAt ?? 0);
     this.#due = plan && plan.releaseAt > 0 ? now : null;
     if (game) this.#loss.land(events, game);
-    if (game) this.#tables.land(events, game);
+    if (game) this.#tables.land(events, game, plan?.flown);
     this.#beats = beatsFrom(untold)
       .filter((beat) => !plan?.burst.has(beat.anchor) && !plan?.flown.has(beat.anchor))
       .map((beat) => ({ beat, startedAt: now }));
@@ -1337,7 +1337,10 @@ export class BoardMotion {
   startTravels(previous: BoardFrame, current: BoardFrame, layout: BoardLayout): void {
     // While the old table is still shown, what moved has nowhere new to land yet.
     if (this.#pendingMoves.length === 0 || this.loose.holding) return;
-    const events = this.#pendingMoves;
+    // A card picked and discarded has a longer way of its own on a table of loose cards.
+    const events = this.#pendingMoves.filter(
+      (event) => !(layout.looseCards && event.type === "cardMoved" && this.#tables.chosen.has(event.instanceId)),
+    );
     this.#pendingMoves = [];
 
     const perspectiveId = appSession().store.state.perspectiveId;

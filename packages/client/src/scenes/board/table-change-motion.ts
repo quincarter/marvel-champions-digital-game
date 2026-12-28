@@ -43,6 +43,7 @@ import { REMOVED_MORE_W, removedRow } from "../../view/removed-strip.js";
 import { replayCovers } from "../../view/replay-cover.js";
 import { SCENES } from "../keys.js";
 import type { PileViewData } from "../pile-view.js";
+import { ChosenDiscardMotion } from "./chosen-discard-motion.js";
 import type { BoardFrame } from "./context.js";
 
 /** The hand-over's flight: much longer than a chip's travel (`motion.cardMoveMs`), so the card can be read. */
@@ -80,8 +81,12 @@ export class TableChangeMotion {
   #lastHandOver: { instanceId: InstanceId; from: InstanceId; to: InstanceId } | null = null;
   #lastRemoved: { instanceIds: readonly InstanceId[]; zone: RemovalZone } | null = null;
 
+  /** A picked card in play being discarded (`chosen-discard-motion.ts`). */
+  readonly chosen: ChosenDiscardMotion;
+
   constructor(scene: Phaser.Scene) {
     this.#scene = scene;
+    this.chosen = new ChosenDiscardMotion(scene);
   }
 
   get lastHandOver(): { instanceId: InstanceId; from: InstanceId; to: InstanceId } | null {
@@ -97,6 +102,7 @@ export class TableChangeMotion {
     this.#watch = FRESH_WATCH;
     this.#quiet.clear();
     this.#moments.clear();
+    this.chosen.clear();
     this.#lastHandOver = null;
     this.#lastRemoved = null;
     this.#clearDrawn();
@@ -112,7 +118,8 @@ export class TableChangeMotion {
   }
 
   /** Takes in a command's events: which of the cards they remove get no reveal (`quietRemovalsOf`). */
-  land(events: readonly GameEvent[], game: GameState): void {
+  land(events: readonly GameEvent[], game: GameState, flown: ReadonlySet<InstanceId> = new Set()): void {
+    this.chosen.land(events, flown);
     for (const id of quietRemovalsOf(events, game)) this.#quiet.add(id);
   }
 
