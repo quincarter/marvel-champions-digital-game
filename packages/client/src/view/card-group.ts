@@ -6,7 +6,7 @@
  * follows from the room alone. Rules: MC-digital-design, `table-layouts/crowded-areas.md`.
  */
 
-import { type Rect } from "./layout.js";
+import { CARD_ASPECT, type Rect } from "./layout.js";
 import { everyTile, openFan } from "./stack-fan.js";
 
 /** How a card is drawn: the whole printed card, a cut of its picture, or a strip just wide enough for its numbers. */
@@ -262,17 +262,27 @@ export function besideOwner(
 }
 
 export const SCHEME_ASPECT = 1.43;
+/** The main scheme's share of a low row too narrow to halve. */
+const LOW_MAIN_SHARE = 0.36;
 /** A place this wide has the side schemes beside the main one, not under it. */
 const SCHEMES_BESIDE = 500;
 
 /** The main schemes and the place of the side schemes, under them or, where there is the width, beside them. */
 export function schemesPlaces(
   area: Rect,
-  { mains, sides, sidesOpen, small }: { mains: number; sides: number; sidesOpen: boolean; small: boolean },
+  {
+    mains,
+    sides,
+    sidesOpen,
+    small,
+    low = false,
+  }: { mains: number; sides: number; sidesOpen: boolean; small: boolean; low?: boolean },
 ): { readonly mains: readonly Rect[]; readonly sides: Rect | null } {
   const landscape = SCHEME_ASPECT;
-  if (sides > 0 && !sidesOpen && area.width >= SCHEMES_BESIDE) {
-    const width = Math.round(Math.min((area.width - GROUP_GAP * 2) / 2, area.height * landscape));
+  if (sides > 0 && !sidesOpen && (low || area.width >= SCHEMES_BESIDE)) {
+    // Narrower than that the side schemes need the larger part, so their strips keep their threat.
+    const share = area.width >= SCHEMES_BESIDE ? 0.5 : LOW_MAIN_SHARE;
+    const width = Math.round(Math.min((area.width - GROUP_GAP * 2) * share, area.height * landscape));
     const height = Math.round(Math.min(width / landscape, (area.height - GROUP_GAP * (mains - 1)) / mains));
     const x = area.x + width + GROUP_GAP * 2;
     return {
@@ -322,6 +332,8 @@ export function gearPlaces<Group extends string>(
   groups: readonly { readonly group: Group; readonly count: number }[],
   opened: Group | null,
   first: readonly Group[],
+  /** The first group lies whole while the others of its row keep room to stack: its cards' least width. */
+  whole?: number,
 ): readonly GearPlace<Group>[] {
   const open = groups.find(({ group }) => group === opened);
   if (open) {
@@ -344,12 +356,40 @@ export function gearPlaces<Group extends string>(
   return rows.flatMap((row, at) => {
     // Each as wide as its cards ask for, and its heading.
     const weight = row.reduce((total, { count }) => total + count + 0.6, 0);
+    const across = area.width - GEAR_GAP * (row.length - 1);
+    const widths = row.map(({ count }) => (across * (count + 0.6)) / weight);
+    const granted = whole === undefined ? null : grantWhole(row, widths, height, whole);
     let x = area.x;
-    return row.map(({ group, count }) => {
-      const width = ((area.width - GEAR_GAP * (row.length - 1)) * (count + 0.6)) / weight;
+    return row.map(({ group, count }, index) => {
+      const width = granted?.[index] ?? (across * (count + 0.6)) / weight;
       const rect: Rect = { x, y: area.y + at * (height + GEAR_GAP), width, height };
       x += width + GEAR_GAP;
       return { group, rect };
     });
   });
+}
+
+/** A heading read beside its cards, and what a stack needs at the least. */
+const HEADING_ACROSS = 30;
+const stackLeast = (count: number): number => HEADING_ACROSS + STRIP.plain.front + STRIP.plain.least * (count - 1);
+
+/**
+ * The row's widths with its first group wide enough to lie whole, the rest sharing what is left; null where it already
+ * is, where the row is too low for that, or where the rest could not even stack.
+ */
+function grantWhole(
+  row: readonly { readonly count: number }[],
+  widths: readonly number[],
+  height: number,
+  card: number,
+): readonly number[] | null {
+  const [lead, ...rest] = row;
+  if (!lead || rest.length === 0 || height * CARD_ASPECT < card) return null;
+  const wanted = HEADING_ACROSS + lead.count * card + GROUP_GAP * (lead.count - 1);
+  const more = wanted - widths[0]!;
+  if (more <= 0) return null;
+  const others = widths.slice(1).reduce((total, width) => total + width, 0);
+  const shrunk = widths.slice(1).map((width) => width - (more * width) / others);
+  if (shrunk.some((width, index) => width < stackLeast(rest[index]!.count))) return null;
+  return [wanted, ...shrunk];
 }

@@ -26,6 +26,7 @@ import type { PlacedZones, PlaceInput, TableLayout } from "../table-layout.js";
 import { edgeRoom, faceCard, footPeek, sideCard } from "./face-off-card.js";
 import { enterFaceOff } from "./face-off-entrance.js";
 import { drawFaceOffField } from "./face-off-field.js";
+import { opensGroups, villainRowOf, villainRows } from "./face-off-groups.js";
 import { setFaceOffField } from "./face-off-setting.js";
 import { smallZones } from "./phone-zones.js";
 
@@ -143,15 +144,21 @@ function facingZones(input: PlaceInput): PlacedZones {
   const rowsTop = top + gap;
   const rows = windowBottom - gap - rowsTop - gap * 2;
   const chips = options.neutralArea ? CHIP_ROW : 0;
-  const schemes = clamp(clamp(64, rows - ROWS_UNDER_SCHEMES, SCHEMES_MIN_HEIGHT), rows * 0.17, 190) + chips;
-  const evenRow = Math.round((rows - schemes) * 0.5);
+  const restSchemes = clamp(clamp(64, rows - ROWS_UNDER_SCHEMES, SCHEMES_MIN_HEIGHT), rows * 0.17, 190) + chips;
+  const evenRow = Math.round((rows - restSchemes) * 0.5);
   const pileWidth = clamp(64, fieldWidth * 0.11, 140);
   const playWidth = rowWidth - pileWidth - gap;
   // Only where two rows come of it: larger cards need more height than this.
-  const underRows = rows - schemes - TWO_ROWS;
+  const underRows = rows - restSchemes - TWO_ROWS;
   const spares = underRows >= ENEMY_ROW_KEEP && playWidth >= TWO_ROWS_WIDTH && scaleOf(options) <= 1;
-  const enemyRow = spares ? Math.min(evenRow, underRows) : evenRow;
-  const playerRow = rows - schemes - enemyRow;
+  const restEnemies = spares ? Math.min(evenRow, underRows) : evenRow;
+  const playerRow = rows - restSchemes - restEnemies;
+  // A group of the villain's that is out takes height from the villain's other row, never from yours.
+  const open = opensGroups(options) ? villainRowOf(options.openGroup?.group ?? null) : null;
+  const { schemes, enemies: enemyRow } = villainRows({ schemes: restSchemes, enemies: restEnemies }, open, {
+    rows,
+    chips,
+  });
   const enemyTop = rowsTop + schemes + gap;
   const playerTop = enemyTop + enemyRow + gap;
 
@@ -220,6 +227,8 @@ function facingZones(input: PlaceInput): PlacedZones {
     contentHeight: tableWindow.height,
     looseCards: true,
     sides,
+    cardGroups: { opens: opensGroups(options) },
+    minions: { choice: options.minionLayout ?? "auto", compact: false },
     schemesAcross: true,
     teamStacked: true,
     // At the top of the field, so no face goes under a warning.
@@ -346,6 +355,13 @@ function uprightZones(input: PlaceInput): PlacedZones {
     playSheet: { x: area.x, y: sheetTop, width: area.width, height: bottom - sheetTop },
     looseCards: true,
     schemesAcross: true,
+    // A wide table squeezed by what is docked beside it keeps its crowded cards in groups.
+    ...(formFactor === "tabletPortrait"
+      ? {}
+      : {
+          cardGroups: { opens: opensGroups(options) },
+          minions: { choice: options.minionLayout ?? "auto", compact: false },
+        }),
     // Over the row of buttons, from edge to edge.
     ...(options.replay || options.replayBar ? {} : { prompt: actionBar }),
     sides: {

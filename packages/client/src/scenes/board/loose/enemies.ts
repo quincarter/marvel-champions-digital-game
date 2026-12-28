@@ -73,7 +73,13 @@ export function drawLooseEnemies(
   const block = settled
     ? attachedBlock(attached.length, { ...row, rect: settled }, zone)
     : attachedBlock(attached.length, { ...row, rect: zone, ...(standard ? { standard } : {}) });
-  const rect = block?.rest ?? zone;
+  // On a table of groups what is attached to him is a group too: opened, it takes the larger part of the row.
+  const theirs = ctx.cardGroups !== undefined && attached.length > 0 ? model.villain : null;
+  const theirsOut = theirs !== null && ctx.stacks.opened === "attached";
+  const theirWidth = Math.round(zone.width * ATTACHED_OUT);
+  const rect = theirsOut
+    ? { ...zone, x: zone.x + theirWidth + ATTACHED_GAP, width: zone.width - theirWidth - ATTACHED_GAP }
+    : (block?.rest ?? zone);
   // Nobody to say anything about: neither a villain of his own side nor another one here.
   const noVillain = villainAside ? !model.villain && others.length === 0 : active === null;
   // His attachments fan out beside him, in the part of his spot his card leaves.
@@ -126,7 +132,9 @@ export function drawLooseEnemies(
     const spot = own ?? rect;
     ctx.scene.add.text(spot.x + 8, spot.y + 2, t("board.noVillain"), textStyle(typeRole.label, surface.paper.hex, 0.8));
   }
-  if (block && model.villain) drawAttached(ctx, block, model.villain);
+  if (theirsOut) drawAttachedFan(ctx, { ...zone, width: theirWidth }, theirs);
+  else if (block && theirs) drawAttachedFan(ctx, blockArea(block), theirs);
+  else if (block && model.villain) drawAttached(ctx, block, model.villain);
   others.forEach((other, index) => drawOtherVillain(ctx, layout.others[index]!, other));
   model.environments.forEach((environment, index) => {
     const slot = layout.environments[index]!;
@@ -146,6 +154,21 @@ function drawGroupedVillain(ctx: BoardDrawContext, card: Rect, active: Character
   const held = ctx.stacks.opened === "attached" ? undefined : heldBy(ctx, active);
   if (held) drawHeld(ctx, { id, held }, card, card, "whole");
   slidesAs(ctx.scene, from, id);
+}
+
+/** The share of the villain's row his own attachments take once opened, and the gap after them. */
+const ATTACHED_OUT = 0.6;
+const ATTACHED_GAP = 12;
+
+/** The place `attachedBlock` gave the attached cards, its caption included. */
+function blockArea({ caption, cards }: AttachedBlock): Rect {
+  const last = cards.at(-1)!;
+  return {
+    x: caption.x,
+    y: caption.y,
+    width: caption.width,
+    height: last.y + last.height - caption.y,
+  };
 }
 
 /** What is attached to `host`, fanned out in `area`. */
