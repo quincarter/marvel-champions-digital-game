@@ -32,7 +32,7 @@ import type { LargeSchemeShape } from "../../view/scheme-list-layout.js";
 import type { ThreatMeterStyle } from "../../settings.js";
 import type { CharacterPanel, SchemePanel } from "../../view/board-model.js";
 import type { RowDrag } from "../../view/hand-scroll.js";
-import type { StackState } from "../../view/stack-state.js";
+import type { StackGroup, StackState } from "../../view/stack-state.js";
 import type { PlayAreaScroll } from "../../view/play-area-row.js";
 import type { BoardMotion } from "./motion.js";
 import type { TeamUpRole } from "../../view/team-up-model.js";
@@ -400,6 +400,10 @@ export interface BoardDrawContext {
   inspect(id: InstanceId, siblings?: readonly InstanceId[]): void;
   /** A group heading or tile of the loose cards' play area was pressed: every card in play, large. */
   openPlaySheet?(group: PlayGroup): void;
+  /** Opens a stack out into its own row, or closes it; absent where the table has no room for that. */
+  toggleGroup?(group: StackGroup): void;
+  /** The group opened out, and where. */
+  readonly opened?: BoardLayout["opened"];
   /** Fans a pile out (`scenes/pile-view.ts`): every card in it, most recent first. */
   openPile(name: string, ids: readonly InstanceId[]): void;
   /** Fans a scenario area out in the same overlay, newest first and marked with whose each card is. */

@@ -4,19 +4,25 @@
  * keyboard or pad does so by coming to it.
  */
 
+import type Phaser from "phaser";
 import type { InstanceId } from "@mc/engine";
 import type { ArtSource } from "../../../art/art-source.js";
-import { signal, surface } from "../../../tokens.js";
+import { t } from "../../../i18n/translate.js";
+import { signal, surface, typeRole } from "../../../tokens.js";
 import { fillCardShape, strokeCardShape } from "../../../ui/card-frame.js";
 import { bindDragSurface } from "../../../ui/hold-target.js";
+import { onTap } from "../../../ui/tap.js";
+import { textStyle } from "../../../ui/theme.js";
+import { fitText } from "../../../ui/widgets.js";
 import type { RowDrag } from "../../../view/hand-scroll.js";
 import type { Rect } from "../../../view/layout.js";
-import { backToFront, closedStack, everyTile, Thumb, type StackKind } from "../../../view/stack-fan.js";
+import { backToFront, closedStack, everyTile, openFan, Thumb, type StackKind } from "../../../view/stack-fan.js";
 import type { StackGroup } from "../../../view/stack-state.js";
 import type { TileRows } from "../../../view/tile-rows.js";
 import type { BoardDrawContext } from "../context.js";
 import { focusKey, tileDim } from "../selection.js";
-import { slidesAs } from "../slide-tag.js";
+import { nameForSlide, slidesAs } from "../slide-tag.js";
+import { clipFan } from "./hand-fan.js";
 import { drawTileArt } from "./tiles/tile-parts.js";
 
 export interface StackedCard {
@@ -28,6 +34,26 @@ export interface StackedCard {
    */
   readonly paintStrip?: (ctx: BoardDrawContext, rect: Rect, shown: Rect) => void;
 }
+
+/** One of an opened group's cards, painted whole. */
+export interface WholeCard {
+  readonly id: InstanceId;
+  /** `shown` is what the cards over it leave of `rect`: its live number goes there. */
+  readonly paint: (ctx: BoardDrawContext, rect: Rect, shown: Rect) => void;
+}
+
+/** Over a stack, and over the opened cards. */
+export const HEADING = 18;
+/** A thumb presses more than the heading's own height. */
+const HEADING_PRESS = 30;
+const GROUP_WORDS = {
+  schemes: "board.playGroup.schemes",
+  enemies: "board.playGroup.enemies",
+  ally: "board.playGroup.ally",
+  support: "board.playGroup.support",
+  upgrade: "board.playGroup.upgrade",
+  other: "board.playGroup.other",
+} as const satisfies Record<StackGroup, string>;
 
 export interface StackPlace {
   readonly group: StackGroup;
@@ -73,6 +99,7 @@ export function drawStack(
     const { id, paint, paintStrip: strip } = cards[index]!;
     const from = ctx.scene.children.list.length;
     if (!inFront) ctx.frame.cardActivate.set(id, () => ctx.stacks.bring(group, id, index));
+    else if (ctx.toggleGroup) ctx.frame.cardActivate.set(id, () => ctx.toggleGroup?.(group));
     const cardCtx: BoardDrawContext = {
       ...ctx,
       rowDrag: drag,
@@ -87,6 +114,113 @@ export function drawStack(
     slidesAs(ctx.scene, from, id);
   }
   return true;
+}
+
+/**
+ * An opened group in its own row (`BoardLayout.opened`): its heading with Close at the end, and under it the whole
+ * cards, leaning over one another like the hand. The one in front stands straight. A press brings a card forward, a
+ * press on the front one opens it to read, and a sideways swipe thumbs through them as on the closed stack.
+ */
+export function drawOpened(
+  ctx: BoardDrawContext,
+  group: StackGroup,
+  cards: readonly WholeCard[],
+  aspect: number,
+): void {
+  const at = ctx.opened?.group === group ? ctx.opened.rect : null;
+  if (!at || cards.length === 0) return;
+  drawGroupHeading(ctx, { ...at, height: HEADING }, group, cards.length, true);
+  const area: Rect = { ...at, y: at.y + HEADING, height: at.height - HEADING };
+  const ids = cards.map((card) => card.id);
+  const front = ctx.stacks.frontOf(group, ids, ctx.focusedAmong(ids));
+  const fan = openFan(area, cards.length, front, aspect);
+  // A fan wider than its row lies so that the front card and those next to it show.
+  const ahead = fan.cards[front]!.rect;
+  const scroll = Math.max(0, Math.min(fan.over, ahead.x + ahead.width / 2 - area.x - area.width / 2));
+  const moved = (rect: Rect): Rect => ({ ...rect, x: rect.x - scroll });
+  const inRow = ({ x, width, ...rest }: Rect): Rect => {
+    const left = Math.max(area.x, x);
+    return { ...rest, x: left, width: Math.max(0, Math.min(area.x + area.width, x + width) - left) };
+  };
+  const drag = thumbDrag(ctx, group, ids, front);
+  const ground = ctx.scene.add.zone(area.x, area.y, area.width, area.height).setOrigin(0, 0).setInteractive();
+  bindDragSurface(ctx.scene, ground, drag);
+  const { scene } = ctx;
+  const boxes: Phaser.GameObjects.Container[] = [];
+  for (const index of backToFront(cards.length, front)) {
+    const { rect, shown, angle, front: inFront } = fan.cards[index]!;
+    const { id, paint } = cards[index]!;
+    const seen = inRow(moved(shown));
+    if (!inFront) ctx.frame.cardActivate.set(id, () => ctx.stacks.bring(group, id, index));
+    const from = scene.children.list.length;
+    if (seen.width > 0)
+      paint(
+        {
+          ...ctx,
+          rowDrag: drag,
+          makeTapTarget: (target, target_, onTap, _drag, onHover, clip, modeTap, host) => {
+            if (inFront || target_ === id)
+              ctx.makeTapTarget(target, target_, onTap, drag, onHover, clip, modeTap, host);
+          },
+        },
+        moved(rect),
+        moved(shown),
+      );
+    const drawn = scene.children.list.slice(from) as (Phaser.GameObjects.GameObject & { x: number; y: number })[];
+    const foot = { x: rect.x - scroll + rect.width / 2, y: rect.y + rect.height / 2 };
+    for (const child of drawn) {
+      child.x -= foot.x;
+      child.y -= foot.y;
+    }
+    const box = scene.add.container(foot.x, foot.y, drawn).setAngle(angle);
+    nameForSlide(box, id);
+    boxes.push(box);
+    ctx.frame.hitRects.set(id, seen.width > 0 ? seen : { ...seen, width: 1 });
+    ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: id }), inFront ? inRow(moved(rect)) : seen);
+  }
+  if (fan.over > 0) clipFan(ctx, boxes, area);
+}
+
+/** A group's name and how many cards it has. A press opens the group, or closes it (`open`). */
+export function drawGroupHeading(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  group: StackGroup,
+  count: number,
+  open: boolean,
+): void {
+  const { scene } = ctx;
+  const middle = rect.y + rect.height / 2;
+  let room = rect.width - 4;
+  if (open) {
+    const close = scene.add
+      .text(rect.x + rect.width - 8, middle, t("board.playGroup.close"), {
+        ...textStyle(typeRole.label, surface.ink.hex),
+        fontStyle: "bold",
+      })
+      .setOrigin(1, 0.5);
+    const plate = scene.add.graphics().fillStyle(surface.paper.hex, 1);
+    plate.fillRoundedRect(close.x - close.width - 8, rect.y, close.width + 16, rect.height - 1, 3);
+    scene.children.bringToTop(close);
+    room -= close.width + 22;
+  }
+  const words = scene.add
+    .text(rect.x + 2, middle, `${t(GROUP_WORDS[group])} ${count}`, {
+      ...textStyle(typeRole.label, surface.paper.hex),
+      fontStyle: "bold",
+    })
+    .setOrigin(0, 0.5)
+    .setShadow(0, 1, "#000000", 3);
+  fitText(words, room, typeRole.label.size);
+  const press = open ? HEADING_PRESS : rect.height;
+  const zone = scene.add.zone(rect.x, rect.y + rect.height - press, rect.width, press).setOrigin(0, 0);
+  const sheet = group === "schemes" || group === "enemies" ? null : group;
+  onTap(
+    zone.setInteractive({ useHandCursor: true }),
+    () => (ctx.toggleGroup ? ctx.toggleGroup(group) : sheet && ctx.openPlaySheet?.(sheet)),
+    `playGroup:${group}`,
+  );
+  if (sheet && sheet !== "ally") ctx.frame.focusRects.set(focusKey({ kind: "playGroup", group: sheet }), rect);
 }
 
 /** Begun afresh by each press, and kept through the redraw each card brings: the press outlives the zone it began on. */

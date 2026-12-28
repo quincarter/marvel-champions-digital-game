@@ -7,15 +7,15 @@ import { t } from "../../../../i18n/translate.js";
 import { appSession } from "../../../../session.js";
 import { ink, signal, surface, typeRole } from "../../../../tokens.js";
 import { textStyle } from "../../../../ui/theme.js";
-import { onTap } from "../../../../ui/tap.js";
-import { fitText, fitWrapped, McButton } from "../../../../ui/widgets.js";
+import { fitWrapped, McButton } from "../../../../ui/widgets.js";
 import type { BoardModel, CharacterPanel } from "../../../../view/board-model.js";
 import { dealtPileParts } from "../../../../view/dealt-pile.js";
-import { rectsOverlap, type Rect } from "../../../../view/layout.js";
+import { CARD_ASPECT, rectsOverlap, type Rect } from "../../../../view/layout.js";
 import { copyStackKey } from "../../../../view/loose-play-stacks.js";
 import { lerp } from "../../../../view/motion-math.js";
 import { playGroupFor } from "../../../../view/play-sheet-cards.js";
 import { PLAY_GROUPS, type PlayGroup } from "../../../../view/play-sheet.js";
+import type { StackGroup } from "../../../../view/stack-state.js";
 import { ringDiameterFor } from "../../../../view/team-up-layout.js";
 import { TEAM_UP_BLURB_SHORT } from "../../../../view/team-up-model.js";
 import {
@@ -41,16 +41,16 @@ import { drawFormCards, drawPlayAreaSort, drawSeparateDecks } from "../../zones.
 import { drawGroupTile, usableNow } from "../group-tile.js";
 import { drawBarePile } from "../piles.js";
 import { choosingAmong, GROUP_NAMES, noteTab, scrollOf, stackOf, type Stack } from "../play-area.js";
-import { drawStack, paintStrip, type StackedCard } from "../stacks.js";
+import { drawGroupHeading, drawOpened, drawStack, HEADING, paintStrip, type StackedCard } from "../stacks.js";
 import { drawPictureTile } from "./picture-tile.js";
+import { wholeCard } from "./whole-card.js";
 
 /** The first player token lies over the hero's top right corner, clear of the numbers at the left. */
 const TOKEN = 30;
 const LEAST_RING = 26;
 /** The least a second deck, or a form card, is drawn in. */
 const OWN_DECKS_LEAST = 64;
-/** A group's heading over its stack, and the least height of the stack: a lower place has a tile for the group. */
-const HEADING = 18;
+/** The least height of a stack under its heading: a lower place has a tile for the group. */
 const LEAST_STACK = 34;
 /** The narrowest its cards stand side by side; under this they fold into a stack. */
 const GROUP_TILE: TileSize = { minWidth: 58, minHeight: LEAST_STACK, maxWidth: 400 };
@@ -116,7 +116,8 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   ctx.frame.playAreaHeader.right = rect.x + rect.width;
   const tabs = new Map<string, string>();
   const allies = stacks.get("ally")!;
-  const kinds = PLAY_GROUPS.filter((kind) => kind !== "ally" && stacks.get(kind)!.length > 0);
+  const opened = ctx.opened?.group;
+  const kinds = PLAY_GROUPS.filter((kind) => kind !== "ally" && kind !== opened && stacks.get(kind)!.length > 0);
   const others = kinds.flatMap((kind) => stacks.get(kind)!);
   // A hero who is a whole side of the table leaves the area to the cards.
   const apart = me !== null && !rectsOverlap(rect, me);
@@ -127,8 +128,17 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   const groupsWidth = groupsLeast(kinds.length);
   const needs = { width: ownParts > 0 ? OWN_DECKS_LEAST : groupsWidth, keep: ownParts > 0 };
   const places = apart ? apartPlaces(rect, myPiles, allies.length, others.length + ownParts, buttons, needs) : null;
-  const { allies: allyArea, rest } = places ?? playPlaces(rect, me, myPiles);
-  drawRow(ctx, "ally", allyArea, allies, (apart ? tileGrid : tileRows)(allyArea, allies.length, ALLY_TILE), tabs);
+  const { allies: allyArea, rest: under } = places ?? playPlaces(rect, me, myPiles);
+  // The opened cards lie between the hero's row and the rest, or in the rest's place.
+  const rest =
+    opened === "ally" && myPiles ? { ...under, y: myPiles.y, height: rect.y + rect.height - myPiles.y } : under;
+  if (opened) drawOpenedCards(ctx, model, opened);
+  if (opened && rectsOverlap(rest, ctx.opened!.rect)) {
+    drawRow(ctx, "ally", allyArea, allies, tileRows(allyArea, allies.length, ALLY_TILE), tabs);
+    return;
+  }
+  if (opened !== "ally")
+    drawRow(ctx, "ally", allyArea, allies, (apart ? tileGrid : tileRows)(allyArea, allies.length, ALLY_TILE), tabs);
 
   const own = drawControls(ctx, rest, places?.controls ?? null, model.myPlayArea.length, controls.sort);
   const room = drawOwnDecks(ctx, own, model, apart, groupsWidth);
@@ -150,6 +160,12 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   );
   if (layout.mode === "cards") drawRow(ctx, kinds[0]!, room, others, layout.rows, tabs);
   else for (const { kind, rect: at } of layout.groups) drawFoldedGroup(ctx, at, kind, stacks.get(kind)!);
+}
+
+/** Every card of the opened group whole, copies too. */
+function drawOpenedCards(ctx: BoardDrawContext, model: BoardModel, group: StackGroup): void {
+  const cards = model.myPlayArea.filter((panel) => playGroupFor(panel.cardType, panel.hp) === group);
+  drawOpened(ctx, group, cards.map(wholeCard), CARD_ASPECT);
 }
 
 /** The gold edge a group's tile has while a card in it can be used, on the button that stands for them all. */
@@ -216,7 +232,7 @@ function coverCopies(ctx: BoardDrawContext, at: Rect, front: CharacterPanel, und
   }
 }
 
-/** One group of the cards that are no allies: its heading, which opens the sheet, over its cards in a stack. */
+/** One group of the cards that are no allies: its heading, which opens the group, over its cards in a stack. */
 function drawFoldedGroup(ctx: BoardDrawContext, rect: Rect, kind: PlayGroup, stacks: readonly Stack[]): void {
   const head: Rect = { ...rect, height: HEADING };
   const area: Rect = { ...rect, y: rect.y + HEADING, height: rect.height - HEADING };
@@ -237,22 +253,8 @@ function drawFoldedGroup(ctx: BoardDrawContext, rect: Rect, kind: PlayGroup, sta
   )
     return drawGroupTile(ctx, rect, kind, t(GROUP_NAMES[kind]), stacks);
   if (tiles.rows === 1 && !tiles.scrolls) cards.forEach((card, index) => card.paint(ctx, tiles.slots[index]!));
-  drawHeading(ctx, head, kind, stacks);
-}
-
-function drawHeading(ctx: BoardDrawContext, rect: Rect, kind: PlayGroup, stacks: readonly Stack[]): void {
   const count = stacks.reduce((sum, stack) => sum + 1 + stack.under.length, 0);
-  const words = ctx.scene.add
-    .text(rect.x + 2, rect.y + rect.height / 2, `${t(GROUP_NAMES[kind])} ${count}`, {
-      ...textStyle(typeRole.label, surface.paper.hex),
-      fontStyle: "bold",
-    })
-    .setOrigin(0, 0.5)
-    .setShadow(0, 1, "#000000", 3);
-  fitText(words, rect.width - 4, typeRole.label.size);
-  const zone = ctx.scene.add.zone(rect.x, rect.y, rect.width, rect.height).setOrigin(0, 0);
-  onTap(zone.setInteractive({ useHandCursor: true }), () => ctx.openPlaySheet?.(kind), `playGroup:${kind}`);
-  ctx.frame.focusRects.set(focusKey({ kind: "playGroup", group: kind }), rect);
+  drawGroupHeading(ctx, head, kind, count, false);
 }
 
 /** One row of tiles on the shared strip, which adds its drag, wheel, mask and counted arrows. */

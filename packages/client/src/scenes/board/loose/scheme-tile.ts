@@ -408,6 +408,30 @@ export function paintSchemeTile(
   else drawSmallScheme(ctx, rect, scheme);
 }
 
+/** The whole printed card, its threat over its foot: a scheme opened out of its stack. */
+export function paintWholeScheme(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, shown: Rect = rect): void {
+  const { scene, controller } = ctx;
+  const id = scheme.instanceId;
+  const dim = tileDim(controller.selection, id);
+  ctx.frame.hitRects.set(id, rect);
+  ctx.frame.hoverSizeRects.set(id, rect);
+  ctx.frame.largeSchemeShapes.set(id, { mode: "foot", cardWidth: rect.width });
+  const edge = edgeState(controller.selection, id);
+  const grown = { x: rect.x - 3, y: rect.y - 3, width: rect.width + 6, height: rect.height + 6 };
+  const under = scene.add.graphics();
+  paintCardPanel(under, grown, edge);
+  fillCardShape(under.fillStyle(surface.ink.hex, 1), rect, 2);
+  if (!drawArt(scene, ctx.art.request(scene, scheme.art), rect, { alpha: dim })) {
+    const name = { rect: { ...rect, y: rect.y + rect.height * 0.3, height: 30 }, lines: 2 } as const;
+    drawTileName(scene, name, scheme.name, false, dim);
+  }
+  if (controller.abilityLine(id) !== null && controller.selection.kind === "idle")
+    strokeCardShape(scene.add.graphics().lineStyle(2.5, signal.caution.hex, 1), rect);
+  const meter: Rect = { x: shown.x + 4, y: rect.y + rect.height - 22, width: shown.width - 8, height: 18 };
+  drawThreatBarIn(ctx, meter, scheme, dim, "outline", TILE_BAR_EDGE);
+  ctx.makeTapTarget(rect, id, () => controller.onCharacterTap(id));
+}
+
 /** A scheme too small for lines of words: its art, icons on plates, its name and its threat. */
 function drawSmallScheme(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel): void {
   const { scene, controller } = ctx;

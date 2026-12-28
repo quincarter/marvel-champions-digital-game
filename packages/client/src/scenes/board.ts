@@ -302,6 +302,7 @@ import {
   type SeatShortcut,
 } from "../view/seat-peek.js";
 import { escapeMeaning } from "../view/escape-meaning.js";
+import { openGroupOf } from "../view/open-group.js";
 import { guideHintText } from "../view/guide-hint.js";
 import { lastPressWasKeyOrPad, inputDevice, onInputDeviceChange } from "../platform/input-device.js";
 import { looseExtras, villainSideSplit, withCampaignCards } from "./board/table-extras.js";
@@ -340,7 +341,7 @@ import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
 import type { LessonObservation } from "../view/lesson-model.js";
 import { drawHand, HandScroll } from "./board/hand.js";
 import type { RowDrag } from "../view/hand-scroll.js";
-import { StackState } from "../view/stack-state.js";
+import { StackState, type StackGroup } from "../view/stack-state.js";
 import { PlayAreaScroll, readyOutOfViewText } from "../view/play-area-row.js";
 import { LiveStatus } from "../dom/live-status.js";
 import {
@@ -759,7 +760,9 @@ export class BoardScene extends Phaser.Scene {
     stepPlayAreaOrder: () => this.#stepPlayAreaOrder(),
     playGroupStops: () =>
       PLAY_GROUPS.filter((group) => this.#frame.focusRects.has(focusKey({ kind: "playGroup", group }))),
-    openPlaySheet: (group) => this.#openPlaySheet(group, true),
+    // A heading's group opens in place where the table has room. "All" has the allies' stop, and always the sheet.
+    openPlaySheet: (group) =>
+      this.#layout?.opensGroups && group !== "ally" ? this.#stacks.toggle(group) : this.#openPlaySheet(group, true),
     promptStops: () => [...this.#frame.focusRects.keys()].filter((key) => key.startsWith("prompt:")).length,
     pressPrompt: (index) => this.#pressPrompt(index),
     shareWatchLink: () => this.#shareWatchLink(),
@@ -857,9 +860,12 @@ export class BoardScene extends Phaser.Scene {
     (counts) => this.#readyStatus.say(readyOutOfViewText(counts)),
   );
   readonly #environmentScroll = new PlayAreaScroll(() => this.#draw());
-  readonly #stacks = new StackState(() => {
-    this.#scrollDirty = true;
-  });
+  readonly #stacks = new StackState(
+    () => {
+      this.#scrollDirty = true;
+    },
+    (open) => appSession().music?.playAnimationSound(open ? "stack-fan" : "stack-fold"),
+  );
   /** Every row of cards that scrolls sideways (`board/card-strip.ts`). */
   readonly #rowScrolls = [this.#playAreaScroll, this.#environmentScroll, this.#schemeScroll.across];
   /** The form cards' fan beside the play area (issue #308): where it is going, and how far the animation has got. */
@@ -1099,6 +1105,7 @@ export class BoardScene extends Phaser.Scene {
     this.#visit = new AbortController();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#visit.abort();
+      this.#stacks.reset();
       setPeekTableDock(null);
       setTableLogLine(null);
       setPeekBarGrowth(0);
@@ -3147,8 +3154,10 @@ export class BoardScene extends Phaser.Scene {
     // The phase's room is still partly taken while the table widens again.
     // An open log or mission card takes the side at once, and is never laid out for a panel on its way out.
     const room = dock ?? (this.#sidePanelOpen() ? null : (this.#dockSlide?.leaving ?? null));
+    const openGroup = openGroupOf(model, this.#stacks.opened);
     const layoutOptions: LayoutOptions = {
       ...restingLayoutOptions({ model, chromeExtra, storyRow, guideRail, cardScale }),
+      ...(openGroup ? { openGroup } : {}),
       // The open log or mission card takes the tab area; the tab under it comes back when it shuts.
       activeTab: this.#sidePanelOpen() ? "log" : this.#activeTab,
       ...(room?.request === "rail"
@@ -3234,6 +3243,8 @@ export class BoardScene extends Phaser.Scene {
       stacks: this.#stacks,
       formFan: { open: this.#formFanOpen, t: this.#formFanT, setOpen: (open) => this.#setFormFan(open) },
       stepPlayAreaOrder: () => this.#stepPlayAreaOrder(),
+      ...(layout.opensGroups ? { toggleGroup: (group: StackGroup) => this.#stacks.toggle(group) } : {}),
+      ...(layout.opened ? { opened: layout.opened } : {}),
       ...(layout.looseCards ? { openPlaySheet: (group: PlayGroup) => this.#openPlaySheet(group) } : {}),
       playAreaShuffle: this.#playAreaShuffle,
       stepHandOrder: () => this.#stepHandOrder(),
@@ -4544,6 +4555,7 @@ export class BoardScene extends Phaser.Scene {
         // An Attack or Thwart pressed while its targets load is a mode too: Escape takes it back (#1365).
         else if (this.#controller.dropQueuedPress()) this.#draw();
         // Looking at a teammate's side (the team rail's View): back to the seat that acts.
+        else if (this.#layout?.opened && this.#stacks.close()) break;
         else if (appSession().store.state.peekSeat !== null) appSession().store.endSeatPeek();
         else this.#openPause();
         break;
@@ -6401,6 +6413,7 @@ export class BoardScene extends Phaser.Scene {
         (this.#tip?.escapeActs() ?? false),
       selectionIdle: this.#controller.selection.kind === "idle" && !this.#controller.hasQueuedPress(),
       seatPeek: appSession().store.state.peekSeat !== null,
+      groupOpen: this.#layout?.opened !== undefined,
     });
   }
 

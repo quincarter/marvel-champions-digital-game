@@ -14,7 +14,7 @@ import { shownName } from "../../../../view/shown-name.js";
 import { appSession } from "../../../../session.js";
 import type { ArtSource } from "../../../../art/art-source.js";
 import type { BoardModel, CharacterPanel, VillainPanel } from "../../../../view/board-model.js";
-import type { Rect } from "../../../../view/layout.js";
+import { CARD_ASPECT, type Rect } from "../../../../view/layout.js";
 import { withoutCaptivesShown } from "../../../../view/loose-captives.js";
 import { attachmentPanel, environmentPanel, type TilePanel } from "../../../../view/tile-panels.js";
 import { enemyTiles, MINION_TILE, tileGrid, tileRows } from "../../../../view/tile-rows.js";
@@ -25,7 +25,8 @@ import { tileDim } from "../../selection.js";
 import type { VillainSpot } from "../../zone-drawers.js";
 import { drawCompactVillain } from "../../zones.js";
 import { choosingAmong } from "../play-area.js";
-import { drawStack } from "../stacks.js";
+import { drawOpened, drawStack } from "../stacks.js";
+import { wholeCard } from "./whole-card.js";
 import { drawPictureTile, type PictureTileOptions } from "./picture-tile.js";
 import { drawTileArt, drawTilePlate } from "./tile-parts.js";
 
@@ -94,6 +95,15 @@ export function drawTileEnemies(
     : layout.rows.slots;
   if (folded && !spread) drawPile(ctx, layout.extras!, extras);
   layout.extraTiles.forEach((at, index) => extras[index]!.paint(ctx, at));
+  if (ctx.opened?.group === "enemies") {
+    drawOpened(
+      ctx,
+      "enemies",
+      enemies.map((entry) => wholeCard(entry.panel)),
+      CARD_ASPECT,
+    );
+    return;
+  }
   const asked = choosingAmong(
     ctx,
     enemies.map((entry) => entry.panel),

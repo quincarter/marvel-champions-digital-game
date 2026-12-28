@@ -1,5 +1,5 @@
 /**
- * Which card is in front of each stack of a loose-cards table. The scene keeps one across draws and forgets it when the
+ * Which card is in front of each stack of a loose-cards table, and which stack is opened out. The scene keeps one across draws and forgets it when the
  * table closes; nothing of it is in the game.
  */
 
@@ -12,10 +12,36 @@ export type StackGroup = "schemes" | "enemies" | PlayGroup;
 export class StackState {
   readonly #fronts = new Map<StackGroup, { readonly id: InstanceId; readonly index: number }>();
   readonly #focused = new Map<StackGroup, InstanceId | null>();
+  #opened: StackGroup | null = null;
   readonly #redraw: () => void;
+  readonly #turned: (open: boolean) => void;
 
-  constructor(redraw: () => void) {
+  /** `turned` hears a group open or close, for its sound. */
+  constructor(redraw: () => void, turned: (open: boolean) => void = () => {}) {
     this.#redraw = redraw;
+    this.#turned = turned;
+  }
+
+  /** The one group opened out. */
+  get opened(): StackGroup | null {
+    return this.#opened;
+  }
+
+  /** Opens `group` out, any other one closing, or closes it when it is the one open. */
+  toggle(group: StackGroup): void {
+    if (this.#opened === group) return void this.close();
+    this.#opened = group;
+    this.#turned(true);
+    this.#redraw();
+  }
+
+  /** False with nothing open. */
+  close(): boolean {
+    if (this.#opened === null) return false;
+    this.#opened = null;
+    this.#turned(false);
+    this.#redraw();
+    return true;
   }
 
   /**
@@ -39,6 +65,7 @@ export class StackState {
   }
 
   reset(): void {
+    this.#opened = null;
     this.#fronts.clear();
     this.#focused.clear();
   }

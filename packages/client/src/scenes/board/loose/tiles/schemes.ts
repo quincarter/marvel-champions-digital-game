@@ -5,14 +5,14 @@
  */
 
 import type { BoardModel, SchemePanel } from "../../../../view/board-model.js";
-import type { Rect } from "../../../../view/layout.js";
+import { CARD_ASPECT, type Rect } from "../../../../view/layout.js";
 import { placeStrip, stripAtEnd } from "../../../../view/scenario-strip.js";
 import { schemeTiles } from "../../../../view/tile-rows.js";
 import type { BoardDrawContext } from "../../context.js";
 import { drawStripAcross } from "../../schemes.js";
 import { drawScenarioStrip, foldedChips } from "../scenario-strip.js";
-import { paintSchemeTile } from "../scheme-tile.js";
-import { drawStack } from "../stacks.js";
+import { paintSchemeTile, paintWholeScheme } from "../scheme-tile.js";
+import { drawOpened, drawStack } from "../stacks.js";
 import { stripItems } from "../../../../view/loose-strip-items.js";
 
 export function drawTileSchemes(
@@ -41,7 +41,18 @@ export function drawTileSchemes(
 function drawTiles(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across: boolean): void {
   const mains = [model.mainScheme, ...model.extraMainSchemes];
   const sides = model.sideSchemes;
-  const layout = schemeTiles(rect, mains.length, sides.length, across);
+  const open = ctx.opened?.group === "schemes";
+  if (open)
+    drawOpened(
+      ctx,
+      "schemes",
+      sides.map((scheme) => ({
+        id: scheme.instanceId,
+        paint: (at, box, shown) => paintWholeScheme(at, box, scheme, shown),
+      })),
+      1 / CARD_ASPECT,
+    );
+  const layout = schemeTiles(rect, mains.length, open ? 0 : sides.length, across);
   const strip = (area: Rect, schemes: readonly SchemePanel[], slots: readonly Rect[]): void =>
     drawStripAcross(ctx, area, schemes, slots, (rowCtx, at, index) => paintSchemeTile(rowCtx, at, schemes[index]!), {
       x: area.x - 4,
@@ -49,9 +60,9 @@ function drawTiles(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across:
       width: area.width + 8,
       height: area.height + 8,
     });
-  if (layout.together) return strip(rect, [...mains, ...sides], layout.together.slots);
+  if (layout.together) return strip(rect, open ? mains : [...mains, ...sides], layout.together.slots);
   mains.forEach((scheme, index) => paintSchemeTile(ctx, layout.mains.slots[index]!, scheme));
-  if (sides.length === 0) return;
+  if (open || sides.length === 0) return;
   const cards = sides.map((scheme) => ({
     id: scheme.instanceId,
     paint: (stackCtx: BoardDrawContext, at: Rect) => paintSchemeTile(stackCtx, at, scheme),

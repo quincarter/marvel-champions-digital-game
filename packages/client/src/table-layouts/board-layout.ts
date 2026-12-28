@@ -111,5 +111,7 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
         }
       : {}),
     ...(placed.playSheet && !panelOpen ? { playSheet: placed.playSheet } : {}),
+    ...(placed.opensGroups && !panelOpen ? { opensGroups: true } : {}),
+    ...(placed.opened && !panelOpen ? { opened: placed.opened } : {}),
   };
 }

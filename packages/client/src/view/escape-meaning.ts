@@ -12,6 +12,8 @@ export interface EscapeState {
   readonly selectionIdle: boolean;
   /** A teammate's side of the table is being looked at (`SessionState.peekSeat`): Esc / B goes back to the acting seat. */
   readonly seatPeek?: boolean;
+  /** A stack is opened out (`view/stack-state.ts`): Esc / B closes it. */
+  readonly groupOpen?: boolean;
 }
 
 export function escapeMeaning(state: EscapeState): "back" | "pause" {
@@ -21,6 +23,7 @@ export function escapeMeaning(state: EscapeState): "back" | "pause" {
     state.logFocused ||
     state.tipShown ||
     !state.selectionIdle ||
-    state.seatPeek === true;
+    state.seatPeek === true ||
+    state.groupOpen === true;
   return somethingOpen ? "back" : "pause";
 }

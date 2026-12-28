@@ -92,13 +92,18 @@ export interface Fan {
 const FAN_LEAST = 48;
 /** The least share of their full size that wide cards go down to. */
 const SMALLER = 0.65;
-/** Each card leans this much more than the one before it. */
+/** Each card leans this much more than the one before it; the front one stands straight. */
 const LEAN = 1.6;
 const MOST_LEAN = 5;
 /** The most two cards of a fan with room to spare stand apart. */
 const FAN_GAP = 6;
 /** The front card stands this much higher than the rest. */
 export const FAN_LIFT = 8;
+
+/** The outermost cards sit this much lower than the middle ones. */
+const DROP = 6;
+/** The most of the row one card takes. */
+const MOST_WIDE = 0.62;
 
 /** `count` whole cards fanned out in `area`, each `aspect` times as wide as it is high. */
 export function openFan(area: Rect, count: number, front: number, aspect: number): Fan {
@@ -110,7 +115,10 @@ export function openFan(area: Rect, count: number, front: number, aspect: number
   const outer = (Math.PI / 180) * lean * middle;
   const tall = Math.max(
     1,
-    Math.min((area.height - FAN_LIFT) / (Math.cos(outer) + Math.sin(outer) * aspect), area.width / aspect),
+    Math.min(
+      (area.height - FAN_LIFT - DROP) / (Math.cos(outer) + Math.sin(outer) * aspect),
+      (area.width * MOST_WIDE) / aspect,
+    ),
   );
   // Wide cards come down a little in size before one of them is out of sight.
   const holdsAll = (area.width - FAN_LEAST * (count - 1)) / (aspect + Math.sin(outer));
@@ -123,13 +131,17 @@ export function openFan(area: Rect, count: number, front: number, aspect: number
   const total = width + step * (count - 1);
   const over = Math.max(0, Math.ceil(total + side - area.width));
   const x = over > 0 ? area.x + side / 2 : area.x + (area.width - total) / 2;
-  const y = area.y + area.height - height - (area.height - FAN_LIFT - height) / 2;
+  const y = area.y + FAN_LIFT + (area.height - FAN_LIFT - DROP - height) / 2;
+  // Side by side they lie flat.
+  const covers = step < width;
   const cards = Array.from({ length: count }, (_unused, index): FanCard => {
-    const rect: Rect = { x: x + index * step, y: y - (index === at ? FAN_LIFT : 0), width, height };
+    const out = middle > 0 ? (index - middle) / middle : 0;
+    const lower = index === at ? -FAN_LIFT : DROP * out * out;
+    const rect: Rect = { x: x + index * step, y: y + (covers ? lower : 0), width, height };
     // Covered from the side the front card is on.
     const seen = index === at ? width : Math.min(width, step);
     const shown: Rect = index <= at ? { ...rect, width: seen } : { ...rect, x: rect.x + width - seen, width: seen };
-    return { index, rect, front: index === at, shown, angle: (index - middle) * lean };
+    return { index, rect, front: index === at, shown, angle: covers && index !== at ? (index - middle) * lean : 0 };
   });
   return { cards, over };
 }

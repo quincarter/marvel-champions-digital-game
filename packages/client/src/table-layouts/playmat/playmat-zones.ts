@@ -241,7 +241,7 @@ function matUnder(zones: readonly (Rect | null)[], pad: number): Rect | null {
 }
 
 /** The two mats under the cards as they lie now, scrolled with them. Null while an open log covers the table. */
-export function matRects({ formFactor, viewport, zones, compactPlayerRow }: BoardLayout): {
+export function matRects({ formFactor, viewport, zones, compactPlayerRow, opened }: BoardLayout): {
   readonly villain: Rect | null;
   readonly hero: Rect | null;
 } {
@@ -249,8 +249,15 @@ export function matRects({ formFactor, viewport, zones, compactPlayerRow }: Boar
   const { pad } = phone ? PHONE : formFactor === "desktop" ? WIDE : TABLET;
   // The other heroes' tags lie on the player's mat where it is as wide as their row.
   const upright = phone || formFactor === "tabletPortrait";
+  const villains = opened?.group === "schemes" || opened?.group === "enemies";
   return {
-    villain: matUnder([zones.threat, zones.villain, zones.enemies, zones.encounter], pad),
-    hero: matUnder([zones.me, zones.playArea, zones.myPiles, upright ? zones.team : null], compactPlayerRow ? 4 : pad),
+    villain: matUnder(
+      [zones.threat, zones.villain, zones.enemies, zones.encounter, villains ? opened.rect : null],
+      pad,
+    ),
+    hero: matUnder(
+      [zones.me, zones.playArea, zones.myPiles, upright ? zones.team : null, opened && !villains ? opened.rect : null],
+      compactPlayerRow ? 4 : pad,
+    ),
   };
 }
