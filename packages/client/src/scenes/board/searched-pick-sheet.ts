@@ -50,8 +50,8 @@ export function drawSearchedPickSheet(ctx: BoardDrawContext, viewport: Rect, pic
   const { pager } = layout;
   if (pager) {
     // A list longer than the sheet holds (every ally in every discard pile, on a phone) pages instead of shrinking
-    // its faces past reading or running off the sheet (#420). Its buttons are the first stops, so they keep their place on
-    // the route whatever number of cards a page holds, and the ring stays on Next while pages turn.
+    // its faces past reading or running off the sheet (#420). Its buttons are the first stops, so they keep their place
+    // on the route whatever number of cards a page holds, and the ring stays on Next while pages turn.
     addBarButton(ctx, {
       kind: "secondary",
       label: t("board.bar.previous"),
@@ -78,6 +78,8 @@ export function drawSearchedPickSheet(ctx: BoardDrawContext, viewport: Rect, pic
       .setOrigin(0.5);
     fitText(pageText, pager.label.width, typeRole.label.size);
   }
+  const onThisPage = pick.options.slice(layout.first, layout.first + layout.tiles.length);
+  const start = onThisPage.find((option) => option.available);
   layout.tiles.forEach((rects, onPage) => {
     const index = layout.first + onPage;
     const option = pick.options[index]!;
@@ -142,6 +144,7 @@ export function drawSearchedPickSheet(ctx: BoardDrawContext, viewport: Rect, pic
     addBarStop(ctx, { x: face.x, y: face.y, width: face.width, height: face.height + tag.height }, choose, {
       enabled: option.available,
       inspect: openInspect,
+      start: option === start,
     });
     addBarButton(ctx, {
       kind: "secondary",

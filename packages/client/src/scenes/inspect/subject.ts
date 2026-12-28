@@ -171,9 +171,7 @@ function paymentOf(view: PaymentView | null): InspectPayment | null {
     // By instance, not by option (`spendable` is keyed by option id: several options can share one instance): "is this
     // card usable at all", which every one of its options being spendable still answers the same way.
     spendableInstanceIds: new Set(
-      [...view.spendable.values()]
-        .flatMap((source) => sourceCardsOf(source, view.sources))
-        .filter((id) => !locked.has(id)),
+      [...view.spendable.values()].flatMap((source) => sourceCardsOf(source)).filter((id) => !locked.has(id)),
     ),
     notForInstanceIds: new Set(view.tableSources.filter((source) => source.notFor).map((source) => source.instanceId)),
   };

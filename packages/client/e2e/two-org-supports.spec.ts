@@ -100,17 +100,33 @@ test("the keyboard steps to a card Organizational Support can exhaust, and picks
   test.skip(info.project.name === "phone", "a phone has no Tab");
   test.setTimeout(240_000);
   await payForIliad(page, false);
+  const tabUntil = async (there: (key: string | null) => Promise<boolean>, what: string): Promise<void> => {
+    for (let step = 0; step < 30 && !(await there(await focusedKey(page))); step++) {
+      const before = await focusedKey(page);
+      await page.keyboard.press("Tab");
+      await waitFor(async () => ((await focusedKey(page)) !== before ? true : null), "Tab moves the focus");
+    }
+    expect(await there(await focusedKey(page)), what).toBe(true);
+  };
   // Command Team has no other way to pay, so only Organizational Support can bring the route to it.
   const [team] = await idsOf(page, "50016", "play");
-  for (let step = 0; step < 20 && (await focusedKey(page)) !== `card:${team}`; step++) {
-    const before = await focusedKey(page);
-    await page.keyboard.press("Tab");
-    await waitFor(async () => ((await focusedKey(page)) !== before ? true : null), "Tab moves the focus");
-  }
-  expect(await focusedKey(page)).toBe(`card:${team}`);
+  await tabUntil(async (key) => key === `card:${team}`, "Command Team is a stop");
   await page.keyboard.press("Enter");
   await waitFor(
     async () => ((await exhaustTiles(page)).some((tile) => tile.instanceId === team && tile.spent) ? true : null),
     "Command Team is picked to exhaust",
+  );
+  // Support Staff has a resource of its own as well: its two tiles are two stops, and this one exhausts it.
+  const [staff] = await idsOf(page, "50008", "play");
+  const { optionId } = (await exhaustTiles(page)).find((tile) => tile.instanceId === staff)!;
+  const tile = (await focusRect(page, `payment:${optionId}`))!;
+  await tabUntil(async (key) => {
+    const rect = key?.startsWith("bar:") ? await focusRect(page, key) : null;
+    return rect?.x === tile.x && rect.y === tile.y;
+  }, "Support Staff's exhaust tile is a stop");
+  await page.keyboard.press("Enter");
+  await waitFor(
+    async () => ((await exhaustTiles(page)).some((t) => t.instanceId === staff && t.spent) ? true : null),
+    "Support Staff is picked to exhaust",
   );
 });

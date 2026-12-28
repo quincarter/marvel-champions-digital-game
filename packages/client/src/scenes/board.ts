@@ -4793,9 +4793,11 @@ export class BoardScene extends Phaser.Scene {
     // Focus that has fallen off the route (the card was played) is dropped
     // rather than drawn somewhere stale.
     if (!this.#controller.focusOrder().some((target) => sameTarget(target, focus))) {
-      this.#focus = null;
       this.#controller.setUndoFocus(false);
-      return null;
+      // A sheet of cards opened from the focused card (Make the Call): the ring goes to its first card.
+      const start = this.#frame.barStops.findIndex((stop) => stop.start);
+      this.#focus = start >= 0 ? { kind: "bar", index: start } : null;
+      return start >= 0 ? this.#placeFocusRing() : null;
     }
     const rect = this.#frame.focusRects.get(focusKey(focus));
     if (!rect) return null;

@@ -257,7 +257,10 @@ export function sameTarget(a: FocusTarget | null, b: FocusTarget | null): boolea
   return a.kind === b.kind;
 }
 
-/** The selections whose answers are all buttons, on the mode bar or on a sheet over the table: nothing on the table to step through. */
+/**
+ * The selections whose answers are all buttons, on the mode bar or on a sheet over the table: nothing on the table to
+ * step through.
+ */
 export const BUTTON_ONLY_SELECTIONS: ReadonlySet<string> = new Set([
   "choosingForm",
   "choosingCostSelection",

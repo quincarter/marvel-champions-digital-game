@@ -9,7 +9,7 @@
 
 import { McButton, type McButtonOptions } from "../../ui/widgets.js";
 import type { Rect } from "../../view/layout.js";
-import type { BoardDrawContext } from "./context.js";
+import type { BarStop, BoardDrawContext } from "./context.js";
 import { focusKey } from "./selection.js";
 
 /** The bar's way out: the focus route's `cancel` stop, with its glyph (B / Esc) beside the word. */
@@ -43,7 +43,7 @@ export function addBarStop(
   ctx: BoardDrawContext,
   rect: Rect,
   press: () => void,
-  extra: { readonly primary?: boolean; readonly enabled?: boolean; readonly inspect?: () => void } = {},
+  extra: Partial<Omit<BarStop, "rect" | "press">> = {},
 ): void {
   const index = ctx.frame.barStops.length;
   ctx.frame.barStops.push({
@@ -52,6 +52,7 @@ export function addBarStop(
     primary: extra.primary === true,
     enabled: extra.enabled !== false,
     ...(extra.inspect ? { inspect: extra.inspect } : {}),
+    ...(extra.start ? { start: true } : {}),
   });
   ctx.frame.focusRects.set(focusKey({ kind: "bar", index }), rect);
 }

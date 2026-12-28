@@ -190,7 +190,7 @@ test("Make the Call: the keyboard picks an ally, confirms it and reaches the pay
   await tabTo(page, `card:${call}`, "Tab reaches Make the Call");
   await page.keyboard.press("Enter");
   await waitForBoardText(page, TITLE, "Enter opens the list");
-  await tabTo(page, "bar:0", "the first ally is a stop");
+  await waitFor(async () => ((await focusedKey(page)) === "bar:0" ? true : null), "the ring starts on the first ally");
   // The ring is on the first ally's face, not on the hand card under the sheet.
   const [ring, tile] = [await focusRect(page, "bar:0"), await focusRect(page, "searched:0")];
   expect(ring!.x).toBeGreaterThanOrEqual(tile!.x);

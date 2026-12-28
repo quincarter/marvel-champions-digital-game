@@ -5142,27 +5142,37 @@ export function inPlayCostCandidates(
   return candidates.includes(sourceId) ? [sourceId, ...candidates.filter((id) => id !== sourceId)] : [];
 }
 
+/** What a resource ability's cost lets the player pick: a set of `min` to `max` of `candidates` (`cardSetPickOf`). */
+export interface CardSetPick {
+  readonly slot: string;
+  readonly candidates: readonly InstanceId[];
+  readonly min: number;
+  readonly max: number;
+}
+
 /**
- * The cards an ability's cost takes with nothing to choose: each pick with exactly as many candidates as it needs, by
- * slot. Undefined when the cost picks nothing, or a pick leaves a choice or cannot be paid. For showing which cards a
- * payment option exhausts; the cost itself needs no pick named (`planCost`).
+ * The set of cards to exhaust that an ability's cost picks, when it can be built one card at a time (`picksMany`:
+ * "up to 3", "any number") and is the cost's only pick. Undefined for any other cost, and where the pick can't be paid.
+ * Any set in the range is a legal pick, whether or not `resourcePickChoices` lists it. With one candidate the pick is
+ * forced and its option names no card, so this is also what says which card it takes.
  */
-export function forcedInPlayPicks(
+export function cardSetPickOf(
   state: GameState,
   deps: EngineDeps,
   sourceId: InstanceId,
   playerId: PlayerId,
-  cost: AbilityCost | undefined,
-): CostChoices | undefined {
-  const picks = inPlayPicksOf(cost);
-  if (picks.length === 0) return undefined;
-  const forced: Record<string, readonly InstanceId[]> = {};
-  for (const { mode, pick } of picks) {
-    const candidates = inPlayCostCandidates(state, deps, sourceId, playerId, mode, pick);
-    if (pick.each || candidates.length === 0 || candidates.length !== pick.min) return undefined;
-    forced[pick.slot] = candidates;
-  }
-  return forced;
+  abilityId: string,
+): CardSetPick | undefined {
+  const picks = inPlayPicksOf(deps.abilities[abilityId]?.cost);
+  const only = picks[0];
+  if (!only || picks.length > 1 || only.mode !== "exhaust" || !picksMany(deps, abilityId)) return undefined;
+  const { mode, pick } = only;
+  // "This card and up to N others": not every set in the range holds the card, so its options stay one per set.
+  if (pick.includesSelf) return undefined;
+  const candidates = inPlayCostCandidates(state, deps, sourceId, playerId, mode, pick);
+  if (candidates.length < Math.max(1, pick.min)) return undefined;
+  const max = Math.min(pick.max ?? candidates.length, candidates.length);
+  return { slot: pick.slot, candidates, min: pick.min, max };
 }
 
 /**

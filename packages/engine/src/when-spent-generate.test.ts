@@ -19,7 +19,7 @@ import { createCtx } from "./ctx.js";
 import { applyCommand, replay, startSession } from "./engine.js";
 import type { GameEvent } from "./events.js";
 import type { InstanceId } from "./ids.js";
-import { legalActions, paymentFor } from "./legal.js";
+import { legalActions, paymentFor, paymentSourceWith, tryPayment } from "./legal.js";
 import { mustInstance, mustPlayer } from "./query.js";
 import { timingWordOf } from "./select.js";
 import type { GameState } from "./state.js";
@@ -394,15 +394,8 @@ describe("a resource card's 'Interrupt: When you spend this card, exhaust up to 
       expect(query(t)?.sources[1]?.costChoices).toEqual({ exhausted: [t.agent] });
     });
 
-    // "Up to 3" of 9 is 9 + 36 + 84 sets, of 11 is 231; of 12 is 298, more than are listed, so the first 20 and one of
-    // each size left out. "Any number" of 8 is 255 sets with the empty one left out, and of 9 is 511.
-    it.each([
-      [3, 9, 129],
-      [3, 11, 231],
-      [3, 12, 21],
-      [undefined, 8, 255],
-      [undefined, 9, 27],
-    ])("up to %s of %i cards lists %i sets", (max, count, sets) => {
+    /** `count` agents ready, and the interrupt exhausting up to `max` of them (undefined: any number). */
+    const crowd = (count: number, max: number | undefined) => {
       const { max: _three, ...anyNumber } = { slot: "exhausted", query: sharing, min: 1, max: 3 };
       const ability = {
         ...BACKING_INTERRUPT.definition,
@@ -424,8 +417,41 @@ describe("a resource card's 'Interrupt: When you spend this card, exhaust up to 
           ...Object.fromEntries(more.map((instanceId) => [instanceId, { ...agent, instanceId }])),
         },
       };
+      return { t, state, counted, agents: [t.agent, ...more] };
+    };
+
+    // "Up to 3" of 9 is 9 + 36 + 84 sets, of 11 is 231; of 12 is 298, more than are listed, so the first 20 and one of
+    // each size left out. "Any number" of 8 is 255 sets with the empty one left out, and of 9 is 511.
+    it.each([
+      [3, 9, 129],
+      [3, 11, 231],
+      [3, 12, 21],
+      [undefined, 8, 255],
+      [undefined, 9, 27],
+    ])("up to %s of %i cards lists %i sets", (max, count, sets) => {
+      const { t, state, counted } = crowd(count, max);
       const options = paymentOptions(createCtx(state, counted), P1, t.card).filter((o) => o.optionId.includes("@"));
       expect(options).toHaveLength(sets);
+    });
+
+    it("a set that isn't listed is priced on request, and the engine takes the payment", () => {
+      const { t, state, counted, agents } = crowd(12, 3);
+      const action = { kind: "playCard", instanceId: t.card } as const;
+      const { sources } = paymentFor(state, P1, action, {}, counted)!;
+      const source = sources.find((s) => s.pick)!;
+      expect(source.pick).toEqual({ slot: "exhausted", candidates: agents, min: 1, max: 3 });
+      const last = agents.slice(-3);
+      const withCards = (...cards: readonly InstanceId[]) =>
+        paymentSourceWith(state, P1, action, {}, source, cards, counted);
+      const priced = withCards(...[...last].reverse())!;
+      expect(sources.map((s) => s.optionId)).not.toContain(priced.optionId);
+      expect(priced.costChoices).toEqual({ exhausted: last });
+      expect(priced.pool).toEqual(pool({ mental: 1, physical: 3 }));
+      expect(tryPayment(state, P1, action, [priced.optionId], {}, counted).ok).toBe(true);
+      // Four cards, none, or a card outside the pick.
+      expect(withCards(...agents.slice(0, 4))).toBeNull();
+      expect(withCards()).toBeNull();
+      expect(withCards(t.card)).toBeNull();
     });
 
     it("a card the plain spending pays for is suggested without the interrupt", () => {

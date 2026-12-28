@@ -140,6 +140,8 @@ export interface BarStop {
   readonly enabled: boolean;
   /** What the Inspect key opens on this stop, when it shows a card. */
   readonly inspect?: () => void;
+  /** Where the ring goes when what it was on leaves the route: a sheet's first card, once the sheet opens. */
+  readonly start?: boolean;
 }
 
 export const emptyFrame = (): BoardFrame => ({
