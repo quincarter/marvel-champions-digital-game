@@ -178,7 +178,7 @@ import {
   choiceHeaderOf,
   choiceInstructionOf,
   discardCountNoteOf,
-  discardLeftNoteOf,
+  heldDiscardWordsOf,
   promptTitleOf,
 } from "../view/choice-source.js";
 import { cappedOptionIds, cappedToggle, pickCapNoteOf, wrappedNoteExtra } from "../view/capped-pick.js";
@@ -2223,6 +2223,10 @@ export class ChoiceOverlay extends Phaser.Scene {
             deps,
             local && ((id) => local.outcome(id)),
           );
+    const held =
+      !local && choice.prompt.kind === "discardDownToHandSize"
+        ? heldDiscardWordsOf(choice.prompt.handSize, choice, this.#selected.length)
+        : null;
     const optionIds = (spending ?? inHand ?? question)?.optionIds;
     // A card of the hand is picked and then sent, as one that pays a cost is.
     const many = spending !== null || inHand !== null || question?.many === true;
@@ -2240,9 +2244,8 @@ export class ChoiceOverlay extends Phaser.Scene {
       // One press answers a single pick: its cards say what each comes to, and nothing is picked to count.
       many ? local?.note(this.#selected) : null,
       spending ? (sheet?.note ?? label) : null,
-      (lifts && inHand
-        ? discardLeftNoteOf(choice, this.#selected.length)
-        : discardCountNoteOf(choice.prompt, choice)) ??
+      (inHand && held?.line) ||
+        discardCountNoteOf(choice.prompt, choice) ||
         (many && !spending ? t("choice.selectCount", { range: least === most ? least : `${least}–${most}` }) : null),
     ].filter((line) => Boolean(line));
     this.#tableShown = inlineShownFor(this.#tableShown, key, Date.now());
@@ -2321,7 +2324,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       ...(inHand
         ? {
             hand: {
-              title: label,
+              title: held?.title ?? label,
               picked: inHand.picked,
               source: source?.instanceId ?? null,
               ...(lift ? { lift } : {}),

@@ -13,6 +13,9 @@ import { textStyle } from "../../ui/theme.js";
 import { fitText } from "../../ui/widgets.js";
 import type { Rect } from "../../view/layout.js";
 
+/** An inner width where the longest tag no longer fits beside a margin. */
+const NARROW = 72;
+
 /** `tag` names what becomes of a picked card, in words, so no state rests on color; null for one not picked. */
 export function drawHeldCard(
   scene: Phaser.Scene,
@@ -40,13 +43,15 @@ export function drawHeldCard(
   if (tag === null) return;
   // The dim wash: this card leaves the hand, so its art reads as already half-gone.
   scene.add.graphics().fillStyle(surface.ink.hex, 0.55).fillRect(inner.x, inner.y, inner.width, inner.height);
-  const width = Math.min(inner.width - 8, 96);
+  // A small phone's narrowest card gives the word its whole width.
+  const width = Math.min(inner.width < NARROW ? inner.width : inner.width - 8, 96);
   const height = 20;
   const band: Rect = { x: inner.x + (inner.width - width) / 2, y: inner.y + inner.height - height - 6, width, height };
   scene.add.graphics().fillStyle(accent.heroRed.hex, 1).fillRect(band.x, band.y, band.width, band.height);
   const words = scene.add
     .text(band.x + band.width / 2, band.y + band.height / 2, tag, textStyle(typeRole.label, surface.paper.hex))
     .setOrigin(0.5);
+  if (words.width > band.width - 6) words.setLetterSpacing(0);
   fitText(words, band.width - 6, typeRole.label.size);
 }
 

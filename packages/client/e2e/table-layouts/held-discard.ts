@@ -213,7 +213,7 @@ export function heldDiscardTests(keepLayout: (page: Page) => Promise<unknown>): 
     await settle(page);
 
     await walk("ArrowRight", (at) => at?.startsWith("option:") === true, "a card with the ring");
-    await page.keyboard.press("i");
+    await page.keyboard.press("e");
     await waitFor(async () => (await activeScenes(page)).includes("InspectOverlay"), "the card opened to read");
     await page.keyboard.press("Escape");
     await waitFor(async () => !(await activeScenes(page)).includes("InspectOverlay"), "and closed");
@@ -251,13 +251,17 @@ export function heldDiscardTests(keepLayout: (page: Page) => Promise<unknown>): 
     await padTap(page, PAD.a);
     await settle(page);
     expect(await answer(page, "confirm"), "a card picked").not.toBeNull();
+    // B lets go of the card with the ring first, then goes back.
+    await padTap(page, PAD.b);
+    await settle(page);
+    expect(await pending(page)).toBe("discardDownToHandSize");
     await padTap(page, PAD.b);
     await waitFor(async () => (await pending(page)) === null, "back on the turn");
     await settle(page);
     expect(await handOf(page)).toEqual(hand);
 
     await asked();
-    await padTap(page, PAD.y);
+    await padTap(page, PAD.x);
     await waitFor(async () => (await pending(page)) !== "discardDownToHandSize", "kept");
     expect(await discardOf(page)).toEqual([]);
     expect(errors).toEqual([]);
@@ -281,7 +285,7 @@ export function heldDiscardTests(keepLayout: (page: Page) => Promise<unknown>): 
         page,
         "(s) => s.game.players.find((seat) => seat.playerId === s.game.pendingChoice.playerId).hand",
       );
-    await pressEndTurn(page);
+    await clickFocus(page, "basic:endTurn");
     await waitFor(
       async () =>
         (await gameFacts<number>(page, "(s) => s.game.step.activePlayerId === s.game.players[1].playerId ? 1 : 0")) ===

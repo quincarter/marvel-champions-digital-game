@@ -5968,6 +5968,8 @@ export const en = {
   "handPick.keepAll": "Keep all",
   "handPick.left_one": "{count} more to pick",
   "handPick.left_other": "{count} more to pick",
+  "handPick.owed": "Discard at least {count}",
+  "handPick.handSize": "hand size {count}",
   "handPick.ready": "that is enough to go on",
   "choice.selectCount": "select {range}",
   "choice.orderMatters": "order matters",

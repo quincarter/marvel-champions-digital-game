@@ -6064,6 +6064,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "handPick.keepAll": "Conservar todas",
   "handPick.left_one": "falta {count} por elegir",
   "handPick.left_other": "faltan {count} por elegir",
+  "handPick.owed": "Descarta al menos {count}",
+  "handPick.handSize": "tamaño de mano {count}",
   "handPick.ready": "ya puedes seguir",
   "choice.selectCount": "elige {range}",
   "choice.orderMatters": "el orden importa",
