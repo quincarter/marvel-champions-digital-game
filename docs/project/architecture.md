@@ -81,6 +81,15 @@ default and the fallback for a saved choice that is gone or cannot be loaded.
   phone or a portrait tablet, whatever the layout: thumbnail cards that open before they play, no key
   hints, and a log that covers the table. It says nothing about hover, which a landscape tablet lacks too
   (`hoverArea` in `view/card-hover.ts`).
+- **What a layout can ask for** is on what its `place` returns (`PlacedZones` in `table-layout.ts`), and shared code
+  reads it off `BoardLayout`. `looseCards` lays cards on the table instead of in panels, and `pictureTiles` draws them
+  as tiles of their pictures; the Board picks one set of zone painters by them: `PANEL_DRAWERS`
+  (`scenes/board/zone-drawers.ts`), `LOOSE_DRAWERS` (`loose/index.ts`) or `TILE_DRAWERS` (`loose/tiles/index.ts`), each
+  built on the one before. `cardGroups` is how a crowded row's closed stacks fan out, `sides` splits the table between
+  the villain and the player, and `prompt` is where a question shows.
+- **What a layout can do** beyond placing zones is optional: `villainPhase` says where that phase docks, `prepare` and
+  `setTable` set a game up on the layout's own table instead of the setup screen, and `leave` frees what its ground
+  holds.
 - **The list drives Table view,** where a player picks a layout: the button on the table, the Pause row, the section in
   Settings > Display and the shortcuts (Shift+V, or Shift+/ on the right hand, and LT + View) all ask
   `tableViewOffered()` and show only with more than one layout. A layout's name, short description and picture are in

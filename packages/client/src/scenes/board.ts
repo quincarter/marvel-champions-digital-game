@@ -1559,18 +1559,13 @@ export class BoardScene extends Phaser.Scene {
       zoomEnabled: () => cardHoverFactor(appSession().settings.cardHoverScale) !== null,
       // Under a held trigger a replay's face buttons do nothing (no layer to press, and not their own meaning either).
       onLayerPress: (layer, index) => {
-        if (this.#pressSpent()) return;
-        if (this.#aim?.live) return this.#aim.cancel();
+        if (this.#pressTaken()) return;
         appSession().store.cancelSeatTake();
         if (!this.#replay) this.#pressLayer(layer, index);
       },
       // With one layout there is nothing to open, and View under a trigger is the recap and the log, as it is alone.
       onLayerView: (layer) => {
-        if (this.#pressSpent()) return true;
-        if (this.#aim?.live) {
-          this.#aim.cancel();
-          return true;
-        }
+        if (this.#pressTaken()) return true;
         if (layerActionOf(layer, GAMEPAD_BUTTON.view) !== "tableView" || !tableViewOffered()) return false;
         appSession().store.cancelSeatTake();
         this.#openTableView();
@@ -1590,8 +1585,7 @@ export class BoardScene extends Phaser.Scene {
       pickOpen: () => this.#controller.pickIds() !== null,
       onBumper: (bumper) => this.#hints.setBumper(bumper),
       onBumperPick: (bumper, index) => {
-        if (this.#pressSpent()) return;
-        if (this.#aim?.live) return this.#aim.cancel();
+        if (this.#pressTaken()) return;
         if (this.#controller.pickIds() !== null) {
           appSession().store.cancelSeatTake();
           const slot = padPickSlotOf(bumper, index);
@@ -4995,11 +4989,7 @@ export class BoardScene extends Phaser.Scene {
         boardKeyActionOf(event, hand) !== null ||
         choiceSlotOf(event, hand) !== null ||
         pickSlotOfDigit(event.code) !== null;
-      if (tableKey && this.#aim?.live) {
-        this.#aim.cancel();
-        return void event.preventDefault();
-      }
-      if (tableKey && this.#pressSpent()) return void event.preventDefault();
+      if (tableKey && this.#pressTaken()) return void event.preventDefault();
       // A replay answers nothing and plays nothing: only the keys that read the table work while looking around it.
       if (this.#replay) {
         const reading = boardKeyActionOf(event, hand);
@@ -6067,6 +6057,14 @@ export class BoardScene extends Phaser.Scene {
   /** A press that only ends what is up: a held peek, or the table changing layout. */
   #pressSpent(): boolean {
     return this.#shutHeldPeek() || this.#swap.press();
+  }
+
+  /** `#pressSpent`, or a press that lets go of a card being dragged. Either way it does nothing else. */
+  #pressTaken(): boolean {
+    if (this.#pressSpent()) return true;
+    if (!this.#aim?.live) return false;
+    this.#aim.cancel();
+    return true;
   }
 
   /** Puts a peek that stayed up away; true when there was one, whose key or button then does nothing else. */
