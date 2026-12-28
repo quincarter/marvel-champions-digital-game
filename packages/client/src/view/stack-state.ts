@@ -30,7 +30,7 @@ export class StackState {
   #version = 0;
   /** The question each group last brought a card forward for. */
   readonly #answered = new Map<StackGroup, string>();
-  /** As last drawn: the groups the table may not fan out. */
+  /** As last drawn: the groups the table may fan out. */
   #openable = new Set<StackGroup>();
   #asked: readonly string[] = [];
   readonly #redraw: () => void;
