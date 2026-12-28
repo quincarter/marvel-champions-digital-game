@@ -114,6 +114,7 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
     count: cards.length,
     cardScale: ctx.cardScale,
     roomy: lift.source !== null,
+    back: lift.back !== null,
   });
   const row = held.row;
   const last = held.cards.at(-1);

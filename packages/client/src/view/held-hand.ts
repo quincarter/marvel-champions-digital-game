@@ -27,7 +27,7 @@ const PEEK = { least: 0.25, most: 0.75 } as const;
 
 /** A phone's panel: a line for the title and the way back, and the answers. Held sideways it gives up some height. */
 const PHONE_PANEL = { least: 82, height: 100, roomy: 168, sidewaysWidth: 0.46 } as const;
-/** A card's question has a way back over its answers, so its least panel holds a full press area for each. */
+/** With a way back over the answers, or a card's question there, the least panel holds a full press area for each. */
 const ASKED_LEAST = hit.target * 2;
 /** The peek control at the end of the answers' row. */
 const PEEK_WIDTH = { phone: 84, wider: 150 } as const;
@@ -52,6 +52,8 @@ export interface HeldHandInput {
   readonly inSightIfRoom?: readonly Rect[];
   /** The panel says a card's own question, with its picture: on a phone it takes more lines than a discard's. */
   readonly roomy?: boolean;
+  /** The panel has a way back over its answers, a second row of buttons. */
+  readonly back?: boolean;
 }
 
 export interface HeldHand {
@@ -77,7 +79,8 @@ export function heldHand(input: HeldHandInput): HeldHand {
     if (viewport.width > viewport.height) {
       const width = Math.round(viewport.width * PHONE_PANEL.sidewaysWidth);
       const over = footOf(input.inSight, { left: viewport.x, right: viewport.x + width });
-      const height = clamp(input.roomy ? ASKED_LEAST : PHONE_PANEL.least, foot - over - CLEAR, tallestPanel);
+      const least = input.roomy || input.back ? ASKED_LEAST : PHONE_PANEL.least;
+      const height = clamp(least, foot - over - CLEAR, tallestPanel);
       const panel = { x: viewport.x, y: foot - height, width, height };
       return { ...rowOf(input, { left: panel.x + width + EDGE, right: whole.right }, foot - CLEAR), panel };
     }

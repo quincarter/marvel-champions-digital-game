@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { POOL_DEPS } from "../content/pool.js";
 import { DevStateHost } from "../engine/dev-state-host.js";
 import { LocalEngineHost } from "../engine/local-host.js";
-import { heldKindOf } from "../view/held-pick.js";
+import { heldEnough, heldKindOf } from "../view/held-pick.js";
 import {
   advancedSuitState,
   payAdvancedSuit,
@@ -10,6 +10,7 @@ import {
   startExperimentalResearch,
   startGeorgeStacyPick,
   startMeditationDiscard,
+  twoCardSuitDeps,
 } from "./dev-hand-pick-game.js";
 import { SessionStore } from "./session-store.js";
 
@@ -62,5 +63,15 @@ describe("the hand pick dev games", () => {
     await store.resolveChoice([store.state.game!.pendingChoice!.options[0]!.optionId]);
     expect(store.state.error).toBeFalsy();
     expect(store.state.game!.pendingChoice).toBeNull();
+  }, 120_000);
+
+  test("the two-card suit asks a cost that says it takes two, and takes fewer only to back out", async () => {
+    const store = new SessionStore(new DevStateHost(await advancedSuitState(), twoCardSuitDeps()));
+    await payAdvancedSuit(store);
+    const choice = store.state.game!.pendingChoice!;
+    expect(choice.prompt).toMatchObject({ kind: "chooseCostCards", atLeast: 2 });
+    expect([choice.minSelections, choice.maxSelections]).toEqual([0, 2]);
+    expect(heldEnough(choice, 1)).toBe(false);
+    expect(heldEnough(choice, 2)).toBe(true);
   }, 120_000);
 });

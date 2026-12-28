@@ -118,9 +118,10 @@ test.each(SIZES)("every button has a full press area of its own at %ix%i", (widt
   // A full table, and an end-of-turn discard: no asking card and no way back.
   for (const roomy of [true, false]) {
     for (const inSight of [[], [{ x: 0, y: 0, width: width / 2, height: height * 0.76 }]]) {
-      const { panel } = heldHand({ viewport, hero: null, piles: null, count: 6, inSight, roomy });
-      for (const peek of [false, true]) {
-        const at = heldButtons(panel, viewport, { decline: true, back: roomy, source: roomy, peek });
+      // The way back and the asking card's picture each come with and without the other.
+      for (const [back, peek] of [false, true].flatMap((b) => [false, true].map((p) => [b, p] as const))) {
+        const { panel } = heldHand({ viewport, hero: null, piles: null, count: 6, inSight, roomy, back });
+        const at = heldButtons(panel, viewport, { decline: true, back, source: roomy, peek });
         const areas = [at.press.confirm, at.press.decline, at.press.back, at.press.peek].filter((a) => a !== null);
         const drawn = [at.confirm, at.decline, at.back, at.peek].filter((a) => a !== null);
         expect(areas).toHaveLength(drawn.length);

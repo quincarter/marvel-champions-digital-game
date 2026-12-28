@@ -48,6 +48,7 @@ const press = async (page: Page, id: string) => {
 const PROMPTS = {
   cards: "chooseCards",
   cost: "chooseCostCards",
+  "cost-two": "chooseCostCards",
   research: "chooseCards",
   meditate: "chooseTarget",
   bunker: "chooseTarget",
@@ -243,7 +244,43 @@ function swipeAt(layout: Layout, { width, height }: { width: number; height: num
   });
 }
 
+/** A cost of two: with one picked, neither the button, Enter nor Start sends it, which would drop the Response. */
+function shortCost(layout: Layout) {
+  test("a cost of two cards is not sent with one, by the button, Enter or Start", async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    await installPad(page);
+    await layout.keep(page);
+    await open(page, "cost-two");
+    const hand = await handOf(page);
+    await press(page, hand[0]!);
+    expect(await picked(page)).toEqual([hand[0]]);
+    expect(await stop(page, "confirm"), "the button cannot be pressed").toBeNull();
+    expect(await hasText(page, "1 more to pick")).toBe(true);
+    await page.keyboard.press("Enter");
+    await ready(page);
+    expect(await picked(page), "Enter sends nothing").toEqual([hand[0]]);
+    expect(await pending(page)).toBe("chooseCostCards");
+    await padWake(page);
+    await padTap(page, PAD.start);
+    await ready(page);
+    expect(await pending(page), "Start sends nothing").toBe("chooseCostCards");
+    expect(await discardOf(page)).not.toContain(hand[0]);
+    // Start had nothing to send, so it was the pause menu's: B shuts it.
+    await padTap(page, PAD.b);
+    await ready(page);
+    await press(page, hand[1]!);
+    expect(await picked(page)).toEqual([hand[0], hand[1]]);
+    expect(await stop(page, "confirm")).not.toBeNull();
+    await padTap(page, PAD.start);
+    await waitFor(async () => (await pending(page)) !== "chooseCostCards", "Start sends both");
+    expect(await discardOf(page)).toEqual(expect.arrayContaining([hand[0], hand[1]]));
+    expect(errors).toEqual([]);
+  });
+}
+
 export function heldPickTests(layout: Layout): void {
+  shortCost(layout);
   discardAt(layout, "research", { width: 1440, height: 900 });
   discardAt(layout, "meditate", { width: 1024, height: 768 });
   discardAt(layout, "bunker", { width: 768, height: 1024 });

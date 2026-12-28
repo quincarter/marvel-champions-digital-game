@@ -8,11 +8,14 @@
  * - `"cost"`: an ally wearing Advanced Suit (45014) defeats a minion, and the Response is paid with one card discarded
  *   from hand. The ally, the suit and the minion are put in play by one state edit before the game starts
  *   (`DevStateHost`), as `dev-play-area-full-game.ts` does.
+ * - `"cost-two"`: the same table as `"cost"`, run by a host whose Advanced Suit costs **two** cards. No card in the
+ *   pool prints a Response or Interrupt that discards two, so the cost is changed for this game alone, to stage the
+ *   engine's own question for one.
  * - `"research"`: Bruce Banner uses Experimental Research (10001b): draw a card, then choose one to discard.
  * - `"meditate"`: Scarlet Witch plays Spiritual Meditation (15019): draw 2, then discard 1.
  * - `"bunker"`: Nova uses Champions Mobile Bunker (28020): draw 2, then discard 2.
  */
-import type { GameState, InstanceId } from "@mc/engine";
+import type { EngineDeps, GameState, InstanceId } from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
 import { DevStateHost } from "../engine/dev-state-host.js";
 import type { SessionConfig } from "../engine/host.js";
@@ -21,7 +24,7 @@ import { codeOf, ids, nextTurn, type Turn } from "./dev-game-steps.js";
 import { PLAY_AREA_FULL_CONFIG, playAreaFullState, withEnemies } from "./dev-play-area-full-game.js";
 import type { SessionStore } from "./session-store.js";
 
-export const HAND_PICKS = ["cards", "cost", "research", "meditate", "bunker"] as const;
+export const HAND_PICKS = ["cards", "cost", "cost-two", "research", "meditate", "bunker"] as const;
 export type HandPick = (typeof HAND_PICKS)[number];
 
 export const GEORGE_STACY = "27007";
@@ -195,11 +198,21 @@ export async function payAdvancedSuit(store: SessionStore): Promise<void> {
   if (store.state.game?.pendingChoice?.prompt.kind !== "chooseCostCards") missing("Advanced Suit asked for no card");
 }
 
+const SUIT_RESPONSE = "45014.advanced-suit-response";
+
+/** The pool's deps with Advanced Suit's Response costing two cards of the hand. */
+export function twoCardSuitDeps(): EngineDeps {
+  const suit = POOL_DEPS.abilities[SUIT_RESPONSE] ?? missing("Advanced Suit has no Response");
+  const cost = { ...suit.cost, discardFromHand: { ...suit.cost?.discardFromHand, min: 2, max: 2 } };
+  return { ...POOL_DEPS, abilities: { ...POOL_DEPS.abilities, [SUIT_RESPONSE]: { ...suit, cost } } };
+}
+
 export async function startHandPickDevGame(which: HandPick): Promise<void> {
   if (which === "cards") return startGeorgeStacyPick(appSession().store);
   if (which === "research") return startExperimentalResearch(appSession().store);
   if (which === "meditate") return startMeditationDiscard(appSession().store);
   if (which === "bunker") return startBunkerDiscard(appSession().store);
-  useDevHost(new DevStateHost(await advancedSuitState(), POOL_DEPS));
+  const deps = which === "cost-two" ? twoCardSuitDeps() : POOL_DEPS;
+  useDevHost(new DevStateHost(await advancedSuitState(), deps));
   await payAdvancedSuit(appSession().store);
 }

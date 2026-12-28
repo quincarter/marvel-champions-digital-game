@@ -30,26 +30,40 @@ export function heldKindOf(prompt: ChoicePrompt): HeldKind | null {
 }
 
 /**
- * False for a discard an effect asks that the popup keeps: one raised in the villain phase, or by another player's card
- * (the hand lifts for the player's own turn; what comes at them from elsewhere is asked as it was).
+ * False for a discard the popup keeps: one an effect asks in the villain phase, and one that another player's card asks,
+ * as an effect or as a cost (each player's share of it). The hand lifts for the player's own turn and their own cards;
+ * what comes at them from elsewhere is asked as it was. A cost of their own card lifts in any phase.
  */
 export function heldForAsker(
   state: GameState,
   choice: Pick<PendingChoice, "prompt" | "playerId">,
   source: InstanceId | null,
 ): boolean {
-  if (choice.prompt.kind !== "chooseTarget") return true;
-  const controller = source ? getInstance(state, source)?.controllerId : null;
-  return state.step.phase !== "villain" && (!controller || controller === choice.playerId);
+  const { prompt } = choice;
+  const cost = prompt.kind === "chooseCostCards" && prompt.mode === "discardFromHand";
+  const effect = (prompt.kind === "chooseTarget" || prompt.kind === "chooseCards") && prompt.purpose === "discard";
+  if (!cost && !effect) return true;
+  const asker = prompt.kind === "chooseCostCards" ? prompt.instanceId : source;
+  const controller = asker ? getInstance(state, asker)?.controllerId : null;
+  if (controller && controller !== choice.playerId) return false;
+  return cost || state.step.phase !== "villain";
 }
 
 /**
  * The fewest cards a confirm may send: the engine's own minimum, or what a discard cost needs where it asks for none so
- * that fewer backs out, and never none.
+ * that fewer backs out.
  */
 export function heldLeastOf(choice: Pick<PendingChoice, "prompt" | "minSelections">): number {
   const cost = choice.prompt.kind === "chooseCostCards" ? (choice.prompt.atLeast ?? 0) : 0;
   return Math.max(choice.minSelections, cost);
+}
+
+/**
+ * Whether the hand's commit may send `picked` cards: never none (going on with none is Decline's, or Nevermind's), and
+ * never short of the cost. The button, the keys and the pad all ask this.
+ */
+export function heldEnough(choice: Pick<PendingChoice, "prompt" | "minSelections">, picked: number): boolean {
+  return picked >= Math.max(1, heldLeastOf(choice));
 }
 
 /** The title of a discard the engine only words as a pick ("Choose cards", "Choose a target"), or null for the rest. */
@@ -57,7 +71,8 @@ export function heldTitleOf(choice: Pick<PendingChoice, "prompt" | "minSelection
   const { prompt, minSelections: least, maxSelections: most } = choice;
   if (prompt.kind !== "chooseCards" && prompt.kind !== "chooseTarget") return null;
   if (prompt.purpose !== "discard") return null;
-  return least === most ? tPlural("handPick.title", least) : t("handPick.titleSome");
+  if (least === most) return tPlural("handPick.title", least);
+  return t(most === 1 ? "handPick.titleMay" : "handPick.titleSome");
 }
 
 type Counted = Pick<PendingChoice, "prompt" | "minSelections" | "maxSelections">;
