@@ -1454,11 +1454,10 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (choice.playerId !== state.perspectiveId || this.#expanded.has(choice.choiceId)) return null;
     if (this.#decisionAhead()) return null;
     const { width, height } = this.scale.gameSize;
-    const formFactor = formFactorFor(width, height);
     // A lesson narrates the sheet's own options (the guide's GUIDE PICK stamp): it keeps the sheet.
     if (this.#guideActive()) return null;
     const kind = villainPresentationFor({
-      formFactor,
+      size: { width, height },
       dockTable: appSession().settings.villainDockTable,
       recap: false,
       peeking: false,
@@ -1484,7 +1483,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (this.#decisionAhead() || this.#guideActive()) return null;
     const { width, height } = this.scale.gameSize;
     const kind = villainPresentationFor({
-      formFactor: formFactorFor(width, height),
+      size: { width, height },
       dockTable: appSession().settings.villainDockTable,
       recap: false,
       peeking: false,
@@ -1556,11 +1555,10 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const settings = appSession().settings;
     if (this.#autoAdvance() !== "off") return false;
     const { width, height } = this.scale.gameSize;
-    const formFactor = formFactorFor(width, height);
     // A lesson narrates the sheet's own options (its GUIDE PICK stamp and spotlight), so it keeps the sheet on top.
     if (this.#guideActive()) return false;
     const kind = villainPresentationFor({
-      formFactor,
+      size: { width, height },
       dockTable: settings.villainDockTable,
       recap: false,
       peeking: false,
@@ -1915,14 +1913,16 @@ export class VillainPhaseOverlay extends Phaser.Scene {
 
   /**
    * The shape the phase opens in before anything is drawn, as `#drawNow` works it out: docked unless the docked table
-   * is off or a lesson's guide strip takes a small screen full screen (a desktop lesson's guide rail still docks).
+   * is off or a lesson's guide strip takes a small screen full screen (a desktop lesson's guide rail still docks,
+   * but on a short table, whose low dock has no room for a lesson's panel).
    */
   #dockedShape(): VillainDockKind {
     const { width, height } = this.scale.gameSize;
     const formFactor = formFactorFor(width, height);
     if (isSmallScreen(formFactor) && this.#boardScene()?.guideStripContent() != null) return "full";
+    if (this.#guideActive() && isLowDock({ width, height })) return "full";
     return villainPresentationFor({
-      formFactor,
+      size: { width, height },
       dockTable: appSession().settings.villainDockTable,
       recap: false,
       peeking: false,
@@ -2501,7 +2501,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const dockedDefendId = this.#dockedDefendId();
     const dockedDecisionId = this.#dockedDecisionId();
     const dockedBase = villainPresentationFor({
-      formFactor,
+      size: { width, height },
       dockTable: settings.villainDockTable,
       recap: false,
       peeking: false,
@@ -2517,9 +2517,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       !(formFactor === "phone" && dockedBase === "band") &&
       !this.#lowDock();
     const docking = villainPresentationFor({
-      formFactor,
+      size: { width, height },
       dockTable: settings.villainDockTable,
-      recap: (recapNow && !dockedRecap) || guideStrip !== null,
+      recap: (recapNow && !dockedRecap) || guideStrip !== null || (guideRailWidth > 0 && isLowDock({ width, height })),
       // A defend peeks too (#231): the banner's ANSWER brings its docked panel back.
       peeking: this.#peeking && !dockedRecap,
     });
@@ -3066,7 +3066,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (choice && state && this.#sheetOverPhase()) {
       const { width, height } = this.scale.gameSize;
       const kind = villainPresentationFor({
-        formFactor: formFactorFor(width, height),
+        size: { width, height },
         dockTable: appSession().settings.villainDockTable,
         recap: false,
         peeking: false,
@@ -3113,7 +3113,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (tucked) {
       const { width, height } = this.scale.gameSize;
       const kind = villainPresentationFor({
-        formFactor: formFactorFor(width, height),
+        size: { width, height },
         dockTable: appSession().settings.villainDockTable,
         recap: false,
         peeking: false,

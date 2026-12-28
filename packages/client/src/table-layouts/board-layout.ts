@@ -1,6 +1,7 @@
 import {
   formFactorFor,
   GUTTER,
+  isShortTable,
   isSmallScreen,
   rectsOverlap,
   type BoardLayout,
@@ -74,7 +75,8 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
     ? { ...placed.zones, ...NO_TABLE, log: inset(tableWindow, GUTTER[formFactor]) }
     : { myPiles: null, villain: null, ...placed.zones, log: null };
   const { hand, actionBar } = zones;
-  const targetFoot = smallScreen && placed.pictureTiles && !placed.prompt && !panelOpen && hand;
+  const targetFoot =
+    (smallScreen || isShortTable(viewport)) && placed.pictureTiles && !placed.prompt && !panelOpen && hand;
   const contentHeight = panelOpen ? tableWindow.height : placed.contentHeight;
   return {
     formFactor,
