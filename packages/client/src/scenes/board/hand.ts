@@ -30,10 +30,13 @@ import type { VillainHandTagKind } from "../../view/villain-hand-tags.js";
 import { rectsOverlap, type PromptRect, type Rect } from "../../view/layout.js";
 import { paysOnTable, type PayRoom } from "../../view/pay-on-table.js";
 import { BAR_ROW } from "../../view/payment-bar-layout.js";
+import { addBarStop } from "./bar-stops.js";
 import {
   isCompactTag,
+  severalWaysCards,
   sourceTagText,
   spentTagText,
+  tileCardOf,
   type PaymentSourceView,
   type PaymentView,
 } from "../../view/payment-model.js";
@@ -329,7 +332,7 @@ function drawHandZone(ctx: BoardDrawContext, rect: Rect, model: BoardModel, late
       ? scene.add.zone(row.cardArea.x, top, row.cardArea.width, rect.y + rect.height - top).setOrigin(0, 0)
       : null;
   if (payment && lit) glowOnTable(ctx, payment, sources ?? []);
-  if (payment && sources) drawPaymentTable(ctx, row, subjectTile, sources, lit);
+  if (payment && sources) drawPaymentTable(ctx, row, subjectTile, sources, severalWaysCards(payment), lit);
   else if (discard && discard.helperCards.length > 0) drawHelperDiscardTable(ctx, row, discard);
 
   const rowRight = slots.reduce((max, slot) => Math.max(max, slot.x + slot.width), row.cardArea.x);
@@ -658,6 +661,7 @@ function drawPaymentTable(
   row: HandRowLayout,
   subject: InstanceId | null,
   sources: readonly PaymentSourceView[],
+  several: ReadonlySet<InstanceId>,
   glow: boolean,
 ): void {
   const { scene } = ctx;
@@ -679,7 +683,7 @@ function drawPaymentTable(
   sources.forEach((source, index) => {
     const tile = tiles[index];
     if (!tile) return;
-    const shown = source.pickedCard ?? source.instanceId;
+    const shown = tileCardOf(source);
     drawTableTile(ctx, tile, game, shown, source.spent ? "selected" : "rest");
     if (source.spent || source.lockedReason) {
       const wash = scene.add.graphics();
@@ -695,16 +699,18 @@ function drawPaymentTable(
     // A resource that can't pay for this card (`notFor`) has no pips to offer; the bar says what it pays for.
     if (!source.notFor) tableTag(scene, tile, poolText(source.pool), signal.cost.hex, "bottom");
     if (glow && !source.lockedReason && !source.notFor) drawGlow(ctx, tile, source.spent);
-    ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: shown }), tile);
-    // By option as well: one card's several ways to pay are several tiles, and the hand tile drawn later takes the
-    // card key (e2e presses a mode's tile by this one).
+    // A `notFor` tile is never spent: a tap opens its card, whose inspect panel says why (issue #292).
+    const press = (): void =>
+      source.notFor ? ctx.inspect(source.instanceId) : ctx.controller.togglePaymentOption(source.optionId);
+    // One card's several ways to pay are several tiles, each its own stop: the card's stop could press only one.
+    if (several.has(shown)) addBarStop(ctx, tile, press, { inspect: () => ctx.inspect(shown), zoom: { id: shown } });
+    else ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: shown }), tile);
+    // By option as well (e2e presses a mode's tile by this one).
     ctx.frame.focusRects.set(`payment:${source.optionId}`, tile);
     const onHover = onTopHover(scene, tile, shown, source.orderNote);
     // By option, not by card: a card offering two resource abilities is two tiles.
     addTapTarget(scene, tile, {
-      // A `notFor` tile is never spent: a tap opens its card, whose inspect panel says why (issue #292).
-      onTap: () =>
-        source.notFor ? ctx.inspect(source.instanceId) : ctx.controller.togglePaymentOption(source.optionId),
+      onTap: press,
       onInspect: () => ctx.inspect(shown),
       onHover,
     });

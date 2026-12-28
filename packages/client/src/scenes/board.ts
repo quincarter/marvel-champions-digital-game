@@ -287,7 +287,7 @@ import {
 } from "../view/seat-peek.js";
 import { escapeMeaning } from "../view/escape-meaning.js";
 import { guideHintText } from "../view/guide-hint.js";
-import { lastPressWasKeyOrPad, inputDevice, onInputDeviceChange } from "../platform/input-device.js";
+import { inputDevice, onInputDeviceChange } from "../platform/input-device.js";
 import { looseExtras, villainSideSplit, withCampaignCards } from "./board/table-extras.js";
 import { emptyFrame, pileKey, type BoardDrawContext, type BoardFrame } from "./board/context.js";
 import { BoardController, type SourceChoiceView } from "./board/controller.js";
@@ -661,6 +661,11 @@ export class BoardScene extends Phaser.Scene {
   #scenery: Sceneries | null = null;
   /** The last stop the focus ring stood on that was not the story line, to go back to when the line goes. */
   #focusBeforeStory: FocusTarget | null = null;
+  /** Make the Call's or Hunted's list was up at the last draw, and what the ring was on when it opened. */
+  #sheetUp = false;
+  #focusBeforeSheet: FocusTarget | null = null;
+  /** The card the focused bar stop shows (a payment tile), which takes the ring when that stop goes. */
+  #barStopCard: InstanceId | null = null;
   #hover: HoverPreview | null = null;
   /** True while Inspect is held past the tap: the focused card shows enlarged (`#setZoom`). */
   #zoomOn = false;
@@ -741,8 +746,6 @@ export class BoardScene extends Phaser.Scene {
         .filter((name) => this.#frame.focusRects.has(focusKey({ kind: "scenarioArea", name }))),
     openScenarioArea: (name) => this.#openScenarioArea(name),
     stripStops: () => [...this.#frame.stripStops.keys()],
-    searchedStops: () => [...this.#frame.searchedStops.keys()],
-    pressSearched: (key) => this.#frame.searchedStops.get(key)?.activate(),
     targetPanelUp: () => this.#targetingPanelUp,
     pressStrip: (key) => this.#frame.stripStops.get(key)?.activate(),
     pressBarStop: (index) => {
@@ -784,9 +787,6 @@ export class BoardScene extends Phaser.Scene {
   readonly #targetingScroll = new TargetingScrollState();
   /** Whether this draw put the targeting panel up: its tiles, not the table's cards, carry the target rings. */
   #targetingPanelUp = false;
-  /** The searched-pick sheet has been up since, and the stop it was opened from. */
-  #sheetOpen = false;
-  #focusBeforeSheet: FocusTarget | null = null;
   /** Where the ring was as a prompt box came up (`#leavePromptBox`), and whether one is up. */
   #focusBeforeBox: FocusTarget | null = null;
   #promptBoxUp = false;
@@ -1161,7 +1161,7 @@ export class BoardScene extends Phaser.Scene {
     this.#tabBadges.clear();
     this.#tabChanged.clear();
     this.#focus = null;
-    this.#sheetOpen = false;
+    this.#sheetUp = false;
     this.#focusBeforeSheet = null;
     this.#promptBoxUp = false;
     this.#focusBeforeBox = null;
@@ -2998,8 +2998,8 @@ export class BoardScene extends Phaser.Scene {
     this.#fullAsks.clear();
     const stopNoting = this.#art.noteFullAsks(this.#fullAsks);
     this.#schemeScroll.drawn = false;
-    this.#leaveSearchedSheet();
     this.#leavePromptBox();
+    this.#followCardSheet();
     const focused = this.#focusedCard();
     try {
       this.#drawTable();
@@ -4144,7 +4144,7 @@ export class BoardScene extends Phaser.Scene {
       case "inspect":
         if (this.#logFocused) this.#logPanel.inspectCued();
         else if (this.#focus?.kind === "card") this.#inspect(this.#focus.instanceId);
-        else if (this.#focus?.kind === "searched") this.#frame.searchedStops.get(this.#focus.key)?.inspect?.();
+        else if (this.#focus?.kind === "bar") this.#frame.barStops[this.#focus.index]?.inspect?.();
         break;
       case "undo":
         // The Undo button's own press (and Z): greyed with a reason, or a no-op, exactly as there.
@@ -5535,6 +5535,13 @@ export class BoardScene extends Phaser.Scene {
     if (this.#peek) return;
     // Read live on every Board draw, so the popover follows the focus as it moves and goes when it is not on a card.
     this.#hover?.pin(() => {
+      // A card drawn as one of a bar's stops: a payment tile, a face on Make the Call's list.
+      const stop =
+        this.#zoomOn && this.#focusRegion === "board" && !this.#logFocused && this.#focus?.kind === "bar"
+          ? this.#frame.barStops[this.#focus.index]
+          : undefined;
+      const over = stop?.zoom ? this.#hoverArea(false) : null;
+      if (stop?.zoom && over) return { ...stop.zoom, rect: stop.rect, area: over };
       const card = zoomCardOf(this.#zoomOn, this.#focusRegion === "board" ? this.#focus : null, this.#logFocused);
       const rect = card ? this.#cardRect(card.instanceId) : undefined;
       const area = this.#hoverArea(false);
@@ -5941,18 +5948,15 @@ export class BoardScene extends Phaser.Scene {
   }
 
   /**
-   * The searched-pick sheet opens with its first card ringed for a key or a pad, never for a press of the mouse. A ring
-   * whose card left the page (a page turn, a reflow) moves to the first card now shown.
+   * A sheet of cards that closes gives the ring back to the card it was opened from. Before the table is drawn, so the
+   * hand is drawn around that card.
    */
-  #followSearchedSheet(): void {
-    if (this.#frame.searchedStops.size === 0) return;
-    const opening = !this.#sheetOpen;
-    this.#sheetOpen = true;
-    if (opening) this.#focusBeforeSheet = this.#focus;
-    const route = this.#controller.focusOrder();
-    if (route.some((target) => sameTarget(target, this.#focus))) return;
-    if (opening ? !lastPressWasKeyOrPad() : this.#focus === null) this.#focus = null;
-    else this.#focus = route.find((target) => target.kind === "searched" && /^\d/.test(target.key)) ?? null;
+  #followCardSheet(): void {
+    const sheetUp = this.#controller.selection.kind === "choosingSearched";
+    const onSheet = this.#focus?.kind === "bar" || this.#focus?.kind === "cancel";
+    if (this.#sheetUp && !sheetUp && onSheet) this.#focus = this.#focusBeforeSheet;
+    if (sheetUp !== this.#sheetUp) this.#focusBeforeSheet = null;
+    this.#sheetUp = sheetUp;
   }
 
   /** A card of the hand that a question's box has spread over: no stop while it is up. One it may be paid with stays. */
@@ -5971,14 +5975,6 @@ export class BoardScene extends Phaser.Scene {
     if (this.#focus === null || this.#focus.kind === "bar" || this.#focus.kind === "cancel")
       this.#focus = this.#focusBeforeBox;
     this.#focusBeforeBox = null;
-  }
-
-  /** Before the table is drawn with the sheet gone: focus goes back where it was, so the hand is drawn around it. */
-  #leaveSearchedSheet(): void {
-    if (!this.#sheetOpen || this.#controller.searchedPick() !== null) return;
-    this.#sheetOpen = false;
-    if (this.#focus === null || this.#focus.kind === "searched") this.#focus = this.#focusBeforeSheet;
-    this.#focusBeforeSheet = null;
   }
 
   /** `over` puts a ring made between draws where a draw would have: above the table, under what is drawn after it. */
@@ -6070,7 +6066,6 @@ export class BoardScene extends Phaser.Scene {
       this.#costPromptSerial = promptSerial;
       if (this.#focus?.kind === "bar") this.#focus = firstBarStop(this.#focus);
     }
-    this.#followSearchedSheet();
     const focus = this.#focus;
     if (!focus) return null;
     if (!isPassingStop(focus)) this.#focusBeforeStory = focus;
@@ -6079,10 +6074,20 @@ export class BoardScene extends Phaser.Scene {
     // Focus that has fallen off the route (the card was played) is dropped
     // rather than drawn somewhere stale.
     if (!this.#controller.focusOrder().some((target) => sameTarget(target, focus))) {
-      this.#focus = null;
       this.#controller.setUndoFocus(false);
-      return null;
+      // A sheet of cards opened from the focused card (Make the Call): the ring goes to its first card.
+      const start = this.#frame.barStops.findIndex((stop) => stop.start);
+      // A stop of the sheet's own went with the page it was on: the card is still the one to go back to.
+      if (start >= 0 && focus.kind !== "bar") this.#focusBeforeSheet = focus;
+      const shown: FocusTarget | null =
+        focus.kind === "bar" && this.#barStopCard ? { kind: "card", instanceId: this.#barStopCard } : null;
+      this.#barStopCard = null;
+      if (start >= 0) this.#focus = { kind: "bar", index: start };
+      // One of a card's several payment tiles (Support Staff), gone with the payment: the ring goes to the card.
+      else this.#focus = shown && this.#controller.focusOrder().some((t) => sameTarget(t, shown)) ? shown : null;
+      return this.#focus ? this.#placeFocusRing() : null;
     }
+    this.#barStopCard = focus.kind === "bar" ? (this.#frame.barStops[focus.index]?.zoom?.id ?? null) : null;
     const rect = this.#frame.focusRects.get(focusKey(focus));
     if (!rect) return null;
     // A hand card scrolled out of its row takes no ring: it would land on what lies beside the hand.
@@ -6113,7 +6118,9 @@ export class BoardScene extends Phaser.Scene {
       this.#model?.hand.some((card) => card.instanceId === focus.instanceId)
     )
       this.children.moveBelow(this.#focusRing.graphics, tagLayer);
-    return focus.kind === "card" && this.#layout && glyphsFitTable(this.#layout) ? rect : null;
+    // A payment tile that is a stop of its own reads as its card. A sheet's faces have their buttons beside them.
+    const onCard = focus.kind === "card" || (this.#barStopCard !== null && !this.#sheetUp);
+    return onCard && this.#layout && glyphsFitTable(this.#layout) ? rect : null;
   }
 
   /**
@@ -6811,6 +6818,8 @@ export class BoardScene extends Phaser.Scene {
   #reviewHandleShown(): boolean {
     const game = appSession().store.state.game ?? null;
     if (!showReviewHandle(appSession().villainReview, game) || this.#choiceOpen) return false;
+    // A list of cards over the table (Make the Call) has the screen, and the handle would lie on it.
+    if (this.#controller.searchedPick()) return false;
     // The log over the tab area has the screen; the handle comes back with the table.
     if (this.#sidePanelOpen() && this.#layout?.smallScreen) return false;
     return !this.scene.isActive(SCENES.villainPhase) && !this.scene.isActive(SCENES.inspect);

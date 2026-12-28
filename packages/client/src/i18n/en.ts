@@ -2173,6 +2173,7 @@ export const en = {
   "decision.window.choosing": "choosing",
   "board.bar.withoutOverpaying": "Play without overpaying",
   "board.bar.overpaidBy": "Overpaid by {n}",
+  "board.bar.exhaustsUpTo": "exhausts up to {n} cards",
   "board.bar.onTopNote":
     "Picked last, so it ends up on top of your discard pile. Pepper Potts and other cards that read the top card use it next. To change the order, unpick a card and pick it again: it moves to the end.",
   "board.bar.underNote":

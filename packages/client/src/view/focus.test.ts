@@ -289,6 +289,7 @@ describe("a decision's bar on the route", () => {
       "choosingCostSelection",
       "choosingCounterTypes",
       "choosingForm",
+      "choosingSearched",
       "confirmingAllianceHelp",
     ]);
     expect(withBarStops([], { count: 2, cancel: true }).map((target) => target.kind)).toEqual(["bar", "bar", "cancel"]);
