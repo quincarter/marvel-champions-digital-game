@@ -29,7 +29,7 @@ import { drawAttachmentEdges } from "./attachment-edges.js";
 import { slidesAs } from "../slide-tag.js";
 import { besideOwner, lieOfRects } from "../../../view/card-group.js";
 import { minionRects } from "../../../view/minion-layout.js";
-import { hostOfGroup } from "../../../view/stack-state.js";
+import { hostOfGroup, type StackGroup } from "../../../view/stack-state.js";
 import { drawCardGroup, drawHeld, drawLoneCard, underHeading } from "./card-group.js";
 import { attachmentItem, heldBy, minionItem } from "./group-items.js";
 import { drawCardMarks } from "./marks.js";
@@ -73,7 +73,13 @@ export function drawLooseEnemies(
   const block = settled
     ? attachedBlock(attached.length, { ...row, rect: settled }, zone)
     : attachedBlock(attached.length, { ...row, rect: zone, ...(standard ? { standard } : {}) });
-  const rect = block?.rest ?? zone;
+  // On a table of groups what is attached to him is a group too: opened, it takes the larger part of the row.
+  const theirs = ctx.cardGroups !== undefined && attached.length > 0 ? model.villain : null;
+  const theirsOut = theirs !== null && ctx.stacks.opened === "attached";
+  const theirWidth = Math.round(zone.width * ATTACHED_OUT);
+  const rect = theirsOut
+    ? { ...zone, x: zone.x + theirWidth + ATTACHED_GAP, width: zone.width - theirWidth - ATTACHED_GAP }
+    : (block?.rest ?? zone);
   // Nobody to say anything about: neither a villain of his own side nor another one here.
   const noVillain = villainAside ? !model.villain && others.length === 0 : active === null;
   // His attachments fan out beside him, in the part of his spot his card leaves.
@@ -126,7 +132,11 @@ export function drawLooseEnemies(
     const spot = own ?? rect;
     ctx.scene.add.text(spot.x + 8, spot.y + 2, t("board.noVillain"), textStyle(typeRole.label, surface.paper.hex, 0.8));
   }
-  if (block && model.villain) drawAttached(ctx, block, model.villain);
+  if (theirsOut) drawAttachedFan(ctx, { ...zone, width: theirWidth }, theirs);
+  else if (block && theirs) {
+    const area = blockArea(block);
+    drawAttachedFan(ctx, area, theirs, area, "attached");
+  } else if (block && model.villain) drawAttached(ctx, block, model.villain);
   others.forEach((other, index) => drawOtherVillain(ctx, layout.others[index]!, other));
   model.environments.forEach((environment, index) => {
     const slot = layout.environments[index]!;
@@ -148,12 +158,33 @@ function drawGroupedVillain(ctx: BoardDrawContext, card: Rect, active: Character
   slidesAs(ctx.scene, from, id);
 }
 
+/** The share of the villain's row his own attachments take once opened, and the gap after them. */
+const ATTACHED_OUT = 0.6;
+const ATTACHED_GAP = 12;
+
+/** The place `attachedBlock` gave the attached cards, its caption included. */
+function blockArea({ caption, cards }: AttachedBlock): Rect {
+  const last = cards.at(-1)!;
+  return {
+    x: caption.x,
+    y: caption.y,
+    width: caption.width,
+    height: last.y + last.height - caption.y,
+  };
+}
+
 /** What is attached to `host`, fanned out in `area`. */
-export function drawAttachedFan(ctx: BoardDrawContext, area: Rect, host: CharacterPanel, over: Rect = area): void {
+export function drawAttachedFan(
+  ctx: BoardDrawContext,
+  area: Rect,
+  host: CharacterPanel,
+  over: Rect = area,
+  group: StackGroup = ctx.stacks.opened!,
+): void {
   const words = t("board.side.attachedTo", { name: host.name });
   const items = host.attachments.map((each) => attachmentItem(each, host.instanceId));
   drawCardGroup(ctx, items, {
-    group: ctx.stacks.opened!,
+    group,
     area,
     aspect: CARD_ASPECT,
     numbered: false,

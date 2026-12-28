@@ -18,6 +18,7 @@ import { tileDim } from "../selection.js";
 import { drawStatChip } from "../stat-chip.js";
 import { drawAttachedCard } from "../zones.js";
 import type { GroupItem } from "./card-group.js";
+import { drawCardMarks } from "./marks.js";
 import { drawCounterBadges } from "./play-area.js";
 import {
   drawThreatBarIn,
@@ -187,10 +188,14 @@ export function paintScheme(ctx: BoardDrawContext, rect: Rect, shown: Rect, sche
 
 export function attachmentItem(attachment: CharacterPanel["attachments"][number], host: InstanceId): GroupItem {
   const id = attachment.instanceId;
+  const paint = (ctx: BoardDrawContext, rect: Rect): void => {
+    drawAttachedCard(ctx, rect, attachment, host);
+    drawCardMarks(ctx, rect, id);
+  };
   return {
     id,
-    whole: (ctx, rect) => drawAttachedCard(ctx, rect, attachment, host),
-    tile: (ctx, rect) => drawAttachedCard(ctx, rect, attachment, host),
+    whole: paint,
+    tile: paint,
     strip: (ctx, rect, shown) =>
       drawCardStrip(ctx, rect, shown, id, attachment.art, attachment.exhausted === true, host),
   };

@@ -294,8 +294,11 @@ function drawLooseSchemeRow(ctx: BoardDrawContext, rect: Rect, all: readonly Sch
 }
 
 /** Whether the side schemes lie as a group that fans out: once they and the main scheme cannot all lie as whole cards. */
-function groupsSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel): boolean {
-  if (!ctx.cardGroups || model.sideSchemes.length === 0 || (ctx.schemeStack && !villainsOut(ctx))) return false;
+function groupsSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across: boolean): boolean {
+  if (!ctx.cardGroups || model.sideSchemes.length === 0) return false;
+  // One row of tiles stays that, only lower, while every side scheme has a tile that reads.
+  if (across) return ctx.stacks.opened === "schemes" || !tilesRead(ctx, rect, model);
+  if (ctx.schemeStack && !villainsOut(ctx)) return false;
   if (villainsOut(ctx)) return true;
   const all = [model.mainScheme, ...model.extraMainSchemes, ...model.sideSchemes];
   const lines = all.map((scheme) => schemeLines(ctx, scheme, 1));
@@ -310,6 +313,15 @@ function groupsSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel): bo
   return list.viewport !== null || list.rows.some((row) => row.look !== "card");
 }
 
+/** The narrowest side scheme tile of one row whose name and threat still read. */
+const TILE_READ = 96;
+
+function tilesRead(ctx: BoardDrawContext, rect: Rect, model: BoardModel): boolean {
+  const mains = 1 + model.extraMainSchemes.length;
+  const row = looseSchemeTiles(rect, { mains, sides: model.sideSchemes.length, scale: ctx.cardScale });
+  return !row.scrolls && row.slots.at(-1)!.width >= TILE_READ;
+}
+
 /** A group of the villain's mat is out, so its other cards are small. */
 const villainsOut = (ctx: BoardDrawContext): boolean => {
   const { opened } = ctx.stacks;
@@ -317,7 +329,7 @@ const villainsOut = (ctx: BoardDrawContext): boolean => {
 };
 
 /** The main scheme, and the side schemes as a group under it or beside it. */
-function drawGroupedSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
+function drawGroupedSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across: boolean): void {
   const mains = [model.mainScheme, ...model.extraMainSchemes];
   const sides = model.sideSchemes;
   const sidesOpen = ctx.stacks.opened === "schemes";
@@ -326,6 +338,8 @@ function drawGroupedSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel
     sides: sides.length,
     sidesOpen,
     small: villainsOut(ctx) && !sidesOpen,
+    // A low row has no height for the side schemes under the main one.
+    low: across && !sidesOpen,
   });
   mains.forEach((scheme, index) => {
     const from = ctx.scene.children?.list.length ?? 0;
@@ -387,7 +401,7 @@ export function drawLooseSchemes(
     referenceCards: ctx.referenceCards ?? [],
   });
   if (strip.items.length === 0) return drawSchemesIn(ctx, rect, model, options);
-  const grouped = groupsSchemes(ctx, rect, model);
+  const grouped = groupsSchemes(ctx, rect, model, options.across === true);
   const used = grouped
     ? { left: rect.x, right: rect.x + rect.width, bottom: rect.y + rect.height }
     : schemesExtent(ctx, rect, model, options.across === true);
@@ -404,7 +418,8 @@ function drawSchemesIn(
   model: BoardModel,
   options: { readonly across?: boolean },
 ): void {
-  if (groupsSchemes(ctx, rect, model)) return drawGroupedSchemes(ctx, rect, model);
+  const across = options.across === true;
+  if (groupsSchemes(ctx, rect, model, across)) return drawGroupedSchemes(ctx, rect, model, across);
   const all = [model.mainScheme, ...model.extraMainSchemes, ...model.sideSchemes];
   // Stack schemes is ignored here: a row already shows every scheme, and has no height for a deck.
   if (options.across) {
