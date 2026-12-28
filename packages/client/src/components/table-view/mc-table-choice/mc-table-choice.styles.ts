@@ -189,10 +189,23 @@ export const McTableChoiceStyles = css`
       display: none;
     }
   }
+  /* A phone on its side: the same, so all three names are on screen without a scroll. */
   @container (max-height: 480px) {
     .page {
-      padding: 36px 14px 10px;
-      gap: 6px 16px;
+      padding: 14px 14px 10px;
+      gap: 4px 16px;
+    }
+    .choices {
+      gap: 6px;
+    }
+    .choice {
+      padding: 4px 10px;
+    }
+    .choice[aria-checked="false"] .about {
+      display: none;
+    }
+    .name {
+      font-size: 18px;
     }
     h1 {
       font-size: 24px;
