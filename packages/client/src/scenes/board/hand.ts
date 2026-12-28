@@ -30,7 +30,7 @@ import { handSink, looseFan, PACKED_STRIP, tagLie } from "../../view/loose-hand.
 import { clipFan, drawFan } from "./loose/hand-fan.js";
 import type { VillainHandTagKind } from "../../view/villain-hand-tags.js";
 import type { Rect } from "../../view/layout.js";
-import { paysOnTable, type PayRoom } from "../../view/pay-on-table.js";
+import { payFlanks, paysOnTable, type PayRoom } from "../../view/pay-on-table.js";
 import { BAR_ROW } from "../../view/payment-bar-layout.js";
 import {
   isCompactTag,
@@ -113,8 +113,6 @@ const LOW_HAND = 74;
 const LOW_FAN = 92;
 const LEAST_SORT = 24;
 const isLowHand = (ctx: BoardDrawContext, rect: Rect): boolean => isPhoneHand(ctx) && rect.height < LOW_HAND;
-/** The least room at each side of the hand for a payment's words, and for its buttons. */
-const FLANK_WIDTH = 140;
 const fanColumn = (ctx: BoardDrawContext): number => (isPhoneHand(ctx) ? PHONE_COLUMN : FAN_COLUMN);
 
 /** The fanned card each hand last scrolled into view for focus. */
@@ -219,7 +217,7 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
         );
     drawCostChoiceBar(ctx, bar(height), costChoice, tone);
   } else if (payment) {
-    const flanks = foot ? payFlanks(ctx, rect) : null;
+    const flanks = foot ? payFlanks(rect, scene.scale.gameSize.width, ctx.sidesFoot) : null;
     if (flanks) {
       flanked = boxUp = true;
       drawPaymentFoot(ctx, flanks.words, payment, handAsk, flanks.buttons);
@@ -716,18 +714,6 @@ function drawHandScrollHint(
   };
   draw(scrollX);
   return draw;
-}
-
-/**
- * Where a payment's words and buttons go on a phone held sideways: left and right of the hand, in the row the powers
- * and End turn leave. A box across the foot would lift the hand onto the cards that can pay. Null without that room.
- */
-function payFlanks(ctx: BoardDrawContext, hand: Rect): { readonly words: Rect; readonly buttons: Rect } | null {
-  const { width } = ctx.scene.scale.gameSize;
-  const right = hand.x + hand.width;
-  if (hand.x < FLANK_WIDTH || width - right < FLANK_WIDTH) return null;
-  const at = { y: hand.y, height: hand.height };
-  return { words: { ...at, x: 0, width: hand.x }, buttons: { ...at, x: right, width: width - right } };
 }
 
 /**

@@ -124,8 +124,12 @@ export function targetOutcomes(
     ),
   );
   if (mixed.size > 0 && !held && !readFirst) return null;
-  // Every one of the name, bar those with their own words on them: the box no longer has a line for it.
-  const unread = readFirst ? said.filter(({ id, name }) => mixed.has(name) && !tags.get(id)) : [];
+  // Every one of the name, bar those whose own card says it all: the box no longer has a line for it.
+  const unread = readFirst
+    ? said.filter(
+        ({ id, name, beside }) => mixed.has(name) && !tags.get(id) && !(bursts.has(id) && beside.length === 0),
+      )
+    : [];
   if (readFirst) for (const name of mixed) boxed.delete(name);
   const named = new Map<string, string[]>();
   for (const [name, texts] of boxed) for (const text of texts) named.set(text, [...(named.get(text) ?? []), name]);

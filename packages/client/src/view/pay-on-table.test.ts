@@ -1,6 +1,6 @@
 import type { InstanceId } from "@mc/engine";
 import { describe, expect, it } from "vitest";
-import { payingCards, paysOnTable, type PayRoom } from "./pay-on-table.js";
+import { payFlanks, payingCards, paysOnTable, type PayRoom } from "./pay-on-table.js";
 import type { PaymentSourceView } from "./payment-model.js";
 
 const plain = {
@@ -68,5 +68,22 @@ describe("payingCards", () => {
     const theirs = { ...plain, optionId: "theirs", instanceId: "i3" as InstanceId, helperName: "She-Hulk" };
     const cards = payingCards([plain, { ...plain, optionId: "b" }, web, theirs]);
     expect([...cards]).toEqual([["i2", web]]);
+  });
+});
+
+describe("payFlanks", () => {
+  const hand = { x: 204, y: 296, width: 288, height: 79 };
+  it("puts the words and the buttons at each side of the hand, where both have room", () => {
+    expect(payFlanks(hand, 667)).toEqual({
+      words: { x: 0, y: 296, width: 204, height: 79 },
+      buttons: { x: 492, y: 296, width: 175, height: 79 },
+    });
+    expect(payFlanks({ ...hand, x: 100 }, 667)).toBeNull();
+    expect(payFlanks(hand, 600)).toBeNull();
+  });
+
+  it("starts them under the numbers of characters drawn as whole sides", () => {
+    const { words, buttons } = payFlanks(hand, 667, 317)!;
+    expect([words.y, words.height, buttons.y, buttons.height]).toEqual([317, 58, 317, 58]);
   });
 });

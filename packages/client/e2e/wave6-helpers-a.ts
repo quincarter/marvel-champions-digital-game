@@ -363,22 +363,18 @@ export async function answerChoiceSheet(page: Page): Promise<void> {
   }
   // The pending decision the sheet is drawing, from the same session store the sheet reads (the Board's own debug
   // hook does not exist yet while Setup deal is up, and a setup decision can open there).
-  const asked = () =>
-    page.evaluate(async () => {
-      const mod = await import("/src/session.ts");
-      const state = (
-        mod as unknown as { appSession: () => { store: { state: { game?: { pendingChoice?: unknown } } } } }
-      ).appSession().store.state;
-      return state.game?.pendingChoice ?? null;
-    }) as Promise<PendingChoiceView | null>;
-  const choice = await asked();
+  const choice = (await page.evaluate(async () => {
+    const mod = await import("/src/session.ts");
+    const state = (
+      mod as unknown as { appSession: () => { store: { state: { game?: { pendingChoice?: unknown } } } } }
+    ).appSession().store.state;
+    return state.game?.pendingChoice ?? null;
+  })) as PendingChoiceView | null;
   // The sheet's own controls, as it drew them (by key).
-  const drawn = () =>
-    page.evaluate(
-      () =>
-        (window as unknown as { __mcChoiceDebug?: { allRects(): [string, Rect][] } }).__mcChoiceDebug?.allRects() ?? [],
-    );
-  let rects = await drawn();
+  const rects = await page.evaluate(
+    () =>
+      (window as unknown as { __mcChoiceDebug?: { allRects(): [string, Rect][] } }).__mcChoiceDebug?.allRects() ?? [],
+  );
   const rectOf = (key: string): Rect | undefined => rects.find(([k]) => k === key)?.[1];
   const click = async (r: Rect): Promise<void> => {
     await pressAt(page, r.x + r.width / 2, r.y + r.height / 2);
@@ -402,23 +398,17 @@ export async function answerChoiceSheet(page: Page): Promise<void> {
     if (confirm) await click(confirm);
     return;
   }
-  let picked = false;
+  // Asked on a phone's own table, where nothing has to be picked: Decline stands in Confirm's place until a card is.
+  const declined = rectOf("decline");
+  if (declined && !rectOf("confirm") && choice.minSelections === 0) return click(declined);
   if (choice && choice.options.length > 1 && choice.maxSelections > 0) {
     const need = Math.max(choice.minSelections, 1);
     for (const option of choice.options.slice(0, need)) {
       const r = rectOf(`option:${option.optionId}`);
-      if (!r) continue;
-      await click(r);
-      picked = true;
+      if (r) await click(r);
     }
   }
-  // Asked on a phone's own table: Confirm takes Decline's place once a card is picked, or the pick was the answer.
-  if (!rectOf("confirm") && rectOf("decline")) {
-    if (JSON.stringify(await asked()) !== JSON.stringify(choice)) return;
-    rects = await drawn();
-  }
-  // With its cards in the hand rather than here, nothing was picked: Decline is the answer.
-  const confirm = rectOf("confirm") ?? (picked ? undefined : rectOf("decline"));
+  const confirm = rectOf("confirm");
   if (confirm) await click(confirm);
   else {
     // A card-style sheet whose rects are not in this map (defend options): fall back to the lone Confirm button text.
