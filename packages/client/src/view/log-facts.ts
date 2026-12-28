@@ -18,6 +18,7 @@ import { faceOf } from "./board-model.js";
 import type { ActivationOutcome } from "./log-activations.js";
 import { faceAtLine, faceChangesAfter } from "./log-face-then.js";
 import { LOG_KINDS, type LogKind } from "./log-kinds.js";
+import type { LogEntry } from "./log-lines.js";
 import { msg } from "./log-words.js";
 import { playerName } from "./names.js";
 
@@ -81,6 +82,8 @@ export interface LogFacts {
   /** The bold start of the row, and the words after it; the line's own words when absent. */
   readonly lead?: string;
   readonly rest?: string;
+  /** The line's own words with every hero named, in a game of several, when its log words say "you". */
+  readonly named?: Pick<LogEntry, "words" | "links">;
   readonly picture?: LogPicture;
   /** The card the event is about, pictured when the line names it. */
   readonly subject?: string;

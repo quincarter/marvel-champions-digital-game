@@ -321,6 +321,7 @@ export function appendEvents(
   const fresh: {
     fields: LineFields;
     words: string;
+    named?: string;
     at: number;
     heading: string;
     thwarts: readonly OpenThwart[];
@@ -391,11 +392,12 @@ export function appendEvents(
       event.to.kind === "scenarioArea" &&
       previous?.type === "cardDiscardedFromPlay" &&
       previous.instanceId === event.instanceId;
-    const described = describe(event, state, perspectiveId, deps, redirected, undefined, {
-      events: known,
-      at,
-      surgeDealt,
-    });
+    const burst = { events: known, at, surgeDealt };
+    const described = describe(event, state, perspectiveId, deps, redirected, undefined, burst);
+    const named =
+      links && described && you !== perspectiveId
+        ? describe(event, state, you, deps, redirected, undefined, burst)?.text
+        : undefined;
     previous = event;
     if (event.type === "encounterCardRevealed") unmark(event.instanceId);
     if (!described) continue;
@@ -409,6 +411,7 @@ export function appendEvents(
         voice: described.voice,
       },
       words: described.text,
+      ...(named !== undefined && named !== described.text ? { named } : {}),
       at,
       heading,
       thwarts,
@@ -441,7 +444,14 @@ export function appendEvents(
       ...line.fields,
       words: line.words,
       links: links ? linksOf(line.words, state, known, line.at) : [],
-      ...(facts ? { facts } : {}),
+      ...(facts
+        ? {
+            facts:
+              line.named === undefined
+                ? facts
+                : { ...facts, named: { words: line.named, links: linksOf(line.named, state, known, line.at) } },
+          }
+        : {}),
     });
   });
 

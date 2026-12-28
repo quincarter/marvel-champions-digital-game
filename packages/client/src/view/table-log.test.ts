@@ -85,7 +85,7 @@ it("names the hero of every turn when one person plays them all", async () => {
     seed: 2026,
   });
   let log = emptyLog();
-  for (let step = 0; step < 30 && store.state.game!.round === 1; step++) {
+  for (let step = 0; step < 60 && store.state.game!.round < 3; step++) {
     // The board reads the log as the seat that acts.
     const { lastEvents, game, perspectiveId, legal } = store.state;
     log = appendEvents(log, lastEvents, game!, perspectiveId, POOL_DEPS);
@@ -103,7 +103,10 @@ it("names the hero of every turn when one person plays them all", async () => {
   expect(headings).toEqual(
     expect.arrayContaining(["Round 1: Black Panther (T'Challa)'s turn", "Round 1: She-Hulk's turn"]),
   );
-  expect(headings).not.toContain("Round 1: your turn");
+  const texts = rowsOf(log).map((row) => row.text);
+  expect(texts).toContain("Black Panther (T'Challa) is dealt a facedown encounter card");
+  expect(texts).toContain("She-Hulk is dealt a facedown encounter card");
+  expect([...headings, ...texts].filter((text) => /\byour?\b/i.test(text))).toEqual([]);
 });
 
 it("shows each point of damage and threat once, and only sums that add up", async () => {

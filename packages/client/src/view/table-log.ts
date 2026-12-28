@@ -178,7 +178,7 @@ export function draftsOf(lines: readonly LogEntry[]): readonly Draft[] {
         break;
       case "defense":
         of.before.push(push(entry));
-        of.defense = facts.rest ?? entry.words;
+        of.defense = facts.rest ?? facts.named?.words ?? entry.words;
         break;
       case "attack":
       case "scheme": {
@@ -272,7 +272,7 @@ const withStop = (text: string): string => (/[.!?]$/.test(text) ? text : `${text
 function shown(draft: Draft, undo: number | null): LogRow {
   const { entry, entries } = draft;
   const facts = entry.facts;
-  const line = shownLine(entry);
+  const line = shownLine(facts?.named ? { ...entry, ...facts.named } : entry);
   // The card the line is about, if it names it, else the first it names.
   const link = line.cards?.find((card) => card.cardId === facts?.subject) ?? line.cards?.[0];
   const picture =
