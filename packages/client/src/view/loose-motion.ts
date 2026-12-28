@@ -40,6 +40,9 @@ export interface MotionCard {
 
 export type MotionTone = "damage" | "threat";
 
+/** An attacker is home upright this long before it tilts and dims (attack JSON: home at 1,970, exhausted at 2,039). */
+export const TILT_REST_MS = 69;
+
 /** One thing on the move. Every time is ms from the start of the plan. */
 export type MotionAct =
   | SpecialAct
@@ -55,6 +58,8 @@ export type MotionAct =
       readonly start: number;
       readonly hit: number;
       readonly end: number;
+      /** How long it then stands upright at home before the table shows it exhausted. */
+      readonly rest?: number;
     }
   /**
    * A card is held up, then flies: an event into its target, an upgrade or support used on one, a chosen discard onto
@@ -332,6 +337,9 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
       next = {
         kind: "lunge",
         ...(dropped ? { dropped: true as const } : {}),
+        ...(events.some((each) => each.type === "cardExhausted" && each.instanceId === act.card)
+          ? { rest: TILT_REST_MS }
+          : {}),
         card: act.card,
         target: act.targets[0]!,
         tone: act.tone,
@@ -522,7 +530,10 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     acts: out,
     cues: cues.sort((a, b) => a.at - b.at),
     releaseAt,
-    endAt: Math.min(LOOSE_MOTION_CAP_MS, Math.max(special.endAt, closed, ...out.map((each) => each.end))),
+    endAt: Math.min(
+      LOOSE_MOTION_CAP_MS,
+      Math.max(special.endAt, closed, ...out.map((each) => each.end + (each.kind === "lunge" ? (each.rest ?? 0) : 0))),
+    ),
     burst,
     flown,
     leftHand,

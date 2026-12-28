@@ -54,8 +54,8 @@ export interface BoardFrame {
   readonly sideShapes: Map<InstanceId, readonly Point[]>;
   /** A character's own card beside or under their side, where their motion starts from. */
   readonly characterCards: Map<InstanceId, CardSpot>;
-  /** What each of those cards is drawn as, for a motion that lifts it off the side's picture. */
-  readonly characterCardArt: Map<InstanceId, readonly Phaser.GameObjects.GameObject[]>;
+  /** What each card is drawn as, its plates and bars too, for a motion that lifts it off the table (`card-lift.ts`). */
+  readonly cardArt: Map<InstanceId, readonly Phaser.GameObjects.GameObject[]>;
   /** Small pictures of cards beside the table's own, for the hover popover, by slot (`hoverSlotOf`). */
   readonly cardHovers: Map<string, HoverCardIdRect>;
   /** The picture of a character drawn as a whole side, for what moves it. Absent until its art has loaded. */
@@ -228,7 +228,7 @@ export const emptyFrame = (): BoardFrame => ({
   sideShapes: new Map(),
   sidePictures: new Map(),
   characterCards: new Map(),
-  characterCardArt: new Map(),
+  cardArt: new Map(),
   cardHovers: new Map(),
   hoverSizeRects: new Map(),
   tokenSpots: new Map(),

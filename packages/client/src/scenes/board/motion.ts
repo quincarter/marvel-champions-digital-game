@@ -889,7 +889,9 @@ export class BoardMotion {
     }
 
     for (const exhaust of exhaustMotionsFrom(untold))
-      this.#exhaustMotions.set(exhaust.instanceId, { direction: exhaust.direction, startedAt: now });
+      // One that attacks is shown exhausted once it is home: a turn played while it is away would be over unseen.
+      if (!this.loose.tiltsHome(exhaust.instanceId))
+        this.#exhaustMotions.set(exhaust.instanceId, { direction: exhaust.direction, startedAt: now });
     for (const tick of hpTicksFrom(untold)) this.#hpTicks.set(tick.instanceId, { tick, startedAt: now });
     for (const id of defeatFlashesFrom(untold)) this.#defeatFlashes.set(id, now);
     for (const tick of threatTicksFrom(untold)) this.#threatTicks.set(tick.schemeInstanceId, { tick, startedAt: now });

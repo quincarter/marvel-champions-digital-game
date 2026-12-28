@@ -3,6 +3,7 @@
  * through it closed, and a covered card's strip.
  */
 
+import { ownArt } from "../card-lift.js";
 import { GROUP_HEADING } from "../../../view/card-group.js";
 import type { InstanceId } from "@mc/engine";
 import type { ArtSource } from "../../../art/art-source.js";
@@ -85,6 +86,7 @@ export function paintStrip(
   const { id } = card;
   ctx.frame.hitRects.set(id, shown);
   ctx.frame.hoverSizeRects.set(id, shown);
+  const from = scene.children.list.length;
   fillCardShape(scene.add.graphics().fillStyle(surface.ink.hex, 1), rect);
   const dim = tileDim(controller.selection, id);
   if (picture) picture(dim);
@@ -93,6 +95,7 @@ export function paintStrip(
   if (card.dark) fillCardShape(over.fillStyle(surface.ink.hex, 0.62), rect);
   const edge = card.usable ? signal.caution.hex : surface.ink.hex;
   strokeCardShape(over.lineStyle(card.usable ? 2.5 : 1.5, edge, 1), rect);
+  ownArt(ctx.frame, scene, id, from);
   const press = (): void => controller.onCharacterTap(id);
   if (card.host) makeAttachedTap(ctx, shown, id, card.host, press);
   else ctx.makeTapTarget(shown, id, press);

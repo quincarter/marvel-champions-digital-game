@@ -391,7 +391,7 @@ function shot(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "shot" }>): 
   const a = centerOf(from);
   const b = centerOf(to);
   const flying = { x: a.x - (tall * CARD_ASPECT) / 2, y: a.y - tall / 2, width: tall * CARD_ASPECT, height: tall };
-  emptied(draw, act.card, Math.max(act.start, draw.from), act.end);
+  // The ship keeps its own tile, dim under the card that flies (milano strips).
   const card = draw.card(act.card, flying, "before").setDepth(940);
   draw.place((now) => {
     const p = SWOOP(span(now, act.start, act.end));

@@ -9,6 +9,7 @@
  * with no WebGL, has the Board draw the held table (`heldModel`) and build again at its moments. Nothing here is
  * interactive: the next press ends it with everything in place, and still does what it was pressed for.
  */
+import { CardLift, cardSlot, type Slot } from "../card-lift.js";
 import Phaser from "phaser";
 import {
   cardOf,
@@ -208,8 +209,8 @@ export class LooseMotion {
   #seat: PlayerId | null = null;
   /** How far from its place in the fan each hand card still is, as the hand closes. */
   readonly #slid = new WeakMap<object, { x: number; y: number; angle: number }>();
-  /** Drawn cards a motion has lifted off their side, all put back whenever it sets out again or ends. */
-  readonly #lifted = new Set<Phaser.GameObjects.Image>();
+  /** The drawn cards this motion holds off the table. */
+  readonly #lift = new CardLift();
   /** Where a drawn piece of the table stood before the motion swelled it. */
   readonly #rest = new WeakMap<object, { x: number; y: number; sx: number; sy: number }>();
   /** What this draw put up, each placed from the plan's clock. */
@@ -344,6 +345,11 @@ export class LooseMotion {
     const plan = this.#plan;
     const burst = plan?.acts.find((act) => act.kind === "burst" && act.tone === "damage" && act.target === id);
     return burst?.kind === "burst" ? Math.max(0, burst.start - plan!.releaseAt) : 0;
+  }
+
+  /** True for a card this motion brings home upright before the table shows it exhausted: no turn is played for it. */
+  tiltsHome(id: InstanceId): boolean {
+    return this.#plan?.acts.some((act) => act.kind === "lunge" && act.card === id && act.rest !== undefined) ?? false;
   }
 
   /** True for a card this motion has taken out of the hand: its place there stays empty until it has landed. */
@@ -650,8 +656,7 @@ export class LooseMotion {
   }
 
   #clearDrawn(): void {
-    for (const drawn of this.#lifted) if (drawn.scene) drawn.setVisible(true);
-    this.#lifted.clear();
+    this.#lift.clear();
     for (const object of this.#objects) object.destroy();
     this.#objects = [];
     this.#placers = [];
@@ -866,15 +871,15 @@ export class LooseMotion {
     }
     if (building) {
       const seen = this.#seen!;
-      this.#pictures!.cover(this.#table, seen, frame);
+      // A card that moves is left out of the new picture: it is drawn live, and lifted off while its copy is up.
+      const movers = plan.acts.flatMap((act) =>
+        "card" in act ? (frame.cardArt?.get(act.card as InstanceId) ?? []) : [],
+      );
+      this.#pictures!.cover(this.#table, seen, frame, movers);
       this.#stage = "showing";
       this.#arrange(seen, this.#window);
       // The new table is the one a later step of this motion reads.
       this.#frame = frame;
-      // Nor is a card that turns over on its side in the new table's picture.
-      for (const act of plan.acts)
-        if (act.kind === "form" && frame.characterCards.get(act.card)?.mode !== "tucked")
-          this.#lift(frame, act.card, true);
       if (this.#released) this.#showNew(plan);
       else if (!this.#pictures!.picture()) this.#dropPictures();
       return;
@@ -957,7 +962,7 @@ export class LooseMotion {
       seat: this.#landing?.model?.perspectiveId ?? null,
       card: (id, rect, look) => this.#card(id, rect, look),
       add: (object) => this.#add(object),
-      slot: (id, rect) => this.#slot(id, rect, 1),
+      slot: (id) => this.#slot(id),
       place: (run) => this.#placers.push(run),
       rect: (place) => this.#placeRect(place),
       side: (id) => {
@@ -1140,7 +1145,7 @@ export class LooseMotion {
     if (act.kind === "defeat") {
       if (!from) return;
       // Over its old place while the held table still draws it there.
-      const slot = this.#slot(act.card, from);
+      const slot = this.#slot(act.card);
       const card = this.#card(act.card, from);
       const pile = this.#pile(act.victory ? "victory" : act.playerId);
       const rest = centerOf(from);
@@ -1241,35 +1246,12 @@ export class LooseMotion {
     });
   }
 
-  /** The place a card has left, as an empty one on the table. */
-  /** Takes the drawn card of `id` off the table, or puts back what that took. */
-  #lift(frame: BoardFrame, id: InstanceId, off: boolean): void {
-    for (const part of frame.characterCardArt?.get(id) ?? []) {
-      const drawn = part as Phaser.GameObjects.Image;
-      if (!drawn.scene || (off ? !drawn.visible : !this.#lifted.has(drawn))) continue;
-      drawn.setVisible(!off);
-      if (off) this.#lifted.add(drawn);
-      else this.#lifted.delete(drawn);
-    }
-  }
-
-  #slot(id: InstanceId, rect: Rect, alpha = 0.72): Phaser.GameObjects.Graphics {
-    const slot = this.#add(this.#scene.add.graphics().setDepth(900));
+  /** The place a card has left: the card and all that is on it come off the table, and the mat shows. */
+  #slot(id: InstanceId): Slot {
     const frame = this.#frame;
-    // A character with a whole side of the table lies on no place there: the picture stays while the copy moves.
-    const side = frame?.sideShapes.has(id) ?? false;
-    // A card that turns over (an opaque place) is lifted off what is under it, so the mat or the painting shows round
-    // it: a plate would read as a hole.
-    const turns = side ? frame!.characterCards.get(id)?.rest === rect : alpha === 1;
-    if (turns && frame?.characterCardArt?.has(id)) {
-      const show = slot.setVisible.bind(slot);
-      slot.setVisible = (empty) => {
-        this.#lift(frame, id, empty);
-        return show(empty);
-      };
-      this.#lift(frame, id, true);
-    } else if (!side) fillCardShape(slot.fillStyle(surface.ink.hex, alpha), rect);
-    return slot;
+    // Reduced motion flies nothing, so nothing is taken off.
+    const parts = (): readonly Phaser.GameObjects.GameObject[] => (this.#still ? [] : (frame?.cardArt?.get(id) ?? []));
+    return cardSlot(this.#lift, parts).setVisible(true);
   }
 
   #lunge(act: Extract<MotionAct, { kind: "lunge" }>, place: Rect, target: Rect): void {
@@ -1280,7 +1262,7 @@ export class LooseMotion {
     const rest = centerOf(from);
     const goal = centerOf(target);
     const color = TONE[act.tone];
-    const slot = spot ? null : this.#slot(act.card, from);
+    const slot = this.#slot(act.card);
     const aim = this.#add(scene.add.graphics().setDepth(905));
     const changes = this.#plan!.acts.some((each) => each.kind === "form" && each.card === act.card);
     const make = () => this.#card(act.card, from, changes ? "before" : undefined);
@@ -1307,8 +1289,8 @@ export class LooseMotion {
     const poses = lungePoses(aimed);
     const underAt = tucked ? lerp(backAt, act.end, 0.55) : act.end;
     this.#placers.push((now) => {
-      const on = now >= act.start && now < act.end;
-      slot?.setVisible(on);
+      const on = now >= act.start && now < act.end + (act.rest ?? 0);
+      slot.setVisible(on);
       card?.setVisible(on);
       aim.clear();
       if (!on) return void flight?.place(rest, 1, false);

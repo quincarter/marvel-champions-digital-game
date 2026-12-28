@@ -2,6 +2,7 @@
  * Draws a change of form and a card flying from or to a second deck (`view/loose-motion-special.ts` plans them). Each
  * piece is put up once a draw and placed from the plan's clock, as `motion.ts` does for the rest.
  */
+import type { Slot } from "../card-lift.js";
 import Phaser from "phaser";
 import type { InstanceId, PlayerId } from "@mc/engine";
 import { t } from "../../../i18n/translate.js";
@@ -29,8 +30,8 @@ export interface SpecialDraw {
   /** A card of its own, the size of `rect`'s card: its face before the command, after it, or a back. */
   card(id: InstanceId, rect: Rect, look: CardLook): Phaser.GameObjects.Container;
   add<T extends Phaser.GameObjects.GameObject>(object: T): T;
-  /** The place a card has left, as an empty one on the table. A whole side keeps its picture instead. */
-  slot(id: InstanceId, rect: Rect): Phaser.GameObjects.Graphics;
+  /** The place a card has left: the card comes off the table while it is shown, and the mat shows. */
+  slot(id: InstanceId, rect: Rect): Slot;
   place(run: (at: number) => void): void;
   /** The card's name as the player reads it, where it differs from the engine's. */
   name(id: InstanceId): string | null;
