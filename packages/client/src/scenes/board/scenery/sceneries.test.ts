@@ -1,7 +1,7 @@
 import type Phaser from "phaser";
 import { describe, expect, it } from "vitest";
 import type { Rect } from "../../../view/layout.js";
-import { LASTING } from "../passing.js";
+import { GROUND, LASTING } from "../passing.js";
 import { Sceneries } from "./sceneries.js";
 import { drawnRects, passingOver } from "./standing-ground.js";
 import type { SceneryOverView, TableScenery } from "./table-scenery.js";
@@ -89,6 +89,20 @@ describe("the writing and pictures a mark keeps off", () => {
     const token = object(200, 900, { [LASTING]: true });
     const band = { ...object(300, 1150), type: "Container", list: [object(300, 0)] };
     expect(drawnRects(scene(standing, ghost, token, band), viewport)).toEqual([rect(0), rect(200)]);
+  });
+
+  it("takes a mat's own print for ground, and of a cropped picture only what shows", () => {
+    const mat = object(0, 0, { [GROUND]: true });
+    const bounds = { x: -300, y: -80, width: 600, height: 400 };
+    const art = {
+      ...object(0, 0),
+      isCropped: true,
+      frame: { realWidth: 300, realHeight: 200 },
+      _crop: { x: 160, y: 50, width: 40, height: 25 },
+      getBounds: () => bounds,
+    };
+    const large = { x: 0, y: 0, width: 1000, height: 1000 };
+    expect(drawnRects(scene(mat, art), large)).toEqual([{ x: 20, y: 20, width: 80, height: 50 }]);
   });
 
   it("sees a bubble or a strip standing over a mark, and nothing that stands there to stay", () => {

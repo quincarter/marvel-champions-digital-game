@@ -88,6 +88,7 @@ function fakeScene() {
       setPosition: () => made,
       setCrop: () => made,
       setAlpha: () => made,
+      setData: () => made,
       once: (_event: string, then: () => void) => onDestroy.push(then),
       destroy() {
         made.alive = false;
