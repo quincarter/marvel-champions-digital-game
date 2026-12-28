@@ -173,6 +173,7 @@ export async function shortRowBringsTheRest(page: Page, keepLayout: (page: Page)
   {
     const seen = new Set(first);
     let shown = first;
+    const tile = await at("payer:more");
     for (let turn = 0; turn < 5; turn += 1) {
       const was = shown.join();
       await tap("payer:more");
@@ -181,6 +182,7 @@ export async function shortRowBringsTheRest(page: Page, keepLayout: (page: Page)
         return now.join() === was ? null : now;
       }, "the row to turn");
       expect(shown, "the hero stays").toContain(`payer:${identity}`);
+      expect(await at("payer:more"), "the tile for more stays where it is").toEqual(tile);
       for (const key of shown) seen.add(key);
     }
     const sources = await page.evaluate(() =>
@@ -219,6 +221,13 @@ export async function shortRowBringsTheRest(page: Page, keepLayout: (page: Page)
     await pressKey(page, "Enter");
     await settle(page);
     expect(await payerStops(page), "Enter turns the row too").not.toEqual(before);
+
+    while ((await payerStops(page)).join() === first.join()) await tap("payer:more");
+    await tap("payment:cancel");
+    await waitFor(async () => ((await focusRect(page, "payment:cancel")) === null ? true : null), "the box closes");
+    await playFromHand(page, phone, card, async () => (await focusRect(page, "payment:cancel")) !== null);
+    await settle(page);
+    expect(await payerStops(page), "a payment opened again starts on its first page").toEqual(first);
   }
   expect(errors).toEqual([]);
 }

@@ -246,6 +246,7 @@ export function drawHeld(
   drawSmallWords(scene, at, `${usable ? "▶" : ""}+${ids.length}`, surface.inkOnHue.hex, big ? 15 : 12);
   const open = (): void => ctx.stacks.toggle(group);
   ctx.stacks.lies(group, ids, true);
+  ctx.stacks.mayOpen(group, mayFan(ctx, group));
   for (const id of ids) {
     ctx.frame.hitRects.set(id, at);
     if (mayFan(ctx, group)) ctx.frame.cardActivate.set(id, open);

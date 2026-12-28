@@ -35,6 +35,7 @@ describe("the group that is out", () => {
     const draw = (asked: readonly string[] | null, seat = "p1", folded = true) => {
       state.asks(asked, seat);
       state.lies("enemies", [a, b], folded);
+      state.mayOpen("enemies", true);
       state.lies("schemes", [c], folded);
     };
     draw(null);
@@ -105,6 +106,7 @@ describe("the group that is out", () => {
     const draw = (seat: string) => {
       state.asks([a, b], seat);
       state.lies("enemies", [a, b], true);
+      state.mayOpen("enemies", true);
     };
     draw("p1");
     expect(redraw).toHaveBeenCalledTimes(1);
@@ -137,13 +139,13 @@ it("brings the card holding what is asked about to the front", () => {
   expect(state.frontOf("schemes", [a, b], null)).toBe(1);
 });
 
-it("does not open a group the table may not fan out", () => {
+it.each([false, null])("does not open a group the table may not fan out, or that never said it may: %s", (may) => {
   const sound = vi.fn();
   const state = new StackState(() => {}, sound);
   const draw = (asked: readonly string[] | null) => {
     state.asks(asked, "p1");
     state.lies("enemies", [a, b], true);
-    state.mayOpen("enemies", false);
+    if (may !== null) state.mayOpen("enemies", may);
   };
   draw(null);
   draw([a, b]);

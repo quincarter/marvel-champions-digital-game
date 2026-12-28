@@ -127,6 +127,13 @@ describe("payerPage", () => {
     expect(page(5)).toEqual({ ids: ["peter", "aunt", "a", "b"], more: 3 });
   });
 
+  it("draws a cut row's every place on a short last page, so the tile for more stays where it is", () => {
+    const last = payerPage(5, [...sources, source("f", "handCard")], isPeter, 2);
+    expect(last.shown.map((each) => each.instanceId)).toEqual(["peter", "f"]);
+    expect(last.places).toBe(5);
+    expect(payerPage(5, sources.slice(0, 3), isPeter).places).toBe(3);
+  });
+
   it("brings the others a page at a time, the identity on every one, and goes round", () => {
     expect(page(5, 1)).toEqual({ ids: ["peter", "c", "d", "e"], more: 3 });
     expect(page(5, 2)).toEqual(page(5, 0));

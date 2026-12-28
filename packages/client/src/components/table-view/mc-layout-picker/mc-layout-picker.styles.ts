@@ -63,7 +63,7 @@ export const McLayoutPickerStyles = [
       pointer-events: none;
     }
     /* A portrait screen shows the table as it stands there, which is twice as tall as it is wide. */
-    @media (orientation: portrait) {
+    @container mc-screen (orientation: portrait) {
       @container (min-width: 500px) {
         .art[data-pictured] {
           aspect-ratio: 1 / 2;

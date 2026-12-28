@@ -31,7 +31,7 @@ export class StackState {
   /** The question each group last brought a card forward for. */
   readonly #answered = new Map<StackGroup, string>();
   /** As last drawn: the groups the table may not fan out. */
-  #shut = new Set<StackGroup>();
+  #openable = new Set<StackGroup>();
   #asked: readonly string[] = [];
   readonly #redraw: () => void;
   readonly #turned: (open: boolean) => void;
@@ -79,10 +79,10 @@ export class StackState {
     this.#version++;
   }
 
-  /** As a group is drawn: whether the table may fan it out, so a question never opens one it would only shut again. */
+  /** As a group is drawn: whether the table may fan it out. A question opens no group that has not said so. */
   mayOpen(group: StackGroup, may: boolean): void {
-    if (may) this.#shut.delete(group);
-    else this.#shut.add(group);
+    if (may) this.#openable.add(group);
+    else this.#openable.delete(group);
   }
 
   /** A group as it is drawn: `folded` where its cards do not all lie whole, `hidden` where only its heading shows. */
@@ -98,8 +98,8 @@ export class StackState {
   asks(ids: readonly string[] | null, seat: string): void {
     const drawn = this.#drawn;
     this.#drawn = new Map();
-    const shut = this.#shut;
-    this.#shut = new Set();
+    const openable = this.#openable;
+    this.#openable = new Set();
     const turned = seat !== this.#seat;
     if (turned) {
       if (this.#seat !== null) this.fold();
@@ -119,7 +119,7 @@ export class StackState {
     const groups = new Set(found.map((at) => at.group));
     const hidden = found.some((at) => at.hidden);
     const only = groups.size === 1 && !hidden ? found[0]! : null;
-    if (only && (only.group === this.opened || (found.some((at) => at.folded) && !shut.has(only.group)))) {
+    if (only && (only.group === this.opened || (found.some((at) => at.folded) && openable.has(only.group)))) {
       if (only.group === this.opened) return;
       this.#set({ group: only.group, asked: true });
       this.#turned(true);
@@ -183,7 +183,7 @@ export class StackState {
     this.#open = null;
     this.#question = null;
     this.#answered.clear();
-    this.#shut.clear();
+    this.#openable.clear();
     this.#asked = [];
     this.#seat = null;
     this.#drawn.clear();

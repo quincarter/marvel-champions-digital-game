@@ -68,6 +68,8 @@ export interface PayerPage<Source> {
   readonly shown: readonly Source[];
   /** How many are on other pages: the number on the "+N" tile that ends a cut row. 0 where all are shown. */
   readonly more: number;
+  /** How many places the row draws. A cut row keeps them all on a short last page, so its "+N" tile never moves. */
+  readonly places: number;
 }
 
 /**
@@ -81,15 +83,15 @@ export function payerPage<Source>(
   isIdentity: (source: Source) => boolean,
   page = 0,
 ): PayerPage<Source> {
-  if (sources.length <= columns) return { shown: sources, more: 0 };
-  const places = Math.max(1, columns - 1);
+  if (sources.length <= columns) return { shown: sources, more: 0, places: sources.length };
+  const cards = Math.max(1, columns - 1);
   const identities = sources.filter(isIdentity).length;
-  const pinned = sources.slice(0, Math.min(identities, places - 1));
+  const pinned = sources.slice(0, Math.min(identities, cards - 1));
   const rest = sources.slice(pinned.length);
-  const size = places - pinned.length;
+  const size = cards - pinned.length;
   const from = (page % Math.ceil(rest.length / size)) * size;
   const shown = [...pinned, ...rest.slice(from, from + size)];
-  return { shown, more: sources.length - shown.length };
+  return { shown, more: sources.length - shown.length, places: cards + 1 };
 }
 
 /** How wide a row of `count` cards is at the narrowest they are drawn. */

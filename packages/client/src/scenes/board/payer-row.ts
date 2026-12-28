@@ -107,13 +107,11 @@ function drawPage(
   const sources = every.filter(holds);
   const held = PAGES.get(ctx.scene);
   const page = held?.payment === paymentKey(payment) ? held.page : 0;
-  const { shown, more } = payerPage(columns, sources, isIdentity, page);
-  // A cut row's "+N" keeps the last place on every page, however many the page holds: a second tap picks no card.
-  const count = more > 0 ? Math.max(columns, shown.length + 1) : shown.length;
-  const places = slots(count);
-  shown.forEach((source, index) => drawPayer(ctx, places[index]!, source, index));
+  const { shown, more, places } = payerPage(columns, sources, isIdentity, page);
+  const rects = slots(places);
+  shown.forEach((source, index) => drawPayer(ctx, rects[index]!, source, index));
   if (more === 0) return;
-  drawMore(ctx, places[count - 1]!, more, () => {
+  drawMore(ctx, rects[places - 1]!, more, () => {
     PAGES.set(ctx.scene, { payment: paymentKey(payment), page: page + 1 });
     ctx.requestDraw();
   });
