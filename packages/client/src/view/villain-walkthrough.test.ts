@@ -1241,4 +1241,24 @@ describe("an attack a card started", () => {
     });
     expect(effectAttackOf([flip], 0, state, rhino, "p1" as PlayerId)).toBe("enemyOnEnemy");
   });
+
+  test("is read from its own events, not from an earlier attack of the same enemy", () => {
+    const event = (fields: object) => fields as unknown as GameEvent;
+    const state = {
+      stack: [],
+      players: [
+        { playerId: "p1", identity: { instanceId: "hero1" } },
+        { playerId: "p2", identity: { instanceId: "hero2" } },
+      ],
+    } as unknown as GameState;
+    const onAnother = event({
+      type: "triggerEvent",
+      event: { kind: "enemyAttacksEnemy", attackerInstanceId: "rhino" },
+    });
+    const resolved = (targetInstanceId: string) =>
+      event({ type: "attackResolved", enemyInstanceId: "rhino", targetInstanceId });
+    const defended = event({ type: "defenderDeclared", attackInstanceId: "rhino" });
+    const batch = [onAnother, defended, resolved("minion"), flip, resolved("hero2")];
+    expect(effectAttackOf(batch, 3, state, rhino, "p1" as PlayerId)).toMatchObject({ attackedPlayerId: "p2" });
+  });
 });

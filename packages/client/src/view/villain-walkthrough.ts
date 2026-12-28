@@ -1018,14 +1018,17 @@ export function effectAttackOf(
   const frame = state.stack
     .filter((f) => (f.kind === "enemyAttack" || f.kind === "enemyScheme") && f.enemyInstanceId === enemy)
     .at(-1);
-  const onEnemy = events.some(
+  const resolves = (e: GameEvent) =>
+    (e.type === "attackResolved" || e.type === "schemeResolved") && e.enemyInstanceId === enemy;
+  const last = events.findIndex((e, index) => index > at && resolves(e));
+  // This activation's own events: the same enemy may have attacked before in them, someone else.
+  const own = events.slice(events.slice(0, at).map(resolves).lastIndexOf(true) + 1, last < 0 ? undefined : last + 1);
+  const onEnemy = own.some(
     (e) => e.type === "triggerEvent" && e.event.kind === "enemyAttacksEnemy" && e.event.attackerInstanceId === enemy,
   );
   if (onEnemy || (frame?.kind === "enemyAttack" && frame.versusEnemy)) return "enemyOnEnemy";
   const attack = frame?.kind === "enemyAttack" ? frame : null;
-  const end = events
-    .slice(at + 1)
-    .find((e) => (e.type === "attackResolved" || e.type === "schemeResolved") && e.enemyInstanceId === enemy);
+  const end = events[last];
   if (end?.type === "schemeResolved" || (!end && !attack)) return null;
   const hit =
     end?.type === "attackResolved"
@@ -1033,7 +1036,7 @@ export function effectAttackOf(
       : undefined;
   const declared = attack?.basicDefense ? attack.defenderInstanceId : null;
   // A defender's player is not the one attacked: with one declared, the revealing seat says who was.
-  const defended = events.some((e) => e.type === "defenderDeclared" && e.attackInstanceId === enemy);
+  const defended = own.some((e) => e.type === "defenderDeclared" && e.attackInstanceId === enemy);
   return {
     attackedPlayerId: attack?.attackedPlayerId ?? (defended ? revealingSeat : (hit ?? revealingSeat)),
     defender: declared ? { instanceId: declared, declined: false } : null,
