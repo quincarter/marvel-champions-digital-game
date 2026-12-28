@@ -43,6 +43,7 @@ import { SCHEME_ASPECT, schemesPlaces } from "../../../view/card-group.js";
 import { hostOfGroup } from "../../../view/stack-state.js";
 import { drawBesideGroups, drawCardGroup } from "./card-group.js";
 import { paintScheme, SCHEME_READ, schemeHolders, schemeItem } from "./group-items.js";
+import { takeGoalTiles } from "./goal-tile.js";
 import { drawCardMarks } from "./marks.js";
 import { drawScenarioStrip, foldedChips } from "./scenario-strip.js";
 import { stripItems } from "../../../view/loose-strip-items.js";
@@ -401,6 +402,7 @@ export function drawLooseSchemes(
   model: BoardModel,
   options: { readonly across?: boolean } = {},
 ): void {
+  rect = takeGoalTiles(ctx, rect, model, options.across === true);
   const strip = stripItems(model, {
     evidence: ctx.tableMarks?.evidence ?? null,
     referenceCards: ctx.referenceCards ?? [],

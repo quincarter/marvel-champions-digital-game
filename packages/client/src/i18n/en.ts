@@ -5692,6 +5692,7 @@ export const en = {
   "board.goal.loseAtThreat": "Lose at {count} threat",
   "board.goal.loseAt": "Lose at {count}",
   "board.goal.flipsAt": "Flips at {count}",
+  "board.goal.damageWord": "damage",
   "board.neutral.scheme": "Neutral scheme",
   "board.neutral.flipped": "Flipped · defeat him to win",
   "board.neutral.complete": "Complete · defeat Loki or lose",

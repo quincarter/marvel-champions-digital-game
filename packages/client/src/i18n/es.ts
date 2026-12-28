@@ -5789,6 +5789,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "board.goal.loseAtThreat": "Derrota con {count} de Amenaza",
   "board.goal.loseAt": "Derrota con {count}",
   "board.goal.flipsAt": "Se voltea con {count}",
+  "board.goal.damageWord": "daño",
   "board.neutral.scheme": "Plan neutral",
   "board.neutral.flipped": "Volteado · derrótalo para ganar",
   "board.neutral.complete": "Completado · derrota a Loki o pierdes",

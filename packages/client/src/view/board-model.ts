@@ -87,6 +87,7 @@ import { statStarsOf } from "./stat-stars.js";
 import { encounterRunsOut, playerDeckRunsOut } from "./pile-run-out.js";
 import { removalCostOf, removalCostText, type RemovalCost } from "./attachment-removal-cost.js";
 import { comingNoteOf } from "./coming-activations.js";
+import { environmentGoalOf, type EnvironmentGoal } from "./environment-goal.js";
 import { perRoundLabel, perRoundThreatOf, type PerRoundThreat } from "./per-round-threat.js";
 import { giftReaderNote, giftSeatNote } from "./gift-count.js";
 import { counterGoalsOf } from "./counter-goal.js";
@@ -693,6 +694,8 @@ export interface EnvironmentPanel {
     readonly danger?: true;
   }[];
   readonly art: ArtSource | null;
+  /** What its own text counts toward (`environment-goal.ts`); absent for one that waits for nothing. */
+  readonly goal?: EnvironmentGoal;
   /**
    * Damage placed on this environment (Avengers Tower, Tower Defense's own "Forced Response: After damage is
    * placed here...", `mts` 21100a, docs/phase7-wave4.md §5) — 0 for every environment nothing damages, which is
@@ -2433,6 +2436,7 @@ export function environmentPanel(state: GameState, id: InstanceId, deps: EngineD
       ? [{ name: "damage", count: damage, ...(damageAt !== null ? { limit: damageAt } : {}) }]
       : [];
   const tucked = tuckedCardsUnder(state, id);
+  const reached = environmentGoalOf(state, id, deps);
   const limits = counterLimitsOf(state, id, deps);
   const held = countersOf(state, id);
   const threat = threatOnCard(state, id);
@@ -2470,6 +2474,7 @@ export function environmentPanel(state: GameState, id: InstanceId, deps: EngineD
     subtitle: goalNote ?? t("board.subtitle.environment"),
     counters,
     art: artFor(card, faceOf(state, id)),
+    ...(reached ? { goal: reached } : {}),
     damage,
     tucked,
     tuckedCount: tucked.length,
