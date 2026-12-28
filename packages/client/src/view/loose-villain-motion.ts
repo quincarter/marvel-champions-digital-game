@@ -158,15 +158,15 @@ function summed(floats: readonly Beat[]): Beat[] {
   return [...seenBy.values()].map((entry) => entry.beat);
 }
 
-/** An attack that was prevented whole says "Dodged!" where its damage number would be. */
+/** An attack that was prevented whole says "Dodged!" once, where it would say what was prevented. */
 function dodged(floats: readonly Beat[], target: InstanceId): readonly Beat[] {
-  if (floats.some((float) => float.anchor === target && float.tone === "damage")) return floats;
-  const prevented = t("beat.prevented");
-  return floats.map((float) =>
-    float.anchor === target && float.text === prevented
-      ? { ...float, text: t("motion.word.dodged"), tone: "heal" as const }
-      : float,
-  );
+  let said = false;
+  return floats.flatMap((float): Beat[] => {
+    if (float.anchor !== target || float.prevented !== "other") return [float];
+    if (said) return [];
+    said = true;
+    return [{ ...float, text: t("motion.word.dodged"), tone: "heal" }];
+  });
 }
 
 /** An attack or a scheme that has just resolved: who went, and at whom. */
@@ -176,6 +176,8 @@ export interface VillainActivation {
   readonly tone: VillainTone;
   /** A character stepped up, so "Defends!" has drawn the aim line. */
   readonly defended?: true;
+  /** The hit is closed with nothing dealt, and no tough status card was what stopped it. */
+  readonly dodged?: true;
 }
 
 /** A character gone from play, and whose pile it is on: null for the encounter discard or the victory display. */
@@ -278,7 +280,7 @@ export function planVillainMotion(input: VillainMotionInput): VillainMotionPlan 
   }
   // "RESOLVED" says nothing a player can act on, and on a card mid-phase reads as if something ended.
   const told = floats.filter((float) => float.text !== "RESOLVED");
-  const said = lunges && activation.tone === "damage" ? dodged(told, activation.target) : told;
+  const said = lunges && activation.dodged ? dodged(told, activation.target) : told;
   for (const { anchor, text, tone } of still ? summed(said) : said) {
     // A still text that stands for several, or shares its card with others, is given longer to be read.
     const told = still ? said.filter((float) => float.anchor === anchor).length : 1;
@@ -424,11 +426,15 @@ export function tintedStatus(plan: VillainMotionPlan, tint: number): VillainMoti
 export interface VillainBeatLike {
   readonly eventType?: GameEvent["type"];
   readonly floats?: readonly Beat[];
+  /** What the hit came to once closed, on the resolving beat (`WalkthroughBeat.took`). */
+  readonly took?: number;
   readonly activation:
     | {
         readonly kind: "attack" | "scheme";
         readonly enemyInstanceId: InstanceId;
         readonly attackedPlayerId?: PlayerId;
+        /** The hit is still open: its damage may yet come. */
+        readonly landing?: true;
         readonly defender?: { readonly instanceId: InstanceId | null } | null;
         readonly resolved: {
           readonly targetInstanceId?: InstanceId;
@@ -452,21 +458,27 @@ const STOPPED: readonly (GameEvent["type"] | undefined)[] = [
 
 /**
  * The beat an activation resolved at `resolvedAt` strikes on, so the lunge and what it does to `target` are one step:
- * the one where the number lands on it, else the one that says it was stopped. Only the activation's own beats are
- * searched. With nothing to land, the resolving beat itself; -1 while the landing has not been told.
+ * the one where the number lands on it, else the one that says it was stopped, never while the hit is still open. A
+ * hit closed with nothing dealt strikes on its last prevention. Only the activation's own beats are searched. With
+ * nothing to land, the resolving beat itself; -1 while the landing has not been told.
  */
 function strikeBeat(beats: readonly VillainBeatLike[], resolvedAt: number, target: InstanceId): number {
   const resolved = beats[resolvedAt]!.activation!.resolved!;
   if ((resolved.damageDealt ?? resolved.threatPlaced ?? 0) <= 0) return resolvedAt;
+  const nothing = beats[resolvedAt]!.took === 0;
   let stopped = -1;
+  let prevented = -1;
   for (let index = resolvedAt; index < beats.length; index++) {
     const beat = beats[index]!;
     if (beat.activation?.resolved !== resolved) break;
     const on = (beat.floats ?? []).filter((float) => float.anchor === target);
-    if (on.some((float) => float.tone === "damage" || float.tone === "threat")) return index;
-    if (stopped < 0 && (on.length > 0 || STOPPED.includes(beat.eventType))) stopped = index;
+    // A number on a card whose hit took nothing is something else's.
+    if (!nothing && on.some((float) => float.tone === "damage" || float.tone === "threat")) return index;
+    if (nothing && on.some((float) => float.prevented)) prevented = index;
+    const open = !nothing && beat.activation.landing;
+    if (stopped < 0 && !open && (on.length > 0 || STOPPED.includes(beat.eventType))) stopped = index;
   }
-  return stopped;
+  return prevented >= 0 ? prevented : stopped;
 }
 
 /** The attack or scheme that strikes between the reveal cursor at `from` and at `to`. */
@@ -493,8 +505,17 @@ export function resolvedBetween(
         hero);
     if (!target) continue;
     const at = strikeBeat(beats, index, target);
+    const tough = (): boolean =>
+      beats
+        .slice(index)
+        .some(
+          (beat) =>
+            beat.activation?.resolved === activation.resolved &&
+            beat.floats?.some((float) => float.anchor === target && float.prevented === "tough"),
+        );
     if (at >= from && at < to)
       return {
+        ...(beats[index]!.took === 0 && !tough() ? { dodged: true as const } : {}),
         enemy: activation.enemyInstanceId,
         target,
         tone: scheme ? "threat" : "damage",

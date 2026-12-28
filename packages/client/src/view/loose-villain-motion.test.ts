@@ -392,16 +392,61 @@ describe("a boost card dealt facedown", () => {
 });
 
 describe("an attack prevented whole", () => {
-  const prevented: Beat = { id: "0", anchor: id("hero"), text: "PREVENTED", tone: "status" };
-  const words = (over: Partial<VillainMotionInput>) =>
-    planVillainMotion(input(over))!.acts.flatMap((act) => (act.kind === "burst" ? [act.text] : []));
+  const resolved = { targetInstanceId: id("hero"), damageDealt: 4 };
+  const beat = (over: { landing?: true; took?: number }, ...floats: Beat[]): VillainBeatLike => ({
+    ...(over.took === undefined ? {} : { took: over.took }),
+    floats,
+    activation: {
+      kind: "attack",
+      enemyInstanceId: id("rhino"),
+      attackedPlayerId: seat,
+      ...(over.landing ? { landing: true as const } : {}),
+      resolved,
+    },
+  });
+  const prevented: Beat = { id: "0", anchor: id("hero"), text: "-", tone: "status", prevented: "other" };
+  const tough: Beat = { ...prevented, prevented: "tough" };
+  const strikes = (beats: readonly VillainBeatLike[]) =>
+    beats.map((_, index) => resolvedBetween(beats, index, index + 1, table()));
+  const words = (beats: readonly VillainBeatLike[]) =>
+    strikes(beats).flatMap((activation, index) =>
+      activation
+        ? planVillainMotion(input({ activation, floats: beats[index]!.floats ?? [] }))!.acts.flatMap((act) =>
+            act.kind === "burst" ? [act.text] : [],
+          )
+        : [],
+    );
 
-  it("says Dodged where the number would be", () => {
-    expect(words({ floats: [prevented] })).toEqual(["Dodged!"]);
+  it("says Dodged once, on the last prevention, when the hit closed with nothing dealt", () => {
+    const beats = [
+      beat({ landing: true, took: 0 }),
+      beat({ landing: true }, prevented),
+      beat({}, prevented, prevented),
+    ];
+    expect(strikes(beats).map(Boolean)).toEqual([false, false, true]);
+    expect(words(beats)).toEqual(["Dodged!"]);
   });
 
-  it("keeps its word when some damage landed, or nothing lunged", () => {
-    expect(words({ floats: [prevented, hurt] })).toEqual(["PREVENTED", "\u22123"]);
-    expect(words({ floats: [prevented], activation: null })).toEqual(["PREVENTED"]);
+  it("waits for the number on a partial prevention, a constant reduction included", () => {
+    const open = [beat({ landing: true }), beat({ landing: true }, prevented)];
+    expect(strikes(open).map(Boolean)).toEqual([false, false]);
+    const landed = [beat({ landing: true, took: 3 }), beat({ landing: true }, prevented), beat({}, hurt)];
+    expect(strikes(landed).map(Boolean)).toEqual([false, false, true]);
+    expect(words(landed)).toEqual(["\u22123"]);
+  });
+
+  it("is not said when a tough status card stopped what was left", () => {
+    const beats = [
+      beat({ landing: true, took: 0 }),
+      beat({ landing: true }, prevented),
+      beat({ landing: true }, tough),
+    ];
+    expect(words(beats)).toEqual(["-"]);
+    expect(strikes(beats)[2]?.dodged).toBeUndefined();
+  });
+
+  it("is not said of indirect or divided damage, which closes with no word on what was taken", () => {
+    const beats = [beat({ landing: true }), beat({}, prevented)];
+    expect(words(beats)).toEqual(["-"]);
   });
 });
