@@ -11,7 +11,16 @@ export type VillainTone = BeatTone;
 
 export type VillainAct =
   /** The villain or a minion goes at its target and comes back. */
-  | { readonly kind: "lunge"; readonly card: InstanceId; readonly target: InstanceId; readonly tone: VillainTone }
+  | {
+      readonly kind: "lunge";
+      readonly card: InstanceId;
+      readonly target: InstanceId;
+      readonly tone: VillainTone;
+      /** The aim line is drawn first ("Defends!" has not just drawn it). */
+      readonly aim: boolean;
+      /** Damage landed, so the target flashes and shakes. */
+      readonly struck: boolean;
+    }
   /** What happened to a card, said over it: a number, or a word ("TOUGH", "DEFEATED"). */
   | {
       readonly kind: "burst";
@@ -52,8 +61,19 @@ export interface VillainMotionPlan {
   readonly still: boolean;
 }
 
-export const LUNGE_MS = 1500;
-export const LUNGE_HIT_MS = 400;
+/** The aim line's head start on the lunge, and how long it is drawn (villain-attack.json). */
+export const LUNGE_AIM_LEAD_MS = 420;
+export const AIM_MS = 620;
+/** From the start of the lunge itself: leaning back, the hit, when the way home starts and ends. */
+export const LUNGE_LEAN_MS = 210;
+export const LUNGE_STRIKE_MS = 400;
+export const LUNGE_BACK_MS = 630;
+export const LUNGE_HOME_MS = 1050;
+/** The lunge's act runs on past home: a card tucked under its side is still sliding back. */
+export const LUNGE_BODY_MS = 1500;
+/** A lunge with its aim line, from the step: the hit, and home again. */
+export const LUNGE_HIT_MS = LUNGE_AIM_LEAD_MS + LUNGE_STRIKE_MS;
+export const LUNGE_MS = LUNGE_AIM_LEAD_MS + LUNGE_BODY_MS;
 /** A defender's moment: the word at once, the aim line drawn once it has been read. */
 export const DEFEND_WORD_AT = 60;
 export const DEFEND_AIM_AT = 360;
@@ -125,6 +145,8 @@ export interface VillainActivation {
   readonly enemy: InstanceId;
   readonly target: InstanceId;
   readonly tone: VillainTone;
+  /** A character stepped up, so "Defends!" has drawn the aim line. */
+  readonly defended?: true;
 }
 
 export interface VillainMotionInput {
@@ -151,19 +173,25 @@ export function planVillainMotion(input: VillainMotionInput): VillainMotionPlan 
     cues.push(heardAt("phase-banner", BANNER_HELD_AT));
   }
   const lunges = activation !== null && !still && activation.enemy !== activation.target;
+  let at = 0;
   if (lunges) {
+    const aim = !activation.defended;
+    at = aim ? LUNGE_HIT_MS : LUNGE_STRIKE_MS;
     acts.push({
       kind: "lunge",
       card: activation.enemy,
       target: activation.target,
       tone: activation.tone,
+      aim,
+      struck:
+        activation.tone === "damage" &&
+        floats.some((float) => float.anchor === activation.target && float.tone === "damage"),
       start: 0,
-      hit: LUNGE_HIT_MS,
-      end: LUNGE_MS,
+      hit: at,
+      end: at - LUNGE_STRIKE_MS + LUNGE_BODY_MS,
     });
-    cues.push(heardAt("lunge", LUNGE_HIT_MS));
+    cues.push(heardAt("lunge", at));
   }
-  const at = lunges ? LUNGE_HIT_MS : 0;
   // "RESOLVED" says nothing a player can act on, and on a card mid-phase reads as if something ended.
   const said = floats.filter((float) => float.text !== "RESOLVED");
   for (const { anchor, text, tone } of still ? summed(said) : said) {
@@ -198,7 +226,7 @@ export function planVillainMotion(input: VillainMotionInput): VillainMotionPlan 
     acts,
     cues: still ? [] : cues.sort((a, b) => a.at - b.at),
     // Only a lunge holds the table as it was: everything else lands as it shows.
-    releaseAt: lunges ? LUNGE_HIT_MS : 0,
+    releaseAt: at,
     endAt: Math.max(...acts.map((act) => act.end)),
     still,
   };
@@ -339,7 +367,13 @@ export function resolvedBetween(
         hero);
     if (!target) continue;
     const at = strikeBeat(beats, index, target);
-    if (at >= from && at < to) return { enemy: activation.enemyInstanceId, target, tone: scheme ? "threat" : "damage" };
+    if (at >= from && at < to)
+      return {
+        enemy: activation.enemyInstanceId,
+        target,
+        tone: scheme ? "threat" : "damage",
+        ...(activation.defender?.instanceId ? { defended: true as const } : {}),
+      };
   }
   return null;
 }

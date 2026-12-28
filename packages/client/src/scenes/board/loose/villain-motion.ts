@@ -21,9 +21,16 @@ import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
 import { sideCardHeight } from "../../../view/loose-motion.js";
 import { slidOut, type CardSpot } from "../../../view/character-card.js";
 import { characterCardFlight } from "./character-card-flight.js";
+import { struckFlash, struckFlashAlpha, struckShakeX, STRUCK_SHAKE_MS } from "./struck.js";
 import {
   afterStrike,
+  AIM_MS,
   BANNER_HELD_AT,
+  LUNGE_BACK_MS,
+  LUNGE_BODY_MS,
+  LUNGE_HOME_MS,
+  LUNGE_LEAN_MS,
+  LUNGE_STRIKE_MS,
   DEFEND_AIM_AT,
   DEFEND_WORD_MS,
   hushedPlan,
@@ -34,7 +41,7 @@ import {
   type VillainMotionPlan,
   type VillainTone,
 } from "../../../view/loose-villain-motion.js";
-import { clampedProgress, lerp } from "../../../view/motion-math.js";
+import { clampedProgress, cubicBezier, lerp } from "../../../view/motion-math.js";
 import { pileKey, type BoardFrame } from "../context.js";
 import { focusKey } from "../selection.js";
 
@@ -72,6 +79,35 @@ const centerOf = (rect: Rect): Point => ({ x: rect.x + rect.width / 2, y: rect.y
 const between = (a: Point, b: Point, t: number): Point => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) });
 const span = (at: number, from: number, to: number): number => clampedProgress(at - from, Math.max(1, to - from));
 const easeOut = (t: number): number => 1 - (1 - t) ** 2;
+const STRIKE_EASE = cubicBezier(0.7, 0, 0.9, 0.5);
+const HOME_EASE = cubicBezier(0.4, 0, 0.2, 1);
+
+/** The dashed line from an enemy to what it goes at: it wipes open, holds, and follows its head out as it goes. */
+function aimLine(g: Phaser.GameObjects.Graphics, from: Point, to: Point, at: number, length: number): void {
+  g.clear();
+  if (at < 0 || at >= length) return;
+  const gone = span(at, length * 0.85, length);
+  const tail = between(from, to, gone);
+  const tip = between(from, to, easeOut(span(at, 0, length * 0.45)));
+  const dashes = Math.max(1, Math.floor(Math.hypot(to.x - from.x, to.y - from.y) / 22));
+  for (const [wide, paint] of [
+    [10, surface.ink.hex],
+    [5, accent.heroRed.hex],
+  ] as const) {
+    g.lineStyle(wide, paint, 1 - gone);
+    const reach = Math.hypot(tip.x - from.x, tip.y - from.y);
+    const left = Math.hypot(tail.x - from.x, tail.y - from.y);
+    const whole = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+    for (let i = 0; i < dashes; i++) {
+      const a = Math.max((i / dashes) * whole, left);
+      const b = Math.min(((i + 0.6) / dashes) * whole, reach);
+      if (b <= a) continue;
+      const one = between(from, to, a / whole);
+      const two = between(from, to, b / whole);
+      g.lineBetween(one.x, one.y, two.x, two.y);
+    }
+  }
+}
 
 export class VillainMotion {
   readonly #scene: Phaser.Scene;
@@ -86,6 +122,9 @@ export class VillainMotion {
   #game: GameState | null = null;
   /** The strip of the screen the table has, for the banner. */
   #window: Rect | null = null;
+  #phone = false;
+  /** Puts back the table's own objects a shake moved. */
+  #unshake: (() => void)[] = [];
   /** Called as each moment comes, by the animation's name. Sounds hang here. */
   onCue: ((sound: AnimationSound) => void) | null = null;
   /** The last plan made, for tests and the e2e. */
@@ -223,10 +262,11 @@ export class VillainMotion {
   }
 
   /** Puts up this draw's copies of what is moving. Called at the end of every Board draw. */
-  render(frame: BoardFrame, game: GameState | null, window: Rect): void {
+  render(frame: BoardFrame, game: GameState | null, window: Rect, phone = false): void {
     this.#clearDrawn();
     this.#game = game;
     this.#window = window;
+    this.#phone = phone;
     for (const [id, rect] of frame.hitRects) this.#seen.set(id, rect);
     for (const [key, rect] of frame.focusRects)
       if (key.startsWith("card:") && !frame.hitRects.has(key.slice(5) as InstanceId))
@@ -262,6 +302,7 @@ export class VillainMotion {
   }
 
   #clearDrawn(): void {
+    for (const back of this.#unshake.splice(0)) back();
     for (const object of this.#objects) object.destroy();
     this.#objects = [];
     this.#placers = [];
@@ -325,8 +366,47 @@ export class VillainMotion {
     const from = this.#rect(frame, act.card);
     const game = getInstance(this.#game!, act.card) ? this.#game : running.before;
     const spot = frame.characterCards.get(act.card);
-    if (from && game)
+    if (from && game) {
       this.#lunge(act, startedAt, spot?.out ?? from, target, game, frame.sideShapes.has(act.card), spot);
+      if (act.struck) this.#struck(act, startedAt, target, running, frame);
+    }
+  }
+
+  /** The hit card flashes white and shakes: its own objects on the table where it has them, else a copy over it. */
+  #struck(
+    act: Extract<TimedVillainAct, { kind: "lunge" }>,
+    startedAt: number,
+    rect: Rect,
+    running: Running,
+    frame: BoardFrame,
+  ): void {
+    const spot = frame.characterCards.get(act.target);
+    const over = spot ? (spot.edge ?? spot.rest) : rect;
+    const flash = this.#add(struckFlash(this.#scene, over).setDepth(DEPTH + 1));
+    // A character with a whole side of the table stays where it is.
+    const own = frame.sideShapes.has(act.target) ? [] : (frame.inPlay.get(act.target) ?? []);
+    const moving = own as readonly (Phaser.GameObjects.GameObject & { x: number })[];
+    const rests = moving.map((object) => object.x);
+    if (moving.length > 0) this.#unshake.push(() => moving.forEach((object, i) => (object.x = rests[i]!)));
+    const game = getInstance(this.#game!, act.target) ? this.#game : running.before;
+    let copy: Phaser.GameObjects.Container | null = null;
+    let slot: Phaser.GameObjects.Graphics | null = null;
+    if (moving.length === 0 && !frame.sideShapes.has(act.target) && game) {
+      slot = this.#add(this.#scene.add.graphics().setDepth(DEPTH - 2));
+      fillCardShape(slot.fillStyle(surface.ink.hex, 0.72), rect);
+      copy = this.#card(artFor(cardOf(game, act.target), faceOf(game, act.target)), rect).setDepth(DEPTH - 1);
+    }
+    this.#placers.push((now) => {
+      const at = now - startedAt - act.hit;
+      flash.setAlpha(struckFlashAlpha(at));
+      const dx = struckShakeX(at, this.#phone);
+      moving.forEach((object, i) => (object.x = rests[i]! + dx));
+      const shaking = at >= 0 && at < STRUCK_SHAKE_MS;
+      slot?.setVisible(shaking);
+      copy?.setVisible(shaking);
+      if (copy) copy.x = centerOf(rect).x + dx;
+      flash.x = dx;
+    });
   }
 
   /** "Defends!" stamped on the character, then the dashed aim line from the enemy to it. */
@@ -369,24 +449,7 @@ export class VillainMotion {
       word.setVisible(at >= act.hit && at < act.hit + DEFEND_WORD_MS);
       word.setScale(still ? 1 : lerp(1.6, 1, easeOut(span(at, act.hit, act.hit + 160))));
       word.setAlpha(1 - span(at, act.hit + (still ? 0 : 800), act.hit + DEFEND_WORD_MS));
-      if (!aim) return;
-      aim.clear();
-      if (at < DEFEND_AIM_AT || at >= act.end) return;
-      const from = centerOf(enemy!);
-      const tip = between(from, to, easeOut(span(at, DEFEND_AIM_AT, DEFEND_AIM_AT + 300)));
-      const alpha = 1 - span(at, act.end - 200, act.end);
-      const dashes = Math.max(1, Math.floor(Math.hypot(tip.x - from.x, tip.y - from.y) / 22));
-      for (const [wide, paint] of [
-        [10, surface.ink.hex],
-        [5, accent.heroRed.hex],
-      ] as const) {
-        aim.lineStyle(wide, paint, alpha);
-        for (let i = 0; i < dashes; i++) {
-          const a = between(from, tip, i / dashes);
-          const b = between(from, tip, (i + 0.6) / dashes);
-          aim.lineBetween(a.x, a.y, b.x, b.y);
-        }
-      }
+      if (aim) aimLine(aim, centerOf(enemy!), to, at - DEFEND_AIM_AT, act.end - DEFEND_AIM_AT);
     });
   }
 
@@ -435,32 +498,59 @@ export class VillainMotion {
       : null;
     const card = flight ? null : this.#card(source, from);
     const tucked = spot?.mode === "tucked";
-    const strike = startedAt + act.hit;
-    const back = tucked ? rest : between(rest, goal, -0.08);
-    const struck = between(rest, goal, 0.75);
+    const go = startedAt + act.hit - LUNGE_STRIKE_MS;
+    const dx = goal.x - rest.x;
+    const dy = goal.y - rest.y;
+    const far = Math.hypot(dx, dy) || 1;
+    const along = (by: number): Point => ({ x: rest.x + (dx / far) * by, y: rest.y + (dy / far) * by });
+    // A tucked card keeps its own slide, out and under its side.
+    const back = tucked ? rest : along(-(this.#phone ? 10 : Math.min(26, far * 0.05)));
+    const stop = Math.min(Math.min(target.width, target.height) * 0.55, far * 0.6);
+    const struck = tucked ? between(rest, goal, 0.75) : along(far - stop);
+    const tilt = tucked ? 0 : (dx < 0 ? -1 : 1) * Math.min(9, Math.max(6, Math.abs(dx) / 60));
+    const aim = act.aim ? this.#add(this.#scene.add.graphics().setDepth(DEPTH - 1)) : null;
     this.#placers.push((now) => {
       const at = now - startedAt;
       const on = at >= act.start && at < act.end;
-      slot.setVisible(on);
-      card?.setVisible(on);
-      if (!on) return void flight?.place(rest, 1, false);
-      // A tucked card slides out where another draws back, and slides under again once it is home.
-      const underAt = tucked ? lerp(act.hit + 180, act.end, 0.55) : act.end;
-      const home = span(now, strike + 180, startedAt + underAt);
-      let p = between(rest, back, easeOut(span(at, 0, act.hit * 0.35)));
+      // A card home again is the table's to show, with its counters.
+      const moving = on && (tucked || now - go < LUNGE_HOME_MS);
+      if (aim) aimLine(aim, rest, goal, at - act.start, AIM_MS);
+      slot.setVisible(moving);
+      card?.setVisible(moving);
+      if (!moving) return void flight?.place(rest, 1, false);
+      const t = now - go;
+      const lean = span(t, 0, LUNGE_LEAN_MS);
+      const strike = span(t, LUNGE_LEAN_MS, LUNGE_STRIKE_MS);
+      const underAt = tucked ? lerp(LUNGE_STRIKE_MS + 180, LUNGE_BODY_MS, 0.55) : LUNGE_HOME_MS;
+      const backAt = tucked ? LUNGE_STRIKE_MS + 180 : LUNGE_BACK_MS;
+      let p = rest;
+      let angle = 0;
+      let scale = 1;
       let sliding = false;
-      if (tucked && at >= underAt) {
-        p = slidOut(spot, 1 - span(at, underAt, act.end));
+      if (tucked && t >= underAt) {
+        p = slidOut(spot, 1 - span(t, underAt, LUNGE_BODY_MS));
         sliding = true;
-      } else if (now >= strike + 180) p = between(struck, rest, easeOut(home));
-      else if (at >= act.hit * 0.35) p = between(back, struck, span(at, act.hit * 0.35, act.hit) ** 2);
-      else if (tucked) {
-        p = slidOut(spot, span(at, 0, act.hit * 0.35));
+      } else if (t >= backAt) {
+        const home = span(t, backAt, underAt);
+        const eased = tucked ? easeOut(home) : HOME_EASE(home);
+        p = between(struck, rest, eased);
+        angle = lerp(tilt, 0, eased);
+        scale = lerp(tucked ? 1.1 : 1.02, 1, eased);
+      } else if (t >= LUNGE_LEAN_MS) {
+        const eased = tucked ? strike ** 2 : STRIKE_EASE(strike);
+        p = between(back, struck, eased);
+        angle = lerp(-tilt, tilt, eased);
+        scale = lerp(1.06, tucked ? 1.1 : 1.02, eased);
+      } else if (tucked) {
+        p = slidOut(spot, lean);
         sliding = true;
+      } else if (t > 0) {
+        p = between(rest, back, easeOut(lean));
+        angle = lerp(0, -tilt, easeOut(lean));
+        scale = lerp(1, 1.06, easeOut(lean));
       }
-      const scale = sliding ? 1 : lerp(1.1, 1, home);
-      card?.setPosition(p.x, p.y).setScale(scale);
-      flight?.place(p, scale, true, sliding);
+      card?.setPosition(p.x, p.y).setScale(scale).setAngle(angle);
+      flight?.place(p, scale, true, sliding, angle);
     });
   }
 

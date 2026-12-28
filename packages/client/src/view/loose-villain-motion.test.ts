@@ -11,6 +11,7 @@ import {
   burstY,
   DEAL_GAP_MS,
   LUNGE_HIT_MS,
+  LUNGE_STRIKE_MS,
   motionStep,
   planVillainMotion,
   resolvedBetween,
@@ -307,5 +308,23 @@ describe("a defender stepping up", () => {
     expect(said).toEqual(["−2 HP"]);
     expect(tintedStatus(plan, 7).acts).toContainEqual(expect.objectContaining({ text: "STUNNED", tint: 7 }));
     expect(tintedStatus(plan, 7).acts).toContainEqual(expect.not.objectContaining({ tint: 7 }));
+  });
+});
+
+describe("the lunge's aim line and the hit", () => {
+  const lungeOf = (over: Partial<VillainMotionInput>) =>
+    planVillainMotion(input(over))!.acts.find((act) => act.kind === "lunge")!;
+
+  it("draws the aim first and strikes after it", () => {
+    expect(lungeOf({})).toMatchObject({ aim: true, struck: true, hit: LUNGE_HIT_MS });
+  });
+
+  it("goes at once after a defender, whose step drew the line", () => {
+    const defended = { enemy: id("rhino"), target: id("hero"), tone: "damage", defended: true } as const;
+    expect(lungeOf({ activation: defended })).toMatchObject({ aim: false, hit: LUNGE_STRIKE_MS });
+  });
+
+  it("shakes nothing when no damage landed", () => {
+    expect(lungeOf({ floats: [] })).toMatchObject({ struck: false });
   });
 });

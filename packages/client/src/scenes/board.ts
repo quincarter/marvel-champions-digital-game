@@ -3720,7 +3720,7 @@ export class BoardScene extends Phaser.Scene {
     this.#motion.renderTravels(this.#frame);
     if (layout.looseCards && this.#drawnGame) this.#motion.loose.preload(this.#drawnGame, model.perspectiveId);
     this.#motion.loose.render(this.#frame, layout.tableWindow);
-    this.#villainMotion?.render(this.#frame, this.#drawnGame, layout.tableWindow);
+    this.#villainMotion?.render(this.#frame, this.#drawnGame, layout.tableWindow, layout.smallScreen);
     this.#renderAim();
     // Held while the villain-phase walkthrough or the round debrief covers the table: the walkthrough stays up
     // into the next player phase until the player continues or skips it, and every round after the first the
@@ -7200,9 +7200,9 @@ export class BoardScene extends Phaser.Scene {
   #villainMotion: VillainMotion | null = null;
   #villainMotionOwed = false;
 
-  /** How long the "Defends!" of a step still has to be read (loose cards); 0 elsewhere. */
+  /** How long a step's "Defends!" is still read, or its lunge still to strike (loose cards); 0 elsewhere. */
   get villainWordRemaining(): number {
-    return this.#villainMotion?.wordRemaining ?? 0;
+    return Math.max(this.#villainMotion?.wordRemaining ?? 0, this.#villainMotion?.strikeRemaining ?? 0);
   }
 
   /** A step's motion, taken before `setVillainReplay` draws the table it lands on. */
