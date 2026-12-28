@@ -93,8 +93,15 @@ const PAGES = new WeakMap<Phaser.Scene, { readonly payment: string; readonly pag
 const paymentKey = (payment: PaymentView): string => `${payment.subject}|${payment.headline}`;
 
 /** The row in `slots`: the cards of this page, then the "+N" tile that brings the next where some are left out. */
-function drawPage(ctx: BoardDrawContext, payment: PaymentView, columns: number, slots: (count: number) => Rect[]) {
-  const { sources, isIdentity } = ordered(payment);
+function drawPage(
+  ctx: BoardDrawContext,
+  payment: PaymentView,
+  columns: number,
+  slots: (count: number) => Rect[],
+  holds: (source: PaymentSourceView) => boolean = () => true,
+) {
+  const { sources: every, isIdentity } = ordered(payment);
+  const sources = every.filter(holds);
   const held = PAGES.get(ctx.scene);
   const page = held?.payment === paymentKey(payment) ? held.page : 0;
   const { shown, more } = payerPage(columns, sources, isIdentity, page);
@@ -138,9 +145,8 @@ function drawMore(ctx: BoardDrawContext, rect: Rect, more: number, press: () => 
 }
 
 /**
- * The payers at the end of a box with no height for a row: as many as leave the rest of it `keep`, the identity first,
- * and a "+N" tile for the others. Never fewer than two places where there are two payers. Null where all of them are
- * cards of the hand, which glow right there.
+ * What can pay from outside the hand, at the end of a box with no height for a row (the hand's cards glow right beside
+ * it): as many as leave the rest of it `keep`, the identity first, and a "+N" tile for the others. Null with none.
  */
 export function payersBeside(
   ctx: BoardDrawContext,
@@ -148,22 +154,27 @@ export function payersBeside(
   payment: PaymentView,
   keep?: number,
 ): BoxPrompt["aside"] | null {
-  const sources = payersOf(payment);
-  if (sources.every(fromHand)) return null;
-  const columns = Math.min(sources.length, Math.max(2, payersBesideWords(box.width, keep)));
+  const outside = payersOf(payment).filter((source) => !fromHand(source));
+  if (outside.length === 0) return null;
+  const columns = Math.min(outside.length, Math.max(2, payersBesideWords(box.width, keep)));
   return {
     width: columns * (LEAST_TILE + GAP) + GAP,
     draw: (at) => {
       ctx.frame.payersShown = true;
       const height = Math.min(Math.round(LEAST_TILE / CARD_ASPECT), at.height - GAP * 2);
       const y = at.y + (at.height - height) / 2;
-      drawPage(ctx, payment, columns, (count) =>
-        Array.from({ length: count }, (_, index) => ({
-          x: at.x + index * (LEAST_TILE + GAP),
-          y,
-          width: LEAST_TILE,
-          height,
-        })),
+      drawPage(
+        ctx,
+        payment,
+        columns,
+        (count) =>
+          Array.from({ length: count }, (_, index) => ({
+            x: at.x + index * (LEAST_TILE + GAP),
+            y,
+            width: LEAST_TILE,
+            height,
+          })),
+        (source) => !fromHand(source),
       );
     },
   };
