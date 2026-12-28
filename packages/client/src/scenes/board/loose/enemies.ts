@@ -25,7 +25,7 @@ import { besideOwner, lieOfRects } from "../../../view/card-group.js";
 import { minionRects } from "../../../view/minion-layout.js";
 import { hostOfGroup, villainPlaceOf, type StackGroup } from "../../../view/stack-state.js";
 import { ATTACHED_READ, MINION_READ, villainRow } from "../../../view/villain-row.js";
-import { drawCardGroup, drawHeld, drawLoneCard, underHeading } from "./card-group.js";
+import { drawBesideGroups, drawCardGroup, drawHeld, drawLoneCard, underHeading } from "./card-group.js";
 import { attachmentItem, heldBy, minionItem } from "./group-items.js";
 import { drawCardMarks } from "./marks.js";
 import { withoutCaptivesShown } from "../../../view/loose-captives.js";
@@ -153,7 +153,12 @@ export function drawLooseEnemies(
 function drawGroupedVillain(ctx: BoardDrawContext, card: Rect, active: CharacterPanel, model: BoardModel): void {
   const from = ctx.scene.children?.list.length ?? 0;
   const id = active.instanceId;
-  drawActiveVillain(ctx, { card, edgeRoom: { ...card, width: 0 } }, { ...active, attachments: [] }, model);
+  drawBesideGroups(ctx, id, {
+    look: "whole",
+    rect: card,
+    draw: (at) =>
+      drawActiveVillain(at, { card, edgeRoom: { ...card, width: 0 } }, { ...active, attachments: [] }, model),
+  });
   const held = ctx.stacks.opened === "attached" ? undefined : heldBy(ctx, active);
   if (held) drawHeld(ctx, { id, held }, card, card, "whole");
   slidesAs(ctx.scene, from, id);

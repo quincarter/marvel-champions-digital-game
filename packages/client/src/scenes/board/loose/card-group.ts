@@ -21,9 +21,9 @@ import { isPlayGroup } from "../../../view/play-sheet.js";
 import { hostOfGroup, villainPlaceOf, type StackGroup } from "../../../view/stack-state.js";
 import type { BoardDrawContext } from "../context.js";
 import { focusKey } from "../selection.js";
-import { nameForSlide } from "../slide-tag.js";
+import { nameForSlide, slidesAs } from "../slide-tag.js";
 import { drawSmallWords } from "../stat-chip.js";
-import { groupMotionOf } from "./group-motion.js";
+import { ghostScale, groupMotionOf, looksOther, type Drawn } from "./group-motion.js";
 import { clipFan } from "./hand-fan.js";
 import { HEADING, HEADING_PRESS, ownMaps, thumbDrag } from "./stacks.js";
 
@@ -161,6 +161,40 @@ export function drawLoneCard(ctx: BoardDrawContext, item: GroupItem, rect: Rect)
 const opensOnPress = (ctx: BoardDrawContext, lie: GroupLie, { rect }: GroupCard, readsFrom: number): boolean =>
   lie.mode !== "whole" || rect.width < Math.max(readsFrom, ctx.formFactor === "desktop" ? 0 : READ_WIDTH);
 
+const middleOf = (rect: Rect) => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
+
+/** What `draw` draws, in a container whose own place is `middle`: moving each object would fight a hit card's shake, which drives its x to 0 (`turnSideways`). */
+function pivoted(ctx: BoardDrawContext, middle: { x: number; y: number }, draw: () => void) {
+  const from = ctx.scene.children.list.length;
+  draw();
+  return ctx.scene.add.container(-middle.x, -middle.y, ctx.scene.children.list.slice(from));
+}
+
+/**
+ * How a card looked before, over how it looks now, where the draw under way sets the cards moving and the two differ:
+ * without it a strip would turn into a whole card in one frame, before anything has moved. It answers no press.
+ */
+function ghostOf(ctx: BoardDrawContext, id: InstanceId, now: Drawn): Phaser.GameObjects.Container | null {
+  const motion = groupMotionOf(ctx.stacks);
+  const was = motion.looks(id, now);
+  if (!was || !looksOther(was, now) || !motion.willMove(ctx.stacks.version, lessMotion())) return null;
+  const unpressed: BoardDrawContext = { ...ctx, makeTapTarget: () => {}, frame: ownMaps(ctx.frame) };
+  const middle = middleOf(now.rect);
+  const ghost = ctx.scene.add
+    .container(middle.x, middle.y, [pivoted(ctx, middleOf(was.rect), () => was.draw(unpressed))])
+    .setScale(ghostScale(was.rect, now.rect));
+  motion.fades(ghost, now.look === "strip");
+  return ghost;
+}
+
+/** A card that moves with the groups beside it without lying in one: a main scheme, the villain. */
+export function drawBesideGroups(ctx: BoardDrawContext, id: InstanceId, now: Drawn): void {
+  const from = ctx.scene.children?.list.length ?? 0;
+  now.draw(ctx);
+  if (ctx.cardGroups) ghostOf(ctx, id, now);
+  slidesAs(ctx.scene, from, id);
+}
+
 function drawCard(
   ctx: BoardDrawContext,
   item: GroupItem,
@@ -170,7 +204,6 @@ function drawCard(
   drag: ReturnType<typeof thumbDrag> | undefined,
 ): Phaser.GameObjects.Container {
   const { scene, stacks } = ctx;
-  const motion = groupMotionOf(stacks);
   const { rect, shown, front, look, angle } = card;
   const { id } = item;
   const inPlace = lie.mode === "fan" ? { ...area, y: area.y - 30, height: area.height + 60 } : undefined;
@@ -184,35 +217,19 @@ function drawCard(
         ctx.makeTapTarget(target, target_, onTap_, drag ?? own, onHover, clip ?? inPlace, modeTap, host);
     },
   };
-  // A card drawn only for the look of it while the cards move: it answers nothing.
-  const unpressed = (): BoardDrawContext => ({ ...ctx, makeTapTarget: () => {}, frame: ownMaps(ctx.frame) });
-  const middle = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
-  const boxed = (draw: () => void): Phaser.GameObjects.Container => {
-    const from = scene.children.list.length;
-    draw();
-    // Around an inner pivot, not by moving each object: a hit card's shake drives its own x to 0 (`turnSideways`).
-    const pivot = scene.add.container(-middle.x, -middle.y, scene.children.list.slice(from));
-    return scene.add.container(middle.x, middle.y, [pivot]);
-  };
+  const middle = middleOf(rect);
+  const boxed = (draw: () => void): Phaser.GameObjects.Container =>
+    scene.add.container(middle.x, middle.y, [pivoted(ctx, middle, draw)]);
   const box = boxed(() => {
     if (shown.width <= 0) return;
     item[look](cardCtx, rect, shown);
     if (item.held) drawHeld(cardCtx, item, rect, shown, look);
   });
-  // A card that was whole, or in front, goes on looking so while it slides under its neighbor.
-  const was = motion.looks(id, look);
-  const ghosted = was !== undefined && was !== look && (was === "whole" || look === "strip");
-  const ghost =
-    ghosted && motion.willMove(stacks.version, lessMotion())
-      ? boxed(() => item[was](unpressed(), card.card, card.card))
-      : undefined;
-  if (ghost) {
-    ghost.setPosition(0, 0);
-    box.add(ghost);
-  }
+  const ghost = ghostOf(ctx, id, { look, rect: card.card, draw: (at) => item[look](at, rect, shown) });
+  if (ghost) box.add(ghost.setPosition(0, 0));
   box.setAngle(angle);
   nameForSlide(box, id);
-  motion.put(id, { rect: card.card, angle }, box, ghost);
+  groupMotionOf(stacks).put(id, { rect: card.card, angle }, box);
   ctx.frame.hitRects.set(id, shown.width > 0 ? shown : { ...shown, width: 1 });
   ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: id }), shown);
   return box;

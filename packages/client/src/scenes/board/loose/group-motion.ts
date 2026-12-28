@@ -6,9 +6,9 @@
 
 import type Phaser from "phaser";
 import { markRenderDirty } from "../../../ui/idle-render.js";
-import type { CardLook } from "../../../view/card-group.js";
+import type { BoardDrawContext } from "../context.js";
 import type { Rect } from "../../../view/layout.js";
-import { lerp } from "../../../view/motion-math.js";
+import { clampedProgress, lerp } from "../../../view/motion-math.js";
 import { FAN_MS } from "../../../view/stack-fan.js";
 import type { StackState } from "../../../view/stack-state.js";
 import { swipeEase, windowAt } from "../../../view/stack-slide.js";
@@ -20,8 +20,31 @@ export interface Pose {
   readonly angle: number;
 }
 
-/** A look a card loses as it moves is gone after this much of the time. */
-const GHOST_SHARE = 0.65;
+/** When the look a card loses as it moves fades, in shares of the time: at once as it comes out from under its neighbors. */
+const FADES_OUT: readonly [number, number] = [0, 0.65];
+/** A card slides under its neighbors solid, and only turns into a strip once it is about there. */
+const FADES_FOLDING: readonly [number, number] = [0.35, 0.95];
+
+/** How a card was drawn: `draw` draws it so again, over `rect`. */
+export interface Drawn {
+  readonly look: string;
+  readonly rect: Rect;
+  readonly draw: (ctx: BoardDrawContext) => void;
+}
+
+/** A card this much larger or smaller is laid out another way, its numbers and words too. */
+const RESIZED = 1.2;
+
+/** Whether a card is not only elsewhere but looks different, so the old look has to fade off the new one. */
+export function looksOther(was: Drawn, now: Drawn): boolean {
+  const width = was.rect.width / now.rect.width;
+  const height = was.rect.height / now.rect.height;
+  return was.look !== now.look || Math.max(width, height, 1 / width, 1 / height) > RESIZED;
+}
+
+/** How much larger than the new look the old one is drawn, so that it starts at its own size on a card set moving. */
+export const ghostScale = (was: Rect, now: Rect): number =>
+  1 / Math.min(was.width / now.width, was.height / now.height);
 
 type Movable = Phaser.GameObjects.GameObject & {
   x: number;
@@ -68,10 +91,10 @@ export function groupMotionOf(stacks: StackState): GroupMotion {
 
 export class GroupMotion {
   /** How each card was last drawn. */
-  readonly #looks = new Map<string, CardLook>();
+  readonly #looks = new Map<string, Drawn>();
   /** This draw's cards that were given in themselves, with their boxes. */
   readonly #given = new Map<string, { readonly pose: Pose; readonly box: Movable | null }>();
-  #ghosts: Phaser.GameObjects.Container[] = [];
+  #ghosts: { readonly ghost: Phaser.GameObjects.Container; readonly fades: readonly [number, number] }[] = [];
   #poses = new Map<string, Pose>();
   #from = new Map<string, Pose>();
   #moved: Moved[] = [];
@@ -93,9 +116,9 @@ export class GroupMotion {
   }
 
   /** Takes note of how a card is drawn; gives back how it was before. */
-  looks(key: string, look: CardLook): CardLook | undefined {
+  looks(key: string, drawn: Drawn): Drawn | undefined {
     const was = this.#looks.get(key);
-    this.#looks.set(key, look);
+    this.#looks.set(key, drawn);
     return was;
   }
 
@@ -105,9 +128,13 @@ export class GroupMotion {
   }
 
   /** A card (or a heading) and the box all of it was drawn in; without a box, where it will be found as it comes out. */
-  put(key: string, pose: Pose, box: Phaser.GameObjects.Container | null, ghost?: Phaser.GameObjects.Container): void {
+  put(key: string, pose: Pose, box: Phaser.GameObjects.Container | null): void {
     this.#given.set(key, { pose, box: box as Movable | null });
-    if (ghost) this.#ghosts.push(ghost);
+  }
+
+  /** The look a card is losing, which fades as the cards move. */
+  fades(ghost: Phaser.GameObjects.Container, folding: boolean): void {
+    this.#ghosts.push({ ghost, fades: folding ? FADES_FOLDING : FADES_OUT });
   }
 
   /**
@@ -179,7 +206,8 @@ export class GroupMotion {
       if (from.angle !== to.angle) object.angle = angle + at.angle - to.angle;
     }
     const passed = this.#startedAt === null ? 1 : (performance.now() - this.#startedAt) / FAN_MS;
-    for (const ghost of this.#ghosts) if (ghost.scene) ghost.setAlpha(Math.max(0, 1 - passed / GHOST_SHARE));
+    for (const { ghost, fades } of this.#ghosts)
+      if (ghost.scene) ghost.setAlpha(1 - clampedProgress(passed - fades[0], fades[1] - fades[0]));
   }
 
   #run(scene: Phaser.Scene): void {

@@ -19,8 +19,7 @@ import { stripItems } from "../../../../view/loose-strip-items.js";
 import { placeStrip, stripAtEnd } from "../../../../view/scenario-strip.js";
 import { schemeTiles } from "../../../../view/tile-rows.js";
 import type { BoardDrawContext } from "../../context.js";
-import { slidesAs } from "../../slide-tag.js";
-import { drawCardGroup } from "../card-group.js";
+import { drawBesideGroups, drawCardGroup } from "../card-group.js";
 import { schemeHolders, schemeItem } from "../group-items.js";
 import { drawScenarioStrip, foldedChips } from "../scenario-strip.js";
 import { paintSchemeTile, paintWholeScheme } from "../scheme-tile.js";
@@ -60,9 +59,12 @@ function drawTiles(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across:
   const layout = schemeTiles(rect, mains.length, out ? 0 : sides.length, across);
   const together = out ? undefined : layout.together;
   mains.forEach((scheme, index) => {
-    const from = ctx.scene.children?.list.length ?? 0;
-    paintSchemeTile(ctx, (together ?? layout.mains).slots[index]!, scheme);
-    slidesAs(ctx.scene, from, scheme.instanceId);
+    const slot = (together ?? layout.mains).slots[index]!;
+    drawBesideGroups(ctx, scheme.instanceId, {
+      look: "tile",
+      rect: slot,
+      draw: (at) => paintSchemeTile(at, slot, scheme),
+    });
   });
   if (sides.length === 0) return;
   const holders = schemeHolders(ctx, sides);

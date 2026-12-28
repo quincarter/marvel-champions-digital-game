@@ -39,10 +39,9 @@ import { drawSchemeAttachments, drawSchemeStack, drawScrollingRows, drawStripAcr
 import { edgeState, looseDim } from "../selection.js";
 import { addTapTarget } from "../tap-target.js";
 import { drawTuckedRow } from "../tucked-row.js";
-import { slidesAs } from "../slide-tag.js";
 import { SCHEME_ASPECT, schemesPlaces } from "../../../view/card-group.js";
 import { hostOfGroup } from "../../../view/stack-state.js";
-import { drawCardGroup } from "./card-group.js";
+import { drawBesideGroups, drawCardGroup } from "./card-group.js";
 import { paintScheme, SCHEME_READ, schemeHolders, schemeItem } from "./group-items.js";
 import { drawCardMarks } from "./marks.js";
 import { drawScenarioStrip, foldedChips } from "./scenario-strip.js";
@@ -202,12 +201,16 @@ function drawPicture(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: Scheme
 
 /** One scheme where `item` puts it, with its bar, its lines and its taps. */
 function drawLooseScheme(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: SchemePanel, tap?: SchemeTap): void {
+  drawBesideGroups(ctx, scheme.instanceId, {
+    look: `loose ${item.look}`,
+    rect: item.rect,
+    draw: (at) => paintLooseScheme(at, item, scheme, tap),
+  });
+}
+
+function paintLooseScheme(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: SchemePanel, tap?: SchemeTap): void {
   const id: InstanceId = scheme.instanceId;
-  const from = ctx.scene.children?.list.length ?? 0;
-  if (item.look !== "card") {
-    paintSchemeTile(ctx, item.rect, scheme);
-    return slidesAs(ctx.scene, from, id);
-  }
+  if (item.look !== "card") return paintSchemeTile(ctx, item.rect, scheme);
   const dim = looseDim(ctx, id);
   ctx.frame.hitRects.set(id, item.rect);
   ctx.frame.hoverSizeRects.set(id, item.card);
@@ -225,7 +228,6 @@ function drawLooseScheme(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: Sc
   drawCardMarks(ctx, item.card, id);
   ctx.makeTapTarget(item.rect, id, tap?.onTap ?? (() => ctx.controller.onCharacterTap(id)), tap?.drag);
   for (const register of targets) register();
-  slidesAs(ctx.scene, from, id);
 }
 
 /**
@@ -340,10 +342,12 @@ function drawGroupedSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel
     low: across && !sidesOpen,
   });
   mains.forEach((scheme, index) => {
-    const from = ctx.scene.children?.list.length ?? 0;
-    const at = places.mains[index]!;
-    paintScheme(ctx, at, at, scheme);
-    slidesAs(ctx.scene, from, scheme.instanceId);
+    const rect = places.mains[index]!;
+    drawBesideGroups(ctx, scheme.instanceId, {
+      look: "whole",
+      rect,
+      draw: (at) => paintScheme(at, rect, rect, scheme),
+    });
   });
   if (!places.sides) return;
   const words = tPlural("board.group.sideSchemes", sides.length);
