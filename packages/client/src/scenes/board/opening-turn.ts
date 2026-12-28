@@ -39,11 +39,6 @@ export class OpeningTurn {
     this.#still = still;
   }
 
-  /** Reduced motion: it only shows, and holds no press. */
-  get still(): boolean {
-    return this.#still;
-  }
-
   get done(): boolean {
     return this.#t >= (this.#still ? OPENING_TURN.still : OPENING_TURN.total);
   }
@@ -72,6 +67,12 @@ export class OpeningTurn {
   advance(delta: number): void {
     this.#t += Math.min(FRAME_CAP_MS, delta);
     this.#pose();
+  }
+
+  /** A press asked for it to end. True where the press is spent on that: not under reduced motion. */
+  skip(): boolean {
+    this.remove();
+    return !this.#still;
   }
 
   /** Takes it all away, leaving the buttons in their places. */

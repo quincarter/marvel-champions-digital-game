@@ -120,6 +120,11 @@ export class TableChangeMotion {
   /** Takes in a command's events: which of the cards they remove get no reveal (`quietRemovalsOf`). */
   land(events: readonly GameEvent[], game: GameState, flown: ReadonlySet<InstanceId> = new Set()): void {
     this.chosen.land(events, flown);
+    this.catchUp(events, game);
+  }
+
+  /** Several commands at once, already seen or played elsewhere: none of them is shown again. */
+  catchUp(events: readonly GameEvent[], game: GameState): void {
     for (const id of quietRemovalsOf(events, game)) this.#quiet.add(id);
   }
 

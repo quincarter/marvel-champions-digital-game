@@ -115,7 +115,7 @@ import { poseSidePicture, type SidePicture } from "./side-picture.js";
 import { drawTeamUpBlurb, drawTeamUpRing } from "./team-up-badge.js";
 import { drawStatChip } from "./stat-chip.js";
 import { drawTuckedRow, openTuckedCards } from "./tucked-row.js";
-import { SIDE_ART, slidesAs } from "./slide-tag.js";
+import { SIDE_ART, SIDE_HEALTH, SIDE_STATS, slidesAs } from "./slide-tag.js";
 
 /** A phone held sideways: a side lower than this has no height to spare. */
 const SHORT_SIDE = 420;
@@ -374,13 +374,17 @@ export function drawSide(
   }
 
   if (plan.hp) ctx.frame.sideHealth.set(id, plan.hp);
+  const healthFrom = scene.children?.list.length ?? 0;
   if (plan.hp && panel.hp) drawHealth(ctx, plan.hp, panel, kind, dim, low && isPhoneBar(ctx.formFactor));
+  slidesAs(scene, healthFrom, SIDE_HEALTH);
+  const statsFrom = scene.children?.list.length ?? 0;
   // After the bar: a bonus chip on a large burst reaches up to its foot.
   if (chips && plan.stat) {
     const { y } = plan.stat;
     const slots = chips.chips.map((chip) => ({ ...chip, y }));
     drawChips(ctx, panel, chipStats, slots, dim);
   } else if (!chips && plan.stat) drawBursts(ctx, plan.stat, panel, tiles, sizes.burst, align, dim);
+  slidesAs(scene, statsFrom, SIDE_STATS);
 
   const edge = edgeState(controller.selection, id);
   if (edge === "selected" || edge === "aimed") {

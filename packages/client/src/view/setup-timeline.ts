@@ -61,6 +61,8 @@ export const SETUP_TIMING = {
   sideGap: 320,
   /** A side's names and writing fade in where they stand, as the second side stops. */
   writing: { start: 850, duration: 300 },
+  /** A side's health bar and numbers slam in from its own edge, the second side's this much later. */
+  bars: { start: 770, gap: 320, duration: 340, reach: 40, scale: 1.15 },
   /** A card dealt from the deck into the hand. */
   deal: 520,
   dealGap: 125,
@@ -173,7 +175,12 @@ export function openingPlan(input: {
     shown,
     shake,
     deals,
-    total: Math.max(input.groundMs, lastEnd(deals, lastEnd(shake ? [...lands, shake] : lands, lastEnd(held, first)))),
+    total: Math.max(
+      input.groundMs,
+      // Two sides are not done until the second one's bar is down.
+      input.sides ? T.bars.start + T.bars.gap + T.bars.duration : 0,
+      lastEnd(deals, lastEnd(shake ? [...lands, shake] : lands, lastEnd(held, first))),
+    ),
     cues: byTime(cues),
   };
 }
@@ -507,6 +514,17 @@ export function sideLeft(t: number, order: number): number {
 /** How much of a side's names and writing shows at `t`. */
 export function writingShown(t: number): number {
   return bezier(0.2, 0.8, 0.3, 1, progress(t, SETUP_TIMING.writing));
+}
+
+/** A side's health bar and numbers at `t`: `order` 0 from the left, 1 from the right. */
+export function barPose(t: number, order: number): { alpha: number; dx: number; scale: number } {
+  const { start, gap, duration, reach, scale } = SETUP_TIMING.bars;
+  const share = bezier(0.2, 0.8, 0.3, 1, progress(t, { start: start + order * gap, duration }));
+  return {
+    alpha: Math.min(1, share / 0.4),
+    dx: (order === 0 ? -reach : reach) * (1 - share),
+    scale: lerp(scale, 1, share),
+  };
 }
 
 /** The first player token at `t`: it spins down large from above its spot, hits, and settles. */

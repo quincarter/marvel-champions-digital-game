@@ -35,3 +35,8 @@ it("puts the action buttons back in their places when it is skipped part way", (
   opening.remove();
   expect([button.alpha, button.y]).toEqual([1, 800]);
 });
+
+it("spends the press that skips it, but not under reduced motion", () => {
+  expect(new OpeningTurn(0, false).skip()).toBe(true);
+  expect(new OpeningTurn(0, true).skip()).toBe(false);
+});
