@@ -11,12 +11,14 @@ import { schemesMirrored } from "../../../view/loose-schemes.js";
 import { OTHER_CARD } from "../../../view/loose-enemies.js";
 import { splitMissionArea } from "../../../view/mission-area-layout.js";
 import { drawCharacter } from "../character-panel.js";
+import { drawAttachmentEdges } from "./attachment-edges.js";
 import type { BoardDrawContext } from "../context.js";
 import type { VillainSpot } from "../zone-drawers.js";
 import { drawCompactVillain, drawEnvironment, drawTileChip } from "../zones.js";
 import { slidesAs } from "../slide-tag.js";
 import { besideOwner, lieOfRects } from "../../../view/card-group.js";
 import { minionRects } from "../../../view/minion-layout.js";
+import { villainPeek } from "../../../view/villain-peek.js";
 import { hostOfGroup, villainPlaceOf, type StackGroup } from "../../../view/stack-state.js";
 import {
   ATTACHED_READ,
@@ -32,6 +34,8 @@ import { withoutCaptivesShown } from "../../../view/loose-captives.js";
 
 /** The strip over the minions that says no villain is in play, on a table with no spot of his own. */
 const CAPTION_ROOM = 18;
+/** Where an attachment prints its bonus burst, as a share of the card's foot. */
+const PRINTED_BONUS = 0.2;
 
 export function drawLooseEnemies(
   ctx: BoardDrawContext,
@@ -68,11 +72,25 @@ export function drawLooseEnemies(
     : attachedBlock(attached.length, { ...row, rect: zone, ...(standard ? { standard } : {}) });
   // What is attached to him is a group too: opened, it takes the larger part of the row.
   const theirs = attached.length > 0 ? model.villain : null;
+  // Where his row can spare it, his attachments peek out beside him as card edges instead.
+  const peek =
+    own && active
+      ? villainPeek({
+          spot: own,
+          zone,
+          attached: active.attachments.length,
+          minions: model.minions.length,
+          otherVillains: others.length,
+          environments: model.environments.length,
+        })
+      : null;
   // Nobody to say anything about: neither a villain of his own side nor another one here.
   const noVillain = villainAside ? !model.villain && others.length === 0 : active === null;
   // His attachments fan out beside him, in the part of his spot his card leaves.
-  const attachedOut = ctx.stacks.opened === "attached" && own !== null;
-  const spot = attachedOut ? { ...own, width: Math.min(own.height * CARD_ASPECT, own.width * 0.42) } : own;
+  const attachedOut = ctx.stacks.opened === "attached" && own !== null && !peek;
+  const spot = attachedOut
+    ? { ...own, width: Math.min(own.height * CARD_ASPECT, own.width * 0.42) }
+    : (peek?.spot ?? own);
   const {
     layout,
     theirs: theirArea,
@@ -80,7 +98,7 @@ export function drawLooseEnemies(
     rect,
   } = villainRow(
     {
-      zone,
+      zone: peek?.zone ?? zone,
       block,
       attached: attached.length,
       out: villainPlaceOf(ctx.stacks.opened),
@@ -99,7 +117,7 @@ export function drawLooseEnemies(
     },
   );
   if (active && layout.villain) {
-    drawGroupedVillain(ctx, layout.villain, active, model);
+    drawGroupedVillain(ctx, layout.villain, active, model, peek?.room ?? null);
     if (attachedOut) {
       const x = layout.villain.x + layout.villain.width + 12;
       drawAttachedFan(ctx, { ...own, x, width: own.x + own.width - x }, active);
@@ -123,16 +141,26 @@ export function drawLooseEnemies(
   drawGroupedMinions(ctx, layout.minionArea, model);
 }
 
-/** The villain as his card with his numbers, and what is attached to him on its badge. */
-function drawGroupedVillain(ctx: BoardDrawContext, card: Rect, active: CharacterPanel, model: BoardModel): void {
+/** The villain as his card with his numbers, and what is attached to him as edges beside it, else on its badge. */
+function drawGroupedVillain(
+  ctx: BoardDrawContext,
+  card: Rect,
+  active: CharacterPanel,
+  model: BoardModel,
+  edgeRoom: Rect | null,
+): void {
   const from = ctx.scene.children?.list.length ?? 0;
   const id = active.instanceId;
   drawBesideGroups(ctx, id, {
     look: "whole",
     rect: card,
-    draw: (at) => drawActiveVillain(at, card, { ...active, attachments: [] }, model),
+    draw: (at) => {
+      // Behind him, so they are drawn first.
+      if (edgeRoom) drawAttachmentEdges(at, card, active.attachments, edgeRoom, id, PRINTED_BONUS);
+      drawActiveVillain(at, card, { ...active, attachments: [] }, model);
+    },
   });
-  const held = ctx.stacks.opened === "attached" ? undefined : heldBy(ctx, active);
+  const held = edgeRoom || ctx.stacks.opened === "attached" ? undefined : heldBy(ctx, active);
   if (held) drawHeld(ctx, { id, held }, card, card, "whole");
   slidesAs(ctx.scene, from, id);
 }
@@ -252,7 +280,7 @@ function drawActiveVillain(ctx: BoardDrawContext, card: Rect, active: CharacterP
   const dropped: string[] = [];
   drawCharacter(ctx, card, active, {
     shape: "card",
-    // What is attached to him is his badge and his group, never edges beside the card.
+    // What is attached to him is drawn by `drawGroupedVillain`, never as chips on the card.
     attachmentsElsewhere: true,
     onTagDropped: (tag) => dropped.push(tag),
   });
