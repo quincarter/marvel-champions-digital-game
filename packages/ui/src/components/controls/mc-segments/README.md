@@ -13,13 +13,14 @@ html`<mc-segments
 
 ## Properties
 
-| Name      | Type                | Meaning                                       |
-| --------- | ------------------- | --------------------------------------------- |
-| `options` | `McSegmentOption[]` | The cells.                                    |
-| `look`    | `cell` / `tile`     | Passed to every cell.                         |
-| `heading` | string              | A settings row's title; none: the bare strip. |
-| `detail`  | string              | The line under the title.                     |
-| `dimmed`  | boolean             | Faded but still adjustable.                   |
+| Name      | Type                | Meaning                                                            |
+| --------- | ------------------- | ------------------------------------------------------------------ |
+| `options` | `McSegmentOption[]` | The cells.                                                         |
+| `look`    | `cell` / `tile`     | Passed to every cell.                                              |
+| `page`    | boolean             | A row of a paper page (Settings): white cells, the chosen one ink. |
+| `heading` | string              | A settings row's title; none: the bare strip.                      |
+| `detail`  | string              | The line under the title.                                          |
+| `dimmed`  | boolean             | Faded but still adjustable.                                        |
 
 ## Events
 

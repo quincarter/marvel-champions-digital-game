@@ -11,9 +11,10 @@ html`<mc-search-results .input=${model.results}></mc-search-results>`;
 
 ## Properties
 
-| Name    | Type                 | Meaning                           |
-| ------- | -------------------- | --------------------------------- |
-| `input` | `SearchResultsInput` | The answer, grouped, with a note. |
+| Name    | Type                 | Meaning                                                  |
+| ------- | -------------------- | -------------------------------------------------------- |
+| `input` | `SearchResultsInput` | The answer, grouped, with a note.                        |
+| `page`  | boolean              | On a paper page (Settings) instead of Pause's ink panel. |
 
 ## Events
 

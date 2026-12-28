@@ -23,8 +23,16 @@ vi.mock("./lazy-text.js", () => ({
 }));
 
 const { cancelStart } = await import("../router/cancelled-starts.js");
-const { fadeScreenIn, goToScreen, holdScreenFor, isScreenHeld, requestScreenAsync, revealWhenPainted } =
-  await import("./transitions.js");
+const {
+  enterOverlay,
+  exitOverlay,
+  fadeScreenIn,
+  goToScreen,
+  holdScreenFor,
+  isScreenHeld,
+  requestScreenAsync,
+  revealWhenPainted,
+} = await import("./transitions.js");
 
 type Handler = (...args: unknown[]) => void;
 
@@ -99,6 +107,56 @@ beforeEach(() => {
   loader.load.mockReset();
   paint.waiting = 0;
   paint.held.clear();
+});
+
+describe("enterOverlay", () => {
+  function fadeScene() {
+    const live: { targets: unknown; alpha: number; y?: number; onComplete: () => void }[] = [];
+    const add = (config: (typeof live)[number]) => {
+      live.push(config);
+      return { remove: () => void live.splice(live.indexOf(config), 1) };
+    };
+    const anchor = {
+      alpha: 1,
+      y: 0,
+      setAlpha(value: number) {
+        this.alpha = value;
+      },
+    };
+    const scene = { tweens: { add }, children: { list: [anchor] } } as unknown as Phaser.Scene;
+    const panels = [anchor as unknown as Phaser.GameObjects.GameObject];
+    return {
+      scene,
+      live,
+      anchor,
+      enter: (elapsed: number) => enterOverlay(scene, { panels, durationMs: 100 }, elapsed),
+    };
+  }
+
+  it("leaves an object drawn again mid-entrance on its way to where it was going", () => {
+    const { live, anchor, enter } = fadeScene();
+    enter(0);
+    expect(anchor.alpha).toBe(0);
+    // The page redraws in the same frame, then part way in.
+    enter(0);
+    anchor.alpha = 0.75;
+    enter(50);
+    expect(anchor.alpha).toBe(0.75);
+    expect(live).toHaveLength(1);
+    expect(live[0]).toMatchObject({ targets: anchor, alpha: 1, y: 0 });
+    // Once in, an object is read afresh: a dimmed one rests dimmed.
+    live.pop()!.onComplete();
+    Object.assign(anchor, { alpha: 0.6, y: 20 });
+    enter(0);
+    expect(live[0]).toMatchObject({ alpha: 0.6, y: 20 });
+  });
+
+  it("ends an entrance still running when the overlay leaves, so it can't fade back in", () => {
+    const { scene, live, enter } = fadeScene();
+    enter(0);
+    exitOverlay(scene, () => undefined);
+    expect(live.map((tween) => tween.alpha)).toEqual([0]);
+  });
 });
 
 describe("requestScreenAsync", () => {

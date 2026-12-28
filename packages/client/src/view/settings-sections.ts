@@ -304,7 +304,10 @@ export interface SettingsTab {
   readonly sections: readonly SettingsSection[];
 }
 
-/** Which sections each tab shows, left to right. Labels stay short ("Game", not "Gameplay"). Sound has a tab of its own where the rail has room for six (#243); a phone's narrow rail keeps five, with Sound under Display. A tab with two sections heads each one; a tab with one doesn't repeat its own name. */
+/**
+ * Which sections each tab shows, left to right. Labels stay short ("Game", not "Gameplay"). The same six on every
+ * screen, phones included (#659). A tab with two sections heads each one; a tab with one doesn't repeat its own name.
+ */
 const TAB_SECTIONS: readonly {
   readonly id: SettingsTabId;
   readonly label: MessageKey;
@@ -319,19 +322,11 @@ const TAB_SECTIONS: readonly {
 ];
 
 /** The Settings panel's tabs (owner, 2026-10-16: one tab at a time instead of one long scroll), built from `settingsSectionsOf`'s sections. */
-export function settingsTabsOf(
-  input: Parameters<typeof settingsSectionsOf>[0] & {
-    /** False on a rail too narrow for six tabs (a phone): Sound goes under Display, headed, and its tab is left out. */
-    readonly soundTab?: boolean;
-  },
-): readonly SettingsTab[] {
+export function settingsTabsOf(input: Parameters<typeof settingsSectionsOf>[0]): readonly SettingsTab[] {
   const sections = settingsSectionsOf(input);
-  const soundTab = input.soundTab !== false;
-  return TAB_SECTIONS.filter((tab) => soundTab || tab.id !== "sound").map((tab) => ({
+  return TAB_SECTIONS.map((tab) => ({
     id: tab.id,
     label: t(tab.label),
-    sections: [...tab.sections, ...(!soundTab && tab.id === "display" ? (["sound"] as const) : [])].flatMap((id) =>
-      sections.filter((s) => s.id === id),
-    ),
+    sections: tab.sections.flatMap((id) => sections.filter((s) => s.id === id)),
   }));
 }

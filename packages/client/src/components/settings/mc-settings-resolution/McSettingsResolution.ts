@@ -15,7 +15,7 @@ import { McSettingsResolutionStyles } from "./mc-settings-resolution.styles.js";
  * @fires mc-settings - `{ type: "press", key }` for `resolution:field`, `resolution:apply`, `list:<i>` and `list:close`.
  */
 export class McSettingsResolution extends LitElement {
-  static override styles = [McSettingsResolutionStyles];
+  static override styles = McSettingsResolutionStyles;
 
   static override properties: PropertyDeclarations = {
     input: { attribute: false },
@@ -53,7 +53,7 @@ export class McSettingsResolution extends LitElement {
       <div class="controls">
         <mc-hint-button
           class="field"
-          kind="onInk"
+          kind="secondary"
           plain
           data-stop="row:resolution:field"
           aria-haspopup="listbox"
@@ -82,7 +82,8 @@ export class McSettingsResolution extends LitElement {
                     html`<mc-hint-button
                       role="option"
                       aria-selected=${option.selected ? "true" : "false"}
-                      kind=${option.selected ? "secondary" : "onInk"}
+                      kind="secondary"
+                      ?selected=${option.selected}
                       plain
                       data-stop=${`list:${index}`}
                       .label=${option.selected ? `✓ ${option.label}` : option.label}

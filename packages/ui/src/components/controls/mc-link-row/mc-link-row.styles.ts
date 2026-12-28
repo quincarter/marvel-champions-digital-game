@@ -1,4 +1,5 @@
 import { css } from "lit";
+import { PageRowStyles } from "../../../shared/styles/page-row.styles.js";
 import { PressBaseStyles } from "../../../shared/press/press.styles.js";
 
 export const McLinkRowStyles = [
@@ -50,6 +51,14 @@ export const McLinkRowStyles = [
       padding: 6px 4px 6px 0;
       gap: 8px;
     }
+    /* The page layer (PageRowStyles) draws the hairline and the room round the row. */
+    :host([page]) .row {
+      min-height: var(--row-height, 28px);
+      padding: 0 4px 0 0;
+      background: none;
+      border: 0;
+      outline: 0;
+    }
     :host([compact]) .row {
       justify-content: center;
       min-height: var(--row-height, 44px);
@@ -93,4 +102,5 @@ export const McLinkRowStyles = [
       flex: none;
     }
   `,
+  PageRowStyles,
 ];

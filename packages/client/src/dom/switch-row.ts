@@ -29,6 +29,8 @@ export interface SwitchRowView {
   readonly action: unknown;
   /** Ink words and an ink frame, for a paper ground (the lobby). */
   readonly paper?: boolean;
+  /** A row of a paper page (Settings): larger words, a hairline under it. */
+  readonly page?: boolean;
   /** A marker for scrolling the row into view (`data-row`). */
   readonly rowId?: string;
 }
@@ -54,6 +56,7 @@ export function switchRow(row: SwitchRowView): TemplateResult {
     ?unavailable=${mode === "unavailable"}
     ?readonly=${mode === "readonly"}
     ?onpaper=${row.paper === true}
+    ?page=${row.page === true}
     .action=${editable ? row.action : null}
   ></mc-switch-row>`;
 }

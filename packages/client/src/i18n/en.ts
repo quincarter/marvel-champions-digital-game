@@ -3435,6 +3435,7 @@ export const en = {
   "credits.notice.artistNotRecorded": "The artist and original source are not recorded yet.",
   // The Settings overlay (scenes/settings.ts, scenes/settings-env.ts, view/settings-rows.ts, view/settings-sections.ts)
   "settings.title": "Settings",
+  "settings.close": "Close settings",
   "settings.searchPlaceholder": "Search settings, rules, unlocks…",
   "settings.noResults": "Nothing matches that search.",
   "settings.searchPlace": "Settings ▸ {tab}",
