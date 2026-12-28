@@ -1546,6 +1546,13 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `&fixture=drang-phase`: Venom against Drang with an interrupt, a defend and two minions to order ahead of him.
+  if (screen === "board" && params.get("fixture") === "drang-phase") {
+    const { startDrangPhaseDevGame } = await import("../store/dev-drang-phase-game.js");
+    await startDrangPhaseDevGame();
+    return { key: SCENES.board, data: {} };
+  }
+
   // `&fixture=sense-hero`: Daredevil alone, flipped to his hero face, so the Sense deck's top card offers "Play it".
   if (screen === "board" && params.get("fixture") === "sense-hero") {
     const { startDevSenseHeroGame } = await import("../store/dev-sense-game.js");

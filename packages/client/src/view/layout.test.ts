@@ -14,6 +14,7 @@ import {
   CARD_ASPECT,
   contentSlotHeights,
   formFactorFor,
+  isShortTable,
   logWriteRowHeight,
   panelShape,
   PANEL_TEXT_MIN_WIDTH,
@@ -930,5 +931,18 @@ describe("printedStatSlots (issue #935)", () => {
     expect(printed.badges[0]!.cy).toBeCloseTo(face.y + 0.235 * face.height, 0);
     const stacked = cardStatColumn(inner, 2, true);
     expect(stacked.badges[0]!.cy).not.toBeCloseTo(printed.badges[0]!.cy, 0);
+  });
+});
+
+describe("isShortTable", () => {
+  it.each([
+    ["a 1080p TV in couch mode at 200%", 960, 540, true],
+    ["one at a saved 300%", 889, 500, true],
+    ["a low desktop window", 1300, 560, true],
+    ["the same TV at 175%", 1097, 617, false],
+    ["a phone held sideways", 956, 440, false],
+    ["a narrow upright window", 560, 590, false],
+  ])("%s", (_name, width, height, short) => {
+    expect(isShortTable({ width, height })).toBe(short);
   });
 });

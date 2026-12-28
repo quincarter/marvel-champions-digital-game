@@ -3,7 +3,7 @@ import { activeScenes, focusRect, hasText, pressKey, settle, trackPageErrors, wa
 import { PAD, installPad, padTap, padWake } from "../../pad-e2e-helpers.js";
 import { installWave6Helpers } from "../../wave6-helpers-a.js";
 import { gameFacts } from "../../wave6-helpers-b.js";
-import { cast, focusedKey, keepLayout, laidOut, openGame, walkTo } from "./helpers.js";
+import { cast, focusedKey, keepLayout, laidOut, openGame, PAD_SIZES, sizeName, walkTo } from "./helpers.js";
 import { teamUpGone } from "../layout-helpers.js";
 
 /** A turn on the two mats (#659) with the keyboard alone, and one with a pad alone: the ring goes where each stop lies. */
@@ -89,27 +89,29 @@ test("a turn by keyboard alone", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("a turn by pad alone", async ({ page }) => {
-  test.setTimeout(180_000);
-  const errors = trackPageErrors(page);
-  await installPad(page);
-  await openGame(page);
-  await padWake(page);
-  const press = { up: PAD.up, down: PAD.down, left: PAD.left, right: PAD.right } as const;
-  await turn(page, {
-    go: (key) => walkTo(page, key, (way) => padTap(page, press[way])),
-    select: () => padTap(page, PAD.a),
-    pay: () => padTap(page, PAD.start),
+for (const size of PAD_SIZES)
+  test(`a turn by pad alone${sizeName(size)}`, async ({ page }) => {
+    if (size) await page.setViewportSize(size);
+    test.setTimeout(180_000);
+    const errors = trackPageErrors(page);
+    await installPad(page);
+    await openGame(page);
+    await padWake(page);
+    const press = { up: PAD.up, down: PAD.down, left: PAD.left, right: PAD.right } as const;
+    await turn(page, {
+      go: (key) => walkTo(page, key, (way) => padTap(page, press[way])),
+      select: () => padTap(page, PAD.a),
+      pay: () => padTap(page, PAD.start),
+    });
+    await walkTo(page, "basic:endTurn", (way) => padTap(page, press[way]));
+    await padTap(page, PAD.a);
+    await turnIsOver(
+      page,
+      () => padTap(page, PAD.a),
+      () => padTap(page, PAD.x),
+    );
+    expect(errors).toEqual([]);
   });
-  await walkTo(page, "basic:endTurn", (way) => padTap(page, press[way]));
-  await padTap(page, PAD.a);
-  await turnIsOver(
-    page,
-    () => padTap(page, PAD.a),
-    () => padTap(page, PAD.x),
-  );
-  expect(errors).toEqual([]);
-});
 
 /** Gives the turn up: the end-turn warning, if one comes, takes the same button, and "discard any cards?" none. */
 async function turnIsOver(page: Page, confirm: () => Promise<void>, decline: () => Promise<void>): Promise<void> {

@@ -10,6 +10,8 @@ export type StepPanelShape = "side" | "dock";
 export const VILLAIN_SHORT_DOCK = 158;
 /** On a phone held sideways: the steps' row over one of the words beside the buttons. */
 export const VILLAIN_LOW_DOCK = 88;
+/** On a short table: the same, with room for the keys that hang over its buttons. */
+export const VILLAIN_SHORT_TABLE_DOCK = 122;
 /** The same opened for "All details": the most that leaves the table above it whole on the shortest tablet. */
 export const VILLAIN_OPEN_DOCK = 280;
 

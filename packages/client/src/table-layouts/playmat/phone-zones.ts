@@ -1,10 +1,11 @@
 /**
  * The two mats on a phone, from the drawings (`Playmat-pixel`, `Playmat-se`, `Playmat-se-side`): every zone on screen at
  * once and no tabs. Held upright the villain's mat lies over the player's, with the hand and one row of buttons under
- * them; held sideways the mats stand side by side, the villain's on the left.
+ * them; held sideways the mats stand side by side, the villain's on the left. A short table (`isShortTable`) lies as a
+ * phone held sideways does, with more room.
  */
 
-import { CARD_ASPECT, CHROME_HEIGHT, scaledHand, scaleOf, type Rect } from "../../view/layout.js";
+import { CARD_ASPECT, CHROME_HEIGHT, isShortTable, scaledHand, scaleOf, type Rect } from "../../view/layout.js";
 import { overReplay } from "../over-replay.js";
 import {
   isReplay,
@@ -23,6 +24,8 @@ export const PHONE = { edge: 6, between: 6, pad: 6, gap: 6 } as const;
 const TEAM_COLUMN = { one: 62, more: 100 } as const;
 /** The title bar on one row, on a phone too small to be told from an upright one by its width (667 by 375) as well. */
 const SIDEWAYS_CHROME = CHROME_HEIGHT.phoneLandscape;
+/** The hand over a short table's docked villain phase. */
+const DOCKED_HAND = 84;
 /** Under this the two mats no longer fit their rows, and the table scrolls. */
 const TABLE_FLOOR = { upright: 400, sideways: 216 } as const;
 /**
@@ -117,17 +120,22 @@ function upright({ area, viewport, options }: PlaceInput): PlacedZones {
   };
 }
 
-function sideways({ area, viewport, options }: PlaceInput): PlacedZones {
+function sideways({ formFactor, area, viewport, options }: PlaceInput): PlacedZones {
   const { edge, between, pad, gap } = PHONE;
   const scale = scaleOf(options);
   const squeezed = scale > 1 || (options.villainFoot ?? 0) > 0 || isReplay(options);
-  const chrome: Rect = { ...viewport, height: SIDEWAYS_CHROME + (options.chromeExtra ?? 0) };
+  const short = isShortTable(viewport);
+  const chromeHeight = short ? CHROME_HEIGHT[formFactor] : SIDEWAYS_CHROME;
+  const chrome: Rect = { ...viewport, height: chromeHeight + (options.chromeExtra ?? 0) };
   const bottom = area.y + area.height;
   // The buttons stand either side of the hand, over the foot of the screen.
-  const strip = isReplay(options) ? 0 : BAR.sideways;
-  const handHeight = Math.max(strip, scaledHand(phoneHand(viewport), scale, area.height, 0.34));
-  const commitWidth = Math.round(clamp(area.width * 0.25, 160, 230));
-  const basicsWidth = Math.round(clamp(area.width * 0.27, 170, 250));
+  // On a short table the villain phase's dock takes their row, as it does upright: its own buttons are the ones to press.
+  const docked = short && (options.villainFoot ?? 0) > 0;
+  const strip = isReplay(options) || docked ? 0 : short ? BAR.short : BAR.sideways;
+  const handHeight = Math.max(strip, scaledHand(docked ? DOCKED_HAND : phoneHand(viewport), scale, area.height, 0.34));
+  // Narrower than a thumb wants only where a lesson's guide and the log leave a short table that little.
+  const commitWidth = Math.round(Math.min(area.width * 0.3, clamp(area.width * 0.25, 160, 230)));
+  const basicsWidth = Math.round(Math.min(area.width * 0.32, clamp(area.width * 0.27, 170, 250)));
   const actionBar: Rect = {
     x: area.x + area.width - commitWidth,
     y: bottom - strip,
@@ -181,6 +189,6 @@ function sideways({ area, viewport, options }: PlaceInput): PlacedZones {
     contentHeight: tableHeight + between,
     looseCards: true,
     pictureTiles: true,
-    ...(isReplay(options) ? {} : { basics }),
+    ...(strip > 0 ? { basics } : {}),
   };
 }

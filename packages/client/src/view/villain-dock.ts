@@ -20,15 +20,20 @@
  * Pure: `scenes/board.ts` turns the request into rectangles off its own layout, and `scenes/villain-phase.ts` draws
  * into them.
  */
-import { VILLAIN_LOW_DOCK, VILLAIN_OPEN_DOCK, VILLAIN_SHORT_DOCK } from "./loose-villain-panel-layout.js";
+import {
+  VILLAIN_LOW_DOCK,
+  VILLAIN_OPEN_DOCK,
+  VILLAIN_SHORT_DOCK,
+  VILLAIN_SHORT_TABLE_DOCK,
+} from "./loose-villain-panel-layout.js";
 import { playSheetAnswering } from "./play-sheet.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
 import { currentTableLayout } from "../table-layouts/index.js";
 import {
   formFactorFor,
+  isShortTable,
   scrollLayout,
   type BoardLayout,
-  type FormFactor,
   type LayoutOptions,
   type Rect,
 } from "./layout.js";
@@ -38,8 +43,14 @@ export type VillainDockKind = "rail" | "band" | "tab" | "peek" | "full";
 /** The docked shapes the Board lays itself out around; `full` needs nothing from it. */
 export type VillainDockRequest = Exclude<VillainDockKind, "full">;
 
+type Size = Pick<Rect, "width" | "height">;
+
+const askedOf = (size: Size): "beside" | "foot" | null =>
+  currentTableLayout().villainPhase?.(formFactorFor(size.width, size.height), isShortTable(size)) ?? null;
+
 export interface VillainPresentationInput {
-  readonly formFactor: FormFactor;
+  /** The game's own size, laid out: never the window's (couch mode). */
+  readonly size: Size;
   /** S1 "Show the table beside it". */
   readonly dockTable: boolean;
   /** The recap is showing (the phase is over and has been read out). */
@@ -52,9 +63,9 @@ export function villainPresentationFor(input: VillainPresentationInput): Villain
   // The sheet of cards in play, asking a question, takes the player's half: a phase beside the table would leave the
   // villain and the schemes no room.
   if (input.recap || !input.dockTable || playSheetAnswering()) return "full";
-  const asked = currentTableLayout().villainPhase?.(input.formFactor) ?? null;
+  const asked = askedOf(input.size);
   if (asked) return asked === "beside" ? "rail" : "band";
-  switch (input.formFactor) {
+  switch (formFactorFor(input.size.width, input.size.height)) {
     case "desktop":
       return "rail";
     case "tabletLandscape":
@@ -67,10 +78,15 @@ export function villainPresentationFor(input: VillainPresentationInput): Villain
   }
 }
 
-/** A phone held sideways: the dock along its foot is one low row, and has no room to grow for a longer answer. */
-export const isLowDock = ({ width, height }: Pick<Rect, "width" | "height">): boolean => width > height && height < 500;
+/**
+ * A phone held sideways or a short table: the dock along its foot is one low row, and has no room to grow for a longer
+ * answer.
+ */
+export const isLowDock = (size: Size): boolean =>
+  size.width > size.height && (size.height < 500 || isShortTable(size)) && askedOf(size) === "foot";
 
-const shortDockHeight = (viewport: Rect): number => (isLowDock(viewport) ? VILLAIN_LOW_DOCK : VILLAIN_SHORT_DOCK);
+const shortDockHeight = (viewport: Rect): number =>
+  !isLowDock(viewport) ? VILLAIN_SHORT_DOCK : isShortTable(viewport) ? VILLAIN_SHORT_TABLE_DOCK : VILLAIN_LOW_DOCK;
 
 /** An upright phone keeps both faces, the schemes and a row of enemies in sight over it. */
 export const tallDockHeight = (viewport: Rect): number =>
@@ -87,12 +103,17 @@ export const dockGrowFor = (viewport: Rect, height: number): number => {
 
 /** Less on a shorter tablet: any more and its villain mat has no room to show the scheme as a card. */
 export const openDockHeight = (viewport: Rect): number =>
-  isLowDock(viewport) ? 140 : viewport.height >= 1100 ? VILLAIN_OPEN_DOCK : 192;
+  isLowDock(viewport)
+    ? isShortTable(viewport)
+      ? VILLAIN_SHORT_DOCK
+      : 140
+    : viewport.height >= 1100
+      ? VILLAIN_OPEN_DOCK
+      : 192;
 
 /** What the band, `grow` (0..1) of the way to tall, asks of the table on this screen. */
 export function villainBandOptions(viewport: Rect, grow: number): Pick<LayoutOptions, "villainBand" | "villainFoot"> {
-  if (currentTableLayout().villainPhase?.(formFactorFor(viewport.width, viewport.height)) !== "foot")
-    return grow > 0 ? { villainBand: { tall: true, grow } } : {};
+  if (askedOf(viewport) !== "foot") return grow > 0 ? { villainBand: { tall: true, grow } } : {};
   // The short dock; it grows for what cannot be answered or read in it.
   const low = shortDockHeight(viewport);
   const tall = tallDockHeight(viewport);

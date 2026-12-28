@@ -112,7 +112,7 @@ import { AT_REST } from "../../view/side-picture.js";
 import { poseSidePicture, type SidePicture } from "./side-picture.js";
 import { drawTeamUpBlurb, drawTeamUpRing } from "./team-up-badge.js";
 import { drawStatChip } from "./stat-chip.js";
-import { drawTuckedRow } from "./tucked-row.js";
+import { drawTuckedRow, openTuckedCards } from "./tucked-row.js";
 
 /** A phone held sideways: a side lower than this has no height to spare. */
 const SHORT_SIDE = 420;
@@ -129,6 +129,8 @@ export interface DrawSideOptions {
   readonly leadChips?: readonly LeadChip[];
   /** The facedown encounter cards dealt to this seat, piled in the side's top inner corner. */
   readonly dealt?: readonly InstanceId[];
+  /** The cards that lie in the play area beside this side, each with its own place and press there. */
+  readonly inPlay?: ReadonlySet<InstanceId>;
   /** What the layout paints over the sides' feet (its bars): the side takes no press or ring there. */
   readonly covers?: readonly Rect[];
 }
@@ -363,7 +365,7 @@ export function drawSide(
     drawMoreBox(scene, chip, plan.more.count, dim, ready);
     // Taller to a finger than it is drawn: a low side's row of chips is no height for a press.
     const press = inRow ? morePress(chip) : chip;
-    moreTap = moreTarget(ctx, press, id, plan.folded, blocks);
+    moreTap = moreTarget(ctx, press, id, plan.folded, blocks, options.inPlay);
   }
 
   if (plan.hp && panel.hp) drawHealth(ctx, plan.hp, panel, kind, dim, low && isPhoneBar(ctx.formFactor));
@@ -850,8 +852,8 @@ function wordedBlock(
 }
 
 /**
- * What a press on the "+N" chip opens: the folded attachments to choose among when they are all it holds, else the
- * character in Inspect, stepping on through the folded attachments.
+ * What a press on the "+N" chip opens: the attachments it stands for, or the character's Inspect when it folds notes
+ * alone (the side's own press shows the notes too).
  */
 function moreTarget(
   ctx: BoardDrawContext,
@@ -859,25 +861,25 @@ function moreTarget(
   host: InstanceId,
   folded: readonly string[],
   blocks: readonly Block[],
+  inPlay: ReadonlySet<InstanceId> = new Set(),
 ): Tap {
-  const hidden = blocks.filter((block) => folded.includes(block.key));
-  const attached = hidden.flatMap((block) => block.attachments ?? []);
+  const attached = blocks.filter((block) => folded.includes(block.key)).flatMap((block) => block.attachments ?? []);
   return () => {
-    const first = attached[0];
-    if (first && !ctx.frame.hitRects.has(first)) ctx.frame.hitRects.set(first, at);
-    if (first && hidden.every((block) => block.attachments)) {
-      openTucked(ctx, at, attached, host, t("attached.pile"));
-      return;
-    }
-    const open = (): void => ctx.inspect(host, [host, ...attached]);
-    if (!first) {
-      // Notes alone: the side's own stop already opens the character, and a stop keyed by it would take that place.
+    if (attached.length === 0) {
+      // The side's own stop already opens the character, and a stop keyed by it would take that place.
+      const open = (): void => ctx.inspect(host);
       addTapTarget(ctx.scene, at, { onTap: open, onInspect: open, key: `side-more:${host as string}` });
       return;
     }
-    // A stop of its own, under the first folded card, as a pile's is; A on it opens what a press does.
-    ctx.frame.cardActivate.set(first, open);
-    ctx.makeTapTarget(at, first, open, undefined, undefined, undefined, "own");
+    // The chip is a stop under its first card. One that also lies in the play area has a place and a press of its own
+    // there, which the chip must not take, so it only leads when they all do.
+    const ids = [...attached].sort((a, b) => Number(inPlay.has(a)) - Number(inPlay.has(b)));
+    const first = ids[0]!;
+    if (!inPlay.has(first)) {
+      if (!ctx.frame.hitRects.has(first)) ctx.frame.hitRects.set(first, at);
+      if (ids.length > 1) ctx.frame.cardActivate.set(first, () => openTuckedCards(ctx, ids, t("attached.pile")));
+    }
+    openTucked(ctx, at, ids, host, t("attached.pile"));
   };
 }
 
