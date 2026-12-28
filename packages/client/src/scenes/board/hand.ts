@@ -27,7 +27,7 @@ import { handRow, type HandRowLayout } from "../../view/hand-row.js";
 import { handSink, looseFan, tagLie } from "../../view/loose-hand.js";
 import { clipFan, drawFan } from "./loose/hand-fan.js";
 import type { VillainHandTagKind } from "../../view/villain-hand-tags.js";
-import type { Rect } from "../../view/layout.js";
+import { rectsOverlap, type PromptRect, type Rect } from "../../view/layout.js";
 import { paysOnTable, type PayRoom } from "../../view/pay-on-table.js";
 import { BAR_ROW } from "../../view/payment-bar-layout.js";
 import {
@@ -101,7 +101,32 @@ const FAN_COLUMN = 96;
 /** The fanned card each hand last scrolled into view for focus. */
 const revealedFor = new WeakMap<HandScroll, InstanceId | null>();
 
-export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, prompt?: Rect): void {
+export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, prompt?: PromptRect): void {
+  const later: Later = {};
+  drawHandZone(ctx, rect, model, later, prompt);
+  if (!later.ask) return;
+  // A box of the layout's own is drawn over the hand's cards: a long question may spread over them.
+  later.ask();
+  // What the box lies over is no stop for the keyboard or a pad until it closes. A target's box is drawn after the
+  // table, at the rect it has claimed here.
+  const box = ctx.frame.promptBox;
+  const sort = focusKey({ kind: "handSort" });
+  const at = ctx.frame.focusRects.get(sort);
+  if (box && at && rectsOverlap(box, at)) ctx.frame.focusRects.delete(sort);
+  // Key glyphs are drawn over everything, so one the box lies over is not drawn at all.
+  later.zonesHint?.(box);
+}
+
+/** What the hand's zone leaves to be drawn once its cards are, where the layout has a prompt box. */
+interface Later {
+  ask?: () => void;
+  zonesHint?: (box: Rect | null) => void;
+}
+
+const covers = (box: Rect, at: Rect): boolean =>
+  box.x <= at.x && box.y <= at.y && box.x + box.width >= at.x + at.width && box.y + box.height >= at.y + at.height;
+
+function drawHandZone(ctx: BoardDrawContext, rect: Rect, model: BoardModel, later: Later, prompt?: Rect): void {
   const { scene, hand, smallScreen } = ctx;
   // A loose-cards table has no ground under the hand: the table's own shows.
   if (!ctx.looseCards)
@@ -134,46 +159,50 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
     top = rect.y + height + 4;
     return (ctx.frame.askStrip = { x: rect.x, y: rect.y, width: rect.width, height });
   };
-  if (thwartStatChoice) {
-    drawThwartStatBar(ctx, bar(BAR_HEIGHT), thwartStatChoice, tone);
-  } else if (sourceChoice) {
-    drawSourceBar(ctx, bar(hit.target + SOURCE_BAR_NOTE), sourceChoice, tone);
-  } else if (formChoice) {
-    drawFormBar(ctx, bar(BAR_HEIGHT), formChoice, tone);
-  } else if (abilityChoice) {
-    const pick = (index: number): void => {
-      const option = abilityChoice.options[index];
-      if (option) void ctx.controller.chooseEventAbility(option.abilityId);
-    };
-    drawAbilityBar(ctx, bar(BAR_HEIGHT), abilityChoice, pick, tone);
-  } else if (handUseChoice) {
-    const pick = (index: number): void => void ctx.controller.chooseHandUse(index);
-    drawAbilityBar(ctx, bar(BAR_HEIGHT), handUseChoice, pick, tone);
-  } else if (destinationChoice) {
-    // On a narrow bar the question gets its own line above the buttons, so the bar is that much taller.
-    drawDestinationBar(ctx, bar(BAR_HEIGHT + destinationQuestionRow(rect.width)), destinationChoice, tone);
-  } else if (playConfirmation) {
-    drawPlayConfirmBar(ctx, bar(BAR_HEIGHT), playConfirmation, tone);
-  } else if (allianceHelp) {
-    drawAllianceHelpBar(ctx, bar(BAR_HEIGHT), allianceHelp, tone);
-  } else if (costHelp) {
-    const note = costHelp.unavailable.length > 0 ? COST_HELP_NOTE_ROW : 0;
-    drawCostHelpBar(ctx, bar(BAR_HEIGHT + note), costHelp, tone);
-  } else if (costChoice) {
-    // Taller when its counts stack under the question or wrap onto more rows (a narrow phone, many counters).
-    // The bar keeps a hand row's room under it where more columns can (a 768-tall screen); a portrait phone gives it up.
-    const height = prompt
-      ? 0
-      : costChoiceBarHeight(scene, rect.width, rect.height - MIN_HAND_ROW - 12, rect.height, costChoice);
-    drawCostChoiceBar(ctx, bar(height), costChoice, tone);
-  } else if (payment) {
-    drawPaymentBar(ctx, bar(BAR_HEIGHT), payment, tone);
-  } else if (discard) {
-    drawDiscardBar(ctx, bar(BAR_HEIGHT), discard, tone);
-  } else if (prompt && ctx.controller.selection.kind === "targeting") {
-    // The Board draws it once every card is placed; the box's ground is claimed now, for what is drawn before then.
-    ctx.frame.promptBox = prompt;
-  }
+  const ask = (): void => {
+    if (thwartStatChoice) {
+      drawThwartStatBar(ctx, bar(BAR_HEIGHT), thwartStatChoice, tone);
+    } else if (sourceChoice) {
+      drawSourceBar(ctx, bar(hit.target + SOURCE_BAR_NOTE), sourceChoice, tone);
+    } else if (formChoice) {
+      drawFormBar(ctx, bar(BAR_HEIGHT), formChoice, tone);
+    } else if (abilityChoice) {
+      const pick = (index: number): void => {
+        const option = abilityChoice.options[index];
+        if (option) void ctx.controller.chooseEventAbility(option.abilityId);
+      };
+      drawAbilityBar(ctx, bar(BAR_HEIGHT), abilityChoice, pick, tone);
+    } else if (handUseChoice) {
+      const pick = (index: number): void => void ctx.controller.chooseHandUse(index);
+      drawAbilityBar(ctx, bar(BAR_HEIGHT), handUseChoice, pick, tone);
+    } else if (destinationChoice) {
+      // On a narrow bar the question gets its own line above the buttons, so the bar is that much taller.
+      drawDestinationBar(ctx, bar(BAR_HEIGHT + destinationQuestionRow(rect.width)), destinationChoice, tone);
+    } else if (playConfirmation) {
+      drawPlayConfirmBar(ctx, bar(BAR_HEIGHT), playConfirmation, tone);
+    } else if (allianceHelp) {
+      drawAllianceHelpBar(ctx, bar(BAR_HEIGHT), allianceHelp, tone);
+    } else if (costHelp) {
+      const note = costHelp.unavailable.length > 0 ? COST_HELP_NOTE_ROW : 0;
+      drawCostHelpBar(ctx, bar(BAR_HEIGHT + note), costHelp, tone);
+    } else if (costChoice) {
+      // Taller when its counts stack under the question or wrap onto more rows (a narrow phone, many counters).
+      // The bar keeps a hand row's room under it where more columns can (a 768-tall screen); a portrait phone gives it up.
+      const height = prompt
+        ? 0
+        : costChoiceBarHeight(scene, rect.width, rect.height - MIN_HAND_ROW - 12, rect.height, costChoice);
+      drawCostChoiceBar(ctx, bar(height), costChoice, tone);
+    } else if (payment) {
+      drawPaymentBar(ctx, bar(BAR_HEIGHT), payment, tone);
+    } else if (discard) {
+      drawDiscardBar(ctx, bar(BAR_HEIGHT), discard, tone);
+    } else if (prompt && ctx.controller.selection.kind === "targeting") {
+      // The Board draws it once every card is placed; the box's ground is claimed now, for what is drawn before then.
+      ctx.frame.promptBox = prompt;
+    }
+  };
+  if (prompt) later.ask = ask;
+  else ask();
   // Shown in the row: what the box and the table do not.
   const lit = ctx.looseCards === true;
   const pressable: PayRoom = {
@@ -194,7 +223,7 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
   const captioned = column && tableTiles === 0;
   if (column) {
     top = rect.y;
-    if (captioned) drawHandColumn(ctx, rect, model);
+    if (captioned) drawHandColumn(ctx, rect, model, prompt ? later : null);
   } else if (!stripUp) {
     const caption = label(
       scene,
@@ -493,7 +522,7 @@ function drawHandSort(
  * What the flat hand's caption row says and offers, stacked down the left of a fanned hand (`FAN_COLUMN`): the hand's
  * size, its Sort button, the zone keys and a Forced Action still owed.
  */
-function drawHandColumn(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
+function drawHandColumn(ctx: BoardDrawContext, rect: Rect, model: BoardModel, later: Later | null): void {
   const { scene, smallScreen } = ctx;
   const x = rect.x + 6;
   const width = FAN_COLUMN - 6;
@@ -525,7 +554,13 @@ function drawHandColumn(ctx: BoardDrawContext, rect: Rect, model: BoardModel): v
       0,
       0.5,
     );
-    ctx.hints.inline(x, y + 8, ["zonePrevious", "zoneNext"], 14, { word });
+    const at = { x, y: y + 8 };
+    const hint = (box: Rect | null): void => {
+      if (box && covers(box, { ...at, width: 1, height: 1 })) word.destroy();
+      else ctx.hints.inline(at.x, at.y, ["zonePrevious", "zoneNext"], 14, { word });
+    };
+    if (later) later.zonesHint = hint;
+    else hint(null);
     y += 22;
   }
   const endTurn = ctx.marks?.basics.find((basic) => basic.action === "endTurn");

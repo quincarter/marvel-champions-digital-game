@@ -702,6 +702,7 @@ export class BoardScene extends Phaser.Scene {
     // A ring on the tab being shown is a stop at the end of the focus route; Enter opens its panel.
     teamUpKeys: () =>
       [...this.#frame.focusRects.keys()].filter((key) => key.startsWith("teamUp:")).map((key) => key.slice(7)),
+    underPromptBox: (id) => this.#underPromptBox(id),
     barStops: () => ({ count: this.#frame.barStops.length, cancel: this.#frame.focusRects.has("cancel") }),
     hasStoryStop: () => this.#frame.focusRects.has(focusKey({ kind: "story" })),
     pressStory: () => this.#story?.press(),
@@ -786,6 +787,9 @@ export class BoardScene extends Phaser.Scene {
   /** The searched-pick sheet has been up since, and the stop it was opened from. */
   #sheetOpen = false;
   #focusBeforeSheet: FocusTarget | null = null;
+  /** Where the ring was as a prompt box came up (`#leavePromptBox`), and whether one is up. */
+  #focusBeforeBox: FocusTarget | null = null;
+  #promptBoxUp = false;
   /** The top bar's foot as last drawn: the key legend stays under it. */
   #barBottom = 0;
   /** Set while targets are picked on the table itself (`board/table-targeting.ts`): its dim and burst. */
@@ -1157,6 +1161,8 @@ export class BoardScene extends Phaser.Scene {
     this.#focus = null;
     this.#sheetOpen = false;
     this.#focusBeforeSheet = null;
+    this.#promptBoxUp = false;
+    this.#focusBeforeBox = null;
     this.#turnFocusKey = null;
     this.#zoomOn = false;
     this.#endPeek();
@@ -2985,6 +2991,7 @@ export class BoardScene extends Phaser.Scene {
     const stopNoting = this.#art.noteFullAsks(this.#fullAsks);
     this.#schemeScroll.drawn = false;
     this.#leaveSearchedSheet();
+    this.#leavePromptBox();
     const focused = this.#focusedCard();
     try {
       this.#drawTable();
@@ -3449,6 +3456,16 @@ export class BoardScene extends Phaser.Scene {
       setTapOccluders(this, []);
     }
     part("hand", () => drawHand(ctx, zones.hand, model, promptRect));
+    // Where the ring was as a question's box came up, for Escape to give back (`#leavePromptBox`).
+    if (this.#frame.promptBox && !this.#promptBoxUp) {
+      this.#promptBoxUp = true;
+      this.#focusBeforeBox = this.#focus;
+    }
+    // A box that spread over the ringed card takes the ring to its first button.
+    if (this.#frame.promptBox && this.#focus?.kind === "card") {
+      const first = this.#frame.barStops.findIndex((stop) => stop.enabled);
+      if (first >= 0 && this.#underPromptBox(this.#focus.instanceId)) this.#focus = { kind: "bar", index: first };
+    }
     const { basics } = layout;
     if (basics) part("basics", () => drawBasicPowers(ctx, basics, model, sides?.hero));
     part("actionBar", () => drawActionBar(ctx, zones.actionBar, model, { powersElsewhere: basics !== undefined }));
@@ -5248,6 +5265,12 @@ export class BoardScene extends Phaser.Scene {
     // Loose cards leave a mode's few stops far apart: there every direction with a stop that way moves.
     const step = this.#layout?.looseCards ? reachStep : spatialStep;
     let next = step(keys, (key) => this.#frame.focusRects.get(key), current, direction);
+    // A box's buttons and its Cancel go round: with the cards under it off the route, nothing lies past either end.
+    if (next === current && this.#frame.promptBox && keys.includes("cancel")) {
+      const first = keys.find((key) => key.startsWith("bar:"));
+      if (direction === "left" && current === first) next = "cancel";
+      else if (direction === "right" && current === "cancel") next = first ?? next;
+    }
     // A question on the title bar is one Up away from the top of the table.
     if (this.#onBar && direction === "up" && this.#news.asking && this.#focus?.kind !== "prompt" && current !== null) {
       const to = next !== null && next !== current ? (this.#frame.focusRects.get(next) ?? null) : null;
@@ -5935,6 +5958,24 @@ export class BoardScene extends Phaser.Scene {
     if (route.some((target) => sameTarget(target, this.#focus))) return;
     if (opening ? !lastPressWasKeyOrPad() : this.#focus === null) this.#focus = null;
     else this.#focus = route.find((target) => target.kind === "searched" && /^\d/.test(target.key)) ?? null;
+  }
+
+  /** A card of the hand that a question's box has spread over: no stop while it is up. One it may be paid with stays. */
+  #underPromptBox(id: InstanceId): boolean {
+    const { promptBox, promptOverHand, focusRects } = this.#frame;
+    if (!promptOverHand) return false;
+    const at = focusRects.get(focusKey({ kind: "card", instanceId: id }));
+    if (!promptBox || !at || !mostlyUnder(at, promptBox)) return false;
+    return this.#model?.hand.some((card) => card.instanceId === id) === true;
+  }
+
+  /** Before the table is drawn with the question gone: the ring goes back where it was as the box came up. */
+  #leavePromptBox(): void {
+    if (!this.#promptBoxUp || this.#controller.selection.kind !== "idle") return;
+    this.#promptBoxUp = false;
+    if (this.#focus === null || this.#focus.kind === "bar" || this.#focus.kind === "cancel")
+      this.#focus = this.#focusBeforeBox;
+    this.#focusBeforeBox = null;
   }
 
   /** Before the table is drawn with the sheet gone: focus goes back where it was, so the hand is drawn around it. */

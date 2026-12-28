@@ -11,7 +11,8 @@ import type { PowerKind } from "../../view/attacker-choice.js";
 import { accent, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
 import { t } from "../../i18n/translate.js";
-import type { Rect } from "../../view/layout.js";
+import type { PromptRect, Rect } from "../../view/layout.js";
+import { spreadHeld } from "../../view/prompt-box-layout.js";
 import { cutToFit, dimRects, tableTargetWords } from "../../view/table-targeting.js";
 import { HeldRoom, panelKey } from "../../view/pending-room.js";
 import { appSession } from "../../session.js";
@@ -38,8 +39,11 @@ export interface TableTargetMarks {
   debug(): object | null;
 }
 
-/** By scene: the box's held room, and whether the question under `key` was first put on the table or the panel. */
-const asked = new WeakMap<object, { readonly room: HeldRoom; key: string; onTable: boolean }>();
+/**
+ * By scene: the box's held room, and whether the question under `key` was first put on the table or the panel, and has
+ * spread from its corner.
+ */
+const asked = new WeakMap<object, { readonly room: HeldRoom; key: string; onTable: boolean; spread: boolean }>();
 
 /** Targeting ended: nothing about the last question is kept for the next. */
 export const forgetTableTargeting = (scene: object): void => void asked.delete(scene);
@@ -59,7 +63,7 @@ export interface TableTargetPlan {
  */
 export function planTableTargeting(
   ctx: BoardDrawContext,
-  box: Rect,
+  corner: PromptRect,
   cap: number,
   panel: TargetingPanel,
   question: string,
@@ -71,16 +75,29 @@ export function planTableTargeting(
     onTitle: () => ctx.inspect(panel.source.instanceId),
     cancel: { label: t("common.cancel"), onClick: () => ctx.controller.cancel(), width: CANCEL_WIDTH },
   });
+  // The box as the layout gives it, or spread over the hand when some answer is taller than that.
+  let box: Rect = corner;
   const heightOf = (title: string, lines: readonly string[]): number =>
     measurePromptBox(ctx, box, prompt(title, lines));
   // Answers arriving redraw this: the surface chosen first stands, or the question would jump between the two.
   const key = JSON.stringify([panelKey(panel, appSession().store.state.version), question, box.width, cap]);
   let memo = asked.get(ctx.scene);
-  if (!memo) asked.set(ctx.scene, (memo = { room: new HeldRoom(), key: "", onTable: false }));
+  if (!memo) asked.set(ctx.scene, (memo = { room: new HeldRoom(), key: "", onTable: false, spread: false }));
   const chosen = memo.key === key ? memo.onTable : null;
   if (chosen === false) return null;
+  if (memo.key !== key) memo.spread = false;
   memo.key = key;
   const states = [null, ...panel.options, ...(panel.refusals ?? [])].map((entry) => entry?.instanceId ?? null);
+  const tallest = Math.max(
+    ...states.map((state) => {
+      const words = tableTargetWords(panel, question, state);
+      const coming = panel.options.find((option) => option.instanceId === state)?.pendingLines ?? 0;
+      return heightOf(words.title, [...words.lines, ...Array<string>(coming).fill(" ")]);
+    }),
+  );
+  const spread = spreadHeld(corner, tallest, memo.spread);
+  memo.spread = spread !== null;
+  box = spread ?? corner;
   let height = box.height;
   let pending = false;
   for (const state of states) {
@@ -150,7 +167,6 @@ export function drawTableTargeting(
   }
 
   const { rect } = drawPromptBox(ctx, plan.rect, plan.promptFor(active));
-
   for (const option of panel.options) {
     registerPickGlyph(ctx, option.instanceId, GLYPH_HEIGHT, ({ width, height }) => {
       const at = rectOf(option.instanceId);

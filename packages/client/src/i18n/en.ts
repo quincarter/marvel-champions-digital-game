@@ -3122,6 +3122,8 @@ export const en = {
   "board.bar.paying": "PAYING {paid} / {required}",
   "board.bar.use": "Use {option}",
   "board.bar.using": "Using {option}",
+  "board.bar.useSized": "Use {option} (−{n})",
+  "board.bar.usingSized": "Using {option} (−{n})",
   "board.bar.xMin": "X is at least {min}",
   "board.bar.xMax": "You cannot pay for more than X = {max}",
   "board.bar.stillNeeds": "Still needs {what}.",

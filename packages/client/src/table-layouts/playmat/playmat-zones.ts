@@ -26,6 +26,8 @@ const TABLET: Spacing = { edge: 16, between: 12, pad: 12, gap: 14 };
 const COMPACT_ROW = { min: 72, max: 96 } as const;
 const NEUTRAL_AREA_FLOOR = 270;
 const ENEMIES_MIN_WIDTH = 48;
+/** The narrowest a spread prompt box sets four choices in one row beside Cancel (`view/prompt-box-layout.ts`). */
+const SPREAD_MIN_WIDTH = 720;
 /**
  * The least the two mats of an upright table take together while a grown villain phase stands along its foot: no card
  * under 120 px tall. The table then scrolls, and what changes is brought into view.
@@ -109,6 +111,9 @@ const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
   const basics: Rect = { ...actionBar, x: area.x };
   const hand: Rect = { ...actionBar, x: area.x + sideWidth, width: area.width - sideWidth * 2 };
 
+  // A screen too narrow for that beside the powers lets the box spread over them too.
+  const reach = area.width - sideWidth >= SPREAD_MIN_WIDTH ? hand.x : area.x;
+
   const windowTop = chrome.y + chrome.height;
   const tableWindow: Rect = { x: area.x, y: windowTop, width: area.width, height: hand.y - windowTop };
   const top = windowTop + between / 2;
@@ -159,6 +164,9 @@ const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
     contentHeight: top + tableHeight + between / 2 - windowTop,
     looseCards: true,
     basics,
+    // An open mode asks in the corner over Undo and End turn, as tall as the hand's band; a question with more choices
+    // than that holds spreads over the hand, never up over the cards in play. A replay never asks.
+    ...(options.replay || options.replayBar ? {} : { prompt: { ...actionBar, reach } }),
     ...(compact ? { compactPlayerRow: true } : {}),
   };
 });
@@ -226,6 +234,9 @@ const tallRows = standardWidths(({ formFactor, area, viewport, options }) => {
     contentHeight: top + villainMat + between + heroMat + between / 2 - windowTop,
     looseCards: true,
     ...(options.replay ? {} : { basics }),
+    // Held upright the corner is one row of buttons, so the box takes the whole row under the hand, where it lies
+    // over no card (`view/prompt-box-layout.ts` sets a short wide box's words beside its buttons).
+    ...(options.replay || options.replayBar ? {} : { prompt: { ...basics, width: area.width } }),
   };
 });
 
