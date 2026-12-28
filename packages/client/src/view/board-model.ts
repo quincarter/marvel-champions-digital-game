@@ -105,7 +105,7 @@ import { STATUS_DISABLES } from "../tokens.js";
 import { hpFraction } from "./hp-format.js";
 import type { StatusName } from "./log-lines.js";
 import { heroFaceDisplayName, qualifiedHeroName } from "./hero-names.js";
-import { faceUpName, playerName, shortIdentityNameOf } from "./names.js";
+import { faceUpName, playerName, shortPlayerName } from "./names.js";
 import { traitBoostNotes } from "./trait-boost-notes.js";
 import { playAreaCopyKeyOf, sortPlayArea, type PlayAreaSortKey } from "./play-area-order.js";
 import type { PlayAreaOrder } from "../settings.js";
@@ -1485,9 +1485,7 @@ function liveStepLabel(state: GameState, perspectiveId: PlayerId, viewer: readon
     case "player": {
       if (step.kind !== "turn") return t("board.step.endOfPlayerPhase");
       // The short name: a phone's bar cuts the line at its end, and "Spider-Man (Peter" would lose the word "turn".
-      const seat = getPlayer(state, step.activePlayerId);
-      const name =
-        (seat ? shortIdentityNameOf(state, seat.identity.instanceId) : null) ?? playerName(state, step.activePlayerId);
+      const name = shortPlayerName(state, step.activePlayerId);
       return step.activePlayerId === perspectiveId
         ? t("board.step.yourTurn", { name })
         : t("board.step.theirTurn", { name });

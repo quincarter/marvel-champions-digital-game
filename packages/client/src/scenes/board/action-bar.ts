@@ -22,6 +22,19 @@ import { barHintOptions, drawBasicButton, drawWhyLine, WHY_OVER_HINTS } from "./
 const BASICS: readonly BasicAction[] = ["attack", "thwart", "recover", "changeForm"];
 const END_TURN_SIZE = 28;
 
+/** The rows the "Looking at" line may take, and the size each starts from: the first that reads well is used. */
+const NARROW_ROWS = [
+  [2, typeRole.barTitle.size],
+  [3, 13],
+  [4, 11],
+] as const;
+const WIDE_ROWS = [
+  [1, typeRole.barTitle.size],
+  [2, 18],
+] as const;
+/** How far a line shrinks before it takes another row instead. */
+const ROW_SHRINK = 8;
+
 /** Whose side of the table it is while a teammate's is looked at, and the way back to the seat that acts. */
 function drawLookingAt(
   ctx: BoardDrawContext,
@@ -49,19 +62,19 @@ function drawLookingAt(
     // Phaser adds a plate's padding outside the wrap width.
     .setWordWrapWidth(Math.max(1, back.x - rect.x - 20 - (plated ? 12 : 0)))
     .setMaxLines(narrow ? 2 : 1);
-  if (narrow && !stacked) {
-    const room = back.x - rect.x - 28;
-    fitWrapped(line, room, 2, typeRole.barTitle.size);
-    // A longer name takes a third row of smaller letters, then a fourth, before anything is cut.
-    for (let rows = 3; rows <= 4 && line.text.endsWith("…"); rows++) {
+  if (!stacked) {
+    const room = back.x - rect.x - (narrow ? 28 : 20) - (plated && !narrow ? 12 : 0);
+    // A longer name takes another row of smaller letters before anything is cut.
+    for (const [rows, size] of narrow ? NARROW_ROWS : WIDE_ROWS) {
       line.setText(words).setMaxLines(rows);
-      fitWrapped(line, room, rows, rows === 3 ? 13 : 11);
+      fitWrapped(line, room, rows, size);
+      if (!line.text.endsWith("…") && Number.parseFloat(String(line.style.fontSize)) >= size - ROW_SHRINK) break;
     }
   }
   if (plated) line.setPadding(6, 3, 6, 3).setBackgroundColor(cssOf(surface.ink.hex));
   line.setY(Math.max(rect.y + hit.target / 2, rect.y + line.height / 2 + 2));
   // Four rows are taller than the bar: they rise over it rather than run off the screen.
-  line.setY(Math.min(line.y, ctx.scene.scale.height - line.height / 2 - 2));
+  line.setY(Math.min(line.y, Math.max(rect.y + rect.height, back.y + back.height) - line.height / 2));
   stacked?.place(line, back);
   const button = new McButton(ctx.scene, {
     kind: "primary",
