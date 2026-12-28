@@ -5,6 +5,16 @@
  */
 import { cueFor, type MotionCue } from "./motion-sounds.js";
 import { NUMBER_POP_MS } from "./number-pop.js";
+import {
+  EVENT_FADE_MS,
+  EVENT_HIT_MS,
+  EVENT_LANDS_MS,
+  EVENT_STAY_MS,
+  EVENT_STRIKE_MS,
+  HELD_HIT_MS,
+  PAY_GAP_MS,
+  PAY_LEAD_MS,
+} from "./loose-throw.js";
 import type { GameEvent, InstanceId, PlayerId } from "@mc/engine";
 import type { CampaignChange } from "./loose-campaign-changes.js";
 import { planCampaignMotion, stillCampaign, type CampaignAct } from "./loose-campaign-motion.js";
@@ -61,6 +71,8 @@ export type MotionAct =
       readonly start: number;
       readonly fly: number;
       readonly hit: number;
+      /** When it lies on its pile, where that is after the hit. */
+      readonly lands?: number;
       readonly end: number;
     }
   /** A resource card spent for an event leaves the hand. */
@@ -145,11 +157,6 @@ const ATTACK = { hit: 820, total: 1500, own: 1500 };
 const THWART = { hit: 1045, total: 1700, own: 1045 + 760 };
 /** After a drop on the target, for an attack and a thwart alike. */
 const DROPPED = { hit: 331, total: 920, own: 1000 };
-const EVENT_ATTACK = { hit: 1960, total: 2900 };
-const EVENT_THWART = { hit: 1850, total: 2800 };
-/** A throw already held up: only the hold's end and the flight. */
-const HELD = { hit: 700, total: 1500 };
-const EVENT_FLIGHT = 420;
 /** A thrown card drops into its discard pile this long after it struck. */
 const DISCARD_AFTER_HIT = 620;
 const USE = { fly: 1110, hit: 1500, total: 1900 };
@@ -296,6 +303,15 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     out.push({ kind: "burst", target, texts, tone, start: at, end: at + NUMBER_POP_MS });
   };
 
+  // What was spent on the event leaves first; the event follows the last of it.
+  const spent =
+    playedEvent === undefined
+      ? []
+      : events.flatMap((event) =>
+          event.type === "cardDiscardedFromHand" && event.why?.kind === "spent" ? [event] : [],
+        );
+  const eventStart = spent.length === 0 ? 0 : PAY_LEAD_MS + (spent.length - 1) * PAY_GAP_MS;
+
   let holding: InstanceId | null = null;
   let releaseAt = 0;
   let start = 0;
@@ -319,19 +335,23 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
         end: start + times.total,
       };
     } else {
-      const times = !inHand ? USE : held ? HELD : thwart ? EVENT_THWART : EVENT_ATTACK;
+      const pile = discarded.has(act.card) ? card(act.card).playerId : null;
+      const from = inHand && !held ? Math.max(start, eventStart) : start;
+      const hit = from + (!inHand ? USE.hit : held ? HELD_HIT_MS : EVENT_HIT_MS);
+      const lands = inHand && pile !== null ? hit + EVENT_LANDS_MS : null;
       next = {
         kind: "throw",
         card: act.card,
         from: inHand ? "hand" : "table",
         target: act.targets[0]!,
-        pile: discarded.has(act.card) ? card(act.card).playerId : null,
+        pile,
         tone: act.tone,
         held,
-        start,
-        fly: start + (inHand ? times.hit - EVENT_FLIGHT : USE.fly),
-        hit: start + times.hit,
-        end: start + times.total,
+        start: from,
+        fly: inHand ? hit - EVENT_STRIKE_MS : from + USE.fly,
+        hit,
+        ...(lands === null ? {} : { lands }),
+        end: !inHand ? from + USE.total : (lands ?? hit + EVENT_STAY_MS + EVENT_FADE_MS),
       };
     }
     if (next.end > LOOSE_MOTION_CAP_MS) break;
@@ -365,17 +385,14 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     addBurst(actor, "damage", at);
   }
 
-  // Resource cards spent for the event: they leave first, at 0 and 110.
-  let spent = 0;
+  // Resource cards spent for the event: they leave first, one after the other.
   if (playedEvent !== undefined) {
-    for (const event of events) {
-      if (event.type !== "cardDiscardedFromHand" || event.why?.kind !== "spent") continue;
-      const at = spent * 110;
+    for (const [index, event] of spent.entries()) {
+      const at = index * PAY_GAP_MS;
       out.push({ kind: "spend", card: event.instanceId, playerId: event.playerId, start: at, end: at + SPEND_MS });
       cues.push(cueFor("card-spent", at));
       flown.add(event.instanceId);
       leftHand.add(event.instanceId);
-      spent++;
     }
     // Its target is still to be picked: hold it up until the pick.
     if (input.choicePending && acts.length === 0) {
@@ -388,12 +405,12 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
         pile: null,
         tone: "damage",
         held: false,
-        start: 0,
-        fly: PRELUDE_MS,
-        hit: PRELUDE_MS,
-        end: PRELUDE_MS,
+        start: eventStart,
+        fly: eventStart + PRELUDE_MS,
+        hit: eventStart + PRELUDE_MS,
+        end: eventStart + PRELUDE_MS,
       });
-      cues.push(cueFor("event-rise", 0));
+      cues.push(cueFor("event-rise", eventStart));
       flown.add(playedEvent);
       leftHand.add(playedEvent);
     }
@@ -530,7 +547,8 @@ export function pileLandsAt(plan: LooseMotionPlan, pile: PlayerId | "victory" | 
   let at = 0;
   for (const act of plan.acts) {
     if (act.kind === "spend" && act.playerId === playerId) at = Math.max(at, act.end);
-    else if (act.kind === "throw" && act.pile !== null && act.pile === playerId) at = Math.max(at, act.hit);
+    else if (act.kind === "throw" && act.pile !== null && act.pile === playerId)
+      at = Math.max(at, act.lands ?? act.hit);
     else if (act.kind === "defeat" && (act.victory ? pile === "victory" : act.playerId === playerId))
       at = Math.max(at, act.lift + DEFEAT_LANDS);
   }

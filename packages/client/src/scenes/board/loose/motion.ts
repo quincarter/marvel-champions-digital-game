@@ -37,6 +37,7 @@ import { t } from "../../../i18n/translate.js";
 import { faceOf, type BoardModel } from "../../../view/board-model.js";
 import { focusKey } from "../selection.js";
 import { CARD_ASPECT, type FormFactor, type Rect } from "../../../view/layout.js";
+import { aimAt, EVENT_RISE_MS, throwPose, type EventThrow } from "../../../view/loose-throw.js";
 import { numberPop } from "../../../view/number-pop.js";
 import { LUNGE_TIMES, lungePose, type LungeKind } from "../../../view/loose-lunge.js";
 import { isPhoneBar } from "../../../view/loose-online.js";
@@ -155,6 +156,8 @@ export class LooseMotion {
   #unhold: (() => void) | null = null;
   #landing: LooseLanding | null = null;
   #game: GameState | null = null;
+  /** The tilt each moving card had in the fanned hand. */
+  #leans = new Map<InstanceId, number>();
   /** Where each card and pile was last drawn, kept for the ones the new table no longer has. */
   #rects = new Map<string, Rect>();
   #resolved = false;
@@ -420,6 +423,7 @@ export class LooseMotion {
     this.#cued = 0;
     this.#muted = new Set();
     this.#rects.clear();
+    this.#leans.clear();
     this.#remember(drawn.frame);
     this.#rememberWas(drawn.frame);
     this.#seat = drawn.model?.perspectiveId ?? null;
@@ -732,6 +736,8 @@ export class LooseMotion {
           frame.focusRects.get(focusKey({ kind: "card", instanceId: id })) ??
           this.#tagOf(frame, id);
         if (rect) this.#rects.set(id, rect);
+        const lean = frame.handTurns.get(id)?.angle;
+        if (lean !== undefined) this.#leans.set(id, lean);
       }
     }
   }
@@ -1011,9 +1017,13 @@ export class LooseMotion {
   #throw(act: Extract<MotionAct, { kind: "throw" }>, source: Rect | null): void {
     const { width, height } = this.#scene.scale.gameSize;
     const tall = Math.round(Math.max(150, Math.min(300, height * 0.32, (width * 0.4) / CARD_ASPECT)));
+    // A played event is held lower than a card only being shown: just over the hand on a desktop.
+    const played = act.from === "hand" && (act.target !== null || act.pile === null);
+    const phone = this.#formFactor === "phone";
+    const middle = !played ? 0.46 : this.#formFactor === "desktop" ? 0.72 : phone ? 0.565 : 0.46;
     const up: Rect = {
       x: width / 2 - (tall * CARD_ASPECT) / 2,
-      y: height * 0.46 - tall / 2,
+      y: height * middle - tall / 2,
       width: tall * CARD_ASPECT,
       height: tall,
     };
@@ -1022,8 +1032,35 @@ export class LooseMotion {
     const fromScale = Math.max(MIN_CARD_H, from.height) / tall;
     const goal = act.target ? this.#rects.get(act.target) : act.pile ? (this.#pile(act.pile) ?? undefined) : undefined;
     const goalScale = goal ? Math.max(MIN_CARD_H * 0.8, Math.min(goal.height, tall)) / tall : 1;
+    if (act.from === "hand" && act.target && goal) {
+      const pile = act.pile === null ? null : this.#pile(act.pile);
+      const event: EventThrow = {
+        start: act.start,
+        hit: act.hit,
+        held: act.held,
+        from: { ...centerOf(from), scale: fromScale, angle: this.#leans.get(act.card) ?? 0 },
+        up: centerOf(up),
+        goal: { ...centerOf(goal), scale: goalScale },
+        pile: pile ? { ...centerOf(pile), scale: Math.min(1, pile.height / tall) } : null,
+        phone: isPhoneBar(this.#formFactor),
+      };
+      const aim = this.#add(this.#scene.add.graphics().setDepth(905));
+      this.#placers.push((now) => {
+        const pose = throwPose(event, now);
+        card.setPosition(pose.x, pose.y).setScale(pose.scale).setAngle(pose.angle).setAlpha(pose.alpha);
+        card.setVisible(now >= act.start && now < act.end && pose.alpha > 0);
+        aim.clear();
+        const line = aimAt(event, now);
+        if (!line || line.to <= line.from) return;
+        const tail = between(event.up, event.goal, line.from);
+        this.#aim(aim, tail, between(event.up, event.goal, line.to), 1, TONE[act.tone]);
+      });
+      return;
+    }
+    // Held up for its target, it rises as a played event does.
+    const riseMs = played ? EVENT_RISE_MS : 420;
     this.#placers.push((now) => {
-      const rise = act.held ? 1 : easeBoth(span(now, act.start, act.start + 420));
+      const rise = act.held ? 1 : easeBoth(span(now, act.start, act.start + riseMs));
       const fly = goal ? easeIn(span(now, act.fly, act.hit)) : 0;
       const risen = between(centerOf(from), centerOf(up), rise);
       const p = goal ? between(risen, centerOf(goal), fly) : risen;
