@@ -149,6 +149,8 @@ function swipeAt(layout: Layout, { width, height }: { width: number; height: num
     await open(page, "cost");
     const hand = await handOf(page);
     const { swipe, tap } = await finger(page);
+    /** Where the row of cards starts: beside the panel on a phone held sideways. */
+    const rowLeft = (await cardRect(page, hand[0]!)).x;
     const from = centre(await cardRect(page, hand[1]!));
     // Lifted over the panel's answers.
     const decline = centre((await stop(page, "decline"))!);
@@ -156,8 +158,10 @@ function swipeAt(layout: Layout, { width, height }: { width: number; height: num
     await ready(page);
     expect(await picked(page)).toEqual([]);
     expect(await pending(page), "and nothing was answered").toBe("chooseCostCards");
-    const first = await cardRect(page, hand[0]!);
-    await tap({ x: Math.max(first.x, 0) + 14, y: first.y + first.height / 3 });
+    // The swipe may have scrolled the row: a tap picks a card that now lies wholly in it.
+    const lies = await Promise.all(hand.map((id) => cardRect(page, id)));
+    const whole = lies.find(({ x, width: wide }) => x >= rowLeft - 1 && x + wide <= width)!;
+    await tap({ x: whole.x + 14, y: whole.y + whole.height / 3 });
     await waitFor(async () => (await picked(page)).length === 1, "the card picked");
     expect(errors).toEqual([]);
   });
