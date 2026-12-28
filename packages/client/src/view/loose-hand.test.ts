@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { fanCardAt, handSink, liftedRect, looseFan, raisedHandTop, tagLie, turnedBounds } from "./loose-hand.js";
+import {
+  fanCardAt,
+  handSink,
+  liftedRect,
+  looseFan,
+  PACKED_STRIP,
+  partFan,
+  raisedHandTop,
+  tagLie,
+  turnedBounds,
+} from "./loose-hand.js";
 import type { Rect } from "./layout.js";
 
 const AREAS: readonly Rect[] = [
@@ -54,12 +64,13 @@ describe("looseFan", () => {
       const cards = looseFan(area, { count: 6, scroll: false, hang: true });
       const floor = area.y + area.height;
       cards.forEach((card, i) => {
-        const owned = liftedRect(card, floor, true);
+        const grip = { index: i, x: card.x + 1, y: card.y + 1 };
+        const owned = liftedRect(card, floor, grip);
         const foot = Math.min(floor, card.y + card.height) - 0.5;
         expect(foot).toBeLessThanOrEqual(owned.y + owned.height);
         for (const x of [owned.x + 0.5, card.x + card.width / 2, owned.x + owned.width - 0.5]) {
           for (const y of [owned.y + 0.5, foot, owned.y + owned.height - 0.5]) {
-            expect(fanCardAt(cards, x, y, { hovered: i, focused: null, floor })).toBe(i);
+            expect(fanCardAt(cards, x, y, { hovered: grip, focused: null, floor })).toBe(i);
           }
         }
       });
@@ -71,7 +82,7 @@ describe("looseFan", () => {
     const cards = looseFan(area, { count: 6, scroll: false, hang: true });
     const floor = area.y + area.height;
     cards.forEach((card, i) => {
-      const owned = liftedRect(card, floor, false);
+      const owned = liftedRect(card, floor, null);
       expect(owned.x).toBe(card.raised.x);
       expect(owned.width).toBeCloseTo(card.raised.width);
       for (const y of [owned.y + 0.5, owned.y + owned.height - 0.5]) {
@@ -171,4 +182,69 @@ it("knows how high a larger card stands when it is picked out", () => {
   const [card] = looseFan(area, { count: 1, scroll: false, hang: true, sink: 1.5 });
   expect(raisedHandTop(hand, 900, 1.5)).toBeCloseTo(card!.raised.y);
   expect(raisedHandTop(hand, 900, 1.5)).toBeLessThan(raisedHandTop(hand, 900));
+});
+
+describe("partFan", () => {
+  const moved = (cards: ReturnType<typeof looseFan>, xs: readonly number[]) =>
+    cards.map((card, i) => ({ ...card, x: xs[i]!, raised: { ...card.raised, x: xs[i]! } }));
+
+  it("shows every card beside the one picked out, whichever that is", () => {
+    for (const area of AREAS)
+      for (const count of COUNTS)
+        for (const scroll of [true, false]) {
+          const cards = looseFan(area, { count, scroll, hang: true });
+          const least = scroll ? PACKED_STRIP : 0.35 * Math.min(PACKED_STRIP, cards[0]!.seen);
+          cards.forEach((card, up) => {
+            const xs = partFan(cards, up, area, { scroll });
+            for (let i = 1; i < count; i++) {
+              const strip = xs[i]! - xs[i - 1]!;
+              if (i - 1 === up) expect(strip).toBeCloseTo(card.width, 1);
+              else expect(strip).toBeGreaterThanOrEqual(Math.min(cards[i - 1]!.seen, least) - 0.01);
+            }
+            if (!scroll && cards[0]!.seen > PACKED_STRIP + 0.01)
+              expect(xs[count - 1]! + card.width).toBeLessThanOrEqual(area.x + area.width + 1);
+          });
+        }
+  });
+
+  it("leaves the picked-out card where it is while there is room", () => {
+    const area = { x: 0, y: 0, width: 1400, height: 200 };
+    const cards = looseFan(area, { count: 5, scroll: false, hang: true });
+    expect(partFan(cards, 1, area, { scroll: false })[1]).toBeCloseTo(cards[1]!.x);
+    expect(partFan(cards, 1, area, { scroll: false })[0]).toBeCloseTo(cards[0]!.x);
+  });
+
+  it("lifts the card that is drawn under the mouse, and keeps it up while the mouse is still", () => {
+    const wrong: string[] = [];
+    for (const area of AREAS)
+      for (const count of [2, 5, 6, 10])
+        for (const scroll of [false, true]) {
+          const cards = looseFan(area, { count, scroll, hang: true });
+          const floor = area.y + area.height;
+          const drawn = (up: number | null) =>
+            up === null ? cards : moved(cards, partFan(cards, up, area, { scroll }));
+          for (const focused of [null, 0, count - 1])
+            for (const from of [null, ...cards.keys()])
+              for (const down of [0.1, 0.4, 0.8])
+                for (let x = area.x; x < area.x + area.width; x += 7) {
+                  const y = area.y + area.height * down;
+                  const last = from === null ? null : { index: from, x: cards[from]!.x + 1, y: cards[from]!.y + 1 };
+                  const row = drawn(from ?? focused);
+                  const picked = fanCardAt(row, x, y, { hovered: last, focused, floor });
+                  const where = `${area.width}px, ${count} cards, focus ${focused}, from ${from}, at ${x},${y}`;
+                  // The one up is on top of the rest, so a card is picked only where nothing drawn covers it.
+                  const up = from ?? focused;
+                  const top = [...row.keys()]
+                    .sort((a, b) => Number(b === up) - Number(a === up) || b - a)
+                    .find(
+                      (i) => fanCardAt([row[i]!], x, y, { hovered: null, focused: i === up ? 0 : null, floor }) === 0,
+                    );
+                  if (picked !== from && picked !== (top ?? null)) wrong.push(`${where}: ${picked}, drawn ${top}`);
+                  if (picked === null) continue;
+                  const again = fanCardAt(drawn(picked), x, y, { hovered: { index: picked, x, y }, focused, floor });
+                  if (picked !== from && again !== picked) wrong.push(`${where}: ${picked}, then ${again}`);
+                }
+        }
+    expect(wrong.slice(0, 5)).toEqual([]);
+  });
 });
