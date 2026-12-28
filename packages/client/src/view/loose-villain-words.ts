@@ -114,6 +114,34 @@ export const boostNames = (activation: ActivationBeat, game: GameState): string 
     ? `${t("villain.steps.cell.boost")}: ${activation.boosts.map((b) => cardName(game, b.instanceId)).join(", ")}`
     : null;
 
+/** A boost card turned up, by name with the icons it adds: none where they were cancelled or it was discarded. */
+export function boostNoteOf(name: string, boost: ActivationBeat["boosts"][number] | undefined): string {
+  if (!boost) return name;
+  const none = boost.cancelled === "icons" || boost.cancelled === "discarded";
+  return `${name} · ${t("villain.steps.icons", { n: none ? 0 : boost.boostIcons })}`;
+}
+
+/** "Rhino attacks you. Who defends?", off the defend question itself: an effect's attack has no activation yet. */
+export function whoDefendsOf(
+  game: GameState,
+  attack: { readonly enemyInstanceId: InstanceId; readonly targetPlayerId: PlayerId },
+  viewer: PlayerId | null,
+  walked: ActivationBeat | null,
+): string {
+  const asked: ActivationBeat = {
+    kind: "attack",
+    enemyInstanceId: attack.enemyInstanceId,
+    attackedPlayerId: attack.targetPlayerId,
+    boosts: [],
+    defender: null,
+    resolved: null,
+    ...(walked?.enemyInstanceId === attack.enemyInstanceId && walked.enemyFacedownAs
+      ? { enemyFacedownAs: walked.enemyFacedownAs }
+      : {}),
+  };
+  return t("villain.steps.whoDefends", { attack: activationHeadline(asked, game, viewer, true) });
+}
+
 /** The headline and the lines of an attack or a scheme: what it came to first. */
 export function activationWords(
   activation: ActivationBeat,
@@ -127,7 +155,7 @@ export function activationWords(
     boostWords(activation, extra.counted, game),
   ];
   return {
-    headline: activationHeadline(activation, game, viewer),
+    headline: activationHeadline(activation, game, viewer, true),
     lines: lines.filter((line) => !!line) as string[],
     sum: sumOf(activation, game),
   };
