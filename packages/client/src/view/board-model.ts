@@ -18,6 +18,7 @@ import {
   handSize,
   printedHandSize,
   cardOf,
+  cannotBeDealtDamage,
   cardsInPlay,
   characterProfile,
   controllerOf,
@@ -230,6 +231,8 @@ export interface CharacterPanel {
   readonly subtitle: string;
   readonly traits: readonly string[];
   readonly keywords: readonly string[];
+  /** A rule in play says it cannot be dealt damage at all ("cannot take damage" with exceptions is not this). */
+  readonly unhurtable?: boolean;
   /**
    * Keywords the card has right now that it does not print (Hurricane's "each character gains retaliate 1"), as the
    * table words them ("Retaliate 1"), so a granted keyword is on the board and not only in Inspect.
@@ -1577,6 +1580,7 @@ export function characterPanel(state: GameState, id: InstanceId, deps: EngineDep
     traits: card ? traitsOf(state, id, deps) : [],
     keywords: keywordsOf(state, id, deps).map((keyword) => keyword.name),
     grantedKeywords: grantedKeywordLabels(state, id, deps),
+    ...(cannotBeDealtDamage(state, deps, id, []) ? { unhurtable: true } : {}),
     statuses,
     stats: defeat ? [] : statTiles(state, id, profile, identityForm(state, instance), current, max),
     art: artFor(card, faceOf(state, id)),

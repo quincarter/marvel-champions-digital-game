@@ -1,6 +1,7 @@
 /** What a scheme's small picture tile says beside its name and threat (`view/picture-tile.ts`). */
 
 import { scenarioAreaTag, type SchemePanel } from "./board-model.js";
+import { schemeInDanger } from "./scheme-danger.js";
 import { schemeTokenStrips } from "./scheme-token-strips.js";
 import type { TonedPlate } from "./tile-plates.js";
 import { t } from "../i18n/translate.js";
@@ -19,6 +20,7 @@ export function schemePlates(
   },
 ): readonly TonedPlate[] {
   const plates: TonedPlate[] = [];
+  if (schemeInDanger(scheme)) plates.push({ words: t("scheme.tile.danger"), rank: 0, tone: "danger" });
   for (const { words } of facts.marks) plates.push({ words, rank: 0, tone: "danger" });
   if (facts.usable) plates.push({ words: "▶", rank: 1, tone: "ability" });
   if (scheme.perRound) plates.push({ words: perRoundWords(scheme.perRound.total), rank: 1, tone: "danger" });

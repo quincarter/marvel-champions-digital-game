@@ -69,6 +69,7 @@ export function tilePlates(panel: CharacterPanel, facts: PlateFacts): readonly T
   };
   if (panel.defeat)
     add(t(panel.defeat === "sittingOut" ? "board.seat.sittingOutPanel" : "board.seat.defeatedPanel"), 0, "danger");
+  if (panel.unhurtable) add(t("board.tag.unhurtable"), 1, "danger");
   for (const { words, short, tone } of facts.marks) {
     const whole = plateWidth(words) <= facts.width - (TILE_INSET + 1) * 2;
     add(whole ? words : (short ?? words), 1, tone === "info" ? "note" : tone);

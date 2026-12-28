@@ -1,7 +1,7 @@
 /** The villain's side of the table: the active villain in its own spot, the rest of its cards beside it. */
 
 import { t, tPlural } from "../../../i18n/translate.js";
-import { signal, surface, typeRole } from "../../../tokens.js";
+import { accent, signal, surface, typeRole } from "../../../tokens.js";
 import { textStyle } from "../../../ui/theme.js";
 import { overlaps } from "../../../view/attachment-thumbs.js";
 import type { BoardModel, CharacterPanel, VillainPanel } from "../../../view/board-model.js";
@@ -324,6 +324,7 @@ function drawVillainTags(
   const plain = (words: string | null): void => {
     if (words) tags.push({ words, fill: surface.ink.hex });
   };
+  if (panel.unhurtable) tags.push({ words: t("board.tag.unhurtable"), fill: accent.heroRed.hex });
   if (seat?.active) tags.push({ words: t("board.chip.active"), fill: signal.heal.hex });
   if (seat && seat.activationOrder !== null) plain(t("board.chip.order", { order: seat.activationOrder }));
   plain(seat?.areaLabel?.toUpperCase() ?? null);

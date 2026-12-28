@@ -43,6 +43,7 @@ import { SCHEME_ASPECT, schemesPlaces } from "../../../view/card-group.js";
 import { hostOfGroup } from "../../../view/stack-state.js";
 import { drawBesideGroups, drawCardGroup } from "./card-group.js";
 import { paintScheme, SCHEME_READ, schemeHolders, schemeItem } from "./group-items.js";
+import { drawDangerPlate } from "./danger-plate.js";
 import { takeGoalTiles } from "./goal-tile.js";
 import { drawCardMarks } from "./marks.js";
 import { drawScenarioStrip, foldedChips } from "./scenario-strip.js";
@@ -169,7 +170,9 @@ function drawPicture(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: Scheme
   const drawn =
     drawArt(scene, key, card, look === "card" ? { alpha: dim } : { alpha: dim, fit: "cover", focusY: 0.3 }) !== null;
   const edge = scene.add.graphics();
+  const meter = looseMeterRect(item.rect);
   if (look === "card") {
+    drawDangerPlate(ctx, card, Math.min(meter.y, card.y + card.height), scheme, dim);
     if (drawn) return;
     const name = scene.add
       .text(card.x + card.width / 2, card.y + card.height / 2 - 8, scheme.name, {
@@ -180,7 +183,6 @@ function drawPicture(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: Scheme
     fitWrapped(name, card.width - 16, 3, typeRole.rowTitle.size);
     return;
   }
-  const meter = looseMeterRect(item.rect);
   // The "tall" Threat bar grows upward from `meter`, so the name stands higher over it.
   const nameY = meter.y - (ctx.threatMeterStyle === "tall" ? TALL_METER_GROWTH + 10 : 11);
   const band: Rect = {
@@ -195,6 +197,7 @@ function drawPicture(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: Scheme
     0.5,
   );
   fitWrapped(name, card.width - 16, 1, typeRole.rowTitle.size);
+  drawDangerPlate(ctx, card, band.y, scheme, dim);
 }
 
 /** One scheme where `item` puts it, with its bar, its lines and its taps. */
