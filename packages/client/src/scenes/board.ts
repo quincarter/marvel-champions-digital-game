@@ -7200,6 +7200,11 @@ export class BoardScene extends Phaser.Scene {
   #villainMotion: VillainMotion | null = null;
   #villainMotionOwed = false;
 
+  /** Whether the table is one of loose cards: what stands over it moves and sounds as they do. */
+  get looseCards(): boolean {
+    return this.#layout?.looseCards === true;
+  }
+
   /** How long a step's "Defends!" is still read, or its lunge still to strike (loose cards); 0 elsewhere. */
   get villainWordRemaining(): number {
     return Math.max(this.#villainMotion?.wordRemaining ?? 0, this.#villainMotion?.strikeRemaining ?? 0);

@@ -294,6 +294,8 @@ import { appSession } from "../session.js";
 import { activeReplay } from "../replay/replay-mode.js";
 import { drawBoostSpotlight } from "../ui/boost-spotlight.js";
 import { drawEncounterSpotlight, encounterSpotlightCardRect } from "../ui/encounter-spotlight.js";
+import { spotlightSounds } from "../audio/spotlight-sounds.js";
+import type { AnimationSound } from "../view/animation-sounds.js";
 import {
   cardSpotlightEndAt,
   cardSpotlightInspect,
@@ -602,6 +604,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     readonly at: number;
     readonly startedAt: number;
     readonly timing: CardSpotlightTiming;
+    /** The sounds it has made, on a table of loose cards (`view/spotlight-motion.ts`). */
+    readonly sounded: Set<AnimationSound>;
   } | null = null;
   #spotlightTimer: Phaser.Time.TimerEvent | null = null;
   /** The main scheme callout this draw put up, if any: where a scheme's boost number lands under a full-screen phase. */
@@ -2037,7 +2041,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const spot = this.#dueSpotlight(game);
     if (spot === null) return;
     const timing = cardSpotlightTimingOf(spot, appSession().settings);
-    this.#spotlight = { spot, at: this.#revealed, startedAt: this.time.now, timing };
+    this.#spotlight = { spot, at: this.#revealed, startedAt: this.time.now, timing, sounded: new Set() };
     // Whatever path drew this beat, the phase does not close under the spotlight: `#endSpotlight` syncs it again.
     this.#closeTimer?.remove();
     this.#closeTimer = null;
@@ -2217,6 +2221,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       return;
     }
     const { spot, startedAt, timing } = playing;
+    const motion = spotlightSounds(this.#boardScene()?.looseCards, playing.sounded);
     const { width, height } = this.scale.gameSize;
     // The wash covers the panel's cards: their hover rects go, and the spotlit card registers its own.
     resetHoverCards(this);
@@ -2239,6 +2244,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         timing: timing as SpotlightTiming,
         onContinue: () => this.#continueSpotlight(),
         onInspect: () => this.#inspectSpotlight(),
+        ...motion,
       });
       inspect = drawn.inspect;
       this.#hintSpotlight(drawn.prompt, drawn.words);
@@ -2271,6 +2277,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         timing: encounterTiming,
         onPress: () => this.#continueSpotlight(),
         onInspect: () => this.#inspectSpotlight(),
+        ...motion,
       });
       inspect = drawn.inspect;
       this.#hintSpotlight(drawn.prompt, drawn.words);
