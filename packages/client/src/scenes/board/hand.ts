@@ -25,7 +25,7 @@ import { FORCED_ACTION_CODE } from "../../view/forced-actions.js";
 import type { IllegalReason } from "../../view/highlights.js";
 import { DEFENSE_LOCKOUT_TAG, isDefenseBarMessage } from "../../view/defense-lockout.js";
 import { handRow, type HandRowLayout } from "../../view/hand-row.js";
-import { handSink, looseFan, PACKED_STRIP, tagLie } from "../../view/loose-hand.js";
+import { handSink, looseFan, PACKED_STRIP, partFan, tagLie } from "../../view/loose-hand.js";
 import { clipFan, drawFan } from "./loose/hand-fan.js";
 import type { VillainHandTagKind } from "../../view/villain-hand-tags.js";
 import { isShortTable, rectsOverlap, type PromptRect, type Rect } from "../../view/layout.js";
@@ -445,7 +445,14 @@ function drawHandZone(
   if (payment && sources) drawPaymentTable(ctx, row, subjectTile, sources, severalWaysCards(payment), lit);
   else if (discard && discard.helperCards.length > 0) drawHelperDiscardTable(ctx, row, discard);
 
-  const rowRight = slots.reduce((max, slot) => Math.max(max, slot.x + slot.width), row.cardArea.x);
+  const focusedId = fanCards ? ctx.focusedAmong(model.hand.map((card) => card.instanceId)) : null;
+  const focused = model.hand.findIndex((card) => card.instanceId === focusedId);
+  const parted = (up: number): readonly number[] => partFan(fanCards ?? [], up, row.cardArea, smallScreen);
+  const standing = fanCards && focused >= 0 ? parted(focused) : slots.map((slot) => slot.x);
+  /** How much of a fanned card is left of the next one, with the others making room for the focused card. */
+  const seenOf = (index: number): number =>
+    Math.min(slots[index]!.width, (standing[index + 1] ?? Infinity) - standing[index]!);
+  const rowRight = slots.reduce((max, slot, i) => Math.max(max, standing[i]! + slot.width), row.cardArea.x);
   // A tilted card at the end reaches a little past its slot.
   hand.measure(row.cardArea, fanCards && rowRight > row.cardArea.x + row.cardArea.width ? rowRight + 12 : rowRight);
   if (dragSurface && hand.canScroll) {
@@ -471,19 +478,15 @@ function drawHandZone(
     });
   };
   // Focus that has just moved to a fanned card scrolls it in; a redraw with the same focus keeps the player's scroll.
-  const focusedId = fanCards ? ctx.focusedAmong(model.hand.map((card) => card.instanceId)) : null;
   if (fanCards && focusedId !== revealedFor.get(hand)) {
     revealedFor.set(hand, focusedId);
-    const slot = fanCards[model.hand.findIndex((card) => card.instanceId === focusedId)];
-    if (slot) hand.reveal(slot);
+    const slot = fanCards[focused];
+    if (slot) hand.reveal({ ...slot, x: standing[focused]! });
   }
   const drawnAt = hand.scrollX;
   if (!fanCards) drawCards(drawnAt);
   ctx.handShuffle.drawn(places, now, drawnAt);
   if (fanCards) {
-    // A card picked out by focus lies over the left of the next one, whose tag keeps to the rest.
-    const focused = model.hand.findIndex((card) => card.instanceId === focusedId);
-    const under = fanCards[focused];
     // Presses are clipped only where the row scrolls: an unscrolled fan's outer cards lean past the card area.
     const across = hand.canScroll ? row.cardArea : rect;
     const clip =
@@ -513,11 +516,10 @@ function drawHandZone(
                   discard,
                   clip,
                   {
-                    seen: slot.seen,
-                    covered: under && index > focused ? Math.max(0, under.x + under.width + 8 - slot.x) : 0,
+                    seen: seenOf(index),
                     foot: docked ? handFoot : bottom,
                     // The row's last card shows whole only once it is scrolled in: until then its tag has its left side.
-                    tagStrip: hand.canScroll ? PACKED_STRIP : slot.seen,
+                    tagStrip: hand.canScroll && index !== focused ? PACKED_STRIP : seenOf(index),
                   },
                   boxUp,
                 );
@@ -526,6 +528,7 @@ function drawHandZone(
       }),
       drawnAt,
       clip,
+      parted,
     );
     drawn.place(drawnAt);
     if (hand.canScroll) {
@@ -1085,17 +1088,15 @@ const UNDER_PRICE = 3 + 18 + 4;
 /** A tag that reads up a card needs this much of it. */
 const LEAST_UPWARD = 44;
 
-/** The part of a fanned card that shows: left of the next one, right of a picked-out one, and above the screen's foot. */
+/** The part of a fanned card that shows: left of the next one, and above the screen's foot. */
 interface ShownPart {
   readonly seen: number;
-  readonly covered: number;
   readonly foot: number;
   /** The most of that width, from its left, a tag may use. */
   readonly tagStrip: number;
 }
 
-const tagStripOf = (slot: Rect, { seen, covered, tagStrip }: ShownPart): number =>
-  Math.min(Math.min(slot.width, seen) - covered, tagStrip);
+const tagStripOf = (slot: Rect, { seen, tagStrip }: ShownPart): number => Math.min(slot.width, seen, tagStrip);
 
 /** A reason tag read bottom to top down the strip of a fanned card that shows, under its price. */
 function drawSidewaysTag(
@@ -1111,7 +1112,7 @@ function drawSidewaysTag(
     // Too little of a low hand's card shows to read up it: across it, at the foot of what shows, where its words fit
     // whole. One that only says why a dimmed card waits gives way to the card's price.
     const across = ctx.scene.add
-      .text(slot.x + 3 + shown.covered, slot.y + UNDER_PRICE, caseOf(typeRole.label, tag.text), {
+      .text(slot.x + 3, slot.y + UNDER_PRICE, caseOf(typeRole.label, tag.text), {
         ...textStyle(typeRole.label, ink),
         fontSize: `${minType.desktopBody}px`,
       })
@@ -1128,7 +1129,7 @@ function drawSidewaysTag(
     if (tag.ground === surface.ink.hex) return;
   }
   const text = ctx.scene.add
-    .text(slot.x + 3 + shown.covered, slot.y + UNDER_PRICE, caseOf(typeRole.label, tag.text), {
+    .text(slot.x + 3, slot.y + UNDER_PRICE, caseOf(typeRole.label, tag.text), {
       ...textStyle(typeRole.label, ink),
       fontSize: `${minType.desktopBody}px`,
     })
@@ -1233,8 +1234,8 @@ function drawHandCard(
               })();
   const tagsBefore = ctx.frame.handTags.length;
   // A narrow slot (a phone's) gets the compact tag, never none: the payment order is the point of it.
-  // A fanned card packed tight turns its tag on its side; one under a picked-out neighbour has no room for any.
-  const tagRoom = seen - (shown?.covered ?? 0) - 6 - 8;
+  // A fanned card packed tight turns its tag on its side.
+  const tagRoom = seen - 6 - 8;
   const lie = shown ? tagLie(tagStripOf(slot, shown)) : "across";
   if (tag && lie === "sideways" && shown) {
     drawSidewaysTag(ctx, slot, tag, shown);

@@ -1,6 +1,7 @@
 /**
  * The hand on a loose-cards table: cards held as a fan. They overlap when they do not fit side by side, the outer
- * ones sit lower and tilted, and a card picked out (mouse or focus) is lifted straight and whole.
+ * ones sit lower and tilted, and a card picked out (mouse or focus) is lifted straight and whole, the others making
+ * room for it (`partFan`).
  */
 
 import { CARD_ASPECT, type CardSlot, type Rect } from "./layout.js";
@@ -29,7 +30,7 @@ const SIDEWAYS_STRIP = 24;
 /** A tag on its side wrapped to two lines takes this much: the row never packs tighter, it scrolls instead. */
 export const PACKED_STRIP = 36;
 
-/** How a card's reason tag lies in the `strip` of the card that shows; null when too little does (under a raised card). */
+/** How a card's reason tag lies in the `strip` of the card that shows; null when too little does. */
 export function tagLie(strip: number): "across" | "sideways" | null {
   if (strip >= ACROSS_STRIP) return "across";
   return strip >= SIDEWAYS_STRIP ? "sideways" : null;
@@ -108,6 +109,41 @@ export function looseFan(
     const seen = i === count - 1 ? width : Math.min(width, width * step);
     x += width * step;
     return { ...slot, kind: "full", angle, seen, raised: { ...slot, y: raisedY } };
+  });
+}
+
+/**
+ * Where the row's cards stand while the one at `lifted` is picked out, so it hides none of them: what follows it moves
+ * on by what it covered, and where the row has no more room the strips left of each card narrow alike. A row that
+ * scrolls narrows them no further than `PACKED_STRIP` and runs on instead. The picked-out card moves only if it must.
+ */
+export function partFan(
+  cards: readonly FanCard[],
+  lifted: number,
+  area: Pick<Rect, "x" | "width">,
+  scroll: boolean,
+): readonly number[] {
+  const first = cards[0];
+  const last = cards.length - 1;
+  if (!first || !cards[lifted] || lifted >= last) return cards.map((card) => card.x);
+  const whole = (i: number): boolean => i === lifted || i === last;
+  const strips = cards.map((card, i) => (whole(i) ? card.width : card.seen));
+  const lean = (Math.sin((FAN_MAX_ANGLE * Math.PI) / 180) * first.height) / 2;
+  const from = Math.min(first.x, area.x + lean);
+  const to = Math.max(cards[last]!.x + cards[last]!.width, area.x + area.width - lean);
+  const fixed = cards[lifted]!.width + cards[last]!.width;
+  const loose = strips.reduce((total, strip) => total + strip, 0) - fixed;
+  const share = loose > 0 ? Math.min(1, Math.max(0, to - from - fixed) / loose) : 1;
+  const shown = strips.map((strip, i) =>
+    whole(i) ? strip : Math.max(strip * share, scroll ? Math.min(strip, PACKED_STRIP) : 0),
+  );
+  const before = shown.slice(0, lifted).reduce((total, strip) => total + strip, 0);
+  const all = shown.reduce((total, strip) => total + strip, 0);
+  let x = Math.max(from, Math.min(cards[lifted]!.x - before, to - all));
+  return shown.map((strip) => {
+    const at = x;
+    x += strip;
+    return at;
   });
 }
 

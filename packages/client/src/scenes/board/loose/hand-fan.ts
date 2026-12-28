@@ -5,6 +5,8 @@
 
 import Phaser from "phaser";
 import type { InstanceId } from "@mc/engine";
+import { prefersLessMotion } from "../../../components/campaign/shared/entrance.controller.js";
+import { appSession } from "../../../session.js";
 import { setMask } from "../../../ui/rex.js";
 import { fanCardAt, liftedRect, turnedBounds, type FanCard } from "../../../view/loose-hand.js";
 import type { Rect } from "../../../view/layout.js";
@@ -44,6 +46,19 @@ function shapeZone(zone: Phaser.GameObjects.Zone, at: Rect): void {
   }
 }
 
+/** How long the cards take to make room for the one picked out. */
+const PART_MS = 140;
+
+/** Where a card was last drawn, and the place in the row it had: one still in that place slides from there. */
+interface Stood {
+  readonly slot: number;
+  readonly x: number;
+  readonly y: number;
+  readonly angle: number;
+}
+
+const stood = new WeakMap<object, Map<InstanceId, Stood>>();
+
 /** `drawnAt` is the row's scroll the cards are drawn at; the rects follow `place`. */
 export function drawFan(
   ctx: BoardDrawContext,
@@ -51,6 +66,8 @@ export function drawFan(
   drawnAt: number,
   /** Where a scrolling row is clipped: the mouse picks out nothing beyond its sides. */
   sides: Rect | null = null,
+  /** Where every card stands while the one at this place in the row is picked out (`partFan`). */
+  parted: (lifted: number) => readonly number[] = () => entries.map(({ card }) => card.x),
 ): DrawnFan {
   const { scene } = ctx;
   const layer = scene.add.container(0, 0);
@@ -74,7 +91,8 @@ export function drawFan(
     held.push({ box, index, zone, rest });
   });
 
-  const cards = entries.map((entry) => entry.card);
+  const rest = entries.map((entry) => entry.card);
+  let cards: readonly FanCard[] = rest;
   const floor = scene.scale.gameSize.height;
   const focusedId = ctx.focusedAmong(entries.flatMap((entry) => (entry.id === null ? [] : [entry.id])));
   const found = entries.findIndex((entry) => entry.id !== null && entry.id === focusedId);
@@ -82,11 +100,23 @@ export function drawFan(
   let hovered: number | null = null;
   let scroll = drawnAt;
 
-  const lifted = (index: number): boolean => index === hovered || index === focused;
+  // One card at a time: the one under the mouse, else the focused one.
+  const lifted = (index: number): boolean => index === (hovered ?? focused);
+  const makeRoom = (): void => {
+    const up = hovered ?? focused;
+    const xs = up === null ? null : parted(up);
+    cards = xs
+      ? rest.map((card, i) => {
+          const x = xs[i]!;
+          return { ...card, x, raised: { ...card.raised, x } };
+        })
+      : rest;
+  };
   // Every card with an id has its rects, drawn or not: a card still flying in is aimed at its place in the fan.
   const register = (): void => {
-    entries.forEach(({ id, card }, index) => {
+    entries.forEach(({ id }, index) => {
       if (id === null) return;
+      const card = cards[index]!;
       const up = lifted(index);
       const at = (rect: Rect): Rect => ({ ...rect, x: rect.x - scroll });
       const seen = at(up ? card.raised : turnedBounds(card, card.angle));
@@ -99,28 +129,48 @@ export function drawFan(
     });
   };
 
-  // The focused card's tags go in a layer of their own: the board's focus ring is put just under it, so the ring
-  // does not run over the words.
-  const top = held.find((one) => one.index === focused);
-  const tags = top?.box.list.filter((child) => ctx.frame.handTags.includes(child as Phaser.GameObjects.Text)) ?? [];
-  const tagLayer = top && tags.length > 0 ? scene.add.container(0, 0) : null;
-  if (tagLayer) ctx.frame.handTagLayer.push(tagLayer);
+  const was = stood.get(ctx.hand) ?? new Map<InstanceId, Stood>();
+  const stands = new Map<InstanceId, Stood>();
+  stood.set(ctx.hand, stands);
+  const still = prefersLessMotion(appSession().settings.reducedMotion);
 
-  const pose = (): void => {
+  for (const { box, index } of held) {
+    const { id } = entries[index]!;
+    if (id === null) continue;
+    ctx.frame.handBoxes.set(id, box);
+    // Drawn again in the same place, it goes on from where it stood.
+    const before = was.get(id);
+    if (before?.slot === rest[index]!.x) box.setPosition(before.x - drawnAt, before.y).setAngle(before.angle);
+  }
+
+  const stand = (box: Phaser.GameObjects.Container, index: number, to: Rect, angle: number, slide: boolean): void => {
+    const { id } = entries[index]!;
+    const x = to.x - drawnAt + to.width / 2;
+    const y = to.y + to.height / 2;
+    const note = (): void => {
+      if (id !== null) stands.set(id, { slot: rest[index]!.x, x: box.x + drawnAt, y: box.y, angle: box.angle });
+    };
+    scene.tweens.killTweensOf(box);
+    if (!slide || still || (box.x === x && box.y === y && box.angle === angle)) {
+      box.setPosition(x, y).setAngle(angle);
+      return note();
+    }
+    note();
+    scene.tweens.add({ targets: box, x, y, angle, duration: PART_MS, ease: "Sine.easeOut", onUpdate: note });
+  };
+
+  const pose = (slide: (id: InstanceId | null, index: number) => boolean): void => {
     // Back into hand order first, so a card put down goes under its neighbour again.
     for (const { box } of held) layer.bringToTop(box);
-    // The hovered card goes up last, so it is over a focused one.
-    for (const { box, index, zone, rest } of [...held].sort(
-      (a, b) => Number(a.index === hovered) - Number(b.index === hovered),
-    )) {
+    for (const { box, index, zone, rest: area } of held) {
       const card = cards[index]!;
       const up = lifted(index);
       const at = up ? card.raised : card;
-      box.setPosition(at.x - drawnAt + at.width / 2, at.y + at.height / 2).setAngle(up ? 0 : card.angle);
+      stand(box, index, at, up ? 0 : card.angle, slide(entries[index]!.id, index));
       if (up) layer.bringToTop(box);
       if (!zone) continue;
       if (!up) {
-        shapeZone(zone, rest);
+        shapeZone(zone, area);
         continue;
       }
       const reach = liftedRect(card, floor, index === hovered);
@@ -131,13 +181,9 @@ export function drawFan(
         height: reach.height,
       });
     }
-    if (top && tagLayer) {
-      // Under a hovered neighbour the tags go back into their card, so they do not print over it.
-      tagLayer.setPosition(top.box.x + drawnAt - scroll, top.box.y);
-      (hovered === null || hovered === focused ? tagLayer : top.box).add(tags);
-    }
   };
-  pose();
+  makeRoom();
+  pose((id, index) => id !== null && was.get(id)?.slot === rest[index]!.x);
   // Picks out the card under the mouse again; set once the row listens for it.
   let rehover = (): void => {};
 
@@ -145,7 +191,8 @@ export function drawFan(
     const set = (index: number | null): void => {
       if (index === hovered) return;
       hovered = index;
-      pose();
+      makeRoom();
+      pose(() => true);
       register();
     };
     const onMove = (pointer: Phaser.Input.Pointer): void => {
@@ -175,7 +222,6 @@ export function drawFan(
     place(scrollX) {
       scroll = scrollX;
       layer.setX(drawnAt - scrollX);
-      if (top && tagLayer) tagLayer.setX(top.box.x + drawnAt - scrollX);
       // A wheel scroll moves the cards under a still mouse.
       rehover();
       register();
