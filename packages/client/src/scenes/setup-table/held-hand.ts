@@ -8,7 +8,9 @@
 import type Phaser from "phaser";
 import type { InstanceId } from "@mc/engine";
 import { SETUP_TIMING } from "../../view/setup-timeline.js";
+import { askingText } from "../../view/choice-compact.js";
 import { heldButtons, heldHand } from "../../view/held-hand.js";
+import { isPhoneSetup } from "../../view/setup-table-places.js";
 import type { HandScroll } from "../../view/hand-scroll.js";
 import type { Rect } from "../../view/layout.js";
 import type { HandCardView } from "../../view/board-model.js";
@@ -48,6 +50,10 @@ export interface HandLift {
     readonly art: ArtSource | null;
     /** The side the hover shows: an identity's form, a scheme's side. Absent: the card's default face. */
     readonly face?: CardFace;
+    /** The card's text, shown under the panel's words as far as there is room. */
+    readonly text: string;
+    /** The word that finds the part that asks, where the text has to be cut; null to cut it at its end. */
+    readonly stem: string | null;
     readonly inspect: () => void;
     /** Where it was drawn, for the keys and the pad. */
     readonly placed: (rect: Rect) => void;
@@ -228,6 +234,34 @@ function around(rects: readonly Rect[]): Rect {
   return { x, y, width: right - x, height: bottom - y };
 }
 
+/**
+ * As much of the asking card's text as `room` holds, the part that asks first (`askingText`, as the compact decision
+ * sheet cuts it). With `whole`, a text whose asking part does not all fit is left out instead of cut short.
+ */
+function drawCardText(
+  scene: Phaser.Scene,
+  room: Rect,
+  source: Pick<NonNullable<HandLift["source"]>, "text" | "stem">,
+  whole: boolean,
+): void {
+  if (!source.text) return;
+  const probe = scene.add.text(0, 0, "Ag", textStyle(typeRole.body, surface.paper.hex)).setVisible(false);
+  const one = probe.height;
+  const step = probe.setText("Ag\nAg").height - one;
+  probe.setWordWrapWidth(room.width);
+  const lines = room.height < one ? 0 : 1 + Math.floor((room.height - one) / step);
+  const linesOf = (text: string): number => probe.getWrappedText(text).length;
+  const words = askingText(source.text, lines, linesOf, source.stem);
+  const fits = lines > 0 && (!whole || linesOf(words) <= lines);
+  probe.destroy();
+  if (!fits) return;
+  scene.add
+    .text(room.x, room.y, words, textStyle(typeRole.body, surface.paper.hex))
+    .setAlpha(0.8)
+    .setWordWrapWidth(room.width)
+    .setMaxLines(lines);
+}
+
 /** The asking card's picture: a press reads it, and a resting mouse shows it large. */
 function drawSource(ctx: BoardDrawContext, rect: Rect, source: NonNullable<HandLift["source"]>): void {
   const { scene } = ctx;
@@ -269,6 +303,15 @@ function drawAnswers(ctx: BoardDrawContext, panel: Rect, input: HeldHandDraw): v
   );
   if (at.wordLines === 1) fitText(words, at.words.width, typeRole.body.size);
   else fitWrapped(words, at.words.width, at.wordLines, typeRole.body.size);
+  if (lift.source) {
+    // In what the words leave over the drawn answers: nothing on the panel moves or gives way for it. The words
+    // press nothing, so they may lie where an answer's press area reaches past its button.
+    const top = words.y + words.displayHeight + 3;
+    const buttons = Math.min(at.confirm.y, at.decline?.y ?? at.confirm.y);
+    const room = { x: at.words.x, y: top, width: at.words.width, height: buttons - 3 - top };
+    const sideways = isPhoneSetup(input.viewport) && input.viewport.width > input.viewport.height;
+    drawCardText(scene, room, lift.source, sideways);
+  }
 
   const button = (
     rect: Rect,

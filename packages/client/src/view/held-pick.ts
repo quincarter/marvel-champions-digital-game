@@ -14,6 +14,7 @@ import {
 } from "@mc/engine";
 import { t, tPlural } from "../i18n/translate.js";
 import { cappedOptionIds, pickCapNoteOf, pickCapOf } from "./capped-pick.js";
+import { pickDiscardRangeWords, pickDiscardWords } from "./choice-confirm-words.js";
 
 /**
  * The end-of-turn discard, any other pick whose cards are discarded (a cost, or an effect), or an effect that picks from
@@ -71,7 +72,8 @@ export function heldTitleOf(choice: Pick<PendingChoice, "prompt" | "minSelection
   const { prompt, minSelections: least, maxSelections: most } = choice;
   if (prompt.kind !== "chooseCards" && prompt.kind !== "chooseTarget") return null;
   if (prompt.purpose !== "discard") return null;
-  if (least === most) return tPlural("handPick.title", least);
+  if (least === most) return pickDiscardWords(least);
+  if (least > 0) return pickDiscardRangeWords(least, most);
   return t(most === 1 ? "handPick.titleMay" : "handPick.titleSome");
 }
 

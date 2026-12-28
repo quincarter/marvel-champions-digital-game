@@ -2954,7 +2954,13 @@ export class ChoiceOverlay extends Phaser.Scene {
               this.#selected,
               game.players.find((player) => player.playerId === choice.playerId)!.hand,
             ),
-            source: source ? this.#heldSourceOf(game, source) : null,
+            source: source
+              ? this.#heldSourceOf(
+                  game,
+                  source,
+                  t(kind === "cards" ? "handPick.fromHandStem" : "choice.words.discardStem"),
+                )
+              : null,
             confirm: {
               label: heldConfirmLabelOf(kind!, this.#selected.length),
               enabled: heldEnough(choice, this.#selected.length) && this.#canCommit(choice),
@@ -3029,7 +3035,7 @@ export class ChoiceOverlay extends Phaser.Scene {
   }
 
   /** The asking card for the panel of the hand held large: its picture, what a press reads and the keys' stop. */
-  #heldSourceOf(game: GameState, source: ChoiceSourcePanel): HandLift["source"] {
+  #heldSourceOf(game: GameState, source: ChoiceSourcePanel, stem: string | null): HandLift["source"] {
     const cardId = cardOf(game, source.instanceId)?.id;
     if (!cardId) return null;
     const inspect = (): void => this.#inspectSource(source);
@@ -3039,6 +3045,8 @@ export class ChoiceOverlay extends Phaser.Scene {
       name: source.name,
       art: source.art,
       face: source.otherSide?.face ?? faceOf(game, source.instanceId),
+      text: source.rulesText,
+      stem,
       inspect,
       placed: (rect) => this.#focusRects.set(stop, rect),
     };

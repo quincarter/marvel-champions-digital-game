@@ -125,11 +125,12 @@ describe("a discard an effect asks", () => {
     expect(heldKindOf({ kind: "chooseTarget", slot: "victim", abilityId: null })).toBeNull();
     const exactly = (n: number) => choice({ prompt: thrown, minSelections: n, maxSelections: n });
     expect([heldTitleOf(exactly(1)), heldTitleOf(exactly(2))]).toEqual([
-      "Discard a card from your hand",
-      "Discard 2 cards from your hand",
+      "Pick 1 card to discard",
+      "Pick 2 cards to discard",
     ]);
     expect(heldTitleOf(choice({ prompt: thrown }))).toBe("Discard cards from your hand");
     expect(heldTitleOf(choice({ prompt: thrown, maxSelections: 1 }))).toBe("You may discard a card from your hand");
+    expect(heldTitleOf(choice({ prompt: thrown, minSelections: 1 }))).toBe("Pick 1–3 cards to discard");
     expect(heldTitleOf(choice({}))).toBeNull();
   });
 

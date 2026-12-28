@@ -90,6 +90,8 @@ function cardsAt(layout: Layout, { width, height }: { width: number; height: num
     const { hand, offered } = await heldUp(page);
     const other = hand.find((id) => !offered.includes(id))!;
     expect(await hasText(page, "CAN'T PICK"), "why it cannot be picked, in words").toBe(true);
+    // What the pick is for, in the card's own words; a phone held sideways may have no room for them.
+    if (height > 500) expect(await hasText(page, "attach 1 event"), "the asking card's text").toBe(true);
     expect(await focusRect(page, "handBack"), "the way back, where the engine allows it").not.toBeNull();
     expect(await stop(page, "confirm"), "the commit button waits for a pick").toBeNull();
     expect(await hasText(page, "1 more to pick"), "what is missing").toBe(true);
@@ -141,6 +143,7 @@ function costAt(layout: Layout, { width, height }: { width: number; height: numb
 }
 
 const CARDS_OF = { research: 1, meditate: 1, bunker: 2 } as const;
+const CARD_WORDS = { research: "Choose and discard 1 card", meditate: "discard 1 card", bunker: "from their hand" };
 
 /** An effect's own discard: titled and buttoned as a discard, and sent only once all it takes are picked. */
 function discardAt(layout: Layout, pick: keyof typeof CARDS_OF, { width, height }: { width: number; height: number }) {
@@ -152,7 +155,9 @@ function discardAt(layout: Layout, pick: keyof typeof CARDS_OF, { width, height 
     await open(page, pick);
     const count = CARDS_OF[pick];
     const { hand } = await heldUp(page);
-    expect(await hasText(page, "from your hand"), "titled as a discard").toBe(true);
+    expect(await hasText(page, "to discard"), "titled as a discard").toBe(true);
+    // The card's own words beside its picture, the part that asks; a phone held sideways has no room for them.
+    if (height > 500) expect(await hasText(page, CARD_WORDS[pick]), "the asking card's text").toBe(true);
     expect(await stop(page, "decline"), "some must go").toBeNull();
     await shot(page, layout.name, pick);
     for (let at = 0; at < count; at++) {
