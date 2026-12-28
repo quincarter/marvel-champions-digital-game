@@ -73,15 +73,17 @@ export function playTableScene(
   scene: Phaser.Scene,
   draw: TableSceneDraw,
   root: Phaser.GameObjects.Container,
-  pose: (frame: TableSceneFrame) => void,
+  pose: (frame: TableSceneFrame, elapsed: number) => void,
+  /** It goes on moving at least this long, where its motion outlasts the shared one. */
+  playsMs = 0,
 ): void {
   const at = (elapsed: number): void => {
     const frame = tableSceneFrameAt(elapsed, draw.timing, draw.still);
     root.setAlpha(frame.alpha);
-    pose(frame);
+    pose(frame, draw.still ? Number.POSITIVE_INFINITY : elapsed);
   };
   at(draw.elapsedMs);
-  const until = tableScenePlaysUntil(draw.timing);
+  const until = Math.max(tableScenePlaysUntil(draw.timing), playsMs);
   if (draw.still || until <= draw.elapsedMs) return;
   scene.tweens.addCounter({
     from: draw.elapsedMs,

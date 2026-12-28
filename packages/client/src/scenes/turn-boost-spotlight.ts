@@ -61,6 +61,8 @@ import { cardName } from "../view/names.js";
 import { seatContext } from "../view/seat-context.js";
 import { narrationViewer } from "../view/seat-gate.js";
 import type { VersusSpotlight } from "../view/rps-versus.js";
+import { looseVersusCues } from "../view/rps-versus-motion.js";
+import type { AnimationSound } from "../view/animation-sounds.js";
 import { TABLE_SCENE_TIMING, tableSceneEndAt, type TableSceneTiming } from "../view/table-scene.js";
 import type { GridSpotlight } from "../view/tic-tac-toe-placed.js";
 import { bindExtraInput } from "./extra-input.js";
@@ -95,6 +97,7 @@ interface TableUnder {
   tableCardRect(id: string, stat?: "ATK" | "SCH"): Rect | null;
   tablePileRect(pile: "encounterDeck"): Rect | null;
   releaseOutcome(from: "turnBoostSpotlight"): void;
+  looseCardsShown?(): boolean;
 }
 
 /**
@@ -109,6 +112,7 @@ const TABLE_SCRIM_ALPHA = 0.9;
 
 export class TurnBoostSpotlightOverlay extends Phaser.Scene {
   #queue: TurnSpotlight[] = [];
+  #cued: Phaser.Time.TimerEvent[] = [];
   #playing: Playing | null = null;
   #timer: Phaser.Time.TimerEvent | null = null;
   /** Keys already played or queued, so a redraw of the same command never plays a flip twice. */
@@ -202,7 +206,20 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
     if (this.#playing !== null) this.#cover();
   }
 
+  /** A loose table's versus has sounds of its own, each in its time. */
+  #cueVersus(result: VersusSpotlight["result"]): void {
+    if (!this.#loose() || appSession().settings.reducedMotion) return;
+    this.#cued = looseVersusCues(result).map(({ name, at }) =>
+      this.time.delayedCall(at, () => void appSession().music?.playAnimationSound(name as AnimationSound)),
+    );
+  }
+
+  #loose(): boolean {
+    return this.#board()?.looseCardsShown?.() === true;
+  }
+
   #next(): void {
+    for (const timer of this.#cued.splice(0)) timer.remove();
     this.#read = null;
     const spot = this.#queue.shift();
     if (!spot) {
@@ -213,7 +230,10 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
     const startedAt = this.time.now;
     if (spot.kind === "versus" || spot.kind === "grid") {
       this.#playing = { timed: true, spot, startedAt, timing: TABLE_SCENE_TIMING };
-      if (spot.kind === "versus") appSession().music?.playEffect("versus-whoosh");
+      if (spot.kind === "versus") {
+        appSession().music?.playEffect("versus-whoosh");
+        this.#cueVersus(spot.result);
+      }
     } else {
       const timing = cardSpotlightTimingOf(spot, appSession().settings);
       this.#playing = { timed: false, spot, startedAt, timing };
@@ -321,7 +341,7 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
       // This device's own hero, not whoever must act: another seat's win goes to their hand, not "your hand" (#1017).
       const room = seatContext();
       const viewer = narrationViewer(room?.room ?? null, store.state.perspectiveId, room?.seatGame ?? false);
-      const layout = drawRpsVersus(this, { ...shared, spot, viewer });
+      const layout = drawRpsVersus(this, { ...shared, spot, viewer, loose: this.#loose() });
       if (__MC_TEST_HOOKS__)
         hooks.__mcRpsVersusDebug = { ...spot, chosenRect: layout.chosen, discardedRect: layout.discarded, hover };
     }
