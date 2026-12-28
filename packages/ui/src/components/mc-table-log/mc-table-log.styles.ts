@@ -251,7 +251,12 @@ export const McTableLogStyles = css`
     border: 2px solid var(--mc-line-ink);
     background: var(--mc-fill-card);
     color: var(--mc-text-ink);
-    font-size: 20px;
+    display: grid;
+    place-items: center;
+  }
+  .undo svg {
+    width: 20px;
+    height: 20px;
   }
   .sum {
     margin: 8px 0 6px 55px;

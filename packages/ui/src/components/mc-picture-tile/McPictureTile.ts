@@ -125,18 +125,19 @@ export class McPictureTile extends LitElement {
           ? `;border-radius:calc(${c}) / calc(${c} * ${aspect})`
           : `;border-radius:calc(${c} / ${aspect}) / calc(${c})`
         : "";
-    const at = objectPositionFor(subject, natural, { width: this.clientWidth || 1, height: this.clientHeight || 1 });
-    // A larger picture laid over the box by the same share of what it overflows: the same crop, closer. Laid out at its
-    // size rather than scaled up to it, which would draw a small picture's pixels large.
+    const box = { width: this.clientWidth || 1, height: this.clientHeight || 1 };
+    const at = objectPositionFor(subject, natural, box);
+    // Closer: the whole picture, larger than the box, hung so the same crop shows. Not `object-fit: cover`, which a
+    // browser draws from the cropped part alone, without smoothing it: a card scan at 44px then comes out as grain.
     const zoom = subject.zoom ?? 1;
-    const share = (point: number): number => -(zoom - 1) * point * 100;
-    const closer =
-      zoom === 1
-        ? ""
-        : `;position:absolute;width:${zoom * 100}%;height:${zoom * 100}%;left:${share(subject.x)}%;top:${share(subject.y)}%`;
+    const [left, top] = at.split(" ");
+    const wide = aspect > box.width / box.height;
+    const closer = `position:absolute;${wide ? "height" : "width"}:${zoom * 100}%;${wide ? "width" : "height"}:auto;max-width:none;left:${left};top:${top};transform:translate(-${left}, -${top})`;
     const imgStyle =
       fit === "cover"
-        ? `object-fit:cover;object-position:${at}${closer}`
+        ? zoom === 1
+          ? `object-fit:cover;object-position:${at}`
+          : closer
         : cut
           ? `object-fit:contain;--mc-picture-aspect:${aspect}`
           : "object-fit:contain";
@@ -158,7 +159,7 @@ export class McPictureTile extends LitElement {
                 if (retry !== undefined) this.#retried.delete(retry);
                 const img = event.target as HTMLImageElement;
                 if (
-                  (subject.centered || this.corners || this.cardId !== "") &&
+                  (subject.centered || zoom !== 1 || this.corners || this.cardId !== "") &&
                   !this.#sizes.has(src) &&
                   img.naturalWidth > 0
                 ) {
