@@ -27,6 +27,8 @@ const GAP = 8;
  * @attr wrap - As `mc-button`: a long word wraps onto a second line, shrinking a step before a third.
  * @attr hug - The button is as wide as its word (and glyph), never shrinking the word (a Back button).
  * @attr row - As `mc-button`: a row with `subtitle`, `subtitle-label` and a `chevron` (the glyph then hangs at its left).
+ * @attr steady - Keeps an open glyph's room once there has been a glyph, whether it is folded (a moving mouse) or gone
+ *   (a finger), so neither the word nor what stands beside the button ever moves under the pointer.
  * @prop glyph - `HintGlyph`, or null for none.
  * @fires mc-press - A tap on an enabled button (from the inner `mc-button`, re-raised unchanged).
  */
@@ -48,6 +50,7 @@ export class McHintButton extends LitElement {
     subtitle: { type: String },
     subtitleLabel: { type: Boolean, reflect: true, attribute: "subtitle-label" },
     chevron: { type: Boolean },
+    steady: { type: Boolean },
     glyph: { attribute: false },
   };
 
@@ -65,6 +68,7 @@ export class McHintButton extends LitElement {
   declare subtitle: string;
   declare subtitleLabel: boolean;
   declare chevron: boolean;
+  declare steady: boolean;
   declare glyph: HintGlyph | null;
 
   constructor() {
@@ -83,12 +87,12 @@ export class McHintButton extends LitElement {
     this.subtitle = "";
     this.subtitleLabel = false;
     this.chevron = false;
+    this.steady = false;
     this.glyph = null;
   }
 
   /** The room the glyph takes at the button's left edge, so the word centres in what is left. */
   #inset(glyph: HintGlyph): number {
-    if (!glyph.expanded) return 0;
     const { fullWidth } = layoutGlyph(glyph.specs, glyph.height);
     return Math.max(GLYPH_TAB_WIDTH, fullWidth) + GAP;
   }
@@ -99,8 +103,14 @@ export class McHintButton extends LitElement {
     onPress: () => this.dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true })),
   });
 
+  /** The room the last glyph took, which a `steady` button keeps. */
+  #held = 0;
+
   protected override updated(): void {
-    this.style.setProperty("--mc-label-inset", `${this.glyph ? this.#inset(this.glyph) : 0}px`);
+    if (this.glyph) this.#held = this.#inset(this.glyph);
+    else if (!this.steady) this.#held = 0;
+    const inset = this.steady || this.glyph?.expanded ? this.#held : 0;
+    this.style.setProperty("--mc-label-inset", `${inset}px`);
   }
 
   /** The host is not focusable itself: real focus goes to the inner `mc-button` (see `McButton.focus`). */

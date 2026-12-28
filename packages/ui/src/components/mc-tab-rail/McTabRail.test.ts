@@ -35,6 +35,26 @@ describe("mc-tab-rail", () => {
     expect([...rail.shadowRoot!.querySelectorAll(".badge")].map((b) => b.textContent)).toEqual(["9+"]);
   });
 
+  it("draws page tabs in the page look, with the same keys and presses", async () => {
+    const rail = await mount({
+      look: "page",
+      selected: "a",
+      tabs: [
+        { id: "a", label: "A" },
+        { id: "b", label: "B" },
+      ],
+    });
+    const cells = [...rail.shadowRoot!.querySelectorAll("mc-button")];
+    expect(cells.map((cell) => [cell.kind, cell.selected, cell.dataset.stop])).toEqual([
+      ["tab", true, "tab:a"],
+      ["tab", false, "tab:b"],
+    ]);
+    const seen: unknown[] = [];
+    rail.addEventListener("mc-activate", (event) => seen.push((event as CustomEvent).detail));
+    tap(cells[1]!);
+    expect(seen).toEqual([{ key: "tab:b", id: "b" }]);
+  });
+
   it("takes the chosen tab from the rail selected id as well", async () => {
     const rail = await mount({
       tabs: [

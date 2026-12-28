@@ -20,7 +20,7 @@ export const McSectionHeadingStyles = [
       font-family: var(--mc-font-display);
       letter-spacing: 2px;
       text-transform: uppercase;
-      font-size: 19px;
+      font-size: var(--mc-heading-size, 19px);
       line-height: 1.2;
       white-space: nowrap;
       overflow: hidden;

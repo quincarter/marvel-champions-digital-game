@@ -42,8 +42,6 @@ export interface PageInput {
   /** The chips are behind the Filters button (narrow, or a pad in use), and folded away now. */
   readonly behindButton: boolean;
   readonly folded: boolean;
-  /** What is typed in the search field now (its debounce lags behind the keys), or null. */
-  readonly typed: string | null;
   /** The focused shelf's paging glyphs (a pad only). */
   readonly paging: Pick<SeatsPageModel["roster"], "pagingHintShelf" | "pagingGlyphs">;
   /** The wide layout heading and key hints, asked for after the glyphs are reset. */
@@ -171,7 +169,6 @@ export function buildSeatsPage(input: PageInput): PageBuild {
       behindButton: input.behindButton,
       folded: input.folded,
       searchOpen: st.searchOpen,
-      typed: input.typed,
       tipAspect: st.tipAspect,
       heroArt: book.tileArt.choice,
       ...randomStateOf(st, options, seating, settings.randomHeroFrom),

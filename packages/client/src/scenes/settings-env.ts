@@ -69,12 +69,6 @@ export const steamDeckDetail = (): string => t("settings.steamDeck.detail");
 export const CONTROLS_ROW = "controls";
 export const controlsRowDetail = (): string => t("settings.controls.detail");
 
-/** The narrowest tab cell that still shows "Display" and "Sound" whole (#243). */
-const SOUND_TAB_MIN_CELL = 64;
-
-/** The width of the tab rail: the panel is at most 640px (`views/settings`), less its margins and its gutters. */
-const settingsTabsWidth = (screenWidth: number): number => Math.min(640, screenWidth - 32) - 32;
-
 /**
  * The size couch mode divides, from the real window (couch mode shrinks the game's own size, which must not hide the
  * row that undoes it): the fixed resolution when one is set, else the window.
@@ -177,8 +171,6 @@ export function settingsTabsFor(
     inspectCard: formFactorFor(width, height) === "phone",
     longPress: longPressRowShown(formFactorFor(width, height), globalThis.navigator?.maxTouchPoints ?? 0),
     gameVolume: followsWindowsMixer(),
-    // Sound's own tab only where six fit with their names whole; a phone keeps five, Sound under Display.
-    soundTab: settingsTabsWidth(width) / 6 >= SOUND_TAB_MIN_CELL,
     couchMode: couchModeShown(game, settings),
     desktopWindow: hasDesktopWindow(),
     discord: hasDesktopWindow(),

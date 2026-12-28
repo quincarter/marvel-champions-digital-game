@@ -16,6 +16,16 @@ export const McTabRailStyles = css`
     min-width: 0;
     min-height: var(--mc-tab-height, 0);
   }
+  :host([look="page"]) {
+    flex-wrap: nowrap;
+    gap: var(--mc-tab-gap, 6px);
+    background: none;
+    outline: none;
+  }
+  /* Never narrower than its word: the rail sets all the words smaller instead. */
+  :host([look="page"]) .cell {
+    flex: 1 0 auto;
+  }
   mc-button {
     width: 100%;
     height: 100%;

@@ -4,7 +4,8 @@ import { McOverlayPanelStyles } from "./mc-overlay-panel.styles.js";
 
 /**
  * # Overlay panel
- * The frame the menu screens (Settings, Controls, Unlocks, Save data) have over the screen under them: a 70% ink scrim, a
+ * The frame the menu screens (Settings, Controls, Unlocks, Save data) have over the screen under them. As it comes
+ * (Settings sets its own scrim and margin through the properties below, in `mc-settings-shell`): a 70% ink scrim, a
  * 16px margin all round and one ink panel with a 4px paper border, at most `max` px wide and centered. Put the screen's
  * bar and body in it; they stack top to bottom inside the border.
  *
@@ -17,6 +18,9 @@ import { McOverlayPanelStyles } from "./mc-overlay-panel.styles.js";
  * @attr max - The panel's widest, px (640).
  * @attr label - The screen's accessible name (its title, already translated). Give it one: a dialog with no name is unnamed.
  * @slot - The panel's content.
+ * @cssprop --mc-overlay-margin - The margin round the panel (16px; 0 fills the screen).
+ * @cssprop --mc-overlay-max - The panel's widest, in place of `max` (100% for a panel that fills any screen).
+ * @cssprop --mc-overlay-border - The paper border's width (4px).
  * @cssprop --mc-dialog-scrim - The scrim's strength as a percentage number (70).
  */
 export class McOverlayPanel extends LitElement {

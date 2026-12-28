@@ -118,6 +118,13 @@ describe("mc-seats-filters", () => {
     expect(seen).toEqual([{ type: "action", action: "random" }]);
   });
 
+  it("hands over the search field it draws, and none while the search is hidden", async () => {
+    const shown = await mount(model());
+    expect(shown.element.searchField?.tagName).toBe("MC-SEARCH-FIELD");
+    const hidden = await mount(model({ search: { visible: false, text: "", placeholder: "search heroes" } }));
+    expect(hidden.element.searchField).toBeNull();
+  });
+
   describe("an open aspect tip", () => {
     const tip = {
       aspect: "justice" as const,

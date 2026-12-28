@@ -1,1 +1,1 @@
-export type McButtonKind = "primary" | "secondary" | "quiet" | "onInk" | "rail";
+export type McButtonKind = "primary" | "secondary" | "quiet" | "onInk" | "rail" | "tab";
