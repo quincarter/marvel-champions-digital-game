@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { formFactorFor, isShortTable, rectsOverlap, type LayoutOptions, type Rect } from "../../view/layout.js";
 import { VILLAIN_SHORT_DOCK } from "../../view/loose-villain-panel-layout.js";
-import { openDockGrow, openDockHeight, villainBandOptions, villainDockWidthFor } from "../../view/villain-dock.js";
+import {
+  openDockGrow,
+  openDockHeight,
+  villainBandOptions,
+  villainDockWidthFor,
+  villainPresentationFor,
+} from "../../view/villain-dock.js";
 import { boardLayout } from "../board-layout.js";
 import { currentTableLayout, DEFAULT_TABLE_LAYOUT_ID, useTableLayout } from "../index.js";
 import { playmatLayout } from "./playmat-layout.js";
@@ -108,6 +114,53 @@ describe.each(DOCKED)("the dock opened for its details: %s", (_n, width, height)
       expect(rectsOverlap(at.tableWindow, at.zones.hand)).toBe(false);
       // Smaller than the short dock's, and still a card that can be read and pressed.
       expect(at.zones.me!.height).toBeGreaterThanOrEqual(80);
+    } finally {
+      useTableLayout(DEFAULT_TABLE_LAYOUT_ID, onPhone);
+    }
+  });
+});
+
+describe("a landscape table too narrow for the panel beside it", () => {
+  const presentation = (width: number, height: number, guided = false) =>
+    villainPresentationFor({ size: { width, height }, dockTable: true, recap: false, peeking: false, guided });
+
+  it.each([
+    [800, 620],
+    [940, 700],
+  ])("has the phase along its foot, with all the enemies' width kept, %ix%i", (width, height) => {
+    useTableLayout("playmat", playmat);
+    try {
+      const viewport: Rect = { x: 0, y: 0, width, height };
+      expect(presentation(width, height)).toBe("band");
+      expect(presentation(width, height, true)).toBe("full");
+      const at = boardLayout(viewport, { playerCount: 1, ...villainBandOptions(viewport, 0) });
+      expect(at.maxScroll).toBe(0);
+      expect(at.zones.enemies!.width).toBeGreaterThanOrEqual(200);
+      expect(at.zones.me!.height).toBeGreaterThanOrEqual(110);
+    } finally {
+      useTableLayout(DEFAULT_TABLE_LAYOUT_ID, onPhone);
+    }
+  });
+
+  it("gives a lesson the whole screen in a square window too", () => {
+    useTableLayout("playmat", playmat);
+    try {
+      expect(presentation(800, 800)).toBe("band");
+      expect(presentation(800, 800, true)).toBe("full");
+    } finally {
+      useTableLayout(DEFAULT_TABLE_LAYOUT_ID, onPhone);
+    }
+  });
+
+  it.each([
+    [1024, 768],
+    [1200, 751],
+    [1440, 900],
+  ])("keeps the panel at its side where the table has the room, %ix%i", (width, height) => {
+    useTableLayout("playmat", playmat);
+    try {
+      expect(presentation(width, height)).toBe("rail");
+      expect(presentation(width, height, true)).toBe("rail");
     } finally {
       useTableLayout(DEFAULT_TABLE_LAYOUT_ID, onPhone);
     }

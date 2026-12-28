@@ -30,6 +30,8 @@ export type MarkKind = "protect" | "campaign" | "countdown" | "villainSpot" | "y
 export interface CardMark {
   readonly kind: MarkKind;
   readonly words: string;
+  /** What a small tile says where `words` do not fit. */
+  readonly short?: string;
   /** `danger` is a count close to what it sets off; said in the words too, never by color alone. */
   readonly tone: "info" | "good" | "danger";
 }
@@ -113,7 +115,8 @@ export function looseMarks(state: GameState, deps: EngineDeps): LooseMarks {
     );
     if (campaign) {
       const words = counts ? t("board.mark.campaignLeft", { count: left }) : t("board.mark.campaign");
-      add(id, { kind: "campaign", words, tone: "info" });
+      const short = counts ? { short: t("board.mark.left", { count: left }) } : {};
+      add(id, { kind: "campaign", words, ...short, tone: "info" });
     }
     const counter = Object.entries(instance.counters).find(([name]) => name in COUNTDOWN_COUNTERS);
     const countdown = counter

@@ -7,10 +7,23 @@ import type { Ground } from "../../../view/scenery/bare-spot.js";
 import type { Rect } from "../../../view/layout.js";
 import { tableBox } from "../../../view/scenery/table-ground.js";
 import type { BoardScene } from "../../board.js";
-import { LASTING, PASSING_DEPTH } from "../passing.js";
+import { GROUND, LASTING, PASSING_DEPTH } from "../passing.js";
 import type { SceneryOverView } from "./table-scenery.js";
 
 const DRAWN: ReadonlySet<string> = new Set(["Text", "Image", "Sprite", "NineSlice"]);
+
+/**
+ * Where a picture shows: `getBounds` takes no notice of its crop, and a tile's art is cut from far more than the tile.
+ * A turned card's is rough: its press area counts too.
+ */
+function shownBounds(object: Phaser.GameObjects.Image): Rect {
+  const { x, y, width, height } = object.getBounds();
+  if (!object.isCropped) return { x, y, width, height };
+  const crop = (object as unknown as { readonly _crop: Rect })._crop;
+  const across = width / object.frame.realWidth;
+  const down = height / object.frame.realHeight;
+  return { x: x + crop.x * across, y: y + crop.y * down, width: crop.width * across, height: crop.height * down };
+}
 
 /**
  * The writing and pictures standing on the table. A card in flight, a damage number or a phase band passes over it and
@@ -24,8 +37,8 @@ export function drawnRects(scene: Phaser.Scene, viewport: Rect): Rect[] {
       if (!each.visible || each.alpha === 0) continue;
       if (each.depth >= PASSING_DEPTH && !each.getData?.(LASTING)) continue;
       if (each.list) walk(each.list);
-      else if (DRAWN.has(each.type)) {
-        const { x, y, width, height } = each.getBounds();
+      else if (DRAWN.has(each.type) && !each.getData?.(GROUND)) {
+        const { x, y, width, height } = shownBounds(each);
         // The felt itself and a full-screen wash are ground, not a thing standing on it.
         if (width * height < viewport.width * viewport.height * 0.4) found.push({ x, y, width, height });
       }

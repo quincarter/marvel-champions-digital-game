@@ -17,7 +17,7 @@ import {
 import { retaliateBadge } from "./combat-badges.js";
 import { engagedChipRows } from "./engaged-chips.js";
 import type { CardMark } from "./loose-marks.js";
-import type { TilePlate } from "./picture-tile.js";
+import { plateWidth, TILE_INSET, type TilePlate } from "./picture-tile.js";
 
 export type PlateTone = "ability" | "danger" | "good" | "note" | "keyword" | "icons" | PipStatus;
 
@@ -38,7 +38,7 @@ export interface PlateFacts {
   readonly refused: readonly string[];
   /** How the tile words a status in full; its initial is the short form. */
   readonly status: (status: PipStatus, count: number) => string;
-  readonly marks: readonly Pick<CardMark, "words" | "tone">[];
+  readonly marks: readonly Pick<CardMark, "words" | "short" | "tone">[];
   /**
    * Said right after the statuses: a villain of several's place in the order, a count toward a line, or the icons that
    * discard an attachment (in the icon font).
@@ -67,7 +67,10 @@ export function tilePlates(panel: CharacterPanel, facts: PlateFacts): readonly T
   };
   if (panel.defeat)
     add(t(panel.defeat === "sittingOut" ? "board.seat.sittingOutPanel" : "board.seat.defeatedPanel"), 0, "danger");
-  for (const mark of facts.marks) add(mark.words, 1, mark.tone === "info" ? "note" : mark.tone);
+  for (const { words, short, tone } of facts.marks) {
+    const whole = plateWidth(words) <= facts.width - (TILE_INSET + 1) * 2;
+    add(whole ? words : (short ?? words), 1, tone === "info" ? "note" : tone);
+  }
   for (const { status, count } of panel.statuses)
     plates.push({ words: facts.status(status, count), short: pipLabel({ status, count }), rank: 2, tone: status });
   for (const lead of facts.lead ?? []) add(lead.words, lead.rank ?? 3, lead.tone ?? "note");
