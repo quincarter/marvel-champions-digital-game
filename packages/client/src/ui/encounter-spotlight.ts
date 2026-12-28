@@ -23,8 +23,9 @@ import {
   type EncounterTiming,
 } from "../view/encounter-spotlight.js";
 import type { Rect } from "../view/layout.js";
+import { encounterSpotlightCues, playDueCues } from "../view/spotlight-motion.js";
 import { noteHoverCardId } from "./card-hover-preview.js";
-import { PAD_GLYPH_ROOM, type DrawnSpotlight } from "./boost-spotlight.js";
+import { PAD_GLYPH_ROOM, type DrawnSpotlight, type SpotlightSounds } from "./boost-spotlight.js";
 import {
   drawSpotlightCardSide,
   drawSpotlightInspect,
@@ -50,6 +51,8 @@ export interface EncounterSpotlightDraw {
   readonly onPress: () => void;
   /** The Inspect button under the card, once it is face up: opens the card's Inspect sheet. */
   readonly onInspect: () => void;
+  /** On a table of loose cards: the sounds of the motion, `sounded` keeping each to once over redraws. */
+  readonly motion?: SpotlightSounds;
 }
 
 const HEAD_HEIGHT = 44;
@@ -137,6 +140,8 @@ export function drawEncounterSpotlight(scene: Phaser.Scene, draw: EncounterSpotl
   const pose = (elapsed: number): void => {
     if (!root.scene) return;
     const f = encounterFrameAt(elapsed, timing, spotlight.faceUp);
+    if (draw.motion)
+      playDueCues(encounterSpotlightCues(timing, spotlight.faceUp), elapsed, draw.motion.sounded, draw.motion.play);
     wash.setAlpha(f.backdrop);
     const scale = (startScale + (1 - startScale) * f.travel) * f.cardScale;
     card

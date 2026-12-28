@@ -22,6 +22,8 @@ import { cardArt, drawArt } from "../../art/card-art.js";
 import { t } from "../../i18n/translate.js";
 import { appSession } from "../../session.js";
 import { accent, motion, signal, surface, typeRole } from "../../tokens.js";
+import { OpeningTurn, type OpeningWords } from "./opening-turn.js";
+import { markRenderDirty } from "../../ui/idle-render.js";
 import { cssOf, textStyle } from "../../ui/theme.js";
 import { onTap } from "../../ui/tap.js";
 import { SCENES } from "../keys.js";
@@ -35,6 +37,12 @@ const BANNER_MS = 3600;
 
 /** A band crossing the table: the phase/round band, or a hero's level-up band. */
 type WipeStyle = "phase" | "levelUp";
+
+/** A table of loose cards, for the first turn's stamp: its action buttons and what the stamp says. */
+export interface OpeningTable {
+  readonly buttons: readonly Phaser.GameObjects.GameObject[];
+  readonly words: OpeningWords;
+}
 
 /** One band on its way across the table (`#playWipe`). */
 interface WipeEntry {
@@ -413,6 +421,7 @@ export class BoardMotion {
 
   #wipeRunning(entry: WipeEntry | null): boolean {
     if (!entry) return false;
+    if (this.#opening && entry === this.#phaseTransition) return true;
     if (entry.deferred) return true; // Waiting for the table to be uncovered, still to play.
     const elapsed = this.#scene.time.now - entry.startedAt;
     if (elapsed < 0) return true; // Queued to start (the opening band's own delay, `wipeTimingFor`).
@@ -429,6 +438,11 @@ export class BoardMotion {
       deferred: entry.deferred,
       elapsedMs: this.#scene.time.now - entry.startedAt,
     };
+  }
+
+  /** Debug-only (`__mcBoardDebug.openingTurn`, e2e): the first turn's stamp is up. */
+  debugOpeningTurn(): boolean {
+    return this.#opening !== null;
   }
 
   /** Debug-only (`__mcBoardDebug.phaseBandLog`, e2e): every band queued so far, whether it was held behind an overlay
@@ -457,6 +471,8 @@ export class BoardMotion {
     this.loose.reset();
     this.#phaseTransition = null;
     this.#landed = false;
+    this.#opening?.remove();
+    this.#opening = null;
     this.#wipeStart?.remove();
     this.#wipeStart = null;
     this.#levelUp = null;
@@ -816,7 +832,7 @@ export class BoardMotion {
     const now = landedAt + (plan?.releaseAt ?? 0);
     this.#due = plan && plan.releaseAt > 0 ? now : null;
     if (game) this.#loss.land(events, game);
-    if (game) this.#tables.land(events, game);
+    if (game) this.#tables.land(events, game, plan?.flown);
     this.#beats = beatsFrom(untold)
       .filter((beat) => !plan?.burst.has(beat.anchor) && !plan?.flown.has(beat.anchor))
       .map((beat) => ({ beat, startedAt: now }));
@@ -877,6 +893,12 @@ export class BoardMotion {
     for (const tick of hpTicksFrom(untold)) this.#hpTicks.set(tick.instanceId, { tick, startedAt: now });
     for (const id of defeatFlashesFrom(untold)) this.#defeatFlashes.set(id, now);
     for (const tick of threatTicksFrom(untold)) this.#threatTicks.set(tick.schemeInstanceId, { tick, startedAt: now });
+  }
+
+  /** The villain phase's motion flies these cards itself. */
+  dropTravels(ids: ReadonlySet<InstanceId>): void {
+    this.#pendingMoves = this.#pendingMoves.filter((event) => event.type !== "cardMoved" || !ids.has(event.instanceId));
+    this.#travels = this.#travels.filter((entry) => !ids.has(entry.travel.instanceId));
   }
 
   /** The status pip/tag at `instanceId` for `status`, if it was just given and is still within its stamp window. */
@@ -1061,6 +1083,9 @@ export class BoardMotion {
     return { progress: clampedProgress(elapsed, PHASE_POP_MS), remainingMs: PHASE_POP_MS - elapsed };
   }
 
+  /** The first turn's stamp, while it plays on a table of loose cards. */
+  #opening: OpeningTurn | null = null;
+
   /**
    * The full-width band that wipes across the table when the phase or round
    * turns: a slide in, a hold, a slide out, all recomputed from the
@@ -1074,9 +1099,55 @@ export class BoardMotion {
    * information, drop the movement" rule every other motion in this file
    * follows.
    */
-  drawPhaseWipe(area: Rect, isCovered: () => boolean): void {
-    this.#playWipe("phase", area, isCovered);
+  drawPhaseWipe(area: Rect, isCovered: () => boolean, table?: OpeningTable): void {
+    // The new tables stamp the first turn instead of wiping a band across it.
+    if (table && this.#phaseTransition?.transition.opening) this.#playOpening(area, isCovered, table);
+    else {
+      // Changed to a table without one partway: the stamp is over.
+      this.#opening?.remove();
+      this.#opening = null;
+      this.#playWipe("phase", area, isCovered);
+    }
     this.#playWipe("levelUp", area, isCovered);
+  }
+
+  #playOpening(area: Rect, isCovered: () => boolean, table: OpeningTable): void {
+    const entry = this.#phaseTransition!;
+    const scene = this.#scene;
+    this.#wipeStart?.remove();
+    this.#wipeStart = null;
+    this.#opening?.remove();
+    if (isCovered()) {
+      // Held until the table is in sight, as a band is, so none of it is spent unseen.
+      entry.deferred = true;
+      entry.log.wasDeferred = true;
+      this.#wipeStart = scene.time.delayedCall(250, () => {
+        this.#wipeStart = null;
+        if (this.#phaseTransition === entry) this.#playOpening(area, isCovered, table);
+      });
+      return;
+    }
+    entry.deferred = false;
+    entry.log.played = true;
+    this.#opening ??= new OpeningTurn(motion.screenFadeMs, appSession().settings.reducedMotion);
+    this.#opening.draw(scene, area, table.buttons, table.words, () => this.skipOpening());
+  }
+
+  /** One frame of the first turn's stamp. */
+  update(delta: number): void {
+    if (!this.#opening || this.#phaseTransition?.deferred) return;
+    this.#opening.advance(delta);
+    markRenderDirty();
+    if (this.#opening.done) this.skipOpening();
+  }
+
+  /** Puts the first turn's opening in place at once. True where the press that asked is spent on that. */
+  skipOpening(): boolean {
+    if (!this.#opening) return false;
+    const holds = this.#opening.skip();
+    this.#opening = null;
+    this.#phaseTransition = null;
+    return holds;
   }
 
   /**
@@ -1299,7 +1370,10 @@ export class BoardMotion {
   startTravels(previous: BoardFrame, current: BoardFrame, layout: BoardLayout): void {
     // While the old table is still shown, what moved has nowhere new to land yet.
     if (this.#pendingMoves.length === 0 || this.loose.holding) return;
-    const events = this.#pendingMoves;
+    // A card picked and discarded has a longer way of its own on a table of loose cards.
+    const events = this.#pendingMoves.filter(
+      (event) => !(layout.looseCards && event.type === "cardMoved" && this.#tables.chosen.has(event.instanceId)),
+    );
     this.#pendingMoves = [];
 
     const perspectiveId = appSession().store.state.perspectiveId;

@@ -8,7 +8,7 @@
  * client-side sum is exactly how a UI starts disagreeing with the rules.
  */
 
-import { doublingOf, type DoublingFor } from "./hand-resources.js";
+import { multiplyingOf, type Multiplying } from "./hand-resources.js";
 import type { AbilityId, Aspect, AnyCard, ResourceIconType, StatStar } from "@mc/content";
 import { seatContext } from "./seat-context.js";
 import { seatResultLabel, seatResultOf } from "./team-outcome.js";
@@ -808,8 +808,8 @@ export interface HandCardView {
   readonly rulesText: string;
   /** The icons this card produces when spent as a resource. */
   readonly resourceIcons: readonly ResourceIconType[];
-  /** What its own text would double those for, and does not yet: "while paying for a Justice card" (The Power of Justice). */
-  readonly doublingFor: DoublingFor | null;
+  /** What its own text multiplies them by: "while paying for a Justice card" (The Power of Justice). */
+  readonly multiplying: Multiplying | null;
   /** The whole card scan; the hand draws it behind the frame. */
   readonly art: ArtSource | null;
   /** The printed face is sideways (a player side scheme): the hand draws it as a horizontal card. */
@@ -1127,7 +1127,7 @@ function encounterDeckTopView(state: GameState, deps: EngineDeps, deckId?: Encou
   };
 }
 
-function topOfDiscard(state: GameState, pile: readonly InstanceId[]): ArtSource | null {
+export function topOfDiscard(state: GameState, pile: readonly InstanceId[]): ArtSource | null {
   const top = pile[0];
   return top ? artFor(cardOf(state, top), { kind: "front" }) : null;
 }
@@ -2579,7 +2579,7 @@ export function handCardView(state: GameState, id: InstanceId, playerId: PlayerI
       countNote: null,
       rulesText: "",
       resourceIcons: [],
-      doublingFor: null,
+      multiplying: null,
       art: null,
       landscape: false,
       from: null,
@@ -2605,7 +2605,7 @@ export function handCardView(state: GameState, id: InstanceId, playerId: PlayerI
     // What it generates right now, not only printed icons: Band Together (`mts` 21018) prints none and generates a
     // [wild] per ally you control (docs/phase7-wave4.md §3.38).
     resourceIcons,
-    doublingFor: doublingOf(card, resourceIcons.length, deps),
+    multiplying: multiplyingOf(card, resourceIcons, deps),
     art: artFor(card, { kind: "front" }),
     landscape: isLandscapeType(card.type),
     from: null,

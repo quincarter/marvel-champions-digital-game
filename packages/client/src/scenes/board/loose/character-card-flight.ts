@@ -6,7 +6,7 @@ import type { CardSpot } from "../../../view/character-card.js";
 
 /** A character's card on its way out and back: a copy seen only past its side, and one seen anywhere. */
 export interface CardFlight {
-  /** `under`: still coming out from under its side, or going back. */
+  /** `under`: still coming out from under its side, or going back. `angle` in degrees. */
   place(
     at: { readonly x: number; readonly y: number },
     scale: number,

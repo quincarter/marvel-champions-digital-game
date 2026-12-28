@@ -280,6 +280,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
     openScenarioArea: () => {},
     deckLeftTabs: () => [],
     openDeckLeft: () => {},
+    opensTeammate: (open) => open(),
     inspectReference: () => {},
   };
 

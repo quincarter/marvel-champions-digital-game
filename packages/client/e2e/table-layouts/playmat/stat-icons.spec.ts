@@ -6,8 +6,8 @@ import { playFromHand } from "../../x-men-helpers.js";
 import { cardRect, cast, centre, laidOut, openGame } from "./helpers.js";
 import { icons, stageStats, type Icon } from "../stat-icons.js";
 
-/** The Power of Justice, Energy, Heroic Intuition (Justice, 2) and Emergency (Basic). */
-const HAND = ["01062", "01088", "01065", "01085"];
+/** The Power of Justice, Energy, Heroic Intuition (Justice, 2), Emergency (Basic) and Self Confidence. */
+const HAND = ["01062", "01088", "01065", "01085", "44025"];
 
 const within = (all: readonly Icon[], rect: Rect): string[] =>
   all
@@ -34,7 +34,7 @@ test("a changed stat in its own burst, and what each hand card pays", async ({ p
   const errors = trackPageErrors(page);
   await openGame(page);
   const hand = await stageStats(page, HAND, () => laidOut(page));
-  const [power, energy, intuition, emergency] = hand as [string, string, string, string];
+  const [power, energy, intuition, emergency, confidence] = hand as [string, string, string, string, string];
   const { villain } = await cast(page);
 
   // Rhino prints ATK 2 and SCH 1: only the ATK is drawn, a third of the way down his card's left side.
@@ -57,6 +57,8 @@ test("a changed stat in its own burst, and what each hand card pays", async ({ p
   expect(await worth(page, power, hand)).toEqual(["double/justice-x2", "resource/wild"]);
   expect(await worth(page, energy, hand)).toEqual(["resource/energy", "resource/energy"]);
   expect(await worth(page, emergency, hand)).toHaveLength(1);
+  // A hero with no damage: three of the one it prints.
+  expect(await worth(page, confidence, hand)).toEqual(["double/pool-x3", "resource/physical"]);
 
   // Toward a Justice card the double is there, so both resources are, and nothing is promised.
   await playFromHand(page, false, intuition, () =>

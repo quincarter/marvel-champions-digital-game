@@ -42,6 +42,8 @@ import { destroyChildren } from "../ui/destroy-children.js";
 import { syncSceneClock } from "../ui/scene-clock.js";
 import type { McButton } from "../ui/widgets.js";
 import { drawEncounterSpotlight, encounterSpotlightCardRect } from "../ui/encounter-spotlight.js";
+import { spotlightSounds } from "../audio/spotlight-sounds.js";
+import type { AnimationSound } from "../view/animation-sounds.js";
 import { drawRpsVersus } from "../ui/rps-versus.js";
 import { drawTicTacToePlaced } from "../ui/tic-tac-toe-placed.js";
 import type { SpotlightTiming } from "../view/boost-spotlight.js";
@@ -86,6 +88,8 @@ type Playing =
       readonly spot: CardSpotlight;
       readonly startedAt: number;
       readonly timing: CardSpotlightTiming;
+      /** The sounds it has made, on a table of loose cards (`view/spotlight-motion.ts`). */
+      readonly sounded: Set<AnimationSound>;
     }
   | {
       readonly timed: true;
@@ -96,6 +100,7 @@ type Playing =
 
 /** What the overlay needs of the Board under it. */
 interface TableUnder {
+  readonly looseCards: boolean;
   tableCardRect(id: string, stat?: "ATK" | "SCH"): Rect | null;
   tablePileRect(pile: "encounterDeck"): Rect | null;
   releaseOutcome(from: "turnBoostSpotlight"): void;
@@ -247,7 +252,7 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
       } else this.#cueLine();
     } else {
       const timing = cardSpotlightTimingOf(spot, appSession().settings);
-      this.#playing = { timed: false, spot, startedAt, timing };
+      this.#playing = { timed: false, spot, startedAt, timing, sounded: new Set() };
     }
     this.#cover();
     this.#arm();
@@ -417,6 +422,7 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
     const art = artFor(cardOf(game, spot.card), { kind: "front" });
     const name = cardName(game, spot.card);
     const elapsedMs = this.time.now - startedAt;
+    const motion = spotlightSounds(board?.looseCards, playing.sounded);
     if (spot.kind === "boost")
       inspect = drawBoostSpotlight(this, {
         spotlight: spot,
@@ -428,6 +434,7 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
         timing: timing as SpotlightTiming,
         onContinue: () => this.#continue(),
         onInspect: () => this.#inspect(),
+        ...motion,
       }).inspect;
     else
       inspect = drawEncounterSpotlight(this, {
@@ -442,6 +449,7 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
         timing: timing as EncounterTiming,
         onPress: () => this.#continue(),
         onInspect: () => this.#inspect(),
+        ...motion,
       }).inspect;
     this.#hover?.onDraw();
   }

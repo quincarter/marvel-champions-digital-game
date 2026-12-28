@@ -54,6 +54,8 @@ export interface PhaseTransition {
   /** The round the table is now on, only when this transition is the one that turned it (crossing into the player phase). Null crossing into the villain phase, which never changes the round. */
   readonly round: number | null;
   readonly caption: string;
+  /** The game's very first turn, straight out of setup. */
+  readonly opening?: boolean;
 }
 
 function captionFor(to: "player" | "villain", round: number | null): string {
@@ -81,7 +83,7 @@ export function phaseTransitionFrom(events: readonly GameEvent[]): PhaseTransiti
   // The `find` predicate above already restricted `to.phase` to these two; TS can't carry that narrowing through
   // the `Extract<..., "stepChanged">` type guard, so it's restated here rather than widened back to `GameStep["phase"]`.
   const to: "player" | "villain" = crossing.to.phase === "villain" ? "villain" : "player";
-  return { to, round, caption: captionFor(to, round) };
+  return { to, round, caption: captionFor(to, round), ...(crossing.from.phase === "setup" ? { opening: true } : {}) };
 }
 
 export type WipeStage = "in" | "hold" | "out";

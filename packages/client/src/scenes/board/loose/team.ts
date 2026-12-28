@@ -221,7 +221,7 @@ function drawTag(
   ctx.frame.hitRects.set(id, tag);
   const look = (): void => {
     if (store.state.peekSeat !== null && store.state.perspectiveId === seat.playerId) store.endSeatPeek();
-    else store.peekAtSeat(seat.playerId);
+    else ctx.opensTeammate(() => store.peekAtSeat(seat.playerId));
   };
   ctx.makeTapTarget(tag, id, () => (views ? look() : ctx.inspect(id)));
   for (const { rect: at, id: card } of pictures) {
