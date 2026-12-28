@@ -295,9 +295,11 @@ export function heldBarStop(
 ): FocusTarget | null {
   if (focus?.kind !== "bar" || held?.index !== focus.index) return focus;
   const now = stops[focus.index];
-  if (now ? now.key === held.key : held.key === undefined) return focus;
+  if (now && now.key === held.key) return focus;
   const index = held.key === undefined ? -1 : stops.findIndex((stop) => stop.key === held.key);
-  return index < 0 ? null : { kind: "bar", index };
+  if (index >= 0) return { kind: "bar", index };
+  // Past the end no button takes the next press, and the table can still find the stop's card (`#barStopCard`).
+  return now ? null : focus;
 }
 
 /** True when two focus targets name the same thing, so focus survives a redraw. */
