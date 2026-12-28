@@ -186,6 +186,7 @@ const checkRead = (code: string, english: string, spanish: string): void => {
  * - 60069 Raising the Stakes: "Otherwise, shuffle this card" reads "De no ser posible" (if that is not possible), so a
  *   nonlethal attack would seem to keep the card in play; also "atque" for "ataque" (issue #995, Codex review).
  * - 16107a "I Take What is Mine!": a doubled full stop.
+ * - 21142 Gjallerbru: a misspelling ("Salón" on the Spanish scan).
  * - 27087b Maze of Mirrors, 27088a: misspellings; 45062a: "Reveal the Gene Pool side scheme" in English word order.
  */
 const SPANISH_TEXT_CORRECTIONS: readonly (readonly [string, string, string])[] = [
@@ -199,6 +200,7 @@ const SPANISH_TEXT_CORRECTIONS: readonly (readonly [string, string, string])[] =
   ["60069", "Si este atque derrota", "Si este ataque derrota"],
   ["60069", "De no ser posible, devuelve esta carta", "En caso contrario, devuelve esta carta"],
   ["16107a", "boca abajo..", "boca abajo."],
+  ["21142", "Saón de Nastrond", "Salón de Nastrond"],
   ["27087b", "efrentado", "enfrentado"],
   ["27088a", "oblligada", "obligada"],
   ["45062a", "Muestra Acervo genético Plan secundario", "muestra el Plan secundario Acervo genético"],

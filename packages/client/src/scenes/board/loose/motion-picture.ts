@@ -182,8 +182,10 @@ export class MotionPictures {
 
   #captureNew(): string | null {
     for (const object of this.#still) this.#paint(object);
-    this.#shown = this.#showing();
+    const showing = this.#showing();
     const next = this.#capture(this.#still);
+    // One that could not be taken is not tried again until what shows changes.
+    this.#shown = showing;
     for (const object of this.#still) this.#unpaint(object);
     return next;
   }

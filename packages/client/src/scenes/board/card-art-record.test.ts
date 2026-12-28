@@ -39,6 +39,7 @@ vi.mock("../../ui/widgets.js", () => ({
 }));
 vi.mock("../../art/card-art.js", () => ({ drawArt: () => null, cardArt: () => ({}), artKeyFor: () => "" }));
 vi.mock("../../ui/rex.js", () => ({ setMask: () => undefined, rexUI: {} }));
+vi.mock("../../session.js", () => ({ appSession: () => ({ store: { state: { game: null } } }) }));
 
 /** The table, with only what the painters read of it; everything else answers nothing. */
 function table() {

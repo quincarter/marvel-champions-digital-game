@@ -6,12 +6,14 @@
 
 import { ownArt } from "../../card-lift.js";
 import type { InstanceId } from "@mc/engine";
+import { appSession } from "../../../../session.js";
 import { accent, statHue, surface } from "../../../../tokens.js";
 import { fillCardShape } from "../../../../ui/card-frame.js";
 import { pipLabel, type CharacterPanel } from "../../../../view/board-model.js";
 import { consequentialMarks } from "../../../../view/combat-badges.js";
 import type { Rect } from "../../../../view/layout.js";
 import { pictureTilePlan, tagRoomOf, type PictureTilePlan } from "../../../../view/picture-tile.js";
+import { shownName } from "../../../../view/shown-name.js";
 import { tilePlates, type PlateFacts, type TonedPlate } from "../../../../view/tile-plates.js";
 import {
   BADGE_STAT,
@@ -83,6 +85,7 @@ export function drawPictureTile(
     }),
     ...attachedPlates(ctx, attached),
   ];
+  const name = shownName(appSession().store.state.game, id, panel.name);
   const plan = pictureTilePlan({
     rect,
     stats,
@@ -92,7 +95,7 @@ export function drawPictureTile(
     counters: panel.counters.length,
     attachments: attached.length,
     plates,
-    name: panel.name,
+    name,
   });
 
   ctx.frame.tagRooms.set(id, tagRoomOf(rect, plan, options.keep));
@@ -100,7 +103,7 @@ export function drawPictureTile(
   const idleUse = usable && controller.selection.kind === "idle";
   drawTileGround(ctx, rect, id, panel.art, dim, { hero, usable: idleUse, shadeFrom: plan.name.rect.y });
   if (options.losing) scene.add.graphics().fillStyle(accent.heroRed.hex, dim).fillRect(rect.x, rect.y, 5, rect.height);
-  drawTileName(scene, plan.name, panel.name, hero, dim);
+  drawTileName(scene, plan.name, name, hero, dim);
   if (plan.bar) drawHealthBar(ctx, plan.bar, panel, dim);
   plan.stats.forEach((at, index) => {
     const { label, value, extra } = stats[index]!;
