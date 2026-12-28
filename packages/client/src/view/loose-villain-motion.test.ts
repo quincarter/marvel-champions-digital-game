@@ -15,6 +15,7 @@ import {
   DEFEAT_AFTER_HIT_MS,
   DEFEAT_LEAST_MS,
   boostsBetween,
+  readRemaining,
   leftBetween,
   liftAfterHits,
   motionStep,
@@ -24,6 +25,7 @@ import {
   type VillainBeatLike,
   type VillainMotionInput,
 } from "./loose-villain-motion.js";
+import { NUMBER_POP_MS } from "./number-pop.js";
 import { DEFEND_AIM_AT, defenseBetween, hushedPlan, tintedStatus } from "./loose-villain-motion.js";
 import { tableAt } from "./villain-replay.js";
 import { appendWalkthrough, emptyWalkthrough, type Walkthrough } from "./villain-walkthrough.js";
@@ -469,5 +471,17 @@ describe("a defense played as a card", () => {
   it("still has the aim line, where a declared defender has drawn it already", () => {
     expect(defended(true)).toBeUndefined();
     expect(defended(false)).toBe(true);
+  });
+});
+
+describe("how long the phase stays open for a blow", () => {
+  it("waits for the hit and its number, past Fast's beat", () => {
+    const plan = planVillainMotion(input({}))!;
+    expect(readRemaining(plan, 320)).toBe(LUNGE_HIT_MS + NUMBER_POP_MS - 320);
+    expect(readRemaining(plan, plan.endAt)).toBe(0);
+  });
+
+  it("waits for nothing under reduced motion", () => {
+    expect(readRemaining(planVillainMotion(input({ still: true }))!, 0)).toBe(0);
   });
 });

@@ -7211,6 +7211,11 @@ export class BoardScene extends Phaser.Scene {
     return Math.max(this.#villainMotion?.wordRemaining ?? 0, this.#villainMotion?.strikeRemaining ?? 0);
   }
 
+  /** How long until the last blow and its numbers have been seen; 0 where nothing moves. */
+  get villainReadRemaining(): number {
+    return Math.max(this.villainWordRemaining, this.#villainMotion?.readRemaining ?? 0);
+  }
+
   /** A step's motion, taken before `setVillainReplay` draws the table it lands on. */
   landVillainMotion(plan: VillainMotionPlan): void {
     if (!this.#layout?.looseCards || !this.#villainMotion) return;

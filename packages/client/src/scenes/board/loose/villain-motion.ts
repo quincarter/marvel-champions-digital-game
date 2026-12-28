@@ -37,6 +37,7 @@ import {
   DISCARD_MS,
   hushedPlan,
   liftAfterHits,
+  readRemaining,
   tintedStatus,
   type Hush,
   burstY,
@@ -190,6 +191,12 @@ export class VillainMotion {
           ),
     );
     return Math.max(0, ...left);
+  }
+
+  /** What is left to see of a blow: the phase does not close over it. */
+  get readRemaining(): number {
+    const now = this.#scene.time.now;
+    return Math.max(0, ...this.#running.map((running) => readRemaining(running.plan, now - running.startedAt)));
   }
 
   get running(): boolean {

@@ -1856,7 +1856,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         const hold = reducedMotion
           ? VILLAIN_RECAP_PAUSE_MS
           : villainBeatIntervalMs(appSession().settings.villainBeatSpeed);
-        this.#closeTimer ??= this.time.delayedCall(hold, () => this.#close());
+        this.#closeAfter(hold);
       } else {
         this.#closeTimer?.remove();
         this.#closeTimer = null;
@@ -1886,11 +1886,21 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     // the replay stepping on under it, or ending with Start player phase still on screen.
     const closes = !reducedMotion || activeReplay() !== null;
     if (closes && delay !== null && readyToAutoClose(this.#walkthrough.complete, this.#revealed, total)) {
-      this.#closeTimer ??= this.time.delayedCall(delay, () => this.#close());
+      this.#closeAfter(delay);
     } else {
       this.#closeTimer?.remove();
       this.#closeTimer = null;
     }
+  }
+
+  /** Closes after `delay`, and never over a blow still landing on the table or a number still being read. */
+  #closeAfter(delay: number): void {
+    this.#closeTimer ??= this.time.delayedCall(delay, () => {
+      const wait = this.#boardScene()?.villainReadRemaining ?? 0;
+      this.#closeTimer = null;
+      if (wait > 0) this.#closeAfter(wait);
+      else this.#close();
+    });
   }
 
   /**

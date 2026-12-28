@@ -337,6 +337,16 @@ export function planVillainMotion(input: VillainMotionInput): VillainMotionPlan 
   };
 }
 
+/** How long, `elapsed` ms in, until the blow has landed and what it says and does has been seen. */
+export function readRemaining(plan: VillainMotionPlan, elapsed: number): number {
+  if (plan.still) return 0;
+  const ends = plan.acts.flatMap((act) => {
+    if (act.kind === "lunge") return [act.hit];
+    return act.kind === "burst" || act.kind === "defeat" || act.kind === "defend" ? [act.end] : [];
+  });
+  return Math.max(0, ...ends.map((end) => end - elapsed));
+}
+
 /**
  * `plan` while an earlier lunge has `remaining` ms still to strike: what it says over the cards waits for the strike, as
  * the table does (an overkill or a retaliate told at Fast, before the blow has landed).
