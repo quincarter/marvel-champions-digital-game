@@ -1465,6 +1465,10 @@ export class BoardScene extends Phaser.Scene {
       // With one layout there is nothing to open, and View under a trigger is the recap and the log, as it is alone.
       onLayerView: (layer) => {
         if (this.#swap.press()) return true;
+        if (this.#aim?.live) {
+          this.#aim.cancel();
+          return true;
+        }
         if (layerActionOf(layer, GAMEPAD_BUTTON.view) !== "tableView" || !tableViewOffered()) return false;
         appSession().store.cancelSeatTake();
         this.#openTableView();
@@ -1485,6 +1489,7 @@ export class BoardScene extends Phaser.Scene {
       onBumper: (bumper) => this.#hints.setBumper(bumper),
       onBumperPick: (bumper, index) => {
         if (this.#swap.press()) return;
+        if (this.#aim?.live) return this.#aim.cancel();
         if (this.#controller.pickIds() !== null) {
           appSession().store.cancelSeatTake();
           const slot = padPickSlotOf(bumper, index);

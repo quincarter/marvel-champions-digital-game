@@ -13,7 +13,7 @@ export const inputSignature = ({ mode, pad }: Pick<InputModeState, "mode" | "pad
 
 /**
  * How a drawer reads the focused card: it names the cards it lays out differently when one of them is focused, which
- * marks them (`BoardFrame.focusBound`), and hears which is. The only other way to the focus from a draw is
+ * marks them (`BoardFrame.focusBound`), and hears which is. A draw has no other way to the focus than this and
  * `greyedReader`.
  */
 export const focusReader =
