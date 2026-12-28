@@ -3874,7 +3874,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       const seat = row.seat;
       const isYou = seat.playerId === viewer;
       const heading = row.targeted ? t("villainPhase.targeted") : isYou ? t("villainRecap.you") : null;
-      label(
+      const named = label(
         this,
         rect.x + 8,
         y + 4,
@@ -3883,6 +3883,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         surface.ink.hex,
         row.targeted ? accent.heroRed.hex : ink.secondary,
       );
+      fitText(named, rect.width - 16, typeRole.label.size);
 
       if (seat.eliminated) {
         label(
