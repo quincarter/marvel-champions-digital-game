@@ -28,6 +28,7 @@ const app = vi.hoisted(() => ({
   sides: null as unknown,
   side: null as null | { type: string; active: boolean; alpha: number; x: number; y: number },
   left: 0,
+  hoverResets: 0,
   settled: 0,
   groundMs: 0,
   groundPose: vi.fn(),
@@ -103,7 +104,10 @@ vi.mock("../setup-panels.js", () => ({
 }));
 vi.mock("../board/first-player-token.js", () => ({ boardTokenSize: () => 1, boardTokenSpot: () => ({ x: 0, y: 0 }) }));
 vi.mock("../board/context.js", () => ({ pileKey: (kind: string, id: string) => `${kind}:${id}` }));
-vi.mock("../../ui/card-hover-preview.js", () => ({ noteHoverCard: () => {}, resetHoverCards: () => {} }));
+vi.mock("../../ui/card-hover-preview.js", () => ({
+  noteHoverCard: () => {},
+  resetHoverCards: () => void app.hoverResets++,
+}));
 vi.mock("../../ui/first-player-token.js", () => ({
   ensureFirstPlayerTokenTexture: () => {},
   FirstPlayerTokenView: class {},
@@ -216,6 +220,7 @@ beforeEach(() => {
   app.sides = null;
   app.left = 0;
   app.settled = 0;
+  app.hoverResets = 0;
   app.groundMs = 0;
   app.groundPose.mockClear();
   app.state.version = 0;
@@ -231,6 +236,17 @@ describe("the table as it is set", () => {
     made.finish();
     expect(made.busy).toBe(false);
     expect(app.settled).toBe(1);
+  });
+
+  it("lets a mouse open no card that lies under the log", async () => {
+    const made = await table("p1");
+    draw(made);
+    made.finish();
+    draw(made);
+    expect(app.hoverResets).toBe(0);
+    made.toggleDetails();
+    draw(made);
+    expect(app.hoverResets).toBe(1);
   });
 
   it("plays its last motion when setup ends and only then leaves for the Board", async () => {

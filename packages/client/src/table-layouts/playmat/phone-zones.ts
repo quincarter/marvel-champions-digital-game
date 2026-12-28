@@ -43,7 +43,7 @@ const TABLE_FLOOR = { upright: 400, sideways: 216 } as const;
  * the minions' health out of sight.
  */
 const SQUEEZED_FLOOR = { upright: 290, sideways: 158 } as const;
-/** The hand under a villain phase opened for more, down to its cards' names: the table over it keeps its rows. */
+/** The least of the hand under a villain phase, down to its cards' names, where the table over it needs the room. */
 const HAND_LEAST = 30;
 
 /** `usual`, or as much less as a villain phase along the foot needs for the table to stay whole over the hand. */

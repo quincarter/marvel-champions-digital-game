@@ -87,7 +87,8 @@ default and the fallback for a saved choice that is gone or cannot be loaded.
   (`scenes/board/zone-drawers.ts`), `LOOSE_DRAWERS` (`loose/index.ts`) or `TILE_DRAWERS` (`loose/tiles/index.ts`), each
   built on the one before. `cardGroups` is how a crowded row's closed stacks fan out, `sides` splits the table between
   the villain and the player, and `prompt` is where a question shows.
-- **What a layout can do** beyond placing zones is optional: `villainPhase` says where that phase docks, `prepare` and
+- **What a layout can do** beyond placing zones is optional: `drawGround` paints its mat or scenery and `enter` plays
+  its way in on a switch, `villainPhase` says where that phase docks, `prepare` and
   `setTable` set a game up on the layout's own table instead of the setup screen, and `leave` frees what its ground
   holds.
 - **The list drives Table view,** where a player picks a layout: the button on the table, the Pause row, the section in

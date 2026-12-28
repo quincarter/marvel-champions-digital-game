@@ -102,6 +102,19 @@ describe.each([
   });
 });
 
+it.each([
+  [667, 331],
+  [740, 310],
+])("still opens for more on a phone as low as %i by %i", (width, height) => {
+  const viewport: Rect = { x: 0, y: 0, width, height };
+  useTableLayout("playmat", playmat);
+  try {
+    expect(villainBandOptions(viewport, openDockGrow(viewport)).villainFoot).toBeGreaterThanOrEqual(120);
+  } finally {
+    useTableLayout(DEFAULT_TABLE_LAYOUT_ID, onPhone);
+  }
+});
+
 const SHORT = [
   ["a TV in couch mode at 200%", 960, 540],
   ["a TV in couch mode at a saved 300%", 889, 500],

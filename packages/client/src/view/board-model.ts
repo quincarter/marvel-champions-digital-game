@@ -1967,9 +1967,9 @@ export function deckAspects(state: GameState, playerId: PlayerId): readonly Aspe
 const aspectLabel = (aspect: Aspect): string => aspectName(aspect, languageNow());
 
 /**
- * The lettering on a status's corner pip: its initial in the player's language, and the stacked count after it ("T2", "E4"). Exposed always
- * shows its count, since the pile is the number the table reads off the card ("E1"); the other statuses show one only
- * when they stack (#1135 item 5).
+ * The lettering on a status's corner pip: its initial in the player's language, and the stacked count after it ("T2",
+ * "E4"). Exposed always shows its count, since the pile is the number the table reads off the card ("E1"); the other
+ * statuses show one only when they stack (#1135 item 5).
  */
 export function pipLabel(pip: { readonly status: PipStatus; readonly count: number }): string {
   const initial = t(`choice.status.${pip.status}`).charAt(0).toUpperCase();

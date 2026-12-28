@@ -1059,7 +1059,8 @@ function drawCardShapedPanel(
   const planStrips = (listed: CharacterPanel["attachments"]) => {
     const strips: Strip[] = [];
     let droppedTag: string | null = null;
-    if (panel.ownerName && rect.height >= 40) strips.push({ text: `from ${panel.ownerName}`, tone: "note" });
+    if (panel.ownerName && rect.height >= 40)
+      strips.push({ text: t("board.note.from", { name: panel.ownerName }), tone: "note" });
     // A Labor card: an encounter card a player owns, so the table says whose deck it came from.
     if (panel.ownedBy && rect.height >= 40) strips.push({ text: panel.ownedBy, tone: "note" });
     if (panel.countNote && rect.height >= 40) strips.push({ text: panel.countNote, tone: "note" });

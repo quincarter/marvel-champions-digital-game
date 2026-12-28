@@ -139,7 +139,7 @@ export function dockSteps(
 /** Narrower than this the controls fold behind one button, and what is asked stands over its answers. */
 const DOCK_NARROW = 600;
 /** Lower than this the row of steps gives its line to the cards. */
-const DOCK_LOW = 140;
+const DOCK_LOW = 130;
 /** Narrower than this an answer has no room for its card's picture. */
 export const TILE_PICTURED = 104;
 /** The least height of an answer that has a line to itself. */

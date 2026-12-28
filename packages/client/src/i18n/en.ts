@@ -2221,6 +2221,7 @@ export const en = {
   "board.note.boost": "boost ×{count}",
   "board.note.boostHidden": "boost ?? ×{count}",
   "board.note.from": "from {name}",
+  "board.note.hpUnit": "HP",
   "board.note.hp": "HP {current}/{max}",
   "board.note.formActive": "ACTIVE",
   "board.note.flipsTo": "FLIPS TO {name}",

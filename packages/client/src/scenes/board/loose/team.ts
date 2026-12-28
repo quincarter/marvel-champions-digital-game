@@ -526,7 +526,7 @@ function drawHp(ctx: BoardDrawContext, at: Rect, seat: SeatRow, dim: number): vo
   }
   // "HP" goes under the number where both have room, as on a standing tag; else beside it.
   const two = at.height >= 32;
-  const words = hp ? `${hp.current}/${hp.max}${two ? "" : " HP"}` : "—";
+  const words = hp ? `${hp.current}/${hp.max}${two ? "" : ` ${t("board.note.hpUnit")}`}` : "—";
   const number = scene.add
     .text(at.x + at.width / 2, two ? at.y + 13 : middle, words, textStyle(typeRole.statSmall, LIGHT, dim))
     .setOrigin(0.5);
@@ -538,7 +538,7 @@ function drawHp(ctx: BoardDrawContext, at: Rect, seat: SeatRow, dim: number): vo
   if (hp && number.text.endsWith("…")) fitText(number.setText(String(hp.current)), at.width - 6, size);
   if (two)
     scene.add
-      .text(at.x + at.width / 2, at.y + at.height - 5, "HP", textStyle(typeRole.label, LIGHT, dim))
+      .text(at.x + at.width / 2, at.y + at.height - 5, t("board.note.hpUnit"), textStyle(typeRole.label, LIGHT, dim))
       .setOrigin(0.5)
       .setFontSize(9);
 }
