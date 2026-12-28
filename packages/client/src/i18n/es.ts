@@ -3828,6 +3828,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.notOffered.title": "Explicar habilidades no ofrecidas",
   "settings.notOffered.detail":
     "La primera vez que no se pueda usar la interrupción o respuesta de una carta (sin objetivo, o con un coste que no puedes pagar), explica por qué. El registro siempre lo dice.",
+  "settings.handCardNotes.title": "Notas en las cartas de la mano",
+  "settings.handCardNotes.detail":
+    "Dice en una carta de tu mano por qué no puedes jugarla ahora. Sin las notas, sigue más oscura e Inspeccionar lo explica.",
   "settings.battleBanter.title": "Pullas en combate",
   "settings.battleBanter.detail":
     "El villano y tus héroes se lanzan frases según cambia el combate. La historia de la campaña se ve igual.",
