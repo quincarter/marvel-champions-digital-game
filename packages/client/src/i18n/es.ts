@@ -3248,6 +3248,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "board.bar.xMax": "No puedes pagar más de X = {max}",
   "board.bar.paidOf": "{paid} de {total} pagados",
   "board.bar.tapGlowing": "Toca las cartas brillantes.",
+  "board.bar.morePayers": "más",
   "board.bar.readyFor": "{what}: listo.",
   "board.bar.markOnTop": "▲ queda encima de tu pila de descartes.",
   "board.bar.markUnder": "▼ queda justo debajo de {name} en tu pila de descartes.",

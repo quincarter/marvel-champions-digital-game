@@ -127,3 +127,98 @@ export async function ringStaysOnThePayer(page: Page, keepLayout: (page: Page) =
   }
   expect(errors).toEqual([]);
 }
+
+const payerStops = (page: Page) =>
+  page.evaluate(() =>
+    (window as unknown as { __mcBoardDebug: { allFocusRects(): [string, Rect][] } }).__mcBoardDebug
+      .allFocusRects()
+      .map(([key]) => key)
+      .filter((key) => key.startsWith("payer:")),
+  );
+
+const centreOf = (rect: Rect) => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
+
+/**
+ * A row too short for every payer keeps the hero and ends in a tile that brings the others, by finger or mouse, and by
+ * the keyboard. A swipe that lifts over the tile turns nothing. Web-Shooter's payment has six cards that can pay.
+ */
+export async function shortRowBringsTheRest(page: Page, keepLayout: (page: Page) => Promise<unknown>, phone: boolean) {
+  const errors = trackPageErrors(page);
+  const { card, identity } = await payForWebShooter(page, keepLayout, phone);
+  const hero = `payer:${identity}`;
+  const screen = page.viewportSize()!;
+  const at = async (key: string): Promise<Rect> => {
+    const rect = await waitFor(() => focusRect(page, key), key);
+    expect(rect.x, `${key} on screen`).toBeGreaterThanOrEqual(0);
+    expect(rect.x + rect.width, `${key} on screen`).toBeLessThanOrEqual(screen.width);
+    expect(rect.y + rect.height, `${key} on screen`).toBeLessThanOrEqual(screen.height);
+    for (const button of ["payment:pay", "payment:cancel"]) {
+      const other = await focusRect(page, button);
+      // Pay is not drawn on a phone until the cost is met, and a payer may itself be the box's first bar stop.
+      if (other && !(other.x === rect.x && other.y === rect.y))
+        expect(apart(rect, other), `${key} clear of ${button}`).toBe(true);
+    }
+    return rect;
+  };
+  const tap = async (key: string) => {
+    const { x, y } = centreOf(await at(key));
+    await press(page, phone, x, y);
+    await settle(page);
+  };
+  await tap(hero);
+  expect(await spentSources(page), "the hero's own resource is picked").toEqual([identity]);
+
+  const first = await payerStops(page);
+  expect(first, "more can pay than the row has places for").toContain("payer:more");
+  {
+    const seen = new Set(first);
+    let shown = first;
+    for (let turn = 0; turn < 5; turn += 1) {
+      const was = shown.join();
+      await tap("payer:more");
+      shown = await waitFor(async () => {
+        const now = await payerStops(page);
+        return now.join() === was ? null : now;
+      }, "the row to turn");
+      expect(shown, "the hero stays").toContain(`payer:${identity}`);
+      for (const key of shown) seen.add(key);
+    }
+    const sources = await page.evaluate(() =>
+      (window as unknown as { __mcBoardDebug: { paymentView(): { sources: { optionId: string }[] } } }).__mcBoardDebug
+        .paymentView()
+        .sources.map((source) => `payer:${source.optionId}`),
+    );
+    for (const key of sources) expect([...seen], "every payer is reached").toContain(key);
+
+    const before = await payerStops(page);
+    const more = centreOf(await at("payer:more"));
+    if (phone) {
+      // A swipe that comes from the hand and lifts over the tile turns nothing.
+      const [spare] = (await gameFacts<string[]>(page, "(s) => s.game.players[0].hand")).filter((id) => id !== card);
+      const lies = (await focusRect(page, `card:${spare}`))!;
+      const from = { x: lies.x + 12, y: lies.y + lies.height / 2 };
+      const finger = await pointer(page, true);
+      await finger.down(from);
+      await finger.move({ x: from.x + 60, y: from.y });
+      for (let step = 1; step <= 8; step++)
+        await finger.move({
+          x: from.x + 60 + ((more.x - from.x - 60) * step) / 8,
+          y: from.y + ((more.y - from.y) * step) / 8,
+        });
+      await finger.up();
+      await settle(page);
+      expect(await payerStops(page), "nothing turned by a swipe").toEqual(before);
+    }
+    const ringed = async () => {
+      const ring = await focusRect(page, await focusedKey(page));
+      const tile = await at("payer:more");
+      return ring !== null && ring.x === tile.x && ring.y === tile.y;
+    };
+    for (let step = 0; step < 30 && !(await ringed()); step++) await pressKey(page, "Tab");
+    expect(await ringed(), "the keyboard reaches the tile").toBe(true);
+    await pressKey(page, "Enter");
+    await settle(page);
+    expect(await payerStops(page), "Enter turns the row too").not.toEqual(before);
+  }
+  expect(errors).toEqual([]);
+}

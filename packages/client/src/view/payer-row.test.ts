@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PaymentSourceView } from "./payment-model.js";
-import { fromHand, payerNote, payerOrder, payerRow, payersBesideWords, payersInRow, payersOf } from "./payer-row.js";
+import { fromHand, payerNote, payerOrder, payerRow, payerPage, payersBesideWords, payersOf } from "./payer-row.js";
 
 const source = (instanceId: string, kind: "handCard" | "resourceAbility") => ({ instanceId, kind });
 
@@ -110,29 +110,32 @@ describe("the cards beside a low box's words", () => {
   });
 });
 
-describe("payersInRow", () => {
-  const sources = [
-    source("peter", "resourceAbility"),
-    ...["a", "b", "c", "d", "e"].map((id) => source(id, "handCard")),
-  ];
+describe("payerPage", () => {
+  const hand = ["a", "b", "c", "d", "e"].map((id) => source(id, "handCard"));
+  const sources = [source("peter", "resourceAbility"), source("aunt", "resourceAbility"), ...hand];
+  const isPeter = (each: { instanceId: string }) => each.instanceId === "peter";
+  const page = (columns: number, turn = 0, all = sources) => {
+    const { shown, more } = payerPage(columns, all, isPeter, turn);
+    return { ids: shown.map((each) => each.instanceId), more };
+  };
 
-  it("shows everything that fits on one line", () => {
-    expect(payersInRow(320, sources)).toEqual(sources);
+  it("shows everything that fits, with no tile for more", () => {
+    expect(page(7)).toEqual({ ids: ["peter", "aunt", "a", "b", "c", "d", "e"], more: 0 });
   });
 
-  it("leaves the hand's cards out rather than take a second line", () => {
-    expect(payersInRow(260, sources).map((each) => each.instanceId)).toEqual(["peter"]);
+  it("keeps the last place of a cut row for the count of the others, the hand's cards coming last", () => {
+    expect(page(5)).toEqual({ ids: ["peter", "aunt", "a", "b"], more: 3 });
   });
 
-  it("keeps to one line however many lie in play", () => {
-    const many = Array.from({ length: 9 }, (_, index) => source(`u${index}`, "resourceAbility"));
-    const shown = payersInRow(260, many);
-    expect(shown).toEqual(many.slice(0, 5));
-    expect(payerRow(260, shown.length).height).toBe(payerRow(260, 1).height);
+  it("brings the others a page at a time, the identity on every one, and goes round", () => {
+    expect(page(5, 1)).toEqual({ ids: ["peter", "c", "d", "e"], more: 3 });
+    expect(page(5, 2)).toEqual(page(5, 0));
   });
 
-  it("keeps a helper's card when the hand's own are left out", () => {
-    const theirs = { ...source("theirs", "handCard"), helperName: "Nick Fury" };
-    expect(payersInRow(260, [...sources, theirs]).map((each) => each.instanceId)).toEqual(["peter", "theirs"]);
+  it.each([2, 3, 4, 6])("reaches every card in a row of %i", (columns) => {
+    const seen = new Set(Array.from({ length: sources.length }, (_, turn) => page(columns, turn).ids).flat());
+    expect(seen).toEqual(new Set(sources.map((each) => each.instanceId)));
+    expect(page(columns).ids[0]).toBe("peter");
+    for (let turn = 0; turn < sources.length; turn += 1) expect(page(columns, turn).ids.length).toBeLessThan(columns);
   });
 });

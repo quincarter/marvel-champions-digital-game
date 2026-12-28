@@ -4,8 +4,10 @@
  */
 
 import { cardOf, identityFace, type InstanceId } from "@mc/engine";
+import type Phaser from "phaser";
 import { artFor } from "../../art/art-source.js";
 import { drawArt } from "../../art/card-art.js";
+import { t } from "../../i18n/translate.js";
 import { appSession } from "../../session.js";
 import { accent, hit, signal, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
@@ -14,14 +16,16 @@ import { faceOf } from "../../view/board-model.js";
 import { hoverSlotOf } from "../../view/card-hover.js";
 import { CARD_ASPECT, type Rect } from "../../view/layout.js";
 import {
+  columnsIn,
   fromHand,
   GAP,
   LEAST_TILE,
   payerOrder,
+  payerPage,
   payerRow,
+  payerRowWidth,
   payerNote,
   payersBesideWords,
-  payersInRow,
   payersOf,
 } from "../../view/payer-row.js";
 import { payerKey, tileCardOf, type PaymentSourceView, type PaymentView } from "../../view/payment-model.js";
@@ -37,9 +41,21 @@ const CHECK = 8;
 /** A box's two edges, beside its row. */
 const EDGES = 24;
 
-/** The row's height in a box whose words are `width` wide. */
+/**
+ * What a box's row holds: every payer. A box with rows of its own has one only where something outside the hand can
+ * pay, since the hand's cards glow right beside it.
+ */
+function inRow(payment: PaymentView): readonly PaymentSourceView[] {
+  const payers = payersOf(payment);
+  return hasRows(payment) && payers.every(fromHand) ? [] : payers;
+}
+
+/** The row's height in a box whose words are `width` wide: one line however many can pay, 0 with none. */
 export const payerRowHeight = (width: number, payment: PaymentView): number =>
-  payerRow(width, payersInRow(width, payersOf(payment)).length).height;
+  payerRow(width, Math.min(inRow(payment).length, columnsIn(width))).height;
+
+/** The width the row would like, for a box that stands it beside its stepper or its one choice. */
+export const payerRowWanted = (payment: PaymentView): number => payerRowWidth(inRow(payment).length);
 
 /** Whether the box has rows of its own (an X, a cost reduction): with the payers' row too it would reach the piles. */
 export const hasRows = (payment: PaymentView): boolean =>
@@ -54,19 +70,83 @@ export function payingRoom(box: Rect, payment: PaymentView): Rect {
 
 /** The most a payment's own rows add to a box at a phone's foot, whatever is picked: its hand rises by them. */
 export function rowsRise(box: Rect, payment: PaymentView): number {
-  if (!hasRows(payment)) return stripRowOf(payerRowHeight(box.width - EDGES, payment));
-  return ((payment.xPicker ? 1 : 0) + payment.costReductionOptions.length) * stripRowOf(hit.target);
+  const payers = payerRowHeight(box.width - EDGES, payment);
+  if (!hasRows(payment)) return stripRowOf(payers);
+  const choices = payment.costReductionOptions.length;
+  const rows = (payment.xPicker ? 1 : 0) + choices;
+  // The payers stand beside the stepper or the one choice (`promptBoxLayout`), else on a row of their own.
+  const beside = payment.xPicker !== null || choices === 1;
+  return rows * stripRowOf(hit.target) + (beside ? Math.max(0, payers - hit.target) : stripRowOf(payers));
 }
 
-function ordered(payment: PaymentView): readonly PaymentSourceView[] {
+/** Every payer, the identity first, then what else lies in play, then the hand. */
+function ordered(payment: PaymentView) {
   const { game } = appSession().store.state;
   const identities = new Set<InstanceId>(game?.players.map((player) => player.identity.instanceId));
-  return payerOrder(payersOf(payment), (source) => identities.has(tileCardOf(source)));
+  const isIdentity = (source: PaymentSourceView): boolean => identities.has(tileCardOf(source));
+  return { sources: payerOrder(payersOf(payment), isIdentity), isIdentity };
+}
+
+/** Which page of its payers each board's box is on, for one payment. */
+const PAGES = new WeakMap<Phaser.Scene, { readonly payment: string; readonly page: number }>();
+
+const paymentKey = (payment: PaymentView): string => `${payment.subject}|${payment.headline}`;
+
+/** The row in `slots`: the cards of this page, then the "+N" tile that brings the next where some are left out. */
+function drawPage(
+  ctx: BoardDrawContext,
+  payment: PaymentView,
+  columns: number,
+  slots: (count: number) => Rect[],
+  holds: (source: PaymentSourceView) => boolean = () => true,
+) {
+  const { sources: every, isIdentity } = ordered(payment);
+  const sources = every.filter(holds);
+  const held = PAGES.get(ctx.scene);
+  const page = held?.payment === paymentKey(payment) ? held.page : 0;
+  const { shown, more } = payerPage(columns, sources, isIdentity, page);
+  const places = slots(shown.length + (more > 0 ? 1 : 0));
+  shown.forEach((source, index) => drawPayer(ctx, places[index]!, source, index));
+  if (more === 0) return;
+  drawMore(ctx, places[shown.length]!, more, () => {
+    PAGES.set(ctx.scene, { payment: paymentKey(payment), page: page + 1 });
+    ctx.requestDraw();
+  });
+}
+
+/** The tile at the end of a cut row: how many more can pay, in words and a number; a press shows the next of them. */
+function drawMore(ctx: BoardDrawContext, rect: Rect, more: number, press: () => void): void {
+  const { scene } = ctx;
+  const ground = scene.add.graphics();
+  ground.fillStyle(surface.ink.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
+  ground.lineStyle(1, surface.paper.hex, 1).strokeRect(rect.x + 1, rect.y + 1, rect.width - 2, rect.height - 2);
+  const count = scene.add
+    .text(
+      rect.x + rect.width / 2,
+      rect.y + rect.height / 2,
+      `+${more}`,
+      textStyle(typeRole.barTitle, surface.paper.hex),
+    )
+    .setOrigin(0.5, 0.8);
+  fitText(count, rect.width - 4, typeRole.barTitle.size);
+  const word = scene.add
+    .text(
+      rect.x + rect.width / 2,
+      rect.y + rect.height / 2 + 4,
+      t("board.bar.morePayers"),
+      textStyle(typeRole.label, surface.paper.hex),
+    )
+    .setLetterSpacing(0)
+    .setOrigin(0.5, 0);
+  fitText(word, rect.width - 4, typeRole.label.size);
+  addTapTarget(scene, rect, { onTap: press, onInspect: press });
+  addBarStop(ctx, rect, press, { key: "payer:more" });
+  ctx.frame.focusRects.set("payer:more", rect);
 }
 
 /**
- * What can pay from outside the hand, at the end of a box with no height for the row: as many as leave the rest of it
- * `keep`, the identity first. The others glow where they lie. Null with none.
+ * What can pay from outside the hand, at the end of a box with no height for a row (the hand's cards glow right beside
+ * it): as many as leave the rest of it `keep`, the identity first, and a "+N" tile for the others. Null with none.
  */
 export function payersBeside(
   ctx: BoardDrawContext,
@@ -74,32 +154,37 @@ export function payersBeside(
   payment: PaymentView,
   keep?: number,
 ): BoxPrompt["aside"] | null {
-  const outside = ordered(payment).filter((source) => !fromHand(source));
-  const count = Math.min(outside.length, payersBesideWords(box.width, keep));
-  if (count === 0) return null;
+  const outside = payersOf(payment).filter((source) => !fromHand(source));
+  if (outside.length === 0) return null;
+  const columns = Math.min(outside.length, Math.max(2, payersBesideWords(box.width, keep)));
   return {
-    width: count * (LEAST_TILE + GAP) + GAP,
+    width: columns * (LEAST_TILE + GAP) + GAP,
     draw: (at) => {
       ctx.frame.payersShown = true;
       const height = Math.min(Math.round(LEAST_TILE / CARD_ASPECT), at.height - GAP * 2);
       const y = at.y + (at.height - height) / 2;
-      outside
-        .slice(0, count)
-        .forEach((source, index) =>
-          drawPayer(ctx, { x: at.x + index * (LEAST_TILE + GAP), y, width: LEAST_TILE, height }, source, index),
-        );
+      drawPage(
+        ctx,
+        payment,
+        columns,
+        (count) =>
+          Array.from({ length: count }, (_, index) => ({
+            x: at.x + index * (LEAST_TILE + GAP),
+            y,
+            width: LEAST_TILE,
+            height,
+          })),
+        (source) => !fromHand(source),
+      );
     },
   };
 }
 
 export function drawPayerRow(ctx: BoardDrawContext, at: Rect, payment: PaymentView): void {
   ctx.frame.payersShown = true;
-  const sources = payersInRow(at.width, ordered(payment));
-  const { slots } = payerRow(at.width, sources.length);
-  sources.forEach((source, index) => {
-    const slot = slots[index]!;
-    drawPayer(ctx, { ...slot, x: at.x + slot.x, y: at.y + slot.y }, source, index);
-  });
+  drawPage(ctx, payment, columnsIn(at.width), (count) =>
+    payerRow(at.width, count).slots.map((slot) => ({ ...slot, x: at.x + slot.x, y: at.y + slot.y })),
+  );
 }
 
 function drawPayer(ctx: BoardDrawContext, rect: Rect, source: PaymentSourceView, index: number): void {

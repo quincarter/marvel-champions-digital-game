@@ -3199,6 +3199,7 @@ export const en = {
   "board.bar.xMax": "You cannot pay for more than X = {max}",
   "board.bar.paidOf": "{paid} of {total} paid",
   "board.bar.tapGlowing": "Tap glowing cards.",
+  "board.bar.morePayers": "more",
   "board.bar.readyFor": "{what}: ready.",
   "board.bar.markOnTop": "▲ ends on top of your discard pile.",
   "board.bar.markUnder": "▼ ends just under {name} in your discard pile.",
