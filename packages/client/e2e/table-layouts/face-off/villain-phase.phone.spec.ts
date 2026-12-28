@@ -152,7 +152,7 @@ test("All details of an interrupt opens the whole question, and Less goes back t
   expect(await shape()).toBe("band");
   await clickStop(page, "expand", "VillainPhaseOverlay");
   await waitFor(async () => ((await shape()) === "full" ? true : null), "the full screen");
-  expect(await villainDebugRect(page, "resolveRect"), "it can be answered there too").not.toBeNull();
+  expect(await hasStop(page, "resolve", "VillainPhaseOverlay"), "it can be answered there too").toBe(true);
   await clickStop(page, "expand", "VillainPhaseOverlay");
   await waitFor(async () => ((await shape()) === "band" ? true : null), "the panel again");
   expect(await asked(), "nothing was answered on the way").toBe(question);
