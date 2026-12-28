@@ -372,10 +372,12 @@ export async function answerChoiceSheet(page: Page): Promise<void> {
     return state.game?.pendingChoice ?? null;
   })) as PendingChoiceView | null;
   // The sheet's own controls, as it drew them (by key).
-  const rects = await page.evaluate(
-    () =>
-      (window as unknown as { __mcChoiceDebug?: { allRects(): [string, Rect][] } }).__mcChoiceDebug?.allRects() ?? [],
-  );
+  const drawn = () =>
+    page.evaluate(
+      () =>
+        (window as unknown as { __mcChoiceDebug?: { allRects(): [string, Rect][] } }).__mcChoiceDebug?.allRects() ?? [],
+    );
+  let rects = await drawn();
   const rectOf = (key: string): Rect | undefined => rects.find(([k]) => k === key)?.[1];
   const click = async (r: Rect): Promise<void> => {
     await pressAt(page, r.x + r.width / 2, r.y + r.height / 2);
@@ -404,9 +406,20 @@ export async function answerChoiceSheet(page: Page): Promise<void> {
   if (declined && !rectOf("confirm") && choice.minSelections === 0) return click(declined);
   if (choice && choice.options.length > 1 && choice.maxSelections > 0) {
     const need = Math.max(choice.minSelections, 1);
-    for (const option of choice.options.slice(0, need)) {
-      const r = rectOf(`option:${option.optionId}`);
-      if (r) await click(r);
+    const pick = async (): Promise<void> => {
+      for (const option of choice.options.slice(0, need)) {
+        const r = rectOf(`option:${option.optionId}`);
+        if (r) await click(r);
+      }
+      rects = await drawn();
+    };
+    await pick();
+    // Asked from the hand held large over the table (#659), the cards are still on their way up when they are first
+    // read, and the question takes no press yet: once they lie still they are picked again.
+    if (!rectOf("confirm") && rects.some(([k]) => k.startsWith("option:"))) {
+      await page.waitForTimeout(700);
+      rects = await drawn();
+      if (!rectOf("confirm")) await pick();
     }
   }
   const confirm = rectOf("confirm");
