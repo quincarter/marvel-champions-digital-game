@@ -6423,7 +6423,12 @@ export class BoardScene extends Phaser.Scene {
   #endMotionOnPress(): void {
     const end = (): void => {
       this.#motion.loose.finish();
+      this.#motion.tableChanges.chosen.finish();
     };
+    // A press anywhere ends a picked card's way to its pile (the loose motion listens for its own).
+    const press = (): void => void this.#motion.tableChanges.chosen.finish();
+    this.input.on(Phaser.Input.Events.POINTER_DOWN, press);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.input.off(Phaser.Input.Events.POINTER_DOWN, press));
     const wheel = (): void => {
       end();
       this.#shutHeldPeek();

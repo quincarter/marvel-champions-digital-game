@@ -46,6 +46,7 @@ export class ChosenDiscardMotion {
   #timers: { remove(): void }[] = [];
   /** The model the table was last drawn from. */
   #shown: BoardModel | null = null;
+  #redraw: (() => void) | null = null;
 
   constructor(scene: Phaser.Scene) {
     this.#scene = scene;
@@ -61,6 +62,15 @@ export class ChosenDiscardMotion {
     this.#entries = [];
     this.#seen = new Map();
     this.#shown = null;
+  }
+
+  /** A press ends what is playing or waiting to, with every pile as it now is. True when there was any. */
+  finish(): boolean {
+    if (this.#entries.length === 0) return false;
+    this.#clearDrawn();
+    this.#entries = [];
+    if (this.#redraw) this.#timers.push(this.#scene.time.delayedCall(0, this.#redraw));
+    return true;
   }
 
   /** Takes in a command's events; `flown` are the cards already shown on their way. */
@@ -96,18 +106,23 @@ export class ChosenDiscardMotion {
     this.#clearDrawn();
     const { layout, frame } = view;
     if (!layout.looseCards) return this.clear();
+    this.#redraw = view.redraw;
     const entry = this.#entries[0];
+    if (entry) this.#advance(entry, view);
+    this.#seen = new Map(frame.hitRects);
+  }
+
+  #advance(entry: Entry, view: TableChangeView): void {
     // A table behind the engine still has the card in play: it waits until the discard has happened there.
     const live = appSession().store.state.game;
-    const game = entry && tableGame(live);
-    const at = entry && game ? locateCard(game, entry.instanceId)?.kind : undefined;
-    if (entry && at === entry.pile.kind && view.visible) this.#play(entry, view);
-    // Moved on again before it could be shown (the discard shuffled back): its pile is held no longer.
-    else if (entry && game === live && at !== undefined && at !== entry.pile.kind && at !== "playArea") {
-      this.#entries.shift();
-      this.#timers.push(this.#scene.time.delayedCall(0, view.redraw));
-    }
-    this.#seen = new Map(frame.hitRects);
+    const game = tableGame(live);
+    const there = !!game && locateCard(game, entry.instanceId)?.kind === entry.pile.kind;
+    if (view.visible && (there || entry.startedAt !== null)) return this.#play(entry, view);
+    // The table has caught up and the card is no longer on that pile (shuffled back at once): it is never shown.
+    const gone = game === live && !there && entry.startedAt === null;
+    if (gone) this.#entries.shift();
+    // Covered or behind: it looks again shortly, as nothing else may draw the table.
+    this.#timers.push(this.#scene.time.delayedCall(gone ? 0 : 400, view.redraw));
   }
 
   #clearDrawn(): void {
