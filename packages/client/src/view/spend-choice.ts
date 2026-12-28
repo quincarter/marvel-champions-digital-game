@@ -110,7 +110,7 @@ const groupWays = (choice: Pick<PendingChoice, "options">, base: string): readon
 /**
  * The bases of resource abilities whose options pick any number of cards (one option picks two or more) where each card
  * can be exhausted alone. A fixed-set cost (`exhaustEachCost`) has no one-card option, so a tile per card could never
- * build a payable set: it keeps its option tiles. Same test as the pay bar's `pickGroupBases`.
+ * build a payable set: it keeps its option tiles.
  */
 function pickGroupBasesOf(choice: Pick<PendingChoice, "options">): readonly string[] {
   return [
