@@ -2,20 +2,11 @@
 import { expect, test } from "@playwright/test";
 import { activeScenes, focusRect, settle, trackPageErrors, waitFor, zoneRect } from "../../helpers.js";
 import { PAD, installPad, padTap, padWake } from "../../pad-e2e-helpers.js";
-import { gameFacts, openApp } from "../../wave6-helpers-b.js";
+import { declineMulligans, gameFacts, openApp, startGame } from "../../wave6-helpers-b.js";
 import { walkTo } from "../layout-helpers.js";
-import { newGame } from "../playmat/helpers.js";
-import {
-  defenderAsked,
-  facts,
-  focusStop,
-  interruptOpen,
-  manualPhase,
-  rect,
-  SCENE,
-} from "../playmat/villain-helpers.js";
+import { defenderAsked, facts, focusStop, interruptOpen, manualPhase, rect, SCENE } from "../villain-helpers.js";
 import { cast } from "../shared.js";
-import { keepLayout } from "./helpers.js";
+import { LAYOUT, drawn } from "./helpers.js";
 
 const WAYS = { up: PAD.up, down: PAD.down, left: PAD.left, right: PAD.right } as const;
 
@@ -28,11 +19,10 @@ for (const size of [
     const errors = trackPageErrors(page);
     await page.setViewportSize(size);
     await installPad(page);
-    await manualPhase(page);
-    // After the phase's settings, which choose another layout.
-    await keepLayout(page);
+    await manualPhase(page, LAYOUT);
     await openApp(page, "unlock=all");
-    await newGame(page);
+    await startGame(page, { scenarioId: "rhino", decks: ["core-spider-man-justice"], seed: 7 });
+    await declineMulligans(page);
     await padWake(page);
     const press = async (button: number) => {
       await settle(page);
@@ -74,11 +64,16 @@ for (const size of [
     }, "START VILLAIN PHASE");
     await settle(page);
 
-    // It stands along the foot, under the hand, and both sides keep their numbers over it.
+    // It stands along the foot, under the hand and both sides' numbers.
     const panel = (await rect(page, "panelRect"))!;
     const under = await zoneRect(page, "hand");
     expect(panel.width).toBe(size.width);
     expect(under!.y + under!.height).toBeLessThanOrEqual(panel.y + 1);
+    for (const words of ["THW", "SCH"]) {
+      const stat = await drawn(page, words);
+      expect(stat, words).not.toBeNull();
+      expect(stat!.y + stat!.height, words).toBeLessThanOrEqual(panel.y + 1);
+    }
 
     await press(PAD.a);
     await interruptOpen(page);

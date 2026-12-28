@@ -3,6 +3,7 @@ import { formFactorFor, rectsOverlap, type LayoutOptions, type Rect } from "../.
 import { transportLayout } from "../../view/replay-transport-model.js";
 import { apartPlaces, controlsRoom, enemyTiles } from "../../view/tile-rows.js";
 import { isPlayed, LAYOUT_CASES } from "../layout-cases.js";
+import { payFlanks } from "../../view/pay-on-table.js";
 import type { PlaceInput } from "../table-layout.js";
 import { smallZones } from "./phone-zones.js";
 
@@ -21,7 +22,13 @@ const PHONES: readonly (readonly [string, number, number])[] = [
 
 function inputFor(width: number, height: number, { activeTab: _tab, ...options }: LayoutOptions): PlaceInput {
   const viewport: Rect = { x: 0, y: 0, width, height };
-  const area = { ...viewport, height: height - (options.villainFoot ?? 0) };
+  const x = options.guideRail?.width ?? 0;
+  const area: Rect = {
+    x,
+    y: 0,
+    width: width - x - (options.villainDock ?? 0),
+    height: height - (options.villainFoot ?? 0),
+  };
   return { formFactor: formFactorFor(width, height), viewport, area, options };
 }
 
@@ -33,7 +40,10 @@ const inside = (inner: Rect, outer: Rect): boolean =>
 
 describe.each(PHONES)("both faces on a phone: %s", (_name, width, height) => {
   const cases: [string, LayoutOptions][] = [
-    ...Object.entries(LAYOUT_CASES).filter(([, options]) => isPlayed(formFactorFor(width, height), options)),
+    // With something docked at both sides a short table stands upright: see "docked beside it" below.
+    ...Object.entries(LAYOUT_CASES).filter(
+      ([, options]) => isPlayed(formFactorFor(width, height), options) && !(options.guideRail && options.villainDock),
+    ),
     ["villain phase", { playerCount: 1, villainFoot: width > height ? 89 : 158 }],
     ["villain phase over a team", { playerCount: 4, villainFoot: width > height ? 89 : 158 }],
     ["a watched replay", { playerCount: 4, replay: true }],
@@ -172,11 +182,29 @@ describe.each([
     ["a lesson's guide", 300, 0],
     ["both", 300, 360],
   ])("keeps every zone inside what is left, and a hand to press: %s", (_name, left, dock) => {
-    for (const playerCount of [1, 4]) {
-      const input = inputFor(width, height, { playerCount });
-      const area: Rect = { x: left, y: 0, width: width - left - dock, height };
-      const at = smallZones({ ...input, area });
-      const { chrome, tabs: _tabs, playArea: _playArea, ...zones } = at.zones;
+    const docked: LayoutOptions = {
+      playerCount: 1,
+      villainDock: dock,
+      ...(left > 0 ? { guideRail: { side: "left", width: left } } : {}),
+    };
+    const cases: LayoutOptions[] = [
+      docked,
+      { ...docked, playerCount: 4 },
+      { ...docked, cardScale: 1.5 },
+      ...(left > 0 && dock > 0 ? [] : [{ ...docked, playerCount: 4, chromeExtra: 44 }]),
+    ];
+    for (const options of cases) {
+      const input = inputFor(width, height, options);
+      const { area } = input;
+      const at = smallZones(input);
+      const { chrome, tabs: _tabs, playArea, ...zones } = at.zones;
+      expect(inside(playArea!, area)).toBe(true);
+      const boxes = payFlanks(
+        zones.hand,
+        at.tableWindow,
+        Math.max(...[at.sides!.hero, at.sides!.villain].map(({ info }) => info.y + info.height)),
+      );
+      for (const box of boxes ? [boxes.words, boxes.buttons] : []) expect(inside(box, area)).toBe(true);
       expect(chrome.width).toBe(width);
       expect(zones.hand.width).toBeGreaterThanOrEqual(220);
       const { me: _me, villain: _villain, ...rest } = zones;

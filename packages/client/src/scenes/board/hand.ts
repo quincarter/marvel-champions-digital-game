@@ -221,7 +221,7 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
         );
     drawCostChoiceBar(ctx, bar(height), costChoice, tone);
   } else if (payment) {
-    const flanks = foot ? payFlanks(rect, scene.scale.gameSize.width, ctx.sidesFoot) : null;
+    const flanks = foot ? payFlanks(rect, ctx.table, ctx.sidesFoot) : null;
     if (flanks) {
       flanked = boxUp = true;
       drawPaymentFoot(ctx, flanks.words, payment, handAsk, flanks.buttons);

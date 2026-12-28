@@ -11,7 +11,7 @@ import { appSession } from "../../../session.js";
 import { ink, signal, surface, typeRole } from "../../../tokens.js";
 import { fillCardShape, paintCardPanel, strokeCardShape } from "../../../ui/card-frame.js";
 import { textStyle } from "../../../ui/theme.js";
-import { fitText, fitWrapped, label } from "../../../ui/widgets.js";
+import { fitText, fitTight, fitWrapped, label } from "../../../ui/widgets.js";
 import { counterNote, faceOf, type ScenarioPlayAreaCard, type SchemePanel } from "../../../view/board-model.js";
 import { environmentAttachmentStrips } from "../../../view/environment-layout.js";
 import { SCHEME_ATTACHMENT_ROWS, schemeAttachmentStripsHeight } from "../../../view/scheme-attachment-layout.js";
@@ -226,29 +226,36 @@ function drawFolded(ctx: BoardDrawContext, rect: Rect, strip: StripItems): void 
   const rects = foldLayout(rect, foldedChips(strip));
   ctx.frame.taken.push(...rects);
   let at = 0;
-  const chip = (words: string): Rect => {
+  /** The count keeps its room at the right, so a long name (a stone deck's discard) never costs it. */
+  const chip = (words: string, count: string): Rect => {
     const box = rects[at++]!;
     drawPlate(ctx, box);
+    const middle = box.y + box.height / 2;
+    const number = label(scene, 0, 0, count, typeRole.label, surface.paper.hex, 1);
+    fitText(number, box.width / 2, typeRole.label.size);
+    const taken = number.width + 4;
     const text = label(scene, 0, 0, words.toUpperCase(), typeRole.label, surface.paper.hex, 1);
-    fitText(text, box.width - 8, typeRole.label.size);
-    text.setOrigin(0.5).setPosition(box.x + box.width / 2, box.y + box.height / 2);
+    fitTight(text, box.width - 8 - taken, typeRole.label.size);
+    const left = box.x + (box.width - text.width - taken) / 2;
+    text.setOrigin(0, 0.5).setPosition(left, middle);
+    number.setOrigin(0, 0.5).setPosition(left + text.width + 4, middle);
     return box;
   };
   strip.items.forEach((item, index) => {
     if (strip.entries[index]!.group !== 0) return;
     if (item.kind === "pile") {
-      const box = chip(`${item.pile.name} ${item.pile.countLabel ?? item.pile.count}`);
+      const box = chip(item.pile.name, item.pile.countLabel ?? String(item.pile.count));
       bindPile(ctx, box, item.pile);
     } else if (item.kind === "evidence") {
-      pressable(ctx, "evidence", chip(`${t("board.strip.evidence")} ${item.count}`), () => ctx.openEvidence?.());
+      pressable(ctx, "evidence", chip(t("board.strip.evidence"), String(item.count)), () => ctx.openEvidence?.());
     } else if (item.kind === "setAside") {
-      const box = chip(`${t("board.strip.setAside")} ${item.count}`);
+      const box = chip(t("board.strip.setAside"), String(item.count));
       hoverPicture(ctx, "setAside", box, setAsideLines(item.count, item.names, 320).join("\n"), null);
     }
   });
   for (const [group, area] of strip.areas) {
     const count = groupEntries(ctx, strip, group).length;
-    const box = chip(`${area.short} ${count}`);
+    const box = chip(area.short, String(count));
     if (count > 0) pressable(ctx, `area:${group}`, box, () => openGroup(ctx, strip, group));
   }
 }

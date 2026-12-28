@@ -287,6 +287,8 @@ export interface BoardDrawContext {
   readonly looseCards: boolean;
   /** How far down the numbers of characters drawn as whole sides reach (`BoardLayout.sides`). */
   readonly sidesFoot?: number;
+  /** Where the table lies between the title bar and the hand, short of a log or a guide that stands beside it. */
+  readonly table: Rect;
   /** Where the player's deck and discard lie on the table (`BoardLayout`'s `myPiles`), null when they flank the hand. */
   readonly myPiles: Rect | null;
   /** The zones as they are at the Standard card size: a larger one never draws a card smaller than it is in these. */

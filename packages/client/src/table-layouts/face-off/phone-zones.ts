@@ -209,7 +209,10 @@ function sideways(input: PlaceInput): PlacedZones {
   const spare = handFoot - top - ROWS_KEEP;
   const twoRows = handFoot - top - TWO_ROWS_KEEP >= HAND_LEAST;
   // Never lower than the buttons beside it, which would lie over the row above.
-  const handLeast = Math.max(strip, twoRows ? HAND_LEAST : clamp(HAND_LEAST, bottom - top - SHARED_KEEP, HAND_KEEP));
+  const handLeast = Math.max(
+    over ? 0 : strip,
+    twoRows ? HAND_LEAST : clamp(HAND_LEAST, bottom - top - SHARED_KEEP, HAND_KEEP),
+  );
   const handHeight = Math.max(handLeast, Math.min(scaledHand(usualHand, scaleOf(options), area.height, 0.28), spare));
   const hand: Rect = {
     x: handLeft,

@@ -16,19 +16,22 @@ const FLANK_WIDTH = 140;
 /**
  * Where a payment's words and buttons go on a phone held sideways: left and right of the hand, in the row the powers
  * and End turn leave. A box across the foot would lift the hand onto the cards that can pay. Null without that room.
+ * `table`: how far the table goes left and right, short of a log or a guide that stands beside it.
  * `sidesFoot`: characters drawn as whole sides of the table have their numbers down to here, left and right of the hand.
  */
 export function payFlanks(
   hand: Rect,
-  width: number,
+  table: { readonly x: number; readonly width: number },
   sidesFoot = -Infinity,
 ): { readonly words: Rect; readonly buttons: Rect } | null {
   const right = hand.x + hand.width;
-  if (hand.x < FLANK_WIDTH || width - right < FLANK_WIDTH) return null;
+  const before = hand.x - table.x;
+  const after = table.x + table.width - right;
+  if (before < FLANK_WIDTH || after < FLANK_WIDTH) return null;
   const y = Math.max(hand.y, sidesFoot);
   if (hand.y + hand.height - y < TABLE_PRESS) return null;
   const at = { y, height: hand.y + hand.height - y };
-  return { words: { ...at, x: 0, width: hand.x }, buttons: { ...at, x: right, width: width - right } };
+  return { words: { ...at, x: table.x, width: before }, buttons: { ...at, x: right, width: after } };
 }
 
 export interface PayRoom {
