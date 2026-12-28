@@ -14,12 +14,12 @@ import { shownName } from "../../../../view/shown-name.js";
 import { appSession } from "../../../../session.js";
 import type { BoardModel, CharacterPanel, VillainPanel } from "../../../../view/board-model.js";
 import { GROUP_GAP, lieOfRects } from "../../../../view/card-group.js";
-import { CARD_ASPECT, type Rect } from "../../../../view/layout.js";
+import { CARD_ASPECT, rectsOverlap, type Rect } from "../../../../view/layout.js";
 import { withoutCaptivesShown } from "../../../../view/loose-captives.js";
 import { minionRects } from "../../../../view/minion-layout.js";
 import { hostOfGroup } from "../../../../view/stack-state.js";
 import { attachmentPanel, environmentPanel, type TilePanel } from "../../../../view/tile-panels.js";
-import { villainExtras, type ExtraGroup } from "../../../../view/villain-extras.js";
+import { villainExtras, type ExtraGroup, type ExtraPlace } from "../../../../view/villain-extras.js";
 import { isOwed } from "../../character-panel.js";
 import type { BoardDrawContext } from "../../context.js";
 import { tileDim } from "../../selection.js";
@@ -98,15 +98,39 @@ export function drawTileEnemies(
     },
   );
   const chips = model.villain?.attachments ?? [];
+  const { minions: field, others: beside } = apartFromMinions(rect, layout.enemies, places);
   // One that is out lies in the table's opened row, not where it came from.
   const fanned = ctx.opened?.group;
-  for (const { group, first, count, rect: at } of places)
+  for (const { group, first, count, rect: at } of beside)
     if (fanned !== group) drawExtras(ctx, at, group, extras.slice(first, first + count), chips);
   if (ctx.opened && (fanned === "attached" || fanned === "environments")) {
     const own = fanned === "attached" ? extras.slice(0, attached.length) : extras.slice(attached.length);
     drawExtras(ctx, ctx.opened.rect, fanned, own, chips);
   }
-  drawEnemyGroup(ctx, layout.enemies, model, enemies);
+  drawEnemyGroup(ctx, field, model, enemies);
+}
+
+/** The most of the field the villain's other cards take under the minions, where no column beside them holds them. */
+const FOOT_SHARE = 0.35;
+
+/**
+ * The field parted between the minions' group and the villain's other cards. Where those were given a slot of the
+ * minions' own grid, they take a strip along the foot instead: the group lays its own grid over the whole field.
+ */
+function apartFromMinions(
+  rect: Rect,
+  minions: Rect,
+  places: readonly ExtraPlace[],
+): { readonly minions: Rect; readonly others: readonly ExtraPlace[] } {
+  const [lead] = places;
+  if (!lead || !places.some((place) => rectsOverlap(place.rect, minions))) return { minions, others: places };
+  const foot = Math.min(lead.rect.height, Math.floor(rect.height * FOOT_SHARE));
+  const y = rect.y + rect.height - foot;
+  const others = places.map((place, index) => ({
+    ...place,
+    rect: { x: rect.x + index * (lead.rect.width + GROUP_GAP), y, width: lead.rect.width, height: foot },
+  }));
+  return { minions: { ...minions, height: Math.max(0, y - GROUP_GAP - minions.y) }, others };
 }
 
 function leadOf(villain: VillainPanel): NonNullable<PictureTileOptions["lead"]> {
