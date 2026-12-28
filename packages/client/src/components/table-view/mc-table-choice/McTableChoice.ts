@@ -11,8 +11,8 @@ import { TABLE_CHOICE_EVENT, type TableChoiceDetail } from "./mc-table-choice.ty
 /**
  * # Table choice
  * "Choose your table": a sample game on the layout picked, one row per layout with its name and sentence, and a button
- * that answers with it. Picking a row only shows it; nothing is chosen until the button. It fills its host: the popup
- * over Title, or a step of the first-launch media flow.
+ * that answers with it. Picking a row, or landing on it by keys or controller, only shows it; nothing is chosen until
+ * the button. It fills its host: the popup over Title, or a step of the first-launch media flow.
  *
  * Every row is a native button, so a press is a press and release on it and a swipe's lift does nothing.
  *
@@ -60,6 +60,11 @@ export class McTableChoice extends LitElement {
   protected override willUpdate(changed: PropertyValues): void {
     if (changed.has("choices") && !this.choices.some((choice) => choice.id === this.picked))
       this.picked = (this.choices.find((choice) => choice.selected) ?? this.choices[0])?.id ?? "";
+  }
+
+  /** The right stick: the page, or the list beside the sample game when that is what scrolls. */
+  scrollByPx(dy: number): void {
+    for (const part of this.renderRoot.querySelectorAll(".page, .choices")) part.scrollTop += dy;
   }
 
   #say(detail: TableChoiceDetail): void {
@@ -114,6 +119,7 @@ export class McTableChoice extends LitElement {
               aria-checked=${choice.id === this.picked ? "true" : "false"}
               data-stop=${`table:${choice.id}`}
               @click=${() => (this.picked = choice.id)}
+              @focus=${() => (this.picked = choice.id)}
             >
               <span class="name">${choice.name}</span>
               <span class="about">${choice.about}</span>

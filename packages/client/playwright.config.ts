@@ -127,6 +127,7 @@ export default defineConfig({
         // A table layout's own specs live in its folder and leave with it, so they are found by name, never listed.
         "table-layouts/*/*.phone.spec.ts",
         "account-import-swipe.spec.ts",
+        "table-choice.spec.ts",
         "campaign-map.spec.ts",
         "campaign-story-page.spec.ts",
         "account-move-games-swipe.spec.ts",

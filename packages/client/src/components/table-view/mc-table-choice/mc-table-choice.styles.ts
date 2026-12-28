@@ -159,7 +159,7 @@ export const McTableChoiceStyles = css`
     height: 50px;
     --mc-primary-label-size: 23px;
   }
-  @container (min-width: 700px) and (min-aspect-ratio: 1/1) {
+  @container (min-width: 560px) and (min-aspect-ratio: 1/1) {
     .page {
       grid-template-columns: minmax(0, 1fr) clamp(260px, 30cqw, 420px);
       grid-template-rows: auto minmax(0, 1fr) auto;

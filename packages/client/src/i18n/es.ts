@@ -2010,7 +2010,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "board.form.changeShort": "Forma",
   "board.menu": "MENÚ",
   "tableChoice.title": "Elige tu mesa",
-  "tableChoice.message": "La mesa {name} no desaparece. La mesa estrena aspecto y ahora tú eliges cómo se coloca.",
+  "tableChoice.message":
+    "La mesa {name} no desaparece. El juego estrena aspecto y ahora tú eliges cómo se coloca la mesa.",
   "tableChoice.hint": "Puedes cambiarlo cuando quieras en Ajustes, en Pantalla.",
   "tableChoice.use": "Usar {name}",
   "tableChoice.preview": "Una partida de ejemplo en la mesa {name}",

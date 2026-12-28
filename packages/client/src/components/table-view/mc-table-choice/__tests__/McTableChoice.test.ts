@@ -56,6 +56,14 @@ describe("mc-table-choice", () => {
     expect(heard).toHaveBeenCalledExactlyOnceWith({ type: "use", id: "one" });
   });
 
+  it("shows the layout a controller lands on, and keeps it when it moves on to the button", async () => {
+    const el = await mount();
+    all(el, "[data-stop='table:one']")[0]!.focus();
+    all(el, "[data-stop=next]")[0]!.focus();
+    await el.updateComplete;
+    expect(shown(el).getAttribute("src")).toBe("one-wide.webp");
+  });
+
   it("shows the miniature of a layout with no pictures", async () => {
     const el = await mount();
     all(el, "[data-stop='table:bare']")[0]!.click();
