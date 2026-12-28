@@ -11,7 +11,8 @@ export const HERO_DECK = "core-spider-man-justice";
 
 /** The tables a pad plays on: the project's own size, and couch mode's short ones (a 1080p TV at 200%, and at 300%). */
 export const PAD_SIZES = [null, { width: 960, height: 540 }, { width: 889, height: 500 }] as const;
-export const sizeName = (size: (typeof PAD_SIZES)[number]) => (size ? ` at ${size.width}x${size.height}` : "");
+export const sizeName = (size: { readonly width: number; readonly height: number } | null) =>
+  size ? ` at ${size.width}x${size.height}` : "";
 
 /** Every visit opens with this layout already chosen in Settings, whatever else the app has saved there. */
 export const keepLayout = (page: Page) => keepLayoutIn(page, LAYOUT);

@@ -30,13 +30,14 @@
  * matching every other layout module's own rule.
  */
 import { hit } from "../tokens.js";
-import type { FormFactor, Rect } from "./layout.js";
+import { SHORT_TABLE_MAX_HEIGHT, type FormFactor, type Rect } from "./layout.js";
 
 const MARGIN_PHONE = 8;
 const MARGIN_WIDE = 28;
 const PAD_PHONE = 12;
 const PAD_WIDE = 24;
 const RAIL_WIDTH = 300;
+const CORNER_BUTTONS = 44;
 const RAIL_GAP = 16;
 const MAIN_SCHEME_HEIGHT = 92;
 /**
@@ -99,8 +100,9 @@ export function villainPhaseLayout(bounds: Rect, formFactor: FormFactor, boostCo
   const tablet = formFactor === "tabletLandscape" || formFactor === "tabletPortrait";
   const boostsHeightWide = boostCount > 0 ? BOOSTS_HEIGHT_WIDE : 0;
   const boostsHeightPhone = boostCount > 0 ? BOOSTS_HEIGHT_PHONE : 0;
-  const margin = phone ? MARGIN_PHONE : MARGIN_WIDE;
-  const pad = phone ? PAD_PHONE : PAD_WIDE;
+  const tight = phone || bounds.height < SHORT_TABLE_MAX_HEIGHT;
+  const margin = tight ? MARGIN_PHONE : MARGIN_WIDE;
+  const pad = tight ? PAD_PHONE : PAD_WIDE;
   const panel: Rect = {
     x: bounds.x + margin,
     y: bounds.y + margin,
@@ -110,7 +112,8 @@ export function villainPhaseLayout(bounds: Rect, formFactor: FormFactor, boostCo
   const contentX = panel.x + pad;
   const contentWidth = panel.width - pad * 2;
 
-  let y = panel.y + pad;
+  // The corner's own buttons (dark mode, language, music) stand over the first 40 or so of the screen.
+  let y = phone ? panel.y + pad : Math.max(panel.y + pad, CORNER_BUTTONS);
   const titleHeight = phone ? 22 : 34;
   const skipWidth = 96;
   const title: Rect = {
@@ -178,6 +181,29 @@ export function villainPhaseLayout(bounds: Rect, formFactor: FormFactor, boostCo
 
   const railX = contentX + contentWidth - RAIL_WIDTH;
   const mainWidth = contentWidth - RAIL_WIDTH - RAIL_GAP;
+  const nowHeight = Math.min(168, bodyBottom - y);
+  const boostsY = y + nowHeight + 12;
+
+  // Too low for the boost cards under "happening now": they take the rail while they are up.
+  if (boostCount > 0 && boostsY + BOOSTS_HEIGHT_WIDE > footer.y) {
+    const none: Rect = { x: railX, y: bodyBottom, width: RAIL_WIDTH, height: 0 };
+    const queuedY = Math.min(bodyBottom, boostsY);
+    return {
+      panel,
+      title,
+      skip,
+      subtitle,
+      stepStrip,
+      stepLine,
+      happeningNow: { x: contentX, y, width: mainWidth, height: nowHeight },
+      boosts: { x: railX, y, width: RAIL_WIDTH, height: Math.min(BOOSTS_HEIGHT_WIDE, bodyBottom - y) },
+      teamStatus: none,
+      mainScheme: none,
+      queued: { x: contentX, y: queuedY, width: mainWidth, height: bodyBottom - queuedY },
+      phaseLog: none,
+      footer,
+    };
+  }
 
   // Right rail: desktop (D11) keeps the main-scheme callout on top with the
   // phase log filling what's left; tablet (L02) puts "TEAM STATUS" on top of
@@ -200,10 +226,10 @@ export function villainPhaseLayout(bounds: Rect, formFactor: FormFactor, boostCo
       };
 
   // Main column: "happening now", the boost cards it revealed, then "queued this phase" filling what's left.
-  const happeningNow: Rect = { x: contentX, y, width: mainWidth, height: 168 };
+  const happeningNow: Rect = { x: contentX, y, width: mainWidth, height: nowHeight };
   const boosts: Rect = {
     x: contentX,
-    y: happeningNow.y + happeningNow.height + 12,
+    y: boostsY,
     width: mainWidth,
     height: boostsHeightWide,
   };

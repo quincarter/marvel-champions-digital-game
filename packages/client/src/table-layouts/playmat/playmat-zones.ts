@@ -129,7 +129,9 @@ const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
   const villainRow = { y: top + pad, height: villainMat - pad * 2 };
   const pilesWidth = Math.min(cardWidth((villainRow.height - 12) / 2), Math.max(36, Math.round((right - left) * 0.09)));
   const encounter: Rect = { x: right - pilesWidth, ...villainRow, width: pilesWidth };
-  const villainWidth = Math.min(cardWidth(villainRow.height) + 90, Math.round((right - left) * 0.24));
+  // Over a villain phase along the foot, the room beside the villain is the minions'.
+  const besideVillain = (options.villainFoot ?? 0) > 0 ? 0 : 90;
+  const villainWidth = Math.min(cardWidth(villainRow.height) + besideVillain, Math.round((right - left) * 0.24));
   // Between docked panels the schemes give way first, so the enemies keep a readable strip.
   const threatRoom = encounter.x - left - villainWidth - gap * 3 - ENEMIES_MIN_WIDTH;
   const threat: Rect = { x: left, ...villainRow, width: Math.min(threatRoom, Math.round((right - left) * 0.42)) };

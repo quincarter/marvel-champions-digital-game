@@ -45,8 +45,20 @@ export type VillainDockRequest = Exclude<VillainDockKind, "full">;
 
 type Size = Pick<Rect, "width" | "height">;
 
-const askedOf = (size: Size): "beside" | "foot" | null =>
-  currentTableLayout().villainPhase?.(formFactorFor(size.width, size.height), isShortTable(size)) ?? null;
+/** The least a panel beside the table may leave it: with less, the minions are slivers and half the row is hidden. */
+const BESIDE_TABLE_MIN = 520;
+
+/** Where the table in use has the phase dock; along the foot where the side it asks for would crowd it out. */
+function askedOf(size: Size): "beside" | "foot" | null {
+  const asked = currentTableLayout().villainPhase?.(formFactorFor(size.width, size.height), isShortTable(size)) ?? null;
+  const crowded = size.width - villainDockWidthFor(size.width) < BESIDE_TABLE_MIN;
+  return asked === "beside" && crowded ? "foot" : asked;
+}
+
+const isPhoneSize = (size: Size): boolean => {
+  const formFactor = formFactorFor(size.width, size.height);
+  return formFactor === "phone" || formFactor === "phoneLandscape";
+};
 
 export interface VillainPresentationInput {
   /** The game's own size, laid out: never the window's (couch mode). */
@@ -57,12 +69,15 @@ export interface VillainPresentationInput {
   readonly recap: boolean;
   /** The player is peeking at the table (P3), on a small screen. */
   readonly peeking: boolean;
+  /** A lesson's guide stands beside the table: its panel has no room in a low dock. */
+  readonly guided?: boolean;
 }
 
 export function villainPresentationFor(input: VillainPresentationInput): VillainDockKind {
   // The sheet of cards in play, asking a question, takes the player's half: a phase beside the table would leave the
   // villain and the schemes no room.
   if (input.recap || !input.dockTable || playSheetAnswering()) return "full";
+  if (input.guided && isLowDock(input.size)) return "full";
   const asked = askedOf(input.size);
   if (asked) return asked === "beside" ? "rail" : "band";
   switch (formFactorFor(input.size.width, input.size.height)) {
@@ -79,14 +94,14 @@ export function villainPresentationFor(input: VillainPresentationInput): Villain
 }
 
 /**
- * A phone held sideways or a short table: the dock along its foot is one low row, and has no room to grow for a longer
- * answer.
+ * A phone held sideways, or a landscape table whose phase docks along the foot: the dock is one low row, and has no
+ * room to grow for a longer answer.
  */
 export const isLowDock = (size: Size): boolean =>
-  size.width > size.height && (size.height < 500 || isShortTable(size)) && askedOf(size) === "foot";
+  size.width > size.height && (size.height < 500 || !isPhoneSize(size)) && askedOf(size) === "foot";
 
 const shortDockHeight = (viewport: Rect): number =>
-  !isLowDock(viewport) ? VILLAIN_SHORT_DOCK : isShortTable(viewport) ? VILLAIN_SHORT_TABLE_DOCK : VILLAIN_LOW_DOCK;
+  !isLowDock(viewport) ? VILLAIN_SHORT_DOCK : isPhoneSize(viewport) ? VILLAIN_LOW_DOCK : VILLAIN_SHORT_TABLE_DOCK;
 
 const tallDockHeight = (viewport: Rect): number => Math.min(540, Math.max(400, viewport.height * 0.45));
 
@@ -97,9 +112,9 @@ export const openDockGrow = (viewport: Rect): number =>
 /** Less on a shorter tablet: any more and its villain mat has no room to show the scheme as a card. */
 export const openDockHeight = (viewport: Rect): number =>
   isLowDock(viewport)
-    ? isShortTable(viewport)
-      ? VILLAIN_SHORT_DOCK
-      : 140
+    ? isPhoneSize(viewport)
+      ? 140
+      : VILLAIN_SHORT_DOCK
     : viewport.height >= 1100
       ? VILLAIN_OPEN_DOCK
       : 192;

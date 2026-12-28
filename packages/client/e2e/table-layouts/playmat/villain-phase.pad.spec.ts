@@ -17,7 +17,8 @@ import {
 
 /** The same villain phase as `villain-phase.spec.ts`, with a pad alone once it has started (#659). */
 
-for (const size of PAD_SIZES)
+// The last is a window too narrow for the panel beside the table: the phase docks along its foot.
+for (const size of [...PAD_SIZES, { width: 800, height: 620 }])
   test(`a villain phase by pad alone${sizeName(size)}`, async ({ page }) => {
     if (size) await page.setViewportSize(size);
     test.setTimeout(180_000);

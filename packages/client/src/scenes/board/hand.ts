@@ -110,6 +110,8 @@ const isPhoneHand = ({ formFactor }: BoardDrawContext): boolean =>
 const SHORT_RISE = 0.27;
 /** The least room at each side of the hand for a payment's words, and for its buttons. */
 const FLANK_WIDTH = 140;
+/** The narrowest hand that still gives up a column to its caption. */
+const CAPTIONED_HAND = 180;
 const fanColumn = (ctx: BoardDrawContext): number => (isPhoneHand(ctx) ? PHONE_COLUMN : FAN_COLUMN);
 
 /** The fanned card each hand last scrolled into view for focus. */
@@ -215,7 +217,8 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
         );
     drawCostChoiceBar(ctx, bar(height), costChoice, tone);
   } else if (payment) {
-    const flanks = foot ? payFlanks(ctx, rect) : null;
+    // The two sides run to the screen's edges: with a lesson's guide or an open log there, the box over the foot asks.
+    const flanks = foot && prompt?.width === scene.scale.gameSize.width ? payFlanks(ctx, rect) : null;
     if (flanks) {
       flanked = boxUp = true;
       drawPaymentFoot(ctx, flanks.words, payment, handAsk, flanks.buttons);
@@ -269,7 +272,8 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
   const tableTiles = sources ? sources.length + (subjectTile ? 1 : 0) : (discard?.helperCards.length ?? 0);
   // Nothing over the hand: a loose-cards table puts the caption beside the cards then, unless tiles need its room.
   const column = ctx.looseCards && !stripUp && !boxUp;
-  const captioned = column && tableTiles === 0;
+  // Between a lesson's guide and an open log the cards need all the hand's width.
+  const captioned = column && tableTiles === 0 && rect.width >= CAPTIONED_HAND;
   if (boxUp) top = rect.y;
   else if (column) {
     top = rect.y;
