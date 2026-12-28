@@ -21,7 +21,7 @@ import {
 } from "../../view/printed-stats.js";
 import type { BoardDrawContext } from "./context.js";
 
-/** Between the tables' mats, which a dimmed card lets through, so a covered number looks as dimmed as the others. */
+/** About what shows through a dimmed card (its see-through frame over either mat), so a covered number dims alike. */
 const UNDER_DIMMED = 0x5b4a58;
 
 /** Whether the icons can be drawn on this table. The first ask loads them, and the table is drawn again once they are in. */

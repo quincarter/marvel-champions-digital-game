@@ -98,5 +98,8 @@ describe("which cards show their own printed stats", () => {
     };
     expect(right(ally(1, "12"))).toBeGreaterThanOrEqual(spots[0]!.chip.x + spots[0]!.chip.width);
     expect(right(ally(1))).toBeLessThan(right(ally(1, "12")));
+    // The chip's plate stands half its height over its middle, which on a small burst is above the burst itself.
+    const [taken] = printedObstacles(spots, ally(1, "12"));
+    expect(taken!.y).toBeLessThanOrEqual(spots[0]!.chip.y - 7);
   });
 });

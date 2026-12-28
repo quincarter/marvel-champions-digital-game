@@ -135,6 +135,8 @@ test("a changed stat in its own burst, and what each hand card pays", async ({ p
   await settle(page);
   expect(await worth(page, power, hand)).toEqual(["resource/wild", "resource/wild"]);
   expect(await worth(page, intuition, hand), "the card being paid for").toEqual([]);
+  // Rhino is dimmed now: a plain shape under his see-through picture keeps the printed number from showing.
+  expect(within(await icons(page), rhino)).toEqual(["inlay/ATK", "inlay/ATK", "number/4"]);
 
   // And they are what the game takes for it.
   const at = centre((await focusRect(page, `card:${power}`))!);

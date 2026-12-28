@@ -1379,8 +1379,8 @@ export function resourceCount(count: number, type: string): string {
   return t("board.bar.missing", { count, type: Object.hasOwn(en, key) ? t(key as MessageKey) : type });
 }
 
-/** The way a card in hand is being spent, or its plain way (the engine lists it first) while it is not. */
+/** The way a card in hand is being spent, or its plain way while it is not. */
 export const wayOf = (sources: readonly PaymentSourceView[], id: InstanceId): PaymentSourceView | undefined => {
   const ways = sources.filter((source) => source.instanceId === id);
-  return ways.find((way) => way.spent) ?? ways[0];
+  return ways.find((way) => way.spent) ?? ways.find((way) => way.kind === "handCard") ?? ways[0];
 };
