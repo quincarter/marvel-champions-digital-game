@@ -10,20 +10,23 @@
  * route, the right stick's scroll and the focus ring round the panel (drawn in the DOM, since a Phaser ring would sit
  * under it).
  *
- * The log's own sentences (`view/log-lines.ts`) are English for now; the panel's words are translated (`log.*`).
+ * The tables of loose cards (Playmat and Face-off, #659) show the same log as rows of pictures and amounts, in
+ * `mc-table-log` (`LogPanelOptions.table`). Both elements scroll, follow, mark and close the same way, so everything
+ * here but handing over the lines is shared.
  */
 
 import type Phaser from "phaser";
 import type { CardId } from "@mc/content";
 import type { CardFace } from "../../art/art-source.js";
 import "@mc/ui";
-import type { McGameLog } from "@mc/ui";
+import { type McGameLog, McTableLog } from "@mc/ui";
 import { ControlGlyphs } from "../../dom/control-glyphs.js";
 import { type DomRegion, renderNow } from "../../dom/dom-region.js";
 import { domFocusRing } from "../../dom/dom-ring.js";
 import { mountElement } from "../../dom/element-region.js";
+import { PictureLeases } from "../../dom/picture-leases.js";
 import { t } from "../../i18n/translate.js";
-import { onLanguageChange } from "../../language-change.js";
+import { onArtChange, onLanguageChange } from "../../language-change.js";
 import { CardEvents } from "../../dom/card-events.js";
 import { addPressShield } from "../../ui/press-shield.js";
 import { paintPanel } from "../../ui/widgets.js";
@@ -33,7 +36,10 @@ import type { ShortcutId } from "../../view/input-shortcuts.js";
 import type { LogType } from "../../view/log-dock.js";
 import type { LogLine, LogState } from "../../view/log-lines.js";
 import { shownLines } from "../../view/log-words.js";
+import { type LogRowGroup, tableLogOf } from "../../view/table-log.js";
 import type { FocusRing } from "../focus-route.js";
+import { lessMotion } from "./loose/card-group.js";
+import { tableLogGroups, tableLogWords } from "./table-log-props.js";
 
 const HEADER_HEIGHT = 50;
 const CLOSE_WIDTH = 150;
@@ -49,6 +55,12 @@ export interface LogPanelOptions {
   readonly action?: { readonly label: string; readonly run: () => void } | null;
   /** The shortcuts the close button's glyph shows on a keyboard or pad; null for none (a layout the glyphs don't fit). */
   readonly glyphIds: readonly ShortcutId[] | null;
+  /** The tables of loose cards: the log as rows (`mc-table-log`), and the moves a row can take back. */
+  readonly table?: {
+    readonly undo: ReadonlyMap<string, number>;
+    readonly onUndo: (target: number) => void;
+    readonly phone: boolean;
+  };
 }
 
 export interface LogPanelConfig {
@@ -116,7 +128,12 @@ function sameCards(a: LogLine["cards"], b: LogLine["cards"]): boolean {
 export class LogPanel {
   readonly #redraw: () => void;
   readonly #config: LogPanelConfig;
-  #region: DomRegion<McGameLog> | null = null;
+  #region: DomRegion<McGameLog | McTableLog> | null = null;
+  readonly #leases = new PictureLeases();
+  /** The rows last handed over, so a draw that changes none makes no new ones; null after new art came in. */
+  #groups: readonly LogRowGroup[] | null = null;
+  #offArt: (() => void) | null = null;
+  #onUndo: (target: number) => void = () => undefined;
   #glyphs: ControlGlyphs | null = null;
   #ring: FocusRing | null = null;
   #cards: CardEvents | null = null;
@@ -163,9 +180,40 @@ export class LogPanel {
     this.#region?.element.scroller?.scrollBy({ top: dy });
   }
 
+  /** The rows' own element, while the log is one of rows. */
+  #rows(): McTableLog | null {
+    const element = this.#region?.element;
+    return element instanceof McTableLog ? element : null;
+  }
+
   /** The controller's Inspect on the focused log: opens the marked card name (true), or there is none in view (false). */
   inspectCued(): boolean {
+    if (this.#rect === null) return false;
+    // Inspect opens cards: the rows' filters and undo buttons answer only the activate press.
+    const rows = this.#rows();
+    if (rows && !rows.cuedCard?.dataset.card) return false;
+    return this.#region?.element.inspectCued() ?? false;
+  }
+
+  /** Presses whatever is marked, a filter included, for a screen whose activate press is the close button's. */
+  pressMarked(): boolean {
     return this.#rect !== null && (this.#region?.element.inspectCued() ?? false);
+  }
+
+  /**
+   * The controller's activate press on the log: the "newer" chip while it shows, else the marked card name. Rows have
+   * buttons of their own to press while reading back, so there the mark comes first.
+   */
+  pressCued(): boolean {
+    if (this.#rect === null) return false;
+    const rows = this.#rows();
+    if (rows) return rows.inspectCued() || rows.jumpToLatest();
+    return this.jumpToLatest() || this.inspectCued();
+  }
+
+  /** Up / down with the log focused: the mark steps to the row above or below (true when it moved); lines have no rows. */
+  moveCueRow(step: 1 | -1): boolean {
+    return this.#rect !== null && (this.#rows()?.moveCueRow(step) ?? false);
   }
 
   /** Whether a card name is marked now (`cueCards`): none is while no name is in view. */
@@ -178,7 +226,7 @@ export class LogPanel {
     return this.#rect !== null && (this.#region?.element.moveCue(step) ?? false);
   }
 
-  /** The controller's activate press on the log: down to the newest line if the chip is showing; false if not. */
+  /** Down to the newest line if the chip is showing; false if not. */
   jumpToLatest(): boolean {
     return this.#rect !== null && (this.#region?.element.jumpToLatest() ?? false);
   }
@@ -244,7 +292,8 @@ export class LogPanel {
     // Presses on the panel reach Phaser too (its listeners are on the window): nothing under it hears them.
     addPressShield(scene, rect);
 
-    if (this.#scene !== scene) this.#mount(scene, rect);
+    const tag = options.table ? "mc-table-log" : "mc-game-log";
+    if (this.#scene !== scene || this.#region?.element.localName !== tag) this.#mount(scene, rect, tag);
     // After the mount: a new mount tears the old panel down first, which forgets where it was drawn.
     this.#rect = rect;
     const region = this.#region!;
@@ -256,6 +305,10 @@ export class LogPanel {
     this.#syncCloseGlyph();
 
     const element = region.element;
+    if (element instanceof McTableLog) {
+      this.#drawRows(element, log, options);
+      return;
+    }
     const words = {
       heading: t("log.title"),
       closeLabel: options.closeLabel,
@@ -284,11 +337,36 @@ export class LogPanel {
     if (!sameLines(element.lines as readonly LogLine[], lines)) element.lines = lines;
   }
 
+  /** The log as rows (`view/table-log.ts`). */
+  #drawRows(element: McTableLog, log: LogState, options: LogPanelOptions): void {
+    const table = options.table!;
+    this.#onUndo = table.onUndo;
+    element.mode = table.phone ? "phone" : "dock";
+    element.still = lessMotion();
+    element.actionLabel = options.action?.label ?? "";
+    const words = tableLogWords(options.closeLabel);
+    const wordsKey = JSON.stringify(words);
+    if (wordsKey !== this.#wordsKey) {
+      this.#wordsKey = wordsKey;
+      element.words = words;
+    }
+    const groups = tableLogOf(log, table.undo);
+    if (groups === this.#groups) return;
+    this.#groups = groups;
+    this.#leases.begin();
+    element.groups = tableLogGroups(groups, this.#leases);
+    // The old pictures' holds go once the new rows are up.
+    renderNow(element);
+    this.#leases.end();
+  }
+
   /** The close button's glyph for the input in use: all that a change of input changes, so nothing else is drawn. */
   #syncCloseGlyph(): void {
     const glyphs = this.#glyphs!;
     glyphs.reset();
-    const closeGlyph = this.#glyphIds ? (glyphs.glyph("close", this.#glyphIds, "paper", CLOSE_HEIGHT) ?? null) : null;
+    const closeGlyph = this.#glyphIds
+      ? (glyphs.glyph("close", this.#glyphIds, "paper", CLOSE_HEIGHT, this.#rows() ? "left" : "inside") ?? null)
+      : null;
     glyphs.settled();
     const closeKey = JSON.stringify(closeGlyph);
     if (closeKey === this.#closeKey) return;
@@ -297,10 +375,10 @@ export class LogPanel {
   }
 
   /** The panel's DOM, made once per visit of the scene (its region goes with the scene). */
-  #mount(scene: Phaser.Scene, rect: Rect): void {
+  #mount(scene: Phaser.Scene, rect: Rect, tag: "mc-game-log" | "mc-table-log"): void {
     this.#teardown();
     this.#scene = scene;
-    const { region } = mountElement(scene, "mc-game-log", rect, {
+    const { region } = mountElement<"mc-game-log" | "mc-table-log">(scene, tag, rect, {
       ...(this.#config.shownUnder ? { shownUnder: this.#config.shownUnder } : {}),
     });
     this.#region = region;
@@ -318,6 +396,17 @@ export class LogPanel {
       if (event.detail.key === "close") this.#onClose();
       if (event.detail.key === "action") this.#onAction();
     });
+    region.element.addEventListener("mc-table-log", (event) => {
+      const act = event.detail;
+      if (act.type === "close") this.#onClose();
+      else if (act.type === "action") this.#onAction();
+      else this.#onUndo(Number(act.key));
+    });
+    this.#leases.watch(region.element);
+    this.#offArt = onArtChange(() => {
+      this.#groups = null;
+      if (this.#rect) this.#redraw();
+    });
     this.#glyphs = new ControlGlyphs(scene, () => this.#syncCloseGlyph());
     this.#offLanguage = onLanguageChange(() => this.#redraw());
     const gone = (): void => {
@@ -330,6 +419,10 @@ export class LogPanel {
   #teardown(): void {
     this.#offLanguage?.();
     this.#offLanguage = null;
+    this.#offArt?.();
+    this.#offArt = null;
+    this.#leases.dispose();
+    this.#groups = null;
     this.#glyphs?.dispose();
     this.#glyphs = null;
     this.#ring?.destroy();

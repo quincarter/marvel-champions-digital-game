@@ -43,6 +43,7 @@ import { heroFaceNameAt } from "./hero-names.js";
 import { cardName, faceUpName, optionLabelOf, playerName, seatName } from "./names.js";
 import { faceVisible } from "./visibility.js";
 import { adjustmentText } from "./manual-adjust-model.js";
+import { factsOf, headingAfter, type LogFacts } from "./log-facts.js";
 import { cardMentionsOf, type LogCardMention } from "./log-card-mentions.js";
 import {
   ENGLISH,
@@ -60,6 +61,7 @@ import {
   type LineLink,
 } from "./log-words.js";
 import { LOG_LINES_EN } from "../i18n/log-lines-en.js";
+import { followActivations, NO_ACTIVATIONS, type ActivationOutcome, type ActivationState } from "./log-activations.js";
 import { isLastSpaceTaken } from "./grid-space-name.js";
 
 /**
@@ -167,9 +169,15 @@ export interface LogEntry {
   readonly voice: LogVoice;
   /** `LogLine.room`; its `ref` is worded when shown. */
   readonly room?: true;
+  /** What the new tables' log shows of it besides its words (`log-facts.ts`); absent for a line made of plain text. */
+  readonly facts?: LogFacts;
 }
 
 export interface LogState {
+  /** The heading the newest line goes under (`headingAfter`), in no language yet; absent before anything happened. */
+  readonly heading?: string;
+  /** The enemy attacks and schemes under way, whose lines the new tables' log tells as one row. */
+  readonly activations?: ActivationState;
   readonly lines: readonly LogEntry[];
   /** Beats so far in the current round, for the `R3.5` reference. */
   readonly round: number;
@@ -258,6 +266,15 @@ export function withSeedLine(log: LogState, seed: number): LogState {
   return { ...log, lines: [line] };
 }
 
+/** An attack's or scheme's result line, told what came of it: that is known only after the line is written. */
+function withOutcome(line: LogEntry, came: ReadonlyMap<string, ActivationOutcome>): LogEntry {
+  const facts = line.facts;
+  const role = facts?.role;
+  if (facts?.of === undefined || (role?.is !== "attack" && role?.is !== "scheme")) return line;
+  const outcome = came.get(facts.of);
+  return outcome ? { ...line, facts: { ...facts, role: { ...role, came: outcome } } } : line;
+}
+
 /**
  * Folds a command's events onto the log. `state` is the state *after* the
  * command, which is what the client holds; names are resolved from its card
@@ -283,8 +300,12 @@ export function appendEvents(
   let round = log.round;
   let beat = log.beat;
   let nextId = log.nextId;
+  let heading = log.heading ?? t("logLine.row.setup");
+  let activations = log.activations ?? NO_ACTIVATIONS;
+  /** What the attacks and schemes that landed in these events came to. */
+  const came = new Map<string, ActivationOutcome>();
   /** The new lines, made once the loop is done: their fields, their words and the event each says. */
-  const fresh: { fields: LineFields; words: string; at: number }[] = [];
+  const fresh: { fields: LineFields; words: string; at: number; heading: string; of?: string }[] = [];
   let previous: GameEvent | undefined;
   // Cards a surge dealt that have not been revealed since, kept in event order as the loop runs: a deal from any other
   // source clears the mark (encounter instance ids survive the deck reset), and a reveal uses it up.
@@ -314,6 +335,10 @@ export function appendEvents(
       round = event.round;
       beat = 0;
     }
+    heading = headingAfter(event, heading, round, state, perspectiveId);
+    const followed = followActivations(activations, event);
+    activations = followed.state;
+    if (followed.outcome) came.set(followed.outcome.of, followed.outcome.came);
     // A card moving into a scenario area only reads as a *redirect* ("instead of a discard pile") when it actually
     // was on its way to one: `leavePlay` emits `cardDiscardedFromPlay` right before the `cardMoved` it redirects
     // (engine `effects.ts`'s own comment, "The discard is still attempted ... so it is logged as one"). A plain move
@@ -344,6 +369,8 @@ export function appendEvents(
       },
       words: described.text,
       at,
+      heading,
+      ...(followed.of !== undefined ? { of: followed.of } : {}),
     });
   }
 
@@ -352,14 +379,35 @@ export function appendEvents(
   const lines = log.lines.slice(Math.min(dropped, log.lines.length));
   fresh.forEach((line, i) => {
     if (log.lines.length + i < dropped) return;
-    lines.push({ ...line.fields, words: line.words, links: links ? linksOf(line.words, state, known, line.at) : [] });
+    const event = known[line.at]!;
+    // The exported text (`links` off) shows no pictures or sums, so it needs no facts either.
+    const facts = links
+      ? factsOf(event, {
+          state,
+          viewer: perspectiveId,
+          deps,
+          events: known,
+          at: line.at,
+          heading: line.heading,
+          ...(line.of !== undefined ? { of: line.of } : {}),
+          card: cardNamer(event, state, undefined, { events: known, at: line.at }),
+        })
+      : null;
+    lines.push({
+      ...line.fields,
+      words: line.words,
+      links: links ? linksOf(line.words, state, known, line.at) : [],
+      ...(facts ? { facts } : {}),
+    });
   });
 
   return {
-    lines,
+    lines: came.size > 0 ? lines.map((line) => withOutcome(line, came)) : lines,
     round,
     beat,
     nextId,
+    heading,
+    activations,
     surgeDealt: surgeDealt.slice(-40),
     dealtBefore: dealtBefore.slice(-40),
   };
@@ -496,6 +544,35 @@ function resolvingAbilityBefore(burst: Burst): Extract<GameEvent, { type: "abili
 const dealtBySurge = (burst: Burst | undefined, instanceId: InstanceId): boolean =>
   burst?.surgeDealt?.includes(instanceId) ?? false;
 
+/**
+ * How a line names a card: as it was when `event` happened, where the command has changed it since (turned over, put
+ * back in a deck, advanced a stage).
+ */
+function cardNamer(
+  event: GameEvent,
+  state: GameState,
+  faceNames: ReadonlyMap<InstanceId, string> | undefined,
+  burst: Burst | undefined,
+): (id: InstanceId) => string {
+  return (id) =>
+    faceNames?.get(id) ??
+    hiddenThenName(id, burst) ??
+    swappedOutName(state, id, event, burst) ??
+    returnedName(id, event, state, burst) ??
+    openThenName(id, state, burst) ??
+    faceNameAsOf(state, id, burst) ??
+    shownName(state, id);
+}
+
+/**
+ * The face a card showed when this happened, if the command changed it since (`log-face-then.ts`): the threat came off
+ * Secure the Landing Pad, not the Cosmo it then turned into (issue #700).
+ */
+function faceNameAsOf(state: GameState, id: InstanceId, burst: Burst | undefined): string | null {
+  const then = burst ? faceNameThen(state, id, burst.events, burst.at) : null;
+  return then && localName(state, then.cardId, then.name);
+}
+
 function describe(
   event: GameEvent,
   state: GameState,
@@ -516,23 +593,8 @@ function describe(
       : tPlural(base, count, { ...params, who: who(id) });
   /** "your" deck vs "their" deck. */
   const own = (id: PlayerId | null | undefined): string => t(id === viewer ? "logLine.your" : "logLine.their");
-  /**
-   * The face a card showed when this happened, if the command changed it since (`log-face-then.ts`): the threat came off
-   * Secure the Landing Pad, not the Cosmo it then turned into (issue #700).
-   */
-  const faceThen = (id: InstanceId): string | null => {
-    const then = burst ? faceNameThen(state, id, burst.events, burst.at) : null;
-    return then && localName(state, then.cardId, then.name);
-  };
-  const card = (id: Parameters<typeof cardName>[1]): string =>
-    faceNames?.get(id) ??
-    hiddenThenName(id, burst) ??
-    swappedOutName(state, id, event, burst) ??
-    returnedName(id, event, state, burst) ??
-    openThenName(id, state, burst) ??
-    faceThen(id) ??
-    shownName(state, id);
-  const host = (id: InstanceId): string => faceThen(id) ?? faceUp(state, id);
+  const card = cardNamer(event, state, faceNames, burst);
+  const host = (id: InstanceId): string => faceNameAsOf(state, id, burst) ?? faceUp(state, id);
   /** A card every player saw as this happened (a hand discard, a surge), named though it is hidden by now (#1655). */
   const publicCard = (id: InstanceId): string => {
     const cardId = state.instances[id]?.cardId;

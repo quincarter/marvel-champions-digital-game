@@ -8,12 +8,13 @@
 import type { BoardLayout, FormFactor, Rect } from "./layout.js";
 import type { LogState } from "./log-lines.js";
 import type { LogEntry } from "./log-lines.js";
-import { linksByName, shownLine } from "./log-words.js";
+import { linksByName, msg, shownLine, wordingKey, wordingNow } from "./log-words.js";
 import type { LogCardMention } from "./log-card-mentions.js";
 
 /** The docked log's width: a bit more than a third of the screen, within readable bounds. */
-export function logDockWidthFor(viewportWidth: number): number {
-  return Math.round(Math.min(640, Math.max(360, viewportWidth * 0.36)));
+export function logDockWidthFor(viewportWidth: number, looseCards = false): number {
+  // The tables of loose cards draw it as one narrow column of rows (#659).
+  return Math.round(Math.min(looseCards ? 424 : 640, Math.max(360, viewportWidth * 0.36)));
 }
 
 /** The panel beside the table, from the title bar down. */
@@ -80,22 +81,66 @@ export interface ShownBeat {
 export const shownBeatsOf = (beats: readonly ShownBeat[], facedownPending: boolean): readonly ShownBeat[] =>
   facedownPending ? beats.slice(0, -1) : beats;
 
+/** An attack's line without what came of it while what prevented some of it is still to be shown. */
+function withoutComing(line: LogEntry, shown: readonly LogEntry[], coming: readonly LogEntry[]): LogEntry {
+  const { facts } = line;
+  if (!facts || facts.role?.is !== "attack" || !facts.role.came) return line;
+  const waits = coming.some(
+    (each) => each.facts?.of === facts.of && each.facts?.role?.is === "prevented" && !shown.includes(each),
+  );
+  if (!waits) return line;
+  const { came: _came, ...role } = facts.role;
+  return { ...line, facts: { ...facts, role } };
+}
+
+let lastShown: {
+  readonly log: LogState;
+  readonly live: LogState | undefined;
+  readonly key: string;
+  readonly shown: LogState;
+} | null = null;
+
 /**
  * The log for the view opened inside a villain phase. While the phase replays, the table's log waits where the phase
  * began so it can't give away a card the rail has not shown (issue #311). Reading it there would stop short of the very
  * thing the player went to look up, so the beats the rail has shown follow it.
+ *
+ * With `live`, the log as the engine has it, a beat it has a line for is that line, with its picture and amount: only
+ * lines whose words the rail has already shown, in the order it showed them.
  */
-export function logWithShownBeats(log: LogState, round: number, beats: readonly ShownBeat[]): LogState {
+export function logWithShownBeats(
+  log: LogState,
+  round: number,
+  beats: readonly ShownBeat[],
+  live?: LogState,
+): LogState {
   if (beats.length === 0) return log;
+  // The same answer while nothing changed: the table asks on every draw, and the rows are worked out per list of lines.
+  const key = `${round} ${wordingKey(wordingNow())} ${beats.map((beat) => beat.text).join("\n")}`;
+  if (lastShown && lastShown.log === log && lastShown.live === live && lastShown.key === key) return lastShown.shown;
   // A beat is already worded: it is kept as its text, its links by name.
-  const shown = beats.map((beat, index): LogEntry => ({
-    id: `phase-beat-${index}`,
-    ref: `R${round} · step ${beat.step}`,
-    round,
-    words: beat.text,
-    links: linksByName(beat.text, beat.cards ?? []),
-    tags: [],
-    voice: "villain",
-  }));
-  return { ...log, lines: [...log.lines, ...shown] };
+  const coming = live ? live.lines.slice(live.lines.findIndex((line) => line.id === log.lines.at(-1)?.id) + 1) : [];
+  let next = 0;
+  const lineOf = (beat: ShownBeat): LogEntry | null => {
+    const at = coming.findIndex((line, index) => index >= next && shownLine(line).text === beat.text);
+    if (at < 0) return null;
+    next = at + 1;
+    return coming[at]!;
+  };
+  const shown = beats.map(
+    (beat, index): LogEntry =>
+      lineOf(beat) ?? {
+        id: `phase-beat-${index}`,
+        ref: `R${round} · step ${beat.step}`,
+        round,
+        words: beat.text,
+        links: linksByName(beat.text, beat.cards ?? []),
+        tags: [],
+        voice: "villain",
+        ...(live ? { facts: { heading: msg("logLine.row.villainPhase", { round }), kinds: [] } } : {}),
+      },
+  );
+  const whole = { ...log, lines: [...log.lines, ...shown.map((line) => withoutComing(line, shown, coming))] };
+  lastShown = { log, live, key, shown: whole };
+  return whole;
 }

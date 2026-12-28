@@ -779,7 +779,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         this.#spotlight !== null
           ? this.#inspectSpotlight()
           : this.#logView
-            ? this.#logPanel.inspectCued()
+            ? // The only press on the mark here, so it takes a filter as well as a card.
+              this.#logPanel.pressMarked()
             : this.#inspectAnswer(),
       // Left and right step the marked name.
       onSideways: (step) => this.#spotlight === null && this.#logView && this.#logPanel.moveCue(step),
@@ -5417,7 +5418,10 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         )
       : [];
     const back = (): void => this.toggleLog();
-    this.#logPanel.draw(this, panel, logWithShownBeats(board.tableLog(), this.#walkthrough.round, beats), {
+    // The tables of loose cards tell the phase in the rows of their own log.
+    const table = board.looseCardsShown() ? { live: board.liveLog() } : null;
+    this.#logPanel.draw(this, panel, logWithShownBeats(board.tableLog(), this.#walkthrough.round, beats, table?.live), {
+      ...(table ? { table: { undo: new Map(), onUndo: () => undefined, phone: isSmallScreen(formFactor) } } : {}),
       type: logTypeFor(formFactor),
       closeLabel: t(board.looseCardsShown() ? "villain.steps.backToPhase" : "log.villainPhase"),
       onClose: back,
@@ -5427,7 +5431,17 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (backRect)
       this.#route?.set(
         ["back"],
-        new Map([["back", { rect: backRect, activate: () => (this.#logPanel.jumpToLatest() ? undefined : back()) }]]),
+        new Map([
+          [
+            "back",
+            {
+              rect: backRect,
+              activate: () => (this.#logPanel.jumpToLatest() ? undefined : back()),
+              // Up and down step the marked row (the new tables' log).
+              steer: (way) => (way === "up" || way === "down") && this.#logPanel.moveCueRow(way === "up" ? -1 : 1),
+            },
+          ],
+        ]),
       );
     // The controller drives this view's log, so the card name Inspect opens is marked while it is up.
     this.#logPanel.cueCards(true);
