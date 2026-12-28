@@ -141,8 +141,10 @@ function arrangements(rect: Rect, count: number): readonly AttachedBlock[] {
   return [...beside, ...over];
 }
 
-/** How the minions lie: whole cards, tiles side by side, or a pile that shows less of each. */
-const STANDING: Record<GroupLie["mode"], number> = { whole: 2, fan: 2, tiles: 1, stack: 0, small: 0 };
+/** How the minions lie: whole cards, tiles side by side, a pile that shows less of each, or slivers. */
+const STANDING: Record<GroupLie["mode"], number> = { whole: 3, fan: 3, tiles: 2, stack: 1, small: 0 };
+/** A player who chose the pile gets it wherever it can be had. */
+const CHOSEN_STACK = Math.max(...Object.values(STANDING)) + 1;
 
 /** What lies beside the attached cards: `LooseEnemiesInput` without the villain, and how the player lays the minions. */
 export type AttachedBeside = Omit<LooseEnemiesInput, "villain" | "hasVillain"> & {
@@ -174,7 +176,8 @@ export function attachedBlock(count: number, others: AttachedBeside, drawnIn?: R
     const layout = looseEnemiesLayout({ ...beside, rect: block.rest, villain: null, hasVillain: false });
     const lie = minionsLie(layout.minionArea, minions, false, minionChoice);
     const minion = lie.cards.length > 0 ? front(lie).width : Infinity;
-    return STANDING[lie.mode] * 10_000 + Math.min(widthOf(block), minion) + widthOf(block) / 1000;
+    const standing = minionChoice === "stack" && lie.mode === "stack" ? CHOSEN_STACK : STANDING[lie.mode];
+    return standing * 10_000 + Math.min(widthOf(block), minion) + widthOf(block) / 1000;
   });
   const best = worth.indexOf(Math.max(...worth));
   return (drawnIn ? arrangements(drawnIn, count) : choices)[best]!;

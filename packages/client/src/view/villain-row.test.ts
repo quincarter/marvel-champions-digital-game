@@ -36,6 +36,7 @@ describe("attachedBlock", () => {
     looseEnemiesLayout({ ...others, rect, villain: null, hasVillain: false });
   const lying = (others: ReturnType<typeof around>, rect = others.rect) =>
     minionsLie(laid(others, rect).minionArea, others.minions, false);
+  const standing = { small: 0, stack: 1, tiles: 2, whole: 3, fan: 3 };
 
   it("shows every card attached to a villain with his own side, apart from the villains, minions and environments", () => {
     for (const rect of [...RECTS, ...ZONES])
@@ -83,7 +84,6 @@ describe("attachedBlock", () => {
   });
 
   it("gives up size before it costs the minions their whole cards or their place side by side", () => {
-    const standing = { whole: 2, tiles: 1, stack: 0, small: 0, fan: 2 };
     for (const rect of ZONES.slice(1, 3))
       for (const [count, minions] of [
         [1, 3],
@@ -94,10 +94,39 @@ describe("attachedBlock", () => {
         const { cards, rest } = attachedBlock(count, others)!;
         const what = JSON.stringify({ rect, count, minions });
         expect(standing[lying(others, rest).mode], what).toBeGreaterThanOrEqual(
-          Math.min(1, standing[lying(others).mode]),
+          Math.min(standing.tiles, standing[lying(others).mode]),
         );
         expect(cards[0]!.width, what).toBeGreaterThanOrEqual(76);
       }
+  });
+
+  it("leaves the minions a pile before it leaves them slivers", () => {
+    // The villain's row of a 1440x900 table: three attached cards as large as they could be left the six minions slivers.
+    const others = around({ x: 440, y: 190, width: 678, height: 255 }, 6, 1);
+    const { cards, rest } = attachedBlock(3, others)!;
+    expect(lying(others, rest).mode).toBe("stack");
+    expect(cards[0]!.width).toBeGreaterThanOrEqual(76);
+  });
+
+  it("leaves the minions in view at a larger card size where it does at the Standard one", () => {
+    for (const rect of ZONES)
+      for (const count of [1, 3])
+        for (const minions of [2, 3, 4])
+          for (const environments of [0, 1]) {
+            const others = around(rect, minions, environments);
+            const usual = attachedBlock(count, others)!;
+            const standard = { rect: usual.rest, villain: null };
+            const larger = attachedBlock(count, { ...others, standard })!;
+            const lie = minionsLie(
+              looseEnemiesLayout({ ...others, standard, rect: larger.rest, villain: null, hasVillain: false })
+                .minionArea,
+              minions,
+              false,
+            );
+            expect(standing[lie.mode], JSON.stringify({ rect, count, minions, environments })).toBeGreaterThanOrEqual(
+              Math.min(standing.stack, standing[lying(others, usual.rest).mode]),
+            );
+          }
   });
 
   it("is sized against the minions as the player lays them", () => {
@@ -105,6 +134,10 @@ describe("attachedBlock", () => {
     const stacked = attachedBlock(3, { ...around(rect, 4), minionChoice: "stack" })!;
     const auto = attachedBlock(3, around(rect, 4))!;
     expect(stacked.cards[0]!.width).toBeGreaterThan(auto.cards[0]!.width);
+    // A 1920x1200 table with two environments: whole minion cards would fit, but the player asked for a pile.
+    const crowded = around({ x: 440, y: 190, width: 957, height: 353 }, 6, 2);
+    const chosen = attachedBlock(3, { ...crowded, minionChoice: "stack" })!;
+    expect(minionsLie(laid(crowded, chosen.rest).minionArea, 6, false, "stack").mode).toBe("stack");
   });
 
   it("takes no room from a villain with nothing attached", () => {
