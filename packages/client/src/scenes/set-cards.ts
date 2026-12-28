@@ -91,7 +91,7 @@ export class SetCardsOverlay extends Phaser.Scene {
   readonly #scroll = new VariableListScroll();
   /** Header room for a subtitle that wraps past one line (measured each draw). */
   #extraHeader = 0;
-  /** The desktop hover popover over the card pictures (`ui/card-hover-preview.ts`), as in the Civil War builder. */
+  /** The mouse hover popover over the card pictures (`ui/card-hover-preview.ts`), as in the Civil War builder. */
   #hover: HoverPreview | null = null;
   #hoverFaces: { readonly face: FaceRef; readonly rect: Rect }[] = [];
 

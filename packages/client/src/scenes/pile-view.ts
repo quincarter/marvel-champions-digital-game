@@ -153,7 +153,7 @@ export class PileViewOverlay extends Phaser.Scene {
       },
     });
     this.#artOff = cardArt(this).onArrived(() => this.#draw());
-    // The desktop hover popover over the pile's own cards, as on the table; their rects follow the scroll.
+    // The mouse hover popover over the pile's own cards, as on the table; their rects follow the scroll.
     resetHoverCards(this);
     this.#hover = new HoverPreview(this, {
       cards: () => this.#visibleCards(),
