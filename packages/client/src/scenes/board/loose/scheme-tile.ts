@@ -3,6 +3,7 @@
  * bar and the captives it holds. `./schemes.ts` and `./tiles/schemes.ts` place them.
  */
 
+import { ownArt } from "../card-lift.js";
 import { appSession } from "../../../session.js";
 import { shownName } from "../../../view/shown-name.js";
 import type { InstanceId } from "@mc/engine";
@@ -68,10 +69,12 @@ export function captiveWords(ctx: BoardDrawContext, id: InstanceId): { readonly 
 export function drawCaptive(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, id: InstanceId): () => void {
   const selection = ctx.controller.selection;
   const { text, tag } = captiveWords(ctx, id);
+  const from = ctx.scene.children.list.length;
   if (answersOnTable(selection, id)) paintCardPanel(ctx.scene.add.graphics(), rect, edgeState(selection, id));
   drawFootStrip(ctx.scene, rect, text, "threat", looseDim(ctx, id), tag);
   ctx.frame.hitRects.set(id, rect);
   ctx.frame.captivesShown.add(id);
+  ownArt(ctx.frame, ctx.scene, id, from);
   // A pick is taken by the tap target itself; otherwise a press reads the captives large.
   return () => ctx.makeTapTarget(rect, id, () => openCaptives(ctx, scheme));
 }
@@ -256,6 +259,7 @@ function drawLiveCell(ctx: BoardDrawContext, rect: Rect, chip: SchemePanel["atta
   const selection = ctx.controller.selection;
   // The card's own: the scheme it is on may be out of the question while the card is not.
   const dim = looseDim(ctx, card);
+  const from = scene.children.list.length;
   const g = scene.add.graphics();
   paintCardPanel(g, rect, edgeState(selection, card));
   g.fillStyle(surface.ink.hex, 0.95 * dim).fillRect(rect.x + 2, rect.y + 2, rect.width - 4, rect.height - 4);
@@ -275,6 +279,7 @@ function drawLiveCell(ctx: BoardDrawContext, rect: Rect, chip: SchemePanel["atta
     .setAlign("center");
   fitWrapped(name, rect.width - 8, rect.height >= 30 ? 2 : 1, typeRole.label.size);
   ctx.frame.hitRects.set(card, rect);
+  ownArt(ctx.frame, scene, card, from);
   return () => ctx.makeTapTarget(rect, card, () => ctx.controller.onCharacterTap(card));
 }
 

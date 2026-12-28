@@ -5,6 +5,7 @@
  * keyboard and pad do the same by coming to a card. While the game asks for a card, a press on one picks it.
  */
 
+import { ownArt } from "../card-lift.js";
 import type Phaser from "phaser";
 import type { InstanceId } from "@mc/engine";
 import { prefersLessMotion } from "../../../components/campaign/shared/entrance.controller.js";
@@ -201,6 +202,7 @@ export function drawBesideGroups(ctx: BoardDrawContext, id: InstanceId, now: Dra
   now.draw(ctx);
   if (ctx.cardGroups) ghostOf(ctx, id, now);
   slidesAs(ctx.scene, from, id);
+  ownArt(ctx.frame, ctx.scene, id, from);
 }
 
 function drawCard(
@@ -237,6 +239,7 @@ function drawCard(
   if (ghost) box.add(ghost.setPosition(0, 0));
   box.setAngle(angle);
   nameForSlide(box, id);
+  ownArt(ctx.frame, scene, id, scene.children.list.length - 1);
   groupMotionOf(stacks).put(id, { rect: card.card, angle }, box);
   ctx.frame.hitRects.set(id, shown.width > 0 ? shown : { ...shown, width: 1 });
   ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: id }), shown);

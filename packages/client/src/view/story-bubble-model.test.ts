@@ -17,6 +17,8 @@ import {
   type Queued,
   type StoryObservation,
   type Weighted,
+  twoPopsAt,
+  TWO_POPS_MS,
 } from "./story-bubble-model.js";
 
 const readingMs = 5000;
@@ -304,5 +306,14 @@ describe("strip or bubble", () => {
     expect(storyShapeNow(null, true, null)).toBe("bubble");
     expect(storyShapeNow(null, false, 240)).toBeNull();
     expect(storyShapeNow("bubble", true, null)).toBe("bubble");
+  });
+});
+
+describe("the two pops of a bubble", () => {
+  test("the portrait comes first, past its size, and the bubble opens after it", () => {
+    expect(twoPopsAt(0)).toEqual({ portrait: 0, bubble: { scale: 0.1, alpha: 0 } });
+    expect(twoPopsAt(130).portrait).toBeGreaterThan(1);
+    expect(twoPopsAt(130).bubble.alpha).toBe(0);
+    expect(twoPopsAt(TWO_POPS_MS)).toEqual({ portrait: 1, bubble: { scale: 1, alpha: 1 } });
   });
 });

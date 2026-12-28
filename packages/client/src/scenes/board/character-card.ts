@@ -3,6 +3,7 @@
  * says the health; this is the card, to read and to attack with.
  */
 
+import { ownArt } from "./card-lift.js";
 import { cardOf } from "@mc/engine";
 import type Phaser from "phaser";
 import { drawArt } from "../../art/card-art.js";
@@ -65,9 +66,14 @@ export function drawCharacterCard(
     fillCardShape(shade.fillStyle(surface.ink.hex, TILT_SHADE), at);
     parts.push(shade);
   }
+  // The shadow, face and frame, before a turn takes them into a container.
+  ctx.frame.cardArt.set(id, parts);
   if (spot.mode !== "tucked") {
     const turning = ctx.motion.exhaustMotion(id);
-    if (panel.exhausted || turning) turnSideways(scene, at, parts, panel.exhausted, turning, true);
+    if (!panel.exhausted && !turning) return;
+    const from = scene.children.list.length;
+    turnSideways(scene, at, parts, panel.exhausted, turning, true);
+    ownArt(ctx.frame, scene, id, from);
     return;
   }
   for (const part of parts) scene.children.moveBelow(part, room.under);
