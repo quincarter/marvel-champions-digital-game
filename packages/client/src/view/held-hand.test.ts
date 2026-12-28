@@ -100,16 +100,42 @@ test("a card's question keeps two lines of title on the shortest panel of a phon
   const viewport = { x: 0, y: 0, width: 667, height: 375 };
   const inSight = [{ x: 0, y: 0, width: 333, height: 288 }];
   const { panel } = heldHand({ viewport, hero: null, piles: null, count: 6, inSight, roomy: true });
-  expect(panel.height, "the panel covers no minion").toBe(82);
+  expect(panel.height, "no taller than a full press area for the way back and for the answers").toBe(88);
   for (const back of [false, true]) {
     const at = heldButtons(panel, viewport, { decline: true, back, source: true });
     expect([at.titleLines, at.title.height]).toEqual([2, 30]);
     expect(rectsOverlap(at.title, at.words)).toBe(false);
     expect(rectsOverlap(at.words, at.confirm)).toBe(false);
     expect(at.confirm.height).toBeGreaterThanOrEqual(32);
+    expect(at.press.confirm.height).toBe(44);
   }
   // A discard's panel, with no asking card, is as it was.
   expect(heldButtons(panel, viewport, { decline: true, back: true }).titleLines).toBe(1);
+});
+
+test.each(SIZES)("every button has a full press area of its own at %ix%i", (width, height) => {
+  const viewport = { x: 0, y: 0, width, height };
+  // A full table, and an end-of-turn discard: no asking card and no way back.
+  for (const roomy of [true, false]) {
+    for (const inSight of [[], [{ x: 0, y: 0, width: width / 2, height: height * 0.76 }]]) {
+      const { panel } = heldHand({ viewport, hero: null, piles: null, count: 6, inSight, roomy });
+      for (const peek of [false, true]) {
+        const at = heldButtons(panel, viewport, { decline: true, back: roomy, source: roomy, peek });
+        const areas = [at.press.confirm, at.press.decline, at.press.back, at.press.peek].filter((a) => a !== null);
+        const drawn = [at.confirm, at.decline, at.back, at.peek].filter((a) => a !== null);
+        expect(areas).toHaveLength(drawn.length);
+        for (const [i, area] of areas.entries()) {
+          expect(Math.min(area.width, area.height), `panel ${panel.height}`).toBeGreaterThanOrEqual(44);
+          expect(inside(area, panel)).toBe(true);
+          expect(inside(drawn[i]!, area)).toBe(true);
+          for (const other of areas.slice(i + 1)) expect(rectsOverlap(area, other)).toBe(false);
+          if (at.source) expect(rectsOverlap(area, at.source)).toBe(false);
+        }
+        for (const [i, button] of drawn.entries())
+          for (const other of drawn.slice(i + 1)) expect(rectsOverlap(button, other)).toBe(false);
+      }
+    }
+  }
 });
 
 test("the hero's and the villain's sides stay clear while every card fits between them", () => {

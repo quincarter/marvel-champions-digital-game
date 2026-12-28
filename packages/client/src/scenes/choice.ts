@@ -2326,6 +2326,10 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#selected = [optionOf(id)];
       void this.#confirm();
     };
+    const { width, height } = this.scale.gameSize;
+    const formFactor = formFactorFor(width, height);
+    const desktop = formFactor === "desktop";
+    const small = formFactor === "phone" || formFactor === "phoneLandscape";
     // The hand held large has room for all three answers at once, as the sheet does.
     const lift =
       lifts && inHand
@@ -2345,6 +2349,10 @@ export class ChoiceOverlay extends Phaser.Scene {
             },
             decline: decline && { label: decline.label, onClick: decline.onClick },
             back: backOut,
+            // A touch table has no key to look past the row with: the popup's own control, as it words it.
+            peek: desktop
+              ? null
+              : { label: choicePeekLabel(small), onClick: () => void (answers() && this.#setPeek(key)) },
             placed: (rects: { confirm: Rect | null; decline: Rect | null }) => {
               if (rects.confirm) this.#focusRects.set(choiceFocusKey({ kind: "confirm" }), rects.confirm);
               if (rects.decline) this.#focusRects.set(choiceFocusKey({ kind: "decline" }), rects.decline);
@@ -2417,6 +2425,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       cardId,
       name: source.name,
       art: source.art,
+      face: source.otherSide?.face ?? faceOf(game, source.instanceId),
       inspect,
       placed: (rect) => this.#focusRects.set(stop, rect),
     };

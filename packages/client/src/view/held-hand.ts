@@ -4,6 +4,8 @@
  * (every engaged minion's health, the villain's) stays in sight over the cards. Pure.
  */
 
+import { hit } from "../tokens.js";
+import { hitRectAround } from "./hit-rect.js";
 import { CARD_ASPECT, type Rect } from "./layout.js";
 import { isPhoneSetup, setupPanelParts, setupPanelRect } from "./setup-table-places.js";
 
@@ -25,6 +27,10 @@ const PEEK = { least: 0.25, most: 0.75 } as const;
 
 /** A phone's panel: a line for the title and the way back, and the answers. Held sideways it gives up some height. */
 const PHONE_PANEL = { least: 82, height: 100, roomy: 168, sidewaysWidth: 0.46 } as const;
+/** A card's question has a way back over its answers, so its least panel holds a full press area for each. */
+const ASKED_LEAST = hit.target * 2;
+/** The peek control at the end of the answers' row. */
+const PEEK_WIDTH = { phone: 84, wider: 150 } as const;
 const PHONE_BACK = { width: 92, height: 34 } as const;
 
 export interface HeldHandInput {
@@ -71,7 +77,7 @@ export function heldHand(input: HeldHandInput): HeldHand {
     if (viewport.width > viewport.height) {
       const width = Math.round(viewport.width * PHONE_PANEL.sidewaysWidth);
       const over = footOf(input.inSight, { left: viewport.x, right: viewport.x + width });
-      const height = clamp(PHONE_PANEL.least, foot - over - CLEAR, tallestPanel);
+      const height = clamp(input.roomy ? ASKED_LEAST : PHONE_PANEL.least, foot - over - CLEAR, tallestPanel);
       const panel = { x: viewport.x, y: foot - height, width, height };
       return { ...rowOf(input, { left: panel.x + width + EDGE, right: whole.right }, foot - CLEAR), panel };
     }
@@ -155,6 +161,15 @@ export interface HeldButtons {
   readonly back: Rect | null;
   /** The asking card's picture, before the title and the words; null with none to show. */
   readonly source: Rect | null;
+  /** PEEK AT TABLE, after the answers; null where the table stays in sight or a key shows it. */
+  readonly peek: Rect | null;
+  /** Each button's press area, a full target tall where its drawn rect is shorter; none overlaps another. */
+  readonly press: {
+    readonly confirm: Rect;
+    readonly decline: Rect | null;
+    readonly back: Rect | null;
+    readonly peek: Rect | null;
+  };
 }
 
 /** A line of the panel's words. */
@@ -175,20 +190,45 @@ const SHORT = { title: 30, words: 13, commit: 32 } as const;
 export function heldButtons(
   panel: Rect,
   viewport: Rect,
-  has: { decline: boolean; back: boolean; source?: boolean },
+  has: { decline: boolean; back: boolean; source?: boolean; peek?: boolean },
 ): HeldButtons {
   const phone = isPhoneSetup(viewport);
   const parts = phone ? phoneParts(panel, has.back, has.source ?? false) : largeParts(panel, viewport, has.back);
   const { commit } = parts;
-  const half = has.decline ? Math.floor((commit.width - GAP) / 2) : commit.width;
+  const peekWidth = has.peek ? PEEK_WIDTH[phone ? "phone" : "wider"] : 0;
+  const answers = commit.width - (has.peek ? peekWidth + GAP : 0);
+  const half = has.decline ? Math.floor((answers - GAP) / 2) : answers;
   const left = { ...commit, width: half };
   const right = { ...commit, x: commit.x + half + GAP, width: half };
   // As the mulligan has them: on a phone "keep" is on the left.
   const swapped = has.decline && phone;
+  const confirm = swapped ? right : left;
+  const decline = has.decline ? (swapped ? left : right) : null;
+  const peek = has.peek ? { ...commit, x: commit.x + commit.width - peekWidth, width: peekWidth } : null;
+  // A phone's panel is one column: the way back presses in its top band, the answers in its bottom one.
+  const band = (y: number): Rect => (phone ? { ...panel, y, height: hit.target } : panel);
+  const answersTop = Math.min(commit.y, panel.y + panel.height - hit.target);
+  const answerBand = phone ? { ...panel, y: answersTop, height: panel.y + panel.height - answersTop } : panel;
+  // A phone's two bands never meet, so only the buttons beside a button bound it there.
+  const row = [confirm, decline, peek].filter((other): other is Rect => other !== null);
+  const others = phone || !parts.back ? row : [...row, parts.back];
+  const answerPress = (rect: Rect): Rect =>
+    hitRectAround(
+      rect,
+      hit.target,
+      answerBand,
+      others.filter((other) => other !== rect),
+    );
+  const press = {
+    confirm: answerPress(confirm),
+    decline: decline && answerPress(decline),
+    peek: peek && answerPress(peek),
+    back: parts.back && hitRectAround(parts.back, hit.target, band(panel.y), phone ? [] : row),
+  };
   // The asking card stands before the words, down to the answers; before the title too, but not where a phone's long
   // title takes two lines of its own.
   const top = parts.titleOver ? parts.words.y : parts.title.y;
-  const tall = has.source ? Math.max(0, commit.y - 4 - top) : 0;
+  const tall = has.source ? Math.max(0, Math.min(commit.y - 4, press.confirm.y) - top) : 0;
   const source = has.source ? { x: parts.title.x, y: top, width: Math.floor(tall * CARD_ASPECT), height: tall } : null;
   const after = (rect: Rect): Rect =>
     source ? { ...rect, x: rect.x + source.width + GAP, width: rect.width - source.width - GAP } : rect;
@@ -198,9 +238,11 @@ export function heldButtons(
     titleLines: parts.titleLines,
     words: after(parts.words),
     wordLines: parts.wordLines,
-    confirm: swapped ? right : left,
-    decline: has.decline ? (swapped ? left : right) : null,
+    confirm,
+    decline,
     back: parts.back,
+    peek,
+    press,
   };
 }
 

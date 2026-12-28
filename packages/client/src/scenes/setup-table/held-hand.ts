@@ -13,7 +13,7 @@ import type { HandScroll } from "../../view/hand-scroll.js";
 import type { Rect } from "../../view/layout.js";
 import type { HandCardView } from "../../view/board-model.js";
 import { hoverSlotOf } from "../../view/card-hover.js";
-import type { ArtSource } from "../../art/art-source.js";
+import type { ArtSource, CardFace } from "../../art/art-source.js";
 import { bindDragSurface } from "../../ui/hold-target.js";
 import { setMask } from "../../ui/rex.js";
 import { onTap } from "../../ui/tap.js";
@@ -46,6 +46,8 @@ export interface HandLift {
     readonly cardId: string;
     readonly name: string;
     readonly art: ArtSource | null;
+    /** The side the hover shows: an identity's form, a scheme's side. Absent: the card's default face. */
+    readonly face?: CardFace;
     readonly inspect: () => void;
     /** Where it was drawn, for the keys and the pad. */
     readonly placed: (rect: Rect) => void;
@@ -55,6 +57,8 @@ export interface HandLift {
   readonly decline: { readonly label: string; readonly onClick: () => void } | null;
   /** Taking the question back (Nevermind); null where there is no way back. */
   readonly back: { readonly label: string; readonly onClick: () => void } | null;
+  /** PEEK AT TABLE, where the row covers the table and there is no key for it; null elsewhere. */
+  readonly peek: { readonly label: string; readonly onClick: () => void } | null;
   /** Where the answers were drawn, for the keys and the pad. A button that cannot be pressed is left out. */
   readonly placed: (rects: { confirm: Rect | null; decline: Rect | null }) => void;
 }
@@ -229,7 +233,8 @@ function drawSource(ctx: BoardDrawContext, rect: Rect, source: NonNullable<HandL
   drawHeldCard(scene, ctx.art, rect, source, null);
   const zone = scene.add.zone(rect.x, rect.y, rect.width, rect.height).setOrigin(0, 0);
   onTap(zone.setInteractive({ useHandCursor: true }), source.inspect, "heldSource");
-  ctx.frame.cardHovers.set(hoverSlotOf(source.cardId, "heldSource"), { ...rect, cardId: source.cardId });
+  const hovered = { ...rect, cardId: source.cardId, ...(source.face ? { face: source.face } : {}) };
+  ctx.frame.cardHovers.set(hoverSlotOf(source.cardId, "heldSource"), hovered);
   source.placed(rect);
 }
 
@@ -240,6 +245,7 @@ function drawAnswers(ctx: BoardDrawContext, panel: Rect, input: HeldHandDraw): v
     decline: lift.decline !== null,
     back: lift.back !== null,
     source: lift.source !== null,
+    peek: lift.peek !== null,
   });
   if (lift.source && at.source) drawSource(ctx, at.source, lift.source);
   const title = scene.add.text(at.title.x, at.title.y, input.title, textStyle(typeRole.barTitle, surface.paper.hex));
@@ -268,6 +274,7 @@ function drawAnswers(ctx: BoardDrawContext, panel: Rect, input: HeldHandDraw): v
     kind: "primary" | "quiet" | "onInk",
     label: string,
     onClick: () => void,
+    press: Rect | null,
     enabled = true,
   ): McButton => {
     const made = new McButton(scene, {
@@ -275,21 +282,23 @@ function drawAnswers(ctx: BoardDrawContext, panel: Rect, input: HeldHandDraw): v
       label,
       type: kind === "onInk" ? typeRole.label : typeRole.barTitle,
       rect,
+      ...(press ? { hit: press } : {}),
       enabled,
       onClick,
     });
     ctx.frame.buttons.push(made);
     return made;
   };
-  button(at.confirm, "primary", lift.confirm.label, lift.confirm.onClick, lift.confirm.enabled);
+  button(at.confirm, "primary", lift.confirm.label, lift.confirm.onClick, at.press.confirm, lift.confirm.enabled);
   if (lift.decline && at.decline) {
-    const decline = button(at.decline, "quiet", lift.decline.label, lift.decline.onClick);
+    const decline = button(at.decline, "quiet", lift.decline.label, lift.decline.onClick, at.press.decline);
     if (ctx.glyphsFit) ctx.hints.button(decline, DECLINE_GLYPH_IDS, "ink");
   }
   if (lift.back && at.back) {
-    const back = button(at.back, "onInk", lift.back.label, lift.back.onClick);
+    const back = button(at.back, "onInk", lift.back.label, lift.back.onClick, at.press.back);
     if (ctx.glyphsFit) ctx.hints.button(back, BACK_OUT_GLYPH_IDS, "ink");
     ctx.frame.focusRects.set("handBack", at.back);
   }
+  if (lift.peek && at.peek) button(at.peek, "onInk", lift.peek.label, lift.peek.onClick, at.press.peek);
   lift.placed({ confirm: lift.confirm.enabled ? at.confirm : null, decline: at.decline });
 }
