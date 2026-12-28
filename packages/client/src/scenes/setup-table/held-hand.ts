@@ -8,7 +8,7 @@
 import type Phaser from "phaser";
 import type { InstanceId } from "@mc/engine";
 import { SETUP_TIMING } from "../../view/setup-timeline.js";
-import { askingText } from "../../view/choice-compact.js";
+import { askingText, cardWords } from "../../view/choice-compact.js";
 import { heldButtons, heldHand } from "../../view/held-hand.js";
 import { isPhoneSetup } from "../../view/setup-table-places.js";
 import type { HandScroll } from "../../view/hand-scroll.js";
@@ -251,8 +251,8 @@ function drawCardText(
   probe.setWordWrapWidth(room.width);
   const lines = room.height < one ? 0 : 1 + Math.floor((room.height - one) / step);
   const linesOf = (text: string): number => probe.getWrappedText(text).length;
-  const words = askingText(source.text, lines, linesOf, source.stem);
-  const fits = lines > 0 && (!whole || linesOf(words) <= lines);
+  const fits = lines > 0 && (!whole || linesOf(askingText(source.text, lines, linesOf, source.stem)) <= lines);
+  const words = fits ? cardWords(source.text, lines, linesOf, source.stem) : "";
   probe.destroy();
   if (!fits) return;
   scene.add
@@ -306,9 +306,9 @@ function drawAnswers(ctx: BoardDrawContext, panel: Rect, input: HeldHandDraw): v
   if (lift.source) {
     // In what the words leave over the drawn answers: nothing on the panel moves or gives way for it. The words
     // press nothing, so they may lie where an answer's press area reaches past its button.
-    const top = words.y + words.displayHeight + 3;
+    const top = words.y + words.displayHeight + 1;
     const buttons = Math.min(at.confirm.y, at.decline?.y ?? at.confirm.y);
-    const room = { x: at.words.x, y: top, width: at.words.width, height: buttons - 3 - top };
+    const room = { ...at.cardText, y: top, height: buttons - 2 - top };
     const sideways = isPhoneSetup(input.viewport) && input.viewport.width > input.viewport.height;
     drawCardText(scene, room, lift.source, sideways);
   }

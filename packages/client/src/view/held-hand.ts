@@ -154,6 +154,8 @@ function peeking(room: number, least: number, most: number): number {
 }
 
 export interface HeldButtons {
+  /** Across what the asking card's text is set, under the words. */
+  readonly cardText: { readonly x: number; readonly width: number };
   readonly title: Rect;
   readonly titleLines: number;
   readonly words: Rect;
@@ -196,7 +198,9 @@ export function heldButtons(
   has: { decline: boolean; back: boolean; source?: boolean; peek?: boolean },
 ): HeldButtons {
   const phone = isPhoneSetup(viewport);
-  const parts = phone ? phoneParts(panel, has.back, has.source ?? false) : largeParts(panel, viewport, has.back);
+  const parts = phone
+    ? phoneParts(panel, has.back, has.source ?? false)
+    : largeParts(panel, viewport, has.back, has.source ?? false);
   const { commit } = parts;
   const peekWidth = has.peek ? PEEK_WIDTH[phone ? "phone" : "wider"] : 0;
   const answers = commit.width - (has.peek ? peekWidth + GAP : 0);
@@ -230,13 +234,15 @@ export function heldButtons(
   };
   // The asking card stands before the words, down to the answers; before the title too, but not where a phone's long
   // title takes two lines of its own.
-  const top = parts.titleOver ? parts.words.y : parts.title.y;
+  const top = "pictureTop" in parts ? parts.pictureTop : parts.titleOver ? parts.words.y : parts.title.y;
   const tall = has.source ? Math.max(0, Math.min(commit.y - 4, press.confirm.y) - top) : 0;
   const source = has.source ? { x: parts.title.x, y: top, width: Math.floor(tall * CARD_ASPECT), height: tall } : null;
   const after = (rect: Rect): Rect =>
     source ? { ...rect, x: rect.x + source.width + GAP, width: rect.width - source.width - GAP } : rect;
+  const text = after("cardTextWidth" in parts ? { ...parts.words, width: parts.cardTextWidth } : parts.words);
   return {
     source,
+    cardText: { x: text.x, width: text.width },
     title: parts.titleOver ? parts.title : after(parts.title),
     titleLines: parts.titleLines,
     words: after(parts.words),
@@ -249,9 +255,26 @@ export function heldButtons(
   };
 }
 
-function largeParts(panel: Rect, viewport: Rect, hasBack: boolean) {
+/** How far a card's question moves its title and words up the panel, for two lines of the card under them. */
+const CARD_TEXT_LIFT = 12;
+
+function largeParts(panel: Rect, viewport: Rect, hasBack: boolean, asked: boolean) {
   const { title, words, wordLines, links, commit } = setupPanelParts(panel, viewport, 0, hasBack ? 1 : 0, true);
-  return { title, titleOver: false, titleLines: 1, words, wordLines, commit, back: links[0] ?? null };
+  const lift = asked ? CARD_TEXT_LIFT : 0;
+  const up = (rect: Rect): Rect => ({ ...rect, y: rect.y - lift });
+  return {
+    title: up(title),
+    titleOver: false,
+    titleLines: 1,
+    // Lifted, the count stands beside the way back, so it keeps the title's width; the card's text, under both, has
+    // the panel's.
+    words: asked ? { ...up(words), width: title.width } : words,
+    cardTextWidth: words.width,
+    wordLines,
+    commit,
+    back: links[0] ?? null,
+    pictureTop: title.y,
+  };
 }
 
 function phoneParts(panel: Rect, hasBack: boolean, asked: boolean) {

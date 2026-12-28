@@ -167,3 +167,20 @@ test.each([
     for (const rect of [...held.cards, held.panel]) expect(rectsOverlap(rect, minions), `${count} cards`).toBe(false);
   }
 });
+
+test.each([
+  [1024, 768],
+  [768, 1024],
+  [1440, 900],
+])("a card's question on the large panel leaves two lines for the card's text at %ix%i", (width, height) => {
+  const viewport = { x: 0, y: 0, width, height };
+  const { panel } = heldHand({ viewport, hero: null, piles: null, count: 6, inSight: [], roomy: true });
+  const at = heldButtons(panel, viewport, { decline: true, back: true, source: true, peek: true });
+  const bare = heldButtons(panel, viewport, { decline: true, back: true, peek: true });
+  // Under one line of the count (17px of 12px type), two more of 16px, over the drawn buttons.
+  expect(at.confirm.y - 2 - (at.words.y + 17 + 1)).toBeGreaterThanOrEqual(31);
+  // The buttons and the card's picture are where and as large as they were.
+  expect(at.confirm.y).toBe(bare.confirm.y);
+  expect(at.confirm.height).toBe(bare.confirm.height);
+  expect(at.source!.y).toBe(bare.title.y);
+});
