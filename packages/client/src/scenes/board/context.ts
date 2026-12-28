@@ -285,6 +285,8 @@ export interface BoardDrawContext {
   readonly glyphsFit: boolean;
   /** The cards lie on the layout's own ground (`BoardLayout.looseCards`): the hand and the buttons leave it showing too. */
   readonly looseCards: boolean;
+  /** How far down the numbers of characters drawn as whole sides reach (`BoardLayout.sides`). */
+  readonly sidesFoot?: number;
   /** Where the player's deck and discard lie on the table (`BoardLayout`'s `myPiles`), null when they flank the hand. */
   readonly myPiles: Rect | null;
   /** The zones as they are at the Standard card size: a larger one never draws a card smaller than it is in these. */

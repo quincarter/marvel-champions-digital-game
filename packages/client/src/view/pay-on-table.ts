@@ -10,6 +10,26 @@ export const TABLE_PRESS = 36;
 /** The most a phone's hand is expected to rise to stand on the payment's box. */
 const HAND_RISE = 80;
 
+/** The least room at each side of the hand for a payment's words, and for its buttons. */
+const FLANK_WIDTH = 140;
+
+/**
+ * Where a payment's words and buttons go on a phone held sideways: left and right of the hand, in the row the powers
+ * and End turn leave. A box across the foot would lift the hand onto the cards that can pay. Null without that room.
+ * `sidesFoot`: characters drawn as whole sides of the table have their numbers down to here, left and right of the hand.
+ */
+export function payFlanks(
+  hand: Rect,
+  width: number,
+  sidesFoot = -Infinity,
+): { readonly words: Rect; readonly buttons: Rect } | null {
+  const right = hand.x + hand.width;
+  if (hand.x < FLANK_WIDTH || width - right < FLANK_WIDTH) return null;
+  const y = Math.max(hand.y, sidesFoot);
+  const at = { y, height: hand.y + hand.height - y };
+  return { words: { ...at, x: 0, width: hand.x }, buttons: { ...at, x: right, width: width - right } };
+}
+
 export interface PayRoom {
   /** Where the cards stand on the table. */
   readonly rectOf: (source: PaymentSourceView) => Rect | undefined;

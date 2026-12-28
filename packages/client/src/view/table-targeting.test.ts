@@ -230,6 +230,23 @@ describe("targetOutcomes", () => {
     expect([...outcomes.readFirst]).toEqual([id("d0"), id("d1")]);
     expect([...outcomes.tags.keys()]).toEqual([ultron!.instanceId]);
     expect(outcomes.lines).toEqual([]);
+    // One's burst says it all: only the other has to be read.
+    const hits = drones("Gone", "Stays");
+    const [first, second] = hits.options;
+    const burst: TargetingPanel = {
+      ...hits,
+      options: [
+        { ...first!, burst: 3, burstSaysAll: true },
+        { ...second!, burst: 1, burstSaysAll: true },
+      ],
+    };
+    const told = targetOutcomes(
+      burst,
+      (target) => target === id("d0"),
+      () => true,
+      { readFirst: true },
+    )!;
+    expect([...told.readFirst]).toEqual([id("d1")]);
     // One has room for its words: only the other has to be read.
     const one = (target: InstanceId) => target === id("d0");
     const half = targetOutcomes(drones("Gone", "Stays"), one, () => true, { readFirst: true })!;

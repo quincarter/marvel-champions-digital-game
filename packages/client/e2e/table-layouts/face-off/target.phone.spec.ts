@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { focusRect, settle, waitFor } from "../../helpers.js";
 import { gameFacts, openApp } from "../../wave6-helpers-b.js";
 import { centre, splashGone } from "../shared.js";
-import { keepLayout, rectOf } from "./helpers.js";
+import { drawn, keepLayout, rectOf } from "./helpers.js";
 
 for (const size of [
   { width: 375, height: 667 },
@@ -23,31 +23,8 @@ for (const size of [
     await press("basic:changeForm");
     await press("basic:attack");
 
-    /** Where the words are drawn, wherever they are nested; null when out of sight. */
-    const drawn = (words: string) =>
-      page.evaluate((wanted) => {
-        type Drawn = {
-          type: string;
-          text?: string;
-          visible: boolean;
-          list?: Drawn[];
-          getBounds?: () => { x: number; y: number; width: number; height: number };
-        };
-        const find = (list: Drawn[]): Drawn | undefined => {
-          for (const each of list) {
-            if (!each.visible) continue;
-            if (each.type === "Text" && each.text?.replace(/\s+/g, " ").toLowerCase() === wanted.toLowerCase())
-              return each;
-            const inside = each.list && find(each.list);
-            if (inside) return inside;
-          }
-          return undefined;
-        };
-        const at = find(window.__mcGame!.scene.getScene("Board").children.list as never)?.getBounds?.();
-        return at ? { x: at.x, y: at.y, width: at.width, height: at.height } : null;
-      }, words);
-    const outcome = await waitFor(() => drawn("-3"), "what the attack does to the villain");
-    const name = (await drawn("Rhino"))!;
+    const outcome = await waitFor(() => drawn(page, "-3"), "what the attack does to the villain");
+    const name = (await drawn(page, "Rhino"))!;
     const side = await rectOf(page, "villain");
     expect(outcome.x).toBeGreaterThanOrEqual(side.x);
     expect(outcome.y).toBeGreaterThanOrEqual(side.y);
