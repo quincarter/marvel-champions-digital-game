@@ -61,6 +61,8 @@ for (const size of [
   { width: 1440, height: 900 },
   { width: 1180, height: 820 },
   { width: 820, height: 1180 },
+  { width: 960, height: 540 },
+  { width: 889, height: 500 },
 ])
   test(`every stop is a run of D-pad presses away at ${size.width}x${size.height}`, async ({ page }) => {
     test.setTimeout(150_000);

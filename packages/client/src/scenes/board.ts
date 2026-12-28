@@ -3199,6 +3199,7 @@ export class BoardScene extends Phaser.Scene {
       smallScreen: layout.smallScreen,
       glyphsFit: glyphsFitTable(layout),
       looseCards: layout.looseCards === true,
+      table: layout.tableWindow,
       ...(layout.sides
         ? { sidesFoot: Math.max(...[layout.sides.hero, layout.sides.villain].map(({ info }) => info.y + info.height)) }
         : {}),

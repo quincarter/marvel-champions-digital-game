@@ -185,16 +185,13 @@ describe.each(Object.entries(SCREENS))("on a %s", (_screen, viewport) => {
   });
 });
 
-/** What a 1080p television is laid out as at 175%, 200% and 300%, and what meets there in a player's own turn. */
-describe.each([screen(1097, 617), screen(960, 540), screen(889, 500)])(
-  "in couch mode at $width x $height",
-  (viewport) => {
-    it.each(["solo", "four heroes", "large cards", "review handle", "neutral area"])(
-      "gives everything room of its own: %s",
-      (name) => expectRoom(viewport, CASES[name]!),
-    );
-  },
-);
+/** What a 1080p television is laid out as at 175%, and what meets there in a player's own turn. Shorter ones lie as a phone does. */
+describe.each([screen(1097, 617)])("in couch mode at $width x $height", (viewport) => {
+  it.each(["solo", "four heroes", "large cards", "review handle", "neutral area"])(
+    "gives everything room of its own: %s",
+    (name) => expectRoom(viewport, CASES[name]!),
+  );
+});
 
 describe("the villain phase", () => {
   it.each([
@@ -233,8 +230,6 @@ describe("the villain phase", () => {
 
   it("docks beside the table on a wide screen and along the foot of an upright tablet, clear of every card", () => {
     for (const name of ["desktop", "sideways tablet"] as const) expect(shapeOn(SCREENS[name])).toBe("rail");
-    // Too low to give the phase any height.
-    expect(shapeOn(screen(800, 560))).toBe("rail");
     const upright = SCREENS["upright tablet"];
     expect(shapeOn(upright)).toBe("band");
     const low = boardLayout(upright, { playerCount: 1, ...villainBandOptions(upright, 0) });
@@ -246,9 +241,10 @@ describe("the villain phase", () => {
     expect(tall.villainFoot!.height).toBeGreaterThan(panel.height);
   });
 
-  it("docks along the foot of a phone, either way up", () => {
+  it("docks along the foot of a phone, either way up, and of a short table", () => {
     expect(shapeOn(screen(375, 667))).toBe("band");
     expect(shapeOn(screen(860, 360))).toBe("band");
+    for (const size of [screen(800, 560), screen(960, 540), screen(889, 500)]) expect(shapeOn(size)).toBe("band");
   });
 });
 
