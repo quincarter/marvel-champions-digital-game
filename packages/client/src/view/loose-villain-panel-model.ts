@@ -5,6 +5,7 @@
 import type { StepPanelNeeds } from "./loose-villain-panel-layout.js";
 import type { InstanceId } from "@mc/engine";
 import { t } from "../i18n/translate.js";
+import { effectFirst } from "./loose-villain-words.js";
 import type { VillainSum } from "./villain-sum.js";
 
 export type StepAction =
@@ -23,6 +24,8 @@ export interface StepTile {
   readonly facts?: readonly string[];
   /** The card's own words. */
   readonly text?: string;
+  /** Those words from what the card does on, for where they do not all fit. */
+  readonly brief?: string;
 }
 
 /** Who attacks or schemes, at whom or what, and how hard, for a picture of it. */
@@ -318,6 +321,7 @@ export function stepPanelContent(facts: StepFacts): StepContent {
       tags: entry.tags,
       facts: said([entry === only ? saves : null]),
       text: entry.rulesText,
+      brief: effectFirst(entry.rulesText),
     });
     if (interrupt.options.length === 1 && only) {
       offer = tileOf(only);

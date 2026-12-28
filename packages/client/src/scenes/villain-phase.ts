@@ -4839,7 +4839,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         ? {
             key: "expand",
             label: t("villain.steps.details"),
-            always: false,
+            always: shape === "dock",
             glyph: "expand",
             // The full screen has all of it; a dock already stands as tall as its answers need.
             onPress: () => {

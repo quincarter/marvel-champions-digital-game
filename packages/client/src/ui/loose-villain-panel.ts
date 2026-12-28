@@ -451,6 +451,7 @@ function drawHappening(
     .setWordWrapWidth(headline.width);
   title.setMaxLines(oneLine ? 1 : 2);
   if (oneLine) fitText(title.setWordWrapWidth(0), headline.width, headline.height < 24 ? 17 : 22);
+  const shortened = !headless && title.text.endsWith("…") && !model.headline.endsWith("…");
   if (headless) title.destroy();
 
   // Where the words and what follows them must end: the box of buttons, or the panel's own foot.
@@ -488,7 +489,7 @@ function drawHappening(
     lines.join(separator),
     textStyle({ ...typeRole.body, size: 15 }, look.words, dock ? 1 : ink.secondary),
   );
-  let cut = words.cut || (headless && !pictured);
+  let cut = words.cut || shortened || (headless && !pictured);
 
   // Under the card and the words, full width: boost cards turned up, the cards dealt this round, then the log.
   const x = pictured ? layout.attack.x : layout.card.width > 0 ? layout.card.x : headline.x;

@@ -42,6 +42,17 @@ const two: StepInterrupt = {
 };
 
 describe("stepPanelContent", () => {
+  it("shortens an interrupt's words to what it does, and never an enemy's, whose order hangs on when", () => {
+    const text = "Forced Response: After Rhino attacks you, discard 1 card.";
+    const offered = { ...interrupt, options: [{ ...interrupt.options[0]!, rulesText: text }] };
+    expect(stepPanelContent({ ...facts, interrupt: offered }).offer?.brief).toBe("… discard 1 card.");
+    const options = [{ optionId: "o", instanceId: id("rhino"), name: "Rhino", rulesText: text }];
+    const order = { options, picked: [], min: 1, max: 1, headline: "", schemes: false, line: "", decider: null };
+    const [tile] = stepPanelContent({ ...facts, order: order as never }).choices;
+    expect(tile?.tile).toMatchObject({ text });
+    expect(tile?.tile?.brief).toBeUndefined();
+  });
+
   it("pictures the card being revealed where an interrupt answers it, unless a cost must be read first", () => {
     const revealing = { ...facts, attack: null, happening: { ...facts.happening, card: id("treachery") } };
     const needs = (over: Partial<StepInterrupt>) =>

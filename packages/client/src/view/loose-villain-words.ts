@@ -253,13 +253,12 @@ export function attackOfActivation(activation: ActivationBeat, game: GameState):
 }
 
 /**
- * A card's words from what it does on ("… draw 1 card."), for an answer too small for all of them: the question already
- * says when. The words unchanged where that is not plain, as in a list ("When you attack, thwart, or defend, …").
+ * A card's words from what it does on ("… draw 1 card."), for an interrupt too small for all of them: its window
+ * already says when. The words unchanged where that is not plain, as in a list ("When you attack, thwart, or defend, …").
  */
 export function effectFirst(text: string): string {
-  const found = /^(?:[^:\n]{1,60}: )?(?:when|after|cuando|después de)\b[^,.\n]*, (?!(?:or|and|o|u|y|e)\b)(.+)$/isu.exec(
-    text,
-  );
+  const found =
+    /^(?:[^:\n]{1,60}: )?(?:when|after|cuando|después de)\b[^,.:\n]*, (?!(?:or|and|o|u|y|e)\b)(.+)$/isu.exec(text);
   const rest = found?.[1];
   // Another comma before a joining word: the clause was only the start of a list.
   if (!rest || /^[^.,]{1,40}, (?:or|and|o|u|y|e)\b/iu.test(rest)) return text;

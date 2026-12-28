@@ -141,6 +141,8 @@ export const TILE_PICTURED = 104;
 /** The least height of an answer that has a line to itself. */
 const TILE_LINE = 40;
 const LINE = 18;
+/** The least height of an answer in its card's own words. */
+const TILE_WORDED = 56;
 /** What a character of the words takes at the size they are drawn. */
 const CHARACTER = 7.4;
 
@@ -270,7 +272,10 @@ function askingDock(parts: DockParts, needs: StepPanelNeeds): StepPanelLayout {
   let answers: Rect;
   if (stacked) {
     // On the shortest, the question's line gives way to the picture, which says the same.
-    const height = pictured ? (body.height >= 140 ? 66 : 40) : line + (needs.warning ? 2 + warned(body.width) : 0);
+    // The card being revealed takes what the answers can spare.
+    const spare = body.height - gap - tiles * (TILE_WORDED + gap) + gap;
+    const asked = needs.card && !pictured ? Math.max(line, Math.min(56, spare)) : line;
+    const height = pictured ? (body.height >= 140 ? 66 : 40) : asked + (needs.warning ? 2 + warned(body.width) : 0);
     told = { ...body, height };
     answers = { ...body, y: body.y + height + gap, height: body.height - height - gap };
   } else {
@@ -298,12 +303,12 @@ function askingDock(parts: DockParts, needs: StepPanelNeeds): StepPanelLayout {
 
   // Low, the picture has the whole height and the title bar says the rest.
   // The card being revealed has its height, with the words beside it.
-  if (needs.card && !pictured && !stacked) {
+  if (needs.card && !pictured) {
     const height = Math.min(100, told.height);
     const card: Rect = { ...told, width: Math.round(height * CARD_RATIO), height };
     const x = card.x + card.width + 8;
     const beside: Rect = { ...told, x, width: told.x + told.width - x };
-    const asked: Rect = { ...beside, height: line * 2 };
+    const asked: Rect = { ...beside, height: Math.min(line * 2, height) };
     const y = bottomOf(asked) + 2;
     const text: Rect = { ...beside, y, height: Math.max(0, bottomOf(told) - y) };
     return { ...dockRow(parts), card, headline: asked, text, choices, primary, second };
@@ -480,7 +485,12 @@ export function dockAsksInterrupt(panel: Rect, interrupts: number, warning: stri
     worded: true,
     ...(warning === null ? { attack: true } : { warning: warning.length }),
   });
-  if (choices.some((at) => at.width < (panel.width < DOCK_NARROW ? WORDED_LINE : 84) || at.height < 56)) return false;
+  if (
+    choices.some(
+      (at) => at.width < (panel.width < DOCK_NARROW ? WORDED_LINE : TILE_PICTURED) || at.height < TILE_WORDED,
+    )
+  )
+    return false;
   if (warning === null) return true;
   return Math.floor((text.height + 1) / LINE) * Math.floor(text.width / CHARACTER) >= warning.length;
 }

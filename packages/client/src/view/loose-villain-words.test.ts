@@ -162,6 +162,7 @@ describe("a card's words from what it does on", () => {
     "Response: After you attack, thwart, or defend, draw 1 card.",
     "When you attack, or defend, draw 1 card.",
     "Discard this card: draw 1 card.",
+    "When Defeated: The defeating player places 2 counters, then heals 6 damage.",
   ])("keeps the words where that is not plain: %s", (text) => {
     expect(effectFirst(text)).toBe(text);
   });

@@ -350,6 +350,21 @@ describe("the pictures in a dock that asks", () => {
     apart([at.card, at.headline, ...at.choices, at.primary, at.second], panel);
   });
 
+  it("asks no interrupt whose card it cannot picture", () => {
+    expect(dockAsksInterrupt({ x: 0, y: 0, width: 667, height: VILLAIN_LOW_DOCK }, 2, null)).toBe(true);
+    expect(dockAsksInterrupt({ x: 0, y: 0, width: 667, height: VILLAIN_LOW_DOCK }, 3, null)).toBe(false);
+    expect(dockAsksInterrupt({ x: 0, y: 0, width: 860, height: VILLAIN_LOW_DOCK }, 5, null)).toBe(false);
+  });
+
+  it.each([1, 2, 3])("shows the card being revealed on an upright phone, over %i answers", (tiles) => {
+    const panel: Rect = { x: 0, y: 0, width: 375, height: askingDockHeight(tiles) };
+    const needs = tiles === 1 ? { choices: 0, offer: true } : { choices: tiles };
+    const at = stepPanelLayout("dock", panel, { ...needs, second: true, worded: true, card: true });
+    expect(at.card.height).toBeGreaterThanOrEqual(20);
+    for (const answer of at.choices) expect(answer.height).toBeGreaterThanOrEqual(56);
+    apart([at.card, at.headline, ...at.choices, at.primary, at.second], panel);
+  });
+
   it("keeps a line for whose interrupt it is over the attack on a phone held sideways", () => {
     const panel: Rect = { x: 0, y: 0, width: 667, height: VILLAIN_LOW_DOCK };
     const needs = { choices: 2, second: true, attack: true, worded: true };
