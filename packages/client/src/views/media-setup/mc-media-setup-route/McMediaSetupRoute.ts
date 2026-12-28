@@ -31,7 +31,7 @@ import {
 import { settingsAfterTableChoice, tableChoiceDue } from "../../../view/table-choice.js";
 import { layoutChoicesOf } from "../../../view/table-view-model.js";
 import { mediaSetupGlyphsOf, NO_MEDIA_GLYPHS } from "./media-setup-glyphs.js";
-import { mediaSetupFocusHandlers } from "./media-setup-route-focus.js";
+import { firstStopOf, mediaSetupFocusHandlers } from "./media-setup-route-focus.js";
 import type { RouteVisit } from "../../../router/route-visit.js";
 import type { McMediaSetupPage } from "../mc-media-setup-page/McMediaSetupPage.js";
 
@@ -158,7 +158,7 @@ export class McMediaSetupRoute extends McRoutePage {
     this.#host?.leave(SCENES.title, {});
   }
 
-  /** The page's controls as the focus route's stops, in the order they draw; a new step puts a controller's ring on its first one. */
+  /** The page's controls as the focus route's stops, in the order they draw; a new step puts a controller's ring on the one it names (`firstStopOf`). */
   #readStops(firstOfStep = false): void {
     const page = this.#page;
     const host = this.#host;
@@ -192,7 +192,7 @@ export class McMediaSetupRoute extends McRoutePage {
         padHeld: () => padHeldByTopRowPopup(host.runningKeys()),
       });
       this.#focus.set(stops, handlers);
-      const first = order[0];
+      const first = firstStopOf(stops);
       // Only for a controller: on touch or mouse a ring on a control nobody pressed is noise (Quin, 2026-12-17).
       if (firstOfStep && first !== undefined && padInputTracked()) void this.#focus.focus(first);
     });
