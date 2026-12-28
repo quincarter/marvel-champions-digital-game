@@ -27,7 +27,7 @@ export interface ComingActivations {
   /** An attack on a player in hero form, a scheme against one in alter-ego form. */
   readonly activation: "attack" | "scheme";
   /**
-   * The enemies that would attack or scheme. Left out: one that cannot activate, one whose stun or confuse is spent
+   * The enemies that would attack, or scheme, by `activation`. Left out: one that cannot activate, one whose stun or confuse is spent
    * instead, and one with a dash for the stat (`dashedStatSkipsActivation`).
    */
   readonly enemyIds: readonly InstanceId[];
@@ -60,6 +60,8 @@ const CHANGES_THE_COUNT: ReadonlySet<string> = new Set<EffectSpec["kind"]>([
   "changeForm",
   "moveActiveCounter",
   "putIntoPlay",
+  "putIntoPlayFacedown",
+  "defeat",
 ]);
 
 const changesTheCount = (part: unknown): boolean =>
@@ -70,9 +72,15 @@ const changesTheCount = (part: unknown): boolean =>
 /**
  * Whether a forced ability in play answers one of these activations with more or fewer of them (Webbed Up cancels the
  * attack, Advanced Glider makes a second, Spiral schemes instead, Whirlwind attacks the other heroes too). Which of them
- * would really apply is only known as it happens, so any one in play counts.
+ * would really apply is only known as it happens, so any one in play counts, but one that only answers the card it is
+ * attached to, on an enemy that is not among `enemies`.
  */
-function answeredInPlay(state: GameState, deps: EngineDeps, activations: ReadonlySet<"attack" | "scheme">): boolean {
+function answeredInPlay(
+  state: GameState,
+  deps: EngineDeps,
+  activations: ReadonlySet<"attack" | "scheme">,
+  enemies: readonly InstanceId[],
+): boolean {
   const events = ["enemyActivat\\w+", ...(activations.has("attack") ? ["enemyAttack"] : [])];
   const asked = new RegExp(`"(${[...events, ...(activations.has("scheme") ? ["enemyScheme"] : [])].join("|")})"`);
   return cardsInPlay(state).some((id) =>
@@ -81,7 +89,10 @@ function answeredInPlay(state: GameState, deps: EngineDeps, activations: Readonl
       if (!definition) return false;
       const { trigger, effects } = definition;
       if ((trigger.kind !== "interrupt" && trigger.kind !== "response") || !trigger.forced) return false;
-      return changesTheCount(effects) && asked.test(JSON.stringify(trigger));
+      const answers = JSON.stringify(trigger);
+      const host = state.instances[id]?.attachedTo;
+      if (host && answers.includes('"hostOfSelf":true') && !enemies.includes(host)) return false;
+      return changesTheCount(effects) && asked.test(answers);
     }),
   );
 }
@@ -110,8 +121,9 @@ export function comingActivations(state: GameState, deps: EngineDeps, playerId: 
     )
     .filter((other) => activatingVillain(state, other.playerId) === villainId)
     .map(activationAgainst);
-  if (answeredInPlay(state, deps, new Set([activation, ...earlier]))) return null;
-  const enemyIds = [villainId, ...player.playArea.filter((id) => isMinion(state, id))].filter(
+  const enemies = [villainId, ...player.playArea.filter((id) => isMinion(state, id))];
+  if (answeredInPlay(state, deps, new Set([activation, ...earlier]), enemies)) return null;
+  const enemyIds = enemies.filter(
     (id) =>
       !cannotActivate(state, deps, id) &&
       ((id === villainId && earlier.includes(activation)) ||

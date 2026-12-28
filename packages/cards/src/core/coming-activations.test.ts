@@ -39,15 +39,27 @@ describe("what a table says is coming, with cards that change it in play", () =>
     expect(comingActivations(engaged(state, melter, P2), CORE_DEPS, P1)?.enemyIds).toEqual([klaw]);
   });
 
+  it("says nothing while Ultron puts Drones into play as he attacks", () => {
+    const start = startCoreGame(
+      coreScenario("ultron", { players: [{ starterDeckId: "core-she-hulk-aggression" }], seed: 5 }),
+    );
+    expect(comingActivations(start, CORE_DEPS, P1)?.activation).toBe("scheme");
+    expect(comingActivations(run(start, toHero()), CORE_DEPS, P1)).toBeNull();
+  });
+
   it("says nothing of attacks while Webbed Up is on the villain", () => {
     const state = table();
     const klaw = activeVillain(state).instanceId;
     const web = instancesOf(state, "01009")[0]!;
-    const webbed = patchInstance(
-      patchInstance(state, web, { faceup: true, attachedTo: klaw, controllerId: P2 }),
-      klaw,
-      { attachments: [...inst(state, klaw).attachments, web] },
-    );
-    expect(comingActivations(webbed, CORE_DEPS, P1)).toBeNull();
+    const webbed = (on: GameState, enemy: InstanceId): GameState =>
+      patchInstance(patchInstance(on, web, { faceup: true, attachedTo: enemy, controllerId: P2 }), enemy, {
+        attachments: [...inst(on, enemy).attachments, web],
+      });
+    expect(comingActivations(webbed(state, klaw), CORE_DEPS, P1)).toBeNull();
+    // On a minion engaged with the other player it stops nothing that comes at this one.
+    const melter = instancesOf(state, "01132")[0]!;
+    const elsewhere = webbed(engaged(state, melter, P2), melter);
+    expect(comingActivations(elsewhere, CORE_DEPS, P1)?.enemyIds).toEqual([klaw]);
+    expect(comingActivations(elsewhere, CORE_DEPS, P2)).toBeNull();
   });
 });

@@ -260,8 +260,10 @@ export function drawPaymentFoot(
     },
   };
   if (buttonsAt) {
-    drawPromptBox(ctx, buttonsAt, { title: "", beside: true, ...buttons });
-    drawPromptBox(ctx, box, words);
+    // A press on the words reads the card that asks, wherever they are.
+    const { onTitle, ...pressed } = buttons;
+    drawPromptBox(ctx, buttonsAt, { title: "", beside: true, ...pressed });
+    drawPromptBox(ctx, box, { ...words, ...(onTitle ? { onTitle } : {}) });
   } else drawPromptBox(ctx, box, { ...words, ...costPicture(ctx, payment.subject), ...buttons });
 }
 

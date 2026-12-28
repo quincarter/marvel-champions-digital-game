@@ -1,4 +1,4 @@
-import type { GameState } from "@mc/engine";
+import type { GameState, InstanceId } from "@mc/engine";
 import { beforeAll, describe, expect, it } from "vitest";
 import { gameDeps } from "../content/game-deps.js";
 import { LocalEngineHost } from "../engine/local-host.js";
@@ -11,7 +11,12 @@ describe("what End turn says is coming", () => {
   let game: GameState;
   beforeAll(async () => {
     await startTeamBuildingPayGame(store);
-    game = store.state.game!;
+    const table = store.state.game!;
+    // Controller's own attack brings a facedown minion in, so nothing is said while he is engaged.
+    const controller = (id: InstanceId) => table.instances[id]?.cardId === "50030";
+    expect(comingNoteOf(table, table.players[0]!.playerId, gameDeps())).toBeNull();
+    const players = table.players.map((p) => ({ ...p, playArea: p.playArea.filter((id) => !controller(id)) }));
+    game = { ...table, players };
   }, 120_000);
 
   it("counts attacks on a hero, and says nothing outside the player's own turn", () => {

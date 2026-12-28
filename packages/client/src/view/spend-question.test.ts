@@ -4,7 +4,9 @@ import { gameDeps } from "../content/game-deps.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { startTeamBuildingPayGame } from "../store/dev-team-building-pay-game.js";
 import { SessionStore } from "../store/session-store.js";
+import { payingForOf } from "./choice-tile-notes.js";
 import { cardName } from "./names.js";
+import { paymentSheetView } from "./payment-sheet.js";
 import { shownSpendChoice, toggleSpendPick } from "./spend-choice.js";
 import { spendQuestionOf } from "./spend-question.js";
 
@@ -40,6 +42,18 @@ describe("a payment the game asks for, put on the table", () => {
     expect(ask(one)!.payment).toMatchObject({ paid: 2, payReady: false });
     expect(ask(one)!.payment.spent.size).toBe(2);
     expect(ask(toggleSpendPick(choice, one, tiles[1]!))!.payment).toMatchObject({ paid: 3, payReady: true });
+  });
+
+  it("leaves a used Action's cost to the sheet, priced for the card used", () => {
+    const game = store.state.game!;
+    const used = payingFor();
+    const stack = game.stack!.map((frame) =>
+      frame.frameId === choice.frameId ? { ...frame, bindings: { "_use.card": [used] } } : frame,
+    ) as unknown as typeof game.stack;
+    const using = { ...game, stack };
+    expect(payingForOf(using, choice)).toBe(used);
+    expect(paymentSheetView(using, choice, [], gameDeps())).toBeNull();
+    expect(spendQuestionOf(using, choice, shownSpendChoice(choice), [], "Spend 3?", gameDeps())).toBeNull();
   });
 
   it("leaves to the sheet what its cards could not say", () => {

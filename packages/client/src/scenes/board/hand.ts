@@ -445,7 +445,7 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
                     covered: under && index > focused ? Math.max(0, under.x + under.width + 8 - slot.x) : 0,
                     foot: bottom,
                     // The row's last card shows whole only once it is scrolled in: until then its tag has its left side.
-                    tagStrip: hand.canScroll ? Math.min(slot.seen, PACKED_STRIP) : slot.seen,
+                    tagStrip: hand.canScroll ? PACKED_STRIP : slot.seen,
                   },
                   boxUp,
                 );
@@ -701,10 +701,10 @@ function drawHandScrollHint(
  * and End turn leave. A box across the foot would lift the hand onto the cards that can pay. Null without that room.
  */
 function payFlanks(ctx: BoardDrawContext, hand: Rect): { readonly words: Rect; readonly buttons: Rect } | null {
-  const { width, height } = ctx.scene.scale.gameSize;
+  const { width } = ctx.scene.scale.gameSize;
   const right = hand.x + hand.width;
   if (hand.x < FLANK_WIDTH || width - right < FLANK_WIDTH) return null;
-  const at = { y: hand.y, height: height - hand.y };
+  const at = { y: hand.y, height: hand.height };
   return { words: { ...at, x: 0, width: hand.x }, buttons: { ...at, x: right, width: width - right } };
 }
 
@@ -998,9 +998,12 @@ interface ShownPart {
   readonly seen: number;
   readonly covered: number;
   readonly foot: number;
-  /** The width at its left a tag may use. */
+  /** The most of that width, from its left, a tag may use. */
   readonly tagStrip: number;
 }
+
+const tagStripOf = (slot: Rect, { seen, covered, tagStrip }: ShownPart): number =>
+  Math.min(Math.min(slot.width, seen) - covered, tagStrip);
 
 /** A reason tag read bottom to top down the strip of a fanned card that shows, under its price. */
 function drawSidewaysTag(
@@ -1009,7 +1012,7 @@ function drawSidewaysTag(
   tag: { readonly text: string; readonly ground: number },
   shown: ShownPart,
 ): void {
-  const strip = Math.min(slot.width, shown.tagStrip) - shown.covered;
+  const strip = tagStripOf(slot, shown);
   const side = Math.min(slot.y + slot.height, shown.foot) - slot.y - 4;
   const ink = tag.ground === signal.caution.hex ? surface.inkOnHue.hex : surface.paper.hex;
   const text = ctx.scene.add
@@ -1023,7 +1026,8 @@ function drawSidewaysTag(
     .setPadding(4, 2, 4, 2)
     .setBackgroundColor(cssOf(tag.ground));
   if (text.width > side - UNDER_PRICE) text.setLetterSpacing(0);
-  // A low card's side is too short under the price for a word like "ACTION": the tag then starts at the card's top.
+  // A low card's side is too short under the price for a word like "ACTION": the tag then starts at the card's top, over
+  // the price, which a card that cannot be played now needs less than its reason.
   const words = caseOf(typeRole.label, tag.text).split(/[\s/]+/);
   const longest = Math.max(...words.map((word) => text.context.measureText(word).width));
   const top = longest + 8 > side - UNDER_PRICE ? 3 : UNDER_PRICE;
@@ -1119,7 +1123,7 @@ function drawHandCard(
   // A narrow slot (a phone's) gets the compact tag, never none: the payment order is the point of it.
   // A fanned card packed tight turns its tag on its side; one under a picked-out neighbour has no room for any.
   const tagRoom = seen - (shown?.covered ?? 0) - 6 - 8;
-  const lie = shown ? tagLie(shown.tagStrip - shown.covered) : "across";
+  const lie = shown ? tagLie(tagStripOf(slot, shown)) : "across";
   if (tag && lie === "sideways" && shown) {
     drawSidewaysTag(ctx, slot, tag, shown);
   } else if (tag && lie && (slot.width >= 70 || (payment && slot.width >= 36))) {
