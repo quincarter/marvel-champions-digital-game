@@ -17,7 +17,7 @@ import { tileDim } from "../selection.js";
 import { slidesAs } from "../slide-tag.js";
 import { playItem } from "./group-items.js";
 import { paintStrip } from "./stacks.js";
-import { drawTileCounter } from "./tiles/tile-parts.js";
+import { drawTileCounter, drawTileName } from "./tiles/tile-parts.js";
 
 type Pays = PaymentSourceView | undefined;
 
@@ -54,7 +54,9 @@ function drawSmallCard(ctx: BoardDrawContext, panel: CharacterPanel, at: Rect, p
   const from = scene.children.list.length;
   const usable = ctx.controller.selection.kind === "idle" && ctx.controller.abilityLine(id) !== null;
   paintStrip(ctx, at, at, { id, art: panel.art, dark: panel.exhausted, usable }, (dim) => {
-    drawArt(scene, ctx.art.request(scene, panel.art), at, { fit: "cover", alpha: dim });
+    if (drawArt(scene, ctx.art.request(scene, panel.art), at, { fit: "cover", alpha: dim })) return;
+    const words = { x: at.x + 3, y: at.y, width: at.width - 6, height: at.height - 4 };
+    drawTileName(scene, { rect: words, lines: 2 }, panel.name, false, dim);
   });
   const uses = ctx.tableMarks?.byCard.get(id)?.find((mark) => mark.kind === "campaign")?.left;
   if (uses !== undefined) {
@@ -94,6 +96,9 @@ export function campaignAsideOf(
   if (lies(aside.top) !== lies(room.stackTop)) return null;
   return {
     top: aside.top,
-    draw: () => drawEach(ctx, aside.cards, panels, (panel, at, pays) => drawSmallCard(ctx, panel, at, pays)),
+    draw: () => {
+      for (const panel of panels) ctx.frame.laidAside.add(panel.instanceId);
+      drawEach(ctx, aside.cards, panels, (panel, at, pays) => drawSmallCard(ctx, panel, at, pays));
+    },
   };
 }

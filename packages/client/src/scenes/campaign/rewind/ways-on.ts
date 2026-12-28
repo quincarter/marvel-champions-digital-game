@@ -5,7 +5,7 @@ import { campaignCardsById } from "../../../content/campaign-pool.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { rewindViewOf, type RewindView } from "../../../view/campaign-rewind-model.js";
 import { SCENES } from "../../keys.js";
-import type { CampaignRewindData } from "../routes.js";
+import type { CampaignDossierData, CampaignReturn, CampaignRewindData } from "../routes.js";
 
 export interface WayOn {
   readonly key: string;
@@ -29,16 +29,15 @@ export const againWay = (runId: string, replaySeed?: number | null): WayOn => ({
   data: { runId, ...(replaySeed == null ? {} : { replaySeed }) },
 });
 
-/** The one hero's deck, then back to the Rewind; with several, the page that has every hero's deck. */
-export function editDecksWay(record: CampaignRecord, returnTo: CampaignRewindData): WayOn | null {
+/** The one hero's deck, or with several the page that has every hero's; either leads back to the Rewind. */
+export function editDecksWay(record: CampaignRecord, rewind: CampaignRewindData): WayOn | null {
   const [seat, ...others] = record.seats;
   if (!seat) return null;
   const { seatNumber } = seat;
   const runId = record.id;
+  const returnTo: CampaignReturn = { key: SCENES.campaignRewind, data: rewind };
+  const heroes: CampaignDossierData = { runId, tab: "heroes", seatNumber, returnTo };
   return others.length > 0
-    ? { key: SCENES.campaignDossier, data: { runId, tab: "heroes", seatNumber } }
-    : {
-        key: SCENES.campaignDeckEdit,
-        data: { runId, seatNumber, returnTo: { key: SCENES.campaignRewind, data: returnTo } },
-      };
+    ? { key: SCENES.campaignDossier, data: heroes }
+    : { key: SCENES.campaignDeckEdit, data: { runId, seatNumber, returnTo } };
 }

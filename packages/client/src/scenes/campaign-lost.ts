@@ -30,7 +30,7 @@ import { appSession, campaignService } from "../session.js";
 import { villainPicture } from "../ui/campaign-chrome.js";
 import { addPressShield } from "../ui/press-shield.js";
 import { t } from "../i18n/translate.js";
-import { goToScreen, requestScreenAsync } from "../ui/transitions.js";
+import { requestScreenAsync } from "../ui/transitions.js";
 import type { RewindView } from "../view/campaign-rewind-model.js";
 import { lostIssueModelOf } from "../view/lost-issue-model.js";
 import { mediaSetupGlyphsOf } from "../views/media-setup/mc-media-setup-route/media-setup-glyphs.js";
@@ -41,6 +41,9 @@ import { countEndedGame, playResultMusic, rememberLoggedLoss } from "./ended-gam
 import { FocusRoute } from "./focus-route.js";
 import { SCENES } from "./keys.js";
 import { PressGuard } from "./press-guard.js";
+
+/** Between two tries at a Game over that would not open. */
+const TRY_AGAIN_MS = 3000;
 
 /** Logging that takes longer than this says that it is still at it. */
 const SAY_LOGGING_AFTER_MS = 1200;
@@ -65,6 +68,8 @@ export class CampaignLostOverlay extends Phaser.Scene {
   #lost: Lost | null = null;
   #shield: Phaser.GameObjects.Zone | null = null;
   #over: string = SCENES.board;
+  /** A press meant for the table must not answer the page: the one that ended the game, or that skipped what did. */
+  #guard!: PressGuard;
 
   constructor() {
     super(SCENES.campaignLost);
@@ -81,17 +86,18 @@ export class CampaignLostOverlay extends Phaser.Scene {
     const { element } = this.#page;
     element.still = appSession().settings.reducedMotion;
     this.#leases.watch(element);
-    element.addEventListener(LOST_ISSUE_EVENT, (event) => void this.#take(event.detail.type));
+    element.addEventListener(LOST_ISSUE_EVENT, (event) => {
+      if (this.#guard.armed) void this.#take(event.detail.type);
+    });
     element.addEventListener("mc-lost-issue-bubble", () => appSession().music?.playAnimationSound("bubble-pop"));
     // The stops were read where they were rising from.
     element.addEventListener("mc-lost-issue-rendered", () => this.#draw());
     const unbind = bindStopFocus(element, (key) => this.#route?.focusKey(key));
     this.#glyphs = new ControlGlyphs(this, () => this.#draw());
-    // The press that ended the game, or skipped the villain phase that did, must not answer this.
-    const guard = new PressGuard(this);
+    this.#guard = new PressGuard(this);
     this.#route = new FocusRoute(this, {
       ring: domFocusRing,
-      blocked: () => !guard.armed || element.covered || element.leaving,
+      blocked: () => !this.#guard.armed || element.covered || element.leaving,
       // As Game over: the first press only shows where it leads, so one too many does not leave unread.
       onCancel: () => {
         const back = this.#lost?.view.campaignLost ? "saga" : "map";
@@ -160,6 +166,8 @@ export class CampaignLostOverlay extends Phaser.Scene {
         if (!here()) return;
         slow.remove();
         page!.element.say("");
+        // The choices are only there now.
+        this.#guard.restart();
         this.#lost = lost;
         return this.#draw();
       }
@@ -167,7 +175,12 @@ export class CampaignLostOverlay extends Phaser.Scene {
       if (!here()) return;
       console.error("The lost issue could not be logged on the table:", cause);
     }
-    if (here()) goToScreen(this.#table(), SCENES.gameOver);
+    // Nothing here can be pressed without a model, so a Game over that would not open is tried again.
+    while (here() && !(await requestScreenAsync(this.#table(), SCENES.gameOver))) {
+      if (!here()) return;
+      page!.element.say(t("lostIssue.refused"));
+      await new Promise((later) => setTimeout(later, TRY_AGAIN_MS));
+    }
   }
 
   /** The loss in the log, or null when this game is no run's to log. `check` throws once the table is left. */

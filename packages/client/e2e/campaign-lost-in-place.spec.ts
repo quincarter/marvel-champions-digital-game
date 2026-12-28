@@ -49,6 +49,12 @@ const outcomes = (page: Page): Promise<string[]> =>
 
 const ways = async (page: Page): Promise<string[]> => ((await routeStops(page, LOST))?.stops ?? []).map((s) => s.key);
 
+/** Takes a way on. The page takes no press for its first half second. */
+async function take(page: Page, way: string): Promise<void> {
+  await page.waitForTimeout(800);
+  await clickStop(page, way, LOST);
+}
+
 test("a lost issue tears the Playmat open, is logged once, and leads to its Briefing", async ({ page }) => {
   test.setTimeout(120_000);
   const errors = trackErrors(page);
@@ -63,7 +69,7 @@ test("a lost issue tears the Playmat open, is logged once, and leads to its Brie
   expect(await activeScenes(page)).toEqual(expect.arrayContaining(["Board", LOST]));
   expect((await activeScenes(page)).filter((key) => /GameOver|Choice|TeamUp/.test(key))).toEqual([]);
   expect((await outcomes(page)).filter((outcome) => outcome === "lost")).toHaveLength(1);
-  await clickStop(page, "again", LOST);
+  await take(page, "again");
   // The Briefing, or the Market it sends a run on to that has not shopped yet.
   await waitFor(
     async () => (await activeScenes(page)).some((key) => /^Campaign(Briefing|Market)/.test(key)) || null,
@@ -138,7 +144,7 @@ test("from Face-off's lost issue the result opens, and Continue goes on to the l
   const errors = trackErrors(page);
   await lose(page, "face-off");
   await expect.poll(() => ways(page), { timeout: 30_000 }).toContain("result");
-  await clickStop(page, "result", LOST);
+  await take(page, "result");
   await waitForScene(page, "GameOver", 40_000);
   await clickText(page, "Continue the campaign", { sceneKey: "GameOver" });
   await waitForScene(page, "CampaignRewind", 40_000);
@@ -170,8 +176,10 @@ test("an issue conceded from Pause while the table is being set tears that table
   expect(open).toContain("SetupDeal");
   expect(open.filter((key) => /GameOver|Choice|Pause/.test(key))).toEqual([]);
   // Two heroes: the page that has both decks.
-  await clickStop(page, "edit-decks", LOST);
+  await take(page, "edit-decks");
   await waitForScene(page, "CampaignDossier", 40_000);
+  await page.keyboard.press("Escape");
+  await waitForScene(page, "CampaignRewind", 40_000);
   expect((await outcomes(page)).filter((outcome) => outcome === "lost")).toHaveLength(1);
   expect(errors).toEqual([]);
 });

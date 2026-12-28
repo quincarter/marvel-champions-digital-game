@@ -238,7 +238,12 @@ describe("the Rewind screen", () => {
     const seats = [{ seatNumber: 1 }, { seatNumber: 2 }];
     expect(editDecksWay({ id: "run-1", seats } as never, { runId: "run-1", nodeId: "n2" })).toEqual({
       key: SCENES.campaignDossier,
-      data: { runId: "run-1", tab: "heroes", seatNumber: 1 },
+      data: {
+        runId: "run-1",
+        tab: "heroes",
+        seatNumber: 1,
+        returnTo: { key: SCENES.campaignRewind, data: { runId: "run-1", nodeId: "n2" } },
+      },
     });
   });
 
