@@ -41,6 +41,7 @@ import {
   storyShapeNow,
   storyShapeOf,
   stripHasRoom,
+  TWO_POPS_MS,
   type Queued,
   type Weighted,
 } from "../../view/story-bubble-model.js";
@@ -126,6 +127,8 @@ export class BoardStoryMount {
    * no tip back meanwhile.
    */
   #noBar = false;
+  /** The line whose bubble was last heard popping open. */
+  #heard: string | null = null;
   /** The command count banter last heard: it speaks of a new command only, never of a redraw. */
   #bantered: number | null = null;
 
@@ -257,6 +260,7 @@ export class BoardStoryMount {
     }
 
     let bubble: DrawnStoryBubble | null = null;
+    const loose = boardLayout(viewport, { playerCount: 1 }).looseCards === true;
     if (decided !== "strip") {
       bubble = drawStoryBubble(this.#scene, {
         ...speaker,
@@ -270,6 +274,7 @@ export class BoardStoryMount {
         // A larger screen's bubble that would lie over a card, wherever it is being put, gives way to the strip; a
         // remark never lies over one, with or without a strip to go to.
         offCards: !phone && !opened && !spot && (room || chat),
+        twoPops: loose,
         // A remark leaves by itself: it takes no press, and a click goes to what is under it.
         ...(chat ? {} : { onDismiss: () => this.#dismiss() }),
         ...(guide ? { onGuide: guide } : {}),
@@ -294,7 +299,13 @@ export class BoardStoryMount {
       bubble = drawStoryStrip(this.#scene, { ...speaker, rect, hitRect, ...onOpen });
     }
     this.#drawn = { line, opened, bubble };
-    bubble.pop(this.#popElapsed());
+    const elapsed = this.#popElapsed();
+    bubble.pop(elapsed);
+    // Heard once, as it first opens: never for a redraw, nor where nothing moves.
+    if (loose && shape === "bubble" && this.#heard !== line.id && Number.isFinite(elapsed)) {
+      this.#heard = line.id;
+      if (elapsed < TWO_POPS_MS) void appSession().music?.playAnimationSound("bubble-pop");
+    }
   }
 
   /** The speaker's portrait, for the desktop card popover (`HoverPreview`'s plain cards). */
