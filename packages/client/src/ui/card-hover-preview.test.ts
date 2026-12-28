@@ -340,6 +340,25 @@ describe("the card popover in a small window", () => {
     hover.destroy();
   });
 
+  it("closes for another card drawn in its place, which waits for the mouse to move", () => {
+    const screen = { x: 0, y: 0, width: 960, height: 540 };
+    const card = { x: 400, y: 200, width: 90, height: 126 };
+    const next = "next" as InstanceId;
+    let hits = [{ id, rect: card }];
+    const { scene, rest, frame, wait } = tableScene(960, 540, at([card]));
+    const hover = new HoverPreview(scene, { area: () => screen, hits: () => hits });
+    rest(445, 260);
+    hits = [{ id: next, rect: card }];
+    hover.onDraw();
+    frame();
+    frame();
+    wait();
+    expect(hover.shownKey).toBeNull();
+    rest(446, 260);
+    expect(hover.shownKey).toBe(next);
+    hover.destroy();
+  });
+
   it("stays closed once the mouse has left, whatever is drawn after", () => {
     const screen = { x: 0, y: 0, width: 960, height: 540 };
     const card = { x: 400, y: 200, width: 90, height: 126 };

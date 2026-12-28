@@ -31,6 +31,7 @@ import { appSession } from "../session.js";
 import { font, surface, typeRole } from "../tokens.js";
 import { drawGeneratedFace, faceModelOf } from "./generated-card-face.js";
 import { setChromeCover } from "./chrome-cover.js";
+import { markRenderDirty } from "./idle-render.js";
 import { textStyle } from "./theme.js";
 import { McHpPlate, fieldsOf, paintThreatMeter } from "./widgets.js";
 import { schemePanel } from "../view/board-model.js";
@@ -246,11 +247,16 @@ export class HoverPreview {
   /**
    * The scene has been drawn again and Phaser can't say yet what is under the pointer: it takes new objects into its
    * hit test at the next frame, and orders them by what it last rendered. Until then `#topmost` stands, so a popover
-   * stays up through a redraw, and `#onUpdate` looks again once the new pictures are rendered. `look`: whether it does,
-   * for a popover up or on its way when it was drawn, or a mouse that moved since. A card that comes under a mouse at
+   * stays up through a redraw, and `#onUpdate` looks again once the new pictures are rendered. Until the mouse has
+   * `moved`, only `keep` comes back, the card whose popover was up or on its way: another card drawn under a mouse at
    * rest opens nothing. `shown`: the card whose popover was up, which comes back with no delay.
    */
-  #fresh: { readonly look: boolean; readonly shown: string | null; readonly rendered: boolean } | null = null;
+  #fresh: {
+    readonly keep: string | null;
+    readonly shown: string | null;
+    readonly moved: boolean;
+    readonly rendered: boolean;
+  } | null = null;
   /** The card the popover is showing. */
   #shownId: string | null = null;
   /** `plainHoverSignature` of the plain card the popover was built for, or null for a card in play or a pile. */
@@ -458,11 +464,25 @@ export class HoverPreview {
   onDraw(): void {
     if (this.#destroyed) return;
     this.#draws += 1;
-    const look = this.#shownId !== null || this.#pendingId !== null || this.#fresh?.look === true;
-    this.#fresh = { look, shown: this.#shownId ?? this.#fresh?.shown ?? null, rendered: false };
-    // With no popover to keep, the old answer would open one for whatever card took a clicked card's place.
-    if (!look) this.#topmost = null;
+    const last = this.#fresh;
+    this.#fresh = {
+      keep: this.#shownId ?? this.#pendingId ?? last?.keep ?? null,
+      shown: this.#shownId ?? last?.shown ?? null,
+      moved: last?.moved ?? false,
+      rendered: false,
+    };
+    // An unchanged canvas is not rendered for a while (`idle-render.ts`), and the look after this waits for it.
+    markRenderDirty();
+    // The old answer is for the card it was given for, not for one that took its place.
+    if (!this.#mayOpen()) this.#topmost = null;
     this.#lookAgain();
+  }
+
+  /** After a redraw: the mouse has moved since, or the card under it is the one to bring back (`#fresh`). */
+  #mayOpen(): boolean {
+    const area = this.#area();
+    const id = this.#pointer && area ? this.#cardAt(this.#pointer, area) : null;
+    return !this.#fresh || this.#fresh.moved || id === this.#fresh.keep;
   }
 
   /** The cards moved under the mouse with nothing drawn again (a scrolled region): it looks at what is there now. */
@@ -537,7 +557,7 @@ export class HoverPreview {
       this.#clear();
       return;
     }
-    if (this.#fresh) this.#fresh = { ...this.#fresh, look: true };
+    if (this.#fresh) this.#fresh = { ...this.#fresh, moved: true };
     this.#update(pointer, null);
   }
 
@@ -560,13 +580,12 @@ export class HoverPreview {
 
   /** The popover was put away by hand: a redraw just before brings nothing back. */
   #forget(): void {
-    if (this.#fresh) this.#fresh = { ...this.#fresh, look: false, shown: null };
+    if (this.#fresh) this.#fresh = { ...this.#fresh, keep: null, shown: null, moved: false };
   }
 
   #onOut(): void {
     this.#forget();
     // The mouse is on no card until it comes back, whatever is drawn meanwhile.
-    this.#pointer = null;
     this.#topmost = null;
     if (this.#pinned) return;
     this.#suppressed = null;
@@ -581,9 +600,14 @@ export class HoverPreview {
   #onUpdate(): void {
     // Phaser took the new objects in as this frame began, and has rendered them: what it says is so again.
     if (this.#fresh?.rendered) {
-      const { look, shown } = this.#fresh;
+      const { keep, shown, moved } = this.#fresh;
       this.#fresh = null;
-      if (look && this.#pointer && !this.#pointer.isDown && !this.#pinned) this.#update(this.#pointer, shown);
+      if (this.#pointer && !this.#pointer.isDown && !this.#pinned) {
+        const area = this.#area();
+        const id = area ? this.#cardAt(this.#pointer, area) : null;
+        if (moved || id === keep) this.#update(this.#pointer, shown);
+        else if (keep !== null && (this.#shownId === keep || this.#pendingId === keep)) this.#clear();
+      }
     }
     if (this.#visual && !sameRects(this.#besideCovers, this.#covers())) {
       this.#rebuild();
