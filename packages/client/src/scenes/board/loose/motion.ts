@@ -542,6 +542,7 @@ export class LooseMotion {
     this.#pay();
     const plan = this.#plan;
     if (!plan) return;
+    const shown = this.#clock.at;
     const at = this.#clock.tick(this.#scene.time.now);
     while (this.#cued < plan.cues.length && plan.cues[this.#cued]!.at <= at) {
       const cue = plan.cues[this.#cued++]!;
@@ -559,7 +560,7 @@ export class LooseMotion {
       this.#moments.shift();
       draw = true;
     }
-    if (this.#stage === "due" && this.#mayBuild(at, plan)) return this.#buildNew();
+    if (this.#stage === "due" && this.#mayBuild(at, shown, plan)) return this.#buildNew();
     // Until the new table is built the hit waits with it: a finger still down keeps the old one.
     const hit = !this.#released && this.#stage !== "due" && at >= plan.releaseAt;
     if (hit) this.#released = true;
@@ -590,10 +591,12 @@ export class LooseMotion {
    * Whether to build the new table on this frame. A frame of the motion is shown first, and a press still down keeps
    * the control it went down on, as in `#pay`. With nothing held back the screen is already wrong, so it is at once.
    */
-  #mayBuild(at: number, plan: LooseMotionPlan): boolean {
+  #mayBuild(at: number, shown: number, plan: LooseMotionPlan): boolean {
     if (this.#scene.input.activePointer.isDown) return false;
     if (this.#released) return true;
     if (at <= 0) return false;
+    // A dropped card strikes too soon for a build to come first: its blow is drawn, then the table is built under it.
+    if (plan.acts.some((act) => act.kind === "lunge" && act.dropped)) return shown >= plan.releaseAt;
     const latest = Math.max(1, plan.releaseAt - WIND_UP_MS);
     return at >= latest || (at >= BUILD_AFTER_MS && !this.#storeSettling());
   }
@@ -604,6 +607,8 @@ export class LooseMotion {
     this.#seen = this.#frame!;
     this.#stage = "building";
     this.#deferred = false;
+    // Built at or past the hit (a dropped card, or a finger that stayed down): the draw shows it at once.
+    this.#released ||= this.#clock.at >= this.#plan!.releaseAt;
     this.release();
     this.#redrawNow();
   }

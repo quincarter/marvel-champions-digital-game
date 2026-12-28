@@ -168,6 +168,22 @@ describe("a motion drawn over pictures", () => {
     expect(draws, "nothing was asked for since").toBe(1);
   });
 
+  it("draws a dropped card's blow over the table on screen, and builds under it", () => {
+    motion.dropped = "ally" as never;
+    land();
+    until(315);
+    expect(stage()).toBe("due");
+    expect(pictures.asked).toEqual([]);
+    tick();
+    expect(motion.debug().at, "a frame past the hit is shown first").toBeGreaterThanOrEqual(331);
+    expect(stage()).toBe("due");
+    expect(waiting.release).not.toHaveBeenCalled();
+    tick();
+    expect(pictures.asked).toEqual(["old", "cover", "release"]);
+    expect(waiting.release).toHaveBeenCalledTimes(1);
+    expect(draws).toBe(1);
+  });
+
   it("waits for the store past that, but never past the wind-up", () => {
     store.offTurnSeatsPending = true;
     land();
