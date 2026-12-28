@@ -52,11 +52,14 @@ export async function watchesAgain(page: Page, layout: string, phone: boolean): 
   await press("again");
   await waitFor(async () => ((await drawnThreat(page)) === threat - 1 ? true : null), "the phase from its start again");
   await waitFor(async () => (await stops(page)).some((stop) => stop.key === "skip") || null, "Skip");
+  // A quick second press answers neither here nor on the recap, so each waits as a player reading would.
+  await page.waitForTimeout(700);
   await press("skip");
   await waitFor(recapUp, "Skip goes back to the recap, not out of the phase", 5000);
   expect(await drawnThreat(page)).toBe(threat);
   expect(await facts(page), "watching changes nothing in the game").toEqual(game);
 
+  await page.waitForTimeout(700);
   await press("continue");
   await waitFor(async () => ((await activeScenes(page)).includes(SCENE) ? null : true), "the player phase");
   expect(errors).toEqual([]);

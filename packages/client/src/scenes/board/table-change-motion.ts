@@ -114,6 +114,11 @@ export class TableChangeMotion {
     this.#hover = null;
   }
 
+  /** The villain phase is told again from its first table: going back to it is no change to tell. */
+  rewind(): void {
+    this.#watch = FRESH_WATCH;
+  }
+
   /** A resumed villain phase replays what was already seen: nothing of it is told again. */
   muteUntilCaughtUp(): void {
     this.#watch = { ...this.#watch, muted: true };

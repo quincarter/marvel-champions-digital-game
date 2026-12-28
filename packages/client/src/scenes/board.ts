@@ -7453,6 +7453,7 @@ export class BoardScene extends Phaser.Scene {
   rewindVillainReplay(): void {
     this.#villainMotion?.finish();
     this.#motion.loose.endStep();
+    this.#motion.tableChanges.rewind();
     this.#steps.forget();
     this.#villainRewinds = true;
   }

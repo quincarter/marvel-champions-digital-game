@@ -1067,11 +1067,19 @@ export class VillainPhaseOverlay extends Phaser.Scene {
 
   #skip(): void {
     if (this.#watchingAgain()) return this.#endWatchAgain();
+    this.#leaveRecap();
+  }
+
+  /** The recap's own way out. Just back from Watch again it does not answer yet: a quick two on Skip must not end it. */
+  #leaveRecap(): void {
+    if (this.#again && !footSkipAnswers(this.#backAt, this.time.now)) return;
     this.#close();
   }
 
   /** Watch again was pressed for the phase on screen. */
   #again = false;
+  /** When the recap came back after it; null while the phase plays again. */
+  #backAt: number | null = null;
 
   #watchingAgain(): boolean {
     return this.#again && this.#revealed < totalBeatsOf(this.#walkthrough);
@@ -1098,10 +1106,19 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#closeTimer?.remove();
     this.#closeTimer = null;
     this.#again = true;
+    this.#backAt = null;
+    // A phase told to its end was started, whatever Auto says from here on: no START for it, and nothing to take back.
+    this.#started = true;
+    // The steps come up in full view, with a Skip that is not yet under the second tap of a quick two.
+    this.#hidden = false;
+    this.#hiddenChoice = null;
+    this.#leavePeek();
+    this.#dockMenu = false;
+    this.#footSkipSince = null;
     this.#revealed = 0;
     this.#movedTo = 0;
     this.#lastMotion = null;
-    // The cards turned over and read once do not stop it again; the spotlights play as they did.
+    // The spotlights play again (on their own time, `#startSpotlight`); holds and flips do not stop it.
     this.#spotlit = new Set();
     this.#recapExpanded = false;
     this.#recapShownAt = null;
@@ -1115,6 +1132,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#spotlightTimer?.remove();
     this.#spotlightTimer = null;
     this.#spotlight = null;
+    this.#revealTimer?.remove();
+    this.#revealTimer = null;
     this.#revealed = totalBeatsOf(this.#walkthrough);
     this.#syncTiming();
     this.#draw();
@@ -1971,6 +1990,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
    */
   #heldCard(revealed = this.#revealed): string | null {
     const settings = appSession().settings;
+    if (this.#watchingAgain()) return null;
     if (!settings.holdEncounterCards || this.#shownPause() || activeReplay() || this.#following()) return null;
     if (this.#flipGate(revealed) !== null || this.#flipTurning() !== null) return null;
     // The first catch-up of a phase runs before its first draw, while `#presentation` is still create's "full".
@@ -2021,7 +2041,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   #flipGate(revealed = this.#revealed): string | null {
     const settings = appSession().settings;
     if (!settings.flipEncounterCards || this.#review || activeReplay() || this.#following()) return null;
-    if (this.#shownPause() || this.#waitingToStart()) return null;
+    if (this.#watchingAgain() || this.#shownPause() || this.#waitingToStart()) return null;
     const total = totalBeatsOf(this.#walkthrough);
     if (this.#walkthrough.complete && revealed >= total) return null;
     const beats = this.#walkthrough.steps.flatMap((step) => step.beats);
@@ -2434,6 +2454,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       // the spotlight first, then settles in the row (#1388).
       this.#startSpotlight();
       const under = this.#spotlight;
+      const focused = this.#route?.focused ?? null;
       this.#drawPanel();
       this.#drawSpotlight();
       // One that could only start once the panel was drawn (it brought a hidden rail back for a decision): the panel
@@ -2441,6 +2462,11 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       if (under === null && this.#spotlight !== null) {
         this.#drawPanel();
         this.#drawSpotlight();
+      }
+      // Back from Watch again: the keys and the pad are on it, not on the button the phase's Skip has become.
+      if (this.#again && this.#backAt === null && this.#spotlight === null && !this.#watchingAgain()) {
+        this.#backAt = this.time.now;
+        if (focused !== null) this.#route?.focusKey("again");
       }
       if (this.#latest?.game) this.#shaped = true;
       // The dock the decision sheet has stays put under a spotlight: the panel a beat behind has no decision to dock
@@ -3439,7 +3465,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       onHide: () => this.#skip(),
       onFullLog: () => this.#openFullLog(),
       onToggle: () => this.#toggleAutoAdvance(),
-      onStart: () => this.#close(),
+      onStart: () => this.#leaveRecap(),
       ...this.#watchAgainOffer(),
       hint: (button, ids, ground, primary, enabled) =>
         this.#hintButton(button, ids, ground ?? "ink", primary ?? null, enabled ?? true),
@@ -3481,7 +3507,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       onHide: () => this.#skip(),
       onFullLog: () => this.#openFullLog(),
       onToggle: () => this.#toggleAutoAdvance(),
-      onStart: () => this.#close(),
+      onStart: () => this.#leaveRecap(),
       ...this.#watchAgainOffer(),
       hint: (button, ids, ground, primary, enabled) =>
         this.#hintButton(button, ids, ground ?? "ink", primary ?? null, enabled ?? true),
