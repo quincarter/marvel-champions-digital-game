@@ -697,8 +697,8 @@ export class BoardScene extends Phaser.Scene {
   #scenery: Sceneries | null = null;
   /** The last stop the focus ring stood on that was not the story line, to go back to when the line goes. */
   #focusBeforeStory: FocusTarget | null = null;
-  /** The ring was put on the hand's first card as the turn began: the card lies in the fan until the player moves. */
-  #handResting = false;
+  /** The hand card the ring was put on as the turn began: it lies in the fan until the player moves. */
+  #handResting: InstanceId | null = null;
   /** Focus was on the Table view button when the room's news covered it: it goes back once the button does. */
   #tableViewCovered = false;
   /** Make the Call's or Hunted's list was up at the last draw, and what the ring was on when it opened. */
@@ -1219,7 +1219,7 @@ export class BoardScene extends Phaser.Scene {
     this.#tabBadges.clear();
     this.#tabChanged.clear();
     this.#focus = null;
-    this.#handResting = false;
+    this.#handResting = null;
     this.#sheetUp = false;
     this.#focusBeforeSheet = null;
     this.#promptBoxUp = false;
@@ -3255,7 +3255,7 @@ export class BoardScene extends Phaser.Scene {
       hand: this.#hand,
       schemeScroll: this.#schemeScroll,
       focusedAmong: focusReader(this.#cardInFocus(model), this.#frame.focusBound),
-      handResting: this.#handResting,
+      handResting: this.#handResting !== null && this.#handResting === this.#focusedCard(),
       focusedGreyed: greyedReader(this.#focusRegion === "board" ? this.#focus : null, this.#frame.greyedWhy),
       playAreaScroll: this.#playAreaScroll,
       environmentScroll: this.#environmentScroll,
@@ -4498,8 +4498,8 @@ export class BoardScene extends Phaser.Scene {
     if (key === null || key === this.#turnFocusKey) return;
     this.#turnFocusKey = key;
     if (inputDevice().mode === "touch" || this.#focusRegion !== "board") return;
-    this.#handResting = true;
     this.#focus = turnStartFocus(this.#model?.hand.map((card) => card.instanceId) ?? [], this.#controller.focusOrder());
+    this.#handResting = this.#focusedCard();
     this.#logFocused = false;
     this.#controller.setUndoFocus(false);
   }
@@ -6070,7 +6070,7 @@ export class BoardScene extends Phaser.Scene {
     if (this.#onBar && focus?.kind === "prompt" && this.#focus?.kind !== "prompt") this.#news.entered(this.#focus);
     const from = this.#focus;
     this.#focus = focus;
-    this.#handResting = false;
+    this.#handResting = null;
     this.#logFocused = false;
     // The focused target takes over from a mouse left resting on another one.
     if (this.#tableTargets) this.#targetingHoverId = null;

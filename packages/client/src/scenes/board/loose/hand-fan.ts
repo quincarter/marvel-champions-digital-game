@@ -62,6 +62,10 @@ interface Before {
   readonly stands: Map<InstanceId, Stood>;
   /** The card the mouse had picked out, and the place in the row it had. */
   hover: { readonly id: InstanceId; readonly slot: number; readonly at: FanHover } | null;
+  /** The card focus had lifted. */
+  readonly focused: InstanceId | null;
+  /** Where the mouse lay when focus took over from it: it picks out nothing until it moves from there. */
+  idle: { readonly x: number; readonly y: number } | null;
 }
 
 const before = new WeakMap<object, Before>();
@@ -138,7 +142,16 @@ export function drawFan(
   const last = before.get(ctx.hand);
   const was = last?.stands ?? new Map<InstanceId, Stood>();
   const stands = new Map<InstanceId, Stood>();
-  const now: Before = { stands, hover: null };
+  const focusedId = focused === null ? null : (entries[focused]?.id ?? null);
+  // The last input wins: a step of the keys or the pad takes the lift from a mouse left lying on the hand.
+  const stepped = focusedId !== null && focusedId !== last?.focused && focusedId !== last?.hover?.id;
+  const { x: mouseX, y: mouseY } = scene.input.activePointer ?? { x: 0, y: 0 };
+  const now: Before = {
+    stands,
+    hover: null,
+    focused: focusedId,
+    idle: stepped ? { x: mouseX, y: mouseY } : (last?.idle ?? null),
+  };
   before.set(ctx.hand, now);
   const still = prefersLessMotion(appSession().settings.reducedMotion);
 
@@ -194,7 +207,7 @@ export function drawFan(
   const kept = entries.findIndex(
     ({ id }, i) => id !== null && id === last?.hover?.id && rest[i]!.x === last.hover.slot,
   );
-  if (last?.hover && kept >= 0) hovered = { ...last.hover.at, index: kept };
+  if (last?.hover && kept >= 0 && !now.idle) hovered = { ...last.hover.at, index: kept };
   makeRoom();
   pose((id, index) => id !== null && was.get(id)?.slot === rest[index]!.x);
   // Picks out the card under the mouse again; set once the row listens for it.
@@ -205,26 +218,34 @@ export function drawFan(
       const id = hovered && entries[hovered.index]?.id;
       now.hover = hovered && id ? { id, slot: rest[hovered.index]!.x, at: hovered } : null;
     };
-    const set = (at: FanHover | null): void => {
-      if (at?.index === hovered?.index) return;
+    const set = (at: FanHover | null): boolean => {
+      if (at?.index === hovered?.index) return false;
       hovered = at;
       remember();
       makeRoom();
       pose(() => true);
       register();
+      return true;
     };
-    const onMove = (pointer: Phaser.Input.Pointer): void => {
-      if (pointer.wasTouch) return;
+    const pick = (pointer: Phaser.Input.Pointer): boolean => {
+      if (pointer.wasTouch || (now.idle?.x === pointer.x && now.idle.y === pointer.y)) return false;
+      now.idle = null;
       const clipped = sides !== null && (pointer.x < sides.x || pointer.x > sides.x + sides.width);
       const [x, { y }] = [pointer.x + scroll, pointer];
       const index = clipped ? null : fanCardAt(cards, x, y, { hovered, focused, floor });
-      set(index === null ? null : { index, x, y });
+      return set(index === null ? null : { index, x, y });
     };
-    const onOut = (): void => set(null);
+    // What the board draws on or beside the cards follows them: the ring, the key strip and the villain's marks.
+    const onMove = (pointer: Phaser.Input.Pointer): void => {
+      if (pick(pointer)) ctx.onRegionScroll();
+    };
+    const onOut = (): void => {
+      if (set(null)) ctx.onRegionScroll();
+    };
     // A redraw under a still mouse keeps its card up, unless the mouse has left the game.
     const pointer = scene.input.activePointer;
     rehover = () => {
-      if (pointer && !pointer.wasTouch && scene.input.isOver !== false) onMove(pointer);
+      if (pointer && !pointer.wasTouch && scene.input.isOver !== false) pick(pointer);
       else set(null);
     };
     remember();
