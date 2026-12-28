@@ -40,5 +40,14 @@ test("the turn's first card is ringed where it lies, and lifts once the player m
     seen.add((await lifted(page)).join());
   }
   expect([...seen]).toEqual([first.slice("card:".length)]);
+
+  // And the keys take it back from a mouse left lying there, until it moves again.
+  await page.keyboard.press("ArrowRight");
+  await settle(page, { quietMs: 300, maxMs: 2000 });
+  const stepped = await focusedKey(page);
+  expect(stepped).not.toBe(first);
+  expect(await lifted(page)).toEqual([stepped.slice("card:".length)]);
+  await page.mouse.move(x + 3, y);
+  await expect.poll(() => lifted(page)).toEqual([first.slice("card:".length)]);
   expect(errors).toEqual([]);
 });

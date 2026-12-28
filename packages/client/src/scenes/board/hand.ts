@@ -528,11 +528,10 @@ function drawHandZone(
                   discard,
                   clip,
                   {
-                    seen: index === lifted ? slot.width : seenOf(index),
+                    seen: seenOf(index),
                     foot: docked ? handFoot : bottom,
                     // The row's last card shows whole only once it is scrolled in: until then its tag has its left side.
-                    tagStrip:
-                      hand.canScroll && index !== lifted ? PACKED_STRIP : index === lifted ? slot.width : seenOf(index),
+                    tagStrip: hand.canScroll ? PACKED_STRIP : seenOf(index),
                   },
                   boxUp,
                 );
