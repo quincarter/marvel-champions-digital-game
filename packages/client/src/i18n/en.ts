@@ -3394,6 +3394,7 @@ export const en = {
   // The table's floating words, Undo, Team-Up and Manual adjust.
   "beat.tough": "TOUGH",
   "beat.prevented": "PREVENTED",
+  "beat.threatPrevented": "PREVENTED",
   "beat.noDamage": "NO DAMAGE",
   "beat.threat": "{amount} THREAT",
   "beat.crisis": "CRISIS",
@@ -3405,7 +3406,6 @@ export const en = {
   "teamUp.ringActive": "Team-Up active: {pair}",
   "teamUp.needsHero": "Team-Up: needs hero form",
   "teamUp.needsHeroShort": "Team-Up: hero form",
-  "beat.threatPrevented": "PREVENTED",
   "teamUp.word": "Team-Up",
   "teamUp.tagReady": "▶ Team-Up",
   "teamUp.rule": "Team-Up cards naming both characters can be played while both are in play (RRG 1.8 p. 43).",
@@ -3424,6 +3424,7 @@ export const en = {
   "teamUp.cardCost": "{card}  (cost {cost})",
   "teamUp.seat": "Player {n}",
   "teamUp.whyNot": "Team-Up needs {names} in hero form",
+  "teamUp.whyNotInPlay": "Team-Up needs {names} in play",
   "teamUp.notice.needsBoth": "Team-Up: needs {pair} both in play.",
   "teamUp.notice.needsForm": "Team-Up: needs {names} in hero form.",
   "teamUp.notice.missing": "Team-Up: needs {pair} both in play. Missing: {names}.",

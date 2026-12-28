@@ -450,12 +450,18 @@ export const teamUpMissingForm = (game: GameState, pair: TeamUpPair): readonly s
 /**
  * The engine's why-not for a Team-Up card ("Team-Up needs Shadowcat in play"), reworded when the character IS in play
  * on her alter-ego side: the client says "needs Shadowcat in hero form" rather than something that reads as false.
- * Any other message, or a card whose pair is not present, comes back untouched.
+ * A pair that is not all in play keeps the engine's sentence, translated. Any other message comes back untouched.
  */
 export function teamUpWhyNot(game: GameState, id: InstanceId, message: string): string {
   if (!/^team-up needs/i.test(message)) return message;
   const role = teamUpRoleOf(game, id, poolTeamUpPairs(game));
-  if (role?.kind !== "teamUpCard" || !role.present || role.active) return message;
+  if (role?.kind !== "teamUpCard" || role.active) return message;
+  if (!role.present) {
+    // The engine's own sentence and names (`teamUpFault`), in the language that is on.
+    const friendly = friendlyCharacters(game);
+    const missing = role.pair.names.filter((name) => !friendly.some((other) => characterTitledAs(game, other, name)));
+    return missing.length > 0 ? t("teamUp.whyNotInPlay", { names: listAnd(missing) }) : message;
+  }
   return t("teamUp.whyNot", { names: listAnd(teamUpMissingForm(game, role.pair)) });
 }
 

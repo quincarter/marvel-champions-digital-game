@@ -27,7 +27,11 @@ test("why Undo is greyed, and what it took back", () => {
 });
 
 test("a Team-Up's label and what it waits for", () => {
+  // A pair is built once and kept, so its name must follow a later change of language.
+  useEnglish();
   const [pair] = teamUpPairsOf([{ keywords: [{ name: "teamUp", names: ["Gambit", "Rogue"] }] } as never]);
+  expect(pair!.label).toBe("Gambit and Rogue");
+  useSpanish();
   expect(ringLabel({ label: pair!.label, playable: true })).toBe("Equipo activo: Gambit y Rogue");
   const missing = { name: "Rogue", by: "", inPlay: false, showing: false };
   expect(teamUpStatus([missing]).text).toBe("Las cartas de Equipo necesitan a Rogue en juego.");
@@ -44,5 +48,5 @@ test("a correction by hand, as the log words it", () => {
   expect(text({ kind: "status", instanceId: card, status: "tough", present: true })).toBe(
     "Rhino recibe una carta de Duro",
   );
-  expect(text({ kind: "draw", playerId: "p1", count: 2 })).toBe("Quin roba 2 cartas");
+  expect(text({ kind: "draw", playerId: "p1", count: 2 })).toBe("2 cartas robadas para Quin");
 });
