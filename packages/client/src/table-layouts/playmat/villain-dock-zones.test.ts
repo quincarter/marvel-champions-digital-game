@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formFactorFor, rectsOverlap, type LayoutOptions, type Rect } from "../../view/layout.js";
+import { formFactorFor, isShortTable, rectsOverlap, type LayoutOptions, type Rect } from "../../view/layout.js";
 import { VILLAIN_SHORT_DOCK } from "../../view/loose-villain-panel-layout.js";
 import { openDockGrow, openDockHeight, villainBandOptions, villainDockWidthFor } from "../../view/villain-dock.js";
 import { boardLayout } from "../board-layout.js";
@@ -22,7 +22,7 @@ describe.each(SCREENS)("the table while the villain phase is docked: %s", (_name
   const viewport: Rect = { x: 0, y: 0, width, height };
 
   it.each([1, 2, 3, 4])(`keeps clear of the panel, no card under ${floor} tall, %i seats`, (playerCount) => {
-    expect(playmat.villainPhase!(formFactorFor(width, height))).toBe(side);
+    expect(playmat.villainPhase!(formFactorFor(width, height), isShortTable(viewport))).toBe(side);
     // The band asks the layout in use what it wants of this screen.
     useTableLayout("playmat", playmat);
     const options: LayoutOptions = {

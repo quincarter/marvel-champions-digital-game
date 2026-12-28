@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { looseEnemiesLayout } from "../../view/loose-enemies.js";
 import { looseSchemeLayout, schemesInnerSide, schemesMirrored } from "../../view/loose-schemes.js";
-import { formFactorFor, rectsOverlap, type LayoutOptions, type Rect } from "../../view/layout.js";
+import { formFactorFor, isShortTable, rectsOverlap, type LayoutOptions, type Rect } from "../../view/layout.js";
 import { villainBandOptions, villainDockWidthFor } from "../../view/villain-dock.js";
 import { boardLayout } from "../board-layout.js";
 import { currentTableLayout, DEFAULT_TABLE_LAYOUT_ID, useTableLayout } from "../index.js";
@@ -33,11 +33,12 @@ const SCREENS: readonly (readonly [number, number])[] = [
   [820, 1180],
   [412, 924],
   [667, 375],
+  [960, 540],
 ];
 
 const cases = SCREENS.flatMap(([width, height]) => {
   const viewport: Rect = { x: 0, y: 0, width, height };
-  const foot = playmat.villainPhase!(formFactorFor(width, height)) === "foot";
+  const foot = playmat.villainPhase!(formFactorFor(width, height), isShortTable(viewport)) === "foot";
   const docked: LayoutOptions = {
     playerCount: 1,
     ...(foot ? villainBandOptions(viewport, 0) : { villainDock: villainDockWidthFor(width) }),

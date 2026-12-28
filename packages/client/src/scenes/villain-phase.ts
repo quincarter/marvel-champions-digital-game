@@ -1443,7 +1443,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     // A lesson narrates the sheet's own options (the guide's GUIDE PICK stamp): it keeps the sheet.
     if (this.#guideActive()) return null;
     const kind = villainPresentationFor({
-      formFactor,
+      size: { width, height },
       dockTable: appSession().settings.villainDockTable,
       recap: false,
       peeking: false,
@@ -1468,7 +1468,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (this.#decisionAhead() || this.#guideActive()) return null;
     const { width, height } = this.scale.gameSize;
     const kind = villainPresentationFor({
-      formFactor: formFactorFor(width, height),
+      size: { width, height },
       dockTable: appSession().settings.villainDockTable,
       recap: false,
       peeking: false,
@@ -1537,7 +1537,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     // A lesson narrates the sheet's own options (its GUIDE PICK stamp and spotlight), so it keeps the sheet on top.
     if (this.#guideActive()) return false;
     const kind = villainPresentationFor({
-      formFactor,
+      size: { width, height },
       dockTable: settings.villainDockTable,
       recap: false,
       peeking: false,
@@ -1886,7 +1886,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const formFactor = formFactorFor(width, height);
     if (isSmallScreen(formFactor) && this.#boardScene()?.guideStripContent() != null) return "full";
     return villainPresentationFor({
-      formFactor,
+      size: { width, height },
       dockTable: appSession().settings.villainDockTable,
       recap: false,
       peeking: false,
@@ -2461,7 +2461,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const dockedDefendId = this.#dockedDefendId();
     const dockedDecisionId = this.#dockedDecisionId();
     const dockedBase = villainPresentationFor({
-      formFactor,
+      size: { width, height },
       dockTable: settings.villainDockTable,
       recap: false,
       peeking: false,
@@ -2475,7 +2475,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       dockedBase !== "full" &&
       !this.#lowDock();
     const docking = villainPresentationFor({
-      formFactor,
+      size: { width, height },
       dockTable: settings.villainDockTable,
       recap: (recapNow && !dockedRecap) || guideStrip !== null,
       // A defend peeks too (#231): the banner's ANSWER brings its docked panel back.
@@ -3000,7 +3000,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (choice && state && this.#sheetOverPhase()) {
       const { width, height } = this.scale.gameSize;
       const kind = villainPresentationFor({
-        formFactor: formFactorFor(width, height),
+        size: { width, height },
         dockTable: appSession().settings.villainDockTable,
         recap: false,
         peeking: false,
@@ -3047,7 +3047,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (tucked) {
       const { width, height } = this.scale.gameSize;
       const kind = villainPresentationFor({
-        formFactor: formFactorFor(width, height),
+        size: { width, height },
         dockTable: appSession().settings.villainDockTable,
         recap: false,
         peeking: false,

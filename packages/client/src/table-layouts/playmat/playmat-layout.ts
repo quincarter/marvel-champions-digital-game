@@ -1,13 +1,13 @@
 /**
  * Playmat: the cards lie straight on two mats, the villain's above and the player's below (beside each other on a phone
- * held sideways), with nothing boxed in.
+ * held sideways or on a short table), with nothing boxed in.
  *
  * Only placing the zones is imported here. The mats' drawing comes in behind it (`ground.ts`), and until it has, a
  * table shows the bare mats a print on its way leaves.
  */
 
 import type Phaser from "phaser";
-import type { BoardLayout, FormFactor, Rect } from "../../view/layout.js";
+import { isShortTable, type BoardLayout, type FormFactor, type Rect } from "../../view/layout.js";
 import type { TableCast, TableLayout } from "../table-layout.js";
 import { BLANK, RETRY_MS, drawMatBase } from "./mat-bare.js";
 import { mirrorVillainMat, schemeSideOf } from "./mat-side.js";
@@ -70,16 +70,19 @@ export const playmatLayout = (loadGround: () => Promise<Ground> = () => import("
 
   return {
     place(input) {
-      const placeZones = isPhone(input.formFactor)
-        ? phoneZones
-        : input.formFactor === "tabletPortrait"
-          ? tallZones
-          : wideZones;
+      const placeZones =
+        isPhone(input.formFactor) || isShortTable(input.viewport)
+          ? phoneZones
+          : input.formFactor === "tabletPortrait"
+            ? tallZones
+            : wideZones;
       const placed = placeZones(input);
       return schemeSideOf(input.stored) === "right" ? mirrorVillainMat(placed) : placed;
     },
-    // The villain phase stands beside the table, as a side panel; on a phone or a tablet held upright, along its foot.
-    villainPhase: (formFactor) => (isPhone(formFactor) || formFactor === "tabletPortrait" ? "foot" : "beside"),
+    // The villain phase stands beside the table, as a side panel; on a phone, a tablet held upright or a short table,
+    // along its foot.
+    villainPhase: (formFactor, short) =>
+      isPhone(formFactor) || formFactor === "tabletPortrait" || short ? "foot" : "beside",
     drawGround(scene, layout, area, cast) {
       // The bands a scrolling table draws again above and below its window come after the whole screen.
       const whole = area.y === 0 && area.height >= layout.tableWindow.y + layout.tableWindow.height;

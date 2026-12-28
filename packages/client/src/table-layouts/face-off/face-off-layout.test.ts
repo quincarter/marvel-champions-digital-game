@@ -195,7 +195,7 @@ describe("the villain phase", () => {
 
   const shapeOn = ({ width, height }: Rect) =>
     villainPresentationFor({
-      formFactor: formFactorFor(width, height),
+      size: { width, height },
       dockTable: true,
       recap: false,
       peeking: false,

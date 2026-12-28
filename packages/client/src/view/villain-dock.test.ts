@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { boardLayout } from "../table-layouts/board-layout.js";
-import { cardRow, scrollLayout, type Rect } from "./layout.js";
+import { cardRow, REFERENCE_VIEWPORTS, scrollLayout, type Rect } from "./layout.js";
 import {
   confirmKeyPressesPhase,
   villainDockRects,
@@ -16,6 +16,7 @@ const overlaps = (a: Rect, b: Rect): boolean =>
 
 describe("villainPresentationFor", () => {
   const base = { dockTable: true, recap: false, peeking: false } as const;
+  const sizes = { ...REFERENCE_VIEWPORTS, phoneLandscape: { width: 844, height: 390 } };
   test.each([
     ["desktop", "rail"],
     ["tabletLandscape", "band"],
@@ -23,17 +24,17 @@ describe("villainPresentationFor", () => {
     ["phone", "tab"],
     ["phoneLandscape", "full"],
   ] as const)("%s docks as %s", (formFactor, kind) => {
-    expect(villainPresentationFor({ ...base, formFactor })).toBe(kind);
+    expect(villainPresentationFor({ ...base, size: sizes[formFactor] })).toBe(kind);
   });
 
   test("the recap and the setting turned off are full screen everywhere", () => {
-    expect(villainPresentationFor({ ...base, formFactor: "desktop", recap: true })).toBe("full");
-    expect(villainPresentationFor({ ...base, formFactor: "phone", dockTable: false })).toBe("full");
+    expect(villainPresentationFor({ ...base, size: sizes.desktop, recap: true })).toBe("full");
+    expect(villainPresentationFor({ ...base, size: sizes.phone, dockTable: false })).toBe("full");
   });
 
   test("peeking only applies where the phase is a tab", () => {
-    expect(villainPresentationFor({ ...base, formFactor: "phone", peeking: true })).toBe("peek");
-    expect(villainPresentationFor({ ...base, formFactor: "desktop", peeking: true })).toBe("rail");
+    expect(villainPresentationFor({ ...base, size: sizes.phone, peeking: true })).toBe("peek");
+    expect(villainPresentationFor({ ...base, size: sizes.desktop, peeking: true })).toBe("rail");
   });
 });
 
