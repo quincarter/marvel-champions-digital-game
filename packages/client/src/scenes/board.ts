@@ -697,6 +697,8 @@ export class BoardScene extends Phaser.Scene {
   #scenery: Sceneries | null = null;
   /** The last stop the focus ring stood on that was not the story line, to go back to when the line goes. */
   #focusBeforeStory: FocusTarget | null = null;
+  /** The ring was put on the hand's first card as the turn began: the card lies in the fan until the player moves. */
+  #handResting = false;
   /** Focus was on the Table view button when the room's news covered it: it goes back once the button does. */
   #tableViewCovered = false;
   /** Make the Call's or Hunted's list was up at the last draw, and what the ring was on when it opened. */
@@ -1217,6 +1219,7 @@ export class BoardScene extends Phaser.Scene {
     this.#tabBadges.clear();
     this.#tabChanged.clear();
     this.#focus = null;
+    this.#handResting = false;
     this.#sheetUp = false;
     this.#focusBeforeSheet = null;
     this.#promptBoxUp = false;
@@ -3252,6 +3255,7 @@ export class BoardScene extends Phaser.Scene {
       hand: this.#hand,
       schemeScroll: this.#schemeScroll,
       focusedAmong: focusReader(this.#cardInFocus(model), this.#frame.focusBound),
+      handResting: this.#handResting,
       focusedGreyed: greyedReader(this.#focusRegion === "board" ? this.#focus : null, this.#frame.greyedWhy),
       playAreaScroll: this.#playAreaScroll,
       environmentScroll: this.#environmentScroll,
@@ -4485,6 +4489,7 @@ export class BoardScene extends Phaser.Scene {
     if (key === null || key === this.#turnFocusKey) return;
     this.#turnFocusKey = key;
     if (inputDevice().mode === "touch" || this.#focusRegion !== "board") return;
+    this.#handResting = true;
     this.#focus = turnStartFocus(this.#model?.hand.map((card) => card.instanceId) ?? [], this.#controller.focusOrder());
     this.#logFocused = false;
     this.#controller.setUndoFocus(false);
@@ -6056,6 +6061,7 @@ export class BoardScene extends Phaser.Scene {
     if (this.#onBar && focus?.kind === "prompt" && this.#focus?.kind !== "prompt") this.#news.entered(this.#focus);
     const from = this.#focus;
     this.#focus = focus;
+    this.#handResting = false;
     this.#logFocused = false;
     // The focused target takes over from a mouse left resting on another one.
     if (this.#tableTargets) this.#targetingHoverId = null;
@@ -6449,9 +6455,25 @@ export class BoardScene extends Phaser.Scene {
     return this.#controller.opensOnActivate(focus.instanceId) ? "Inspect" : "Select";
   }
 
+  /** Where the hand's tags are once its cards have come to where they are going. */
+  #handTagBounds(): Rect[] {
+    const { handBoxes, handTags, handTurns } = this.#frame;
+    const sliding = [...handBoxes].flatMap(([id, box]) => {
+      const to = handTurns.get(id);
+      if (!box.active || !to) return [];
+      const { x, y, angle } = box;
+      box.setPosition(to.rect.x + to.rect.width / 2 - (box.parentContainer?.x ?? 0), to.rect.y + to.rect.height / 2);
+      box.setAngle(to.angle);
+      return [() => box.setPosition(x, y).setAngle(angle)];
+    });
+    const bounds = handTags.filter((tag) => tag.active).map((tag) => tag.getBounds());
+    for (const back of sliding) back();
+    return bounds;
+  }
+
   /** What the key strip is placed against on loose cards: the card under its tags, and what it must not lie on. */
   #legendAround(card: Rect): LegendAround {
-    const tags = this.#frame.handTags.filter((tag) => tag.active).map((tag) => tag.getBounds());
+    const tags = this.#handTagBounds();
     const docked = [
       this.#frame.promptBox,
       this.#frame.askStrip,
@@ -6628,8 +6650,17 @@ export class BoardScene extends Phaser.Scene {
     }
     this.#focusRing = new McSelectionRing(this, undefined, true);
     // Static, not pulsing: the ring says "here you are", not "act now".
-    this.#focusRing.show(rect, "static", true);
-    if (over) this.children.moveTo(this.#focusRing.graphics, this.children.getIndex(over) + 1);
+    const box = focus.kind === "card" ? this.#frame.handBoxes.get(focus.instanceId) : undefined;
+    const turned = focus.kind === "card" ? this.#frame.handTurns.get(focus.instanceId)?.rect : undefined;
+    const onFan = box?.active === true && turned !== undefined;
+    if (onFan) {
+      // In the card's own container, under its tags: it lies, lifts and slides with the card.
+      const { width, height } = turned;
+      this.#focusRing.show({ x: -width / 2, y: -height / 2, width, height }, "static", true);
+      const tag = box.list.findIndex((child) => this.#frame.handTags.includes(child as Phaser.GameObjects.Text));
+      box.addAt(this.#focusRing.graphics, tag < 0 ? box.length : tag);
+    } else this.#focusRing.show(rect, "static", true);
+    if (over && !onFan) this.children.moveTo(this.#focusRing.graphics, this.children.getIndex(over) + 1);
     // A question in the title bar stands above the table: so does the ring on its buttons.
     if (this.#onBar && focus.kind === "prompt") this.#focusRing.graphics.setDepth(1002);
     // The story line is drawn above the table, so its ring goes above it.
@@ -6640,6 +6671,7 @@ export class BoardScene extends Phaser.Scene {
     const tagLayer = this.#frame.handTagLayer[0];
     if (
       focus.kind === "card" &&
+      !onFan &&
       tagLayer?.active &&
       this.#model?.hand.some((card) => card.instanceId === focus.instanceId)
     )

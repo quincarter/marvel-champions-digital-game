@@ -134,6 +134,8 @@ export interface BoardFrame {
   readonly wheelRows: Rect[];
   /** Where a fanned hand's cards stand and how far they are tilted, so a drawn card's ghost lands as it lies. */
   readonly handTurns: Map<InstanceId, { readonly rect: Rect; readonly angle: number }>;
+  /** Each fanned hand card's own container, its middle at the card's: the focus ring goes in it, so it lies as the card. */
+  readonly handBoxes: Map<InstanceId, Phaser.GameObjects.Container>;
   /** The small-screen hand's clipped strip this draw (empty elsewhere): where a hand card shows and takes presses. */
   readonly handStrip: Rect[];
   /** The arrow on each edge of a scrolling row, while it shows, and the cards it leads to. */
@@ -230,6 +232,7 @@ export const emptyFrame = (): BoardFrame => ({
   tagRooms: new Map(),
   pileRects: new Map(),
   handTurns: new Map(),
+  handBoxes: new Map(),
   handStrip: [],
   rowEdges: new Map(),
   handTags: [],
@@ -336,6 +339,8 @@ export interface BoardDrawContext {
    * out differently when focused: each is drawn again in full on a focus step (`view/focus-redraw.ts#focusReader`).
    */
   readonly focusedAmong: (ids: Iterable<InstanceId>) => InstanceId | null;
+  /** The ring was put on a hand card as the turn began: a fanned hand leaves it lying until the player moves. */
+  readonly handResting?: boolean;
   /** The same for a greyed basic power, which says why while focused (`view/focus-redraw.ts#greyedReader`). */
   readonly focusedGreyed: (action: BasicAction) => boolean;
   /** The play area row's scroll, kept across draws like the hand's (`view/play-area-row.ts`). */
