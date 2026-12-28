@@ -23,15 +23,11 @@ const padTracker = new PadModeTracker();
 const listeners = new Set<Listener>();
 let restTimer: ReturnType<typeof setTimeout> | null = null;
 let installed = false;
-/** The last thing pressed was a key or a controller button, not the mouse or a finger. */
-let keysPressedLast = false;
 let lastMouse: { x: number; y: number } | null = null;
 
 let notifyQueued = false;
 
 function dispatch(event: InputEvent): void {
-  if (event.kind === "key" || event.kind === "pad") keysPressedLast = true;
-  if (event.kind === "touch") keysPressedLast = false;
   const next = nextInputMode(state, event);
   if (next === state) return;
   const changed = next.mode !== state.mode || next.pad !== state.pad || next.mouseMoving !== state.mouseMoving;
@@ -56,14 +52,6 @@ function queueNotify(): void {
 
 export function inputDevice(): InputModeState {
   return state;
-}
-
-/**
- * Whether the last press was a key's or a controller's. The mouse counts as the keyboard's side for the glyphs
- * (`inputDevice().mode`), so what must not be shown to a player who clicked asks this.
- */
-export function lastPressWasKeyOrPad(): boolean {
-  return keysPressedLast;
 }
 
 /** Whether the last real input was the controller's (a mouse move does not end it; a key or a touch does). */
@@ -120,7 +108,6 @@ export function installInputDeviceTracking(target: Window = window): void {
     "pointerdown",
     (event: PointerEvent) => {
       if (event.pointerType === "touch" || event.pointerType === "pen") dispatch({ kind: "touch" });
-      else keysPressedLast = false;
     },
     { capture: true, passive: true },
   );
@@ -129,7 +116,6 @@ export function installInputDeviceTracking(target: Window = window): void {
 /** Tests only: back to no input seen. */
 export function resetInputDeviceForTests(): void {
   state = INITIAL_INPUT_MODE;
-  keysPressedLast = false;
   padTracker.reset();
   listeners.clear();
 }

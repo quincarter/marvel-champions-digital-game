@@ -289,6 +289,38 @@ describe("a motion drawn over pictures", () => {
     expect(draws, "the hit is drawn").toBe(1);
   });
 
+  it("draws the hit when a finger stayed down past it and the table then cannot be pictured", () => {
+    pictures.takes = false;
+    pointer.isDown = true;
+    land();
+    until(1000);
+    expect(draws).toBe(0);
+    pointer.isDown = false;
+    tick();
+    tick();
+    expect(motion.holding).toBe(false);
+    expect(waiting.release).toHaveBeenCalledTimes(1);
+    expect(draws).toBe(1);
+  });
+
+  it("holds nothing back for a command landing on a table whose draw still waits for a press to end", () => {
+    land();
+    until(400);
+    pointer.isDown = true;
+    motion.finish();
+    expect(draws, "the press keeps the draw").toBe(1);
+    land();
+    expect(motion.holding).toBe(false);
+  });
+
+  it("keeps a drop for its own command when another lands first", () => {
+    motion.dropped = "ally" as never;
+    motion.land([], game, { frame, model, game });
+    expect(motion.dropped).toBe("ally");
+    expect(land()!.acts).toMatchObject([{ kind: "lunge", dropped: true }, {}]);
+    expect(motion.dropped).toBeNull();
+  });
+
   it("shows the table itself when the drawing context is lost", () => {
     land();
     until(400);

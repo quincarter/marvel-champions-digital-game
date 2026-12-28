@@ -182,9 +182,14 @@ export function shortFaceUpName(state: GameState, id: InstanceId): string {
 /** What the viewer's own seat is called: "You". */
 export const youWord = (): string => t("names.you");
 
+/** `playerName` in its short form ("Spider-Man"), whichever side of the identity is up. */
+export function shortPlayerName(state: GameState, id: PlayerId): string {
+  return shortHeroName(state, id) ?? playerName(state, id);
+}
+
 /** `seatName` with the hero's short name ("You" for the viewer): for a headline or a tag, where the width is tight. */
 export function shortSeatName(state: GameState, id: PlayerId, perspectiveId: PlayerId | null): string {
-  return id === perspectiveId ? youWord() : (shortHeroName(state, id) ?? playerName(state, id));
+  return id === perspectiveId ? youWord() : shortPlayerName(state, id);
 }
 
 /** The name printed on one face of a hero identity: the (qualified) hero name, or the alter-ego's. */

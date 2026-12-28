@@ -3,6 +3,7 @@
  * the new table may show. Plain data with times from 0; `scenes/board/loose/motion.ts` draws it. It reads what the
  * engine says happened and decides nothing.
  */
+import { cueFor, type MotionCue } from "./motion-sounds.js";
 import type { GameEvent, InstanceId, PlayerId } from "@mc/engine";
 import type { CampaignChange } from "./loose-campaign-changes.js";
 import { planCampaignMotion, stillCampaign, type CampaignAct } from "./loose-campaign-motion.js";
@@ -92,11 +93,8 @@ export type MotionAct =
       readonly end: number;
     };
 
-export interface MotionCue {
-  /** The animation's name (`docs`: "lunge", "event-strike", "card-spent", ...). */
-  readonly name: string;
-  readonly at: number;
-}
+/** A sound of the motion, and when it starts (`view/motion-sounds.ts`). */
+export type { MotionCue };
 
 export interface LooseMotionPlan {
   readonly acts: readonly MotionAct[];
@@ -151,6 +149,8 @@ const EVENT_THWART = { hit: 1850, total: 2800 };
 /** A throw already held up: only the hold's end and the flight. */
 const HELD = { hit: 700, total: 1500 };
 const EVENT_FLIGHT = 420;
+/** A thrown card drops into its discard pile this long after it struck. */
+const DISCARD_AFTER_HIT = 620;
 const USE = { fly: 1110, hit: 1500, total: 1900 };
 const DISCARD = { fly: 1110, hit: 1500, total: 1500 };
 const PRELUDE_MS = 900;
@@ -292,7 +292,6 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     if (texts.length === 0) return;
     burst.add(target);
     out.push({ kind: "burst", target, texts, tone, start: at, end: Math.max(end, at + BURST_MS) });
-    cues.push({ name: tone === "damage" ? "burst-damage" : "burst-threat", at });
   };
 
   let holding: InstanceId | null = null;
@@ -339,12 +338,15 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
       flown.add(act.card);
       leftHand.add(act.card);
     }
-    cues.push(
-      next.kind === "lunge"
-        ? { name: "lunge", at: next.dropped ? next.hit : next.start }
-        : { name: "event-rise", at: next.start + (held ? 0 : 1) },
-      ...(next.kind === "throw" ? [{ name: "event-strike", at: next.fly }] : []),
-    );
+    if (next.kind === "lunge") {
+      if (!thwart) cues.push(cueFor("lunge", next.hit), cueFor("basic-attack", next.hit));
+    } else {
+      // One held up for its target was heard as it rose.
+      if (!held) cues.push(cueFor("event-rise", next.start));
+      if (!thwart) cues.push(cueFor("event-strike", next.hit));
+      if (next.pile !== null) cues.push(cueFor("card-discarded", Math.min(next.hit + DISCARD_AFTER_HIT, next.end)));
+    }
+    if (thwart) cues.push(cueFor("basic-thwart", next.hit));
     for (const target of act.targets) {
       hitTimes.set(target, next.hit);
       if (!act.plain) addBurst(target, act.tone, next.hit, next.end);
@@ -368,7 +370,7 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
       if (event.type !== "cardDiscardedFromHand" || event.why?.kind !== "spent") continue;
       const at = spent * 110;
       out.push({ kind: "spend", card: event.instanceId, playerId: event.playerId, start: at, end: at + SPEND_MS });
-      cues.push({ name: "card-spent", at });
+      cues.push(cueFor("card-spent", at));
       flown.add(event.instanceId);
       leftHand.add(event.instanceId);
       spent++;
@@ -389,7 +391,7 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
         hit: PRELUDE_MS,
         end: PRELUDE_MS,
       });
-      cues.push({ name: "event-rise", at: 1 });
+      cues.push(cueFor("event-rise", 0));
       flown.add(playedEvent);
       leftHand.add(playedEvent);
     }
@@ -413,7 +415,7 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
       hit: start + DISCARD.hit,
       end: start + DISCARD.total,
     });
-    cues.push({ name: "card-discarded", at: start + DISCARD.fly });
+    cues.push(cueFor("card-discarded", start + DISCARD.fly));
     flown.add(event.instanceId);
     leftHand.add(event.instanceId);
     start += CHAIN_AFTER_HIT;
@@ -471,7 +473,7 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
       lift,
       end: lift + DEFEAT_MS,
     });
-    cues.push({ name: "card-discarded", at: lift });
+    cues.push(cueFor("card-discarded", lift));
     flown.add(event.instanceId);
   }
 

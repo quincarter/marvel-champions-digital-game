@@ -1,11 +1,12 @@
 import type { InstanceId } from "@mc/engine";
 import { describe, expect, it } from "vitest";
-import { stepPanelContent, type StepFacts, type StepInterrupt } from "./loose-villain-panel-model.js";
+import { stepPanelContent, stepPanelNeedsOf, type StepFacts, type StepInterrupt } from "./loose-villain-panel-model.js";
 
 const id = (value: string): InstanceId => value as InstanceId;
 
 const facts: StepFacts = {
   happening: { headline: "Rhino attacks you", lines: ["Damage 2"], card: id("rhino") },
+  attack: null,
   unsaid: null,
   heldBoost: null,
   revealed: null,
@@ -21,28 +22,50 @@ const facts: StepFacts = {
 };
 
 const interrupt: StepInterrupt = {
-  options: [{ optionId: "a", instanceId: id("backflip"), action: "Play Backflip", counter: null }],
+  options: [
+    { optionId: "a", instanceId: id("backflip"), action: "Play Backflip", tags: ["Event"], rulesText: "Prevent it." },
+  ],
   picks: [],
   headline: "Backflip",
   windowTitle: "Your interrupt window",
+  seat: null,
   costWarning: null,
   hp: null,
   cardName: "Backflip",
-  rulesText: "Prevent all of that damage.",
-  confirmLabel: "Confirm",
 };
 const two: StepInterrupt = {
   ...interrupt,
   options: [
     ...interrupt.options,
-    { optionId: "b", instanceId: id("sense"), action: "Use Spider-Sense", counter: null },
+    { optionId: "b", instanceId: id("sense"), action: "Use Spider-Sense", tags: ["Event"], rulesText: "Prevent it." },
   ],
 };
 
 describe("stepPanelContent", () => {
+  it("shortens an interrupt's words to what it does, and never an enemy's, whose order hangs on when", () => {
+    const text = "Forced Response: After Rhino attacks you, discard 1 card.";
+    const offered = { ...interrupt, options: [{ ...interrupt.options[0]!, rulesText: text }] };
+    expect(stepPanelContent({ ...facts, interrupt: offered }).offer?.brief).toBe("… discard 1 card.");
+    const options = [{ optionId: "o", instanceId: id("rhino"), name: "Rhino", rulesText: text }];
+    const order = { options, picked: [], min: 1, max: 1, headline: "", schemes: false, line: "", decider: null };
+    const [tile] = stepPanelContent({ ...facts, order: order as never }).choices;
+    expect(tile?.tile).toMatchObject({ text });
+    expect(tile?.tile?.brief).toBeUndefined();
+  });
+
+  it("pictures the card being revealed where an interrupt answers it, unless a cost must be read first", () => {
+    const revealing = { ...facts, attack: null, happening: { ...facts.happening, card: id("treachery") } };
+    const needs = (over: Partial<StepInterrupt>) =>
+      stepPanelNeedsOf(stepPanelContent({ ...revealing, interrupt: { ...interrupt, ...over } }));
+    expect(needs({})).toMatchObject({ card: true, named: false });
+    expect(needs({ costWarning: "You would not pay." }).card).toBe(false);
+    expect(needs({ seat: "Hulk" }).named).toBe(true);
+  });
+
   it("answers one interrupt at once, with a way to let it resolve", () => {
     const content = stepPanelContent({ ...facts, interrupt });
     expect(content.choices).toEqual([]);
+    expect(content.offer).toMatchObject({ card: "backflip", tags: ["Event"], text: "Prevent it." });
     expect(content.primary?.action).toEqual({ kind: "resolve", optionIds: ["a"] });
     expect(content.primary?.primary).toBeUndefined();
     expect(content.second?.action).toEqual({ kind: "resolve", optionIds: [] });
@@ -51,6 +74,7 @@ describe("stepPanelContent", () => {
   it("picks among several before it confirms", () => {
     const none = stepPanelContent({ ...facts, interrupt: two });
     expect(none.choices.map((c) => c.action.kind)).toEqual(["togglePick", "togglePick"]);
+    expect(none.choices.map((c) => c.tile?.card)).toEqual(["backflip", "sense"]);
     expect(none.primary?.enabled).toBe(false);
     const one = stepPanelContent({ ...facts, interrupt: { ...two, picks: ["b"] } });
     expect(one.primary?.action).toEqual({ kind: "resolve", optionIds: ["b"] });
@@ -85,6 +109,11 @@ describe("stepPanelContent", () => {
     const content = stepPanelContent({ ...facts, interrupt: { ...interrupt, costWarning: "You would not pay." } });
     expect(content.primary?.primary).toBe(false);
     expect(content.lines).toContain("You would not pay.");
+    const attack = { kind: "attack", attacker: { instanceId: id("r"), name: "Rhino" }, target: null } as const;
+    const pictured = { ...facts, attack: { ...attack, figure: null, boost: null } };
+    // The warning is read before anything is pressed: it takes the picture's room.
+    expect(stepPanelContent({ ...pictured, interrupt }).attack).not.toBeNull();
+    expect(stepPanelContent({ ...pictured, interrupt: { ...interrupt, costWarning: "Unpaid." } }).attack).toBeNull();
   });
 
   it("offers nothing for another seat's decision, and says whose it is", () => {
@@ -136,36 +165,39 @@ describe("stepPanelContent", () => {
     expect(start(false).second).toBeNull();
   });
 
-  it("confirms a defender only once one is picked, naming them", () => {
-    const option = { optionId: "d", name: "Vision", takes: "take 2", short: "Tough" };
+  it("shows each defender with its card and damage, and confirms once one is picked", () => {
+    const option = { optionId: "d", label: "Vision defends", card: id("vision"), amount: "2", facts: ["Tough"] };
     const defend = {
       headline: "Shocker attacks you",
       card: id("shocker"),
-      options: [{ ...option, lines: ["Now 3 of 4"] }],
-      lines: ["Attack 2"],
-      brief: "Shocker attacks you: 2. Who defends?",
+      options: [{ ...option, lines: ["ATK 2 - DEF 0 = 2 damage"] }],
+      lines: ["Forced Interrupt"],
+      more: ["Nothing playable in hand right now."],
     };
     const before = stepPanelContent({ ...facts, defend: { ...defend, picked: null } });
-    expect(before.primary).toBeNull();
-    expect(before.lines).toEqual(["Attack 2"]);
-    expect(before.choices[0]).toMatchObject({ label: "Vision", sub: "take 2 · Tough" });
-    // With no room for the lines, the headline alone asks it.
-    expect(before.headlineAlone).toBe("Shocker attacks you: 2. Who defends?");
+    expect(before.primary?.enabled).toBe(false);
+    expect([before.lines, before.more]).toEqual([defend.lines, defend.more]);
+    expect(before.choices[0]?.tile).toMatchObject({ card: "vision", figure: { value: "2" }, facts: ["Tough"] });
     const after = stepPanelContent({ ...facts, defend: { ...defend, picked: "d" } });
-    expect(after.primary?.label).toBe("Defend with Vision");
-    expect(after.lines).toEqual(["Now 3 of 4"]);
+    expect(after.primary?.enabled).toBe(true);
+    expect(after.lines).toEqual(["Forced Interrupt", "ATK 2 - DEF 0 = 2 damage"]);
+  });
+
+  it("asks the question itself while a decision is held", () => {
+    const gate = { kind: "decision", title: "Your decision", cardInstanceId: null, waiting: false } as const;
+    const held = stepPanelContent({ ...facts, gate: { ...gate, text: "Declare your defender\n• Vision" } });
+    expect([held.headline, held.lines]).toEqual(["Declare your defender", ["Your decision"]]);
   });
 
   it("leaves an order to Start or ANSWER while the phase has not got to it", () => {
     const order = {
-      options: [{ optionId: "a", instanceId: id("a"), name: "Sandman" }],
+      options: [{ optionId: "a", instanceId: id("a"), name: "Sandman", rulesText: "" }],
       picked: [],
       min: 1,
       max: 1,
       headline: "Choose a minion to activate",
       line: "",
       decider: null,
-      later: false,
     };
     const start = stepPanelContent({ ...facts, order, gate: { kind: "start", lead: "", canNevermind: true } });
     expect([start.primary?.action.kind, start.choices]).toEqual(["start", []]);
@@ -176,28 +208,20 @@ describe("stepPanelContent", () => {
       gate: { kind: "decision", title: "Your decision", text: "", cardInstanceId: null, waiting: false },
     });
     expect([held.primary?.action.kind, held.choices]).toEqual(["answer", []]);
-  });
-
-  it("says who goes next once another minion has gone", () => {
-    const options = [
-      { optionId: "a", instanceId: id("a"), name: "Sandman" },
-      { optionId: "b", instanceId: id("b"), name: "Shocker" },
-    ];
-    const order = { options, picked: ["b"], min: 1, max: 1, headline: "", line: "", decider: null };
-    const label = (later: boolean) => stepPanelContent({ ...facts, order: { ...order, later } }).primary?.label;
-    expect([label(false), label(true)]).toEqual(["Shocker goes first", "Shocker goes next"]);
+    // The attack before it is over: neither its words nor its card stand under the question.
+    expect([held.lines, held.card]).toEqual([[], null]);
   });
 
   it("confirms an order once every enemy has its number", () => {
     const options = [
-      { optionId: "a", instanceId: id("a"), name: "Sandman" },
-      { optionId: "b", instanceId: id("b"), name: "Shocker" },
+      { optionId: "a", instanceId: id("a"), name: "Sandman", rulesText: "" },
+      { optionId: "b", instanceId: id("b"), name: "Shocker", rulesText: "" },
     ];
-    const order = { options, min: 2, max: 2, headline: "Order the minions", line: "", decider: null, later: false };
-    expect(stepPanelContent({ ...facts, order: { ...order, picked: ["b"] } }).primary).toBeNull();
+    const order = { options, min: 2, max: 2, headline: "Order the minions", line: "", decider: null };
+    expect(stepPanelContent({ ...facts, order: { ...order, picked: ["b"] } }).primary?.enabled).toBe(false);
     const done = stepPanelContent({ ...facts, order: { ...order, picked: ["b", "a"] } });
-    expect(done.primary?.action).toEqual({ kind: "confirmPick" });
-    expect(done.choices[0]?.sub).toContain("2");
+    expect(done.primary).toMatchObject({ enabled: true, action: { kind: "confirmPick" } });
+    expect(done.choices[0]?.tile?.facts?.join()).toContain("2");
   });
 });
 

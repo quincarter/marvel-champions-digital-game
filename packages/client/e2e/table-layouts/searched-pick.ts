@@ -19,10 +19,17 @@ const MAKE_THE_CALL = "01071";
 /** The pick is over when its cards have left the screen and the pay step has its way out. */
 const paying = (page: Page) =>
   waitFor(
-    async () => (!(await focusRect(page, "searched:cancel")) && (await focusRect(page, "cancel")) ? true : null),
+    async () => (!(await focusRect(page, "searched:0")) && (await focusRect(page, "cancel")) ? true : null),
     "the pay step",
     20_000,
   );
+
+/** The sheet's own stops are the mode bar's, in the order drawn (`board/bar-stops.ts`): the faces, then Confirm. */
+async function confirmStop(page: Page): Promise<string> {
+  let last = 0;
+  while (await focusRect(page, `bar:${last + 1}`)) last++;
+  return `bar:${last}`;
+}
 
 async function openSheet(
   page: Page,
@@ -54,11 +61,11 @@ export function searchedPickTests(table: string, pick: Pick): void {
     const arrows = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight" } as const;
     const go = (key: string) => walkTo(page, key, (way) => page.keyboard.press(arrows[way]));
     await openSheet(page, pick, go, () => page.keyboard.press("Space"));
-    expect(await focusedKey(page)).toBe("searched:0");
+    expect(await focusedKey(page), "the ring opens on the first ally").toBe("bar:0");
     expect(await stripShown(page), "no table key strip over the sheet").toBe(false);
     await page.keyboard.press("Space");
     await settle(page);
-    await go("searched:confirm");
+    await go(await confirmStop(page));
     await page.keyboard.press("Space");
     await paying(page);
     expect(errors).toEqual([]);
@@ -74,7 +81,7 @@ export function searchedPickTests(table: string, pick: Pick): void {
       await walkTo(page, key, (way) => padTap(page, press[way]));
     };
     await openSheet(page, pick, go, () => padTap(page, PAD.a));
-    expect(await focusedKey(page)).toBe("searched:0");
+    expect(await focusedKey(page), "the ring opens on the first ally").toBe("bar:0");
     // Backing out returns to the card it was opened from, and it opens again.
     const card = await handInstanceFor(page, MAKE_THE_CALL);
     await padTap(page, PAD.b);
@@ -100,59 +107,25 @@ export function searchedPickTests(table: string, pick: Pick): void {
     const go = (key: string) => walkTo(page, key, (way) => page.keyboard.press(arrows[way]));
     await openSheet(page, pick, go, () => page.keyboard.press("Space"), "&many=1");
     const card = await handInstanceFor(page, MAKE_THE_CALL);
-    const next = await waitFor(() => focusRect(page, "searched:next"), "the list has a second page");
-    expect(await focusedKey(page)).toBe("searched:0");
-
-    // The page is turned with the mouse while the ring is on a card: the ring goes to the new page's first card.
-    await page.mouse.click(next.x + next.width / 2, next.y + next.height / 2);
-    await settle(page);
-    const second = await focusedKey(page);
-    expect(second).toMatch(/^searched:[1-9]\d*$/);
-    expect(await focusRect(page, second!), "that card is on this page").toBeTruthy();
-
-    // And back by the keys: the button keeps the ring.
-    await go("searched:previous");
+    // The page buttons are the first two stops, Previous and Next; the ring opens on the first ally after them.
+    expect(await focusedKey(page)).toBe("bar:2");
+    await go("bar:1");
     await page.keyboard.press("Space");
+    await waitFor(async () => ((await focusRect(page, "searched:0")) ? null : true), "the second page");
     await settle(page);
-    expect(await focusedKey(page)).toBe("searched:previous");
-    expect(await focusRect(page, "searched:0"), "the first page again").toBeTruthy();
-    await go("searched:next");
+    expect(await focusedKey(page), "Next keeps the ring").toBe("bar:1");
+
+    // And back by the keys: Previous keeps it too.
+    await go("bar:0");
     await page.keyboard.press("Space");
+    await waitFor(() => focusRect(page, "searched:0"), "the first page again");
     await settle(page);
+    expect(await focusedKey(page)).toBe("bar:0");
 
     await page.keyboard.press("Escape");
-    await waitFor(async () => ((await focusRect(page, "searched:cancel")) ? null : true), "the sheet is closed");
+    await waitFor(async () => ((await focusRect(page, "searched:0")) ? null : true), "the sheet is closed");
     await settle(page);
     expect(await focusedKey(page)).toBe(`card:${card}`);
-    expect(errors).toEqual([]);
-  });
-
-  test(`${table}: a searched pick opened with the mouse rings nothing`, async ({ page }) => {
-    test.setTimeout(180_000);
-    const errors = trackPageErrors(page);
-    const click = async (key: string) => {
-      const at = await waitFor(() => focusRect(page, key), key);
-      await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
-    };
-    let card = "";
-    await openSheet(
-      page,
-      pick,
-      async (key) => {
-        card = key;
-      },
-      () => click(card),
-    );
-    const shown = () =>
-      page.evaluate(() =>
-        (window as unknown as { __mcBoardDebug: { focusRingShown(): boolean } }).__mcBoardDebug.focusRingShown(),
-      );
-    expect(await shown()).toBe(false);
-    // An arrow then starts on the sheet.
-    await page.keyboard.press("ArrowRight");
-    await settle(page);
-    expect(await focusedKey(page)).toMatch(/^searched:/);
-    expect(await shown()).toBe(true);
     expect(errors).toEqual([]);
   });
 }

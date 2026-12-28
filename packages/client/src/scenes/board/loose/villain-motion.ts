@@ -15,11 +15,13 @@ import { accent, signal, surface, typeRole } from "../../../tokens.js";
 import { fillCardShape, strokeCardShape } from "../../../ui/card-frame.js";
 import { cssOf, textStyle } from "../../../ui/theme.js";
 import { fitText } from "../../../ui/widgets.js";
+import type { AnimationSound } from "../../../view/animation-sounds.js";
 import { faceOf, type BoardModel } from "../../../view/board-model.js";
 import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
 import { sideCardHeight } from "../../../view/loose-motion.js";
 import {
   afterStrike,
+  BANNER_HELD_AT,
   DEFEND_AIM_AT,
   DEFEND_WORD_MS,
   hushedPlan,
@@ -83,7 +85,7 @@ export class VillainMotion {
   /** The strip of the screen the table has, for the banner. */
   #window: Rect | null = null;
   /** Called as each moment comes, by the animation's name. Sounds hang here. */
-  onCue: ((name: string, atMs: number) => void) | null = null;
+  onCue: ((sound: AnimationSound) => void) | null = null;
   /** The last plan made, for tests and the e2e. */
   lastPlan: VillainMotionPlan | null = null;
   /** Draws the table. */
@@ -270,7 +272,7 @@ export class VillainMotion {
       const { cues } = running.plan;
       while (running.cued < cues.length && cues[running.cued]!.at <= now - running.startedAt) {
         const cue = cues[running.cued++]!;
-        this.onCue?.(cue.name, cue.at);
+        this.onCue?.(cue.name);
       }
     }
     for (const place of this.#placers) place(now);
@@ -508,7 +510,7 @@ export class VillainMotion {
       const t = now - startedAt;
       const length = act.end - act.start;
       band.setVisible(t < act.end);
-      const coming = easeOut(span(t, 0, length * 0.2));
+      const coming = easeOut(span(t, 0, BANNER_HELD_AT));
       const going = span(t, length * 0.8, length) ** 2;
       band.x = window.x + lerp(-window.width, 0, coming) + lerp(0, window.width, going);
       // Off the table it is under the panel beside it, so it fades with the way it goes.

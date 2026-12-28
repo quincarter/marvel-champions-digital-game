@@ -106,7 +106,7 @@ import { STATUS_DISABLES } from "../tokens.js";
 import { hpFraction } from "./hp-format.js";
 import type { StatusName } from "./log-lines.js";
 import { heroFaceDisplayName, qualifiedHeroName } from "./hero-names.js";
-import { faceUpName, playerName } from "./names.js";
+import { faceUpName, playerName, shortPlayerName } from "./names.js";
 import { traitBoostNotes } from "./trait-boost-notes.js";
 import { playAreaCopyKeyOf, sortPlayArea, type PlayAreaSortKey } from "./play-area-order.js";
 import type { PlayAreaOrder } from "../settings.js";
@@ -1498,10 +1498,11 @@ function liveStepLabel(state: GameState, perspectiveId: PlayerId, viewer: readon
       return t(step.kind === "mulligan" ? "board.step.mulligan" : "board.step.drawHands");
     case "player": {
       if (step.kind !== "turn") return t("board.step.endOfPlayerPhase");
-      const yours = step.activePlayerId === perspectiveId;
-      return yours
-        ? t("board.step.yourTurn", { name: playerName(state, step.activePlayerId) })
-        : t("board.step.theirTurn", { name: playerName(state, step.activePlayerId) });
+      // The short name: a phone's bar cuts the line at its end, and "Spider-Man (Peter" would lose the word "turn".
+      const name = shortPlayerName(state, step.activePlayerId);
+      return step.activePlayerId === perspectiveId
+        ? t("board.step.yourTurn", { name })
+        : t("board.step.theirTurn", { name });
     }
     case "villain": {
       const index = VILLAIN_STEPS.indexOf(step.kind as (typeof VILLAIN_STEPS)[number]);

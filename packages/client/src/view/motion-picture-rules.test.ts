@@ -67,6 +67,10 @@ describe("onlySent", () => {
     expect(onlySent(before, { ...before, inFlight: true })).toBe(true);
   });
 
+  it("is false for a refused command coming back, so the table is drawn as it stands", () => {
+    expect(onlySent({ ...before, inFlight: true }, before)).toBe(false);
+  });
+
   it("is false when anything else differs, the flag does not rise, or nothing was heard before", () => {
     expect(onlySent(null, { ...before, inFlight: true })).toBe(false);
     expect(onlySent(before, { ...before, inFlight: true, game: {} })).toBe(false);

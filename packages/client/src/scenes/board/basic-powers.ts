@@ -12,7 +12,7 @@ import { fitText, fitTight, hatchRect, starPoints } from "../../ui/widgets.js";
 import type { BoardModel, StatTile } from "../../view/board-model.js";
 import { basicPowersLayout, burstPoints, type PowerCell } from "../../view/basic-powers-layout.js";
 import { powersShown, shortPowerWord } from "../../view/basic-powers.js";
-import type { Rect, TableSide } from "../../view/layout.js";
+import { rectsOverlap, type Rect, type TableSide } from "../../view/layout.js";
 import { sideNoteRoom } from "../../view/side-panel-layout.js";
 import type { BoardDrawContext } from "./context.js";
 import { drawBasicButton, type BasicFace } from "./basic-button.js";
@@ -29,6 +29,8 @@ export function drawBasicPowers(
   side?: TableSide,
 ): void {
   const { scene, marks } = ctx;
+  // An open mode's prompt box lies over them on a table that gives it their row (`BoardLayout.prompt`).
+  if (ctx.frame.promptBox && rectsOverlap(ctx.frame.promptBox, rect)) return;
   const { offTurnSeat, peekSeat, game } = appSession().store.state;
   const { live, powers } = powersShown({
     stats: model.me.stats,
