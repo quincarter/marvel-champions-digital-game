@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { hit } from "../tokens.js";
 import { rectsOverlap, type Rect } from "./layout.js";
-import { promptBoxLayout, promptPips, type PromptBoxLayout, type PromptBoxParts } from "./prompt-box-layout.js";
+import {
+  promptBoxLayout,
+  promptPips,
+  spreadBox,
+  type PromptBoxLayout,
+  type PromptBoxParts,
+} from "./prompt-box-layout.js";
 
 const BOX: Rect = { x: 1000, y: 750, width: 340, height: 138 };
 
@@ -86,4 +92,38 @@ it("draws pips only for a plain cost of six or fewer", () => {
   expect(promptPips(6, "6")).toBe(6);
   expect(promptPips(7, "7")).toBe(0);
   expect(promptPips(2, "1–2")).toBe(0);
+});
+
+describe("a box as wide as a row", () => {
+  const row: Rect = { x: 0, y: 1000, width: 820, height: 84 };
+  const paying = promptBoxLayout(row, { title: 22, lines: [19], progress: 130, buttons: [96, 96] });
+
+  it("stands the words beside the progress and the buttons, no taller than the box", () => {
+    expect(paying.rect).toEqual(row);
+    for (const words of [paying.title, ...paying.lines]) expect(words.x + words.width).toBeLessThan(paying.progress!.x);
+    expect(paying.progress!.x + paying.progress!.width).toBeLessThan(paying.buttons[0]!.x);
+    for (const part of parts(paying)) expect(inside(part, paying.rect)).toBe(true);
+  });
+});
+
+it("puts a narrow box's count beside its stepper when it would need a row of its own", () => {
+  const narrow: Rect = { x: 737, y: 628, width: 287, height: 138 };
+  const layout = promptBoxLayout(narrow, { title: 26, lines: [19], stepper: true, progress: 92, buttons: [96, 96] });
+  expect(layout.progress!.y).toBe(layout.stepper!.less.y);
+  expect(layout.progress!.x).toBeGreaterThan(layout.stepper!.more.x + layout.stepper!.more.width);
+  expect(layout.stepper!.value.width).toBeGreaterThanOrEqual(36);
+  for (const part of parts(layout)) expect(inside(part, layout.rect)).toBe(true);
+});
+
+describe("spreading the box over the hand", () => {
+  const box = { x: 1040, y: 720, width: 400, height: 180, reach: 400 };
+
+  it("leaves a box that holds its question where it is", () => {
+    expect(spreadBox(box, 180)).toBeNull();
+    expect(spreadBox({ x: 1040, y: 720, width: 400, height: 180 }, 300)).toBeNull();
+  });
+
+  it("goes as far as it may, on the same bottom edge, once it does not", () => {
+    expect(spreadBox(box, 181)).toEqual({ x: 400, y: 900, width: 1040, height: 0 });
+  });
 });

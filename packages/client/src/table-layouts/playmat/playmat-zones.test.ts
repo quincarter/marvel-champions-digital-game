@@ -141,6 +141,45 @@ it.each([
   expect(bar.y + bar.height).toBe(input.area.y + input.area.height);
 });
 
+describe.each(SCREENS)("the box an open mode asks in: %s", (_name, width, height) => {
+  const formFactor = formFactorFor(width, height);
+  const cases = Object.entries(LAYOUT_CASES).filter(
+    ([, options]) => isPlayed(formFactor, options) && !options.replay && !options.replayBar,
+  );
+
+  it.each(cases)("is on screen, over no card in play and clear of the hand: %s", (_case, options) => {
+    const input = inputFor(width, height, options);
+    const { area } = input;
+    const at = playmat.place(input);
+    const box = at.prompt!;
+    const { hand, actionBar, threat, villain, enemies, encounter, me, playArea, myPiles, team } = at.zones;
+    expect(box.x).toBeGreaterThanOrEqual(area.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(area.x + area.width);
+    expect(box.y + box.height).toBe(area.y + area.height);
+    expect(rectsOverlap(box, hand)).toBe(false);
+    // The table's window ends over the box, so no card of either mat is ever under it, scrolled or not.
+    expect(at.tableWindow.y + at.tableWindow.height).toBeLessThanOrEqual(box.y);
+    if (at.contentHeight <= at.tableWindow.height)
+      for (const zone of [threat, villain, enemies, encounter, me, playArea, myPiles, team])
+        if (zone) expect(rectsOverlap(box, zone)).toBe(false);
+    if (formFactor === "tabletPortrait") {
+      // The whole row under the hand, wide enough to set its words beside its buttons.
+      expect([box.x, box.width]).toEqual([area.x, area.width]);
+      expect(box.reach).toBeUndefined();
+    } else {
+      expect(box).toMatchObject(actionBar);
+      // Choices that do not fit the corner spread over the hand, and over the powers where that is too narrow.
+      const narrow = box.x + box.width - hand.x < 720;
+      expect(box.reach).toBe(narrow ? area.x : hand.x);
+    }
+  });
+});
+
+it.each(SCREENS)("asks nothing under a watched replay: %s", (_name, width, height) => {
+  const at = playmat.place(inputFor(width, height, { playerCount: 2, replay: true }));
+  expect(at.prompt).toBeUndefined();
+});
+
 describe("the mats", () => {
   const screen = (width: number, height: number): Rect => ({ x: 0, y: 0, width, height });
   afterEach(() => chooseTableLayout(DEFAULT_TABLE_LAYOUT_ID));

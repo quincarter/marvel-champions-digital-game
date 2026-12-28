@@ -11,8 +11,8 @@ import { onTap } from "../../ui/tap.js";
 import { addPressShield } from "../../ui/press-shield.js";
 import { fitText, fitWrapped, McButton, type McButtonOptions } from "../../ui/widgets.js";
 import { appSession } from "../../session.js";
-import type { Rect } from "../../view/layout.js";
-import { promptBoxLayout, type PromptBoxLayout } from "../../view/prompt-box-layout.js";
+import type { PromptRect, Rect } from "../../view/layout.js";
+import { promptBoxLayout, promptWordsWidth, spreadBox, type PromptBoxLayout } from "../../view/prompt-box-layout.js";
 import { addBarButton, addBarCancel } from "./bar-stops.js";
 import { focusKey } from "./selection.js";
 import type { BoardDrawContext } from "./context.js";
@@ -62,6 +62,8 @@ export interface BoxPrompt {
 
 const CHOICE_WIDTH = 130;
 const BUTTON_WIDTH = 96;
+/** Room for a word such as "Cancelar" with its key glyph beside it, which otherwise hangs over the box's words. */
+const WORD_BUTTON_WIDTH = 132;
 /** Room for a long label such as "Play without overpaying". */
 const LONG_BUTTON_WIDTH = 200;
 const PIP_RADIUS = 10;
@@ -81,12 +83,17 @@ const filled = (): Pick<McButtonOptions, "kind" | "type" | "tint"> => ({
 });
 
 const buttonWidth = (button: BoxButton & { readonly width?: number }): number =>
-  button.width ?? (button.label.length > 14 ? LONG_BUTTON_WIDTH : BUTTON_WIDTH);
+  button.width ??
+  (button.label.length > 14 ? LONG_BUTTON_WIDTH : button.label.length > 6 ? WORD_BUTTON_WIDTH : BUTTON_WIDTH);
+
+/** The widths the buttons at the box's foot want. */
+const footWidths = (prompt: BoxPrompt): number[] =>
+  [prompt.primary, prompt.cancel].filter((button) => button !== undefined).map(buttonWidth);
 
 /** The box's title and lines of words, wrapped to its width and not yet placed. */
-function promptWords(ctx: BoardDrawContext, box: Rect, prompt: BoxPrompt) {
+function promptWords(ctx: BoardDrawContext, box: Rect, prompt: BoxPrompt, progress: number) {
   const { scene } = ctx;
-  const inner = box.width - 24;
+  const inner = promptWordsWidth(box.width, progress, footWidths(prompt));
   const inkHex = surface.inkOnHue.hex;
   const title = scene.add.text(0, 0, prompt.title, textStyle(typeRole.barTitle, inkHex)).setLetterSpacing(1);
   fitWrapped(title, inner, 3, typeRole.barTitle.size);
@@ -104,13 +111,13 @@ function promptWords(ctx: BoardDrawContext, box: Rect, prompt: BoxPrompt) {
 
 /** How tall a box of words and a Cancel has to be, for a mode that sizes its box before drawing it. */
 export function measurePromptBox(ctx: BoardDrawContext, box: Rect, prompt: BoxPrompt): number {
-  const { title, lines } = promptWords(ctx, box, prompt);
+  const { title, lines } = promptWords(ctx, box, prompt, 0);
   const { rect } = promptBoxLayout(
     { ...box, height: 0 },
     {
       title: title.height,
       lines: lines.map((line) => line.height),
-      buttons: prompt.cancel ? [buttonWidth(prompt.cancel)] : [],
+      buttons: footWidths(prompt),
     },
   );
   title.destroy();
@@ -118,16 +125,14 @@ export function measurePromptBox(ctx: BoardDrawContext, box: Rect, prompt: BoxPr
   return rect.height;
 }
 
-export function drawPromptBox(ctx: BoardDrawContext, box: Rect, prompt: BoxPrompt): PromptBoxLayout {
+export function drawPromptBox(ctx: BoardDrawContext, corner: PromptRect, prompt: BoxPrompt): PromptBoxLayout {
   const { scene } = ctx;
   // Under everything the box holds, and painted once its height is known.
   const ground = scene.add.graphics();
   // Takes the presses and hovers of whatever the box lies over, from the moment it is made.
-  const shield = addPressShield(scene, box);
+  const shield = addPressShield(scene, corner);
 
   const inkHex = surface.inkOnHue.hex;
-  const { title, asked, lines } = promptWords(ctx, box, prompt);
-
   const choices = prompt.choices ?? [];
   const progressText = prompt.progress
     ? scene.add.text(0, 0, prompt.progress.text, textStyle(typeRole.barTitle, inkHex)).setOrigin(0, 0.5)
@@ -135,23 +140,37 @@ export function drawPromptBox(ctx: BoardDrawContext, box: Rect, prompt: BoxPromp
   const pips = prompt.progress?.pips ?? 0;
   const progressWidth = progressText ? progressText.width + (pips > 0 ? 10 + pips * (PIP_RADIUS * 2 + PIP_GAP) : 0) : 0;
 
-  const foot: BoxButton[] = [prompt.primary, prompt.cancel].filter((button) => button !== undefined);
-  const layout = promptBoxLayout(box, {
-    title: title.height,
-    lines: lines.map((line) => line.height),
-    ...(prompt.stepper ? { stepper: true } : {}),
-    ...(choices.length > 0
-      ? {
-          options: {
-            count: choices.length,
-            minWidth: prompt.choiceWidth ?? CHOICE_WIDTH,
-            note: choices.some((choice) => choice.note !== undefined) ? NOTE_HEIGHT : 0,
-          },
-        }
-      : {}),
-    progress: progressWidth,
-    buttons: foot.map(buttonWidth),
-  });
+  const laidOut = (box: Rect) => {
+    const words = promptWords(ctx, box, prompt, progressWidth);
+    const { title, lines } = words;
+    return {
+      ...words,
+      layout: promptBoxLayout(box, {
+        title: title.height,
+        lines: lines.map((line) => line.height),
+        ...(prompt.stepper ? { stepper: true } : {}),
+        ...(choices.length > 0
+          ? {
+              options: {
+                count: choices.length,
+                minWidth: prompt.choiceWidth ?? CHOICE_WIDTH,
+                note: choices.some((choice) => choice.note !== undefined) ? NOTE_HEIGHT : 0,
+              },
+            }
+          : {}),
+        progress: progressWidth,
+        buttons: footWidths(prompt),
+      }),
+    };
+  };
+  let placed = laidOut(corner);
+  const spread = choices.length > 0 ? spreadBox(corner, placed.layout.rect.height) : null;
+  if (spread) {
+    placed.title.destroy();
+    for (const line of placed.lines) line.destroy();
+    placed = laidOut(spread);
+  }
+  const { title, asked, lines, layout } = placed;
 
   const { rect } = layout;
   ground.fillStyle(signal.caution.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);

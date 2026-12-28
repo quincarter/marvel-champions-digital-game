@@ -11,7 +11,8 @@ import type { PowerKind } from "../../view/attacker-choice.js";
 import { accent, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
 import { t } from "../../i18n/translate.js";
-import type { Rect } from "../../view/layout.js";
+import { rectsOverlap, type PromptRect, type Rect } from "../../view/layout.js";
+import { spreadBox } from "../../view/prompt-box-layout.js";
 import { cutToFit, dimRects, tableTargetWords } from "../../view/table-targeting.js";
 import { HeldRoom, panelKey } from "../../view/pending-room.js";
 import { appSession } from "../../session.js";
@@ -20,6 +21,7 @@ import type { BoardDrawContext } from "./context.js";
 import { aimLabelWidth, buildAimLabel, paintAimArrow } from "./drag-aim.js";
 import { registerPickGlyph, registerPickMore } from "./pick-hints.js";
 import { drawPromptBox, measurePromptBox, type BoxPrompt } from "./prompt-box.js";
+import { focusKey } from "./selection.js";
 
 /** How far the light around a legal target reaches: its ring and the health plate hung under it. */
 const HOLE_MARGIN = 4;
@@ -59,7 +61,7 @@ export interface TableTargetPlan {
  */
 export function planTableTargeting(
   ctx: BoardDrawContext,
-  box: Rect,
+  corner: PromptRect,
   cap: number,
   panel: TargetingPanel,
   question: string,
@@ -71,6 +73,8 @@ export function planTableTargeting(
     onTitle: () => ctx.inspect(panel.source.instanceId),
     cancel: { label: t("common.cancel"), onClick: () => ctx.controller.cancel(), width: CANCEL_WIDTH },
   });
+  // The box as the layout gives it, or spread over the hand when some answer is taller than that.
+  let box: Rect = corner;
   const heightOf = (title: string, lines: readonly string[]): number =>
     measurePromptBox(ctx, box, prompt(title, lines));
   // Answers arriving redraw this: the surface chosen first stands, or the question would jump between the two.
@@ -81,6 +85,14 @@ export function planTableTargeting(
   if (chosen === false) return null;
   memo.key = key;
   const states = [null, ...panel.options, ...(panel.refusals ?? [])].map((entry) => entry?.instanceId ?? null);
+  const tallest = Math.max(
+    ...states.map((state) => {
+      const words = tableTargetWords(panel, question, state);
+      const coming = panel.options.find((option) => option.instanceId === state)?.pendingLines ?? 0;
+      return heightOf(words.title, [...words.lines, ...Array<string>(coming).fill(" ")]);
+    }),
+  );
+  box = spreadBox(corner, tallest) ?? corner;
   let height = box.height;
   let pending = false;
   for (const state of states) {
@@ -150,6 +162,10 @@ export function drawTableTargeting(
   }
 
   const { rect } = drawPromptBox(ctx, plan.rect, plan.promptFor(active));
+  // A box spread over the hand's caption column takes its Sort button's stop with it.
+  const sort = focusKey({ kind: "handSort" });
+  const chip = ctx.frame.focusRects.get(sort);
+  if (chip && rectsOverlap(chip, rect)) ctx.frame.focusRects.delete(sort);
 
   for (const option of panel.options) {
     registerPickGlyph(ctx, option.instanceId, GLYPH_HEIGHT, ({ width, height }) => {

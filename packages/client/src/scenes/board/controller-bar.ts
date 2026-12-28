@@ -187,8 +187,8 @@ export function drawSourceBar(
       title: heading,
       choices: choice.sources.map((source) => ({
         button: {
-          label: source.name,
-          value: source.stat,
+          // One label: a `value` beside it runs into a long name on a narrow choice.
+          label: `${source.name} · ${source.stat}`,
           ...(source.cancelledBy ? { hatch: status[source.cancelledBy].hex } : {}),
           onClick: () => controller.chooseSource(source.instanceId),
         },
