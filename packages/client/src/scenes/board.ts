@@ -738,6 +738,7 @@ export class BoardScene extends Phaser.Scene {
   /** A card's motion that ended the game has landed, and Game Over is on its way. */
   #toGameOver = false;
   #refusal: { id: InstanceId; name: string; words: string; at: number; version: number } | null = null;
+  #clearRefusal: (() => void) | null = null;
   /** Whether the last draw was of a table the villain phase was holding back. */
   #drawnHeld = false;
   #revealing = false;
@@ -2813,18 +2814,25 @@ export class BoardScene extends Phaser.Scene {
     this.#draw();
   }
 
+  /** Only its own objects go: the table is not drawn again, which would drop a press already under way. */
   #endRefusal(refusal: unknown): void {
     if (this.#refusal !== refusal) return;
     this.#refusal = null;
-    this.#draw();
+    this.#clearRefusal?.();
+    this.#clearRefusal = null;
   }
 
   /** Gone once the game has moved on. */
   #drawRefusal(layout: BoardLayout): void {
+    this.#clearRefusal = null;
     const refusal = this.#refusal;
     if (!refusal) return;
     if (refusal.version !== this.#version || !layout.looseCards) this.#refusal = null;
-    else drawRefusalNote(this, layout, refusal, () => this.#endRefusal(refusal));
+    else {
+      const hand = (this.#model?.hand ?? []).flatMap((card) => this.#frame.hitRects.get(card.instanceId) ?? []);
+      const clear = [...hand, ...this.#frame.pileRects.values()];
+      this.#clearRefusal = drawRefusalNote(this, layout, refusal, clear, () => this.#endRefusal(refusal));
+    }
   }
 
   /** What bars each "no target" attack event in hand, by card name (`view/attack-bar-tag.ts`, issue #1241). */

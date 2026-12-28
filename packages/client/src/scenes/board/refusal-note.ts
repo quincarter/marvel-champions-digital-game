@@ -3,8 +3,8 @@ import type Phaser from "phaser";
 import { t } from "../../i18n/translate.js";
 import { signal, surface, typeRole } from "../../tokens.js";
 import { label, McButton } from "../../ui/widgets.js";
-import { hopOffset, REFUSAL } from "../../view/card-refusal.js";
-import type { BoardLayout } from "../../view/layout.js";
+import { hopOffset, REFUSAL, refusalNoteRect } from "../../view/card-refusal.js";
+import type { BoardLayout, Rect } from "../../view/layout.js";
 
 const DEPTH = 950;
 const PAD = 10;
@@ -33,27 +33,29 @@ export function hopCard(scene: Phaser.Scene, from: number, elapsedMs: number): v
   });
 }
 
-/** Over the hand on a small screen, else in the bottom right corner. Press Close, or it goes by itself. */
+/** At the foot, above the controls (`refusalNoteRect`). Press Close, or it goes by itself. */
 export function drawRefusalNote(
   scene: Phaser.Scene,
-  { viewport, zones, smallScreen }: BoardLayout,
+  layout: BoardLayout,
   note: { readonly name: string; readonly words: string },
+  /** The hand's cards as drawn: the box stands clear of them. */
+  hand: readonly Rect[],
   close: () => void,
-): void {
-  const width = smallScreen ? viewport.width - 16 : Math.min(420, viewport.width * 0.36);
+  /** Takes it all off the table, with no need of the table being drawn again under a press. */
+): () => void {
+  const { width } = refusalNoteRect(layout, 0);
   const textWidth = width - PAD * 3 - CLOSE.width;
   const name = label(scene, 0, 0, note.name, typeRole.rowTitle, surface.inkOnHue.hex, 1);
   const words = label(scene, 0, 0, note.words, typeRole.body, surface.inkOnHue.hex, 1);
   name.setWordWrapWidth(textWidth);
   words.setWordWrapWidth(textWidth);
   const height = Math.max(CLOSE.height, name.height + words.height + 2) + PAD * 2;
-  const x = smallScreen ? viewport.x + 8 : viewport.x + viewport.width - width - 12;
-  const y = smallScreen ? zones.hand.y - height - 4 : viewport.y + viewport.height - height - 12;
+  const { x, y } = refusalNoteRect(layout, height, hand);
   const plate = scene.add.graphics().setDepth(DEPTH);
   plate.fillStyle(signal.caution.hex, 1).fillRect(x, y, width, height);
   plate.lineStyle(2, surface.ink.hex, 1).strokeRect(x + 1, y + 1, width - 2, height - 2);
   // Presses on the box go no further.
-  scene.add.zone(x, y, width, height).setOrigin(0, 0).setDepth(DEPTH).setInteractive();
+  const blocker = scene.add.zone(x, y, width, height).setOrigin(0, 0).setDepth(DEPTH).setInteractive();
   name.setPosition(x + PAD, y + PAD).setDepth(DEPTH + 1);
   words.setPosition(x + PAD, y + PAD + name.height + 2).setDepth(DEPTH + 1);
   const button = new McButton(scene, {
@@ -64,5 +66,8 @@ export function drawRefusalNote(
     onClick: close,
   });
   button.container.setDepth(DEPTH + 1);
-  button.pressZone.setDepth(DEPTH + 2);
+  return () => {
+    for (const object of [plate, blocker, name, words]) object.destroy();
+    button.container.destroy(true);
+  };
 }
