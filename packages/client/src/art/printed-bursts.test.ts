@@ -139,6 +139,17 @@ describe("reading scans for their printed bursts", () => {
     expect(read(hulk, "ally", redraw)).toEqual({ THW: null, ATK: null });
   });
 
+  it("keeps the worker when only a scan's copy failed", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("createImageBitmap", () => Promise.reject(new Error("no memory")));
+    const read = await load();
+    const redraw = vi.fn();
+    read(scan("rhino"), "enemy", redraw);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(redraw).toHaveBeenCalledTimes(1);
+    expect(FakeWorker.made[0]!.terminate).not.toHaveBeenCalled();
+  });
+
   it("reads them itself where there are no workers", async () => {
     vi.stubGlobal("Worker", undefined);
     const read = await load();

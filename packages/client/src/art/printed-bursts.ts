@@ -153,7 +153,10 @@ export function printedBurstsOf(
   createImageBitmap(source).then(
     // The worker may have broken meanwhile: then this one has been answered already.
     (scan) => (asked.has(id) ? reading.postMessage({ id, kind, scan } satisfies BurstRequest, [scan]) : scan.close()),
-    () => answer(id, null),
+    () => {
+      answer(id, null);
+      if (asked.size === 0) awaitWorker();
+    },
   );
   return lastRead.get(name) ?? null;
 }
