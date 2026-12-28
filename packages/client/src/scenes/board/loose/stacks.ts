@@ -24,6 +24,7 @@ import type { BoardDrawContext } from "../context.js";
 import { focusKey, tileDim } from "../selection.js";
 import { nameForSlide, slidesAs } from "../slide-tag.js";
 import { clipFan } from "./hand-fan.js";
+import { moveStack } from "./stack-motion.js";
 import { drawTileArt } from "./tiles/tile-parts.js";
 
 export interface StackedCard {
@@ -93,6 +94,9 @@ export function drawStack(
   const at = new Map(lie.map((card) => [card.index, card]));
   const frontPlace = at.get(front)!.shown;
   const open = place.open ?? (ctx.toggleGroup && (() => ctx.toggleGroup?.(group)));
+  const motion = moveStack(ctx, group, ids, area, lie, front);
+  // A card drawn only for the look of it while the stack slides: it answers nothing.
+  const unpressed = (): BoardDrawContext => ({ ...ctx, makeTapTarget: () => {}, frame: ownMaps(ctx.frame) });
   for (const index of backToFront(cards.length, front)) {
     const slot = at.get(index);
     const { id, paint, paintStrip: strip } = cards[index]!;
@@ -100,6 +104,9 @@ export function drawStack(
       // Out of sight, but the keyboard comes to it past the last strip, which brings it forward.
       ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: id }), frontPlace);
       ctx.frame.hitRects.set(id, frontPlace);
+      const was = motion?.from(id);
+      if (was && was.width > 0)
+        motion!.card(id, was.x, () => (strip ? strip(unpressed(), was, was) : paint(unpressed(), was)));
       continue;
     }
     const { rect, shown, front: inFront } = slot;
@@ -114,12 +121,25 @@ export function drawStack(
         if (inFront || target_ === id) ctx.makeTapTarget(target, target_, onTap, drag, onHover, clip, modeTap, host);
       },
     };
-    if (inFront) paint(cardCtx, rect);
-    else if (strip) strip(cardCtx, rect, shown);
-    else paint(cardCtx, shown);
+    const draw = (): void => {
+      if (inFront) paint(cardCtx, rect);
+      else if (strip) strip(cardCtx, rect, shown);
+      else paint(cardCtx, shown);
+      // The card that was in front goes on looking so while its place narrows.
+      if (!inFront && motion && motion.from(id).width > shown.width + 1)
+        paint(unpressed(), { ...area, x: shown.x, width: frontPlace.width });
+    };
+    if (motion) motion.card(id, shown.x, draw);
+    else draw();
     slidesAs(ctx.scene, from, id);
   }
   return true;
+}
+
+/** `frame` with maps of its own, so that what is drawn for looks only leaves the table's own places alone. */
+function ownMaps(frame: BoardDrawContext["frame"]): BoardDrawContext["frame"] {
+  const copies = Object.entries(frame).map(([key, value]) => [key, value instanceof Map ? new Map(value) : value]);
+  return Object.fromEntries(copies) as BoardDrawContext["frame"];
 }
 
 /**
