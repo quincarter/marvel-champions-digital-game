@@ -1825,40 +1825,140 @@ export function resourceAbilityGenerates(
 }
 
 /**
- * The cards in play one use of a resource ability takes, for a use not paid yet; none when it can't be paid.
- *
- * `damaged` false leaves out those it only damages: a character discarded, or exhausted, for the action being paid for
- * may be damaged in the same step (RRG 1.8 "Cost", p. 13; by extension of the FFG ruling of April 8, 2025, issue #827).
+ * The cards in play one use of a resource ability takes for its own cost (`CostPlan.spentInPlay`), for a use not paid
+ * yet; none when it can't be paid. None of them can pay another cost of the same payment, or a part of the cost the
+ * payment is for. A character it only damages is not one of them.
  */
 export function cardsResourceUseTakes(
   state: GameState,
   deps: EngineDeps,
   use: ResourceAbilityUse,
   spender: PlayerId,
-  damaged = true,
-): readonly InstanceId[] {
+): TakenCards {
   const plan = resourceCostPlan(state, deps, use, spender);
-  return isFault(plan) ? [] : cardsSpentByResourceCost(deps, use, plan, damaged);
+  return isFault(plan) ? NONE_TAKEN : (plan.spentInPlay ?? NONE_TAKEN);
 }
 
 /**
- * The cards in play one use of a resource ability spends on its own cost: itself when that exhausts or discards it, and
- * its picks.
+ * What a cost does to a card in play it takes: exhausts it, discards it, returns it to hand, or anything else (readied,
+ * flipped, moved; or two of these at once).
  */
-function cardsSpentByResourceCost(
-  deps: EngineDeps,
-  use: ResourceAbilityUse,
-  plan: CostPlan,
-  damaged = true,
-): readonly InstanceId[] {
-  const cost = plan.cost ?? deps.abilities[use.abilityId]?.cost;
-  return [
-    ...(cost?.exhaustSelf || cost?.discardSelf ? [use.instanceId] : []),
-    ...inPlayPicksOf(cost).flatMap(({ mode, pick }) =>
-      damaged || mode !== "damage" ? (plan.bindings[pick.slot] ?? []) : [],
-    ),
-  ];
+export type CostTake = "exhausts" | "discards" | "returns" | "other";
+/** The cards costs take, each with what is done to it. A hand card another payment spends is one too (`"other"`). */
+export type TakenCards = ReadonlyMap<InstanceId, CostTake>;
+
+/** No card taken: a payment for something whose own cost takes no card in play. */
+export const NONE_TAKEN: TakenCards = new Map();
+
+/** `ids` as cards taken, each `how`: what a caller holds as a plain list. */
+export const takenAs = (how: CostTake, ids: readonly InstanceId[]): TakenCards => new Map(ids.map((id) => [id, how]));
+
+/** The cards in play a cost takes, with others taken beside it: what its payment is listed and priced against. */
+export const cardsTakenBy = (plan: Pick<CostPlan, "spentInPlay">, also: TakenCards = NONE_TAKEN): TakenCards =>
+  new Map([...(plan.spentInPlay ?? NONE_TAKEN), ...also]);
+
+/**
+ * Whether a payment that does `how` to `id` would pay a second cost with what `taken` already does to it. RRG 1.8
+ * "Cost" (p. 13) and "Exhausted" (p. 19): a card is exhausted once, and leaves play once. Exhausting a card for a
+ * resource and discarding it for the cost that resource pays are two different things done to it, so both are allowed:
+ * Support Staff (50008) exhausts to help pay for The Hard Call (50006) and is the support discarded for it. No source
+ * settles it; the owner's reading, 2026-12-28 (issue #1749). The other way round (exhausted for the cost, leaving play
+ * for the resource) stays refused: the payment is paid first, so the card would be gone. No printed cards do it.
+ */
+export const paysTwice = (taken: TakenCards, id: InstanceId, how: CostTake): boolean => {
+  const before = taken.get(id);
+  return before !== undefined && !((before === "discards" || before === "returns") && how === "exhausts");
+};
+
+/**
+ * Adds what a cost takes to what the costs paid before it took, all in one step. False when a card would pay twice
+ * (`paysTwice`, the earlier cost being the one paid first).
+ */
+export function addTaken(earlier: Map<InstanceId, CostTake>, takes: TakenCards = NONE_TAKEN): boolean {
+  const twice = anyPaysTwice(takes, earlier);
+  for (const [id, how] of takes) earlier.set(id, earlier.has(id) ? "other" : how);
+  return !twice;
 }
+
+/**
+ * Whether paying `payment` takes away a card the cost it pays still has to exhaust or return: a resource ability that
+ * spends its card's last "uses" counter discards the card (RRG 1.8 "Uses", p. 46), and the payment is paid first. A
+ * card the cost discards may go that way, since it ends up discarded all the same.
+ */
+function paymentDiscardsTaken(
+  ctx: Ctx,
+  playerId: PlayerId,
+  payment: readonly Payment[],
+  payingFor: InstanceId | null,
+  taken: TakenCards,
+): boolean {
+  const spendsCounters = payment.some((entry) => {
+    const abilityId = "ability" in entry ? entry.ability.abilityId : spentCardUse(entry)?.abilityId;
+    const cost = abilityId === undefined ? undefined : ctx.deps.abilities[abilityId]?.cost;
+    // An either/or cost may hold the counters in a branch: the dry run below tells.
+    return cost?.spendCounters !== undefined || cost?.either !== undefined;
+  });
+  if (!spendsCounters || [...taken.values()].every((how) => how === "discards")) return false;
+  const before = new Set(cardsInPlay(ctx.state));
+  const kept = [...taken].flatMap(([id, how]) => (how !== "discards" && before.has(id) ? [id] : []));
+  const scratch = createCtx(ctx.state, ctx.deps);
+  payPayment(scratch, playerId, payment, payingFor);
+  const after = new Set(cardsInPlay(scratch.state));
+  return kept.some((id) => !after.has(id));
+}
+
+/** `paysTwice` for any card `takes` takes. */
+export const anyPaysTwice = (taken: TakenCards, takes: TakenCards): boolean =>
+  taken.size > 0 && [...takes].some(([id, how]) => paysTwice(taken, id, how));
+
+/** What a cost pick of `mode` does to the cards picked. */
+const takeOfMode = (mode: InPlayCostMode): CostTake =>
+  mode === "exhaust" ? "exhausts" : mode === "discard" ? "discards" : mode === "return" ? "returns" : "other";
+
+/** The cards in play the resource abilities in `payment` take for their own costs (`cardsResourceUseTakes`). */
+const cardsPaymentTakes = (
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  payment: readonly Payment[],
+): TakenCards =>
+  new Map(
+    payment.flatMap((entry) => {
+      if ("ability" in entry) {
+        const spender = resourceSpender(state, deps, entry.ability.instanceId, entry.ability.abilityId, playerId);
+        return [...cardsResourceUseTakes(state, deps, entry.ability, spender)];
+      }
+      const use = spentCardUse(entry);
+      if (!use) return [];
+      const spender = spentFromHandOf(state, deps, entry.fromHand, playerId, true) ?? playerId;
+      return [...cardsResourceUseTakes(state, deps, use, spender)];
+    }),
+  );
+
+/**
+ * The cards costs paid between `before` and `after` took: those in play that were exhausted or left play, and those
+ * that left a hand. Nothing else may be paid with them in the same step (RRG 1.8 "Cost", p. 13).
+ */
+const cardsPaidWith = (before: GameState, after: GameState): readonly InstanceId[] => {
+  const still = new Set([...cardsInPlay(after), ...after.players.flatMap((p) => p.hand)]);
+  const inPlay = cardsInPlay(before).filter(
+    (id) => !still.has(id) || (!mustInstance(before, id).exhausted && mustInstance(after, id).exhausted),
+  );
+  return [...inPlay, ...before.players.flatMap((p) => p.hand).filter((id) => !still.has(id))];
+};
+
+/**
+ * The resource abilities (`resourceAbilityKey`) `playerId` can use in `now` but no longer in `after`, once costs are
+ * paid: one whose last counter pays them, though its card is not taken (`cardsPaidWith`).
+ */
+const resourcesUsedUp = (now: Ctx, after: Ctx, playerId: PlayerId, taken: readonly InstanceId[]): readonly string[] => {
+  const usable = (ctx: Ctx) =>
+    paymentOptions(ctx, playerId, null, null, false, takenAs("other", taken)).map((option) =>
+      resourceAbilityKey(option.optionId),
+    );
+  const left = new Set(usable(after));
+  return [...new Set(usable(now))].filter((key) => key.startsWith("ability:") && !left.has(key));
+};
 
 /**
  * Whether a resource ability whose cost is only cards picked in play may be used again in the same payment: RRG 1.8
@@ -1929,7 +2029,8 @@ function* combinations<T>(ids: readonly T[], size: number, from = 0): Generator<
 /**
  * The picks a resource ability's cost could be paid with, one `CostChoices` per legal choice, when its cost leaves a
  * choice of cards in play; `[undefined]` when it leaves none (no pick, or a forced one: `InPlayCostPick`). Each choice
- * is its own payment option, so the payment view shows what that choice generates.
+ * is its own payment option, so the payment view shows what that choice generates. Empty when the cards the cost being
+ * paid takes (`taken`) leave too few.
  */
 function resourcePickChoices(
   state: GameState,
@@ -1937,19 +2038,25 @@ function resourcePickChoices(
   instanceId: InstanceId,
   abilityId: string,
   spender: PlayerId,
-  everySet = false,
+  everySet: boolean,
+  taken: TakenCards,
 ): readonly (CostChoices | undefined)[] {
   const picks = inPlayPicksOf(deps.abilities[abilityId]?.cost);
   let sets: CostChoices[] = [{}];
   let choosing = false;
   for (const { mode, pick } of picks) {
-    const candidates = eligibleForInPlayPick(state, deps, instanceId, spender, pick, mode).filter((id) =>
+    const payable = eligibleForInPlayPick(state, deps, instanceId, spender, pick, mode).filter((id) =>
       canPayInPlayPick(state, deps, instanceId, id, mode, pick),
     );
     // A forced pick (exactly `min` candidates) pays itself; fewer can't pay, which the fault check reports. An `each`
-    // pick takes every matching card, so it is never a choice.
-    if (pick.each || candidates.length <= pick.min) continue;
+    // pick takes every matching card, so it is never a choice. Counted before the taken cards are left out: with those
+    // the cost still has a choice, so the one set left has to be named.
+    if (pick.each || payable.length <= pick.min) continue;
     choosing = true;
+    const candidates = takesPicked(mode, pick)
+      ? payable.filter((id) => !paysTwice(taken, id, takeOfMode(mode)))
+      : payable;
+    if (candidates.length < pick.min || (pick.includesSelf && !candidates.includes(instanceId))) return [];
     const most = Math.min(pick.max ?? candidates.length, candidates.length);
     // "This card and up to N others" (`InPlayCostPick.includesSelf`): only the picks holding the card pay.
     const holdsSelf = (ids: readonly InstanceId[]): boolean => !pick.includesSelf || ids.includes(instanceId);
@@ -2547,14 +2654,30 @@ export function priceOf(
   payment: readonly Payment[],
   excludeInstanceId: InstanceId | null,
   payingFor: InstanceId | null,
+  /**
+   * The cards in play the cost being paid takes itself (`cardsTakenBy`): Cloak, for "Exhaust Cloak and spend
+   * [energy][energy] →". Its other parts are paid in the same step as the resources (RRG 1.8 "Cost", p. 13), and "an
+   * exhausted card cannot be exhausted again" (p. 19), so a resource ability that takes one of them is refused. A
+   * hand card another payment of the same step already spends (`cardsPaidWith`) is refused as well. One the cost has
+   * leave play may still exhaust for a resource (`paysTwice`).
+   */
+  taken: TakenCards = NONE_TAKEN,
 ): ResourcePool | PriceFault {
   // An alliance card (RRG 1.8 "Alliance", p. 6; docs/phase7-wave4.md §3.17): any player's hand cards and resource
   // abilities may pay. Each card is read from its own player's point of view (their form, their discard pile).
   const group = paidAsGroup(ctx.state, ctx.deps, excludeInstanceId, payingFor);
   const seen = new Set<string>();
   const abilityUses = new Map<string, number>();
-  // Cards in play the payment's resource abilities spend on their own costs: one card pays one cost (RRG 1.8 "Cost").
+  // Cards in play the action's own cost and the payment's resource abilities take: one card pays one cost (RRG 1.8
+  // "Cost", p. 13). A character a cost only damages is not taken: it may be damaged for one cost and exhausted,
+  // discarded or damaged for another in the same step (by extension of the FFG ruling of April 8, 2025, issue #827).
   const spentOnCosts = new Set<InstanceId>();
+  /** Whether a resource ability's cost can take these, which are then spent: no other one of the payment can. */
+  const claim = (takes: TakenCards): boolean => {
+    if (anyPaysTwice(taken, takes) || [...takes.keys()].some((id) => spentOnCosts.has(id))) return false;
+    for (const id of takes.keys()) spentOnCosts.add(id);
+    return true;
+  };
   // Each player's pile as it stood before the payment (FAQ "Pepper Potts (#33)", RRG 1.8 p. 58): never a card this
   // same payment is spending. Pricing changes no state, so the live pile is that snapshot.
   const topOf = (id: PlayerId): InstanceId | null => mustPlayer(ctx.state, id).discard[0] ?? null;
@@ -2570,6 +2693,7 @@ export function priceOf(
       if (entry.fromHand === excludeInstanceId) {
         return { code: "insufficient_resources", message: "a card cannot pay for itself" };
       }
+      if (taken.has(entry.fromHand)) return { code: "invalid_choice", message: "one card cannot pay two costs" };
       if (entry.fromHand === discardedAsCost) {
         return { code: "insufficient_resources", message: "that card is discarded to play this card, not spent" };
       }
@@ -2621,10 +2745,8 @@ export function priceOf(
         if (fault) return fault;
         const plan = resourceCostPlan(ctx.state, ctx.deps, use, ownerId);
         if (isFault(plan)) return plan;
-        for (const id of cardsSpentByResourceCost(ctx.deps, use, plan)) {
-          if (spentOnCosts.has(id)) return { code: "invalid_choice", message: "one card cannot pay two costs" };
-          spentOnCosts.add(id);
-        }
+        if (!claim(plan.spentInPlay ?? NONE_TAKEN))
+          return { code: "invalid_choice", message: "one card cannot pay two costs" };
         pool = addPools(
           pool,
           paidForMultiplied(
@@ -2662,10 +2784,8 @@ export function priceOf(
       return { code: "no_valid_target", message: notForMessage(abilityId) };
     const plan = resourceCostPlan(ctx.state, ctx.deps, entry.ability, spender);
     if (isFault(plan)) return plan;
-    for (const id of cardsSpentByResourceCost(ctx.deps, entry.ability, plan)) {
-      if (spentOnCosts.has(id)) return { code: "invalid_choice", message: "one card cannot pay two costs" };
-      spentOnCosts.add(id);
-    }
+    if (!claim(plan.spentInPlay ?? NONE_TAKEN))
+      return { code: "invalid_choice", message: "one card cannot pay two costs" };
     pool = addPools(
       pool,
       paidForMultiplied(
@@ -2677,6 +2797,8 @@ export function priceOf(
       ),
     );
   }
+  if (paymentDiscardsTaken(ctx, playerId, payment, payingFor, taken))
+    return { code: "invalid_choice", message: "one card cannot pay two costs" };
   // Two resource abilities that each give your hero a tough status card cannot both be paid (issue #1235).
   const statuses = statusCostsTogetherFault(ctx.state, ctx.deps, playerId, payment);
   if (statuses) return statuses;
@@ -2726,8 +2848,9 @@ export function priceOrNull(
   payment: readonly Payment[],
   excludeInstanceId: InstanceId | null,
   payingFor: InstanceId | null = excludeInstanceId,
+  taken: TakenCards = NONE_TAKEN,
 ): ResourcePool | null {
-  const priced = priceOf(ctx, playerId, payment, excludeInstanceId, payingFor);
+  const priced = priceOf(ctx, playerId, payment, excludeInstanceId, payingFor, taken);
   return isFault(priced) ? null : payingPool(priced, overpayOnlyPool(ctx, playerId, payment, payingFor));
 }
 
@@ -2760,8 +2883,9 @@ export function paymentSheetOptions(
   playerId: PlayerId,
   excludeInstanceId: InstanceId | null,
   payingFor: InstanceId | null = excludeInstanceId,
+  taken: TakenCards = NONE_TAKEN,
 ): readonly ChoiceOption[] {
-  return paymentOptions(ctx, playerId, excludeInstanceId, payingFor, true);
+  return paymentOptions(ctx, playerId, excludeInstanceId, payingFor, true, taken);
 }
 
 /** Every resource a player could spend right now, as fully described choice options. */
@@ -2782,8 +2906,14 @@ export function paymentOptions(
    * search over hundreds of sets is slow, or stops at its cap (`spendCover`).
    */
   everySet = false,
+  /** The cards the cost being paid takes itself (`priceOf`): no option listed takes one of them. */
+  taken: TakenCards = NONE_TAKEN,
 ): readonly ChoiceOption[] {
   const options: ChoiceOption[] = [];
+  const clashes = (use: ResourceAbilityUse, spender: PlayerId, entry: Payment = { ability: use }): boolean =>
+    taken.size > 0 &&
+    (anyPaysTwice(taken, cardsResourceUseTakes(ctx.state, ctx.deps, use, spender)) ||
+      paymentDiscardsTaken(ctx, playerId, [entry], payingFor, taken));
   // An alliance card: every player's hand, the paying player's first (docs/phase7-wave4.md §3.17).
   const group = paidAsGroup(ctx.state, ctx.deps, excludeInstanceId, payingFor);
   // Without one, another player's hand still offers a card that "can be spent for" this player (`spendableForAnyPlayer`,
@@ -2794,7 +2924,7 @@ export function paymentOptions(
     const payer = mustPlayer(ctx.state, payerId);
     const helping = payerId !== playerId && !group;
     for (const id of payer.hand) {
-      if (id === excludeInstanceId || id === discardedAsCost) continue;
+      if (id === excludeInstanceId || id === discardedAsCost || taken.has(id)) continue;
       if (helping && !spendableForAnyPlayer(ctx.state, ctx.deps, id, payerId, playerId)) continue;
       if (cannotSpendCard(ctx.state, ctx.deps, payerId, id)) continue;
       const spendableIn = printedConstants(ctx.state, ctx.deps, id).find((trigger) => trigger.spendableIn)?.spendableIn;
@@ -2809,7 +2939,7 @@ export function paymentOptions(
       // pick of the ability's cost, after the plain spending, each showing what it generates. One of them at most
       // joins a payment (`isWhenSpentUse`).
       for (const abilityId of whenSpentAbilitiesOf(ctx.state, ctx.deps, id)) {
-        for (const choices of resourcePickChoices(ctx.state, ctx.deps, id, abilityId, payerId, everySet)) {
+        for (const choices of resourcePickChoices(ctx.state, ctx.deps, id, abilityId, payerId, everySet, taken)) {
           // "… take up to 3 damage → …" (`CostSelection.damageSelf`, hero-packs H3.14): one option per amount the
           // cost could take now, fewest first; `[undefined]` for a cost with no such choice.
           const amounts = resourceDamageAmounts(ctx.state, ctx.deps, id, abilityId, payerId, choices ?? {});
@@ -2822,7 +2952,11 @@ export function paymentOptions(
               ...(choices ? { costChoices: choices } : {}),
               ...selection,
             };
-            if (whenSpentFault(ctx.state, ctx.deps, use, payerId, payingFor)) continue;
+            if (
+              whenSpentFault(ctx.state, ctx.deps, use, payerId, payingFor) ||
+              clashes(use, payerId, { fromHand: id, whenSpent: use })
+            )
+              continue;
             const picked = Object.values(choices ?? {}).flatMap((ids) => ids.map((p) => displayNameOf(ctx.state, p)));
             const notes = [...picked, ...(damage === undefined ? [] : [`take ${damage} damage`])];
             options.push({
@@ -2873,11 +3007,13 @@ export function paymentOptions(
       if (forAbilitiesOnly(ctx.deps, ref.id) && !isAbilityPayment(excludeInstanceId, payingFor)) continue;
       const spender = resourceSpender(ctx.state, ctx.deps, id, ref.id, playerId);
       // A cost that picks cards in play: one option per legal pick, so each shows what it generates (Sync Ratio).
-      const pickChoices = resourcePickChoices(ctx.state, ctx.deps, id, ref.id, spender, everySet);
+      const pickChoices = resourcePickChoices(ctx.state, ctx.deps, id, ref.id, spender, everySet, taken);
+      if (pickChoices.length === 0) continue;
       if (pickChoices.some((choices) => choices !== undefined)) {
         for (const choices of pickChoices) {
           if (!choices) continue;
           if (resourceAbilityFault(ctx.state, ctx.deps, id, ref.id, playerId, payingFor, group, choices)) continue;
+          if (clashes({ instanceId: id, abilityId: ref.id, costChoices: choices }, spender)) continue;
           const picked = Object.values(choices).flatMap((ids) => ids.map((pick) => displayNameOf(ctx.state, pick)));
           options.push({
             optionId: resourceAbilityOptionId({ instanceId: id, abilityId: ref.id, costChoices: choices }),
@@ -2889,6 +3025,7 @@ export function paymentOptions(
         continue;
       }
       if (resourceAbilityFault(ctx.state, ctx.deps, id, ref.id, playerId, payingFor, group)) continue;
+      if (clashes({ instanceId: id, abilityId: ref.id }, spender)) continue;
       // "Remove up to 2 threat from … → generate a resource for each" (docs/phase7-wave9.md §3.7 (b)): the plain
       // option removes the most; each smaller amount is an option of its own, so each shows what it generates.
       const amounts = resourceThreatAmounts(ctx.state, ctx.deps, id, ref.id, spender);
@@ -2944,6 +3081,21 @@ export function paymentOptions(
     }
   }
   return options;
+}
+
+/** A payment option's id without the picks it names (`ability:<card>:<ability>`): which resource ability it uses. */
+export const resourceAbilityKey = (optionId: string): string => optionId.split("@")[0] ?? optionId;
+
+/** Whether `payment` uses a resource ability `keys` names (`resourceAbilityKey`): the n-th use of one is `<key>:<n>`. */
+export function paysWithAnyOf(keys: readonly string[], payment: readonly Payment[]): boolean {
+  const uses = new Map<string, number>();
+  return payment.some((entry) => {
+    if (!("ability" in entry)) return false;
+    const key = `ability:${entry.ability.instanceId}:${entry.ability.abilityId}`;
+    const n = (uses.get(key) ?? 0) + 1;
+    uses.set(key, n);
+    return keys.includes(n === 1 ? key : `${key}:${n}`);
+  });
 }
 
 /**
@@ -3737,8 +3889,8 @@ function cardsSpentEvents(
 
 /**
  * Cards a payment already uses: hand cards it discards, cards whose resource ability it uses, and the cards those
- * abilities' own costs name as picks. A hand card can't also be picked for a "discard N cards" cost, and an in-play card
- * can't also pay an `InPlayCostPick` (RRG 1.8 "Cost", p. 13).
+ * abilities' own costs name as picks. A hand card can't also be picked for a "discard N cards" cost (RRG 1.8 "Cost",
+ * p. 13). Whether a card in play pays two costs is `priceOf`'s to say, which knows how each cost uses it.
  */
 export const handCardsIn = (payment: readonly Payment[]): ReadonlySet<InstanceId> =>
   new Set(
@@ -3768,10 +3920,10 @@ export interface CostPlan {
    */
   readonly cost?: AbilityCost;
   /**
-   * The cards in play this cost takes, none of which can pay another (RRG 1.8 "Cost", p. 13); not those it only
-   * damages. Absent: none.
+   * The cards in play this cost takes and what it does to each, which cannot pay another too (`paysTwice`; RRG 1.8
+   * "Cost", p. 13); not those it only damages. Absent: none.
    */
-  readonly spentInPlay?: readonly InstanceId[];
+  readonly spentInPlay?: TakenCards;
   /**
    * The parts another player pays in the user's place (`CostSelection.paidBy`, checked by `costPartPayers`): only
    * parts the cost holds, each with a player other than the user. Absent: the user pays every part.
@@ -3891,7 +4043,8 @@ export function costAsDetermined(
  * check and pay:
  *
  * - `either`: exactly one branch is paid, with the rest of the cost. `selection.branch` names it; with none, the first
- *   branch whose non-resource components can be paid now is taken (a command that names none; a timing window asks
+ *   branch whose non-resource components can be paid now is taken, one that needs no card the payment uses before
+ *   any other (a command that names none; a timing window asks
  *   its payer among the payable branches first, `askCostBranch`, and names the answer). A branch index out of range
  *   is refused. RRG 1.8 "Choose (Option)" (p. 12): a player "cannot choose an option that cannot be at least
  *   partially resolved", including one with "a cost the player cannot pay".
@@ -3930,7 +4083,11 @@ export function selectCost(
       return { code: "invalid_choice", message: `choose a cost branch from 0 to ${either.length - 1}` };
     }
     if (index === undefined) {
-      const payable = either.findIndex((_, i) => {
+      // The first branch that can be paid, one that takes no card the payment already uses (`reserved`) if there is
+      // one. A card the player picked for the cost names its branch all the same.
+      const named = new Set(Object.values(choices).flat());
+      let payable = -1;
+      for (const i of either.keys()) {
         const concrete = selectCost(
           state,
           deps,
@@ -3942,11 +4099,13 @@ export function selectCost(
           reserved,
           event,
         );
-        return (
-          !isFault(concrete) &&
-          !isFault(planCost(state, deps, sourceId, playerId, concrete.cost, choices, reserved, {}, event))
-        );
-      });
+        if (isFault(concrete)) continue;
+        const plan = planCost(state, deps, sourceId, playerId, concrete.cost, choices, reserved, {}, event);
+        if (isFault(plan)) continue;
+        const clear = ![...(plan.spentInPlay ?? NONE_TAKEN).keys()].some((id) => reserved.has(id) && !named.has(id));
+        if (clear || payable < 0) payable = i;
+        if (clear) break;
+      }
       index = payable < 0 ? 0 : payable;
     }
     chosen = branchCost(index);
@@ -4274,6 +4433,8 @@ function rankedForCombined(
 export interface DefaultPickContext {
   readonly event?: TriggerEvent | null;
   readonly choices?: CostChoices;
+  /** Cards picked only when no others do: kept free for something else, such as the payment. No counted pick reads it. */
+  readonly last?: ReadonlySet<InstanceId>;
 }
 
 /**
@@ -4992,9 +5153,9 @@ export function planCost(
   // may still pay another part of the cost.
   // A card only chosen (`chooseTargets`) has nothing done to it, so it pays no part either.
   const inPlayIds = picked.flatMap((entry) => (statusPickOf(entry.pick) || entry.mode === "choose" ? [] : entry.ids));
-  const damagedOnly = new Set(picked.flatMap((entry) => (entry.mode === "damage" ? entry.ids : [])));
   // RRG 1.8 "Cost" (p. 13): a cost's components are paid simultaneously, so one card can't pay two of them. It can't
-  // be exhausted twice, exhausted and also returned, or picked here and also exhausted for a resource in the payment.
+  // be exhausted twice, or exhausted and also returned. One the payment's resources also take is refused as the payment
+  // is priced (`priceOf`'s `taken`).
   const spentInPlay = [
     ...(cost.exhaustSelf ? [sourceId] : []),
     ...(cost.exhaustIdentity ? [identity.instanceId] : []),
@@ -5005,9 +5166,25 @@ export function planCost(
       ? (bindings[attachCardSlot(cost.attach)] ?? []).filter((id) => cardsInPlay(state).includes(id))
       : []),
   ];
-  if (new Set(spentInPlay).size !== spentInPlay.length || inPlayIds.some((id) => reserved.has(id))) {
+  if (new Set(spentInPlay).size !== spentInPlay.length) {
     return { code: "invalid_choice", message: "one card cannot pay two parts of a cost" };
   }
+  // What is done to each, for another cost of the same step (`paysTwice`). A card only damaged may pay another cost, so
+  // it is not listed (`cardsResourceUseTakes`).
+  const takeOf = new Map(
+    picked.flatMap(({ mode, pick, ids }) =>
+      statusPickOf(pick) || mode === "choose" ? [] : ids.map((id) => [id, mode] as const),
+    ),
+  );
+  const attached = new Set(cost.attach ? bindings[attachCardSlot(cost.attach)] : []);
+  const taken = new Map<InstanceId, CostTake>();
+  for (const id of spentInPlay) {
+    const mode = takeOf.get(id);
+    if (mode === "damage") continue;
+    taken.set(id, attached.has(id) ? "other" : mode ? takeOfMode(mode) : "exhausts");
+  }
+  // "Exhaust and discard this card →" does both to it, so neither is left for another cost.
+  if (cost.discardSelf) taken.set(sourceId, taken.has(sourceId) ? "other" : "discards");
   for (const { pick, ids } of picked) bindInPlayPick(state, deps, pick, ids, bindings, vars);
   // A holder read from the picks ("remove all flame counters from X enemies", #1172): determined with every pick bound.
   if (cost.spendCounters && counterTargetReadsSlot(cost.spendCounters.target)) {
@@ -5034,8 +5211,7 @@ export function planCost(
   );
   if (isFault(named)) return named;
   return {
-    // A card only damaged may pay another cost in the same step (`cardsResourceUseTakes`).
-    spentInPlay: [...spentInPlay.filter((id) => !damagedOnly.has(id)), ...(cost.discardSelf ? [sourceId] : [])],
+    spentInPlay: taken,
     requirement,
     bindings,
     vars,
@@ -5251,7 +5427,7 @@ export function defaultInPlayPicks(
   sourceId: InstanceId,
   playerId: PlayerId,
   cost: AbilityCost | undefined,
-  /** The event and other choices a counted pick is judged with (`defaultCountedPick`); read by no other pick. */
+  /** The event and other choices a counted pick is judged with (`defaultCountedPick`), and the cards to pick `last`. */
   context: DefaultPickContext = {},
 ): CostChoices {
   // An either/or cost (`AbilityCost.either`) picks on whichever branch is paid: each branch's own defaults, the first
@@ -5271,7 +5447,12 @@ export function defaultInPlayPicks(
   const picks: Record<string, readonly InstanceId[]> = {};
   const taken = new Set<InstanceId>();
   for (const { mode, pick } of inPlayPicksOf(cost)) {
-    const candidates = inPlayCostCandidates(state, deps, sourceId, playerId, mode, pick).filter((id) => !taken.has(id));
+    const open = inPlayCostCandidates(state, deps, sourceId, playerId, mode, pick).filter((id) => !taken.has(id));
+    // A pick that must hold the ability's own card (`includesSelf`) keeps it first.
+    const isLast = (id: InstanceId): boolean =>
+      context.last?.has(id) === true && !(pick.includesSelf && id === sourceId);
+    const early = open.filter((id) => !isLast(id));
+    const candidates = early.length === open.length ? open : [...early, ...open.filter(isLast)];
     if (pick.each) {
       // "Each support you control" (`InPlayCostPick.each`) is no pick: `planCost` takes the whole set itself and
       // reports why it cannot. Its cards are still kept out of the later picks.
@@ -5291,7 +5472,8 @@ export function defaultInPlayPicks(
     if (candidates.length < pick.min) continue;
     // "With a combined THW greater than …" (`InPlayCostPick.combined`): the fewest cards that exceed it.
     const chosen = pick.combined
-      ? fewestExceeding(state, deps, sourceId, playerId, pick, candidates)
+      ? (fewestExceeding(state, deps, sourceId, playerId, pick, early) ??
+        fewestExceeding(state, deps, sourceId, playerId, pick, candidates))
       : candidates.slice(0, pick.min);
     if (!chosen) continue;
     picks[pick.slot] = chosen;
@@ -5428,6 +5610,10 @@ function readEligibleForInPlayPick(
   const best = superlative.order === "highest" ? Math.max(...values) : Math.min(...values);
   return ranked.filter((_, index) => values[index] === best);
 }
+
+/** Whether a pick takes the card it names (`CostPlan.spentInPlay`): not one only damaged or chosen, or its status card. */
+const takesPicked = (mode: InPlayCostMode, pick: InPlayCostPick): boolean =>
+  mode !== "damage" && mode !== "choose" && statusPickOf(pick) === null;
 
 /**
  * Whether a card in play can pay an `InPlayCostPick` of this ability (`sourceId`): ready, to exhaust it; able to take
@@ -7011,7 +7197,7 @@ export function pricePlay(
       : listedRequirement;
   const subsetPays = keywordSubsetPricer(ctx, playerId, payment, cardInstanceId, payingFor, reducedBy);
   const keywordReducing = keywordReductionSources(ctx.state, ctx.deps, payment, subsetPays);
-  const everything = priceOf(ctx, playerId, payment, cardInstanceId, payingFor);
+  const everything = priceOf(ctx, playerId, payment, cardInstanceId, payingFor, cardsTakenBy(plan));
   if (isFault(everything)) return everything;
   const resourceCost = plan.cost ?? cost;
   // The card's own status cost with the payment's resource abilities' (issue #1235).
@@ -7468,8 +7654,13 @@ function reductionCostsFault(
 ): PriceFault | null {
   if (reductions.length === 0) return null;
   const scratch = createCtx(ctx.state, ctx.deps);
+  // What the payment and the reductions take in play, in the order they are paid; the card's own cost comes last. The
+  // scratch run alone would let a reduction discard a card the own cost exhausts.
+  const earlier = new Map(cardsPaymentTakes(ctx.state, ctx.deps, command.playerId, command.payment));
+  const own = ownPlan.spentInPlay ?? NONE_TAKEN;
   // The payment first, as `commitPlay` spends it: a resource ability that exhausts a card a reduction also needs.
   payPayment(scratch, command.playerId, command.payment, command.cardInstanceId);
+  const afterPayment = scratch.state;
   const taken = new Set(reserved);
   const asks: EachPlayerDiscardAsk[] = [];
   // The card's own random draw counts even when nobody is asked: it is drawn as the card's cost is paid, after the
@@ -7490,6 +7681,8 @@ function reductionCostsFault(
     const cost = ctx.deps.abilities[abilityId]?.cost;
     const plan = planCost(scratch.state, ctx.deps, instanceId, command.playerId, cost, {}, taken);
     if (isFault(plan)) return plan;
+    if (!addTaken(earlier, plan.spentInPlay) || anyPaysTwice(own, plan.spentInPlay ?? NONE_TAKEN))
+      return { code: "invalid_choice", message: "one card cannot pay two costs" };
     // Its random draw is counted, not drawn: drawing it here would read the next random card (`state.rng`), so the
     // verdict, and `legalActions` with it, would show which card the hidden draw takes.
     const ask = eachPlayerDiscardAsk(instanceId, command.playerId, cost, plan, true);
@@ -7518,9 +7711,11 @@ function reductionCostsFault(
       handCardsIn(command.payment),
       command.costSelection ?? {},
     );
-  // Only a fault the reductions caused: anything else about the card's own cost is `pricePlay`'s to report.
-  const own = ownOn(scratch.state);
-  return isFault(own) && !isFault(ownOn(ctx.state)) ? own : null;
+  // Only a fault the reductions caused: anything else about the card's own cost is `pricePlay`'s to report, and a card
+  // whose last counter pays (discarded by it) may still be the one the cost discards, since both are paid together
+  // (RRG 1.8 "Cost", p. 13). Known limit: a reduction whose own cost discards that card is refused (none is printed).
+  const planned = ownOn(scratch.state);
+  return isFault(planned) && !isFault(ownOn(afterPayment)) ? planned : null;
 }
 
 /** `cost` without its discard at random from hand, for a dry run that must not read the next random card. */
@@ -8441,7 +8636,8 @@ function paidPlayFault(
   // `satisfies` is monotone in what the pool holds, so if the largest legal payment falls short, no subset covers it.
   // It can still over-offer in one narrow case: two resource abilities whose own costs conflict with each other. That
   // direction is safe — the player simply cannot complete the payment and nothing is played.
-  const usable = paymentOptions(ctx, playerId, id).filter(
+  const taken = cardsTakenBy(plan);
+  const usable = paymentOptions(ctx, playerId, id, id, false, taken).filter(
     (option) => priceOrNull(ctx, playerId, paymentsFromOptionIds([option.optionId]), id) !== null,
   );
   // One card is spent once: every option with each hand card spent plainly, then with each spent the way that
@@ -8479,7 +8675,8 @@ export function hostChoicesForEffectPlay(ctx: Ctx, playerId: PlayerId, id: Insta
 
 /**
  * What an effect-played card demands right now, at the effect's reduced cost: its own cost plus its ability's, with
- * the reduction applied. Null when its ability cost cannot be settled without a further choice.
+ * the reduction applied, and the cards in play that cost takes (`priceOf`'s `taken`). Null when its ability cost cannot
+ * be settled without a further choice.
  */
 export function playFromEffectRequirement(
   ctx: Ctx,
@@ -8490,7 +8687,7 @@ export function playFromEffectRequirement(
   abilityId?: AbilityId,
   /** Where the effect plays from: from the hand, a deck top or tucked card adds its permission's reduction (Q27 A). */
   from: PlayFromZone = "hand",
-): ResolvedRequirement | null {
+): { readonly requirement: ResolvedRequirement; readonly taken: TakenCards } | null {
   const abilityCost = eventActionForQuery(ctx, mustCardOf(ctx.state, id), id, playerId, abilityId).action?.definition
     .cost;
   const plan = planCost(
@@ -8504,7 +8701,10 @@ export function playFromEffectRequirement(
   );
   if (isFault(plan)) return null;
   const reduction = extraReduction + (asIfInHandPlayFrom(ctx.state, ctx.deps, playerId, id, from)?.costReduction ?? 0);
-  return playRequirement(ctx.state, playerId, id, plan.requirement, ctx.deps, attachTo, 0, reduction);
+  return {
+    requirement: playRequirement(ctx.state, playerId, id, plan.requirement, ctx.deps, attachTo, 0, reduction),
+    taken: cardsTakenBy(plan),
+  };
 }
 
 /**
@@ -8831,7 +9031,7 @@ export function useAbility(ctx: Ctx, command: Command & { type: "useAbility" }, 
   if (command.payment.some((entry) => "fromHand" in entry && entry.fromHand === command.cardInstanceId)) {
     return engineError("insufficient_resources", "a card cannot pay for its own ability", command);
   }
-  const pool = priceOf(ctx, command.playerId, command.payment, null, payingFor);
+  const pool = priceOf(ctx, command.playerId, command.payment, null, payingFor, cardsTakenBy(plan));
   if (isFault(pool)) return engineError(pool.code, pool.message, command);
   // The ability's own status cost with the payment's resource abilities' (issue #1235).
   const statuses = statusCostsTogetherFault(ctx.state, ctx.deps, command.playerId, command.payment, [
@@ -8987,7 +9187,9 @@ function payBasicPowerCost(
     handCardsIn(payment),
   );
   if (isFault(plan)) return engineError(plan.code, plan.message, command);
-  const pool = priceOf(ctx, command.playerId, payment, null, null);
+  // The character exhausts to use the power, which is part of the same cost (RRG 1.8 "Cost", p. 13).
+  const taken = cardsTakenBy(plan, takenAs("exhausts", by.withoutExhausting === true ? [] : [characterId]));
+  const pool = priceOf(ctx, command.playerId, payment, null, null, taken);
   if (isFault(pool)) return engineError(pool.code, pool.message, command);
   // The power's own status cost with the payment's resource abilities' (issue #1235).
   const statuses = statusCostsTogetherFault(ctx.state, ctx.deps, command.playerId, payment, [
@@ -9813,7 +10015,9 @@ function basicThwartWith(
       if (!thwartCostsPayable(afterOwnCosts.state, ctx.deps, command.playerId, schemeIds)) {
         return engineError("no_valid_target", "you cannot pay the additional cost to thwart that scheme", command);
       }
-      askBasicThwartCost(ctx, command, schemeIds, cost, by.instructed === true, termsOf(by));
+      const taken = cardsPaidWith(ctx.state, afterOwnCosts.state);
+      const usedUp = resourcesUsedUp(ctx, afterOwnCosts, command.playerId, taken);
+      askBasicThwartCost(ctx, command, schemeIds, cost, { taken, usedUp }, by.instructed === true, termsOf(by));
       return null;
     }
   }
