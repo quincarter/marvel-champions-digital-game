@@ -2080,8 +2080,6 @@ export const en = {
   "villain.steps.useCount": "Use {n}",
   "villain.steps.pickOne": "Pick one",
   "villain.steps.whoDefends": "{attack}. Who defends?",
-  "villain.steps.youDefend": "You defend",
-  "villain.steps.defends": "{name} defends",
   "villain.steps.otherTakes": "{name} takes {n}",
   "villain.steps.attacks": "Attacks",
   "villain.steps.schemes": "Schemes",

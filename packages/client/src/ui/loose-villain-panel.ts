@@ -80,6 +80,8 @@ export interface StepPanelModel {
   /** The encounter cards dealt as far as the screen has got, while they are revealed. */
   readonly strip: EncounterStrip | null;
   readonly recent: readonly string[];
+  /** Whose question it is, said before a dock's headline. */
+  readonly seat: string | null;
   readonly boxTitle: string;
   /** Offered side by side (who defends). */
   readonly choices: readonly StepPanelAnswer[];
@@ -440,7 +442,12 @@ function drawHappening(
   const oneLine = headline.height < (dock ? 36 : 50);
   const size = dock && !oneLine ? 16 : 22;
   const title = scene.add
-    .text(headline.x, headline.y, model.headline, textStyle({ ...typeRole.barTitle, size }, look.words))
+    .text(
+      headline.x,
+      headline.y,
+      dock && model.seat ? `${model.seat}: ${model.headline}` : model.headline,
+      textStyle({ ...typeRole.barTitle, size }, look.words),
+    )
     .setWordWrapWidth(headline.width);
   title.setMaxLines(oneLine ? 1 : 2);
   if (oneLine) fitText(title.setWordWrapWidth(0), headline.width, headline.height < 24 ? 17 : 22);
@@ -611,6 +618,8 @@ function drawBox(
     g.strokeRect(offered.x, offered.y, offered.width, offered.height);
     const { name } = inspectModel(model.game, model.offer.card, null, model.viewerId, gameDeps());
     tile(offered, model.offer, name, false, `step-offer:${model.offer.card}`);
+    const { card } = model.offer;
+    stops.set("offer", { rect: offered, activate: () => model.onInspect(card) });
   }
   if (model.primary) make(model.primary, layout.primary, true);
   if (model.second) make(model.second, layout.second, false);

@@ -3,10 +3,12 @@ import { rectsOverlap, type Rect } from "./layout.js";
 import {
   askingDockHeight,
   dockAsksInterrupt,
+  dockPictures,
   dockSteps,
   sentenceDockHeight,
   stepPanelFits,
   stepPanelLayout,
+  TILE_PICTURED,
   VILLAIN_LOW_DOCK,
   VILLAIN_OPEN_DOCK,
   VILLAIN_SHORT_DOCK,
@@ -315,5 +317,46 @@ describe("the attack in a dock that asks", () => {
     const at = stepPanelLayout("dock", panel, { choices: 2, second: true, attack: true, worded: true });
     expect(at.attack.height).toBe(0);
     for (const answer of at.choices) expect(answer.height).toBeGreaterThanOrEqual(60);
+  });
+});
+
+describe("the pictures in a dock that asks", () => {
+  it.each([
+    ["the narrowest upright tablet", 768, VILLAIN_SHORT_DOCK, 4],
+    ["an upright tablet", 820, VILLAIN_SHORT_DOCK, 5],
+    ["an upright phone", 375, askingDockHeight(5), 5],
+    ["a short table", 889, VILLAIN_SHORT_TABLE_DOCK, 4],
+  ])("shows every answer's card on %s", (_name, width, height, choices) => {
+    const at = stepPanelLayout("dock", { x: 0, y: 0, width, height }, { choices, second: false, attack: true });
+    for (const answer of at.choices) {
+      expect(answer.width).toBeGreaterThanOrEqual(TILE_PICTURED);
+      expect(answer.height).toBeGreaterThanOrEqual(42);
+    }
+  });
+
+  it("sends more answers than a phone held sideways can picture to the full screen", () => {
+    const low: Rect = { x: 0, y: 0, width: 667, height: VILLAIN_LOW_DOCK };
+    expect([2, 3, 4, 5].map((count) => dockPictures(low, count))).toEqual([true, true, false, false]);
+  });
+
+  it.each([
+    ["an upright tablet", 820, VILLAIN_SHORT_DOCK],
+    ["a phone held sideways", 667, VILLAIN_LOW_DOCK],
+  ])("shows the card being revealed beside the question about it on %s", (_name, width, height) => {
+    const panel: Rect = { x: 0, y: 0, width, height };
+    const at = stepPanelLayout("dock", panel, { choices: 0, offer: true, second: true, worded: true, card: true });
+    expect(at.card.height).toBeGreaterThanOrEqual(72);
+    expect(at.headline.width).toBeGreaterThanOrEqual(90);
+    apart([at.card, at.headline, ...at.choices, at.primary, at.second], panel);
+  });
+
+  it("keeps a line for whose interrupt it is over the attack on a phone held sideways", () => {
+    const panel: Rect = { x: 0, y: 0, width: 667, height: VILLAIN_LOW_DOCK };
+    const needs = { choices: 2, second: true, attack: true, worded: true };
+    expect(stepPanelLayout("dock", panel, needs).headline.height).toBe(0);
+    const at = stepPanelLayout("dock", panel, { ...needs, named: true });
+    expect(at.headline.height).toBeGreaterThan(0);
+    expect(at.attack.height).toBeGreaterThanOrEqual(48);
+    apart([at.headline, at.attack, ...at.choices, at.primary, at.second], panel);
   });
 });

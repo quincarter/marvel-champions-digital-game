@@ -165,8 +165,8 @@ export function defendFacts(option: DefendOptionView): readonly string[] {
 export function defenderLabel(option: DefendOptionView, hero: InstanceId, game: GameState): string {
   if (option.defenderInstanceId === null) return t("villain.steps.noDefense");
   return option.defenderInstanceId === hero
-    ? t("villain.steps.youDefend")
-    : t("villain.steps.defends", { name: cardName(game, option.defenderInstanceId) });
+    ? t("defend.youDefend")
+    : t("defend.defends", { name: cardName(game, option.defenderInstanceId) });
 }
 
 /** The keywords and the defeat threshold in short, for a button or a mark on the table; "" when neither applies. */
@@ -219,12 +219,8 @@ export function attackOfDefend({ summary }: DefendChoiceView): StepAttack {
   };
 }
 
-/** The health the open window counts as lost if it resolves, for an attack nothing has worded a number for. */
-export const hpLost = (hp: { readonly now: number; readonly ifResolves: number } | null): string | null =>
-  hp ? String(hp.now - hp.ifResolves) : null;
-
-/** An attack or a scheme as the walkthrough has it so far; `figure` is what it comes to where that is known early. */
-export function attackOfActivation(activation: ActivationBeat, game: GameState, figure: string | null): StepAttack {
+/** An attack or a scheme as the walkthrough has it so far; what it comes to once it is resolved. */
+export function attackOfActivation(activation: ActivationBeat, game: GameState): StepAttack {
   const name = (instanceId: InstanceId): string => cardName(game, instanceId);
   const attacker = { instanceId: activation.enemyInstanceId, name: name(activation.enemyInstanceId) };
   const boost =
@@ -242,6 +238,7 @@ export function attackOfActivation(activation: ActivationBeat, game: GameState, 
     };
   }
   const hit =
+    activation.resolved?.damageTo ??
     activation.resolved?.targetInstanceId ??
     activation.defender?.instanceId ??
     game.players.find((player) => player.playerId === activation.attackedPlayerId)?.identity.instanceId ??
@@ -250,7 +247,7 @@ export function attackOfActivation(activation: ActivationBeat, game: GameState, 
     kind: "attack",
     attacker,
     target: hit ? { instanceId: hit, name: name(hit) } : null,
-    figure: activation.resolved ? String(activation.resolved.damageDealt) : figure,
+    figure: activation.resolved ? String(activation.resolved.damageDealt) : null,
     boost,
   };
 }

@@ -189,6 +189,7 @@ import {
 import type { VillainMotionPlan } from "../view/loose-villain-motion.js";
 import {
   dockAsksInterrupt,
+  dockPictures,
   askingDockHeight,
   sentenceDockHeight,
   stepPanelFits,
@@ -213,7 +214,6 @@ import {
   defendFacts,
   defenderLabel,
   defendPickLines,
-  hpLost,
   defendShort,
 } from "../view/loose-villain-words.js";
 import {
@@ -767,7 +767,11 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       // Y / the Inspect key over a spotlit card opens its Inspect sheet; in the log view it opens the card name the log
       // marks (#1340), wherever the focus is.
       onInspect: () =>
-        this.#spotlight !== null ? this.#inspectSpotlight() : this.#logView && this.#logPanel.inspectCued(),
+        this.#spotlight !== null
+          ? this.#inspectSpotlight()
+          : this.#logView
+            ? this.#logPanel.inspectCued()
+            : this.#inspectAnswer(),
       // Left and right step the marked name.
       onSideways: (step) => this.#spotlight === null && this.#logView && this.#logPanel.moveCue(step),
       onExpand: () => this.padExpand(),
@@ -2107,6 +2111,17 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#draw();
   }
 
+  /** The card of each answer in the step panel, by its focus stop: Inspect on the answer reads the card. */
+  #answerCards = new Map<string, InstanceId>();
+
+  #inspectAnswer(): boolean {
+    const focused = this.#route?.focused;
+    const instanceId = focused ? this.#answerCards.get(focused) : undefined;
+    if (instanceId === undefined) return false;
+    this.scene.launch(SCENES.inspect, { instanceId });
+    return true;
+  }
+
   /**
    * The spotlight's Inspect button, Y or the Inspect key: opens the spotlit card's Inspect sheet once its face is up.
    * Auto stops, so the card waits for the player when the sheet closes (`cardSpotlightHeld`). The sheet shows the
@@ -2451,6 +2466,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#mainSchemeRect = null;
     this.#hints.reset();
     this.#pickTaps.clear();
+    this.#answerCards.clear();
     this.#primaryStop = null;
     this.#secondaryStop = null;
     this.#padPeek = null;
@@ -2492,7 +2508,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const guideStrip = isSmallScreen(formFactor) ? (boardScene?.guideStripContent() ?? null) : null;
     const stripHeight = guideStrip ? GUIDE_STRIP_HEIGHT : 0;
     const bounds: Rect = { x: guideRailWidth, y: 0, width: width - guideRailWidth, height: height - stripHeight };
-    const layout = villainPhaseLayout(bounds, formFactor, pausedInline ? 0 : boostCount);
+    const loose = boardScene?.looseCardsShown() === true;
+    const layout = villainPhaseLayout(bounds, formFactor, loose && pausedInline ? 0 : boostCount);
     // Docked beside the table (D1/D2) unless the player turned the docked table off, or this form factor's docked
     // shape is not drawn yet; then the full-screen panel below. The recap and the viewer's own defend dock too
     // (B1/B2, TB1-TB3), and widen the dock for it, until the player presses EXPAND for the full-screen screens.
@@ -2534,7 +2551,6 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       pausedInline && (docking === "band" || docking === "rail")
         ? boardScene?.villainPanelFor(docking, docking === "rail" ? villainDockWidthFor(width) : 0)
         : null;
-    const loose = boardScene?.looseCardsShown() === true;
     const viewport: Rect = { x: 0, y: 0, width, height };
     // The foot of a table of loose cards: as short as asks the question whole, or opened, or else the full screen.
     const asksAt = (grow: number): boolean =>
@@ -4450,7 +4466,15 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   /** A defend whose answers fit side by side as buttons; a longer list keeps its own sheet. */
   #defendFitsSteps(game: GameState): boolean {
     const choice = game.pendingChoice;
-    return choice !== null && choice !== undefined && choice.options.length <= MOST_DEFENDERS_IN_A_ROW;
+    return !!choice && choice.options.length <= MOST_DEFENDERS_IN_A_ROW && this.#picturesAnswers(choice.options.length);
+  }
+
+  /** A low dock is one row: more answers than it can show with their cards take the full screen. */
+  #picturesAnswers(count: number): boolean {
+    if (!this.#lowDock()) return true;
+    const { width, height } = this.scale.gameSize;
+    const viewport: Rect = { x: 0, y: 0, width, height };
+    return dockPictures({ ...viewport, height: villainBandOptions(viewport, 0).villainFoot ?? 0 }, count);
   }
 
   /**
@@ -4462,7 +4486,11 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (!choice || this.#expanded.has(choice.choiceId) || this.#heldChoice()) return false;
     if (choice.prompt.kind === "chooseOption") return this.#choosesInSteps(game, choice);
     if (choice.prompt.kind !== "orderEnemies" && choice.prompt.kind !== "chooseMinionToActivate") return false;
-    return choice.options.length <= MOST_DEFENDERS_IN_A_ROW && choice.options.every((o) => o.ref.kind === "card");
+    return (
+      choice.options.length <= MOST_DEFENDERS_IN_A_ROW &&
+      this.#picturesAnswers(choice.options.length) &&
+      choice.options.every((o) => o.ref.kind === "card")
+    );
   }
 
   #choosesInSteps(game: GameState, choice: PendingChoice): boolean {
@@ -4654,11 +4682,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const about = defendView ? null : this.#walkthrough.activeStep === 2 || inline ? activation : null;
     const content = stepPanelContent({
       happening: facts,
-      attack: defendView
-        ? attackOfDefend(defendView)
-        : about
-          ? attackOfActivation(about, game, hpLost(prevented?.hp ?? null))
-          : null,
+      attack: defendView ? attackOfDefend(defendView) : about ? attackOfActivation(about, game) : null,
       unsaid: railBodyTells(happening, reveal.current) ? null : (reveal.current?.text ?? null),
       heldBoost:
         heldBoost === null
@@ -4743,6 +4767,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
               headline: pause.label,
               windowTitle:
                 game.players.length > 1 ? `${shortSeatName(game, pause.playerId, null)} — ${windowName}` : windowName,
+              seat: game.players.length > 1 ? shortSeatName(game, pause.playerId, null) : null,
               costWarning: answers.costWarning,
               hp: prevented?.hp ?? null,
               cardName: model.name,
@@ -4800,6 +4825,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     });
     const ground: GlyphGround = shape === "side" ? "ink" : "paper";
     const choices = content.choices.map(answerOf);
+    for (const { key, tile } of content.choices) if (tile) this.#answerCards.set(key, tile.card);
     const primary = content.primary ? answerOf(content.primary) : null;
     const second = content.second ? answerOf(content.second) : null;
 
@@ -4807,24 +4833,25 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const sheet = defend ? () => this.#expandDefend(choiceId) : asking ? () => this.#expandDecision(choiceId) : null;
     const details: StepPanelModel["details"] = sheet
       ? { key: "expand", label: t("villain.steps.details"), always: true, glyph: "expand", onPress: sheet }
-      : shape === "dock"
+      : inline && choice && !this.#guideActive()
         ? {
             key: "expand",
-            label: t(this.#dockOpen ? "villain.steps.less" : "villain.steps.details"),
-            always: this.#dockOpen,
+            label: t("villain.steps.details"),
+            always: false,
             glyph: "expand",
-            onPress: () => this.#toggleDock(),
+            // The full screen has all of it; a dock already stands as tall as its answers need.
+            onPress: () => {
+              this.#detailsFor = choice.choiceId;
+              this.#draw();
+            },
           }
-        : inline && choice
+        : shape === "dock"
           ? {
               key: "expand",
-              label: t("villain.steps.details"),
-              always: false,
+              label: t(this.#dockOpen ? "villain.steps.less" : "villain.steps.details"),
+              always: this.#dockOpen,
               glyph: "expand",
-              onPress: () => {
-                this.#detailsFor = choice.choiceId;
-                this.#draw();
-              },
+              onPress: () => this.#toggleDock(),
             }
           : undefined;
 
@@ -4871,6 +4898,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       strip: revealing ? strip : null,
       recent: log,
       boxTitle: content.boxTitle,
+      seat: content.seat,
       choices,
       primary,
       second,
@@ -4915,6 +4943,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         ...(inline?.map((entry) => `interrupt:${entry.optionId}`) ?? []),
         "resolve",
         "nevermind",
+        "offer",
         "card",
         "expand",
         "again",

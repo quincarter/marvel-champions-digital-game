@@ -1,10 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
 import type { GameState } from "@mc/engine";
 import type { DefendOptionView } from "./defend-choice.js";
-import { activationWords, defendPickLines, damageFigure, defendFacts } from "./loose-villain-words.js";
+import {
+  activationWords,
+  attackOfActivation,
+  defenderLabel,
+  defendPickLines,
+  damageFigure,
+  defendFacts,
+} from "./loose-villain-words.js";
 import type { ActivationBeat } from "./villain-walkthrough.js";
 
-vi.mock("./names.js", () => ({ cardName: () => "Falcon", shortSeatName: () => "Hulk" }));
+vi.mock("./names.js", () => ({
+  cardName: (_game: unknown, id: string) => ({ rhino: "Rhino", merc: "Hydra Mercenary", hulk: "Hulk" })[id] ?? "Falcon",
+  shortSeatName: () => "Hulk",
+}));
 
 describe("what a picked defender comes to", () => {
   const gameWith = (exhausted: boolean) => ({ instances: { v: { exhausted } } }) as unknown as GameState;
@@ -99,5 +109,38 @@ describe("an answer beside its picture", () => {
     const sent = option({ hpAfterRange: { low: 0, high: 0 }, damageTo: "Hydra Mercenary" });
     expect(damageFigure(sent)).toBeNull();
     expect(defendFacts(sent)[0]).toBe("Hydra Mercenary takes 2–5");
+  });
+});
+
+describe("the attack as a picture", () => {
+  const game = { players: [{ playerId: "p1", identity: { instanceId: "hulk" } }] } as unknown as GameState;
+  const attack = (over: object): ActivationBeat =>
+    ({
+      kind: "attack",
+      enemyInstanceId: "rhino",
+      attackedPlayerId: "p1",
+      boosts: [],
+      defender: null,
+      ...over,
+    }) as never;
+  const resolved = { targetInstanceId: "hulk", baseAtk: 5, boostIcons: 0, defenseReduction: 0, damageDealt: 5 };
+
+  it("points at the hero attacked, then at who defends, with no number until it is worked out", () => {
+    const drawn = attackOfActivation(attack({}), game);
+    expect(drawn).toMatchObject({ attacker: { name: "Rhino" }, target: { name: "Hulk" }, figure: null });
+    const defended = attack({ defender: { instanceId: "falcon" } });
+    expect(attackOfActivation(defended, game).target).toEqual({ instanceId: "falcon", name: "Falcon" });
+  });
+
+  it("lands on whoever takes the damage, when an interrupt sent it elsewhere", () => {
+    expect(attackOfActivation(attack({ resolved }), game)).toMatchObject({ target: { name: "Hulk" }, figure: "5" });
+    const sent = attack({ resolved: { ...resolved, damageTo: "merc" } });
+    expect(attackOfActivation(sent, game)).toMatchObject({ target: { name: "Hydra Mercenary" }, figure: "5" });
+  });
+
+  it('says "You defend" only of the hero attacked', () => {
+    const by = (defenderInstanceId: string | null) => ({ defenderInstanceId }) as unknown as DefendOptionView;
+    const labels = [null, "hulk", "falcon"].map((who) => defenderLabel(by(who), "hulk" as never, game));
+    expect(labels).toEqual(["Take the hit", "You defend", "Falcon defends"]);
   });
 });

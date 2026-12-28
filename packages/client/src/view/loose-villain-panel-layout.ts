@@ -24,6 +24,10 @@ export interface StepPanelNeeds {
   readonly offer?: boolean;
   /** The attack (or scheme) is pictured: who, how much, at whom. */
   readonly attack?: boolean;
+  /** With no attack to picture, the card the answers are about (one being revealed). */
+  readonly card?: boolean;
+  /** The question must say whose it is: its line stays, over the picture. */
+  readonly named?: boolean;
   /** The answers carry their cards' own words (interrupts, minions): a narrow dock gives them the attack's room. */
   readonly worded?: boolean;
   /** Its sum is added up in boxes: a narrow dock gives the picture's room to them. */
@@ -132,10 +136,10 @@ export function dockSteps(
 const DOCK_NARROW = 600;
 /** Lower than this the row of steps gives its line to the cards. */
 const DOCK_LOW = 140;
-/** An answer with its card needs this much width; narrower, they stand in two rows. */
-const TILE_WIDTH = 96;
+/** Narrower than this an answer has no room for its card's picture. */
+export const TILE_PICTURED = 104;
 /** The least height of an answer that has a line to itself. */
-const TILE_LINE = 42;
+const TILE_LINE = 40;
 const LINE = 18;
 /** What a character of the words takes at the size they are drawn. */
 const CHARACTER = 7.4;
@@ -282,17 +286,32 @@ function askingDock(parts: DockParts, needs: StepPanelNeeds): StepPanelLayout {
   const column: Rect = { ...answers, x: answers.x + answers.width - buttons, width: buttons };
   const [primary, second] = needs.second ? (grid(column, 2, sideBySide ? 2 : 1, gap) as [Rect, Rect]) : [column, NONE];
   const area: Rect = { ...answers, width: answers.width - buttons - gap };
-  // Upright, each answer has a line as wide as the dock while there is height for it.
-  const perRow =
-    stacked && (area.height + gap) / tiles - gap >= TILE_LINE
-      ? 1
-      : (area.width + gap) / tiles - gap >= TILE_WIDTH || area.height < 80
-        ? tiles
-        : Math.ceil(tiles / 2);
+  const heightAt = (each: number): number => (area.height + gap) / Math.ceil(tiles / each) - gap;
+  const widthAt = (each: number): number => (area.width + gap) / each - gap;
+  const counts = Array.from({ length: tiles }, (_, index) => index + 1);
+  // Upright as few to a row as thumbs allow, beside the question as many as keep their pictures.
+  const fitting = stacked
+    ? counts.find((each) => heightAt(each) >= TILE_LINE)
+    : counts.reverse().find((each) => widthAt(each) >= TILE_PICTURED && heightAt(each) >= TILE_LINE);
+  const perRow = fitting ?? (area.height < 80 ? tiles : Math.ceil(tiles / 2));
   const choices = grid(area, tiles, perRow, gap);
 
   // Low, the picture has the whole height and the title bar says the rest.
-  const headline: Rect = pictured && (low || told.height < 64) ? NONE : { ...told, height: low ? line * 2 : line };
+  // The card being revealed has its height, with the words beside it.
+  if (needs.card && !pictured && !stacked) {
+    const height = Math.min(100, told.height);
+    const card: Rect = { ...told, width: Math.round(height * CARD_RATIO), height };
+    const x = card.x + card.width + 8;
+    const beside: Rect = { ...told, x, width: told.x + told.width - x };
+    const asked: Rect = { ...beside, height: line * 2 };
+    const y = bottomOf(asked) + 2;
+    const text: Rect = { ...beside, y, height: Math.max(0, bottomOf(told) - y) };
+    return { ...dockRow(parts), card, headline: asked, text, choices, primary, second };
+  }
+  const headline: Rect =
+    pictured && !needs.named && (low || told.height < 64)
+      ? NONE
+      : { ...told, height: low && !pictured ? line * 2 : line };
   const top = headline.height > 0 ? bottomOf(headline) + 2 : told.y;
   const attack: Rect = pictured ? { ...told, y: top, height: Math.min(100, bottomOf(told) - top) } : NONE;
   const under = pictured ? bottomOf(attack) + 4 : top;
@@ -465,6 +484,10 @@ export function dockAsksInterrupt(panel: Rect, interrupts: number, warning: stri
   if (warning === null) return true;
   return Math.floor((text.height + 1) / LINE) * Math.floor(text.width / CHARACTER) >= warning.length;
 }
+
+/** Whether a dock shows every one of `tiles` answers with its card's picture. Where it cannot, the question takes a sheet. */
+export const dockPictures = (panel: Rect, tiles: number): boolean =>
+  dockLayout(panel, { choices: tiles, second: false, attack: true }).choices.every((at) => at.width >= TILE_PICTURED);
 
 export function stepPanelLayout(shape: StepPanelShape, panel: Rect, needs: StepPanelNeeds): StepPanelLayout {
   if (shape === "dock") return dockLayout(panel, needs);

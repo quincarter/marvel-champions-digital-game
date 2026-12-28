@@ -66,6 +66,8 @@ export interface StepInterrupt {
   readonly headline: string;
   /** Whose window it is. */
   readonly windowTitle: string;
+  /** Whose window it is, where one player could be any of several; else null. */
+  readonly seat: string | null;
   readonly costWarning: string | null;
   readonly hp: {
     readonly targetName: string;
@@ -193,6 +195,8 @@ export interface StepContent {
   readonly attack: StepAttack | null;
   /** The one card the named button would use, shown as a choice is. */
   readonly offer: StepTile | null;
+  /** Whose question it is, for a dock, which has no box to title; null where that is plain. */
+  readonly seat: string | null;
   readonly boxTitle: string;
   readonly waiting: boolean;
   readonly choices: readonly StepAnswer[];
@@ -204,12 +208,17 @@ export interface StepContent {
 
 /** What the layout needs to know of a step's buttons. It must not change as choices are picked. */
 export const stepPanelNeedsOf = (
-  content: Pick<StepContent, "choices" | "second" | "offer" | "attack" | "sum" | "sentences" | "warning">,
+  content: Pick<
+    StepContent,
+    "choices" | "second" | "offer" | "attack" | "card" | "sum" | "sentences" | "warning" | "seat"
+  >,
 ): StepPanelNeeds => ({
   choices: content.choices.length,
   second: content.second !== null,
   offer: content.offer !== null,
   attack: content.attack !== null,
+  card: content.attack === null && content.card !== null && content.warning === 0,
+  named: content.seat !== null,
   sum: content.sum !== null,
   rows: content.sentences,
   worded: content.offer !== null || content.choices.some((choice) => choice.tile?.text !== undefined),
@@ -446,6 +455,7 @@ export function stepPanelContent(facts: StepFacts): StepContent {
     attack,
     offer,
     boxTitle,
+    seat: interrupt?.seat ?? null,
     waiting,
     choices,
     primary,

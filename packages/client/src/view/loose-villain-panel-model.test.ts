@@ -1,6 +1,6 @@
 import type { InstanceId } from "@mc/engine";
 import { describe, expect, it } from "vitest";
-import { stepPanelContent, type StepFacts, type StepInterrupt } from "./loose-villain-panel-model.js";
+import { stepPanelContent, stepPanelNeedsOf, type StepFacts, type StepInterrupt } from "./loose-villain-panel-model.js";
 
 const id = (value: string): InstanceId => value as InstanceId;
 
@@ -28,6 +28,7 @@ const interrupt: StepInterrupt = {
   picks: [],
   headline: "Backflip",
   windowTitle: "Your interrupt window",
+  seat: null,
   costWarning: null,
   hp: null,
   cardName: "Backflip",
@@ -41,6 +42,15 @@ const two: StepInterrupt = {
 };
 
 describe("stepPanelContent", () => {
+  it("pictures the card being revealed where an interrupt answers it, unless a cost must be read first", () => {
+    const revealing = { ...facts, attack: null, happening: { ...facts.happening, card: id("treachery") } };
+    const needs = (over: Partial<StepInterrupt>) =>
+      stepPanelNeedsOf(stepPanelContent({ ...revealing, interrupt: { ...interrupt, ...over } }));
+    expect(needs({})).toMatchObject({ card: true, named: false });
+    expect(needs({ costWarning: "You would not pay." }).card).toBe(false);
+    expect(needs({ seat: "Hulk" }).named).toBe(true);
+  });
+
   it("answers one interrupt at once, with a way to let it resolve", () => {
     const content = stepPanelContent({ ...facts, interrupt });
     expect(content.choices).toEqual([]);

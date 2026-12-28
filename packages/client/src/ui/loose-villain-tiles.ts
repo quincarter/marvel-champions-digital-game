@@ -8,6 +8,7 @@ import type { InstanceId } from "@mc/engine";
 import { t } from "../i18n/translate.js";
 import { accent, border, ink, typeRole } from "../tokens.js";
 import type { Rect } from "../view/layout.js";
+import { TILE_PICTURED } from "../view/loose-villain-panel-layout.js";
 import type { StepAttack, StepTile } from "../view/loose-villain-panel-model.js";
 import { tag, tagWidth } from "./villain-rail-panel.js";
 import { textStyle } from "./theme.js";
@@ -16,8 +17,6 @@ import { CAPTION_FLOOR, fitText } from "./widgets.js";
 const CARD_RATIO = 0.716;
 /** A tile lower than this holds one line of name and one of facts. */
 const THIN = 56;
-/** Narrower than this a tile's words need all of it, and its picture is left out. */
-const PICTURED = 104;
 const TAG_ROW = 22;
 
 /** Draws a card's picture in `rect`, with its presses. */
@@ -69,7 +68,7 @@ export function drawStepTile(
   const color = answer.words;
   const thin = rect.height < THIN;
   const PAD = thin ? 3 : 6;
-  const pictured = rect.width >= PICTURED;
+  const pictured = rect.width >= TILE_PICTURED;
   const height = rect.height - PAD * 2;
   const width = Math.min(height * CARD_RATIO, rect.width * 0.42);
   const card: Rect = { x: rect.x + PAD, y: rect.y + PAD, width, height: width / CARD_RATIO };
