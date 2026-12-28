@@ -2121,6 +2121,7 @@ export const en = {
   "villain.steps.take": "Take {n} damage",
   "villain.steps.takeShort": "{n} damage",
   "villain.steps.takeOther": "{name} takes {n} damage",
+  "villain.steps.drawHead": "Draw",
   "villain.steps.logTimes": "{line} ×{n}",
   "villain.steps.rowTook": "{enemy} attacked {target}: {n} damage taken.",
   "villain.steps.rowNoDamage": "{enemy} attacked {target}: no damage.",

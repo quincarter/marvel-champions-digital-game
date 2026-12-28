@@ -2573,7 +2573,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const steps = stepsAsk && docking === "band";
     // An upright phone's foot opens for the answers with their cards.
     const stamped =
-      stepsAsk && pausedInline.some((option) => preventionAmountOf(game, gameDeps(), option)) && costWarning === null;
+      stepsAsk &&
+      pausedInline.some((option) => (preventionAmountOf(game, gameDeps(), option)?.prevented ?? 0) > 0) &&
+      costWarning === null;
     const openGrow =
       width < height && width < 600
         ? dockGrowFor(viewport, askingDockHeight(pausedInline?.length ?? 0, stamped, height))

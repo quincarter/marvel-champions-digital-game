@@ -256,12 +256,10 @@ export interface WalkthroughBeat {
   readonly friendlyHurt?: true;
   /** The character this beat's damage was put on (`damageDealt`, `damagePlaced`), so a recap knows who was hurt. */
   readonly hurt?: InstanceId;
-  /** What this beat says its target took (`damageDealt`), or that damage to it was stopped (`damagePrevented`, 0). */
-  readonly taken?: {
-    readonly targetInstanceId: InstanceId;
-    readonly amount: number;
-    readonly sourceInstanceId: InstanceId | null;
-  };
+  /** The damage this beat says was taken (`damageDealt`). */
+  readonly dealt?: number;
+  /** On an `attackResolved` beat, what its hit's own damage came to once dealt with; absent where nothing says. */
+  readonly took?: number;
   /** The boost card this beat turned faceup (`boostCardFlipped`), so the reveal can stop on one with a Boost ability (#1342). */
   readonly boostInstanceId?: InstanceId;
   /** The seat the event is attributable to (its `playerId` / `controllerId`), or null when none is. */
@@ -450,8 +448,60 @@ export interface Walkthrough {
    * mid-attack; the boosts and the resolution arrive in a later command).
    */
   readonly activation: ActivationBeat | null;
+  /** The attack's hit whose damage is still on its way, across commands (`followHit`). */
+  readonly hit?: PendingHit | null;
   /** The table at moments of the phase, oldest first (`WalkthroughTable`); empty when the host sent none. */
   readonly tables: readonly WalkthroughTable[];
+}
+
+/** An attack's own damage between its `attackResolved` and the end of the frame that deals it. */
+interface PendingHit {
+  readonly beatId: string;
+  readonly enemyInstanceId: InstanceId;
+  readonly targetInstanceId: InstanceId;
+  /** The frame that deals it: the first event frame pushed after `attackResolved`. */
+  readonly frameId: FrameId | null;
+  readonly dealt: number | null;
+  readonly prevented: boolean;
+  /** Its own `dealDamage` was announced: one hit on one character, not shares that someone assigns. */
+  readonly confirmed: boolean;
+}
+
+/**
+ * The hit after `event`, and what it came to once its frame closes: the damage that frame dealt, or 0 where it dealt
+ * none and damage to the character was prevented. Damage dealt later in the step is another frame's. Indirect or divided
+ * damage, or anything not told apart, says nothing, and the hit keeps its own words.
+ */
+function followHit(
+  hit: PendingHit,
+  event: GameEvent,
+): { readonly hit: PendingHit | null; readonly took: number | null } {
+  const still = { hit, took: null };
+  if (event.type === "framePushed") {
+    if (hit.frameId === null)
+      return event.frame === "event" ? { hit: { ...hit, frameId: event.frameId }, took: null } : still;
+    // Effects pushed over the attack's first event before any damage of its own: indirect or divided damage, whose
+    // shares someone assigns. The hit keeps its own words.
+    return !hit.confirmed && event.frame === "effects" ? { hit: null, took: null } : still;
+  }
+  if (event.type === "triggerEvent") {
+    const inner = event.event;
+    const own =
+      inner.kind === "dealDamage" &&
+      inner.fromAttack === true &&
+      inner.sourceInstanceId === hit.enemyInstanceId &&
+      inner.targetInstanceId === hit.targetInstanceId;
+    return own ? { hit: { ...hit, confirmed: true }, took: null } : still;
+  }
+  if (event.type === "damageDealt" && hit.frameId !== null && event.frameId === hit.frameId)
+    return { hit: { ...hit, dealt: (hit.dealt ?? 0) + event.amount }, took: null };
+  if (event.type === "damagePrevented" && event.targetInstanceId === hit.targetInstanceId)
+    return { hit: { ...hit, prevented: true }, took: null };
+  if (event.type === "framePopped" && event.frameId === hit.frameId) {
+    const took = hit.confirmed ? (hit.dealt ?? (hit.prevented ? 0 : null)) : null;
+    return { hit: null, took };
+  }
+  return still;
 }
 
 /**
@@ -509,6 +559,7 @@ export function appendWalkthrough(
   let nextBeatId = working.nextBeatId;
   let complete = working.complete;
   let activation = working.activation;
+  let hit = working.hit ?? null;
   /** Set when an event starts an activation, and stamped on the next beat pushed (an event with no wording pushes none). */
   let startsActivation = false;
   let dealt = [...working.encounter.dealt];
@@ -594,15 +645,7 @@ export function appendWalkthrough(
       ...((event?.type === "damageDealt" || event?.type === "damagePlaced") && event.amount > 0
         ? { hurt: event.targetInstanceId }
         : {}),
-      ...(event?.type === "damageDealt" || event?.type === "damagePrevented"
-        ? {
-            taken: {
-              targetInstanceId: event.targetInstanceId,
-              amount: event.type === "damageDealt" ? event.amount : 0,
-              sourceInstanceId: event.type === "damageDealt" ? event.sourceInstanceId : null,
-            },
-          }
-        : {}),
+      ...(event?.type === "damageDealt" ? { dealt: event.amount } : {}),
       ...(event?.type === "boostCardFlipped" ? { boostInstanceId: event.instanceId } : {}),
       ...(event?.type === "encounterCardRevealed" && event.inPlay ? { inPlay: true as const } : {}),
       ...(event?.type === "activeVillainChanged"
@@ -658,6 +701,7 @@ export function appendWalkthrough(
         complete = false;
         pausedAt = null;
         activation = null;
+        hit = null;
         dealt = [];
         revealed = [];
         surged = [];
@@ -675,6 +719,13 @@ export function appendWalkthrough(
     }
 
     if (!inPhase()) continue;
+    if (hit) {
+      const followed = followHit(hit, event);
+      const { beatId } = hit;
+      hit = followed.hit;
+      const { took } = followed;
+      if (took !== null) beats = beats.map((step) => step.map((b) => (b.id === beatId ? { ...b, took } : b)));
+    }
     noteTable(at);
     floats.push(...(floating.get(at) ?? []));
 
@@ -759,6 +810,8 @@ export function appendWalkthrough(
           const boosts = [{ instanceId: event.instanceId, boostIcons: event.boostIcons, cancelled: null }];
           const seat = revealed.at(-1)?.playerId ?? state.firstPlayerId;
           const started = effectAttackOf(events, at, stateAt.get(at) ?? state, event.enemyInstanceId, seat);
+          // An enemy attacking another enemy is no activation against anyone: nothing is begun for it.
+          if (started === "enemyOnEnemy") break;
           activation = started
             ? { kind: "attack", ...started, enemyInstanceId: event.enemyInstanceId, boosts, resolved: null }
             : {
@@ -908,6 +961,17 @@ export function appendWalkthrough(
       const cards = inPhase() ? cardMentionsOf(text, state, events, at) : [];
       push(text, null, event, cards, isFriendlyHurt(events, at, state, activation));
       startsActivation = false;
+      if (event.type === "attackResolved" && event.damageDealt > 0) {
+        hit = {
+          beatId: `beat-${nextBeatId - 1}`,
+          enemyInstanceId: event.enemyInstanceId,
+          targetInstanceId: event.damageTo ?? event.targetInstanceId,
+          frameId: null,
+          dealt: null,
+          prevented: false,
+          confirmed: false,
+        };
+      }
     }
   }
 
@@ -933,6 +997,7 @@ export function appendWalkthrough(
     pausedAt: complete ? null : pausedAt,
     complete,
     nextBeatId,
+    hit,
     surgeDealt: surgeDealt.slice(-40),
     dealtBefore: dealtBefore.slice(-40),
     activation,
@@ -943,16 +1008,20 @@ export function appendWalkthrough(
  * Whether the effect-started activation a boost card just began is an attack, and on whom: by how it resolves later in
  * these events, else by its procedure still on the stack. Null: a scheme, or nothing says yet.
  */
-function effectAttackOf(
+export function effectAttackOf(
   events: readonly GameEvent[],
   at: number,
   state: GameState,
   enemy: InstanceId,
   revealingSeat: PlayerId,
-): Pick<Extract<ActivationBeat, { kind: "attack" }>, "attackedPlayerId" | "defender"> | null {
+): Pick<Extract<ActivationBeat, { kind: "attack" }>, "attackedPlayerId" | "defender"> | "enemyOnEnemy" | null {
   const frame = state.stack
     .filter((f) => (f.kind === "enemyAttack" || f.kind === "enemyScheme") && f.enemyInstanceId === enemy)
     .at(-1);
+  const onEnemy = events.some(
+    (e) => e.type === "triggerEvent" && e.event.kind === "enemyAttacksEnemy" && e.event.attackerInstanceId === enemy,
+  );
+  if (onEnemy || (frame?.kind === "enemyAttack" && frame.versusEnemy)) return "enemyOnEnemy";
   const attack = frame?.kind === "enemyAttack" ? frame : null;
   const end = events
     .slice(at + 1)
@@ -963,8 +1032,10 @@ function effectAttackOf(
       ? state.players.find((seat) => seat.identity.instanceId === end.targetInstanceId)?.playerId
       : undefined;
   const declared = attack?.basicDefense ? attack.defenderInstanceId : null;
+  // A defender's player is not the one attacked: with one declared, the revealing seat says who was.
+  const defended = events.some((e) => e.type === "defenderDeclared" && e.attackInstanceId === enemy);
   return {
-    attackedPlayerId: attack?.targetPlayerId ?? hit ?? revealingSeat,
+    attackedPlayerId: attack?.attackedPlayerId ?? (defended ? revealingSeat : (hit ?? revealingSeat)),
     defender: declared ? { instanceId: declared, declined: false } : null,
   };
 }
