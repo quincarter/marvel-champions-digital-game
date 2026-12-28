@@ -19,6 +19,12 @@ const STEP_VALUE = 84;
 /** The stepper's buttons and the least its value may be, where the progress count shares its row. */
 const SHARED_STEP = hit.target;
 const SHARED_VALUE = 36;
+/** A compact box's edge, and the height of a count on a row of its own, which nothing presses. */
+const COMPACT_EDGE = 4;
+const COUNT_ROW = 28;
+/** The least width of a choice that stands beside the count, and of a button wide enough to take its own row. */
+const CHOICE_BESIDE = 96;
+const STACK_FROM = 200;
 /** From this width the box is a row: the words on the left, the progress and the buttons on the right. */
 const ROW_WIDTH = 600;
 
@@ -34,6 +40,13 @@ export interface PromptBoxParts {
   readonly progress?: number;
   /** The wanted width of each button at the foot, left to right. */
   readonly buttons: readonly number[];
+  /** What the count and the buttons can do with, taken before the count gets a row of its own. */
+  readonly least?: { readonly progress: number; readonly buttons: readonly number[] };
+  /**
+   * A box that may not grow closes up: less room round its parts and a lower count row. With `title` the count, `progress`
+   * wide, stands beside the title instead.
+   */
+  readonly compact?: { readonly title?: boolean };
 }
 
 export interface PromptBoxLayout {
@@ -45,6 +58,8 @@ export interface PromptBoxLayout {
   readonly notes: readonly Rect[];
   readonly progress: Rect | null;
   readonly buttons: readonly Rect[];
+  /** The count and the buttons took their least widths (`PromptBoxParts.least`). */
+  readonly tight: boolean;
 }
 
 const sum = (widths: readonly number[]): number =>
@@ -62,6 +77,13 @@ export const promptWordsWidth = (width: number, progress: number, buttons: reado
   width - PAD * 2 - rowSide(width, progress, buttons);
 
 /**
+ * `spreadBox` for a question drawn again while it stands: one that has spread stays spread, so a shorter or later answer
+ * never moves it back under the pointer.
+ */
+export const spreadHeld = (box: PromptRect, height: number, spread: boolean): Rect | null =>
+  spreadBox(box, spread ? Infinity : height);
+
+/**
  * The box a question moves to when `height`, what it needs in `box`, is more than it has: as wide as the box may
  * spread (`PromptRect.reach`), on the same bottom edge and only as tall as its words. Null when the box stays. Only for
  * a question that does not use the hand (a choice, a target), which the wider box lies over.
@@ -74,49 +96,67 @@ export function spreadBox(box: PromptRect, height: number): Rect | null {
 
 export function promptBoxLayout(box: Rect, parts: PromptBoxParts): PromptBoxLayout {
   const isRow = box.width >= ROW_WIDTH;
-  const inner = promptWordsWidth(box.width, parts.progress ?? 0, parts.buttons);
   const full = box.width - PAD * 2;
   const count = parts.options?.count ?? 0;
   const note = parts.options?.note ?? 0;
+  const onTitle = parts.compact?.title === true;
+  const edge = parts.compact ? COMPACT_EDGE : EDGE;
+  let progress = parts.progress ?? 0;
+  let wantedButtons = parts.buttons;
+  const inner = promptWordsWidth(box.width, onTitle ? 0 : progress, wantedButtons);
+  const crowds = (): boolean =>
+    !isRow && !onTitle && progress > 0 && wantedButtons.length > 0 && progress + GAP + sum(wantedButtons) > inner;
+  let tight = false;
+  if (parts.least && crowds() && parts.least.progress + GAP + sum(parts.least.buttons) <= inner) {
+    progress = parts.least.progress;
+    wantedButtons = parts.least.buttons;
+    tight = true;
+  }
   const columns =
     count > 0 ? Math.max(1, Math.min(count, Math.floor((inner + GAP) / (parts.options!.minWidth + GAP)))) : 0;
   const optionRows = columns > 0 ? Math.ceil(count / columns) : 0;
-  const optionRow = hit.target + note + GAP;
+  const optionRow = hit.target + note + (parts.compact ? LINE_GAP : GAP);
 
-  const gaps = GAP * Math.max(0, parts.buttons.length - 1);
-  const wanted = parts.buttons.reduce((sum, width) => sum + width, 0);
+  // A long label and the way out that do not fit side by side: the label takes the row above, whole.
+  const stacked = !isRow && wantedButtons.length === 2 && wantedButtons[0]! >= STACK_FROM && sum(wantedButtons) > full;
+  const footed = stacked ? wantedButtons.slice(1) : wantedButtons;
+  const gaps = GAP * Math.max(0, footed.length - 1);
+  const wanted = footed.reduce((sum, width) => sum + width, 0);
   const shrink = wanted > 0 ? Math.min(1, (full - gaps) / wanted) : 1;
-  const widths = parts.buttons.map((width) => Math.floor(width * shrink));
+  const widths = footed.map((width) => Math.floor(width * shrink));
   const buttonsWidth = widths.reduce((sum, width) => sum + width, 0) + gaps;
-  const progress = parts.progress ?? 0;
-  const crowded = !isRow && progress > 0 && buttonsWidth > 0 && progress + GAP + buttonsWidth > inner;
+  const crowded = !isRow && !onTitle && progress > 0 && buttonsWidth > 0 && progress + GAP + buttonsWidth > inner;
   // Where the count would need a row of its own and there is a stepper, it stands beside the stepper instead.
   const shares = crowded && parts.stepper === true && inner >= SHARED_STEP * 2 + SHARED_VALUE + progress + GAP * 3;
   const ownRow = crowded && !shares;
-  const foot = parts.buttons.length > 0 || progress > 0 ? hit.target : 0;
-  const footer = isRow ? 0 : foot + (ownRow ? hit.target : 0);
+  // Closing up, a single choice stands on the count's own row rather than on one of its own.
+  const beside = parts.compact !== undefined && ownRow && count === 1 && inner - progress - GAP >= CHOICE_BESIDE;
+  const countRow = beside ? hit.target + GAP : parts.compact ? COUNT_ROW : hit.target;
+  const foot = parts.buttons.length > 0 || (progress > 0 && !onTitle) ? hit.target : 0;
+  const footer = isRow ? 0 : foot + (ownRow ? countRow : 0) + (stacked ? hit.target + GAP : 0);
 
   const words = parts.lines.reduce((sum, height) => sum + height + LINE_GAP, 0);
   const content =
-    EDGE +
+    edge +
     parts.title +
     LINE_GAP +
     words +
     (parts.stepper ? hit.target + GAP : 0) +
-    optionRows * optionRow +
-    (footer > 0 ? LINE_GAP + footer : 0) +
-    EDGE;
-  const height = Math.max(box.height, Math.ceil(content), isRow ? foot + EDGE * 2 : 0);
+    (beside ? 0 : optionRows * optionRow) +
+    (footer > 0 ? (parts.compact ? 0 : LINE_GAP) + footer : 0) +
+    edge;
+  const height = Math.max(box.height, Math.ceil(content), isRow ? foot + edge * 2 : 0);
   const rect: Rect = { x: box.x, y: box.y + box.height - height, width: box.width, height };
 
   const left = rect.x + PAD;
-  let y = rect.y + EDGE;
+  let y = rect.y + edge;
   const row = (size: number, gap: number): Rect => {
     const placed = { x: left, y, width: inner, height: size };
     y += size + gap;
     return placed;
   };
-  const title = row(parts.title, LINE_GAP);
+  const titleRow = row(parts.title, LINE_GAP);
+  const title = onTitle ? { ...titleRow, width: inner - progress - GAP } : titleRow;
   const lines = parts.lines.map((size) => row(size, LINE_GAP));
 
   let stepper: PromptBoxLayout["stepper"] = null;
@@ -136,33 +176,52 @@ export function promptBoxLayout(box: Rect, parts: PromptBoxParts): PromptBoxLayo
   }
 
   const optionWidth = columns > 0 ? (inner - GAP * (columns - 1)) / columns : 0;
-  const options = Array.from({ length: count }, (_, index) => ({
-    x: left + (index % columns) * (optionWidth + GAP),
-    y: y + Math.floor(index / columns) * optionRow,
-    width: optionWidth,
-    height: hit.target,
-  }));
+  const footerTop = rect.y + rect.height - edge - hit.target;
+  const rowTop = footerTop - (stacked ? hit.target + GAP : 0);
+  const options = beside
+    ? [{ x: left + progress + GAP, y: rowTop - countRow, width: inner - progress - GAP, height: hit.target }]
+    : Array.from({ length: count }, (_, index) => ({
+        x: left + (index % columns) * (optionWidth + GAP),
+        y: y + Math.floor(index / columns) * optionRow,
+        width: optionWidth,
+        height: hit.target,
+      }));
   const notes = note > 0 ? options.map((option) => ({ ...option, y: option.y + option.height + 2, height: note })) : [];
 
-  const footerTop = rect.y + rect.height - EDGE - hit.target;
   let x = rect.x + rect.width - PAD - buttonsWidth;
-  const buttons = widths.map((width) => {
+  const inFoot = widths.map((width) => {
     const placed = { x, y: footerTop, width, height: hit.target };
     x += width + GAP;
     return placed;
   });
+  const buttons = stacked ? [{ x: left, y: rowTop, width: full, height: hit.target }, ...inFoot] : inFoot;
   const progressRect: Rect | null = shares
     ? { x: rect.x + rect.width - PAD - progress, y: stepperTop, width: progress, height: hit.target }
-    : progress > 0
-      ? {
-          x: isRow ? rect.x + rect.width - PAD - sum([progress, ...widths]) : left,
-          y: ownRow ? footerTop - hit.target : footerTop,
-          width: isRow ? progress : ownRow || buttonsWidth === 0 ? inner : inner - buttonsWidth - GAP,
-          height: hit.target,
-        }
-      : null;
+    : onTitle && progress > 0
+      ? { x: rect.x + rect.width - PAD - progress, y: titleRow.y, width: progress, height: titleRow.height }
+      : progress > 0
+        ? {
+            x: isRow ? rect.x + rect.width - PAD - sum([progress, ...widths]) : left,
+            // Beside the way out, not on the row a long label has taken above it.
+            y: ownRow ? rowTop - countRow : footerTop,
+            width: isRow || beside ? progress : ownRow || buttonsWidth === 0 ? inner : inner - buttonsWidth - GAP,
+            height: beside ? hit.target : ownRow ? countRow : hit.target,
+          }
+        : null;
 
-  return { rect, title, lines, stepper, options, notes, progress: progressRect, buttons };
+  return { rect, title, lines, stepper, options, notes, progress: progressRect, buttons, tight };
+}
+
+/**
+ * What a box closing up may say, from everything down to only what it must: each step leaves out one more `optional`
+ * rank, the lowest first. A line with no rank is in every step, and the order on screen never changes.
+ */
+export function lineSteps<T extends { readonly optional?: number }>(lines: readonly T[]): T[][] {
+  const ranks = [...new Set(lines.flatMap((line) => (line.optional === undefined ? [] : [line.optional])))];
+  ranks.sort((a, b) => a - b);
+  return [-Infinity, ...ranks].map((dropped) =>
+    lines.filter((line) => line.optional === undefined || line.optional > dropped),
+  );
 }
 
 /** The most pips a payment shows; a dearer or open-ended cost reads as its count alone. */

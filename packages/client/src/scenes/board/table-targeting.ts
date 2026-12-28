@@ -11,8 +11,8 @@ import type { PowerKind } from "../../view/attacker-choice.js";
 import { accent, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
 import { t } from "../../i18n/translate.js";
-import { rectsOverlap, type PromptRect, type Rect } from "../../view/layout.js";
-import { spreadBox } from "../../view/prompt-box-layout.js";
+import type { PromptRect, Rect } from "../../view/layout.js";
+import { spreadHeld } from "../../view/prompt-box-layout.js";
 import { cutToFit, dimRects, tableTargetWords } from "../../view/table-targeting.js";
 import { HeldRoom, panelKey } from "../../view/pending-room.js";
 import { appSession } from "../../session.js";
@@ -21,7 +21,6 @@ import type { BoardDrawContext } from "./context.js";
 import { aimLabelWidth, buildAimLabel, paintAimArrow } from "./drag-aim.js";
 import { registerPickGlyph, registerPickMore } from "./pick-hints.js";
 import { drawPromptBox, measurePromptBox, type BoxPrompt } from "./prompt-box.js";
-import { focusKey } from "./selection.js";
 
 /** How far the light around a legal target reaches: its ring and the health plate hung under it. */
 const HOLE_MARGIN = 4;
@@ -40,8 +39,11 @@ export interface TableTargetMarks {
   debug(): object | null;
 }
 
-/** By scene: the box's held room, and whether the question under `key` was first put on the table or the panel. */
-const asked = new WeakMap<object, { readonly room: HeldRoom; key: string; onTable: boolean }>();
+/**
+ * By scene: the box's held room, and whether the question under `key` was first put on the table or the panel, and has
+ * spread from its corner.
+ */
+const asked = new WeakMap<object, { readonly room: HeldRoom; key: string; onTable: boolean; spread: boolean }>();
 
 /** Targeting ended: nothing about the last question is kept for the next. */
 export const forgetTableTargeting = (scene: object): void => void asked.delete(scene);
@@ -80,9 +82,10 @@ export function planTableTargeting(
   // Answers arriving redraw this: the surface chosen first stands, or the question would jump between the two.
   const key = JSON.stringify([panelKey(panel, appSession().store.state.version), question, box.width, cap]);
   let memo = asked.get(ctx.scene);
-  if (!memo) asked.set(ctx.scene, (memo = { room: new HeldRoom(), key: "", onTable: false }));
+  if (!memo) asked.set(ctx.scene, (memo = { room: new HeldRoom(), key: "", onTable: false, spread: false }));
   const chosen = memo.key === key ? memo.onTable : null;
   if (chosen === false) return null;
+  if (memo.key !== key) memo.spread = false;
   memo.key = key;
   const states = [null, ...panel.options, ...(panel.refusals ?? [])].map((entry) => entry?.instanceId ?? null);
   const tallest = Math.max(
@@ -92,7 +95,9 @@ export function planTableTargeting(
       return heightOf(words.title, [...words.lines, ...Array<string>(coming).fill(" ")]);
     }),
   );
-  box = spreadBox(corner, tallest) ?? corner;
+  const spread = spreadHeld(corner, tallest, memo.spread);
+  memo.spread = spread !== null;
+  box = spread ?? corner;
   let height = box.height;
   let pending = false;
   for (const state of states) {
@@ -162,11 +167,6 @@ export function drawTableTargeting(
   }
 
   const { rect } = drawPromptBox(ctx, plan.rect, plan.promptFor(active));
-  // A box spread over the hand's caption column takes its Sort button's stop with it.
-  const sort = focusKey({ kind: "handSort" });
-  const chip = ctx.frame.focusRects.get(sort);
-  if (chip && rectsOverlap(chip, rect)) ctx.frame.focusRects.delete(sort);
-
   for (const option of panel.options) {
     registerPickGlyph(ctx, option.instanceId, GLYPH_HEIGHT, ({ width, height }) => {
       const at = rectOf(option.instanceId);

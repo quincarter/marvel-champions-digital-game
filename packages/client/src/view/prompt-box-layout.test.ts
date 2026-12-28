@@ -5,6 +5,7 @@ import {
   promptBoxLayout,
   promptPips,
   spreadBox,
+  spreadHeld,
   type PromptBoxLayout,
   type PromptBoxParts,
 } from "./prompt-box-layout.js";
@@ -38,6 +39,8 @@ const CASES: Readonly<Record<string, PromptBoxParts>> = {
     progress: 90,
     buttons: [96, 96],
   },
+  "two long buttons": { title: 22, lines: [17], buttons: [200, 132] },
+  "a count beside the way out under a long button": { title: 22, lines: [17], progress: 90, buttons: [200, 132] },
   "who attacks": { title: 22, lines: [], options: { count: 3, minWidth: 130, note: 16 }, buttons: [96] },
   "many counts": { title: 22, lines: [], options: { count: 12, minWidth: 48, note: 0 }, buttons: [96] },
   "a title alone": { title: 44, lines: [], buttons: [96] },
@@ -125,5 +128,54 @@ describe("spreading the box over the hand", () => {
 
   it("goes as far as it may, on the same bottom edge, once it does not", () => {
     expect(spreadBox(box, 181)).toEqual({ x: 400, y: 900, width: 1040, height: 0 });
+  });
+});
+
+describe("a question drawn again while it stands", () => {
+  const corner = { x: 1200, y: 700, width: 240, height: 160, reach: 300 };
+
+  it("spreads once an answer is taller than the corner", () => {
+    expect(spreadHeld(corner, 160, false)).toBeNull();
+    expect(spreadHeld(corner, 200, false)).toMatchObject({ x: 300, width: 1140 });
+  });
+
+  it("stays spread when the next answer would have fitted the corner", () => {
+    expect(spreadHeld(corner, 90, true)).toEqual(spreadBox(corner, 200));
+  });
+});
+
+describe("a box that closes up", () => {
+  const corner = { x: 1060, y: 582, width: 220, height: 138 };
+  const parts = {
+    title: 24,
+    lines: [],
+    options: { count: 1, minWidth: 96, note: 0 },
+    progress: 130,
+    buttons: [96, 132],
+  };
+
+  it("holds a title with its count, one choice and the buttons in a short corner", () => {
+    const box = promptBoxLayout(corner, { ...parts, progress: 55, compact: { title: true } });
+    expect(box.rect).toEqual(corner);
+    expect(box.progress!.y).toBe(box.title.y);
+    expect(box.title.x + box.title.width).toBeLessThanOrEqual(box.progress!.x);
+    for (const button of [...box.options, ...box.buttons]) expect(button.height).toBeGreaterThanOrEqual(44);
+    const lowest = box.options[0]!.y + box.options[0]!.height;
+    expect(box.buttons[0]!.y).toBeGreaterThanOrEqual(lowest);
+  });
+
+  it("gives the count a lower row of its own", () => {
+    const tall = { ...corner, height: 162 };
+    expect(promptBoxLayout(tall, { ...parts, compact: {} }).rect).toEqual(tall);
+    expect(promptBoxLayout(tall, parts).rect.height).toBeGreaterThan(162);
+  });
+
+  it("takes narrower buttons and count before the count leaves their row", () => {
+    const wide = { x: 0, y: 500, width: 340, height: 100 };
+    const asked = { title: 24, lines: [], progress: 143, buttons: [96, 132] };
+    const box = promptBoxLayout(wide, { ...asked, least: { progress: 113, buttons: [80, 104] } });
+    expect(box.tight).toBe(true);
+    expect(box.progress!.y).toBe(box.buttons[0]!.y);
+    expect(box.progress!.x + 113).toBeLessThanOrEqual(box.buttons[0]!.x);
   });
 });

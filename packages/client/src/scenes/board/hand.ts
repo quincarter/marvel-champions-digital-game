@@ -27,7 +27,7 @@ import { handRow, type HandRowLayout } from "../../view/hand-row.js";
 import { handSink, looseFan, tagLie } from "../../view/loose-hand.js";
 import { clipFan, drawFan } from "./loose/hand-fan.js";
 import type { VillainHandTagKind } from "../../view/villain-hand-tags.js";
-import type { PromptRect, Rect } from "../../view/layout.js";
+import { rectsOverlap, type PromptRect, type Rect } from "../../view/layout.js";
 import { paysOnTable, type PayRoom } from "../../view/pay-on-table.js";
 import { BAR_ROW } from "../../view/payment-bar-layout.js";
 import {
@@ -107,15 +107,14 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel, p
   if (!later.ask) return;
   // A box of the layout's own is drawn over the hand's cards: a long question may spread over them.
   later.ask();
-  // A target's box is drawn after the table and may spread over the hand, which only its own drawer knows.
-  const targeting = ctx.controller.selection.kind === "targeting" && prompt?.reach !== undefined;
-  // What it covers whole is no stop for the keyboard or a pad until it closes.
+  // What the box lies over is no stop for the keyboard or a pad until it closes. A target's box is drawn after the
+  // table, at the rect it has claimed here.
   const box = ctx.frame.promptBox;
   const sort = focusKey({ kind: "handSort" });
   const at = ctx.frame.focusRects.get(sort);
-  if (box && at && covers(box, at)) ctx.frame.focusRects.delete(sort);
+  if (box && at && rectsOverlap(box, at)) ctx.frame.focusRects.delete(sort);
   // Key glyphs are drawn over everything, so one the box lies over is not drawn at all.
-  later.zonesHint?.(targeting ? rect : box);
+  later.zonesHint?.(box);
 }
 
 /** What the hand's zone leaves to be drawn once its cards are, where the layout has a prompt box. */

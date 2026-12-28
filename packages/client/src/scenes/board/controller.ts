@@ -132,7 +132,8 @@ import {
   type UsableAbilityAction,
 } from "../../view/highlights.js";
 import { readyEntries } from "../../view/pending-targets.js";
-import { cardName, seatIdentityName } from "../../view/names.js";
+import { seatIdentityName } from "../../view/names.js";
+import { cardName } from "../../view/names-shown.js";
 import { thwartStatOptions, type ThwartStatOption } from "../../view/thwart-stat-choice.js";
 import {
   allianceHelpersOf,
@@ -252,6 +253,8 @@ export interface BoardControllerHost {
   /** How many mode-bar buttons the last draw made focus stops, and whether the bar has a Cancel; pressing one. */
   barStops?(): { readonly count: number; readonly cancel: boolean };
   pressBarStop?(index: number): void;
+  /** True for a card of the hand a question's box has spread over. */
+  underPromptBox?(id: InstanceId): boolean;
   /** True while the top bar's music note is drawn (a stop at the end of the idle route), and what Enter on it does. */
   hasMusicStop?(): boolean;
   openMusic?(): void;
@@ -611,7 +614,11 @@ export class BoardController {
     // The mode bar's own buttons (Pay, Play it, a form) come after the cards and before the way out, so a pad can reach
     // and press every one of them (`board/bar-stops.ts`).
     const bar = this.#host.barStops?.() ?? { count: 0, cancel: false };
-    return withBarStops(route, bar);
+    const under = (target: FocusTarget) => target.kind === "card" && this.#host.underPromptBox?.(target.instanceId);
+    return withBarStops(
+      route.filter((target) => !under(target)),
+      bar,
+    );
   }
 
   #routeOf(alsoTiled?: (id: InstanceId) => boolean): readonly FocusTarget[] {

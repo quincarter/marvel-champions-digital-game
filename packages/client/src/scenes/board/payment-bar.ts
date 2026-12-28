@@ -8,8 +8,14 @@ import { textStyle } from "../../ui/theme.js";
 import { fitText, fitWrapped, McButton } from "../../ui/widgets.js";
 import type { Rect } from "../../view/layout.js";
 import { BAR_ROW, paymentBarLayout } from "../../view/payment-bar-layout.js";
-import { ICON_ROOM, iconSpots, owedProse, type OwedResource } from "../../view/owed-resources-text.js";
-import { resourceCount, type PaymentView } from "../../view/payment-model.js";
+import { ICON_ROOM, iconSpots, type OwedResource } from "../../view/owed-resources-text.js";
+import {
+  closedPaymentBoxLines,
+  paymentBoxLines,
+  stillNeeds,
+  type PaymentBoxLine,
+} from "../../view/payment-box-lines.js";
+import type { PaymentView } from "../../view/payment-model.js";
 import { resourceGlyph, resourceGlyphSpec } from "../../view/resource-glyphs.js";
 import type { BoardDrawContext } from "./context.js";
 import { addBarButton, addBarCancel } from "./bar-stops.js";
@@ -183,8 +189,8 @@ export function drawPaymentBar(ctx: BoardDrawContext, rect: Rect, payment: Payme
 
 /** What follows the headline: the price, the instruction, what is still owed and what a counter cost leaves. */
 function whatToSpend(payment: PaymentView): string {
-  const owed = owedProse(payment.outstanding, ({ type, count }) => resourceCount(count, type));
-  const outstanding = owed ? ` ${t("board.bar.stillNeeds", { what: owed })}` : "";
+  const owed = stillNeeds(payment);
+  const outstanding = owed ? ` ${owed}` : "";
   // The price note comes before the instruction: a denominator that isn't the number printed on the card is
   // the first thing a player will question, and "tap cards to spend" can wait behind the answer.
   const note = payment.priceNote ? ` ${payment.priceNote}.` : "";
@@ -206,21 +212,18 @@ function drawPaymentBox(ctx: BoardDrawContext, box: Rect, payment: PaymentView):
     reason,
     onClick: () => controller.stepX(by),
   });
-  const notes = [
-    payment.overpaidNote ? `${payment.overpaidNote}.` : null,
-    payment.lockedNote ? `${payment.lockedNote}.` : null,
-    ...payment.helperLines.map((line) => `${line}.`),
-    ctx.smallScreen ? payment.orderNote : null,
-  ].filter((text): text is string => text !== null);
+  const boxLine = ({ text, optional, owed }: PaymentBoxLine) => ({
+    text,
+    ...(optional === undefined ? {} : { optional }),
+    ...(owed
+      ? { drawn: (line: Phaser.GameObjects.Text) => drawOwedIcons(scene, line, payment.outstanding, inkHex) }
+      : {}),
+  });
   drawPromptBox(ctx, box, {
     title: payment.headline,
-    lines: [
-      {
-        text: whatToSpend(payment).trim(),
-        drawn: (line) => drawOwedIcons(scene, line, payment.outstanding, inkHex),
-      },
-      ...notes.map((text) => ({ text })),
-    ],
+    compacts: true,
+    lines: paymentBoxLines(payment, whatToSpend(payment).trim(), ctx.smallScreen).map(boxLine),
+    closedLines: closedPaymentBoxLines(payment, ctx.smallScreen).map(boxLine),
     ...(picker
       ? {
           stepper: {
@@ -241,7 +244,10 @@ function drawPaymentBox(ctx: BoardDrawContext, box: Rect, payment: PaymentView):
       );
       return {
         button: {
-          label: t(active ? "board.bar.using" : "board.bar.use", { option: option.label }),
+          label: t(active ? "board.bar.usingSized" : "board.bar.useSized", {
+            option: option.label,
+            n: option.amount,
+          }),
           selected: active,
           onClick: () => controller.toggleCostReduction(option),
         },

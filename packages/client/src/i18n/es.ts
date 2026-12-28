@@ -3170,6 +3170,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "board.bar.paying": "PAGANDO {paid} / {required}",
   "board.bar.use": "Usar {option}",
   "board.bar.using": "Usando {option}",
+  "board.bar.useSized": "Usar {option} (−{n})",
+  "board.bar.usingSized": "Usando {option} (−{n})",
   "board.bar.xMin": "X es al menos {min}",
   "board.bar.xMax": "No puedes pagar más de X = {max}",
   "board.bar.stillNeeds": "Falta por pagar: {what}.",

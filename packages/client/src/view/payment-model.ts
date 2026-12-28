@@ -44,7 +44,8 @@ import {
 import { costReductionOptionsFor, costReductionTotal, type CostReductionOption } from "./cost-reduction-model.js";
 import { actionAbilityCost } from "./cost-choice-model.js";
 import { costHelpLines } from "./cost-help-model.js";
-import { cardName, faceUpName } from "./names.js";
+import { faceUpName } from "./names.js";
+import { cardName, nameShown } from "./names-shown.js";
 import { nextPickSet } from "./pick-sets.js";
 import { judgePayment, paymentContext, type PaymentVerdict } from "./payment-verdict.js";
 import { notForReason } from "./resource-limit.js";
@@ -1323,7 +1324,8 @@ function priceNoteFor(state: GameState, playerId: PlayerId, subject: InstanceId,
   const names: string[] = [];
   for (const { sourceInstanceId } of price.contributions) {
     if (sourceInstanceId === subject) continue;
-    const name = faceUpName(state, sourceInstanceId);
+    const faceUp = faceUpName(state, sourceInstanceId);
+    const name = faceUp && nameShown(state, sourceInstanceId, faceUp);
     if (name && !names.includes(name)) names.push(name);
   }
   const why = names.length > 0 ? `${names.join(", ")}: ` : "";
