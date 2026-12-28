@@ -8,7 +8,8 @@
 import type Phaser from "phaser";
 import type { InstanceId } from "@mc/engine";
 import { prefersLessMotion } from "../../../components/campaign/shared/entrance.controller.js";
-import { t, tPlural } from "../../../i18n/translate.js";
+import { t } from "../../../i18n/translate.js";
+import { readyOfWords, readyWords } from "../../../view/ready-count.js";
 import { appSession } from "../../../session.js";
 import { signal, surface, typeRole } from "../../../tokens.js";
 import { bindDragSurface } from "../../../ui/hold-target.js";
@@ -296,26 +297,31 @@ function stripStop(ctx: BoardDrawContext, key: string, at: Rect, press: Rect, ac
 const headingStop = (ctx: BoardDrawContext, group: StackGroup, at: Rect, press: Rect, sheet: () => void): void =>
   stripStop(ctx, `${isPlayGroup(group) ? "playGroup" : "group"}:${group}`, at, press, sheet);
 
-const readyWords = (ready: number): string => `${ready} ${tPlural("board.playArea.ready", ready)}`;
-
 /**
- * The ready count on a heading read upward: past its name where both fit along it, and as a number at the head where
- * the heading only has room for the count.
+ * The ready count on a heading read upward: "N ready" past its name where both fit along it, else "4/5 ready" in the
+ * name's place where that does, else nothing. A heading cut down to its count has no room for the word.
  */
-function readyBeside(scene: Phaser.Scene, rect: Rect, name: Phaser.GameObjects.Text, ready: number): void {
+function readyBeside(
+  scene: Phaser.Scene,
+  rect: Rect,
+  name: Phaser.GameObjects.Text,
+  ready: number,
+  total: string | undefined,
+): void {
+  if (name.angle === 0) return;
   const style = { ...textStyle(typeRole.label, signal.caution.hex), fontStyle: "bold" };
   const cx = rect.x + rect.width / 2;
   const cy = rect.y + rect.height / 2;
-  if (name.angle === 0) {
-    name.setY(cy - 8);
-    scene.add.text(cx, cy + 8, String(ready), style).setOrigin(0.5);
+  const room = rect.height - 8;
+  const said = scene.add.text(cx, cy, readyWords(ready), style).setOrigin(0.5).setAngle(-90);
+  if (name.width + said.width + 6 <= room) {
+    name.setY(cy + (said.width + 6) / 2);
+    said.setY(cy - (name.width + 6) / 2);
     return;
   }
-  const said = scene.add.text(cx, cy, readyWords(ready), style).setOrigin(0.5).setAngle(-90);
-  if (name.width + said.width + 6 > rect.height - 8) said.setText(String(ready));
-  if (name.width + said.width + 6 > rect.height - 8) return void said.destroy();
-  name.setY(cy + (said.width + 6) / 2);
-  said.setY(cy - (name.width + 6) / 2);
+  if (total !== undefined) said.setText(readyOfWords(ready, Number(total)));
+  if (total !== undefined && said.width <= room) name.setVisible(false);
+  else said.destroy();
 }
 
 /** The same read from the foot up, beside the cards. */
@@ -334,7 +340,7 @@ function drawHeadingBeside(ctx: BoardDrawContext, rect: Rect, { group, heading, 
   // Too low for the words: the count says it, rather than a word cut off.
   const count = /^\d+/.exec(heading.words)?.[0];
   if (count && words.text !== heading.words) words.setText(count).setAngle(0);
-  if (heading.ready !== undefined) readyBeside(scene, rect, words, heading.ready);
+  if (heading.ready !== undefined) readyBeside(scene, rect, words, heading.ready, /(\d+)$/.exec(heading.words)?.[1]);
   headingStop(ctx, group, rect, { ...rect, x: rect.x - 8, width: rect.width + 12 }, sheet);
   const box = scene.add.container(0, 0, scene.children.list.slice(from));
   groupMotionOf(ctx.stacks).put(`heading:${group}`, { rect: { ...rect, height: HEADING, width: 1 }, angle: 0 }, box);
@@ -363,17 +369,23 @@ function drawHeading(ctx: BoardDrawContext, rect: Rect, { group, heading, sheet 
     .setShadow(0, 1, "#000000", 3);
   fitText(words, room, typeRole.label.size);
   let wide = words.width;
-  const after = (text: string, color: number): void => {
-    if (room - wide <= 40) return;
+  const after = (text: string, color: number): Phaser.GameObjects.Text => {
     const note = scene.add
       .text(rect.x + 8 + wide, middle, text, bold(color))
       .setOrigin(0, 0.5)
       .setShadow(0, 1, "#000000", 3);
-    fitText(note, room - wide - 6, typeRole.label.size);
     wide += note.width + 6;
+    return note;
   };
-  if (heading.ready !== undefined) after(readyWords(heading.ready), signal.caution.hex);
-  if (heading.note) after(heading.note, ATTACK_INK);
+  if (heading.ready !== undefined) {
+    // Whole or not at all: a cut-off ready count says nothing.
+    const said = after(readyWords(heading.ready), signal.caution.hex);
+    if (wide > room) {
+      wide -= said.width + 6;
+      said.destroy();
+    }
+  }
+  if (heading.note && room - wide > 40) fitText(after(heading.note, ATTACK_INK), room - wide, typeRole.label.size);
   const tall = { y: rect.y - (HEADING_PRESS - rect.height), height: HEADING_PRESS };
   const named: Rect = { ...rect, width: Math.min(room, wide + 6) };
   headingStop(ctx, group, named, { ...named, ...tall, width: Math.max(44, named.width) }, sheet);

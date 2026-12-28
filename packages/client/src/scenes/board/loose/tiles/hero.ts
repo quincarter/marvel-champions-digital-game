@@ -22,6 +22,7 @@ import type { BoardDrawContext } from "../../context.js";
 import { drawDealtPile } from "../../dealt-pile.js";
 import { drawTeamUpRing } from "../../team-up-badge.js";
 import { drawFormCards, drawPlayAreaSort, drawSeparateDecks } from "../../zones.js";
+import { readyCount } from "../../../../view/ready-count.js";
 import { drawCardGroup, drawGroupHeading } from "../card-group.js";
 import { playItem } from "../group-items.js";
 import { drawBarePile } from "../piles.js";
@@ -118,7 +119,7 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
         inSight: true,
         heading: {
           words: tPlural(GROUP_COUNTS[group], panels.length),
-          ready: panels.filter((panel) => !panel.exhausted).length,
+          ready: readyCount(panels),
           beside: group !== opened && area.height < HEADING + LEAST_CARD,
         },
         sheet: () => ctx.openPlaySheet?.(group),
