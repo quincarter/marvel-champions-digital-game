@@ -1,34 +1,26 @@
 import { describe, expect, it } from "vitest";
 import type { Rect } from "./layout.js";
-import { backToFront, closedStack, everyTile, openFan, stackLimits, Thumb, THUMB_STEP } from "./stack-fan.js";
+import { backToFront, closedStack, everyTile, openFan, Thumb, THUMB_STEP } from "./stack-fan.js";
 
 const area: Rect = { x: 13, y: 200, width: 230, height: 110 };
-const plain = stackLimits("plain", false);
-const numbered = stackLimits("numbered", false);
 const right = (rect: Rect): number => rect.x + rect.width;
 
 describe("closedStack", () => {
-  it("shows a part of every card, side by side and inside its place, whichever is in front", () => {
-    for (const limits of [plain, numbered])
+  it("fills its place with a part of every card, side by side, whichever is in front", () => {
+    for (const kind of ["plain", "numbered", "attached"] as const)
       for (const count of [2, 3, 4])
         for (let front = 0; front < count; front++) {
-          const cards = closedStack(area, count, front, limits)!;
+          const cards = closedStack(area, count, front, kind)!;
           expect(cards.map((card) => card.front).indexOf(true)).toBe(front);
-          expect(cards[0]!.rect.x).toBe(area.x);
-          cards.slice(1).forEach((card, at) => expect(card.rect.x).toBeGreaterThanOrEqual(right(cards[at]!.rect)));
-          expect(right(cards.at(-1)!.rect)).toBeLessThanOrEqual(right(area));
-          for (const card of cards) expect(card.rect.width).toBeGreaterThanOrEqual(limits.strip.least - 2);
+          expect(cards[0]!.shown.x).toBe(area.x);
+          cards.slice(1).forEach((card, at) => expect(card.shown.x).toBe(right(cards[at]!.shown)));
+          expect(right(cards.at(-1)!.shown)).toBe(right(area));
         }
   });
 
-  it("keeps its width when another card comes forward, so its neighbours stay put", () => {
-    const widths = [0, 1, 2, 3].map((front) => right(closedStack(area, 4, front, plain)!.at(-1)!.rect));
-    expect(new Set(widths).size).toBe(1);
-  });
-
-  it("gives up where a strip could no longer say its number", () => {
-    expect(closedStack({ ...area, width: 78 + 42 * 5 }, 6, 0, numbered)).not.toBeNull();
-    expect(closedStack({ ...area, width: 78 + 42 * 5 - 1 }, 6, 0, numbered)).toBeNull();
+  it("gives up where the front card would be no more than another strip", () => {
+    expect(closedStack({ ...area, width: 40 + 12 * 6 }, 7, 0, "plain")).not.toBeNull();
+    expect(closedStack({ ...area, width: 40 + 12 * 6 - 1 }, 7, 0, "plain")).toBeNull();
   });
 });
 

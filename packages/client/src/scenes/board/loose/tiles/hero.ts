@@ -53,7 +53,7 @@ const OWN_DECKS_LEAST = 64;
 const HEADING = 18;
 const LEAST_STACK = 34;
 /** The narrowest its cards stand side by side; under this they fold into a stack. */
-const GROUP_TILE: TileSize = { minWidth: 70, minHeight: LEAST_STACK, maxWidth: 130 };
+const GROUP_TILE: TileSize = { minWidth: 58, minHeight: LEAST_STACK, maxWidth: 400 };
 const RING_CLEAR = { top: 24, foot: 42 } as const;
 
 export function drawTileIdentity(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
@@ -222,12 +222,12 @@ function drawFoldedGroup(ctx: BoardDrawContext, rect: Rect, kind: PlayGroup, sta
   const area: Rect = { ...rect, y: rect.y + HEADING, height: rect.height - HEADING };
   const cards = stacks.map((stack): StackedCard => ({
     id: stack.front.instanceId,
-    paint: (stackCtx, at, strip) => {
-      if (!strip) return paintCopies(stack)(stackCtx, at);
+    paint: paintCopies(stack),
+    paintStrip: (stackCtx, at, shown) => {
       const { front, under } = stack;
       const usable = [front, ...under].some((panel) => usableNow(ctx, panel));
-      paintStrip(stackCtx, at, { id: front.instanceId, art: front.art, dark: stack.ready === 0, usable });
-      coverCopies(stackCtx, at, front, under);
+      paintStrip(stackCtx, at, shown, { id: front.instanceId, art: front.art, dark: stack.ready === 0, usable });
+      coverCopies(stackCtx, shown, front, under);
     },
   }));
   const tiles = tileRows(area, cards.length, GROUP_TILE, 1);
@@ -236,7 +236,7 @@ function drawFoldedGroup(ctx: BoardDrawContext, rect: Rect, kind: PlayGroup, sta
     (!drawStack(ctx, area, cards, { group: kind, kind: "plain", tiles }) && tiles.scrolls)
   )
     return drawGroupTile(ctx, rect, kind, t(GROUP_NAMES[kind]), stacks);
-  if (tiles.rows === 1 && !tiles.scrolls) cards.forEach((card, index) => card.paint(ctx, tiles.slots[index]!, false));
+  if (tiles.rows === 1 && !tiles.scrolls) cards.forEach((card, index) => card.paint(ctx, tiles.slots[index]!));
   drawHeading(ctx, head, kind, stacks);
 }
 
@@ -270,7 +270,10 @@ function drawRow(
     stacks.flatMap(({ front, under }) => [front, ...under]),
   );
   if (kind === "ally" && !asked) {
-    const cards = stacks.map((stack) => ({ id: stack.front.instanceId, paint: paintCopies(stack) }));
+    const cards = stacks.map((stack) => ({
+      id: stack.front.instanceId,
+      paint: paintCopies(stack),
+    }));
     if (drawStack(ctx, area, cards, { group: kind, kind: "numbered", tiles })) return;
   }
   const { slots } = tiles;

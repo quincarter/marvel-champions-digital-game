@@ -11,74 +11,61 @@ import { TILE_GAP, tilesAbreast } from "./tile-rows.js";
 export const THUMB_STEP = 35;
 /** Every card of a group moves at once, for this long. */
 export const FAN_MS = 380;
-/** On a phone a larger group opens the sheet: fanned out, its cards would show too little of themselves. */
-export const PHONE_FAN_MOST = 6;
-
-/** What a stack's cards must keep in sight: a number each (threat, health), or only that they are there. */
-export type StackKind = "numbered" | "plain";
+/** What the strips of a stack must keep in sight: a number each, that they are there, or that beside a villain. */
+export type StackKind = "numbered" | "plain" | "attached";
 
 export interface StackCard {
   /** Its place in the group. */
   readonly index: number;
   readonly rect: Rect;
   readonly front: boolean;
+  /** The part no other card covers. */
+  readonly shown: Rect;
 }
 
-export interface StackLimits {
-  /** The narrowest and widest the strip of a card behind the front one is. */
-  readonly strip: { readonly least: number; readonly most: number };
-  /** The narrowest the front card is. */
-  readonly front: number;
-}
+/** How wide a strip is, the share of the place all of them may take, and the least the front card is left with. */
+const STRIPS: Readonly<
+  Record<StackKind, { readonly least: number; readonly most: number; readonly share: number; readonly front: number }>
+> = {
+  numbered: { least: 38, most: 56, share: 0.62, front: 60 },
+  plain: { least: 12, most: 26, share: 0.5, front: 40 },
+  attached: { least: 9, most: 26, share: 0.5, front: 28 },
+};
 
-export function stackLimits(kind: StackKind, shortScreen: boolean): StackLimits {
-  if (kind === "numbered") return { strip: { least: 42, most: 58 }, front: 78 };
-  return shortScreen ? { strip: { least: 10, most: 30 }, front: 52 } : { strip: { least: 14, most: 30 }, front: 62 };
-}
-
-/** A strip stands this much lower and shorter than the front card, and this far from the card after it. */
+/** How far a strip goes on under the card that covers it, and how much lower at its top and foot it stands. */
+const TUCK = 12;
 const STEP_IN = 3;
-const STRIP_GAP = 2;
 
 const clampFront = (front: number, count: number): number => Math.max(0, Math.min(count - 1, front));
 
 /**
- * `count` cards as a closed stack that fills `area`, in the group's order from left to right; null where even the
- * narrowest strips leave the front card too little.
+ * `count` cards as a closed stack that fills `area`, in the group's order from left to right: the front card, and a
+ * strip of each other one. Null where even the narrowest strips leave the front card too little.
  */
-export function closedStack(
-  area: Rect,
-  count: number,
-  front: number,
-  limits: StackLimits,
-): readonly StackCard[] | null {
+export function closedStack(area: Rect, count: number, front: number, kind: StackKind): readonly StackCard[] | null {
   if (count < 2) return null;
   const behind = count - 1;
-  const { least, most } = limits.strip;
-  if (area.width - least * behind < limits.front) return null;
-  const wanted = Math.max(limits.front, Math.min(area.width * 0.6, area.height * 1.5));
-  const strip = Math.floor(Math.max(least, Math.min(most, (area.width - wanted) / behind)));
-  const frontWidth = Math.floor(Math.min(wanted, area.width - strip * behind));
+  const { least, most, share, front: leastFront } = STRIPS[kind];
+  const strip = Math.floor(Math.max(least, Math.min(most, (area.width * share) / behind)));
+  const frontWidth = area.width - strip * behind;
+  if (frontWidth < leastFront) return null;
   const at = clampFront(front, count);
   let x = area.x;
   return Array.from({ length: count }, (_unused, index): StackCard => {
     const left = x;
     if (index === at) {
       x += frontWidth;
-      return { index, rect: { ...area, x: left, width: frontWidth }, front: true };
+      const rect = { ...area, x: left, width: frontWidth };
+      return { index, rect, front: true, shown: rect };
     }
     x += strip;
-    const rect = {
-      x: index < at ? left : left + STRIP_GAP,
-      y: area.y + STEP_IN,
-      width: strip - STRIP_GAP,
-      height: area.height - STEP_IN * 2,
-    };
-    return { index, rect, front: false };
+    const shown: Rect = { x: left, y: area.y + STEP_IN, width: strip, height: area.height - STEP_IN * 2 };
+    const rect = { ...shown, x: index < at ? left : left - TUCK, width: strip + TUCK };
+    return { index, rect, front: false, shown };
   });
 }
 
-/** The order to draw a fan's cards in: the ones farthest from the front first, the front last. */
+/** The order to draw a stack's or a fan's cards in: the ones farthest from the front first, the front last. */
 export function backToFront(count: number, front: number): readonly number[] {
   const at = clampFront(front, count);
   return Array.from({ length: count }, (_unused, index) => index).sort(
@@ -87,8 +74,6 @@ export function backToFront(count: number, front: number): readonly number[] {
 }
 
 export interface FanCard extends StackCard {
-  /** The part no other card covers. */
-  readonly shown: Rect;
   /** How far it leans, in degrees, about its foot's middle. */
   readonly angle: number;
 }
