@@ -60,6 +60,21 @@ describe.each(SIZES)("the hand held large at %ix%i", (width, height) => {
   });
 });
 
+test.each(SIZES)("a card's own question keeps its picture, words and answers apart at %ix%i", (width, height) => {
+  const viewport = { x: 0, y: 0, width, height };
+  // A full table gives a phone held sideways less height than the taller panel asks for.
+  for (const inSight of [[], [{ x: 0, y: 0, width: width / 2, height: height * 0.76 }]]) {
+    const { panel, cards } = heldHand({ viewport, hero: null, piles: null, count: 6, inSight, roomy: true });
+    for (const card of cards) expect(rectsOverlap(card, panel)).toBe(false);
+    const at = heldButtons(panel, viewport, { decline: true, back: true, source: true });
+    const parts = [at.source!, at.title, at.words, at.confirm, at.decline!, at.back!];
+    for (const [i, part] of parts.entries()) {
+      expect(inside(part, panel)).toBe(true);
+      for (const other of parts.slice(i + 1)) expect(rectsOverlap(part, other)).toBe(false);
+    }
+  }
+});
+
 test("the hero's and the villain's sides stay clear while every card fits between them", () => {
   const viewport = { x: 0, y: 0, width: 1440, height: 900 };
   const sides = {

@@ -24,7 +24,7 @@ const CLEAR = 5;
 const PEEK = { least: 0.25, most: 0.75 } as const;
 
 /** A phone's panel: a line for the title and the way back, and the answers. Held sideways it gives up some height. */
-const PHONE_PANEL = { least: 82, height: 100, sidewaysWidth: 0.46 } as const;
+const PHONE_PANEL = { least: 82, height: 100, tall: 112, roomy: 150, sidewaysWidth: 0.46 } as const;
 const PHONE_BACK = { width: 92, height: 34 } as const;
 
 export interface HeldHandInput {
@@ -44,6 +44,8 @@ export interface HeldHandInput {
   readonly inSight?: readonly Rect[];
   /** The same for as long as the cards stay large by it: the hero's health. */
   readonly inSightIfRoom?: readonly Rect[];
+  /** The panel says a card's own question, with its picture: on a phone it takes more lines than a discard's. */
+  readonly roomy?: boolean;
 }
 
 export interface HeldHand {
@@ -65,14 +67,15 @@ export function heldHand(input: HeldHandInput): HeldHand {
   const foot = viewport.y + viewport.height;
   const whole: Span = { left: viewport.x + EDGE, right: right - EDGE };
   if (isPhoneSetup(viewport)) {
+    const tallestPanel = input.roomy ? PHONE_PANEL.roomy : PHONE_PANEL.height;
     if (viewport.width > viewport.height) {
       const width = Math.round(viewport.width * PHONE_PANEL.sidewaysWidth);
       const over = footOf(input.inSight, { left: viewport.x, right: viewport.x + width });
-      const height = clamp(PHONE_PANEL.least, foot - over - CLEAR, PHONE_PANEL.height);
+      const height = clamp(PHONE_PANEL.least, foot - over - CLEAR, tallestPanel);
       const panel = { x: viewport.x, y: foot - height, width, height };
       return { ...rowOf(input, { left: panel.x + width + EDGE, right: whole.right }, foot - CLEAR), panel };
     }
-    const panel = { ...viewport, y: foot - PHONE_PANEL.height, height: PHONE_PANEL.height };
+    const panel = { ...viewport, y: foot - tallestPanel, height: tallestPanel };
     return { ...rowOf(input, whole, panel.y - CLEAR), panel };
   }
   const panel = setupPanelRect(viewport, 0);
@@ -149,10 +152,19 @@ export interface HeldButtons {
   readonly decline: Rect | null;
   /** The way back (Nevermind), beside the title. */
   readonly back: Rect | null;
+  /** The asking card's picture, before the title and the words; null with none to show. */
+  readonly source: Rect | null;
 }
 
-/** Where the panel's words and buttons stand: on a phone in two lines, elsewhere as the mulligan's. */
-export function heldButtons(panel: Rect, viewport: Rect, has: { decline: boolean; back: boolean }): HeldButtons {
+/** A line of the panel's words. */
+const LINE = 16;
+
+/** Where the panel's words and buttons stand: on a phone under one another, elsewhere as the mulligan's. */
+export function heldButtons(
+  panel: Rect,
+  viewport: Rect,
+  has: { decline: boolean; back: boolean; source?: boolean },
+): HeldButtons {
   const phone = isPhoneSetup(viewport);
   const parts = phone ? phoneParts(panel, has.back) : largeParts(panel, viewport, has.back);
   const { commit } = parts;
@@ -161,9 +173,17 @@ export function heldButtons(panel: Rect, viewport: Rect, has: { decline: boolean
   const right = { ...commit, x: commit.x + half + GAP, width: half };
   // As the mulligan has them: on a phone "keep" is on the left.
   const swapped = has.decline && phone;
+  // The asking card stands before the title and the words, down to the answers.
+  const tall = has.source ? Math.max(0, commit.y - 4 - parts.title.y) : 0;
+  const source = has.source
+    ? { x: parts.title.x, y: parts.title.y, width: Math.floor(tall * CARD_ASPECT), height: tall }
+    : null;
+  const after = (rect: Rect): Rect =>
+    source ? { ...rect, x: rect.x + source.width + GAP, width: rect.width - source.width - GAP } : rect;
   return {
-    title: parts.title,
-    words: parts.words,
+    source,
+    title: after(parts.title),
+    words: after(parts.words),
     wordLines: parts.wordLines,
     confirm: swapped ? right : left,
     decline: has.decline ? (swapped ? left : right) : null,
@@ -182,10 +202,14 @@ function phoneParts(panel: Rect, hasBack: boolean) {
   const top = panel.y + 7;
   const inner = hasBack ? width - PHONE_BACK.width - GAP : width;
   const commit = Math.min(44, panel.height - PHONE_BACK.height - 15);
+  // One line of words on a discard's panel. A taller one gives them what is left, under the way back where there is one.
+  const roomy = panel.height >= PHONE_PANEL.tall;
+  const wordsY = top + (roomy && hasBack ? PHONE_BACK.height + 2 : 19);
+  const lines = roomy ? Math.max(1, Math.floor((panel.y + panel.height - commit - 7 - wordsY) / LINE)) : 1;
   return {
     title: { x, y: top - 2, width: inner, height: 20 },
-    words: { x, y: top + 19, width: inner, height: 16 },
-    wordLines: 1,
+    words: { x, y: wordsY, width: roomy ? width : inner, height: lines * LINE },
+    wordLines: lines,
     back: hasBack ? { x: x + width - PHONE_BACK.width, y: top, ...PHONE_BACK } : null,
     commit: { x, y: panel.y + panel.height - commit - 5, width, height: commit },
   };

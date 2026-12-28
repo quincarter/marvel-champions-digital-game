@@ -4071,7 +4071,8 @@ export class BoardScene extends Phaser.Scene {
       this.#liftScroll.release();
       return;
     }
-    const cards = model.hand.filter((card) => ask.cards.includes(card.instanceId));
+    // The whole hand is held: the cards the question does not offer are greyed among the others.
+    const cards = model.hand.filter((card) => ask.cards.includes(card.instanceId) || lift.blocked.has(card.instanceId));
     let lifted = this.#lift;
     if (lifted?.key !== ask.key) {
       const from = cards.flatMap(({ instanceId }) => {

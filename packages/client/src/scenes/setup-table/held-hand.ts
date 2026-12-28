@@ -12,8 +12,11 @@ import { heldButtons, heldHand } from "../../view/held-hand.js";
 import type { HandScroll } from "../../view/hand-scroll.js";
 import type { Rect } from "../../view/layout.js";
 import type { HandCardView } from "../../view/board-model.js";
+import { hoverSlotOf } from "../../view/card-hover.js";
+import type { ArtSource } from "../../art/art-source.js";
 import { bindDragSurface } from "../../ui/hold-target.js";
 import { setMask } from "../../ui/rex.js";
+import { onTap } from "../../ui/tap.js";
 import { textStyle } from "../../ui/theme.js";
 import { fitText, fitWrapped, McButton } from "../../ui/widgets.js";
 import { signal, surface, typeRole } from "../../tokens.js";
@@ -32,6 +35,17 @@ const PHONE_TITLE_SIZE = 18;
 export interface HandLift {
   /** Written on a picked card. */
   readonly tag: string;
+  /** The cards of the hand a press cannot add, each with why in a word or two; they are greyed. */
+  readonly blocked: ReadonlyMap<InstanceId, string>;
+  /** The card that asks, where one does: its picture stands beside the words, and a press reads it. */
+  readonly source: {
+    readonly cardId: string;
+    readonly name: string;
+    readonly art: ArtSource | null;
+    readonly inspect: () => void;
+    /** Where it was drawn, for the keys and the pad. */
+    readonly placed: (rect: Rect) => void;
+  } | null;
   readonly confirm: { readonly label: string; readonly enabled: boolean; readonly onClick: () => void };
   /** Going on with none picked; null where some must be. */
   readonly decline: { readonly label: string; readonly onClick: () => void } | null;
@@ -91,6 +105,7 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
     inSightIfRoom: input.inSightIfRoom,
     count: cards.length,
     cardScale: ctx.cardScale,
+    roomy: lift.source !== null,
   });
   const row = held.row;
   const last = held.cards.at(-1);
@@ -118,7 +133,9 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
     const slot = held.cards[index]!;
     const rect = { ...slot, x: slot.x - at };
     const start = scene.children.list.length;
-    drawHeldCard(scene, ctx.art, rect, card, input.picked.has(card.instanceId) ? lift.tag : null);
+    const picked = input.picked.has(card.instanceId);
+    const why = lift.blocked.get(card.instanceId);
+    drawHeldCard(scene, ctx.art, rect, card, picked ? lift.tag : (why ?? null), picked ? "picked" : "blocked");
     ctx.makeTapTarget(
       rect,
       card.instanceId,
@@ -202,10 +219,25 @@ function around(rects: readonly Rect[]): Rect {
   return { x, y, width: right - x, height: bottom - y };
 }
 
+/** The asking card's picture: a press reads it, and a resting mouse shows it large. */
+function drawSource(ctx: BoardDrawContext, rect: Rect, source: NonNullable<HandLift["source"]>): void {
+  const { scene } = ctx;
+  drawHeldCard(scene, ctx.art, rect, source, null);
+  const zone = scene.add.zone(rect.x, rect.y, rect.width, rect.height).setOrigin(0, 0);
+  onTap(zone.setInteractive({ useHandCursor: true }), source.inspect, "heldSource");
+  ctx.frame.cardHovers.set(hoverSlotOf(source.cardId, "heldSource"), { ...rect, cardId: source.cardId });
+  source.placed(rect);
+}
+
 function drawAnswers(ctx: BoardDrawContext, panel: Rect, input: HeldHandDraw): void {
   const { scene } = ctx;
   const { lift } = input;
-  const at = heldButtons(panel, input.viewport, { decline: lift.decline !== null, back: lift.back !== null });
+  const at = heldButtons(panel, input.viewport, {
+    decline: lift.decline !== null,
+    back: lift.back !== null,
+    source: lift.source !== null,
+  });
+  if (lift.source && at.source) drawSource(ctx, at.source, lift.source);
   const title = scene.add.text(at.title.x, at.title.y, input.title, textStyle(typeRole.barTitle, surface.paper.hex));
   fitText(title, at.title.width, at.wordLines === 1 ? PHONE_TITLE_SIZE : typeRole.barTitle.size);
   const words = scene.add.text(
