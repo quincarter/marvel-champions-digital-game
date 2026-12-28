@@ -12,7 +12,7 @@ import { signal, surface, typeRole } from "../tokens.js";
 import type { Rect } from "../view/layout.js";
 import { iconFontReady, resourceFill, resourceGlyph, resourceGlyphSpec, resourceInk } from "../view/resource-glyphs.js";
 import { versusLayout, versusWords, VERSUS_PIPS, type VersusLayout, type VersusSpotlight } from "../view/rps-versus.js";
-import { LOOSE_VERSUS_MS, looseVersusAt } from "../view/rps-versus-motion.js";
+import { LOOSE_TURNED_MS, LOOSE_VERSUS_MS, looseVersusAt } from "../view/rps-versus-motion.js";
 import { sceneCardName } from "../view/table-scene.js";
 import { bangers } from "./campaign-chrome.js";
 import { fillCardShape, strokeCardShape } from "./card-frame.js";
@@ -26,7 +26,12 @@ export interface RpsVersusDraw extends TableSceneDraw {
   readonly viewer: PlayerId | null;
   /** On a table of loose cards it plays as drawn there (`view/rps-versus-motion.ts`). */
   readonly loose?: boolean;
+  /** The facedown card has turned: its picture may be under a mouse that has not moved. */
+  readonly onTurned?: () => void;
 }
+
+/** How long the table behind takes to come back once the card has turned. */
+const SHUT_FADE_MS = 250;
 
 const TYPES: readonly ResourceIconType[] = ["energy", "mental", "physical", "wild"];
 
@@ -88,6 +93,12 @@ function drawSide(
 export function drawRpsVersus(scene: Phaser.Scene, draw: RpsVersusDraw): VersusLayout {
   const { spot, view, game } = draw;
   const layout = versusLayout(view);
+  // The table behind already says where the deck's card went (its log, the hand, the discard), so it is shut out
+  // until that card has turned.
+  const shut =
+    draw.loose && !draw.still
+      ? scene.add.graphics().fillStyle(surface.ink.hex, 1).fillRect(view.x, view.y, view.width, view.height)
+      : null;
   const root = scene.add.container(0, 0);
   const heading = scene.add
     .text(layout.title.x, layout.title.y, sceneCardName(game, spot.source), textStyle(bangers(30), surface.paper.hex))
@@ -114,8 +125,10 @@ export function drawRpsVersus(scene: Phaser.Scene, draw: RpsVersusDraw): VersusL
   const noteDiscarded = (): void => {
     faceUp = true;
     const card = cardOf(game, spot.discarded);
-    if (!noted && card) noteHoverCardId(scene, card.id, layout.discarded);
+    if (noted) return;
     noted = true;
+    if (card) noteHoverCardId(scene, card.id, layout.discarded);
+    draw.onTurned?.();
   };
   playTableScene(
     scene,
@@ -131,6 +144,7 @@ export function drawRpsVersus(scene: Phaser.Scene, draw: RpsVersusDraw): VersusL
         discarded.face.setVisible(pose.faceUp).setScale(pose.across, 1);
         faceUp = pose.faceUp;
         if (faceUp) noteDiscarded();
+        shut?.setAlpha(faceUp ? 1 - Math.min(1, (elapsed - LOOSE_TURNED_MS) / SHUT_FADE_MS) : 1);
         for (const pip of discarded.pips) (pip as unknown as Phaser.GameObjects.Text).setVisible(pose.faceUp);
         // With less motion it stands where the stamp would have been, and stays.
         vs.setScale(draw.still ? 1 : pose.vs.scale)

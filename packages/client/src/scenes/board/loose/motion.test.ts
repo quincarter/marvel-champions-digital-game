@@ -579,6 +579,71 @@ describe("a second deck's card in flight", () => {
     expect([part.visible, hidden.visible]).toEqual([true, false]);
   });
 
+  describe("a card off the table while it attacks", () => {
+    const art = () => {
+      const self = { scene: {}, visible: true, setVisible: (on: boolean) => void (self.visible = on) };
+      return self;
+    };
+    const attacking = (card: ReturnType<typeof art>) =>
+      ({
+        ...frameWith([
+          ["ally", inPlay],
+          ["minion", deckBox],
+        ]),
+        cardArt: new Map([["ally", [card]]]),
+      }) as unknown as BoardFrame;
+    function away() {
+      session.reducedMotion = false;
+      const made = table();
+      const card = art();
+      const frame = attacking(card);
+      made.motion.land(events, game, { frame, model: before, game });
+      made.motion.render(frame);
+      play(made.clock, made.motion, 300);
+      expect(card.visible).toBe(false);
+      return { ...made, card, frame };
+    }
+
+    it("is back once it has come home and stood upright", () => {
+      const { clock, motion, card } = away();
+      const lunge = motion.lastPlan!.acts.find((act) => act.kind === "lunge")!;
+      // Home at its end, then upright for a moment more, the drawn card still off the table.
+      play(clock, motion, lunge.end + 40);
+      expect(card.visible).toBe(false);
+      play(clock, motion, lunge.end + 90);
+      expect(card.visible).toBe(true);
+    });
+
+    it("stays off through a redraw, as the new table draws it, and the old drawing is let go", () => {
+      const { motion, card } = away();
+      const redrawn = art();
+      motion.render(attacking(redrawn));
+      expect([card.visible, redrawn.visible]).toEqual([true, false]);
+      motion.finish();
+      expect(redrawn.visible).toBe(true);
+    });
+
+    it.each([
+      ["a press skips the motion", (motion: LooseMotion) => void motion.finish()],
+      ["the scene closes or the table is rebuilt for a new size", (motion: LooseMotion) => motion.reset()],
+      ["an undo lands with nothing to move", (motion: LooseMotion) => void motion.land([], game, null)],
+    ])("is back when %s", (_why, cut) => {
+      const { motion, card } = away();
+      cut(motion);
+      expect(card.visible).toBe(true);
+    });
+
+    it("is never taken off with less motion", () => {
+      session.reducedMotion = true;
+      const { motion } = table();
+      const card = art();
+      const frame = attacking(card);
+      motion.land(events, game, { frame, model: before, game });
+      motion.render(frame);
+      expect(card.visible).toBe(true);
+    });
+  });
+
   const gamma = { x: 250, y: 300, width: 100, height: 140 };
   const changing = {
     ...state,

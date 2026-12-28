@@ -3851,6 +3851,7 @@ export class BoardScene extends Phaser.Scene {
       slot: this.#warningSlot(layout),
       viewport,
       focusRects: this.#frame.focusRects,
+      airborne: this.#motion.loose.airborne(),
       // Every card, pile and control drawn, the hand, the bars and a warning on screen.
       taken: () =>
         [

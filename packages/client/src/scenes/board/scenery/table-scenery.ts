@@ -19,6 +19,8 @@ export interface SceneryOverView {
   /** False while the table is covered or something else is announcing itself over it. */
   readonly visible: boolean;
   readonly redraw: () => void;
+  /** Cards still flying to their place, which nothing counts until they land. */
+  readonly airborne?: ReadonlySet<string>;
   /** The seat whose table is drawn. */
   readonly seat: PlayerId | null;
   /** For a scenery that stands on the table: its panels, the ground spoken for beyond `taken`, and how it moves. */

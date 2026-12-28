@@ -13,6 +13,8 @@ const VS_AT = 950;
 const VERDICT_AT = 1450;
 const VERDICT_MS = 360;
 const WORDS_MS = 174;
+/** The discarded card has turned halfway and shows its face. */
+export const LOOSE_TURNED_MS = TURN.at;
 const VS_MS = 1000;
 /** By now everything has stopped moving. */
 export const LOOSE_VERSUS_MS = VS_AT + VS_MS;
@@ -27,6 +29,11 @@ export interface LooseVersusPose {
   readonly winner: number;
   /** The line under the cards: how much of it shows, and how far below its place it still is. */
   readonly words: { readonly alpha: number; readonly dy: number };
+}
+
+/** The cards the Inspect key reads in turn: not the discarded one while it still lies facedown. */
+export function versusReads(spot: VersusSpotlight, facedown: boolean): readonly VersusSpotlight["discarded"][] {
+  return [facedown ? null : spot.discarded, spot.chosen].filter((id) => id !== null);
 }
 
 export function looseVersusAt(ms: number): LooseVersusPose {

@@ -63,7 +63,7 @@ import { cardName } from "../view/names.js";
 import { seatContext } from "../view/seat-context.js";
 import { narrationViewer } from "../view/seat-gate.js";
 import type { VersusSpotlight } from "../view/rps-versus.js";
-import { looseVersusAt, looseVersusCues } from "../view/rps-versus-motion.js";
+import { looseVersusAt, looseVersusCues, versusReads } from "../view/rps-versus-motion.js";
 import type { MotionCue } from "../view/motion-sounds.js";
 import { linePopCues } from "../view/tic-tac-toe-placed.js";
 import { TABLE_SCENE_TIMING, tableSceneEndAt, type TableSceneTiming } from "../view/table-scene.js";
@@ -301,15 +301,11 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
     if (playing.timed) {
       // The key reads the scene's cards in turn, the discarded one first: the other the player has often just picked.
       const { spot } = playing;
-      // Not the discarded card while it still lies facedown.
       const down =
         this.#loose() &&
         !appSession().settings.reducedMotion &&
         !looseVersusAt(this.time.now - playing.startedAt).faceUp;
-      const cards =
-        spot.kind === "versus"
-          ? [down ? null : spot.discarded, spot.chosen].filter((id) => id !== null)
-          : spot.paidWith;
+      const cards = spot.kind === "versus" ? versusReads(spot, down) : spot.paidWith;
       const read = this.#read === null ? -1 : cards.indexOf(this.#read);
       return this.#inspectScene(cards[(read + 1) % Math.max(1, cards.length)] ?? spot.source);
     }
@@ -364,7 +360,8 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
       // This device's own hero, not whoever must act: another seat's win goes to their hand, not "your hand" (#1017).
       const room = seatContext();
       const viewer = narrationViewer(room?.room ?? null, store.state.perspectiveId, room?.seatGame ?? false);
-      const layout = drawRpsVersus(this, { ...shared, spot, viewer, loose: this.#loose() });
+      const onTurned = (): void => this.#hover?.onDraw();
+      const layout = drawRpsVersus(this, { ...shared, spot, viewer, loose: this.#loose(), onTurned });
       if (__MC_TEST_HOOKS__)
         hooks.__mcRpsVersusDebug = { ...spot, chosenRect: layout.chosen, discardedRect: layout.discarded, hover };
     }

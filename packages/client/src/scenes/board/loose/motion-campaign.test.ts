@@ -172,3 +172,31 @@ describe("a ship that shoots", () => {
     expect(shown(1100)).toEqual([]);
   });
 });
+
+describe("another villain becoming active on a table of whole sides", () => {
+  it("dims the whole table and brings it up as the change plays", () => {
+    const fills: number[][] = [];
+    let alpha = 0;
+    let visible = true;
+    const veil = {
+      setDepth: () => veil,
+      fillStyle: () => veil,
+      fillRect: (...at: number[]) => (fills.push(at), veil),
+      setVisible: (on: boolean) => ((visible = on), veil),
+      setAlpha: (to: number) => ((alpha = to), veil),
+    };
+    const shown = copies(
+      { kind: "activate", card: id("next"), old: id("last"), start: 0, end: 480 },
+      {
+        scene: { scale: { gameSize: { width: 1000, height: 800 } }, add: { graphics: () => veil } } as never,
+        side: () => ({ picture: null, shape: [], card: null }),
+        now: () => null,
+      },
+    );
+    shown(0);
+    expect(fills).toEqual([[0, 0, 1000, 800]]);
+    expect([visible, alpha]).toEqual([true, 0.4]);
+    shown(400);
+    expect(visible).toBe(false);
+  });
+});

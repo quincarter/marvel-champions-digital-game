@@ -347,6 +347,13 @@ export class LooseMotion {
     return burst?.kind === "burst" ? Math.max(0, burst.start - plan!.releaseAt) : 0;
   }
 
+  /** Cards on their way to their place: what counts them waits until they land. */
+  airborne(): ReadonlySet<InstanceId> {
+    const at = this.#clock.at;
+    const acts = this.#still ? [] : (this.#plan?.acts ?? []);
+    return new Set(acts.flatMap((act) => (act.kind === "arrive" && at < act.land ? [act.card] : [])));
+  }
+
   /** True for a card this motion brings home upright before the table shows it exhausted: no turn is played for it. */
   tiltsHome(id: InstanceId): boolean {
     return this.#plan?.acts.some((act) => act.kind === "lunge" && act.card === id && act.rest !== undefined) ?? false;
@@ -422,7 +429,7 @@ export class LooseMotion {
     this.#start(plan, game, stale ? { ...landing, model: null, game: null } : landing, landing);
     this.#picture(plan, events);
     const piles = [null, "victory" as const, ...game.players.map((p) => p.playerId)];
-    const lands = plan.acts.flatMap((act) => (act.kind === "travel" ? [act.land] : []));
+    const lands = plan.acts.flatMap((act) => (act.kind === "travel" || act.kind === "arrive" ? [act.land] : []));
     this.#moments = [plan.releaseAt, ...lands, ...piles.map((pile) => pileLandsAt(plan, pile))]
       .filter((at) => at > 0)
       .sort((a, b) => a - b);
@@ -444,6 +451,7 @@ export class LooseMotion {
     this.#drop();
     this.#step = true;
     this.#start(plan, game, { ...landing, model: null }, landing);
+    this.#moments = plan.acts.flatMap((act) => (act.kind === "arrive" ? [act.land] : [])).sort((a, b) => a - b);
     // A card it lands was heard as its command landed, unless it was in play all along, as a captive or in a cell.
     const freed = changes.some(
       (change) => change.kind === "freed" || change.kind === "cell" || change.kind === "captured",

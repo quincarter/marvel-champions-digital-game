@@ -281,9 +281,10 @@ function activate(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "activat
   // Waiting its turn, the table shows who was where: both villains as they were.
   const waits = (now: number): boolean => now >= draw.from && now < act.start;
   if (side?.shape) {
-    // A villain with a whole side (Face-off) only comes up to full strength, where it stands.
-    const veil = draw.add(draw.scene.add.graphics().setDepth(900));
-    veil.fillStyle(surface.ink.hex, 1).fillPoints(side.shape as Phaser.Math.Vector2[], true);
+    // With a whole side each (Face-off) the table comes up from dim to full strength, as drawn.
+    const { width, height } = draw.scene.scale.gameSize;
+    const veil = draw.add(draw.scene.add.graphics().setDepth(1500));
+    veil.fillStyle(surface.ink.hex, 1).fillRect(0, 0, width, height);
     draw.place((now) =>
       veil
         .setVisible(now >= draw.from && now < act.start + ACTIVATE.fade)
@@ -314,7 +315,8 @@ function activate(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "activat
   const gap = draw.slot(act.old, tile).setVisible(false);
   const old = draw.card(act.old, tile, "after");
   draw.place((now) => {
-    const on = now >= draw.from && now < act.end;
+    // Waiting its turn, the old villain still stands in the large place, so the tile it goes to is left as it is.
+    const on = now >= Math.max(draw.from, act.start) && now < act.end;
     const p = RISE(span(now, act.start + ACTIVATE.popFrom, act.end));
     gap.setVisible(on);
     old

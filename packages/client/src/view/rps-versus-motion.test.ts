@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { LOOSE_VERSUS_MS, looseVersusAt, looseVersusCues } from "./rps-versus-motion.js";
+import { LOOSE_VERSUS_MS, looseVersusAt, looseVersusCues, versusReads } from "./rps-versus-motion.js";
+import type { VersusSpotlight } from "./rps-versus.js";
 
 describe("Rock, Paper, Scissors on a table of loose cards", () => {
   it("turns the discarded card over at its edge", () => {
@@ -19,4 +20,10 @@ describe("Rock, Paper, Scissors on a table of loose cards", () => {
     expect(looseVersusCues("win").map((cue) => cue.name)).toContain("triumph");
     expect(looseVersusCues("lose").map((cue) => cue.name)).toEqual(["card-flipped", "word-stamp"]);
   });
+});
+
+it("reads only the card from hand on the Inspect key while the other lies facedown", () => {
+  const spot = { kind: "versus", chosen: "hand", discarded: "deck" } as unknown as VersusSpotlight;
+  expect(versusReads(spot, true)).toEqual(["hand"]);
+  expect(versusReads(spot, false)).toEqual(["deck", "hand"]);
 });
