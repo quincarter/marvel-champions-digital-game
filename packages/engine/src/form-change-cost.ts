@@ -127,7 +127,7 @@ export function planFormChangeCosts(
       ? { ...plan, drawSpares: others }
       : plan;
   });
-  const pool = priceOf(ctx, playerId, payment, null, null);
+  const pool = priceOf(ctx, playerId, payment, null, null, new Set(plans.flatMap((plan) => plan.spentInPlay ?? [])));
   if (isFault(pool)) return pool;
   // The status cards every cost and the payment's resource abilities give, checked for room together (#1235).
   const statuses = statusCostsTogetherFault(
@@ -285,20 +285,24 @@ export function canPayFormChangeCosts(
   const pays = (payment: readonly Payment[]): boolean =>
     !isFault(planFormChangeCosts(ctx, playerId, costs, payment, {}));
   if (pays([])) return true;
-  const every = paymentsFromOptionIds(paymentOptions(ctx, playerId, null).map((option) => option.optionId));
+  let total = 0;
+  const taken = new Set<InstanceId>();
+  for (const { sourceInstanceId, cost } of costs) {
+    const plan = planCost(state, deps, sourceInstanceId, playerId, cost, {}, new Set());
+    // A fault of the cost itself (a pick not made, a card already exhausted) is not one a payment can fix.
+    if (isFault(plan)) return false;
+    total += requirementTotal(plan.requirement);
+    for (const id of plan.spentInPlay ?? []) taken.add(id);
+  }
+  const every = paymentsFromOptionIds(
+    paymentOptions(ctx, playerId, null, null, false, taken).map((option) => option.optionId),
+  );
   // One card is spent once: plainly in `all`, or the way that generates the most (`mostFromEachHandCard`).
   const all = every.filter((payment) => !isWhenSpentUse(payment));
   if (all.length === 0) return false;
   const hand = all.filter((payment) => "fromHand" in payment);
   if (pays(all) || (hand.length > 0 && hand.length < all.length && pays(hand))) return true;
   if (every.length > all.length && pays(mostFromEachHandCard(ctx, playerId, every, null, null))) return true;
-  let total = 0;
-  for (const { sourceInstanceId, cost } of costs) {
-    const plan = planCost(state, deps, sourceInstanceId, playerId, cost, {}, new Set());
-    // A fault of the cost itself (a pick not made, a card already exhausted) is not one a payment can fix.
-    if (isFault(plan)) return false;
-    total += requirementTotal(plan.requirement);
-  }
   if (total === 0) return false;
   let tried = 0;
   for (const payment of chosenSizePayments(state, deps, playerId, all, { min: total, max: total }, null)) {

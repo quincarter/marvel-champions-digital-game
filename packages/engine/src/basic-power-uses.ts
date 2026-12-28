@@ -271,6 +271,8 @@ export interface BasicPowerCostNeeds {
   readonly discard?: readonly InstanceId[];
   /** The player picks the cards to discard: the cost has such a part with a minimum or a `combined` threshold. */
   readonly asksDiscard: boolean;
+  /** The cards in play the cost takes (`CostPlan.spentInPlay`), besides the character exhausting for the power. */
+  readonly takes: readonly InstanceId[];
 }
 
 /**
@@ -310,6 +312,7 @@ export function basicPowerCostNeeds(
     requirement: ruled ? combineRequirements(plan.requirement, ruled.resources) : plan.requirement,
     ...(picks ? { discard: picks } : {}),
     asksDiscard: part !== undefined && (part.min > 0 || part.combined !== undefined),
+    takes: plan.spentInPlay ?? [],
   };
 }
 
@@ -342,8 +345,9 @@ function declarable(
     const { cost, requirement } = needs;
     const shaped = (pool: ResourcePool): boolean =>
       satisfies(pool, requirement) && !isPriceFault(resourceVars(pool, cost, requirement));
-    if (!canPaySpend(withoutInHand(state, needs.discard ?? []), deps, playerId, requirement, 0, null, shaped))
-      return false;
+    const held = withoutInHand(state, needs.discard ?? []);
+    const taken = new Set([...needs.takes, ...(terms.withoutExhausting ? [] : [use.characterInstanceId])]);
+    if (!canPaySpend(held, deps, playerId, requirement, 0, null, shaped, null, true, taken)) return false;
     by = { ...terms, instructed: true, assumeCostPaid: true };
   }
   const scratch = createCtx(state, deps);

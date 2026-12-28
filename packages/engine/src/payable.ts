@@ -96,6 +96,8 @@ export function spendCover(
    * and the smaller payments are searched.
    */
   judgeMonotone = true,
+  /** The cards in play the cost being paid takes itself, which cannot pay for it too (`priceOf`). */
+  taken?: ReadonlySet<InstanceId>,
 ): "pays" | "none" | "cutShort" {
   const ctx = createCtx(state, deps);
   const requirement = combineRequirements(resources, 0);
@@ -103,20 +105,20 @@ export function spendCover(
   const needed = Math.max(requirementTotal(requirement), distinctTypes);
   const pays = (ids: readonly string[]): boolean => {
     const payment = paymentsFromOptionIds(ids);
-    const pool = priceOrNull(ctx, playerId, payment, playing, payingFor);
+    const pool = priceOrNull(ctx, playerId, payment, playing, payingFor, taken);
     return pool !== null && judges(pool, payment);
   };
   // Nothing owed still needs the judge's say: a same-type or different-types rule can leave a shortfall of no count.
   if (needed === 0 && (!judge || judges(EMPTY_POOL, []))) return "pays";
-  const options = paymentOptions(ctx, playerId, playing, payingFor).map((option) => option.optionId);
+  const options = paymentOptions(ctx, playerId, playing, payingFor, false, taken).map((option) => option.optionId);
   if (options.length === 0) return "none";
   // One card is spent once: `paymentOptions` lists a card's plain spending and its "When you spend this card" uses.
   const everything = paymentsFromOptionIds(options);
   const plain = everything.filter((payment) => !isWhenSpentUse(payment));
-  const whole = priceOrNull(ctx, playerId, plain, playing, payingFor);
+  const whole = priceOrNull(ctx, playerId, plain, playing, payingFor, taken);
   if (whole !== null && judges(whole, plain)) return "pays";
   const mostPayment = mostFromEachHandCard(ctx, playerId, everything, playing, payingFor);
-  const most = priceOrNull(ctx, playerId, mostPayment, playing, payingFor);
+  const most = priceOrNull(ctx, playerId, mostPayment, playing, payingFor, taken);
   if (most !== null && judges(most, mostPayment)) return "pays";
   if (whole !== null && plain.length === everything.length && judgeMonotone) return "none";
   // A judge's rule can need more sources than the count owed (three of one type, with a [physical] and a [mental]
@@ -156,16 +158,20 @@ export function fewestSpend(
   distinctTypes = 0,
   /** The card being played with this payment, which cannot pay for itself (`mustPay` plays). */
   excludeInstanceId: InstanceId | null = null,
+  /** The cards in play the cost being paid takes itself, which cannot pay for it too (`priceOf`). */
+  taken?: ReadonlySet<InstanceId>,
 ): readonly string[] | null {
   const ctx = createCtx(state, deps);
   const requirement = combineRequirements(resources, 0);
   const needed = Math.max(requirementTotal(requirement), distinctTypes);
   if (needed === 0) return [];
-  const options = paymentOptions(ctx, playerId, excludeInstanceId).map((option) => option.optionId);
+  const options = paymentOptions(ctx, playerId, excludeInstanceId, excludeInstanceId, false, taken).map(
+    (option) => option.optionId,
+  );
   for (let size = 1; size <= Math.min(needed, options.length); size++) {
     let tried = 0;
     for (const ids of subsets(options, size)) {
-      const pool = priceOrNull(ctx, playerId, paymentsFromOptionIds(ids), null, null);
+      const pool = priceOrNull(ctx, playerId, paymentsFromOptionIds(ids), null, null, taken);
       if (pool !== null && spendPays(pool, requirement, distinctTypes)) return ids;
       if (++tried >= MAX_SUBSETS) return null;
     }

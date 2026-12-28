@@ -1533,8 +1533,29 @@ export function defenseCostPayable(state: GameState, deps: EngineDeps, defenderI
   const ruled = additionalPowerCostFor(state, deps, defenderId, "defend");
   if (!ruled) return true;
   const payer = controllerOf(state, defenderId);
-  return payer !== null && canPaySpend(state, deps, payer, ruled.resources);
+  return (
+    payer !== null &&
+    canPaySpend(
+      state,
+      deps,
+      payer,
+      ruled.resources,
+      0,
+      null,
+      undefined,
+      null,
+      true,
+      exhaustedToDefend(state, deps, defenderId),
+    )
+  );
 }
+
+/**
+ * The defender, when defending exhausts it: that is paid with the defense's additional cost, so the same card cannot
+ * be exhausted for a resource in it (RRG 1.8 "Cost", p. 13; "Exhausted", p. 19).
+ */
+const exhaustedToDefend = (state: GameState, deps: EngineDeps, defenderId: InstanceId): ReadonlySet<InstanceId> =>
+  new Set(defendsWithoutExhausting(state, deps, defenderId) ? [] : [defenderId]);
 
 /**
  * The attack's event frame var a defense's held payment marks when it ends up short and is not covered
@@ -1615,8 +1636,9 @@ function settleDefenseCost(
     });
     return false;
   };
+  const taken = exhaustedToDefend(ctx.state, ctx.deps, defenderId);
   if (frame.answer === null) {
-    const options = paymentSheetOptions(ctx, payer, null);
+    const options = paymentSheetOptions(ctx, payer, null, null, taken);
     if (options.length === 0) return notPaid();
     requestChoice(ctx, {
       playerId: payer,
@@ -1629,7 +1651,7 @@ function settleDefenseCost(
     return false;
   }
   const payment = paymentsFromOptionIds(frame.answer);
-  const pool = priceOf(ctx, payer, payment, null, null);
+  const pool = priceOf(ctx, payer, payment, null, null, taken);
   if (isPriceFault(pool) || !satisfies(pool, ruled.resources)) return notPaid();
   spentOut.push({
     ...payPayment(ctx, payer, payment),

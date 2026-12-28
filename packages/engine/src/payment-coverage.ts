@@ -71,6 +71,12 @@ export interface PaymentCoverage {
    */
   readonly payer?: PlayerId;
   /**
+   * The cards in play the action's own cost takes that are not spent yet as the payment settles (`EffectSpec
+   * spendResources.taken`: the character thwarting a scheme with an additional cost), which cannot pay a shortfall's
+   * cover either. Absent: none.
+   */
+  readonly taken?: readonly InstanceId[];
+  /**
    * For a "spend resources" effect's payment (`executeSpendResources`): left unpaid, these deltas are added to the
    * effect's own frame vars (`<bind>.made` back to 0, an X back to 0) instead of marking it `COST_NOT_PAID_VAR`, so the
    * text that reads whether the spend was made reads that it was not. Absent: the frame is marked unpaid.

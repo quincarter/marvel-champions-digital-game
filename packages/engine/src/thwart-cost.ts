@@ -211,7 +211,14 @@ export function askBasicThwartCost(
   };
   const effects: EffectSpec[] = cost.resources
     ? [
-        { kind: "spendResources", player: { kind: "controller" }, resources: cost.resources, bind: "thwartCost" },
+        {
+          kind: "spendResources",
+          player: { kind: "controller" },
+          resources: cost.resources,
+          bind: "thwartCost",
+          // The thwarter exhausts for this thwart, so it cannot be exhausted to pay for it too.
+          ...(terms?.withoutExhausting ? {} : { taken: [command.thwarterInstanceId] }),
+        },
         ...(damage.length > 0
           ? [
               {

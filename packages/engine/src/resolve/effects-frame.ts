@@ -33,6 +33,7 @@ import {
   paymentSheetOptions,
   paymentsFromOptionIds,
   payPayment,
+  cardsTakenBy,
   planCost,
   playFromEffectRequirement,
   playIgnoringCost,
@@ -1409,7 +1410,9 @@ function executeUseActionAbility(
   // Step 6: the resources, as an ability's payment; asked again (twice at most) should the engine refuse the whole.
   if (need > 0 && frame.answer === null) {
     // A hand card the cost discards is not spent too, in any of its ways (`hand:<id>`, `hand:<id>:<ability>…`).
-    const options = paymentSheetOptions(ctx, playerId, null, card).filter((option) =>
+    const plan = planCost(ctx.state, ctx.deps, card, playerId, cost, costChoices, new Set());
+    const taken = isFault(plan) ? undefined : cardsTakenBy(plan);
+    const options = paymentSheetOptions(ctx, playerId, null, card, taken).filter((option) =>
       paymentsFromOptionIds([option.optionId]).every((p) => !("fromHand" in p) || !reserved.has(p.fromHand)),
     );
     requestChoice(ctx, {
@@ -1708,17 +1711,19 @@ function executePlayFromHand(
   }
   // An upgrade with no "attach to" text goes on its controller's identity (`effectPlayControllers`).
   const attachTo = chosenHost ?? hostForEffectPlay(ctx, controller, card) ?? null;
-  const requirement = playFromEffectRequirement(ctx, playerId, card, attachTo, reductionHere, action, from);
-  if (requirement === null) return finish();
+  const demanded = playFromEffectRequirement(ctx, playerId, card, attachTo, reductionHere, action, from);
+  if (demanded === null) return finish();
+  const { requirement, taken } = demanded;
 
   if (frame.answer === null) {
     const needed =
       requirement.generic + requirement.physical + requirement.mental + requirement.energy + (requirement.wild ?? 0);
-    const options = needed > 0 ? paymentSheetOptions(ctx, playerId, card) : [];
+    const options = needed > 0 ? paymentSheetOptions(ctx, playerId, card, card, taken) : [];
     if (options.length > 0) {
       // `mustPay`: no declining and no under-paying (owner decisions 62B and 63B, 2026-10-11). The cheapest payment in
       // full goes first and sets the minimum, so the first `minSelections` options are a legal answer.
-      const fewest = effect.mustPay === true ? fewestSpend(ctx.state, ctx.deps, playerId, requirement, 0, card) : null;
+      const fewest =
+        effect.mustPay === true ? fewestSpend(ctx.state, ctx.deps, playerId, requirement, 0, card, taken) : null;
       requestChoice(ctx, {
         playerId,
         prompt: {
@@ -2357,7 +2362,7 @@ function executeChangeForm(
       const asked = formChangeCostAsked(ctx, playerId, costs);
       setFrame(ctx, { ...frame, answer: null, vars });
       emit(ctx, { type: "formChangeCostAsked", playerId, to, sourceInstanceIds });
-      const options = paymentSheetOptions(ctx, playerId, null);
+      const options = paymentSheetOptions(ctx, playerId, null, null, asked.taken);
       requestChoice(ctx, {
         playerId,
         prompt: {
@@ -2429,17 +2434,19 @@ function formChangeCostAsked(
   ctx: Ctx,
   playerId: PlayerId,
   costs: readonly FormChangeCost[],
-): { readonly requirement: ResolvedRequirement; readonly sameType?: number } {
+): { readonly requirement: ResolvedRequirement; readonly sameType?: number; readonly taken: ReadonlySet<InstanceId> } {
+  const taken = new Set<InstanceId>();
   let requirement = combineRequirements(0, 0);
   const sameTypes: number[] = [];
   for (const { sourceInstanceId, cost } of costs) {
     const planned = planCost(ctx.state, ctx.deps, sourceInstanceId, playerId, cost, {}, new Set());
     if (isFault(planned)) continue;
     requirement = combineRequirements(requirement, planned.requirement);
+    for (const id of planned.spentInPlay ?? []) taken.add(id);
     if ((planned.cost ?? cost).sameResourceType) sameTypes.push(requirementTotal(planned.requirement));
   }
   const sameType = sameTypes.length === 1 ? sameTypes[0] : undefined;
-  return { requirement, ...(sameType === undefined ? {} : { sameType }) };
+  return { requirement, taken, ...(sameType === undefined ? {} : { sameType }) };
 }
 
 /**
@@ -4244,13 +4251,15 @@ function executeSpendResources(
       cursor: frame.cursor + 1,
       vars: { ...frame.vars, [`${effect.bind}.made`]: paid ? 1 : 0 },
     });
+  const taken = new Set(effect.taken ?? []);
   if (frame.answer === null) {
-    const options = playerId ? paymentSheetOptions(ctx, playerId, null) : [];
+    const options = playerId ? paymentSheetOptions(ctx, playerId, null, null, taken) : [];
     if (!playerId || options.length === 0 || times <= 0) return finish(false);
     const required = effect.required === true;
     if (required && !requiredSpendPayable(ctx, effect, context)) return finish(false);
     // Not asked when nothing the player holds could pay it in full: picking too few would not pay either.
-    if (!canPaySpend(ctx.state, ctx.deps, playerId, requirement, distinctTypes)) return finish(false);
+    if (!canPaySpend(ctx.state, ctx.deps, playerId, requirement, distinctTypes, null, undefined, null, true, taken))
+      return finish(false);
     // A payment in full from the fewest options goes first and sets the minimum (`fewestSpend`), so the first
     // `minSelections` options are a legal answer here as for any choice.
     const fewest = required ? fewestSpend(ctx.state, ctx.deps, playerId, effect.resources, distinctTypes) : null;
@@ -4275,7 +4284,7 @@ function executeSpendResources(
     return;
   }
   const payment = paymentsFromOptionIds(frame.answer);
-  const pool = playerId && payment.length > 0 ? priceOrNull(ctx, playerId, payment, null, null) : null;
+  const pool = playerId && payment.length > 0 ? priceOrNull(ctx, playerId, payment, null, null, taken) : null;
   const paid = pool !== null && spendPays(pool, requirement, distinctTypes);
   finish(paid);
   // Spent mid-effect: the event goes above this effects frame, so "after you spend this card" resolves before the
@@ -4290,6 +4299,7 @@ function executeSpendResources(
       pool,
       requirement,
       ...(distinctTypes > 0 ? { rule: { distinctTypes } } : {}),
+      ...(effect.taken ? { taken: effect.taken } : {}),
       onUnpaid: { [`${effect.bind}.made`]: -1 },
     });
 }

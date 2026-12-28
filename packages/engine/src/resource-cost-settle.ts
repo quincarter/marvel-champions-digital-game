@@ -376,7 +376,8 @@ class Ledger {
     const owed = residualRequirement(standing, coverage.requirement);
     // A hand card a hand discard still owed below needs (`pendingDiscards`) is not offered.
     const { held } = this.pendingDiscards();
-    const options = paymentSheetOptions(this.ctx, playerId, this.playing(), coverage.payingFor).filter(
+    const taken = new Set(coverage.taken);
+    const options = paymentSheetOptions(this.ctx, playerId, this.playing(), coverage.payingFor, taken).filter(
       (option) => !paymentsFromOptionIds([option.optionId]).some((p) => "fromHand" in p && held.has(p.fromHand)),
     );
     // Asked only when something the payer holds covers it, judged as the answer will be (`holds`), or when the search
@@ -397,6 +398,7 @@ class Ledger {
         covers,
         this.playing(),
         this.pendingDiscards().asks.length === 0,
+        taken,
       ) === "none"
     ) {
       this.shortfallLogged(playerId, false, EMPTY_POOL);
@@ -418,6 +420,8 @@ class Ledger {
         coverage.payingFor,
         keywordCovers,
         this.playing(),
+        true,
+        taken,
       )
         ? keywordOwed
         : owed;
@@ -522,7 +526,9 @@ class Ledger {
     this.setVars({}, [ASKED_VAR]);
     if (!coverage) return this.complete(false);
     const pool =
-      payment.length > 0 ? priceOrNull(this.ctx, playerId, payment, this.playing(), coverage.payingFor) : null;
+      payment.length > 0
+        ? priceOrNull(this.ctx, playerId, payment, this.playing(), coverage.payingFor, new Set(coverage.taken))
+        : null;
     const byKeyword = pool ? this.byKeyword(playerId, payment) : {};
     const covers = pool !== null && !this.starvesDiscards(payment) && this.holds(pool, byKeyword);
     this.shortfallLogged(playerId, covers, covers && pool ? pool : EMPTY_POOL);
