@@ -2058,6 +2058,8 @@ export class BoardScene extends Phaser.Scene {
       this.#motion.tableChanges.reset();
       const missed = trail.slice(Math.max(0, this.#version)).flatMap((entry) => entry.events);
       this.#motion.tableChanges.catchUp(missed, state.game);
+      // Its events are not told below, and it may close one phase and begin the next.
+      if (beginsVillainPhase(missed)) this.#motion.forgetWaitingMoves();
     }
     // A replay seek (its update carries the history up to there and no events; position 0 has an empty one) starts the
     // log, the refill and the table's motion over from that history, not on top of wherever the replay was before.
