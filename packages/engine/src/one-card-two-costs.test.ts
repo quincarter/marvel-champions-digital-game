@@ -362,7 +362,7 @@ function table(
     resource = WINCH,
     extra = [],
   }: {
-    readonly card?: (typeof HAND)[number];
+    readonly card?: (typeof HAND)[number] | undefined;
     readonly scheme?: typeof TAX_SCHEME;
     readonly alsoScheme?: typeof TAX_SCHEME;
     readonly resource?: (typeof SUPPORTS)[number];
@@ -824,23 +824,37 @@ describe("a basic power whose additional cost is a resource", () => {
     // With no other ally nothing covers it: no second prompt.
     expect(thwartWith(false).asked).toHaveLength(1);
     // Nor does the last counter, which pays the ally's own tax: nothing is spent and the counter stays.
-    const t = table(LEAD, false, {
-      scheme: TOLL_SCHEME,
-      alsoScheme: TAX_SCHEME,
-      resource: BURNER,
-      extra: [GRIM, WALL],
-    });
-    const burner = { ...mustInstance(t.state, t.winch), counters: { fuel: 1 } };
-    const fueled = { ...t, state: { ...t.state, instances: { ...t.state.instances, [t.winch]: burner } } };
-    const { payments, state } = run(fueled, {
-      type: "basicThwart",
-      playerId: P1,
-      thwarterInstanceId: t.lead,
-      schemeInstanceId: t.scheme!,
-      payment: [{ ability: { instanceId: t.winch, abilityId: FUEL_RESOURCE.ref.id } }],
-    });
-    expect(payments).toHaveLength(1);
-    expect(mustInstance(state, t.winch).counters).toEqual({ fuel: 1 });
+    const lastFuel = (card?: typeof CHEAP) => {
+      const extra = [GRIM, WALL];
+      const t = table(LEAD, false, { scheme: TOLL_SCHEME, alsoScheme: TAX_SCHEME, resource: BURNER, extra, card });
+      const burner = { ...mustInstance(t.state, t.winch), counters: { fuel: 1 } };
+      const asked: (readonly string[])[] = [];
+      const { state } = runCommandsPicking(
+        { ...t.state, instances: { ...t.state.instances, [t.winch]: burner } },
+        deps,
+        (s) => {
+          if (s.pendingChoice!.prompt.kind !== "spendResources") return defaultPick(s);
+          const ids = s.pendingChoice!.options.map((o) => o.optionId);
+          asked.push(ids);
+          return [ids.find((id) => id.includes(GRIM_RESOURCE.ref.id)) ?? ids[0]!];
+        },
+        {
+          type: "basicThwart",
+          playerId: P1,
+          thwarterInstanceId: t.lead,
+          schemeInstanceId: t.scheme!,
+          payment: [{ ability: { instanceId: t.winch, abilityId: FUEL_RESOURCE.ref.id } }],
+        },
+      );
+      return { t, asked, state };
+    };
+    const alone = lastFuel();
+    expect(alone.asked).toHaveLength(1);
+    expect(mustInstance(alone.state, alone.t.winch).counters).toEqual({ fuel: 1 });
+    // A card in hand still covers it, and the thwart goes ahead.
+    const withCard = lastFuel(CHEAP);
+    expect(withCard.asked[1]).toEqual([`hand:${withCard.t.card}`]);
+    expect(mustInstance(withCard.state, withCard.t.scheme!).threat).toBe(4);
   });
 });
 

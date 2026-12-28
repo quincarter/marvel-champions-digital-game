@@ -404,7 +404,8 @@ class Ledger {
         coverage.payingFor,
         covers,
         this.playing(),
-        this.pendingDiscards().asks.length === 0,
+        // Not every larger payment covers what a smaller one does: it may leave a discard short, or use what `usesUp` bars.
+        this.pendingDiscards().asks.length === 0 && !coverage.usedUp?.length,
         taken,
       ) === "none"
     ) {
