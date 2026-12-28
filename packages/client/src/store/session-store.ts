@@ -918,6 +918,14 @@ export class SessionStore {
     }
   }
 
+  /** The update whose other seats are still being asked for their Actions. */
+  #seatsAsked: number | null = null;
+
+  /** Whether `offTurnSeats` for this update is still on its way (the Board's motion waits to build until it is in). */
+  get offTurnSeatsPending(): boolean {
+    return this.#seatsAsked === this.#updateEpoch;
+  }
+
   /**
    * Asks the engine which other seats hold an Action during the active player's turn. A one-seat game, a pending
    * choice or any step but a player turn asks nothing. A reply for an older update is dropped.
@@ -928,6 +936,7 @@ export class SessionStore {
     if (state.outcome || state.pendingChoice || state.players.length < 2) return;
     if (step.phase !== "player" || step.kind !== "turn") return;
     const found: PlayerId[] = [];
+    this.#seatsAsked = epoch;
     try {
       for (const player of state.players) {
         if (player.playerId === step.activePlayerId || player.eliminated) continue;
@@ -935,6 +944,8 @@ export class SessionStore {
       }
     } catch {
       return;
+    } finally {
+      if (this.#seatsAsked === epoch) this.#seatsAsked = null;
     }
     if (this.#updateEpoch !== epoch || this.#state.offTurnSeat !== null || found.length === 0) return;
     // Every seat the engine says holds an Action, whoever holds it in a room: who may press Act is the room's to say,
