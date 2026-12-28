@@ -26,7 +26,7 @@ import type { FocusTarget } from "../../view/focus.js";
 import type { BasicAction } from "../../view/highlights.js";
 import type { EventAbilityOption } from "../../view/event-ability-choice.js";
 import type { HandUseOption } from "../../view/hand-use-choice.js";
-import type { PaymentState } from "../../view/payment-model.js";
+import { paymentCardState, type PaymentState } from "../../view/payment-model.js";
 import { aimedAt, type SearchedPickView } from "../../view/play-aim.js";
 import type { PlayDestinationChoice } from "../../view/play-destination.js";
 import type { ThwartStatOption } from "../../view/thwart-stat-choice.js";
@@ -217,11 +217,7 @@ export function targetState(selection: Selection, id: InstanceId): TargetState {
     return selection.action.targets.includes(id) ? "selected" : "unavailable";
   }
   if (selection.kind === "paying") {
-    const sources = selection.payment.query.sources;
-    if (selection.payment.picked.some((optionId) => sources.find((s) => s.optionId === optionId)?.instanceId === id)) {
-      return "selected";
-    }
-    return sources.some((source) => source.instanceId === id) ? "rest" : "unavailable";
+    return paymentCardState(selection.payment, id);
   }
   if (selection.kind === "dividingPower") {
     const { choice } = selection;
@@ -345,53 +341,51 @@ export function identityNotesIn(keys: Iterable<string>): InstanceId | null {
 export const focusKey = (target: FocusTarget): string =>
   target.kind === "card"
     ? `card:${target.instanceId}`
-    : target.kind === "searched"
-      ? `searched:${target.key}`
-      : target.kind === "basic"
-        ? `basic:${target.action}`
-        : target.kind === "teamUp"
-          ? `teamUp:${target.pairKey}`
-          : target.kind === "confirm"
-            ? "confirm"
-            : target.kind === "undo"
-              ? "undo"
-              : target.kind === "xLess"
-                ? "xLess"
-                : target.kind === "xMore"
-                  ? "xMore"
-                  : target.kind === "bar"
-                    ? `bar:${target.index}`
-                    : target.kind === "prompt"
-                      ? `prompt:${target.index}`
-                      : target.kind === "story"
-                        ? "story"
-                        : target.kind === "storyGuide"
-                          ? "storyGuide"
-                          : target.kind === "missionCard"
-                            ? `missionCard:${target.button}`
-                            : target.kind === "music"
-                              ? "music"
-                              : target.kind === "watch"
-                                ? "watch"
-                                : target.kind === "theme"
-                                  ? "theme"
-                                  : target.kind === "discard"
-                                    ? "discard"
-                                    : target.kind === "victoryDisplay"
-                                      ? "victoryDisplay"
-                                      : target.kind === "strip"
-                                        ? `strip:${target.key}`
-                                        : target.kind === "scenarioArea"
-                                          ? `scenarioArea:${target.name}`
-                                          : target.kind === "playGroup"
-                                            ? `playGroup:${target.group}`
-                                            : target.kind === "identityNotes"
-                                              ? `identityNotes:${target.instanceId}`
-                                              : target.kind === "playAreaSort"
-                                                ? "playAreaSort"
-                                                : target.kind === "handSort"
-                                                  ? "handSort"
-                                                  : target.kind;
+    : target.kind === "basic"
+      ? `basic:${target.action}`
+      : target.kind === "teamUp"
+        ? `teamUp:${target.pairKey}`
+        : target.kind === "confirm"
+          ? "confirm"
+          : target.kind === "undo"
+            ? "undo"
+            : target.kind === "xLess"
+              ? "xLess"
+              : target.kind === "xMore"
+                ? "xMore"
+                : target.kind === "bar"
+                  ? `bar:${target.index}`
+                  : target.kind === "prompt"
+                    ? `prompt:${target.index}`
+                    : target.kind === "story"
+                      ? "story"
+                      : target.kind === "storyGuide"
+                        ? "storyGuide"
+                        : target.kind === "missionCard"
+                          ? `missionCard:${target.button}`
+                          : target.kind === "music"
+                            ? "music"
+                            : target.kind === "watch"
+                              ? "watch"
+                              : target.kind === "theme"
+                                ? "theme"
+                                : target.kind === "discard"
+                                  ? "discard"
+                                  : target.kind === "victoryDisplay"
+                                    ? "victoryDisplay"
+                                    : target.kind === "strip"
+                                      ? `strip:${target.key}`
+                                      : target.kind === "scenarioArea"
+                                        ? `scenarioArea:${target.name}`
+                                        : target.kind === "playGroup"
+                                          ? `playGroup:${target.group}`
+                                          : target.kind === "identityNotes"
+                                            ? `identityNotes:${target.instanceId}`
+                                            : target.kind === "playAreaSort"
+                                              ? "playAreaSort"
+                                              : target.kind === "handSort"
+                                                ? "handSort"
+                                                : target.kind;
 
 /**
  * Re-aims the engine's example command at the target the player picked. Only

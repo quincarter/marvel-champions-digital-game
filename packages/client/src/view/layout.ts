@@ -181,6 +181,15 @@ export interface TableSides {
 /** Where each zone is, or null where it is not shown. The title bar, the hand and the action bar always are. */
 export type Zones = Record<ZoneName, Rect | null> & Record<"chrome" | "hand" | "actionBar", Rect>;
 
+/** `BoardLayout.prompt`. */
+export interface PromptRect extends Rect {
+  /**
+   * How far left (an x) the box may spread when its choices do not fit its own height, so that they never push it up
+   * over the cards in play. Left out, it only ever grows upward.
+   */
+  readonly reach?: number;
+}
+
 export interface BoardLayout {
   readonly formFactor: FormFactor;
   readonly viewport: Rect;
@@ -248,7 +257,7 @@ export interface BoardLayout {
    * foot of the action bar, whose Undo and End turn give way while it is up, and the hand keeps its full height. Absent:
    * the question is a strip over the hand.
    */
-  readonly prompt?: Rect;
+  readonly prompt?: PromptRect;
   /**
    * On a phone or a short table, where a target's question may lie while the targets are picked on the table: over the
    * row of buttons, growing over the hand no higher than `cap`. Absent: the full-screen list asks it.

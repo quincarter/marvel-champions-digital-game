@@ -13,6 +13,7 @@ import type {
   FormFactor,
   LayoutOptions,
   PhoneTab,
+  PromptRect,
   Rect,
   TableSides,
   ZoneName,
@@ -40,7 +41,7 @@ export interface PlacedZones {
   /** `BoardLayout.teamStacked`. */
   readonly teamStacked?: boolean;
   readonly basics?: Rect;
-  readonly prompt?: Rect;
+  readonly prompt?: PromptRect;
   /** `BoardLayout.playSheet`: left out, the sheet covers your identity, play area and piles. */
   readonly playSheet?: Rect;
 }

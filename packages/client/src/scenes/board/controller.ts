@@ -132,7 +132,8 @@ import {
   type UsableAbilityAction,
 } from "../../view/highlights.js";
 import { readyEntries } from "../../view/pending-targets.js";
-import { cardName, seatIdentityName } from "../../view/names.js";
+import { seatIdentityName } from "../../view/names.js";
+import { cardName } from "../../view/names-shown.js";
 import { thwartStatOptions, type ThwartStatOption } from "../../view/thwart-stat-choice.js";
 import {
   allianceHelpersOf,
@@ -140,7 +141,10 @@ import {
   cardTapOption,
   sourceCardsOf,
   paymentView,
+  handRowSources,
+  offerPick,
   setPaymentX,
+  severalWaysCards,
   toggleCostReduction,
   togglePayment,
   type PaymentState,
@@ -241,9 +245,6 @@ export interface BoardControllerHost {
   teamUpKeys?(): readonly string[];
   /** True when the card has a tile or chip on screen right now (it has a focus rect). */
   hasTile?(id: InstanceId): boolean;
-  /** The searched-pick sheet's presses in the order drawn, and a press on one of them. */
-  searchedStops?(): readonly string[];
-  pressSearched?(key: string): void;
   /** False when the last draw put no button up for this basic action (a table that draws only this form's powers). */
   basicDrawn?(action: BasicAction): boolean;
   /** Every card on the table in reading order (`view/board-zones.ts#tableCardsOf`): idle stops a pad can inspect. */
@@ -252,6 +253,8 @@ export interface BoardControllerHost {
   /** How many mode-bar buttons the last draw made focus stops, and whether the bar has a Cancel; pressing one. */
   barStops?(): { readonly count: number; readonly cancel: boolean };
   pressBarStop?(index: number): void;
+  /** True for a card of the hand a question's box has spread over. */
+  underPromptBox?(id: InstanceId): boolean;
   /** True while the top bar's music note is drawn (a stop at the end of the idle route), and what Enter on it does. */
   hasMusicStop?(): boolean;
   openMusic?(): void;
@@ -603,15 +606,16 @@ export class BoardController {
    * they have no tile this frame (a play area card scrolled out of its row), for a caller that must not depend on scroll.
    */
   focusOrder(alsoTiled?: (id: InstanceId) => boolean): readonly FocusTarget[] {
-    // The searched list's sheet covers the table and the mode bar: only its own presses are on the route.
-    if (this.#selection.kind === "choosingSearched" && this.#host.searchedStops)
-      return this.#host.searchedStops().map((key) => ({ kind: "searched", key }));
     const route = this.#routeOf(alsoTiled);
     if (this.#selection.kind === "idle") return route;
     // The mode bar's own buttons (Pay, Play it, a form) come after the cards and before the way out, so a pad can reach
     // and press every one of them (`board/bar-stops.ts`).
     const bar = this.#host.barStops?.() ?? { count: 0, cancel: false };
-    return withBarStops(route, bar);
+    const under = (target: FocusTarget) => target.kind === "card" && this.#host.underPromptBox?.(target.instanceId);
+    return withBarStops(
+      route.filter((target) => !under(target)),
+      bar,
+    );
   }
 
   #routeOf(alsoTiled?: (id: InstanceId) => boolean): readonly FocusTarget[] {
@@ -625,13 +629,17 @@ export class BoardController {
       return [...focusOrder({ kind: "targeting", targets }, marks), ...this.#areaStops()];
     }
     if (this.#selection.kind === "paying") {
+      const { sources } = this.#selection.payment.query;
+      const view = this.paymentView();
+      // A card with several tiles in the strip is stepped to by its tiles (`drawPaymentTable`); one in hand is a stop
+      // as well, for spending it plainly.
+      const tiled = view ? severalWaysCards(view) : new Set<InstanceId>();
+      const inHand = new Set(view ? handRowSources(view) : []);
       return focusOrder(
         {
           kind: "paying",
           // Each card once: an upgrade a multi-pick ability could exhaust is in many of its options (#966).
-          sources: [
-            ...new Set(this.#selection.payment.query.sources.flatMap((source, _, all) => sourceCardsOf(source, all))),
-          ],
+          sources: [...new Set(sources.flatMap(sourceCardsOf))].filter((id) => !tiled.has(id) || inHand.has(id)),
           ...(this.#selection.payment.xRange ? { x: true as const } : {}),
         },
         marks,
@@ -661,11 +669,7 @@ export class BoardController {
     if (this.#selection.kind === "choosingHandUse") {
       return focusOrder({ kind: "targeting", targets: [this.#selection.instanceId] }, marks);
     }
-    if (
-      this.#selection.kind === "choosingAbility" ||
-      this.#selection.kind === "choosingDestination" ||
-      this.#selection.kind === "choosingSearched"
-    ) {
+    if (this.#selection.kind === "choosingAbility" || this.#selection.kind === "choosingDestination") {
       const { action } = this.#selection.entry;
       return focusOrder({ kind: "targeting", targets: action.kind === "playCard" ? [action.instanceId] : [] }, marks);
     }
@@ -830,10 +834,6 @@ export class BoardController {
     }
     if (focus.kind === "confirm") {
       void this.confirmPick();
-      return;
-    }
-    if (focus.kind === "searched") {
-      this.#host.pressSearched?.(focus.key);
       return;
     }
     if (focus.kind === "music") {
@@ -2373,7 +2373,10 @@ export class BoardController {
       return;
     }
     if (source?.lockedReason) return;
-    this.#selection = { kind: "paying", payment: togglePayment(this.#selection.payment, optionId) };
+    const { game, perspectiveId } = appSession().store.state;
+    if (!game || perspectiveId === null) return;
+    const offered = offerPick(game, perspectiveId, this.#selection.payment, optionId, gameDeps());
+    this.#selection = { kind: "paying", payment: togglePayment(offered, optionId) };
     this.#host.redraw();
   }
 

@@ -250,9 +250,13 @@ export class PlaySheetOverlay extends Phaser.Scene {
     this.#soundOpens();
   }
 
-  // Where the sounds go: the sheet opening is a stack fanning out, its closing the stack folding.
-  #soundOpens(): void {}
-  #soundCloses(): void {}
+  // The sheet opening is a stack fanning out, its closing the stack folding.
+  #soundOpens(): void {
+    appSession().music?.playAnimationSound("stack-fan");
+  }
+  #soundCloses(): void {
+    appSession().music?.playAnimationSound("stack-fold");
+  }
 
   #blocked(): boolean {
     return (

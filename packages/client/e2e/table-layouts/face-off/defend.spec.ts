@@ -1,9 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
-import { pressAt, settle, trackPageErrors, waitFor } from "../../helpers.js";
+import { pressAt, pressEndTurn, settle, trackPageErrors, waitFor } from "../../helpers.js";
 import { villainDebugRect } from "../../overlay-helpers.js";
 import { PAD, installPad, padTap, padWake } from "../../pad-e2e-helpers.js";
 import { gameFacts } from "../../wave6-helpers-b.js";
-import { keepLayout, rectOf } from "./helpers.js";
+import { closeTableView, keepLayout, openPicked, rectOf } from "./helpers.js";
 
 /**
  * Naming a defender on Face-off (#659): the characters who can take the hit are picked on the table itself, by a press
@@ -13,6 +13,14 @@ import { keepLayout, rectOf } from "./helpers.js";
 
 const heroExhausted = (page: Page) =>
   gameFacts<boolean>(page, "(s) => s.game.instances[s.game.players[0].identity.instanceId].exhausted");
+
+/** Whether the hand keeps a card lifted over its neighbors, as it does for the one the arrow keys are on. */
+const cardLifted = (page: Page) =>
+  page.evaluate(
+    () =>
+      (window as unknown as { __mcBoardDebug: { handLifted(): readonly string[] } }).__mcBoardDebug.handLifted()
+        .length > 0,
+  );
 
 /** Plays on until Rhino's attack asks who takes the hit, with the way of pressing that `press` is. */
 async function reachDefend(page: Page, press: (control: string) => Promise<void>): Promise<void> {
@@ -94,5 +102,28 @@ test("a pad alone picks the defender on the table", async ({ page }) => {
   await settle(page, { quietMs: 300, maxMs: 2000 });
   await padTap(page, PAD.start);
   await waitFor(async () => ((await heroExhausted(page)) ? true : null), "the hero to exhaust to defend", 15_000);
+  expect(errors).toEqual([]);
+});
+
+test("the card you were on goes back into the hand once the villain phase has the keys", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = trackPageErrors(page);
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await openPicked(page);
+  await closeTableView(page);
+  await waitFor(
+    async () => {
+      await page.keyboard.press("ArrowDown");
+      await settle(page, { quietMs: 200, maxMs: 1500 });
+      return (await cardLifted(page)) || null;
+    },
+    "a card of the hand to be lifted for the keys",
+    15_000,
+  );
+  await pressEndTurn(page);
+  await waitFor(() => villainDebugRect(page, "startRect"), "the villain phase", 30_000);
+  await settle(page, { quietMs: 300, maxMs: 2000 });
+  // Up, it and its frame would cover the cards beside it, in a hand the panel has made narrower.
+  expect(await cardLifted(page)).toBe(false);
   expect(errors).toEqual([]);
 });
