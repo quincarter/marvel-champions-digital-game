@@ -1,5 +1,5 @@
 /** Draws a card's changed stats into the bursts it prints (`view/printed-stats.ts` places them; issue #659). */
-import type Phaser from "phaser";
+import Phaser from "phaser";
 import { printedBurstsOf } from "../../art/printed-bursts.js";
 import type { StatIconFrame } from "../../art/stat-icons/frames.js";
 import { addStatIcon, numberIcon, statIconsReady } from "../../art/stat-icons/stat-icons.js";
@@ -20,6 +20,9 @@ import {
   type StatLabel,
 } from "../../view/printed-stats.js";
 import type { BoardDrawContext } from "./context.js";
+
+/** Between the tables' mats, which a dimmed card lets through, so a covered number looks as dimmed as the others. */
+const UNDER_DIMMED = 0x5b4a58;
 
 /** Whether the icons can be drawn on this table. The first ask loads them, and the table is drawn again once they are in. */
 export const statIconsHere = (ctx: BoardDrawContext): boolean =>
@@ -56,15 +59,15 @@ export function drawPrintedStats(
     const tile = panel.stats.find(({ label }) => label === stat)!;
     if (isChanged(tile)) {
       const shape = `${stat === "SCH" ? "THW" : stat}${panel.cardType === "ally" ? "_ally" : ""}`;
-      // The number under a see-through picture would show, so a dimmed card's is solid and darkened instead.
-      const place = (frame: StatIconFrame, at: Rect): void => {
+      const place = (frame: StatIconFrame, at: Rect): Phaser.GameObjects.Image => {
         const image = addStatIcon(scene, frame);
-        image.setPosition(at.x, at.y).setScale(at.width / image.width);
-        const shade = Math.round(255 * dim);
-        if (dim < 1) image.setTint((shade << 16) | (shade << 8) | shade);
+        return image.setPosition(at.x, at.y).setScale(at.width / image.width);
       };
-      place(`inlay${bright ? "-bright" : ""}/${shape}` as StatIconFrame, burst);
-      place(numberIcon(tile.value, tile.star ?? false)!.frame, spot.number);
+      const inlay = `inlay${bright ? "-bright" : ""}/${shape}` as StatIconFrame;
+      // The printed number would show through a dimmed picture, so a dimmed one lies on its own shape in a plain tone.
+      if (dim < 1) place(inlay, burst).setTint(UNDER_DIMMED).setTintMode(Phaser.TintModes.FILL);
+      place(inlay, burst).setAlpha(dim);
+      place(numberIcon(tile.value, tile.star ?? false)!.frame, spot.number).setAlpha(dim);
       const change = changeOf(tile);
       if (change !== 0) drawBonus(scene, spot, change, dim);
     }
