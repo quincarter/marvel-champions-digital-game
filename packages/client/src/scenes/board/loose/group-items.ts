@@ -3,11 +3,13 @@
 import type { InstanceId } from "@mc/engine";
 import { signal, statHue, surface } from "../../../tokens.js";
 import type { ArtSource } from "../../../art/art-source.js";
-import type { CharacterPanel, SchemePanel } from "../../../view/board-model.js";
+import { pipLabel, type CharacterPanel, type SchemePanel } from "../../../view/board-model.js";
+import { retaliateBadge } from "../../../view/combat-badges.js";
 import { engagedChipRows } from "../../../view/engaged-chips.js";
 import { hpNumber } from "../../../view/hp-format.js";
 import type { Rect } from "../../../view/layout.js";
 import { schemePlates } from "../../../view/scheme-plates.js";
+import type { PlateTone } from "../../../view/tile-plates.js";
 import type { PaymentSourceView } from "../../../view/payment-model.js";
 import { drawCharacter } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
@@ -30,6 +32,7 @@ import { drawPictureTile, type PictureTileOptions } from "./tiles/picture-tile.j
 import { drawTilePlate } from "./tiles/tile-parts.js";
 
 const PLATE = 17;
+const MARK = { width: 19, height: 16, step: 20 };
 /** A scheme's card is read whole from here; narrower, its picture with its name and threat says more. */
 export const SCHEME_READ = 170;
 
@@ -59,6 +62,22 @@ function drawNumbers(ctx: BoardDrawContext, rect: Rect, shown: Rect, panel: Char
   if (!panel.hp) return;
   const words = `${hpNumber(panel.hp.current)}/${hpNumber(panel.hp.max)}`;
   drawTilePlate(ctx.scene, footOf(rect, shown), words, panel.cardType === "ally" ? "good" : "danger", dim);
+}
+
+/** Tough, stunned, confused and retaliate on a covered minion, under its attack: what an attack on it has to know. */
+function drawMarks(ctx: BoardDrawContext, rect: Rect, shown: Rect, panel: CharacterPanel): void {
+  const dim = tileDim(ctx.controller.selection, panel.instanceId);
+  const retaliate = retaliateBadge(panel, true);
+  const marks: { readonly words: string; readonly tone: PlateTone }[] = [
+    ...panel.statuses.map((pip) => ({ words: pipLabel(pip), tone: pip.status })),
+    ...(retaliate ? [{ words: retaliate, tone: "danger" as const }] : []),
+  ];
+  const across = Math.max(1, Math.floor((shown.width - 2) / MARK.step));
+  marks.forEach(({ words, tone }, index) => {
+    const x = shown.x + 1 + (index % across) * MARK.step;
+    const y = rect.y + 21 + Math.floor(index / across) * (MARK.height + 2);
+    drawTilePlate(ctx.scene, { x, y, width: MARK.width, height: MARK.height }, words, tone, dim);
+  });
 }
 
 function drawCardStrip(
@@ -101,8 +120,14 @@ export function minionItem(
     ...(held ? { held } : {}),
     whole: (at, rect, shown) => {
       const said: string[] = [];
-      drawCharacter(at, rect, alone, { shape: "card", exhaustTilt: true, onTagDropped: (tag) => said.push(tag) });
-      if (covered(rect, shown)) drawNumbers(at, rect, shown, panel);
+      const under = covered(rect, shown);
+      // Its corner with the marks may be under a neighbor: they go on the part that shows.
+      const face = under ? { ...alone, statuses: [], retaliate: 0 } : alone;
+      drawCharacter(at, rect, face, { shape: "card", exhaustTilt: true, onTagDropped: (tag) => said.push(tag) });
+      if (under) {
+        drawNumbers(at, rect, shown, panel);
+        drawMarks(at, rect, shown, panel);
+      }
       for (const row of engagedChipRows(panel, 2, shown.width)) said.unshift(row.words);
       drawSaid(at, rect, shown, id, said);
     },
@@ -110,6 +135,10 @@ export function minionItem(
     strip: (at, rect, shown) => {
       drawCardStrip(at, rect, shown, id, panel.art, panel.exhausted);
       drawNumbers(at, rect, shown, panel);
+      drawMarks(at, rect, shown, panel);
+      // A strip has room for the name alone: "S.-Man", not "vs S.-Man".
+      const engaged = engagedChipRows(panel, 2, shown.width).map((row) => row.words.replace(/^vs /, ""));
+      drawSaid(at, rect, shown, id, engaged);
     },
   };
 }

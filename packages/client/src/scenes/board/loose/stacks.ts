@@ -162,7 +162,7 @@ export function drawOpened(
   const area: Rect = { ...at, y: at.y + HEADING, height: at.height - HEADING };
   const ids = cards.map((card) => card.id);
   const front = ctx.stacks.frontOf(group, ids, ctx.focusedAmong(ids));
-  // Only your own cards that are no allies may scroll out of sight: the others' numbers stay (READ FIRST, issue 659).
+  // Only your own cards that are no allies may scroll out of sight: the others' numbers stay.
   const scrolls = group === "upgrade" || group === "support" || group === "other";
   const fan = openFan(area, cards.length, front, aspect, scrolls);
   // A fan wider than its row lies so that the front card and those next to it show.

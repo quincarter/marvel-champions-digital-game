@@ -164,12 +164,9 @@ function drawCard(
   const boxed = (draw: () => void): Phaser.GameObjects.Container => {
     const from = scene.children.list.length;
     draw();
-    const drawn = scene.children.list.slice(from) as (Phaser.GameObjects.GameObject & { x: number; y: number })[];
-    for (const child of drawn) {
-      child.x -= middle.x;
-      child.y -= middle.y;
-    }
-    return scene.add.container(middle.x, middle.y, drawn);
+    // Around an inner pivot, not by moving each object: a hit card's shake drives its own x to 0 (`turnSideways`).
+    const pivot = scene.add.container(-middle.x, -middle.y, scene.children.list.slice(from));
+    return scene.add.container(middle.x, middle.y, [pivot]);
   };
   const box = boxed(() => {
     if (shown.width <= 0) return;

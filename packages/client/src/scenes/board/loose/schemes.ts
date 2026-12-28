@@ -295,7 +295,7 @@ function drawLooseSchemeRow(ctx: BoardDrawContext, rect: Rect, all: readonly Sch
 
 /** Whether the side schemes lie as a group that fans out: once they and the main scheme cannot all lie as whole cards. */
 function groupsSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel): boolean {
-  if (!ctx.cardGroups || model.sideSchemes.length === 0 || (ctx.schemeStack && !ctx.stacks.opened)) return false;
+  if (!ctx.cardGroups || model.sideSchemes.length === 0 || (ctx.schemeStack && !villainsOut(ctx))) return false;
   if (villainsOut(ctx)) return true;
   const all = [model.mainScheme, ...model.extraMainSchemes, ...model.sideSchemes];
   const lines = all.map((scheme) => schemeLines(ctx, scheme, 1));
