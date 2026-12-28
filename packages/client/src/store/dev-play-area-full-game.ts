@@ -5,7 +5,7 @@
  *
  * A state edit made once before the game starts (`DevStateHost`): his deck's cards become the ones in play.
  * `&cards=25` puts the fixed table of 25 in `TWENTY_FIVE` down instead of the 30, and `&cards=campaign` the few of
- * `WITH_CAMPAIGN`, four of them won in a campaign. `&enemies=1` adds four minions engaged
+ * `WITH_CAMPAIGN`, four of them won in a campaign (`&cards=campaign2`: two). `&enemies=1` adds four minions engaged
  * with him and three side schemes.
  */
 import type { AnyCard } from "@mc/content";
@@ -46,7 +46,11 @@ export const WITH_CAMPAIGN: readonly string[] = [
   ...["27182a", "27183a", "27184a", "27187a"],
 ];
 
-const NAMED_TABLES: Readonly<Record<string, readonly string[]>> = { "25": TWENTY_FIVE, campaign: WITH_CAMPAIGN };
+const NAMED_TABLES: Readonly<Record<string, readonly string[]>> = {
+  "25": TWENTY_FIVE,
+  campaign: WITH_CAMPAIGN,
+  campaign2: WITH_CAMPAIGN.slice(0, -2),
+};
 
 /** The first `count` cards of a type that any hero can put in a deck, one of each name. */
 function anyDeckCards(type: AnyCard["type"], count: number): readonly string[] {

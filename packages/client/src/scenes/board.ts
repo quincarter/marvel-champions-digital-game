@@ -260,7 +260,7 @@ import { hoverArea } from "../view/card-hover.js";
 import { zoomCardOf } from "../view/inspect-hold.js";
 import { choiceSheetKey, sheetIsCovered } from "../view/choice-sheet-sync.js";
 import type { PlaySheetData } from "./board/loose/play-sheet.js";
-import { playGroupFor, playSheetItems } from "../view/play-sheet-cards.js";
+import { campaignForSide, playSheetItems } from "../view/play-sheet-cards.js";
 import { syncSceneClock } from "../ui/scene-clock.js";
 import { replayReturnTarget } from "./replay-entry.js";
 import { fadeScreenIn, goToScreen } from "../ui/transitions.js";
@@ -3661,7 +3661,7 @@ export class BoardScene extends Phaser.Scene {
             statsElsewhere: powersSayStats(layout.basics),
             covers,
             dealt: model.myDealt,
-            campaign: model.myPlayArea.filter((panel) => playGroupFor(panel) === "campaign"),
+            campaign: campaignForSide(model, layout),
           });
         } else draw.identity(ctx, me, model);
       });
