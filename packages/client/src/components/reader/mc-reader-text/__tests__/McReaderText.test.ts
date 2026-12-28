@@ -24,6 +24,16 @@ describe("mc-reader-text", () => {
     expect(heard).toHaveBeenCalledWith({ type: "contents" });
   });
 
+  it("has no CONTENTS button for a book's only section, which has no list to go back to", async () => {
+    const el = await text((e) => {
+      e.alone = true;
+      e.pdfs = ["Rulebook PDF"];
+      e.article = { title: "Main scheme setup", blocks: [] };
+    });
+    expect(el.shadowRoot!.querySelector('[data-stop="contents"]')).toBeNull();
+    expect(el.shadowRoot!.querySelector("mc-reader-pdfs")).not.toBeNull();
+  });
+
   it("gives a wide screen the PDF buttons instead, and the article takes the section", async () => {
     const el = await text((e) => {
       e.wide = true;

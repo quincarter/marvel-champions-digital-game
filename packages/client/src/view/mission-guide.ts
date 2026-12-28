@@ -11,7 +11,7 @@ import type { CampaignDefinition, CampaignInstruction, CampaignNode, LogValue } 
 import type { CardLanguage } from "../art/card-language.js";
 import { BALANCED_CHANGES } from "./campaign-balanced-model.js";
 import { t, type MessageKey } from "../i18n/translate.js";
-import type { MissionPages } from "../content/mission-pages.js";
+import type { MissionPages, MissionWay } from "../content/mission-pages.js";
 import type { BookBlock, BookPage, BookSection } from "./book-model.js";
 import type { ShownDifference } from "./mission-differences-model.js";
 import type { ToldNote } from "./mission-told-model.js";
@@ -27,6 +27,46 @@ export interface MissionText {
 
 const pagesBetween = (pages: readonly BookPage[], first: number, last: number): readonly BookPage[] =>
   pages.filter((page) => page.last >= first && page.first <= last);
+
+/** What stands under this heading, up to the next one. */
+function underHeading(blocks: readonly BookBlock[], heading: string): readonly BookBlock[] {
+  const at = blocks.findIndex((block) => block.kind === "heading" && block.text === heading);
+  const rest = at < 0 ? [] : blocks.slice(at + 1);
+  const end = rest.findIndex((block) => block.kind === "heading");
+  return end < 0 ? rest : rest.slice(0, end);
+}
+
+/**
+ * A leader's words are its story, then the decks of the ready-made scenario. The page says so over both leaders, and it
+ * has to be said here too: a custom, random, blind or Competitive game plays other schemes and sets.
+ */
+function leaderWords(blocks: readonly BookBlock[]): readonly BookBlock[] {
+  const decks = blocks.findIndex((block) => block.text.startsWith("Leader Deck:"));
+  if (decks < 0) return blocks;
+  return [...blocks.slice(0, decks), { kind: "heading", text: "PRECONSTRUCTED SCENARIO" }, ...blocks.slice(decks)];
+}
+
+/** The scenario's own pages, only its part where a page has others' words too, then what else in the book is about it. */
+function missionPagesOf(
+  book: readonly BookPage[],
+  { pages, under, also, ways }: MissionPages,
+  way: MissionWay | undefined,
+): readonly BookPage[] {
+  const own = pagesBetween(book, ...pages).map((page) =>
+    under === undefined ? page : { ...page, blocks: leaderWords(underHeading(page.blocks, under)) },
+  );
+  const rest = (way && ways?.[way]) ?? also;
+  if (!rest) return own;
+  const { under: heading } = rest;
+  const more = rest.pages
+    .flatMap((span) => pagesBetween(book, ...span))
+    .map((page): BookPage =>
+      heading === undefined
+        ? page
+        : { ...page, blocks: [{ kind: "heading", text: heading }, ...underHeading(page.blocks, heading)] },
+    );
+  return [...own, ...more];
+}
 
 type Part = "setup" | "victory" | "defeat";
 
@@ -49,9 +89,15 @@ const partOfTitle = (title: string): Part | null => {
 
 /** What the page repeats of the scenario's own name, and headings the guide words itself. */
 const DROPPED_HEADING = /^(SCENARIO #\d.*|CAMPAIGN INSTRUCTIONS|SUGGESTED PLAY AREA.*)$/i;
+/**
+ * A way of playing the scenario, in a heading that starts with its name ("SCENARIO #2 - GOD OF LIES SINGLE GROUP MODE"),
+ * or the recap of one (MC56 p. 20).
+ */
+const MODE_HEADING =
+  /^(?:SCENARIO #\d .*\b(SINGLE GROUP MODE|EPIC MULTIPLAYER MODE|RULES FOR BOTH MODES)|(COMPETITIVE MODE QUICK REFERENCE GUIDE))$/;
 /** Labels of a picture of the campaign log, page numbers read as text, and the transcription's own notes. */
 const DROPPED_PARAGRAPH =
-  /^(In the (campaign log|reputation track):|[\d\s]+|Transcriber's note:.*|EXPERIMENTAL\. WEAPON\.|Attach to the villain\.)$/i;
+  /^(In the (campaign log|reputation track):|[\d\s]+|Transcriber's note:.*|© MARVEL\..*|Continue the registration vs\..*|EXPERIMENTAL\. WEAPON\.|Attach to the villain\.)$/i;
 /** Stands over the last steps of a list (MC27 p. 17). */
 const OPTIONAL = /^Optional:$/;
 const EXPERT_RULES = /^EXPERT CAMPAIGN RULES$/i;
@@ -139,11 +185,7 @@ function inOrder(items: readonly Listed[]): readonly BookBlock[] {
  * only after some rules still gets it. Card callouts and the pictures' notes are left out, save an instruction read as the
  * start of a callout (MC10 p. 5), and so are the box's expert rules after its last scenario (`MissionPages`).
  */
-export function missionTextOf(
-  book: readonly BookPage[],
-  [first, last]: MissionPages["pages"],
-  node: CampaignNode | null = null,
-): MissionText {
+export function missionTextOf(pages: readonly BookPage[], node: CampaignNode | null = null): MissionText {
   const out = {
     rules: [] as BookBlock[],
     setup: [] as Listed[],
@@ -151,7 +193,17 @@ export function missionTextOf(
     defeat: [] as Listed[],
   };
   const knownOf = knownInstruction(node);
-  for (const page of pagesBetween(book, first, last)) {
+  /** A way of playing it whose heading stands right over another: it names that one ("SINGLE GROUP MODE: SETUP"). */
+  let mode: string | null = null;
+  /** Text of the box's rules, under the way of playing whose heading came right before it. */
+  const pushRule = (block: BookBlock): void => {
+    if (mode !== null) out.rules.push({ kind: "heading", text: mode });
+    mode = null;
+    out.rules.push(block);
+  };
+  /** The page titles met so far: a scenario's pages often share one. */
+  const titles = new Set<string>();
+  for (const page of pages) {
     let part = partOfTitle(page.title);
     let indented: Part | null = null;
     let previous: Part | null = null;
@@ -160,6 +212,7 @@ export function missionTextOf(
     let listDepth: number | null = null;
     let expert = false;
     let headed = false;
+    if (titles.size === 0) titles.add(plain(page.title));
     const newRules = NEW_RULES_TITLE.exec(page.title);
     if (newRules) out.rules.push({ kind: "heading", text: newRules[1]! });
     // The conversion's "»" marks read as a second level (`parseBook`): a page's shallowest items are its first level.
@@ -193,18 +246,27 @@ export function missionTextOf(
         else if (expert) continue;
         else if (part && indented && depth > 0) out[indented].push({ block: first, order: null });
         else if (part) out[part].push({ block: { ...block, text, depth }, order: null });
-        else out.rules.push({ ...block, text, depth });
+        else pushRule({ ...block, text, depth });
       } else if (block.kind === "heading") {
         part = null;
         expert ||= EXPERT_RULES.test(block.text);
-        // A page's first heading often says the page's own title again, under the guide's title (MC60).
-        const repeats = !headed && plain(block.text) === plain(page.title);
+        // A page's first heading often says the page's own title again: the scenario's name (MC60), said already, or a
+        // rule's own heading on a later page (MC55 p. 14), which is not.
+        const repeats = !headed && plain(block.text) === plain(page.title) && titles.has(plain(block.text));
         headed = true;
-        if (!expert && !repeats && !DROPPED_HEADING.test(block.text)) out.rules.push(block);
+        const played = MODE_HEADING.exec(block.text);
+        if (played) mode = (played[1] ?? played[2])!;
+        else if (!expert && !repeats && !DROPPED_HEADING.test(block.text)) {
+          out.rules.push(mode === null ? block : { ...block, text: `${mode}: ${block.text}` });
+          mode = null;
+        }
       } else if (part && OPTIONAL.test(block.text)) {
         out[part].push({ block, order: null });
-      } else if (!expert && !DROPPED_PARAGRAPH.test(block.text)) out.rules.push(block);
+      } else if (!expert && !DROPPED_PARAGRAPH.test(block.text)) {
+        pushRule(block);
+      }
     }
+    titles.add(plain(page.title));
   }
   return {
     rules: withoutEmptyHeadings(out.rules),
@@ -280,6 +342,8 @@ export interface MissionScheme {
   readonly name: string;
   /** What its setup side (1A, 2A) says, in the card language. */
   readonly text: string;
+  /** That text is English only: the card language has none for it. */
+  readonly englishOnly?: true;
 }
 
 /**
@@ -339,8 +403,14 @@ export interface MissionGuideInput {
   readonly balanced?: boolean;
   /** The optional toggles that run has on (`balancedTogglesIn`); read only with `balanced`. */
   readonly toggles?: readonly GmwBalancedToggleId[];
-  /** The story held for this mission, told where the scenario has no rulebook pages. */
+  /** How the running game is played, where it is not the usual way: the book has other rules for it. */
+  readonly way?: MissionWay;
+  /** The story held for this mission, told where there are no rulebook pages to read: none printed, or none loaded. */
   readonly story?: readonly BookBlock[];
+  /** That story is the words of a campaign other than the book's, so it is told over the book's too. */
+  readonly storyFirst?: boolean;
+  /** The rulebook is on its way: the story does not stand in for it only to be swapped out. */
+  readonly loading?: boolean;
   /** The main schemes with something on their setup side. */
   readonly schemes: readonly MissionScheme[];
   /** "What's different in this mission" (#1681), already true for this game: the guide's first section. */
@@ -368,9 +438,9 @@ export function missionGuideOf(input: MissionGuideInput): readonly BookSection[]
   // The book's lists and rules are its own campaign's: another campaign playing the scenario has its own.
   const own = !!campaign && !!pages && (campaign.campaignId as string) === pages.campaignId;
   // Its pages are sorted by its own campaign's steps either way, so none of them is left among the rules.
-  const boxCampaign = !own && pages ? campaignDefinitionOf(pages.campaignId) : undefined;
+  const boxCampaign = !own && pages?.campaignId ? campaignDefinitionOf(pages.campaignId) : undefined;
   const boxNode = own ? node : boxCampaign ? missionNodeOf(boxCampaign, scenarioId) : null;
-  const text = book && pages ? missionTextOf(book, pages.pages, boxNode) : null;
+  const text = book && pages ? missionTextOf(missionPagesOf(book, pages, input.way), boxNode) : null;
   const sections: BookSection[] = [];
   const add = (title: string, blocks: readonly BookBlock[]): void => {
     if (blocks.length > 0) sections.push({ title, blocks });
@@ -389,16 +459,20 @@ export function missionGuideOf(input: MissionGuideInput): readonly BookSection[]
     t("told.title"),
     (input.told ?? []).map((note): BookBlock => ({ kind: "paragraph", text: cited(note) })),
   );
-  add(t("missionGuide.mission"), rules ?? (pages ? [] : (input.story ?? [])));
+  const story = input.story ?? [];
+  const waiting = !!pages && input.loading === true && !input.storyFirst;
+  add(t("missionGuide.mission"), rules ? [...(input.storyFirst ? story : []), ...rules] : waiting ? [] : story);
   const toggles = input.balanced ? (input.toggles ?? []) : [];
   if (input.balanced) add(t("missionGuide.balanced"), balancedBlocks(scenarioId, toggles));
-  add(
-    t("missionGuide.schemeSetup"),
-    input.schemes.flatMap((scheme): readonly BookBlock[] => [
+  add(t("missionGuide.schemeSetup"), [
+    ...(input.schemes.some((scheme) => scheme.englishOnly)
+      ? [{ kind: "quote" as const, text: t("missionGuide.schemesEnglishOnly") }]
+      : []),
+    ...input.schemes.flatMap((scheme): readonly BookBlock[] => [
       { kind: "heading", text: scheme.name },
       { kind: "paragraph", text: scheme.text },
     ]),
-  );
+  ]);
   if (!campaign) return sections;
   let noted = (input.lang ?? "en") === "en";
   const part = (key: Part, instructions: readonly CampaignInstruction[] | undefined): readonly BookBlock[] => {

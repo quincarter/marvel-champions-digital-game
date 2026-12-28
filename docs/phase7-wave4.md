@@ -1234,7 +1234,7 @@ against the vocabulary when `valk` comes up.
 | "Play a card from your hand, reducing its resource cost by 3"                      | Meditation 26036                                      | `playFromHandReducingCost`                                           |
 | "Put the top card of your deck into play facedown, engaged with you as a Drone"    | Ultron, Ultron Unleashed, Relentless Android          | `droneFromDeck`                                                      |
 | "Attach to the villain who is not the active villain"                              | Direct Assault                                        | `AttachmentHost nonActiveVillain`                                    |
-| "Each player removes the top half of their deck (rounded down) from the game"      | Balance the Scales 2B                                 | `deckCountOf` + `scaled`                                             |
+| "Each player removes the top half of their deck (rounded down) from the game"      | Balance the Scales 2A                                 | `deckCountOf` + `scaled`                                             |
 | "(Limit once per phase.)" on James Rhodes (errata)                                 | 23001b                                                | `oncePerPhase`                                                       |
 
 ---

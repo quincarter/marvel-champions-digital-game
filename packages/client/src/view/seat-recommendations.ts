@@ -14,6 +14,7 @@ import { localHeroName } from "./deck-names.js";
 import type { AnyCard, CoreAspect, Deck } from "@mc/content";
 import { identityCardTitledAs } from "@mc/engine";
 import { teamUpPairsOf, type TeamUpPair } from "./team-up-model.js";
+import { shownCharacterName } from "./character-names.js";
 import { aspectName } from "./aspect-stamp.js";
 import { artLanguageNow } from "../art/art-source.js";
 import { t, listAnd } from "../i18n/translate.js";
@@ -71,7 +72,7 @@ const aspectWord = (aspect: CoreAspect): string => aspectName(aspect, artLanguag
 
 /** "Team-Up: Groot and Rocket Raccoon" in the chosen language ("Equipo: Groot y Rocket Raccoon"): the names joined by the language's own "and". */
 export const teamUpLabelOf = (pair: Pick<TeamUpPair, "names">): string =>
-  t("seats.rec.teamUpLabel", { label: listAnd(pair.names) });
+  t("seats.rec.teamUpLabel", { label: listAnd(pair.names.map(shownCharacterName)) });
 
 const listOf = (words: readonly string[]): string => listAnd(words);
 
@@ -225,7 +226,11 @@ export function analyzeSeatCandidates(
 
     const lines: string[] = [
       ...teamUps.map((link) =>
-        t("seats.rec.lineTeamUp", { partner: link.partner, seat: link.partnerSeat, phrase: teamUpPhrase(link) }),
+        t("seats.rec.lineTeamUp", {
+          partner: shownCharacterName(link.partner),
+          seat: link.partnerSeat,
+          phrase: teamUpPhrase(link),
+        }),
       ),
       ...(addsAspects.length > 0
         ? [
@@ -238,7 +243,7 @@ export function analyzeSeatCandidates(
     ];
     let reason = "";
     if (teamUps.length > 0) {
-      const names = listOf(teamUps.map((link) => link.partner));
+      const names = listOf(teamUps.map((link) => shownCharacterName(link.partner)));
       reason =
         addsAspects.length > 0
           ? t("seats.rec.reasonTeamUpAdds", { names, adds: listOf(addsAspects.map(aspectWord)) })

@@ -3,8 +3,8 @@
  * campaign Briefing, Pause, the setup screen), in the Extras reader's page (`views/reader/mc-reader-page`). Its contents
  * are the guide's sections (`view/mission-guide.ts`), then the box's whole rulebook. It explains and never decides.
  *
- * Launched with `MissionGuideData`; Back closes it (on a phone, from a section first to the contents) and the opener is as
- * it was. The guide's sections show at once; the rulebook's words join them when its text is in.
+ * Launched with `MissionGuideData`; Back closes it (on a phone, from a section first to the contents, unless it is the only
+ * one) and the opener is as it was. The guide's sections show at once; the rulebook's words join them when its text is in.
  */
 import { packScenarioRecords } from "@mc/mod-sdk/game";
 import Phaser from "phaser";
@@ -13,7 +13,6 @@ import "../views/reader/mc-reader-page/mc-reader-page.js";
 import { artLanguageNow } from "../art/art-source.js";
 import { REPO_FILE_URL, bookById, loadBook, loadBookPages, type BookSpec } from "../content/books.js";
 import { gameCards, gameScenarios } from "../content/game-deps.js";
-import { MISSION_PAGES } from "../content/mission-pages.js";
 import { CARDS_BY_ID, poolViewOfPacks } from "../content/pool.js";
 import { loadedPacks } from "../packs/pack-registry.js";
 import type { PackRuntime } from "../packs/pack-runtime.js";
@@ -24,24 +23,21 @@ import { t } from "../i18n/translate.js";
 import { onLanguageChange } from "../language-change.js";
 import { campaignFrame } from "../ui/campaign-chrome.js";
 import type { BookPage, BookSection } from "../view/book-model.js";
-import { missionGuideOf } from "../view/mission-guide.js";
 import type { ReaderEventDetail } from "../components/reader/shared/reader-events.types.js";
-import { readerStopOrderOf } from "./extras-reader/page-model.js";
+import { isOnlySection, readerStopOrderOf } from "./extras-reader/page-model.js";
 import {
   missionBookIdOf,
   missionBookOf,
-  missionCampaignOf,
-  missionDifferencesIn,
+  missionGuideSectionsOf,
   missionPageModelOf,
-  missionSchemesOf,
-  missionSectionsOf,
-  missionStoryOf,
+  missionPaneOf,
   missionTitleOf,
   openSectionAfter,
   type MissionGuideData,
+  type MissionPane,
 } from "./mission-guide/page-model.js";
 import { toldBattleNow } from "./mission-guide/running-game.js";
-import { toldNotesOf, type ToldBattle } from "../view/mission-told-model.js";
+import type { ToldBattle } from "../view/mission-told-model.js";
 import { OverlayScene } from "./overlay/overlay-scene.js";
 import { SCENES } from "./keys.js";
 
@@ -70,8 +66,8 @@ export class MissionGuideOverlay extends OverlayScene<"mc-reader-page"> {
   /** The player has opened a section, so it stays open when the rulebook's own pages join the list. */
   #chosen = false;
   #query = "";
-  /** A phone's single pane: the contents, or the open section. */
-  #pane: "toc" | "text" = "toc";
+  /** The pane a phone was last sent to; `#shownPane` is the one it shows. */
+  #pane: MissionPane = "toc";
   #searchFocused = false;
   #tocFromTop = true;
   #shownSection = -1;
@@ -85,7 +81,7 @@ export class MissionGuideOverlay extends OverlayScene<"mc-reader-page"> {
   create(data: MissionGuideData): void {
     this.#data = data;
     this.#told = data.overBattle ? toldBattleNow() : null;
-    const bookId = missionBookIdOf(data.scenarioId, scenarioOf(data.scenarioId, data.packs));
+    const bookId = missionBookIdOf(data.scenarioId);
     this.#box = (bookId && bookById(bookId)) || null;
     this.#pages = null;
     this.#rulebook = null;
@@ -122,7 +118,7 @@ export class MissionGuideOverlay extends OverlayScene<"mc-reader-page"> {
         onTab: (direction) => {
           const next = this.#current + direction;
           const total = this.#sections?.length ?? 0;
-          if ((this.#sideBySide() || this.#pane === "text") && next >= 0 && next < total) this.#open(next);
+          if ((this.#sideBySide() || this.#shownPane() === "text") && next >= 0 && next < total) this.#open(next);
         },
         onPage: (direction) => this.overlay?.element.textScroller?.scrollBy({ top: direction * PAGE_STEP }),
         onScroll: (_dx, dy) => this.overlay?.element.textScroller?.scrollBy({ top: dy }),
@@ -139,16 +135,20 @@ export class MissionGuideOverlay extends OverlayScene<"mc-reader-page"> {
         this.#rulebook = rulebook;
         this.#loading = false;
         this.#tocFromTop = true;
-        // Only now does the list shift: the open guide section (their titles differ) is found again.
-        this.#draw(this.#chosen ? (this.#sections?.[this.#current]?.title ?? null) : null);
+        this.#redrawKeepingPlace();
       },
       () => {
         if (visit !== this.#visit) return;
         this.#loading = false;
         this.#failed = true;
-        this.#draw();
+        this.#redrawKeepingPlace();
       },
     );
+  }
+
+  /** The load's end shifts the list, whichever way it went: the open guide section (their titles differ) is found again. */
+  #redrawKeepingPlace(): void {
+    this.#draw(this.#chosen ? (this.#sections?.[this.#current]?.title ?? null) : null);
   }
 
   #heard(detail: ReaderEventDetail): void {
@@ -181,8 +181,13 @@ export class MissionGuideOverlay extends OverlayScene<"mc-reader-page"> {
     }
   }
 
+  /** A phone's single pane: the contents, or the open section. */
+  #shownPane(): MissionPane {
+    return missionPaneOf(this.#pane, this.#sections, this.#loading);
+  }
+
   #back(): void {
-    if (this.#pane === "text" && !this.#sideBySide()) {
+    if (this.#shownPane() === "text" && !this.#sideBySide() && !isOnlySection(this.#sections, this.#loading)) {
       this.#pane = "toc";
       this.#draw();
       return;
@@ -205,48 +210,30 @@ export class MissionGuideOverlay extends OverlayScene<"mc-reader-page"> {
 
   #draw(keepTitle: string | null = null): void {
     const lang = artLanguageNow();
-    const { scenarioId, nodeId, modes, toggles, packs, mainSchemeStageIds } = this.#data;
+    const { scenarioId, packs } = this.#data;
     const scenario = scenarioOf(scenarioId, packs);
-    const differences = missionDifferencesIn(this.#data);
-    const told = this.#told ? toldNotesOf(this.#told) : [];
-    const pressed = this.#data.note ? (toldNotesOf(this.#data.note)[0] ?? null) : null;
-    const guide = missionGuideOf({
-      differences,
-      pressed,
-      told,
-      scenarioId,
-      pages: MISSION_PAGES.get(scenarioId) ?? null,
-      book: this.#pages,
-      campaign: missionCampaignOf(this.#data),
-      ...(nodeId ? { nodeId } : {}),
-      balanced: modes?.campaign?.balanced === true,
-      ...(toggles ? { toggles } : {}),
-      story: missionStoryOf(this.#data, lang),
+    this.#sections = missionGuideSectionsOf(this.#data, {
+      scenario,
+      cardOf: (id) =>
+        CARDS_BY_ID.get(id) ??
+        poolViewOfPacks(packs ?? []).cardsById.get(id) ??
+        gameCards().find((card) => (card.id as string) === id) ??
+        poolViewOfPacks(loadedPacks()).cardsById.get(id),
       lang,
-      schemes: missionSchemesOf(
-        scenario,
-        (id) =>
-          CARDS_BY_ID.get(id) ??
-          poolViewOfPacks(packs ?? []).cardsById.get(id) ??
-          gameCards().find((card) => (card.id as string) === id) ??
-          poolViewOfPacks(loadedPacks()).cardsById.get(id),
-        lang,
-        mainSchemeStageIds,
-      ),
-    });
-    this.#sections = missionSectionsOf({
-      guide,
-      translated: (differences.length > 0 || pressed ? 1 : 0) + (told.length > 0 ? 1 : 0),
-      book: this.#rulebook,
+      told: this.#told,
+      pages: this.#pages,
+      rulebook: this.#rulebook,
       loading: this.#loading,
       failed: this.#failed,
-      lang,
     });
     const current = openSectionAfter(this.#sections, this.#current, keepTitle);
     if (current !== this.#current && this.#shownSection === this.#current) this.#shownSection = current;
     this.#current = current;
     const { phone, width, height } = campaignFrame(this);
     const wide = width >= SIDE_BY_SIDE_MIN;
+    const pane = this.#shownPane();
+    // The search field goes with the contents, and a removed field may never say it lost the caret.
+    if (!wide && pane === "text") this.#searchFocused = false;
     const input = inputDevice();
     const glyphs = this.glyphs;
     glyphs?.reset();
@@ -256,9 +243,10 @@ export class MissionGuideOverlay extends OverlayScene<"mc-reader-page"> {
       book: missionBookOf(missionTitleOf(scenario, lang), this.#box),
       sections: this.#sections,
       failed: this.#failed,
+      loading: this.#loading,
       current: this.#current,
       query: this.#query,
-      pane: this.#pane,
+      pane,
       wide,
       phone,
       height,
@@ -268,7 +256,7 @@ export class MissionGuideOverlay extends OverlayScene<"mc-reader-page"> {
     });
     this.present((element) => (element.model = model), {
       before: () => this.#scrollAsNeeded(),
-      order: (stops) => readerStopOrderOf([...stops.keys()], wide, this.#pane),
+      order: (stops) => readerStopOrderOf([...stops.keys()], wide, pane),
     });
   }
 
@@ -281,7 +269,7 @@ export class MissionGuideOverlay extends OverlayScene<"mc-reader-page"> {
       toc.scrollTop = 0;
       this.#tocFromTop = false;
     }
-    const shown = (this.#sideBySide() || this.#pane === "text") && this.#sections ? this.#current : -1;
+    const shown = (this.#sideBySide() || this.#shownPane() === "text") && this.#sections ? this.#current : -1;
     if (shown === this.#shownSection) return;
     const text = element.textScroller;
     if (text) text.scrollTop = 0;

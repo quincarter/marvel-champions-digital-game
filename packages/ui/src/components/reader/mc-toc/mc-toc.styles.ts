@@ -38,11 +38,17 @@ export const McTocStyles = css`
     color: var(--mc-text-paper);
   }
   .title {
+    flex: 1 1 auto;
     min-width: 0;
     font-weight: 800;
     font-size: 13px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .opens {
+    flex: none;
+    margin-left: 10px;
+    font-size: 13px;
   }
 `;
