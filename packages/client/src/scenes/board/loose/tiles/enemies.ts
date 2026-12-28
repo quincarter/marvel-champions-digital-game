@@ -24,6 +24,7 @@ import type { BoardDrawContext } from "../../context.js";
 import { tileDim } from "../../selection.js";
 import type { VillainSpot } from "../../zone-drawers.js";
 import { drawCompactVillain } from "../../zones.js";
+import { drawChosenMinions } from "../minion-choice.js";
 import { choosingAmong } from "../play-area.js";
 import { drawOpened, drawStack } from "../stacks.js";
 import { wholeCard } from "./whole-card.js";
@@ -102,6 +103,16 @@ export function drawTileEnemies(
       enemies.map((entry) => wholeCard(entry.panel)),
       CARD_ASPECT,
     );
+    return;
+  }
+  // Where the player chooses how the minions lie, their choice draws them (`../minion-choice.ts`).
+  if (ctx.minions && !spread) {
+    const minions = new Set(model.minions.map((minion) => minion.instanceId));
+    const chosen = enemies.map((entry) =>
+      minions.has(entry.id) ? { panel: entry.panel, engaged: entry.panel } : { panel: entry.panel, paint: entry.paint },
+    );
+    // Room over each row of whole cards for whom they are engaged with, at a table of several.
+    drawChosenMinions(ctx, area, chosen, { headroom: ctx.zones.team ? 24 : 0 });
     return;
   }
   const asked = choosingAmong(
