@@ -256,6 +256,12 @@ export interface WalkthroughBeat {
   readonly friendlyHurt?: true;
   /** The character this beat's damage was put on (`damageDealt`, `damagePlaced`), so a recap knows who was hurt. */
   readonly hurt?: InstanceId;
+  /** What this beat says its target took (`damageDealt`), or that damage to it was stopped (`damagePrevented`, 0). */
+  readonly taken?: {
+    readonly targetInstanceId: InstanceId;
+    readonly amount: number;
+    readonly sourceInstanceId: InstanceId | null;
+  };
   /** The boost card this beat turned faceup (`boostCardFlipped`), so the reveal can stop on one with a Boost ability (#1342). */
   readonly boostInstanceId?: InstanceId;
   /** The seat the event is attributable to (its `playerId` / `controllerId`), or null when none is. */
@@ -588,6 +594,15 @@ export function appendWalkthrough(
       ...((event?.type === "damageDealt" || event?.type === "damagePlaced") && event.amount > 0
         ? { hurt: event.targetInstanceId }
         : {}),
+      ...(event?.type === "damageDealt" || event?.type === "damagePrevented"
+        ? {
+            taken: {
+              targetInstanceId: event.targetInstanceId,
+              amount: event.type === "damageDealt" ? event.amount : 0,
+              sourceInstanceId: event.type === "damageDealt" ? event.sourceInstanceId : null,
+            },
+          }
+        : {}),
       ...(event?.type === "boostCardFlipped" ? { boostInstanceId: event.instanceId } : {}),
       ...(event?.type === "encounterCardRevealed" && event.inPlay ? { inPlay: true as const } : {}),
       ...(event?.type === "activeVillainChanged"
@@ -740,16 +755,20 @@ export function appendWalkthrough(
             ],
           };
         } else {
-          // An activation an effect started has no `enemyActivated`: its first boost card begins it, as a scheme until
-          // its resolution says which it was.
-          activation = {
-            kind: "scheme",
-            enemyInstanceId: event.enemyInstanceId,
-            playerId: revealed.at(-1)?.playerId ?? state.firstPlayerId,
-            boosts: [{ instanceId: event.instanceId, boostIcons: event.boostIcons, cancelled: null }],
-            resolved: null,
-            provisional: true,
-          };
+          // An activation an effect started has no `enemyActivated`: its first boost card begins it.
+          const boosts = [{ instanceId: event.instanceId, boostIcons: event.boostIcons, cancelled: null }];
+          const seat = revealed.at(-1)?.playerId ?? state.firstPlayerId;
+          const started = effectAttackOf(events, at, stateAt.get(at) ?? state, event.enemyInstanceId, seat);
+          activation = started
+            ? { kind: "attack", ...started, enemyInstanceId: event.enemyInstanceId, boosts, resolved: null }
+            : {
+                kind: "scheme",
+                enemyInstanceId: event.enemyInstanceId,
+                playerId: seat,
+                boosts,
+                resolved: null,
+                provisional: true,
+              };
           startsActivation = true;
         }
         break;
@@ -917,6 +936,36 @@ export function appendWalkthrough(
     surgeDealt: surgeDealt.slice(-40),
     dealtBefore: dealtBefore.slice(-40),
     activation,
+  };
+}
+
+/**
+ * Whether the effect-started activation a boost card just began is an attack, and on whom: by how it resolves later in
+ * these events, else by its procedure still on the stack. Null: a scheme, or nothing says yet.
+ */
+function effectAttackOf(
+  events: readonly GameEvent[],
+  at: number,
+  state: GameState,
+  enemy: InstanceId,
+  revealingSeat: PlayerId,
+): Pick<Extract<ActivationBeat, { kind: "attack" }>, "attackedPlayerId" | "defender"> | null {
+  const frame = state.stack
+    .filter((f) => (f.kind === "enemyAttack" || f.kind === "enemyScheme") && f.enemyInstanceId === enemy)
+    .at(-1);
+  const attack = frame?.kind === "enemyAttack" ? frame : null;
+  const end = events
+    .slice(at + 1)
+    .find((e) => (e.type === "attackResolved" || e.type === "schemeResolved") && e.enemyInstanceId === enemy);
+  if (end?.type === "schemeResolved" || (!end && !attack)) return null;
+  const hit =
+    end?.type === "attackResolved"
+      ? state.players.find((seat) => seat.identity.instanceId === end.targetInstanceId)?.playerId
+      : undefined;
+  const declared = attack?.basicDefense ? attack.defenderInstanceId : null;
+  return {
+    attackedPlayerId: attack?.targetPlayerId ?? hit ?? revealingSeat,
+    defender: declared ? { instanceId: declared, declined: false } : null,
   };
 }
 

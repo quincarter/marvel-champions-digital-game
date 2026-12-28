@@ -23,6 +23,8 @@ export interface SideMarkPlace {
 }
 
 const NAME_HEIGHT = 15;
+/** Under this much of a hand card in view, no words go on it. */
+const LOW_HAND_CARD = 100;
 
 /** Returns what it drew, so a scrolled row can take it off again. */
 export function drawTableMark(
@@ -35,11 +37,16 @@ export function drawTableMark(
   side: SideMarkPlace | null = null,
   /** The free part of a small picture tile, so the label covers none of its numbers. */
   room: TagRoom | null = null,
+  /** The card lies in the hand. */
+  inHand = false,
 ): Phaser.GameObjects.GameObject[] {
   const ring = scene.add.graphics();
   ring.lineStyle(selected ? 5 : 3, signal.caution.hex, 1);
   if (side) ring.strokePoints(side.shape as unknown as Phaser.Math.Vector2[], true, true);
   else ring.strokeRect(rect.x - 3, rect.y - 3, rect.width + 6, rect.height + 6);
+  // A low card in the hand over a docked phase keeps its ring alone: words would cover what it says of itself ("Play
+  // now"), and the dock says what the press does. An armed card still says what the next tap does.
+  if (inHand && !selected && Math.min(rect.height, foot - rect.y) < LOW_HAND_CARD) return [ring];
   const ground = scene.add.graphics();
   const words = scene.add
     .text(

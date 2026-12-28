@@ -1261,7 +1261,12 @@ function drawHandCard(
     // Wrapped to the card's own width ("NOT AN / ACTION"), never wider than the card it names: on a crowded hand a
     // one-line tag ran under its neighbor's. A wrapped tag grows upward from the card's top edge.
     // Any open mode's bar (attacker picker, destination, targeting) hangs over the hand the same way.
-    const inside = payment || discard || ctx.controller.selection.kind !== "idle";
+    // And over the loose table's villain phase, whose piles stand just above the hand.
+    const inside =
+      payment ||
+      discard ||
+      ctx.controller.selection.kind !== "idle" ||
+      (ctx.looseCards && (ctx.villainHandTags?.size ?? 0) > 0);
     const tagText = scene.add
       .text(
         slot.x + seen - 3,

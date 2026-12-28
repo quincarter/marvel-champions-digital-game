@@ -1,5 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activeScenes, focusRect, pressAt, pressKey, settle, trackPageErrors, waitFor } from "../../helpers.js";
+import {
+  activeScenes,
+  findText,
+  focusRect,
+  pressAt,
+  pressKey,
+  settle,
+  trackPageErrors,
+  waitFor,
+} from "../../helpers.js";
 import { gameFacts, openApp } from "../../wave6-helpers-b.js";
 import { cast, finger, stops } from "../shared.js";
 import { cardRect, centre, focusedKey, keepLayout, laidOut, walkTo } from "./helpers.js";
@@ -161,6 +170,18 @@ for (const { finger: touch, ...size } of SIZES)
       await pressAt(page, spot.x, spot.y);
       await waitFor(async () => ((await damage()) === before ? null : true), "the pressed minion hit");
       await opened(page, false);
+      await settle(page);
+      // Its shake once drew the whole card far to the right of its place.
+      const at = (await focusRect(page, `card:${id}`))!;
+      const lies = (await findText(page, "/", "Board")).some(
+        (text) =>
+          /^\d+\/\d+$/.test(text.text) &&
+          text.x > at.x &&
+          text.x < at.x + at.width &&
+          text.y > at.y &&
+          text.y < at.y + at.height,
+      );
+      expect(lies).toBe(true);
       expect(errors).toEqual([]);
     });
   });

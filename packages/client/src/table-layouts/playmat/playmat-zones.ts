@@ -52,8 +52,6 @@ const SHARES = { desktop: 0.44, tablet: 0.27, schemes: 0.66, enemies: 0.18, atta
 /** The villain's card beside a fanned out group. */
 const SMALL_VILLAIN = { height: 0.5, least: 118, share: 0.1 } as const;
 
-const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
-
 /** The compact player row's height under a tall villain band. */
 const COMPACT_ROW = { min: 72, max: 96 } as const;
 const NEUTRAL_AREA_FLOOR = 270;
