@@ -181,6 +181,8 @@ export interface StepFacts {
     | {
         readonly kind: "decision";
         readonly title: string;
+        /** Who decides, by which rule, and what is asked. Without it the first line of `text` is the question. */
+        readonly ask?: { readonly decider: string | null; readonly question: string };
         readonly text: string;
         readonly cardInstanceId: InstanceId | null;
         readonly waiting: boolean;
@@ -431,9 +433,9 @@ export function stepPanelContent(facts: StepFacts): StepContent {
     boxTitle = t("villain.steps.choice");
     // The question first; ANSWER shows the answers with their cards.
     attack = null;
-    const [question] = said(gate.text.split("\n"));
+    const question = gate.ask?.question ?? said(gate.text.split("\n"))[0];
     headline = question ?? gate.title;
-    lines = question === undefined ? lines : [gate.title];
+    lines = question === undefined ? lines : [...new Set(said([gate.ask?.decider, gate.title]))];
     card = gate.cardInstanceId ?? card;
     // Which enemy goes next is not about the attack before it, which the title and the picture would still tell.
     if (order) {

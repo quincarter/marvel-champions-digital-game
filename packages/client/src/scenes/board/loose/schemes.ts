@@ -49,6 +49,8 @@ import { drawCardMarks } from "./marks.js";
 import { drawScenarioStrip, foldedChips } from "./scenario-strip.js";
 import { stripItems } from "../../../view/loose-strip-items.js";
 import { INK_EDGE, captiveWords, drawCaptive, drawThreatBar, paintSchemeTile } from "./scheme-tile.js";
+import { shownName } from "../../../view/shown-name.js";
+import { appSession } from "../../../session.js";
 
 const LINE_GAP = 3;
 /** A row of cards tucked under a full card: its header strip and the small backs. */
@@ -176,10 +178,15 @@ function drawPicture(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: Scheme
     drawDangerPlate(ctx, card, Math.min(meter.y, card.y + card.height), scheme, dim);
     if (drawn) return;
     const name = scene.add
-      .text(card.x + card.width / 2, card.y + card.height / 2 - 8, scheme.name, {
-        ...textStyle(typeRole.rowTitle, surface.ink.hex, dim),
-        align: "center",
-      })
+      .text(
+        card.x + card.width / 2,
+        card.y + card.height / 2 - 8,
+        shownName(appSession().store.state.game, scheme.instanceId, scheme.name),
+        {
+          ...textStyle(typeRole.rowTitle, surface.ink.hex, dim),
+          align: "center",
+        },
+      )
       .setOrigin(0.5);
     fitWrapped(name, card.width - 16, 3, typeRole.rowTitle.size);
     return;
@@ -193,10 +200,8 @@ function drawPicture(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: Scheme
     height: card.y + card.height - nameY + 7,
   };
   edge.fillStyle(surface.ink.hex, 0.82 * dim).fillRect(band.x, band.y, band.width, band.height);
-  const name = label(scene, card.x + 8, nameY, scheme.name, typeRole.rowTitle, surface.paper.hex, dim).setOrigin(
-    0,
-    0.5,
-  );
+  const said = shownName(appSession().store.state.game, scheme.instanceId, scheme.name);
+  const name = label(scene, card.x + 8, nameY, said, typeRole.rowTitle, surface.paper.hex, dim).setOrigin(0, 0.5);
   fitWrapped(name, card.width - 16, 1, typeRole.rowTitle.size);
   drawDangerPlate(ctx, card, band.y, scheme, dim);
 }

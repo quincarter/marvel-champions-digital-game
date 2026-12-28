@@ -388,7 +388,9 @@ function drawHeading(ctx: BoardDrawContext, rect: Rect, { group, heading, sheet 
       said.destroy();
     }
   }
-  if (heading.note && room - wide > 40) fitText(after(heading.note, ATTACK_INK), room - wide, typeRole.label.size);
+  // Measured before the note counts itself into `wide`.
+  const left = room - wide;
+  if (heading.note && left > 40) fitText(after(heading.note, ATTACK_INK), left, typeRole.label.size);
   const tall = { y: rect.y - (HEADING_PRESS - rect.height), height: HEADING_PRESS };
   const named: Rect = { ...rect, width: Math.min(room, wide + 6) };
   headingStop(ctx, group, named, { ...named, ...tall, width: Math.max(44, named.width) }, sheet);
