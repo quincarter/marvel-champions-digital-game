@@ -833,7 +833,7 @@ export function openTucked(
         : ids.every((id) => tapAnswersFor(controller.selection, id, host) === host);
     if (!forHost || !controller.tapInMode(host)) openTuckedCards(ctx, ids, title);
   };
-  if (ids.length > 1) ctx.makeTapTarget(rect, first, open, undefined, undefined, undefined, "own");
+  if (ids.length > 1) ctx.makeTapTarget(rect, first, open, undefined, undefined, undefined, "own", host);
   else makeAttachedTap(ctx, rect, first, host, open);
 }
 
