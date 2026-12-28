@@ -689,6 +689,7 @@ export const en = {
     "This campaign doesn't count victory points. A defeated card with Victory X still goes to the victory display, but its number, positive or negative, is never added up. Which cards are there can still matter.",
   "missionGuide.balanced": "Balanced house rule",
   "missionGuide.instructionsEnglishOnly": "The campaign's instructions are in English only.",
+  "missionGuide.schemesEnglishOnly": "Some of this card text is in English only.",
   "missionGuide.campaignRules": "Campaign rules",
   "missionGuide.rulebook": "Rulebook · {title}",
   "missionGuide.englishOnly": "The rulebook text is in English only.",

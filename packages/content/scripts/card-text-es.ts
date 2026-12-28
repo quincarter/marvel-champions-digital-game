@@ -112,6 +112,15 @@ const same = (a: string, b: string): boolean => a.trim().toLowerCase() === b.tri
 const SPANISH_MATCHES_CORRECTED_ENGLISH = new Set(["12028"]);
 
 /**
+ * Slips in MarvelCDB's English that the card data corrects on a side of a double-sided card, put right before the face
+ * is fingerprinted: `[code, as MarvelCDB words it, as the card reads]`. The run stops when a phrase is no longer there.
+ * - 01137a The Crimson Cowl: "Advanced to stage 1B"; the Spanish has "Avanza a la etapa 1B" (issue #1678).
+ */
+const ENGLISH_SLIPS: readonly (readonly [string, string, string])[] = [
+  ["01137a", "Advanced to stage 1B", "Advance to stage 1B"],
+];
+
+/**
  * Words MarvelCDB's Spanish drops, or leaves in English, put back: `[code, as MarvelCDB words it, as the card means it]`.
  * The number check cannot see these (no digits differ). The run stops when a phrase is no longer there, so a fix on
  * MarvelCDB's side is noticed and the entry removed. Add one only after reading the Spanish against the English card.
@@ -142,12 +151,13 @@ const SPANISH_TEXT_CORRECTIONS: readonly (readonly [string, string, string])[] =
 const balancedTraits = (text: string): string =>
   text.replace(/\[\[([^[\]]+)\]\]?|(?<!\[)\[([^[\]]+)\]\]/g, (_m, a?: string, b?: string) => a ?? b ?? "");
 
-const correctedSpanish = (code: string, text: string): string =>
-  SPANISH_TEXT_CORRECTIONS.filter(([at]) => at === code).reduce((fixed, [, from, to]) => {
-    if (!fixed.includes(from))
-      throw new Error(`${code}: "${from}" is no longer in MarvelCDB's Spanish; drop the correction`);
-    return fixed.replace(from, to);
-  }, text);
+const corrected = (fixes: readonly (readonly [string, string, string])[], code: string, text: string): string =>
+  fixes
+    .filter(([at]) => at === code)
+    .reduce((fixed, [, from, to]) => {
+      if (!fixed.includes(from)) throw new Error(`${code}: "${from}" is no longer in MarvelCDB; drop the correction`);
+      return fixed.replace(from, to);
+    }, text);
 
 /**
  * The data's printed English for `code`: the card's own top-level `text.printed` (4-space indent), searched only within
@@ -193,8 +203,8 @@ for (const [code, card] of es) {
   const fields: Record<string, string> = {};
   const name = (card.name ?? "").trim();
   if (name && !same(name, english.name ?? "")) fields.n = name;
-  const text = correctedSpanish(code, balancedTraits(plain(card.text)));
-  const englishText = plain(english.real_text ?? english.text);
+  const text = corrected(SPANISH_TEXT_CORRECTIONS, code, balancedTraits(plain(card.text)));
+  const englishText = corrected(ENGLISH_SLIPS, code, plain(english.real_text ?? english.text));
   // A translation whose numbers disagree may be another card's text, flavor and all: the face keeps only its name.
   const wrong = text !== "" && englishText !== "" && !sameNumbers(text, englishText);
   if (text && englishText && !same(text, plain(english.text)) && !wrong) fields.t = text;

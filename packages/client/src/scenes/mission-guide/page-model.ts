@@ -203,18 +203,19 @@ export function missionSchemesOf(
         {
           name: local?.named.n ?? stage.name ?? card.name,
           text: local?.text ? cardTextDisplayEs(local.text) : cardTextDisplay(english),
+          ...(lang !== "en" && !local?.text ? { englishOnly: true as const } : {}),
         },
       ];
     });
   });
   // Protection Racket's five schemes print one setup side: said once, under all their names.
-  const byText = new Map<string, string[]>();
-  for (const { name, text } of schemes) {
-    const names = byText.get(text) ?? [];
-    if (!names.includes(name)) names.push(name);
-    byText.set(text, names);
+  const byText = new Map<string, { readonly names: string[]; readonly scheme: MissionScheme }>();
+  for (const scheme of schemes) {
+    const said = byText.get(scheme.text) ?? { names: [], scheme };
+    if (!said.names.includes(scheme.name)) said.names.push(scheme.name);
+    byText.set(scheme.text, said);
   }
-  return [...byText].map(([text, names]) => ({ name: names.join(" · "), text }));
+  return [...byText.values()].map(({ names, scheme }) => ({ ...scheme, name: names.join(" · ") }));
 }
 
 /**
@@ -235,7 +236,7 @@ export function openSectionAfter(
 export const missionPageModelOf = (input: ReaderModelInput): ReaderPageModel =>
   readerPageModelOf({ ...input, failed: input.failed && !input.sections?.length });
 
-/** Icon tokens as words (the books are English), and a card's line breaks as paragraphs of their own. */
+/** The guide's own sections: icon tokens as words (the books are English, `loadBook` words theirs), and a card's line breaks as paragraphs of their own. */
 function worded(blocks: readonly BookBlock[]): readonly BookBlock[] {
   return blocks.flatMap((block): readonly BookBlock[] => {
     if (block.kind === "illustration") return [block];
@@ -268,8 +269,8 @@ export function missionSectionsOf(input: MissionSectionsInput): readonly BookSec
   const sections: BookSection[] = [
     ...input.guide.map(({ title, blocks }) => ({ title, blocks: worded(blocks) })),
     ...(input.book ?? []).map(({ title, blocks }) => ({
-      title: t("missionGuide.rulebook", { title: cardTextDisplay(title) }),
-      blocks: worded(blocks),
+      title: t("missionGuide.rulebook", { title }),
+      blocks,
     })),
   ];
   if (sections.length === 0) {

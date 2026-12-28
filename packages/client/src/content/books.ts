@@ -12,6 +12,7 @@
  * far too much for every web, desktop and mobile build to carry. A link opens the repo's own copy on GitHub, which
  * shows a PDF in the browser; `books.test.ts` fails if a link names a file the repo doesn't have.
  */
+import { cardTextDisplay } from "../view/card-text-display.js";
 import {
   parseBook,
   parseBookPages,
@@ -175,7 +176,7 @@ export const BOOKS: readonly BookSpec[] = [
 ];
 
 /**
- * The Rules Reference's errata to the campaign rulebooks (RRG v1.8 pp. 66-67) that the printed pages do not have. Official
+ * The Rules Reference's errata to the campaign rulebooks (RRG v1.8 pp. 66-67 and 70) that the printed pages do not have. Official
  * errata outranks the printed text, so a reader sees the corrected sentence, marked as such. Not listed: the corrections
  * to MC16 p. 18 and MC27 p. 17, which the transcriptions already have.
  */
@@ -234,12 +235,22 @@ export const hasBookText = (book: BookSpec): boolean => loaderFor(book.source) !
 
 const parsed = new Map<string, Promise<readonly BookSection[]>>();
 
+/** Icon tokens (`[per_hero]`) as words, as every reader shows them. */
+const wordedSection = ({ title, blocks }: BookSection): BookSection => ({
+  title: cardTextDisplay(title),
+  blocks: blocks.map((block) =>
+    block.kind === "illustration" ? block : { ...block, text: cardTextDisplay(block.text) },
+  ),
+});
+
 /** A book's sections, fetched and parsed once per session. */
 export function loadBook(book: BookSpec): Promise<readonly BookSection[]> {
   let sections = parsed.get(book.id);
   if (!sections) {
     const load = loaderFor(book.source);
-    sections = load ? load().then((markdown) => parseBook(markdown, book.parse)) : Promise.resolve([]);
+    sections = load
+      ? load().then((markdown) => parseBook(markdown, book.parse).map(wordedSection))
+      : Promise.resolve([]);
     sections.catch(() => parsed.delete(book.id));
     parsed.set(book.id, sections);
   }

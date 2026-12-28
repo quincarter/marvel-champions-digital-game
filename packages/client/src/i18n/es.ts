@@ -705,6 +705,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "Esta campaña no cuenta los puntos de victoria. Una carta derrotada con Victoria X va igualmente a la zona de victoria, pero su número, positivo o negativo, nunca se suma. Qué cartas hay allí sí puede importar.",
   "missionGuide.balanced": "Regla de la casa: campaña reequilibrada",
   "missionGuide.instructionsEnglishOnly": "Las instrucciones de la campaña solo están en inglés.",
+  "missionGuide.schemesEnglishOnly": "Parte de este texto de carta solo está en inglés.",
   "missionGuide.campaignRules": "Reglas de campaña",
   "missionGuide.rulebook": "Reglamento · {title}",
   "missionGuide.englishOnly": "El texto del reglamento solo está en inglés.",

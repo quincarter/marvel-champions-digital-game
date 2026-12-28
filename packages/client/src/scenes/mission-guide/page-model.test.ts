@@ -23,7 +23,7 @@ const scenario = (id: string) => POOL_SCENARIOS.find((candidate) => (candidate.i
 const cardOf = (id: string) => CARDS_BY_ID.get(id);
 
 const guide = [{ title: "This mission", blocks: [{ kind: "bullet" as const, text: "Place 2[per_hero]", depth: 0 }] }];
-const book = [{ title: "Setup", blocks: [{ kind: "paragraph" as const, text: "Spend a [mental] resource." }] }];
+const book = [{ title: "Setup", blocks: [{ kind: "paragraph" as const, text: "Spend a mental resource." }] }];
 
 describe("the mission guide overlay's model", () => {
   test("finds each main scheme's setup side, with no bracket tokens left", () => {
@@ -36,11 +36,11 @@ describe("the mission guide overlay's model", () => {
     expect(missionSchemesOf(null, cardOf, "en")).toEqual([]);
   });
 
-  test("puts the guide first, then the rulebook marked as such, with icons as words", () => {
+  test("puts the guide first, then the rulebook marked as such, with the guide's icons as words", () => {
     const sections = missionSectionsOf({ guide, book, loading: false, failed: false, lang: "en" })!;
     expect(sections.map((section) => section.title)).toEqual(["This mission", "Rulebook · Setup"]);
     expect(sections[0]!.blocks).toEqual([{ kind: "bullet", text: "Place 2 per hero", depth: 0 }]);
-    expect(sections[1]!.blocks).toEqual([{ kind: "paragraph", text: "Spend a mental resource." }]);
+    expect(sections[1]!.blocks).toEqual(book[0]!.blocks);
   });
 
   test("says the rulebook is English only in Spanish, and that it failed when it did", () => {

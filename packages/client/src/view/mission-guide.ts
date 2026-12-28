@@ -89,8 +89,12 @@ const partOfTitle = (title: string): Part | null => {
 
 /** What the page repeats of the scenario's own name, and headings the guide words itself. */
 const DROPPED_HEADING = /^(SCENARIO #\d.*|CAMPAIGN INSTRUCTIONS|SUGGESTED PLAY AREA.*)$/i;
-/** A way of playing the scenario, in a heading that starts with its name: "SCENARIO #2 - GOD OF LIES SINGLE GROUP MODE". */
-const MODE_HEADING = /^SCENARIO #\d .*\b(SINGLE GROUP MODE|EPIC MULTIPLAYER MODE|RULES FOR BOTH MODES)$/;
+/**
+ * A way of playing the scenario, in a heading that starts with its name ("SCENARIO #2 - GOD OF LIES SINGLE GROUP MODE"),
+ * or the recap of one (MC56 p. 20).
+ */
+const MODE_HEADING =
+  /^(?:SCENARIO #\d .*\b(SINGLE GROUP MODE|EPIC MULTIPLAYER MODE|RULES FOR BOTH MODES)|(COMPETITIVE MODE QUICK REFERENCE GUIDE))$/;
 /** Labels of a picture of the campaign log, page numbers read as text, and the transcription's own notes. */
 const DROPPED_PARAGRAPH =
   /^(In the (campaign log|reputation track):|[\d\s]+|Transcriber's note:.*|© MARVEL\..*|Continue the registration vs\..*|EXPERIMENTAL\. WEAPON\.|Attach to the villain\.)$/i;
@@ -245,7 +249,7 @@ export function missionTextOf(pages: readonly BookPage[], node: CampaignNode | n
         const repeats = !headed && plain(block.text) === plain(page.title) && titles.has(plain(block.text));
         headed = true;
         const played = MODE_HEADING.exec(block.text);
-        if (played) mode = played[1]!;
+        if (played) mode = (played[1] ?? played[2])!;
         else if (!expert && !repeats && !DROPPED_HEADING.test(block.text)) {
           out.rules.push(mode === null ? block : { ...block, text: `${mode}: ${block.text}` });
           mode = null;
@@ -334,6 +338,8 @@ export interface MissionScheme {
   readonly name: string;
   /** What its setup side (1A, 2A) says, in the card language. */
   readonly text: string;
+  /** That text is English only: the card language has none for it. */
+  readonly englishOnly?: true;
 }
 
 /**
@@ -454,13 +460,15 @@ export function missionGuideOf(input: MissionGuideInput): readonly BookSection[]
   add(t("missionGuide.mission"), rules ? [...(input.storyFirst ? story : []), ...rules] : waiting ? [] : story);
   const toggles = input.balanced ? (input.toggles ?? []) : [];
   if (input.balanced) add(t("missionGuide.balanced"), balancedBlocks(scenarioId, toggles));
-  add(
-    t("missionGuide.schemeSetup"),
-    input.schemes.flatMap((scheme): readonly BookBlock[] => [
+  add(t("missionGuide.schemeSetup"), [
+    ...(input.schemes.some((scheme) => scheme.englishOnly)
+      ? [{ kind: "quote" as const, text: t("missionGuide.schemesEnglishOnly") }]
+      : []),
+    ...input.schemes.flatMap((scheme): readonly BookBlock[] => [
       { kind: "heading", text: scheme.name },
       { kind: "paragraph", text: scheme.text },
     ]),
-  );
+  ]);
   if (!campaign) return sections;
   let noted = (input.lang ?? "en") === "en";
   const part = (key: Part, instructions: readonly CampaignInstruction[] | undefined): readonly BookBlock[] => {

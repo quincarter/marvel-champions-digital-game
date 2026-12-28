@@ -33,7 +33,7 @@ describe("the rulebooks", () => {
     }
   });
 
-  it("prints the Rules Reference's errata to the campaign rulebooks (RRG v1.8 pp. 66-67)", async () => {
+  it("prints the Rules Reference's errata to the campaign rulebooks (RRG v1.8 pp. 66-67 and 70)", async () => {
     const corrected = async (id: string): Promise<readonly string[]> =>
       (await loadBook(BOOKS.find((book) => book.id === id)!)).flatMap((section) =>
         section.blocks.map((block) => block.text).filter((text) => text.includes("(RRG v1.8 errata.)")),
@@ -86,5 +86,12 @@ describe("the rulebooks", () => {
         id,
       ).toEqual([]);
     }
+  });
+
+  it("says a rulebook's icons in words, as the Mission guide does", async () => {
+    const tt = await loadBook(BOOKS.find((book) => book.id === "book:mc55")!);
+    const text = tt.flatMap((section) => section.blocks.map((block) => block.text)).join(" ");
+    expect(text).toContain("20 per hero hit points");
+    expect(text).not.toMatch(/\[[a-z_]+\]/);
   });
 });

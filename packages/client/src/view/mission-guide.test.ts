@@ -102,6 +102,8 @@ describe("the mission guide", () => {
       const words = textOf(await guideWith(scenario, { way: "competitive" }), "This mission").join(" ");
       expect(words, scenario).toContain("refer to the players on the team you are playing against");
       expect(words, scenario).toContain("TIE-BREAK CONDITIONS");
+      if (scenario === "registration-iron-man")
+        expect(words).toContain("COMPETITIVE MODE QUICK REFERENCE GUIDE: ROUND STRUCTURE");
       expect(words, scenario).toContain("Obligations are still shuffled into the encounter deck");
       expect(words, scenario).not.toMatch(/© MARVEL|scenario pack!/);
       expect(words, scenario).not.toContain("cannot be resolved");

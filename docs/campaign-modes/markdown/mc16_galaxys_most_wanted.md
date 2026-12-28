@@ -246,8 +246,6 @@ A card with the setup keyword begins the game in play.
 
 A character that has the stalwart keyword cannot be stunned or confused. 
 
-[amplify]� 
-
 ###### **Team-Up** 
 
 The team-up keyword names two characters. To include a card with the team-up keyword in your deck, your chosen identity must match one of the named characters. Additionally, a card with the team-up keyword cannot be played unless both of the named characters (hero or ally) are in play. 

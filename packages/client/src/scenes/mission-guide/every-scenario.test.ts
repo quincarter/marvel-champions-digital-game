@@ -102,7 +102,12 @@ function expectReadable(sections: readonly BookSection[] | null): void {
     // A heading, a picture's stand-in or one of the guide's own notes over nothing is an empty section too. The rulebook
     // has pages that are one picture (`books.test.ts` holds each to its picture).
     const rulebook = t("missionGuide.rulebook", { title: "" }).trim();
-    const notes = [t("reader.failed"), t("missionGuide.englishOnly"), t("missionGuide.instructionsEnglishOnly")];
+    const notes = [
+      t("reader.failed"),
+      t("missionGuide.englishOnly"),
+      t("missionGuide.instructionsEnglishOnly"),
+      t("missionGuide.schemesEnglishOnly"),
+    ];
     const words = section.blocks.filter(
       (block) =>
         block.kind !== "heading" &&
@@ -162,4 +167,20 @@ test("a narrow screen opens a guide of one section on its text, never on a conte
   expect(missionPaneOf("toc", sections, true)).toBe("toc");
   expect(missionPaneOf("toc", [...sections!, ...sections!], false)).toBe("toc");
   expect(missionPaneOf("toc", null, false)).toBe("toc");
+});
+
+test("Ultron's guide is in Spanish, and a scheme with no Spanish text says so", async () => {
+  useSpanish();
+  expect(await loadCardText("es")).toBe(true);
+  const setupOf = async (id: string) => {
+    const scenario = POOL_SCENARIOS.find((candidate) => idOf(candidate) === id)!;
+    const sections = await sectionsOf(scenario, oneOff(scenario), "es");
+    return sections!.find((section) => section.title === t("missionGuide.schemeSetup"))!.blocks.map(({ text }) => text);
+  };
+  const ultron = await setupOf("ultron");
+  expect(ultron.filter((text) => /Avanza a la etapa [123]B/.test(text))).toHaveLength(3);
+  expect(ultron.join(" ")).not.toMatch(/Advance|When Revealed/);
+  expect(ultron).not.toContain(t("missionGuide.schemesEnglishOnly"));
+  expect(await setupOf("shadows-in-the-night")).toContain(t("missionGuide.schemesEnglishOnly"));
+  useEnglish();
 });

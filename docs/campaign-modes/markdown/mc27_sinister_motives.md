@@ -253,9 +253,6 @@ The amplify icon increases the number of boost icons on boost cards. When a boos
 
 A character with the steady keyword can have one additional stunned status card and one additional confused status card. That character is not stunned unless they have two stunned status cards, and is not confused unless they have two confused status cards. After that character’s activation is replaced by a status card effect, remove all status cards of that type from that character. 
 
-> [!NOTE] Card / Graphic Callout
-> [amplify]
-
 ---
 
 <a id="page-4"></a>

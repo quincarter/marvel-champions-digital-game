@@ -274,6 +274,9 @@ def clean_markdown_content(text: str) -> str:
 
     text = re.sub(r"[\uE000-\uF8FF]", pua_fallback, text)
 
+    # The amplify rule's own picture lands on a line by itself, often under another rule: drop it.
+    text = re.sub(r"(?m)^[#\s]*\[amplify\]\W*$", "", text)
+
     # 3. Strip repeated background InDesign template headers
     # E.g. "N e w W o r l d H y d r a" stamped from Rise of Red Skull template
     text = re.sub(r"(?im)^\s*N\s*e\s*w\s*[Ww]\s*o\s*r\s*l\s*d\s*H\s*y\s*d\s*r\s*a\s*$", "", text)

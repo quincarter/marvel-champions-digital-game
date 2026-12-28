@@ -77,14 +77,16 @@ export function localizedFaceTextOf(
   const codes = [...new Set([stem, stem.replace(/a$/, ""), card.id as string])];
   // The rules text and flavor show only where they translate this face's own English: MarvelCDB's English for the code
   // must fingerprint the same as the data's printing (`e`; or, for a face with no rules text, its flavor, `g`). Core's
-  // main schemes name their scans crossed, so a code can belong to the other side.
+  // main schemes name their scans crossed, so a code can belong to the other side, whose own code is tried last.
   const { printed, current } = english.text;
   const ownFace = (entry: LocalizedFace): boolean =>
     entry.e !== undefined
       ? entry.e === textFingerprint(printed || current)
       : entry.g !== undefined && english.flavor !== null && entry.g === textFingerprint(english.flavor);
   const entries = codes.map((code) => localizedFaceOf(code, lang));
-  const matched = entries.find((entry) => entry !== null && ownFace(entry)) ?? null;
+  const otherSide = stem.replace(/[ab]$/, (side) => (side === "a" ? "b" : "a"));
+  const matched =
+    [...entries, localizedFaceOf(otherSide, lang)].find((entry) => entry !== null && ownFace(entry)) ?? null;
   const named = matched ?? entries[0] ?? entries[1] ?? null;
   if (!named) return null;
   // A face with errata keeps the English current text and its errata diff (Marked for Death 04028: MarvelCDB's Spanish
