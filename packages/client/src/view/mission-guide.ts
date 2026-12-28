@@ -195,6 +195,12 @@ export function missionTextOf(pages: readonly BookPage[], node: CampaignNode | n
   const knownOf = knownInstruction(node);
   /** A way of playing it whose heading stands right over another: it names that one ("SINGLE GROUP MODE: SETUP"). */
   let mode: string | null = null;
+  /** Text of the box's rules, under the way of playing whose heading came right before it. */
+  const pushRule = (block: BookBlock): void => {
+    if (mode !== null) out.rules.push({ kind: "heading", text: mode });
+    mode = null;
+    out.rules.push(block);
+  };
   /** The page titles met so far: a scenario's pages often share one. */
   const titles = new Set<string>();
   for (const page of pages) {
@@ -240,7 +246,7 @@ export function missionTextOf(pages: readonly BookPage[], node: CampaignNode | n
         else if (expert) continue;
         else if (part && indented && depth > 0) out[indented].push({ block: first, order: null });
         else if (part) out[part].push({ block: { ...block, text, depth }, order: null });
-        else out.rules.push({ ...block, text, depth });
+        else pushRule({ ...block, text, depth });
       } else if (block.kind === "heading") {
         part = null;
         expert ||= EXPERT_RULES.test(block.text);
@@ -257,9 +263,7 @@ export function missionTextOf(pages: readonly BookPage[], node: CampaignNode | n
       } else if (part && OPTIONAL.test(block.text)) {
         out[part].push({ block, order: null });
       } else if (!expert && !DROPPED_PARAGRAPH.test(block.text)) {
-        if (mode !== null) out.rules.push({ kind: "heading", text: mode });
-        mode = null;
-        out.rules.push(block);
+        pushRule(block);
       }
     }
     titles.add(plain(page.title));
