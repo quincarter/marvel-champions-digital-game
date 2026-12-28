@@ -516,6 +516,8 @@ function railLayout(input: VillainRailInput, withStrip: boolean): VillainRailLay
 const BAND_PAD = 16;
 const BAND_HEADER = 44;
 const BAND_NARROW = 900;
+/** A band starting lower than this stands along the screen's foot; the one over the table starts under the title bar. */
+const BAND_FOOT_FROM = 200;
 const BAND_NARROW_TOGGLE = 170;
 
 /**
@@ -524,8 +526,8 @@ const BAND_NARROW_TOGGLE = 170;
  * enemy or the revealed card), the interrupt window when one is open, and a narrow right column with the phase log
  * (the encounter cards of the round while revealing) over the AUTO-ADVANCE toggle.
  *
- * A band narrower than `BAND_NARROW` (the foot of an upright tablet) has no width for all that side by side: the step
- * chips and the toggle take a second row, and the log, which its button still opens, leaves the columns.
+ * A band along the foot narrower than `BAND_NARROW` (an upright tablet's) has no width for all that side by side, and
+ * height to spare: the step chips and the toggle take a second row, and the log, which its button still opens, leaves the columns.
  */
 export function villainBandLayout(input: VillainRailInput): VillainRailLayout {
   const { panel, revealing } = input;
@@ -538,7 +540,7 @@ export function villainBandLayout(input: VillainRailInput): VillainRailLayout {
   const hide: Rect = { x: x + width - buttonWidth, y: top, width: buttonWidth, height: BAND_HEADER };
   const skip: Rect = { x: hide.x - 8 - buttonWidth, y: top, width: buttonWidth, height: BAND_HEADER };
   const logButton: Rect = { x: skip.x - 8 - buttonWidth, y: top, width: buttonWidth, height: BAND_HEADER };
-  const narrow = panel.width < BAND_NARROW;
+  const narrow = panel.width < BAND_NARROW && panel.y >= BAND_FOOT_FROM;
   const secondRow = top + BAND_HEADER + 8;
   const titleWidth = narrow ? Math.max(0, logButton.x - 12 - x) : Math.round(width * 0.36);
   const title: Rect = { x, y: top, width: titleWidth, height: BAND_HEADER };

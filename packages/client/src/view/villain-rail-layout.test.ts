@@ -119,6 +119,20 @@ describe("villainRailLayout", () => {
 const BAND: Rect = { x: 8, y: 44, width: 1008, height: 256 };
 
 describe("villainBandLayout", () => {
+  it("takes a second row of controls only along the foot of a narrow screen", () => {
+    const steps = (y: number, height: number) => {
+      const { title, steps: chips } = villainBandLayout({
+        panel: { x: 0, y, width: 800, height },
+        revealing: false,
+        interruptOptions: 1,
+      });
+      return chips[0]!.y >= title.y + title.height;
+    };
+    // The low band over a small landscape table needs that height for the question.
+    expect(steps(44, 196)).toBe(false);
+    expect(steps(563, 461)).toBe(true);
+  });
+
   it.each([
     ["nothing open", {}],
     ["interrupt", { interruptOptions: 1 }],

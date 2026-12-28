@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  openDockGrow,
   villainBandOptions,
   villainDockRects,
   villainDockWidthFor,
@@ -58,6 +59,8 @@ const CASES: Readonly<Record<string, LayoutOptions>> = {
   "tall villain foot": { playerCount: 4, villainFoot: 500, chromeExtra: 44 },
 };
 
+const LANDSCAPE_FOOT = 158;
+
 const inside = (inner: Rect, outer: Rect): boolean =>
   inner.x >= outer.x - 1 &&
   inner.y >= outer.y - 1 &&
@@ -68,7 +71,8 @@ const inside = (inner: Rect, outer: Rect): boolean =>
 function expectRoom(viewport: Rect, options: LayoutOptions): void {
   const layout = boardLayout(viewport, options);
   if (!isPlayed(layout.formFactor, options)) return;
-  if (options.villainFoot && layout.formFactor !== "tabletPortrait") return;
+  // A landscape table's foot takes no more than this.
+  if ((options.villainFoot ?? 0) > LANDSCAPE_FOOT && layout.formFactor !== "tabletPortrait") return;
   const { zones, sides, basics, villainFoot } = layout;
   const { me: _hero, villain: _villain, ...rest } = zones;
   const parts: [string, Rect][] = [
@@ -105,6 +109,13 @@ describe.each([
     const { zones, tableWindow, villainFoot, maxScroll } = boardLayout(viewport, { playerCount, ...dock });
     expect(maxScroll).toBe(0);
     for (const row of [zones.enemies!, zones.playArea!]) expect(row.height).toBeGreaterThanOrEqual(108);
+    const opened = villainBandOptions(viewport, openDockGrow(viewport));
+    expect(opened.villainFoot).toBe(LANDSCAPE_FOOT);
+    const under = boardLayout(viewport, { playerCount, ...opened }).zones;
+    // Lower while the dock is open for its details.
+    for (const row of [under.enemies!, under.playArea!]) expect(row.height).toBeGreaterThanOrEqual(90);
+    for (const foot of [dock, opened])
+      for (const chromeExtra of [0, 44]) expectRoom(viewport, { playerCount, chromeExtra, ...foot });
     expect(tableWindow.y + tableWindow.height).toBeLessThanOrEqual(zones.hand.y);
     expect(zones.hand.y + zones.hand.height).toBeLessThanOrEqual(villainFoot!.y);
     expect(zones.playArea!.y + zones.playArea!.height).toBeLessThanOrEqual(zones.hand.y);
@@ -222,6 +233,8 @@ describe("the villain phase", () => {
 
   it("docks beside the table on a wide screen and along the foot of an upright tablet, clear of every card", () => {
     for (const name of ["desktop", "sideways tablet"] as const) expect(shapeOn(SCREENS[name])).toBe("rail");
+    // Too low to give the phase any height.
+    expect(shapeOn(screen(800, 560))).toBe("rail");
     const upright = SCREENS["upright tablet"];
     expect(shapeOn(upright)).toBe("band");
     const low = boardLayout(upright, { playerCount: 1, ...villainBandOptions(upright, 0) });

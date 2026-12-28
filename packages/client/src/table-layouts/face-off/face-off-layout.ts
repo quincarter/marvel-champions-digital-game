@@ -158,7 +158,9 @@ function facingZones(input: PlaceInput): PlacedZones {
   const infoHeight = clamp(132, area.height * 0.26, 260);
   // The other heroes stand down the left under yours, so your side gives up its lower half.
   const team = options.playerCount > 1;
-  const heroBottom = team ? Math.round(top + (bottom - top) * 0.56) : bottom;
+  // On a small table with the villain phase along its foot your numbers need more than half, and the others give it.
+  const heroShare = Math.max(Math.round((bottom - top) * 0.56), basicsHeight + infoHeight);
+  const heroBottom = team ? Math.min(top + heroShare, bottom - TEAM_MIN_HEIGHT - gap * 2) : bottom;
   const heroRect: Rect = { x: area.x, y: top, width: sideWidth, height: heroBottom - top };
   const villainRect: Rect = { x: right - sideWidth, y: top, width: sideWidth, height: bottom - top };
   const basics: Rect = {

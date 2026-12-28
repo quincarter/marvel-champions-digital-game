@@ -142,6 +142,16 @@ describe("a landscape table too narrow for the panel beside it", () => {
     }
   });
 
+  it("gives a lesson the whole screen in a square window too", () => {
+    useTableLayout("playmat", playmat);
+    try {
+      expect(presentation(800, 800)).toBe("band");
+      expect(presentation(800, 800, true)).toBe("full");
+    } finally {
+      useTableLayout(DEFAULT_TABLE_LAYOUT_ID, onPhone);
+    }
+  });
+
   it.each([
     [1024, 768],
     [1200, 751],
