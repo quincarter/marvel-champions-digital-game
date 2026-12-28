@@ -38,14 +38,36 @@ export function discardsPicks(
   });
 }
 
-const allCards = (options: readonly ChoiceOption[]): boolean =>
-  options.every(({ ref }) => ref.kind === "card" || ref.kind === "ability");
+const CARD_REFS: ReadonlySet<ChoiceOption["ref"]["kind"]> = new Set(["card", "facedownCard", "cardDefinition"]);
+const allCards = (options: readonly ChoiceOption[]): boolean => options.every(({ ref }) => CARD_REFS.has(ref.kind));
+const allPlayers = (options: readonly ChoiceOption[]): boolean => options.every(({ ref }) => ref.kind === "player");
 
-/** "Pick 1 card", "Pick 1 option" or "Pick a player", by what is offered. */
+/** "Pick 1 card", "Pick 2 players" or "Pick 1 option", by what is offered. */
 export function pickWordsOf(options: readonly ChoiceOption[], count: number): string {
   if (allCards(options)) return tPlural("choice.words.pick", count);
-  if (options.every(({ ref }) => ref.kind === "player")) return t("choice.words.pickPlayer");
+  if (allPlayers(options)) return tPlural("choice.words.pickPlayers", count);
   return tPlural("choice.words.pickOption", count);
+}
+
+/**
+ * A division's words ("Assign 3 damage", then "2 left to place"): its options are one point each, not cards to pick.
+ * Null for any other choice.
+ */
+export function divideWordsOf(choice: Pick<PendingChoice, "prompt">, selected: number): string | null {
+  const { prompt } = choice;
+  if (prompt.kind !== "divide" && prompt.kind !== "assignIndirectDamage") return null;
+  const left = prompt.amount - selected;
+  if (selected > 0 && left > 0) return t("choice.words.leftToPlace", { count: left });
+  const what = prompt.kind === "divide" ? prompt.what : "damage";
+  const key =
+    what === "damage"
+      ? "choice.words.assignDamage"
+      : what === "threat"
+        ? "choice.words.assignThreat"
+        : what === "heal"
+          ? "choice.words.assignHeal"
+          : "choice.words.assignPoints";
+  return t(key, { count: prompt.amount });
 }
 
 /**
@@ -55,6 +77,7 @@ export function pickWordsOf(options: readonly ChoiceOption[], count: number): st
 export function knownActionWords(state: GameState, choice: PendingChoice, deps: EngineDeps): string | null {
   const least = confirmMinimum(choice);
   if (choice.minSelections < 1 || isAcknowledgeOnly(choice) || !allCards(choice.options)) return null;
+  if (divideWordsOf(choice, 0) !== null) return null;
   const sets =
     choice.minSelections > 1
       ? [choice.options.slice(0, choice.minSelections).map((o) => o.optionId)]
@@ -62,6 +85,26 @@ export function knownActionWords(state: GameState, choice: PendingChoice, deps: 
   return sets.every((ids) => discardsPicks(state, choice, ids, deps))
     ? tPlural("choice.words.pickDiscard", least)
     : null;
+}
+
+/**
+ * The order picked, in words: "Iron Man, then Spider-Man". Past two names it is the first two and how many follow, so
+ * the button holds it.
+ */
+export function orderWordsOf(names: readonly string[]): string {
+  const [first, second, ...rest] = names;
+  if (first === undefined) return "";
+  if (second === undefined) return t("choice.words.choose", { name: first });
+  const two = t("choice.words.then", { first, next: second });
+  return rest.length === 0 ? two : t("choice.words.thenMore", { names: two, count: rest.length });
+}
+
+/** Why the players are being ordered: whose effect each of them is about to resolve. Null for any other choice. */
+export function orderPlayersLine(choice: Pick<PendingChoice, "prompt">, card: string | null): string | null {
+  const { prompt } = choice;
+  if (prompt.kind !== "orderPlayers") return null;
+  if (prompt.reason === "dealEncounterCards") return t("choice.words.orderDeal");
+  return card ? t("choice.words.orderResolve", { card }) : null;
 }
 
 export function confirmWordsOf(
@@ -72,7 +115,18 @@ export function confirmWordsOf(
   deps: EngineDeps,
 ): string {
   if (isAcknowledgeOnly(choice)) return commitLabelOf(choice);
+  const divided = divideWordsOf(choice, selected.length);
+  if (divided !== null) return divided;
   const missing = Math.max(confirmMinimum(choice) - selected.length, 0);
+  const players = choice.ordered && choice.options.every(({ ref }) => ref.kind === "player");
+  if (players && missing > 0)
+    return selected.length === 0
+      ? t("choice.words.pickPlayersInOrder", { count: missing })
+      : t("choice.words.pickMore", { count: missing });
+  if (players && selected.length > 0)
+    return orderWordsOf(
+      selected.flatMap((id) => choice.options.filter((option) => option.optionId === id).map(nameOf)),
+    );
   if (selected.length === 0 || missing > 0) {
     if (missing === 0) return commitLabelOf(choice);
     if (!allCards(choice.options)) return pickWordsOf(choice.options, missing);
@@ -82,8 +136,11 @@ export function confirmWordsOf(
   if (choice.ordered) return t("choice.words.order");
   const picked = selected.flatMap((id) => choice.options.filter((option) => option.optionId === id));
   const discards = discardsPicks(state, choice, selected, deps);
-  if (picked.length > 1)
-    return tPlural(discards ? "choice.words.discardMany" : "choice.words.chooseMany", picked.length);
+  if (picked.length > 1) {
+    if (discards) return tPlural("choice.words.discardMany", picked.length);
+    const noun = allCards(picked) ? "chooseMany" : allPlayers(picked) ? "choosePlayers" : "chooseOptions";
+    return tPlural(`choice.words.${noun}`, picked.length);
+  }
   const name = picked[0] ? nameOf(picked[0]) : "";
   if (name === "" || name.length > NAMED_MAX) return commitLabelOf(choice);
   // An answer in words is quoted, not turned into a sentence ("Choose Take 2 damage").

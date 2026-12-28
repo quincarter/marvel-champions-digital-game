@@ -15,7 +15,7 @@ const SIZES = [
   { width: 412, height: 720 },
 ];
 
-const tileRects = (page: Page): Promise<[string, Rect][]> =>
+export const tileRects = (page: Page): Promise<[string, Rect][]> =>
   page.evaluate(() =>
     (
       (
@@ -24,7 +24,7 @@ const tileRects = (page: Page): Promise<[string, Rect][]> =>
     ).filter((entry): entry is [string, Rect] => entry[1] !== null),
   );
 
-const picked = (page: Page): Promise<string[]> =>
+export const picked = (page: Page): Promise<string[]> =>
   page.evaluate(() =>
     (
       window as unknown as { __mcGame: { scene: { getScene(k: string): { debugState(): { selected: string[] } } } } }
@@ -34,7 +34,7 @@ const picked = (page: Page): Promise<string[]> =>
       .selected.slice(),
   );
 
-const openChoice = (page: Page): Promise<string | null> =>
+export const openChoice = (page: Page): Promise<string | null> =>
   page.evaluate(
     () =>
       (
@@ -42,7 +42,7 @@ const openChoice = (page: Page): Promise<string | null> =>
       ).__mcBoardDebug?.pendingChoice()?.choiceId ?? null,
   );
 
-const tap = async (page: Page, rect: Rect): Promise<void> => {
+export const tap = async (page: Page, rect: Rect): Promise<void> => {
   await settle(page);
   await page.touchscreen.tap(rect.x + rect.width / 2, rect.y + rect.height / 2);
   await settle(page);
@@ -63,8 +63,21 @@ async function choicesShown(page: Page): Promise<{ readonly tiles: Rect[]; reado
   return found.length === 2 ? { tiles: found, onTable: true } : null;
 }
 
-/** Reaches the discard pick, past the phase's Start, its boost card and its notice. */
-async function reach(page: Page): Promise<void> {
+/** A swipe that starts above `target` and lifts on it. */
+export async function swipeOnto(page: Page, target: Rect): Promise<void> {
+  await settle(page);
+  const to = { x: target.x + target.width / 2, y: target.y + target.height / 2 };
+  const cdp = await page.context().newCDPSession(page);
+  const at = (i: number) => ({ x: to.x, y: to.y - 160 + i * 16, id: 1 });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at(0)] });
+  for (let i = 1; i <= 10; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [at(i)] });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+  await settle(page);
+}
+
+/** Reaches `fixture`'s decision, past the phase's Start, its boost card and its notice. */
+export async function reach(page: Page, fixture: string): Promise<void> {
   await page.addInitScript(() =>
     localStorage.setItem(
       "mc-settings",
@@ -72,7 +85,7 @@ async function reach(page: Page): Promise<void> {
     ),
   );
   await installWave6Helpers(page);
-  await page.goto("/?screen=board&fixture=nowhere-is-safe");
+  await page.goto(`/?screen=board&fixture=${fixture}`);
   await tap(page, await waitFor(() => villainDebugRect(page, "startRect"), "START VILLAIN PHASE", 30_000));
   await waitFor(
     async () => {
@@ -87,7 +100,10 @@ async function reach(page: Page): Promise<void> {
   );
 }
 
-export function collapsedChoiceSpec(layout: string): void {
+/** Where a size asks: on the docked compact sheet's tiles, or on the cards themselves, over the table. */
+export type Route = "docked" | "table";
+
+export function collapsedChoiceSpec(layout: string, routes: Readonly<Record<number, Route>>): void {
   for (const size of SIZES) {
     test.describe(`collapsed decision at ${size.width}x${size.height}`, () => {
       test.use({ viewport: size });
@@ -96,8 +112,9 @@ export function collapsedChoiceSpec(layout: string): void {
         test.setTimeout(150_000);
         const errors = trackErrors(page);
         await keepLayoutIn(page, layout);
-        await reach(page);
+        await reach(page, "nowhere-is-safe");
         const { tiles: options, onTable } = await waitFor(() => choicesShown(page), "the two choices", 15_000);
+        expect(onTable ? "table" : "docked", "the route expected at this size").toBe(routes[size.width]);
         // The line that asks says what Confirm says, and the card's own part about it is on screen.
         await waitFor(
           async () => (await findVisibleText(page, "Pick 1 card to discard"))[0] ?? null,
@@ -117,17 +134,7 @@ export function collapsedChoiceSpec(layout: string): void {
           expect(confirm.height).toBeGreaterThanOrEqual(44);
         }
 
-        // A swipe from the table that lifts on a tile.
-        await settle(page);
-        const to = { x: options[0]!.x + options[0]!.width / 2, y: options[0]!.y + options[0]!.height / 2 };
-        const cdp = await page.context().newCDPSession(page);
-        const at = (i: number) => ({ x: to.x, y: to.y - 160 + i * 16, id: 1 });
-        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at(0)] });
-        for (let i = 1; i <= 10; i++)
-          await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [at(i)] });
-        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-        await cdp.detach();
-        await settle(page);
+        await swipeOnto(page, options[0]!);
         const before = await openChoice(page);
         expect(before, "the swipe answered nothing").not.toBeNull();
         expect(await picked(page)).toEqual([]);

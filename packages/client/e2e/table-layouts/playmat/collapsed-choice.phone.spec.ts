@@ -1,3 +1,3 @@
 import { collapsedChoiceSpec } from "../collapsed-choice.js";
 
-collapsedChoiceSpec("playmat");
+collapsedChoiceSpec("playmat", { 375: "docked", 412: "docked" });

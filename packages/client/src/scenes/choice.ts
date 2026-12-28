@@ -59,6 +59,8 @@ import { choiceDock, choiceDockOptions, choiceSheetHost, rectsAround, sheetBase 
 import {
   COMPACT_COMMIT_HEIGHT,
   COMPACT_INSET,
+  dockRoute,
+  COMPACT_PLAYER_TILE_HEIGHT,
   COMPACT_SOURCE_HEIGHT,
   COMPACT_TILE_MAX_HEIGHT,
   COMPACT_TILE_MIN_WIDTH,
@@ -66,7 +68,13 @@ import {
   tileGrid,
   usualDockHeight,
 } from "../view/choice-compact.js";
-import { confirmWordsOf, knownActionWords, pickWordsOf } from "../view/choice-confirm-words.js";
+import {
+  confirmWordsOf,
+  divideWordsOf,
+  knownActionWords,
+  orderPlayersLine,
+  pickWordsOf,
+} from "../view/choice-confirm-words.js";
 import { STACKED_TITLE_MAX_SHEET_WIDTH } from "../view/choice-bar.js";
 import { drawSourceCardLine, sourceCardLineHeight } from "../ui/source-card-panel.js";
 import {
@@ -602,7 +610,9 @@ export class ChoiceOverlay extends Phaser.Scene {
       if (
         this.scene.isActive() &&
         !this.#motion.leaving &&
-        (this.#tableShown || this.#sessionState().game?.pendingChoice?.prompt.kind === "chooseTarget")
+        (this.#tableShown ||
+          this.scene.isActive(SCENES.villainPhase) ||
+          this.#sessionState().game?.pendingChoice?.prompt.kind === "chooseTarget")
       )
         this.#rebuild();
     });
@@ -1324,26 +1334,35 @@ export class ChoiceOverlay extends Phaser.Scene {
           stackedSeat: state.game.players.length > 1 && docked.width < STACKED_TITLE_MAX_SHEET_WIDTH,
           sourceHeight: sourcePanel || instruction ? SOURCE_STRIP_HEIGHT + SOURCE_STRIP_GAP : 0,
           options: choice.options.length,
+          contextHeight: phaseDocked ? this.#triggerContextHeight(state, choice, docked.width - 16) : 0,
         });
     // These have layouts of their own that no short dock holds: the full sheet opens for them, once.
-    const ownLayout =
+    const strict =
       !fitsCompactTiles(choice) ||
       this.#collectionRows(choice) !== null ||
       this.#pairing !== null ||
       reportNumberEntryOf(choice) !== null ||
       ticTacToeGridOf(state.game, choice) !== null ||
-      lookAtGateOf(state.game, choice) !== null ||
+      lookAtGateOf(state.game, choice) !== null;
+    // These say what a compact sheet has no room for, so they open whole first.
+    const wordy =
+      choice.prompt.kind === "chooseTriggers" ||
       keywordOrderTilesOf(choice, state.game) !== null ||
       enemyTeamNoticeOf(choice, state.game, state.perspectiveId) !== null;
-    const compact = short && !ownLayout;
+    const asked = state.game.pendingChoice;
+    const route = dockRoute({ short, strict, wordy, opened: !!asked && this.#autoExpanded.has(asked) });
+    const compact = route === "compact" || route === "reopen";
     this.#commitHeight = compact ? COMPACT_COMMIT_HEIGHT : hit.primary;
-    if (short && ownLayout) this.#openExpanded(choice.choiceId);
+    if (route === "open") this.#openExpanded();
     const railWidth = panelMode === "rail" ? railReserve(formFactor) : 0;
+    const overLoosePhase = this.scene.isActive(SCENES.villainPhase) && boardScene?.looseCardsShown() === true;
     // The strip holds a setup instruction's whole rule, so it grows to the wrapped text (a card's stays the fixed strip).
     const freeWidth = width - guideRailWidth - (phone ? 16 : 80) - railWidth;
     const stripWidth = Math.max(280, Math.min(freeWidth, asCards ? 1040 : 560));
     // Over the setup screen the strip quotes the asking card in full, up to a third of the room (#1677).
-    const quotesSource = sheetBase()?.quotesSource === true;
+    // So does a phone's loose table over the villain phase, where the sheet has the height.
+    const quotesSource =
+      sheetBase()?.quotesSource === true || (formFactor === "phone" && !docked && overLoosePhase && height > width);
     const extraHeight =
       !compact && panelMode === "strip"
         ? instruction
@@ -1384,6 +1403,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#drawLogLineTap();
     }
     const panelsFrom = this.children.list.length;
+    const opaqueFoot = !docked && overLoosePhase && formFactor === "phone" && height > width;
 
     const DOCK_INSET = compact ? COMPACT_INSET : 8;
     const sheetWidth = docked ? docked.width - DOCK_INSET * 2 : stripWidth;
@@ -1428,6 +1448,8 @@ export class ChoiceOverlay extends Phaser.Scene {
           width: sheetWidth,
           height: sheetHeight,
         };
+    // The phase's own panel is under the foot of this sheet: nothing of it may show through or between these controls.
+    if (opaqueFoot) scrim.fillStyle(surface.ink.hex, 1).fillRect(0, topEdge, width, height - topEdge);
     const g = this.add.graphics();
     if (docked) {
       g.fillStyle(surface.ink.hex, 1).fillRect(docked.x, docked.y, docked.width, docked.height);
@@ -1443,8 +1465,20 @@ export class ChoiceOverlay extends Phaser.Scene {
       drawInstructionSourcePanel(this, sourceRailPlacement(sheet), instruction);
     }
 
+    if (route === "reopen") {
+      this.#drawReopen(sheet, state, choice, sourcePanel);
+      this.cameras.main.setBackgroundColor(cssOf(accent.heroRed.hex, 0));
+      this.#motion.enter(this, { scrim: [scrim], panels: this.children.list.slice(panelsFrom) });
+      return;
+    }
     if (compact) {
-      this.#drawCompactSheet(sheet, state, choice, sourcePanel);
+      const look =
+        state.game.players.length > 1
+          ? () =>
+              this.scene.isActive(SCENES.villainPhase) &&
+              (this.scene.get(SCENES.villainPhase) as VillainPhaseOverlay).padPeek()
+          : null;
+      this.#drawCompactSheet(sheet, state, choice, sourcePanel, look);
       this.cameras.main.setBackgroundColor(cssOf(accent.heroRed.hex, 0));
       this.#motion.enter(this, { scrim: [scrim], panels: this.children.list.slice(panelsFrom) });
       return;
@@ -1669,7 +1703,11 @@ export class ChoiceOverlay extends Phaser.Scene {
 
     // Why this player is the one deciding. The villain-phase screen's
     // "auto-advance paused" wording belongs to that screen, not here.
-    const reason = decisionLabel(choice, state.game, state.perspectiveId);
+    const orderWhy =
+      this.scene.isActive(SCENES.villainPhase) && this.#boardScene()?.looseCardsShown() === true
+        ? orderPlayersLine(choice, sourcePanel?.name ?? null)
+        : null;
+    const reason = orderWhy ?? decisionLabel(choice, state.game, state.perspectiveId);
     // An enemy-team choice (MC56 p. 6) carries its tag, whom it acts against, the instruction and the grim rule.
     const enemyTeam = enemyTeamNoticeOf(choice, state.game, state.perspectiveId);
     const reasonText = choice.soleDecider ? `${reason} · ${t("choice.peril")}` : reason;
@@ -2164,17 +2202,67 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (!game || this.#localNow() || !overPhase || !(loose || this.#commitHeight === COMPACT_COMMIT_HEIGHT))
       return commitLabelOf(choice);
     const nameOf = (option: PendingChoice["options"][number]): string =>
-      option.ref.kind === "player"
-        ? playerOptionLabel(game, option.ref.playerId, this.#sessionState().perspectiveId)
-        : optionLabelOf(game, option);
+      option.ref.kind === "player" ? this.#seatName(game, option.ref.playerId) : optionLabelOf(game, option);
     return confirmWordsOf(game, choice, this.#selected, nameOf, gameDeps());
   }
 
-  /** The dock cannot hold this decision: the phase brings up the full sheet. Once, so COLLAPSE stays collapsed. */
-  #openExpanded(choiceId: string): void {
-    if (this.#autoExpanded.has(choiceId)) return;
-    this.#autoExpanded.add(choiceId);
-    this.time.delayedCall(0, () => this.#padExpand?.());
+  /** The height a trigger window's words take above its options; 0 for any other decision. */
+  #triggerContextHeight(state: SessionState, choice: PendingChoice, width: number): number {
+    const game = state.game!;
+    const context = triggerWindowContextOf(game, choice, state.perspectiveId ?? choice.playerId, gameDeps());
+    return context ? this.#drawTriggerContext(context, 0, 0, width - 24, true) : 0;
+  }
+
+  /** A decision only the full sheet can hold, collapsed again: its card, and a button back to the whole of it. */
+  #drawReopen(sheet: Rect, state: SessionState, choice: PendingChoice, sourcePanel: ChoiceSourcePanel | null): void {
+    const x = sheet.x + COMPACT_INSET;
+    const width = sheet.width - COMPACT_INSET * 2;
+    const button: Rect = {
+      x,
+      y: sheet.y + sheet.height - COMPACT_COMMIT_HEIGHT - COMPACT_INSET,
+      width,
+      height: COMPACT_COMMIT_HEIGHT,
+    };
+    if (sourcePanel) {
+      const height = button.y - sheet.y - COMPACT_INSET * 2;
+      const rect: Rect = { x, y: sheet.y + COMPACT_INSET, width, height };
+      drawSourceCardLine(this, rect, sourcePanel, () => this.#inspectSource(sourcePanel), null);
+    } else {
+      const title = promptTitleOf(choice.prompt, gameDeps(), choice, state.game!);
+      const text = this.add.text(x, sheet.y + 8, title, textStyle(typeRole.rowTitle, surface.ink.hex));
+      fitWrapped(text, width, 3, typeRole.rowTitle.size);
+    }
+    const open = new McButton(this, {
+      kind: "primary",
+      label: t("choice.words.showChoices"),
+      type: typeRole.barTitle,
+      rect: button,
+      onClick: () => this.#padExpand?.(),
+    });
+    this.#buttons.push(open);
+    this.#route = [];
+    this.#focusRects.set(choiceFocusKey({ kind: "confirm" }), button);
+  }
+
+  /** A seat by its character's name alone, for words with no room for the whole identity line. */
+  #seatName(game: GameState, playerId: PlayerId): string {
+    const player = game.players.find((entry) => entry.playerId === playerId)!;
+    return characterPanel(game, player.identity.instanceId, gameDeps()).name;
+  }
+
+  /**
+   * The dock cannot hold this decision: the phase brings up the full sheet. Once, so COLLAPSE stays collapsed, and only
+   * counted once it opened: a spotlight over the phase refuses it for a while.
+   */
+  #openExpanded(tries = 20): void {
+    const asked = this.#sessionState().game?.pendingChoice;
+    if (!asked || this.#autoExpanded.has(asked)) return;
+    this.time.delayedCall(tries === 20 ? 0 : 250, () => {
+      if (this.#sessionState().game?.pendingChoice !== asked || this.#autoExpanded.has(asked)) return;
+      if (!this.scene.isActive(SCENES.villainPhase)) return;
+      if ((this.scene.get(SCENES.villainPhase) as VillainPhaseOverlay).padExpand()) this.#autoExpanded.add(asked);
+      else if (tries > 0) this.#openExpanded(tries - 1);
+    });
   }
 
   /**
@@ -2186,6 +2274,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     state: SessionState,
     choice: PendingChoice,
     sourcePanel: ChoiceSourcePanel | null,
+    /** Steps the villain phase aside for the table; null with one seat. */
+    look: (() => void) | null,
   ): void {
     const game = state.game!;
     const x = sheet.x + COMPACT_INSET;
@@ -2217,38 +2307,52 @@ export class ChoiceOverlay extends Phaser.Scene {
       pickCapNoteOf(choice) ??
       typedSpendNoteOf(game, choice, this.#selected.length > 0, null) ??
       requiredPaymentNoteOf(game, choice) ??
-      divideSheetOf(game, choice, this.#selected)?.tallies[0] ??
       null;
     const range =
       shown.minSelections === shown.maxSelections
         ? shown.minSelections
         : `${shown.minSelections}–${shown.maxSelections}`;
     const action = knownActionWords(game, choice, gameDeps());
-    const instruction = [
-      seat,
-      special ??
-        action ??
-        (shown.minSelections === shown.maxSelections
-          ? pickWordsOf(shown.options, shown.minSelections)
-          : t("choice.selectCount", { range })),
-      choice.ordered ? t("choice.orderMatters") : null,
-      choice.soleDecider ? t("choice.peril") : null,
-      shown.options.some((option) => optionArtOf(game, option.ref) !== null) ? t("choice.words.holdRead") : null,
-    ]
+    const why = orderPlayersLine(choice, sourcePanel?.name ?? null);
+    const divide = divideSheetOf(game, choice, this.#selected);
+    const divideLine = divide ? (divide.tallies[0] ?? divideWordsOf(choice, 0)) : null;
+    const lookLine = isAcknowledgeOnly(choice) ? lookAtAdvisoryOf(game, choice) : null;
+    const instruction = (
+      why || divideLine || lookLine
+        ? [why ?? divideLine ?? lookLine]
+        : [
+            seat,
+            special ??
+              action ??
+              (shown.minSelections === shown.maxSelections
+                ? pickWordsOf(shown.options, shown.minSelections)
+                : t("choice.selectCount", { range })),
+            choice.ordered ? t("choice.orderMatters") : null,
+            choice.soleDecider ? t("choice.peril") : null,
+            shown.options.some((option) => optionArtOf(game, option.ref) !== null) ? t("choice.words.holdRead") : null,
+          ]
+    )
       .filter((part) => part !== null)
       .join(" · ");
     const note = this.add.text(x + 2, top, instruction, textStyle(typeRole.body, surface.ink.hex));
     note
       .setFontSize(12)
       .setWordWrapWidth(width - 4)
-      .setMaxLines(2);
+      .setMaxLines(3);
+    // Said before the tiles are measured, so the longer line takes its room from them and not over them.
+    const lines = Math.ceil(shown.options.length / this.#compactColumns(game, shown, width, shown.options.length));
+    const room = sheet.y + sheet.height - COMPACT_COMMIT_HEIGHT - COMPACT_INSET - 4 - (top + note.height + 4);
+    if (lines * (hit.target + 8) - 4 > room) note.setText(`${t("choice.words.scroll")} · ${instruction}`);
     top += note.height + 4;
 
     const commitTop = sheet.y + sheet.height - COMPACT_COMMIT_HEIGHT - COMPACT_INSET;
     if (sourcePanel) {
       const rect: Rect = { x, y: sourceTop, width, height: COMPACT_SOURCE_HEIGHT };
-      const rows = Math.ceil(shown.options.length / this.#compactColumns(game, shown, width, shown.options.length));
-      const needs = rows * (COMPACT_TILE_MAX_HEIGHT + 4) - 4;
+      const columns = why
+        ? playerColumns(shown.options.length, width)
+        : this.#compactColumns(game, shown, width, shown.options.length);
+      const rows = Math.ceil(shown.options.length / columns);
+      const needs = rows * ((why ? COMPACT_PLAYER_TILE_HEIGHT : COMPACT_TILE_MAX_HEIGHT) + 4) - 4;
       const free = Math.max(0, commitTop - 4 - top - needs - (choiceSheetNoteOf(game, choice, gameDeps()) ? 54 : 0));
       const height = Math.min(sourceCardLineHeight(this, rect, sourcePanel), COMPACT_SOURCE_HEIGHT + free);
       drawSourceCardLine(
@@ -2256,7 +2360,7 @@ export class ChoiceOverlay extends Phaser.Scene {
         { ...rect, height },
         sourcePanel,
         () => this.#inspectSource(sourcePanel),
-        action ? t("choice.words.discardStem") : null,
+        action ? t("choice.words.discardStem") : why ? t("choice.words.eachPlayerStem") : null,
       );
       note.y += height - COMPACT_SOURCE_HEIGHT;
       top += height - COMPACT_SOURCE_HEIGHT;
@@ -2264,12 +2368,129 @@ export class ChoiceOverlay extends Phaser.Scene {
     let area: Rect = { x, y: top, width, height: commitTop - top - 4 };
     area = this.#drawChoiceNote(area, choice);
     // A dock that cannot hold one whole tile opens the full sheet instead.
-    if (area.height < hit.target) this.#openExpanded(choice.choiceId);
-    const tiles = this.#drawChoiceTiles(area, state, choice, shown);
-    if (tiles.scrolls) {
-      note.setText(`${t("choice.words.scroll")} · ${instruction}`);
+    if (area.height < hit.target) this.#openExpanded();
+    if (shown.options.every((option) => option.ref.kind === "player"))
+      this.#drawPlayerTiles(area, game, choice, shown, look);
+    else this.#drawChoiceTiles(area, state, choice, shown);
+    // Back out, or Nevermind, beside Confirm as the title bar carries it on the full sheet; B on a pad takes it too.
+    const wayOut = choiceBackOutOf({
+      local: this.#localNow() !== null,
+      trail: state.commandTrail,
+      choice,
+      perspectiveId: state.perspectiveId,
+      noRewind: roomUndoOffOf(state.config) || seatNoRewind(),
+    });
+    if (!wayOut) return this.#drawCommit(sheet, commitTop, choice);
+    const backWidth = 104;
+    const back = new McButton(this, {
+      kind: "secondary",
+      label: wayOut.nevermind ? t("board.action.nevermind") : t("choice.backOut"),
+      type: typeRole.label,
+      rect: { x, y: commitTop, width: backWidth, height: COMPACT_COMMIT_HEIGHT },
+      onClick: () => void this.#backOut(wayOut.target),
+    });
+    this.#buttons.push(back);
+    this.#drawnBackOut = wayOut.target;
+    if (this.#glyphsFit()) this.#hints.button(back, BACK_OUT_GLYPH_IDS, "paper");
+    const beside = { ...sheet, x: sheet.x + backWidth + 4, width: sheet.width - backWidth - 4 };
+    this.#drawCommit(beside, commitTop, choice);
+  }
+
+  /**
+   * The seats as tiles: picture, name, hit points and engaged minions, the pick's number on the ones picked (a tap again
+   * takes it back), and VIEW beside each to read that side of the table.
+   */
+  #drawPlayerTiles(
+    area: Rect,
+    game: GameState,
+    choice: PendingChoice,
+    shown: PendingChoice,
+    look: (() => void) | null,
+  ): { scrolls: boolean } {
+    const options = shown.options;
+    const columns = playerColumns(options.length, area.width);
+    // Two to a row leaves little for words: a smaller picture, and hit points and minions on lines of their own.
+    const side = columns === 2 ? 34 : ROW_ART_WIDTH;
+    const rows = Math.ceil(options.length / columns);
+    const spare = Math.floor((area.height - 4 * (rows - 1)) / rows);
+    const height = Math.max(COMPACT_PLAYER_TILE_HEIGHT, Math.min(COMPACT_TILE_MAX_HEIGHT, spare));
+    const grid = tileGrid(
+      area,
+      options.map(() => height),
+      columns,
+    );
+    this.#route = choiceFocusOrder(
+      options.map((option) => option.optionId),
+      canDeclineChoice(choice),
+    );
+    const clip = grid.scrolls ? { clip: () => area } : {};
+    const drawn: Phaser.GameObjects.GameObject[] = [];
+    const hovers = new Set<InstanceId>();
+    options.forEach((option, index) => {
+      if (option.ref.kind !== "player") return;
+      const { playerId } = option.ref;
+      const slot = grid.slots[index]!;
+      const viewWidth = look ? hit.target : 0;
+      const rect: Rect = { ...slot, width: slot.width - (look ? viewWidth + 4 : 0) };
+      const player = game.players.find((entry) => entry.playerId === playerId)!;
+      const character = characterPanel(game, player.identity.instanceId, gameDeps());
+      const minions = playerRowMinions(game, option.ref).length;
+      const hp = character.hp ? `${character.hp.current}/${character.hp.max} ${t("board.note.hpUnit")}` : null;
+      const order = this.#selected.indexOf(option.optionId);
+      const mark = order < 0 ? "" : choice.ordered ? `${order + 1}. ` : "✓ ";
+      const pick = (): void => this.#toggle(option.optionId, choice.maxSelections);
+      const facts = [hp, minions > 0 ? tPlural("choice.words.minions", minions) : null].filter((part) => part !== null);
+      const button = new McButton(this, {
+        kind: "secondary",
+        label: `${mark}${character.name}\n${facts.join(columns === 2 ? "\n" : " · ")}`,
+        type: columns === 2 ? { ...typeRole.rowTitle, size: 12 } : typeRole.rowTitle,
+        rect,
+        labelInset: side + 10,
+        selected: order >= 0,
+        ...clip,
+        onClick: pick,
+      });
+      this.#buttons.push(button);
+      drawn.push(button.container);
+      drawn.push(...this.#drawRowArt(game, option.ref, rect, grid.scrolls, pick, option.optionId, hovers, side));
+      const key = choiceFocusKey({ kind: "option", optionId: option.optionId });
+      this.#focusRects.set(key, rect);
+      if (grid.scrolls) this.#scrolledRows.set(key, grid.rowOf[index]!);
+      this.#registerTilePick(rect, option.optionId, pick, "row", 0);
+      if (!look) return;
+      const peek = (): void => {
+        appSession().store.peekAtSeat(playerId);
+        look();
+      };
+      const viewRect: Rect = { x: rect.x + rect.width + 4, y: rect.y, width: viewWidth, height: rect.height };
+      const view = new McButton(this, {
+        kind: "secondary",
+        label: t("choice.words.view"),
+        type: typeRole.label,
+        rect: viewRect,
+        ...clip,
+        onClick: peek,
+      });
+      this.#buttons.push(view);
+      drawn.push(view.container);
+      this.#viewTables.set(`${VIEW_STOP}${playerId}`, peek);
+      const viewKey = choiceFocusKey({ kind: "option", optionId: `${VIEW_STOP}${playerId}` });
+      this.#focusRects.set(viewKey, viewRect);
+      if (grid.scrolls) this.#scrolledRows.set(viewKey, grid.rowOf[index]!);
+    });
+    if (grid.scrolls) {
+      const region = new McScrollRegion(this, {
+        rect: area,
+        heights: grid.scrollHeights,
+        scroll: this.#optionScroll,
+        clipInteractive: true,
+        onScroll: () => this.#drawFocusRing(),
+      });
+      region.content.add(drawn);
+      region.refresh();
+      this.#optionRegion = region;
     }
-    this.#drawCommit(sheet, commitTop, choice);
+    return { scrolls: grid.scrolls };
   }
 
   /** Two tiles to a row where they fit and every one has a picture. */
@@ -2295,6 +2516,7 @@ export class ChoiceOverlay extends Phaser.Scene {
         ? unavailableOptionReasons(game, choice.prompt.unavailable, gameDeps())
         : [];
     const rows = choiceRowsOf(shown, unavailable);
+    const divided = divideSheetOf(game, choice, this.#selected);
     const columns = this.#compactColumns(game, shown, area.width, rows.length);
     const chars = Math.floor((area.width / columns - ROW_ART_INSET - 16) / (typeRole.rowTitle.size * 0.58));
     const texts = rows.map((row) => {
@@ -2315,6 +2537,16 @@ export class ChoiceOverlay extends Phaser.Scene {
             : aosOptionLabelOf(game, optionLabelOf(game, option));
       const order = this.#selected.indexOf(id);
       const mark = order < 0 ? "" : choice.ordered ? `${order + 1}. ` : "✓ ";
+      const point = divided?.labels.get(id);
+      if (point) {
+        const holds = [t("choice.words.point", { count: point.ordinal }), point.holds].filter(Boolean).join(" · ");
+        const seats = [...divided!.labels.values()].flatMap((entry) => (entry.engaged ? [entry.engaged] : []));
+        const engagedNote = point.engaged ? engagedNoteForms(point.engaged, seats).at(-1) : undefined;
+        return wrapOptionLabel(
+          [`${mark}${point.name}`, engagedNote, holds].filter((line) => line !== undefined).join("\n"),
+          chars,
+        );
+      }
       return wrapOptionLabel(
         [
           `${mark}${copies ? `${name} ×${copies}` : name}`,
@@ -3540,12 +3772,13 @@ export class ChoiceOverlay extends Phaser.Scene {
     optionKey: string,
     /** The cards this list's rows have noted for the hover so far. */
     hovered: Set<InstanceId>,
+    maxSide = ROW_ART_WIDTH,
   ): Phaser.GameObjects.GameObject[] {
     const source = optionArtOf(game, ref);
     const id = optionArtInstance(game, ref);
     if (!source || id === null) return [];
     // The picture, not the whole card shrunk to a stamp: a square crop of the scan's upper part, where the art is.
-    const side = Math.max(0, Math.min(ROW_ART_WIDTH, row.height - 8));
+    const side = Math.max(0, Math.min(maxSide, row.height - 8));
     const thumb: Rect = { x: row.x + 6, y: row.y + (row.height - side) / 2, width: side, height: side };
     // Two rows can name one card (two abilities on it): the hover map holds one rect per card, so the first row keeps it.
     if (!hovered.has(id)) {
@@ -4273,8 +4506,8 @@ export class ChoiceOverlay extends Phaser.Scene {
 
   /** Confirm's height: shorter on the compact docked sheet. */
   #commitHeight: number = hit.primary;
-  /** Decisions the short dock has already sent to the full sheet. */
-  #autoExpanded = new Set<string>();
+  /** Decisions the short dock has sent to the full sheet, by the engine's own object: a new game or an undo asks anew. */
+  #autoExpanded = new WeakSet<object>();
 
   /** The strip drawn last (`__mcChoiceDebug.sourceStrip`). */
   #sourceStrip: { readonly text: string; readonly whole: boolean } | null = null;
@@ -5606,6 +5839,10 @@ function typedSpendNoteOf(
 const INSPECT_STOP = "inspect:";
 /** A text row's picture (`#drawRowArt`): at most a square of the row's height. */
 const ROW_ART_WIDTH = 48;
+
+/** Seats' tiles stand one to a row for one or two, two to a row for more where both hold their words. */
+const playerColumns = (seats: number, width: number): 1 | 2 =>
+  seats > 2 && width >= COMPACT_TILE_MIN_WIDTH * 2 ? 2 : 1;
 /** How much of the card's width a row's picture shows (`#drawRowArt`). */
 const ROW_ART_ZOOM = 0.55;
 /** The room a row's label keeps clear of its picture. */

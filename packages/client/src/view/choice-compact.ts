@@ -11,6 +11,8 @@ export const COMPACT_COMMIT_HEIGHT = 48;
 export const COMPACT_SOURCE_HEIGHT = hit.target;
 /** A tile grows to this where the dock has room to spare. */
 export const COMPACT_TILE_MAX_HEIGHT = 72;
+/** The least height of a seat's tile: two lines of words. */
+export const COMPACT_PLAYER_TILE_HEIGHT = hit.target + 4;
 /** The narrowest tile of picture and name; a dock that holds two side by side draws two columns. */
 export const COMPACT_TILE_MIN_WIDTH = 160;
 
@@ -22,10 +24,30 @@ export function usualDockHeight(input: {
   readonly stackedSeat: boolean;
   readonly sourceHeight: number;
   readonly options: number;
+  /** What a trigger window says above its options (headline, "if you confirm", warning); 0 for any other. */
+  readonly contextHeight?: number;
 }): number {
   const bar = input.stackedSeat ? 102 : 38;
   const choices = Math.min(input.options, 2) * (hit.target + 4);
-  return 16 + bar + input.sourceHeight + 50 + hit.primary + 20 + choices;
+  return 16 + bar + (input.contextHeight ?? 0) + input.sourceHeight + 50 + hit.primary + 20 + choices;
+}
+
+/**
+ * How a docked decision is drawn: as usual; compact; opened as the full sheet (`open`); or, for one no compact sheet can
+ * hold that was collapsed again, a button back to the full sheet.
+ */
+export function dockRoute(input: {
+  readonly short: boolean;
+  /** Its own layout holds the choices: no tiles can stand in for it. */
+  readonly strict: boolean;
+  /** Compact tiles could answer it, but would drop words the full sheet says. */
+  readonly wordy: boolean;
+  /** The full sheet has already come up for this decision. */
+  readonly opened: boolean;
+}): "usual" | "compact" | "open" | "reopen" {
+  if (!input.short) return "usual";
+  if (input.strict) return input.opened ? "reopen" : "open";
+  return input.wordy && !input.opened ? "open" : "compact";
 }
 
 /** Prompts whose options are words or rows that read as tiles of picture and name; the rest have layouts of their own. */

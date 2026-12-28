@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { askingText, tileGrid, usualDockHeight } from "./choice-compact.js";
+import { askingText, dockRoute, tileGrid, usualDockHeight } from "./choice-compact.js";
 
 describe("the compact docked sheet", () => {
   const usual = usualDockHeight({ stackedSeat: false, sourceHeight: 94, options: 2 });
@@ -39,5 +39,25 @@ describe("the asking card's text in the compact sheet", () => {
   test("stays as printed when the action is not known or no sentence says it", () => {
     expect(askingText(text, 2, linesOf, null)).toBe(text);
     expect(askingText(text, 2, linesOf, "exhaust")).toBe(text);
+  });
+});
+
+describe("how a docked decision is drawn", () => {
+  const route = (strict: boolean, wordy: boolean, opened: boolean, short = true) =>
+    dockRoute({ short, strict, wordy, opened });
+
+  test("leaves a tall dock alone and draws tiles in a short one", () => {
+    expect(route(false, false, false, false)).toBe("usual");
+    expect(route(false, false, false)).toBe("compact");
+  });
+
+  test("opens what tiles cannot hold, and keeps a way back once collapsed", () => {
+    expect([route(true, false, false), route(true, false, true)]).toEqual(["open", "reopen"]);
+    expect([route(false, true, false), route(false, true, true)]).toEqual(["open", "compact"]);
+  });
+
+  test("counts a trigger window's words against the dock", () => {
+    const base = { stackedSeat: false, sourceHeight: 94, options: 2 };
+    expect(usualDockHeight({ ...base, contextHeight: 80 })).toBe(usualDockHeight(base) + 80);
   });
 });
