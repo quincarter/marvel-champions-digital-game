@@ -28,7 +28,7 @@ export interface StepPanelNeeds {
   readonly worded?: boolean;
   /** Its sum is added up in boxes: a narrow dock gives the picture's room to them. */
   readonly sum?: boolean;
-  /** False with nothing to "Show that again": a dock's answers then take that button's place too. */
+  /** False with nothing to "Show that again". */
   readonly again?: boolean;
   /** The choices are sentences, with no picture: a dock gives each a row. */
   readonly rows?: boolean;
@@ -75,6 +75,7 @@ export interface StepPanelLayout {
   readonly primary: Rect;
   readonly second: Rect;
   readonly footnote: Rect;
+  /** Beside a dock's named button, or, while the dock asks, the last of its controls. */
   readonly again: Rect;
 }
 
@@ -149,6 +150,9 @@ interface DockParts {
   readonly menu: Rect;
 }
 
+/** Answers with their cards, or in words: "Show that again" then stands with the controls, out of the answers' room. */
+const dockAsks = (needs: StepPanelNeeds): boolean => tilesOf(needs) > 0;
+
 /** What every dock has alike: the steps' row or a low dock's two buttons, and nothing of the side panel's own. */
 const dockRow = ({ panel, controls, steps, stepsRow, menu }: DockParts) =>
   ({
@@ -169,6 +173,7 @@ const dockRow = ({ panel, controls, steps, stepsRow, menu }: DockParts) =>
     boxTitle: NONE,
     footnote: NONE,
     attack: NONE,
+    again: controls[5] ?? NONE,
   }) as const;
 
 function dockLayout(panel: Rect, needs: StepPanelNeeds): StepPanelLayout {
@@ -180,31 +185,32 @@ function dockLayout(panel: Rect, needs: StepPanelNeeds): StepPanelLayout {
     width: panel.width - pad * 2,
     height: panel.height - pad * 2,
   };
+  const count = dockAsks(needs) && needs.again !== false ? 6 : 5;
   let parts: DockParts;
   if (panel.height < DOCK_LOW) {
     // The controls stand at the end, one over the other: the cards take the whole height.
     const column: Rect = { ...inside, x: inside.x + inside.width - 44, width: 44 };
     const [menu, hide] = grid(column, 2, 1, gap) as [Rect, Rect];
     const body: Rect = { ...inside, width: inside.width - 44 - gap };
-    const [auto, skip, log, details] = across(body, 4, gap) as [Rect, Rect, Rect, Rect];
-    parts = { panel, body, controls: [auto, skip, hide, log, details], steps: [], stepsRow: NONE, menu };
+    const [auto, skip, log, details, ...again] = across(body, count - 1, gap) as [Rect, Rect, Rect, Rect];
+    parts = { panel, body, controls: [auto, skip, hide, log, details, ...again], steps: [], stepsRow: NONE, menu };
   } else {
     const top: Rect = { ...inside, height: 28 };
     const narrow = panel.width < DOCK_NARROW;
-    const all = narrow ? MENU_WIDTH : 62 * 5 + gap * 4;
+    const all = narrow ? MENU_WIDTH : 62 * count + gap * (count - 1);
     const stepsRow: Rect = { ...top, width: top.width - all - gap };
     const end: Rect = { ...top, x: top.x + top.width - all, width: all };
     parts = {
       panel,
       body: { ...inside, y: bottomOf(top) + gap, height: inside.height - top.height - gap },
-      controls: across(narrow ? stepsRow : end, 5, gap),
+      controls: across(narrow ? stepsRow : end, count, gap),
       steps: dockSteps(stepsRow, -1, 0).steps,
       stepsRow,
       menu: narrow ? end : NONE,
     };
   }
   if (needs.rows && needs.choices > 0) return sentenceDock(parts, needs);
-  return tilesOf(needs) > 0 ? askingDock(parts, needs) : tellingDock(parts, needs);
+  return dockAsks(needs) ? askingDock(parts, needs) : tellingDock(parts, needs);
 }
 
 /** Nothing to pick: what is happening, and the named button. */
@@ -255,23 +261,25 @@ function askingDock(parts: DockParts, needs: StepPanelNeeds): StepPanelLayout {
   const stacked = body.width < 560;
   const pictured = needs.attack === true && !(stacked && needs.worded);
   const line = 20;
-  const warned = (width: number): number => Math.ceil(((needs.warning ?? 0) * CHARACTER) / width) * LINE;
+  const warned = (width: number): number => Math.ceil((needs.warning ?? 0) / Math.floor(width / CHARACTER)) * LINE;
   let told: Rect;
   let answers: Rect;
   if (stacked) {
     // On the shortest, the question's line gives way to the picture, which says the same.
-    const height = pictured ? (body.height >= 140 ? 66 : 40) : line + warned(body.width);
+    const height = pictured ? (body.height >= 140 ? 66 : 40) : line + (needs.warning ? 2 + warned(body.width) : 0);
     told = { ...body, height };
     answers = { ...body, y: body.y + height + gap, height: body.height - height - gap };
   } else {
     // Many answers need the width more than the picture's names do.
-    const share = Math.round(body.width * (low || tiles > 2 ? 0.26 : 0.32));
+    const share = Math.round(body.width * (tiles > 2 ? 0.26 : low ? 0.3 : 0.32));
     told = { ...body, width: Math.min(300, share) };
     answers = { ...body, x: body.x + told.width + 8, width: body.width - told.width - 8 };
   }
-  const buttons = Math.round(Math.min(140, Math.max(88, body.width * (low ? 0.14 : 0.18))));
+  // Low, two buttons over each other would be too thin for a thumb: they stand side by side.
+  const sideBySide = low && needs.second;
+  const buttons = Math.round(Math.min(140, Math.max(sideBySide ? 132 : 88, body.width * (low ? 0.14 : 0.18))));
   const column: Rect = { ...answers, x: answers.x + answers.width - buttons, width: buttons };
-  const [primary, second] = needs.second ? (grid(column, 2, 1, gap) as [Rect, Rect]) : [column, NONE];
+  const [primary, second] = needs.second ? (grid(column, 2, sideBySide ? 2 : 1, gap) as [Rect, Rect]) : [column, NONE];
   const area: Rect = { ...answers, width: answers.width - buttons - gap };
   // Upright, each answer has a line as wide as the dock while there is height for it.
   const perRow =
@@ -283,12 +291,12 @@ function askingDock(parts: DockParts, needs: StepPanelNeeds): StepPanelLayout {
   const choices = grid(area, tiles, perRow, gap);
 
   // Low, the picture has the whole height and the title bar says the rest.
-  const headline: Rect = pictured && (low || told.height < 64) ? NONE : { ...told, height: line };
+  const headline: Rect = pictured && (low || told.height < 64) ? NONE : { ...told, height: low ? line * 2 : line };
   const top = headline.height > 0 ? bottomOf(headline) + 2 : told.y;
   const attack: Rect = pictured ? { ...told, y: top, height: Math.min(100, bottomOf(told) - top) } : NONE;
   const under = pictured ? bottomOf(attack) + 4 : top;
   const text: Rect = { ...told, y: under, height: Math.max(0, bottomOf(told) - under) };
-  return { ...dockRow(parts), card: NONE, attack, headline, text, choices, primary, second, again: NONE };
+  return { ...dockRow(parts), card: NONE, attack, headline, text, choices, primary, second };
 }
 
 /** An upright phone's "choose one": a row for each option, as wide as the dock, and Confirm under them. */
@@ -316,7 +324,6 @@ function sentenceDock(parts: DockParts, needs: StepPanelNeeds): StepPanelLayout 
     choices,
     second: NONE,
     primary: foot,
-    again: foot,
   };
 }
 
@@ -436,9 +443,12 @@ function sideLayout(panel: Rect, needs: StepPanelNeeds, tight: boolean): StepPan
 
 /**
  * The height of a narrow dock that asks: enough for the attack's picture or the question over an answer with its card
- * and words, and for a second row of them.
+ * and words, and for a third.
  */
-export const askingDockHeight = (tiles: number): number => (tiles > 2 ? 230 : 206);
+export const askingDockHeight = (tiles: number): number => (tiles > 2 ? 252 : 206);
+
+/** Narrower than this an interrupt's own words do not read beside its card on an upright phone. */
+const WORDED_LINE = 200;
 
 /** Whether the dock can ask about these interrupts: every answer readable, and all of the warning (#1655). */
 export function dockAsksInterrupt(panel: Rect, interrupts: number, warning: string | null): boolean {
@@ -449,7 +459,7 @@ export function dockAsksInterrupt(panel: Rect, interrupts: number, warning: stri
     worded: true,
     ...(warning === null ? { attack: true } : { warning: warning.length }),
   });
-  if (choices.some((at) => at.width < 84 || at.height < 56)) return false;
+  if (choices.some((at) => at.width < (panel.width < DOCK_NARROW ? WORDED_LINE : 84) || at.height < 56)) return false;
   if (warning === null) return true;
   return Math.floor((text.height + 1) / LINE) * Math.floor(text.width / CHARACTER) >= warning.length;
 }

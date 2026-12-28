@@ -77,6 +77,8 @@ describe("an answer beside its picture", () => {
       costLine: "Exhausts Vision",
       tag: null,
       consequences: [],
+      consequencesShort: "",
+      defeatAt: null,
       reminders: [],
       ...over,
     }) as unknown as DefendOptionView;
@@ -86,6 +88,11 @@ describe("an answer beside its picture", () => {
     expect(damageFigure(option({ damageRange: { low: 1, high: 1 } }))).toBe("1");
     expect(defendFacts(option({}))).toEqual(["Now 9 of 9 HP", "Exhausts Vision"]);
     expect(defendFacts(option({ hpAfterRange: { low: -3, high: 0 } }))[0]).toContain("defeated");
+  });
+
+  it("keeps the keywords and the defeat threshold on the answer", () => {
+    const facts = defendFacts(option({ consequencesShort: "Tough", defeatAt: 9 }));
+    expect(facts[1]).toMatch(/^Tough · .*9/);
   });
 
   it("names the card the damage was sent to, never the defender", () => {

@@ -197,7 +197,7 @@ describe("stepPanelContent", () => {
     const order = { options, min: 2, max: 2, headline: "Order the minions", line: "", decider: null };
     expect(stepPanelContent({ ...facts, order: { ...order, picked: ["b"] } }).primary?.enabled).toBe(false);
     const done = stepPanelContent({ ...facts, order: { ...order, picked: ["b", "a"] } });
-    expect(done.primary?.action).toEqual({ kind: "confirmOrder" });
+    expect(done.primary).toMatchObject({ enabled: true, action: { kind: "confirmPick" } });
     expect(done.choices[0]?.tile?.facts?.join()).toContain("2");
   });
 });

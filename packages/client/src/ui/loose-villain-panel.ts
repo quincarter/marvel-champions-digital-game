@@ -220,6 +220,13 @@ export function drawStepPanel(
   if (folds && idle && !covered) small("skip", t("villain.steps.skip"), layout.primary, model.onFootSkip, null);
   else if (controls) small("skip", t("villain.steps.skip"), layout.skip, model.onSkip, null);
   if (controls && model.onLog) small("log", t("villain.steps.log"), layout.log, model.onLog, "log");
+  // While the dock asks, it is one of the controls (`StepPanelLayout.again`).
+  const asks = shape === "dock" && layout.choices.length > 0;
+  const again = (): void => {
+    if (!model.onAgain || layout.again.width === 0) return;
+    small("again", shape === "dock" ? "↻" : t("villain.steps.again"), layout.again, model.onAgain, null);
+  };
+  if (asks && controls) again();
   if (folds) small("menu", open ? "×" : "•••", layout.menu, onToggle, null);
   const { details: full } = model;
   if (covered) {
@@ -241,8 +248,7 @@ export function drawStepPanel(
   }
   if (shape === "side" && offered) small(offered.key, offered.label, layout.again, offered.onPress, offered.glyph);
   // The dock has a place for each while it only tells. The side panel has one.
-  if (model.onAgain && layout.again.width > 0 && (shape === "dock" || !stops.has(full?.key ?? "")))
-    small("again", shape === "dock" ? "↻" : t("villain.steps.again"), layout.again, model.onAgain, null);
+  if (!asks && (shape === "dock" || !stops.has(full?.key ?? ""))) again();
   return stops;
 }
 
@@ -428,10 +434,11 @@ function drawHappening(
   const headless = layout.headline.height === 0;
   const widen = (rect: Rect): Rect => ({ ...rect, x: rect.x - shift, width: rect.width + shift });
   const headline = widen(layout.headline);
+  const oneLine = headline.height < (dock ? 36 : 50);
+  const size = dock && !oneLine ? 16 : 22;
   const title = scene.add
-    .text(headline.x, headline.y, model.headline, textStyle({ ...typeRole.barTitle, size: 22 }, look.words))
+    .text(headline.x, headline.y, model.headline, textStyle({ ...typeRole.barTitle, size }, look.words))
     .setWordWrapWidth(headline.width);
-  const oneLine = dock || headline.height < 50;
   title.setMaxLines(oneLine ? 1 : 2);
   if (oneLine) fitText(title.setWordWrapWidth(0), headline.width, headline.height < 24 ? 17 : 22);
   if (headless) title.destroy();

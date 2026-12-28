@@ -6,7 +6,7 @@
 import type Phaser from "phaser";
 import type { InstanceId } from "@mc/engine";
 import { t } from "../i18n/translate.js";
-import { accent, border, ink, signal, surface, typeRole } from "../tokens.js";
+import { accent, border, ink, typeRole } from "../tokens.js";
 import type { Rect } from "../view/layout.js";
 import type { StepAttack, StepTile } from "../view/loose-villain-panel-model.js";
 import { tag, tagWidth } from "./villain-rail-panel.js";
@@ -104,7 +104,8 @@ export function drawStepTile(
   if (tile.tags?.length) {
     const stamp = answer.accent;
     const row = tile.tags.reduce((sum, words) => sum + tagWidth(scene, words) + 6, -6);
-    if (row <= column && y + 2 + TAG_ROW <= bottom) {
+    // Low, the stamps would leave the card's own words no line.
+    if (row <= column && rect.height >= 80) {
       let tx = x;
       tile.tags.forEach((words, index) => {
         tx += tag(scene, tx, y + 2, words, index === 0, index === 0 ? stamp : color) + 6;
