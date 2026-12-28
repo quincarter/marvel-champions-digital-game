@@ -55,7 +55,8 @@ export function drawBasicPowers(
   );
 
   const blocks = row && height > width;
-  const pictured = !blocks && statIconsHere(ctx);
+  // The Canvas renderer cannot tint the paper edge of a chosen picture.
+  const pictured = !blocks && scene.sys.renderer.type === Phaser.WEBGL && statIconsHere(ctx);
   const written = ctx.frame.sideStackTops.get(model.me.instanceId);
   const whyRoom = side && written !== undefined ? sideNoteRoom(side, written) : undefined;
 

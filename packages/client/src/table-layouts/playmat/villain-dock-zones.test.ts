@@ -109,7 +109,10 @@ it.each([
   const viewport: Rect = { x: 0, y: 0, width, height };
   useTableLayout("playmat", playmat);
   try {
-    expect(villainBandOptions(viewport, openDockGrow(viewport)).villainFoot).toBeGreaterThanOrEqual(120);
+    const opened = boardLayout(viewport, { playerCount: 1, ...villainBandOptions(viewport, openDockGrow(viewport)) });
+    expect(opened.villainFoot!.height).toBeGreaterThanOrEqual(120);
+    // The price is a table that scrolls by less than a row.
+    expect(opened.maxScroll).toBeLessThanOrEqual(36);
   } finally {
     useTableLayout(DEFAULT_TABLE_LAYOUT_ID, onPhone);
   }

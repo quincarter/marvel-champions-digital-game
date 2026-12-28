@@ -3,7 +3,8 @@
  * its "+1" and an ally's changed damage go. A stat that has not changed is already on the card, so it gets nothing.
  * Plain rectangles, no Phaser; `scenes/board/printed-stats.ts` draws them.
  */
-import { numberIcon } from "../art/stat-icons/stat-icons.js";
+import { STAT_ICON_FRAMES, type StatIconFrame } from "../art/stat-icons/frames.js";
+import { consequentialIcon, numberIcon } from "../art/stat-icons/stat-icons.js";
 import type { CharacterPanel, StatTile } from "./board-model.js";
 import { consequentialMarks } from "./combat-badges.js";
 import type { Rect } from "./layout.js";
@@ -19,7 +20,7 @@ export interface PrintedStatSpot {
   readonly number: Rect;
   /** The left middle of the "+1", past the burst's shoulder and a star beside the number, and the most it takes. */
   readonly chip: { readonly x: number; readonly y: number; readonly width: number };
-  /** Where a plate says what using the stat costs an ally: over the damage icons printed under it. */
+  /** Where a plate or icons (`damageIcons`) say what using the stat costs an ally: over the icons printed under it. */
   readonly damage: Rect;
   /** Something lies over those icons, so the plate goes beside the burst and is always wanted. */
   readonly damageCovered: boolean;
@@ -83,6 +84,38 @@ export function damageToSay(
   const live = consequentialMarks(panel).find((mark) => mark.stat === stat)?.value;
   const printed = panel.printedConsequential?.[stat === "ATK" ? "attack" : "thwart"];
   return live === undefined || (live === printed && !damageCovered) ? null : live;
+}
+
+/**
+ * The icons that say an ally's changed damage, and what they need covered of the printed ones, which may be more. Null
+ * where a plate says it: beside the burst there is only room for a number, and the cards print one to three icons.
+ */
+export function damageIcons(
+  { burst, damage, damageCovered }: Pick<PrintedStatSpot, "burst" | "damage" | "damageCovered">,
+  value: number,
+  printed = 0,
+): { readonly frame: StatIconFrame; readonly at: Rect; readonly cover: Rect } | null {
+  const frame = damageCovered ? null : consequentialIcon(value);
+  if (!frame) return null;
+  // As tall as printed, or the word over them is cut.
+  const height = burst.width * 0.332;
+  const widthOf = (icons: StatIconFrame): number => (STAT_ICON_FRAMES[icons][2] / STAT_ICON_FRAMES[icons][3]) * height;
+  const y = damage.y + (damage.height - height) / 2;
+  // Three reach past the ribbon they are printed on: they keep off the card's edge.
+  const across = (width: number): { x: number; width: number } => ({
+    x: Math.max(burst.x + burst.width * 0.05, damage.x + (damage.width - width) / 2),
+    width,
+  });
+  const under = consequentialIcon(printed);
+  return {
+    frame,
+    at: { ...across(widthOf(frame)), y, height },
+    cover: {
+      ...across(Math.max(widthOf(frame), under ? widthOf(under) : 0)),
+      y: y + height * 0.14,
+      height: height * 0.8,
+    },
+  };
 }
 
 /** Whether the card alone says all that counts now, so nothing needs drawing on it. */

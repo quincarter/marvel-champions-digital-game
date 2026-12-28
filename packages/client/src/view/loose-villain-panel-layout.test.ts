@@ -107,7 +107,7 @@ describe.each([
     const controls = [at.auto, at.skip, at.log, at.details, ...(choices ? [at.again] : [])];
     for (const control of controls) expect(control.width).toBeGreaterThanOrEqual(44);
     const told = [...answers, ...(choices ? [] : [at.card]), at.headline];
-    if (height < 140) {
+    if (at.steps.length === 0) {
       // Sideways the phase's row gives way: Hide stays out, and the rest lies over all but the two buttons.
       apart([...told, at.menu, at.hide], panel);
       apart([...controls, at.menu, at.hide], panel);
@@ -127,6 +127,15 @@ describe.each([
     expect(steps[1]!.width, "the step it is at has room for its name").toBeGreaterThanOrEqual(90);
     for (const row of rows) apart([...told, ...row], panel);
   });
+});
+
+it.each([129, 134, 140])("tells more once it is opened on a phone held sideways, %i tall", (height) => {
+  const words = (panel: Rect): number => {
+    const { text } = stepPanelLayout("dock", panel, { choices: 0, second: false });
+    return text.height;
+  };
+  const closed = words({ x: 0, y: 0, width: 860, height: VILLAIN_LOW_DOCK });
+  expect(words({ x: 0, y: 0, width: 860, height })).toBeGreaterThan(closed + 30);
 });
 
 /** Every part inside the panel and none over another. */

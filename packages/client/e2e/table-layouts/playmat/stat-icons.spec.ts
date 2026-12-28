@@ -47,6 +47,13 @@ test("a changed stat in its own burst, and what each hand card pays", async ({ p
   expect((inlay.y - rhino.y) / rhino.height).toBeGreaterThan(0.25);
   expect((inlay.y - rhino.y) / rhino.height).toBeLessThan(0.45);
 
+  // The basic powers wear the same bursts, each with its number.
+  const attack = (await focusRect(page, "basic:attack")) ?? (await focusRect(page, "basic:recover"));
+  expect(within(await icons(page), attack!)).toEqual([
+    expect.stringMatching(/^burst\//),
+    expect.stringMatching(/^number/),
+  ]);
+
   expect(await worth(page, power, hand)).toEqual(["double/justice-x2", "resource/wild"]);
   expect(await worth(page, energy, hand)).toEqual(["resource/energy", "resource/energy"]);
   expect(await worth(page, emergency, hand)).toHaveLength(1);

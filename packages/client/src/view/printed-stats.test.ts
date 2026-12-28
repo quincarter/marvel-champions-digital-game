@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { BurstStat, PrintedBurst } from "./printed-burst.js";
 import type { CharacterPanel, StatTile } from "./board-model.js";
 import {
+  damageIcons,
   damageToSay,
   printedKindOf,
   printedObstacles,
@@ -65,6 +66,29 @@ describe("where a changed stat goes on its card", () => {
     expect(attack!.damageCovered).toBe(true);
     expect(attack!.damage.y + attack!.damage.height).toBeLessThanOrEqual(room.bottom);
     expect(attack!.damage.x).toBeGreaterThan(attack!.burst.x + attack!.burst.width * 0.9);
+  });
+});
+
+describe("the icons of an ally's changed damage", () => {
+  const spot = printedStatSpots(CARD, "ally", ["ATK"], ALLY, OPEN)![0]!;
+
+  it("covers all that is printed under it, more or fewer", () => {
+    const wide = damageIcons(spot, 3, 1)!;
+    const narrow = damageIcons(spot, 1, 3)!;
+    expect([wide.frame, narrow.frame]).toEqual(["consequential/3", "consequential/1"]);
+    expect(narrow.at.width).toBeLessThan(wide.at.width / 2);
+    expect(narrow.cover).toEqual(wide.cover);
+    expect(wide.cover.width).toBeCloseTo(wide.at.width);
+    for (const { at, cover } of [wide, narrow]) {
+      expect(at.x).toBeGreaterThanOrEqual(CARD.x);
+      expect(cover.x).toBeGreaterThanOrEqual(CARD.x);
+    }
+  });
+
+  it("leaves it to a number where the cards print no icons for it, or they are covered", () => {
+    expect(damageIcons(spot, 0, 1)).toBeNull();
+    expect(damageIcons(spot, 4, 1)).toBeNull();
+    expect(damageIcons({ ...spot, damageCovered: true }, 2, 1)).toBeNull();
   });
 });
 
