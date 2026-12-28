@@ -97,6 +97,37 @@ export function tileGrid(area: Rect, count: number, size: TileSize): TileRows {
   };
 }
 
+/** A scheme's tile reads best about this much wider than tall: its picture is a wide one, and its bar lies along it. */
+const SCHEME_TILE_SHAPE = 1.8;
+
+/** How many side schemes stand abreast beside the main one for all `count` to show, as big as can be; 0 if too small. */
+export function pictureColumns(area: Rect, count: number): number {
+  let best = { columns: 0, big: 0 };
+  for (let columns = 1; columns <= count; columns++) {
+    const rows = Math.ceil(count / columns);
+    const width = Math.floor((area.width - TILE_GAP * (columns - 1)) / columns);
+    const height = Math.floor((area.height - TILE_GAP * (rows - 1)) / rows);
+    if (width < SIDE_SCHEME_TILE.minWidth) break;
+    if (height < SIDE_SCHEME_TILE.minHeight) continue;
+    const big = Math.min(width / SCHEME_TILE_SHAPE, height);
+    if (big > best.big) best = { columns, big };
+  }
+  return best.columns;
+}
+
+/** `count` tiles that fill `area`, `columns` abreast. */
+export function tilesAbreast(area: Rect, count: number, columns: number): readonly Rect[] {
+  const rows = Math.ceil(count / columns);
+  const width = Math.floor((area.width - TILE_GAP * (columns - 1)) / columns);
+  const height = Math.floor((area.height - TILE_GAP * (rows - 1)) / rows);
+  return Array.from({ length: count }, (_unused, at) => ({
+    x: area.x + (at % columns) * (width + TILE_GAP),
+    y: area.y + Math.floor(at / columns) * (height + TILE_GAP),
+    width,
+    height,
+  }));
+}
+
 /**
  * Enemies laid out by `lay`, each at the width that reads best, or down to a small tile's where only that keeps every one
  * of them in sight.
@@ -203,6 +234,7 @@ export interface SchemeTiles {
 }
 
 const MAIN_SCHEME_TILE: TileSize = { minWidth: 110, minHeight: 40, maxWidth: 600 };
+const NARROW_MAIN = { minWidth: SIDE_SCHEME_TILE.minWidth } as const;
 /** A main scheme's width beside a side scheme's, in one row of both. */
 const MAIN_SHARE = 1.8;
 
@@ -243,11 +275,15 @@ export function schemeTiles(rect: Rect, mains: number, sides: number, across = f
       ? Math.min(rect.height, Math.max(120, Math.round(rect.width * 0.72)))
       : Math.max(Math.min(54, rect.height * 0.55), Math.round((rect.height - TILE_GAP) * 0.5));
   const mainArea: Rect = { ...rect, height: upper };
+  const wide = tileRows(mainArea, mains, MAIN_SCHEME_TILE, 1);
+  // Several main schemes narrow before one of them goes out of sight.
+  const lead = wide.scrolls ? tileRows(mainArea, mains, { ...MAIN_SCHEME_TILE, ...NARROW_MAIN }, 1) : wide;
   const y = rect.y + upper + TILE_GAP;
   const sideArea: Rect = { ...rect, y, height: Math.max(0, rect.y + rect.height - y) };
   return {
-    mains: tileRows(mainArea, mains, MAIN_SCHEME_TILE, 1),
+    mains: lead,
     sides: tileRows(sideArea, sides, SIDE_SCHEME_TILE, 2),
+    ...(lead.scrolls ? { together: tileRows(rect, mains + sides, SIDE_SCHEME_TILE, 1) } : {}),
     mainArea,
     sideArea,
   };
