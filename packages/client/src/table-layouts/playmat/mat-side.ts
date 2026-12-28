@@ -25,5 +25,8 @@ export function mirrorVillainMat(placed: PlacedZones): PlacedZones {
     const rect: Rect | null | undefined = zones[name];
     if (rect) zones[name] = { ...rect, x: span.x * 2 + span.width - rect.x - rect.width };
   }
-  return { ...placed, zones };
+  const { opened } = placed;
+  if (!opened || (opened.group !== "schemes" && opened.group !== "enemies")) return { ...placed, zones };
+  const rect = { ...opened.rect, x: span.x * 2 + span.width - opened.rect.x - opened.rect.width };
+  return { ...placed, zones, opened: { group: opened.group, rect } };
 }

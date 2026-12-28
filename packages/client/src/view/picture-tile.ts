@@ -276,7 +276,11 @@ function planWith(
     at ??= offLine() ?? offLine(NARROW_MORE);
     if (at) morePlates = { rect: at, count: left };
     else if (moreAttached) moreAttached = { ...moreAttached, count: moreAttached.count + left };
-    else morePlates = { rect: offLine(MORE.width, 0)!, count: left };
+    else {
+      // On a sliver of a tile not even the count has a place.
+      const last = offLine(MORE.width, 0);
+      if (last) morePlates = { rect: last, count: left };
+    }
   }
   // A sliver says nothing.
   if (name.width < 12) name = { ...name, width: 0 };

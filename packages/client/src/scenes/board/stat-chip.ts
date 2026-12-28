@@ -31,9 +31,16 @@ export function drawSmallWords(
 }
 
 /** A stat on its own colour, the number after its label. */
-export function drawStatChip(scene: Phaser.Scene, at: Rect, words: string, hue: number, alpha = 1): void {
+export function drawStatChip(
+  scene: Phaser.Scene,
+  at: Rect,
+  words: string,
+  hue: number,
+  alpha = 1,
+  color = surface.paper.hex,
+): void {
   const g = scene.add.graphics();
   g.fillStyle(hue, alpha).fillRect(at.x, at.y, at.width, at.height);
   g.lineStyle(1, surface.paper.hex, 0.9 * alpha).strokeRect(at.x, at.y, at.width, at.height);
-  drawSmallWords(scene, at, words, surface.paper.hex, 11, alpha);
+  drawSmallWords(scene, at, words, color, 11, alpha);
 }

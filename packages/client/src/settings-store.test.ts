@@ -459,3 +459,9 @@ describe("custom content settings (issue #734)", () => {
     expect(parseSettingsOverrides(JSON.stringify({ customPlacement: "sideways", customUnlocked: "no" }))).toEqual({});
   });
 });
+
+test("the minions' layout is read back as saved, and an unknown one is left at the default", () => {
+  const read = (minionLayout: unknown) => parseSettingsOverrides(JSON.stringify({ version: 1, minionLayout }));
+  for (const choice of ["auto", "stack", "row", "grid"]) expect(read(choice)).toMatchObject({ minionLayout: choice });
+  expect(read("heap")).not.toHaveProperty("minionLayout");
+});

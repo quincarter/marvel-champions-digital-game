@@ -1,0 +1,355 @@
+/**
+ * How a group of cards lies in the place it has on a table of whole cards (minions, side schemes, allies, upgrades,
+ * supports, what is attached to one card). At rest every card lies whole while it is large enough to read; past that
+ * the group is a stack, a large front card with a strip of each other one; and where even the strips have no room, small
+ * tiles. Opened, it is a fan as large as its place allows. Pure geometry, for any layout and any screen: what fits
+ * follows from the room alone. Rules: MC-digital-design, `table-layouts/crowded-areas.md`.
+ */
+
+import { type Rect } from "./layout.js";
+import { everyTile, openFan } from "./stack-fan.js";
+
+/** How a card is drawn: the whole printed card, a cut of its picture, or a strip just wide enough for its numbers. */
+export type CardLook = "whole" | "tile" | "strip";
+
+export interface GroupCard {
+  /** Its place in the group. */
+  readonly index: number;
+  readonly rect: Rect;
+  /** The part no other card covers. */
+  readonly shown: Rect;
+  readonly look: CardLook;
+  readonly front: boolean;
+  /** Degrees it leans, about its own middle. */
+  readonly angle: number;
+  /** The whole card it stands for: a strip is the edge of one lying under its neighbor. Cards move by these. */
+  readonly card: Rect;
+}
+
+export type GroupMode = "whole" | "tiles" | "stack" | "small" | "fan";
+
+export interface GroupLie {
+  readonly mode: GroupMode;
+  /** In the group's own order. */
+  readonly cards: readonly GroupCard[];
+}
+
+export interface GroupShape {
+  readonly count: number;
+  /** Which card is in front. */
+  readonly front: number;
+  /** A card's width for its height. */
+  readonly aspect: number;
+  /** Every card carries a number that must stay in sight. */
+  readonly numbered: boolean;
+  /** The narrowest a whole card is read at. */
+  readonly readable: number;
+  readonly opened: boolean;
+  /** The player asked for a stack even where whole cards fit. */
+  readonly stacked?: boolean;
+  /** Opened, its cards lie whole in a row from this share of a fan's height. Left out: `ROW_SHARE`. */
+  readonly rowShare?: number | undefined;
+}
+
+export const GROUP_GAP = 6;
+/** The narrowest an even tile is, with a number on it and without; and how wide it is for its height at the least. */
+const TILE_LEAST = { numbered: 78, plain: 70 } as const;
+const TILE_SHAPE = 0.62;
+/** A tile grows no wider than this for its height. */
+const TILE_WIDEST = 1.9;
+/** The lowest a tile in a second row is. */
+const TILE_LOWEST = 72;
+/** How wide a strip is, and the least the front card is left. */
+const STRIP = {
+  numbered: { least: 42, most: 58, front: 78 },
+  plain: { least: 14, most: 30, front: 62 },
+} as const;
+/** The least of its own width a front card keeps before the group gives up on a stack. */
+const FRONT_SHARE = 0.62;
+/** How far a strip goes on under the card that covers it, and how much lower at its top and foot it stands. */
+const LAP = 12;
+const STEP_IN = 3;
+
+const within = (value: number, count: number): number => Math.max(0, Math.min(count - 1, value));
+
+const flat = (index: number, rect: Rect, look: CardLook): GroupCard => ({
+  index,
+  rect,
+  shown: rect,
+  look,
+  front: true,
+  angle: 0,
+  card: rect,
+});
+
+/** `count` slots of one size from the left, in rows of `columns`. */
+const slots = (area: Rect, count: number, columns: number, width: number, height: number, look: CardLook) =>
+  Array.from({ length: count }, (_unused, index) =>
+    flat(
+      index,
+      {
+        x: area.x + (index % columns) * (width + GROUP_GAP),
+        y: area.y + Math.floor(index / columns) * (height + GROUP_GAP),
+        width,
+        height,
+      },
+      look,
+    ),
+  );
+
+/** Whole cards side by side in the one or two rows that draw them larger; null once too narrow to read. */
+function wholeRows(area: Rect, { count, aspect, readable }: GroupShape): GroupLie | null {
+  let best = { width: 0, columns: 1 };
+  for (const rows of [1, 2]) {
+    const columns = Math.ceil(count / rows);
+    const width = Math.floor(
+      Math.min(
+        ((area.height - GROUP_GAP * (rows - 1)) / rows) * aspect,
+        (area.width - GROUP_GAP * (columns - 1)) / columns,
+      ),
+    );
+    if (width > best.width) best = { width, columns };
+  }
+  const { width, columns } = best;
+  if (width < readable) return null;
+  return { mode: "whole", cards: slots(area, count, columns, width, Math.floor(width / aspect), "whole") };
+}
+
+/**
+ * Tiles of one size, for a place whose shape no whole card fits; null once they would be slivers. Cards printed sideways
+ * may take two rows of them.
+ */
+function evenTiles(area: Rect, { count, numbered, aspect }: GroupShape): GroupLie | null {
+  const least = numbered ? TILE_LEAST.numbered : TILE_LEAST.plain;
+  for (const rows of aspect > 1 ? [1, 2] : [1]) {
+    const columns = Math.ceil(count / rows);
+    const height = Math.floor((area.height - GROUP_GAP * (rows - 1)) / rows);
+    const even = (area.width - GROUP_GAP * (columns - 1)) / columns;
+    if (even < least || even < height * TILE_SHAPE || (rows > 1 && height < TILE_LOWEST)) continue;
+    const width = Math.floor(Math.min(even, Math.max(height * TILE_WIDEST, 120)));
+    return { mode: "tiles", cards: slots(area, count, columns, width, height, "tile") };
+  }
+  return null;
+}
+
+/** The front card, and a strip of each other one in the group's order; null with no room for every strip. */
+function stack(place: Rect, { count, front, aspect, numbered, readable }: GroupShape): GroupLie | null {
+  let area = place;
+  const strip = numbered ? STRIP.numbered : STRIP.plain;
+  let own = Math.floor(area.height * aspect);
+  const face = Math.max(strip.front, Math.min(own, area.width) * FRONT_SHARE);
+  if (count < 2 || area.width - strip.least * (count - 1) < face) return null;
+  const at = within(front, count);
+  const each = Math.floor(Math.max(strip.least, Math.min(strip.most, (area.width - own) / (count - 1))));
+  const frontWidth = Math.min(own, area.width - each * (count - 1));
+  const whole = frontWidth >= Math.min(readable, 100);
+  // A front card with less than its full width keeps its shape, and the strips are as tall as it is.
+  if (whole && frontWidth < own - 1) {
+    own = frontWidth;
+    area = { ...area, height: Math.floor(own / aspect) };
+  }
+  let x = area.x;
+  const cards = Array.from({ length: count }, (_unused, index): GroupCard => {
+    const left = x;
+    if (index === at) {
+      x += frontWidth;
+      return flat(index, { ...area, x: left, width: frontWidth }, whole ? "whole" : "tile");
+    }
+    x += each;
+    const before = index < at;
+    const shown: Rect = { x: left, y: area.y + STEP_IN, width: each, height: area.height - STEP_IN * 2 };
+    return {
+      index,
+      rect: { ...shown, x: before ? left : left - LAP, width: each + LAP },
+      shown,
+      look: "strip",
+      front: false,
+      angle: 0,
+      card: { ...area, x: before ? left : left + each - own, width: own },
+    };
+  });
+  return { mode: "stack", cards };
+}
+
+/** Every card as a tile, however small, in the rows that keep them biggest. */
+const small = (area: Rect, { count }: GroupShape): GroupLie => ({
+  mode: "small",
+  cards: everyTile(area, count).map((rect, index) => flat(index, rect, "tile")),
+});
+
+/** A fan is not worth covering cards for once they would lie whole in a row at this share of its height. */
+const ROW_SHARE = 0.66;
+
+function openRow(area: Rect, { count, aspect, readable, rowShare = ROW_SHARE }: GroupShape): GroupLie | null {
+  const width = Math.floor((area.width - GROUP_GAP * (count - 1)) / count);
+  const full = area.height * aspect;
+  if (width >= full || width < Math.max(readable, full * rowShare)) return null;
+  return { mode: "whole", cards: slots(area, count, count, width, Math.floor(width / aspect), "whole") };
+}
+
+/** The fan, moved so that a front card past the edge of a place it runs out of is in view. */
+function fan(area: Rect, { count, front, aspect, numbered }: GroupShape): GroupLie {
+  const { cards, over } = openFan(area, count, front, aspect, !numbered);
+  const ahead = cards[within(front, count)]!.rect;
+  const scroll = Math.max(0, Math.min(over, ahead.x + ahead.width / 2 - area.x - area.width / 2));
+  const moved = (rect: Rect): Rect => ({ ...rect, x: rect.x - scroll });
+  const seen = (rect: Rect): Rect => {
+    const x = Math.max(area.x, rect.x);
+    return { ...rect, x, width: Math.max(0, Math.min(area.x + area.width, rect.x + rect.width) - x) };
+  };
+  return {
+    mode: "fan",
+    cards: cards.map(({ index, rect, shown, angle, front: inFront }) => ({
+      index,
+      rect: moved(rect),
+      shown: seen(moved(shown)),
+      look: "whole",
+      // Side by side none covers another, so each is as good as in front.
+      front: inFront || shown.width >= rect.width - 1,
+      angle,
+      card: moved(rect),
+    })),
+  };
+}
+
+/** Where `shape.count` cards lie in `area`, under the group's heading. */
+export function layGroup(area: Rect, shape: GroupShape): GroupLie {
+  if (shape.count < 1) return { mode: "whole", cards: [] };
+  if (shape.opened) return openRow(area, shape) ?? fan(area, shape);
+  if (shape.stacked) {
+    const lie = stack(area, shape);
+    if (lie) return lie;
+  }
+  return wholeRows(area, shape) ?? evenTiles(area, shape) ?? stack(area, shape) ?? small(area, shape);
+}
+
+/** A group laid as the player chose (`view/minion-layout.ts`). */
+export const lieOfRects = ({ whole, slots: at }: { whole: boolean; slots: readonly Rect[] }): GroupLie => ({
+  mode: whole ? "whole" : "tiles",
+  cards: at.map((rect, index) => flat(index, rect, whole ? "whole" : "tile")),
+});
+
+/** The order to draw a group in: the cards farthest from the front one first. */
+export function drawOrder(cards: readonly GroupCard[], front: number): readonly GroupCard[] {
+  return [...cards].sort((a, b) => Math.abs(b.index - front) - Math.abs(a.index - front) || a.index - b.index);
+}
+
+/** The share of the minions' place that one of them takes with its `attachments` fanned out beside it. */
+const ownerShare = (attachments: number): number => Math.min(0.72, 0.48 + 0.1 * attachments);
+/** A place narrower than this has the two under one another. */
+const SIDE_BY_SIDE = 330;
+const BESIDE_GAP = 20;
+
+/** The minions' place while one of them is out with its attachments: its own part, and what the `others` keep. */
+export function besideOwner(
+  area: Rect,
+  attachments: number,
+  others: number,
+): { readonly own: Rect; readonly rest: Rect | null } {
+  if (others === 0) return { own: area, rest: null };
+  if (area.width <= SIDE_BY_SIDE) {
+    const height = Math.round(area.height * 0.6);
+    return {
+      own: { ...area, height: height - GROUP_GAP },
+      rest: { ...area, y: area.y + height, height: area.height - height },
+    };
+  }
+  const width = Math.round(area.width * ownerShare(attachments));
+  return {
+    own: { ...area, width: width - BESIDE_GAP },
+    rest: { ...area, x: area.x + width, width: area.width - width },
+  };
+}
+
+export const SCHEME_ASPECT = 1.43;
+/** A place this wide has the side schemes beside the main one, not under it. */
+const SCHEMES_BESIDE = 500;
+
+/** The main schemes and the place of the side schemes, under them or, where there is the width, beside them. */
+export function schemesPlaces(
+  area: Rect,
+  { mains, sides, sidesOpen, small }: { mains: number; sides: number; sidesOpen: boolean; small: boolean },
+): { readonly mains: readonly Rect[]; readonly sides: Rect | null } {
+  const landscape = SCHEME_ASPECT;
+  if (sides > 0 && !sidesOpen && area.width >= SCHEMES_BESIDE) {
+    const width = Math.round(Math.min((area.width - GROUP_GAP * 2) / 2, area.height * landscape));
+    const height = Math.round(Math.min(width / landscape, (area.height - GROUP_GAP * (mains - 1)) / mains));
+    const x = area.x + width + GROUP_GAP * 2;
+    return {
+      mains: Array.from({ length: mains }, (_unused, index) => ({
+        x: area.x,
+        y: area.y + index * (height + GROUP_GAP),
+        width,
+        height,
+      })),
+      sides: { ...area, x, width: area.x + area.width - x },
+    };
+  }
+  const width = (area.width - GROUP_GAP * (mains - 1)) / mains;
+  const most = sides === 0 ? area.height : area.height * (small ? 0.36 : 0.5);
+  const height = Math.round(sidesOpen ? MAIN_BAR : Math.min(most, width / landscape));
+  const card = sidesOpen ? width : Math.min(width, height * landscape);
+  const y = area.y + height + (sidesOpen ? GROUP_GAP + 2 : GROUP_GAP);
+  return {
+    mains: Array.from({ length: mains }, (_unused, index) => ({
+      x: Math.round(area.x + index * (width + GROUP_GAP)),
+      y: area.y,
+      width: Math.round(card),
+      height,
+    })),
+    sides: sides === 0 ? null : { ...area, y, height: area.y + area.height - y },
+  };
+}
+/** The main scheme over its opened side schemes: a bar with its name and its threat. */
+const MAIN_BAR = 58;
+
+/** One group of the player's cards in play, and its place. */
+export interface GearPlace<Group> {
+  readonly group: Group;
+  readonly rect: Rect;
+}
+
+const GEAR_GAP = 9;
+/** The opened group's share of the play area beside the others. */
+const GEAR_OPEN = 0.66;
+
+/**
+ * The player's groups in two rows at rest, allies and supports over upgrades. The opened one takes most of the width
+ * and the height of both rows, and the others stack beside it.
+ */
+export function gearPlaces<Group extends string>(
+  area: Rect,
+  groups: readonly { readonly group: Group; readonly count: number }[],
+  opened: Group | null,
+  first: readonly Group[],
+): readonly GearPlace<Group>[] {
+  const open = groups.find(({ group }) => group === opened);
+  if (open) {
+    const rest = groups.filter((each) => each !== open);
+    const width = rest.length > 0 ? Math.round(area.width * GEAR_OPEN) : area.width;
+    const height = (area.height - GEAR_GAP * (rest.length - 1)) / Math.max(1, rest.length);
+    return [
+      { group: open.group, rect: { ...area, width: rest.length > 0 ? width - BESIDE_GAP : width } },
+      ...rest.map(({ group }, index) => ({
+        group,
+        rect: { x: area.x + width, y: area.y + index * (height + GEAR_GAP), width: area.width - width, height },
+      })),
+    ];
+  }
+  const rows = [
+    groups.filter(({ group }) => first.includes(group)),
+    groups.filter(({ group }) => !first.includes(group)),
+  ].filter((row) => row.length > 0);
+  const height = (area.height - GEAR_GAP * (rows.length - 1)) / Math.max(1, rows.length);
+  return rows.flatMap((row, at) => {
+    // Each as wide as its cards ask for, and its heading.
+    const weight = row.reduce((total, { count }) => total + count + 0.6, 0);
+    let x = area.x;
+    return row.map(({ group, count }) => {
+      const width = ((area.width - GEAR_GAP * (row.length - 1)) * (count + 0.6)) / weight;
+      const rect: Rect = { x, y: area.y + at * (height + GEAR_GAP), width, height };
+      x += width + GEAR_GAP;
+      return { group, rect };
+    });
+  });
+}

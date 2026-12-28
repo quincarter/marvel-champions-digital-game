@@ -3,7 +3,7 @@
  * `Playmat-tablet-tall`): the villain's mat above, the player's below, the hand between the buttons under them.
  */
 
-import { VILLAIN_OPEN_DOCK, VILLAIN_SHORT_TABLE_DOCK } from "../../view/loose-villain-panel-layout.js";
+import { VILLAIN_OPEN_DOCK } from "../../view/loose-villain-panel-layout.js";
 import {
   CARD_ASPECT,
   CHROME_HEIGHT,
@@ -14,9 +14,10 @@ import {
   type Rect,
 } from "../../view/layout.js";
 import { rectHull } from "../../view/rect-hull.js";
+import type { StackGroup } from "../../view/stack-state.js";
 import { overReplay } from "../over-replay.js";
 import type { PlacedZones, PlaceInput } from "../table-layout.js";
-import { PHONE } from "./phone-zones.js";
+import { PHONE, uprightRows, type UprightMetrics } from "./phone-zones.js";
 
 interface Spacing {
   /** Between a mat and the edge of the table, and between the two mats. */
@@ -31,10 +32,37 @@ interface Spacing {
 const WIDE: Spacing = { edge: 24, between: 14, pad: 16, gap: 18 };
 const TABLET: Spacing = { edge: 16, between: 12, pad: 12, gap: 14 };
 
+/** A tablet's cards are tiles of their pictures, closed stacks once crowded, and open into a row of their own. */
+const UPRIGHT_TABLET: UprightMetrics = {
+  ...TABLET,
+  gap: 10,
+  pilesWidth: 76,
+  // A share of the width alone: a larger card size makes the rows taller, and must not narrow the schemes beside him.
+  villainShare: 0.22,
+  villainLeast: Number.POSITIVE_INFINITY,
+  heroShare: 0.27,
+  rows: [1.15, 1.05, 1.2, 1.1],
+};
+/** While a group is open the hand draws down, on a tablet held upright. */
+const OPEN_HAND = 128;
+/** An opened group's row, its heading included: a share of the screen's height, and less for cards lying sideways. */
+const OPEN_ROW = { upright: 0.245, lying: 0.76, min: 176, max: 300 } as const;
+/**
+ * How the villain's mat shares its width out: the schemes' part of it at rest, and while one of its groups is fanned
+ * out where it lies. What is attached to the villain fans out in his own part, `beside` his card.
+ */
+const SHARES = { desktop: 0.44, tablet: 0.27, schemes: 0.66, enemies: 0.18, attached: 0.2, beside: 0.3 } as const;
+/** The villain's card beside a fanned out group. */
+const SMALL_VILLAIN = { height: 0.5, least: 118, share: 0.1 } as const;
+
+const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
+
 /** The compact player row's height under a tall villain band. */
 const COMPACT_ROW = { min: 72, max: 96 } as const;
 const NEUTRAL_AREA_FLOOR = 270;
 const ENEMIES_MIN_WIDTH = 48;
+/** Beside opened side schemes: two of the minions' tiles in a row, each with its numbers. */
+const TILE_PAIR = 128;
 /** The narrowest a spread prompt box sets four choices in one row beside Cancel (`view/prompt-box-layout.ts`). */
 const SPREAD_MIN_WIDTH = 720;
 /**
@@ -90,13 +118,28 @@ const standardWidths =
     return widerHero({ ...placed, zones: { ...placed.zones, ...zones } }, input);
   };
 
-/** The table held sideways or on a desktop: each mat one row of cards, the piles at its right end. */
+/** Which part of the villain's mat makes room for `group`; null for one of the player's, who fan out in their own area. */
+function outOn(group: StackGroup | undefined): "schemes" | "enemies" | "attached" | null {
+  if (group === "schemes" || group === "attached") return group;
+  return group === "enemies" || group?.startsWith("on:") ? "enemies" : null;
+}
+
+/** Whether this table may open a group out: a villain phase along its foot or grown over it leaves no room. */
+const opens = ({ villainFoot, villainBand }: PlaceInput["options"]): boolean =>
+  (villainFoot ?? 0) === 0 && !villainBand?.tall;
+
+/**
+ * The table held sideways or on a desktop: each mat one row of cards, the piles at its right end. A group that is out
+ * takes most of its own mat's width; the mats themselves never change size.
+ */
 const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
   const { edge, between, pad, gap } = formFactor === "desktop" ? WIDE : TABLET;
   const scale = scaleOf(options);
   const chrome: Rect = { ...viewport, height: CHROME_HEIGHT[formFactor] + (options.chromeExtra ?? 0) };
   const bottom = area.y + area.height;
   const baseHand = Math.min(area.height > 1100 ? 320 : 180, Math.max(136, Math.round(area.height * 0.18)));
+  const tablet = formFactor === "tabletLandscape";
+  const open = opens(options) ? outOn(options.openGroup?.group) : null;
   const handHeight = scaledHand(baseHand, scale, area.height, 0.3);
 
   // The buttons stand either side of the hand, so a wide table gives them more.
@@ -131,18 +174,32 @@ const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
 
   const left = area.x + edge + pad;
   const right = area.x + area.width - edge - pad;
-  const villainRow = { y: top + pad, height: villainMat - pad * 2 };
-  const pilesWidth = Math.min(cardWidth((villainRow.height - 12) / 2), Math.max(36, Math.round((right - left) * 0.09)));
-  const encounter: Rect = { x: right - pilesWidth, ...villainRow, width: pilesWidth };
-  // Over a villain phase along the foot, the room beside the villain is the minions': more of it as the phase slides in.
-  const besideVillain = Math.round(90 * (1 - Math.min(1, (options.villainFoot ?? 0) / VILLAIN_SHORT_TABLE_DOCK)));
-  const villainWidth = Math.min(cardWidth(villainRow.height) + besideVillain, Math.round((right - left) * 0.24));
+  const matRow = { y: top + pad, height: villainMat - pad * 2 };
+  const pilesWidth = Math.min(cardWidth((matRow.height - 12) / 2), Math.max(36, Math.round((right - left) * 0.09)));
+  const encounter: Rect = { x: right - pilesWidth, ...matRow, width: pilesWidth };
+  const inner = right - left;
+  const wide = cardWidth(matRow.height);
+  const small = Math.min(
+    matRow.height * SMALL_VILLAIN.height,
+    Math.max(SMALL_VILLAIN.least, inner * SMALL_VILLAIN.share),
+  );
+  const villainWidth = Math.round(
+    open === "attached"
+      ? Math.min(wide, inner * 0.18) + inner * SHARES.beside
+      : open
+        ? small
+        : Math.min(wide, inner * (tablet ? 0.18 : 0.24)),
+  );
   // Between docked panels the schemes give way first, so the enemies keep a readable strip.
-  const threatRoom = encounter.x - left - villainWidth - gap * 3 - ENEMIES_MIN_WIDTH;
-  const threat: Rect = { x: left, ...villainRow, width: Math.min(threatRoom, Math.round((right - left) * 0.42)) };
-  const villain: Rect = { x: threat.x + threat.width + gap, ...villainRow, width: villainWidth };
+  const threatRoom = encounter.x - left - villainWidth - gap * 3 - (open === "schemes" ? TILE_PAIR : ENEMIES_MIN_WIDTH);
+  const threat: Rect = {
+    x: left,
+    ...matRow,
+    width: Math.min(threatRoom, Math.round(inner * SHARES[open ?? (tablet ? "tablet" : "desktop")])),
+  };
+  const villain: Rect = { x: threat.x + threat.width + gap, ...matRow, width: villainWidth };
   const enemiesX = villain.x + villain.width + gap;
-  const enemies: Rect = { x: enemiesX, ...villainRow, width: encounter.x - gap - enemiesX };
+  const enemies: Rect = { x: enemiesX, ...matRow, width: encounter.x - gap - enemiesX };
 
   const heroPad = compact ? 4 : pad;
   const heroRow = { y: top + villainMat + between + heroPad, height: heroMat - heroPad * 2 };
@@ -157,7 +214,8 @@ const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
   };
   const myPiles: Rect | null = compact ? null : { x: matRight - pilesWidth, ...heroRow, width: pilesWidth };
   const playX = me.x + me.width + gap;
-  const playArea: Rect = { x: playX, ...heroRow, width: (myPiles ? myPiles.x - gap : matRight) - playX };
+  const playWidth = (myPiles ? myPiles.x - gap : matRight) - playX;
+  const playArea: Rect = { x: playX, ...heroRow, width: playWidth };
 
   return {
     zones: { chrome, tabs: null, threat, villain, enemies, encounter, me, playArea, myPiles, team, hand, actionBar },
@@ -169,14 +227,18 @@ const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
     // than that holds spreads over the hand, never up over the cards in play. A replay never asks.
     ...(options.replay || options.replayBar ? {} : { prompt: { ...actionBar, reach } }),
     ...(compact ? { compactPlayerRow: true } : {}),
+    cardGroups: { opens: opens(options) },
   };
 });
 
 export const wideZones = overReplay(wideRows);
 
-/** A tablet held upright: each mat as wide as the screen, two rows of cards on each, the hand over the buttons. */
-const tallRows = standardWidths(({ formFactor, area, viewport, options }) => {
-  const { edge, between, pad, gap } = TABLET;
+/**
+ * A tablet held upright: each mat as wide as the screen, two rows of tiles on each as on a phone, the hand over the
+ * buttons. A group opened out takes a row of its own under its old one (`uprightRows`).
+ */
+const tallRows = ({ formFactor, area, viewport, options }: PlaceInput): PlacedZones => {
+  const { between } = UPRIGHT_TABLET;
   const scale = scaleOf(options);
   const chrome: Rect = { ...viewport, height: CHROME_HEIGHT[formFactor] + (options.chromeExtra ?? 0) };
   const bottom = area.y + area.height;
@@ -184,7 +246,9 @@ const tallRows = standardWidths(({ formFactor, area, viewport, options }) => {
   // Neither has a replay: its strip has the foot, and the hero's own card carries the numbers.
   const barHeight = options.replayBar || options.replay ? 0 : 84;
   const baseHand = Math.min(260, Math.max(150, Math.round(area.height * 0.17)));
-  const handHeight = scaledHand(baseHand, scale, area.height, 0.3);
+  const open = opens(options) ? (options.openGroup ?? null) : null;
+  const fullHand = scaledHand(baseHand, scale, area.height, 0.3);
+  const handHeight = open ? Math.min(fullHand, OPEN_HAND) : fullHand;
   const basicsWidth = Math.round(area.width * 0.55);
   const basics: Rect = { x: area.x, y: bottom - barHeight, width: basicsWidth, height: barHeight };
   const actionBar: Rect = { ...basics, x: area.x + basicsWidth, width: area.width - basicsWidth };
@@ -193,53 +257,36 @@ const tallRows = standardWidths(({ formFactor, area, viewport, options }) => {
   const windowTop = chrome.y + chrome.height + (options.replayBar ?? 0);
   const tableWindow: Rect = { x: area.x, y: windowTop, width: area.width, height: hand.y - windowTop };
   const top = windowTop + between / 2;
-  const fits = Math.round((actionBar.y - baseHand - top - between / 2) * scale);
+  const underHand = open ? Math.min(baseHand, OPEN_HAND) : baseHand;
+  const fits = Math.round((actionBar.y - underHand - top - between / 2) * scale);
   // The short dock, opened or not, leaves the whole table on screen; only a fully grown one makes it scroll.
   const tableHeight = (options.villainFoot ?? 0) > VILLAIN_OPEN_DOCK ? Math.max(DOCKED_TABLE_FLOOR, fits) : fits;
-  const heroMat = Math.round((tableHeight - between) / 2);
-
-  const left = area.x + edge + pad;
-  const right = area.x + area.width - edge - pad;
-  const usual = tableHeight - heroMat - between - pad * 2;
-  const upper = Math.round(usual * 0.56);
-  const lowerY = top + pad + upper + gap;
-  // A scenario's own cards lie in the room the schemes leave (`view/scenario-strip.ts`), so no row grows for them.
-  const lower = usual - upper - gap;
-  const villainMat = usual + pad * 2;
-  const villainWidth = cardWidth(upper) + 24;
-  const villain: Rect = { x: right - villainWidth, y: top + pad, width: villainWidth, height: upper };
-  const threat: Rect = { x: left, y: top + pad, width: villain.x - gap - left, height: upper };
-  // Two piles side by side at the foot of each mat.
-  const pilesWidth = cardWidth(lower) * 2 + gap;
-  const encounter: Rect = { x: right - pilesWidth, y: lowerY, width: pilesWidth, height: lower };
-  const enemies: Rect = { x: left, y: lowerY, width: encounter.x - gap - left, height: lower };
-
-  const heroTop = top + villainMat + between + pad;
-  const heroInner = heroMat - pad * 2;
-  const teamHeight = options.playerCount > 1 ? 56 : 0;
-  const heroRoom = heroInner - (teamHeight > 0 ? teamHeight + gap : 0);
-  const heroUpper = Math.round(heroRoom * 0.56);
-  const handle = options.reviewHandle ?? 0;
-  const me: Rect = { x: left, y: heroTop, width: cardWidth(heroUpper), height: heroUpper };
-  const playX = me.x + me.width + gap;
-  const heroLowerY = heroTop + heroUpper + gap;
-  const heroLower = heroRoom - heroUpper - gap;
-  const myPiles: Rect = { x: left, y: heroLowerY, width: me.width, height: heroLower };
-  const playArea: Rect = { x: playX, y: heroTop, width: right - handle - playX, height: heroRoom };
-  const team: Rect | null =
-    teamHeight > 0 ? { x: left, y: heroTop + heroRoom + gap, width: right - handle - left, height: teamHeight } : null;
+  const openRow = open
+    ? Math.round(
+        clamp(viewport.height * OPEN_ROW.upright, OPEN_ROW.min, OPEN_ROW.max) * (open.sideways ? OPEN_ROW.lying : 1),
+      )
+    : 0;
 
   return {
-    zones: { chrome, tabs: null, threat, villain, enemies, encounter, me, playArea, myPiles, team, hand, actionBar },
+    ...uprightRows(UPRIGHT_TABLET, open, openRow, {
+      top,
+      height: tableHeight,
+      area,
+      teamHeight: options.playerCount > 1 ? 56 : 0,
+      handle: options.reviewHandle ?? 0,
+      fixed: { chrome, tabs: null, hand, actionBar },
+    }),
     tableWindow,
-    contentHeight: top + villainMat + between + heroMat + between / 2 - windowTop,
+    contentHeight: top + tableHeight + between / 2 - windowTop,
     looseCards: true,
+    pictureTiles: true,
+    ...(opens(options) ? { opensGroups: true } : {}),
     ...(options.replay ? {} : { basics }),
     // Held upright the corner is one row of buttons, so the box takes the whole row under the hand, where it lies
     // over no card (`view/prompt-box-layout.ts` sets a short wide box's words beside its buttons).
     ...(options.replay || options.replayBar ? {} : { prompt: { ...basics, width: area.width } }),
   };
-});
+};
 
 export const tallZones = overReplay(tallRows);
 
@@ -252,7 +299,7 @@ function matUnder(zones: readonly (Rect | null)[], pad: number): Rect | null {
 }
 
 /** The two mats under the cards as they lie now, scrolled with them. Null while an open log covers the table. */
-export function matRects({ formFactor, viewport, zones, compactPlayerRow }: BoardLayout): {
+export function matRects({ formFactor, viewport, zones, compactPlayerRow, opened }: BoardLayout): {
   readonly villain: Rect | null;
   readonly hero: Rect | null;
 } {
@@ -260,8 +307,15 @@ export function matRects({ formFactor, viewport, zones, compactPlayerRow }: Boar
   const { pad } = phone ? PHONE : formFactor === "desktop" ? WIDE : TABLET;
   // The other heroes' tags lie on the player's mat where it is as wide as their row.
   const upright = phone || formFactor === "tabletPortrait";
+  const villains = opened?.group === "schemes" || opened?.group === "enemies";
   return {
-    villain: matUnder([zones.threat, zones.villain, zones.enemies, zones.encounter], pad),
-    hero: matUnder([zones.me, zones.playArea, zones.myPiles, upright ? zones.team : null], compactPlayerRow ? 4 : pad),
+    villain: matUnder(
+      [zones.threat, zones.villain, zones.enemies, zones.encounter, villains ? opened.rect : null],
+      pad,
+    ),
+    hero: matUnder(
+      [zones.me, zones.playArea, zones.myPiles, upright ? zones.team : null, opened && !villains ? opened.rect : null],
+      compactPlayerRow ? 4 : pad,
+    ),
   };
 }

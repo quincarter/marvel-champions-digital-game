@@ -1593,6 +1593,24 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     await startPlayAreaFullGame(params.get("cards"), params.get("enemies") === "1");
     return { key: SCENES.board, data: {} };
   }
+  // `&fixture=wideawake`, `&fixture=zola-late` and `&fixture=villain-stack` (#659): crowded tables
+  // (`store/dev-crowded-tables.ts`).
+  const crowded = params.get("fixture");
+  if (screen === "board" && (crowded === "wideawake" || crowded === "zola-late" || crowded === "villain-stack")) {
+    const tables = await import("../store/dev-crowded-tables.js");
+    await (crowded === "wideawake"
+      ? tables.startWideawakeGame()
+      : crowded === "zola-late"
+        ? tables.startZolaLateGame()
+        : tables.startVillainStackGame());
+    return { key: SCENES.board, data: {} };
+  }
+  // `&fixture=zola-full[&heroes=N]` (#659): every group of cards crowded (`store/dev-zola-full-game.ts`).
+  if (screen === "board" && params.get("fixture") === "zola-full") {
+    const { startZolaFullGame } = await import("../store/dev-zola-full-game.js");
+    await startZolaFullGame(Number(params.get("heroes") ?? 1));
+    return { key: SCENES.board, data: {} };
+  }
   // `&fixture=play-area-pick` (#659): the same table on Caught Off Guard's pick, or with
   // `&from=defend` on the villain's attack before it (`store/dev-play-area-pick-game.ts`).
   if (screen === "board" && params.get("fixture") === "play-area-pick") {

@@ -1,0 +1,91 @@
+import type { InstanceId } from "@mc/engine";
+import { describe, expect, it, vi } from "vitest";
+import { StackState } from "./stack-state.js";
+
+const ids = (...names: string[]): InstanceId[] => names as InstanceId[];
+const [a, b, c] = ids("a", "b", "c") as [InstanceId, InstanceId, InstanceId];
+
+it("keeps the card in front as others come and go, and takes the next one once it leaves", () => {
+  const state = new StackState(() => {});
+  expect(state.frontOf("ally", [a, b, c], null)).toBe(0);
+  state.bring("ally", b, 1);
+  expect(state.frontOf("ally", ids("new", "a", "b", "c"), null)).toBe(2);
+  expect(state.frontOf("ally", [a, c], null)).toBe(1);
+  expect(state.frontOf("ally", [a], null)).toBe(0);
+});
+
+it("brings a card forward as focus comes to it, and lets a swipe move on from there", () => {
+  const state = new StackState(() => {});
+  expect(state.frontOf("upgrade", [a, b, c], c)).toBe(2);
+  state.bring("upgrade", b, 1);
+  expect(state.frontOf("upgrade", [a, b, c], c)).toBe(1);
+});
+
+it("asks for a redraw only when another card comes forward", () => {
+  const redraw = vi.fn();
+  const state = new StackState(redraw);
+  state.bring("enemies", a, 0);
+  state.bring("enemies", a, 0);
+  expect(redraw).toHaveBeenCalledTimes(1);
+});
+
+describe("the group that is out", () => {
+  const table = () => {
+    const state = new StackState(() => {});
+    const draw = (asked: readonly string[] | null, seat = "p1", folded = true) => {
+      state.asks(asked, seat);
+      state.lies("enemies", [a, b], folded);
+      state.lies("schemes", [c], folded);
+    };
+    draw(null);
+    return { state, draw };
+  };
+
+  it("is one at a time, and stays folded once it is folded", () => {
+    const { state, draw } = table();
+    state.toggle("enemies");
+    state.toggle("schemes");
+    expect(state.opened).toBe("schemes");
+    expect(state.close()).toBe(true);
+    draw(null);
+    expect(state.opened).toBeNull();
+    expect(state.close()).toBe(false);
+  });
+
+  it("fans out for a question about its cards, and folds again after it", () => {
+    const { state, draw } = table();
+    draw([a, b, c]);
+    expect(state.opened).toBe("enemies");
+    draw(null);
+    expect(state.opened).toBeNull();
+  });
+
+  it("does not come out again once the player folds it while the question stands", () => {
+    const { state, draw } = table();
+    draw([a, b]);
+    state.close();
+    draw([a, b]);
+    expect(state.opened).toBeNull();
+  });
+
+  it("leaves whole cards as they are, and a group the player opened out after the question", () => {
+    const { state, draw } = table();
+    draw(null, "p1", false);
+    draw([a, b], "p1", false);
+    expect(state.opened).toBeNull();
+    draw(null);
+    state.toggle("enemies");
+    draw([a, b]);
+    draw(null);
+    expect(state.opened).toBe("enemies");
+  });
+
+  it("does not carry over to the next player's table", () => {
+    const { state, draw } = table();
+    state.toggle("enemies");
+    draw(null, "p2");
+    expect(state.opened).toBeNull();
+    draw(null, "p1");
+    expect(state.opened).toBeNull();
+  });
+});

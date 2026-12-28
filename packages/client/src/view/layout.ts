@@ -10,6 +10,8 @@
  * built from: the zones, the options a table is asked for, the breakpoints, and the card rows inside a zone.
  */
 
+import type { MinionLayout, MinionTable } from "./minion-layout.js";
+import type { OpenGroup } from "./open-group.js";
 import { desktopTypeSize } from "./desktop-type.js";
 import { hit } from "../tokens.js";
 import { villainRowPlan, villainRowSlotsFor } from "./villain-tile-layout.js";
@@ -288,6 +290,17 @@ export interface BoardLayout {
    * Absent: from their identity, play area and piles down to the foot of the screen.
    */
   readonly playSheet?: Rect;
+  /**
+   * A crowded group of cards is a stack that fans out where it lies (`view/card-group.ts`), and its mat's other zones
+   * make room; absent, as the layout's drawers have it. `opens` is false while a villain phase takes that room.
+   */
+  readonly cardGroups?: { readonly opens: boolean };
+  /** A pressed stack opens out into a row of its own; absent, it opens the sheet. */
+  readonly opensGroups?: boolean;
+  /** Where the opened group's heading and cards lie. Its other cards' zones have made room. */
+  readonly opened?: { readonly group: OpenGroup["group"]; readonly rect: Rect };
+  /** The minions lie as the player chose (`view/minion-layout.ts`); absent, as the layout's drawers have them. */
+  readonly minions?: MinionTable;
 }
 
 /** The replay bar's own height (two rows of the phone's controls), and the room its one- or two-line banner takes. */
@@ -308,6 +321,10 @@ export const promptRowHeight = (actions: number): number =>
   actions > 2 ? PROMPT_ROW_HEIGHT_STACKED : PROMPT_ROW_HEIGHT;
 
 export interface LayoutOptions {
+  /** The group that is out, which a layout gives a row of its own (`BoardLayout.opened`) or the room to fan out in. */
+  readonly openGroup?: OpenGroup;
+  /** `Settings.minionLayout`, for a layout that offers it (`BoardLayout.minions`). */
+  readonly minionLayout?: MinionLayout;
   /** Rows added to the foot of the title bar (`TURN_ROW_HEIGHT`, `PROMPT_ROW_HEIGHT`): the table starts below them. */
   readonly chromeExtra?: number;
   /**
@@ -425,7 +442,16 @@ export function scrollLayout(layout: BoardLayout, scrollY: number): BoardLayout 
   const sides = layout.sides && { hero: moved(layout.sides.hero), villain: moved(layout.sides.villain) };
   // Over the faces, which scroll with the sides.
   const talk = layout.talk && { ...layout.talk, y: layout.talk.y + delta };
-  return { ...layout, zones, ...(sides ? { sides } : {}), ...(talk ? { talk } : {}), scrollY: offset };
+  const { opened: open } = layout;
+  const opened = open && { ...open, rect: { ...open.rect, y: open.rect.y + delta } };
+  return {
+    ...layout,
+    zones,
+    ...(sides ? { sides } : {}),
+    ...(talk ? { talk } : {}),
+    ...(opened ? { opened } : {}),
+    scrollY: offset,
+  };
 }
 
 /** A physical card is 2.5″ × 3.5″; every card slot keeps that ratio. */

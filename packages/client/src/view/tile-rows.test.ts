@@ -102,6 +102,17 @@ describe("tiles in a column beside the villain's", () => {
     expect(rectsOverlap(at.mainArea, at.sideArea)).toBe(false);
   });
 
+  it("keeps three main schemes in the zone, over any side schemes", () => {
+    for (const sides of [0, 3]) {
+      const zone: Rect = { x: 12, y: 50, width: 232, height: 126 };
+      const at = schemeTiles(zone, 3, sides);
+      expect(at.together).toBeUndefined();
+      const all = [...at.mains.slots, ...at.sides.slots];
+      for (const slot of all) expect(inside(slot, zone)).toBe(true);
+      expect(apart(all)).toBe(true);
+    }
+  });
+
   it("narrows the main scheme before a side scheme goes out of sight, and never scrolls a single one away", () => {
     const team = schemeTiles({ x: 0, y: 0, width: 204, height: 44 }, 1, 2, true);
     expect(team.sides.scrolls).toBe(false);

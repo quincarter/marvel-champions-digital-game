@@ -84,7 +84,7 @@ import { payingOverrideFor, type ResolvedPayer } from "../../view/guide-paying-o
 import { sourceOverrideFor } from "../../view/guide-source-override.js";
 import { shouldFireRoundDebrief, splitAtRoundBoundary } from "../../view/round-debrief-trigger.js";
 import { waitingNoteKeyOf, waitingNoteVisible } from "../../view/guide-waiting-note.js";
-import { looseBarFill, skewPath } from "./loose/schemes.js";
+import { looseBarFill, skewPath } from "./loose/scheme-tile.js";
 import { schemeMeterRect } from "./schemes.js";
 import { appSession } from "../../session.js";
 import { cardSizeFactor } from "../../settings.js";
