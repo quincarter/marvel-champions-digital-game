@@ -100,6 +100,7 @@ const BASE: Settings = {
   randomHeroFrom: "any",
   showPreconDecks: true,
   notOfferedNotices: true,
+  handCardNotes: true,
   lossCallouts: true,
   battleBanter: true,
   missionCard: true,
@@ -193,6 +194,7 @@ describe("settingsRowInfoOf", () => {
       randomHeroFrom: "any",
       showPreconDecks: true,
       notOfferedNotices: false,
+      handCardNotes: false,
       lossCallouts: false,
       battleBanter: false,
       missionCard: false,
@@ -264,6 +266,7 @@ describe("settingsRowInfoOf", () => {
     expect(rows.find((r) => r.id === "music-shuffle")?.on).toBe(true);
     expect(rows.find((r) => r.id === "confirm-end-turn")?.on).toBe(false);
     expect(rows.find((r) => r.id === "not-offered-notices")?.on).toBe(false);
+    expect(rows.find((r) => r.id === "hand-card-notes")?.on).toBe(false);
     expect(rows.find((r) => r.id === "same-name-conflict")?.on).toBe(false);
   });
 
@@ -275,6 +278,7 @@ describe("settingsRowInfoOf", () => {
     expect(rows.find((r) => r.id === "sound")?.on).toBe(true);
     expect(rows.find((r) => r.id === "confirm-end-turn")?.on).toBe(true);
     expect(rows.find((r) => r.id === "not-offered-notices")?.on).toBe(true);
+    expect(rows.find((r) => r.id === "hand-card-notes")?.on).toBe(true);
     expect(rows.find((r) => r.id === "same-name-conflict")?.on).toBe(true);
   });
 
@@ -474,6 +478,12 @@ describe("nextSettingsAfterToggle", () => {
     expect(
       nextSettingsAfterToggle({ ...BASE, notOfferedNotices: false }, "not-offered-notices", 1).notOfferedNotices,
     ).toBe(true);
+  });
+
+  test("hand-card-notes (#659) defaults on and toggles between on and off", () => {
+    expect(defaultSettings().handCardNotes).toBe(true);
+    expect(nextSettingsAfterToggle(BASE, "hand-card-notes", 1).handCardNotes).toBe(false);
+    expect(nextSettingsAfterToggle({ ...BASE, handCardNotes: false }, "hand-card-notes", 1).handCardNotes).toBe(true);
   });
 
   test("loss-callouts (#1343) defaults on and toggles between on and off", () => {
