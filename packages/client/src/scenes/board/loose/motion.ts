@@ -64,6 +64,7 @@ import { isHitSound, NOTHING_OPEN, shareSounds, type MotionCue, type OpenSounds 
 import type { SoundEffect } from "../../../view/sound-effects.js";
 import { MotionPictures, type PileUntil } from "./motion-picture.js";
 import { drawSpecial, type CardLook, type SpecialDraw } from "./motion-special.js";
+import { struckFlash, struckFlashAlpha, struckShakeX } from "./struck.js";
 
 /** What the Board last drew, as a command lands on it. */
 export interface LooseLanding {
@@ -293,6 +294,16 @@ export class LooseMotion {
     const left = this.#plan?.cues.slice(this.#cued) ?? [];
     this.#cued = Number.POSITIVE_INFINITY;
     for (const name of new Set(left.map((cue) => cue.name))) if (isHitSound(name)) this.#sound({ name, at: 0 });
+  }
+
+  /**
+   * How long after the table lets go of the old one this card is hit: a second actor's target, or an ally's own damage
+   * once it is home. 0 with no number bursting on it.
+   */
+  struckDelay(id: InstanceId): number {
+    const plan = this.#plan;
+    const burst = plan?.acts.find((act) => act.kind === "burst" && act.tone === "damage" && act.target === id);
+    return burst?.kind === "burst" ? Math.max(0, burst.start - plan!.releaseAt) : 0;
   }
 
   /** Plans a fresh command's motion, ending whatever still played. `landing` null: nothing is to move. */
@@ -968,7 +979,16 @@ export class LooseMotion {
       const card = this.#card(act.card, from);
       const pile = this.#pile(act.victory ? "victory" : act.playerId);
       const rest = centerOf(from);
+      // Beaten by a blow of this command, it takes it here: the table has already let go of it.
+      const blow = this.#plan!.acts.find(
+        (each) => each.kind === "burst" && each.tone === "damage" && each.target === act.card,
+      );
+      const flash = !still && blow?.kind === "burst" ? this.#add(struckFlash(this.#scene, from).setDepth(911)) : null;
+      const phone = isPhoneBar(this.#formFactor);
       this.#placers.push((now) => {
+        const struck = blow?.kind === "burst" ? now - blow.start : -1;
+        const shake = still ? 0 : struckShakeX(struck, phone);
+        flash?.setX(shake).setAlpha(card.visible ? struckFlashAlpha(struck) : 0);
         slot.setVisible(!still && !this.#released && now >= act.lift);
         card.setVisible(now >= act.start && now < act.end);
         if (still) return void card.setPosition(rest.x, rest.y).setAlpha(1 - span(now, act.start, act.end));
@@ -978,7 +998,7 @@ export class LooseMotion {
         const up = between(rest, lifted, rise);
         const p = between(up, pile ? centerOf(pile) : { x: rest.x, y: rest.y + from.height }, drop);
         const landed = pile ? Math.min(1, pile.height / from.height) : 0.5;
-        card.setPosition(p.x, p.y).setScale(lerp(lerp(1, 1.1, rise), landed, drop));
+        card.setPosition(p.x + shake, p.y).setScale(lerp(lerp(1, 1.1, rise), landed, drop));
         card.setAngle(lerp(0, -8, rise) * (1 - drop));
         card.setAlpha(pile ? 1 : 1 - drop);
       });

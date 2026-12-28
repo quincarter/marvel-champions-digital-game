@@ -22,5 +22,7 @@ export const struckShakeX = (ms: number, phone: boolean): number => stopsAt(ms, 
 
 /** A white card over `rect`, clear until its alpha is set from `struckFlashAlpha`. */
 export function struckFlash(scene: Phaser.Scene, rect: Rect): Phaser.GameObjects.Graphics {
-  return fillCardShape(scene.add.graphics().fillStyle(0xffffff, 1), rect).setAlpha(0);
+  const flash = scene.add.graphics();
+  fillCardShape(flash.fillStyle(0xffffff, 1), rect);
+  return flash.setAlpha(0);
 }

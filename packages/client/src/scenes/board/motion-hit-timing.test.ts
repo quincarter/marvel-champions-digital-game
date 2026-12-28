@@ -10,6 +10,7 @@ vi.mock("./loose/motion.js", () => ({
   LooseMotion: class {
     release = () => undefined as void;
     unplayed = () => undefined as void;
+    struckDelay = () => 0;
     constructor() {
       Object.assign(loose, {
         release: () => this.release(),
