@@ -44,6 +44,24 @@ describe("a closed stack's front card changing", () => {
     expect(slides.drawn("upgrade", ids, area, 4, windows(4), 2100 + FAN_MS, false)).toBeNull();
   });
 
+  it("forgets a stack that a draw leaves out, so it comes back at rest", () => {
+    const slides = new StackSlides();
+    slides.nextDraw();
+    slides.drawn("upgrade", ids, area, 0, windows(0), 1000, false);
+    slides.nextDraw();
+    slides.nextDraw();
+    expect(slides.drawn("upgrade", ids, area, 3, windows(3), 2000, false)).toBeNull();
+    slides.nextDraw();
+    expect(slides.drawn("upgrade", ids, area, 4, windows(4), 3000, false)).not.toBeNull();
+  });
+
+  it("jumps when a card joins or leaves partway", () => {
+    const { slides } = start();
+    const fewer = ids.slice(1);
+    const lie = stackWindows(fewer, area, closedStack(area, fewer.length, 2, "attached")!);
+    expect(slides.drawn("upgrade", fewer, area, 2, lie, 2100, false)).toBeNull();
+  });
+
   it("jumps with reduced motion, and where the cards or the place have changed", () => {
     expect(start(true).slide).toBeNull();
     const { slides } = start();

@@ -2,6 +2,7 @@
  * Two crowded tables from real games (#659), for checking that every zone stays readable and every card can be reached:
  * `?screen=board&fixture=wideawake` is Project Wideawake as its setup leaves it, and `&fixture=zola-late` is round 5 of a
  * two-hero Zola game: his second main scheme, four side schemes, and three minions on the first seat.
+ * `&fixture=villain-stack` is a Rhino game with three cards attached to him, a closed stack on a phone.
  */
 import type { AnyCard } from "@mc/content";
 import type { GameState, InstanceId } from "@mc/engine";
@@ -68,17 +69,54 @@ export function zolaLate(game: GameState): GameState {
   } as GameState;
 }
 
+export const VILLAIN_STACK_CONFIG: SessionConfig = {
+  scenarioId: "rhino",
+  difficulty: "standard",
+  players: [{ starterDeckId: "core-spider-man-justice" }],
+  seed: 7,
+};
+
+/** Armored Rhino Suit and both Charges. */
+const RHINO_ATTACHED = ["01098", "01099", "01099"];
+
+/** `game` (Rhino) with `RHINO_ATTACHED` out of the encounter deck and on the villain. */
+export function villainStack(game: GameState): GameState {
+  const [deckId, pile] = Object.entries(game.encounterDecks)[0]!;
+  const taken: InstanceId[] = [];
+  for (const code of RHINO_ATTACHED)
+    taken.push(pile.deck.find((id) => !taken.includes(id) && game.instances[id]!.cardId === code)!);
+  const villain = game.villains[0]!.instanceId;
+  const host = game.instances[villain]!;
+  return {
+    ...game,
+    encounterDecks: {
+      ...game.encounterDecks,
+      [deckId]: { ...pile, deck: pile.deck.filter((id) => !taken.includes(id)) },
+    },
+    instances: {
+      ...game.instances,
+      ...Object.fromEntries(taken.map((id) => [id, { ...game.instances[id]!, faceup: true, attachedTo: villain }])),
+      [villain]: { ...host, attachments: [...host.attachments, ...taken] },
+    },
+  } as GameState;
+}
+
+/** The first turn of a game built from a real one by `edit`. */
+async function startEdited(config: SessionConfig, edit: (game: GameState) => GameState): Promise<void> {
+  const probe = new SessionStore(new LocalEngineHost());
+  await probe.start(config);
+  useDevHost(new DevStateHost(edit(probe.state.game!), POOL_DEPS));
+  const store = appSession().store;
+  await store.start(config);
+  await nextTurn(store);
+}
+
+export const startVillainStackGame = (): Promise<void> => startEdited(VILLAIN_STACK_CONFIG, villainStack);
+
 export async function startWideawakeGame(): Promise<void> {
   const store = appSession().store;
   await store.start(WIDEAWAKE_CONFIG);
   await nextTurn(store);
 }
 
-export async function startZolaLateGame(): Promise<void> {
-  const probe = new SessionStore(new LocalEngineHost());
-  await probe.start(ZOLA_CONFIG);
-  useDevHost(new DevStateHost(zolaLate(probe.state.game!), POOL_DEPS));
-  const store = appSession().store;
-  await store.start(ZOLA_CONFIG);
-  await nextTurn(store);
-}
+export const startZolaLateGame = (): Promise<void> => startEdited(ZOLA_CONFIG, zolaLate);

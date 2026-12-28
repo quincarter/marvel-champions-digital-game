@@ -5,12 +5,15 @@
 
 import type { InstanceId } from "@mc/engine";
 import type { PlayGroup } from "./play-sheet.js";
+import { StackSlides } from "./stack-slide.js";
 import type { ExtraGroup } from "./villain-extras.js";
 
 /** A group of cards that lies together and folds into one stack. The villain's (`villain-extras.ts`) open a sheet. */
 export type StackGroup = "schemes" | "enemies" | PlayGroup | ExtraGroup;
 
 export class StackState {
+  /** The slides of the closed stacks' front cards. */
+  readonly slides = new StackSlides();
   readonly #fronts = new Map<StackGroup, { readonly id: InstanceId; readonly index: number }>();
   readonly #focused = new Map<StackGroup, InstanceId | null>();
   #opened: StackGroup | null = null;
@@ -21,6 +24,11 @@ export class StackState {
   constructor(redraw: () => void, turned: (open: boolean) => void = () => {}) {
     this.#redraw = redraw;
     this.#turned = turned;
+  }
+
+  /** The table is about to be drawn. */
+  drawing(): void {
+    this.slides.nextDraw();
   }
 
   /** The one group opened out. */
@@ -69,5 +77,6 @@ export class StackState {
     this.#opened = null;
     this.#fronts.clear();
     this.#focused.clear();
+    this.slides.reset();
   }
 }

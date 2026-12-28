@@ -36,6 +36,8 @@ import { drawTilePlate } from "./tile-parts.js";
 interface Entry {
   readonly id: InstanceId;
   readonly panel: CharacterPanel;
+  /** The card it hangs on. */
+  readonly host?: InstanceId;
   readonly paint: (ctx: BoardDrawContext, at: Rect) => void;
 }
 
@@ -54,8 +56,10 @@ export function drawTileEnemies(
     panel,
     paint: (rowCtx, at) => drawPictureTile(rowCtx, at, panel, options),
   });
-  const told = ({ panel, lead }: TilePanel, host?: InstanceId): Entry =>
-    tile(panel, { lead, ...(host ? { host } : {}) });
+  const told = ({ panel, lead }: TilePanel, host?: InstanceId): Entry => ({
+    ...tile(panel, { lead, ...(host ? { host } : {}) }),
+    ...(host ? { host } : {}),
+  });
 
   const others = model.villains
     .filter((one) => one.panel.instanceId !== model.villain?.instanceId)
@@ -159,6 +163,7 @@ function drawExtras(ctx: BoardDrawContext, rect: Rect, group: ExtraGroup, cards:
         id: entry.id,
         art: entry.panel.art,
         dark: entry.panel.exhausted,
+        ...(entry.host ? { host: entry.host } : {}),
         usable: owes(entry) || heldBy(entry).some((id) => ctx.marks?.usableAbilities.has(id) ?? false),
       }),
   }));

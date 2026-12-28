@@ -11,7 +11,7 @@ import { markRenderDirty } from "../../../ui/idle-render.js";
 import { setMask } from "../../../ui/rex.js";
 import type { Rect } from "../../../view/layout.js";
 import type { StackCard } from "../../../view/stack-fan.js";
-import { slideShare, StackSlides, stackWindows, windowAt, type Slide } from "../../../view/stack-slide.js";
+import { slideShare, stackWindows, windowAt, type Slide } from "../../../view/stack-slide.js";
 import type { StackGroup, StackState } from "../../../view/stack-state.js";
 import type { BoardDrawContext } from "../context.js";
 
@@ -25,10 +25,14 @@ interface Boxed {
   readonly base: number;
   readonly from: Rect;
   readonly to: Rect;
+  /** The look it is losing, over the one it is gaining. */
+  readonly fading: Phaser.GameObjects.Container | null;
 }
 
+/** The share of the way over which a look being lost fades out: the last quarter, most of the time's second half. */
+const FADE_OVER = 0.25;
+
 interface Table {
-  readonly slides: StackSlides;
   readonly moving: Map<StackGroup, { readonly slide: Slide; readonly cards: Boxed[] }>;
   redraw: () => void;
   step: (() => void) | null;
@@ -39,8 +43,11 @@ const tables = new WeakMap<StackState, Table>();
 export interface StackMotion {
   /** Where the card showed when the slide began. */
   from(id: string): Rect;
-  /** Draws a card, its objects moving with its window from where they were drawn (`base`). */
-  card(id: string, base: number, paint: () => void): void;
+  /**
+   * Draws a card, its objects moving with its window from where they were drawn (`base`). `before` draws the look it
+   * had over that, which fades out as the slide ends.
+   */
+  card(id: string, base: number, paint: () => void, before?: () => void): void;
 }
 
 /** Null where the stack is at rest, which is then drawn as ever. */
@@ -55,7 +62,7 @@ export function moveStack(
   const { scene } = ctx;
   let table = tables.get(ctx.stacks);
   if (!table) {
-    table = { slides: new StackSlides(), moving: new Map(), redraw: () => {}, step: null };
+    table = { moving: new Map(), redraw: () => {}, step: null };
     tables.set(ctx.stacks, table);
   }
   const held = table;
@@ -63,34 +70,40 @@ export function moveStack(
   held.moving.delete(group);
   const to = stackWindows(ids, area, lie);
   const still = prefersLessMotion(appSession().settings.reducedMotion);
-  const slide = held.slides.drawn(group, ids, area, front, to, performance.now(), still);
+  const slide = ctx.stacks.slides.drawn(group, ids, area, front, to, performance.now(), still);
   if (!slide) return null;
   const cards: Boxed[] = [];
   held.moving.set(group, { slide, cards });
   run(scene, held);
   return {
     from: (id) => slide.from.get(id)!,
-    card: (id, base, paint) => {
-      const before = scene.children.list.length;
-      paint();
+    card: (id, base, paint, before) => {
       // Press zones stay where the card ends up.
-      const drawn = scene.children.list.slice(before).filter((object) => object.type !== "Zone");
-      const box = scene.add.container(0, 0, drawn);
+      const boxed = (draw: () => void): Phaser.GameObjects.Container => {
+        const from = scene.children.list.length;
+        draw();
+        const drawn = scene.children.list.slice(from).filter((object) => object.type !== "Zone");
+        return scene.add.container(0, 0, drawn);
+      };
+      const box = boxed(paint);
+      const fading = before ? boxed(before) : null;
+      if (fading) box.add(fading);
       const mask = scene.make.graphics({}, false);
       ctx.frame.masks.push(mask);
-      const boxed: Boxed = { box, mask, base, from: slide.from.get(id)!, to: slide.to.get(id)! };
-      cards.push(boxed);
-      pose(boxed, slideShare(slide, performance.now()));
+      const moved: Boxed = { box, mask, base, from: slide.from.get(id)!, to: slide.to.get(id)!, fading };
+      cards.push(moved);
+      pose(moved, slideShare(slide, performance.now()));
       setMask(box, mask, "world");
     },
   };
 }
 
-function pose({ box, mask, base, from, to }: Boxed, share: number): void {
+function pose({ box, mask, base, from, to, fading }: Boxed, share: number): void {
   // Gone with a draw that no longer has this stack.
   if (!box.scene) return;
   const window = windowAt(from, to, share);
   box.x = window.x - base;
+  fading?.setAlpha(Math.min(1, (1 - share) / FADE_OVER));
   mask
     .clear()
     .fillStyle(0xffffff)
@@ -102,14 +115,9 @@ function run(scene: Phaser.Scene, table: Table): void {
   if (table.step) return;
   const stop = (): void => {
     if (table.step) scene.events.off("update", table.step);
-    scene.events.off("shutdown", leave);
+    scene.events.off("shutdown", stop);
     table.step = null;
     table.moving.clear();
-  };
-  // The next table's stacks start at rest.
-  const leave = (): void => {
-    stop();
-    table.slides.reset();
   };
   table.step = () => {
     const now = performance.now();
@@ -125,5 +133,5 @@ function run(scene: Phaser.Scene, table: Table): void {
     table.redraw();
   };
   scene.events.on("update", table.step);
-  scene.events.once("shutdown", leave);
+  scene.events.once("shutdown", stop);
 }

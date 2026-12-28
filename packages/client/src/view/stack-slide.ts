@@ -57,6 +57,8 @@ export interface Slide {
 export const slideShare = (slide: Slide, now: number): number => swipeEase((now - slide.startedAt) / FAN_MS);
 
 interface Seen {
+  /** The last draw that had it as a closed stack. */
+  readonly draw: number;
   /** The same cards in the same place: anything else is a new stack, which jumps. */
   readonly key: string;
   readonly front: number;
@@ -67,6 +69,12 @@ interface Seen {
 /** What each stack looked like when it was last drawn, and the slide under way on it. */
 export class StackSlides {
   readonly #seen = new Map<string, Seen>();
+  #draw = 0;
+
+  /** The table is about to be drawn. A stack that a draw leaves out is forgotten: it comes back at rest. */
+  nextDraw(): void {
+    this.#draw++;
+  }
 
   /**
    * Takes note of a stack as it is being drawn: the slide to pose it by, or null at rest. A change of its front card
@@ -82,7 +90,8 @@ export class StackSlides {
     still: boolean,
   ): Slide | null {
     const key = `${ids.join()}|${area.x},${area.y},${area.width},${area.height}`;
-    const last = this.#seen.get(group);
+    const seen = this.#seen.get(group);
+    const last = seen && this.#draw - seen.draw <= 1 ? seen : undefined;
     const running = last?.slide && now - last.slide.startedAt < FAN_MS ? last.slide : null;
     let slide = running;
     if (!last || last.key !== key || still) slide = null;
@@ -93,7 +102,7 @@ export class StackSlides {
         : last.to;
       slide = { from, to, startedAt: now };
     }
-    this.#seen.set(group, { key, front, to, slide });
+    this.#seen.set(group, { draw: this.#draw, key, front, to, slide });
     return slide;
   }
 

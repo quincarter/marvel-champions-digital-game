@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, focusRect, settle, trackPageErrors, waitFor, zoneRect } from "../../helpers.js";
-import { openApp, type Rect } from "../../wave6-helpers-b.js";
+import { gameFacts, openApp, type Rect } from "../../wave6-helpers-b.js";
 import { facts, finger, splashGone, stops } from "../shared.js";
 import { centre, keepLayout, laidOut } from "./helpers.js";
 
@@ -86,3 +86,49 @@ for (const size of [
     expect(await state(), "swiping opens, plays and scrolls nothing").toEqual(before);
     expect(errors).toEqual([]);
   });
+
+test("a swipe thumbs through the villain's attachments and presses nothing", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone", "a real finger");
+  test.setTimeout(150_000);
+  const errors = trackPageErrors(page);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await keepLayout(page);
+  await openApp(page, "screen=board&unlock=all&fixture=villain-stack", { landing: "Board" });
+  await laidOut(page);
+  await settle(page);
+  const { swipe } = await finger(page);
+  const attached = await gameFacts<string[]>(
+    page,
+    "(s) => s.game.instances[s.game.villains[0].instanceId].attachments",
+  );
+  expect(attached).toHaveLength(3);
+  const stack = async () => {
+    const cards = (await stops(page)).filter(([key]) => attached.some((id) => key === `card:${id}`));
+    const [front] = [...cards].sort(([, a], [, b]) => b.width - a.width)[0]!;
+    const right = Math.max(...cards.map(([, r]) => r.x + r.width));
+    return { front, from: { x: right - 4, y: cards[0]![1].y + cards[0]![1].height / 2 } };
+  };
+  const changedFrom = (card: string) =>
+    waitFor(async () => ((await stack()).front === card ? null : true), "another card in front");
+  const state = async () => {
+    const { scenes, game } = await facts(page);
+    return { scenes, game, all: await activeScenes(page), villain: await zoneRect(page, "villain") };
+  };
+  const before = await state();
+
+  // At the screen's left edge: a swipe for the next card starts at the stack's right end.
+  const first = await stack();
+  await swipe(first.from, { x: first.from.x - 52, y: first.from.y }, 30);
+  await changedFrom(first.front);
+  await settle(page);
+
+  // Back the other way, lifted over the villain, who is level with the stack.
+  const second = await stack();
+  const villain = centre((await zoneRect(page, "villain"))!);
+  await swipe(second.from, { x: villain.x, y: second.from.y }, 30);
+  await changedFrom(second.front);
+  await page.waitForTimeout(700);
+
+  expect(await state(), "swiping opens, plays and scrolls nothing").toEqual(before);
+  expect(errors).toEqual([]);
+});

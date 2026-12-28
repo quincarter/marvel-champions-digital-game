@@ -88,8 +88,10 @@ export interface Fan {
   readonly over: number;
 }
 
-/** The least of a card that shows in a fan: enough to read its name's start and to press. */
+/** The least of a card that shows in a fan that scrolls: enough to read its name's start and to press. */
 const FAN_LEAST = 48;
+/** What shows of each card of a fan that never scrolls before its cards shrink: its number still fits. */
+const FAN_NUMBER = 32;
 /** The most two cards of a fan with room to spare stand apart. */
 const FAN_GAP = 6;
 /** The row's height less this is a whole card's, and the card starts this far down. */
@@ -106,16 +108,23 @@ export const FAN_LIFT = 8;
 /** The most of the row one card takes. */
 const MOST_WIDE = 0.62;
 
-/** `count` whole cards fanned out in `area`, each `aspect` times as wide as it is high (`Mix-pile-pixel.html`). */
-export function openFan(area: Rect, count: number, front: number, aspect: number): Fan {
+/**
+ * `count` whole cards fanned out in `area`, each `aspect` times as wide as it is high (`Mix-pile-pixel.html`). Cards
+ * whose numbers must all stay in sight (`scrolls` false: schemes, enemies, allies) lie closer and then shrink; the
+ * rest keep their size and the row scrolls.
+ */
+export function openFan(area: Rect, count: number, front: number, aspect: number, scrolls = true): Fan {
   if (count < 1) return { cards: [], over: 0 };
   const at = clampFront(front, count);
   const middle = (count - 1) / 2;
   const room = Math.max(1, area.height - FAN_ROOM);
-  const width = Math.max(1, Math.min(area.width * MOST_WIDE, room * aspect));
+  const full = Math.max(1, Math.min(area.width * MOST_WIDE, room * aspect));
+  // At the least they stand side by side, each as wide as its share of the row.
+  const width = scrolls ? full : Math.min(full, Math.max(area.width / count, area.width - FAN_NUMBER * (count - 1)));
   const height = width / aspect;
   const apart = count === 1 ? 0 : (area.width - width) / (count - 1);
-  const step = count === 1 ? 0 : Math.max(Math.min(FAN_LEAST, width), Math.min(apart, width + FAN_GAP));
+  const least = scrolls ? Math.min(FAN_LEAST, width) : 0;
+  const step = count === 1 ? 0 : Math.max(least, Math.min(apart, width + FAN_GAP));
   const total = width + step * (count - 1);
   const over = Math.max(0, Math.ceil(total - area.width - 0.5));
   const x = over > 0 ? area.x : area.x + (area.width - total) / 2;
