@@ -316,7 +316,7 @@ export function schemesPlaces(
   };
 }
 /** The main scheme over its opened side schemes: a bar with its name and its threat. */
-const MAIN_BAR = 58;
+export const MAIN_BAR = 58;
 
 /** One group of the player's cards in play, and its place. */
 export interface GearPlace<Group> {
@@ -482,19 +482,18 @@ export function smallGearPlaces<Group extends string>(
   const own = column ? undefined : groups.find(({ group }) => group === ally);
   const others = groups.filter((each) => each !== own);
   const head = own ? [{ group: own.group, rect: allies }] : [];
-  const area = !column && !own && groups.some(({ group }) => group === ally) ? allies : rest;
   if (others.length === 0) return head;
-  const tall = area.height >= others.length * (heading + 34) + GEAR_GAP * (others.length - 1);
+  const tall = rest.height >= others.length * (heading + 34) + GEAR_GAP * (others.length - 1);
   const weight = (group: Group): number => (group === ally ? ALLY_ROWS : 1);
-  if (tall && (column || area.height > area.width * 0.8)) {
+  if (tall && (column || rest.height > rest.width * 0.8)) {
     const sum = others.reduce((total, { group }) => total + weight(group), 0);
-    const room = area.height - GEAR_GAP * (others.length - 1) - heading * others.length;
-    let y = area.y;
+    const room = rest.height - GEAR_GAP * (others.length - 1) - heading * others.length;
+    let y = rest.y;
     return [
       ...head,
       ...others.map(({ group }) => {
         const height = Math.floor((room * weight(group)) / sum) + heading;
-        const rect = { x: area.x, y, width: area.width, height };
+        const rect = { x: rest.x, y, width: rest.width, height };
         y += height + GEAR_GAP;
         return { group, rect };
       }),
@@ -502,9 +501,9 @@ export function smallGearPlaces<Group extends string>(
   }
   // A column too low for every group under one another: the allies across it, and the rest side by side under them.
   const allyHead = others.find((each) => each.group === ally);
-  if (column && allyHead && others.length > 2 && area.height >= 2 * (heading + 26) + GEAR_GAP) {
-    const height = Math.floor((area.height - GEAR_GAP) * ALLY_HEAD);
-    const under = { ...area, y: area.y + height + GEAR_GAP, height: area.height - height - GEAR_GAP };
+  if (column && allyHead && others.length > 2 && rest.height >= 2 * (heading + 26) + GEAR_GAP) {
+    const height = Math.floor((rest.height - GEAR_GAP) * ALLY_HEAD);
+    const under = { ...rest, y: rest.y + height + GEAR_GAP, height: rest.height - height - GEAR_GAP };
     const beside = smallGearPlaces(
       under,
       under,
@@ -512,9 +511,9 @@ export function smallGearPlaces<Group extends string>(
       ally,
       heading,
     );
-    return [...head, { group: allyHead.group, rect: { ...area, height } }, ...beside];
+    return [...head, { group: allyHead.group, rect: { ...rest, height } }, ...beside];
   }
-  const room = area.width - GEAR_GAP * (others.length - 1);
+  const room = rest.width - GEAR_GAP * (others.length - 1);
   // The allies first take what stands them side by side, up to their share; the rest divide by what each asks for.
   const asks = (count: number): number => Math.min(count, 3) + 0.6;
   const allyGroup = others.find((each) => each.group === ally);
@@ -522,12 +521,12 @@ export function smallGearPlaces<Group extends string>(
     ? Math.min(Math.floor(room * ALLY_MOST), allyGroup.count * (SIDE_BY_SIDE_LEAST.ally + GROUP_GAP) - GROUP_GAP)
     : 0;
   const sum = others.reduce((total, each) => total + (each === allyGroup ? 0 : asks(each.count)), 0);
-  let x = area.x;
+  let x = rest.x;
   return [
     ...head,
     ...others.map(({ group, count }) => {
       const width = allyGroup?.group === group ? (sum ? lead : room) : Math.floor(((room - lead) * asks(count)) / sum);
-      const rect = { x, y: area.y, width, height: area.height };
+      const rect = { x, y: rest.y, width, height: rest.height };
       x += width + GEAR_GAP;
       return { group, rect };
     }),

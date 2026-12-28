@@ -89,8 +89,9 @@ function drawCardStrip(
   art: ArtSource | null,
   dark: boolean,
   host?: InstanceId,
+  holdsUsable = false,
 ): void {
-  paintStrip(ctx, rect, shown, { id, art, dark, usable: usableNow(ctx, id), ...(host ? { host } : {}) });
+  paintStrip(ctx, rect, shown, { id, art, dark, usable: holdsUsable || usableNow(ctx, id), ...(host ? { host } : {}) });
 }
 
 /** What is attached to `panel`, as its badge: `group` is where it fans out. */
@@ -153,6 +154,16 @@ function drawSaid(ctx: BoardDrawContext, rect: Rect, shown: Rect, id: InstanceId
   });
 }
 
+/** What lies on each scheme and is pressed there: its attachments and the captives it holds. */
+export const schemeHolders = (ctx: BoardDrawContext, schemes: readonly SchemePanel[]) =>
+  schemes.map((scheme) => ({
+    id: scheme.instanceId,
+    holds: [
+      ...scheme.attachments.map((chip) => chip.instanceId),
+      ...(ctx.tableMarks?.captives.get(scheme.instanceId) ?? []),
+    ],
+  }));
+
 export function schemeItem(scheme: SchemePanel): GroupItem {
   const id = scheme.instanceId;
   return {
@@ -208,12 +219,23 @@ export function playItem(panel: CharacterPanel, pays: PaymentSourceView | undefi
     drawPayMark(ctx, at, pays, panel.hp === null ? 0 : PLATE + 3);
     ctx.frame.paysInRow.add(pays.instanceId);
   };
+  const holds = panel.attachments.map((each) => each.instanceId);
+  /** "+1" at the top of a covered card: its attachments are pressed once it is in front. */
+  const drawHolds = (ctx: BoardDrawContext, rect: Rect, shown: Rect): void => {
+    if (holds.length === 0) return;
+    const at = { x: shown.x + shown.width - 21, y: rect.y + 21, width: 20, height: 15 };
+    drawTilePlate(ctx.scene, at, `+${holds.length}`, "ability", tileDim(ctx.controller.selection, id));
+  };
   return {
     id,
+    ...(holds.length > 0 ? { holds } : {}),
     whole: (ctx, rect, shown) => {
       drawCharacter(ctx, rect, { ...panel, counters: [] }, { shape: "card", exhaustTilt: true });
       drawCounterBadges(ctx, covered(rect, shown) ? { ...rect, x: shown.x, width: shown.width } : rect, panel);
-      if (covered(rect, shown)) drawNumbers(ctx, rect, shown, { ...panel, stats: [] });
+      if (covered(rect, shown)) {
+        drawNumbers(ctx, rect, shown, { ...panel, stats: [] });
+        drawHolds(ctx, rect, shown);
+      }
       pay(ctx, shown);
     },
     tile: (ctx, rect) => {
@@ -221,8 +243,11 @@ export function playItem(panel: CharacterPanel, pays: PaymentSourceView | undefi
       pay(ctx, rect);
     },
     strip: (ctx, rect, shown) => {
-      drawCardStrip(ctx, rect, shown, id, panel.art, panel.exhausted);
+      // Marked usable for what is on it too: it comes to the front to be pressed.
+      const usable = holds.some((each) => usableNow(ctx, each));
+      drawCardStrip(ctx, rect, shown, id, panel.art, panel.exhausted, undefined, usable);
       drawNumbers(ctx, rect, shown, { ...panel, stats: [] });
+      drawHolds(ctx, rect, shown);
       const count = panel.counters[0]?.count;
       if (count !== undefined)
         drawTilePlate(ctx.scene, { x: shown.x + 1, y: rect.y + 4, width: 16, height: 15 }, `${count}`, "ability");

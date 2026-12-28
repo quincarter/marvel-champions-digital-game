@@ -21,6 +21,7 @@ import { hostOfGroup } from "../../../../view/stack-state.js";
 import { attachmentPanel, environmentPanel, type TilePanel } from "../../../../view/tile-panels.js";
 import { villainExtras, type ExtraGroup, type ExtraPlace } from "../../../../view/villain-extras.js";
 import { isOwed } from "../../character-panel.js";
+import { ATTACHED_READ, MINION_READ } from "../../../../view/villain-row.js";
 import type { BoardDrawContext } from "../../context.js";
 import { tileDim } from "../../selection.js";
 import { openTuckedCards } from "../../tucked-row.js";
@@ -273,7 +274,5 @@ function drawHostOut(ctx: BoardDrawContext, row: Rect, host: CharacterPanel): vo
   drawLoneCard(ctx, minionItem(ctx, host, { bare: true }), card);
 }
 
-const MINION_READ = 96;
-const ATTACHED_READ = 76;
 /** Lower than this, the heading is read upward beside the tiles. */
 const LOWEST_TILE = 40;

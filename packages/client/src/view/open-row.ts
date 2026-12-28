@@ -4,6 +4,7 @@
  * layout: it works on the zones the layout already placed.
  */
 
+import { MAIN_BAR } from "./card-group.js";
 import { rectsOverlap, type Rect } from "./layout.js";
 import type { OpenGroup } from "./open-group.js";
 
@@ -12,14 +13,11 @@ type Zones = Readonly<Record<string, Rect | null | undefined>>;
 const ROW_GAP = 6;
 /** The row's height, its heading included, as a share of the screen's height, and its bounds. */
 const ROW = { share: 0.175, least: 112, most: 310 } as const;
-/** Side schemes lie sideways, so their row is lower; a card with its attachments wants a taller one. */
+/** Side schemes lie sideways, so their row is lower. */
 const SIDEWAYS_ROW = 0.86;
-const ATTACHED_ROW = 1;
 /** The most of what lies under the schemes the row may take. */
 const MOST_OF_BELOW = 0.52;
 const MOST_OF_BELOW_SHORT = 0.47;
-/** The main scheme over its fanned side schemes: a bar with its name and its threat. */
-export const MAIN_BAR = 58;
 /** A main scheme this wide beside the zones under it lies across the table, and draws down into a bar. */
 const ACROSS = 0.8;
 
@@ -49,11 +47,9 @@ function lowered(zones: readonly Rect[], cut: number, after: number, bottom: num
   return (y) => Math.round(after + (y - cut - under(y)) + under(y) * scale);
 }
 
-const attached = (group: string): boolean => group.startsWith("on:") || group === "attached";
-
 export function openRowHeight(open: OpenGroup, screenHeight: number): number {
   const base = Math.min(ROW.most, Math.max(ROW.least, screenHeight * ROW.share));
-  return Math.round(base * (open.sideways ? SIDEWAYS_ROW : attached(open.group) ? ATTACHED_ROW : 1));
+  return Math.round(base * (open.sideways ? SIDEWAYS_ROW : 1));
 }
 
 export interface WithOpenRow<Z extends Zones> {

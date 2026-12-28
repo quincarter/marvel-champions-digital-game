@@ -43,7 +43,7 @@ import { slidesAs } from "../slide-tag.js";
 import { SCHEME_ASPECT, schemesPlaces } from "../../../view/card-group.js";
 import { hostOfGroup } from "../../../view/stack-state.js";
 import { drawCardGroup } from "./card-group.js";
-import { paintScheme, SCHEME_READ, schemeItem } from "./group-items.js";
+import { paintScheme, SCHEME_READ, schemeHolders, schemeItem } from "./group-items.js";
 import { drawCardMarks } from "./marks.js";
 import { drawScenarioStrip, foldedChips } from "./scenario-strip.js";
 import { stripItems } from "../../../view/loose-strip-items.js";
@@ -330,7 +330,7 @@ function drawGroupedSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel
   const mains = [model.mainScheme, ...model.extraMainSchemes];
   const sides = model.sideSchemes;
   const sidesOpen = ctx.stacks.opened === "schemes";
-  bringHolderForward(ctx, sides);
+  ctx.stacks.holderAnswers("schemes", schemeHolders(ctx, sides));
   const places = schemesPlaces(rect, {
     mains: mains.length,
     sides: sides.length,
@@ -364,23 +364,9 @@ function drawGroupedSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel
   // A question about one of these fans the schemes out, as one about a scheme does.
   ctx.stacks.lies(
     "schemes",
-    sides.flatMap((scheme) => heldOn(ctx, scheme)),
+    schemeHolders(ctx, sides).flatMap((each) => each.holds),
     true,
   );
-}
-
-/** What lies on a scheme and is pressed there: its attachments and the captives it holds. */
-const heldOn = (ctx: BoardDrawContext, scheme: SchemePanel): readonly InstanceId[] => [
-  ...scheme.attachments.map((chip) => chip.instanceId),
-  ...(ctx.tableMarks?.captives.get(scheme.instanceId) ?? []),
-];
-
-/** As a question opens that no side scheme answers but something on one does, that scheme comes to the front. */
-function bringHolderForward(ctx: BoardDrawContext, sides: readonly SchemePanel[]): void {
-  const { asked } = ctx.stacks;
-  if (sides.some((scheme) => asked.includes(scheme.instanceId))) return;
-  const holder = sides.find((scheme) => heldOn(ctx, scheme).some((id) => asked.includes(id)));
-  if (holder) ctx.stacks.answersAt("schemes", holder.instanceId, asked.join());
 }
 
 /** How far the schemes' own drawing reaches in `rect`: what they leave is the scenario strip's to take. */
