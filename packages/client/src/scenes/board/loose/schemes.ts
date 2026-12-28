@@ -298,7 +298,7 @@ function groupsSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel, acr
   if (!ctx.cardGroups || model.sideSchemes.length === 0) return false;
   // One row of tiles stays that, only lower, while every side scheme has a tile that reads.
   if (across) return ctx.stacks.opened === "schemes" || !tilesRead(ctx, rect, model);
-  if (ctx.schemeStack && !ctx.stacks.opened) return false;
+  if (ctx.schemeStack && !villainsOut(ctx)) return false;
   if (villainsOut(ctx)) return true;
   const all = [model.mainScheme, ...model.extraMainSchemes, ...model.sideSchemes];
   const lines = all.map((scheme) => schemeLines(ctx, scheme, 1));
