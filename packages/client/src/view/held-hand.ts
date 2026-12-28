@@ -1,91 +1,144 @@
 /**
- * The hand held large over a table of loose cards (#659), for a pick made from it: the mulligan's own places
- * (`setup-table-places.ts`), with one sideways row where a crowded hand would make those too small to read. Pure.
+ * The hand held large over a table of loose cards (#659), for a pick made from it: one row of cards that scrolls
+ * sideways where it does not fit, and a panel with the words and the answers. What the player weighs the pick against
+ * (every engaged minion's health, the villain's) stays in sight over the cards. Pure.
  */
 
 import { CARD_ASPECT, type Rect } from "./layout.js";
-import { isPhoneSetup, mulliganPlaces, setupPanelParts, setupPanelRect } from "./setup-table-places.js";
+import { isPhoneSetup, setupPanelParts, setupPanelRect } from "./setup-table-places.js";
 
-/** Narrower than this and a card can no longer be told from its neighbors: the hand goes to one row that scrolls. */
-export const PICK_WIDTH = 72;
-/** As the mulligan's widest. */
-const WIDEST = 170;
-/** A scrolling row's cards, at the most: the room's height may allow less. */
-const ROW_WIDTH = { phone: 116, wider: 150 } as const;
-const ROW_GAP = 8;
-/** A row's own margin at each side of the screen. */
-const ROW_EDGE = 8;
+/** The narrowest a card is ever drawn: a full table on a small phone leaves no more room than this. */
+export const LEAST_WIDTH = { phone: 64, wider: 72 } as const;
+/** Narrower than this the whole hand is no longer shown at once: the row scrolls, its cards larger. */
+const WHOLE_WIDTH = { phone: 84, wider: 72 } as const;
+/** One readable row between the hero's card and the piles comes before the whole width of the screen. */
+const BESIDE_WIDTH = 96;
+/** The widest a card is drawn: in a row that shows whole, and in one that scrolls. */
+const WIDEST = { phone: 116, wider: 170 } as const;
+const WIDEST_SCROLLING = { phone: 116, wider: 150 } as const;
+const GAP = 8;
+const EDGE = 8;
+/** Between the cards and what they stay clear of above, and the panel below. */
+const CLEAR = 5;
+/** How much of the card at a scrolling row's end shows, so it is seen to go on. */
+const PEEK = { least: 0.25, most: 0.75 } as const;
+
+/** A phone's panel: a line for the title and the way back, and the answers. Held sideways it gives up some height. */
+const PHONE_PANEL = { least: 82, height: 100, sidewaysWidth: 0.46 } as const;
+const PHONE_BACK = { width: 92, height: 34 } as const;
 
 export interface HeldHandInput {
   readonly viewport: Rect;
+  /** The hero's own card on the table, and the player's piles, where the hand keeps clear of them. */
   readonly hero: Rect | null;
   readonly piles: Rect | null;
   readonly count: number;
+  /** The Card size setting's factor. */
   readonly cardScale?: number;
   /**
    * A table with a side each for the hero and the villain, by where each one's name and health stand: those stay clear
    * of the cards. A phone has them above the hand, so they are not asked about there.
    */
   readonly sides?: { readonly hero: Rect; readonly villain: Rect } | null;
+  /** What the cards stand under wherever they can: each engaged minion, and the villain's health. */
+  readonly inSight?: readonly Rect[];
+  /** The same for as long as the cards stay large by it: the hero's health. */
+  readonly inSightIfRoom?: readonly Rect[];
 }
 
 export interface HeldHand {
   readonly cards: readonly Rect[];
-  /** The panel under the cards, with the words and the buttons. */
+  /** The panel with the words and the buttons: under the cards, or beside them on a phone held sideways. */
   readonly panel: Rect;
   /** The window a row that is wider than it scrolls in; null where every card shows whole. */
   readonly row: Rect | null;
 }
 
-export function heldHand(input: HeldHandInput): HeldHand {
-  const { sides } = input;
-  const keep =
-    sides && !isPhoneSetup(input.viewport)
-      ? { left: sides.hero.x + sides.hero.width + 8, right: sides.villain.x - 8 }
-      : null;
-  const beside = keep ? oneRow(input, keep) : null;
-  const places = beside ?? mulliganPlaces({ ...input, others: 0, keep });
-  const width = places.cards[0]?.width ?? 0;
-  if (input.count < 2 || width >= PICK_WIDTH) return { ...places, row: null };
-  const { viewport, count } = input;
-  const panel = setupPanelRect(viewport, 0);
-  const bottom = panel.y - 12;
-  const room = bottom - (viewport.y + Math.round(viewport.height * (viewport.width > viewport.height ? 0.14 : 0.3)));
-  const widest = isPhoneSetup(viewport) ? ROW_WIDTH.phone : ROW_WIDTH.wider;
-  const card = Math.floor(Math.max(PICK_WIDTH, Math.min(widest, room * CARD_ASPECT)));
-  const height = Math.round(card / CARD_ASPECT);
-  // Across the whole screen: what has not scrolled into view is off its edge, with nothing to hide it behind.
-  const row = { x: viewport.x + ROW_EDGE, y: bottom - height, width: viewport.width - ROW_EDGE * 2, height };
-  const all = count * card + (count - 1) * ROW_GAP;
-  const left = row.x + Math.max(0, Math.round((row.width - all) / 2));
-  const cards = Array.from({ length: count }, (_, i) => ({
-    x: left + i * (card + ROW_GAP),
-    y: row.y,
-    width: card,
-    height,
-  }));
-  return { cards, panel, row: all > row.width ? row : null };
+interface Span {
+  readonly left: number;
+  readonly right: number;
 }
 
-/** One row between the sides, wherever it can still be read: two rows would lie over the minions above. */
-function oneRow(input: HeldHandInput, span: { left: number; right: number }) {
-  const { viewport, count } = input;
+export function heldHand(input: HeldHandInput): HeldHand {
+  const { viewport, count, sides, hero, piles } = input;
+  const right = viewport.x + viewport.width;
+  const foot = viewport.y + viewport.height;
+  const whole: Span = { left: viewport.x + EDGE, right: right - EDGE };
+  if (isPhoneSetup(viewport)) {
+    if (viewport.width > viewport.height) {
+      const width = Math.round(viewport.width * PHONE_PANEL.sidewaysWidth);
+      const over = footOf(input.inSight, { left: viewport.x, right: viewport.x + width });
+      const height = clamp(PHONE_PANEL.least, foot - over - CLEAR, PHONE_PANEL.height);
+      const panel = { x: viewport.x, y: foot - height, width, height };
+      return { ...rowOf(input, { left: panel.x + width + EDGE, right: whole.right }, foot - CLEAR), panel };
+    }
+    const panel = { ...viewport, y: foot - PHONE_PANEL.height, height: PHONE_PANEL.height };
+    return { ...rowOf(input, whole, panel.y - CLEAR), panel };
+  }
   const panel = setupPanelRect(viewport, 0);
   const bottom = panel.y - 12;
-  const byWidth = (span.right - span.left - ROW_GAP * (count - 1)) / Math.max(1, count);
-  const byHeight = (bottom - viewport.y - Math.round(viewport.height * 0.3)) * CARD_ASPECT;
-  const width = Math.floor(Math.min(WIDEST * Math.max(1, input.cardScale ?? 1), byWidth, byHeight));
-  if (width < PICK_WIDTH) return null;
+  const middle = viewport.x + viewport.width / 2;
+  const beside: Span = sides
+    ? { left: sides.hero.x + sides.hero.width + EDGE, right: sides.villain.x - EDGE }
+    : {
+        left: hero && hero.x < middle ? Math.max(whole.left, hero.x + hero.width + EDGE * 2) : whole.left,
+        right: piles && piles.x > middle ? piles.x - EDGE * 2 : whole.right,
+      };
+  const fits = fitted(beside, count) >= (sides ? LEAST_WIDTH.wider : BESIDE_WIDTH);
+  return { ...rowOf(input, fits ? beside : whole, bottom), panel };
+}
+
+const clamp = (low: number, value: number, high: number): number => Math.max(low, Math.min(high, value));
+
+/** The width of `count` cards that share a span. */
+const fitted = (span: Span, count: number): number => (span.right - span.left - GAP * (count - 1)) / Math.max(1, count);
+
+/** The lowest foot among `rects` that stand over the span; the top of the screen with none. */
+const footOf = (rects: readonly Rect[] | undefined, span: Span): number =>
+  Math.max(
+    0,
+    ...(rects ?? [])
+      .filter((rect) => rect.x < span.right && rect.x + rect.width > span.left)
+      .map((r) => r.y + r.height),
+  );
+
+/** One row in `span`, standing on `bottom`. */
+function rowOf(input: HeldHandInput, span: Span, bottom: number): Pick<HeldHand, "cards" | "row"> {
+  const { viewport, count } = input;
+  const size = isPhoneSetup(viewport) ? "phone" : "wider";
+  const least = LEAST_WIDTH[size];
+  // The hand keeps to the player's half of the table; a phone held sideways has no lower half.
+  const above = viewport.y + viewport.height * (size === "phone" && viewport.width > viewport.height ? 0.14 : 0.3);
+  const byHeight = (over: number): number => Math.floor((bottom - Math.max(above, over)) * CARD_ASPECT);
+  const must = footOf(input.inSight, span) + CLEAR;
+  const all = byHeight(Math.max(must, footOf(input.inSightIfRoom, span) + CLEAR));
+  const tallest = all >= WHOLE_WIDTH.phone ? all : byHeight(must);
+  const byWidth = Math.floor(fitted(span, count));
+  const scale = Math.max(1, input.cardScale ?? 1);
+  const scrolls = byWidth < Math.min(WHOLE_WIDTH[size], Math.max(least, tallest));
+  const width = scrolls
+    ? peeking(span.right - span.left, least, Math.max(least, Math.min(WIDEST_SCROLLING[size], tallest)))
+    : Math.max(least, Math.min(WIDEST[size] * scale, byWidth, tallest));
   const height = Math.round(width / CARD_ASPECT);
-  const all = count * width + (count - 1) * ROW_GAP;
-  const left = Math.round((span.left + span.right - all) / 2);
+  const long = count * width + (count - 1) * GAP;
+  const left = scrolls ? span.left : Math.round((span.left + span.right - long) / 2);
   const cards = Array.from({ length: count }, (_, i) => ({
-    x: left + i * (width + ROW_GAP),
+    x: left + i * (width + GAP),
     y: bottom - height,
-    width,
+    width: Math.floor(width),
     height,
   }));
-  return { cards, panel };
+  const row = scrolls ? { x: span.left, y: bottom - height, width: span.right - span.left, height } : null;
+  return { cards, row };
+}
+
+/** The widest card up to `most` that leaves part of another showing at the row's end; `most` where none does. */
+function peeking(room: number, least: number, most: number): number {
+  for (let width = most; width >= least; width--) {
+    const shown = (room % (width + GAP)) / width;
+    if (shown >= PEEK.least && shown <= PEEK.most) return width;
+  }
+  return most;
 }
 
 export interface HeldButtons {
@@ -98,22 +151,42 @@ export interface HeldButtons {
   readonly back: Rect | null;
 }
 
-/** Where the panel's words and buttons stand: the mulligan's parts, its commit row split between the two answers. */
+/** Where the panel's words and buttons stand: on a phone in two lines, elsewhere as the mulligan's. */
 export function heldButtons(panel: Rect, viewport: Rect, has: { decline: boolean; back: boolean }): HeldButtons {
-  const parts = setupPanelParts(panel, viewport, 0, has.back ? 1 : 0, true);
+  const phone = isPhoneSetup(viewport);
+  const parts = phone ? phoneParts(panel, has.back) : largeParts(panel, viewport, has.back);
   const { commit } = parts;
-  const gap = 8;
-  const half = has.decline ? Math.floor((commit.width - gap) / 2) : commit.width;
+  const half = has.decline ? Math.floor((commit.width - GAP) / 2) : commit.width;
   const left = { ...commit, width: half };
-  const right = { ...commit, x: commit.x + half + gap, width: half };
+  const right = { ...commit, x: commit.x + half + GAP, width: half };
   // As the mulligan has them: on a phone "keep" is on the left.
-  const swapped = has.decline && isPhoneSetup(viewport);
+  const swapped = has.decline && phone;
   return {
     title: parts.title,
     words: parts.words,
     wordLines: parts.wordLines,
     confirm: swapped ? right : left,
     decline: has.decline ? (swapped ? left : right) : null,
-    back: parts.links[0] ?? null,
+    back: parts.back,
+  };
+}
+
+function largeParts(panel: Rect, viewport: Rect, hasBack: boolean) {
+  const { title, words, wordLines, links, commit } = setupPanelParts(panel, viewport, 0, hasBack ? 1 : 0, true);
+  return { title, words, wordLines, commit, back: links[0] ?? null };
+}
+
+function phoneParts(panel: Rect, hasBack: boolean) {
+  const x = panel.x + 10;
+  const width = panel.width - 20;
+  const top = panel.y + 7;
+  const inner = hasBack ? width - PHONE_BACK.width - GAP : width;
+  const commit = Math.min(44, panel.height - PHONE_BACK.height - 15);
+  return {
+    title: { x, y: top - 2, width: inner, height: 20 },
+    words: { x, y: top + 19, width: inner, height: 16 },
+    wordLines: 1,
+    back: hasBack ? { x: x + width - PHONE_BACK.width, y: top, ...PHONE_BACK } : null,
+    commit: { x, y: panel.y + panel.height - commit - 5, width, height: commit },
   };
 }

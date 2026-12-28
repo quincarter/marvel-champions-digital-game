@@ -24,6 +24,9 @@ import { drawHeldCard, drawHeldPanel } from "./held-card.js";
 /** How long the hand takes to come up. */
 export const LIFT_MS = 380;
 
+/** A phone's title, over one line of words. */
+const PHONE_TITLE_SIZE = 18;
+
 /** What a lifted hand is asked with, beyond its cards and picks (`TableAsk.hand`). */
 export interface HandLift {
   /** Written on a picked card. */
@@ -48,6 +51,9 @@ export interface HeldHandDraw {
   readonly piles: Rect | null;
   /** Where the hero's and the villain's names and health stand, on a table with a side for each. */
   readonly sides: { readonly hero: Rect; readonly villain: Rect } | null;
+  /** What the cards leave showing: the minions and the villain's health, and the hero's where there is room. */
+  readonly inSight: readonly Rect[];
+  readonly inSightIfRoom: readonly Rect[];
   /** The row's scroll, kept by the Board across draws. */
   readonly scroll: HandScroll;
   /** Where each card lay in the hand before it was lifted; a card with none comes straight up. */
@@ -78,6 +84,8 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
     hero: input.hero,
     piles: input.piles,
     sides: input.sides,
+    inSight: input.inSight,
+    inSightIfRoom: input.inSightIfRoom,
     count: cards.length,
     cardScale: ctx.cardScale,
   });
@@ -88,11 +96,11 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
   const at = row ? scroll.scrollX : 0;
 
   // The gaps between the cards answer nothing on the table below; a drag that starts in one still scrolls the row.
-  const block = heldBlock(held.cards, held.panel, viewport);
+  const block = around(row ? [row] : held.cards);
   const ground = scene.add.zone(block.x, block.y, block.width, block.height).setOrigin(0, 0).setInteractive();
   if (row) bindDragSurface(scene, ground, scroll.drag);
-  ctx.frame.raisedHand = block;
-  ctx.frame.innerScroll.push(block);
+  ctx.frame.raisedHand = around([block, held.panel]);
+  ctx.frame.innerScroll.push(block, held.panel);
 
   const strip = scene.add.container(0, 0);
   const place = (scrollX: number): void => {
@@ -175,15 +183,13 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
   };
 }
 
-/** The cards and the panel together, edge to edge of what they cover. */
-function heldBlock(cards: readonly Rect[], panel: Rect, viewport: Rect): Rect {
-  const left = Math.max(viewport.x, Math.min(panel.x, ...cards.map((card) => card.x)));
-  const right = Math.min(
-    viewport.x + viewport.width,
-    Math.max(panel.x + panel.width, ...cards.map((card) => card.x + card.width)),
-  );
-  const top = Math.min(panel.y, ...cards.map((card) => card.y));
-  return { x: left, y: top, width: right - left, height: panel.y + panel.height - top };
+/** The box around `rects`. */
+function around(rects: readonly Rect[]): Rect {
+  const x = Math.min(...rects.map((rect) => rect.x));
+  const y = Math.min(...rects.map((rect) => rect.y));
+  const right = Math.max(...rects.map((rect) => rect.x + rect.width));
+  const bottom = Math.max(...rects.map((rect) => rect.y + rect.height));
+  return { x, y, width: right - x, height: bottom - y };
 }
 
 function drawAnswers(ctx: BoardDrawContext, panel: Rect, input: HeldHandDraw): void {
@@ -191,9 +197,10 @@ function drawAnswers(ctx: BoardDrawContext, panel: Rect, input: HeldHandDraw): v
   const { lift } = input;
   const at = heldButtons(panel, input.viewport, { decline: lift.decline !== null, back: lift.back !== null });
   const title = scene.add.text(at.title.x, at.title.y, input.title, textStyle(typeRole.barTitle, surface.paper.hex));
-  fitText(title, at.title.width, typeRole.barTitle.size);
+  fitText(title, at.title.width, at.wordLines === 1 ? PHONE_TITLE_SIZE : typeRole.barTitle.size);
   const words = scene.add.text(at.words.x, at.words.y, input.words, textStyle(typeRole.body, surface.paper.hex));
-  fitWrapped(words, at.words.width, at.wordLines, typeRole.body.size);
+  if (at.wordLines === 1) fitText(words, at.words.width, typeRole.body.size);
+  else fitWrapped(words, at.words.width, at.wordLines, typeRole.body.size);
 
   const button = (
     rect: Rect,

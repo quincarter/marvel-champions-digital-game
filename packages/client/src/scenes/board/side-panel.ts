@@ -368,6 +368,7 @@ export function drawSide(
     moreTap = moreTarget(ctx, press, id, plan.folded, blocks, options.inPlay);
   }
 
+  if (plan.hp) ctx.frame.sideHealth.set(id, plan.hp);
   if (plan.hp && panel.hp) drawHealth(ctx, plan.hp, panel, kind, dim, low && isPhoneBar(ctx.formFactor));
   // After the bar: a bonus chip on a large burst reaches up to its foot.
   if (chips && plan.stat) {

@@ -106,6 +106,8 @@ export interface BoardFrame {
   readonly statRects: Map<string, Rect>;
   /** The top of what is written over each character drawn as a whole side of the table: its name, numbers and notes. */
   readonly sideStackTops: Map<InstanceId, number>;
+  /** The health bar of each character drawn as a whole side of the table. */
+  readonly sideHealth: Map<InstanceId, Rect>;
   /** Where a side's corner tag ends: from here down to the stack's top is picture alone. */
   readonly sideTagFeet: Map<InstanceId, number>;
   /** Where a word about a card may lie on its picture tile (`view/picture-tile.ts`). */
@@ -228,6 +230,7 @@ export const emptyFrame = (): BoardFrame => ({
   tiled: new Set(),
   statRects: new Map(),
   sideStackTops: new Map(),
+  sideHealth: new Map(),
   sideTagFeet: new Map(),
   tagRooms: new Map(),
   pileRects: new Map(),

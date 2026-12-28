@@ -3583,9 +3583,11 @@ export class BoardScene extends Phaser.Scene {
     }
     const { basics } = layout;
     // A question's box at the foot lies over them.
-    if (basics && !(layout.targetFoot && this.#frame.promptBox))
+    if (basics && !lifts && !(layout.targetFoot && this.#frame.promptBox))
       part("basics", () => drawBasicPowers(ctx, basics, model, sides?.hero));
-    part("actionBar", () => drawActionBar(ctx, zones.actionBar, model, { powersElsewhere: basics !== undefined }));
+    // Its buttons and messages answer nothing while a hand held large asks, and would show round the edges of it.
+    if (!lifts)
+      part("actionBar", () => drawActionBar(ctx, zones.actionBar, model, { powersElsewhere: basics !== undefined }));
     // After the pinned bands: on a scrolling table they run the full width of the screen, under the docked log.
     const sideRect = this.#sidePanelOpen() ? (zones.log ?? logDockRect(layout, logDockWidthFor(width))) : null;
     const logRect = this.#logOpen ? sideRect : null;
@@ -4025,6 +4027,11 @@ export class BoardScene extends Phaser.Scene {
     }
     this.#lift = lifted;
     const { width, height } = this.scale.gameSize;
+    const { hitRects, sideHealth } = this.#frame;
+    // Someone who is a whole side of the table is kept in sight by the health bar, anyone else by the card.
+    const healthOf = (ids: readonly InstanceId[]): Rect[] =>
+      ids.flatMap((id) => sideHealth.get(id) ?? hitRects.get(id) ?? []);
+    const minions = model.minions.map((minion) => minion.instanceId);
     const side = layout.smallScreen ? null : this.#sidePanelRect;
     const drawn = drawHeldHand(ctx, {
       title: ask.hand.title,
@@ -4036,6 +4043,8 @@ export class BoardScene extends Phaser.Scene {
       hero: this.#frame.hitRects.get(model.me.instanceId) ?? null,
       piles: layout.zones.myPiles,
       sides: layout.sides ? { hero: layout.sides.hero.info, villain: layout.sides.villain.info } : null,
+      inSight: healthOf([...minions, ...(model.villain ? [model.villain.instanceId] : [])]),
+      inSightIfRoom: healthOf([model.me.instanceId]),
       scroll: this.#liftScroll,
       from: lifted.from,
       still: appSession().settings.reducedMotion,

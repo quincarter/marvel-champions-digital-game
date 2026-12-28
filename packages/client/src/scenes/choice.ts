@@ -174,7 +174,13 @@ import {
   requiredPaymentNoteOf,
   type PaymentSheetView,
 } from "../view/payment-sheet.js";
-import { choiceHeaderOf, choiceInstructionOf, discardCountNoteOf, promptTitleOf } from "../view/choice-source.js";
+import {
+  choiceHeaderOf,
+  choiceInstructionOf,
+  discardCountNoteOf,
+  discardLeftNoteOf,
+  promptTitleOf,
+} from "../view/choice-source.js";
 import { cappedOptionIds, cappedToggle, pickCapNoteOf, wrappedNoteExtra } from "../view/capped-pick.js";
 import { playSheetAnswering } from "../view/play-sheet.js";
 import {
@@ -2234,7 +2240,9 @@ export class ChoiceOverlay extends Phaser.Scene {
       // One press answers a single pick: its cards say what each comes to, and nothing is picked to count.
       many ? local?.note(this.#selected) : null,
       spending ? (sheet?.note ?? label) : null,
-      discardCountNoteOf(choice.prompt, choice) ??
+      (lifts && inHand
+        ? discardLeftNoteOf(choice, this.#selected.length)
+        : discardCountNoteOf(choice.prompt, choice)) ??
         (many && !spending ? t("choice.selectCount", { range: least === most ? least : `${least}–${most}` }) : null),
     ].filter((line) => Boolean(line));
     this.#tableShown = inlineShownFor(this.#tableShown, key, Date.now());

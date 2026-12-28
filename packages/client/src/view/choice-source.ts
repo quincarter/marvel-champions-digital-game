@@ -767,6 +767,16 @@ export function discardCountNoteOf(
   return counts.maxSelections > counts.minSelections ? `${least} · ${t("choice.discard.more")}` : least;
 }
 
+/** The same line counting down as cards are picked, for a hand that shows its picks: how many are still owed. */
+export function discardLeftNoteOf(
+  counts: Pick<PendingChoice, "minSelections" | "maxSelections">,
+  picked: number,
+): string {
+  if (counts.minSelections <= 0) return t("choice.discard.any");
+  if (picked < counts.minSelections) return tPlural("handPick.left", counts.minSelections - picked);
+  return picked < counts.maxSelections ? t("choice.discard.more") : t("handPick.ready");
+}
+
 /** True when `node`, anywhere in an ability's effect tree, is a `setActiveVillain` that reads the answer bound to `slot`. */
 function setsActiveVillainFrom(node: unknown, slot: string): boolean {
   if (Array.isArray(node)) return node.some((child) => setsActiveVillainFrom(child, slot));
