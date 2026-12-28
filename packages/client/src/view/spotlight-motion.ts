@@ -17,10 +17,14 @@ const meeting = (name: AnimationSound, moment: number): VillainCue => ({
   at: Math.max(0, moment - animationSoundCueMs(name)),
 });
 
-export function boostSpotlightCues(timing: SpotlightTiming): readonly VillainCue[] {
+/** A quick press sends the card on before its pop: the number pops as it leaves. */
+export const boostPopAt = (timing: SpotlightTiming): number => Math.min(BOOST_POP_AT, spotlightLeaveAt(timing));
+
+/** `bonus`: the card adds something. No boost icons, or cancelled ones, make no bonus sound. */
+export function boostSpotlightCues(timing: SpotlightTiming, bonus = true): readonly VillainCue[] {
   return [
     meeting("card-flipped", BOOST_FACE_AT),
-    meeting("boost-bonus", BOOST_POP_AT),
+    ...(bonus ? [meeting("boost-bonus", boostPopAt(timing))] : []),
     meeting("card-discarded", spotlightLeaveAt(timing)),
   ];
 }

@@ -3,10 +3,13 @@ import { animationSoundCueMs, type AnimationSound } from "./animation-sounds.js"
 import {
   BOOST_FACE_AT,
   boostNumberPop,
+  BOOST_POP_AT,
+  boostPopAt,
   boostSpotlightCues,
   encounterSpotlightCues,
   playDueCues,
 } from "./spotlight-motion.js";
+import { spotlightLeaveAt } from "./boost-spotlight.js";
 
 describe("the card spotlights' sounds", () => {
   const cues = boostSpotlightCues({ holdMs: 2000, releaseMs: null });
@@ -17,6 +20,17 @@ describe("the card spotlights' sounds", () => {
     for (const elapsed of [0, BOOST_FACE_AT, BOOST_FACE_AT, 1000, 9000, 9000])
       playDueCues(cues, elapsed, sounded, (sound) => heard.push(sound));
     expect(heard).toEqual(["card-flipped", "boost-bonus", "card-discarded"]);
+  });
+
+  it("says no bonus for a card that adds nothing", () => {
+    const quiet = boostSpotlightCues({ holdMs: 2000, releaseMs: null }, false);
+    expect(quiet.map((cue) => cue.name)).toEqual(["card-flipped", "card-discarded"]);
+  });
+
+  it("pops no later than the card leaves after a quick press", () => {
+    const pressed = { holdMs: null, releaseMs: 100 };
+    expect(boostPopAt(pressed)).toBe(spotlightLeaveAt(pressed));
+    expect(boostPopAt({ holdMs: null, releaseMs: null })).toBe(BOOST_POP_AT);
   });
 
   it("meets the face with the flip, and says no discard while the card waits", () => {

@@ -21,7 +21,7 @@ import {
 } from "../view/boost-spotlight.js";
 import type { AnimationSound } from "../view/animation-sounds.js";
 import type { Rect } from "../view/layout.js";
-import { BOOST_POP_AT, boostNumberPop, boostSpotlightCues, playDueCues } from "../view/spotlight-motion.js";
+import { boostNumberPop, boostPopAt, boostSpotlightCues, playDueCues } from "../view/spotlight-motion.js";
 import { noteHoverCard } from "./card-hover-preview.js";
 import { cardSpotlightInspectable } from "../view/encounter-spotlight.js";
 import {
@@ -182,6 +182,7 @@ export function drawBoostSpotlight(scene: Phaser.Scene, draw: BoostSpotlightDraw
       badge
         .setPosition(at.x, at.y)
         .setScale(1 - 0.3 * f.fly)
+        .setAngle(0)
         .setAlpha(f.land === null ? 1 : 1 - f.land);
     } else {
       // Before it leaves (or with nowhere to go) the badge rides the card's corner as the card grows and fades.
@@ -193,10 +194,11 @@ export function drawBoostSpotlight(scene: Phaser.Scene, draw: BoostSpotlightDraw
         .setAlpha(f.side === "face" ? f.cardAlpha * Math.max(0, (f.turnScaleX - 0.7) / 0.3) : 0);
     }
     if (draw.motion) {
-      playDueCues(boostSpotlightCues(draw.timing), elapsed, draw.motion.sounded, draw.motion.play);
+      const cues = boostSpotlightCues(draw.timing, spotlight.amount !== "0");
+      playDueCues(cues, elapsed, draw.motion.sounded, draw.motion.play);
       // On a loose table the number pops on its own, a moment after the face.
       if (f.fly === null) {
-        const pop = boostNumberPop(elapsed - BOOST_POP_AT);
+        const pop = boostNumberPop(elapsed - boostPopAt(draw.timing));
         badge
           .setScale(f.cardScale * pop.scale)
           .setAngle(pop.angle)
