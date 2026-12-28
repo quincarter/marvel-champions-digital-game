@@ -71,6 +71,10 @@ export interface PlayerStage {
   readonly views: readonly Rect[];
   /** Poses the flight `elapsedMs` after it began; true once every card is in its place. */
   pose(elapsedMs: number, placeNow: (identityId: InstanceId) => Rect | null): boolean;
+  /** Whether every card's picture is in, or known to have none: a card set flying earlier would fly blank. */
+  artReady(): boolean;
+  /** Nothing of the cards yet: they wait for their pictures. */
+  wait(): void;
   /** The cards give way to the copies that fly home. */
   hideCards(): void;
 }
@@ -139,13 +143,20 @@ export function drawPlayerStage(scene: Phaser.Scene, input: PlayerStageDraw): Pl
   );
 
   const total = flightOutMs(players.length);
+  const keys = players.map((player) => art.request(scene, player.art));
   return {
     cards,
     views,
+    artReady: () => keys.every((key) => key === null || scene.textures.exists(key) || art.isMissing(key)),
+    wait() {
+      for (const { card } of drawn) if (card.box.active) card.box.setVisible(false);
+      for (const caption of captions) (caption as Phaser.GameObjects.Text).setAlpha?.(0);
+    },
     pose(elapsedMs, placeNow) {
       const done = input.still || elapsedMs >= total;
       drawn.forEach(({ card, to, from, identityId }, index) => {
         if (!card.box.active) return;
+        card.box.setVisible(true);
         const progress = done ? 1 : flightOutProgress(index, elapsedMs);
         if (!from) {
           card.box.setAlpha(progress);

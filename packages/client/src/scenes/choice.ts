@@ -314,6 +314,7 @@ import {
   playerPickDockCard,
   playerPickLayout,
   NARROW_CAPTION,
+  PICK_ART_WAIT_MS,
   playerPickNeed,
   playerPickOf,
   playerPickReturnOrder,
@@ -741,10 +742,15 @@ export class ChoiceOverlay extends Phaser.Scene {
           blocked: () => this.#motion.leaving || this.#covered(),
         }),
     });
+    const land = (): void => this.#landPlayers();
+    this.input.on("pointerdown", land);
+    this.input.keyboard?.on("keydown", land);
     const keepAway = (): void => this.#keepPlayersAway();
     this.game.events.on(Phaser.Core.Events.PRE_RENDER, keepAway);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.game.events.off(Phaser.Core.Events.PRE_RENDER, keepAway);
+      this.input.off("pointerdown", land);
+      this.input.keyboard?.off("keydown", land);
       setPeekBanner(null);
       setSceneBannerOnly(SCENES.choice, false);
       this.#boardScene()?.setDecisionLogCue(false);
@@ -2247,6 +2253,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     readonly key: string;
     /** Set when the cards are first in sight: until then they have not left (the villain phase may still cover this). */
     startedAt: number | null;
+    /** When they were first uncovered and waiting for their pictures. */
+    askedAt?: number;
     readonly from: ReadonlyMap<InstanceId, Rect | null>;
     stamped: readonly string[];
   } | null = null;
@@ -2307,6 +2315,8 @@ export class ChoiceOverlay extends Phaser.Scene {
       const from = seats.map(({ panel }) => [panel.instanceId, board.drawnCard(panel.instanceId).rect] as const);
       this.#playersFlight = { key, startedAt: null, from: new Map(from), stamped: this.#selected };
       this.#playersShown = null;
+    } else if (this.#playersFlight.stamped !== this.#selected) {
+      this.#landPlayers();
     }
     const flight = this.#playersFlight;
     this.#playersShown = inlineShownFor(this.#playersShown, key, Date.now());
@@ -2497,15 +2507,27 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (!players || !board || !flight || this.#motion.leaving) return;
     const placeNow = (id: InstanceId): Rect | null => board.drawnCard(id).rect;
     if (this.#covered()) return void players.stage.pose(0, placeNow);
-    flight.startedAt ??= this.time.now;
+    if (flight.startedAt === null) {
+      flight.askedAt ??= this.time.now;
+      if (!players.stage.artReady() && this.time.now - flight.askedAt < PICK_ART_WAIT_MS) return players.stage.wait();
+      flight.startedAt = this.time.now;
+    }
     this.#keepPlayersAway();
     players.stage.pose(this.time.now - flight.startedAt, placeNow);
+  }
+
+  /** A press while the cards are on their way lands them at once, and still does what it was pressed for. */
+  #landPlayers(): void {
+    const flight = this.#playersFlight;
+    if (flight && flight.startedAt !== null) flight.startedAt = -Infinity;
   }
 
   /** Runs after the table has drawn and before the screen is painted, so a table drawn again never shows one twice. */
   #keepPlayersAway(): void {
     const board = this.#boardScene();
     if (!this.#players || !board || this.#motion.leaving || this.#covered()) return;
+    // Not yet on their way: the table still draws them.
+    if (this.#playersFlight?.startedAt === null) return;
     this.#away.keep(
       board,
       this.#players.cards.map((card) => card.identityId),
