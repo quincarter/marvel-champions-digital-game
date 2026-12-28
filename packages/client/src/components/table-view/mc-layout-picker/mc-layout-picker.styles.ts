@@ -2,7 +2,7 @@ import { BaseStyles } from "@mc/ui";
 import { css } from "lit";
 
 /**
- * Tiles side by side; a fourth layout makes two rows of two where four would not fit. The picture's colors are the
+ * Tiles side by side, each with its sample picture; a fourth layout makes two rows of two where four would not fit. The picture's colors are the
  * tokens that stay put in dark mode, so a miniature looks the same on every ground. Narrow (its own width): one layout a
  * row, the miniature beside its words, so the sentence keeps a readable line.
  */
@@ -16,21 +16,21 @@ export const McLayoutPickerStyles = [
     .tiles {
       display: grid;
       /* A column a layout, none wider than a miniature needs: two on a wide sheet are not two posters. */
-      grid-template-columns: repeat(3, minmax(0, 200px));
+      grid-template-columns: repeat(3, minmax(0, 280px));
       gap: 12px;
       /* Room for the chosen tile's ring inside a scrolling parent's clip. */
       padding: 4px;
     }
     .tiles[data-count="1"] {
-      grid-template-columns: minmax(0, 200px);
+      grid-template-columns: minmax(0, 280px);
     }
     .tiles[data-count="2"],
     .tiles[data-count="4"] {
-      grid-template-columns: repeat(2, minmax(0, 200px));
+      grid-template-columns: repeat(2, minmax(0, 280px));
     }
     @container (min-width: 520px) {
       .tiles[data-count="4"] {
-        grid-template-columns: repeat(4, minmax(0, 200px));
+        grid-template-columns: repeat(4, minmax(0, 280px));
       }
     }
     mc-press-card {
@@ -44,10 +44,33 @@ export const McLayoutPickerStyles = [
       color: var(--mc-text-paper);
       box-shadow: 0 0 0 4px var(--mc-fill-red);
     }
-    svg {
+    /* The miniature, with the sample picture over it once that is in. */
+    .art {
+      display: block;
+      position: relative;
+      aspect-ratio: 120 / 76;
+    }
+    svg,
+    img {
+      position: absolute;
+      inset: 0;
       display: block;
       width: 100%;
-      height: auto;
+      height: 100%;
+    }
+    img {
+      object-fit: cover;
+      pointer-events: none;
+    }
+    /* A portrait screen shows the table as it stands there, which is twice as tall as it is wide. */
+    @media (orientation: portrait) {
+      @container (min-width: 500px) {
+        .art[data-pictured] {
+          aspect-ratio: 1 / 2;
+          max-height: 320px;
+          margin: 0 auto;
+        }
+      }
     }
     .ink {
       fill: var(--mc-fill-ink);
@@ -101,6 +124,10 @@ export const McLayoutPickerStyles = [
         align-items: center;
         gap: 10px;
         text-align: left;
+      }
+      /* No room to make a picture out: the miniature alone (a picture not drawn is not fetched). */
+      picture {
+        display: none;
       }
       .name {
         font-size: 19px;
