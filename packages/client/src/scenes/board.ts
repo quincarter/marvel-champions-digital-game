@@ -7397,6 +7397,7 @@ export class BoardScene extends Phaser.Scene {
     const live = appSession().store.state.game;
     if (!replay || !this.#layout?.looseCards || !live) {
       this.#steps.forget();
+      this.#villainRewinds = false;
       // A phase that closes on its own leaves its last step to play out (the press that skips one ends it itself).
       if (!this.#layout?.looseCards || !live) this.#motion.loose.endStep();
       return;

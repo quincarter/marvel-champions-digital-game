@@ -1151,6 +1151,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#revealTimer?.remove();
     this.#revealTimer = null;
     this.#revealed = totalBeatsOf(this.#walkthrough);
+    this.#movedTo = this.#revealed;
     this.#boardScene()?.rewindVillainReplay();
     this.#syncTiming();
     this.#draw();
