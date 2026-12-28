@@ -2,6 +2,7 @@ import type { GameEvent, GameState, InstanceId } from "@mc/engine";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BoardModel } from "../../../view/board-model.js";
 import type { BoardFrame } from "../context.js";
+import { frameSignature } from "../../../ui/idle-render.js";
 import { LooseMotion } from "./motion.js";
 
 const session = vi.hoisted(() => ({ reducedMotion: false }));
@@ -64,6 +65,17 @@ vi.mock("../../../view/board-model.js", () => ({
   faceOf: (state: GameState, id: InstanceId) => ({ kind: state.instances[id]?.facedownAs ? "back" : "front" }),
 }));
 
+/** Frames up to `ms` of the scene's time: one long step would only move the motion's clock by its cap. */
+function play(clock: { now: number }, motion: LooseMotion, ms: number): void {
+  if (motion.debug().at === 0) motion.tick();
+  while (clock.now + 16 < ms) {
+    clock.now += 16;
+    motion.tick();
+  }
+  clock.now = ms;
+  motion.tick();
+}
+
 describe("loose card motion on the scene's clock", () => {
   let clock: { now: number };
   let pointer: { isDown: boolean };
@@ -71,10 +83,7 @@ describe("loose card motion on the scene's clock", () => {
   let redraw: ReturnType<typeof vi.fn<() => void>>;
   let motion: LooseMotion;
   const land = (state: GameState = game) => motion.land(events, state, { frame, model: before, game: state });
-  const at = (ms: number) => {
-    clock.now = ms;
-    motion.tick();
-  };
+  const at = (ms: number) => play(clock, motion, ms);
 
   beforeEach(() => {
     session.reducedMotion = false;
@@ -86,7 +95,10 @@ describe("loose card motion on the scene's clock", () => {
     motion = new LooseMotion(scene as never, settle);
     motion.redraw = redraw;
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    motion.reset();
+    vi.unstubAllGlobals();
+  });
 
   it("holds the table until the hit, then draws it", () => {
     expect(land()).not.toBeNull();
@@ -96,6 +108,62 @@ describe("loose card motion on the scene's clock", () => {
     at(820);
     expect(motion.holding).toBe(false);
     expect(redraw).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts its clock on the first frame after the command, however long landing it took", () => {
+    land();
+    clock.now = 900;
+    motion.tick();
+    expect(motion.debug().at).toBe(0);
+    expect(motion.holding).toBe(true);
+  });
+
+  it("moves on by no more than a step in a long frame, so nothing is skipped", () => {
+    land();
+    motion.tick();
+    clock.now = 600;
+    motion.tick();
+    expect(motion.debug().at).toBe(50);
+    expect(motion.holding).toBe(true);
+  });
+
+  it("gives every cue once, in order, through long frames", () => {
+    const cues: number[] = [];
+    motion.onCue = (_name, when) => void cues.push(when);
+    const plan = land()!;
+    for (let now = 0; now <= 40_000; now += 400) {
+      clock.now = now;
+      motion.tick();
+    }
+    expect(cues).toEqual(plan.cues.map((cue) => cue.at));
+    expect(motion.running).toBe(false);
+  });
+
+  it("keeps a draw asked for during the motion until it is over, and lets every other through", () => {
+    expect(motion.defer()).toBe(false);
+    land();
+    expect(motion.defer(), "the draw that lands the command goes through").toBe(false);
+    motion.render(frame);
+    expect(motion.defer()).toBe(true);
+    motion.finish();
+    expect(motion.defer()).toBe(false);
+  });
+
+  it("has every frame drawn with no signature taken while it runs, and no longer once it is over", () => {
+    const walked = vi.fn(() => []);
+    const taken = () => frameSignature(walked, false);
+    land();
+    expect(taken()).toBeNull();
+    expect(walked).not.toHaveBeenCalled();
+    motion.finish();
+    expect(taken()).not.toBeNull();
+    land();
+    motion.reset();
+    expect(taken(), "after a shutdown mid-motion").not.toBeNull();
+    land();
+    at(3000);
+    expect(taken(), "after its own end").not.toBeNull();
+    expect(walked).toHaveBeenCalledTimes(3);
   });
 
   it("draws the table as it now stands when it is finished early, as for a hidden tab", () => {
@@ -291,14 +359,12 @@ describe("a second deck's card in flight", () => {
     const before = frameWith([["old", inPlay]]);
     motion.land(events, state, { frame: before, model: model(0), game: state });
     motion.render(before);
-    clock.now = 2;
-    motion.tick();
+    play(clock, motion, 2);
     expect(motion.holding).toBe(false);
     // The redraw the Board does on being let go: the new card is in play where the old one was.
     made.length = 0;
     motion.render(frameWith([["next", { ...inPlay, x: 700 }]]));
-    clock.now = 720;
-    motion.tick();
+    play(clock, motion, 720);
     const centers = made.filter((object) => object.state.visible && object.state.depth === 910);
     expect(centers.map((object) => object.state.x)).toContain(750);
   });
@@ -313,12 +379,10 @@ describe("a second deck's card in flight", () => {
       instances: { spell: { instanceId: "spell", cardId: "storm", home: { ...deck, name: "Invocation" } } },
     } as unknown as GameState;
     motion.land(events, cast, { frame: frameWith([]), model: model(0), game: cast });
-    clock.now = 1200;
-    motion.tick();
+    play(clock, motion, 1200);
     expect(motion.holding).toBe(false);
     expect(motion.heldModel(model(1)).separateDecks[0]!.discardCount).toBe(0);
-    clock.now = 1500;
-    motion.tick();
+    play(clock, motion, 1500);
     expect(motion.heldModel(model(1)).separateDecks[0]!.discardCount).toBe(1);
   });
 
@@ -380,8 +444,7 @@ describe("a second deck's card in flight", () => {
     motion.render(frame);
     const old = () => made.filter((object) => object.state.depth === 899 && object.state.visible).length;
     const at = (ms: number) => {
-      clock.now = ms;
-      motion.tick();
+      play(clock, motion, ms);
       return old();
     };
     expect(at(800)).toBe(1);

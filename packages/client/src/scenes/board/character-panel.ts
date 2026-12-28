@@ -23,7 +23,7 @@ import { cardRectInRow } from "../../view/card-hover.js";
 import { footStripLayout, FOOT_STRIP_HEIGHT } from "../../view/foot-strip-layout.js";
 import { consequentialMarks, retaliateBadge } from "../../view/combat-badges.js";
 import { activeKeywordTag, inactiveKeywordNote, stripKeepsStats, tagCapacity } from "../../view/keyword-tags.js";
-import { countTween } from "../../ui/bound-tween.js";
+import { countTween, ownTween } from "../../ui/bound-tween.js";
 import type Phaser from "phaser";
 import type { InstanceId, PlayerId } from "@mc/engine";
 import { drawArt, type ArtFit } from "../../art/card-art.js";
@@ -1510,6 +1510,7 @@ export function drawStatusClearFlash(scene: Phaser.Scene, rect: Rect, flash: Sta
     onUpdate: () => paint(strengthAt(state.progress)),
     onComplete: () => g.destroy(),
   });
+  ownTween(tween, g);
   // The board redraws often and destroys `g` each time: stop this tween with it, so redraws never pile tweens up.
   g.once("destroy", () => tween.remove());
 }
