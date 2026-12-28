@@ -45,7 +45,12 @@ import { POOL_CARDS } from "../content/pool.js";
 import { gameScenarios } from "../content/game-deps.js";
 import { gameDeps, gameCardsById } from "../content/game-deps.js";
 import { lossCalloutsFrom } from "../view/loss-callout.js";
-import { attackBarTagsOf } from "../view/attack-bar-tag.js";
+import { attackBarTagOf, attackBarTagsOf } from "../view/attack-bar-tag.js";
+import { REFUSAL, refusalWords } from "../view/card-refusal.js";
+import type { IllegalReason } from "../view/highlights.js";
+import { cardName } from "../view/names-shown.js";
+import { handTagWord } from "../view/hand-reason.js";
+import { drawRefusalNote } from "./board/refusal-note.js";
 import type { AbilityId } from "@mc/content";
 import type { CardId } from "@mc/content";
 import {
@@ -344,7 +349,7 @@ import {
 import type { GuideStripContent } from "../ui/guide-strip.js";
 import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
 import type { LessonObservation } from "../view/lesson-model.js";
-import { drawHand, HandScroll } from "./board/hand.js";
+import { drawHand, HandScroll, shortReason } from "./board/hand.js";
 import { drawHeldHand, type HeldHandDrawn } from "./setup-table/held-hand.js";
 import type { RowDrag } from "../view/hand-scroll.js";
 import { StackState, hostOfGroup, villainPlaceOf } from "../view/stack-state.js";
@@ -732,6 +737,7 @@ export class BoardScene extends Phaser.Scene {
   #toView: readonly InstanceId[] = [];
   /** A card's motion that ended the game has landed, and Game Over is on its way. */
   #toGameOver = false;
+  #refusal: { id: InstanceId; name: string; words: string; at: number; version: number } | null = null;
   /** Whether the last draw was of a table the villain phase was holding back. */
   #drawnHeld = false;
   #revealing = false;
@@ -746,6 +752,7 @@ export class BoardScene extends Phaser.Scene {
     smallScreen: () => this.#layout?.smallScreen ?? false,
     redraw: () => this.#draw(),
     inspect: (id) => this.#inspect(id),
+    refused: (id, reason) => this.#refuse(id, reason),
     inputBlocked: () => this.#inputBlocked(),
     cardActivate: (id) => this.#frame.cardActivate.get(id),
     basicDrawn: (action) =>
@@ -2791,6 +2798,35 @@ export class BoardScene extends Phaser.Scene {
     return roles;
   }
 
+  /** A hand card pressed that cannot be played: on a table of loose cards it hops and the reason shows. */
+  #refuse(id: InstanceId, reason: IllegalReason): void {
+    const game = tableGame(appSession().store.state.game);
+    const model = this.#model;
+    if (!this.#layout?.looseCards || !game || !model) return;
+    const tag = shortReason(reason, null);
+    const bars = this.#attackBarTags(model).get(id);
+    const barredBy = bars ? attackBarTagOf(game, gameDeps(), model.perspectiveId, id, reason) : null;
+    const words = refusalWords(reason.message, tag && handTagWord(tag), barredBy);
+    const refusal = { id, name: cardName(game, id), words, at: this.time.now, version: this.#version };
+    this.#refusal = refusal;
+    this.time.delayedCall(REFUSAL.noteMs, () => this.#endRefusal(refusal));
+    this.#draw();
+  }
+
+  #endRefusal(refusal: unknown): void {
+    if (this.#refusal !== refusal) return;
+    this.#refusal = null;
+    this.#draw();
+  }
+
+  /** Gone once the game has moved on. */
+  #drawRefusal(layout: BoardLayout): void {
+    const refusal = this.#refusal;
+    if (!refusal) return;
+    if (refusal.version !== this.#version || !layout.looseCards) this.#refusal = null;
+    else drawRefusalNote(this, layout, refusal, () => this.#endRefusal(refusal));
+  }
+
   /** What bars each "no target" attack event in hand, by card name (`view/attack-bar-tag.ts`, issue #1241). */
   #attackBarTags(model: BoardModel): ReadonlyMap<InstanceId, string> {
     const game = tableGame(appSession().store.state.game);
@@ -3348,6 +3384,10 @@ export class BoardScene extends Phaser.Scene {
       },
       inspect: (id, siblings) => this.#inspect(id, siblings),
       opensTeammate: (open) => void this.#swap.peek(open),
+      hopOf: (id) =>
+        this.#refusal?.id === id && !prefersLessMotion(appSession().settings.reducedMotion)
+          ? this.time.now - this.#refusal.at
+          : null,
       openPile: (name, ids) => this.#openPile(name, ids),
       openScenarioArea: (name) => this.#openScenarioArea(name),
       deckLeftTabs: () => deckLeftTabsOf(appSession().settings),
@@ -3897,6 +3937,7 @@ export class BoardScene extends Phaser.Scene {
       // One that was up goes back to its own scene, which may only have to wait for the log to shut.
       this.#askRefused = askWasShown ? null : unasked.key;
     }
+    this.#drawRefusal(layout);
     this.#offerPlaySheet();
     this.#swap.drawn(this.#frame.hitRects);
     if (askWasShown) unasked?.lost();

@@ -6632,6 +6632,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "villainPhase.seat.defending": "DEFIENDE",
   "villainPhase.seat.ready": "PREPARADO",
   "board.otherHeroes": "otros héroes",
+  "board.refusal.close": "Cerrar",
   "board.seatView": "Ver",
   "board.seatBack": "Atrás",
   "seatPeek.viewTable": "Ver mesa",

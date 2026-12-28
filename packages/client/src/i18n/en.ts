@@ -6539,6 +6539,7 @@ export const en = {
   "villainPhase.seat.defending": "DEFENDING",
   "villainPhase.seat.ready": "READY",
   "board.otherHeroes": "other heroes",
+  "board.refusal.close": "Close",
   "board.seatView": "View",
   "board.seatBack": "Back",
   "seatPeek.viewTable": "View table",

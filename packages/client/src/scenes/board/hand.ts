@@ -6,6 +6,7 @@
 import { drawHandResources } from "./hand-resources.js";
 import { countChipText } from "../../view/gift-count.js";
 import { handTagWord, noTargetTag, unpayableTag, type HandTag } from "../../view/hand-reason.js";
+import { hopCard } from "./refusal-note.js";
 import { teamUpTagFor, type TeamUpRole } from "../../view/team-up-model.js";
 import type Phaser from "phaser";
 import type { ResourceIconType } from "@mc/content";
@@ -1193,6 +1194,8 @@ function drawHandCard(
   glow = false,
 ): void {
   const { scene } = ctx;
+  const firstDrawn = scene.children.list.length;
+  const hop = ctx.hopOf?.(card.instanceId) ?? null;
   const seen = Math.min(slot.width, shown?.seen ?? slot.width);
   const { spent, subject, alpha } = paintHandSlot(ctx, slot, card, payment, discard, glow);
   const source = payment ? wayOf(payment.sources, card.instanceId) : undefined;
@@ -1346,6 +1349,7 @@ function drawHandCard(
     onHover,
     clip ?? undefined,
   );
+  if (hop !== null) hopCard(scene, firstDrawn, hop);
 }
 
 /** The card the mouse is over while it carries the "on top" note, so a redraw under the mouse keeps the note open. */
@@ -1565,7 +1569,7 @@ function villainTagGround(kind: VillainHandTagKind): number {
  * The engine's reason as a tag that fits on a card corner. The full sentence
  * stays available — this only picks the short form of a code the engine gave.
  */
-function shortReason(reason: IllegalReason, role: TeamUpRole | null): HandTag | null {
+export function shortReason(reason: IllegalReason, role: TeamUpRole | null): HandTag | null {
   if (isDefenseBarMessage(reason.message)) return DEFENSE_LOCKOUT_TAG;
   switch (reason.code) {
     case "wrong_form":
