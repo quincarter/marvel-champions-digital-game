@@ -1,19 +1,30 @@
 /**
- * The schemes of a table of picture tiles: the main scheme wide, the side schemes in a row under it, small enough that
- * four stand on a phone, or after it in the same row (`across`). More than fit fold into a stack, or a row that scrolls
- * while one of them is to be picked. The scenario's own strip keeps its place at the foot, or at the row's end.
+ * The schemes of a table of picture tiles: the main scheme wide, and the side schemes as a group under it, or after it
+ * in the same row (`across`). The scenario's own strip keeps its place at the foot, or at the row's end.
  */
 
-import type { BoardModel, SchemePanel } from "../../../../view/board-model.js";
-import { CARD_ASPECT, type Rect } from "../../../../view/layout.js";
+import { tPlural } from "../../../../i18n/translate.js";
+import type { BoardModel } from "../../../../view/board-model.js";
+import {
+  broadStack,
+  GROUP_GAP,
+  layGroup,
+  lieOfRects,
+  SCHEME_ASPECT,
+  type GroupLie,
+  type GroupShape,
+} from "../../../../view/card-group.js";
+import type { Rect } from "../../../../view/layout.js";
+import { stripItems } from "../../../../view/loose-strip-items.js";
 import { placeStrip, stripAtEnd } from "../../../../view/scenario-strip.js";
 import { schemeTiles } from "../../../../view/tile-rows.js";
 import type { BoardDrawContext } from "../../context.js";
-import { drawStripAcross } from "../../schemes.js";
+import { slidesAs } from "../../slide-tag.js";
+import { drawCardGroup } from "../card-group.js";
+import { schemeItem } from "../group-items.js";
 import { drawScenarioStrip, foldedChips } from "../scenario-strip.js";
 import { paintSchemeTile, paintWholeScheme } from "../scheme-tile.js";
-import { drawOpened, drawStack } from "../stacks.js";
-import { stripItems } from "../../../../view/loose-strip-items.js";
+import { HEADING } from "../stacks.js";
 
 export function drawTileSchemes(
   ctx: BoardDrawContext,
@@ -38,36 +49,79 @@ export function drawTileSchemes(
   drawScenarioStrip(ctx, place.strip, strip, place.folded);
 }
 
+/**
+ * The side schemes as a group (`../card-group.ts`) beside or under the main scheme: a stack once they do not all stand
+ * side by side, fanned in the table's opened row while it is out.
+ */
 function drawTiles(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across: boolean): void {
   const mains = [model.mainScheme, ...model.extraMainSchemes];
   const sides = model.sideSchemes;
-  const open = ctx.opened?.group === "schemes";
-  if (open)
-    drawOpened(
-      ctx,
-      "schemes",
-      sides.map((scheme) => ({
-        id: scheme.instanceId,
-        paint: (at, box, shown) => paintWholeScheme(at, box, scheme, shown),
-      })),
-      1 / CARD_ASPECT,
-    );
-  const layout = schemeTiles(rect, mains.length, open ? 0 : sides.length, across);
-  const strip = (area: Rect, schemes: readonly SchemePanel[], slots: readonly Rect[]): void =>
-    drawStripAcross(ctx, area, schemes, slots, (rowCtx, at, index) => paintSchemeTile(rowCtx, at, schemes[index]!), {
-      x: area.x - 4,
-      y: area.y - 4,
-      width: area.width + 8,
-      height: area.height + 8,
-    });
-  if (layout.together) return strip(rect, open ? mains : [...mains, ...sides], layout.together.slots);
-  mains.forEach((scheme, index) => paintSchemeTile(ctx, layout.mains.slots[index]!, scheme));
-  if (open || sides.length === 0) return;
-  const cards = sides.map((scheme) => ({
-    id: scheme.instanceId,
-    paint: (stackCtx: BoardDrawContext, at: Rect) => paintSchemeTile(stackCtx, at, scheme),
-  }));
-  const stack = { group: "schemes", kind: "numbered", tiles: layout.sides } as const;
-  if (ctx.controller.selection.kind === "idle" && drawStack(ctx, layout.sideArea, cards, stack)) return;
-  strip(layout.sideArea, sides, layout.sides.slots);
+  const out = ctx.opened?.group === "schemes" ? ctx.opened.rect : null;
+  const layout = schemeTiles(rect, mains.length, out ? 0 : sides.length, across);
+  const together = out ? undefined : layout.together;
+  mains.forEach((scheme, index) => {
+    const from = ctx.scene.children?.list.length ?? 0;
+    paintSchemeTile(ctx, (together ?? layout.mains).slots[index]!, scheme);
+    slidesAs(ctx.scene, from, scheme.instanceId);
+  });
+  if (sides.length === 0) return;
+  let area = layout.sideArea;
+  if (together) {
+    const after = together.slots[mains.length - 1]!;
+    const x = after.x + after.width + GROUP_GAP;
+    area = { x, y: rect.y, width: rect.x + rect.width - x, height: rect.height };
+  }
+  const place = out ?? area;
+  const words = tPlural("board.group.sideSchemes", sides.length);
+  // Fanned out, each is its printed card wherever one is wide enough to be told apart.
+  const items = sides.map((scheme) => {
+    const item = schemeItem(scheme);
+    if (!out) return item;
+    return {
+      ...item,
+      whole: (at: BoardDrawContext, box: Rect, shown: Rect) =>
+        box.width >= WHOLE_FROM ? paintWholeScheme(at, box, scheme, shown) : item.tile(at, box, shown),
+    };
+  });
+  drawCardGroup(ctx, items, {
+    group: "schemes",
+    area: place,
+    aspect: SCHEME_ASPECT,
+    numbered: true,
+    readable: OPEN_READ,
+    broad: true,
+    stays: true,
+    // Too low for a heading over the cards: it is read upward beside them.
+    heading: { words, beside: !out && place.height < HEADING + LOWEST_TILE },
+    sheet: () =>
+      ctx.openPile(
+        words,
+        sides.map((scheme) => scheme.instanceId),
+      ),
+    lie: (at, front) => sideLie(at, sides.length, front),
+  });
 }
+
+/** Side by side while each tile is wide enough, else a stack; small tiles where not even that has room. */
+function sideLie(area: Rect, count: number, front: number): GroupLie {
+  const shape: GroupShape = { count, front, aspect: SCHEME_ASPECT, numbered: true, readable: OPEN_READ, opened: false };
+  const width = Math.floor((area.width - GROUP_GAP * (count - 1)) / count);
+  if (width >= SIDE_LEAST || count === 1) {
+    const each = Math.floor(Math.min(width, area.height * SIDE_WIDEST));
+    const slots = Array.from({ length: count }, (_unused, at) => ({
+      ...area,
+      x: area.x + at * (each + GROUP_GAP),
+      width: each,
+    }));
+    return lieOfRects({ whole: false, slots });
+  }
+  return broadStack(area, shape) ?? layGroup(area, shape);
+}
+
+/** A scheme's tile side by side from this width, and how wide one grows for its height. */
+const SIDE_LEAST = 72;
+const SIDE_WIDEST = 2.6;
+/** Opened, they overlap rather than lie narrower than this. */
+const OPEN_READ = 120;
+const LOWEST_TILE = 40;
+const WHOLE_FROM = 110;

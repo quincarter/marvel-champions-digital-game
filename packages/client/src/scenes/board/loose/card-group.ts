@@ -58,7 +58,11 @@ export interface GroupPlace {
   /** `GroupShape.rowShare`. */
   readonly rowShare?: number | undefined;
   /** Laid some other way while it is not open. */
-  readonly lie?: (area: Rect) => GroupLie;
+  readonly lie?: (area: Rect, front: number) => GroupLie;
+  /** `GroupShape.broad`. */
+  readonly broad?: boolean;
+  /** Where its cards lie whole or side by side, a press reads one and a question leaves them there. */
+  readonly stays?: boolean;
 }
 
 /** A whole card narrower than this on a tablet is pressed to fan its group out, not to read it. */
@@ -94,20 +98,20 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
     opened,
     stacked: place.stacked === true,
     rowShare: place.rowShare,
+    broad: place.broad === true,
   };
+  const laid = (front: number): GroupLie =>
+    !opened && place.lie ? place.lie(area, front) : layGroup(area, { ...shape, front });
   let front = 0;
-  let lie = !opened && place.lie ? place.lie(area) : layGroup(area, { ...shape, front });
+  let lie = laid(front);
   if (lie.mode === "stack" || lie.mode === "fan") {
     front = stacks.frontOf(group, ids, ctx.focusedAmong(ids));
-    lie = layGroup(area, { ...shape, front });
+    lie = laid(front);
   }
   const covers = lie.mode === "stack" || lie.mode === "fan";
-  const canOpen = !opened && items.length > 1 && ctx.cardGroups?.opens === true;
-  stacks.lies(
-    group,
-    ids,
-    lie.cards.some((card) => card.look !== "whole"),
-  );
+  const stays = place.stays === true && !opened && !covers && lie.mode !== "small";
+  const canOpen = !opened && !stays && items.length > 1 && ctx.cardGroups?.opens === true;
+  stacks.lies(group, ids, !stays && lie.cards.some((card) => card.look !== "whole"));
   const drag = covers ? thumbDrag(ctx, group, ids, front) : undefined;
   const { scene } = ctx;
   if (drag) {
@@ -176,12 +180,12 @@ function drawCard(
     item[look](cardCtx, rect, shown);
     if (item.held) drawHeld(cardCtx, item, rect, shown, look);
   });
-  // A card that was whole goes on looking so while it slides under its neighbor.
+  // A card that was whole, or in front, goes on looking so while it slides under its neighbor.
   const was = motion.looks(id, look);
-  const ghosted = was === "whole" && look !== "whole";
+  const ghosted = was !== undefined && was !== look && (was === "whole" || look === "strip");
   const ghost =
     ghosted && motion.willMove(stacks.version, lessMotion())
-      ? boxed(() => item.whole(unpressed(), card.card, card.card))
+      ? boxed(() => item[was](unpressed(), card.card, card.card))
       : undefined;
   if (ghost) {
     ghost.setPosition(0, 0);

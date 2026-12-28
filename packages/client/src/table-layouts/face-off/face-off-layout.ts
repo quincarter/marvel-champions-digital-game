@@ -28,6 +28,7 @@ import { enterFaceOff } from "./face-off-entrance.js";
 import { drawFaceOffField } from "./face-off-field.js";
 import { setFaceOffField } from "./face-off-setting.js";
 import { smallZones } from "./phone-zones.js";
+import { withSmallGroups } from "../small-groups.js";
 
 const clamp = (low: number, value: number, high: number): number => Math.round(Math.min(high, Math.max(low, value)));
 
@@ -73,7 +74,8 @@ export const faceOffLayout: TableLayout = {
       case "phoneLandscape":
         return smallZones(input);
       case "tabletPortrait":
-        return uprightZones(input);
+        // The card groups of a phone, with a tablet's room.
+        return withSmallGroups(uprightZones(input), input, ["me", "villain"]);
       default:
         return input.area.width < FACING_MIN_WIDTH ? uprightZones(input) : facingZones(input);
     }

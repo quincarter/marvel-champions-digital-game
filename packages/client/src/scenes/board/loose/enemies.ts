@@ -149,7 +149,7 @@ function drawGroupedVillain(ctx: BoardDrawContext, card: Rect, active: Character
 }
 
 /** What is attached to `host`, fanned out in `area`. */
-function drawAttachedFan(ctx: BoardDrawContext, area: Rect, host: CharacterPanel, over: Rect = area): void {
+export function drawAttachedFan(ctx: BoardDrawContext, area: Rect, host: CharacterPanel, over: Rect = area): void {
   const words = t("board.side.attachedTo", { name: host.name });
   const items = host.attachments.map((each) => attachmentItem(each, host.instanceId));
   drawCardGroup(ctx, items, {
@@ -222,7 +222,7 @@ const MINION_READ = 96;
 const ATTACHED_READ = 76;
 
 /** What `minion` hits for; a dash or an X counts for nothing. */
-const attackOf = (minion: CharacterPanel): number =>
+export const attackOf = (minion: CharacterPanel): number =>
   Number(minion.stats.find((stat) => stat.label === "ATK")?.value) || 0;
 
 function drawAttached(ctx: BoardDrawContext, { caption, cards }: AttachedBlock, host: CharacterPanel): void {

@@ -773,9 +773,7 @@ export class BoardScene extends Phaser.Scene {
     stepPlayAreaOrder: () => this.#stepPlayAreaOrder(),
     playGroupStops: () =>
       PLAY_GROUPS.filter((group) => this.#frame.focusRects.has(focusKey({ kind: "playGroup", group }))),
-    // A heading's group opens in place where the table has room. "All" has the allies' stop, and always the sheet.
-    openPlaySheet: (group) =>
-      this.#layout?.opensGroups && group !== "ally" ? this.#stacks.toggle(group) : this.#openPlaySheet(group, true),
+    openPlaySheet: (group) => this.#openPlaySheet(group, true),
     promptStops: () => [...this.#frame.focusRects.keys()].filter((key) => key.startsWith("prompt:")).length,
     pressPrompt: (index) => this.#pressPrompt(index),
     shareWatchLink: () => this.#shareWatchLink(),
@@ -3110,7 +3108,6 @@ export class BoardScene extends Phaser.Scene {
     if (!live) return;
     this.#viewHeldChange(hold);
     this.#swap.redrawn();
-    this.#stacks.drawing();
     groupMotionOf(this.#stacks).drawing();
     // The table's chrome says the phase the rail is on, not the one the engine has already reached.
     // Until a moving card hits, loose cards keep showing the table it set out from.
@@ -3223,8 +3220,9 @@ export class BoardScene extends Phaser.Scene {
       this.#tableScroll = this.#scrollUnderPanel;
       this.#scrollUnderPanel = null;
     }
-    // Too few cards left to fan out, or a villain phase in its place: it is folded, and stays so after.
-    if (atRest.cardGroups && (!openGroup || !atRest.cardGroups.opens)) this.#stacks.fold();
+    // Too few cards left to fan out, a villain phase in its place, or a table that fans nothing (the window turned or
+    // resized): it is folded, and stays so after.
+    if (!openGroup || !atRest.cardGroups?.opens) this.#stacks.fold();
     const layout = scrollLayout(atRest, this.#tableScroll);
     this.#tableScroll = layout.scrollY;
     const scrolling = layout.maxScroll > 0;
@@ -3293,7 +3291,6 @@ export class BoardScene extends Phaser.Scene {
       formFan: { open: this.#formFanOpen, t: this.#formFanT, setOpen: (open) => this.#setFormFan(open) },
       stepPlayAreaOrder: () => this.#stepPlayAreaOrder(),
       ...(layout.cardGroups ? { cardGroups: layout.cardGroups } : {}),
-      ...(layout.opensGroups ? { toggleGroup: (group: StackGroup) => this.#stacks.toggle(group) } : {}),
       ...(layout.opened ? { opened: layout.opened } : {}),
       ...(layout.minions ? { minions: layout.minions } : {}),
       ...(layout.looseCards ? { openPlaySheet: (group: PlayGroup) => this.#openPlaySheet(group) } : {}),
@@ -6615,8 +6612,7 @@ export class BoardScene extends Phaser.Scene {
 
   /** A group of cards is out on the table, for Escape to fold. */
   #groupOut(): boolean {
-    const { opened, minions, cardGroups } = this.#layout ?? {};
-    return opened !== undefined || ((!!minions || !!cardGroups) && this.#stacks.opened !== null);
+    return !!this.#layout?.cardGroups && this.#stacks.opened !== null;
   }
 
   /** The cards on the table the game asks to choose among, or null. */

@@ -17,6 +17,7 @@ import { rectHull } from "../../view/rect-hull.js";
 import type { StackGroup } from "../../view/stack-state.js";
 import { overReplay } from "../over-replay.js";
 import type { PlacedZones, PlaceInput } from "../table-layout.js";
+import { withSmallGroups } from "../small-groups.js";
 import { PHONE, uprightRows, type UprightMetrics } from "./phone-zones.js";
 
 interface Spacing {
@@ -43,10 +44,6 @@ const UPRIGHT_TABLET: UprightMetrics = {
   heroShare: 0.27,
   rows: [1.15, 1.05, 1.2, 1.1],
 };
-/** While a group is open the hand draws down, on a tablet held upright. */
-const OPEN_HAND = 128;
-/** An opened group's row, its heading included: a share of the screen's height, and less for cards lying sideways. */
-const OPEN_ROW = { upright: 0.245, lying: 0.76, min: 176, max: 300 } as const;
 /**
  * How the villain's mat shares its width out: the schemes' part of it at rest, and while one of its groups is fanned
  * out where it lies. What is attached to the villain fans out in his own part, `beside` his card.
@@ -235,9 +232,10 @@ export const wideZones = overReplay(wideRows);
 
 /**
  * A tablet held upright: each mat as wide as the screen, two rows of tiles on each as on a phone, the hand over the
- * buttons. A group opened out takes a row of its own under its old one (`uprightRows`).
+ * buttons. Its card groups are the small table's (`../small-groups.ts`).
  */
-const tallRows = ({ formFactor, area, viewport, options }: PlaceInput): PlacedZones => {
+const tallRows = (input: PlaceInput): PlacedZones => {
+  const { formFactor, area, viewport, options } = input;
   const { between } = UPRIGHT_TABLET;
   const scale = scaleOf(options);
   const chrome: Rect = { ...viewport, height: CHROME_HEIGHT[formFactor] + (options.chromeExtra ?? 0) };
@@ -246,9 +244,7 @@ const tallRows = ({ formFactor, area, viewport, options }: PlaceInput): PlacedZo
   // Neither has a replay: its strip has the foot, and the hero's own card carries the numbers.
   const barHeight = options.replayBar || options.replay ? 0 : 84;
   const baseHand = Math.min(260, Math.max(150, Math.round(area.height * 0.17)));
-  const open = opens(options) ? (options.openGroup ?? null) : null;
-  const fullHand = scaledHand(baseHand, scale, area.height, 0.3);
-  const handHeight = open ? Math.min(fullHand, OPEN_HAND) : fullHand;
+  const handHeight = scaledHand(baseHand, scale, area.height, 0.3);
   const basicsWidth = Math.round(area.width * 0.55);
   const basics: Rect = { x: area.x, y: bottom - barHeight, width: basicsWidth, height: barHeight };
   const actionBar: Rect = { ...basics, x: area.x + basicsWidth, width: area.width - basicsWidth };
@@ -257,18 +253,11 @@ const tallRows = ({ formFactor, area, viewport, options }: PlaceInput): PlacedZo
   const windowTop = chrome.y + chrome.height + (options.replayBar ?? 0);
   const tableWindow: Rect = { x: area.x, y: windowTop, width: area.width, height: hand.y - windowTop };
   const top = windowTop + between / 2;
-  const underHand = open ? Math.min(baseHand, OPEN_HAND) : baseHand;
-  const fits = Math.round((actionBar.y - underHand - top - between / 2) * scale);
+  const fits = Math.round((actionBar.y - baseHand - top - between / 2) * scale);
   // The short dock, opened or not, leaves the whole table on screen; only a fully grown one makes it scroll.
   const tableHeight = (options.villainFoot ?? 0) > VILLAIN_OPEN_DOCK ? Math.max(DOCKED_TABLE_FLOOR, fits) : fits;
-  const openRow = open
-    ? Math.round(
-        clamp(viewport.height * OPEN_ROW.upright, OPEN_ROW.min, OPEN_ROW.max) * (open.sideways ? OPEN_ROW.lying : 1),
-      )
-    : 0;
-
-  return {
-    ...uprightRows(UPRIGHT_TABLET, open, openRow, {
+  const placed: PlacedZones = {
+    ...uprightRows(UPRIGHT_TABLET, {
       top,
       height: tableHeight,
       area,
@@ -279,13 +268,12 @@ const tallRows = ({ formFactor, area, viewport, options }: PlaceInput): PlacedZo
     tableWindow,
     contentHeight: top + tableHeight + between / 2 - windowTop,
     looseCards: true,
-    pictureTiles: true,
-    ...(opens(options) ? { opensGroups: true } : {}),
     ...(options.replay ? {} : { basics }),
     // Held upright the corner is one row of buttons, so the box takes the whole row under the hand, where it lies
     // over no card (`view/prompt-box-layout.ts` sets a short wide box's words beside its buttons).
     ...(options.replay || options.replayBar ? {} : { prompt: { ...basics, width: area.width } }),
   };
+  return withSmallGroups(placed, input);
 };
 
 export const tallZones = overReplay(tallRows);
@@ -299,7 +287,7 @@ function matUnder(zones: readonly (Rect | null)[], pad: number): Rect | null {
 }
 
 /** The two mats under the cards as they lie now, scrolled with them. Null while an open log covers the table. */
-export function matRects({ formFactor, viewport, zones, compactPlayerRow, opened }: BoardLayout): {
+export function matRects({ formFactor, viewport, zones, compactPlayerRow }: BoardLayout): {
   readonly villain: Rect | null;
   readonly hero: Rect | null;
 } {
@@ -307,15 +295,8 @@ export function matRects({ formFactor, viewport, zones, compactPlayerRow, opened
   const { pad } = phone ? PHONE : formFactor === "desktop" ? WIDE : TABLET;
   // The other heroes' tags lie on the player's mat where it is as wide as their row.
   const upright = phone || formFactor === "tabletPortrait";
-  const villains = opened?.group === "schemes" || opened?.group === "enemies";
   return {
-    villain: matUnder(
-      [zones.threat, zones.villain, zones.enemies, zones.encounter, villains ? opened.rect : null],
-      pad,
-    ),
-    hero: matUnder(
-      [zones.me, zones.playArea, zones.myPiles, upright ? zones.team : null, opened && !villains ? opened.rect : null],
-      compactPlayerRow ? 4 : pad,
-    ),
+    villain: matUnder([zones.threat, zones.villain, zones.enemies, zones.encounter], pad),
+    hero: matUnder([zones.me, zones.playArea, zones.myPiles, upright ? zones.team : null], compactPlayerRow ? 4 : pad),
   };
 }

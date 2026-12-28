@@ -1,41 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Rect } from "./layout.js";
-import { backToFront, closedStack, everyTile, openFan, Thumb, THUMB_STEP } from "./stack-fan.js";
+import { everyTile, openFan, Thumb, THUMB_STEP } from "./stack-fan.js";
 
 const area: Rect = { x: 13, y: 200, width: 230, height: 110 };
 const right = (rect: Rect): number => rect.x + rect.width;
-
-describe("closedStack", () => {
-  it("fills its place with a part of every card, side by side, whichever is in front", () => {
-    for (const kind of ["plain", "numbered", "attached"] as const)
-      for (const count of [2, 3, 4])
-        for (let front = 0; front < count; front++) {
-          const cards = closedStack(area, count, front, kind)!;
-          expect(cards.map((card) => card.front).indexOf(true)).toBe(front);
-          expect(cards[0]!.shown.x).toBe(area.x);
-          cards.slice(1).forEach((card, at) => expect(card.shown.x).toBe(right(cards[at]!.shown)));
-          expect(right(cards.at(-1)!.shown)).toBe(right(area));
-        }
-  });
-
-  it("shows the cards nearest the front one where a strip each has no room", () => {
-    const place = { ...area, width: 100 };
-    const seen = [0, 6, 12].map((front) => closedStack(place, 13, front, "plain")!.map((card) => card.index));
-    expect(seen).toEqual([
-      [0, 1, 2, 3, 4, 5],
-      [4, 5, 6, 7, 8, 9],
-      [7, 8, 9, 10, 11, 12],
-    ]);
-    const last = closedStack(place, 13, 12, "plain")!.at(-1)!;
-    expect(last.front).toBe(true);
-    expect(right(last.rect)).toBe(right(place));
-  });
-
-  it("is no stack where a card's number would be out of sight", () => {
-    expect(closedStack({ ...area, width: 78 + 42 * 4 }, 5, 0, "numbered")).toHaveLength(5);
-    expect(closedStack({ ...area, width: 78 + 42 * 4 - 1 }, 5, 0, "numbered")).toBeNull();
-  });
-});
 
 it("keeps every card of a group in sight where no stack fits", () => {
   const place: Rect = { x: 200, y: 400, width: 190, height: 150 };
@@ -113,10 +81,6 @@ describe("openFan", () => {
     expect(over).toBeGreaterThan(0);
     expect(cards[1]!.rect.x - cards[0]!.rect.x).toBe(48);
   });
-});
-
-it("draws the front card over the rest, and those nearer it over those farther off", () => {
-  expect(backToFront(5, 1)).toEqual([4, 3, 0, 2, 1]);
 });
 
 describe("thumbing through a closed stack", () => {

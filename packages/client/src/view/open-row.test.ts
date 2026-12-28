@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { rectsOverlap, type Rect } from "./layout.js";
+import { insertOpenRow, MAIN_BAR } from "./open-row.js";
+
+/** A phone's upright table: the two faces, the schemes across it, and two columns under them. */
+const zones: Record<string, Rect | null> = {
+  me: { x: 0, y: 40, width: 205, height: 190 },
+  villain: { x: 207, y: 40, width: 205, height: 190 },
+  threat: { x: 6, y: 262, width: 400, height: 84 },
+  playArea: { x: 6, y: 352, width: 197, height: 388 },
+  myPiles: { x: 6, y: 690, width: 102, height: 50 },
+  enemies: { x: 209, y: 352, width: 197, height: 332 },
+  encounter: { x: 209, y: 690, width: 197, height: 50 },
+  team: null,
+};
+const FACES = ["me", "villain"];
+
+describe("a small table's opened row", () => {
+  it.each(["support", "ally", "enemies", "on:m"] as const)("lies under the schemes across the table: %s", (group) => {
+    const { zones: out, opened } = insertOpenRow(zones, { group, sideways: false }, 924, FACES);
+    const row = opened.rect;
+    expect(row.x).toBe(6);
+    expect(row.width).toBe(400);
+    expect(row.height).toBeGreaterThanOrEqual(140);
+    expect(out["threat"]).toEqual(zones["threat"]);
+    expect(out["me"]).toEqual(zones["me"]);
+    for (const name of ["playArea", "enemies", "myPiles", "encounter"]) {
+      const rect = out[name]!;
+      expect(rectsOverlap(rect, row), name).toBe(false);
+      expect(rect.y + rect.height, name).toBeLessThanOrEqual(740);
+    }
+    // The piles keep their height, and the minions end over theirs.
+    expect(out["encounter"]!.height).toBe(50);
+    expect(out["enemies"]!.y + out["enemies"]!.height).toBeLessThan(out["encounter"]!.y);
+    expect(out["enemies"]!.height).toBeGreaterThan(120);
+  });
+
+  it("draws the main scheme down to a bar over its side schemes", () => {
+    const { zones: out, opened } = insertOpenRow(zones, { group: "schemes", sideways: true }, 924, FACES);
+    expect(out["threat"]!.height).toBe(MAIN_BAR);
+    expect(opened.rect.y).toBeGreaterThan(out["threat"]!.y + MAIN_BAR);
+    expect(opened.rect.y).toBeLessThan(zones["threat"]!.y + zones["threat"]!.height);
+  });
+
+  it("leaves a scheme beside the villain's card as it is", () => {
+    const beside = { ...zones, threat: { x: 6, y: 262, width: 270, height: 84 } };
+    const { zones: out } = insertOpenRow(beside, { group: "schemes", sideways: true }, 924, FACES);
+    expect(out["threat"]).toEqual(beside.threat);
+  });
+});

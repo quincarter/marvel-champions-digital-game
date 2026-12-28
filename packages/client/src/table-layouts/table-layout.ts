@@ -48,8 +48,7 @@ export interface PlacedZones {
   readonly playSheet?: Rect;
   /** `BoardLayout.cardGroups`. */
   readonly cardGroups?: BoardLayout["cardGroups"];
-  /** `BoardLayout.opensGroups` and `.opened`. */
-  readonly opensGroups?: boolean;
+  /** `BoardLayout.opened`. */
   readonly opened?: BoardLayout["opened"];
   /** `BoardLayout.minions`. */
   readonly minions?: BoardLayout["minions"];

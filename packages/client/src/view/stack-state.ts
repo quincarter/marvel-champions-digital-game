@@ -5,7 +5,6 @@
 
 import type { InstanceId } from "@mc/engine";
 import type { PlayGroup } from "./play-sheet.js";
-import { StackSlides } from "./stack-slide.js";
 import type { ExtraGroup } from "./villain-extras.js";
 
 /** A group with a name of its own: it lies together and folds into one stack. */
@@ -18,8 +17,6 @@ export const hostOfGroup = (group: StackGroup | null): string | null =>
   group?.startsWith("on:") ? group.slice(3) : null;
 
 export class StackState {
-  /** The slides of the closed stacks' front cards. */
-  readonly slides = new StackSlides();
   readonly #fronts = new Map<StackGroup, { readonly id: InstanceId; readonly index: number }>();
   readonly #focused = new Map<StackGroup, InstanceId | null>();
   /** The one group out, and whether a question fanned it out rather than the player. */
@@ -37,11 +34,6 @@ export class StackState {
   constructor(redraw: () => void, turned: (open: boolean) => void = () => {}) {
     this.#redraw = redraw;
     this.#turned = turned;
-  }
-
-  /** The table is about to be drawn. */
-  drawing(): void {
-    this.slides.nextDraw();
   }
 
   /** The one group opened out. */
@@ -146,6 +138,5 @@ export class StackState {
     this.#drawn.clear();
     this.#fronts.clear();
     this.#focused.clear();
-    this.slides.reset();
   }
 }

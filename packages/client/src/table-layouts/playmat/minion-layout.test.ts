@@ -27,7 +27,8 @@ function zoneAt(width: number, height: number): Rect {
 describe.each(TABLETS)("the minions on a %i by %i table", (width, height) => {
   const compact = formFactorFor(width, height) === "tabletPortrait";
   const box = zoneAt(width, height);
-  const cases = MINION_LAYOUTS.flatMap((choice) => COUNTS.map((count) => [choice, count] as const));
+  const CHOICES = MINION_LAYOUTS.filter((choice) => choice !== "stack");
+  const cases = CHOICES.flatMap((choice) => COUNTS.map((count) => [choice, count] as const));
 
   it.each(cases)("lies as %s with %i, every one inside the zone and none over another", (choice, count) => {
     const { slots } = minionRects(choice, box, count, { compact });
@@ -45,7 +46,7 @@ describe.each(TABLETS)("the minions on a %i by %i table", (width, height) => {
   });
 });
 
-const modeOf = (choice: MinionLayout, count: number, box: Rect, compact: boolean) => {
+const modeOf = (choice: Exclude<MinionLayout, "stack">, count: number, box: Rect, compact: boolean) => {
   const { mode, whole } = minionRects(choice, box, count, { compact });
   return [mode, whole];
 };
@@ -65,10 +66,8 @@ describe("the choices", () => {
     expect(modeOf("row", 4, wide, true)).toEqual(["row", false]);
   });
 
-  it("keeps a grid when asked for one, and a stack when there is room for every strip", () => {
+  it("keeps a grid when asked for one", () => {
     expect(modeOf("grid", 4, wide, false)).toEqual(["grid", true]);
-    expect(modeOf("stack", 6, wide, false)).toEqual(["stack", false]);
-    expect(modeOf("stack", 30, wide, false)[0]).toBe("grid");
   });
 
   it("shrinks a row's cards no further than a readable width", () => {

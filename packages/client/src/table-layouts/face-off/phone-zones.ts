@@ -16,6 +16,7 @@ import {
   phoneHand,
   uprightBarHeight,
 } from "../phone-shape.js";
+import { withSmallGroups } from "../small-groups.js";
 import type { PlacedZones, PlaceInput } from "../table-layout.js";
 
 const EDGE = 6;
@@ -60,12 +61,19 @@ const CARDS_WITH_NAMES = 230;
 
 const clamp = (low: number, value: number, high: number): number => Math.round(Math.min(high, Math.max(low, value)));
 
+/** The two faces keep their places around the opened row. */
+const FACES = ["me", "villain"] as const;
+
 /** A replay's controls want the width of the screen, in one row where it is held sideways and has no height for two. */
 export const smallZones = overReplay(
   (input) =>
-    isSideways(input.viewport) && !(isShortTable(input.viewport) && input.area.width < FACING_LEAST)
-      ? sideways(input)
-      : upright(input),
+    withSmallGroups(
+      isSideways(input.viewport) && !(isShortTable(input.viewport) && input.area.width < FACING_LEAST)
+        ? sideways(input)
+        : upright(input),
+      input,
+      FACES,
+    ),
   ({ viewport }) => isSideways(viewport),
 );
 
@@ -172,7 +180,6 @@ function upright(input: PlaceInput): PlacedZones {
     tableWindow,
     contentHeight: tableHeight,
     looseCards: true,
-    pictureTiles: true,
     schemesAcross: true,
     sides,
     talk: {
@@ -307,7 +314,6 @@ function sideways(input: PlaceInput): PlacedZones {
     tableWindow,
     contentHeight: tableWindow.height,
     looseCards: true,
-    pictureTiles: true,
     schemesAcross: true,
     sides,
     warnings: { x: fieldLeft, y: top + GAP, width: field, height: hand.y - top - GAP * 2 },

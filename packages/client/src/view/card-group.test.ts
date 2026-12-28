@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { besideOwner, gearPlaces, layGroup, SCHEME_ASPECT, schemesPlaces, type GroupShape } from "./card-group.js";
+import {
+  besideOwner,
+  broadStack,
+  gearPlaces,
+  layGroup,
+  SCHEME_ASPECT,
+  schemesPlaces,
+  smallGearPlaces,
+  smallTableLie,
+  type GroupShape,
+} from "./card-group.js";
 import { CARD_ASPECT, rectsOverlap, type Rect } from "./layout.js";
 
 const shape = (count: number, over: Partial<GroupShape> = {}): GroupShape => ({
@@ -120,6 +130,48 @@ describe("the places round a group", () => {
         for (const other of places.slice(at + 1)) expect(rectsOverlap(rect, other.rect)).toBe(false);
       });
       if (opened) expect(places.find(({ group }) => group === opened)!.rect.height).toBe(260);
+    }
+  });
+});
+
+describe("a small table's groups", () => {
+  const column: Rect = { x: 6, y: 370, width: 197, height: 64 };
+
+  it("folds into a stack with a broad front card, every card with a part in sight", () => {
+    for (let front = 0; front < 7; front += 1) {
+      const lie = broadStack(column, shape(7, { front, numbered: false }))!;
+      expect(lie.cards).toHaveLength(7);
+      expect(lie.cards[front]!.rect.width).toBeGreaterThanOrEqual(60);
+      allSeen(column, lie, 8);
+    }
+    expect(broadStack({ ...column, width: 130 }, shape(6))).toBeNull();
+  });
+
+  it("stands three allies side by side, and stacks five", () => {
+    expect(smallTableLie({ ...column, height: 130 }, shape(3)).mode).toBe("tiles");
+    expect(smallTableLie(column, shape(5)).mode).toBe("stack");
+  });
+
+  it("lays whole cards where they can be read", () => {
+    expect(smallTableLie({ x: 0, y: 0, width: 400, height: 160 }, shape(3)).mode).toBe("whole");
+  });
+
+  const groups = [
+    { group: "ally", count: 3 },
+    { group: "upgrade", count: 7 },
+    { group: "support", count: 5 },
+  ];
+  it.each([
+    ["a tall column", { x: 6, y: 350, width: 197, height: 340 }],
+    ["a low column", { x: 6, y: 420, width: 197, height: 120 }],
+    ["a wide row", { x: 140, y: 230, width: 360, height: 70 }],
+  ] as const)("shares %s out with nothing over anything else", (_name, area) => {
+    const places = smallGearPlaces(area, area, groups, "ally", 18);
+    expect(places.map(({ group }) => group).sort()).toEqual(["ally", "support", "upgrade"]);
+    for (const [at, { rect }] of places.entries()) {
+      expect(rect.x + rect.width).toBeLessThanOrEqual(area.x + area.width);
+      expect(rect.y + rect.height).toBeLessThanOrEqual(area.y + area.height);
+      for (const other of places.slice(at + 1)) expect(rectsOverlap(rect, other.rect)).toBe(false);
     }
   });
 });

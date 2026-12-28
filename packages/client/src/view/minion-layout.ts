@@ -4,7 +4,6 @@
  */
 
 import { CARD_ASPECT, type Rect } from "./layout.js";
-import { closedStack } from "./stack-fan.js";
 
 export const MINION_LAYOUTS = ["auto", "stack", "row", "grid"] as const;
 export type MinionLayout = (typeof MINION_LAYOUTS)[number];
@@ -17,10 +16,10 @@ export interface MinionTable {
 }
 
 export interface MinionRects {
-  readonly mode: "row" | "grid" | "stack";
+  readonly mode: "row" | "grid";
   /** The slots are card-shaped and large enough to draw the whole printed card in. */
   readonly whole: boolean;
-  /** One per minion, in order. In a stack, what is seen of each with the first in front. */
+  /** One per minion, in order. */
   readonly slots: readonly Rect[];
 }
 
@@ -93,25 +92,16 @@ function cardGrid(box: Rect, count: number): MinionRects {
 
 /**
  * `count` minions in `box`. `auto` is a row of whole cards then a grid, or on a `compact` table a grid of tiles. `row`
- * shrinks its cards down to a readable size and then wraps. `stack` is the closed stack (`view/stack-fan.ts`), or a grid
- * where there is no room for a strip of each.
+ * shrinks its cards down to a readable size and then wraps. A stack is the group's own lie (`view/card-group.ts`).
  */
 export function minionRects(
-  choice: MinionLayout,
+  choice: Exclude<MinionLayout, "stack">,
   box: Rect,
   count: number,
   { compact }: Pick<MinionTable, "compact">,
 ): MinionRects {
   if (count <= 0) return { mode: "row", whole: !compact, slots: [] };
   const grid = (): MinionRects => (compact ? tileGrid : cardGrid)(box, count);
-  if (choice === "stack" && count > 1) {
-    const lie = closedStack(box, count, 0, "numbered");
-    if (lie?.length === count) {
-      const slots = [...lie].sort((a, b) => a.index - b.index).map((card) => card.shown);
-      return { mode: "stack", whole: false, slots };
-    }
-    return grid();
-  }
   if (choice === "grid" || (choice === "auto" && compact)) return grid();
   return (compact ? tileRow : cardRow)(box, count) ?? grid();
 }

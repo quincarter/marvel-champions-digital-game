@@ -437,8 +437,6 @@ export interface BoardDrawContext {
   inspect(id: InstanceId, siblings?: readonly InstanceId[]): void;
   /** A group heading or tile of the loose cards' play area was pressed: every card in play, large. */
   openPlaySheet?(group: PlayGroup): void;
-  /** Opens a stack out into its own row, or closes it; absent where the table has no room for that. */
-  toggleGroup?(group: StackGroup): void;
   /** The group opened out, and where. */
   readonly opened?: BoardLayout["opened"];
   /** How the minions lie where the player chooses it (`loose/minion-choice.ts`). */

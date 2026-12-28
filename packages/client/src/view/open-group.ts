@@ -10,8 +10,6 @@ import { hostOfGroup, type StackGroup } from "./stack-state.js";
 
 export interface OpenGroup {
   readonly group: StackGroup;
-  /** Nothing else lies in the group's row but the piles at its end, so the opened cards take that row's place. */
-  readonly alone: boolean;
   /** Its cards all lie sideways (side schemes), so the row can be lower. */
   readonly sideways: boolean;
 }
@@ -22,21 +20,14 @@ export function openGroupOf(model: BoardModel, group: StackGroup | null): OpenGr
   const host = hostOfGroup(group);
   if (host !== null || group === "attached") {
     const holder = host === null ? model.villain : model.minions.find((minion) => minion.instanceId === host);
-    return holder && holder.attachments.length > 0 ? { group, alone: false, sideways: false } : null;
+    return holder && holder.attachments.length > 0 ? { group, sideways: false } : null;
   }
-  if (group === "schemes") return model.sideSchemes.length < 2 ? null : { group, alone: false, sideways: true };
+  if (group === "schemes") return model.sideSchemes.length < 2 ? null : { group, sideways: true };
   if (group === "enemies") {
     const others = model.villains.filter((one) => one.panel.instanceId !== model.villain?.instanceId);
-    if (model.minions.length + others.length < 2) return null;
-    // What is his but no enemy lies in the minions' row too, and stays in it.
-    const alone = model.environments.length + (model.villain?.attachments.length ?? 0) === 0;
-    return { group, alone, sideways: false };
+    return model.minions.length + others.length < 2 ? null : { group, sideways: false };
   }
+  if (group === "environments") return model.environments.length < 2 ? null : { group, sideways: false };
   const kinds = model.myPlayArea.map((panel) => playGroupFor(panel.cardType, panel.hp));
-  if (kinds.filter((kind) => kind === group).length < 2) return null;
-  const alone =
-    group !== "ally" &&
-    model.formCards.length + model.separateDecks.length === 0 &&
-    kinds.every((kind) => kind === group || kind === "ally");
-  return { group, alone, sideways: false };
+  return kinds.filter((kind) => kind === group).length < 2 ? null : { group, sideways: false };
 }

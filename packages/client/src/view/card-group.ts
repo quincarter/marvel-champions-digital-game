@@ -49,6 +49,8 @@ export interface GroupShape {
   readonly stacked?: boolean;
   /** Opened, its cards lie whole in a row from this share of a fan's height. Left out: `ROW_SHARE`. */
   readonly rowShare?: number | undefined;
+  /** Its closed stack has a front card as wide as the strips leave (`broadStack`). */
+  readonly broad?: boolean;
 }
 
 export const GROUP_GAP = 6;
@@ -217,7 +219,7 @@ export function layGroup(area: Rect, shape: GroupShape): GroupLie {
   if (shape.count < 1) return { mode: "whole", cards: [] };
   if (shape.opened) return openRow(area, shape) ?? fan(area, shape);
   if (shape.stacked) {
-    const lie = stack(area, shape);
+    const lie = shape.broad ? broadStack(area, shape) : stack(area, shape);
     if (lie) return lie;
   }
   return wholeRows(area, shape) ?? evenTiles(area, shape) ?? stack(area, shape) ?? small(area, shape);
@@ -352,4 +354,139 @@ export function gearPlaces<Group extends string>(
       return { group, rect };
     });
   });
+}
+
+/** The strips of a small table's stack, and what its front card is left at the least (`broadStack`). */
+const BROAD = {
+  numbered: { least: 24, most: 58, share: 0.55, front: 62 },
+  plain: { least: 8, most: 26, share: 0.5, front: 40 },
+} as const;
+
+/**
+ * A stack whose front card takes all the strips leave, as a tile of its picture: how a phone's groups lie closed, its
+ * columns being far wider than a card of their height. Null where there is no strip for every card.
+ */
+export function broadStack(area: Rect, { count, front, numbered }: GroupShape): GroupLie | null {
+  if (count < 2) return null;
+  const { least, most, share, front: leastFront } = BROAD[numbered ? "numbered" : "plain"];
+  const each = Math.floor(Math.max(least, Math.min(most, (area.width * share) / (count - 1))));
+  const wide = Math.floor(area.width - each * (count - 1));
+  if (wide < leastFront) return null;
+  const at = within(front, count);
+  let x = area.x;
+  const cards = Array.from({ length: count }, (_unused, index): GroupCard => {
+    const left = x;
+    if (index === at) {
+      x += wide;
+      return flat(index, { ...area, x: left, width: wide }, "tile");
+    }
+    x += each;
+    const before = index < at;
+    const shown: Rect = { x: left, y: area.y + STEP_IN, width: each, height: area.height - STEP_IN * 2 };
+    return {
+      index,
+      rect: { ...shown, x: before ? left : left - LAP, width: each + LAP },
+      shown,
+      look: "strip",
+      front: false,
+      angle: 0,
+      card: { ...area, x: before ? left : left + each - wide, width: wide },
+    };
+  });
+  return { mode: "stack", cards };
+}
+
+/** How narrow a small table's cards stand side by side before they fold into a stack. */
+export const SIDE_BY_SIDE_LEAST = { ally: 52, plain: 84 } as const;
+const WHOLE_LEAST = 96;
+/** A tile grows no wider than this for its height on a small table. */
+const BROAD_TILE = 1.7;
+
+/**
+ * One of the player's groups closed on a small table: whole cards where they can be read, else tiles side by side, else
+ * a broad stack, and small tiles where not even that has room.
+ */
+export function smallTableLie(area: Rect, shape: GroupShape): GroupLie {
+  const { count, aspect, numbered } = shape;
+  const each = Math.floor((area.width - GROUP_GAP * (count - 1)) / count);
+  const card = Math.floor(Math.min(each, area.height * aspect));
+  if (card >= WHOLE_LEAST)
+    return { mode: "whole", cards: slots(area, count, count, card, Math.floor(card / aspect), "whole") };
+  if (each >= (numbered ? SIDE_BY_SIDE_LEAST.ally : SIDE_BY_SIDE_LEAST.plain) || count === 1) {
+    const width = Math.floor(Math.min(each, Math.max(area.height * BROAD_TILE, 60)));
+    return { mode: "tiles", cards: slots(area, count, count, width, area.height, "tile") };
+  }
+  return broadStack(area, shape) ?? small(area, shape);
+}
+
+/** What a small table's ally row weighs beside each other group in one column. */
+const ALLY_ROWS = 2.1;
+const ALLY_MOST = 0.5;
+const ALLY_HEAD = 0.56;
+
+/**
+ * The player's closed groups on a small table: the allies in `allies` and the rest in `rest`, one under another or side
+ * by side as the place's shape allows. With the two the same place (a column), the allies head it.
+ */
+export function smallGearPlaces<Group extends string>(
+  allies: Rect,
+  rest: Rect,
+  groups: readonly { readonly group: Group; readonly count: number }[],
+  ally: Group,
+  heading: number,
+): readonly GearPlace<Group>[] {
+  const column = allies === rest;
+  const own = column ? undefined : groups.find(({ group }) => group === ally);
+  const others = groups.filter((each) => each !== own);
+  const head = own ? [{ group: own.group, rect: allies }] : [];
+  const area = !column && !own && groups.some(({ group }) => group === ally) ? allies : rest;
+  if (others.length === 0) return head;
+  const tall = area.height >= others.length * (heading + 34) + GEAR_GAP * (others.length - 1);
+  const weight = (group: Group): number => (group === ally ? ALLY_ROWS : 1);
+  if (tall && (column || area.height > area.width * 0.8)) {
+    const sum = others.reduce((total, { group }) => total + weight(group), 0);
+    const room = area.height - GEAR_GAP * (others.length - 1) - heading * others.length;
+    let y = area.y;
+    return [
+      ...head,
+      ...others.map(({ group }) => {
+        const height = Math.floor((room * weight(group)) / sum) + heading;
+        const rect = { x: area.x, y, width: area.width, height };
+        y += height + GEAR_GAP;
+        return { group, rect };
+      }),
+    ];
+  }
+  // A column too low for every group under one another: the allies across it, and the rest side by side under them.
+  const allyHead = others.find((each) => each.group === ally);
+  if (column && allyHead && others.length > 2 && area.height >= 2 * (heading + 26) + GEAR_GAP) {
+    const height = Math.floor((area.height - GEAR_GAP) * ALLY_HEAD);
+    const under = { ...area, y: area.y + height + GEAR_GAP, height: area.height - height - GEAR_GAP };
+    const beside = smallGearPlaces(
+      under,
+      under,
+      others.filter((each) => each !== allyHead),
+      ally,
+      heading,
+    );
+    return [...head, { group: allyHead.group, rect: { ...area, height } }, ...beside];
+  }
+  const room = area.width - GEAR_GAP * (others.length - 1);
+  // The allies first take what stands them side by side, up to their share; the rest divide by what each asks for.
+  const asks = (count: number): number => Math.min(count, 3) + 0.6;
+  const allyGroup = others.find((each) => each.group === ally);
+  const lead = allyGroup
+    ? Math.min(Math.floor(room * ALLY_MOST), allyGroup.count * (SIDE_BY_SIDE_LEAST.ally + GROUP_GAP) - GROUP_GAP)
+    : 0;
+  const sum = others.reduce((total, each) => total + (each === allyGroup ? 0 : asks(each.count)), 0);
+  let x = area.x;
+  return [
+    ...head,
+    ...others.map(({ group, count }) => {
+      const width = allyGroup?.group === group ? (sum ? lead : room) : Math.floor(((room - lead) * asks(count)) / sum);
+      const rect = { x, y: area.y, width, height: area.height };
+      x += width + GEAR_GAP;
+      return { group, rect };
+    }),
+  ];
 }

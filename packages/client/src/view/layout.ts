@@ -295,8 +295,6 @@ export interface BoardLayout {
    * make room; absent, as the layout's drawers have it. `opens` is false while a villain phase takes that room.
    */
   readonly cardGroups?: { readonly opens: boolean };
-  /** A pressed stack opens out into a row of its own; absent, it opens the sheet. */
-  readonly opensGroups?: boolean;
   /** Where the opened group's heading and cards lie. Its other cards' zones have made room. */
   readonly opened?: { readonly group: OpenGroup["group"]; readonly rect: Rect };
   /** The minions lie as the player chose (`view/minion-layout.ts`); absent, as the layout's drawers have them. */
