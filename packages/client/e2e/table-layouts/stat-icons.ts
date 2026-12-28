@@ -132,9 +132,11 @@ export async function expectTilesInSight(page: Page, hand: readonly string[]): P
   let seen = 0;
   for (const [index, card] of cards.entries()) {
     const next = cards[index + 1]?.x ?? card.x + card.width;
-    if (card.x < 0 || next > screen.width) continue;
+    // The first card is lifted over the ones after it, and one it covers has nothing to show.
+    const from = index === 0 ? card.x : Math.max(card.x, cards[0]!.x + cards[0]!.width);
+    if (card.x < 0 || next > screen.width || next - from < 20) continue;
     seen++;
-    const own = tiles.filter(({ left, y }) => left >= card.x && left < next && y > card.y && y < card.y + card.height);
+    const own = tiles.filter(({ left, y }) => left >= from && left < next && y > card.y && y < card.y + card.height);
     expect(own.length, `card ${index} says what it makes`).toBeGreaterThan(0);
     for (const tile of own) {
       expect(tile.right, `${tile.name} on card ${index} clears the next card`).toBeLessThanOrEqual(next + 0.5);
@@ -148,5 +150,5 @@ export async function expectTilesInSight(page: Page, hand: readonly string[]): P
       expect(over, `${tile.name} on card ${index} is clear of the tags`).toEqual([]);
     }
   }
-  expect(seen, "cards in sight").toBeGreaterThan(5);
+  expect(seen, "cards in sight").toBeGreaterThan(4);
 }
