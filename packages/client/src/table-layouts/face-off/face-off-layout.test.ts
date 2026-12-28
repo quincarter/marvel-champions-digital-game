@@ -230,8 +230,6 @@ describe("the villain phase", () => {
 
   it("docks beside the table on a wide screen and along the foot of an upright tablet, clear of every card", () => {
     for (const name of ["desktop", "sideways tablet"] as const) expect(shapeOn(SCREENS[name])).toBe("rail");
-    // Too low to give the phase any height.
-    expect(shapeOn(screen(800, 560))).toBe("rail");
     const upright = SCREENS["upright tablet"];
     expect(shapeOn(upright)).toBe("band");
     const low = boardLayout(upright, { playerCount: 1, ...villainBandOptions(upright, 0) });
@@ -243,9 +241,10 @@ describe("the villain phase", () => {
     expect(tall.villainFoot!.height).toBeGreaterThan(panel.height);
   });
 
-  it("docks along the foot of a phone, either way up", () => {
+  it("docks along the foot of a phone, either way up, and of a short table", () => {
     expect(shapeOn(screen(375, 667))).toBe("band");
     expect(shapeOn(screen(860, 360))).toBe("band");
+    for (const size of [screen(800, 560), screen(960, 540), screen(889, 500)]) expect(shapeOn(size)).toBe("band");
   });
 });
 
