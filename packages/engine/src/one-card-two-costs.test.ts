@@ -377,6 +377,28 @@ const WALL = stubSupport({ id: "wall", cost: 0, abilities: [WALL_INTERRUPT.ref] 
 const WINCH = stubSupport({ id: "winch", cost: 0, abilities: [WINCH_RESOURCE.ref] });
 const RADIO = stubSupport({ id: "radio", cost: 0, abilities: [ORDER_ACTION.ref] });
 const LEAD = stubAlly({ id: "lead", cost: 0, atk: 1, thw: 1, hp: 5, abilities: [LEAD_ACTION.ref] });
+/** "Response: After you thwart, exhaust this ally and up to 1 other ally you control and spend 1 resource → …". */
+const GATHER_RESPONSE = stubAbility(
+  "gather.response",
+  def({
+    trigger: { kind: "response", forced: false, on: { on: "thwart", playerIs: "controller" } },
+    cost: { exhaustCards: { slot: "team", query: myAlly, min: 1, max: 2, includesSelf: true }, resources: 1 },
+    effects: [mark],
+  }),
+);
+/** "Resource: Exhaust this ally → generate a [wild] resource." */
+const GATHER_RESOURCE = stubAbility(
+  "gather.resource",
+  def({ trigger: { kind: "resource" }, cost: { exhaustSelf: true }, generates: { wild: 1 }, effects: [] }),
+);
+const GATHERER = stubAlly({
+  id: "gatherer",
+  cost: 0,
+  atk: 1,
+  thw: 1,
+  hp: 5,
+  abilities: [GATHER_RESPONSE.ref, GATHER_RESOURCE.ref],
+});
 const LISTENER = stubAlly({ id: "listener", cost: 0, atk: 1, thw: 1, hp: 5, abilities: [LEAD_RESPONSE.ref] });
 const LEASHED = stubAlly({ id: "leashed", cost: 0, atk: 1, thw: 1, hp: 5, abilities: [LEASH.ref] });
 const CRANE = stubAlly({ id: "crane", cost: 0, atk: 1, thw: 1, hp: 5 });
@@ -416,6 +438,8 @@ const deps: EngineDeps = depsOf(
   WALL_INTERRUPT,
   LEAD_ACTION,
   LEAD_RESPONSE,
+  GATHER_RESPONSE,
+  GATHER_RESOURCE,
   RALLY_ACTION,
   CHEER_RESPONSE,
   ORDER_ACTION,
@@ -423,7 +447,7 @@ const deps: EngineDeps = depsOf(
   TOLL,
   LEASH,
 );
-const ALLIES = [LEAD, LISTENER, LEASHED, CRANE, HELPER];
+const ALLIES = [LEAD, LISTENER, GATHERER, LEASHED, CRANE, HELPER];
 const SUPPORTS = [
   SELF_PAY,
   DISCOUNT,
@@ -873,6 +897,13 @@ describe("in a response window", () => {
 
   it("an ability that exhausts its card is not offered when only that card could pay", () => {
     const t = withThreat(table(LISTENER, false));
+    const { kinds, state } = run(t, thwart(t));
+    expect(kinds).toEqual([]);
+    expect(done(state)).toBe(0);
+  });
+
+  it("nor one that exhausts its card and may exhaust another, when only its own card could pay", () => {
+    const t = withThreat(table(GATHERER, true, { resource: SALVAGE }));
     const { kinds, state } = run(t, thwart(t));
     expect(kinds).toEqual([]);
     expect(done(state)).toBe(0);

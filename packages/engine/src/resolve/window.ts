@@ -716,8 +716,8 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
     // Abilities", p. 24, step 2; #1461). It waits with the ones not picked, offered again if it has a target by then.
     if (nothingLeftToReady(ctx, frame, next)) return setFrame(ctx, backToPending(picking, next, rest));
     if (askCostBranch(ctx, picking, next, rest)) return;
-    picking = settleForcedPicks(ctx, picking, next);
     if (askCostPick(ctx, picking, next, rest)) return;
+    picking = settleForcedPicks(ctx, picking, next);
     if (askHandDiscard(ctx, picking, next, rest)) return;
     if (askCostCounters(ctx, picking, next, rest)) return;
     if (askCostX(ctx, picking, next, rest)) return;
@@ -1467,8 +1467,9 @@ function absorbCostCounters(ctx: Ctx, frame: Frame<"window">, answer: readonly s
 }
 
 /**
- * The frame with the candidate's forced cost picks recorded beside the player's own (`withForcedPicks`), before
- * anything is asked: a hero who is the only Avenger is not then offered as the Guardian too (Stand Together, #1754).
+ * The frame with the candidate's forced cost picks recorded beside the player's own (`withForcedPicks`), once
+ * `askCostPick` has nothing left to ask: `planCost` cannot tell that a pick two cards match has only one answer, as
+ * when the hero is the only Guardian and so not the Avenger (Stand Together, #1754).
  */
 function settleForcedPicks(ctx: Ctx, frame: Frame<"window">, candidate: TriggerCandidate): Frame<"window"> {
   const made = costChoicesFor(frame, candidate);

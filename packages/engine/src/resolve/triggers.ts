@@ -307,8 +307,10 @@ function costPayableAs(
   };
   const open = new Set(
     Object.keys(inPlayPicks)
-      .flatMap((slot) => (isOpen(slot) ? (inPlayPicks[slot] ?? []) : []))
-      .filter((card) => picksCanSpare(state, deps, id, playerId, branchCost, card)),
+      .filter(isOpen)
+      .flatMap((slot) =>
+        (inPlayPicks[slot] ?? []).filter((card) => picksCanSpare(state, deps, id, playerId, branchCost, slot, card)),
+      ),
   );
   const taken = new Map([...(plan.spentInPlay ?? NONE_TAKEN)].filter(([card]) => !open.has(card)));
   // One use of a resource ability pays one amount: only the option for the most it generates counts toward the bound.
