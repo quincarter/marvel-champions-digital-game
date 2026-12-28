@@ -142,7 +142,7 @@ describe("marks from real cards", () => {
     expect(marksOf(team.state, team.id, "campaign")[0]!.tone).toBe("info");
     const spent = standIn(rhino, "40190b", { assembly: 0 });
     expect(marksOf(spent.state, spent.id, "campaign")[0]!.words).toContain("0");
-    // The badge of the small card on Face-off's side.
+    // The badge of the small card on the hero's side.
     expect(marksOf(spent.state, spent.id, "campaign")[0]!.left).toBe(0);
   });
 

@@ -92,7 +92,7 @@ import { setupMetrics } from "../view/setup-metrics.js";
 import { choiceDock, setChoiceDock, setSheetBase } from "../view/choice-dock.js";
 import { choicePeeking, peekBanner } from "../view/choice-peek.js";
 import { PAUSE_SHEETS, ROOM_SHEETS } from "./scene-order.js";
-import { lostInPlace } from "./board/lost-in-place.js";
+import { showOutcome } from "./show-outcome.js";
 import { cardHoverFactor, cardSizeFactor } from "../settings.js";
 import {
   HoverPreview,
@@ -550,13 +550,10 @@ export class SetupDealScene extends Phaser.Scene {
   #showOutcome({ game, config }: SessionState): void {
     const looseCards = this.#table?.mode() === "table";
     const inRoom = activeSeat() !== null || inRoomGame(roomState());
-    if (!lostInPlace({ game, config, looseCards, inRoom })) {
-      goToScreen(this, SCENES.gameOver);
-      return;
-    }
-    this.#closeSheets([SCENES.choice, SCENES.inspect, ...PAUSE_SHEETS, ...ROOM_SHEETS]);
-    this.#choiceOpen = false;
-    this.scene.launch(SCENES.campaignLost, { over: SCENES.setupDeal });
+    showOutcome(this, SCENES.setupDeal, { game, config, looseCards, inRoom }, () => {
+      this.#closeSheets([SCENES.choice, SCENES.inspect, ...PAUSE_SHEETS, ...ROOM_SHEETS]);
+      this.#choiceOpen = false;
+    });
   }
 
   #closeSheets(keys: readonly string[]): void {

@@ -5,7 +5,7 @@ import { keepLayoutIn } from "./layout-helpers.js";
 import { cardRect, expectOnScreen } from "./shared.js";
 
 /** Iron Man with seven cards he played and four a campaign gave him (`store/dev-play-area-full-game.ts`). */
-export async function openCampaignCards(page: Page, layout: "playmat" | "face-off") {
+export async function openCampaignCards(page: Page, layout: string) {
   await keepLayoutIn(page, layout);
   await openApp(page, "screen=board&fixture=play-area-full&cards=campaign", { landing: "Board" });
   await settle(page);

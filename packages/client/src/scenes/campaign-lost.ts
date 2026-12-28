@@ -42,6 +42,9 @@ import { FocusRoute } from "./focus-route.js";
 import { SCENES } from "./keys.js";
 import { PressGuard } from "./press-guard.js";
 
+/** The choices take no press for this long after they appear. */
+const PRESS_HOLD_MS = 500;
+
 /** Between two tries at a Game over that would not open. */
 const TRY_AGAIN_MS = 3000;
 
@@ -68,8 +71,10 @@ export class CampaignLostOverlay extends Phaser.Scene {
   #lost: Lost | null = null;
   #shield: Phaser.GameObjects.Zone | null = null;
   #over: string = SCENES.board;
-  /** A press meant for the table must not answer the page: the one that ended the game, or that skipped what did. */
+  /** A key or pad press meant for the table must not answer the page: the one that ended the game, or skipped what did. */
   #guard!: PressGuard;
+  /** When the choices appeared: a tap or click meant for the table comes this soon after. */
+  #choicesAt = Infinity;
 
   constructor() {
     super(SCENES.campaignLost);
@@ -87,14 +92,15 @@ export class CampaignLostOverlay extends Phaser.Scene {
     element.still = appSession().settings.reducedMotion;
     this.#leases.watch(element);
     element.addEventListener(LOST_ISSUE_EVENT, (event) => {
-      if (this.#guard.armed) void this.#take(event.detail.type);
+      if (performance.now() - this.#choicesAt >= PRESS_HOLD_MS) void this.#take(event.detail.type);
     });
     element.addEventListener("mc-lost-issue-bubble", () => appSession().music?.playAnimationSound("bubble-pop"));
     // The stops were read where they were rising from.
     element.addEventListener("mc-lost-issue-rendered", () => this.#draw());
     const unbind = bindStopFocus(element, (key) => this.#route?.focusKey(key));
     this.#glyphs = new ControlGlyphs(this, () => this.#draw());
-    this.#guard = new PressGuard(this);
+    this.#guard = new PressGuard(this, PRESS_HOLD_MS);
+    this.#choicesAt = Infinity;
     this.#route = new FocusRoute(this, {
       ring: domFocusRing,
       blocked: () => !this.#guard.armed || element.covered || element.leaving,
@@ -168,6 +174,7 @@ export class CampaignLostOverlay extends Phaser.Scene {
         page!.element.say("");
         // The choices are only there now.
         this.#guard.restart();
+        this.#choicesAt = performance.now();
         this.#lost = lost;
         return this.#draw();
       }
@@ -175,10 +182,11 @@ export class CampaignLostOverlay extends Phaser.Scene {
       if (!here()) return;
       console.error("The lost issue could not be logged on the table:", cause);
     }
+    slow.remove();
     // Nothing here can be pressed without a model, so a Game over that would not open is tried again.
     while (here() && !(await requestScreenAsync(this.#table(), SCENES.gameOver))) {
       if (!here()) return;
-      page!.element.say(t("lostIssue.refused"));
+      page!.element.say(t("lostIssue.retrying"));
       await new Promise((later) => setTimeout(later, TRY_AGAIN_MS));
     }
   }

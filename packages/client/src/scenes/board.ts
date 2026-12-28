@@ -293,6 +293,7 @@ import type { SoleTargetOutcome } from "../view/sole-target-answer.js";
 import { TableAnswerer } from "../view/table-answer.js";
 import { PAUSE_SHEETS } from "./scene-order.js";
 import { lostInPlace } from "./board/lost-in-place.js";
+import { showOutcome } from "./show-outcome.js";
 import { watchBadgeOf, watchToastOf, type WatchShareOutcome } from "../view/live-watch-ui.js";
 import { livePillKey, livePillOf } from "../view/live-pill.js";
 import { deliverReplayLink } from "../replay/replay-share.js";
@@ -7521,17 +7522,14 @@ export class BoardScene extends Phaser.Scene {
     const { game, config } = appSession().store.state;
     const inRoom = inRoomGame(this.#room) || activeSeat() !== null;
     const looseCards = this.#layout?.looseCards === true;
-    if (!lostInPlace({ game, config, looseCards, inRoom })) {
-      this.#toGameOver = true;
-      goToScreen(this, SCENES.gameOver);
-      return;
-    }
+    const ended = { game, config, looseCards, inRoom };
     // Asked again by every later word from the store (the save's own).
-    if (this.#toGameOver) return;
+    if (this.#toGameOver && lostInPlace(ended)) return;
     this.#toGameOver = true;
-    this.#closeSheets();
-    this.#draw();
-    this.scene.launch(SCENES.campaignLost, { over: SCENES.board });
+    showOutcome(this, SCENES.board, ended, () => {
+      this.#closeSheets();
+      this.#draw();
+    });
   }
 
   #villainHandTags: ReadonlyMap<InstanceId, VillainHandTag> | null = null;
