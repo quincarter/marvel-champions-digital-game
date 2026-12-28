@@ -2380,11 +2380,12 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#heldSource = lift?.source ? source : null;
     this.#drawnBackOut = wayOut?.target ?? null;
     this.#route = [
-      ...(this.#heldSource ? [{ kind: "option", optionId: HELD_SOURCE_STOP } as const] : []),
       ...ids.map((id): ChoiceFocusTarget => ({ kind: "option", optionId: optionOf(id) })),
       // The lifted hand's Discard is dead until a card is picked, and its "Keep all" stays beside it.
       ...((lift ? lift.confirm.enabled : send) ? [{ kind: "confirm" } as const] : []),
       ...(decline && (lift || !send) ? [{ kind: "decline" } as const] : []),
+      // Last: the first press of a key or a pad lands on a card to pick, not on the one asking.
+      ...(this.#heldSource ? [{ kind: "option", optionId: HELD_SOURCE_STOP } as const] : []),
     ];
     for (const id of ids) {
       const optionId = optionOf(id);
@@ -5103,14 +5104,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       space();
       return;
     }
-    if (focus.kind === "option" && focus.optionId === HELD_SOURCE_STOP) {
-      if (this.#heldSource) this.#inspectSource(this.#heldSource);
-      return;
-    }
-    if (focus.kind === "option" && focus.optionId.startsWith(INSPECT_STOP)) {
-      this.#inspectCardId(focus.optionId.slice(INSPECT_STOP.length));
-      return;
-    }
+    if (focus.kind === "option" && this.#readStop(focus.optionId)) return;
     // On the table one pick is the whole answer, as a finger's press there is.
     if (focus.kind === "option" && this.#onTable && !this.#onTable.many) {
       this.#selected = [focus.optionId];
@@ -5145,6 +5139,17 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (this.#canCommit(choice)) void this.#confirm();
   }
 
+  /** Opens the card a stop that only reads one stands for; false for any other option. */
+  #readStop(optionId: string): boolean {
+    if (optionId === HELD_SOURCE_STOP) {
+      if (this.#heldSource) this.#inspectSource(this.#heldSource);
+      return true;
+    }
+    if (!optionId.startsWith(INSPECT_STOP)) return false;
+    this.#inspectCardId(optionId.slice(INSPECT_STOP.length));
+    return true;
+  }
+
   /** A card definition in Inspect, over this sheet (the accuse grid's evidence and Board Member cards). */
   #inspectCardId(cardId: string): void {
     this.scene.launch(SCENES.inspect, { card: { cardId, face: { kind: "front" } } });
@@ -5152,11 +5157,7 @@ export class ChoiceOverlay extends Phaser.Scene {
   }
 
   #inspectOption(choice: PendingChoice, optionId: string): void {
-    if (optionId === HELD_SOURCE_STOP) {
-      if (this.#heldSource) this.#inspectSource(this.#heldSource);
-      return;
-    }
-    if (optionId.startsWith(INSPECT_STOP)) return this.#inspectCardId(optionId.slice(INSPECT_STOP.length));
+    if (this.#readStop(optionId)) return;
     // An accusation row: the card worth reading is the Board Member it names.
     const row = choice.options.find((candidate) => candidate.optionId === optionId);
     if (choice.prompt.kind === "accuse" && row?.ref.kind === "cardDefinition")

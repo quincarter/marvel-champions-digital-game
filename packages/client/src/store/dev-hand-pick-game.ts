@@ -33,33 +33,39 @@ export const GEORGE_STACY_DEV_CONFIG: SessionConfig = {
   stack: { players: { 0: ids(GEORGE_STACY, "27002", "27004", "27005") } },
 };
 
+/** A step this staging counts on was not there: named, so a card or rules change says where it broke. */
+const missing = (step: string): never => {
+  throw new Error(`hand pick dev game: ${step}`);
+};
+
 /** Plays `code` from the hand, paid with the other cards of the hand that are not in `keep`, fewest first. */
 async function play(store: SessionStore, turn: Turn, code: string, keep: readonly string[]): Promise<void> {
   const game = store.state.game!;
   const entry = turn.legal.find(
     (each) => each.action.kind === "playCard" && codeOf(game, each.action.instanceId) === code,
   );
-  if (entry?.example.type !== "playCard") return;
+  if (entry?.example.type !== "playCard") return missing(`${code} cannot be played from the hand`);
   const played = entry.example.cardInstanceId;
   const filler = game.players[0]!.hand.filter((id) => id !== played && !keep.includes(codeOf(game, id)));
   for (let paid = 0; paid <= filler.length; paid++) {
     await store.dispatch({ ...entry.example, payment: filler.slice(0, paid).map((fromHand) => ({ fromHand })) });
     if (!store.state.error) return;
   }
+  missing(`no payment for ${code} is accepted`);
 }
 
 /** Ghost-Spider's game, stopped on George Stacy's pick of an event in hand. */
 export async function startGeorgeStacyPick(store: SessionStore): Promise<void> {
   await store.start(GEORGE_STACY_DEV_CONFIG);
-  const first = await nextTurn(store);
-  if (!first) return;
+  const first = (await nextTurn(store)) ?? missing("no first turn");
   await play(store, first, GEORGE_STACY, ["27002", "27004", "27005"]);
-  const turn = await nextTurn(store);
-  const game = store.state.game;
-  const use = turn?.legal.find(
-    ({ action }) => action.kind === "useAbility" && codeOf(game!, action.instanceId) === GEORGE_STACY,
-  );
-  if (use) await store.dispatch(use.example);
+  const turn = (await nextTurn(store)) ?? missing("no turn after George Stacy is played");
+  const game = store.state.game!;
+  const use =
+    turn.legal.find(({ action }) => action.kind === "useAbility" && codeOf(game, action.instanceId) === GEORGE_STACY) ??
+    missing("George Stacy's action is not legal");
+  await store.dispatch(use.example);
+  if (store.state.game?.pendingChoice?.prompt.kind !== "chooseCards") missing("George Stacy asked for no card");
 }
 
 /** The table before its first turn: the suited ally in play and a minion one damage from defeat. */
@@ -85,19 +91,21 @@ export async function advancedSuitState(): Promise<GameState> {
 /** The suited ally attacks the hurt minion and takes the Response, which then asks what pays for it. */
 export async function payAdvancedSuit(store: SessionStore): Promise<void> {
   await store.start(PLAY_AREA_FULL_CONFIG);
-  const turn = await nextTurn(store);
-  const game = store.state.game;
-  const attack = turn?.legal.find(
-    ({ action }) => action.kind === "basicAttack" && codeOf(game!, action.instanceId) === ALLY,
+  const turn = (await nextTurn(store)) ?? missing("no first turn");
+  const game = store.state.game!;
+  const attack = turn.legal.find(
+    ({ action }) => action.kind === "basicAttack" && codeOf(game, action.instanceId) === ALLY,
   );
-  if (attack?.example.type !== "basicAttack") return;
-  const hurt = game!.players[0]!.playArea.find((id) => game!.instances[id]!.damage > 0)!;
+  if (attack?.example.type !== "basicAttack") return missing("the suited ally cannot attack");
+  const hurt =
+    game.players[0]!.playArea.find((id) => game.instances[id]!.damage > 0) ?? missing("no hurt minion is engaged");
   await store.dispatch({ ...attack.example, targetInstanceId: hurt });
   for (let step = 0; step < 4; step++) {
     const choice = store.state.game?.pendingChoice;
-    if (!choice || choice.prompt.kind === "chooseCostCards") return;
+    if (!choice || choice.prompt.kind === "chooseCostCards") break;
     await store.resolveChoice(choice.options.slice(0, Math.max(1, choice.minSelections)).map((o) => o.optionId));
   }
+  if (store.state.game?.pendingChoice?.prompt.kind !== "chooseCostCards") missing("Advanced Suit asked for no card");
 }
 
 export async function startHandPickDevGame(which: HandPick): Promise<void> {

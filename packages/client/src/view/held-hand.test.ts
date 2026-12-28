@@ -75,6 +75,27 @@ test.each(SIZES)("a card's own question keeps its picture, words and answers apa
   }
 });
 
+test.each([
+  [667, 375],
+  [860, 360],
+])("the asking card's picture stays large enough to see on every panel height at %ix%i", (width, height) => {
+  const viewport = { x: 0, y: 0, width, height };
+  const heights = new Set<number>();
+  // What stands over the panel sets its height, from the least a phone gives it to the most.
+  for (let foot = 0; foot <= height; foot++) {
+    const inSight = [{ x: 0, y: 0, width: width / 2, height: foot }];
+    const { panel } = heldHand({ viewport, hero: null, piles: null, count: 6, inSight, roomy: true });
+    heights.add(panel.height);
+    const at = heldButtons(panel, viewport, { decline: true, back: true, source: true });
+    expect(at.source!.width, `panel ${panel.height}`).toBeGreaterThanOrEqual(25);
+    expect(at.source!.height, `panel ${panel.height}`).toBeGreaterThanOrEqual(panel.height >= 111 ? 53 : 35);
+    for (const part of [at.title, at.words]) expect(rectsOverlap(part, at.source!)).toBe(false);
+    for (const part of [at.title, at.words, at.source!]) expect(rectsOverlap(part, at.back!)).toBe(false);
+    for (const part of [at.words, at.source!]) expect(rectsOverlap(part, at.confirm)).toBe(false);
+  }
+  expect(Math.max(...heights) - Math.min(...heights), "the sweep reaches both ends").toBeGreaterThan(60);
+});
+
 test("the hero's and the villain's sides stay clear while every card fits between them", () => {
   const viewport = { x: 0, y: 0, width: 1440, height: 900 };
   const sides = {

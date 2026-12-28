@@ -3,7 +3,7 @@
  * which cards of the hand cannot be picked and why, and the count the panel says. Pure; the rules are the engine's own.
  */
 
-import { cardTotalFault, type ChoicePrompt, type InstanceId, type PendingChoice } from "@mc/engine";
+import { cardTotalFault, cardTotalOf, type ChoicePrompt, type InstanceId, type PendingChoice } from "@mc/engine";
 import { t, tPlural } from "../i18n/translate.js";
 import { cappedOptionIds, pickCapNoteOf } from "./capped-pick.js";
 
@@ -67,8 +67,7 @@ export function heldPickLinesOf(
   }
   const limit = maxTotalOf(choice);
   if (limit) {
-    const total = selected.reduce((sum, id) => sum + (limit.values[id] ?? 0), 0);
-    lines.push(t("handPick.total", { total, atMost: limit.atMost }));
+    lines.push(t("handPick.total", { total: cardTotalOf(limit, selected), atMost: limit.atMost }));
   }
   const cap = pickCapNoteOf(choice);
   if (cap) lines.push(cap);

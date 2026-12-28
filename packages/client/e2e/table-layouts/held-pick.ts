@@ -8,6 +8,12 @@ import { focusRect, hasText, settle, trackPageErrors, waitFor } from "../helpers
 import { gameFacts, openApp, type Rect } from "../wave6-helpers-b.js";
 import { cardRect, centre, expectOnScreen, finger } from "./shared.js";
 
+/** A layout's way of opening the app, and its own name for the screenshots. */
+export interface Layout {
+  readonly keep: (page: Page) => Promise<unknown>;
+  readonly name: string;
+}
+
 /** A question answers no press for its first moment (`INLINE_ARM_MS`), and the hand takes its moment to come up. */
 const ready = async (page: Page) => {
   await settle(page);
@@ -41,9 +47,10 @@ async function open(page: Page, pick: "cards" | "cost"): Promise<void> {
   await ready(page);
 }
 
-const shot = async (page: Page, name: string) => {
-  const { width } = page.viewportSize()!;
-  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/${name}-${width}.png` });
+const shot = async (page: Page, layout: string, name: string) => {
+  const { width, height } = page.viewportSize()!;
+  if (process.env.SHOT_DIR)
+    await page.screenshot({ path: `${process.env.SHOT_DIR}/${layout}-${name}-${width}x${height}.png` });
 };
 
 /** The whole hand in one row, with the asking card's picture, all on screen. */
@@ -59,19 +66,19 @@ async function heldUp(page: Page): Promise<{ hand: string[]; offered: string[] }
 }
 
 /** George Stacy's pick of an event: the other cards of the hand are greyed and answer nothing. */
-function cardsAt(keepLayout: (page: Page) => Promise<unknown>, { width, height }: { width: number; height: number }) {
+function cardsAt(layout: Layout, { width, height }: { width: number; height: number }) {
   test(`a card's own pick is made from the hand held large at ${width}x${height}`, async ({ page }) => {
     test.setTimeout(150_000);
     const errors = trackPageErrors(page);
     await page.setViewportSize({ width, height });
-    await keepLayout(page);
+    await layout.keep(page);
     await open(page, "cards");
     const { hand, offered } = await heldUp(page);
     const other = hand.find((id) => !offered.includes(id))!;
     expect(await hasText(page, "CAN'T PICK"), "why it cannot be picked, in words").toBe(true);
     expect(await focusRect(page, "handBack"), "the way back, where the engine allows it").not.toBeNull();
     expect(await stop(page, "confirm"), "Confirm waits for a pick").toBeNull();
-    await shot(page, "cards");
+    await shot(page, layout.name, "cards");
 
     await press(page, other);
     expect(await picked(page), "a greyed card is not picked").toEqual([]);
@@ -80,7 +87,7 @@ function cardsAt(keepLayout: (page: Page) => Promise<unknown>, { width, height }
     // One pick only: the next press takes its place.
     await press(page, offered[1]!);
     expect(await picked(page)).toEqual([offered[1]]);
-    await shot(page, "cards-picked");
+    await shot(page, layout.name, "cards-picked");
     expect(await handOf(page), "nothing moves before Confirm").toEqual(hand);
     const confirm = centre((await stop(page, "confirm"))!);
     await page.mouse.click(confirm.x, confirm.y);
@@ -91,21 +98,21 @@ function cardsAt(keepLayout: (page: Page) => Promise<unknown>, { width, height }
 }
 
 /** Advanced Suit's Response: a card of the hand pays for it. */
-function costAt(keepLayout: (page: Page) => Promise<unknown>, { width, height }: { width: number; height: number }) {
+function costAt(layout: Layout, { width, height }: { width: number; height: number }) {
   test(`a discard that pays a cost is picked from the hand held large at ${width}x${height}`, async ({ page }) => {
     test.setTimeout(150_000);
     const errors = trackPageErrors(page);
     await page.setViewportSize({ width, height });
-    await keepLayout(page);
+    await layout.keep(page);
     await open(page, "cost");
     const { hand, offered } = await heldUp(page);
     expect(offered.length).toBe(hand.length);
     expect(await stop(page, "decline"), "picking none is allowed").not.toBeNull();
-    await shot(page, "cost");
+    await shot(page, layout.name, "cost");
 
     await press(page, hand[0]!);
     expect(await picked(page)).toEqual([hand[0]]);
-    await shot(page, "cost-picked");
+    await shot(page, layout.name, "cost-picked");
     expect(await handOf(page), "nothing goes before Discard").toEqual(hand);
     const confirm = centre((await stop(page, "confirm"))!);
     await page.mouse.click(confirm.x, confirm.y);
@@ -116,20 +123,29 @@ function costAt(keepLayout: (page: Page) => Promise<unknown>, { width, height }:
   });
 }
 
-export function heldPickPhoneTests(keepLayout: (page: Page) => Promise<unknown>): void {
+export function heldPickPhoneTests(layout: Layout): void {
   for (const size of [
     { width: 375, height: 667 },
+    { width: 667, height: 375 },
     { width: 412, height: 924 },
   ]) {
-    cardsAt(keepLayout, size);
-    costAt(keepLayout, size);
+    cardsAt(layout, size);
+    costAt(layout, size);
   }
 
-  test("a swipe across the held hand picks nothing and a tap picks", async ({ page }) => {
+  for (const size of [
+    { width: 375, height: 667 },
+    { width: 667, height: 375 },
+  ])
+    swipeAt(layout, size);
+}
+
+function swipeAt(layout: Layout, { width, height }: { width: number; height: number }) {
+  test(`a swipe across the held hand picks nothing and a tap picks at ${width}x${height}`, async ({ page }) => {
     test.setTimeout(150_000);
     const errors = trackPageErrors(page);
-    await page.setViewportSize({ width: 375, height: 667 });
-    await keepLayout(page);
+    await page.setViewportSize({ width, height });
+    await layout.keep(page);
     await open(page, "cost");
     const hand = await handOf(page);
     const { swipe, tap } = await finger(page);
@@ -147,20 +163,20 @@ export function heldPickPhoneTests(keepLayout: (page: Page) => Promise<unknown>)
   });
 }
 
-export function heldPickTests(keepLayout: (page: Page) => Promise<unknown>): void {
+export function heldPickTests(layout: Layout): void {
   for (const size of [
     { width: 768, height: 1024 },
     { width: 1024, height: 768 },
     { width: 1440, height: 900 },
   ]) {
-    cardsAt(keepLayout, size);
-    costAt(keepLayout, size);
+    cardsAt(layout, size);
+    costAt(layout, size);
   }
 
   test("the asking card is read, the pick made with the keys, and Escape takes it back", async ({ page }) => {
     test.setTimeout(150_000);
     const errors = trackPageErrors(page);
-    await keepLayout(page);
+    await layout.keep(page);
     await open(page, "cards");
     const source = centre((await stop(page, "option:held-source"))!);
     await page.mouse.move(source.x, source.y);
@@ -178,14 +194,10 @@ export function heldPickTests(keepLayout: (page: Page) => Promise<unknown>): voi
       page.evaluate(() =>
         (window as unknown as { __mcChoiceDebug: { focusKey(): string | null } }).__mcChoiceDebug.focusKey(),
       );
-    const walk = async (key: string, to: (at: string | null) => boolean, what: string) => {
-      for (let i = 0; i < 12 && !to(await focused()); i++) {
-        await page.keyboard.press(key);
-        await settle(page);
-      }
-      expect(to(await focused()), what).toBe(true);
-    };
-    await walk("ArrowRight", (at) => offered.some((id) => at === `option:${id}`), "an offered card");
+    // The first press lands on a card to pick, not on the card asking.
+    await page.keyboard.press("ArrowRight");
+    await settle(page);
+    expect(offered.map((id) => `option:${id}`)).toContain(await focused());
     const card = (await focused())!.slice("option:".length);
     await page.keyboard.press("Enter");
     await ready(page);

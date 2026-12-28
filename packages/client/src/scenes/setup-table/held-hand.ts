@@ -30,6 +30,8 @@ export const LIFT_MS = 380;
 
 /** A phone's title, over one line of words. */
 const PHONE_TITLE_SIZE = 18;
+/** The height a title of one line is given on a phone. */
+const PHONE_TITLE_ROOM = 20;
 
 /** What a lifted hand is asked with, beyond its cards and picks (`TableAsk.hand`). */
 export interface HandLift {
@@ -240,7 +242,7 @@ function drawAnswers(ctx: BoardDrawContext, panel: Rect, input: HeldHandDraw): v
   if (lift.source && at.source) drawSource(ctx, at.source, lift.source);
   const title = scene.add.text(at.title.x, at.title.y, input.title, textStyle(typeRole.barTitle, surface.paper.hex));
   if (at.titleLines > 1) fitWrapped(title, at.title.width, at.titleLines, PHONE_TITLE_SIZE - 3);
-  else fitText(title, at.title.width, at.wordLines === 1 ? PHONE_TITLE_SIZE : typeRole.barTitle.size);
+  else fitText(title, at.title.width, at.title.height <= PHONE_TITLE_ROOM ? PHONE_TITLE_SIZE : typeRole.barTitle.size);
   const words = scene.add.text(
     at.words.x,
     at.words.y,

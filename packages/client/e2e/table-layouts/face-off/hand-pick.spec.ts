@@ -1,4 +1,4 @@
 import { heldPickTests } from "../held-pick.js";
-import { keepLayout } from "./helpers.js";
+import { keepLayout, LAYOUT } from "./helpers.js";
 
-heldPickTests(keepLayout);
+heldPickTests({ keep: keepLayout, name: LAYOUT });

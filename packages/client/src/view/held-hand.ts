@@ -24,7 +24,7 @@ const CLEAR = 5;
 const PEEK = { least: 0.25, most: 0.75 } as const;
 
 /** A phone's panel: a line for the title and the way back, and the answers. Held sideways it gives up some height. */
-const PHONE_PANEL = { least: 82, height: 100, tall: 112, roomy: 168, sidewaysWidth: 0.46 } as const;
+const PHONE_PANEL = { least: 82, height: 100, roomy: 168, sidewaysWidth: 0.46 } as const;
 const PHONE_BACK = { width: 92, height: 34 } as const;
 
 export interface HeldHandInput {
@@ -159,6 +159,11 @@ export interface HeldButtons {
 
 /** A line of the panel's words. */
 const LINE = 16;
+/**
+ * The least height for the asking card's picture under a phone's two-line title: what it has beside a one-line title on
+ * a panel just past a discard's. Shorter, and the title keeps to one line with the picture beside it.
+ */
+const PICTURE_UNDER = 53;
 
 /** Where the panel's words and buttons stand: on a phone under one another, elsewhere as the mulligan's. */
 export function heldButtons(
@@ -204,16 +209,19 @@ function phoneParts(panel: Rect, hasBack: boolean) {
   const top = panel.y + 7;
   const inner = hasBack ? width - PHONE_BACK.width - GAP : width;
   const commit = Math.min(44, panel.height - PHONE_BACK.height - 15);
-  // One line of words on a discard's panel. A taller one gives them what is left, under the way back where there is one.
-  const roomy = panel.height >= PHONE_PANEL.tall;
-  const wordsY = top + (roomy ? PHONE_BACK.height + 2 : 19);
-  const lines = roomy ? Math.max(1, Math.floor((panel.y + panel.height - commit - 7 - wordsY) / LINE)) : 1;
+  // A tall panel gives a long title two lines and the words the whole width under the way back. Elsewhere the title has
+  // one line, and the words what is left under it, which on a discard's panel is one line.
+  const commitY = panel.y + panel.height - commit - 5;
+  const underY = top + PHONE_BACK.height + 2;
+  const twoLines = commitY - 4 - underY >= PICTURE_UNDER;
+  const wordsY = twoLines ? underY : top + 19;
+  const lines = Math.max(1, Math.floor((commitY - 2 - wordsY) / LINE));
   return {
-    title: { x, y: top - 2, width: inner, height: roomy ? PHONE_BACK.height : 20 },
-    titleOver: roomy,
-    words: { x, y: wordsY, width: roomy ? width : inner, height: lines * LINE },
+    title: { x, y: top - 2, width: inner, height: twoLines ? PHONE_BACK.height : 20 },
+    titleOver: twoLines,
+    words: { x, y: wordsY, width: twoLines ? width : inner, height: lines * LINE },
     wordLines: lines,
     back: hasBack ? { x: x + width - PHONE_BACK.width, y: top, ...PHONE_BACK } : null,
-    commit: { x, y: panel.y + panel.height - commit - 5, width, height: commit },
+    commit: { x, y: commitY, width, height: commit },
   };
 }
