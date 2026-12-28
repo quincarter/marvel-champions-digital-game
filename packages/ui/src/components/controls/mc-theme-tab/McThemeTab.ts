@@ -67,7 +67,7 @@ export class McThemeTab extends McPress {
         top: `${slot.y - press.y - off}px`,
         "--icon-button-width": `${slot.width}px`,
         "--icon-button-size": `${slot.height + off}px`,
-        "--icon-button-rim": `${RIM}px`,
+        "--icon-button-rim": `var(--theme-tab-rim, ${RIM}px)`,
         "--icon-size": `${Math.min(18, Math.round(slot.height * 0.55))}px`,
       })}
       icon=${this.icon}

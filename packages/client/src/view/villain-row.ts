@@ -13,7 +13,7 @@ import {
   type GroupLie,
 } from "./card-group.js";
 import { CARD_ASPECT, type Rect } from "./layout.js";
-import { attachedBlock, looseEnemiesLayout, type AttachedBlock, type LooseEnemiesInput } from "./loose-enemies.js";
+import { looseEnemiesLayout, type LooseEnemiesInput } from "./loose-enemies.js";
 import { minionRects, type MinionLayout } from "./minion-layout.js";
 
 /** The group of the villain's that is out. */
@@ -83,21 +83,121 @@ export function foldedAside(
   };
 }
 
+/** The line over the cards attached to a villain who has a side of his own. */
+const ATTACHED_CAPTION = 16;
+/** What is seen of a card under the next one, at the least. */
+const ATTACHED_STEP = 26;
+/** An attached card is no smaller than `ATTACHED_READ` while the zone has the room, whatever else lies there. */
+const ATTACHED_MIN_WIDTH = ATTACHED_READ;
+/** The tallest one gets over the others in a column. */
+const ATTACHED_COLUMN_MAX = 200;
+/** The share of a row, or of a column's height, that the attached cards ask for, most first. */
+const ROW_SHARES = [0.42, 0.34, 0.26];
+const COLUMN_SHARES = [0.36, 0.3, 0.24];
+const HEIGHT_SHARES = [0.88, 0.76, 0.64, 0.52];
+const BLOCK_GAP = 8;
+
+export interface AttachedBlock {
+  readonly caption: Rect;
+  /** One per attachment, in order: apart where there is room, else each over the one before. */
+  readonly cards: readonly Rect[];
+  /** What is left for everyone else. */
+  readonly rest: Rect;
+}
+
+/** The attached cards in `room` at the head of `rect`: beside the rest, or over it. */
+function blockIn(rect: Rect, count: number, across: boolean, room: { width: number; height: number }): AttachedBlock {
+  const widthAsked = Math.min(Math.floor(room.height * CARD_ASPECT), room.width - ATTACHED_STEP * (count - 1));
+  const width = Math.max(20, widthAsked);
+  const height = Math.floor(width / CARD_ASPECT);
+  const step = count > 1 ? Math.min(width + BLOCK_GAP, (room.width - width) / (count - 1)) : 0;
+  const taken = width + step * (count - 1);
+  const top = rect.y + ATTACHED_CAPTION;
+  return {
+    caption: { x: rect.x, y: rect.y, width: across ? taken : rect.width, height: ATTACHED_CAPTION },
+    cards: Array.from({ length: count }, (_unused, index) => ({ x: rect.x + step * index, y: top, width, height })),
+    rest: across
+      ? { ...rect, x: rect.x + taken + BLOCK_GAP * 2, width: Math.max(0, rect.width - taken - BLOCK_GAP * 2) }
+      : {
+          ...rect,
+          y: top + height + BLOCK_GAP,
+          height: Math.max(0, rect.height - ATTACHED_CAPTION - height - BLOCK_GAP),
+        },
+  };
+}
+
+/** Every way the attached cards may lie at the head of `rect`, always in the same order. */
+function arrangements(rect: Rect, count: number): readonly AttachedBlock[] {
+  const tall = rect.height - ATTACHED_CAPTION;
+  const beside = ROW_SHARES.flatMap((share) =>
+    HEIGHT_SHARES.map((part) => blockIn(rect, count, true, { width: rect.width * share, height: tall * part })),
+  );
+  const over = COLUMN_SHARES.map((share) =>
+    blockIn(rect, count, false, {
+      width: rect.width,
+      height: Math.min(ATTACHED_COLUMN_MAX, rect.height * share - ATTACHED_CAPTION),
+    }),
+  );
+  return [...beside, ...over];
+}
+
+/** How the minions lie: whole cards, tiles side by side, a pile that shows less of each, or slivers. */
+const STANDING: Record<GroupLie["mode"], number> = { whole: 3, fan: 3, tiles: 2, stack: 1, small: 0 };
+/** A player who chose the pile gets it wherever it can be had. */
+const CHOSEN_STACK = Math.max(...Object.values(STANDING)) + 1;
+
+/** What lies beside the attached cards: `LooseEnemiesInput` without the villain, and how the player lays the minions. */
+export type AttachedBeside = Omit<LooseEnemiesInput, "villain" | "hasVillain"> & {
+  readonly minionChoice?: MinionLayout;
+};
+
+/**
+ * What is attached to a villain drawn as a side of the table, as cards at the head of `others.rect`. They lap
+ * each other and shrink before they cost the minions their cards, but not past what can be read, and are otherwise about
+ * the minions' own size. With nothing else there they may take all of it. `drawnIn`: the row as it is this moment, on its
+ * way to `others.rect`, which alone decides how the cards lie.
+ */
+export function attachedBlock(count: number, others: AttachedBeside, drawnIn?: Rect): AttachedBlock | null {
+  if (count <= 0) return null;
+  const { minionChoice = "auto", ...beside } = others;
+  const { rect, minions } = beside;
+  if (minions + beside.environments + beside.otherVillains === 0) {
+    const at = drawnIn ?? rect;
+    const height = (at.height - ATTACHED_CAPTION) * HEIGHT_SHARES[0]!;
+    const row = blockIn(at, count, true, { width: at.width, height });
+    return { ...row, caption: { ...row.caption, width: at.width } };
+  }
+  const choices = arrangements(rect, count);
+  const widthOf = (block: AttachedBlock): number => block.cards[0]!.width;
+  // Of those that can be read and leave the minions best off, the one whose smaller card, attached or minion, is
+  // largest; with none that can be read, the largest.
+  const worth = choices.map((block) => {
+    if (widthOf(block) < ATTACHED_MIN_WIDTH) return widthOf(block) - 1000;
+    const layout = looseEnemiesLayout({ ...beside, rect: block.rest, villain: null, hasVillain: false });
+    const lie = minionsLie(layout.minionArea, minions, false, minionChoice);
+    const minion = lie.cards.length > 0 ? front(lie).width : Infinity;
+    const standing = minionChoice === "stack" && lie.mode === "stack" ? CHOSEN_STACK : STANDING[lie.mode];
+    return standing * 10_000 + Math.min(widthOf(block), minion) + widthOf(block) / 1000;
+  });
+  const best = worth.indexOf(Math.max(...worth));
+  return (drawnIn ? arrangements(drawnIn, count) : choices)[best]!;
+}
+
 export interface VillainRowShape {
   readonly zone: Rect;
   readonly attached: number;
-  /** A table of groups: what is attached is a group, and the row folds for another that is out. */
-  readonly grouped: boolean;
   readonly out: VillainPlace | null;
   /** The table takes this row's height for the side schemes, so what else lies here folds for them too. */
   readonly foldsForSchemes?: boolean;
   /** The attached cards' block, where the drawer sized it from another zone than this one. */
   readonly block?: AttachedBlock | null;
+  /** How the player lays the minions, which the attached cards are sized against. */
+  readonly minionChoice?: MinionLayout;
 }
 
 /** Where the villain's row lies: what folds, where his attachments fan out, and the rest laid as loose enemies. */
 export function villainRow(
-  { zone, attached, grouped, out, foldsForSchemes, block }: VillainRowShape,
+  { zone, attached, out, foldsForSchemes, block, minionChoice }: VillainRowShape,
   input: Omit<LooseEnemiesInput, "rect">,
 ) {
   const sized =
@@ -109,12 +209,10 @@ export function villainRow(
           otherCards: input.otherCards === true,
           minions: input.minions,
           environments: input.environments,
-          chipRoom: 0,
+          ...(minionChoice ? { minionChoice } : {}),
         });
-  const theirs =
-    grouped && attached > 0 && out === "attached" ? { ...zone, width: Math.round(zone.width * ATTACHED_OUT) } : null;
+  const theirs = attached > 0 && out === "attached" ? { ...zone, width: Math.round(zone.width * ATTACHED_OUT) } : null;
   const folds =
-    grouped &&
     input.minions > 0 &&
     (attached > 0 || input.environments > 0) &&
     (out === "enemies" || (out === "schemes" && foldsForSchemes === true));
@@ -195,8 +293,8 @@ export function groupsThatStay(
   const { minions, attached, environments, mains, sides } = content;
   const placeIn = (zone: Rect, out: VillainPlace | null): Rect =>
     villainRow(
-      { zone, attached, grouped: true, out, foldsForSchemes: true },
-      { villain: null, hasVillain: false, otherVillains: 0, minions, environments, attachments: 0, chipRoom: 0 },
+      { zone, attached, out, foldsForSchemes: true, minionChoice: choice },
+      { villain: null, hasVillain: false, otherVillains: 0, minions, environments },
     ).layout.minionArea;
   const minionsIn = (out: VillainPlace | null, opened: boolean): GroupLie =>
     minionsLie(placeIn(zones(out).enemies, out), minions, opened, choice);

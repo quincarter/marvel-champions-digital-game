@@ -18,8 +18,10 @@ describe("basicPowersLayout", () => {
       cells.forEach((cell, index) => {
         expect(inside(cell.rect, area)).toBe(true);
         expect(cell.rect.height).toBeGreaterThanOrEqual(44);
-        // The button's focus ring stands 6 out from it, and stays off the powers' words.
-        expect(flip.y - (cell.rect.y + cell.rect.height)).toBeGreaterThan(6);
+        // Under the powers, or beside them where there is room: its focus ring stands 6 out and stays off their words.
+        const under = flip.y - (cell.rect.y + cell.rect.height);
+        const beside = flip.x - (cell.rect.x + cell.rect.width);
+        expect(Math.max(under, beside)).toBeGreaterThan(6);
         const before = cells[index - 1];
         if (before) expect(cell.rect.x).toBeGreaterThan(before.rect.x + before.rect.width);
       });

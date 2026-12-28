@@ -35,6 +35,7 @@ import {
   resourceInk,
 } from "../../view/resource-glyphs.js";
 import { addTapTarget } from "./tap-target.js";
+import { hintTop, PILE_HINT } from "../../view/loose-piles.js";
 import { paintCardPanel } from "../../ui/card-frame.js";
 
 /** How one pile is painted (`drawPile`'s arguments); returns how much of the box's foot its count takes. */
@@ -60,9 +61,19 @@ export function drawMyPiles(
   const { scene } = ctx;
   const narrow = row.deck.width < 64;
   const shown = model.myDeckTop;
+  let deckFoot: number | null = null;
   if (shown) drawDeckTop(ctx, row.deck, model.myPiles.deck, shown, narrow, model.myDeckRunsOut, paint);
-  else paint(ctx, row.deck, t("board.pile.deck"), model.myPiles.deck, CARD_BACKS.player, "top", model.myDeckRunsOut);
-  paint(
+  else
+    deckFoot = paint(
+      ctx,
+      row.deck,
+      t("board.pile.deck"),
+      model.myPiles.deck,
+      CARD_BACKS.player,
+      "top",
+      model.myDeckRunsOut,
+    );
+  const discardFoot = paint(
     ctx,
     row.discard,
     discardName ?? t(narrow ? "board.pile.discardShort" : "board.pile.discard"),
@@ -77,7 +88,7 @@ export function drawMyPiles(
     const open = (): void => ctx.openDeckLeft("hero");
     addTapTarget(scene, row.deck, { onTap: open, onInspect: open, key: "deck-left:hero" });
   }
-  if (deckLeftTabs[0] === "hero") drawDeckLeftGlyph(ctx, row.deck);
+  if (deckLeftTabs[0] === "hero") drawDeckLeftGlyph(ctx, row.deck, deckFoot, model.myDeckRunsOut);
   ctx.frame.pileRects.set(pileKey("discard", model.perspectiveId), row.discard);
 
   const top = model.myDiscard[0];
@@ -99,16 +110,22 @@ export function drawMyPiles(
           layer === null && !(set === "keyboard" && ctx.controller.pickIds() !== null)
             ? specsForShortcuts(["discard"], snapshot)
             : null,
-        14,
-        ({ width }) => ({ x: box.x + (box.width - width) / 2, y: box.y + box.height * 0.5 }),
+        PILE_HINT,
+        ({ width }) => ({
+          x: box.x + (box.width - width) / 2,
+          y: box.y + hintTop(box, discardFoot),
+        }),
         { ground: "ink" },
       );
     }
   }
 }
 
-/** The R3 / deck key glyph over the deck the shortcut opens: desktop and tablet landscape only, like every glyph. */
-export function drawDeckLeftGlyph(ctx: BoardDrawContext, box: Rect): void {
+/**
+ * The R3 / deck key glyph over the deck the shortcut opens: desktop and tablet landscape only, like every glyph. `foot`
+ * is what the pile's painter gave back.
+ */
+export function drawDeckLeftGlyph(ctx: BoardDrawContext, box: Rect, foot: number | null = null, runsOut = false): void {
   if (!ctx.glyphsFit) return;
   ctx.hints.custom(
     // As the discard's: not under a hold layer, and not as the digit key while a direct pick is open.
@@ -116,8 +133,11 @@ export function drawDeckLeftGlyph(ctx: BoardDrawContext, box: Rect): void {
       layer === null && !(set === "keyboard" && ctx.controller.pickIds() !== null)
         ? specsForShortcuts(["deckLeft"], snapshot)
         : null,
-    14,
-    ({ width }) => ({ x: box.x + (box.width - width) / 2, y: box.y + box.height * 0.5 }),
+    PILE_HINT,
+    ({ width }) => ({
+      x: box.x + (box.width - width) / 2,
+      y: box.y + hintTop(box, foot, runsOut),
+    }),
     { ground: "ink" },
   );
 }

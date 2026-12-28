@@ -32,15 +32,13 @@ const options = (row: VillainRowContent, group: StackGroup | null, more: Partial
 /** The villain's row as the drawer places it, on a table that leaves his card to his own side. */
 const rowIn = (zone: Rect, row: VillainRowContent, out: VillainPlace | null) =>
   villainRow(
-    { zone, attached: row.attached, grouped: true, out, foldsForSchemes: true },
+    { zone, attached: row.attached, out, foldsForSchemes: true },
     {
       villain: null,
       hasVillain: false,
       otherVillains: 0,
       minions: row.minions,
       environments: row.environments,
-      attachments: 0,
-      chipRoom: 0,
     },
   );
 

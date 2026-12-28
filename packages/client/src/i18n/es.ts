@@ -1977,8 +1977,6 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "No se pudieron calcular los objetivos de Atacar y Intervenir. Pulsa uno de los dos para volver a intentarlo.",
   "board.playArea.ready_one": "preparada",
   "board.playArea.ready_other": "preparadas",
-  "board.strip.ready_one": "{count} preparada",
-  "board.strip.ready_other": "{count} preparadas",
   "board.playArea.readyLeft_one": "{count} carta preparada fuera de la vista a la izquierda.",
   "board.playArea.readyLeft_other": "{count} cartas preparadas fuera de la vista a la izquierda.",
   "board.playArea.readyRight_one": "{count} carta preparada fuera de la vista a la derecha.",

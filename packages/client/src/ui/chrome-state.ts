@@ -4,6 +4,9 @@
  * the screens' slots every frame and publish here; the layer listens and draws. Nothing here paints.
  */
 import type { Rect } from "../view/layout.js";
+import { setMusicSlot } from "./music-slot.js";
+import { setReportSlot } from "./report-slot.js";
+import { setThemeSlot } from "./theme-slot.js";
 
 export type ChromeButtonKey = "theme" | "language" | "music" | "report";
 
@@ -38,3 +41,30 @@ export function onChromeChange(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
+
+const quietBars = new Set<string>();
+let quiet = false;
+
+/** Whether `sceneKey`'s top bar is a quiet one, whose buttons have no rim. */
+export function setQuietBar(sceneKey: string, on: boolean): void {
+  if (on) quietBars.add(sceneKey);
+  else quietBars.delete(sceneKey);
+}
+
+/** `sceneKey` has no top bar any more: its buttons' places go with it, and so does the bar's look. */
+export function clearChromeBar(sceneKey: string): void {
+  setThemeSlot(sceneKey, null);
+  setReportSlot(sceneKey, null);
+  setMusicSlot(sceneKey, null);
+  setQuietBar(sceneKey, false);
+}
+
+/** The buttons stand in `sceneKey`'s bar now (`scenes/report-button.ts` follows it). */
+export function setChromeHost(sceneKey: string | null): void {
+  const next = sceneKey !== null && quietBars.has(sceneKey);
+  if (next === quiet) return;
+  quiet = next;
+  for (const listener of [...listeners]) listener();
+}
+
+export const chromeQuiet = (): boolean => quiet;

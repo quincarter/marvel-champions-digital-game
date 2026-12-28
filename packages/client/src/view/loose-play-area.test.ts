@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { groupTileLayout } from "./loose-group-tile.js";
 import {
   LOOSE_PLAY_FLOOR,
   LOOSE_PLAY_HEADER,
@@ -16,7 +15,7 @@ import { PLAY_GROUPS, type PlayGroup } from "./play-sheet.js";
 
 /**
  * The play area's room at 1440x900, 1180x820, 1024x768, 820x1180 and 768x1024, solo and four-handed, at three card
- * sizes. The last two are upright.
+ * sizes. An upright screen draws its own tiles; the last two stand here as tall, narrow areas.
  */
 const SCREENS: readonly (readonly [string, readonly (readonly [number, number])[]])[] = [
   [
@@ -100,7 +99,6 @@ const SCREENS: readonly (readonly [string, readonly (readonly [number, number])[
     ],
   ],
 ];
-const upright = (name: string): boolean => name.startsWith("820x") || name.startsWith("768x");
 const SCALES = [1, 1.25, 1.5] as const;
 const COUNTS = [1, 6, 12, 13, 25, 36] as const;
 
@@ -143,26 +141,27 @@ function layoutOf(name: string, at: number, count: number, fold = true) {
     cardScale: SCALES[at]!,
     standard: rectOf(sizes[0]!),
     fold,
-    portrait: upright(name),
   });
 }
 
-/** The height of the smallest card face a layout draws, whole or as a picture in a tile. */
+/** The height of the smallest card a layout draws, or of the one it measures when the cards are crowded. */
 const smallest = (layout: LoosePlayAreaLayout): number =>
-  Math.min(
-    ...layout.lanes.flatMap((lane) => lane.entries.map((entry) => entry.slot.height)),
-    ...layout.tiles.flatMap((tile) =>
-      groupTileLayout(tile.rect, tile.stacks.length).thumbs.map((thumb) => thumb.height),
-    ),
-  );
+  layout.mode === "crowded"
+    ? layout.cardHeight
+    : Math.min(...layout.lanes.flatMap((lane) => lane.entries.map((entry) => entry.slot.height)));
 
 function check(layout: LoosePlayAreaLayout, area: Rect, count: number, where: string): void {
+  // Crowded, nothing is placed here (the cards are groups), but the column beside them still has a card to match.
+  if (layout.mode === "crowded") {
+    expect([layout.heads, layout.lanes, layout.end], where).toEqual([[], [], null]);
+    expect(layout.cardHeight, where).toBeGreaterThanOrEqual(LOOSE_PLAY_FLOOR);
+    expect(layout.cardHeight, where).toBeLessThanOrEqual(area.height);
+    return;
+  }
   const groups = table(count);
   const reached = new Map<PlayGroup, number[]>();
-  const reach = (kind: PlayGroup, members: readonly number[]): void =>
-    void reached.set(kind, [...(reached.get(kind) ?? []), ...members]);
-  for (const lane of layout.lanes) for (const entry of lane.entries) reach(entry.kind, entry.members);
-  for (const tile of layout.tiles) for (const members of tile.stacks) reach(tile.kind, members);
+  for (const lane of layout.lanes)
+    for (const { kind, members } of lane.entries) reached.set(kind, [...(reached.get(kind) ?? []), ...members]);
   for (const group of groups) {
     const indices = group.cards.map((_card, i) => i);
     expect(
@@ -171,16 +170,15 @@ function check(layout: LoosePlayAreaLayout, area: Rect, count: number, where: st
     ).toEqual(indices);
     if (group.cards.length > 0)
       expect(
-        layout.heads.concat(layout.tiles).some((head) => head.kind === group.kind),
+        layout.heads.some((head) => head.kind === group.kind),
         where,
       ).toBe(true);
   }
 
-  // Headings, lanes, tiles and the Sort column: none over another, none off the zone or on the heading line.
+  // Headings, lanes and the Sort column: none over another, none off the zone or on the heading line.
   const parts = [
     ...layout.heads.map((head) => head.rect),
     ...layout.lanes.map((lane) => lane.area),
-    ...layout.tiles.map((tile) => tile.rect),
     ...(layout.end ? [layout.end] : []),
   ];
   const under = layout.end ? area : { ...area, y: area.y + LOOSE_PLAY_HEADER, height: area.height - LOOSE_PLAY_HEADER };
@@ -194,33 +192,17 @@ function check(layout: LoosePlayAreaLayout, area: Rect, count: number, where: st
   for (const lane of layout.lanes) {
     lane.entries.forEach((entry, i) => {
       const { slot } = entry;
-      expect(slot.x, where).toBeGreaterThanOrEqual(lane.area.x);
-      expect(slot.y, where).toBeGreaterThanOrEqual(lane.area.y - 0.5);
-      expect(slot.y + slot.height, where).toBeLessThanOrEqual(lane.area.y + lane.area.height + 0.5);
+      // No lane runs past its end: nothing on this table scrolls.
+      expect(inside(slot, lane.area), where).toBe(true);
       expect(slot.height, where).toBeGreaterThanOrEqual(LOOSE_PLAY_FLOOR);
-      // A card wider than its lane could never be scrolled wholly into it, so never pressed.
-      expect(slot.width, where).toBeLessThanOrEqual(lane.area.width);
       for (const other of lane.entries.slice(i + 1)) expect(overlaps(slot, other.slot), where).toBe(false);
       if (entry.edgeRoom) for (const at of lane.entries) expect(overlaps(entry.edgeRoom, at.slot), where).toBe(false);
-    });
-    const past = lane.entries.some((entry) => entry.slot.x + entry.slot.width > lane.area.x + lane.area.width + 0.5);
-    expect(lane.scrolls, where).toBe(past);
-  }
-
-  for (const tile of layout.tiles) {
-    const { thumbs, foot } = groupTileLayout(tile.rect, tile.stacks.length);
-    expect(thumbs, where).toHaveLength(tile.stacks.length);
-    thumbs.forEach((thumb, i) => {
-      expect(inside(thumb, tile.rect), where).toBe(true);
-      expect(overlaps(thumb, foot), where).toBe(false);
-      expect(thumb.width, where).toBeGreaterThanOrEqual(28);
-      for (const other of thumbs.slice(i + 1)) expect(overlaps(thumb, other), where).toBe(false);
     });
   }
 }
 
 /** How far down the list of things that give way a layout is. */
-const RANK = { row: 0, stacked: 1, two: 2, tiles: 3, scroll: 3 } as const;
+const RANK = { row: 0, stacked: 1, two: 2, crowded: 3 } as const;
 
 /** The column a hero's three form cards ask for, fanned out, on a play area `inner` wide, and what is left beside it. */
 function besideForms([inner, height]: readonly [number, number], scale: number): readonly [number, number] {
@@ -236,7 +218,6 @@ describe.each(SCREENS)("a full table at %s", (name, sizes) => {
         for (const fold of [true, false]) {
           const layout = layoutOf(name, at, count, fold);
           check(layout, rectOf(sizes[at]!), count, `${name} x${scale} ${count} fold ${fold}`);
-          if (!fold || !upright(name)) expect(layout.tiles).toHaveLength(0);
         }
     });
   });
@@ -252,7 +233,6 @@ describe.each(SCREENS)("a full table at %s", (name, sizes) => {
           cardScale: scale,
           standard: rectOf(besideForms(sizes[0]!, 1)),
           fold: true,
-          portrait: upright(name),
         });
         check(layout, rectOf(size), count, `${name} x${scale} ${count} beside forms`);
       }
@@ -269,7 +249,7 @@ describe.each(SCREENS)("a full table at %s", (name, sizes) => {
     expect(layoutOf(name, 0, 1).mode).toBe("row");
   });
 
-  it("never draws a card, whole or in a tile, smaller at a larger Card size", () => {
+  it("never draws or measures a card smaller at a larger Card size", () => {
     for (const count of COUNTS) {
       const least = smallest(layoutOf(name, 0, count));
       for (const at of [1, 2])
@@ -281,10 +261,10 @@ describe.each(SCREENS)("a full table at %s", (name, sizes) => {
 describe("what gives way", () => {
   const layoutAt = (name: string, count: number) => layoutOf(name, 0, count);
 
-  it("stacks copies, then takes two rows, then scrolls, in a wide area", () => {
+  it("stacks copies, then takes two rows, then is crowded, in a wide area", () => {
     expect(RANK[layoutAt("1440x900", 6).mode]).toBeLessThan(RANK.two);
     expect(layoutAt("1440x900", 13).mode).toBe("two");
-    expect(layoutAt("1440x900", 36).mode).toBe("scroll");
+    expect(layoutAt("1440x900", 36).mode).toBe("crowded");
   });
 
   it("gives an ally room for its attachments' edges when the row has it to spare", () => {
@@ -293,29 +273,22 @@ describe("what gives way", () => {
       groups: [{ kind: "ally", cards: [{ stack: null, attachments: 2 }] }],
       cardScale: 1,
       fold: true,
-      portrait: false,
     });
     expect(layout.lanes[0]!.entries[0]!.edgeRoom?.width).toBeGreaterThan(0);
-    expect(layout.lanes[0]!.scrolls).toBe(false);
   });
 
-  it("puts groups in one lane rather than scroll them a card at a time", () => {
+  it("puts two groups in one lane, their headings one over the other, where lanes of their own would not fit", () => {
     const layout = loosePlayAreaLayout({
-      area: rectOf([LOOSE_PLAY_KEEP, 253]),
-      groups: table(13),
+      area: rectOf([400, 297]),
+      groups: table(7),
       cardScale: 1,
       fold: true,
-      portrait: false,
     });
-    for (const lane of layout.lanes) expect(lane.area.width).toBeGreaterThan(LOOSE_PLAY_KEEP / 2);
-  });
-
-  it("folds the upgrades and supports into tiles on an upright screen, only once cards do not fit", () => {
-    expect(layoutAt("820x1180", 6).tiles).toHaveLength(0);
-    const full = layoutAt("820x1180", 25);
-    expect(full.mode).toBe("tiles");
-    expect(full.tiles.map((tile) => tile.kind)).toEqual(["upgrade", "support", "other"]);
-    expect(layoutAt("768x1024 team", 13).mode).toBe("tiles");
+    expect(layout.mode).toBe("two");
+    const shared = layout.lanes.find((lane) => new Set(lane.entries.map((entry) => entry.kind)).size > 1)!;
+    const kinds = new Set(shared.entries.map((entry) => entry.kind));
+    const heads = layout.heads.filter((head) => kinds.has(head.kind)).map((head) => head.rect);
+    expect(new Set(heads.map((head) => head.x)).size).toBe(1);
   });
 });
 

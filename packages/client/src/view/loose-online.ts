@@ -307,6 +307,27 @@ export function barRowFit(input: {
   return { firstPlayer: firstPlayer > 0, watch: watch > 0, turn, log: room - used() };
 }
 
+/** What the log keeps before the phase is said beside whose turn it is. */
+const LOG_BESIDE_PHASE = 180;
+
+/**
+ * The bar in a villain phase, whose turn line takes the place of the step that says so: with the phase after it
+ * (`both` wide) where that costs nothing else on the bar and leaves the log a line worth reading, else the turn alone.
+ */
+export function turnAndPhaseFit(
+  input: Parameters<typeof barRowFit>[0],
+  both: number,
+): { readonly phase: boolean; readonly fit: ReturnType<typeof barRowFit> } {
+  const alone = barRowFit(input);
+  const fit = barRowFit({ ...input, turn: both });
+  const phase =
+    fit.turn >= both &&
+    fit.log >= LOG_BESIDE_PHASE &&
+    fit.firstPlayer === alone.firstPlayer &&
+    fit.watch === alone.watch;
+  return { phase, fit: phase ? fit : alone };
+}
+
 /** A room line that left the strip stays readable as a line of the log. */
 export function withRoomLine(log: LogState, id: string, words: string): LogState {
   // Marked as the room's: it names other players, so a bug report leaves it out (`view/issue-report.ts`).

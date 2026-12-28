@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { InstanceId } from "@mc/engine";
 import type { BoardModel } from "./board-model.js";
-import { encounterPilesOf, loosePileSlots, stackedPileSlots } from "./loose-piles.js";
+import { encounterPilesOf, loosePileSlots, stackedPileSlots, hintTop, PILE_HINT } from "./loose-piles.js";
 import type { Rect } from "./layout.js";
 
 const RECTS: readonly Rect[] = [
@@ -99,4 +99,13 @@ it("stands two piles one over the other in a tall place and side by side in a wi
     { x: 10, y: 20, width: 50, height: 50 },
     { x: 64, y: 20, width: 50, height: 50 },
   ]);
+});
+
+describe("a key's glyph on a pile", () => {
+  it("keeps clear of a count in the middle, of the low word under it, and of a plate at the foot", () => {
+    expect(hintTop({ height: 112 }, 0)).toBe(112 - PILE_HINT - 4);
+    expect(hintTop({ height: 80 }, 0, true)).toBe(2);
+    expect(hintTop({ height: 112 }, 27)).toBe(56);
+    expect(hintTop({ height: 112 }, null)).toBe(56);
+  });
 });

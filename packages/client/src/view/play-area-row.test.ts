@@ -105,30 +105,13 @@ describe("PlayAreaScroll", () => {
     return row;
   };
 
-  test("the stick moves only the row the focused card is in, and every row with focus on none", () => {
-    const upper = new PlayAreaScroll(() => {});
-    settle(upper, 13);
-    const lower = upper.aside();
-    const row = playAreaRow(AREA, 13);
-    const theirs = ids(13).map((at) => `lower-${at}` as InstanceId);
-    lower.settle(AREA, theirs, row.slots, null, null);
-
-    upper.padScroll(40, theirs[2]!);
-    expect([upper.row.scrollX, lower.row.scrollX]).toEqual([0, 40]);
-    upper.padScroll(25, ids(13)[0]!);
-    expect([upper.row.scrollX, lower.row.scrollX]).toEqual([25, 40]);
-    upper.padScroll(10, null);
-    expect([upper.row.scrollX, lower.row.scrollX]).toEqual([35, 50]);
-  });
-
-  test("tells a card a swipe would move from one in a row that fits, beside one that does not", () => {
-    const upper = new PlayAreaScroll(() => {});
-    settle(upper, 13);
-    const theirs = ids(3).map((at) => `lower-${at}` as InstanceId);
-    upper.aside().settle(AREA, theirs, playAreaRow(AREA, 3).slots, null, null);
-    expect(upper.scrolls(ids(13)[0]!)).toBe(true);
-    expect(upper.scrolls(theirs[0]!)).toBe(false);
-    expect(upper.scrolls("elsewhere" as InstanceId)).toBe(false);
+  test("tells a card a swipe would move from one in a row that fits", () => {
+    const scroll = new PlayAreaScroll(() => {});
+    settle(scroll, 13);
+    expect(scroll.scrolls(ids(13)[0]!)).toBe(true);
+    expect(scroll.scrolls("elsewhere" as InstanceId)).toBe(false);
+    settle(scroll, 3);
+    expect(scroll.scrolls(ids(3)[0]!)).toBe(false);
   });
 
   test("a resumed game opens at the start of the row, and a row that fits cannot scroll", () => {

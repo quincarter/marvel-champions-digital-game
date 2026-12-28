@@ -13,6 +13,12 @@ export const McChromeLayerStyles = css`
     position: absolute;
     pointer-events: auto;
   }
+  .quiet {
+    --icon-button-rim: 0px;
+    --theme-tab-rim: 0px;
+    --icon-button-radius: 8px;
+    --icon-button-fill: rgb(244 239 228 / 0.11);
+  }
   /*
     The client's download strip (#1486) takes the top of a routed page and moves the page down by this much: the
     floating tab goes down with it. Buttons in a page's own row were measured off the moved page already.

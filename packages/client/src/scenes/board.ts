@@ -3367,6 +3367,7 @@ export class BoardScene extends Phaser.Scene {
       let strip: Rect | null = null;
       if (onBar) this.#followNews();
       drawChrome(this, zones.chrome, model, {
+        ...(layout.looseCards ? { quiet: true } : {}),
         ...(onBar
           ? {
               onBar: {
@@ -4954,10 +4955,7 @@ export class BoardScene extends Phaser.Scene {
         this.#hand.padScroll(rowScrollOf(dx, dy));
         break;
       case "playArea":
-        this.#playAreaScroll.padScroll(
-          rowScrollOf(dx, dy),
-          this.#focus?.kind === "card" ? this.#focus.instanceId : null,
-        );
+        this.#playAreaScroll.row.padScroll(rowScrollOf(dx, dy));
         break;
       case "row":
         this.#environmentScroll.row.padScroll(rowScrollOf(dx, dy));
@@ -5895,7 +5893,7 @@ export class BoardScene extends Phaser.Scene {
     });
     if (!mayOpen) return;
     const items = playSheetItems(game, model);
-    const seen = items.map(({ id, ownPlace }) => ({ id, ownPlace, tiled: this.#frame.tiled.has(id) }));
+    const seen = items.map(({ id, ownPlace }) => ({ id, ownPlace }));
     if (!choiceNeedsPlaySheet(asked, seen, this.#frame.hitRects)) return;
     this.#playSheetFor = choiceSheetKey(asked);
     const first = asked.options[0]!.ref;

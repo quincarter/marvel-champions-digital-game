@@ -922,7 +922,9 @@ function drawChips(
     if (name === "HP") return;
     const at = slots[index]!;
     ctx.frame.statRects.set(`${panel.instanceId}:${name}`, at);
-    drawStatChip(ctx.scene, at, `${name} ${value}${extra}`, statHue[BADGE_STAT[name]].hex, dim);
+    drawStatChip(ctx.scene, at, `${name} ${value}${extra}`, statHue[BADGE_STAT[name]].hex, dim, {
+      square: !ctx.looseCards,
+    });
     hatchCancelled(ctx, panel, name, at, dim);
   });
 }

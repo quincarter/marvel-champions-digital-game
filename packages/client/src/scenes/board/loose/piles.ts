@@ -3,6 +3,7 @@
  * side's piles, and the player's own where the table gives them a place apart from the hand.
  */
 
+import type Phaser from "phaser";
 import { pileRunOut, ink, signal, surface, typeRole } from "../../../tokens.js";
 import { t } from "../../../i18n/translate.js";
 import { drawArt } from "../../../art/card-art.js";
@@ -16,7 +17,43 @@ import type { Rect } from "../../../view/layout.js";
 import { encounterPilesOf, loosePileSlots } from "../../../view/loose-piles.js";
 import type { BoardDrawContext } from "../context.js";
 import { bindPile } from "../bind-pile.js";
+import { isCardBack } from "./tiles/tile-parts.js";
 import { drawMyPiles, tintRunOut } from "../piles.js";
+
+/** The count over its word in the middle of a pile, or beside it where the pile is low. */
+function drawPileCount(
+  scene: Phaser.Scene,
+  box: Rect,
+  countLabel: string,
+  name: string,
+  count: number,
+  runsOut: boolean,
+): void {
+  if (count > 0) fillCardShape(scene.add.graphics().fillStyle(surface.inkOnHue.hex, 0.62), box);
+  const alpha = count === 0 ? ink.secondary : 1;
+  const wordRole = { ...typeRole.rowTitle, size: 12 };
+  const number = scene.add.text(0, 0, countLabel, textStyle(typeRole.stat, surface.paper.hex, alpha)).setOrigin(0.5);
+  const word = scene.add.text(0, 0, name, textStyle(wordRole, surface.paper.hex, alpha)).setOrigin(0.5);
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  const low = box.height < 48;
+  if (low && number.displayWidth + 5 + word.displayWidth <= box.width - 6) {
+    const across = number.displayWidth + 5 + word.displayWidth;
+    number.setPosition(cx - across / 2 + number.displayWidth / 2, cy);
+    word.setPosition(cx + across / 2 - word.displayWidth / 2, cy);
+    return;
+  }
+  fitText(number, box.width - 4, typeRole.stat.size);
+  fitTight(word, box.width - 4, wordRole.size);
+  number.setPosition(cx, cy - (low ? 7 : 9));
+  word.setPosition(cx, cy + (low ? 8 : 10));
+  // The red wash and edge say it on a pile too low for the word.
+  if (!runsOut || box.height < 64) return;
+  const tag = scene.add
+    .text(cx, cy + 25, pileRunOut.name, textStyle({ ...wordRole, size: 11 }, signal.caution.hex))
+    .setOrigin(0.5);
+  fitTight(tag, box.width - 4, 11);
+}
 
 /** A stack of cards lying on the table: the top card (or an empty outline) and the plate at its foot. */
 export function drawBarePile(
@@ -40,6 +77,11 @@ export function drawBarePile(
     drawArt(scene, ctx.art.request(scene, art), box, { fit: "cover" });
   }
   if (runsOut) tintRunOut(scene.add.graphics(), box);
+  // Over a back there is nothing to keep clear of: the count stands in the middle of the darkened pile.
+  if (count === 0 || isCardBack(art)) {
+    drawPileCount(scene, box, countLabel, name, count, runsOut);
+    return 0;
+  }
 
   const height = Math.min(30, Math.max(16, Math.round(box.height * 0.24)));
   const plate: Rect = { x: box.x, y: box.y + box.height - height, width: box.width, height };
@@ -131,6 +173,6 @@ export function drawLooseEncounter(
       );
       fitText(boost.setOrigin(0, 1), band.width - 10, 11);
     }
-    bindPile(ctx, box, pile);
+    bindPile(ctx, box, pile, { foot, runsOut });
   });
 }

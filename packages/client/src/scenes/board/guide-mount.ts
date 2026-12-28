@@ -84,8 +84,10 @@ import { payingOverrideFor, type ResolvedPayer } from "../../view/guide-paying-o
 import { sourceOverrideFor } from "../../view/guide-source-override.js";
 import { shouldFireRoundDebrief, splitAtRoundBoundary } from "../../view/round-debrief-trigger.js";
 import { waitingNoteKeyOf, waitingNoteVisible } from "../../view/guide-waiting-note.js";
-import { looseBarFill, skewPath } from "./loose/scheme-tile.js";
+import { ComicBar } from "./loose/comic-bar.js";
+import { looseBarFill } from "./loose/scheme-tile.js";
 import { schemeMeterRect } from "./schemes.js";
+import { threatMeterLayout } from "../../view/threat-meter-layout.js";
 import { appSession } from "../../session.js";
 import { cardSizeFactor } from "../../settings.js";
 import { onTap } from "../../ui/tap.js";
@@ -1041,39 +1043,40 @@ export class BoardGuideMount {
 
     const shape = frame.largeSchemeShapes.get(scheme.instanceId) ?? null;
     const meter = schemeMeterRect(rect, cardSizeFactor(appSession().settings.cardSize), shape);
-    // A loose card's bar leans and has its own fill; the preview takes both from the bar it covers.
-    const loose = shape?.mode === "foot";
-    const fill = loose ? looseBarFill(scheme) : threatMeter.fill.hex;
-    const middle = meter.y + meter.height / 2;
     const scene = this.#scene;
+    if (shape?.mode === "foot") {
+      const style = appSession().settings.threatMeterStyle;
+      // The bar it covers (whole, where the count stands beside it), with what the thwart takes away striped.
+      new ComicBar(scene, threatMeterLayout(meter, style === "beside" ? "box" : style).bar, {
+        fill: looseBarFill(scheme),
+        alpha: 1,
+        edge: { color: surface.inkOnHue.hex, width: 2 },
+      }).show({
+        now: projected,
+        max: scheme.meterMax,
+        coming: current - projected,
+        number: `${current} → ${projected}`,
+        rest: scheme.target === null ? "" : ` / ${scheme.target}`,
+      });
+      return;
+    }
+    const fill = threatMeter.fill.hex;
+    const middle = meter.y + meter.height / 2;
     const g = scene.add.graphics();
     const bar = (area: Rect, color: number): void => {
-      g.fillStyle(color, 1);
-      if (loose) skewPath(g, area, middle).fillPath();
-      else g.fillRect(area.x, area.y, area.width, area.height);
+      g.fillStyle(color, 1).fillRect(area.x, area.y, area.width, area.height);
     };
-    bar(meter, loose ? surface.ink.hex : surface.parchment.hex);
+    bar(meter, surface.parchment.hex);
     const ratio = (value: number) => Math.min(1, Math.max(0, value) / scheme.meterMax!);
     const solidWidth = meter.width * ratio(projected);
     const removedWidth = meter.width * (ratio(current) - ratio(projected));
     bar({ ...meter, width: solidWidth }, fill);
     hatchRect(g, { x: meter.x + solidWidth, y: meter.y, width: removedWidth, height: meter.height }, fill, 1, 6, 3);
-    g.lineStyle(loose ? 3 : 2, surface.ink.hex, 1);
-    if (loose) skewPath(g, meter, middle).strokePath();
-    else g.strokeRect(meter.x, meter.y, meter.width, meter.height);
+    g.lineStyle(2, surface.ink.hex, 1).strokeRect(meter.x, meter.y, meter.width, meter.height);
     const label = scheme.target !== null ? `${current} → ${projected} /${scheme.target}` : `${current} → ${projected}`;
-    const count = scene.add
+    scene.add
       .text(meter.x + meter.width / 2, middle, label, textStyle(typeRole.statSmall, surface.ink.hex))
       .setOrigin(0.5, 0.5);
-    if (!loose) return;
-    // The loose bar's ground is ink, so the count gets the paper chip the bar's own count has.
-    const chip = {
-      x: count.x - count.width / 2 - 5,
-      y: meter.y + 2,
-      width: count.width + 10,
-      height: meter.height - 4,
-    };
-    skewPath(g.fillStyle(surface.parchment.hex, 1), chip, middle).fillPath();
   }
 
   /**

@@ -75,7 +75,7 @@ import { gameDeps, gameCardsById } from "../content/game-deps.js";
 import { accent, dotGrid, ink, surface, typeRole, type TypeSpec } from "../tokens.js";
 import { GlyphHints } from "../ui/glyph-hints.js";
 import { setMask } from "../ui/rex.js";
-import { setThemeSlot } from "../ui/theme-slot.js";
+import { clearChromeBar } from "../ui/chrome-state.js";
 import { cssOf, textStyle } from "../ui/theme.js";
 import { McButton, McSelectionRing, fitText, label, paintDotGrid, paintPanel } from "../ui/widgets.js";
 import { cardArt, drawArt, type CardArt } from "../art/card-art.js";
@@ -401,7 +401,7 @@ export class SetupDealScene extends Phaser.Scene {
         for (const overlay of [...PAUSE_SHEETS, ...ROOM_SHEETS])
           if (this.scene.isActive(overlay) || this.scene.isSleeping(overlay)) this.scene.stop(overlay);
       setChoiceDock(null);
-      setThemeSlot(SCENES.setupDeal, null);
+      clearChromeBar(SCENES.setupDeal);
       this.#hover?.destroy();
       this.#hover = null;
     });
@@ -631,7 +631,7 @@ export class SetupDealScene extends Phaser.Scene {
     this.#stripMeasured = false;
 
     const mode = this.#table?.mode() ?? "screen";
-    if (mode === "screen") setThemeSlot(SCENES.setupDeal, null);
+    if (mode === "screen") clearChromeBar(SCENES.setupDeal);
     // The chosen layout's code is on its way: neither presentation yet.
     if (mode === "pending") return;
     if (mode === "table") {

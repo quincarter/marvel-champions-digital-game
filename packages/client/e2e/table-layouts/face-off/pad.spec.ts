@@ -35,7 +35,9 @@ test("a pad plays a turn: across both sides, a change of form, an attack, and a 
   await padTap(page, PAD.left);
   await go(page, PAD.up, scheme);
   await go(page, PAD.left, hero);
-  await go(page, PAD.down, "basic:changeForm", 3);
+  // Change form stands beside the one power Peter Parker has.
+  await go(page, PAD.down, "basic:recover", 3);
+  await go(page, PAD.right, "basic:changeForm");
   await padTap(page, PAD.a);
   await settle(page);
 
