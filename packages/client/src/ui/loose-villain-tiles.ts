@@ -11,7 +11,7 @@ import type { Rect } from "../view/layout.js";
 import type { StepAttack, StepTile } from "../view/loose-villain-panel-model.js";
 import { tag, tagWidth } from "./villain-rail-panel.js";
 import { textStyle } from "./theme.js";
-import { fitText } from "./widgets.js";
+import { CAPTION_FLOOR, fitText } from "./widgets.js";
 
 const CARD_RATIO = 0.716;
 /** A tile lower than this holds one line of name and one of facts. */
@@ -33,11 +33,20 @@ function lines(
   most = Infinity,
 ): { readonly bottom: number; readonly cut: boolean } {
   const text = scene.add.text(at.x, at.y, content, style).setWordWrapWidth(at.width);
-  // A word wider than the column is never cut, nor a name given `most` lines: the type steps down until it fits.
-  const over = (): boolean =>
-    text.width > at.width + 0.5 || (most < Infinity && text.getWrappedText(content).length > most);
-  for (let size = Number.parseFloat(String(text.style.fontSize)); over() && size > 9; size--)
-    text.setFontSize(size - 1);
+  const shrink = (over: () => boolean): void => {
+    for (let size = Number.parseFloat(String(text.style.fontSize)); over() && size > CAPTION_FLOOR; size--)
+      text.setFontSize(size - 1);
+  };
+  // A word wider than the column is never cut: the type steps down until it fits. So does a name given `most` lines,
+  // which takes one more where even the smallest type leaves some of it out.
+  const wide = (): boolean => text.width > at.width + 0.5;
+  const long = (): boolean => most < Infinity && text.getWrappedText(content).length > most;
+  shrink(() => wide() || long());
+  if (long()) {
+    most++;
+    text.setFontSize(style.fontSize ?? CAPTION_FLOOR);
+    shrink(() => wide() || long());
+  }
   const wrapped = Math.max(1, text.getWrappedText(content).length);
   const room = Math.min(most, Math.floor((bottom - at.y + 1) / (text.height / wrapped)));
   if (room < 1) {
