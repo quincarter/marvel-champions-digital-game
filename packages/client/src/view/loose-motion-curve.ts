@@ -7,7 +7,7 @@ export function stopsAt(at: number, stops: Stops): number {
   for (let i = 1; i < stops.length; i++) {
     const [time, value] = stops[i]!;
     const [from, was] = stops[i - 1]!;
-    if (at < time) return was + ((value - was) * (at - from)) / Math.max(1, time - from);
+    if (at < time) return was + ((value - was) * (at - from)) / (time - from);
   }
   return stops.at(-1)![1];
 }
