@@ -288,6 +288,20 @@ describe("stepPanelContent", () => {
     const gate = { kind: "decision", title: "Your decision", cardInstanceId: null, waiting: false } as const;
     const held = stepPanelContent({ ...facts, gate: { ...gate, text: "Declare your defender\n• Vision" } });
     expect([held.headline, held.lines]).toEqual(["Declare your defender", ["Your decision"]]);
+    // A rule that hands the decision to someone is told under the question, never in its place.
+    const rule = stepPanelContent({
+      ...facts,
+      gate: {
+        ...gate,
+        title: "Ana decides",
+        text: "As first player, you pick the target\nChoose an enemy\n• Vision",
+        ask: { decider: "As first player, you pick the target", question: "Choose an enemy" },
+      },
+    });
+    expect([rule.headline, rule.lines]).toEqual([
+      "Choose an enemy",
+      ["As first player, you pick the target", "Ana decides"],
+    ]);
   });
 
   it("leaves an order to Start or ANSWER while the phase has not got to it", () => {

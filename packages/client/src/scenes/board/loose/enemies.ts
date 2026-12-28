@@ -33,6 +33,8 @@ import { withoutGoalTiles } from "./goal-tile.js";
 import { attachmentItem, heldBy, minionItem } from "./group-items.js";
 import { drawCardMarks } from "./marks.js";
 import { withoutCaptivesShown } from "../../../view/loose-captives.js";
+import { shownName } from "../../../view/shown-name.js";
+import { appSession } from "../../../session.js";
 
 /** The strip over the minions that says no villain is in play, on a table with no spot of his own. */
 const CAPTION_ROOM = 18;
@@ -188,7 +190,9 @@ export function drawAttachedFan(
   group: StackGroup = ctx.stacks.opened!,
   beside = false,
 ): void {
-  const words = t("board.side.attachedTo", { name: host.name });
+  const words = t("board.side.attachedTo", {
+    name: shownName(appSession().store.state.game, host.instanceId, host.name),
+  });
   const items = host.attachments.map((each) => attachmentItem(each, host.instanceId));
   drawCardGroup(ctx, items, {
     group,
