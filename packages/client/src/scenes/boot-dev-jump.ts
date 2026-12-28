@@ -1593,6 +1593,12 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     await startPlayAreaFullGame(params.get("cards"), params.get("enemies") === "1");
     return { key: SCENES.board, data: {} };
   }
+  // `&fixture=wideawake` and `&fixture=zola-late` (#659): crowded schemes and minions (`store/dev-crowded-tables.ts`).
+  if (screen === "board" && (params.get("fixture") === "wideawake" || params.get("fixture") === "zola-late")) {
+    const { startWideawakeGame, startZolaLateGame } = await import("../store/dev-crowded-tables.js");
+    await (params.get("fixture") === "wideawake" ? startWideawakeGame() : startZolaLateGame());
+    return { key: SCENES.board, data: {} };
+  }
   // `&fixture=play-area-pick` (#659): the same table on Caught Off Guard's pick, or with
   // `&from=defend` on the villain's attack before it (`store/dev-play-area-pick-game.ts`).
   if (screen === "board" && params.get("fixture") === "play-area-pick") {
