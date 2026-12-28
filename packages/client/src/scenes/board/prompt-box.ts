@@ -160,9 +160,6 @@ interface Compact {
   readonly title: boolean;
 }
 
-/** What a box's own row is sized for: its width less its two edges. */
-export const stripWidth = (box: Rect): number => box.width - 24;
-
 const leadOf = (prompt: BoxPrompt): number => (prompt.picture ? PICTURE_WIDTH + PICTURE_GAP : 0);
 
 /** The box's title and lines of words, wrapped to its width and not yet placed. */
@@ -260,7 +257,7 @@ export function drawPromptBox(ctx: BoardDrawContext, whole: PromptRect, prompt: 
         title: title.height,
         lines: lines.map((line) => line.height),
         ...(prompt.stepper ? { stepper: true } : {}),
-        ...(prompt.strip ? { strip: prompt.strip.height(stripWidth(box)) } : {}),
+        ...(prompt.strip ? { strip: prompt.strip.height } : {}),
         ...(choices.length > 0
           ? {
               options: {

@@ -1,7 +1,7 @@
 /** Paying on a phone: the question at the foot, and the cards that can pay lit where they lie, in the hand and in play. */
 import { expect, test, type Page } from "@playwright/test";
 import { focusRect, settle, trackPageErrors, waitFor } from "../../helpers.js";
-import { gameFacts, openApp } from "../../wave6-helpers-b.js";
+import { declineMulligans, gameFacts, openApp, startGame } from "../../wave6-helpers-b.js";
 import { installWave6Helpers } from "../../wave6-helpers-a.js";
 import { playFromHand } from "../../x-men-helpers.js";
 import { cardRect, cast, centre, expectOnScreen, keepLayout, laidOut, openGame } from "./helpers.js";
@@ -13,6 +13,7 @@ interface Payment {
   readonly paid: number;
   readonly required: number;
   readonly payReady: boolean;
+  readonly costReductionOptions: readonly unknown[];
   readonly sources: readonly { readonly instanceId: string; readonly spent: boolean }[];
 }
 
@@ -24,6 +25,7 @@ interface Token {
 
 interface Hook {
   paymentView(): Payment | null;
+  allFocusRects(): [string, Rect][];
   firstPlayerToken(): Token;
   passFirstPlayerToken(player: string): void;
 }
@@ -120,6 +122,31 @@ for (const size of [
     expect(await gameFacts<string[]>(page, "(s) => s.game.players[0].hand")).not.toContain(card);
     expect(errors).toEqual([]);
   });
+
+test("a payment with a cost reduction leaves the row of cards out, and the hand keeps its room", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = trackPageErrors(page);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await installWave6Helpers(page);
+  await keepLayout(page);
+  await openApp(page, "unlock=all");
+  await startGame(page, { scenarioId: "rhino", decks: ["star-lord-leadership"], seed: 4 });
+  await declineMulligans(page);
+  await settle(page);
+  // Star-Lord offers "What could go wrong?" on a card played from hand, in hero form.
+  await tap(page, centre((await focusRect(page, "basic:changeForm"))!));
+  const card = await startPaying(page);
+  expect(await debug<number>(page, "hook.paymentView().costReductionOptions.length")).toBe(1);
+  const stops = await debug<string[]>(page, "hook.allFocusRects().map(([key]) => key)");
+  expect(stops.filter((key) => key.startsWith("payer:"))).toEqual([]);
+  expectOnScreen(page, (await focusRect(page, "payment:cancel"))!, "Cancel");
+  const reduction = (await focusRect(page, "bar:0"))!;
+  for (const id of await gameFacts<string[]>(page, "(s) => s.game.players[0].hand")) {
+    const lies = await focusRect(page, `card:${id}`);
+    if (id !== card && lies) expect(lies.y + 44, "a card to pay with, over the box").toBeLessThan(reduction.y);
+  }
+  expect(errors).toEqual([]);
+});
 
 test("the first player token and its shadow leave the table together", async ({ page }) => {
   test.setTimeout(120_000);

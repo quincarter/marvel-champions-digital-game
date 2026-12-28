@@ -72,8 +72,10 @@ export interface StepInterrupt {
     readonly rulesText: string;
     /** The ability's printed name, or the card's in hand. */
     readonly title?: string;
-    /** What it would prevent of the damage about to be dealt, as the engine previews it; null or absent: nothing. */
-    readonly saves?: Pick<PreventionPreview, "incoming" | "prevented" | "hp"> | null;
+    /** The damage and health with and without it, as the engine previews them; null or absent: no prevention. */
+    readonly saves?: Pick<PreventionPreview, "hp" | "taken"> | null;
+    /** What it prevents of the damage the target would take, as the engine measures it; null: nothing to say. */
+    readonly prevents?: Pick<PreventionPreview, "incoming" | "prevented"> | null;
   }[];
   readonly picks: readonly string[];
   /** What the window is about, in its own words. */
@@ -349,7 +351,9 @@ export function stepPanelContent(facts: StepFacts): StepContent {
       return {
         card: entry.instanceId,
         ...(entry.title ? { title: entry.title } : {}),
-        ...(saves ? { stamp: t("villain.steps.prevents", { what: preventedAmountLine(saves) }) } : {}),
+        ...(entry.prevents && entry.prevents.prevented > 0
+          ? { stamp: t("villain.steps.prevents", { what: preventedAmountLine(entry.prevents) }) }
+          : {}),
         tags: entry.tags,
         facts: said([withIt]),
         text: entry.rulesText,
@@ -357,13 +361,15 @@ export function stepPanelContent(facts: StepFacts): StepContent {
       };
     };
     // What each press comes to, where a prevention is on offer: the damage left with it, and without it.
-    const saving = interrupt.options.find((entry) => entry.saves)?.saves ?? null;
+    // The engine's own two results; with neither known, no number.
+    const taken = interrupt.options.find((entry) => entry.saves)?.saves?.taken ?? null;
     const taking = (left: boolean): readonly string[] | null => {
-      if (!saving) return null;
-      const n = saving.hp
-        ? saving.hp.now - (left ? saving.hp.withInterrupt : saving.hp.ifResolves)
-        : saving.incoming - (left ? saving.prevented : 0);
-      return [t("villain.steps.take", { n }), t("villain.steps.takeShort", { n })];
+      if (!taken) return null;
+      const n = left ? taken.withInterrupt : taken.ifResolves;
+      const long = taken.ownHero
+        ? t("villain.steps.take", { n })
+        : t("villain.steps.takeOther", { name: taken.targetName, n });
+      return [long, t("villain.steps.takeShort", { n })];
     };
     if (interrupt.options.length === 1 && only) {
       offer = tileOf(only);

@@ -323,7 +323,7 @@ function drawStepRows(scene: Phaser.Scene, layout: StepPanelLayout, model: StepP
         textStyle({ ...typeRole.rowTitle, size: 13 }, surface.paper.hex, alpha),
       )
       .setOrigin(0, 0.5);
-    const results = stepResultsOf(step);
+    const results = stepResultsOf(step, model.game);
     fitText(name, results.length > 0 ? rect.width * 0.5 : rect.width - 16, 13);
     if (results.length === 0) return;
     const width = rect.x + rect.width - 8 - (name.x + name.displayWidth + 10);
@@ -489,7 +489,13 @@ function drawPhaseLog(scene: Phaser.Scene, rect: Rect, groups: readonly LogGroup
   // Room for the line that says where the rest is, kept while anything is left to draw.
   const MORE = 18;
   const rows = groups.flatMap((group) => [
-    { head: true, text: `${group.number} · ${t(`villain.steps.name.${group.kind}`)}` },
+    {
+      head: true,
+      text:
+        group.kind === null
+          ? t("villain.steps.drawHead")
+          : `${group.number} · ${t(`villain.steps.name.${group.kind}`)}`,
+    },
     ...group.lines.map((text) => ({ head: false, text })),
   ]);
   for (const [index, row] of rows.entries()) {

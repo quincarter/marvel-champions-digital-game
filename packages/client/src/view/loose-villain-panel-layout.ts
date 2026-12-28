@@ -490,10 +490,16 @@ function sideLayout(panel: Rect, needs: StepPanelNeeds, tight: boolean, listed =
 
 /**
  * The height of a narrow dock that asks: enough for the attack's picture or the question over an answer with its card
- * and words, and for a third. `stamped` answers prevent damage: the sum and the health at stake stand over them.
+ * and words, and for a third. `stamped` answers prevent damage: the sum and the health at stake stand over them. On a
+ * short upright phone one such answer asks in less, so the piles above the hand stay in sight.
  */
-export const askingDockHeight = (tiles: number, stamped = false): number =>
-  stamped ? (tiles === 1 ? 264 : tiles === 2 ? 278 : 300) : tiles > 2 ? 252 : 206;
+export const askingDockHeight = (tiles: number, stamped = false, screenHeight = Infinity): number => {
+  if (!stamped) return tiles > 2 ? 252 : 206;
+  if (tiles === 1) return screenHeight < SHORT_PHONE ? STAMPED_SHORT : 264;
+  return tiles === 2 ? 278 : 300;
+};
+const SHORT_PHONE = 700;
+const STAMPED_SHORT = 226;
 
 /** An upright tablet's dock with a prevention on offer: the health at stake under the pictured attack. */
 export const VILLAIN_STAMPED_DOCK = 214;

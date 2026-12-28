@@ -140,6 +140,20 @@ function apart(parts: readonly Rect[], panel: Rect): void {
   });
 }
 
+it("holds a prevention's sum, health and both presses in a short upright phone's dock", () => {
+  const height = askingDockHeight(1, true, 667);
+  expect(height).toBe(226);
+  const panel = { x: 0, y: 0, width: 375, height };
+  const needs = { choices: 0, offer: true, second: true, worded: true, attack: true, sum: true, stamped: true };
+  const at = stepPanelLayout("dock", panel, needs);
+  expect(at.headline.height + at.text.height, "the question, its sum and the health at stake").toBeGreaterThanOrEqual(
+    80,
+  );
+  expect(at.choices[0]!.height, "the plate, the name and a line of words").toBeGreaterThanOrEqual(76);
+  for (const press of [at.primary, at.second]) expect(press.height).toBeGreaterThanOrEqual(ANSWER_LEAST);
+  apart([at.headline, at.text, ...at.choices, at.primary, at.second], panel);
+});
+
 it.each([2, 3])("gives each of %i options in words a row as wide as an upright phone's dock", (choices) => {
   const panel = { x: 0, y: 0, width: 375, height: sentenceDockHeight(choices) };
   const at = stepPanelLayout("dock", panel, { choices, second: false, rows: true });

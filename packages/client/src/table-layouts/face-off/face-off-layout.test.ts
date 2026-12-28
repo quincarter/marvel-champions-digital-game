@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   openDockGrow,
   villainBandOptions,
@@ -41,6 +41,9 @@ const SCREENS = {
   "upright tablet": screen(820, 1180),
   "small upright tablet": screen(768, 1024),
 };
+
+// The entrance's sound brings in the whole app, seconds of code the first hook would wait for.
+vi.mock("../../audio/landing-sound.js", () => ({ landingSound: () => ({ at() {}, end() {} }) }));
 
 beforeEach(async () => {
   expect(await chooseTableLayout("face-off")).toBe("face-off");

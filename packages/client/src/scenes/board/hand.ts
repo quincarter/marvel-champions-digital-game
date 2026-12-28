@@ -30,7 +30,7 @@ import { handSink, looseFan, PACKED_STRIP, partFan, tagLie } from "../../view/lo
 import { clipFan, drawFan } from "./loose/hand-fan.js";
 import type { VillainHandTagKind } from "../../view/villain-hand-tags.js";
 import { isShortTable, rectsOverlap, type PromptRect, type Rect } from "../../view/layout.js";
-import { payFlanks, paysOnTable, type PayRoom } from "../../view/pay-on-table.js";
+import { HAND_RISE, payFlanks, paysOnTable, type PayRoom } from "../../view/pay-on-table.js";
 import { BAR_ROW } from "../../view/payment-bar-layout.js";
 import { addBarStop } from "./bar-stops.js";
 import {
@@ -42,6 +42,7 @@ import {
   type PaymentSourceView,
   type PaymentView,
   wayOf,
+  payerKey,
 } from "../../view/payment-model.js";
 import type { BoardDrawContext } from "./context.js";
 import {
@@ -58,6 +59,7 @@ import {
 import { COST_HELP_NOTE_ROW, costChoiceBarHeight, drawCostChoiceBar, drawCostHelpBar } from "./cost-choice-bar.js";
 import { drawDiscardBar } from "./discard-bar.js";
 import { drawHandTagLayer, fitHandTag } from "./hand-tags.js";
+import { rowsRise } from "./payer-row.js";
 import { costPicture, drawPaymentBar, drawPaymentFoot } from "./payment-bar.js";
 import { drawPromptBox } from "./prompt-box.js";
 import { drawMyPiles } from "./piles.js";
@@ -318,6 +320,7 @@ function drawHandZone(
     top: ctx.zones.chrome.y + ctx.zones.chrome.height,
     handRest: boxUp && !flanked ? handRest : Infinity,
     handTop: rect.y,
+    handRise: HAND_RISE + (payment && prompt ? rowsRise(prompt, payment) : 0),
   };
   const sources = payment?.tableSources.filter(
     (source) =>
@@ -875,7 +878,12 @@ function drawPaymentTable(
           ? ctx.handAsk.press(source.instanceId)
           : ctx.controller.togglePaymentOption(source.optionId);
     // One card's several ways to pay are several tiles, each its own stop: the card's stop could press only one.
-    if (several.has(shown)) addBarStop(ctx, tile, press, { inspect: () => ctx.inspect(shown), zoom: { id: shown } });
+    if (several.has(shown))
+      addBarStop(ctx, tile, press, {
+        inspect: () => ctx.inspect(shown),
+        zoom: { id: shown },
+        key: `payment:${payerKey(source)}`,
+      });
     else ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: shown }), tile);
     // By option as well (e2e presses a mode's tile by this one).
     ctx.frame.focusRects.set(`payment:${source.optionId}`, tile);
@@ -1261,7 +1269,12 @@ function drawHandCard(
     // Wrapped to the card's own width ("NOT AN / ACTION"), never wider than the card it names: on a crowded hand a
     // one-line tag ran under its neighbor's. A wrapped tag grows upward from the card's top edge.
     // Any open mode's bar (attacker picker, destination, targeting) hangs over the hand the same way.
-    const inside = payment || discard || ctx.controller.selection.kind !== "idle";
+    // And over the loose table's villain phase, whose piles stand just above the hand.
+    const inside =
+      payment ||
+      discard ||
+      ctx.controller.selection.kind !== "idle" ||
+      (ctx.looseCards && (ctx.villainHandTags?.size ?? 0) > 0);
     const tagText = scene.add
       .text(
         slot.x + seen - 3,

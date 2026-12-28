@@ -1,5 +1,6 @@
 import type { InstanceId } from "@mc/engine";
 import { describe, expect, it } from "vitest";
+import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { stepPanelContent, stepPanelNeedsOf, type StepFacts, type StepInterrupt } from "./loose-villain-panel-model.js";
 
 const id = (value: string): InstanceId => value as InstanceId;
@@ -107,7 +108,9 @@ describe("stepPanelContent", () => {
 
   describe("what an answer prevents", () => {
     const hp = { targetName: "Spider-Man", now: 10, ifResolves: 7, withInterrupt: 10 };
-    const saving = { incoming: 3, prevented: 3, hp };
+    const taken = { ifResolves: 3, withInterrupt: 0, targetName: "Spider-Man", ownHero: true };
+    const saving = { hp, taken };
+    const all = { incoming: 3, prevented: 3 };
     const offering = (over: Partial<StepInterrupt["options"][number]>, more: Partial<StepInterrupt> = {}) =>
       stepPanelContent({
         ...facts,
@@ -115,18 +118,50 @@ describe("stepPanelContent", () => {
       });
 
     it("is on the card's plate, with the damage each press comes to under it", () => {
-      const content = offering({ saves: saving });
+      const content = offering({ saves: saving, prevents: all });
       expect(content.offer?.stamp).toBe("Prevents 3 damage");
       expect([content.primary?.note?.[0], content.second?.note?.[0]]).toEqual(["Take 0 damage", "Take 3 damage"]);
       expect(content.lines[0]).toBe("Spider-Man: 10 HP now · 7 HP if it resolves");
     });
 
+    it("wears no plate where nothing of the damage can be prevented", () => {
+      const none = { hp: { ...hp, withInterrupt: 7 }, taken: { ...taken, withInterrupt: 3 } };
+      expect(
+        offering({ saves: none, prevents: { incoming: 3, prevented: 0 } }, { hp: none.hp }).offer?.stamp,
+      ).toBeFalsy();
+    });
+
     it("says how much of the damage, and the health it leaves, where it prevents a part", () => {
-      const part = { incoming: 3, prevented: 1, hp: { ...hp, withInterrupt: 8 } };
-      const content = offering({ saves: part }, { hp: part.hp });
+      const part = { hp: { ...hp, withInterrupt: 8 }, taken: { ...taken, withInterrupt: 2 } };
+      const content = offering({ saves: part, prevents: { incoming: 3, prevented: 1 } }, { hp: part.hp });
       expect(content.offer?.stamp).toBe("Prevents 1 of 3 damage");
       expect([content.primary?.note?.[0], content.second?.note?.[0]]).toEqual(["Take 2 damage", "Take 3 damage"]);
       expect(content.lines[0]).toBe("Spider-Man: 10 HP now · 7 HP if it resolves · 8 HP with Backflip");
+    });
+
+    it("gives a lethal hit's whole damage, not the hit points it can still take", () => {
+      const low = { targetName: "Spider-Man", now: 2, ifResolves: 0, withInterrupt: 0 };
+      const lethal = { hp: low, taken: { ...taken, ifResolves: 5, withInterrupt: 2 } };
+      const content = offering({ saves: lethal, prevents: { incoming: 5, prevented: 3 } }, { hp: low });
+      expect([content.primary?.note?.[0], content.second?.note?.[0]]).toEqual(["Take 2 damage", "Take 5 damage"]);
+      expect(content.offer?.stamp).toBe("Prevents 3 of 5 damage");
+    });
+
+    it("says whose damage it is where that is not the player's hero", () => {
+      const ally = { hp, taken: { ...taken, targetName: "Black Cat", ownHero: false } };
+      const content = offering({ saves: ally, prevents: all });
+      expect(content.second?.note).toEqual(["Black Cat takes 3 damage", "3 damage"]);
+      useSpanish();
+      try {
+        expect(offering({ saves: ally }).second?.note).toEqual(["Black Cat recibe 3 de daño", "3 de daño"]);
+      } finally {
+        useEnglish();
+      }
+    });
+
+    it("puts no number on a press where the engine cannot say what is taken", () => {
+      const content = offering({ saves: { hp: null, taken: null } }, { hp: null });
+      expect([content.primary?.note, content.second?.note]).toEqual([undefined, undefined]);
     });
 
     it("is left out where the engine cannot say", () => {
@@ -137,7 +172,7 @@ describe("stepPanelContent", () => {
     });
 
     it("is on each of several answers that prevents, and on no other", () => {
-      const options = [{ ...two.options[0]!, saves: saving }, two.options[1]!];
+      const options = [{ ...two.options[0]!, saves: saving, prevents: all }, two.options[1]!];
       const content = stepPanelContent({ ...facts, interrupt: { ...two, options, hp } });
       expect(content.choices.map((choice) => choice.tile?.stamp)).toEqual(["Prevents 3 damage", undefined]);
       expect(content.second?.note?.[0]).toBe("Take 3 damage");
