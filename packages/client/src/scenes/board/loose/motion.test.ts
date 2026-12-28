@@ -158,7 +158,7 @@ describe("loose card motion on the scene's clock", () => {
       expect(motion.share(["basic-attack"], [], false)).toEqual([]);
       at(819);
       expect(names).toEqual(["lunge"]);
-      at(1600);
+      at(1900);
       expect(names).toEqual(["lunge", "basic-attack"]);
       expect(motion.running).toBe(false);
       expect(stopped, "a motion that ran its course lets its sounds ring out").toEqual([]);

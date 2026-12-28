@@ -4,6 +4,7 @@
  * engine says happened and decides nothing.
  */
 import { cueFor, type MotionCue } from "./motion-sounds.js";
+import { NUMBER_POP_MS } from "./number-pop.js";
 import type { GameEvent, InstanceId, PlayerId } from "@mc/engine";
 import type { CampaignChange } from "./loose-campaign-changes.js";
 import { planCampaignMotion, stillCampaign, type CampaignAct } from "./loose-campaign-motion.js";
@@ -159,7 +160,8 @@ const DEFEAT_AFTER_HIT = 620;
 const DEFEAT_AFTER_DROP = 900 - DROPPED.hit;
 const DEFEAT_MS = 650;
 const DEFEAT_LANDS = 590;
-const BURST_MS = 700;
+/** How long a number stands under reduced motion, where it only fades. */
+const STILL_BURST_MS = 900;
 /** The next actor starts this long after the one before has hit. */
 const CHAIN_AFTER_HIT = 150;
 
@@ -287,11 +289,11 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
   const leftHand = new Set<InstanceId>();
   const textsOf = (target: InstanceId): string[] =>
     input.beats.flatMap((beat) => (beat.anchor === target ? [beat.text] : []));
-  const addBurst = (target: InstanceId, tone: MotionTone, at: number, end: number): void => {
+  const addBurst = (target: InstanceId, tone: MotionTone, at: number): void => {
     const texts = textsOf(target);
     if (texts.length === 0) return;
     burst.add(target);
-    out.push({ kind: "burst", target, texts, tone, start: at, end: Math.max(end, at + BURST_MS) });
+    out.push({ kind: "burst", target, texts, tone, start: at, end: at + NUMBER_POP_MS });
   };
 
   let holding: InstanceId | null = null;
@@ -349,7 +351,7 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     if (thwart) cues.push(cueFor("basic-thwart", next.hit));
     for (const target of act.targets) {
       hitTimes.set(target, next.hit);
-      if (!act.plain) addBurst(target, act.tone, next.hit, next.end);
+      if (!act.plain) addBurst(target, act.tone, next.hit);
     }
     if (releaseAt === 0) releaseAt = next.hit;
     start = next.hit + CHAIN_AFTER_HIT;
@@ -360,7 +362,7 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     const act = out.find((each) => each.kind === "lunge" && each.card === actor);
     if (!act || act.kind !== "lunge") continue;
     const at = act.start + (act.dropped ? DROPPED : from === "thwart" ? THWART : ATTACK).own;
-    addBurst(actor, "damage", at, at + BURST_MS);
+    addBurst(actor, "damage", at);
   }
 
   // Resource cards spent for the event: they leave first, at 0 and 110.
@@ -432,10 +434,10 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     for (const event of events) {
       if (event.type === "damageDealt" && event.amount > 0 && !hitTimes.has(event.targetInstanceId)) {
         hitTimes.set(event.targetInstanceId, special.claimsAt);
-        addBurst(event.targetInstanceId, "damage", special.claimsAt, special.claimsAt + BURST_MS);
+        addBurst(event.targetInstanceId, "damage", special.claimsAt);
       } else if (event.type === "threatRemoved" && !hitTimes.has(event.schemeInstanceId)) {
         hitTimes.set(event.schemeInstanceId, special.claimsAt);
-        addBurst(event.schemeInstanceId, "threat", special.claimsAt, special.claimsAt + BURST_MS);
+        addBurst(event.schemeInstanceId, "threat", special.claimsAt);
       }
     }
   }
@@ -485,7 +487,7 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
   for (const { target, text, at } of campaign.bursts) {
     // A card this command hit already bursts with its own number.
     if (!burst.has(target))
-      out.push({ kind: "burst", target, texts: [text], tone: "damage", start: at, end: at + BURST_MS });
+      out.push({ kind: "burst", target, texts: [text], tone: "damage", start: at, end: at + NUMBER_POP_MS });
   }
   for (const id of campaign.said) burst.add(id);
   if (releaseAt === 0 && campaign.acts.length + campaign.bursts.length > 0) releaseAt = 1;
@@ -538,7 +540,7 @@ export function pileLandsAt(plan: LooseMotionPlan, pile: PlayerId | "victory" | 
 /** Reduced motion: nothing travels and nothing is held back; the numbers and a defeated card only fade. */
 export function stillPlan(plan: LooseMotionPlan): LooseMotionPlan | null {
   const acts = plan.acts.flatMap((act): MotionAct[] => {
-    if (act.kind === "burst") return [{ ...act, start: 0, end: BURST_MS + 200 }];
+    if (act.kind === "burst") return [{ ...act, start: 0, end: STILL_BURST_MS }];
     if (act.kind === "defeat") return [{ ...act, start: 0, lift: 0, end: DEFEAT_MS }];
     if (act.kind === "lunge" || act.kind === "throw" || act.kind === "spend") return [];
     if (act.kind === "form" || act.kind === "turn" || act.kind === "travel") return stillSpecial(act, DEFEAT_MS);

@@ -37,6 +37,7 @@ import { t } from "../../../i18n/translate.js";
 import { faceOf, type BoardModel } from "../../../view/board-model.js";
 import { focusKey } from "../selection.js";
 import { CARD_ASPECT, type FormFactor, type Rect } from "../../../view/layout.js";
+import { numberPop } from "../../../view/number-pop.js";
 import { LUNGE_TIMES, lungePose, type LungeKind } from "../../../view/loose-lunge.js";
 import { isPhoneBar } from "../../../view/loose-online.js";
 import {
@@ -1153,9 +1154,10 @@ export class LooseMotion {
     const box = this.#add(scene.add.container(at.x, at.y, [star, ...words]).setDepth(998));
     this.#placers.push((now) => {
       box.setVisible(now >= act.start && now < act.end);
-      const pop = still ? 1 : span(now, act.start, act.start + 160);
-      box.setScale(still ? 1 : lerp(1.6, 1, easeOut(pop)));
-      box.setAlpha(still ? 1 - span(now, act.start, act.end) : 1 - span(now, act.end - 200, act.end));
+      if (still) return void box.setAlpha(1 - span(now, act.start, act.end));
+      const pop = numberPop(now - act.start);
+      box.setScale(pop.scale).setAngle(pop.angle).setAlpha(pop.alpha);
+      box.y = at.y + pop.dy;
     });
   }
 
