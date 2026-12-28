@@ -14,11 +14,15 @@ const aim = (page: Page) =>
     ).__mcBoardDebug.tableAim(),
   );
 
-/** What a blow changes: the damage on an enemy, or its place on the table once defeated. */
+/** What a blow changes: the damage on an enemy, or its being on the table at all once defeated. */
 const stateOf = (page: Page, id: string) =>
   gameFacts<string>(
     page,
-    `(s) => { const it = s.game.instances["${id}"]; return JSON.stringify([it?.damage, it?.engagedWith]); }`,
+    `(s) => {
+      const it = s.game.instances["${id}"];
+      const gone = Object.values(s.game.encounterDecks).some((deck) => deck.discard.includes("${id}"));
+      return JSON.stringify([it?.damage, it?.engagedWith, gone]);
+    }`,
   );
 
 for (const pad of [false, true])
