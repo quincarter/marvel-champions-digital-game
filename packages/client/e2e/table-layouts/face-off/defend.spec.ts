@@ -18,8 +18,8 @@ const heroExhausted = (page: Page) =>
 const cardLifted = (page: Page) =>
   page.evaluate(
     () =>
-      (window as unknown as { __mcBoardDebug: { handTagOrder(): { tagLayer: number } } }).__mcBoardDebug.handTagOrder()
-        .tagLayer >= 0,
+      (window as unknown as { __mcBoardDebug: { handLifted(): readonly string[] } }).__mcBoardDebug.handLifted()
+        .length > 0,
   );
 
 /** Plays on until Rhino's attack asks who takes the hit, with the way of pressing that `press` is. */

@@ -2205,6 +2205,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "decision.window.choosing": "eligiendo",
   "board.bar.withoutOverpaying": "Jugar sin pagar de más",
   "board.bar.overpaidBy": "Pagado de más: {n}",
+  "board.bar.exhaustsUpTo": "agota hasta {n} cartas",
   "board.bar.onTopNote":
     "Elegida la última, así que queda encima de tu pila de descartes. Pepper Potts y otras cartas que leen la carta superior la usan después. Para cambiar el orden, quita una carta y vuelve a elegirla: pasa al final.",
   "board.bar.underNote":

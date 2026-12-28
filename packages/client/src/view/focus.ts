@@ -24,8 +24,6 @@ export type FocusTarget =
   | { readonly kind: "teamUp"; readonly pairKey: string }
   /** The targeting panel's own "Cancel · Esc" (docs/phase4-screen-gaps.md §3 "W5") — Escape already backs out from anywhere, so this is only the tab stop for the pointer/pad control that does the same thing. */
   | { readonly kind: "cancel" }
-  /** A press on the searched-pick sheet, over the table: a card, a page button, Confirm or Cancel. */
-  | { readonly kind: "searched"; readonly key: string }
   /** A multi-pick panel's own Confirm (`view/in-play-cost-choice.ts`): Enter on it sends the picks, the tab stop for the pointer/pad control that does the same. */
   | { readonly kind: "confirm" }
   /** The action bar's Undo (`view/undo.ts`), beside End turn. */
@@ -292,18 +290,21 @@ export function sameTarget(a: FocusTarget | null, b: FocusTarget | null): boolea
   // A table may have several of each: matched by kind alone, Tab could never step past the second.
   if (a.kind === "playGroup" && b.kind === "playGroup") return a.group === b.group;
   if (a.kind === "strip" && b.kind === "strip") return a.key === b.key;
-  if (a.kind === "searched" && b.kind === "searched") return a.key === b.key;
   if (a.kind === "scenarioArea" && b.kind === "scenarioArea") return a.name === b.name;
   if (a.kind === "identityNotes" && b.kind === "identityNotes") return a.instanceId === b.instanceId;
   return a.kind === b.kind;
 }
 
-/** The selections whose answers are all buttons on the mode bar: nothing on the table to step through. */
+/**
+ * The selections whose answers are all buttons, on the mode bar or on a sheet over the table: nothing on the table to
+ * step through.
+ */
 export const BUTTON_ONLY_SELECTIONS: ReadonlySet<string> = new Set([
   "choosingForm",
   "choosingCostSelection",
   "choosingCounterTypes",
   "choosingCostHelp",
+  "choosingSearched",
   "confirmingAllianceHelp",
 ]);
 

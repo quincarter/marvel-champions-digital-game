@@ -168,6 +168,13 @@ export async function installPageHelpers(page: Page): Promise<void> {
   });
 }
 
+/** The focus stop the board's keyboard ring is on (`card:<id>`, `bar:<n>`, `cancel`), or null. */
+export const focusedKey = (page: Page): Promise<string | null> =>
+  page.evaluate(
+    () =>
+      (window as unknown as { __mcBoardDebug?: { focusedKey(): string | null } }).__mcBoardDebug?.focusedKey() ?? null,
+  );
+
 export async function activeScenes(page: Page): Promise<string[]> {
   return page.evaluate(() => (window as unknown as { __mcActiveScenes: () => string[] }).__mcActiveScenes());
 }
