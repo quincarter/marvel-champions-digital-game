@@ -58,6 +58,25 @@ describe("following an attack", () => {
     expect(of).toEqual(["act-0", "act-1", "act-1", "act-1", "act-0", "act-0", undefined]);
   });
 
+  it.each([
+    ["the villain's attack, and a quickstrike minion an interrupt to it put into play", "rhino", "minion"],
+    ["two quickstrike minions of one ability", "first", "second"],
+  ])("adds up attacks that began together and resolve one after the other: %s", (_what, first, second) => {
+    const steps = (enemyInstanceId: string, amount: number): GameEvent[] => [
+      event("defenderDeclared", { attackInstanceId: enemyInstanceId, defenderInstanceId: "me" }),
+      event("attackResolved", { enemyInstanceId, targetInstanceId: "me" }),
+      damage({ sourceInstanceId: enemyInstanceId, amount }),
+      trigger("initiated", "characterAttacked", { attackerInstanceId: enemyInstanceId }),
+      trigger("resolved", "enemyAttack", { enemyInstanceId }),
+    ];
+    const begins = (enemyInstanceId: string): GameEvent => trigger("initiated", "enemyAttack", { enemyInstanceId });
+    const { of, came, open } = follow(begins(first), begins(second), ...steps(first, 3), ...steps(second, 2));
+    expect(of.slice(2, 7)).toEqual(["act-0", "act-0", "act-0", undefined, "act-0"]);
+    expect(of.slice(7)).toEqual(["act-1", "act-1", "act-1", undefined, "act-1"]);
+    expect([came["act-0"]!.landed, came["act-1"]!.landed]).toEqual([3, 2]);
+    expect(open).toBe(0);
+  });
+
   const activates = (enemyInstanceId: string) => event("enemyActivated", { enemyInstanceId });
   const spends = (instanceId: string, reason: string) => event("statusRemoved", { instanceId, reason });
 

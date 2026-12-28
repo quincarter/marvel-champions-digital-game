@@ -76,11 +76,11 @@ async function choose(log: Log, name: string): Promise<void> {
 }
 
 /** A scroll viewport over rows 100px apart: happy-dom does no layout. */
-function scrolled(log: Log, top: number, view = 250): { top: number; height: number } {
-  const state = { top, height: 1000 };
+function scrolled(log: Log, top: number): { top: number; height: number; view: number } {
+  const state = { top, height: 1000, view: 250 };
   const scroller = log.scroller!;
   Object.defineProperty(scroller, "scrollHeight", { configurable: true, get: () => state.height });
-  Object.defineProperty(scroller, "clientHeight", { configurable: true, get: () => view });
+  Object.defineProperty(scroller, "clientHeight", { configurable: true, get: () => state.view });
   Object.defineProperty(scroller, "scrollTop", {
     configurable: true,
     get: () => state.top,
@@ -88,6 +88,9 @@ function scrolled(log: Log, top: number, view = 250): { top: number; height: num
       state.top = value;
     },
   });
+  // The log takes this box as its own before the list is scrolled in it.
+  log.scrollToLatest();
+  state.top = top;
   return state;
 }
 
@@ -288,6 +291,21 @@ describe("mc-table-log", () => {
     await log.updateComplete;
     expect(log.following).toBe(true);
     expect(all(log, ".newer")).toEqual([]);
+  });
+
+  it("stays on the newest row when the list's box changes, as when a phone is turned", async () => {
+    const log = await mounted([group("a", row("1"), row("2"), row("3"))]);
+    const state = scrolled(log, 750);
+    // Taller, and scrolled by the browser before the new size is reported.
+    state.view = 400;
+    state.top = 300;
+    log.scroller!.dispatchEvent(new Event("scroll"));
+    expect(log.following).toBe(true);
+    expect(state.top).toBe(1000);
+    // The same box: that scroll is the player's.
+    state.top = 300;
+    log.scroller!.dispatchEvent(new Event("scroll"));
+    expect(log.following).toBe(false);
   });
 
   /** Items 100px apart. */

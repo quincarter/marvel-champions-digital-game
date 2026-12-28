@@ -73,7 +73,7 @@ function words(row: TableLogRow, actions: TableLogRowActions) {
 /** The arrow back, drawn: the character for it is in no font of ours, so each machine would show its own. */
 const BACK_ARROW = html`<svg viewBox="0 0 20 20" aria-hidden="true">
   <path d="M4.5 11.5C5.5 7 9 5 12 5.6c3.3.6 5 3.4 4.7 7.4" fill="none" stroke="currentColor" stroke-width="2.2" />
-  <path d="M1.3 7.6 10 12.3 3.200 15.6Z" fill="currentColor" />
+  <path d="M1.3 7.6 10 12.3 3.2 15.6Z" fill="currentColor" />
 </svg>`;
 
 /** The square picture: a card's is a button that opens it (its hover and hold come from `mc-card-art`). */

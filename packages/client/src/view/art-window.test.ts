@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { artCutOf } from "./art-window.js";
+import { artCutOf, BACK_CUT } from "./art-window.js";
 import { MAIN_SCHEME_ART, SIDE_SCHEME_ART } from "./loose-scheme-tiles.js";
 
 /** What a 1x1 box shows of a scan `width` by `height`, as shares of the scan. */
@@ -26,6 +26,10 @@ describe("a card's picture cut square", () => {
     expect(cut.right).toBeLessThanOrEqual(art.x + art.width + 0.001);
     expect(cut.top).toBeGreaterThanOrEqual(art.y - 0.001);
     expect(cut.bottom).toBeLessThanOrEqual(art.y + art.height + 0.001);
+  });
+
+  it("shows a card's back whole across, from its middle", () => {
+    expect(BACK_CUT).toEqual({ x: 0.5, y: 0.5, zoom: 1 });
   });
 
   it("cuts an upright card where the drawing does", () => {

@@ -19,7 +19,9 @@ function squareOf(window: ArtWindow, sideways: boolean, focusY = 0.3): PictureFo
   const side = Math.min(window.width * width, window.height * height);
   const left = window.x * width + (window.width * width - side) / 2;
   const top = window.y * height + (window.height * height - side) * focusY;
-  return { x: left / (width - side), y: top / (height - side), zoom: 1 / side };
+  // With nothing left out on a side there is nothing to choose there.
+  const share = (off: number, spare: number): number => (spare > 0 ? off / spare : 0.5);
+  return { x: share(left, width - side), y: share(top, height - side), zoom: 1 / side };
 }
 
 /** A card's back whole across, so its emblem is told at a glance. */

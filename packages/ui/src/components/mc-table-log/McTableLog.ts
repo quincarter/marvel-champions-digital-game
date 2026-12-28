@@ -82,6 +82,8 @@ export class McTableLog extends LitElement {
   #place: Place | null = null;
   #news: TableLogNews | null = null;
   #resize: ResizeObserver | null = null;
+  /** The list's box when its place in it was last taken: a scroll that comes with another box is not the player's. */
+  #box = "";
   readonly #cue: TableLogCue;
   /** Elements mid-animation and the timer that takes each one's class off again. */
   readonly #moving = new Map<HTMLElement, { name: string; timer: ReturnType<typeof setTimeout> }>();
@@ -155,6 +157,7 @@ export class McTableLog extends LitElement {
   scrollToLatest(): void {
     const scroller = this.scroller;
     if (scroller) scroller.scrollTop = scroller.scrollHeight;
+    this.#box = this.#boxNow();
     this.#following = true;
     this._behind = false;
     this._newer = 0;
@@ -320,14 +323,21 @@ export class McTableLog extends LitElement {
   }
 
   readonly #onScroll = (): void => {
-    this.#measure();
+    // A phone turned or a window made taller scrolls the list by itself, before the size is reported.
+    if (this.#following && this.#box !== this.#boxNow()) this.scrollToLatest();
+    else this.#measure();
     this.#cue.mark();
   };
+
+  #boxNow(): string {
+    return `${this.scroller?.clientWidth}x${this.scroller?.clientHeight}`;
+  }
 
   /** At the bottom follows the newest row; above it shows the chip and how much is below. */
   #measure(): void {
     const scroller = this.scroller;
     if (!scroller) return;
+    this.#box = this.#boxNow();
     const below = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
     this.#following = below <= BOTTOM_SLACK_PX;
     this._behind = !this.#following;
