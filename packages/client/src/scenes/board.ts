@@ -7405,6 +7405,8 @@ export class BoardScene extends Phaser.Scene {
     const after = replay.hold
       ? this.#replayTable(withFacedownHeld(replay.hold.game ?? live, replay.hold.facedown ?? []))
       : live;
+    if (this.#villainRewinds) this.#steps.rewind(after);
+    this.#villainRewinds = false;
     const read = this.#steps.advance(after, this.#drawnGame);
     if (!read) return;
     const { before, began } = read;
@@ -7446,6 +7448,16 @@ export class BoardScene extends Phaser.Scene {
     appSession().gameLog = this.#tableLog();
     this.#draw();
   }
+
+  /** Watch again: the next `setVillainReplay` puts the table back where the phase began, at once. */
+  rewindVillainReplay(): void {
+    this.#villainMotion?.finish();
+    this.#motion.loose.endStep();
+    this.#steps.forget();
+    this.#villainRewinds = true;
+  }
+
+  #villainRewinds = false;
 
   /**
    * The log as it stood when the villain phase being replayed began. The engine has logged the whole phase already

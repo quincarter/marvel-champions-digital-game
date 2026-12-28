@@ -6437,6 +6437,7 @@ export const en = {
   "villainRecap.whatChanged": "What changed",
   "villainRecap.staysOpen": "This recap stays open until you start the player phase.",
   "villainRecap.closesItself": "This recap closes itself after {seconds} seconds.",
+  "villainRecap.watchAgain": "Watch again",
   "villainRecap.start": "Start player phase ▸",
   "villainRecap.nothing": "Nothing this step.",
   "villainRecap.noResponses": "No responses",

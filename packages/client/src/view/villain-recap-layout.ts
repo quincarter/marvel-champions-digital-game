@@ -30,6 +30,19 @@ const PHONE_STEPS_MIN = 110;
 const TILE_MIN = 110;
 const COLUMN_WEIGHTS = [1, 1.8, 1, 1.6, 0.95];
 
+/** A docked recap's footer takes a second row for Watch again below this width. */
+const AGAIN_INLINE_FROM = 690;
+const AGAIN_WIDTH = 160;
+
+/** Watch again and START PLAYER PHASE sharing `row`, the red button the wider. */
+function sharedRow(row: Rect, gap: number): { readonly again: Rect; readonly cta: Rect } {
+  const width = Math.min(AGAIN_WIDTH, Math.round(row.width * 0.38));
+  return {
+    again: { ...row, width },
+    cta: { ...row, x: row.x + width + gap, width: row.width - width - gap },
+  };
+}
+
 /** The margin the ordinary layout keeps around its panel: a docked tab panel is inflated by it, to fill the dock's own. */
 export const recapMarginFor = (formFactor: FormFactor): number =>
   formFactor === "phone" || formFactor === "phoneLandscape" ? MARGIN_PHONE : MARGIN_WIDE;
@@ -78,6 +91,8 @@ export interface VillainRecapLayout {
   readonly hint: Rect;
   /** START PLAYER PHASE. */
   readonly cta: Rect;
+  /** Watch again, beside it; only where it is asked for. */
+  readonly again?: Rect;
   /**
    * How many entry cards sit side by side in each region (default 1, stacked): the docked recap's step 4 runs across
    * the bottom (B2).
@@ -87,7 +102,12 @@ export interface VillainRecapLayout {
 
 const zero = (x: number, y: number): Rect => ({ x, y, width: 0, height: 0 });
 
-export function villainRecapLayout(bounds: Rect, formFactor: FormFactor, tileCount: number): VillainRecapLayout {
+export function villainRecapLayout(
+  bounds: Rect,
+  formFactor: FormFactor,
+  tileCount: number,
+  withAgain = false,
+): VillainRecapLayout {
   // Held sideways a phone is too short for five columns under a row of tiles: the phone's one column scrolls instead.
   const phone = formFactor === "phone" || formFactor === "phoneLandscape";
   const tablet = formFactor === "tabletLandscape" || formFactor === "tabletPortrait";
@@ -142,7 +162,8 @@ export function villainRecapLayout(bounds: Rect, formFactor: FormFactor, tileCou
       };
     });
     if (!tilesScroll) y += rows > 0 ? rows * tileHeight + (rows - 1) * tileGap + 10 : 0;
-    const cta: Rect = { x: contentX, y: bottom - ctaHeight, width: contentWidth, height: ctaHeight };
+    const foot: Rect = { x: contentX, y: bottom - ctaHeight, width: contentWidth, height: ctaHeight };
+    const footer = withAgain ? sharedRow(foot, 8) : { cta: foot };
     const fullLog: Rect = {
       x: right - fullLogWidth,
       y: footerTop,
@@ -164,7 +185,7 @@ export function villainRecapLayout(bounds: Rect, formFactor: FormFactor, tileCou
       stepRegion: [0, 0, 0, 0, 0],
       toggle,
       hint: zero(toggle.x, toggle.y),
-      cta,
+      ...footer,
     };
   }
 
@@ -173,7 +194,13 @@ export function villainRecapLayout(bounds: Rect, formFactor: FormFactor, tileCou
     const railX = right - railWidth;
     const mainWidth = railX - GAP - contentX;
     const cta: Rect = { x: railX, y: bottom - ctaHeight, width: railWidth, height: ctaHeight };
-    const toggle: Rect = { x: railX, y: cta.y - 8 - hit.primary, width: railWidth, height: hit.primary };
+    const again: Rect | null = withAgain ? { ...cta, y: cta.y - 8 - hit.primary, height: hit.primary } : null;
+    const toggle: Rect = {
+      x: railX,
+      y: (again ?? cta).y - 8 - hit.primary,
+      width: railWidth,
+      height: hit.primary,
+    };
     const tilesLabel: Rect = { x: railX, y, width: railWidth, height: 18 };
     const tilesTop = y + tilesLabel.height + 4;
     const tilesRoom = toggle.y - 12 - tilesTop;
@@ -212,6 +239,7 @@ export function villainRecapLayout(bounds: Rect, formFactor: FormFactor, tileCou
       toggle,
       hint: zero(toggle.x, toggle.y),
       cta,
+      ...(again ? { again } : {}),
     };
   }
 
@@ -219,7 +247,13 @@ export function villainRecapLayout(bounds: Rect, formFactor: FormFactor, tileCou
   const { tiles, bottom: tilesBottom } = tileGrid(contentX, y, contentWidth, tileCount, GAP, 76);
   y = tilesBottom + 14;
   const cta: Rect = { x: right - 300, y: bottom - ctaHeight, width: 300, height: ctaHeight };
-  const fullLog: Rect = { x: cta.x - 12 - fullLogWidth, y: cta.y, width: fullLogWidth, height: ctaHeight };
+  const again: Rect | null = withAgain ? { ...cta, x: cta.x - 12 - AGAIN_WIDTH, width: AGAIN_WIDTH } : null;
+  const fullLog: Rect = {
+    x: (again ?? cta).x - 12 - fullLogWidth,
+    y: cta.y,
+    width: fullLogWidth,
+    height: ctaHeight,
+  };
   const toggle: Rect = { x: contentX, y: cta.y, width: 290, height: ctaHeight };
   const hint: Rect = {
     x: toggle.x + toggle.width + 16,
@@ -250,6 +284,7 @@ export function villainRecapLayout(bounds: Rect, formFactor: FormFactor, tileCou
     toggle,
     hint,
     cta,
+    ...(again ? { again } : {}),
   };
 }
 
@@ -263,7 +298,12 @@ export function villainRecapLayout(bounds: Rect, formFactor: FormFactor, tileCou
  * `hide` is EXPAND's rectangle here. Phones and tablets in portrait dock into the tab panel with the ordinary
  * `villainRecapLayout` over the panel's bounds.
  */
-export function villainDockedRecapLayout(panel: Rect, kind: "rail" | "band", tileCount: number): VillainRecapLayout {
+export function villainDockedRecapLayout(
+  panel: Rect,
+  kind: "rail" | "band",
+  tileCount: number,
+  withAgain = false,
+): VillainRecapLayout {
   const band = kind === "band";
   const pad = band ? 16 : 20;
   const x = panel.x + pad;
@@ -285,18 +325,25 @@ export function villainDockedRecapLayout(panel: Rect, kind: "rail" | "band", til
 
   const ctaHeight = hit.primary;
   const ctaWidth = Math.min(300, Math.round(width * 0.42));
-  const cta: Rect = { x: right - ctaWidth, y: bottom - ctaHeight, width: ctaWidth, height: ctaHeight };
+  const ctaAlone: Rect = { x: right - ctaWidth, y: bottom - ctaHeight, width: ctaWidth, height: ctaHeight };
+  // Three abreast where they fit; else the toggle goes over the two buttons.
+  const stacked = withAgain && width < AGAIN_INLINE_FROM;
+  const footer: { readonly cta: Rect; readonly again?: Rect } = stacked
+    ? sharedRow({ x, y: ctaAlone.y, width, height: ctaHeight }, 12)
+    : withAgain
+      ? { cta: ctaAlone, again: { ...ctaAlone, x: ctaAlone.x - 12 - AGAIN_WIDTH, width: AGAIN_WIDTH } }
+      : { cta: ctaAlone };
   const fullLog = headerFullLog;
-  const toggleRight = cta.x;
+  const toggleRight = stacked ? right + 12 : (footer.again ?? footer.cta).x;
   const toggle: Rect = {
     x,
-    y: cta.y,
+    y: stacked ? ctaAlone.y - 8 - hit.target : ctaAlone.y,
     width: Math.max(0, Math.min(290, toggleRight - 12 - x)),
-    height: ctaHeight,
+    height: stacked ? hit.target : ctaHeight,
   };
 
   const areaTop = tileCount > 0 ? tilesBottom + 12 : tilesTop;
-  const areaHeight = Math.max(0, cta.y - 12 - areaTop);
+  const areaHeight = Math.max(0, toggle.y - 12 - areaTop);
   if (band) {
     // TB2: steps 1, 3 and 5 stacked on the left, step 2 in the middle, step 4 on the right, each the area's full height.
     const colGap = 16;
@@ -316,7 +363,7 @@ export function villainDockedRecapLayout(panel: Rect, kind: "rail" | "band", til
       stepRegion: [0, 1, 0, 2, 0],
       toggle,
       hint: zero(toggle.x, toggle.y),
-      cta,
+      ...footer,
       regionAcross: [1, 1, 1],
     };
   }
@@ -345,7 +392,7 @@ export function villainDockedRecapLayout(panel: Rect, kind: "rail" | "band", til
     stepRegion: [0, 1, 0, 2, 0],
     toggle,
     hint: zero(toggle.x, toggle.y),
-    cta,
+    ...footer,
     regionAcross: [1, 1, across],
   };
 }

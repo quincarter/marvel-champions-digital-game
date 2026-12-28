@@ -653,6 +653,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#recapScrolls.forEach((scroll) => scroll.reset());
     this.#walkthrough = walkthroughSeededFrom(1, data?.surgeDealt, data?.dealtBefore);
     this.#revealed = 0;
+    this.#again = false;
     // A fresh phase moves from its first beat (under reduced motion the first draw is already well into it); one brought
     // back, resumed or read again, lands with nothing moving.
     this.#movedTo = data?.seed || data?.review ? null : 0;
@@ -1016,7 +1017,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (!room || room.seatGame || room.room.role !== "host" || pacingOf(room.room.settings) !== "host") return;
     const cursor = hostCursorOf({
       key: phaseKeyOf(this.#walkthrough.round),
-      revealed: this.#revealed,
+      // Watching again is this screen's own: a guest's stays on the recap.
+      revealed: this.#again ? totalBeatsOf(this.#walkthrough) : this.#revealed,
       waitingToStart: this.#waitingToStart(),
       closed,
     });
@@ -1064,7 +1066,58 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   }
 
   #skip(): void {
+    if (this.#watchingAgain()) return this.#endWatchAgain();
     this.#close();
+  }
+
+  /** Watch again was pressed for the phase on screen. */
+  #again = false;
+
+  #watchingAgain(): boolean {
+    return this.#again && this.#revealed < totalBeatsOf(this.#walkthrough);
+  }
+
+  /**
+   * The recap's Watch again: on a table of loose cards the finished phase plays over from its first beat, by itself,
+   * and comes back to the recap. Not where it could not (reduced motion shows a phase all at once), nor where the
+   * phase is not this screen's to play: a review, a replay, a screen that follows the host's, or an open decision.
+   */
+  #watchAgainOffer(): { readonly onAgain?: () => void } {
+    const offered =
+      this.#boardScene()?.looseCards === true &&
+      !this.#review &&
+      !activeReplay() &&
+      !this.#following() &&
+      !appSession().settings.reducedMotion &&
+      !this.#latest?.game?.pendingChoice;
+    return offered ? { onAgain: () => this.#watchAgain() } : {};
+  }
+
+  #watchAgain(): void {
+    if (this.#motion.leaving) return;
+    this.#closeTimer?.remove();
+    this.#closeTimer = null;
+    this.#again = true;
+    this.#revealed = 0;
+    this.#movedTo = 0;
+    this.#lastMotion = null;
+    // The cards turned over and read once do not stop it again; the spotlights play as they did.
+    this.#spotlit = new Set();
+    this.#recapExpanded = false;
+    this.#recapShownAt = null;
+    this.#boardScene()?.rewindVillainReplay();
+    this.#syncTiming();
+    this.#draw();
+  }
+
+  /** Back to the recap: Skip, or a decision that came up meanwhile. */
+  #endWatchAgain(): void {
+    this.#spotlightTimer?.remove();
+    this.#spotlightTimer = null;
+    this.#spotlight = null;
+    this.#revealed = totalBeatsOf(this.#walkthrough);
+    this.#syncTiming();
+    this.#draw();
   }
 
   /** Whether P / G presses the forward button here (`confirmKeyPressesPhase`). */
@@ -1346,6 +1399,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         // recap then compares against the table just before it.
         if (totalBeatsOf(this.#walkthrough) < before || this.#walkthrough.round !== round) {
           this.#revealed = 0;
+          this.#again = false;
           this.#movedTo = 0;
           this.#lastMotion = null;
           this.#released = new Set();
@@ -1361,6 +1415,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     }
 
     this.#latest = state;
+    if (this.#watchingAgain() && state.game.pendingChoice) this.#endWatchAgain();
     this.#syncTiming();
 
     // The pending-choice overlay normally wins the top z-order so the thing
@@ -2055,7 +2110,12 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (!game) return;
     const spot = this.#dueSpotlight(game);
     if (spot === null) return;
-    const timing = cardSpotlightTimingOf(spot, appSession().settings);
+    const settings = appSession().settings;
+    // Watch again plays by itself: a card already read and pressed on once does not wait for a press again.
+    const timing = cardSpotlightTimingOf(
+      spot,
+      this.#watchingAgain() ? { ...settings, boostSpotlight: "auto", encounterSpotlight: "auto" } : settings,
+    );
     this.#spotlight = { spot, at: this.#revealed, startedAt: this.time.now, timing, sounded: new Set() };
     // Whatever path drew this beat, the phase does not close under the spotlight: `#endSpotlight` syncs it again.
     this.#closeTimer?.remove();
@@ -3380,6 +3440,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       onFullLog: () => this.#openFullLog(),
       onToggle: () => this.#toggleAutoAdvance(),
       onStart: () => this.#close(),
+      ...this.#watchAgainOffer(),
       hint: (button, ids, ground, primary, enabled) =>
         this.#hintButton(button, ids, ground ?? "ink", primary ?? null, enabled ?? true),
       hintSecondary: (button, stop) => this.#hintSecondary(button, stop),
@@ -3421,6 +3482,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       onFullLog: () => this.#openFullLog(),
       onToggle: () => this.#toggleAutoAdvance(),
       onStart: () => this.#close(),
+      ...this.#watchAgainOffer(),
       hint: (button, ids, ground, primary, enabled) =>
         this.#hintButton(button, ids, ground ?? "ink", primary ?? null, enabled ?? true),
       hintSecondary: (button, stop) => this.#hintSecondary(button, stop),

@@ -200,3 +200,47 @@ describe("a phone held sideways (860x360)", () => {
     });
   }
 });
+
+describe("Watch again", () => {
+  const docks: readonly (readonly [string, Rect, "rail" | "band"])[] = [
+    ["a rail 440 wide", { x: 1000, y: 0, width: 440, height: 900 }, "rail"],
+    ["a rail 720 wide", { x: 720, y: 0, width: 720, height: 900 }, "rail"],
+    ["a rail 1100 wide", { x: 800, y: 0, width: 1100, height: 1000 }, "rail"],
+    ["a band", { x: 0, y: 380, width: 1024, height: 380 }, "band"],
+  ];
+  const cases: readonly (readonly [string, (again: boolean) => VillainRecapLayout])[] = [
+    ...docks.map(
+      ([name, panel, kind]) => [name, (again: boolean) => villainDockedRecapLayout(panel, kind, 5, again)] as const,
+    ),
+    ...[
+      ...VIEWPORTS,
+      { name: "iPhone SE", width: 375, height: 667 },
+      { name: "Pixel sideways", width: 860, height: 360 },
+    ].map(
+      ({ name, width, height }) =>
+        [
+          name,
+          (again: boolean) => villainRecapLayout({ x: 0, y: 0, width, height }, formFactorFor(width, height), 5, again),
+        ] as const,
+    ),
+  ];
+
+  test.each(cases)("%s: beside or above the red button, big enough to press, and over nothing", (_name, layoutOf) => {
+    const layout = layoutOf(true);
+    const again = layout.again!;
+    expect(again.height).toBeGreaterThanOrEqual(44);
+    expect(again.width).toBeGreaterThanOrEqual(110);
+    expect(layout.cta.width).toBeGreaterThanOrEqual(200);
+    const { panel } = layout;
+    expect(again.x).toBeGreaterThanOrEqual(panel.x);
+    expect(again.y + again.height).toBeLessThanOrEqual(panel.y + panel.height);
+    for (const other of [...leafRects(layout), layout.hint])
+      if (other.width > 0 && other.height > 0) expect(rectsOverlap(again, other)).toBe(false);
+    expect(rectsOverlap(layout.toggle, layout.cta)).toBe(false);
+    for (const region of layout.regions) expect(rectsOverlap(region, layout.toggle)).toBe(false);
+  });
+
+  test.each(cases)("%s: takes no room where it is not offered", (_name, layoutOf) => {
+    expect(layoutOf(false).again).toBeUndefined();
+  });
+});

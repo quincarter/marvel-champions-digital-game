@@ -34,6 +34,15 @@ describe("what is remembered between the steps of a villain phase", () => {
     expect(memory.advance(table(), fresh)).toMatchObject({ before: fresh, began: fresh });
   });
 
+  it("goes back to the phase's first table with nothing moving, and reads its steps from there again", () => {
+    const memory = midPhase();
+    const [start, next] = [table(), table()];
+    memory.rewind(start);
+    expect(memory.defender).toBeNull();
+    expect(memory.advance(start, table())).toBeNull();
+    expect(memory.advance(next, null)).toEqual({ before: start, began: start });
+  });
+
   it("has nothing to read where nothing was drawn, or the same table stands", () => {
     const memory = new VillainStepMemory<string, string>();
     const only = table();
