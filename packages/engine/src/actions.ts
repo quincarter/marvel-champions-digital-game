@@ -339,6 +339,7 @@ import {
   type UndeclaredWilds,
   type Vars,
 } from "./stack.js";
+import { stateMemo } from "./state-memo.js";
 import type { GameState } from "./state.js";
 import { attackCostsPayable, owesAttackCosts, pushAttackCosts, unpayableAttackCostSource } from "./attack-cost.js";
 import { healAsCost, payHealCost, planHealCost } from "./heal-cost.js";
@@ -1512,13 +1513,13 @@ export function costPartsPayableByAnyPlayer(state: GameState, deps: EngineDeps, 
  * that generates "for any player" (the Milano), and otherwise the card's controller, contributing to an alliance cost.
  * That player's form, limit and discard pile are the ones the ability reads, and they pay its own cost.
  */
-function resourceSpender(
+export function resourceSpender(
   state: GameState,
   deps: EngineDeps,
   instanceId: InstanceId,
   abilityId: string,
   playerId: PlayerId,
-) {
+): PlayerId {
   const controller = controllerOf(state, instanceId);
   if (controller === null || controller === playerId) return playerId;
   return deps.abilities[abilityId]?.trigger.kind === "resource" && deps.abilities[abilityId]?.trigger.forAnyPlayer
@@ -1823,12 +1824,39 @@ export function resourceAbilityGenerates(
   });
 }
 
-/** The cards in play one use of a resource ability spends on its own cost: itself when it exhausts, and its picks. */
-function cardsSpentByResourceCost(deps: EngineDeps, use: ResourceAbilityUse, plan: CostPlan): readonly InstanceId[] {
+/**
+ * The cards in play one use of a resource ability takes, for a use not paid yet; none when it can't be paid.
+ *
+ * `damaged` false leaves out those it only damages: a character discarded, or exhausted, for the action being paid for
+ * may be damaged in the same step (RRG 1.8 "Cost", p. 13; by extension of the FFG ruling of April 8, 2025, issue #827).
+ */
+export function cardsResourceUseTakes(
+  state: GameState,
+  deps: EngineDeps,
+  use: ResourceAbilityUse,
+  spender: PlayerId,
+  damaged = true,
+): readonly InstanceId[] {
+  const plan = resourceCostPlan(state, deps, use, spender);
+  return isFault(plan) ? [] : cardsSpentByResourceCost(deps, use, plan, damaged);
+}
+
+/**
+ * The cards in play one use of a resource ability spends on its own cost: itself when that exhausts or discards it, and
+ * its picks.
+ */
+function cardsSpentByResourceCost(
+  deps: EngineDeps,
+  use: ResourceAbilityUse,
+  plan: CostPlan,
+  damaged = true,
+): readonly InstanceId[] {
   const cost = plan.cost ?? deps.abilities[use.abilityId]?.cost;
   return [
-    ...(cost?.exhaustSelf ? [use.instanceId] : []),
-    ...inPlayPicksOf(cost).flatMap(({ pick }) => plan.bindings[pick.slot] ?? []),
+    ...(cost?.exhaustSelf || cost?.discardSelf ? [use.instanceId] : []),
+    ...inPlayPicksOf(cost).flatMap(({ mode, pick }) =>
+      damaged || mode !== "damage" ? (plan.bindings[pick.slot] ?? []) : [],
+    ),
   ];
 }
 
@@ -1866,11 +1894,24 @@ function picksMany(deps: EngineDeps, abilityId: string): boolean {
 /** Most payment options one resource ability offers for the different cards its cost could pick (a cap, not a rule). */
 const MAX_PICK_OPTIONS = 20;
 /**
- * Every subset is offered while there are at most this many candidates (2^8 = 256 options): the payment sheet builds an
- * "any number" pick one card at a time (issue #966, Enhanced Combat Sense), and a set the cap left out could not be
- * reached from the cards picked so far.
+ * Every set the cost allows is offered while there are at most this many (all 2^8 of an "any number" pick from eight
+ * cards; "up to 3" from eleven, 231): the payment sheet builds a pick one card at a time (issue #966, Enhanced Combat
+ * Sense; Organizational Support), and a set the cap left out could not be reached from the cards picked so far.
  */
-const ALL_SUBSETS_UP_TO = 8;
+const ALL_SETS_UP_TO = 256;
+/** The most candidates whose sets are all listed for a caller that does not need every one (`paymentOptions`). */
+const FEW_CANDIDATES = 8;
+
+/** How many sets of `least` to `most` cards there are among `count` cards. */
+function setCount(count: number, least: number, most: number): number {
+  let total = 0;
+  let ofSize = 1;
+  for (let size = 0; size <= most; size++) {
+    if (size >= least) total += ofSize;
+    ofSize = (ofSize * (count - size)) / (size + 1);
+  }
+  return total;
+}
 
 /** Every way to choose `size` of `ids`, in order. */
 function* combinations<T>(ids: readonly T[], size: number, from = 0): Generator<readonly T[]> {
@@ -1896,6 +1937,7 @@ function resourcePickChoices(
   instanceId: InstanceId,
   abilityId: string,
   spender: PlayerId,
+  everySet = false,
 ): readonly (CostChoices | undefined)[] {
   const picks = inPlayPicksOf(deps.abilities[abilityId]?.cost);
   let sets: CostChoices[] = [{}];
@@ -1911,24 +1953,32 @@ function resourcePickChoices(
     const most = Math.min(pick.max ?? candidates.length, candidates.length);
     // "This card and up to N others" (`InPlayCostPick.includesSelf`): only the picks holding the card pay.
     const holdsSelf = (ids: readonly InstanceId[]): boolean => !pick.includesSelf || ids.includes(instanceId);
-    // Every combination, smallest first, up to the cap, as always; then one option of each size the cap left out, the
-    // largest included, so a cost of "any number" (Enhanced Combat Sense, `spider-punisher-tw`: "exhaust any number of
-    // Weapon or Tech upgrades") can be paid in full and at every size between, however many candidates there are (#890
-    // item 2, PR #903 review). Below the cap the list is what it was.
+    // Every combination, smallest first, up to the cap, as always. When that cuts the list short, then sets that share
+    // no card, of each size, so a second ability of the kind finds cards the first leaves (two copies of Organizational
+    // Support). They hold one option of each size the cap left out, the largest included, so a cost of "any number"
+    // (Enhanced Combat Sense, `spider-punisher-tw`: "exhaust any number of Weapon or Tech upgrades") can be paid in
+    // full and at every size between, however many candidates there are (#890 item 2, PR #903 review).
     const options: (readonly InstanceId[])[] = [];
-    const cap = candidates.length <= ALL_SUBSETS_UP_TO ? 2 ** candidates.length : MAX_PICK_OPTIONS;
+    const every =
+      (everySet || candidates.length <= FEW_CANDIDATES) &&
+      setCount(candidates.length, pick.min, most) <= ALL_SETS_UP_TO;
+    const cap = every ? ALL_SETS_UP_TO : MAX_PICK_OPTIONS;
     for (let size = pick.min; size <= most && options.length < cap; size++) {
       for (const ids of combinations(candidates, size)) {
         if (options.length >= cap) break;
         if (holdsSelf(ids)) options.push(ids);
       }
     }
-    const sizes = new Set(options.map((ids) => ids.length));
+    const keyOf = (ids: readonly InstanceId[]): string => [...ids].sort().join();
+    const listed = new Set(options.map(keyOf));
+    const cutShort = options.length >= cap;
     const ordered = pick.includesSelf ? [instanceId, ...candidates.filter((id) => id !== instanceId)] : candidates;
     const sized: (readonly InstanceId[])[] = [];
-    for (let size = Math.max(pick.min, 1); size <= most; size++) {
-      const first = ordered.slice(0, size);
-      if (!sizes.has(size) && holdsSelf(first)) sized.push(first);
+    for (let size = Math.max(pick.min, 1); cutShort && size <= most; size++) {
+      for (let from = 0; from + size <= ordered.length; from += size) {
+        const apart = ordered.slice(from, from + size);
+        if (!listed.has(keyOf(apart)) && holdsSelf(apart)) sized.push(apart);
+      }
     }
     options.push(...sized);
     sets = sets
@@ -2704,6 +2754,16 @@ export function keywordSubsetPricer(
   };
 }
 
+/** `paymentOptions` for a payment the player builds on the payment sheet out of the options themselves. */
+export function paymentSheetOptions(
+  ctx: Ctx,
+  playerId: PlayerId,
+  excludeInstanceId: InstanceId | null,
+  payingFor: InstanceId | null = excludeInstanceId,
+): readonly ChoiceOption[] {
+  return paymentOptions(ctx, playerId, excludeInstanceId, payingFor, true);
+}
+
 /** Every resource a player could spend right now, as fully described choice options. */
 export function paymentOptions(
   ctx: Ctx,
@@ -2716,6 +2776,12 @@ export function paymentOptions(
    * that only pays for one kind of card pays for nothing in particular.
    */
   payingFor: InstanceId | null = excludeInstanceId,
+  /**
+   * Whether to list every set a cost's pick allows: only for the payment sheet, which builds a pick out of the listed
+   * sets (`paymentSheetOptions`). The pay step has any other set priced when it is picked (`paymentSourceWith`), and a
+   * search over hundreds of sets is slow, or stops at its cap (`spendCover`).
+   */
+  everySet = false,
 ): readonly ChoiceOption[] {
   const options: ChoiceOption[] = [];
   // An alliance card: every player's hand, the paying player's first (docs/phase7-wave4.md §3.17).
@@ -2743,7 +2809,7 @@ export function paymentOptions(
       // pick of the ability's cost, after the plain spending, each showing what it generates. One of them at most
       // joins a payment (`isWhenSpentUse`).
       for (const abilityId of whenSpentAbilitiesOf(ctx.state, ctx.deps, id)) {
-        for (const choices of resourcePickChoices(ctx.state, ctx.deps, id, abilityId, payerId)) {
+        for (const choices of resourcePickChoices(ctx.state, ctx.deps, id, abilityId, payerId, everySet)) {
           // "… take up to 3 damage → …" (`CostSelection.damageSelf`, hero-packs H3.14): one option per amount the
           // cost could take now, fewest first; `[undefined]` for a cost with no such choice.
           const amounts = resourceDamageAmounts(ctx.state, ctx.deps, id, abilityId, payerId, choices ?? {});
@@ -2807,7 +2873,7 @@ export function paymentOptions(
       if (forAbilitiesOnly(ctx.deps, ref.id) && !isAbilityPayment(excludeInstanceId, payingFor)) continue;
       const spender = resourceSpender(ctx.state, ctx.deps, id, ref.id, playerId);
       // A cost that picks cards in play: one option per legal pick, so each shows what it generates (Sync Ratio).
-      const pickChoices = resourcePickChoices(ctx.state, ctx.deps, id, ref.id, spender);
+      const pickChoices = resourcePickChoices(ctx.state, ctx.deps, id, ref.id, spender, everySet);
       if (pickChoices.some((choices) => choices !== undefined)) {
         for (const choices of pickChoices) {
           if (!choices) continue;
@@ -3701,6 +3767,11 @@ export interface CostPlan {
    * plan is paid exactly as it was checked. Absent: the cost as written.
    */
   readonly cost?: AbilityCost;
+  /**
+   * The cards in play this cost takes, none of which can pay another (RRG 1.8 "Cost", p. 13); not those it only
+   * damages. Absent: none.
+   */
+  readonly spentInPlay?: readonly InstanceId[];
   /**
    * The parts another player pays in the user's place (`CostSelection.paidBy`, checked by `costPartPayers`): only
    * parts the cost holds, each with a player other than the user. Absent: the user pays every part.
@@ -4921,6 +4992,7 @@ export function planCost(
   // may still pay another part of the cost.
   // A card only chosen (`chooseTargets`) has nothing done to it, so it pays no part either.
   const inPlayIds = picked.flatMap((entry) => (statusPickOf(entry.pick) || entry.mode === "choose" ? [] : entry.ids));
+  const damagedOnly = new Set(picked.flatMap((entry) => (entry.mode === "damage" ? entry.ids : [])));
   // RRG 1.8 "Cost" (p. 13): a cost's components are paid simultaneously, so one card can't pay two of them. It can't
   // be exhausted twice, exhausted and also returned, or picked here and also exhausted for a resource in the payment.
   const spentInPlay = [
@@ -4962,6 +5034,8 @@ export function planCost(
   );
   if (isFault(named)) return named;
   return {
+    // A card only damaged may pay another cost in the same step (`cardsResourceUseTakes`).
+    spentInPlay: [...spentInPlay.filter((id) => !damagedOnly.has(id)), ...(cost.discardSelf ? [sourceId] : [])],
     requirement,
     bindings,
     vars,
@@ -5130,6 +5204,40 @@ export function inPlayCostCandidates(
   return candidates.includes(sourceId) ? [sourceId, ...candidates.filter((id) => id !== sourceId)] : [];
 }
 
+/** What a resource ability's cost lets the player pick: a set of `min` to `max` of `candidates` (`cardSetPickOf`). */
+export interface CardSetPick {
+  readonly slot: string;
+  readonly candidates: readonly InstanceId[];
+  readonly min: number;
+  readonly max: number;
+}
+
+/**
+ * The set of cards to exhaust that an ability's cost picks, when it can be built one card at a time (`picksMany`:
+ * "up to 3", "any number") and is the cost's only pick. Undefined for any other cost, and where the pick can't be paid.
+ * Any set in the range is a legal pick, whether or not `resourcePickChoices` lists it. With one candidate the pick is
+ * forced and its option names no card, so this is also what says which card it takes.
+ */
+export function cardSetPickOf(
+  state: GameState,
+  deps: EngineDeps,
+  sourceId: InstanceId,
+  playerId: PlayerId,
+  abilityId: string,
+): CardSetPick | undefined {
+  const picks = inPlayPicksOf(deps.abilities[abilityId]?.cost);
+  const only = picks[0];
+  if (!only || picks.length > 1 || only.mode !== "exhaust" || !picksMany(deps, abilityId)) return undefined;
+  const { mode, pick } = only;
+  // "This card and up to N others", or "with a combined THW greater than N": not every set in the range pays, so its
+  // options stay one per set.
+  if (pick.includesSelf || pick.combined) return undefined;
+  const candidates = inPlayCostCandidates(state, deps, sourceId, playerId, mode, pick);
+  if (candidates.length < Math.max(1, pick.min)) return undefined;
+  const max = Math.min(pick.max ?? candidates.length, candidates.length);
+  return { slot: pick.slot, candidates, min: pick.min, max };
+}
+
 /**
  * Default picks for costs paid with cards in play (`InPlayCostPick`), so an ability whose choice isn't forced can still
  * be judged payable: the first `min` candidates of each pick in play-area order, the smallest payment, with a card
@@ -5245,7 +5353,39 @@ function fewestExceeding(
   return undefined;
 }
 
+/**
+ * One number per pick object, so a memo's key can name it. A registry's picks are the same objects for as long as it
+ * lives. One sized by X (`sizedAtX`), or narrowed to the cards whose counters the cost removes
+ * (`holdingCountersCostPaysWith`), is made anew on each call, so it is only never found in the memo.
+ */
+const PICK_IDS = new WeakMap<InPlayCostPick, number>();
+let nextPickId = 0;
+function pickIdOf(pick: InPlayCostPick): number {
+  let id = PICK_IDS.get(pick);
+  if (id === undefined) PICK_IDS.set(pick, (id = nextPickId++));
+  return id;
+}
+/** Per state and registry, by source, payer, mode and pick: `eligibleForInPlayPick` (`state-memo.ts`). */
+const ELIGIBLE_FOR_PICK = stateMemo<string, readonly InstanceId[]>();
+
+/**
+ * The cards a pick's query matches, in play-area order. Memoized per state: a payment screen and `legalActions` price
+ * every set an "up to 3" cost could pick (231 of them from eleven cards), and each asks for this same list.
+ */
 function eligibleForInPlayPick(
+  state: GameState,
+  deps: EngineDeps,
+  sourceId: InstanceId,
+  playerId: PlayerId,
+  pick: InPlayCostPick,
+  mode: InPlayCostMode,
+): readonly InstanceId[] {
+  return ELIGIBLE_FOR_PICK.read(state, deps, `${sourceId}|${playerId}|${mode}|${pickIdOf(pick)}`, () =>
+    Object.freeze([...readEligibleForInPlayPick(state, deps, sourceId, playerId, pick, mode)]),
+  );
+}
+
+function readEligibleForInPlayPick(
   state: GameState,
   deps: EngineDeps,
   sourceId: InstanceId,

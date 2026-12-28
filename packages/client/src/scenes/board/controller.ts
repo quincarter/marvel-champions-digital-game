@@ -137,7 +137,10 @@ import {
   cardTapOption,
   sourceCardsOf,
   paymentView,
+  handRowSources,
+  offerPick,
   setPaymentX,
+  severalWaysCards,
   toggleCostReduction,
   togglePayment,
   type PaymentState,
@@ -604,13 +607,17 @@ export class BoardController {
       return focusOrder({ kind: "targeting", targets }, marks);
     }
     if (this.#selection.kind === "paying") {
+      const { sources } = this.#selection.payment.query;
+      const view = this.paymentView();
+      // A card with several tiles in the strip is stepped to by its tiles (`drawPaymentTable`); one in hand is a stop
+      // as well, for spending it plainly.
+      const tiled = view ? severalWaysCards(view) : new Set<InstanceId>();
+      const inHand = new Set(view ? handRowSources(view) : []);
       return focusOrder(
         {
           kind: "paying",
           // Each card once: an upgrade a multi-pick ability could exhaust is in many of its options (#966).
-          sources: [
-            ...new Set(this.#selection.payment.query.sources.flatMap((source, _, all) => sourceCardsOf(source, all))),
-          ],
+          sources: [...new Set(sources.flatMap(sourceCardsOf))].filter((id) => !tiled.has(id) || inHand.has(id)),
           ...(this.#selection.payment.xRange ? { x: true as const } : {}),
         },
         marks,
@@ -639,11 +646,7 @@ export class BoardController {
     if (this.#selection.kind === "choosingHandUse") {
       return focusOrder({ kind: "targeting", targets: [this.#selection.instanceId] }, marks);
     }
-    if (
-      this.#selection.kind === "choosingAbility" ||
-      this.#selection.kind === "choosingDestination" ||
-      this.#selection.kind === "choosingSearched"
-    ) {
+    if (this.#selection.kind === "choosingAbility" || this.#selection.kind === "choosingDestination") {
       const { action } = this.#selection.entry;
       return focusOrder({ kind: "targeting", targets: action.kind === "playCard" ? [action.instanceId] : [] }, marks);
     }
@@ -2267,7 +2270,10 @@ export class BoardController {
       return;
     }
     if (source?.lockedReason) return;
-    this.#selection = { kind: "paying", payment: togglePayment(this.#selection.payment, optionId) };
+    const { game, perspectiveId } = appSession().store.state;
+    if (!game || perspectiveId === null) return;
+    const offered = offerPick(game, perspectiveId, this.#selection.payment, optionId, gameDeps());
+    this.#selection = { kind: "paying", payment: togglePayment(offered, optionId) };
     this.#host.redraw();
   }
 

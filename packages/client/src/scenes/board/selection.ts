@@ -26,7 +26,7 @@ import type { FocusTarget } from "../../view/focus.js";
 import type { BasicAction } from "../../view/highlights.js";
 import type { EventAbilityOption } from "../../view/event-ability-choice.js";
 import type { HandUseOption } from "../../view/hand-use-choice.js";
-import type { PaymentState } from "../../view/payment-model.js";
+import { paymentCardState, type PaymentState } from "../../view/payment-model.js";
 import { aimedAt, type SearchedPickView } from "../../view/play-aim.js";
 import type { PlayDestinationChoice } from "../../view/play-destination.js";
 import type { ThwartStatOption } from "../../view/thwart-stat-choice.js";
@@ -217,11 +217,7 @@ export function targetState(selection: Selection, id: InstanceId): TargetState {
     return selection.action.targets.includes(id) ? "selected" : "unavailable";
   }
   if (selection.kind === "paying") {
-    const sources = selection.payment.query.sources;
-    if (selection.payment.picked.some((optionId) => sources.find((s) => s.optionId === optionId)?.instanceId === id)) {
-      return "selected";
-    }
-    return sources.some((source) => source.instanceId === id) ? "rest" : "unavailable";
+    return paymentCardState(selection.payment, id);
   }
   if (selection.kind === "dividingPower") {
     const { choice } = selection;
