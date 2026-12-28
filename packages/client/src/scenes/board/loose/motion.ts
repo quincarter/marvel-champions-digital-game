@@ -36,7 +36,9 @@ import { formCardGroupIds } from "../../../view/form-cards.js";
 import { t } from "../../../i18n/translate.js";
 import { faceOf, type BoardModel } from "../../../view/board-model.js";
 import { focusKey } from "../selection.js";
-import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
+import { CARD_ASPECT, type FormFactor, type Rect } from "../../../view/layout.js";
+import { LUNGE_TIMES, lungePose, type LungeKind } from "../../../view/loose-lunge.js";
+import { isPhoneBar } from "../../../view/loose-online.js";
 import {
   campaignStepPlan,
   pileLandsAt,
@@ -81,8 +83,11 @@ const CONTEXT_EVENTS = ["losewebgl", "restorewebgl"] as const;
  * shows, so the one long frame does not read as a press that did nothing.
  */
 const BUILD_AFTER_MS = 120;
-/** A lunge's card draws back this long before its hit (`#lunge`): the new table is built by then, whatever the store. */
-const WIND_UP_MS = 520;
+/**
+ * How long before its hit a lunge's card is about to set off (`#lunge`): the new table is built by then, whatever the
+ * store. A thwart leans sooner than an attack.
+ */
+const WIND_UP_MS = { damage: 520, threat: 625 };
 /** The smallest a moving card is drawn, for a source that is only a tag or an edge. */
 const MIN_CARD_H = 96;
 
@@ -171,6 +176,7 @@ export class LooseMotion {
   #step = false;
   /** The strip of the screen the table has, as the last draw laid it out. */
   #window: Rect | null = null;
+  #formFactor: FormFactor = "desktop";
   /** The seat whose table it landed on. */
   #seat: PlayerId | null = null;
   /** What this draw put up, each placed from the plan's clock. */
@@ -648,7 +654,8 @@ export class LooseMotion {
     if (at <= 0) return false;
     // A dropped card strikes too soon for a build to come first: its blow is drawn, then the table is built under it.
     if (plan.acts.some((act) => act.kind === "lunge" && act.dropped)) return shown >= plan.releaseAt;
-    const latest = Math.max(1, plan.releaseAt - WIND_UP_MS);
+    const thwart = plan.acts.some((act) => act.kind === "lunge" && act.tone === "threat" && act.hit === plan.releaseAt);
+    const latest = Math.max(1, plan.releaseAt - WIND_UP_MS[thwart ? "threat" : "damage"]);
     return at >= latest || (at >= BUILD_AFTER_MS && !this.#storeSettling());
   }
 
@@ -766,8 +773,9 @@ export class LooseMotion {
   }
 
   /** Puts up this draw's copy of what is moving. Called at the end of every Board draw. */
-  render(frame: BoardFrame, window?: Rect): void {
+  render(frame: BoardFrame, window?: Rect, formFactor: FormFactor = "desktop"): void {
     this.#window = window ?? null;
+    this.#formFactor = formFactor;
     this.#clearDrawn();
     this.#dropStale();
     this.#table = [...(this.#scene.children?.list ?? [])];
@@ -1032,11 +1040,13 @@ export class LooseMotion {
       : null;
     const card = flight ? null : make();
     const tucked = spot?.mode === "tucked";
-    const windAt = act.dropped ? act.start : act.hit - 520;
-    const goAt = act.dropped ? act.start + 165 : act.hit - 260;
+    const phone = isPhoneBar(this.#formFactor);
+    const kind: LungeKind = act.dropped ? "dropped" : act.tone === "threat" ? "thwart" : "attack";
+    const times = LUNGE_TIMES[kind];
+    // A tucked card slides out where another leans back, and slides under again once it is home: its own times.
+    const windAt = !tucked ? act.hit - times.lean - times.strike : act.dropped ? act.start : act.hit - 520;
+    const goAt = !tucked ? windAt + times.lean : act.dropped ? act.start + 165 : act.hit - 260;
     const backAt = act.hit + (act.dropped ? 130 : 180);
-    // A tucked card slides out where another draws back, and slides under again once it is home.
-    const back = tucked ? rest : between(rest, goal, -0.08);
     const struck = between(rest, goal, 0.8);
     const underAt = tucked ? lerp(backAt, act.end, 0.55) : act.end;
     this.#placers.push((now) => {
@@ -1047,42 +1057,49 @@ export class LooseMotion {
       if (!on) return void flight?.place(rest, 1, false);
       let p = rest;
       let scale = 1;
+      let angle = 0;
       let sliding = false;
-      if (tucked && now >= underAt) {
+      if (!tucked) {
+        ({ scale, angle, ...p } = lungePose(now - windAt, kind, rest, goal, phone));
+      } else if (now >= underAt) {
         p = slidOut(spot, 1 - span(now, underAt, act.end));
         sliding = true;
-      } else if (now >= backAt) p = between(struck, rest, easeBoth(span(now, backAt, underAt)));
-      else if (now >= goAt) p = between(back, struck, easeIn(span(now, goAt, act.hit)));
-      else if (tucked) {
+      } else if (now >= backAt) {
+        p = between(struck, rest, easeBoth(span(now, backAt, underAt)));
+        scale = lerp(1.1, 1, span(now, backAt, underAt));
+      } else if (now >= goAt) {
+        p = between(rest, struck, easeIn(span(now, goAt, act.hit)));
+        scale = lerp(1, 1.1, easeOut(span(now, goAt, act.hit)));
+      } else {
         p = slidOut(spot, span(now, windAt, goAt));
         sliding = true;
-      } else p = between(rest, back, easeOut(span(now, windAt, goAt)));
-      if (tucked && sliding) scale = 1;
-      else if (now >= windAt && now < backAt)
-        scale = lerp(1, 1.1, easeOut(span(now, tucked ? goAt : windAt, tucked ? act.hit : goAt)));
-      else if (now >= backAt) scale = lerp(1.1, 1, span(now, backAt, underAt));
-      card?.setPosition(p.x, p.y).setScale(scale);
-      flight?.place(p, scale, true, sliding);
+      }
+      card?.setPosition(p.x, p.y).setScale(scale).setAngle(angle);
+      flight?.place(p, scale, true, sliding, angle);
       if (now >= goAt || act.dropped) return;
       // The aim: a dashed line growing from the card to what it is going for.
-      const reach = easeOut(span(now, act.start, act.start + 220));
-      const tip = between(rest, goal, reach);
-      const length = Math.hypot(tip.x - rest.x, tip.y - rest.y);
-      const dashes = Math.max(1, Math.floor(length / 22));
-      for (const [wide, paint] of [
-        [10, surface.ink.hex],
-        [5, color],
-      ] as const) {
-        aim.lineStyle(wide, paint, 1);
-        for (let i = 0; i < dashes; i++) {
-          const a = between(rest, tip, i / dashes);
-          const b = between(rest, tip, (i + 0.6) / dashes);
-          aim.lineBetween(a.x, a.y, b.x, b.y);
-        }
-      }
-      aim.fillStyle(color, 1).fillCircle(tip.x, tip.y, 9);
-      aim.lineStyle(3, surface.ink.hex, 1).strokeCircle(tip.x, tip.y, 9);
+      this.#aim(aim, rest, goal, easeOut(span(now, act.start, act.start + 220)), color);
     });
+  }
+
+  /** A dashed line of aim from `from` towards `goal`, `reach` of the way grown. */
+  #aim(aim: Phaser.GameObjects.Graphics, from: Point, goal: Point, reach: number, color: number): void {
+    const tip = between(from, goal, reach);
+    const length = Math.hypot(tip.x - from.x, tip.y - from.y);
+    const dashes = Math.max(1, Math.floor(length / 22));
+    for (const [wide, paint] of [
+      [10, surface.ink.hex],
+      [5, color],
+    ] as const) {
+      aim.lineStyle(wide, paint, 1);
+      for (let i = 0; i < dashes; i++) {
+        const a = between(from, tip, i / dashes);
+        const b = between(from, tip, (i + 0.6) / dashes);
+        aim.lineBetween(a.x, a.y, b.x, b.y);
+      }
+    }
+    aim.fillStyle(color, 1).fillCircle(tip.x, tip.y, 9);
+    aim.lineStyle(3, surface.ink.hex, 1).strokeCircle(tip.x, tip.y, 9);
   }
 
   #burst(act: Extract<MotionAct, { kind: "burst" }>, still: boolean): void {

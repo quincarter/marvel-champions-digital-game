@@ -3719,7 +3719,7 @@ export class BoardScene extends Phaser.Scene {
     );
     this.#motion.renderTravels(this.#frame);
     if (layout.looseCards && this.#drawnGame) this.#motion.loose.preload(this.#drawnGame, model.perspectiveId);
-    this.#motion.loose.render(this.#frame, layout.tableWindow);
+    this.#motion.loose.render(this.#frame, layout.tableWindow, layout.formFactor);
     this.#villainMotion?.render(this.#frame, this.#drawnGame, layout.tableWindow);
     this.#renderAim();
     // Held while the villain-phase walkthrough or the round debrief covers the table: the walkthrough stays up
