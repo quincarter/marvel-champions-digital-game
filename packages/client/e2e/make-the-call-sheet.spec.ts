@@ -208,6 +208,17 @@ test("Make the Call: the keyboard picks an ally, confirms it and reaches the pay
   const [ring, tile] = [await focusRect(page, "bar:0"), await focusRect(page, "searched:0")];
   expect(ring!.x).toBeGreaterThanOrEqual(tile!.x);
   expect(ring!.y).toBeGreaterThanOrEqual(tile!.y);
+  // Holding Inspect (E) enlarges the focused face in the popover; letting go puts it away without opening Inspect.
+  const popover = (): Promise<string | null> =>
+    page.evaluate(() =>
+      (window as unknown as { __mcBoardDebug: { hoverShown(): string | null } }).__mcBoardDebug.hoverShown(),
+    );
+  expect(await popover()).toBeNull();
+  await page.keyboard.down("e");
+  await waitFor(popover, "holding E shows the focused ally's popover", 10000);
+  await page.keyboard.up("e");
+  await waitFor(async () => ((await popover()) === null ? true : null), "letting go closes it", 10000);
+  expect(await sheetUp(page), "the list is still up").toBe(true);
   await page.keyboard.press("Enter");
   await settle(page);
   if (SHOT) await page.screenshot({ path: `${SHOT}/make-the-call-${info.project.name}-keyboard.png` });

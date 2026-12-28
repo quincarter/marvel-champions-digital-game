@@ -1,7 +1,7 @@
 /**
  * The row of cards in the removed-card strip (`scenes/board/table-change-motion.ts`, issue #1655). One card shows at
  * reading size and more of them shrink to fit; past `REMOVED_MIN_CARD_W` the row shows as many as fit and ends in a
- * "+N more" tile, since one effect can remove half of every deck (Balance the Scales 21115b).
+ * "+N more" tile, since one effect can remove half of every deck (Balance the Scales 21115a).
  */
 import { CARD_ASPECT } from "./layout.js";
 

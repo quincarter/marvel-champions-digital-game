@@ -64,7 +64,7 @@ export function drawSourceCardPanel(
       .setOrigin(0, 0)
       .setInteractive({ useHandCursor: true });
     bindHoldTarget(scene, zone, { key: `source:${panel.instanceId}`, onTap: onInspect, onInspect });
-    // The art is a target of its own over the panel's, so the desktop hover popover (`ui/card-hover-preview.ts`)
+    // The art is a target of its own over the panel's, so the mouse hover popover (`ui/card-hover-preview.ts`)
     // finds a card-shaped target under the pointer and opens on it, as it does on the table (issue #149). A press on
     // it does what a press anywhere on the panel does.
     if (art.width > 0 && art.height > 0) {

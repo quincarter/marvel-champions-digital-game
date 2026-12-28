@@ -145,7 +145,7 @@ export const McTopBarStyles = css`
   :host([dropped]) .titles {
     order: 9;
     flex: 1 0 100%;
-    padding: 0 0 8px;
+    padding: 6px 0 8px;
   }
   :host([dropped]) .line {
     display: block;

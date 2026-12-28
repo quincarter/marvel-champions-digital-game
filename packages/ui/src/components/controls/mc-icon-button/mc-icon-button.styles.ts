@@ -23,8 +23,8 @@ export const McIconButtonStyles = [
       padding: 0 4px;
       background: var(--ib-fill);
       color: var(--ib-ink);
-      outline: 2px solid var(--mc-line-paper);
-      outline-offset: -2px;
+      outline: var(--icon-button-rim, 2px) solid var(--mc-line-paper);
+      outline-offset: calc(-1 * var(--icon-button-rim, 2px));
     }
     svg {
       flex: none;
