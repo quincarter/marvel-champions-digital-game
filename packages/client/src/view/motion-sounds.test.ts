@@ -50,6 +50,11 @@ describe("the sounds of cards moving", () => {
     expect(share([], ["event-strike"]).muted, "a later command is its own").toEqual([]);
   });
 
+  it("hears an event played in answer to such a card", () => {
+    const after = { heard: [], own: true };
+    expect(share(["card-played"], ["event-rise", "event-strike"], { shown: true, after }).muted).toEqual([]);
+  });
+
   it("does not sound a blow again when its hit comes with an answer, whatever was played in between", () => {
     const asked = share(["basic-attack"], []);
     const waited = share(["card-played"], [], { after: asked.open });

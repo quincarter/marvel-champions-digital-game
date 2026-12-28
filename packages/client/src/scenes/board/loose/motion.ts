@@ -258,7 +258,15 @@ export class LooseMotion {
   /** The table is about to sound a command that has just landed: takes out what the motion plays in its own time. */
   share(effects: readonly SoundEffect[], cards: readonly InstanceId[], answers: boolean): readonly SoundEffect[] {
     const plan = this.#step ? null : this.#plan;
-    const shown = !!plan && !this.#still && cards.length > 0 && cards.every((id) => plan.flown.has(id));
+    const shown =
+      !!plan &&
+      !this.#still &&
+      cards.length > 0 &&
+      cards.every((id) =>
+        plan.acts.some(
+          (act) => (act.kind === "throw" || act.kind === "travel" || act.kind === "arrive") && act.card === id,
+        ),
+      );
     const { now, muted, open } = shareSounds({ effects, cues: plan?.cues ?? [], shown, answers }, this.#openSounds);
     if (plan) this.#muted = muted;
     this.#openSounds = open;
@@ -357,8 +365,9 @@ export class LooseMotion {
     this.#drop();
     this.#step = true;
     this.#start(plan, game, { ...landing, model: null }, landing);
-    // A card it lands was heard as its command landed.
-    this.#muted = new Set(["card-lands"]);
+    // A card it lands was heard as its command landed, unless it was in play all along, as a captive or in a cell.
+    const freed = changes.some((change) => change.kind === "freed" || change.kind === "cell");
+    if (!freed) this.#muted = new Set(["card-lands"]);
     // A step keeps to the phase's own time, which its delay was measured on.
     this.#clock = new MotionClock(Number.POSITIVE_INFINITY, this.#scene.time.now);
     // The phase's panel is over the table: a press there ends it too, after it has done its own job.

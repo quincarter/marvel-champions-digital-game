@@ -55,9 +55,11 @@ export function shareSounds({ effects, cues, shown, answers }: SoundingCommand, 
   const { heard, own: ownBefore } = answers ? before : NOTHING_OPEN;
   const moves = new Set(cues.map((cue) => cue.name));
   const muted = new Set<MotionCue["name"]>();
-  // A Spell, or a card with a sound of its own, keeps it in place of the event's.
+  // A Spell, or a card with a sound of its own, keeps it in place of the event's. Another card played in answer
+  // is heard as itself.
   const own =
-    ownBefore || effects.some((effect) => !isHitSound(effect) && effect !== "card-played" && effect !== "hand-refill");
+    (ownBefore && !effects.includes("card-played")) ||
+    effects.some((effect) => !isHitSound(effect) && effect !== "card-played" && effect !== "hand-refill");
   if (own) muted.add("event-rise").add("event-strike");
   const now = effects.filter((effect) =>
     isHitSound(effect) ? !moves.has(effect) : effect !== "card-played" || !shown,
