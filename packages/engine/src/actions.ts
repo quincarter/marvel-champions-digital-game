@@ -1841,7 +1841,10 @@ export function cardsResourceUseTakes(
   return isFault(plan) ? [] : cardsSpentByResourceCost(deps, use, plan, damaged);
 }
 
-/** The cards in play one use of a resource ability spends on its own cost: itself when that exhausts or discards it, and its picks. */
+/**
+ * The cards in play one use of a resource ability spends on its own cost: itself when that exhausts or discards it, and
+ * its picks.
+ */
 function cardsSpentByResourceCost(
   deps: EngineDeps,
   use: ResourceAbilityUse,
@@ -5032,7 +5035,7 @@ export function planCost(
   if (isFault(named)) return named;
   return {
     // A card only damaged may pay another cost in the same step (`cardsResourceUseTakes`).
-    spentInPlay: spentInPlay.filter((id) => !damagedOnly.has(id)),
+    spentInPlay: [...spentInPlay.filter((id) => !damagedOnly.has(id)), ...(cost.discardSelf ? [sourceId] : [])],
     requirement,
     bindings,
     vars,
@@ -5226,8 +5229,9 @@ export function cardSetPickOf(
   const only = picks[0];
   if (!only || picks.length > 1 || only.mode !== "exhaust" || !picksMany(deps, abilityId)) return undefined;
   const { mode, pick } = only;
-  // "This card and up to N others": not every set in the range holds the card, so its options stay one per set.
-  if (pick.includesSelf) return undefined;
+  // "This card and up to N others", or "with a combined THW greater than N": not every set in the range pays, so its
+  // options stay one per set.
+  if (pick.includesSelf || pick.combined) return undefined;
   const candidates = inPlayCostCandidates(state, deps, sourceId, playerId, mode, pick);
   if (candidates.length < Math.max(1, pick.min)) return undefined;
   const max = Math.min(pick.max ?? candidates.length, candidates.length);
