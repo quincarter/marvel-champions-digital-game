@@ -296,11 +296,14 @@ function costPayableAs(
   const payingFor = plan.payingFor ?? id;
   // The cards the cost takes whatever is picked (its own card, a pick with one way to pay it) cannot pay its resources
   // too (`priceOf`). A pick with more than one way is the player's to make, so its default takes nothing here.
-  const defaults = new Set(Object.values(inPlayPicks).flat());
-  const forced = planCost(state, deps, id, playerId, cost, handChoices, new Set(), selection, event);
-  const taken = new Set(
-    isPriceFault(forced) ? (plan.spentInPlay ?? []).filter((card) => !defaults.has(card)) : (forced.spentInPlay ?? []),
-  );
+  const isOpen = (slot: string): boolean => {
+    const { [slot]: _default, ...others } = inPlayPicks;
+    return isPriceFault(
+      planCost(state, deps, id, playerId, cost, { ...others, ...handChoices }, new Set(), selection, event),
+    );
+  };
+  const open = new Set(Object.keys(inPlayPicks).flatMap((slot) => (isOpen(slot) ? (inPlayPicks[slot] ?? []) : [])));
+  const taken = new Set((plan.spentInPlay ?? []).filter((card) => !open.has(card)));
   // One use of a resource ability pays one amount: only the option for the most it generates counts toward the bound.
   // "Spend 3 Focus resources →" (`AbilityCost.resourcesWithKeyword`, #1169): only those sources count.
   const sources = keywordCostSources(

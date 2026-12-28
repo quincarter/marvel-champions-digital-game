@@ -4242,9 +4242,9 @@ export type EffectSpec =
        */
       readonly times?: ValueSpec;
       /**
-       * Cards in play this spend cannot take, because what it is paid for takes them itself: the thwarter, for a
-       * scheme's additional cost to thwart it (`askBasicThwartCost`), which exhausts for that thwart (RRG 1.8 "Cost",
-       * p. 13; "Exhausted", p. 19). Set by the engine; no card's text asks for it.
+       * Cards this spend cannot take, because what it is paid for takes them itself: for a scheme's additional cost to
+       * thwart it (`askBasicThwartCost`), the thwarter, which exhausts for that thwart, and whatever the thwart's own
+       * costs are paid with (RRG 1.8 "Cost", p. 13; "Exhausted", p. 19). Set by the engine; no card's text asks for it.
        */
       readonly taken?: readonly InstanceId[];
     }

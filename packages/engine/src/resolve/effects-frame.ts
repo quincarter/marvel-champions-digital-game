@@ -3602,7 +3602,12 @@ function executeForEachCard(
 function requiredSpendPayable(ctx: Ctx, effect: EffectSpec, context: EffectContext): boolean {
   if (effect.kind !== "spendResources" || effect.required !== true) return true;
   const [playerId] = resolvePlayers(ctx.state, effect.player, context);
-  return !playerId || canPaySpend(ctx.state, ctx.deps, playerId, effect.resources, effect.distinctTypes ?? 0);
+  const taken = new Set(effect.taken);
+  const { resources, distinctTypes = 0 } = effect;
+  return (
+    !playerId ||
+    canPaySpend(ctx.state, ctx.deps, playerId, resources, distinctTypes, null, undefined, null, true, taken)
+  );
 }
 
 /**
@@ -4262,7 +4267,9 @@ function executeSpendResources(
       return finish(false);
     // A payment in full from the fewest options goes first and sets the minimum (`fewestSpend`), so the first
     // `minSelections` options are a legal answer here as for any choice.
-    const fewest = required ? fewestSpend(ctx.state, ctx.deps, playerId, effect.resources, distinctTypes) : null;
+    const fewest = required
+      ? fewestSpend(ctx.state, ctx.deps, playerId, effect.resources, distinctTypes, null, taken)
+      : null;
     requestChoice(ctx, {
       playerId,
       prompt: {

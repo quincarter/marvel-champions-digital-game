@@ -71,7 +71,7 @@ export interface PaymentCoverage {
    */
   readonly payer?: PlayerId;
   /**
-   * The cards in play the action's own cost takes that are not spent yet as the payment settles (`EffectSpec
+   * The cards the action's own costs take that are not spent yet as the payment settles (`EffectSpec
    * spendResources.taken`: the character thwarting a scheme with an additional cost), which cannot pay a shortfall's
    * cover either. Absent: none.
    */

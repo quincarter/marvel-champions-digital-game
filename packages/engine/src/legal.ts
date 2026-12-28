@@ -888,9 +888,8 @@ interface WalletsByVariant {
  *
  * A variant's picks of cards in play are defaults (`defaultInPlayPicks`), so one that takes a card the payment needs
  * says nothing about the others: "Exhaust an AERIAL character" may take Siryn and leave Falcon, an Avenger, to
- * Organizational Support. `othersOf` lists the variant with the picks that spare the cards a payment could take: all of
- * them, each one alone, and all but one. That is every pick of a single card that matters; a pick of several leaves out
- * the sets that spare two or more such cards but not all (known limit: such a play may be listed unaffordable).
+ * Organizational Support. `othersOf` lists the variant with the picks that spare the cards a payment could take
+ * (`sparedSets`).
  */
 function walletsByTaken(
   state: GameState,
@@ -935,15 +934,29 @@ function walletsByTaken(
   };
   const othersOf = (variant: Variant): readonly Variant[] => {
     if (!cost || !payable || clashingIn(variant).length === 0) return [];
-    const spared = [...payable];
-    const sparing = [
-      new Set(spared),
-      ...spared.map((id) => new Set([id])),
-      ...spared.map((id) => new Set(spared.filter((other) => other !== id))),
-    ];
-    return variantsSparing(state, deps, playerId, payingFor, cost, variant, sparing);
+    return variantsSparing(state, deps, playerId, payingFor, cost, variant, sparedSets([...payable]));
   };
   return { walletsFor, othersOf };
+}
+
+/** The most cards a payment could take whose every subset `sparedSets` lists (63 sets). */
+const EVERY_SPARED_SET_UP_TO = 6;
+
+/**
+ * The sets of `cards` (those a payment could take) for a cost's picks to spare, the whole set first: every one of up to
+ * `EVERY_SPARED_SET_UP_TO` cards, so every pick that matters is tried. Of more cards, all of them, each one alone and
+ * all but one, which still covers every pick of a single card. Known limit: with more, a pick of several that has to
+ * spare exactly two or more of them is not tried, so such an action may be listed unaffordable (no printed cards do it).
+ */
+function sparedSets(cards: readonly InstanceId[]): readonly ReadonlySet<InstanceId>[] {
+  if (cards.length > EVERY_SPARED_SET_UP_TO)
+    return [
+      new Set(cards),
+      ...cards.map((id) => new Set([id])),
+      ...cards.map((id) => new Set(cards.filter((other) => other !== id))),
+    ];
+  const sizes = cards.map((_, spent) => cards.length - spent);
+  return sizes.flatMap((size) => [...combinationsOf(cards, size)].map((set) => new Set(set)));
 }
 
 /**
@@ -3524,7 +3537,10 @@ export interface PaymentContext {
   readonly target?: InstanceId | null;
   /** One of `LegalAction.controllers`, for "play under any player's control". */
   readonly controllerId?: PlayerId;
-  /** Overrides the cost picks the engine would fill in itself. */
+  /**
+   * Overrides the cost picks the engine would fill in itself: its plain defaults, which may take a card the payment
+   * needs where `LegalAction.example` picks others, so a caller with no picks of the player's passes the example's.
+   */
   readonly costChoices?: CostChoices;
   /** The either/or branch and "up to N" counter count (`CostSelection`; docs/phase7-wave3.md §3.32, §3.36). */
   readonly costSelection?: CostSelection;

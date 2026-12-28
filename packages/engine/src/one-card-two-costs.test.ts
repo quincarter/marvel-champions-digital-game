@@ -8,7 +8,7 @@
  * The table: one player in hero form with an empty hand. Their only resource is the Winch, "Resource: Exhaust an ally
  * you control → generate a [wild] resource", so a cost that exhausts one ally and asks for 1 resource needs two allies.
  */
-import { flat } from "@mc/content";
+import { flat, trait } from "@mc/content";
 import { describe, expect, it } from "vitest";
 import type { AbilityCost, AbilityDefinition, EngineDeps } from "./abilities.js";
 import type { Command, Payment } from "./commands.js";
@@ -77,6 +77,8 @@ const ORDER_ACTION = stubAbility(
   "order.action",
   def({ trigger: { kind: "action" }, effects: [{ kind: "basicPowerBy", player: you, powers: ["attack"] }] }),
 );
+/** On an event of cost 2: "Action: …". */
+const CHEAP_ACTION = stubAbility("cheap.action", def({ trigger: { kind: "action" }, effects: [mark] }));
 /** Divided Loyalties' shape: an ally's attack, thwart or defense costs 1 more resource. */
 const TAX = stubAbility(
   "tax.constant",
@@ -151,6 +153,92 @@ const WALL_INTERRUPT = stubAbility(
   }),
 );
 
+/** "Resource: Exhaust this card → generate a [wild] resource." */
+const SELF_PAY_RESOURCE = stubAbility(
+  "self-pay.resource",
+  def({
+    trigger: { kind: "resource" },
+    cost: { exhaustSelf: true },
+    generates: { kind: "amount", resource: "wild", amount: one },
+    effects: [],
+  }),
+);
+/** "Interrupt: When you play a card, discard a support named self-pay → reduce its cost by 1." */
+const DISCOUNT_INTERRUPT = stubAbility(
+  "discount.interrupt",
+  def({
+    trigger: { kind: "constant" },
+    cost: {
+      discardCards: {
+        slot: "dropped",
+        query: { categories: ["support"], controller: "you", name: "self-pay" },
+        min: 1,
+        max: 1,
+      },
+    },
+    playCostReduction: { amount: 1 },
+    effects: [],
+  }),
+);
+const SELF_PAY = stubSupport({ id: "self-pay", cost: 0, abilities: [SELF_PAY_RESOURCE.ref] });
+/** "Action: Exhaust 2 gems you control and spend [physical][physical] → …". */
+const VAULT_ACTION = stubAbility(
+  "vault.action",
+  def({
+    trigger: { kind: "action" },
+    cost: {
+      exhaustCards: { slot: "gems", query: { trait: trait("Gem"), controller: "you" }, min: 2, max: 2 },
+      resources: { generic: 0, physical: 2, mental: 0, energy: 0 },
+    },
+    effects: [mark],
+  }),
+);
+/** "Resource: Exhaust this card → generate a [physical] (or [mental]) resource." */
+const gemResource = (resource: "physical" | "mental") =>
+  stubAbility(
+    `gem.${resource}`,
+    def({
+      trigger: { kind: "resource" },
+      cost: { exhaustSelf: true },
+      generates: { kind: "amount", resource, amount: one },
+      effects: [],
+    }),
+  );
+const RED = gemResource("physical");
+const PALE = gemResource("mental");
+const gemOf = (id: string, ability: typeof RED) =>
+  stubSupport({ id, traits: [trait("Gem")], cost: 0, abilities: [ability.ref] });
+const RUBY = gemOf("ruby", RED);
+const GARNET = gemOf("garnet", RED);
+const PEARL = gemOf("pearl", PALE);
+const OPAL = gemOf("opal", PALE);
+/** "Uses (1 fuel). Resource: Remove 1 fuel counter from this card → generate a [wild] resource." */
+const FUEL_RESOURCE = stubAbility(
+  "burner.resource",
+  def({
+    trigger: { kind: "resource" },
+    cost: { spendCounters: { counterType: "fuel", amount: 1 } },
+    generates: { kind: "amount", resource: "wild", amount: one },
+    effects: [],
+  }),
+);
+/** The Hard Call's shape, on an event of cost 1: "Action: Discard a burner you control → …". */
+const SCRAP_ACTION = stubAbility(
+  "scrap.action",
+  def({
+    trigger: { kind: "action" },
+    cost: { discardCards: { slot: "burner", query: { controller: "you", name: "burner" }, min: 1, max: 1 } },
+    effects: [mark],
+  }),
+);
+const BURNER = stubSupport({
+  id: "burner",
+  cost: 0,
+  keywords: [{ name: "uses", count: 2, counterType: "fuel" }],
+  abilities: [FUEL_RESOURCE.ref],
+});
+const VAULT = stubSupport({ id: "vault", cost: 0, abilities: [VAULT_ACTION.ref] });
+const DISCOUNT = stubSupport({ id: "discount", cost: 0, abilities: [DISCOUNT_INTERRUPT.ref] });
 const HOIST = stubSupport({ id: "hoist", cost: 0, abilities: [HOIST_RESOURCE.ref] });
 const GRIM = stubSupport({ id: "grim", cost: 0, abilities: [GRIM_RESOURCE.ref] });
 const WALL = stubSupport({ id: "wall", cost: 0, abilities: [WALL_INTERRUPT.ref] });
@@ -163,6 +251,8 @@ const CRANE = stubAlly({ id: "crane", cost: 0, atk: 1, thw: 1, hp: 5 });
 const HELPER = stubAlly({ id: "helper", cost: 0, atk: 1, thw: 1, hp: 5 });
 const RALLY = stubEvent({ id: "rally", cost: 1, abilities: [RALLY_ACTION.ref] });
 const CHEER = stubEvent({ id: "cheer", cost: 1, abilities: [CHEER_RESPONSE.ref] });
+const SCRAP = stubEvent({ id: "scrap", cost: 1, abilities: [SCRAP_ACTION.ref] });
+const CHEAP = stubEvent({ id: "cheap", cost: 2, resources: 1, abilities: [CHEAP_ACTION.ref] });
 const TAX_SCHEME = stubSideScheme({ id: "tax-scheme", startingThreat: 5, boostIcons: 0, abilities: [TAX.ref] });
 const TOLL_SCHEME = stubSideScheme({ id: "toll-scheme", startingThreat: 5, boostIcons: 0, abilities: [TOLL.ref] });
 const BLANK = stubTreachery({ id: "blank", boostIcons: 0 });
@@ -171,6 +261,14 @@ const BOSS = stubVillain({ id: "boss", stages: [{ hp: flat(50), atk: 1, sch: 0 }
 const deps: EngineDeps = depsOf(
   WINCH_RESOURCE,
   HOIST_RESOURCE,
+  SELF_PAY_RESOURCE,
+  DISCOUNT_INTERRUPT,
+  VAULT_ACTION,
+  FUEL_RESOURCE,
+  SCRAP_ACTION,
+  RED,
+  PALE,
+  CHEAP_ACTION,
   GRIM_RESOURCE,
   WALL_INTERRUPT,
   LEAD_ACTION,
@@ -183,8 +281,8 @@ const deps: EngineDeps = depsOf(
   LEASH,
 );
 const ALLIES = [LEAD, LISTENER, LEASHED, CRANE, HELPER];
-const SUPPORTS = [WINCH, HOIST, GRIM, WALL, RADIO];
-const HAND = [RALLY, CHEER];
+const SUPPORTS = [SELF_PAY, DISCOUNT, BURNER, VAULT, RUBY, GARNET, PEARL, OPAL, WINCH, HOIST, GRIM, WALL, RADIO];
+const HAND = [RALLY, CHEER, CHEAP, SCRAP];
 
 interface Table {
   readonly state: GameState;
@@ -203,11 +301,13 @@ function table(
   {
     card,
     scheme,
+    alsoScheme,
     resource = WINCH,
     extra = [],
   }: {
     readonly card?: (typeof HAND)[number];
     readonly scheme?: typeof TAX_SCHEME;
+    readonly alsoScheme?: typeof TAX_SCHEME;
     readonly resource?: (typeof SUPPORTS)[number];
     readonly extra?: readonly (typeof SUPPORTS)[number][];
   } = {},
@@ -250,6 +350,7 @@ function table(
     state = placed.state;
     schemeId = placed.id;
   }
+  if (alsoScheme) state = encounterCardInVillainArea(state, alsoScheme.id, 5).state;
   return { state, lead: leadId, helper, winch, radio, card: cardId, scheme: schemeId };
 }
 
@@ -372,6 +473,49 @@ describe("an event that exhausts an ally of the player's choice", () => {
   });
 });
 
+describe("an event that discards the card whose counter pays for it", () => {
+  // An engine reading: a counter and the card it is on are different things paid (by extension of the FFG ruling of
+  // April 8, 2025, that a character is damaged and discarded in the same step). No printed cards pair up like this.
+  it.each([1, 2])("is played with both, from %i counters", (fuel) => {
+    const t = table(LEAD, false, { card: SCRAP, resource: BURNER });
+    const burner = { ...mustInstance(t.state, t.winch), counters: { fuel } };
+    const fueled = { ...t, state: { ...t.state, instances: { ...t.state.instances, [t.winch]: burner } } };
+    const { state } = run(fueled, {
+      type: "playCard",
+      playerId: P1,
+      cardInstanceId: t.card!,
+      payment: [{ ability: { instanceId: t.winch, abilityId: FUEL_RESOURCE.ref.id } }],
+      attachToInstanceId: null,
+    });
+    expect(done(state)).toBe(1);
+    expect(mustPlayer(state, P1).discard).toEqual(expect.arrayContaining([t.winch, t.card]));
+  });
+});
+
+describe("a play cost reduction that discards a card", () => {
+  it("cannot discard the support that exhausts to pay for the play", () => {
+    const t = table(LEAD, true, { card: CHEAP, resource: SELF_PAY, extra: [DISCOUNT] });
+    const discount = Object.values(t.state.instances).find((i) => i.cardId === DISCOUNT.id && i.controllerId === P1)!;
+    const play = (payment: readonly Payment[], reduced: boolean): Command => ({
+      type: "playCard",
+      playerId: P1,
+      cardInstanceId: t.card!,
+      payment,
+      attachToInstanceId: null,
+      ...(reduced
+        ? {
+            costReductionAbilities: [
+              { instanceId: discount.instanceId, abilityId: DISCOUNT_INTERRUPT.ref.id as never },
+            ],
+          }
+        : {}),
+    });
+    const selfPay: Payment = { ability: { instanceId: t.winch, abilityId: SELF_PAY_RESOURCE.ref.id } };
+    expect(refusal(t, play([selfPay], true))).toMatch(/two costs/);
+    expect(refusal(t, play([selfPay], false))).toMatch(/Needs 2/);
+  });
+});
+
 describe("a pick that takes the one card the payment needs", () => {
   it("is not the only one tried: the event is listed with the other ally exhausted for it", () => {
     // The Crane is first in play, so the default pick exhausts it, and nothing else pays for the Hoist.
@@ -381,6 +525,17 @@ describe("a pick that takes the one card the payment needs", () => {
     expect(refusal(t, rally!.example)).toBe("");
     const { state } = run(t, rally!.example);
     expect([exhausted(state, t.lead), exhausted(state, t.helper), done(state)]).toEqual([true, true, 1]);
+  });
+
+  it("spares exactly the two cards that pay, out of four a payment could take", () => {
+    // The Vault exhausts two gems; the first two in play make what it costs, the last two do not.
+    const t = table(LEAD, false, { resource: VAULT, extra: [RUBY, GARNET, PEARL, OPAL] });
+    const gem = (id: string) => Object.values(t.state.instances).find((i) => i.cardId === id && i.controllerId === P1)!;
+    const vault = legalFor(t, (a) => a.kind === "useAbility" && a.instanceId === t.winch);
+    expect(vault?.example).toMatchObject({
+      costChoices: { gems: [gem(PEARL.id).instanceId, gem(OPAL.id).instanceId] },
+    });
+    expect(refusal(t, vault!.example)).toBe("");
   });
 
   it("with no other ally the event is not listed", () => {
@@ -516,6 +671,28 @@ describe("a basic power whose additional cost is a resource", () => {
     const { payments, state } = run(t, thwart(t));
     expect(payments).toEqual([onlyHelper(t)]);
     expect(mustInstance(state, t.scheme!).threat).toBe(4);
+  });
+
+  it("nor is what pays the ally's own tax offered again for the scheme's cost", () => {
+    // Both at once: the tax is in the command's payment, then the scheme's resource is asked for.
+    const t = table(LEAD, true, { scheme: TOLL_SCHEME, alsoScheme: TAX_SCHEME, card: CHEAP, extra: [GRIM] });
+    const grim = Object.values(t.state.instances).find((i) => i.cardId === GRIM.id && i.controllerId === P1)!;
+    const byGrim = `ability:${grim.instanceId}:${GRIM_RESOURCE.ref.id}`;
+    const inHand: Payment = { fromHand: t.card! };
+    for (const [payment, offered] of [
+      [winching(t, t.helper!), [`hand:${t.card}`, byGrim]],
+      [inHand, [...onlyHelper(t), byGrim]],
+    ] as const) {
+      const { payments, state } = run(t, {
+        type: "basicThwart",
+        playerId: P1,
+        thwarterInstanceId: t.lead,
+        schemeInstanceId: t.scheme!,
+        payment: [payment],
+      });
+      expect([...payments[0]!].sort()).toEqual([...offered].sort());
+      expect(mustInstance(state, t.scheme!).threat).toBe(4);
+    }
   });
 
   it("nor to cover that thwart's payment when it ends up short", () => {
