@@ -33,35 +33,36 @@ describe("closedStack", () => {
 });
 
 describe("openFan", () => {
-  // The rows the drawing gives a fan on a Pixel and an iPhone SE.
-  const rows: readonly Rect[] = [
-    { x: 13, y: 300, width: 386, height: 196 },
-    { x: 13, y: 200, width: 349, height: 142 },
+  // The rows the drawing gives a fan on a Pixel and an iPhone SE: lower ones for cards that lie sideways.
+  const rows: readonly { readonly row: Rect; readonly aspect: number }[] = [
+    { row: { x: 13, y: 300, width: 386, height: 196 }, aspect: 0.716 },
+    { row: { x: 13, y: 200, width: 349, height: 142 }, aspect: 0.716 },
+    { row: { x: 13, y: 300, width: 386, height: 150 }, aspect: 1.4 },
+    { row: { x: 13, y: 200, width: 349, height: 116 }, aspect: 1.4 },
   ];
 
   it("shows whole cards inside the row, with enough of each to press", () => {
-    for (const row of rows)
-      for (const aspect of [0.716, 1.4])
-        for (const count of [2, 4, 6]) {
-          const { cards, over } = openFan(row, count, 0, aspect);
-          expect(over).toBe(0);
-          for (const { rect, shown, angle } of cards) {
-            const turn = (Math.abs(angle) * Math.PI) / 180;
-            const wide = rect.width * Math.cos(turn) + rect.height * Math.sin(turn);
-            const high = rect.height * Math.cos(turn) + rect.width * Math.sin(turn);
-            const cx = rect.x + rect.width / 2;
-            const cy = rect.y + rect.height / 2;
-            expect(cx - wide / 2).toBeGreaterThanOrEqual(row.x - 1);
-            expect(cx + wide / 2).toBeLessThanOrEqual(right(row) + 1);
-            expect(cy - high / 2).toBeGreaterThanOrEqual(row.y - 1);
-            expect(cy + high / 2).toBeLessThanOrEqual(row.y + row.height + 1);
-            expect(shown.width).toBeGreaterThanOrEqual(40);
-          }
+    for (const { row, aspect } of rows)
+      for (const count of [2, 4, 6]) {
+        const { cards, over } = openFan(row, count, 0, aspect);
+        expect(over).toBe(0);
+        for (const { rect, shown, angle } of cards) {
+          const turn = (Math.abs(angle) * Math.PI) / 180;
+          const wide = rect.width * Math.cos(turn) + rect.height * Math.sin(turn);
+          const high = rect.height * Math.cos(turn) + rect.width * Math.sin(turn);
+          const cx = rect.x + rect.width / 2;
+          const cy = rect.y + rect.height / 2;
+          expect(cx - wide / 2).toBeGreaterThanOrEqual(row.x - 1);
+          expect(cx + wide / 2).toBeLessThanOrEqual(right(row) + 1);
+          expect(cy - high / 2).toBeGreaterThanOrEqual(row.y - 1);
+          expect(cy + high / 2).toBeLessThanOrEqual(row.y + row.height + 1);
+          expect(shown.width).toBeGreaterThanOrEqual(40);
         }
+      }
   });
 
   it("scrolls once its cards would show too little of themselves", () => {
-    const { cards, over } = openFan(rows[1]!, 12, 0, 0.716);
+    const { cards, over } = openFan(rows[1]!.row, 12, 0, 0.716);
     expect(over).toBeGreaterThan(0);
     expect(cards[1]!.rect.x - cards[0]!.rect.x).toBe(48);
   });
