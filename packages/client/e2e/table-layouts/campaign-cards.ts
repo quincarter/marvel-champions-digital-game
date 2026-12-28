@@ -4,7 +4,7 @@ import { gameFacts, openApp, type Rect } from "../wave6-helpers-b.js";
 import { keepLayoutIn } from "./layout-helpers.js";
 import { cardRect, expectOnScreen } from "./shared.js";
 
-/** Iron Man with seven cards he played and four a campaign gave him (`store/dev-play-area-full-game.ts`). */
+/** Iron Man with seven cards he played and four a campaign gave him, or two with `campaign2` (`store/dev-play-area-full-game.ts`). */
 export async function openCampaignCards(page: Page, layout: string, table = "campaign") {
   await keepLayoutIn(page, layout);
   await openApp(page, `screen=board&fixture=play-area-full&cards=${table}`, { landing: "Board" });

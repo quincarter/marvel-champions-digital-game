@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { playGroupFor } from "./play-sheet-cards.js";
+import { campaignForSide, playGroupFor } from "./play-sheet-cards.js";
+import type { CharacterPanel } from "./board-model.js";
 import type { PendingChoice, PlayerId } from "@mc/engine";
 import {
   boardQuestion,
@@ -223,5 +224,15 @@ describe("playGroupFor", () => {
     expect(playGroupFor({ cardType: "upgrade", hp: null })).toBe("upgrade");
     expect(playGroupFor({ cardType: "upgrade", hp: null, campaign: true })).toBe("campaign");
     expect(playGroupFor({ cardType: "ally", hp: { remaining: 2, max: 2 } as never, campaign: true })).toBe("ally");
+  });
+});
+
+describe("the campaign cards for the hero's side", () => {
+  it("are the campaign's alone, and none where the play area draws picture tiles, which keeps them all", () => {
+    const won = { cardType: "upgrade", hp: null, campaign: true } as CharacterPanel;
+    const played = { cardType: "upgrade", hp: null } as CharacterPanel;
+    const table = { myPlayArea: [played, won] };
+    expect(campaignForSide(table, {})).toEqual([won]);
+    expect(campaignForSide(table, { pictureTiles: true })).toEqual([]);
   });
 });
