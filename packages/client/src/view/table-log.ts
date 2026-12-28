@@ -267,6 +267,9 @@ function mentionsIn(worded: ReturnType<typeof renderWords>, entries: readonly Lo
   });
 }
 
+/** A row ends without a full stop, unless it is part of a name (S.H.I.E.L.D.). */
+const withoutStop = (text: string, cards: readonly { readonly end: number }[]): string =>
+  cards.some((card) => card.end === text.length) ? text : text.replace(/(?<!\.)\.$/, "");
 const withStop = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`);
 
 function shown(draft: Draft, undo: number | null): LogRow {
@@ -295,9 +298,7 @@ function shown(draft: Draft, undo: number | null): LogRow {
   };
   if (draft.lead === undefined) {
     const cards = line.cards ?? [];
-    // A row ends without a full stop, unless it is part of a name (S.H.I.E.L.D.).
-    const named = cards.some((card) => card.end === line.text.length);
-    return { ...base, text: named ? line.text : line.text.replace(/(?<!\.)\.$/, ""), lead: 0, cards };
+    return { ...base, text: withoutStop(line.text, cards), lead: 0, cards };
   }
   const wording = wordingNow();
   const lead = renderWords(draft.lead, wording);
@@ -308,7 +309,7 @@ function shown(draft: Draft, undo: number | null): LogRow {
   const at = start.length + 1;
   return {
     ...base,
-    text: `${start} ${rest.text}`,
+    text: `${start} ${withoutStop(rest.text, rest.cards)}`,
     lead: start.length,
     cards: [
       ...mentionsIn(lead, entries),

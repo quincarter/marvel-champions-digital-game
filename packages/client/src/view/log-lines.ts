@@ -444,6 +444,9 @@ export function appendEvents(
           card: cardNamer(event, state, undefined, { events: known, at: line.at }),
           shownThen: (id) => shownThen(id, event, state, { events: known, at: line.at }),
           onlyOption: onlyOptionBefore({ events: known, at: line.at }),
+          heldAtZero:
+            event.type === "damageDealt" &&
+            villainHeldAtZero(state, deps, event.targetInstanceId, { events: known, at: line.at }),
         })
       : null;
     lines.push({

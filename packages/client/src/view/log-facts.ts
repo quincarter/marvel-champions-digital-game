@@ -135,6 +135,8 @@ export interface FactsContext {
   readonly shownThen: (id: InstanceId) => string | null;
   /** The event is the only option a choice had left, for this card if one was chosen; undefined when it is not one. */
   readonly onlyOption: InstanceId | null | undefined;
+  /** The hit left a villain at no hit points that cannot be defeated yet. */
+  readonly heldAtZero: boolean;
 }
 
 export interface OpenThwart {
@@ -336,6 +338,7 @@ export function factsOf(event: GameEvent, ctx: FactsContext): LogFacts {
         ...base,
         ...pic(self ? event.targetInstanceId : by),
         lead,
+        ...(ctx.heldAtZero ? { rest: msg("logLine.heldAtZero", { card: target }) } : {}),
         amount: { kind: "damage", n: event.amount },
         role: { is: "hurt", n: event.amount },
       };
@@ -423,6 +426,9 @@ export function factsOf(event: GameEvent, ctx: FactsContext): LogFacts {
         amount: { kind: "threatDown", n: event.amount },
       };
     }
+    case "optionChosen":
+      // The side scheme whose ability asked, often in its discard pile by now.
+      return event.askedBy ? { ...base, kinds: ["cards"], ...pic(event.askedBy.sourceInstanceId) } : base;
     case "cardMoved":
       return event.to.kind === "dealtEncounter" ? { ...base, back: "encounter" } : base;
     case "characterDefeated":
