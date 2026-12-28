@@ -4,6 +4,10 @@ import {
   cuesBetween,
   endOf,
   heldPose,
+  heroSlamPose,
+  landAt,
+  shakeAt,
+  sideLeft,
   openingPlan,
   SETUP_TIMING,
   shownPose,
@@ -104,6 +108,41 @@ describe("the times of a table being set", () => {
     // The token sets out as the last card comes down.
     expect(endOf(plan.settles.at(-1)!) - plan.token.start).toBe(SETUP_TIMING.tokenOverlap);
     expect(plan.total).toBe(endOf(plan.token));
+  });
+});
+
+describe("a phone's table uncovered as the hand comes down", () => {
+  test("the piles drop, the hero is slammed down, and the token sets out after", () => {
+    const plan = closingPlan(6, true);
+    expect(plan.hero).toEqual({ start: 620, duration: 1140 });
+    expect(plan.piles.map((span) => span.start)).toEqual([620, 700]);
+    expect(plan.token.start).toBe(1670);
+    expect(closingPlan(6).hero).toBeNull();
+    const span = plan.hero!;
+    expect(heroSlamPose(span.start, span)).toMatchObject({ mix: 0, alpha: 0 });
+    expect(heroSlamPose(span.start + 240, span).scale).toBeCloseTo(1.865);
+    expect(heroSlamPose(span.start + 1010, span).mix).toBeCloseTo(1);
+    expect(heroSlamPose(endOf(span), span)).toEqual({ mix: 1, scale: 1, angle: 0, alpha: 1 });
+  });
+
+  test("a pile drops from 30 px up and 15% large", () => {
+    const span = { start: 0, duration: 340 };
+    expect(landAt(0, span)).toEqual({ alpha: 0, dy: -30, scale: 1.15 });
+    expect(landAt(340, span)).toEqual({ alpha: 1, dy: -0, scale: 1 });
+  });
+
+  test("a shuffled deck is turned as it shakes, and ends straight", () => {
+    const span = { start: 0, duration: 420 };
+    expect(shakeAt(105, span)).toEqual({ dx: -7, angle: -3 });
+    expect(shakeAt(210, span)).toEqual({ dx: 7, angle: 3 });
+    expect(shakeAt(420, span)).toEqual({ dx: 0, angle: 0 });
+  });
+
+  test("a side goes a little past its place before it stops", () => {
+    const at = SETUP_TIMING.sideAfter + SETUP_TIMING.side * 0.8;
+    expect(sideLeft(at, 0)).toBeCloseTo(-0.0143, 3);
+    expect(sideLeft(SETUP_TIMING.sideAfter, 0)).toBe(1);
+    expect(sideLeft(SETUP_TIMING.sideAfter + SETUP_TIMING.side, 0)).toBeCloseTo(0);
   });
 });
 

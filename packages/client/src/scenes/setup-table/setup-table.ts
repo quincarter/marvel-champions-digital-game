@@ -15,6 +15,7 @@ import { roomState } from "../../platform/room.js";
 import { appSession } from "../../session.js";
 import { cardSizeFactor } from "../../settings.js";
 import { boardLayout } from "../../table-layouts/board-layout.js";
+import { cardGroups, drawnOf } from "../../table-layouts/card-groups.js";
 import { chooseTableLayout, currentTableLayout, tableLayoutEntry } from "../../table-layouts/index.js";
 import type { TableSetting } from "../../table-layouts/table-layout.js";
 import { signal, surface, typeRole } from "../../tokens.js";
@@ -37,6 +38,7 @@ import {
   flightPose,
   heldPose,
   heldSize,
+  heroSlamPose,
   landAt,
   openingPlan,
   outPose,
@@ -70,6 +72,7 @@ import { tableLayoutFor } from "../../view/table-view-model.js";
 import type { HandCardView } from "../../view/board-model.js";
 import { pileKey } from "../board/context.js";
 import { boardTokenSize, boardTokenSpot } from "../board/first-player-token.js";
+import { slideKeyOf } from "../board/slide-tag.js";
 import { drawBacks, drawChecklist, drawRevealedCard, drawSetupLog } from "../setup-panels.js";
 import { drawTable, tableModel, tableTools, type DrawnTable, type SetupPart, type TableTools } from "./draw-table.js";
 import { makeGhost } from "./ghosts.js";
@@ -135,6 +138,65 @@ function show(based: readonly Based[], alpha: number, dy = 0, dx = 0): void {
     object.alpha = full * alpha;
     object.y = y + dy;
     if (dx !== 0 || object.x !== x) object.x = x + dx;
+  }
+}
+
+/** One card of a part, with how it was drawn, to be moved, turned and sized about its own middle. */
+interface Piece {
+  readonly centre: { readonly x: number; readonly y: number } | null;
+  readonly objects: readonly {
+    readonly object: ReturnType<typeof drawnOf> & { active: boolean; angle?: number; depth?: number };
+    readonly x: number;
+    readonly y: number;
+    readonly alpha: number;
+    readonly scaleX: number;
+    readonly scaleY: number;
+    readonly depth: number;
+  }[];
+}
+
+function piecesOf(objects: readonly Phaser.GameObjects.GameObject[], whole?: Piece["centre"]): Piece[] {
+  const groups = whole ? [{ objects, centre: whole }] : cardGroups(objects);
+  return groups.map(({ objects: drawn, centre }) => ({
+    centre,
+    objects: (drawn.map(drawnOf) as Piece["objects"][number]["object"][])
+      .filter((object) => object.type !== "Zone" && typeof object.alpha === "number")
+      .map((object) => ({
+        object,
+        x: object.x,
+        y: object.y,
+        alpha: object.alpha!,
+        scaleX: object.scaleX ?? 1,
+        scaleY: object.scaleY ?? 1,
+        depth: object.depth ?? 0,
+      })),
+  }));
+}
+
+/** Shows a card `scale` times its size about its middle, turned, and `dx`, `dy` off its place; `above` lifts it. */
+function placePiece(
+  { centre, objects }: Piece,
+  pose: { alpha: number; dx?: number; dy?: number; scale?: number; angle?: number; above?: number },
+): void {
+  const { alpha, dx = 0, dy = 0, scale = 1, angle = 0, above } = pose;
+  const turn = (angle * Math.PI) / 180;
+  const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+  for (const each of objects) {
+    const { object } = each;
+    if (!object.active) continue;
+    object.alpha = each.alpha * alpha;
+    if (!centre) {
+      object.x = each.x + dx;
+      object.y = each.y + dy;
+      continue;
+    }
+    const [ox, oy] = [(each.x - centre.x) * scale, (each.y - centre.y) * scale];
+    object.x = centre.x + ox * cos - oy * sin + dx;
+    object.y = centre.y + ox * sin + oy * cos + dy;
+    object.scaleX = each.scaleX * scale;
+    object.scaleY = each.scaleY * scale;
+    object.angle = angle;
+    object.depth = above ?? each.depth;
   }
 }
 
@@ -828,6 +890,17 @@ export class SetupTable {
       return name === "me" ? rect.x + rect.width : width - rect.x;
     };
     this.#handDue = slots.length === 0 && this.#dealNext === null;
+    // The encounter deck is a piece of its own, since it alone shakes.
+    const deckKey = pileKey("encounterDeck");
+    let shaken: Piece | undefined;
+    const dropping = landing.map((name) => {
+      const objects = drawn.parts.get(name) ?? [];
+      const deck = encounterDeck ? objects.filter((object) => slideKeyOf(object) === deckKey) : [];
+      if (deck.length === 0) return piecesOf(objects);
+      const [pile] = piecesOf(deck, centreOf(encounterDeck!));
+      shaken = pile;
+      return [pile!, ...piecesOf(objects.filter((object) => !deck.includes(object)))];
+    });
     this.#run(plan.cues, plan.total, (t) => {
       setting.pose(t);
       const caption = captionAt(captions, t);
@@ -835,7 +908,7 @@ export class SetupTable {
       for (const name of sideParts) {
         const order = name === "me" ? 0 : 1;
         const left = sideLeft(t, order);
-        show(based.get(name)!, left < 1 ? 1 : 0, 0, (order === 0 ? -1 : 1) * left * sideWidth(name));
+        show(based.get(name)!, left < 1 ? 1 : 0, 0, (order === 0 ? -1 : 1) * left * sideWidth(name) * 1.05);
       }
       ghosts.forEach((one, i) => {
         const span = plan.held[i]!;
@@ -848,11 +921,12 @@ export class SetupTable {
         );
       });
       for (const [name, at] of shownAt) show(based.get(name as SetupPart) ?? [], t >= at ? 1 : 0);
-      landing.forEach((name, i) => {
+      dropping.forEach((pieces, i) => {
         const span = plan.lands[i];
         if (!span) return;
-        const { alpha, dy } = landAt(t, span);
-        show(based.get(name)!, alpha, dy, name === "encounter" && plan.shake ? shakeAt(t, plan.shake) : 0);
+        const drop = landAt(t, span);
+        const shake = plan.shake && t > plan.shake.start ? shakeAt(t, plan.shake) : null;
+        for (const piece of pieces) placePiece(piece, piece === shaken && shake ? { ...drop, ...shake } : drop);
       });
       obligations.forEach(({ rect, ghost }, i) => ghost.place(shownPose(t, plan.shown[i]!, rect, encounterDeck!)));
       dealt.forEach((one, i) => {
@@ -968,7 +1042,15 @@ export class SetupTable {
     const held = this.#held?.playerId === model.perspectiveId ? this.#held : null;
     const deck = drawn.frame.pileRects.get(pileKey("deck", model.perspectiveId));
     const cards = model.handHidden ? [] : model.hand;
-    const plan = planned(motion, `${cards.length}`, () => closingPlan(cards.length));
+    const { width, height } = scene.scale.gameSize;
+    // On a phone the hand lay over the hero and the piles; where the hero is a side of the table it never did.
+    const uncover =
+      isPhoneSetup({ x: 0, y: 0, width, height }) && !drawn.layout.sides && (drawn.parts.get("me")?.length ?? 0) > 0;
+    const plan = planned(motion, `${cards.length} ${uncover}`, () => closingPlan(cards.length, uncover));
+    // The hero's card moves as one, about the middle of its place.
+    const place = drawn.frame.hitRects.get(model.me.instanceId);
+    const hero = plan.hero && place ? piecesOf(drawn.parts.get("me") ?? [], centreOf(place)) : [];
+    const piles = plan.hero ? piecesOf(drawn.parts.get("myPiles") ?? []) : [];
     const moving = cards.flatMap((card) => {
       const landing = drawn.frame.handTurns.get(card.instanceId);
       if (!landing) return [];
@@ -995,6 +1077,21 @@ export class SetupTable {
               : { ...flightPose(t, span, one.from, one.to, "inOut")!, alpha: 1 },
         );
       });
+      piles.forEach((piece, i) => placePiece(piece, landAt(t, plan.piles[Math.min(i, plan.piles.length - 1)]!)));
+      if (plan.hero) {
+        const slam = heroSlamPose(t, plan.hero);
+        const down = t >= endOf(plan.hero);
+        for (const piece of hero) {
+          placePiece(piece, {
+            alpha: slam.alpha,
+            dx: (width / 2 - piece.centre!.x) * (1 - slam.mix),
+            dy: (height * 0.46 - piece.centre!.y) * (1 - slam.mix),
+            scale: slam.scale,
+            angle: slam.angle,
+            ...(down ? {} : { above: DEPTH.ghost + 100 }),
+          });
+        }
+      }
       if (!token) return;
       const pose = tokenPose(t, plan.token, token.spot);
       token.view.body.setAlpha(t < plan.token.start ? 0 : pose.alpha);

@@ -2,7 +2,8 @@ import type Phaser from "phaser";
 import { describe, expect, it, vi } from "vitest";
 import type { BoardLayout } from "../../view/layout.js";
 import type { TableParts } from "../table-layout.js";
-import { cardGroups, ENTRANCE_MS, enterTable } from "./mat-entrance.js";
+import { cardGroups } from "../card-groups.js";
+import { ENTRANCE_MS, enterTable } from "./mat-entrance.js";
 
 const wiped = vi.hoisted(() => ({ at: [] as number[], grounds: [] as unknown[][] }));
 vi.mock("./mat-rollout.js", () => ({

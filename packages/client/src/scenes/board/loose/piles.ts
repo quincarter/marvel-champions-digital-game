@@ -17,6 +17,8 @@ import { encounterPilesOf, loosePileSlots } from "../../../view/loose-piles.js";
 import type { BoardDrawContext } from "../context.js";
 import { bindPile } from "../bind-pile.js";
 import { drawMyPiles, tintRunOut } from "../piles.js";
+import { pileKey } from "../context.js";
+import { slidesAs } from "../slide-tag.js";
 
 /** A stack of cards lying on the table: the top card (or an empty outline) and the plate at its foot. */
 export function drawBarePile(
@@ -97,6 +99,7 @@ export function drawLooseEncounter(
   const slots = slotsOf(rect, piles.length);
   piles.forEach((pile, index) => {
     const { kind, name, count, countLabel, art } = pile;
+    const from = scene.children?.list.length ?? 0;
     const box = slots[index]!;
     const runsOut = model.encounterRunsOut && (kind === "encounterDeck" || kind === "encounterDiscard");
     // A faceup top card (Falcon's hero form) says its name and boost over the art, or its boost on the plate.
@@ -132,5 +135,7 @@ export function drawLooseEncounter(
       fitText(boost.setOrigin(0, 1), band.width - 10, 11);
     }
     bindPile(ctx, box, pile);
+    // Each pile by name: setup shuffles the deck alone.
+    slidesAs(scene, from, pileKey(kind as "encounterDeck" | "encounterDiscard"));
   });
 }
