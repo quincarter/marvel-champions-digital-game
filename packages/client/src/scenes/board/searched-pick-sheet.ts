@@ -48,6 +48,8 @@ export function drawSearchedPickSheet(ctx: BoardDrawContext, viewport: Rect, pic
     )
     .setOrigin(0, 0.5);
   fitWrapped(title, layout.title.width, layout.titleLines, typeRole.barTitle.size);
+  const onThisPage = pick.options.slice(layout.first, layout.first + layout.tiles.length);
+  const start = onThisPage.find((option) => option.available);
   const { pager } = layout;
   if (pager) {
     // A list longer than the sheet holds (every ally in every discard pile, on a phone) pages instead of shrinking
@@ -61,14 +63,19 @@ export function drawSearchedPickSheet(ctx: BoardDrawContext, viewport: Rect, pic
       enabled: pager.page > 0,
       onClick: () => controller.showSearchedPage(pager.page - 1),
     });
-    addBarButton(ctx, {
-      kind: "secondary",
-      label: t("board.bar.next"),
-      type: typeRole.label,
-      rect: pager.next,
-      enabled: pager.page < pager.pages - 1,
-      onClick: () => controller.showSearchedPage(pager.page + 1),
-    });
+    addBarButton(
+      ctx,
+      {
+        kind: "secondary",
+        label: t("board.bar.next"),
+        type: typeRole.label,
+        rect: pager.next,
+        enabled: pager.page < pager.pages - 1,
+        onClick: () => controller.showSearchedPage(pager.page + 1),
+      },
+      // No card here to choose: the ring starts on the way to the ones there are.
+      { start: !start && pager.page < pager.pages - 1 },
+    );
     const pageText = scene.add
       .text(
         pager.label.x + pager.label.width / 2,
@@ -79,8 +86,6 @@ export function drawSearchedPickSheet(ctx: BoardDrawContext, viewport: Rect, pic
       .setOrigin(0.5);
     fitText(pageText, pager.label.width, typeRole.label.size);
   }
-  const onThisPage = pick.options.slice(layout.first, layout.first + layout.tiles.length);
-  const start = onThisPage.find((option) => option.available);
   layout.tiles.forEach((rects, onPage) => {
     const index = layout.first + onPage;
     const option = pick.options[index]!;

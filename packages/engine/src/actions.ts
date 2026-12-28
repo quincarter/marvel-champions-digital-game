@@ -1824,6 +1824,17 @@ export function resourceAbilityGenerates(
   });
 }
 
+/** The cards in play one use of a resource ability takes, for a use not paid yet; none when it can't be paid. */
+export function cardsResourceUseTakes(
+  state: GameState,
+  deps: EngineDeps,
+  use: ResourceAbilityUse,
+  spender: PlayerId,
+): readonly InstanceId[] {
+  const plan = resourceCostPlan(state, deps, use, spender);
+  return isFault(plan) ? [] : cardsSpentByResourceCost(deps, use, plan);
+}
+
 /** The cards in play one use of a resource ability spends on its own cost: itself when it exhausts, and its picks. */
 function cardsSpentByResourceCost(deps: EngineDeps, use: ResourceAbilityUse, plan: CostPlan): readonly InstanceId[] {
   const cost = plan.cost ?? deps.abilities[use.abilityId]?.cost;
@@ -3740,6 +3751,8 @@ export interface CostPlan {
    * plan is paid exactly as it was checked. Absent: the cost as written.
    */
   readonly cost?: AbilityCost;
+  /** The cards in play this cost takes, none of which can pay another (RRG 1.8 "Cost", p. 13). Absent: none. */
+  readonly spentInPlay?: readonly InstanceId[];
   /**
    * The parts another player pays in the user's place (`CostSelection.paidBy`, checked by `costPartPayers`): only
    * parts the cost holds, each with a player other than the user. Absent: the user pays every part.
@@ -5001,6 +5014,7 @@ export function planCost(
   );
   if (isFault(named)) return named;
   return {
+    spentInPlay,
     requirement,
     bindings,
     vars,

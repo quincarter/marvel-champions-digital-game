@@ -167,7 +167,25 @@ test("Support Staff has two ways to pay, so each of its tiles is a stop of its o
   const iliad = byCode(me.hand, "50009") as (typeof me.hand)[number];
   const payment = beginPayment(game, me.playerId, { kind: "playCard", instanceId: iliad }, null, POOL_DEPS)!;
   const view = paymentView(game, me.playerId, payment, "The Iliad", POOL_DEPS);
-  expect(severalWaysCards(view)).toEqual(new Set([byCode(me.playArea, "50008")]));
+  const staff = byCode(me.playArea, "50008") as (typeof me.playArea)[number];
+  expect(severalWaysCards(view)).toEqual(new Set([staff]));
+
+  // She exhausts for one cost only, so picking either way takes her out of the other.
+  const org = byCode(me.hand, "50014");
+  const press = (from: typeof payment, optionId: string) =>
+    togglePayment(offerPick(game, me.playerId, from, optionId, POOL_DEPS), optionId);
+  const own = payment.query.sources.find((source) => source.instanceId === staff)!.optionId;
+  const exhaustStaff = exhaustPickTiles(game, payment).find((tile) => tile.instanceId === staff)!.optionId;
+  const exhaustTeam = exhaustPickTiles(game, payment).find((tile) => tile.instanceId !== staff)!.optionId;
+  const clear = { ...payment, picked: [] };
+  const both = press(press(press(clear, own), exhaustTeam), exhaustStaff);
+  expect(both.picked).toHaveLength(1);
+  expect(exhaustPickTiles(game, both).every((tile) => tile.spent)).toBe(true);
+  const back = press(both, own);
+  expect(back.picked).toContain(own);
+  expect(exhaustPickTiles(game, back).filter((tile) => tile.spent)).toHaveLength(1);
+  // With only her to exhaust, the hand card goes back to paying plainly.
+  expect(press(press(clear, exhaustStaff), own).picked).toEqual([`hand:${org}`, own]);
 }, 60_000);
 
 test("a teammate's Organizational Support exhausts the teammate's cards", async () => {

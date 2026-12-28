@@ -542,14 +542,15 @@ export function setPaymentX(
  * Toggles one source in or out of the payment. A hand card can be spent only once, so picking one way of spending it
  * (Organizational Support as a plain resource, or through its "When you spend this card" ability with one set of
  * exhausted cards or another; Energy Siphon at one amount of damage or another) drops any other way already picked for
- * that card (issue #279: the engine refused both, and the bar never said why).
+ * that card (issue #279: the engine refused both, and the bar never said why). A card in play pays one cost too: a tap
+ * that takes a card another picked source takes moves it over (`withoutCards`).
  */
 export function togglePayment(payment: PaymentState, optionId: string): PaymentState {
   const group = parsePickGroupTile(optionId);
   if (group) {
     const next = pickGroupNext(payment, group.base, group.candidate);
     if (!next) return payment;
-    const others = payment.picked.filter(
+    const others = withoutCards(payment, cardsTapTakes(payment, optionId)).filter(
       (id) => !pickGroupWays(payment.query.sources, group.base).some((w) => w.optionId === id),
     );
     return { ...payment, picked: next.optionId === null ? others : [...others, next.optionId] };
@@ -558,15 +559,55 @@ export function togglePayment(payment: PaymentState, optionId: string): PaymentS
   if (exhaust) {
     const next = exhaustPickOptionId(payment, exhaust.card, exhaust.candidate);
     if (next === null) return payment;
-    const others = payment.picked.filter((id) => handCardSpentBy(payment, id) !== exhaust.card);
+    const others = withoutCards(payment, cardsTapTakes(payment, optionId)).filter(
+      (id) => handCardSpentBy(payment, id) !== exhaust.card,
+    );
     return { ...payment, picked: [...others, next] };
   }
   if (payment.picked.includes(optionId)) {
     return { ...payment, picked: payment.picked.filter((id) => id !== optionId) };
   }
   const card = handCardSpentBy(payment, optionId);
-  const kept = card ? payment.picked.filter((id) => handCardSpentBy(payment, id) !== card) : payment.picked;
+  const freed = withoutCards(payment, cardsTapTakes(payment, optionId));
+  const kept = card ? freed.filter((id) => handCardSpentBy(payment, id) !== card) : freed;
   return { ...payment, picked: [...kept, optionId] };
+}
+
+/** The cards in play a tap on `optionId` adds to what the payment takes; none for a tap that takes a pick back out. */
+function cardsTapTakes(payment: PaymentState, optionId: string): readonly InstanceId[] {
+  const group = parsePickGroupTile(optionId);
+  if (group) return groupPicked(payment, group.base).includes(group.candidate) ? [] : [group.candidate];
+  const exhaust = parseExhaustPick(optionId);
+  if (exhaust) return exhaustedBy(payment, exhaust.card).includes(exhaust.candidate) ? [] : [exhaust.candidate];
+  if (payment.picked.includes(optionId)) return [];
+  return payment.query.sources.find((source) => source.optionId === optionId)?.takes ?? [];
+}
+
+/** The picked sources that take one of `cards` already. */
+const pickedTaking = (payment: PaymentState, cards: readonly InstanceId[]): readonly PaymentSource[] =>
+  payment.query.sources.filter(
+    (source) => payment.picked.includes(source.optionId) && source.takes?.some((id) => cards.includes(id)),
+  );
+
+/**
+ * The payment's picks once `cards` are freed for another source: a picked set goes on without them (a hand card left
+ * with none is spent plainly), and any other source that takes one is dropped.
+ */
+function withoutCards(payment: PaymentState, cards: readonly InstanceId[]): readonly string[] {
+  const { sources } = payment.query;
+  const taking = new Map(pickedTaking(payment, cards).map((source) => [source.optionId, source]));
+  return payment.picked.flatMap((id) => {
+    const source = taking.get(id);
+    if (!source) return [id];
+    const left = picksOf(source).filter((card) => !cards.includes(card));
+    if (left.length === 0 && source.spendsHandCard) {
+      return sources.find((s) => s.kind === "handCard" && s.instanceId === source.instanceId)?.optionId ?? [];
+    }
+    // A single pick, or an ability that exhausts its own card, has no smaller set.
+    if (!source.pick || left.length === 0 || left.length === picksOf(source).length) return [];
+    const [base, key] = [optionBase(id), pickKey(left)];
+    return sources.find((s) => optionBase(s.optionId) === base && pickKey(picksOf(s)) === key)?.optionId ?? [];
+  });
 }
 
 /**
@@ -694,8 +735,8 @@ function withSet(
 
 /**
  * The payment ready for a tap on one exhaust tile. With many cards ready the engine lists only some of the sets a cost
- * can exhaust, though any is legal, so the set this tap makes is priced and added first when it is missing. Any other
- * tap changes nothing here.
+ * can exhaust, though any is legal, so each set this tap makes is priced and added first when it is missing: the one it
+ * adds to, and one that gives up a card to it (`withoutCards`).
  */
 export function offerPick(
   state: GameState,
@@ -704,6 +745,11 @@ export function offerPick(
   optionId: string,
   deps: EngineDeps,
 ): PaymentState {
+  const cards = cardsTapTakes(payment, optionId);
+  for (const source of pickedTaking(payment, cards)) {
+    const left = picksOf(source).filter((card) => !cards.includes(card));
+    payment = withSet(state, playerId, payment, source, left, deps);
+  }
   const { sources } = payment.query;
   const group = parsePickGroupTile(optionId);
   const exhaust = parseExhaustPick(optionId);
@@ -896,9 +942,9 @@ export function cardTapOption(payment: PaymentState, instanceId: InstanceId): st
   if (base) {
     const ways = pickGroupWays(payment.query.sources, base);
     const picked = picksOf(ways.find((way) => payment.picked.includes(way.optionId)));
-    // A full set takes no other card: the tap would change nothing.
+    // A full set takes no other card: the tap is for any other way that card pays.
     const full = picked.length >= (ways[0]?.pick?.max ?? 0) && !picked.includes(instanceId);
-    return full ? null : pickGroupTileId(base, instanceId);
+    if (!full) return pickGroupTileId(base, instanceId);
   }
   const options = payment.query.sources.filter((source) => (pickedCardOf(source) ?? source.instanceId) === instanceId);
   const own = options.find((source) => payment.picked.includes(source.optionId)) ?? options[0];
