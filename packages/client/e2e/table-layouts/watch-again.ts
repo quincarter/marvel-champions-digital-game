@@ -19,7 +19,7 @@ const drawnThreat = (page: Page): Promise<number> =>
         if (each.list) walk(each.list);
       });
     walk(board.children.list);
-    const threat = texts.findIndex((text) => /^\s*\/\s*7 threat/.test(text));
+    const threat = texts.findIndex((text) => /^\s*\/\s*7\s*$/.test(text));
     return Number(texts[threat - 1] ?? NaN);
   });
 
