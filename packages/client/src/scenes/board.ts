@@ -4311,6 +4311,18 @@ export class BoardScene extends Phaser.Scene {
     if (this.#tableAskShown && this.sys.isActive()) this.#draw();
   }
 
+  /** The foot of the table's title bar: a screen over the table keeps below it. */
+  titleBarBottom(): number {
+    const chrome = this.#layout?.zones.chrome;
+    return chrome ? chrome.y + chrome.height : 0;
+  }
+
+  /** Where a card was last drawn and everything drawn of it, for a screen that takes it off the table for a moment. */
+  drawnCard(id: InstanceId): { rect: Rect | null; parts: readonly Phaser.GameObjects.GameObject[] } {
+    const { characterCards, hitRects, cardArt: parts } = this.#frame;
+    return { rect: characterCards.get(id)?.out ?? hitRects.get(id) ?? null, parts: parts.get(id) ?? [] };
+  }
+
   /** Where an offered card is now, the hidden part of a half-hidden one included. */
   askedCardRect(id: InstanceId): Rect | null {
     if (!this.#tableAskShown) return null;

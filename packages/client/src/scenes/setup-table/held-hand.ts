@@ -14,6 +14,7 @@ import type { Rect } from "../../view/layout.js";
 import type { HandCardView } from "../../view/board-model.js";
 import { hoverSlotOf } from "../../view/card-hover.js";
 import type { ArtSource, CardFace } from "../../art/art-source.js";
+import type { CardArt } from "../../art/card-art.js";
 import { bindDragSurface } from "../../ui/hold-target.js";
 import { setMask } from "../../ui/rex.js";
 import { onTap } from "../../ui/tap.js";
@@ -166,7 +167,18 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
   }
 
   drawHeldPanel(scene, held.panel);
-  drawAnswers(ctx, held.panel, input);
+  drawHeldAnswers(
+    {
+      scene,
+      art: ctx.art,
+      button: (made) => ctx.frame.buttons.push(made),
+      hint: (made, ids) => void (ctx.glyphsFit && ctx.hints.button(made, ids, "ink")),
+      hover: (cardId, rect) => ctx.frame.cardHovers.set(hoverSlotOf(cardId, "heldSource"), rect),
+      backRect: (rect) => ctx.frame.focusRects.set("handBack", rect),
+    },
+    held.panel,
+    input,
+  );
 
   if (row) {
     const style = { ...textStyle({ ...typeRole.label, size: 26 }, surface.paper.hex), fontStyle: "bold" };
@@ -228,18 +240,34 @@ function around(rects: readonly Rect[]): Rect {
 }
 
 /** The asking card's picture: a press reads it, and a resting mouse shows it large. */
-function drawSource(ctx: BoardDrawContext, rect: Rect, source: NonNullable<HandLift["source"]>): void {
-  const { scene } = ctx;
-  drawHeldCard(scene, ctx.art, rect, source, null);
+function drawSource(host: AnswersHost, rect: Rect, source: NonNullable<HandLift["source"]>): void {
+  const { scene } = host;
+  drawHeldCard(scene, host.art, rect, source, null);
   const zone = scene.add.zone(rect.x, rect.y, rect.width, rect.height).setOrigin(0, 0);
   onTap(zone.setInteractive({ useHandCursor: true }), source.inspect, "heldSource");
   const hovered = { ...rect, cardId: source.cardId, ...(source.face ? { face: source.face } : {}) };
-  ctx.frame.cardHovers.set(hoverSlotOf(source.cardId, "heldSource"), hovered);
+  host.hover(source.cardId, hovered);
   source.placed(rect);
 }
 
-function drawAnswers(ctx: BoardDrawContext, panel: Rect, input: HeldHandDraw): void {
-  const { scene } = ctx;
+/** What the panel's words and answers are drawn on. */
+export interface AnswersHost {
+  readonly scene: Phaser.Scene;
+  readonly art: CardArt;
+  readonly button: (made: McButton) => void;
+  /** Hangs the pad's glyph on a button, where glyphs fit. */
+  readonly hint: (made: McButton, ids: typeof DECLINE_GLYPH_IDS) => void;
+  /** The asking card's picture, for the mouse's popover. */
+  readonly hover: (cardId: string, rect: Rect & { readonly cardId: string; readonly face?: CardFace }) => void;
+  readonly backRect: (rect: Rect) => void;
+}
+
+export function drawHeldAnswers(
+  host: AnswersHost,
+  panel: Rect,
+  input: Pick<HeldHandDraw, "title" | "words" | "refused" | "lift" | "viewport">,
+): void {
+  const { scene } = host;
   const { lift } = input;
   const at = heldButtons(panel, input.viewport, {
     decline: lift.decline !== null,
@@ -247,7 +275,7 @@ function drawAnswers(ctx: BoardDrawContext, panel: Rect, input: HeldHandDraw): v
     source: lift.source !== null,
     peek: lift.peek !== null,
   });
-  if (lift.source && at.source) drawSource(ctx, at.source, lift.source);
+  if (lift.source && at.source) drawSource(host, at.source, lift.source);
   const title = scene.add.text(at.title.x, at.title.y, input.title, textStyle(typeRole.barTitle, surface.paper.hex));
   // A short panel's title keeps one full-size line where it fits, and wraps smaller only where it does not.
   const short = at.titleLines > 1 && at.title.height < PHONE_TITLE_TALL;
@@ -286,18 +314,18 @@ function drawAnswers(ctx: BoardDrawContext, panel: Rect, input: HeldHandDraw): v
       enabled,
       onClick,
     });
-    ctx.frame.buttons.push(made);
+    host.button(made);
     return made;
   };
   button(at.confirm, "primary", lift.confirm.label, lift.confirm.onClick, at.press.confirm, lift.confirm.enabled);
   if (lift.decline && at.decline) {
     const decline = button(at.decline, "quiet", lift.decline.label, lift.decline.onClick, at.press.decline);
-    if (ctx.glyphsFit) ctx.hints.button(decline, DECLINE_GLYPH_IDS, "ink");
+    host.hint(decline, DECLINE_GLYPH_IDS);
   }
   if (lift.back && at.back) {
     const back = button(at.back, "onInk", lift.back.label, lift.back.onClick, at.press.back);
-    if (ctx.glyphsFit) ctx.hints.button(back, BACK_OUT_GLYPH_IDS, "ink");
-    ctx.frame.focusRects.set("handBack", at.back);
+    host.hint(back, BACK_OUT_GLYPH_IDS);
+    host.backRect(at.back);
   }
   if (lift.peek && at.peek) button(at.peek, "onInk", lift.peek.label, lift.peek.onClick, at.press.peek);
   lift.placed({ confirm: lift.confirm.enabled ? at.confirm : null, decline: at.decline });

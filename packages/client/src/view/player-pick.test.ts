@@ -1,0 +1,221 @@
+import type { PendingChoice } from "@mc/engine";
+import { playerId } from "@mc/engine";
+import { describe, expect, it } from "vitest";
+import type { Rect } from "./layout.js";
+import {
+  cardWithin,
+  flightOutMs,
+  flightOutProgress,
+  flightPose,
+  homePose,
+  playerPickArea,
+  playerPickConfirmLabel,
+  playerPickDockCard,
+  playerPickLayout,
+  playerPickNeed,
+  playerPickOf,
+  playerPickReturnOrder,
+  playerPickWhy,
+  popScale,
+  popsMs,
+  shortHeroNames,
+  type PlayerPick,
+} from "./player-pick.js";
+
+type Asked = Parameters<typeof playerPickOf>[0];
+
+const players = (count: number): Asked["options"] =>
+  Array.from({ length: count }, (_, i) => ({
+    optionId: `p${i + 1}`,
+    label: `p${i + 1}`,
+    ref: { kind: "player", playerId: playerId(`p${i + 1}`) },
+  }));
+
+const asked = (over: Partial<Asked> = {}): Asked => ({
+  prompt: { kind: "orderPlayers", reason: "forEachPlayer" },
+  options: players(2),
+  ordered: true,
+  minSelections: 2,
+  maxSelections: 2,
+  authority: "firstPlayerOrders",
+  ...over,
+});
+
+const one = (over: Partial<Asked> = {}): Asked =>
+  asked({
+    prompt: { kind: "choosePlayer", slot: "target" },
+    ordered: false,
+    minSelections: 1,
+    maxSelections: 1,
+    authority: "player" as PendingChoice["authority"],
+    ...over,
+  });
+
+const pickOf = (choice: Asked): PlayerPick => playerPickOf(choice)!;
+
+describe("which questions are asked on the hero cards", () => {
+  it("asks an order of the players, numbered, and a single player", () => {
+    expect(pickOf(asked())).toMatchObject({ ordered: true, least: 2, most: 2 });
+    expect(pickOf(asked({ prompt: { kind: "orderPlayers", reason: "dealEncounterCards" } })).ordered).toBe(true);
+    expect(pickOf(one())).toMatchObject({ ordered: false, least: 1, most: 1 });
+    expect(pickOf(asked({ options: players(4) })).options.map((o) => o.optionId)).toEqual(["p1", "p2", "p3", "p4"]);
+  });
+
+  it("leaves to the sheet one candidate, another prompt and a choice for the enemy team", () => {
+    expect(playerPickOf(one({ options: players(1) }))).toBeNull();
+    expect(playerPickOf(asked({ prompt: { kind: "orderLoopKeywords" } }))).toBeNull();
+    expect(playerPickOf(one({ authority: "enemyTeam" }))).toBeNull();
+    const mixed = [...players(1), { optionId: "none", label: "none", ref: { kind: "none" as const } }];
+    expect(playerPickOf(one({ options: mixed }))).toBeNull();
+  });
+});
+
+describe("what the panel says", () => {
+  it("says what is missing, and nothing once it can be sent", () => {
+    const order = pickOf(asked({ options: players(3), minSelections: 3, maxSelections: 3 }));
+    expect(playerPickNeed(order, 0)).toBe("Pick 3 players in order");
+    expect(playerPickNeed(order, 2)).toBe("Pick 1 more");
+    expect(playerPickNeed(order, 3)).toBeNull();
+    expect(playerPickNeed(pickOf(one()), 0)).toBe("Pick a player");
+  });
+
+  it("names on the button what it does", () => {
+    const order = pickOf(asked());
+    expect(playerPickConfirmLabel(order, ["Iron Man"])).toBe("Confirm order");
+    expect(playerPickConfirmLabel(order, ["Iron Man", "Spider-Man"])).toBe("Iron Man, then Spider-Man");
+    const four = pickOf(asked({ options: players(4), minSelections: 4, maxSelections: 4 }));
+    expect(playerPickConfirmLabel(four, ["Hulk", "Thor", "Groot", "Nova"])).toBe("Confirm: Hulk first");
+    expect(playerPickConfirmLabel(pickOf(one()), ["Spider-Man"])).toBe("Choose Spider-Man");
+    expect(playerPickConfirmLabel(pickOf(one()), [])).toBe("Choose");
+  });
+
+  it("says why from the prompt's own reason, and a single pick by the card's text", () => {
+    const order = { kind: "orderPlayers", reason: "forEachPlayer" } as const;
+    expect(playerPickWhy(order, "Assault on NORAD", "rules")).toBe(
+      "Each player resolves Assault on NORAD in the order you pick.",
+    );
+    expect(playerPickWhy(order, null, null)).toBe("Each player resolves this in the order you pick.");
+    expect(playerPickWhy({ kind: "orderPlayers", reason: "dealEncounterCards" }, "Green Goblin", null)).toBe(
+      "Encounter cards are dealt to the players in the order you pick.",
+    );
+    expect(playerPickWhy({ kind: "choosePlayer", slot: "s" }, "Commander", "Draw 1 card.")).toBe("Draw 1 card.");
+  });
+
+  it("drops the alter-ego from a name unless two heroes would then read alike", () => {
+    expect(shortHeroNames(["Spider-Man (Peter Parker)", "Iron Man"])).toEqual(["Spider-Man", "Iron Man"]);
+    const two = ["Spider-Man (Peter Parker)", "Spider-Man (Miles Morales)"];
+    expect(shortHeroNames(two)).toEqual(two);
+  });
+});
+
+describe("where the cards stand", () => {
+  const overlap = (a: Rect, b: Rect): boolean =>
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+  it.each([
+    [375, 667],
+    [412, 720],
+    [412, 924],
+    [667, 375],
+    [768, 1024],
+    [1024, 768],
+    [1440, 900],
+  ])("keeps every card, caption and View clear of the others and the panel at %ix%i", (width, height) => {
+    for (const count of [2, 3, 4]) {
+      const area = { x: 0, y: 0, width, height };
+      const top = 50;
+      const { panel, places } = playerPickLayout({ area, top, count });
+      const blocks = places.map(({ card, view }) => ({
+        x: card.x,
+        y: card.y,
+        width: card.width,
+        height: view.y + view.height - card.y,
+      }));
+      expect(places).toHaveLength(count);
+      blocks.forEach((block, i) => {
+        expect(block.y).toBeGreaterThanOrEqual(top);
+        expect(block.x).toBeGreaterThanOrEqual(0);
+        expect(block.x + block.width).toBeLessThanOrEqual(width);
+        expect(block.y + block.height).toBeLessThanOrEqual(height);
+        expect(overlap(block, panel)).toBe(false);
+        blocks.slice(i + 1).forEach((other) => expect(overlap(block, other)).toBe(false));
+      });
+      for (const { card, viewPress } of places) {
+        expect(card.width).toBeGreaterThanOrEqual(56);
+        expect(viewPress.height).toBeGreaterThanOrEqual(44);
+        expect(viewPress.width).toBeGreaterThanOrEqual(44);
+      }
+    }
+  });
+
+  it("puts four in two rows on an upright phone and one row where the screen is wide", () => {
+    const rows = (width: number, height: number) =>
+      new Set(playerPickLayout({ area: { x: 0, y: 0, width, height }, top: 50, count: 4 }).places.map((p) => p.card.y))
+        .size;
+    expect(rows(412, 720)).toBe(2);
+    expect(rows(375, 667)).toBe(2);
+    expect(rows(667, 375)).toBe(1);
+    expect(rows(1440, 900)).toBe(1);
+  });
+
+  it("keeps clear of a panel docked at the side, and takes the whole screen over one docked at the foot", () => {
+    const screen = { x: 0, y: 0, width: 1440, height: 900 };
+    const side = { x: 965, y: 110, width: 475, height: 790 };
+    expect(playerPickArea(screen, side).width).toBe(965);
+    expect(playerPickDockCard(screen, side)?.rail.x).toBeGreaterThan(965);
+    const phone = { x: 0, y: 0, width: 412, height: 924 };
+    const foot = { x: 0, y: 575, width: 412, height: 349 };
+    expect(playerPickArea(phone, foot)).toEqual(phone);
+    expect(playerPickDockCard(phone, foot)).toBeNull();
+    expect(playerPickDockCard(screen, null)).toBeNull();
+  });
+});
+
+describe("the flight", () => {
+  const from = { x: 10, y: 20, width: 40, height: 56 };
+  const to = { x: 200, y: 300, width: 80, height: 112 };
+  // The container's offset and scale applied to a point of the card drawn at `rect`.
+  const at = (pose: { x: number; y: number; scale: number }, rect: Rect) => ({
+    x: pose.x + pose.scale * rect.x,
+    y: pose.y + pose.scale * rect.y,
+    width: pose.scale * rect.width,
+    height: pose.scale * rect.height,
+  });
+
+  it("leaves where the player is and lands in its place", () => {
+    expect(at(flightPose(from, to, 0), to)).toEqual(from);
+    expect(at(flightPose(from, to, 1), to)).toEqual(to);
+  });
+
+  it("goes home from where it lies to where the player is now", () => {
+    expect(at(homePose(to, from, 0), to)).toEqual(to);
+    expect(at(homePose(to, from, 1), to)).toEqual(from);
+  });
+
+  it("sets the cards off one after the other", () => {
+    expect(flightOutProgress(1, 50)).toBe(0);
+    expect(flightOutProgress(0, 50)).toBeGreaterThan(0);
+    expect(flightOutProgress(3, flightOutMs(4))).toBe(1);
+  });
+
+  it("pops the picked in order before they go", () => {
+    expect(popScale(0, 90)).toBeGreaterThan(1);
+    expect(popScale(1, 90)).toBe(1);
+    expect(popsMs(2)).toBe(290);
+    expect(popsMs(0)).toBe(0);
+  });
+
+  it("takes the chosen one home last", () => {
+    expect(playerPickReturnOrder(pickOf(one({ options: players(3) })), ["p1"])).toEqual(["p2", "p3", "p1"]);
+    expect(playerPickReturnOrder(pickOf(asked()), ["p2", "p1"])).toEqual(["p2", "p1"]);
+  });
+
+  it("takes a card's shape out of the middle of a strip or a side", () => {
+    const strip = cardWithin({ x: 0, y: 0, width: 300, height: 56 });
+    expect(strip.height).toBe(56);
+    expect(strip.x + strip.width / 2).toBe(150);
+    const side = cardWithin({ x: 0, y: 0, width: 40, height: 600 });
+    expect(side.width).toBe(40);
+    expect(side.y + side.height / 2).toBe(300);
+  });
+});
