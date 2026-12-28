@@ -191,6 +191,7 @@ export function settingsSectionsOf(input: {
         "threat-meter-style",
         "play-area-order",
         "hand-order",
+        "hand-card-notes",
         "hero-art",
         "core-art",
         "card-corners",

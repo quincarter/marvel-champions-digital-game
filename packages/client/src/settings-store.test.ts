@@ -209,6 +209,14 @@ describe("SettingsStore", () => {
   });
 });
 
+test("every on/off setting comes back as it was saved", () => {
+  const flipped = Object.fromEntries(
+    Object.entries(defaultSettings()).flatMap(([key, value]) => (typeof value === "boolean" ? [[key, !value]] : [])),
+  );
+  const saved = serializeSettingsOverrides({ ...defaultSettings(), ...flipped });
+  expect(parseSettingsOverrides(saved)).toMatchObject(flipped);
+});
+
 describe("keyboardHand", () => {
   test("defaults to the left hand and persists a right-hand choice", () => {
     expect(defaultSettings().keyboardHand).toBe("left");
