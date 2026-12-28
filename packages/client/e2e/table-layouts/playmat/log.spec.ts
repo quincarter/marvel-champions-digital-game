@@ -27,6 +27,11 @@ test("adds an attack up, filters, shows a card and takes a move back", async ({ 
     ).toBe(total);
   }
 
+  // One known scheme, term by term: a sum can come out right with a wrong term in it.
+  await expect(log.locator(".sum").last()).toHaveText(
+    /^\s*Rhino scheme\s*1\s*Boost: Shadow of the Past\s*\+2\s*Threat on The Break-In!\s*3\s*$/,
+  );
+
   // The panel is inside the table's edge, with its close button whole.
   const close = (await log.locator(".close").boundingBox())!;
   expect(close.x + close.width).toBeLessThanOrEqual(page.viewportSize()!.width);

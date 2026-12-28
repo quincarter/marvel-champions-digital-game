@@ -25,10 +25,14 @@ test("a controller opens the log, walks it and goes back to a move", async ({ pa
   await expect.poll(marked).toMatch(/^undo:/);
   for (let step = 0; step < 40 && !(await marked()).startsWith("filter:"); step++) await padTap(page, PAD.up);
   expect(await marked()).toMatch(/^filter:/);
-  while ((await marked()) !== "filter:threat") await padTap(page, PAD.right);
+  const sideways = async (stop: string, way: number) => {
+    for (let step = 0; step < 4 && (await marked()) !== stop; step++) await padTap(page, way);
+    expect(await marked()).toBe(stop);
+  };
+  await sideways("filter:threat", PAD.right);
   await padTap(page, PAD.a);
   await expect(log.locator('[data-stop="filter:threat"]')).toHaveAttribute("aria-pressed", "true");
-  while ((await marked()) !== "filter:all") await padTap(page, PAD.left);
+  await sideways("filter:all", PAD.left);
   await padTap(page, PAD.a);
   await expect(log.locator('[data-stop="filter:all"]')).toHaveAttribute("aria-pressed", "true");
 

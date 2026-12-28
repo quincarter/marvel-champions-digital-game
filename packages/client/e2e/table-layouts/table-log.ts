@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { activeScenes, isSceneUp, settle, waitFor } from "../helpers.js";
 import { continueRect } from "../overlay-helpers.js";
 import { hook, openApp, startGame, type Rect } from "../wave6-helpers-b.js";
@@ -17,27 +17,36 @@ export async function playToThirdTurn(page: Page, layout: string, query = "unloc
   await keepLayoutIn(page, layout);
   await openApp(page, query);
   await startGame(page, { scenarioId: "rhino", decks: ["core-spider-man-justice"], seed: 2026 });
-  for (let step = 0, turns = 0; step < 90; step++) {
-    const at = await page.evaluate(async (step) => {
-      const { appSession } = (await import("/src/session.ts" as string)) as {
-        // The dev session, read as a player's client reads it.
-        appSession: () => { store: any };
-      };
-      const store = appSession().store;
-      const { game, legal } = store.state;
-      if (!legal || legal.actions.kind === "none") return "wait";
-      if (legal.actions.kind === "choice") {
-        const { choice } = legal.actions;
-        const hero = choice.options.find((o: any) => o.optionId === game.players[0].identity.instanceId);
-        const defends = choice.prompt.kind === "declareDefender" && hero && step % 2 === 1;
-        await store.resolveChoice(
-          defends ? [hero.optionId] : choice.options.slice(0, choice.minSelections).map((o: any) => o.optionId),
-        );
-        return "played";
-      }
-      return `turn ${game.round}`;
-    }, step);
-    if (at === "played") continue;
+  const deadline = Date.now() + 90_000;
+  let made: string | null = null;
+  // Every second attack is defended, however long the table takes to show each.
+  for (let asked = 0, turns = 0; made === null;) {
+    if (Date.now() > deadline) throw new Error("the game did not get to a move in its third turn");
+    const at = await page.evaluate(
+      async (defend) => {
+        const { appSession } = (await import("/src/session.ts" as string)) as {
+          // The dev session, read as a player's client reads it.
+          appSession: () => { store: any };
+        };
+        const store = appSession().store;
+        const { game, legal } = store.state;
+        if (!legal || legal.actions.kind === "none") return "wait";
+        if (legal.actions.kind === "choice") {
+          const { choice } = legal.actions;
+          const hero = choice.options.find((o: any) => o.optionId === game.players[0].identity.instanceId);
+          const attack = choice.prompt.kind === "declareDefender" && hero;
+          const defends = attack && defend;
+          await store.resolveChoice(
+            defends ? [hero.optionId] : choice.options.slice(0, choice.minSelections).map((o: any) => o.optionId),
+          );
+          return attack ? "defense" : "played";
+        }
+        return `turn ${game.round}`;
+      },
+      asked % 2 === 1,
+    );
+    if (at === "defense") asked++;
+    if (at === "defense" || at === "played") continue;
     if (await isSceneUp(page, "VillainPhaseOverlay")) {
       const next = await continueRect(page);
       if (next) {
@@ -70,8 +79,10 @@ export async function playToThirdTurn(page: Page, layout: string, query = "unloc
       !last && turns % 4 === 3,
     );
     turns++;
-    if (last && move !== "endTurn") break;
+    if (last && move !== "endTurn") made = move;
   }
+  // What the tests of taking it back count on.
+  expect(made).toBe("playCard");
   await waitFor(async () => !(await activeScenes(page)).includes("VillainPhaseOverlay"), "the table again");
   await settle(page);
 }

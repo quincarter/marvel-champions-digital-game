@@ -16,6 +16,11 @@ test("a swipe lifted over undo or a filter presses nothing, a tap does, upright 
   const commands = () => gameFacts<number>(page, "(s) => s.commandTrail.length");
   const at = async (selector: string) => centre((await log.locator(selector).last().boundingBox())!);
 
+  const latest = async () => {
+    await log.evaluate((element) => (element as HTMLElement & { jumpToLatest(): void }).jumpToLatest());
+    await settle(page);
+  };
+
   const before = await commands();
   for (const size of [
     { width: 390, height: 844 },
@@ -23,13 +28,22 @@ test("a swipe lifted over undo or a filter presses nothing, a tap does, upright 
   ]) {
     await page.setViewportSize(size);
     await settle(page);
-    await log.evaluate((element) => (element as HTMLElement & { jumpToLatest(): void }).jumpToLatest());
-    await settle(page);
+    // Turned, it is still on the newest row.
     for (const selector of [".close", ".filter", ".undo"])
       expectOnScreen(page, (await log.locator(selector).last().boundingBox())!, selector);
     const undo = await at(".undo");
     await swipe({ x: undo.x, y: undo.y - 120 }, undo, 15);
+    await latest();
+    // From the button itself: the list goes with the finger, and the button under it.
+    const top = () => log.locator(".scroller").evaluate((scroller) => scroller.scrollTop);
+    const from = await top();
+    const held = await at(".undo");
+    await swipe(held, { x: held.x, y: Math.min(held.y + 120, size.height - 4) }, 15);
+    await settle(page);
+    expect(await top()).toBeLessThan(from);
+    await latest();
     const filter = await at('[data-stop="filter:cards"]');
+    await swipe(filter, { x: filter.x, y: filter.y + 120 }, 15);
     await swipe({ x: filter.x, y: filter.y + 120 }, filter, 15);
     await settle(page);
     expect(await commands()).toBe(before);
