@@ -1,8 +1,8 @@
 import type { InstanceId } from "@mc/engine";
 import { describe, expect, test } from "vitest";
-import { edgeTag, idsPastEdge, stripPlacement, type StripDrawn } from "./card-strip.js";
+import { idsPastEdge, stripPlacement, type StripDrawn } from "./card-strip.js";
 import type { Rect } from "./layout.js";
-import { cardsOutOfView, PlayAreaScroll } from "./play-area-row.js";
+import { PlayAreaScroll } from "./play-area-row.js";
 
 const id = (name: string): InstanceId => name as InstanceId;
 const at = (x: number, width = 100): Rect => ({ x, y: 10, width, height: 140 });
@@ -49,12 +49,6 @@ describe("where a scrolling row's cards are", () => {
     expect(stripPlacement(row, 300).stats.get("c:HP")).toBeNull();
   });
 
-  test("finds a copy under a card where the card is", () => {
-    const stacked: StripDrawn = { ...row, items: [{ id: id("a"), slot: at(0), under: [id("a2")] }] };
-    expect(stripPlacement(stacked, 40).hits.get(id("a2"))).toEqual(at(0, 60));
-    expect(stripPlacement(stacked, 120).hits.get(id("a2"))).toBeNull();
-  });
-
   test("moves a picture's rect whole, past the window too", () => {
     expect(stripPlacement(row, 0).sizes.get(id("c"))).toEqual(at(225, 90));
     expect(stripPlacement(row, 300).sizes.get(id("c"))).toEqual(at(-75, 90));
@@ -78,42 +72,6 @@ describe("where a scrolling row's cards are", () => {
     // The card's own tap target does not override its stop; another card's strip still follows the window.
     expect(placed.focus.get(id("c"))).toEqual(at(100, 4));
     expect(placed.focus.get(id("strip"))).toEqual(at(110, 80));
-  });
-});
-
-describe("what a scrolling row has out of sight", () => {
-  const slots = [at(0), at(110), at(220), at(330)];
-  const area: Rect = { x: 0, y: 0, width: 250, height: 160 };
-
-  test("counts every card past each edge, and the ready ones among them", () => {
-    expect(cardsOutOfView(area, slots, [true, true, false, true], 0)).toEqual({
-      left: { cards: 0, ready: 0 },
-      right: { cards: 2, ready: 1 },
-    });
-    expect(cardsOutOfView(area, slots, [true, false, true, true], 190)).toEqual({
-      left: { cards: 2, ready: 1 },
-      right: { cards: 0, ready: 0 },
-    });
-  });
-
-  test("counts the cards in a stack, not the stacks", () => {
-    expect(cardsOutOfView(area, slots, [1, 0, 2, 1], 0, [1, 1, 3, 1])).toEqual({
-      left: { cards: 0, ready: 0 },
-      right: { cards: 4, ready: 3 },
-    });
-  });
-
-  test("tags an edge with the total and the ready count, losing neither when the word has no room", () => {
-    expect(edgeTag({ cards: 5, ready: 3 }, true)).toEqual({ number: "5", word: true });
-    expect(edgeTag({ cards: 5, ready: 3 }, false)).toEqual({ number: "3/5", word: false });
-    expect(edgeTag({ cards: 5, ready: 0 }, false)).toEqual({ number: "5", word: false });
-    expect(edgeTag({ cards: 0, ready: 0 }, true)).toBeNull();
-  });
-
-  test("tags a ready-only edge as the play area does (#1519)", () => {
-    expect(edgeTag({ ready: 3 }, true)).toEqual({ number: "3", word: true });
-    expect(edgeTag({ ready: 3 }, false)).toEqual({ number: "3", word: false });
-    expect(edgeTag({ ready: 0 }, true)).toBeNull();
   });
 });
 
@@ -163,21 +121,17 @@ describe("revealing a card by id", () => {
 });
 
 describe("what a row's arrows lead to", () => {
-  const card = (id: string, x: number, under?: readonly string[]) => ({
-    id: id as InstanceId,
-    slot: { x, y: 0, width: 50, height: 70 },
-    ...(under ? { under: under as readonly InstanceId[] } : {}),
-  });
-  const items = [card("a", 0), card("b", 60, ["b2"]), card("c", 120), card("d", 180, ["d2", "d3"])];
+  const card = (id: string, x: number) => ({ id: id as InstanceId, slot: { x, y: 0, width: 50, height: 70 } });
+  const items = [card("a", 0), card("b", 60), card("c", 120), card("d", 180)];
   const area = { x: 0, y: 0, width: 150, height: 70 };
 
-  test("a card cut by the edge, one wholly past it, and the copies under it", () => {
-    expect(idsPastEdge(items, area, 0, 1)).toEqual(["c", "d", "d2", "d3"]);
+  test("a card cut by the edge, and one wholly past it", () => {
+    expect(idsPastEdge(items, area, 0, 1)).toEqual(["c", "d"]);
     expect(idsPastEdge(items, area, 0, -1)).toEqual([]);
   });
 
   test("scrolled to its end, only what went off the left", () => {
     expect(idsPastEdge(items, area, 80, 1)).toEqual([]);
-    expect(idsPastEdge(items, area, 80, -1)).toEqual(["a", "b", "b2"]);
+    expect(idsPastEdge(items, area, 80, -1)).toEqual(["a", "b"]);
   });
 });

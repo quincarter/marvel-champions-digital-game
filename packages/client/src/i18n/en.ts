@@ -1944,8 +1944,6 @@ export const en = {
   "board.targetsFailed": "Couldn't work out the targets for Attack and Thwart. Press one of them to try again.",
   "board.playArea.ready_one": "ready",
   "board.playArea.ready_other": "ready",
-  "board.strip.ready_one": "{count} ready",
-  "board.strip.ready_other": "{count} ready",
   "board.playArea.readyLeft_one": "{count} ready card out of view to the left.",
   "board.playArea.readyLeft_other": "{count} ready cards out of view to the left.",
   "board.playArea.readyRight_one": "{count} ready card out of view to the right.",

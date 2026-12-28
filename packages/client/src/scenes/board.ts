@@ -4959,10 +4959,7 @@ export class BoardScene extends Phaser.Scene {
         this.#hand.padScroll(rowScrollOf(dx, dy));
         break;
       case "playArea":
-        this.#playAreaScroll.padScroll(
-          rowScrollOf(dx, dy),
-          this.#focus?.kind === "card" ? this.#focus.instanceId : null,
-        );
+        this.#playAreaScroll.row.padScroll(rowScrollOf(dx, dy));
         break;
       case "row":
         this.#environmentScroll.row.padScroll(rowScrollOf(dx, dy));
