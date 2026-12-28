@@ -228,7 +228,8 @@ function drawEnemyGroup(ctx: BoardDrawContext, area: Rect, model: BoardModel, en
   });
   const count = items.length;
   const out = !host && ctx.opened?.group === "enemies" ? row : null;
-  const words = tPlural("board.group.minions", count);
+  // The heading counts the minions; other villains lying with them are not minions.
+  const words = minions.length > 0 ? tPlural("board.group.minions", minions.length) : t("board.playGroup.enemies");
   // Minions on different heroes never strike the same one, so a sum of theirs says nothing.
   const together = new Set(minions.map((minion) => minion.engagedWith)).size === 1;
   const attack = minions.reduce((total, minion) => total + attackOf(minion), 0);

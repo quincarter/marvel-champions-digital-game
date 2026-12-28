@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import { GROUP_HEADING, LOWEST_GROUP, smallPlayLie, smallPlayRects } from "../view/card-group.js";
+import type { LayoutOptions, Rect } from "../view/layout.js";
+import type { StackGroup } from "../view/stack-state.js";
+import { boardLayout } from "./board-layout.js";
+import { chooseTableLayout, TABLE_LAYOUTS } from "./index.js";
+
+const SCREENS = [
+  ["iPhone SE", 375, 667],
+  ["Pixel", 412, 924],
+  ["iPhone SE sideways", 667, 375],
+  ["Pixel sideways", 860, 360],
+  ["tablet upright", 768, 1024],
+  ["large tablet upright", 820, 1180],
+] as const;
+const GROUPS: readonly StackGroup[] = ["ally", "upgrade", "support", "schemes", "enemies"];
+const KINDS = ["ally", "support", "upgrade", "other"] as const;
+
+describe.each(TABLE_LAYOUTS.map((entry) => entry.id))("a small table's groups: %s", (table) => {
+  describe.each(SCREENS)("%s", (_name, width, height) => {
+    it.each([1, 4])("keeps the enemies and every closed group in reach with %i heroes", async (playerCount) => {
+      await chooseTableLayout(table);
+      for (const group of GROUPS) {
+        const options: LayoutOptions = { playerCount, openGroup: { group, sideways: group === "schemes" } };
+        const layout = boardLayout({ x: 0, y: 0, width, height }, options);
+        // A table that fans nothing lies as it always does.
+        if (!layout.cardGroups?.opens) {
+          expect(layout.opened).toBeUndefined();
+          continue;
+        }
+        const { enemies, playArea, me, myPiles } = layout.zones;
+        expect(enemies!.height, `${group}: enemies`).toBeGreaterThanOrEqual(LOWEST_GROUP);
+        const rects = smallPlayRects(playArea!, me!, myPiles ?? null, layout.opened!.rect);
+        const closed = KINDS.filter((kind) => kind !== group).map((kind) => ({ group: kind, count: 3 }));
+        const lie = smallPlayLie(rects.allies, rects.rest, closed, "ally", GROUP_HEADING);
+        const found = [...lie.places, ...lie.headings];
+        expect(found.map((each) => each.group).sort(), `${group}: every group`).toEqual(
+          closed.map((each) => each.group).sort(),
+        );
+        for (const { group: kind, rect } of lie.places)
+          expect(rect.height, `${group}: ${kind}`).toBeGreaterThanOrEqual(LOWEST_GROUP);
+        for (const { group: kind, rect } of lie.headings) {
+          expect(rect.height, `${group}: ${kind}`).toBeGreaterThanOrEqual(GROUP_HEADING);
+          expect(rect.width, `${group}: ${kind}`).toBeGreaterThanOrEqual(24);
+        }
+        // Your allies keep their cards.
+        if (group !== "ally")
+          expect(
+            lie.places.map((each) => each.group),
+            `${group}: allies`,
+          ).toContain("ally");
+        const all: readonly Rect[] = found.map((each) => each.rect);
+        all.forEach((rect, index) => {
+          for (const other of all.slice(index + 1)) {
+            const apart =
+              rect.x + rect.width <= other.x ||
+              other.x + other.width <= rect.x ||
+              rect.y + rect.height <= other.y ||
+              other.y + other.height <= rect.y;
+            expect(apart, `${group}: ${JSON.stringify([rect, other])}`).toBe(true);
+          }
+        });
+      }
+    });
+  });
+});

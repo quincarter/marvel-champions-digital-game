@@ -169,7 +169,7 @@ function upright(input: PlaceInput): PlacedZones {
       me: heroRect,
       villain: villainRect,
       threat: { x: left, y: schemesTop, width: usable, height: schemes },
-      // The piles stand in its foot, with the two buttons for its cards at their end (`apartPlaces`).
+      // The piles stand in its foot, under the groups of its cards.
       playArea: { x: left, y: cardsTop, width: column, height: cards },
       myPiles: { x: left, y: pilesTop, width: Math.round(column * 0.52), height: piles },
       enemies: { x: villainLeft, y: cardsTop, width: villainColumn, height: cards - piles - GAP },

@@ -36,7 +36,6 @@ const TABLE_FLOOR = { upright: 400, sideways: 216 } as const;
  */
 const SQUEEZED_FLOOR = { upright: 290, sideways: 158 } as const;
 
-/** While a group is open, the hand on an iPhone SE's height and what a taller phone adds to it. */
 /** What an upright table's four rows are built from: a tablet held upright takes the same arrangement, larger. */
 export interface UprightMetrics {
   readonly edge: number;

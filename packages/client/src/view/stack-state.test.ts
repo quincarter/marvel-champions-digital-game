@@ -54,9 +54,28 @@ describe("the group that is out", () => {
 
   it("fans out for a question about its cards, and folds again after it", () => {
     const { state, draw } = table();
-    draw([a, b, c]);
+    draw([a, b]);
     expect(state.opened).toBe("enemies");
     draw(null);
+    expect(state.opened).toBeNull();
+  });
+
+  it("lights cards in more than one group where they lie", () => {
+    const { state, draw } = table();
+    draw([a, b, c]);
+    expect(state.opened).toBeNull();
+  });
+
+  it("folds the group the player opened when it hides a card asked about", () => {
+    const state = new StackState(() => {});
+    const draw = (asked: readonly string[] | null) => {
+      state.asks(asked, "p1");
+      state.lies("enemies", [a, b], true);
+      state.lies("schemes", [c], true, true);
+    };
+    draw(null);
+    state.toggle("enemies");
+    draw([c]);
     expect(state.opened).toBeNull();
   });
 
