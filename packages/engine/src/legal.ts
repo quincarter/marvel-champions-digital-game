@@ -75,6 +75,7 @@ import {
   takenAs,
   cardsTakenBy,
   paysTwice,
+  addTaken,
 } from "./actions.js";
 import { statusCostDemands } from "./given-statuses-cost.js";
 import {
@@ -1172,7 +1173,7 @@ function formChangeWithCost(
   for (const { sourceInstanceId, cost } of costs) {
     const plan = planCost(state, deps, sourceInstanceId, playerId, cost, costChoices ?? {}, NO_RESERVED);
     requirement = requirement && "requirement" in plan ? combineRequirements(requirement, plan.requirement) : null;
-    for (const [id, how] of "requirement" in plan ? (plan.spentInPlay ?? NONE_TAKEN) : NONE_TAKEN) taken.set(id, how);
+    if ("requirement" in plan) addTaken(taken, plan.spentInPlay);
   }
   const spend = spendOrder(state, deps, playerId, reserved, null, undefined, taken);
   const total = requirement ? requirementTotal(requirement) : 0;

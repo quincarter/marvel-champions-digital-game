@@ -47,7 +47,7 @@ import {
   type SpentPayment,
   statusCostsTogetherFault,
   type CostTake,
-  NONE_TAKEN,
+  addTaken,
 } from "./actions.js";
 import type { CostChoices, Payment } from "./commands.js";
 import { type Ctx, createCtx, emit } from "./ctx.js";
@@ -108,10 +108,7 @@ export function planFormChangeCosts(
   for (const { sourceInstanceId, cost } of costs) {
     const plan = planCost(ctx.state, ctx.deps, sourceInstanceId, playerId, cost, costChoices, reserved);
     if (isFault(plan)) return plan;
-    for (const [id, how] of plan.spentInPlay ?? NONE_TAKEN) {
-      if (taken.has(id)) return { code: "invalid_choice", message: "one card cannot pay two costs" };
-      taken.set(id, how);
-    }
+    if (!addTaken(taken, plan.spentInPlay)) return { code: "invalid_choice", message: "one card cannot pay two costs" };
     planned.push(plan);
     requirement = combineRequirements(requirement, plan.requirement);
     // The cards this cost discards from hand, kept from the costs after it.
@@ -299,7 +296,7 @@ export function canPayFormChangeCosts(
     // A fault of the cost itself (a pick not made, a card already exhausted) is not one a payment can fix.
     if (isFault(plan)) return false;
     total += requirementTotal(plan.requirement);
-    for (const [id, how] of plan.spentInPlay ?? NONE_TAKEN) taken.set(id, how);
+    addTaken(taken, plan.spentInPlay);
   }
   const every = paymentsFromOptionIds(
     paymentOptions(ctx, playerId, null, null, false, taken).map((option) => option.optionId),

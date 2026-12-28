@@ -48,8 +48,9 @@ import {
   useAbility,
   type CostTake,
   type TakenCards,
-  NONE_TAKEN,
   takenAs,
+  addTaken,
+  paysWithAnyOf,
 } from "../actions.js";
 import {
   canPayFormChangeCosts,
@@ -156,6 +157,7 @@ import {
 import { heard } from "./triggers.js";
 import {
   combineRequirements,
+  type ResourcePool,
   requirementTotal,
   type ResolvedRequirement,
   type ResourceRequirement,
@@ -2447,7 +2449,7 @@ function formChangeCostAsked(
     const planned = planCost(ctx.state, ctx.deps, sourceInstanceId, playerId, cost, {}, new Set());
     if (isFault(planned)) continue;
     requirement = combineRequirements(requirement, planned.requirement);
-    for (const [id, how] of planned.spentInPlay ?? NONE_TAKEN) taken.set(id, how);
+    addTaken(taken, planned.spentInPlay);
     if ((planned.cost ?? cost).sameResourceType) sameTypes.push(requirementTotal(planned.requirement));
   }
   const sameType = sameTypes.length === 1 ? sameTypes[0] : undefined;
@@ -4272,7 +4274,12 @@ function executeSpendResources(
     const required = effect.required === true;
     if (required && !requiredSpendPayable(ctx, effect, context)) return finish(false);
     // Not asked when nothing the player holds could pay it in full: picking too few would not pay either.
-    if (!canPaySpend(ctx.state, ctx.deps, playerId, requirement, distinctTypes, null, undefined, null, true, taken))
+    const { usedUp } = effect;
+    const judge = usedUp
+      ? (pool: ResourcePool, payment: readonly Payment[]): boolean =>
+          !paysWithAnyOf(usedUp, payment) && spendPays(pool, combineRequirements(requirement, 0), distinctTypes)
+      : undefined;
+    if (!canPaySpend(ctx.state, ctx.deps, playerId, requirement, distinctTypes, null, judge, null, !usedUp, taken))
       return finish(false);
     // A payment in full from the fewest options goes first and sets the minimum (`fewestSpend`), so the first
     // `minSelections` options are a legal answer here as for any choice.

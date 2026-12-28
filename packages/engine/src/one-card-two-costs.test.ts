@@ -11,6 +11,7 @@
 import { flat, trait } from "@mc/content";
 import { describe, expect, it } from "vitest";
 import type { AbilityCost, AbilityDefinition, EngineDeps } from "./abilities.js";
+import { paysWithAnyOf } from "./actions.js";
 import type { Command, Payment } from "./commands.js";
 import { applyCommand } from "./engine.js";
 import type { InstanceId } from "./ids.js";
@@ -248,6 +249,25 @@ const FLARE_RESOURCE = stubAbility(
   }),
 );
 const FLARE = { ...stubSupport({ id: "flare", cost: 0, abilities: [FLARE_RESOURCE.ref] }), name: "burner" };
+/** The Burner with its resource ability usable more than once in a payment (Spider-Ham's shape). */
+const PUMP_RESOURCE = stubAbility(
+  "pump.resource",
+  def({
+    trigger: { kind: "resource", repeatable: true },
+    cost: { spendCounters: { counterType: "fuel", amount: 1 } },
+    generates: { kind: "amount", resource: "wild", amount: one },
+    effects: [],
+  }),
+);
+const PUMP = {
+  ...stubSupport({
+    id: "pump",
+    cost: 0,
+    keywords: [{ name: "uses", count: 2, counterType: "fuel" }],
+    abilities: [PUMP_RESOURCE.ref],
+  }),
+  name: "burner",
+};
 /** "Action: Exhaust a burner you control and spend 1 resource → …". */
 const KINDLE_ACTION = stubAbility(
   "kindle.action",
@@ -290,6 +310,10 @@ const COUPON_INTERRUPT = stubAbility(
     effects: [],
   }),
 );
+const BURNT_COUPON = {
+  ...stubSupport({ id: "burnt-coupon", cost: 0, abilities: [COUPON_INTERRUPT.ref] }),
+  name: "burner",
+};
 const COUPON = stubSupport({ id: "coupon", cost: 0, abilities: [COUPON_INTERRUPT.ref] });
 /** "Action: Either exhaust a gem you control or take 1 damage, and spend [physical] → …". */
 const SWITCH_ACTION = stubAbility(
@@ -360,6 +384,7 @@ const deps: EngineDeps = depsOf(
   FUEL_RESOURCE,
   SCRAP_ACTION,
   FLARE_RESOURCE,
+  PUMP_RESOURCE,
   KINDLE_ACTION,
   SALVAGE_ACTION,
   RECLAIM_RESPONSE,
@@ -384,10 +409,12 @@ const SUPPORTS = [
   DISCOUNT,
   BURNER,
   FLARE,
+  PUMP,
   KINDLE,
   SALVAGE,
   RECLAIM,
   COUPON,
+  BURNT_COUPON,
   SWITCH,
   CUFFS,
   CHAINS,
@@ -665,6 +692,44 @@ describe("a card exhausted for a resource and discarded for the cost it pays", (
       payment: [{ ability: { instanceId: t.winch, abilityId: FUEL_RESOURCE.ref.id } }],
       attachToInstanceId: null,
       costReductionAbilities: [{ instanceId: inPlay(t, COUPON.id), abilityId: COUPON_INTERRUPT.ref.id as never }],
+    });
+    expect([done(state), timesDiscarded(state, t.winch)]).toEqual([1, 1]);
+  });
+
+  // Its last fuel counter discards the Pump, which is then not there to exhaust; with a counter left it is.
+  it.each([
+    [1, 1, false],
+    [2, 1, true],
+    [2, 2, false],
+  ])("from %i counters, %i spent on the cost that exhausts it: allowed %s", (fuel, spent, allowed) => {
+    const t = table(LEAD, false, { resource: PUMP, extra: [KINDLE] });
+    const burner = { ...mustInstance(t.state, t.winch), counters: { fuel } };
+    const fueled = { ...t, state: { ...t.state, instances: { ...t.state.instances, [t.winch]: burner } } };
+    const kindle = inPlay(t, KINDLE.id);
+    const pay: Payment = { ability: { instanceId: t.winch, abilityId: PUMP_RESOURCE.ref.id } };
+    const command: Command = {
+      type: "useAbility",
+      playerId: P1,
+      cardInstanceId: kindle,
+      abilityId: KINDLE_ACTION.ref.id,
+      payment: Array.from({ length: spent }, () => pay),
+    };
+    expect(refusal(fueled, command)).toMatch(allowed ? /^$/ : /two costs/);
+    if (spent === 1) {
+      const listed = legalFor(fueled, (a) => a.kind === "useAbility" && a.instanceId === kindle);
+      expect(listed !== undefined).toBe(allowed);
+    }
+  });
+
+  it("is exhausted for a cost reduction and discarded for the play's own cost", () => {
+    const t = table(LEAD, false, { card: SCRAP, resource: BURNT_COUPON });
+    const { state } = run(t, {
+      type: "playCard",
+      playerId: P1,
+      cardInstanceId: t.card!,
+      payment: [],
+      attachToInstanceId: null,
+      costReductionAbilities: [{ instanceId: t.winch, abilityId: COUPON_INTERRUPT.ref.id as never }],
     });
     expect([done(state), timesDiscarded(state, t.winch)]).toEqual([1, 1]);
   });
@@ -1020,5 +1085,13 @@ describe("a change of form that exhausts an ally and asks for a resource", () =>
     const both = table(LEAD, false, { extra: [CUFFS, CHAINS] });
     expect(refusal(both, change([]))).toMatch(/two costs/);
     expect(legalFor(both, isChange)).toBeUndefined();
+  });
+});
+
+describe("a repeatable resource ability with uses left", () => {
+  it("is barred at the use the thwart's own payment took, not at the ones before it", () => {
+    const pay: Payment = { ability: { instanceId: "pump" as InstanceId, abilityId: PUMP_RESOURCE.ref.id } };
+    const second = [`ability:pump:${PUMP_RESOURCE.ref.id}:2`];
+    expect([paysWithAnyOf(second, [pay]), paysWithAnyOf(second, [pay, pay])]).toEqual([false, true]);
   });
 });
