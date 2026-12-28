@@ -9,6 +9,7 @@ import { issueNumberOf } from "../../../campaign/story.js";
 import { REWIND_EVENT, type RewindEvent } from "../../../components/rewind/rewind.types.js";
 import { campaignCardsById } from "../../../content/campaign-pool.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
+import { pictureReady } from "../../../dom/picture-ready.js";
 import { t } from "../../../i18n/translate.js";
 import { appSession, campaignService } from "../../../session.js";
 import { villainPicture } from "../../../ui/campaign-chrome.js";
@@ -24,25 +25,6 @@ import { printedPagePicture, rewindPageModelOf } from "./page-model.js";
 
 /** The losses whose tear has played, so coming back here (from the decks, or by Back) does not play one again. */
 const torn = new Set<string>();
-
-/**
- * How long the tear's two pictures may hold the page back: the villain and the page torn. Without both there is no
- * tear.
- */
-const PICTURE_WAIT_MS = 1200;
-
-const pictureReady = async (src: string | null): Promise<boolean> => {
-  if (src === null) return false;
-  const image = new Image();
-  image.src = src;
-  return Promise.race([
-    image.decode().then(
-      () => true,
-      () => false,
-    ),
-    new Promise<boolean>((resolve) => setTimeout(() => resolve(false), PICTURE_WAIT_MS)),
-  ]);
-};
 
 export function startRewindScreen(
   start: CampaignRouteStart<"mc-rewind-page", CampaignRewindData>,
@@ -109,6 +91,7 @@ export function startRewindScreen(
       const fresh = data.fresh === true && !torn.has(loss);
       const pictures = [villainPicture(data.nodeId), printedPagePicture(found.campaignId as string, data.nodeId)];
       if (fresh) torn.add(loss);
+      // The villain and the page torn: without both there is no tear.
       const tears =
         fresh &&
         !prefersLessMotion(appSession().settings.reducedMotion) &&

@@ -722,6 +722,20 @@ export class CampaignService {
     return null;
   }
 
+  /** The run whose log has `gameId` as its latest game, lost at this issue; its campaign may be lost with it. */
+  async recordOfLostGame(
+    input: Pick<CampaignGameInput, "campaignId" | "nodeId">,
+    gameId: string,
+  ): Promise<CampaignRecord | null> {
+    for (const summary of await this.storage.list()) {
+      if (summary.campaignId !== input.campaignId) continue;
+      const record = await this.storage.load(summary.id);
+      const last = record?.history.at(-1);
+      if (last?.gameId === gameId && last.nodeId === input.nodeId && last.outcome === "lost") return record;
+    }
+    return null;
+  }
+
   /**
    * Between issues a seat may change aspects and deck contents, never the identity (MC10 p. 3). The caller has
    * already validated `deck` with `campaign-deck-edit-model.ts`; this refuses only what would corrupt the log — an

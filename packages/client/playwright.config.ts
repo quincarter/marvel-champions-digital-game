@@ -129,6 +129,7 @@ export default defineConfig({
         "account-import-swipe.spec.ts",
         "table-choice.spec.ts",
         "campaign-map.spec.ts",
+        "campaign-lost-in-place.spec.ts",
         "campaign-story-page.spec.ts",
         "account-move-games-swipe.spec.ts",
         "account-sign-in-methods-swipe.spec.ts",

@@ -74,6 +74,7 @@ export const SCENE_ORDER: readonly string[] = [
   // Over the villain phase, whose pick it may put; under the pause, the piles and the rest that open over a decision.
   SCENES.playSheet,
   SCENES.gameOver,
+  SCENES.campaignLost,
   SCENES.pause,
   SCENES.tableView,
   SCENES.rules,
@@ -190,6 +191,7 @@ const BOARD_SHEETS = [
   SCENES.inspect,
   SCENES.villainPhase,
   SCENES.gameOver,
+  SCENES.campaignLost,
   SCENES.pause,
   SCENES.tableView,
   SCENES.rules,
