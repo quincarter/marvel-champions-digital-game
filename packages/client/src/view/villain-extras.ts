@@ -1,0 +1,85 @@
+/**
+ * Where the villain's cards that are no enemy lie beside the minions: what is attached to him and the environments, a
+ * tile each or, where those would be too narrow to read, a closed stack a group (`stack-fan.ts`). On a phone his
+ * attachments are always a stack beside him. Rules: MC-digital-design, `table-layouts/prototypes/static/Mix-pile-*`.
+ */
+
+import type { Rect } from "./layout.js";
+import { enemyTiles, TILE_GAP, type EnemyTiles } from "./tile-rows.js";
+
+export type ExtraGroup = "attached" | "environments";
+
+export interface ExtraPlace {
+  /** Whose stack it is; `"attached"` too for one that holds both groups, where there is no room for two. */
+  readonly group: ExtraGroup;
+  /** Its cards, counted through the attachments first and then the environments. */
+  readonly first: number;
+  readonly count: number;
+  readonly rect: Rect;
+}
+
+export interface VillainExtras {
+  readonly tiles: EnemyTiles;
+  readonly places: readonly ExtraPlace[];
+}
+
+/** A tile narrower than this is not read: the group is a stack instead. */
+export const LEAST_EXTRA_TILE = 58;
+/** A phone's stack beside the villain: on the smallest, and on any wider. */
+const PHONE_STACK = { low: 50, wide: 56, from: 320 } as const;
+/** The least height of each of two stacks one over the other. */
+const LEAST_HALF = 34;
+
+export function villainExtras(
+  rect: Rect,
+  enemies: number,
+  attached: number,
+  environments: number,
+  { apart, phone }: { readonly apart: boolean; readonly phone: boolean },
+): VillainExtras {
+  const groups = [
+    { group: "attached" as const, first: 0, count: attached },
+    { group: "environments" as const, first: attached, count: environments },
+  ].filter((one) => one.count > 0);
+  const stacked = new Set<ExtraGroup>(phone && attached > 1 ? ["attached"] : []);
+  const widest = phone ? (rect.width >= PHONE_STACK.from ? PHONE_STACK.wide : PHONE_STACK.low) : undefined;
+  const lay = (): EnemyTiles => {
+    const slots = groups.reduce((sum, one) => sum + (stacked.has(one.group) ? 1 : one.count), 0);
+    // Capped only where nothing but a stack stands there: tiles keep their own widths.
+    const narrow = groups.length > 0 && groups.every((one) => stacked.has(one.group));
+    return enemyTiles(rect, enemies, slots, apart, narrow ? widest : undefined);
+  };
+  let tiles = lay();
+  const small = tiles.extraTiles.length === 0 || tiles.extraTiles.some((slot) => slot.width < LEAST_EXTRA_TILE);
+  if (environments > 1 && small) {
+    stacked.add("environments");
+    tiles = lay();
+  }
+
+  const box = tiles.extras;
+  if (!box) return { tiles, places: [] };
+  if (tiles.extraTiles.length > 0) {
+    let at = 0;
+    const places = groups.flatMap((one): ExtraPlace[] => {
+      if (stacked.has(one.group)) return [{ ...one, rect: tiles.extraTiles[at++]! }];
+      return Array.from({ length: one.count }, (_unused, index) => ({
+        group: one.group,
+        first: one.first + index,
+        count: 1,
+        rect: tiles.extraTiles[at++]!,
+      }));
+    });
+    return { tiles, places };
+  }
+  if (groups.length < 2) return { tiles, places: groups.map((one) => ({ ...one, rect: box })) };
+  const half = Math.floor((box.height - TILE_GAP) / 2);
+  if (half < LEAST_HALF)
+    return { tiles, places: [{ group: "attached", first: 0, count: attached + environments, rect: box }] };
+  return {
+    tiles,
+    places: groups.map((one, row) => ({
+      ...one,
+      rect: { ...box, y: box.y + row * (half + TILE_GAP), height: half },
+    })),
+  };
+}

@@ -16,6 +16,7 @@ import { textStyle } from "../../../ui/theme.js";
 import { fitText } from "../../../ui/widgets.js";
 import type { RowDrag } from "../../../view/hand-scroll.js";
 import type { Rect } from "../../../view/layout.js";
+import { PLAY_GROUPS, type PlayGroup } from "../../../view/play-sheet.js";
 import { backToFront, closedStack, everyTile, openFan, Thumb, type StackKind } from "../../../view/stack-fan.js";
 import type { StackGroup } from "../../../view/stack-state.js";
 import type { TileRows } from "../../../view/tile-rows.js";
@@ -53,6 +54,8 @@ const GROUP_WORDS = {
   support: "board.playGroup.support",
   upgrade: "board.playGroup.upgrade",
   other: "board.playGroup.other",
+  attached: "board.tile.villainCardsTitle",
+  environments: "board.tile.villainCardsTitle",
 } as const satisfies Record<StackGroup, string>;
 
 export interface StackPlace {
@@ -60,6 +63,8 @@ export interface StackPlace {
   readonly kind: StackKind;
   /** How the cards would lie as tiles: kept while they fit in one row. */
   readonly tiles: TileRows;
+  /** What a press on the front card does, where it is not opening the group into a row. */
+  readonly open?: () => void;
 }
 
 /**
@@ -87,19 +92,20 @@ export function drawStack(
   bindDragSurface(ctx.scene, ground, drag);
   const at = new Map(lie.map((card) => [card.index, card]));
   const frontPlace = at.get(front)!.shown;
+  const open = place.open ?? (ctx.toggleGroup && (() => ctx.toggleGroup?.(group)));
   for (const index of backToFront(cards.length, front)) {
-    const place = at.get(index);
-    if (!place) {
+    const slot = at.get(index);
+    const { id, paint, paintStrip: strip } = cards[index]!;
+    if (!slot) {
       // Out of sight, but the keyboard comes to it past the last strip, which brings it forward.
-      ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: ids[index]! }), frontPlace);
-      ctx.frame.hitRects.set(ids[index]!, frontPlace);
+      ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: id }), frontPlace);
+      ctx.frame.hitRects.set(id, frontPlace);
       continue;
     }
-    const { rect, shown, front: inFront } = place;
-    const { id, paint, paintStrip: strip } = cards[index]!;
+    const { rect, shown, front: inFront } = slot;
     const from = ctx.scene.children.list.length;
     if (!inFront) ctx.frame.cardActivate.set(id, () => ctx.stacks.bring(group, id, index));
-    else if (ctx.toggleGroup) ctx.frame.cardActivate.set(id, () => ctx.toggleGroup?.(group));
+    else if (open) ctx.frame.cardActivate.set(id, open);
     const cardCtx: BoardDrawContext = {
       ...ctx,
       rowDrag: drag,
@@ -214,7 +220,7 @@ export function drawGroupHeading(
   fitText(words, room, typeRole.label.size);
   const press = open ? HEADING_PRESS : rect.height;
   const zone = scene.add.zone(rect.x, rect.y + rect.height - press, rect.width, press).setOrigin(0, 0);
-  const sheet = group === "schemes" || group === "enemies" ? null : group;
+  const sheet = isPlayGroup(group) ? group : null;
   onTap(
     zone.setInteractive({ useHandCursor: true }),
     () => (ctx.toggleGroup ? ctx.toggleGroup(group) : sheet && ctx.openPlaySheet?.(sheet)),
@@ -222,6 +228,8 @@ export function drawGroupHeading(
   );
   if (sheet && sheet !== "ally") ctx.frame.focusRects.set(focusKey({ kind: "playGroup", group: sheet }), rect);
 }
+
+const isPlayGroup = (group: StackGroup): group is PlayGroup => (PLAY_GROUPS as readonly string[]).includes(group);
 
 /** Begun afresh by each press, and kept through the redraw each card brings: the press outlives the zone it began on. */
 function thumbDrag(ctx: BoardDrawContext, group: StackGroup, ids: readonly InstanceId[], front: number): RowDrag {

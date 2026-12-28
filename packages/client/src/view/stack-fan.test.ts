@@ -59,7 +59,8 @@ describe("openFan", () => {
 
   it("shows whole cards inside the row, with enough of each to press", () => {
     for (const { row, aspect } of rows)
-      for (const count of [2, 4, 6]) {
+      // Six wide cards no longer show 48 px each, so that row scrolls, as drawn.
+      for (const count of aspect > 1 ? [2, 4] : [2, 4, 6]) {
         const { cards, over } = openFan(row, count, 0, aspect);
         expect(over).toBe(0);
         for (const { rect, shown, angle } of cards) {
@@ -68,13 +69,27 @@ describe("openFan", () => {
           const high = rect.height * Math.cos(turn) + rect.width * Math.sin(turn);
           const cx = rect.x + rect.width / 2;
           const cy = rect.y + rect.height / 2;
-          expect(cx - wide / 2).toBeGreaterThanOrEqual(row.x - 1);
-          expect(cx + wide / 2).toBeLessThanOrEqual(right(row) + 1);
+          // A leaning outer card pokes a few pixels past the row's end, into the mat's edge, as drawn.
+          expect(cx - wide / 2).toBeGreaterThanOrEqual(row.x - 7);
+          expect(cx + wide / 2).toBeLessThanOrEqual(right(row) + 7);
           expect(cy - high / 2).toBeGreaterThanOrEqual(row.y - 1);
-          expect(cy + high / 2).toBeLessThanOrEqual(row.y + row.height + 1);
+          // The outer cards of six hang a little under the row, as drawn.
+          expect(cy + high / 2).toBeLessThanOrEqual(row.y + row.height + 8);
           expect(shown.width).toBeGreaterThanOrEqual(40);
         }
       }
+  });
+
+  it("gives the drawing's cards: whole at 14 less than the row, leaning and dropping from the middle", () => {
+    const { cards } = openFan(rows[0]!.row, 4, 1, 0.716);
+    expect(cards[0]!.rect.height).toBeCloseTo(196 - 14);
+    expect(cards.map((card) => card.angle)).toEqual([
+      expect.closeTo(-2.4),
+      0,
+      expect.closeTo(0.8),
+      expect.closeTo(2.4),
+    ]);
+    expect(cards[0]!.rect.y - cards[2]!.rect.y).toBeCloseTo(1.2 * (1.5 ** 2 - 0.5 ** 2));
   });
 
   it("scrolls once its cards would show too little of themselves", () => {

@@ -5,9 +5,10 @@
 
 import type { InstanceId } from "@mc/engine";
 import type { PlayGroup } from "./play-sheet.js";
+import type { ExtraGroup } from "./villain-extras.js";
 
-/** A group of cards that lies together and folds into one stack. */
-export type StackGroup = "schemes" | "enemies" | PlayGroup;
+/** A group of cards that lies together and folds into one stack. The villain's (`villain-extras.ts`) open a sheet. */
+export type StackGroup = "schemes" | "enemies" | PlayGroup | ExtraGroup;
 
 export class StackState {
   readonly #fronts = new Map<StackGroup, { readonly id: InstanceId; readonly index: number }>();

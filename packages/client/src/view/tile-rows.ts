@@ -193,8 +193,17 @@ function enemyColumn(rect: Rect, enemies: number, extras: number): EnemyTiles {
   };
 }
 
-/** `apart`: the villain is a whole side of the table, so his cards may have a column and not a row. */
-export function enemyTiles(rect: Rect, enemies: number, extras: number, apart = false): EnemyTiles {
+/**
+ * `apart`: the villain is a whole side of the table, so his cards may have a column and not a row. `widest` caps each of
+ * his cards' places in a row: a phone's stack of them is a narrow one.
+ */
+export function enemyTiles(
+  rect: Rect,
+  enemies: number,
+  extras: number,
+  apart = false,
+  widest: number = SMALL_TILE.maxWidth,
+): EnemyTiles {
   if (apart && isColumn(rect)) return enemyColumn(rect, enemies, extras);
   if (extras === 0) return { extras: null, extraTiles: [], enemies: rect, rows: enemyRows(tileRows, rect, enemies) };
   const high = Math.max(
@@ -209,9 +218,12 @@ export function enemyTiles(rect: Rect, enemies: number, extras: number, apart = 
   // Every enemy in sight comes before a picture of each of the villain's other cards.
   const crowded = enemyRows(tileRows, { ...rect, width: rect.width - least - TILE_GAP }, enemies).scrolls;
   const folded = least > most || (extras > 1 && crowded);
+  // A capped place is as wide folded as not: there is nothing narrower to give way to.
   const width = folded
-    ? SMALL_TILE.minWidth
-    : Math.round(Math.min(most, columns * (SMALL_TILE.maxWidth + TILE_GAP) - TILE_GAP));
+    ? widest < SMALL_TILE.maxWidth
+      ? widest
+      : SMALL_TILE.minWidth
+    : Math.round(Math.min(most, columns * (widest + TILE_GAP) - TILE_GAP));
   const box: Rect = { ...rect, width };
   const x = rect.x + width + TILE_GAP;
   const room: Rect = { ...rect, x, width: rect.x + rect.width - x };
