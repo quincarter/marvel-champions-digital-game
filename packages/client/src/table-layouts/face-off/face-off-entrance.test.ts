@@ -66,7 +66,8 @@ it("starts with both sides off their own edges and no card showing, and ends wit
 
 it("takes each side a little past its place and back, with no gap at the edge of the screen worth seeing", () => {
   const { at, step } = table();
-  step(360);
+  // Drawn, the furthest is about 144 ms of 460 in.
+  step(144);
   expect(at("me").x).toBeGreaterThan(10);
   expect(at("me").x).toBeLessThan(18);
   expect(at("villain").x).toBeLessThan(10);

@@ -497,9 +497,9 @@ export function sideLeft(t: number, order: number): number {
     duration: SETUP_TIMING.side,
   });
   const past = -0.015 / 1.05;
-  return p < 0.8
-    ? lerp(1, past, bezier(0.2, 0.8, 0.3, 1, p / 0.8))
-    : lerp(past, 0, bezier(0.2, 0.8, 0.3, 1, (p - 0.8) / 0.2));
+  // Drawn easing is over the whole move, with straight steps between the keyframes.
+  const share = bezier(0.2, 0.8, 0.3, 1, p);
+  return share < 0.8 ? lerp(1, past, share / 0.8) : lerp(past, 0, (share - 0.8) / 0.2);
 }
 
 /** The first player token at `t`: it spins down large from above its spot, hits, and settles. */

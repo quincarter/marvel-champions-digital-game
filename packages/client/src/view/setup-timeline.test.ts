@@ -139,8 +139,8 @@ describe("a phone's table uncovered as the hand comes down", () => {
   });
 
   test("a side goes a little past its place before it stops", () => {
-    const at = SETUP_TIMING.sideAfter + SETUP_TIMING.side * 0.8;
-    expect(sideLeft(at, 0)).toBeCloseTo(-0.0143, 3);
+    // Drawn, the furthest is about 175 ms of 560 in.
+    expect(sideLeft(SETUP_TIMING.sideAfter + 175, 0)).toBeCloseTo(-0.0143, 2);
     expect(sideLeft(SETUP_TIMING.sideAfter, 0)).toBe(1);
     expect(sideLeft(SETUP_TIMING.sideAfter + SETUP_TIMING.side, 0)).toBeCloseTo(0);
   });

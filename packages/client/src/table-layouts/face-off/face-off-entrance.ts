@@ -53,10 +53,11 @@ export function faceOffMoves({ sides }: Pick<BoardLayout, "sides">): readonly Mo
 
 const soft = (t: number): number => bezier(0.2, 0.8, 0.3, 1, t);
 
-/** Past the place by a little, then back to it. */
+/** Past the place by a little, then back to it: eased over the whole move, with straight steps between. */
 const easeStop = (t: number): number => {
   const past = 1 + OVERSHOOT / 1.05;
-  return t < 0.8 ? soft(t / 0.8) * past : past - (past - 1) * soft((t - 0.8) / 0.2);
+  const share = soft(t);
+  return share < 0.8 ? (share / 0.8) * past : past - (past - 1) * ((share - 0.8) / 0.2);
 };
 
 type Field = "x" | "y" | "alpha";

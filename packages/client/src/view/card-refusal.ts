@@ -13,10 +13,9 @@ export const REFUSAL = { hopMs: 320, rise: 18, top: 0.4, noteMs: 4000 } as const
 export function hopOffset(ms: number): number {
   const t = ms / REFUSAL.hopMs;
   if (t <= 0 || t >= 1) return 0;
-  const easeOut = (share: number): number => bezier(0, 0, 0.58, 1, share);
-  return t < REFUSAL.top
-    ? -REFUSAL.rise * easeOut(t / REFUSAL.top)
-    : -REFUSAL.rise * (1 - easeOut((t - REFUSAL.top) / (1 - REFUSAL.top)));
+  // Ease-out over the whole hop, with straight steps up and down.
+  const share = bezier(0, 0, 0.58, 1, t);
+  return -REFUSAL.rise * (share < REFUSAL.top ? share / REFUSAL.top : (1 - share) / (1 - REFUSAL.top));
 }
 
 /**

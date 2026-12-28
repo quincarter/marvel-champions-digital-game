@@ -7,9 +7,9 @@ import { rectsOverlap } from "./layout.js";
 
 it("hops 18 px up and back in 320 ms", () => {
   expect(hopOffset(0)).toBe(0);
-  expect(hopOffset(REFUSAL.hopMs * REFUSAL.top)).toBeCloseTo(-REFUSAL.rise, 0);
+  expect(hopOffset(85)).toBeCloseTo(-REFUSAL.rise, 0);
   expect(hopOffset(REFUSAL.hopMs)).toBe(0);
-  expect(hopOffset(200)).toBeLessThan(0);
+  expect(hopOffset(200)).toBeGreaterThan(hopOffset(85));
 });
 
 it("words the engine's reason as a sentence, and names the card that bars an attack", () => {
