@@ -32,6 +32,8 @@ export const LIFT_MS = 380;
 const PHONE_TITLE_SIZE = 18;
 /** The height a title of one line is given on a phone. */
 const PHONE_TITLE_ROOM = 20;
+/** Under this a two-line title is on a short panel. */
+const PHONE_TITLE_TALL = 34;
 
 /** What a lifted hand is asked with, beyond its cards and picks (`TableAsk.hand`). */
 export interface HandLift {
@@ -241,8 +243,17 @@ function drawAnswers(ctx: BoardDrawContext, panel: Rect, input: HeldHandDraw): v
   });
   if (lift.source && at.source) drawSource(ctx, at.source, lift.source);
   const title = scene.add.text(at.title.x, at.title.y, input.title, textStyle(typeRole.barTitle, surface.paper.hex));
-  if (at.titleLines > 1) fitWrapped(title, at.title.width, at.titleLines, PHONE_TITLE_SIZE - 3);
-  else fitText(title, at.title.width, at.title.height <= PHONE_TITLE_ROOM ? PHONE_TITLE_SIZE : typeRole.barTitle.size);
+  // A short panel's title keeps one full-size line where it fits, and wraps smaller only where it does not.
+  const short = at.titleLines > 1 && at.title.height < PHONE_TITLE_TALL;
+  if (short) title.setFontSize(PHONE_TITLE_SIZE);
+  if (at.titleLines > 1 && !(short && title.width <= at.title.width))
+    fitWrapped(title, at.title.width, at.titleLines, Math.floor(at.title.height / at.titleLines) - 2);
+  else
+    fitText(
+      title,
+      at.title.width,
+      short || at.title.height <= PHONE_TITLE_ROOM ? PHONE_TITLE_SIZE : typeRole.barTitle.size,
+    );
   const words = scene.add.text(
     at.words.x,
     at.words.y,

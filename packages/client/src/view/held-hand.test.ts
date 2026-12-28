@@ -96,6 +96,22 @@ test.each([
   expect(Math.max(...heights) - Math.min(...heights), "the sweep reaches both ends").toBeGreaterThan(60);
 });
 
+test("a card's question keeps two lines of title on the shortest panel of a phone held sideways", () => {
+  const viewport = { x: 0, y: 0, width: 667, height: 375 };
+  const inSight = [{ x: 0, y: 0, width: 333, height: 288 }];
+  const { panel } = heldHand({ viewport, hero: null, piles: null, count: 6, inSight, roomy: true });
+  expect(panel.height, "the panel covers no minion").toBe(82);
+  for (const back of [false, true]) {
+    const at = heldButtons(panel, viewport, { decline: true, back, source: true });
+    expect([at.titleLines, at.title.height]).toEqual([2, 30]);
+    expect(rectsOverlap(at.title, at.words)).toBe(false);
+    expect(rectsOverlap(at.words, at.confirm)).toBe(false);
+    expect(at.confirm.height).toBeGreaterThanOrEqual(32);
+  }
+  // A discard's panel, with no asking card, is as it was.
+  expect(heldButtons(panel, viewport, { decline: true, back: true }).titleLines).toBe(1);
+});
+
 test("the hero's and the villain's sides stay clear while every card fits between them", () => {
   const viewport = { x: 0, y: 0, width: 1440, height: 900 };
   const sides = {

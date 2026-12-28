@@ -22,8 +22,8 @@ export type HandPick = "cards" | "cost";
 
 export const GEORGE_STACY = "27007";
 export const ADVANCED_SUIT = "45014";
-/** Mockingbird, the ally that wears the suit. */
-const ALLY = "01083";
+/** Cable (X-FORCE), the ally that wears the suit: its host must be X-FORCE or X-MEN. */
+export const SUIT_WEARER = "45011";
 
 export const GEORGE_STACY_DEV_CONFIG: SessionConfig = {
   scenarioId: "rhino",
@@ -70,15 +70,17 @@ export async function startGeorgeStacyPick(store: SessionStore): Promise<void> {
 
 /** The table before its first turn: the suited ally in play and a minion one damage from defeat. */
 export async function advancedSuitState(): Promise<GameState> {
-  const game = withEnemies(await playAreaFullState([ALLY, ADVANCED_SUIT]));
+  const game = withEnemies(await playAreaFullState([SUIT_WEARER, ADVANCED_SUIT]));
   const mine = game.players[0]!.playArea;
   const find = (code: string): InstanceId => mine.find((id) => codeOf(game, id) === code)!;
-  const [ally, suit] = [find(ALLY), find(ADVANCED_SUIT)];
+  const [ally, suit] = [find(SUIT_WEARER), find(ADVANCED_SUIT)];
   const minion = mine.find((id) => game.cardPool[game.instances[id]!.cardId]?.type === "minion")!;
   const card = game.cardPool[game.instances[minion]!.cardId]!;
   const health = "hp" in card && typeof card.hp === "number" ? card.hp : 1;
   return {
     ...game,
+    // An attached card is on its host alone: left in the play area too it is in play twice, and answers twice.
+    players: [{ ...game.players[0]!, playArea: mine.filter((id) => id !== suit) }, ...game.players.slice(1)],
     instances: {
       ...game.instances,
       [ally]: { ...game.instances[ally]!, exhausted: false, attachments: [suit] },
@@ -94,7 +96,7 @@ export async function payAdvancedSuit(store: SessionStore): Promise<void> {
   const turn = (await nextTurn(store)) ?? missing("no first turn");
   const game = store.state.game!;
   const attack = turn.legal.find(
-    ({ action }) => action.kind === "basicAttack" && codeOf(game, action.instanceId) === ALLY,
+    ({ action }) => action.kind === "basicAttack" && codeOf(game, action.instanceId) === SUIT_WEARER,
   );
   if (attack?.example.type !== "basicAttack") return missing("the suited ally cannot attack");
   const hurt =

@@ -115,6 +115,7 @@ function costAt(layout: Layout, { width, height }: { width: number; height: numb
     const { hand, offered } = await heldUp(page);
     expect(offered.length).toBe(hand.length);
     expect(await stop(page, "decline"), "picking none is allowed").not.toBeNull();
+    expect(await hasText(page, "from hand"), "the question's whole title, not cut off").toBe(true);
     await shot(page, layout.name, "cost");
 
     await press(page, hand[0]!);
@@ -123,8 +124,8 @@ function costAt(layout: Layout, { width, height }: { width: number; height: numb
     expect(await handOf(page), "nothing goes before Discard").toEqual(hand);
     const confirm = centre((await stop(page, "confirm"))!);
     await page.mouse.click(confirm.x, confirm.y);
-    // The dev game lists the suit both in the play area and on its host, so its Response is offered a second time.
-    await waitFor(async () => (await pending(page)) !== "chooseCostCards", "the cost paid");
+    // The Response is offered once for the defeat: the cost paid, no question is left and the turn goes on.
+    await waitFor(async () => (await pending(page)) === null, "the cost paid and the turn going on");
     expect(await discardOf(page)).toContain(hand[0]);
     expect(errors).toEqual([]);
   });

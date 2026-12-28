@@ -165,6 +165,12 @@ const LINE = 16;
  */
 const PICTURE_UNDER = 53;
 
+/**
+ * A card's question on a panel too short for that (a full table, a phone held sideways): the title still has two lines,
+ * smaller, over one line of words and buttons that give up some height.
+ */
+const SHORT = { title: 30, words: 13, commit: 32 } as const;
+
 /** Where the panel's words and buttons stand: on a phone under one another, elsewhere as the mulligan's. */
 export function heldButtons(
   panel: Rect,
@@ -172,7 +178,7 @@ export function heldButtons(
   has: { decline: boolean; back: boolean; source?: boolean },
 ): HeldButtons {
   const phone = isPhoneSetup(viewport);
-  const parts = phone ? phoneParts(panel, has.back) : largeParts(panel, viewport, has.back);
+  const parts = phone ? phoneParts(panel, has.back, has.source ?? false) : largeParts(panel, viewport, has.back);
   const { commit } = parts;
   const half = has.decline ? Math.floor((commit.width - GAP) / 2) : commit.width;
   const left = { ...commit, width: half };
@@ -189,7 +195,7 @@ export function heldButtons(
   return {
     source,
     title: parts.titleOver ? parts.title : after(parts.title),
-    titleLines: parts.titleOver ? 2 : 1,
+    titleLines: parts.titleLines,
     words: after(parts.words),
     wordLines: parts.wordLines,
     confirm: swapped ? right : left,
@@ -200,10 +206,10 @@ export function heldButtons(
 
 function largeParts(panel: Rect, viewport: Rect, hasBack: boolean) {
   const { title, words, wordLines, links, commit } = setupPanelParts(panel, viewport, 0, hasBack ? 1 : 0, true);
-  return { title, titleOver: false, words, wordLines, commit, back: links[0] ?? null };
+  return { title, titleOver: false, titleLines: 1, words, wordLines, commit, back: links[0] ?? null };
 }
 
-function phoneParts(panel: Rect, hasBack: boolean) {
+function phoneParts(panel: Rect, hasBack: boolean, asked: boolean) {
   const x = panel.x + 10;
   const width = panel.width - 20;
   const top = panel.y + 7;
@@ -214,14 +220,32 @@ function phoneParts(panel: Rect, hasBack: boolean) {
   const commitY = panel.y + panel.height - commit - 5;
   const underY = top + PHONE_BACK.height + 2;
   const twoLines = commitY - 4 - underY >= PICTURE_UNDER;
+  const back = hasBack ? { x: x + width - PHONE_BACK.width, y: top, ...PHONE_BACK } : null;
+  if (asked && !twoLines) {
+    const height = clamp(SHORT.commit, panel.height - SHORT.title - SHORT.words - 7, 44);
+    const y = panel.y + panel.height - height - 5;
+    const titleY = panel.y + 2;
+    const under = titleY + SHORT.title;
+    const count = Math.max(1, Math.floor((y - under) / LINE));
+    return {
+      title: { x, y: titleY, width: inner, height: SHORT.title },
+      titleOver: false,
+      titleLines: 2,
+      words: { x, y: under, width: inner, height: Math.min(count * LINE, y - under) },
+      wordLines: count,
+      back,
+      commit: { x, y, width, height },
+    };
+  }
   const wordsY = twoLines ? underY : top + 19;
   const lines = Math.max(1, Math.floor((commitY - 2 - wordsY) / LINE));
   return {
     title: { x, y: top - 2, width: inner, height: twoLines ? PHONE_BACK.height : 20 },
     titleOver: twoLines,
+    titleLines: twoLines ? 2 : 1,
     words: { x, y: wordsY, width: twoLines ? width : inner, height: lines * LINE },
     wordLines: lines,
-    back: hasBack ? { x: x + width - PHONE_BACK.width, y: top, ...PHONE_BACK } : null,
+    back,
     commit: { x, y: commitY, width, height: commit },
   };
 }

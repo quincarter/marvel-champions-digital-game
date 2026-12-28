@@ -33,5 +33,10 @@ describe("the hand pick dev games", () => {
     expect(kind).toBe("cost");
     expect(offered).toBe(hand);
     expect(hand).toBeGreaterThan(1);
+
+    // One suit, so its Response is offered once: the card paid, the turn goes on.
+    await store.resolveChoice([store.state.game!.pendingChoice!.options[0]!.optionId]);
+    expect(store.state.error).toBeFalsy();
+    expect(store.state.game!.pendingChoice).toBeNull();
   }, 120_000);
 });
