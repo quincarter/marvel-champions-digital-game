@@ -52,6 +52,7 @@ export function addBarStop(
     primary: extra.primary === true,
     enabled: extra.enabled !== false,
     ...(extra.inspect ? { inspect: extra.inspect } : {}),
+    ...(extra.zoom ? { zoom: extra.zoom } : {}),
     ...(extra.start ? { start: true } : {}),
   });
   ctx.frame.focusRects.set(focusKey({ kind: "bar", index }), rect);

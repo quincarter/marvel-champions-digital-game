@@ -14,6 +14,7 @@ import type { ReferenceCardView } from "../../view/reference-cards.js";
 import type Phaser from "phaser";
 import type { InstanceId, PlayerId } from "@mc/engine";
 import type { CardArt } from "../../art/card-art.js";
+import type { PinnedHover } from "../../ui/card-hover-preview.js";
 import type { GlyphHints } from "../../ui/glyph-hints.js";
 import type { McButton, McSelectionRing } from "../../ui/widgets.js";
 import type { Highlights } from "../../view/highlights.js";
@@ -140,6 +141,8 @@ export interface BarStop {
   readonly enabled: boolean;
   /** What the Inspect key opens on this stop, when it shows a card. */
   readonly inspect?: () => void;
+  /** The card a held Inspect enlarges on this stop, when it shows one. */
+  readonly zoom?: Pick<PinnedHover, "id" | "plain">;
   /** Where the ring goes when what it was on leaves the route: a sheet's first card, once the sheet opens. */
   readonly start?: boolean;
 }

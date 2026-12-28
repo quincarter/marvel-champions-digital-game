@@ -83,6 +83,27 @@ test("Support Staff has two ways to pay, so each of its tiles is a stop of its o
   expect(severalWaysCards(view)).toEqual(new Set([byCode(me.playArea, "50008")]));
 }, 60_000);
 
+test("a teammate's Organizational Support exhausts the teammate's cards", async () => {
+  // Strength in Diversity (53019) is an alliance card: any player may help pay for it.
+  const { game } = await mariaState({
+    hand: ["53019"],
+    play: ["50016"],
+    mates: [{ deck: "nick-fury-justice", hand: ["50014", "01088"], play: ["50022", "50018"] }],
+  });
+  const [me, mate] = game.players as [(typeof game.players)[number], (typeof game.players)[number]];
+  const action = { kind: "playCard", instanceId: me.hand[0]! } as const;
+  let payment = beginPayment(game, me.playerId, action, null, POOL_DEPS)!;
+  const tiles = exhaustPickTiles(game, payment);
+  const theirs = mate.playArea.filter((id) => ["50022", "50018"].includes(game.instances[id]?.cardId as string));
+  expect(tiles.length).toBeGreaterThan(0);
+  expect(theirs).toEqual(expect.arrayContaining(tiles.map((tile) => tile.instanceId)));
+  payment = togglePayment(payment, tiles[0]!.optionId);
+  const view = paymentView(game, me.playerId, payment, "Strength in Diversity", POOL_DEPS);
+  expect(view.blockedBy ?? "").not.toMatch(/you control/);
+  // Their other card has one tile and no place in this player's hand row: one stop.
+  expect(severalWaysCards(view)).toEqual(new Set());
+}, 60_000);
+
 test("a single card to exhaust is one tile, one stop and one tap, with either copy", async () => {
   // The engine names no pick when there is no choice to make, so the card used to be no part of the payment.
   const { game } = await mariaState({ hand: ["50014", "50009", "50014"], play: ["50016"] });

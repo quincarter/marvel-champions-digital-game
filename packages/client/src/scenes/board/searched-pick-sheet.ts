@@ -12,6 +12,7 @@ import { accent, border, ink, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
 import { fitText, fitWrapped } from "../../ui/widgets.js";
 import { bindHoldTarget } from "../../ui/hold-target.js";
+import type { InstanceId } from "@mc/engine";
 import type { Rect } from "../../view/layout.js";
 import type { SearchedPickView } from "../../view/play-aim.js";
 import { searchedPickLayout } from "../../view/searched-pick-layout.js";
@@ -144,6 +145,7 @@ export function drawSearchedPickSheet(ctx: BoardDrawContext, viewport: Rect, pic
     addBarStop(ctx, { x: face.x, y: face.y, width: face.width, height: face.height + tag.height }, choose, {
       enabled: option.available,
       inspect: openInspect,
+      zoom: { id: option.cardId as string as InstanceId, plain: { face: { kind: "front" } } },
       start: option === start,
     });
     addBarButton(ctx, {

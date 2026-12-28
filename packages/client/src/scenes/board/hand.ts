@@ -483,7 +483,7 @@ function drawPaymentTable(ctx: BoardDrawContext, row: HandRowLayout, payment: Pa
     const press = (): void =>
       source.notFor ? ctx.inspect(source.instanceId) : ctx.controller.togglePaymentOption(source.optionId);
     // One card's several ways to pay are several tiles, each its own stop: the card's stop could press only one.
-    if (several.has(shown)) addBarStop(ctx, tile, press, { inspect: () => ctx.inspect(shown) });
+    if (several.has(shown)) addBarStop(ctx, tile, press, { inspect: () => ctx.inspect(shown), zoom: { id: shown } });
     else ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: shown }), tile);
     // By option as well (e2e presses a mode's tile by this one).
     ctx.frame.focusRects.set(`payment:${source.optionId}`, tile);

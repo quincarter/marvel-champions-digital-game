@@ -910,16 +910,19 @@ export function cardTapOption(payment: PaymentState, instanceId: InstanceId): st
 /** The card a payment tile shows. */
 export const tileCardOf = (source: PaymentSourceView): InstanceId => source.pickedCard ?? source.instanceId;
 
+/** The cards that pay from the player's own hand row; a teammate's, or one under its host, has a tile instead. */
+export const handRowSources = (view: PaymentView): readonly InstanceId[] =>
+  view.sources
+    .filter((source) => source.kind === "handCard" && source.helperName === null && source.tuckedUnder === undefined)
+    .map((source) => source.instanceId);
+
 /**
  * The cards with more than one way to pay on show: several tiles (Support Staff's own resource, and exhausting it for
  * Organizational Support), or a tile beside the card in hand. A card is one focus stop, which could only press one of
  * them, so each of these tiles is a stop of its own (`drawPaymentTable`).
  */
 export function severalWaysCards(view: PaymentView): ReadonlySet<InstanceId> {
-  const shown = [
-    ...view.tableSources.map(tileCardOf),
-    ...view.sources.filter((source) => source.kind === "handCard").map((source) => source.instanceId),
-  ];
+  const shown = [...view.tableSources.map(tileCardOf), ...handRowSources(view)];
   return new Set(shown.filter((id, index) => shown.indexOf(id) !== index));
 }
 

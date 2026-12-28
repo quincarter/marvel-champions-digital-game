@@ -1513,13 +1513,13 @@ export function costPartsPayableByAnyPlayer(state: GameState, deps: EngineDeps, 
  * that generates "for any player" (the Milano), and otherwise the card's controller, contributing to an alliance cost.
  * That player's form, limit and discard pile are the ones the ability reads, and they pay its own cost.
  */
-function resourceSpender(
+export function resourceSpender(
   state: GameState,
   deps: EngineDeps,
   instanceId: InstanceId,
   abilityId: string,
   playerId: PlayerId,
-) {
+): PlayerId {
   const controller = controllerOf(state, instanceId);
   if (controller === null || controller === playerId) return playerId;
   return deps.abilities[abilityId]?.trigger.kind === "resource" && deps.abilities[abilityId]?.trigger.forAnyPlayer

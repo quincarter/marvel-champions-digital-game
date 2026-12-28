@@ -561,6 +561,9 @@ export class BoardScene extends Phaser.Scene {
   #scenery: Sceneries | null = null;
   /** The last stop the focus ring stood on that was not the story line, to go back to when the line goes. */
   #focusBeforeStory: FocusTarget | null = null;
+  /** Make the Call's or Hunted's list was up at the last draw, and what the ring was on when it opened. */
+  #sheetUp = false;
+  #focusBeforeSheet: FocusTarget | null = null;
   #hover: HoverPreview | null = null;
   /** True while Inspect is held past the tap: the focused card shows enlarged (`#setZoom`). */
   #zoomOn = false;
@@ -4567,6 +4570,13 @@ export class BoardScene extends Phaser.Scene {
     if (this.#peek) return;
     // Read live on every Board draw, so the popover follows the focus as it moves and goes when it is not on a card.
     this.#hover?.pin(() => {
+      // A card drawn as one of a bar's stops: a payment tile, a face on Make the Call's list.
+      const stop =
+        this.#zoomOn && this.#focusRegion === "board" && !this.#logFocused && this.#focus?.kind === "bar"
+          ? this.#frame.barStops[this.#focus.index]
+          : undefined;
+      const over = stop?.zoom ? this.#hoverArea(false) : null;
+      if (stop?.zoom && over) return { ...stop.zoom, rect: stop.rect, area: over };
       const card = zoomCardOf(this.#zoomOn, this.#focusRegion === "board" ? this.#focus : null, this.#logFocused);
       const rect = card ? this.#cardRect(card.instanceId) : undefined;
       const area = this.#hoverArea(false);
@@ -4785,6 +4795,11 @@ export class BoardScene extends Phaser.Scene {
       this.#costPromptSerial = promptSerial;
       if (this.#focus?.kind === "bar") this.#focus = firstBarStop(this.#focus);
     }
+    // A sheet of cards that closes gives the ring back to the card it was opened from.
+    const sheetUp = this.#controller.selection.kind === "choosingSearched";
+    if (this.#sheetUp && !sheetUp && this.#focus?.kind === "bar") this.#focus = this.#focusBeforeSheet;
+    if (sheetUp !== this.#sheetUp) this.#focusBeforeSheet = null;
+    this.#sheetUp = sheetUp;
     const focus = this.#focus;
     if (!focus) return null;
     if (!isPassingStop(focus)) this.#focusBeforeStory = focus;
@@ -4796,6 +4811,7 @@ export class BoardScene extends Phaser.Scene {
       this.#controller.setUndoFocus(false);
       // A sheet of cards opened from the focused card (Make the Call): the ring goes to its first card.
       const start = this.#frame.barStops.findIndex((stop) => stop.start);
+      if (start >= 0) this.#focusBeforeSheet = focus;
       this.#focus = start >= 0 ? { kind: "bar", index: start } : null;
       return start >= 0 ? this.#placeFocusRing() : null;
     }

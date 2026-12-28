@@ -137,6 +137,7 @@ import {
   cardTapOption,
   sourceCardsOf,
   paymentView,
+  handRowSources,
   offerPick,
   setPaymentX,
   severalWaysCards,
@@ -605,7 +606,7 @@ export class BoardController {
       // A card with several tiles in the strip is stepped to by its tiles (`drawPaymentTable`); one in hand is a stop
       // as well, for spending it plainly.
       const tiled = view ? severalWaysCards(view) : new Set<InstanceId>();
-      const inHand = new Set(sources.filter((source) => source.kind === "handCard").map((source) => source.instanceId));
+      const inHand = new Set(view ? handRowSources(view) : []);
       return focusOrder(
         {
           kind: "paying",

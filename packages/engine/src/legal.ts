@@ -52,6 +52,7 @@ import {
   resourcesNotFor,
   paymentsFromOptionIds,
   resourceAbilityGenerates,
+  resourceSpender,
   resourceAbilityOptionId,
   defaultInPlayPicks,
   discardCombinedValue,
@@ -3655,7 +3656,13 @@ function sourcesOf(
   playerId: PlayerId,
   payable: Payable,
 ): (option: Pick<ChoiceOption, "optionId" | "label" | "ref" | "picksMany">) => readonly PaymentSource[] {
-  const discardTop = getPlayer(state, playerId)?.discard[0] ?? null;
+  // Read as the player whose card it is, as the payment itself reads it (`resourceSpender`): a teammate helping to pay
+  // for an alliance card exhausts their own cards, and "your discard pile" is theirs.
+  const topOf = (id: PlayerId): InstanceId | null => getPlayer(state, id)?.discard[0] ?? null;
+  const holderOf = (id: InstanceId): PlayerId => {
+    const at = locateCard(state, id);
+    return at?.kind === "hand" ? at.playerId : playerId;
+  };
   // Cards the cost's own picks already use (Nebula's Ship exhausts the Milano): their resource abilities cannot pay
   // the rest of it (RRG 1.8 "Cost", p. 13: one card cannot pay two parts of a cost), so they are not offered.
   const bare = payable.build([]);
@@ -3671,9 +3678,9 @@ function sourcesOf(
   };
   // One ability has a source per set, all with the same pick.
   const picks = new Map<string, CardSetPick | undefined>();
-  const pickOf = (id: InstanceId, abilityId: string): CardSetPick | undefined => {
+  const pickOf = (id: InstanceId, abilityId: string, spender: PlayerId): CardSetPick | undefined => {
     const key = `${id}:${abilityId}`;
-    if (!picks.has(key)) picks.set(key, cardSetPickOf(state, deps, id, playerId, abilityId));
+    if (!picks.has(key)) picks.set(key, cardSetPickOf(state, deps, id, spender, abilityId));
     return picks.get(key);
   };
   return (option) => {
@@ -3684,8 +3691,13 @@ function sourcesOf(
       const at = locateCard(state, option.ref.instanceId);
       // Priced as its owner's: "you" on another player's card spent for this one ("each Defender character you
       // control", The Defenders 64033) is the player whose hand it is in, as the payment itself reads it.
-      const holder = at?.kind === "hand" ? at.playerId : playerId;
-      const pool = handCardResources(state, deps, option.ref.instanceId, holder, payable.payingFor);
+      const pool = handCardResources(
+        state,
+        deps,
+        option.ref.instanceId,
+        holderOf(option.ref.instanceId),
+        payable.payingFor,
+      );
       return [
         {
           optionId: option.optionId,
@@ -3705,7 +3717,8 @@ function sourcesOf(
     if (spending && "fromHand" in spending && spending.whenSpent) {
       if (payable.reserved.has(spending.fromHand)) return [];
       // One card to exhaust leaves no choice, so its option names none; the source still says which card it takes.
-      const pick = pickOf(spending.fromHand, spending.whenSpent.abilityId);
+      const holder = holderOf(spending.fromHand);
+      const pick = pickOf(spending.fromHand, spending.whenSpent.abilityId, holder);
       const forced = pick?.candidates.length === pick?.min ? pick : undefined;
       const chosen = spending.whenSpent.costChoices ?? (forced ? { [forced.slot]: forced.candidates } : undefined);
       const amounts = spending.whenSpent.costSelection;
@@ -3714,7 +3727,7 @@ function sourcesOf(
         abilityId: spending.whenSpent.abilityId,
         ...(amounts ? { costSelection: amounts } : {}),
       };
-      const hand = handCardResources(state, deps, spending.fromHand, playerId, payable.payingFor);
+      const hand = handCardResources(state, deps, spending.fromHand, holder, payable.payingFor);
       const generated = paidForMultiplied(
         state,
         deps,
@@ -3723,11 +3736,11 @@ function sourcesOf(
           state,
           deps,
           { ...use, ...(chosen ? { costChoices: chosen } : {}) },
-          playerId,
-          discardTop,
+          holder,
+          topOf(holder),
           payable.payingFor,
         ),
-        playerId,
+        holder,
       );
       return [
         {
@@ -3749,7 +3762,8 @@ function sourcesOf(
     const use = paymentsFromOptionIds([option.optionId]).find((entry) => "ability" in entry);
     const costChoices = use && "ability" in use ? use.ability.costChoices : undefined;
     const costSelection = use && "ability" in use ? use.ability.costSelection : undefined;
-    const pick = option.picksMany ? pickOf(option.ref.instanceId, option.ref.abilityId) : undefined;
+    const spender = resourceSpender(state, deps, option.ref.instanceId, option.ref.abilityId, playerId);
+    const pick = option.picksMany ? pickOf(option.ref.instanceId, option.ref.abilityId, spender) : undefined;
     return [
       {
         optionId: option.optionId,
@@ -3769,11 +3783,11 @@ function sourcesOf(
               ...(costChoices ? { costChoices } : {}),
               ...(costSelection ? { costSelection } : {}),
             },
-            playerId,
-            discardTop,
+            spender,
+            topOf(spender),
             payable.payingFor,
           ),
-          playerId,
+          spender,
         ),
         ...(costChoices ? { costChoices } : {}),
         ...(costSelection ? { costSelection } : {}),

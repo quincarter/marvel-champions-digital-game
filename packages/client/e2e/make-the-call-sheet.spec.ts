@@ -166,7 +166,9 @@ test("Make the Call: the keyboard turns the pages without leaving Next", async (
   await openApp(page, "screen=board&fixture=make-the-call&many=1&unlock=all", { landing: "Board" });
   await settle(page);
   const call = await waitFor(() => handInstanceFor(page, MAKE_THE_CALL), "Make the Call is in the hand", 60000);
-  await playFromHand(page, false, call, () => sheetUp(page));
+  // A click on so small a window opens Inspect first; the keyboard goes straight to the list.
+  await tabTo(page, `card:${call}`, "Tab reaches Make the Call");
+  await page.keyboard.press("Enter");
   await waitForBoardText(page, /^Page 1 of \d+$/, "the list has pages");
   await tabTo(page, "bar:1", "Next is a stop");
   await page.keyboard.press("Enter");
@@ -191,6 +193,14 @@ test("Make the Call: the keyboard picks an ally, confirms it and reaches the pay
   await page.keyboard.press("Enter");
   await waitForBoardText(page, TITLE, "Enter opens the list");
   await waitFor(async () => ((await focusedKey(page)) === "bar:0" ? true : null), "the ring starts on the first ally");
+  // Escape backs out to the card the list was opened from.
+  await page.keyboard.press("Escape");
+  await waitFor(
+    async () => ((await focusedKey(page)) === `card:${call}` ? true : null),
+    "the ring is back on the card",
+  );
+  await page.keyboard.press("Enter");
+  await waitFor(async () => ((await focusedKey(page)) === "bar:0" ? true : null), "the list is up again");
   // The ring is on the first ally's face, not on the hand card under the sheet.
   const [ring, tile] = [await focusRect(page, "bar:0"), await focusRect(page, "searched:0")];
   expect(ring!.x).toBeGreaterThanOrEqual(tile!.x);
