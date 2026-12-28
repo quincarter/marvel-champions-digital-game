@@ -219,7 +219,10 @@ export function drawStepPanel(
   if (controls || layout.steps.length === 0) small("hide", model.hideLabel, layout.hide, model.onHide, "peek");
   if (folds && idle && !covered) small("skip", t("villain.steps.skip"), layout.primary, model.onFootSkip, null);
   else if (controls) small("skip", t("villain.steps.skip"), layout.skip, model.onSkip, null);
-  if (controls && model.onLog) small("log", t("villain.steps.log"), layout.log, model.onLog, "log");
+  if (controls && model.onLog) {
+    // In a dock its two keys are wider than the button, and would lie over the one that Hide shows beside it.
+    small("log", t("villain.steps.log"), layout.log, model.onLog, shape === "dock" ? null : "log");
+  }
   // While the dock asks, it is one of the controls (`StepPanelLayout.again`).
   const asks = shape === "dock" && layout.choices.length > 0;
   const again = (): void => {

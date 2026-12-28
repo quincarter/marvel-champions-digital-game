@@ -33,8 +33,10 @@ function lines(
   most = Infinity,
 ): { readonly bottom: number; readonly cut: boolean } {
   const text = scene.add.text(at.x, at.y, content, style).setWordWrapWidth(at.width);
-  // A word wider than the column is never cut: the type steps down until it fits.
-  for (let size = Number.parseFloat(String(text.style.fontSize)); text.width > at.width + 0.5 && size > 9; size--)
+  // A word wider than the column is never cut, nor a name given `most` lines: the type steps down until it fits.
+  const over = (): boolean =>
+    text.width > at.width + 0.5 || (most < Infinity && text.getWrappedText(content).length > most);
+  for (let size = Number.parseFloat(String(text.style.fontSize)); over() && size > 9; size--)
     text.setFontSize(size - 1);
   const wrapped = Math.max(1, text.getWrappedText(content).length);
   const room = Math.min(most, Math.floor((bottom - at.y + 1) / (text.height / wrapped)));
@@ -211,6 +213,8 @@ export function drawStepAttack(
     const boost = scene.add
       .text(x, y + half, attack.boost, textStyle(typeRole.label, color, ink.body))
       .setOrigin(0.5, 0);
+    // The label's wide letters are the first thing a narrow gap gives up.
+    if (boost.width > middle) boost.setLetterSpacing(0);
     fitText(boost, middle, typeRole.label.size);
   }
 }
