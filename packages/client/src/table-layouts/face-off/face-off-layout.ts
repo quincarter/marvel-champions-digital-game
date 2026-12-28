@@ -37,6 +37,9 @@ const FACING_MIN_WIDTH = 520;
 /** Under this width the sides stand slim, so the villain phase beside a small tablet's table leaves its shape alone. */
 const SLIM_UNDER = 700;
 
+/** How far the opened side schemes keep from the two sides. */
+const OPEN_CLEAR = 10;
+
 /** The hand's height over a villain phase along the foot of a landscape table. */
 const DOCKED_HAND = 84;
 
@@ -203,7 +206,13 @@ function facingZones(input: PlaceInput): PlacedZones {
     zones: {
       chrome,
       tabs: null,
-      threat: { x: fieldLeft, y: rowsTop, width: fieldWidth, height: schemes },
+      // Opened, the side schemes' heading stands at the row's very end: clear of the side's leaning edge there.
+      threat: {
+        x: fieldLeft + (open === "schemes" ? OPEN_CLEAR : 0),
+        y: rowsTop,
+        width: fieldWidth - (open === "schemes" ? OPEN_CLEAR * 2 : 0),
+        height: schemes,
+      },
       encounter: { x: rowLeft, y: enemyTop, width: pileWidth, height: enemyRow },
       enemies: {
         x: rowLeft + pileWidth + gap,
