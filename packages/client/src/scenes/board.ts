@@ -145,6 +145,8 @@ import { directionOf, GAMEPAD_BUTTON, linearIntent, type GamepadIntent } from ".
 import { reachStep, spatialStep, type FocusDirection } from "../view/spatial-nav.js";
 import {
   firstBarStop,
+  heldBarStop,
+  type BarHeld,
   primaryPressOf,
   sameTarget,
   stepFocus,
@@ -711,6 +713,8 @@ export class BoardScene extends Phaser.Scene {
   #focusBeforeSheet: FocusTarget | null = null;
   /** The card the focused bar stop shows (a payment tile), which takes the ring when that stop goes. */
   #barStopCard: InstanceId | null = null;
+  /** The bar stop the ring was last on: its place and its name, to find it again when the bar's stops change. */
+  #barHeld: BarHeld | null = null;
   #hover: HoverPreview | null = null;
   /** True while Inspect is held past the tap: the focused card shows enlarged (`#setZoom`). */
   #zoomOn = false;
@@ -6699,7 +6703,7 @@ export class BoardScene extends Phaser.Scene {
     if (promptSerial !== this.#costPromptSerial) {
       this.#costPromptSerial = promptSerial;
       if (this.#focus?.kind === "bar") this.#focus = firstBarStop(this.#focus);
-    }
+    } else this.#focus = heldBarStop(this.#focus, this.#barHeld, this.#frame.barStops);
     if (this.#focus) this.#tableViewCovered = false;
     else if (this.#tableViewCovered && this.#frame.focusRects.has(focusKey({ kind: "tableView" })))
       this.#focus = { kind: "tableView" };
@@ -6725,6 +6729,7 @@ export class BoardScene extends Phaser.Scene {
       else this.#focus = shown && this.#controller.focusOrder().some((t) => sameTarget(t, shown)) ? shown : null;
       return this.#focus ? this.#placeFocusRing() : null;
     }
+    this.#barHeld = focus.kind === "bar" ? { index: focus.index, key: this.#frame.barStops[focus.index]?.key } : null;
     this.#barStopCard = focus.kind === "bar" ? (this.#frame.barStops[focus.index]?.zoom?.id ?? null) : null;
     const rect = this.#frame.focusRects.get(focusKey(focus));
     if (!rect) return null;
@@ -6807,7 +6812,7 @@ export class BoardScene extends Phaser.Scene {
       onDrag: drag?.onDrag,
       onDragEnd: drag?.onDragEnd,
       onPress: drag?.onPress,
-      ...(this.#layout?.looseCards && !host && this.#controller.dragsFrom(id)
+      ...(this.#layout?.looseCards && (!host || host === id) && this.#controller.dragsFrom(id)
         ? {
             aim: {
               axis: (pointer) =>
