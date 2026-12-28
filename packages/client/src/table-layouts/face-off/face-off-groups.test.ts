@@ -46,7 +46,7 @@ describe("Face-off's wide tables make way for a group that fans out", () => {
     it(`keeps your side still and every zone apart at ${viewport.width}x${viewport.height}`, async () => {
       await chooseTableLayout("face-off");
       const rest = boardLayout(viewport, OPTIONS);
-      expect(rest.cardGroups).toEqual({ opens: true });
+      expect(rest.cardGroups).toEqual({ opens: true, alliesWhole: true });
       expect(rest.minions).toEqual({ choice: "auto", compact: false });
       for (const group of ["schemes", "enemies", "attached", "ally", "upgrade"] as const) {
         const out = boardLayout(viewport, open(group));
@@ -63,6 +63,6 @@ describe("Face-off's wide tables make way for a group that fans out", () => {
     await chooseTableLayout("face-off");
     const options = { ...open("schemes"), villainFoot: 200 };
     const layout = boardLayout(WIDE[1]!, options);
-    expect(layout.cardGroups).toEqual({ opens: false });
+    expect(layout.cardGroups?.opens).toBe(false);
   });
 });

@@ -236,7 +236,7 @@ function facingZones(input: PlaceInput): PlacedZones {
     contentHeight: tableWindow.height,
     looseCards: true,
     sides,
-    cardGroups: { opens: opensGroups(options) },
+    cardGroups: { opens: opensGroups(options), alliesWhole: true },
     minions: { choice: options.minionLayout ?? "auto", compact: false },
     schemesAcross: true,
     teamStacked: true,
@@ -368,7 +368,7 @@ function uprightZones(input: PlaceInput): PlacedZones {
     ...(formFactor === "tabletPortrait"
       ? {}
       : {
-          cardGroups: { opens: opensGroups(options) },
+          cardGroups: { opens: opensGroups(options), alliesWhole: true },
           minions: { choice: options.minionLayout ?? "auto", compact: false },
         }),
     // Over the row of buttons, from edge to edge.

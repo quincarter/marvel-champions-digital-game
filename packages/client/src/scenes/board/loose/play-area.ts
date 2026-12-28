@@ -161,7 +161,13 @@ function drawGroupedPlayArea(ctx: BoardDrawContext, area: Rect, groups: Groups):
     ({ count }) => count > 0,
   );
   const out = held.find(({ group }) => group === opened)?.group ?? null;
-  for (const { group, rect } of gearPlaces(area, held, out, ["ally", "support"], PLAY_READ)) {
+  for (const { group, rect } of gearPlaces(
+    area,
+    held,
+    out,
+    ["ally", "support"],
+    ctx.cardGroups?.alliesWhole ? PLAY_READ : undefined,
+  )) {
     const panels = groups.get(group)!;
     drawCardGroup(
       ctx,

@@ -122,4 +122,24 @@ describe("the places round a group", () => {
       if (opened) expect(places.find(({ group }) => group === opened)!.rect.height).toBe(260);
     }
   });
+
+  it("grants the allies their whole width while the groups beside them can still stack", () => {
+    const groups = [
+      { group: "ally", count: 3 },
+      { group: "support", count: 5 },
+      { group: "upgrade", count: 7 },
+    ] as const;
+    const widthOf = (whole?: number) =>
+      gearPlaces({ x: 0, y: 0, width: 630, height: 234 }, groups, null, ["ally", "support"], whole).map(
+        ({ rect }) => rect.width,
+      );
+    const [allies, supports, upgrades] = widthOf(76);
+    expect(allies).toBe(30 + 3 * 76 + 2 * 6);
+    expect(supports).toBeGreaterThan(90);
+    expect(upgrades).toBe(widthOf()[2]);
+    // Too narrow for both: the row is shared as before.
+    expect(gearPlaces({ x: 0, y: 0, width: 360, height: 234 }, groups, null, ["ally", "support"], 76)).toEqual(
+      gearPlaces({ x: 0, y: 0, width: 360, height: 234 }, groups, null, ["ally", "support"]),
+    );
+  });
 });
