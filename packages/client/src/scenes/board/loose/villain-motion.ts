@@ -21,6 +21,7 @@ import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
 import { sideCardHeight } from "../../../view/loose-motion.js";
 import { slidOut, type CardSpot } from "../../../view/character-card.js";
 import { characterCardFlight } from "./character-card-flight.js";
+import { TILT_ANGLE, TILT_FIT, TILT_SHADE } from "../character-panel.js";
 import { struckFlash, struckFlashAlpha, struckShakeX, STRUCK_SHAKE_MS } from "./struck.js";
 import {
   afterStrike,
@@ -37,6 +38,7 @@ import {
   DISCARD_MS,
   hushedPlan,
   liftAfterHits,
+  defeatPose,
   placesFor,
   readRemaining,
   tintedStatus,
@@ -90,9 +92,8 @@ const easeOut = (t: number): number => 1 - (1 - t) ** 2;
 const STRIKE_EASE = cubicBezier(0.7, 0, 0.9, 0.5);
 const HOME_EASE = cubicBezier(0.4, 0, 0.2, 1);
 const FLIGHT_EASE = cubicBezier(0.4, 0, 0.3, 1);
-/** A defeated card's lift, its tilt in degrees, and when it is up and leaves (ally-defeated.json). */
+/** A defeated card's lift, and when it is up and leaves (ally-defeated.json). */
 const LIFT_PX = 24;
-const LIFT_TILT = -5;
 const LIFTED_MS = 170;
 const LEAVES_MS = 230;
 const FALLEN_MS = 650;
@@ -495,6 +496,16 @@ export class VillainMotion {
         ? frame.pileRects.get(pileKey("encounterDiscard"))
         : frame.pileRects.get(pileKey("discard", act.playerId));
     const card = this.#card(this.#sourceOf(act.card, game), from);
+    // It sets off as it lay: an exhausted card leaning and dark.
+    const exhausted = getInstance(game, act.card)?.exhausted === true;
+    const lay = exhausted
+      ? { angle: (TILT_ANGLE * 180) / Math.PI, scale: TILT_FIT, shade: TILT_SHADE }
+      : { angle: 0, scale: 1, shade: 0 };
+    const height = sideCardHeight(from);
+    const width = height * CARD_ASPECT;
+    const shade = this.#scene.add.graphics();
+    fillCardShape(shade.fillStyle(surface.ink.hex, 1), { x: -width / 2, y: -height / 2, width, height });
+    card.add(shade.setAlpha(lay.shade));
     const rest = centerOf(from);
     const up = { x: rest.x, y: rest.y - LIFT_PX };
     const down = pile ? centerOf(pile) : { x: rest.x, y: rest.y + from.height };
@@ -508,8 +519,10 @@ export class VillainMotion {
       const fall = FLIGHT_EASE(span(gone, LEAVES_MS, FALLEN_MS));
       const p = between(between(rest, up, rise), down, fall);
       const shake = blow ? struckShakeX(at - blow.hit, this.#phone) : 0;
-      card.setPosition(p.x + shake, p.y).setScale(lerp(lerp(1, 1.06, rise), landed, fall));
-      card.setAngle(LIFT_TILT * rise * (1 - fall)).setAlpha(pile ? 1 : 1 - fall);
+      const pose = defeatPose(lay, rise, fall, landed);
+      shade.setAlpha(pose.shade);
+      card.setPosition(p.x + shake, p.y).setScale(pose.scale);
+      card.setAngle(pose.angle).setAlpha(pile ? 1 : 1 - fall);
     });
   }
 

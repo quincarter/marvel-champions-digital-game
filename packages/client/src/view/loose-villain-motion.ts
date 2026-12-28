@@ -378,6 +378,26 @@ export function placesFor<R>(
   return places;
 }
 
+/** A defeated card's tilt in the air, in degrees. */
+const LIFT_TILT = -5;
+
+/** How a card lies: its turn in degrees, its size and the dark over it. */
+export interface LaidPose {
+  readonly angle: number;
+  readonly scale: number;
+  readonly shade: number;
+}
+
+/** A defeated card `rise` of the way up and `fall` of the way to its pile, from how it lay to `landed` of its size. */
+export function defeatPose(lay: LaidPose, rise: number, fall: number, landed: number): LaidPose {
+  const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
+  return {
+    angle: mix(mix(lay.angle, LIFT_TILT, rise), 0, fall),
+    scale: mix(mix(lay.scale, 1.06, rise), landed, fall),
+    shade: mix(lay.shade, 0, rise),
+  };
+}
+
 /** How long, `elapsed` ms in, until the blow has landed and what it says and does has been seen. */
 export function readRemaining(plan: VillainMotionPlan, elapsed: number): number {
   if (plan.still) return 0;

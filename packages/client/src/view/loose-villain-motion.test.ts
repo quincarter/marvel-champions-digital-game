@@ -17,6 +17,7 @@ import {
   boostsBetween,
   readRemaining,
   placesFor,
+  defeatPose,
   leftBetween,
   liftAfterHits,
   motionStep,
@@ -525,5 +526,15 @@ describe("several cards going in one step", () => {
     const moved = liftAfterHits(plan, (card) => (card === "ally" ? 400 : null));
     const lifts = moved.acts.map((act) => act.hit).sort((a, b) => a - b);
     expect(moved.cues.map((cue) => cue.at + animationSoundCueMs(cue.name))).toEqual(lifts);
+  });
+});
+
+describe("how a defeated card sets off", () => {
+  const lay = { angle: 6, scale: 0.95, shade: 0.42 };
+
+  it("starts as it lay, brightens as it lifts and lands upright", () => {
+    expect(defeatPose(lay, 0, 0, 0.3)).toEqual(lay);
+    expect(defeatPose(lay, 1, 0, 0.3)).toEqual({ angle: -5, scale: 1.06, shade: 0 });
+    expect(defeatPose(lay, 1, 1, 0.3)).toMatchObject({ angle: 0, shade: 0 });
   });
 });

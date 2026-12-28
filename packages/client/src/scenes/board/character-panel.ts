@@ -1398,8 +1398,8 @@ function drawStatBlock(ctx: BoardDrawContext, block: StatBlock, panel: Character
 }
 
 /** How a leaning exhausted card stands (`exhaustTilt`): its angle, its scale and the shade over it. */
-const TILT_ANGLE = 0.11;
-const TILT_FIT = 0.95;
+export const TILT_ANGLE = 0.11;
+export const TILT_FIT = 0.95;
 export const TILT_SHADE = 0.42;
 
 /**
