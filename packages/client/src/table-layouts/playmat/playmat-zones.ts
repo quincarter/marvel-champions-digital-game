@@ -13,8 +13,8 @@ import {
   type BoardLayout,
   type Rect,
 } from "../../view/layout.js";
+import { roomToOpen, villainPlaceOf } from "../../view/stack-state.js";
 import { rectHull } from "../../view/rect-hull.js";
-import type { StackGroup } from "../../view/stack-state.js";
 import { overReplay } from "../over-replay.js";
 import type { PlacedZones, PlaceInput } from "../table-layout.js";
 import { PHONE, uprightRows, type UprightMetrics } from "./phone-zones.js";
@@ -118,16 +118,6 @@ const standardWidths =
     return widerHero({ ...placed, zones: { ...placed.zones, ...zones } }, input);
   };
 
-/** Which part of the villain's mat makes room for `group`; null for one of the player's, who fan out in their own area. */
-function outOn(group: StackGroup | undefined): "schemes" | "enemies" | "attached" | null {
-  if (group === "schemes" || group === "attached") return group;
-  return group === "enemies" || group?.startsWith("on:") ? "enemies" : null;
-}
-
-/** Whether this table may open a group out: a villain phase along its foot or grown over it leaves no room. */
-const opens = ({ villainFoot, villainBand }: PlaceInput["options"]): boolean =>
-  (villainFoot ?? 0) === 0 && !villainBand?.tall;
-
 /**
  * The table held sideways or on a desktop: each mat one row of cards, the piles at its right end. A group that is out
  * takes most of its own mat's width; the mats themselves never change size.
@@ -139,7 +129,7 @@ const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
   const bottom = area.y + area.height;
   const baseHand = Math.min(area.height > 1100 ? 320 : 180, Math.max(136, Math.round(area.height * 0.18)));
   const tablet = formFactor === "tabletLandscape";
-  const open = opens(options) ? outOn(options.openGroup?.group) : null;
+  const open = roomToOpen(options) ? villainPlaceOf(options.openGroup?.group) : null;
   const handHeight = scaledHand(baseHand, scale, area.height, 0.3);
 
   // The buttons stand either side of the hand, so a wide table gives them more.
@@ -227,7 +217,7 @@ const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
     // than that holds spreads over the hand, never up over the cards in play. A replay never asks.
     ...(options.replay || options.replayBar ? {} : { prompt: { ...actionBar, reach } }),
     ...(compact ? { compactPlayerRow: true } : {}),
-    cardGroups: { opens: opens(options) },
+    cardGroups: { opens: roomToOpen(options) },
   };
 });
 
@@ -246,7 +236,7 @@ const tallRows = ({ formFactor, area, viewport, options }: PlaceInput): PlacedZo
   // Neither has a replay: its strip has the foot, and the hero's own card carries the numbers.
   const barHeight = options.replayBar || options.replay ? 0 : 84;
   const baseHand = Math.min(260, Math.max(150, Math.round(area.height * 0.17)));
-  const open = opens(options) ? (options.openGroup ?? null) : null;
+  const open = roomToOpen(options) ? (options.openGroup ?? null) : null;
   const fullHand = scaledHand(baseHand, scale, area.height, 0.3);
   const handHeight = open ? Math.min(fullHand, OPEN_HAND) : fullHand;
   const basicsWidth = Math.round(area.width * 0.55);
@@ -280,7 +270,7 @@ const tallRows = ({ formFactor, area, viewport, options }: PlaceInput): PlacedZo
     contentHeight: top + tableHeight + between / 2 - windowTop,
     looseCards: true,
     pictureTiles: true,
-    ...(opens(options) ? { opensGroups: true } : {}),
+    ...(roomToOpen(options) ? { opensGroups: true } : {}),
     ...(options.replay ? {} : { basics }),
     // Held upright the corner is one row of buttons, so the box takes the whole row under the hand, where it lies
     // over no card (`view/prompt-box-layout.ts` sets a short wide box's words beside its buttons).

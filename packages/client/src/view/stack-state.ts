@@ -3,6 +3,7 @@
  * table closes; nothing of it is in the game.
  */
 
+import type { LayoutOptions } from "./layout.js";
 import type { InstanceId } from "@mc/engine";
 import type { PlayGroup } from "./play-sheet.js";
 import { StackSlides } from "./stack-slide.js";
@@ -30,6 +31,7 @@ export class StackState {
   /** As last drawn: which group each card lies in, and whether that lay folded. */
   #drawn = new Map<string, { readonly group: StackGroup; readonly folded: boolean }>();
   #version = 0;
+  #answered: string | null = null;
   readonly #redraw: () => void;
   readonly #turned: (open: boolean) => void;
 
@@ -132,6 +134,15 @@ export class StackState {
     return index;
   }
 
+  /** Before a group is laid out: `id` comes to its front, once for each `question`, so the player can turn it after. */
+  answersAt(group: StackGroup, id: InstanceId, question: string): void {
+    if (this.#answered === question) return;
+    this.#answered = question;
+    if (this.#fronts.get(group)?.id === id) return;
+    this.#fronts.set(group, { id, index: 0 });
+    this.#version++;
+  }
+
   bring(group: StackGroup, id: InstanceId, index: number): void {
     if (this.#fronts.get(group)?.id === id) return;
     this.#fronts.set(group, { id, index });
@@ -142,10 +153,21 @@ export class StackState {
   reset(): void {
     this.#open = null;
     this.#question = null;
+    this.#answered = null;
     this.#seat = null;
     this.#drawn.clear();
     this.#fronts.clear();
     this.#focused.clear();
     this.slides.reset();
   }
+}
+
+/** Whether a table may fan a group out: a villain phase along its foot or grown over it leaves no room. */
+export const roomToOpen = ({ villainFoot, villainBand }: LayoutOptions): boolean =>
+  (villainFoot ?? 0) === 0 && !villainBand?.tall;
+
+/** Which of the villain's places `group` needs; null for one of the player's, whose row has its own room. */
+export function villainPlaceOf(group: StackGroup | null | undefined): "schemes" | "enemies" | "attached" | null {
+  if (group === "schemes" || group === "attached") return group;
+  return group === "enemies" || hostOfGroup(group ?? null) !== null ? "enemies" : null;
 }
