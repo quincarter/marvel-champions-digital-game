@@ -6,7 +6,7 @@
 
 import type { InstanceId } from "@mc/engine";
 import { drawArt } from "../../../art/card-art.js";
-import { t } from "../../../i18n/translate.js";
+import { t, tPlural } from "../../../i18n/translate.js";
 import { surface, typeRole } from "../../../tokens.js";
 import { fillCardShape, paintCardPanel, strokeCardShape } from "../../../ui/card-frame.js";
 import { textStyle } from "../../../ui/theme.js";
@@ -39,12 +39,20 @@ import { edgeState, looseDim } from "../selection.js";
 import { addTapTarget } from "../tap-target.js";
 import { drawTuckedRow } from "../tucked-row.js";
 import { slidesAs } from "../slide-tag.js";
+import { SCHEME_ASPECT, schemesPlaces } from "../../../view/card-group.js";
+import { hostOfGroup } from "../../../view/stack-state.js";
+import { drawCardGroup } from "./card-group.js";
+import { paintScheme, SCHEME_READ, schemeItem } from "./group-items.js";
 import { drawCardMarks } from "./marks.js";
 import { drawScenarioStrip, foldedChips } from "./scenario-strip.js";
 import { stripItems } from "../../../view/loose-strip-items.js";
 import { INK_EDGE, captiveWords, drawCaptive, drawThreatBar, paintSchemeTile } from "./scheme-tile.js";
 
 const LINE_GAP = 3;
+/** The narrowest a side scheme is read at a glance on a table where they lie as a group. */
+const SCHEME_CARD_READ = 130;
+/** And once opened: narrower ones overlap in a fan instead, each larger. */
+const SCHEME_OPEN_READ = 200;
 /** A row of cards tucked under a full card: its header strip and the small backs. */
 const TUCKED_ROW_HEIGHT = 60;
 
@@ -285,6 +293,64 @@ function drawLooseSchemeRow(ctx: BoardDrawContext, rect: Rect, all: readonly Sch
   });
 }
 
+/** Whether the side schemes lie as a group that fans out: once they and the main scheme cannot all lie as whole cards. */
+function groupsSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel): boolean {
+  if (!ctx.cardGroups || model.sideSchemes.length === 0 || (ctx.schemeStack && !ctx.stacks.opened)) return false;
+  if (villainsOut(ctx)) return true;
+  const all = [model.mainScheme, ...model.extraMainSchemes, ...model.sideSchemes];
+  const lines = all.map((scheme) => schemeLines(ctx, scheme, 1));
+  const list = looseSchemeLayout(rect, {
+    mains: 1 + model.extraMainSchemes.length,
+    sides: model.sideSchemes.length,
+    linesHeight: (index, width, look) => linesHeight(lines[index]!, width, look),
+    large: ctx.largeSchemes,
+    standardHeight: ctx.standardZones.threat?.height ?? rect.height,
+    mirrored: schemesMirrored(ctx.standardZones),
+  });
+  return list.viewport !== null || list.rows.some((row) => row.look !== "card");
+}
+
+/** A group of the villain's mat is out, so its other cards are small. */
+const villainsOut = (ctx: BoardDrawContext): boolean => {
+  const { opened } = ctx.stacks;
+  return opened === "schemes" || opened === "enemies" || opened === "attached" || hostOfGroup(opened) !== null;
+};
+
+/** The main scheme, and the side schemes as a group under it or beside it. */
+function drawGroupedSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
+  const mains = [model.mainScheme, ...model.extraMainSchemes];
+  const sides = model.sideSchemes;
+  const sidesOpen = ctx.stacks.opened === "schemes";
+  const places = schemesPlaces(rect, {
+    mains: mains.length,
+    sides: sides.length,
+    sidesOpen,
+    small: villainsOut(ctx) && !sidesOpen,
+  });
+  mains.forEach((scheme, index) => {
+    const from = ctx.scene.children?.list.length ?? 0;
+    const at = places.mains[index]!;
+    paintScheme(ctx, at, at, scheme);
+    slidesAs(ctx.scene, from, scheme.instanceId);
+  });
+  if (!places.sides) return;
+  const words = tPlural("board.group.sideSchemes", sides.length);
+  drawCardGroup(ctx, sides.map(schemeItem), {
+    group: "schemes",
+    area: places.sides,
+    aspect: SCHEME_ASPECT,
+    numbered: true,
+    readable: sidesOpen ? SCHEME_OPEN_READ : SCHEME_CARD_READ,
+    readsFrom: SCHEME_READ,
+    heading: { words },
+    sheet: () =>
+      ctx.openPile(
+        words,
+        sides.map((scheme) => scheme.instanceId),
+      ),
+  });
+}
+
 /** How far the schemes' own drawing reaches in `rect`: what they leave is the scenario strip's to take. */
 function schemesExtent(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across: boolean): SchemesExtent {
   const all = [model.mainScheme, ...model.extraMainSchemes, ...model.sideSchemes];
@@ -321,7 +387,10 @@ export function drawLooseSchemes(
     referenceCards: ctx.referenceCards ?? [],
   });
   if (strip.items.length === 0) return drawSchemesIn(ctx, rect, model, options);
-  const used = schemesExtent(ctx, rect, model, options.across === true);
+  const grouped = groupsSchemes(ctx, rect, model);
+  const used = grouped
+    ? { left: rect.x, right: rect.x + rect.width, bottom: rect.y + rect.height }
+    : schemesExtent(ctx, rect, model, options.across === true);
   const headed = new Set(strip.headings.keys());
   const inner = schemesInnerSide(ctx.standardZones, rect, ctx.scene.scale.gameSize.width);
   const place = placeStrip(rect, used, strip.entries, headed, foldedChips(strip), inner);
@@ -335,6 +404,7 @@ function drawSchemesIn(
   model: BoardModel,
   options: { readonly across?: boolean },
 ): void {
+  if (groupsSchemes(ctx, rect, model)) return drawGroupedSchemes(ctx, rect, model);
   const all = [model.mainScheme, ...model.extraMainSchemes, ...model.sideSchemes];
   // Stack schemes is ignored here: a row already shows every scheme, and has no height for a deck.
   if (options.across) {

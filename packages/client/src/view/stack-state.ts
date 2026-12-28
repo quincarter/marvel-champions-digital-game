@@ -8,15 +8,28 @@ import type { PlayGroup } from "./play-sheet.js";
 import { StackSlides } from "./stack-slide.js";
 import type { ExtraGroup } from "./villain-extras.js";
 
-/** A group of cards that lies together and folds into one stack. The villain's (`villain-extras.ts`) open a sheet. */
-export type StackGroup = "schemes" | "enemies" | PlayGroup | ExtraGroup;
+/** A group with a name of its own: it lies together and folds into one stack. */
+export type NamedGroup = "schemes" | "enemies" | PlayGroup | ExtraGroup;
+/** Or what is attached to one minion, by the minion's instance id. */
+export type StackGroup = NamedGroup | `on:${string}`;
+
+/** The minion a group is attached to, or null for any other group. */
+export const hostOfGroup = (group: StackGroup | null): string | null =>
+  group?.startsWith("on:") ? group.slice(3) : null;
 
 export class StackState {
   /** The slides of the closed stacks' front cards. */
   readonly slides = new StackSlides();
   readonly #fronts = new Map<StackGroup, { readonly id: InstanceId; readonly index: number }>();
   readonly #focused = new Map<StackGroup, InstanceId | null>();
-  #opened: StackGroup | null = null;
+  /** The one group out, and whether a question fanned it out rather than the player. */
+  #open: { readonly group: StackGroup; readonly asked: boolean } | null = null;
+  /** The cards a question was last asked about: it fans a group out once, and the player may fold it again. */
+  #question: string | null = null;
+  #seat: string | null = null;
+  /** As last drawn: which group each card lies in, and whether that lay folded. */
+  #drawn = new Map<string, { readonly group: StackGroup; readonly folded: boolean }>();
+  #version = 0;
   readonly #redraw: () => void;
   readonly #turned: (open: boolean) => void;
 
@@ -33,24 +46,75 @@ export class StackState {
 
   /** The one group opened out. */
   get opened(): StackGroup | null {
-    return this.#opened;
+    return this.#open?.group ?? null;
+  }
+
+  /** Counts every change a card may move for: a group opened or closed, or another card in front. */
+  get version(): number {
+    return this.#version;
   }
 
   /** Opens `group` out, any other one closing, or closes it when it is the one open. */
   toggle(group: StackGroup): void {
-    if (this.#opened === group) return void this.close();
-    this.#opened = group;
+    if (this.#open?.group === group) return void this.close();
+    this.#set({ group, asked: false });
     this.#turned(true);
     this.#redraw();
   }
 
   /** False with nothing open. */
   close(): boolean {
-    if (this.#opened === null) return false;
-    this.#opened = null;
+    if (this.#open === null) return false;
+    this.#set(null);
     this.#turned(false);
     this.#redraw();
     return true;
+  }
+
+  /** Folds what is out without a redraw or a sound: the table being drawn has no room for it, or no such group. */
+  fold(): void {
+    if (this.#open) this.#set(null);
+  }
+
+  #set(open: { readonly group: StackGroup; readonly asked: boolean } | null): void {
+    this.#open = open;
+    this.#version++;
+  }
+
+  /** A group as it is drawn: `folded` where its cards do not all lie whole. */
+  lies(group: StackGroup, ids: readonly string[], folded: boolean): void {
+    for (const id of ids) this.#drawn.set(id, { group, folded });
+  }
+
+  /**
+   * Before a table is laid out: whose side it shows, and the cards the game asks to choose among, or null. A folded
+   * group with some of them fans out, and folds again once the question is over. What one player opened stays theirs.
+   */
+  asks(ids: readonly string[] | null, seat: string): void {
+    const drawn = this.#drawn;
+    this.#drawn = new Map();
+    if (seat !== this.#seat) {
+      if (this.#seat !== null) this.fold();
+      this.#seat = seat;
+      this.#question = null;
+    }
+    const question = ids && ids.length > 0 ? ids.join() : null;
+    if (question === this.#question) return;
+    this.#question = question;
+    const wanted = new Map<StackGroup, number>();
+    for (const id of ids ?? []) {
+      const at = drawn.get(id);
+      if (at && (at.folded || at.group === this.opened)) wanted.set(at.group, (wanted.get(at.group) ?? 0) + 1);
+    }
+    const [most] = [...wanted].sort(([, a], [, b]) => b - a);
+    if (!most) {
+      if (!this.#open?.asked) return;
+      this.fold();
+      this.#turned(false);
+    } else if (most[0] !== this.opened) {
+      this.#set({ group: most[0], asked: true });
+      this.#turned(true);
+    }
   }
 
   /**
@@ -63,6 +127,7 @@ export class StackState {
     const known = this.#fronts.get(group);
     const wanted = ids.indexOf(cameTo ?? known?.id ?? ids[0]!);
     const index = wanted >= 0 ? wanted : Math.max(0, Math.min(ids.length - 1, known?.index ?? 0));
+    if (cameTo !== null && known && known.id !== ids[index]) this.#version++;
     this.#fronts.set(group, { id: ids[index]!, index });
     return index;
   }
@@ -70,11 +135,15 @@ export class StackState {
   bring(group: StackGroup, id: InstanceId, index: number): void {
     if (this.#fronts.get(group)?.id === id) return;
     this.#fronts.set(group, { id, index });
+    this.#version++;
     this.#redraw();
   }
 
   reset(): void {
-    this.#opened = null;
+    this.#open = null;
+    this.#question = null;
+    this.#seat = null;
+    this.#drawn.clear();
     this.#fronts.clear();
     this.#focused.clear();
     this.slides.reset();

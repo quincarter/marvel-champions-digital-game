@@ -18,7 +18,7 @@ import type { RowDrag } from "../../../view/hand-scroll.js";
 import type { Rect } from "../../../view/layout.js";
 import { PLAY_GROUPS, type PlayGroup } from "../../../view/play-sheet.js";
 import { backToFront, closedStack, everyTile, openFan, Thumb, type StackKind } from "../../../view/stack-fan.js";
-import type { StackGroup } from "../../../view/stack-state.js";
+import type { NamedGroup, StackGroup } from "../../../view/stack-state.js";
 import type { TileRows } from "../../../view/tile-rows.js";
 import { makeAttachedTap } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
@@ -48,7 +48,7 @@ export interface WholeCard {
 /** Over a stack, and over the opened cards. */
 export const HEADING = 18;
 /** A thumb presses more than the heading's own height. */
-const HEADING_PRESS = 30;
+export const HEADING_PRESS = 30;
 const GROUP_WORDS = {
   schemes: "board.playGroup.schemes",
   enemies: "board.playGroup.enemies",
@@ -58,10 +58,10 @@ const GROUP_WORDS = {
   other: "board.playGroup.other",
   attached: "board.tile.villainCardsTitle",
   environments: "board.tile.villainCardsTitle",
-} as const satisfies Record<StackGroup, string>;
+} as const satisfies Record<NamedGroup, string>;
 
 export interface StackPlace {
-  readonly group: StackGroup;
+  readonly group: NamedGroup;
   readonly kind: StackKind;
   /** How the cards would lie as tiles: kept while they fit in one row. */
   readonly tiles: TileRows;
@@ -140,7 +140,7 @@ export function drawStack(
 }
 
 /** `frame` with maps of its own, so that what is drawn for looks only leaves the table's own places alone. */
-function ownMaps(frame: BoardDrawContext["frame"]): BoardDrawContext["frame"] {
+export function ownMaps(frame: BoardDrawContext["frame"]): BoardDrawContext["frame"] {
   const copies = Object.entries(frame).map(([key, value]) => [key, value instanceof Map ? new Map(value) : value]);
   return Object.fromEntries(copies) as BoardDrawContext["frame"];
 }
@@ -152,7 +152,7 @@ function ownMaps(frame: BoardDrawContext["frame"]): BoardDrawContext["frame"] {
  */
 export function drawOpened(
   ctx: BoardDrawContext,
-  group: StackGroup,
+  group: NamedGroup,
   cards: readonly WholeCard[],
   aspect: number,
 ): void {
@@ -216,7 +216,7 @@ export function drawOpened(
 export function drawGroupHeading(
   ctx: BoardDrawContext,
   rect: Rect,
-  group: StackGroup,
+  group: NamedGroup,
   count: number,
   open: boolean,
 ): void {
@@ -254,10 +254,15 @@ export function drawGroupHeading(
   if (sheet && sheet !== "ally") ctx.frame.focusRects.set(focusKey({ kind: "playGroup", group: sheet }), rect);
 }
 
-const isPlayGroup = (group: StackGroup): group is PlayGroup => (PLAY_GROUPS as readonly string[]).includes(group);
+const isPlayGroup = (group: NamedGroup): group is PlayGroup => (PLAY_GROUPS as readonly string[]).includes(group);
 
 /** Begun afresh by each press, and kept through the redraw each card brings: the press outlives the zone it began on. */
-function thumbDrag(ctx: BoardDrawContext, group: StackGroup, ids: readonly InstanceId[], front: number): RowDrag {
+export function thumbDrag(
+  ctx: BoardDrawContext,
+  group: StackGroup,
+  ids: readonly InstanceId[],
+  front: number,
+): RowDrag {
   let thumb = new Thumb(front, ids.length);
   return {
     onPress: () => {
@@ -284,13 +289,17 @@ export function paintStrip(
     /** The card it hangs on, which answers a target only it can. */
     readonly host?: InstanceId;
   },
+  /** Draws the picture where it is not cut as a card's is. */
+  picture?: (dim: number) => void,
 ): void {
   const { scene, controller } = ctx;
   const { id } = card;
   ctx.frame.hitRects.set(id, shown);
   ctx.frame.hoverSizeRects.set(id, shown);
   fillCardShape(scene.add.graphics().fillStyle(surface.ink.hex, 1), rect);
-  drawTileArt(ctx, rect, card.art, tileDim(controller.selection, id));
+  const dim = tileDim(controller.selection, id);
+  if (picture) picture(dim);
+  else drawTileArt(ctx, rect, card.art, dim);
   const over = scene.add.graphics();
   if (card.dark) fillCardShape(over.fillStyle(surface.ink.hex, 0.62), rect);
   const edge = card.usable ? signal.caution.hex : surface.ink.hex;

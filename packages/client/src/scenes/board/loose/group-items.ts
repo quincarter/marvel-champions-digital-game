@@ -1,0 +1,198 @@
+/** How each kind of card is drawn in a group (`card-group.ts`): whole, as a tile of its picture, or as a strip. */
+
+import type { InstanceId } from "@mc/engine";
+import { signal, statHue, surface } from "../../../tokens.js";
+import type { ArtSource } from "../../../art/art-source.js";
+import type { CharacterPanel, SchemePanel } from "../../../view/board-model.js";
+import { engagedChipRows } from "../../../view/engaged-chips.js";
+import { hpNumber } from "../../../view/hp-format.js";
+import type { Rect } from "../../../view/layout.js";
+import { schemePlates } from "../../../view/scheme-plates.js";
+import type { PaymentSourceView } from "../../../view/payment-model.js";
+import { drawCharacter } from "../character-panel.js";
+import type { BoardDrawContext } from "../context.js";
+import { drawPayMark } from "../hand.js";
+import { tileDim } from "../selection.js";
+import { drawStatChip } from "../stat-chip.js";
+import { drawAttachedCard } from "../zones.js";
+import type { GroupItem } from "./card-group.js";
+import { drawCounterBadges } from "./play-area.js";
+import {
+  drawThreatBarIn,
+  drawTilePicture,
+  paintSchemeTile,
+  paintWholeScheme,
+  saysMore,
+  TILE_BAR_EDGE,
+} from "./scheme-tile.js";
+import { paintStrip } from "./stacks.js";
+import { drawPictureTile, type PictureTileOptions } from "./tiles/picture-tile.js";
+import { drawTilePlate } from "./tiles/tile-parts.js";
+
+const PLATE = 17;
+/** A scheme's card is read whole from here; narrower, its picture with its name and threat says more. */
+export const SCHEME_READ = 170;
+
+const covered = (rect: Rect, shown: Rect): boolean => shown.width < rect.width - 1;
+const footOf = (rect: Rect, shown: Rect): Rect => ({
+  x: shown.x,
+  y: rect.y + rect.height - PLATE,
+  width: shown.width,
+  height: PLATE,
+});
+
+const usableNow = (ctx: BoardDrawContext, id: InstanceId): boolean =>
+  ctx.controller.selection.kind === "idle" && (ctx.marks?.usableAbilities.has(id) ?? false);
+
+/** A character's attack and health on the part of it that shows. */
+function drawNumbers(ctx: BoardDrawContext, rect: Rect, shown: Rect, panel: CharacterPanel): void {
+  const dim = tileDim(ctx.controller.selection, panel.instanceId);
+  const attack = panel.stats.find((stat) => stat.label === "ATK");
+  if (attack)
+    drawStatChip(
+      ctx.scene,
+      { x: shown.x + 1, y: rect.y + 3, width: Math.min(40, shown.width - 2), height: 16 },
+      `ATK ${attack.value}`,
+      statHue.atk.hex,
+      dim,
+    );
+  if (!panel.hp) return;
+  const words = `${hpNumber(panel.hp.current)}/${hpNumber(panel.hp.max)}`;
+  drawTilePlate(ctx.scene, footOf(rect, shown), words, panel.cardType === "ally" ? "good" : "danger", dim);
+}
+
+function drawCardStrip(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  shown: Rect,
+  id: InstanceId,
+  art: ArtSource | null,
+  dark: boolean,
+  host?: InstanceId,
+): void {
+  paintStrip(ctx, rect, shown, { id, art, dark, usable: usableNow(ctx, id), ...(host ? { host } : {}) });
+}
+
+/** What is attached to `panel`, as its badge: `group` is where it fans out. */
+export const heldBy = (ctx: BoardDrawContext, panel: CharacterPanel): GroupItem["held"] =>
+  panel.attachments.length === 0
+    ? undefined
+    : {
+        group: panel.cardType === "villain" ? "attached" : `on:${panel.instanceId}`,
+        ids: panel.attachments.map((each) => each.instanceId),
+        usable: panel.attachments.some((each) => usableNow(ctx, each.instanceId)),
+      };
+
+export interface MinionOptions extends PictureTileOptions {
+  /** What it holds lies fanned out beside it. */
+  readonly bare?: boolean;
+}
+
+export function minionItem(
+  ctx: BoardDrawContext,
+  panel: CharacterPanel,
+  { bare, ...options }: MinionOptions = {},
+): GroupItem {
+  const id = panel.instanceId;
+  const held = bare ? undefined : heldBy(ctx, panel);
+  const alone: CharacterPanel = { ...panel, attachments: [] };
+  return {
+    id,
+    ...(held ? { held } : {}),
+    whole: (at, rect, shown) => {
+      const said: string[] = [];
+      drawCharacter(at, rect, alone, { shape: "card", exhaustTilt: true, onTagDropped: (tag) => said.push(tag) });
+      if (covered(rect, shown)) drawNumbers(at, rect, shown, panel);
+      for (const row of engagedChipRows(panel, 2, shown.width)) said.unshift(row.words);
+      drawSaid(at, rect, shown, id, said);
+    },
+    tile: (at, rect) => drawPictureTile(at, rect, alone, options),
+    strip: (at, rect, shown) => {
+      drawCardStrip(at, rect, shown, id, panel.art, panel.exhausted);
+      drawNumbers(at, rect, shown, panel);
+    },
+  };
+}
+
+/** Whom it is engaged with, and any keyword its card had no room for, under the middle of its picture. */
+function drawSaid(ctx: BoardDrawContext, rect: Rect, shown: Rect, id: InstanceId, said: readonly string[]): void {
+  const dim = tileDim(ctx.controller.selection, id);
+  said.forEach((words, index) => {
+    const at = { x: shown.x + 3, y: rect.y + rect.height * 0.5 - (index + 1) * 16, width: shown.width - 6, height: 15 };
+    drawTilePlate(ctx.scene, at, words, "note", dim);
+  });
+}
+
+export function schemeItem(scheme: SchemePanel): GroupItem {
+  const id = scheme.instanceId;
+  return {
+    id,
+    whole: (ctx, rect, shown) => paintScheme(ctx, rect, shown, scheme),
+    tile: (ctx, rect) => paintSchemeTile(ctx, rect, scheme),
+    strip: (ctx, rect, shown) => {
+      paintStrip(ctx, rect, shown, { id, art: scheme.art, dark: false, usable: usableNow(ctx, id) }, (dim) =>
+        drawTilePicture(ctx, rect, scheme, dim),
+      );
+      const said = schemePlates(scheme, { usable: false, locked: null, marks: [] })[0];
+      const words = scheme.target === null ? `${scheme.threat}` : `${scheme.threat}/${scheme.target}`;
+      const dim = tileDim(ctx.controller.selection, id);
+      if (said) {
+        const at = { x: shown.x + 2, y: rect.y + 4, width: shown.width - 4, height: 15 };
+        drawTilePlate(ctx.scene, at, said.short ?? said.words, said.tone, dim);
+      }
+      drawStatChip(ctx.scene, footOf(rect, shown), words, signal.caution.hex, dim, surface.inkOnHue.hex);
+    },
+  };
+}
+
+/** A scheme's whole card, or its tile where that says more. */
+export function paintScheme(ctx: BoardDrawContext, rect: Rect, shown: Rect, scheme: SchemePanel): void {
+  const card = rect.width / rect.height < 2;
+  if (card && rect.width >= SCHEME_READ && !saysMore(ctx, scheme)) return paintWholeScheme(ctx, rect, scheme, shown);
+  paintSchemeTile(ctx, rect, scheme);
+  if (!covered(rect, shown)) return;
+  const dim = tileDim(ctx.controller.selection, scheme.instanceId);
+  const meter = { ...footOf(rect, shown), y: rect.y + rect.height - 22, height: 18 };
+  drawThreatBarIn(ctx, meter, scheme, dim, "outline", TILE_BAR_EDGE);
+}
+
+export function attachmentItem(attachment: CharacterPanel["attachments"][number], host: InstanceId): GroupItem {
+  const id = attachment.instanceId;
+  return {
+    id,
+    whole: (ctx, rect) => drawAttachedCard(ctx, rect, attachment, host),
+    tile: (ctx, rect) => drawAttachedCard(ctx, rect, attachment, host),
+    strip: (ctx, rect, shown) =>
+      drawCardStrip(ctx, rect, shown, id, attachment.art, attachment.exhausted === true, host),
+  };
+}
+
+export function playItem(panel: CharacterPanel, pays: PaymentSourceView | undefined): GroupItem {
+  const id = panel.instanceId;
+  const pay = (ctx: BoardDrawContext, at: Rect): void => {
+    if (!pays) return;
+    drawPayMark(ctx, at, pays, panel.hp === null ? 0 : PLATE + 3);
+    ctx.frame.paysInRow.add(pays.instanceId);
+  };
+  return {
+    id,
+    whole: (ctx, rect, shown) => {
+      drawCharacter(ctx, rect, { ...panel, counters: [] }, { shape: "card", exhaustTilt: true });
+      drawCounterBadges(ctx, covered(rect, shown) ? { ...rect, x: shown.x, width: shown.width } : rect, panel);
+      if (covered(rect, shown)) drawNumbers(ctx, rect, shown, { ...panel, stats: [] });
+      pay(ctx, shown);
+    },
+    tile: (ctx, rect) => {
+      drawPictureTile(ctx, rect, panel);
+      pay(ctx, rect);
+    },
+    strip: (ctx, rect, shown) => {
+      drawCardStrip(ctx, rect, shown, id, panel.art, panel.exhausted);
+      drawNumbers(ctx, rect, shown, { ...panel, stats: [] });
+      const count = panel.counters[0]?.count;
+      if (count !== undefined)
+        drawTilePlate(ctx.scene, { x: shown.x + 1, y: rect.y + 4, width: 16, height: 15 }, `${count}`, "ability");
+      pay(ctx, shown);
+    },
+  };
+}

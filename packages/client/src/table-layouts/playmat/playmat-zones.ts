@@ -3,7 +3,7 @@
  * `Playmat-tablet-tall`): the villain's mat above, the player's below, the hand between the buttons under them.
  */
 
-import { VILLAIN_OPEN_DOCK, VILLAIN_SHORT_TABLE_DOCK } from "../../view/loose-villain-panel-layout.js";
+import { VILLAIN_OPEN_DOCK } from "../../view/loose-villain-panel-layout.js";
 import {
   CARD_ASPECT,
   CHROME_HEIGHT,
@@ -14,6 +14,7 @@ import {
   type Rect,
 } from "../../view/layout.js";
 import { rectHull } from "../../view/rect-hull.js";
+import type { StackGroup } from "../../view/stack-state.js";
 import { overReplay } from "../over-replay.js";
 import type { PlacedZones, PlaceInput } from "../table-layout.js";
 import { PHONE, uprightRows, type UprightMetrics } from "./phone-zones.js";
@@ -42,12 +43,17 @@ const UPRIGHT_TABLET: UprightMetrics = {
   heroShare: 0.27,
   rows: [1.15, 1.05, 1.2, 1.1],
 };
-/** While a group is open the hand draws down, on a tablet held upright and one held sideways. */
-const OPEN_HAND = { upright: 128, sideways: 112, lifted: 24 } as const;
+/** While a group is open the hand draws down, on a tablet held upright. */
+const OPEN_HAND = 128;
 /** An opened group's row, its heading included: a share of the screen's height, and less for cards lying sideways. */
-const OPEN_ROW = { upright: 0.245, sideways: 0.3, lying: 0.76, min: 176, max: 300 } as const;
-/** The short tiles over an opened group on a sideways tablet. */
-const SHORT_ROW = { share: 0.17, min: 92, max: 124 } as const;
+const OPEN_ROW = { upright: 0.245, lying: 0.76, min: 176, max: 300 } as const;
+/**
+ * How the villain's mat shares its width out: the schemes' part of it at rest, and while one of its groups is fanned
+ * out where it lies. What is attached to the villain fans out in his own part, `beside` his card.
+ */
+const SHARES = { desktop: 0.44, tablet: 0.27, schemes: 0.66, enemies: 0.18, attached: 0.2, beside: 0.3 } as const;
+/** The villain's card beside a fanned out group. */
+const SMALL_VILLAIN = { height: 0.5, least: 118, share: 0.1 } as const;
 
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
@@ -55,6 +61,8 @@ const clamp = (value: number, min: number, max: number): number => Math.min(max,
 const COMPACT_ROW = { min: 72, max: 96 } as const;
 const NEUTRAL_AREA_FLOOR = 270;
 const ENEMIES_MIN_WIDTH = 48;
+/** Beside opened side schemes: two of the minions' tiles in a row, each with its numbers. */
+const TILE_PAIR = 128;
 /** The narrowest a spread prompt box sets four choices in one row beside Cancel (`view/prompt-box-layout.ts`). */
 const SPREAD_MIN_WIDTH = 720;
 /**
@@ -81,16 +89,13 @@ function widerHero(placed: PlacedZones, input: PlaceInput): PlacedZones {
   const scaled = Math.round(me.width * Math.min(HERO_GROWTH, scaleOf(input.options)));
   const width = Math.max(me.width, Math.min(scaled, cardWidth(me.height), most));
   const grown = width - me.width;
-  const { opened } = placed;
-  const beside = opened && opened.group !== "schemes" && opened.group !== "enemies";
   const zones = {
     ...placed.zones,
     me: { ...me, width },
     playArea: { ...playArea, x: playArea.x + grown, width: playArea.width - grown },
     ...(myPiles && myPiles.x === me.x ? { myPiles: { ...myPiles, width } } : {}),
   };
-  const moved = beside && { ...opened.rect, x: opened.rect.x + grown, width: opened.rect.width - grown };
-  return { ...placed, zones, ...(moved ? { opened: { group: opened.group, rect: moved } } : {}) };
+  return { ...placed, zones };
 }
 
 /**
@@ -113,13 +118,19 @@ const standardWidths =
     return widerHero({ ...placed, zones: { ...placed.zones, ...zones } }, input);
   };
 
+/** Which part of the villain's mat makes room for `group`; null for one of the player's, who fan out in their own area. */
+function outOn(group: StackGroup | undefined): "schemes" | "enemies" | "attached" | null {
+  if (group === "schemes" || group === "attached") return group;
+  return group === "enemies" || group?.startsWith("on:") ? "enemies" : null;
+}
+
 /** Whether this table may open a group out: a villain phase along its foot or grown over it leaves no room. */
 const opens = ({ villainFoot, villainBand }: PlaceInput["options"]): boolean =>
   (villainFoot ?? 0) === 0 && !villainBand?.tall;
 
 /**
- * The table held sideways or on a desktop: each mat one row of cards, the piles at its right end. A tablet's cards are
- * tiles, and a group opened out takes the foot of its own mat, under its neighbors as short ones.
+ * The table held sideways or on a desktop: each mat one row of cards, the piles at its right end. A group that is out
+ * takes most of its own mat's width; the mats themselves never change size.
  */
 const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
   const { edge, between, pad, gap } = formFactor === "desktop" ? WIDE : TABLET;
@@ -128,9 +139,8 @@ const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
   const bottom = area.y + area.height;
   const baseHand = Math.min(area.height > 1100 ? 320 : 180, Math.max(136, Math.round(area.height * 0.18)));
   const tablet = formFactor === "tabletLandscape";
-  const open = tablet && opens(options) ? (options.openGroup ?? null) : null;
-  const fullHand = scaledHand(baseHand, scale, area.height, 0.3);
-  const handHeight = open ? Math.min(fullHand, OPEN_HAND.sideways) : fullHand;
+  const open = opens(options) ? outOn(options.openGroup?.group) : null;
+  const handHeight = scaledHand(baseHand, scale, area.height, 0.3);
 
   // The buttons stand either side of the hand, so a wide table gives them more.
   const sideWidth = Math.round(Math.min(400, area.width * 0.28));
@@ -149,9 +159,7 @@ const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
   const windowTop = chrome.y + chrome.height;
   const tableWindow: Rect = { x: area.x, y: windowTop, width: area.width, height: hand.y - windowTop };
   const top = windowTop + between / 2;
-  // A card the keyboard holds up out of the drawn-down hand stays clear of the opened row.
-  const underHand = open ? Math.min(baseHand, OPEN_HAND.sideways + OPEN_HAND.lifted) : baseHand;
-  const tableHeight = Math.round((bottom - underHand - top - between / 2) * scale);
+  const tableHeight = Math.round((bottom - baseHand - top - between / 2) * scale);
 
   // A tall docked villain phase leaves the player's mat one row of thumbnails, as it does any table.
   const grow = options.villainBand?.tall ? Math.min(1, Math.max(0, options.villainBand.grow ?? 1)) : 0;
@@ -160,45 +168,38 @@ const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
     Math.round((tableHeight - between) / 2),
     options.neutralArea ? Math.min(NEUTRAL_AREA_FLOOR, Math.round(tableHeight * 0.6)) : 0,
   );
-  // An opened group: its row, under a short one for its mat's other cards. The other mat takes what is left.
-  const short = clamp(Math.round(tableHeight * SHORT_ROW.share), SHORT_ROW.min, SHORT_ROW.max);
-  const villainsOpen = open?.group === "schemes" || open?.group === "enemies";
-  const openRow = open
-    ? Math.round(
-        clamp(viewport.height * OPEN_ROW.sideways, OPEN_ROW.min, OPEN_ROW.max) * (open.sideways ? OPEN_ROW.lying : 1),
-      )
-    : 0;
-  const openMat = pad * 2 + short + gap / 2 + openRow;
-  const closed = Math.round(usual + (tableHeight - compactHeight - between - usual) * grow);
-  const villainMat = !open ? closed : villainsOpen ? openMat : tableHeight - openMat - between;
+  const villainMat = Math.round(usual + (tableHeight - compactHeight - between - usual) * grow);
   const heroMat = tableHeight - villainMat - between;
   const compact = grow >= 0.5;
 
   const left = area.x + edge + pad;
   const right = area.x + area.width - edge - pad;
   const matRow = { y: top + pad, height: villainMat - pad * 2 };
-  const villainRow = villainsOpen ? { ...matRow, height: short } : matRow;
   const pilesWidth = Math.min(cardWidth((matRow.height - 12) / 2), Math.max(36, Math.round((right - left) * 0.09)));
   const encounter: Rect = { x: right - pilesWidth, ...matRow, width: pilesWidth };
-  // Over a villain phase along the foot, the room beside the villain is the minions': more of it as the phase slides in.
-  const besideVillain = Math.round(90 * (1 - Math.min(1, (options.villainFoot ?? 0) / VILLAIN_SHORT_TABLE_DOCK)));
-  const shownWidth = villainsOpen ? Math.round(short * 1.25) : cardWidth(villainRow.height) + besideVillain;
-  // A tablet leaves the minions more of the row: they are the ones that crowd it.
-  const villainWidth = Math.min(shownWidth, Math.round((right - left) * (tablet ? 0.18 : 0.24)));
+  const inner = right - left;
+  const wide = cardWidth(matRow.height);
+  const small = Math.min(
+    matRow.height * SMALL_VILLAIN.height,
+    Math.max(SMALL_VILLAIN.least, inner * SMALL_VILLAIN.share),
+  );
+  const villainWidth = Math.round(
+    open === "attached"
+      ? Math.min(wide, inner * 0.18) + inner * SHARES.beside
+      : open
+        ? small
+        : Math.min(wide, inner * (tablet ? 0.18 : 0.24)),
+  );
   // Between docked panels the schemes give way first, so the enemies keep a readable strip.
-  const threatRoom = encounter.x - left - villainWidth - gap * 3 - ENEMIES_MIN_WIDTH;
-  // Over an opened group the short row is shared by what stays in it: the main scheme alone beside the minions while
-  // the side schemes are out, and the schemes nearly all of it while the minions are.
-  const emptied = open?.group === "enemies" && open.alone;
-  const threatShare = !villainsOpen ? (tablet ? 0.36 : 0.42) : open?.group === "schemes" ? 0.34 : emptied ? 1 : 0.56;
+  const threatRoom = encounter.x - left - villainWidth - gap * 3 - (open === "schemes" ? TILE_PAIR : ENEMIES_MIN_WIDTH);
   const threat: Rect = {
     x: left,
-    ...villainRow,
-    width: Math.min(threatRoom, Math.round((right - left) * threatShare)),
+    ...matRow,
+    width: Math.min(threatRoom, Math.round(inner * SHARES[open ?? (tablet ? "tablet" : "desktop")])),
   };
-  const villain: Rect = { x: threat.x + threat.width + gap, ...villainRow, width: villainWidth };
+  const villain: Rect = { x: threat.x + threat.width + gap, ...matRow, width: villainWidth };
   const enemiesX = villain.x + villain.width + gap;
-  const enemies: Rect = { x: enemiesX, ...villainRow, width: encounter.x - gap - enemiesX };
+  const enemies: Rect = { x: enemiesX, ...matRow, width: encounter.x - gap - enemiesX };
 
   const heroPad = compact ? 4 : pad;
   const heroRow = { y: top + villainMat + between + heroPad, height: heroMat - heroPad * 2 };
@@ -206,23 +207,15 @@ const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
   const teamWidth = Math.round(Math.min((options.playerCount - 1) * 70, (right - left) * 0.2));
   const matRight = right - (options.reviewHandle ?? 0) - (teamWidth > 0 ? teamWidth + pad + between : 0);
   const team: Rect | null = teamWidth > 0 ? { x: matRight + pad + between, ...heroRow, width: teamWidth + pad } : null;
-  // A mat grown for an opened group grows the group, not the hero beside it.
-  const heroOpen = open !== null && !villainsOpen;
   const me: Rect = {
     x: left,
     ...heroRow,
-    width: Math.round(Math.min(compact ? 200 : cardWidth(heroRow.height), (matRight - left) * (heroOpen ? 0.19 : 0.3))),
+    width: Math.round(Math.min(compact ? 200 : cardWidth(heroRow.height), (matRight - left) * 0.3)),
   };
   const myPiles: Rect | null = compact ? null : { x: matRight - pilesWidth, ...heroRow, width: pilesWidth };
   const playX = me.x + me.width + gap;
   const playWidth = (myPiles ? myPiles.x - gap : matRight) - playX;
-  const playArea: Rect = { x: playX, ...heroRow, width: playWidth, ...(heroOpen ? { height: short } : {}) };
-  const under = ({ y }: { readonly y: number }): number => y + short + gap / 2;
-  const opened: Rect | null = !open
-    ? null
-    : villainsOpen
-      ? { x: left, y: under(villainRow), width: encounter.x - gap - left, height: openRow }
-      : { x: playX, y: under(heroRow), width: playWidth, height: openRow };
+  const playArea: Rect = { x: playX, ...heroRow, width: playWidth };
 
   return {
     zones: { chrome, tabs: null, threat, villain, enemies, encounter, me, playArea, myPiles, team, hand, actionBar },
@@ -234,10 +227,7 @@ const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
     // than that holds spreads over the hand, never up over the cards in play. A replay never asks.
     ...(options.replay || options.replayBar ? {} : { prompt: { ...actionBar, reach } }),
     ...(compact ? { compactPlayerRow: true } : {}),
-    ...(tablet ? { pictureTiles: true } : {}),
-    ...(tablet && opens(options) ? { opensGroups: true } : {}),
-    ...(villainsOpen ? { schemesAcross: true } : {}),
-    ...(open && opened ? { opened: { group: open.group, rect: opened } } : {}),
+    cardGroups: { opens: opens(options) },
   };
 });
 
@@ -258,7 +248,7 @@ const tallRows = ({ formFactor, area, viewport, options }: PlaceInput): PlacedZo
   const baseHand = Math.min(260, Math.max(150, Math.round(area.height * 0.17)));
   const open = opens(options) ? (options.openGroup ?? null) : null;
   const fullHand = scaledHand(baseHand, scale, area.height, 0.3);
-  const handHeight = open ? Math.min(fullHand, OPEN_HAND.upright) : fullHand;
+  const handHeight = open ? Math.min(fullHand, OPEN_HAND) : fullHand;
   const basicsWidth = Math.round(area.width * 0.55);
   const basics: Rect = { x: area.x, y: bottom - barHeight, width: basicsWidth, height: barHeight };
   const actionBar: Rect = { ...basics, x: area.x + basicsWidth, width: area.width - basicsWidth };
@@ -267,7 +257,7 @@ const tallRows = ({ formFactor, area, viewport, options }: PlaceInput): PlacedZo
   const windowTop = chrome.y + chrome.height + (options.replayBar ?? 0);
   const tableWindow: Rect = { x: area.x, y: windowTop, width: area.width, height: hand.y - windowTop };
   const top = windowTop + between / 2;
-  const underHand = open ? Math.min(baseHand, OPEN_HAND.upright) : baseHand;
+  const underHand = open ? Math.min(baseHand, OPEN_HAND) : baseHand;
   const fits = Math.round((actionBar.y - underHand - top - between / 2) * scale);
   // The short dock, opened or not, leaves the whole table on screen; only a fully grown one makes it scroll.
   const tableHeight = (options.villainFoot ?? 0) > VILLAIN_OPEN_DOCK ? Math.max(DOCKED_TABLE_FLOOR, fits) : fits;

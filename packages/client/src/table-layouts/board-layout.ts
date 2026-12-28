@@ -116,6 +116,7 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
         }
       : {}),
     ...(placed.playSheet && !panelOpen ? { playSheet: placed.playSheet } : {}),
+    ...(placed.cardGroups && !panelOpen ? { cardGroups: placed.cardGroups } : {}),
     ...(placed.opensGroups && !panelOpen ? { opensGroups: true } : {}),
     ...(placed.opened && !panelOpen ? { opened: placed.opened } : {}),
     ...(placed.minions && !panelOpen ? { minions: placed.minions } : {}),

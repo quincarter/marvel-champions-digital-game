@@ -1,0 +1,219 @@
+/**
+ * The cards of a table moving at once as a group fans out, folds, or turns to another card
+ * (`view/stack-state.ts`). The table is drawn with every card where it ends up; what a card was drawn with then starts
+ * from where the card lay and is moved, sized and turned frame by frame, never redrawn.
+ */
+
+import type Phaser from "phaser";
+import { markRenderDirty } from "../../../ui/idle-render.js";
+import type { CardLook } from "../../../view/card-group.js";
+import type { Rect } from "../../../view/layout.js";
+import { lerp } from "../../../view/motion-math.js";
+import { FAN_MS } from "../../../view/stack-fan.js";
+import type { StackState } from "../../../view/stack-state.js";
+import { swipeEase, windowAt } from "../../../view/stack-slide.js";
+import { slideKeyOf } from "../slide-tag.js";
+
+/** Where a card lies: the whole card, also of one that shows only a strip, and how it leans. */
+export interface Pose {
+  readonly rect: Rect;
+  readonly angle: number;
+}
+
+/** A look a card loses as it moves is gone after this much of the time. */
+const GHOST_SHARE = 0.65;
+
+type Movable = Phaser.GameObjects.GameObject & {
+  x: number;
+  y: number;
+  scaleX: number;
+  scaleY: number;
+  angle: number;
+  visible: boolean;
+  mask?: unknown;
+  setVisible(visible: boolean): unknown;
+};
+
+interface Moved {
+  readonly object: Movable;
+  readonly x: number;
+  readonly y: number;
+  readonly scaleX: number;
+  readonly scaleY: number;
+  readonly angle: number;
+  readonly from: Pose;
+  readonly to: Pose;
+}
+
+const same = (a: Pose, b: Pose): boolean =>
+  Math.abs(a.rect.x - b.rect.x) < 0.5 &&
+  Math.abs(a.rect.y - b.rect.y) < 0.5 &&
+  Math.abs(a.rect.width - b.rect.width) < 0.5 &&
+  Math.abs(a.rect.height - b.rect.height) < 0.5 &&
+  a.angle === b.angle;
+
+const between = (from: Pose, to: Pose, share: number): Pose => ({
+  rect: windowAt(from.rect, to.rect, share),
+  angle: lerp(from.angle, to.angle, share),
+});
+
+const motions = new WeakMap<StackState, GroupMotion>();
+
+/** The motion of the table whose stacks these are. */
+export function groupMotionOf(stacks: StackState): GroupMotion {
+  let motion = motions.get(stacks);
+  if (!motion) motions.set(stacks, (motion = new GroupMotion()));
+  return motion;
+}
+
+export class GroupMotion {
+  /** How each card was last drawn. */
+  readonly #looks = new Map<string, CardLook>();
+  /** This draw's cards that were given in themselves, with their boxes. */
+  readonly #given = new Map<string, { readonly pose: Pose; readonly box: Movable | null }>();
+  #ghosts: Phaser.GameObjects.Container[] = [];
+  #poses = new Map<string, Pose>();
+  #from = new Map<string, Pose>();
+  #moved: Moved[] = [];
+  #marks: Movable[] = [];
+  #startedAt: number | null = null;
+  #version = 0;
+  #stop: (() => void) | null = null;
+
+  #share(): number {
+    return this.#startedAt === null ? 1 : swipeEase((performance.now() - this.#startedAt) / FAN_MS);
+  }
+
+  /** The table is about to be drawn: what was moving goes with its drawing. */
+  drawing(): void {
+    this.#given.clear();
+    this.#ghosts = [];
+    this.#moved = [];
+    this.#marks = [];
+  }
+
+  /** Takes note of how a card is drawn; gives back how it was before. */
+  looks(key: string, look: CardLook): CardLook | undefined {
+    const was = this.#looks.get(key);
+    this.#looks.set(key, look);
+    return was;
+  }
+
+  /** Whether the draw under way will set the cards moving. */
+  willMove(version: number, still: boolean): boolean {
+    return !still && version !== this.#version && this.#poses.size > 0;
+  }
+
+  /** A card (or a heading) and the box all of it was drawn in; without a box, where it will be found as it comes out. */
+  put(key: string, pose: Pose, box: Phaser.GameObjects.Container | null, ghost?: Phaser.GameObjects.Container): void {
+    this.#given.set(key, { pose, box: box as Movable | null });
+    if (ghost) this.#ghosts.push(ghost);
+  }
+
+  /**
+   * The table has been drawn. What is tagged with a card's name (`slide-tag.ts`) and was not `put` moves by `rectOf`.
+   * `marks` lie over the cards where those end up, so they wait.
+   */
+  drawn(
+    scene: Phaser.Scene,
+    version: number,
+    rectOf: (key: string) => Rect | undefined,
+    marks: readonly Phaser.GameObjects.GameObject[],
+    still: boolean,
+  ): void {
+    const share = this.#share();
+    const before = this.#poses;
+    const under = this.#from;
+    const starts = this.willMove(version, still);
+    const going = !starts && !still && share < 1;
+    this.#version = version;
+    const objects = new Map<string, Movable[]>();
+    this.#poses = new Map();
+    for (const [key, { pose, box }] of this.#given) {
+      this.#poses.set(key, pose);
+      if (box) objects.set(key, [box]);
+    }
+    for (const made of scene.children.list) {
+      const key = slideKeyOf(made);
+      if (!key || this.#given.has(key)) continue;
+      const rect = rectOf(key);
+      if (!rect) continue;
+      this.#poses.set(key, { rect, angle: 0 });
+      objects.set(key, [...(objects.get(key) ?? []), made as Movable]);
+    }
+    this.#from = new Map();
+    if (!starts && !going) return this.#end();
+    if (starts) this.#startedAt = performance.now();
+    for (const [key, to] of this.#poses) {
+      const last = before.get(key);
+      const start = under.get(key);
+      // Turned round on the way: from where the card is by now.
+      const from = going ? start : last && (start && share < 1 ? between(start, last, share) : last);
+      if (!from || (going && last && !same(last, to)) || same(from, to)) continue;
+      this.#from.set(key, from);
+      for (const object of objects.get(key) ?? []) {
+        if (object.mask) continue;
+        const { x, y, scaleX, scaleY, angle } = object;
+        this.#moved.push({ object, x, y, scaleX, scaleY, angle, from, to });
+      }
+    }
+    this.#marks = marks.map((mark) => mark as Movable).filter((mark) => mark.visible);
+    for (const mark of this.#marks) mark.setVisible?.(false);
+    this.#pose();
+    this.#run(scene);
+  }
+
+  #pose(): void {
+    const share = this.#share();
+    for (const { object, x, y, scaleX, scaleY, angle, from, to } of this.#moved) {
+      if (!object.scene) continue;
+      const at = between(from, to, share);
+      const scale = at.rect.height / to.rect.height;
+      const middle = (rect: Rect) => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
+      const [now, end] = [middle(at.rect), middle(to.rect)];
+      object.x = now.x + (x - end.x) * scale;
+      object.y = now.y + (y - end.y) * scale;
+      object.scaleX = scaleX * scale;
+      object.scaleY = scaleY * scale;
+      if (from.angle !== to.angle) object.angle = angle + at.angle - to.angle;
+    }
+    const passed = this.#startedAt === null ? 1 : (performance.now() - this.#startedAt) / FAN_MS;
+    for (const ghost of this.#ghosts) if (ghost.scene) ghost.setAlpha(Math.max(0, 1 - passed / GHOST_SHARE));
+  }
+
+  #run(scene: Phaser.Scene): void {
+    if (this.#stop) return;
+    const step = (): void => {
+      markRenderDirty();
+      if (this.#share() < 1) this.#pose();
+      else this.#end();
+    };
+    const stop = (): void => {
+      scene.events.off("update", step);
+      scene.events.off("shutdown", stop);
+      this.#stop = null;
+    };
+    this.#stop = stop;
+    scene.events.on("update", step);
+    scene.events.once("shutdown", stop);
+  }
+
+  /** Everything in place. */
+  #end(): void {
+    this.#startedAt = null;
+    this.#pose();
+    for (const mark of this.#marks) if (mark.scene) mark.setVisible?.(true);
+    this.#moved = [];
+    this.#marks = [];
+    this.#from.clear();
+    this.#stop?.();
+  }
+
+  /** The table lies some other way, or closes: nothing moves from there. */
+  reset(): void {
+    this.#end();
+    this.#given.clear();
+    this.#poses.clear();
+    this.#looks.clear();
+  }
+}

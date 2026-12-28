@@ -47,6 +47,10 @@ import { drawFormCards, drawPlayAreaSort, drawSeparateDecks, measureLabel } from
 import { drawAttachmentEdges } from "./attachment-edges.js";
 import { drawGroupTile, type TileStack } from "./group-tile.js";
 import { drawBarePile } from "./piles.js";
+import { gearPlaces } from "../../../view/card-group.js";
+import { drawCardGroup } from "./card-group.js";
+import { playItem } from "./group-items.js";
+import { slidesAs } from "../slide-tag.js";
 
 /** The name over a second deck's piles (`drawSeparateDecks`), and the room between two piles or fanned cards. */
 const DECK_HEADING = 14;
@@ -100,7 +104,9 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, model: Boar
     model.myPlayArea.length > 0 ? cards : [{ kind: "upgrade" as const, cards: [{ stack: null, attachments: 0 }] }];
   const room = drawSideColumn(ctx, rect, model, (x, width) => looseCardHeight(layoutIn(under(x, width), measured)));
   const inner = under(room.inner.x, room.inner.width);
-  const layout = layoutIn(inner, cards);
+  const laid = layoutIn(inner, cards);
+  const grouped = groupsPlayArea(ctx, laid);
+  const layout: LoosePlayAreaLayout = grouped ? { mode: "row", heads: [], lanes: [], tiles: [], end: null } : laid;
   drawHeaderLine(ctx, room.head, inner, model, layout);
   if (model.myPlayArea.length === 0) {
     ctx.playAreaShuffle.reset();
@@ -113,6 +119,17 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, model: Boar
     fitWrapped(hint, inner.width - 12, 3, typeRole.body.size);
     return;
   }
+  if (grouped) {
+    const top = LOOSE_PLAY_HEADER - 2;
+    drawGroupedPlayArea(ctx, { ...inner, y: inner.y + top, height: inner.height - top }, groups);
+    return;
+  }
+  for (const kind of PLAY_GROUPS)
+    ctx.stacks.lies(
+      kind,
+      groups.get(kind)!.map((panel) => panel.instanceId),
+      false,
+    );
   for (const head of layout.heads) drawHeading(ctx, head.rect, head.kind, groups.get(head.kind)!);
   // A step of the Sort order slides each card to its new place, in the row's own x before its scroll.
   const places = new Map<string, number>();
@@ -124,6 +141,43 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, model: Boar
     const panels = groups.get(tile.kind)!;
     const stacks: TileStack[] = tile.stacks.map((members) => stackOf(ctx, panels, members));
     drawGroupTile(ctx, tile.rect, tile.kind, t(GROUP_NAMES[tile.kind]), stacks);
+  }
+}
+
+/** Whether the cards lie as groups that fan out: one of them is out, or they cannot all lie whole. */
+function groupsPlayArea(ctx: BoardDrawContext, laid: LoosePlayAreaLayout): boolean {
+  if (!ctx.cardGroups) return false;
+  return isPlayGroup(ctx.stacks.opened) || laid.mode === "scroll" || laid.mode === "tiles";
+}
+
+const isPlayGroup = (group: string | null): boolean => (PLAY_GROUPS as readonly (string | null)[]).includes(group);
+
+/** The narrowest a card of yours is read at a glance. */
+const PLAY_READ = 76;
+
+function drawGroupedPlayArea(ctx: BoardDrawContext, area: Rect, groups: Groups): void {
+  ctx.playAreaShuffle.reset();
+  const paying = payingCards(ctx.controller.paymentView()?.tableSources ?? []);
+  const { opened } = ctx.stacks;
+  const held = PLAY_GROUPS.map((group) => ({ group, count: groups.get(group)!.length })).filter(
+    ({ count }) => count > 0,
+  );
+  const out = held.find(({ group }) => group === opened)?.group ?? null;
+  for (const { group, rect } of gearPlaces(area, held, out, ["ally", "support"])) {
+    const panels = groups.get(group)!;
+    drawCardGroup(
+      ctx,
+      panels.map((panel) => playItem(panel, paying.get(panel.instanceId))),
+      {
+        group,
+        area: rect,
+        aspect: CARD_ASPECT,
+        numbered: group === "ally",
+        readable: PLAY_READ,
+        heading: { words: `${t(GROUP_NAMES[group])} ${panels.length}`, beside: group !== out },
+        sheet: () => ctx.openPlaySheet?.(group),
+      },
+    );
   }
 }
 
@@ -292,6 +346,7 @@ function drawLane(
       const from = ctx.scene.children.list.length;
       drawStackBacks(rowCtx, at, stack);
       drawPlayCard(rowCtx, at, stack, entry, at.x - entry.slot.x, lane.landscape && entry.kind === "ally");
+      slidesAs(ctx.scene, from, stack.front.instanceId);
       const pays = paying.get(stack.front.instanceId);
       if (pays) {
         // Clear of the health strip along a character's foot.
@@ -523,7 +578,7 @@ function drawAllyTile(ctx: BoardDrawContext, tile: Rect, panel: CharacterPanel):
  * Counters as a small number badge inside the card's top right, one per kind: what the card (each card of a stack)
  * holds. The kind is named by the card's hover and Inspect. Under the status marks where the card has any.
  */
-function drawCounterBadges(ctx: BoardDrawContext, card: Rect, panel: CharacterPanel): void {
+export function drawCounterBadges(ctx: BoardDrawContext, card: Rect, panel: CharacterPanel): void {
   const { scene } = ctx;
   const dim = looseDimAlpha(ctx.controller.selection, panel.instanceId);
   const marked = panel.statuses.length > 0 || (panel.retaliate ?? 0) > 0;

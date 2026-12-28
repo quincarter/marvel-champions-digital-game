@@ -46,6 +46,8 @@ export interface PlacedZones {
   readonly prompt?: PromptRect;
   /** `BoardLayout.playSheet`: left out, the sheet covers your identity, play area and piles. */
   readonly playSheet?: Rect;
+  /** `BoardLayout.cardGroups`. */
+  readonly cardGroups?: BoardLayout["cardGroups"];
   /** `BoardLayout.opensGroups` and `.opened`. */
   readonly opensGroups?: boolean;
   readonly opened?: BoardLayout["opened"];

@@ -25,6 +25,8 @@
 
 import { cardsChangedBetween, cardsTouchedBy } from "../view/cards-touched.js";
 import { focusOnTop } from "../view/loose-play-stacks.js";
+import { lessMotion } from "./board/loose/card-group.js";
+import { groupMotionOf } from "./board/loose/group-motion.js";
 import { isHitSound } from "../view/motion-sounds.js";
 import { onlySent } from "../view/motion-picture-rules.js";
 import {
@@ -1114,6 +1116,7 @@ export class BoardScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#visit.abort();
       this.#stacks.reset();
+      groupMotionOf(this.#stacks).reset();
       setPeekTableDock(null);
       setTableLogLine(null);
       setPeekBarGrowth(0);
@@ -3091,6 +3094,7 @@ export class BoardScene extends Phaser.Scene {
     this.#viewHeldChange(hold);
     this.#swap.redrawn();
     this.#stacks.drawing();
+    groupMotionOf(this.#stacks).drawing();
     // The table's chrome says the phase the rail is on, not the one the engine has already reached.
     // Until a moving card hits, loose cards keep showing the table it set out from.
     const upTo: BoardModel = hold
@@ -3177,6 +3181,7 @@ export class BoardScene extends Phaser.Scene {
     // The phase's room is still partly taken while the table widens again.
     // An open log or mission card takes the side at once, and is never laid out for a panel on its way out.
     const room = dock ?? (this.#sidePanelOpen() ? null : (this.#dockSlide?.leaving ?? null));
+    this.#stacks.asks(this.#askedCards(), model.perspectiveId);
     const openGroup = openGroupOf(model, this.#stacks.opened);
     const layoutOptions: LayoutOptions = {
       ...restingLayoutOptions({ model, chromeExtra, storyRow, guideRail, cardScale }),
@@ -3201,6 +3206,8 @@ export class BoardScene extends Phaser.Scene {
       this.#tableScroll = this.#scrollUnderPanel;
       this.#scrollUnderPanel = null;
     }
+    // Too few cards left to fan out, or a villain phase in its place: it is folded, and stays so after.
+    if (atRest.cardGroups && (!openGroup || !atRest.cardGroups.opens)) this.#stacks.fold();
     const layout = scrollLayout(atRest, this.#tableScroll);
     this.#tableScroll = layout.scrollY;
     const scrolling = layout.maxScroll > 0;
@@ -3268,6 +3275,7 @@ export class BoardScene extends Phaser.Scene {
       stacks: this.#stacks,
       formFan: { open: this.#formFanOpen, t: this.#formFanT, setOpen: (open) => this.#setFormFan(open) },
       stepPlayAreaOrder: () => this.#stepPlayAreaOrder(),
+      ...(layout.cardGroups ? { cardGroups: layout.cardGroups } : {}),
       ...(layout.opensGroups ? { toggleGroup: (group: StackGroup) => this.#stacks.toggle(group) } : {}),
       ...(layout.opened ? { opened: layout.opened } : {}),
       ...(layout.minions ? { minions: layout.minions } : {}),
@@ -3646,6 +3654,16 @@ export class BoardScene extends Phaser.Scene {
       // The token draws above the table's panels, so it would sit on top of a sheet over the table: it waits under one.
       if (!sheetUp && !searchedPick) this.#drawFirstPlayerToken(model, layout);
     });
+    const groupMotion = groupMotionOf(this.#stacks);
+    if (layout.cardGroups)
+      groupMotion.drawn(
+        this,
+        this.#stacks.version,
+        (id) => this.#frame.hitRects.get(id as InstanceId),
+        this.#parts.get("marks") ?? [],
+        lessMotion(),
+      );
+    else groupMotion.reset();
     this.#revealTargets();
     // Turns the moves of a fresh state (if any landed) into travels, now that
     // this frame holds where every card ended up. A no-op on every other redraw.
@@ -4592,7 +4610,7 @@ export class BoardScene extends Phaser.Scene {
         // An Attack or Thwart pressed while its targets load is a mode too: Escape takes it back (#1365).
         else if (this.#controller.dropQueuedPress()) this.#draw();
         // Looking at a teammate's side (the team rail's View): back to the seat that acts.
-        else if ((this.#layout?.opened || this.#layout?.minions) && this.#stacks.close()) break;
+        else if (this.#groupOut() && this.#stacks.close()) break;
         else if (appSession().store.state.peekSeat !== null) appSession().store.endSeatPeek();
         else this.#openPause();
         break;
@@ -6488,6 +6506,21 @@ export class BoardScene extends Phaser.Scene {
     });
   }
 
+  /** A group of cards is out on the table, for Escape to fold. */
+  #groupOut(): boolean {
+    const { opened, minions, cardGroups } = this.#layout ?? {};
+    return opened !== undefined || ((!!minions || !!cardGroups) && this.#stacks.opened !== null);
+  }
+
+  /** The cards on the table the game asks to choose among, or null. */
+  #askedCards(): readonly InstanceId[] | null {
+    const { selection } = this.#controller;
+    if (this.#controller.readOnly) return null;
+    if (selection.kind === "targeting") return selection.action.targets.map((id) => id as InstanceId);
+    if (this.#tableAsk) return this.#askedTargets();
+    return this.#controller.pickIds();
+  }
+
   /** What Esc / B does right now (`view/escape-meaning.ts`): back out of something, or open Pause. */
   #escapeMeaning(): "back" | "pause" {
     return escapeMeaning({
@@ -6499,7 +6532,7 @@ export class BoardScene extends Phaser.Scene {
         (this.#tip?.escapeActs() ?? false),
       selectionIdle: this.#controller.selection.kind === "idle" && !this.#controller.hasQueuedPress(),
       seatPeek: appSession().store.state.peekSeat !== null,
-      groupOpen: this.#layout?.opened !== undefined || (!!this.#layout?.minions && this.#stacks.opened !== null),
+      groupOpen: this.#groupOut(),
     });
   }
 

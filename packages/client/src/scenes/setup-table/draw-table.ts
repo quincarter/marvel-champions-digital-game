@@ -251,6 +251,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
     playAreaScroll: tools.playAreaScroll,
     environmentScroll: tools.environmentScroll,
     stacks: new StackState(() => {}),
+    ...(layout.cardGroups ? { cardGroups: { opens: false } } : {}),
     formFan: { open: false, t: 0, setOpen: () => {} },
     stepPlayAreaOrder: () => {},
     playAreaShuffle: tools.playAreaShuffle,

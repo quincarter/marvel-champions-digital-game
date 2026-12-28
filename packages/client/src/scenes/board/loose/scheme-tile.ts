@@ -130,7 +130,7 @@ interface BarEdge {
 }
 export const INK_EDGE: BarEdge = { color: surface.ink.hex, width: 3 };
 /** The line round a picture tile's bar, which says that an empty one is a bar and not a black band over the art. */
-const TILE_BAR_EDGE: BarEdge = { color: signal.caution.hex, width: 1.5 };
+export const TILE_BAR_EDGE: BarEdge = { color: signal.caution.hex, width: 1.5 };
 
 /** The threat bar at the foot of `rect`, with its count in the Threat bar setting's style, sliding on a change. */
 export const drawThreatBar = (
@@ -431,6 +431,15 @@ export function paintWholeScheme(ctx: BoardDrawContext, rect: Rect, scheme: Sche
   drawThreatBarIn(ctx, meter, scheme, dim, "outline", TILE_BAR_EDGE);
   ctx.makeTapTarget(rect, id, () => controller.onCharacterTap(id));
 }
+
+/** Something lies on or under `scheme` that its printed card does not show. */
+export const saysMore = (ctx: BoardDrawContext, scheme: SchemePanel): boolean =>
+  scheme.attachments.length > 0 ||
+  scheme.tuckedCount > 0 ||
+  scheme.counters.length > 0 ||
+  (scheme.areaNotes ?? []).length > 0 ||
+  (ctx.tableMarks?.captives.get(scheme.instanceId) ?? []).length > 0 ||
+  (ctx.tableMarks?.byCard.get(scheme.instanceId) ?? []).length > 0;
 
 /** A scheme too small for lines of words: its art, icons on plates, its name and its threat. */
 function drawSmallScheme(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel): void {

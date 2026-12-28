@@ -15,7 +15,7 @@ import { copyStackKey } from "../../../../view/loose-play-stacks.js";
 import { lerp } from "../../../../view/motion-math.js";
 import { playGroupFor } from "../../../../view/play-sheet-cards.js";
 import { PLAY_GROUPS, type PlayGroup } from "../../../../view/play-sheet.js";
-import type { StackGroup } from "../../../../view/stack-state.js";
+
 import { ringDiameterFor } from "../../../../view/team-up-layout.js";
 import { TEAM_UP_BLURB_SHORT } from "../../../../view/team-up-model.js";
 import {
@@ -125,7 +125,7 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   ctx.frame.playAreaHeader.right = rect.x + rect.width;
   const tabs = new Map<string, string>();
   const allies = stacks.get("ally")!;
-  const opened = ctx.opened?.group;
+  const opened = PLAY_GROUPS.find((kind) => kind === ctx.opened?.group);
   const kinds = PLAY_GROUPS.filter((kind) => kind !== "ally" && kind !== opened && stacks.get(kind)!.length > 0);
   const others = kinds.flatMap((kind) => stacks.get(kind)!);
   // A hero who is a whole side of the table leaves the area to the cards.
@@ -173,7 +173,7 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
 }
 
 /** Every card of the opened group whole, copies too. */
-function drawOpenedCards(ctx: BoardDrawContext, model: BoardModel, group: StackGroup): void {
+function drawOpenedCards(ctx: BoardDrawContext, model: BoardModel, group: PlayGroup): void {
   const cards = model.myPlayArea.filter((panel) => playGroupFor(panel.cardType, panel.hp) === group);
   drawOpened(ctx, group, cards.map(wholeCard), CARD_ASPECT);
 }

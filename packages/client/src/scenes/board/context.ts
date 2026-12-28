@@ -348,6 +348,8 @@ export interface BoardDrawContext {
   readonly playAreaScroll: PlayAreaScroll;
   /** The phone's environment strip, when it scrolls sideways (issue #1310); kept across draws like the play area's. */
   readonly environmentScroll: PlayAreaScroll;
+  /** `BoardLayout.cardGroups`. */
+  readonly cardGroups?: BoardLayout["cardGroups"];
   /** Which card is in front of each stack of a loose-cards table; kept across draws. */
   readonly stacks: StackState;
   /** Whether the form cards beside the play area are fanned out, and how far the animation has got (issue #308). */

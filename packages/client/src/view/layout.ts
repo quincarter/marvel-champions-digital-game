@@ -279,6 +279,11 @@ export interface BoardLayout {
    * Absent: from their identity, play area and piles down to the foot of the screen.
    */
   readonly playSheet?: Rect;
+  /**
+   * A crowded group of cards is a stack that fans out where it lies (`view/card-group.ts`), and its mat's other zones
+   * make room; absent, as the layout's drawers have it. `opens` is false while a villain phase takes that room.
+   */
+  readonly cardGroups?: { readonly opens: boolean };
   /** A pressed stack opens out into a row of its own; absent, it opens the sheet. */
   readonly opensGroups?: boolean;
   /** Where the opened group's heading and cards lie. Its other cards' zones have made room. */
@@ -305,7 +310,7 @@ export const promptRowHeight = (actions: number): number =>
   actions > 2 ? PROMPT_ROW_HEIGHT_STACKED : PROMPT_ROW_HEIGHT;
 
 export interface LayoutOptions {
-  /** The group the player opened out, which a layout with room for it gives a row of its own (`BoardLayout.opened`). */
+  /** The group that is out, which a layout gives a row of its own (`BoardLayout.opened`) or the room to fan out in. */
   readonly openGroup?: OpenGroup;
   /** `Settings.minionLayout`, for a layout that offers it (`BoardLayout.minions`). */
   readonly minionLayout?: MinionLayout;

@@ -6,7 +6,7 @@
 
 import type { BoardModel } from "./board-model.js";
 import { playGroupFor } from "./play-sheet-cards.js";
-import type { StackGroup } from "./stack-state.js";
+import { hostOfGroup, type StackGroup } from "./stack-state.js";
 
 export interface OpenGroup {
   readonly group: StackGroup;
@@ -19,6 +19,11 @@ export interface OpenGroup {
 /** `group` as the layout is asked for it, or null once it is too small to open. */
 export function openGroupOf(model: BoardModel, group: StackGroup | null): OpenGroup | null {
   if (group === null) return null;
+  const host = hostOfGroup(group);
+  if (host !== null || group === "attached") {
+    const holder = host === null ? model.villain : model.minions.find((minion) => minion.instanceId === host);
+    return holder && holder.attachments.length > 0 ? { group, alone: false, sideways: false } : null;
+  }
   if (group === "schemes") return model.sideSchemes.length < 2 ? null : { group, alone: false, sideways: true };
   if (group === "enemies") {
     const others = model.villains.filter((one) => one.panel.instanceId !== model.villain?.instanceId);
