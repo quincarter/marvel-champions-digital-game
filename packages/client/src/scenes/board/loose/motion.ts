@@ -36,9 +36,15 @@ import { formCardGroupIds } from "../../../view/form-cards.js";
 import { t } from "../../../i18n/translate.js";
 import { faceOf, type BoardModel } from "../../../view/board-model.js";
 import { focusKey } from "../selection.js";
-import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
+import { CARD_ASPECT, type FormFactor, type Rect } from "../../../view/layout.js";
+import { aimAt, EVENT_RISE_MS, spendPose, throwPose, type EventThrow } from "../../../view/loose-throw.js";
+import { numberPop } from "../../../view/number-pop.js";
+import { LUNGE_TIMES, lungePose, type LungeKind } from "../../../view/loose-lunge.js";
+import { isPhoneBar } from "../../../view/loose-online.js";
 import {
   campaignStepPlan,
+  HAND_CLOSE_MS,
+  handLandsAt,
   pileLandsAt,
   planLooseMotion,
   stillPlan,
@@ -50,7 +56,7 @@ import {
 } from "../../../view/loose-motion.js";
 import type { Place } from "../../../view/loose-motion-special.js";
 import { MotionClock } from "../../../view/motion-clock.js";
-import { clampedProgress, lerp } from "../../../view/motion-math.js";
+import { clampedProgress, cubicBezier, lerp } from "../../../view/motion-math.js";
 import { fitsPictures } from "../../../view/motion-picture-rules.js";
 import { handArrivalsFrom } from "../../../view/travel.js";
 import { holdRenderCheck } from "../../../ui/idle-render.js";
@@ -62,6 +68,7 @@ import { isHitSound, NOTHING_OPEN, shareSounds, type MotionCue, type OpenSounds 
 import type { SoundEffect } from "../../../view/sound-effects.js";
 import { MotionPictures, type PileUntil } from "./motion-picture.js";
 import { drawSpecial, type CardLook, type SpecialDraw } from "./motion-special.js";
+import { struckFlash, struckFlashAlpha, struckShakeX } from "./struck.js";
 
 /** What the Board last drew, as a command lands on it. */
 export interface LooseLanding {
@@ -81,8 +88,11 @@ const CONTEXT_EVENTS = ["losewebgl", "restorewebgl"] as const;
  * shows, so the one long frame does not read as a press that did nothing.
  */
 const BUILD_AFTER_MS = 120;
-/** A lunge's card draws back this long before its hit (`#lunge`): the new table is built by then, whatever the store. */
-const WIND_UP_MS = 520;
+/**
+ * How long before its hit a lunge's card is about to set off (`#lunge`): the new table is built by then, whatever the
+ * store. A thwart leans sooner than an attack.
+ */
+const WIND_UP_MS = { damage: 520, threat: 625 };
 /** The smallest a moving card is drawn, for a source that is only a tag or an edge. */
 const MIN_CARD_H = 96;
 
@@ -104,6 +114,7 @@ function cardFacts(game: GameState, before: GameState | null, id: InstanceId): M
   return { role: "other", playerId };
 }
 
+const HAND_CLOSE = cubicBezier(0.3, 0.8, 0.3, 1);
 const centerOf = (rect: Rect): Point => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
 const between = (a: Point, b: Point, t: number): Point => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) });
 const easeOut = (t: number): number => 1 - (1 - t) ** 2;
@@ -148,6 +159,10 @@ export class LooseMotion {
   #unhold: (() => void) | null = null;
   #landing: LooseLanding | null = null;
   #game: GameState | null = null;
+  /** Where the fanned hand's cards lay as this plan landed, for the slide that closes it up. */
+  #stood: BoardFrame["handTurns"] = new Map();
+  /** The tilt each moving card had in the fanned hand. */
+  #leans = new Map<InstanceId, number>();
   /** Where each card and pile was last drawn, kept for the ones the new table no longer has. */
   #rects = new Map<string, Rect>();
   #resolved = false;
@@ -171,6 +186,7 @@ export class LooseMotion {
   #step = false;
   /** The strip of the screen the table has, as the last draw laid it out. */
   #window: Rect | null = null;
+  #formFactor: FormFactor = "desktop";
   /** The seat whose table it landed on. */
   #seat: PlayerId | null = null;
   /** What this draw put up, each placed from the plan's clock. */
@@ -289,6 +305,21 @@ export class LooseMotion {
     for (const name of new Set(left.map((cue) => cue.name))) if (isHitSound(name)) this.#sound({ name, at: 0 });
   }
 
+  /**
+   * How long after the table lets go of the old one this card is hit: a second actor's target, or an ally's own damage
+   * once it is home. 0 with no number bursting on it.
+   */
+  struckDelay(id: InstanceId): number {
+    const plan = this.#plan;
+    const burst = plan?.acts.find((act) => act.kind === "burst" && act.tone === "damage" && act.target === id);
+    return burst?.kind === "burst" ? Math.max(0, burst.start - plan!.releaseAt) : 0;
+  }
+
+  /** True for a card this motion has taken out of the hand: its place there stays empty until it has landed. */
+  hidesInHand(id: InstanceId): boolean {
+    return this.#plan !== null && !this.#still && this.#plan.leftHand.has(id);
+  }
+
   /** Plans a fresh command's motion, ending whatever still played. `landing` null: nothing is to move. */
   land(events: readonly GameEvent[], game: GameState, landing: LooseLanding | null): LooseMotionPlan | null {
     // An event held up for its target carries on from there.
@@ -402,6 +433,8 @@ export class LooseMotion {
     this.#cued = 0;
     this.#muted = new Set();
     this.#rects.clear();
+    this.#leans.clear();
+    this.#stood = new Map(drawn.frame.handTurns);
     this.#remember(drawn.frame);
     this.#rememberWas(drawn.frame);
     this.#seat = drawn.model?.perspectiveId ?? null;
@@ -458,9 +491,8 @@ export class LooseMotion {
     }
     // A seat left mid-command (a look at a teammate ends) is not drawn again for the sake of holding its numbers.
     if (this.#released || !before || before.perspectiveId !== live.perspectiveId) return this.#withOldPiles(live);
-    const gone = this.#plan.leftHand;
-    // The first pile a card goes to has no place to fly to until it is drawn: see `#withOldPiles`.
-    return gone.size === 0 ? before : { ...before, hand: before.hand.filter((card) => !gone.has(card.instanceId)) };
+    // The cards on their way keep their places, left empty (`hidesInHand`).
+    return before;
   }
 
   /** A discard pile keeps its old top card and count until the card flying to it lands. */
@@ -648,7 +680,8 @@ export class LooseMotion {
     if (at <= 0) return false;
     // A dropped card strikes too soon for a build to come first: its blow is drawn, then the table is built under it.
     if (plan.acts.some((act) => act.kind === "lunge" && act.dropped)) return shown >= plan.releaseAt;
-    const latest = Math.max(1, plan.releaseAt - WIND_UP_MS);
+    const thwart = plan.acts.some((act) => act.kind === "lunge" && act.tone === "threat" && act.hit === plan.releaseAt);
+    const latest = Math.max(1, plan.releaseAt - WIND_UP_MS[thwart ? "threat" : "damage"]);
     return at >= latest || (at >= BUILD_AFTER_MS && !this.#storeSettling());
   }
 
@@ -713,6 +746,8 @@ export class LooseMotion {
           frame.focusRects.get(focusKey({ kind: "card", instanceId: id })) ??
           this.#tagOf(frame, id);
         if (rect) this.#rects.set(id, rect);
+        const lean = frame.handTurns.get(id)?.angle;
+        if (lean !== undefined) this.#leans.set(id, lean);
       }
     }
   }
@@ -766,10 +801,12 @@ export class LooseMotion {
   }
 
   /** Puts up this draw's copy of what is moving. Called at the end of every Board draw. */
-  render(frame: BoardFrame, window?: Rect): void {
+  render(frame: BoardFrame, window?: Rect, formFactor: FormFactor = "desktop"): void {
     this.#window = window ?? null;
+    this.#formFactor = formFactor;
     this.#clearDrawn();
     this.#dropStale();
+    this.#closeHand(frame);
     this.#table = [...(this.#scene.children?.list ?? [])];
     this.#cleanDraw = this.clean();
     this.#frame = frame;
@@ -794,6 +831,43 @@ export class LooseMotion {
       return;
     }
     this.#arrange(frame, this.#window);
+  }
+
+  /**
+   * The hand just drawn without the cards that left it holds its old places until they have landed, then slides
+   * together. A tween on each card, so over pictures of the table (`motion-picture.ts`) the hand is drawn live and
+   * waits for the hit with the rest.
+   */
+  #closeHand(frame: BoardFrame): void {
+    const plan = this.#plan;
+    if (!plan || this.#still || plan.leftHand.size === 0) return;
+    const lands = handLandsAt(plan.acts, plan.leftHand);
+    // Built ahead of the hit, the slide's wait is counted from the hit, where its tween is let go.
+    const from = Math.max(this.#clock.at, plan.releaseAt);
+    const done = Math.max(0, from - lands);
+    if (done >= HAND_CLOSE_MS) return;
+    for (const [id, box] of frame.handBoxes ?? []) {
+      const was = this.#stood.get(id);
+      const now = frame.handTurns.get(id);
+      if (!was || !now || plan.leftHand.has(id)) continue;
+      const dx = centerOf(was.rect).x - centerOf(now.rect).x;
+      const dy = centerOf(was.rect).y - centerOf(now.rect).y;
+      const turn = was.angle - now.angle;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(turn) < 0.5) continue;
+      const rest = { x: box.x, y: box.y, angle: box.angle };
+      const place = (share: number): void => {
+        const left = 1 - HAND_CLOSE(share);
+        box.setPosition(rest.x + dx * left, rest.y + dy * left).setAngle(rest.angle + turn * left);
+      };
+      place(done / HAND_CLOSE_MS);
+      this.#scene.tweens.add({
+        targets: box,
+        closed: { from: done / HAND_CLOSE_MS, to: 1 },
+        duration: HAND_CLOSE_MS - done,
+        delay: Math.max(0, lands - from),
+        onUpdate: (_tween: unknown, _target: unknown, _key: unknown, share: number) => place(share),
+      });
+    }
   }
 
   /** Sets out the moving cards by `frame`, the table they are over. */
@@ -944,11 +1018,14 @@ export class LooseMotion {
       const pile = this.#pile(act.playerId);
       if (!from) return;
       const card = this.#card(act.card, from);
-      const to = pile ? centerOf(pile) : { x: from.x + from.width / 2, y: this.#scene.scale.gameSize.height + 80 };
+      const to = pile
+        ? { ...centerOf(pile), scale: pile.height / from.height }
+        : { x: from.x + from.width / 2, y: this.#scene.scale.gameSize.height + 80, scale: 0.6 };
+      const hand = { ...centerOf(from), scale: 1, angle: this.#leans.get(act.card) ?? 0 };
+      const phone = isPhoneBar(this.#formFactor);
       this.#placers.push((now) => {
-        const t = easeBoth(span(now, act.start, act.end));
-        const p = between(centerOf(from), to, t);
-        card.setPosition(p.x, p.y).setScale(lerp(1, pile ? pile.height / from.height : 0.6, t));
+        const pose = spendPose(now - act.start, hand, to, phone);
+        card.setPosition(pose.x, pose.y).setScale(pose.scale).setAngle(pose.angle);
         card.setVisible(now < act.end);
       });
       return;
@@ -960,7 +1037,16 @@ export class LooseMotion {
       const card = this.#card(act.card, from);
       const pile = this.#pile(act.victory ? "victory" : act.playerId);
       const rest = centerOf(from);
+      // Beaten by a blow of this command, it takes it here: the table has already let go of it.
+      const blow = this.#plan!.acts.find(
+        (each) => each.kind === "burst" && each.tone === "damage" && each.target === act.card,
+      );
+      const flash = !still && blow?.kind === "burst" ? this.#add(struckFlash(this.#scene, from).setDepth(911)) : null;
+      const phone = isPhoneBar(this.#formFactor);
       this.#placers.push((now) => {
+        const struck = blow?.kind === "burst" ? now - blow.start : -1;
+        const shake = still ? 0 : struckShakeX(struck, phone);
+        flash?.setX(shake).setAlpha(card.visible ? struckFlashAlpha(struck) : 0);
         slot.setVisible(!still && !this.#released && now >= act.lift);
         card.setVisible(now >= act.start && now < act.end);
         if (still) return void card.setPosition(rest.x, rest.y).setAlpha(1 - span(now, act.start, act.end));
@@ -970,7 +1056,7 @@ export class LooseMotion {
         const up = between(rest, lifted, rise);
         const p = between(up, pile ? centerOf(pile) : { x: rest.x, y: rest.y + from.height }, drop);
         const landed = pile ? Math.min(1, pile.height / from.height) : 0.5;
-        card.setPosition(p.x, p.y).setScale(lerp(lerp(1, 1.1, rise), landed, drop));
+        card.setPosition(p.x + shake, p.y).setScale(lerp(lerp(1, 1.1, rise), landed, drop));
         card.setAngle(lerp(0, -8, rise) * (1 - drop));
         card.setAlpha(pile ? 1 : 1 - drop);
       });
@@ -982,9 +1068,13 @@ export class LooseMotion {
   #throw(act: Extract<MotionAct, { kind: "throw" }>, source: Rect | null): void {
     const { width, height } = this.#scene.scale.gameSize;
     const tall = Math.round(Math.max(150, Math.min(300, height * 0.32, (width * 0.4) / CARD_ASPECT)));
+    // A played event is held lower than a card only being shown: just over the hand on a desktop.
+    const played = act.from === "hand" && (act.target !== null || act.pile === null);
+    const phone = this.#formFactor === "phone";
+    const middle = !played ? 0.46 : this.#formFactor === "desktop" ? 0.72 : phone ? 0.565 : 0.46;
     const up: Rect = {
       x: width / 2 - (tall * CARD_ASPECT) / 2,
-      y: height * 0.46 - tall / 2,
+      y: height * middle - tall / 2,
       width: tall * CARD_ASPECT,
       height: tall,
     };
@@ -993,8 +1083,35 @@ export class LooseMotion {
     const fromScale = Math.max(MIN_CARD_H, from.height) / tall;
     const goal = act.target ? this.#rects.get(act.target) : act.pile ? (this.#pile(act.pile) ?? undefined) : undefined;
     const goalScale = goal ? Math.max(MIN_CARD_H * 0.8, Math.min(goal.height, tall)) / tall : 1;
+    if (act.from === "hand" && act.target && goal) {
+      const pile = act.pile === null ? null : this.#pile(act.pile);
+      const event: EventThrow = {
+        start: act.start,
+        hit: act.hit,
+        held: act.held,
+        from: { ...centerOf(from), scale: fromScale, angle: this.#leans.get(act.card) ?? 0 },
+        up: centerOf(up),
+        goal: { ...centerOf(goal), scale: goalScale },
+        pile: pile ? { ...centerOf(pile), scale: Math.min(1, pile.height / tall) } : null,
+        phone: isPhoneBar(this.#formFactor),
+      };
+      const aim = this.#add(this.#scene.add.graphics().setDepth(905));
+      this.#placers.push((now) => {
+        const pose = throwPose(event, now);
+        card.setPosition(pose.x, pose.y).setScale(pose.scale).setAngle(pose.angle).setAlpha(pose.alpha);
+        card.setVisible(now >= act.start && now < act.end && pose.alpha > 0);
+        aim.clear();
+        const line = aimAt(event, now);
+        if (!line || line.to <= line.from) return;
+        const tail = between(event.up, event.goal, line.from);
+        this.#aim(aim, tail, between(event.up, event.goal, line.to), 1, TONE[act.tone]);
+      });
+      return;
+    }
+    // Held up for its target, it rises as a played event does.
+    const riseMs = played ? EVENT_RISE_MS : 420;
     this.#placers.push((now) => {
-      const rise = act.held ? 1 : easeBoth(span(now, act.start, act.start + 420));
+      const rise = act.held ? 1 : easeBoth(span(now, act.start, act.start + riseMs));
       const fly = goal ? easeIn(span(now, act.fly, act.hit)) : 0;
       const risen = between(centerOf(from), centerOf(up), rise);
       const p = goal ? between(risen, centerOf(goal), fly) : risen;
@@ -1032,11 +1149,13 @@ export class LooseMotion {
       : null;
     const card = flight ? null : make();
     const tucked = spot?.mode === "tucked";
-    const windAt = act.dropped ? act.start : act.hit - 520;
-    const goAt = act.dropped ? act.start + 165 : act.hit - 260;
+    const phone = isPhoneBar(this.#formFactor);
+    const kind: LungeKind = act.dropped ? "dropped" : act.tone === "threat" ? "thwart" : "attack";
+    const times = LUNGE_TIMES[kind];
+    // A tucked card slides out where another leans back, and slides under again once it is home: its own times.
+    const windAt = !tucked ? act.hit - times.lean - times.strike : act.dropped ? act.start : act.hit - 520;
+    const goAt = !tucked ? windAt + times.lean : act.dropped ? act.start + 165 : act.hit - 260;
     const backAt = act.hit + (act.dropped ? 130 : 180);
-    // A tucked card slides out where another draws back, and slides under again once it is home.
-    const back = tucked ? rest : between(rest, goal, -0.08);
     const struck = between(rest, goal, 0.8);
     const underAt = tucked ? lerp(backAt, act.end, 0.55) : act.end;
     this.#placers.push((now) => {
@@ -1047,42 +1166,49 @@ export class LooseMotion {
       if (!on) return void flight?.place(rest, 1, false);
       let p = rest;
       let scale = 1;
+      let angle = 0;
       let sliding = false;
-      if (tucked && now >= underAt) {
+      if (!tucked) {
+        ({ scale, angle, ...p } = lungePose(now - windAt, kind, rest, goal, phone));
+      } else if (now >= underAt) {
         p = slidOut(spot, 1 - span(now, underAt, act.end));
         sliding = true;
-      } else if (now >= backAt) p = between(struck, rest, easeBoth(span(now, backAt, underAt)));
-      else if (now >= goAt) p = between(back, struck, easeIn(span(now, goAt, act.hit)));
-      else if (tucked) {
+      } else if (now >= backAt) {
+        p = between(struck, rest, easeBoth(span(now, backAt, underAt)));
+        scale = lerp(1.1, 1, span(now, backAt, underAt));
+      } else if (now >= goAt) {
+        p = between(rest, struck, easeIn(span(now, goAt, act.hit)));
+        scale = lerp(1, 1.1, easeOut(span(now, goAt, act.hit)));
+      } else {
         p = slidOut(spot, span(now, windAt, goAt));
         sliding = true;
-      } else p = between(rest, back, easeOut(span(now, windAt, goAt)));
-      if (tucked && sliding) scale = 1;
-      else if (now >= windAt && now < backAt)
-        scale = lerp(1, 1.1, easeOut(span(now, tucked ? goAt : windAt, tucked ? act.hit : goAt)));
-      else if (now >= backAt) scale = lerp(1.1, 1, span(now, backAt, underAt));
-      card?.setPosition(p.x, p.y).setScale(scale);
-      flight?.place(p, scale, true, sliding);
+      }
+      card?.setPosition(p.x, p.y).setScale(scale).setAngle(angle);
+      flight?.place(p, scale, true, sliding, angle);
       if (now >= goAt || act.dropped) return;
       // The aim: a dashed line growing from the card to what it is going for.
-      const reach = easeOut(span(now, act.start, act.start + 220));
-      const tip = between(rest, goal, reach);
-      const length = Math.hypot(tip.x - rest.x, tip.y - rest.y);
-      const dashes = Math.max(1, Math.floor(length / 22));
-      for (const [wide, paint] of [
-        [10, surface.ink.hex],
-        [5, color],
-      ] as const) {
-        aim.lineStyle(wide, paint, 1);
-        for (let i = 0; i < dashes; i++) {
-          const a = between(rest, tip, i / dashes);
-          const b = between(rest, tip, (i + 0.6) / dashes);
-          aim.lineBetween(a.x, a.y, b.x, b.y);
-        }
-      }
-      aim.fillStyle(color, 1).fillCircle(tip.x, tip.y, 9);
-      aim.lineStyle(3, surface.ink.hex, 1).strokeCircle(tip.x, tip.y, 9);
+      this.#aim(aim, rest, goal, easeOut(span(now, act.start, act.start + 220)), color);
     });
+  }
+
+  /** A dashed line of aim from `from` towards `goal`, `reach` of the way grown. */
+  #aim(aim: Phaser.GameObjects.Graphics, from: Point, goal: Point, reach: number, color: number): void {
+    const tip = between(from, goal, reach);
+    const length = Math.hypot(tip.x - from.x, tip.y - from.y);
+    const dashes = Math.max(1, Math.floor(length / 22));
+    for (const [wide, paint] of [
+      [10, surface.ink.hex],
+      [5, color],
+    ] as const) {
+      aim.lineStyle(wide, paint, 1);
+      for (let i = 0; i < dashes; i++) {
+        const a = between(from, tip, i / dashes);
+        const b = between(from, tip, (i + 0.6) / dashes);
+        aim.lineBetween(a.x, a.y, b.x, b.y);
+      }
+    }
+    aim.fillStyle(color, 1).fillCircle(tip.x, tip.y, 9);
+    aim.lineStyle(3, surface.ink.hex, 1).strokeCircle(tip.x, tip.y, 9);
   }
 
   #burst(act: Extract<MotionAct, { kind: "burst" }>, still: boolean): void {
@@ -1116,9 +1242,10 @@ export class LooseMotion {
     const box = this.#add(scene.add.container(at.x, at.y, [star, ...words]).setDepth(998));
     this.#placers.push((now) => {
       box.setVisible(now >= act.start && now < act.end);
-      const pop = still ? 1 : span(now, act.start, act.start + 160);
-      box.setScale(still ? 1 : lerp(1.6, 1, easeOut(pop)));
-      box.setAlpha(still ? 1 - span(now, act.start, act.end) : 1 - span(now, act.end - 200, act.end));
+      if (still) return void box.setAlpha(1 - span(now, act.start, act.end));
+      const pop = numberPop(now - act.start);
+      box.setScale(pop.scale).setAngle(pop.angle).setAlpha(pop.alpha);
+      box.y = at.y + pop.dy;
     });
   }
 

@@ -88,6 +88,7 @@ import { faceOf } from "../../view/board-model.js";
 import { dealtPileParts } from "../../view/dealt-pile.js";
 import { exhaustMotionsFrom, type ExhaustDirection } from "../../view/exhaust-motion.js";
 import { defeatFlashesFrom, hpTicksFrom, type HpTick } from "../../view/hp-motion.js";
+import { STRUCK_SHAKE_MS } from "./loose/struck.js";
 import { formFactorFor, type BoardLayout, type Rect } from "../../view/layout.js";
 import {
   MILL_REVEAL_HOLD_MS,
@@ -948,7 +949,8 @@ export class BoardMotion {
     const elapsed = this.#scene.time.now - entry.startedAt;
     if (elapsed < 0) return null;
     if (elapsed >= motion.damageMs) {
-      this.#hpTicks.delete(instanceId);
+      // A hit on a table of loose cards shakes for longer than it counts, and may wait for its blow (`struckAt`).
+      if (elapsed >= STRUCK_SHAKE_MS + this.loose.struckDelay(instanceId)) this.#hpTicks.delete(instanceId);
       return null;
     }
     return {
@@ -973,6 +975,18 @@ export class BoardMotion {
     if (left > 0) return left;
     const tick = this.hpTick(id);
     return tick?.tick.kind === "damage" ? tick.remainingMs : null;
+  }
+
+  /**
+   * How far this card is into the shake and flash of the damage it took (negative: its blow is still that far off);
+   * null when it has none to play. On a table of loose cards only (`loose/struck-card.ts`).
+   */
+  struckAt(id: InstanceId): number | null {
+    if (appSession().settings.reducedMotion) return null;
+    const entry = this.#hpTicks.get(id);
+    if (entry?.tick.kind !== "damage" || this.#scene.time.now < entry.startedAt) return null;
+    const at = this.#scene.time.now - entry.startedAt - this.loose.struckDelay(id);
+    return at < STRUCK_SHAKE_MS ? at : null;
   }
 
   /** A Hero Red border flash for a character just defeated, if this panel is still the one being drawn. */
@@ -1241,6 +1255,8 @@ export class BoardMotion {
 
   /** Whether this hand card is still in flight from the deck: the hand leaves its slot empty and the ghost fills it. */
   isArriving(instanceId: InstanceId): boolean {
+    // One on its way out, on a table of loose cards, keeps its place empty the same way.
+    if (this.loose.hidesInHand(instanceId)) return true;
     const landsAt = this.#arriving.get(instanceId);
     return landsAt !== undefined && landsAt > this.#scene.time.now && !appSession().settings.reducedMotion;
   }
