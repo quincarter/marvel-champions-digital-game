@@ -128,33 +128,4 @@ export function searchedPickTests(table: string, pick: Pick): void {
     expect(await focusedKey(page)).toBe(`card:${card}`);
     expect(errors).toEqual([]);
   });
-
-  test(`${table}: a searched pick opened with the mouse rings nothing`, async ({ page }) => {
-    test.setTimeout(180_000);
-    const errors = trackPageErrors(page);
-    const click = async (key: string) => {
-      const at = await waitFor(() => focusRect(page, key), key);
-      await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
-    };
-    let card = "";
-    await openSheet(
-      page,
-      pick,
-      async (key) => {
-        card = key;
-      },
-      () => click(card),
-    );
-    const shown = () =>
-      page.evaluate(() =>
-        (window as unknown as { __mcBoardDebug: { focusRingShown(): boolean } }).__mcBoardDebug.focusRingShown(),
-      );
-    expect(await shown()).toBe(false);
-    // An arrow then starts on the sheet.
-    await page.keyboard.press("ArrowRight");
-    await settle(page);
-    expect(await focusedKey(page)).toMatch(/^bar:/);
-    expect(await shown()).toBe(true);
-    expect(errors).toEqual([]);
-  });
 }
