@@ -2,6 +2,8 @@
  * The motion of what a campaign box's cards did (`loose-campaign-changes.ts` reads it): plain data with times, after
  * the drawings. `scenes/board/loose/motion-campaign.ts` draws it, inside the plan of `loose-motion.ts`.
  */
+import type { AnimationSound } from "./animation-sounds.js";
+import { cueFor, type MotionCue } from "./motion-sounds.js";
 import type { InstanceId, PlayerId } from "@mc/engine";
 import type { CampaignChange } from "./loose-campaign-changes.js";
 import type { CampaignWord } from "./loose-campaign-table.js";
@@ -70,7 +72,7 @@ export type CampaignAct =
 
 export interface CampaignPlan {
   readonly acts: readonly CampaignAct[];
-  readonly cues: readonly { readonly name: string; readonly at: number }[];
+  readonly cues: readonly MotionCue[];
   /** Numbers to burst over a card. */
   readonly bursts: readonly { readonly target: InstanceId; readonly text: string; readonly at: number }[];
   /** Cards whose floating words these acts already say. */
@@ -99,7 +101,7 @@ const LENGTH: Record<CampaignChange["kind"], number> = {
 /** `startAt`: when what came before lets these begin; `cap`: nothing runs past it. */
 export function planCampaignMotion(changes: readonly CampaignChange[], startAt: number, cap: number): CampaignPlan {
   const acts: CampaignAct[] = [];
-  const cues: { name: string; at: number }[] = [];
+  const cues: MotionCue[] = [];
   const bursts: { target: InstanceId; text: string; at: number }[] = [];
   const said = new Set<InstanceId>();
   const flown = new Set<InstanceId>();
@@ -108,7 +110,7 @@ export function planCampaignMotion(changes: readonly CampaignChange[], startAt: 
     const length = change.kind === "place" && change.wheel ? 2850 : LENGTH[change.kind];
     // What would run past the cap starts sooner, over what came before, rather than be dropped.
     const at = Math.max(0, Math.min(start, cap - length));
-    const cue = (name: string, after: number): void => void cues.push({ name, at: at + after });
+    const cue = (name: AnimationSound, after: number): void => void cues.push(cueFor(name, at + after));
     const stamp = (
       card: InstanceId,
       word: CampaignWord,
@@ -190,8 +192,8 @@ export function planCampaignMotion(changes: readonly CampaignChange[], startAt: 
               ? "enthralled"
               : change.word === "up" || change.word === "down"
                 ? "rooftop-climb"
-                : "card-flip",
-          change.word === "dong" ? 580 : change.word === "enthralled" ? 410 : 0,
+                : "card-flipped",
+          change.word === "dong" ? 580 : change.word === "up" || change.word === "down" ? 0 : 410,
         );
         break;
       }

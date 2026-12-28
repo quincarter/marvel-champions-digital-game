@@ -1371,6 +1371,27 @@ export class BoardMotion {
     return { ...travel, from, to };
   }
 
+  /** On a table of loose cards, a card on its way into play is seen once: in the air, then in its place. */
+  #keepPlaceEmpty(live: BoardFrame, instanceId: InstanceId, remainingMs: number): void {
+    const drawn = (live.inPlay.get(instanceId) ?? []) as readonly (Phaser.GameObjects.GameObject & {
+      visible?: boolean;
+      setVisible?: (visible: boolean) => unknown;
+    })[];
+    const hidden = drawn.filter((one) => one.visible === true);
+    if (hidden.length === 0) return;
+    for (const one of hidden) one.setVisible?.(false);
+    // A tween on the card's own parts, as its ghost's is: while the table is held as a picture both wait for the hit,
+    // and the row the card lies in is drawn live rather than pictured with a gap (`MotionPictures.cover`).
+    this.#scene.tweens.add({
+      targets: hidden,
+      arrived: { from: 0, to: 1 },
+      duration: remainingMs,
+      onComplete: () => {
+        for (const one of hidden) if (one.active) one.setVisible?.(true);
+      },
+    });
+  }
+
   /**
    * Draws every live travel as a ghost panel morphing from its "from" rect to
    * its "to" rect, then lets it go. Reduced motion drops the flight entirely —
@@ -1404,6 +1425,7 @@ export class BoardMotion {
       const duration = travelMs(travel);
       const remaining = duration - elapsed;
       if (remaining <= 0) continue;
+      if (!travel.facedown) this.#keepPlaceEmpty(live, travel.instanceId, remaining);
       const progress = elapsed / duration;
 
       const fromCenter = { x: travel.from.x + travel.from.width / 2, y: travel.from.y + travel.from.height / 2 };

@@ -1,6 +1,7 @@
 /** A team's villain phase on the smallest phones: whoever is about to attack, and what they do it to, stay in sight. */
 import { expect, test } from "@playwright/test";
 import { activeScenes, focusRect, settle, trackPageErrors, waitFor, zoneRect } from "../../helpers.js";
+import { villainDebugRect } from "../../overlay-helpers.js";
 import { clickStop, hasStop } from "../../wave6-helpers-a.js";
 import { gameFacts, openApp, type Rect } from "../../wave6-helpers-b.js";
 import { cast } from "../shared.js";
@@ -122,5 +123,38 @@ test("an encounter card's choose one is asked in the panel, with the table in si
   await press("confirm");
   await waitFor(async () => ((await asked()) === question ? null : true), "the answer sent");
   expect(await activeScenes(page)).toContain("Board");
+  expect(errors).toEqual([]);
+});
+
+test("All details of an interrupt opens the whole question, and Less goes back to the table", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 375, height: 667 });
+  const errors = trackPageErrors(page);
+  await keepLayout(page);
+  await openApp(page, "screen=villain-interrupt&unlock=all", { landing: "VillainPhaseOverlay" });
+  const shape = () =>
+    page.evaluate(() =>
+      (
+        window as unknown as { __mcVillainPhaseDebug?: { presentation?(): string } }
+      ).__mcVillainPhaseDebug?.presentation?.(),
+    );
+  await waitFor(
+    async () => {
+      if (await villainDebugRect(page, "resolveRect")) return true;
+      if (await hasStop(page, "start", "VillainPhaseOverlay")) await clickStop(page, "start", "VillainPhaseOverlay");
+      return null;
+    },
+    "the interrupt in the panel",
+    40_000,
+  );
+  const asked = () => gameFacts<string | null>(page, "(s) => s.game.pendingChoice?.choiceId ?? null");
+  const question = await asked();
+  expect(await shape()).toBe("band");
+  await clickStop(page, "expand", "VillainPhaseOverlay");
+  await waitFor(async () => ((await shape()) === "full" ? true : null), "the full screen");
+  expect(await hasStop(page, "resolve", "VillainPhaseOverlay"), "it can be answered there too").toBe(true);
+  await clickStop(page, "expand", "VillainPhaseOverlay");
+  await waitFor(async () => ((await shape()) === "band" ? true : null), "the panel again");
+  expect(await asked(), "nothing was answered on the way").toBe(question);
   expect(errors).toEqual([]);
 });

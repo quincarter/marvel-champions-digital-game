@@ -289,6 +289,7 @@ function drawLane(
     items,
     (rowCtx, at, index) => {
       const { entry, stack } = held[index]!;
+      const from = ctx.scene.children.list.length;
       drawStackBacks(rowCtx, at, stack);
       drawPlayCard(rowCtx, at, stack, entry, at.x - entry.slot.x, lane.landscape && entry.kind === "ally");
       const pays = paying.get(stack.front.instanceId);
@@ -297,6 +298,7 @@ function drawLane(
         drawPayMark(rowCtx, at, pays, stack.front.hp === null ? 0 : HP_STRIP);
         ctx.frame.paysInRow.add(pays.instanceId);
       }
+      if (stack.under.length === 0) ctx.frame.inPlay.set(stack.front.instanceId, ctx.scene.children.list.slice(from));
       // A copy under the top card is found where its stack lies.
       for (const panel of stack.under) {
         rowCtx.frame.hitRects.set(panel.instanceId, at);

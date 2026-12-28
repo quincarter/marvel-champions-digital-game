@@ -1,10 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
 import type { GameState } from "@mc/engine";
 import type { DefendOptionView } from "./defend-choice.js";
-import { activationWords, defendPickLines, takesWords, whoDefendsWords } from "./loose-villain-words.js";
+import {
+  activationWords,
+  attackOfActivation,
+  defenderLabel,
+  defendPickLines,
+  damageFigure,
+  defendFacts,
+  effectFirst,
+} from "./loose-villain-words.js";
 import type { ActivationBeat } from "./villain-walkthrough.js";
 
-vi.mock("./names.js", () => ({ cardName: () => "Falcon", shortSeatName: () => "Hulk" }));
+vi.mock("./names.js", () => ({
+  cardName: (_game: unknown, id: string) => ({ rhino: "Rhino", merc: "Hydra Mercenary", hulk: "Hulk" })[id] ?? "Falcon",
+  shortSeatName: () => "Hulk",
+}));
 
 describe("what a picked defender comes to", () => {
   const gameWith = (exhausted: boolean) => ({ instances: { v: { exhausted } } }) as unknown as GameState;
@@ -67,28 +78,92 @@ describe("the sum in boxes", () => {
   });
 });
 
-describe("the question who defends", () => {
-  const takes = (low: number, high: number, after: { low: number; high: number } | null) =>
-    takesWords({ damageRange: { low, high }, hpAfterRange: after, damageTo: null } as unknown as DefendOptionView);
+describe("an answer beside its picture", () => {
+  const option = (over: object) =>
+    ({
+      damageRange: { low: 2, high: 5 },
+      hpAfterRange: { low: 4, high: 7 },
+      damageTo: null,
+      hpLine: "Now 9 of 9 HP",
+      costLine: "Exhausts Vision",
+      tag: null,
+      consequences: [],
+      consequencesShort: "",
+      defeatAt: null,
+      reminders: [],
+      ...over,
+    }) as unknown as DefendOptionView;
 
-  it("says what each would take, and first when that defeats them", () => {
-    expect(takes(1, 1, { low: 2, high: 2 })).toBe("take 1");
-    expect(takes(2, 5, { low: 4, high: 7 })).toBe("take 2 to 5");
-    expect(takes(2, 5, { low: -3, high: 0 })).toBe("defeated, 2–5");
-    expect(takes(2, 5, { low: -2, high: 1 })).toBe("may fall, 2–5");
+  it("gives the damage as a number, and says first when that defeats them", () => {
+    expect(damageFigure(option({}))).toBe("2–5");
+    expect(damageFigure(option({ damageRange: { low: 1, high: 1 } }))).toBe("1");
+    expect(defendFacts(option({}))).toEqual(["Now 9 of 9 HP", "Exhausts Vision"]);
+    expect(defendFacts(option({ hpAfterRange: { low: -3, high: 0 } }))[0]).toContain("defeated");
+  });
+
+  it("keeps the keywords and the defeat threshold on the answer", () => {
+    const facts = defendFacts(option({ consequencesShort: "Tough", defeatAt: 9 }));
+    expect(facts[1]).toMatch(/^Tough · .*9/);
   });
 
   it("names the card the damage was sent to, never the defender", () => {
-    const sent = { damageRange: { low: 2, high: 2 }, hpAfterRange: { low: 0, high: 0 }, damageTo: "Hydra Mercenary" };
-    expect(takesWords(sent as unknown as DefendOptionView)).toBe("Hydra Mercenary takes 2");
+    const sent = option({ hpAfterRange: { low: 0, high: 0 }, damageTo: "Hydra Mercenary" });
+    expect(damageFigure(sent)).toBeNull();
+    expect(defendFacts(sent)[0]).toBe("Hydra Mercenary takes 2–5");
+  });
+});
+
+describe("the attack as a picture", () => {
+  const game = { players: [{ playerId: "p1", identity: { instanceId: "hulk" } }] } as unknown as GameState;
+  const attack = (over: object): ActivationBeat =>
+    ({
+      kind: "attack",
+      enemyInstanceId: "rhino",
+      attackedPlayerId: "p1",
+      boosts: [],
+      defender: null,
+      ...over,
+    }) as never;
+  const resolved = { targetInstanceId: "hulk", baseAtk: 5, boostIcons: 0, defenseReduction: 0, damageDealt: 5 };
+
+  it("points at the hero attacked, then at who defends, with no number until it is worked out", () => {
+    const drawn = attackOfActivation(attack({}), game);
+    expect(drawn).toMatchObject({ attacker: { name: "Rhino" }, target: { name: "Hulk" }, figure: null });
+    const defended = attack({ defender: { instanceId: "falcon" } });
+    expect(attackOfActivation(defended, game).target).toEqual({ instanceId: "falcon", name: "Falcon" });
   });
 
-  it("holds the attack and its number on one line", () => {
-    expect(whoDefendsWords("Rhino attacks You", { baseAtk: 2, facedownCount: 1 })).toBe(
-      "Rhino attacks You: 2 + 1 boost. Who defends?",
-    );
-    expect(whoDefendsWords("Rhino attacks You", { baseAtk: 2, facedownCount: 0 })).toBe(
-      "Rhino attacks You: 2. Who defends?",
-    );
+  it("lands on whoever takes the damage, when an interrupt sent it elsewhere", () => {
+    expect(attackOfActivation(attack({ resolved }), game)).toMatchObject({ target: { name: "Hulk" }, figure: "5" });
+    const sent = attack({ resolved: { ...resolved, damageTo: "merc" } });
+    expect(attackOfActivation(sent, game)).toMatchObject({ target: { name: "Hydra Mercenary" }, figure: "5" });
+  });
+
+  it('says "You defend" only of the hero attacked', () => {
+    const by = (defenderInstanceId: string | null) => ({ defenderInstanceId }) as unknown as DefendOptionView;
+    const labels = [null, "hulk", "falcon"].map((who) => defenderLabel(by(who), "hulk" as never, game));
+    expect(labels).toEqual(["Take the hit", "You defend", "Falcon defends"]);
+  });
+});
+
+describe("a card's words from what it does on", () => {
+  it.each([
+    ["Hero Interrupt: When the villain initiates an attack against you, draw 1 card.", "… draw 1 card."],
+    ["Interrupción de Héroe: cuando el Villano inicie un ataque contra ti, roba 1 carta.", "… roba 1 carta."],
+    [
+      "Hero Interrupt (defense): When you would take damage, prevent it.\nMax 1 per turn.",
+      "… prevent it.\nMax 1 per turn.",
+    ],
+  ])("leaves out when it may be used: %s", (text, effect) => {
+    expect(effectFirst(text)).toBe(effect);
+  });
+
+  it.each([
+    "Response: After you attack, thwart, or defend, draw 1 card.",
+    "When you attack, or defend, draw 1 card.",
+    "Discard this card: draw 1 card.",
+    "When Defeated: The defeating player places 2 counters, then heals 6 damage.",
+  ])("keeps the words where that is not plain: %s", (text) => {
+    expect(effectFirst(text)).toBe(text);
   });
 });
