@@ -159,6 +159,8 @@ function drawPicture(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: Scheme
     { x: card.x - 3, y: card.y - 3, width: card.width + 6, height: card.height + 6 },
     edgeState(ctx.controller.selection, scheme.instanceId),
   );
+  // Ink out to the frame's own edge, or the paper of its panel shows as specks at the corners.
+  fillCardShape(under.fillStyle(surface.ink.hex, dim), card, 2);
   fillCardShape(under.fillStyle(surface.parchment.hex, dim), card);
   const key = ctx.art.request(scene, scheme.art);
   const drawn =

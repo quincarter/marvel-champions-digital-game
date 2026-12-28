@@ -46,6 +46,11 @@ const ROWS_BESIDE = 146;
 /** Faces lower than this say their stats as the small tiles do. */
 const CHIPS_UNDER = 200;
 
+/** A scheme tile this high says a long name in two lines (`pictureTilePlan`). */
+const SCHEMES_NAMED = 84;
+/** It takes that height only where this much stays for both sides' cards: three rows of enemies over the piles. */
+const CARDS_WITH_NAMES = 230;
+
 const clamp = (low: number, value: number, high: number): number => Math.round(Math.min(high, Math.max(low, value)));
 
 /** A replay's controls want the width of the screen, in one row where it is held sideways and has no height for two. */
@@ -115,7 +120,10 @@ function upright({ area, viewport, options }: PlaceInput): PlacedZones {
   };
 
   const schemesTop = facesTop + faces + GAP;
-  const schemes = clamp(50, own * 0.12, 84);
+  // High enough for a name in two lines where the rows of cards below keep their room.
+  const belowSchemes = tableHeight - teamRoom - faces - GAP * 3;
+  const schemes =
+    belowSchemes - SCHEMES_NAMED >= CARDS_WITH_NAMES ? SCHEMES_NAMED : clamp(50, own * 0.12, SCHEMES_NAMED);
   const cardsTop = schemesTop + schemes + GAP;
   const cards = top + tableHeight - GAP - cardsTop;
   const piles = clamp(40, cards * 0.18, 62);

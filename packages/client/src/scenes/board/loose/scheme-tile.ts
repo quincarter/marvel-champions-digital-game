@@ -11,7 +11,7 @@ import { isPackArtKey } from "../../../art/pack-art.js";
 import { t } from "../../../i18n/translate.js";
 import { signal, surface, threatMeter, typeRole } from "../../../tokens.js";
 import { countTween } from "../../../ui/bound-tween.js";
-import { paintCardPanel, strokeCardShape } from "../../../ui/card-frame.js";
+import { fillCardShape, paintCardPanel, strokeCardShape } from "../../../ui/card-frame.js";
 import { textStyle } from "../../../ui/theme.js";
 import { fitWrapped, label, paintThreatMeter } from "../../../ui/widgets.js";
 import {
@@ -47,7 +47,7 @@ import { attachedPlates, drawAttached, tapAttached } from "./tiles/attached.js";
 import { drawTileCounter, drawTileName, drawTilePlate } from "./tiles/tile-parts.js";
 
 /** A tile at least this wide and high has room for the lines a row's tile says in words. */
-const WORDS = { width: 150, height: 84 } as const;
+const WORDS = { width: 150, height: 90 } as const;
 const saysWords = (rect: Rect): boolean => rect.width >= WORDS.width && rect.height >= WORDS.height;
 
 /** `skewX(-8deg)`: how far a bar's edge leans per pixel of height. */
@@ -205,7 +205,8 @@ export function drawTilePicture(ctx: BoardDrawContext, rect: Rect, scheme: Schem
     { x: rect.x - 3, y: rect.y - 3, width: rect.width + 6, height: rect.height + 6 },
     edgeState(ctx.controller.selection, scheme.instanceId),
   );
-  under.fillStyle(surface.ink.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
+  // Out to the frame's own edge: the panel is paper, which would show as specks between the two at the corners.
+  fillCardShape(under.fillStyle(surface.ink.hex, 1), rect, 2);
   let textWidth = rect.width;
   const given = ctx.art.request(scene, scheme.art);
   if (given && scene.textures.exists(given)) {
