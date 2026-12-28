@@ -47,6 +47,8 @@ export interface TableSwapHost {
 export class TableSwap {
   readonly #host: TableSwapHost;
   #latest = 0;
+  /** How often the table has closed, so that nothing started on one opens onto the next. */
+  #stops = 0;
   #old: { readonly box: HTMLElement } | null = null;
   /** The old table's picture is still going. After that its box stays, empty, while the new table comes in. */
   #fading = false;
@@ -142,10 +144,12 @@ export class TableSwap {
     const layout = currentTableLayout();
     if (!layout.opensPeek || this.#playing || this.#host.reducedMotion()) return open();
     const pick = this.#latest;
+    const stops = this.#stops;
     const { scene } = this.#host;
     markRenderDirty();
     await new Promise<void>((resolve) => scene.game.events.once(Phaser.Core.Events.POST_RENDER, () => resolve()));
-    // A layout picked meanwhile, or the table closed: nothing to play.
+    if (stops !== this.#stops) return;
+    // A layout picked meanwhile: nothing to play.
     if (pick !== this.#latest) return open();
     this.settle();
     const old = pictureOf(scene.game.canvas);
@@ -321,6 +325,7 @@ export class TableSwap {
   /** The table closes: nothing under way may touch it again. */
   stop(): void {
     this.#latest++;
+    this.#stops++;
     this.#waiting = null;
     this.#box?.remove();
     this.#silence();

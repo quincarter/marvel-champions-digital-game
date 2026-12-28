@@ -52,3 +52,53 @@ export function refusalNoteRect(
   }
   return box;
 }
+
+export interface RefusalNote {
+  readonly id: string;
+  readonly name: string;
+  readonly words: string;
+  /** When it was said, on the scene's clock. */
+  readonly at: number;
+  /** The game's version and the seat it was said to: it is for neither a later game state nor another seat. */
+  readonly version: number;
+  readonly seat: string;
+}
+
+/** The line on the table, if any, and the way to take down what was drawn of it. */
+export class HeldRefusal<Note extends RefusalNote = RefusalNote> {
+  #note: Note | null = null;
+  #clear: (() => void) | null = null;
+
+  get note(): Note | null {
+    return this.#note;
+  }
+
+  show(note: Note): void {
+    this.end();
+    this.#note = note;
+  }
+
+  drew(clear: () => void): void {
+    this.#clear = clear;
+  }
+
+  /** The table is being drawn over, or thrown away: what was drawn of the line goes with it. */
+  redrawn(): void {
+    this.#clear = null;
+  }
+
+  /** Takes `note` down, unless a later one has taken its place. */
+  end(note: Note | null = this.#note): void {
+    if (!note || note !== this.#note) return;
+    this.#note = null;
+    this.#clear?.();
+    this.#clear = null;
+  }
+
+  /** The line to draw now: none once the game has moved on, another seat is shown or something covers the table. */
+  stands(version: number, seat: string | null, covered: boolean): Note | null {
+    const note = this.#note;
+    if (note && (note.version !== version || note.seat !== seat || covered)) this.end();
+    return this.#note;
+  }
+}

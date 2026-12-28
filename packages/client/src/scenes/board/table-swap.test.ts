@@ -606,3 +606,39 @@ describe("cards sliding as a mat turns round", () => {
     expect(boxes()).toBe(0);
   });
 });
+
+describe("opening a teammate's table", () => {
+  /** The layout in use, sliding a peek in. */
+  const peeks = async () => {
+    const finish = vi.fn();
+    lists.entries.push(entry("peeks", async () => ({ ...layout(), opensPeek: () => finish })));
+    await chooseTableLayout("peeks");
+    return finish;
+  };
+
+  it.each([
+    ["a press", (swap: TableSwap) => expect(swap.press()).toBe(true)],
+    ["another redraw", (swap: TableSwap) => swap.redrawn()],
+    ["the table closing", (swap: TableSwap) => swap.stop()],
+  ])("opens at once and is ended by %s, once", async (_what, interrupt) => {
+    const finish = await peeks();
+    const { swap } = table();
+    const open = vi.fn();
+    await swap.peek(open);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(finish).not.toHaveBeenCalled();
+    interrupt(swap);
+    expect(finish).toHaveBeenCalledTimes(1);
+    expect(swap.press()).toBe(false);
+  });
+
+  it("opens nothing once the table has closed", async () => {
+    await peeks();
+    const { swap } = table();
+    const open = vi.fn();
+    const done = swap.peek(open);
+    swap.stop();
+    await done;
+    expect(open).not.toHaveBeenCalled();
+  });
+});

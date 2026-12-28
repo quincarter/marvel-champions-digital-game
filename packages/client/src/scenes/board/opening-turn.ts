@@ -39,6 +39,11 @@ export class OpeningTurn {
     this.#still = still;
   }
 
+  /** Reduced motion: it only shows, and holds no press. */
+  get still(): boolean {
+    return this.#still;
+  }
+
   get done(): boolean {
     return this.#t >= (this.#still ? OPENING_TURN.still : OPENING_TURN.total);
   }

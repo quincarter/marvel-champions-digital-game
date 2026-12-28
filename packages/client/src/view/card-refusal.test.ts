@@ -1,8 +1,8 @@
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { boardLayout } from "../table-layouts/board-layout.js";
 import { chooseTableLayout, DEFAULT_TABLE_LAYOUT_ID, TABLE_LAYOUTS } from "../table-layouts/index.js";
 import { LAYOUT_CASES } from "../table-layouts/layout-cases.js";
-import { hopOffset, REFUSAL, refusalNoteRect, refusalWords } from "./card-refusal.js";
+import { HeldRefusal, hopOffset, REFUSAL, refusalNoteRect, refusalWords } from "./card-refusal.js";
 import { rectsOverlap } from "./layout.js";
 
 it("hops 18 px up and back in 320 ms", () => {
@@ -51,5 +51,49 @@ describe.each(TABLE_LAYOUTS.map((listed) => listed.id))("where the reason stands
         if (control) expect(rectsOverlap(box, control), JSON.stringify({ box, control })).toBe(false);
       expect(box.y).toBeGreaterThanOrEqual(0);
     }
+  });
+});
+
+describe("the line's life", () => {
+  const note = { id: "c1", name: "Card", words: "No.", at: 0, version: 3, seat: "p1" };
+  const held = () => {
+    const line = new HeldRefusal();
+    const clear = vi.fn();
+    line.show(note);
+    line.drew(clear);
+    return { line, clear };
+  };
+
+  it("stands while the game and the seat are the ones it was said to", () => {
+    const { line, clear } = held();
+    expect(line.stands(3, "p1", false)).toBe(note);
+    expect(clear).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the game has moved on", 4, "p1", false],
+    ["another seat is shown", 3, "p2", false],
+    ["something covers the table", 3, "p1", true],
+  ])("is taken down once %s", (_why, version, seat, covered) => {
+    const { line, clear } = held();
+    expect(line.stands(version, seat, covered)).toBeNull();
+    expect(clear).toHaveBeenCalledTimes(1);
+  });
+
+  it("is gone from a game started again at the same version", () => {
+    const { line, clear } = held();
+    line.redrawn();
+    line.end();
+    expect(line.stands(3, "p1", false)).toBeNull();
+    // The last game's objects went with its table.
+    expect(clear).not.toHaveBeenCalled();
+  });
+
+  it("is not taken down by the clock of an earlier line", () => {
+    const { line } = held();
+    const later = { ...note, at: 100 };
+    line.show(later);
+    line.end(note);
+    expect(line.note).toBe(later);
   });
 });

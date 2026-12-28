@@ -46,7 +46,7 @@ import { gameScenarios } from "../content/game-deps.js";
 import { gameDeps, gameCardsById } from "../content/game-deps.js";
 import { lossCalloutsFrom } from "../view/loss-callout.js";
 import { attackBarTagOf, attackBarTagsOf } from "../view/attack-bar-tag.js";
-import { REFUSAL, refusalWords } from "../view/card-refusal.js";
+import { HeldRefusal, REFUSAL, refusalWords, type RefusalNote } from "../view/card-refusal.js";
 import type { IllegalReason } from "../view/highlights.js";
 import { cardName } from "../view/names-shown.js";
 import { handTagWord } from "../view/hand-reason.js";
@@ -737,8 +737,7 @@ export class BoardScene extends Phaser.Scene {
   #toView: readonly InstanceId[] = [];
   /** A card's motion that ended the game has landed, and Game Over is on its way. */
   #toGameOver = false;
-  #refusal: { id: InstanceId; name: string; words: string; at: number; version: number } | null = null;
-  #clearRefusal: (() => void) | null = null;
+  readonly #refusal = new HeldRefusal<RefusalNote & { readonly id: InstanceId }>();
   /** Whether the last draw was of a table the villain phase was holding back. */
   #drawnHeld = false;
   #revealing = false;
@@ -1041,6 +1040,8 @@ export class BoardScene extends Phaser.Scene {
   /** The hand's flick coasts frame by frame; everything else on the table moves by tween or by redraw. */
   override update(_time: number, deltaMs: number): void {
     this.#motion.update(deltaMs);
+    // A sheet opening over the table draws nothing here, so the line's cover is looked for each frame.
+    if (this.#refusal.note && this.#overlayUp()) this.#refusal.end();
     if (this.#toView.length > 0) {
       this.#bringIntoView(this.#toView);
       this.#toView = [];
@@ -1212,6 +1213,8 @@ export class BoardScene extends Phaser.Scene {
     this.#layout = null;
     this.#toView = [];
     this.#drawnHeld = false;
+    this.#refusal.redrawn();
+    this.#refusal.end();
     for (const scroll of this.#rowScrolls) {
       scroll.beginDraw();
       scroll.endDraw();
@@ -2810,30 +2813,22 @@ export class BoardScene extends Phaser.Scene {
     const barredBy = bars ? attackBarTagOf(game, gameDeps(), model.perspectiveId, id, reason) : null;
     const words = refusalWords(reason.message, tag && handTagWord(tag), barredBy);
     const refusal = { id, name: cardName(game, id), words, at: this.time.now, version: this.#version };
-    this.#refusal = refusal;
-    this.time.delayedCall(REFUSAL.noteMs, () => this.#endRefusal(refusal));
+    const note = { ...refusal, seat: model.perspectiveId };
+    this.#refusal.show(note);
+    // Only its own objects go: the table is not drawn again, which would drop a press already under way.
+    this.time.delayedCall(REFUSAL.noteMs, () => this.#refusal.end(note));
     this.#draw();
   }
 
-  /** Only its own objects go: the table is not drawn again, which would drop a press already under way. */
-  #endRefusal(refusal: unknown): void {
-    if (this.#refusal !== refusal) return;
-    this.#refusal = null;
-    this.#clearRefusal?.();
-    this.#clearRefusal = null;
-  }
-
-  /** Gone once the game has moved on. */
+  /** Gone once the game has moved on, another seat is shown or something is over the table. */
   #drawRefusal(layout: BoardLayout): void {
-    this.#clearRefusal = null;
-    const refusal = this.#refusal;
+    this.#refusal.redrawn();
+    const covered = !layout.looseCards || this.#overlayUp() || appSession().store.state.peekSeat !== null;
+    const refusal = this.#refusal.stands(this.#version, this.#model?.perspectiveId ?? null, covered);
     if (!refusal) return;
-    if (refusal.version !== this.#version || !layout.looseCards) this.#refusal = null;
-    else {
-      const hand = (this.#model?.hand ?? []).flatMap((card) => this.#frame.hitRects.get(card.instanceId) ?? []);
-      const clear = [...hand, ...this.#frame.pileRects.values()];
-      this.#clearRefusal = drawRefusalNote(this, layout, refusal, clear, () => this.#endRefusal(refusal));
-    }
+    const hand = (this.#model?.hand ?? []).flatMap((card) => this.#frame.hitRects.get(card.instanceId) ?? []);
+    const clear = [...hand, ...this.#frame.pileRects.values()];
+    this.#refusal.drew(drawRefusalNote(this, layout, refusal, clear, () => this.#refusal.end(refusal)));
   }
 
   /** What bars each "no target" attack event in hand, by card name (`view/attack-bar-tag.ts`, issue #1241). */
@@ -3396,8 +3391,8 @@ export class BoardScene extends Phaser.Scene {
       inspect: (id, siblings) => this.#inspect(id, siblings),
       opensTeammate: (open) => void this.#swap.peek(open),
       hopOf: (id) =>
-        this.#refusal?.id === id && !prefersLessMotion(appSession().settings.reducedMotion)
-          ? this.time.now - this.#refusal.at
+        this.#refusal.note?.id === id && !prefersLessMotion(appSession().settings.reducedMotion)
+          ? this.time.now - this.#refusal.note.at
           : null,
       openPile: (name, ids) => this.#openPile(name, ids),
       openScenarioArea: (name) => this.#openScenarioArea(name),

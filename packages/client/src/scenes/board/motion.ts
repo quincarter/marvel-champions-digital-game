@@ -1130,13 +1130,14 @@ export class BoardMotion {
     if (this.#opening.done) this.skipOpening();
   }
 
-  /** Puts the first turn's opening in place at once. False where none was playing. */
+  /** Puts the first turn's opening in place at once. True where the press that asked is spent on that. */
   skipOpening(): boolean {
     if (!this.#opening) return false;
+    const holds = !this.#opening.still;
     this.#opening.remove();
     this.#opening = null;
     this.#phaseTransition = null;
-    return true;
+    return holds;
   }
 
   /**
