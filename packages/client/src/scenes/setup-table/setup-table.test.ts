@@ -103,7 +103,7 @@ vi.mock("../setup-panels.js", () => ({
 }));
 vi.mock("../board/first-player-token.js", () => ({ boardTokenSize: () => 1, boardTokenSpot: () => ({ x: 0, y: 0 }) }));
 vi.mock("../board/context.js", () => ({ pileKey: (kind: string, id: string) => `${kind}:${id}` }));
-vi.mock("../../ui/card-hover-preview.js", () => ({ noteHoverCard: () => {} }));
+vi.mock("../../ui/card-hover-preview.js", () => ({ noteHoverCard: () => {}, resetHoverCards: () => {} }));
 vi.mock("../../ui/first-player-token.js", () => ({
   ensureFirstPlayerTokenTexture: () => {},
   FirstPlayerTokenView: class {},

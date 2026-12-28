@@ -119,11 +119,14 @@ export const dockGrowFor = (viewport: Rect, height: number): number => {
   return Math.min(1, Math.max(0, (height - low) / (tallDockHeight(viewport) - low)));
 };
 
-/** Less on a shorter tablet: any more and its villain mat has no room to show the scheme as a card. */
+/**
+ * Less on a shorter tablet: any more and its villain mat has no room to show the scheme as a card. A phone held sideways
+ * keeps what the table's two rows and the edge of the hand take over it.
+ */
 export const openDockHeight = (viewport: Rect): number =>
   isLowDock(viewport)
     ? isPhoneSize(viewport)
-      ? 140
+      ? Math.min(140, viewport.height - 226)
       : VILLAIN_SHORT_DOCK
     : viewport.height >= 1100
       ? VILLAIN_OPEN_DOCK

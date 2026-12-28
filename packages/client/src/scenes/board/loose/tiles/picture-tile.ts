@@ -47,8 +47,6 @@ export interface PictureTileOptions {
   readonly host?: InstanceId;
   readonly lead?: NonNullable<PlateFacts["lead"]>;
   readonly notes?: readonly string[];
-  /** Copies of the card lying under this one, itself included, and how many of them are ready. */
-  readonly stack?: { readonly copies: number; readonly ready: number };
 }
 
 export function drawPictureTile(
@@ -73,14 +71,8 @@ export function drawPictureTile(
     const cost = costs.find((mark) => mark.stat === tile.label)?.value ?? 0;
     return { label: tile.label, value: tile.value, extra: `${statMarks(tile)}${"•".repeat(cost)}` };
   });
-  const { stack } = options;
   const attached = urgentFirst(ctx, panel.attachments);
-  const copies: readonly TonedPlate[] =
-    stack && stack.copies > 1
-      ? [{ words: `×${stack.copies}${stack.ready < stack.copies ? ` · ${stack.ready}` : ""}`, rank: 0, tone: "note" }]
-      : [];
   const plates: readonly TonedPlate[] = [
-    ...copies,
     ...tilePlates(panel, {
       usable,
       refused: controller.refusedAbilityLines(id),

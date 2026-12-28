@@ -18,7 +18,7 @@ import { rectHull } from "../../view/rect-hull.js";
 import { overReplay } from "../over-replay.js";
 import type { PlacedZones, PlaceInput } from "../table-layout.js";
 import { withSmallGroups } from "../small-groups.js";
-import { PHONE, uprightRows, type UprightMetrics } from "./phone-zones.js";
+import { PHONE } from "./phone-zones.js";
 
 interface Spacing {
   /** Between a mat and the edge of the table, and between the two mats. */
@@ -32,6 +32,22 @@ interface Spacing {
 
 const WIDE: Spacing = { edge: 24, between: 14, pad: 16, gap: 18 };
 const TABLET: Spacing = { edge: 16, between: 12, pad: 12, gap: 14 };
+
+/** What an upright tablet's four rows are built from. */
+interface UprightMetrics {
+  readonly edge: number;
+  readonly between: number;
+  readonly pad: number;
+  readonly gap: number;
+  /** The piles at the end of the minions' row and of the last one. */
+  readonly pilesWidth: number;
+  /** The villain's and the hero's widths, as shares of the mat's, and the least the villain takes. */
+  readonly villainShare: number;
+  readonly villainLeast: number;
+  readonly heroShare: number;
+  /** The four rows' heights beside one another: the schemes', the minions', the hero's and the rest's. */
+  readonly rows: readonly [number, number, number, number];
+}
 
 /** A tablet's cards are tiles of their pictures, closed stacks once crowded, and open into a row of their own. */
 const UPRIGHT_TABLET: UprightMetrics = {
@@ -286,5 +302,60 @@ export function matRects({ formFactor, viewport, zones, compactPlayerRow }: Boar
   return {
     villain: matUnder([zones.threat, zones.villain, zones.enemies, zones.encounter], pad),
     hero: matUnder([zones.me, zones.playArea, zones.myPiles, upright ? zones.team : null], compactPlayerRow ? 4 : pad),
+  };
+}
+
+/** An upright tablet's four rows: a phone's have less room, and give way otherwise (`phone-zones.ts`). */
+function uprightRows(
+  metrics: UprightMetrics,
+  {
+    top,
+    height,
+    area,
+    teamHeight,
+    handle,
+    fixed,
+  }: {
+    readonly top: number;
+    readonly height: number;
+    readonly area: Rect;
+    readonly teamHeight: number;
+    readonly handle: number;
+    readonly fixed: Pick<PlacedZones["zones"], "chrome" | "tabs" | "hand" | "actionBar">;
+  },
+): Pick<PlacedZones, "zones"> {
+  const { edge, between, pad, gap, pilesWidth } = metrics;
+  const left = area.x + edge + pad;
+  const right = area.x + area.width - edge - pad;
+  const width = right - left;
+  const own = right - handle - left;
+  const spent = between + pad * 4 + gap * 2 + (teamHeight > 0 ? teamHeight + gap : 0);
+  const share = (height - spent) / metrics.rows.reduce((sum, weight) => sum + weight, 0);
+  let y = top + pad;
+  const [upper, lower, hero, rest] = metrics.rows.map((weight, row): Rect => {
+    if (row === 2) y += pad + between + pad - gap;
+    const at: Rect = { x: left, y, width: row > 1 ? own : width, height: Math.round(share * weight) };
+    y += at.height + gap;
+    return at;
+  }) as [Rect, Rect, Rect, Rect];
+  const villainWidth = Math.round(
+    Math.min(width * metrics.villainShare, Math.max(metrics.villainLeast, upper.height * CARD_ASPECT)),
+  );
+  const villain: Rect = { ...upper, x: right - villainWidth, width: villainWidth };
+  const encounter: Rect = { ...lower, x: right - pilesWidth, width: pilesWidth };
+  const enemies: Rect = { ...lower, width: encounter.x - gap - left };
+  const myPiles: Rect = { ...rest, x: rest.x + rest.width - pilesWidth, width: pilesWidth };
+  return {
+    zones: {
+      ...fixed,
+      threat: { ...upper, width: villain.x - gap - left },
+      villain,
+      enemies,
+      encounter,
+      me: { ...hero, width: Math.round(width * metrics.heroShare) },
+      playArea: { ...hero, height: rest.y + rest.height - hero.y },
+      myPiles,
+      team: teamHeight > 0 ? { x: left, y, width: own, height: teamHeight } : null,
+    },
   };
 }

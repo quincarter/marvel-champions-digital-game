@@ -347,7 +347,7 @@ function drawVillainTags(
   if (seat?.active) tags.push({ words: t("board.chip.active"), fill: signal.heal.hex });
   if (seat && seat.activationOrder !== null) plain(t("board.chip.order", { order: seat.activationOrder }));
   plain(seat?.areaLabel?.toUpperCase() ?? null);
-  if (panel.boostCount > 0) plain(`boost ?? ×${panel.boostCount}`);
+  if (panel.boostCount > 0) plain(t("board.note.boostHidden", { count: panel.boostCount }));
   dropped.forEach(plain);
   panel.effects.forEach(plain);
   plain(inactiveKeywordNote(panel.inactiveKeywords));

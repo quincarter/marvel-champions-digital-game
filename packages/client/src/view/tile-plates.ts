@@ -81,12 +81,12 @@ export function tilePlates(panel: CharacterPanel, facts: PlateFacts): readonly T
   for (const word of keywordWords(panel)) add(word, 5, "keyword");
   add(panel.damageNote, 5, "danger");
   add(threatNote(panel.threat), 5, "danger");
-  if (panel.boostCount > 0) add(`boost ×${panel.boostCount}`, 6, "note");
+  if (panel.boostCount > 0) add(t("board.note.boost", { count: panel.boostCount }), 6, "note");
   if (panel.tuckedCount > 0) plates.push({ words: tuckedLine(panel, false), rank: 7, tone: "note", tucked: true });
   if (panel.handSize && panel.handSize.value !== panel.handSize.printed)
     add(handSizeChipText(panel.handSize), 7, "note");
   for (const line of facts.refused) add(line, 7, "note");
-  if (panel.ownerName) add(`from ${panel.ownerName}`, 8, "note");
+  if (panel.ownerName) add(t("board.note.from", { name: panel.ownerName }), 8, "note");
   const rest = [panel.ownedBy, panel.countNote, ...panel.effects, ...(panel.traitNotes ?? []), ...(facts.notes ?? [])];
   for (const words of rest) add(words, 9, "note");
   return plates;

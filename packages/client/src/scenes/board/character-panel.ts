@@ -50,6 +50,7 @@ import {
   type StatKey,
 } from "../../ui/widgets.js";
 import {
+  attachmentChipDamage,
   attachmentChipDamageTag,
   attachmentChipText,
   counterNote,
@@ -471,7 +472,15 @@ export function drawCharacter(
       animateAlphaFrom(scene, scene.children.list.slice(badgeFirstDrawn), exhaustMotion);
   }
   if (panel.boostCount > 0) {
-    label(scene, left, top, `boost ?? ×${panel.boostCount}`, typeRole.label, surface.ink.hex, ink.meta * dim);
+    label(
+      scene,
+      left,
+      top,
+      t("board.note.boostHidden", { count: panel.boostCount }),
+      typeRole.label,
+      surface.ink.hex,
+      ink.meta * dim,
+    );
     top += 14;
   }
   if (panel.counters.length > 0) {
@@ -1830,7 +1839,7 @@ export function drawAttachmentThumb(
   drawArt(scene, key, rect, { fit: "cover", alpha: dim });
   if (!tagged) return;
   strokeCardShape(scene.add.graphics().lineStyle(1.5, surface.paper.hex, dim), rect);
-  const damage = attachmentChipDamageTag(attachment)?.split(" ")[0] ?? null;
+  const damage = attachmentChipDamage(attachment);
   const words = damage ?? attachment.removalCost?.icons ?? null;
   if (!words) return;
   const height = 13;
@@ -1980,7 +1989,7 @@ function drawStatusTags(
 
 /** A status tag's words: "STUNNED", "TOUGH ×2". */
 export const statusTagWords = (status: PipStatus, count: number): string =>
-  `${status.toUpperCase()}${count > 1 ? ` ×${count}` : ""}`;
+  `${t(`choice.status.${status}`).toUpperCase()}${count > 1 ? ` ×${count}` : ""}`;
 
 const tagFontSize = (compact: boolean): string => (compact ? "11px" : "13px");
 

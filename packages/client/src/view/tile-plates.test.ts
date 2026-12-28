@@ -1,3 +1,4 @@
+import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { describe, expect, it } from "vitest";
 import type { AttachmentChip, CharacterPanel, SchemePanel } from "./board-model.js";
 import { schemePlates } from "./scheme-plates.js";
@@ -33,6 +34,24 @@ describe("the plates of a card drawn as a picture tile", () => {
     const marks = [{ words: "CAMPAIGN · 0 LEFT", short: "0 LEFT", tone: "info" as const }];
     expect(words(tilePlates(panel as never, { ...FACTS, marks, width: 84 }))).toContain("0 LEFT");
     expect(words(tilePlates(panel as never, { ...FACTS, marks, width: 140 }))).toContain("CAMPAIGN · 0 LEFT");
+  });
+
+  it("speaks the player's language", () => {
+    const card = {
+      ...panel,
+      statuses: [{ status: "stunned", count: 1 }],
+      threat: 2,
+      boostCount: 1,
+      ownerName: "Thor",
+    } as unknown as CharacterPanel;
+    useSpanish();
+    try {
+      const plates = tilePlates(card, FACTS);
+      expect(words(plates)).toEqual(expect.arrayContaining(["2 de Amenaza", "Aumento ×1", "de Thor"]));
+      expect(plates[0]!.short).toBe("A");
+    } finally {
+      useEnglish();
+    }
   });
 
   it("puts what may be done now before what merely lasts", () => {

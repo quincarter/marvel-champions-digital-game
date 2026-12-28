@@ -49,7 +49,7 @@ function fanEntry(ctx: BoardDrawContext, item: StripItem): AreaFanEntry | null {
   const { panel } = card;
   const pick = fanPick(ctx, card.instanceId);
   const lines = [
-    panel.hp ? `HP ${panel.hp.current}/${panel.hp.max}` : "",
+    panel.hp ? t("board.note.hp", { current: panel.hp.current, max: panel.hp.max }) : "",
     card.scheme ? t("board.strip.threat", { count: card.scheme.threat }) : "",
     counterNote(panel.counters) ?? "",
     card.note ?? "",

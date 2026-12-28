@@ -1849,9 +1849,9 @@ export function drawFormCards(
     if (isSet && card.active) {
       const ring = scene.add.graphics();
       ring.lineStyle(3, signal.heal.hex, 1).strokeRect(rect.x - 2, rect.y - 2, rect.width + 4, rect.height + 4);
-      if (rect.height >= 60) drawFootStrip(scene, foot, "ACTIVE", "ability", 1);
+      if (rect.height >= 60) drawFootStrip(scene, foot, t("board.note.formActive"), "ability", 1);
     } else if (!isSet && card.otherFace && rect.height >= 60) {
-      drawFootStrip(scene, foot, `FLIPS TO ${card.otherFace.toUpperCase()}`, "ability", 1);
+      drawFootStrip(scene, foot, t("board.note.flipsTo", { name: card.otherFace.toUpperCase() }), "ability", 1);
     }
     // Threat and counters the card holds (Nick Fury's suit form), over the top of the card.
     if (card.tokens && rect.height >= 60) {
@@ -1876,7 +1876,7 @@ export function drawFormCards(
       ctx.frame.buttons.push(
         new McButton(scene, {
           kind: "secondary",
-          label: "Collapse",
+          label: t("toast.collapse"),
           type: typeRole.label,
           rect: { ...layout.footer, x: layout.footer.x + (layout.footer.width - width) / 2, width },
           onClick: () => fan.setOpen(false),
@@ -1890,7 +1890,7 @@ export function drawFormCards(
       scene,
       layout.footer.x + layout.footer.width / 2,
       layout.footer.y + layout.footer.height / 2,
-      `Tap to see all ${cards.length}`,
+      t("board.note.seeAll", { count: cards.length }),
       typeRole.label,
       words,
       ink.label,
@@ -1954,7 +1954,7 @@ export function drawSeparateDecks(
       deck.hasDiscard,
     );
 
-    look.pile(ctx, deckBox, "deck", deck.deckCount, deck.topArt, "foot");
+    look.pile(ctx, deckBox, t("board.pile.deck"), deck.deckCount, deck.topArt, "foot");
     ctx.frame.pileRects.set(pileKey("separateDeck", perspectiveId, deck.name), deckBox);
     // A deck whose cards never reach a discard pile (Weather, Labor, Gift) has no discard box and no count to draw.
     if (deck.hasDiscard) {

@@ -18,7 +18,7 @@ import { boardLayout } from "../../table-layouts/board-layout.js";
 import { chooseTableLayout, currentTableLayout, tableLayoutEntry } from "../../table-layouts/index.js";
 import type { TableSetting } from "../../table-layouts/table-layout.js";
 import { signal, surface, typeRole } from "../../tokens.js";
-import { noteHoverCard } from "../../ui/card-hover-preview.js";
+import { noteHoverCard, resetHoverCards } from "../../ui/card-hover-preview.js";
 import { ensureFirstPlayerTokenTexture, FirstPlayerTokenView } from "../../ui/first-player-token.js";
 import { addPressShield } from "../../ui/press-shield.js";
 import { onTap } from "../../ui/tap.js";
@@ -639,6 +639,8 @@ export class SetupTable {
     const { width, height } = scene.scale.gameSize;
     const full: Rect = { x: 0, y: 0, width, height };
     addPressShield(scene, full);
+    // What lies under the list no longer answers the mouse.
+    resetHoverCards(scene);
     scene.add.graphics().fillStyle(surface.void.hex, 0.94).fillRect(0, 0, width, height);
     const pad = 20;
     const inner = width - pad * 2;

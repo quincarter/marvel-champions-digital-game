@@ -68,6 +68,7 @@ describe.each([
   ["Pixel", 412, 924],
   ["iPhone SE sideways", 667, 375],
   ["Pixel sideways", 924, 412],
+  ["the smallest phone sideways", 640, 360],
   ["a low phone sideways", 860, 360],
   ["a TV in couch mode at 200%", 960, 540],
   ["a TV in couch mode at a saved 300%", 889, 500],
@@ -89,6 +90,12 @@ describe.each([
         for (const other of zones.slice(index + 1)) expect(rectsOverlap(rect, other)).toBe(false);
       });
       expect(me!.height).toBeGreaterThanOrEqual(56);
+      // Opened for more, the dock takes the rest from the hand: the minions' health is never under it.
+      const opened = boardLayout(viewport, { playerCount, ...villainBandOptions(viewport, openDockGrow(viewport)) });
+      expect(opened.villainFoot?.height).toBe(openDockHeight(viewport));
+      expect(opened.maxScroll).toBe(0);
+      expect(opened.zones.enemies!.height).toBeGreaterThanOrEqual(56);
+      expect(opened.zones.hand.height).toBeGreaterThanOrEqual(30);
     } finally {
       useTableLayout(DEFAULT_TABLE_LAYOUT_ID, onPhone);
     }

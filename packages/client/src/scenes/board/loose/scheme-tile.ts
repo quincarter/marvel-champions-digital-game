@@ -84,7 +84,7 @@ function openCaptives(ctx: BoardDrawContext, scheme: SchemePanel): void {
     if (!panel) return [];
     const pick = fanPick(ctx, id);
     const words = [
-      panel.hp ? `HP ${panel.hp.current}/${panel.hp.max}` : "",
+      panel.hp ? t("board.note.hp", { current: panel.hp.current, max: panel.hp.max }) : "",
       ...(ctx.tableMarks?.byCard.get(id) ?? []).map((mark) => mark.words),
       ctx.controller.abilityLine(id) ?? "",
       ...pick.lines,

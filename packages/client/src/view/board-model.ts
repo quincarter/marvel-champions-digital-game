@@ -417,7 +417,9 @@ export interface AttachmentChip {
 /** "Web-Shooter · 2 web · exhausted", "Crossbones' Armor · 2/5 damage" — everything a chip has room to say. */
 export function attachmentChipLabel(chip: AttachmentChip): string {
   const damage = attachmentChipDamage(chip);
-  return [attachmentChipText(chip), damage ? `${damage} damage` : null].filter(Boolean).join(" · ");
+  return [attachmentChipText(chip), damage ? t("board.note.damage", { count: damage }) : null]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /**
@@ -425,8 +427,8 @@ export function attachmentChipLabel(chip: AttachmentChip): string {
  * neither damage nor a threshold to show.
  */
 export function damageNote(damage: number, threshold: number | null): string | null {
-  if (threshold !== null) return `${damage}/${threshold} damage`;
-  return damage > 0 ? `${damage} damage` : null;
+  if (threshold !== null) return t("board.note.damageOf", { count: damage, limit: threshold });
+  return damage > 0 ? t("board.note.damage", { count: damage }) : null;
 }
 
 /**
@@ -490,7 +492,7 @@ export function attachmentChipDamage(chip: AttachmentChip): string | null {
 /** `attachmentChipDamage` with the word: "0/3 dmg", so a count on a chip never rests on its red alone. */
 export function attachmentChipDamageTag(chip: AttachmentChip): string | null {
   const damage = attachmentChipDamage(chip);
-  return damage === null ? null : `${damage} dmg`;
+  return damage === null ? null : t("board.note.dmg", { count: damage });
 }
 
 export interface SchemeIconCount {
@@ -1965,12 +1967,12 @@ export function deckAspects(state: GameState, playerId: PlayerId): readonly Aspe
 const aspectLabel = (aspect: Aspect): string => aspectName(aspect, languageNow());
 
 /**
- * The lettering on a status's corner pip: its initial, and the stacked count after it ("T2", "E4"). Exposed always
+ * The lettering on a status's corner pip: its initial in the player's language, and the stacked count after it ("T2", "E4"). Exposed always
  * shows its count, since the pile is the number the table reads off the card ("E1"); the other statuses show one only
  * when they stack (#1135 item 5).
  */
 export function pipLabel(pip: { readonly status: PipStatus; readonly count: number }): string {
-  const initial = pip.status.charAt(0).toUpperCase();
+  const initial = t(`choice.status.${pip.status}`).charAt(0).toUpperCase();
   return pip.status === "exposed" || pip.count > 1 ? `${initial}${pip.count}` : initial;
 }
 
@@ -2498,7 +2500,7 @@ export function threatOnCard(state: GameState, id: InstanceId): number {
 
 /** "2 threat" for a card holding threat, null at 0: the line the panel strip and Inspect both say. */
 export function threatNote(threat: number): string | null {
-  return threat > 0 ? `${threat} threat` : null;
+  return threat > 0 ? t("board.note.threat", { count: threat }) : null;
 }
 
 /**

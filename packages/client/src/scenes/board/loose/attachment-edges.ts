@@ -66,7 +66,8 @@ function drawEdge(ctx: BoardDrawContext, edge: AttachmentEdge, attachment: Attac
   const inner = strip.width - 4;
   const damage = attachmentChipDamage(attachment);
   if (damage !== null) {
-    const words = inner >= 38 ? `${damage} dmg` : `${damage}\ndmg`;
+    const said = t("board.note.dmg", { count: damage });
+    const words = inner >= 38 ? said : said.replace(" ", "\n");
     const caption = label(scene, 0, 0, words, typeRole.label, surface.paper.hex, dim).setAlign("center");
     fitTight(caption, inner - 2, typeRole.label.size);
     const height = Math.ceil(caption.height) + 4;

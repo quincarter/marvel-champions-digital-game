@@ -461,12 +461,6 @@ const MOST_BEATS_MOVED = 4;
 /** The most defend answers the step panel stands side by side. */
 const MOST_DEFENDERS_IN_A_ROW = 5;
 
-/** "Play Backflip" / "Use Spider-Sense" in the app language, off the same facts `interruptActionLabel` reads. */
-function actionWords(game: GameState, option: InlineInterruptOption): string {
-  const [verb, ...name] = interruptActionLabel(game, option).split(" ");
-  return t(verb === "Play" ? "villain.steps.play" : "villain.steps.use", { name: name.join(" ") });
-}
-
 /** Each boost card turned up so far, by name with its icons: its picture alone says neither. */
 function boostNotesOf(game: GameState, activation: ActivationBeat | null, shown: readonly InstanceId[]): string[] {
   return shown.map((id) => {
@@ -4772,7 +4766,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
               options: inline.map((entry) => ({
                 optionId: entry.optionId,
                 instanceId: entry.instanceId,
-                action: actionWords(game, entry),
+                action: interruptActionLabel(game, entry),
                 title: interruptName(game, entry),
                 saves: preventionPreviewOf(game, gameDeps(), entry),
                 prevents: preventionAmountOf(game, gameDeps(), entry),
