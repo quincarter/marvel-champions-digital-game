@@ -53,6 +53,7 @@ export interface PlayerStageDraw {
   readonly viewport: Rect;
   readonly players: readonly PlayerOnStage[];
   readonly title: string;
+  readonly lead: string;
   readonly words: string;
   readonly refused: string | null;
   readonly answers: Pick<HandLift, "source" | "confirm" | "decline" | "back" | "peek" | "placed">;
@@ -86,6 +87,10 @@ export function drawPlayerStage(scene: Phaser.Scene, input: PlayerStageDraw): Pl
   const cards: Rect[] = [];
   const views: Rect[] = [];
   const buttons: McButton[] = [];
+  const zones: Phaser.GameObjects.Zone[] = [];
+  // The popover finds cards by where they were noted: only once they lie there.
+  const hovers: { readonly id: InstanceId; readonly rect: Rect }[] = [];
+  let noted = false;
 
   players.forEach((player, index) => {
     const place = layout.places[index]!;
@@ -100,7 +105,7 @@ export function drawPlayerStage(scene: Phaser.Scene, input: PlayerStageDraw): Pl
 
     const start = scene.children.list.length;
     captionLines(scene, player, place);
-    if (place.minions && player.minions.length > 0) minionLine(scene, art, player, place.minions);
+    if (place.minions && player.minions.length > 0) minionLine(scene, art, player, place.minions, hovers);
     captions.push(...scene.children.list.slice(start));
 
     const zone = scene.add.zone(rect.x, rect.y, rect.width, rect.height).setOrigin(0, 0);
@@ -109,7 +114,8 @@ export function drawPlayerStage(scene: Phaser.Scene, input: PlayerStageDraw): Pl
       onTap: player.tap,
       onInspect: player.inspect,
     });
-    noteHoverCard(scene, player.identityId, rect);
+    zones.push(zone);
+    hovers.push({ id: player.identityId, rect });
 
     const view = new McButton(scene, {
       kind: "onInk",
@@ -137,6 +143,7 @@ export function drawPlayerStage(scene: Phaser.Scene, input: PlayerStageDraw): Pl
     layout.panel,
     {
       title: input.title,
+      lead: input.lead,
       words: input.words,
       refused: input.refused,
       lift: { tag: "", blocked: new Map(), ...input.answers },
@@ -154,9 +161,15 @@ export function drawPlayerStage(scene: Phaser.Scene, input: PlayerStageDraw): Pl
       for (const { card } of drawn) if (card.box.active) card.box.setVisible(false);
       for (const caption of captions) (caption as Phaser.GameObjects.Text).setAlpha?.(0);
       for (const button of buttons) button.container.setAlpha(0);
+      for (const zone of zones) zone.setVisible(false);
     },
     pose(elapsedMs, placeNow) {
       const done = input.still || elapsedMs >= total;
+      for (const zone of zones) zone.setVisible(true);
+      if (done && !noted) {
+        noted = true;
+        for (const { id, rect } of hovers) noteHoverCard(scene, id, rect);
+      }
       drawn.forEach(({ card, to, from, identityId }, index) => {
         if (!card.box.active) return;
         card.box.setVisible(true);
@@ -197,7 +210,13 @@ function captionLines(scene: Phaser.Scene, player: PlayerOnStage, place: PlayerP
 }
 
 /** The engaged minions: each one's picture, small, and how many there are. */
-function minionLine(scene: Phaser.Scene, art: CardArt, player: PlayerOnStage, rect: Rect): void {
+function minionLine(
+  scene: Phaser.Scene,
+  art: CardArt,
+  player: PlayerOnStage,
+  rect: Rect,
+  hovers: { readonly id: InstanceId; readonly rect: Rect }[],
+): void {
   const height = rect.height - 2;
   const width = Math.round(height * 0.72);
   const shown = player.minions.slice(0, 3);
@@ -210,7 +229,7 @@ function minionLine(scene: Phaser.Scene, art: CardArt, player: PlayerOnStage, re
   for (const minion of shown) {
     const thumb = { x, y: rect.y + 1, width, height };
     drawArt(scene, art.request(scene, minion.art), thumb, { fit: "cover" });
-    noteHoverCard(scene, minion.id, thumb);
+    hovers.push({ id: minion.id, rect: thumb });
     x += width + 3;
   }
   words.setX(x);

@@ -336,13 +336,13 @@ import {
   playerPickDockCard,
   playerPickLayout,
   NARROW_CAPTION,
-  PICK_ART_WAIT_MS,
-  PICK_BAND_WAIT_MS,
-  PICK_SETTLE_MS,
-  playerPickNeed,
   playerPickOf,
   playerPickReturnOrder,
   playerPickWhy,
+  playerPickHealthLine,
+  playerPickLead,
+  playerPickMoment,
+  playerPickSentences,
   shortHeroNames,
   type PlayerPick,
 } from "../view/player-pick.js";
@@ -571,7 +571,10 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#wasCovered = covered;
     // Hidden under another screen the cards are not away from the table.
     if (covered) this.#away.release();
-    else this.#posePlayers(time);
+    else {
+      this.#showPlayers();
+      this.#posePlayers(time);
+    }
     const state = this.#sessionState();
     const pending = state.game?.pendingChoice;
     const pendingChoiceId = pending ? choiceSheetKey(shownChoiceOf(pending, state.game)) : null;
@@ -2863,6 +2866,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     askedAt?: number;
     readonly from: ReadonlyMap<InstanceId, Rect | null>;
     stamped: readonly string[];
+    /** The cards have had a frame on screen: a seat looked at from then on is a look past them. */
+    seen: boolean;
   } | null = null;
   readonly #away = new AwayCards();
   #playersShown: InlineShown | null = null;
@@ -2873,6 +2878,20 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (!board?.looseCardsShown() || this.#localNow() !== null) return null;
     if (this.#guideRailUp || this.#guideStrip !== null || board.guidedRunActive()) return null;
     return playerPickOf(choice);
+  }
+
+  /** The first frame the cards are on screen: a teammate's side looked at while they were not is left. */
+  #showPlayers(): void {
+    const flight = this.#playersFlight;
+    if (!this.#players || !flight || flight.seen) return;
+    flight.seen = true;
+    if (appSession().store.state.peekSeat !== null) appSession().store.endSeatPeek();
+  }
+
+  /** The villain phase's panel steps off the table with the question, and comes back with it (#231). */
+  #setPickAside(choiceId: string | null): void {
+    if (!this.scene.isActive(SCENES.villainPhase)) return;
+    (this.scene.get(SCENES.villainPhase) as VillainPhaseOverlay).setPickAside(choiceId);
   }
 
   /** The cards go back to the table, with no flight: the question is over, or the table is to be looked at. */
@@ -2896,9 +2915,13 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#logPeekKey = key;
     this.#bannerOnly = true;
     // Another seat looked at, or the log opened beside the table: the question steps aside, as it does from the table.
-    if (this.#peekingAt !== key && (board.tableLogOpen() || session.peekSeat !== null)) {
+    // A pick not on screen yet does not step aside: there is nothing of it to look past.
+    const lookedPast = session.peekSeat !== null && this.#playersFlight?.key === key && this.#playersFlight.seen;
+    if (this.#peekingAt !== key && !this.#hidden() && (board.tableLogOpen() || lookedPast)) {
       this.#peekingAt = key;
       this.#peekForLog = board.tableLogOpen();
+      // Not from inside this draw: the phase redraws this sheet as its dock goes.
+      this.time.delayedCall(0, () => void (this.#peekingAt === key && this.#setPickAside(choice.choiceId)));
     }
     if (this.#peekingAt === key) {
       this.#endPlayers();
@@ -2921,7 +2944,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       const from = seats.map(({ panel }) => [panel.instanceId, board.drawnCard(panel.instanceId).rect] as const);
       // Cards still on their way home give way to the new question's own.
       this.scene.stop(SCENES.playersPickReturn);
-      this.#playersFlight = { key, startedAt: null, from: new Map(from), stamped: this.#selected };
+      this.#playersFlight = { key, startedAt: null, from: new Map(from), stamped: this.#selected, seen: false };
       this.#playersShown = null;
     } else if (!sameSelection(this.#playersFlight.stamped, this.#selected)) {
       this.#landPlayers();
@@ -2952,21 +2975,20 @@ export class ChoiceOverlay extends Phaser.Scene {
       const index = pick.options.findIndex((option) => option.optionId === id);
       return index < 0 ? [] : [short[index]!];
     });
-    const need = playerPickNeed(pick, this.#selected.length);
+    const lead = playerPickLead(pick, this.#selected.length);
     const whose = decisionLabel(choice, game, session.perspectiveId);
-    const why = playerPickWhy(choice.prompt, source?.name ?? null, source?.rulesText ?? null);
-    const words = [
-      need,
-      why,
-      header.subtitle,
-      whose === t("decision.yours") ? null : whose,
+    const words = playerPickSentences([
+      playerPickWhy(choice.prompt, source?.name ?? null, source?.rulesText ?? null),
+      // An order's own line says who orders; the header's would say it twice.
+      choice.prompt.kind === "orderPlayers" ? null : header.subtitle,
+      choice.prompt.kind === "orderPlayers" || whose === t("decision.yours") ? null : whose,
       choice.soleDecider ? t("choice.peril") : null,
       choiceSheetNoteOf(game, choice, deps),
-    ]
-      .filter((line): line is string => Boolean(line))
-      .join("  ·  ");
+    ]);
 
+    // Cards still waiting to set off take no press.
     const inspect = (optionId: string, instanceId: InstanceId): void => {
+      if (flight.startedAt === null) return;
       this.scene.launch(SCENES.inspect, {
         instanceId,
         choice: { optionId, label: this.#selected.includes(optionId) ? t("choice.deselect") : t("choice.select") },
@@ -2974,18 +2996,21 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.scene.bringToTop(SCENES.inspect);
     };
     const tap = (optionId: string): void => {
-      if (!answers()) return;
+      if (!answers() || flight.startedAt === null) return;
       // A press during the flight ends it and picks.
       flight.startedAt = -Infinity;
       this.#toggle(optionId, choice.maxSelections);
     };
-    // Over the phase with the full screen (no room to dock), looking at the table is the phase's to do (#231).
-    const host = dock ? null : choiceSheetHost();
-    const aside = (): void => (host?.peek ? host.peek() : this.#setPeek(key));
+    // The whole table (#231): this question steps aside to its banner, and the phase's panel goes with it.
+    const aside = (): void => {
+      this.#setPeek(key);
+      this.#setPickAside(choice.choiceId);
+    };
     const look = (index: number): void => {
-      if (!answers()) return;
-      appSession().store.peekAtSeat(seats[index]!.option.playerId);
+      if (!answers() || flight.startedAt === null) return;
+      // Aside first: a phase that has not stepped aside takes a look at another seat straight back.
       aside();
+      appSession().store.peekAtSeat(seats[index]!.option.playerId);
     };
 
     const onStage = seats.map(({ option, player, panel }, index) => {
@@ -3006,13 +3031,7 @@ export class ChoiceOverlay extends Phaser.Scene {
           : option.playerId === session.perspectiveId
             ? `${nameOf(option.playerId)} · ${t("playerPick.you")}`
             : nameOf(option.playerId),
-        health: [
-          player.sittingOut ? t("board.seat.sittingOut") : player.eliminated ? t("board.seat.eliminated") : null,
-          form,
-          panel.hp ? t("board.note.hp", panel.hp) : null,
-        ]
-          .filter(Boolean)
-          .join(" · "),
+        health: playerPickHealthLine(player, form, panel.hp ? t("board.note.hp", panel.hp) : null),
         minions: minions.map((id) => ({ id, art: artOf(game, id) })),
         minionWords: minions.length > 0 ? tPlural("playerPick.minions", minions.length) : "",
         note: prevented.get(option.optionId)?.note ?? null,
@@ -3055,6 +3074,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       viewport: area,
       players: onStage,
       title: header.title,
+      lead,
       words,
       refused: session.error,
       answers: {
@@ -3068,7 +3088,7 @@ export class ChoiceOverlay extends Phaser.Scene {
         back,
         // Docked, the phase offers no HIDE of its own for this question: the peek is here at every size.
         peek:
-          formFactor === "desktop" && !dock && !host?.peek
+          formFactor === "desktop" && !dock && !this.scene.isActive(SCENES.villainPhase)
             ? null
             : { label: choicePeekLabel(small), onClick: () => void (answers() && aside()) },
         placed: (rects) => {
@@ -3130,18 +3150,19 @@ export class ChoiceOverlay extends Phaser.Scene {
     const flight = this.#playersFlight;
     if (!players || !board || !flight || this.#motion.leaving) return;
     const placeNow = (id: InstanceId): Rect | null => board.drawnCard(id).rect;
-    if (this.#hidden()) return void players.stage.pose(0, placeNow);
+    if (flight.startedAt === null && frame !== undefined) flight.askedAt ??= frame;
+    // The band crossing the table finishes first, and each card's picture is in: none flies blank.
+    const moment = playerPickMoment({
+      covered: this.#covered(),
+      boostSpotlight: this.scene.isActive(SCENES.turnBoostSpotlight),
+      waitedMs: frame === undefined || flight.askedAt === undefined ? 0 : frame - flight.askedAt,
+      band: board.phaseBandShowing(),
+      artReady: players.stage.artReady(),
+      reducedMotion: appSession().settings.reducedMotion,
+    });
+    if (moment === "covered") return void players.stage.pose(0, placeNow);
     if (flight.startedAt === null) {
-      if (frame === undefined) return players.stage.wait();
-      flight.askedAt ??= frame;
-      const waited = frame - flight.askedAt;
-      // The band crossing the table finishes first, and each card's picture is in: none flies blank.
-      const early =
-        // A moment first: a band that comes with the question is put up as the table hears of it.
-        waited < PICK_SETTLE_MS ||
-        (board.phaseBandShowing() && waited < PICK_BAND_WAIT_MS) ||
-        (!players.stage.artReady() && waited < PICK_ART_WAIT_MS);
-      if (early && !appSession().settings.reducedMotion) return players.stage.wait();
+      if (frame === undefined || moment === "wait") return players.stage.wait();
       flight.startedAt = frame;
     }
     this.#keepPlayersAway();
@@ -3151,7 +3172,7 @@ export class ChoiceOverlay extends Phaser.Scene {
   /** A press while the cards are on their way lands them at once, and still does what it was pressed for. */
   #landPlayers(): void {
     const flight = this.#playersFlight;
-    if (flight && !this.#hidden()) flight.startedAt = -Infinity;
+    if (flight && flight.startedAt !== null && !this.#hidden()) flight.startedAt = -Infinity;
   }
 
   /** Runs after the table has drawn and before the screen is painted, so a table drawn again never shows one twice. */
@@ -3188,12 +3209,16 @@ export class ChoiceOverlay extends Phaser.Scene {
         stamp: order < 0 ? null : pick.ordered ? String(order + 1) : PICKED,
       };
     });
-    players.stage.hideCards();
-    this.#endPlayers();
+    this.#players = null;
     this.#playersFlight = null;
+    // The cards here and the bare places stay until the copies are drawn: a scene launched starts a frame later.
+    const takeOver = (): void => {
+      players.stage.hideCards();
+      this.#away.release();
+    };
     let answer: (accepted: boolean) => void = () => {};
     const accepted = new Promise<boolean>((resolve) => (answer = resolve));
-    this.scene.launch(SCENES.playersPickReturn, { cards, accepted });
+    this.scene.launch(SCENES.playersPickReturn, { cards, accepted, takeOver });
     return answer;
   }
 
@@ -3273,7 +3298,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     const words = [
       count,
       local && source ? cardName(game, source.instanceId) : header.subtitle,
-      whose === t("decision.yours") ? null : whose,
+      choice.prompt.kind === "orderPlayers" || whose === t("decision.yours") ? null : whose,
       choice.soleDecider ? t("choice.peril") : null,
       question?.shared,
       choiceSheetNoteOf(game, choice, deps),
@@ -3465,7 +3490,10 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#peekingAt = choiceKey;
     if (choiceKey === null) this.#peekForLog = false;
     // Back from any seat: the table beneath goes back to the seat deciding, and the sheet comes back over it.
-    if (choiceKey === null) appSession().store.endSeatPeek();
+    if (choiceKey === null) {
+      appSession().store.endSeatPeek();
+      this.#setPickAside(null);
+    }
     this.#rebuild();
   }
 

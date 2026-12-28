@@ -34,6 +34,8 @@ export interface PlayerReturnData {
   readonly cards: readonly ReturningCard[];
   /** Whether the engine took the answer: they pop while it says, and go nowhere if it refuses. */
   readonly accepted: Promise<boolean>;
+  /** Called once the copies are drawn: the question takes its own cards away. */
+  readonly takeOver: () => void;
 }
 
 export class PlayerReturnScene extends Phaser.Scene {
@@ -80,6 +82,8 @@ export class PlayerReturnScene extends Phaser.Scene {
       this.#flying = [];
     });
     this.#pose(0);
+    data.takeOver();
+    this.#keepAway();
   }
 
   override update(time: number): void {

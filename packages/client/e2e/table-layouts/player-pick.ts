@@ -247,6 +247,13 @@ async function openManifold(page: Page): Promise<void> {
 
 /** Manifold: the pick comes after another decision in one command, is refused once, and is then taken. */
 function afterAnotherAt(layout: Layout, size: Size) {
+  test.describe("behind another decision", () => {
+    test.use({ reducedMotion: "no-preference" });
+    refusedOnceAt(layout, size);
+  });
+}
+
+function refusedOnceAt(layout: Layout, size: Size) {
   test(`a pick behind another decision takes presses, and again after a refusal, at ${size.width}x${size.height}`, async ({
     page,
   }) => {
@@ -269,21 +276,89 @@ function afterAnotherAt(layout: Layout, size: Size) {
         appSession: () => { store: { resolveChoice?: unknown } };
       };
       const store = appSession().store as { resolveChoice?: unknown };
-      // The next answer is refused, once: the own property goes and the store's own method answers again.
-      store.resolveChoice = () => {
-        delete store.resolveChoice;
-        return Promise.resolve(false);
-      };
+      // The next answer is held, then refused, once: the own property goes and the store's own method answers again.
+      store.resolveChoice = () =>
+        new Promise<boolean>((resolve) => {
+          (window as unknown as { __refuse: () => void }).__refuse = () => {
+            delete store.resolveChoice;
+            resolve(false);
+          };
+        });
     });
-    await press(page, "confirm");
+    const confirm = centre((await stop(page, "confirm"))!);
+    await page.mouse.click(confirm.x, confirm.y);
+    await waitFor(() => returning(page), "the cards waiting for the answer");
+    // Longer than the whole flight home, and short of the sheet taking itself for stuck: held, they have not left.
+    await page.waitForTimeout(900);
+    expect(await returning(page), "held until the answer is taken").toBe(true);
+    await page.evaluate(() => (window as unknown as { __refuse: () => void }).__refuse());
+    await waitFor(async () => !(await returning(page)), "refused: nothing flies home");
     await ready(page);
     expect(await pending(page), "refused: the question stands").toBe("choosePlayer");
-    expect(await returning(page), "and nothing flies home").toBe(false);
     await press(page, "option:p1");
     expect(await picked(page), "the cards still take a press").toEqual(["p1"]);
     await press(page, "confirm");
     await waitFor(async () => (await pending(page)) !== "choosePlayer", "the pick taken");
     await allHome(page);
+    expect(errors).toEqual([]);
+  });
+}
+
+/** Whether the villain phase's panel holds part of the table. */
+const dockUp = (page: Page) =>
+  page.evaluate(
+    () =>
+      (window.__mcGame!.scene.getScene("Board") as unknown as { villainDockRects(): unknown }).villainDockRects() !==
+      null,
+  );
+const seatPeeked = (page: Page) =>
+  page.evaluate(async () => {
+    const { appSession } = (await import("/src/session.ts" as string)) as {
+      appSession: () => { store: { state: { peekSeat: string | null } } };
+    };
+    return appSession().store.state.peekSeat;
+  });
+
+/** A teammate looked at while the phase still holds the decision: the pick comes up as hero cards all the same. */
+function lookedBeforeDueAt(layout: Layout, size: Size) {
+  test(`a teammate looked at before the pick is due does not replace it, at ${size.width}x${size.height}`, async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize(size);
+    await layout.keep(page);
+    await page.addInitScript(() => {
+      const settings = JSON.parse(localStorage.getItem("mc-settings") ?? "{}") as object;
+      localStorage.setItem("mc-settings", JSON.stringify({ ...settings, villainAutoAdvance: "off" }));
+    });
+    await openApp(page, "screen=board&unlock=all&fixture=player-pick&pick=order&seats=2", { landing: "Board" });
+    await waitFor(async () => (await pending(page)) === "orderPlayers", "the question", 60_000);
+    await waitFor(
+      async () => (await hasText(page, "START VILLAIN PHASE")) || (await hasText(page, "ANSWER")),
+      "a gate",
+    );
+    await page.evaluate(async () => {
+      const { appSession } = (await import("/src/session.ts" as string)) as {
+        appSession: () => { store: { peekAtSeat(player: string): void } };
+      };
+      appSession().store.peekAtSeat("p2");
+    });
+    await settle(page);
+    await waitFor(
+      async () => {
+        if (await stop(page, "option:p1")) return true;
+        for (const gate of ["START VILLAIN PHASE", "ANSWER"])
+          if (await hasText(page, gate)) await clickText(page, gate);
+        return null;
+      },
+      "the hero cards over the table",
+      60_000,
+    );
+    await ready(page);
+    expect(await stop(page, "peek-back"), "no banner in place of the cards").toBeNull();
+    expect(await seatPeeked(page)).toBeNull();
+    await cardOf(page, "p2");
     expect(errors).toEqual([]);
   });
 }
@@ -333,9 +408,20 @@ function phaseControlsAt(layout: Layout, size: Size, auto: "on" | "off") {
     // The panel's peek shows the table and comes back.
     await clickText(page, "PEEK", { until: async () => (await stop(page, "peek-back")) !== null });
     await ready(page);
+    await waitFor(async () => (await dockUp(page)) === false, "the whole table, with no panel over it");
+    await shot(page, layout.name, "peek");
     await press(page, "peek-back");
     await ready(page);
     await cardOf(page, "p1");
+    expect(await dockUp(page), "the phase's panel is back with the question").toBe(true);
+    await press(page, "option:view-table:p2");
+    await waitFor(async () => (await stop(page, "peek-back")) !== null, "the look at a teammate");
+    await ready(page);
+    expect(await seatPeeked(page), "the teammate stays in view").toBe("p2");
+    await press(page, "peek-back");
+    await ready(page);
+    await cardOf(page, "p1");
+    expect(await seatPeeked(page)).toBeNull();
     expect(errors).toEqual([]);
   });
 }
@@ -388,6 +474,7 @@ export function playerPickTests(layout: Layout): void {
     expect(errors).toEqual([]);
   });
 
+  lookedBeforeDueAt(layout, { width: 1440, height: 900 });
   afterAnotherAt(layout, { width: 1440, height: 900 });
   phaseControlsAt(layout, { width: 1440, height: 900 }, "on");
   phaseControlsAt(layout, { width: 1024, height: 768 }, "off");
@@ -487,6 +574,64 @@ export function playerPickPhoneTests(layout: Layout): void {
   oneAt(layout, 4, { width: 375, height: 667 });
   viewAt(layout, { width: 375, height: 667 });
 
+  test("a pick asked on the table leaves nothing of itself for the pick of a player", async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    // A phone's table asks for a card in play itself, one press the whole answer.
+    await page.setViewportSize({ width: 375, height: 667 });
+    await layout.keep(page);
+    await open(page, "one", 2);
+    /** Puts a pick of a card in play in the question's place, as the table asks one, or puts the question back. */
+    const stage = (staged: boolean) =>
+      page.evaluate(async (on) => {
+        const { appSession } = (await import("/src/session.ts" as string)) as {
+          appSession: () => {
+            store: {
+              state: {
+                game: {
+                  pendingChoice: { playerId: string };
+                  players: { playerId: string; identity: { instanceId: string } }[];
+                };
+              };
+            };
+          };
+        };
+        const { game } = appSession().store.state;
+        const kept = window as unknown as { __asked?: typeof game.pendingChoice };
+        if (on) {
+          kept.__asked = game.pendingChoice;
+          game.pendingChoice = {
+            ...game.pendingChoice,
+            choiceId: "staged",
+            prompt: { kind: "chooseTarget", slot: "staged", purpose: "choose" },
+            ordered: false,
+            minSelections: 1,
+            maxSelections: 1,
+            options: game.players.map(({ identity: { instanceId } }) => ({
+              optionId: instanceId,
+              ref: { kind: "card", instanceId },
+              label: instanceId,
+            })),
+          } as typeof game.pendingChoice;
+        } else game.pendingChoice = kept.__asked!;
+        (window.__mcGame!.scene.getScene("ChoiceOverlay") as unknown as { refresh(): void }).refresh();
+      }, staged);
+    await stage(true);
+    await waitFor(async () => (await stop(page, "option:p1")) === null, "the pick asked on the table");
+    await ready(page);
+    await stage(false);
+    await waitFor(() => stop(page, "option:p1"), "the hero cards again");
+    await ready(page);
+    for (let i = 0; i < 12 && (await focused(page)) !== "option:p1"; i++) await page.keyboard.press("Tab");
+    expect(await focused(page)).toBe("option:p1");
+    await page.keyboard.press("Enter");
+    await ready(page);
+    expect(await pending(page), "Enter picks and answers nothing").toBe("choosePlayer");
+    expect(await picked(page)).toEqual(["p1"]);
+    expect(errors).toEqual([]);
+  });
+
+  lookedBeforeDueAt(layout, { width: 667, height: 375 });
   afterAnotherAt(layout, { width: 375, height: 667 });
   phaseControlsAt(layout, { width: 412, height: 924 }, "on");
 

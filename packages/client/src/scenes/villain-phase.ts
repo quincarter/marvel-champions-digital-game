@@ -687,6 +687,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#sheetPick = null;
     this.#recapExpanded = false;
     this.#peeking = false;
+    this.#pickAside = null;
     this.#costWarnedFor = null;
     this.#logView = false;
     this.#logPanel.reset();
@@ -1227,6 +1228,16 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#peeking = peeking;
     // Back from any seat's side of the table: the board goes back to the seat it belongs to.
     if (!peeking) appSession().store.endSeatPeek();
+    this.#draw();
+  }
+
+  /** The pick of players whose look at the table this panel has stepped off for (#231, #659). */
+  #pickAside: string | null = null;
+
+  /** Steps off the table while a pick of players is peeked past, handle and all; null brings it back. */
+  setPickAside(choiceId: string | null): void {
+    if (this.#pickAside === choiceId) return;
+    this.#pickAside = choiceId;
     this.#draw();
   }
 
@@ -2636,6 +2647,12 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     // The hand stays in view beside every docked shape, so it says when each card can answer (#129, #138).
     const docked = kind !== "full" && !(this.#hidden && (kind === "rail" || kind === "band"));
     boardScene?.setVillainHandTags(docked ? this.#handTags(game, actor) : null);
+    // Peeked past a pick of players: the whole table, and the question's own banner is the way back.
+    if (this.#pickAside !== null && this.#pickAside === game.pendingChoice?.choiceId) {
+      boardScene?.setVillainDock(null);
+      this.#presentation = "hidden";
+      return;
+    }
     // A docked decision widens the rail only when it is decided on cards; a list of answers reads in the ordinary rail.
     const cardDecision =
       dockedDecisionId !== null &&

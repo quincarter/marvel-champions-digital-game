@@ -7,6 +7,7 @@
 
 import type { ChoicePrompt, PendingChoice, PlayerId } from "@mc/engine";
 import { t, tPlural } from "../i18n/translate.js";
+import { orderPlayersLine } from "./choice-confirm-words.js";
 import { hit } from "../tokens.js";
 import { CARD_ASPECT, type Rect } from "./layout.js";
 import { isPhoneSetup, setupPanelRect } from "./setup-table-places.js";
@@ -43,19 +44,54 @@ export function playerPickOf(
   return { options, ordered: choice.ordered, least: choice.minSelections, most: choice.maxSelections };
 }
 
-/** Why the game asks, from what the prompt already says; `rules` is the asking card's own text. */
+/** Why the game asks, as the collapsed sheet words it for an order; `rules` is the asking card's own text. */
 export function playerPickWhy(prompt: ChoicePrompt, card: string | null, rules: string | null): string | null {
   if (prompt.kind !== "orderPlayers") return rules;
-  if (prompt.reason === "dealEncounterCards") return t("playerPick.why.deal");
-  return card ? t("playerPick.why.forEach", { card }) : t("playerPick.why.forEachNoCard");
+  return orderPlayersLine({ prompt }, card) ?? t("playerPick.why.forEachNoCard");
 }
 
-/** What is still missing, or null once the answer can be sent. */
-export function playerPickNeed(pick: PlayerPick, picked: number): string | null {
-  if (picked >= pick.least) return null;
-  if (picked > 0) return tPlural("playerPick.need.more", pick.least - picked);
-  if (pick.ordered) return t("playerPick.need.order", { count: pick.least });
-  return pick.least === 1 ? t("playerPick.need.one") : t("playerPick.need.some", { count: pick.least });
+/** The instruction, in the collapsed sheet's words: what is still missing, or once nothing is, what was asked. */
+export function playerPickLead(pick: PlayerPick, picked: number): string {
+  if (picked > 0 && picked < pick.least) return t("choice.words.pickMore", { count: pick.least - picked });
+  if (pick.ordered) return t("choice.words.pickPlayersInOrder", { count: pick.least });
+  return tPlural("choice.words.pickPlayers", pick.least);
+}
+
+/** What stands under the instruction: each part a sentence, run on in one paragraph. */
+export function playerPickSentences(parts: readonly (string | null | undefined)[]): string {
+  return parts
+    .filter((part): part is string => Boolean(part))
+    .map((part) => (/[.!?…”"]$/.test(part) ? part : `${part}.`))
+    .join(" ");
+}
+
+/** A player's line under their card: sitting out or eliminated first, then the side and hit points. */
+export function playerPickHealthLine(
+  player: { readonly sittingOut?: boolean; readonly eliminated?: boolean },
+  form: string | null,
+  hp: string | null,
+): string {
+  const away = player.sittingOut ? t("board.seat.sittingOut") : player.eliminated ? t("board.seat.eliminated") : null;
+  return [away, form, hp].filter(Boolean).join(" · ");
+}
+
+/** What the cards do on this frame: stay off a covered screen, wait where they are, or be on their way. */
+export function playerPickMoment(now: {
+  readonly covered: boolean;
+  readonly boostSpotlight: boolean;
+  readonly waitedMs: number;
+  readonly band: boolean;
+  readonly artReady: boolean;
+  readonly reducedMotion: boolean;
+}): "covered" | "wait" | "fly" {
+  if (now.covered || now.boostSpotlight) return "covered";
+  if (now.reducedMotion) return "fly";
+  const early =
+    // A moment first: a band that comes with the question is put up as the table hears of it.
+    now.waitedMs < PICK_SETTLE_MS ||
+    (now.band && now.waitedMs < PICK_BAND_WAIT_MS) ||
+    (!now.artReady && now.waitedMs < PICK_ART_WAIT_MS);
+  return early ? "wait" : "fly";
 }
 
 /** Each name as the button says it: without the alter-ego in brackets, unless two heroes then read alike. */

@@ -66,6 +66,8 @@ export interface HandLift {
 
 export interface HeldHandDraw {
   readonly title: string;
+  /** The instruction in bold over the words, where the question has one to set apart. */
+  readonly lead?: string | null;
   readonly words: string;
   /** Why the last answer was turned down, in place of the words. */
   readonly refused: string | null;
@@ -266,7 +268,7 @@ export interface AnswersHost {
 export function drawHeldAnswers(
   host: AnswersHost,
   panel: Rect,
-  input: Pick<HeldHandDraw, "title" | "words" | "refused" | "lift" | "viewport">,
+  input: Pick<HeldHandDraw, "title" | "lead" | "words" | "refused" | "lift" | "viewport">,
 ): void {
   const { scene } = host;
   const { lift } = input;
@@ -289,14 +291,25 @@ export function drawHeldAnswers(
       at.title.width,
       short || at.title.height <= PHONE_TITLE_ROOM ? PHONE_TITLE_SIZE : typeRole.barTitle.size,
     );
+  let { y } = at.words;
+  let lines = at.wordLines;
+  const lead = input.refused ? null : (input.lead ?? null);
+  if (lead) {
+    const bold = scene.add.text(at.words.x, y, lead, textStyle(typeRole.rowTitle, surface.paper.hex));
+    fitText(bold, at.words.width, typeRole.rowTitle.size);
+    y += bold.height + 2;
+    lines -= 1;
+  }
+  // One line of room holds the instruction alone.
+  const said = input.refused ?? (lines > 0 ? input.words : "");
   const words = scene.add.text(
     at.words.x,
-    at.words.y,
-    input.refused ?? input.words,
+    y,
+    said,
     textStyle(typeRole.body, input.refused ? signal.caution.hex : surface.paper.hex),
   );
-  if (at.wordLines === 1) fitText(words, at.words.width, typeRole.body.size);
-  else fitWrapped(words, at.words.width, at.wordLines, typeRole.body.size);
+  if (lines <= 1) fitText(words, at.words.width, typeRole.body.size);
+  else fitWrapped(words, at.words.width, lines, typeRole.body.size);
 
   const button = (
     rect: Rect,

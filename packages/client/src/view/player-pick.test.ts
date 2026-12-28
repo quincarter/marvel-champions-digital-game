@@ -11,8 +11,11 @@ import {
   playerPickArea,
   playerPickConfirmLabel,
   playerPickDockCard,
+  playerPickHealthLine,
   playerPickLayout,
-  playerPickNeed,
+  playerPickLead,
+  playerPickMoment,
+  playerPickSentences,
   playerPickOf,
   playerPickReturnOrder,
   playerPickWhy,
@@ -71,12 +74,16 @@ describe("which questions are asked on the hero cards", () => {
 });
 
 describe("what the panel says", () => {
-  it("says what is missing, and nothing once it can be sent", () => {
+  it("keeps the instruction in the collapsed sheet's words, saying what is still missing", () => {
     const order = pickOf(asked({ options: players(3), minSelections: 3, maxSelections: 3 }));
-    expect(playerPickNeed(order, 0)).toBe("Pick 3 players in order");
-    expect(playerPickNeed(order, 2)).toBe("Pick 1 more");
-    expect(playerPickNeed(order, 3)).toBeNull();
-    expect(playerPickNeed(pickOf(one()), 0)).toBe("Pick a player");
+    expect(playerPickLead(order, 0)).toBe("Pick 3 players in order");
+    expect(playerPickLead(order, 2)).toBe("Pick 1 more");
+    expect(playerPickLead(order, 3)).toBe("Pick 3 players in order");
+    expect(playerPickLead(pickOf(one()), 0)).toBe("Pick a player");
+  });
+
+  it("runs the rest on as sentences, with no dots between them", () => {
+    expect(playerPickSentences(["Draw 1 card.", null, "Peril", ""])).toBe("Draw 1 card. Peril.");
   });
 
   it("names on the button what it does", () => {
@@ -92,11 +99,11 @@ describe("what the panel says", () => {
   it("says why from the prompt's own reason, and a single pick by the card's text", () => {
     const order = { kind: "orderPlayers", reason: "forEachPlayer" } as const;
     expect(playerPickWhy(order, "Assault on NORAD", "rules")).toBe(
-      "Each player resolves Assault on NORAD in the order you pick.",
+      "Each player resolves Assault on NORAD in the order you pick",
     );
     expect(playerPickWhy(order, null, null)).toBe("Each player resolves this in the order you pick.");
     expect(playerPickWhy({ kind: "orderPlayers", reason: "dealEncounterCards" }, "Green Goblin", null)).toBe(
-      "Encounter cards are dealt to the players in the order you pick.",
+      "Encounter cards are dealt to the players in the order you pick",
     );
     expect(playerPickWhy({ kind: "choosePlayer", slot: "s" }, "Commander", "Draw 1 card.")).toBe("Draw 1 card.");
   });
@@ -217,5 +224,42 @@ describe("the flight", () => {
     const side = cardWithin({ x: 0, y: 0, width: 40, height: 600 });
     expect(side.width).toBe(40);
     expect(side.y + side.height / 2).toBe(300);
+  });
+});
+
+describe("when the cards set off", () => {
+  const now = {
+    covered: false,
+    boostSpotlight: false,
+    waitedMs: 500,
+    band: false,
+    artReady: true,
+    reducedMotion: false,
+  };
+
+  it("waits for the phase band, but not for ever", () => {
+    expect(playerPickMoment({ ...now, band: true })).toBe("wait");
+    expect(playerPickMoment({ ...now, band: true, waitedMs: 60_000 })).toBe("fly");
+    expect(playerPickMoment(now)).toBe("fly");
+  });
+
+  it("stays off the screen while the boost spotlight plays, or while the phase covers it", () => {
+    expect(playerPickMoment({ ...now, boostSpotlight: true })).toBe("covered");
+    expect(playerPickMoment({ ...now, boostSpotlight: true, reducedMotion: true })).toBe("covered");
+    expect(playerPickMoment({ ...now, covered: true })).toBe("covered");
+  });
+
+  it("waits a moment and for the pictures, unless motion is reduced", () => {
+    expect(playerPickMoment({ ...now, waitedMs: 0 })).toBe("wait");
+    expect(playerPickMoment({ ...now, waitedMs: 150, artReady: false })).toBe("wait");
+    expect(playerPickMoment({ ...now, waitedMs: 0, artReady: false, reducedMotion: true })).toBe("fly");
+  });
+});
+
+describe("a player's line under their card", () => {
+  it("says sitting out or eliminated first", () => {
+    expect(playerPickHealthLine({ sittingOut: true }, "Hero", "HP 3/10")).toBe("SITTING OUT · Hero · HP 3/10");
+    expect(playerPickHealthLine({ eliminated: true }, null, "HP 0/10")).toBe("ELIMINATED · HP 0/10");
+    expect(playerPickHealthLine({}, "Alter-ego", null)).toBe("Alter-ego");
   });
 });
