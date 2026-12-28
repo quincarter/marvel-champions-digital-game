@@ -389,7 +389,7 @@ function drawHeading(ctx: BoardDrawContext, rect: Rect, { group, heading, sheet 
     }
   }
   // Measured before the note counts itself into `wide`.
-  const left = room - wide;
+  const left = room - 8 - wide;
   if (heading.note && left > 40) fitText(after(heading.note, ATTACK_INK), left, typeRole.label.size);
   const tall = { y: rect.y - (HEADING_PRESS - rect.height), height: HEADING_PRESS };
   const named: Rect = { ...rect, width: Math.min(room, wide + 6) };
