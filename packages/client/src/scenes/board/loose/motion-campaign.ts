@@ -281,7 +281,7 @@ function activate(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "activat
   // Waiting its turn, the table shows who was where: both villains as they were.
   const waits = (now: number): boolean => now >= draw.from && now < act.start;
   if (side?.shape) {
-    // With a whole side each (Face-off) the table comes up from dim to full strength, as drawn.
+    // Where each side has the whole of its half, the table comes up from dim to full strength, as drawn.
     const { width, height } = draw.scene.scale.gameSize;
     const veil = draw.add(draw.scene.add.graphics().setDepth(1500));
     veil.fillStyle(surface.ink.hex, 1).fillRect(0, 0, width, height);
