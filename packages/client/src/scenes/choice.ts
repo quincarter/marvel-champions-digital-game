@@ -51,6 +51,7 @@ import { clipHoverRect } from "../view/card-hover.js";
 import type { ShortcutId } from "../view/input-shortcuts.js";
 import { costDamageWarningOf } from "../view/cost-damage-warning.js";
 import { choiceSheetNoteOf } from "../view/choice-sheet-notes.js";
+import { spendQuestionOf } from "../view/spend-question.js";
 import { handQuestionOf, tableQuestionOf } from "../view/table-question.js";
 import { answeredCardNamesOf } from "../view/trigger-answered-card.js";
 import { triggerCaption, triggerOrdinal } from "../view/trigger-caption.js";
@@ -2188,16 +2189,23 @@ export class ChoiceOverlay extends Phaser.Scene {
   ): boolean {
     const board = this.#boardScene();
     if (!board) return false;
-    if (!may || !board.takesTableAsk(key)) return board.askOnTable(key, null);
     const local = this.#localNow();
+    // The Board knows the decision as the game asks it, which a payment's own tiles are not.
+    const asked = local || !game.pendingChoice ? key : choiceSheetKey(game.pendingChoice);
+    if (!may || !board.takesTableAsk(asked)) return board.askOnTable(asked, null);
     const deps = gameDeps();
     const title = local?.title ?? promptTitleOf(choice.prompt, deps, choice, game);
     const header = choiceHeaderOf(game, choice, deps, title);
     // The Board's own question says itself what it is for.
     const label = local?.title ?? header.title;
-    const inHand = handQuestionOf(game, choice, this.#selected, deps);
+    const spending =
+      !local && isSpendChoice(choice) && game.pendingChoice
+        ? spendQuestionOf(game, game.pendingChoice, choice, this.#selected, label, deps)
+        : null;
+    const sheet = spending?.sheet ?? null;
+    const inHand = spending ? null : handQuestionOf(game, choice, this.#selected, deps);
     const question =
-      inHand || !source
+      spending || inHand || !source
         ? null
         : tableQuestionOf(
             game,
@@ -2207,10 +2215,10 @@ export class ChoiceOverlay extends Phaser.Scene {
             deps,
             local && ((id) => local.outcome(id)),
           );
-    const optionIds = (inHand ?? question)?.optionIds;
+    const optionIds = (spending ?? inHand ?? question)?.optionIds;
     // A card of the hand is picked and then sent, as one that pays a cost is.
-    const many = inHand !== null || question?.many === true;
-    if (!optionIds) return board.askOnTable(key, null);
+    const many = spending !== null || inHand !== null || question?.many === true;
+    if (!optionIds) return board.askOnTable(asked, null);
     const session = this.#sessionState();
     const whose = decisionLabel(choice, game, session.perspectiveId);
     const { minSelections: least, maxSelections: most } = choice;
@@ -2222,8 +2230,9 @@ export class ChoiceOverlay extends Phaser.Scene {
       choiceSheetNoteOf(game, choice, deps),
       // One press answers a single pick: its cards say what each comes to, and nothing is picked to count.
       many ? local?.note(this.#selected) : null,
+      spending ? (sheet?.note ?? label) : null,
       discardCountNoteOf(choice.prompt, choice) ??
-        (many ? t("choice.selectCount", { range: least === most ? least : `${least}–${most}` }) : null),
+        (many && !spending ? t("choice.selectCount", { range: least === most ? least : `${least}–${most}` }) : null),
     ].filter((line) => Boolean(line));
     this.#tableShown = inlineShownFor(this.#tableShown, key, Date.now());
     // A press that began with the one that raised the question is no answer to it (#253).
@@ -2231,7 +2240,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       !this.#motion.leaving && inlinePressAnswers(this.#tableShown, key, this.#choiceId, Date.now());
     const decline = canDeclineChoice(choice)
       ? {
-          label: declineLabelOf(game, choice),
+          label: sheet?.declineLabel || declineLabelOf(game, choice),
           // Neither Start nor Escape declines.
           start: false as const,
           escape: false as const,
@@ -2258,8 +2267,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     const picking = many && !(decline && this.#selected.length === 0);
     const send = picking
       ? {
-          label: commitLabelOf(choice),
-          enabled: this.#canCommit(choice),
+          label: sheet?.confirmLabel ?? commitLabelOf(choice),
+          enabled: spending ? spending.payment.payReady : this.#canCommit(choice),
           onClick: () => void (answers() && this.#confirm()),
         }
       : null;
@@ -2273,11 +2282,14 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#selected = [optionOf(id)];
       void this.#confirm();
     };
-    const shown = board.askOnTable(key, {
-      key,
+    const shown = board.askOnTable(asked, {
+      key: asked,
       cards: ids,
       panel: question?.panel ?? null,
       ...(inHand ? { hand: { title: label, picked: inHand.picked, source: source?.instanceId ?? null } } : {}),
+      ...(spending
+        ? { hand: { title: label, picked: new Set(), source: spending.payment.subject, payment: spending.payment } }
+        : {}),
       question: words.map((line) => `${line!.charAt(0).toUpperCase()}${line!.slice(1)}`).join("  ·  "),
       press: tap,
       moved: () => this.#onTable && this.#drawFocusRing(),
@@ -3951,7 +3963,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       // backs out, so it is not Decline's glyph.
       const decline = new McButton(this, {
         kind: "quiet",
-        label: payment
+        label: payment?.declineLabel
           ? payment.declineLabel
           : this.#pairing
             ? "Assign none"

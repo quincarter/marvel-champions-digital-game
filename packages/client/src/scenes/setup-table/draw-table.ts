@@ -245,7 +245,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
     hand: tools.hand,
     schemeScroll: tools.schemeScroll,
     focusedAmong: () => null,
-    focusedStop: null,
+    focusedGreyed: () => false,
     playAreaScroll: tools.playAreaScroll,
     environmentScroll: tools.environmentScroll,
     formFan: { open: false, t: 0, setOpen: () => {} },

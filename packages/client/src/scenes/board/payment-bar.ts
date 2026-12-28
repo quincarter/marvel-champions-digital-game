@@ -20,6 +20,7 @@ import { resourceGlyph, resourceGlyphSpec } from "../../view/resource-glyphs.js"
 import type { BoardDrawContext } from "./context.js";
 import { addBarButton, addBarCancel } from "./bar-stops.js";
 import { focusKey } from "./selection.js";
+import type { TableAsk } from "./table-targeting.js";
 import { drawPromptBox, type BarTone, type BoxButton, type BoxPrompt } from "./prompt-box.js";
 import { promptPips } from "../../view/prompt-box-layout.js";
 
@@ -205,7 +206,15 @@ function whatToSpend(payment: PaymentView, instruction = t("board.bar.tapToSpend
  * The same payment in a low box at a phone's foot: a small picture of the card, how much is paid, and Pay once it can
  * be pressed. What each card on the table and in the hand can do is said on the card.
  */
-export function drawPaymentFoot(ctx: BoardDrawContext, box: Rect, payment: PaymentView): void {
+export function drawPaymentFoot(
+  ctx: BoardDrawContext,
+  box: Rect,
+  payment: PaymentView,
+  /** A payment the game asks for as a decision: its words, and its own ways to answer. */
+  ask: Pick<TableAsk, "question" | "buttons"> | null = null,
+  /** Where the buttons stand when the words and they are two boxes, one at each side of the hand. */
+  buttonsAt: Rect | null = null,
+): void {
   const { scene, controller } = ctx;
   const full = payment.paid >= payment.required || payment.payReady;
   const owed = whatToSpend(payment, "").trim();
@@ -214,12 +223,14 @@ export function drawPaymentFoot(ctx: BoardDrawContext, box: Rect, payment: Payme
   const order = under ? t("board.bar.markUnder", { name: under }) : t("board.bar.markOnTop");
   const ordered = payment.spent.size > 1 && payment.orderNote !== null ? ` ${order}` : "";
   const notes = paymentNotes(ctx, payment, null);
-  const what = payment.payReady ? t("board.bar.readyFor", { what: payment.headline }) : `${payment.headline}.`;
-  drawPromptBox(ctx, box, {
+  const said = ask?.question || payment.headline;
+  const ended = /[.?!]$/.test(said) ? said : `${said}.`;
+  const what = payment.payReady && !ask ? t("board.bar.readyFor", { what: said }) : ended;
+  const words: BoxPrompt = {
     title: t("board.bar.paidOf", { paid: payment.paid, total: payment.requiredLabel }),
     lines: [
       // The order takes the instruction's place: it matters from the second card on, when that has been read.
-      { text: `${what}${ordered || (payment.payReady ? "" : ` ${t("board.bar.tapGlowing")}`)}` },
+      { text: `${what}${ordered || (payment.payReady && !ask ? "" : ` ${t("board.bar.tapGlowing")}`)}` },
       ...(owed
         ? [
             {
@@ -232,18 +243,36 @@ export function drawPaymentFoot(ctx: BoardDrawContext, box: Rect, payment: Payme
       ...notes.map((text) => ({ text })),
     ],
     beside: true,
-    ...costPicture(ctx, payment.subject),
     ...paymentRows(ctx, payment),
     progress: { text: "", paid: payment.paid, pips: promptPips(payment.required, payment.requiredLabel) },
+  };
+  const buttons: Partial<BoxPrompt> = {
     // Until the cost is met there is nothing to press but the cards.
-    ...(full ? { primary: { ...payButton(controller, payment), width: FOOT_PAY, wrap: true, wrapFit: true } } : {}),
-    cancel: { label: t("common.cancel"), onClick: () => controller.cancel(), width: FOOT_CANCEL },
+    ...(ask ? footButtons(ask.buttons) : null),
+    ...(full && !ask
+      ? { primary: { ...payButton(controller, payment), width: FOOT_PAY, wrap: true, wrapFit: true } }
+      : {}),
+    ...(ask ? {} : { cancel: { label: t("common.cancel"), onClick: () => controller.cancel(), width: FOOT_CANCEL } }),
     placed: ({ primary, cancel }) => {
+      if (ask) return ask.buttons.placed?.({ primary, cancel });
       if (primary) ctx.frame.focusRects.set("payment:pay", primary);
       ctx.frame.focusRects.set("payment:cancel", cancel!);
     },
-  });
+  };
+  if (buttonsAt) {
+    // A press on the words reads the card that asks, wherever they are.
+    const { onTitle, ...pressed } = buttons;
+    drawPromptBox(ctx, buttonsAt, { title: "", beside: true, ...pressed });
+    drawPromptBox(ctx, box, { ...words, ...(onTitle ? { onTitle } : {}) });
+  } else drawPromptBox(ctx, box, { ...words, ...costPicture(ctx, payment.subject), ...buttons });
 }
+
+/** A decision's own buttons, as wide as a payment's. */
+const footButtons = ({ primary, cancel, onTitle }: TableAsk["buttons"]): Partial<BoxPrompt> => ({
+  ...(primary ? { primary: { ...primary, width: FOOT_PAY, wrap: true, wrapFit: true } } : {}),
+  ...(cancel ? { cancel: { ...cancel, width: FOOT_CANCEL, wrap: true, wrapFit: true } } : {}),
+  ...(onTitle ? { onTitle } : {}),
+});
 
 /** A small picture of the card a cost is for, at the head of its box. */
 export function costPicture(ctx: BoardDrawContext, id: InstanceId | null): Pick<BoxPrompt, "picture"> {

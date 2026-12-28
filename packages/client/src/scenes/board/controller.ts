@@ -101,7 +101,7 @@ import { activeSeat } from "../../platform/seat-play.js";
 import { bindUndo } from "../../view/undo-binding.js";
 import { seatOfPlayerIn } from "../../live/room-state.js";
 import { seatContext, seatNoRewind } from "../../view/seat-context.js";
-import { languageNow, t, type MessageKey } from "../../i18n/translate.js";
+import { t, type MessageKey } from "../../i18n/translate.js";
 import {
   undoOf,
   undoStepsOf,
@@ -1104,22 +1104,13 @@ export class BoardController {
     return !this.#readOnly && hasBasicPower(this.#turnActions(), id);
   }
 
-  /** What the last `dragStart` was worked out from, and what came of it. */
-  #dragAbout: readonly unknown[] = [];
-  #dragStarted: DragStart | null = null;
-
   /** What dragging this card starts now (`view/drag-aim.ts`); null while anything else is being decided. */
   dragStart(id: InstanceId): DragStart | null {
     const { game } = appSession().store.state;
     if (this.#readOnly || !game || this.#selection.kind !== "idle") return null;
     const powers = (["attack", "thwart"] as const).filter((power) => this.#guideGate.allowsAction(power));
     const actions = this.#turnActions();
-    // Each target is a preview: a table redrawn under the drag (a picture that came in) asks for none of them again.
-    const about = [game, actions, id, powers.join(), languageNow()];
-    if (this.#dragAbout.length > 0 && about.every((each, index) => each === this.#dragAbout[index]))
-      return this.#dragStarted;
-    this.#dragAbout = about;
-    this.#dragStarted = dragStartOf(game, gameDeps(), actions, id, powers, (entry) =>
+    return dragStartOf(game, gameDeps(), actions, id, powers, (entry) =>
       targetingPanelOf(
         game,
         entry,
@@ -1128,12 +1119,6 @@ export class BoardController {
         gameDeps(),
       ),
     );
-    return this.#dragStarted;
-  }
-
-  /** Outcomes asked for have arrived: the next `dragStart` is worked out with them. */
-  forgetDragStart(): void {
-    this.#dragAbout = [];
   }
 
   /** A guided step holds back every move a drag could make: the press counts as one on anything else it holds back. */

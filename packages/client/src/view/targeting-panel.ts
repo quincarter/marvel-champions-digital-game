@@ -47,7 +47,7 @@ import { exclusionWording, exclusionWordingFor } from "./highlights.js";
 import { thwartRefusalWording } from "./thwart-bar.js";
 import { iconHoldersFirst } from "./icon-loss-targets.js";
 import { hpFraction } from "./hp-format.js";
-import { cardName } from "./names.js";
+import { cardName } from "./names-shown.js";
 
 /** Room kept past a pending outcome's placeholder: most outcomes are one or two lines. */
 const PENDING_LINES = 1;
@@ -210,7 +210,7 @@ const refusalsOf = (
       action.kind === "basicAttack"
         ? // The attacker's bar (Encased in Ice) is named, not the engine's one message for every refused attack.
           (guardedBy(state, deps, action.instanceId, instanceId) ??
-          attackRefusalWording(state, deps, action.instanceId, message))
+          attackRefusalWording(state, deps, action.instanceId, message, instanceId))
         : action.kind === "basicThwart"
           ? (thwartRefusalWording(state, deps, action.instanceId, instanceId) ?? basicRefusalWords(message))
           : message;

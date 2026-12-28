@@ -1,5 +1,5 @@
 import { test } from "@playwright/test";
-import { dragsATurn, dragsAcrossATallTable, phoneDragsNothing } from "../drag-aim.js";
+import { dragEndsWithTheLayout, dragsATurn, dragsAcrossATallTable, phoneDragsNothing } from "../drag-aim.js";
 
 /** Dragging a hero or an ally to attack and thwart on this layout (issue #1341). */
 
@@ -14,6 +14,8 @@ for (const [name, size, touch] of [
   });
 
 test("large cards, with neither row wholly in view", async ({ page }) => dragsAcrossATallTable(page, "playmat"));
+
+test("a change of layout lets go of the arrow", async ({ page }) => dragEndsWithTheLayout(page, "playmat"));
 
 test.describe("a phone", () => {
   test.use({ hasTouch: true });

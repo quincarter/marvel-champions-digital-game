@@ -24,6 +24,7 @@ import {
 import { HeldRoom, panelKey } from "../../view/pending-room.js";
 import { appSession } from "../../session.js";
 import { tagSpot, type TagRoom } from "../../view/picture-tile.js";
+import type { PaymentView } from "../../view/payment-model.js";
 import { PICKED } from "../../view/table-question.js";
 import type { TargetingPanel } from "../../view/targeting-panel.js";
 import type { BoardDrawContext } from "./context.js";
@@ -94,6 +95,8 @@ export interface TableAsk {
     readonly title: string;
     readonly picked: ReadonlySet<InstanceId>;
     readonly source: InstanceId | null;
+    /** The decision is a payment: drawn as a play's own is, by cards in play too. */
+    readonly payment?: PaymentView;
   };
   readonly question: string;
   readonly buttons: Pick<BoxPrompt, "primary" | "cancel" | "placed"> & { readonly onTitle?: (() => void) | undefined };

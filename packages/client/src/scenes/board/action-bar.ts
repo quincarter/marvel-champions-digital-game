@@ -336,6 +336,7 @@ export function drawActionBar(
         : t("board.action.endTurn"),
     type: split ? { ...typeRole.barTitle, size: END_TURN_SIZE } : typeRole.barTitle,
     rect: endTurnRect,
+    ...(split && !waiting && !owedReason && endTurn?.enabled && model.coming ? { note: model.coming } : {}),
     ...(split && endTurnRect.width < 100 ? { wrap: true, wrapFit: true } : {}),
     enabled: !waiting && (endTurn?.enabled ?? false),
     ...(endTurn?.reason && !waiting ? { reason: endTurn.reason } : {}),

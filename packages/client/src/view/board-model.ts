@@ -85,6 +85,7 @@ import { breakPointOf } from "./break-point.js";
 import { statStarsOf } from "./stat-stars.js";
 import { encounterRunsOut, playerDeckRunsOut } from "./pile-run-out.js";
 import { removalCostOf, removalCostText, type RemovalCost } from "./attachment-removal-cost.js";
+import { comingNoteOf } from "./coming-activations.js";
 import { perRoundLabel, perRoundThreatOf, type PerRoundThreat } from "./per-round-threat.js";
 import { giftReaderNote, giftSeatNote } from "./gift-count.js";
 import { counterGoalsOf } from "./counter-goal.js";
@@ -878,6 +879,8 @@ export interface BoardModel {
   readonly stepLabel: string;
   /** Set when the seat shown is out of the game (eliminated, or sitting out), so the board can say so. */
   readonly meOut: "defeated" | "sittingOut" | null;
+  /** What ending the turn brings this seat, "3 attacks coming" (`view/coming-activations.ts`), or null. */
+  readonly coming?: readonly string[] | null;
   readonly firstPlayerId: PlayerId;
   /** Whose side of the table this is: whoever must act. */
   readonly perspectiveId: PlayerId;
@@ -1324,6 +1327,7 @@ export function boardModel(
     stepLabel: stepLabel(state, perspectiveId, viewerSeats === undefined ? [perspectiveId] : viewerSeats),
     competitive: null,
     meOut: outStatusOf(me),
+    coming: comingNoteOf(state, perspectiveId, deps),
     firstPlayerId: state.firstPlayerId,
     perspectiveId,
     villain: villainIsOut(state, activeVillain(state).instanceId)

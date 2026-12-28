@@ -228,6 +228,13 @@ export class PlayAreaScroll {
     return at < 0 || this.#slots[at + step]?.y !== this.#slots[at]?.y ? null : (this.#order[at + step] ?? null);
   }
 
+  /** Whether `rect`, where card `id` is focused, is its place in the row and not a tile of it drawn elsewhere. */
+  lies(id: InstanceId, rect: Rect): boolean {
+    if (this.#aside?.has(id)) return this.#aside.lies(id, rect);
+    const slot = this.#slots[this.#order.indexOf(id)];
+    return slot !== undefined && rect.y < slot.y + slot.height && rect.y + rect.height > slot.y;
+  }
+
   /**
    * Scrolls the row, outside a draw, just far enough that card `id` sits wholly in view (the pad's RT layer showing
    * its glyphs on a card the row had scrolled off). False when the card is not in the row.
