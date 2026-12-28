@@ -1111,22 +1111,15 @@ function costSelectionFor(frame: Frame<"window">, candidate: TriggerCandidate): 
 }
 
 /**
- * The chosen count is spent once the candidate is paid for (or the payment is declined): a later use of the same
- * ability in this window is asked again rather than reusing it.
+ * The candidate's picks, count, X and branch are spent once it is paid for (or the payment is declined): a later use of
+ * the same ability in this window is settled and asked again rather than paying with cards that may be spent or gone.
  */
-function spendCostCounters(ctx: Ctx, frame: Frame<"window">): void {
-  const picked = frame.costPicks;
-  if (
-    picked?.branch === undefined &&
-    picked?.counters === undefined &&
-    picked?.x === undefined &&
-    picked?.counterTypes === undefined
-  )
-    return;
+function spendCostPicks(ctx: Ctx, frame: Frame<"window">): void {
+  if (!frame.costPicks) return;
   updateFrame(ctx, frame.frameId, (current) => {
-    if (current.kind !== "window" || !current.costPicks) return current;
-    const { branch: _branch, counters: _spent, x: _x, counterTypes: _types, ...picks } = current.costPicks;
-    return { ...current, costPicks: picks };
+    if (current.kind !== "window") return current;
+    const { costPicks: _spent, ...rest } = current;
+    return rest;
   });
 }
 
@@ -1678,7 +1671,7 @@ function triggerCandidate(ctx: Ctx, frame: Frame<"window">, candidate: TriggerCa
   setFrame(ctx, frame);
   // Read now and spent unless a payment is asked for, which reads it again (`payWindowAbility`).
   const selection = costSelectionFor(frame, candidate);
-  spendCostCounters(ctx, frame);
+  spendCostPicks(ctx, frame);
   const on = answered(ctx, frame, candidate);
   const definition = ctx.deps.abilities[candidate.abilityId];
   const controller = candidate.controllerId;
@@ -1755,7 +1748,7 @@ function payWindowAbility(ctx: Ctx, frame: Frame<"window">, answer: readonly str
   const candidate = frame.paying;
   setFrame(ctx, { ...frame, answer: null, awaiting: null, paying: null });
   const selection = candidate ? costSelectionFor(frame, candidate) : {};
-  spendCostCounters(ctx, frame);
+  spendCostPicks(ctx, frame);
   const definition = candidate ? ctx.deps.abilities[candidate.abilityId] : undefined;
   if (!candidate || !definition) return;
   // The first player pays for an ability with no controller (`costPayerOf`); the ability frame keeps its null one.
@@ -1933,7 +1926,7 @@ function playWindowEvent(ctx: Ctx, frame: Frame<"window">, answer: readonly stri
   const candidate = frame.paying;
   setFrame(ctx, { ...frame, answer: null, awaiting: null, paying: null });
   const selection = candidate ? costSelectionFor(frame, candidate) : {};
-  spendCostCounters(ctx, frame);
+  spendCostPicks(ctx, frame);
   const controller = candidate?.controllerId;
   if (!candidate || !controller) return;
   // Still in hand, still on a host that lets it be played "as if it were in your hand", or still the top card of the
