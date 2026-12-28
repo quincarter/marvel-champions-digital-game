@@ -84,6 +84,14 @@ test("hovering the source card in a decision sheet opens the card hover popover"
   await waitFor(async () => ((await hoverShown(page)) === optionId ? true : null), "the popover on an option card");
   if (SHOT) await page.screenshot({ path: `${SHOT}/choice-option-hover.png` });
 
+  // The sheet redrawn under a mouse at rest (a picture arriving does it) keeps the popover: the pictures it has just
+  // drawn were not found under the pointer until the next frame, so it went and only a mouse move brought it back.
+  await page.evaluate(() =>
+    (window as unknown as { __mcGame: { scale: { refresh: () => void } } }).__mcGame.scale.refresh(),
+  );
+  await page.waitForTimeout(600);
+  expect(await hoverShown(page), "the popover after a redraw").toBe(optionId);
+
   // Off the card, the popover goes.
   await page.mouse.move(8, 8, { steps: 4 });
   await waitFor(async () => ((await hoverShown(page)) === null ? true : null), "the popover closes off the card");

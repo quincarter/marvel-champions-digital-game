@@ -224,6 +224,15 @@ export interface PinnedHover {
   readonly at?: { readonly x: number; readonly y: number };
 }
 
+/**
+ * Lets the pictures just drawn be found under the pointer. Phaser puts new input objects in its hit-test list only at
+ * the start of the next frame, so a popover looked for right after a draw found no card, and with the mouse at rest
+ * nothing looked again. This runs that step now: it only takes the queued objects in and the destroyed ones out, and
+ * does nothing at the next frame. Phaser's types leave it out as internal.
+ */
+const settleInput = (input: Phaser.Input.InputPlugin): void =>
+  (input as unknown as { preUpdate: () => void }).preUpdate();
+
 export class HoverPreview {
   /** The held-Inspect zoom (decision 8): while set, the popover shows this card beside its table rect and the pointer does nothing. */
   #pinned: (() => PinnedHover | null) | null = null;
@@ -445,6 +454,7 @@ export class HoverPreview {
   onDraw(): void {
     if (this.#destroyed) return;
     this.#draws += 1;
+    if (this.#pointer) settleInput(this.scene.input);
     if (this.#pinned) {
       this.#clear();
       this.#showPinned(true);
@@ -452,8 +462,8 @@ export class HoverPreview {
     }
     if (this.#keepThroughDraw()) return;
     // A popover not up yet (its hover delay, or held for its picture) has nothing to rebuild: its timer stays, and
-    // `#show` checks the card is still under the pointer when it fires. Restarting it here would lose it, since right
-    // after a draw the new pictures are not hit-tested yet, and the picture it asked for landing is what redrew (#1138).
+    // `#show` checks the card is still under the pointer when it fires. Restarting it here would begin its delay again,
+    // and the picture it asked for landing is what redrew (#1138).
     if (this.#visual === null && this.#pendingId !== null && this.#timer !== null) return;
     const wasShown = this.#shownId !== null;
     this.#clear();
