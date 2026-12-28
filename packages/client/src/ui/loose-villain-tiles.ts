@@ -9,6 +9,7 @@ import { t } from "../i18n/translate.js";
 import { accent, border, ink, typeRole } from "../tokens.js";
 import type { Rect } from "../view/layout.js";
 import { TILE_PICTURED } from "../view/loose-villain-panel-layout.js";
+import { effectFirst } from "../view/loose-villain-words.js";
 import type { StepAttack, StepTile } from "../view/loose-villain-panel-model.js";
 import { tag, tagWidth } from "./villain-rail-panel.js";
 import { textStyle } from "./theme.js";
@@ -148,14 +149,14 @@ export function drawStepTile(
     cut ||= drawn.cut;
   }
   if (tile.text) {
-    const drawn = lines(
-      scene,
-      { x, y: y + 1, width: column, height: 0 },
-      bottom,
-      tile.text,
-      textStyle({ ...typeRole.body, size: 13 }, color, 1),
-    );
-    cut ||= drawn.cut;
+    const style = textStyle({ ...typeRole.body, size: 13 }, color, 1);
+    const whole = scene.add.text(x, y + 1, tile.text, style).setWordWrapWidth(column);
+    const fits = whole.y + whole.height <= bottom + 1;
+    whole.destroy();
+    // Too little room for all of it: what the card does comes first, and "All details" has the rest.
+    const told = fits ? tile.text : effectFirst(tile.text);
+    lines(scene, { x, y: y + 1, width: column, height: 0 }, bottom, told, style);
+    cut ||= !fits;
   }
   return cut;
 }

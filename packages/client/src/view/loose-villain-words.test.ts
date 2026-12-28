@@ -8,6 +8,7 @@ import {
   defendPickLines,
   damageFigure,
   defendFacts,
+  effectFirst,
 } from "./loose-villain-words.js";
 import type { ActivationBeat } from "./villain-walkthrough.js";
 
@@ -142,5 +143,26 @@ describe("the attack as a picture", () => {
     const by = (defenderInstanceId: string | null) => ({ defenderInstanceId }) as unknown as DefendOptionView;
     const labels = [null, "hulk", "falcon"].map((who) => defenderLabel(by(who), "hulk" as never, game));
     expect(labels).toEqual(["Take the hit", "You defend", "Falcon defends"]);
+  });
+});
+
+describe("a card's words from what it does on", () => {
+  it.each([
+    ["Hero Interrupt: When the villain initiates an attack against you, draw 1 card.", "… draw 1 card."],
+    ["Interrupción de Héroe: cuando el Villano inicie un ataque contra ti, roba 1 carta.", "… roba 1 carta."],
+    [
+      "Hero Interrupt (defense): When you would take damage, prevent it.\nMax 1 per turn.",
+      "… prevent it.\nMax 1 per turn.",
+    ],
+  ])("leaves out when it may be used: %s", (text, effect) => {
+    expect(effectFirst(text)).toBe(effect);
+  });
+
+  it.each([
+    "Response: After you attack, thwart, or defend, draw 1 card.",
+    "When you attack, or defend, draw 1 card.",
+    "Discard this card: draw 1 card.",
+  ])("keeps the words where that is not plain: %s", (text) => {
+    expect(effectFirst(text)).toBe(text);
   });
 });
