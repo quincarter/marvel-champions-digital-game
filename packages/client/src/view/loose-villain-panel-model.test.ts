@@ -124,6 +124,13 @@ describe("stepPanelContent", () => {
       expect(content.lines[0]).toBe("Spider-Man: 10 HP now · 7 HP if it resolves");
     });
 
+    it("wears no plate where nothing of the damage can be prevented", () => {
+      const none = { hp: { ...hp, withInterrupt: 7 }, taken: { ...taken, withInterrupt: 3 } };
+      expect(
+        offering({ saves: none, prevents: { incoming: 3, prevented: 0 } }, { hp: none.hp }).offer?.stamp,
+      ).toBeFalsy();
+    });
+
     it("says how much of the damage, and the health it leaves, where it prevents a part", () => {
       const part = { hp: { ...hp, withInterrupt: 8 }, taken: { ...taken, withInterrupt: 2 } };
       const content = offering({ saves: part, prevents: { incoming: 3, prevented: 1 } }, { hp: part.hp });
