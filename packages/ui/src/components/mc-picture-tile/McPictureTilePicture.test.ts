@@ -17,10 +17,9 @@ describe("mc-picture-tile with a PictureSource", () => {
     expect(tile.shadowRoot!.querySelector("img")!.getAttribute("style")).toContain("object-position:50% 30%");
     tile.picture = { src: "/a.png", cover: { x: 0.5, y: 0.3, zoom: 1.8 } };
     await tile.updateComplete;
-    // Grown from the point it is held by, so the crop only gets closer.
-    expect(tile.shadowRoot!.querySelector("img")!.getAttribute("style")).toContain(
-      "object-position:50% 30%;transform:scale(1.8);transform-origin:50% 30%",
-    );
+    // 80% larger than the box, with half of that off its left and 30% of it off the top.
+    const { width, height, left, top } = tile.shadowRoot!.querySelector("img")!.style;
+    expect([width, height, left, top].map((each) => Math.round(parseFloat(each)))).toEqual([180, 180, -40, -24]);
   });
 
   it("says the picture missing word with no src, and asks once per retry key with the key in the detail", async () => {

@@ -126,8 +126,14 @@ export class McPictureTile extends LitElement {
           : `;border-radius:calc(${c} / ${aspect}) / calc(${c})`
         : "";
     const at = objectPositionFor(subject, natural, { width: this.clientWidth || 1, height: this.clientHeight || 1 });
-    // Growing from the point the crop is held by leaves that point in place: the same crop, closer.
-    const closer = subject.zoom ? `;transform:scale(${subject.zoom});transform-origin:${at}` : "";
+    // A larger picture laid over the box by the same share of what it overflows: the same crop, closer. Laid out at its
+    // size rather than scaled up to it, which would draw a small picture's pixels large.
+    const zoom = subject.zoom ?? 1;
+    const share = (point: number): number => -(zoom - 1) * point * 100;
+    const closer =
+      zoom === 1
+        ? ""
+        : `;position:absolute;width:${zoom * 100}%;height:${zoom * 100}%;left:${share(subject.x)}%;top:${share(subject.y)}%`;
     const imgStyle =
       fit === "cover"
         ? `object-fit:cover;object-position:${at}${closer}`

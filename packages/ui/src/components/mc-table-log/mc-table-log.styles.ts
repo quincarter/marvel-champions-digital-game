@@ -28,6 +28,9 @@ export const McTableLogStyles = css`
     border-left: 0;
     box-shadow: none;
   }
+  :host {
+    container-type: size;
+  }
   .frame {
     display: flex;
     flex-direction: column;
@@ -179,25 +182,24 @@ export const McTableLogStyles = css`
   .lead {
     font-weight: 800;
   }
+  /* Plain words until pointed at: the picture beside them says there is a card to open. */
   .card {
-    color: var(--mc-text-link);
-    text-decoration: underline dotted 1.5px;
     text-underline-offset: 3px;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
     -webkit-touch-callout: none;
     user-select: none;
   }
-  .card:hover {
-    text-decoration-style: solid;
+  .card:hover,
+  .card:focus-visible,
+  .card[data-cued] {
+    color: var(--mc-text-link);
+    text-decoration: underline 1.5px;
   }
-  .tags {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    padding-top: 3px;
-  }
+  /* On the words' own line: "Rhino is STUNNED". */
   .tag {
+    display: inline-block;
+    margin-left: 6px;
     padding: 0 5px;
     font-size: var(--mc-small-11, 11px);
     font-weight: 800;
@@ -298,6 +300,42 @@ export const McTableLogStyles = css`
     font-weight: 800;
     letter-spacing: 1.2px;
     text-transform: uppercase;
+  }
+  /* A phone on its side: the title, the buttons and the filters share one line, and the rows have the rest. */
+  @container (max-height: 420px) {
+    .frame {
+      display: grid;
+      grid-template: auto minmax(0, 1fr) / auto auto minmax(0, 1fr) auto;
+      column-gap: 10px;
+    }
+    header {
+      display: contents;
+    }
+    h2 {
+      grid-area: 1 / 1;
+      align-self: center;
+      margin-bottom: 8px;
+      font-size: 26px;
+    }
+    mc-button.action {
+      grid-area: 1 / 2;
+      margin-bottom: 8px;
+    }
+    .filters {
+      grid-area: 1 / 3;
+      padding-bottom: 8px;
+      border-bottom: 0;
+    }
+    .close-wrap {
+      grid-area: 1 / 4;
+    }
+    .scroller {
+      grid-area: 2 / 1 / auto / -1;
+      border-top: 3px solid var(--mc-line-ink);
+    }
+    .newer {
+      grid-column: 1 / -1;
+    }
   }
   /* The keyboard's focus and the controller's mark. */
   button:focus-visible:not([data-route-ring]),

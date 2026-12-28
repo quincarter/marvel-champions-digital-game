@@ -114,10 +114,7 @@ export function tableLogRow(row: TableLogRow, panel: TableLogWords, actions: Tab
     <div class="line">
       ${picture(row, actions)}
       <div class="body">
-        <span class="text">${words(row, actions)}</span>
-        ${row.tags.length > 0
-          ? html`<span class="tags">${row.tags.map((tag) => html`<span class="tag" data-status=${tag.status} ?data-spent=${tag.spent}>${panel.statusNames[tag.status] ?? tag.status}</span>`)}</span>`
-          : nothing}
+        <span class="text">${words(row, actions)}</span>${row.tags.map((tag) => html` <span class="tag" data-status=${tag.status} ?data-spent=${tag.spent}>${panel.statusNames[tag.status] ?? tag.status}</span>`)}
       </div>
       ${amount
         ? html`<span class="amount" data-kind=${amount.kind} role="img" aria-label=${amount.label}>${amount.text}</span>`

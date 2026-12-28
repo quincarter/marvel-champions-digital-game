@@ -26,7 +26,7 @@ export function tableLogNews(before: readonly TableLogGroup[], after: readonly T
   const old = rowsOf(before);
   const now = rowsOf(after);
   const known = new Map(old.map((row) => [row.id, row]));
-  const from = now.findLastIndex((row) => known.has(row.id));
+  const from = now.reduce((last, row, at) => (known.has(row.id) ? at : last), -1);
   if (old.length > 0 && from < 0) return NOTHING;
   return {
     arrived: now.slice(from + 1).map((row) => row.id),
