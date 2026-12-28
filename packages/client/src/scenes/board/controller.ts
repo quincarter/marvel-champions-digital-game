@@ -131,6 +131,7 @@ import {
 import { readyEntries } from "../../view/pending-targets.js";
 import { seatIdentityName } from "../../view/names.js";
 import { cardName } from "../../view/names-shown.js";
+import type { IllegalReason } from "../../view/highlights.js";
 import { thwartStatOptions, type ThwartStatOption } from "../../view/thwart-stat-choice.js";
 import {
   allianceHelpersOf,
@@ -203,6 +204,8 @@ export interface BoardControllerHost {
   smallScreen(): boolean;
   redraw(): void;
   inspect(id: InstanceId): void;
+  /** A press on a hand card the engine says cannot be played, with its reason. */
+  refused?(instanceId: InstanceId, reason: IllegalReason): void;
   /**
    * Asks "End your turn? You can still: …" (Settings ▸ "Confirm before ending turn",
    * `view/end-turn-confirm.ts`), and calls `onConfirm` only if the player says End turn.
@@ -1548,7 +1551,11 @@ export class BoardController {
           (candidate) => candidate.action.kind === "playCard" && candidate.action.instanceId === instanceId,
         )
       : undefined;
-    if (!entry) return;
+    if (!entry) {
+      const reason = this.#host.marks()?.unplayable.get(instanceId);
+      if (reason) this.#host.refused?.(instanceId, reason);
+      return;
+    }
     // An event with several usable Action abilities: which one is asked first, before any payment (RRG "Event", p. 18).
     const choice = this.#abilityOptionsFor(entry);
     if (choice.length > 1) {

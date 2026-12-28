@@ -45,7 +45,12 @@ import { POOL_CARDS } from "../content/pool.js";
 import { gameScenarios } from "../content/game-deps.js";
 import { gameDeps, gameCardsById } from "../content/game-deps.js";
 import { lossCalloutsFrom } from "../view/loss-callout.js";
-import { attackBarTagsOf } from "../view/attack-bar-tag.js";
+import { attackBarTagOf, attackBarTagsOf } from "../view/attack-bar-tag.js";
+import { HeldRefusal, REFUSAL, refusalWords, type RefusalNote } from "../view/card-refusal.js";
+import type { IllegalReason } from "../view/highlights.js";
+import { cardName } from "../view/names-shown.js";
+import { handTagWord } from "../view/hand-reason.js";
+import { drawRefusalNote } from "./board/refusal-note.js";
 import type { AbilityId } from "@mc/content";
 import type { CardId } from "@mc/content";
 import {
@@ -139,7 +144,7 @@ import { artLanguageNow } from "../art/art-source.js";
 import { turnSpotlightsOfCommand } from "../view/turn-spotlights.js";
 import type { PaymentView } from "../view/payment-model.js";
 import { tabKeysTouchedBy } from "../view/tab-badges.js";
-import { playerName } from "../view/names.js";
+import { playerName, shortPlayerName } from "../view/names.js";
 import { directionOf, GAMEPAD_BUTTON, linearIntent, type GamepadIntent } from "../view/gamepad.js";
 import { reachStep, spatialStep, type FocusDirection } from "../view/spatial-nav.js";
 import {
@@ -344,7 +349,7 @@ import {
 import type { GuideStripContent } from "../ui/guide-strip.js";
 import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
 import type { LessonObservation } from "../view/lesson-model.js";
-import { drawHand, HandScroll } from "./board/hand.js";
+import { drawHand, HandScroll, shortReason } from "./board/hand.js";
 import { drawHeldHand, type HeldHandDrawn } from "./setup-table/held-hand.js";
 import type { RowDrag } from "../view/hand-scroll.js";
 import { StackState, hostOfGroup, villainPlaceOf } from "../view/stack-state.js";
@@ -357,7 +362,8 @@ import {
   currentKeyboardHand,
   type IntentBinding,
 } from "./board/input.js";
-import { BoardMotion } from "./board/motion.js";
+import { seatOfPlayerIn } from "../live/room-state.js";
+import { BoardMotion, type OpeningTable } from "./board/motion.js";
 import type { LooseLanding } from "./board/loose/motion.js";
 import { VillainMotion } from "./board/loose/villain-motion.js";
 import type { VillainMotionPlan } from "../view/loose-villain-motion.js";
@@ -731,6 +737,7 @@ export class BoardScene extends Phaser.Scene {
   #toView: readonly InstanceId[] = [];
   /** A card's motion that ended the game has landed, and Game Over is on its way. */
   #toGameOver = false;
+  readonly #refusal = new HeldRefusal<RefusalNote & { readonly id: InstanceId }>();
   /** Whether the last draw was of a table the villain phase was holding back. */
   #drawnHeld = false;
   #revealing = false;
@@ -745,6 +752,7 @@ export class BoardScene extends Phaser.Scene {
     smallScreen: () => this.#layout?.smallScreen ?? false,
     redraw: () => this.#draw(),
     inspect: (id) => this.#inspect(id),
+    refused: (id, reason) => this.#refuse(id, reason),
     inputBlocked: () => this.#inputBlocked(),
     cardActivate: (id) => this.#frame.cardActivate.get(id),
     basicDrawn: (action) =>
@@ -1031,6 +1039,9 @@ export class BoardScene extends Phaser.Scene {
 
   /** The hand's flick coasts frame by frame; everything else on the table moves by tween or by redraw. */
   override update(_time: number, deltaMs: number): void {
+    this.#motion.update(deltaMs);
+    // A sheet opening over the table draws nothing here, so the line's cover is looked for each frame.
+    if (this.#refusal.note && this.#overlayUp()) this.#refusal.end();
     if (this.#toView.length > 0) {
       this.#bringIntoView(this.#toView);
       this.#toView = [];
@@ -1202,6 +1213,8 @@ export class BoardScene extends Phaser.Scene {
     this.#layout = null;
     this.#toView = [];
     this.#drawnHeld = false;
+    this.#refusal.redrawn();
+    this.#refusal.end();
     for (const scroll of this.#rowScrolls) {
       scroll.beginDraw();
       scroll.endDraw();
@@ -2790,6 +2803,34 @@ export class BoardScene extends Phaser.Scene {
     return roles;
   }
 
+  /** A hand card pressed that cannot be played: on a table of loose cards it hops and the reason shows. */
+  #refuse(id: InstanceId, reason: IllegalReason): void {
+    const game = tableGame(appSession().store.state.game);
+    const model = this.#model;
+    if (!this.#layout?.looseCards || !game || !model) return;
+    const tag = shortReason(reason, null);
+    const bars = this.#attackBarTags(model).get(id);
+    const barredBy = bars ? attackBarTagOf(game, gameDeps(), model.perspectiveId, id, reason) : null;
+    const words = refusalWords(reason.message, tag && handTagWord(tag), barredBy);
+    const refusal = { id, name: cardName(game, id), words, at: this.time.now, version: this.#version };
+    const note = { ...refusal, seat: model.perspectiveId };
+    this.#refusal.show(note);
+    // Only its own objects go: the table is not drawn again, which would drop a press already under way.
+    this.time.delayedCall(REFUSAL.noteMs, () => this.#refusal.end(note));
+    this.#draw();
+  }
+
+  /** Gone once the game has moved on, another seat is shown or something is over the table. */
+  #drawRefusal(layout: BoardLayout): void {
+    this.#refusal.redrawn();
+    const covered = !layout.looseCards || this.#overlayUp() || appSession().store.state.peekSeat !== null;
+    const refusal = this.#refusal.stands(this.#version, this.#model?.perspectiveId ?? null, covered);
+    if (!refusal) return;
+    const hand = (this.#model?.hand ?? []).flatMap((card) => this.#frame.hitRects.get(card.instanceId) ?? []);
+    const clear = [...hand, ...this.#frame.pileRects.values()];
+    this.#refusal.drew(drawRefusalNote(this, layout, refusal, clear, () => this.#refusal.end(refusal)));
+  }
+
   /** What bars each "no target" attack event in hand, by card name (`view/attack-bar-tag.ts`, issue #1241). */
   #attackBarTags(model: BoardModel): ReadonlyMap<InstanceId, string> {
     const game = tableGame(appSession().store.state.game);
@@ -2883,6 +2924,21 @@ export class BoardScene extends Phaser.Scene {
     this.scene.get(SCENES.villainPhase)?.events.once(Phaser.Scenes.Events.CREATE, () => {
       this.#walkthroughLaunching = false;
     });
+  }
+
+  /** What the first turn's stamp needs of this table (`motion.ts#drawPhaseWipe`). */
+  #openingTable(game: GameState, seat: PlayerId): OpeningTable {
+    const acting = game.step.phase === "player" && game.step.kind === "turn" ? game.step.activePlayerId : seat;
+    const theirs = acting !== seat || seatOfPlayerIn(roomState(), acting)?.mine === false;
+    return {
+      buttons: [...(this.#parts.get("basics") ?? []), ...(this.#parts.get("actionBar") ?? [])],
+      words: {
+        title: t("board.opening.round", { round: game.round }),
+        under: theirs
+          ? t("board.opening.theirTurn", { name: shortPlayerName(game, acting) })
+          : t("board.opening.yourTurn"),
+      },
+    };
   }
 
   /**
@@ -3119,6 +3175,8 @@ export class BoardScene extends Phaser.Scene {
     // A villain phase's lunge shows the old numbers until it strikes.
     const struck = this.#villainMotion?.heldGame(upTo) ?? null;
     let model = this.#villainMotion?.heldModel(upTo) ?? upTo;
+    // A picked card on its way to a discard pile is not on the pile yet.
+    model = this.#motion.tableChanges.chosen.heldModel(model, this.#layout?.looseCards === true);
     this.#drawnModel = model;
     const held = struck ?? hold?.game;
     this.#drawnGame =
@@ -3331,6 +3389,11 @@ export class BoardScene extends Phaser.Scene {
         return dealtCaption(ids.length, game ? dealtReasonsOf(this.#cardHistory, ids, game) : []);
       },
       inspect: (id, siblings) => this.#inspect(id, siblings),
+      opensTeammate: (open) => void this.#swap.peek(open),
+      hopOf: (id) =>
+        this.#refusal.note?.id === id && !prefersLessMotion(appSession().settings.reducedMotion)
+          ? this.time.now - this.#refusal.note.at
+          : null,
       openPile: (name, ids) => this.#openPile(name, ids),
       openScenarioArea: (name) => this.#openScenarioArea(name),
       deckLeftTabs: () => deckLeftTabsOf(appSession().settings),
@@ -3737,7 +3800,11 @@ export class BoardScene extends Phaser.Scene {
     const bandArea: Rect = guideRail
       ? { x: guideRail.width, y: 0, width: width - guideRail.width, height }
       : { x: 0, y: 0, width, height };
-    this.#motion.drawPhaseWipe(bandArea, () => this.#tableCoveredForBand());
+    this.#motion.drawPhaseWipe(
+      bandArea,
+      () => this.#tableCoveredForBand(),
+      layout.looseCards && this.#drawnGame ? this.#openingTable(this.#drawnGame, model.perspectiveId) : undefined,
+    );
     // They wait out the phase band too, which would cross them and use up their time.
     const visible = this.#tableInSight() && !this.#motion.bandShowing();
     const changeView = {
@@ -3752,6 +3819,7 @@ export class BoardScene extends Phaser.Scene {
     const announces = !this.#choiceOpen && !this.#motion.loose.awaited && !this.scene.isActive(SCENES.villainPhase);
     const banner = announces ? this.#motion.banner() : null;
     const moving = this.#motion.tableChanges.drawHandOvers({ ...changeView, visible: visible && banner !== "up" });
+    this.#motion.tableChanges.chosen.draw({ ...changeView, visible: visible && banner === null });
     const revealUp = this.#motion.tableChanges.drawReveal(
       { x: layout.tableWindow.x, y: 0, width: layout.tableWindow.width, height },
       { ...changeView, visible: visible && banner === null },
@@ -3877,6 +3945,7 @@ export class BoardScene extends Phaser.Scene {
       // One that was up goes back to its own scene, which may only have to wait for the log to shut.
       this.#askRefused = askWasShown ? null : unasked.key;
     }
+    this.#drawRefusal(layout);
     this.#offerPlaySheet();
     this.#swap.drawn(this.#frame.hitRects);
     if (askWasShown) unasked?.lost();
@@ -4594,6 +4663,8 @@ export class BoardScene extends Phaser.Scene {
       appSession().store.cancelSeatTake();
       return this.#openPause();
     }
+    // Likewise while the first turn is stamped on the table.
+    if (this.#motion.skipOpening() && intent !== "pause") return;
     // A held stick ends a card's motion too. A decision or Game Over it was holding opens, and takes the press.
     if (this.#motion.loose.finish() && (this.#choiceOpen || this.#toGameOver)) return;
     // A seat take still waiting on the host (#1079 review): Back cancels it (and does nothing else), and any other press
@@ -6055,7 +6126,7 @@ export class BoardScene extends Phaser.Scene {
 
   /** A press that only ends what is up: a held peek, or the table changing layout. */
   #pressSpent(): boolean {
-    return this.#shutHeldPeek() || this.#swap.press();
+    return this.#shutHeldPeek() || this.#swap.press() || this.#motion.skipOpening();
   }
 
   /** `#pressSpent`, or a press that lets go of a card being dragged. Either way it does nothing else. */
@@ -6345,7 +6416,12 @@ export class BoardScene extends Phaser.Scene {
   #endMotionOnPress(): void {
     const end = (): void => {
       this.#motion.loose.finish();
+      this.#motion.tableChanges.chosen.finish();
     };
+    // A press anywhere ends a picked card's way to its pile (the loose motion listens for its own).
+    const press = (): void => void this.#motion.tableChanges.chosen.finish();
+    this.input.on(Phaser.Input.Events.POINTER_DOWN, press);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.input.off(Phaser.Input.Events.POINTER_DOWN, press));
     const wheel = (): void => {
       end();
       this.#shutHeldPeek();

@@ -4,6 +4,10 @@ import {
   cuesBetween,
   endOf,
   heldPose,
+  heroSlamPose,
+  landAt,
+  shakeAt,
+  sideLeft,
   openingPlan,
   SETUP_TIMING,
   shownPose,
@@ -81,12 +85,64 @@ describe("the times of a table being set", () => {
     expect(openingPlan({ groundMs: 0, held: 0, lands: 0, cards: 0 }).cues).toEqual([]);
   });
 
+  test("a mulligan of two: old cards out, new ones in their gaps in 380 ms, then the hand rests", () => {
+    const plan = swapPlan(2, 2);
+    expect(plan.outs.map((span) => span.start)).toEqual([120, 230]);
+    expect(plan.ins).toEqual([
+      { start: 640, duration: 380 },
+      { start: 780, duration: 380 },
+    ]);
+    expect(plan.total).toBe(1870);
+    expect(plan.cues.slice(0, 2)).toEqual([
+      { at: 120, name: "card-discarded" },
+      { at: 640, name: "card-dealt" },
+    ]);
+    // With the hand coming down straight after, the token sets out and lands when it is drawn to.
+    expect(plan.total + closingPlan(6).token.start).toBe(2490);
+  });
+
   test("a mulligan that swaps nothing takes no time, and the token lands last", () => {
     expect(swapPlan(0, 0).total).toBe(0);
     const plan = closingPlan(6);
     expect(plan.token.duration).toBe(620);
-    for (const span of plan.settles) expect(plan.token.start).toBeGreaterThanOrEqual(endOf(span));
+    // The token sets out as the last card comes down.
+    expect(endOf(plan.settles.at(-1)!) - plan.token.start).toBe(SETUP_TIMING.tokenOverlap);
     expect(plan.total).toBe(endOf(plan.token));
+  });
+});
+
+describe("a phone's table uncovered as the hand comes down", () => {
+  test("the piles drop, the hero is slammed down, and the token sets out after", () => {
+    const plan = closingPlan(6, true);
+    expect(plan.hero).toEqual({ start: 620, duration: 1140 });
+    expect(plan.piles.map((span) => span.start)).toEqual([620, 700]);
+    expect(plan.token.start).toBe(1670);
+    expect(closingPlan(6).hero).toBeNull();
+    const span = plan.hero!;
+    expect(heroSlamPose(span.start, span)).toMatchObject({ mix: 0, alpha: 0 });
+    expect(heroSlamPose(span.start + 240, span).scale).toBeCloseTo(1.865);
+    expect(heroSlamPose(span.start + 1010, span).mix).toBeCloseTo(1);
+    expect(heroSlamPose(endOf(span), span)).toEqual({ mix: 1, scale: 1, angle: 0, alpha: 1 });
+  });
+
+  test("a pile drops from 30 px up and 15% large", () => {
+    const span = { start: 0, duration: 340 };
+    expect(landAt(0, span)).toEqual({ alpha: 0, dy: -30, scale: 1.15 });
+    expect(landAt(340, span)).toEqual({ alpha: 1, dy: -0, scale: 1 });
+  });
+
+  test("a shuffled deck is turned as it shakes, and ends straight", () => {
+    const span = { start: 0, duration: 420 };
+    expect(shakeAt(105, span)).toEqual({ dx: -7, angle: -3 });
+    expect(shakeAt(210, span)).toEqual({ dx: 7, angle: 3 });
+    expect(shakeAt(420, span)).toEqual({ dx: 0, angle: 0 });
+  });
+
+  test("a side goes a little past its place before it stops", () => {
+    // Drawn, the furthest is about 175 ms of 560 in.
+    expect(sideLeft(SETUP_TIMING.sideAfter + 175, 0)).toBeCloseTo(-0.0143, 2);
+    expect(sideLeft(SETUP_TIMING.sideAfter, 0)).toBe(1);
+    expect(sideLeft(SETUP_TIMING.sideAfter + SETUP_TIMING.side, 0)).toBeCloseTo(0);
   });
 });
 
