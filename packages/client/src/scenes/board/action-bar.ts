@@ -313,7 +313,7 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
       type: typeRole.label,
       rect: undoRect,
       enabled: undo.kind === "available" || undo.kind === "ask",
-      ...(undo.kind === "unavailable" ? { reason: undo.reason } : {}),
+      ...(undo.kind === "unavailable" ? { reason: t(undo.reason) } : {}),
       // A greyed Undo says why on hover (pointer), on focus (keyboard) and on press (touch, Enter, Z): the label
       // below is drawn hidden when there is nothing to say and toggled here without a redraw.
       onHover: (over) => {
