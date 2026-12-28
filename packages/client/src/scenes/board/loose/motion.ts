@@ -428,7 +428,9 @@ export class LooseMotion {
     this.#step = true;
     this.#start(plan, game, { ...landing, model: null }, landing);
     // A card it lands was heard as its command landed, unless it was in play all along, as a captive or in a cell.
-    const freed = changes.some((change) => change.kind === "freed" || change.kind === "cell");
+    const freed = changes.some(
+      (change) => change.kind === "freed" || change.kind === "cell" || change.kind === "captured",
+    );
     if (!freed) this.#muted = new Set(["card-lands"]);
     // A step keeps to the phase's own time, which its delay was measured on.
     this.#clock = new MotionClock(Number.POSITIVE_INFINITY, this.#scene.time.now);
@@ -800,6 +802,7 @@ export class LooseMotion {
       if (act.kind === "arrive" && typeof act.from === "object" && "under" in act.from) ids.push(act.from.under);
       if (act.kind === "glide") ids.push(act.from);
       if (act.kind === "activate") ids.push(act.old);
+      if (act.kind === "capture") ids.push(act.on);
       for (const id of ids) {
         const rect =
           frame.handTurns.get(id)?.rect ??

@@ -20,6 +20,7 @@ export type CampaignWord =
   | "enthralled"
   | "teamUp"
   | "myTurn"
+  | "captured"
   | keyof StatusCounts;
 
 /** A card that flips once these counters are on it: what is stamped, and the color washed over the table. */

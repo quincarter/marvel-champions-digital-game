@@ -464,3 +464,14 @@ it("grows the next active villain into its place, settles the old one and says w
   ]);
   expect(plan.cues.map((cue) => cue.name)).toEqual(["word-stamp"]);
 });
+
+it("flies a captured ally to what holds it and stamps it there", () => {
+  const card = "ally" as InstanceId;
+  const on = "prison" as InstanceId;
+  const plan = planCampaignMotion([{ kind: "captured", card, on }], 0, 10_000);
+  expect(plan.acts).toEqual([
+    { kind: "capture", card, on, start: 0, land: 1500, end: 1800 },
+    { kind: "stamp", card: on, word: "captured", start: 1420, end: 2420 },
+  ]);
+  expect([...plan.flown]).toEqual([card]);
+});

@@ -47,6 +47,8 @@ export type CampaignChange =
       readonly stamps: readonly { readonly on: InstanceId; readonly word: CampaignWord }[];
     }
   | { readonly kind: "freed"; readonly card: InstanceId; readonly from: InstanceId }
+  /** An ally was taken from its player and is held under `on`. */
+  | { readonly kind: "captured"; readonly card: InstanceId; readonly on: InstanceId }
   /** Another villain took the active counter; `old` had it. */
   | { readonly kind: "activated"; readonly card: InstanceId; readonly old: InstanceId }
   | { readonly kind: "lock"; readonly card: InstanceId }
@@ -120,6 +122,14 @@ export function campaignChanges(
       wheel: wheel ?? null,
       ...(from?.kind === "dealtEncounter" ? { dealtTo: from.playerId } : {}),
     });
+  }
+
+  for (const id of new Set([...was, ...now])) {
+    if (!isCaptiveAlly(after, id) || isCaptiveAlly(before, id) || !was.has(id)) continue;
+    const next = getInstance(after, id);
+    const on =
+      next?.attachedTo ?? Object.values(after.instances).find((each) => each.tucked.includes(id))?.instanceId ?? null;
+    if (on !== null) changes.push({ kind: "captured", card: id, on });
   }
 
   // A villain that was not on the table (a new one coming in) is not one taking over from another.

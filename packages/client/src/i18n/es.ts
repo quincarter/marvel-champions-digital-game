@@ -2509,6 +2509,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "motion.word.ninja": "¡Ninja!",
   "motion.word.labor": "¡Trabajo hecho!",
   "motion.word.myTurn": "¡Me toca!",
+  "motion.word.captured": "¡Capturado!",
   "motion.form.dense": "Denso",
   "motion.word.named": "¡{name}!",
   "motion.word.defends": "¡Defiende!",

@@ -37,6 +37,15 @@ export type CampaignAct =
       readonly start: number;
       readonly end: number;
     }
+  /** A captured ally is held up large and flies to what holds it, turning facedown, and `on` takes it with a kick. */
+  | {
+      readonly kind: "capture";
+      readonly card: InstanceId;
+      readonly on: InstanceId;
+      readonly start: number;
+      readonly land: number;
+      readonly end: number;
+    }
   /** A counter comes off: the card gives a small kick. */
   | { readonly kind: "tick"; readonly card: InstanceId; readonly start: number; readonly end: number }
   /** A card whose last counter came off is held up large and goes off. */
@@ -105,6 +114,7 @@ const LENGTH: Record<CampaignChange["kind"], number> = {
   cell: 2440,
   flip: 1420,
   activated: 1300,
+  captured: 2420,
   fills: 1650,
   marker: 1820,
   called: 1800,
@@ -185,6 +195,13 @@ export function planCampaignMotion(changes: readonly CampaignChange[], startAt: 
         acts.push({ kind: "activate", card: change.card, old: change.old, start: at, end: at + 480 });
         stamp(change.card, "myTurn", 300);
         cue("word-stamp", 460);
+        break;
+      case "captured":
+        acts.push({ kind: "capture", card: change.card, on: change.on, start: at, land: at + 1500, end: at + 1800 });
+        flown.add(change.card);
+        stamp(change.on, "captured", 1420);
+        cue("card-lands", 1500);
+        cue("ally-captured", 1580);
         break;
       case "lock":
         stamp(change.card, "click", 0);

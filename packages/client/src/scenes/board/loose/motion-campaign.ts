@@ -44,6 +44,7 @@ const WORDS: Record<
   { readonly key: Parameters<typeof t>[0]; readonly tint: number; readonly tilt?: number }
 > = {
   free: { key: "motion.word.free", tint: signal.heal.hex },
+  captured: { key: "motion.word.captured", tint: 0x5a4a86 },
   myTurn: { key: "motion.word.myTurn", tint: accent.heroRed.hex },
   dong: { key: "motion.word.dong", tint: GOLD },
   click: { key: "motion.word.click", tint: 0x4a4a55 },
@@ -103,6 +104,8 @@ export function drawCampaign(draw: CampaignDraw, act: Exclude<CampaignAct, { kin
       return leave(draw, act);
     case "wheel":
       return wheel(draw, act);
+    case "capture":
+      return capture(draw, act);
     case "activate":
       return activate(draw, act);
     case "tick":
@@ -186,6 +189,60 @@ function arrive(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "arrive" }
       ?.setVisible(on && !front)
       .setPosition(p.x, p.y)
       .setScale(s * across, s);
+  });
+}
+
+/** When a captured ally is at its edge, turning its back, as shares of its way, and the holder's kick. */
+const HELD_BACK = { at: 0.82, half: 0.08, kick: 300 };
+
+function capture(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "capture" }>): void {
+  const from = draw.was(act.card);
+  const goal = draw.now(act.on) ?? draw.was(act.on);
+  if (!from || !goal || draw.still) return;
+  const big = held(draw);
+  // The new table may already show it in its holder's line; it is not there until it lands.
+  const shown = draw.now(act.card);
+  const gap = shown ? draw.slot(act.card, shown).setVisible(false) : null;
+  const card = draw.card(act.card, big, "before");
+  const back = draw.card(act.card, big, "back");
+  const length = act.land - act.start;
+  const small = Math.max(96 * 0.4, Math.min(goal.height, big.height) * 0.4) / big.height;
+  draw.place((now) => {
+    gap?.setVisible(now >= draw.from && now < act.land);
+    const up = RISE(span(now, act.start, act.start + length * HELD.up));
+    const away = DROP(span(now, act.start + length * HELD.leave, act.land));
+    let p = between(centerOf(from), centerOf(big), up);
+    let s = lerp(sized(from, big), 1, up);
+    if (away > 0) {
+      p = between(centerOf(big), centerOf(goal), away);
+      s = lerp(1, small, away);
+    }
+    const turned = span(now, act.start, act.land) - HELD_BACK.at;
+    const across = lerp(0.03, 1, clampedProgress(Math.abs(turned), HELD_BACK.half));
+    const on = now >= draw.from && now < act.land;
+    for (const [face, showing] of [
+      [card, turned < 0],
+      [back, turned >= 0],
+    ] as const)
+      face
+        .setVisible(on && showing)
+        .setPosition(p.x, p.y)
+        .setScale(s * across, s);
+  });
+  // What holds it takes it with a kick.
+  if (!isCard(goal)) return ring(draw, goal, act.land, act.land + HELD_BACK.kick, signal.cost.hex);
+  const slot = draw.slot(act.on, goal).setVisible(false);
+  const holder = draw.card(act.on, goal, "after");
+  draw.place((now) => {
+    const on = now >= act.land && now < act.land + HELD_BACK.kick;
+    slot.setVisible(on);
+    holder.setVisible(on).setScale(
+      stopsAt(EASE_OUT(span(now, act.land, act.land + HELD_BACK.kick)), [
+        [0, 1],
+        [0.3, 1.12],
+        [1, 1],
+      ]),
+    );
   });
 }
 
