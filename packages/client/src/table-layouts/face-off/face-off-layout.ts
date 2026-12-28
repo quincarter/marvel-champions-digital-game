@@ -5,13 +5,14 @@
  *    the schemes in a row, the villain's cards, yours, and the hand. The action bar is the foot of the villain's side.
  *  - A tablet held upright, or a table squeezed as narrow by what is docked beside it: the two sides share the top, then
  *    the schemes, then your cards on the left and the villain's on the right, the hand and the action bar.
- *  - Phones: `phone-zones.ts`.
+ *  - Phones, and a short table: `phone-zones.ts`.
  */
 
 import {
   actionBarHeight,
   CHROME_HEIGHT,
   GUTTER,
+  isShortTable,
   scaledHand,
   scaleOf,
   type Rect,
@@ -65,6 +66,7 @@ const LEAN = 1 / 6;
 
 export const faceOffLayout: TableLayout = {
   place(input) {
+    if (isShortTable(input.viewport)) return smallZones(input);
     switch (input.formFactor) {
       case "phone":
       case "phoneLandscape":
@@ -80,7 +82,8 @@ export const faceOffLayout: TableLayout = {
   enter: enterFaceOff,
   narrowest: SLIM_UNDER,
   // Neither side is below the other here, so there is no villain's half to cover.
-  villainPhase: (formFactor) => (formFactor === "desktop" || formFactor === "tabletLandscape" ? "beside" : "foot"),
+  villainPhase: (formFactor, short) =>
+    !short && (formFactor === "desktop" || formFactor === "tabletLandscape") ? "beside" : "foot",
 };
 
 /** The title bar spans the screen, whatever stands beside the table. */

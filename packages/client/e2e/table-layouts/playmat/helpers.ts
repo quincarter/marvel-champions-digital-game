@@ -1,11 +1,11 @@
 import { type Page } from "@playwright/test";
-import { focusRect, isSceneUp, settle, waitFor, zoneRect } from "../../helpers.js";
-import { answerChoice, declineMulligans, gameFacts, openApp, startGame, type Rect } from "../../wave6-helpers-b.js";
+import { isSceneUp, settle, waitFor, zoneRect } from "../../helpers.js";
+import { answerChoice, declineMulligans, gameFacts, openApp, startGame } from "../../wave6-helpers-b.js";
 import { keepLayoutIn } from "../layout-helpers.js";
 
 export { focusedKey, rectOf, walkTo } from "../layout-helpers.js";
 
-export { cast, centre, expectOnScreen } from "../shared.js";
+export { cardRect, cast, centre, expectOnScreen } from "../shared.js";
 
 export const LAYOUT = "playmat";
 
@@ -60,7 +60,3 @@ export const hoverShown = (page: Page) =>
   page.evaluate(() =>
     (window as unknown as { __mcBoardDebug: { hoverShown(): string | null } }).__mcBoardDebug.hoverShown(),
   );
-
-export async function cardRect(page: Page, id: string): Promise<Rect> {
-  return waitFor(() => focusRect(page, `card:${id}`), `the card ${id} on the table`);
-}

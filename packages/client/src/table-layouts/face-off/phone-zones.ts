@@ -1,10 +1,11 @@
 /**
  * Face-off on a small screen, from the drawings (`Faceoff-pixel`, `Faceoff-se`, `Faceoff-se-side`): both faces, every
  * zone at once and no tabs. A tall screen has the two faces over the schemes, then your cards down the left and the
- * villain's down the right; a wide, low one has a face either side of the field, as a desktop does.
+ * villain's down the right; a wide, low one has a face either side of the field, as a desktop does. A short table
+ * (`isShortTable`) lies as a phone held sideways does, with more room.
  */
 
-import { CHROME_HEIGHT, scaledHand, scaleOf, type Rect, type TableSides } from "../../view/layout.js";
+import { CHROME_HEIGHT, isShortTable, scaledHand, scaleOf, type Rect, type TableSides } from "../../view/layout.js";
 import { overReplay } from "../over-replay.js";
 import {
   isReplay,
@@ -43,6 +44,11 @@ const HAND_KEEP = 52;
 /** With less for those three than this, a team has no row to itself. */
 const ROWS_BESIDE = 146;
 
+/** A short table's hand narrower than this, beside an open log, has the row over the buttons instead of theirs. */
+const HAND_BESIDE = 220;
+/** What docks beside a short table can leave less than this, too little for a field between two sides. */
+const FACING_LEAST = 440;
+
 /** Faces lower than this say their stats as the small tiles do. */
 const CHIPS_UNDER = 200;
 
@@ -55,13 +61,22 @@ const clamp = (low: number, value: number, high: number): number => Math.round(M
 
 /** A replay's controls want the width of the screen, in one row where it is held sideways and has no height for two. */
 export const smallZones = overReplay(
-  (input) => (isSideways(input.viewport) ? sideways(input) : upright(input)),
+  (input) =>
+    isSideways(input.viewport) && !(isShortTable(input.viewport) && input.area.width < FACING_LEAST)
+      ? sideways(input)
+      : upright(input),
   ({ viewport }) => isSideways(viewport),
 );
 
-function upright({ area, viewport, options }: PlaceInput): PlacedZones {
+/** The title bar a short table shares with the larger ones, which lets no picture show behind it. */
+const shortBar = ({ formFactor, viewport, options }: PlaceInput): Rect | null =>
+  isShortTable(viewport) ? { ...viewport, height: CHROME_HEIGHT[formFactor] + (options.chromeExtra ?? 0) } : null;
+
+function upright(input: PlaceInput): PlacedZones {
+  const { area, viewport, options } = input;
   const foot = options.villainFoot ?? 0;
-  const chrome: Rect = { ...viewport, height: uprightBarHeight(options) };
+  const wideBar = shortBar(input);
+  const chrome: Rect = wideBar ?? { ...viewport, height: uprightBarHeight(options) };
   const bottom = area.y + area.height;
   // A replay has its own transport, and the villain phase its own buttons: neither needs this row.
   const barHeight = isReplay(options) ? 0 : Math.max(0, BAR.upright - foot);
@@ -101,7 +116,7 @@ function upright({ area, viewport, options }: PlaceInput): PlacedZones {
   const villainX = middle - lean / 2 + 1;
   const villainRect: Rect = { x: villainX, y: facesTop, width: area.x + area.width - villainX, height: faces };
   // Under the other heroes' row, or a replay's controls, there is nothing for a picture to show through.
-  const behindBar = teamRoom > 0 || isReplay(options) ? 0 : chrome.height;
+  const behindBar = wideBar || teamRoom > 0 || isReplay(options) ? 0 : chrome.height;
   const sides: TableSides = {
     hero: {
       rect: heroRect,
@@ -170,12 +185,18 @@ function upright({ area, viewport, options }: PlaceInput): PlacedZones {
 const INFO_LEAD = 10;
 
 /** The two sides run to the foot of the screen, so this table never scrolls: its rows do, each on its own. */
-function sideways({ area, viewport, options }: PlaceInput): PlacedZones {
-  const chrome: Rect = { ...viewport, height: CHROME_HEIGHT.phoneLandscape + (options.chromeExtra ?? 0) };
+function sideways(input: PlaceInput): PlacedZones {
+  const { area, viewport, options } = input;
+  const wideBar = shortBar(input);
+  const row = wideBar ? BAR.short : BAR.sideways;
+  const chrome: Rect = wideBar ?? {
+    ...viewport,
+    height: CHROME_HEIGHT.phoneLandscape + (options.chromeExtra ?? 0),
+  };
   const top = chrome.y + chrome.height + (options.replayBar ?? 0);
   const bottom = area.y + area.height;
   const right = area.x + area.width;
-  const strip = isReplay(options) ? 0 : Math.max(0, BAR.sideways - (options.villainFoot ?? 0));
+  const strip = isReplay(options) ? 0 : Math.max(0, row - (options.villainFoot ?? 0));
 
   const sideWidth = clamp(124, area.width * 0.2, 200);
   const lean = Math.round(sideWidth / 7);
@@ -187,18 +208,24 @@ function sideways({ area, viewport, options }: PlaceInput): PlacedZones {
   // Four of them want more than a small phone's side: the hand starts after.
   const basicsEnd = area.x + Math.max(sideWidth, 200);
   const basics: Rect = { x: area.x + EDGE, y: bottom - strip, width: basicsEnd - area.x - EDGE, height: strip };
-  const handLeft = strip > 0 ? basicsEnd + 4 : fieldLeft;
+  const besideWidth = right - barWidth - 4 - (basicsEnd + 4);
+  const over = wideBar !== null && strip > 0 && besideWidth < HAND_BESIDE;
+  const handLeft = strip > 0 && !over ? basicsEnd + 4 : fieldLeft;
+  const handFoot = over ? bottom - strip : bottom;
   const usualHand = phoneHand(viewport);
   // It gives way, down to its cards' names, to the rows an open villain phase or a turn banner squeezes.
-  const spare = bottom - top - ROWS_KEEP;
-  const twoRows = bottom - top - TWO_ROWS_KEEP >= HAND_LEAST;
+  const spare = handFoot - top - ROWS_KEEP;
+  const twoRows = handFoot - top - TWO_ROWS_KEEP >= HAND_LEAST;
   // Never lower than the buttons beside it, which would lie over the row above.
-  const handLeast = Math.max(strip, twoRows ? HAND_LEAST : clamp(HAND_LEAST, bottom - top - SHARED_KEEP, HAND_KEEP));
+  const handLeast = Math.max(
+    over ? 0 : strip,
+    twoRows ? HAND_LEAST : clamp(HAND_LEAST, bottom - top - SHARED_KEEP, HAND_KEEP),
+  );
   const handHeight = Math.max(handLeast, Math.min(scaledHand(usualHand, scaleOf(options), area.height, 0.28), spare));
   const hand: Rect = {
     x: handLeft,
-    y: bottom - handHeight,
-    width: right - barWidth - 4 - handLeft,
+    y: handFoot - handHeight,
+    width: over ? field : right - barWidth - 4 - handLeft,
     height: handHeight,
   };
   const tableWindow: Rect = { x: area.x, y: top, width: area.width, height: hand.y - top };
@@ -234,7 +261,8 @@ function sideways({ area, viewport, options }: PlaceInput): PlacedZones {
     width: sideWidth - lean - EDGE * 2,
     height: infoHeight,
   };
-  const behindBar = isReplay(options) ? 0 : chrome.height;
+  // Only a phone's title bar lets a picture show behind it.
+  const behindBar = wideBar || isReplay(options) ? 0 : chrome.height;
   const sides: TableSides = {
     hero: { rect: heroRect, info, lean: { edge: "right", by: lean }, chipsUnder: CHIPS_UNDER, behindBar },
     villain: {
@@ -280,6 +308,6 @@ function sideways({ area, viewport, options }: PlaceInput): PlacedZones {
     warnings: { x: fieldLeft, y: top + GAP, width: field, height: hand.y - top - GAP * 2 },
     // Between the two faces, over everything but the schemes and the team.
     playSheet: { x: handLeft, y: enemyTop - GAP, width: hand.width, height: bottom - enemyTop + GAP },
-    ...(strip === BAR.sideways ? { basics } : {}),
+    ...(strip === row ? { basics } : {}),
   };
 }

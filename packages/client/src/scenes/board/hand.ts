@@ -225,9 +225,7 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
         );
     drawCostChoiceBar(ctx, bar(height), costChoice, tone);
   } else if (payment) {
-    // The two sides run to the screen's edges: with a lesson's guide or an open log there, the box over the foot asks.
-    const screen = scene.scale.gameSize.width;
-    const flanks = foot && prompt?.width === screen ? payFlanks(rect, screen, ctx.sidesFoot) : null;
+    const flanks = foot ? payFlanks(rect, ctx.table, ctx.sidesFoot) : null;
     if (flanks) {
       flanked = boxUp = true;
       drawPaymentFoot(ctx, flanks.words, payment, handAsk, flanks.buttons);

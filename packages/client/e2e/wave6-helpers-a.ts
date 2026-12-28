@@ -337,7 +337,8 @@ export async function answerDockedDefend(page: Page): Promise<boolean> {
 /**
  * Answers the open pending-choice sheet with the first legal option(s): the options the sheet itself offers (read
  * from the same pending choice it draws), clicked with real pointer events, then Confirm. A lone option starts
- * picked (`initialChoiceSelection`), so only Confirm is pressed then.
+ * picked (`initialChoiceSelection`), so only Confirm is pressed then. Cards a phone's table asks for itself, with none
+ * that has to be picked, are declined.
  */
 export async function answerChoiceSheet(page: Page): Promise<void> {
   // The docked villain phase answers its own interrupt window (the sheet is hidden under it): let it resolve there.

@@ -73,17 +73,27 @@ describe("payingCards", () => {
 
 describe("payFlanks", () => {
   const hand = { x: 204, y: 296, width: 288, height: 79 };
+  const table = { x: 0, width: 667 };
   it("puts the words and the buttons at each side of the hand, where both have room", () => {
-    expect(payFlanks(hand, 667)).toEqual({
+    expect(payFlanks(hand, table)).toEqual({
       words: { x: 0, y: 296, width: 204, height: 79 },
       buttons: { x: 492, y: 296, width: 175, height: 79 },
     });
-    expect(payFlanks({ ...hand, x: 100 }, 667)).toBeNull();
-    expect(payFlanks(hand, 600)).toBeNull();
+    expect(payFlanks({ ...hand, x: 100 }, table)).toBeNull();
+    expect(payFlanks(hand, { x: 0, width: 600 })).toBeNull();
+  });
+
+  it("keeps them on the table, clear of a guide on its left and a log on its right", () => {
+    expect(payFlanks({ ...hand, x: 504 }, { x: 300, width: 667 })).toEqual({
+      words: { x: 300, y: 296, width: 204, height: 79 },
+      buttons: { x: 792, y: 296, width: 175, height: 79 },
+    });
+    expect(payFlanks({ ...hand, x: 404 }, { x: 300, width: 667 }), "no room by the guide").toBeNull();
   });
 
   it("starts them under the numbers of characters drawn as whole sides", () => {
-    const { words, buttons } = payFlanks(hand, 667, 317)!;
+    const { words, buttons } = payFlanks(hand, table, 317)!;
     expect([words.y, words.height, buttons.y, buttons.height]).toEqual([317, 58, 317, 58]);
+    expect(payFlanks(hand, table, 360), "too low a strip for a button").toBeNull();
   });
 });

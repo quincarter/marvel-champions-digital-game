@@ -1,6 +1,6 @@
 /** What the browser tests of every table layout share: the cast, what a press would change, and a real finger. */
 import { expect, type Page } from "@playwright/test";
-import { waitFor } from "../helpers.js";
+import { focusRect, waitFor } from "../helpers.js";
 import { gameFacts, type Rect } from "../wave6-helpers-b.js";
 
 export type At = { readonly x: number; readonly y: number };
@@ -14,6 +14,10 @@ export function expectOnScreen(page: Page, rect: Rect, what: string): void {
   expect(rect.y, `${what} from the top`).toBeGreaterThanOrEqual(-1);
   expect(rect.x + rect.width, `${what} to the right`).toBeLessThanOrEqual(width + 1);
   expect(rect.y + rect.height, `${what} to the foot`).toBeLessThanOrEqual(height + 1);
+}
+
+export async function cardRect(page: Page, id: string): Promise<Rect> {
+  return waitFor(() => focusRect(page, `card:${id}`), `the card ${id} on the table`);
 }
 
 /** The game's villain, hero and main scheme, by instance id. */
