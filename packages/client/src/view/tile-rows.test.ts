@@ -197,6 +197,7 @@ describe("what a picture tile says", () => {
     ["a minion among six", 67, 52, {}],
     ["the narrowest minion", 56, 118, {}],
     ["a wide low minion", 103, 52, {}],
+    ["the lowest minion", 103, 46, {}],
   ])("says every status and never drops a counter unsaid: %s", (_name, width, height, over) => {
     const rect: Rect = { x: 0, y: 0, width, height };
     const token = { x: width - 24, y: -6, width: 30, height: 30 };

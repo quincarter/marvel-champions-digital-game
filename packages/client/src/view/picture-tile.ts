@@ -192,6 +192,12 @@ function planWith(
   const top = rect.y + TILE_INSET + 1;
   const { rects: stats, labelled } = placeStats(input, top, name.y - 1, wordedStats);
   const area: Rect = { x: name.x, y: top, width: name.width, height: Math.max(0, name.y - 1 - top) };
+  // On the lowest tiles the stats reach down into the name's line: the name takes what is left beside them.
+  const reaching = stats.filter((at) => overlaps(at, name));
+  if (reaching.length > 0) {
+    const right = Math.max(...reaching.map((at) => at.x + at.width)) + GAP;
+    name = { ...name, x: right, width: Math.max(0, name.x + name.width - right) };
+  }
   const taken: Rect[] = [...stats, ...(input.keep ?? [])];
   /** Where what has no free place goes: the end of the name's line, or of the bar's once the name has given it all. */
   const offLine = (width: number = MORE.width, least = LEAST_BAR): Rect | null => {
