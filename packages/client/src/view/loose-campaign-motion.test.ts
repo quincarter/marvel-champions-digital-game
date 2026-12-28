@@ -268,19 +268,24 @@ describe("a place that replaces the last one", () => {
   it.each([
     ["absorbing-man", false, undefined],
     ["mojo", true, stopped],
-  ])("in %s comes out of the encounter deck as the old one leaves", async (scenario, wheel, prepare) => {
-    const { before, after, events } = await until(scenario, (changes) => kinds(changes).includes("place"), prepare);
-    const change = changesOf(before, after).find((each) => each.kind === "place")!;
-    if (change.kind !== "place") throw new Error("no place");
-    expect(change.wheel !== null).toBe(wheel);
-    expect(cardsInPlay(after)).not.toContain(change.gone[0]);
-    const plan = planned(before, after, events);
-    expect(plan.acts).toContainEqual(expect.objectContaining({ kind: "leave", card: change.gone[0] }));
-    expect(plan.acts).toContainEqual(
-      expect.objectContaining({ kind: "arrive", card: change.card, from: "encounterDeck" }),
-    );
-    expect(plan.acts.some((act) => act.kind === "wheel")).toBe(wheel);
-  });
+  ])(
+    "in %s comes in as the old one leaves, out of the encounter deck or the wheel",
+    async (scenario, wheel, prepare) => {
+      const { before, after, events } = await until(scenario, (changes) => kinds(changes).includes("place"), prepare);
+      const change = changesOf(before, after).find((each) => each.kind === "place")!;
+      if (change.kind !== "place") throw new Error("no place");
+      expect(change.wheel !== null).toBe(wheel);
+      expect(cardsInPlay(after)).not.toContain(change.gone[0]);
+      const plan = planned(before, after, events);
+      expect(plan.acts).toContainEqual(expect.objectContaining({ kind: "leave", card: change.gone[0] }));
+      expect(plan.acts).toContainEqual(
+        expect.objectContaining({ kind: "arrive", card: change.card, from: wheel ? "wheel" : "encounterDeck" }),
+      );
+      expect(plan.acts.some((act) => act.kind === "wheel")).toBe(wheel);
+      const spin = plan.acts.find((act) => act.kind === "wheel");
+      if (spin?.kind === "wheel") expect(spin.end - spin.start).toBe(1300);
+    },
+  );
 });
 
 it("washes the table and stamps across it when the card on the hero fills and turns", async () => {
@@ -439,4 +444,12 @@ it("tells a new show at the step it appears, though the old one left the table a
   const step = campaignChanges(empty, after, POOL_DEPS, false, before).changes;
   expect(step.find((each) => each.kind === "place")).toMatchObject({ card: change.card, gone: [] });
   expect(step.find((each) => each.kind === "place")).not.toMatchObject({ wheel: null });
+});
+
+it("turns a climber's place card over on its middle line and stamps as it opens", () => {
+  const plan = planCampaignMotion([{ kind: "flip", card: "place" as InstanceId, word: "up", wash: null }], 0, 10_000);
+  expect(plan.acts).toEqual([
+    { kind: "reface", card: "place", start: 0, turn: 210, end: 420, flat: true },
+    { kind: "stamp", card: "place", word: "up", start: 260, end: 1260 },
+  ]);
 });

@@ -10,7 +10,7 @@ import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
 import type { CampaignAct } from "../../../view/loose-campaign-motion.js";
 import type { CampaignWord } from "../../../view/loose-campaign-table.js";
 import { stopsAt } from "../../../view/loose-motion-curve.js";
-import { clampedProgress, lerp } from "../../../view/motion-math.js";
+import { clampedProgress, cubicBezier, lerp } from "../../../view/motion-math.js";
 import { stampWord, type SpecialDraw } from "./motion-special.js";
 
 /** What `motion.ts` lends this file, over what it lends `motion-special.ts`. */
@@ -57,6 +57,14 @@ const WORDS: Record<
 
 const centerOf = (rect: Rect): Point => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
 const between = (a: Point, b: Point, p: number): Point => ({ x: lerp(a.x, b.x, p), y: lerp(a.y, b.y, p) });
+/** How a card held up comes to the middle and drops away from it, as shares of its whole way. */
+const HELD = { up: 0.3, leave: 0.74 };
+const RISE = cubicBezier(0.2, 0.8, 0.3, 1);
+const DROP = cubicBezier(0.6, 0, 0.8, 0.4);
+/** A card out of a deck narrows to its edge and opens on its face. */
+const TURN = { at: 0.21, half: 0.09 };
+const WHEEL_EASE = cubicBezier(0.2, 0.6, 0.3, 1);
+const EASE_OUT = cubicBezier(0, 0, 0.58, 1);
 const easeBoth = (p: number): number => (p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2);
 const span = (at: number, from: number, to: number): number => clampedProgress(at - from, Math.max(1, to - from));
 const isCard = (rect: Rect): boolean => Math.abs(rect.width / rect.height - CARD_ASPECT) < 0.08;
@@ -110,21 +118,28 @@ export function drawCampaign(draw: CampaignDraw, act: Exclude<CampaignAct, { kin
 function arrive(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "arrive" }>): void {
   const under = typeof act.from === "object" && "under" in act.from ? act.from.under : null;
   const dealtTo = typeof act.from === "object" && "dealtTo" in act.from ? act.from : null;
+  const spun = act.from === "wheel";
   const source =
-    act.from === "encounterDeck"
-      ? draw.pileBox("encounterDeck")
-      : dealtTo
-        ? (draw.pileBox(dealtTo) ?? draw.pileBox("encounterDeck"))
-        : act.from === "deck"
-          ? draw.pileBox("deck")
-          : (draw.was(act.card) ?? (under ? draw.was(under) : null));
+    act.from === "wheel"
+      ? null
+      : act.from === "encounterDeck"
+        ? draw.pileBox("encounterDeck")
+        : dealtTo
+          ? (draw.pileBox(dealtTo) ?? draw.pileBox("encounterDeck"))
+          : act.from === "deck"
+            ? draw.pileBox("deck")
+            : (draw.was(act.card) ?? (under ? draw.was(under) : null));
   const goal = draw.now(act.card);
   const big = held(draw);
   if (draw.still) {
     if (goal) fadeOut(draw, draw.card(act.card, goal, "after"), act.start, act.end);
     return;
   }
-  const from = source ?? big;
+  const low = middle(draw.window);
+  // Out of the wheel it grows from where the wheel stood.
+  const from = spun
+    ? { x: low.x - big.width * 0.15, y: low.y - big.height * 0.15, width: big.width * 0.3, height: big.height * 0.3 }
+    : (source ?? big);
   // Its place on the new table stands empty until it lands there.
   const gap = goal ? draw.slot(act.card, goal).setVisible(false) : null;
   const card = draw.card(act.card, big, "after");
@@ -133,19 +148,19 @@ function arrive(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "arrive" }
   const back = turns ? draw.card(act.card, big, "back") : null;
   // Where it waits until its turn: the new table has already let go of it there.
   const waiting = !turns && source ? draw.card(act.card, source, "before") : null;
-  const rise = act.start + (act.land - act.start) * 0.25;
-  const leaveAt = act.land - (act.land - act.start) * 0.28;
+  const rise = act.start + (act.land - act.start) * HELD.up;
+  const leaveAt = act.start + (act.land - act.start) * HELD.leave;
   draw.place((now) => {
     waiting?.setVisible(now >= draw.from && now < act.start);
     gap?.setVisible(now >= draw.from && now < act.land);
     let p: Point;
     let s: number;
     if (now < leaveAt || !goal) {
-      const up = easeBoth(span(now, act.start, rise));
+      const up = RISE(span(now, act.start, rise));
       p = between(centerOf(from), centerOf(big), up);
-      s = lerp(sized(from, big), 1, up);
+      s = lerp(spun ? from.height / big.height : sized(from, big), 1, up);
     } else {
-      const down = easeBoth(span(now, leaveAt, act.land));
+      const down = DROP(span(now, leaveAt, act.land));
       p = between(centerOf(big), centerOf(goal), down);
       s = lerp(1, landed(goal, big), down);
     }
@@ -156,9 +171,9 @@ function arrive(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "arrive" }
     ]);
     const on = now >= act.start && now < Math.min(act.end, goal ? act.land + 260 : act.end);
     const alpha = goal ? 1 - span(now, act.land + 120, act.land + 260) : 1 - span(now, act.end - 260, act.end);
-    const turned = span(now, act.start, rise);
-    const across = turns ? Math.max(0.03, Math.abs(1 - 2 * turned)) : 1;
-    const front = !turns || turned >= 0.5;
+    const turned = span(now, act.start, act.land) - TURN.at;
+    const across = turns ? lerp(0.03, 1, clampedProgress(Math.abs(turned), TURN.half)) : 1;
+    const front = !turns || turned >= 0;
     card
       .setVisible(on && front)
       .setPosition(p.x, p.y)
@@ -200,11 +215,32 @@ function wheel(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "wheel" }>)
   const at = middle(window);
   box.setPosition(at.x, at.y);
   draw.place((now) => {
-    const p = span(now, act.start, act.end);
-    box.setVisible(now >= act.start && now < act.end);
-    // Fast, then slowing.
-    box.setRotation((1 - (1 - p) ** 3) * Math.PI * 9);
-    box.setScale(lerp(0.6, 1, span(now, act.start, act.start + 180))).setAlpha(1 - span(p, 0.75, 1));
+    const p = WHEEL_EASE(span(now, act.start, act.end));
+    box
+      .setVisible(now >= act.start && now < act.end)
+      .setAngle(
+        stopsAt(p, [
+          [0, 0],
+          [0.3, 300],
+          [0.85, 1080],
+        ]),
+      )
+      .setScale(
+        stopsAt(p, [
+          [0, 0.2],
+          [0.3, 1],
+          [0.85, 1],
+          [1, 1.2],
+        ]),
+      )
+      .setAlpha(
+        stopsAt(p, [
+          [0, 0],
+          [0.3, 1],
+          [0.85, 1],
+          [1, 0],
+        ]),
+      );
   });
 }
 
@@ -236,7 +272,12 @@ function tick(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "tick" }>): 
   draw.place((now) => {
     const on = now >= act.start && now < act.end;
     slot.setVisible(on);
-    card.setVisible(on).setScale(1 + 0.12 * Math.sin(Math.PI * span(now, act.start, act.end)));
+    const grow = stopsAt(EASE_OUT(span(now, act.start, act.end)), [
+      [0, 1],
+      [0.3, 1.1],
+      [1, 1],
+    ]);
+    card.setVisible(on).setScale(grow);
   });
 }
 
@@ -251,18 +292,17 @@ function goesOff(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "goesOff"
   const goal = pile ? centerOf(pile) : centerOf(big);
   const length = act.end - act.start;
   draw.place((now) => {
-    const up = easeBoth(span(now, act.start, act.start + length * 0.28));
-    const away = easeBoth(span(now, act.end - length * 0.2, act.end));
+    const up = RISE(span(now, act.start, act.start + length * HELD.up));
+    const away = DROP(span(now, act.start + length * HELD.leave, act.end));
     let p = between(centerOf(from), centerOf(big), up);
     let s = lerp(sized(from, big), 1, up);
     if (away > 0) {
       p = between(centerOf(big), goal, away);
       s = lerp(1, pile ? sized(pile, big) : 1.3, away);
     }
-    const shake = now > act.start + length * 0.6 && away === 0 ? Math.sin(now / 24) * 4 : 0;
     card
       .setVisible(now >= act.start && now < act.end)
-      .setPosition(p.x + shake, p.y)
+      .setPosition(p.x, p.y)
       .setScale(s)
       .setAlpha(pile ? 1 : 1 - away);
   });
@@ -289,6 +329,23 @@ function reface(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "reface" }
   const rest = centerOf(rect);
   const next = draw.card(act.card, rect, "after");
   const slot = draw.slot(act.card, rect).setVisible(false);
+  if (act.flat) {
+    const length = act.end - act.start;
+    draw.place((now) => {
+      const p = span(now, act.start, act.end);
+      const across = stopsAt(p, [
+        [0, 1],
+        [0.45, 0.03],
+        [0.55, 0.03],
+        [1, 1],
+      ]);
+      const on = now < act.end;
+      slot.setVisible(on && now >= act.start);
+      old.setVisible(on && now >= shownFrom && now < act.start + length / 2).setScale(across, 1);
+      next.setVisible(on && now >= act.start + length / 2).setScale(across, 1);
+    });
+    return;
+  }
   draw.place((now) => {
     const on = now < act.end;
     slot.setVisible(on && now >= act.start);

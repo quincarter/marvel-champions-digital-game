@@ -174,6 +174,8 @@ interface DeckMove {
   readonly word?: { readonly word: SpecialWord; readonly at: number; readonly tint: number };
   /** How long it waits before it comes out, while the table says why. */
   readonly off?: number;
+  /** When it turns face down on its way into the encounter deck. */
+  readonly down?: number;
   /** It turns face up as it comes out of the deck. */
   readonly turns?: true;
   /** How the card it replaces goes back into the deck, turning face down. */
@@ -188,7 +190,9 @@ const DECK_MOVES: Readonly<Record<string, DeckMove>> = {
     total: 1660,
     land: 720,
     effect: 720,
-    word: { word: "ninja", at: 820, tint: 0x7a1f8a },
+    // The word is at its biggest as its sound comes.
+    word: { word: "ninja", at: 660, tint: 0x7a1f8a },
+    down: 590,
     sounds: [
       ["ninja-blade", 0],
       ["word-stamp", 820],
@@ -319,11 +323,13 @@ export function planSpecialMoves(
       const total = returning?.total ?? how.total;
       const land = returning?.total ?? how.land;
       const off = returning ? 0 : (how.off ?? 0);
-      const flip = returning
-        ? { at: returning.flipAt, half: PASSING_FLIP_HALF }
-        : how.turns && origin.kind === "separateDeck"
-          ? { at: off + HELD_FLIP.at, half: HELD_FLIP.half }
-          : null;
+      const down = returning?.flipAt ?? (event.to.kind === "encounterDeck" ? how.down : undefined);
+      const flip =
+        down !== undefined
+          ? { at: down, half: PASSING_FLIP_HALF }
+          : how.turns && origin.kind === "separateDeck"
+            ? { at: off + HELD_FLIP.at, half: HELD_FLIP.half }
+            : null;
       found.push({
         deck,
         length: total,
