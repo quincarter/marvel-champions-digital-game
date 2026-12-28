@@ -142,3 +142,24 @@ describe.each([
     expect(layout.plates.length + (layout.more?.folded.length ?? 0)).toBe(plates.length);
   });
 });
+
+it.each([
+  [198, 278],
+  [268, 376],
+])("starts no plate over the printed name of a %sx%s card", (width, height) => {
+  const card: Rect = { x: 20, y: 400, width, height };
+  const layout = looseIdentityLayout({
+    card,
+    exhausted: false,
+    plates: words(),
+    // No token and no marks on it: the name alone keeps the plates down.
+    token: { x: card.x, y: card.y, width: 0, height: 0 },
+    pile: null,
+    obstacles: [],
+    hpTop: card.y + height * 0.8,
+    marksBottom: card.y,
+    rings: { keys: [], diameter: 48 },
+  });
+  expect(layout.plates.length).toBeGreaterThan(2);
+  for (const { rect } of layout.plates) expect(rect.y).toBeGreaterThanOrEqual(card.y + height * 0.15);
+});

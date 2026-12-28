@@ -82,7 +82,7 @@ interface Run {
 export const MORE_SIZE = { width: 36, height: 18 } as const;
 const GAP = 2;
 /** The foot of a card's printed name, as a share of its height: no plate starts above it. */
-export const NAME_SHARE = 0.15;
+const NAME_SHARE = 0.15;
 /** A column narrower than this holds no readable word. */
 const MIN_RUN = 48;
 

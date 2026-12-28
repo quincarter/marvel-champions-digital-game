@@ -351,7 +351,7 @@ export function stepPanelContent(facts: StepFacts): StepContent {
       return {
         card: entry.instanceId,
         ...(entry.title ? { title: entry.title } : {}),
-        ...(entry.prevents
+        ...(entry.prevents && entry.prevents.prevented > 0
           ? { stamp: t("villain.steps.prevents", { what: preventedAmountLine(entry.prevents) }) }
           : {}),
         tags: entry.tags,

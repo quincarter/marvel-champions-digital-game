@@ -2161,6 +2161,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "villain.steps.take": "Recibes {n} de daño",
   "villain.steps.takeShort": "{n} de daño",
   "villain.steps.takeOther": "{name} recibe {n} de daño",
+  "villain.steps.drawHead": "Robo",
   "villain.steps.logTimes": "{line} ×{n}",
   "villain.steps.rowTook": "{enemy} atacó a {target}: {n} de daño recibido.",
   "villain.steps.rowNoDamage": "{enemy} atacó a {target}: sin daño.",

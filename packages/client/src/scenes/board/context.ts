@@ -215,6 +215,8 @@ export interface BarStop {
   readonly inspect?: () => void;
   /** The card a held Inspect enlarges on this stop, when it shows one. */
   readonly zoom?: Pick<PinnedHover, "id" | "plain">;
+  /** Its own name on a bar whose stops come and go while the ring is on one (a payment's cards and its Pay). */
+  readonly key?: string;
   /** Where the ring goes when what it was on leaves the route: a sheet's first card, once the sheet opens. */
   readonly start?: boolean;
 }
