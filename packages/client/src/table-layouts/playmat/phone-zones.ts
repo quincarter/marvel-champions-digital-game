@@ -35,6 +35,9 @@ const TABLE_FLOOR = { upright: 400, sideways: 216 } as const;
  */
 const SQUEEZED_FLOOR = { upright: 290, sideways: 158 } as const;
 
+/** Upright: under this the player's two piles cannot stand one over the other and still be read. */
+const PILES_STACK = 60;
+
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
 export const phoneZones = overReplay(
@@ -100,12 +103,10 @@ function upright({ area, viewport, options }: PlaceInput): PlacedZones {
   };
   const handle = options.reviewHandle ?? 0;
   const restY = me.y + me.height + gap;
-  const myPiles: Rect = {
-    x: right - handle - pilesWidth,
-    y: restY,
-    width: pilesWidth,
-    height: heroTop + heroInner - restY,
-  };
+  const restHeight = heroTop + heroInner - restY;
+  // Squeezed by a villain phase the two stand side by side, each wide enough for its name and count.
+  const myWidth = (options.villainFoot ?? 0) > 0 && restHeight < PILES_STACK ? pilesWidth * 2 + gap : pilesWidth;
+  const myPiles: Rect = { x: right - handle - myWidth, y: restY, width: myWidth, height: restHeight };
   const playArea: Rect = { x: left, y: heroTop, width: right - handle - left, height: heroInner };
   const team: Rect | null =
     teamHeight > 0 ? { x: left, y: heroTop + heroInner + gap, width: right - handle - left, height: teamHeight } : null;

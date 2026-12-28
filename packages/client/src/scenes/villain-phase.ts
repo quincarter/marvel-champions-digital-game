@@ -2576,7 +2576,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       stepsAsk && pausedInline.some((option) => preventionAmountOf(game, gameDeps(), option)) && costWarning === null;
     const openGrow =
       width < height && width < 600
-        ? dockGrowFor(viewport, askingDockHeight(pausedInline?.length ?? 0, stamped))
+        ? dockGrowFor(viewport, askingDockHeight(pausedInline?.length ?? 0, stamped, height))
         : openDockGrow(viewport);
     const openForInterrupt = steps && !detailed && !asksAt(0) && asksAt(openGrow);
     const besideHolds =
@@ -2654,7 +2654,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         rowsAsked > 0
           ? sentenceDockHeight(rowsAsked)
           : tilesAsked > 0
-            ? askingDockHeight(tilesAsked, stamped)
+            ? askingDockHeight(tilesAsked, stamped, height)
             : stamped && width < height
               ? VILLAIN_STAMPED_DOCK
               : 0;

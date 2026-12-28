@@ -4333,7 +4333,16 @@ export class BoardScene extends Phaser.Scene {
       const written = this.#frame.sideStackTops.get(mark.instanceId);
       const side = rect && shape && written !== undefined ? sideMarkPlace(rect, shape, written) : null;
       return rect && (side || rect.width >= rect.height * 0.45)
-        ? drawTableMark(this, rect, mark.label, mark.selected, foot, side, this.#frame.tagRooms.get(mark.instanceId))
+        ? drawTableMark(
+            this,
+            rect,
+            mark.label,
+            mark.selected,
+            foot,
+            side,
+            this.#frame.tagRooms.get(mark.instanceId),
+            this.#frame.handBoxes.has(mark.instanceId),
+          )
         : [];
     });
   }

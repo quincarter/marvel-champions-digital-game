@@ -757,13 +757,14 @@ export function appendWalkthrough(
         } else {
           // An activation an effect started has no `enemyActivated`: its first boost card begins it.
           const boosts = [{ instanceId: event.instanceId, boostIcons: event.boostIcons, cancelled: null }];
-          const started = effectAttackOf(events, at, stateAt.get(at) ?? state, event.enemyInstanceId);
+          const seat = revealed.at(-1)?.playerId ?? state.firstPlayerId;
+          const started = effectAttackOf(events, at, stateAt.get(at) ?? state, event.enemyInstanceId, seat);
           activation = started
             ? { kind: "attack", ...started, enemyInstanceId: event.enemyInstanceId, boosts, resolved: null }
             : {
                 kind: "scheme",
                 enemyInstanceId: event.enemyInstanceId,
-                playerId: revealed.at(-1)?.playerId ?? state.firstPlayerId,
+                playerId: seat,
                 boosts,
                 resolved: null,
                 provisional: true,
@@ -947,6 +948,7 @@ function effectAttackOf(
   at: number,
   state: GameState,
   enemy: InstanceId,
+  revealingSeat: PlayerId,
 ): Pick<Extract<ActivationBeat, { kind: "attack" }>, "attackedPlayerId" | "defender"> | null {
   const frame = state.stack
     .filter((f) => (f.kind === "enemyAttack" || f.kind === "enemyScheme") && f.enemyInstanceId === enemy)
@@ -962,7 +964,7 @@ function effectAttackOf(
       : undefined;
   const declared = attack?.basicDefense ? attack.defenderInstanceId : null;
   return {
-    attackedPlayerId: attack?.targetPlayerId ?? hit ?? state.firstPlayerId,
+    attackedPlayerId: attack?.targetPlayerId ?? hit ?? revealingSeat,
     defender: declared ? { instanceId: declared, declined: false } : null,
   };
 }
