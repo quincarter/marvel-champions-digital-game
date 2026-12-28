@@ -31,6 +31,7 @@ export class McSearchHits extends LitElement implements McSearchHitsProps {
     selected: { type: String },
     empty: { type: String },
     searchStop: { type: String, attribute: "search-stop" },
+    opens: { type: Boolean },
   };
 
   declare query: string;
@@ -41,6 +42,7 @@ export class McSearchHits extends LitElement implements McSearchHitsProps {
   declare selected: string;
   declare empty: string;
   declare searchStop: string;
+  declare opens: boolean;
 
   constructor() {
     super();
@@ -52,6 +54,7 @@ export class McSearchHits extends LitElement implements McSearchHitsProps {
     this.selected = "";
     this.empty = "";
     this.searchStop = "search";
+    this.opens = false;
   }
 
   /** The field, for its caret (the screen's Escape and pad rules). */
@@ -73,6 +76,6 @@ export class McSearchHits extends LitElement implements McSearchHitsProps {
         .clearLabel=${this.clearLabel}
       ></mc-search-field>
       <slot name="after"></slot>
-      <mc-toc .rows=${this.rows} .selected=${this.selected} .empty=${this.empty}></mc-toc>`;
+      <mc-toc .rows=${this.rows} .selected=${this.selected} .empty=${this.empty} ?opens=${this.opens}></mc-toc>`;
   }
 }

@@ -24,9 +24,11 @@ import {
   type InstanceId,
   type PlayerId,
 } from "@mc/engine";
-import { cardName, identityNameOf, playerName } from "./names.js";
+import { cardName } from "./names-shown.js";
+import { localHeroName } from "./deck-names.js";
+import { identityNameOf, playerName } from "./names.js";
 import { faceVisible } from "./visibility.js";
-import { inLanguage } from "../i18n/translate.js";
+import { languageNow, t, tPlural } from "../i18n/translate.js";
 
 /** One button on a target's page: what it says and the command it sends. */
 export interface AdjustChoice {
@@ -59,28 +61,18 @@ export interface AdjustModel {
   readonly groups: readonly AdjustGroup[];
 }
 
-export const FINISH_CHOICE_FIRST = "Finish the open choice first.";
-export const GAME_IS_OVER = "The game is over.";
-
-const STATUSES: readonly { readonly status: AdjustableStatus; readonly word: string }[] = [
-  { status: "stunned", word: "Stunned" },
-  { status: "confused", word: "Confused" },
-  { status: "tough", word: "Tough" },
-];
+const STATUSES: readonly AdjustableStatus[] = ["stunned", "confused", "tough"];
 
 /** Why a manual adjustment cannot be made now, or null: a game that is over, a choice still open, a seat that is out. */
 export function adjustUnavailableReason(game: GameState, seat: PlayerId | null): string | null {
-  if (game.outcome) return GAME_IS_OVER;
-  if (game.pendingChoice) return FINISH_CHOICE_FIRST;
+  if (game.outcome) return t("adjust.gameOver");
+  if (game.pendingChoice) return t("adjust.finishChoice");
   const player = seat ? getPlayer(game, seat) : undefined;
-  if (!player || player.eliminated) return "No seat is able to act.";
+  if (!player || player.eliminated) return t("adjust.noSeat");
   return null;
 }
 
 const signed = (amount: number): string => (amount > 0 ? `+${amount}` : `${amount}`);
-
-/** This screen's words are English for now, a Tic-Tac-Toe space's name with them. */
-const counterWord = (type: string): string => inLanguage("en", () => shownCounterName(type));
 
 /**
  * The correction in words for the game log and the screen's own confirmation ("+1 damage on Rhino"). `name` words a
@@ -93,27 +85,31 @@ export function adjustmentText(
 ): string {
   switch (adjustment.kind) {
     case "draw":
-      return `draw ${adjustment.count} card${adjustment.count === 1 ? "" : "s"} for ${seatName(adjustment.playerId)}`;
+      return tPlural("adjust.log.draw", adjustment.count, { name: seatName(adjustment.playerId) });
     case "discardFromHand":
-      return `discard ${name(adjustment.instanceId)} from hand`;
+      return t("adjust.log.discardFromHand", { card: name(adjustment.instanceId) });
     case "discardFromPlay":
-      return `discard ${name(adjustment.instanceId)} from play`;
+      return t("adjust.log.discardFromPlay", { card: name(adjustment.instanceId) });
     case "damage":
-      return `${signed(adjustment.amount)} damage on ${name(adjustment.instanceId)}`;
+      return t("adjust.log.damage", { amount: signed(adjustment.amount), card: name(adjustment.instanceId) });
     case "threat":
-      return `${signed(adjustment.amount)} threat on ${name(adjustment.instanceId)}`;
+      return t("adjust.log.threat", { amount: signed(adjustment.amount), card: name(adjustment.instanceId) });
     case "counters":
-      return `${signed(adjustment.amount)} ${counterWord(adjustment.counterType)} counter on ${name(adjustment.instanceId)}`;
+      return t("adjust.log.counter", {
+        amount: signed(adjustment.amount),
+        type: shownCounterName(adjustment.counterType),
+        card: name(adjustment.instanceId),
+      });
     case "status":
-      return adjustment.present
-        ? `give ${name(adjustment.instanceId)} a ${adjustment.status} status card`
-        : `remove the ${adjustment.status} status card from ${name(adjustment.instanceId)}`;
+      return t(`adjust.log.${adjustment.present ? "give" : "remove"}.${adjustment.status}`, {
+        card: name(adjustment.instanceId),
+      });
     case "exhaust":
-      return `exhaust ${name(adjustment.instanceId)}`;
+      return t("adjust.log.exhaust", { card: name(adjustment.instanceId) });
     case "ready":
-      return `ready ${name(adjustment.instanceId)}`;
+      return t("adjust.log.ready", { card: name(adjustment.instanceId) });
     case "changeForm":
-      return `change form for ${seatName(adjustment.playerId)}`;
+      return t("adjust.log.changeForm", { name: seatName(adjustment.playerId) });
   }
 }
 
@@ -121,25 +117,28 @@ export function adjustmentText(
 function shortLabel(adjustment: Adjustment): string {
   switch (adjustment.kind) {
     case "damage":
-      return `${signed(adjustment.amount)} damage`;
+      return t("adjust.damage", { amount: signed(adjustment.amount) });
     case "threat":
-      return `${signed(adjustment.amount)} threat`;
+      return t("adjust.threat", { amount: signed(adjustment.amount) });
     case "counters":
-      return `${signed(adjustment.amount)} ${counterWord(adjustment.counterType)}`;
+      return t("adjust.counter", {
+        amount: signed(adjustment.amount),
+        type: shownCounterName(adjustment.counterType),
+      });
     case "status":
-      return `${adjustment.present ? "Give" : "Remove"} ${adjustment.status}`;
+      return t(`adjust.${adjustment.present ? "give" : "remove"}.${adjustment.status}`);
     case "exhaust":
-      return "Exhaust";
+      return t("adjust.exhaust");
     case "ready":
-      return "Ready";
+      return t("adjust.ready");
     case "discardFromHand":
-      return "Discard from hand";
+      return t("adjust.discardFromHand");
     case "discardFromPlay":
-      return "Discard from play";
+      return t("adjust.discardFromPlay");
     case "draw":
-      return `Draw ${adjustment.count}`;
+      return t("adjust.draw", { count: adjustment.count });
     case "changeForm":
-      return "Change form";
+      return t("adjust.changeForm");
   }
 }
 
@@ -161,12 +160,14 @@ function detailOf(game: GameState, id: InstanceId): string {
   if (!instance) return "";
   const categories = categoriesOf(game, id);
   const parts: string[] = [];
-  if (categories.includes("character") && instance.damage > 0) parts.push(`${instance.damage} damage`);
-  if (categories.includes("scheme")) parts.push(`${instance.threat} threat`);
-  for (const { status, word } of STATUSES) if (instance.statuses[status] > 0) parts.push(word);
+  if (categories.includes("character") && instance.damage > 0)
+    parts.push(t("adjust.damage", { amount: instance.damage }));
+  if (categories.includes("scheme")) parts.push(t("adjust.threat", { amount: instance.threat }));
+  for (const status of STATUSES) if (instance.statuses[status] > 0) parts.push(t(`log.status.${status}`));
   for (const kind of Object.keys(instance.counters).sort())
-    if (instance.counters[kind]! > 0) parts.push(`${instance.counters[kind]} ${counterWord(kind)}`);
-  if (instance.exhausted) parts.push("Exhausted");
+    if (instance.counters[kind]! > 0)
+      parts.push(t("adjust.counter", { amount: instance.counters[kind]!, type: shownCounterName(kind) }));
+  if (instance.exhausted) parts.push(t("adjust.exhausted"));
   return parts.join(" · ");
 }
 
@@ -186,7 +187,7 @@ function playChoices(game: GameState, seat: PlayerId, id: InstanceId): readonly 
   if (categories.includes("character")) {
     // Give while the character has room for another (Steady holds two stunned and two confused), remove while it
     // holds one: both can show at once.
-    for (const { status } of STATUSES) {
+    for (const status of STATUSES) {
       const held = instance.statuses[status];
       if (held < heldStatusCapacity(game, id, status)) {
         out.push(choice(seat, { kind: "status", instanceId: id, status, present: true }));
@@ -215,16 +216,18 @@ function seatChoices(game: GameState, seat: PlayerId, playerId: PlayerId): reado
   const out: AdjustChoice[] = [choice(seat, { kind: "draw", playerId, count: 1 })];
   if (card?.type !== "hero_identity") return out;
   if (player.identity.form === "hero") {
-    out.push(choice(seat, { kind: "changeForm", playerId, to: "alterEgo" }, "Change to alter-ego"));
+    out.push(choice(seat, { kind: "changeForm", playerId, to: "alterEgo" }, t("adjust.toAlterEgo")));
     return out;
   }
   const faces = heroFacesOf(card);
   // A three-sided identity names the hero form to change to; any other has just the one.
   if (faces.length > 1)
     faces.forEach((face, heroForm) =>
-      out.push(choice(seat, { kind: "changeForm", playerId, to: { heroForm } }, `Change to ${face.faceName}`)),
+      out.push(
+        choice(seat, { kind: "changeForm", playerId, to: { heroForm } }, t("adjust.toFace", { name: face.faceName })),
+      ),
     );
-  else out.push(choice(seat, { kind: "changeForm", playerId }, "Change to hero"));
+  else out.push(choice(seat, { kind: "changeForm", playerId }, t("adjust.toHero")));
   return out;
 }
 
@@ -234,7 +237,7 @@ function seatChoices(game: GameState, seat: PlayerId, playerId: PlayerId): reado
  */
 export function manualAdjustModel(game: GameState, seat: PlayerId | null): AdjustModel {
   const unavailable = adjustUnavailableReason(game, seat);
-  if (unavailable || !seat) return { unavailable: unavailable ?? "No seat is able to act.", groups: [] };
+  if (unavailable || !seat) return { unavailable: unavailable ?? t("adjust.noSeat"), groups: [] };
 
   const cardTarget = (id: InstanceId, choices: readonly AdjustChoice[], name = cardName(game, id)): AdjustTarget => ({
     id,
@@ -245,6 +248,12 @@ export function manualAdjustModel(game: GameState, seat: PlayerId | null): Adjus
     choices,
   });
   const discardFromPlay = (id: InstanceId): AdjustChoice => choice(seat, { kind: "discardFromPlay", instanceId: id });
+
+  // A seat's hero, for a heading: the printed hero name in the app language.
+  const heroName = (playerId: PlayerId): string => {
+    const identity = getInstance(game, getPlayer(game, playerId)!.identity.instanceId)!;
+    return localHeroName(identity.cardId as string, playerName(game, playerId), languageNow());
+  };
 
   const groups: AdjustGroup[] = [];
   const add = (id: string, title: string, targets: readonly AdjustTarget[]): void => {
@@ -259,14 +268,14 @@ export function manualAdjustModel(game: GameState, seat: PlayerId | null): Adjus
 
   add(
     "heroes",
-    "Heroes",
+    t("adjust.group.heroes"),
     seats.map((player) => {
       const id = player.identity.instanceId;
-      const name = identityNameOf(game, id) ?? playerName(game, player.playerId);
+      const name = identityNameOf(game, id) === null ? heroName(player.playerId) : cardName(game, id);
       return cardTarget(
         id,
         [...playChoices(game, seat, id), ...seatChoices(game, seat, player.playerId)],
-        player.playerId === seat ? `${name} (you)` : name,
+        player.playerId === seat ? t("adjust.you", { name }) : name,
       );
     }),
   );
@@ -295,19 +304,23 @@ export function manualAdjustModel(game: GameState, seat: PlayerId | null): Adjus
     else put("other", target);
   }
   const take = (bucket: string): readonly AdjustTarget[] => buckets.get(bucket) ?? [];
-  add("villain", "Villain", take("villain"));
-  add("minions", "Minions", take("minions"));
-  add("mainScheme", "Main scheme", take("mainScheme"));
-  add("sideSchemes", "Side schemes", take("sideSchemes"));
+  add("villain", t("adjust.group.villain"), take("villain"));
+  add("minions", t("adjust.group.minions"), take("minions"));
+  add("mainScheme", t("adjust.group.mainScheme"), take("mainScheme"));
+  add("sideSchemes", t("adjust.group.sideSchemes"), take("sideSchemes"));
   for (const player of players)
-    add(`seat:${player.playerId}`, `In play: ${playerName(game, player.playerId)}`, take(`seat:${player.playerId}`));
-  add("attachments", "Attachments", take("attachments"));
-  add("other", "Other cards in play", take("other"));
+    add(
+      `seat:${player.playerId}`,
+      t("adjust.group.inPlay", { name: heroName(player.playerId) }),
+      take(`seat:${player.playerId}`),
+    );
+  add("attachments", t("adjust.group.attachments"), take("attachments"));
+  add("other", t("adjust.group.other"), take("other"));
 
   for (const player of seats) {
     add(
       `hand:${player.playerId}`,
-      `Hand: ${playerName(game, player.playerId)}`,
+      t("adjust.group.hand", { name: heroName(player.playerId) }),
       player.hand.map((id) => ({
         ...cardTarget(id, [choice(seat, { kind: "discardFromHand", instanceId: id })]),
         detail: "",

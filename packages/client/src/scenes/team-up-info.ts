@@ -151,7 +151,11 @@ export class TeamUpInfoOverlay extends Phaser.Scene {
       const top = contentY + 8;
       let cursor = top;
       const parts = [
-        wrapped(`${card.name}  (cost ${card.cost})`, textStyle(typeRole.rowTitle, surface.ink.hex), 15),
+        wrapped(
+          t("teamUp.cardCost", { card: card.name, cost: card.cost }),
+          textStyle(typeRole.rowTitle, surface.ink.hex),
+          15,
+        ),
         wrapped(card.text, textStyle(typeRole.body, surface.ink.hex, 0.9), 13),
         wrapped(card.copies.join("; "), textStyle(typeRole.label, surface.ink.hex, 0.75)),
       ];

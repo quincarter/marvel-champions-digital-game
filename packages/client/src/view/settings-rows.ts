@@ -962,8 +962,8 @@ export function nextSettingsAfterVillainRow(
 }
 
 // ---------------------------------------------------------------------------
-// "Card size on hover": the desktop mouse popover (`scenes/board/hover-preview.ts`). A five-segment choice, drawn only
-// on a desktop-sized Settings screen (a phone or tablet has long-press Inspect and never shows the popover).
+// "Card size on hover": the mouse popover (`scenes/board/hover-preview.ts`). A five-segment choice, drawn only
+// where there is a mouse (a finger has the long press and never shows the popover).
 // ---------------------------------------------------------------------------
 
 export const cardHoverScaleLabels = (): Readonly<Record<CardHoverScale, string>> => ({

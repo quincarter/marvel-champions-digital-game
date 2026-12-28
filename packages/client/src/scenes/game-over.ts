@@ -135,7 +135,7 @@ export class GameOverScene extends Phaser.Scene {
   #failedArt = new Set<string>();
   /** The scene this draw shows (`#sceneNow`). */
   #shownArt: Picture | null = null;
-  /** The desktop hover popover over every card scan this screen shows (a leader, a hero, the card that ended the game). */
+  /** The mouse hover popover over every card scan this screen shows (a leader, a hero, the card that ended the game). */
   #hover: HoverPreview | null = null;
   /** What this win earned toward progression (`progression/unlocks.ts`), shown as a ribbon. Null on a loss. */
   #news: UnlockNews | null = null;

@@ -17,6 +17,7 @@ import { HoverPreview, screenHoverArea } from "../ui/card-hover-preview.js";
 import { destroyChildren } from "../ui/destroy-children.js";
 import { GlyphHints } from "../ui/glyph-hints.js";
 import { McVirtualList, type VirtualListRow } from "../ui/virtual-list.js";
+import { t } from "../i18n/translate.js";
 import { McButton, clampLines, fitText } from "../ui/widgets.js";
 import { clipHoverRect, hoverSlotOf, type HoverCardIdRect } from "../view/card-hover.js";
 import type { Rect } from "../view/layout.js";
@@ -40,8 +41,6 @@ export interface ManualAdjustData {
 const BUTTON_TYPE = { ...typeRole.label, size: 12 };
 const ROW_HEIGHT = 52;
 const HEADING_HEIGHT = 30;
-const FIRST_ADJUSTMENT_SENTENCE =
-  "Manual adjust changes the table by hand: damage, threat, counters, status cards, cards in hand or in play. The engine still refuses anything that does not fit.";
 
 /** One row of the target list: a group's heading, or a target. */
 type ListRow =
@@ -151,7 +150,7 @@ export class ManualAdjustOverlay extends Phaser.Scene {
     if (this.#busy || this.scene.isActive(SCENES.endTurnConfirm)) return;
     const send = (): void => void this.#send(picked);
     if (appSession().store.state.adjusted) send();
-    else askToAdjustGame(this, FIRST_ADJUSTMENT_SENTENCE, "Adjust anyway", send, () => undefined);
+    else askToAdjustGame(this, t("adjust.warning"), t("adjust.anyway"), send, () => undefined);
   }
 
   async #send(picked: AdjustChoice): Promise<void> {
@@ -159,7 +158,7 @@ export class ManualAdjustOverlay extends Phaser.Scene {
     this.#busy = true;
     try {
       const ok = await store.dispatch(picked.command);
-      this.#error = ok ? null : (store.state.error ?? "The engine refused that adjustment.");
+      this.#error = ok ? null : (store.state.error ?? t("adjust.refused"));
       this.#done = ok ? picked.label : null;
     } finally {
       this.#busy = false;
@@ -228,13 +227,18 @@ export class ManualAdjustOverlay extends Phaser.Scene {
     ground.lineStyle(4, surface.ink.hex, 1).strokeRect(box.x, box.y, box.width, box.height);
     const inner: Rect = { x: box.x + 16, y: box.y + 16, width: box.width - 32, height: box.height - 32 };
 
-    const title = this.add.text(inner.x, inner.y, "Manual adjust", textStyle(typeRole.barTitle, surface.ink.hex));
+    const title = this.add.text(
+      inner.x,
+      inner.y,
+      t("pause.manualAdjust"),
+      textStyle(typeRole.barTitle, surface.ink.hex),
+    );
     fitText(title, inner.width, typeRole.barTitle.size);
     let y = title.y + title.height + 4;
 
     const subtitleText = target
       ? [target.name, target.detail].filter((part) => part.length > 0).join(" · ")
-      : (model?.unavailable ?? "Pick what to correct. Each correction is made by hand and the game log says so.");
+      : (model?.unavailable ?? t("adjust.pick"));
     const subtitle = this.add
       .text(
         inner.x,
@@ -256,7 +260,7 @@ export class ManualAdjustOverlay extends Phaser.Scene {
     const note = this.#error
       ? { text: `✕ ${this.#error}`, color: accent.heroRed.hex }
       : this.#done
-        ? { text: `✓ Done: ${this.#done}`, color: surface.ink.hex }
+        ? { text: t("adjust.done", { what: this.#done }), color: surface.ink.hex }
         : null;
     if (note) {
       const line = this.add
@@ -286,7 +290,7 @@ export class ManualAdjustOverlay extends Phaser.Scene {
       const backRect: Rect = { x: inner.x, y: footerY, width: (inner.width - 12) / 2, height: hit.primary };
       const back = new McButton(this, {
         kind: "secondary",
-        label: "Back to the list",
+        label: t("adjust.backToList"),
         type: BUTTON_TYPE,
         rect: backRect,
         onClick: () => this.#back(),
@@ -297,7 +301,7 @@ export class ManualAdjustOverlay extends Phaser.Scene {
     }
     const doneButton = new McButton(this, {
       kind: "primary",
-      label: "Done",
+      label: t("adjust.close"),
       type: BUTTON_TYPE,
       rect: done,
       onClick: () => this.#close(),
