@@ -128,11 +128,24 @@ describe("HoverService", () => {
     expect(service.shownFor).toBeNull();
   });
 
-  it("is desktop only: nothing on a phone or tablet window", () => {
-    view = { width: 412, height: 924 };
-    hover(root, small);
-    vi.advanceTimersByTime(1000);
-    expect(popover().style.display).toBe("none");
+  it("shows in a window smaller than a desktop's too, inside it and off the picture", async () => {
+    for (const [width, height] of [
+      [412, 924],
+      [820, 1180],
+      [960, 540],
+    ] as const) {
+      view = { width, height };
+      hover(root, small);
+      vi.advanceTimersByTime(300);
+      await loaded();
+      const box = popover();
+      expect(box.style.display).toBe("block");
+      const [left, top, w, h] = [box.style.left, box.style.top, box.style.width, box.style.height].map(parseFloat);
+      expect(left! >= 0 && top! >= 0 && left! + w! <= width && top! + h! <= height).toBe(true);
+      const { left: x, top: y } = small;
+      expect(left! >= x + small.width || left! + w! <= x || top! >= y + small.height || top! + h! <= y).toBe(true);
+      end(root);
+    }
   });
 
   it("is off when the setting is off", () => {
@@ -289,17 +302,10 @@ describe("HoverService", () => {
     decode.mockRestore();
   });
 
-  it("opens nothing when the hover was turned off or the window became a phone while its scan loaded (#1138)", async () => {
+  it("opens nothing when the hover was turned off while its scan loaded (#1138)", async () => {
     hover(root, small);
     vi.advanceTimersByTime(300);
     scale = "off";
-    await loaded();
-    expect(service.shownFor).toBeNull();
-    expect(popover().style.display).toBe("none");
-    scale = "2x";
-    hover(root, small);
-    vi.advanceTimersByTime(300);
-    view = { width: 390, height: 844 };
     await loaded();
     expect(service.shownFor).toBeNull();
     expect(popover().style.display).toBe("none");

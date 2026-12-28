@@ -1,12 +1,12 @@
 /**
- * The card hover popover's rules (desktop mouse only): when it may show, how big the card is drawn, where it sits
+ * The card hover popover's rules (mouse only, at any window size): when it may show, how big the card is drawn, where it sits
  * against the pointer, and which words describe the card's state beside it. Pure and tested; `ui/card-hover-preview.ts`
  * draws what this decides. It reads state and never changes it: the popover takes no input.
  */
 import type { AnyCard } from "@mc/content";
 import { cardHoverFactor, type CardHoverScale } from "../settings.js";
 import type { ArtSource, CardFace } from "../art/art-source.js";
-import type { FormFactor, Rect } from "./layout.js";
+import type { Rect } from "./layout.js";
 
 /** How long the pointer rests on a card before the popover opens, so sweeping across the table flashes nothing. */
 export const HOVER_DELAY_MS = 300;
@@ -49,7 +49,6 @@ export const HOVER_CURSOR_OFFSET = 22;
 export const HOVER_MARGIN = 8;
 
 export interface HoverGate {
-  readonly formFactor: FormFactor;
   /** The pointer is a mouse (or pen), not a finger: a touch has long-press Inspect instead. */
   readonly mouse: boolean;
   readonly scale: CardHoverScale;
@@ -65,12 +64,13 @@ export interface HoverGate {
 /**
  * The area the popover may use, or null when it must not show at all.
  *
- * Off on every form factor but desktop, for a touch pointer, with the setting off, and whenever any overlay is up over
- * the table. The one exception is the villain phase while docked beside the table: the table stays live, and the
- * popover keeps to the table's side of the panel.
+ * Off for a touch pointer, with the setting off, and whenever any overlay is up over the table. The window's size does
+ * not count: a small window or a high Couch mode is still a computer with a mouse. The one exception to the overlay rule
+ * is the villain phase while docked beside the table: the table stays live, and the popover keeps to the table's side of
+ * the panel, or below a panel that runs across the top (a tablet's band).
  */
 export function hoverArea(gate: HoverGate): Rect | null {
-  if (gate.formFactor !== "desktop" || !gate.mouse || cardHoverFactor(gate.scale) === null) return null;
+  if (!gate.mouse || cardHoverFactor(gate.scale) === null) return null;
   const villain = gate.overlays.includes(gate.villainPhaseKey);
   const others = gate.overlays.filter((key) => key !== gate.villainPhaseKey);
   if (others.length > 0) return null;
@@ -78,23 +78,25 @@ export function hoverArea(gate: HoverGate): Rect | null {
   const panel = gate.dockPanel;
   if (!panel) return null;
   const right = Math.min(gate.viewport.x + gate.viewport.width, panel.x);
-  return right > gate.viewport.x ? { ...gate.viewport, width: right - gate.viewport.x } : null;
+  if (right - gate.viewport.x >= HOVER_MIN_ROOM) return { ...gate.viewport, width: right - gate.viewport.x };
+  const below = panel.y + panel.height;
+  const height = gate.viewport.y + gate.viewport.height - below;
+  return height >= HOVER_MIN_ROOM ? { ...gate.viewport, y: below, height } : null;
 }
 
 /**
  * The villain phase's own cards (the enemy, the revealed encounter card, the interrupt card, the recap's thumbnails):
- * the same desktop-and-mouse rule, and nothing over the phase. The choice sheet does not count: while it is above the
+ * the same mouse-only rule, and nothing over the phase. The choice sheet does not count: while it is above the
  * phase the phase takes no input, and while it is under the phase it is hidden. The popover may use the whole screen.
  */
 export function villainHoverArea(gate: {
-  readonly formFactor: FormFactor;
   readonly mouse: boolean;
   readonly scale: CardHoverScale;
   /** Keys of every scene running over the villain phase that is not the choice sheet. */
   readonly overlays: readonly string[];
   readonly viewport: Rect;
 }): Rect | null {
-  if (gate.formFactor !== "desktop" || !gate.mouse || cardHoverFactor(gate.scale) === null) return null;
+  if (!gate.mouse || cardHoverFactor(gate.scale) === null) return null;
   return gate.overlays.length > 0 ? null : gate.viewport;
 }
 
@@ -321,6 +323,9 @@ export const HOVER_BASE_LONG_SIDE = 168;
  */
 export const HOVER_MIN_GROWTH = 1.5;
 
+/** The least room beside or below a docked panel worth a popover: a hand card grown by `HOVER_MIN_GROWTH`. */
+const HOVER_MIN_ROOM = HOVER_BASE_LONG_SIDE * HOVER_MIN_GROWTH;
+
 /**
  * The card drawn in a row or wide panel, `artWidth` across, for `hoverCardSize`: the row's own rect is far wider than the
  * card. A row with no card drawn in it has nothing to grow from, and its 1px square keeps a shape while the scan loads.
@@ -380,25 +385,41 @@ export function hoverPlacement(
   return { x, y };
 }
 
+/** What is left of `area` to the left of, right of, above and below `rect`. A side with nothing left has no size. */
+function sidesAround(area: Rect, rect: Rect): readonly Rect[] {
+  const right = rect.x + rect.width;
+  const bottom = rect.y + rect.height;
+  return [
+    { ...area, width: rect.x - area.x },
+    { ...area, x: right, width: area.x + area.width - right },
+    { ...area, height: rect.y - area.y },
+    { ...area, y: bottom, height: area.y + area.height - bottom },
+  ];
+}
+
+/**
+ * The part of `area` a popover for `card` may use on a screen narrower than a desktop's, where one beside the pointer
+ * would cover most of the small card it enlarges: the side of the card with room to draw it largest. The whole area when
+ * no side can enlarge it by `HOVER_MIN_GROWTH` (a picture that fills most of a small window).
+ */
+export function hoverRoomOffCard(area: Rect, card: Rect): Rect {
+  const shown = clipHoverRect(card, area);
+  if (!shown) return area;
+  const growth = (side: Rect): number =>
+    Math.min((side.width - HOVER_MARGIN * 2) / card.width, (side.height - HOVER_MARGIN * 2) / card.height);
+  const best = sidesAround(area, shown).reduce((a, b) => (growth(b) > growth(a) ? b : a));
+  return growth(best) >= HOVER_MIN_GROWTH ? best : area;
+}
+
 /**
  * The part of `area` a popover may be drawn in while a decision sheet is docked over it: the largest of the four sides
  * of the sheet. The sheet is a scene above the one whose cards are hovered, so a popover reaching under it loses its
  * text (#1687). The whole area when the sheet does not reach into it, or leaves no side to draw in.
  */
 export function hoverRoomBeside(area: Rect, sheet: Rect): Rect {
-  const right = area.x + area.width;
-  const bottom = area.y + area.height;
-  const sheetRight = sheet.x + sheet.width;
-  const sheetBottom = sheet.y + sheet.height;
-  if (sheet.x >= right || sheetRight <= area.x || sheet.y >= bottom || sheetBottom <= area.y) return area;
-  const sides: readonly Rect[] = [
-    { ...area, width: sheet.x - area.x },
-    { ...area, x: sheetRight, width: right - sheetRight },
-    { ...area, height: sheet.y - area.y },
-    { ...area, y: sheetBottom, height: bottom - sheetBottom },
-  ];
+  if (!clipHoverRect(sheet, area)) return area;
   let best: Rect | null = null;
-  for (const side of sides) {
+  for (const side of sidesAround(area, sheet)) {
     if (side.width <= HOVER_MARGIN * 2 || side.height <= HOVER_MARGIN * 2) continue;
     if (!best || side.width * side.height > best.width * best.height) best = side;
   }

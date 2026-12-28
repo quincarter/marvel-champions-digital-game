@@ -17,6 +17,7 @@ import {
   hoverCardSize,
   hoverPlacement,
   hoverRoomBeside,
+  hoverRoomOffCard,
   hoverStateLines,
   hoverWorthShowing,
   keepsHoverThroughDraw,
@@ -56,7 +57,6 @@ describe("hoverWaitsForArt (#1138)", () => {
 
 const VIEWPORT: Rect = { x: 0, y: 0, width: 1440, height: 900 };
 const GATE: HoverGate = {
-  formFactor: "desktop",
   mouse: true,
   scale: "3x",
   overlays: [],
@@ -73,12 +73,18 @@ describe("hoverWorthShowing", () => {
 });
 
 describe("hoverArea", () => {
-  test("the whole viewport on a desktop with a mouse and nothing over the table", () => {
+  test("the whole viewport with a mouse and nothing over the table", () => {
     expect(hoverArea(GATE)).toEqual(VIEWPORT);
   });
 
-  test.each(["phone", "phoneLandscape", "tabletPortrait", "tabletLandscape"] as const)("never on %s", (formFactor) => {
-    expect(hoverArea({ ...GATE, formFactor })).toBeNull();
+  test.each([
+    ["Couch mode at 200% on a 1080p screen", 960, 540],
+    ["a tablet-sized window", 820, 1180],
+    ["a phone-sized window", 390, 844],
+  ])("a mouse gets it in %s; a finger never does", (_name, width, height) => {
+    const viewport = { x: 0, y: 0, width, height };
+    expect(hoverArea({ ...GATE, viewport })).toEqual(viewport);
+    expect(hoverArea({ ...GATE, viewport, mouse: false })).toBeNull();
   });
 
   test("never for a touch pointer, and never with the setting off", () => {
@@ -96,10 +102,55 @@ describe("hoverArea", () => {
     expect(area).toEqual({ x: 0, y: 0, width: 960, height: 900 });
   });
 
+  test("a panel across the top (a tablet's band) leaves the room below it, and one that leaves too little hides it", () => {
+    const viewport = { x: 0, y: 0, width: 820, height: 1180 };
+    const band = (height: number) => ({ x: 12, y: 44, width: 808, height });
+    const gate = { ...GATE, viewport, overlays: ["VillainPhase"] };
+    expect(hoverArea({ ...gate, dockPanel: band(500) })).toEqual({ x: 0, y: 544, width: 820, height: 636 });
+    expect(hoverArea({ ...gate, dockPanel: band(950) })).toBeNull();
+  });
+
   test("the villain phase full screen (not docked) hides it, and so does any other overlay beside it", () => {
     expect(hoverArea({ ...GATE, overlays: ["VillainPhase"], dockPanel: null })).toBeNull();
     const panel: Rect = { x: 960, y: 44, width: 480, height: 856 };
     expect(hoverArea({ ...GATE, overlays: ["VillainPhase", "InspectOverlay"], dockPanel: panel })).toBeNull();
+  });
+});
+
+describe("hoverRoomOffCard", () => {
+  const areas = [
+    { x: 0, y: 0, width: 960, height: 540 },
+    { x: 0, y: 0, width: 820, height: 1180 },
+    { x: 0, y: 0, width: 1180, height: 820 },
+  ];
+  const overlap = (a: Rect, b: Rect) =>
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+  test("the popover is inside the screen, off the card and larger than it, wherever the card is", () => {
+    for (const area of areas)
+      for (const [width, height, aspect] of [
+        [70, 98, 5 / 7],
+        [98, 70, 7 / 5],
+        [100, 140, 5 / 7],
+      ] as const)
+        for (let x = 0; x <= area.width - width; x += 45)
+          for (let y = 0; y <= area.height - height; y += 45) {
+            const card = { x, y, width, height };
+            const room = hoverRoomOffCard(area, card);
+            const size = hoverCardSize(card, aspect, "3x", room);
+            const at = hoverPlacement({ x: x + width / 2, y: y + height / 2 }, size, room);
+            expect(overlap({ ...at, ...size }, card)).toBe(false);
+            expect(at.x).toBeGreaterThanOrEqual(0);
+            expect(at.y).toBeGreaterThanOrEqual(0);
+            expect(at.x + size.width).toBeLessThanOrEqual(area.width);
+            expect(at.y + size.height).toBeLessThanOrEqual(area.height);
+            expect(size.height).toBeGreaterThanOrEqual(height * HOVER_MIN_GROWTH - 0.01);
+          }
+  });
+
+  test("a picture that fills most of a small window keeps the whole area", () => {
+    const area = { x: 0, y: 0, width: 390, height: 844 };
+    expect(hoverRoomOffCard(area, { x: 20, y: 200, width: 350, height: 490 })).toBe(area);
   });
 });
 

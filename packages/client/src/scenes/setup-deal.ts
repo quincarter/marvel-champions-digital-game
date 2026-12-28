@@ -99,7 +99,6 @@ import {
   resetHoverCards,
 } from "../ui/card-hover-preview.js";
 import { villainHoverArea } from "../view/card-hover.js";
-import { formFactorFor } from "../view/layout.js";
 import { floatingThemeSlot } from "../view/theme-button.js";
 import { McScrollRegion } from "../ui/scroll-region.js";
 import { VariableListScroll } from "../view/variable-list-scroll.js";
@@ -346,7 +345,6 @@ export class SetupDealScene extends Phaser.Scene {
             this.scene.isActive(key),
         );
         return villainHoverArea({
-          formFactor: formFactorFor(width, height),
           mouse: isMousePointer(pointer),
           scale: appSession().settings.cardHoverScale,
           overlays,

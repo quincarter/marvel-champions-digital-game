@@ -64,6 +64,7 @@ import {
   villainHoverArea,
   hoverPlacement,
   hoverRoomBeside,
+  hoverRoomOffCard,
   hoverStateLines,
   keepsHoverThroughDraw,
   rectContains,
@@ -180,8 +181,8 @@ const COVERING_SCENES: readonly string[] = [
 ];
 
 /**
- * The popover's area for a whole-screen scene (the deck screens, Rules, the Aftermath picker): the whole screen on a
- * desktop with a mouse, and nothing while a covering scene (Inspect, Settings, a confirm) is running over this one.
+ * The popover's area for a whole-screen scene (the deck screens, Rules, the Aftermath picker): the whole screen for
+ * a mouse, and nothing while a covering scene (Inspect, Settings, a confirm) is running over this one.
  * `beneath` names covering scenes that sit under this one (Pause under Rules); `blocked` adds the scene's own modals.
  */
 export function screenHoverArea(
@@ -195,7 +196,6 @@ export function screenHoverArea(
     (key) => key !== scene.scene.key && !options.beneath?.includes(key) && scene.scene.manager.isActive(key),
   );
   return villainHoverArea({
-    formFactor: formFactorFor(width, height),
     mouse: isMousePointer(pointer),
     scale: appSession().settings.cardHoverScale,
     overlays,
@@ -227,6 +227,8 @@ export class HoverPreview {
   #pendingId: string | null = null;
   /** The rect of the picture `#candidate` last found, for the popover's size: one card can be shown in several places. */
   #candidateRect: Rect | null = null;
+  /** The picture the pointer is on, whatever kind it is (a card in play, a plain card, a facedown pile). */
+  #under: Rect | null = null;
   /** The health preview noted with that picture (a defend option's), if any. */
   #candidateHp: HoverHpPreview | null = null;
   #timer: Phaser.Time.TimerEvent | null = null;
@@ -468,7 +470,7 @@ export class HoverPreview {
       shownKey: this.#shownId,
       candidateKey: candidate,
       shownSignature: this.#shownPlain,
-      signatureNow: plain && source ? this.#plainSignature(source, plain, this.#room(area)) : null,
+      signatureNow: plain && source ? this.#plainSignature(source, plain, this.#roomAtPointer(area)) : null,
     });
     if (keep) this.#place(pointer, area);
     return keep;
@@ -571,6 +573,13 @@ export class HoverPreview {
     return this.#covers().reduce(hoverRoomBeside, area);
   }
 
+  /** `#room` for the card under the pointer: off that card too on a screen narrower than a desktop's. */
+  #roomAtPointer(area: Rect): Rect {
+    const room = this.#room(area);
+    const { width, height } = this.scene.scale.gameSize;
+    return this.#under && formFactorFor(width, height) !== "desktop" ? hoverRoomOffCard(room, this.#under) : room;
+  }
+
   /** The popover's key for the card the pointer is resting on, or null: outside the area, not over a card, or something else drawn on top. */
   #candidate(pointer: Phaser.Input.Pointer, area: Rect): string | null {
     const { x, y } = pointer;
@@ -585,12 +594,16 @@ export class HoverPreview {
     const piles = this.deps.facedown?.() ?? [];
     if (piles.length > 0) {
       const pile = hoverCandidateAt(x, y, new Map(piles.map((entry) => [entry.key, entry.rect])), topmost);
-      if (pile !== null) return pile;
+      if (pile !== null) {
+        this.#under = piles.find((entry) => entry.key === pile)!.rect;
+        return pile;
+      }
     }
     const found = this.#gameCardAt(x, y, topmost);
     if (found !== null) {
       const { id, rect } = found;
       this.#candidateRect = rect;
+      this.#under = rect;
       this.#candidateHp = found.hp ?? null;
       // The Hero card popover and Villain card popover settings turn those two kinds off.
       const game = tableGame(appSession().store.state.game);
@@ -603,9 +616,11 @@ export class HoverPreview {
     const plain = this.deps.cardIds?.();
     if (!plain) return null;
     const slot = hoverCardIdAt(x, y, plain, topmost);
-    const cardId = slot === null ? undefined : plain.get(slot)?.cardId;
-    if (slot === null || cardId === undefined) return null;
-    const type = (plain.get(slot)?.card ?? hoverCardOf(cardId))?.type;
+    const at = slot === null ? undefined : plain.get(slot);
+    if (slot === null || at === undefined) return null;
+    const { cardId } = at;
+    this.#under = at;
+    const type = (at.card ?? hoverCardOf(cardId))?.type;
     if (!hoverKindShown(type ? { type } : undefined, settings)) return null;
     return hoverKeyOfCardId(slot);
   }
@@ -659,7 +674,7 @@ export class HoverPreview {
     // The picture is asked for once the pointer has rested a moment, so a sweep across a row asks for nothing.
     this.#timer = this.scene.time.delayedCall(HOVER_PREFETCH_MS, () => {
       const now = this.#area();
-      if (now) this.#prefetch(id, this.#room(now));
+      if (now) this.#prefetch(id, this.#roomAtPointer(now));
       this.#timer = this.scene.time.delayedCall(HOVER_DELAY_MS - HOVER_PREFETCH_MS, () => this.#show(id));
     });
   }
@@ -748,7 +763,7 @@ export class HoverPreview {
     if (!instant && this.#stillHeld(id)) return;
     const pile = this.deps.facedown?.().find((entry) => entry.key === id);
     if (pile) {
-      const built = this.#buildFacedown(pile, this.#room(area));
+      const built = this.#buildFacedown(pile, this.#roomAtPointer(area));
       if (!instant && this.#holdForArt(id, built)) {
         built.container.destroy();
         return;
@@ -766,8 +781,8 @@ export class HoverPreview {
     const built = !rect
       ? null
       : plain
-        ? this.#buildPlain(plain.cardId, plain.face, rect, this.#room(area), plain.art, plain.card)
-        : this.#build(id as InstanceId, rect, this.#room(area), this.#candidateHp);
+        ? this.#buildPlain(plain.cardId, plain.face, rect, this.#roomAtPointer(area), plain.art, plain.card)
+        : this.#build(id as InstanceId, rect, this.#roomAtPointer(area), this.#candidateHp);
     if (!built) {
       this.#clear();
       return;
@@ -795,7 +810,7 @@ export class HoverPreview {
   }
 
   #place(pointer: Phaser.Input.Pointer, area: Rect): void {
-    const at = hoverPlacement({ x: pointer.x, y: pointer.y }, this.#size, this.#room(area));
+    const at = hoverPlacement({ x: pointer.x, y: pointer.y }, this.#size, this.#roomAtPointer(area));
     this.#visual?.setPosition(at.x, at.y);
     this.#coverDom();
   }

@@ -4471,8 +4471,8 @@ export class BoardScene extends Phaser.Scene {
   }
 
   /**
-   * The area the card popover may use now, or null when it must not show. `mouse` is false for the held-Inspect zoom,
-   * which has no pointer and shows on any form factor (a pad is what holds Y on a handheld).
+   * The area the card popover may use now, or null when it must not show. `mouse` is false for a finger, which
+   * has the long press instead (`peek`); the held-Inspect zoom has no pointer, and asks as a mouse does.
    */
   #hoverArea(mouse: boolean, peek = false): Rect | null {
     const { width, height } = this.scale.gameSize;
@@ -4495,8 +4495,7 @@ export class BoardScene extends Phaser.Scene {
         this.scene.isActive(key),
     );
     return hoverArea({
-      formFactor: mouse ? formFactorFor(width, height) : "desktop",
-      mouse: true,
+      mouse: mouse || peek,
       // Long-press Peek is its own setting: the desktop popover's being off does not turn it off.
       scale: peek ? "2.5x" : appSession().settings.cardHoverScale,
       overlays,
@@ -4568,7 +4567,7 @@ export class BoardScene extends Phaser.Scene {
     this.#hover?.pin(() => {
       const card = zoomCardOf(this.#zoomOn, this.#focusRegion === "board" ? this.#focus : null, this.#logFocused);
       const rect = card ? this.#cardRect(card.instanceId) : undefined;
-      const area = this.#hoverArea(false);
+      const area = this.#hoverArea(true);
       return card && rect && area ? { id: card.instanceId, rect, area } : null;
     });
   }

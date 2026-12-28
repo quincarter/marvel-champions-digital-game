@@ -724,7 +724,6 @@ export class VillainPhaseOverlay extends Phaser.Scene {
             this.scene.isActive(key),
         );
         return villainHoverArea({
-          formFactor: formFactorFor(width, height),
           mouse: isMousePointer(pointer),
           scale: appSession().settings.cardHoverScale,
           overlays,
