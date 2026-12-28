@@ -1,12 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import "../../../../components/table-view/mc-layout-options/mc-layout-options.js";
-import type { McLayoutOptions } from "../../../../components/table-view/mc-layout-options/McLayoutOptions.js";
-import { settleElements } from "../../../../dom/element-settle.js";
 import { collectStops } from "../../../../dom/element-stops.js";
 import { defaultSettings, type Settings } from "../../../../settings.js";
 import { NO_EXTRAS_PROGRESS } from "../../../../progression/extras.js";
-import { TABLE_LAYOUTS } from "../../../index.js";
 import { matOptionsOf } from "../../mat-options.js";
 import { OwnPictureFailure, saveOwnPicture } from "../../own-picture.js";
 import type { McPlaymatOptions } from "../McPlaymatOptions.js";
@@ -143,48 +139,21 @@ describe("mc-playmat-options", () => {
     expect(heard).not.toHaveBeenCalled();
   });
 
-  it("shows nothing at phone sizes, where no mat can be seen", async () => {
+  it("shows every control at phone sizes too, upright and sideways", async () => {
     for (const [width, height] of [
       [375, 667],
+      [667, 375],
       [860, 360],
     ]) {
       vi.stubGlobal("innerWidth", width);
       vi.stubGlobal("innerHeight", height);
       const el = await mount();
-      expect(el.hidden, `${width}x${height}`).toBe(true);
-      expect(stopsOf(el)).toEqual([]);
+      expect(el.hidden, `${width}x${height}`).toBe(false);
+      expect(stopsOf(el).map((stop) => stop.key)).toEqual(
+        expect.arrayContaining(["option:match", "option:hero-own", "option:strength-up", "option:schemes-right"]),
+      );
       el.remove();
     }
-    vi.unstubAllGlobals();
-  });
-
-  it("comes back, room and controls, when a phone-sized window widens", async () => {
-    const size = (width: number, height: number) => {
-      vi.stubGlobal("innerWidth", width);
-      vi.stubGlobal("innerHeight", height);
-      dispatchEvent(new Event("resize"));
-    };
-    size(375, 667);
-    const host = document.createElement("mc-layout-options") as McLayoutOptions;
-    host.layouts = TABLE_LAYOUTS;
-    host.layoutId = "playmat";
-    host.stopPrefix = "option:";
-    // As a screen does: it reads the stops each time it is told.
-    let read: string[] = [];
-    host.addEventListener("mc-layout-options-change", () => {
-      void settleElements(host).then(() => (read = collectStops(host).map((stop) => stop.key)));
-    });
-    document.body.append(host);
-    await vi.waitFor(() => expect(host.shadowRoot!.querySelector("mc-playmat-options")?.hidden).toBe(true));
-    expect(host.hidden).toBe(true);
-
-    size(1280, 800);
-    await vi.waitFor(() => expect(read).toContain("option:roll-out"));
-    expect(host.hidden).toBe(false);
-
-    size(375, 667);
-    await vi.waitFor(() => expect(read).toEqual([]));
-    expect(host.hidden).toBe(true);
     vi.unstubAllGlobals();
   });
 });
