@@ -268,6 +268,25 @@ const PUMP = {
   }),
   name: "burner",
 };
+/** "Resource: Either remove 1 fuel counter or take 1 damage → generate a [wild] resource." */
+const VALVE_RESOURCE = stubAbility(
+  "valve.resource",
+  def({
+    trigger: { kind: "resource" },
+    cost: { either: [{ spendCounters: { counterType: "fuel", amount: 1 } }, { damageSelf: 1 }] },
+    generates: { kind: "amount", resource: "wild", amount: one },
+    effects: [],
+  }),
+);
+const VALVE = {
+  ...stubSupport({
+    id: "valve",
+    cost: 0,
+    keywords: [{ name: "uses", count: 2, counterType: "fuel" }],
+    abilities: [VALVE_RESOURCE.ref],
+  }),
+  name: "burner",
+};
 /** "Action: Exhaust a burner you control and spend 1 resource → …". */
 const KINDLE_ACTION = stubAbility(
   "kindle.action",
@@ -385,6 +404,7 @@ const deps: EngineDeps = depsOf(
   SCRAP_ACTION,
   FLARE_RESOURCE,
   PUMP_RESOURCE,
+  VALVE_RESOURCE,
   KINDLE_ACTION,
   SALVAGE_ACTION,
   RECLAIM_RESPONSE,
@@ -410,6 +430,7 @@ const SUPPORTS = [
   BURNER,
   FLARE,
   PUMP,
+  VALVE,
   KINDLE,
   SALVAGE,
   RECLAIM,
@@ -719,6 +740,20 @@ describe("a card exhausted for a resource and discarded for the cost it pays", (
       const listed = legalFor(fueled, (a) => a.kind === "useAbility" && a.instanceId === kindle);
       expect(listed !== undefined).toBe(allowed);
     }
+  });
+
+  it("cannot be exhausted when its last counter pays through one branch of an either/or cost", () => {
+    const t = table(LEAD, false, { resource: VALVE, extra: [KINDLE] });
+    const valve = { ...mustInstance(t.state, t.winch), counters: { fuel: 1 } };
+    const fueled = { ...t, state: { ...t.state, instances: { ...t.state.instances, [t.winch]: valve } } };
+    const command: Command = {
+      type: "useAbility",
+      playerId: P1,
+      cardInstanceId: inPlay(t, KINDLE.id),
+      abilityId: KINDLE_ACTION.ref.id,
+      payment: [{ ability: { instanceId: t.winch, abilityId: VALVE_RESOURCE.ref.id } }],
+    };
+    expect(refusal(fueled, command)).toMatch(/two costs/);
   });
 
   it("is exhausted for a cost reduction and discarded for the play's own cost", () => {

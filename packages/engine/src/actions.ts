@@ -1894,7 +1894,9 @@ function paymentDiscardsTaken(
 ): boolean {
   const spendsCounters = payment.some((entry) => {
     const abilityId = "ability" in entry ? entry.ability.abilityId : spentCardUse(entry)?.abilityId;
-    return abilityId !== undefined && ctx.deps.abilities[abilityId]?.cost?.spendCounters !== undefined;
+    const cost = abilityId === undefined ? undefined : ctx.deps.abilities[abilityId]?.cost;
+    // An either/or cost may hold the counters in a branch: the dry run below tells.
+    return cost?.spendCounters !== undefined || cost?.either !== undefined;
   });
   if (!spendsCounters || [...taken.values()].every((how) => how === "discards")) return false;
   const before = new Set(cardsInPlay(ctx.state));
