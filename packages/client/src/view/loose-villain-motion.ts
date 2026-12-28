@@ -4,6 +4,7 @@
  * draws it. The sequence and the pacing are the walkthrough's; this only reads what changed between two of its tables.
  */
 import { animationSoundCueMs, type AnimationSound } from "./animation-sounds.js";
+import { NUMBER_POP_MS } from "./number-pop.js";
 import type { GameEvent, GameState, InstanceId, PlayerId } from "@mc/engine";
 import type { Beat, BeatTone } from "./beats.js";
 
@@ -78,9 +79,8 @@ export const LUNGE_MS = LUNGE_AIM_LEAD_MS + LUNGE_BODY_MS;
 export const DEFEND_WORD_AT = 60;
 export const DEFEND_AIM_AT = 360;
 export const DEFEND_MS = 1160;
-/** How long "Defends!" is up, from when it is stamped. */
-export const DEFEND_WORD_MS = 1000;
-export const THREAT_MS = 900;
+/** How long "Defends!" is up, from when it is stamped: it bursts as a number does. */
+export const DEFEND_WORD_MS = NUMBER_POP_MS;
 export const DEAL_MS = 420;
 export const DEAL_GAP_MS = 260;
 export const BANNER_SWEEP_MS = 1250;
@@ -197,7 +197,7 @@ export function planVillainMotion(input: VillainMotionInput): VillainMotionPlan 
   for (const { anchor, text, tone } of still ? summed(said) : said) {
     // A still text that stands for several, or shares its card with others, is given longer to be read.
     const told = still ? said.filter((float) => float.anchor === anchor).length : 1;
-    const length = still ? Math.min(STILL_MOST_MS, STILL_MS + STILL_MORE_MS * (told - 1)) : THREAT_MS;
+    const length = still ? Math.min(STILL_MOST_MS, STILL_MS + STILL_MORE_MS * (told - 1)) : NUMBER_POP_MS;
     acts.push({ kind: "burst", target: anchor, text, tone, start: at, hit: at, end: at + length });
     const sound = tone === "damage" ? "villain-strike" : tone === "threat" ? "threat-added" : null;
     // Several numbers that land together are one blow to the ear.

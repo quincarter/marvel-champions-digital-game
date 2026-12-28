@@ -42,6 +42,7 @@ import {
   type VillainTone,
 } from "../../../view/loose-villain-motion.js";
 import { clampedProgress, cubicBezier, lerp } from "../../../view/motion-math.js";
+import { numberPop } from "../../../view/number-pop.js";
 import { pileKey, type BoardFrame } from "../context.js";
 import { focusKey } from "../selection.js";
 
@@ -447,8 +448,12 @@ export class VillainMotion {
     this.#placers.push((now) => {
       const at = now - startedAt;
       word.setVisible(at >= act.hit && at < act.hit + DEFEND_WORD_MS);
-      word.setScale(still ? 1 : lerp(1.6, 1, easeOut(span(at, act.hit, act.hit + 160))));
-      word.setAlpha(1 - span(at, act.hit + (still ? 0 : 800), act.hit + DEFEND_WORD_MS));
+      if (still) word.setAlpha(1 - span(at, act.hit, act.hit + DEFEND_WORD_MS));
+      else {
+        const pop = numberPop(at - act.hit);
+        word.setScale(pop.scale).setAngle(pop.angle - 5);
+        word.setPosition(to.x, to.y + pop.dy).setAlpha(pop.alpha);
+      }
       if (aim) aimLine(aim, centerOf(enemy!), to, at - DEFEND_AIM_AT, act.end - DEFEND_AIM_AT);
     });
   }
@@ -589,8 +594,15 @@ export class VillainMotion {
       const on = t >= act.start && t < act.end;
       burst.setVisible(on);
       if (!on) return;
-      if (!still) burst.setScale(lerp(1.35, 1, easeOut(span(t, act.start, act.start + 160))));
-      burst.setAlpha(1 - span(t, act.end - 250, act.end));
+      if (still) burst.setAlpha(1 - span(t, act.end - 250, act.end));
+      else {
+        const pop = numberPop(t - act.start);
+        burst
+          .setScale(pop.scale)
+          .setAngle(pop.angle)
+          .setY(y + pop.dy)
+          .setAlpha(pop.alpha);
+      }
     });
   }
 
