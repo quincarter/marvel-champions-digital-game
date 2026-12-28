@@ -17,6 +17,7 @@ import {
   paymentOptions,
   paymentsFromOptionIds,
   planCost,
+  withForcedPicks,
   playRequirement,
   playRestrictionFault,
   priceOrNull,
@@ -296,8 +297,11 @@ function costPayableAs(
   const exclude = fromHand ? id : null;
   const payingFor = plan.payingFor ?? id;
   // The cards the cost takes whatever is picked (its own card, a pick with one way to pay it) cannot pay its resources
-  // too (`priceOf`). A pick with more than one way is the player's to make, so its default takes nothing here.
+  // too (`priceOf`). A pick with more than one way is the player's to make, so its default takes nothing here. One the
+  // other picks leave a single answer is not, as the window settles it before the payment (`withForcedPicks`, #1754).
+  const forced = withForcedPicks(state, deps, id, playerId, branchCost, handChoices);
   const isOpen = (slot: string): boolean => {
+    if (forced[slot] !== undefined) return false;
     const { [slot]: _default, ...others } = inPlayPicks;
     return isPriceFault(
       planCost(state, deps, id, playerId, cost, { ...others, ...handChoices }, new Set(), selection, event),

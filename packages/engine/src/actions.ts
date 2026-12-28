@@ -5598,10 +5598,10 @@ export function defaultInPlayPicks(
     passed.add(pick.slot);
     const open = inPlayCostCandidates(state, deps, sourceId, playerId, mode, pick).filter((id) => !taken.has(id));
     // A pick that must hold the ability's own card (`includesSelf`) keeps it first.
-    const isLast = (id: InstanceId): boolean =>
-      context.last?.has(id) === true && !(pick.includesSelf && id === sourceId);
-    const early = open.filter((id) => !isLast(id));
-    const candidates = early.length === open.length ? open : [...early, ...open.filter(isLast)];
+    const last = new Set(context.last);
+    if (pick.includesSelf) last.delete(sourceId);
+    const early = open.filter((id) => !last.has(id));
+    const candidates = early.length === open.length ? open : [...early, ...open.filter((id) => last.has(id))];
     if (pick.each) {
       // "Each support you control" (`InPlayCostPick.each`) is no pick: `planCost` takes the whole set itself and
       // reports why it cannot. Its cards are still kept out of the later picks.
@@ -5627,7 +5627,7 @@ export function defaultInPlayPicks(
           candidates,
           pick.min,
           openPickNeeds(state, deps, sourceId, playerId, cost, passed, taken),
-          context.last ?? NO_CARDS,
+          last,
         );
     if (!chosen) continue;
     picks[pick.slot] = chosen;

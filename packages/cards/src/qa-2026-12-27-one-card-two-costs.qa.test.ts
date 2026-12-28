@@ -28,7 +28,18 @@ import {
   type Payment,
 } from "@mc/engine";
 import { describe, expect, it } from "vitest";
-import { identityOf, inst, P1, patchInstance, play, playerOf, use } from "./testing/harness.js";
+import {
+  endTurn,
+  firstLegal,
+  identityOf,
+  inst,
+  P1,
+  patchInstance,
+  play,
+  playerOf,
+  settle,
+  use,
+} from "./testing/harness.js";
 import { conjure, DEPS, drive, intoPlay, rhino, withTrait } from "./testing/qa-bench.js";
 import { encounterCardInVillainArea } from "./testing/staging.js";
 
@@ -42,6 +53,9 @@ const FALCON = "03011"; // ally, AERIAL and AVENGER
 const SIRYN = "42012"; // ally, AERIAL and X-FORCE
 const CLARITY = "31029"; // exhaust this and deal 1 damage to attached character → [wild]
 const QUICK_QUIP = "52034"; // cost 2; deal 1 damage to a Web-Warrior you control →
+
+const STAND_TOGETHER = "23034"; // cost 4; exhaust an AVENGER character and a GUARDIAN character →
+const GAMORA = "22002"; // ally, GUARDIAN
 
 const HARD_CALL = "50006"; // cost 2; discard a S.H.I.E.L.D. support you control → deal its printed cost as damage
 const SUPPORT_STAFF = "50008"; // S.H.I.E.L.D. support, cost 1: exhaust and remove 1 staff counter → [wild]
@@ -238,5 +252,39 @@ describe("The Hard Call discarding the Support Staff that helps pay for it", () 
     expect(playerOf(after, P1).playArea).not.toContain(put.id);
     expect([...playerOf(after, P1).discard].sort()).toEqual([put.id, call, other].sort());
     expect(inst(after, activeVillain(after).instanceId).damage).toBe(1);
+  });
+});
+
+describe("Stand Together with a hero who is both an Avenger and a Guardian, paid with Organizational Support (#1754)", () => {
+  /** Whether Stand Together is offered on Rhino's attack, holding Organizational Support and 2 other resources. */
+  const offeredWith = (...allies: readonly string[]): boolean => {
+    let state = withTrait(withTrait(rhino(), "AVENGER"), "GUARDIAN");
+    // Room on the main scheme, so the game reaches Rhino's attack.
+    state = patchInstance(state, state.mainScheme.instanceId, { threat: 0 });
+    for (const code of allies) state = intoPlay(state, code).state;
+    const held = handOf(state, STAND_TOGETHER, ORG_SUPPORT, CLOAK, SIRYN);
+    // Nothing to draw at the end of the turn, so the hand stays as it is.
+    const players = held.state.players.map((p) => ({ ...p, deck: [], discard: [] }));
+    const ended = applyCommand({ ...held.state, players }, endTurn(), DEPS);
+    if (!ended.ok) throw new Error(ended.error.message);
+    let offered = false;
+    settle(
+      ended.state,
+      (now) => {
+        offered ||= now.pendingChoice!.options.some((o) => o.optionId.startsWith(`${held.ids[0]}:`));
+        return firstLegal(now);
+      },
+      (now) => now.round > state.round,
+      DEPS,
+    );
+    return offered;
+  };
+
+  it("is not offered when Falcon must be the Avenger, so he cannot also be exhausted for the fourth resource", () => {
+    expect(offeredWith(FALCON)).toBe(false);
+  });
+
+  it("is offered with Gamora too: she and the hero pay the cost, and Falcon the fourth resource", () => {
+    expect(offeredWith(FALCON, GAMORA)).toBe(true);
   });
 });
