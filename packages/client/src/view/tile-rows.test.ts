@@ -1,17 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { rectsOverlap, type Rect } from "./layout.js";
 import { pictureTilePlan, type TilePlate } from "./picture-tile.js";
-import {
-  ALLY_TILE,
-  apartPlaces,
-  controlsRoom,
-  enemyTiles,
-  groupsLeast,
-  restTiles,
-  schemeTiles,
-  tileGrid,
-  tileRows,
-} from "./tile-rows.js";
+import { enemyTiles, schemeTiles } from "./tile-rows.js";
 
 const PHONES: readonly (readonly [string, Rect])[] = [
   ["iPhone SE", { x: 12, y: 80, width: 300, height: 104 }],
@@ -46,22 +36,6 @@ describe.each(PHONES)("rows of picture tiles: %s", (_name, area) => {
     expect(apart([...at.mains.slots, ...at.sides.slots])).toBe(true);
     for (const slot of [...at.mains.slots, ...at.sides.slots]) expect(inside(slot, area)).toBe(true);
   });
-
-  it("folds the rest into a tile a group only once the cards no longer fit", () => {
-    const few = restTiles(area, [{ kind: "upgrade", count: 3 }], true);
-    expect(few.mode).toBe("cards");
-    const many = restTiles(
-      area,
-      [
-        { kind: "upgrade", count: 16 },
-        { kind: "support", count: 10 },
-      ],
-      true,
-    );
-    if (many.mode !== "groups") throw new Error("expected groups");
-    expect(apart(many.groups.map((group) => group.rect))).toBe(true);
-    expect(restTiles(area, [{ kind: "upgrade", count: 30 }], false).mode).toBe("cards");
-  });
 });
 
 describe("tiles in a column beside the villain's", () => {
@@ -83,23 +57,22 @@ describe("tiles in a column beside the villain's", () => {
     for (const slot of all) expect(inside(slot, column)).toBe(true);
   });
 
-  it("keeps four allies in sight over the rest, with every other card a press away", () => {
-    const piles: Rect = { x: 6, y: 466, width: 92, height: 44 };
-    const at = apartPlaces(column, piles, 4, 21);
-    const allies = tileGrid(at.allies, 4, ALLY_TILE);
-    expect(allies.scrolls).toBe(false);
-    const groups = restTiles(at.rest, [{ kind: "upgrade", count: 21 }], true, true);
-    if (groups.mode !== "groups") throw new Error("expected groups");
-    const all = [...allies.slots, ...groups.groups.map((group) => group.rect), at.controls!, piles];
-    expect(apart(all)).toBe(true);
-    for (const rect of all) expect(inside(rect, column)).toBe(true);
-  });
-
   it("keeps the main scheme in sight however many side schemes stand in its row", () => {
     const at = schemeTiles({ x: 6, y: 190, width: 363, height: 54 }, 1, 9, true);
     expect(at.mains.slots[0]!.width).toBeGreaterThanOrEqual(110);
     expect(at.sides.scrolls).toBe(true);
     expect(rectsOverlap(at.mainArea, at.sideArea)).toBe(false);
+  });
+
+  it("keeps three main schemes in the zone, over any side schemes", () => {
+    for (const sides of [0, 3]) {
+      const zone: Rect = { x: 12, y: 50, width: 232, height: 126 };
+      const at = schemeTiles(zone, 3, sides);
+      expect(at.together).toBeUndefined();
+      const all = [...at.mains.slots, ...at.sides.slots];
+      for (const slot of all) expect(inside(slot, zone)).toBe(true);
+      expect(apart(all)).toBe(true);
+    }
   });
 
   it("narrows the main scheme before a side scheme goes out of sight, and never scrolls a single one away", () => {
@@ -111,39 +84,6 @@ describe("tiles in a column beside the villain's", () => {
     expect(least.together).toBeUndefined();
     expect(inside(least.mains.slots[0]!, row)).toBe(true);
     expect(rectsOverlap(least.mainArea, least.sideArea)).toBe(false);
-  });
-
-  it("gives each group a tile wide enough to press, however few cards it holds", () => {
-    const groups = restTiles(
-      { x: 0, y: 0, width: 85, height: 60 },
-      [
-        { kind: "upgrade", count: 14 },
-        { kind: "support", count: 2 },
-      ],
-      true,
-      true,
-    );
-    if (groups.mode !== "groups") throw new Error("expected groups");
-    for (const { rect } of groups.groups) expect(rect.width).toBeGreaterThanOrEqual(40);
-  });
-
-  it("narrows the allies for a tile of each group, while every ally still shows", () => {
-    const row: Rect = { x: 0, y: 0, width: 360, height: 90 };
-    const needs = { width: groupsLeast(3), keep: false };
-    const at = apartPlaces(row, null, 3, 9, 46, needs);
-    expect(at.rest.width).toBeGreaterThanOrEqual(needs.width);
-    expect(tileRows(at.allies, 3, ALLY_TILE).scrolls).toBe(false);
-    // Too narrow for both: the allies stay, and "All" shows the rest.
-    expect(apartPlaces({ ...row, width: 280 }, null, 3, 9, 46, needs).rest.width).toBe(0);
-  });
-
-  it("keeps the place of a second deck, which no sheet shows, beside the allies", () => {
-    const row: Rect = { x: 0, y: 0, width: 172, height: 49 };
-    const piles: Rect = { x: 112, y: 0, width: 60, height: 49 };
-    expect(apartPlaces(row, piles, 1, 3, 46).rest.width).toBe(0);
-    const at = apartPlaces({ ...row, width: 180 }, null, 2, 3, 46, { width: 64, keep: true });
-    expect(at.rest.width).toBeGreaterThanOrEqual(64);
-    expect(at.allies.width).toBeGreaterThanOrEqual(ALLY_TILE.minWidth - 1);
   });
 
   it.each([
@@ -183,54 +123,6 @@ describe("tiles in a column beside the villain's", () => {
     const at = enemyTiles(area, enemies, 0, true);
     expect(at.rows.scrolls).toBe(false);
     for (const slot of at.rows.slots) expect(inside(slot, area)).toBe(true);
-  });
-
-  it("gives the allies their room before the rest, which folds: in a row, and more than their least in a column", () => {
-    // An iPhone SE held sideways, with the two buttons at the row's end.
-    const se: Rect = { x: 137, y: 200, width: 393, height: 80 };
-    const { width: buttons } = controlsRoom(se, true);
-    const row = apartPlaces(se, { x: 486, y: 200, width: 44, height: 80 }, 3, 21, buttons);
-    expect(tileGrid(row.allies, 3, ALLY_TILE).scrolls).toBe(false);
-    expect(row.rest.width).toBeGreaterThanOrEqual(113);
-    const pixel: Rect = { x: 6, y: 330, width: 194, height: 390 };
-    const at = apartPlaces(pixel, { x: 6, y: 665, width: 100, height: 55 }, 4, 21);
-    expect(tileGrid(at.allies, 4, ALLY_TILE).slots[0]!.height).toBeGreaterThan(85);
-    expect(at.rest.height).toBeGreaterThan(100);
-  });
-
-  it("keeps a lone ally whole on an upright phone while the villain phase takes the height", () => {
-    const low: Rect = { x: 6, y: 300, width: 176, height: 140 };
-    const at = apartPlaces(low, { x: 6, y: 398, width: 91, height: 42 }, 1, 6, 46);
-    expect(tileGrid(at.allies, 1, ALLY_TILE).scrolls).toBe(false);
-    expect(rectsOverlap(at.allies, at.rest)).toBe(false);
-    expect(at.rest.width).toBeGreaterThan(100);
-  });
-
-  it.each([1, 2, 3])("keeps %i allies whole in a low column under a turn row", (allies) => {
-    for (const height of [100, 105, 112]) {
-      const low: Rect = { x: 6, y: 300, width: 176, height: height + 45 };
-      const at = apartPlaces(low, { x: 6, y: 305 + height, width: 91, height: 40 }, allies, 6, 46);
-      const { slots, scrolls } = tileGrid(at.allies, allies, ALLY_TILE);
-      expect(scrolls, `${height}`).toBe(false);
-      for (const slot of slots) expect(inside(slot, at.allies)).toBe(true);
-    }
-  });
-
-  it("gives no card a sliver in a low row the villain's cards share", () => {
-    for (const width of [172, 207, 216, 240]) {
-      const row: Rect = { x: 137, y: 150, width, height: 49 };
-      const room = controlsRoom(row, true);
-      const piles: Rect = { x: 137 + width - 60, y: 150, width: 60, height: 49 };
-      for (const [allies, rest] of [
-        [1, 1],
-        [4, 21],
-      ] as const) {
-        const at = apartPlaces(row, piles, allies, rest, room.width);
-        expect(at.allies.height).toBe(49);
-        expect(at.rest.width === 0 || at.rest.width >= 40, `${width}: ${at.rest.width}`).toBe(true);
-        expect(at.allies.width).toBeGreaterThanOrEqual(ALLY_TILE.minWidth);
-      }
-    }
   });
 
   it("never draws one of the villain's other cards off his column", () => {

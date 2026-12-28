@@ -15,6 +15,7 @@ import { inspectModel } from "../view/inspect-model.js";
 import type { Rect } from "../view/layout.js";
 import type { StepAttack, StepTile } from "../view/loose-villain-panel-model.js";
 import { drawStepAttack, drawStepTile } from "./loose-villain-tiles.js";
+import { stepResultsOf, type LogGroup } from "../view/loose-villain-log.js";
 import { dockSteps, type StepPanelLayout, type StepPanelShape } from "../view/loose-villain-panel-layout.js";
 import type { RevealedStep } from "../view/villain-phase-reveal.js";
 import { noteHoverCard } from "./card-hover-preview.js";
@@ -35,6 +36,8 @@ export interface StepPanelAnswer {
   readonly label: string;
   /** What the answer costs or leaves, under the label. */
   readonly sub?: string;
+  /** What the press comes to, under a label that keeps its size: the first of these wordings that fits. */
+  readonly note?: readonly string[];
   /** Drawn as its card and what it does. */
   readonly tile?: StepTile;
   readonly onPress: () => void;
@@ -77,9 +80,14 @@ export interface StepPanelModel {
   /** The boost cards turned up so far (#172), and the one a window is counting. */
   readonly boosts: readonly InstanceId[];
   readonly countedBoostId: InstanceId | null;
+  /** Each of `boosts` by name, with its icons. */
+  readonly boostNotes: readonly string[];
+  /** The line among `lines` that names them: the side panel says it beside their pictures instead. */
+  readonly boostLine: string | null;
   /** The encounter cards dealt as far as the screen has got, while they are revealed. */
   readonly strip: EncounterStrip | null;
-  readonly recent: readonly string[];
+  /** The phase so far, under the words in the side panel; newest first. */
+  readonly log: readonly LogGroup[];
   /** Whose question it is, said before a dock's headline. */
   readonly seat: string | null;
   readonly boxTitle: string;
@@ -192,7 +200,8 @@ export function drawStepPanel(
     const button = new McButton(scene, {
       ...look.control,
       label: text,
-      type: typeRole.label,
+      // One word has nowhere to wrap: on a phone's narrow button it closes up its letters to stay inside the frame.
+      type: rect.width < 60 && !text.includes(" ") ? { ...typeRole.label, letterSpacing: 0 } : typeRole.label,
       rect,
       onClick,
       wrap: true,
@@ -244,7 +253,8 @@ export function drawStepPanel(
   // Neither shape can always hold everything: what was cut is opened from here.
   const offered = full && (told || answered || full.always) ? full : null;
   const active = model.steps.findIndex((step) => step.revealStatus === "active");
-  if (shape === "side") drawSideSteps(scene, layout, model);
+  if (layout.stepRows) drawStepRows(scene, layout, model);
+  else if (shape === "side") drawSideSteps(scene, layout, model);
   else if (layout.steps.length > 0) {
     const row = dockSteps(layout.stepsRow, active, folds && offered ? DETAILS_WIDTH : 0);
     if (!folds || !open) drawSteps(scene, row.steps, model);
@@ -283,6 +293,51 @@ function drawSideSteps(scene: Phaser.Scene, layout: StepPanelLayout, model: Step
       )
       .setOrigin(0.5);
     fitText(chip, rect.width - 6, typeRole.label.size);
+  });
+}
+
+/** The five steps one to a row, each finished one with what it did. */
+function drawStepRows(scene: Phaser.Scene, layout: StepPanelLayout, model: StepPanelModel): void {
+  model.steps.forEach((step, index) => {
+    const rect = layout.steps[index];
+    if (!rect) return;
+    const status = step.revealStatus;
+    const pending = status === "pending";
+    const g = scene.add.graphics();
+    if (pending)
+      g.lineStyle(border.control, surface.paper.hex, 0.35).strokeRect(rect.x, rect.y, rect.width, rect.height);
+    else
+      g.fillStyle(status === "active" ? accent.heroRed.hex : signal.heal.hex, 1).fillRect(
+        rect.x,
+        rect.y,
+        rect.width,
+        rect.height,
+      );
+    const alpha = pending ? ink.disabled : 1;
+    const mark = status === "done" ? "✓" : String(step.number);
+    const name = scene.add
+      .text(
+        rect.x + 8,
+        rect.y + rect.height / 2,
+        `${mark}  ${t(`villain.steps.name.${step.kind}`)}`,
+        textStyle({ ...typeRole.rowTitle, size: 13 }, surface.paper.hex, alpha),
+      )
+      .setOrigin(0, 0.5);
+    const results = stepResultsOf(step, model.game);
+    fitText(name, results.length > 0 ? rect.width * 0.5 : rect.width - 16, 13);
+    if (results.length === 0) return;
+    const width = rect.x + rect.width - 8 - (name.x + name.displayWidth + 10);
+    const style = textStyle({ ...typeRole.body, size: 12 }, surface.paper.hex, 1);
+    const words = scene.add
+      .text(rect.x + rect.width - 8, rect.y + rect.height / 2, "", style)
+      .setOrigin(1, 0.5)
+      .setAlign("right");
+    // As many whole results as the row holds, and how many more the log has.
+    let kept = results.length;
+    const shown = (): string =>
+      results.slice(0, kept).join(" ") + (kept < results.length ? `  +${results.length - kept}` : "");
+    while (words.setText(shown()).width > width && kept > 1) kept--;
+    fitText(words, width, 12);
   });
 }
 
@@ -328,6 +383,22 @@ function paragraph(
   return { cut: wrapped > room, bottom: rect.y + text.height };
 }
 
+/** `parts` as one paragraph, the last of them left out whole rather than cut short; the first always stands. */
+function sentences(
+  scene: Phaser.Scene,
+  rect: Rect,
+  parts: readonly string[],
+  separator: string,
+  style: Phaser.Types.GameObjects.Text.TextStyle,
+): { readonly cut: boolean; readonly bottom: number } {
+  const probe = scene.add.text(rect.x, rect.y, "", style).setWordWrapWidth(rect.width);
+  let kept = parts.length;
+  while (kept > 1 && probe.setText(parts.slice(0, kept).join(separator)).height > rect.height + 1) kept--;
+  probe.destroy();
+  const drawn = paragraph(scene, rect, parts.slice(0, kept).join(separator), style);
+  return { ...drawn, cut: drawn.cut || kept < parts.length };
+}
+
 /** A card's picture in `rect`, tapped or held to read it. */
 function cardPicture(
   scene: Phaser.Scene,
@@ -356,8 +427,14 @@ function cardPicture(
 /** A line of words under the boxes. */
 const SUM_LINE = 20;
 
-/** The sum in boxes at the top of `rect`; the height it took, or null when it does not fit there. */
-function drawSum(scene: Phaser.Scene, rect: Rect, sum: VillainSum, side: boolean): number | null {
+/** What the side panel keeps under the sum for a turned up boost card and its name. */
+const BOOST_ROOM = 62;
+
+/**
+ * The sum in boxes at the top of `rect`; the height it took, or null when it does not fit there. In the side panel it is
+ * added up in a column where that leaves `keep` under it, else in one row.
+ */
+function drawSum(scene: Phaser.Scene, rect: Rect, sum: VillainSum, side: boolean, keep = 0): number | null {
   const words = side ? surface.paper.hex : surface.inkOnHue.hex;
   const values = sum.boxes.map((box) =>
     scene.add
@@ -367,8 +444,10 @@ function drawSum(scene: Phaser.Scene, rect: Rect, sum: VillainSum, side: boolean
   const labels = sum.boxes.map((box) =>
     scene.add.text(0, 0, box.label, textStyle({ ...typeRole.rowTitle, size: side ? 14 : 11 }, words)),
   );
-  const widths = [values, labels].map((texts) => texts.map((text) => text.width)) as [number[], number[]];
-  const at = (side ? sumColumn(rect, ...widths) : null) ?? sumLayout(rect, ...widths);
+  const widthsOf = (texts: readonly Phaser.GameObjects.Text[]): number[] => texts.map((text) => text.width);
+  const column = side ? sumColumn({ ...rect, height: rect.height - keep }, widthsOf(values), widthsOf(labels)) : null;
+  if (side && !column) for (const label of labels) label.setFontSize(12);
+  const at = column ?? sumLayout(rect, widthsOf(values), widthsOf(labels));
   if (!at) {
     for (const text of [...values, ...labels]) text.destroy();
     return null;
@@ -387,6 +466,56 @@ function drawSum(scene: Phaser.Scene, rect: Rect, sum: VillainSum, side: boolean
     scene.add.text(op.x, op.y, sum.ops[i]!, textStyle({ ...typeRole.rowTitle, size: 16 }, words)).setOrigin(0.5),
   );
   return at.height;
+}
+
+const LOG_HEAD = 18;
+
+/**
+ * The phase's log in `rect`: its heading, then each step's lines under the step's name, newest first and wrapped. What
+ * does not fit is left to the full log, which the last line names.
+ */
+function drawPhaseLog(scene: Phaser.Scene, rect: Rect, groups: readonly LogGroup[]): void {
+  if (groups.length === 0 || rect.height < LOG_HEAD + 36) return;
+  const paper = surface.paper.hex;
+  const heading = scene.add.text(rect.x, rect.y, t("villainPhase.phaseLog"), textStyle(typeRole.label, paper));
+  scene.add
+    .graphics()
+    .fillStyle(paper, 0.35)
+    .fillRect(rect.x, heading.y + heading.height + 2, rect.width, 1);
+  const bottom = rect.y + rect.height;
+  let y = heading.y + heading.height + 8;
+  const lineOf = (content: string, x: number, style: Phaser.Types.GameObjects.Text.TextStyle) =>
+    scene.add.text(x, y, content, style).setWordWrapWidth(rect.x + rect.width - x);
+  // Room for the line that says where the rest is, kept while anything is left to draw.
+  const MORE = 18;
+  const rows = groups.flatMap((group) => [
+    {
+      head: true,
+      text:
+        group.kind === null
+          ? t("villain.steps.drawHead")
+          : `${group.number} · ${t(`villain.steps.name.${group.kind}`)}`,
+    },
+    ...group.lines.map((text) => ({ head: false, text })),
+  ]);
+  for (const [index, row] of rows.entries()) {
+    const text = row.head
+      ? lineOf(row.text, rect.x, textStyle(typeRole.label, signal.caution.hex))
+      : lineOf(row.text, rect.x + 10, textStyle({ ...typeRole.body, size: 13 }, paper, ink.body));
+    const room = bottom - (index < rows.length - 1 ? MORE : 0);
+    // A step's name never stands without a line under it.
+    if (y + text.height + (row.head ? MORE : 0) > room) {
+      text.destroy();
+      lineOf(t("villain.steps.logMore"), rect.x, textStyle(typeRole.label, paper, ink.label));
+      return;
+    }
+    if (!row.head)
+      scene.add
+        .graphics()
+        .fillStyle(paper, 0.6)
+        .fillRect(rect.x + 2, y + 7, 3, 3);
+    y += text.height + (rows[index + 1]?.head ? 10 : 4);
+  }
 }
 
 /** Draws the card and its words; true when something did not fit. */
@@ -462,8 +591,10 @@ function drawHappening(
   const { sum } = model;
   // In a short dock the words win where the boxes would push out the line that must be read with them.
   const under = dock && model.sumNeedsLine ? SUM_LINE : 0;
+  // The side panel's column gives way to the health at stake and the boost card.
+  const keep = (model.sumNeedsLine ? SUM_LINE * 2 : 0) + (model.boosts.length > 0 ? BOOST_ROOM : 0);
   let summed =
-    sum && !headless ? drawSum(scene, { ...textRect, y: top, height: limit - top - under }, sum, !dock) : null;
+    sum && !headless ? drawSum(scene, { ...textRect, y: top, height: limit - top - under }, sum, !dock, keep) : null;
   let from = top;
   if (dock && sum && summed === null && !model.sumNeedsLine) {
     // A phone held sideways has one line for the words: the sum takes the headline's too, and the card says who.
@@ -480,13 +611,14 @@ function drawHappening(
       ? model.lines
       : model.lines.flatMap((line) => (line !== sum!.words ? [line] : (sum!.note ?? [])))),
     ...model.more,
-  ];
+  ].filter((line) => dock || model.boosts.length === 0 || line !== model.boostLine);
   // The dock's two lines run the facts along them; with room for more, each has its own.
   const separator = limit - below < 80 ? "  ·  " : "\n";
-  const words = paragraph(
+  const words = sentences(
     scene,
     { ...textRect, y: below, height: limit - below },
-    lines.join(separator),
+    lines,
+    separator,
     textStyle({ ...typeRole.body, size: 15 }, look.words, dock ? 1 : ink.secondary),
   );
   let cut = words.cut || shortened || (headless && !pictured);
@@ -511,8 +643,37 @@ function drawHappening(
             .lineStyle(border.object, dock ? accent.heroRed.hex : signal.caution.hex, 1)
             .strokeRect(thumb.rect.x, thumb.rect.y, thumb.rect.width, thumb.rect.height);
       }
-      y += thumbs.height + 10;
-    } else cut = true;
+      // Named beside a lone card, and under them when there are several.
+      const notes = model.boostNotes.join(" · ");
+      const [first] = thumbs.cards;
+      const style = textStyle({ ...typeRole.rowTitle, size: 13 }, look.words);
+      if (notes && thumbs.cards.length === 1 && first && !dock) {
+        const left = first.rect.x + first.rect.width + 10;
+        scene.add
+          .text(left, first.rect.y + first.rect.height / 2, notes, style)
+          .setOrigin(0, 0.5)
+          .setWordWrapWidth(x + width - left)
+          .setMaxLines(3);
+        y += thumbs.height + 10;
+      } else {
+        y += thumbs.height + 4;
+        if (notes && end - y >= 16) {
+          const under = paragraph(scene, { x, y, width, height: end - y }, notes, style);
+          y = under.bottom + 8;
+        } else y += 6;
+      }
+    } else {
+      cut = true;
+      // No room for the pictures: their names still stand.
+      if (!dock && model.boostLine)
+        y =
+          paragraph(
+            scene,
+            { x, y: y - 8, width, height: end - y + 8 },
+            model.boostLine,
+            textStyle({ ...typeRole.body, size: 15 }, look.words, ink.secondary),
+          ).bottom + 8;
+    }
   }
   if (model.strip && model.strip.tiles.length > 0) {
     if (end - y >= 26 + 44) {
@@ -528,13 +689,7 @@ function drawHappening(
       y += 26 + Math.max(48, height) + 10;
     } else if (model.strip.tiles.length > 1) cut = true;
   }
-  if (!dock && end - y >= 18)
-    paragraph(
-      scene,
-      { x, y, width, height: end - y },
-      model.recent.join("\n"),
-      textStyle({ ...typeRole.body, size: 12 }, surface.paper.hex, ink.label),
-    );
+  if (!dock) drawPhaseLog(scene, { x, y: y + 4, width, height: end - y - 4 }, model.log);
   return cut;
 }
 
@@ -584,15 +739,17 @@ function drawBox(
   const make = (answer: StepPanelAnswer, rect: Rect, main: boolean): void => {
     const enabled = answer.enabled ?? true;
     const loud = !answer.quiet && (main || answer.selected === true);
+    const noted = !answer.tile && answer.note !== undefined && rect.height >= 34;
     const button = new McButton(scene, {
       ...(loud ? look.main : look.choice),
-      label: answer.tile ? "" : answer.sub ? `${answer.label}\n${answer.sub}` : answer.label,
+      label: answer.tile ? "" : answer.sub && !noted ? `${answer.label}\n${answer.sub}` : answer.label,
+      ...(noted ? { note: answer.note!, noteSize: 13 } : {}),
       type: answer.sub ? { ...typeRole.label, size: 12 } : { ...typeRole.barTitle, size: side ? 22 : 17 },
       rect,
       enabled,
       // A long name is never cut: it wraps, and steps down a size until all of it is inside. In a low dock an answer
       // keeps its two lines and shrinks to the button's width.
-      wrap: side || model.sentences || !answer.sub,
+      wrap: (!noted || rect.height >= 56) && (side || model.sentences || !answer.sub),
       wrapFit: true,
       onClick: answer.onPress,
     });
@@ -618,7 +775,7 @@ function drawBox(
     g.lineStyle(border.control, side ? signal.caution.hex : surface.inkOnHue.hex, 1);
     g.strokeRect(offered.x, offered.y, offered.width, offered.height);
     const { name } = inspectModel(model.game, model.offer.card, null, model.viewerId, gameDeps());
-    tile(offered, model.offer, name, false, `step-offer:${model.offer.card}`);
+    tile(offered, model.offer, model.offer.title ?? name, false, `step-offer:${model.offer.card}`);
     const { card } = model.offer;
     stops.set("offer", { rect: offered, activate: () => model.onInspect(card) });
   }

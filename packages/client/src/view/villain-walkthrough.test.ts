@@ -6,7 +6,7 @@
 
 import { activeAbilityRefs, activeVillain, ENEMY_TEAM_CHOICE_RULE } from "@mc/engine";
 import { beforeAll, describe, expect, test } from "vitest";
-import type { ChoiceOption, ChoicePrompt, GameState, InstanceId, PendingChoice, PlayerId } from "@mc/engine";
+import type { GameEvent, ChoiceOption, ChoicePrompt, GameState, InstanceId, PendingChoice, PlayerId } from "@mc/engine";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { cardName } from "./names.js";
 import { POOL_DEPS } from "../content/pool.js";
@@ -14,6 +14,7 @@ import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
 import { flipGateAt, revealOf } from "./villain-phase-reveal.js";
 import {
+  effectAttackOf,
   activationBoostLineOf,
   advanceReveal,
   appendWalkthrough,
@@ -1211,5 +1212,53 @@ describe("Skip where the named button stood", () => {
   test("starts over after each question", () => {
     const since = footSkipSince(footSkipSince(1000, true, 4000), false, 4100);
     expect(footSkipAnswers(since, 4200)).toBe(false);
+  });
+});
+
+describe("an attack a card started", () => {
+  const stateWith = (frame: object) => ({ stack: [{ kind: "enemyAttack", ...frame }] }) as unknown as GameState;
+  const flip = { type: "boostCardFlipped", enemyInstanceId: "rhino" } as unknown as GameEvent;
+  const rhino = "rhino" as InstanceId;
+
+  test("is on the player attacked, not on the player whose hero defends it", () => {
+    const state = stateWith({
+      enemyInstanceId: "rhino",
+      attackedPlayerId: "p1",
+      targetPlayerId: "p2",
+      basicDefense: true,
+      defenderInstanceId: "hero2",
+    });
+    const started = effectAttackOf([flip], 0, state, rhino, "p1" as PlayerId);
+    expect(started).toMatchObject({ attackedPlayerId: "p1", defender: { instanceId: "hero2" } });
+  });
+
+  test("is nobody's where an enemy attacks another enemy", () => {
+    const state = stateWith({
+      enemyInstanceId: "rhino",
+      attackedPlayerId: "p1",
+      targetPlayerId: "p1",
+      versusEnemy: true,
+    });
+    expect(effectAttackOf([flip], 0, state, rhino, "p1" as PlayerId)).toBe("enemyOnEnemy");
+  });
+
+  test("is read from its own events, not from an earlier attack of the same enemy", () => {
+    const event = (fields: object) => fields as unknown as GameEvent;
+    const state = {
+      stack: [],
+      players: [
+        { playerId: "p1", identity: { instanceId: "hero1" } },
+        { playerId: "p2", identity: { instanceId: "hero2" } },
+      ],
+    } as unknown as GameState;
+    const onAnother = event({
+      type: "triggerEvent",
+      event: { kind: "enemyAttacksEnemy", attackerInstanceId: "rhino" },
+    });
+    const resolved = (targetInstanceId: string) =>
+      event({ type: "attackResolved", enemyInstanceId: "rhino", targetInstanceId });
+    const defended = event({ type: "defenderDeclared", attackInstanceId: "rhino" });
+    const batch = [onAnother, defended, resolved("minion"), flip, resolved("hero2")];
+    expect(effectAttackOf(batch, 3, state, rhino, "p1" as PlayerId)).toMatchObject({ attackedPlayerId: "p2" });
   });
 });

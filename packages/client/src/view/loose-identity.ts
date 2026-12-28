@@ -81,6 +81,8 @@ interface Run {
 
 export const MORE_SIZE = { width: 36, height: 18 } as const;
 const GAP = 2;
+/** The foot of a card's printed name, as a share of its height: no plate starts above it. */
+const NAME_SHARE = 0.15;
 /** A column narrower than this holds no readable word. */
 const MIN_RUN = 48;
 
@@ -116,10 +118,11 @@ function runsOf({ card, exhausted, token, pile, hpTop, marksBottom }: IdentityLa
   }
   const width = Math.round(card.width * 0.62);
   const floor = hpTop === null ? card.y + card.height - GAP : hpTop - GAP;
+  const underName = card.y + Math.max(34, Math.ceil(card.height * NAME_SHARE));
   // Down the right side under the status marks, then down the left under the token. The pile is one of the things taken.
   return [
-    { x: right - width - 3, width, top: Math.max(marksBottom + GAP, card.y + 34), floor },
-    { x: card.x + 4, width, top: Math.ceil(token.y + token.height) + GAP, floor },
+    { x: right - width - 3, width, top: Math.max(marksBottom + GAP, underName), floor },
+    { x: card.x + 4, width, top: Math.max(Math.ceil(token.y + token.height) + GAP, underName), floor },
   ];
 }
 

@@ -7,6 +7,7 @@ import { describe, expect, test } from "vitest";
 import type { InstanceId } from "@mc/engine";
 import {
   firstBarStop,
+  heldBarStop,
   BUTTON_ONLY_SELECTIONS,
   focusOrder,
   primaryPressOf,
@@ -146,6 +147,35 @@ describe("firstBarStop", () => {
   test("a bar focus goes back to the first stop when a new prompt opens; other focus stays", () => {
     expect(firstBarStop({ kind: "bar", index: 3 })).toEqual({ kind: "bar", index: 0 });
     expect(firstBarStop({ kind: "cancel" })).toEqual({ kind: "cancel" });
+  });
+});
+
+describe("heldBarStop", () => {
+  const held = { index: 1, key: "payer:b" };
+  const ring = { kind: "bar", index: 1 } as const;
+  const [a, b, c, pay] = [{ key: "payer:a" }, { key: "payer:b" }, { key: "payer:c" }, {}];
+
+  test("a payment's Pay coming in before its cards, and going again, leaves the ring on the same card", () => {
+    expect(heldBarStop(ring, held, [pay, a, b, c])).toEqual({ kind: "bar", index: 2 });
+    expect(heldBarStop({ kind: "bar", index: 2 }, { index: 2, key: "payer:b" }, [a, b, c])).toEqual(ring);
+    expect(heldBarStop(ring, held, [a, b, c])).toBe(ring);
+    // The last card of the bar, whose old place is past the end once Pay is gone.
+    expect(heldBarStop({ kind: "bar", index: 3 }, { index: 3, key: "payer:c" }, [a, b, c])).toEqual({
+      kind: "bar",
+      index: 2,
+    });
+  });
+
+  test("no other button takes the ring of one that is gone", () => {
+    expect(heldBarStop({ kind: "bar", index: 0 }, { index: 0, key: undefined }, [a, b, c])).toBeNull();
+    expect(heldBarStop(ring, held, [pay, a, c])).toBeNull();
+  });
+
+  test("a step to another stop, and a bar whose stops have no names, are left alone", () => {
+    expect(heldBarStop({ kind: "bar", index: 2 }, held, [a, b, c])).toEqual({ kind: "bar", index: 2 });
+    expect(heldBarStop(ring, { index: 1, key: undefined }, [{}, {}])).toBe(ring);
+    expect(heldBarStop({ kind: "cancel" }, held, [])).toEqual({ kind: "cancel" });
+    expect(heldBarStop(null, held, [])).toBeNull();
   });
 });
 

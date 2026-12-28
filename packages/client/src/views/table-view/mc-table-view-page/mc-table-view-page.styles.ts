@@ -77,6 +77,10 @@ export const McTableViewPageStyles = css`
     font-weight: 700;
     line-height: 1.35;
   }
+  .minions {
+    display: block;
+    margin: 12px 4px 0;
+  }
   .note:empty {
     margin: 0;
   }
@@ -136,5 +140,9 @@ export const McTableViewPageStyles = css`
     :host([panel="side"]) mc-button {
       height: 44px;
     }
+  }
+  /* An upright screen's sheet is short: the sample pictures leave each layout's name and sentence in sight. */
+  mc-layout-picker {
+    --mc-layout-picture-max: 17vh;
   }
 `;

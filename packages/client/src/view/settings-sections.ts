@@ -11,6 +11,7 @@ import type { GuideSettingsRowId, SettingsRowId } from "./settings-rows.js";
 export type SettingsItemId =
   | SettingsRowId
   | "table-layout"
+  | "minion-layout"
   | "card-size"
   | "play-area-order"
   | "hand-order"
@@ -110,6 +111,8 @@ export function settingsSectionsOf(input: {
   readonly gameVolume?: boolean;
   /** More than one table layout to pick from: the Table view section, where a layout's own options go too. */
   readonly tableView?: boolean;
+  /** The chosen layout lays the minions as the player picks: the "Minions" row beside the layout's. */
+  readonly minionLayouts?: boolean;
   readonly desktopWindow?: boolean;
   /** The Couch mode row, first under Animation and display: shown where a choice besides Off fits, or while on. */
   readonly couchMode?: boolean;
@@ -205,7 +208,13 @@ export function settingsSectionsOf(input: {
       ],
     },
     ...(input.tableView
-      ? [{ id: "table-view", title: t("tableView.title"), items: ["table-layout"] } satisfies SettingsSection]
+      ? [
+          {
+            id: "table-view",
+            title: t("tableView.title"),
+            items: ["table-layout", ...(input.minionLayouts ? (["minion-layout"] as const) : [])],
+          } satisfies SettingsSection,
+        ]
       : []),
     ...(input.desktopWindow
       ? [

@@ -7,8 +7,8 @@ import type { Rect } from "./layout.js";
 /** The least of a card a finger can press, across and down. */
 export const TABLE_PRESS = 36;
 
-/** The most a phone's hand is expected to rise to stand on the payment's box. */
-const HAND_RISE = 80;
+/** The most a phone's hand is expected to rise to stand on the words of the payment's box. */
+export const HAND_RISE = 80;
 
 /** The least room at each side of the hand for a payment's words, and for its buttons. */
 const FLANK_WIDTH = 140;
@@ -44,6 +44,8 @@ export interface PayRoom {
   /** The hand's top before it rises (Infinity for one that stays where it is), and where it is now. */
   readonly handRest: number;
   readonly handTop: number;
+  /** How far it may rise in this payment: `HAND_RISE` and what the box's own rows take. */
+  readonly handRise: number;
 }
 
 /**
@@ -55,7 +57,7 @@ export function paysOnTable(source: PaymentSourceView, all: readonly PaymentSour
   if (!pressPays(source, all) || room.scrolls(source)) return false;
   const at = room.rectOf(source);
   if (!at || at.width < TABLE_PRESS || at.y < room.top) return false;
-  const floor = Math.min(room.handTop, room.handRest - HAND_RISE);
+  const floor = Math.min(room.handTop, room.handRest - room.handRise);
   return Math.min(at.y + at.height, floor) - at.y >= TABLE_PRESS;
 }
 

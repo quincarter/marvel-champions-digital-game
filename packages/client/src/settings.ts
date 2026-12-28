@@ -6,6 +6,7 @@
  * that could change an outcome would belong in the rules, not in the client.
  */
 
+import type { MinionLayout } from "./view/minion-layout.js";
 import type { CustomPlacement } from "./packs/custom-content-prefs.js";
 import { type TableRules, tableRulesOn } from "@mc/engine";
 import { preferredCardLanguage, type CardLanguage } from "./art/card-language.js";
@@ -107,6 +108,8 @@ export interface Settings {
    * build does not have is kept and shows as the default table.
    */
   readonly tableLayout: string | null;
+  /** How the engaged minions lie on a table that offers the choice (`view/minion-layout.ts`). Defaults to "auto". */
+  readonly minionLayout: MinionLayout;
   /** What the player set on a table layout, by layout id. Each layout reads its own (`layoutOptionsOf`). */
   readonly layoutOptions: Readonly<Record<string, LayoutOptionValues>>;
   /**
@@ -690,6 +693,7 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     largeCardText: false,
     darkMode: false,
     tableLayout: null,
+    minionLayout: "auto",
     layoutOptions: {},
     customPlacement: "bottom",
     customUnlocked: true,

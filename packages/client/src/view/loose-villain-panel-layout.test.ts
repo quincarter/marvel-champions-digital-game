@@ -10,6 +10,7 @@ import {
   stepPanelLayout,
   TILE_PICTURED,
   VILLAIN_LOW_DOCK,
+  VILLAIN_STAMPED_DOCK,
   VILLAIN_OPEN_DOCK,
   VILLAIN_SHORT_DOCK,
   VILLAIN_SHORT_TABLE_DOCK,
@@ -138,6 +139,20 @@ function apart(parts: readonly Rect[], panel: Rect): void {
     for (const other of parts.slice(index + 1)) expect(rectsOverlap(rect, other)).toBe(false);
   });
 }
+
+it("holds a prevention's sum, health and both presses in a short upright phone's dock", () => {
+  const height = askingDockHeight(1, true, 667);
+  expect(height).toBe(226);
+  const panel = { x: 0, y: 0, width: 375, height };
+  const needs = { choices: 0, offer: true, second: true, worded: true, attack: true, sum: true, stamped: true };
+  const at = stepPanelLayout("dock", panel, needs);
+  expect(at.headline.height + at.text.height, "the question, its sum and the health at stake").toBeGreaterThanOrEqual(
+    80,
+  );
+  expect(at.choices[0]!.height, "the plate, the name and a line of words").toBeGreaterThanOrEqual(76);
+  for (const press of [at.primary, at.second]) expect(press.height).toBeGreaterThanOrEqual(ANSWER_LEAST);
+  apart([at.headline, at.text, ...at.choices, at.primary, at.second], panel);
+});
 
 it.each([2, 3])("gives each of %i options in words a row as wide as an upright phone's dock", (choices) => {
   const panel = { x: 0, y: 0, width: 375, height: sentenceDockHeight(choices) };
@@ -317,6 +332,30 @@ describe("the attack in a dock that asks", () => {
     const at = stepPanelLayout("dock", panel, { choices: 2, second: true, attack: true, worded: true });
     expect(at.attack.height).toBe(0);
     for (const answer of at.choices) expect(answer.height).toBeGreaterThanOrEqual(60);
+  });
+});
+
+describe("a dock that offers to prevent damage", () => {
+  // The question's line, the sum's boxes and the health at stake.
+  const TOLD = 20 + 2 + 22 + 2 + 18;
+
+  it.each([1, 2, 3])("keeps the sum and the health at stake over %i answers on an upright phone", (tiles) => {
+    const panel: Rect = { x: 0, y: 0, width: 375, height: askingDockHeight(tiles, true) };
+    expect(panel.height, "as far as the dock grows on the shortest phone").toBeLessThanOrEqual(300);
+    const needs = tiles === 1 ? { choices: 0, offer: true } : { choices: tiles };
+    const at = stepPanelLayout("dock", panel, { ...needs, second: true, attack: true, worded: true, stamped: true });
+    expect(at.text.y + at.text.height - at.headline.y).toBeGreaterThanOrEqual(TOLD);
+    for (const answer of at.choices) expect(answer.height).toBeGreaterThanOrEqual(tiles === 3 ? 56 : 76);
+    apart([at.headline, at.text, ...at.choices, at.primary, at.second], panel);
+  });
+
+  it("has two lines for the health at stake under the attack on an upright tablet", () => {
+    const panel: Rect = { x: 0, y: 0, width: 820, height: VILLAIN_STAMPED_DOCK };
+    const needs = { choices: 0, offer: true, second: true, attack: true, worded: true, stamped: true };
+    const at = stepPanelLayout("dock", panel, needs);
+    expect(at.attack.height).toBeGreaterThanOrEqual(84);
+    expect(at.text.height).toBeGreaterThanOrEqual(36);
+    apart([at.headline, at.attack, at.text, ...at.choices, at.primary, at.second], panel);
   });
 });
 

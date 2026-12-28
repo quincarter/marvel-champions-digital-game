@@ -199,6 +199,9 @@ async function offerAtTitle(
   return false;
 }
 
+/** Whether the flow is about to open over Title, or would: what asks it its own questions waits for it. */
+export const mediaSetupPending = (): Promise<boolean> => flowDue(mediaDownload());
+
 /** Still due: not finished, not resuming a Play now, and the language's cards still missing. */
 async function flowDue(store: MediaDownloadStore): Promise<boolean> {
   const record = readMediaSetup();

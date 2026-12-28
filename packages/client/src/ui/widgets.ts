@@ -286,9 +286,11 @@ export interface McButtonOptions {
   readonly value?: string;
   /**
    * A small line under the label, inside the button ("3 attacks coming" under End turn): the first of these that fits,
-   * longest first. Not for a `tint` button.
+   * longest first.
    */
   readonly note?: readonly string[];
+  /** The note at this size, read as one with the label ("Take 2 damage"): a glyph hint stands clear of both lines. */
+  readonly noteSize?: number;
   /** A status hue to hatch the button in: the status that cancels what it does. */
   readonly hatch?: number;
   /** Draws nothing: the caller paints the control, and the button keeps its press, hover and focus. */
@@ -531,7 +533,7 @@ export class McButton {
     return {
       top: this.#label.y - this.#label.displayHeight * this.#label.originY,
       cx: this.#label.x - this.#labelShift,
-      width: this.#label.displayWidth,
+      width: Math.max(this.#label.displayWidth, this.#joinedNote?.displayWidth ?? 0),
       minX: rect.x + (this.#options.labelInset ?? 0),
       maxX: rect.x + rect.width - (this.#options.labelInsetRight ?? 0) - (this.#value ? 40 : 0),
     };
@@ -546,7 +548,13 @@ export class McButton {
   nudgeLabel(dx: number): void {
     if (dx === this.#labelShift) return;
     this.#label.x += dx - this.#labelShift;
+    if (this.#joinedNote) this.#joinedNote.x = this.#label.x;
     this.#labelShift = dx;
+  }
+
+  /** The note, where it is one with the label (`noteSize`). */
+  get #joinedNote(): Phaser.GameObjects.Text | null {
+    return this.#options.noteSize === undefined ? null : this.#note;
   }
 
   redraw(): void {
@@ -594,18 +602,33 @@ export class McButton {
     // No label ever runs past its own control: a button that says
     // "REMOVE THIS SEA" is worse than one that says it a point smaller.
     const room = rect.width - inset - insetRight - (hasValue ? 40 : rect.width <= 44 ? 4 : rect.width < 90 ? 8 : 16);
+    this.#fitWithNote(room, cssOf(s.text, s.textAlpha));
+    this.#value?.setColor(cssOf(s.text, s.textAlpha)).setPosition(rect.x + rect.width - 12, rect.y + rect.height / 2);
+  }
+
+  /** The label, over the first of its notes that fits. */
+  #fitWithNote(room: number, color: string): void {
+    const { rect } = this.#options;
     const note = this.#note;
     if (note) {
-      note.setColor(cssOf(s.text, s.textAlpha)).setPosition(this.#label.x, rect.y + rect.height - 4);
-      for (const words of this.#options.note!) {
-        fitText(note.setText(words), room, BUTTON_NOTE.size);
+      note.setColor(color).setPosition(this.#label.x, rect.y + rect.height - 4);
+      const wordings = this.#options.note!;
+      const shortest = wordings.at(-1);
+      for (const words of wordings) {
+        // One with the label, it is read at its size: a shorter wording comes before a smaller one.
+        if (this.#joinedNote && words !== shortest) {
+          if (note.setText(words).setFontSize(this.#options.noteSize!).width <= room) break;
+          continue;
+        }
+        fitText(note.setText(words), room, this.#options.noteSize ?? BUTTON_NOTE.size);
         if (note.text === words) break;
       }
     }
     const noteHeight = note ? note.height : 0;
     this.#fitLabel(room, noteHeight);
     this.#label.y -= noteHeight / 2;
-    this.#value?.setColor(cssOf(s.text, s.textAlpha)).setPosition(rect.x + rect.width - 12, rect.y + rect.height / 2);
+    // One with the label, it stands right under it, in a tall button too.
+    if (note && this.#joinedNote) note.y = this.#label.y + this.#label.height / 2 + noteHeight;
   }
 
   /**
@@ -674,7 +697,7 @@ export class McButton {
       .setColor(cssOf(tintInk, dim))
       .setPosition(rect.x + rect.width / 2 - (hasValue ? 10 : 0) + this.#labelShift, rect.y + rect.height / 2);
     const room = rect.width - (hasValue ? 40 : rect.width <= 44 ? 4 : 20);
-    this.#fitLabel(room);
+    this.#fitWithNote(room, cssOf(tintInk, dim));
     this.#value?.setColor(cssOf(tintInk, dim)).setPosition(rect.x + rect.width - 12, rect.y + rect.height / 2);
   }
 

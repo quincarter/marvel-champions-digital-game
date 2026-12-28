@@ -32,7 +32,7 @@ import {
 } from "../../character-panel.js";
 import type { BoardDrawContext } from "../../context.js";
 import { tileDim } from "../../selection.js";
-import { skewPath } from "../schemes.js";
+import { skewPath } from "../scheme-tile.js";
 import { attachedPlates, drawAttached, tapAttached } from "./attached.js";
 import { drawStatChip } from "../../stat-chip.js";
 import { statMarks } from "../../../../view/stat-chip.js";

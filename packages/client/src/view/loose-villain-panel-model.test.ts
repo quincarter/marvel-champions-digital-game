@@ -1,5 +1,6 @@
 import type { InstanceId } from "@mc/engine";
 import { describe, expect, it } from "vitest";
+import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { stepPanelContent, stepPanelNeedsOf, type StepFacts, type StepInterrupt } from "./loose-villain-panel-model.js";
 
 const id = (value: string): InstanceId => value as InstanceId;
@@ -103,6 +104,105 @@ describe("stepPanelContent", () => {
     expect(stepPanelContent({ ...attack, interrupt }).sum).toBeNull();
     const costly = { ...interrupt, hp, costWarning: "You would not pay." };
     expect(stepPanelContent({ ...attack, interrupt: costly }).sum).toBeNull();
+  });
+
+  describe("what an answer prevents", () => {
+    const hp = { targetName: "Spider-Man", now: 10, ifResolves: 7, withInterrupt: 10 };
+    const taken = { ifResolves: 3, withInterrupt: 0, targetName: "Spider-Man", ownHero: true };
+    const saving = { hp, taken };
+    const all = { incoming: 3, prevented: 3 };
+    const offering = (over: Partial<StepInterrupt["options"][number]>, more: Partial<StepInterrupt> = {}) =>
+      stepPanelContent({
+        ...facts,
+        interrupt: { ...interrupt, options: [{ ...interrupt.options[0]!, ...over }], hp, ...more },
+      });
+
+    it("is on the card's plate, with the damage each press comes to under it", () => {
+      const content = offering({ saves: saving, prevents: all });
+      expect(content.offer?.stamp).toBe("Prevents 3 damage");
+      expect([content.primary?.note?.[0], content.second?.note?.[0]]).toEqual(["Take 0 damage", "Take 3 damage"]);
+      expect(content.lines[0]).toBe("Spider-Man: 10 HP now · 7 HP if it resolves");
+    });
+
+    it("wears no plate where nothing of the damage can be prevented", () => {
+      const none = { hp: { ...hp, withInterrupt: 7 }, taken: { ...taken, withInterrupt: 3 } };
+      expect(
+        offering({ saves: none, prevents: { incoming: 3, prevented: 0 } }, { hp: none.hp }).offer?.stamp,
+      ).toBeFalsy();
+    });
+
+    it("says how much of the damage, and the health it leaves, where it prevents a part", () => {
+      const part = { hp: { ...hp, withInterrupt: 8 }, taken: { ...taken, withInterrupt: 2 } };
+      const content = offering({ saves: part, prevents: { incoming: 3, prevented: 1 } }, { hp: part.hp });
+      expect(content.offer?.stamp).toBe("Prevents 1 of 3 damage");
+      expect([content.primary?.note?.[0], content.second?.note?.[0]]).toEqual(["Take 2 damage", "Take 3 damage"]);
+      expect(content.lines[0]).toBe("Spider-Man: 10 HP now · 7 HP if it resolves · 8 HP with Backflip");
+    });
+
+    it("gives a lethal hit's whole damage, not the hit points it can still take", () => {
+      const low = { targetName: "Spider-Man", now: 2, ifResolves: 0, withInterrupt: 0 };
+      const lethal = { hp: low, taken: { ...taken, ifResolves: 5, withInterrupt: 2 } };
+      const content = offering({ saves: lethal, prevents: { incoming: 5, prevented: 3 } }, { hp: low });
+      expect([content.primary?.note?.[0], content.second?.note?.[0]]).toEqual(["Take 2 damage", "Take 5 damage"]);
+      expect(content.offer?.stamp).toBe("Prevents 3 of 5 damage");
+    });
+
+    it("says whose damage it is where that is not the player's hero", () => {
+      const ally = { hp, taken: { ...taken, targetName: "Black Cat", ownHero: false } };
+      const content = offering({ saves: ally, prevents: all });
+      expect(content.second?.note).toEqual(["Black Cat takes 3 damage", "3 damage"]);
+      useSpanish();
+      try {
+        expect(offering({ saves: ally }).second?.note).toEqual(["Black Cat recibe 3 de daño", "3 de daño"]);
+      } finally {
+        useEnglish();
+      }
+    });
+
+    it("puts no number on a press where the engine cannot say what is taken", () => {
+      const content = offering({ saves: { hp: null, taken: null } }, { hp: null });
+      expect([content.primary?.note, content.second?.note]).toEqual([undefined, undefined]);
+    });
+
+    it("is left out where the engine cannot say", () => {
+      const content = offering({ saves: null }, { hp: null });
+      expect(content.offer?.stamp).toBeUndefined();
+      expect([content.primary?.note?.[0], content.second?.note?.[0]]).toEqual([undefined, undefined]);
+      expect(stepPanelNeedsOf(content).stamped).toBe(false);
+    });
+
+    it("is on each of several answers that prevents, and on no other", () => {
+      const options = [{ ...two.options[0]!, saves: saving, prevents: all }, two.options[1]!];
+      const content = stepPanelContent({ ...facts, interrupt: { ...two, options, hp } });
+      expect(content.choices.map((choice) => choice.tile?.stamp)).toEqual(["Prevents 3 damage", undefined]);
+      expect(content.second?.note?.[0]).toBe("Take 3 damage");
+      expect(stepPanelNeedsOf(content).stamped).toBe(true);
+    });
+  });
+
+  it("keeps the attack as the headline of a window, and says after it what the window is about", () => {
+    const attack = {
+      kind: "attack",
+      attacker: { instanceId: id("rhino"), name: "Rhino" },
+      target: null,
+      figure: "2",
+      boost: null,
+    } as const;
+    const asked = { ...interrupt, headline: "You are about to take 2 damage" };
+    const content = stepPanelContent({ ...facts, attack, interrupt: asked });
+    expect(content.headline).toBe("Rhino attacks you");
+    expect(content.lines).toEqual(["Damage 2", "You are about to take 2 damage"]);
+    // The sum in its boxes already comes to that damage, so the room goes to the health at stake.
+    const sum = { boxes: [], ops: [], words: "Damage 2" };
+    const summed = stepPanelContent({
+      ...facts,
+      attack,
+      happening: { ...facts.happening, landing: true, sum },
+      interrupt: { ...asked, hp: { targetName: "Spider-Man", now: 10, ifResolves: 8, withInterrupt: 10 } },
+    });
+    expect(summed.lines).toEqual(["Spider-Man: 10 HP now · 8 HP if it resolves", "Damage 2"]);
+    // With no attack on show the window's own words are the headline.
+    expect(stepPanelContent({ ...facts, interrupt: asked }).headline).toBe("You are about to take 2 damage");
   });
 
   it("never makes a press that leaves a cost unpaid the default", () => {

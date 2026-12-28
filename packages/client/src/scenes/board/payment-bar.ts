@@ -25,6 +25,7 @@ import type { PaymentView } from "../../view/payment-model.js";
 import { resourceGlyph, resourceGlyphSpec } from "../../view/resource-glyphs.js";
 import type { BoardDrawContext } from "./context.js";
 import { addBarButton, addBarCancel } from "./bar-stops.js";
+import { drawPayerRow, hasRows, payerRowHeight, payerRowWanted, payersBeside } from "./payer-row.js";
 import { focusKey } from "./selection.js";
 import type { TableAsk } from "./table-targeting.js";
 import { drawPromptBox, type BarTone, type BoxButton, type BoxPrompt } from "./prompt-box.js";
@@ -232,11 +233,14 @@ export function drawPaymentFoot(
   const said = ask?.question || payment.headline;
   const ended = /[.?!]$/.test(said) ? said : `${said}.`;
   const what = payment.payReady && !ask ? t("board.bar.readyFor", { what: said }) : ended;
+  // Beside the hand there is no height for the row: what can pay stands at the end of the words.
+  const aside = buttonsAt ? payersBeside(ctx, box, payment) : null;
+  const instruction = aside || (payment.payReady && !ask) ? "" : ` ${t("board.bar.tapGlowing")}`;
   const words: BoxPrompt = {
     title: t("board.bar.paidOf", { paid: payment.paid, total: payment.requiredLabel }),
     lines: [
       // The order takes the instruction's place: it matters from the second card on, when that has been read.
-      { text: `${what}${ordered || (payment.payReady && !ask ? "" : ` ${t("board.bar.tapGlowing")}`)}` },
+      { text: `${what}${ordered || instruction}` },
       ...(owed
         ? [
             {
@@ -249,6 +253,7 @@ export function drawPaymentFoot(
       ...notes.map((text) => ({ text })),
     ],
     beside: true,
+    ...(aside ? { aside } : buttonsAt ? {} : paymentStrip(ctx, payment)),
     ...paymentRows(ctx, payment),
     progress: { text: "", paid: payment.paid, pips: promptPips(payment.required, payment.requiredLabel) },
   };
@@ -296,6 +301,8 @@ export function costPicture(ctx: BoardDrawContext, id: InstanceId | null): Pick<
   };
 }
 
+/** What a corner box keeps for its count, Pay and Cancel side by side. */
+const BUTTONS_LEAST = 288;
 const FOOT_PAY = 72;
 const FOOT_CANCEL = 84;
 
@@ -313,6 +320,18 @@ const paymentNotes = (ctx: BoardDrawContext, payment: PaymentView, order = payme
     ...payment.helperLines.map((line) => `${line}.`),
     ctx.smallScreen && payment.orderNote ? order : null,
   ].filter((text): text is string => text !== null);
+
+/** Every card that can pay, as a row in the box. */
+const paymentStrip = (ctx: BoardDrawContext, payment: PaymentView): Pick<BoxPrompt, "strip"> =>
+  payerRowWanted(payment) === 0
+    ? {}
+    : {
+        strip: {
+          height: (width: number) => payerRowHeight(width, payment),
+          wanted: payerRowWanted(payment),
+          draw: (at) => drawPayerRow(ctx, at, payment),
+        },
+      };
 
 /** The X stepper and the cost reductions, where this payment has them. */
 function paymentRows(ctx: BoardDrawContext, payment: PaymentView): Pick<BoxPrompt, "stepper" | "choices"> {
@@ -368,11 +387,13 @@ function drawPaymentBox(ctx: BoardDrawContext, box: Rect, payment: PaymentView):
       ? { drawn: (line: Phaser.GameObjects.Text) => drawOwedIcons(scene, line, payment.outstanding, inkHex) }
       : {}),
   });
+  const aside = hasRows(payment) ? payersBeside(ctx, box, payment, BUTTONS_LEAST) : null;
   drawPromptBox(ctx, box, {
     title: payment.headline,
     compacts: true,
     lines: paymentBoxLines(payment, whatToSpend(payment).trim(), ctx.smallScreen).map(boxLine),
     closedLines: closedPaymentBoxLines(payment, ctx.smallScreen).map(boxLine),
+    ...(aside ? { aside } : hasRows(payment) ? {} : paymentStrip(ctx, payment)),
     ...paymentRows(ctx, payment),
     progress: {
       text: t("board.bar.countOf", { count: payment.paid, total: payment.requiredLabel }),

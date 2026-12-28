@@ -48,7 +48,7 @@ import { steamInstallRowDetail, steamInstallRowTitle } from "../view/steam-updat
 import { unlocksSummaryOf } from "../view/unlocks-model.js";
 import { unlocks } from "../progression/progression.js";
 import { TABLE_LAYOUTS } from "../table-layouts/index.js";
-import { tableLayoutRowInfoOf, tableViewOffered } from "../view/table-view-model.js";
+import { minionLayoutOffered, tableLayoutRowInfoOf, tableViewOffered } from "../view/table-view-model.js";
 import { longPressRowShown } from "../view/long-press-peek.js";
 
 /** The Unlocks row's own id: a door to `scenes/unlocks.ts`, drawn after the Table toggles and only on Settings. */
@@ -181,6 +181,7 @@ export function settingsTabsFor(
     longPress: longPressRowShown(formFactorFor(width, height), globalThis.navigator?.maxTouchPoints ?? 0),
     gameVolume: followsWindowsMixer(),
     tableView: tableViewOffered(),
+    minionLayouts: minionLayoutOffered(settings.tableLayout),
     couchMode: couchModeShown(game, settings),
     desktopWindow: hasDesktopWindow(),
     discord: hasDesktopWindow(),

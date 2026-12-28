@@ -46,6 +46,12 @@ export interface PlacedZones {
   readonly prompt?: PromptRect;
   /** `BoardLayout.playSheet`: left out, the sheet covers your identity, play area and piles. */
   readonly playSheet?: Rect;
+  /** `BoardLayout.cardGroups`. */
+  readonly cardGroups?: BoardLayout["cardGroups"];
+  /** `BoardLayout.opened`. */
+  readonly opened?: BoardLayout["opened"];
+  /** `BoardLayout.minions`. */
+  readonly minions?: BoardLayout["minions"];
 }
 
 /** What a layout is asked for. An open log or mission card is not its business, so `activeTab` never says `"log"`. */
@@ -189,20 +195,32 @@ export interface LayoutOptionsChange {
   readonly focus?: string;
 }
 
+/** What says what a layout is like, to a player choosing one. Kept in the layout's folder (`intro.ts`). */
+export interface TableLayoutIntro {
+  /** A sentence about the table: the same words wherever the layouts are offered. */
+  readonly about: LayoutWords;
+  /**
+   * One sample game on this table, baked from the real one (`scripts/bake-table-previews.mjs`): their URLs. Left out:
+   * the "Choose your table" step shows the miniature.
+   */
+  readonly pictures?: { readonly wide: string; readonly tall: string };
+}
+
 /**
  * One line of the list of layouts (`table-layouts/index.ts`). Whatever else a layout is known by, such as its name in
  * each language for the setting that picks one, belongs here too and not in `i18n/`, so removing it leaves nothing.
  */
-export interface TableLayoutEntry {
+export interface TableLayoutEntry extends TableLayoutIntro {
   /** What a saved choice holds. Also the name of the layout's folder. */
   readonly id: string;
-  /** What players call it, and one short line about it, as the layout picker shows them. */
+  /** What players call it. */
   readonly name: LayoutWords;
-  readonly about: LayoutWords;
   /** The table in miniature, for its tile in the picker. */
   readonly picture: readonly LayoutShape[];
   /** Brings the layout's code in, so a player who never picks it never downloads it. */
   load(): Promise<TableLayout>;
+  /** It lays the engaged minions as the player picks (`BoardLayout.minions`): the Minions setting is offered. */
+  readonly minionLayouts?: boolean;
   /** Words Settings' search finds this layout's row by (its options' names, every language): searched, never drawn. */
   readonly searchWords?: readonly string[];
   /**

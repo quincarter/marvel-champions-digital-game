@@ -5,6 +5,7 @@
 import type { StepPanelNeeds } from "./loose-villain-panel-layout.js";
 import type { InstanceId } from "@mc/engine";
 import { t } from "../i18n/translate.js";
+import { preventedAmountLine, type PreventionPreview } from "./interrupt-prevention.js";
 import { effectFirst } from "./loose-villain-words.js";
 import type { VillainSum } from "./villain-sum.js";
 
@@ -16,6 +17,10 @@ export type StepAction =
 /** An answer told with its card: what it is, what it costs, what it comes to. */
 export interface StepTile {
   readonly card: InstanceId;
+  /** What it is called here, where that is not the card's own name: the ability on offer ("Spider-Sense"). */
+  readonly title?: string;
+  /** "Prevents 3 damage", on a plate across the top of the answer: the first thing read, never cut. */
+  readonly stamp?: string;
   /** "Hero ability", "In play": the first is what it is, the rest where it comes from. */
   readonly tags?: readonly string[];
   /** The number it all comes to ("2–5"), large, and what it counts. */
@@ -44,6 +49,8 @@ export interface StepAnswer {
   readonly key: string;
   readonly label: string;
   readonly sub?: string;
+  /** What the press comes to ("Take 3 damage"), under a label that keeps its size. */
+  readonly note?: readonly string[];
   /** Shown as its card with what it does, rather than as a plain button. */
   readonly tile?: StepTile;
   readonly action: StepAction;
@@ -63,6 +70,12 @@ export interface StepInterrupt {
     readonly action: string;
     readonly tags: readonly string[];
     readonly rulesText: string;
+    /** The ability's printed name, or the card's in hand. */
+    readonly title?: string;
+    /** The damage and health with and without it, as the engine previews them; null or absent: no prevention. */
+    readonly saves?: Pick<PreventionPreview, "hp" | "taken"> | null;
+    /** What it prevents of the damage the target would take, as the engine measures it; null: nothing to say. */
+    readonly prevents?: Pick<PreventionPreview, "incoming" | "prevented"> | null;
   }[];
   readonly picks: readonly string[];
   /** What the window is about, in its own words. */
@@ -78,7 +91,7 @@ export interface StepInterrupt {
     readonly ifResolves: number;
     readonly withInterrupt: number;
   } | null;
-  /** The first card on offer, which `hp` counts. */
+  /** The first card on offer, which `hp.withInterrupt` counts. */
   readonly cardName: string;
 }
 
@@ -226,6 +239,7 @@ export const stepPanelNeedsOf = (
   rows: content.sentences,
   worded: content.offer !== null || content.choices.some((choice) => choice.tile?.text !== undefined),
   warning: content.warning,
+  stamped: content.offer?.stamp !== undefined || content.choices.some((choice) => choice.tile?.stamp !== undefined),
 });
 
 const said = (lines: readonly (string | null | undefined)[]): string[] => lines.filter((line) => !!line) as string[];
@@ -303,31 +317,67 @@ export function stepPanelContent(facts: StepFacts): StepContent {
     const { hp } = interrupt;
     boxTitle = interrupt.windowTitle;
     waiting = true;
-    ({ headline } = interrupt);
+    // The attack stays the headline, with its sum; what the window says of itself then follows as a line.
+    headline = attack !== null && facts.happening.headline !== "" ? facts.happening.headline : interrupt.headline;
+    const offered = interrupt.options.length === 1 ? (only?.saves ?? null) : null;
+    const hpLine = hp
+      ? said([
+          t("villain.steps.hpNow", { name: hp.targetName, now: hp.now, after: hp.ifResolves }),
+          offered?.hp && offered.hp.withInterrupt !== hp.now
+            ? t("villain.steps.hpWith", { hp: offered.hp.withInterrupt, name: interrupt.cardName })
+            : null,
+        ]).join(" · ")
+      : null;
+    // The damage an answer is weighed against, unless what it costs must be read first (#1655).
+    if (interrupt.costWarning === null && hp && facts.happening.landing) sum = facts.happening.sum ?? null;
+    // A warning first, then the health at stake, then what the attack has so far (its boost card, facedown or turned).
+    // The window's own "about to take 2 damage" is what the sum already comes to.
     lines = said([
       interrupt.costWarning,
-      hp ? t("villain.steps.hpNow", { name: hp.targetName, now: hp.now, after: hp.ifResolves }) : null,
+      hpLine,
+      ...(attack !== null ? facts.happening.lines : []),
+      sum !== null || bare(interrupt.headline) === bare(headline) ? null : interrupt.headline,
     ]);
     // A cost left unpaid is a sentence to read before anything is pressed: it takes the picture's room.
     if (interrupt.costWarning !== null) attack = null;
-    // The damage an answer is weighed against, unless what it costs must be read first (#1655).
-    else if (hp && facts.happening.landing) sum = facts.happening.sum ?? null;
-    const saves =
-      hp && hp.withInterrupt !== hp.now
-        ? t("villain.steps.hpWith", { hp: hp.withInterrupt, name: interrupt.cardName })
-        : null;
-    const tileOf = (entry: StepInterrupt["options"][number]): StepTile => ({
-      card: entry.instanceId,
-      tags: entry.tags,
-      facts: said([entry === only ? saves : null]),
-      text: entry.rulesText,
-      brief: effectFirst(entry.rulesText),
-    });
+    const tileOf = (entry: StepInterrupt["options"][number]): StepTile => {
+      const saves = entry.saves ?? null;
+      const withIt =
+        entry === only && offered
+          ? null
+          : saves?.hp && saves.hp.withInterrupt !== saves.hp.now
+            ? t("villain.steps.hpWith", { hp: saves.hp.withInterrupt, name: entry.title ?? interrupt.cardName })
+            : null;
+      return {
+        card: entry.instanceId,
+        ...(entry.title ? { title: entry.title } : {}),
+        ...(entry.prevents && entry.prevents.prevented > 0
+          ? { stamp: t("villain.steps.prevents", { what: preventedAmountLine(entry.prevents) }) }
+          : {}),
+        tags: entry.tags,
+        facts: said([withIt]),
+        text: entry.rulesText,
+        brief: effectFirst(entry.rulesText),
+      };
+    };
+    // What each press comes to, where a prevention is on offer: the damage left with it, and without it.
+    // The engine's own two results; with neither known, no number.
+    const taken = interrupt.options.find((entry) => entry.saves)?.saves?.taken ?? null;
+    const taking = (left: boolean): readonly string[] | null => {
+      if (!taken) return null;
+      const n = left ? taken.withInterrupt : taken.ifResolves;
+      const long = taken.ownHero
+        ? t("villain.steps.take", { n })
+        : t("villain.steps.takeOther", { name: taken.targetName, n });
+      return [long, t("villain.steps.takeShort", { n })];
+    };
     if (interrupt.options.length === 1 && only) {
       offer = tileOf(only);
+      const note = taking(true);
       primary = {
         key: `interrupt:${only.optionId}`,
         label: only.action,
+        ...(note !== null ? { note } : {}),
         // Never the one-press default when it would leave a cost unpaid (#1655).
         ...(interrupt.costWarning !== null ? { primary: false as const } : {}),
         action: { kind: "resolve", optionIds: [only.optionId] },
@@ -346,9 +396,11 @@ export function stepPanelContent(facts: StepFacts): StepContent {
         ...(interrupt.picks.length > 1 ? { label: t("villain.steps.useCount", { n: interrupt.picks.length }) } : {}),
       };
     }
+    const declined = taking(false);
     second = {
       key: "resolve",
       label: t("villain.steps.letResolve"),
+      ...(declined !== null ? { note: declined } : {}),
       quiet: true,
       primary: false,
       action: { kind: "resolve", optionIds: [] },

@@ -6,6 +6,7 @@ import {
   looseSchemeTiles,
   MAIN_SCHEME_ART,
   MAIN_TILE_MAX_WIDTH,
+  PICTURE_TILE_MIN_WIDTH,
   placeTileLines,
   SIDE_SCHEME_ART,
   SIDE_TILE_MIN_WIDTH,
@@ -35,8 +36,22 @@ describe("looseSchemeTiles", () => {
     expect(slots[2]!.x + slots[2]!.width).toBeLessThanOrEqual(zone.x + zone.width);
   });
 
+  it.each([
+    [1, 6],
+    [3, 0],
+    [3, 3],
+  ])("narrows to tiles of their pictures before a scheme goes out of view: %i main, %i side", (mains, sides) => {
+    for (const scale of [1, 1.4]) {
+      const { slots, scrolls } = looseSchemeTiles(zone, { mains, sides, scale });
+      expect(scrolls).toBe(false);
+      const last = slots.at(-1)!;
+      expect(last.x + last.width).toBeLessThanOrEqual(zone.x + zone.width);
+      for (const slot of slots) expect(slot.width).toBeGreaterThanOrEqual(PICTURE_TILE_MIN_WIDTH);
+    }
+  });
+
   it("scrolls rather than narrowing a tile past readable", () => {
-    const { slots, scrolls } = looseSchemeTiles(zone, { mains: 1, sides: 6 });
+    const { slots, scrolls } = looseSchemeTiles(zone, { mains: 1, sides: 12 });
     expect(scrolls).toBe(true);
     expect(slots[0]!.x).toBe(zone.x);
     for (const slot of slots) expect(slot.width).toBeGreaterThanOrEqual(SIDE_TILE_MIN_WIDTH);

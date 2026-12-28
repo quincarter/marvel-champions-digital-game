@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   openDockGrow,
   villainBandOptions,
@@ -42,9 +42,13 @@ const SCREENS = {
   "small upright tablet": screen(768, 1024),
 };
 
+// The entrance's sound brings in the whole app, seconds of code the first hook would wait for.
+vi.mock("../../audio/landing-sound.js", () => ({ landingSound: () => ({ at() {}, end() {} }) }));
+
+// The first pick of a layout may read much of the app with it: over the 10 s default beside many other files.
 beforeEach(async () => {
   expect(await chooseTableLayout("face-off")).toBe("face-off");
-});
+}, 30_000);
 afterEach(() => chooseTableLayout(DEFAULT_TABLE_LAYOUT_ID));
 
 /** At the standard size a play area this tall takes two rows, which larger cards give up. */
@@ -274,8 +278,9 @@ it.each(Object.keys(SCREENS) as (keyof typeof SCREENS)[])(
   (name) => {
     const { playSheet, zones, sides, prompt, viewport } = boardLayout(SCREENS[name], { playerCount: 1 });
     const { hero, villain } = sides!;
-    // An upright tablet's sheet lies over the bar at the foot, which spans the screen.
-    for (const clear of [hero.info, villain.info, ...(prompt ? [prompt, zones.actionBar] : [])])
+    // An upright tablet's sheet lies over the bar and the box at the foot, which span the screen.
+    const cornered = prompt && prompt.width < viewport.width;
+    for (const clear of [hero.info, villain.info, ...(cornered ? [prompt, zones.actionBar] : [])])
       expect(rectsOverlap(playSheet!, clear)).toBe(false);
     expect(inside(playSheet!, viewport)).toBe(true);
     expect(playSheet!.height).toBeGreaterThanOrEqual(420);
@@ -334,8 +339,10 @@ it("gives a replay no prompt box, so all of the villain's side takes a press", (
   expect(boardLayout(SCREENS.desktop, { playerCount: 1, replay: true }).prompt).toBeUndefined();
 });
 
-it("keeps the strip over the hand on an upright tablet", () => {
-  expect(boardLayout(SCREENS["upright tablet"], { playerCount: 1 }).prompt).toBeUndefined();
+it("asks over the whole row of buttons on an upright tablet, except in a replay", () => {
+  const { prompt, zones } = boardLayout(SCREENS["upright tablet"], { playerCount: 1 });
+  expect(prompt).toEqual(zones.actionBar);
+  expect(boardLayout(SCREENS["upright tablet"], { playerCount: 1, replay: true }).prompt).toBeUndefined();
 });
 
 it("points a lesson about the villain at his own side", () => {

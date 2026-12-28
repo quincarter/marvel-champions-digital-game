@@ -131,3 +131,14 @@ it.each([
     useTableLayout(DEFAULT_TABLE_LAYOUT_ID, atRest);
   }
 });
+
+it("stands the two piles side by side where the villain phase leaves them too little height", () => {
+  // The villain phase's dock comes off the foot of the area the table is placed in.
+  const at = (villainFoot: number) => {
+    const input = inputFor(375, 667, { playerCount: 1, villainFoot });
+    return playmat.place({ ...input, area: { ...input.area, height: 667 - villainFoot } }).zones.myPiles!;
+  };
+  const [roomy, squeezed] = [at(1), at(264)];
+  expect(squeezed.height).toBeLessThan(60);
+  expect(squeezed.width, "each still wide enough for its name and count").toBeGreaterThanOrEqual(roomy.width * 2);
+});
