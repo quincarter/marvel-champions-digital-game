@@ -558,3 +558,142 @@ describe("a villain phase step's motion", () => {
     expect(motion.running).toBe(true);
   });
 });
+
+describe("cards that leave the hand", () => {
+  const rect = (x: number) => ({ x, y: 500, width: 100, height: 140 });
+  const playing = (hand: readonly string[]) =>
+    ({
+      ...game,
+      players: [{ playerId: "p1", identity: { instanceId: "hero" }, hand }],
+      instances: {
+        ...game.instances,
+        hero: { instanceId: "hero", cardId: "vision", controllerId: "p1" },
+        spell: { instanceId: "spell", cardId: "storm", controllerId: "p1" },
+      },
+      cardPool: { ...game.cardPool, storm: { type: "event" } },
+    }) as unknown as GameState;
+  const played = [
+    { type: "cardPlayed", playerId: "p1", instanceId: "spell" },
+    { type: "damageDealt", sourceInstanceId: "hero", targetInstanceId: "minion", amount: 2 },
+  ] as unknown as GameEvent[];
+  const back = {
+    type: "cardMoved",
+    instanceId: "spell",
+    from: { kind: "resolving", playerId: "p1" },
+    to: { kind: "hand", playerId: "p1" },
+  } as unknown as GameEvent;
+
+  function table() {
+    session.reducedMotion = false;
+    const clock = { now: 0 };
+    const tweens: { config: Record<string, unknown>; removed: boolean }[] = [];
+    const add = () => drawn();
+    const scene = {
+      time: clock,
+      input: { on: () => undefined, off: () => undefined, activePointer: { isDown: false } },
+      scale: { gameSize: { width: 1180, height: 820 } },
+      add: { graphics: add, container: add, image: add, text: add },
+      tweens: {
+        add: (config: Record<string, unknown>) => {
+          const tween = { config, removed: false, remove: () => void (tween.removed = true) };
+          tweens.push(tween);
+          return tween;
+        },
+      },
+    };
+    const motion = new LooseMotion(scene as never, () => undefined);
+    return { clock, motion, tweens };
+  }
+
+  it("keeps a played card's place empty until it has landed, and shows one that is back in hand after the hit", () => {
+    for (const [events, hand, afterHit] of [
+      [played, [], true],
+      [[...played, back], ["spell"], false],
+    ] as const) {
+      const { clock, motion } = table();
+      const after = playing(hand);
+      motion.land(events, after, { frame, model: before, game: playing(["spell"]) });
+      expect(motion.hidesInHand("spell" as InstanceId)).toBe(true);
+      play(clock, motion, motion.lastPlan!.releaseAt + 16);
+      expect(motion.hidesInHand("spell" as InstanceId)).toBe(afterHit);
+      motion.reset();
+    }
+  });
+
+  /** A card left in hand, that was at 100 and now lies at 160. */
+  function closing() {
+    const made = table();
+    const at = { x: 100, y: 500, angle: 0 };
+    const box = {
+      get x() {
+        return at.x;
+      },
+      get y() {
+        return at.y;
+      },
+      get angle() {
+        return at.angle;
+      },
+      setPosition: (x: number, y: number) => (Object.assign(at, { x, y }), box),
+      setAngle: (angle: number) => (Object.assign(at, { angle }), box),
+    };
+    const stood = (x: number) => new Map([["kept", { rect: rect(x), angle: 0 }]]);
+    const was = { ...frame, handTurns: stood(100), handBoxes: new Map() } as unknown as BoardFrame;
+    const now = {
+      ...frame,
+      handTurns: stood(160),
+      handBoxes: new Map([["kept", box]]),
+    } as unknown as BoardFrame;
+    // Spent onto its pile, it lands a while after the hit.
+    const spent = { ...back, to: { kind: "discard", playerId: "p1" } } as GameEvent;
+    const events = [...played, spent];
+    made.motion.land(events, playing([]), { frame: was, model: before, game: playing(["spell", "kept"]) });
+    play(made.clock, made.motion, made.motion.lastPlan!.releaseAt + 16);
+    at.x = 210;
+    made.motion.render(now);
+    return { ...made, at, now };
+  }
+
+  it("holds the rest of the hand in its old places, then slides it together", () => {
+    const { at, tweens } = closing();
+    // 60 px left of where it was just drawn: still where it stood.
+    expect(at.x).toBe(150);
+    const slide = tweens.at(-1)!;
+    expect(slide.config.delay).toBeGreaterThan(0);
+    (slide.config.onUpdate as (...args: unknown[]) => void)(null, null, null, 1);
+    expect(at.x).toBe(210);
+  });
+
+  it("follows the fan as the mouse moves over it, without ending early", () => {
+    const { at, now, tweens } = closing();
+    now.handTurns.set("kept" as InstanceId, { rect: rect(180), angle: 0 });
+    const slide = tweens.at(-1)!;
+    (slide.config.onUpdate as (...args: unknown[]) => void)(null, null, null, 0);
+    expect(at.x).toBe(170);
+    expect(slide.removed).toBe(false);
+  });
+
+  it("is together at once when a press cuts the motion short", () => {
+    const { at, motion, tweens } = closing();
+    const skipped = vi.fn<() => void>();
+    motion.skipped = skipped;
+    motion.finish();
+    expect(at.x).toBe(210);
+    expect(tweens.at(-1)!.removed).toBe(true);
+    expect(skipped).toHaveBeenCalledTimes(1);
+  });
+
+  it("says how long after the hit a later blow lands", () => {
+    const { motion } = table();
+    const events = [
+      { type: "cardExhausted", instanceId: "ally" },
+      { type: "damageDealt", sourceInstanceId: "ally", targetInstanceId: "minion", amount: 2 },
+      { type: "cardExhausted", instanceId: "hero" },
+      { type: "damageDealt", sourceInstanceId: "hero", targetInstanceId: "villain", amount: 2 },
+    ] as unknown as GameEvent[];
+    motion.land(events, playing([]), { frame, model: before, game: playing([]) });
+    expect(motion.struckDelay("minion" as InstanceId)).toBe(0);
+    expect(motion.struckDelay("villain" as InstanceId)).toBeGreaterThan(0);
+    motion.reset();
+  });
+});

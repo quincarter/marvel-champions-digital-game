@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GameEvent, InstanceId, PlayerId } from "@mc/engine";
 import { handLandsAt, pileLandsAt, planLooseMotion, type MotionCard } from "./loose-motion.js";
-import { aimAt, EVENT_HIT_MS, SPEND_MS, spendPose, throwPose, type EventThrow } from "./loose-throw.js";
+import { aimAt, EVENT_HIT_MS, SPEND_MS, spendPose, throwPoses, type EventThrow } from "./loose-throw.js";
 
 const p1 = "p1" as PlayerId;
 
@@ -68,18 +68,18 @@ describe("the event's way to its target", () => {
   };
 
   it("rises in 300 ms, holds, pulls back and grows, then turns into its target", () => {
-    expect(throwPose(at, 0)).toEqual({ x: 300, y: 800, scale: 0.6, angle: 8, alpha: 1 });
-    expect(throwPose(at, 300)).toMatchObject({ x: 500, y: 600, scale: 1, angle: 0 });
-    expect(throwPose(at, 1020)).toEqual(throwPose(at, 300));
-    const wound = throwPose(at, 1170);
+    expect(throwPoses(at)(0)).toEqual({ x: 300, y: 800, scale: 0.6, angle: 8, alpha: 1 });
+    expect(throwPoses(at)(300)).toMatchObject({ x: 500, y: 600, scale: 1, angle: 0 });
+    expect(throwPoses(at)(1020)).toEqual(throwPoses(at)(300));
+    const wound = throwPoses(at)(1170);
     expect(Math.hypot(wound.x - 500, wound.y - 600)).toBeCloseTo(32);
     expect(wound.scale).toBe(1.03);
-    expect(throwPose(at, 1380)).toMatchObject({ x: 900, y: 200, scale: 0.5, angle: 10 });
+    expect(throwPoses(at)(1380)).toMatchObject({ x: 900, y: 200, scale: 0.5, angle: 10 });
   });
 
   it("stays on the target a moment and is on the pile 630 ms after the blow", () => {
-    expect(throwPose(at, 1550)).toEqual(throwPose(at, 1380));
-    expect(throwPose(at, 2010)).toMatchObject({ x: 1200, y: 700, scale: 0.35, angle: 0 });
+    expect(throwPoses(at)(1550)).toEqual(throwPoses(at)(1380));
+    expect(throwPoses(at)(2010)).toMatchObject({ x: 1200, y: 700, scale: 0.35, angle: 0 });
   });
 
   it("draws its line of aim during the hold", () => {

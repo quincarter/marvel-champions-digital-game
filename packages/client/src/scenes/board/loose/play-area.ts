@@ -51,6 +51,7 @@ import { gearPlaces } from "../../../view/card-group.js";
 import { drawCardGroup } from "./card-group.js";
 import { playItem } from "./group-items.js";
 import { slidesAs } from "../slide-tag.js";
+import { flashStruck, shakeStruck } from "./struck-card.js";
 
 /** The name over a second deck's piles (`drawSeparateDecks`), and the room between two piles or fanned cards. */
 const DECK_HEADING = 14;
@@ -350,6 +351,12 @@ function drawLane(
       const from = ctx.scene.children.list.length;
       drawStackBacks(rowCtx, at, stack);
       drawPlayCard(rowCtx, at, stack, entry, at.x - entry.slot.x, lane.landscape && entry.kind === "ally");
+      // A hit on a card under the top one shows on the stack.
+      const covered = stack.under.find((panel) => ctx.looseCards && ctx.motion.struckAt(panel.instanceId) !== null);
+      if (covered && ctx.motion.struckAt(stack.front.instanceId) === null) {
+        shakeStruck(rowCtx, covered.instanceId, from);
+        flashStruck(rowCtx, covered.instanceId, at);
+      }
       slidesAs(ctx.scene, from, stack.front.instanceId);
       const pays = paying.get(stack.front.instanceId);
       if (pays) {

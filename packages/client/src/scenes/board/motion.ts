@@ -272,6 +272,7 @@ export class BoardMotion {
     this.#loss = new LossCalloutStrip(scene);
     this.#tables = new TableChangeMotion(scene);
     this.loose = new LooseMotion(scene, () => this.#settle());
+    this.loose.skipped = () => this.#dropHits();
     this.loose.release = () => this.#startWaiting();
     this.loose.unplayed = () => this.#dropStarted();
   }
@@ -321,6 +322,11 @@ export class BoardMotion {
       const direction = instance.exhausted ? "exhausting" : "readying";
       this.#exhaustMotions.set(instance.instanceId, { direction, startedAt });
     }
+  }
+
+  /** A motion on loose cards was pressed through: a redraw must not start a card's shake and flash again. */
+  #dropHits(): void {
+    for (const [id, { tick }] of this.#hpTicks) if (tick.kind === "damage") this.#hpTicks.delete(id);
   }
 
   /** Motion cut short: what was waiting for its hit is not played, the table already shows where it ends. */

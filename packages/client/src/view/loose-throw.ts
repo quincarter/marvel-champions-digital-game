@@ -56,8 +56,8 @@ export interface EventThrow {
   readonly phone: boolean;
 }
 
-/** The card at `now`. */
-export function throwPose(at: EventThrow, now: number): ThrowPose {
+/** The card by the plan's clock. */
+export function throwPoses(at: EventThrow): (now: number) => ThrowPose {
   const still = { angle: 0, alpha: 1 };
   const mix = (a: ThrowPose, b: ThrowPose, t: number): ThrowPose => ({
     x: lerp(a.x, b.x, t),
@@ -66,12 +66,12 @@ export function throwPose(at: EventThrow, now: number): ThrowPose {
     angle: lerp(a.angle, b.angle, t),
     alpha: lerp(a.alpha, b.alpha, t),
   });
-  const part = (from: number, length: number): number => clampedProgress(now - from, length);
   const strike = at.hit - EVENT_STRIKE_MS;
   const wind = strike - EVENT_WIND_MS;
   const dx = at.goal.x - at.up.x;
   const far = Math.hypot(dx, at.goal.y - at.up.y) || 1;
   const pull = at.phone ? PULL.phone : PULL.wide;
+  const from: ThrowPose = { ...at.from, alpha: 1 };
   const held: ThrowPose = { ...at.up, scale: 1, ...still };
   const wound: ThrowPose = {
     x: at.up.x - (dx / far) * pull,
@@ -80,15 +80,16 @@ export function throwPose(at: EventThrow, now: number): ThrowPose {
     ...still,
   };
   const struck: ThrowPose = { ...at.goal, angle: TURN * Math.sign(dx), alpha: 1 };
-  if (now < wind) {
-    if (at.held) return held;
-    return mix({ ...at.from, alpha: 1 }, held, MOVE(part(at.start, EVENT_RISE_MS)));
-  }
-  if (now < strike) return mix(held, wound, MOVE(part(wind, EVENT_WIND_MS)));
-  if (now < at.hit) return mix(wound, struck, MOVE(part(strike, EVENT_STRIKE_MS)));
+  const onPile: ThrowPose | null = at.pile ? { ...at.pile, ...still } : null;
   const leaving = at.hit + EVENT_STAY_MS;
-  if (at.pile) return mix(struck, { ...at.pile, ...still }, DROP(part(leaving, EVENT_LANDS_MS - EVENT_STAY_MS)));
-  return { ...struck, alpha: 1 - part(leaving, EVENT_FADE_MS) };
+  return (now) => {
+    const part = (start: number, length: number): number => clampedProgress(now - start, length);
+    if (now < wind) return at.held ? held : mix(from, held, MOVE(part(at.start, EVENT_RISE_MS)));
+    if (now < strike) return mix(held, wound, MOVE(part(wind, EVENT_WIND_MS)));
+    if (now < at.hit) return mix(wound, struck, MOVE(part(strike, EVENT_STRIKE_MS)));
+    if (onPile) return mix(struck, onPile, DROP(part(leaving, EVENT_LANDS_MS - EVENT_STAY_MS)));
+    return { ...struck, alpha: 1 - part(leaving, EVENT_FADE_MS) };
+  };
 }
 
 /** The line of aim at `now`: how much of the way its tail and its tip have gone; null while there is none. */
