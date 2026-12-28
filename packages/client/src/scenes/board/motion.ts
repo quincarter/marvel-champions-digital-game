@@ -216,6 +216,8 @@ export class BoardMotion {
   /** The last command's events nothing else shows (`land`), and the villain phase's moves waiting for their beat. */
   #untold: ReadonlySet<GameEvent> = new Set();
   #waiting: readonly Extract<GameEvent, { type: "cardMoved" }>[] = [];
+  /** Every move that has waited this phase, for a second watch of it (`rewindMoves`). */
+  #waited: readonly Extract<GameEvent, { type: "cardMoved" }>[] = [];
   /** A command landed with the replay open and the rail has not spoken since: the table counts as behind. */
   #awaitingRail = false;
   /**
@@ -474,7 +476,7 @@ export class BoardMotion {
   reset(): void {
     this.#beats = [];
     this.#pendingMoves = [];
-    this.#waiting = [];
+    this.forgetWaitingMoves();
     this.#awaitingRail = false;
     this.#travels = [];
     this.#arriving.clear();
@@ -513,7 +515,7 @@ export class BoardMotion {
   seat(): void {
     this.#beats = [];
     this.#pendingMoves = [];
-    this.#waiting = [];
+    this.forgetWaitingMoves();
     this.#awaitingRail = false;
     this.#travels = [];
     this.#arriving.clear();
@@ -937,6 +939,12 @@ export class BoardMotion {
   /** The phase was closed: what still waited is already where it lies. */
   forgetWaitingMoves(): void {
     this.#waiting = [];
+    this.#waited = [];
+  }
+
+  /** Watch again: the phase's moves wait for their beats once more. Skipped out of (`again` false), none is left to. */
+  rewindMoves(again: boolean): void {
+    this.#waiting = again ? this.#waited : [];
   }
 
   /**
@@ -970,6 +978,7 @@ export class BoardMotion {
       if (event.type !== "cardMoved" || !behind || this.#untold.has(event)) now.push(event);
       else {
         this.#waiting = [...this.#waiting, event];
+        this.#waited = [...this.#waited, event];
         // Its hand slot is not held for a flight that is still to come.
         if (this.#arriving.delete(event.instanceId)) this.#wakeNow = true;
       }

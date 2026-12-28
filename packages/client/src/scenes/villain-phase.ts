@@ -1146,7 +1146,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     // The spotlights play again (on their own time, `#startSpotlight`); holds and flips do not stop it.
     this.#spotlit = new Set();
     this.#recapShownAt = null;
-    this.#boardScene()?.rewindVillainReplay();
+    this.#standDowns.forget();
+    this.#boardScene()?.rewindVillainReplay(true);
     this.#syncTiming();
     this.#draw();
   }
@@ -1160,7 +1161,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#revealTimer = null;
     this.#revealed = totalBeatsOf(this.#walkthrough);
     this.#movedTo = this.#revealed;
-    this.#boardScene()?.rewindVillainReplay();
+    this.#boardScene()?.rewindVillainReplay(false);
     this.#syncTiming();
     this.#draw();
   }

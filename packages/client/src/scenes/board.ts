@@ -7480,10 +7480,10 @@ export class BoardScene extends Phaser.Scene {
   }
 
   /** Watch again, or a Skip out of it: the next `setVillainReplay` puts its table down at once, with nothing moving. */
-  rewindVillainReplay(): void {
+  rewindVillainReplay(again: boolean): void {
     this.#villainMotion?.finish();
     this.#villainMotion?.awaitSpell(null);
-    this.#motion.forgetWaitingMoves();
+    this.#motion.rewindMoves(again);
     this.#motion.loose.endStep();
     this.#motion.tableChanges.rewind();
     this.#steps.forget();

@@ -242,6 +242,25 @@ describe("a move of the villain phase and the held table", () => {
     expect(draw(discard)).toBe(0);
   });
 
+  it("flies each move at its beat again on a second watch of the phase, and none after a Skip out of it", () => {
+    const hand = zones[0]!;
+    const { motion, draw } = held([
+      [attached, discard],
+      [discard, hand],
+    ]);
+    const watch = () => [attached, discard, hand, hand].map((at) => draw(at));
+    expect(watch()).toEqual([0, 1, 1, 0]);
+    motion.rewindMoves(true);
+    expect(watch()).toEqual([0, 1, 1, 0]);
+    motion.rewindMoves(true);
+    expect(draw(attached)).toBe(0);
+    motion.rewindMoves(false);
+    expect(draw("live")).toBe(0);
+    motion.forgetWaitingMoves();
+    motion.rewindMoves(true);
+    expect(watch()).toEqual([0, 0, 0, 0]);
+  });
+
   it("flies a card dealt as a boost and discarded in one command, from its enemy to the pile", () => {
     const { draw } = held([
       [encounterDeck, boost],
