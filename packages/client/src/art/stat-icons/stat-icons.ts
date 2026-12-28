@@ -66,6 +66,12 @@ export function setStatIcon(image: Phaser.GameObjects.Image, frame: StatIconFram
 export const burstIcon = (stat: "thw" | "sch" | "atk" | "def" | "rec"): StatIconFrame =>
   `burst/${stat === "sch" ? "THW" : (stat.toUpperCase() as "THW" | "ATK" | "DEF" | "REC")}`;
 
+/** What using a stat costs an ally, as the cards print it: one to three icons. Null for a cost they do not print so. */
+export const consequentialIcon = (value: number): StatIconFrame | null => {
+  const frame = `consequential/${value}`;
+  return frame in STAT_ICON_FRAMES ? (frame as StatIconFrame) : null;
+};
+
 /** The picture of a stat's number as the cards print it, its star in the same picture where there is one. */
 export function numberIcon(
   value: string,

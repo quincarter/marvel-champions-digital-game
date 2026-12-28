@@ -55,6 +55,9 @@ export const STAT_ICON_FRAMES = {
   "double/other-x2": [1136, 806, 124, 124],
   "double/pool-x2": [1276, 806, 124, 124],
   "double/protection-x2": [1416, 806, 124, 124],
+  "consequential/1": [16, 946, 65, 60],
+  "consequential/2": [97, 946, 113, 60],
+  "consequential/3": [226, 946, 161, 60],
 } as const satisfies Readonly<Record<string, readonly [number, number, number, number]>>;
 
 export type StatIconFrame = keyof typeof STAT_ICON_FRAMES;
