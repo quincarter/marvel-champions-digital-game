@@ -139,3 +139,65 @@ it("replays none of the picks in a resumed or reconnected game's past commands",
   changes.catchUp([...picked("a"), ...picked("b")], {} as GameState);
   expect([has(changes.chosen, "a"), has(changes.chosen, "b")]).toEqual([false, false]);
 });
+
+/** Draws one card picked into `owner`'s discard pile, `ms` in, and says where the card and the stamp were put. */
+function drawnTo(owner: string, seatViewRects: ReadonlyMap<string, unknown>, ms: number) {
+  const made: Record<string, unknown[][]>[] = [];
+  /** A container that remembers where it was put. */
+  const container = (x = 0, y = 0) => {
+    const calls: Record<string, unknown[][]> = { setPosition: [[x, y]] };
+    made.push(calls);
+    const self: unknown = new Proxy(
+      { active: true },
+      {
+        get: (on, key: string) =>
+          key in on ? on[key as "active"] : (...args: unknown[]) => ((calls[key] ??= []).push(args), self),
+      },
+    );
+    return self;
+  };
+  const scene = {
+    time: { now: 1, delayedCall: () => ({ remove: () => {} }) },
+    tweens: { addCounter: () => ({ remove: () => {} }) },
+    add: { graphics: thing, text: thing, container },
+  };
+  const motion = new ChosenDiscardMotion(scene as unknown as Phaser.Scene);
+  const events = picked("a").map((event) =>
+    event.type === "cardMoved" ? { ...event, to: { kind: "discard", playerId: owner } } : event,
+  );
+  motion.land(events as GameEvent[], new Set());
+  const at = (x: number, y: number) => ({ x, y, width: 100, height: 140 });
+  const view = {
+    layout: { looseCards: true, viewport: { x: 0, y: 0, width: 1440, height: 900 }, zones: { hand: at(600, 700) } },
+    frame: { hitRects: new Map(), pileRects: new Map([["discard:p1", at(1300, 600)]]), seatViewRects },
+    seat: "p1",
+    visible: true,
+    redraw: () => {},
+  } as unknown as TableChangeView;
+  motion.draw(view);
+  made.length = 0;
+  scene.time.now += ms;
+  motion.draw(view);
+  const [card, stamp] = made;
+  return {
+    card: card!.setVisible!.at(-1)![0] ? card!.setPosition!.at(-1) : null,
+    stamp: stamp!.setPosition![0],
+  };
+}
+
+it("flies a teammate's card to their place in the team column, not to your hand or your pile", () => {
+  const chip = new Map([["p2", { x: 20, y: 300, width: 60, height: 20 }]]);
+  const nearly = drawnTo("p2", chip, CHOSEN_DISCARD.pileAt - 1);
+  const [x, y] = nearly.card as number[];
+  // Its chip's middle is 50, 310: the frame before it lands it is all but there.
+  expect(Math.hypot(x! - 50, y! - 310)).toBeLessThan(20);
+  // The stamp is over the chip, kept a little in from the screen's edge.
+  expect((nearly.stamp as number[])[1]).toBe(310);
+});
+
+it("holds up a card with nowhere to fly, and stamps it there", () => {
+  const held = [720, 900 * 0.42];
+  const after = drawnTo("p2", new Map(), CHOSEN_DISCARD.pileAt + 100);
+  expect(after.card).toEqual(held);
+  expect(after.stamp).toEqual(held);
+});
