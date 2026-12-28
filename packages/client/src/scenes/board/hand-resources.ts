@@ -5,14 +5,14 @@ import type { StatIconFrame } from "../../art/stat-icons/frames.js";
 import { surface, typeRole } from "../../tokens.js";
 import { cssOf, textStyle } from "../../ui/theme.js";
 import type { HandCardView } from "../../view/board-model.js";
-import { handResourceTiles } from "../../view/hand-resources.js";
+import { handCardTiles } from "../../view/hand-resources.js";
 import type { Rect } from "../../view/layout.js";
 import type { BoardDrawContext } from "./context.js";
 import { statIconsHere } from "./printed-stats.js";
 
 /**
  * `paying`: what it makes toward the card being paid for, which has any doubling in it already; null outside a payment.
- * `face` is the whole card and `shown` the part of it in sight; `taken` are the tags already on it. Never dimmed with the
+ * `face` is the whole card and `shown` the part of it in sight; `taken` are the tags and chips already on it. Never dimmed with the
  * card: a resource card, which is never playable itself, is dimmed most of the time and is there for these.
  */
 export function drawHandResources(
@@ -25,17 +25,8 @@ export function drawHandResources(
 ): void {
   if (!statIconsHere(ctx)) return;
   const doublingFor = paying ? null : card.doublingFor;
-  // Under the printed cost and type, or right under the cost on a card shown low, else beside the cost.
-  const room: Rect = { ...shown, y: face.y + 2, height: shown.y + shown.height - face.y - 2 };
-  const cost: Rect = { x: face.x, y: face.y, width: face.width * 0.2, height: Math.max(20, face.height * 0.12) };
-  const plan = handResourceTiles(
-    paying ?? card.resourceIcons,
-    doublingFor !== null,
-    Math.min(face.width, face.height),
-    room,
-    face.y + face.height * 0.19,
-    card.cost === null ? taken : [...taken, cost],
-  );
+  const icons = paying ?? card.resourceIcons;
+  const plan = handCardTiles(icons, doublingFor !== null, card.cost !== null, face, shown, taken);
   if (!plan) return;
   const { scene } = ctx;
   const place = (frame: StatIconFrame, at: Rect): void => {

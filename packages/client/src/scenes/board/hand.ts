@@ -1211,7 +1211,7 @@ function drawHandCard(
       drawSidewaysTag(ctx, slot, tag, shown);
     } else ctx.frame.handTags.push(tagText);
   }
-  drawPriceChip(scene, inner, card, alpha);
+  const priceChip = drawPriceChip(scene, inner, card, alpha);
   // Clear of the screen's edge where the card's foot runs off it.
   const onScreen = shown ? Math.min(inner.height, shown.foot - inner.y) : inner.height;
   const covered = shown?.covered ?? 0;
@@ -1234,7 +1234,10 @@ function drawHandCard(
       source ? resourceIconList(source.pool) : null,
       inner,
       { x: left, y: inner.y, width: right - left, height: onScreen },
-      [...ctx.frame.handTags.slice(tagsBefore).map((text) => text.getBounds()), ...(countChip ? [countChip] : [])],
+      [
+        ...ctx.frame.handTags.slice(tagsBefore).map((text) => text.getBounds()),
+        ...[priceChip, countChip].filter((chip) => chip !== null),
+      ],
     );
   }
 
@@ -1354,9 +1357,9 @@ function drawTeamUpTag(ctx: BoardDrawContext, slot: Rect, card: HandCardView, ha
  * (PLAN.md Phase 4 accessibility, "never color alone"). `costSources` names the card responsible; the chip has
  * no room for it, so Inspect and the payment bar carry the name.
  */
-function drawPriceChip(scene: Phaser.Scene, inner: Rect, card: HandCardView, alpha: number): void {
+function drawPriceChip(scene: Phaser.Scene, inner: Rect, card: HandCardView, alpha: number): Rect | null {
   const { cost, currentCost } = card;
-  if (cost === null || currentCost === null || currentCost === cost) return;
+  if (cost === null || currentCost === null || currentCost === cost) return null;
 
   const chip: Rect = { x: inner.x, y: inner.y, width: Math.min(40, inner.width - 4), height: 18 };
   const ground = currentCost < cost ? signal.heal.hex : accent.heroRed.hex;
@@ -1371,6 +1374,7 @@ function drawPriceChip(scene: Phaser.Scene, inner: Rect, card: HandCardView, alp
     )
     .setOrigin(0.5);
   fitText(text, chip.width - 4, typeRole.statSmall.size);
+  return chip;
 }
 
 /**

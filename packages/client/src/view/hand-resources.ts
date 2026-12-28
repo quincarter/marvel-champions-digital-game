@@ -117,6 +117,32 @@ export function handResourceTiles(
   return null;
 }
 
+/**
+ * The tiles on the hand card at `face`, of which `shown` is in sight: under its printed cost and type, or right under
+ * the cost on a card shown low. Only where nothing fits there do they go beside the cost, over the card's name.
+ */
+export function handCardTiles(
+  icons: readonly ResourceIconType[],
+  doubles: boolean,
+  costs: boolean,
+  face: Rect,
+  shown: Rect,
+  taken: readonly Rect[],
+): HandResourceTiles | null {
+  const below = (top: number, clearOf: readonly Rect[]): HandResourceTiles | null =>
+    handResourceTiles(
+      icons,
+      doubles,
+      Math.min(face.width, face.height),
+      { ...shown, y: top, height: shown.y + shown.height - top },
+      face.y + face.height * 0.19,
+      clearOf,
+    );
+  if (!costs) return below(face.y + 2, taken);
+  const cost: Rect = { x: face.x, y: face.y, width: face.width * 0.2, height: Math.max(20, face.height * 0.12) };
+  return below(cost.y + cost.height, taken) ?? below(face.y + 2, [...taken, cost]);
+}
+
 /** The first free place down the left from `from`, then at the top, or else beside what is in the way. */
 function freeSpot(
   room: Rect,

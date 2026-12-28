@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { POOL_CARDS, POOL_DEPS } from "../content/pool.js";
-import { doublingOf, handResourceTiles } from "./hand-resources.js";
+import { doublingOf, handCardTiles, handResourceTiles } from "./hand-resources.js";
 
 const doubling = (id: string, made = 1) => {
   const card = POOL_CARDS.find((candidate) => candidate.id === id);
@@ -85,13 +85,32 @@ describe("the tiles down a hand card", () => {
     const tagged = handResourceTiles(["wild"], true, 80, strip, 40, [{ x: 10, y: 40, width: 18, height: 120 }])!;
     expect([tagged.tiles.length, tagged.doubling]).toEqual([1, null]);
   });
+});
 
-  it("goes beside the cost where a sideways tag leaves no room under it", () => {
-    const strip = { x: 0, y: 2, width: 34, height: 70 };
-    const cost = { x: 0, y: 0, width: 10, height: 20 };
-    const tag = { x: 0, y: 25, width: 27, height: 40 };
-    const [tile] = handResourceTiles(["energy"], false, 50, strip, 14, [tag, cost])!.tiles;
-    expect(tile!.at.x).toBeGreaterThanOrEqual(10);
-    expect(tile!.at.y + tile!.at.height).toBeLessThanOrEqual(25);
+describe("where the tiles go on a hand card", () => {
+  const face = { x: 0, y: 0, width: 50, height: 70 };
+  const shown = { ...face, width: 48 };
+  const sideways = { x: 0, y: 25, width: 27, height: 45 };
+  const at = (costs: boolean, strip: typeof face, taken: (typeof face)[]) =>
+    handCardTiles(["energy"], false, costs, face, strip, taken)?.tiles[0]!.at;
+
+  it("is under the cost while anything fits there, beside a sideways tag too", () => {
+    expect(at(true, shown, [])!.y).toBeGreaterThanOrEqual(20);
+    expect(at(true, shown, [sideways])).toMatchObject({ x: 28, y: 20 });
+  });
+
+  it("is beside the cost where a sideways tag leaves no room under it", () => {
+    const tile = at(true, { ...face, width: 34 }, [sideways])!;
+    expect(tile.x).toBeGreaterThanOrEqual(10);
+    expect(tile.y + tile.height).toBeLessThanOrEqual(sideways.y);
+  });
+
+  it("is never over a changed price, even where that leaves no place at all", () => {
+    const price = { x: 0, y: 0, width: 30, height: 18 };
+    expect(at(true, { ...face, width: 34 }, [sideways, price])).toBeUndefined();
+  });
+
+  it("has the top free on a card that prints no cost", () => {
+    expect(at(false, { ...face, width: 34 }, [sideways])).toMatchObject({ x: 0, y: 2 });
   });
 });
