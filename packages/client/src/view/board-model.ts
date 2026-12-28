@@ -169,13 +169,17 @@ export function profileStatTiles(
   max: number | undefined,
   /** The stats the face that is up prints a star beside (`statStarsOf`). */
   stars: readonly StatStar[] = [],
+  /** What the face that is up prints for a stat (`StatTile.printed`). */
+  printedText: (stat: "thw" | "atk" | "def" | "rec" | "sch") => string | undefined = () => undefined,
 ): readonly StatTile[] {
   const tiles: StatTile[] = rows.map((stat) => {
+    const text = printedText(stat);
     const dashed = (stat === "atk" || stat === "thw" || stat === "sch") && profile.missing.includes(stat);
     return {
       label: stat.toUpperCase() as StatTile["label"],
       value: dashed ? "—" : String(profile[stat]),
       bonus: dashed || !printed ? 0 : profile[stat] - printed[stat],
+      ...(text === undefined ? {} : { printed: text }),
       ...(stars.includes(stat) ? { star: true } : {}),
     };
   });
@@ -2006,12 +2010,9 @@ function statTiles(
       : profile.kind === "ally"
         ? ["thw", "atk"]
         : ["atk", "sch"];
-  const tiles = profileStatTiles(profile, printed, rows, current, max, statStarsOf(state, id));
-  if (!printed) return tiles;
-  return tiles.map((tile, index) => {
-    const stat = rows[index];
-    return stat ? { ...tile, printed: printedStatText(state, id, printed, stat) } : tile;
-  });
+  return profileStatTiles(profile, printed, rows, current, max, statStarsOf(state, id), (stat) =>
+    printed ? printedStatText(state, id, printed, stat) : undefined,
+  );
 }
 
 /** A stat as its card prints it. `printedProfile` reads an "X" as the 0 it starts from, so the card itself is asked. */

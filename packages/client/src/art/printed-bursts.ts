@@ -2,103 +2,87 @@
 import type Phaser from "phaser";
 import {
   findPrintedBursts,
-  READ_BOX,
-  READ_HEIGHT,
-  READ_WIDTH,
+  readBurstPixels,
   type BurstStat,
   type PrintedBurst,
-  type ReadPixels,
   type StatCardKind,
 } from "../view/printed-burst.js";
 
 /** Each stat's burst on one scan. */
-type Found = Partial<Record<BurstStat, PrintedBurst | null>>;
+export type FoundBursts = Partial<Record<BurstStat, PrintedBurst | null>>;
 
 /** By texture, so a scan that is dropped and decoded again (new corners, another language) is read again. */
-const known = new WeakMap<Phaser.Textures.Texture, Map<StatCardKind, Found | null>>();
+const known = new WeakMap<Phaser.Textures.Texture, Map<StatCardKind, FoundBursts | null>>();
 
 /** The last answer for a scan by its name, whichever copy it came from: a sharper copy prints them in the same places. */
-const lastRead = new Map<string, Found>();
+const lastRead = new Map<string, FoundBursts>();
 const nameOf = (texture: Phaser.Textures.Texture, kind: StatCardKind): string =>
   `${kind} ${texture.key.replace(/#full$/, "")}`;
 
 let reader: CanvasRenderingContext2D | null = null;
 
-function readPixels(source: CanvasImageSource & { width: number; height: number }): ReadPixels | null {
-  if (!reader) {
-    if (typeof document === "undefined") return null;
-    const canvas = document.createElement("canvas");
-    canvas.width = READ_BOX.width;
-    canvas.height = READ_BOX.height;
-    reader = canvas.getContext("2d", { willReadFrequently: true });
-  }
-  if (!reader || source.width === 0 || source.height === 0) return null;
-  const acrossPx = source.width / READ_WIDTH;
-  const downPx = source.height / READ_HEIGHT;
-  reader.imageSmoothingQuality = "high";
-  reader.clearRect(0, 0, READ_BOX.width, READ_BOX.height);
-  reader.drawImage(
-    source,
-    READ_BOX.x * acrossPx,
-    READ_BOX.y * downPx,
-    READ_BOX.width * acrossPx,
-    READ_BOX.height * downPx,
-    0,
-    0,
-    READ_BOX.width,
-    READ_BOX.height,
-  );
-  try {
-    return reader.getImageData(0, 0, READ_BOX.width, READ_BOX.height).data;
-  } catch {
-    // A picture from another site may be drawn but not read.
-    reader = null;
-    return null;
-  }
+/** Reads a scan here, where no worker can. */
+function readHere(source: HTMLCanvasElement, kind: StatCardKind): FoundBursts {
+  reader ??=
+    typeof document === "undefined"
+      ? null
+      : document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  const pixels = reader && readBurstPixels(reader, source);
+  // A picture from another site may be drawn but not read, and its canvas is of no more use.
+  if (!pixels) reader = null;
+  return pixels ? findPrintedBursts(pixels, kind) : {};
 }
 
 interface Asked {
   readonly kind: StatCardKind;
-  readonly pixels: ReadPixels;
-  readonly kinds: Map<StatCardKind, Found | null>;
+  readonly source: HTMLCanvasElement;
+  readonly kinds: Map<StatCardKind, FoundBursts | null>;
   readonly name: string;
 }
 
-/** Sent to the worker: `id` comes back with what was found. */
+/** Sent to the worker: `id` comes back with what was found, or null when it could not read the picture. */
 export interface BurstRequest {
   readonly id: number;
   readonly kind: StatCardKind;
-  readonly pixels: ReadPixels;
+  readonly scan: ImageBitmap;
 }
 export interface BurstReply {
   readonly id: number;
-  readonly found: Found;
+  readonly found: FoundBursts | null;
 }
 
-/** The search is a few milliseconds a card, so it is done off the main thread, or here where there is no worker. */
+/** Reading a scan's pixels back and searching them both take milliseconds, so a worker does it where there is one. */
 let worker: Worker | null | undefined;
 let nextId = 1;
 const asked = new Map<number, Asked>();
-/** Called once when every scan asked about is answered, so a table of new cards is drawn again once. */
+/** Called once when every scan asked about is answered, and only if one reads differently from what was drawn. */
 let whenRead: (() => void) | null = null;
+let differs = false;
 
-function answer(id: number, found: Found | null): void {
+function answer(id: number, found: FoundBursts | null): void {
   const ask = asked.get(id);
   if (!ask) return;
   asked.delete(id);
-  const read = found ?? findPrintedBursts(ask.pixels, ask.kind);
+  const read = found ?? readHere(ask.source, ask.kind);
   ask.kinds.set(ask.kind, read);
+  differs ||= JSON.stringify(lastRead.get(ask.name)) !== JSON.stringify(read);
   lastRead.set(ask.name, read);
   if (asked.size > 0) return;
-  const ready = whenRead;
+  const ready = differs ? whenRead : null;
   whenRead = null;
+  differs = false;
   ready?.();
 }
 
 function burstWorker(): Worker | null {
   if (worker !== undefined) return worker;
   worker = null;
-  if (typeof Worker === "undefined") return null;
+  if (
+    typeof Worker === "undefined" ||
+    typeof OffscreenCanvas === "undefined" ||
+    typeof createImageBitmap === "undefined"
+  )
+    return null;
   try {
     const made = new Worker(new URL("../workers/printed-bursts.worker.ts", import.meta.url), {
       type: "module",
@@ -126,18 +110,18 @@ export function printedBurstsOf(
   texture: Phaser.Textures.Texture,
   kind: StatCardKind,
   onRead: () => void,
-): Found | null {
-  const kinds = known.get(texture) ?? new Map<StatCardKind, Found | null>();
+): FoundBursts | null {
+  const kinds = known.get(texture) ?? new Map<StatCardKind, FoundBursts | null>();
   known.set(texture, kinds);
   const before = kinds.get(kind);
   if (before !== undefined) {
     if (before === null) whenRead = onRead;
     return before ?? lastRead.get(nameOf(texture, kind)) ?? null;
   }
-  const pixels = readPixels(texture.getSourceImage() as HTMLCanvasElement);
-  const reader = pixels && burstWorker();
-  if (!pixels || !reader) {
-    const found = pixels ? findPrintedBursts(pixels, kind) : {};
+  const source = texture.getSourceImage() as HTMLCanvasElement;
+  const reading = burstWorker();
+  if (!reading || !source.width) {
+    const found = source.width ? readHere(source, kind) : {};
     kinds.set(kind, found);
     return found;
   }
@@ -145,7 +129,11 @@ export function printedBurstsOf(
   whenRead = onRead;
   const id = nextId++;
   const name = nameOf(texture, kind);
-  asked.set(id, { kind, pixels, kinds, name });
-  reader.postMessage({ id, kind, pixels } satisfies BurstRequest);
+  asked.set(id, { kind, source, kinds, name });
+  createImageBitmap(source).then(
+    // The worker may have broken meanwhile: then this one has been answered already.
+    (scan) => (asked.has(id) ? reading.postMessage({ id, kind, scan } satisfies BurstRequest, [scan]) : scan.close()),
+    () => answer(id, null),
+  );
   return lastRead.get(name) ?? null;
 }

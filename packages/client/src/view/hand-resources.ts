@@ -4,7 +4,7 @@
  * Plain numbers and rectangles; `scenes/board/hand-resources.ts` draws them.
  */
 import type { AnyCard, ResourceIconType } from "@mc/content";
-import type { EngineDeps } from "@mc/engine";
+import type { EngineDeps, ValueSpec } from "@mc/engine";
 import type { Rect } from "./layout.js";
 
 const ASPECTS = ["aggression", "basic", "justice", "leadership", "protection"] as const;
@@ -27,10 +27,17 @@ export function doublingOf(card: AnyCard, made: number, deps: EngineDeps): Doubl
       return ASPECTS.find((aspect) => aspect === doubles.whilePayingFor.aspect) ?? "other";
     }
     // Its own state decides, so what it makes now already says whether it doubles.
-    if (doubles.factor === undefined || made > printedResources(card)) continue;
+    if (!canDouble(doubles.factor) || made > printedResources(card)) continue;
     return "aspect" in card && card.aspect === "pool" ? "pool" : "other";
   }
   return null;
+}
+
+/** Whether a factor is 2, or is while some condition holds: anything else is not a "x2". */
+function canDouble(factor: number | ValueSpec | undefined): boolean {
+  if (typeof factor !== "object") return factor === 2;
+  if (factor.kind === "conditional") return canDouble(factor.then) || canDouble(factor.else);
+  return factor.kind === "const" && factor.value === 2;
 }
 
 /** How many icons the card prints for spending it. */
@@ -76,23 +83,25 @@ export function handResourceTiles(
   if (icons.length === 0) return null;
   const each = icons.map((icon) => ({ icon, count: 1 }));
   const grouped = [...new Set(icons)].map((icon) => ({ icon, count: icons.filter((other) => other === icon).length }));
-  // Down the side, else along the top, else one tile for each kind with its count beside it.
+  // Down the side with what it can double to, else without, else along the top, else one tile for each kind with its
+  // count beside it: what the card makes now is never given up for what it could make.
   const shapes = [
-    { stack: each, across: 0, down: STACKED },
-    ...(each.length > 1 && !doubles ? [{ stack: each, across: STACKED, down: 0 }] : []),
-    ...(grouped.length < each.length && !doubles ? [{ stack: grouped, across: 0, down: STACKED }] : []),
+    ...(doubles ? [{ stack: each, across: 0, down: STACKED, doubled: true }] : []),
+    { stack: each, across: 0, down: STACKED, doubled: false },
+    ...(each.length > 1 ? [{ stack: each, across: STACKED, down: 0, doubled: false }] : []),
+    ...(grouped.length < each.length ? [{ stack: grouped, across: 0, down: STACKED, doubled: false }] : []),
   ];
-  for (const { stack, across, down } of shapes)
+  for (const { stack, across, down, doubled } of shapes)
     for (const share of SIDES) {
       const side = Math.max(LEAST_SIDE, Math.min(MOST_SIDE, cardWidth * share));
       const more = stack.length - 1;
-      const beside = doubles ? BEHIND.x : stack.some(({ count }) => count > 1) ? 1 : 0;
+      const beside = doubled ? BEHIND.x : stack.some(({ count }) => count > 1) ? 1 : 0;
       const spot = freeSpot(
         room,
         from,
         taken,
         side * (1 + more * across + beside),
-        side * (1 + more * down + (doubles ? BEHIND.y : 0)),
+        side * (1 + more * down + (doubled ? BEHIND.y : 0)),
       );
       if (!spot) continue;
       return {
@@ -100,7 +109,7 @@ export function handResourceTiles(
           ...tile,
           at: { x: spot.x + index * side * across, y: spot.y + index * side * down, width: side, height: side },
         })),
-        doubling: doubles
+        doubling: doubled
           ? { x: spot.x + side * BEHIND.x, y: spot.y + side * BEHIND.y, width: side, height: side }
           : null,
       };

@@ -66,13 +66,37 @@ export const READ_BOX = { x: 0, y: 36, width: 88, height: 250 } as const;
 /** RGBA pixels of `READ_BOX`, off a card drawn at `READ_WIDTH` by `READ_HEIGHT`. */
 export type ReadPixels = ArrayLike<number>;
 
+/** What of a canvas's context the reading needs, the page's or a worker's. */
+type Reader = Pick<CanvasRenderingContext2D, "imageSmoothingQuality" | "clearRect" | "drawImage" | "getImageData"> & {
+  readonly canvas: { width: number; height: number };
+};
+
+/** `READ_BOX` of a scan of any size, or null when the browser does not let its pixels be read. */
+export function readBurstPixels(
+  reader: Reader,
+  scan: CanvasImageSource & { readonly width: number; readonly height: number },
+): ReadPixels | null {
+  const { x, y, width, height } = READ_BOX;
+  if (reader.canvas.width !== width || reader.canvas.height !== height) Object.assign(reader.canvas, { width, height });
+  const across = scan.width / READ_WIDTH;
+  const down = scan.height / READ_HEIGHT;
+  reader.imageSmoothingQuality = "high";
+  reader.clearRect(0, 0, width, height);
+  reader.drawImage(scan, x * across, y * down, width * across, height * down, 0, 0, width, height);
+  try {
+    return reader.getImageData(0, 0, width, height).data;
+  } catch {
+    return null;
+  }
+}
+
 /** How far from the usual place a burst is looked for, in read pixels. */
 const REACH = 12;
 /**
- * This much of the outline found is a printed burst: art that only looks like one, on the 270 cards tried that print
- * none, comes to 0.65 or less.
+ * This much of the outline found is a printed burst. `scripts/printed-bursts-check.mjs` measures it on every scan: how
+ * many printed ones are missed, and how close the art of cards that print none comes to it.
  */
-const LEAST_FOUND = 0.68;
+export const LEAST_FOUND = 0.68;
 /** What is enough beside a burst found so, and how far apart the two may be off, in read pixels. */
 const LEAST_BESIDE = 0.5;
 const SAME_CROP = 3;
@@ -214,6 +238,20 @@ function bestMatch(pixels: ReadPixels, stat: BurstStat, left: number, top: numbe
   return best;
 }
 
+const lookAt = (pixels: ReadPixels, kind: StatCardKind) =>
+  burstStatsOf(kind).map((stat) => {
+    const usual = USUAL[kind][stat]!;
+    const width = usual.width * READ_WIDTH;
+    const scale = width / BURST_BOX.width;
+    const left = usual.x * READ_WIDTH - width / 2;
+    const top = usual.top * READ_HEIGHT;
+    return { stat, usual, left, top, scale, match: bestMatch(pixels, stat, left, top, scale) };
+  });
+
+/** How much of an outline the likeliest burst of this kind has, for measuring `LEAST_FOUND`. */
+export const surestMatch = (pixels: ReadPixels, kind: StatCardKind): number =>
+  Math.max(...lookAt(pixels, kind).map(({ match }) => match.found));
+
 /**
  * Where a card of this kind prints each of its stats' bursts; null for one it does not print near the usual place. One
  * burst found clearly says how the scan is cropped, so a paler one is believed when it is off by the same.
@@ -222,14 +260,7 @@ export function findPrintedBursts(
   pixels: ReadPixels,
   kind: StatCardKind,
 ): Partial<Record<BurstStat, PrintedBurst | null>> {
-  const looked = burstStatsOf(kind).map((stat) => {
-    const usual = USUAL[kind][stat]!;
-    const width = usual.width * READ_WIDTH;
-    const scale = width / BURST_BOX.width;
-    const left = usual.x * READ_WIDTH - width / 2;
-    const top = usual.top * READ_HEIGHT;
-    return { stat, usual, left, top, scale, match: bestMatch(pixels, stat, left, top, scale) };
-  });
+  const looked = lookAt(pixels, kind);
   const surest = looked.reduce((a, b) => (b.match.found > a.match.found ? b : a)).match;
   const isPrinted = ({ dx, dy, found }: Match): boolean =>
     found >= LEAST_FOUND ||

@@ -14,8 +14,8 @@ const sharp = createRequire(path.join(root, "package.json"))("sharp");
 const home = path.join(root, "src/art/stat-icons");
 
 const SHEET = { width: 2048, height: 1024 };
-/** Clear pixels round each picture, so a scaled one never picks up its neighbour. */
-const GAP = 4;
+/** Clear pixels round each picture, so one drawn at an eighth of this size still picks up nothing of its neighbour. */
+const GAP = 16;
 /** Drawn no larger than this on a 4K screen; the SVGs hold 292x211 and 256x256. */
 const BURST = { width: 196, height: 142 };
 const TILE = { width: 124, height: 124 };

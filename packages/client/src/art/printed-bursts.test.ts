@@ -24,6 +24,9 @@ const FOUND = { x: 0.1, top: 0.3, width: 0.2, bright: false };
 const scan = (key: string) =>
   ({ key, getSourceImage: () => ({ width: 300, height: 420 }) }) as unknown as Phaser.Textures.Texture;
 
+/** The scans are copied for the worker, which takes a moment. */
+const sent = () => new Promise((resolve) => setTimeout(resolve));
+
 /** The module keeps its worker and what it has read, so each test starts with a new one. */
 const load = async () => (await import("./printed-bursts.js")).printedBurstsOf;
 
@@ -31,9 +34,12 @@ beforeEach(() => {
   vi.resetModules();
   FakeWorker.made = [];
   vi.stubGlobal("Worker", FakeWorker);
+  vi.stubGlobal("OffscreenCanvas", class {});
+  vi.stubGlobal("createImageBitmap", async () => ({ close: () => {} }));
   vi.stubGlobal("document", {
     createElement: () => ({
       getContext: () => ({
+        canvas: { width: 0, height: 0 },
         clearRect: () => {},
         drawImage: () => {},
         getImageData: (_x: number, _y: number, width: number, height: number) => ({
@@ -55,6 +61,7 @@ describe("reading scans for their printed bursts", () => {
       null,
       null,
     ]);
+    await sent();
     const [worker] = FakeWorker.made;
     expect(worker!.asked).toHaveLength(2);
     worker!.answer(0);
@@ -68,9 +75,15 @@ describe("reading scans for their printed bursts", () => {
   it("keeps the places while a sharper copy of the same scan is read", async () => {
     const read = await load();
     read(scan("rhino"), "enemy", () => {});
+    await sent();
     FakeWorker.made[0]!.answer(0);
-    expect(read(scan("rhino#full"), "enemy", () => {})).toEqual({ ATK: FOUND });
+    const redraw = vi.fn();
+    expect(read(scan("rhino#full"), "enemy", redraw)).toEqual({ ATK: FOUND });
+    await sent();
     expect(FakeWorker.made[0]!.asked).toHaveLength(2);
+    // It reads the same, so nothing on the table changes.
+    FakeWorker.made[0]!.answer(1);
+    expect(redraw).not.toHaveBeenCalled();
   });
 
   it("reads them itself when the worker breaks, and from then on", async () => {

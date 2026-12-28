@@ -26,7 +26,7 @@ const UNDER_DIMMED = 0x5b4a58;
 
 /** Whether the icons can be drawn on this table. The first ask loads them, and the table is drawn again once they are in. */
 export const statIconsHere = (ctx: BoardDrawContext): boolean =>
-  ctx.looseCards && statIconsReady(ctx.scene, () => ctx.art.redrawAll());
+  ctx.looseCards && statIconsReady(ctx.scene, () => ctx.art.noteArrival());
 
 /** Where the scan at `card` prints this panel's stats, or null when it needs badges instead. */
 export function printedStatsOn(
@@ -38,7 +38,7 @@ export function printedStatsOn(
 ): readonly PrintedStatSpot[] | null {
   const kind = statIconsHere(ctx) ? printedKindOf(panel) : null;
   if (!kind) return null;
-  const found = printedBurstsOf(scan.texture, kind, () => ctx.art.redrawAll());
+  const found = printedBurstsOf(scan.texture, kind, () => ctx.art.noteArrival());
   const labels = panel.stats.flatMap(({ label }): StatLabel[] => (label === "HP" ? [] : [label]));
   // Still being read: a card with nothing changed shows its own numbers meanwhile, so no badge flashes up on it.
   if (!found) return saysItAll(panel) ? [] : null;
@@ -65,7 +65,9 @@ export function drawPrintedStats(
       };
       const inlay = `inlay${bright ? "-bright" : ""}/${shape}` as StatIconFrame;
       // The printed number would show through a dimmed picture, so a dimmed one lies on its own shape in a plain tone.
-      if (dim < 1) place(inlay, burst).setTint(UNDER_DIMMED).setTintMode(Phaser.TintModes.FILL);
+      // The Canvas renderer has no tints: there the printed number does show through.
+      if (dim < 1 && scene.sys.renderer.type === Phaser.WEBGL)
+        place(inlay, burst).setTint(UNDER_DIMMED).setTintMode(Phaser.TintModes.FILL);
       place(inlay, burst).setAlpha(dim);
       place(numberIcon(tile.value, tile.star ?? false)!.frame, spot.number).setAlpha(dim);
       const change = changeOf(tile);

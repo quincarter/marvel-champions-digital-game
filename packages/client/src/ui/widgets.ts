@@ -1968,12 +1968,7 @@ export class McStatBadge {
 
   /** The printed burst standing on the ribbon, as wide as the drawn one, and the number in it. */
   #drawPictures(number: StatIconFrame | null, stat: StatKey, size: number, alpha: number): void {
-    if (!this.#options.pictured) {
-      this.#pictures?.burst.destroy();
-      this.#pictures?.number.destroy();
-      this.#pictures = null;
-      return;
-    }
+    if (!this.#options.pictured) return;
     const burst = burstIcon(stat);
     if (!this.#pictures) {
       const { scene } = this.container;

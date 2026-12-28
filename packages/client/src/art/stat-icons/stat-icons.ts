@@ -11,6 +11,25 @@ const TEXTURE = "stat-icons";
 
 const loading = new WeakSet<Phaser.Textures.TextureManager>();
 
+/**
+ * Adds a texture that keeps halved copies of itself. The icons are drawn at an eighth of their size on an ordinary
+ * screen, where reading the full picture skips most of its pixels and breaks up the outlines.
+ */
+function withMipmaps<T>(
+  renderer: Phaser.Renderer.WebGL.WebGLRenderer | Phaser.Renderer.Canvas.CanvasRenderer,
+  add: () => T,
+): T {
+  if (!("mipmapFilter" in renderer)) return add();
+  // The game's own setting stays off: card scans are baked to the size they are drawn at.
+  const before = renderer.mipmapFilter;
+  renderer.mipmapFilter = renderer.gl.LINEAR_MIPMAP_LINEAR;
+  try {
+    return add();
+  } finally {
+    renderer.mipmapFilter = before;
+  }
+}
+
 /** Whether the sheet can be drawn now. Starts loading it when not, and calls `onReady` once it can. */
 export function statIconsReady(scene: Phaser.Scene, onReady: () => void): boolean {
   const { textures } = scene;
@@ -21,7 +40,7 @@ export function statIconsReady(scene: Phaser.Scene, onReady: () => void): boolea
   image.onload = () => {
     // The game may be gone by the time it decodes (a hot reload).
     if (!textures.game || textures.exists(TEXTURE)) return;
-    const texture = textures.addImage(TEXTURE, image);
+    const texture = withMipmaps(scene.sys.renderer, () => textures.addImage(TEXTURE, image));
     if (!texture) return;
     for (const [name, [x, y, width, height]] of Object.entries(STAT_ICON_FRAMES))
       texture.add(name, 0, x, y, width, height);

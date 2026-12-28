@@ -1194,9 +1194,13 @@ function drawHandCard(
   drawPriceChip(scene, inner, card, alpha);
   // Clear of the screen's edge where the card's foot runs off it.
   const onScreen = shown ? Math.min(inner.height, shown.foot - inner.y) : inner.height;
+  const covered = shown?.covered ?? 0;
+  // The part of the picture in sight; a neighbour in a fan leans over its edge by a pixel or two.
+  const right = seen < slot.width ? slot.x + seen - 2 : inner.x + inner.width;
+  const left = covered > 0 ? slot.x + covered : inner.x;
   const countChip = drawCountChip(
     scene,
-    { ...inner, width: Math.min(inner.width, seen), height: onScreen },
+    { ...inner, width: Math.min(inner.width, right - inner.x), height: onScreen },
     card,
     alpha,
   );
@@ -1204,13 +1208,12 @@ function drawHandCard(
   // What it is worth to spend: not on the card being paid for, nor on one that cannot pay (in payment, or not in hand).
   // A card drawn without its scan has its own pips.
   if (drawn && !subject && (source || (!payment && card.from === null))) {
-    const covered = shown?.covered ?? 0;
     drawHandResources(
       ctx,
       card,
       source ? resourceIconList(source.pool) : null,
       inner,
-      { x: inner.x + covered, y: inner.y, width: Math.min(inner.width, seen) - covered, height: onScreen },
+      { x: left, y: inner.y, width: right - left, height: onScreen },
       [...ctx.frame.handTags.slice(tagsBefore).map((text) => text.getBounds()), ...(countChip ? [countChip] : [])],
     );
   }

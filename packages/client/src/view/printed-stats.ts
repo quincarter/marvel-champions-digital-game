@@ -148,8 +148,13 @@ export function printedStatSpots(
       height: side,
     };
     const damageCovered = kind === "ally" && icons.y + side > room.bottom;
-    const beside = Math.min(chip.y + 9, room.bottom - side);
-    const damage = damageCovered ? { ...icons, x: chip.x, y: beside } : icons;
+    // Under the "+1", or right of it where the foot leaves no room under it.
+    const under = chip.y + 9;
+    const damage = !damageCovered
+      ? icons
+      : under + side <= room.bottom
+        ? { ...icons, x: chip.x, y: under }
+        : { ...icons, x: chip.x + chip.width + 1, y: room.bottom - side };
     if (burst.width < LEAST_BURST || burst.y < room.top || burst.y + burst.height > room.bottom) return null;
     spots.push({ stat, burst, number, chip, damage, damageCovered, bright: at.bright });
   }

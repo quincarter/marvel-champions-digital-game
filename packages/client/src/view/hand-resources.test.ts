@@ -76,4 +76,13 @@ describe("the tiles down a hand card", () => {
     expect(handResourceTiles(["wild"], false, 80, { ...room, height: 10 }, 40, [])).toBeNull();
     expect(handResourceTiles([], false, 80, room, 40, [])).toBeNull();
   });
+
+  it("gives up what it could double to, never what it makes, where the two do not fit", () => {
+    const narrow = handResourceTiles(["wild"], true, 80, { ...room, width: 20 }, 40, [])!;
+    expect([narrow.tiles.length, narrow.doubling]).toEqual([1, null]);
+    const strip = { ...room, width: 36 };
+    expect(handResourceTiles(["wild"], true, 80, strip, 40, [])!.doubling).not.toBeNull();
+    const tagged = handResourceTiles(["wild"], true, 80, strip, 40, [{ x: 10, y: 40, width: 18, height: 120 }])!;
+    expect([tagged.tiles.length, tagged.doubling]).toEqual([1, null]);
+  });
 });

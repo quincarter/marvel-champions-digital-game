@@ -36,6 +36,18 @@ describe("where a changed stat goes on its card", () => {
     expect(thwart!.damageCovered).toBe(false);
   });
 
+  it("moves an ally's damage off its covered icons, under the change or beside it, never over it", () => {
+    const small = { x: 0, y: 0, width: 95, height: 133 };
+    const attack = (bottom: number) => printedStatSpots(small, "ally", ["ATK"], ALLY, { top: 0, bottom })![0]!;
+    const burstFoot = attack(133).burst.y + attack(133).burst.height;
+    for (const bottom of [burstFoot, burstFoot + 3, burstFoot + 8]) {
+      const { chip, damage, damageCovered } = attack(bottom);
+      expect(damageCovered).toBe(true);
+      expect(damage.y + damage.height).toBeLessThanOrEqual(bottom);
+      expect(damage.y >= chip.y + 7 || damage.x >= chip.x + chip.width).toBe(true);
+    }
+  });
+
   it("leaves the whole card to its badges when one stat cannot be read on it", () => {
     const spots = (found: typeof ALLY, room = OPEN, card = CARD) =>
       printedStatSpots(card, "ally", ["THW", "ATK"], found, room);
