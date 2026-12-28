@@ -112,6 +112,54 @@ async function askAmongDrones(
   return tap;
 }
 
+/** Each drone with the hero it is engaged with, in seat order. */
+const dronesOf = (page: Page) =>
+  gameFacts<{ id: string; hero: string }[]>(
+    page,
+    `(s) => s.game.players.flatMap((seat) => Object.entries(s.game.instances)
+      .filter(([, card]) => card.engagedWith === seat.playerId)
+      .map(([id]) => ({ id, hero: s.game.cardPool[seat.identity.cardId].name })))`,
+  );
+
+/** Plays on to Captain Marvel's turn and has Nick Fury ask, as he enters play, who takes his 4 damage. */
+const askWithNickFury = (page: Page) =>
+  page.evaluate(async () => {
+    type Action = { kind: string; instanceId?: string };
+    type Actions =
+      | { kind: "turn"; legal: { action: Action; example: unknown }[] }
+      | { kind: "choice"; choice: { prompt: { kind: string }; options: { optionId: string; label?: string }[] } };
+    const { appSession } = (await import("/src/session.ts" as string)) as {
+      appSession: () => {
+        store: {
+          state: {
+            legal: { actions: Actions };
+            game: { instances: Record<string, { cardId: string }>; cardPool: Record<string, { name: string }> };
+          };
+          dispatch(command: unknown): Promise<unknown>;
+          resolveChoice(ids: string[]): Promise<unknown>;
+        };
+      };
+    };
+    const { store } = appSession();
+    for (let step = 0; step < 20; step++) {
+      const { actions } = store.state.legal;
+      if (actions.kind === "choice") {
+        if (actions.choice.prompt.kind === "chooseTarget") return;
+        const harm =
+          actions.choice.options.find((option) => /damage/i.test(option.label ?? "")) ?? actions.choice.options[0]!;
+        await store.resolveChoice([harm.optionId]);
+        continue;
+      }
+      const { game } = store.state;
+      const fury = actions.legal.find(({ action }) => {
+        const card = action.kind === "playCard" && action.instanceId ? game.instances[action.instanceId] : undefined;
+        return card !== undefined && game.cardPool[card.cardId]?.name === "Nick Fury";
+      });
+      await store.dispatch((fury ?? actions.legal.find(({ action }) => action.kind === "endTurn")!).example);
+    }
+    throw new Error("Nick Fury never asked");
+  });
+
 test("a target half out of view comes in at the first press, with its outcome, and is picked at the next", async ({
   page,
 }) => {
@@ -143,12 +191,7 @@ test("targets that look alike are each read at one press and picked at the next,
   test.setTimeout(180_000);
   const size = { width: 667, height: 375 };
   const tap = await askAmongDrones(page, size);
-  const minions = await gameFacts<{ id: string; hero: string }[]>(
-    page,
-    `(s) => s.game.players.flatMap((seat) => Object.entries(s.game.instances)
-      .filter(([, card]) => card.engagedWith === seat.playerId)
-      .map(([id]) => ({ id, hero: s.game.cardPool[seat.identity.cardId].name })))`,
-  );
+  const minions = await dronesOf(page);
   expect(minions.length).toBe(4);
   const started = await version(page);
   for (const { id, hero } of [minions[1]!, minions[3]!]) {
@@ -156,6 +199,13 @@ test("targets that look alike are each read at one press and picked at the next,
     await expect.poll(() => words(page)).toContain(`Engaged with ${hero}`);
     expect(await version(page), "nothing picked yet").toBe(started);
   }
+  // Asked the same again, the one read last time is only read once more.
+  await tap((await focusRect(page, "cancel"))!);
+  await tap((await focusRect(page, "basic:attack"))!);
+  await expect.poll(() => words(page)).toContain("Some look alike");
+  await tap(await cardRect(page, minions[3]!.id));
+  await expect.poll(() => words(page)).toContain(`Engaged with ${minions[3]!.hero}`);
+  expect(await version(page), "nothing picked yet").toBe(started);
   await tap(await cardRect(page, minions[3]!.id));
   await expect.poll(() => version(page)).toBeGreaterThan(started);
 
@@ -163,6 +213,33 @@ test("targets that look alike are each read at one press and picked at the next,
   const before = await version(page);
   await again(await cardRect(page, VILLAIN));
   await expect.poll(() => version(page), "the villain is picked at once").toBeGreaterThan(before);
+});
+
+test("a card's own question reads look-alikes too, by touch and by keyboard", async ({ page }) => {
+  test.setTimeout(180_000);
+  const size = { width: 667, height: 375 };
+  const tap = await askAmongDrones(page, size);
+  await tap((await focusRect(page, "cancel"))!);
+  await askWithNickFury(page);
+  await expect.poll(() => words(page)).toContain("Some look alike");
+  await settle(page);
+  const minions = await dronesOf(page);
+  const started = await version(page);
+  await tap(await cardRect(page, minions[1]!.id));
+  await expect.poll(() => words(page)).toContain(`Engaged with ${minions[1]!.hero}`);
+  expect(await version(page), "nothing picked yet").toBe(started);
+  // Moving onto another with the keys has the box say that one, and Enter picks it.
+  const heroes = new Set<string>();
+  for (let step = 0; step < 12 && heroes.size < 2; step++) {
+    await page.keyboard.press("Tab");
+    await settle(page);
+    const said = await words(page);
+    for (const { hero } of minions) if (said.includes(`Engaged with ${hero}`)) heroes.add(hero);
+  }
+  expect(heroes.size, "each is read as the focus reaches it").toBeGreaterThan(1);
+  expect(await version(page), "nothing picked yet").toBe(started);
+  await page.keyboard.press("Enter");
+  await expect.poll(() => version(page)).toBeGreaterThan(started);
 });
 
 test("who thwarts is picked on the table too, with what going costs on each card", async ({ page }) => {

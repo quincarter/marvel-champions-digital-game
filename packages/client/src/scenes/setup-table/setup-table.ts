@@ -207,8 +207,7 @@ export class SetupTable {
   #held: LastHand | null = null;
   #gone = false;
   #cueLog: SetupCueName[] = [];
-  /** Hears each named moment as it passes (sounds, later); a skipped motion says nothing. */
-  /** Makes a cue's sound; what it returns cuts the sound short. */
+  /** Makes a cue's sound as it passes; what it returns cuts the sound short. A skipped motion makes none. */
   onCue: (cue: SetupCueName) => () => void = () => () => {};
   /** The running motion's sounds, to stop with it when it is skipped. */
   #hush: (() => void)[] = [];
@@ -264,6 +263,7 @@ export class SetupTable {
     this.#handDue = false;
     this.#dealNext = null;
     if (!dropped) return;
+    this.#silence();
     const over = dropped.kind === "closing" || this.#closeNext;
     this.#motion = null;
     this.#pose = null;

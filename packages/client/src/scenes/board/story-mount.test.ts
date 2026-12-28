@@ -133,10 +133,13 @@ describe("the board's story mount", () => {
 
     mocks.side = "villain";
     mount.draw(narrow);
+    expect(mount.remarkOnBar(spot), "over the face the bar stays free").toBe(false);
+    expect(mount.remarkOnBar(null)).toBe(true);
     expect(mocks.face).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ spot, side: "villain" }));
     // A teammate has no face here.
     mocks.side = null;
     mount.draw(narrow);
+    expect(mount.remarkOnBar(spot)).toBe(true);
     expect(mocks.face).toHaveBeenCalledTimes(1);
     expect(mocks.strip).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ rect: bar }));
     expect(mocks.strip.mock.lastCall, "it takes no press").not.toHaveProperty("1.onOpen");

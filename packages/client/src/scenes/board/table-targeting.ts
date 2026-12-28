@@ -265,7 +265,11 @@ export function planPhoneTargeting(
   return (
     planWith(targetOutcomes(panel, fits, saysAll), false) ??
     planWith(targetOutcomes(panel, fits, saysAll, { numbersFirst: false }), false) ??
-    planWith(targetOutcomes(panel, fits, saysAll, { readFirst: true }), false) ??
+    // Words on a card spare it the extra press, so the way with the fewest to read goes first.
+    [true, false]
+      .map((numbersFirst) => targetOutcomes(panel, fits, saysAll, { numbersFirst, readFirst: true })!)
+      .sort((a, b) => a.readFirst.size - b.readFirst.size)
+      .reduce<TableTargetPlan | null>((plan, outcomes) => plan ?? planWith(outcomes, false), null) ??
     (held ? planWith(targetOutcomes(panel, fits, saysAll, { numbersFirst: false, held }), true) : null)
   );
 }

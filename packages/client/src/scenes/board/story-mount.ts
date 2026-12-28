@@ -360,10 +360,12 @@ export class BoardStoryMount {
     this.#scene.requestGuideRedraw();
   }
 
-  /** A remark is up, or due this frame: it has the title bar for as long as it takes to read. */
-  get remarking(): boolean {
+  /** A remark is up, or due this frame, and not said over the faces (`talk`): it has the title bar while it is read. */
+  remarkOnBar(talk: Rect | null): boolean {
     const line = lineNow();
-    return line !== null && isBanter(line);
+    if (line === null || !isBanter(line)) return false;
+    const { game, perspectiveId } = appSession().store.state;
+    return !(talk && game && talkSideOf(line, game, perspectiveId));
   }
 
   /** Whether Escape or B would close a line here. */

@@ -230,6 +230,10 @@ describe("targetOutcomes", () => {
     expect([...outcomes.readFirst]).toEqual([id("d0"), id("d1")]);
     expect([...outcomes.tags.keys()]).toEqual([ultron!.instanceId]);
     expect(outcomes.lines).toEqual([]);
+    // One has room for its words: only the other has to be read.
+    const one = (target: InstanceId) => target === id("d0");
+    const half = targetOutcomes(drones("Gone", "Stays"), one, () => true, { readFirst: true })!;
+    expect([[...half.readFirst], [...half.tags.keys()], half.lines]).toEqual([[id("d1")], [id("d0")], []]);
     const alike = targetOutcomes(
       drones("Gone", "Gone"),
       () => false,

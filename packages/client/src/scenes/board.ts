@@ -3684,7 +3684,7 @@ export class BoardScene extends Phaser.Scene {
       : null;
     // Another player's question stands on that row, and goes first.
     const rowAsked = tipStrip !== null && (roomView.prompt !== null || readyBarShowing());
-    const remarking = tipStrip !== null && (this.#story?.remarking ?? false);
+    const remarking = tipStrip !== null && (this.#story?.remarkOnBar(layout.talk ?? null) ?? false);
     this.#tip?.draw(viewport, layout.smallScreen, zones, this.#tipHidden() || rowAsked || remarking, tipStrip);
     // Over the first player token, which stands above the table.
     for (const part of this.children.list.slice(underTip) as Phaser.GameObjects.Graphics[])
@@ -4316,7 +4316,7 @@ export class BoardScene extends Phaser.Scene {
       if (this.#hiddenByScroll(target, rect)) continue;
       // A layout that asks on the table lights its answers gold, as the drawings do; the panel's tiles keep their red.
       // The one of several alike that the box is saying looks like a focused card: a finger leaves no ring of its own.
-      const read = this.#tableReadFirst.has(target) && this.#targetingHoverId === target;
+      const read = this.#tableTargets !== null && this.#tableReadFirst.has(target) && this.#targetingHoverId === target;
       const ring = new McSelectionRing(this, this.#tableTargets && !read ? signal.caution.hex : undefined, read);
       ring.show(rect, read ? "static" : "pulse", reduced);
       this.#frame.rings.push(ring);

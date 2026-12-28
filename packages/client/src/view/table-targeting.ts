@@ -118,11 +118,15 @@ export function targetOutcomes(
     else if (words.length > 0) box(name, words);
   }
   // A line in the box speaks for every target of its name.
-  const mixed = said.filter(({ name, words }) => [...(boxed.get(name) ?? [])].some((text) => text !== words.join(" ")));
-  if (mixed.length > 0 && !held && !readFirst) return null;
-  // One with its own words on it is read already.
-  const unread = readFirst ? mixed.filter(({ id }) => !tags.get(id)) : [];
-  if (readFirst) for (const { name } of mixed) boxed.delete(name);
+  const mixed = new Set(
+    said.flatMap(({ name, words }) =>
+      [...(boxed.get(name) ?? [])].some((text) => text !== words.join(" ")) ? [name] : [],
+    ),
+  );
+  if (mixed.size > 0 && !held && !readFirst) return null;
+  // Every one of the name, bar those with their own words on them: the box no longer has a line for it.
+  const unread = readFirst ? said.filter(({ id, name }) => mixed.has(name) && !tags.get(id)) : [];
+  if (readFirst) for (const name of mixed) boxed.delete(name);
   const named = new Map<string, string[]>();
   for (const [name, texts] of boxed) for (const text of texts) named.set(text, [...(named.get(text) ?? []), name]);
   return {
