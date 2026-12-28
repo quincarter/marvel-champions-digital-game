@@ -19,6 +19,7 @@ import {
   paymentsFromOptionIds,
   payPayment,
   costResourceRequirement,
+  cardsTakenBy,
   planCost,
   asIfInHandCostReduction,
   asIfInHandPlayOf,
@@ -1723,7 +1724,11 @@ function triggerCandidate(ctx: Ctx, frame: Frame<"window">, candidate: TriggerCa
   const chosenSize = resourcesChoiceOf(plan.cost ?? definition.cost);
   if (needed > 0 || definition.cost?.resourcesX !== undefined || chosenSize) {
     const payingFor = plan.payingFor ?? candidate.instanceId;
-    const options = withoutHandDiscards(frame, candidate, paymentSheetOptions(ctx, payer, null, payingFor));
+    const options = withoutHandDiscards(
+      frame,
+      candidate,
+      paymentSheetOptions(ctx, payer, null, payingFor, cardsTakenBy(plan)),
+    );
     setFrame(ctx, { ...frame, awaiting: "pay", paying: candidate });
     requestChoice(ctx, {
       playerId: payer,
@@ -1775,7 +1780,7 @@ function payWindowAbility(ctx: Ctx, frame: Frame<"window">, answer: readonly str
   const plan = withLabeledPowerCost(planned, taxed);
   // Paid for the ability's card unless its cost picks one, as an action ability's is (`useAbility`).
   const payingFor = plan.payingFor ?? candidate.instanceId;
-  const pool = priceOrNull(ctx, controller, payment, null, payingFor);
+  const pool = priceOrNull(ctx, controller, payment, null, payingFor, cardsTakenBy(plan));
   if (!pool || !satisfies(pool, plan.requirement)) return;
   // The ability's own status cost with the payment's resource abilities' (issue #1235).
   const ownCost = [{ sourceId: candidate.instanceId, playerId: controller, cost: plan.cost ?? definition.cost }];
@@ -1884,7 +1889,24 @@ function requestWindowPayment(
     playWindowEvent(ctx, playing, []);
     return;
   }
-  const options = withoutHandDiscards(frame, candidate, paymentSheetOptions(ctx, controller, candidate.instanceId));
+  // The cards in play the event's own cost takes, with the picks made for it, are not offered to pay for it too.
+  const own = planCost(
+    ctx.state,
+    ctx.deps,
+    candidate.instanceId,
+    controller,
+    playCostWith(ctx.state, ctx.deps, candidate.instanceId, controller, eventCost),
+    costChoicesFor(frame, candidate),
+    new Set(),
+    costSelectionFor(frame, candidate),
+    answered(ctx, frame, candidate).event,
+  );
+  const taken = isPriceFault(own) ? undefined : cardsTakenBy(own);
+  const options = withoutHandDiscards(
+    frame,
+    candidate,
+    paymentSheetOptions(ctx, controller, candidate.instanceId, candidate.instanceId, taken),
+  );
   setFrame(ctx, { ...frame, queue: rest, awaiting: "pay", paying: candidate });
   requestChoice(ctx, {
     playerId: controller,
