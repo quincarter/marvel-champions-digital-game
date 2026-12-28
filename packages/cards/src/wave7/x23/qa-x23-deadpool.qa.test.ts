@@ -309,8 +309,9 @@ function placeAt(state: GameState, code: string, at: number): GameState {
 
 /**
  * Every player ends their turn in seat order from the first player, so the villain phase runs; `code` is revealed to the
- * player at 0-based position `at` in the dealing order (Juggernaut's one activation draws one boost card first, then each
- * player is dealt one card in order, so the card goes behind `at + boosts` cards of the deck as it stands; `boosts` is 2 against an alter-ego Wade, where Juggernaut draws two).
+ * player at 0-based position `at` in the dealing order. The boost cards come off the deck first, so the card goes behind
+ * `at + boosts` cards of it: `boosts` counts every player's activation, normally one card each (Juggernaut draws two
+ * against an alter-ego Wade).
  */
 function revealToSeat(state: GameState, code: string, at: number, pick: Picker = firstLegal, boosts = 1) {
   const stacked = placeAt(state, code, at + boosts);
@@ -780,25 +781,40 @@ describe("Dreadpool set at setup with several 'Pool players", () => {
 });
 
 describe("Dreadpool cards revealed in games of three and four players", () => {
-  const engaged = (s: GameState, code: string): PlayerId | null => {
-    const id = everywhere(s, code)[0]!;
-    return inst(s, id).engagedWith ?? null;
+  /** Whose play area Dreadpool entered, in order, and who revealed him. */
+  const dreadpool = ({ state, events }: ReturnType<typeof revealToSeat>) => {
+    const id = everywhere(state, "44038")[0]!;
+    return {
+      revealedBy: events.flatMap((e) =>
+        e.type === "encounterCardRevealed" && e.instanceId === id ? [e.playerId] : [],
+      ),
+      engaged: events.flatMap((e) =>
+        e.type === "cardMoved" && e.instanceId === id && e.to.kind === "playArea" ? [e.to.playerId] : [],
+      ),
+      engagedNow: inst(state, id).engagedWith,
+    };
   };
 
   // Dreadpool (44038): "Dreadpool engages the first player." Crisis (44037): the minion and the side scheme are revealed
-  // by whoever revealed Crisis; the engagement is the first player's, not the revealer's.
-  it("three players: Crisis revealed to the third seat: Dreadpool engages the FIRST player, Dreadful Deeds is in play, Crisis is out of the game", () => {
+  // by whoever revealed Crisis; the engagement is the first player's, not the revealer's. `revealToSeat` runs
+  // to the next round, so the token has passed and he has followed it: FFG on Black Swan and Garm, whose text is the
+  // same, "are intended to move when the first player marker does" (docs/rulings/rrg-1-0-to-1-4/
+  // 10-expansion-card-questions-part-2.md).
+  it("three players: Crisis revealed to the third seat: Dreadpool engages the FIRST player, then the next one as the token passes, Dreadful Deeds is in play, Crisis is out of the game", () => {
     const base = game([DEADPOOL, SPIDER, X23]);
-    const r = revealToSeat(base, "44037", 2);
-    expect(engaged(r.state, "44038")).toBe(P1);
+    // Three boost cards come off the deck first, one for each player's activation.
+    const r = revealToSeat(base, "44037", 2, firstLegal, 3);
+    expect(r.state.firstPlayerId).toBe(P2);
+    expect(dreadpool(r)).toEqual({ revealedBy: [P3], engaged: [P1, P2], engagedNow: P2 });
     expect(r.state.villainArea.map((id) => codeOf(r.state, id))).toContain("44039");
     expect(r.state.removedFromGame.map((id) => codeOf(r.state, id))).toContain("44037");
   });
 
   it("with the first player token on the second seat (four players) Dreadpool engages that seat, whoever revealed Crisis", () => {
     const base = game([SPIDER, DEADPOOL, X23, CABLE], { firstPlayerIndex: 1 });
-    const r = revealToSeat(base, "44037", 3);
-    expect(engaged(r.state, "44038")).toBe(P2);
+    const r = revealToSeat(base, "44037", 3, firstLegal, 4);
+    expect(r.state.firstPlayerId).toBe(P3);
+    expect(dreadpool(r)).toEqual({ revealedBy: [P1], engaged: [P2, P3], engagedNow: P3 });
   });
 
   // Dreadful Deeds (44039): "Place 2 threat here for each player who controls 1 or more 'Pool (pink) cards." RRG
@@ -820,14 +836,14 @@ describe("Dreadpool cards revealed in games of three and four players", () => {
     let s = game([DEADPOOL, poolCable(), SPIDER]);
     s = inPlay(s, P1, "44013").state; // Dogpool
     s = inPlay(s, P2, poolAllyOf(s, P2)).state;
-    const r = revealToSeat(s, "44039", 2);
+    const r = revealToSeat(s, "44039", 2, firstLegal, 3);
     expect(deeds(r.state)).toBe(4);
   });
 
   it("only the players who control one count: of three seats one 'Pool ally in play gives 2 threat", () => {
     let s = game([DEADPOOL, poolCable(), X23]);
     s = inPlay(s, P1, "44013").state;
-    const r = revealToSeat(s, "44039", 2);
+    const r = revealToSeat(s, "44039", 2, firstLegal, 3);
     expect(deeds(r.state)).toBe(2);
   });
 
