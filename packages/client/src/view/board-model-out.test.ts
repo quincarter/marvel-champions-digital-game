@@ -94,6 +94,15 @@ describe("the local seat once it is out of the game", () => {
     expect(label).toContain("you are out");
   });
 
+  test("the banner calls a hero by the short name, so a phone's bar has room for the word 'turn'", () => {
+    const heroes: GameState = {
+      ...state,
+      players: state.players.map((player) => ({ ...player, identity: { ...player.identity, form: "hero" } })),
+      step: { phase: "player", kind: "turn", activePlayerId: other, remainingPlayerIds: [] },
+    };
+    expect(boardModel(heroes, me, CORE_DEPS).stepLabel).toBe("Black Panther's turn");
+  });
+
   test("the villain phase also says you are out", () => {
     const out: GameState = { ...withMeOut(), step: { phase: "villain", kind: "placeThreat" } as GameState["step"] };
     expect(boardModel(out, me, CORE_DEPS).stepLabel).toContain("you are out");

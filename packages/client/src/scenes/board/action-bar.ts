@@ -42,20 +42,26 @@ function drawLookingAt(
     width,
     height: hit.target - 8,
   };
+  const words = t("board.action.lookingAt", { name: model.me.name });
   const line = ctx.scene.add
-    .text(
-      rect.x + 10,
-      rect.y + hit.target / 2,
-      t("board.action.lookingAt", { name: model.me.name }),
-      textStyle(typeRole.barTitle, signal.caution.hex),
-    )
+    .text(rect.x + 10, rect.y + hit.target / 2, words, textStyle(typeRole.barTitle, signal.caution.hex))
     .setOrigin(0, 0.5)
     // Phaser adds a plate's padding outside the wrap width.
     .setWordWrapWidth(Math.max(1, back.x - rect.x - 20 - (plated ? 12 : 0)))
     .setMaxLines(narrow ? 2 : 1);
-  if (narrow && !stacked) fitWrapped(line, back.x - rect.x - 28, 2, typeRole.barTitle.size);
+  if (narrow && !stacked) {
+    const room = back.x - rect.x - 28;
+    fitWrapped(line, room, 2, typeRole.barTitle.size);
+    // A longer name takes a third row of smaller letters, then a fourth, before anything is cut.
+    for (let rows = 3; rows <= 4 && line.text.endsWith("…"); rows++) {
+      line.setText(words).setMaxLines(rows);
+      fitWrapped(line, room, rows, rows === 3 ? 13 : 11);
+    }
+  }
   if (plated) line.setPadding(6, 3, 6, 3).setBackgroundColor(cssOf(surface.ink.hex));
   line.setY(Math.max(rect.y + hit.target / 2, rect.y + line.height / 2 + 2));
+  // Four rows are taller than the bar: they rise over it rather than run off the screen.
+  line.setY(Math.min(line.y, ctx.scene.scale.height - line.height / 2 - 2));
   stacked?.place(line, back);
   const button = new McButton(ctx.scene, {
     kind: "primary",
