@@ -114,6 +114,7 @@ import { poseSidePicture, type SidePicture } from "./side-picture.js";
 import { drawTeamUpBlurb, drawTeamUpRing } from "./team-up-badge.js";
 import { drawStatChip } from "./stat-chip.js";
 import { drawTuckedRow, openTuckedCards } from "./tucked-row.js";
+import { SIDE_ART, slidesAs } from "./slide-tag.js";
 
 /** A phone held sideways: a side lower than this has no height to spare. */
 const SHORT_SIDE = 420;
@@ -195,6 +196,7 @@ export function drawSide(
   // One opaque color, which a picture that ends early fades into with no edge.
   const groundColor = blend(surface.void.hex, kind === "hero" ? signal.cost.hex : accent.redDeep.hex, 0.45 * dim);
   const painted = sidePolygon(paintedSide(side));
+  const artFrom = scene.children?.list.length ?? 0;
   const ground = scene.add.graphics().fillStyle(groundColor, 1).fillPoints(vectors(painted), true);
   const pictureFoot = drawPicture(ctx, side, panel, kind, dim);
   // Painted once the stack is planned, and under it in draw order.
@@ -203,6 +205,7 @@ export function drawSide(
   const [topLeft, topRight, footRight, footLeft] = painted;
   const [from, to] = side.lean.edge === "right" ? [topRight!, footRight!] : [topLeft!, footLeft!];
   edges.lineStyle(3, surface.ink.hex, 1).lineBetween(from.x, from.y, to.x, to.y);
+  slidesAs(scene, artFrom, SIDE_ART);
 
   // The hero's corner is where the first player token is set down (`first-player-token.ts`).
   const tokenRoom = kind === "hero" ? Math.round(boardTokenSize(hit) * 0.92) : 0;
@@ -388,7 +391,8 @@ export function drawSide(
   }
 
   nudge(scene, firstInfo, ctx.motion.nudgeMs(id));
-  if (side.card)
+  if (side.card) {
+    const cardFrom = scene.children?.list.length ?? 0;
     drawCharacterCard(ctx, side, side.card, panel, {
       stackTop: plan.top,
       tagFoot,
@@ -396,6 +400,9 @@ export function drawSide(
       under: ground,
       covered: options.covers ?? [],
     });
+    // The card travels with its side.
+    slidesAs(scene, cardFrom, SIDE_ART);
+  }
   drawStatusClearFlash(scene, hit, ctx.motion.statusClearFlash(id));
   drawDefeatFlash(scene, hit, ctx.motion.defeatFlash(id));
 

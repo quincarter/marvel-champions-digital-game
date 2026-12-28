@@ -11,6 +11,9 @@ export const slideKeyOf = (object: object): string | undefined => named.get(obje
 
 export const nameForSlide = (object: object, key: string): void => void named.set(object, key);
 
+/** What a side of the table is painted with (its ground and picture), apart from what is written on it. */
+export const SIDE_ART = "side-art";
+
 export function slidesAs(scene: Phaser.Scene, from: number, key: string): void {
   for (const made of scene.children?.list.slice(from) ?? []) nameForSlide(made, key);
 }

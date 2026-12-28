@@ -1,114 +1,142 @@
 /**
- * How the table comes in: the two sides slide in from their own edges and stop, then each one's cards follow from the
- * same way, the schemes drop between them and the hand comes up.
+ * How the table comes in: the two sides slide in from their own edges, each a little past its place and back; then the
+ * cards arrive one by one from both sides, and the names, health bars and buttons fade in where they stand.
  */
 import type Phaser from "phaser";
 import { landingSound } from "../../audio/landing-sound.js";
+import { SIDE_ART, slideKeyOf } from "../../scenes/board/slide-tag.js";
 import type { BoardLayout } from "../../view/layout.js";
+import { bezier } from "../../view/setup-timeline.js";
+import { cardGroups } from "../card-groups.js";
 import type { TableEntrance, TablePart, TableParts } from "../table-layout.js";
 
 export interface Move {
   readonly part: TablePart;
-  /** Where it starts, in pixels from its place. */
+  /** A side of the table, cards arriving one by one, or what only fades in. */
+  readonly kind: "side" | "cards" | "fade";
+  /** Where a side starts, in pixels from its place. */
   readonly dx: number;
-  readonly dy: number;
   readonly startMs: number;
   readonly durationMs: number;
-  /** The sides are solid from the first frame; the cards also fade in. */
-  readonly fades: boolean;
 }
 
-const SIDES_MS = 500;
-const CARDS_MS = 420;
-/** The whole of it, ended early by any press or redraw: about 1.4 s with the fade of the old table before it. */
+const SIDES_MS = 460;
+/** When the sides have stopped and the writing on them comes up. */
+const FADE = { startMs: 450, durationMs: 240 } as const;
+/** The cards: the first's start, each one's time, the gap between two and how far to its own side it sets out. */
+export const CARDS = { startMs: 330, durationMs: 300, step: 22, reach: 60 } as const;
+/** The whole of it, ended early by any press or redraw: under 1.5 s with the fade of the old table before it. */
 export const ENTRANCE_MS = 1130;
-/** How far past its place a side goes before it stops, as a share of the way it came. */
+/** How far past its place a side goes before it stops, as a share of its width. */
 const OVERSHOOT = 0.015;
+/** Card by card, in this order. */
+const CARD_PARTS: readonly TablePart[] = ["threat", "encounter", "enemies", "playArea", "team", "myPiles", "hand"];
 
 /** The order everything comes in. */
-export function faceOffMoves({ sides, viewport }: Pick<BoardLayout, "sides" | "viewport">): readonly Move[] {
+export function faceOffMoves({ sides }: Pick<BoardLayout, "sides">): readonly Move[] {
   if (!sides) return [];
-  const side = (part: TablePart, dx: number): Move => ({
-    part,
-    dx,
-    dy: 0,
-    startMs: 0,
-    durationMs: SIDES_MS,
-    fades: false,
-  });
-  const cards = (part: TablePart, dx: number, dy: number, startMs: number): Move => ({
-    part,
-    dx,
-    dy,
-    startMs,
-    durationMs: CARDS_MS,
-    fades: true,
-  });
-  const fromLeft = -(sides.hero.rect.width + 24);
-  const fromRight = sides.villain.rect.width + 24;
-  const reach = Math.round(viewport.width * 0.12);
+  const side = (part: TablePart, dx: number): Move => ({ part, kind: "side", dx, startMs: 0, durationMs: SIDES_MS });
   return [
-    side("me", fromLeft),
-    side("basics", fromLeft),
-    side("villain", fromRight),
-    cards("threat", 0, -40, SIDES_MS),
-    cards("enemies", reach, 0, SIDES_MS + 60),
-    cards("encounter", reach, 0, SIDES_MS + 100),
-    cards("playArea", -reach, 0, SIDES_MS + 130),
-    // On the field's far side from your cards, or under them.
-    cards("myPiles", 0, 40, SIDES_MS + 180),
-    cards("team", -reach, 0, SIDES_MS + 180),
-    // Across the foot of an upright screen the bar is nobody's side.
-    sides.villain.rect.y + sides.villain.rect.height >= viewport.height * 0.6
-      ? side("actionBar", fromRight)
-      : cards("actionBar", 0, 60, ENTRANCE_MS - CARDS_MS),
-    cards("hand", 0, 60, ENTRANCE_MS - CARDS_MS),
+    side("me", -sides.hero.rect.width * (1 + 0.05)),
+    side("villain", sides.villain.rect.width * (1 + 0.05)),
+    ...CARD_PARTS.map((part): Move => ({
+      part,
+      kind: "cards",
+      dx: 0,
+      startMs: CARDS.startMs,
+      durationMs: CARDS.durationMs,
+    })),
+    { part: "basics", kind: "fade", dx: 0, ...FADE },
+    { part: "actionBar", kind: "fade", dx: 0, ...FADE },
   ];
 }
 
-const easeOut = (t: number): number => 1 - (1 - t) ** 3;
+const soft = (t: number): number => bezier(0.2, 0.8, 0.3, 1, t);
 
 /** Past the place by a little, then back to it. */
-const easeStop = (t: number): number =>
-  t < 0.72 ? easeOut(t / 0.72) * (1 + OVERSHOOT) : 1 + OVERSHOOT * (1 - easeOut((t - 0.72) / 0.28));
+const easeStop = (t: number): number => {
+  const past = 1 + OVERSHOOT / 1.05;
+  return t < 0.8 ? soft(t / 0.8) * past : past - (past - 1) * soft((t - 0.8) / 0.2);
+};
 
 type Field = "x" | "y" | "alpha";
 
+type Drawn = Phaser.GameObjects.GameObject & Partial<Record<Field, number>>;
+
 /** One number of one object on its way in. */
 interface Track {
-  readonly object: Phaser.GameObjects.GameObject & Partial<Record<Field, number>>;
+  readonly object: Drawn;
   readonly field: Field;
-  readonly move: Move;
+  readonly startMs: number;
+  readonly durationMs: number;
+  readonly ease: (t: number) => number;
   readonly place: number;
   readonly from: number;
   /** What this last set it to: any other value there means something else moves it now, and it is let go. */
   set: number;
 }
 
-function tracksOf(move: Move, object: Track["object"]): Track[] {
-  const track = (field: Field, from: (place: number) => number): Track[] => {
-    const place = object[field];
-    return place === undefined || from(place) === place
-      ? []
-      : [{ object, field, move, place, from: from(place), set: place }];
+function track(
+  object: Drawn,
+  field: Field,
+  from: (place: number) => number,
+  time: Pick<Track, "startMs" | "durationMs" | "ease">,
+): Track[] {
+  const place = object[field];
+  return place === undefined || from(place) === place
+    ? []
+    : [{ object, field, ...time, place, from: from(place), set: place }];
+}
+
+function tracksOf(layout: BoardLayout, parts: TableParts): Track[] {
+  const moves = faceOffMoves(layout);
+  const tracks: Track[] = [];
+  const fade = (object: Drawn): void => {
+    tracks.push(...track(object, "alpha", () => 0, { ...FADE, ease: soft }));
   };
-  return [
-    ...track("x", (x) => x + move.dx),
-    ...track("y", (y) => y + move.dy),
-    ...(move.fades ? track("alpha", () => 0) : []),
-  ];
+  const slide = (object: Drawn, move: Move): void => {
+    tracks.push(...track(object, "x", (x) => x + move.dx, { ...move, ease: easeStop }));
+  };
+  const cards: { objects: readonly Drawn[]; dx: number }[] = [];
+  for (const move of moves) {
+    const objects = (parts.get(move.part) ?? []) as Drawn[];
+    if (move.kind === "fade") objects.forEach(fade);
+    else if (move.kind === "side") {
+      const art = objects.filter((object) => slideKeyOf(object) === SIDE_ART);
+      // A side drawn without a painted ground of its own comes in as one.
+      for (const object of objects)
+        if (art.length === 0 || art.includes(object)) slide(object, move);
+        else fade(object);
+    } else
+      for (const { objects: drawn, centre } of cardGroups(objects))
+        cards.push({
+          objects: drawn as Drawn[],
+          // Each from the side of the table it lies on.
+          dx: centre ? (centre.x < layout.viewport.width / 2 ? -CARDS.reach : CARDS.reach) : 0,
+        });
+  }
+  const last = ENTRANCE_MS - CARDS.startMs - CARDS.durationMs;
+  const step = Math.min(CARDS.step, last / Math.max(1, cards.length - 1));
+  cards.forEach(({ objects, dx }, i) => {
+    const time = { startMs: CARDS.startMs + i * step, durationMs: CARDS.durationMs, ease: soft };
+    for (const object of objects) {
+      // A tap zone never moves.
+      if (object.type === "Zone") continue;
+      tracks.push(...track(object, "x", (x) => x + dx, time), ...track(object, "alpha", () => 0, time));
+    }
+  });
+  return tracks;
 }
 
 export function enterFaceOff(scene: Phaser.Scene, layout: BoardLayout, parts: TableParts): TableEntrance {
-  let running = faceOffMoves(layout).flatMap((move) =>
-    (parts.get(move.part) ?? []).flatMap((object) => tracksOf(move, object)),
-  );
+  let running = tracksOf(layout, parts);
   const sound = landingSound("sides-slide-in", SIDES_MS);
   const at = (ms: number): void => {
     running = running.filter((track) => track.object.active && track.object[track.field] === track.set);
     for (const track of running) {
-      const { move, place, from } = track;
-      const done = (move.fades ? easeOut : easeStop)(Math.min(1, Math.max(0, (ms - move.startMs) / move.durationMs)));
+      const { startMs, durationMs, ease, place, from } = track;
+      const t = Math.min(1, Math.max(0, (ms - startMs) / durationMs));
+      const done = t === 1 ? 1 : ease(t);
       track.object[track.field] = done === 1 ? place : from + (place - from) * done;
       // Read back: alpha is stored coarser than it is set on some objects.
       track.set = track.object[track.field]!;
