@@ -215,4 +215,26 @@ describe("a row of the mode's own", () => {
     expect(layout.strip!.height).toBe(strip(layout.strip!.width));
     for (const button of layout.buttons) expect(rectsOverlap(layout.strip!, button)).toBe(false);
   });
+
+  it.each([
+    ["its stepper", { stepper: true }, "stepper"],
+    ["its one choice", { options: { count: 1, minWidth: 130, note: 0 } }, "choice"],
+  ] as const)("stands beside %s on a phone, adding only what it is taller by", (_name, rows, what) => {
+    const box = { x: 0, y: 500, width: 375, height: 100 };
+    const parts = { title: 22, lines: [15, 30], buttons: [72, 84], beside: true, ...rows };
+    const without = promptBoxLayout(box, parts);
+    const layout = promptBoxLayout(box, { ...parts, strip: () => 62, stripWanted: 144 });
+    const strip = layout.strip!;
+    const joined = what === "stepper" ? [layout.stepper!.less, layout.stepper!.more] : layout.options;
+    for (const rect of [...joined, ...layout.buttons]) expect(rectsOverlap(strip, rect)).toBe(false);
+    expect(strip.width).toBe(144);
+    expect(strip.x + strip.width).toBeLessThanOrEqual(box.width);
+    expect(strip.y + strip.height).toBeLessThanOrEqual(layout.rect.y + layout.rect.height);
+    for (const rect of joined) {
+      expect(rect.width).toBeGreaterThanOrEqual(hit.target);
+      expect(rect.y).toBeGreaterThanOrEqual(strip.y);
+      expect(rect.y + rect.height).toBeLessThanOrEqual(strip.y + strip.height);
+    }
+    expect(layout.rect.height - without.rect.height).toBeLessThanOrEqual(62 - hit.target);
+  });
 });

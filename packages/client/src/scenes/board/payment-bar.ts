@@ -25,8 +25,7 @@ import type { PaymentView } from "../../view/payment-model.js";
 import { resourceGlyph, resourceGlyphSpec } from "../../view/resource-glyphs.js";
 import type { BoardDrawContext } from "./context.js";
 import { addBarButton, addBarCancel } from "./bar-stops.js";
-import { payersOf } from "../../view/payer-row.js";
-import { drawPayerRow, hasRows, payerRowHeight, payersBeside } from "./payer-row.js";
+import { drawPayerRow, hasRows, payerRowHeight, payerRowWanted, payersBeside } from "./payer-row.js";
 import { focusKey } from "./selection.js";
 import type { TableAsk } from "./table-targeting.js";
 import { drawPromptBox, type BarTone, type BoxButton, type BoxPrompt } from "./prompt-box.js";
@@ -234,8 +233,7 @@ export function drawPaymentFoot(
   const said = ask?.question || payment.headline;
   const ended = /[.?!]$/.test(said) ? said : `${said}.`;
   const what = payment.payReady && !ask ? t("board.bar.readyFor", { what: said }) : ended;
-  // Beside the hand there is no height for the row: what pays from outside it stands at the end of the words. A box
-  // that has rows of its own leaves it to the cards themselves, which glow on the table and beside the hand.
+  // Beside the hand there is no height for the row: what can pay stands at the end of the words.
   const aside = buttonsAt ? payersBeside(ctx, box, payment) : null;
   const instruction = aside || (payment.payReady && !ask) ? "" : ` ${t("board.bar.tapGlowing")}`;
   const words: BoxPrompt = {
@@ -255,7 +253,7 @@ export function drawPaymentFoot(
       ...notes.map((text) => ({ text })),
     ],
     beside: true,
-    ...(aside ? { aside } : buttonsAt || hasRows(payment) ? {} : paymentStrip(ctx, payment)),
+    ...(aside ? { aside } : buttonsAt ? {} : paymentStrip(ctx, payment)),
     ...paymentRows(ctx, payment),
     progress: { text: "", paid: payment.paid, pips: promptPips(payment.required, payment.requiredLabel) },
   };
@@ -325,11 +323,12 @@ const paymentNotes = (ctx: BoardDrawContext, payment: PaymentView, order = payme
 
 /** Every card that can pay, as a row in the box. */
 const paymentStrip = (ctx: BoardDrawContext, payment: PaymentView): Pick<BoxPrompt, "strip"> =>
-  payersOf(payment).length === 0
+  payerRowWanted(payment) === 0
     ? {}
     : {
         strip: {
           height: (width: number) => payerRowHeight(width, payment),
+          wanted: payerRowWanted(payment),
           draw: (at) => drawPayerRow(ctx, at, payment),
         },
       };

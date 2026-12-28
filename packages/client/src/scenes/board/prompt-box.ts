@@ -72,7 +72,12 @@ export interface BoxPrompt {
     readonly more: BoxButton;
   };
   /** A row of the mode's own under its words, `height` tall in a box whose words are `width` wide. */
-  readonly strip?: { readonly height: (width: number) => number; readonly draw: (rect: Rect) => void };
+  readonly strip?: {
+    readonly height: (width: number) => number;
+    readonly draw: (rect: Rect) => void;
+    /** The width it would like, where a low box stands it beside its stepper or its one choice. */
+    readonly wanted?: number;
+  };
   /** Something of the mode's own at the end of the box, `width` of it, which its words then stand clear of. */
   readonly aside?: { readonly width: number; readonly draw: (rect: Rect) => void };
   readonly choices?: readonly BoxChoice[];
@@ -258,6 +263,7 @@ export function drawPromptBox(ctx: BoardDrawContext, whole: PromptRect, prompt: 
         lines: lines.map((line) => line.height),
         ...(prompt.stepper ? { stepper: true } : {}),
         ...(prompt.strip ? { strip: prompt.strip.height } : {}),
+        ...(prompt.strip?.wanted === undefined ? {} : { stripWanted: prompt.strip.wanted }),
         ...(choices.length > 0
           ? {
               options: {

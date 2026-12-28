@@ -62,16 +62,38 @@ export function payerOrder<Source extends Whence>(
   return [...sources].sort((a, b) => rank(a) - rank(b));
 }
 
-const columnsIn = (width: number): number => Math.max(1, Math.floor((width + GAP) / (LEAST_TILE + GAP)));
+export const columnsIn = (width: number): number => Math.max(1, Math.floor((width + GAP) / (LEAST_TILE + GAP)));
+
+export interface PayerPage<Source> {
+  readonly shown: readonly Source[];
+  /** How many are on other pages: the number on the "+N" tile that ends a cut row. 0 where all are shown. */
+  readonly more: number;
+}
 
 /**
- * Which of `sources`, in order, a row `width` wide shows: all of them on one line, and otherwise only what lies outside
- * the hand, which glows right beside the box, as far as the line goes. A second line would lift the box over the piles.
+ * Which of `sources`, in order, a row of `columns` places shows: all of them where they fit, and otherwise one page of
+ * them with the last place left for the "+N" tile. The identity, at the head of the order, stands on every page that
+ * has a place for another card beside it. `page` goes round.
  */
-export function payersInRow<Source extends Whence>(width: number, sources: readonly Source[]): readonly Source[] {
-  const columns = columnsIn(width);
-  return sources.length <= columns ? sources : sources.filter((source) => !fromHand(source)).slice(0, columns);
+export function payerPage<Source>(
+  columns: number,
+  sources: readonly Source[],
+  isIdentity: (source: Source) => boolean,
+  page = 0,
+): PayerPage<Source> {
+  if (sources.length <= columns) return { shown: sources, more: 0 };
+  const places = Math.max(1, columns - 1);
+  const identities = sources.filter(isIdentity).length;
+  const pinned = sources.slice(0, Math.min(identities, places - 1));
+  const rest = sources.slice(pinned.length);
+  const size = places - pinned.length;
+  const from = (page % Math.ceil(rest.length / size)) * size;
+  const shown = [...pinned, ...rest.slice(from, from + size)];
+  return { shown, more: sources.length - shown.length };
 }
+
+/** How wide a row of `count` cards is at the narrowest they are drawn. */
+export const payerRowWidth = (count: number): number => Math.max(0, count * (LEAST_TILE + GAP) - GAP);
 
 export interface PayerRow {
   readonly height: number;
