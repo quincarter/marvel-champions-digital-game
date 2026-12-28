@@ -65,6 +65,16 @@ const DUO_RESPONSE = stubAbility("duo.response", {
   cost: { exhaustCards: [exhaustA("RED"), exhaustA("BLUE")] },
   effects: [mark("duo"), { kind: "ready", target: { kind: "each", query: { name: "spare" } } }],
 });
+/** "Response: Exhaust a RED support and a BLUE support, choose a support → mark the scheme." */
+const TRIO_RESPONSE = stubAbility("trio.response", {
+  trigger: { kind: "response", forced: false, on: damageToVillain },
+  cost: {
+    exhaustCards: [exhaustA("RED"), exhaustA("BLUE")],
+    chooseTargets: { slot: "chosen", query: { categories: ["support"] }, min: 1, max: 1 },
+  },
+  effects: [mark("trio")],
+});
+const TRIO = stubEvent({ id: "trio", cost: 0, abilities: [TRIO_RESPONSE.ref] });
 const DUO = stubEvent({ id: "duo", cost: 0, abilities: [DUO_RESPONSE.ref] });
 const RED = stubSupport({ id: "red", cost: 0, traits: [trait("RED")] });
 const BLUE = stubSupport({ id: "blue", cost: 0, traits: [trait("BLUE")] });
@@ -87,11 +97,12 @@ const deps: EngineDeps = depsOf(
   RECALL_RESPONSE,
   PRICEY_RESPONSE,
   DUO_RESPONSE,
+  TRIO_RESPONSE,
 );
 
 function table(withRecall: boolean): { readonly state: GameState; readonly echo: InstanceId } {
   let state = gameAtFirstTurn({
-    cards: [ZAP, ECHO, WATCH, RECALL, PRICEY, COIN, DUO, ...COLORS],
+    cards: [ZAP, ECHO, WATCH, RECALL, PRICEY, COIN, DUO, TRIO, ...COLORS],
     deps,
     villain: VILLAIN,
     mainScheme: SCHEME,
@@ -107,6 +118,7 @@ function table(withRecall: boolean): { readonly state: GameState; readonly echo:
       ZAP.id,
       ZAP.id,
       DUO.id,
+      TRIO.id,
       ...COLORS.map((card) => card.id),
     ],
   });
@@ -227,5 +239,37 @@ describe("an event returned to hand answers the same occurrence again (#804)", (
       attachToInstanceId: null,
     }).state;
     expect(mustInstance(after, after.mainScheme.instanceId).counters?.["duo"]).toBe(2);
+  });
+});
+
+describe("a response that exhausts one card of each of two kinds and chooses another", () => {
+  it("still asks which card to choose, the exhausted ones among them, and resolves", () => {
+    let { state } = table(false);
+    const [red, blue] = [RED, BLUE].map((card) => {
+      const placed = playerCardIntoPlay(state, card.id, P1);
+      state = placed.state;
+      return placed.id;
+    });
+    state = giveCard(state, P1, TRIO.id).state;
+    const asked: string[][] = [];
+    const pick = (current: GameState): readonly string[] => {
+      const choice = current.pendingChoice;
+      const ids = choice?.options.map((option) => option.optionId) ?? [];
+      if (choice?.prompt.kind === "chooseTriggers") return ids.filter((id) => id.endsWith(":trio.response"));
+      if (choice?.prompt.kind !== "chooseCostCards") return defaultPick(current);
+      asked.push(ids);
+      return ids.slice(0, 1);
+    };
+    const given = giveCard(state, P1, ZAP.id);
+    const after = runCommandsPicking(given.state, deps, pick, {
+      type: "playCard",
+      playerId: P1,
+      cardInstanceId: given.id,
+      payment: [],
+      attachToInstanceId: null,
+    }).state;
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toEqual(expect.arrayContaining([red, blue]));
+    expect(mustInstance(after, after.mainScheme.instanceId).counters?.["trio"]).toBe(1);
   });
 });

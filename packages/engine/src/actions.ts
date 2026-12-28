@@ -5470,7 +5470,10 @@ function openPickNeeds(
   });
 }
 
-/** Whether every pick of `cost` can be made without `card`, each with cards of its own. */
+/**
+ * Whether every pick of `cost` can be made without `card`, each with cards of its own. Never the ability's own card
+ * when the cost takes that one by name ("exhaust this", "this card and up to 2 others").
+ */
 export function picksCanSpare(
   state: GameState,
   deps: EngineDeps,
@@ -5479,6 +5482,8 @@ export function picksCanSpare(
   cost: AbilityCost | undefined,
   card: InstanceId,
 ): boolean {
+  if (card === sourceId && (cost?.exhaustSelf || inPlayPicksOf(cost).some(({ pick }) => pick.includesSelf)))
+    return false;
   return canMeetAll(openPickNeeds(state, deps, sourceId, playerId, cost, new Set(), new Set([card])));
 }
 
@@ -5516,6 +5521,9 @@ export function openPickCandidates(
 /**
  * `choices` with every pick that has only one answer filled in, however that comes about: only `min` cards match it, or
  * the other picks leave it no more. Named for `planCost`, which fills in a pick itself only when just `min` cards match.
+ *
+ * Unchanged for a cost that also only chooses cards or discards status cards: those prompts leave out every card
+ * already in `choices` (review of PR #1204), so a card filled in here could not be chosen there, though it may be.
  */
 export function withForcedPicks(
   state: GameState,
@@ -5525,10 +5533,9 @@ export function withForcedPicks(
   cost: AbilityCost | undefined,
   choices: CostChoices,
 ): CostChoices {
-  const slots = inPlayPicksOf(cost).filter(
-    ({ mode, pick }) => pick.min > 0 && !pick.each && pick.count === undefined && usesUpItsCard(mode, pick),
-  );
-  if (slots.length < 2) return choices;
+  const picks = inPlayPicksOf(cost);
+  if (picks.length < 2 || !picks.every(({ mode, pick }) => usesUpItsCard(mode, pick))) return choices;
+  const slots = picks.filter(({ pick }) => pick.min > 0 && !pick.each && pick.count === undefined);
   const filled: Record<string, readonly InstanceId[] | undefined> = { ...choices };
   const forced = (): boolean =>
     slots.some(({ pick }) => {
