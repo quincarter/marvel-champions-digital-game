@@ -333,7 +333,7 @@ Some cards have a “ **Forced Action** ” triggered ability. A player may perf
 
 This product contains a variation on the standard encounter card back. This card back allows players to differentiate these cards from other cards of the same type as the rules for these cards prevent them from entering a deck, a discard pile, or a player’s hand. 
 
-#### **_AMPLIFY ICON (_** [star] **_) (UPDATED)_** 
+#### **_AMPLIFY ICON (_** [amplify] **_) (UPDATED)_** 
 
 The amplify icon increases the number of boost icons on boost cards. When a character resolves a boost card while using a basic power, add one additional boost icon to that card for each amplify icon in play.
 

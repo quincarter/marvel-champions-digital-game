@@ -57,7 +57,6 @@ import { activeSeat, enterSeatGame, leaveSeatGame, playRoomGame } from "../platf
 import { followAsGuest, mustFollowAsGuest, resumeAsHost } from "./host-takeover.js";
 import { watchReplay } from "./replay-entry.js";
 import { resumeLocalSave } from "./resume-save.js";
-import { localPlayersOf } from "../live/competitive-start.js";
 import { seatContext } from "../view/seat-context.js";
 import { actingOf, inRoomGame, whoseTurnOf, type TurnLine } from "../view/whose-turn.js";
 import { boardMustFollowSeat } from "../view/seat-move-model.js";
@@ -247,6 +246,7 @@ import { setPeekBarGrowth } from "../view/peek-banner.js";
 import { museumGallery } from "./board/scenery/museum-mount.js";
 import { sceneriesFor } from "./board/scenery/scenery-for.js";
 import type { Sceneries } from "./board/scenery/sceneries.js";
+import { devicePlayers } from "./device-players.js";
 import { missionGuideNow } from "./mission-guide/running-game.js";
 import type { MissionGuideData } from "./mission-guide/page-model.js";
 import { BoardMissionCard } from "./board/mission-card-mount.js";
@@ -354,8 +354,7 @@ interface ResumedPhase {
  */
 function shownSeat(state: SessionState): PlayerId | null {
   if (state.peekSeat) return state.peekSeat;
-  const room = seatContext()?.room;
-  const local = room ? (localPlayersOf(room) as readonly PlayerId[]) : [];
+  const local = devicePlayers();
   if (state.game?.teams && state.perspectiveId !== null && local.length > 0 && !local.includes(state.perspectiveId)) {
     return local[0] ?? state.perspectiveId;
   }
